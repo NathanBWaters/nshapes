@@ -722,18 +722,18 @@ describe('DopamineParticleEngine', () => {
     expect(flood.getCardShardParticles().length).toBe(initialShardCount);
   });
 
-  it('doubles simulated VFX damage on finishing blows (2× TTL, velocity/distance, count, and high-tier flares)', () => {
-    expect(FINISHING_BLOW_VFX_DAMAGE_MULT).toBe(2);
+  it('scales simulated VFX damage by 5× on finishing blows (TTL, velocity/distance, count, and high-tier flares)', () => {
+    expect(FINISHING_BLOW_VFX_DAMAGE_MULT).toBe(5);
     expect(effectiveVfxDamage(undefined, false)).toBe(0);
     expect(effectiveVfxDamage(undefined, true)).toBe(0);
     expect(effectiveVfxDamage(50, false)).toBe(50);
-    expect(effectiveVfxDamage(50, true)).toBe(100);
-    expect(effectiveVfxDamage(500, true)).toBe(1000);
-    expect(effectiveVfxDamage(5000, true)).toBe(10000);
+    expect(effectiveVfxDamage(50, true)).toBe(250);
+    expect(effectiveVfxDamage(500, true)).toBe(2500);
+    expect(effectiveVfxDamage(2000, true)).toBe(10000);
 
-    // 500 dmg finishing blow produces byte-identical particles & stats to a 1,000 dmg regular burst
+    // 500 dmg finishing blow produces byte-identical particles & stats to a 2,500 dmg regular burst
     const finisherEngine = new DopamineParticleEngine();
-    const doubleDmgEngine = new DopamineParticleEngine();
+    const scaledDmgEngine = new DopamineParticleEngine();
     const normalEngine = new DopamineParticleEngine();
 
     const baseBurst = makeBurst({
@@ -758,11 +758,11 @@ describe('DopamineParticleEngine', () => {
     });
 
     finisherEngine.enqueue({ ...baseBurst, damage: 500, isFinishingBlow: true });
-    doubleDmgEngine.enqueue({ ...baseBurst, damage: 1000, isFinishingBlow: false });
+    scaledDmgEngine.enqueue({ ...baseBurst, damage: 2500, isFinishingBlow: false });
     normalEngine.enqueue({ ...baseBurst, damage: 500, isFinishingBlow: false });
 
-    expect(finisherEngine.getParticles()).toEqual(doubleDmgEngine.getParticles());
-    expect(finisherEngine.getStats()).toEqual(doubleDmgEngine.getStats());
+    expect(finisherEngine.getParticles()).toEqual(scaledDmgEngine.getParticles());
+    expect(finisherEngine.getStats()).toEqual(scaledDmgEngine.getStats());
 
     // Finisher 500 dmg strictly beats normal 500 dmg in speed, lifetime, count, AND unlocks outer speed-lines (at simulated 1000 dmg)
     const finParts = finisherEngine.getParticles().filter(p => p.kind === 'burst');

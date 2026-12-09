@@ -249,12 +249,12 @@ const previewEvoState = (evo: WeaponEvolutionDef, mode: BeltEvoPreview): Evoluti
 };
 
 const FINISHER_HOLD_PRESETS: readonly { ms: number; label: string }[] = [
-  { ms: 1280, label: '1.28s (Old)' },
-  { ms: 2280, label: '2.28s (+1s)' },
-  { ms: 3280, label: '3.28s (+2s)' },
+  { ms: 1280, label: '1.28s (Base)' },
+  { ms: 1800, label: '1.80s (Default)' },
+  { ms: 2300, label: '2.30s' },
+  { ms: 3300, label: '3.30s' },
   { ms: 4280, label: '4.28s (+3s)' },
-  { ms: 5280, label: '5.28s (+4s)' },
-  { ms: 7280, label: '7.28s (+6s)' },
+  { ms: 6280, label: '6.28s' },
 ];
 const FINISHER_SPEED_PRESETS = [0.05, 0.1, 0.15, 0.25, 0.5] as const;
 const FINISHER_MULT_PRESETS = [1, 2, 3, 5, 10] as const;
@@ -268,8 +268,8 @@ const FINISHER_EASE_PRESETS: readonly { ms: number; label: string }[] = [
 ];
 const FINISHER_BANNER_PRESETS: readonly { ms: number; label: string }[] = [
   { ms: 1000, label: '1.0s' },
-  { ms: 1800, label: '1.8s' },
-  { ms: 2300, label: '2.3s (Default)' },
+  { ms: 1800, label: '1.8s (Default)' },
+  { ms: 2300, label: '2.3s' },
   { ms: 3200, label: '3.2s' },
   { ms: 4000, label: '4.0s' },
   { ms: FINISHER_BANNER_DELAY_OFF, label: 'Off (No Banner)' },

@@ -9,7 +9,7 @@
  * - Strict Calm-at-Rest & 60fps Caps: `MAX_LIVE_PARTICLES = 260`, every TTL <= 820 ms,
  *   and `isIdle()` flips true the instant the last piece expires so the canvas sleeps at 0% CPU.
  */
-import { FinisherDamageMultStorage } from '@/utils/fxSettingsStorage';
+import { FINISHER_DEFAULT_DAMAGE_MULT, FinisherDamageMultStorage } from '@/utils/fxSettingsStorage';
 import { createMulberry32 } from '@/utils/prng';
 import type {
   BoardSignatureKind,
@@ -27,8 +27,8 @@ export const MAX_LIVE_PARTICLES = 260;
 export const MAX_EFFECT_TTL_MS = 820;
 /** Strict upper TTL ceiling for 10,000+ damage moves (3× base TTL, still guaranteed calm-at-rest). */
 export const MAX_HIGH_DAMAGE_TTL_MS = MAX_EFFECT_TTL_MS * 3;
-/** Finishing-blow visual damage multiplier (simulates 2× damage strictly for VFX ballistics & duration). */
-export const FINISHING_BLOW_VFX_DAMAGE_MULT = 2;
+/** Finishing-blow visual damage multiplier (simulates 5× damage strictly for VFX ballistics & duration). */
+export const FINISHING_BLOW_VFX_DAMAGE_MULT = FINISHER_DEFAULT_DAMAGE_MULT;
 export const ACT1_EXPLOSION_DELAY_MS = 85;
 export const HOMING_SCATTER_RATIO = 0.22;
 export const HOMING_FLIGHT_MIN_MS = 155;
@@ -93,7 +93,7 @@ export const ALL_PARTICLE_GEOMETRIES: readonly ParticleShape[] = [
 /**
  * Effective simulated damage used solely for Dopamine Max visual ballistics,
  * particle count, velocity streaks, and on-screen duration. Finishing blows
- * simulate `2×` damage by default (live-tunable `1×–10×` via `FinisherDamageMultStorage`).
+ * simulate `5×` damage by default (live-tunable `1×–10×` via `FinisherDamageMultStorage`).
  */
 export function effectiveVfxDamage(
   damage?: number,

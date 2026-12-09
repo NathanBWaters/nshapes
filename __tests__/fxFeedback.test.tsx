@@ -310,12 +310,12 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
     expect(fxClock.slow).toBeCloseTo(1, 5);
     expect(band.setSfxPace).toHaveBeenCalledWith(1);
 
-    // Finisher 2× and Edge Bounce toggles work cleanly in the VFX debugger bar
+    // Finisher 5× and Edge Bounce toggles work cleanly in the VFX debugger bar
     const finisherBtn = view.getByTestId('fx-preview-finisher-toggle');
     expect(finisherBtn.props.accessibilityState?.selected).toBe(false);
     fireEvent.press(finisherBtn);
     expect(view.getByTestId('fx-preview-finisher-toggle').props.accessibilityState?.selected).toBe(true);
-    expect(view.getByTestId('fx-preview-finisher-toggle')).toHaveTextContent('★ Finisher 2×');
+    expect(view.getByTestId('fx-preview-finisher-toggle')).toHaveTextContent('★ Finisher 5×');
     fireEvent.press(view.getByTestId('fx-preview-finisher-toggle'));
     expect(view.getByTestId('fx-preview-finisher-toggle').props.accessibilityState?.selected).toBe(false);
 
@@ -760,9 +760,9 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
       expect(view.queryByTestId('kill-cam-overlay')).toBeNull();
       expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/1× MATCH POP/);
 
-      // After 260ms 1× normal window -> eases into 0.1× bullet-time + KillCamOverlay (NO FLAWLESS VICTORY yet!)
+      // After 80ms default 1× normal window -> eases (380ms) into 0.1× bullet-time + KillCamOverlay (unobstructed!)
       act(() => {
-        jest.advanceTimersByTime(260);
+        jest.advanceTimersByTime(80);
       });
       expect(fxClock.bulletTime).toBeCloseTo(10, 5);
       expect(view.getByTestId('kill-cam-overlay')).toBeTruthy();
@@ -770,24 +770,17 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
       expect(band.slowMoDefeat).toHaveBeenCalled();
       expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/EASING|SLOW-MO CHAOS/);
 
-      // Still unobstructed at +1.5s into slow-mo (0.8s left until 2.3s screen reveal!)
+      // Mid-hold (+1.0s into 1.80s slow-mo): pure unobstructed slow-mo chaos (zero banner covering particles!)
       act(() => {
-        jest.advanceTimersByTime(1500);
+        jest.advanceTimersByTime(1000);
       });
       expect(view.queryByTestId('kill-cam-headline')).toBeNull();
       expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/SLOW-MO CHAOS/);
 
-      // After 2.3s (+850ms more = 2350ms into slow-mo): victory banner arrives cleanly!
-      act(() => {
-        jest.advanceTimersByTime(850);
-      });
-      expect(view.getByTestId('kill-cam-headline')).toHaveTextContent('FLAWLESS VICTORY!');
-      expect(view.getByTestId('fx-preview-finisher-phase')).toHaveTextContent(/VICTORY SEAL/);
-
-      // At hold end (4280ms total hold) -> music blooms back via unmuffleMusic (NEVER halts via finale!)
+      // At hold end (1800ms total hold) -> music blooms back via unmuffleMusic (NEVER halts via finale!)
       (band.unmuffleMusic as jest.Mock).mockClear();
       act(() => {
-        jest.advanceTimersByTime(1960);
+        jest.advanceTimersByTime(840);
       });
       expect(band.unmuffleMusic).toHaveBeenCalled();
       expect(band.finale).not.toHaveBeenCalled();
@@ -801,7 +794,7 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
 
       // All inline MMKV tuners persist cleanly
       fireEvent.press(view.getByTestId('fx-preview-finisher-hold-minus'));
-      expect(FinisherSlowMoHoldMsStorage.get()).toBe(3780);
+      expect(FinisherSlowMoHoldMsStorage.get()).toBe(1300);
       fireEvent.press(view.getByTestId('fx-preview-finisher-speed-0.05'));
       expect(FinisherBulletSpeedStorage.get()).toBe(0.05);
       fireEvent.press(view.getByTestId('fx-preview-finisher-mult-3'));
@@ -809,8 +802,8 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
       expect(view.getByTestId('fx-preview-finisher-toggle')).toHaveTextContent('★ Finisher 3×');
       fireEvent.press(view.getByTestId('fx-preview-finisher-lead-400'));
       expect(FinisherNormalLeadMsStorage.get()).toBe(400);
-      fireEvent.press(view.getByTestId('fx-preview-finisher-ease-380'));
-      expect(FinisherSlowMoEaseMsStorage.get()).toBe(380);
+      fireEvent.press(view.getByTestId('fx-preview-finisher-ease-220'));
+      expect(FinisherSlowMoEaseMsStorage.get()).toBe(220);
       fireEvent.press(view.getByTestId('fx-preview-finisher-banner-off'));
       expect(FinisherBannerDelayMsStorage.get()).toBe(FINISHER_BANNER_DELAY_OFF);
 
@@ -824,11 +817,11 @@ describe('FxFeedbackDeckScreen (Unified Visual FX + Sound FX + Battle Music)', (
         hasCascade: false,
         chainWithSet: false,
         isFinishingBlow: true,
-        finisherHoldMs: 4280,
-        finisherLeadMs: 260,
+        finisherHoldMs: 1800,
+        finisherLeadMs: 80,
         tapLeadMs: 1000,
       });
-      expect(finisherLoopMs).toBeGreaterThanOrEqual(6400);
+      expect(finisherLoopMs).toBeGreaterThanOrEqual(3800);
 
       jest.clearAllTimers();
       jest.useRealTimers();

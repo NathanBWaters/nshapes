@@ -411,19 +411,19 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
     expect(haltSpy).not.toHaveBeenCalled();
   });
 
-  it('extends finishing-blow slow-mo by +3.0s in real time by default and persists tunable Finisher Lab parameters', () => {
+  it('uses calibrated Finisher defaults (1.80s hold, 0.1× slow-mo, 5× weight, 80ms lead, 380ms ease, 1.8s screen delay) and persists live tuning', () => {
     resetFinisherTuningDefaults();
 
-    // Default +3.0s real-time extension on both Win and Loss finishers
-    expect(FINISHER_SLOWMO_DEFAULT_EXTRA_MS).toBe(3000);
-    expect(SLOWMO_HOLD_MS).toBe(FINISHER_SLOWMO_BASE_HOLD_MS + 3000);
-    expect(SLOWMO_HOLD_MS).toBe(4280);
-    expect(FINISHER_SLOWMO_DEFAULT_HOLD_MS).toBe(4280);
-    expect(DEFEAT_BULLET_TIME_MS).toBe(FINISHER_DEFEAT_BASE_HOLD_MS + 3000);
-    expect(DEFEAT_BULLET_TIME_MS).toBe(4050);
+    // Default calibrated real-time slow-mo durations on both Win (1.80s) and Loss (1.57s) finishers
+    expect(FINISHER_SLOWMO_DEFAULT_EXTRA_MS).toBe(520);
+    expect(SLOWMO_HOLD_MS).toBe(FINISHER_SLOWMO_BASE_HOLD_MS + 520);
+    expect(SLOWMO_HOLD_MS).toBe(1800);
+    expect(FINISHER_SLOWMO_DEFAULT_HOLD_MS).toBe(1800);
+    expect(DEFEAT_BULLET_TIME_MS).toBe(FINISHER_DEFEAT_BASE_HOLD_MS + 520);
+    expect(DEFEAT_BULLET_TIME_MS).toBe(1570);
 
     // Hold duration storage clamps [600..10000], persists, and shifts defeat hold proportionally
-    expect(FinisherSlowMoHoldMsStorage.get()).toBe(4280);
+    expect(FinisherSlowMoHoldMsStorage.get()).toBe(1800);
     FinisherSlowMoHoldMsStorage.set(6280);
     expect(FinisherSlowMoHoldMsStorage.get()).toBe(6280);
     expect(resolveDefeatBulletTimeMs(6280)).toBe(6050);
@@ -443,21 +443,25 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
     setBulletTime(false);
     expect(fxClock.bulletTime).toBe(1);
 
-    // Finishing VFX damage weight storage drives effectiveVfxDamage & cardLaunchScaleForDamage
-    expect(FinisherDamageMultStorage.get()).toBe(2);
-    FinisherDamageMultStorage.set(5);
+    // Finishing VFX damage weight storage defaults to 5× and drives effectiveVfxDamage & cardLaunchScaleForDamage
+    expect(FinisherDamageMultStorage.get()).toBe(5);
     expect(effectiveVfxDamage(100, true)).toBe(500);
     expect(effectiveVfxDamage(100, false)).toBe(100);
+    FinisherDamageMultStorage.set(3);
+    expect(effectiveVfxDamage(100, true)).toBe(300);
     expect(cardLaunchScaleForDamage(100, true, FinisherDamageMultStorage.get())).toBeCloseTo(
-      cardLaunchScaleForDamage(500, false),
+      cardLaunchScaleForDamage(300, false),
       5,
     );
 
     // Reset restores shipped defaults cleanly
     resetFinisherTuningDefaults();
-    expect(FinisherSlowMoHoldMsStorage.get()).toBe(4280);
+    expect(FinisherSlowMoHoldMsStorage.get()).toBe(1800);
     expect(FinisherBulletSpeedStorage.get()).toBe(0.1);
-    expect(FinisherDamageMultStorage.get()).toBe(2);
+    expect(FinisherDamageMultStorage.get()).toBe(5);
+    expect(FinisherNormalLeadMsStorage.get()).toBe(80);
+    expect(FinisherSlowMoEaseMsStorage.get()).toBe(380);
+    expect(FinisherBannerDelayMsStorage.get()).toBe(1800);
   });
 
   it('honors live FinisherSlowMoHoldMsStorage changes in KillCamOverlay and DefeatFreezeOverlay', () => {
@@ -522,24 +526,27 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
     resetFinisherTuningDefaults();
   });
 
-  it('eases bullet-time smoothly from 1× to 0.1×, pops finishing blows with 0ms explosion delay, and keeps KillCam unobstructed for 2.3s before banner', () => {
+  it('eases bullet-time smoothly over 380ms from 1× to 0.1×, pops finishing blows with 0ms explosion delay, and keeps KillCam unobstructed for 1.8s', () => {
     jest.useFakeTimers();
     resetFinisherTuningDefaults();
-    expect(SLOWMO_BANNER_DELAY_MS).toBe(2300);
-    expect(SLOWMO_EASE_IN_MS).toBe(220);
+    expect(SLOWMO_BANNER_DELAY_MS).toBe(1800);
+    expect(SLOWMO_EASE_IN_MS).toBe(380);
+    expect(FinisherNormalLeadMsStorage.get()).toBe(80);
+    expect(FinisherSlowMoEaseMsStorage.get()).toBe(380);
+    expect(FinisherBannerDelayMsStorage.get()).toBe(1800);
     expect(FinisherNormalLeadMsStorage.get()).toBe(FINISHER_DEFAULT_NORMAL_LEAD_MS);
     expect(FinisherSlowMoEaseMsStorage.get()).toBe(FINISHER_DEFAULT_EASE_MS);
     expect(FinisherBannerDelayMsStorage.get()).toBe(FINISHER_DEFAULT_BANNER_DELAY_MS);
 
-    // 1. Smooth cubic ease-out ramp in sampleBulletTimeSlow()
+    // 1. Smooth cubic ease-out ramp in sampleBulletTimeSlow() over default 380ms
     const perfSpy = jest.spyOn(performance, 'now').mockReturnValue(1000);
-    setBulletTime(true, 220);
+    setBulletTime(true, 380);
     expect(fxClock.bulletTime).toBe(TARANTINO_BULLET_TIME_SLOW);
     expect(sampleBulletTimeSlow(1000)).toBeCloseTo(1, 3);
-    const midSlow = sampleBulletTimeSlow(1110);
+    const midSlow = sampleBulletTimeSlow(1190);
     expect(midSlow).toBeGreaterThan(1.5);
     expect(midSlow).toBeLessThan(TARANTINO_BULLET_TIME_SLOW);
-    expect(sampleBulletTimeSlow(1220)).toBeCloseTo(TARANTINO_BULLET_TIME_SLOW, 4);
+    expect(sampleBulletTimeSlow(1380)).toBeCloseTo(TARANTINO_BULLET_TIME_SLOW, 4);
     perfSpy.mockRestore();
     setBulletTime(false);
 
@@ -553,13 +560,13 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
     const { bursts } = buildDopamineBursts(finBeats, anchors);
     expect(bursts[0]?.explosionDelayMs).toBe(0);
 
-    // 3. KillCamOverlay hides FLAWLESS VICTORY for 2.3s by default while showing Tap to continue!
+    // 3. With Hold = 1.80s and Screen Delay = 1.80s, standard win stays 100% unobstructed through full hold!
     jest.spyOn(band, 'slowMoDefeat').mockImplementation(() => {});
     jest.spyOn(band, 'playKillCamRiser').mockImplementation(() => {});
     jest.spyOn(band, 'playKillCamShatter').mockImplementation(() => {});
-    const view = render(
+    const defaultView = render(
       <KillCamOverlay
-        ignition={makeIgnition({ id: 707 })}
+        ignition={makeIgnition({ id: 706 })}
         victory
         stars={3}
         endReason="defeated"
@@ -573,18 +580,42 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
         enabled
       />,
     );
-    // At t = 500ms & t = 2200ms: pure unobstructed slow-mo chaos (Tap to continue visible, NO FLAWLESS VICTORY!)
+    act(() => {
+      jest.advanceTimersByTime(1750);
+    });
+    expect(defaultView.getByTestId('kill-cam-skip-hint')).toBeTruthy();
+    expect(defaultView.queryByTestId('kill-cam-headline')).toBeNull();
+    defaultView.unmount();
+
+    // 3b. When hold extends past 1.8s (e.g. 3.3s), KillCam hides FLAWLESS VICTORY for 1.8s then reveals cleanly!
+    const view = render(
+      <KillCamOverlay
+        ignition={makeIgnition({ id: 707 })}
+        victory
+        stars={3}
+        endReason="defeated"
+        damageReceived={0}
+        mistakes={0}
+        isBoss={false}
+        holdMs={3300}
+        cinemaMode="full"
+        triggerNow={true}
+        anchors={anchors}
+        stageSize={{ w: 390, h: 844 }}
+        enabled
+      />,
+    );
     act(() => {
       jest.advanceTimersByTime(500);
     });
     expect(view.getByTestId('kill-cam-skip-hint')).toBeTruthy();
     expect(view.queryByTestId('kill-cam-headline')).toBeNull();
     act(() => {
-      jest.advanceTimersByTime(1700);
+      jest.advanceTimersByTime(1200);
     });
     expect(view.queryByTestId('kill-cam-headline')).toBeNull();
 
-    // Right after 2.3s (t = 2320ms): Victory Seal glides in cleanly!
+    // Right after 1.8s (t = 1820ms): Victory Seal glides in cleanly!
     act(() => {
       jest.advanceTimersByTime(120);
     });
@@ -602,6 +633,7 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
         damageReceived={0}
         mistakes={0}
         isBoss={false}
+        holdMs={3300}
         cinemaMode="full"
         triggerNow={true}
         anchors={anchors}
@@ -610,7 +642,7 @@ describe('Tarantino 0.1× Battle-End Finisher', () => {
       />,
     );
     act(() => {
-      jest.advanceTimersByTime(3500);
+      jest.advanceTimersByTime(2500);
     });
     expect(offView.queryByTestId('kill-cam-headline')).toBeNull();
     expect(offView.getByTestId('kill-cam-skip-hint')).toBeTruthy();

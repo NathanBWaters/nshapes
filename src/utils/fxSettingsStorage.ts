@@ -72,14 +72,14 @@ export const useEdgeBounceEnabled = (): boolean => {
 
 // ─── Finishing Blow Slow-Mo Feel Lab Parameters ─────────────────────────────
 
-/** Original baseline victory bullet-time hold before the +3.0 s real-time extension. */
+/** Original baseline victory bullet-time hold before Feel Lab tuning. */
 export const FINISHER_SLOWMO_BASE_HOLD_MS = 1280;
-/** Default extra real-time slow-mo duration added to finishing blows (+3.0 s). */
-export const FINISHER_SLOWMO_DEFAULT_EXTRA_MS = 3000;
-/** Default victory slow-mo hold in real time (4,280 ms = 1,280 ms base + 3,000 ms). */
+/** Default extra real-time slow-mo duration added over the original 1,280 ms baseline (+520 ms -> 1.80 s). */
+export const FINISHER_SLOWMO_DEFAULT_EXTRA_MS = 520;
+/** Default victory slow-mo hold in real time (1,800 ms = 1.80 s). */
 export const FINISHER_SLOWMO_DEFAULT_HOLD_MS =
   FINISHER_SLOWMO_BASE_HOLD_MS + FINISHER_SLOWMO_DEFAULT_EXTRA_MS;
-/** Original baseline defeat bullet-time hold before the +3.0 s real-time extension. */
+/** Original baseline defeat bullet-time hold before Feel Lab tuning. */
 export const FINISHER_DEFEAT_BASE_HOLD_MS = 1050;
 /** Clamped tuning range for real-time slow-mo hold duration (0.6 s .. 10.0 s). */
 export const FINISHER_SLOWMO_HOLD_MIN_MS = 600;
@@ -90,25 +90,25 @@ export const FINISHER_DEFAULT_BULLET_SPEED = 0.1;
 export const FINISHER_BULLET_SPEED_MIN = 0.04;
 export const FINISHER_BULLET_SPEED_MAX = 0.5;
 
-/** Default simulated VFX damage multiplier on finishing blows (2×). */
-export const FINISHER_DEFAULT_DAMAGE_MULT = 2;
+/** Default simulated VFX damage multiplier on finishing blows (5×). */
+export const FINISHER_DEFAULT_DAMAGE_MULT = 5;
 export const FINISHER_DAMAGE_MULT_MIN = 1;
 export const FINISHER_DAMAGE_MULT_MAX = 10;
 
-/** Default full-speed 1× normal window AFTER particles pop before slow-mo begins (260 ms). */
-export const FINISHER_DEFAULT_NORMAL_LEAD_MS = 260;
+/** Default full-speed 1× normal window AFTER particles pop before slow-mo begins (80 ms). */
+export const FINISHER_DEFAULT_NORMAL_LEAD_MS = 80;
 export const FINISHER_NORMAL_LEAD_MIN_MS = 0;
 export const FINISHER_NORMAL_LEAD_MAX_MS = 1500;
 
-/** Default smooth time-dilation ease duration from 1.0× down into bullet-time (220 ms; 0 = instant snap). */
-export const FINISHER_DEFAULT_EASE_MS = 220;
+/** Default smooth time-dilation ease duration from 1.0× down into bullet-time (380 ms; 0 = instant snap). */
+export const FINISHER_DEFAULT_EASE_MS = 380;
 export const FINISHER_EASE_MIN_MS = 0;
 export const FINISHER_EASE_MAX_MS = 1000;
 
 /** Sentinel value meaning "never cover the slow-mo chaos with a mid-screen banner". */
 export const FINISHER_BANNER_DELAY_OFF = -1;
-/** Default unobstructed slow-mo chaos duration before the victory screen/banner appears (2.3 s). */
-export const FINISHER_DEFAULT_BANNER_DELAY_MS = 2300;
+/** Default unobstructed slow-mo chaos duration before the victory screen/banner appears (1.8 s). */
+export const FINISHER_DEFAULT_BANNER_DELAY_MS = 1800;
 export const FINISHER_BANNER_DELAY_MIN_MS = -1;
 export const FINISHER_BANNER_DELAY_MAX_MS = 8000;
 
@@ -119,7 +119,7 @@ export const FINISHER_NORMAL_LEAD_MS_STORAGE_KEY = 'finisher_normal_lead_ms';
 export const FINISHER_EASE_MS_STORAGE_KEY = 'finisher_slowmo_ease_ms';
 export const FINISHER_BANNER_DELAY_MS_STORAGE_KEY = 'finisher_banner_delay_ms';
 
-/** Real-time finishing-blow slow-mo hold duration (ms, default 4,280 ms = +3.0 s over original 1,280 ms). */
+/** Real-time finishing-blow slow-mo hold duration (ms, default 1,800 ms = 1.80 s). */
 export const FinisherSlowMoHoldMsStorage = createNumberPref(
   storage,
   FINISHER_SLOWMO_HOLD_MS_STORAGE_KEY,
@@ -135,7 +135,7 @@ export const FinisherBulletSpeedStorage = createNumberPref(
   { min: FINISHER_BULLET_SPEED_MIN, max: FINISHER_BULLET_SPEED_MAX }
 );
 
-/** Visual-only simulated damage multiplier on finishing blows (default 2×; zero gameplay impact). */
+/** Visual-only simulated damage multiplier on finishing blows (default 5×; zero gameplay impact). */
 export const FinisherDamageMultStorage = createNumberPref(
   storage,
   FINISHER_DAMAGE_MULT_STORAGE_KEY,
@@ -143,7 +143,7 @@ export const FinisherDamageMultStorage = createNumberPref(
   { min: FINISHER_DAMAGE_MULT_MIN, max: FINISHER_DAMAGE_MULT_MAX }
 );
 
-/** Real-time 1× normal speed window after match pop before slow-mo engages (default 260 ms). */
+/** Real-time 1× normal speed window after match pop before slow-mo engages (default 80 ms). */
 export const FinisherNormalLeadMsStorage = createNumberPref(
   storage,
   FINISHER_NORMAL_LEAD_MS_STORAGE_KEY,
@@ -151,7 +151,7 @@ export const FinisherNormalLeadMsStorage = createNumberPref(
   { min: FINISHER_NORMAL_LEAD_MIN_MS, max: FINISHER_NORMAL_LEAD_MAX_MS }
 );
 
-/** Smooth deceleration ease duration from 1× into bullet-time slow-mo (default 220 ms; 0 = instant snap). */
+/** Smooth deceleration ease duration from 1× into bullet-time slow-mo (default 380 ms; 0 = instant snap). */
 export const FinisherSlowMoEaseMsStorage = createNumberPref(
   storage,
   FINISHER_EASE_MS_STORAGE_KEY,
@@ -159,7 +159,7 @@ export const FinisherSlowMoEaseMsStorage = createNumberPref(
   { min: FINISHER_EASE_MIN_MS, max: FINISHER_EASE_MAX_MS }
 );
 
-/** Delay (ms) into slow-mo before the victory banner appears, keeping slow-mo chaos unobstructed (default 2,300 ms; -1 = Off). */
+/** Delay (ms) into slow-mo before the victory banner appears, keeping slow-mo chaos unobstructed (default 1,800 ms; -1 = Off). */
 export const FinisherBannerDelayMsStorage = createNumberPref(
   storage,
   FINISHER_BANNER_DELAY_MS_STORAGE_KEY,
@@ -167,7 +167,7 @@ export const FinisherBannerDelayMsStorage = createNumberPref(
   { min: FINISHER_BANNER_DELAY_MIN_MS, max: FINISHER_BANNER_DELAY_MAX_MS }
 );
 
-/** Derive the matching defeat bullet-time hold from the victory slow-mo hold (4,050 ms at default). */
+/** Derive the matching defeat bullet-time hold from the victory slow-mo hold (1,570 ms at default). */
 export const resolveDefeatBulletTimeMs = (winHoldMs: number = FinisherSlowMoHoldMsStorage.get()): number => {
   const delta = winHoldMs - FINISHER_SLOWMO_BASE_HOLD_MS;
   return Math.max(

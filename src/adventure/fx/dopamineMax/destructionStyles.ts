@@ -834,8 +834,8 @@ export const DESTRUCTION_STYLE_SPECS: Readonly<Record<CardDestructionStyle, Dest
 export const isCardDestructionStyle = (value: string): value is CardDestructionStyle =>
   Object.prototype.hasOwnProperty.call(DESTRUCTION_STYLE_SPECS, value);
 
-/** Finishing-blow simulated damage multiplier for physical card destruction launch scale. */
-export const FINISHING_BLOW_CARD_DAMAGE_MULT = 2;
+/** Finishing-blow simulated damage multiplier for physical card destruction launch scale (5×). */
+export const FINISHING_BLOW_CARD_DAMAGE_MULT = 5;
 
 /**
  * Logarithmic damage-to-launch multiplier for physical card destruction.
@@ -843,7 +843,7 @@ export const FINISHING_BLOW_CARD_DAMAGE_MULT = 2;
  * Keeps `<= 30` damage at `1.00×` baseline while violently scaling card-piece
  * separation and screen-shooting trajectories across `100` (`1.41×`),
  * `1,000` (`2.19×`), `10,000` (`2.97×`), and `20,000+` (`3.10×` cap) damage.
- * When `isFinishingBlow` is true, simulates `2×` damage for extra final-blow weight.
+ * When `isFinishingBlow` is true, simulates `5×` damage by default for extra final-blow weight.
  *
  * Pure scalar worklet-safe math — adds 0 ms to `FX_BUDGET.ghostBreakMs`.
  */

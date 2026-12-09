@@ -32,6 +32,7 @@ import { useFighterConductor } from '@/hooks/useFighterConductor';
 import {
   EdgeBounceStorage,
   FINISHER_BANNER_DELAY_OFF,
+  FINISHER_DEFAULT_NORMAL_LEAD_MS,
   FINISHER_SLOWMO_BASE_HOLD_MS,
   FINISHER_SLOWMO_HOLD_MAX_MS,
   FINISHER_SLOWMO_HOLD_MIN_MS,
@@ -89,6 +90,7 @@ export type FxPreviewDamage = (typeof FX_PREVIEW_DAMAGES)[number];
 /** Full 1-2-3 card tap light-up span before Tap 3 resolves the match (1.0 s at 1×). */
 export const FX_PREVIEW_TAP_SEQUENCE_MS = 1000;
 const PREVIEW_FINISHER_HOLD_PRESETS: readonly { ms: number; label: string }[] = [
+  { ms: 1800, label: '1.8s' },
   { ms: 2300, label: '2.3s' },
   { ms: 3300, label: '3.3s' },
   { ms: 4280, label: '4.3s' },
@@ -175,7 +177,7 @@ export function loopIntervalMsForSpeed(
   const tapLeadMs = Math.max(0, opts.tapLeadMs ?? 0);
   const stretch = 1 / Math.max(0.1, speed);
   if (opts.isFinishingBlow && typeof opts.finisherHoldMs === 'number' && opts.finisherHoldMs > 0) {
-    const leadMs = Math.max(0, opts.finisherLeadMs ?? 260);
+    const leadMs = Math.max(0, opts.finisherLeadMs ?? FINISHER_DEFAULT_NORMAL_LEAD_MS);
     const restGapMs = speed <= 0.5 ? 900 : 780;
     return Math.round((tapLeadMs + leadMs + opts.finisherHoldMs + SLOWMO_RELEASE_MS) * stretch + restGapMs);
   }

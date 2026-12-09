@@ -64,3 +64,13 @@ Every live battle victory and defeat executes a full-speed `1.0×` ninja-strike 
   - Verified `1-2-3` taps (`v317-wrong-match-taps.png`, `v317-finisher-taps.png`), immediate `1×` pop with zero red circles (`v317-finisher-1x-pop.png`), unobstructed `0.1×` slow-mo chaos (`v317-finisher-unobstructed-slowmo.png`, `v317-finisher-unobstructed-desktop.png`), `2.3 s` delayed banner (`v317-finisher-delayed-banner.png`), and mobile controls (`v317-finisher-controls-mobile.png`).
   - **Caught on r1 → fixed in r2 (`v317-wrong-match-x-stamp-r2.png`):** Hid the yellow `✓` selection check pip via `hideSelectionCheck` on missed cards in both `GameBoard` and `FxPreviewStage` (`checks: 0`, `xs: 3`) so no checkmark competes behind the crimson `X`.
 - **Rubric Scores:** `10/10/10/10/10/10/10`.
+
+## Calibrated Shipped Finisher Defaults (`v0.1.335`)
+- Locked in Nathan's phone-tested Finisher defaults across `fxSettingsStorage.ts`, `particleEngine.ts`, `destructionStyles.ts`, `FxPreviewStage.tsx`, and `/dev/fx`:
+  - **Hold:** `1.80 s` (`1,800 ms`, defeat `1,570 ms`)
+  - **Slow-Mo:** `0.1×`
+  - **Weight:** `5×` (`FINISHER_DEFAULT_DAMAGE_MULT = 5`, `FINISHING_BLOW_VFX_DAMAGE_MULT = 5`, `FINISHING_BLOW_CARD_DAMAGE_MULT = 5`)
+  - **1× Normal:** `80 ms`
+  - **Slow Ease:** `380 ms`
+  - **Screen Delay:** `1.8 s` (`1,800 ms` — full unobstructed `1.80 s` slow-mo chaos before Results)
+  - **Edge Bounce:** `ON` · **Dopamine:** `ON`

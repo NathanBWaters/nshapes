@@ -185,11 +185,11 @@ describe('DESTRUCTION_STYLE_SPECS choreography catalog', () => {
     expect(DESTRUCTION_STYLE_SPECS['shatter-blast'].motion.quadDx[1] * s10000).toBeGreaterThanOrEqual(250);
     expect(Math.abs(DESTRUCTION_STYLE_SPECS['prism-vaporise'].motion.bandDx[2] * s10000)).toBeGreaterThanOrEqual(300);
 
-    // Finishing blow simulates 2× damage for card piece launch velocity
-    expect(FINISHING_BLOW_CARD_DAMAGE_MULT).toBe(2);
-    expect(cardLaunchScaleForDamage(30, true)).toBeCloseTo(cardLaunchScaleForDamage(60, false), 5);
-    expect(cardLaunchScaleForDamage(100, true)).toBeCloseTo(cardLaunchScaleForDamage(200, false), 5);
-    expect(cardLaunchScaleForDamage(500, true)).toBeCloseTo(cardLaunchScaleForDamage(1000, false), 5);
+    // Finishing blow simulates 5× damage for card piece launch velocity
+    expect(FINISHING_BLOW_CARD_DAMAGE_MULT).toBe(5);
+    expect(cardLaunchScaleForDamage(30, true)).toBeCloseTo(cardLaunchScaleForDamage(150, false), 5);
+    expect(cardLaunchScaleForDamage(100, true)).toBeCloseTo(cardLaunchScaleForDamage(500, false), 5);
+    expect(cardLaunchScaleForDamage(500, true)).toBeCloseTo(cardLaunchScaleForDamage(2500, false), 5);
     expect(cardLaunchScaleForDamage(100, true)).toBeGreaterThan(cardLaunchScaleForDamage(100, false));
     expect(cardLaunchScaleForDamage(10000, true)).toBe(3.1);
   });
