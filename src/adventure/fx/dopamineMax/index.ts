@@ -96,6 +96,7 @@ export {
   type ParticleShape,
   type Point,
   type Rect,
+  type StageAllyVolleyPayload,
   type TetherStyle,
   type WeaponParticleSpec,
   type WeaponVfxProfile,

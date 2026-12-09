@@ -15,7 +15,8 @@ export type { BigHitTier, HitTier };
 
 /** A place on the fight screen the effects can aim at. HUD parts register under these names. */
 export type AnchorName =
-  | 'foe' | 'fighter' | 'hearts' | 'clock' | 'coins' | 'hint' | 'graces' | 'combo' | 'board'
+  | 'foe' | 'fighter' | 'ally' | `ally:${string}`
+  | 'hearts' | 'clock' | 'coins' | 'hint' | 'graces' | 'combo' | 'board'
   | `weapon:${string}` | `passive:${string}` | `evo:${string}` | `slot:${number}`;
 
 /** In the stage's own coordinates (its top-left corner is 0,0) */

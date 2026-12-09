@@ -31,6 +31,7 @@ import type { CharacterName } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { EASE, MS } from '@/utils/motion';
 import { parseCoopLoadout, type CoopWardrobeWirePayload } from '@/rig/wardrobeStore';
+import { Anchor, useAnchorsContext } from '../fx/anchors';
 import type { CoopAllyStatus, CoopCombatGiftKind } from '../types';
 import { Heart, INK } from './ui';
 
@@ -92,6 +93,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
 }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
+  const anchors = useAnchorsContext();
 
   const isSquad = Boolean(allies && allies.length > 1);
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
@@ -236,7 +238,12 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                     accessibilityState={{ disabled: !isEligibleTarget, selected: isSelected }}
                     accessibilityLabel={`${a.name}, ${a.caged ? 'knocked out, win fight to revive at 1 heart' : `${aHearts} of ${aMax} hearts`}`}
                   >
-                    <View style={st.avatarWrap}>
+                    <Anchor name={`ally:${a.playerId}`} quiet>
+                    <View
+                      ref={idx === 0 ? anchors?.ref('ally') : undefined}
+                      collapsable={false}
+                      style={st.avatarWrap}
+                    >
                       <FighterAvatar
                         testID={idx === 0 ? 'coop-ally-avatar' : `coop-ally-avatar-${idx}`}
                         character={a.fighter}
@@ -273,6 +280,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                         </View>
                       )}
                     </View>
+                    </Anchor>
                     {a.caged ? (
                       <Animated.View
                         testID={idx === 0 ? 'coop-ally-rescue-badge' : `coop-ally-rescue-badge-${idx}`}
@@ -370,37 +378,50 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
     );
   }
 
+  const singleAllyPlayerId = allies?.[0]?.playerId;
+  const singleAvatarContent = (
+    <View style={st.avatarWrap}>
+      <FighterAvatar
+        testID="coop-ally-avatar"
+        character={allyFighter}
+        size={allySize}
+        health={allyCaged ? 0 : safeHearts}
+        maxHealth={safeMaxHearts}
+        mood={allyMood}
+        reaction={allyReaction}
+        loadoutOverride={parseCoopLoadout(allyWardrobe)}
+        animate={appActive && !ended}
+        lightweight={compact}
+        quiet={!effects}
+      />
+      {allyCaged && (
+        <View testID="coop-ally-cage-icon" pointerEvents="none" style={st.cageOverlayBadge}>
+          <Icon name="delapouite/bird-cage" size={Math.max(14, Math.round(allySize * 0.44))} color="#92400E" />
+        </View>
+      )}
+      {allyCombo > 1 && !allyCaged && (
+        <View testID="coop-ally-combo" pointerEvents="none" style={st.comboBadge}>
+          <Text style={st.comboBadgeText}>×{allyCombo}</Text>
+        </View>
+      )}
+    </View>
+  );
+
   return (
     <View
       testID="coop-ally-hud"
       style={[st.wrap, compact && st.wrapCompact, !allyConnected && st.wrapOffline]}
       accessibilityLabel={`Partner ${allyName}, ${allyCaged ? 'knocked out, win fight to revive at 1 heart' : `${safeHearts} of ${safeMaxHearts} hearts`}`}
     >
-      <View style={st.avatarWrap}>
-        <FighterAvatar
-          testID="coop-ally-avatar"
-          character={allyFighter}
-          size={allySize}
-          health={allyCaged ? 0 : safeHearts}
-          maxHealth={safeMaxHearts}
-          mood={allyMood}
-          reaction={allyReaction}
-          loadoutOverride={parseCoopLoadout(allyWardrobe)}
-          animate={appActive && !ended}
-          lightweight={compact}
-          quiet={!effects}
-        />
-        {allyCaged && (
-          <View testID="coop-ally-cage-icon" pointerEvents="none" style={st.cageOverlayBadge}>
-            <Icon name="delapouite/bird-cage" size={Math.max(14, Math.round(allySize * 0.44))} color="#92400E" />
-          </View>
+      <Anchor name="ally" quiet>
+        {singleAllyPlayerId ? (
+          <Anchor name={`ally:${singleAllyPlayerId}`} quiet>
+            {singleAvatarContent}
+          </Anchor>
+        ) : (
+          singleAvatarContent
         )}
-        {allyCombo > 1 && !allyCaged && (
-          <View testID="coop-ally-combo" pointerEvents="none" style={st.comboBadge}>
-            <Text style={st.comboBadgeText}>×{allyCombo}</Text>
-          </View>
-        )}
-      </View>
+      </Anchor>
 
       <View style={[st.infoCol, compact && st.infoColCompact]}>
         {!(compact && (allyCaged || giftReady)) && (

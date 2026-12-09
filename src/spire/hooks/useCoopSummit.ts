@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterName } from '@/types';
 import type { RunState, ScalingPassiveId } from '@/adventure/types';
+import { decodeCoopVfxLabel, encodeCoopVfxLabel } from '@/adventure/fx/coopAllyVolley';
 import { scalingPassivesForFighter } from '@/adventure/data/passives';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -1342,6 +1343,7 @@ export const useCoopSummit = ({
             };
           });
           if (msg.fromPlayerId && msg.fromPlayerId !== localPid && msg.amount > 0) {
+            const vfxSource = decodeCoopVfxLabel(msg.label);
             pushInboundEvent({
               id: `hit-${msg.seq}-${++eventSeqRef.current}`,
               kind: 'ally_hit',
@@ -1350,6 +1352,7 @@ export const useCoopSummit = ({
               allyName: actorName(msg.fromPlayerId),
               isRainbow: msg.isRainbow,
               isBig: msg.amount >= 50 || Boolean(msg.isPerfect),
+              ...(vfxSource ? { vfxSource } : {}),
             });
           }
           break;
@@ -2752,8 +2755,9 @@ export const useCoopSummit = ({
     };
 
     const combatCallbacks: CoopCombatSession['callbacks'] & CoopCombatTimeSyncCallbacks = {
-      onDealDamage: ({ amount, combo, isRainbow, isSet }) => {
-        clientRef.current?.dealDamage({ amount, combo, isRainbow });
+      onDealDamage: ({ amount, combo, isRainbow, isSet, vfxSource }) => {
+        const label = encodeCoopVfxLabel(vfxSource);
+        clientRef.current?.dealDamage({ amount, combo, isRainbow, ...(label ? { label } : {}) });
         if (isSet !== false && amount > 0) {
           setGiftCharge(prev => Math.min(GIFT_CHARGE_MAX, prev + 1));
         }

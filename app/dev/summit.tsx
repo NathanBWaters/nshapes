@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, router, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CharacterName } from '@/types';
 import Icon from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
 import { INK } from '@/adventure/components/ui';
+import AdventureRun from '@/adventure/components/AdventureRun';
+import type { CoopAllyStatus, CoopCombatSession, CoopInboundEvent } from '@/adventure/types';
 import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import SpireMode from '@/spire/components/SpireMode';
@@ -13,6 +15,12 @@ import SpireEndScreen from '@/spire/components/SpireEndScreen';
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import { SPIRE_WEAPON_POOL } from '@/spire/data/encounters';
+import {
+  SPIRE_FIGHT_FEATURES,
+  spireEncounterToLevel,
+  spireRunOverrides,
+  spireRunToVirtualSave,
+} from '@/spire/engine/bridge';
 import { generateActMap } from '@/spire/engine/mapGen';
 import { createSpireRun, MAX_SUMMIT_WEAPONS, selectSpireNode, startSpireEncounter } from '@/spire/engine/runState';
 import type { CoopPlayerDamageBreakdown, CoopPlayerInfo } from '@/coop/protocol';
@@ -583,6 +591,217 @@ function buildDevCoopVictoryPreview(seed: number, ascension: number): {
   };
 }
 
+/** Deterministic Co-Op fight harness for `/dev/summit?view=coop-fight` & `view=coop-fight-3p` motion captures. */
+function DevCoopFightPreview({
+  fighter,
+  seed,
+  ascension,
+  squad3p,
+  onExit,
+}: {
+  fighter: CharacterName;
+  seed: number;
+  ascension: number;
+  squad3p: boolean;
+  onExit: () => void;
+}) {
+  const partySize = squad3p ? 3 : 2;
+  const setup = useMemo(() => {
+    let base = createSpireRun(fighter, ascension, seed);
+    base = {
+      ...base,
+      coopPartySize: partySize,
+      coopRoomCode: 'FX42',
+      weapons: ['blast-powder', 'war-drum', 'snowball'],
+      weaponLevels: { 'blast-powder': 2, 'war-drum': 2, snowball: 2 },
+    };
+    const firstNode = base.map.nodes.find(n => n.row === 0);
+    if (firstNode) {
+      base = selectSpireNode(base, firstNode.id);
+      base = startSpireEncounter(base);
+    }
+    const enc = base.activeEncounter!;
+    const level = spireEncounterToLevel(base, enc, { coopPartySize: partySize });
+    // Give the shared foe plenty of HP so repeated ally volleys can be inspected cleanly
+    const boostedLevel = {
+      ...level,
+      foes: level.foes.map(f => ({ ...f, hp: Math.max(f.hp, 420) })),
+    };
+    const save = spireRunToVirtualSave(base);
+    const overrides = { ...spireRunOverrides(base), isCoop: true };
+    const bossMaxHp = boostedLevel.foes[0]?.hp ?? 420;
+    return { run: base, level: boostedLevel, save, overrides, bossMaxHp, enc };
+  }, [fighter, ascension, seed, partySize]);
+
+  const [sharedBossHp, setSharedBossHp] = useState(setup.bossMaxHp);
+  const [inboundEvents, setInboundEvents] = useState<CoopInboundEvent[]>([]);
+  const [allyCombo, setAllyCombo] = useState(3);
+  const [ally2Combo, setAlly2Combo] = useState(2);
+  const seqRef = useRef(0);
+
+  const allies = useMemo<CoopAllyStatus[]>(() => {
+    const fox: CoopAllyStatus = {
+      playerId: 'ally-fox',
+      fighter: 'Sly Fox',
+      name: 'Fox',
+      hearts: 5,
+      maxHearts: 5,
+      caged: false,
+      rescueProgress: 0,
+      rescueNeeded: 3,
+      connected: true,
+      combo: allyCombo,
+    };
+    if (!squad3p) return [fox];
+    const penguin: CoopAllyStatus = {
+      playerId: 'ally-penguin',
+      fighter: 'Emperor Penguin',
+      name: 'Penguin',
+      hearts: 5,
+      maxHearts: 5,
+      caged: false,
+      rescueProgress: 0,
+      rescueNeeded: 3,
+      connected: true,
+      combo: ally2Combo,
+    };
+    return [fox, penguin];
+  }, [squad3p, allyCombo, ally2Combo]);
+
+  const triggerAllyEvent = useCallback(
+    (opts?: {
+      kind?: 'ally_hit' | 'cross_parry';
+      amount?: number;
+      isRainbow?: boolean;
+      isBig?: boolean;
+      allyPlayerId?: string;
+      allyName?: string;
+      vfxSource?: string;
+      perfect?: boolean;
+    }) => {
+      const id = `dev-coop-${++seqRef.current}`;
+      const allyId = opts?.allyPlayerId ?? 'ally-fox';
+      const allyName = opts?.allyName ?? (allyId === 'ally-penguin' ? 'Penguin' : 'Fox');
+      if (opts?.kind === 'cross_parry') {
+        setInboundEvents(prev => [
+          ...prev.slice(-24),
+          {
+            id,
+            kind: 'cross_parry',
+            perfect: Boolean(opts.perfect),
+            staggerMs: 4500,
+            allyPlayerId: allyId,
+            allyName,
+          },
+        ]);
+        return;
+      }
+      const dmg = Math.max(1, Math.round(opts?.amount ?? 42));
+      if (allyId === 'ally-penguin') setAlly2Combo(c => c + 1);
+      else setAllyCombo(c => c + 1);
+      setSharedBossHp(prev => Math.max(10, prev - dmg));
+      setInboundEvents(prev => [
+        ...prev.slice(-24),
+        {
+          id,
+          kind: 'ally_hit',
+          amount: dmg,
+          allyPlayerId: allyId,
+          allyName,
+          isRainbow: Boolean(opts?.isRainbow),
+          isBig: opts?.isBig ?? (dmg >= 50 || Boolean(opts?.isRainbow)),
+          ...(opts?.vfxSource ? { vfxSource: opts.vfxSource } : {}),
+        },
+      ]);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const win = window as unknown as {
+      __nshapesCoopTrigger?: typeof triggerAllyEvent;
+    };
+    win.__nshapesCoopTrigger = triggerAllyEvent;
+    return () => {
+      if (win.__nshapesCoopTrigger === triggerAllyEvent) {
+        delete win.__nshapesCoopTrigger;
+      }
+    };
+  }, [triggerAllyEvent]);
+
+  const coopSession = useMemo<CoopCombatSession>(
+    () => ({
+      state: {
+        allyFighter: 'Sly Fox',
+        allyName: squad3p ? 'your allies' : 'Fox',
+        allyHearts: 5,
+        allyMaxHearts: 5,
+        allyCaged: false,
+        allyRescueProgress: 0,
+        allyRescueNeeded: 3,
+        allyConnected: true,
+        allyCombo,
+        ...(squad3p ? { allies } : {}),
+        giftCharge: 1,
+        giftChargeMax: 3,
+        localCaged: false,
+        rescueProgress: 0,
+        rescueNeeded: 3,
+        sharedBossHp,
+        sharedBossMaxHp: setup.bossMaxHp,
+        sharedOutcome: 'playing',
+        inboundEvents,
+      },
+      callbacks: {
+        onDealDamage: ({ amount }) => {
+          setSharedBossHp(prev => Math.max(10, prev - Math.max(0, Math.round(amount))));
+        },
+        onParryLanded: () => {},
+        onSynergyDelta: () => {},
+        onHeartStateChange: () => {},
+        onBoardCounterStatus: () => {},
+        onSendGift: () => {},
+        onSendEmote: () => {},
+      },
+    }),
+    [squad3p, allyCombo, allies, sharedBossHp, setup.bossMaxHp, inboundEvents]
+  );
+
+  return (
+    <View style={{ flex: 1 }} testID="dev-coop-fight-preview">
+      <AdventureRun
+        level={setup.level}
+        save={setup.save}
+        seed={seed}
+        coopSession={coopSession}
+        runOverrides={setup.overrides}
+        featuresOverride={new Set(SPIRE_FIGHT_FEATURES)}
+        initialIsRetry
+        effects
+        onFinish={onExit}
+        onQuit={onExit}
+        onRestart={() => {}}
+        onCoachMarkSeen={() => {}}
+        chrome={{
+          statusBanner: {
+            icon: 'lorc/two-shadows',
+            text: `${partySize}P FX42 · Floor 1 · Battle`,
+            testID: 'run-spire-bar',
+          },
+          pauseSubtitle: `Floor 1 · ${setup.enc.name}`,
+          alwaysShowHudStats: true,
+          allowRestart: false,
+          requireKnockoutToWin: true,
+          starlessVictory: true,
+          isEliteEncounter: false,
+          quitLabel: 'Leave Co-Op Climb',
+        }}
+      />
+    </View>
+  );
+}
+
 /**
  * Dev Starfall Summit Studio (/dev/summit; aliased at /dev/spire)
  *
@@ -646,6 +865,8 @@ export default function DevSummit() {
   const seed = Number.isFinite(Number(params.seed)) ? Number(params.seed) : 4242;
   const actNum = Number.isFinite(Number(params.act)) ? Math.max(1, Math.min(3, Math.round(Number(params.act)))) : 1;
 
+  const isCoopFightView =
+    params.view === 'coop-fight' || params.view === 'coop-fight-3p';
   const isCoopVictoryView =
     params.view === 'victory-coop' ||
     params.view === 'victory-coop-reel' ||
@@ -687,7 +908,9 @@ export default function DevSummit() {
   );
 
   const hideFloatingSwitcher =
-    params.view === 'victory-coop-reel' || params.view === 'victory-coop-photo';
+    isCoopFightView ||
+    params.view === 'victory-coop-reel' ||
+    params.view === 'victory-coop-photo';
 
   const renderDevTopBar = () => {
     if (hideFloatingSwitcher) return null;
@@ -951,6 +1174,18 @@ export default function DevSummit() {
           />
         </View>
       </View>
+    );
+  }
+
+  if (isCoopFightView) {
+    return (
+      <DevCoopFightPreview
+        fighter={fighter}
+        seed={seed}
+        ascension={ascension}
+        squad3p={params.view === 'coop-fight-3p'}
+        onExit={() => router.replace('/dev/summit')}
+      />
     );
   }
 

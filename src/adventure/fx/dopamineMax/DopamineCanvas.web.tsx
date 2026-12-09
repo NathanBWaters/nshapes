@@ -42,6 +42,7 @@ const nowMs = (): number =>
 
 export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
   bursts,
+  allyVolleys = [],
   width,
   height,
   active,
@@ -54,6 +55,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<DopamineParticleEngine | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
+  const seenAllyIdsRef = useRef<Set<string>>(new Set());
   const rafIdRef = useRef<number | null>(null);
   const lastTsRef = useRef<number | null>(null);
   const dimsRef = useRef<{ width: number; height: number; dpr: number }>({
@@ -101,9 +103,9 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
     }
   }, [canRun, width, height, edgeBounce]);
 
-  // Enqueue newly arrived bursts and wake the dormant rAF loop on demand
+  // Enqueue newly arrived bursts & Co-Op stage ally volleys and wake the dormant rAF loop on demand
   useEffect(() => {
-    if (!canRun || bursts.length === 0) return;
+    if (!canRun || (bursts.length === 0 && allyVolleys.length === 0)) return;
 
     let engine = engineRef.current;
     if (!engine) {
@@ -124,6 +126,16 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
       }
     }
 
+    const seenAlly = seenAllyIdsRef.current;
+    for (let i = 0; i < allyVolleys.length; i++) {
+      const volley = allyVolleys[i];
+      if (!seenAlly.has(volley.id)) {
+        seenAlly.add(volley.id);
+        engine.enqueueAllyVolley(volley);
+        enqueuedAny = true;
+      }
+    }
+
     // Bound tracked ID memory across marathon runs
     if (seen.size > MAX_TRACKED_BURST_IDS) {
       const keep = new Set<string>();
@@ -131,6 +143,13 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
         keep.add(bursts[i].id);
       }
       seenIdsRef.current = keep;
+    }
+    if (seenAlly.size > MAX_TRACKED_BURST_IDS) {
+      const keep = new Set<string>();
+      for (let i = 0; i < allyVolleys.length; i++) {
+        keep.add(allyVolleys[i].id);
+      }
+      seenAllyIdsRef.current = keep;
     }
 
     if (!enqueuedAny && engine.isIdle()) return;
@@ -187,7 +206,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
     };
 
     rafIdRef.current = requestAnimationFrame(tick);
-  }, [bursts, canRun, edgeBounce]);
+  }, [bursts, allyVolleys, canRun, edgeBounce]);
 
   // Guaranteed cleanup on unmount
   useEffect(() => {

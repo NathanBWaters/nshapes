@@ -5,15 +5,17 @@
  * new event type or a new HUD part needs no change here. Everything is sized
  * from the cards on the board, so it scales with the screen.
  */
-import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useDopamineMaxEnabled, useEdgeBounceEnabled } from '@/utils/fxSettingsStorage';
 import { MS } from '@/utils/motion';
 import type { Anchors } from './anchors';
 import { BIG_HIT_ACCENT, FX_COLOR } from './catalog';
-import { DopamineMaxLayer, isFoeOrSourBeat } from './dopamineMax';
+import { buildCoopAllyStagePayload, type CoopAllyVolley } from './coopAllyVolley';
+import { CoopAllyVolleyOverlay } from './CoopAllyVolleyOverlay';
+import { DopamineMaxLayer, isFoeOrSourBeat, type StageAllyVolleyPayload } from './dopamineMax';
 import type { AnchorName, Beat, HitTier, Point, Rect } from './types';
 import type { FightFx } from './useFightFx';
 import {
@@ -370,6 +372,8 @@ BeatView.displayName = 'BeatView';
 /** Everything that is playing right now, drawn over the fight. Taps pass through, except on unbroken covering ghosts. */
 export const FxStage: React.FC<{
   fx: FightFx;
+  /** Optional Co-Op stage-only ally attack volleys arcing from ally avatars at the top to the enemy. */
+  allyVolleys?: readonly CoopAllyVolley[];
   anchors: Anchors;
   size: Size;
   hideWeaponNameTags?: boolean;
@@ -379,7 +383,7 @@ export const FxStage: React.FC<{
   dopamineMax?: boolean;
   /** Optional explicit override for screen-edge particle & card-remnant bouncing (defaults to `EdgeBounceStorage`). */
   edgeBounce?: boolean;
-}> = ({ fx, anchors, size, hideWeaponNameTags, suppressKoBanner, effects = true, dopamineMax, edgeBounce }) => {
+}> = ({ fx, allyVolleys = [], anchors, size, hideWeaponNameTags, suppressKoBanner, effects = true, dopamineMax, edgeBounce }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const dopaminePref = useDopamineMaxEnabled();
@@ -387,6 +391,16 @@ export const FxStage: React.FC<{
   const showSwishes = effects && !reducedMotion;
   const dopamineActive = (dopamineMax ?? dopaminePref) && effects && !reducedMotion;
   const effectiveEdgeBounce = (edgeBounce ?? edgeBouncePref) && dopamineActive;
+  const useCanvasAllyVolleys = Platform.OS === 'web' && dopamineActive;
+  const resolvedAllyVolleys = useMemo<StageAllyVolleyPayload[]>(() => {
+    if (allyVolleys.length === 0) return [];
+    const out: StageAllyVolleyPayload[] = [];
+    for (let i = 0; i < allyVolleys.length; i++) {
+      const payload = buildCoopAllyStagePayload(allyVolleys[i], anchors);
+      if (payload) out.push(payload);
+    }
+    return out;
+  }, [allyVolleys, anchors]);
 
   if (!appActive) {
     return <View style={st.stage} pointerEvents="none" testID="fx-stage" />;
@@ -450,12 +464,19 @@ export const FxStage: React.FC<{
       {dopamineActive && (
         <DopamineMaxLayer
           beats={fx.beats}
+          allyVolleys={useCanvasAllyVolleys ? resolvedAllyVolleys : undefined}
           anchors={anchors}
           width={size.w}
           height={size.h}
           active={dopamineActive}
           reduced={Boolean(reducedMotion || !effects)}
           edgeBounce={effectiveEdgeBounce}
+        />
+      )}
+      {!useCanvasAllyVolleys && resolvedAllyVolleys.length > 0 && (
+        <CoopAllyVolleyOverlay
+          volleys={resolvedAllyVolleys}
+          mode={!effects || reducedMotion ? 'reduced' : 'classic'}
         />
       )}
       <View style={[StyleSheet.absoluteFill, st.beatsOverlay]} pointerEvents="none">

@@ -26,7 +26,7 @@ import type { AnchorName, Beat, Point, Rect } from '../types';
 import { DopamineCanvas } from './DopamineCanvas';
 import { resolveBeatDopamineProfile } from './eventProfiles';
 import { ACT1_EXPLOSION_DELAY_MS } from './particleEngine';
-import type { DopamineBurstPayload, IconName, WeaponVfxProfile } from './types';
+import type { DopamineBurstPayload, IconName, StageAllyVolleyPayload, WeaponVfxProfile } from './types';
 import { TOP_ICON_STAMP_MS, WeaponIconStamp } from './WeaponIconStamp';
 
 export { ACT1_EXPLOSION_DELAY_MS };
@@ -39,6 +39,8 @@ export interface ResolvedWeaponArtwork {
 
 export interface DopamineMaxLayerProps {
   beats: readonly Beat[];
+  /** Optional stage-only Co-Op ally particle volleys rendered cleanly in the top battle stage. */
+  allyVolleys?: readonly StageAllyVolleyPayload[];
   anchors: Anchors;
   width: number;
   height: number;
@@ -613,6 +615,7 @@ export const buildDopamineBursts = (
 
 export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
   beats,
+  allyVolleys = [],
   anchors,
   width,
   height,
@@ -677,6 +680,7 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
     <View style={st.layer} pointerEvents="none" testID="dopamine-max-layer">
       <DopamineCanvas
         bursts={bursts}
+        allyVolleys={allyVolleys}
         width={width}
         height={height}
         active={active}

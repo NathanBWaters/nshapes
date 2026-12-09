@@ -19,6 +19,7 @@ import type {
   ParticleShape,
   Point,
   Rect,
+  StageAllyVolleyPayload,
   TetherStyle,
   WeaponVfxProfile,
 } from './types';
@@ -42,6 +43,10 @@ const MAX_LIVE_TRIADS = 8;
 const MAX_LIVE_SPEED_LINES = 6;
 const MAX_LIVE_PRISM_PULSES = 6;
 const MAX_LIVE_IMPACT_RINGS = 24;
+const MAX_LIVE_ALLY_PARTICLES = 64;
+const MAX_LIVE_ALLY_IMPACTS = 12;
+const ALLY_IMPACT_MAX_RADIUS_PX = 20;
+const ALLY_IMPACT_TTL_MS = 180;
 
 const DEFAULT_INK = '#161412';
 const DEFAULT_CORE = '#FFF8E4';
@@ -483,6 +488,53 @@ export interface LiveParticle {
   suppressHudCross?: boolean;
 }
 
+interface LiveAllyImpactSpec {
+  target: Point;
+  stageTopY: number;
+  stageBottomY: number;
+  primaryShape: ParticleShape;
+  secondaryShape?: ParticleShape;
+  palette: readonly string[];
+  primaryColor: string;
+  secondaryColor: string;
+  coreColor: string;
+  inkColor: string;
+  spinSpeed: number;
+  isBig: boolean;
+  seed: number;
+}
+
+export interface LiveAllyVolleyParticle extends LiveParticle {
+  allyOrigin: Point;
+  allyControl: Point;
+  allyTarget: Point;
+  stageTopY: number;
+  stageBottomY: number;
+  delayMs: number;
+  flightMs: number;
+  allyImpactSpec?: LiveAllyImpactSpec;
+}
+
+export interface LiveAllyImpactFlash {
+  x: number;
+  y: number;
+  stageTopY: number;
+  stageBottomY: number;
+  maxRadius: number;
+  primaryColor: string;
+  secondaryColor: string;
+  coreColor: string;
+  inkColor: string;
+  seed: number;
+  ageMs: number;
+  ttlMs: number;
+}
+
+interface LiveAllySparkParticle extends LiveParticle {
+  stageTopY: number;
+  stageBottomY: number;
+}
+
 interface LiveSignature {
   kind: BoardSignatureKind;
   slotRects: Rect[];
@@ -690,6 +742,9 @@ export class DopamineParticleEngine {
   private speedLines: LiveSpeedLines[] = [];
   private prismPulses: LivePrismPulse[] = [];
   private impactRings: LiveEnemyImpactRing[] = [];
+  private allyParticles: LiveAllyVolleyParticle[] = [];
+  private allyImpacts: LiveAllyImpactFlash[] = [];
+  private allySparks: LiveAllySparkParticle[] = [];
   private viewportW = 0;
   private viewportH = 0;
   private boardTopY: number | null = null;
@@ -725,6 +780,193 @@ export class DopamineParticleEngine {
     }
   }
 
+  /**
+   * Enqueue a strictly stage-only Co-Op ally particle volley arcing from that ally's
+   * character at the top stage directly into the enemy's contact edge. Never spawns
+   * board signatures, triad webs, speed-lines, tethers, or card shards.
+   */
+  public enqueueAllyVolley(payload: StageAllyVolleyPayload): void {
+    const rng = createSeededRng((payload.seed ^ 0x9e3779b9) >>> 0);
+    const { profile, origin, target, stageTopY, stageBottomY } = payload;
+    const spec = profile.particles;
+    const inkColor = profile.inkColor || DEFAULT_INK;
+    const coreColor = profile.coreColor || DEFAULT_CORE;
+    const specPalette =
+      spec.palette && spec.palette.length > 0
+        ? spec.palette
+        : [profile.primaryColor, profile.secondaryColor, coreColor];
+    // Preserve a specific weapon's own signature colors; blend rainbow highlights when both weapon + rainbow fire
+    const palette: readonly string[] = payload.isRainbow
+      ? profile.rainbow
+        ? RAINBOW_PALETTE
+        : [specPalette[0], RAINBOW_PALETTE[0], RAINBOW_PALETTE[2], specPalette[1] ?? RAINBOW_PALETTE[4], RAINBOW_PALETTE[5], RAINBOW_PALETTE[3]]
+      : specPalette;
+    const spinRange = spec.spinSpeed ?? 6.5;
+    const count = clamp(Math.round(payload.count), 3, 10);
+    const leadFlightMs = clamp(Math.round(payload.leadFlightMs), 120, 260);
+    const maxFlightMs = clamp(Math.round(payload.maxFlightMs), leadFlightMs, 320);
+
+    const safeMinY = stageTopY + 5;
+    const safeMaxY = Math.max(safeMinY + 6, stageBottomY - 5);
+    const dist = Math.hypot(target.x - origin.x, target.y - origin.y) || 1;
+    const midX = (origin.x + target.x) * 0.5;
+    const midY = (origin.y + target.y) * 0.5;
+
+    for (let i = 0; i < count; i++) {
+      const frac = count > 1 ? i / (count - 1) : 0;
+      const delayMs = i === 0 ? 0 : Math.round(frac * 44);
+      const flightMs =
+        i === 0
+          ? leadFlightMs
+          : clamp(Math.round(lerp(leadFlightMs + 10, maxFlightMs, frac) + (rng() - 0.5) * 10), leadFlightMs, maxFlightMs);
+
+      const startPt: Point = {
+        x: origin.x + (rng() - 0.5) * 8,
+        y: clamp(origin.y + (rng() - 0.5) * 8, safeMinY, safeMaxY),
+      };
+      const endPt: Point = {
+        x: target.x + (rng() - 0.5) * 6,
+        y: clamp(target.y + (rng() - 0.5) * 8, safeMinY, safeMaxY),
+      };
+      // Graceful upward lob arc through the open top-stage sky corridor (readable in both 2P and compact 3P-8P squads)
+      const arcUp = clamp(dist * (0.22 + rng() * 0.1) + 12, 20, 42);
+      const ctrlPt: Point = {
+        x: midX + (rng() - 0.5) * 14,
+        y: clamp(midY - arcUp + (i % 3 === 2 ? 5 : 0), safeMinY, safeMaxY - 6),
+      };
+
+      const useSecondary = Boolean(spec.secondary) && i % 3 === 2;
+      const shape: ParticleShape = useSecondary && spec.secondary ? spec.secondary : spec.primary;
+      const color = palette[i % palette.length];
+      const baseSize = lerp(Math.max(4.8, spec.sizeMin * 0.92), Math.min(7.8, spec.sizeMax * 0.78), rng());
+      const shapeScale = shape === 'bubble' || shape === 'smoke' ? 0.76 : 1;
+      const size = clamp((i === 0 ? baseSize * 1.08 : baseSize * 0.9) * shapeScale, 4.4, 8.2);
+
+      const impactSpec: LiveAllyImpactSpec | undefined =
+        i === 0
+          ? {
+              target: { x: target.x, y: clamp(target.y, safeMinY, safeMaxY) },
+              stageTopY,
+              stageBottomY,
+              primaryShape: spec.primary,
+              secondaryShape: spec.secondary,
+              palette,
+              primaryColor: profile.primaryColor,
+              secondaryColor: profile.secondaryColor,
+              coreColor,
+              inkColor,
+              spinSpeed: spinRange,
+              isBig: payload.isBig,
+              seed: (payload.seed ^ 0x94d049bb) >>> 0,
+            }
+          : undefined;
+
+      this.allyParticles.push({
+        shape,
+        x: startPt.x,
+        y: startPt.y,
+        vx: 0,
+        vy: 0,
+        gravity: 0,
+        drag: 1,
+        size,
+        rotation: rng() * Math.PI * 2,
+        spin: (rng() * 2 - 1) * spinRange,
+        phase: rng() * Math.PI * 2,
+        phaseSpeed: 9 + rng() * 8,
+        ageMs: 0,
+        ttlMs: delayMs + flightMs,
+        color,
+        secondaryColor: profile.secondaryColor,
+        coreColor,
+        inkColor,
+        variant: Math.floor(rng() * 6),
+        swirlCenterX: startPt.x,
+        swirlCenterY: startPt.y,
+        swirlPull: 0,
+        kind: 'homing',
+        allyOrigin: startPt,
+        allyControl: ctrlPt,
+        allyTarget: endPt,
+        stageTopY,
+        stageBottomY,
+        delayMs,
+        flightMs,
+        ...(impactSpec ? { allyImpactSpec: impactSpec } : {}),
+      });
+    }
+
+    if (this.allyParticles.length > MAX_LIVE_ALLY_PARTICLES) {
+      this.allyParticles.splice(0, this.allyParticles.length - MAX_LIVE_ALLY_PARTICLES);
+    }
+  }
+
+  private spawnAllyImpactBurst(spec: LiveAllyImpactSpec): void {
+    const rng = createSeededRng(spec.seed);
+    const maxRadius = spec.isBig ? ALLY_IMPACT_MAX_RADIUS_PX : 16;
+    this.allyImpacts.push({
+      x: spec.target.x,
+      y: spec.target.y,
+      stageTopY: spec.stageTopY,
+      stageBottomY: spec.stageBottomY,
+      maxRadius,
+      primaryColor: spec.primaryColor,
+      secondaryColor: spec.secondaryColor,
+      coreColor: spec.coreColor,
+      inkColor: spec.inkColor,
+      seed: (spec.seed ^ 0x3c6ef372) >>> 0,
+      ageMs: 0,
+      ttlMs: ALLY_IMPACT_TTL_MS,
+    });
+    if (this.allyImpacts.length > MAX_LIVE_ALLY_IMPACTS) {
+      this.allyImpacts.splice(0, this.allyImpacts.length - MAX_LIVE_ALLY_IMPACTS);
+    }
+
+    const sparkCount = spec.isBig ? 7 : 5;
+    for (let i = 0; i < sparkCount; i++) {
+      // Fan sparks slightly back/upward off the foe's contact edge so the foe's face stays crisp
+      const angle = Math.PI * 0.55 + (i / Math.max(1, sparkCount - 1)) * Math.PI * 1.1 + (rng() - 0.5) * 0.25;
+      const speed = lerp(58, 122, rng());
+      const useSecondary = Boolean(spec.secondaryShape) && i % 3 === 2;
+      const shape: ParticleShape = useSecondary && spec.secondaryShape ? spec.secondaryShape : spec.primaryShape;
+      const color = spec.palette[i % spec.palette.length];
+      const size = clamp(lerp(3.4, 5.8, rng()), 3.2, 6.0);
+      const ttlMs = clamp(Math.round(ALLY_IMPACT_TTL_MS * (0.78 + rng() * 0.22)), 130, ALLY_IMPACT_TTL_MS);
+
+      this.allySparks.push({
+        shape,
+        x: spec.target.x + Math.cos(angle) * 2,
+        y: clamp(spec.target.y + Math.sin(angle) * 2, spec.stageTopY + 3, spec.stageBottomY - 3),
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        gravity: 35,
+        drag: 0.86,
+        size,
+        rotation: rng() * Math.PI * 2,
+        spin: (rng() * 2 - 1) * spec.spinSpeed,
+        phase: rng() * Math.PI * 2,
+        phaseSpeed: 10 + rng() * 6,
+        ageMs: 0,
+        ttlMs,
+        color,
+        secondaryColor: spec.secondaryColor,
+        coreColor: spec.coreColor,
+        inkColor: spec.inkColor,
+        variant: Math.floor(rng() * 6),
+        swirlCenterX: spec.target.x,
+        swirlCenterY: spec.target.y,
+        swirlPull: 0,
+        kind: 'impact',
+        stageTopY: spec.stageTopY,
+        stageBottomY: spec.stageBottomY,
+      });
+    }
+
+    if (this.allySparks.length > MAX_LIVE_ALLY_PARTICLES) {
+      this.allySparks.splice(0, this.allySparks.length - MAX_LIVE_ALLY_PARTICLES);
+    }
+  }
+
   public clear(): void {
     this.pendingBursts.length = 0;
     this.particles.length = 0;
@@ -734,6 +976,9 @@ export class DopamineParticleEngine {
     this.speedLines.length = 0;
     this.prismPulses.length = 0;
     this.impactRings.length = 0;
+    this.allyParticles.length = 0;
+    this.allyImpacts.length = 0;
+    this.allySparks.length = 0;
     this.boardTopY = null;
   }
 
@@ -745,7 +990,10 @@ export class DopamineParticleEngine {
       this.triads.length > 0 ||
       this.speedLines.length > 0 ||
       this.prismPulses.length > 0 ||
-      this.impactRings.length > 0
+      this.impactRings.length > 0 ||
+      this.allyParticles.length > 0 ||
+      this.allyImpacts.length > 0 ||
+      this.allySparks.length > 0
     );
   }
 
@@ -783,6 +1031,18 @@ export class DopamineParticleEngine {
 
   public getImpactRings(): readonly LiveEnemyImpactRing[] {
     return this.impactRings;
+  }
+
+  public getAllyParticles(): readonly LiveAllyVolleyParticle[] {
+    return this.allyParticles;
+  }
+
+  public getAllyImpacts(): readonly LiveAllyImpactFlash[] {
+    return this.allyImpacts;
+  }
+
+  public getAllySparks(): readonly LiveParticle[] {
+    return this.allySparks;
   }
 
   public step(rawDtMs: number): void {
@@ -865,9 +1125,52 @@ export class DopamineParticleEngine {
       this.advanceTimedList(this.speedLines, dtMs);
       this.advanceTimedList(this.prismPulses, dtMs);
       this.advanceTimedList(this.impactRings, dtMs);
+      this.advanceTimedList(this.allyImpacts, dtMs);
+
+      const pendingAllyImpacts: LiveAllyImpactSpec[] = [];
+      for (let i = this.allyParticles.length - 1; i >= 0; i--) {
+        const p = this.allyParticles[i];
+        p.ageMs += dtMs;
+        if (p.ageMs >= p.ttlMs) {
+          if (p.allyImpactSpec) {
+            pendingAllyImpacts.push(p.allyImpactSpec);
+          }
+          this.allyParticles.splice(i, 1);
+          continue;
+        }
+        if (p.ageMs > p.delayMs) {
+          const u = clamp((p.ageMs - p.delayMs) / Math.max(1, p.flightMs), 0, 1);
+          // Accelerating impact timing (EASE.impact feel: crisp start, speeds into enemy contact)
+          const eased = Math.pow(u, 1.32);
+          const pos = quadPoint(p.allyOrigin, p.allyControl, p.allyTarget, eased);
+          p.x = pos.x;
+          p.y = clamp(pos.y, p.stageTopY + 3, p.stageBottomY - 4);
+          p.rotation += p.spin * dtSec;
+          p.phase += p.phaseSpeed * dtSec;
+        }
+      }
+
+      for (let i = this.allySparks.length - 1; i >= 0; i--) {
+        const s = this.allySparks[i];
+        s.ageMs += dtMs;
+        if (s.ageMs >= s.ttlMs) {
+          this.allySparks.splice(i, 1);
+          continue;
+        }
+        const damping = Math.pow(s.drag, dtSec * 60);
+        s.vx *= damping;
+        s.vy = s.vy * damping + s.gravity * dtSec;
+        s.x += s.vx * dtSec;
+        s.y = clamp(s.y + s.vy * dtSec, s.stageTopY + 3, s.stageBottomY - 3);
+        s.rotation += s.spin * dtSec;
+        s.phase += s.phaseSpeed * dtSec;
+      }
 
       for (let i = 0; i < pendingImpacts.length; i++) {
         this.spawnEnemyImpactBurst(pendingImpacts[i]);
+      }
+      for (let i = 0; i < pendingAllyImpacts.length; i++) {
+        this.spawnAllyImpactBurst(pendingAllyImpacts[i]);
       }
     }
 
@@ -1796,6 +2099,49 @@ export class DopamineParticleEngine {
       // Keep homing beads inside the board tray so zero stray red darts poke at Sunny Gecko's feet or face
       if (clipY > 0 && p.y < clipY) continue;
       this.drawParticle(ctx, p);
+    }
+
+    // Layer 6: Co-Op Stage-Only Ally Attack Volleys (strictly clipped inside the top battle stage, NEVER touching the board)
+    if (this.allyParticles.length > 0 || this.allyImpacts.length > 0 || this.allySparks.length > 0) {
+      let maxStageY = height;
+      for (let i = 0; i < this.allyParticles.length; i++) {
+        maxStageY = Math.min(maxStageY, this.allyParticles[i].stageBottomY);
+      }
+      for (let i = 0; i < this.allyImpacts.length; i++) {
+        maxStageY = Math.min(maxStageY, this.allyImpacts[i].stageBottomY);
+      }
+      for (let i = 0; i < this.allySparks.length; i++) {
+        maxStageY = Math.min(maxStageY, this.allySparks[i].stageBottomY);
+      }
+      const canClipStage =
+        maxStageY > 0 &&
+        maxStageY < height &&
+        typeof ctx.clip === 'function' &&
+        typeof ctx.rect === 'function';
+      if (canClipStage) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, width, maxStageY);
+        ctx.clip();
+      }
+
+      for (let i = 0; i < this.allyParticles.length; i++) {
+        const p = this.allyParticles[i];
+        if (p.ageMs < p.delayMs) continue;
+        this.drawAllyVolleyTrail(ctx, p);
+        this.drawParticle(ctx, p);
+      }
+      // Draw compact contact spark & micro-particles on top of trailing flight so arrival reads with crisp punctuation
+      for (let i = 0; i < this.allyImpacts.length; i++) {
+        this.drawAllyImpactFlash(ctx, this.allyImpacts[i]);
+      }
+      for (let i = 0; i < this.allySparks.length; i++) {
+        this.drawParticle(ctx, this.allySparks[i]);
+      }
+
+      if (canClipStage) {
+        ctx.restore();
+      }
     }
 
     ctx.restore();
@@ -3328,6 +3674,94 @@ export class DopamineParticleEngine {
     if (t >= 1) return;
     // Keep Sunny Gecko's expressive recoiling face 100% unobstructed (FxStage's bold `-10` comic starburst to the right owns stage impact!)
     registerInkStroke(ctx, ring.inkColor);
+  }
+
+  private drawAllyVolleyTrail(ctx: CanvasRenderingContext2D, p: LiveAllyVolleyParticle): void {
+    const u = clamp((p.ageMs - p.delayMs) / Math.max(1, p.flightMs), 0, 1);
+    if (u <= 0.03 || u >= 1) return;
+    const eHead = Math.pow(u, 1.32);
+    const eMid = Math.pow(Math.max(0, u - 0.06), 1.32);
+    const eTail = Math.pow(Math.max(0, u - 0.14), 1.32);
+    const head = quadPoint(p.allyOrigin, p.allyControl, p.allyTarget, eHead);
+    const mid = quadPoint(p.allyOrigin, p.allyControl, p.allyTarget, eMid);
+    const rawTail = quadPoint(p.allyOrigin, p.allyControl, p.allyTarget, eTail);
+    const tailDist = Math.hypot(head.x - rawTail.x, head.y - rawTail.y);
+    if (tailDist < 2.5) return;
+
+    const cap = tailDist > 22 ? 22 / tailDist : 1;
+    const tailX = head.x + (rawTail.x - head.x) * cap;
+    const tailY = clamp(head.y + (rawTail.y - head.y) * cap, p.stageTopY + 3, p.stageBottomY - 3);
+    const midX = head.x + (mid.x - head.x) * cap;
+    const midY = clamp(head.y + (mid.y - head.y) * cap, p.stageTopY + 3, p.stageBottomY - 3);
+    const headY = clamp(head.y, p.stageTopY + 3, p.stageBottomY - 3);
+    const strokeW = clamp(p.size * 0.36, 1.8, 3.2);
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    ctx.globalAlpha = 0.28;
+    ctx.beginPath();
+    ctx.moveTo(tailX + 1.0, tailY + 1.5);
+    ctx.quadraticCurveTo(midX + 1.0, midY + 1.5, head.x + 1.0, headY + 1.5);
+    ctx.strokeStyle = PAPER_SHADOW_FILL;
+    ctx.lineWidth = strokeW + 1.2;
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.moveTo(tailX, tailY);
+    ctx.quadraticCurveTo(midX, midY, head.x, headY);
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = strokeW;
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(midX, midY);
+    ctx.lineTo(head.x, headY);
+    ctx.strokeStyle = p.coreColor || DEFAULT_CORE;
+    ctx.lineWidth = Math.max(1.0, strokeW * 0.42);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  private drawAllyImpactFlash(ctx: CanvasRenderingContext2D, flash: LiveAllyImpactFlash): void {
+    const t = clamp(flash.ageMs / Math.max(1, flash.ttlMs), 0, 1);
+    if (t >= 1) return;
+    const pop = easeOutExpo(Math.min(1, t / 0.38));
+    const fade = t < 0.42 ? 1 : 1 - (t - 0.42) / 0.58;
+    if (fade <= 0.02) return;
+    const outerR = Math.max(5, flash.maxRadius * (0.42 + pop * 0.58));
+    const rot = (flash.seed % 100) * 0.03 + t * 0.85;
+
+    ctx.save();
+    ctx.globalAlpha = clamp(fade * 0.92, 0, 1);
+    ctx.lineJoin = 'round';
+
+    // Compact 2-tier matte cut-paper contact spark (strictly smaller than local hero starbursts)
+    traceStarburst(ctx, flash.x + 1.4, flash.y + 2.0, 6, outerR, outerR * 0.46, rot);
+    ctx.fillStyle = PAPER_SHADOW_FILL;
+    ctx.fill();
+
+    traceStarburst(ctx, flash.x, flash.y, 6, outerR, outerR * 0.46, rot);
+    ctx.fillStyle = DEFAULT_CORE;
+    ctx.fill();
+    ctx.strokeStyle = PAPER_CUT_EDGE;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    traceStarburst(ctx, flash.x, flash.y, 6, outerR * 0.74, outerR * 0.34, rot + 0.18);
+    ctx.fillStyle = flash.primaryColor;
+    ctx.fill();
+
+    traceStarburst(ctx, flash.x, flash.y, 6, outerR * 0.36, outerR * 0.16, rot);
+    ctx.fillStyle = flash.coreColor || DEFAULT_CORE;
+    ctx.fill();
+
+    registerInkStroke(ctx, flash.inkColor);
+    ctx.restore();
   }
 
   private drawHomingTrail(

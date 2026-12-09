@@ -2,7 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FighterAvatarReactionEvent } from '@/components/fighters/FighterAvatar';
 import { COOP_REVIVE_HEARTS } from '@/coop/protocol';
 import { triggerHealHaptic } from '@/utils/haptics';
+import type { HitKind } from '@/utils/motion';
 import { sfx } from '@/audio';
+import {
+  ALLY_VOLLEY_LEAD_FLIGHT_MS,
+  ALLY_VOLLEY_LIFE_MS,
+  MAX_CONCURRENT_ALLY_VOLLEYS,
+  pickOutboundCoopVfxSource,
+  resolveCoopAllyHitKind,
+  resolveCoopAllyProfile,
+  type CoopAllyVolley,
+} from '../fx/coopAllyVolley';
+import { hashBeatSeed } from '../fx/dopamineMax';
 import type {
   CoopCombatGiftKind,
   CoopCombatSession,
@@ -54,6 +65,12 @@ export interface UseCoopFightSyncOptions {
   dispatch: (action: RunAction) => void;
   later: (fn: () => void, ms: number) => void;
   onClearTaunting: () => void;
+  /** Adventure Effects switch (when false, ally volleys skip travel and drop Boss HP immediately). */
+  effects?: boolean;
+  /** System Reduced Motion preference (when true, ally volleys show a stationary contact pulse). */
+  reducedMotion?: boolean;
+  /** Called on the exact frame an ally particle volley hits the enemy (subtle enemy flinch only). */
+  onAllyImpact?: (hitKind: HitKind) => void;
   conductor: {
     triggerHeal: () => void;
     triggerPowerup: () => void;
@@ -75,6 +92,9 @@ export const useCoopFightSync = ({
   dispatch,
   later,
   onClearTaunting,
+  effects = true,
+  reducedMotion = false,
+  onAllyImpact,
   conductor,
 }: UseCoopFightSyncOptions) => {
   const [localGiftSets, setLocalGiftSets] = useState(0);
@@ -91,8 +111,14 @@ export const useCoopFightSync = ({
   }, [coopSession?.state.giftCharge, coopSession?.state.giftChargeMax]);
   const [allyReaction, setAllyReaction] = useState<FighterAvatarReactionEvent | null>(null);
   const [allyReactionPlayerId, setAllyReactionPlayerId] = useState<string | null>(null);
+  const [allyVolleys, setAllyVolleys] = useState<CoopAllyVolley[]>([]);
+  const [allyPendingDamage, setAllyPendingDamage] = useState(0);
   const [coopToast, setCoopToast] = useState<string | null>(null);
   const [coopOutboundTick, setCoopOutboundTick] = useState(0);
+  const onAllyImpactRef = useRef(onAllyImpact);
+  onAllyImpactRef.current = onAllyImpact;
+  const animateAllyVolleysRef = useRef(effects && !reducedMotion);
+  animateAllyVolleysRef.current = effects && !reducedMotion;
 
   const pendingCoopParryRef = useRef<{ perfect: boolean; staggerMs: number } | null>(null);
   const pendingCoopSynergyRef = useRef<Partial<SynergyCounters>>({});
@@ -208,14 +234,19 @@ export const useCoopFightSync = ({
     if (dmgDelta > 0) {
       lastReportedDmgRef.current += dmgDelta;
       unackedLocalDmgRef.current += dmgDelta;
+      const vfxSource = pickOutboundCoopVfxSource(
+        { fighter: run.fighter, lastSetIgnition: run.lastSetIgnition },
+        matchDelta
+      );
       coopSession.callbacks.onDealDamage({
         amount: dmgDelta,
         combo: run.combo,
         isRainbow: Boolean(matchDelta > 0 && run.lastSetIgnition?.math.rainbow),
         isSet: matchDelta > 0,
+        ...(vfxSource ? { vfxSource } : {}),
       });
     }
-  }, [coopSession, run.totalDamage, run.matches, run.combo, run.lastSetIgnition]);
+  }, [coopSession, run.totalDamage, run.matches, run.combo, run.lastSetIgnition, run.fighter]);
 
   // Outbound: local Parry / Perfect Parry and Synergy counter increments
   useEffect(() => {
@@ -301,6 +332,7 @@ export const useCoopFightSync = ({
       }
     }
     let reconciledBatchHp = false;
+    let remainingBatchVisualDrop = 0;
     let syncedBossInPulse = false;
     let rescuedLocalInPulse = false;
     for (const ev of unseenEvents) {
@@ -322,23 +354,79 @@ export const useCoopFightSync = ({
           unackedLocalDmgRef.current = Math.max(0, unackedLocalDmgRef.current - localAck);
           lastSyncedBossHpRef.current = cs.sharedBossHp;
           lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
+          const initialReconciled =
+            cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
+          remainingBatchVisualDrop =
+            initialReconciled > 0 ? Math.max(0, runRef.current.foeHp - initialReconciled) : 0;
         }
         const reconciledHp =
           cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
+        const visualDropForEvent = Math.min(dmg, remainingBatchVisualDrop);
+        remainingBatchVisualDrop = Math.max(0, remainingBatchVisualDrop - visualDropForEvent);
         onClearTaunting();
+        // Sync authoritative Boss HP WITHOUT emitting local board events (`allyHit` omitted):
+        // remote teammate matches NEVER explode on your board, shake your camera, or cheer your hero.
         dispatchRef.current({
           type: 'COOP_SYNC_BOSS',
           foeHp: reconciledHp,
           foeMaxHp: cs.sharedBossMaxHp,
-          allyHit: { amount: dmg, allyName: who, isRainbow: ev.isRainbow },
         });
         pulseAllyReaction(ev.isBig || ev.isRainbow || dmg >= 30 ? 'ecstatic' : 'throw', ev.allyPlayerId);
-        showCoopCallout(ev.isRainbow ? `${who} RAINBOW +${dmg}!` : `${who} landed +${dmg}!`);
+        const allyFighter =
+          (ev.allyPlayerId ? cs.allies?.find(a => a.playerId === ev.allyPlayerId)?.fighter : undefined) ??
+          cs.allyFighter;
+        const volley: CoopAllyVolley = {
+          id: ev.id,
+          allyPlayerId: ev.allyPlayerId,
+          allyFighter,
+          allyName: who,
+          amount: dmg,
+          isRainbow: Boolean(ev.isRainbow),
+          isBig: Boolean(ev.isBig || ev.isRainbow || dmg >= 40),
+          ...(ev.vfxSource ? { vfxSource: ev.vfxSource } : {}),
+          seed: hashBeatSeed(ev.id),
+        };
+        const hitKind = resolveCoopAllyHitKind(resolveCoopAllyProfile(volley));
+        setAllyVolleys(prev => [...prev.slice(-(MAX_CONCURRENT_ALLY_VOLLEYS - 1)), volley]);
+        later(() => {
+          setAllyVolleys(cur => cur.filter(v => v.id !== volley.id));
+        }, ALLY_VOLLEY_LIFE_MS);
+
+        if (animateAllyVolleysRef.current && reconciledHp > 0 && !endedRef.current) {
+          if (visualDropForEvent > 0) {
+            setAllyPendingDamage(p => p + visualDropForEvent);
+          }
+          later(() => {
+            if (visualDropForEvent > 0) {
+              setAllyPendingDamage(p => Math.max(0, p - visualDropForEvent));
+            }
+            if (!endedRef.current) {
+              onAllyImpactRef.current?.(hitKind);
+            }
+          }, ALLY_VOLLEY_LEAD_FLIGHT_MS);
+        }
       } else if (ev.kind === 'cross_parry') {
         // Counters are strictly player-specific: an ally landing a parry NEVER clears,
-        // staggers, or alters the local player's enemy counter state! Show celebration only.
+        // staggers, or alters the local player's enemy counter state! Show celebration & stage sparks only.
         const who = shortCoopName(ev.allyName ?? cs.allyName);
         pulseAllyReaction('ecstatic', ev.allyPlayerId);
+        const allyFighter =
+          (ev.allyPlayerId ? cs.allies?.find(a => a.playerId === ev.allyPlayerId)?.fighter : undefined) ??
+          cs.allyFighter;
+        const volley: CoopAllyVolley = {
+          id: ev.id,
+          allyPlayerId: ev.allyPlayerId,
+          allyFighter,
+          allyName: who,
+          amount: 0,
+          isBig: ev.perfect,
+          parryKind: ev.perfect ? 'perfect_parry' : 'parry',
+          seed: hashBeatSeed(ev.id),
+        };
+        setAllyVolleys(prev => [...prev.slice(-(MAX_CONCURRENT_ALLY_VOLLEYS - 1)), volley]);
+        later(() => {
+          setAllyVolleys(cur => cur.filter(v => v.id !== volley.id));
+        }, ALLY_VOLLEY_LIFE_MS);
         showCoopCallout(ev.perfect ? `${who} PERFECT PARRY!` : `${who} PARRIED!`);
       } else if (ev.kind === 'gift_received') {
         const who = shortCoopName(ev.fromName ?? cs.allyName);
@@ -509,7 +597,7 @@ export const useCoopFightSync = ({
         });
       }
     }
-  }, [coopSession, onClearTaunting, pulseAllyReaction, showCoopCallout, conductor, runRef]);
+  }, [coopSession, onClearTaunting, pulseAllyReaction, showCoopCallout, conductor, runRef, later]);
 
   const handleSendCoopGift = useCallback(
     (gift: CoopCombatGiftKind, targetPlayerId?: string) => {
@@ -563,6 +651,8 @@ export const useCoopFightSync = ({
     localGiftSets,
     allyReaction,
     allyReactionPlayerId,
+    allyVolleys,
+    allyPendingDamage,
     coopToast,
     notifyCoopOutbound,
     handleSendCoopGift,

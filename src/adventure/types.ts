@@ -1879,6 +1879,8 @@ export type CoopInboundEvent =
       allyName?: string;
       isRainbow?: boolean;
       isBig?: boolean;
+      /** Optional dominant VFX token (e.g. `weapon:blast-powder`, `evo:...`, `rainbow`, `parry`) for ally stage particles */
+      vfxSource?: string;
     }
   | {
       id: string;
@@ -1974,6 +1976,8 @@ export interface CoopCombatCallbacks {
     combo: number;
     isRainbow?: boolean;
     isSet?: boolean;
+    /** Optional dominant VFX token (`weapon:<id>`, `evo:<id>`, `passive:<id>`, `rainbow`, `parry`, `perfect_parry`) */
+    vfxSource?: string;
   }) => void;
   onParryLanded: (payload: {
     perfect: boolean;

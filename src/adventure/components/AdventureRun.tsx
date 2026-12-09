@@ -47,7 +47,7 @@ import {
 } from '@/utils/haptics';
 import { formatCardTraitValue, formatChallengeText, getColorblindMode, useColorblind } from '@/utils/cardColors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, OVERLAP } from '@/utils/motion';
+import { EASE, MS, OVERLAP, type HitKind } from '@/utils/motion';
 import { recordComponentRender, registerInterval } from '@/utils/perfWatchdog';
 import {
   resolveDefeatBulletTimeMs,
@@ -999,10 +999,11 @@ const AdventureRun: React.FC<Props> = ({
     dispatch({ type: 'CLEAR_EVENTS', upTo: lastEventId.current - 20 });
   }, [run.events]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Where everything is on screen can change with the board, the belt and the chips
+  // Where everything is on screen can change with the board, the belt, the chips, and Co-Op ally count
+  const coopAllyCount = coopSession?.state.allies?.length ?? (coopSession ? 1 : 0);
   useEffect(() => {
     anchors.measure();
-  }, [anchors, run.board.length, run.weapons.length, activeEvoCount, run.status, stage.w, stage.h, hudHeight, topBarHeight]);
+  }, [anchors, run.board.length, run.weapons.length, activeEvoCount, run.status, stage.w, stage.h, hudHeight, topBarHeight, coopAllyCount]);
   const slotRef = useCallback((index: number) => anchors.ref(`slot:${index}`), [anchors]);
 
   // End of run → Tarantino 0.1× bullet-time finisher on EVERY battle win (KillCamOverlay) and loss (DefeatFreezeOverlay)
@@ -1624,7 +1625,6 @@ const AdventureRun: React.FC<Props> = ({
   }));
   // Damage still in the air has not come off the bar yet (nor has that of events the stage is about to be handed)
   const incoming = effects ? run.events.reduce((sum, e) => (e.id > lastEventId.current && EVENT_FX[e.type]?.damage ? sum + (e.amount ?? 0) : sum), 0) : 0;
-  const shownHp = Math.min(run.foeMaxHp, Math.round(run.foeHp + fx.pendingDamage + incoming));
   const starRule = run.level.starRule;
   const dualGoals = starRule?.kind === 'goals'
     ? {
@@ -1850,10 +1850,19 @@ const AdventureRun: React.FC<Props> = ({
 
   const inParryWindup = run.parry?.phase === 'windup';
   const clearTaunting = useCallback(() => setTaunting(false), []);
+  const handleAllyImpact = useCallback(
+    (hitKind: HitKind) => {
+      if (runRef.current.status !== 'playing') return;
+      triggerEnemyReaction('pain', { hitTier: 0, hitKind, moveKind: 'hit' });
+    },
+    [triggerEnemyReaction]
+  );
   const {
     localGiftSets,
     allyReaction,
     allyReactionPlayerId,
+    allyVolleys,
+    allyPendingDamage,
     coopToast,
     notifyCoopOutbound,
     handleSendCoopGift,
@@ -1869,9 +1878,16 @@ const AdventureRun: React.FC<Props> = ({
     dispatch,
     later,
     onClearTaunting: clearTaunting,
+    effects,
+    reducedMotion,
+    onAllyImpact: handleAllyImpact,
     conductor,
   });
   notifyCoopOutboundRef.current = notifyCoopOutbound;
+  const shownHp = Math.min(
+    run.foeMaxHp,
+    Math.round(run.foeHp + fx.pendingDamage + incoming + allyPendingDamage)
+  );
 
   // Live Match-Parry & Counter-Parry onboarding StageBubble callout on first wind-up / golden window / counter / Stagger!
   useEffect(() => {
@@ -4040,7 +4056,7 @@ const AdventureRun: React.FC<Props> = ({
 
       {/* Everything that is playing right now */}
       {!(isDevBuild && devOverrides.layers.hideFx) && (
-        <FxStage fx={fx} anchors={anchors} size={stage} effects={effects} hideWeaponNameTags suppressKoBanner={fightVictory && !practice && !isReplayClean} />
+        <FxStage fx={fx} allyVolleys={allyVolleys} anchors={anchors} size={stage} effects={effects} hideWeaponNameTags suppressKoBanner={fightVictory && !practice && !isReplayClean} />
       )}
       {!isReplayClean && (
         <KillCamOverlay

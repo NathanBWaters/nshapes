@@ -188,8 +188,32 @@ export interface DopamineBurstPayload {
   seed: number;
 }
 
+export interface StageAllyVolleyPayload {
+  id: string;
+  profile: WeaponVfxProfile;
+  /** Launch center on the attacking ally's character at the top stage. */
+  origin: Point;
+  /** Impact contact edge on the enemy at the top stage. */
+  target: Point;
+  /** Upper vertical bound of the top stage corridor (below Boss HP bar). */
+  stageTopY: number;
+  /** Lower vertical bound of the top stage corridor (strictly above weapon belt & card board). */
+  stageBottomY: number;
+  /** Number of corresponding particles in this volley (typically 5–8). */
+  count: number;
+  isRainbow: boolean;
+  isBig: boolean;
+  /** Lead arrival time (ms) — Boss HP bar drops & foe flinches on this exact frame. */
+  leadFlightMs: number;
+  /** Max arrival time (ms) for trailing particles in the stream. */
+  maxFlightMs: number;
+  seed: number;
+}
+
 export interface DopamineCanvasProps {
   bursts: readonly DopamineBurstPayload[];
+  /** Optional Co-Op stage-only ally particle volleys arcing from ally avatars to the enemy (never touching the board). */
+  allyVolleys?: readonly StageAllyVolleyPayload[];
   width: number;
   height: number;
   active: boolean;
