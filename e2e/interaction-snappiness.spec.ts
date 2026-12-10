@@ -11,9 +11,12 @@ import { test, expect, type CDPSession, type Locator, type Page } from '@playwri
  */
 
 const IS_CI = Boolean(process.env.CI);
-// Metro dev server + 2-core CI runners have ~1.8x overhead vs local production builds;
-// these budgets still catch real 500ms-1000ms main-thread regressions without flaking.
+// Local dev machines (Apple Silicon) emulate iPhone 14 with 4× CDP CPU throttling at 1.0× budgets.
+// GitHub Actions ubuntu-24.04 2-vCPU runners are already ~3× slower single-threaded than local dev,
+// so stacking 4× CDP throttling produces ~12× slowdown on unminified Metro dev bundles; use 2× CDP
+// throttling on CI (~6× effective slowdown) with 1.8× budgets so real regressions fail without flakes.
 const BUDGET_MULT = IS_CI ? 1.8 : 1.0;
+const CPU_THROTTLE_RATE = IS_CI ? 2 : 4;
 
 interface TapMetrics {
   paintMs: number;
@@ -82,7 +85,7 @@ async function installSnappinessHooks(page: Page): Promise<void> {
 
 async function configureIphone14Cdp(page: Page): Promise<CDPSession> {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE_RATE });
   return cdp;
 }
 
