@@ -89,65 +89,65 @@ export const NB3_HUB_SLICES: Readonly<{
 }> = {
   // Keeps left/right rounded corners crisp while scaling the scalloped gold bottom cleanly
   lbHeaderGold: {
-    slice: { top: 42, right: 56, bottom: 48, left: 56 },
+    slice: { top: 34, right: 45, bottom: 39, left: 45 },
     edgeWidth: { top: 15, right: 18, bottom: 17, left: 18 },
   },
   // Keeps all 4 glossy brass corner rivets strictly inside the unstretched corners
   lbFooterRiveted: {
-    slice: { top: 62, right: 78, bottom: 66, left: 78 },
+    slice: { top: 44, right: 55, bottom: 46, left: 55 },
     edgeWidth: { top: 18, right: 22, bottom: 19, left: 22 },
   },
   // Keeps both translucent diagonal masking-tape strips unstretched at left & right ends
   lbCodeTape: {
-    slice: { top: 34, right: 112, bottom: 36, left: 112 },
+    slice: { top: 18, right: 60, bottom: 19, left: 60 },
     edgeWidth: { top: 8, right: 24, bottom: 8, left: 24 },
   },
   wardrobeHeaderGold: {
-    slice: { top: 44, right: 56, bottom: 48, left: 56 },
+    slice: { top: 30, right: 38, bottom: 33, left: 38 },
     edgeWidth: { top: 12, right: 16, bottom: 14, left: 16 },
   },
   // Keeps both brass wooden end-pegs crisp while the recessed swatch tray scales smoothly
   wardrobeSwatchTray: {
-    slice: { top: 34, right: 86, bottom: 38, left: 86 },
+    slice: { top: 22, right: 57, bottom: 25, left: 57 },
     edgeWidth: { top: 9, right: 24, bottom: 10, left: 24 },
   },
   // Keeps all 4 brass corner tacks & wooden frame rim crisp across any header width
   workbenchHeader: {
-    slice: { top: 76, right: 84, bottom: 78, left: 84 },
+    slice: { top: 44, right: 48, bottom: 45, left: 48 },
     edgeWidth: { top: 18, right: 20, bottom: 18, left: 20 },
   },
   cardCream: {
-    slice: { top: 48, right: 48, bottom: 52, left: 48 },
+    slice: { top: 30, right: 30, bottom: 33, left: 30 },
     edgeWidth: { top: 12, right: 12, bottom: 13, left: 12 },
   },
   cardEquipped: {
-    slice: { top: 38, right: 38, bottom: 42, left: 38 },
+    slice: { top: 29, right: 29, bottom: 32, left: 29 },
     edgeWidth: { top: 12, right: 12, bottom: 13, left: 12 },
   },
   cardLocked: {
-    slice: { top: 38, right: 38, bottom: 42, left: 38 },
+    slice: { top: 29, right: 29, bottom: 32, left: 29 },
     edgeWidth: { top: 12, right: 12, bottom: 13, left: 12 },
   },
   pillGold: {
-    slice: { top: 36, right: 50, bottom: 40, left: 50 },
+    slice: { top: 23, right: 31, bottom: 25, left: 31 },
     edgeWidth: { top: 9, right: 13, bottom: 10, left: 13 },
   },
   pillTeal: {
-    slice: { top: 36, right: 50, bottom: 40, left: 50 },
+    slice: { top: 23, right: 31, bottom: 25, left: 31 },
     edgeWidth: { top: 9, right: 13, bottom: 10, left: 13 },
   },
   // Preserves curved manila folder shoulders on left & right, flat stitched bottom edge
   tabGold: {
-    slice: { top: 40, right: 72, bottom: 16, left: 72 },
+    slice: { top: 25, right: 45, bottom: 10, left: 45 },
     edgeWidth: { top: 11, right: 18, bottom: 4, left: 18 },
   },
   tabDark: {
-    slice: { top: 40, right: 72, bottom: 16, left: 72 },
+    slice: { top: 25, right: 45, bottom: 10, left: 45 },
     edgeWidth: { top: 11, right: 18, bottom: 4, left: 18 },
   },
   // Preserves V-notch swallowtail on left and folded wrap corner on right
   ribbonNewRed: {
-    slice: { top: 26, right: 58, bottom: 30, left: 72 },
+    slice: { top: 12, right: 28, bottom: 14, left: 34 },
     edgeWidth: { top: 5, right: 10, bottom: 6, left: 13 },
   },
 };

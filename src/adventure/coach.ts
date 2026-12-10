@@ -712,22 +712,64 @@ export const computeLiveGuidance = (
     surgeGuidedCount = 2,
     assistsUsed = 0,
   } = opts;
-  const voice = companionVoice(run.fighter);
-  const available = run.board.filter(c => isSelectable(c) && !run.replacing.includes(c.id));
-  const sets = allSets(available, run.attributes);
   const first = run.level.id === MAIN_LEVELS[0].id;
   const idx = mainIndexOf(run.level);
   const quietMs = run.elapsedMs - run.lastMatchAtMs;
   const cap = assistCapFor(run.level);
   const assistCapped = cap !== null && assistsUsed >= cap;
   const assist = noAssist || assistCapped ? 0 : assistCardsFor(run.level, quietMs, consecutiveLosses);
-  const mistakePills = mistakeCards && mistakeCards.length === 3 ? evaluateTripleTraits(mistakeCards, run.attributes, colorblind) : undefined;
-  const others = (glow: string[]) => run.board.filter(c => !glow.includes(c.id)).map(c => c.id);
   /** While the rule is still new, two held cards are answered with the card that finishes them */
   const ruleIsNew = showsTraitChecks(run.level);
+  const surgeNudgeDue =
+    Boolean(run.surge?.active) &&
+    !noAssist &&
+    surgeGuidedCount < 2 &&
+    SURGE_RULES.surgeMs - run.surge!.msLeft >= 5000 &&
+    quietMs >= 5000;
+  const world1MistakeDue = Boolean(mistakeNote) && selectedCount === 0 && idx > 0 && idx <= 9;
+  const pairHelpDue = selectedCards.length === 2 && (ruleIsNew || assist > 0);
+  const meadowEndgameDue =
+    run.level.biome === 'meadow' &&
+    run.foeHp > 0 &&
+    run.matches > 0 &&
+    selectedCount === 0 &&
+    (run.foeHp <= BASE_SET_DAMAGE || run.movesLeft === 1);
+  const openingDue = run.matches === 0 && Boolean(MECHANICS[run.level.introduces]);
+
+  // Fast exit before allocating or running O(N²) `allSets()` on W2-W5 / Summit / Boss ticks & card taps
+  if (
+    !first &&
+    !world1MistakeDue &&
+    !pairHelpDue &&
+    !surgeNudgeDue &&
+    assist === 0 &&
+    !meadowEndgameDue &&
+    !openingDue
+  ) {
+    return null;
+  }
+
+  const voice = companionVoice(run.fighter);
+  let cachedAvailable: Card[] | null = null;
+  const getAvailable = (): Card[] => {
+    if (cachedAvailable === null) {
+      cachedAvailable = run.board.filter(c => isSelectable(c) && !run.replacing.includes(c.id));
+    }
+    return cachedAvailable;
+  };
+  let cachedSets: Card[][] | null = null;
+  const getSets = (): Card[][] => {
+    if (cachedSets === null) {
+      cachedSets = allSets(getAvailable(), run.attributes);
+    }
+    return cachedSets;
+  };
+  const mistakePills = mistakeCards && mistakeCards.length === 3 ? evaluateTripleTraits(mistakeCards, run.attributes, colorblind) : undefined;
+  const others = (glow: string[]) => run.board.filter(c => !glow.includes(c.id)).map(c => c.id);
 
   /** Light the first `n` cards of a Set (the ones already held count as lit) */
   const rescue = (n: number): GuidedBoardHint | null => {
+    const sets = getSets();
     const target = helpfulSet(run, sets, selectedCards);
     if (!target) return null;
     if (selectedCards.length > 0 && !sets.some(s => selectedCards.every(h => s.some(c => c.id === h.id)))) {
@@ -757,7 +799,7 @@ export const computeLiveGuidance = (
 
   /** Two cards held: the card that finishes the Set, worked out one trait at a time */
   const pairHelp = (lightAfterAWhile: boolean): GuidedBoardHint | null => {
-    const pred = selectedCards.length === 2 ? predictThirdCard(selectedCards, run.attributes, available, colorblind) : null;
+    const pred = selectedCards.length === 2 ? predictThirdCard(selectedCards, run.attributes, getAvailable(), colorblind) : null;
     if (!pred) return null;
     const missing = !pred.existsOnBoard;
     let message: string;
@@ -788,7 +830,7 @@ export const computeLiveGuidance = (
   if (first && run.openingTutorial) {
     const t = run.openingTutorial;
     const findPatternSet = (pattern: TutorialPattern | null): Card[] | null =>
-      pattern ? (sets.find(s => matchesTutorialPattern(s, run.attributes, pattern)) ?? null) : null;
+      pattern ? (getSets().find(s => matchesTutorialPattern(s, run.attributes, pattern)) ?? null) : null;
 
     if (run.replacing.length > 0 && run.matches > 0) {
       const leaving = run.board.filter(c => run.replacing.includes(c.id));
@@ -833,6 +875,7 @@ export const computeLiveGuidance = (
       };
     }
 
+    const sets = getSets();
     if (sets.length === 0) return null;
 
     if (mistakeNote && selectedCount === 0) {
@@ -1039,6 +1082,7 @@ export const computeLiveGuidance = (
       };
     }
 
+    const sets = getSets();
     if (sets.length === 0) return null;
 
     // A wrong pick: say why with the cards they picked, and light a Set to try
@@ -1109,20 +1153,20 @@ export const computeLiveGuidance = (
   }
 
   // ── After a mistake (World 1): what went wrong, with the picked cards ────
-  if (mistakeNote && selectedCount === 0 && idx > 0 && idx <= 9) {
+  if (world1MistakeDue && mistakeNote) {
     return { glowIds: [], dimIds: [], dimOpacity: 1, message: mistakeNote, mood: 'anticipation', kind: 'mistake', pills: mistakePills };
   }
 
   // ── Two cards held: name the third (and light it if assist > 0); beats rescue so we never steer into a miss ──
-  if (selectedCards.length === 2 && (ruleIsNew || assist > 0)) {
+  if (pairHelpDue) {
     const pair = pairHelp(assist > 0);
     if (pair) return pair;
   }
 
   // ── First 2 Shading Surges ever: glow 1 card of a 4-trait Set after 5s of Surge silence ──
-  if (run.surge?.active && !noAssist && surgeGuidedCount < 2 && sets.length > 0) {
-    const surgeElapsedMs = SURGE_RULES.surgeMs - run.surge.msLeft;
-    if (surgeElapsedMs >= 5000 && quietMs >= 5000) {
+  if (surgeNudgeDue) {
+    const sets = getSets();
+    if (sets.length > 0) {
       const target = helpfulSet(run, sets, selectedCards) ?? sets[0];
       const held = new Set(selectedCards.map(c => c.id));
       const pick = target.find(c => !held.has(c.id)) ?? target[0];
@@ -1144,7 +1188,7 @@ export const computeLiveGuidance = (
   }
 
   // ── The end is in sight: say so (it is the moment to choose a Set with care) ──
-  if (run.level.biome === 'meadow' && run.foeHp > 0 && run.matches > 0 && selectedCount === 0) {
+  if (meadowEndgameDue) {
     if (run.foeHp <= BASE_SET_DAMAGE) {
       return { glowIds: [], dimIds: [], dimOpacity: 1, message: `${voice.cheer} One more match does it!`, mood: 'victory', kind: 'cheer' };
     }
@@ -1154,22 +1198,25 @@ export const computeLiveGuidance = (
   }
 
   // ── The opening of a level that teaches something ────────────────────────
-  if (run.matches === 0) {
+  if (openingDue) {
     const mech = MECHANICS[run.level.introduces];
     const line = mech ? mech.coach ?? `${mech.title}: ${mech.tagline}` : null;
     // A new trait: one Set is lit whole and checked on every trait, so the rule is seen to carry over to it
     const added = traitAddedBy(run.level);
-    if (line && added && sets.length > 0 && !noAssist) {
-      const target = exampleOfTrait(sets, added, run.attributes);
-      return { glowIds: target.map(c => c.id), dimIds: [], dimOpacity: 1, message: line, mood: 'curious', kind: 'lesson', pills: evaluateTripleTraits(target, run.attributes, colorblind) };
+    if (line && added && !noAssist) {
+      const sets = getSets();
+      if (sets.length > 0) {
+        const target = exampleOfTrait(sets, added, run.attributes);
+        return { glowIds: target.map(c => c.id), dimIds: [], dimOpacity: 1, message: line, mood: 'curious', kind: 'lesson', pills: evaluateTripleTraits(target, run.attributes, colorblind) };
+      }
     }
     if (line && !seenIntro) {
-      const target = helpfulSet(run, sets, []);
       // Where an early 2-feature level's ★★★ asks for a kind of Set, the first card of one is lit as a head start
       const wantsKind = ['colorSets', 'shapeSets', 'sameColorSets', 'diffNumberSets', 'allDiffSets', 'rainbows', 'pinatas'].includes(run.level.challenge.kind);
       const earlyAutoGlow = !assistCapped && run.level.biome === 'meadow' && run.level.rules.attributes.length <= 2;
+      const target = wantsKind && earlyAutoGlow ? helpfulSet(run, getSets(), []) : null;
       return {
-        glowIds: wantsKind && target && earlyAutoGlow ? [target[0].id] : [],
+        glowIds: target ? [target[0].id] : [],
         dimIds: [],
         dimOpacity: 1,
         message: line,

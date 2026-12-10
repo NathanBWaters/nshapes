@@ -2,7 +2,7 @@
  * MMKV-backed reactive preference stores for screen shake, screen flashes,
  * global fight effects, and Dopamine Max mode.
  */
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { storage } from '@/utils/storage';
 import { createBoolPref, createNumberPref } from '@/utils/storageHelpers';
 
@@ -19,25 +19,13 @@ export const ScreenFlashStorage = createBoolPref(storage, SCREEN_FLASH_STORAGE_K
 /** Global Fight Effects MMKV store (default ON). */
 export const FightEffectsStorage = createBoolPref(storage, FIGHT_EFFECTS_STORAGE_KEY, true);
 
-/** Reactive hook for the Screen Shake user preference. */
-export const useScreenShakeEnabled = (): boolean => {
-  const [enabled, setEnabled] = useState<boolean>(() => ScreenShakeStorage.get());
-  useEffect(() => {
-    setEnabled(ScreenShakeStorage.get());
-    return ScreenShakeStorage.subscribe(setEnabled);
-  }, []);
-  return enabled;
-};
+/** Reactive hook for the Screen Shake user preference (single cached subscription, zero duplicate mount reads). */
+export const useScreenShakeEnabled = (): boolean =>
+  useSyncExternalStore(ScreenShakeStorage.subscribe, ScreenShakeStorage.get, ScreenShakeStorage.get);
 
 /** Reactive hook for the Screen Flash user preference. */
-export const useScreenFlashEnabled = (): boolean => {
-  const [enabled, setEnabled] = useState<boolean>(() => ScreenFlashStorage.get());
-  useEffect(() => {
-    setEnabled(ScreenFlashStorage.get());
-    return ScreenFlashStorage.subscribe(setEnabled);
-  }, []);
-  return enabled;
-};
+export const useScreenFlashEnabled = (): boolean =>
+  useSyncExternalStore(ScreenFlashStorage.subscribe, ScreenFlashStorage.get, ScreenFlashStorage.get);
 
 // ─── Dopamine Max (removable mode preference) ───────────────────────────────
 
@@ -51,24 +39,12 @@ export const DopamineMaxStorage = createBoolPref(storage, DOPAMINE_MAX_STORAGE_K
 export const EdgeBounceStorage = createBoolPref(storage, EDGE_BOUNCE_STORAGE_KEY, true);
 
 /** Reactive hook for the Dopamine Max user preference (default ON). */
-export const useDopamineMaxEnabled = (): boolean => {
-  const [enabled, setEnabled] = useState<boolean>(() => DopamineMaxStorage.get());
-  useEffect(() => {
-    setEnabled(DopamineMaxStorage.get());
-    return DopamineMaxStorage.subscribe(setEnabled);
-  }, []);
-  return enabled;
-};
+export const useDopamineMaxEnabled = (): boolean =>
+  useSyncExternalStore(DopamineMaxStorage.subscribe, DopamineMaxStorage.get, DopamineMaxStorage.get);
 
 /** Reactive hook for Dopamine Max screen-edge particle & card-remnant bouncing (default ON). */
-export const useEdgeBounceEnabled = (): boolean => {
-  const [enabled, setEnabled] = useState<boolean>(() => EdgeBounceStorage.get());
-  useEffect(() => {
-    setEnabled(EdgeBounceStorage.get());
-    return EdgeBounceStorage.subscribe(setEnabled);
-  }, []);
-  return enabled;
-};
+export const useEdgeBounceEnabled = (): boolean =>
+  useSyncExternalStore(EdgeBounceStorage.subscribe, EdgeBounceStorage.get, EdgeBounceStorage.get);
 
 // ─── Finishing Blow Slow-Mo Feel Lab Parameters ─────────────────────────────
 
@@ -187,61 +163,49 @@ export const resetFinisherTuningDefaults = (): void => {
 };
 
 /** Reactive hook for the real-time finishing-blow slow-mo hold duration (ms). */
-export const useFinisherSlowMoHoldMs = (): number => {
-  const [ms, setMs] = useState<number>(() => FinisherSlowMoHoldMsStorage.get());
-  useEffect(() => {
-    setMs(FinisherSlowMoHoldMsStorage.get());
-    return FinisherSlowMoHoldMsStorage.subscribe(setMs);
-  }, []);
-  return ms;
-};
+export const useFinisherSlowMoHoldMs = (): number =>
+  useSyncExternalStore(
+    FinisherSlowMoHoldMsStorage.subscribe,
+    FinisherSlowMoHoldMsStorage.get,
+    FinisherSlowMoHoldMsStorage.get,
+  );
 
 /** Reactive hook for the Tarantino bullet-time playback speed (e.g. 0.1 = 0.1×). */
-export const useFinisherBulletSpeed = (): number => {
-  const [speed, setSpeed] = useState<number>(() => FinisherBulletSpeedStorage.get());
-  useEffect(() => {
-    setSpeed(FinisherBulletSpeedStorage.get());
-    return FinisherBulletSpeedStorage.subscribe(setSpeed);
-  }, []);
-  return speed;
-};
+export const useFinisherBulletSpeed = (): number =>
+  useSyncExternalStore(
+    FinisherBulletSpeedStorage.subscribe,
+    FinisherBulletSpeedStorage.get,
+    FinisherBulletSpeedStorage.get,
+  );
 
 /** Reactive hook for the visual-only finishing-blow simulated damage multiplier (default 2×). */
-export const useFinisherDamageMult = (): number => {
-  const [mult, setMult] = useState<number>(() => FinisherDamageMultStorage.get());
-  useEffect(() => {
-    setMult(FinisherDamageMultStorage.get());
-    return FinisherDamageMultStorage.subscribe(setMult);
-  }, []);
-  return mult;
-};
+export const useFinisherDamageMult = (): number =>
+  useSyncExternalStore(
+    FinisherDamageMultStorage.subscribe,
+    FinisherDamageMultStorage.get,
+    FinisherDamageMultStorage.get,
+  );
 
 /** Reactive hook for the full-speed 1× normal lead-in duration before slow-mo begins (ms). */
-export const useFinisherNormalLeadMs = (): number => {
-  const [ms, setMs] = useState<number>(() => FinisherNormalLeadMsStorage.get());
-  useEffect(() => {
-    setMs(FinisherNormalLeadMsStorage.get());
-    return FinisherNormalLeadMsStorage.subscribe(setMs);
-  }, []);
-  return ms;
-};
+export const useFinisherNormalLeadMs = (): number =>
+  useSyncExternalStore(
+    FinisherNormalLeadMsStorage.subscribe,
+    FinisherNormalLeadMsStorage.get,
+    FinisherNormalLeadMsStorage.get,
+  );
 
 /** Reactive hook for the smooth time-dilation ease duration from 1× into bullet-time (ms). */
-export const useFinisherSlowMoEaseMs = (): number => {
-  const [ms, setMs] = useState<number>(() => FinisherSlowMoEaseMsStorage.get());
-  useEffect(() => {
-    setMs(FinisherSlowMoEaseMsStorage.get());
-    return FinisherSlowMoEaseMsStorage.subscribe(setMs);
-  }, []);
-  return ms;
-};
+export const useFinisherSlowMoEaseMs = (): number =>
+  useSyncExternalStore(
+    FinisherSlowMoEaseMsStorage.subscribe,
+    FinisherSlowMoEaseMsStorage.get,
+    FinisherSlowMoEaseMsStorage.get,
+  );
 
 /** Reactive hook for the unobstructed slow-mo delay before the victory banner appears (ms; -1 = Off). */
-export const useFinisherBannerDelayMs = (): number => {
-  const [ms, setMs] = useState<number>(() => FinisherBannerDelayMsStorage.get());
-  useEffect(() => {
-    setMs(FinisherBannerDelayMsStorage.get());
-    return FinisherBannerDelayMsStorage.subscribe(setMs);
-  }, []);
-  return ms;
-};
+export const useFinisherBannerDelayMs = (): number =>
+  useSyncExternalStore(
+    FinisherBannerDelayMsStorage.subscribe,
+    FinisherBannerDelayMsStorage.get,
+    FinisherBannerDelayMsStorage.get,
+  );

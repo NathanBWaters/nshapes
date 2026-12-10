@@ -24,9 +24,9 @@ import {
   BattleResultsScoreStrip,
   type ResultsScoreTile,
 } from '@/adventure/components/BattleResultsChrome';
-import BattleDamageStory, { STORY_SWEEP_MS } from '@/adventure/components/BattleDamageStory';
-import AdventureRun, { type AdventureRunReplayDriver } from '@/adventure/components/AdventureRun';
-import { GearBelt } from '@/adventure/fx';
+import type { AdventureRunReplayDriver } from '@/adventure/components/AdventureRun';
+import { LazyScreenBoundary } from '@/utils/lazySplit';
+import { LazyAdventureRun, LazyBattleDamageStory, LazyGearBelt } from '@/utils/lazyRegistry';
 import { StarRow, INK } from '@/adventure/components/ui';
 import { buildReplayTimeline, parseSocialReplayBundle } from '@/adventure/engine/replay';
 import { createEmptyLoadout } from '@/rig/wardrobeStore';
@@ -51,6 +51,7 @@ import type { ClipRenderRequest } from '@/social/clipRenderProtocol';
 import { COLORS } from '@/utils/colors';
 
 const EMPTY_WARDROBE: WardrobeLoadout = createEmptyLoadout();
+const STORY_SWEEP_MS = 2700; // Mirrors BattleDamageStory.STORY_SWEEP_MS without pulling its chunk into boot __common.js
 const SUMMARY_HOLD_AFTER_CRESCENDO_MS = 1450;
 const SUMMARY_FALLBACK_HOLD_MS = 2200;
 const noop = () => {};
@@ -490,19 +491,21 @@ export default function ClipRenderScreen() {
           {/* 100% REAL LIVE AdventureRun — exact same UI, cards, HUD, anchors, FX & audio */}
           <View style={st.gameContainer} pointerEvents="none">
             {playbackStarted ? (
-              <AdventureRun
-                key={`clip-${activeClip.clipNumber}-${activeClip.moveIndex}`}
-                level={parsedBundle.level}
-                save={parsedBundle.save}
-                seed={parsedBundle.recording.seed}
-                onFinish={noop}
-                onQuit={noop}
-                onRestart={noop}
-                onCoachMarkSeen={noop}
-                effects
-                initialIsRetry
-                replayDriver={replayDriver}
-              />
+              <LazyScreenBoundary>
+                <LazyAdventureRun
+                  key={`clip-${activeClip.clipNumber}-${activeClip.moveIndex}`}
+                  level={parsedBundle.level}
+                  save={parsedBundle.save}
+                  seed={parsedBundle.recording.seed}
+                  onFinish={noop}
+                  onQuit={noop}
+                  onRestart={noop}
+                  onCoachMarkSeen={noop}
+                  effects
+                  initialIsRetry
+                  replayDriver={replayDriver}
+                />
+              </LazyScreenBoundary>
             ) : null}
           </View>
         </View>
@@ -547,33 +550,37 @@ export default function ClipRenderScreen() {
 
           <View style={[st.act2GraphCol, isWide && st.act2GraphColWide]}>
             {plan.damageStory ? (
-              <BattleDamageStory
-                story={plan.damageStory}
-                title={
-                  plan.damageStory.xAxisMode === 'floors'
-                    ? 'CLIMB BREAKDOWN'
-                    : 'DAMAGE & BUILD'
-                }
-                weaponBuilds={plan.weaponBuilds}
-                equippedEvolutions={plan.equippedEvolutions}
-                unlockedEvolutionIds={plan.unlockedEvolutionIds}
-                allEvolutionsUnlocked={plan.allEvolutionsUnlocked}
-                startDelayMs={140}
-                active
-                reduced={false}
-                defaultExpanded
-                reelMode
-                testID="clip-render-damage-story"
-              />
+              <LazyScreenBoundary>
+                <LazyBattleDamageStory
+                  story={plan.damageStory}
+                  title={
+                    plan.damageStory.xAxisMode === 'floors'
+                      ? 'CLIMB BREAKDOWN'
+                      : 'DAMAGE & BUILD'
+                  }
+                  weaponBuilds={plan.weaponBuilds}
+                  equippedEvolutions={plan.equippedEvolutions}
+                  unlockedEvolutionIds={plan.unlockedEvolutionIds}
+                  allEvolutionsUnlocked={plan.allEvolutionsUnlocked}
+                  startDelayMs={140}
+                  active
+                  reduced={false}
+                  defaultExpanded
+                  reelMode
+                  testID="clip-render-damage-story"
+                />
+              </LazyScreenBoundary>
             ) : fallbackWeapons.length > 0 ? (
               <View style={st.fallbackBuildBox}>
                 <Text style={st.fallbackBuildTitle}>BUILD LOADOUT</Text>
-                <GearBelt
-                  weapons={fallbackWeapons}
-                  evolutions={[]}
-                  width={Math.min(360, winW - 32)}
-                  onInspect={noop}
-                />
+                <LazyScreenBoundary>
+                  <LazyGearBelt
+                    weapons={fallbackWeapons}
+                    evolutions={[]}
+                    width={Math.min(360, winW - 32)}
+                    onInspect={noop}
+                  />
+                </LazyScreenBoundary>
               </View>
             ) : null}
           </View>

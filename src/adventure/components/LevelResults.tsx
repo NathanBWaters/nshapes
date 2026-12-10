@@ -611,7 +611,7 @@ const LevelResults: React.FC<Props> = ({
           />
           <View style={st.nextFoe}>
             <PaperSticker borderPx={1.5} showShadow={false}>
-              <EnemyAvatar enemy={nextFoe} size={32} mood="menacing" lightweight />
+              <EnemyAvatar enemy={nextFoe} size={32} mood="menacing" animate={false} lightweight />
             </PaperSticker>
           </View>
           <View style={{ flex: 1, minWidth: 0, zIndex: 2 }}>

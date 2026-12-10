@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   type SharedValue,
   useAnimatedProps,
@@ -597,12 +597,12 @@ export type LiveArmRenderPass = 'under' | 'fill' | 'detail' | 'both';
 export interface LiveArmLayerProps {
   side: -1 | 1;
   spec: LiveArmSpec;
-  armBuf: SharedValue<number[]>;
-  frameTick: SharedValue<number>;
+  armBuf?: SharedValue<number[]>;
+  frameTick?: SharedValue<number>;
   palette: CharacterPalette;
   silhouette: boolean;
   uid: string;
-  /** Optional static precomputed buffer for lightweight / static scrub renders */
+  /** Optional static precomputed buffer for lightweight / static scrub renders (0 Reanimated hooks!) */
   staticArmBuf?: readonly number[] | null;
   /**
    * True Unified Two-Pass Silhouette Architecture:
@@ -616,97 +616,281 @@ export interface LiveArmLayerProps {
   suppressFingers?: boolean;
 }
 
-export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
-  ({
-    side,
-    spec,
-    armBuf,
-    frameTick,
-    palette,
-    silhouette,
-    uid,
-    staticArmBuf,
-    pass = 'both',
-    suppressFingers = false,
-  }) => {
-    const off = side === -1 ? 0 : ARM_STRIDE;
-    const tag = `${side < 0 ? 'l' : 'r'}-${pass}`;
-    const gradP = `${uid}-larmp-${tag}`;
-    const gradS = `${uid}-larms-${tag}`;
+interface StaticArmGeometry {
+  off: number;
+  gradP: string;
+  gradS: string;
+  rS: number;
+  rE: number;
+  rW: number;
+  tipStyle: LiveArmTipStyle;
+  hasAccent: boolean;
+  accentFrac: number;
+  accentFracSoft: number;
+  accentFracMid: number;
+  accentFracDeep: number;
+  strokeWidth: number;
+  fallbackUnderD: string;
+  fallbackFillD: string;
+  fallbackRibbonD: string;
+  fallbackStrokeD: string;
+  fallbackStrokeW: number;
+  fallbackAccentSoftD: string;
+  fallbackAccentMidD: string;
+  fallbackAccentD: string;
+  suppressTuckedDetail: boolean;
+  fillColor: string;
+  accentColor: string;
+  strokeColor: string;
+}
 
-    const init = staticArmBuf ?? makeRestArmBuffer(spec);
-    const rS = spec.shoulderRadius;
-    const rE = spec.elbowRadius;
-    const rW = suppressFingers ? spec.wristRadius * 0.84 : spec.wristRadius;
-    const tipStyle: LiveArmTipStyle = suppressFingers ? 'plush_paw' : spec.tipStyle;
-    const hasAccent =
-      !silhouette &&
-      (pass === 'fill' || pass === 'both') &&
-      Boolean(spec.tipAccentFill && (spec.tipAccentFrac ?? 0) > 0.05);
-    const accentFrac = spec.tipAccentFrac ?? 0.42;
-    const strokeWidth = spec.strokeWidth ?? 1.75;
+function computeStaticArmGeometry(
+  side: -1 | 1,
+  spec: LiveArmSpec,
+  palette: CharacterPalette,
+  silhouette: boolean,
+  uid: string,
+  staticArmBuf: readonly number[] | null | undefined,
+  pass: LiveArmRenderPass,
+  suppressFingers: boolean
+): StaticArmGeometry {
+  const off = side === -1 ? 0 : ARM_STRIDE;
+  const tag = `${side < 0 ? 'l' : 'r'}-${pass}`;
+  const gradP = `${uid}-larmp-${tag}`;
+  const gradS = `${uid}-larms-${tag}`;
 
-    const fallbackUnderD =
-      pass === 'under'
-        ? buildLiveArmPath(
-            init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
-            init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 3, accentFrac
-          )
-        : '';
+  const init = staticArmBuf ?? makeRestArmBuffer(spec);
+  const rS = spec.shoulderRadius;
+  const rE = spec.elbowRadius;
+  const rW = suppressFingers ? spec.wristRadius * 0.84 : spec.wristRadius;
+  const tipStyle: LiveArmTipStyle = suppressFingers ? 'plush_paw' : spec.tipStyle;
+  const hasAccent =
+    !silhouette &&
+    (pass === 'fill' || pass === 'both') &&
+    Boolean(spec.tipAccentFill && (spec.tipAccentFrac ?? 0) > 0.05);
+  const accentFrac = spec.tipAccentFrac ?? 0.42;
+  const strokeWidth = spec.strokeWidth ?? 1.75;
 
-    const fallbackFillD =
-      pass === 'fill' || pass === 'both'
-        ? buildLiveArmPath(
-            init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
-            init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 0, accentFrac
-          )
-        : '';
-
-    const fallbackRibbonD =
-      pass === 'detail'
-        ? buildLiveArmRibbonPath(
-            init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
-            init[off + 6], init[off + 7], rS, rE, rW, init[off + 9], side, strokeWidth
-          )
-        : '';
-
-    const fallbackStrokeD =
-      pass === 'detail' || pass === 'both'
-        ? buildLiveArmPath(
-            init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
-            init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle,
-            pass === 'detail' ? 4 : 1,
-            accentFrac
-          )
-        : '';
-
-    const accentFracSoft = Math.min(0.64, accentFrac + 0.16);
-    const accentFracMid = Math.min(0.56, accentFrac + 0.05);
-    const accentFracDeep = Math.max(0.24, accentFrac - 0.05);
-
-    const fallbackAccentSoftD = hasAccent
+  const fallbackUnderD =
+    pass === 'under'
       ? buildLiveArmPath(
           init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
-          init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 2, accentFracSoft
+          init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 3, accentFrac
         )
       : '';
 
-    const fallbackAccentMidD = hasAccent
+  const fallbackFillD =
+    pass === 'fill' || pass === 'both'
       ? buildLiveArmPath(
           init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
-          init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 2, accentFracMid
+          init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 0, accentFrac
         )
       : '';
 
-    const fallbackAccentD = hasAccent
-      ? buildLiveArmPath(
+  const fallbackRibbonD =
+    pass === 'detail'
+      ? buildLiveArmRibbonPath(
           init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
-          init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 2, accentFracDeep
+          init[off + 6], init[off + 7], rS, rE, rW, init[off + 9], side, strokeWidth
         )
       : '';
 
-    const isStatic = Boolean(staticArmBuf);
-    const suppressTuckedDetail = pass === 'detail' && (spec.restBaseDeg ?? -14) >= 20;
+  const fallbackStrokeD =
+    pass === 'detail' || pass === 'both'
+      ? buildLiveArmPath(
+          init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
+          init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle,
+          pass === 'detail' ? 4 : 1,
+          accentFrac
+        )
+      : '';
+
+  const accentFracSoft = Math.min(0.64, accentFrac + 0.16);
+  const accentFracMid = Math.min(0.56, accentFrac + 0.05);
+  const accentFracDeep = Math.max(0.24, accentFrac - 0.05);
+
+  const fallbackAccentSoftD = hasAccent
+    ? buildLiveArmPath(
+        init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
+        init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 2, accentFracSoft
+      )
+    : '';
+
+  const fallbackAccentMidD = hasAccent
+    ? buildLiveArmPath(
+        init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
+        init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 2, accentFracMid
+      )
+    : '';
+
+  const fallbackAccentD = hasAccent
+    ? buildLiveArmPath(
+        init[off], init[off + 1], init[off + 2], init[off + 3], init[off + 4], init[off + 5],
+        init[off + 6], init[off + 7], rS, rE, rW, init[off + 8], init[off + 9], side, tipStyle, 2, accentFracDeep
+      )
+    : '';
+
+  const initTipOb = init[off + 9];
+  const initTipK = initTipOb <= 0.28 ? 0 : initTipOb >= 0.54 ? 1 : (initTipOb - 0.28) / 0.26;
+  const initTipFade = 1 - initTipK * initTipK * (3 - 2 * initTipK);
+  const fallbackStrokeW = pass === 'detail' ? strokeWidth * 0.86 * initTipFade : strokeWidth * 2.0;
+
+  return {
+    off,
+    gradP,
+    gradS,
+    rS,
+    rE,
+    rW,
+    tipStyle,
+    hasAccent,
+    accentFrac,
+    accentFracSoft,
+    accentFracMid,
+    accentFracDeep,
+    strokeWidth,
+    fallbackUnderD,
+    fallbackFillD,
+    fallbackRibbonD,
+    fallbackStrokeD,
+    fallbackStrokeW,
+    fallbackAccentSoftD,
+    fallbackAccentMidD,
+    fallbackAccentD,
+    suppressTuckedDetail: pass === 'detail' && (spec.restBaseDeg ?? -14) >= 20,
+    fillColor: resolveArmFillColor(spec.fill, palette, gradP, gradS, silhouette),
+    accentColor: resolveArmFillColor(spec.tipAccentFill, palette, gradP, gradS, silhouette),
+    strokeColor: silhouette ? SILHOUETTE_INK : palette.stroke,
+  };
+}
+
+/** Zero-hook static arm layer (0 `useAnimatedStyle`, 0 `useAnimatedProps`, plain `<View>` + `<Path>`). */
+const StaticLiveArmLayer: React.FC<{
+  geom: StaticArmGeometry;
+  palette: CharacterPalette;
+  silhouette: boolean;
+  pass: LiveArmRenderPass;
+}> = memo(({ geom, palette, silhouette, pass }) => {
+  if (geom.suppressTuckedDetail) return null;
+  if (pass !== 'under' && silhouette) return null;
+  if (pass === 'detail' && !geom.fallbackRibbonD && (!geom.fallbackStrokeD || geom.fallbackStrokeW <= 0.02)) {
+    return null;
+  }
+
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svg} pointerEvents="none">
+        {!silhouette && (pass === 'fill' || pass === 'both') && (
+          <Defs>
+            <LinearGradient id={geom.gradP} gradientUnits="userSpaceOnUse" x1="22" y1="20" x2="78" y2="90">
+              <Stop offset="0" stopColor={palette.lit ?? palette.base} stopOpacity={1} />
+              <Stop offset="0.34" stopColor={palette.base} stopOpacity={1} />
+              <Stop offset="0.93" stopColor={palette.base} stopOpacity={1} />
+              <Stop offset="1" stopColor={palette.shadow ?? palette.base} stopOpacity={1} />
+            </LinearGradient>
+            <LinearGradient id={geom.gradS} gradientUnits="userSpaceOnUse" x1="22" y1="20" x2="78" y2="90">
+              <Stop offset="0" stopColor={palette.secondaryLit ?? palette.secondary} stopOpacity={1} />
+              <Stop offset="0.36" stopColor={palette.secondary} stopOpacity={1} />
+              <Stop offset="0.93" stopColor={palette.secondary} stopOpacity={1} />
+              <Stop offset="1" stopColor={palette.secondaryShadow ?? palette.secondary} stopOpacity={1} />
+            </LinearGradient>
+          </Defs>
+        )}
+        {pass === 'under' ? (
+          geom.fallbackUnderD ? (
+            <Path
+              d={geom.fallbackUnderD}
+              fill={geom.strokeColor}
+              stroke={geom.strokeColor}
+              strokeWidth={geom.strokeWidth * 1.95}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null
+        ) : pass === 'detail' ? (
+          <>
+            {geom.fallbackRibbonD ? (
+              <Path d={geom.fallbackRibbonD} fill={geom.strokeColor} stroke="none" />
+            ) : null}
+            {geom.fallbackStrokeD && geom.fallbackStrokeW > 0.02 ? (
+              <Path
+                d={geom.fallbackStrokeD}
+                fill="none"
+                stroke={geom.strokeColor}
+                strokeWidth={geom.fallbackStrokeW}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : null}
+          </>
+        ) : (
+          <>
+            {pass === 'both' && geom.fallbackStrokeD && (
+              <Path
+                d={geom.fallbackStrokeD}
+                fill="none"
+                stroke={geom.strokeColor}
+                strokeWidth={geom.strokeWidth * 2.0}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+            <Path d={geom.fallbackFillD} fill={geom.fillColor} stroke="none" />
+            {geom.hasAccent && (
+              <>
+                <Path d={geom.fallbackAccentSoftD} fill={geom.accentColor} opacity={0.22} stroke="none" />
+                <Path d={geom.fallbackAccentMidD} fill={geom.accentColor} opacity={0.5} stroke="none" />
+                <Path d={geom.fallbackAccentD} fill={geom.accentColor} stroke="none" />
+              </>
+            )}
+          </>
+        )}
+      </Svg>
+    </View>
+  );
+});
+
+StaticLiveArmLayer.displayName = 'StaticLiveArmLayer';
+
+interface AnimatedLiveArmLayerProps {
+  side: -1 | 1;
+  geom: StaticArmGeometry;
+  armBuf: SharedValue<number[]>;
+  frameTick: SharedValue<number>;
+  palette: CharacterPalette;
+  silhouette: boolean;
+  pass: LiveArmRenderPass;
+}
+
+const AnimatedLiveArmLayer: React.FC<AnimatedLiveArmLayerProps> = memo(
+  ({ side, geom, armBuf, frameTick, palette, silhouette, pass }) => {
+    const {
+      off,
+      gradP,
+      gradS,
+      rS,
+      rE,
+      rW,
+      tipStyle,
+      hasAccent,
+      accentFrac,
+      accentFracSoft,
+      accentFracMid,
+      accentFracDeep,
+      strokeWidth,
+      fallbackUnderD,
+      fallbackFillD,
+      fallbackRibbonD,
+      fallbackStrokeD,
+      fallbackStrokeW,
+      fallbackAccentSoftD,
+      fallbackAccentMidD,
+      fallbackAccentD,
+      suppressTuckedDetail,
+      fillColor,
+      accentColor,
+      strokeColor,
+    } = geom;
 
     // 100% OPAQUE ink at EVERY angle — ZERO translucent grey ghost-arm fade on static emotions or transitions!
     // Outward-resting limbs (`restBaseDeg >= 20`, e.g. penguin flippers) already get crisp unified outlines from `pass="under"`,
@@ -719,7 +903,7 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
     });
 
     const underProps = useAnimatedProps(() => {
-      if (pass !== 'under' || isStatic || frameTick.value < 0) return { d: fallbackUnderD };
+      if (pass !== 'under' || frameTick.value < 0) return { d: fallbackUnderD };
       const b = armBuf.value;
       return {
         d: buildLiveArmPath(
@@ -730,7 +914,7 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
     });
 
     const fillProps = useAnimatedProps(() => {
-      if ((pass !== 'fill' && pass !== 'both') || isStatic || frameTick.value < 0) return { d: fallbackFillD };
+      if ((pass !== 'fill' && pass !== 'both') || frameTick.value < 0) return { d: fallbackFillD };
       const b = armBuf.value;
       return {
         d: buildLiveArmPath(
@@ -741,7 +925,7 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
     });
 
     const accentSoftProps = useAnimatedProps(() => {
-      if (!hasAccent || isStatic || frameTick.value < 0) return { d: fallbackAccentSoftD };
+      if (!hasAccent || frameTick.value < 0) return { d: fallbackAccentSoftD };
       const b = armBuf.value;
       return {
         d: buildLiveArmPath(
@@ -752,7 +936,7 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
     });
 
     const accentMidProps = useAnimatedProps(() => {
-      if (!hasAccent || isStatic || frameTick.value < 0) return { d: fallbackAccentMidD };
+      if (!hasAccent || frameTick.value < 0) return { d: fallbackAccentMidD };
       const b = armBuf.value;
       return {
         d: buildLiveArmPath(
@@ -763,7 +947,7 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
     });
 
     const accentProps = useAnimatedProps(() => {
-      if (!hasAccent || isStatic || frameTick.value < 0) return { d: fallbackAccentD };
+      if (!hasAccent || frameTick.value < 0) return { d: fallbackAccentD };
       const b = armBuf.value;
       return {
         d: buildLiveArmPath(
@@ -774,7 +958,7 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
     });
 
     const ribbonProps = useAnimatedProps(() => {
-      if (pass !== 'detail' || isStatic || frameTick.value < 0) return { d: fallbackRibbonD };
+      if (pass !== 'detail' || frameTick.value < 0) return { d: fallbackRibbonD };
       const b = armBuf.value;
       return {
         d: buildLiveArmRibbonPath(
@@ -784,13 +968,8 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
       };
     });
 
-    const initTipOb = init[off + 9];
-    const initTipK = initTipOb <= 0.28 ? 0 : initTipOb >= 0.54 ? 1 : (initTipOb - 0.28) / 0.26;
-    const initTipFade = 1 - initTipK * initTipK * (3 - 2 * initTipK);
-    const fallbackStrokeW = pass === 'detail' ? strokeWidth * 0.86 * initTipFade : strokeWidth * 2.0;
-
     const strokeProps = useAnimatedProps(() => {
-      if ((pass !== 'detail' && pass !== 'both') || isStatic || frameTick.value < 0) {
+      if ((pass !== 'detail' && pass !== 'both') || frameTick.value < 0) {
         return { d: fallbackStrokeD, strokeWidth: fallbackStrokeW };
       }
       const b = armBuf.value;
@@ -817,10 +996,6 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
         strokeWidth: strokeWidth * 2.0,
       };
     });
-
-    const fillColor = resolveArmFillColor(spec.fill, palette, gradP, gradS, silhouette);
-    const accentColor = resolveArmFillColor(spec.tipAccentFill, palette, gradP, gradS, silhouette);
-    const strokeColor = silhouette ? SILHOUETTE_INK : palette.stroke;
 
     return (
       <Animated.View style={[StyleSheet.absoluteFill, layerVisibilityStyle]} pointerEvents="none">
@@ -892,6 +1067,55 @@ export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
           )}
         </Svg>
       </Animated.View>
+    );
+  }
+);
+
+AnimatedLiveArmLayer.displayName = 'AnimatedLiveArmLayer';
+
+export const LiveArmLayer: React.FC<LiveArmLayerProps> = memo(
+  ({
+    side,
+    spec,
+    armBuf,
+    frameTick,
+    palette,
+    silhouette,
+    uid,
+    staticArmBuf,
+    pass = 'both',
+    suppressFingers = false,
+  }) => {
+    const geom = computeStaticArmGeometry(
+      side,
+      spec,
+      palette,
+      silhouette,
+      uid,
+      staticArmBuf,
+      pass,
+      suppressFingers
+    );
+    if (staticArmBuf || !armBuf || !frameTick) {
+      return (
+        <StaticLiveArmLayer
+          geom={geom}
+          palette={palette}
+          silhouette={silhouette}
+          pass={pass}
+        />
+      );
+    }
+    return (
+      <AnimatedLiveArmLayer
+        side={side}
+        geom={geom}
+        armBuf={armBuf}
+        frameTick={frameTick}
+        palette={palette}
+        silhouette={silhouette}
+        pass={pass}
+      />
     );
   }
 );

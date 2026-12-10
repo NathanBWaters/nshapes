@@ -6,6 +6,8 @@
  * craft textures (`@/utils/paperTextures`).
  */
 
+import { scheduleCriticalPapercraftWarmup } from './nb3Preload';
+
 export {
   CRAFT_ICON_NAMES,
   CraftIcon,
@@ -139,8 +141,18 @@ export {
   type Nb3HubAssetKey,
 } from './nb3HubAssets';
 
+export { Nb3Image, type Nb3ImageProps } from './Nb3Image';
+
+export {
+  preloadCriticalPapercraftAssets,
+  preloadNb3Source,
+  preloadNb3Sources,
+  scheduleCriticalPapercraftWarmup,
+} from './nb3Preload';
+
 export {
   CorrugatedStrip,
+  PAPER_MULTIPLY_GRAIN_ASSETS,
   PAPER_TEXTURE_ASSETS,
   PAPER_TEXTURE_BASE_HEX,
   PaperTextureLayer,
@@ -149,3 +161,7 @@ export {
   type PaperTextureLayerProps,
   type PaperTextureTone,
 } from '@/utils/paperTextures';
+
+// Schedule a one-time post-paint idle warm-up for paper textures & shared UI chrome on Web
+// so buttons, panels, and modals paint on Frame 1 with zero blank pop-in.
+scheduleCriticalPapercraftWarmup();

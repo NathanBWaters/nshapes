@@ -137,6 +137,9 @@ interface CueCtx {
 }
 
 const SFX = 'sfx' as const;
+/** 50 ms scheduler cadence (20 Hz instead of 40 Hz) paired with >= 160 ms lookahead for identical timing & half the JS wakeups. */
+const SCHEDULER_INTERVAL_MS = 50;
+const MIN_LOOKAHEAD_SEC = 0.16;
 
 class Band {
   /** Arrangement asked for (remembered while music is off) */
@@ -356,9 +359,9 @@ class Band {
    * - Calm overworld screens buffer 1.10 s ahead to ride smoothly through screen mounts.
    */
   private lookaheadSec(): number {
-    if (this.mood) return 0.55;
-    if (this.loadoutPreview) return 0.65;
-    return 1.1;
+    if (this.mood) return Math.max(MIN_LOOKAHEAD_SEC, 0.55);
+    if (this.loadoutPreview) return Math.max(MIN_LOOKAHEAD_SEC, 0.65);
+    return Math.max(MIN_LOOKAHEAD_SEC, 1.1);
   }
 
   /**
@@ -432,7 +435,7 @@ class Band {
     this.applyMixToChip(0.05);
     this.stopIntervalTrack?.();
     this.stopIntervalTrack = registerInterval('Band.scheduler');
-    this.timer = setInterval(() => this.schedule(), 25);
+    this.timer = setInterval(() => this.schedule(), SCHEDULER_INTERVAL_MS);
     // Synchronously pre-fill the hardware Web Audio lookahead queue BEFORE the first interval tick
     this.schedule();
   }

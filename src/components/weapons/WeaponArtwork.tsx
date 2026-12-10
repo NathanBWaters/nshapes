@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Svg, Circle, Path, Polygon } from 'react-native-svg';
 import { STROKE } from '@/components/illustration/primitives';
 import { ELEMENTAL_COMBAT_WEAPON_RELICS } from './illustrations/ElementalCombatWeapons';
@@ -78,5 +78,9 @@ export function getWeaponTapStyle(weaponName: string): WeaponTapStyle {
 /**
  * Renders the custom cel-shaded NShapes SVG relic artwork for any weapon.
  */
-export const WeaponArtwork: React.FC<WeaponIllustrationProps> = ({ name, rarity = 'common' }) =>
-  getWeaponRelic(name).art(getRarityTrimPalette(rarity));
+export const WeaponArtwork: React.FC<WeaponIllustrationProps> = memo(function WeaponArtwork({
+  name,
+  rarity = 'common',
+}) {
+  return getWeaponRelic(name).art(getRarityTrimPalette(rarity));
+});

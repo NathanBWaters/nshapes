@@ -8,20 +8,21 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { MotionModal } from '@/components/MotionModal';
+import { LazyModalBoundary } from '@/utils/lazySplit';
+import {
+  LazyFeedbackDeckScreen,
+  LazyFxFeedbackDeckScreen,
+  LazyItemFeedbackModal,
+  deferredBundleLoader,
+} from '@/utils/lazyRegistry';
 import {
   isStudioFeedbackTargetType,
   type FeedbackTargetType,
   type ItemFeedbackTargetType,
   type StudioFeedbackTargetType,
 } from './protocol';
-import { lookupFeedbackItem } from './catalog';
 import { startFeedbackSyncLifecycle } from './store';
-import { FeedbackDeckScreen } from './components/FeedbackDeckScreen';
-import { FxFeedbackDeckScreen } from './components/FxFeedbackDeckScreen';
-import {
-  ItemFeedbackModal,
-  type ItemFeedbackTargetRequest,
-} from './components/ItemFeedbackModal';
+import type { ItemFeedbackTargetRequest } from './components/ItemFeedbackModal';
 
 export interface FeedbackContextValue {
   /** True whenever any Feedback Modal or Grading Deck is open (auto-pauses active fights). */
@@ -64,10 +65,20 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const openItemFeedback = useCallback((req: ItemFeedbackTargetRequest) => {
     // Guard against unknown/unmigrated targets: setting quickRequest without a catalog item
     // would set isFeedbackOpen=true (freezing active fights) while ItemFeedbackModal renders null!
-    if (!lookupFeedbackItem(req.targetType, req.targetId)) return;
-    setDeckState({ open: false });
-    setFxDeckState({ open: false });
-    setQuickRequest(req);
+    const cached = deferredBundleLoader.getCached();
+    if (cached) {
+      if (!cached.lookupFeedbackItem(req.targetType, req.targetId)) return;
+      setDeckState({ open: false });
+      setFxDeckState({ open: false });
+      setQuickRequest(req);
+      return;
+    }
+    void deferredBundleLoader.load().then(mod => {
+      if (!mod.lookupFeedbackItem(req.targetType, req.targetId)) return;
+      setDeckState({ open: false });
+      setFxDeckState({ open: false });
+      setQuickRequest(req);
+    });
   }, []);
 
   const openFxFeedbackDeck = useCallback(
@@ -112,39 +123,51 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   return (
     <FeedbackContext.Provider value={value}>
       {children}
-      <ItemFeedbackModal
-        request={quickRequest}
-        onClose={() => setQuickRequest(null)}
-        onOpenDeck={(type, id) => openFeedbackDeck(type, id)}
-      />
-      <MotionModal
-        visible={deckState.open}
-        interactive={deckState.open}
-        transparent={false}
-        onRequestClose={() => setDeckState({ open: false })}
-        testID="feedback-deck-modal"
-      >
-        <FeedbackDeckScreen
-          initialType={deckState.initialType}
-          initialItemId={deckState.initialItemId}
-          onSwitchToFx={() => openFxFeedbackDeck('weapon_fx')}
-          onClose={() => setDeckState({ open: false })}
-        />
-      </MotionModal>
-      <MotionModal
-        visible={fxDeckState.open}
-        interactive={fxDeckState.open}
-        transparent={false}
-        onRequestClose={() => setFxDeckState({ open: false })}
-        testID="fx-feedback-deck-modal"
-      >
-        <FxFeedbackDeckScreen
-          initialType={fxDeckState.initialType}
-          initialItemId={fxDeckState.initialItemId}
-          onSwitchToItems={() => openFeedbackDeck('weapon')}
-          onClose={() => setFxDeckState({ open: false })}
-        />
-      </MotionModal>
+      {quickRequest && (
+        <LazyModalBoundary>
+          <LazyItemFeedbackModal
+            request={quickRequest}
+            onClose={() => setQuickRequest(null)}
+            onOpenDeck={(type, id) => openFeedbackDeck(type, id)}
+          />
+        </LazyModalBoundary>
+      )}
+      {deckState.open && (
+        <MotionModal
+          visible={deckState.open}
+          interactive={deckState.open}
+          transparent={false}
+          onRequestClose={() => setDeckState({ open: false })}
+          testID="feedback-deck-modal"
+        >
+          <LazyModalBoundary>
+            <LazyFeedbackDeckScreen
+              initialType={deckState.initialType}
+              initialItemId={deckState.initialItemId}
+              onSwitchToFx={() => openFxFeedbackDeck('weapon_fx')}
+              onClose={() => setDeckState({ open: false })}
+            />
+          </LazyModalBoundary>
+        </MotionModal>
+      )}
+      {fxDeckState.open && (
+        <MotionModal
+          visible={fxDeckState.open}
+          interactive={fxDeckState.open}
+          transparent={false}
+          onRequestClose={() => setFxDeckState({ open: false })}
+          testID="fx-feedback-deck-modal"
+        >
+          <LazyModalBoundary>
+            <LazyFxFeedbackDeckScreen
+              initialType={fxDeckState.initialType}
+              initialItemId={fxDeckState.initialItemId}
+              onSwitchToItems={() => openFeedbackDeck('weapon')}
+              onClose={() => setFxDeckState({ open: false })}
+            />
+          </LazyModalBoundary>
+        </MotionModal>
+      )}
     </FeedbackContext.Provider>
   );
 };

@@ -1,7 +1,7 @@
 /**
- * The shared screen change (src/components/ScreenTransition.tsx): in jest it
- * swaps at once; played for real, the old screen is replaced only after its
- * exit, the latest of two quick changes wins, and taps are refused meanwhile.
+ * The shared screen change (src/components/ScreenTransition.tsx): mounts the
+ * target screen immediately with zero blocked exit-before-mount dead air, never
+ * stalls taps (`pointerEvents="auto"`), and lets the latest rapid change win.
  */
 import React from 'react';
 import { Text, View } from 'react-native';
@@ -14,7 +14,7 @@ import {
   useScreenTransition,
   type ScreenTransitionControl,
 } from '@/components/ScreenTransition';
-import { MODAL_MOTION, MS, exitMs } from '@/utils/motion';
+import { MODAL_MOTION, MS } from '@/utils/motion';
 
 let control: ScreenTransitionControl;
 const Host: React.FC<{
@@ -57,32 +57,28 @@ describe('ScreenTransition', () => {
     expect(view.getByText('camp')).toBeTruthy();
   });
 
-  it('played for real: the old screen stays (taking no taps) until its exit is over, and the latest change wins', () => {
+  it('played for real: mounts target immediately with zero blocked pointerEvents dead air and latest rapid change wins', () => {
     jest.useFakeTimers();
     const view = render(<App instant={false} />);
     act(() => go('camp'));
-    // Leaving: still the map, and it takes no taps
-    expect(view.getByText('map')).toBeTruthy();
-    expect(view.getByTestId('layer').props.pointerEvents).toBe('none');
-    // A second wish while the first exit runs: it is the one that arrives
-    act(() => go('fight'));
-    act(() => { jest.advanceTimersByTime(exitMs(MS.screen) + MS.feedback + 16); });
+    // Target screen mounts immediately on the tap tick — zero 120–160ms exit-before-mount dead air
+    expect(view.getByText('camp')).toBeTruthy();
     expect(view.queryByText('map')).toBeNull();
+    expect(view.getByTestId('layer').props.pointerEvents).toBe('auto');
+    // A second rapid change immediately supersedes the first without waiting on timers
+    act(() => go('fight'));
     expect(view.queryByText('camp')).toBeNull();
     expect(view.getByText('fight')).toBeTruthy();
     expect(view.getByTestId('layer').props.pointerEvents).toBe('auto');
   });
 
-  it('supports snappy vertical section transitions (Camp hub ↔ tabs) finishing within <= 220ms', () => {
+  it('supports snappy vertical section transitions (Camp hub ↔ tabs) with 0ms mount delay and <= 120ms enter', () => {
     jest.useFakeTimers();
     const view = render(<App instant={false} axis="y" durationMs={MS.feedback} />);
     act(() => go('armory'));
-    expect(view.getByText('map')).toBeTruthy();
-    // Exit (`exitMs(MS.feedback)` = 79ms) + enter (`MS.feedback` = 120ms) = 199ms <= 220ms
-    expect(exitMs(MS.feedback) + MS.feedback).toBeLessThanOrEqual(220);
-    act(() => { jest.advanceTimersByTime(exitMs(MS.feedback) + MS.feedback); });
     expect(view.getByText('armory')).toBeTruthy();
     expect(view.getByTestId('layer').props.pointerEvents).toBe('auto');
+    expect(MS.feedback).toBeLessThanOrEqual(120);
   });
 });
 

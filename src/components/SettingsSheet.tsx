@@ -97,7 +97,7 @@ import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from './papercraft/nb3HubAssets';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { useModalMotion } from './ScreenTransition';
 import { SongSwitcherPill } from './SongSwitcherPill';
-import { AudioStudioSheet } from './audio-studio';
+import { AudioStudioSheet } from './audio-studio/AudioStudioSheet';
 import { openRewardsStudio } from '@/dev/RewardsStudioHost';
 import { useSocialProfile } from '@/social/profile';
 import UsernameModal from '@/social/components/UsernameModal';

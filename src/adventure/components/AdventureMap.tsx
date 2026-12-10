@@ -19,6 +19,8 @@ import {
   StyleSheet,
   useWindowDimensions,
   Platform,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ViewStyle,
 } from 'react-native';
 import Animated, {
@@ -488,30 +490,78 @@ const AdventureMap: React.FC<Props> = ({
   const didLayoutScrollRef = useRef(false);
   const lastFocusKeyRef = useRef(focusTargetKey);
 
+  // Exact viewport Y windowing (±420px overscan): mount heavy BiomeScenery SVGs,
+  // EnemyAvatar/PressableNodeWrap, and MapKeyNode FighterAvatars ONLY near the visible viewport
+  // while keeping exact scroll height and every node/key testID intact for direct E2E taps!
+  const initialScrollY = targetY !== undefined ? scrollYFor(targetY) : Math.max(0, height - Math.max(240, winH - 220));
+  const [scrollBandAnchorY, setScrollBandAnchorY] = useState<number>(() => Math.round(initialScrollY / 160) * 160);
+  const lastScrollUpdateMsRef = useRef(0);
+
+  const syncScrollWindow = useCallback((y: number) => {
+    const bucket = Math.round(Math.max(0, y) / 160) * 160;
+    setScrollBandAnchorY(prev => (prev === bucket ? prev : bucket));
+  }, []);
+
+  const handleScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const now = Date.now();
+      if (now - lastScrollUpdateMsRef.current < 80) return;
+      lastScrollUpdateMsRef.current = now;
+      syncScrollWindow(e.nativeEvent.contentOffset.y);
+    },
+    [syncScrollWindow]
+  );
+
+  const { windowTop, windowBottom, activeBiomeIds } = useMemo(() => {
+    const viewportH = Math.max(240, winH - 180);
+    const overscan = 420;
+    const top = Math.max(0, scrollBandAnchorY - overscan);
+    const bottom = scrollBandAnchorY + viewportH + overscan;
+    const ids = new Set<string>();
+    for (let i = 0; i < banners.length; i++) {
+      const b = banners[i];
+      if (b.y + b.height >= top && b.y <= bottom) {
+        ids.add(BIOMES[b.biomeIndex].id);
+      }
+    }
+    if (ids.size === 0 && banners.length > 0) {
+      ids.add(BIOMES[banners[banners.length - 1].biomeIndex].id);
+    }
+    return { windowTop: top, windowBottom: bottom, activeBiomeIds: ids };
+  }, [banners, scrollBandAnchorY, winH]);
+
   const handleContentSizeChange = useCallback(() => {
     if (didInitialScrollRef.current || targetY === undefined) return;
     didInitialScrollRef.current = true;
     lastFocusKeyRef.current = focusTargetKey;
-    scrollRef.current?.scrollTo({ y: scrollYFor(targetY), animated: false });
-  }, [targetY, focusTargetKey, scrollYFor]);
+    const nextY = scrollYFor(targetY);
+    syncScrollWindow(nextY);
+    scrollRef.current?.scrollTo({ y: nextY, animated: false });
+  }, [targetY, focusTargetKey, scrollYFor, syncScrollWindow]);
 
   useEffect(() => {
     if (targetY === undefined) return;
     if (!didInitialScrollRef.current) {
       didInitialScrollRef.current = true;
       lastFocusKeyRef.current = focusTargetKey;
-      scrollRef.current?.scrollTo({ y: scrollYFor(targetY), animated: false });
+      const nextY = scrollYFor(targetY);
+      syncScrollWindow(nextY);
+      scrollRef.current?.scrollTo({ y: nextY, animated: false });
       return;
     }
     if (canvasH > 0 && !didLayoutScrollRef.current) {
       didLayoutScrollRef.current = true;
-      scrollRef.current?.scrollTo({ y: scrollYFor(targetY), animated: false });
+      const nextY = scrollYFor(targetY);
+      syncScrollWindow(nextY);
+      scrollRef.current?.scrollTo({ y: nextY, animated: false });
       return;
     }
     if (lastFocusKeyRef.current === focusTargetKey) return;
     lastFocusKeyRef.current = focusTargetKey;
-    scrollRef.current?.scrollTo({ y: scrollYFor(targetY), animated: !reducedMotion });
-  }, [targetY, focusTargetKey, reducedMotion, scrollYFor, canvasH]);
+    const nextY = scrollYFor(targetY);
+    syncScrollWindow(nextY);
+    scrollRef.current?.scrollTo({ y: nextY, animated: !reducedMotion });
+  }, [targetY, focusTargetKey, reducedMotion, scrollYFor, canvasH, syncScrollWindow]);
 
   // Tactile press feedback for the bottom Play Next CTA
   const playPressed = useSharedValue(0);
@@ -663,6 +713,8 @@ const AdventureMap: React.FC<Props> = ({
           ref={scrollRef}
           contentContainerStyle={{ alignItems: 'center' }}
           onContentSizeChange={handleContentSizeChange}
+          onScroll={handleScroll}
+          scrollEventThrottle={100}
           showsVerticalScrollIndicator={false}
         >
         <View
@@ -673,13 +725,22 @@ const AdventureMap: React.FC<Props> = ({
         >
           {banners.map(b => {
             const biome = BIOMES[b.biomeIndex];
+            const inWindow = activeBiomeIds.has(biome.id);
             const open = isBiomeOpen(save, biome.id);
             const here = MAIN_LEVELS.filter(l => l.biome === biome.id);
             const earned = here.reduce((sum, l) => sum + (save.stars[l.id] ?? 0), 0);
             const totalBiomeStars = Math.max(1, here.length * 3);
             return (
               <View key={biome.id} style={[s.band, { top: b.y, height: b.height, backgroundColor: biome.colors.sky }]}>
-                <BiomeScenery biome={biome} width={width} height={b.height} isLive={isLive} />
+                {inWindow ? (
+                  <BiomeScenery biome={biome} width={width} height={b.height} isLive={isLive} />
+                ) : (
+                  <View
+                    pointerEvents="none"
+                    style={StyleSheet.absoluteFill}
+                    testID={`biome-scenery-${biome.id}`}
+                  />
+                )}
                 <View style={s.bannerWrap}>
                   <View style={[s.banner, PAPER_SHADOW.sm]}>
                     <PaperTextureLayer tone="cream" opacity={0.5} borderRadius={11} />
@@ -884,6 +945,7 @@ const AdventureMap: React.FC<Props> = ({
                 isNew={!locked && !save.seenMechanics.includes(n.level.introduces)}
                 hidesLoot={hidesLoot}
                 isFrontier={false}
+                inWindow={(n.y >= windowTop && n.y <= windowBottom) || arrivals.has(n.level.id)}
                 isLive={isLive}
                 onSelectLevel={handleSelectNode}
                 fighterName={fighter.name}
@@ -915,6 +977,7 @@ const AdventureMap: React.FC<Props> = ({
                 hidesLoot={hidesLoot}
                 hasKey={keyActiveOnNode}
                 isFrontier={n.level.id === frontier.id}
+                inWindow={(n.y >= windowTop && n.y <= windowBottom) || n.level.id === frontier.id}
                 hideAvatar={Boolean(walkingKey)}
                 isLive={isLive}
                 onSelectLevel={handleSelectNode}
@@ -933,6 +996,7 @@ const AdventureMap: React.FC<Props> = ({
               claimed={isMapKeyClaimed(save, kp.keyDef)}
               rescuedFighter={save.claimedMapKeys?.[kp.keyDef.id] ?? null}
               hasLockedFriends={hasLockedFriends}
+              inWindow={kp.y >= windowTop && kp.y <= windowBottom}
               isLive={isLive}
               still={reducedMotion}
               onPress={handleOpenMapKey}
@@ -1365,6 +1429,7 @@ const MapKeyNode: React.FC<{
   claimed: boolean;
   rescuedFighter: CharacterName | null;
   hasLockedFriends: boolean;
+  inWindow?: boolean;
   isLive: boolean;
   still?: boolean;
   onPress: (keyId: string) => void;
@@ -1374,6 +1439,7 @@ const MapKeyNode: React.FC<{
   claimed,
   rescuedFighter,
   hasLockedFriends,
+  inWindow = true,
   isLive,
   still,
   onPress,
@@ -1382,6 +1448,18 @@ const MapKeyNode: React.FC<{
   const ready = reached && !claimed && hasLockedFriends;
 
   if (claimed && rescuedFighter) {
+    if (!inWindow) {
+      return (
+        <View
+          testID={`map-key-${keyDef.id}`}
+          accessibilityLabel={`Golden Key redeemed: freed ${rescuedFighter}`}
+          style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 18 }]}
+          pointerEvents="none"
+        >
+          <View style={s.keyClaimed} />
+        </View>
+      );
+    }
     return (
       <View
         testID={`map-key-${keyDef.id}`}
@@ -1395,6 +1473,7 @@ const MapKeyNode: React.FC<{
             size={26}
             mood="victory"
             animate={false}
+            lightweight
             paperCutout
             showStandeeBase={false}
           />
@@ -1408,6 +1487,23 @@ const MapKeyNode: React.FC<{
 
   if (ready) {
     return <ReadyMapKeyNode item={item} isLive={isLive} still={still} onPress={onPress} />;
+  }
+
+  if (!inWindow) {
+    return (
+      <View style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 24 }]} pointerEvents="box-none">
+        <TouchableOpacity
+          testID={`map-key-${keyDef.id}`}
+          disabled
+          onPress={() => onPress(keyDef.id)}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: true }}
+          accessibilityLabel={`Golden Key on ${keyDef.afterLevel} — beat this battle to unlock a friend`}
+          style={s.keyDieCutSlot}
+        />
+      </View>
+    );
   }
 
   return (
@@ -1485,6 +1581,7 @@ const KeyWalker: React.FC<{
         size={44}
         mood="victory"
         animate={false}
+        lightweight
         paperCutout
         showStandeeBase
       />
@@ -1523,6 +1620,8 @@ const MapNode: React.FC<{
   hidesLoot: boolean;
   hasKey?: boolean;
   isFrontier: boolean;
+  /** True when inside the visible biome window ±1 buffer (off-screen nodes render zero-hook shells) */
+  inWindow?: boolean;
   hideAvatar?: boolean;
   isLive: boolean;
   onSelectLevel: (level: LevelDef) => void;
@@ -1538,6 +1637,7 @@ const MapNode: React.FC<{
   hidesLoot,
   hasKey,
   isFrontier,
+  inWindow = true,
   hideAvatar,
   isLive,
   onSelectLevel,
@@ -1550,7 +1650,6 @@ const MapNode: React.FC<{
   const side = !!level.branchOf;
   const practice = !!level.rules.sandbox;
   const elite = side && !practice;
-
   // Chunky 3D cylindrical shaded corrugated-cardboard platform & tall die-cut standees
   const pedW = level.isBoss ? 106 : side ? 82 : 96;
   const pedH = level.isBoss ? 40 : side ? 32 : 36;
@@ -1558,6 +1657,24 @@ const MapNode: React.FC<{
   const spriteSize = level.isBoss ? 78 : side ? 58 : 70;
   const hitTopPad = level.isBoss ? 44 : side ? 30 : 38;
   const roadAnchorOffsetY = Math.round(hitTopPad + pedH / 2 + 1);
+
+  // Off-screen shell: zero Reanimated hooks, zero EnemyAvatar/CorrugatedPedestal SVGs, testID & tap intact!
+  if (!inWindow && !isFrontier && arriveAtMs === undefined) {
+    return (
+      <View style={[s.nodeWrap, { left: x - 64, top: y - roadAnchorOffsetY }]} pointerEvents="box-none">
+        <TouchableOpacity
+          testID={`map-node-${level.id}`}
+          onPress={() => onSelectLevel(level)}
+          activeOpacity={0.88}
+          accessibilityLabel={`${formatBattleShort(level.id)} ${formatVsFoe(foe.name, practice)}${locked ? ' locked' : ''}`}
+          style={{ width: pedW, height: hitTopPad + pedH + pedDepth, alignItems: 'center', justifyContent: 'flex-end' }}
+        />
+        <View style={s.nodeMeta} pointerEvents="none">
+          <Text style={[s.nodeLabel, locked && { color: PAPER.inkMuted }]}>{formatNodeBadge(level.id)}</Text>
+        </View>
+      </View>
+    );
+  }
 
   const topColor = locked
     ? PAPER.creamMuted
@@ -2103,6 +2220,7 @@ const s = StyleSheet.create({
     top: 8,
     alignItems: 'center',
     zIndex: 6,
+    ...(Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : null),
   },
   avatarGroundShadow: {
     position: 'absolute',

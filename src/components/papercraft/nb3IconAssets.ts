@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
   Image,
   type ImageSourcePropType,
@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
+import { Nb3Image } from './Nb3Image';
 
 /**
  * Nano Banana 3 (`gemini-nano-banana-3`) die-cut papercraft WebP sticker icons
@@ -168,11 +169,25 @@ export interface WeaponArtIconProps {
   accessibilityLabel?: string;
 }
 
+const ICON_SIZE_STYLE_CACHE = new Map<number, ImageStyle>();
+
+function getCachedIconBoxStyle(size: number): ImageStyle {
+  let cached = ICON_SIZE_STYLE_CACHE.get(size);
+  if (!cached) {
+    cached = { width: size, height: size, flexShrink: 0 };
+    if (ICON_SIZE_STYLE_CACHE.size < 64) {
+      ICON_SIZE_STYLE_CACHE.set(size, cached);
+    }
+  }
+  return cached;
+}
+
 /**
  * Renders the Nano Banana 3 die-cut papercraft sticker for an Armory weapon with
- * explicit numeric width/height (RN Web safe) and a crisp SVG `<Icon>` fallback.
+ * explicit numeric width/height (RN Web safe, direct `<img>` on Web with zero
+ * frame-1 `IDLE` flash) and a crisp SVG `<Icon>` fallback.
  */
-export const WeaponArtIcon: React.FC<WeaponArtIconProps> = ({
+export const WeaponArtIcon: React.FC<WeaponArtIconProps> = memo(function WeaponArtIcon({
   weaponId,
   fallbackIcon = 'lorc/crossed-swords',
   size = 32,
@@ -180,19 +195,20 @@ export const WeaponArtIcon: React.FC<WeaponArtIconProps> = ({
   style,
   testID,
   accessibilityLabel,
-}) => {
+}) {
   const source = Object.prototype.hasOwnProperty.call(NB3_WEAPON_ICONS, weaponId)
     ? NB3_WEAPON_ICONS[weaponId]
     : undefined;
 
   if (source && HAS_RN_IMAGE) {
-    return React.createElement(Image, {
+    const boxStyle = getCachedIconBoxStyle(size);
+    return React.createElement(Nb3Image, {
       source,
       resizeMode: 'contain',
       testID,
       accessibilityLabel,
       accessible: Boolean(accessibilityLabel),
-      style: [{ width: size, height: size, flexShrink: 0 }, style],
+      style: style ? [boxStyle, style] : boxStyle,
     });
   }
 
@@ -202,7 +218,7 @@ export const WeaponArtIcon: React.FC<WeaponArtIconProps> = ({
     color,
     noShadow: true,
   });
-};
+});
 
 export interface PassiveArtIconProps {
   passiveId: string;
@@ -219,9 +235,10 @@ export interface PassiveArtIconProps {
 
 /**
  * Renders the Nano Banana 3 die-cut papercraft sticker for an innate or scaling
- * Fighter Passive with explicit numeric width/height and crisp SVG `<Icon>` fallback.
+ * Fighter Passive with explicit numeric width/height (direct `<img>` on Web)
+ * and crisp SVG `<Icon>` fallback.
  */
-export const PassiveArtIcon: React.FC<PassiveArtIconProps> = ({
+export const PassiveArtIcon: React.FC<PassiveArtIconProps> = memo(function PassiveArtIcon({
   passiveId,
   fallbackIcon = 'lorc/flat-star',
   size = 18,
@@ -229,19 +246,20 @@ export const PassiveArtIcon: React.FC<PassiveArtIconProps> = ({
   style,
   testID,
   accessibilityLabel,
-}) => {
+}) {
   const source = Object.prototype.hasOwnProperty.call(NB3_PASSIVE_ICONS, passiveId)
     ? NB3_PASSIVE_ICONS[passiveId]
     : undefined;
 
   if (source && HAS_RN_IMAGE) {
-    return React.createElement(Image, {
+    const boxStyle = getCachedIconBoxStyle(size);
+    return React.createElement(Nb3Image, {
       source,
       resizeMode: 'contain',
       testID,
       accessibilityLabel,
       accessible: Boolean(accessibilityLabel),
-      style: [{ width: size, height: size, flexShrink: 0 }, style],
+      style: style ? [boxStyle, style] : boxStyle,
     });
   }
 
@@ -251,4 +269,4 @@ export const PassiveArtIcon: React.FC<PassiveArtIconProps> = ({
     color,
     noShadow: true,
   });
-};
+});

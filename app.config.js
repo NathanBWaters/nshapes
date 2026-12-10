@@ -161,7 +161,7 @@ export default {
       scope: IS_WEB_SUBPATH ? `${WEB_BASE_URL.replace(/\/$/, '')}/` : '/',
     },
     plugins: [
-      'expo-router',
+      ['expo-router', { asyncRoutes: { web: true } }],
       'expo-asset',
       [
         'expo-splash-screen',

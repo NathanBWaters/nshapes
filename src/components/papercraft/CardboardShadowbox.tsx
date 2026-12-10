@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { memo, useId } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS, concentricRadius } from '@/utils/colors';
@@ -58,7 +58,7 @@ interface TunnelRingColors {
  *   sharp 90° miter triangles inside rounded corners
  * - Lush overhead ceiling & side-wall cast shadows giving ~15mm recessed diorama depth
  */
-export const CardboardShadowbox: React.FC<CardboardShadowboxProps> = ({
+export const CardboardShadowbox: React.FC<CardboardShadowboxProps> = memo(function CardboardShadowbox({
   children,
   footer,
   frameColor = PAPER.gold,
@@ -72,7 +72,7 @@ export const CardboardShadowbox: React.FC<CardboardShadowboxProps> = ({
   style,
   stageStyle,
   testID,
-}) => {
+}) {
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const resolvedFrameColor = outerRimColor ?? frameColor;
@@ -297,7 +297,7 @@ export const CardboardShadowbox: React.FC<CardboardShadowboxProps> = ({
       {footer ? <View style={styles.footerWrap}>{footer}</View> : null}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   corrugatedOuter: {

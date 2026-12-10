@@ -1,9 +1,10 @@
-import React, { memo, useEffect, useRef } from 'react';
-import { Image, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Image, Platform, StyleSheet, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   type SharedValue,
   cancelAnimation,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -14,6 +15,11 @@ import Animated, {
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import {
+  getDecodedWebImage,
+  loadDecodedWebImage,
+  prefetchImageSource,
+} from '@/utils/imagePreload';
 import {
   type EnemyAmbientMood,
   type EnemyHealthState,
@@ -30,7 +36,9 @@ import {
   STAYS,
   seedFromKey,
 } from '@/utils/motion';
-import { getEnemySpriteAtlasSpec } from './enemySpriteRegistry';
+import { getEnemySpriteAtlasSpec, getEnemyThumbCellSpec } from './enemySpriteRegistry';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export const ENEMY_ATLAS_COLS = 8;
 export const ENEMY_ATLAS_ROWS = 8;
@@ -287,6 +295,104 @@ function evaluateEnemySpriteFrame(
   return 0;
 }
 
+/**
+ * Pure zero-allocation worklet packing `(currIdx, prevIdx, currOpacity, prevOpacity)`
+ * into a single 26-bit integer for Web single-canvas blitting via `useAnimatedReaction`.
+ * Only changes when the visible cell index or quantized crossfade alpha changes (16–20 Hz
+ * during idle/attack, 0 Hz when static/backgrounded).
+ */
+function evaluateEnemySpriteBlendPacked(
+  mode: number,
+  clockMs: number,
+  modeStartMs: number,
+  idleSec: number,
+  idleEpochSec: number,
+  idleBaseFrame: number,
+  lightweightStep: number,
+  useLightweight: number,
+  idleFps: number,
+  windupStepMs: number,
+  strikeStartMs: number,
+  hitstopMs: number,
+  staticFrame: number,
+  prevFrame: number,
+  blendProgress: number
+): number {
+  'worklet';
+  const elapsedMs = clockMs > modeStartMs ? clockMs - modeStartMs : 0;
+  const idx = evaluateEnemySpriteFrame(
+    mode,
+    clockMs,
+    modeStartMs,
+    idleSec,
+    idleEpochSec,
+    idleBaseFrame,
+    lightweightStep,
+    useLightweight,
+    idleFps,
+    windupStepMs,
+    strikeStartMs,
+    hitstopMs,
+    staticFrame
+  );
+  const clampedCurr = idx < 0 ? 0 : idx > ENEMY_ATLAS_MAX_INDEX ? ENEMY_ATLAS_MAX_INDEX : idx;
+
+  let currOpacity = blendProgress;
+  let prevIdx = prevFrame;
+  let p = blendProgress;
+
+  if (mode === MODE_ATTACK && elapsedMs >= strikeStartMs) {
+    currOpacity = 1;
+    p = 1;
+  } else if (mode === MODE_WAKE && elapsedMs >= SLEEPY_STEP_MS) {
+    if (elapsedMs < SLEEPY_STEP_MS + SPRITE_TX.sleepBlendMs) {
+      const t = (elapsedMs - SLEEPY_STEP_MS) / SPRITE_TX.sleepBlendMs;
+      const smooth = t * t * (3 - 2 * t);
+      currOpacity = smooth;
+      prevIdx = ENEMY_FRAME.sleepyBridge;
+      p = smooth;
+    } else {
+      currOpacity = 1;
+      p = 1;
+    }
+  } else if (
+    useLightweight === 0 &&
+    (mode === MODE_SLEEPY || mode === MODE_KO) &&
+    elapsedMs >= SLEEPY_STEP_MS
+  ) {
+    if (elapsedMs < SLEEPY_STEP_MS + SPRITE_TX.sleepBlendMs) {
+      const t = (elapsedMs - SLEEPY_STEP_MS) / SPRITE_TX.sleepBlendMs;
+      const smooth = t * t * (3 - 2 * t);
+      currOpacity = smooth;
+      prevIdx = ENEMY_FRAME.sleepyBridge;
+      p = smooth;
+    } else {
+      currOpacity = 1;
+      p = 1;
+    }
+  }
+
+  const clampedPrev =
+    prevIdx < 0 ? 0 : prevIdx > ENEMY_ATLAS_MAX_INDEX ? ENEMY_ATLAS_MAX_INDEX : prevIdx;
+  const rawPrevOpacity = p >= 0.999 ? 0 : (1 - p) * (1 + 0.55 * p);
+  const prevOpacity = rawPrevOpacity > 1 ? 1 : rawPrevOpacity < 0 ? 0 : rawPrevOpacity;
+  const safeCurrOpacity = currOpacity > 1 ? 1 : currOpacity < 0 ? 0 : currOpacity;
+
+  const qCurr = Math.round(safeCurrOpacity * 100);
+  const qPrev = Math.round(prevOpacity * 100);
+  return clampedCurr | (clampedPrev << 6) | (qCurr << 12) | (qPrev << 19);
+}
+
+function resolveWebSpriteCanvasPx(cellSize: number, srcCellPx: number): number {
+  const dpr =
+    typeof window !== 'undefined' && typeof window.devicePixelRatio === 'number'
+      ? Math.min(3, Math.max(1, window.devicePixelRatio))
+      : 1;
+  // Cap backing store at physical DPR pixels while preserving 100% of native sprite cell pixels
+  // (e.g. 128px Meadow / 160px Boss -> 128..192px canvas = ~0.06..0.15 MB vs 42.47 MB 8x layer!)
+  return Math.max(16, Math.min(Math.round(cellSize * dpr), Math.max(srcCellPx, Math.round(cellSize * 2))));
+}
+
 interface ResolvedTargetState {
   mode: number;
   staticFrame: number;
@@ -420,6 +526,88 @@ export interface EnemySpriteRigProps {
   quiet?: boolean;
   /** Solid `#121212` silhouette audit mode */
   silhouette?: boolean;
+  /**
+   * Optional pure-white die-cut paper sticker border thickness (CSS px) baked directly
+   * into Web `<canvas>` draws so `<PaperStandee>` needs ZERO per-frame CSS `drop-shadow` passes.
+   */
+  paperCutoutPx?: number;
+}
+
+interface SpriteCutoutScratch {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+}
+
+let sharedCutoutScratch: SpriteCutoutScratch | null = null;
+
+function ensureSpriteCutoutScratch(w: number, h: number): SpriteCutoutScratch | null {
+  if (typeof document === 'undefined') return null;
+  if (!sharedCutoutScratch) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    sharedCutoutScratch = { canvas, ctx };
+  }
+  if (sharedCutoutScratch.canvas.width !== w) sharedCutoutScratch.canvas.width = w;
+  if (sharedCutoutScratch.canvas.height !== h) sharedCutoutScratch.canvas.height = h;
+  return sharedCutoutScratch;
+}
+
+function blitSpriteCellWithCutout(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  sx: number,
+  sy: number,
+  srcCellPx: number,
+  cellPx: number,
+  padPx: number,
+  outlinePx: number,
+  alpha: number,
+  scratch: SpriteCutoutScratch | null
+): void {
+  if (outlinePx > 0 && scratch && alpha > 0.25) {
+    const sc = scratch.ctx;
+    sc.globalCompositeOperation = 'source-over';
+    sc.globalAlpha = 1;
+    sc.imageSmoothingEnabled = true;
+    sc.imageSmoothingQuality = 'high';
+    sc.clearRect(0, 0, cellPx, cellPx);
+    sc.drawImage(img, sx, sy, srcCellPx, srcCellPx, 0, 0, cellPx, cellPx);
+    sc.globalCompositeOperation = 'source-in';
+    sc.fillStyle = '#FFFFFF';
+    sc.fillRect(0, 0, cellPx, cellPx);
+    sc.globalCompositeOperation = 'source-over';
+
+    const r = outlinePx;
+    const d = r * 0.70710678;
+
+    ctx.globalAlpha = alpha;
+    // Soft warm tabletop elevation shadow behind the white cutout
+    ctx.shadowColor = 'rgba(44, 30, 18, 0.26)';
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = Math.max(1.5, r * 0.8);
+    ctx.shadowBlur = Math.max(2, r * 1.05);
+    ctx.drawImage(scratch.canvas, padPx, padPx);
+    ctx.shadowColor = 'transparent';
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.shadowBlur = 0;
+
+    // 8 balanced octagonal offsets form a razor-crisp pure-white die-cut paper sticker border
+    ctx.drawImage(scratch.canvas, padPx + r, padPx);
+    ctx.drawImage(scratch.canvas, padPx - r, padPx);
+    ctx.drawImage(scratch.canvas, padPx, padPx + r);
+    ctx.drawImage(scratch.canvas, padPx, padPx - r);
+    ctx.drawImage(scratch.canvas, padPx + d, padPx + d);
+    ctx.drawImage(scratch.canvas, padPx - d, padPx - d);
+    ctx.drawImage(scratch.canvas, padPx + d, padPx - d);
+    ctx.drawImage(scratch.canvas, padPx - d, padPx + d);
+  }
+
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(img, sx, sy, srcCellPx, srcCellPx, padPx, padPx, cellPx, cellPx);
 }
 
 /**
@@ -434,6 +622,109 @@ export interface EnemySpriteRigProps {
  *   `pain`/`crit_pain` hit impacts, `64ms` `recoverBlendMs` back to `Pose0` idle, and `96ms`
  *   `sleepBlendMs` Phase A AND Phase B smoothstep bridges for `sleepy`, `defeat`/`knocked_out`, and wake.
  */
+/**
+ * Web-only crisp single-cell `<canvas>` static renderer: blits exactly 1 cell from the
+ * combined `5×4` Pose0 thumb sheet (or fallback `8×8` atlas) with 0 RNW `IDLE` blank-frame
+ * flash, 0 `8×` DOM scaling, and ~0.06 MB backing store.
+ */
+const WebStaticSpriteCanvas: React.FC<{
+  sheetSource: ImageSourcePropType;
+  col: number;
+  row: number;
+  srcCellPx: number;
+  cellSize: number;
+  silhouette: boolean;
+  paperCutoutPx: number;
+}> = memo(function WebStaticSpriteCanvas({
+  sheetSource,
+  col,
+  row,
+  srcCellPx,
+  cellSize,
+  silhouette,
+  paperCutoutPx,
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const cellPx = resolveWebSpriteCanvasPx(cellSize, srcCellPx);
+  const effectiveCutoutCss = silhouette ? 0 : Math.max(0, paperCutoutPx);
+  const padCss = effectiveCutoutCss > 0 ? Math.ceil(effectiveCutoutCss + 5) : 0;
+  const pxScale = cellSize > 0 ? cellPx / cellSize : 1;
+  const padPx = Math.ceil(padCss * pxScale);
+  const outlinePx = effectiveCutoutCss * pxScale;
+  const totalCanvasPx = cellPx + padPx * 2;
+  const totalCssSize = cellSize + padCss * 2;
+
+  useIsomorphicLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (canvas.width !== totalCanvasPx) canvas.width = totalCanvasPx;
+    if (canvas.height !== totalCanvasPx) canvas.height = totalCanvasPx;
+
+    let ctx = ctxRef.current;
+    if (!ctx) {
+      ctx = canvas.getContext('2d');
+      ctxRef.current = ctx;
+    }
+    if (!ctx) return;
+    const scratch = outlinePx > 0 ? ensureSpriteCutoutScratch(cellPx, cellPx) : null;
+
+    const blit = (img: HTMLImageElement) => {
+      const c = ctxRef.current;
+      if (!c) return;
+      c.imageSmoothingEnabled = true;
+      c.imageSmoothingQuality = 'high';
+      c.clearRect(0, 0, totalCanvasPx, totalCanvasPx);
+      blitSpriteCellWithCutout(
+        c,
+        img,
+        col * srcCellPx,
+        row * srcCellPx,
+        srcCellPx,
+        cellPx,
+        padPx,
+        outlinePx,
+        1,
+        scratch
+      );
+      c.globalAlpha = 1;
+      canvas.dataset.spriteLoaded = 'true';
+    };
+
+    const cached = getDecodedWebImage(sheetSource);
+    if (cached) {
+      blit(cached);
+      return;
+    }
+
+    let cancelled = false;
+    void loadDecodedWebImage(sheetSource).then((img) => {
+      if (!cancelled && img) blit(img);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sheetSource, col, row, srcCellPx, cellPx, padPx, outlinePx, totalCanvasPx]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={totalCanvasPx}
+      height={totalCanvasPx}
+      data-testid="enemy-sprite-atlas"
+      data-enemy-sprite-canvas="true"
+      style={{
+        width: totalCssSize,
+        height: totalCssSize,
+        margin: padCss > 0 ? -padCss : 0,
+        display: 'block',
+        pointerEvents: 'none',
+        ...(silhouette ? { filter: 'brightness(0)' } : null),
+      }}
+    />
+  );
+});
+
 /** Zero-Reanimated static atlas portrait for lightweight non-animated slots (e.g. AdventureMap nodes). */
 const StaticEnemySpriteRig: React.FC<{
   enemyName: string;
@@ -441,14 +732,22 @@ const StaticEnemySpriteRig: React.FC<{
   mood: EnemyAmbientMood;
   healthState: EnemyHealthState;
   silhouette: boolean;
-}> = memo(function StaticEnemySpriteRig({ enemyName, size, mood, healthState, silhouette }) {
+  paperCutoutPx: number;
+}> = memo(function StaticEnemySpriteRig({
+  enemyName,
+  size,
+  mood,
+  healthState,
+  silhouette,
+  paperCutoutPx,
+}) {
   const spec = getEnemySpriteAtlasSpec(enemyName);
   const atlasSource = spec?.source;
-  if (!atlasSource) return null;
+  if (!atlasSource || !spec) return null;
 
-  const isHover = spec?.hover ?? false;
-  const displayOffsetX = spec?.displayOffsetX ?? 0;
-  const displayScale = spec?.displayScale ?? 1;
+  const isHover = spec.hover;
+  const displayOffsetX = spec.displayOffsetX ?? 0;
+  const displayScale = spec.displayScale ?? 1;
   const target = resolveTargetState({
     silhouette,
     healthState,
@@ -466,15 +765,19 @@ const StaticEnemySpriteRig: React.FC<{
         ? ENEMY_ATLAS_MAX_INDEX
         : target.staticFrame;
   const cellSize = Math.max(16, Math.round(size));
-  const atlasWidth = cellSize * ENEMY_ATLAS_COLS;
-  const atlasHeight = cellSize * ENEMY_ATLAS_ROWS;
-  const col = frameIdx % ENEMY_ATLAS_COLS;
-  const row = Math.floor(frameIdx / ENEMY_ATLAS_COLS);
+
+  // Prefer the single combined 5×4 Pose0 thumb sheet (~80 KB / 1.25 MB RGBA total across all 19 foes)
+  // whenever the requested static pose is covered (`0` for all 19 foes, plus `59` for Dozy Bunny sleepy).
+  const thumb = getEnemyThumbCellSpec(spec, frameIdx);
+  const sheetSource = thumb ? thumb.source : atlasSource;
+  const cols = thumb ? thumb.cols : ENEMY_ATLAS_COLS;
+  const rows = thumb ? thumb.rows : ENEMY_ATLAS_ROWS;
+  const col = thumb ? thumb.col : frameIdx % ENEMY_ATLAS_COLS;
+  const row = thumb ? thumb.row : Math.floor(frameIdx / ENEMY_ATLAS_COLS);
+  const srcCellPx = thumb ? thumb.cellPx : spec.cellPx;
 
   const webViewportStyle =
     Platform.OS === 'web' ? ({ contain: 'layout style paint' } as ViewStyle) : undefined;
-  const webSilhouetteImgStyle =
-    silhouette && Platform.OS === 'web' ? ({ filter: 'brightness(0)' } as any) : undefined;
   const displayTransformStyle: ViewStyle | undefined =
     displayOffsetX !== 0 || displayScale !== 1
       ? {
@@ -486,13 +789,40 @@ const StaticEnemySpriteRig: React.FC<{
         }
       : undefined;
 
+  if (Platform.OS === 'web') {
+    return (
+      <View
+        testID={silhouette ? 'enemy-sprite-silhouette' : 'enemy-sprite-viewport'}
+        pointerEvents="none"
+        style={[
+          paperCutoutPx > 0 ? styles.viewportVisible : styles.viewport,
+          paperCutoutPx > 0 ? undefined : webViewportStyle,
+          { width: cellSize, height: cellSize },
+          displayTransformStyle,
+        ]}
+      >
+        <WebStaticSpriteCanvas
+          sheetSource={sheetSource}
+          col={col}
+          row={row}
+          srcCellPx={srcCellPx}
+          cellSize={cellSize}
+          silhouette={silhouette}
+          paperCutoutPx={paperCutoutPx}
+        />
+      </View>
+    );
+  }
+
+  const sheetWidth = cellSize * cols;
+  const sheetHeight = cellSize * rows;
+
   return (
     <View
       testID={silhouette ? 'enemy-sprite-silhouette' : 'enemy-sprite-viewport'}
       pointerEvents="none"
       style={[
         styles.viewport,
-        webViewportStyle,
         { width: cellSize, height: cellSize },
         displayTransformStyle,
       ]}
@@ -501,19 +831,19 @@ const StaticEnemySpriteRig: React.FC<{
         style={[
           styles.layerAbsolute,
           {
-            width: atlasWidth,
-            height: atlasHeight,
+            width: sheetWidth,
+            height: sheetHeight,
             transform: [{ translateX: -col * cellSize }, { translateY: -row * cellSize }],
           },
         ]}
       >
         <Image
           testID="enemy-sprite-atlas"
-          source={atlasSource}
+          source={sheetSource}
           resizeMode="stretch"
           accessibilityIgnoresInvertColors
-          tintColor={silhouette && Platform.OS !== 'web' ? SILHOUETTE_INK : undefined}
-          style={[{ width: atlasWidth, height: atlasHeight }, webSilhouetteImgStyle]}
+          tintColor={silhouette ? SILHOUETTE_INK : undefined}
+          style={{ width: sheetWidth, height: sheetHeight }}
         />
       </View>
     </View>
@@ -529,6 +859,7 @@ export const EnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Enemy
         mood={props.mood}
         healthState={props.healthState}
         silhouette={Boolean(props.silhouette)}
+        paperCutoutPx={props.paperCutoutPx ?? 0}
       />
     );
   }
@@ -551,6 +882,7 @@ const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Anim
   lightweight = false,
   quiet = false,
   silhouette = false,
+  paperCutoutPx = 0,
 }) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
@@ -628,6 +960,15 @@ const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Anim
     reactionKey,
     activeReaction,
   });
+  const [prevLayerMounted, setPrevLayerMounted] = useState(false);
+  const prevUnmountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Warm native/web image cache proactively when mounted
+  useEffect(() => {
+    if (atlasSource && Platform.OS !== 'web') {
+      void prefetchImageSource(atlasSource);
+    }
+  }, [atlasSource]);
 
   // Unified deterministic UI-thread state-machine transition effect (zero JS setTimeout / useState races)
   useEffect(() => {
@@ -654,6 +995,19 @@ const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Anim
         );
         fallbackClockMs.value = 0;
         fallbackClockMs.value = withTiming(durMs, { duration: durMs, easing: Easing.linear });
+      }
+      if (
+        Platform.OS !== 'web' &&
+        !silhouette &&
+        !useLightweightClock &&
+        (target.mode === MODE_SLEEPY || target.mode === MODE_KO || target.mode === MODE_WAKE)
+      ) {
+        if (prevUnmountTimerRef.current) clearTimeout(prevUnmountTimerRef.current);
+        setPrevLayerMounted(true);
+        prevUnmountTimerRef.current = setTimeout(() => {
+          prevUnmountTimerRef.current = null;
+          setPrevLayerMounted(false);
+        }, SLEEPY_STEP_MS + SPRITE_TX.sleepBlendMs + 48);
       }
       return;
     }
@@ -827,7 +1181,8 @@ const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Anim
     );
 
     cancelAnimation(blendProgressSV);
-    if (blendMs > 0 && currentRenderedFrame !== nextInitialFrame) {
+    const startsBlend = blendMs > 0 && currentRenderedFrame !== nextInitialFrame;
+    if (startsBlend) {
       prevFrameSV.value = currentRenderedFrame;
       blendProgressSV.value = 0;
       blendProgressSV.value = withTiming(1, {
@@ -838,6 +1193,30 @@ const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Anim
     } else {
       prevFrameSV.value = nextInitialFrame;
       blendProgressSV.value = 1;
+    }
+
+    // Native only: mount secondary `prev` `<Image>` layer strictly during active crossfades
+    // (0 duplicate 8× GPU backing layers at rest!). Web composites crossfades on a single canvas.
+    if (Platform.OS !== 'web') {
+      if (prevUnmountTimerRef.current) {
+        clearTimeout(prevUnmountTimerRef.current);
+        prevUnmountTimerRef.current = null;
+      }
+      const hasPhaseB =
+        !useLightweightClock &&
+        (nextMode === MODE_SLEEPY || nextMode === MODE_KO || nextMode === MODE_WAKE);
+      if (!silhouette && (startsBlend || hasPhaseB)) {
+        const activeWindowMs = hasPhaseB
+          ? Math.max(blendMs, SLEEPY_STEP_MS + SPRITE_TX.sleepBlendMs)
+          : blendMs;
+        setPrevLayerMounted(true);
+        prevUnmountTimerRef.current = setTimeout(() => {
+          prevUnmountTimerRef.current = null;
+          setPrevLayerMounted(false);
+        }, activeWindowMs + 48);
+      } else {
+        setPrevLayerMounted(false);
+      }
     }
 
     if (shouldCushionSettle && !reducedMotion && !quiet) {
@@ -925,9 +1304,13 @@ const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Anim
     };
   }, [shouldRunLightweightLoop, idleCycleDurationMs, lightweightLoopSV]);
 
-  // Ensure every Reanimated driver cancels cleanly on unmount
+  // Ensure every Reanimated driver and crossfade unmount timer cancels cleanly on unmount
   useEffect(() => {
     return () => {
+      if (prevUnmountTimerRef.current) {
+        clearTimeout(prevUnmountTimerRef.current);
+        prevUnmountTimerRef.current = null;
+      }
       cancelAnimation(lightweightLoopSV);
       cancelAnimation(fallbackClockMs);
       cancelAnimation(blendProgressSV);
@@ -937,8 +1320,6 @@ const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Anim
 
   // Integer cell pixel size prevents 0.5px subpixel bleed between neighboring atlas cells on Web
   const cellSize = Math.max(16, Math.round(size));
-  const atlasWidth = cellSize * ENEMY_ATLAS_COLS;
-  const atlasHeight = cellSize * ENEMY_ATLAS_ROWS;
   // Grounded foes anchor settle squash at feet; floating/hovering foes cushion around center
   const settleAnchorY = isHover ? 0 : cellSize * 0.35;
   const lightweightFlag = useLightweightClock ? 1 : 0;
@@ -961,6 +1342,360 @@ const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Anim
       ],
     };
   });
+
+  if (!atlasSource || !spec) return null;
+
+  const webViewportStyle =
+    Platform.OS === 'web'
+      ? ({ contain: 'layout style paint' } as ViewStyle)
+      : undefined;
+  const displayTransformStyle: ViewStyle | undefined =
+    displayOffsetX !== 0 || displayScale !== 1
+      ? {
+          transform: [
+            { translateX: displayOffsetX * cellSize * displayScale },
+            { translateY: isHover ? 0 : -(displayScale - 1) * cellSize * 0.44 },
+            { scale: displayScale },
+          ],
+        }
+      : undefined;
+
+  return (
+    <View
+      testID={silhouette ? 'enemy-sprite-silhouette' : 'enemy-sprite-viewport'}
+      pointerEvents="none"
+      style={[
+        Platform.OS === 'web' && paperCutoutPx > 0 ? styles.viewportVisible : styles.viewport,
+        Platform.OS === 'web' && paperCutoutPx > 0 ? undefined : webViewportStyle,
+        { width: cellSize, height: cellSize },
+        displayTransformStyle,
+      ]}
+    >
+      <Animated.View
+        style={[
+          styles.settleWrap,
+          { width: cellSize, height: cellSize },
+          settleWrapStyle,
+        ]}
+      >
+        {Platform.OS === 'web' ? (
+          <WebAnimatedEnemySpriteCanvas
+            atlasSource={atlasSource}
+            srcCellPx={spec.cellPx}
+            cellSize={cellSize}
+            silhouette={silhouette}
+            paperCutoutPx={paperCutoutPx}
+            lightweightFlag={lightweightFlag}
+            modeSV={modeSV}
+            clockMsSV={clockMsSV}
+            modeStartMsSV={modeStartMsSV}
+            idleSecSV={idleSecSV}
+            idleEpochSecSV={idleEpochSecSV}
+            idleBaseFrameSV={idleBaseFrameSV}
+            lightweightLoopSV={lightweightLoopSV}
+            idleFpsSV={idleFpsSV}
+            windupStepMsSV={windupStepMsSV}
+            strikeStartMsSV={strikeStartMsSV}
+            hitstopMsSV={hitstopMsSV}
+            staticFrameSV={staticFrameSV}
+            prevFrameSV={prevFrameSV}
+            blendProgressSV={blendProgressSV}
+          />
+        ) : (
+          <NativeAnimatedEnemySpriteLayers
+            atlasSource={atlasSource}
+            cellSize={cellSize}
+            silhouette={silhouette}
+            prevLayerMounted={prevLayerMounted}
+            lightweightFlag={lightweightFlag}
+            modeSV={modeSV}
+            clockMsSV={clockMsSV}
+            modeStartMsSV={modeStartMsSV}
+            idleSecSV={idleSecSV}
+            idleEpochSecSV={idleEpochSecSV}
+            idleBaseFrameSV={idleBaseFrameSV}
+            lightweightLoopSV={lightweightLoopSV}
+            idleFpsSV={idleFpsSV}
+            windupStepMsSV={windupStepMsSV}
+            strikeStartMsSV={strikeStartMsSV}
+            hitstopMsSV={hitstopMsSV}
+            staticFrameSV={staticFrameSV}
+            prevFrameSV={prevFrameSV}
+            blendProgressSV={blendProgressSV}
+          />
+        )}
+      </Animated.View>
+    </View>
+  );
+});
+
+interface AnimatedSpriteLayerSharedProps {
+  atlasSource: ImageSourcePropType;
+  cellSize: number;
+  silhouette: boolean;
+  lightweightFlag: number;
+  modeSV: SharedValue<number>;
+  clockMsSV: SharedValue<number>;
+  modeStartMsSV: SharedValue<number>;
+  idleSecSV: SharedValue<number>;
+  idleEpochSecSV: SharedValue<number>;
+  idleBaseFrameSV: SharedValue<number>;
+  lightweightLoopSV: SharedValue<number>;
+  idleFpsSV: SharedValue<number>;
+  windupStepMsSV: SharedValue<number>;
+  strikeStartMsSV: SharedValue<number>;
+  hitstopMsSV: SharedValue<number>;
+  staticFrameSV: SharedValue<number>;
+  prevFrameSV: SharedValue<number>;
+  blendProgressSV: SharedValue<number>;
+}
+
+/**
+ * Web single-canvas sprite blitter (`0` extra frame loops, `0` 8× GPU backing layers,
+ * `0` RNW `IDLE` blank-frame flash). Redraws ONLY when `(currIdx, prevIdx, alpha)` changes
+ * (16–20 Hz active, 0 Hz static/backgrounded) with crisp single-canvas `globalAlpha` crossfades.
+ */
+const WebAnimatedEnemySpriteCanvas: React.FC<
+  AnimatedSpriteLayerSharedProps & { srcCellPx: number; paperCutoutPx: number }
+> = memo(function WebAnimatedEnemySpriteCanvas({
+  atlasSource,
+  srcCellPx,
+  cellSize,
+  silhouette,
+  paperCutoutPx,
+  lightweightFlag,
+  modeSV,
+  clockMsSV,
+  modeStartMsSV,
+  idleSecSV,
+  idleEpochSecSV,
+  idleBaseFrameSV,
+  lightweightLoopSV,
+  idleFpsSV,
+  windupStepMsSV,
+  strikeStartMsSV,
+  hitstopMsSV,
+  staticFrameSV,
+  prevFrameSV,
+  blendProgressSV,
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
+  const scratchRef = useRef<SpriteCutoutScratch | null>(null);
+  const imgRef = useRef<HTMLImageElement | null>(getDecodedWebImage(atlasSource));
+  const cellPx = resolveWebSpriteCanvasPx(cellSize, srcCellPx);
+  const effectiveCutoutCss = silhouette ? 0 : Math.max(0, paperCutoutPx);
+  const padCss = effectiveCutoutCss > 0 ? Math.ceil(effectiveCutoutCss + 5) : 0;
+  const pxScale = cellSize > 0 ? cellPx / cellSize : 1;
+  const padPx = Math.ceil(padCss * pxScale);
+  const outlinePx = effectiveCutoutCss * pxScale;
+  const totalCanvasPx = cellPx + padPx * 2;
+  const totalCssSize = cellSize + padCss * 2;
+  const lastPackedRef = useRef<number>(
+    evaluateEnemySpriteBlendPacked(
+      modeSV.value,
+      clockMsSV.value,
+      modeStartMsSV.value,
+      idleSecSV.value,
+      idleEpochSecSV.value,
+      idleBaseFrameSV.value,
+      lightweightLoopSV.value,
+      lightweightFlag,
+      idleFpsSV.value,
+      windupStepMsSV.value,
+      strikeStartMsSV.value,
+      hitstopMsSV.value,
+      staticFrameSV.value,
+      prevFrameSV.value,
+      blendProgressSV.value
+    )
+  );
+
+  const drawPacked = useCallback(
+    (packed: number) => {
+      lastPackedRef.current = packed;
+      const img = imgRef.current;
+      const ctx = ctxRef.current;
+      if (!img || !ctx) return;
+
+      const currIdx = packed & 63;
+      const prevIdx = (packed >> 6) & 63;
+      const currOpacity = ((packed >> 12) & 127) / 100;
+      const prevOpacity = ((packed >> 19) & 127) / 100;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.clearRect(0, 0, totalCanvasPx, totalCanvasPx);
+
+      if (!silhouette && prevOpacity > 0.005) {
+        const pCol = prevIdx % ENEMY_ATLAS_COLS;
+        const pRow = Math.floor(prevIdx / ENEMY_ATLAS_COLS);
+        blitSpriteCellWithCutout(
+          ctx,
+          img,
+          pCol * srcCellPx,
+          pRow * srcCellPx,
+          srcCellPx,
+          cellPx,
+          padPx,
+          prevOpacity >= currOpacity ? outlinePx : 0,
+          prevOpacity,
+          scratchRef.current
+        );
+      }
+
+      if (currOpacity > 0.005) {
+        const cCol = currIdx % ENEMY_ATLAS_COLS;
+        const cRow = Math.floor(currIdx / ENEMY_ATLAS_COLS);
+        blitSpriteCellWithCutout(
+          ctx,
+          img,
+          cCol * srcCellPx,
+          cRow * srcCellPx,
+          srcCellPx,
+          cellPx,
+          padPx,
+          currOpacity >= prevOpacity ? outlinePx : 0,
+          currOpacity,
+          scratchRef.current
+        );
+      }
+
+      ctx.globalAlpha = 1;
+      if (canvasRef.current) {
+        canvasRef.current.dataset.spriteLoaded = 'true';
+      }
+    },
+    [totalCanvasPx, cellPx, padPx, outlinePx, srcCellPx, silhouette]
+  );
+
+  const drawPackedRef = useRef(drawPacked);
+  drawPackedRef.current = drawPacked;
+
+  useIsomorphicLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (canvas.width !== totalCanvasPx) canvas.width = totalCanvasPx;
+    if (canvas.height !== totalCanvasPx) canvas.height = totalCanvasPx;
+
+    if (!ctxRef.current) {
+      ctxRef.current = canvas.getContext('2d');
+    }
+    scratchRef.current = outlinePx > 0 ? ensureSpriteCutoutScratch(cellPx, cellPx) : null;
+
+    const cached = getDecodedWebImage(atlasSource);
+    if (cached) {
+      imgRef.current = cached;
+      drawPacked(lastPackedRef.current);
+      return;
+    }
+
+    imgRef.current = null;
+    let cancelled = false;
+    void loadDecodedWebImage(atlasSource).then((img) => {
+      if (!cancelled && img) {
+        imgRef.current = img;
+        drawPackedRef.current(lastPackedRef.current);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [atlasSource, totalCanvasPx, cellPx, outlinePx, drawPacked]);
+
+  useAnimatedReaction(
+    () => {
+      'worklet';
+      return evaluateEnemySpriteBlendPacked(
+        modeSV.value,
+        clockMsSV.value,
+        modeStartMsSV.value,
+        idleSecSV.value,
+        idleEpochSecSV.value,
+        idleBaseFrameSV.value,
+        lightweightLoopSV.value,
+        lightweightFlag,
+        idleFpsSV.value,
+        windupStepMsSV.value,
+        strikeStartMsSV.value,
+        hitstopMsSV.value,
+        staticFrameSV.value,
+        prevFrameSV.value,
+        blendProgressSV.value
+      );
+    },
+    (packed, prevPacked) => {
+      if (packed === prevPacked) return;
+      drawPackedRef.current(packed);
+    },
+    [
+      lightweightFlag,
+      modeSV,
+      clockMsSV,
+      modeStartMsSV,
+      idleSecSV,
+      idleEpochSecSV,
+      idleBaseFrameSV,
+      lightweightLoopSV,
+      idleFpsSV,
+      windupStepMsSV,
+      strikeStartMsSV,
+      hitstopMsSV,
+      staticFrameSV,
+      prevFrameSV,
+      blendProgressSV,
+    ]
+  );
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={totalCanvasPx}
+      height={totalCanvasPx}
+      data-testid="enemy-sprite-atlas"
+      data-enemy-sprite-canvas="true"
+      style={{
+        width: totalCssSize,
+        height: totalCssSize,
+        margin: padCss > 0 ? -padCss : 0,
+        display: 'block',
+        pointerEvents: 'none',
+        ...(silhouette ? { filter: 'brightness(0)' } : null),
+      }}
+    />
+  );
+});
+
+/**
+ * Native (iOS/Android) UI-thread GPU transform layers: mounts secondary `prev` layer
+ * strictly while actively crossfading (`prevLayerMounted === true`), keeping 0 duplicate
+ * 8× layers at rest.
+ */
+const NativeAnimatedEnemySpriteLayers: React.FC<
+  AnimatedSpriteLayerSharedProps & { prevLayerMounted: boolean }
+> = memo(function NativeAnimatedEnemySpriteLayers({
+  atlasSource,
+  cellSize,
+  silhouette,
+  prevLayerMounted,
+  lightweightFlag,
+  modeSV,
+  clockMsSV,
+  modeStartMsSV,
+  idleSecSV,
+  idleEpochSecSV,
+  idleBaseFrameSV,
+  lightweightLoopSV,
+  idleFpsSV,
+  windupStepMsSV,
+  strikeStartMsSV,
+  hitstopMsSV,
+  staticFrameSV,
+  prevFrameSV,
+  blendProgressSV,
+}) {
+  const atlasWidth = cellSize * ENEMY_ATLAS_COLS;
+  const atlasHeight = cellSize * ENEMY_ATLAS_ROWS;
 
   // Primary live-pose layer (GPU-composited transform + opacity only)
   const currAtlasStyle = useAnimatedStyle(() => {
@@ -1024,7 +1759,7 @@ const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Anim
     };
   });
 
-  // Secondary previous-pose layer sharing the exact same atlas texture (`0` extra VRAM; `opacity: 0` at rest)
+  // Secondary previous-pose layer sharing the exact same atlas texture (mounted strictly during crossfades)
   const prevAtlasStyle = useAnimatedStyle(() => {
     'worklet';
     const mode = modeSV.value;
@@ -1075,97 +1810,53 @@ const AnimatedEnemySpriteRig: React.FC<EnemySpriteRigProps> = memo(function Anim
     };
   });
 
-  if (!atlasSource) return null;
-
-  const webViewportStyle =
-    Platform.OS === 'web'
-      ? ({ contain: 'layout style paint' } as ViewStyle)
-      : undefined;
-  const webLayerStyle =
-    Platform.OS === 'web'
-      ? ({ willChange: 'transform' } as ViewStyle)
-      : undefined;
-  const webSilhouetteImgStyle =
-    silhouette && Platform.OS === 'web'
-      ? ({ filter: 'brightness(0)' } as any)
-      : undefined;
-  const displayTransformStyle: ViewStyle | undefined =
-    displayOffsetX !== 0 || displayScale !== 1
-      ? {
-          transform: [
-            { translateX: displayOffsetX * cellSize * displayScale },
-            { translateY: isHover ? 0 : -(displayScale - 1) * cellSize * 0.44 },
-            { scale: displayScale },
-          ],
-        }
-      : undefined;
-
   return (
-    <View
-      testID={silhouette ? 'enemy-sprite-silhouette' : 'enemy-sprite-viewport'}
-      pointerEvents="none"
-      style={[
-        styles.viewport,
-        webViewportStyle,
-        { width: cellSize, height: cellSize },
-        displayTransformStyle,
-      ]}
-    >
-      <Animated.View
-        style={[
-          styles.settleWrap,
-          webLayerStyle,
-          { width: cellSize, height: cellSize },
-          settleWrapStyle,
-        ]}
-      >
-        {!silhouette && (
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.layerAbsolute,
-              { width: atlasWidth, height: atlasHeight },
-              webLayerStyle,
-              prevAtlasStyle,
-            ]}
-          >
-            <Image
-              testID="enemy-sprite-atlas-prev"
-              source={atlasSource}
-              resizeMode="stretch"
-              accessibilityIgnoresInvertColors
-              style={{ width: atlasWidth, height: atlasHeight }}
-            />
-          </Animated.View>
-        )}
+    <>
+      {!silhouette && prevLayerMounted && (
         <Animated.View
+          pointerEvents="none"
           style={[
             styles.layerAbsolute,
             { width: atlasWidth, height: atlasHeight },
-            webLayerStyle,
-            currAtlasStyle,
+            prevAtlasStyle,
           ]}
         >
           <Image
-            testID="enemy-sprite-atlas"
+            testID="enemy-sprite-atlas-prev"
             source={atlasSource}
             resizeMode="stretch"
             accessibilityIgnoresInvertColors
-            tintColor={silhouette && Platform.OS !== 'web' ? SILHOUETTE_INK : undefined}
-            style={[
-              { width: atlasWidth, height: atlasHeight },
-              webSilhouetteImgStyle,
-            ]}
+            style={{ width: atlasWidth, height: atlasHeight }}
           />
         </Animated.View>
+      )}
+      <Animated.View
+        style={[
+          styles.layerAbsolute,
+          { width: atlasWidth, height: atlasHeight },
+          currAtlasStyle,
+        ]}
+      >
+        <Image
+          testID="enemy-sprite-atlas"
+          source={atlasSource}
+          resizeMode="stretch"
+          accessibilityIgnoresInvertColors
+          tintColor={silhouette ? SILHOUETTE_INK : undefined}
+          style={{ width: atlasWidth, height: atlasHeight }}
+        />
       </Animated.View>
-    </View>
+    </>
   );
 });
 
 const styles = StyleSheet.create({
   viewport: {
     overflow: 'hidden',
+    position: 'relative',
+  },
+  viewportVisible: {
+    overflow: 'visible',
     position: 'relative',
   },
   settleWrap: {

@@ -39,6 +39,8 @@ export const PaperStandee: React.FC<PaperStandeeProps> = memo(function PaperStan
   showShadow = true,
   silhouetteMode = false,
   enabled = true,
+  animated = false,
+  disableWebFilter = false,
   fill = false,
   style,
   testID,
@@ -119,6 +121,8 @@ export const PaperStandee: React.FC<PaperStandeeProps> = memo(function PaperStan
         showShadow={showShadow}
         silhouetteMode={silhouetteMode}
         enabled={enabled}
+        animated={animated}
+        disableWebFilter={disableWebFilter}
         fill={fill}
       >
         {children}

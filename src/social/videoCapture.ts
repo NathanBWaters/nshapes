@@ -923,8 +923,43 @@ export function serializeElementToSvgMarkup(
   clone.style.left = '0';
   clone.style.top = '0';
 
-  // Strip `<canvas>` elements from SVG clone (blitted directly via GPU in compositeLiveCanvases)
+  // Inline single-cell enemy sprite canvases into the SVG clone so they preserve exact Z-index
+  // and parent Reanimated transforms, while stripping full-screen FX canvases (blitted via GPU
+  // on top in compositeLiveCanvases).
   if (typeof clone.querySelectorAll === 'function') {
+    const liveSpriteCanvases =
+      typeof element.querySelectorAll === 'function'
+        ? element.querySelectorAll<HTMLCanvasElement>('canvas[data-enemy-sprite-canvas="true"]')
+        : [];
+    const clonedSpriteCanvases = clone.querySelectorAll<HTMLCanvasElement>(
+      'canvas[data-enemy-sprite-canvas="true"]'
+    );
+    const spriteCount = Math.min(liveSpriteCanvases.length, clonedSpriteCanvases.length);
+    for (let i = 0; i < spriteCount; i++) {
+      const liveCanvas = liveSpriteCanvases[i];
+      const clonedCanvas = clonedSpriteCanvases[i];
+      if (
+        liveCanvas &&
+        clonedCanvas &&
+        liveCanvas.width > 0 &&
+        liveCanvas.height > 0 &&
+        typeof document !== 'undefined' &&
+        typeof liveCanvas.toDataURL === 'function' &&
+        clonedCanvas.parentNode
+      ) {
+        try {
+          const img = document.createElement('img');
+          img.setAttribute('src', liveCanvas.toDataURL('image/png'));
+          img.setAttribute('alt', '');
+          const cssText = clonedCanvas.getAttribute('style');
+          if (cssText) img.setAttribute('style', cssText);
+          clonedCanvas.parentNode.replaceChild(img, clonedCanvas);
+        } catch {
+          if (typeof clonedCanvas.remove === 'function') clonedCanvas.remove();
+        }
+      }
+    }
+
     clone.querySelectorAll('canvas').forEach(c => {
       if (typeof c.remove === 'function') c.remove();
     });
@@ -979,6 +1014,7 @@ function snapshotLiveCanvasesIntoPool(
   for (let i = 0; i < canvases.length; i++) {
     const srcCanvas = canvases[i];
     if (srcCanvas.width <= 0 || srcCanvas.height <= 0) continue;
+    if (srcCanvas.getAttribute?.('data-enemy-sprite-canvas') === 'true') continue;
 
     let alpha = 1;
     if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
@@ -1048,6 +1084,7 @@ export function compositeLiveCanvases(
   for (let i = 0; i < canvases.length; i++) {
     const srcCanvas = canvases[i];
     if (srcCanvas.width <= 0 || srcCanvas.height <= 0) continue;
+    if (srcCanvas.getAttribute?.('data-enemy-sprite-canvas') === 'true') continue;
 
     let alpha = 1;
     if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {

@@ -42,6 +42,10 @@ interface CreatureStageProps {
   cutoutBorderPx?: number;
   /** Suppress paper border & standee base in `#121212` silhouette audit mode */
   silhouetteMode?: boolean;
+  /** True when the wrapped rig animates continuously (uses fast 1-pass Web shadow instead of 9-pass CSS filter). */
+  animatedCutout?: boolean;
+  /** Bypass Web CSS filter on PaperStandee when child canvas already bakes its white die-cut rim. */
+  disableWebCutoutFilter?: boolean;
   /** Effects and badges drawn over the stage without moving with the body */
   children?: React.ReactNode;
 }
@@ -94,6 +98,8 @@ export const CreatureStage: React.FC<CreatureStageProps> = ({
   showStandeeBase = false,
   cutoutBorderPx,
   silhouetteMode = false,
+  animatedCutout = true,
+  disableWebCutoutFilter = false,
   children,
 }) => {
   const shadowBodyTy = shadow?.bodyTy;
@@ -297,15 +303,11 @@ export const CreatureStage: React.FC<CreatureStageProps> = ({
             baseOffsetY={1}
             borderPx={cutoutBorderPx ?? (size >= 96 ? 2.9 : size >= 64 ? 2.5 : size >= 44 ? 2.1 : 1.5)}
             silhouetteMode={silhouetteMode}
+            animated={animatedCutout}
+            disableWebFilter={disableWebCutoutFilter}
             fill
           >
-            {Platform.OS === 'web' ? (
-              <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.webInkLift]}>
-                {rig}
-              </View>
-            ) : (
-              rig
-            )}
+            {rig}
           </PaperStandee>
         ) : (
           rig
@@ -343,10 +345,4 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'rgba(251, 248, 241, 0.42)',
   },
-  webInkLift: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'visible',
-    filter: 'contrast(1.06) saturate(1.09)',
-  } as ViewStyle,
 });

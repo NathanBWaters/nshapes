@@ -3,7 +3,7 @@
  * Evolution chip/ring, or live buff to read what it does while the
  * fight clock pauses. (Weapons use WeaponExplainer directly.)
  */
-import React, { useContext } from 'react';
+import React, { memo, useContext } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
@@ -87,7 +87,8 @@ const INNER_CHIP_RADIUS = concentricRadius(INNER_CARD_RADIUS, 4);
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
-const HudInspector: React.FC<Props> = ({
+/** Active inspector body — ONLY mounted when `target` is non-null (0 hooks during live combat!). */
+const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
   target,
   run,
   shownHp,
@@ -104,7 +105,6 @@ const HudInspector: React.FC<Props> = ({
   const colorblind = useColorblind();
   const textScale = useTextScale();
   const { height: windowH } = useWindowDimensions();
-  if (!target) return null;
   const modalMaxH = Math.max(220, Math.round((windowH - insets.top - insets.bottom) * 0.92) - 16);
   const allowPortraitMotion = appActive && !reducedMotion;
   const popOrigin = inspectorOriginForTarget(target);
@@ -680,6 +680,27 @@ const HudInspector: React.FC<Props> = ({
     </MotionModal>
   );
 };
+
+const HudInspector: React.FC<Props> = memo(
+  function HudInspector(props) {
+    if (!props.target) return null;
+    return <HudInspectorBody {...props} target={props.target} />;
+  },
+  (prev, next) => {
+    if (!prev.target && !next.target) return true;
+    return (
+      prev.target === next.target &&
+      prev.run === next.run &&
+      prev.shownHp === next.shownHp &&
+      prev.challenge === next.challenge &&
+      prev.secondaryChallenge === next.secondaryChallenge &&
+      prev.save === next.save &&
+      prev.knownEvolutions === next.knownEvolutions &&
+      prev.showGuardTip === next.showGuardTip &&
+      prev.onClose === next.onClose
+    );
+  }
+);
 
 const st = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(34, 24, 16, 0.62)', alignItems: 'center', justifyContent: 'center', padding: 12 },

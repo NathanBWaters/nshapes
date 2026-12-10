@@ -13,19 +13,19 @@
  *  - Under `reduced`, plays a crisp opacity crossfade only with zero spatial motion.
  *  - `pointerEvents="none"` on every breaking layer so newly dealt cards underneath stay tappable.
  */
-import React, { useEffect, useMemo } from 'react';
+import React, { memo, useEffect, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   ReduceMotion,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { Svg, Circle, G, Line, Path, Polygon, Rect as SvgRect } from 'react-native-svg';
-import Card from '@/components/Card';
+import { StaticCardFace } from '@/components/Card';
 import type { IconName } from '@/components/Icon';
 import type { Card as CardType, WeaponRarity } from '@/types';
 import { RADIUS } from '@/utils/colors';
@@ -49,7 +49,6 @@ import { WeaponIconStamp } from './WeaponIconStamp';
 const DEFAULT_INK = '#161412';
 const WHITE_HOT = '#FFF8E4';
 const PAPER_SHADOW = 'rgba(44, 28, 16, 0.26)';
-const noop = () => {};
 
 /**
  * Normalized share of `DopamineCardDestruction` spent in Act 1 anticipation tremble
@@ -520,7 +519,7 @@ const ReducedDestruction: React.FC<{
   return (
     <>
       <Animated.View pointerEvents="none" style={[st.absFill, { width: w, height: h }, cardStyle]}>
-        <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+        <StaticCardFace card={ghostCard} />
       </Animated.View>
       <Animated.View
         pointerEvents="none"
@@ -719,7 +718,7 @@ const SplitHalvesDestruction: React.FC<SubDestructionProps> = ({
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: box, height: radius, overflow: 'hidden' }}>
             <View pointerEvents="none" style={[counterRotStyle, { top: 0 }]}>
               <View pointerEvents="none" style={innerCardStyle}>
-                <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+                <StaticCardFace card={ghostCard} />
               </View>
             </View>
           </View>
@@ -732,7 +731,7 @@ const SplitHalvesDestruction: React.FC<SubDestructionProps> = ({
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: radius, width: box, height: radius, overflow: 'hidden' }}>
             <View pointerEvents="none" style={[counterRotStyle, { top: -radius }]}>
               <View pointerEvents="none" style={innerCardStyle}>
-                <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+                <StaticCardFace card={ghostCard} />
               </View>
             </View>
           </View>
@@ -916,7 +915,7 @@ const VortexTearDestruction: React.FC<SubDestructionProps> = ({
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: box, height: radius, overflow: 'hidden' }}>
             <View pointerEvents="none" style={[counterRotStyle, { top: 0 }]}>
               <View pointerEvents="none" style={innerCardStyle}>
-                <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+                <StaticCardFace card={ghostCard} />
                 <Animated.View pointerEvents="none" style={[st.absFill, st.cardTint, { backgroundColor: halfATint }, tintActiveStyle]} />
               </View>
             </View>
@@ -930,7 +929,7 @@ const VortexTearDestruction: React.FC<SubDestructionProps> = ({
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: radius, width: box, height: radius, overflow: 'hidden' }}>
             <View pointerEvents="none" style={[counterRotStyle, { top: -radius }]}>
               <View pointerEvents="none" style={innerCardStyle}>
-                <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+                <StaticCardFace card={ghostCard} />
                 <Animated.View pointerEvents="none" style={[st.absFill, st.cardTint, { backgroundColor: halfBTint }, tintActiveStyle]} />
               </View>
             </View>
@@ -1213,7 +1212,7 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
           style={[st.quadClip, { left: 0, top: 0, width: hw, height: hh }, q0Style]}
         >
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}>
-            <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+            <StaticCardFace card={ghostCard} />
           </View>
           <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: tint0 }, tintActiveStyle]} />
         </Animated.View>
@@ -1224,7 +1223,7 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
           style={[st.quadClip, { left: hw, top: 0, width: w - hw, height: hh }, q1Style]}
         >
           <View pointerEvents="none" style={{ position: 'absolute', left: -hw, top: 0, width: w, height: h }}>
-            <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+            <StaticCardFace card={ghostCard} />
           </View>
           <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: tint1 }, tintActiveStyle]} />
         </Animated.View>
@@ -1235,7 +1234,7 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
           style={[st.quadClip, { left: 0, top: hh, width: hw, height: h - hh }, q2Style]}
         >
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -hh, width: w, height: h }}>
-            <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+            <StaticCardFace card={ghostCard} />
           </View>
           <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: tint2 }, tintActiveStyle]} />
         </Animated.View>
@@ -1246,7 +1245,7 @@ const QuadShatterDestruction: React.FC<SubDestructionProps> = ({
           style={[st.quadClip, { left: hw, top: hh, width: w - hw, height: h - hh }, q3Style]}
         >
           <View pointerEvents="none" style={{ position: 'absolute', left: -hw, top: -hh, width: w, height: h }}>
-            <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+            <StaticCardFace card={ghostCard} />
           </View>
           <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: tint3 }, tintActiveStyle]} />
         </Animated.View>
@@ -1413,7 +1412,7 @@ const ScanlineBandsDestruction: React.FC<SubDestructionProps> = ({
         {/* Band 0 */}
         <Animated.View pointerEvents="none" style={[st.bandClip, { top: 0, width: w, height: h0 }, band0Style]}>
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: h }}>
-            <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+            <StaticCardFace card={ghostCard} />
           </View>
           <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: bandTint0 }, bandTintStyle]} />
         </Animated.View>
@@ -1421,7 +1420,7 @@ const ScanlineBandsDestruction: React.FC<SubDestructionProps> = ({
         {/* Band 1 */}
         <Animated.View pointerEvents="none" style={[st.bandClip, { top: h0, width: w, height: h1 }, band1Style]}>
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -h0, width: w, height: h }}>
-            <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+            <StaticCardFace card={ghostCard} />
           </View>
           <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: bandTint1 }, bandTintStyle]} />
         </Animated.View>
@@ -1429,7 +1428,7 @@ const ScanlineBandsDestruction: React.FC<SubDestructionProps> = ({
         {/* Band 2 */}
         <Animated.View pointerEvents="none" style={[st.bandClip, { top: h0 + h1, width: w, height: h2 }, band2Style]}>
           <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: -(h0 + h1), width: w, height: h }}>
-            <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+            <StaticCardFace card={ghostCard} />
           </View>
           <Animated.View pointerEvents="none" style={[st.absFill, { backgroundColor: bandTint2 }, bandTintStyle]} />
         </Animated.View>
@@ -1609,7 +1608,7 @@ const InfernoCharDestruction: React.FC<SubDestructionProps> = ({
     <>
       <Animated.View pointerEvents="none" style={[st.absFill, bodyStyle]}>
         <View pointerEvents="none" style={[st.absFill, st.infernoCardClip]}>
-          <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+          <StaticCardFace card={ghostCard} />
 
           {/* Pre-heat amber/orange scorch glow rising just ahead of the burn line */}
           <Animated.View
@@ -1889,7 +1888,7 @@ const PinballShootDestruction: React.FC<SubDestructionProps> = ({
 
       {/* Violently launched whole card */}
       <Animated.View pointerEvents="none" testID="pinball-shot-card" style={[st.absFill, bodyStyle]}>
-        <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+        <StaticCardFace card={ghostCard} />
       </Animated.View>
 
       {/* Origin impact ring / X-chain clamp / bass shockwave */}
@@ -1994,7 +1993,7 @@ const CoinMintDestruction: React.FC<SubDestructionProps> = ({
   return (
     <>
       <Animated.View pointerEvents="none" style={[st.absFill, cardFlipStyle]}>
-        <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+        <StaticCardFace card={ghostCard} />
         <Animated.View
           pointerEvents="none"
           style={[st.absFill, st.cardTint, { backgroundColor: '#FFE033' }, goldSheenStyle]}
@@ -2173,7 +2172,7 @@ const EchoRippleDestruction: React.FC<SubDestructionProps> = ({
       />
       {/* Core pulsing card */}
       <Animated.View pointerEvents="none" style={[st.absFill, coreStyle]}>
-        <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+        <StaticCardFace card={ghostCard} />
       </Animated.View>
       {/* Concentric neon echo pulse overlay */}
       <Animated.View pointerEvents="none" style={[st.overlayBox, { width: w * 1.24, height: h * 1.2, left: -w * 0.12, top: -h * 0.1 }, ringStyle]}>
@@ -2195,7 +2194,7 @@ const EchoRippleDestruction: React.FC<SubDestructionProps> = ({
 /* Top-Level DopamineCardDestruction Component                                */
 /* -------------------------------------------------------------------------- */
 
-export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = ({
+export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = memo(function DopamineCardDestruction({
   rect,
   card,
   styleKind,
@@ -2215,7 +2214,7 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
   ms,
   broken,
   reduced,
-}) => {
+}) {
   const systemReduced = useReducedMotion();
   const isReduced = reduced ?? systemReduced;
   const finisherMult = useFinisherDamageMult();
@@ -2302,7 +2301,7 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
     >
       {!broken ? (
         <View pointerEvents="none" style={st.absFill}>
-          <Card card={ghostCard} onClick={noop} disabled={false} effects={false} isPaused />
+          <StaticCardFace card={ghostCard} />
         </View>
       ) : isReduced ? (
         <ReducedDestruction p={p} ghostCard={ghostCard} w={w} h={h} flashColor={spec.flashColor} />
@@ -2346,7 +2345,7 @@ export const DopamineCardDestruction: React.FC<DopamineCardDestructionProps> = (
       )}
     </View>
   );
-};
+});
 
 export default DopamineCardDestruction;
 

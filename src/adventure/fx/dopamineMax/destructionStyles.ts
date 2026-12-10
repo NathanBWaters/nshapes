@@ -868,6 +868,10 @@ export const cardLaunchScaleForDamage = (
  * Pure O(1) worklet screen-edge bounce reflection along one axis (`< 6` float ops,
  * zero allocations, 60/120fps on mobile UI thread). Reflects a flying card piece's
  * displacement cleanly off `[halfSpan, bound - halfSpan]` with elastic restitution.
+ *
+ * Uses a single function-scoped mutable `pos` (zero inner-block `const` declarations)
+ * so Metro's minifier + `react-native-worklets/plugin` never introduces a block-scoped
+ * variable-shadowing TDZ ReferenceError in production bundles.
  */
 export const bounceDelta1D = (
   origin: number,
@@ -880,20 +884,18 @@ export const bounceDelta1D = (
   if (bound <= halfSpan * 2 + 4 || delta === 0) return delta;
   const minP = halfSpan;
   const maxP = bound - halfSpan;
-  const raw = origin + delta;
-  if (raw >= minP && raw <= maxP) return delta;
-  if (raw < minP) {
-    const over = minP - raw;
-    const bounced = minP + over * restitution;
-    const second = bounced > maxP ? maxP - (bounced - maxP) * restitution : bounced;
-    const clamped = second < minP ? minP : second > maxP ? maxP : second;
-    return clamped - origin;
+  let pos = origin + delta;
+  if (pos >= minP && pos <= maxP) return delta;
+  if (pos < minP) {
+    pos = minP + (minP - pos) * restitution;
+    if (pos > maxP) pos = maxP - (pos - maxP) * restitution;
+  } else {
+    pos = maxP - (pos - maxP) * restitution;
+    if (pos < minP) pos = minP + (minP - pos) * restitution;
   }
-  const over = raw - maxP;
-  const bounced = maxP - over * restitution;
-  const second = bounced < minP ? minP + (minP - bounced) * restitution : bounced;
-  const clamped = second < minP ? minP : second > maxP ? maxP : second;
-  return clamped - origin;
+  if (pos < minP) pos = minP;
+  else if (pos > maxP) pos = maxP;
+  return pos - origin;
 };
 
 /** Returns `-1` when a flying piece's displacement has crossed a viewport wall (flips spin on rebound). */

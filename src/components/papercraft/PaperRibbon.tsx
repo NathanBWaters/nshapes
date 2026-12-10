@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { memo, useId } from 'react';
 import {
   Platform,
   StyleSheet,
@@ -173,7 +173,7 @@ function isSvgEl(comp: unknown): boolean {
  * upward-crown or smiling-cradle paper curves (`01-home`, `08-reward-theater`,
  * `13-summit-map`), optional `craftIcon`, and top/bottom saddle stitching.
  */
-export const PaperRibbon: React.FC<PaperRibbonProps> = ({
+export const PaperRibbon: React.FC<PaperRibbonProps> = memo(function PaperRibbon({
   label,
   children,
   tone = 'gold',
@@ -189,7 +189,7 @@ export const PaperRibbon: React.FC<PaperRibbonProps> = ({
   style,
   textStyle,
   testID,
-}) => {
+}) {
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const palette = RIBBON_TONES[tone];
@@ -517,7 +517,7 @@ export const PaperRibbon: React.FC<PaperRibbonProps> = ({
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   host: {

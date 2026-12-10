@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { memo, useId } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Defs, Line, LinearGradient, Path, Pattern, Rect, Stop, Svg } from 'react-native-svg';
 import { PAPER } from '@/utils/colors';
@@ -45,12 +45,17 @@ function isSvgEl(comp: unknown): boolean {
   );
 }
 
+const TAPE_PATH_CACHE = new Map<string, string>();
+
 /**
  * Builds an aspect-ratio-true serrated hand-torn tape silhouette in exact `w × h`
  * coordinate space so serrated ends, diagonal candy stripes, and woven pastel plaid
  * never squash or stretch regardless of tape width/height.
  */
 function buildSerratedTapePath(w: number, h: number): string {
+  const key = `${w}x${h}`;
+  const cached = TAPE_PATH_CACHE.get(key);
+  if (cached) return cached;
   const padY = 1;
   const topY = padY;
   const botY = Math.max(topY + 4, h - padY - 1.5);
@@ -89,7 +94,11 @@ function buildSerratedTapePath(w: number, h: number): string {
   }
 
   pts.push('Z');
-  return pts.join(' ');
+  const result = pts.join(' ');
+  if (TAPE_PATH_CACHE.size < 64) {
+    TAPE_PATH_CACHE.set(key, result);
+  }
+  return result;
 }
 
 /**
@@ -98,7 +107,7 @@ function buildSerratedTapePath(w: number, h: number): string {
  * diagonal candy-stripe patterns (never neon or stretched), matte rice-paper
  * crepe fibers, and a delicate tabletop contact shadow.
  */
-export const WashiTape: React.FC<WashiTapeProps> = ({
+export const WashiTape: React.FC<WashiTapeProps> = memo(function WashiTape({
   variant = 'cream',
   angle = -4,
   width = 58,
@@ -106,7 +115,7 @@ export const WashiTape: React.FC<WashiTapeProps> = ({
   opacity = 0.86,
   style,
   testID,
-}) => {
+}) {
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const gradId = `wt-g-${safeId}`;
@@ -240,7 +249,7 @@ export const WashiTape: React.FC<WashiTapeProps> = ({
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   wrap: {

@@ -1075,8 +1075,834 @@ function getInitialReactionPaw(
   }
 }
 
-export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
-  function SkeletalRigRenderer({
+function resolveRigParts(
+  character: SkeletalRigRendererProps['character'],
+  equipped: SkeletalRigRendererProps['equipped'],
+  colorOverrides: SkeletalRigRendererProps['colorOverrides'],
+  partCtx: RigPartRenderContext,
+  effectivePawL: PawGestureId,
+  effectivePawR: PawGestureId
+) {
+  const sockets = character.sockets;
+  const charId = character.id;
+  const hatItem = equipped?.hat ?? null;
+  const eyewearItem = equipped?.eyewear ?? null;
+  const neckItem = equipped?.neck ?? null;
+  const outfitItem = equipped?.outfit ?? null;
+  const capeItem = equipped?.cape ?? null;
+  const propItem = equipped?.prop ?? null;
+
+  const tail = resolvePartContent(character.parts.tail, partCtx);
+  const tailBack = resolvePartContent(character.parts.tailBack ?? character.parts.tail, partCtx);
+  const tailBackCenter = resolvePartContent(character.parts.tailBackCenter, partCtx);
+  const legBack = resolvePartContent(character.parts.legBack, partCtx);
+  const legFront = resolvePartContent(character.parts.legFront, partCtx);
+  const torsoBase = resolvePartContent(character.parts.torsoBase, partCtx);
+  const armBack = resolvePartContent(character.parts.armBack, partCtx);
+  const armFront = resolvePartContent(character.parts.armFront, partCtx);
+
+  const chosenForearmBack =
+    effectivePawL !== 'rest' && character.parts.pawGesturesBack?.[effectivePawL]
+      ? character.parts.pawGesturesBack[effectivePawL]
+      : character.parts.forearmBack;
+  const chosenForearmFront =
+    effectivePawR !== 'rest' && character.parts.pawGesturesFront?.[effectivePawR]
+      ? character.parts.pawGesturesFront[effectivePawR]
+      : character.parts.forearmFront;
+  const forearmBack = resolvePartContent(chosenForearmBack, partCtx);
+  const forearmFront = resolvePartContent(chosenForearmFront, partCtx);
+
+  const head = resolvePartContent(character.parts.head, partCtx);
+  const headBack = resolvePartContent(character.parts.headBack ?? character.parts.head, partCtx);
+  const markings = resolvePartContent(character.parts.markings, partCtx);
+  const snout = resolvePartContent(character.parts.snoutOrBeak, partCtx);
+  const snoutOverlay = resolvePartContent(character.parts.snoutOverlay, partCtx);
+  const beakUpper = resolvePartContent(character.parts.beakUpper, partCtx);
+  const beakLower = resolvePartContent(character.parts.beakLower, partCtx);
+  const earBack = resolvePartContent(character.parts.earBack, partCtx);
+  const earFront = resolvePartContent(character.parts.earFront, partCtx);
+
+  const capeColors = capeItem ? getCosmeticColors(capeItem.defaultColors, colorOverrides?.cape) : null;
+  const outfitColors = outfitItem ? getCosmeticColors(outfitItem.defaultColors, colorOverrides?.outfit) : null;
+  const neckColors = neckItem ? getCosmeticColors(neckItem.defaultColors, colorOverrides?.neck) : null;
+  const hatColors = hatItem ? getCosmeticColors(hatItem.defaultColors, colorOverrides?.hat) : null;
+  const eyewearColors = eyewearItem ? getCosmeticColors(eyewearItem.defaultColors, colorOverrides?.eyewear) : null;
+  const propColors = propItem ? getCosmeticColors(propItem.defaultColors, colorOverrides?.prop) : null;
+
+  const capeBackShapes = capeItem?.renderBack && capeColors ? capeItem.renderBack(sockets, capeColors, charId) : [];
+  const capeFrontShapes = capeItem?.renderFront && capeColors ? capeItem.renderFront(sockets, capeColors, charId) : [];
+  const neckBackShapes = neckItem?.renderBack && neckColors ? neckItem.renderBack(sockets, neckColors, charId) : [];
+  const neckFrontShapes = neckItem?.renderFront && neckColors ? neckItem.renderFront(sockets, neckColors, charId) : [];
+
+  const outfitTorsoShapes =
+    outfitItem?.outfitLayers?.torso && outfitColors
+      ? outfitItem.outfitLayers.torso(sockets, outfitColors, charId)
+      : outfitItem?.renderFront && outfitColors
+        ? outfitItem.renderFront(sockets, outfitColors, charId)
+        : [];
+  const outfitNeckShapes =
+    outfitItem?.outfitLayers?.neck && outfitColors
+      ? outfitItem.outfitLayers.neck(sockets, outfitColors, charId)
+      : [];
+  const outfitArmBackShapes =
+    outfitItem?.outfitLayers?.armBack && outfitColors
+      ? outfitItem.outfitLayers.armBack(sockets, outfitColors, charId)
+      : [];
+  const outfitArmFrontShapes =
+    outfitItem?.outfitLayers?.armFront && outfitColors
+      ? outfitItem.outfitLayers.armFront(sockets, outfitColors, charId)
+      : [];
+
+  const hatBackShapes = hatItem?.renderBack && hatColors ? hatItem.renderBack(sockets, hatColors, charId) : [];
+  const hatFrontShapes = hatItem?.renderFront && hatColors ? hatItem.renderFront(sockets, hatColors, charId) : [];
+  const hatAnimatedShapes =
+    hatItem?.renderAnimated && hatColors ? hatItem.renderAnimated(sockets, hatColors, charId) : [];
+
+  const eyewearShapes =
+    eyewearItem?.renderFront && eyewearColors ? eyewearItem.renderFront(sockets, eyewearColors, charId) : [];
+  const eyewearAnimatedShapes =
+    eyewearItem?.renderAnimated && eyewearColors
+      ? eyewearItem.renderAnimated(sockets, eyewearColors, charId)
+      : [];
+
+  const propBackShapes = propItem?.renderBack && propColors ? propItem.renderBack(sockets, propColors, charId) : [];
+  const propFrontShapes = propItem?.renderFront && propColors ? propItem.renderFront(sockets, propColors, charId) : [];
+
+  const hasOpaqueEyewear =
+    eyewearItem?.id === 'cool_shades' ||
+    eyewearItem?.id === 'sunbeam_shades' ||
+    eyewearItem?.id === 'starburst_shades' ||
+    eyewearItem?.id === 'pixel_shades' ||
+    eyewearItem?.id === 'cyber_visor';
+
+  const allHeadShapes = [...head.shapes, ...markings.shapes, ...snout.shapes];
+  const headShapes = allHeadShapes.filter(
+    (s) => !('hideOnYawSide' in s && s.hideOnYawSide) && !('facePlane' in s && s.facePlane)
+  );
+  const headFacePlaneShapes = allHeadShapes.filter((s) => 'facePlane' in s && s.facePlane);
+  const headHideRightShapes = allHeadShapes.filter(
+    (s) => 'hideOnYawSide' in s && s.hideOnYawSide === 'right'
+  );
+  const headHideLeftShapes = allHeadShapes.filter(
+    (s) => 'hideOnYawSide' in s && s.hideOnYawSide === 'left'
+  );
+  const earBackBaseShapes = earBack.shapes.filter((s) => !('frontOnly' in s && s.frontOnly));
+  const earBackFrontShapes = earBack.shapes.filter((s) => 'frontOnly' in s && s.frontOnly);
+  const earFrontBaseShapes = earFront.shapes.filter((s) => !('frontOnly' in s && s.frontOnly));
+  const earFrontFrontShapes = earFront.shapes.filter((s) => 'frontOnly' in s && s.frontOnly);
+
+  return {
+    tail,
+    tailBack,
+    tailBackCenter,
+    legBack,
+    legFront,
+    torsoBaseShapes: torsoBase.shapes,
+    outfitTorsoShapes,
+    outfitNeckShapes,
+    torsoExtra: torsoBase.customNode,
+    neckOverlayShapes: [...capeFrontShapes, ...neckFrontShapes],
+    armBackShapes: [...armBack.shapes, ...outfitArmBackShapes],
+    outfitArmBackShapes,
+    armBackExtra: armBack.customNode,
+    forearmBack,
+    armFrontShapes: [...armFront.shapes, ...outfitArmFrontShapes],
+    outfitArmFrontShapes,
+    armFrontExtra: armFront.customNode,
+    forearmFront,
+    headShapes,
+    headFacePlaneShapes,
+    headHideRightShapes,
+    headHideLeftShapes,
+    headExtra:
+      head.customNode || markings.customNode || snout.customNode ? (
+        <>
+          {head.customNode}
+          {markings.customNode}
+          {snout.customNode}
+        </>
+      ) : undefined,
+    headBack,
+    snoutOverlay,
+    beakUpper,
+    beakLower,
+    earBack,
+    earBackBaseShapes,
+    earBackFrontShapes,
+    earFront,
+    earFrontBaseShapes,
+    earFrontFrontShapes,
+    capeBackShapes: [...capeBackShapes, ...neckBackShapes],
+    hatBackShapes,
+    hatFrontShapes,
+    hatAnimatedShapes,
+    eyewearShapes,
+    eyewearAnimatedShapes,
+    hasOpaqueEyewear,
+    propShapes: [...propBackShapes, ...propFrontShapes],
+  };
+}
+
+function computeStageTransform(
+  character: SkeletalRigRendererProps['character'],
+  closeup: 'full' | 'face',
+  size: number
+): ViewStyle {
+  const hasScale =
+    Math.abs(character.bodyScale.x - 1) > 0.005 ||
+    Math.abs(character.bodyScale.y - 1) > 0.005;
+  if (closeup === 'face') {
+    const { cx, cy, scale } = character.faceCrop;
+    const normCx = cx > 1 ? cx / 100 : cx;
+    const normCy = cy > 1 ? cy / 100 : cy;
+    const tx = (0.5 - normCx) * size * scale;
+    const ty = (0.5 - normCy) * size * scale;
+    return {
+      transform: hasScale
+        ? [
+            { translateX: tx },
+            { translateY: ty },
+            { scale },
+            { scaleX: character.bodyScale.x },
+            { scaleY: character.bodyScale.y },
+          ]
+        : [{ translateX: tx }, { translateY: ty }, { scale }],
+    };
+  }
+  if (hasScale) {
+    return {
+      transform: [
+        { scaleX: character.bodyScale.x },
+        { scaleY: character.bodyScale.y },
+      ],
+    };
+  }
+  return {};
+}
+
+function computeStaticPropStyle(
+  propItem: CosmeticItemDef | null,
+  sockets: SkeletalRigRendererProps['character']['sockets'],
+  staticArmBuf: readonly number[] | null,
+  unit: number
+): ViewStyle | undefined {
+  if (!propItem || !staticArmBuf) return undefined;
+  const handROx = (sockets.handR.x - 50) * unit;
+  const handROy = (sockets.handR.y - 50) * unit;
+  const handRAngle = sockets.handR.angle ?? 12;
+  const isGloveProp = propItem.id === 'foam_finger';
+  const hx = staticArmBuf[ARM_STRIDE + 6] + 0.2;
+  const hy = staticArmBuf[ARM_STRIDE + 7] + 0.4;
+  const wristDeg = staticArmBuf[ARM_STRIDE + 10];
+  let finalTilt: number;
+  let propScale: number;
+  let shiftX = 0;
+  let shiftY = 0;
+  if (isGloveProp) {
+    const forearmAlign = 180 + wristDeg - handRAngle;
+    finalTilt = forearmAlign < 20 ? 20 : forearmAlign > 58 ? 58 : forearmAlign;
+    propScale = 0.88;
+    const rad = ((180 + wristDeg) * Math.PI) / 180;
+    shiftX = -Math.sin(rad) * 1.4;
+    shiftY = Math.cos(rad) * 1.4;
+  } else {
+    const alignedTilt = 110 + wristDeg;
+    finalTilt = alignedTilt < 6 ? 6 : alignedTilt > 26 ? 26 : alignedTilt;
+    propScale = 0.78;
+  }
+  return {
+    transform: [
+      { translateX: (hx + shiftX - sockets.handR.x) * unit + handROx },
+      { translateY: (hy + shiftY - sockets.handR.y) * unit + handROy },
+      { rotate: `${finalTilt}deg` },
+      { scale: propScale },
+      { translateX: -handROx },
+      { translateY: -handROy },
+    ],
+  };
+}
+
+interface StaticRigLayersProps {
+  character: SkeletalRigRendererProps['character'];
+  equipped?: SkeletalRigRendererProps['equipped'];
+  colorOverrides?: SkeletalRigRendererProps['colorOverrides'];
+  eyeStyle?: SkeletalRigRendererProps['eyeStyle'];
+  size: number;
+  explicitEmotion: SkeletalRigRendererProps['emotion'];
+  mood: NonNullable<SkeletalRigRendererProps['mood']>;
+  healthState: NonNullable<SkeletalRigRendererProps['healthState']>;
+  streak: number;
+  closeup: 'full' | 'face';
+  silhouette: boolean;
+  showShadow: boolean;
+  blinkStageOverride?: 0 | 1 | 2;
+  testID?: string;
+  /** Optional GPU-only breathing style for `LightweightSkeletalRigRenderer` (omitted in pure static path). */
+  hipsAnimatedStyle?: ViewStyle;
+  /** Optional GPU-only shadow scale style for `LightweightSkeletalRigRenderer`. */
+  shadowAnimatedStyle?: ViewStyle;
+  /** Promote only the single outer stage when lightweight breathing is active. */
+  promoteOuterLayer?: boolean;
+}
+
+/**
+ * Shared lean front-rest rig renderer used by both `StaticSkeletalRigRenderer` (0 Reanimated hooks!)
+ * and `LightweightSkeletalRigRenderer` (1 breathing shared value!). Skips hidden 360° back-view layers
+ * (`headBack`, `tailBack`, `backFill`, `beakCavity`, `lensGlint`, `RigVfxLayer`) and uses zero-hook
+ * `StaticLiveArmLayer` + single-SVG `StaticFaceRig`.
+ */
+const StaticRigLayers: React.FC<StaticRigLayersProps> = memo(function StaticRigLayers({
+  character,
+  equipped,
+  colorOverrides,
+  eyeStyle,
+  size,
+  explicitEmotion,
+  mood,
+  healthState,
+  streak,
+  closeup,
+  silhouette,
+  showShadow,
+  blinkStageOverride,
+  testID,
+  hipsAnimatedStyle,
+  shadowAnimatedStyle,
+  promoteOuterLayer = false,
+}) {
+  const rawUid = useId();
+  const uid = useMemo(() => `rig${rawUid.replace(/[^a-zA-Z0-9_-]/g, '')}`, [rawUid]);
+  const unit = size / 100;
+  const isCompact = size <= CREATURE_ACTING.compactSizePx;
+  const sockets = character.sockets;
+  const liveArmSpec = character.liveArm ?? null;
+  const outfitItem = equipped?.outfit ?? null;
+  const propItem = equipped?.prop ?? null;
+  const hasPropEquipped = propItem !== null;
+  const hasTorsoOutfit = outfitItem !== null;
+  const hasArticulatedBeak = Boolean(character.parts.beakUpper || character.parts.beakLower);
+  const frondsBack = character.parts.earFrondsBack;
+  const frondsFront = character.parts.earFrondsFront;
+  const hasFronds = Boolean(frondsBack && frondsBack.length > 0 && frondsFront && frondsFront.length > 0);
+
+  const resolvedEyeStyle = useMemo(
+    () => resolveEyeStyle(character, eyeStyle),
+    [character, eyeStyle]
+  );
+
+  const resolvedEmotion: RigEmotionId = useMemo(
+    () =>
+      explicitEmotion ??
+      resolveRigEmotion({
+        healthState,
+        mood,
+        activeReaction: null,
+        streak,
+      }),
+    [explicitEmotion, healthState, mood, streak]
+  );
+
+  const emotionMeta = EMOTION_META[resolvedEmotion];
+  const biasArmLRot = emotionMeta.poseBias?.armLRotDeg ?? 0;
+  const biasForeLRot = emotionMeta.poseBias?.foreLRotDeg ?? 0;
+  const biasArmRRot = emotionMeta.poseBias?.armRRotDeg ?? 0;
+  const biasForeRRot = emotionMeta.poseBias?.foreRRotDeg ?? 0;
+
+  const staticArmBuf = useMemo<readonly number[] | null>(() => {
+    if (!liveArmSpec) return null;
+    const out = makeRestArmBuffer(liveArmSpec);
+    const pawRest = liveArmSpec.restPawOpen ?? 0.36;
+    const rRot = hasPropEquipped ? -68 : biasArmRRot;
+    const rFore = hasPropEquipped ? -114 : biasForeRRot;
+    const rReach = hasPropEquipped ? 1.16 : 1;
+    writeArmKinematicsInto(out, 0, -1, liveArmSpec, 0, 0, biasArmLRot, biasForeLRot, 1, pawRest, 0, hasTorsoOutfit);
+    writeArmKinematicsInto(out, ARM_STRIDE, 1, liveArmSpec, 0, 0, rRot, rFore, rReach, pawRest, 0, hasTorsoOutfit);
+    return out;
+  }, [liveArmSpec, hasPropEquipped, hasTorsoOutfit, biasArmLRot, biasForeLRot, biasArmRRot, biasForeRRot]);
+
+  const partCtx = useMemo<RigPartRenderContext>(
+    () => ({
+      palette: character.palette,
+      sockets,
+      emotion: resolvedEmotion,
+      healthState,
+      silhouette,
+    }),
+    [character.palette, sockets, resolvedEmotion, healthState, silhouette]
+  );
+
+  const resolvedParts = useMemo(
+    () => resolveRigParts(character, equipped, colorOverrides, partCtx, 'rest', 'rest'),
+    [character, equipped, colorOverrides, partCtx]
+  );
+
+  const stageTransform = useMemo(
+    () => computeStageTransform(character, closeup, size),
+    [character, closeup, size]
+  );
+
+  const staticPropStyle = useMemo(
+    () => (liveArmSpec ? computeStaticPropStyle(propItem, sockets, staticArmBuf, unit) : undefined),
+    [liveArmSpec, propItem, sockets, staticArmBuf, unit]
+  );
+
+  const earMode = sockets.hat.earMode;
+  const earBackLayer = hasFronds && frondsBack ? (
+    <>
+      {frondsBack[0] && <RigSvgLayer shapes={frondsBack[0].shapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="earb0" />}
+      {frondsBack[1] && <RigSvgLayer shapes={frondsBack[1].shapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="earb1" />}
+      {frondsBack[2] && <RigSvgLayer shapes={frondsBack[2].shapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="earb2" />}
+    </>
+  ) : (
+    <>
+      <RigSvgLayer
+        shapes={resolvedParts.earBackBaseShapes}
+        extraNode={resolvedParts.earBack.customNode}
+        palette={character.palette}
+        silhouette={silhouette}
+        uid={uid}
+        layerTag="earb"
+      />
+      {!silhouette && resolvedParts.earBackFrontShapes.length > 0 && (
+        <RigSvgLayer shapes={resolvedParts.earBackFrontShapes} palette={character.palette} silhouette={false} uid={uid} layerTag="earbi" />
+      )}
+    </>
+  );
+
+  const earFrontLayer = hasFronds && frondsFront ? (
+    <>
+      {frondsFront[0] && <RigSvgLayer shapes={frondsFront[0].shapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="earf0" />}
+      {frondsFront[1] && <RigSvgLayer shapes={frondsFront[1].shapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="earf1" />}
+      {frondsFront[2] && <RigSvgLayer shapes={frondsFront[2].shapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="earf2" />}
+    </>
+  ) : (
+    <>
+      <RigSvgLayer
+        shapes={resolvedParts.earFrontBaseShapes}
+        extraNode={resolvedParts.earFront.customNode}
+        palette={character.palette}
+        silhouette={silhouette}
+        uid={uid}
+        layerTag="earf"
+      />
+      {!silhouette && resolvedParts.earFrontFrontShapes.length > 0 && (
+        <RigSvgLayer shapes={resolvedParts.earFrontFrontShapes} palette={character.palette} silhouette={false} uid={uid} layerTag="earfi" />
+      )}
+    </>
+  );
+
+  const hatBackLayer =
+    resolvedParts.hatBackShapes.length > 0 ? (
+      <RigSvgLayer shapes={resolvedParts.hatBackShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="hatb" />
+    ) : null;
+
+  const hatFrontLayer =
+    resolvedParts.hatFrontShapes.length > 0 || resolvedParts.hatAnimatedShapes.length > 0 ? (
+      <>
+        {resolvedParts.hatFrontShapes.length > 0 && (
+          <RigSvgLayer shapes={resolvedParts.hatFrontShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="hatf" />
+        )}
+        {resolvedParts.hatAnimatedShapes.length > 0 && (
+          <RigSvgLayer shapes={resolvedParts.hatAnimatedShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="hata" />
+        )}
+      </>
+    ) : null;
+
+  const UpperBodyWrapper = hipsAnimatedStyle ? Animated.View : View;
+  const upperBodyStyle = hipsAnimatedStyle
+    ? [StyleSheet.absoluteFill, hipsAnimatedStyle]
+    : StyleSheet.absoluteFill;
+
+  return (
+    <View
+      testID={testID}
+      style={[
+        styles.root,
+        { width: size, height: size },
+        closeup === 'face' && styles.clipFace,
+      ]}
+      pointerEvents="none"
+    >
+      {showShadow && closeup === 'full' && !silhouette && (
+        shadowAnimatedStyle ? (
+          <Animated.View style={[StyleSheet.absoluteFill, shadowAnimatedStyle]}>
+            <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
+              <Ellipse cx={50} cy={91.5} rx={32} ry={5.8} fill={MOCHI_GROUND_SHADOW} opacity={1} />
+            </Svg>
+          </Animated.View>
+        ) : (
+          <View style={[StyleSheet.absoluteFill, { opacity: 0.62 }]}>
+            <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
+              <Ellipse cx={50} cy={91.5} rx={32} ry={5.8} fill={MOCHI_GROUND_SHADOW} opacity={1} />
+            </Svg>
+          </View>
+        )
+      )}
+
+      <View style={[StyleSheet.absoluteFill, stageTransform, promoteOuterLayer && WEB_WILL_CHANGE]}>
+        {/* A. Back Cape + Tail */}
+        <UpperBodyWrapper style={upperBodyStyle}>
+          {resolvedParts.capeBackShapes.length > 0 && (
+            <RigSvgLayer shapes={resolvedParts.capeBackShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="cape" />
+          )}
+          <RigSvgLayer
+            shapes={resolvedParts.tail.shapes}
+            extraNode={resolvedParts.tail.customNode}
+            palette={character.palette}
+            silhouette={silhouette}
+            uid={uid}
+            layerTag="tail"
+          />
+        </UpperBodyWrapper>
+
+        {/* B1. Pass 1 Leg Outlines */}
+        <RigSvgLayer
+          shapes={resolvedParts.legBack.shapes}
+          extraNode={liveArmSpec ? undefined : resolvedParts.legBack.customNode}
+          palette={character.palette}
+          silhouette={silhouette}
+          uid={uid}
+          layerTag={liveArmSpec ? 'legbi' : 'legb'}
+          renderMode={liveArmSpec ? 'ink' : 'all'}
+          inkExpandWidth={3.6}
+        />
+        <RigSvgLayer
+          shapes={resolvedParts.legFront.shapes}
+          extraNode={liveArmSpec ? undefined : resolvedParts.legFront.customNode}
+          palette={character.palette}
+          silhouette={silhouette}
+          uid={uid}
+          layerTag={liveArmSpec ? 'legfi' : 'legf'}
+          renderMode={liveArmSpec ? 'ink' : 'all'}
+          inkExpandWidth={3.6}
+        />
+
+        {/* C1. Pass 1 + Pass 2 Torso Base */}
+        <UpperBodyWrapper style={upperBodyStyle}>
+          {liveArmSpec && (
+            <>
+              <LiveArmLayer side={-1} spec={liveArmSpec} palette={character.palette} silhouette={silhouette} uid={uid} staticArmBuf={staticArmBuf} pass="under" />
+              <LiveArmLayer side={1} spec={liveArmSpec} palette={character.palette} silhouette={silhouette} uid={uid} staticArmBuf={staticArmBuf} pass="under" suppressFingers={hasPropEquipped} />
+            </>
+          )}
+          <RigSvgLayer
+            shapes={resolvedParts.torsoBaseShapes}
+            extraNode={liveArmSpec ? undefined : resolvedParts.torsoExtra}
+            palette={character.palette}
+            silhouette={silhouette}
+            uid={uid}
+            layerTag={liveArmSpec ? 'torsoi' : 'torso'}
+            renderMode={liveArmSpec ? 'ink' : 'all'}
+            inkExpandWidth={4.1}
+          />
+          {liveArmSpec && (
+            <>
+              <RigSvgLayer
+                shapes={resolvedParts.torsoBaseShapes}
+                extraNode={resolvedParts.torsoExtra}
+                palette={character.palette}
+                silhouette={silhouette}
+                uid={uid}
+                layerTag="torsof"
+                renderMode="bodyFill"
+              />
+              {(liveArmSpec.restBaseDeg ?? -14) >= 20 && (
+                <>
+                  <LiveArmLayer side={-1} spec={liveArmSpec} palette={character.palette} silhouette={silhouette} uid={uid} staticArmBuf={staticArmBuf} pass="fill" />
+                  <LiveArmLayer side={1} spec={liveArmSpec} palette={character.palette} silhouette={silhouette} uid={uid} staticArmBuf={staticArmBuf} pass="fill" suppressFingers={hasPropEquipped} />
+                </>
+              )}
+              <RigSvgLayer
+                shapes={resolvedParts.torsoBaseShapes}
+                palette={character.palette}
+                silhouette={silhouette}
+                uid={uid}
+                layerTag="torsoff"
+                renderMode="frontFill"
+              />
+            </>
+          )}
+        </UpperBodyWrapper>
+
+        {/* B2. Pass 2 Leg Fills */}
+        {liveArmSpec && !silhouette && (
+          <>
+            <RigSvgLayer shapes={resolvedParts.legBack.shapes} extraNode={resolvedParts.legBack.customNode} palette={character.palette} silhouette={false} uid={uid} layerTag="legbf" renderMode="bodyFill" />
+            <RigSvgLayer shapes={resolvedParts.legBack.shapes} palette={character.palette} silhouette={false} uid={uid} layerTag="legbff" renderMode="frontFill" />
+            <RigSvgLayer shapes={resolvedParts.legFront.shapes} extraNode={resolvedParts.legFront.customNode} palette={character.palette} silhouette={false} uid={uid} layerTag="legff" renderMode="bodyFill" />
+            <RigSvgLayer shapes={resolvedParts.legFront.shapes} palette={character.palette} silhouette={false} uid={uid} layerTag="legfff" renderMode="frontFill" />
+          </>
+        )}
+
+        {/* C2. Outfit -> Arms -> Neck -> Head -> Props */}
+        <UpperBodyWrapper style={upperBodyStyle}>
+          {resolvedParts.outfitTorsoShapes.length > 0 && (
+            <RigSvgLayer shapes={resolvedParts.outfitTorsoShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="outfit" />
+          )}
+          {liveArmSpec && (liveArmSpec.restBaseDeg ?? -14) < 20 && (
+            <>
+              <LiveArmLayer side={-1} spec={liveArmSpec} palette={character.palette} silhouette={silhouette} uid={uid} staticArmBuf={staticArmBuf} pass="fill" />
+              <LiveArmLayer side={1} spec={liveArmSpec} palette={character.palette} silhouette={silhouette} uid={uid} staticArmBuf={staticArmBuf} pass="fill" suppressFingers={hasPropEquipped} />
+              <LiveArmLayer side={-1} spec={liveArmSpec} palette={character.palette} silhouette={silhouette} uid={uid} staticArmBuf={staticArmBuf} pass="detail" />
+              <LiveArmLayer side={1} spec={liveArmSpec} palette={character.palette} silhouette={silhouette} uid={uid} staticArmBuf={staticArmBuf} pass="detail" suppressFingers={hasPropEquipped} />
+            </>
+          )}
+          {resolvedParts.outfitNeckShapes.length > 0 && (
+            <RigSvgLayer shapes={resolvedParts.outfitNeckShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="outfitn" />
+          )}
+          {resolvedParts.neckOverlayShapes.length > 0 && (
+            <RigSvgLayer shapes={resolvedParts.neckOverlayShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="neck" />
+          )}
+
+          {/* Front-Facing Head */}
+          {earMode === 'behind' && earBackLayer}
+          {earMode === 'behind' && earFrontLayer}
+          {hatBackLayer}
+          {earMode !== 'behind' && earBackLayer}
+          {earMode === 'between' && earFrontLayer}
+
+          <RigSvgLayer
+            shapes={resolvedParts.headShapes}
+            extraNode={resolvedParts.headExtra}
+            palette={character.palette}
+            silhouette={silhouette}
+            uid={uid}
+            layerTag="head"
+            renderMode={silhouette ? 'all' : 'fill'}
+          />
+          {!silhouette && resolvedParts.headFacePlaneShapes.length > 0 && (
+            <RigSvgLayer shapes={resolvedParts.headFacePlaneShapes} palette={character.palette} silhouette={false} uid={uid} layerTag="headfp" />
+          )}
+          {!silhouette && (
+            <FaceRig
+              emotion={resolvedEmotion}
+              eyeStyle={resolvedEyeStyle}
+              cheekStyle={character.cheekStyle ?? 'oval'}
+              sockets={sockets}
+              palette={character.palette}
+              staticMode
+              unit={unit}
+              hasArticulatedBeak={hasArticulatedBeak}
+              hasEyewear={resolvedParts.eyewearShapes.length > 0}
+              hasOpaqueEyewear={resolvedParts.hasOpaqueEyewear}
+              blinkStageOverride={blinkStageOverride}
+              compact={isCompact}
+              silhouette={silhouette}
+            />
+          )}
+          {!silhouette && (
+            <RigSvgLayer shapes={resolvedParts.headShapes} palette={character.palette} silhouette={false} uid={uid} layerTag="headk" renderMode="strokeOnly" />
+          )}
+          {resolvedParts.headHideRightShapes.length > 0 && (
+            <RigSvgLayer shapes={resolvedParts.headHideRightShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="whkl" />
+          )}
+          {resolvedParts.headHideLeftShapes.length > 0 && (
+            <RigSvgLayer shapes={resolvedParts.headHideLeftShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="whkr" />
+          )}
+          {(resolvedParts.snoutOverlay.shapes.length > 0 || resolvedParts.snoutOverlay.customNode) && (
+            <RigSvgLayer shapes={resolvedParts.snoutOverlay.shapes} extraNode={resolvedParts.snoutOverlay.customNode} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="snout" />
+          )}
+          {hasArticulatedBeak && (
+            <>
+              {resolvedParts.beakLower.shapes.length > 0 && (
+                <RigSvgLayer shapes={resolvedParts.beakLower.shapes} extraNode={resolvedParts.beakLower.customNode} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="beakl" />
+              )}
+              {resolvedParts.beakUpper.shapes.length > 0 && (
+                <RigSvgLayer shapes={resolvedParts.beakUpper.shapes} extraNode={resolvedParts.beakUpper.customNode} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="beaku" />
+              )}
+            </>
+          )}
+          {resolvedParts.eyewearShapes.length > 0 && (
+            <RigSvgLayer shapes={resolvedParts.eyewearShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="eye" />
+          )}
+          {hatFrontLayer}
+          {earMode === 'front' && earFrontLayer}
+
+          {/* Outfit Sleeves / Props / Legacy 2-Segment Arms */}
+          {liveArmSpec ? (
+            <>
+              {resolvedParts.outfitArmBackShapes.length > 0 && (
+                <RigSvgLayer shapes={resolvedParts.outfitArmBackShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="oarmb" />
+              )}
+              {resolvedParts.outfitArmFrontShapes.length > 0 && (
+                <RigSvgLayer shapes={resolvedParts.outfitArmFrontShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="oarmf" />
+              )}
+              {resolvedParts.propShapes.length > 0 && (
+                <View style={[StyleSheet.absoluteFill, staticPropStyle]} pointerEvents="none">
+                  <RigSvgLayer shapes={resolvedParts.propShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="prop" />
+                </View>
+              )}
+            </>
+          ) : (
+            <>
+              <RigSvgLayer shapes={resolvedParts.armBackShapes} extraNode={resolvedParts.armBackExtra} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="armb" />
+              {(resolvedParts.forearmBack.shapes.length > 0 || resolvedParts.forearmBack.customNode) && (
+                <RigSvgLayer shapes={resolvedParts.forearmBack.shapes} extraNode={resolvedParts.forearmBack.customNode} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="foreb" />
+              )}
+              <RigSvgLayer shapes={resolvedParts.armFrontShapes} extraNode={resolvedParts.armFrontExtra} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="armf" />
+              {(resolvedParts.forearmFront.shapes.length > 0 || resolvedParts.forearmFront.customNode) && (
+                <RigSvgLayer shapes={resolvedParts.forearmFront.shapes} extraNode={resolvedParts.forearmFront.customNode} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="foref" />
+              )}
+              {resolvedParts.propShapes.length > 0 && (
+                <RigSvgLayer shapes={resolvedParts.propShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="prop" />
+              )}
+            </>
+          )}
+        </UpperBodyWrapper>
+      </View>
+    </View>
+  );
+});
+
+/** Zero-hook static portrait fast path: 0 Reanimated shared values, 0 animated styles, 0 frame callbacks, 0 `willChange`. */
+const StaticSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
+  function StaticSkeletalRigRenderer({
+    character,
+    equipped,
+    colorOverrides,
+    eyeStyle = 'default',
+    size = 96,
+    emotion: explicitEmotion = null,
+    mood = 'idle',
+    healthState = 'pristine',
+    streak = 0,
+    closeup = 'full',
+    silhouette = false,
+    showShadow = false,
+    blinkStageOverride,
+    testID,
+  }) {
+    return (
+      <StaticRigLayers
+        character={character}
+        equipped={equipped}
+        colorOverrides={colorOverrides}
+        eyeStyle={eyeStyle}
+        size={size}
+        explicitEmotion={explicitEmotion}
+        mood={mood}
+        healthState={healthState}
+        streak={streak}
+        closeup={closeup}
+        silhouette={silhouette}
+        showShadow={showShadow}
+        blinkStageOverride={blinkStageOverride}
+        testID={testID}
+      />
+    );
+  }
+);
+
+/**
+ * 1-shared-value GPU-only breathing fast path for `lightweight && animate`:
+ * allocates ONLY 1 `useSharedValue` (`lightweightBreath`) + 0 frame callbacks,
+ * gated strictly on `useAppActive() && !useReducedMotion() && !quiet` with `cancelAnimation` cleanup.
+ */
+const LightweightSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
+  function LightweightSkeletalRigRenderer({
+    character,
+    equipped,
+    colorOverrides,
+    eyeStyle = 'default',
+    size = 96,
+    emotion: explicitEmotion = null,
+    mood = 'idle',
+    healthState = 'pristine',
+    streak = 0,
+    animate = true,
+    quiet = false,
+    closeup = 'full',
+    silhouette = false,
+    showShadow = false,
+    blinkStageOverride,
+    timeScale = 1,
+    testID,
+  }) {
+    const appActive = useAppActive();
+    const reducedMotion = useReducedMotion();
+    const unit = size / 100;
+    const safeTimeScale = Math.max(0.1, Math.min(2.0, Number.isFinite(timeScale) ? timeScale : 1));
+    const pivots = useMemo(() => resolveBonePivots(character), [character]);
+    const shouldLightweightBreathe = animate && !reducedMotion && appActive && !quiet;
+
+    const lightweightBreath = useSharedValue(0);
+    useEffect(() => {
+      if (!shouldLightweightBreathe) {
+        cancelAnimation(lightweightBreath);
+        lightweightBreath.value = 0;
+        return;
+      }
+      const halfMs = Math.max(360, Math.round(character.motion.breathCycleMs / (2 * safeTimeScale)));
+      const phaseOffset = (seedFromKey(character.id) % 100) * 14;
+      lightweightBreath.value = 0;
+      lightweightBreath.value = withDelay(
+        phaseOffset,
+        withRepeat(withTiming(1, { duration: halfMs, easing: EASE.drift }), -1, true)
+      );
+      return () => {
+        cancelAnimation(lightweightBreath);
+      };
+    }, [shouldLightweightBreathe, character.id, character.motion.breathCycleMs, safeTimeScale, lightweightBreath]);
+
+    const lightweightBreathAmp = Math.min(IDLE_LOOP.creatureBreathMax, character.motion.breathIntensity);
+    const lightweightFootAnchorY = (pivots.hips.y - 50) * unit;
+    const lightweightHipsStyle = useAnimatedStyle(() => {
+      if (!shouldLightweightBreathe) {
+        return { transform: [{ scaleX: 1 }, { scaleY: 1 }] };
+      }
+      const sy = 1 + lightweightBreath.value * lightweightBreathAmp;
+      const sx = 1 / sy;
+      return {
+        transform: [
+          { translateY: lightweightFootAnchorY },
+          { scaleX: sx },
+          { scaleY: sy },
+          { translateY: -lightweightFootAnchorY },
+        ],
+      };
+    });
+
+    const shadowAnchorY = (91.5 - 50) * unit;
+    const shadowStyle = useAnimatedStyle(() => {
+      const sy = shouldLightweightBreathe ? 1 + lightweightBreath.value * lightweightBreathAmp : 1;
+      const sx = 1 / sy;
+      return {
+        opacity: 0.62,
+        transform: [
+          { translateY: shadowAnchorY },
+          { scaleX: sx },
+          { scaleY: 1 },
+          { translateY: -shadowAnchorY },
+        ],
+      };
+    });
+
+    return (
+      <StaticRigLayers
+        character={character}
+        equipped={equipped}
+        colorOverrides={colorOverrides}
+        eyeStyle={eyeStyle}
+        size={size}
+        explicitEmotion={explicitEmotion}
+        mood={mood}
+        healthState={healthState}
+        streak={streak}
+        closeup={closeup}
+        silhouette={silhouette}
+        showShadow={showShadow}
+        blinkStageOverride={blinkStageOverride}
+        testID={testID}
+        hipsAnimatedStyle={lightweightHipsStyle}
+        shadowAnimatedStyle={showShadow ? shadowStyle : undefined}
+        promoteOuterLayer={shouldLightweightBreathe}
+      />
+    );
+  }
+);
+
+const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
+  function AnimatedSkeletalRigRenderer({
     character,
     equipped,
     colorOverrides,
@@ -1116,7 +1942,6 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const speciesCode = SPECIES_CODE[character.id] ?? 0;
 
     const hatItem = equipped?.hat ?? null;
-    const eyewearItem = equipped?.eyewear ?? null;
     const neckItem = equipped?.neck ?? null;
     const outfitItem = equipped?.outfit ?? null;
     const capeItem = equipped?.cape ?? null;
@@ -4508,214 +5333,24 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
     const hasArticulatedBeak = Boolean(character.parts.beakUpper || character.parts.beakLower);
 
-    const resolvedParts = useMemo(() => {
-      const charId = character.id;
-      const tail = resolvePartContent(character.parts.tail, partCtx);
-      const tailBack = resolvePartContent(character.parts.tailBack ?? character.parts.tail, partCtx);
-      const tailBackCenter = resolvePartContent(character.parts.tailBackCenter, partCtx);
-      const legBack = resolvePartContent(character.parts.legBack, partCtx);
-      const legFront = resolvePartContent(character.parts.legFront, partCtx);
-      const torsoBase = resolvePartContent(character.parts.torsoBase, partCtx);
-      const armBack = resolvePartContent(character.parts.armBack, partCtx);
-      const armFront = resolvePartContent(character.parts.armFront, partCtx);
+    const resolvedParts = useMemo(
+      () => resolveRigParts(character, equipped, colorOverrides, partCtx, effectivePawL, effectivePawR),
+      [character, equipped, colorOverrides, partCtx, effectivePawL, effectivePawR]
+    );
 
-      // Klei discrete gesture paw override replaces forearmBack/forearmFront when non-'rest'
-      const chosenForearmBack =
-        effectivePawL !== 'rest' && character.parts.pawGesturesBack?.[effectivePawL]
-          ? character.parts.pawGesturesBack[effectivePawL]
-          : character.parts.forearmBack;
-      const chosenForearmFront =
-        effectivePawR !== 'rest' && character.parts.pawGesturesFront?.[effectivePawR]
-          ? character.parts.pawGesturesFront[effectivePawR]
-          : character.parts.forearmFront;
-      const forearmBack = resolvePartContent(chosenForearmBack, partCtx);
-      const forearmFront = resolvePartContent(chosenForearmFront, partCtx);
-
-      const head = resolvePartContent(character.parts.head, partCtx);
-      const headBack = resolvePartContent(character.parts.headBack ?? character.parts.head, partCtx);
-      const markings = resolvePartContent(character.parts.markings, partCtx);
-      const snout = resolvePartContent(character.parts.snoutOrBeak, partCtx);
-      const snoutOverlay = resolvePartContent(character.parts.snoutOverlay, partCtx);
-      const beakUpper = resolvePartContent(character.parts.beakUpper, partCtx);
-      const beakLower = resolvePartContent(character.parts.beakLower, partCtx);
-      const earBack = resolvePartContent(character.parts.earBack, partCtx);
-      const earFront = resolvePartContent(character.parts.earFront, partCtx);
-
-      const capeColors = capeItem ? getCosmeticColors(capeItem.defaultColors, colorOverrides?.cape) : null;
-      const outfitColors = outfitItem ? getCosmeticColors(outfitItem.defaultColors, colorOverrides?.outfit) : null;
-      const neckColors = neckItem ? getCosmeticColors(neckItem.defaultColors, colorOverrides?.neck) : null;
-      const hatColors = hatItem ? getCosmeticColors(hatItem.defaultColors, colorOverrides?.hat) : null;
-      const eyewearColors = eyewearItem ? getCosmeticColors(eyewearItem.defaultColors, colorOverrides?.eyewear) : null;
-      const propColors = propItem ? getCosmeticColors(propItem.defaultColors, colorOverrides?.prop) : null;
-
-      const capeBackShapes = capeItem?.renderBack && capeColors ? capeItem.renderBack(sockets, capeColors, charId) : [];
-      const capeFrontShapes = capeItem?.renderFront && capeColors ? capeItem.renderFront(sockets, capeColors, charId) : [];
-      const neckBackShapes = neckItem?.renderBack && neckColors ? neckItem.renderBack(sockets, neckColors, charId) : [];
-      const neckFrontShapes = neckItem?.renderFront && neckColors ? neckItem.renderFront(sockets, neckColors, charId) : [];
-
-      const outfitTorsoShapes =
-        outfitItem?.outfitLayers?.torso && outfitColors
-          ? outfitItem.outfitLayers.torso(sockets, outfitColors, charId)
-          : outfitItem?.renderFront && outfitColors
-            ? outfitItem.renderFront(sockets, outfitColors, charId)
-            : [];
-      const outfitNeckShapes =
-        outfitItem?.outfitLayers?.neck && outfitColors
-          ? outfitItem.outfitLayers.neck(sockets, outfitColors, charId)
-          : [];
-      const outfitArmBackShapes =
-        outfitItem?.outfitLayers?.armBack && outfitColors
-          ? outfitItem.outfitLayers.armBack(sockets, outfitColors, charId)
-          : [];
-      const outfitArmFrontShapes =
-        outfitItem?.outfitLayers?.armFront && outfitColors
-          ? outfitItem.outfitLayers.armFront(sockets, outfitColors, charId)
-          : [];
-
-      const hatBackShapes = hatItem?.renderBack && hatColors ? hatItem.renderBack(sockets, hatColors, charId) : [];
-      const hatFrontShapes = hatItem?.renderFront && hatColors ? hatItem.renderFront(sockets, hatColors, charId) : [];
-      const hatAnimatedShapes =
-        hatItem?.renderAnimated && hatColors ? hatItem.renderAnimated(sockets, hatColors, charId) : [];
-
-      const eyewearShapes =
-        eyewearItem?.renderFront && eyewearColors ? eyewearItem.renderFront(sockets, eyewearColors, charId) : [];
-      const eyewearAnimatedShapes =
-        eyewearItem?.renderAnimated && eyewearColors
-          ? eyewearItem.renderAnimated(sockets, eyewearColors, charId)
-          : [];
-
-      const propBackShapes = propItem?.renderBack && propColors ? propItem.renderBack(sockets, propColors, charId) : [];
-      const propFrontShapes = propItem?.renderFront && propColors ? propItem.renderFront(sockets, propColors, charId) : [];
-
-      const hasOpaqueEyewear =
-        eyewearItem?.id === 'cool_shades' ||
-        eyewearItem?.id === 'sunbeam_shades' ||
-        eyewearItem?.id === 'starburst_shades' ||
-        eyewearItem?.id === 'pixel_shades' ||
-        eyewearItem?.id === 'cyber_visor';
-
-      const allHeadShapes = [...head.shapes, ...markings.shapes, ...snout.shapes];
-      const headShapes = allHeadShapes.filter(
-        (s) => !('hideOnYawSide' in s && s.hideOnYawSide) && !('facePlane' in s && s.facePlane)
-      );
-      const headFacePlaneShapes = allHeadShapes.filter((s) => 'facePlane' in s && s.facePlane);
-      const headHideRightShapes = allHeadShapes.filter(
-        (s) => 'hideOnYawSide' in s && s.hideOnYawSide === 'right'
-      );
-      const headHideLeftShapes = allHeadShapes.filter(
-        (s) => 'hideOnYawSide' in s && s.hideOnYawSide === 'left'
-      );
-      const earBackBaseShapes = earBack.shapes.filter((s) => !('frontOnly' in s && s.frontOnly));
-      const earBackFrontShapes = earBack.shapes.filter((s) => 'frontOnly' in s && s.frontOnly);
-      const earFrontBaseShapes = earFront.shapes.filter((s) => !('frontOnly' in s && s.frontOnly));
-      const earFrontFrontShapes = earFront.shapes.filter((s) => 'frontOnly' in s && s.frontOnly);
-
-      return {
-        tail,
-        tailBack,
-        tailBackCenter,
-        legBack,
-        legFront,
-        torsoBaseShapes: torsoBase.shapes,
-        outfitTorsoShapes,
-        outfitNeckShapes,
-        torsoExtra: torsoBase.customNode,
-        neckOverlayShapes: [...capeFrontShapes, ...neckFrontShapes],
-        armBackShapes: [...armBack.shapes, ...outfitArmBackShapes],
-        outfitArmBackShapes,
-        armBackExtra: armBack.customNode,
-        forearmBack,
-        armFrontShapes: [...armFront.shapes, ...outfitArmFrontShapes],
-        outfitArmFrontShapes,
-        armFrontExtra: armFront.customNode,
-        forearmFront,
-        headShapes,
-        headFacePlaneShapes,
-        headHideRightShapes,
-        headHideLeftShapes,
-        headExtra: (
-          <>
-            {head.customNode}
-            {markings.customNode}
-            {snout.customNode}
-          </>
-        ),
-        headBack,
-        snoutOverlay,
-        beakUpper,
-        beakLower,
-        earBack,
-        earBackBaseShapes,
-        earBackFrontShapes,
-        earFront,
-        earFrontBaseShapes,
-        earFrontFrontShapes,
-        capeBackShapes: [...capeBackShapes, ...neckBackShapes],
-        hatBackShapes,
-        hatFrontShapes,
-        hatAnimatedShapes,
-        eyewearShapes,
-        eyewearAnimatedShapes,
-        hasOpaqueEyewear,
-        propShapes: [...propBackShapes, ...propFrontShapes],
-      };
-    }, [
-      character.id,
-      character.parts,
-      partCtx,
-      sockets,
-      effectivePawL,
-      effectivePawR,
-      capeItem,
-      outfitItem,
-      neckItem,
-      hatItem,
-      eyewearItem,
-      propItem,
-      colorOverrides,
-    ]);
-
-    const stageTransform = useMemo<ViewStyle>(() => {
-      const hasScale =
-        Math.abs(character.bodyScale.x - 1) > 0.005 ||
-        Math.abs(character.bodyScale.y - 1) > 0.005;
-      if (closeup === 'face') {
-        const { cx, cy, scale } = character.faceCrop;
-        const normCx = cx > 1 ? cx / 100 : cx;
-        const normCy = cy > 1 ? cy / 100 : cy;
-        const tx = (0.5 - normCx) * size * scale;
-        const ty = (0.5 - normCy) * size * scale;
-        return {
-          transform: hasScale
-            ? [
-                { translateX: tx },
-                { translateY: ty },
-                { scale },
-                { scaleX: character.bodyScale.x },
-                { scaleY: character.bodyScale.y },
-              ]
-            : [{ translateX: tx }, { translateY: ty }, { scale }],
-        };
-      }
-      if (hasScale) {
-        return {
-          transform: [
-            { scaleX: character.bodyScale.x },
-            { scaleY: character.bodyScale.y },
-          ],
-        };
-      }
-      return {};
-    }, [closeup, character.faceCrop, character.bodyScale, size]);
+    const stageTransform = useMemo<ViewStyle>(
+      () => computeStageTransform(character, closeup, size),
+      [character, closeup, size]
+    );
 
     const earMode = sockets.hat.earMode;
 
     const earBackLayer = (
-      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, earBackStyle]}>
+      <Animated.View style={[StyleSheet.absoluteFill, earBackStyle]}>
         {hasFronds && frondsBack ? (
           <>
             {frondsBack[0] && (
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondBack0Style]}>
+              <Animated.View style={[StyleSheet.absoluteFill, frondBack0Style]}>
                 <RigSvgLayer
                   shapes={frondsBack[0].shapes}
                   palette={character.palette}
@@ -4726,7 +5361,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               </Animated.View>
             )}
             {frondsBack[1] && (
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondBack1Style]}>
+              <Animated.View style={[StyleSheet.absoluteFill, frondBack1Style]}>
                 <RigSvgLayer
                   shapes={frondsBack[1].shapes}
                   palette={character.palette}
@@ -4737,7 +5372,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               </Animated.View>
             )}
             {frondsBack[2] && (
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondBack2Style]}>
+              <Animated.View style={[StyleSheet.absoluteFill, frondBack2Style]}>
                 <RigSvgLayer
                   shapes={frondsBack[2].shapes}
                   palette={character.palette}
@@ -4759,7 +5394,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               layerTag="earb"
             />
             {!silhouette && resolvedParts.earBackFrontShapes.length > 0 && (
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, earInnerVisStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, earInnerVisStyle]}>
                 <RigSvgLayer
                   shapes={resolvedParts.earBackFrontShapes}
                   palette={character.palette}
@@ -4775,11 +5410,11 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     );
 
     const earFrontLayer = (
-      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, earFrontStyle]}>
+      <Animated.View style={[StyleSheet.absoluteFill, earFrontStyle]}>
         {hasFronds && frondsFront ? (
           <>
             {frondsFront[0] && (
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondFront0Style]}>
+              <Animated.View style={[StyleSheet.absoluteFill, frondFront0Style]}>
                 <RigSvgLayer
                   shapes={frondsFront[0].shapes}
                   palette={character.palette}
@@ -4790,7 +5425,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               </Animated.View>
             )}
             {frondsFront[1] && (
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondFront1Style]}>
+              <Animated.View style={[StyleSheet.absoluteFill, frondFront1Style]}>
                 <RigSvgLayer
                   shapes={frondsFront[1].shapes}
                   palette={character.palette}
@@ -4801,7 +5436,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               </Animated.View>
             )}
             {frondsFront[2] && (
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, frondFront2Style]}>
+              <Animated.View style={[StyleSheet.absoluteFill, frondFront2Style]}>
                 <RigSvgLayer
                   shapes={frondsFront[2].shapes}
                   palette={character.palette}
@@ -4823,7 +5458,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               layerTag="earf"
             />
             {!silhouette && resolvedParts.earFrontFrontShapes.length > 0 && (
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, earInnerVisStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, earInnerVisStyle]}>
                 <RigSvgLayer
                   shapes={resolvedParts.earFrontFrontShapes}
                   palette={character.palette}
@@ -4840,7 +5475,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
     const hatBackLayer =
       resolvedParts.hatBackShapes.length > 0 ? (
-        <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, hatBackStyle]}>
+        <Animated.View style={[StyleSheet.absoluteFill, hatBackStyle]}>
           <RigSvgLayer
             shapes={resolvedParts.hatBackShapes}
             palette={character.palette}
@@ -4853,7 +5488,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
     const hatFrontLayer =
       resolvedParts.hatFrontShapes.length > 0 || resolvedParts.hatAnimatedShapes.length > 0 ? (
-        <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, hatFrontStyle]}>
+        <Animated.View style={[StyleSheet.absoluteFill, hatFrontStyle]}>
           {resolvedParts.hatFrontShapes.length > 0 && (
             <RigSvgLayer
               shapes={resolvedParts.hatFrontShapes}
@@ -4864,7 +5499,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             />
           )}
           {resolvedParts.hatAnimatedShapes.length > 0 && (
-            <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, hatAnimatedStyle]}>
+            <Animated.View style={[StyleSheet.absoluteFill, hatAnimatedStyle]}>
               <RigSvgLayer
                 shapes={resolvedParts.hatAnimatedShapes}
                 palette={character.palette}
@@ -4889,14 +5524,20 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       >
         {/* Dynamic warm muted storybook oval grounding shadow coupled inversely to live hips height & squash */}
         {showShadow && closeup === 'full' && !silhouette && (
-          <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, shadowStyle]}>
+          <Animated.View style={[StyleSheet.absoluteFill, shadowStyle]}>
             <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
               <Ellipse cx={50} cy={91.5} rx={32} ry={5.8} fill={MOCHI_GROUND_SHADOW} opacity={1} />
             </Svg>
           </Animated.View>
         )}
 
-        <View style={[StyleSheet.absoluteFill, stageTransform]}>
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            stageTransform,
+            (shouldRunLiveLoop || shouldLightweightBreathe) && WEB_WILL_CHANGE,
+          ]}
+        >
           {/* 0. GROUND DUST PUFFS (strictly BEHIND feet & tail -> ZERO ink bleaching!) */}
           <RigVfxLayer
             vfxBuf={vfxBuf}
@@ -4911,13 +5552,12 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
-              WEB_WILL_CHANGE,
               lightweight ? lightweightHipsStyle : hipsUpperStyle,
             ]}
           >
             {resolvedParts.capeBackShapes.length > 0 && (
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoBackMirrorStyle]}>
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, capeStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, torsoBackMirrorStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, capeStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.capeBackShapes}
                     palette={character.palette}
@@ -4929,8 +5569,8 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               </Animated.View>
             )}
 
-            <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoBackMirrorStyle]}>
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, tailStyle]}>
+            <Animated.View style={[StyleSheet.absoluteFill, torsoBackMirrorStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, tailStyle]}>
                 <RigSvgLayer
                   shapes={resolvedParts.tail.shapes}
                   extraNode={resolvedParts.tail.customNode}
@@ -4944,7 +5584,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           </Animated.View>
 
           {/* B1. PASS 1 (UNIFIED BODY SILHOUETTE INK): World-Space Leg Outlines */}
-          <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, legBackWorldStyle]}>
+          <Animated.View style={[StyleSheet.absoluteFill, legBackWorldStyle]}>
             <RigSvgLayer
               shapes={resolvedParts.legBack.shapes}
               extraNode={liveArmSpec ? undefined : resolvedParts.legBack.customNode}
@@ -4956,7 +5596,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               inkExpandWidth={3.6}
             />
           </Animated.View>
-          <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, legFrontWorldStyle]}>
+          <Animated.View style={[StyleSheet.absoluteFill, legFrontWorldStyle]}>
             <RigSvgLayer
               shapes={resolvedParts.legFront.shapes}
               extraNode={liveArmSpec ? undefined : resolvedParts.legFront.customNode}
@@ -4973,13 +5613,12 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
-              WEB_WILL_CHANGE,
               lightweight ? lightweightHipsStyle : hipsUpperStyle,
             ]}
           >
-            <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoStyle]}>
+            <Animated.View style={[StyleSheet.absoluteFill, torsoStyle]}>
               {liveArmSpec && (
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, bodyYawStyle]}>
                   <LiveArmLayer
                     side={-1}
                     spec={liveArmSpec}
@@ -5006,7 +5645,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                 </Animated.View>
               )}
 
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, bodyYawStyle]}>
                 <RigSvgLayer
                   shapes={resolvedParts.torsoBaseShapes}
                   extraNode={liveArmSpec ? undefined : resolvedParts.torsoExtra}
@@ -5020,7 +5659,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
               </Animated.View>
 
               {liveArmSpec && (
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, bodyYawStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.torsoBaseShapes}
                     extraNode={resolvedParts.torsoExtra}
@@ -5030,7 +5669,6 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     layerTag="torsof"
                     renderMode="bodyFill"
                   />
-                  {/* Outward-resting limbs (`restBaseDeg >= 20`, e.g. penguin flippers) weld into `bodyFill` strictly UNDER `frontFill` so buried shoulder roots NEVER slice across contrasting belly borders! */}
                   {(liveArmSpec.restBaseDeg ?? -14) >= 20 && (
                     <>
                       <LiveArmLayer
@@ -5058,8 +5696,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                       />
                     </>
                   )}
-                  {/* Front-only torso details (chest ruff / belly patch) foreshorten crisply in 3D with 100% opacity in lockstep with FaceRig! */}
-                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoFrontBeltStyle]}>
+                  <Animated.View style={[StyleSheet.absoluteFill, torsoFrontBeltStyle]}>
                     <RigSvgLayer
                       shapes={resolvedParts.torsoBaseShapes}
                       palette={character.palette}
@@ -5069,8 +5706,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                       renderMode="frontFill"
                     />
                   </Animated.View>
-                  {/* Back-only torso volume details (warm nape shadow & dorsal studio highlight) match front 3D plushness across 360° back view! */}
-                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoBackVisStyle]}>
+                  <Animated.View style={[StyleSheet.absoluteFill, torsoBackVisStyle]}>
                     <RigSvgLayer
                       shapes={resolvedParts.torsoBaseShapes}
                       palette={character.palette}
@@ -5085,10 +5721,10 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             </Animated.View>
           </Animated.View>
 
-          {/* B2. PASS 2 CONTINUED (UNIFIED BODY FILLS): World-Space Leg Fills (`bodyFill` always visible + `frontOnly` toes/pads + `backOnly` smooth heels in 360° back view!) */}
+          {/* B2. PASS 2 CONTINUED (UNIFIED BODY FILLS): World-Space Leg Fills */}
           {liveArmSpec && !silhouette && (
             <>
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, legBackWorldStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, legBackWorldStyle]}>
                 <RigSvgLayer
                   shapes={resolvedParts.legBack.shapes}
                   extraNode={resolvedParts.legBack.customNode}
@@ -5098,7 +5734,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   layerTag="legbf"
                   renderMode="bodyFill"
                 />
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoFrontVisStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, torsoFrontVisStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.legBack.shapes}
                     palette={character.palette}
@@ -5108,7 +5744,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     renderMode="frontFill"
                   />
                 </Animated.View>
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoBackVisStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, torsoBackVisStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.legBack.shapes}
                     palette={character.palette}
@@ -5119,7 +5755,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   />
                 </Animated.View>
               </Animated.View>
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, legFrontWorldStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, legFrontWorldStyle]}>
                 <RigSvgLayer
                   shapes={resolvedParts.legFront.shapes}
                   extraNode={resolvedParts.legFront.customNode}
@@ -5129,7 +5765,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   layerTag="legff"
                   renderMode="bodyFill"
                 />
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoFrontVisStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, torsoFrontVisStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.legFront.shapes}
                     palette={character.palette}
@@ -5139,7 +5775,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     renderMode="frontFill"
                   />
                 </Animated.View>
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoBackVisStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, torsoBackVisStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.legFront.shapes}
                     palette={character.palette}
@@ -5153,18 +5789,16 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             </>
           )}
 
-          {/* C2. OUTFIT -> PASS 2/3 ARMS -> BACK-VIEW TAIL (strictly ABOVE arms & torso in 180° back view!) -> NECK -> 2.5D HEAD -> PROPS */}
+          {/* C2. OUTFIT -> PASS 2/3 ARMS -> BACK-VIEW TAIL -> NECK -> 2.5D HEAD -> PROPS */}
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
-              WEB_WILL_CHANGE,
               lightweight ? lightweightHipsStyle : hipsUpperStyle,
             ]}
           >
-            <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, torsoStyle]}>
-              {/* Torso Outfit (Tailored open-armhole vest — renders CLEANLY UNDER arms so tucked paws NEVER amputate while carved armholes clear raised shoulders!) */}
+            <Animated.View style={[StyleSheet.absoluteFill, torsoStyle]}>
               {resolvedParts.outfitTorsoShapes.length > 0 && (
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, bodyYawStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.outfitTorsoShapes}
                     palette={character.palette}
@@ -5175,9 +5809,8 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                 </Animated.View>
               )}
 
-              {/* Pass 2 Arm Fills & Pass 3 Calligraphic Tapered Ribbons — locked inside `bodyYawStyle` matching `torsoBase` -> ZERO outer outline erasure! */}
               {liveArmSpec && (liveArmSpec.restBaseDeg ?? -14) < 20 && (
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, bodyYawStyle]}>
                   <LiveArmLayer
                     side={-1}
                     spec={liveArmSpec}
@@ -5227,8 +5860,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                 </Animated.View>
               )}
 
-              {/* C0. 2.5D Back-View Tail (z-sorted strictly IN FRONT OF back torso, outfit AND arms -> anatomically true 180° depth with ZERO arms slicing through tail!) */}
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, tailBackViewStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, tailBackViewStyle]}>
                 <RigSvgLayer
                   shapes={resolvedParts.tailBack.shapes}
                   extraNode={resolvedParts.tailBack.customNode}
@@ -5239,7 +5871,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                 />
               </Animated.View>
               {hasCustomTailBackCenter && (
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, tailBackCenterStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, tailBackCenterStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.tailBackCenter.shapes}
                     extraNode={resolvedParts.tailBackCenter.customNode}
@@ -5251,9 +5883,8 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                 </Animated.View>
               )}
 
-              {/* Foreground Outfit Shoulder Straps / Collar Trim (renders rigidly ABOVE arm roots & BELOW neckerchief -> ZERO vest strap clipping!) */}
               {resolvedParts.outfitNeckShapes.length > 0 && (
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, bodyYawStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.outfitNeckShapes}
                     palette={character.palette}
@@ -5264,10 +5895,9 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                 </Animated.View>
               )}
 
-              {/* C1. Dedicated Neck Slot (2.5D bodyYaw + 2nd-order spring lag, cleanly OVER outfit & UNDER chin!) */}
               {resolvedParts.neckOverlayShapes.length > 0 && (
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, neckStyle]}>
-                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, neckStyle]}>
+                  <Animated.View style={[StyleSheet.absoluteFill, bodyYawStyle]}>
                     <RigSvgLayer
                       shapes={resolvedParts.neckOverlayShapes}
                       palette={character.palette}
@@ -5279,16 +5909,14 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                 </Animated.View>
               )}
 
-              {/* C2. 2.5D VOLUMETRIC HEAD (front vs rear 360° swap, spherical parallax, FaceRig, 2-part beak, shades peek, spinning hat!) */}
-              <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, headStyle]}>
+              <Animated.View style={[StyleSheet.absoluteFill, headStyle]}>
                 {earMode === 'behind' && earBackLayer}
                 {earMode === 'behind' && earFrontLayer}
                 {hatBackLayer}
                 {earMode !== 'behind' && earBackLayer}
                 {earMode === 'between' && earFrontLayer}
 
-                {/* Rear-of-Head Silhouette (visible cleanly when |headYaw| > ~0.92 during 360° spins!) */}
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, headBackVisStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, headBackVisStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.headBack.shapes}
                     extraNode={resolvedParts.headBack.customNode}
@@ -5299,8 +5927,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   />
                 </Animated.View>
 
-                {/* Front Head Fill -> FaceRig -> Head Outline Stroke ON TOP (ZERO face/blush/brow bleed over head border!) */}
-                <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, headFrontVisStyle]}>
+                <Animated.View style={[StyleSheet.absoluteFill, headFrontVisStyle]}>
                   <RigSvgLayer
                     shapes={resolvedParts.headShapes}
                     extraNode={resolvedParts.headExtra}
@@ -5311,7 +5938,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     renderMode={silhouette ? 'all' : 'fill'}
                   />
                   {!silhouette && resolvedParts.headFacePlaneShapes.length > 0 && (
-                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, snoutParallaxStyle]}>
+                    <Animated.View style={[StyleSheet.absoluteFill, snoutParallaxStyle]}>
                       <RigSvgLayer
                         shapes={resolvedParts.headFacePlaneShapes}
                         palette={character.palette}
@@ -5351,7 +5978,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     />
                   )}
                   {resolvedParts.headHideRightShapes.length > 0 && (
-                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, whiskerHideRightVisStyle]}>
+                    <Animated.View style={[StyleSheet.absoluteFill, whiskerHideRightVisStyle]}>
                       <RigSvgLayer
                         shapes={resolvedParts.headHideRightShapes}
                         palette={character.palette}
@@ -5362,7 +5989,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     </Animated.View>
                   )}
                   {resolvedParts.headHideLeftShapes.length > 0 && (
-                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, whiskerHideLeftVisStyle]}>
+                    <Animated.View style={[StyleSheet.absoluteFill, whiskerHideLeftVisStyle]}>
                       <RigSvgLayer
                         shapes={resolvedParts.headHideLeftShapes}
                         palette={character.palette}
@@ -5374,10 +6001,9 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   )}
                 </Animated.View>
 
-                {/* Snout Overlay (at 1.28x closest-to-camera 2.5D depth!) */}
                 {(resolvedParts.snoutOverlay.shapes.length > 0 ||
                   resolvedParts.snoutOverlay.customNode) && (
-                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, snoutParallaxStyle]}>
+                  <Animated.View style={[StyleSheet.absoluteFill, snoutParallaxStyle]}>
                     <RigSvgLayer
                       shapes={resolvedParts.snoutOverlay.shapes}
                       extraNode={resolvedParts.snoutOverlay.customNode}
@@ -5389,11 +6015,10 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   </Animated.View>
                 )}
 
-                {/* Emperor Penguin Real 2-Part Articulated Opening Beak (lower jaw -> rose cavity -> upper beak!) */}
                 {hasArticulatedBeak && (
-                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, snoutParallaxStyle]}>
+                  <Animated.View style={[StyleSheet.absoluteFill, snoutParallaxStyle]}>
                     {!silhouette && (
-                      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, beakCavityStyle]}>
+                      <Animated.View style={[StyleSheet.absoluteFill, beakCavityStyle]}>
                         <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>
                           <Ellipse
                             cx={mouthSocket.x}
@@ -5409,7 +6034,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                       </Animated.View>
                     )}
                     {resolvedParts.beakLower.shapes.length > 0 && (
-                      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, beakLowerStyle]}>
+                      <Animated.View style={[StyleSheet.absoluteFill, beakLowerStyle]}>
                         <RigSvgLayer
                           shapes={resolvedParts.beakLower.shapes}
                           extraNode={resolvedParts.beakLower.customNode}
@@ -5421,7 +6046,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                       </Animated.View>
                     )}
                     {resolvedParts.beakUpper.shapes.length > 0 && (
-                      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, beakUpperStyle]}>
+                      <Animated.View style={[StyleSheet.absoluteFill, beakUpperStyle]}>
                         <RigSvgLayer
                           shapes={resolvedParts.beakUpper.shapes}
                           extraNode={resolvedParts.beakUpper.customNode}
@@ -5435,9 +6060,8 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   </Animated.View>
                 )}
 
-                {/* Parametric Eyewear (1.32x 2.5D depth + nose-peek bounce + translucent sweeping lens glint!) */}
                 {resolvedParts.eyewearShapes.length > 0 && (
-                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, eyewearParallaxStyle]}>
+                  <Animated.View style={[StyleSheet.absoluteFill, eyewearParallaxStyle]}>
                     <RigSvgLayer
                       shapes={resolvedParts.eyewearShapes}
                       palette={character.palette}
@@ -5446,7 +6070,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                       layerTag="eye"
                     />
                     {!silhouette && resolvedParts.eyewearAnimatedShapes.length > 0 && (
-                      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, lensGlintStyle]}>
+                      <Animated.View style={[StyleSheet.absoluteFill, lensGlintStyle]}>
                         <RigSvgLayer
                           shapes={resolvedParts.eyewearAnimatedShapes}
                           palette={character.palette}
@@ -5459,18 +6083,14 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   </Animated.View>
                 )}
 
-                {/* Hat Front Layer + Live Spinning Propeller Blades */}
                 {hatFrontLayer}
-
-                {/* Front ear over hat edge when earMode === 'front' */}
                 {earMode === 'front' && earFrontLayer}
               </Animated.View>
 
-              {/* C3 & C4. LiveArm Outfit Sleeves & Props (live arms themselves rendered in unified 3-pass torso stack above!) */}
               {liveArmSpec ? (
                 <>
                   {resolvedParts.outfitArmBackShapes.length > 0 && (
-                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, armBackStyle]}>
+                    <Animated.View style={[StyleSheet.absoluteFill, armBackStyle]}>
                       <RigSvgLayer
                         shapes={resolvedParts.outfitArmBackShapes}
                         palette={character.palette}
@@ -5481,7 +6101,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     </Animated.View>
                   )}
                   {resolvedParts.outfitArmFrontShapes.length > 0 && (
-                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, armFrontStyle]}>
+                    <Animated.View style={[StyleSheet.absoluteFill, armFrontStyle]}>
                       <RigSvgLayer
                         shapes={resolvedParts.outfitArmFrontShapes}
                         palette={character.palette}
@@ -5492,8 +6112,8 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     </Animated.View>
                   )}
                   {resolvedParts.propShapes.length > 0 && (
-                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, bodyYawStyle]}>
-                      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, livePropStyle]}>
+                    <Animated.View style={[StyleSheet.absoluteFill, bodyYawStyle]}>
+                      <Animated.View style={[StyleSheet.absoluteFill, livePropStyle]}>
                         <RigSvgLayer
                           shapes={resolvedParts.propShapes}
                           palette={character.palette}
@@ -5507,8 +6127,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                 </>
               ) : (
                 <>
-                  {/* Legacy 2-Segment Arm Fallback for characters not yet migrated to LiveArmLayer */}
-                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, armBackStyle]}>
+                  <Animated.View style={[StyleSheet.absoluteFill, armBackStyle]}>
                     <RigSvgLayer
                       shapes={resolvedParts.armBackShapes}
                       extraNode={resolvedParts.armBackExtra}
@@ -5518,7 +6137,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                       layerTag="armb"
                     />
                     {(resolvedParts.forearmBack.shapes.length > 0 || resolvedParts.forearmBack.customNode) && (
-                      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, forearmBackStyle]}>
+                      <Animated.View style={[StyleSheet.absoluteFill, forearmBackStyle]}>
                         <RigSvgLayer
                           shapes={resolvedParts.forearmBack.shapes}
                           extraNode={resolvedParts.forearmBack.customNode}
@@ -5531,7 +6150,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     )}
                   </Animated.View>
 
-                  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, armFrontStyle]}>
+                  <Animated.View style={[StyleSheet.absoluteFill, armFrontStyle]}>
                     <RigSvgLayer
                       shapes={resolvedParts.armFrontShapes}
                       extraNode={resolvedParts.armFrontExtra}
@@ -5540,7 +6159,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                       uid={uid}
                       layerTag="armf"
                     />
-                    <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, forearmFrontStyle]}>
+                    <Animated.View style={[StyleSheet.absoluteFill, forearmFrontStyle]}>
                       {(resolvedParts.forearmFront.shapes.length > 0 || resolvedParts.forearmFront.customNode) && (
                         <RigSvgLayer
                           shapes={resolvedParts.forearmFront.shapes}
@@ -5552,7 +6171,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                         />
                       )}
                       {resolvedParts.propShapes.length > 0 && (
-                        <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, propStyle]}>
+                        <Animated.View style={[StyleSheet.absoluteFill, propStyle]}>
                           <RigSvgLayer
                             shapes={resolvedParts.propShapes}
                             palette={character.palette}
@@ -5569,7 +6188,7 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
             </Animated.View>
           </Animated.View>
 
-          {/* D. AIR MOTION VFX LAYER (Smears, music notes, sparkles, sweat, parry flash, hearts, bubbles) */}
+          {/* D. AIR MOTION VFX LAYER */}
           <RigVfxLayer
             vfxBuf={vfxBuf}
             frameTick={frameTick}
@@ -5581,6 +6200,25 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         </View>
       </View>
     );
+  }
+);
+
+export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
+  function SkeletalRigRenderer(props) {
+    const animate = props.animate ?? true;
+    const lightweight = props.lightweight ?? false;
+    const hasDynamicCue =
+      props.reaction != null ||
+      props.emote != null ||
+      props.scrubEmoteProgress !== undefined;
+
+    if (!animate && !hasDynamicCue) {
+      return <StaticSkeletalRigRenderer {...props} />;
+    }
+    if (lightweight && !hasDynamicCue) {
+      return <LightweightSkeletalRigRenderer {...props} />;
+    }
+    return <AnimatedSkeletalRigRenderer {...props} />;
   }
 );
 

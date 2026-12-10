@@ -100,6 +100,7 @@ import { COACH_KEYS, isMapAndCampUnlocked, type ResultApplication } from '../pro
 import {
   EVO_ALMOST_COACH_KEY,
   FIRST_MISMATCH_PAUSE_COACH_KEY,
+  assistCardsFor,
   checksOfSet,
   computeLiveGuidance,
   describeSingleCardTraits,
@@ -486,6 +487,7 @@ const AdventureRun: React.FC<Props> = ({
   const [evolutionHint, setEvolutionHint] = useState(false);
   const [boardSelectedCount, setBoardSelectedCount] = useState(0);
   const [boardSelectedCards, setBoardSelectedCards] = useState<Card[]>([]);
+  const boardSelectedCardsRef = useRef<Card[]>([]);
   const [mistakeNote, setMistakeNote] = useState<string | null>(null);
   const [mistakeCards, setMistakeCards] = useState<Card[] | null>(null);
   /** 1-time paused mismatch lesson on a player's first-ever invalid pick so they clearly see WHY it wasn't a match */
@@ -1640,7 +1642,19 @@ const AdventureRun: React.FC<Props> = ({
   const allGoalsSettled = dualGoals
     ? (dualGoals.star2.met || dualGoals.star2.failed) && (dualGoals.star3.met || dualGoals.star3.failed)
     : challenge.met || challenge.failed;
-  const gearMods = gearModifiers(run);
+  const gearMods = useMemo(
+    () => gearModifiers(run),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      run.skillNodes,
+      run.weapons,
+      run.weaponEvolutions,
+      run.scalingPassive,
+      run.growth,
+      run.board.length,
+      run.blankEvolutionRules,
+    ]
+  );
   const comboLive = run.elapsedMs - run.lastMatchAtMs <= comboWindowMs(run);
   const purityLive = run.features.has('purity') && run.purityChain > 0 && run.lastDiffCount < run.attributes.length;
   const enemyCounters = useMemo(
@@ -1847,10 +1861,12 @@ const AdventureRun: React.FC<Props> = ({
     sacrificeUnlocked: isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null,
     showInactivityBar: Boolean(ui.showInactivityBar),
   });
+  const parryPhase = run.parry?.phase;
+  const parryCounter = run.parry?.spec.counter;
   const parryCounterAvailable = useMemo(() => {
-    if (!run.parry || run.parry.phase !== 'windup' || run.parry.spec.counter.kind === 'any') return true;
-    return boardHasCounterSet(run.board, run.attributes, run.parry.spec.counter);
-  }, [run.parry, run.board, run.attributes]);
+    if (parryPhase !== 'windup' || !parryCounter || parryCounter.kind === 'any') return true;
+    return boardHasCounterSet(run.board, run.attributes, parryCounter);
+  }, [parryPhase, parryCounter, run.board, run.attributes]);
 
   const inParryWindup = run.parry?.phase === 'windup';
   const clearTaunting = useCallback(() => setTaunting(false), []);
@@ -1947,8 +1963,8 @@ const AdventureRun: React.FC<Props> = ({
     setMistakeNote(null);
     setMistakeCards(null);
     setEventBannerNote(null);
-    dispatch({ type: 'SACRIFICE', cardIds: boardSelectedCards.map(c => c.id) });
-  }, [canSacrifice, dispatch, triggerMistake, boardSelectedCards]);
+    dispatch({ type: 'SACRIFICE', cardIds: boardSelectedCardsRef.current.map(c => c.id) });
+  }, [canSacrifice, dispatch, triggerMistake]);
 
   const hintCooldownMs = run.hintCooldownMs ?? 0;
   const canUseHint =
@@ -2038,6 +2054,28 @@ const AdventureRun: React.FC<Props> = ({
   const surgeGuidedCount =
     (seenCoach.current.has(COACH_KEYS.surgeGuided1) ? 1 : 0) +
     (seenCoach.current.has(COACH_KEYS.surgeGuided2) ? 1 : 0);
+  // While the rule is new, a strip above the board checks one trait at a time: the cards the companion is talking
+  // about, else the Set just made (until the next card is picked)
+  const traitChecks = showsTraitChecks(effectiveLevel);
+  const needsSelectionDetails =
+    !isReplayClean &&
+    !run.level.rules.sandbox &&
+    (isFirstLevel ||
+      traitChecks ||
+      Boolean(effectiveMistakeNote) ||
+      (Boolean(run.surge?.active) && ui.disableAutoHint !== true && surgeGuidedCount < 2) ||
+      (ui.disableAutoHint !== true &&
+        assistCardsFor(run.level, run.elapsedMs - run.lastMatchAtMs, consecutiveLosses) > 0));
+  const needsSelectionDetailsRef = useRef(needsSelectionDetails);
+  needsSelectionDetailsRef.current = needsSelectionDetails;
+  useEffect(() => {
+    if (needsSelectionDetails) {
+      const held = boardSelectedCardsRef.current;
+      setBoardSelectedCards(held);
+      setBoardSelectedCount(held.length);
+      setSelectedCount(held.length);
+    }
+  }, [needsSelectionDetails, setSelectedCount]);
   const liveGuidance = useMemo(
     () =>
       isReplayClean
@@ -2093,7 +2131,23 @@ const AdventureRun: React.FC<Props> = ({
   // Passing remarks from your fighter: queued cleanly and auto-dismiss timer ONLY ticks while actually visible!
   const [remark, setRemark] = useState<string | null>(null);
   const saidRemarks = useRef(new Set<string>());
-  const remarks = fightRemarks(run, allGoalsMet);
+  const remarks = useMemo(
+    () => fightRemarks(run, allGoalsMet),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      run.status,
+      run.level,
+      run.fighter,
+      run.hearts,
+      run.maxHearts,
+      run.foeHp,
+      run.foeMaxHp,
+      run.foeName,
+      run.wave,
+      run.combo,
+      allGoalsMet,
+    ]
+  );
   const nextRemark = remarks.find(r => !saidRemarks.current.has(r.key));
   useEffect(() => {
     if (!nextRemark) return;
@@ -2104,7 +2158,11 @@ const AdventureRun: React.FC<Props> = ({
   // Short Boss/Elite mid-fight reaction bark at 50% HP or Staggered
   const [foeBark, setFoeBark] = useState<string | null>(null);
   const saidFoeBarks = useRef(new Set<string>());
-  const nextFoeBark = foeMidFightBark(run);
+  const nextFoeBark = useMemo(
+    () => foeMidFightBark(run),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [run.status, run.level, run.foe.tier, run.parry?.phase, run.foeHp, run.foeMaxHp, run.wave]
+  );
   useEffect(() => {
     if (!nextFoeBark || saidFoeBarks.current.has(nextFoeBark.key)) return;
     saidFoeBarks.current.add(nextFoeBark.key);
@@ -2116,9 +2174,6 @@ const AdventureRun: React.FC<Props> = ({
   const explaining = liveGuidance?.kind === 'mistake';
   const coachText = (explaining ? liveGuidance?.message : eventBannerNote ?? liveGuidance?.message ?? remark) ?? null;
   const coachKind = explaining ? 'mistake' : eventBannerNote ? 'event' : liveGuidance ? liveGuidance.kind : 'cheer';
-  // While the rule is new, a strip above the board checks one trait at a time: the cards the companion is talking
-  // about, else the Set just made (until the next card is picked)
-  const traitChecks = showsTraitChecks(effectiveLevel);
   const checks =
     liveGuidance?.pills ??
     (boardSelectedCount === 1 && boardSelectedCards[0]
@@ -2449,10 +2504,56 @@ const AdventureRun: React.FC<Props> = ({
     const aspect = boardRows <= 2 ? 1.06 : 1.05;
     return Math.round(boardRows * (colW * aspect) + Math.max(0, boardRows - 1) * 8 + 14);
   }, [isCompactGrid, stage.w, isWide, boardMaxWidth, hudPanelW, boardRows]);
-  const handleSelectedCount = useCallback((c: number) => {
-    setBoardSelectedCount(c);
-    setSelectedCount(c);
-  }, [setSelectedCount]);
+  const openScoreInspect = useCallback(
+    () => openHudInspect({ kind: 'score' }),
+    [openHudInspect]
+  );
+  const closeHudInspect = useCallback(() => setHudInspect(null), []);
+  const handleSelectedCount = useCallback(
+    (c: number) => {
+      if (needsSelectionDetailsRef.current) {
+        setBoardSelectedCount(c);
+        setSelectedCount(c);
+        return;
+      }
+      // Outside active guidance, only propagate `0 <-> >0` (`hasSelection`) so 2nd card taps trigger 0 AdventureRun re-renders
+      const next = c > 0 ? 1 : 0;
+      setBoardSelectedCount(prev => ((prev > 0 ? 1 : 0) === next ? prev : next));
+      setSelectedCount(next);
+    },
+    [setSelectedCount]
+  );
+  const handleSelectedCards = useCallback((cards: Card[]) => {
+    boardSelectedCardsRef.current = cards;
+    if (needsSelectionDetailsRef.current) {
+      setBoardSelectedCards(cards);
+    }
+  }, []);
+  const handleStageLayout = useCallback(
+    (e: { nativeEvent: { layout: { width: number; height: number } } }) => {
+      const { width, height } = e.nativeEvent.layout;
+      setStage(prev => (prev.w === width && prev.h === height ? prev : { w: width, h: height }));
+    },
+    []
+  );
+  const handleHudLayout = useCallback(
+    (e: { nativeEvent: { layout: { height: number } } }) => {
+      const { height } = e.nativeEvent.layout;
+      setHudHeight(prev => (prev === height ? prev : height));
+    },
+    []
+  );
+  const handleTopBarLayout = useCallback(
+    (e: { nativeEvent: { layout: { height: number } } }) => {
+      const { height } = e.nativeEvent.layout;
+      setTopBarHeight(prev => (prev === height ? prev : height));
+    },
+    []
+  );
+  const knownEvolutions = useMemo(
+    () => new Set([...startSave.discoveredEvolutions, ...(run.forgedEvolutions ?? [])]),
+    [startSave.discoveredEvolutions, run.forgedEvolutions]
+  );
   const handleBoardIdle = useCallback((idle: boolean) => {
     setIsBoardIdle(idle);
   }, [setIsBoardIdle]);
@@ -2943,7 +3044,7 @@ const AdventureRun: React.FC<Props> = ({
           paddingBottom: insets.bottom,
         },
       ]}
-      onLayout={e => setStage({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+      onLayout={handleStageLayout}
     >
       <PaperTextureLayer tone="cream" opacity={0.46} />
       {/* What every anchor is measured against: the stage's own top-left corner */}
@@ -2952,7 +3053,7 @@ const AdventureRun: React.FC<Props> = ({
       {usePortrait4Band && (
         <View
           style={st.hudTopPinned}
-          onLayout={e => setTopBarHeight(e.nativeEvent.layout.height)}
+          onLayout={handleTopBarLayout}
         >
           <PaperTextureLayer tone="cream" opacity={0.52} />
           {hudTopBar}
@@ -2967,7 +3068,7 @@ const AdventureRun: React.FC<Props> = ({
           (isShortPhone || compactBoardRows) && st.hudCompact,
           isWide && [st.hudWide, isShortLandscape && st.hudWideShort, { width: hudPanelW }],
         ]}
-        onLayout={e => setHudHeight(e.nativeEvent.layout.height)}
+        onLayout={handleHudLayout}
       >
         <PaperTextureLayer tone={usePortrait4Band ? 'kraft' : 'cream'} opacity={usePortrait4Band ? 0.44 : 0.45} />
         {!usePortrait4Band && hudTopBar}
@@ -3305,7 +3406,7 @@ const AdventureRun: React.FC<Props> = ({
                         activeOpacity={0.75}
                         style={[
                           st.sacrificeBtn,
-                          boardSelectedCards.length > 0 && canSacrifice && st.sacrificeBtnArmed,
+                          boardSelectedCount > 0 && canSacrifice && st.sacrificeBtnArmed,
                           !canSacrifice && { opacity: 0.4 },
                         ]}
                         accessibilityRole="button"
@@ -3453,7 +3554,7 @@ const AdventureRun: React.FC<Props> = ({
                       landSeq={leadLandSeq}
                       impactMs={leadImpactMs}
                       guardPress={thumbZoneGuarded}
-                      onPress={() => openHudInspect({ kind: 'score' })}
+                      onPress={openScoreInspect}
                     />
                   </SpotlightTarget>
                 )}
@@ -3471,7 +3572,7 @@ const AdventureRun: React.FC<Props> = ({
                     landSeq={leadLandSeq}
                     impactMs={leadImpactMs}
                     guardPress={thumbZoneGuarded}
-                    onPress={() => openHudInspect({ kind: 'score' })}
+                    onPress={openScoreInspect}
                   />
                 </SpotlightTarget>
                 {parryBarNode}
@@ -3488,7 +3589,7 @@ const AdventureRun: React.FC<Props> = ({
                     landSeq={leadLandSeq}
                     impactMs={leadImpactMs}
                     guardPress={thumbZoneGuarded}
-                    onPress={() => openHudInspect({ kind: 'score' })}
+                    onPress={openScoreInspect}
                   />
                 </SpotlightTarget>
                 <SpotlightTarget id="combat:surge-bar" style={{ flex: 0.92, minWidth: 0 }}>
@@ -3507,7 +3608,7 @@ const AdventureRun: React.FC<Props> = ({
                     landSeq={leadLandSeq}
                     impactMs={leadImpactMs}
                     guardPress={thumbZoneGuarded}
-                    onPress={() => openHudInspect({ kind: 'score' })}
+                    onPress={openScoreInspect}
                   />
                 </SpotlightTarget>
                 <SpotlightTarget id="combat:goal-chip" style={{ flexShrink: 0 }}>
@@ -3556,7 +3657,7 @@ const AdventureRun: React.FC<Props> = ({
                       landSeq={leadLandSeq}
                       impactMs={leadImpactMs}
                       guardPress={thumbZoneGuarded}
-                      onPress={() => openHudInspect({ kind: 'score' })}
+                      onPress={openScoreInspect}
                     />
                   </SpotlightTarget>
                 )}
@@ -3710,7 +3811,7 @@ const AdventureRun: React.FC<Props> = ({
                       activeOpacity={0.75}
                       style={[
                         st.sacrificeBtn,
-                        boardSelectedCards.length > 0 && canSacrifice && st.sacrificeBtnArmed,
+                        boardSelectedCount > 0 && canSacrifice && st.sacrificeBtnArmed,
                         !canSacrifice && { opacity: 0.4 },
                       ]}
                       accessibilityRole="button"
@@ -3836,7 +3937,7 @@ const AdventureRun: React.FC<Props> = ({
               landSeq={leadLandSeq}
               impactMs={leadImpactMs}
               guardPress={thumbZoneGuarded}
-              onPress={() => openHudInspect({ kind: 'score' })}
+              onPress={openScoreInspect}
             />
           </SpotlightTarget>
         )}
@@ -4034,7 +4135,7 @@ const AdventureRun: React.FC<Props> = ({
               dimmedCardIds={activeDimIds}
               dimmedOpacity={liveGuidance?.dimOpacity}
               onSelectedCountChange={handleSelectedCount}
-              onSelectedCardsChange={setBoardSelectedCards}
+              onSelectedCardsChange={handleSelectedCards}
               onBoardIdleChange={handleBoardIdle}
               slotRef={slotRef}
               onSlotLayout={anchors.measure}
@@ -4575,9 +4676,9 @@ const AdventureRun: React.FC<Props> = ({
         challenge={challenge}
         secondaryChallenge={dualGoals?.star2}
         save={startSave}
-        knownEvolutions={new Set([...startSave.discoveredEvolutions, ...(run.forgedEvolutions ?? [])])}
+        knownEvolutions={knownEvolutions}
         showGuardTip={showInspectGuardTip}
-        onClose={() => setHudInspect(null)}
+        onClose={closeHudInspect}
       />
     </View>
     </AnchorsProvider>

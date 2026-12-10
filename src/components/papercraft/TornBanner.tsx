@@ -1,6 +1,5 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
-  Image,
   Platform,
   StyleSheet,
   Text,
@@ -15,6 +14,7 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT } from '@/utils/fonts';
 import { PaperTextureLayer } from '@/utils/paperTextures';
 import { CraftIcon, type CraftIconName } from './CraftIcons';
+import { Nb3Image } from './Nb3Image';
 import { NineSlicePlate } from './NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from './nb3BattleUiAssets';
 import { WashiTape, type WashiTapeVariant } from './WashiTape';
@@ -91,21 +91,21 @@ function isSvgEl(comp: unknown): boolean {
   );
 }
 
+// Single-pass Web contour shadow (50% fewer GPU blur passes on Safari/WebKit)
 const WEB_CONTOUR_SHADOW: ViewStyle =
   Platform.OS === 'web'
     ? ({
-        filter:
-          'drop-shadow(0px 1.5px 2px rgba(54, 36, 18, 0.18)) drop-shadow(0px 4px 7px rgba(54, 36, 18, 0.10))',
+        filter: 'drop-shadow(0px 2.5px 4.5px rgba(54, 36, 18, 0.22))',
       } as unknown as ViewStyle)
     : PAPER_SHADOW.sm;
 
 /**
  * Hand-torn construction paper banner with 100% seamless fibrous deckled edges
- * (shared background + multiply grain inside the same CSS clip-path stacking
- * context so zero seam or straight shadow line ever appears above the torn teeth),
+ * (shared background + grain inside the same CSS clip-path stacking context so
+ * zero seam or straight shadow line ever appears above the torn teeth),
  * true silhouette-following drop shadow, optional `craftIcon`, and translucent washi tape pins.
  */
-export const TornBanner: React.FC<TornBannerProps> = ({
+export const TornBanner: React.FC<TornBannerProps> = memo(function TornBanner({
   children,
   text,
   tone = 'sky',
@@ -118,7 +118,7 @@ export const TornBanner: React.FC<TornBannerProps> = ({
   contentStyle,
   textStyle,
   testID,
-}) => {
+}) {
   const palette = BANNER_TONES[tone];
   const resolvedTapeVariant: WashiTapeVariant =
     typeof tape === 'string' ? tape : tapePosition === 'sides' ? 'cream' : 'stripe';
@@ -133,7 +133,7 @@ export const TornBanner: React.FC<TornBannerProps> = ({
         style={[styles.outer, styles.nb3SkyOuter, style]}
       >
         <View pointerEvents="none" style={styles.nb3SkyBackdrop}>
-          <Image
+          <Nb3Image
             source={NB3_BATTLE_UI_ASSETS.briefingTornSky}
             resizeMode="stretch"
             accessibilityIgnoresInvertColors
@@ -430,7 +430,7 @@ export const TornBanner: React.FC<TornBannerProps> = ({
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   outer: {

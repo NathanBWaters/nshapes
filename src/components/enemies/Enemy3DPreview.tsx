@@ -371,7 +371,7 @@ export const Enemy3DPreview: React.FC<Enemy3DPreviewProps> = ({
     const initController = async () => {
       try {
         const { EnemyToonController: CtrlClass, DEFAULT_ENEMY_TOON_STYLE } = await import(
-          '@/three/enemyToonRenderer'
+          '@/three/threeRenderersBundle'
         );
         if (cancelled) return;
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
   Platform,
   StyleSheet,
@@ -111,7 +111,7 @@ const SPARK_4PT = (cx: number, cy: number, r: number): string =>
  * outline, rounded miter softening, warm umber cardboard extrusion shadow,
  * optional playful `letterTilt`, and optional cut-paper golden `sparkles` & confetti.
  */
-export const PaperTitle: React.FC<PaperTitleProps> = ({
+export const PaperTitle: React.FC<PaperTitleProps> = memo(function PaperTitle({
   text = '',
   segments,
   color = '#2A3E52',
@@ -127,7 +127,7 @@ export const PaperTitle: React.FC<PaperTitleProps> = ({
   style,
   textStyle,
   testID,
-}) => {
+}) {
   const fontSize = typeof size === 'number' ? size : SIZE_MAP[size];
   const strokeW = outlineWidth ?? Math.max(3, Math.round(fontSize * 0.14));
   const depthY = extrudeDepth ?? Math.max(3, Math.round(fontSize * 0.11));
@@ -201,12 +201,30 @@ export const PaperTitle: React.FC<PaperTitleProps> = ({
     } else {
       for (const ch of fullLabel) items.push({ ch, col: color });
     }
+    // Apply drop-shadow filter ONCE on the row container instead of per letter
+    // (cuts WebKit filter render passes from 2×N letters down to 2 passes!)
+    const rowFilterStyle =
+      Platform.OS === 'web'
+        ? ({
+            filter:
+              `drop-shadow(0px ${depthY}px 0px ${extrudeColor}) ` +
+              `drop-shadow(0px ${depthY + 3}px 5px rgba(48, 32, 16, 0.34))`,
+          } as unknown as ViewStyle)
+        : undefined;
+    const stroke2x = Math.round(strokeW * 2);
+    const glyphWebStyle =
+      Platform.OS === 'web'
+        ? ({
+            WebkitTextStroke: `${stroke2x}px ${outlineColor}`,
+            paintOrder: 'stroke fill',
+          } as unknown as TextStyle)
+        : undefined;
     return (
       <View
         accessible
         accessibilityRole="header"
         accessibilityLabel={fullLabel}
-        style={styles.tiltRow}
+        style={[styles.tiltRow, rowFilterStyle]}
       >
         {items.map((item, idx) => {
           const [deg, dy] = LETTER_TILT_PATTERN[idx % LETTER_TILT_PATTERN.length];
@@ -214,17 +232,6 @@ export const PaperTitle: React.FC<PaperTitleProps> = ({
           const norm = mid > 0 ? (idx - mid) / mid : 0;
           // Gentle subtle upward arch curve across hero words like TRIOEVO
           const archDy = norm * norm * Math.min(3.2, fontSize * 0.06);
-          const stroke2x = Math.round(strokeW * 2);
-          const glyphWebStyle =
-            Platform.OS === 'web'
-              ? ({
-                  WebkitTextStroke: `${stroke2x}px ${outlineColor}`,
-                  paintOrder: 'stroke fill',
-                  filter:
-                    `drop-shadow(0px ${depthY}px 0px ${extrudeColor}) ` +
-                    `drop-shadow(0px ${depthY + 3}px 5px rgba(48, 32, 16, 0.34))`,
-                } as unknown as TextStyle)
-              : undefined;
 
           return (
             <Text
@@ -440,7 +447,7 @@ export const PaperTitle: React.FC<PaperTitleProps> = ({
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   wrap: {

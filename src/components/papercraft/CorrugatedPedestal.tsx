@@ -1,6 +1,7 @@
-import React from 'react';
-import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import React, { memo } from 'react';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { NB3_ASSETS, NB3_METRICS } from './nb3Assets';
+import { Nb3Image } from './Nb3Image';
 import { NineSlicePlate } from './NineSlicePlate';
 import {
   NB3_SUMMIT_SLICES,
@@ -67,7 +68,7 @@ function inferSummitTileTone(
  *   ledge, matte fibrous construction-paper cap (`PaperTextureLayer`), fine 1px dashed
  *   inner stitch, and soft cast drop shadow.
  */
-export const CorrugatedPedestal: React.FC<CorrugatedPedestalProps> = ({
+export const CorrugatedPedestal: React.FC<CorrugatedPedestalProps> = memo(function CorrugatedPedestal({
   variant = 'round',
   tileTone,
   width: widthProp,
@@ -80,7 +81,7 @@ export const CorrugatedPedestal: React.FC<CorrugatedPedestalProps> = ({
   children,
   style,
   testID,
-}) => {
+}) {
   const width = widthProp ?? (variant === 'round' ? 88 : 96);
   const surfaceH = heightProp ?? (variant === 'round' ? 36 : 44);
 
@@ -117,7 +118,7 @@ export const CorrugatedPedestal: React.FC<CorrugatedPedestalProps> = ({
           style,
         ]}
       >
-        <Image
+        <Nb3Image
           source={pedestalSource}
           resizeMode="contain"
           accessibilityIgnoresInvertColors
@@ -185,7 +186,7 @@ export const CorrugatedPedestal: React.FC<CorrugatedPedestalProps> = ({
       ) : null}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   wrap: {

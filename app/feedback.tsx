@@ -6,8 +6,8 @@
  */
 import React from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { FeedbackDeckScreen } from '@/feedback/components/FeedbackDeckScreen';
-import { FxFeedbackDeckScreen } from '@/feedback/components/FxFeedbackDeckScreen';
+import { LazyScreenBoundary } from '@/utils/lazySplit';
+import { LazyFeedbackDeckScreen, LazyFxFeedbackDeckScreen } from '@/utils/lazyRegistry';
 import {
   isStudioFeedbackTargetType,
   isValidFeedbackTargetType,
@@ -28,12 +28,14 @@ export default function FeedbackRoute() {
 
   if (isStudioFeedbackTargetType(params.type)) {
     return (
-      <FxFeedbackDeckScreen
-        initialType={params.type}
-        initialItemId={initialItemId}
-        onSwitchToItems={() => router.replace('/feedback')}
-        onClose={handleClose}
-      />
+      <LazyScreenBoundary>
+        <LazyFxFeedbackDeckScreen
+          initialType={params.type}
+          initialItemId={initialItemId}
+          onSwitchToItems={() => router.replace('/feedback')}
+          onClose={handleClose}
+        />
+      </LazyScreenBoundary>
     );
   }
 
@@ -43,11 +45,13 @@ export default function FeedbackRoute() {
       : 'weapon';
 
   return (
-    <FeedbackDeckScreen
-      initialType={initialType}
-      initialItemId={initialItemId}
-      onSwitchToFx={() => router.replace('/fx-feedback' as Href)}
-      onClose={handleClose}
-    />
+    <LazyScreenBoundary>
+      <LazyFeedbackDeckScreen
+        initialType={initialType}
+        initialItemId={initialItemId}
+        onSwitchToFx={() => router.replace('/fx-feedback' as Href)}
+        onClose={handleClose}
+      />
+    </LazyScreenBoundary>
   );
 }

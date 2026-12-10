@@ -13,7 +13,7 @@
  *   until the next Set. Tapping anywhere (or `?`) opens the full itemized
  *   breakdown in `HudInspector` while pausing the clock.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -1701,7 +1701,46 @@ const FlameTongue: React.FC<{ color: string; offset: number; delay: number; acti
   );
 };
 
-const MultiplierIgnition: React.FC<Props> = ({
+/** Lightweight O(1) combat-modifier signature for `computePrimedEquation` (ignores 250ms clock ticks). */
+const primedRunSignature = (run: RunState | undefined): string => {
+  if (!run) return '';
+  const hasPatience =
+    run.passives.includes('patience') || run.scalingPassive === 'penguin_glacial_epoch';
+  const patienceBucket = hasPatience
+    ? Math.floor(((run.realElapsedMs ?? run.elapsedMs ?? 0) - (run.lastMatchRealMs ?? run.lastMatchAtMs ?? 0)) / 1000)
+    : 0;
+  const comboWindowBucket =
+    run.combo > 0 || (run.bonusCombo ?? 0) > 0
+      ? Math.floor((run.elapsedMs - run.lastMatchAtMs) / 1000)
+      : 0;
+  return [
+    run.matches,
+    run.manualMatches,
+    run.combo,
+    run.bonusCombo ?? 0,
+    run.hearts ?? 'n',
+    run.maxHearts ?? 'n',
+    run.shields ?? 0,
+    run.waveShields ?? 0,
+    run.nextSetMultiplier,
+    run.nextSetBonusDamage ?? 0,
+    run.board.length,
+    run.parry?.phase ?? 'n',
+    run.surge?.active ? 1 : 0,
+    run.passive.hotStreak ? 1 : 0,
+    run.passive.grudge,
+    run.gear.snowball,
+    run.gear.glassBroken ? 1 : 0,
+    run.stats.hints,
+    run.blankEvolutionRules ? 1 : 0,
+    run.scalingPassive ?? '',
+    run.timeLeft === null ? 0 : 1,
+    patienceBucket,
+    comboWindowBucket,
+  ].join('|');
+};
+
+const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
   ignition,
   run,
   enabled,
@@ -1711,14 +1750,30 @@ const MultiplierIgnition: React.FC<Props> = ({
   impactMs = FX_TIMING.flightMs,
   guardPress = false,
   onPress,
-}) => {
+}) {
   const appActive = useAppActive();
   const sysReduced = useReducedMotion();
   const textScale = useTextScale();
   const animate = enabled && !sysReduced;
 
   const breakdown = useMemo(() => (ignition ? buildBalatroBreakdown(ignition) : null), [ignition]);
-  const primed = useMemo(() => (run ? computePrimedEquation(run) : null), [run]);
+  const hasIgnition = Boolean(ignition);
+  const primedSig = !hasIgnition ? primedRunSignature(run) : '';
+  const primed = useMemo(
+    () => (run && !hasIgnition ? computePrimedEquation(run) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      hasIgnition,
+      primedSig,
+      run?.weapons,
+      run?.skillNodes,
+      run?.weaponEvolutions,
+      run?.growth,
+      run?.fightScaling,
+      run?.summitScaling,
+      run?.passives,
+    ]
+  );
 
   const [stepIdx, setStepIdx] = useState<number>(() => (ignition ? 0 : -1));
   const [phase, setPhase] = useState<'primed' | 'tally' | 'settled'>(() =>
@@ -2110,7 +2165,34 @@ const MultiplierIgnition: React.FC<Props> = ({
       </View>
     </View>
   );
-};
+}, (prev, next) => {
+  if (
+    prev.ignition !== next.ignition ||
+    prev.enabled !== next.enabled ||
+    prev.wide !== next.wide ||
+    prev.compact !== next.compact ||
+    prev.landSeq !== next.landSeq ||
+    prev.impactMs !== next.impactMs ||
+    prev.guardPress !== next.guardPress ||
+    prev.onPress !== next.onPress
+  ) {
+    return false;
+  }
+  // Once a match ignition has landed, `primed` is never displayed — ignore 250ms `run` tick reference churn!
+  if (next.ignition !== null && prev.ignition !== null) return true;
+  if (prev.run === next.run) return true;
+  if (!prev.run || !next.run) return false;
+  return (
+    prev.run.weapons === next.run.weapons &&
+    prev.run.skillNodes === next.run.skillNodes &&
+    prev.run.weaponEvolutions === next.run.weaponEvolutions &&
+    prev.run.growth === next.run.growth &&
+    prev.run.fightScaling === next.run.fightScaling &&
+    prev.run.summitScaling === next.run.summitScaling &&
+    prev.run.passives === next.run.passives &&
+    primedRunSignature(prev.run) === primedRunSignature(next.run)
+  );
+});
 
 const NOOP_PRESS = () => {};
 

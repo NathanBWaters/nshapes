@@ -6,16 +6,8 @@
  * base stats (Hearts, Coins, Hints, Graces), signature passives, and
  * Lv 2 starter weapons always appear identically across modes.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  cancelAnimation,
-  useAnimatedStyle,
-  useSharedValue,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FighterAvatar } from '@/components/fighters';
 import {
   CraftIcon,
@@ -30,95 +22,83 @@ import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
-import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
-import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getPassive } from '@/adventure/data/passives';
 import { STARTER_KITS } from '../data/encounters';
-import {
-  SPIRE_MOTION_INSTANT,
-  SpireCrossfadeSwap,
-  SpireLightweightBreath,
-  SpireTactilePressable,
-} from './SpireMotion';
+import { SpireCrossfadeSwap } from './SpireMotion';
+
+const FIGHTER_COLUMNS: readonly (readonly (typeof FIGHTERS[number] | null)[])[] = (() => {
+  const cols: (typeof FIGHTERS[number] | null)[][] = [];
+  for (let i = 0; i < FIGHTERS.length; i += 2) {
+    cols.push([FIGHTERS[i] ?? null, FIGHTERS[i + 1] ?? null]);
+  }
+  return cols;
+})();
+
+function computeVisibleCols(
+  scrollX: number,
+  viewW: number,
+  colStride: number,
+  totalCols: number
+): { start: number; end: number } {
+  const safeViewW = Math.max(viewW, colStride * 2);
+  const start = Math.max(0, Math.floor(scrollX / colStride) - 1);
+  const end = Math.min(totalCols - 1, Math.floor((scrollX + safeViewW) / colStride) + 1);
+  return { start, end };
+}
 
 export interface SpireFighterTileProps {
   name: CharacterName;
   selected: boolean;
   wins?: number;
-  reactionSeq: number;
+  reactionSeq?: number;
   testID: string;
   compact?: boolean;
-  onSelect: () => void;
+  renderAvatar?: boolean;
+  onSelect: (name: CharacterName) => void;
 }
 
-/** Fighter selection card: unselected tiles breathe gently (0 frame loops); selecting plays a snappy lift & joy reaction. */
-export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
+/** Memoized lightweight fighter selection card: zero per-tile frame loops or full animated rigs. */
+export const SpireFighterTile: React.FC<SpireFighterTileProps> = React.memo(function SpireFighterTile({
   name,
   selected,
   wins = 0,
-  reactionSeq,
   testID,
   compact = false,
+  renderAvatar = true,
   onSelect,
-}) => {
-  const reduced = useReducedMotion();
-  const prevSelRef = useRef(selected);
-  const liftY = useSharedValue(0);
-  const popScale = useSharedValue(1);
-
-  useEffect(() => {
-    const justSelected = selected && !prevSelRef.current;
-    prevSelRef.current = selected;
-    if (!justSelected || reduced || SPIRE_MOTION_INSTANT) return;
-    liftY.value = withSequence(
-      withTiming(-5, { duration: MS.feedback, easing: EASE.enter }),
-      withSpring(0, SPRING.lively)
-    );
-    popScale.value = withSequence(
-      withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.popSoft }),
-      withSpring(1, SPRING.snappy)
-    );
-  }, [selected, reduced, liftY, popScale]);
-
-  useEffect(
-    () => () => {
-      cancelAnimation(liftY);
-      cancelAnimation(popScale);
-    },
-    [liftY, popScale]
-  );
-
-  const hopStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: liftY.value }, { scale: popScale.value }],
-  }));
-
+}) {
   const avatarSize = compact ? 37 : 48;
+  const handlePress = useCallback(() => {
+    onSelect(name);
+  }, [name, onSelect]);
 
   return (
-    <Animated.View style={[compact ? st.tileSlotCompact : st.tileSlot, hopStyle]}>
-      <SpireTactilePressable
+    <View style={compact ? st.tileSlotCompact : st.tileSlot}>
+      <Pressable
         testID={testID}
-        small
-        onPress={onSelect}
-        style={[
+        onPress={handlePress}
+        style={({ pressed }) => [
           st.tileBtn,
           compact && st.tileBtnCompact,
           selected ? st.tileBtnSel : st.tileBtnIdle,
+          pressed && st.tileBtnPressed,
         ]}
         accessibilityRole="button"
         accessibilityState={{ selected }}
       >
-        <PaperTextureLayer
-          tone="cream"
-          opacity={selected ? 0.34 : 0.56}
-          blendMode={selected ? 'multiply' : 'normal'}
-          borderRadius={9}
-        />
+        {renderAvatar && (
+          <PaperTextureLayer
+            tone="cream"
+            opacity={selected ? 0.34 : 0.56}
+            blendMode={selected ? 'multiply' : 'normal'}
+            borderRadius={9}
+          />
+        )}
         {/* Double-rimmed inner cardstock stitch */}
         <View
           pointerEvents="none"
@@ -137,17 +117,19 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
             <Text style={[st.winBadge, selected && st.winBadgeSel]}>{wins}</Text>
           </View>
         )}
-        <SpireLightweightBreath keySeed={`${testID}-${name}`} size={avatarSize} active={!selected}>
+        {renderAvatar ? (
           <PaperSticker borderPx={1.8} showShadow>
             <FighterAvatar
               character={name}
               size={avatarSize}
               mood={selected ? 'anticipation' : 'idle'}
-              reaction={selected && reactionSeq > 0 ? { type: 'joy', id: reactionSeq } : null}
-              animate={selected}
+              animate={false}
+              lightweight
             />
           </PaperSticker>
-        </SpireLightweightBreath>
+        ) : (
+          <View style={{ width: avatarSize, height: avatarSize }} />
+        )}
         <Text
           style={[st.tileName, compact && st.tileNameCompact, selected && st.tileNameSel]}
           numberOfLines={1}
@@ -155,10 +137,10 @@ export const SpireFighterTile: React.FC<SpireFighterTileProps> = ({
         >
           {name}
         </Text>
-      </SpireTactilePressable>
-    </Animated.View>
+      </Pressable>
+    </View>
   );
-};
+});
 
 export interface SpireFighterKitCardProps {
   fighter: CharacterName;
@@ -167,14 +149,17 @@ export interface SpireFighterKitCardProps {
 }
 
 /** Starter Kit, Base Stats (HP, Coins, Hints, Graces), Passives & Lv 2 Weapons card. */
-export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
+export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.memo(function SpireFighterKitCard({
   fighter,
   testID = 'spire-starter-kit',
   showSummitBonus = false,
-}) => {
+}) {
   const kit = STARTER_KITS[fighter];
   const fighterDef = getFighter(fighter);
-  const w1 = getArmoryWeapon(kit.starterWeapon, { [kit.starterWeapon]: { level: 2, tuning: {} } });
+  const w1 = useMemo(
+    () => getArmoryWeapon(kit.starterWeapon, { [kit.starterWeapon]: { level: 2, tuning: {} } }),
+    [kit.starterWeapon]
+  );
 
   return (
     <View style={st.dossierHost} testID={testID}>
@@ -338,7 +323,7 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
       </PaperSurface>
     </View>
   );
-};
+});
 
 export interface SpireFighterPickerProps {
   selectedFighter: CharacterName;
@@ -354,7 +339,7 @@ export interface SpireFighterPickerProps {
 }
 
 /** Unified 15-fighter compact 2-row horizontal rail + live Starter Kit & Stats preview card. */
-export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
+export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = React.memo(function SpireFighterPicker({
   selectedFighter,
   onSelectFighter,
   fighterWins,
@@ -365,59 +350,94 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
   darkFrame = false,
   compactTiles = false,
   gridWrapper,
-}) => {
-  const [selectReactionSeq, setSelectReactionSeq] = useState(0);
-  const selectSeqRef = useRef(0);
+}) {
+  const { width: windowWidth } = useWindowDimensions();
+  const colStride = compactTiles ? 106 : 119;
+  const viewWRef = useRef(Math.min(540, Math.max(280, windowWidth - 36)));
+  const scrollXRef = useRef(0);
+  const [visibleColRange, setVisibleColRange] = useState(() =>
+    computeVisibleCols(0, viewWRef.current, colStride, FIGHTER_COLUMNS.length)
+  );
 
-  // Pair fighters into 2-row columns so the first 6–8 fighters show immediately
-  // and the full climber roster stays compact and browsable.
-  const fighterColumns = useMemo(() => {
-    const cols: (typeof FIGHTERS[number] | null)[][] = [];
-    for (let i = 0; i < FIGHTERS.length; i += 2) {
-      cols.push([FIGHTERS[i] ?? null, FIGHTERS[i + 1] ?? null]);
-    }
-    return cols;
-  }, []);
+  const updateVisibleCols = useCallback(
+    (scrollX: number, viewW: number) => {
+      const next = computeVisibleCols(scrollX, viewW, colStride, FIGHTER_COLUMNS.length);
+      setVisibleColRange(prev =>
+        prev.start === next.start && prev.end === next.end ? prev : next
+      );
+    },
+    [colStride]
+  );
+
+  const handleRailLayout = useCallback(
+    (e: { nativeEvent: { layout: { width: number } } }) => {
+      const width = e.nativeEvent.layout.width;
+      if (width > 0 && Math.abs(width - viewWRef.current) >= 4) {
+        viewWRef.current = width;
+        updateVisibleCols(scrollXRef.current, width);
+      }
+    },
+    [updateVisibleCols]
+  );
+
+  const handleRailScroll = useCallback(
+    (e: { nativeEvent: { contentOffset: { x: number } } }) => {
+      const x = e.nativeEvent.contentOffset.x;
+      scrollXRef.current = x;
+      updateVisibleCols(x, viewWRef.current);
+    },
+    [updateVisibleCols]
+  );
+
+  const handleSelectTile = useCallback(
+    (fighter: CharacterName) => {
+      onSelectFighter(fighter);
+    },
+    [onSelectFighter]
+  );
 
   const grid = (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      onLayout={handleRailLayout}
+      onScroll={handleRailScroll}
+      scrollEventThrottle={32}
       style={st.railScroll}
       contentContainerStyle={[st.railContent, compactTiles && st.railContentCompact]}
     >
-      {fighterColumns.map((col, colIdx) => (
-        <View key={`col-${colIdx}`} style={[st.railCol, compactTiles && st.railColCompact]}>
-          {col.map((f, rowIdx) => {
-            if (!f) {
+      {FIGHTER_COLUMNS.map((col, colIdx) => {
+        const colInWindow =
+          colIdx >= visibleColRange.start && colIdx <= visibleColRange.end;
+        return (
+          <View key={`col-${colIdx}`} style={[st.railCol, compactTiles && st.railColCompact]}>
+            {col.map((f, rowIdx) => {
+              if (!f) {
+                return (
+                  <View
+                    key={`spacer-${colIdx}-${rowIdx}`}
+                    style={compactTiles ? st.tileSlotCompact : st.tileSlot}
+                  />
+                );
+              }
+              const sel = f.name === selectedFighter;
+              const wins = fighterWins?.[f.name] ?? 0;
               return (
-                <View
-                  key={`spacer-${colIdx}-${rowIdx}`}
-                  style={compactTiles ? st.tileSlotCompact : st.tileSlot}
+                <SpireFighterTile
+                  key={f.name}
+                  name={f.name}
+                  selected={sel}
+                  wins={wins}
+                  testID={`${testIdPrefix}-${f.name}`}
+                  compact={compactTiles}
+                  renderAvatar={colInWindow || sel}
+                  onSelect={handleSelectTile}
                 />
               );
-            }
-            const sel = f.name === selectedFighter;
-            const wins = fighterWins?.[f.name] ?? 0;
-            return (
-              <SpireFighterTile
-                key={f.name}
-                name={f.name}
-                selected={sel}
-                wins={wins}
-                reactionSeq={sel ? selectReactionSeq : 0}
-                testID={`${testIdPrefix}-${f.name}`}
-                compact={compactTiles}
-                onSelect={() => {
-                  selectSeqRef.current += 1;
-                  setSelectReactionSeq(selectSeqRef.current);
-                  onSelectFighter(f.name);
-                }}
-              />
-            );
-          })}
-        </View>
-      ))}
+            })}
+          </View>
+        );
+      })}
     </ScrollView>
   );
 
@@ -461,7 +481,7 @@ export const SpireFighterPicker: React.FC<SpireFighterPickerProps> = ({
       />
     </View>
   );
-};
+});
 
 const st = StyleSheet.create({
   plainWrap: { gap: 10 },
@@ -537,6 +557,9 @@ const st = StyleSheet.create({
     borderWidth: 2.5,
     borderBottomWidth: 4.5,
     ...PAPER_SHADOW.md,
+  },
+  tileBtnPressed: {
+    transform: [{ scale: 0.96 }],
   },
   tileInnerRim: {
     position: 'absolute',

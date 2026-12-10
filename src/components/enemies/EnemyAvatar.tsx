@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
+import { PaperStandee } from '@/components/papercraft/PaperStandee';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -1364,14 +1365,195 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
       paperCutout={resolvedPaperCutout}
       showStandeeBase={resolvedStandeeBase}
       silhouetteMode={silhouette}
+      animatedCutout={animate}
+      disableWebCutoutFilter={usesSpriteAtlas}
       rigRootStyle={undefined}
       rig={rig}
     />
   );
 });
 
+/**
+ * True zero-hook fast path for static lightweight EnemyAvatars (MainMenu, AdventureMap nodes,
+ * SpireMap badges, CritterGallery grid, SharedCards, LevelResults, DefeatOverlay, StoryIntro):
+ * allocates 0 Reanimated shared values, 0 `useAnimatedStyle`, 0 `useAppActive`/`useReducedMotion`
+ * subscriptions, 0 `willChange` GPU layers, preserves die-cut `PaperStandee` cutout/base,
+ * and routes Wave 1 foes to the single 5×4 Pose0 thumb sheet!
+ */
+const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
+  function StaticLightweightEnemyAvatar({
+    enemy,
+    size = 56,
+    hp,
+    maxHp = 3,
+    mood = 'idle',
+    quiet = false,
+    framed = false,
+    scaleTier,
+    facing,
+    paperCutout = true,
+    showStandeeBase,
+    silhouette = false,
+    testID,
+  }) {
+    const enemyName =
+      typeof enemy === 'string'
+        ? enemy
+        : enemy?.name ?? 'Sparring Foe';
+    const usesSpriteAtlas = hasEnemySpriteAtlas(enemyName);
+    const explicitTier = typeof enemy === 'object' && enemy && enemy.tier ? enemy.tier : undefined;
+    const rawTier = explicitTier ?? getEnemyDefaultTier(enemyName);
+    const resolvedTier = Math.max(1, Math.min(4, rawTier)) as EnemyTier;
+
+    const resolvedScaleTier: CreatureScaleTier =
+      scaleTier ??
+      (resolvedTier >= 4 || isBossEnemy(enemyName)
+        ? 'boss'
+        : resolvedTier >= 2
+          ? 'elite'
+          : 'standard');
+
+    const personality = getEnemyPersonality(enemyName, resolvedTier);
+    const healthState = getEnemyHealthState(hp, maxHp);
+    const effectiveMood: EnemyAmbientMood =
+      mood === 'idle' && personality.naturallySleepy && healthState === 'pristine'
+        ? 'sleepy'
+        : mood;
+    const isCorneredFrame = healthState === 'critical' || healthState === 'knocked_out';
+    const resolvedFacing: 'front' | 'left' =
+      facing ??
+      (effectiveMood === 'menacing' || effectiveMood === 'enraged' || effectiveMood === 'cornered'
+        ? 'left'
+        : 'front');
+
+    const frameStyle: ViewStyle = framed
+      ? {
+          width: size,
+          height: size,
+          borderRadius: Math.max(10, Math.round(size * 0.24)),
+          borderWidth: 2,
+          borderColor: isCorneredFrame ? COLORS.impactRed : TIER_AURA_COLORS[resolvedTier],
+          backgroundColor: isCorneredFrame ? '#FFF1F2' : COLORS.paperBeige,
+        }
+      : {
+          width: size,
+          height: size,
+        };
+    const webContain = Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : undefined;
+    const resolvedPaperCutout = paperCutout && !silhouette;
+    const resolvedStandeeBase =
+      resolvedPaperCutout && (showStandeeBase ?? (!framed && size >= 36));
+    const borderPx = size >= 96 ? 2.9 : size >= 64 ? 2.5 : size >= 44 ? 2.1 : 1.5;
+
+    const rig = (
+      <RigVisualProvider
+        silhouette={silhouette}
+        facing={resolvedFacing}
+        overheadLighting={false}
+        scaleTier={resolvedScaleTier}
+      >
+        {usesSpriteAtlas ? (
+          <EnemySpriteRig
+            enemyName={enemyName}
+            size={size}
+            mood={effectiveMood}
+            healthState={healthState}
+            activeReaction={null}
+            reactionKey={0}
+            massClass={getEnemyMassClass(enemyName, resolvedScaleTier)}
+            animate={false}
+            lightweight
+            quiet={quiet}
+            silhouette={silhouette}
+            paperCutoutPx={resolvedPaperCutout ? borderPx : 0}
+          />
+        ) : (
+          <EnemyBlinkProvider blinkStage={0}>
+            <EnemyCreatureRig
+              enemyName={enemyName}
+              expression={resolveEnemyExpression({
+                healthState,
+                mood: effectiveMood,
+                activeReaction: null,
+                isBlinking: false,
+                blinkStage: 0,
+              })}
+              blinkStage={0}
+              healthState={healthState}
+              gazeOffset={STATIC_GAZE}
+              facing={resolvedFacing}
+              scaleTier={resolvedScaleTier}
+              silhouette={silhouette}
+            />
+          </EnemyBlinkProvider>
+        )}
+      </RigVisualProvider>
+    );
+
+    return (
+      <View
+        style={[staticStageStyles.stageBase, webContain, frameStyle]}
+        testID={testID ?? 'enemy-avatar'}
+        accessibilityRole="image"
+        accessibilityLabel={`${enemyName} enemy (${healthState})`}
+      >
+        {resolvedScaleTier === 'boss' && !framed && (
+          <View
+            pointerEvents="none"
+            testID="boss-atmospheric-halo"
+            style={[
+              staticStageStyles.bossHalo,
+              {
+                width: Math.round(size * 0.96),
+                height: Math.round(size * 0.92),
+                borderRadius: Math.round(size * 0.48),
+              },
+            ]}
+          />
+        )}
+        <View style={StyleSheet.absoluteFill}>
+          {resolvedPaperCutout ? (
+            <PaperStandee
+              size={size}
+              showStandeeBase={resolvedStandeeBase}
+              baseWidthRatio={0.56}
+              baseOffsetY={1}
+              borderPx={borderPx}
+              silhouetteMode={silhouette}
+              disableWebFilter={usesSpriteAtlas}
+              fill
+            >
+              {rig}
+            </PaperStandee>
+          ) : (
+            rig
+          )}
+        </View>
+      </View>
+    );
+  }
+);
+
+const staticStageStyles = StyleSheet.create({
+  stageBase: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
+  bossHalo: {
+    position: 'absolute',
+    backgroundColor: 'rgba(148, 163, 184, 0.22)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(226, 232, 240, 0.35)',
+  },
+});
+
 export const EnemyAvatar: React.FC<EnemyAvatarProps> = memo(function EnemyAvatar(props) {
   if (props.lightweight && !props.interactive && !props.reaction) {
+    if (props.animate === false) {
+      return <StaticLightweightEnemyAvatar {...props} />;
+    }
     return <LightweightEnemyAvatar {...props} />;
   }
   return <FullEnemyAvatar {...props} />;
@@ -1629,6 +1811,8 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
       paperCutout={resolvedPaperCutout}
       showStandeeBase={resolvedStandeeBase}
       silhouetteMode={silhouette}
+      animatedCutout={animate}
+      disableWebCutoutFilter={usesSpriteAtlas}
       shadow={
         lightweight || silhouette
           ? undefined
@@ -1666,6 +1850,7 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
                 lightweight={lightweight}
                 quiet={quiet}
                 silhouette={silhouette}
+                paperCutoutPx={resolvedPaperCutout ? (size >= 96 ? 2.9 : size >= 64 ? 2.5 : size >= 44 ? 2.1 : 1.5) : 0}
               />
             ) : (
               <EnemyBlinkProvider blinkStage={motion.blinkStage}>

@@ -125,55 +125,55 @@ export const NB3_SUMMIT_SLICES: Readonly<{
   roomTile: SummitSliceSpec;
 }> = {
   hubBg: {
-    slice: { top: 32, right: 32, bottom: 32, left: 32 },
+    slice: { top: 26, right: 26, bottom: 26, left: 26 },
     edgeWidth: { top: 14, right: 14, bottom: 14, left: 14 },
   },
   hubCtaGold: {
-    slice: { top: 34, right: 56, bottom: 42, left: 56 },
+    slice: { top: 27, right: 45, bottom: 34, left: 45 },
     edgeWidth: { top: 11, right: 18, bottom: 14, left: 18 },
   },
   ascCard: {
-    slice: { top: 34, right: 42, bottom: 38, left: 42 },
+    slice: { top: 28, right: 34, bottom: 31, left: 34 },
     edgeWidth: { top: 11, right: 14, bottom: 13, left: 14 },
   },
   gearRibbon: {
-    slice: { top: 24, right: 64, bottom: 28, left: 34 },
+    slice: { top: 17, right: 46, bottom: 20, left: 24 },
     edgeWidth: { top: 7, right: 20, bottom: 8, left: 10 },
   },
   tabActive: {
-    slice: { top: 44, right: 48, bottom: 12, left: 48 },
+    slice: { top: 28, right: 30, bottom: 8, left: 30 },
     edgeWidth: { top: 12, right: 14, bottom: 3, left: 14 },
   },
   tabInactive: {
-    slice: { top: 44, right: 48, bottom: 12, left: 48 },
+    slice: { top: 28, right: 30, bottom: 8, left: 30 },
     edgeWidth: { top: 12, right: 14, bottom: 3, left: 14 },
   },
   ranksGold: {
-    slice: { top: 44, right: 64, bottom: 46, left: 64 },
+    slice: { top: 27, right: 40, bottom: 29, left: 40 },
     edgeWidth: { top: 11, right: 16, bottom: 12, left: 16 },
   },
   briefingFrame: {
-    slice: { top: 64, right: 62, bottom: 64, left: 62 },
+    slice: { top: 46, right: 45, bottom: 46, left: 45 },
     edgeWidth: { top: 24, right: 23, bottom: 24, left: 23 },
   },
   parryCard: {
-    slice: { top: 38, right: 96, bottom: 42, left: 96 },
+    slice: { top: 32, right: 80, bottom: 35, left: 80 },
     edgeWidth: { top: 13, right: 32, bottom: 14, left: 32 },
   },
   trickStrip: {
-    slice: { top: 42, right: 96, bottom: 38, left: 96 },
+    slice: { top: 31, right: 70, bottom: 28, left: 70 },
     edgeWidth: { top: 13, right: 28, bottom: 12, left: 28 },
   },
   ribbonTeal: {
-    slice: { top: 24, right: 54, bottom: 36, left: 64 },
+    slice: { top: 15, right: 34, bottom: 22, left: 40 },
     edgeWidth: { top: 6, right: 14, bottom: 9, left: 17 },
   },
   actRibbon: {
-    slice: { top: 42, right: 112, bottom: 42, left: 160 },
+    slice: { top: 26, right: 70, bottom: 26, left: 100 },
     edgeWidth: { top: 11, right: 28, bottom: 11, left: 42 },
   },
   roomTile: {
-    slice: { top: 48, right: 52, bottom: 52, left: 52 },
+    slice: { top: 37, right: 40, bottom: 40, left: 40 },
     edgeWidth: { top: 15, right: 16, bottom: 16, left: 16 },
   },
 };

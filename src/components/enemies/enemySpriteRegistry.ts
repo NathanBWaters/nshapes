@@ -1,10 +1,44 @@
 import type { ImageSourcePropType } from 'react-native';
+import {
+  prefetchImageSource,
+  prefetchImageSources,
+  resolveImageSourceUri,
+} from '@/utils/imagePreload';
+
+export const ENEMY_THUMB_SHEET_COLS = 5;
+export const ENEMY_THUMB_SHEET_ROWS = 4;
+export const ENEMY_THUMB_CELL_PX = 128;
+
+/**
+ * Combined `5×4` (`640×512`, `128×128` cells, ~80 KB WebP / 1.25 MB RGBA) Pose0 thumbnail sheet
+ * for all 19 Wave 1 enemies (slots `0..18`) plus Dozy Bunny's naturally-sleepy frame (slot `19`).
+ * Keeps MainMenu, AdventureMap, SpireMap, CritterGallery, and card thumbnails from fetching/decoding
+ * up to 19 full 64-frame atlases (4.43 MB / 96.25 MB RGBA).
+ */
+export const ENEMY_POSE0_THUMB_SHEET =
+  require('../../../assets/enemies/enemy-thumbs-pose0.webp') as ImageSourcePropType;
+
+export interface EnemyThumbCellSpec {
+  readonly source: ImageSourcePropType;
+  readonly col: number;
+  readonly row: number;
+  readonly cols: number;
+  readonly rows: number;
+  readonly cellPx: number;
+  readonly slotIndex: number;
+}
 
 export interface EnemySpriteAtlasSpec {
   /** Kebab-case asset slug under `assets/enemies/<slug>.webp` */
   readonly slug: string;
   /** Static Metro-bundled `8×8` RGBA WebP sprite sheet source */
   readonly source: ImageSourcePropType;
+  /** Native square cell resolution in pixels (`160` for bosses, `128` for meadow foes) */
+  readonly cellPx: number;
+  /** Slot index (`0..18`) in the combined `5×4` `ENEMY_POSE0_THUMB_SHEET` */
+  readonly thumbIndex: number;
+  /** Optional slot index in `ENEMY_POSE0_THUMB_SHEET` for sleepy frame `59` (e.g. Dozy Bunny -> `19`) */
+  readonly sleepyThumbIndex?: number;
   /** Airborne / floating species (uses center-anchored settle cushion & scale instead of foot anchor) */
   readonly hover: boolean;
   /** Iconic Chapter / Tier-4 boss using `1280×1280` (`160×160` cell) boss sheets & boss hitstop scaling */
@@ -56,6 +90,34 @@ const ENEMY_ATLAS_SOURCES = {
 
 type EnemyAtlasSlug = keyof typeof ENEMY_ATLAS_SOURCES;
 
+/** Locked slot indices (`0..18`) matching `scripts/generate-enemy-thumbs.mjs` (`5×4` Pose0 sheet). */
+const ENEMY_THUMB_SLOTS: Readonly<Record<EnemyAtlasSlug, number>> = {
+  'ancient-dragon': 0,
+  'the-hydra': 1,
+  'krakens-grasp': 2,
+  'the-reaper': 3,
+  'world-eater': 4,
+  'iron-shell': 5,
+  'hyena-boss': 6,
+  'dusty-mammoth': 7,
+  'stone-sentinel': 8,
+  'dozy-bunny': 9,
+  prickle: 10,
+  'clover-frog': 11,
+  'sunny-gecko': 12,
+  nutkin: 13,
+  'prism-moth': 14,
+  'old-quillback': 15,
+  'golden-mole': 16,
+  'bumble-bomber': 17,
+  'stalking-wolf': 18,
+};
+
+/** Optional extra slot (`19`) in the `5×4` thumb sheet for Dozy Bunny's naturally-sleepy frame `59`. */
+const ENEMY_SLEEPY_THUMB_SLOTS: Readonly<Partial<Record<EnemyAtlasSlug, number>>> = {
+  'dozy-bunny': 19,
+};
+
 function spec(
   slug: EnemyAtlasSlug,
   opts: {
@@ -71,6 +133,9 @@ function spec(
   return {
     slug,
     source: ENEMY_ATLAS_SOURCES[slug],
+    cellPx: isBoss ? 160 : 128,
+    thumbIndex: ENEMY_THUMB_SLOTS[slug],
+    sleepyThumbIndex: ENEMY_SLEEPY_THUMB_SLOTS[slug],
     hover: opts.hover ?? false,
     isBoss,
     windupStepMs: opts.windupStepMs ?? (isBoss ? BOSS_WINDUP_STEP_MS : STANDARD_WINDUP_STEP_MS),
@@ -201,4 +266,69 @@ export function getEnemySpriteAtlasSpec(name?: string | null): EnemySpriteAtlasS
     return undefined;
   }
   return ENEMY_SPRITE_ATLAS_SPECS[name];
+}
+
+/**
+ * Resolve cell coordinates inside the combined `5×4` Pose0 thumbnail sheet (`enemy-thumbs-pose0.webp`)
+ * when the requested static `frameIdx` is covered by the sheet (`0` for all 19 Wave 1 enemies,
+ * plus `59` for Dozy Bunny's sleepy idle). Returns `null` for non-Pose0 poses so callers fall back
+ * cleanly to the enemy's full `8×8` atlas.
+ */
+export function getEnemyThumbCellSpec(
+  specOrName: EnemySpriteAtlasSpec | string | null | undefined,
+  frameIdx: number
+): EnemyThumbCellSpec | null {
+  const resolved = typeof specOrName === 'string' ? getEnemySpriteAtlasSpec(specOrName) : specOrName;
+  if (!resolved) return null;
+
+  let slotIndex: number | undefined;
+  if (frameIdx === 0) {
+    slotIndex = resolved.thumbIndex;
+  } else if (frameIdx === 59 && resolved.sleepyThumbIndex !== undefined) {
+    slotIndex = resolved.sleepyThumbIndex;
+  }
+  if (slotIndex === undefined) return null;
+
+  return {
+    source: ENEMY_POSE0_THUMB_SHEET,
+    col: slotIndex % ENEMY_THUMB_SHEET_COLS,
+    row: Math.floor(slotIndex / ENEMY_THUMB_SHEET_COLS),
+    cols: ENEMY_THUMB_SHEET_COLS,
+    rows: ENEMY_THUMB_SHEET_ROWS,
+    cellPx: ENEMY_THUMB_CELL_PX,
+    slotIndex,
+  };
+}
+
+/** Resolve runtime URI string for an enemy's full `8×8` sprite atlas (or `null` if non-atlas). */
+export function resolveEnemyAtlasUri(name?: string | null): string | null {
+  const resolved = getEnemySpriteAtlasSpec(name);
+  return resolved ? resolveImageSourceUri(resolved.source) : null;
+}
+
+/** Resolve runtime URI string for the combined `5×4` Pose0 thumbnail sheet. */
+export function resolveEnemyThumbSheetUri(): string | null {
+  return resolveImageSourceUri(ENEMY_POSE0_THUMB_SHEET);
+}
+
+/** Proactively fetch & pre-decode the single `5×4` Pose0 thumbnail sheet (~80 KB). */
+export function prefetchEnemyThumbSheet(): Promise<void> {
+  return prefetchImageSource(ENEMY_POSE0_THUMB_SHEET);
+}
+
+/** Proactively fetch & pre-decode one enemy's full `8×8` animated sprite atlas. */
+export function prefetchEnemyAtlas(name?: string | null): Promise<void> {
+  const resolved = getEnemySpriteAtlasSpec(name);
+  if (!resolved) return Promise.resolve();
+  return prefetchImageSource(resolved.source);
+}
+
+/** Deduplicated parallel prefetch for multiple enemies' full `8×8` animated sprite atlases. */
+export function prefetchEnemyAtlases(names: readonly (string | null | undefined)[]): Promise<void> {
+  const sources: ImageSourcePropType[] = [];
+  for (let i = 0; i < names.length; i++) {
+    const resolved = getEnemySpriteAtlasSpec(names[i]);
+    if (resolved) sources.push(resolved.source);
+  }
+  return prefetchImageSources(sources);
 }

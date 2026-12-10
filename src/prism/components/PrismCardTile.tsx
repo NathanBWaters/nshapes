@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useState, useSyncExternalStore } from 'react';
+import React, { memo, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -49,6 +49,9 @@ export interface PrismCardTileProps {
   /** Enlarge card shape icons proportionally when spacious portrait cards are rendered. */
   spaciousShapes?: boolean;
   onPress?: () => void;
+  /** Optional stable board index + indexed press callback so parent grid never creates inline arrows per card */
+  boardIndex?: number;
+  onPressIndex?: (boardIndex: number) => void;
   testID?: string;
   // Optional board indicators (non-breaking additions beyond shared contract)
   isMagnetMarked?: boolean;
@@ -364,6 +367,8 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
   minHeightOverride,
   spaciousShapes = false,
   onPress,
+  boardIndex,
+  onPressIndex,
   testID,
   isMagnetMarked = false,
   isMirrorSlot = false,
@@ -427,9 +432,18 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
   const edMeta = editionMeta(effectiveEdition);
   const shapeColor = getPrismShapeColor(card.color, colorblind);
 
+  const hasPressHandler = Boolean(onPress || (onPressIndex && boardIndex !== undefined));
+  const handlePress = useCallback(() => {
+    if (onPressIndex && boardIndex !== undefined) {
+      onPressIndex(boardIndex);
+    } else {
+      onPress?.();
+    }
+  }, [onPress, onPressIndex, boardIndex]);
+
   const webCursor =
     Platform.OS === 'web'
-      ? ({ cursor: disabled || !onPress ? 'auto' : 'pointer' } as const)
+      ? ({ cursor: disabled || !hasPressHandler ? 'auto' : 'pointer' } as const)
       : undefined;
 
   const borderColor = selected
@@ -478,13 +492,13 @@ const PrismCardTile: React.FC<PrismCardTileProps> = memo(function PrismCardTile(
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={a11yLabel}
-        accessibilityState={{ selected, disabled: disabled || !onPress }}
+        accessibilityState={{ selected, disabled: disabled || !hasPressHandler }}
         activeOpacity={0.92}
-        disabled={disabled || !onPress}
-        onPress={onPress}
+        disabled={disabled || !hasPressHandler}
+        onPress={hasPressHandler ? handlePress : undefined}
         {...webHoverProps(
           () => {
-            if (canHoverWeb() && !disabled && onPress) setHovered(true);
+            if (canHoverWeb() && !disabled && hasPressHandler) setHovered(true);
           },
           () => setHovered(false)
         )}

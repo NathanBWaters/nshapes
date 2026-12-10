@@ -1,18 +1,20 @@
 import React, { createContext, memo, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
-import Svg, { Circle, Defs, Line, Path, Pattern, Polygon, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, Path, Pattern, Polygon, Rect } from 'react-native-svg';
 import { Card as CardType, Background } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { selectionHaptic } from '@/utils/haptics';
 import { ACCESSIBLE, EASE, MS, SCALE, STAYS } from '@/utils/motion';
+import { recordComponentRender } from '@/utils/perfWatchdog';
 import { WEB_POINTER, isFinePointerWeb, webHoverProps } from '@/utils/webStyle';
 import {
   cardBgPatternMeta,
   cardColorCode,
   cardColorHex,
   cardColorLabel,
+  getColorblindMode,
   useColorblind,
 } from '@/utils/cardColors';
 import {
@@ -618,7 +620,96 @@ interface CardProps {
   selectionOrder?: number;
   /** True ONLY on decks where `'number'` is not an active trait (every card on the board has 1 shape, uniform with each other) */
   spaciousSingle?: boolean;
+  /** Optional selection override so GameBoard can pass the raw `card` reference without cloning on every tap */
+  selected?: boolean;
+  /** Optional hint override so GameBoard can pass the raw `card` reference without cloning on every tap */
+  isHint?: boolean;
 }
+
+/** Isolated fire-burn timer + overlay — ONLY mounted when `card.onFire` is true (zero hooks on normal cards!). */
+const CardFireOverlay: React.FC<{
+  card: CardType;
+  isPaused: boolean;
+  onBurnComplete?: (card: CardType) => void;
+}> = memo(function CardFireOverlay({ card, isPaused, onBurnComplete }) {
+  const handleBurnComplete = useCallback(() => {
+    onBurnComplete?.(card);
+  }, [onBurnComplete, card]);
+
+  const burnProgress = useBurnTimer({
+    isOnFire: card.onFire ?? false,
+    fireStartTime: card.fireStartTime,
+    isPaused,
+    onComplete: handleBurnComplete,
+  });
+
+  const fireOverlayStyle = useAnimatedStyle(() => ({
+    opacity: burnProgress.value * 0.3,
+  }));
+
+  return (
+    <Animated.View
+      testID="card-fire-overlay"
+      style={[styles.fireOverlay, fireOverlayStyle]}
+      pointerEvents="none"
+    />
+  );
+});
+
+/** Isolated 1-shot Holo pop badge — ONLY mounted when `card.holo` is true (zero hooks on non-Holo cards!). */
+const CardHoloBadge: React.FC<{ allowPressMotion: boolean }> = memo(function CardHoloBadge({
+  allowPressMotion,
+}) {
+  const holoPop = useSharedValue(1);
+  useEffect(() => {
+    if (!allowPressMotion) {
+      cancelAnimation(holoPop);
+      holoPop.value = 1;
+      return;
+    }
+    holoPop.value = 0.82;
+    holoPop.value = withSequence(
+      withTiming(SCALE.pop, { duration: Math.round(MS.feedback * 0.6), easing: EASE.pop }),
+      withTiming(1, { duration: Math.round(MS.feedback * 0.6), easing: EASE.ui })
+    );
+    return () => cancelAnimation(holoPop);
+  }, [allowPressMotion, holoPop]);
+
+  const holoBadgeStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: holoPop.value }],
+  }));
+
+  return (
+    <Animated.View
+      testID="card-holo-badge"
+      style={[styles.badge, styles.badgeTopRight, styles.holoBadge, holoBadgeStyle]}
+      pointerEvents="none"
+    >
+      <Icon name="delapouite/sparkles" size={10} color="#FFFFFF" noShadow />
+      <Text style={styles.holoBadgeText} numberOfLines={1}>HOLO</Text>
+    </Animated.View>
+  );
+});
+
+/** Desktop fine-pointer micro-tilt wrapper — NEVER mounted on touchscreens / iPhone Safari / iOS native (0 shared values!). */
+const CardPointerTiltWrap: React.FC<{
+  disabled: boolean;
+  children: React.ReactNode;
+}> = ({ disabled, children }) => {
+  const pointerTilt = usePointerTilt({
+    maxDeg: 3.5,
+    liftPx: 1.5,
+    disabled,
+  });
+  return (
+    <Animated.View
+      {...(pointerTilt.pointerHandlers as Record<string, unknown>)}
+      style={[styles.pressRoot, pointerTilt.enabled ? pointerTilt.tiltStyle : undefined]}
+    >
+      {children}
+    </Animated.View>
+  );
+};
 
 /** Icon + optional compact counter for the unified crimson Mark chip across all 7 Mark flavors. */
 const markChipMeta = (flavor: MarkFlavor, card: CardType): { icon: IconName; label?: string } => {
@@ -668,8 +759,14 @@ const Card: React.FC<CardProps> = ({
   hideSelectionCheck = false,
   selectionOrder,
   spaciousSingle = false,
+  selected: selectedProp,
+  isHint: isHintProp,
 }) => {
-  const { shape, color, number, shading, selected, isHint, isDud, isFaceDown, hasCountdown, countdownTimer, hasBomb, bombTimer } = card;
+  recordComponentRender('Card', 360);
+  const { shape, color, number, shading, isDud, isFaceDown, hasCountdown, countdownTimer, hasBomb, bombTimer } = card;
+  const selected = selectedProp ?? card.selected;
+  const isHint = isHintProp ?? card.isHint;
+  const shapeUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   // Enemy effects store countdownTimer in milliseconds (15000 -> 100 -> 0) while Adventure bombs store seconds.
   // Remember when this card's timer started in ms (> 120) so the final 120ms stay in ms instead of jumping to "100s".
   const [msCountdownCardId, setMsCountdownCardId] = useState<string | null>(null);
@@ -719,18 +816,8 @@ const Card: React.FC<CardProps> = ({
     boardOverlay.backgroundAttributeActive ??
     (card.background === 'beige' || card.background === 'charcoal');
 
+  const finePointer = isFinePointerWeb();
   const [isHovered, setIsHovered] = useState(false);
-
-  const handleBurnComplete = useCallback(() => {
-    onBurnComplete?.(card);
-  }, [onBurnComplete, card]);
-
-  const burnProgress = useBurnTimer({
-    isOnFire: card.onFire ?? false,
-    fireStartTime: card.fireStartTime,
-    isPaused,
-    onComplete: handleBurnComplete,
-  });
 
   // Frame-1 finger-down tactile press (`SCALE.press = 0.96` in 32ms), immediate haptic,
   // and finger-down selection so rapid sequential 3-card taps never drop on mobile/touch.
@@ -895,42 +982,10 @@ const Card: React.FC<CardProps> = ({
     opacity: flipSheen.value,
   }));
 
-  // 60fps GPU burn progress overlay opacity driven directly by Reanimated SharedValue
-  const fireOverlayStyle = useAnimatedStyle(() => ({
-    opacity: burnProgress.value * 0.3,
-  }));
-
-  // 1-shot GPU pop when a Holo card spawns (zero infinite loops, 0% idle battery)
-  const holoPop = useSharedValue(1);
-  useEffect(() => {
-    if (!card.holo || !allowPressMotion) {
-      cancelAnimation(holoPop);
-      holoPop.value = 1;
-      return;
-    }
-    holoPop.value = 0.82;
-    holoPop.value = withSequence(
-      withTiming(SCALE.pop, { duration: Math.round(MS.feedback * 0.6), easing: EASE.pop }),
-      withTiming(1, { duration: Math.round(MS.feedback * 0.6), easing: EASE.ui })
-    );
-    return () => cancelAnimation(holoPop);
-  }, [card.holo, allowPressMotion, holoPop]);
-
-  const holoBadgeStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: holoPop.value }],
-  }));
-
-  // Desktop fine-pointer hover glow & subtle micro-tilt (strictly gated on web fine-pointer and !reducedMotion)
-  const pointerTilt = usePointerTilt({
-    maxDeg: 3.5,
-    liftPx: 1.5,
-    disabled: isClickDisabled || Boolean(card.locked),
-  });
-
   const handleHoverIn = useCallback(() => {
-    if (!isFinePointerWeb() || selected || disabled || isUnselectable) return;
+    if (!finePointer || selected || disabled || isUnselectable) return;
     setIsHovered(true);
-  }, [selected, disabled, isUnselectable]);
+  }, [finePointer, selected, disabled, isUnselectable]);
 
   const handleHoverOut = useCallback(() => {
     setIsHovered(prev => (prev ? false : prev));
@@ -961,20 +1016,6 @@ const Card: React.FC<CardProps> = ({
       (isShellPreview && faceVisible)
   );
 
-  // Get shape component based on shape type
-  const getShapeComponent = () => {
-    switch (shape) {
-      case 'oval':
-        return <Oval color={color} shading={shading} background={card.background} />;
-      case 'squiggle':
-        return <Squiggle color={color} shading={shading} background={card.background} />;
-      case 'diamond':
-        return <Diamond color={color} shading={shading} background={card.background} />;
-      default:
-        return null;
-    }
-  };
-
   const isSpaciousSingle = spaciousSingle && number === 1;
   const hasBottomCardChips =
     faceVisible &&
@@ -998,7 +1039,7 @@ const Card: React.FC<CardProps> = ({
         selected
     );
 
-  // Render the appropriate number of shapes at uniform equal sizing across 1-, 2-, and 3-shape cards
+  // Uniform equal sizing across 1-, 2-, and 3-shape cards inside ONE consolidated <Svg>
   // (on non-number 2-trait decks where every card is 1-shape, scale Circle +14% & Bolt +18% for balanced bold silhouettes).
   const spaciousShapeStyle =
     isSpaciousSingle
@@ -1008,17 +1049,29 @@ const Card: React.FC<CardProps> = ({
           ? styles.shapeContainerSpaciousCircle
           : styles.shapeContainerSpaciousSingle
       : null;
-  const shapes = [];
-  for (let i = 0; i < number; i++) {
-    shapes.push(
-      <View
-        key={i}
-        style={[styles.shapeContainer, spaciousShapeStyle]}
-      >
-        {getShapeComponent()}
-      </View>
-    );
-  }
+
+  const shapes = isSpaciousSingle ? (
+    <View style={[styles.shapeContainer, spaciousShapeStyle]}>
+      <CardShapesSvg
+        shape={shape}
+        color={color}
+        number={1}
+        shading={shading}
+        background={card.background}
+        patternUid={shapeUid}
+        singleCell
+      />
+    </View>
+  ) : (
+    <CardShapesSvg
+      shape={shape}
+      color={color}
+      number={number}
+      shading={shading}
+      background={card.background}
+      patternUid={shapeUid}
+    />
+  );
 
   const getCardStyle = () => {
     const stockBorder = card.background ? CARD_STOCK_BORDER[card.background] : undefined;
@@ -1427,12 +1480,7 @@ const Card: React.FC<CardProps> = ({
     </View>
   );
 
-  return (
-    <Animated.View testID="card-press-wrap" style={[styles.pressRoot, pressAnimStyle]}>
-    <Animated.View
-      {...(pointerTilt.pointerHandlers as Record<string, unknown>)}
-      style={[styles.pressRoot, pointerTilt.enabled ? pointerTilt.tiltStyle : undefined]}
-    >
+  const pressableCard = (
     <Pressable
       testID={`card-${shape}-${color}-${number}-${shading}${isDud ? '-dud' : ''}${isFaceDown ? '-facedown' : ''}${hasBomb ? '-bomb' : ''}${hasCountdown ? '-countdown' : ''}`}
       accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, make any match to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} matches before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? ', marked, wanted' : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
@@ -1453,7 +1501,7 @@ const Card: React.FC<CardProps> = ({
       delayLongPress={260}
       disabled={isClickDisabled}
       hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-      {...webHoverProps(handleHoverIn, handleHoverOut)}
+      {...(finePointer ? webHoverProps(handleHoverIn, handleHoverOut) : undefined)}
     >
       {/* Subtle warm cardstock fiber grain on card stock (keeps CVD contrast >= 3.75:1 & dark stock luminance intact) */}
       {faceVisible && !card.holo && (
@@ -1601,16 +1649,7 @@ const Card: React.FC<CardProps> = ({
       )}
 
       {/* ZONE 3 (Top-Right): High-contrast Holo Prism badge ONLY (zero collision with armor health pips) */}
-      {!!card.holo && visible && (
-        <Animated.View
-          testID="card-holo-badge"
-          style={[styles.badge, styles.badgeTopRight, styles.holoBadge, holoBadgeStyle]}
-          pointerEvents="none"
-        >
-          <Icon name="delapouite/sparkles" size={10} color="#FFFFFF" noShadow />
-          <Text style={styles.holoBadgeText} numberOfLines={1}>HOLO</Text>
-        </Animated.View>
-      )}
+      {!!card.holo && visible && <CardHoloBadge allowPressMotion={allowPressMotion} />}
 
       {/* ZONE 5 (Bottom-Right): Canonical Card Power bonus damage badge */}
       {(card.bonusPoints ?? 0) > 0 && visible && (
@@ -1654,13 +1693,9 @@ const Card: React.FC<CardProps> = ({
       {/* Hue-neutral SVG locked overlay (0% color wash over center shapes) */}
       {card.locked && visible && <LockedPatternOverlay frozen={(card.frozen ?? 0) > 0} />}
 
-      {/* Fire overlay — 60fps GPU progressive ember tint (no border, borders are for selection only) */}
+      {/* Fire overlay — ONLY mounted when card.onFire is true (0 useBurnTimer hooks on synchronous Adventure/Summit cards!) */}
       {card.onFire && visible && (
-        <Animated.View
-          testID="card-fire-overlay"
-          style={[styles.fireOverlay, fireOverlayStyle]}
-          pointerEvents="none"
-        />
+        <CardFireOverlay card={card} isPaused={isPaused} onBurnComplete={onBurnComplete} />
       )}
 
       {/* Double-stroke high-contrast selection inner yellow ring + crisp #121212 checkmark pip (or Monkey tap-order multiplier pill) */}
@@ -1703,16 +1738,39 @@ const Card: React.FC<CardProps> = ({
         );
       })()}
     </Pressable>
-    </Animated.View>
+  );
+
+  return (
+    <Animated.View testID="card-press-wrap" style={[styles.pressRoot, pressAnimStyle]}>
+      {finePointer ? (
+        <CardPointerTiltWrap disabled={isClickDisabled || Boolean(card.locked)}>
+          {pressableCard}
+        </CardPointerTiltWrap>
+      ) : (
+        pressableCard
+      )}
     </Animated.View>
   );
 };
 
-interface ShapeProps {
-  color: string;
-  shading: string;
-  background?: Background;
-}
+const SHAPE_CELL_W = SVG_WIDTH + 0.9;
+const SHAPE_CELL_H = SVG_HEIGHT + 1.3;
+// Tight zero-clip viewBox sized directly to shape + stroke + soft paper cast shadow bounds
+const SHAPE_VIEWBOX = `0.1 0.1 ${SHAPE_CELL_W} ${SHAPE_CELL_H}`;
+// Uniform equal sizing across 1-, 2-, and 3-shape cards matching 32.2% cell width × 86% height
+const SHAPES_VIEWBOX_W = Math.round((SHAPE_CELL_W / 0.322) * 100) / 100;
+const SHAPE_SLOT_X: Record<1 | 2 | 3, readonly number[]> = {
+  1: [Math.round(((SHAPES_VIEWBOX_W - SHAPE_CELL_W) / 2) * 100) / 100],
+  2: [
+    Math.round(((SHAPES_VIEWBOX_W - SHAPE_CELL_W * 2) / 3) * 100) / 100,
+    Math.round((((SHAPES_VIEWBOX_W - SHAPE_CELL_W * 2) / 3) * 2 + SHAPE_CELL_W) * 100) / 100,
+  ],
+  3: [
+    Math.round(((SHAPES_VIEWBOX_W - SHAPE_CELL_W * 3) / 4) * 100) / 100,
+    Math.round(((SHAPES_VIEWBOX_W - SHAPE_CELL_W) / 2) * 100) / 100,
+    Math.round((SHAPES_VIEWBOX_W - (SHAPES_VIEWBOX_W - SHAPE_CELL_W * 3) / 4 - SHAPE_CELL_W) * 100) / 100,
+  ],
+};
 
 const getShapeColor = (color: string, background?: Background) =>
   getCardShapeColor(color, background);
@@ -1752,173 +1810,361 @@ const getCutPaperAmbientShadow = (background?: Background): string =>
 const getCutPaperEdgeWhisper = (background?: Background): string =>
   background === 'charcoal' ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 253, 245, 0.28)';
 
-// Tight zero-clip viewBox sized directly to shape + stroke + soft paper cast shadow bounds
-const SHAPE_VIEWBOX = `0.1 0.1 ${SVG_WIDTH + 0.9} ${SVG_HEIGHT + 1.3}`;
-
-// Slot 'oval' → Circle (pure matte die-cut construction paper with soft cast drop shadow & whisper-thin sunlit top-left paper edge)
-const Oval: React.FC<ShapeProps> = memo(function Oval({ color, shading, background }) {
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+/**
+ * Consolidated single-<Svg> matte die-cut construction paper renderer for 1–3 shapes
+ * with 1 shared <Defs><Pattern> (zero hooks). Preserves exact v0.1.337 uniform equal
+ * shape sizing + v0.1.344 ambient/contact cast drop shadows & sunlit edge highlights.
+ */
+const CardShapesSvg: React.FC<{
+  shape: CardType['shape'];
+  color: string;
+  number: CardType['number'];
+  shading: string;
+  background?: Background;
+  patternUid: string;
+  /** True for spacious single-shape 2-trait decks (renders 1 centered cell in SHAPE_VIEWBOX). */
+  singleCell?: boolean;
+}> = memo(function CardShapesSvg({ shape, color, number, shading, background, patternUid, singleCell = false }) {
+  const count = (number === 1 || number === 2 || number === 3 ? number : 1) as 1 | 2 | 3;
   const strokeColor = getShapeColor(color, background);
   const contactShadow = getCutPaperContactShadow(background);
   const ambientShadow = getCutPaperAmbientShadow(background);
   const edgeWhisper = getCutPaperEdgeWhisper(background);
-  const patternId = `stripes-circle-${color}-${background || 'white'}-${uid}`;
+  const patternId = `stripes-${shape}-${color}-${background || 'white'}-${patternUid}`;
+  const fill = getFill(color, shading, patternId, background);
+  const isSolid = shading === 'solid';
+  const slots = singleCell ? [0] : SHAPE_SLOT_X[count];
   const { cx, cy, r } = CARD_SHAPE_GEOMETRY.circle;
   const solidR = r + STROKE_WIDTH * 0.45;
+
   return (
     <Svg
       width="100%"
-      height="100%"
-      viewBox={SHAPE_VIEWBOX}
+      height={singleCell ? '100%' : '86%'}
+      viewBox={singleCell ? SHAPE_VIEWBOX : `0 0.1 ${SHAPES_VIEWBOX_W} ${SHAPE_CELL_H}`}
       preserveAspectRatio="xMidYMid meet"
     >
       {shading === 'striped' && <StripesPattern id={patternId} color={strokeColor} />}
-      <Circle
-        cx={cx + 1.15}
-        cy={cy + 1.95}
-        r={shading === 'solid' ? solidR : r}
-        stroke={shading === 'solid' ? 'none' : ambientShadow}
-        strokeWidth={shading === 'solid' ? 0 : STROKE_WIDTH + 0.6}
-        fill={shading === 'solid' ? ambientShadow : 'none'}
-      />
-      <Circle
-        cx={cx + 0.65}
-        cy={cy + 1.15}
-        r={shading === 'solid' ? solidR : r}
-        stroke={shading === 'solid' ? 'none' : contactShadow}
-        strokeWidth={shading === 'solid' ? 0 : STROKE_WIDTH}
-        fill={shading === 'solid' ? contactShadow : 'none'}
-      />
-      <Circle
-        cx={cx}
-        cy={cy}
-        r={shading === 'solid' ? solidR : r}
-        stroke={shading === 'solid' ? 'none' : strokeColor}
-        strokeWidth={shading === 'solid' ? 0 : STROKE_WIDTH}
-        fill={getFill(color, shading, patternId, background)}
-      />
-      {shading === 'solid' && (
-        <Path
-          d="M 4.6 10.6 A 9.6 9.6 0 0 1 16.6 6.4"
-          fill="none"
-          stroke={edgeWhisper}
-          strokeWidth={0.42}
-          strokeLinecap="round"
-        />
-      )}
+      {shape === 'oval'
+        ? slots.map((dx, i) => (
+            <G key={i} transform={dx ? `translate(${dx}, 0)` : undefined}>
+              <Circle
+                cx={cx + 1.15}
+                cy={cy + 1.95}
+                r={isSolid ? solidR : r}
+                stroke={isSolid ? 'none' : ambientShadow}
+                strokeWidth={isSolid ? 0 : STROKE_WIDTH + 0.6}
+                fill={isSolid ? ambientShadow : 'none'}
+              />
+              <Circle
+                cx={cx + 0.65}
+                cy={cy + 1.15}
+                r={isSolid ? solidR : r}
+                stroke={isSolid ? 'none' : contactShadow}
+                strokeWidth={isSolid ? 0 : STROKE_WIDTH}
+                fill={isSolid ? contactShadow : 'none'}
+              />
+              <Circle
+                cx={cx}
+                cy={cy}
+                r={isSolid ? solidR : r}
+                stroke={isSolid ? 'none' : strokeColor}
+                strokeWidth={isSolid ? 0 : STROKE_WIDTH}
+                fill={fill}
+              />
+              {isSolid && (
+                <Path
+                  d="M 4.6 10.6 A 9.6 9.6 0 0 1 16.6 6.4"
+                  fill="none"
+                  stroke={edgeWhisper}
+                  strokeWidth={0.42}
+                  strokeLinecap="round"
+                />
+              )}
+            </G>
+          ))
+        : shape === 'diamond'
+          ? slots.map((dx, i) => (
+              <G key={i} transform={dx ? `translate(${dx}, 0)` : undefined}>
+                <Polygon
+                  points={CARD_SHAPE_GEOMETRY.trianglePoints}
+                  transform="translate(1.15, 1.95)"
+                  stroke={ambientShadow}
+                  strokeWidth={isSolid ? STROKE_WIDTH * 0.7 : STROKE_WIDTH + 0.6}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  fill={isSolid ? ambientShadow : 'none'}
+                />
+                <Polygon
+                  points={CARD_SHAPE_GEOMETRY.trianglePoints}
+                  transform="translate(0.65, 1.15)"
+                  stroke={contactShadow}
+                  strokeWidth={isSolid ? STROKE_WIDTH * 0.55 : STROKE_WIDTH}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  fill={isSolid ? contactShadow : 'none'}
+                />
+                <Polygon
+                  points={CARD_SHAPE_GEOMETRY.trianglePoints}
+                  stroke={strokeColor}
+                  strokeWidth={isSolid ? STROKE_WIDTH * 0.55 : STROKE_WIDTH}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  fill={fill}
+                />
+                {isSolid && (
+                  <Path
+                    d="M 2.8 25.8 L 11.9 3.0"
+                    fill="none"
+                    stroke={edgeWhisper}
+                    strokeWidth={0.42}
+                    strokeLinecap="round"
+                  />
+                )}
+              </G>
+            ))
+          : shape === 'squiggle'
+            ? slots.map((dx, i) => (
+                <G key={i} transform={dx ? `translate(${dx}, 0)` : undefined}>
+                  <Polygon
+                    points={CARD_SHAPE_GEOMETRY.boltPoints}
+                    transform="translate(1.15, 1.95)"
+                    stroke={ambientShadow}
+                    strokeWidth={isSolid ? STROKE_WIDTH * 0.7 : STROKE_WIDTH + 0.6}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    fill={isSolid ? ambientShadow : 'none'}
+                  />
+                  <Polygon
+                    points={CARD_SHAPE_GEOMETRY.boltPoints}
+                    transform="translate(0.65, 1.15)"
+                    stroke={contactShadow}
+                    strokeWidth={isSolid ? STROKE_WIDTH * 0.55 : STROKE_WIDTH}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    fill={isSolid ? contactShadow : 'none'}
+                  />
+                  <Polygon
+                    points={CARD_SHAPE_GEOMETRY.boltPoints}
+                    stroke={strokeColor}
+                    strokeWidth={isSolid ? STROKE_WIDTH * 0.55 : STROKE_WIDTH}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    fill={fill}
+                  />
+                  {isSolid && (
+                    <Path
+                      d="M 14.4 2.8 L 2.5 20.0 M 13.0 11.9 L 21.3 9.7"
+                      fill="none"
+                      stroke={edgeWhisper}
+                      strokeWidth={0.4}
+                      strokeLinecap="round"
+                    />
+                  )}
+                </G>
+              ))
+            : null}
     </Svg>
   );
 });
 
-// Slot 'diamond' → Triangle (pure matte die-cut construction paper with soft cast drop shadow & whisper-thin sunlit top-left paper edge)
-const Diamond: React.FC<ShapeProps> = memo(function Diamond({ color, shading, background }) {
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const strokeColor = getShapeColor(color, background);
-  const contactShadow = getCutPaperContactShadow(background);
-  const ambientShadow = getCutPaperAmbientShadow(background);
-  const edgeWhisper = getCutPaperEdgeWhisper(background);
-  const patternId = `stripes-triangle-${color}-${background || 'white'}-${uid}`;
-  const isSolid = shading === 'solid';
-  return (
-    <Svg
-      width="100%"
-      height="100%"
-      viewBox={SHAPE_VIEWBOX}
-      preserveAspectRatio="xMidYMid meet"
-    >
-      {shading === 'striped' && <StripesPattern id={patternId} color={strokeColor} />}
-      <Polygon
-        points={CARD_SHAPE_GEOMETRY.trianglePoints}
-        transform="translate(1.15, 1.95)"
-        stroke={ambientShadow}
-        strokeWidth={isSolid ? STROKE_WIDTH * 0.7 : STROKE_WIDTH + 0.6}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        fill={isSolid ? ambientShadow : 'none'}
-      />
-      <Polygon
-        points={CARD_SHAPE_GEOMETRY.trianglePoints}
-        transform="translate(0.65, 1.15)"
-        stroke={contactShadow}
-        strokeWidth={isSolid ? STROKE_WIDTH * 0.55 : STROKE_WIDTH}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        fill={isSolid ? contactShadow : 'none'}
-      />
-      <Polygon
-        points={CARD_SHAPE_GEOMETRY.trianglePoints}
-        stroke={strokeColor}
-        strokeWidth={isSolid ? STROKE_WIDTH * 0.55 : STROKE_WIDTH}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        fill={getFill(color, shading, patternId, background)}
-      />
-      {isSolid && (
-        <Path
-          d="M 2.8 25.8 L 11.9 3.0"
-          fill="none"
-          stroke={edgeWhisper}
-          strokeWidth={0.42}
-          strokeLinecap="round"
-        />
-      )}
-    </Svg>
-  );
-});
+/**
+ * Pure zero-hook static visual card face for VFX ghosts & `DopamineCardDestruction` pieces.
+ * Zero Pressable, zero Reanimated shared values, zero `usePointerTilt`, zero `useBurnTimer`,
+ * zero `useReducedMotion`, zero Context — pixel-identical NB3 papercraft cardstock + equal
+ * cut-paper shapes at ~90% lower commit cost!
+ */
+export const StaticCardFace: React.FC<{
+  card: CardType;
+  /** Optional dimmed visual state for non-thrown covering ghosts */
+  disabled?: boolean;
+  /** Optional piece suffix (e.g. `q0`..`q3`) so striped `<Pattern>` IDs stay unique across split pieces */
+  instanceKey?: string;
+  /** Optional uniform spacious single-shape layout on 2-trait decks */
+  spaciousSingle?: boolean;
+}> = memo(function StaticCardFace({ card, disabled = false, instanceKey, spaciousSingle = false }) {
+  const { shape, color, number, shading, isDud, isFaceDown, hasCountdown, hasBomb } = card;
+  const colorblind = getColorblindMode();
+  const visible = !isDud && !isFaceDown;
+  const isAshDud = Boolean(isDud && (card.ashSetsLeft !== undefined || card.ashUntil !== undefined));
+  const isVeiled = Boolean(visible && card.veiled);
+  const isVeiledHidden = isVeiled && card.veiledFlashUntilMs === undefined;
+  const faceVisible = visible && !isVeiledHidden;
+  const cairnTier = visible ? (card.cairnTier ?? 0) : 0;
+  const bgAttrActive = card.background === 'beige' || card.background === 'charcoal';
+  const cbColorCode = colorblind && faceVisible && !card.isWild ? cardColorCode(color, true) : '';
+  const cbShapeColor = cardColorHex(color, card.background, true);
+  const bgMeta = cardBgPatternMeta(card.background, colorblind);
+  const showBgMicroTag = colorblind && faceVisible && bgAttrActive;
+  const hasCoinBadge = !!card.bonusMoney && card.bonusMoney > 0 && visible;
+  const hasTopLeftBadges = Boolean(cbColorCode || showBgMicroTag || hasCoinBadge);
+  const stockBorder = card.background ? CARD_STOCK_BORDER[card.background] : undefined;
+  const isWhiteStock = !card.background || card.background === 'white';
+  const cardstockBg = isWhiteStock ? '#F9F4E8' : getCardBackgroundColor(card.background);
+  const cardstockTopRim = isWhiteStock ? '#CBB594' : stockBorder ?? '#CBB594';
+  const cardstockSideRim = isWhiteStock ? '#C0A786' : stockBorder ?? '#C0A786';
+  const cardstockLedge = isWhiteStock
+    ? '#AD916D'
+    : card.background === 'beige'
+      ? '#587BA6'
+      : '#221912';
+  const safeId = card.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const patternUid = instanceKey ? `st-${safeId}-${instanceKey}` : `st-${safeId}`;
+  const isSpaciousSingle = spaciousSingle && number === 1;
+  const spaciousShapeStyle =
+    isSpaciousSingle
+      ? shape === 'squiggle'
+        ? styles.shapeContainerSpaciousBolt
+        : shape === 'oval'
+          ? styles.shapeContainerSpaciousCircle
+          : styles.shapeContainerSpaciousSingle
+      : null;
 
-// Slot 'squiggle' → Pointed 6-vertex Bolt (pure matte die-cut construction paper with soft cast drop shadow & whisper-thin sunlit top-left paper edge)
-const Squiggle: React.FC<ShapeProps> = memo(function Squiggle({ color, shading, background }) {
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const strokeColor = getShapeColor(color, background);
-  const contactShadow = getCutPaperContactShadow(background);
-  const ambientShadow = getCutPaperAmbientShadow(background);
-  const edgeWhisper = getCutPaperEdgeWhisper(background);
-  const patternId = `stripes-bolt-${color}-${background || 'white'}-${uid}`;
-  const isSolid = shading === 'solid';
+  const cardStyle = [
+    styles.card,
+    {
+      backgroundColor: cardstockBg,
+      borderTopColor: cardstockTopRim,
+      borderLeftColor: cardstockSideRim,
+      borderRightColor: cardstockSideRim,
+      borderBottomColor: cardstockLedge,
+    },
+    stockBorder && { borderColor: stockBorder },
+    isDud && (isAshDud ? styles.ashDudCard : styles.dudCard),
+    !isDud && isFaceDown && styles.faceDownCard,
+    !isDud && !isFaceDown && isVeiledHidden && styles.veiledShellCard,
+    !isDud && !isFaceDown && card.holo && isWhiteStock && styles.holoLightBg,
+    disabled && styles.disabled,
+  ];
+
   return (
-    <Svg
-      width="100%"
-      height="100%"
-      viewBox={SHAPE_VIEWBOX}
-      preserveAspectRatio="xMidYMid meet"
+    <View
+      pointerEvents="none"
+      testID={`card-${shape}-${color}-${number}-${shading}${isDud ? '-dud' : ''}${isFaceDown ? '-facedown' : ''}${hasBomb ? '-bomb' : ''}${hasCountdown ? '-countdown' : ''}`}
+      style={cardStyle}
     >
-      {shading === 'striped' && <StripesPattern id={patternId} color={strokeColor} />}
-      <Polygon
-        points={CARD_SHAPE_GEOMETRY.boltPoints}
-        transform="translate(1.15, 1.95)"
-        stroke={ambientShadow}
-        strokeWidth={isSolid ? STROKE_WIDTH * 0.7 : STROKE_WIDTH + 0.6}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        fill={isSolid ? ambientShadow : 'none'}
-      />
-      <Polygon
-        points={CARD_SHAPE_GEOMETRY.boltPoints}
-        transform="translate(0.65, 1.15)"
-        stroke={contactShadow}
-        strokeWidth={isSolid ? STROKE_WIDTH * 0.55 : STROKE_WIDTH}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        fill={isSolid ? contactShadow : 'none'}
-      />
-      <Polygon
-        points={CARD_SHAPE_GEOMETRY.boltPoints}
-        stroke={strokeColor}
-        strokeWidth={isSolid ? STROKE_WIDTH * 0.55 : STROKE_WIDTH}
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        fill={getFill(color, shading, patternId, background)}
-      />
-      {isSolid && (
-        <Path
-          d="M 14.4 2.8 L 2.5 20.0 M 13.0 11.9 L 21.3 9.7"
-          fill="none"
-          stroke={edgeWhisper}
-          strokeWidth={0.4}
-          strokeLinecap="round"
+      {faceVisible && !card.holo && (
+        <PaperTextureLayer
+          tone="cream"
+          opacity={isWhiteStock ? 0.42 : card.background === 'beige' ? 0.16 : 0.07}
+          borderRadius={RADIUS.module - 2}
         />
       )}
-    </Svg>
+      {faceVisible && card.background !== 'charcoal' && (
+        <CardstockRim tone="light" borderRadius={RADIUS.module - 3} />
+      )}
+      {card.background === 'beige' && faceVisible && <MistPerimeterPattern />}
+      {showBgMicroTag && bgMeta.pattern !== 'none' && (
+        <ColorblindBgCornerPattern pattern={bgMeta.pattern} />
+      )}
+      {!!card.holo && faceVisible && <HoloPrismSheen darkStock={card.background === 'charcoal'} />}
+      {cairnTier > 0 && faceVisible && <CairnStoneOverlay tier={cairnTier as 1 | 2 | 3 | 4} />}
+
+      {hasTopLeftBadges && (
+        <View style={styles.topLeftRow} pointerEvents="none">
+          {!!cbColorCode && (
+            <View
+              style={[
+                styles.colorblindBadge,
+                {
+                  backgroundColor:
+                    card.background === 'charcoal' ? 'rgba(18, 18, 18, 0.92)' : 'rgba(255, 255, 255, 0.96)',
+                  borderColor: cbShapeColor,
+                },
+              ]}
+            >
+              <Text style={[styles.colorblindBadgeText, { color: cbShapeColor }]}>{cbColorCode}</Text>
+            </View>
+          )}
+          {showBgMicroTag && (
+            <View
+              style={[
+                styles.bgCodeBadge,
+                { backgroundColor: bgMeta.badgeBg, borderColor: bgMeta.badgeBorder },
+              ]}
+            >
+              <Text style={[styles.bgCodeBadgeText, { color: bgMeta.badgeText }]}>{bgMeta.code}</Text>
+            </View>
+          )}
+          {hasCoinBadge && (
+            <View style={styles.coinBadge}>
+              <Text style={styles.coinBadgeText}>+{card.bonusMoney}¢</Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      {!!card.holo && visible && (
+        <View style={[styles.badge, styles.badgeTopRight, styles.holoBadge]} pointerEvents="none">
+          <Icon name="delapouite/sparkles" size={10} color="#FFFFFF" noShadow />
+          <Text style={styles.holoBadgeText} numberOfLines={1}>HOLO</Text>
+        </View>
+      )}
+
+      {(card.bonusPoints ?? 0) > 0 && visible && (
+        <View style={[styles.badge, styles.powerBadge]} pointerEvents="none">
+          <Text style={styles.powerBadgeText}>+{card.bonusPoints}</Text>
+        </View>
+      )}
+
+      {isDud ? (
+        isAshDud ? (
+          <View style={styles.ashDudContent} pointerEvents="none">
+            <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+              <Path d="M12,18 L36,44 L28,74 L48,108" fill="none" stroke="#1C1917" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+              <Path d="M84,22 L62,54 L76,88 L60,116" fill="none" stroke="#1C1917" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+              <Path d="M36,44 L62,54" fill="none" stroke="#292524" strokeWidth={1.6} strokeLinecap="round" />
+              <Circle cx={36} cy={44} r={2} fill="#EA580C" opacity={0.75} />
+              <Circle cx={62} cy={54} r={1.7} fill="#F59E0B" opacity={0.65} />
+              <Circle cx={48} cy={88} r={1.5} fill="#EA580C" opacity={0.6} />
+            </Svg>
+            <View style={styles.ashDudBadge}>
+              <Icon name="lorc/stone-block" size={14} color="#E7E5E4" noShadow />
+            </View>
+          </View>
+        ) : (
+          <View style={styles.dudContent} pointerEvents="none" />
+        )
+      ) : isFaceDown ? (
+        <View style={styles.faceDownContent} pointerEvents="none">
+          <View style={styles.faceDownPattern}>
+            <Text style={styles.faceDownSymbol}>?</Text>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.shapesContainer}>
+          {card.isWild ? (
+            <View style={styles.wildContent}>
+              <Icon name="delapouite/card-joker" size={30} color="#4C1D95" noShadow />
+              <Text style={styles.wildText}>WILD</Text>
+            </View>
+          ) : isSpaciousSingle ? (
+            <View style={[styles.shapeContainer, spaciousShapeStyle]}>
+              <CardShapesSvg
+                shape={shape}
+                color={color}
+                number={1}
+                shading={shading}
+                background={card.background}
+                patternUid={patternUid}
+                singleCell
+              />
+            </View>
+          ) : (
+            <CardShapesSvg
+              shape={shape}
+              color={color}
+              number={number}
+              shading={shading}
+              background={card.background}
+              patternUid={patternUid}
+            />
+          )}
+        </View>
+      )}
+
+      {card.locked && visible && <LockedPatternOverlay frozen={(card.frozen ?? 0) > 0} />}
+    </View>
   );
 });
 
@@ -2745,6 +2991,8 @@ const areCardPropsEqual = (prev: CardProps, next: CardProps): boolean =>
   prev.hideSelectionCheck === next.hideSelectionCheck &&
   prev.selectionOrder === next.selectionOrder &&
   prev.spaciousSingle === next.spaciousSingle &&
+  prev.selected === next.selected &&
+  prev.isHint === next.isHint &&
   prev.onClick === next.onClick &&
   prev.onBurnComplete === next.onBurnComplete &&
   areCardsShallowEqual(prev.card, next.card);

@@ -1,11 +1,13 @@
 /**
  * Seamless procedural papercraft textures & corrugated cardboard edge primitives.
  *
- * All 6 textures live in `assets/textures/` as tiny, toroidally seamless PNGs
- * loaded via static `require(...)` so Metro bundles them cleanly for Web, iOS,
- * Android, and Jest with zero external dependencies and zero runtime frame loops.
+ * All 7 craft textures live in `assets/textures/` as tiny, toroidally seamless WebPs
+ * (plus 2 pre-baked warm-sepia translucent alpha-grain WebPs for cream & kraft so
+ * Web renders `blendMode="multiply"` at `mix-blend-mode: normal` with ZERO Safari/WebKit
+ * offscreen compositor isolation layers!). Loaded via static `require(...)` so Metro
+ * bundles them cleanly for Web, iOS, Android, and Jest with zero external dependencies.
  */
-import React from 'react';
+import React, { memo } from 'react';
 import {
   Image,
   Platform,
@@ -36,19 +38,31 @@ export type PaperTextureTone = 'cream' | 'kraft' | 'walnut' | 'navy' | 'felt';
 export type PaperTextureKey = PaperTextureTone | 'corrugated' | 'corrugatedVertical';
 
 /**
- * Static bundled craft textures.
+ * Static bundled craft textures (crisp WebP, ~46.5 KB total across all 9 files):
  * - `cream`, `kraft`, `walnut`, `navy`, `felt`: 256×256 toroidally seamless paper stocks.
  * - `corrugated`: 128×32 horizontally seamless corrugated cardboard edge strip (4:1 aspect).
  * - `corrugatedVertical`: 32×128 vertically seamless corrugated cardboard spine strip (1:4 aspect).
  */
 export const PAPER_TEXTURE_ASSETS: Readonly<Record<PaperTextureKey, ImageSourcePropType>> = {
-  cream: require('../../assets/textures/paper-cream.png') as ImageSourcePropType,
-  kraft: require('../../assets/textures/paper-kraft.png') as ImageSourcePropType,
-  walnut: require('../../assets/textures/paper-walnut.png') as ImageSourcePropType,
-  navy: require('../../assets/textures/paper-navy.png') as ImageSourcePropType,
-  felt: require('../../assets/textures/paper-felt.png') as ImageSourcePropType,
-  corrugated: require('../../assets/textures/corrugated-edge.png') as ImageSourcePropType,
-  corrugatedVertical: require('../../assets/textures/corrugated-edge-vertical.png') as ImageSourcePropType,
+  cream: require('../../assets/textures/paper-cream.webp') as ImageSourcePropType,
+  kraft: require('../../assets/textures/paper-kraft.webp') as ImageSourcePropType,
+  walnut: require('../../assets/textures/paper-walnut.webp') as ImageSourcePropType,
+  navy: require('../../assets/textures/paper-navy.webp') as ImageSourcePropType,
+  felt: require('../../assets/textures/paper-felt.webp') as ImageSourcePropType,
+  corrugated: require('../../assets/textures/corrugated-edge.webp') as ImageSourcePropType,
+  corrugatedVertical: require('../../assets/textures/corrugated-edge-vertical.webp') as ImageSourcePropType,
+};
+
+/**
+ * Pre-baked translucent warm-sepia fiber grain WebPs (`192×192`, RGBA) mathematically
+ * calibrated to match `mix-blend-mode: multiply` over colored cardstock while compositing
+ * at `mix-blend-mode: normal` (zero Safari/WebKit isolated GPU render-target passes).
+ */
+export const PAPER_MULTIPLY_GRAIN_ASSETS: Readonly<
+  Partial<Record<PaperTextureTone, ImageSourcePropType>>
+> = {
+  cream: require('../../assets/textures/paper-cream-grain.webp') as ImageSourcePropType,
+  kraft: require('../../assets/textures/paper-kraft-grain.webp') as ImageSourcePropType,
 };
 
 /** Exact mean base hex color for each procedural paper stock texture. */
@@ -63,53 +77,122 @@ export const PAPER_TEXTURE_BASE_HEX: Readonly<Record<PaperTextureTone, string>> 
 const CORRUGATED_ASPECT_RATIO = 4; // 128px / 32px
 const DEFAULT_TILE_SIZE = 196;
 
+/** Module-level URI resolution cache avoids repeated `Image.resolveAssetSource` work on every render. */
+const URI_CACHE = new Map<ImageSourcePropType, string | null>();
+const WEB_TILE_STYLE_CACHE = new Map<string, ViewStyle>();
+const WEB_STRIP_STYLE_CACHE = new Map<string, ViewStyle>();
+const RADIUS_STYLE_CACHE = new Map<number, ViewStyle>();
+
 /**
  * Synchronously extracts a CSS-usable URI from a Metro/Expo static `require(...)`
  * asset handle across Web, React Native, and Jest environments. Returns `null`
  * when no string URI is available (e.g. Jest numeric asset stub).
  */
 export function resolvePaperTextureUri(source: ImageSourcePropType): string | null {
+  if (source === null || source === undefined) return null;
+  if (URI_CACHE.has(source)) {
+    return URI_CACHE.get(source) ?? null;
+  }
+
+  let result: string | null = null;
   const raw: unknown = source;
 
   if (typeof raw === 'string') {
-    return raw.length > 0 ? raw : null;
-  }
-
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    result = raw.length > 0 ? raw : null;
+  } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const record = raw as { uri?: unknown; default?: unknown };
     if (typeof record.uri === 'string' && record.uri.length > 0) {
-      return record.uri;
-    }
-    if (typeof record.default === 'string' && record.default.length > 0) {
-      return record.default;
-    }
-    if (
+      result = record.uri;
+    } else if (typeof record.default === 'string' && record.default.length > 0) {
+      result = record.default;
+    } else if (
       record.default &&
       typeof record.default === 'object' &&
       'uri' in record.default &&
       typeof (record.default as { uri?: unknown }).uri === 'string'
     ) {
       const nestedUri = (record.default as { uri: string }).uri;
-      return nestedUri.length > 0 ? nestedUri : null;
+      result = nestedUri.length > 0 ? nestedUri : null;
     }
   }
 
-  if (typeof Image.resolveAssetSource === 'function') {
+  if (result === null && typeof Image.resolveAssetSource === 'function') {
     try {
       const resolved = Image.resolveAssetSource(source);
       if (resolved && typeof resolved.uri === 'string' && resolved.uri.length > 0) {
-        return resolved.uri;
+        result = resolved.uri;
       }
     } catch {
-      return null;
+      result = null;
     }
   }
 
-  return null;
+  // Only cache deterministic object/number/string handles (cap growth safely)
+  if (URI_CACHE.size < 512) {
+    URI_CACHE.set(source, result);
+  }
+  return result;
 }
 
 function escapeCssUrl(uri: string): string {
   return uri.replace(/"/g, '%22').replace(/\n|\r/g, '');
+}
+
+function getCachedRadiusStyle(borderRadius: number | undefined): ViewStyle | undefined {
+  if (typeof borderRadius !== 'number' || borderRadius <= 0) return undefined;
+  let cached = RADIUS_STYLE_CACHE.get(borderRadius);
+  if (!cached) {
+    cached = { borderRadius, overflow: 'hidden' };
+    if (RADIUS_STYLE_CACHE.size < 64) {
+      RADIUS_STYLE_CACHE.set(borderRadius, cached);
+    }
+  }
+  return cached;
+}
+
+function getCachedWebTileStyle(
+  uri: string,
+  clampedTile: number,
+  cssBlend: 'normal' | 'multiply' | 'soft-light' | 'overlay'
+): ViewStyle {
+  const key = `${uri}|${clampedTile}|${cssBlend}`;
+  let cached = WEB_TILE_STYLE_CACHE.get(key);
+  if (!cached) {
+    cached = {
+      backgroundImage: `url("${escapeCssUrl(uri)}")`,
+      backgroundRepeat: 'repeat',
+      backgroundSize: `${clampedTile}px ${clampedTile}px`,
+      backgroundPosition: '0 0',
+      contain: 'layout style paint',
+      ...(cssBlend !== 'normal' ? { mixBlendMode: cssBlend } : {}),
+    } as unknown as ViewStyle;
+    if (WEB_TILE_STYLE_CACHE.size < 128) {
+      WEB_TILE_STYLE_CACHE.set(key, cached);
+    }
+  }
+  return cached;
+}
+
+function getCachedWebStripStyle(
+  uri: string,
+  orientation: 'horizontal' | 'vertical',
+  wPx: number,
+  hPx: number
+): ViewStyle {
+  const key = `${uri}|${orientation}|${wPx}x${hPx}`;
+  let cached = WEB_STRIP_STYLE_CACHE.get(key);
+  if (!cached) {
+    cached = {
+      backgroundImage: `url("${escapeCssUrl(uri)}")`,
+      backgroundRepeat: orientation === 'vertical' ? 'repeat-y' : 'repeat-x',
+      backgroundSize: `${wPx}px ${hPx}px`,
+      backgroundPosition: '0 0',
+    } as unknown as ViewStyle;
+    if (WEB_STRIP_STYLE_CACHE.size < 64) {
+      WEB_STRIP_STYLE_CACHE.set(key, cached);
+    }
+  }
+  return cached;
 }
 
 export interface PaperTextureLayerProps {
@@ -117,7 +200,7 @@ export interface PaperTextureLayerProps {
   tone?: PaperTextureTone;
   /** Overlay opacity (0–1). Defaults to `0.66` so matte cotton/kraft fiber & pulp grain read crisply. */
   opacity?: number;
-  /** Logical tile size in px on Web (defaults to `192` for crisp retina supersampling). */
+  /** Logical tile size in px on Web (defaults to `196` for crisp retina supersampling). */
   tileSize?: number;
   /** Optional border radius to clip the overlay cleanly to its parent card/panel. */
   borderRadius?: number;
@@ -133,63 +216,65 @@ export interface PaperTextureLayerProps {
  * Non-interactive (`pointerEvents="none"`) seamless tiled paper-texture overlay.
  *
  * - Web: uses CSS `backgroundImage` + `backgroundRepeat: 'repeat'` + `backgroundSize`
- *   for razor-sharp, zero-stretch tiling across any viewport or card size.
+ *   for razor-sharp, zero-stretch tiling across any viewport or card size. When
+ *   `blendMode === 'multiply'` is requested for `cream`/`kraft`, swaps seamlessly to
+ *   the pre-baked translucent warm-sepia fiber grain WebP at `mix-blend-mode: normal`
+ *   so iOS Safari / WebKit allocates ZERO offscreen blend-isolation render targets.
  * - Native (iOS / Android) & Jest: renders `<Image resizeMode="repeat" />`.
  */
-export function PaperTextureLayer({
-  tone = 'cream',
-  opacity = 0.66,
-  tileSize = DEFAULT_TILE_SIZE,
-  borderRadius,
-  blendMode = 'normal',
-  style,
-  testID,
-}: PaperTextureLayerProps): React.ReactElement {
-  const source = PAPER_TEXTURE_ASSETS[tone] ?? PAPER_TEXTURE_ASSETS.cream;
-  const clampedTile = Math.max(64, Math.round(tileSize));
-  const radiusStyle: ViewStyle | undefined =
-    typeof borderRadius === 'number' && borderRadius > 0
-      ? { borderRadius, overflow: 'hidden' }
-      : undefined;
+export const PaperTextureLayer: React.FC<PaperTextureLayerProps> = memo(
+  function PaperTextureLayer({
+    tone = 'cream',
+    opacity = 0.66,
+    tileSize = DEFAULT_TILE_SIZE,
+    borderRadius,
+    blendMode = 'normal',
+    style,
+    testID,
+  }) {
+    const baseSource = PAPER_TEXTURE_ASSETS[tone] ?? PAPER_TEXTURE_ASSETS.cream;
+    const clampedTile = Math.max(64, Math.round(tileSize));
+    const radiusStyle = getCachedRadiusStyle(borderRadius);
 
-  if (Platform.OS === 'web') {
-    const uri = resolvePaperTextureUri(source);
-    if (uri) {
-      const webTileStyle = {
-        backgroundImage: `url("${escapeCssUrl(uri)}")`,
-        backgroundRepeat: 'repeat',
-        backgroundSize: `${clampedTile}px ${clampedTile}px`,
-        backgroundPosition: '0 0',
-        ...(blendMode !== 'normal' ? { mixBlendMode: blendMode } : {}),
-      } as unknown as ViewStyle;
+    if (Platform.OS === 'web') {
+      // Substitute pre-baked alpha-grain texture for `multiply` to avoid WebKit isolation layers
+      const prebakedGrain =
+        blendMode === 'multiply' ? PAPER_MULTIPLY_GRAIN_ASSETS[tone] : undefined;
+      const webSource = prebakedGrain ?? baseSource;
+      const effectiveBlend: 'normal' | 'multiply' | 'soft-light' | 'overlay' =
+        prebakedGrain ? 'normal' : blendMode;
 
-      return React.createElement(View, {
+      const uri = resolvePaperTextureUri(webSource);
+      if (uri) {
+        const webTileStyle = getCachedWebTileStyle(uri, clampedTile, effectiveBlend);
+        return React.createElement(View, {
+          pointerEvents: 'none',
+          testID,
+          accessibilityElementsHidden: true,
+          importantForAccessibility: 'no-hide-descendants',
+          style: [styles.fill, radiusStyle, { opacity }, webTileStyle, style],
+        });
+      }
+    }
+
+    return React.createElement(
+      View,
+      {
         pointerEvents: 'none',
         testID,
         accessibilityElementsHidden: true,
         importantForAccessibility: 'no-hide-descendants',
-        style: [styles.fill, radiusStyle, { opacity }, webTileStyle, style],
-      });
-    }
+        style: [styles.fill, styles.clip, radiusStyle, style],
+      },
+      React.createElement(Image, {
+        source: baseSource,
+        resizeMode: 'repeat',
+        accessibilityIgnoresInvertColors: true,
+        style: [styles.nativeTileImage, { opacity }],
+      })
+    );
   }
-
-  return React.createElement(
-    View,
-    {
-      pointerEvents: 'none',
-      testID,
-      accessibilityElementsHidden: true,
-      importantForAccessibility: 'no-hide-descendants',
-      style: [styles.fill, styles.clip, radiusStyle, style],
-    },
-    React.createElement(Image, {
-      source,
-      resizeMode: 'repeat',
-      accessibilityIgnoresInvertColors: true,
-      style: [styles.nativeTileImage, { opacity }],
-    })
-  );
-}
+);
 
 export interface CorrugatedStripProps {
   /** Strip orientation: `'horizontal'` (bottom/top lips) or `'vertical'` (left/right clipboard spines). Defaults to `'horizontal'`. */
@@ -213,9 +298,9 @@ export interface CorrugatedStripProps {
   curveDepth?: number;
   /**
    * Rendering mode:
-   * - `'auto'` (default): tiles `corrugated-edge.png` / `corrugated-edge-vertical.png` along the
+   * - `'auto'` (default): tiles `corrugated-edge.webp` / `corrugated-edge-vertical.webp` along the
    *   strip axis on straight strips, and falls back to crisp SVG flutes when `curveDepth > 0`.
-   * - `'image'`: always uses the tiled PNG corrugated strip.
+   * - `'image'`: always uses the tiled WebP corrugated strip.
    * - `'svg'`: always uses crisp vector corrugated kraft flutes.
    */
   variant?: 'auto' | 'image' | 'svg';
@@ -234,17 +319,13 @@ export interface CorrugatedStripProps {
  * requirement) and guards optional gradient/SVG primitives so partial Jest `react-native-svg`
  * mocks render cleanly without throwing.
  */
-function renderCorrugatedSvg({
-  height,
-  curveDepth,
-  opacity,
-  uid,
-}: {
+const CorrugatedHorizontalSvg: React.FC<{
   height: number;
   curveDepth: number;
   opacity: number;
-  uid: string;
-}): React.ReactElement {
+}> = memo(function CorrugatedHorizontalSvg({ height, curveDepth, opacity }) {
+  const rawId = React.useId();
+  const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const totalH = Math.max(6, height) + Math.max(0, curveDepth);
 
   if (!isRenderableElementType(Svg) || !isRenderableElementType(Path)) {
@@ -276,13 +357,11 @@ function renderCorrugatedSvg({
   const topGradId = `corrugatedTopGrad-${uid}`;
   const botGradId = `corrugatedBotGrad-${uid}`;
 
-  // Curved path for pedestal / stage front lip when curveDepth > 0
   const hasCurve = curveDepth > 0;
   const ctrlCurve = curveDepth * 1.35;
   const bowOffsetAt = (x: number): number => {
     if (!hasCurve) return 0;
     const t = Math.max(0, Math.min(1, x / viewW));
-    // Exact quadratic Bezier y(t) for P0=0, P1=ctrlCurve, P2=0 is 2*t*(1-t)*ctrlCurve
     return 2 * t * (1 - t) * ctrlCurve;
   };
 
@@ -298,7 +377,6 @@ function renderCorrugatedSvg({
     ? `M 0 ${height - botH} Q ${viewW * 0.5} ${height - botH + ctrlCurve} ${viewW} ${height - botH} L ${viewW} ${height} Q ${viewW * 0.5} ${height + ctrlCurve} 0 ${height} Z`
     : `M 0 ${height - botH} H ${viewW} V ${height} H 0 Z`;
 
-  // Direct single-path sinusoidal flute wave across 0..viewW (curved smoothly when curveDepth > 0)
   const segments: string[] = [`M 0 ${(midY + bowOffsetAt(0)).toFixed(2)}`];
   for (let x = 0; x < viewW; x += period) {
     const x1 = x + qtrP;
@@ -383,20 +461,17 @@ function renderCorrugatedSvg({
       fill: hasGradients ? `url(#${botGradId})` : '#C8A676',
     })
   );
-}
+});
 
 /**
  * Crisp vertical SVG corrugated-cardboard spine renderer for left/right modal edges.
  */
-function renderCorrugatedVerticalSvg({
-  thickness,
-  opacity,
-  uid,
-}: {
+const CorrugatedVerticalSvg: React.FC<{
   thickness: number;
   opacity: number;
-  uid: string;
-}): React.ReactElement {
+}> = memo(function CorrugatedVerticalSvg({ thickness, opacity }) {
+  const rawId = React.useId();
+  const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const safeW = Math.max(6, thickness);
 
   if (!isRenderableElementType(Svg) || !isRenderableElementType(Path)) {
@@ -511,49 +586,121 @@ function renderCorrugatedVerticalSvg({
       fill: hasGradients ? `url(#${rightGradId})` : '#C8A676',
     })
   );
-}
+});
 
 /**
  * Seamlessly tiled corrugated cardboard edge strip (horizontal or vertical).
  *
- * Uses `assets/textures/corrugated-edge.png` (horizontal) or
- * `assets/textures/corrugated-edge-vertical.png` (vertical) on straight strips,
+ * Uses `assets/textures/corrugated-edge.webp` (horizontal) or
+ * `assets/textures/corrugated-edge-vertical.webp` (vertical) on straight strips,
  * with a crisp SVG fallback for curved/rounded lips and non-URI test environments.
  */
-export function CorrugatedStrip({
-  orientation = 'horizontal',
-  height = 10,
-  width = '100%',
-  length = '100%',
-  borderRadius = 0,
-  topRadius = 0,
-  bottomRadius,
-  curveDepth = 0,
-  variant = 'auto',
-  opacity = 1,
-  style,
-  testID,
-}: CorrugatedStripProps): React.ReactElement {
-  const safeHeight = Math.max(6, height);
-  const safeCurve = Math.max(0, curveDepth);
-  const resolvedBottomRadius = bottomRadius ?? borderRadius;
+export const CorrugatedStrip: React.FC<CorrugatedStripProps> = memo(
+  function CorrugatedStrip({
+    orientation = 'horizontal',
+    height = 10,
+    width = '100%',
+    length = '100%',
+    borderRadius = 0,
+    topRadius = 0,
+    bottomRadius,
+    curveDepth = 0,
+    variant = 'auto',
+    opacity = 1,
+    style,
+    testID,
+  }) {
+    const safeHeight = Math.max(6, height);
+    const safeCurve = Math.max(0, curveDepth);
+    const resolvedBottomRadius = bottomRadius ?? borderRadius;
 
-  const radiusStyle: ViewStyle = {
-    borderTopLeftRadius: topRadius,
-    borderTopRightRadius: topRadius,
-    borderBottomLeftRadius: resolvedBottomRadius,
-    borderBottomRightRadius: resolvedBottomRadius,
-  };
+    const radiusStyle: ViewStyle | undefined =
+      topRadius > 0 || resolvedBottomRadius > 0
+        ? {
+            borderTopLeftRadius: topRadius,
+            borderTopRightRadius: topRadius,
+            borderBottomLeftRadius: resolvedBottomRadius,
+            borderBottomRightRadius: resolvedBottomRadius,
+          }
+        : undefined;
 
-  const rawId = React.useId();
-  const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+    if (orientation === 'vertical') {
+      const stripThickness =
+        typeof width === 'number' ? Math.max(6, width) : safeHeight;
+      const stripHeight: DimensionValue = length;
 
-  if (orientation === 'vertical') {
-    const stripThickness =
-      typeof width === 'number' ? Math.max(6, width) : safeHeight;
-    const stripHeight: DimensionValue = length;
+      if (variant === 'svg') {
+        return React.createElement(
+          View,
+          {
+            pointerEvents: 'none',
+            testID,
+            accessibilityElementsHidden: true,
+            importantForAccessibility: 'no-hide-descendants',
+            style: [
+              styles.corrugatedBase,
+              { width: stripThickness, height: stripHeight },
+              radiusStyle,
+              style,
+            ],
+          },
+          React.createElement(CorrugatedVerticalSvg, {
+            thickness: stripThickness,
+            opacity,
+          })
+        );
+      }
 
-    if (variant === 'svg') {
+      const verticalSource = PAPER_TEXTURE_ASSETS.corrugatedVertical;
+
+      if (Platform.OS === 'web') {
+        const uri = resolvePaperTextureUri(verticalSource);
+        if (uri) {
+          const tileH = Math.max(24, Math.round(stripThickness * CORRUGATED_ASPECT_RATIO));
+          const webStripStyle = getCachedWebStripStyle(uri, 'vertical', stripThickness, tileH);
+
+          return React.createElement(View, {
+            pointerEvents: 'none',
+            testID,
+            accessibilityElementsHidden: true,
+            importantForAccessibility: 'no-hide-descendants',
+            style: [
+              styles.corrugatedBase,
+              styles.corrugatedFallbackBg,
+              { width: stripThickness, height: stripHeight, opacity },
+              radiusStyle,
+              webStripStyle,
+              style,
+            ],
+          });
+        }
+      }
+
+      if (variant === 'image') {
+        return React.createElement(
+          View,
+          {
+            pointerEvents: 'none',
+            testID,
+            accessibilityElementsHidden: true,
+            importantForAccessibility: 'no-hide-descendants',
+            style: [
+              styles.corrugatedBase,
+              styles.corrugatedFallbackBg,
+              { width: stripThickness, height: stripHeight },
+              radiusStyle,
+              style,
+            ],
+          },
+          React.createElement(Image, {
+            source: verticalSource,
+            resizeMode: 'repeat',
+            accessibilityIgnoresInvertColors: true,
+            style: { width: stripThickness, height: '100%', opacity },
+          })
+        );
+      }
+
       return React.createElement(
         View,
         {
@@ -563,31 +710,52 @@ export function CorrugatedStrip({
           importantForAccessibility: 'no-hide-descendants',
           style: [
             styles.corrugatedBase,
+            styles.corrugatedFallbackBg,
             { width: stripThickness, height: stripHeight },
             radiusStyle,
             style,
           ],
         },
-        renderCorrugatedVerticalSvg({
+        React.createElement(CorrugatedVerticalSvg, {
           thickness: stripThickness,
           opacity,
-          uid,
         })
       );
     }
 
-    const verticalSource = PAPER_TEXTURE_ASSETS.corrugatedVertical;
+    const shouldUseSvg =
+      variant === 'svg' || (variant === 'auto' && safeCurve > 0);
+
+    if (shouldUseSvg) {
+      return React.createElement(
+        View,
+        {
+          pointerEvents: 'none',
+          testID,
+          accessibilityElementsHidden: true,
+          importantForAccessibility: 'no-hide-descendants',
+          style: [
+            styles.corrugatedBase,
+            { width, height: safeHeight + safeCurve },
+            safeCurve === 0 ? radiusStyle : undefined,
+            style,
+          ],
+        },
+        React.createElement(CorrugatedHorizontalSvg, {
+          height: safeHeight,
+          curveDepth: safeCurve,
+          opacity,
+        })
+      );
+    }
+
+    const source = PAPER_TEXTURE_ASSETS.corrugated;
 
     if (Platform.OS === 'web') {
-      const uri = resolvePaperTextureUri(verticalSource);
+      const uri = resolvePaperTextureUri(source);
       if (uri) {
-        const tileH = Math.max(24, Math.round(stripThickness * CORRUGATED_ASPECT_RATIO));
-        const webStripStyle = {
-          backgroundImage: `url("${escapeCssUrl(uri)}")`,
-          backgroundRepeat: 'repeat-y',
-          backgroundSize: `${stripThickness}px ${tileH}px`,
-          backgroundPosition: '0 0',
-        } as unknown as ViewStyle;
+        const tileW = Math.max(24, Math.round(safeHeight * CORRUGATED_ASPECT_RATIO));
+        const webStripStyle = getCachedWebStripStyle(uri, 'horizontal', tileW, safeHeight);
 
         return React.createElement(View, {
           pointerEvents: 'none',
@@ -597,7 +765,7 @@ export function CorrugatedStrip({
           style: [
             styles.corrugatedBase,
             styles.corrugatedFallbackBg,
-            { width: stripThickness, height: stripHeight, opacity },
+            { width, height: safeHeight, opacity },
             radiusStyle,
             webStripStyle,
             style,
@@ -617,103 +785,20 @@ export function CorrugatedStrip({
           style: [
             styles.corrugatedBase,
             styles.corrugatedFallbackBg,
-            { width: stripThickness, height: stripHeight },
+            { width, height: safeHeight },
             radiusStyle,
             style,
           ],
         },
         React.createElement(Image, {
-          source: verticalSource,
+          source,
           resizeMode: 'repeat',
           accessibilityIgnoresInvertColors: true,
-          style: { width: stripThickness, height: '100%', opacity },
+          style: { width: '100%', height: safeHeight, opacity },
         })
       );
     }
 
-    return React.createElement(
-      View,
-      {
-        pointerEvents: 'none',
-        testID,
-        accessibilityElementsHidden: true,
-        importantForAccessibility: 'no-hide-descendants',
-        style: [
-          styles.corrugatedBase,
-          styles.corrugatedFallbackBg,
-          { width: stripThickness, height: stripHeight },
-          radiusStyle,
-          style,
-        ],
-      },
-      renderCorrugatedVerticalSvg({
-        thickness: stripThickness,
-        opacity,
-        uid,
-      })
-    );
-  }
-
-  const shouldUseSvg =
-    variant === 'svg' || (variant === 'auto' && safeCurve > 0);
-
-  if (shouldUseSvg) {
-    return React.createElement(
-      View,
-      {
-        pointerEvents: 'none',
-        testID,
-        accessibilityElementsHidden: true,
-        importantForAccessibility: 'no-hide-descendants',
-        style: [
-          styles.corrugatedBase,
-          { width, height: safeHeight + safeCurve },
-          safeCurve === 0 ? radiusStyle : undefined,
-          style,
-        ],
-      },
-      renderCorrugatedSvg({
-        height: safeHeight,
-        curveDepth: safeCurve,
-        opacity,
-        uid,
-      })
-    );
-  }
-
-  const source = PAPER_TEXTURE_ASSETS.corrugated;
-
-  if (Platform.OS === 'web') {
-    const uri = resolvePaperTextureUri(source);
-    if (uri) {
-      const tileW = Math.max(24, Math.round(safeHeight * CORRUGATED_ASPECT_RATIO));
-      const webStripStyle = {
-        backgroundImage: `url("${escapeCssUrl(uri)}")`,
-        backgroundRepeat: 'repeat-x',
-        backgroundSize: `${tileW}px ${safeHeight}px`,
-        backgroundPosition: '0 0',
-      } as unknown as ViewStyle;
-
-      return React.createElement(View, {
-        pointerEvents: 'none',
-        testID,
-        accessibilityElementsHidden: true,
-        importantForAccessibility: 'no-hide-descendants',
-        style: [
-          styles.corrugatedBase,
-          styles.corrugatedFallbackBg,
-          { width, height: safeHeight, opacity },
-          radiusStyle,
-          webStripStyle,
-          style,
-        ],
-      });
-    }
-  }
-
-  // Native (iOS / Android) & Jest: tile corrugated-edge.png when forced or close to 1:1;
-  // for tiny strips on native where repeat doesn't auto-scale vertically, SVG keeps flutes razor crisp.
-  if (variant === 'image') {
     return React.createElement(
       View,
       {
@@ -729,38 +814,14 @@ export function CorrugatedStrip({
           style,
         ],
       },
-      React.createElement(Image, {
-        source,
-        resizeMode: 'repeat',
-        accessibilityIgnoresInvertColors: true,
-        style: { width: '100%', height: safeHeight, opacity },
+      React.createElement(CorrugatedHorizontalSvg, {
+        height: safeHeight,
+        curveDepth: 0,
+        opacity,
       })
     );
   }
-
-  return React.createElement(
-    View,
-    {
-      pointerEvents: 'none',
-      testID,
-      accessibilityElementsHidden: true,
-      importantForAccessibility: 'no-hide-descendants',
-      style: [
-        styles.corrugatedBase,
-        styles.corrugatedFallbackBg,
-        { width, height: safeHeight },
-        radiusStyle,
-        style,
-      ],
-    },
-    renderCorrugatedSvg({
-      height: safeHeight,
-      curveDepth: 0,
-      opacity,
-      uid,
-    })
-  );
-}
+);
 
 const styles = StyleSheet.create({
   fill: {

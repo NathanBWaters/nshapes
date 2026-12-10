@@ -18,6 +18,7 @@ import { useBurnTimer } from '@/hooks/useBurnTimer';
 import type { Card as CardType } from '@/types';
 import { __setAppActiveForTests, getIsAppActive } from '@/utils/appLifecycle';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
+import * as perfWatchdog from '@/utils/perfWatchdog';
 import {
   MAX_CONCURRENT_FRAME_LOOPS,
   getPerfSnapshot,
@@ -560,18 +561,26 @@ describe('Performance, Battery, and Background Lifecycle', () => {
       expect(disabledIdle).not.toHaveBeenCalledWith(true);
     });
 
-    it('skips Card re-render on shallow-equal cloned card props', () => {
+    it('skips Card re-render on shallow-equal cloned card props and skips useBurnTimer when not on fire', () => {
       const card = makeBoardCards()[0];
       const onClick = jest.fn();
+      const renderSpy = jest.spyOn(perfWatchdog, 'recordComponentRender');
+      const cardRenderCount = () => renderSpy.mock.calls.filter(c => c[0] === 'Card').length;
 
-      const { rerender } = render(<Card card={card} onClick={onClick} />);
-      expect(mockUseBurnTimer).toHaveBeenCalledTimes(1);
+      try {
+        const { rerender } = render(<Card card={card} onClick={onClick} />);
+        expect(cardRenderCount()).toBe(1);
+        expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
 
-      rerender(<Card card={{ ...card }} onClick={onClick} />);
-      expect(mockUseBurnTimer).toHaveBeenCalledTimes(1);
+        rerender(<Card card={{ ...card }} onClick={onClick} />);
+        expect(cardRenderCount()).toBe(1);
 
-      rerender(<Card card={{ ...card, selected: true }} onClick={onClick} />);
-      expect(mockUseBurnTimer).toHaveBeenCalledTimes(2);
+        rerender(<Card card={{ ...card, selected: true }} onClick={onClick} />);
+        expect(cardRenderCount()).toBe(2);
+        expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
+      } finally {
+        renderSpy.mockRestore();
+      }
     });
   });
 
@@ -591,56 +600,71 @@ describe('Performance, Battery, and Background Lifecycle', () => {
       const onFinish = jest.fn();
       const onRestart = jest.fn();
       const onCoachMarkSeen = jest.fn();
+      const renderSpy = jest.spyOn(perfWatchdog, 'recordComponentRender');
 
-      const { getByTestId } = render(
-        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-          <React.Profiler id="AdventureRun" onRender={() => { commits += 1; }}>
-            <AdventureRun
-              level={level}
-              save={save}
-              seed={42}
-              effects={false}
-              onFinish={onFinish}
-              onQuit={onQuit}
-              onRestart={onRestart}
-              onCoachMarkSeen={onCoachMarkSeen}
-            />
-          </React.Profiler>
-        </SafeAreaProvider>
-      );
+      try {
+        const { getByTestId } = render(
+          <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+            <React.Profiler id="AdventureRun" onRender={() => { commits += 1; }}>
+              <AdventureRun
+                level={level}
+                save={save}
+                seed={42}
+                effects={false}
+                onFinish={onFinish}
+                onQuit={onQuit}
+                onRestart={onRestart}
+                onCoachMarkSeen={onCoachMarkSeen}
+              />
+            </React.Profiler>
+          </SafeAreaProvider>
+        );
 
-      const initialClock = getByTestId('run-clock').props.accessibilityLabel;
-      commits = 0;
-      mockUseBurnTimer.mockClear();
+        const initialClock = getByTestId('run-clock').props.accessibilityLabel;
+        commits = 0;
+        renderSpy.mockClear();
+        mockUseBurnTimer.mockClear();
 
-      for (let i = 0; i < 10; i++) {
-        act(() => {
-          jest.advanceTimersByTime(250);
-        });
+        for (let i = 0; i < 10; i++) {
+          act(() => {
+            jest.advanceTimersByTime(250);
+          });
+        }
+
+        expect(commits).toBeGreaterThanOrEqual(8);
+        expect(getByTestId('run-clock').props.accessibilityLabel).not.toBe(initialClock);
+        expect(renderSpy.mock.calls.filter(c => c[0] === 'Card')).toHaveLength(0);
+        expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
+      } finally {
+        renderSpy.mockRestore();
       }
-
-      expect(commits).toBeGreaterThanOrEqual(8);
-      expect(getByTestId('run-clock').props.accessibilityLabel).not.toBe(initialClock);
-      expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
     });
 
     it('re-renders only the clicked Card (never all 12 Cards) when selecting a single card on GameBoard', () => {
       const cards = makeBoardCards();
-      const { getAllByTestId } = render(
-        <GameBoard
-          cards={cards}
-          onMatch={jest.fn()}
-          onInvalidSelection={jest.fn()}
-          playerStats={DEFAULT_PLAYER_STATS}
-          isPlayerTurn={true}
-        />
-      );
+      const renderSpy = jest.spyOn(perfWatchdog, 'recordComponentRender');
+      try {
+        const { getAllByTestId } = render(
+          <GameBoard
+            cards={cards}
+            onMatch={jest.fn()}
+            onInvalidSelection={jest.fn()}
+            playerStats={DEFAULT_PLAYER_STATS}
+            isPlayerTurn={true}
+          />
+        );
 
-      mockUseBurnTimer.mockClear();
-      fireEvent.press(getAllByTestId('card-oval-red-1-solid')[0]);
+        renderSpy.mockClear();
+        mockUseBurnTimer.mockClear();
+        fireEvent.press(getAllByTestId('card-oval-red-1-solid')[0]);
 
-      expect(mockUseBurnTimer.mock.calls.length).toBeGreaterThanOrEqual(1);
-      expect(mockUseBurnTimer.mock.calls.length).toBeLessThanOrEqual(2);
+        const cardRenders = renderSpy.mock.calls.filter(c => c[0] === 'Card').length;
+        expect(cardRenders).toBeGreaterThanOrEqual(1);
+        expect(cardRenders).toBeLessThanOrEqual(2);
+        expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
+      } finally {
+        renderSpy.mockRestore();
+      }
     });
 
     it('preserves strict === reference identity on board, connections, events, stats, weapons, attributes, and foe across 20 TICKs', () => {

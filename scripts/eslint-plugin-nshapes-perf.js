@@ -778,6 +778,323 @@ const noRowTextOverflowRule = {
   },
 };
 
+const CANVAS_ALLOC_METHODS = new Set([
+  'getContext',
+  'createLinearGradient',
+  'createRadialGradient',
+]);
+
+const CANVAS_HOT_PATH_FN_RE = /^(draw|render|tick|paint|stepFrame|stepCanvas|animateFrame)/i;
+const MIX_BLEND_MULTIPLY_CSS_RE = /mix-blend-mode\s*:\s*multiply\b/i;
+
+function getTemplateRawString(node) {
+  const n = unwrap(node);
+  if (!n) return null;
+  if (n.type === 'Literal' && typeof n.value === 'string') return n.value;
+  if (n.type === 'TemplateLiteral') {
+    return n.quasis.map((q) => (q.value && q.value.raw) || '').join('');
+  }
+  return null;
+}
+
+function getFunctionName(fnNode) {
+  if (!fnNode) return null;
+  if (fnNode.id && fnNode.id.type === 'Identifier') return fnNode.id.name;
+  const parent = fnNode.parent;
+  if (!parent) return null;
+  if (parent.type === 'VariableDeclarator' && parent.id && parent.id.type === 'Identifier') {
+    return parent.id.name;
+  }
+  if (parent.type === 'MethodDefinition' && parent.key && parent.key.type === 'Identifier') {
+    return parent.key.name;
+  }
+  if (parent.type === 'Property') {
+    return getPropertyKeyName(parent);
+  }
+  if (
+    parent.type === 'AssignmentExpression' &&
+    parent.left &&
+    parent.left.type === 'MemberExpression' &&
+    !parent.left.computed &&
+    parent.left.property &&
+    parent.left.property.type === 'Identifier'
+  ) {
+    return parent.left.property.name;
+  }
+  return null;
+}
+
+const noBackdropFilterOnAnimatedOverlayRule = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'Ban CSS backdropFilter / WebkitBackdropFilter in src/adventure/fx/** or animated overlays to prevent full-screen WebKit GPU readback stalls.',
+    },
+    schema: [],
+    messages: {
+      noBackdropFilter:
+        'Avoid `{{prop}}` on FX / animated overlays — Mobile Safari / WebKit performs an expensive full-screen offscreen readback. Use a lightweight tinted or radial-gradient overlay instead.',
+    },
+  },
+  create(context) {
+    const filename = normalizePath(context.filename);
+    const isFxFile = filename.includes('/src/adventure/fx/') || filename.startsWith('src/adventure/fx/');
+    let isAnimatedFile = isFxFile;
+    const candidateProps = [];
+
+    return {
+      ImportDeclaration(node) {
+        if (node.source && node.source.value === 'react-native-reanimated') {
+          isAnimatedFile = true;
+        }
+      },
+
+      JSXOpeningElement(node) {
+        const name = node.name;
+        if (
+          name &&
+          name.type === 'JSXMemberExpression' &&
+          name.object &&
+          name.object.type === 'JSXIdentifier' &&
+          name.object.name === 'Animated'
+        ) {
+          isAnimatedFile = true;
+        }
+      },
+
+      Property(node) {
+        const key = getPropertyKeyName(node);
+        if (key === 'backdropFilter' || key === 'WebkitBackdropFilter' || key === 'backdrop-filter') {
+          candidateProps.push({ node, prop: key });
+        }
+      },
+
+      'Program:exit'() {
+        if (!isAnimatedFile) return;
+        for (const item of candidateProps) {
+          context.report({
+            node: item.node,
+            messageId: 'noBackdropFilter',
+            data: { prop: item.prop },
+          });
+        }
+      },
+    };
+  },
+};
+
+const noPerFrameCanvasAllocRule = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'Ban per-frame getContext(), createLinearGradient(), and createRadialGradient() inside requestAnimationFrame callbacks and canvas draw hot paths.',
+    },
+    schema: [],
+    messages: {
+      noPerFrameCanvasAlloc:
+        'Avoid calling `{{method}}()` inside `requestAnimationFrame` or canvas draw hot paths; cache Canvas2D contexts and avoid per-frame gradient allocations.',
+    },
+  },
+  create(context) {
+    const filename = normalizePath(context.filename);
+    const isCanvasHotFile =
+      filename.includes('/src/adventure/fx/') ||
+      filename.startsWith('src/adventure/fx/') ||
+      endsWithRepoPath(filename, 'src/components/enemies/EnemySpriteRig.tsx');
+    const rafCallbacks = new WeakSet();
+    let hotDepth = 0;
+    const enteredHotFns = new WeakSet();
+
+    return {
+      CallExpression(node) {
+        const calleeName = getCalleeName(node.callee);
+        if (calleeName === 'requestAnimationFrame' && node.arguments.length > 0) {
+          const cb = unwrap(node.arguments[0]);
+          if (cb && isFunctionNode(cb)) {
+            rafCallbacks.add(cb);
+          }
+        }
+
+        if (hotDepth > 0 && calleeName && CANVAS_ALLOC_METHODS.has(calleeName)) {
+          const c = unwrap(node.callee);
+          if (c && c.type === 'MemberExpression' && !c.computed) {
+            context.report({
+              node,
+              messageId: 'noPerFrameCanvasAlloc',
+              data: { method: calleeName },
+            });
+          }
+        }
+      },
+
+      ':function'(node) {
+        let isHot = hotDepth > 0 || rafCallbacks.has(node);
+        if (!isHot && isCanvasHotFile) {
+          const fnName = getFunctionName(node);
+          if (fnName && CANVAS_HOT_PATH_FN_RE.test(fnName)) {
+            isHot = true;
+          }
+        }
+        if (isHot) {
+          enteredHotFns.add(node);
+          hotDepth += 1;
+        }
+      },
+
+      ':function:exit'(node) {
+        if (enteredHotFns.has(node) && hotDepth > 0) {
+          hotDepth -= 1;
+        }
+      },
+    };
+  },
+};
+
+const singleReducedMotionGatewayRule = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'Enforce src/hooks/useReducedMotion.ts as the single reduced-motion listener gateway across src/.',
+    },
+    schema: [],
+    messages: {
+      useGateway:
+        'Do not query `prefers-reduced-motion` or `AccessibilityInfo.isReduceMotionEnabled` directly outside `src/hooks/useReducedMotion.ts`; use `useReducedMotion()` instead.',
+    },
+  },
+  create(context) {
+    const filename = normalizePath(context.filename);
+    const isGateway = endsWithRepoPath(filename, 'src/hooks/useReducedMotion.ts');
+    if (isGateway) return {};
+
+    return {
+      ImportDeclaration(node) {
+        if (node.source && node.source.value === 'react-native-reanimated') {
+          for (const spec of node.specifiers) {
+            if (
+              spec.type === 'ImportSpecifier' &&
+              spec.imported &&
+              spec.imported.name === 'useReducedMotion'
+            ) {
+              context.report({ node: spec, messageId: 'useGateway' });
+            }
+          }
+        }
+      },
+
+      CallExpression(node) {
+        const name = getCalleeName(node.callee);
+        if (name === 'matchMedia') {
+          const query = getTemplateRawString(node.arguments[0]);
+          if (query && query.includes('prefers-reduced-motion')) {
+            context.report({ node, messageId: 'useGateway' });
+          }
+          return;
+        }
+
+        const c = unwrap(node.callee);
+        if (!c || c.type !== 'MemberExpression' || c.computed) return;
+        const obj = unwrap(c.object);
+        const prop = c.property;
+        if (!obj || obj.type !== 'Identifier' || obj.name !== 'AccessibilityInfo') return;
+        if (!prop || prop.type !== 'Identifier') return;
+
+        if (prop.name === 'isReduceMotionEnabled') {
+          context.report({ node, messageId: 'useGateway' });
+        } else if (
+          prop.name === 'addEventListener' &&
+          getStringLiteral(node.arguments[0]) === 'reduceMotionChanged'
+        ) {
+          context.report({ node, messageId: 'useGateway' });
+        }
+      },
+    };
+  },
+};
+
+const noWillChangeFanoutRule = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'Limit `willChange` declarations to at most 4 per file under src/ to prevent WebKit compositor layer explosions.',
+    },
+    schema: [],
+    messages: {
+      tooManyWillChange:
+        'File declares `willChange` {{count}} times (max 4). Promote only a single outer animated container rather than individual bones or child nodes.',
+    },
+  },
+  create(context) {
+    const willChangeProps = [];
+
+    return {
+      Property(node) {
+        const key = getPropertyKeyName(node);
+        if (key === 'willChange' || key === 'will-change') {
+          willChangeProps.push(node);
+        }
+      },
+
+      'Program:exit'() {
+        if (willChangeProps.length > 4) {
+          for (let i = 4; i < willChangeProps.length; i++) {
+            context.report({
+              node: willChangeProps[i],
+              messageId: 'tooManyWillChange',
+              data: { count: String(willChangeProps.length) },
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
+const noMixBlendMultiplyOnWebRule = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'Ban CSS `mixBlendMode: "multiply"` / `mix-blend-mode: multiply` in src/ UI components; use pre-baked translucent alpha grain WebPs via PaperTextureLayer instead.',
+    },
+    schema: [],
+    messages: {
+      noMixBlendMultiply:
+        'Avoid CSS `mixBlendMode: "multiply"` / `mix-blend-mode: multiply` — WebKit allocates offscreen blend-isolation render targets. Use `PaperTextureLayer` pre-baked alpha grain WebPs at `mix-blend-mode: normal`.',
+    },
+  },
+  create(context) {
+    return {
+      Property(node) {
+        const key = getPropertyKeyName(node);
+        if (key === 'mixBlendMode' || key === 'mix-blend-mode') {
+          const val = getStringLiteral(node.value);
+          if (val && val.toLowerCase() === 'multiply') {
+            context.report({ node, messageId: 'noMixBlendMultiply' });
+          }
+        }
+      },
+
+      Literal(node) {
+        if (typeof node.value === 'string' && MIX_BLEND_MULTIPLY_CSS_RE.test(node.value)) {
+          context.report({ node, messageId: 'noMixBlendMultiply' });
+        }
+      },
+
+      TemplateLiteral(node) {
+        const raw = getTemplateRawString(node);
+        if (raw && MIX_BLEND_MULTIPLY_CSS_RE.test(raw)) {
+          context.report({ node, messageId: 'noMixBlendMultiply' });
+        }
+      },
+    };
+  },
+};
+
 module.exports = {
   rules: {
     'require-guarded-frame-callback': requireGuardedFrameCallbackRule,
@@ -785,5 +1102,10 @@ module.exports = {
     'require-safe-infinite-animation': requireSafeInfiniteAnimationRule,
     'single-lifecycle-and-audio-gateway': singleLifecycleAndAudioGatewayRule,
     'no-row-text-overflow': noRowTextOverflowRule,
+    'no-backdrop-filter-on-animated-overlay': noBackdropFilterOnAnimatedOverlayRule,
+    'no-per-frame-canvas-alloc': noPerFrameCanvasAllocRule,
+    'single-reduced-motion-gateway': singleReducedMotionGatewayRule,
+    'no-will-change-fanout': noWillChangeFanoutRule,
+    'no-mix-blend-multiply-on-web': noMixBlendMultiplyOnWebRule,
   },
 };

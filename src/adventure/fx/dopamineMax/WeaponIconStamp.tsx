@@ -16,16 +16,16 @@
  *  - Under `reduced`, plays a crisp static opacity flash only (zero translation/rotation/bounce).
  *  - `pointerEvents="none"` on every layer so cards underneath stay tappable.
  */
-import React, { useEffect } from 'react';
+import React, { memo, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { Svg, Circle, Path, Polygon } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
@@ -376,7 +376,7 @@ export const evalTopStampMorphWashOpacity = (t: number, reduced: boolean): numbe
   return lerp(0.55, 0, easeInCubic(ramp(t, 0.87, 1)));
 };
 
-export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
+export const WeaponIconStamp: React.FC<WeaponIconStampProps> = memo(function WeaponIconStamp({
   rect,
   weaponName,
   weaponRarity = 'common',
@@ -390,7 +390,7 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
   delayMs = 0,
   reduced,
   testID = 'weapon-icon-stamp',
-}) => {
+}) {
   const systemReduced = useReducedMotion();
   const isReduced = reduced ?? systemReduced;
   const isOverParticles = variant === 'over-particles';
@@ -692,7 +692,24 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = ({
       {!isOverParticles && flashRingNode}
     </View>
   );
-};
+}, (prev, next) =>
+  prev.weaponName === next.weaponName &&
+  prev.weaponRarity === next.weaponRarity &&
+  prev.icon === next.icon &&
+  prev.primaryColor === next.primaryColor &&
+  prev.secondaryColor === next.secondaryColor &&
+  prev.coreColor === next.coreColor &&
+  prev.inkColor === next.inkColor &&
+  prev.variant === next.variant &&
+  prev.ms === next.ms &&
+  prev.delayMs === next.delayMs &&
+  prev.reduced === next.reduced &&
+  prev.testID === next.testID &&
+  prev.rect.x === next.rect.x &&
+  prev.rect.y === next.rect.y &&
+  prev.rect.w === next.rect.w &&
+  prev.rect.h === next.rect.h
+);
 
 export default WeaponIconStamp;
 

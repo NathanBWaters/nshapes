@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
   Platform,
   Pressable,
@@ -187,7 +187,7 @@ function isSvgEl(comp: unknown): boolean {
  * fine dashed stitching tracing above each scallop arch, unclipped overhanging
  * scalloped drop shadow, optional `craftIcon`, and stitched round close button.
  */
-export const ScallopedHeader: React.FC<ScallopedHeaderProps> = ({
+export const ScallopedHeader: React.FC<ScallopedHeaderProps> = memo(function ScallopedHeader({
   title,
   eyebrow,
   tone = 'teal',
@@ -203,7 +203,7 @@ export const ScallopedHeader: React.FC<ScallopedHeaderProps> = ({
   textureOverlay,
   style,
   testID,
-}) => {
+}) {
   const spec = HEADER_TONES[tone];
   const renderExtruded = usePaperTitle ?? spec.isDark;
   const textureTone: PaperTextureTone =
@@ -407,7 +407,7 @@ export const ScallopedHeader: React.FC<ScallopedHeaderProps> = ({
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   host: {

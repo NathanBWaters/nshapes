@@ -11,18 +11,18 @@
  *   4. Evolved Active: golden actionYellow frame + evo icon + Tier badge (`Tier 1`, `Tier 2`...) + Overcharge progress rail (zero fake 60fps drain on permanent evos; `1-Shot` for finishers)
  *   5. Post-Expiry Cooldown (3s, one-shot/timed): muted silver tint + smooth 3000ms cooldown drain bar
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import Icon from '@/components/Icon';
 import { PaperTextureLayer } from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
@@ -100,11 +100,11 @@ interface BeltItemProps {
   reduced: boolean;
   guardPress: boolean;
   noBottomBleed: boolean;
-  onPress: () => void;
-  onFeedback?: () => void;
+  onInspect: (w: Weapon) => void;
+  onFeedback?: (w: Weapon) => void;
 }
 
-const BeltItem: React.FC<BeltItemProps> = ({
+const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
   weapon,
   evo,
   boxSize,
@@ -118,9 +118,9 @@ const BeltItem: React.FC<BeltItemProps> = ({
   reduced,
   guardPress,
   noBottomBleed,
-  onPress,
+  onInspect,
   onFeedback,
-}) => {
+}) {
   const appActive = useAppActive();
   const sysReduced = useReducedMotion();
   const textScale = useTextScale();
@@ -485,18 +485,22 @@ const BeltItem: React.FC<BeltItemProps> = ({
     return Array.from({ length: pipCount }, (_, i) => i);
   }, [useSegmentedPips, pipCount]);
 
+  const handleInspectPress = useCallback(() => {
+    onInspect(weapon);
+  }, [onInspect, weapon]);
+
   return (
     <Anchor name={`weapon:${weapon.id}`}>
       <Animated.View style={slotAnimStyle}>
         <TouchableOpacity
-          onPress={guardPress ? NOOP_BELT_PRESS : onPress}
+          onPress={guardPress ? NOOP_BELT_PRESS : handleInspectPress}
           onLongPress={
             guardPress
-              ? onPress
+              ? handleInspectPress
               : onFeedback
                 ? () => {
                     resetHoldVisual();
-                    onFeedback();
+                    onFeedback(weapon);
                   }
                 : undefined
           }
@@ -713,7 +717,7 @@ const BeltItem: React.FC<BeltItemProps> = ({
       </Animated.View>
     </Anchor>
   );
-};
+});
 
 export interface GearBeltProps {
   weapons: readonly Weapon[];
@@ -739,7 +743,7 @@ export interface GearBeltProps {
   onFeedback?: (w: Weapon) => void;
 }
 
-export const GearBelt: React.FC<GearBeltProps> = ({
+export const GearBelt: React.FC<GearBeltProps> = memo(function GearBelt({
   weapons,
   evolutions,
   growth,
@@ -754,7 +758,7 @@ export const GearBelt: React.FC<GearBeltProps> = ({
   noBottomBleed = false,
   onInspect,
   onFeedback,
-}) => {
+}) {
   const evoByWeapon = useMemo(() => {
     const map = new Map<string, EvolutionLiveStateVM>();
     if (evolutions) {
@@ -789,13 +793,13 @@ export const GearBelt: React.FC<GearBeltProps> = ({
           reduced={reduced}
           guardPress={guardPress}
           noBottomBleed={noBottomBleed}
-          onPress={() => onInspect(w)}
-          onFeedback={onFeedback ? () => onFeedback(w) : undefined}
+          onInspect={onInspect}
+          onFeedback={onFeedback}
         />
       ))}
     </View>
   );
-};
+});
 
 const NOOP_BELT_PRESS = () => {};
 

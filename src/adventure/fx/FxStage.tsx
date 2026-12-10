@@ -5,7 +5,7 @@
  * new event type or a new HUD part needs no change here. Everything is sized
  * from the cards on the board, so it scales with the screen.
  */
-import React, { useMemo } from 'react';
+import React, { memo, useMemo } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -383,7 +383,7 @@ export const FxStage: React.FC<{
   dopamineMax?: boolean;
   /** Optional explicit override for screen-edge particle & card-remnant bouncing (defaults to `EdgeBounceStorage`). */
   edgeBounce?: boolean;
-}> = ({ fx, allyVolleys = [], anchors, size, hideWeaponNameTags, suppressKoBanner, effects = true, dopamineMax, edgeBounce }) => {
+}> = memo(function FxStage({ fx, allyVolleys = [], anchors, size, hideWeaponNameTags, suppressKoBanner, effects = true, dopamineMax, edgeBounce }) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const dopaminePref = useDopamineMaxEnabled();
@@ -494,7 +494,7 @@ export const FxStage: React.FC<{
       </View>
     </View>
   );
-};
+});
 
 const st = StyleSheet.create({
   stage: { ...StyleSheet.absoluteFillObject, zIndex: 240 },

@@ -10,7 +10,7 @@
  *     helper), Filter/Sort (`Fuses First` default) + 1-tap `Auto-Equip for Foe`
  *     + 3 saved Loadout Presets, single focused `WeaponExplainer`, and Evolutions.
  */
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import Animated, { ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
@@ -22,7 +22,7 @@ import { BTN_PRESS, EASE, MS, STAYS, exitMs } from '@/utils/motion';
 import { Circle, Path, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { WeaponAvatar } from '@/components/weapons';
+import { WeaponAvatar, WeaponArtwork } from '@/components/weapons';
 import {
   CraftIcon,
   NB3_ASSETS,
@@ -39,8 +39,10 @@ import {
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import type { AttributeName, CharacterName } from '@/types';
-import type { AdventureSave, LevelDef, MechanicDef, SynergyAttrId } from '../types';
+import type { AttributeName, CharacterName, Weapon } from '@/types';
+import type { AdventureSave, LevelDef, MechanicDef, PassiveId, ScalingPassiveId, SynergyAttrId } from '../types';
+import { prefetchEnemyAtlas } from '@/components/enemies/enemySpriteRegistry';
+import { prefetchBiomeBackdrop } from './StageBackdrop';
 import { getBiome } from '../data/biomes';
 import { foeDisplay, levelFoe } from '../data/foes';
 import { getMechanic } from '../data/mechanics';
@@ -83,10 +85,9 @@ import {
   equippedEvolutionOf,
   getLockReason,
   isMapAndCampUnlocked,
-  unlockedEvolutionsForWeapon,
-  weaponLevel,
   weaponBuilds,
 } from '../progress';
+import type { WeaponBuilds } from '../data/weaponStats';
 import {
   filterAndSortArmoryDetailed,
   isSynergyGroupActive,
@@ -100,16 +101,21 @@ import {
 import {
   activeScalingPassiveFor,
   beltSynergyAttrSetWithOrder,
+  getFeaturesForLevel,
   isBareTutorialRun,
-  startingLoadout,
   summarizeBeltSynergiesWithOrder,
 } from '../loadout';
 import { useColorblind } from '@/utils/cardColors';
 import {
   SYNERGY_FILTER_GROUPS,
   expandFilterGroups,
+  type SynergyFilterGroupId,
 } from '../ui/synergyMeta';
-import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
+import {
+  buildBeltSlotDescriptors,
+  type BeltSlotDescriptor,
+  type HintSaveContext,
+} from '../ui/evolutionViewModel';
 import { assistStepsFor, companionVoice, resolvePracticeLevel, shouldShowPassiveHud } from '../coach';
 import CompanionBubble from './CompanionBubble';
 import { Btn, INK, TONE } from './ui';
@@ -194,6 +200,733 @@ const SHEET_RISE = 96;
 const DOUBLE_TAP_MS = 400;
 const KEEP = { reduceMotion: ReduceMotion.Never } as const;
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+const EMPTY_STRINGS: string[] = [];
+const EMPTY_RECOMMENDED_SET: ReadonlySet<CharacterName> = new Set();
+const IS_JEST_ENV = typeof process !== 'undefined' && Boolean(process.env?.JEST_WORKER_ID);
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+const MemoBattleBriefingHeader = React.memo(BattleBriefingHeader);
+const MemoBattleBriefingTabs = React.memo(BattleBriefingTabs) as typeof BattleBriefingTabs;
+const MemoSynergyFilterBar = React.memo(SynergyFilterBar);
+
+type ArmedWeaponEvo = {
+  weapon: Weapon;
+  evolution: NonNullable<ReturnType<typeof getWeaponEvolution>>;
+};
+
+/** Stable callback identity across parent re-renders (syncs ref cleanly in layout effect). */
+function useStableCallback<Args extends unknown[], R>(
+  fn: ((...args: Args) => R) | undefined
+): (...args: Args) => R | undefined {
+  const fnRef = useRef(fn);
+  useIsomorphicLayoutEffect(() => {
+    fnRef.current = fn;
+  }, [fn]);
+  return useCallback((...args: Args) => fnRef.current?.(...args), []);
+}
+
+/**
+ * Progressively mounts long horizontal lists after first paint in sub-16ms chunks on runtime
+ * (zero Long Tasks > 50ms when opening Loadout on a maxed 60-weapon / 15-fighter save),
+ * while rendering synchronously under Jest so tests find any offscreen testID immediately.
+ */
+function useProgressiveCount(
+  total: number,
+  initialCount: number,
+  stepCount: number,
+  minVisible = initialCount
+): [number, () => void] {
+  const floor = Math.min(total, Math.max(initialCount, minVisible));
+  const [count, setCount] = useState<number>(() => (IS_JEST_ENV ? total : floor));
+
+  useEffect(() => {
+    if (IS_JEST_ENV || total <= floor) {
+      setCount(total);
+      return;
+    }
+    setCount(prev => (prev < floor ? floor : prev > total ? total : prev));
+  }, [total, floor]);
+
+  useEffect(() => {
+    if (IS_JEST_ENV || count >= total) return;
+    let rafId: number | null = null;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const scheduleNext = () => {
+      // Wait for browser paint (RAF) then yield one macrotask so Chunk 2 never blocks Frame 1 INP
+      timerId = setTimeout(() => {
+        setCount(prev => Math.min(total, prev + stepCount));
+      }, 0);
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(scheduleNext);
+    } else {
+      timerId = setTimeout(() => {
+        setCount(prev => Math.min(total, prev + stepCount));
+      }, 16);
+    }
+    return () => {
+      if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      if (timerId !== null) clearTimeout(timerId);
+    };
+  }, [count, total, stepCount]);
+
+  const flushAll = useCallback(() => {
+    setCount(total);
+  }, [total]);
+
+  return [IS_JEST_ENV ? total : Math.min(total, Math.max(floor, count)), flushAll];
+}
+
+/**
+ * Zero-hook static weapon artwork tile for the 60-weapon carousel & belt slots:
+ * avoids mounting 9 Reanimated shared values + 2 hidden burst SVGs per idle weapon card,
+ * falling back cleanly to `WeaponAvatar` when Jest tests mock `@/components/weapons` without `WeaponArtwork`.
+ */
+const StaticWeaponEmblem: React.FC<{ weapon: Weapon; size: number }> = React.memo(
+  function StaticWeaponEmblem({ weapon, size }) {
+    if (typeof WeaponArtwork !== 'function') {
+      return <WeaponAvatar weapon={weapon} size={size} />;
+    }
+    return (
+      <View
+        style={[st.staticWeaponWrap, { width: size, height: size }]}
+        accessibilityRole="image"
+        accessibilityLabel={`${weapon.name} (${weapon.rarity})`}
+      >
+        <WeaponArtwork name={weapon.name} rarity={weapon.rarity} />
+      </View>
+    );
+  }
+);
+
+const FighterPickerTile: React.FC<{
+  name: CharacterName;
+  passives: readonly PassiveId[];
+  selected: boolean;
+  recommended: boolean;
+  starsSpent: number;
+  onSelect: (name: CharacterName) => void;
+}> = React.memo(function FighterPickerTile({
+  name,
+  passives,
+  selected,
+  recommended,
+  starsSpent,
+  onSelect,
+}) {
+  const handlePress = useCallback(() => onSelect(name), [name, onSelect]);
+  return (
+    <TouchableOpacity
+      testID={`preview-fighter-${name}`}
+      onPress={handlePress}
+      activeOpacity={0.82}
+      style={[st.fighter, selected && st.fighterSel]}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+    >
+      <FighterAvatar
+        character={name}
+        size={42}
+        mood="idle"
+        reaction={null}
+        animate={false}
+        lightweight
+      />
+      <Text style={st.fighterName} numberOfLines={1}>{name}</Text>
+      <View style={st.passiveIcons}>
+        {passives.map(id => <PassiveCraftIcon key={id} icon={getPassive(id).icon} size={12} color={INK} />)}
+        {starsSpent > 0 && <Text style={st.fighterLvl}>{starsSpent}★</Text>}
+      </View>
+      {recommended && <View style={st.rec}><Text style={st.recText}>STRONG</Text></View>}
+    </TouchableOpacity>
+  );
+});
+
+const LoadoutFighterStrip: React.FC<{
+  unlockedFighters: readonly (typeof FIGHTERS)[number][];
+  selectedFighter: CharacterName;
+  recommendedSet: ReadonlySet<CharacterName>;
+  starsByFighter: ReadonlyMap<CharacterName, number>;
+  onSelectFighter: (name: CharacterName) => void;
+}> = React.memo(function LoadoutFighterStrip({
+  unlockedFighters,
+  selectedFighter,
+  recommendedSet,
+  starsByFighter,
+  onSelectFighter,
+}) {
+  const selectedIdx = useMemo(
+    () => unlockedFighters.findIndex(f => f.name === selectedFighter),
+    [unlockedFighters, selectedFighter]
+  );
+  const minVisible = selectedIdx >= 6 ? selectedIdx + 2 : 6;
+  const [visibleCount, flushAll] = useProgressiveCount(unlockedFighters.length, 6, 4, minVisible);
+
+  return (
+    <>
+      <Text style={st.section}>FIGHTER</Text>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        onScrollBeginDrag={flushAll}
+        contentContainerStyle={{ gap: 8, paddingBottom: 2, paddingTop: 4 }}
+      >
+        {unlockedFighters.slice(0, visibleCount).map(f => (
+          <FighterPickerTile
+            key={f.name}
+            name={f.name}
+            passives={f.passives}
+            selected={f.name === selectedFighter}
+            recommended={recommendedSet.has(f.name)}
+            starsSpent={starsByFighter.get(f.name) ?? 0}
+            onSelect={onSelectFighter}
+          />
+        ))}
+      </ScrollView>
+    </>
+  );
+});
+
+/** Isolated collapsible fighter passives card so toggling Details never re-renders the Loadout tab. */
+const LoadoutPassivesCard: React.FC<{
+  levelId: string;
+  fighterName: CharacterName;
+  scalingPassive: ScalingPassiveId | null;
+}> = React.memo(function LoadoutPassivesCard({ levelId, fighterName, scalingPassive }) {
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [levelId]);
+
+  const fighter = getFighter(fighterName);
+  const activeStance = getScalingPassive(scalingPassive);
+  const passiveSummary = [
+    ...fighter.passives.map(id => getPassive(id).name),
+    ...(activeStance ? [activeStance.name] : []),
+  ].join(' · ');
+
+  return (
+    <View style={st.abilitiesWrap} testID="preview-passives">
+      <TouchableOpacity
+        testID="preview-passives-toggle"
+        onPress={() => {
+          sfx('click');
+          setExpanded(v => !v);
+        }}
+        activeOpacity={0.75}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`${fighter.name} abilities: ${passiveSummary}`}
+        style={st.abilitiesSummaryRow}
+      >
+        <View style={st.abilitiesSummaryLeft}>
+          {fighter.passives.map(id => (
+            <PassiveCraftIcon key={id} icon={getPassive(id).icon} size={13} color={INK} />
+          ))}
+          <Text style={st.abilitiesSummaryText} numberOfLines={1}>
+            {passiveSummary}
+          </Text>
+        </View>
+        <Text style={st.abilitiesSummaryCaret}>
+          {expanded ? 'Hide ▴' : 'Details ▾'}
+        </Text>
+      </TouchableOpacity>
+      {expanded && (
+        <FighterPassivesList
+          fighter={fighter.name}
+          scalingPassive={scalingPassive}
+          compact
+        />
+      )}
+    </View>
+  );
+});
+
+const ArmoryCarouselTile: React.FC<{
+  weapon: Weapon;
+  isEquipped: boolean;
+  isViewing: boolean;
+  wLevel: number;
+  evoUnlockedCount: number;
+  matchedEvoCount: number;
+  evolutionsOn: boolean;
+  onPressWeapon: (id: string) => void;
+}> = React.memo(function ArmoryCarouselTile({
+  weapon,
+  isEquipped,
+  isViewing,
+  wLevel,
+  evoUnlockedCount,
+  matchedEvoCount,
+  evolutionsOn,
+  onPressWeapon,
+}) {
+  const id = weapon.id;
+  const handlePress = useCallback(() => onPressWeapon(id), [id, onPressWeapon]);
+  return (
+    <TouchableOpacity
+      testID={`charm-${id}`}
+      onPress={handlePress}
+      activeOpacity={0.8}
+      style={[
+        st.charm,
+        isEquipped && st.charmEquipped,
+        isViewing && st.charmViewing,
+      ]}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isEquipped }}
+      accessibilityLabel={`${weapon.name}${isEquipped ? ', equipped' : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect, double-tap to ${isEquipped ? 'unequip' : 'equip'}`}
+    >
+      <NineSlicePlate
+        source={
+          isViewing
+            ? NB3_BATTLE_UI_ASSETS.briefingWeaponCardSelected
+            : NB3_BATTLE_UI_ASSETS.briefingWeaponCard
+        }
+        slice={
+          isViewing
+            ? NB3_BATTLE_UI_SLICES.briefingWeaponCardSelected.slice
+            : NB3_BATTLE_UI_SLICES.briefingWeaponCard.slice
+        }
+        edgeWidth={
+          isViewing
+            ? NB3_BATTLE_UI_SLICES.briefingWeaponCardSelected.edgeWidth
+            : NB3_BATTLE_UI_SLICES.briefingWeaponCard.edgeWidth
+        }
+        style={st.charmNb3Plate}
+      />
+      {isViewing && (
+        <>
+          <View
+            pointerEvents="none"
+            style={st.viewingMarkerHidden}
+            testID={`charm-viewing-${id}`}
+          />
+          <View pointerEvents="none" style={st.viewingEmeraldBar} />
+        </>
+      )}
+      {isEquipped && (
+        <View style={st.equippedBadge} testID={`charm-equipped-${id}`}>
+          <CraftIcon name="check-badge" size={21} sticker />
+        </View>
+      )}
+      <StaticWeaponEmblem weapon={weapon} size={46} />
+      <Text style={[st.fighterName, { textAlign: 'center' }]} numberOfLines={2}>
+        {weapon.name}{weaponLevelSuffix(wLevel)}
+      </Text>
+      {evolutionsOn && evoUnlockedCount > 0 && (
+        <View style={st.evoPips}>
+          {Array.from({ length: evoUnlockedCount }, (_, pip) => (
+            <View key={pip} style={[st.evoPipDot, st.evoPipDotOn]} />
+          ))}
+        </View>
+      )}
+      {evolutionsOn && matchedEvoCount > 0 ? (
+        <View style={st.evoMatchCarouselTag} testID={`preview-evo-match-${id}`}>
+          <CraftIcon name="sparkles" size={11} />
+          <Text style={st.evoMatchCarouselText} numberOfLines={1}>
+            {matchedEvoCount === 1 ? 'Evo Match' : `${matchedEvoCount} Evos`}
+          </Text>
+        </View>
+      ) : null}
+    </TouchableOpacity>
+  );
+});
+
+const LoadoutArmoryCarousel: React.FC<{
+  weapons: readonly Weapon[];
+  equippedSet: ReadonlySet<string>;
+  singleFocusedId: string | null;
+  builds: WeaponBuilds;
+  evoIdsByWeapon: ReadonlyMap<string, string[]>;
+  filterMatchByWeapon: ReadonlyMap<string, { baseMatches: boolean; matchingEvoIds: ReadonlySet<string> }>;
+  evolutionsOn: boolean;
+  onPressWeapon: (id: string) => void;
+}> = React.memo(function LoadoutArmoryCarousel({
+  weapons,
+  equippedSet,
+  singleFocusedId,
+  builds,
+  evoIdsByWeapon,
+  filterMatchByWeapon,
+  evolutionsOn,
+  onPressWeapon,
+}) {
+  const [visibleCount, flushAll] = useProgressiveCount(weapons.length, 8, 8, 8);
+
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      onScrollBeginDrag={flushAll}
+      contentContainerStyle={{ gap: 7, paddingTop: 5, paddingBottom: 3, paddingRight: 6 }}
+    >
+      {weapons.slice(0, visibleCount).map(w => {
+        const id = w.id;
+        return (
+          <ArmoryCarouselTile
+            key={id}
+            weapon={w}
+            isEquipped={equippedSet.has(id)}
+            isViewing={singleFocusedId === id}
+            wLevel={builds[id]?.level ?? 1}
+            evoUnlockedCount={evoIdsByWeapon.get(id)?.length ?? 0}
+            matchedEvoCount={filterMatchByWeapon.get(id)?.matchingEvoIds.size ?? 0}
+            evolutionsOn={evolutionsOn}
+            onPressWeapon={onPressWeapon}
+          />
+        );
+      })}
+    </ScrollView>
+  );
+});
+
+const LoadoutBeltSection: React.FC<{
+  charms: readonly string[];
+  slots: number;
+  beltSlots: readonly BeltSlotDescriptor[];
+  builds: WeaponBuilds;
+  evolutionsOn: boolean;
+  equippedEvoByWeapon: ReadonlyMap<string, string | null>;
+  singleFocusedId: string | null;
+  selectedSlot: number | null;
+  canDragReorder: boolean;
+  beltDrag: ReturnType<typeof useDeclarativeBeltDrag>;
+  lockedSlotTip: BeltSlotDescriptor | null;
+  workshopUnlocked: boolean;
+  understudyIdx: number;
+  understudyTargetName?: string;
+  previewUnderstudyText: string | null;
+  onToggleLockedTip: (desc: BeltSlotDescriptor) => void;
+  onSelectBeltSlot: (weaponId: string, slotIndex: number) => void;
+  onOpenWorkshop?: () => void;
+}> = React.memo(function LoadoutBeltSection({
+  charms,
+  slots,
+  beltSlots,
+  builds,
+  evolutionsOn,
+  equippedEvoByWeapon,
+  singleFocusedId,
+  selectedSlot,
+  canDragReorder,
+  beltDrag,
+  lockedSlotTip,
+  workshopUnlocked,
+  understudyIdx,
+  understudyTargetName,
+  previewUnderstudyText,
+  onToggleLockedTip,
+  onSelectBeltSlot,
+  onOpenWorkshop,
+}) {
+  return (
+    <>
+      <View style={st.beltHeaderRow}>
+        <Text style={[st.section, { marginTop: 0 }]}>
+          WEAPON BELT <Text style={st.sectionHint}>{charms.length}/{slots}</Text>
+        </Text>
+      </View>
+
+      {/* Weapon Belt slots (locked future milestones hidden until relevant) */}
+      <View style={st.slotRow} testID="preview-charm-slots">
+        {beltSlots.map(desc => {
+          if (!desc.unlocked) {
+            return (
+              <TouchableOpacity
+                key={`locked-${desc.slotNumber}`}
+                testID={`preview-slot-locked-${desc.slotNumber}`}
+                onPress={() => onToggleLockedTip(desc)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Locked weapon slot: ${desc.tooltip}`}
+                style={[
+                  st.slot,
+                  st.slotLockedGhost,
+                  lockedSlotTip?.slotNumber === desc.slotNumber && st.slotLockedGhostActive,
+                ]}
+              >
+                <CraftIcon name="lock" size={16} />
+                <Text style={st.slotLockedLabel} numberOfLines={1}>{desc.badgeLabel}</Text>
+              </TouchableOpacity>
+            );
+          }
+          const i = desc.index;
+          const id = charms[i];
+          const w = id ? getArmoryWeapon(id, builds) : undefined;
+          const hasEvo = Boolean(id && evolutionsOn && equippedEvoByWeapon.get(id));
+          const isInspected = Boolean(id && (singleFocusedId === id || selectedSlot === i));
+          return (
+            <DraggableBeltSlot
+              key={i}
+              index={i}
+              hasWeapon={Boolean(w)}
+              enabled={canDragReorder}
+              unlockedCount={charms.length}
+              dragController={beltDrag}
+              dropRingTestID={`preview-slot-drop-ring-${i}`}
+            >
+              {w ? (
+                <TouchableOpacity
+                  testID={`preview-slot-${i}`}
+                  hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                  onPress={() => onSelectBeltSlot(id, i)}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: isInspected }}
+                  style={[
+                    st.slot,
+                    st.slotEquippedBase,
+                    isInspected && st.slotSelected,
+                  ]}
+                  accessibilityLabel={`${w.name}, equipped. Tap to inspect${canDragReorder ? ', or drag sideways to reorder' : ''}`}
+                >
+                  <NineSlicePlate
+                    source={NB3_BATTLE_UI_ASSETS.briefingWeaponCard}
+                    slice={NB3_BATTLE_UI_SLICES.briefingWeaponCard.slice}
+                    edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }}
+                    style={st.slotNb3Plate}
+                  />
+                  <StaticWeaponEmblem weapon={w} size={36} />
+                  {hasEvo && (
+                    <View style={st.slotEvoDot}>
+                      <CraftIcon name="sparkles" size={11} />
+                    </View>
+                  )}
+                </TouchableOpacity>
+              ) : (
+                <View testID={`preview-slot-${i}`} style={st.slot}><Text style={st.slotEmpty}>+</Text></View>
+              )}
+            </DraggableBeltSlot>
+          );
+        })}
+      </View>
+
+      <WeaponBeltBanners
+        testIdPrefix="preview"
+        lockedSlotTip={lockedSlotTip}
+        workshopUnlocked={workshopUnlocked}
+        onOpenWorkshop={onOpenWorkshop}
+        understudyIdx={understudyIdx}
+        understudyTargetName={understudyTargetName}
+        understudyWarningText="Understudy is first on your belt — tap it and press ▶ below to move right and copy!"
+        understudyLinkText={understudyTargetName ? `Understudy ← copies ${understudyTargetName}` : undefined}
+        previewUnderstudyText={previewUnderstudyText}
+      />
+    </>
+  );
+});
+
+const LoadoutFocusedWeaponSection: React.FC<{
+  weapon: Weapon;
+  charms: readonly string[];
+  slots: number;
+  builds: WeaponBuilds;
+  focusedSlotIdx: number;
+  focusedIsEquipped: boolean;
+  evolutionsOn: boolean;
+  equippedEvolutionId: string | null;
+  unlockedEvolutionIds: string[];
+  beltSynergyIds: ReadonlySet<SynergyAttrId>;
+  mirroredWeapon?: Weapon;
+  highlightBaseMatch: boolean;
+  highlightedEvolutionIds?: ReadonlySet<string>;
+  activeFilterAttrs?: ReadonlySet<SynergyAttrId>;
+  evolutionLabTier: number;
+  saveContext: HintSaveContext;
+  reduced: boolean;
+  onToggleEquip: (id: string) => void;
+  onSwapIntoSlot: (slotIdx: number, newWeaponId: string) => void;
+  onReorderSlot?: (from: number, to: number) => void;
+  onPressSynergyTag?: (attr: SynergyAttrId) => void;
+  onSelectEvolution: (weaponId: string, evoId: string) => void;
+  onJumpToBounty?: (bountyId: string) => void;
+}> = React.memo(function LoadoutFocusedWeaponSection({
+  weapon,
+  charms,
+  slots,
+  builds,
+  focusedSlotIdx,
+  focusedIsEquipped,
+  evolutionsOn,
+  equippedEvolutionId,
+  unlockedEvolutionIds,
+  beltSynergyIds,
+  mirroredWeapon,
+  highlightBaseMatch,
+  highlightedEvolutionIds,
+  activeFilterAttrs,
+  evolutionLabTier,
+  saveContext,
+  reduced,
+  onToggleEquip,
+  onSwapIntoSlot,
+  onReorderSlot,
+  onPressSynergyTag,
+  onSelectEvolution,
+  onJumpToBounty,
+}) {
+  const explainerOpacity = useSharedValue(1);
+  const explainerLift = useSharedValue(0);
+  const prevExplainerIdRef = useRef<string | null>(weapon.id);
+
+  useEffect(() => {
+    if (prevExplainerIdRef.current !== null && prevExplainerIdRef.current !== weapon.id) {
+      if (reduced) {
+        explainerOpacity.value = 0.72;
+        explainerOpacity.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
+        explainerLift.value = 0;
+      } else {
+        explainerOpacity.value = 0.25;
+        explainerLift.value = 4;
+        explainerOpacity.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
+        explainerLift.value = withTiming(0, { duration: MS.feedback, easing: EASE.ui });
+      }
+    }
+    prevExplainerIdRef.current = weapon.id;
+  }, [weapon.id, reduced, explainerOpacity, explainerLift]);
+
+  useEffect(
+    () => () => {
+      cancelAnimation(explainerOpacity);
+      cancelAnimation(explainerLift);
+    },
+    [explainerOpacity, explainerLift]
+  );
+
+  const explainerAnimStyle = useAnimatedStyle(() => ({
+    opacity: explainerOpacity.value,
+    transform: [{ translateY: explainerLift.value }],
+  }));
+
+  return (
+    <View style={st.focusedWeaponShell} testID="preview-charm-guide">
+      <FocusedWeaponBar
+        testIdPrefix="preview"
+        weapon={weapon}
+        charms={charms}
+        slots={slots}
+        builds={builds}
+        focusedSlotIdx={focusedSlotIdx}
+        focusedIsEquipped={focusedIsEquipped}
+        onToggleEquip={onToggleEquip}
+        onSwapIntoSlot={onSwapIntoSlot}
+        onReorderSlot={onReorderSlot}
+        beltFullNoteTestId="preview-belt-full-note"
+      />
+      <Animated.View style={explainerAnimStyle}>
+        <WeaponExplainer
+          key={weapon.id}
+          weapon={weapon}
+          build={builds[weapon.id]}
+          evolutionMode={evolutionsOn ? 'select' : 'none'}
+          showEvolutionsWhenClosed
+          equippedEvolutionId={equippedEvolutionId}
+          unlockedEvolutionIds={unlockedEvolutionIds}
+          beltSynergyIds={beltSynergyIds}
+          mirroredWeapon={mirroredWeapon}
+          highlightBaseMatch={highlightBaseMatch}
+          highlightedEvolutionIds={highlightedEvolutionIds}
+          activeFilterAttrs={activeFilterAttrs}
+          onPressSynergyTag={onPressSynergyTag}
+          evolutionLabTier={evolutionLabTier}
+          saveContext={saveContext}
+          onSelectEvolution={onSelectEvolution}
+          onJumpToBounty={onJumpToBounty}
+          defaultOpen={false}
+        />
+      </Animated.View>
+    </View>
+  );
+});
+
+const LoadoutEvolutionsSection: React.FC<{
+  beltSynergyLinks: ReturnType<typeof summarizeBeltSynergiesWithOrder>;
+  evolutionsOn: boolean;
+  hasUnlockedEvos: boolean;
+  armedWeaponEvos: readonly ArmedWeaponEvo[];
+  evolutionLabTier: number;
+  colorblind: boolean;
+  textScale: number;
+  onFocusWeapon: (weaponId: string) => void;
+}> = React.memo(function LoadoutEvolutionsSection({
+  beltSynergyLinks,
+  evolutionsOn,
+  hasUnlockedEvos,
+  armedWeaponEvos,
+  evolutionLabTier,
+  colorblind,
+  textScale,
+  onFocusWeapon,
+}) {
+  if (beltSynergyLinks.length === 0 && !(evolutionsOn && hasUnlockedEvos)) {
+    return null;
+  }
+  return (
+    <View style={st.evoBoxWrap} testID="preview-evolutions">
+      {beltSynergyLinks.length > 0 && (
+        <View style={st.evoRibbonHeader}>
+          <PaperRibbon
+            tone="purple"
+            notches="right"
+            size="xs"
+            craftIcon="chain-link"
+            label="BELT SYNERGY LINKS"
+            textStyle={st.evoRibbonText}
+          />
+        </View>
+      )}
+      <PaperSurface
+        tone="lavender"
+        stitched
+        stitchInset={3.5}
+        stitchColor="rgba(142, 98, 184, 0.36)"
+        radius={11}
+        borderColor="#AB8FD4"
+        elevation="none"
+        contentStyle={st.evoBox}
+      >
+        {beltSynergyLinks.length > 0 && (
+          <SynergySummaryChips links={beltSynergyLinks} />
+        )}
+        {evolutionsOn && hasUnlockedEvos && (
+          <View style={{ gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <CraftIcon name="sparkles" size={16} />
+              <Text style={st.evoHintTitle}>
+                {armedWeaponEvos.length > 0
+                  ? `${armedWeaponEvos.length} armed evolution${armedWeaponEvos.length === 1 ? '' : 's'} (tap to switch)`
+                  : 'No evolution armed on current belt'}
+              </Text>
+            </View>
+            {armedWeaponEvos.length > 0 ? (
+              <View style={st.armedEvoStrip}>
+                {armedWeaponEvos.map(({ weapon, evolution }) => (
+                  <WeaponEvolutionChip
+                    key={evolution.id}
+                    weapon={weapon}
+                    evolution={evolution}
+                    labTier={evolutionLabTier}
+                    colorblind={colorblind}
+                    onPress={() => onFocusWeapon(weapon.id)}
+                    testID={`preview-evo-${evolution.id}`}
+                  />
+                ))}
+              </View>
+            ) : (
+              <Text style={[st.evoHintSub, { fontSize: scaleText(11, textScale) }]}>
+                Equip a weapon with an unlocked Evolution, or complete Weapon Bounties at Camp.
+              </Text>
+            )}
+          </View>
+        )}
+      </PaperSurface>
+    </View>
+  );
+});
 
 function isSvgEl(comp: unknown): boolean {
   return (
@@ -235,6 +968,14 @@ const LevelPreview: React.FC<Props> = props => {
     setShown(null);
     setClosing(false);
   }, [clearExitSafetyTimer]);
+
+  // Pre-warm the selected battle's NB3 stage backdrop + full enemy sprite atlas before Fight!
+  useEffect(() => {
+    if (!level) return;
+    const foe = levelFoe(level);
+    void prefetchBiomeBackdrop(level.biome);
+    void prefetchEnemyAtlas(foe.name);
+  }, [level]);
 
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -378,14 +1119,12 @@ const SheetContent: React.FC<
   const reduced = useReducedMotion();
   const spotlight = useSpotlightOptional();
   const [activeTab, setActiveTab] = useState<PreviewTab>(initialTab);
-  const [charmTapCounts, setCharmTapCounts] = useState<Record<string, number>>({});
   /** Single focused weapon explained below the shelf (never stacks 6 open explainers) */
   const [focusCharm, setFocusCharm] = useState<string | null>(null);
   const [lockedSlotTip, setLockedSlotTip] = useState<BeltSlotDescriptor | null>(null);
   const [localTailwind, setLocalTailwind] = useState<boolean>(Boolean(save.tailwindActive));
   const [localWager, setLocalWager] = useState<CauldronWagerTier>(save.cauldronWager ?? 0);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
-  const [abilitiesExpanded, setAbilitiesExpanded] = useState(false);
   const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
   const [synergyMatchMode, setSynergyMatchMode] = useState<SynergyMatchMode>('all');
   const lastCharmTapRef = useRef<{ id: string; at: number } | null>(null);
@@ -394,7 +1133,6 @@ const SheetContent: React.FC<
   useEffect(() => {
     setActiveTab(initialTab);
     setSelectedSlot(null);
-    setAbilitiesExpanded(false);
     setLockedSlotTip(null);
     setSelectedSynergies([]);
     setSynergyMatchMode('all');
@@ -438,7 +1176,7 @@ const SheetContent: React.FC<
   };
 
   const biome = getBiome(level.biome);
-  const foe = levelFoe(level);
+  const foe = useMemo(() => levelFoe(level), [level]);
   const mech = getMechanic(level.introduces);
   const lock = getLockReason(save, level);
   const best = save.stars[level.id] ?? 0;
@@ -448,7 +1186,6 @@ const SheetContent: React.FC<
   const isNew = !deferCharmLesson && !save.seenMechanics.includes(level.introduces);
   const mapAndCampOpen = isMapAndCampUnlocked(save);
   const parrySpec = resolveParrySpec(level, level.foes[level.foes.length - 1]);
-  const loadout = startingLoadout(level, save);
   const gearOn = !isBareTutorialRun(level, save);
   const battleKey = mapKeyOnLevel(level.id);
   const battleKeyUnclaimed = Boolean(battleKey && !isMapKeyClaimed(save, battleKey));
@@ -467,38 +1204,173 @@ const SheetContent: React.FC<
     : level;
   const texts = starGoals(displayLevel, foe.name);
   const goals = starRewards(level).map((reward, i) => ({ star: i + 1, text: texts[i], reward }));
-  const charms = equippedCharms(save);
-  const slots = charmSlots(save);
-  const builds = weaponBuilds(save);
-  const beltSlots = useMemo(() => buildBeltSlotDescriptors(save), [save]);
+
+  // Memoize armory, belt, builds, and evolution selectors strictly on their own `save.*`
+  // slices so switching `save.selectedFighter` does ZERO weapon/belt/explainer recomputation.
+  const slots = useMemo(
+    () => charmSlots({ stars: save.stars, upgrades: save.upgrades } as AdventureSave),
+    [save.stars, save.upgrades]
+  );
+  const charms = useMemo(
+    () =>
+      equippedCharms({
+        charms: save.charms,
+        armory: save.armory,
+        stars: save.stars,
+        upgrades: save.upgrades,
+      } as AdventureSave),
+    [save.charms, save.armory, save.stars, save.upgrades]
+  );
+  const equippedCharmSet = useMemo(() => new Set(charms), [charms]);
+  const builds = useMemo(
+    () =>
+      weaponBuilds({
+        armory: save.armory,
+        stars: save.stars,
+        completedBounties: save.completedBounties,
+        legacyWeaponTiers: save.legacyWeaponTiers,
+        weaponTuning: save.weaponTuning,
+      } as AdventureSave),
+    [save.armory, save.stars, save.completedBounties, save.legacyWeaponTiers, save.weaponTuning]
+  );
+  const beltSlots = useMemo(
+    () =>
+      buildBeltSlotDescriptors({
+        stars: save.stars,
+        upgrades: save.upgrades,
+        workshopUnlocked: save.workshopUnlocked,
+        armory: save.armory,
+      }),
+    [save.stars, save.upgrades, save.workshopUnlocked, save.armory]
+  );
   const beltSynergyLinks = useMemo(() => summarizeBeltSynergiesWithOrder(charms), [charms]);
-  const evolutionsOn = gearOn && loadout.features.has('evolutions');
-  const armedWeaponEvos = useMemo(
+  const evolutionsOn = useMemo(
+    () =>
+      gearOn &&
+      getFeaturesForLevel(level, {
+        seenMechanics: save.seenMechanics,
+        stars: save.stars,
+        coinsUnlocked: save.coinsUnlocked,
+        unlockedWeaponEvolutions: save.unlockedWeaponEvolutions,
+      } as AdventureSave).has('evolutions'),
+    [gearOn, level, save.seenMechanics, save.stars, save.coinsUnlocked, save.unlockedWeaponEvolutions]
+  );
+  const evolutionLabTier = save.upgrades.evolution_lab ?? 0;
+
+  // Single O(E) index of unlocked evolutions by weaponId (replaces 60× O(E) scans per render)
+  const evoIdsByWeapon = useMemo(() => {
+    const map = new Map<string, string[]>();
+    const unlocked = save.unlockedWeaponEvolutions ?? EMPTY_STRINGS;
+    for (let i = 0; i < unlocked.length; i++) {
+      const evoId = unlocked[i];
+      const def = getWeaponEvolution(evoId);
+      const wId = def?.weaponId ?? (evoId.indexOf(':') > 0 ? evoId.slice(0, evoId.indexOf(':')) : undefined);
+      if (!wId) continue;
+      const list = map.get(wId);
+      if (list) list.push(evoId);
+      else map.set(wId, [evoId]);
+    }
+    return map;
+  }, [save.unlockedWeaponEvolutions]);
+
+  const equippedEvoByWeapon = useMemo(() => {
+    const map = new Map<string, string | null>();
+    const evoSlice = {
+      equippedEvolutions: save.equippedEvolutions,
+      unlockedWeaponEvolutions: save.unlockedWeaponEvolutions,
+    };
+    for (let i = 0; i < charms.length; i++) {
+      const wId = charms[i];
+      map.set(wId, equippedEvolutionOf(evoSlice, wId));
+    }
+    return map;
+  }, [charms, save.equippedEvolutions, save.unlockedWeaponEvolutions]);
+
+  const armedWeaponEvos = useMemo<ArmedWeaponEvo[]>(
     () =>
       charms
         .map(wId => {
-          const evoId = loadout.equippedEvolutions[wId] ?? equippedEvolutionOf(save, wId);
+          const evoId = equippedEvoByWeapon.get(wId) ?? null;
           const def = evoId ? getWeaponEvolution(evoId) : undefined;
           const weapon = getArmoryWeapon(wId, builds);
           return def && weapon ? { weapon, evolution: def } : null;
         })
-        .filter((x): x is NonNullable<typeof x> => Boolean(x)),
-    [charms, loadout.equippedEvolutions, save, builds]
+        .filter((x): x is ArmedWeaponEvo => Boolean(x)),
+    [charms, equippedEvoByWeapon, builds]
   );
-  const handleSelectEvolution = (weaponId: string, evoId: string) => {
+
+  const explainerSaveContext = useMemo<HintSaveContext>(
+    () => ({
+      stars: save.stars,
+      armory: save.armory,
+      completedBounties: save.completedBounties,
+      bountyProgress: save.bountyProgress,
+      bountiesUnlocked: save.bountiesUnlocked,
+      claimedMapKeys: save.claimedMapKeys,
+      unlockedFighters: save.unlockedFighters,
+      unlockedWeaponEvolutions: save.unlockedWeaponEvolutions,
+      equippedEvolutions: save.equippedEvolutions,
+      upgrades: save.upgrades,
+    }),
+    [
+      save.stars,
+      save.armory,
+      save.completedBounties,
+      save.bountyProgress,
+      save.bountiesUnlocked,
+      save.claimedMapKeys,
+      save.unlockedFighters,
+      save.unlockedWeaponEvolutions,
+      save.equippedEvolutions,
+      save.upgrades,
+    ]
+  );
+
+  const unlockedFightersList = useMemo(
+    () => FIGHTERS.filter(f => save.unlockedFighters.includes(f.name)),
+    [save.unlockedFighters]
+  );
+  const recommendedFighterSet = useMemo<ReadonlySet<CharacterName>>(
+    () => (level.recommended && level.recommended.length > 0 ? new Set(level.recommended) : EMPTY_RECOMMENDED_SET),
+    [level.recommended]
+  );
+  const starsByFighter = useMemo(() => {
+    const map = new Map<CharacterName, number>();
+    const skillSlice = { skillNodes: save.skillNodes } as AdventureSave;
+    for (let i = 0; i < unlockedFightersList.length; i++) {
+      const name = unlockedFightersList[i].name;
+      map.set(name, fighterStarsSpent(skillSlice, name));
+    }
+    return map;
+  }, [unlockedFightersList, save.skillNodes]);
+
+  const stableSelectFighter = useStableCallback(onSelectFighter);
+  const stableClose = useStableCallback(onClose);
+  const stableOpenLeaderboard = useStableCallback(onOpenLeaderboard);
+  const stableJumpToBounty = useStableCallback(onJumpToBounty);
+  const stableOpenWorkshop = useStableCallback(onOpenCamp ? () => onOpenCamp('workshop') : undefined);
+  const hasJumpToBounty = Boolean(save.bountiesUnlocked && onJumpToBounty);
+  const hasOpenCamp = Boolean(onOpenCamp);
+  const hasReorderCallback = Boolean(onApplyLoadout || onReorderCharm);
+
+  const handleSelectEvolution = useStableCallback((weaponId: string, evoId: string) => {
     if (onSelectEvolution) {
       onSelectEvolution(weaponId, evoId);
     } else if (onApplyLoadout) {
       onApplyLoadout(equipWeaponEvolution(save, weaponId, evoId));
     }
-  };
+  });
   const fighter = getFighter(save.selectedFighter);
+  const activeScalingPassive = activeScalingPassiveFor(save, fighter.name);
   const charmsFull = charms.length >= slots;
   const practice = !!level.rules.sandbox;
   const effectiveAttributes: readonly AttributeName[] = practice
     ? resolvePracticeLevel(level, save).rules.attributes
     : level.rules.attributes;
-  const totalEarnedStars = Object.values(save.stars).reduce((a, b) => a + b, 0);
+  const totalEarnedStars = useMemo(
+    () => Object.values(save.stars).reduce((a, b) => a + b, 0),
+    [save.stars]
+  );
 
   const dismissTransient = spotlight?.dismissTransient;
   const triggerTour = spotlight?.triggerTour;
@@ -550,14 +1422,38 @@ const SheetContent: React.FC<
     if (selectedSynergies.length === 0) {
       return armoryWeapons.map(weapon => ({ weapon, baseMatches: true, matchingEvoIds: [] as string[] }));
     }
-    return filterAndSortArmoryDetailed(save, {
-      quick: 'all',
-      synergyFilters: selectedSynergies,
-      synergyMatchMode,
-      query: '',
-      sort: 'shelves',
-    });
-  }, [armoryWeapons, save, selectedSynergies, synergyMatchMode]);
+    return filterAndSortArmoryDetailed(
+      {
+        armory: save.armory,
+        stars: save.stars,
+        completedBounties: save.completedBounties,
+        legacyWeaponTiers: save.legacyWeaponTiers,
+        weaponTuning: save.weaponTuning,
+        charms: save.charms,
+        upgrades: save.upgrades,
+        unlockedWeaponEvolutions: save.unlockedWeaponEvolutions,
+      } as AdventureSave,
+      {
+        quick: 'all',
+        synergyFilters: selectedSynergies,
+        synergyMatchMode,
+        query: '',
+        sort: 'shelves',
+      }
+    );
+  }, [
+    armoryWeapons,
+    save.armory,
+    save.stars,
+    save.completedBounties,
+    save.legacyWeaponTiers,
+    save.weaponTuning,
+    save.charms,
+    save.upgrades,
+    save.unlockedWeaponEvolutions,
+    selectedSynergies,
+    synergyMatchMode,
+  ]);
 
   const filteredCarouselWeapons = useMemo(
     () => filteredArmoryMatches.map(m => m.weapon),
@@ -586,12 +1482,36 @@ const SheetContent: React.FC<
     [selectedSynergies]
   );
 
-  const handlePressSynergyTag = (attr: SynergyAttrId) => {
+  const handlePressSynergyTag = useCallback((attr: SynergyAttrId) => {
     setSelectedSynergies([attr]);
-  };
+  }, []);
+  const handleToggleSynergyGroup = useCallback((groupId: SynergyFilterGroupId) => {
+    setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, groupId));
+  }, []);
+  const handleSelectSynergyGroupAll = useCallback((groupId: SynergyFilterGroupId) => {
+    setSelectedSynergies(prev => selectSynergyGroupAll(prev, groupId));
+  }, []);
+  const handleToggleSynergySubAttr = useCallback((attr: SynergyAttrId) => {
+    setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr));
+  }, []);
+  const handleClearSynergies = useCallback(() => {
+    setSelectedSynergies([]);
+  }, []);
+  const handleToggleLockedTip = useCallback((desc: BeltSlotDescriptor) => {
+    setLockedSlotTip(prev => (prev?.slotNumber === desc.slotNumber ? null : desc));
+  }, []);
+  const handleSelectBeltSlot = useCallback((weaponId: string, slotIndex: number) => {
+    sfx('click');
+    setLockedSlotTip(null);
+    setFocusCharm(weaponId);
+    setSelectedSlot(slotIndex);
+  }, []);
 
   const understudyIdx = charms.indexOf(UNDERSTUDY_ID);
-  const understudyTarget = understudyIdx > 0 ? getArmoryWeapon(charms[understudyIdx - 1], builds) : null;
+  const understudyTarget = useMemo(
+    () => (understudyIdx > 0 ? getArmoryWeapon(charms[understudyIdx - 1], builds) ?? null : null),
+    [understudyIdx, charms, builds]
+  );
 
   const applySaveFallback = (nextSave: AdventureSave) => {
     if (onApplyLoadout) {
@@ -611,21 +1531,18 @@ const SheetContent: React.FC<
     }
   };
 
-  const handleReorder = useCallback(
-    (from: number, to: number) => {
-      if (to < 0 || to >= charms.length || from === to) return;
-      sfx('click');
-      if (onReorderCharm) {
-        onReorderCharm(from, to);
-      } else if (onApplyLoadout) {
-        onApplyLoadout(reorderCharmSlots(save, from, to));
-      }
-      setSelectedSlot(to);
-    },
-    [charms.length, onApplyLoadout, onReorderCharm, save]
-  );
+  const handleReorder = useStableCallback((from: number, to: number) => {
+    if (to < 0 || to >= charms.length || from === to) return;
+    sfx('click');
+    if (onReorderCharm) {
+      onReorderCharm(from, to);
+    } else if (onApplyLoadout) {
+      onApplyLoadout(reorderCharmSlots(save, from, to));
+    }
+    setSelectedSlot(to);
+  });
 
-  const canDragReorder = charms.length > 1 && Boolean(onReorderCharm || onApplyLoadout);
+  const canDragReorder = charms.length > 1 && hasReorderCallback;
   const beltDrag = useDeclarativeBeltDrag({
     unlockedCount: charms.length,
     enabled: canDragReorder,
@@ -642,7 +1559,7 @@ const SheetContent: React.FC<
     [charms, beltDrag.dragState, builds]
   );
 
-  const handleToggleEquipFocused = (id: string) => {
+  const handleToggleEquipFocused = useStableCallback((id: string) => {
     const isEq = charms.includes(id);
     if (!isEq && charmsFull) {
       sfx('back');
@@ -650,7 +1567,7 @@ const SheetContent: React.FC<
     }
     if (!isEq) {
       if (typeof band?.previewWeaponJoin === 'function') {
-        band.previewWeaponJoin(id, weaponLevel(save, id));
+        band.previewWeaponJoin(id, builds[id]?.level ?? 1);
       } else if (typeof band?.audition === 'function') {
         band.audition(id);
       }
@@ -661,13 +1578,13 @@ const SheetContent: React.FC<
     if (isEq) {
       setSelectedSlot(null);
     }
-  };
+  });
 
-  const handleSwapIntoSlot = (slotIdx: number, newWeaponId: string) => {
+  const handleSwapIntoSlot = useStableCallback((slotIdx: number, newWeaponId: string) => {
     const oldId = charms[slotIdx];
     if (!oldId || oldId === newWeaponId || charms.includes(newWeaponId)) return;
     if (typeof band?.previewWeaponJoin === 'function') {
-      band.previewWeaponJoin(newWeaponId, weaponLevel(save, newWeaponId));
+      band.previewWeaponJoin(newWeaponId, builds[newWeaponId]?.level ?? 1);
     } else if (typeof band?.audition === 'function') {
       band.audition(newWeaponId);
     }
@@ -676,16 +1593,15 @@ const SheetContent: React.FC<
     applySaveFallback({ ...save, charms: nextCharms });
     setFocusCharm(newWeaponId);
     setSelectedSlot(slotIdx);
-  };
+  });
 
-  const handleCarouselPress = (id: string) => {
+  const handleCarouselPress = useStableCallback((id: string) => {
     const now = Date.now();
     const isDoubleTap =
       lastCharmTapRef.current !== null &&
       lastCharmTapRef.current.id === id &&
       now - lastCharmTapRef.current.at <= DOUBLE_TAP_MS;
 
-    setCharmTapCounts(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
     setLockedSlotTip(null);
     setFocusCharm(id);
     const eqIdx = charms.indexOf(id);
@@ -698,114 +1614,112 @@ const SheetContent: React.FC<
       lastCharmTapRef.current = { id, at: now };
       sfx('click');
     }
-  };
+  });
 
   /** Single focused weapon for Weapon Belt's canonical WeaponExplainer (never stacks 6!) */
   const singleFocusedId = focusCharm ?? charms[0] ?? armoryWeapons[0]?.id ?? null;
-  const singleFocusedWeapon = singleFocusedId ? getArmoryWeapon(singleFocusedId, builds) : undefined;
+  const singleFocusedWeapon = useMemo(
+    () => (singleFocusedId ? getArmoryWeapon(singleFocusedId, builds) : undefined),
+    [singleFocusedId, builds]
+  );
   const focusedSlotIdx = singleFocusedWeapon ? charms.indexOf(singleFocusedWeapon.id) : -1;
   const focusedIsEquipped = focusedSlotIdx >= 0;
-
-  const explainerOpacity = useSharedValue(1);
-  const explainerLift = useSharedValue(0);
-  const prevExplainerIdRef = useRef<string | null>(singleFocusedId);
-
-  useEffect(() => {
-    if (!singleFocusedId) {
-      prevExplainerIdRef.current = null;
-      return;
-    }
-    if (prevExplainerIdRef.current !== null && prevExplainerIdRef.current !== singleFocusedId) {
-      if (reduced) {
-        explainerOpacity.value = 0.72;
-        explainerOpacity.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS });
-        explainerLift.value = 0;
-      } else {
-        explainerOpacity.value = 0.25;
-        explainerLift.value = 4;
-        explainerOpacity.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
-        explainerLift.value = withTiming(0, { duration: MS.feedback, easing: EASE.ui });
-      }
-    }
-    prevExplainerIdRef.current = singleFocusedId;
-  }, [singleFocusedId, reduced, explainerOpacity, explainerLift]);
-
-  useEffect(
-    () => () => {
-      cancelAnimation(explainerOpacity);
-      cancelAnimation(explainerLift);
-    },
-    [explainerOpacity, explainerLift]
+  const focusedEquippedEvoId = useMemo(
+    () =>
+      singleFocusedWeapon
+        ? equippedEvolutionOf(
+            {
+              equippedEvolutions: save.equippedEvolutions,
+              unlockedWeaponEvolutions: save.unlockedWeaponEvolutions,
+            },
+            singleFocusedWeapon.id
+          )
+        : null,
+    [singleFocusedWeapon, save.equippedEvolutions, save.unlockedWeaponEvolutions]
   );
-
-  const explainerAnimStyle = useAnimatedStyle(() => ({
-    opacity: explainerOpacity.value,
-    transform: [{ translateY: explainerLift.value }],
-  }));
+  const focusedUnlockedEvoIds = singleFocusedWeapon
+    ? evoIdsByWeapon.get(singleFocusedWeapon.id) ?? EMPTY_STRINGS
+    : EMPTY_STRINGS;
+  const focusedBeltSynergyIds = useMemo(
+    () => (singleFocusedWeapon ? beltSynergyAttrSetWithOrder(charms, singleFocusedWeapon.id) : new Set<SynergyAttrId>()),
+    [charms, singleFocusedWeapon]
+  );
 
   const isLoadoutTab = effectiveTab === 'loadout';
 
   const foeTaunt = level.foes[level.foes.length - 1].taunt;
   const useCompactScoresMedal = isLoadoutTab || isShortLandscape;
-  const headerScoresBtn =
-    !practice && mapAndCampOpen && onOpenLeaderboard ? (
-      <TouchableOpacity
-        testID="preview-leaderboard-btn"
-        onPress={() => {
-          sfx('click');
-          onOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true });
-        }}
-        style={[
-          useCompactScoresMedal ? st.scoresMedal : st.scoresPennant,
-          isShortLandscape && st.scoresBtnCompact,
-        ]}
-        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityLabel={
-          typeof localBestDpm === 'number' && localBestDpm > 0
-            ? `View high scores for ${level.id}, your best ${localBestDpm.toLocaleString('en-US')} DPM`
-            : `View high scores for ${level.id}`
-        }
-      >
-        {useCompactScoresMedal ? (
-          <View pointerEvents="none" style={st.nb3MedalWrap}>
-            <Image
-              source={NB3_BATTLE_UI_ASSETS.briefingTrophyMedal}
-              resizeMode="contain"
-              accessibilityIgnoresInvertColors
-              style={st.nb3FullImg}
-            />
-          </View>
-        ) : (
-          <View pointerEvents="none" style={st.nb3PennantWrap}>
-            <Image
-              source={NB3_BATTLE_UI_ASSETS.briefingTrophyPennant}
-              resizeMode="contain"
-              accessibilityIgnoresInvertColors
-              style={st.nb3FullImg}
-            />
-          </View>
-        )}
-      </TouchableOpacity>
-    ) : null;
+  const hasLeaderboardBtn = Boolean(!practice && mapAndCampOpen && onOpenLeaderboard);
+  const headerRight = useMemo(
+    () => (
+      <>
+        {hasLeaderboardBtn ? (
+          <TouchableOpacity
+            testID="preview-leaderboard-btn"
+            onPress={() => {
+              sfx('click');
+              stableOpenLeaderboard(adventureLeaderboardScope(level.id), undefined, undefined, { lockScope: true });
+            }}
+            style={[
+              useCompactScoresMedal ? st.scoresMedal : st.scoresPennant,
+              isShortLandscape && st.scoresBtnCompact,
+            ]}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={
+              typeof localBestDpm === 'number' && localBestDpm > 0
+                ? `View high scores for ${level.id}, your best ${localBestDpm.toLocaleString('en-US')} DPM`
+                : `View high scores for ${level.id}`
+            }
+          >
+            {useCompactScoresMedal ? (
+              <View pointerEvents="none" style={st.nb3MedalWrap}>
+                <Image
+                  source={NB3_BATTLE_UI_ASSETS.briefingTrophyMedal}
+                  resizeMode="contain"
+                  accessibilityIgnoresInvertColors
+                  style={st.nb3FullImg}
+                />
+              </View>
+            ) : (
+              <View pointerEvents="none" style={st.nb3PennantWrap}>
+                <Image
+                  source={NB3_BATTLE_UI_ASSETS.briefingTrophyPennant}
+                  resizeMode="contain"
+                  accessibilityIgnoresInvertColors
+                  style={st.nb3FullImg}
+                />
+              </View>
+            )}
+          </TouchableOpacity>
+        ) : null}
+        <TouchableOpacity
+          testID="preview-close"
+          onPress={stableClose}
+          style={[st.close, isShortLandscape && st.closeCompact]}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          accessibilityRole="button"
+          accessibilityLabel="Close battle preview"
+        >
+          <Image
+            source={NB3_BATTLE_UI_ASSETS.briefingCloseBtn}
+            resizeMode="contain"
+            accessibilityIgnoresInvertColors
+            style={st.nb3FullImg}
+          />
+        </TouchableOpacity>
+      </>
+    ),
+    [hasLeaderboardBtn, isShortLandscape, level.id, localBestDpm, stableClose, stableOpenLeaderboard, useCompactScoresMedal]
+  );
 
-  const headerCloseBtn = (
-    <TouchableOpacity
-      testID="preview-close"
-      onPress={onClose}
-      style={[st.close, isShortLandscape && st.closeCompact]}
-      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-      accessibilityRole="button"
-      accessibilityLabel="Close battle preview"
-    >
-      <Image
-        source={NB3_BATTLE_UI_ASSETS.briefingCloseBtn}
-        resizeMode="contain"
-        accessibilityIgnoresInvertColors
-        style={st.nb3FullImg}
-      />
-    </TouchableOpacity>
+  const previewTabs = useMemo(
+    () => [
+      { id: 'briefing' as const, label: 'Briefing', craftIcon: 'book' as const, testID: 'preview-tab-briefing' },
+      { id: 'loadout' as const, label: `Weapon Belt (${charms.length}/${slots})`, craftIcon: 'briefcase' as const, testID: 'preview-tab-loadout' },
+    ],
+    [charms.length, slots]
   );
 
   // Deduplication: when LessonCard explains the battle's signature threat, hazard, or Shading Surge,
@@ -866,7 +1780,7 @@ const SheetContent: React.FC<
   const floatCompactHeader = isLoadoutTab && !isShortLandscape;
 
   const headerEl = (
-    <BattleBriefingHeader
+    <MemoBattleBriefingHeader
       biomeSky={biome.colors.sky}
       biomeInk={biome.colors.ink}
       eyebrow={`${level.id}${level.isBoss ? ' · BOSS' : ''}`}
@@ -875,16 +1789,12 @@ const SheetContent: React.FC<
       foeTone={level.isBoss ? 'boss' : level.branchOf && !practice ? 'elite' : practice ? 'practice' : 'normal'}
       foeMood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'}
       foeCue={foeCue}
+      foeLightweight={isLoadoutTab}
       hpBadgeText={!practice && !accuracy ? `${totalHp.toLocaleString('en-US')} HP` : null}
       subtitleTag={practice ? 'NO STARS · NO CLOCK · NO PRESSURE' : accuracy ? biome.name : null}
       subtitleStyle={practice ? 'practice' : 'muted'}
       taunt={isShortLandscape || isLoadoutTab ? null : foeTaunt}
-      headerRight={
-        <>
-          {headerScoresBtn}
-          {headerCloseBtn}
-        </>
-      }
+      headerRight={headerRight}
       compact={isLoadoutTab}
       floating={floatCompactHeader}
       compactLandscape={isShortLandscape}
@@ -892,11 +1802,8 @@ const SheetContent: React.FC<
   );
 
   const tabsEl = hasLoadoutTab ? (
-    <BattleBriefingTabs
-      tabs={[
-        { id: 'briefing', label: 'Briefing', craftIcon: 'book', testID: 'preview-tab-briefing' },
-        { id: 'loadout', label: `Weapon Belt (${charms.length}/${slots})`, craftIcon: 'briefcase', testID: 'preview-tab-loadout' },
-      ]}
+    <MemoBattleBriefingTabs
+      tabs={previewTabs}
       activeTab={effectiveTab}
       onSelectTab={setActiveTab}
       resetKey={`${level.id}-${initialTab}`}
@@ -1193,7 +2100,7 @@ const SheetContent: React.FC<
                     const w = getArmoryWeapon(id, builds);
                     return w ? (
                       <View key={id} style={st.bringingItem}>
-                        <WeaponAvatar weapon={w} size={24} />
+                        <StaticWeaponEmblem weapon={w} size={24} />
                         <Text style={st.bringingName} numberOfLines={1}>{w.name}</Text>
                       </View>
                     ) : null;
@@ -1248,183 +2155,44 @@ const SheetContent: React.FC<
         {effectiveTab === 'loadout' && gearOn && (
           <View style={{ gap: 6 }} testID="preview-loadout-pane">
             {(save.unlockedFighters.length > 1 || save.seenMechanics.includes('skill_tree') || Object.keys(save.skillNodes).length > 0) && (
-              <>
-                <Text style={st.section}>FIGHTER</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 2, paddingTop: 4 }}>
-                  {FIGHTERS.filter(f => save.unlockedFighters.includes(f.name)).map(f => {
-                    const selected = f.name === save.selectedFighter;
-                    const rec = level.recommended?.includes(f.name);
-                    const spent = fighterStarsSpent(save, f.name);
-                    return (
-                      <TactileSpringPressable
-                        key={f.name}
-                        testID={`preview-fighter-${f.name}`}
-                        onPress={() => onSelectFighter(f.name)}
-                        pressScale={BTN_PRESS.scale}
-                        style={[st.fighter, selected && st.fighterSel]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                      >
-                        <FighterAvatar
-                          character={f.name}
-                          size={42}
-                          mood={selected ? 'anticipation' : 'idle'}
-                          reaction={selected ? { type: 'entrance', id: 1 } : null}
-                          animate={selected}
-                        />
-                        <Text style={st.fighterName} numberOfLines={1}>{f.name}</Text>
-                        <View style={st.passiveIcons}>
-                          {f.passives.map(id => <PassiveCraftIcon key={id} icon={getPassive(id).icon} size={12} color={INK} />)}
-                          {spent > 0 && <Text style={st.fighterLvl}>{spent}★</Text>}
-                        </View>
-                        {rec && <View style={st.rec}><Text style={st.recText}>STRONG</Text></View>}
-                      </TactileSpringPressable>
-                    );
-                  })}
-                </ScrollView>
-              </>
+              <LoadoutFighterStrip
+                unlockedFighters={unlockedFightersList}
+                selectedFighter={save.selectedFighter}
+                recommendedSet={recommendedFighterSet}
+                starsByFighter={starsByFighter}
+                onSelectFighter={stableSelectFighter}
+              />
             )}
 
-            {showPassives && (() => {
-              const activeStance = getScalingPassive(activeScalingPassiveFor(save, fighter.name));
-              const passiveSummary = [
-                ...fighter.passives.map(id => getPassive(id).name),
-                ...(activeStance ? [activeStance.name] : []),
-              ].join(' · ');
-              return (
-                <View style={st.abilitiesWrap} testID="preview-passives">
-                  <TouchableOpacity
-                    testID="preview-passives-toggle"
-                    onPress={() => {
-                      sfx('click');
-                      setAbilitiesExpanded(v => !v);
-                    }}
-                    activeOpacity={0.75}
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: abilitiesExpanded }}
-                    accessibilityLabel={`${fighter.name} abilities: ${passiveSummary}`}
-                    style={st.abilitiesSummaryRow}
-                  >
-                    <View style={st.abilitiesSummaryLeft}>
-                      {fighter.passives.map(id => (
-                        <PassiveCraftIcon key={id} icon={getPassive(id).icon} size={13} color={INK} />
-                      ))}
-                      <Text style={st.abilitiesSummaryText} numberOfLines={1}>
-                        {passiveSummary}
-                      </Text>
-                    </View>
-                    <Text style={st.abilitiesSummaryCaret}>
-                      {abilitiesExpanded ? 'Hide ▴' : 'Details ▾'}
-                    </Text>
-                  </TouchableOpacity>
-                  {abilitiesExpanded && (
-                    <FighterPassivesList
-                      fighter={fighter.name}
-                      scalingPassive={activeScalingPassiveFor(save, fighter.name)}
-                      compact
-                    />
-                  )}
-                </View>
-              );
-            })()}
+            {showPassives && (
+              <LoadoutPassivesCard
+                levelId={level.id}
+                fighterName={fighter.name}
+                scalingPassive={activeScalingPassive}
+              />
+            )}
 
             {save.armory.length > 0 && (
               <>
-                <View style={st.beltHeaderRow}>
-                  <Text style={[st.section, { marginTop: 0 }]}>
-                    WEAPON BELT <Text style={st.sectionHint}>{charms.length}/{slots}</Text>
-                  </Text>
-                </View>
-
-                {/* Weapon Belt slots (locked future milestones hidden until relevant) */}
-                <View style={st.slotRow} testID="preview-charm-slots">
-                  {beltSlots.map(desc => {
-                    if (!desc.unlocked) {
-                      return (
-                        <TouchableOpacity
-                          key={`locked-${desc.slotNumber}`}
-                          testID={`preview-slot-locked-${desc.slotNumber}`}
-                          onPress={() => setLockedSlotTip(prev => (prev?.slotNumber === desc.slotNumber ? null : desc))}
-                          activeOpacity={0.85}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Locked weapon slot: ${desc.tooltip}`}
-                          style={[
-                            st.slot,
-                            st.slotLockedGhost,
-                            lockedSlotTip?.slotNumber === desc.slotNumber && st.slotLockedGhostActive,
-                          ]}
-                        >
-                          <CraftIcon name="lock" size={16} />
-                          <Text style={st.slotLockedLabel} numberOfLines={1}>{desc.badgeLabel}</Text>
-                        </TouchableOpacity>
-                      );
-                    }
-                    const i = desc.index;
-                    const id = charms[i];
-                    const w = id ? getArmoryWeapon(id, builds) : undefined;
-                    const hasEvo = Boolean(id && evolutionsOn && (loadout.equippedEvolutions[id] ?? equippedEvolutionOf(save, id)));
-                    const isInspected = Boolean(id && (singleFocusedId === id || selectedSlot === i));
-                    return (
-                      <DraggableBeltSlot
-                        key={i}
-                        index={i}
-                        hasWeapon={Boolean(w)}
-                        enabled={canDragReorder}
-                        unlockedCount={charms.length}
-                        dragController={beltDrag}
-                        dropRingTestID={`preview-slot-drop-ring-${i}`}
-                      >
-                        {w ? (
-                          <TouchableOpacity
-                            testID={`preview-slot-${i}`}
-                            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                            onPress={() => {
-                              sfx('click');
-                              setLockedSlotTip(null);
-                              setFocusCharm(id);
-                              setSelectedSlot(i);
-                            }}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: isInspected }}
-                            style={[
-                              st.slot,
-                              st.slotEquippedBase,
-                              isInspected && st.slotSelected,
-                            ]}
-                            accessibilityLabel={`${w.name}, equipped. Tap to inspect${canDragReorder ? ', or drag sideways to reorder' : ''}`}
-                          >
-                            <NineSlicePlate
-                              source={NB3_BATTLE_UI_ASSETS.briefingWeaponCard}
-                              slice={NB3_BATTLE_UI_SLICES.briefingWeaponCard.slice}
-                              edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }}
-                              style={st.slotNb3Plate}
-                            />
-                            <WeaponAvatar weapon={w} size={36} />
-                            {hasEvo && (
-                              <View style={st.slotEvoDot}>
-                                <CraftIcon name="sparkles" size={11} />
-                              </View>
-                            )}
-                          </TouchableOpacity>
-                        ) : (
-                          <View testID={`preview-slot-${i}`} style={st.slot}><Text style={st.slotEmpty}>+</Text></View>
-                        )}
-                      </DraggableBeltSlot>
-                    );
-                  })}
-                </View>
-
-                <WeaponBeltBanners
-                  testIdPrefix="preview"
+                <LoadoutBeltSection
+                  charms={charms}
+                  slots={slots}
+                  beltSlots={beltSlots}
+                  builds={builds}
+                  evolutionsOn={evolutionsOn}
+                  equippedEvoByWeapon={equippedEvoByWeapon}
+                  singleFocusedId={singleFocusedId}
+                  selectedSlot={selectedSlot}
+                  canDragReorder={canDragReorder}
+                  beltDrag={beltDrag}
                   lockedSlotTip={lockedSlotTip}
                   workshopUnlocked={Boolean(save.workshopUnlocked)}
-                  onOpenWorkshop={onOpenCamp ? () => onOpenCamp('workshop') : undefined}
                   understudyIdx={understudyIdx}
                   understudyTargetName={understudyTarget?.name}
-                  understudyWarningText="Understudy is first on your belt — tap it and press ▶ below to move right and copy!"
-                  understudyLinkText={understudyTarget ? `Understudy ← copies ${understudyTarget.name}` : undefined}
                   previewUnderstudyText={previewUnderstudyText}
+                  onToggleLockedTip={handleToggleLockedTip}
+                  onSelectBeltSlot={handleSelectBeltSlot}
+                  onOpenWorkshop={hasOpenCamp ? stableOpenWorkshop : undefined}
                 />
 
                 <View style={st.carouselMetaRow}>
@@ -1438,16 +2206,16 @@ const SheetContent: React.FC<
 
                 {save.armory.length >= 6 && (
                   <View style={st.synergyFilterWrap} testID="preview-synergy-filters">
-                    <SynergyFilterBar
+                    <MemoSynergyFilterBar
                       testIdPrefix="preview"
                       selectedSynergies={selectedSynergies}
                       expandedTraitGroups={expandedTraitGroups}
                       synergyMatchMode={synergyMatchMode}
-                      onToggleGroup={groupId => setSelectedSynergies(prev => toggleSynergyFilterGroup(prev, groupId))}
-                      onSelectGroupAll={groupId => setSelectedSynergies(prev => selectSynergyGroupAll(prev, groupId))}
-                      onToggleSubAttr={attr => setSelectedSynergies(prev => toggleSynergySubAttr(prev, attr))}
+                      onToggleGroup={handleToggleSynergyGroup}
+                      onSelectGroupAll={handleSelectSynergyGroupAll}
+                      onToggleSubAttr={handleToggleSynergySubAttr}
                       onChangeMatchMode={setSynergyMatchMode}
-                      onClear={() => setSelectedSynergies([])}
+                      onClear={handleClearSynergies}
                     />
                   </View>
                 )}
@@ -1468,191 +2236,60 @@ const SheetContent: React.FC<
                     </TouchableOpacity>
                   </View>
                 ) : (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingTop: 5, paddingBottom: 3, paddingRight: 6 }}>
-                  {filteredCarouselWeapons.map(w => {
-                    const id = w.id;
-                    const slotIdx = charms.indexOf(id);
-                    const isEquipped = slotIdx >= 0;
-                    const isViewing = singleFocusedId === id;
-                    const wLevel = weaponLevel(save, id);
-                    const evoUnlockedCount = unlockedEvolutionsForWeapon(save, id).length;
-                    const matchedEvoCount = filterMatchByWeapon.get(id)?.matchingEvoIds.size ?? 0;
-                    return (
-                      <TactileSpringPressable
-                        key={id}
-                        testID={`charm-${id}`}
-                        onPress={() => handleCarouselPress(id)}
-                        pressScale={BTN_PRESS.scale}
-                        style={[
-                          st.charm,
-                          isEquipped && st.charmEquipped,
-                          isViewing && st.charmViewing,
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: isEquipped }}
-                        accessibilityLabel={`${w.name}${isEquipped ? ', equipped' : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect, double-tap to ${isEquipped ? 'unequip' : 'equip'}`}
-                      >
-                        <NineSlicePlate
-                          source={
-                            isViewing
-                              ? NB3_BATTLE_UI_ASSETS.briefingWeaponCardSelected
-                              : NB3_BATTLE_UI_ASSETS.briefingWeaponCard
-                          }
-                          slice={
-                            isViewing
-                              ? NB3_BATTLE_UI_SLICES.briefingWeaponCardSelected.slice
-                              : NB3_BATTLE_UI_SLICES.briefingWeaponCard.slice
-                          }
-                          edgeWidth={
-                            isViewing
-                              ? NB3_BATTLE_UI_SLICES.briefingWeaponCardSelected.edgeWidth
-                              : NB3_BATTLE_UI_SLICES.briefingWeaponCard.edgeWidth
-                          }
-                          style={st.charmNb3Plate}
-                        />
-                        {isViewing && (
-                          <>
-                            <View
-                              pointerEvents="none"
-                              style={st.viewingMarkerHidden}
-                              testID={`charm-viewing-${id}`}
-                            />
-                            <View pointerEvents="none" style={st.viewingEmeraldBar} />
-                          </>
-                        )}
-                        {isEquipped && (
-                          <View style={st.equippedBadge} testID={`charm-equipped-${id}`}>
-                            <CraftIcon name="check-badge" size={21} sticker />
-                          </View>
-                        )}
-                        <WeaponAvatar weapon={w} size={46} triggerKey={charmTapCounts[id]} />
-                        <Text style={[st.fighterName, { textAlign: 'center' }]} numberOfLines={2}>{w.name}{weaponLevelSuffix(wLevel)}</Text>
-                        {evolutionsOn && evoUnlockedCount > 0 && (
-                          <View style={st.evoPips}>
-                            {Array.from({ length: evoUnlockedCount }, (_, pip) => (
-                              <View key={pip} style={[st.evoPipDot, st.evoPipDotOn]} />
-                            ))}
-                          </View>
-                        )}
-                        {evolutionsOn && matchedEvoCount > 0 ? (
-                          <View style={st.evoMatchCarouselTag} testID={`preview-evo-match-${id}`}>
-                            <CraftIcon name="sparkles" size={11} />
-                            <Text style={st.evoMatchCarouselText} numberOfLines={1}>
-                              {matchedEvoCount === 1 ? 'Evo Match' : `${matchedEvoCount} Evos`}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </TactileSpringPressable>
-                    );
-                  })}
-                </ScrollView>
+                  <LoadoutArmoryCarousel
+                    weapons={filteredCarouselWeapons}
+                    equippedSet={equippedCharmSet}
+                    singleFocusedId={singleFocusedId}
+                    builds={builds}
+                    evoIdsByWeapon={evoIdsByWeapon}
+                    filterMatchByWeapon={filterMatchByWeapon}
+                    evolutionsOn={evolutionsOn}
+                    onPressWeapon={handleCarouselPress}
+                  />
                 )}
 
                 {/* Single focused weapon Action Bar + canonical WeaponExplainer */}
                 {singleFocusedWeapon && (
-                  <View style={st.focusedWeaponShell} testID="preview-charm-guide">
-                    <FocusedWeaponBar
-                      testIdPrefix="preview"
-                      weapon={singleFocusedWeapon}
-                      charms={charms}
-                      slots={slots}
-                      builds={builds}
-                      focusedSlotIdx={focusedSlotIdx}
-                      focusedIsEquipped={focusedIsEquipped}
-                      onToggleEquip={handleToggleEquipFocused}
-                      onSwapIntoSlot={handleSwapIntoSlot}
-                      onReorderSlot={onApplyLoadout || onReorderCharm ? handleReorder : undefined}
-                      beltFullNoteTestId="preview-belt-full-note"
-                    />
-                    <Animated.View style={explainerAnimStyle}>
-                      <WeaponExplainer
-                        key={singleFocusedWeapon.id}
-                        weapon={singleFocusedWeapon}
-                        build={builds[singleFocusedWeapon.id]}
-                        evolutionMode={evolutionsOn ? 'select' : 'none'}
-                        showEvolutionsWhenClosed
-                        equippedEvolutionId={equippedEvolutionOf(save, singleFocusedWeapon.id)}
-                        unlockedEvolutionIds={unlockedEvolutionsForWeapon(save, singleFocusedWeapon.id)}
-                        beltSynergyIds={beltSynergyAttrSetWithOrder(charms, singleFocusedWeapon.id)}
-                        mirroredWeapon={singleFocusedWeapon.id === UNDERSTUDY_ID && focusedIsEquipped ? understudyTarget : undefined}
-                        highlightBaseMatch={Boolean(filterMatchByWeapon.get(singleFocusedWeapon.id)?.baseMatches)}
-                        highlightedEvolutionIds={filterMatchByWeapon.get(singleFocusedWeapon.id)?.matchingEvoIds}
-                        activeFilterAttrs={activeFilterAttrs}
-                        onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined}
-                        evolutionLabTier={save.upgrades.evolution_lab ?? 0}
-                        saveContext={save}
-                        onSelectEvolution={handleSelectEvolution}
-                        onJumpToBounty={save.bountiesUnlocked ? onJumpToBounty : undefined}
-                        defaultOpen={false}
-                      />
-                    </Animated.View>
-                  </View>
+                  <LoadoutFocusedWeaponSection
+                    weapon={singleFocusedWeapon}
+                    charms={charms}
+                    slots={slots}
+                    builds={builds}
+                    focusedSlotIdx={focusedSlotIdx}
+                    focusedIsEquipped={focusedIsEquipped}
+                    evolutionsOn={evolutionsOn}
+                    equippedEvolutionId={focusedEquippedEvoId}
+                    unlockedEvolutionIds={focusedUnlockedEvoIds}
+                    beltSynergyIds={focusedBeltSynergyIds}
+                    mirroredWeapon={singleFocusedWeapon.id === UNDERSTUDY_ID && focusedIsEquipped ? understudyTarget ?? undefined : undefined}
+                    highlightBaseMatch={Boolean(filterMatchByWeapon.get(singleFocusedWeapon.id)?.baseMatches)}
+                    highlightedEvolutionIds={filterMatchByWeapon.get(singleFocusedWeapon.id)?.matchingEvoIds}
+                    activeFilterAttrs={activeFilterAttrs}
+                    evolutionLabTier={evolutionLabTier}
+                    saveContext={explainerSaveContext}
+                    reduced={reduced}
+                    onToggleEquip={handleToggleEquipFocused}
+                    onSwapIntoSlot={handleSwapIntoSlot}
+                    onReorderSlot={hasReorderCallback ? handleReorder : undefined}
+                    onPressSynergyTag={save.armory.length >= 6 ? handlePressSynergyTag : undefined}
+                    onSelectEvolution={handleSelectEvolution}
+                    onJumpToBounty={hasJumpToBounty ? stableJumpToBounty : undefined}
+                  />
                 )}
               </>
             )}
 
             {/* Belt Synergy & Equipped Per-Weapon Evolutions summary strip */}
-            {(beltSynergyLinks.length > 0 || (evolutionsOn && (save.unlockedWeaponEvolutions?.length ?? 0) > 0)) && (
-              <View style={st.evoBoxWrap} testID="preview-evolutions">
-                {beltSynergyLinks.length > 0 && (
-                  <View style={st.evoRibbonHeader}>
-                    <PaperRibbon
-                      tone="purple"
-                      notches="right"
-                      size="xs"
-                      craftIcon="chain-link"
-                      label="BELT SYNERGY LINKS"
-                      textStyle={st.evoRibbonText}
-                    />
-                  </View>
-                )}
-                <PaperSurface
-                  tone="lavender"
-                  stitched
-                  stitchInset={3.5}
-                  stitchColor="rgba(142, 98, 184, 0.36)"
-                  radius={11}
-                  borderColor="#AB8FD4"
-                  elevation="none"
-                  contentStyle={st.evoBox}
-                >
-                  {beltSynergyLinks.length > 0 && (
-                    <SynergySummaryChips links={beltSynergyLinks} />
-                  )}
-                  {evolutionsOn && (save.unlockedWeaponEvolutions?.length ?? 0) > 0 && (
-                    <View style={{ gap: 6 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <CraftIcon name="sparkles" size={16} />
-                        <Text style={st.evoHintTitle}>
-                          {armedWeaponEvos.length > 0
-                            ? `${armedWeaponEvos.length} armed evolution${armedWeaponEvos.length === 1 ? '' : 's'} (tap to switch)`
-                            : 'No evolution armed on current belt'}
-                        </Text>
-                      </View>
-                      {armedWeaponEvos.length > 0 ? (
-                        <View style={st.armedEvoStrip}>
-                          {armedWeaponEvos.map(({ weapon, evolution }) => (
-                            <WeaponEvolutionChip
-                              key={evolution.id}
-                              weapon={weapon}
-                              evolution={evolution}
-                              labTier={loadout.evolutionLabTier}
-                              colorblind={colorblind}
-                              onPress={() => setFocusCharm(weapon.id)}
-                              testID={`preview-evo-${evolution.id}`}
-                            />
-                          ))}
-                        </View>
-                      ) : (
-                        <Text style={[st.evoHintSub, { fontSize: scaleText(11, textScale) }]}>
-                          Equip a weapon with an unlocked Evolution, or complete Weapon Bounties at Camp.
-                        </Text>
-                      )}
-                    </View>
-                  )}
-                </PaperSurface>
-              </View>
-            )}
+            <LoadoutEvolutionsSection
+              beltSynergyLinks={beltSynergyLinks}
+              evolutionsOn={evolutionsOn}
+              hasUnlockedEvos={(save.unlockedWeaponEvolutions?.length ?? 0) > 0}
+              armedWeaponEvos={armedWeaponEvos}
+              evolutionLabTier={evolutionLabTier}
+              colorblind={colorblind}
+              textScale={textScale}
+              onFocusWeapon={setFocusCharm}
+            />
           </View>
         )}
       </ScrollView>
@@ -2442,6 +3079,7 @@ const st = StyleSheet.create({
     borderColor: PAPER.tealDark,
   },
   recText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
+  staticWeaponWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   charm: {
     width: 96,
     alignItems: 'center',

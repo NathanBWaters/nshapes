@@ -7,6 +7,8 @@
  */
 import React, { useCallback, useMemo, useState } from 'react';
 import type { AdventureSave } from '@/adventure/types';
+import { LazyModalBoundary } from '@/utils/lazySplit';
+import { LazyLeaderboardModal } from '@/utils/lazyRegistry';
 import { fetchSocialReplay } from '../client';
 import type {
   SocialAudience,
@@ -14,7 +16,6 @@ import type {
   SocialMetric,
   SocialReplayResponse,
 } from '../protocol';
-import LeaderboardModal from './LeaderboardModal';
 import { SocialReplayHost, type SocialReplayHostState } from './SocialReplayHost';
 
 export interface OpenLeaderboardOptions {
@@ -134,18 +135,20 @@ export const LocalSocialOverlay: React.FC<OverlayProps> = ({
   return (
     <>
       {modalRequest && (
-        <LeaderboardModal
-          visible
-          initialScope={modalRequest.scope}
-          initialView={modalRequest.view}
-          initialMetric={modalRequest.metric}
-          scopeLocked={modalRequest.lockScope}
-          adventureSave={adventureSave}
-          serverBaseUrl={serverBaseUrl}
-          onWatchReplay={onWatchReplay}
-          onChallengeEntry={onChallengeEntry}
-          onClose={onCloseLeaderboard}
-        />
+        <LazyModalBoundary>
+          <LazyLeaderboardModal
+            visible
+            initialScope={modalRequest.scope}
+            initialView={modalRequest.view}
+            initialMetric={modalRequest.metric}
+            scopeLocked={modalRequest.lockScope}
+            adventureSave={adventureSave}
+            serverBaseUrl={serverBaseUrl}
+            onWatchReplay={onWatchReplay}
+            onChallengeEntry={onChallengeEntry}
+            onClose={onCloseLeaderboard}
+          />
+        </LazyModalBoundary>
       )}
       <SocialReplayHost
         state={replayHostState}

@@ -359,7 +359,7 @@ describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, specie
         const spec = getEnemySpriteAtlasSpec(bossName);
         expect(spec).toBeDefined();
 
-        // 1) Live EnemyAvatar renders the Option B dual-layer 8x8 sprite atlas + boss halo
+        // 1) Live EnemyAvatar renders the Option B 8x8 sprite atlas + boss halo (prev crossfade layer unmounted at rest)
         const normal = render(
           <EnemyAvatar
             enemy={{ name: bossName, tier }}
@@ -372,9 +372,8 @@ describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, specie
         expect(normal.getByTestId('enemy-sprite-viewport')).toBeTruthy();
         expect(normal.getByTestId('boss-atmospheric-halo')).toBeTruthy();
         const atlas = normal.getByTestId('enemy-sprite-atlas');
-        const prevAtlas = normal.getByTestId('enemy-sprite-atlas-prev');
         expect(atlas.props.source).toBe(spec?.source);
-        expect(prevAtlas.props.source).toBe(spec?.source);
+        expect(normal.queryByTestId('enemy-sprite-atlas-prev')).toBeNull();
         const flatStyle = Array.isArray(atlas.props.style)
           ? Object.assign({}, ...atlas.props.style.filter(Boolean))
           : atlas.props.style;

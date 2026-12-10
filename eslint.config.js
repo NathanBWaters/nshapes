@@ -39,6 +39,11 @@ module.exports = defineConfig([
       'nshapes-perf/require-safe-infinite-animation': 'error',
       'nshapes-perf/single-lifecycle-and-audio-gateway': 'error',
       'nshapes-perf/no-row-text-overflow': 'error',
+      'nshapes-perf/no-backdrop-filter-on-animated-overlay': 'error',
+      'nshapes-perf/no-per-frame-canvas-alloc': 'error',
+      'nshapes-perf/single-reduced-motion-gateway': 'error',
+      'nshapes-perf/no-will-change-fanout': 'error',
+      'nshapes-perf/no-mix-blend-multiply-on-web': 'error',
     },
   },
   {

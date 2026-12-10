@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
   ScrollView,
@@ -191,20 +191,30 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
     [run, safeSpellIndex, pendingSpellCardId, onDispatch]
   );
 
+  const runRef = useRef(run);
+  runRef.current = run;
+  const safeSpellIndexRef = useRef(safeSpellIndex);
+  safeSpellIndexRef.current = safeSpellIndex;
+  const activeSpellDefRef = useRef(activeSpellDef);
+  activeSpellDefRef.current = activeSpellDef;
+
   const handleCardPress = useCallback(
     (boardIdx: number) => {
-      const card = run.board[boardIdx];
+      const curRun = runRef.current;
+      const curSpellIdx = safeSpellIndexRef.current;
+      const curSpellDef = activeSpellDefRef.current;
+      const card = curRun.board[boardIdx];
       if (!card) return;
 
       // Spell targeting mode intercepts board card clicks cleanly
-      if (safeSpellIndex !== null && activeSpellDef) {
-        if (activeSpellDef.supportsValueChoice) {
+      if (curSpellIdx !== null && curSpellDef) {
+        if (curSpellDef.supportsValueChoice) {
           playPrismSfx('select');
           setPendingSpellCardId(card.id);
           return;
         }
-        const next = castSpell(run, safeSpellIndex, card.id);
-        const succeeded = next.stats.spellsUsed > run.stats.spellsUsed;
+        const next = castSpell(curRun, curSpellIdx, card.id);
+        const succeeded = next.stats.spellsUsed > curRun.stats.spellsUsed;
         playPrismSfx(succeeded ? 'spell' : 'invalid');
         if (succeeded) {
           setActiveSpellIndex(null);
@@ -214,17 +224,17 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
         return;
       }
 
-      const alreadySelected = run.selectedIndices.includes(boardIdx);
-      if (!alreadySelected && run.selectedIndices.length >= 3) {
+      const alreadySelected = curRun.selectedIndices.includes(boardIdx);
+      if (!alreadySelected && curRun.selectedIndices.length >= 3) {
         playPrismSfx('invalid');
         return;
       }
 
-      const next = toggleCard(run, boardIdx);
+      const next = toggleCard(curRun, boardIdx);
       playPrismSfx(alreadySelected ? 'deselect' : 'select');
       onDispatch(next);
     },
-    [run, safeSpellIndex, activeSpellDef, onDispatch]
+    [onDispatch]
   );
 
   const handlePlaySet = useCallback(() => {
@@ -597,7 +607,8 @@ const PrismPlayScreen: React.FC<PrismPlayScreenProps> = ({
                   isMirrorSlot={mirrorSlotSet.has(boardIdx)}
                   isBlueprintMatch={blueprintMatchSet.has(boardIdx)}
                   colorblindOverride={colorblind}
-                  onPress={isInteractive ? () => handleCardPress(boardIdx) : undefined}
+                  boardIndex={boardIdx}
+                  onPressIndex={isInteractive ? handleCardPress : undefined}
                 />
               </View>
             );

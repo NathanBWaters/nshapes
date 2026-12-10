@@ -63,8 +63,13 @@ const suspendIfSilent = () => {
     band.halt();
     ambience.suspend();
     chip.suspend();
+    unlockedLiveCtx = null;
     setAudioSessionType('ambient');
   } else {
+    const ctx = chip.liveContext;
+    if (!ctx || ctx.state !== 'running') {
+      attachGestureListeners();
+    }
     ambience.sync();
   }
 };
@@ -106,6 +111,76 @@ export const setSfxOverride = (on: boolean | null) => {
 let unlockedLiveCtx: AudioContext | null = null;
 let syncingPlayback = false;
 const audioUnlockListeners = new Set<() => void>();
+let gestureListenersAttached = false;
+let lastDownUnlockMs = -Infinity;
+let lastActivationUnlockMs = -Infinity;
+const DOWN_GESTURE_EVENTS = ['pointerdown', 'touchstart', 'mousedown'] as const;
+const ACTIVATION_GESTURE_EVENTS = ['touchend', 'pointerup', 'click', 'keydown'] as const;
+const GESTURE_DEDUPE_WINDOW_MS = 48;
+
+const nowMs = (): number =>
+  typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+
+const detachGestureListeners = () => {
+  if (!gestureListenersAttached) return;
+  gestureListenersAttached = false;
+  if (typeof document === 'undefined' || typeof document.removeEventListener !== 'function') return;
+  for (const e of DOWN_GESTURE_EVENTS) {
+    document.removeEventListener(e, downGestureUnlockHandler, { capture: true });
+  }
+  for (const e of ACTIVATION_GESTURE_EVENTS) {
+    document.removeEventListener(e, activationGestureUnlockHandler, { capture: true });
+  }
+};
+
+const attachGestureListeners = () => {
+  if (gestureListenersAttached) return;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (typeof document.addEventListener !== 'function') return;
+  if (!chip.available) return;
+  gestureListenersAttached = true;
+  for (const e of DOWN_GESTURE_EVENTS) {
+    document.addEventListener(e, downGestureUnlockHandler, { capture: true, passive: true });
+  }
+  for (const e of ACTIVATION_GESTURE_EVENTS) {
+    document.addEventListener(e, activationGestureUnlockHandler, { capture: true, passive: true });
+  }
+};
+
+const handleDedupedGestureUnlock = (isActivation: boolean) => {
+  if (!getIsAppActive()) return;
+  if (!audioFlags.music && !audioFlags.sfx) return;
+  const ctx = chip.liveContext;
+  if (ctx && unlockedLiveCtx === ctx && ctx.state === 'running') {
+    detachGestureListeners();
+    if (band.current && audioFlags.music && !band.isPlaying) {
+      band.play(band.current);
+    }
+    return;
+  }
+  // Mobile browsers fire `pointerdown`+`touchstart`+`mousedown` and `touchend`+`pointerup`+`click`
+  // back-to-back for a single tap. Dedupe each phase independently so iOS WebKit activation events
+  // (`touchend`/`click`) are never suppressed by an earlier `touchstart`, while avoiding 3× work!
+  const t = nowMs();
+  if (isActivation) {
+    if (ctx && t - lastActivationUnlockMs < GESTURE_DEDUPE_WINDOW_MS) return;
+    lastActivationUnlockMs = t;
+  } else {
+    if (ctx && t - lastDownUnlockMs < GESTURE_DEDUPE_WINDOW_MS) return;
+    lastDownUnlockMs = t;
+  }
+  unlockAudio();
+};
+
+function downGestureUnlockHandler() {
+  handleDedupedGestureUnlock(false);
+}
+
+function activationGestureUnlockHandler() {
+  handleDedupedGestureUnlock(true);
+}
 
 const notifyAudioUnlockListeners = () => {
   audioUnlockListeners.forEach((fn) => {
@@ -140,6 +215,7 @@ const startPendingPlayback = (ctx: AudioContext, cushionSec = 2.2) => {
     setAudioSessionType('playback');
     const alreadyUnlocked = unlockedLiveCtx === ctx;
     unlockedLiveCtx = ctx;
+    detachGestureListeners();
     chip.markLiveRunning(ctx);
     if (band.current && audioFlags.music) {
       if (!band.isPlaying) band.play(band.current);
@@ -182,6 +258,14 @@ export const probeAutoplay = (): boolean => {
 export const unlockAudio = () => {
   if (!getIsAppActive()) return;
   if (!audioFlags.music && !audioFlags.sfx) return;
+  const existing = chip.liveContext;
+  if (existing && unlockedLiveCtx === existing && existing.state === 'running') {
+    detachGestureListeners();
+    if (band.current && audioFlags.music && !band.isPlaying) {
+      band.play(band.current);
+    }
+    return;
+  }
   // Web Audio is "ambient" on iOS by default, so the ring/silent switch mutes
   // it. Mark this as playback audio while actively playing (Safari 16.4+).
   setAudioSessionType('playback');
@@ -223,6 +307,10 @@ const installGestureUnlock = () => {
       }
     } else if (ctx && ctx.state !== 'running') {
       unlockedLiveCtx = null;
+      if (getIsAppActive() && (audioFlags.music || audioFlags.sfx)) {
+        // iOS can interrupt Web Audio (calls, Siri, app switch); re-arm gesture unlock on demand
+        attachGestureListeners();
+      }
     }
     notifyAudioUnlockListeners();
   });
@@ -234,6 +322,7 @@ const installGestureUnlock = () => {
       band.halt();
       ambience.suspend();
       chip.suspend();
+      unlockedLiveCtx = null;
       setAudioSessionType('ambient');
       return;
     }
@@ -245,6 +334,8 @@ const installGestureUnlock = () => {
         startPendingPlayback(ctx, 1.6);
       } else {
         unlockedLiveCtx = null;
+        // Re-arm gesture unlock until resume() succeeds so interrupted iOS contexts always recover
+        attachGestureListeners();
         void Promise.resolve(ctx.resume())
           .then(() => {
             if (getIsAppActive() && ctx.state === 'running') {
@@ -253,8 +344,11 @@ const installGestureUnlock = () => {
           })
           .catch(() => undefined);
       }
-    } else if (chip.ctx) {
-      ambience.sync();
+    } else {
+      attachGestureListeners();
+      if (chip.ctx) {
+        ambience.sync();
+      }
     }
   });
 
@@ -263,26 +357,7 @@ const installGestureUnlock = () => {
     voiceCount: chip.voiceCount,
   }));
 
-  if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  if (!chip.available) return;
-  // Include down-events for immediate desktop/Android unlock AND activation up/click/key events required by iOS WebKit.
-  const events = ['pointerdown', 'touchstart', 'mousedown', 'touchend', 'pointerup', 'click', 'keydown'];
-  const handler = () => {
-    if (!getIsAppActive()) return;
-    if (!audioFlags.music && !audioFlags.sfx) return;
-    const live = chip.liveContext;
-    if (
-      live &&
-      live.state === 'running' &&
-      unlockedLiveCtx === live &&
-      (!audioFlags.music || !band.current || band.isPlaying)
-    ) {
-      return;
-    }
-    unlockAudio();
-  };
-  // Keep listening: iOS can interrupt the context again later (calls, Siri, app switch)
-  events.forEach(e => document.addEventListener(e, handler, { capture: true, passive: true }));
+  attachGestureListeners();
 };
 
 // ─── Music & Ambience ──────────────────────────────────────────────────────

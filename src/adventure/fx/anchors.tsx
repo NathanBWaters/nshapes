@@ -15,12 +15,12 @@ import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useAppActive } from '@/hooks/useAppActive';
 import { EASE, MS, SPRING } from '@/utils/motion';
 import { fxClock, fxMs } from './clock';
@@ -133,8 +133,11 @@ export const useAnchors = (): Anchors => {
         let fn = refs.current.get(name);
         if (!fn) {
           fn = node => {
-            // A card slot remounts whenever its card changes: keep its last rect until the new one is measured
-            if (node) nodes.current.set(name, node as unknown as Measurable);
+            const m = node as unknown as Measurable | null;
+            const prev = nodes.current.get(name) ?? null;
+            if (prev === m) return;
+            // Keep the last rect if a slot briefly detaches until the new one is measured
+            if (m) nodes.current.set(name, m);
             else nodes.current.delete(name);
             measure();
           };

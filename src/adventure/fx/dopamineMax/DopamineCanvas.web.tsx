@@ -12,7 +12,7 @@
  *   slow-mo and `motion:capture` virtual clocks step frame-exact.
  * - Zero React state updates per frame (100% ref-driven canvas rendering).
  */
-import React, { useEffect, useRef } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { useAppActive } from '@/hooks/useAppActive';
 import { effectiveCanvasSlow } from '../clock';
 import { DopamineParticleEngine } from './particleEngine';
@@ -40,7 +40,16 @@ const nowMs = (): number =>
     ? performance.now()
     : Date.now();
 
-export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
+const resolveCanvasDpr = (width: number): number => {
+  if (typeof window === 'undefined' || typeof window.devicePixelRatio !== 'number') return 1;
+  const raw = Math.max(1, window.devicePixelRatio);
+  const isMobileViewport =
+    width <= 520 ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+  return Math.min(isMobileViewport ? 1.5 : 2, raw);
+};
+
+export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function DopamineCanvas({
   bursts,
   allyVolleys = [],
   width,
@@ -48,11 +57,12 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
   active,
   reduced,
   edgeBounce = false,
-}) => {
+}) {
   const appActive = useAppActive();
   const canRun = active && appActive && !reduced && width > 0 && height > 0;
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
   const engineRef = useRef<DopamineParticleEngine | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
   const seenAllyIdsRef = useRef<Set<string>>(new Set());
@@ -65,13 +75,10 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
   });
   const canRunRef = useRef<boolean>(canRun);
 
-  // Sync backing canvas pixel size & live refs whenever geometry or active state changes
+  // Sync backing canvas pixel size & cached 2D context whenever geometry or active state changes
   useEffect(() => {
     canRunRef.current = canRun;
-    const dpr =
-      typeof window !== 'undefined' && typeof window.devicePixelRatio === 'number'
-        ? Math.min(2, Math.max(1, window.devicePixelRatio))
-        : 1;
+    const dpr = resolveCanvasDpr(width);
     dimsRef.current = { width, height, dpr };
     if (engineRef.current) {
       engineRef.current.setViewport(width, height);
@@ -84,6 +91,11 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
       const targetH = Math.max(1, Math.round(height * dpr));
       if (canvas.width !== targetW) canvas.width = targetW;
       if (canvas.height !== targetH) canvas.height = targetH;
+      if (!ctxRef.current || ctxRef.current.canvas !== canvas) {
+        ctxRef.current = canvas.getContext('2d');
+      }
+    } else if (!canvas) {
+      ctxRef.current = null;
     }
 
     if (!canRun) {
@@ -93,12 +105,10 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
       }
       lastTsRef.current = null;
       engineRef.current?.clear();
-      if (canvas) {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, width, height);
-        }
+      const ctx = ctxRef.current;
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
       }
     }
   }, [canRun, width, height, edgeBounce]);
@@ -154,23 +164,24 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
 
     if (!enqueuedAny && engine.isIdle()) return;
 
+    const initCanvas = canvasRef.current;
+    if (initCanvas && (!ctxRef.current || ctxRef.current.canvas !== initCanvas)) {
+      ctxRef.current = initCanvas.getContext('2d');
+    }
+
     const renderFrame = (): void => {
-      const canvas = canvasRef.current;
       const eng = engineRef.current;
-      if (!canvas || !eng) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      const ctx = ctxRef.current;
+      if (!ctx || !eng) return;
       const { width: w, height: h, dpr } = dimsRef.current;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       eng.render(ctx, w, h);
     };
 
-    // Paint frame 0 immediately so captures/frames at t=0 show the impact flash
-    renderFrame();
-
     if (engine.isIdle() || rafIdRef.current !== null) return;
 
-    lastTsRef.current = nowMs();
+    // Schedule frame-0 render on the very next vsync rAF (never block React commit with sync Canvas2D draw!)
+    lastTsRef.current = null;
 
     const tick = (): void => {
       rafIdRef.current = null;
@@ -181,18 +192,20 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
       }
 
       const now = nowMs();
-      const prev = lastTsRef.current ?? now;
+      const prev = lastTsRef.current;
       lastTsRef.current = now;
-      let remDtMs = scaleCanvasFrameDtMs(now - prev, effectiveCanvasSlow());
+      if (prev !== null) {
+        let remDtMs = scaleCanvasFrameDtMs(now - prev, effectiveCanvasSlow());
 
-      // Sub-step accelerated playback (2× / 4×) so physics & Act 1->2 / Act 3 arrival thresholds stay exact
-      if (remDtMs <= MAX_ENGINE_SUBSTEP_MS) {
-        eng.step(remDtMs);
-      } else {
-        while (remDtMs > 0) {
-          const stepDt = Math.min(MAX_ENGINE_SUBSTEP_MS, remDtMs);
-          eng.step(stepDt);
-          remDtMs -= stepDt;
+        // Sub-step accelerated playback (2× / 4×) so physics & Act 1->2 / Act 3 arrival thresholds stay exact
+        if (remDtMs <= MAX_ENGINE_SUBSTEP_MS) {
+          eng.step(remDtMs);
+        } else {
+          while (remDtMs > 0) {
+            const stepDt = Math.min(MAX_ENGINE_SUBSTEP_MS, remDtMs);
+            eng.step(stepDt);
+            remDtMs -= stepDt;
+          }
         }
       }
       renderFrame();
@@ -216,6 +229,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
         rafIdRef.current = null;
       }
       lastTsRef.current = null;
+      ctxRef.current = null;
       engineRef.current?.clear();
     };
   }, []);
@@ -236,6 +250,6 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
       }}
     />
   );
-};
+});
 
 export default DopamineCanvas;

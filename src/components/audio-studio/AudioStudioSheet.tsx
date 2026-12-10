@@ -7,9 +7,11 @@ import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { COLORS } from '@/utils/colors';
+import { LazyModalBoundary } from '@/utils/lazySplit';
+import { LazyAudioStudio } from '@/utils/lazyRegistry';
 import { MotionModal } from '../MotionModal';
 import { useModalMotion } from '../ScreenTransition';
-import { AudioStudio, type StudioTabId } from './AudioStudio';
+import type { StudioTabId } from './AudioStudio';
 
 export interface AudioStudioSheetProps {
   visible: boolean;
@@ -69,7 +71,9 @@ export const AudioStudioSheet: React.FC<AudioStudioSheetProps> = ({
           style={[StyleSheet.absoluteFill, st.backdrop, backdropStyle]}
         />
         <Animated.View style={[st.panel, panelStyle]}>
-          <AudioStudio standalone={false} initialTab={initialTab} onClose={onClose} />
+          <LazyModalBoundary>
+            <LazyAudioStudio standalone={false} initialTab={initialTab} onClose={onClose} />
+          </LazyModalBoundary>
         </Animated.View>
       </View>
     </MotionModal>

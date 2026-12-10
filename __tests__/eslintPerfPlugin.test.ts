@@ -331,4 +331,223 @@ describe('eslint-plugin-nshapes-perf', () => {
       },
     ],
   });
+
+  ruleTester.run(
+    'no-backdrop-filter-on-animated-overlay',
+    plugin.rules['no-backdrop-filter-on-animated-overlay'],
+    {
+      valid: [
+        {
+          filename: 'src/adventure/fx/KillCamOverlay.tsx',
+          code: `
+            import Animated from 'react-native-reanimated';
+            const grade = { backgroundImage: 'radial-gradient(ellipse at center, rgba(16,12,8,0.04) 46%, rgba(10,7,6,0.36) 100%)' };
+            export function Ok() { return <Animated.View style={grade} />; }
+          `,
+        },
+        {
+          filename: 'src/components/StaticCard.tsx',
+          code: `
+            const staticCard = { backdropFilter: 'blur(4px)' };
+            export function Ok() { return <View style={staticCard} />; }
+          `,
+        },
+      ],
+      invalid: [
+        {
+          filename: 'src/adventure/fx/KillCamOverlay.tsx',
+          code: `
+            const grade = { backdropFilter: 'contrast(1.3)', WebkitBackdropFilter: 'contrast(1.3)' };
+            export default grade;
+          `,
+          errors: [{ messageId: 'noBackdropFilter' }, { messageId: 'noBackdropFilter' }],
+        },
+        {
+          filename: 'src/adventure/components/AnimatedModal.tsx',
+          code: `
+            import Animated from 'react-native-reanimated';
+            const s = { WebkitBackdropFilter: 'blur(12px)' };
+            export function Bad() { return <Animated.View style={s} />; }
+          `,
+          errors: [{ messageId: 'noBackdropFilter' }],
+        },
+      ],
+    }
+  );
+
+  ruleTester.run('no-per-frame-canvas-alloc', plugin.rules['no-per-frame-canvas-alloc'], {
+    valid: [
+      {
+        filename: 'src/adventure/fx/dopamineMax/DopamineCanvas.web.tsx',
+        code: `
+          function init(canvas: HTMLCanvasElement, ctxRef: any) {
+            ctxRef.current = canvas.getContext('2d');
+          }
+          function renderFrame(ctx: CanvasRenderingContext2D) {
+            ctx.clearRect(0, 0, 100, 100);
+          }
+          const id = requestAnimationFrame(() => {
+            renderFrame(ctxRef.current);
+          });
+          cancelAnimationFrame(id);
+        `,
+      },
+      {
+        filename: 'src/three/axolotlFaceAtlas.ts',
+        code: `
+          export function buildFaceAtlas(ctx: CanvasRenderingContext2D) {
+            return ctx.createRadialGradient(0, 0, 2, 0, 0, 10);
+          }
+        `,
+      },
+    ],
+    invalid: [
+      {
+        filename: 'src/adventure/fx/dopamineMax/DopamineCanvas.web.tsx',
+        code: `
+          const id = requestAnimationFrame(() => {
+            const ctx = canvas.getContext('2d');
+            ctx?.clearRect(0, 0, 10, 10);
+          });
+          cancelAnimationFrame(id);
+        `,
+        errors: [{ messageId: 'noPerFrameCanvasAlloc' }],
+      },
+      {
+        filename: 'src/adventure/fx/dopamineMax/particleEngine.ts',
+        code: `
+          function drawParticle(ctx: CanvasRenderingContext2D) {
+            const g = ctx.createLinearGradient(0, 0, 10, 10);
+            ctx.fillStyle = g;
+          }
+        `,
+        errors: [{ messageId: 'noPerFrameCanvasAlloc' }],
+      },
+      {
+        filename: 'src/components/enemies/EnemySpriteRig.tsx',
+        code: `
+          const drawPacked = (canvas: HTMLCanvasElement) => {
+            const ctx = canvas.getContext('2d');
+            return ctx;
+          };
+        `,
+        errors: [{ messageId: 'noPerFrameCanvasAlloc' }],
+      },
+      {
+        filename: 'src/adventure/fx/dopamineMax/particleEngine.ts',
+        code: `
+          class Engine {
+            render(ctx: CanvasRenderingContext2D) {
+              return ctx.createRadialGradient(0, 0, 1, 0, 0, 8);
+            }
+          }
+        `,
+        errors: [{ messageId: 'noPerFrameCanvasAlloc' }],
+      },
+    ],
+  });
+
+  ruleTester.run('single-reduced-motion-gateway', plugin.rules['single-reduced-motion-gateway'], {
+    valid: [
+      {
+        filename: 'src/hooks/useReducedMotion.ts',
+        code: `
+          const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+          AccessibilityInfo.isReduceMotionEnabled();
+          AccessibilityInfo.addEventListener('reduceMotionChanged', () => {});
+        `,
+      },
+      {
+        filename: 'src/components/Card.tsx',
+        code: `
+          const fine = window.matchMedia('(pointer: fine)');
+          const reduced = useReducedMotion();
+        `,
+      },
+    ],
+    invalid: [
+      {
+        filename: 'src/components/Card.tsx',
+        code: `const mq = window.matchMedia('(prefers-reduced-motion: reduce)');`,
+        errors: [{ messageId: 'useGateway' }],
+      },
+      {
+        filename: 'src/components/Banner.tsx',
+        code: `AccessibilityInfo.isReduceMotionEnabled();`,
+        errors: [{ messageId: 'useGateway' }],
+      },
+      {
+        filename: 'src/components/Banner.tsx',
+        code: `AccessibilityInfo.addEventListener('reduceMotionChanged', () => {});`,
+        errors: [{ messageId: 'useGateway' }],
+      },
+      {
+        filename: 'src/adventure/fx/BadFx.tsx',
+        code: `import { useReducedMotion } from 'react-native-reanimated';`,
+        errors: [{ messageId: 'useGateway' }],
+      },
+    ],
+  });
+
+  ruleTester.run('no-will-change-fanout', plugin.rules['no-will-change-fanout'], {
+    valid: [
+      {
+        filename: 'src/rig/SkeletalRigRenderer.tsx',
+        code: `
+          const st = {
+            a: { willChange: 'transform' },
+            b: { willChange: 'opacity' },
+            c: { willChange: 'transform' },
+            d: { willChange: 'transform' },
+          };
+        `,
+      },
+    ],
+    invalid: [
+      {
+        filename: 'src/rig/ExplodingLayers.tsx',
+        code: `
+          const st = {
+            a: { willChange: 'transform' },
+            b: { willChange: 'transform' },
+            c: { willChange: 'transform' },
+            d: { willChange: 'transform' },
+            e: { willChange: 'transform' },
+          };
+        `,
+        errors: [{ messageId: 'tooManyWillChange' }],
+      },
+    ],
+  });
+
+  ruleTester.run('no-mix-blend-multiply-on-web', plugin.rules['no-mix-blend-multiply-on-web'], {
+    valid: [
+      {
+        filename: 'src/components/papercraft/PaperSurface.tsx',
+        code: `
+          export function Surface() {
+            return <PaperTextureLayer tone="cream" blendMode="multiply" />;
+          }
+        `,
+      },
+      {
+        filename: 'src/utils/paperTextures.ts',
+        code: `
+          const st = { mixBlendMode: 'normal' };
+        `,
+      },
+    ],
+    invalid: [
+      {
+        filename: 'src/components/papercraft/BadGrain.tsx',
+        code: `const st = { mixBlendMode: 'multiply' };`,
+        errors: [{ messageId: 'noMixBlendMultiply' }],
+      },
+      {
+        filename: 'src/components/papercraft/BadCss.tsx',
+        code: `const css = 'opacity: 0.5; mix-blend-mode: multiply;';`,
+        errors: [{ messageId: 'noMixBlendMultiply' }],
+      },
+    ],
+  });
 });

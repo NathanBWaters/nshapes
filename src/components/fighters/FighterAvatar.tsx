@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -13,6 +13,7 @@ import Animated, {
 import { CreatureDamageOverlay } from '@/components/creatures/CreatureDamageOverlay';
 import { CreatureStage } from '@/components/creatures/CreatureStage';
 import { RigVisualProvider } from '@/components/creatures/RigLayers';
+import { PaperStandee } from '@/components/papercraft/PaperStandee';
 import {
   CreatureMotionConfig,
   useCreatureMotion,
@@ -781,7 +782,162 @@ export const FIGHTER_MOTION: CreatureMotionConfig<FighterAmbientMood, FighterAva
   },
 };
 
-export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function FighterAvatar({
+const WEB_CONTAIN: ViewStyle | undefined =
+  Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : undefined;
+
+/**
+ * Zero-Reanimated-hook fast path for `lightweight` portraits with no interactive petting,
+ * reactions, or emotes. Eliminates `useCreatureMotion` (~25 shared values + 9 animated styles),
+ * `CreatureStage`'s shadow `useAnimatedStyle`s & `willChange` layer, frame highlight/badge shared
+ * values, and `CreatureDamageOverlay` when `pristine`.
+ */
+const StaticFighterAvatar: React.FC<FighterAvatarProps> = memo(function StaticFighterAvatar({
+  character,
+  size = 56,
+  health,
+  maxHealth = 3,
+  mood = 'idle',
+  emotion = null,
+  streak = 0,
+  isParryWindow = false,
+  hasShield = false,
+  loadoutOverride = null,
+  eyeStyle = null,
+  gazeOffset,
+  animate = true,
+  quiet = false,
+  framed = false,
+  closeup = 'full',
+  paperCutout = true,
+  showStandeeBase,
+  silhouette = false,
+  testID,
+}) {
+  const characterName =
+    typeof character === 'string'
+      ? character
+      : character?.name ?? 'Orange Tabby';
+  const characterIcon = typeof character === 'object' && character ? character.icon : undefined;
+  const rigCharacter = useMemo(() => findCharacterAppearance(characterName), [characterName]);
+  const usesSkeletalRig = rigCharacter !== null;
+  const savedLoadout = useCharacterLoadout(rigCharacter?.id ?? null);
+  const activeLoadout = loadoutOverride ?? savedLoadout;
+  const resolvedWardrobe = useMemo(
+    () => (usesSkeletalRig ? resolveLoadoutForRenderer(activeLoadout) : null),
+    [usesSkeletalRig, activeLoadout]
+  );
+  const healthState = useMemo(
+    () => getFighterHealthState(health, maxHealth),
+    [health, maxHealth]
+  );
+
+  const explicitRigEmotion: RigEmotionId | null | undefined =
+    emotion ??
+    (isParryWindow ? (hasShield ? 'shield_block' : 'focused') : undefined);
+
+  const isCriticalFrame = healthState === 'critical' || healthState === 'knocked_out';
+  const isStreakFrame = streak >= 3 || mood === 'streak' || mood === 'victory';
+  const highlightKind = isCriticalFrame ? 'critical' : isStreakFrame ? 'streak' : null;
+  const frameRadius = Math.max(10, Math.round(size * 0.24));
+  const resolvedPaperCutout = paperCutout && !silhouette && closeup !== 'face';
+  const resolvedStandeeBase =
+    resolvedPaperCutout && (showStandeeBase ?? (!framed && size >= 40));
+
+  const stageSizeStyle: ViewStyle = framed
+    ? {
+        width: size,
+        height: size,
+        borderRadius: frameRadius,
+        borderWidth: 2,
+        borderColor: COLORS.slateCharcoal,
+        backgroundColor: COLORS.paperBeige,
+      }
+    : {
+        width: size,
+        height: size,
+      };
+
+  const rigContent = (
+    <RigVisualProvider silhouette={silhouette} facing="right">
+      {usesSkeletalRig && rigCharacter ? (
+        <SkeletalRigRenderer
+          character={rigCharacter}
+          equipped={resolvedWardrobe?.equipped}
+          colorOverrides={resolvedWardrobe?.colorOverrides}
+          eyeStyle={eyeStyle ?? resolvedWardrobe?.eyeStyle}
+          gazeOffset={gazeOffset}
+          size={size}
+          emotion={explicitRigEmotion}
+          mood={mood}
+          healthState={healthState}
+          streak={streak}
+          animate={animate}
+          lightweight
+          quiet={quiet}
+          closeup={closeup}
+          silhouette={silhouette}
+          showShadow={false}
+          testID="fighter-skeletal-rig"
+        />
+      ) : (
+        <FallbackFighterRig size={size} icon={characterIcon} />
+      )}
+      {!silhouette && healthState !== 'pristine' && (
+        <CreatureDamageOverlay healthState={healthState} animate={false} />
+      )}
+    </RigVisualProvider>
+  );
+
+  return (
+    <View
+      style={[styles.staticStage, WEB_CONTAIN, stageSizeStyle]}
+      testID={testID ?? 'fighter-avatar'}
+      accessibilityRole="image"
+      accessibilityLabel={`${characterName} fighter (${healthState})`}
+    >
+      <View style={StyleSheet.absoluteFill}>
+        {resolvedPaperCutout ? (
+          <PaperStandee
+            size={size}
+            showStandeeBase={resolvedStandeeBase}
+            baseWidthRatio={0.56}
+            baseOffsetY={1}
+            borderPx={size >= 96 ? 2.9 : size >= 64 ? 2.5 : size >= 44 ? 2.1 : 1.5}
+            silhouetteMode={silhouette}
+            animated={animate}
+            fill
+          >
+            {rigContent}
+          </PaperStandee>
+        ) : (
+          rigContent
+        )}
+      </View>
+
+      {framed && highlightKind && (
+        <View
+          pointerEvents="none"
+          testID="fighter-frame-highlight"
+          style={[
+            styles.frameHighlight,
+            {
+              borderRadius: frameRadius,
+              borderColor: highlightKind === 'critical' ? COLORS.impactRed : COLORS.actionYellow,
+              backgroundColor: 'transparent',
+            },
+          ]}
+        />
+      )}
+      {framed && streak >= 3 && (
+        <View style={styles.streakBadge} pointerEvents="none" testID="fighter-streak-badge">
+          <Text style={styles.streakBadgeText}>{streak}x</Text>
+        </View>
+      )}
+    </View>
+  );
+});
+
+const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function AnimatedFighterAvatar({
   character,
   size = 56,
   health,
@@ -1140,6 +1296,7 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
       paperCutout={resolvedPaperCutout}
       showStandeeBase={resolvedStandeeBase}
       silhouetteMode={silhouette}
+      animatedCutout={animate}
       shadow={
         lightweight || silhouette || closeup === 'face'
           ? undefined
@@ -1186,7 +1343,7 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
           ) : (
             <FallbackFighterRig size={size} headStyle={motion.headStyle} icon={characterIcon} />
           )}
-          {!silhouette && (
+          {!silhouette && healthState !== 'pristine' && (
             <CreatureDamageOverlay
               healthState={healthState}
               headStyle={usesSkeletalRig ? undefined : motion.headStyle}
@@ -1241,7 +1398,32 @@ export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function Fighter
   );
 });
 
+export const FighterAvatar: React.FC<FighterAvatarProps> = memo(function FighterAvatar(props) {
+  const animate = props.animate ?? true;
+  const lightweight = props.lightweight ?? false;
+  const interactive = props.interactive ?? false;
+  const hasDynamicCue = props.reaction != null || props.emote != null;
+
+  if (lightweight && !interactive && !hasDynamicCue) {
+    const characterName =
+      typeof props.character === 'string'
+        ? props.character
+        : props.character?.name ?? 'Orange Tabby';
+    if (!animate || findCharacterAppearance(characterName) !== null) {
+      return <StaticFighterAvatar {...props} />;
+    }
+  }
+
+  return <AnimatedFighterAvatar {...props} />;
+});
+
 const styles = StyleSheet.create({
+  staticStage: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+  },
   frameHighlight: {
     position: 'absolute',
     top: -2,

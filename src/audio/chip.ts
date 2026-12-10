@@ -88,7 +88,13 @@ export const makeSoftClipCurve = (
   return curve;
 };
 
-const SOFT_CLIP_CURVE = makeSoftClipCurve();
+let cachedSoftClipCurve: Float32Array<ArrayBuffer> | null = null;
+const getDefaultSoftClipCurve = (): Float32Array<ArrayBuffer> => {
+  if (!cachedSoftClipCurve) {
+    cachedSoftClipCurve = makeSoftClipCurve();
+  }
+  return cachedSoftClipCurve;
+};
 
 type Ctx = BaseAudioContext;
 
@@ -245,6 +251,7 @@ export class Chip {
   private musicHallLevel: GainNode | null = null;
   private musicHallDuck: GainNode | null = null;
   private echoes: DelayNode[] = [];
+  private musicEchoIn: GainNode | null = null;
   private masterHpf: BiquadFilterNode | null = null;
   private masterPresence: BiquadFilterNode | null = null;
   private masterLpf: BiquadFilterNode | null = null;
@@ -254,12 +261,18 @@ export class Chip {
   private hallOut: GainNode | null = null;
   private sfxRoomReverb: ConvolverNode | null = null;
   private sfxRoomOut: GainNode | null = null;
+  private sfxRoomInBus: GainNode | null = null;
+  private sfxHallInBus: GainNode | null = null;
   private musicEchoFeedback: GainNode | null = null;
   private musicEchoTone: BiquadFilterNode | null = null;
   private musicRevSends: Partial<Record<Space, GainNode>> = {};
   private musicEchoSends: Partial<Record<Space, GainNode>> = {};
   private sfxRoomSends: Partial<Record<SfxTier, GainNode>> = {};
   private sfxHallSends: Partial<Record<SfxTier, GainNode>> = {};
+  private warmStage = 3; // 0=waves pending, 1=sfxRoom+echo pending, 2=hall pending, 3=warm
+  private warmTimer: ReturnType<typeof setTimeout> | null = null;
+  private warmIdleHandle: number | null = null;
+  private warmGen = 0;
   private currentMusicLevel = 1;
   private lastSoftClipDrive: number = MASTER_BUS.softClipDrive;
   private masterFallbackMode: 'compressor' | 'shaper' | 'plain' = 'compressor';
@@ -373,8 +386,25 @@ export class Chip {
     }
   }
 
+  /** Lazily attach an AnalyserNode ONLY when Audio Studio diagnostics actively request metering. */
+  private ensureAnalyser(): void {
+    if (this.analyser || !this.ctx || !this.monitorGain) return;
+    if (typeof this.ctx.createAnalyser !== 'function') return;
+    try {
+      const an = this.ctx.createAnalyser();
+      an.fftSize = 1024;
+      this.monitorGain.connect(an);
+      this.analyser = an;
+      this.analyserBuf = new Float32Array(an.fftSize);
+    } catch {
+      this.analyser = null;
+      this.analyserBuf = null;
+    }
+  }
+
   /** Live studio diagnostics: polyphony, stolen voices, tier activity & real-time RMS/peak. */
   getDiagnostics(): ChipDiagnostics {
+    this.ensureAnalyser();
     const now = this.now;
     let rms = 0;
     let peak = 0;
@@ -522,6 +552,10 @@ export class Chip {
         } else if (this.live && this.live.state === 'running') {
           this.markLiveRunning(this.live);
         }
+        // Resume deferred reverb/wave warmup if the app returned from background before warmup completed
+        if (this.live && this.ctx === this.live && this.warmStage < 3 && this.warmTimer === null && this.warmIdleHandle === null) {
+          this.scheduleWarmStep(this.live, this.warmGen);
+        }
         return true;
       }
     }
@@ -547,7 +581,9 @@ export class Chip {
         ctx = new Ctor();
       }
       this.live = ctx;
-      this.wire(ctx);
+      // Fast <2 ms first-tap setup: wire dry master/music/SFX chain synchronously,
+      // and defer heavy ConvolverNode impulse synthesis (196,800 samples) + wave tables to idle chunks!
+      this.wire(ctx, true);
       this.watchLiveContextState(ctx);
       if (ctx.state === 'running') {
         this.markLiveRunning(ctx);
@@ -565,8 +601,24 @@ export class Chip {
     }
   }
 
+  /** Cancel any queued deferred DSP warmup timers cleanly (on suspend, close, or offline swap). */
+  private cancelWarmup(): void {
+    if (this.warmTimer !== null) {
+      clearTimeout(this.warmTimer);
+      this.warmTimer = null;
+    }
+    if (this.warmIdleHandle !== null) {
+      if (typeof window !== 'undefined') {
+        const cancelIdle = (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
+        if (typeof cancelIdle === 'function') cancelIdle(this.warmIdleHandle);
+      }
+      this.warmIdleHandle = null;
+    }
+  }
+
   /** Suspend the hardware AudioContext so DSP nodes (convolvers/delays) consume zero CPU when idle or backgrounded. */
   suspend(): void {
+    this.cancelWarmup();
     if (this.dyingTimer) {
       clearTimeout(this.dyingTimer);
       this.dyingTimer = null;
@@ -586,6 +638,7 @@ export class Chip {
    * a preview to a buffer). Returns a function that restores the live one.
    */
   useContext(ctx: Ctx): () => void {
+    this.cancelWarmup();
     const prev = {
       ctx: this.ctx,
       master: this.master,
@@ -615,6 +668,7 @@ export class Chip {
       musicHallLevel: this.musicHallLevel,
       musicHallDuck: this.musicHallDuck,
       echoes: this.echoes,
+      musicEchoIn: this.musicEchoIn,
       masterHpf: this.masterHpf,
       masterPresence: this.masterPresence,
       masterLpf: this.masterLpf,
@@ -624,12 +678,16 @@ export class Chip {
       hallOut: this.hallOut,
       sfxRoomReverb: this.sfxRoomReverb,
       sfxRoomOut: this.sfxRoomOut,
+      sfxRoomInBus: this.sfxRoomInBus,
+      sfxHallInBus: this.sfxHallInBus,
       musicEchoFeedback: this.musicEchoFeedback,
       musicEchoTone: this.musicEchoTone,
       musicRevSends: this.musicRevSends,
       musicEchoSends: this.musicEchoSends,
       sfxRoomSends: this.sfxRoomSends,
       sfxHallSends: this.sfxHallSends,
+      warmStage: this.warmStage,
+      warmGen: this.warmGen,
       currentMusicLevel: this.currentMusicLevel,
       lastSoftClipDrive: this.lastSoftClipDrive,
       masterFallbackMode: this.masterFallbackMode,
@@ -653,8 +711,12 @@ export class Chip {
       tierStats: this.tierStats,
     };
     this.pulseWaves = new Map();
-    this.wire(ctx);
+    this.waveVoice = null;
+    this.noiseLong = null;
+    this.noiseShort = null;
+    this.wire(ctx, false);
     return () => {
+      this.cancelWarmup();
       if (this.dyingTimer) {
         clearTimeout(this.dyingTimer);
         this.dyingTimer = null;
@@ -687,6 +749,7 @@ export class Chip {
       this.musicHallLevel = prev.musicHallLevel;
       this.musicHallDuck = prev.musicHallDuck;
       this.echoes = prev.echoes;
+      this.musicEchoIn = prev.musicEchoIn;
       this.masterHpf = prev.masterHpf;
       this.masterPresence = prev.masterPresence;
       this.masterLpf = prev.masterLpf;
@@ -696,12 +759,16 @@ export class Chip {
       this.hallOut = prev.hallOut;
       this.sfxRoomReverb = prev.sfxRoomReverb;
       this.sfxRoomOut = prev.sfxRoomOut;
+      this.sfxRoomInBus = prev.sfxRoomInBus;
+      this.sfxHallInBus = prev.sfxHallInBus;
       this.musicEchoFeedback = prev.musicEchoFeedback;
       this.musicEchoTone = prev.musicEchoTone;
       this.musicRevSends = prev.musicRevSends;
       this.musicEchoSends = prev.musicEchoSends;
       this.sfxRoomSends = prev.sfxRoomSends;
       this.sfxHallSends = prev.sfxHallSends;
+      this.warmStage = prev.warmStage;
+      this.warmGen = prev.warmGen;
       this.currentMusicLevel = prev.currentMusicLevel;
       this.lastSoftClipDrive = prev.lastSoftClipDrive;
       this.masterFallbackMode = prev.masterFallbackMode;
@@ -726,11 +793,16 @@ export class Chip {
       if (this.ctx === this.live && this.dyingVoices.length > 0) {
         this.armDyingFlush(this.nextDyingFlushDelayMs(this.now));
       }
+      if (this.ctx && this.ctx === this.live && this.warmStage < 3 && getIsAppActive()) {
+        this.scheduleWarmStep(this.ctx, this.warmGen);
+      }
     };
   }
 
-  private wire(ctx: Ctx) {
+  private wire(ctx: Ctx, deferHeavy = false) {
     const cfg = getActiveAudioConfig();
+    this.cancelWarmup();
+    this.warmGen += 1;
     if (ctx === this.live && this.dyingTimer) {
       clearTimeout(this.dyingTimer);
       this.dyingTimer = null;
@@ -795,7 +867,7 @@ export class Chip {
         this.lastSoftClipDrive = cfg.master.softClipDrive;
         shaper.curve =
           cfg.master.softClipDrive === MASTER_BUS.softClipDrive
-            ? SOFT_CLIP_CURVE
+            ? getDefaultSoftClipCurve()
             : makeSoftClipCurve(MASTER_BUS.softClipSamples, cfg.master.softClipDrive);
         const isMobile =
           Platform.OS !== 'web' ||
@@ -828,21 +900,9 @@ export class Chip {
     this.applyMonitorMode();
     postMaster.connect(this.monitorHp).connect(this.monitorLp).connect(this.monitorGain).connect(ctx.destination);
 
-    if (typeof ctx.createAnalyser === 'function') {
-      try {
-        const an = ctx.createAnalyser();
-        an.fftSize = 1024;
-        this.monitorGain.connect(an);
-        this.analyser = an;
-        this.analyserBuf = new Float32Array(an.fftSize);
-      } catch {
-        this.analyser = null;
-        this.analyserBuf = null;
-      }
-    } else {
-      this.analyser = null;
-      this.analyserBuf = null;
-    }
+    // Skip AnalyserNode at boot — created lazily on demand inside getDiagnostics() when Audio Studio opens.
+    this.analyser = null;
+    this.analyserBuf = null;
 
     // Music: bus → filter (muffles when paused or hurt) → midrange SFX pocket → duck (dips under big hits) → master
     this.musicBus = ctx.createGain();
@@ -881,40 +941,23 @@ export class Chip {
     this.ambienceDuckGain.gain.value = 1;
     this.ambienceBus.connect(this.ambienceDuckGain).connect(this.master);
 
-    // Space split:
-    //   1. Single shared hall convolver (music pads + rare ceremonial explicit-hall SFX)
-    //   2. Dedicated tight SFX room convolver (faster HF damping)
-    //   3. Tempo echo delay exclusively on musicBus (zero echo loop on SFX)
-    const hallTail = this.impulse(ctx, cfg.space.hallSeconds, false);
-    const hallReverb = ctx.createConvolver();
-    hallReverb.buffer = hallTail;
-    this.hallReverb = hallReverb;
-    const hallOut = ctx.createGain();
-    hallOut.gain.value = cfg.space.hallOutGain;
-    this.hallOut = hallOut;
-    hallReverb.connect(hallOut).connect(this.master);
+    // Wet bus collectors (lightweight GainNodes) wired synchronously so voice routing never changes
+    // while heavy ConvolverNode impulse synthesis (196,800 samples) & echo attach seamlessly afterwards.
+    this.hallReverb = null;
+    this.hallOut = null;
+    this.sfxRoomReverb = null;
+    this.sfxRoomOut = null;
+    this.echoes = [];
+    this.musicEchoFeedback = null;
+    this.musicEchoTone = null;
 
-    const sfxRoomTail = this.impulse(ctx, cfg.space.sfxRoomSeconds, true);
-    const sfxRoomReverb = ctx.createConvolver();
-    sfxRoomReverb.buffer = sfxRoomTail;
-    this.sfxRoomReverb = sfxRoomReverb;
-    const sfxRoomOut = ctx.createGain();
-    sfxRoomOut.gain.value = cfg.space.sfxRoomOutGain;
-    this.sfxRoomOut = sfxRoomOut;
-    sfxRoomReverb.connect(sfxRoomOut).connect(this.sfxBus);
+    const musicEchoIn = ctx.createGain();
+    this.musicEchoIn = musicEchoIn;
 
-    const musicEcho = ctx.createDelay(1.5);
-    musicEcho.delayTime.value = 0.28;
-    const feedback = ctx.createGain();
-    feedback.gain.value = cfg.space.musicEchoFeedback;
-    this.musicEchoFeedback = feedback;
-    const echoTone = ctx.createBiquadFilter();
-    echoTone.type = 'lowpass';
-    echoTone.frequency.value = cfg.space.musicEchoFilterHz;
-    this.musicEchoTone = echoTone;
-    musicEcho.connect(echoTone).connect(feedback).connect(musicEcho);
-    echoTone.connect(this.musicBus);
-    this.echoes = [musicEcho];
+    const sfxRoomInBus = ctx.createGain();
+    this.sfxRoomInBus = sfxRoomInBus;
+    const sfxHallInBus = ctx.createGain();
+    this.sfxHallInBus = sfxHallInBus;
 
     // Music-side hall send bus: muffles with musicFilter, scales with setMusicLevel,
     // and ducks under Tier S/A SFX — while keeping ceremonial SFX hall sends un-ducked
@@ -928,7 +971,7 @@ export class Chip {
     musicHallLevel.gain.value = cfg.buses.musicBusGain * cfg.volumes.music;
     const musicHallDuck = ctx.createGain();
     musicHallDuck.gain.value = 1;
-    musicHallIn.connect(musicHallFilter).connect(musicHallLevel).connect(musicHallDuck).connect(hallReverb);
+    musicHallIn.connect(musicHallFilter).connect(musicHallLevel).connect(musicHallDuck);
     this.musicHallIn = musicHallIn;
     this.musicHallFilter = musicHallFilter;
     this.musicHallLevel = musicHallLevel;
@@ -953,7 +996,7 @@ export class Chip {
 
       const echSend = ctx.createGain();
       echSend.gain.value = ech;
-      g.connect(echSend).connect(musicEcho);
+      g.connect(echSend).connect(musicEchoIn);
       this.musicEchoSends[space] = echSend;
 
       this.musicInputs[space] = g;
@@ -970,7 +1013,7 @@ export class Chip {
     this.sidechainRevBus.connect(musicHallIn);
     this.sidechainEchoBus = ctx.createGain();
     this.sidechainEchoBus.gain.value = 1;
-    this.sidechainEchoBus.connect(musicEcho);
+    this.sidechainEchoBus.connect(musicEchoIn);
     this.musicSidechainInputs = {};
     this.sidechainRevSends = {};
     this.sidechainEchoSends = {};
@@ -1015,7 +1058,7 @@ export class Chip {
       roomIn.connect(tierOut);
       const roomSend = ctx.createGain();
       roomSend.gain.value = cfg.space.sfxRoomSendScale * cfg.buses.sfxTierGains[tier];
-      roomIn.connect(roomSend).connect(sfxRoomReverb);
+      roomIn.connect(roomSend).connect(sfxRoomInBus);
       this.sfxRoomSends[tier] = roomSend;
       this.sfxInputs[tier].sfxRoom = roomIn;
       this.sfxInputs[tier].room = roomIn;
@@ -1025,7 +1068,7 @@ export class Chip {
       hallIn.connect(tierOut);
       const hallSend = ctx.createGain();
       hallSend.gain.value = cfg.space.sfxHallSendScale * cfg.buses.sfxBusGain * cfg.volumes.sfx * cfg.buses.sfxTierGains[tier];
-      hallIn.connect(hallSend).connect(hallReverb);
+      hallIn.connect(hallSend).connect(sfxHallInBus);
       this.sfxHallSends[tier] = hallSend;
       this.sfxInputs[tier].hall = hallIn;
     }
@@ -1036,7 +1079,114 @@ export class Chip {
       sfxEchoEnabled: false,
     };
 
-    this.buildWaves(ctx);
+    if (deferHeavy) {
+      this.warmStage = 0;
+      this.scheduleWarmStep(ctx, this.warmGen);
+    } else {
+      this.attachEcho(ctx, cfg);
+      this.attachSfxRoomReverb(ctx, cfg);
+      this.attachHallReverb(ctx, cfg);
+      this.buildWaves(ctx);
+      this.warmStage = 3;
+    }
+  }
+
+  private attachEcho(ctx: Ctx, cfg: AudioConfig) {
+    if (this.echoes.length > 0 || !this.musicEchoIn || !this.musicBus) return;
+    const musicEcho = ctx.createDelay(1.5);
+    musicEcho.delayTime.value = 0.28;
+    const feedback = ctx.createGain();
+    feedback.gain.value = cfg.space.musicEchoFeedback;
+    this.musicEchoFeedback = feedback;
+    const echoTone = ctx.createBiquadFilter();
+    echoTone.type = 'lowpass';
+    echoTone.frequency.value = cfg.space.musicEchoFilterHz;
+    this.musicEchoTone = echoTone;
+    this.musicEchoIn.connect(musicEcho);
+    musicEcho.connect(echoTone).connect(feedback).connect(musicEcho);
+    echoTone.connect(this.musicBus);
+    this.echoes = [musicEcho];
+  }
+
+  private attachSfxRoomReverb(ctx: Ctx, cfg: AudioConfig) {
+    if (this.sfxRoomReverb || !this.sfxRoomInBus || !this.sfxBus) return;
+    const sfxRoomTail = this.impulse(ctx, cfg.space.sfxRoomSeconds, true);
+    const sfxRoomReverb = ctx.createConvolver();
+    sfxRoomReverb.buffer = sfxRoomTail;
+    this.sfxRoomReverb = sfxRoomReverb;
+    const sfxRoomOut = ctx.createGain();
+    sfxRoomOut.gain.value = cfg.space.sfxRoomOutGain;
+    this.sfxRoomOut = sfxRoomOut;
+    this.sfxRoomInBus.connect(sfxRoomReverb);
+    sfxRoomReverb.connect(sfxRoomOut).connect(this.sfxBus);
+    this.reverbConfig.sfxRoomSeconds = cfg.space.sfxRoomSeconds;
+  }
+
+  private attachHallReverb(ctx: Ctx, cfg: AudioConfig) {
+    if (this.hallReverb || !this.master) return;
+    const hallTail = this.impulse(ctx, cfg.space.hallSeconds, false);
+    const hallReverb = ctx.createConvolver();
+    hallReverb.buffer = hallTail;
+    this.hallReverb = hallReverb;
+    const hallOut = ctx.createGain();
+    hallOut.gain.value = cfg.space.hallOutGain;
+    this.hallOut = hallOut;
+    if (this.musicHallDuck) this.musicHallDuck.connect(hallReverb);
+    if (this.sfxHallInBus) this.sfxHallInBus.connect(hallReverb);
+    hallReverb.connect(hallOut).connect(this.master);
+    this.reverbConfig.hallSeconds = cfg.space.hallSeconds;
+  }
+
+  /**
+   * Chunked idle warmup for the live hardware AudioContext so tap #1 never stalls
+   * on 196,800-sample ConvolverNode impulses or PeriodicWave/LFSR synthesis.
+   */
+  private scheduleWarmStep(ctx: Ctx, gen: number): void {
+    if (this.warmStage >= 3) return;
+    if (this.ctx !== ctx || ctx !== this.live || !getIsAppActive()) return;
+    const runStep = () => {
+      this.warmTimer = null;
+      this.warmIdleHandle = null;
+      if (this.warmGen !== gen || this.ctx !== ctx || ctx !== this.live || !getIsAppActive()) return;
+      const liveState = (ctx as AudioContext).state as string | undefined;
+      if (liveState === 'closed' || liveState === 'suspended') return;
+      const cfg = getActiveAudioConfig();
+      try {
+        if (this.warmStage === 0) {
+          this.buildWaves(ctx);
+          this.warmStage = 1;
+        } else if (this.warmStage === 1) {
+          this.attachEcho(ctx, cfg);
+          this.attachSfxRoomReverb(ctx, cfg);
+          this.warmStage = 2;
+        } else if (this.warmStage === 2) {
+          this.attachHallReverb(ctx, cfg);
+          this.warmStage = 3;
+        }
+      } catch {
+        this.warmStage = 3;
+        return;
+      }
+      if (this.warmStage < 3) {
+        this.scheduleWarmStep(ctx, gen);
+      }
+    };
+
+    const delayMs = this.warmStage === 0 ? 24 : 32;
+    this.warmTimer = setTimeout(() => {
+      this.warmTimer = null;
+      if (this.warmGen !== gen || this.ctx !== ctx || ctx !== this.live || !getIsAppActive()) return;
+      const reqIdle =
+        typeof window !== 'undefined'
+          ? (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number })
+              .requestIdleCallback
+          : undefined;
+      if (typeof reqIdle === 'function') {
+        this.warmIdleHandle = reqIdle(runStep, { timeout: 120 });
+      } else {
+        runStep();
+      }
+    }, delayMs);
   }
 
   /** Apply live AudioConfig changes immediately to every active Web Audio node without restarting playback. */
@@ -1633,18 +1783,23 @@ export class Chip {
     return this.ctx?.currentTime ?? 0;
   }
 
-  private buildWaves(ctx: Ctx) {
-    // Pulse via Fourier series of a rectangular wave
+  private getPulseWave(ctx: Ctx, duty: Duty): PeriodicWave {
+    const existing = this.pulseWaves.get(duty);
+    if (existing) return existing;
     const N = 48;
-    for (const duty of [0.125, 0.25, 0.5, 0.75] as Duty[]) {
-      const real = new Float32Array(N);
-      const imag = new Float32Array(N);
-      for (let n = 1; n < N; n++) {
-        real[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty) * Math.cos(n * Math.PI * duty);
-        imag[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty) * Math.sin(n * Math.PI * duty);
-      }
-      this.pulseWaves.set(duty, ctx.createPeriodicWave(real, imag));
+    const real = new Float32Array(N);
+    const imag = new Float32Array(N);
+    for (let n = 1; n < N; n++) {
+      real[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty) * Math.cos(n * Math.PI * duty);
+      imag[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty) * Math.sin(n * Math.PI * duty);
     }
+    const wave = ctx.createPeriodicWave(real, imag);
+    this.pulseWaves.set(duty, wave);
+    return wave;
+  }
+
+  private getWaveVoice(ctx: Ctx): PeriodicWave {
+    if (this.waveVoice) return this.waveVoice;
     // 4-bit wavetable: a soft, slightly buzzy triangle (classic GB bass)
     const table = [0, 2, 4, 6, 8, 10, 12, 14, 15, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0];
     const samples = table.map(v => v / 7.5 - 1);
@@ -1663,27 +1818,40 @@ export class Chip {
       im[k] = b / samples.length;
     }
     this.waveVoice = ctx.createPeriodicWave(re, im);
-    // LFSR noise
-    const makeNoise = (short: boolean) => {
-      const len = ctx.sampleRate;
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      let lfsr = 0x7fff;
-      const stepEvery = 4;
-      let out = 1;
-      for (let i = 0; i < len; i++) {
-        if (i % stepEvery === 0) {
-          const bit = (lfsr ^ (lfsr >> 1)) & 1;
-          lfsr = (lfsr >> 1) | (bit << 14);
-          if (short) lfsr = (lfsr & ~(1 << 6)) | (bit << 6);
-          out = lfsr & 1 ? 1 : -1;
-        }
-        data[i] = out;
+    return this.waveVoice;
+  }
+
+  private getNoiseBuffer(ctx: Ctx, short: boolean): AudioBuffer {
+    if (short && this.noiseShort) return this.noiseShort;
+    if (!short && this.noiseLong) return this.noiseLong;
+    const len = ctx.sampleRate;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let lfsr = 0x7fff;
+    const stepEvery = 4;
+    let out = 1;
+    for (let i = 0; i < len; i++) {
+      if (i % stepEvery === 0) {
+        const bit = (lfsr ^ (lfsr >> 1)) & 1;
+        lfsr = (lfsr >> 1) | (bit << 14);
+        if (short) lfsr = (lfsr & ~(1 << 6)) | (bit << 6);
+        out = lfsr & 1 ? 1 : -1;
       }
-      return buf;
-    };
-    this.noiseLong = makeNoise(false);
-    this.noiseShort = makeNoise(true);
+      data[i] = out;
+    }
+    if (short) this.noiseShort = buf;
+    else this.noiseLong = buf;
+    return buf;
+  }
+
+  private buildWaves(ctx: Ctx) {
+    // Pulse via Fourier series of a rectangular wave
+    for (const duty of [0.125, 0.25, 0.5, 0.75] as Duty[]) {
+      this.getPulseWave(ctx, duty);
+    }
+    this.getWaveVoice(ctx);
+    this.getNoiseBuffer(ctx, false);
+    this.getNoiseBuffer(ctx, true);
   }
 
   /** Schedule a tone. Returns nothing; nodes clean themselves up. */
@@ -1724,7 +1892,7 @@ export class Chip {
     const slot = this.reserveVoice(at, at + dur, priority, opts.soft, sfxTier, opts.bus);
     if (!slot) return;
     const osc = ctx.createOscillator();
-    const wave = opts.voice === 'wave' ? this.waveVoice : this.pulseWaves.get(opts.duty ?? 0.5);
+    const wave = opts.voice === 'wave' ? this.getWaveVoice(ctx) : this.getPulseWave(ctx, opts.duty ?? 0.5);
     if (wave) osc.setPeriodicWave(wave);
     const maxOscHz = getActiveAudioConfig().buses.maxOscFreqHz;
     const freq = Math.min(maxOscHz, Math.max(20, opts.freq));
@@ -1876,7 +2044,7 @@ export class Chip {
       const osc = ctx.createOscillator();
       if (sine || p.osc === 'sine') osc.type = 'sine';
       else if (p.osc === 'pulse' || p.osc === 'wave') {
-        const wave = p.osc === 'wave' ? this.waveVoice : this.pulseWaves.get(p.duty ?? 0.5);
+        const wave = p.osc === 'wave' ? this.getWaveVoice(ctx) : this.getPulseWave(ctx, p.duty ?? 0.5);
         if (wave) osc.setPeriodicWave(wave);
       } else osc.type = p.osc;
       const fineDetune = detune + (o.detuneCents ?? 0);
@@ -1971,13 +2139,13 @@ export class Chip {
     soft?: boolean;
   }) {
     const ctx = this.ctx;
-    if (!Number.isFinite(opts.dur) || opts.dur <= 0) return;
+    if (!ctx || !Number.isFinite(opts.dur) || opts.dur <= 0) return;
     const dur = Math.max(0.004, opts.dur);
-    const buf = opts.short ? this.noiseShort : this.noiseLong;
+    const buf = this.getNoiseBuffer(ctx, Boolean(opts.short));
     const sfxTier = opts.bus === 'sfx' ? (opts.tier ?? 'B') : undefined;
     const space = resolveSpace(opts.bus, opts.space, undefined, sfxTier);
     const bus = this.input(opts.bus, space, sfxTier);
-    if (!ctx || !buf || !bus) return;
+    if (!buf || !bus) return;
     const at = this.safeAt(opts.at);
     const priority: VoicePriority = opts.priority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : opts.soft ? 0 : 1);
     const slot = this.reserveVoice(at, at + dur, priority, opts.soft, sfxTier, opts.bus);

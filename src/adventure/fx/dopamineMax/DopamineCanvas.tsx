@@ -116,13 +116,14 @@ const buildNativeHomingTrails = (
   return trails;
 };
 
+const IMPACT_BOX_HALF = 36;
+const IMPACT_BOX_SIZE = IMPACT_BOX_HALF * 2;
+
 const NativeEnemyImpactLayer: React.FC<{
   target: Point;
   burst: DopamineBurstPayload;
   delayMs: number;
-  width: number;
-  height: number;
-}> = React.memo(({ target, burst, delayMs, width, height }) => {
+}> = React.memo(({ target, burst, delayMs }) => {
   const impactProgress = useSharedValue(0);
 
   useEffect(() => {
@@ -155,14 +156,14 @@ const NativeEnemyImpactLayer: React.FC<{
       const ang = (i / 6) * Math.PI * 2 + (rng() - 0.5) * 0.3;
       const dist = 14 + rng() * 9; // strictly inside <= 28px HUD-safe envelope
       out.push({
-        x: target.x + Math.cos(ang) * dist,
-        y: target.y + Math.sin(ang) * dist,
+        x: IMPACT_BOX_HALF + Math.cos(ang) * dist,
+        y: IMPACT_BOX_HALF + Math.sin(ang) * dist,
         r: 2.8 + rng() * 1.6,
         color: palette[i % palette.length],
       });
     }
     return out;
-  }, [burst.profile.particles.palette, burst.profile.primaryColor, burst.profile.secondaryColor, burst.seed, target.x, target.y]);
+  }, [burst.profile.particles.palette, burst.profile.primaryColor, burst.profile.secondaryColor, burst.seed]);
 
   const tierShadow = 'rgba(55, 32, 12, 0.32)';
   const starR = Math.min(ENEMY_IMPACT_MAX_RADIUS_PX, 21);
@@ -171,40 +172,54 @@ const NativeEnemyImpactLayer: React.FC<{
     <Animated.View
       testID="dopamine-native-homing-impact"
       pointerEvents="none"
-      style={[StyleSheet.absoluteFillObject, impactStyle]}
+      style={[
+        styles.localLayer,
+        {
+          left: target.x - IMPACT_BOX_HALF,
+          top: target.y - IMPACT_BOX_HALF,
+          width: IMPACT_BOX_SIZE,
+          height: IMPACT_BOX_SIZE,
+        },
+        impactStyle,
+      ]}
     >
-      <Svg width={width} height={height} pointerEvents="none">
+      <Svg
+        width={IMPACT_BOX_SIZE}
+        height={IMPACT_BOX_SIZE}
+        viewBox={`0 0 ${IMPACT_BOX_SIZE} ${IMPACT_BOX_SIZE}`}
+        pointerEvents="none"
+      >
         {/* 4-tier layered matte cut-paper starburst (zero wireframe outlines) */}
         <Polygon
-          points={starPoints(target.x + 1.8, target.y + 2.4, starR, starR * 0.5, 10)}
+          points={starPoints(IMPACT_BOX_HALF + 1.8, IMPACT_BOX_HALF + 2.4, starR, starR * 0.5, 10)}
           fill={PAPER_SHADOW_FILL}
         />
         <Polygon
-          points={starPoints(target.x, target.y, starR, starR * 0.5, 10)}
+          points={starPoints(IMPACT_BOX_HALF, IMPACT_BOX_HALF, starR, starR * 0.5, 10)}
           fill={PAPER_CREAM}
         />
         <Polygon
-          points={starPoints(target.x + 1.2, target.y + 1.8, starR * 0.86, starR * 0.44, 10)}
+          points={starPoints(IMPACT_BOX_HALF + 1.2, IMPACT_BOX_HALF + 1.8, starR * 0.86, starR * 0.44, 10)}
           fill={tierShadow}
         />
         <Polygon
-          points={starPoints(target.x, target.y, starR * 0.86, starR * 0.44, 10)}
+          points={starPoints(IMPACT_BOX_HALF, IMPACT_BOX_HALF, starR * 0.86, starR * 0.44, 10)}
           fill="#C93B36"
         />
         <Polygon
-          points={starPoints(target.x + 0.9, target.y + 1.4, starR * 0.66, starR * 0.34, 8, 0.24)}
+          points={starPoints(IMPACT_BOX_HALF + 0.9, IMPACT_BOX_HALF + 1.4, starR * 0.66, starR * 0.34, 8, 0.24)}
           fill={tierShadow}
         />
         <Polygon
-          points={starPoints(target.x, target.y, starR * 0.66, starR * 0.34, 8, 0.24)}
+          points={starPoints(IMPACT_BOX_HALF, IMPACT_BOX_HALF, starR * 0.66, starR * 0.34, 8, 0.24)}
           fill="#EE832B"
         />
         <Polygon
-          points={starPoints(target.x, target.y, starR * 0.45, starR * 0.22, 6, -0.15)}
+          points={starPoints(IMPACT_BOX_HALF, IMPACT_BOX_HALF, starR * 0.45, starR * 0.22, 6, -0.15)}
           fill="#FCE172"
         />
         <Polygon
-          points={starPoints(target.x, target.y, starR * 0.22, starR * 0.11, 6)}
+          points={starPoints(IMPACT_BOX_HALF, IMPACT_BOX_HALF, starR * 0.22, starR * 0.11, 6)}
           fill={PAPER_CREAM}
         />
         {/* Folded origami paper diamond scraps with soft cast drop shadows (zero black outlines) */}
@@ -275,6 +290,41 @@ const NativeBurstLayer: React.FC<{
     [burst, centers, homingTargetPoint]
   );
 
+  // Compute tight local bounding box so native CoreAnimation never allocates a full-screen 3x SVG backing texture per burst
+  const bounds = useMemo(() => {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    const include = (x: number, y: number, pad: number) => {
+      if (x - pad < minX) minX = x - pad;
+      if (y - pad < minY) minY = y - pad;
+      if (x + pad > maxX) maxX = x + pad;
+      if (y + pad > maxY) maxY = y + pad;
+    };
+    for (let i = 0; i < slots.length; i++) {
+      const r = slots[i];
+      const c = centers[i];
+      const pad = Math.max(24, Math.min(r.w, r.h)) * 0.55 + 10;
+      include(c.x, c.y, pad);
+    }
+    if (sourcePoint) include(sourcePoint.x, sourcePoint.y, 12);
+    if (homingTargetPoint) include(homingTargetPoint.x, homingTargetPoint.y, 20);
+    for (let i = 0; i < homingTrails.length; i++) {
+      include(homingTrails[i].beadX, homingTrails[i].beadY, 24);
+    }
+    const x0 = Math.max(0, Math.floor(minX));
+    const y0 = Math.max(0, Math.floor(minY));
+    const x1 = Math.min(width, Math.ceil(maxX));
+    const y1 = Math.min(height, Math.ceil(maxY));
+    return {
+      x: x0,
+      y: y0,
+      w: Math.max(1, x1 - x0),
+      h: Math.max(1, y1 - y0),
+    };
+  }, [slots, centers, sourcePoint, homingTargetPoint, homingTrails, width, height]);
+
   if (slots.length === 0) return null;
 
   const triadPoints = isLeadSet && centers.length >= 2
@@ -285,9 +335,18 @@ const NativeBurstLayer: React.FC<{
     <>
       <Animated.View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFillObject, animStyle]}
+        style={[
+          styles.localLayer,
+          { left: bounds.x, top: bounds.y, width: bounds.w, height: bounds.h },
+          animStyle,
+        ]}
       >
-        <Svg width={width} height={height} pointerEvents="none">
+        <Svg
+          width={bounds.w}
+          height={bounds.h}
+          viewBox={`${bounds.x} ${bounds.y} ${bounds.w} ${bounds.h}`}
+          pointerEvents="none"
+        >
           {triadPoints && (
             <>
               <Polygon
@@ -463,8 +522,6 @@ const NativeBurstLayer: React.FC<{
           target={{ x: Math.min(width - 24, homingTargetPoint.x + 74), y: Math.max(24, homingTargetPoint.y - 14) }}
           burst={burst}
           delayMs={totalDelayMs + HOMING_FLIGHT_MIN_MS}
-          width={width}
-          height={height}
         />
       )}
     </>
@@ -473,13 +530,13 @@ const NativeBurstLayer: React.FC<{
 
 NativeBurstLayer.displayName = 'NativeBurstLayer';
 
-export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
+export const DopamineCanvas: React.FC<DopamineCanvasProps> = React.memo(function DopamineCanvas({
   bursts,
   width,
   height,
   active,
   reduced,
-}) => {
+}) {
   const appActive = useAppActive();
 
   if (!active || !appActive || reduced || width <= 0 || height <= 0) {
@@ -504,13 +561,16 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = ({
       ))}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   overlay: {
     position: 'absolute',
     top: 0,
     left: 0,
+  },
+  localLayer: {
+    position: 'absolute',
   },
 });
 

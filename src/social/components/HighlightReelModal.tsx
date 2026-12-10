@@ -6,10 +6,12 @@
  * `buildPreviewRunState`, `captureDomVideo` / `getVideoCaptureCapability`, and
  * sharing live in `ReplayTheaterModal.tsx`.
  */
-import React from 'react';
+import React, { useState } from 'react';
+import { LazyModalBoundary } from '@/utils/lazySplit';
+import { LazyReplayTheaterModal } from '@/utils/lazyRegistry';
 import type { HighlightReelPlan } from '../highlightReel';
 import type { HighlightVideoResult } from '../videoCapture';
-import ReplayTheaterModal, { type HighlightReelAct } from './ReplayTheaterModal';
+import type { HighlightReelAct } from './ReplayTheaterModal';
 
 export type { HighlightReelAct };
 
@@ -32,18 +34,25 @@ const HighlightReelModal: React.FC<HighlightReelModalProps> = ({
   onVideoExported,
   serverBaseUrl,
   testID = 'highlight-reel-modal',
-}) => (
-  <ReplayTheaterModal
-    visible={visible}
-    plan={plan}
-    initialMode="highlights"
-    autoRecord={autoRecord}
-    onClose={onClose}
-    onVideoExported={onVideoExported}
-    serverBaseUrl={serverBaseUrl}
-    closeTestID="highlight-reel-close"
-    testID={testID}
-  />
-);
+}) => {
+  const [hasOpened, setHasOpened] = useState(visible);
+  if (visible && !hasOpened) setHasOpened(true);
+  if (!hasOpened) return null;
+  return (
+    <LazyModalBoundary>
+      <LazyReplayTheaterModal
+        visible={visible}
+        plan={plan}
+        initialMode="highlights"
+        autoRecord={autoRecord}
+        onClose={onClose}
+        onVideoExported={onVideoExported}
+        serverBaseUrl={serverBaseUrl}
+        closeTestID="highlight-reel-close"
+        testID={testID}
+      />
+    </LazyModalBoundary>
+  );
+};
 
 export default HighlightReelModal;

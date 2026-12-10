@@ -629,14 +629,29 @@ function tracePolygon(ctx: CanvasRenderingContext2D, pts: readonly Point[], clos
   if (close) ctx.closePath();
 }
 
-/** Build a deterministic jagged lightning polyline between `a` and `b`. */
-function buildJaggedPoints(
+/** Pooled scratch buffers to keep per-frame Canvas2D simulation & drawing allocation-free. */
+interface HomingSampleOut {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+}
+const SCRATCH_HOMING_STEP: HomingSampleOut = { x: 0, y: 0, vx: 0, vy: 0 };
+const SCRATCH_HOMING_MID: HomingSampleOut = { x: 0, y: 0, vx: 0, vy: 0 };
+const SCRATCH_HOMING_TAIL: HomingSampleOut = { x: 0, y: 0, vx: 0, vy: 0 };
+const SCRATCH_JAGGED_A: Point[] = [];
+const SCRATCH_JAGGED_B: Point[] = [];
+const SCRATCH_BRANCH_START: Point = { x: 0, y: 0 };
+
+/** Build a deterministic jagged lightning polyline between `a` and `b` into a reusable scratch array. */
+function buildJaggedPointsInto(
   a: Point,
   b: Point,
   segments: number,
   amp: number,
   seed: number,
-  phaseBucket: number
+  phaseBucket: number,
+  out: Point[]
 ): Point[] {
   const rng = createSeededRng((seed ^ Math.imul(phaseBucket + 1, 2654435761)) >>> 0);
   const dx = b.x - a.x;
@@ -644,18 +659,21 @@ function buildJaggedPoints(
   const len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len;
   const ny = dx / len;
-  const pts: Point[] = [a];
+  const count = segments + 1;
+  while (out.length < count) out.push({ x: 0, y: 0 });
+  out.length = count;
+  out[0].x = a.x;
+  out[0].y = a.y;
   for (let i = 1; i < segments; i++) {
     const t = i / segments;
     const envelope = Math.sin(t * Math.PI);
     const offset = (rng() * 2 - 1) * amp * (0.45 + 0.55 * envelope);
-    pts.push({
-      x: a.x + dx * t + nx * offset,
-      y: a.y + dy * t + ny * offset,
-    });
+    out[i].x = a.x + dx * t + nx * offset;
+    out[i].y = a.y + dy * t + ny * offset;
   }
-  pts.push(b);
-  return pts;
+  out[segments].x = b.x;
+  out[segments].y = b.y;
+  return out;
 }
 
 /** Sample a quadratic Bézier point at `t` in `[0, 1]`. */
@@ -668,15 +686,16 @@ function quadPoint(p0: Point, p1: Point, p2: Point, t: number): Point {
 }
 
 /**
- * Evaluate a homing weapon particle at normalized progress `u` in `[0, 1]`:
+ * Evaluate a homing weapon particle at normalized progress `u` in `[0, 1]` into `out` (zero allocation):
  * - `0..scatterRatio` (`0..22%`): outward scatter anticipation out of Act 2's card explosion.
  * - `scatterRatio..1` (`22..100%`): accelerating quadratic Bézier arc slamming into the enemy.
  */
-function sampleHomingCurve(
+function sampleHomingCurveInto(
   h: HomingFlightState,
   uRaw: number,
-  ttlSec: number
-): { x: number; y: number; vx: number; vy: number } {
+  ttlSec: number,
+  out: HomingSampleOut
+): HomingSampleOut {
   const u = clamp(uRaw, 0, 1);
   const split = h.scatterRatio;
   const safeTtlSec = Math.max(0.05, ttlSec);
@@ -684,30 +703,43 @@ function sampleHomingCurve(
   if (u <= split) {
     const s = split > 0 ? u / split : 1;
     const eased = easeOutCubic(s);
-    const x = lerp(h.origin.x, h.scatterApex.x, eased);
-    const y = lerp(h.origin.y, h.scatterApex.y, eased);
     const oneMinusS = 1 - s;
     const derivFactor = (3 * oneMinusS * oneMinusS) / (Math.max(0.01, split) * safeTtlSec);
-    return {
-      x,
-      y,
-      vx: (h.scatterApex.x - h.origin.x) * derivFactor,
-      vy: (h.scatterApex.y - h.origin.y) * derivFactor,
-    };
+    out.x = lerp(h.origin.x, h.scatterApex.x, eased);
+    out.y = lerp(h.origin.y, h.scatterApex.y, eased);
+    out.vx = (h.scatterApex.x - h.origin.x) * derivFactor;
+    out.vy = (h.scatterApex.y - h.origin.y) * derivFactor;
+    return out;
   }
 
   const prog = (u - split) / Math.max(0.01, 1 - split);
   const e = 0.25 * prog + 0.75 * prog * prog;
-  const pt = quadPoint(h.scatterApex, h.control, h.target, e);
+  const me = 1 - e;
   const deDt = (0.25 + 1.5 * prog) / (Math.max(0.01, 1 - split) * safeTtlSec);
-  const dQx = 2 * (1 - e) * (h.control.x - h.scatterApex.x) + 2 * e * (h.target.x - h.control.x);
-  const dQy = 2 * (1 - e) * (h.control.y - h.scatterApex.y) + 2 * e * (h.target.y - h.control.y);
-  return {
-    x: pt.x,
-    y: pt.y,
-    vx: dQx * deDt,
-    vy: dQy * deDt,
-  };
+  const dQx = 2 * me * (h.control.x - h.scatterApex.x) + 2 * e * (h.target.x - h.control.x);
+  const dQy = 2 * me * (h.control.y - h.scatterApex.y) + 2 * e * (h.target.y - h.control.y);
+  out.x = me * me * h.scatterApex.x + 2 * me * e * h.control.x + e * e * h.target.x;
+  out.y = me * me * h.scatterApex.y + 2 * me * e * h.control.y + e * e * h.target.y;
+  out.vx = dQx * deDt;
+  out.vy = dQy * deDt;
+  return out;
+}
+
+function sampleHomingCurve(
+  h: HomingFlightState,
+  uRaw: number,
+  ttlSec: number
+): HomingSampleOut {
+  return sampleHomingCurveInto(h, uRaw, ttlSec, { x: 0, y: 0, vx: 0, vy: 0 });
+}
+
+/** O(1) swap-pop removal for unordered live particle/entity pools (zero array shift). */
+function swapPop<T>(list: T[], idx: number): void {
+  const last = list.length - 1;
+  if (idx !== last) {
+    list[idx] = list[last];
+  }
+  list.pop();
 }
 
 /** Draw an N-point starburst centered at `(cx, cy)`. */
@@ -745,6 +777,7 @@ export class DopamineParticleEngine {
   private allyParticles: LiveAllyVolleyParticle[] = [];
   private allyImpacts: LiveAllyImpactFlash[] = [];
   private allySparks: LiveAllySparkParticle[] = [];
+  private pendingImpactsBuf: EnemyImpactBurstSpec[] = [];
   private viewportW = 0;
   private viewportH = 0;
   private boardTopY: number | null = null;
@@ -1051,7 +1084,8 @@ export class DopamineParticleEngine {
     // 1. Advance existing live entities
     if (dtMs > 0) {
       const dtSec = dtMs / 1000;
-      const pendingImpacts: EnemyImpactBurstSpec[] = [];
+      const pendingImpacts = this.pendingImpactsBuf;
+      pendingImpacts.length = 0;
 
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
@@ -1060,11 +1094,11 @@ export class DopamineParticleEngine {
           if (p.homing?.triggersImpactBurst && p.homing.impactSpec) {
             pendingImpacts.push(p.homing.impactSpec);
           }
-          this.particles.splice(i, 1);
+          swapPop(this.particles, i);
           continue;
         }
         if (p.homing) {
-          const sample = sampleHomingCurve(p.homing, p.ageMs / p.ttlMs, p.ttlMs / 1000);
+          const sample = sampleHomingCurveInto(p.homing, p.ageMs / p.ttlMs, p.ttlMs / 1000, SCRATCH_HOMING_STEP);
           p.x = sample.x;
           p.y = sample.y;
           p.vx = sample.vx;
@@ -1180,7 +1214,7 @@ export class DopamineParticleEngine {
         const item = this.pendingBursts[i];
         item.queuedDelayMs -= dtMs;
         if (item.queuedDelayMs <= 0) {
-          this.pendingBursts.splice(i, 1);
+          swapPop(this.pendingBursts, i);
           this.spawnBurst(item.payload);
         }
       }
@@ -1191,7 +1225,7 @@ export class DopamineParticleEngine {
     for (let i = list.length - 1; i >= 0; i--) {
       list[i].ageMs += dtMs;
       if (list[i].ageMs >= list[i].ttlMs) {
-        list.splice(i, 1);
+        swapPop(list, i);
       }
     }
   }
@@ -2020,6 +2054,12 @@ export class DopamineParticleEngine {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
+    // Capture base DPR transform once so per-particle draws reset transform via `setTransform` instead of `save()`/`restore()`!
+    const baseTx =
+      typeof ctx.getTransform === 'function' && typeof ctx.setTransform === 'function'
+        ? ctx.getTransform()
+        : null;
+
     // Place top board clip cleanly at the bottom edge of the formula bar (`boardTopY - 8`) so Row-1 starburst spikes never guillotine-clip!
     const clipY = this.boardTopY !== null ? Math.max(0, this.boardTopY - 8) : 0;
     const canClip =
@@ -2062,7 +2102,7 @@ export class DopamineParticleEngine {
       if (p.streakWeight && p.streakWeight > 0) {
         this.drawVelocityStreak(ctx, p);
       }
-      this.drawParticle(ctx, p);
+      this.drawParticle(ctx, p, baseTx);
     }
 
     if (canClip) {
@@ -2098,7 +2138,7 @@ export class DopamineParticleEngine {
       }
       // Keep homing beads inside the board tray so zero stray red darts poke at Sunny Gecko's feet or face
       if (clipY > 0 && p.y < clipY) continue;
-      this.drawParticle(ctx, p);
+      this.drawParticle(ctx, p, baseTx);
     }
 
     // Layer 6: Co-Op Stage-Only Ally Attack Volleys (strictly clipped inside the top battle stage, NEVER touching the board)
@@ -2129,14 +2169,14 @@ export class DopamineParticleEngine {
         const p = this.allyParticles[i];
         if (p.ageMs < p.delayMs) continue;
         this.drawAllyVolleyTrail(ctx, p);
-        this.drawParticle(ctx, p);
+        this.drawParticle(ctx, p, baseTx);
       }
       // Draw compact contact spark & micro-particles on top of trailing flight so arrival reads with crisp punctuation
       for (let i = 0; i < this.allyImpacts.length; i++) {
         this.drawAllyImpactFlash(ctx, this.allyImpacts[i]);
       }
       for (let i = 0; i < this.allySparks.length; i++) {
-        this.drawParticle(ctx, this.allySparks[i]);
+        this.drawParticle(ctx, this.allySparks[i], baseTx);
       }
 
       if (canClipStage) {
@@ -2437,7 +2477,7 @@ export class DopamineParticleEngine {
       case 'lightning': {
         const curTo: Point = { x: lerp(from.x, to.x, headT), y: lerp(from.y, to.y, headT) };
         const bucket = Math.floor(tether.ageMs / 42);
-        const pts = buildJaggedPoints(from, curTo, 7, Math.min(22, dist * 0.12), tether.seed, bucket);
+        const pts = buildJaggedPointsInto(from, curTo, 7, Math.min(22, dist * 0.12), tether.seed, bucket, SCRATCH_JAGGED_A);
         ctx.save();
         ctx.translate(1.5, 2.2);
         tracePolygon(ctx, pts, false);
@@ -2718,7 +2758,7 @@ export class DopamineParticleEngine {
           const c = rectCenter(r);
           const u = rectUnit(r);
           const skyPt: Point = { x: c.x + (i % 2 === 0 ? -10 : 10), y: Math.min(topY, c.y - 140) };
-          const bolt = buildJaggedPoints(skyPt, c, 8, 20, sig.seed + i * 97, bucket);
+          const bolt = buildJaggedPointsInto(skyPt, c, 8, 20, sig.seed + i * 97, bucket, SCRATCH_JAGGED_A);
 
           // Main layered cut-paper sky thunderbolt (soft sepia shadow -> cream rim -> primary -> core)
           ctx.save();
@@ -2741,11 +2781,12 @@ export class DopamineParticleEngine {
 
           // Two deterministic branching forks
           if (bolt.length > 4) {
-            const branchStart = bolt[3];
-            const forkA: Point = { x: branchStart.x - u * 0.45, y: branchStart.y + u * 0.5 };
-            const forkB: Point = { x: branchStart.x + u * 0.48, y: branchStart.y + u * 0.42 };
+            SCRATCH_BRANCH_START.x = bolt[3].x;
+            SCRATCH_BRANCH_START.y = bolt[3].y;
+            const forkA: Point = { x: SCRATCH_BRANCH_START.x - u * 0.45, y: SCRATCH_BRANCH_START.y + u * 0.5 };
+            const forkB: Point = { x: SCRATCH_BRANCH_START.x + u * 0.48, y: SCRATCH_BRANCH_START.y + u * 0.42 };
             for (const tip of [forkA, forkB]) {
-              const seg = buildJaggedPoints(branchStart, tip, 3, 9, sig.seed + i * 31, bucket);
+              const seg = buildJaggedPointsInto(SCRATCH_BRANCH_START, tip, 3, 9, sig.seed + i * 31, bucket, SCRATCH_JAGGED_B);
               ctx.save();
               ctx.translate(1.4, 2);
               tracePolygon(ctx, seg, false);
@@ -2790,7 +2831,7 @@ export class DopamineParticleEngine {
 
         const bucket = Math.floor(sig.ageMs / 50);
         for (let i = 0; i < vertices.length - 1; i++) {
-          const seg = buildJaggedPoints(vertices[i], vertices[i + 1], 5, 9, sig.seed + i * 53, bucket);
+          const seg = buildJaggedPointsInto(vertices[i], vertices[i + 1], 5, 9, sig.seed + i * 53, bucket, SCRATCH_JAGGED_A);
           ctx.save();
           ctx.translate(1.6, 2.2);
           tracePolygon(ctx, seg, false);
@@ -3776,8 +3817,8 @@ export class DopamineParticleEngine {
     if (u <= 0.03 || u >= 1) return;
 
     const ttlSec = p.ttlMs / 1000;
-    const mid = sampleHomingCurve(h, Math.max(0, u - 0.02), ttlSec);
-    const rawTail = sampleHomingCurve(h, Math.max(0, u - 0.042), ttlSec);
+    const mid = sampleHomingCurveInto(h, Math.max(0, u - 0.02), ttlSec, SCRATCH_HOMING_MID);
+    const rawTail = sampleHomingCurveInto(h, Math.max(0, u - 0.042), ttlSec, SCRATCH_HOMING_TAIL);
     const tailDist = Math.hypot(p.x - rawTail.x, p.y - rawTail.y);
     if (tailDist < 2.5) return;
 
@@ -3800,11 +3841,8 @@ export class DopamineParticleEngine {
     const onStage = clipY > 0 && p.y <= hudBandTop;
     const strokeW = clamp(p.size * 0.32, 1.5, 3.0);
 
-    ctx.save();
     // Above the board (on the stage near the foe), keep the trail invisible so zero stray red darts poke at Sunny Gecko's feet or face
     ctx.globalAlpha = onStage ? 0.01 : 0.66;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
 
     if (!onStage) {
       ctx.beginPath();
@@ -3822,7 +3860,7 @@ export class DopamineParticleEngine {
     ctx.lineWidth = strokeW;
     ctx.stroke();
 
-    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   /**
@@ -3851,7 +3889,6 @@ export class DopamineParticleEngine {
     const tx = p.x - dirX * tailLen;
     const ty = p.y - dirY * tailLen;
 
-    ctx.save();
     ctx.globalAlpha = alpha;
     // Soft cast paper drop shadow
     ctx.beginPath();
@@ -3870,13 +3907,16 @@ export class DopamineParticleEngine {
     ctx.closePath();
     ctx.fillStyle = p.color;
     ctx.fill();
-
-    ctx.restore();
+    ctx.globalAlpha = 1;
   }
 
   // ─── Layer 5: 25 Bespoke Sakurai Ink-Outlined Vector Particles ────────────
 
-  private drawParticle(ctx: CanvasRenderingContext2D, p: LiveParticle): void {
+  private drawParticle(
+    ctx: CanvasRenderingContext2D,
+    p: LiveParticle,
+    baseTx: DOMMatrix | null
+  ): void {
     const t = clamp(p.ageMs / p.ttlMs, 0, 1);
     if (t >= 1) return;
 
@@ -3896,7 +3936,11 @@ export class DopamineParticleEngine {
     const r = p.size * enter * (0.45 + 0.55 * exit);
     const inkW = clamp(r * 0.22, 1.3, 2.4);
 
-    ctx.save();
+    if (baseTx) {
+      ctx.setTransform(baseTx.a, baseTx.b, baseTx.c, baseTx.d, baseTx.e, baseTx.f);
+    } else {
+      ctx.save();
+    }
     ctx.globalAlpha = alpha;
     ctx.translate(p.x, p.y);
     ctx.lineWidth = inkW;
@@ -4826,7 +4870,7 @@ export class DopamineParticleEngine {
           ctx.fillStyle = DEFAULT_CORE;
           ctx.fill();
 
-          // Charred soot lower band (uses real Canvas2D gradient when available, solid #26211E fallback)
+          // Charred soot lower band (layered rich solid fills — zero per-particle `createLinearGradient()` GPU alloc!)
           ctx.beginPath();
           ctx.moveTo(-hw * 0.96, hh * 0.02);
           ctx.lineTo(hw * 0.96, -hh * 0.06);
@@ -4836,15 +4880,15 @@ export class DopamineParticleEngine {
           ctx.lineTo(-hw * 0.48, hh * 0.94);
           ctx.lineTo(-hw, hh * 0.38);
           ctx.closePath();
-          if (typeof ctx.createLinearGradient === 'function') {
-            const grad = ctx.createLinearGradient(0, -hh * 0.08, 0, hh * 0.95);
-            grad.addColorStop(0, 'rgba(38, 33, 30, 0.25)');
-            grad.addColorStop(0.55, '#26211E');
-            grad.addColorStop(1, '#1A1512');
-            ctx.fillStyle = grad;
-          } else {
-            ctx.fillStyle = '#26211E';
-          }
+          ctx.fillStyle = '#26211E';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(-hw * 0.96, hh * 0.02);
+          ctx.lineTo(hw * 0.96, -hh * 0.06);
+          ctx.lineTo(hw * 0.96, hh * 0.14);
+          ctx.lineTo(-hw * 0.96, hh * 0.18);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(255, 253, 245, 0.22)';
           ctx.fill();
 
           // Colored inner pip dot near top unburned stock
@@ -4899,6 +4943,11 @@ export class DopamineParticleEngine {
     }
 
     registerInkStroke(ctx, p.inkColor);
-    ctx.restore();
+    if (baseTx) {
+      ctx.setTransform(baseTx.a, baseTx.b, baseTx.c, baseTx.d, baseTx.e, baseTx.f);
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.restore();
+    }
   }
 }

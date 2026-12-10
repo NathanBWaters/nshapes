@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId } from 'react';
+import React, { memo, useCallback, useEffect, useId } from 'react';
 import {
   Platform,
   Pressable,
@@ -180,11 +180,19 @@ const BUTTON_SPECS: Record<StitchedButtonVariant, ButtonSpec> = {
 
 const SIZE_SPECS: Record<
   StitchedButtonSize,
-  { minH: number; padV: number; padH: number; fontSize: number; iconSize: number; ledge: number; hitSlop: number }
+  {
+    minH: number;
+    padV: number;
+    padH: number;
+    fontSize: number;
+    iconSize: number;
+    ledge: number;
+    hitSlop: Readonly<{ top: number; bottom: number; left: number; right: number }>;
+  }
 > = {
-  sm: { minH: 34, padV: 6, padH: 12, fontSize: 12.5, iconSize: 14, ledge: 2.5, hitSlop: 6 },
-  md: { minH: 44, padV: 10, padH: 18, fontSize: 15, iconSize: 17, ledge: 3.5, hitSlop: 4 },
-  lg: { minH: 52, padV: 13, padH: 24, fontSize: 18, iconSize: 20, ledge: 4, hitSlop: 4 },
+  sm: { minH: 34, padV: 6, padH: 12, fontSize: 12.5, iconSize: 14, ledge: 2.5, hitSlop: { top: 6, bottom: 6, left: 6, right: 6 } },
+  md: { minH: 44, padV: 10, padH: 18, fontSize: 15, iconSize: 17, ledge: 3.5, hitSlop: { top: 4, bottom: 4, left: 4, right: 4 } },
+  lg: { minH: 52, padV: 13, padH: 24, fontSize: 18, iconSize: 20, ledge: 4, hitSlop: { top: 4, bottom: 4, left: 4, right: 4 } },
 };
 
 function isSvgEl(comp: unknown): boolean {
@@ -202,7 +210,7 @@ function isSvgEl(comp: unknown): boolean {
  * optional folded dog-ear corner (`dogEar`), optional `craftIcon`, and sculpted
  * hexagonal `notchedPlaque` silhouette for hero `FIGHT!` ribbons.
  */
-export const StitchedButton: React.FC<StitchedButtonProps> = ({
+export const StitchedButton: React.FC<StitchedButtonProps> = memo(function StitchedButton({
   label,
   children,
   onPress,
@@ -225,7 +233,7 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
   style,
   textStyle,
   testID,
-}) => {
+}) {
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const reducedMotion = useReducedMotion();
@@ -293,12 +301,7 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
     };
   });
 
-  const hitSlopObj = {
-    top: sz.hitSlop,
-    bottom: sz.hitSlop,
-    left: sz.hitSlop,
-    right: sz.hitSlop,
-  };
+  const hitSlopObj = sz.hitSlop;
 
   /** Authentic angled metallic silver wire staple with tiny dark paper puncture pinholes & specular gleam. */
   const renderWireStaple = (side: 'left' | 'right', offset = -4) => {
@@ -633,7 +636,7 @@ export const StitchedButton: React.FC<StitchedButtonProps> = ({
       )}
     </AnimatedPressable>
   );
-};
+});
 
 const styles = StyleSheet.create({
   wrapper: {

@@ -2,11 +2,8 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from 'rea
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import AdventureMode from '@/adventure/AdventureMode';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
 import type { AdventureSave } from '@/adventure/types';
-import SpireMode from '@/spire/components/SpireMode';
-import { SUMMIT_MAP_ROWS } from '@/spire/engine/mapGen';
 import { loadSpireMeta } from '@/spire/save';
 import {
   evaluateFreePlayWardrobeUnlocks,
@@ -14,13 +11,29 @@ import {
   type WardrobeAssetKey,
 } from '@/rig/cosmeticUnlocks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
-import PrismMode from '@/prism/components/PrismMode';
 import { resetPrismStorage } from '@/prism/save';
 import type { StarterDeckId } from '@/prism/types';
 import type { CharacterName } from '@/types';
 import { band } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { COLORS } from '@/utils/colors';
+import {
+  LazyModalBoundary,
+  LazyScreenBoundary,
+  prefetchOnIdle,
+} from '@/utils/lazySplit';
+import {
+  LazyAdventureMode,
+  LazyFreePlayMode,
+  LazyLeaderboardModal,
+  LazyPrismMode,
+  LazySettingsSheet,
+  LazySharedReplayLandingModal,
+  LazySpireMode,
+  LazyStyleStoreModal,
+  deferredBundleLoader,
+  preloadDeferredBundle,
+} from '@/utils/lazyRegistry';
 import { MS } from '@/utils/motion';
 import {
   FreePlayDifficultyStorage,
@@ -30,9 +43,6 @@ import {
 import Icon from '@/components/Icon';
 import { INK } from '@/adventure/components/ui';
 import { fetchSocialReplay, pairSocialFriend } from '@/social/client';
-import { applyCopiedBuild } from '@/social/copyBuild';
-import LeaderboardModal from '@/social/components/LeaderboardModal';
-import SharedReplayLandingModal from '@/social/components/SharedReplayLandingModal';
 import { SocialReplayHost, useSocialReplayHost } from '@/social/components/SocialReplayHost';
 import {
   adventureLeaderboardScope,
@@ -43,9 +53,10 @@ import {
   type SocialReplayResponse,
 } from '@/social/protocol';
 import MainMenu from './MainMenu';
-import FreePlayMode from './FreePlayMode';
-import { SettingsSheet } from './SettingsSheet';
 import { useScreenTransition, type ScreenDirection } from './ScreenTransition';
+
+/** Mirrors `SUMMIT_MAP_ROWS` in `src/spire/engine/mapGen.ts` without pulling Spire map generators into cold boot. */
+const SUMMIT_ACT_ROWS = 9;
 
 export interface ActiveChallengeRival {
   replayId: string;
@@ -118,6 +129,7 @@ const Game: React.FC<GameProps> = ({
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const handledCoopDeepLinkRef = useRef<string | undefined>(initialCoopCode);
   const [showOptionsModal, setShowOptionsModal] = useState(false);
+  const [hasOpenedOptions, setHasOpenedOptions] = useState(false);
   const [resetRevision, setResetRevision] = useState(0);
   const [socialToast, setSocialToast] = useState<string | null>(null);
   const [leaderboardState, setLeaderboardState] = useState<{
@@ -127,7 +139,9 @@ const Game: React.FC<GameProps> = ({
     metric?: SocialMetric;
     lockScope?: boolean;
   }>({ visible: false });
+  const [hasOpenedLeaderboard, setHasOpenedLeaderboard] = useState(false);
   const [sharedReplayLanding, setSharedReplayLanding] = useState<SocialReplayResponse | null>(null);
+  const [hasOpenedSharedReplay, setHasOpenedSharedReplay] = useState(false);
   const [adventureSaveSnapshot, setAdventureSaveSnapshot] = useState<AdventureSave | null>(() => {
     try {
       return loadAdventureSave();
@@ -218,7 +232,7 @@ const Game: React.FC<GameProps> = ({
       const spireMeta = loadSpireMeta();
       earned.push(
         ...evaluateSpireWardrobeUnlocks({
-          clearedAct1Boss: spireMeta.victories > 0 || spireMeta.bestFloor >= SUMMIT_MAP_ROWS,
+          clearedAct1Boss: spireMeta.victories > 0 || spireMeta.bestFloor >= SUMMIT_ACT_ROWS,
           wonClimb: spireMeta.victories > 0,
           highestAscensionCleared: spireMeta.highestAscensionCleared,
           completedDaily: (spireMeta.completedDailyDates?.length ?? 0) > 0,
@@ -302,6 +316,7 @@ const Game: React.FC<GameProps> = ({
       });
       if (cancelled) return;
       if (res.ok) {
+        setHasOpenedSharedReplay(true);
         setSharedReplayLanding(res.data);
       } else {
         showToast(`Could not load replay #${initialReplayId}`);
@@ -312,13 +327,23 @@ const Game: React.FC<GameProps> = ({
     };
   }, [initialReplayId, initialCoopServer, showToast]);
 
+  // Eagerly warm Settings, Style Store & deferred gameplay modes AFTER Home's own images
+  // settle so cold-load 4G bandwidth stays 100% dedicated to Home paint & Pose0 enemy thumbs.
+  useEffect(() => {
+    if (phase !== 'main_menu') return;
+    return prefetchOnIdle(
+      [LazySettingsSheet.preload, LazyStyleStoreModal.preload, preloadDeferredBundle],
+      1800,
+      450,
+    );
+  }, [phase]);
+
   const goPhase = useCallback(
     (next: AppPhase, direction: ScreenDirection, beforeSwap?: () => void) => {
       // Pre-fill native Web Audio lookahead before heavy route transitions (e.g. MainMenu → AdventureMap)
       // so even 2.5–3.0 s Low Power Mode mounts stay 100% glitch-free on the hardware audio thread.
       if (typeof band?.cushion === 'function') band.cushion(3.2);
       transition.go(() => {
-        if (typeof band?.cushion === 'function') band.cushion(3.2);
         beforeSwap?.();
         setPhase(next);
       }, direction);
@@ -338,6 +363,7 @@ const Game: React.FC<GameProps> = ({
       } catch {
         // ignore
       }
+      setHasOpenedLeaderboard(true);
       setLeaderboardState({
         visible: true,
         scope,
@@ -416,9 +442,17 @@ const Game: React.FC<GameProps> = ({
 
   const handleCopyBuildFromReplay = useCallback(
     (replay: SocialReplayResponse) => {
-      const current = loadAdventureSave();
-      const res = applyCopiedBuild(current, replay.build);
-      handleApplyCopiedBuild(res.save, res.summary);
+      const applyWith = (fn: typeof import('@/social/copyBuild').applyCopiedBuild) => {
+        const current = loadAdventureSave();
+        const res = fn(current, replay.build);
+        handleApplyCopiedBuild(res.save, res.summary);
+      };
+      const cached = deferredBundleLoader.getCached();
+      if (cached) {
+        applyWith(cached.applyCopiedBuild);
+        return;
+      }
+      void deferredBundleLoader.load().then(mod => applyWith(mod.applyCopiedBuild));
     },
     [handleApplyCopiedBuild],
   );
@@ -469,6 +503,12 @@ const Game: React.FC<GameProps> = ({
           <>
             <MainMenu
               key={`menu-${resetRevision}`}
+              paused={Boolean(
+                showOptionsModal ||
+                  leaderboardState.visible ||
+                  replayHost.state ||
+                  sharedReplayLanding
+              )}
               onSelectAdventure={() => {
                 goPhase('adventure', 1, () => setAdventureLaunchParams(null));
               }}
@@ -482,93 +522,108 @@ const Game: React.FC<GameProps> = ({
               onSelectFreeplay={() => {
                 goPhase('free_play', 1, () => setFreePlayLaunchParams(null));
               }}
-              onSelectOptions={() => setShowOptionsModal(true)}
+              onSelectOptions={() => {
+                setHasOpenedOptions(true);
+                setShowOptionsModal(true);
+              }}
               onSelectLeaderboard={() => openLeaderboard(adventureLeaderboardScope('1-1'), undefined, 'dpm', { lockScope: false })}
             />
-            <SettingsSheet
-              visible={showOptionsModal}
-              onClose={() => setShowOptionsModal(false)}
-              onResetGame={handleResetGame}
-              onReplayWalkthrough={() => {
-                goPhase('adventure', 1, () => setAdventureLaunchParams({ levelId: '1-1' }));
-              }}
-            />
+            {hasOpenedOptions && (
+              <LazyModalBoundary>
+                <LazySettingsSheet
+                  visible={showOptionsModal}
+                  onClose={() => setShowOptionsModal(false)}
+                  onResetGame={handleResetGame}
+                  onReplayWalkthrough={() => {
+                    goPhase('adventure', 1, () => setAdventureLaunchParams({ levelId: '1-1' }));
+                  }}
+                />
+              </LazyModalBoundary>
+            )}
           </>
         );
 
       case 'adventure':
         return (
-          <AdventureMode
-            key={`adv-${resetRevision}-${adventureLaunchParams?.levelId ?? ''}-${adventureLaunchParams?.seed ?? ''}-${adventureLaunchParams?.challengeRival?.replayId ?? ''}`}
-            hostTransition
-            onExit={() => {
-              exitToMenu(() => setAdventureLaunchParams(null));
-            }}
-            onOpenSummit={() => {
-              goPhase('spire', 1, () => setSummitLaunchParams(null));
-            }}
-            autoPlayer={autoPlayer}
-            devLevelId={adventureLaunchParams?.levelId}
-            devSeed={adventureLaunchParams?.seed}
-            challengeRival={adventureLaunchParams?.challengeRival}
-            socialServerBaseUrl={initialCoopServer}
-            onOpenLeaderboard={(scope, view, metric, options) =>
-              openLeaderboard(scope, view, metric ?? 'dpm', options)
-            }
-            onWatchReplayId={handleWatchReplayId}
-            onChallengeEntry={handleLaunchChallenge}
-          />
+          <LazyScreenBoundary>
+            <LazyAdventureMode
+              key={`adv-${resetRevision}-${adventureLaunchParams?.levelId ?? ''}-${adventureLaunchParams?.seed ?? ''}-${adventureLaunchParams?.challengeRival?.replayId ?? ''}`}
+              hostTransition
+              onExit={() => {
+                exitToMenu(() => setAdventureLaunchParams(null));
+              }}
+              onOpenSummit={() => {
+                goPhase('spire', 1, () => setSummitLaunchParams(null));
+              }}
+              autoPlayer={autoPlayer}
+              devLevelId={adventureLaunchParams?.levelId}
+              devSeed={adventureLaunchParams?.seed}
+              challengeRival={adventureLaunchParams?.challengeRival}
+              socialServerBaseUrl={initialCoopServer}
+              onOpenLeaderboard={(scope, view, metric, options) =>
+                openLeaderboard(scope, view, metric ?? 'dpm', options)
+              }
+              onWatchReplayId={handleWatchReplayId}
+              onChallengeEntry={handleLaunchChallenge}
+            />
+          </LazyScreenBoundary>
         );
 
       case 'spire':
         return (
-          <SpireMode
-            key={`spire-${resetRevision}-${summitLaunchParams?.seed ?? ''}-${summitLaunchParams?.daily ? '1' : '0'}-${summitLaunchParams?.coopCode ?? ''}-${summitLaunchParams?.challengeRival?.replayId ?? ''}`}
-            onExit={() => {
-              exitToMenu(() => setSummitLaunchParams(null));
-            }}
-            autoPlayer={autoPlayer}
-            initialSeed={summitLaunchParams?.seed}
-            initialDaily={summitLaunchParams?.daily}
-            initialDailyDate={summitLaunchParams?.dailyDate}
-            initialFighter={summitLaunchParams?.fighter}
-            initialAscension={summitLaunchParams?.ascension}
-            initialCoopCode={summitLaunchParams?.coopCode}
-            initialCoopServer={summitLaunchParams?.coopServer ?? initialCoopServer}
-            challengeRival={summitLaunchParams?.challengeRival}
-            onOpenLeaderboard={(scope, view, metric, options) =>
-              openLeaderboard(scope, view, metric ?? 'dpm', options)
-            }
-            onWatchReplayId={handleWatchReplayId}
-            onChallengeEntry={handleLaunchChallenge}
-          />
+          <LazyScreenBoundary>
+            <LazySpireMode
+              key={`spire-${resetRevision}-${summitLaunchParams?.seed ?? ''}-${summitLaunchParams?.daily ? '1' : '0'}-${summitLaunchParams?.coopCode ?? ''}-${summitLaunchParams?.challengeRival?.replayId ?? ''}`}
+              onExit={() => {
+                exitToMenu(() => setSummitLaunchParams(null));
+              }}
+              autoPlayer={autoPlayer}
+              initialSeed={summitLaunchParams?.seed}
+              initialDaily={summitLaunchParams?.daily}
+              initialDailyDate={summitLaunchParams?.dailyDate}
+              initialFighter={summitLaunchParams?.fighter}
+              initialAscension={summitLaunchParams?.ascension}
+              initialCoopCode={summitLaunchParams?.coopCode}
+              initialCoopServer={summitLaunchParams?.coopServer ?? initialCoopServer}
+              challengeRival={summitLaunchParams?.challengeRival}
+              onOpenLeaderboard={(scope, view, metric, options) =>
+                openLeaderboard(scope, view, metric ?? 'dpm', options)
+              }
+              onWatchReplayId={handleWatchReplayId}
+              onChallengeEntry={handleLaunchChallenge}
+            />
+          </LazyScreenBoundary>
         );
 
       case 'prism':
         return (
-          <PrismMode
-            key={`prism-${resetRevision}-${prismLaunchParams?.seed ?? ''}-${prismLaunchParams?.daily ? '1' : '0'}`}
-            onExit={() => {
-              exitToMenu(() => setPrismLaunchParams(null));
-            }}
-            initialSeed={prismLaunchParams?.seed}
-            initialDaily={prismLaunchParams?.daily}
-            initialDailyDate={prismLaunchParams?.dailyDate}
-            initialDeckId={prismLaunchParams?.deckId}
-          />
+          <LazyScreenBoundary>
+            <LazyPrismMode
+              key={`prism-${resetRevision}-${prismLaunchParams?.seed ?? ''}-${prismLaunchParams?.daily ? '1' : '0'}`}
+              onExit={() => {
+                exitToMenu(() => setPrismLaunchParams(null));
+              }}
+              initialSeed={prismLaunchParams?.seed}
+              initialDaily={prismLaunchParams?.daily}
+              initialDailyDate={prismLaunchParams?.dailyDate}
+              initialDeckId={prismLaunchParams?.deckId}
+            />
+          </LazyScreenBoundary>
         );
 
       case 'free_play':
         return (
-          <FreePlayMode
-            key={`freeplay-${resetRevision}-${freePlayLaunchParams?.daily ? freePlayLaunchParams.dailyDate ?? '1' : '0'}`}
-            onExit={() => {
-              exitToMenu(() => setFreePlayLaunchParams(null));
-            }}
-            autoPlayer={autoPlayer}
-            initialSubMode={freePlayLaunchParams?.daily ? 'daily' : undefined}
-            initialDailyDate={freePlayLaunchParams?.dailyDate}
-          />
+          <LazyScreenBoundary>
+            <LazyFreePlayMode
+              key={`freeplay-${resetRevision}-${freePlayLaunchParams?.daily ? freePlayLaunchParams.dailyDate ?? '1' : '0'}`}
+              onExit={() => {
+                exitToMenu(() => setFreePlayLaunchParams(null));
+              }}
+              autoPlayer={autoPlayer}
+              initialSubMode={freePlayLaunchParams?.daily ? 'daily' : undefined}
+              initialDailyDate={freePlayLaunchParams?.dailyDate}
+            />
+          </LazyScreenBoundary>
         );
     }
   };
@@ -599,23 +654,27 @@ const Game: React.FC<GameProps> = ({
         </View>
       )}
 
-      {/* Global & Friends Leaderboard Modal */}
-      <LeaderboardModal
-        visible={leaderboardState.visible}
-        initialScope={leaderboardState.scope}
-        initialView={leaderboardState.view}
-        initialMetric={leaderboardState.metric}
-        scopeLocked={leaderboardState.lockScope}
-        adventureSave={adventureSaveSnapshot}
-        serverBaseUrl={initialCoopServer}
-        onApplyCopiedSave={(nextSave, res) => handleApplyCopiedBuild(nextSave, res.summary)}
-        onWatchReplay={replay => {
-          setLeaderboardState(s => ({ ...s, visible: false }));
-          replayHost.openReplay(replay, { mode: 'full' });
-        }}
-        onChallengeEntry={(entry: SocialLeaderboardEntry) => handleLaunchChallenge(entry)}
-        onClose={() => setLeaderboardState(s => ({ ...s, visible: false }))}
-      />
+      {/* Global & Friends Leaderboard Modal (lazy-split until first open) */}
+      {(hasOpenedLeaderboard || leaderboardState.visible) && (
+        <LazyModalBoundary>
+          <LazyLeaderboardModal
+            visible={leaderboardState.visible}
+            initialScope={leaderboardState.scope}
+            initialView={leaderboardState.view}
+            initialMetric={leaderboardState.metric}
+            scopeLocked={leaderboardState.lockScope}
+            adventureSave={adventureSaveSnapshot}
+            serverBaseUrl={initialCoopServer}
+            onApplyCopiedSave={(nextSave, res) => handleApplyCopiedBuild(nextSave, res.summary)}
+            onWatchReplay={replay => {
+              setLeaderboardState(s => ({ ...s, visible: false }));
+              replayHost.openReplay(replay, { mode: 'full' });
+            }}
+            onChallengeEntry={(entry: SocialLeaderboardEntry) => handleLaunchChallenge(entry)}
+            onClose={() => setLeaderboardState(s => ({ ...s, visible: false }))}
+          />
+        </LazyModalBoundary>
+      )}
 
       {/* Unified Replay Theater & Highlight Video Host */}
       <SocialReplayHost
@@ -628,23 +687,27 @@ const Game: React.FC<GameProps> = ({
       />
 
       {/* Shared Replay Deep-Link Landing Card (`?replay=K7M2P9X`) */}
-      <SharedReplayLandingModal
-        visible={Boolean(sharedReplayLanding)}
-        replay={sharedReplayLanding}
-        serverBaseUrl={initialCoopServer}
-        onWatch={replay => {
-          setSharedReplayLanding(null);
-          replayHost.openReplay(replay, { mode: 'full' });
-        }}
-        onWatchHighlights={replay => {
-          setSharedReplayLanding(null);
-          replayHost.openReplay(replay, { mode: 'highlights' });
-        }}
-        onChallenge={replay => handleLaunchChallenge(replay)}
-        onCopyBuild={handleCopyBuildFromReplay}
-        onShareStatus={showToast}
-        onClose={() => setSharedReplayLanding(null)}
-      />
+      {(hasOpenedSharedReplay || Boolean(sharedReplayLanding)) && (
+        <LazyModalBoundary>
+          <LazySharedReplayLandingModal
+            visible={Boolean(sharedReplayLanding)}
+            replay={sharedReplayLanding}
+            serverBaseUrl={initialCoopServer}
+            onWatch={replay => {
+              setSharedReplayLanding(null);
+              replayHost.openReplay(replay, { mode: 'full' });
+            }}
+            onWatchHighlights={replay => {
+              setSharedReplayLanding(null);
+              replayHost.openReplay(replay, { mode: 'highlights' });
+            }}
+            onChallenge={replay => handleLaunchChallenge(replay)}
+            onCopyBuild={handleCopyBuildFromReplay}
+            onShareStatus={showToast}
+            onClose={() => setSharedReplayLanding(null)}
+          />
+        </LazyModalBoundary>
+      )}
     </View>
   );
 };

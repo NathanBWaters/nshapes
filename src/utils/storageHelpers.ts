@@ -28,7 +28,42 @@ export interface StorageLike {
   set?: (key: string, value: string | number | boolean) => void;
   remove?: (key: string) => unknown;
   delete?: (key: string) => unknown;
+  clearAll?: () => void;
 }
+
+/**
+ * Per-store `clearAll()` cache-invalidation registry so in-memory pref caches stay
+ * 100% consistent whenever tests or "Reset All Data" clear the backing MMKV store.
+ */
+const storeClearHooks = new WeakMap<StorageLike, Set<() => void>>();
+
+const registerClearAllInvalidator = (
+  store: StorageLike | null | undefined,
+  invalidate: () => void
+): void => {
+  if (!store || typeof store.clearAll !== 'function') return;
+  let hooks = storeClearHooks.get(store);
+  if (!hooks) {
+    hooks = new Set();
+    storeClearHooks.set(store, hooks);
+    const origClearAll = store.clearAll.bind(store);
+    try {
+      store.clearAll = () => {
+        origClearAll();
+        hooks!.forEach(fn => {
+          try {
+            fn();
+          } catch {
+            // Ignore invalidator errors
+          }
+        });
+      };
+    } catch {
+      // Frozen / non-writable store mock
+    }
+  }
+  hooks.add(invalidate);
+};
 
 export const hasMmkv = (
   store: StorageLike | null | undefined,
@@ -62,7 +97,7 @@ export const safeStorageRemove = (
   }
 };
 
-/** Reactive MMKV-backed boolean preference store with safe in-memory fallback. */
+/** Reactive MMKV-backed boolean preference store with first-read memory cache & safe fallback. */
 export const createBoolPref = (
   store: StorageLike | null | undefined,
   key: string,
@@ -70,10 +105,35 @@ export const createBoolPref = (
   onAfterSet?: (enabled: boolean) => void
 ): BoolPrefStore => {
   const listeners = new Set<BoolPrefListener>();
+  let hydrated = false;
+  let hasPersisted = false;
   let memoryValue: boolean | undefined;
   let writeFailed = false;
 
+  registerClearAllInvalidator(store, () => {
+    hydrated = false;
+    hasPersisted = false;
+    memoryValue = undefined;
+    writeFailed = false;
+  });
+
   const fallbackDefault = () => (typeof defaultValue === 'function' ? defaultValue() : defaultValue);
+
+  const hydrateOnce = () => {
+    if (hydrated) return;
+    hydrated = true;
+    if (hasMmkv(store, 'boolean')) {
+      try {
+        const persisted = store!.getBoolean!(key);
+        if (persisted !== undefined) {
+          hasPersisted = true;
+          memoryValue = persisted;
+        }
+      } catch {
+        hasPersisted = false;
+      }
+    }
+  };
 
   const notify = (value: boolean) => {
     listeners.forEach(fn => {
@@ -87,38 +147,27 @@ export const createBoolPref = (
 
   return {
     hasValue: () => {
-      if (hasMmkv(store, 'boolean')) {
-        try {
-          if (store!.getBoolean!(key) !== undefined) return true;
-          return writeFailed && memoryValue !== undefined;
-        } catch {
-          return memoryValue !== undefined;
-        }
-      }
-      return memoryValue !== undefined;
+      hydrateOnce();
+      return hasPersisted || (writeFailed && memoryValue !== undefined);
     },
     get: () => {
-      if (hasMmkv(store, 'boolean')) {
-        try {
-          const persisted = store!.getBoolean!(key);
-          if (persisted !== undefined) {
-            return writeFailed && memoryValue !== undefined ? memoryValue : persisted;
-          }
-          return writeFailed && memoryValue !== undefined ? memoryValue : fallbackDefault();
-        } catch {
-          return memoryValue ?? fallbackDefault();
-        }
+      hydrateOnce();
+      if (hasPersisted || (writeFailed && memoryValue !== undefined)) {
+        return memoryValue!;
       }
-      return memoryValue ?? fallbackDefault();
+      return memoryValue !== undefined ? memoryValue : fallbackDefault();
     },
     set: (enabled: boolean) => {
+      hydrated = true;
       memoryValue = enabled;
       if (hasMmkv(store, 'boolean')) {
         try {
           store!.set!(key, enabled);
+          hasPersisted = true;
           writeFailed = false;
         } catch {
           // Storage quota exceeded or private-browsing SecurityError: preserve in-memory state
+          hasPersisted = false;
           writeFailed = true;
         }
       }
@@ -134,7 +183,7 @@ export const createBoolPref = (
   };
 };
 
-/** Reactive MMKV-backed numeric preference store with clamping and safe in-memory fallback. */
+/** Reactive MMKV-backed numeric preference store with clamping, first-read memory cache & safe fallback. */
 export const createNumberPref = (
   store: StorageLike | null | undefined,
   key: string,
@@ -146,8 +195,17 @@ export const createNumberPref = (
   }
 ): NumberPrefStore => {
   const listeners = new Set<NumberPrefListener>();
+  let hydrated = false;
+  let hasPersisted = false;
   let memoryValue: number | undefined;
   let writeFailed = false;
+
+  registerClearAllInvalidator(store, () => {
+    hydrated = false;
+    hasPersisted = false;
+    memoryValue = undefined;
+    writeFailed = false;
+  });
 
   const clampValue = (raw: number): number => {
     if (!Number.isFinite(raw)) return defaultValue;
@@ -155,6 +213,22 @@ export const createNumberPref = (
     if (opts?.min !== undefined && v < opts.min) v = opts.min;
     if (opts?.max !== undefined && v > opts.max) v = opts.max;
     return v;
+  };
+
+  const hydrateOnce = () => {
+    if (hydrated) return;
+    hydrated = true;
+    if (hasMmkv(store, 'number')) {
+      try {
+        const persisted = store!.getNumber!(key);
+        if (persisted !== undefined && Number.isFinite(persisted)) {
+          hasPersisted = true;
+          memoryValue = clampValue(persisted);
+        }
+      } catch {
+        hasPersisted = false;
+      }
+    }
   };
 
   const notify = (value: number) => {
@@ -169,38 +243,27 @@ export const createNumberPref = (
 
   return {
     hasValue: () => {
-      if (hasMmkv(store, 'number')) {
-        try {
-          if (store!.getNumber!(key) !== undefined) return true;
-          return writeFailed && memoryValue !== undefined;
-        } catch {
-          return memoryValue !== undefined;
-        }
-      }
-      return memoryValue !== undefined;
+      hydrateOnce();
+      return hasPersisted || (writeFailed && memoryValue !== undefined);
     },
     get: () => {
-      if (hasMmkv(store, 'number')) {
-        try {
-          const persisted = store!.getNumber!(key);
-          if (persisted !== undefined && Number.isFinite(persisted)) {
-            return clampValue(writeFailed && memoryValue !== undefined ? memoryValue : persisted);
-          }
-          return clampValue(writeFailed && memoryValue !== undefined ? memoryValue : defaultValue);
-        } catch {
-          return clampValue(memoryValue ?? defaultValue);
-        }
+      hydrateOnce();
+      if (hasPersisted || (writeFailed && memoryValue !== undefined)) {
+        return memoryValue!;
       }
       return clampValue(memoryValue ?? defaultValue);
     },
     set: (raw: number) => {
       const next = clampValue(raw);
+      hydrated = true;
       memoryValue = next;
       if (hasMmkv(store, 'number')) {
         try {
           store!.set!(key, next);
+          hasPersisted = true;
           writeFailed = false;
         } catch {
+          hasPersisted = false;
           writeFailed = true;
         }
       }
@@ -208,6 +271,8 @@ export const createNumberPref = (
       opts?.onAfterSet?.(next);
     },
     reset: () => {
+      hydrated = true;
+      hasPersisted = false;
       memoryValue = undefined;
       writeFailed = false;
       safeStorageRemove(store, key);

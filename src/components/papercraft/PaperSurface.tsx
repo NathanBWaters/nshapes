@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { memo, useId } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Defs, LinearGradient, Path, Rect, Stop, Svg } from 'react-native-svg';
 import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS, concentricRadius } from '@/utils/colors';
@@ -103,28 +103,25 @@ const ELEVATION_STYLE: Record<PaperElevation, ViewStyle | undefined> = {
   lg: PAPER_SHADOW.lg,
 };
 
-// Silhouette-following Web drop-shadow for `tornBottom` cards so ZERO rectangular shadow bar cuts across above the torn teeth
+// Single-pass silhouette-following Web drop-shadow for `tornBottom` cards (50% less WebKit filter GPU work vs 2-pass)
 const TORN_CONTOUR_SHADOW: Record<PaperElevation, ViewStyle | undefined> = {
   none: undefined,
   sm:
     Platform.OS === 'web'
       ? ({
-          filter:
-            'drop-shadow(0px 1.5px 2px rgba(54, 36, 18, 0.18)) drop-shadow(0px 3.5px 6px rgba(54, 36, 18, 0.10))',
+          filter: 'drop-shadow(0px 2px 3.5px rgba(54, 36, 18, 0.22))',
         } as unknown as ViewStyle)
       : undefined,
   md:
     Platform.OS === 'web'
       ? ({
-          filter:
-            'drop-shadow(0px 2px 3px rgba(54, 36, 18, 0.20)) drop-shadow(0px 6px 11px rgba(54, 36, 18, 0.12))',
+          filter: 'drop-shadow(0px 3.5px 7px rgba(54, 36, 18, 0.24))',
         } as unknown as ViewStyle)
       : undefined,
   lg:
     Platform.OS === 'web'
       ? ({
-          filter:
-            'drop-shadow(0px 2.5px 4px rgba(54, 36, 18, 0.22)) drop-shadow(0px 9px 18px rgba(54, 36, 18, 0.15))',
+          filter: 'drop-shadow(0px 5px 12px rgba(54, 36, 18, 0.26))',
         } as unknown as ViewStyle)
       : undefined,
 };
@@ -146,12 +143,139 @@ function isSvgEl(comp: unknown): boolean {
   );
 }
 
+const HAS_SVG = isSvgEl(Svg);
+const HAS_PATH = isSvgEl(Path);
+const HAS_RECT = isSvgEl(Rect);
+const HAS_GRADIENT = isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
+
+const CenterCreaseOverlay = memo(function CenterCreaseOverlay() {
+  const rawId = useId();
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  return (
+    <View pointerEvents="none" style={styles.creaseWrap}>
+      {HAS_SVG && HAS_RECT && HAS_GRADIENT ? (
+        <Svg width="100%" height="100%" viewBox="0 0 18 100" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id={`ps-cr-${safeId}`} x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor={PAPER.kraftRim} stopOpacity="0" />
+              <Stop offset="0.34" stopColor={PAPER.ink} stopOpacity="0.035" />
+              <Stop offset="0.49" stopColor={PAPER.ink} stopOpacity="0.075" />
+              <Stop offset="0.56" stopColor="#FFFDF6" stopOpacity="0.22" />
+              <Stop offset="0.72" stopColor="#FFFDF6" stopOpacity="0.06" />
+              <Stop offset="1" stopColor={PAPER.kraftRim} stopOpacity="0" />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="18" height="100" fill={`url(#ps-cr-${safeId})`} />
+        </Svg>
+      ) : (
+        <View style={styles.creaseFallback} />
+      )}
+    </View>
+  );
+});
+
+const CurledCornerOverlay = memo(function CurledCornerOverlay({
+  foldPosition,
+  foldHighlight,
+  foldBack,
+  resolvedBorder,
+}: {
+  foldPosition: 'br' | 'tr';
+  foldHighlight: string;
+  foldBack: string;
+  resolvedBorder: string;
+}) {
+  const rawId = useId();
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  return (
+    <View
+      pointerEvents="none"
+      style={foldPosition === 'tr' ? styles.foldTopRight : styles.foldBottomRight}
+    >
+      <Svg width={22} height={22} viewBox="0 0 22 22">
+        {HAS_GRADIENT && (
+          <Defs>
+            <LinearGradient
+              id={`ps-curl-sh-${safeId}`}
+              x1={foldPosition === 'tr' ? '0' : '1'}
+              y1="1"
+              x2={foldPosition === 'tr' ? '1' : '0'}
+              y2="0"
+            >
+              <Stop offset="0" stopColor={PAPER.ink} stopOpacity="0.22" />
+              <Stop offset="0.6" stopColor={PAPER.ink} stopOpacity="0.06" />
+              <Stop offset="1" stopColor={PAPER.ink} stopOpacity="0" />
+            </LinearGradient>
+            <LinearGradient
+              id={`ps-curl-flap-${safeId}`}
+              x1="0"
+              y1={foldPosition === 'tr' ? '1' : '0'}
+              x2="1"
+              y2={foldPosition === 'tr' ? '0' : '1'}
+            >
+              <Stop offset="0" stopColor={foldHighlight} />
+              <Stop offset="0.58" stopColor={foldBack} />
+              <Stop offset="1" stopColor={resolvedBorder} />
+            </LinearGradient>
+          </Defs>
+        )}
+
+        {foldPosition === 'tr' ? (
+          <>
+            <Path d="M 5 0 L 22 17 L 22 0 Z" fill={PAPER.kraftTray} />
+            <Path d="M 5 0 Q 13 6 22 17 L 22 0 Z" fill={PAPER.ink} fillOpacity={0.1} />
+            <Path
+              d="M 2 0 Q 5.5 11.5 12 17 Q 17 19.5 22 20 L 22 16.5 L 5 0 Z"
+              fill={HAS_GRADIENT ? `url(#ps-curl-sh-${safeId})` : PAPER.ink}
+              fillOpacity={HAS_GRADIENT ? 1 : 0.12}
+            />
+            <Path
+              d="M 5 0 Q 6.8 10.5 6.5 15.8 Q 12.2 16.2 22 17 Z"
+              fill={HAS_GRADIENT ? `url(#ps-curl-flap-${safeId})` : foldBack}
+              stroke={resolvedBorder}
+              strokeOpacity={0.75}
+              strokeWidth={0.85}
+              strokeLinejoin="round"
+            />
+          </>
+        ) : (
+          <>
+            <Path d="M 22 5 L 22 22 L 5 22 Z" fill={PAPER.kraftTray} />
+            <Path d="M 6 22 Q 14.5 19.5 20 12.5 Q 21.5 9 22 5 L 22 22 Z" fill={PAPER.ink} fillOpacity={0.15} />
+            <Path
+              d="M 1 22 Q 6 12.5 12.5 7.5 Q 17.5 4 22 2 L 22 6 L 6 22 Z"
+              fill={HAS_GRADIENT ? `url(#ps-curl-sh-${safeId})` : PAPER.ink}
+              fillOpacity={HAS_GRADIENT ? 1 : 0.12}
+            />
+            <Path
+              d="M 5 22 Q 6.4 11.8 6.8 6.8 Q 13 6.6 22 5 Q 15.6 14.8 5 22 Z"
+              fill={HAS_GRADIENT ? `url(#ps-curl-flap-${safeId})` : foldBack}
+              stroke={resolvedBorder}
+              strokeOpacity={0.75}
+              strokeWidth={0.85}
+              strokeLinejoin="round"
+            />
+            <Path
+              d="M 7.5 19.4 Q 12 12.2 19.4 7.2"
+              fill="none"
+              stroke="#FFFDF6"
+              strokeOpacity={0.55}
+              strokeWidth={0.9}
+              strokeLinecap="round"
+            />
+          </>
+        )}
+      </Svg>
+    </View>
+  );
+});
+
 /**
  * Textured matte cardstock surface with warm aged paper hierarchy, subtle
  * top catchlight, fine 1px dashed stitching, realistic curled corner shading,
  * whisper-soft center fold, organic shadowed torn bottom, and optional fluted lip.
  */
-export const PaperSurface: React.FC<PaperSurfaceProps> = ({
+export const PaperSurface: React.FC<PaperSurfaceProps> = memo(function PaperSurface({
   children,
   tone = 'cream',
   stitched = false,
@@ -173,9 +297,7 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
   style,
   contentStyle,
   testID,
-}) => {
-  const rawId = useId();
-  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+}) {
   const spec = TONE_MAP[tone];
   const resolvedStitch = stitchColor ?? (spec.isDark ? PAPER.stitchLight : '#B89E7A');
   const corrugatedHeight =
@@ -188,11 +310,6 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
   const foldPosition = resolvedCurl === true ? 'br' : resolvedCurl;
   const showCrease = Boolean(centerCrease || foldCrease);
   const resolvedBorder = borderColor ?? spec.border;
-
-  const hasSvg = isSvgEl(Svg);
-  const hasPath = isSvgEl(Path);
-  const hasRect = isSvgEl(Rect);
-  const hasGradient = isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
 
   const innerTopRadius = Math.max(0, radius - borderWidth);
   const innerBotRadius = tornBottom ? 0 : innerTopRadius;
@@ -298,27 +415,7 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
         )}
 
         {/* Tactile vertical center index-card fold crease (shaded trough + sunlit highlight crest) */}
-        {showCrease && (
-          <View pointerEvents="none" style={styles.creaseWrap}>
-            {hasSvg && hasRect && hasGradient ? (
-              <Svg width="100%" height="100%" viewBox="0 0 18 100" preserveAspectRatio="none">
-                <Defs>
-                  <LinearGradient id={`ps-cr-${safeId}`} x1="0" y1="0" x2="1" y2="0">
-                    <Stop offset="0" stopColor={PAPER.kraftRim} stopOpacity="0" />
-                    <Stop offset="0.34" stopColor={PAPER.ink} stopOpacity="0.035" />
-                    <Stop offset="0.49" stopColor={PAPER.ink} stopOpacity="0.075" />
-                    <Stop offset="0.56" stopColor="#FFFDF6" stopOpacity="0.22" />
-                    <Stop offset="0.72" stopColor="#FFFDF6" stopOpacity="0.06" />
-                    <Stop offset="1" stopColor={PAPER.kraftRim} stopOpacity="0" />
-                  </LinearGradient>
-                </Defs>
-                <Rect x="0" y="0" width="18" height="100" fill={`url(#ps-cr-${safeId})`} />
-              </Svg>
-            ) : (
-              <View style={styles.creaseFallback} />
-            )}
-          </View>
-        )}
+        {showCrease && <CenterCreaseOverlay />}
 
         {/* Main card content */}
         <View style={[styles.content, contentStyle]}>{children}</View>
@@ -342,93 +439,13 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
         )}
 
         {/* Clean subtle shaded curled paper corner (warm parchment underside, never flat grey) */}
-        {foldPosition && hasSvg && hasPath && (
-          <View
-            pointerEvents="none"
-            style={foldPosition === 'tr' ? styles.foldTopRight : styles.foldBottomRight}
-          >
-            <Svg width={22} height={22} viewBox="0 0 22 22">
-              {hasGradient && (
-                <Defs>
-                  <LinearGradient
-                    id={`ps-curl-sh-${safeId}`}
-                    x1={foldPosition === 'tr' ? '0' : '1'}
-                    y1="1"
-                    x2={foldPosition === 'tr' ? '1' : '0'}
-                    y2="0"
-                  >
-                    <Stop offset="0" stopColor={PAPER.ink} stopOpacity="0.22" />
-                    <Stop offset="0.6" stopColor={PAPER.ink} stopOpacity="0.06" />
-                    <Stop offset="1" stopColor={PAPER.ink} stopOpacity="0" />
-                  </LinearGradient>
-                  <LinearGradient
-                    id={`ps-curl-flap-${safeId}`}
-                    x1="0"
-                    y1={foldPosition === 'tr' ? '1' : '0'}
-                    x2="1"
-                    y2={foldPosition === 'tr' ? '0' : '1'}
-                  >
-                    <Stop offset="0" stopColor={spec.foldHighlight} />
-                    <Stop offset="0.58" stopColor={spec.foldBack} />
-                    <Stop offset="1" stopColor={resolvedBorder} />
-                  </LinearGradient>
-                </Defs>
-              )}
-
-              {foldPosition === 'tr' ? (
-                <>
-                  {/* Warm recessed kraft peel behind lifted corner */}
-                  <Path d="M 5 0 L 22 17 L 22 0 Z" fill={PAPER.kraftTray} />
-                  <Path d="M 5 0 Q 13 6 22 17 L 22 0 Z" fill={PAPER.ink} fillOpacity={0.1} />
-                  {/* Soft curved shadow onto face */}
-                  <Path
-                    d="M 2 0 Q 5.5 11.5 12 17 Q 17 19.5 22 20 L 22 16.5 L 5 0 Z"
-                    fill={hasGradient ? `url(#ps-curl-sh-${safeId})` : PAPER.ink}
-                    fillOpacity={hasGradient ? 1 : 0.12}
-                  />
-                  {/* Subtle curved lifted parchment flap */}
-                  <Path
-                    d="M 5 0 Q 6.8 10.5 6.5 15.8 Q 12.2 16.2 22 17 Z"
-                    fill={hasGradient ? `url(#ps-curl-flap-${safeId})` : spec.foldBack}
-                    stroke={resolvedBorder}
-                    strokeOpacity={0.75}
-                    strokeWidth={0.85}
-                    strokeLinejoin="round"
-                  />
-                </>
-              ) : (
-                <>
-                  {/* Warm shaded recess peek behind bottom-right lift */}
-                  <Path d="M 22 5 L 22 22 L 5 22 Z" fill={PAPER.kraftTray} />
-                  <Path d="M 6 22 Q 14.5 19.5 20 12.5 Q 21.5 9 22 5 L 22 22 Z" fill={PAPER.ink} fillOpacity={0.15} />
-                  {/* Soft curved lift shadow along curl spine */}
-                  <Path
-                    d="M 1 22 Q 6 12.5 12.5 7.5 Q 17.5 4 22 2 L 22 6 L 6 22 Z"
-                    fill={hasGradient ? `url(#ps-curl-sh-${safeId})` : PAPER.ink}
-                    fillOpacity={hasGradient ? 1 : 0.12}
-                  />
-                  {/* Subtle curled warm parchment flap */}
-                  <Path
-                    d="M 5 22 Q 6.4 11.8 6.8 6.8 Q 13 6.6 22 5 Q 15.6 14.8 5 22 Z"
-                    fill={hasGradient ? `url(#ps-curl-flap-${safeId})` : spec.foldBack}
-                    stroke={resolvedBorder}
-                    strokeOpacity={0.75}
-                    strokeWidth={0.85}
-                    strokeLinejoin="round"
-                  />
-                  {/* Delicate sunlit crease highlight */}
-                  <Path
-                    d="M 7.5 19.4 Q 12 12.2 19.4 7.2"
-                    fill="none"
-                    stroke="#FFFDF6"
-                    strokeOpacity={0.55}
-                    strokeWidth={0.9}
-                    strokeLinecap="round"
-                  />
-                </>
-              )}
-            </Svg>
-          </View>
+        {foldPosition && HAS_SVG && HAS_PATH && (
+          <CurledCornerOverlay
+            foldPosition={foldPosition}
+            foldHighlight={spec.foldHighlight}
+            foldBack={spec.foldBack}
+            resolvedBorder={resolvedBorder}
+          />
         )}
 
         {/* Optional fluted corrugated-cardboard bottom edge */}
@@ -440,7 +457,7 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
       </View>
 
       {/* Crisp organic hand-torn deckled bottom teeth flowing 100% seamlessly from card body */}
-      {tornBottom && hasSvg && hasPath && (
+      {tornBottom && HAS_SVG && HAS_PATH && (
         <View pointerEvents="none" style={styles.tornBottomWrap}>
           {Platform.OS === 'web' ? (
             <>
@@ -513,7 +530,7 @@ export const PaperSurface: React.FC<PaperSurfaceProps> = ({
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   outer: {

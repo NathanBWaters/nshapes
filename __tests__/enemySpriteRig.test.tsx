@@ -15,10 +15,14 @@ import {
   getEnemySpriteMoodTempo,
 } from '@/components/enemies/EnemySpriteRig';
 import {
+  ENEMY_POSE0_THUMB_SHEET,
   ENEMY_SPRITE_ATLAS_SPECS,
+  ENEMY_THUMB_SHEET_COLS,
+  ENEMY_THUMB_SHEET_ROWS,
   WAVE1_ENEMY_SPRITE_NAMES,
   WAVE1_ENEMY_SPRITE_SLUGS,
   getEnemySpriteAtlasSpec,
+  getEnemyThumbCellSpec,
   hasEnemySpriteAtlas,
 } from '@/components/enemies/enemySpriteRegistry';
 import {
@@ -729,20 +733,87 @@ describe('Option B 8x8 Enemy Sprite Atlas Runtime (`enemySpriteRegistry`, `Enemy
   it('supports single-texture dual-layer crossfade, Silhouette Audit (#121212), cell-size agnostic scaling, lightweight 0-loop mode, reduced motion, and atlasBakedIdle', () => {
     jest.useFakeTimers();
 
-    // 1) Dual-layer single-texture & cell-size agnostic sizing (44px, 80px, 128px)
+    // 1) Cell-size agnostic sizing (44px, 80px, 128px) & lazy prev layer (unmounted at rest, mounted only during crossfade)
     for (const sz of [44, 80, 128]) {
       const v = render(<EnemyAvatar enemy="Ancient Dragon" size={sz} mood="menacing" animate={false} />);
       expect(v.getByTestId('enemy-sprite-viewport')).toBeTruthy();
       expect(v.getAllByTestId('enemy-sprite-atlas')).toHaveLength(1);
       const primary = v.getByTestId('enemy-sprite-atlas');
-      const prev = v.getByTestId('enemy-sprite-atlas-prev');
-      expect(prev.props.source).toBe(primary.props.source);
+      expect(v.queryByTestId('enemy-sprite-atlas-prev')).toBeNull();
       const flat = Array.isArray(primary.props.style)
         ? Object.assign({}, ...primary.props.style.filter(Boolean))
         : primary.props.style;
       expect(flat.width).toBe(sz * 8);
       expect(flat.height).toBe(sz * 8);
       v.unmount();
+    }
+
+    // 1b) Active crossfade mounts `enemy-sprite-atlas-prev` with the exact same texture and unmounts it once settled
+    {
+      const clockMs = { value: 0 } as unknown as SharedValue<number>;
+      const idleSec = { value: 0 } as unknown as SharedValue<number>;
+      const painHitstop = { value: HIT.holdMs } as unknown as SharedValue<number>;
+      const blendView = render(
+        <EnemySpriteRig
+          enemyName="Ancient Dragon"
+          size={80}
+          mood="menacing"
+          healthState="pristine"
+          activeReaction="taunt"
+          reactionKey={1}
+          painHitstopMs={painHitstop}
+          spriteClockMs={clockMs}
+          spriteIdleSec={idleSec}
+          animate={true}
+        />
+      );
+      expect(blendView.queryByTestId('enemy-sprite-atlas-prev')).toBeNull();
+      clockMs.value = ENEMY_CLIP_DURATION_MS.taunt;
+      idleSec.value = 0.5;
+      blendView.rerender(
+        <EnemySpriteRig
+          enemyName="Ancient Dragon"
+          size={80}
+          mood="menacing"
+          healthState="pristine"
+          activeReaction={null}
+          reactionKey={1}
+          painHitstopMs={painHitstop}
+          spriteClockMs={clockMs}
+          spriteIdleSec={idleSec}
+          animate={true}
+        />
+      );
+      const primary = blendView.getByTestId('enemy-sprite-atlas');
+      const prev = blendView.getByTestId('enemy-sprite-atlas-prev');
+      expect(prev.props.source).toBe(primary.props.source);
+      act(() => {
+        jest.advanceTimersByTime(SPRITE_TX.recoverBlendMs + 80);
+      });
+      expect(blendView.queryByTestId('enemy-sprite-atlas-prev')).toBeNull();
+      blendView.unmount();
+    }
+
+    // 1c) Static lightweight Pose0 thumbnails (including Dozy Bunny sleepy) use the single 5x4 thumb sheet with 0 hooks/loops
+    {
+      mockFrameCallbackCalls = [];
+      mockWithRepeat.mockClear();
+      const staticThumb = render(
+        <EnemyAvatar enemy="Dozy Bunny" size={50} mood="idle" lightweight animate={false} />
+      );
+      expect(staticThumb.getByTestId('enemy-sprite-viewport')).toBeTruthy();
+      expect(staticThumb.queryByTestId('enemy-sprite-atlas-prev')).toBeNull();
+      const img = staticThumb.getByTestId('enemy-sprite-atlas');
+      expect(img.props.source).toBe(ENEMY_POSE0_THUMB_SHEET);
+      const flat = Array.isArray(img.props.style)
+        ? Object.assign({}, ...img.props.style.filter(Boolean))
+        : img.props.style;
+      expect(flat.width).toBe(50 * ENEMY_THUMB_SHEET_COLS);
+      expect(flat.height).toBe(50 * ENEMY_THUMB_SHEET_ROWS);
+      expect(mockFrameCallbackCalls).toHaveLength(0);
+      expect(mockWithRepeat).not.toHaveBeenCalled();
+      expect(getEnemyThumbCellSpec('Dozy Bunny', 59)?.slotIndex).toBe(19);
+      staticThumb.unmount();
     }
 
     // 2) Preserves enemy-avatar, enemy-ground-shadow, enemy-damage-overlay, boss-atmospheric-halo

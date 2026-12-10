@@ -6,7 +6,7 @@
  * deterministic seed) and Daily Climb (today's UTC deterministic seed, featured
  * climber, rotating Daily Mutator spotlight, and streak tracking).
  */
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -236,7 +236,15 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const kit = STARTER_KITS[displayedFighter];
   const dailyStartHearts = Math.max(3, kit.maxHearts + dailyMod.maxHeartsDelta);
   const dailyStartCoins = Math.max(20, kit.startingCoins + dailyMod.startingCoinsDelta);
-  const w1 = getArmoryWeapon(kit.starterWeapon, { [kit.starterWeapon]: { level: 2, tuning: {} } });
+  const w1 = useMemo(
+    () => getArmoryWeapon(kit.starterWeapon, { [kit.starterWeapon]: { level: 2, tuning: {} } }),
+    [kit.starterWeapon]
+  );
+
+  const handleSelectSoloFighter = useCallback((next: CharacterName) => {
+    sfx('click');
+    setFighter(next);
+  }, []);
 
   const maxSelectableAsc = Math.max(
     1,
@@ -624,6 +632,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                       health={activeRun.hearts}
                       maxHealth={activeRun.maxHearts}
                       animate={false}
+                      lightweight
                       framed
                     />
                   </PaperSticker>
@@ -696,10 +705,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
               <SpotlightTarget id="spire:setup-fighters" scrollRef={setupScrollRef}>
                 <SpireFighterPicker
                   selectedFighter={fighter}
-                  onSelectFighter={next => {
-                    sfx('click');
-                    setFighter(next);
-                  }}
+                  onSelectFighter={handleSelectSoloFighter}
                   fighterWins={meta.fighterWins}
                   testIdPrefix="spire-fighter"
                   kitTestID="spire-starter-kit"
@@ -827,7 +833,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   {/* Daily Fighter Showcase */}
                   <View style={st.dailyFighterBox}>
                     <PaperSticker borderPx={2}>
-                      <FighterAvatar character={dailyConfig.fighter} size={44} mood="anticipation" framed />
+                      <FighterAvatar character={dailyConfig.fighter} size={44} mood="anticipation" animate={false} lightweight framed />
                     </PaperSticker>
                     <View style={st.mutatorCopy}>
                       <View style={st.kitTop}>
@@ -965,12 +971,14 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   );
 };
 
-const StatBox: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <View style={st.statBox}>
-    <Text style={st.statVal}>{value}</Text>
-    <Text style={st.statLabel}>{label}</Text>
-  </View>
-);
+const StatBox: React.FC<{ label: string; value: string }> = React.memo(function StatBox({ label, value }) {
+  return (
+    <View style={st.statBox}>
+      <Text style={st.statVal}>{value}</Text>
+      <Text style={st.statLabel}>{label}</Text>
+    </View>
+  );
+});
 
 const st = StyleSheet.create({
   root: {

@@ -77,64 +77,64 @@ export const NB3_BATTLE_UI_SLICES: Readonly<{
   battleHpFrame: NineSlicePreset;
   battleHudPill: NineSlicePreset;
 }> = {
-  // Outer kraft cardboard clipboard shell with subtly fanned paper pages (640×700)
+  // Outer kraft cardboard clipboard shell with subtly fanned paper pages (480×525)
   briefingClipboardShell: {
-    slice: { top: 72, right: 72, bottom: 76, left: 72 },
+    slice: { top: 54, right: 54, bottom: 57, left: 54 },
     edgeWidth: { top: 24, right: 24, bottom: 26, left: 24 },
   },
-  // Inner stitched warm cream cardstock folder sheet (640×643)
+  // Inner stitched warm cream cardstock folder sheet (476×478)
   briefingSheetCream: {
-    slice: { top: 74, right: 74, bottom: 78, left: 74 },
+    slice: { top: 55, right: 55, bottom: 58, left: 55 },
     edgeWidth: { top: 22, right: 22, bottom: 24, left: 22 },
   },
-  // Sage briefing header card — top-left inset keeps diagonal pastel-plaid washi tape 100% undistorted (680×522)
+  // Sage briefing header card — top-left inset keeps diagonal pastel-plaid washi tape 100% undistorted (519×399)
   briefingHeaderSage: {
-    slice: { top: 138, right: 56, bottom: 72, left: 186 },
+    slice: { top: 105, right: 43, bottom: 55, left: 142 },
     edgeWidth: { top: 44, right: 18, bottom: 22, left: 58 },
   },
-  // Weapon carousel cream cardstock tile (320×324)
+  // Weapon carousel cream cardstock tile (229×231)
   briefingWeaponCard: {
-    slice: { top: 56, right: 56, bottom: 62, left: 56 },
+    slice: { top: 40, right: 40, bottom: 44, left: 40 },
     edgeWidth: { top: 16, right: 16, bottom: 18, left: 16 },
   },
-  // Selected double-framed kraft/cream stitched weapon tile (320×322)
+  // Selected double-framed kraft/cream stitched weapon tile (225×226)
   briefingWeaponCardSelected: {
-    slice: { top: 64, right: 64, bottom: 70, left: 64 },
+    slice: { top: 45, right: 45, bottom: 49, left: 45 },
     edgeWidth: { top: 18, right: 18, bottom: 20, left: 18 },
   },
-  // Warm cream Star Goal / Lesson module paper card (512×323)
+  // Warm cream Star Goal / Lesson module paper card (400×252)
   briefingGoalCard: {
-    slice: { top: 48, right: 48, bottom: 54, left: 48 },
+    slice: { top: 37, right: 38, bottom: 42, left: 38 },
     edgeWidth: { top: 15, right: 15, bottom: 17, left: 15 },
   },
-  // Warm golden-amber hand-torn deckled banner (880×162)
+  // Warm golden-amber hand-torn deckled banner (683×126)
   briefingTornGold: {
-    slice: { top: 44, right: 58, bottom: 48, left: 58 },
+    slice: { top: 34, right: 45, bottom: 37, left: 45 },
     edgeWidth: { top: 14, right: 18, bottom: 15, left: 18 },
   },
-  // Stitched cream swallowtail notched rule strip (880×138)
+  // Stitched cream swallowtail notched rule strip (622×98)
   briefingRulesRibbon: {
-    slice: { top: 38, right: 92, bottom: 42, left: 92 },
+    slice: { top: 27, right: 65, bottom: 30, left: 65 },
     edgeWidth: { top: 11, right: 26, bottom: 12, left: 26 },
   },
-  // Chamfered hexagonal golden FIGHT! plaque with flanking 4-point paper sparkles (840×226)
+  // Chamfered hexagonal golden FIGHT! plaque with flanking 4-point paper sparkles (563×151)
   briefingFightPlaque: {
-    slice: { top: 56, right: 224, bottom: 62, left: 224 },
+    slice: { top: 37, right: 150, bottom: 41, left: 150 },
     edgeWidth: { top: 15, right: 60, bottom: 17, left: 60 },
   },
-  // Wide stapled sunny-gold FIGHT! ribbon on kraft backing with silver wire staples (880×178)
+  // Wide stapled sunny-gold FIGHT! ribbon on kraft backing with silver wire staples (611×124)
   briefingFightStapled: {
-    slice: { top: 46, right: 108, bottom: 52, left: 108 },
+    slice: { top: 32, right: 75, bottom: 36, left: 75 },
     edgeWidth: { top: 13, right: 30, bottom: 15, left: 30 },
   },
-  // Recessed kraft cardboard rounded HP bar trough frame (880×103)
+  // Recessed kraft cardboard rounded HP bar trough frame (516×60)
   battleHpFrame: {
-    slice: { top: 32, right: 64, bottom: 34, left: 64 },
+    slice: { top: 19, right: 38, bottom: 20, left: 38 },
     edgeWidth: { top: 8, right: 15, bottom: 8, left: 15 },
   },
-  // Warm cream fibrous cardstock rounded HUD capsule pill (640×117)
+  // Warm cream fibrous cardstock rounded HUD capsule pill (369×68)
   battleHudPill: {
-    slice: { top: 36, right: 78, bottom: 42, left: 78 },
+    slice: { top: 21, right: 45, bottom: 24, left: 45 },
     edgeWidth: { top: 9, right: 18, bottom: 10, left: 18 },
   },
 };

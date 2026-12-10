@@ -16,7 +16,7 @@
  * with `cancelAnimation(...)` cleanup. Under Reduced Motion or Effects off, displays
  * a crisp static Victory banner fade with zero travel, letterbox, or wash.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -261,18 +261,19 @@ const ChromaShard: React.FC<{
 };
 
 /**
- * Web-only Tarantino selective-color cinema grade: boosts contrast & saturation
- * instead of dulling vibrant 0.1× flying Dopamine Max particles into flat gray.
+ * Web-only crisp tinted radial vignette grade (ZERO `backdrop-filter` / `WebkitBackdropFilter`
+ * full-screen offscreen readback on Mobile Safari while preserving high-contrast Tarantino punch!).
  */
 const WEB_TARANTINO_WIN_GRADE: ViewStyle | undefined =
   Platform.OS === 'web'
     ? ({
-        backdropFilter: 'contrast(1.16) saturate(1.24)',
-        WebkitBackdropFilter: 'contrast(1.16) saturate(1.24)',
+        backgroundImage:
+          'radial-gradient(ellipse at center, rgba(16, 12, 8, 0.04) 46%, rgba(10, 7, 6, 0.36) 100%)',
       } as unknown as ViewStyle)
     : undefined;
 
-const KillCamOverlay: React.FC<Props> = ({
+/** Active cinema controller — ONLY mounted when `victory === true` (0 shared values / storage hooks during live combat!). */
+const KillCamOverlayActive: React.FC<Props> = ({
   ignition,
   victory = false,
   stars = null,
@@ -811,6 +812,11 @@ const KillCamOverlay: React.FC<Props> = ({
     </Pressable>
   );
 };
+
+const KillCamOverlay: React.FC<Props> = memo(function KillCamOverlay(props) {
+  if (!props.victory) return null;
+  return <KillCamOverlayActive {...props} />;
+});
 
 const st = StyleSheet.create({
   root: {

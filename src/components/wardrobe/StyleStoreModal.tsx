@@ -23,6 +23,7 @@ import {
   TouchableOpacity,
   View,
   useWindowDimensions,
+  type DimensionValue,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -88,8 +89,10 @@ import {
 import { EYE_STYLES, EYE_STYLES_BY_ID, resolveEyeStyle } from '@/rig/emotions';
 import {
   COSMETIC_SLOTS,
+  type CharacterAppearanceDef,
   type EyeStyleDef,
   type EyeStyleSelection,
+  type WardrobeLoadout,
 } from '@/rig/types';
 import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
 import {
@@ -109,6 +112,7 @@ import {
 } from '@/rig/cosmeticUnlocks';
 import { EMOTES, getEmoteById } from '@/rig/emotes';
 import {
+  areLoadoutsEqual,
   cleanEyeStyle,
   countEquippedCosmetics,
   hasCustomWardrobeStyle,
@@ -229,134 +233,186 @@ const THREE_D_SECONDARY_EMOTES = THREE_D_EMOTE_CLIPS.filter(
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const INK = PAPER.ink;
+const IS_JEST_ENV = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
-/**
- * Die-cut tactile cosmetic / eye sticker card with:
- * - Instant cardstock press squash (`BTN_PRESS.pressInMs` + `SQUASH_TIER.ui`) & `SPRING.snappy` rebound
- * - Crisp 1-shot sticker peel-pop settle (`translateY` + volume-preserving `scaleX`/`scaleY` + subtle `rotate`)
- *   when transitioning into the selected/equipped state
- * - Strict reduced-motion fallback: zero peel/tilt/bounce, crisp opacity feedback (`STAYS`)
- */
-const StyleStoreStickerCard: React.FC<{
+interface StyleStoreStickerCardProps {
   testID?: string;
   selected: boolean;
+  animatePeel?: boolean;
   peelSign?: 1 | -1;
   onPress: () => void;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
-}> = ({ testID, selected, peelSign = 1, onPress, accessibilityLabel, style, children }) => {
-  const reducedMotion = useReducedMotion();
-  const prevSelectedRef = useRef(selected);
-  const pressed = useSharedValue(0);
-  const peelY = useSharedValue(0);
-  const peelScaleY = useSharedValue(1);
-  const peelRot = useSharedValue(0);
-  const equipFade = useSharedValue(1);
+}
 
-  useEffect(() => {
-    const newlyEquipped = selected && !prevSelectedRef.current;
-    prevSelectedRef.current = selected;
-    if (!newlyEquipped) return;
+/**
+ * Animated peel-pop settle mounted ONLY for the single card that was just equipped,
+ * keeping all idle/unselected grid cards at 0 Reanimated shared values on modal open.
+ */
+const StyleStorePeelStickerCard: React.FC<StyleStoreStickerCardProps> = React.memo(
+  function StyleStorePeelStickerCard({
+    testID,
+    selected,
+    peelSign = 1,
+    onPress,
+    accessibilityLabel,
+    style,
+    children,
+  }) {
+    const reducedMotion = useReducedMotion();
+    const pressed = useSharedValue(0);
+    const peelY = useSharedValue(0);
+    const peelScaleY = useSharedValue(1);
+    const peelRot = useSharedValue(0);
+    const equipFade = useSharedValue(1);
 
-    cancelAnimation(peelY);
-    cancelAnimation(peelScaleY);
-    cancelAnimation(peelRot);
-    cancelAnimation(equipFade);
-
-    if (reducedMotion) {
-      const dur = reducedMs(MS.feedback);
-      equipFade.value = withSequence(
-        withTiming(0.76, { duration: dur, easing: EASE.ui, ...STAYS }),
-        withTiming(1, { duration: dur, easing: EASE.ui, ...STAYS })
-      );
-      return;
-    }
-
-    peelY.value = withSequence(
-      withTiming(-5, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
-      withSpring(0, SPRING.lively)
-    );
-    peelScaleY.value = withSequence(
-      withTiming(SCALE.pop, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
-      withTiming(SQUASH_TIER.ui.squashY, { duration: PHASE.uiGatherMs, easing: EASE.ui }),
-      withSpring(1, SPRING.lively)
-    );
-    peelRot.value = withSequence(
-      withTiming(peelSign * 2.2, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
-      withSpring(0, SPRING.lively)
-    );
-  }, [selected, peelSign, reducedMotion, peelY, peelScaleY, peelRot, equipFade]);
-
-  useEffect(() => {
-    return () => {
-      cancelAnimation(pressed);
+    useEffect(() => {
       cancelAnimation(peelY);
       cancelAnimation(peelScaleY);
       cancelAnimation(peelRot);
       cancelAnimation(equipFade);
-    };
-  }, [pressed, peelY, peelScaleY, peelRot, equipFade]);
 
-  const handlePressIn = useCallback(() => {
-    cancelAnimation(pressed);
-    pressed.value = withTiming(1, {
-      duration: BTN_PRESS.pressInMs,
-      easing: EASE.ui,
-      ...(reducedMotion ? STAYS : {}),
-    });
-  }, [pressed, reducedMotion]);
+      if (reducedMotion) {
+        const dur = reducedMs(MS.feedback);
+        equipFade.value = withSequence(
+          withTiming(0.76, { duration: dur, easing: EASE.ui, ...STAYS }),
+          withTiming(1, { duration: dur, easing: EASE.ui, ...STAYS })
+        );
+        return;
+      }
 
-  const handlePressOut = useCallback(() => {
-    cancelAnimation(pressed);
-    if (reducedMotion) {
-      pressed.value = withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS });
-    } else {
-      pressed.value = withSpring(0, SPRING.snappy);
-    }
-  }, [pressed, reducedMotion]);
+      peelY.value = withSequence(
+        withTiming(-5, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+        withSpring(0, SPRING.lively)
+      );
+      peelScaleY.value = withSequence(
+        withTiming(SCALE.pop, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+        withTiming(SQUASH_TIER.ui.squashY, { duration: PHASE.uiGatherMs, easing: EASE.ui }),
+        withSpring(1, SPRING.lively)
+      );
+      peelRot.value = withSequence(
+        withTiming(peelSign * 2.2, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+        withSpring(0, SPRING.lively)
+      );
+    }, [peelSign, reducedMotion, peelY, peelScaleY, peelRot, equipFade]);
 
-  const cardAnimStyle = useAnimatedStyle(() => {
-    if (reducedMotion) {
-      return {
-        opacity: equipFade.value * (1 - pressed.value * (1 - BTN_PRESS.reducedOpacity)),
-        transform: [{ translateY: 0 }, { scaleX: 1 }, { scaleY: 1 }, { rotate: '0deg' }],
+    useEffect(() => {
+      return () => {
+        cancelAnimation(pressed);
+        cancelAnimation(peelY);
+        cancelAnimation(peelScaleY);
+        cancelAnimation(peelRot);
+        cancelAnimation(equipFade);
       };
-    }
-    const vol = volumeScale(peelScaleY.value, SQUASH_TIER.ui.conserve);
-    const pressScaleY = 1 - pressed.value * (1 - SQUASH_TIER.ui.squashY);
-    const pressScaleX = 1 + pressed.value * (SQUASH_TIER.ui.stretchY - 1);
-    return {
-      transform: [
-        { translateY: peelY.value + pressed.value * BTN_PRESS.smallTranslateY },
-        { scaleX: vol.scaleX * pressScaleX },
-        { scaleY: vol.scaleY * pressScaleY },
-        { rotate: `${peelRot.value}deg` },
-      ],
-    };
-  });
+    }, [pressed, peelY, peelScaleY, peelRot, equipFade]);
 
-  return (
-    <AnimatedPressable
-      testID={testID}
-      onPress={onPress}
-      onPressIn={handlePressIn}
-      onPressOut={handlePressOut}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      accessibilityLabel={accessibilityLabel}
-      style={[style, cardAnimStyle]}
-    >
-      {children}
-    </AnimatedPressable>
-  );
-};
+    const handlePressIn = useCallback(() => {
+      cancelAnimation(pressed);
+      pressed.value = withTiming(1, {
+        duration: BTN_PRESS.pressInMs,
+        easing: EASE.ui,
+        ...(reducedMotion ? STAYS : {}),
+      });
+    }, [pressed, reducedMotion]);
+
+    const handlePressOut = useCallback(() => {
+      cancelAnimation(pressed);
+      if (reducedMotion) {
+        pressed.value = withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS });
+      } else {
+        pressed.value = withSpring(0, SPRING.snappy);
+      }
+    }, [pressed, reducedMotion]);
+
+    const cardAnimStyle = useAnimatedStyle(() => {
+      if (reducedMotion) {
+        return {
+          opacity: equipFade.value * (1 - pressed.value * (1 - BTN_PRESS.reducedOpacity)),
+          transform: [{ translateY: 0 }, { scaleX: 1 }, { scaleY: 1 }, { rotate: '0deg' }],
+        };
+      }
+      const vol = volumeScale(peelScaleY.value, SQUASH_TIER.ui.conserve);
+      const pressScaleY = 1 - pressed.value * (1 - SQUASH_TIER.ui.squashY);
+      const pressScaleX = 1 + pressed.value * (SQUASH_TIER.ui.stretchY - 1);
+      return {
+        transform: [
+          { translateY: peelY.value + pressed.value * BTN_PRESS.smallTranslateY },
+          { scaleX: vol.scaleX * pressScaleX },
+          { scaleY: vol.scaleY * pressScaleY },
+          { rotate: `${peelRot.value}deg` },
+        ],
+      };
+    });
+
+    return (
+      <AnimatedPressable
+        testID={testID}
+        onPress={onPress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        accessibilityLabel={accessibilityLabel}
+        style={[style, cardAnimStyle]}
+      >
+        {children}
+      </AnimatedPressable>
+    );
+  }
+);
+
+/**
+ * Die-cut tactile cosmetic / eye sticker card:
+ * - Zero Reanimated shared values on idle/unselected tiles (instant tactile Pressable squash)
+ * - Mounts `StyleStorePeelStickerCard` only on the newly equipped tile for the 1-shot peel-pop settle
+ */
+const StyleStoreStickerCard: React.FC<StyleStoreStickerCardProps> = React.memo(
+  function StyleStoreStickerCard({
+    testID,
+    selected,
+    animatePeel = false,
+    peelSign = 1,
+    onPress,
+    accessibilityLabel,
+    style,
+    children,
+  }) {
+    if (selected && animatePeel) {
+      return (
+        <StyleStorePeelStickerCard
+          testID={testID}
+          selected={selected}
+          peelSign={peelSign}
+          onPress={onPress}
+          accessibilityLabel={accessibilityLabel}
+          style={style}
+        >
+          {children}
+        </StyleStorePeelStickerCard>
+      );
+    }
+
+    return (
+      <Pressable
+        testID={testID}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        accessibilityLabel={accessibilityLabel}
+        style={({ pressed }) => [style, pressed && st.itemCardPressed]}
+      >
+        {children}
+      </Pressable>
+    );
+  }
+);
 
 /** Corner check-badge that pops in with `OVERLAP.primaryMs` lag when a cosmetic sticker settles. */
-const EquippedBadgePop: React.FC<{ style?: StyleProp<ViewStyle>; children: React.ReactNode }> = ({
+const EquippedBadgePop: React.FC<{ style?: StyleProp<ViewStyle>; children: React.ReactNode }> = React.memo(function EquippedBadgePop({
   style,
   children,
-}) => {
+}) {
   const reducedMotion = useReducedMotion();
   const scale = useSharedValue(reducedMotion ? 1 : 0.45);
   const opacity = useSharedValue(reducedMotion ? 1 : 0);
@@ -387,7 +443,7 @@ const EquippedBadgePop: React.FC<{ style?: StyleProp<ViewStyle>; children: React
   }));
 
   return <Animated.View style={[style, animStyle]}>{children}</Animated.View>;
-};
+});
 
 /** Biome paper-cut diorama backdrop paired with each playable fighter inside the shadowbox stage. */
 const FIGHTER_STAGE_BIOME: Readonly<Record<RigCharacterId, BiomeId>> = {
@@ -432,24 +488,26 @@ const HAS_DIORAMA_GRAD =
   isSvgComp(Defs) && isSvgComp(LinearGradient) && isSvgComp(RadialGradient) && isSvgComp(Stop);
 
 /** Compact overhanging NB3 crimson swallowtail bookmark ribbon for `NEW` cosmetic tiles (Ref 10). */
-const NewBookmarkRibbon: React.FC = () => (
-  <View style={st.newBookmarkHost}>
-    <NineSlicePlate
-      source={NB3_HUB_ASSETS.ribbonNewRed}
-      slice={NB3_HUB_SLICES.ribbonNewRed.slice}
-      edgeWidth={NB3_HUB_SLICES.ribbonNewRed.edgeWidth}
-    />
-    <Text style={st.newBookmarkText} numberOfLines={1}>
-      NEW
-    </Text>
-  </View>
-);
+const NewBookmarkRibbon: React.FC = React.memo(function NewBookmarkRibbon() {
+  return (
+    <View style={st.newBookmarkHost}>
+      <NineSlicePlate
+        source={NB3_HUB_ASSETS.ribbonNewRed}
+        slice={NB3_HUB_SLICES.ribbonNewRed.slice}
+        edgeWidth={NB3_HUB_SLICES.ribbonNewRed.edgeWidth}
+      />
+      <Text style={st.newBookmarkText} numberOfLines={1}>
+        NEW
+      </Text>
+    </View>
+  );
+});
 
 /** Quiet warm taupe-stone padlock for locked cosmetic tiles & unrescued tabs (Ref 10). */
-const LockedPadlockGlyph: React.FC<{ size?: number; light?: boolean }> = ({
+const LockedPadlockGlyph: React.FC<{ size?: number; light?: boolean }> = React.memo(function LockedPadlockGlyph({
   size = 13,
   light = false,
-}) => {
+}) {
   const bodyFill = light ? '#CFC2AE' : '#7C7062';
   const strokeCol = light ? '#3E3228' : '#5E5347';
   const hiCol = light ? '#ECE2D2' : '#96897A';
@@ -479,11 +537,11 @@ const LockedPadlockGlyph: React.FC<{ size?: number; light?: boolean }> = ({
   ) : (
     <Icon name="lorc/padlock" size={size} color={bodyFill} noShadow />
   );
-};
+});
 
 /** Quiet warm taupe-stone 5-point star for locked earn-hint captions (`1-5 ★★★`, Ref 10). */
-const MutedTaupeStar: React.FC<{ size?: number }> = ({ size = 9.5 }) =>
-  HAS_DIORAMA_SVG ? (
+const MutedTaupeStar: React.FC<{ size?: number }> = React.memo(function MutedTaupeStar({ size = 9.5 }) {
+  return HAS_DIORAMA_SVG ? (
     <Svg width={size} height={size} viewBox="0 0 16 16">
       <Polygon
         points="8,1.5 10.05,5.6 14.6,6.25 11.3,9.45 12.1,14 8,11.85 3.9,14 4.7,9.45 1.4,6.25 5.95,5.6"
@@ -496,10 +554,11 @@ const MutedTaupeStar: React.FC<{ size?: number }> = ({ size = 9.5 }) =>
   ) : (
     <View style={[st.mutedStarDot, { width: size * 0.7, height: size * 0.7, borderRadius: size }]} />
   );
+});
 
 /** Clean spruce-teal cel-shaded shield badge for the selected `None` tile (Ref 10). */
-const TealShieldBadge: React.FC<{ size?: number }> = ({ size = 16 }) =>
-  HAS_DIORAMA_SVG ? (
+const TealShieldBadge: React.FC<{ size?: number }> = React.memo(function TealShieldBadge({ size = 16 }) {
+  return HAS_DIORAMA_SVG ? (
     <Svg width={size} height={Math.round(size * 1.1)} viewBox="0 0 18 20">
       <Path
         d="M 9 1.6 L 15.8 4.1 V 9.8 C 15.8 14.1 12.8 17 9 18.5 C 5.2 17 2.2 14.1 2.2 9.8 V 4.1 Z"
@@ -525,9 +584,10 @@ const TealShieldBadge: React.FC<{ size?: number }> = ({ size = 16 }) =>
   ) : (
     <CraftIcon name="check-badge" size={size} />
   );
+});
 
 /** Renders locked short unlock hints (`1-5 ★★★`, `5-5 Boss`) with quiet muted taupe stars (Ref 10). */
-const LockedHintLabel: React.FC<{ hint: string }> = ({ hint }) => {
+const LockedHintLabel: React.FC<{ hint: string }> = React.memo(function LockedHintLabel({ hint }) {
   const starMatch = /^(.*?)\s*(★+)$/.exec(hint.trim());
   if (!starMatch) {
     return (
@@ -552,14 +612,14 @@ const LockedHintLabel: React.FC<{ hint: string }> = ({ hint }) => {
       </View>
     </View>
   );
-};
+});
 
 /**
  * Tactile 3D tabletop studio turntable plinth rendered inside the recessed
  * shadowbox when 3D mode is active (Plate 14b), giving the 3D figurine a
  * layered wooden/cardboard pedestal, warm studio vignette, and ground shadow.
  */
-const ThreeDTurntablePlinth: React.FC = () => {
+const ThreeDTurntablePlinth: React.FC = React.memo(function ThreeDTurntablePlinth() {
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   if (!HAS_DIORAMA_SVG) return null;
@@ -666,7 +726,661 @@ const ThreeDTurntablePlinth: React.FC = () => {
       </Svg>
     </View>
   );
-};
+});
+
+const EMPTY_EYE_STYLES: readonly EyeStyleDef[] = [];
+const EMPTY_EMOTES: readonly EmoteDef[] = [];
+type EmotionMetaItem = typeof EMOTION_LIST[number];
+const EMPTY_EMOTIONS: readonly EmotionMetaItem[] = [];
+
+function loadRescuedFighterSet(): ReadonlySet<RigCharacterId> {
+  const out = new Set<RigCharacterId>(['orange_tabby']);
+  try {
+    for (const name of loadAdventureSave().unlockedFighters) {
+      const id = resolveRigCharacterId(name);
+      if (id) out.add(id);
+    }
+  } catch {
+    // Ignore storage failures in isolated test harnesses
+  }
+  return out;
+}
+
+function computeVisibleCharRange(
+  scrollX: number,
+  viewW: number,
+  stride: number,
+  total: number,
+  isWide: boolean
+): { start: number; end: number } {
+  const safeStride = Math.max(64, stride);
+  const safeViewW = Math.max(viewW, safeStride * 3);
+  const leftOverscan = isWide ? 160 : safeStride;
+  const rightOverscan = isWide ? 160 : Math.round(safeStride * 1.2);
+  const start = Math.max(0, Math.floor((scrollX - leftOverscan) / safeStride));
+  const end = Math.min(total - 1, Math.floor((scrollX + safeViewW + rightOverscan) / safeStride));
+  return { start, end };
+}
+
+interface StyleStoreCharPillProps {
+  char: CharacterAppearanceDef;
+  loadout: WardrobeLoadout | undefined;
+  isSelected: boolean;
+  isRescued: boolean;
+  isWide: boolean;
+  isMobilePortrait: boolean;
+  mobileTabW: number;
+  isUltraNarrow: boolean;
+  charPortraitSize: number;
+  renderPortrait: boolean;
+  onSelect: (charId: RigCharacterId) => void;
+}
+
+const StyleStoreCharPill: React.FC<StyleStoreCharPillProps> = React.memo(
+  function StyleStoreCharPill({
+    char,
+    loadout,
+    isSelected,
+    isRescued,
+    isWide,
+    isMobilePortrait,
+    mobileTabW,
+    isUltraNarrow,
+    charPortraitSize,
+    renderPortrait,
+    onSelect,
+  }) {
+    const hideUnrescuedIdentity = !isRescued && !isSelected;
+    const charResolved = useMemo(
+      () => (renderPortrait ? resolveLoadoutForRenderer(loadout) : null),
+      [renderPortrait, loadout]
+    );
+    const wornCount = countEquippedCosmetics(loadout);
+    const handlePress = useCallback(() => {
+      onSelect(char.id);
+    }, [char.id, onSelect]);
+
+    return (
+      <TouchableOpacity
+        testID={`style-store-char-${char.id}`}
+        onPress={handlePress}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isSelected }}
+        accessibilityLabel={
+          hideUnrescuedIdentity
+            ? `Unrescued friend (locked in Adventure Mode)${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`
+            : `Switch to ${char.name}${!isRescued ? ' (not yet rescued in Adventure Mode)' : ''}${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`
+        }
+        style={[
+          st.charPill,
+          isWide ? st.charPillWide : st.charPillCompact,
+          isMobilePortrait && { width: mobileTabW, justifyContent: 'center' },
+          !renderPortrait && st.charPillOffscreenFallback,
+          hideUnrescuedIdentity && st.charPillUnrescued,
+          isSelected && st.charPillSelected,
+        ]}
+      >
+        {renderPortrait && (
+          <NineSlicePlate
+            source={isSelected ? NB3_HUB_ASSETS.tabGold : NB3_HUB_ASSETS.tabDark}
+            slice={isSelected ? NB3_HUB_SLICES.tabGold.slice : NB3_HUB_SLICES.tabDark.slice}
+            edgeWidth={isSelected ? NB3_HUB_SLICES.tabGold.edgeWidth : NB3_HUB_SLICES.tabDark.edgeWidth}
+          />
+        )}
+        <View style={st.charPortraitWrap}>
+          <View
+            style={[
+              st.charPortraitRing,
+              {
+                width: charPortraitSize,
+                height: charPortraitSize,
+                borderRadius: charPortraitSize / 2,
+              },
+              hideUnrescuedIdentity && st.charPortraitRingUnrescued,
+              isSelected && st.charPortraitRingSelected,
+            ]}
+          >
+            {renderPortrait && charResolved ? (
+              <SkeletalRigRenderer
+                character={char}
+                equipped={charResolved.equipped}
+                colorOverrides={charResolved.colorOverrides}
+                eyeStyle={charResolved.eyeStyle}
+                silhouette={hideUnrescuedIdentity}
+                size={charPortraitSize}
+                animate={false}
+                lightweight
+                closeup="face"
+              />
+            ) : (
+              <View
+                style={{
+                  width: charPortraitSize,
+                  height: charPortraitSize,
+                  borderRadius: charPortraitSize / 2,
+                  backgroundColor: hideUnrescuedIdentity ? '#6E6050' : char.palette.base,
+                  opacity: 0.72,
+                }}
+              />
+            )}
+          </View>
+          {!isRescued && (
+            <View style={st.charLockIcon} testID={`style-store-char-locked-${char.id}`}>
+              {renderPortrait && <LockedPadlockGlyph size={11} light={!isSelected} />}
+            </View>
+          )}
+        </View>
+        <Text
+          style={[
+            st.charPillName,
+            isWide && st.charPillNameWide,
+            isUltraNarrow && st.charPillNameUltraNarrow,
+            hideUnrescuedIdentity && st.charPillNameUnrescued,
+            isSelected && st.charPillNameSelected,
+          ]}
+          numberOfLines={1}
+        >
+          {hideUnrescuedIdentity
+            ? 'Locked'
+            : char.name.replace('Orange ', '').replace('Emperor ', '')}
+        </Text>
+        {wornCount > 0 && (
+          <View style={st.charWornDot}>
+            <Text style={st.charWornDotText}>{wornCount}</Text>
+          </View>
+        )}
+      </TouchableOpacity>
+    );
+  },
+  (prev, next) =>
+    prev.char === next.char &&
+    prev.isSelected === next.isSelected &&
+    prev.isRescued === next.isRescued &&
+    prev.isWide === next.isWide &&
+    prev.isMobilePortrait === next.isMobilePortrait &&
+    prev.mobileTabW === next.mobileTabW &&
+    prev.isUltraNarrow === next.isUltraNarrow &&
+    prev.charPortraitSize === next.charPortraitSize &&
+    prev.renderPortrait === next.renderPortrait &&
+    prev.onSelect === next.onSelect &&
+    areLoadoutsEqual(prev.loadout, next.loadout)
+);
+
+interface StyleStoreCategoryTabProps {
+  tab: StoreTabMeta;
+  isOn: boolean;
+  hasEquippedInSlot: boolean;
+  tabNewCount: number;
+  isWide: boolean;
+  isMobilePortrait: boolean;
+  mobileTabW: number;
+  isUltraNarrow: boolean;
+  onSelectTab: (tabId: StoreTabId) => void;
+}
+
+const StyleStoreCategoryTab: React.FC<StyleStoreCategoryTabProps> = React.memo(
+  function StyleStoreCategoryTab({
+    tab: t,
+    isOn,
+    hasEquippedInSlot,
+    tabNewCount,
+    isWide,
+    isMobilePortrait,
+    mobileTabW,
+    isUltraNarrow,
+    onSelectTab,
+  }) {
+    const handlePress = useCallback(() => {
+      onSelectTab(t.id);
+    }, [t.id, onSelectTab]);
+
+    return (
+      <TouchableOpacity
+        testID={`style-store-tab-${t.id}`}
+        onPress={handlePress}
+        activeOpacity={0.85}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: isOn }}
+        style={[
+          st.tabBtn,
+          !isWide && st.tabBtnCompact,
+          isMobilePortrait && { width: mobileTabW, justifyContent: 'center' },
+          isUltraNarrow && st.tabBtnUltraNarrow,
+          isOn && st.tabBtnActive,
+        ]}
+      >
+        <NineSlicePlate
+          source={isOn ? NB3_HUB_ASSETS.tabGold : NB3_HUB_ASSETS.tabDark}
+          slice={isOn ? NB3_HUB_SLICES.tabGold.slice : NB3_HUB_SLICES.tabDark.slice}
+          edgeWidth={isOn ? NB3_HUB_SLICES.tabGold.edgeWidth : NB3_HUB_SLICES.tabDark.edgeWidth}
+        />
+        <CraftIcon
+          name={t.craftIcon ?? 'hat'}
+          size={isWide ? 22 : isUltraNarrow ? 15 : 18}
+          sticker={!isOn}
+          stickerBorderPx={0.85}
+        />
+        <Text
+          style={[
+            st.tabBtnText,
+            !isWide && st.tabBtnTextCompact,
+            isUltraNarrow && st.tabBtnTextUltraNarrow,
+            isOn && st.tabBtnTextActive,
+          ]}
+          numberOfLines={1}
+        >
+          {t.label}
+        </Text>
+        {tabNewCount > 0 && (
+          <View style={st.tabNewPill} testID={`style-store-tab-new-${t.id}`}>
+            <Text style={st.tabNewPillText}>{tabNewCount}</Text>
+          </View>
+        )}
+        {hasEquippedInSlot && <View style={st.tabEquippedDot} />}
+      </TouchableOpacity>
+    );
+  }
+);
+
+interface StyleStoreCosmeticCardProps {
+  slot: CosmeticSlot;
+  item: CosmeticItemDef;
+  peelSign: 1 | -1;
+  animatePeel: boolean;
+  unlocked: boolean;
+  isNew: boolean;
+  isEquipped: boolean;
+  activeSwatchId: string | null;
+  activeCharId: RigCharacterId;
+  isWide: boolean;
+  gridCardWidth: DimensionValue;
+  thumbSize: number;
+  onEquip: (slot: CosmeticSlot, item: CosmeticItemDef) => void;
+}
+
+const StyleStoreCosmeticCard: React.FC<StyleStoreCosmeticCardProps> = React.memo(
+  function StyleStoreCosmeticCard({
+    slot,
+    item,
+    peelSign,
+    animatePeel,
+    unlocked,
+    isNew,
+    isEquipped,
+    activeSwatchId,
+    activeCharId,
+    isWide,
+    gridCardWidth,
+    thumbSize,
+    onEquip,
+  }) {
+    const thumbColors = useMemo(
+      () => (isEquipped ? resolveCosmeticColors(item, activeSwatchId) : item.defaultColors),
+      [isEquipped, item, activeSwatchId]
+    );
+    const source = getWardrobeUnlockSource(cosmeticAssetKey(item.id));
+    const shortHint = formatWardrobeUnlockShortHint(source);
+    const handlePress = useCallback(() => {
+      onEquip(slot, item);
+    }, [slot, item, onEquip]);
+
+    return (
+      <StyleStoreStickerCard
+        testID={`style-store-item-${item.id}`}
+        selected={isEquipped}
+        animatePeel={animatePeel}
+        peelSign={peelSign}
+        onPress={handlePress}
+        accessibilityLabel={
+          unlocked
+            ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}`
+            : `${item.name}, locked, ${formatWardrobeUnlockHint(source)}`
+        }
+        style={[
+          st.itemCard,
+          !isWide && st.itemCardCompact,
+          { width: gridCardWidth },
+          isNew && !isEquipped && st.itemCardNew,
+          isEquipped && st.itemCardEquipped,
+          !unlocked && st.itemCardLocked,
+        ]}
+      >
+        <NineSlicePlate
+          source={
+            !unlocked
+              ? NB3_HUB_ASSETS.cardLocked
+              : isEquipped
+                ? NB3_HUB_ASSETS.cardEquipped
+                : NB3_HUB_ASSETS.cardCream
+          }
+          slice={
+            !unlocked
+              ? NB3_HUB_SLICES.cardLocked.slice
+              : isEquipped
+                ? NB3_HUB_SLICES.cardEquipped.slice
+                : NB3_HUB_SLICES.cardCream.slice
+          }
+          edgeWidth={
+            !unlocked
+              ? NB3_HUB_SLICES.cardLocked.edgeWidth
+              : isEquipped
+                ? NB3_HUB_SLICES.cardEquipped.edgeWidth
+                : NB3_HUB_SLICES.cardCream.edgeWidth
+          }
+        />
+        {!unlocked && (
+          <View pointerEvents="none" style={st.lockedCornerPadlock}>
+            <LockedPadlockGlyph size={13} />
+          </View>
+        )}
+        {isNew && (
+          <View style={st.newCornerRibbonWrap} testID={`style-store-new-${item.id}`}>
+            <NewBookmarkRibbon />
+          </View>
+        )}
+        {isEquipped && !isNew && (
+          <EquippedBadgePop style={st.wornCornerCheck}>
+            <CraftIcon name="check-badge" size={18} />
+          </EquippedBadgePop>
+        )}
+        <View style={[!isWide && st.thumbStageCompact, !unlocked && st.lockedThumbWrap]}>
+          <CosmeticThumb
+            item={item}
+            colors={thumbColors}
+            characterId={activeCharId}
+            size={thumbSize}
+          />
+        </View>
+        <View style={st.itemLabelBlock}>
+          <Text
+            style={[st.itemName, !isWide && st.itemNameCompact, !unlocked && st.itemNameLocked]}
+            numberOfLines={1}
+            adjustsFontSizeToFit={!isWide}
+            minimumFontScale={0.76}
+          >
+            {item.name}
+          </Text>
+          {isWide && (
+            <Text style={st.itemTagline} numberOfLines={2}>
+              {unlocked ? item.tagline : formatWardrobeUnlockHint(source)}
+            </Text>
+          )}
+          {!unlocked && (
+            <View style={st.lockedCaptionRow} testID={`style-store-locked-${item.id}`}>
+              <LockedHintLabel hint={shortHint} />
+            </View>
+          )}
+        </View>
+      </StyleStoreStickerCard>
+    );
+  }
+);
+
+interface StyleStoreEyeCardProps {
+  eye: EyeStyleDef;
+  peelSign: 1 | -1;
+  animatePeel: boolean;
+  unlocked: boolean;
+  isNew: boolean;
+  isSelected: boolean;
+  activeCharacter: CharacterAppearanceDef;
+  isWide: boolean;
+  gridCardWidth: DimensionValue;
+  eyeThumbSize: number;
+  onSelectEye: (selection: EyeStyleSelection, eyeDef?: EyeStyleDef) => void;
+}
+
+const StyleStoreEyeCard: React.FC<StyleStoreEyeCardProps> = React.memo(
+  function StyleStoreEyeCard({
+    eye,
+    peelSign,
+    animatePeel,
+    unlocked,
+    isNew,
+    isSelected,
+    activeCharacter,
+    isWide,
+    gridCardWidth,
+    eyeThumbSize,
+    onSelectEye,
+  }) {
+    const source = getWardrobeUnlockSource(eyeAssetKey(eye.id));
+    const shortHint = formatWardrobeUnlockShortHint(source);
+    const handlePress = useCallback(() => {
+      onSelectEye(eye.id, eye);
+    }, [eye, onSelectEye]);
+
+    return (
+      <StyleStoreStickerCard
+        testID={`style-store-eye-${eye.id}`}
+        selected={isSelected}
+        animatePeel={animatePeel}
+        peelSign={peelSign}
+        onPress={handlePress}
+        accessibilityLabel={
+          unlocked
+            ? `${eye.name} eyes${isNew ? ', newly unlocked' : ''}, free${isSelected ? ', equipped' : ''}`
+            : `${eye.name} eyes, locked, ${formatWardrobeUnlockHint(source)}`
+        }
+        style={[
+          st.itemCard,
+          !isWide && st.itemCardCompact,
+          { width: gridCardWidth },
+          isNew && !isSelected && st.itemCardNew,
+          isSelected && st.itemCardEquipped,
+          !unlocked && st.itemCardLocked,
+        ]}
+      >
+        <NineSlicePlate
+          source={
+            !unlocked
+              ? NB3_HUB_ASSETS.cardLocked
+              : isSelected
+                ? NB3_HUB_ASSETS.cardEquipped
+                : NB3_HUB_ASSETS.cardCream
+          }
+          slice={
+            !unlocked
+              ? NB3_HUB_SLICES.cardLocked.slice
+              : isSelected
+                ? NB3_HUB_SLICES.cardEquipped.slice
+                : NB3_HUB_SLICES.cardCream.slice
+          }
+          edgeWidth={
+            !unlocked
+              ? NB3_HUB_SLICES.cardLocked.edgeWidth
+              : isSelected
+                ? NB3_HUB_SLICES.cardEquipped.edgeWidth
+                : NB3_HUB_SLICES.cardCream.edgeWidth
+          }
+        />
+        {!unlocked && (
+          <View pointerEvents="none" style={st.lockedCornerPadlock}>
+            <LockedPadlockGlyph size={13} />
+          </View>
+        )}
+        {isNew && (
+          <View style={st.newCornerRibbonWrap} testID={`style-store-new-eye-${eye.id}`}>
+            <NewBookmarkRibbon />
+          </View>
+        )}
+        {isSelected && !isNew && (
+          <EquippedBadgePop style={st.wornCornerCheck}>
+            <CraftIcon name="check-badge" size={18} />
+          </EquippedBadgePop>
+        )}
+        <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }, !unlocked && st.lockedThumbWrap]}>
+          <View style={st.eyeThumbZoom}>
+            <SkeletalRigRenderer
+              character={activeCharacter}
+              eyeStyle={eye.id}
+              emotion="neutral"
+              size={eyeThumbSize}
+              animate={false}
+              lightweight
+              closeup="face"
+              blinkStageOverride={0}
+            />
+          </View>
+        </View>
+        <Text
+          style={[st.itemName, !isWide && st.itemNameCompact, !unlocked && st.itemNameLocked]}
+          numberOfLines={isWide ? 1 : 2}
+        >
+          {eye.name}
+        </Text>
+        {isWide && (
+          <Text style={st.itemTagline} numberOfLines={2}>
+            {unlocked ? eye.tagline : formatWardrobeUnlockHint(source)}
+          </Text>
+        )}
+        {!unlocked && (
+          <View style={st.lockedCaptionRow} testID={`style-store-locked-eye-${eye.id}`}>
+            <LockedHintLabel hint={shortHint} />
+          </View>
+        )}
+      </StyleStoreStickerCard>
+    );
+  }
+);
+
+interface StyleStoreEmoteCardProps {
+  emote: EmoteDef;
+  unlocked: boolean;
+  isNew: boolean;
+  isPlaying: boolean;
+  isFav: boolean;
+  onPlay: (emote: EmoteDef) => void;
+  onToggleFav: (emote: EmoteDef) => void;
+}
+
+const StyleStoreEmoteCard: React.FC<StyleStoreEmoteCardProps> = React.memo(
+  function StyleStoreEmoteCard({ emote, unlocked, isNew, isPlaying, isFav, onPlay, onToggleFav }) {
+    const source = getWardrobeUnlockSource(emoteAssetKey(emote.id));
+    const shortHint = formatWardrobeUnlockShortHint(source);
+    const handlePlay = useCallback(() => {
+      onPlay(emote);
+    }, [emote, onPlay]);
+    const handleFav = useCallback(() => {
+      onToggleFav(emote);
+    }, [emote, onToggleFav]);
+
+    return (
+      <View
+        style={[
+          st.emoteCard,
+          isNew && !isPlaying && st.itemCardNew,
+          isPlaying && st.emoteCardPlaying,
+          !unlocked && st.itemCardLocked,
+        ]}
+      >
+        <TouchableOpacity
+          testID={`style-store-emote-${emote.id}`}
+          onPress={handlePlay}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={
+            unlocked
+              ? `Play ${emote.name} emote`
+              : `${emote.name} emote, locked, ${formatWardrobeUnlockHint(source)}`
+          }
+          style={st.emoteCardMain}
+        >
+          <View style={[st.emoteIconBox, isPlaying && st.emoteIconBoxPlaying, !unlocked && st.lockedThumbWrap]}>
+            {unlocked ? (
+              <Icon name={emote.icon} size={20} color={INK} noShadow />
+            ) : (
+              <CraftIcon name="lock" size={18} />
+            )}
+          </View>
+          <View style={st.emoteTextCol}>
+            <View style={st.emoteTitleRow}>
+              <Text style={[st.emoteName, !unlocked && st.itemNameLocked]} numberOfLines={1}>
+                {emote.name}
+              </Text>
+              {isNew && (
+                <View style={st.inlineNewPill} testID={`style-store-new-emote-${emote.id}`}>
+                  <Text style={st.inlineNewPillText}>NEW</Text>
+                </View>
+              )}
+              {unlocked && isPlaying && (
+                <View style={st.playingTag}>
+                  <Text style={st.playingTagText}>PLAYING</Text>
+                </View>
+              )}
+              {!unlocked && (
+                <View style={st.lockedCaptionRow} testID={`style-store-locked-emote-${emote.id}`}>
+                  <LockedHintLabel hint={shortHint} />
+                </View>
+              )}
+            </View>
+            <Text style={st.emoteTagline} numberOfLines={2}>
+              {unlocked ? emote.tagline : formatWardrobeUnlockHint(source)}
+            </Text>
+          </View>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID={`style-store-emote-fav-${emote.id}`}
+          onPress={handleFav}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          accessibilityRole="button"
+          accessibilityLabel={isFav ? `Unpin ${emote.name}` : `Pin ${emote.name}`}
+          style={[st.favBtn, isFav && st.favBtnOn, !unlocked && st.lockedThumbWrap]}
+        >
+          {unlocked ? (
+            <CraftIcon name={isFav ? 'star' : 'star-empty'} size={17} />
+          ) : (
+            <CraftIcon name="lock" size={15} />
+          )}
+        </TouchableOpacity>
+      </View>
+    );
+  }
+);
+
+interface StyleStoreEmotionCardProps {
+  meta: EmotionMetaItem;
+  isOn: boolean;
+  isWide: boolean;
+  onSelect: (meta: EmotionMetaItem) => void;
+}
+
+const StyleStoreEmotionCard: React.FC<StyleStoreEmotionCardProps> = React.memo(
+  function StyleStoreEmotionCard({ meta, isOn, isWide, onSelect }) {
+    const handlePress = useCallback(() => {
+      onSelect(meta);
+    }, [meta, onSelect]);
+
+    return (
+      <TouchableOpacity
+        testID={`style-store-emotion-${meta.id}`}
+        onPress={handlePress}
+        activeOpacity={0.85}
+        style={[
+          st.emotionCard,
+          { width: isWide ? '48.5%' : '48%' },
+          isOn && st.emotionCardActive,
+        ]}
+      >
+        {isOn && (
+          <View style={st.wornCornerCheck}>
+            <CraftIcon name="check-badge" size={18} />
+          </View>
+        )}
+        <View style={st.emotionCardTop}>
+          <View style={[st.emotionDot, { backgroundColor: meta.accentColor }]} />
+          <Text style={st.emotionCardName} numberOfLines={1}>
+            {meta.label}
+          </Text>
+        </View>
+        <Text style={st.emotionCardTrigger} numberOfLines={2}>
+          {meta.gameplayTrigger}
+        </Text>
+      </TouchableOpacity>
+    );
+  }
+);
 
 export interface StyleStoreModalProps {
   visible: boolean;
@@ -675,7 +1389,16 @@ export interface StyleStoreModalProps {
   initialCharacter?: RigCharacterId | string;
 }
 
-export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
+/**
+ * Lightweight closed shell: zero hooks, subscriptions, or storage reads when closed.
+ * Mounting `StyleStoreModalInner` fresh on open also eliminates the 13-setState open cascade.
+ */
+export const StyleStoreModal: React.FC<StyleStoreModalProps> = props => {
+  if (!props.visible) return null;
+  return <StyleStoreModalInner {...props} />;
+};
+
+const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
   visible,
   onClose,
   initialCharacter,
@@ -721,18 +1444,33 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const [preferNeutralEyes, setPreferNeutralEyes] = useState(false);
   const [previewBare, setPreviewBare] = useState(false);
   const [stageCaption, setStageCaption] = useState<string>('');
-  const [rescuedFighterIds, setRescuedFighterIds] = useState<ReadonlySet<RigCharacterId>>(() => {
-    const out = new Set<RigCharacterId>(['orange_tabby']);
-    try {
-      for (const name of loadAdventureSave().unlockedFighters) {
-        const id = resolveRigCharacterId(name);
-        if (id) out.add(id);
-      }
-    } catch {
-      // Ignore storage failures in isolated test harnesses
+  const [lastEquippedPeelKey, setLastEquippedPeelKey] = useState<string | null>(null);
+  const [rescuedFighterIds] = useState<ReadonlySet<RigCharacterId>>(loadRescuedFighterSet);
+
+  // Defer below-the-fold catalog cards by 1 animation frame after initial open / tab switch
+  // so Frame 1 paints the visible rows immediately with ~50% fewer SVGs & NineSlicePlates.
+  const initialGridBatch = isWide ? 12 : 8;
+  const [gridHydrated, setGridHydrated] = useState<boolean>(IS_JEST_ENV);
+  useEffect(() => {
+    if (IS_JEST_ENV) return;
+    setGridHydrated(false);
+    let cancelled = false;
+    let rafId = 0;
+    const flush = () => {
+      if (!cancelled) setGridHydrated(true);
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      rafId = requestAnimationFrame(flush);
+    } else {
+      flush();
     }
-    return out;
-  });
+    return () => {
+      cancelled = true;
+      if (rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+    };
+  }, [activeTab]);
 
   // Style-menu-only 2D / 3D playground state (isolated strictly to StyleStoreModal; never persisted to gameplay)
   const [renderMode, setRenderMode] = useState<'2d' | '3d'>('2d');
@@ -743,7 +1481,6 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const [threeDAutoSpin, setThreeDAutoSpin] = useState<boolean>(false);
   const [threeDShowSockets, setThreeDShowSockets] = useState<boolean>(false);
 
-  const wasVisibleRef = useRef(false);
   const reactionSeqRef = useRef(0);
   const tapCountRef = useRef(0);
   const captionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -752,41 +1489,69 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const wideCharContentWRef = useRef(0);
   const wideCharViewWRef = useRef(0);
 
-  // Sync initial character strictly on `visible` false -> true transition so in-modal
-  // character switching NEVER snaps back when `initialCharacter` is passed statically!
-  useEffect(() => {
-    if (!visible) {
-      wasVisibleRef.current = false;
-      return;
-    }
-    if (!wasVisibleRef.current) {
-      wasVisibleRef.current = true;
-      const resolved = resolveRigCharacterId(initialCharacter) ?? storeCharacter ?? 'orange_tabby';
-      setActiveCharId(resolved);
-      setSelectedEmotion(null);
-      setActiveEmote(null);
-      setReaction(null);
-      setPreferNeutralEyes(false);
-      setPreviewBare(false);
-      setRenderMode('2d');
-      setThreeDClip('idle');
-      setThreeDYaw(0);
-      setThreeDPitch(0);
-      setThreeDAutoSpin(false);
-      setThreeDShowSockets(false);
-      setStageCaption('');
-      const rescued = new Set<RigCharacterId>(['orange_tabby']);
-      try {
-        for (const name of loadAdventureSave().unlockedFighters) {
-          const id = resolveRigCharacterId(name);
-          if (id) rescued.add(id);
+  const padTop = Math.max(insets.top, 6);
+  const padBottom = Math.max(insets.bottom, 6);
+  const padLeft = Math.max(insets.left, 8);
+  const padRight = Math.max(insets.right, 8);
+  const availSheetH = Math.max(240, viewportH - padTop - padBottom - (isWide ? 16 : 0));
+  const isMobilePortrait = !isWide && !isCompactLandscape;
+  const mobileContentW = Math.max(272, Math.min(560, viewportW - padLeft - padRight) - 24);
+  const mobileTabW = Math.floor((mobileContentW - 15) / 4);
+  const mobileStageInnerW = Math.max(240, mobileContentW - 19);
+  const mobilePoseChipW = Math.floor((mobileStageInnerW - 20) / 5);
+  const compactHeroW = Math.min(316, Math.max(244, Math.round((viewportW - insets.left - insets.right - 28) * 0.42)));
+
+  const charPillStride = isWide ? 112 : isMobilePortrait ? mobileTabW + 5 : 96;
+  const defaultCharStripViewW = isWide
+    ? Math.max(320, Math.min(1020, viewportW - padLeft - padRight) - 84)
+    : isCompactLandscape
+      ? Math.max(220, compactHeroW - 16)
+      : mobileContentW;
+  const charStripViewWRef = useRef(defaultCharStripViewW);
+  const charStripScrollXRef = useRef(0);
+  const [visibleCharRange, setVisibleCharRange] = useState(() =>
+    computeVisibleCharRange(0, defaultCharStripViewW, charPillStride, CHARACTERS.length, isWide)
+  );
+
+  const updateVisibleCharRange = useCallback(
+    (scrollX: number, viewW: number) => {
+      const next = computeVisibleCharRange(
+        scrollX,
+        viewW,
+        charPillStride,
+        CHARACTERS.length,
+        isWide
+      );
+      setVisibleCharRange(prev =>
+        prev.start === next.start && prev.end === next.end ? prev : next
+      );
+    },
+    [charPillStride, isWide]
+  );
+
+  const handleCharStripLayout = useCallback(
+    (e: { nativeEvent: { layout: { width: number } } }) => {
+      const width = e.nativeEvent.layout.width;
+      if (width > 0) {
+        wideCharViewWRef.current = width;
+        if (Math.abs(width - charStripViewWRef.current) >= 4) {
+          charStripViewWRef.current = width;
+          updateVisibleCharRange(charStripScrollXRef.current, width);
         }
-      } catch {
-        // Ignore storage failures in isolated test harnesses
       }
-      setRescuedFighterIds(rescued);
-    }
-  }, [visible, initialCharacter, storeCharacter]);
+    },
+    [updateVisibleCharRange]
+  );
+
+  const handleCharStripScroll = useCallback(
+    (e: { nativeEvent: { contentOffset: { x: number } } }) => {
+      const x = e.nativeEvent.contentOffset.x;
+      wideCharScrollXRef.current = x;
+      charStripScrollXRef.current = x;
+      updateVisibleCharRange(x, charStripViewWRef.current);
+    },
+    [updateVisibleCharRange]
+  );
 
   // Clean up caption timer
   useEffect(() => {
@@ -957,29 +1722,27 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     });
   }, [activeTab, isCosmeticSlotTab, isCosmeticUnlocked, unseenAssets]);
 
-  const sortedEyeStyles = useMemo(
-    () =>
-      [...EYE_STYLES].sort((a, b) => {
-        const rank = (id: EyeStyleDef['id']) => {
-          if (!isEyeStyleUnlocked(id)) return 2;
-          return unseenAssets.has(eyeAssetKey(id)) ? 0 : 1;
-        };
-        return rank(a.id) - rank(b.id);
-      }),
-    [isEyeStyleUnlocked, unseenAssets]
-  );
+  const sortedEyeStyles = useMemo(() => {
+    if (activeTab !== 'eyes') return EMPTY_EYE_STYLES;
+    return [...EYE_STYLES].sort((a, b) => {
+      const rank = (id: EyeStyleDef['id']) => {
+        if (!isEyeStyleUnlocked(id)) return 2;
+        return unseenAssets.has(eyeAssetKey(id)) ? 0 : 1;
+      };
+      return rank(a.id) - rank(b.id);
+    });
+  }, [activeTab, isEyeStyleUnlocked, unseenAssets]);
 
-  const sortedEmotes = useMemo(
-    () =>
-      [...EMOTES].sort((a, b) => {
-        const rank = (id: string) => {
-          if (!isEmoteUnlocked(id)) return 2;
-          return unseenAssets.has(emoteAssetKey(id)) ? 0 : 1;
-        };
-        return rank(a.id) - rank(b.id);
-      }),
-    [isEmoteUnlocked, unseenAssets]
-  );
+  const sortedEmotes = useMemo(() => {
+    if (activeTab !== 'emotes') return EMPTY_EMOTES;
+    return [...EMOTES].sort((a, b) => {
+      const rank = (id: string) => {
+        if (!isEmoteUnlocked(id)) return 2;
+        return unseenAssets.has(emoteAssetKey(id)) ? 0 : 1;
+      };
+      return rank(a.id) - rank(b.id);
+    });
+  }, [activeTab, isEmoteUnlocked, unseenAssets]);
 
   const unlockedCount = unlockedAssets.size;
 
@@ -997,9 +1760,28 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
   const activeSlotSwatchId = isCosmeticSlotTab ? activeLoadout?.swatches?.[activeTab] ?? null : null;
 
   const filteredEmotions = useMemo(() => {
+    if (activeTab !== 'emotions') return EMPTY_EMOTIONS;
     if (emotionFilter === 'all') return EMOTION_LIST;
     return EMOTION_LIST.filter((e) => e.category === emotionFilter);
-  }, [emotionFilter]);
+  }, [activeTab, emotionFilter]);
+
+  // Ref mirrors keep memoized pill/card callbacks stable across equip/tab/emotion changes.
+  const activeCharIdRef = useRef(activeCharId);
+  activeCharIdRef.current = activeCharId;
+  const activeCharacterRef = useRef(activeCharacter);
+  activeCharacterRef.current = activeCharacter;
+  const activeLoadoutRef = useRef(activeLoadout);
+  activeLoadoutRef.current = activeLoadout;
+  const activeEyeStyleRef = useRef(activeEyeStyle);
+  activeEyeStyleRef.current = activeEyeStyle;
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const renderModeRef = useRef(renderMode);
+  renderModeRef.current = renderMode;
+  const rescuedFighterIdsRef = useRef(rescuedFighterIds);
+  rescuedFighterIdsRef.current = rescuedFighterIds;
+  const selectedEmotionRef = useRef(selectedEmotion);
+  selectedEmotionRef.current = selectedEmotion;
 
   const handleSelectCharacter = useCallback(
     (charId: RigCharacterId) => {
@@ -1010,10 +1792,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setActiveEmote(null);
       setSelectedEmotion(null);
       setPreviewBare(false);
-      if (renderMode === '3d') {
+      if (renderModeRef.current === '3d') {
         setThreeDClip('idle');
       }
-      if (activeTab === 'eyes') {
+      if (activeTabRef.current === 'eyes') {
         setReaction(null);
         setPreferNeutralEyes(true);
       } else {
@@ -1021,25 +1803,29 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         triggerReaction('entrance');
       }
       const target = CHARACTERS_BY_ID[charId];
-      if (renderMode === '3d') {
+      if (renderModeRef.current === '3d') {
         flashCaption(target ? `3D ${target.name}` : '3D Preview');
-      } else if (target && !rescuedFighterIds.has(charId)) {
+      } else if (target && !rescuedFighterIdsRef.current.has(charId)) {
         flashCaption(`Previewing ${target.name} · Rescue in Adventure Mode`);
       } else {
         setStageCaption('');
       }
     },
-    [activeTab, renderMode, rescuedFighterIds, setStoreCharacter, triggerReaction, flashCaption]
+    [setStoreCharacter, triggerReaction, flashCaption]
   );
 
   const handleEquipItem = useCallback(
     (slot: CosmeticSlot, item: CosmeticItemDef | null) => {
+      const charId = activeCharIdRef.current;
+      const curLoadout = activeLoadoutRef.current;
+      const curRenderMode = renderModeRef.current;
       triggerHaptic('light');
       setPreferNeutralEyes(false);
       setPreviewBare(false);
       if (!item) {
         sfx('deselect');
-        equipCosmetic(activeCharId, slot, null);
+        setLastEquippedPeelKey(`${slot}:none`);
+        equipCosmetic(charId, slot, null);
         flashCaption(`Cleared ${slot}`);
         return;
       }
@@ -1049,15 +1835,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         flashCaption(`Locked · ${hint}`);
         return;
       }
-      const alreadyWorn = activeLoadout?.[slot] === item.id;
+      const alreadyWorn = curLoadout?.[slot] === item.id;
       if (alreadyWorn) {
         sfx('deselect');
-        equipCosmetic(activeCharId, slot, null);
+        setLastEquippedPeelKey(`${slot}:none`);
+        equipCosmetic(charId, slot, null);
         flashCaption(`Took off ${item.name}`);
         return;
       }
       sfx('confirm');
-      equipCosmetic(activeCharId, slot, item.id);
+      setLastEquippedPeelKey(`${slot}:${item.id}`);
+      equipCosmetic(charId, slot, item.id);
       pulseStagePop();
       if (item.previewEmotion) {
         setSelectedEmotion(item.previewEmotion);
@@ -1065,43 +1853,47 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         setSelectedEmotion(null);
       }
       triggerReaction(slot === 'eyewear' ? 'cool' : 'powerup');
-      if (renderMode === '3d') {
+      if (curRenderMode === '3d') {
         flashCaption(`Equipped ${item.name} — 3D LIVE!`);
       } else {
         flashCaption(`Equipped ${item.name}`);
       }
     },
-    [activeCharId, activeLoadout, equipCosmetic, isCosmeticUnlocked, pulseStagePop, triggerReaction, renderMode, flashCaption]
+    [equipCosmetic, isCosmeticUnlocked, pulseStagePop, triggerReaction, flashCaption]
   );
 
   const handleSelectSwatch = useCallback(
     (slot: CosmeticSlot, swatchId: string | null, label: string) => {
       sfx('click');
       triggerHaptic('light');
-      setSwatch(activeCharId, slot, swatchId);
+      setSwatch(activeCharIdRef.current, slot, swatchId);
       pulseStagePop();
       flashCaption(`Colorway: ${label}`);
     },
-    [activeCharId, setSwatch, pulseStagePop, flashCaption]
+    [setSwatch, pulseStagePop, flashCaption]
   );
 
   const handleSelectEyeStyle = useCallback(
     (selection: EyeStyleSelection, eyeDef?: EyeStyleDef) => {
+      const charId = activeCharIdRef.current;
+      const charDef = activeCharacterRef.current;
+      const curRenderMode = renderModeRef.current;
       triggerHaptic('light');
       setActiveEmote(null);
       setSelectedEmotion(null);
       setReaction(null);
       setPreferNeutralEyes(true);
-      if (selection === 'default' || activeEyeStyle === selection) {
+      if (selection === 'default' || activeEyeStyleRef.current === selection) {
         sfx(selection === 'default' ? 'click' : 'deselect');
-        setEyeStyle(activeCharId, 'default');
+        setLastEquippedPeelKey('eyes:default');
+        setEyeStyle(charId, 'default');
         pulseStagePop();
-        if (renderMode === '3d') {
-          const defaultEyeLabel = EYE_STYLES_BY_ID[activeCharacter.defaultEyeStyle]?.name ?? 'Signature';
+        if (curRenderMode === '3d') {
+          const defaultEyeLabel = EYE_STYLES_BY_ID[charDef.defaultEyeStyle]?.name ?? 'Signature';
           setThreeDClip('neutral');
           flashCaption(`3D Eyes: ${defaultEyeLabel}`);
         } else {
-          flashCaption(`Signature eyes for ${activeCharacter.name}`);
+          flashCaption(`Signature eyes for ${charDef.name}`);
         }
         return;
       }
@@ -1112,21 +1904,23 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         return;
       }
       sfx('confirm');
-      setEyeStyle(activeCharId, selection);
+      setLastEquippedPeelKey(`eyes:${selection}`);
+      setEyeStyle(charId, selection);
       pulseStagePop();
-      if (renderMode === '3d') {
+      if (curRenderMode === '3d') {
         setThreeDClip('neutral');
         flashCaption(`3D Eyes: ${eyeDef?.name ?? selection}`);
       } else {
         flashCaption(`Eyes: ${eyeDef?.name ?? selection}`);
       }
     },
-    [activeCharId, activeCharacter.defaultEyeStyle, activeCharacter.name, activeEyeStyle, isEyeStyleUnlocked, setEyeStyle, pulseStagePop, renderMode, flashCaption]
+    [isEyeStyleUnlocked, setEyeStyle, pulseStagePop, flashCaption]
   );
 
   const handlePlayEmote = useCallback(
     (emote: EmoteDef) => {
-      if (renderMode !== '3d' && !isEmoteUnlocked(emote.id)) {
+      const curRenderMode = renderModeRef.current;
+      if (curRenderMode !== '3d' && !isEmoteUnlocked(emote.id)) {
         sfx('click');
         const hint = formatWardrobeUnlockHint(getWardrobeUnlockSource(emoteAssetKey(emote.id)));
         flashCaption(`Locked · ${hint}`);
@@ -1141,7 +1935,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
       setSelectedEmotion(null);
       setActiveEmote(emote);
       setEmotePlayId((n) => n + 1);
-      if (renderMode === '3d') {
+      if (curRenderMode === '3d') {
         const clipId: AxolotlClipId = isThreeDEmoteClipId(emote.id) ? emote.id : 'cheer';
         setThreeDClip(clipId);
         flashCaption(`3D Emote: ${emote.name}`);
@@ -1149,17 +1943,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         flashCaption(`Emote: ${emote.name}`);
       }
     },
-    [renderMode, isEmoteUnlocked, markAssetSeen, flashCaption]
+    [isEmoteUnlocked, markAssetSeen, flashCaption]
   );
 
   const handleStopEmote = useCallback(() => {
     sfx('deselect');
     setActiveEmote(null);
-    if (renderMode === '3d') {
+    if (renderModeRef.current === '3d') {
       setThreeDClip('idle');
     }
     flashCaption('Emote stopped');
-  }, [renderMode, flashCaption]);
+  }, [flashCaption]);
 
   const handleToggleFavoriteEmote = useCallback(
     (emote: EmoteDef) => {
@@ -1170,11 +1964,40 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         return;
       }
       sfx('click');
-      const isFav = activeLoadout?.favoriteEmoteId === emote.id;
-      setFavoriteEmote(activeCharId, isFav ? null : emote.id);
+      const isFav = activeLoadoutRef.current?.favoriteEmoteId === emote.id;
+      setFavoriteEmote(activeCharIdRef.current, isFav ? null : emote.id);
       flashCaption(isFav ? `Unpinned ${emote.name}` : `Pinned ${emote.name} as favorite!`);
     },
-    [activeCharId, activeLoadout?.favoriteEmoteId, isEmoteUnlocked, setFavoriteEmote, flashCaption]
+    [isEmoteUnlocked, setFavoriteEmote, flashCaption]
+  );
+
+  const handleSelectTab = useCallback((tabId: StoreTabId) => {
+    sfx('click');
+    setActiveTab(tabId);
+    if (tabId === 'eyes') {
+      setSelectedEmotion(null);
+      setActiveEmote(null);
+      setReaction(null);
+      setPreferNeutralEyes(true);
+    } else {
+      setPreferNeutralEyes(false);
+    }
+  }, []);
+
+  const handleSelectEmotion = useCallback(
+    (meta: EmotionMetaItem) => {
+      sfx('click');
+      setPreferNeutralEyes(false);
+      setActiveEmote(null);
+      const isOn = selectedEmotionRef.current === meta.id;
+      const nextEmotion = isOn ? null : meta.id;
+      setSelectedEmotion(nextEmotion);
+      if (renderModeRef.current === '3d') {
+        setThreeDClip('idle');
+        flashCaption(nextEmotion ? `3D Face: ${meta.label}` : '3D Auto Expression');
+      }
+    },
+    [flashCaption]
   );
 
   const handleHeroTap = useCallback(() => {
@@ -1305,21 +2128,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     flashCaption(`Reset ${activeCharacter.name} to natural look`);
   }, [activeCharId, activeCharacter.name, renderMode, resetCharacter, triggerReaction, flashCaption]);
 
-  if (!visible) return null;
-
-  const padTop = Math.max(insets.top, 6);
-  const padBottom = Math.max(insets.bottom, 6);
-  const padLeft = Math.max(insets.left, 8);
-  const padRight = Math.max(insets.right, 8);
-  const availSheetH = Math.max(240, viewportH - padTop - padBottom - (isWide ? 16 : 0));
-  const isMobilePortrait = !isWide && !isCompactLandscape;
-  const mobileContentW = Math.max(272, Math.min(560, viewportW - padLeft - padRight) - 24);
-  const mobileTabW = Math.floor((mobileContentW - 15) / 4);
-  const mobileStageInnerW = Math.max(240, mobileContentW - 19);
-  const mobilePoseChipW = Math.floor((mobileStageInnerW - 20) / 5);
-
   const heroSize = isWide ? 192 : isCompactLandscape ? 66 : isUltraNarrow ? 64 : 74;
-  const compactHeroW = Math.min(316, Math.max(244, Math.round((viewportW - insets.left - insets.right - 28) * 0.42)));
   const thumbSize =
     activeTab === 'prop'
       ? isWide ? 68 : isUltraNarrow ? 50 : 58
@@ -1380,289 +2189,229 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     </View>
   ) : null;
 
-  const threeDAnimationStrip = (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={st.quickEmotionScroll}
-      contentContainerStyle={st.threeDPoseRow}
-      testID="style-store-3d-anim-bar"
-    >
-      {THREE_D_PRIMARY_POSE_IDS.map((p) => {
-        const isOn = threeDClip === p.id && !selectedEmotion;
-        return (
-          <TouchableOpacity
-            key={p.id}
-            testID={`style-store-3d-clip-${p.id}`}
-            onPress={() => handleSelect3DClip(p.id)}
-            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-            style={[
-              st.threeDPoseChip,
-              isMobilePortrait && { width: mobilePoseChipW },
-              isOn && st.threeDClipChipActive,
-            ]}
-          >
-            <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
-              {p.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-      <TouchableOpacity
-        testID="style-store-3d-spin"
-        onPress={() => {
-          sfx('click');
-          setThreeDAutoSpin((v) => !v);
-        }}
-        hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-        style={[
-          st.threeDPoseChip,
-          isMobilePortrait && { width: mobilePoseChipW },
-          threeDAutoSpin && st.threeDClipChipActive,
-        ]}
+  const threeDAnimationStrip =
+    showQuickEmotionBar && is3DMode ? (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={st.quickEmotionScroll}
+        contentContainerStyle={st.threeDPoseRow}
+        testID="style-store-3d-anim-bar"
       >
-        <Text
-          style={[st.threeDPoseText, threeDAutoSpin && st.threeDPoseTextActive]}
-          numberOfLines={1}
-        >
-          {threeDAutoSpin ? 'Spinning' : 'Spin'}
-        </Text>
-      </TouchableOpacity>
-      {THREE_D_SECONDARY_CLIPS.map((c) => {
-        const isOn = threeDClip === c.id && !selectedEmotion;
-        return (
-          <TouchableOpacity
-            key={c.id}
-            testID={`style-store-3d-clip-${c.id}`}
-            onPress={() => handleSelect3DClip(c.id)}
-            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-            style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
-          >
-            <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
-              {c.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-      {THREE_D_SECONDARY_EMOTES.map((c) => {
-        const isOn = threeDClip === c.id;
-        return (
-          <TouchableOpacity
-            key={c.id}
-            testID={`style-store-3d-clip-${c.id}`}
-            onPress={() => handleSelect3DClip(c.id)}
-            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-            style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
-          >
-            <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
-              {c.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-      {THREE_D_ANGLES.map((ang) => {
-        const isOn = !threeDAutoSpin && threeDYaw === ang.yaw && threeDPitch === 0;
-        return (
-          <TouchableOpacity
-            key={ang.label}
-            testID={`style-store-3d-angle-${ang.yaw}`}
-            onPress={() => {
-              sfx('click');
-              setThreeDAutoSpin(false);
-              setThreeDYaw(ang.yaw);
-              setThreeDPitch(0);
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-            style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
-          >
-            <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
-              {ang.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-      {__DEV__ && (
+        {THREE_D_PRIMARY_POSE_IDS.map((p) => {
+          const isOn = threeDClip === p.id && !selectedEmotion;
+          return (
+            <TouchableOpacity
+              key={p.id}
+              testID={`style-store-3d-clip-${p.id}`}
+              onPress={() => handleSelect3DClip(p.id)}
+              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+              style={[
+                st.threeDPoseChip,
+                isMobilePortrait && { width: mobilePoseChipW },
+                isOn && st.threeDClipChipActive,
+              ]}
+            >
+              <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
+                {p.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
         <TouchableOpacity
-          testID="style-store-3d-sockets"
+          testID="style-store-3d-spin"
           onPress={() => {
             sfx('click');
-            setThreeDShowSockets((v) => !v);
+            setThreeDAutoSpin((v) => !v);
           }}
           hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-          style={[st.threeDPoseChip, threeDShowSockets && st.threeDClipChipActive]}
+          style={[
+            st.threeDPoseChip,
+            isMobilePortrait && { width: mobilePoseChipW },
+            threeDAutoSpin && st.threeDClipChipActive,
+          ]}
         >
           <Text
-            style={[st.threeDPoseText, threeDShowSockets && st.threeDPoseTextActive]}
+            style={[st.threeDPoseText, threeDAutoSpin && st.threeDPoseTextActive]}
             numberOfLines={1}
           >
-            Sockets
+            {threeDAutoSpin ? 'Spinning' : 'Spin'}
           </Text>
         </TouchableOpacity>
-      )}
-    </ScrollView>
-  );
-
-  const quickEmotionChips = (
-    <>
-      <TouchableOpacity
-        testID="style-store-emotion-auto"
-        onPress={() => {
-          sfx('click');
-          setSelectedEmotion(null);
-        }}
-        style={[st.autoEmotionChip, selectedEmotion === null && st.autoEmotionChipActive]}
-      >
-        <Text
-          style={[
-            st.autoEmotionText,
-            selectedEmotion === null && st.autoEmotionTextActive,
-          ]}
-        >
-          Auto
-        </Text>
-      </TouchableOpacity>
-      {equippedCount > 0 && (
-        <TouchableOpacity
-          testID="style-store-bare-toggle"
-          onPress={() => {
-            sfx('click');
-            const next = !previewBare;
-            setPreviewBare(next);
-            flashCaption(next ? 'Bare-face preview (outfit saved)' : 'Showing full outfit');
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={previewBare ? 'Show equipped outfit' : 'Preview bare face'}
-          style={[st.quickEmoChip, previewBare && st.quickEmoChipActive]}
-        >
-          <Text style={[st.quickEmoText, previewBare && st.quickEmoTextActive]}>
-            {previewBare ? 'Show Outfit' : 'Bare Face'}
-          </Text>
-        </TouchableOpacity>
-      )}
-      {QUICK_EMOTION_IDS.map((emoId) => {
-        const meta = EMOTION_META[emoId];
-        const isOn = selectedEmotion === emoId;
-        return (
+        {THREE_D_SECONDARY_CLIPS.map((c) => {
+          const isOn = threeDClip === c.id && !selectedEmotion;
+          return (
+            <TouchableOpacity
+              key={c.id}
+              testID={`style-store-3d-clip-${c.id}`}
+              onPress={() => handleSelect3DClip(c.id)}
+              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+              style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
+            >
+              <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
+                {c.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+        {THREE_D_SECONDARY_EMOTES.map((c) => {
+          const isOn = threeDClip === c.id;
+          return (
+            <TouchableOpacity
+              key={c.id}
+              testID={`style-store-3d-clip-${c.id}`}
+              onPress={() => handleSelect3DClip(c.id)}
+              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+              style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
+            >
+              <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
+                {c.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+        {THREE_D_ANGLES.map((ang) => {
+          const isOn = !threeDAutoSpin && threeDYaw === ang.yaw && threeDPitch === 0;
+          return (
+            <TouchableOpacity
+              key={ang.label}
+              testID={`style-store-3d-angle-${ang.yaw}`}
+              onPress={() => {
+                sfx('click');
+                setThreeDAutoSpin(false);
+                setThreeDYaw(ang.yaw);
+                setThreeDPitch(0);
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+              style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
+            >
+              <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
+                {ang.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+        {__DEV__ && (
           <TouchableOpacity
-            key={emoId}
-            testID={`style-store-quick-emotion-${emoId}`}
+            testID="style-store-3d-sockets"
             onPress={() => {
               sfx('click');
-              setPreferNeutralEyes(false);
-              setActiveEmote(null);
-              setSelectedEmotion(isOn ? null : emoId);
+              setThreeDShowSockets((v) => !v);
             }}
-            style={[st.quickEmoChip, isOn && st.quickEmoChipActive]}
+            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+            style={[st.threeDPoseChip, threeDShowSockets && st.threeDClipChipActive]}
           >
-            <Text style={[st.quickEmoText, isOn && st.quickEmoTextActive]}>
-              {meta.shortLabel}
+            <Text
+              style={[st.threeDPoseText, threeDShowSockets && st.threeDPoseTextActive]}
+              numberOfLines={1}
+            >
+              Sockets
             </Text>
           </TouchableOpacity>
-        );
-      })}
-    </>
-  );
+        )}
+      </ScrollView>
+    ) : null;
 
-  const quickEmotionStrip = isWide ? (
-    <View style={st.quickEmotionWrapGrid} testID="style-store-quick-emotions">
-      {quickEmotionChips}
-    </View>
-  ) : (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={st.quickEmotionScroll}
-      contentContainerStyle={st.quickEmotionRow}
-      testID="style-store-quick-emotions"
-    >
-      {quickEmotionChips}
-    </ScrollView>
-  );
-
-  const characterPills = CHARACTERS.map((char) => {
-    const isSelected = char.id === activeCharId;
-    const isRescued = rescuedFighterIds.has(char.id);
-    const hideUnrescuedIdentity = !isRescued && !isSelected;
-    const charLoadout = loadouts[char.id];
-    const charResolved = resolveLoadoutForRenderer(charLoadout);
-    const wornCount = countEquippedCosmetics(charLoadout);
-    return (
-      <TouchableOpacity
-        key={char.id}
-        testID={`style-store-char-${char.id}`}
-        onPress={() => handleSelectCharacter(char.id)}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityState={{ selected: isSelected }}
-        accessibilityLabel={
-          hideUnrescuedIdentity
-            ? `Unrescued friend (locked in Adventure Mode)${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`
-            : `Switch to ${char.name}${!isRescued ? ' (not yet rescued in Adventure Mode)' : ''}${wornCount > 0 ? `, ${wornCount} cosmetics equipped` : ''}`
-        }
-        style={[
-          st.charPill,
-          isWide ? st.charPillWide : st.charPillCompact,
-          isMobilePortrait && { width: mobileTabW, justifyContent: 'center' },
-          hideUnrescuedIdentity && st.charPillUnrescued,
-          isSelected && st.charPillSelected,
-        ]}
-      >
-        <NineSlicePlate
-          source={isSelected ? NB3_HUB_ASSETS.tabGold : NB3_HUB_ASSETS.tabDark}
-          slice={isSelected ? NB3_HUB_SLICES.tabGold.slice : NB3_HUB_SLICES.tabDark.slice}
-          edgeWidth={isSelected ? NB3_HUB_SLICES.tabGold.edgeWidth : NB3_HUB_SLICES.tabDark.edgeWidth}
-        />
-        <View style={st.charPortraitWrap}>
-          <View
+  const quickEmotionChips =
+    showQuickEmotionBar && !is3DMode ? (
+      <>
+        <TouchableOpacity
+          testID="style-store-emotion-auto"
+          onPress={() => {
+            sfx('click');
+            setSelectedEmotion(null);
+          }}
+          style={[st.autoEmotionChip, selectedEmotion === null && st.autoEmotionChipActive]}
+        >
+          <Text
             style={[
-              st.charPortraitRing,
-              {
-                width: charPortraitSize,
-                height: charPortraitSize,
-                borderRadius: charPortraitSize / 2,
-              },
-              hideUnrescuedIdentity && st.charPortraitRingUnrescued,
-              isSelected && st.charPortraitRingSelected,
+              st.autoEmotionText,
+              selectedEmotion === null && st.autoEmotionTextActive,
             ]}
           >
-            <SkeletalRigRenderer
-              character={char}
-              equipped={charResolved.equipped}
-              colorOverrides={charResolved.colorOverrides}
-              eyeStyle={charResolved.eyeStyle}
-              silhouette={hideUnrescuedIdentity}
-              size={charPortraitSize}
-              animate={false}
-              lightweight
-              closeup="face"
-            />
-          </View>
-          {!isRescued && (
-            <View style={st.charLockIcon} testID={`style-store-char-locked-${char.id}`}>
-              <LockedPadlockGlyph size={11} light={!isSelected} />
-            </View>
-          )}
-        </View>
-        <Text
-          style={[
-            st.charPillName,
-            isWide && st.charPillNameWide,
-            isUltraNarrow && st.charPillNameUltraNarrow,
-            hideUnrescuedIdentity && st.charPillNameUnrescued,
-            isSelected && st.charPillNameSelected,
-          ]}
-          numberOfLines={1}
-        >
-          {hideUnrescuedIdentity
-            ? 'Locked'
-            : char.name.replace('Orange ', '').replace('Emperor ', '')}
-        </Text>
-        {wornCount > 0 && (
-          <View style={st.charWornDot}>
-            <Text style={st.charWornDotText}>{wornCount}</Text>
-          </View>
+            Auto
+          </Text>
+        </TouchableOpacity>
+        {equippedCount > 0 && (
+          <TouchableOpacity
+            testID="style-store-bare-toggle"
+            onPress={() => {
+              sfx('click');
+              const next = !previewBare;
+              setPreviewBare(next);
+              flashCaption(next ? 'Bare-face preview (outfit saved)' : 'Showing full outfit');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={previewBare ? 'Show equipped outfit' : 'Preview bare face'}
+            style={[st.quickEmoChip, previewBare && st.quickEmoChipActive]}
+          >
+            <Text style={[st.quickEmoText, previewBare && st.quickEmoTextActive]}>
+              {previewBare ? 'Show Outfit' : 'Bare Face'}
+            </Text>
+          </TouchableOpacity>
         )}
-      </TouchableOpacity>
+        {QUICK_EMOTION_IDS.map((emoId) => {
+          const meta = EMOTION_META[emoId];
+          const isOn = selectedEmotion === emoId;
+          return (
+            <TouchableOpacity
+              key={emoId}
+              testID={`style-store-quick-emotion-${emoId}`}
+              onPress={() => {
+                sfx('click');
+                setPreferNeutralEyes(false);
+                setActiveEmote(null);
+                setSelectedEmotion(isOn ? null : emoId);
+              }}
+              style={[st.quickEmoChip, isOn && st.quickEmoChipActive]}
+            >
+              <Text style={[st.quickEmoText, isOn && st.quickEmoTextActive]}>
+                {meta.shortLabel}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </>
+    ) : null;
+
+  const quickEmotionStrip =
+    showQuickEmotionBar && !is3DMode ? (
+      isWide ? (
+        <View style={st.quickEmotionWrapGrid} testID="style-store-quick-emotions">
+          {quickEmotionChips}
+        </View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={st.quickEmotionScroll}
+          contentContainerStyle={st.quickEmotionRow}
+          testID="style-store-quick-emotions"
+        >
+          {quickEmotionChips}
+        </ScrollView>
+      )
+    ) : null;
+
+  const characterPills = CHARACTERS.map((char, idx) => {
+    const isSelected = char.id === activeCharId;
+    const inViewportWindow =
+      idx >= visibleCharRange.start && idx <= visibleCharRange.end;
+    return (
+      <StyleStoreCharPill
+        key={char.id}
+        char={char}
+        loadout={loadouts[char.id]}
+        isSelected={isSelected}
+        isRescued={rescuedFighterIds.has(char.id)}
+        isWide={isWide}
+        isMobilePortrait={isMobilePortrait}
+        mobileTabW={mobileTabW}
+        isUltraNarrow={isUltraNarrow}
+        charPortraitSize={charPortraitSize}
+        renderPortrait={inViewportWindow || isSelected}
+        onSelect={handleSelectCharacter}
+      />
     );
   });
 
@@ -1688,6 +2437,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            onLayout={handleCharStripLayout}
+            onScroll={handleCharStripScroll}
+            scrollEventThrottle={32}
             style={st.charRowScroll}
             contentContainerStyle={st.charRow}
             testID="style-store-char-switcher"
@@ -2016,61 +2768,18 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         : t.id !== 'emotes' && t.id !== 'emotions' && Boolean(activeLoadout?.[t.id]);
     const tabNewCount = newCountByTab[t.id] ?? 0;
     return (
-      <TouchableOpacity
+      <StyleStoreCategoryTab
         key={t.id}
-        testID={`style-store-tab-${t.id}`}
-        onPress={() => {
-          sfx('click');
-          setActiveTab(t.id);
-          if (t.id === 'eyes') {
-            setSelectedEmotion(null);
-            setActiveEmote(null);
-            setReaction(null);
-            setPreferNeutralEyes(true);
-          } else {
-            setPreferNeutralEyes(false);
-          }
-        }}
-        activeOpacity={0.85}
-        accessibilityRole="tab"
-        accessibilityState={{ selected: isOn }}
-        style={[
-          st.tabBtn,
-          !isWide && st.tabBtnCompact,
-          isMobilePortrait && { width: mobileTabW, justifyContent: 'center' },
-          isUltraNarrow && st.tabBtnUltraNarrow,
-          isOn && st.tabBtnActive,
-        ]}
-      >
-        <NineSlicePlate
-          source={isOn ? NB3_HUB_ASSETS.tabGold : NB3_HUB_ASSETS.tabDark}
-          slice={isOn ? NB3_HUB_SLICES.tabGold.slice : NB3_HUB_SLICES.tabDark.slice}
-          edgeWidth={isOn ? NB3_HUB_SLICES.tabGold.edgeWidth : NB3_HUB_SLICES.tabDark.edgeWidth}
-        />
-        <CraftIcon
-          name={t.craftIcon ?? 'hat'}
-          size={isWide ? 22 : isUltraNarrow ? 15 : 18}
-          sticker={!isOn}
-          stickerBorderPx={0.85}
-        />
-        <Text
-          style={[
-            st.tabBtnText,
-            !isWide && st.tabBtnTextCompact,
-            isUltraNarrow && st.tabBtnTextUltraNarrow,
-            isOn && st.tabBtnTextActive,
-          ]}
-          numberOfLines={1}
-        >
-          {t.label}
-        </Text>
-        {tabNewCount > 0 && (
-          <View style={st.tabNewPill} testID={`style-store-tab-new-${t.id}`}>
-            <Text style={st.tabNewPillText}>{tabNewCount}</Text>
-          </View>
-        )}
-        {hasEquippedInSlot && <View style={st.tabEquippedDot} />}
-      </TouchableOpacity>
+        tab={t}
+        isOn={isOn}
+        hasEquippedInSlot={hasEquippedInSlot}
+        tabNewCount={tabNewCount}
+        isWide={isWide}
+        isMobilePortrait={isMobilePortrait}
+        mobileTabW={mobileTabW}
+        isUltraNarrow={isUltraNarrow}
+        onSelectTab={handleSelectTab}
+      />
     );
   };
 
@@ -2153,6 +2862,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             <StyleStoreStickerCard
               testID="style-store-item-none"
               selected={!activeLoadout?.[activeTab]}
+              animatePeel={lastEquippedPeelKey === `${activeTab}:none`}
               peelSign={-1}
               onPress={() => handleEquipItem(activeTab, null)}
               accessibilityLabel={`Remove ${activeTab}`}
@@ -2216,103 +2926,27 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             </StyleStoreStickerCard>
 
             {/* Cosmetics for this slot (NEW unlocked first, then unlocked, then locked with earn hints) */}
-            {currentSlotItems.map((item, itemIdx) => {
+            {(gridHydrated ? currentSlotItems : currentSlotItems.slice(0, initialGridBatch)).map((item, itemIdx) => {
               const unlocked = isCosmeticUnlocked(item.id);
               const isNew = unlocked && isAssetNew(cosmeticAssetKey(item.id));
               const isEquipped = unlocked && activeLoadout?.[activeTab] === item.id;
-              const thumbColors = isEquipped
-                ? resolveCosmeticColors(item, activeSlotSwatchId)
-                : item.defaultColors;
-              const source = getWardrobeUnlockSource(cosmeticAssetKey(item.id));
-              const shortHint = formatWardrobeUnlockShortHint(source);
               return (
-                <StyleStoreStickerCard
+                <StyleStoreCosmeticCard
                   key={item.id}
-                  testID={`style-store-item-${item.id}`}
-                  selected={isEquipped}
+                  slot={activeTab}
+                  item={item}
                   peelSign={itemIdx % 2 === 0 ? 1 : -1}
-                  onPress={() => handleEquipItem(activeTab, item)}
-                  accessibilityLabel={
-                    unlocked
-                      ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}`
-                      : `${item.name}, locked, ${formatWardrobeUnlockHint(source)}`
-                  }
-                  style={[
-                    st.itemCard,
-                    !isWide && st.itemCardCompact,
-                    { width: gridCardWidth },
-                    isNew && !isEquipped && st.itemCardNew,
-                    isEquipped && st.itemCardEquipped,
-                    !unlocked && st.itemCardLocked,
-                  ]}
-                >
-                  <NineSlicePlate
-                    source={
-                      !unlocked
-                        ? NB3_HUB_ASSETS.cardLocked
-                        : isEquipped
-                          ? NB3_HUB_ASSETS.cardEquipped
-                          : NB3_HUB_ASSETS.cardCream
-                    }
-                    slice={
-                      !unlocked
-                        ? NB3_HUB_SLICES.cardLocked.slice
-                        : isEquipped
-                          ? NB3_HUB_SLICES.cardEquipped.slice
-                          : NB3_HUB_SLICES.cardCream.slice
-                    }
-                    edgeWidth={
-                      !unlocked
-                        ? NB3_HUB_SLICES.cardLocked.edgeWidth
-                        : isEquipped
-                          ? NB3_HUB_SLICES.cardEquipped.edgeWidth
-                          : NB3_HUB_SLICES.cardCream.edgeWidth
-                    }
-                  />
-                  {!unlocked && (
-                    <View pointerEvents="none" style={st.lockedCornerPadlock}>
-                      <LockedPadlockGlyph size={13} />
-                    </View>
-                  )}
-                  {isNew && (
-                    <View style={st.newCornerRibbonWrap} testID={`style-store-new-${item.id}`}>
-                      <NewBookmarkRibbon />
-                    </View>
-                  )}
-                  {isEquipped && !isNew && (
-                    <EquippedBadgePop style={st.wornCornerCheck}>
-                      <CraftIcon name="check-badge" size={18} />
-                    </EquippedBadgePop>
-                  )}
-                  <View style={[!isWide && st.thumbStageCompact, !unlocked && st.lockedThumbWrap]}>
-                    <CosmeticThumb
-                      item={item}
-                      colors={thumbColors}
-                      characterId={activeCharId}
-                      size={thumbSize}
-                    />
-                  </View>
-                  <View style={st.itemLabelBlock}>
-                    <Text
-                      style={[st.itemName, !isWide && st.itemNameCompact, !unlocked && st.itemNameLocked]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit={!isWide}
-                      minimumFontScale={0.76}
-                    >
-                      {item.name}
-                    </Text>
-                    {isWide && (
-                      <Text style={st.itemTagline} numberOfLines={2}>
-                        {unlocked ? item.tagline : formatWardrobeUnlockHint(source)}
-                      </Text>
-                    )}
-                    {!unlocked && (
-                      <View style={st.lockedCaptionRow} testID={`style-store-locked-${item.id}`}>
-                        <LockedHintLabel hint={shortHint} />
-                      </View>
-                    )}
-                  </View>
-                </StyleStoreStickerCard>
+                  animatePeel={lastEquippedPeelKey === `${activeTab}:${item.id}`}
+                  unlocked={unlocked}
+                  isNew={isNew}
+                  isEquipped={isEquipped}
+                  activeSwatchId={isEquipped ? activeSlotSwatchId : null}
+                  activeCharId={activeCharId}
+                  isWide={isWide}
+                  gridCardWidth={gridCardWidth}
+                  thumbSize={thumbSize}
+                  onEquip={handleEquipItem}
+                />
               );
             })}
           </View>
@@ -2325,6 +2959,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             <StyleStoreStickerCard
               testID="style-store-eye-default"
               selected={activeEyeStyle === 'default'}
+              animatePeel={lastEquippedPeelKey === 'eyes:default'}
               peelSign={-1}
               onPress={() => handleSelectEyeStyle('default')}
               accessibilityLabel={`Default signature eyes (${signatureEyeName}), free`}
@@ -2370,102 +3005,25 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             </StyleStoreStickerCard>
 
             {/* Mashimaro / Mochi Eye Styles (NEW unlocked first, then unlocked, then locked with earn hints) */}
-            {sortedEyeStyles.map((eye, eyeIdx) => {
+            {(gridHydrated ? sortedEyeStyles : sortedEyeStyles.slice(0, initialGridBatch)).map((eye, eyeIdx) => {
               const unlocked = isEyeStyleUnlocked(eye.id);
               const isNew = unlocked && isAssetNew(eyeAssetKey(eye.id));
               const isSelected = unlocked && activeEyeStyle === eye.id;
-              const source = getWardrobeUnlockSource(eyeAssetKey(eye.id));
-              const shortHint = formatWardrobeUnlockShortHint(source);
               return (
-                <StyleStoreStickerCard
+                <StyleStoreEyeCard
                   key={eye.id}
-                  testID={`style-store-eye-${eye.id}`}
-                  selected={isSelected}
+                  eye={eye}
                   peelSign={eyeIdx % 2 === 0 ? 1 : -1}
-                  onPress={() => handleSelectEyeStyle(eye.id, eye)}
-                  accessibilityLabel={
-                    unlocked
-                      ? `${eye.name} eyes${isNew ? ', newly unlocked' : ''}, free${isSelected ? ', equipped' : ''}`
-                      : `${eye.name} eyes, locked, ${formatWardrobeUnlockHint(source)}`
-                  }
-                  style={[
-                    st.itemCard,
-                    !isWide && st.itemCardCompact,
-                    { width: gridCardWidth },
-                    isNew && !isSelected && st.itemCardNew,
-                    isSelected && st.itemCardEquipped,
-                    !unlocked && st.itemCardLocked,
-                  ]}
-                >
-                  <NineSlicePlate
-                    source={
-                      !unlocked
-                        ? NB3_HUB_ASSETS.cardLocked
-                        : isSelected
-                          ? NB3_HUB_ASSETS.cardEquipped
-                          : NB3_HUB_ASSETS.cardCream
-                    }
-                    slice={
-                      !unlocked
-                        ? NB3_HUB_SLICES.cardLocked.slice
-                        : isSelected
-                          ? NB3_HUB_SLICES.cardEquipped.slice
-                          : NB3_HUB_SLICES.cardCream.slice
-                    }
-                    edgeWidth={
-                      !unlocked
-                        ? NB3_HUB_SLICES.cardLocked.edgeWidth
-                        : isSelected
-                          ? NB3_HUB_SLICES.cardEquipped.edgeWidth
-                          : NB3_HUB_SLICES.cardCream.edgeWidth
-                    }
-                  />
-                  {!unlocked && (
-                    <View pointerEvents="none" style={st.lockedCornerPadlock}>
-                      <LockedPadlockGlyph size={13} />
-                    </View>
-                  )}
-                  {isNew && (
-                    <View style={st.newCornerRibbonWrap} testID={`style-store-new-eye-${eye.id}`}>
-                      <NewBookmarkRibbon />
-                    </View>
-                  )}
-                  {isSelected && !isNew && (
-                    <EquippedBadgePop style={st.wornCornerCheck}>
-                      <CraftIcon name="check-badge" size={18} />
-                    </EquippedBadgePop>
-                  )}
-                  <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }, !unlocked && st.lockedThumbWrap]}>
-                    <View style={st.eyeThumbZoom}>
-                      <SkeletalRigRenderer
-                        character={activeCharacter}
-                        eyeStyle={eye.id}
-                        emotion="neutral"
-                        size={eyeThumbSize}
-                        animate={false}
-                        lightweight
-                        closeup="face"
-                        blinkStageOverride={0}
-                      />
-                    </View>
-                  </View>
-                  <Text
-                    style={[st.itemName, !isWide && st.itemNameCompact, !unlocked && st.itemNameLocked]}
-                    numberOfLines={isWide ? 1 : 2}
-                  >
-                    {eye.name}
-                  </Text>
-                  {isWide && (
-                    <Text style={st.itemTagline} numberOfLines={2}>
-                      {unlocked ? eye.tagline : formatWardrobeUnlockHint(source)}
-                    </Text>
-                  )}
-                  {!unlocked && (
-                    <View style={st.lockedCaptionRow} testID={`style-store-locked-eye-${eye.id}`}>
-                      <LockedHintLabel hint={shortHint} />
-                    </View>
-                  )}
-                </StyleStoreStickerCard>
+                  animatePeel={lastEquippedPeelKey === `eyes:${eye.id}`}
+                  unlocked={unlocked}
+                  isNew={isNew}
+                  isSelected={isSelected}
+                  activeCharacter={activeCharacter}
+                  isWide={isWide}
+                  gridCardWidth={gridCardWidth}
+                  eyeThumbSize={eyeThumbSize}
+                  onSelectEye={handleSelectEyeStyle}
+                />
               );
             })}
           </View>
@@ -2478,78 +3036,17 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               const isNew = unlocked && isAssetNew(emoteAssetKey(emote.id));
               const isPlaying = activeEmote?.id === emote.id;
               const isFav = unlocked && activeLoadout?.favoriteEmoteId === emote.id;
-              const source = getWardrobeUnlockSource(emoteAssetKey(emote.id));
-              const shortHint = formatWardrobeUnlockShortHint(source);
               return (
-                <View
+                <StyleStoreEmoteCard
                   key={emote.id}
-                  style={[
-                    st.emoteCard,
-                    isNew && !isPlaying && st.itemCardNew,
-                    isPlaying && st.emoteCardPlaying,
-                    !unlocked && st.itemCardLocked,
-                  ]}
-                >
-                  <TouchableOpacity
-                    testID={`style-store-emote-${emote.id}`}
-                    onPress={() => handlePlayEmote(emote)}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      unlocked
-                        ? `Play ${emote.name} emote`
-                        : `${emote.name} emote, locked, ${formatWardrobeUnlockHint(source)}`
-                    }
-                    style={st.emoteCardMain}
-                  >
-                    <View style={[st.emoteIconBox, isPlaying && st.emoteIconBoxPlaying, !unlocked && st.lockedThumbWrap]}>
-                      {unlocked ? (
-                        <Icon name={emote.icon} size={20} color={INK} noShadow />
-                      ) : (
-                        <CraftIcon name="lock" size={18} />
-                      )}
-                    </View>
-                    <View style={st.emoteTextCol}>
-                      <View style={st.emoteTitleRow}>
-                        <Text style={[st.emoteName, !unlocked && st.itemNameLocked]} numberOfLines={1}>
-                          {emote.name}
-                        </Text>
-                        {isNew && (
-                          <View style={st.inlineNewPill} testID={`style-store-new-emote-${emote.id}`}>
-                            <Text style={st.inlineNewPillText}>NEW</Text>
-                          </View>
-                        )}
-                        {unlocked && isPlaying && (
-                          <View style={st.playingTag}>
-                            <Text style={st.playingTagText}>PLAYING</Text>
-                          </View>
-                        )}
-                        {!unlocked && (
-                          <View style={st.lockedCaptionRow} testID={`style-store-locked-emote-${emote.id}`}>
-                            <LockedHintLabel hint={shortHint} />
-                          </View>
-                        )}
-                      </View>
-                      <Text style={st.emoteTagline} numberOfLines={2}>
-                        {unlocked ? emote.tagline : formatWardrobeUnlockHint(source)}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    testID={`style-store-emote-fav-${emote.id}`}
-                    onPress={() => handleToggleFavoriteEmote(emote)}
-                    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                    accessibilityRole="button"
-                    accessibilityLabel={isFav ? `Unpin ${emote.name}` : `Pin ${emote.name}`}
-                    style={[st.favBtn, isFav && st.favBtnOn, !unlocked && st.lockedThumbWrap]}
-                  >
-                    {unlocked ? (
-                      <CraftIcon name={isFav ? 'star' : 'star-empty'} size={17} />
-                    ) : (
-                      <CraftIcon name="lock" size={15} />
-                    )}
-                  </TouchableOpacity>
-                </View>
+                  emote={emote}
+                  unlocked={unlocked}
+                  isNew={isNew}
+                  isPlaying={isPlaying}
+                  isFav={isFav}
+                  onPlay={handlePlayEmote}
+                  onToggleFav={handleToggleFavoriteEmote}
+                />
               );
             })}
           </View>
@@ -2584,49 +3081,15 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
             </ScrollView>
 
             <View style={st.emotionGrid}>
-              {filteredEmotions.map((meta) => {
-                const isOn = selectedEmotion === meta.id;
-                return (
-                  <TouchableOpacity
-                    key={meta.id}
-                    testID={`style-store-emotion-${meta.id}`}
-                    onPress={() => {
-                      sfx('click');
-                      setPreferNeutralEyes(false);
-                      setActiveEmote(null);
-                      const nextEmotion = isOn ? null : meta.id;
-                      setSelectedEmotion(nextEmotion);
-                      if (renderMode === '3d') {
-                        setThreeDClip('idle');
-                        flashCaption(nextEmotion ? `3D Face: ${meta.label}` : '3D Auto Expression');
-                      }
-                    }}
-                    activeOpacity={0.85}
-                    style={[
-                      st.emotionCard,
-                      { width: isWide ? '48.5%' : '48%' },
-                      isOn && st.emotionCardActive,
-                    ]}
-                  >
-                    {isOn && (
-                      <View style={st.wornCornerCheck}>
-                        <CraftIcon name="check-badge" size={18} />
-                      </View>
-                    )}
-                    <View style={st.emotionCardTop}>
-                      <View
-                        style={[st.emotionDot, { backgroundColor: meta.accentColor }]}
-                      />
-                      <Text style={st.emotionCardName} numberOfLines={1}>
-                        {meta.label}
-                      </Text>
-                    </View>
-                    <Text style={st.emotionCardTrigger} numberOfLines={2}>
-                      {meta.gameplayTrigger}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+              {filteredEmotions.map((meta) => (
+                <StyleStoreEmotionCard
+                  key={meta.id}
+                  meta={meta}
+                  isOn={selectedEmotion === meta.id}
+                  isWide={isWide}
+                  onSelect={handleSelectEmotion}
+                />
+              ))}
             </View>
           </View>
         )}
@@ -2768,6 +3231,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     sfx('click');
                     const nextX = Math.max(0, wideCharScrollXRef.current - 280);
                     wideCharScrollXRef.current = nextX;
+                    charStripScrollXRef.current = nextX;
+                    updateVisibleCharRange(nextX, charStripViewWRef.current);
                     wideCharScrollRef.current?.scrollTo({ x: nextX, animated: !reducedMotion });
                   }}
                   activeOpacity={0.8}
@@ -2782,15 +3247,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 ref={wideCharScrollRef}
                 horizontal
                 showsHorizontalScrollIndicator={Platform.OS === 'web'}
-                onLayout={e => {
-                  wideCharViewWRef.current = e.nativeEvent.layout.width;
-                }}
+                onLayout={handleCharStripLayout}
                 onContentSizeChange={w => {
                   wideCharContentWRef.current = w;
                 }}
-                onScroll={e => {
-                  wideCharScrollXRef.current = e.nativeEvent.contentOffset.x;
-                }}
+                onScroll={handleCharStripScroll}
                 scrollEventThrottle={32}
                 style={st.wideCharScroll}
                 contentContainerStyle={[
@@ -2811,6 +3272,8 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                         ? Math.min(maxScroll, wideCharScrollXRef.current + 280)
                         : wideCharScrollXRef.current + 280;
                     wideCharScrollXRef.current = nextX;
+                    charStripScrollXRef.current = nextX;
+                    updateVisibleCharRange(nextX, charStripViewWRef.current);
                     wideCharScrollRef.current?.scrollTo({ x: nextX, animated: !reducedMotion });
                   }}
                   activeOpacity={0.8}
@@ -3155,6 +3618,14 @@ const st = StyleSheet.create({
   },
   charPillUnrescued: {
     opacity: 0.9,
+  },
+  charPillOffscreenFallback: {
+    backgroundColor: '#554434',
+    borderTopLeftRadius: 9,
+    borderTopRightRadius: 9,
+  },
+  itemCardPressed: {
+    transform: [{ translateY: 1.5 }, { scale: 0.96 }],
   },
   charPortraitWrap: {
     position: 'relative',

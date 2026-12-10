@@ -119,6 +119,8 @@ interface Props {
 }
 
 const ALL_ADVENTURE_LEVELS = MAIN_LEVELS;
+const INITIAL_VISIBLE_ROWS = 4;
+const ROW_BATCH_SIZE = 6;
 
 function resolveSmartInitialView(explicitView?: SocialAudience): SocialAudience {
   if (explicitView) return explicitView;
@@ -146,7 +148,388 @@ function formatCompactWeaponPillLabel(name: string, level: number, totalWeapons:
   return `${name}${lvl}`;
 }
 
-const LeaderboardModal: React.FC<Props> = ({
+function formatMetricValueFor(entry: SocialLeaderboardEntry, metric: SocialMetric): string {
+  if (metric === 'fastest') return formatClearTime(entry.stats.clearMs);
+  if (metric === 'biggest_hit') return entry.stats.biggestHit.toLocaleString('en-US');
+  return `${entry.stats.dpm.toLocaleString('en-US')}`;
+}
+
+interface AdventureLevelStripProps {
+  activeLevelId: string;
+  onSelectLevel: (levelId: string) => void;
+}
+
+const AdventureLevelStrip: React.FC<AdventureLevelStripProps> = React.memo(
+  function AdventureLevelStrip({ activeLevelId, onSelectLevel }) {
+    const orderedLevels = useMemo(() => {
+      const activeIdx = ALL_ADVENTURE_LEVELS.findIndex(l => l.id === activeLevelId);
+      if (activeIdx >= 5) {
+        return [
+          ALL_ADVENTURE_LEVELS[activeIdx],
+          ...ALL_ADVENTURE_LEVELS.filter((_, i) => i !== activeIdx),
+        ];
+      }
+      return ALL_ADVENTURE_LEVELS;
+    }, [activeLevelId]);
+
+    return (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={st.levelStrip}
+        contentContainerStyle={st.levelStripContent}
+      >
+        {orderedLevels.map(lvl => {
+          const selected = activeLevelId === lvl.id;
+          return (
+            <TouchableOpacity
+              key={lvl.id}
+              testID={`scope-level-${lvl.id}`}
+              onPress={() => onSelectLevel(lvl.id)}
+              style={[st.levelChip, selected && st.levelChipOn]}
+              hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+            >
+              <View pointerEvents="none" style={st.pillTexClip}>
+                <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" />
+              </View>
+              <View
+                pointerEvents="none"
+                style={[st.levelChipStitch, selected && st.levelChipStitchOn]}
+              />
+              <Text style={[st.levelChipText, selected && st.levelChipTextOn]}>{lvl.id}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    );
+  },
+);
+
+interface LeaderboardEntryRowProps {
+  entry: SocialLeaderboardEntry;
+  metric: SocialMetric;
+  disambiguateName: boolean;
+  isNarrow: boolean;
+  compactWeapons: boolean;
+  hasWatchHandler: boolean;
+  canCopyBuild: boolean;
+  hasChallengeHandler: boolean;
+  isLoadingReplay: boolean;
+  onOpenUsername: () => void;
+  onInspectWeapon: (weapon: Weapon, level: number, evoId?: string) => void;
+  onWatchEntry: (entry: SocialLeaderboardEntry) => void;
+  onCopyBuild: (entry: SocialLeaderboardEntry) => void;
+  onChallengeEntry: (entry: SocialLeaderboardEntry) => void;
+  onModerateEntry: (entry: SocialLeaderboardEntry) => void;
+}
+
+const LeaderboardEntryRow: React.FC<LeaderboardEntryRowProps> = React.memo(
+  function LeaderboardEntryRow({
+    entry,
+    metric,
+    disambiguateName,
+    isNarrow,
+    compactWeapons,
+    hasWatchHandler,
+    canCopyBuild,
+    hasChallengeHandler,
+    isLoadingReplay,
+    onOpenUsername,
+    onInspectWeapon,
+    onWatchEntry,
+    onCopyBuild,
+    onChallengeEntry,
+    onModerateEntry,
+  }) {
+    const safeName = safeDisplayNameForViewer(entry.displayName);
+    const displayNameLabel = formatDisambiguatedName(safeName, entry.friendCode, disambiguateName);
+    const clampedStars =
+      entry.mode === 'adventure'
+        ? Math.max(0, Math.min(3, Math.round(entry.stats.stars || 0)))
+        : 0;
+    const frozenWardrobe = useMemo(
+      () => resolveFrozenWardrobe(entry.appearance),
+      [entry.appearance],
+    );
+    const podiumStyle = podiumStyleForRank(entry.rank);
+    const weapons = entry.build?.weapons ?? [];
+    const shownWeapons = compactWeapons ? weapons.slice(0, 3) : weapons;
+    const skillCount = entry.build?.skillNodes?.length ?? 0;
+    const secondaryStat =
+      metric === 'fastest'
+        ? `${entry.stats.dpm.toLocaleString('en-US')} DPM`
+        : entry.stats.victory
+          ? formatClearTime(entry.stats.clearMs)
+          : `${entry.stats.biggestHit.toLocaleString('en-US')} hit`;
+
+    return (
+      <View
+        testID={`leaderboard-row-${entry.rank}`}
+        style={[
+          st.entryCard,
+          entry.rank === 1 && st.entryCardFirst,
+          entry.isSelf && st.entryCardSelf,
+        ]}
+      >
+        <NineSlicePlate
+          source={entry.isSelf ? NB3_HUB_ASSETS.cardEquipped : NB3_HUB_ASSETS.cardCream}
+          slice={entry.isSelf ? NB3_HUB_SLICES.cardEquipped.slice : NB3_HUB_SLICES.cardCream.slice}
+          edgeWidth={entry.isSelf ? NB3_HUB_SLICES.cardEquipped.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
+        />
+        <View style={st.entryTop}>
+          {/* Nano Banana 3 Gold/Silver/Bronze Craft Podium Rank Plaques */}
+          {entry.rank <= 3 ? (
+            <View style={[st.nb3MedalWrap, entry.rank === 1 && st.nb3MedalWrapFirst]}>
+              <Image
+                source={
+                  entry.rank === 1
+                    ? NB3_HUB_ASSETS.lbMedal1
+                    : entry.rank === 2
+                      ? NB3_HUB_ASSETS.lbMedal2
+                      : NB3_HUB_ASSETS.lbMedal3
+                }
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={st.fullImg}
+              />
+              <Text style={[st.rankText, st.nb3MedalText, entry.rank === 1 && st.nb3MedalTextFirst]}>
+                #{entry.rank}
+              </Text>
+            </View>
+          ) : (
+            <View style={[st.rankBadge, podiumStyle]}>
+              <View pointerEvents="none" style={st.rankBadgeStitch} />
+              <Text style={st.rankText}>#{entry.rank}</Text>
+            </View>
+          )}
+
+          {/* Frozen Run Appearance Die-Cut Sticker Avatar (never leaks viewer cosmetics!) */}
+          <FighterAvatar
+            character={entry.fighter as CharacterName}
+            size={34}
+            animate={false}
+            lightweight
+            closeup="face"
+            showStandeeBase={false}
+            loadoutOverride={frozenWardrobe}
+          />
+
+          {/* Player Username + Dedicated YOU Pill + Unclipped Secondary Stats */}
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <View style={st.entryNameRow}>
+              <Text style={st.entryName} numberOfLines={1}>
+                {displayNameLabel}
+              </Text>
+              {entry.isSelf && (
+                <View style={st.youPill} testID="leaderboard-self-badge">
+                  <Text style={st.youPillText}>YOU</Text>
+                </View>
+              )}
+              {entry.isSelf && (
+                <TouchableOpacity
+                  testID="leaderboard-self-edit-name"
+                  onPress={onOpenUsername}
+                  hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                  style={st.inlineEditBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit your username"
+                >
+                  <CraftIcon name="pencil" size={11} />
+                </TouchableOpacity>
+              )}
+            </View>
+            <View style={st.entrySubRow}>
+              {clampedStars > 0 && (
+                <View style={st.starsRow} accessibilityLabel={`${clampedStars} stars`}>
+                  {Array.from({ length: clampedStars }).map((_, starIdx) => (
+                    <CraftIcon key={starIdx} name="star" size={12} />
+                  ))}
+                </View>
+              )}
+              <Text style={st.entrySub} numberOfLines={1}>
+                {entry.fighter}
+              </Text>
+              <Text style={st.entrySubTime}>
+                {`·\u00A0${secondaryStat.replace(/ /g, '\u00A0')}`}
+              </Text>
+            </View>
+          </View>
+
+          {/* Primary Metric Readout */}
+          <View style={st.scoreBox}>
+            <Text style={st.scoreVal}>{formatMetricValueFor(entry, metric)}</Text>
+            <Text style={st.scoreUnit}>{SOCIAL_METRIC_LABELS[metric].short}</Text>
+          </View>
+        </View>
+
+        {/* Player Build Strip — crisp single-row stitched weapon pills with NB3 die-cut weapon stickers */}
+        {weapons.length > 0 && (
+          <ScrollView
+            horizontal
+            nestedScrollEnabled
+            showsHorizontalScrollIndicator={false}
+            style={st.buildStripScroll}
+            contentContainerStyle={st.buildStrip}
+          >
+            {shownWeapons.map((bw, idx) => {
+              const weapon = getArmoryWeapon(bw.id);
+              if (!weapon) return null;
+              return (
+                <TouchableOpacity
+                  key={`${bw.id}-${idx}`}
+                  style={[st.weaponBadge, bw.evolutionId && st.weaponBadgeEvo]}
+                  onPress={() => onInspectWeapon(weapon, bw.level, bw.evolutionId)}
+                  hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Inspect ${weapon.name}`}
+                >
+                  <View pointerEvents="none" style={st.weaponBadgeStitch} />
+                  <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={20} />
+                  <Text style={st.weaponBadgeText} numberOfLines={1}>
+                    {formatCompactWeaponPillLabel(weapon.name, bw.level, weapons.length)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+            {!compactWeapons && skillCount > 0 && (
+              <View style={st.skillCountPill}>
+                <CraftIcon name="star" size={11} />
+                <Text style={st.skillCountText}>{skillCount} skills</Text>
+              </View>
+            )}
+          </ScrollView>
+        )}
+
+        {/* Unified 1-Tap Actions: crisp stitched construction-paper badges with cel-shaded CraftIcons */}
+        <View style={st.entryActions}>
+          {hasWatchHandler && (
+            <TouchableOpacity
+              testID={`leaderboard-watch-${entry.rank}`}
+              disabled={!entry.hasRecording || isLoadingReplay}
+              onPress={() => onWatchEntry(entry)}
+              style={[
+                st.rowBtn,
+                isNarrow && st.rowBtnNarrow,
+                st.rowBtnWatch,
+                entry.hasRecording && st.rowBtnTeal,
+                (!entry.hasRecording || isLoadingReplay) && st.rowBtnDisabled,
+              ]}
+              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Watch ${safeName}'s replay and highlight clip`}
+            >
+              <NineSlicePlate
+                source={entry.hasRecording ? NB3_HUB_ASSETS.pillTeal : NB3_HUB_ASSETS.cardCream}
+                slice={entry.hasRecording ? NB3_HUB_SLICES.pillTeal.slice : NB3_HUB_SLICES.cardCream.slice}
+                edgeWidth={entry.hasRecording ? NB3_HUB_SLICES.pillTeal.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
+              />
+              {!isNarrow && <CraftIcon name="eye" size={13} />}
+              <Text
+                style={[
+                  st.rowBtnText,
+                  isNarrow && st.rowBtnTextNarrow,
+                  entry.hasRecording && st.rowBtnTextLight,
+                ]}
+                numberOfLines={1}
+              >
+                {isLoadingReplay ? 'Loading…' : 'Watch'}
+              </Text>
+            </TouchableOpacity>
+          )}
+          {entry.mode === 'adventure' && canCopyBuild && (
+            <TouchableOpacity
+              testID={`leaderboard-copy-${entry.rank}`}
+              onPress={() => onCopyBuild(entry)}
+              style={[st.rowBtn, isNarrow && st.rowBtnNarrow, st.rowBtnCopy]}
+              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Copy ${safeName}'s build`}
+            >
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.cardCream}
+                slice={NB3_HUB_SLICES.cardCream.slice}
+                edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+              />
+              {!isNarrow && <CraftIcon name="copy" size={13} />}
+              <Text style={[st.rowBtnText, isNarrow && st.rowBtnTextNarrow]} numberOfLines={1}>Copy Build</Text>
+            </TouchableOpacity>
+          )}
+          {hasChallengeHandler && !entry.isSelf && (
+            <TouchableOpacity
+              testID={`leaderboard-challenge-${entry.rank}`}
+              onPress={() => onChallengeEntry(entry)}
+              style={[st.rowBtn, isNarrow && st.rowBtnNarrow, st.rowBtnChallenge, st.rowBtnGold]}
+              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Challenge ${safeName}`}
+            >
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.pillGold}
+                slice={NB3_HUB_SLICES.pillGold.slice}
+                edgeWidth={NB3_HUB_SLICES.pillGold.edgeWidth}
+              />
+              {!isNarrow && <CraftIcon name="swords" size={13} />}
+              <Text style={[st.rowBtnText, isNarrow && st.rowBtnTextNarrow]} numberOfLines={1}>Challenge</Text>
+            </TouchableOpacity>
+          )}
+          {!entry.isSelf && (
+            <TouchableOpacity
+              testID={`leaderboard-moderate-${entry.rank}`}
+              onPress={() => onModerateEntry(entry)}
+              style={st.moderateBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Hide or report ${safeName}`}
+            >
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.cardCream}
+                slice={NB3_HUB_SLICES.cardCream.slice}
+                edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+              />
+              <CraftIcon name="warning-tri" size={13} />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+    );
+  },
+);
+
+type ModalMotionResult = ReturnType<typeof useModalMotion>;
+
+interface InnerProps extends Props {
+  rendered: boolean;
+  closing: boolean;
+  backdropStyle: ModalMotionResult['backdropStyle'];
+  panelStyle: ModalMotionResult['panelStyle'];
+  contentStyle: ModalMotionResult['contentStyle'];
+}
+
+/**
+ * Lightweight closed shell: zero hooks, subscriptions, or storage reads while closed.
+ * Only mounts `LeaderboardModalInner` while open or playing its exit transition.
+ */
+const LeaderboardModal: React.FC<Props> = props => {
+  const motion = useModalMotion(props.visible, { travelY: 26 });
+  if (!motion.rendered) return null;
+  return (
+    <LeaderboardModalInner
+      {...props}
+      rendered={motion.rendered}
+      closing={motion.closing}
+      backdropStyle={motion.backdropStyle}
+      panelStyle={motion.panelStyle}
+      contentStyle={motion.contentStyle}
+    />
+  );
+};
+
+const LeaderboardModalInner: React.FC<InnerProps> = ({
   visible,
   initialScope,
   initialView,
@@ -159,6 +542,11 @@ const LeaderboardModal: React.FC<Props> = ({
   onClose,
   serverBaseUrl,
   testID = 'leaderboard-modal',
+  rendered,
+  closing,
+  backdropStyle,
+  panelStyle,
+  contentStyle,
 }) => {
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
@@ -167,6 +555,7 @@ const LeaderboardModal: React.FC<Props> = ({
     Math.min(688, Math.floor((winH - insets.top - insets.bottom - 20) * 0.88) - 18),
   );
   const isNarrow = winW < 360;
+  const compactWeapons = winW < 500;
   const headerTitleMaxW = isNarrow
     ? Math.max(122, winW - 172)
     : Math.max(116, Math.min(220, winW - 210));
@@ -182,6 +571,7 @@ const LeaderboardModal: React.FC<Props> = ({
   const [metric, setMetric] = useState<SocialMetric>(initialMetric);
   const [friends, setFriends] = useState<SocialFriendEntry[]>(() => SocialProfileStorage.loadFriends());
   const [entries, setEntries] = useState<SocialLeaderboardEntry[]>([]);
+  const [visibleRowLimit, setVisibleRowLimit] = useState<number>(INITIAL_VISIBLE_ROWS);
   const [selfEntry, setSelfEntry] = useState<SocialLeaderboardEntry | null>(null);
   const [friendCount, setFriendCount] = useState<number>(friends.length);
   const [loading, setLoading] = useState(false);
@@ -199,6 +589,9 @@ const LeaderboardModal: React.FC<Props> = ({
   const [moderationTarget, setModerationTarget] = useState<SocialLeaderboardEntry | null>(null);
   const loadReqIdRef = useRef(0);
   const lastLoadedQueryKeyRef = useRef<string | null>(null);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const prevOpenPropsRef = useRef({ initialScope, initialView, initialMetric });
 
   useEffect(() => BlockedSocialPlayersStorage.subscribe(setBlockedPlayers), []);
 
@@ -210,7 +603,21 @@ const LeaderboardModal: React.FC<Props> = ({
   const collidingNames = useMemo(() => findCollidingDisplayNames(visibleEntries), [visibleEntries]);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      // Cancel any in-flight leaderboard fetch immediately when closing so late
+      // responses never mount rows mid-exit transition.
+      loadReqIdRef.current += 1;
+      return;
+    }
+    const prev = prevOpenPropsRef.current;
+    if (
+      prev.initialScope === initialScope &&
+      prev.initialView === initialView &&
+      prev.initialMetric === initialMetric
+    ) {
+      return;
+    }
+    prevOpenPropsRef.current = { initialScope, initialView, initialMetric };
     if (initialScope) setScope(initialScope);
     setView(resolveSmartInitialView(initialView));
     setMetric(initialMetric);
@@ -242,11 +649,12 @@ const LeaderboardModal: React.FC<Props> = ({
       lastLoadedQueryKeyRef.current = queryKey;
       setEntries([]);
       setSelfEntry(null);
+      setVisibleRowLimit(INITIAL_VISIBLE_ROWS);
     }
     setLoading(true);
     setErrorText(null);
     const res = await fetchSocialLeaderboard({ scope, metric, view, limit: 30 }, { serverBaseUrl });
-    if (reqId !== loadReqIdRef.current) return;
+    if (reqId !== loadReqIdRef.current || !visibleRef.current) return;
     setLoading(false);
     if (!res.ok) {
       setErrorText(res.error);
@@ -488,14 +896,79 @@ const LeaderboardModal: React.FC<Props> = ({
     };
   }, [scopeMode, activeAdventureLevelId, activeAdventureLevel, activeFoeName, scope, todayUtc]);
 
-  const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, { travelY: 26 });
-  if (!rendered) return null;
+  const handleSelectAdventureLevel = useCallback((levelId: string) => {
+    sfx('click');
+    setScope(adventureLeaderboardScope(levelId));
+  }, []);
 
-  const formatMetricValue = (entry: SocialLeaderboardEntry) => {
-    if (metric === 'fastest') return formatClearTime(entry.stats.clearMs);
-    if (metric === 'biggest_hit') return entry.stats.biggestHit.toLocaleString('en-US');
-    return `${entry.stats.dpm.toLocaleString('en-US')}`;
-  };
+  const handleOpenUsername = useCallback(() => {
+    sfx('click');
+    setUsernameModalOpen(true);
+  }, []);
+
+  const handleInspectWeapon = useCallback((weapon: Weapon, level: number, evoId?: string) => {
+    sfx('click');
+    setInspectedWeapon({ weapon, level, evoId });
+  }, []);
+
+  const handleChallengeRow = useCallback(
+    (entry: SocialLeaderboardEntry) => {
+      if (!onChallengeEntry) return;
+      sfx('confirm');
+      onChallengeEntry(entry);
+    },
+    [onChallengeEntry],
+  );
+
+  const handleModerateRow = useCallback((entry: SocialLeaderboardEntry) => {
+    sfx('click');
+    setModerationTarget(entry);
+  }, []);
+
+  const displayedEntries = useMemo(
+    () => resolvedVisibleEntries.slice(0, visibleRowLimit),
+    [resolvedVisibleEntries, visibleRowLimit],
+  );
+  const remainingRowCount = Math.max(0, resolvedVisibleEntries.length - displayedEntries.length);
+
+  const handleLoadMoreRows = useCallback(() => {
+    setVisibleRowLimit(prev =>
+      prev >= resolvedVisibleEntries.length ? prev : prev + ROW_BATCH_SIZE,
+    );
+  }, [resolvedVisibleEntries.length]);
+
+  const handleListScroll = useCallback(
+    (e: {
+      nativeEvent: {
+        contentOffset: { y: number };
+        layoutMeasurement: { height: number };
+        contentSize: { height: number };
+      };
+    }) => {
+      if (remainingRowCount <= 0) return;
+      const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+      if (contentOffset.y + layoutMeasurement.height >= contentSize.height - 340) {
+        setVisibleRowLimit(prev =>
+          prev >= resolvedVisibleEntries.length ? prev : prev + ROW_BATCH_SIZE,
+        );
+      }
+    },
+    [remainingRowCount, resolvedVisibleEntries.length],
+  );
+
+  const visibleSelfRow = useMemo(
+    () => resolvedVisibleEntries.find(e => e.isSelf) ?? null,
+    [resolvedVisibleEntries],
+  );
+  const footerSelfEntry = resolvedSelfEntry ?? visibleSelfRow;
+  const selfVisibleInList = useMemo(
+    () => displayedEntries.some(e => e.isSelf),
+    [displayedEntries],
+  );
+  const footerSelfWardrobe = useMemo(
+    () => (footerSelfEntry ? resolveFrozenWardrobe(footerSelfEntry.appearance) : undefined),
+    [footerSelfEntry],
+  );
 
   const selfFighter = (profile?.fighter ?? adventureSave?.selectedFighter ?? 'Orange Tabby') as CharacterName;
   const hasCustomName = Boolean(profile?.hasCustomName);
@@ -653,6 +1126,7 @@ const LeaderboardModal: React.FC<Props> = ({
                       character={selfFighter}
                       size={32}
                       animate={false}
+                      lightweight
                       closeup="face"
                       showStandeeBase={false}
                     />
@@ -702,6 +1176,7 @@ const LeaderboardModal: React.FC<Props> = ({
                       character={selfFighter}
                       size={34}
                       animate={false}
+                      lightweight
                       closeup="face"
                       showStandeeBase={false}
                     />
@@ -820,6 +1295,7 @@ const LeaderboardModal: React.FC<Props> = ({
                           size={28}
                           framed
                           animate={false}
+                          lightweight
                           closeup="face"
                           loadoutOverride={f.wardrobe ?? EMPTY_FROZEN_WARDROBE}
                         />
@@ -932,47 +1408,10 @@ const LeaderboardModal: React.FC<Props> = ({
 
                 {/* Quick Adventure Level Picker Strip (pins active level first if beyond 1-5) */}
                 {scopeMode === 'adventure' && (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    style={st.levelStrip}
-                    contentContainerStyle={st.levelStripContent}
-                  >
-                    {(() => {
-                      const activeIdx = ALL_ADVENTURE_LEVELS.findIndex(l => l.id === activeAdventureLevelId);
-                      const ordered =
-                        activeIdx >= 5
-                          ? [
-                              ALL_ADVENTURE_LEVELS[activeIdx],
-                              ...ALL_ADVENTURE_LEVELS.filter((_, i) => i !== activeIdx),
-                            ]
-                          : ALL_ADVENTURE_LEVELS;
-                      return ordered.map(lvl => {
-                        const selected = activeAdventureLevelId === lvl.id;
-                        return (
-                          <TouchableOpacity
-                            key={lvl.id}
-                            testID={`scope-level-${lvl.id}`}
-                            onPress={() => {
-                              sfx('click');
-                              setScope(adventureLeaderboardScope(lvl.id));
-                            }}
-                            style={[st.levelChip, selected && st.levelChipOn]}
-                            hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
-                          >
-                            <View pointerEvents="none" style={st.pillTexClip}>
-                              <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" />
-                            </View>
-                            <View
-                              pointerEvents="none"
-                              style={[st.levelChipStitch, selected && st.levelChipStitchOn]}
-                            />
-                            <Text style={[st.levelChipText, selected && st.levelChipTextOn]}>{lvl.id}</Text>
-                          </TouchableOpacity>
-                        );
-                      });
-                    })()}
-                  </ScrollView>
+                  <AdventureLevelStrip
+                    activeLevelId={activeAdventureLevelId}
+                    onSelectLevel={handleSelectAdventureLevel}
+                  />
                 )}
               </>
             )}
@@ -1050,7 +1489,12 @@ const LeaderboardModal: React.FC<Props> = ({
             </View>
 
             {/* Leaderboard Body */}
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={st.listContent}>
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={st.listContent}
+              onScroll={handleListScroll}
+              scrollEventThrottle={32}
+            >
               {loading && resolvedVisibleEntries.length === 0 ? (
                 <View style={st.centerState}>
                   <ActivityIndicator size="small" color={INK} />
@@ -1121,337 +1565,101 @@ const LeaderboardModal: React.FC<Props> = ({
                   </Text>
                 </View>
               ) : (
-                resolvedVisibleEntries.map(entry => {
-                  const safeName = safeDisplayNameForViewer(entry.displayName);
-                  const displayNameLabel = formatDisambiguatedName(
-                    safeName,
-                    entry.friendCode,
-                    collidingNames.has(safeName.toLowerCase()),
-                  );
-                  const clampedStars =
-                    entry.mode === 'adventure'
-                      ? Math.max(0, Math.min(3, Math.round(entry.stats.stars || 0)))
-                      : 0;
-                  const frozenWardrobe = resolveFrozenWardrobe(entry.appearance);
-                  const podiumStyle = podiumStyleForRank(entry.rank);
-                  const weapons = entry.build?.weapons ?? [];
-                  const skillCount = entry.build?.skillNodes?.length ?? 0;
-                  const secondaryStat =
-                    metric === 'fastest'
-                      ? `${entry.stats.dpm.toLocaleString('en-US')} DPM`
-                      : entry.stats.victory
-                        ? formatClearTime(entry.stats.clearMs)
-                        : `${entry.stats.biggestHit.toLocaleString('en-US')} hit`;
-
-                  return (
-                    <View
-                      key={`${entry.replayId}-${entry.rank}`}
-                      testID={`leaderboard-row-${entry.rank}`}
-                      style={[
-                        st.entryCard,
-                        entry.rank === 1 && st.entryCardFirst,
-                        entry.isSelf && st.entryCardSelf,
-                      ]}
+                <>
+                  {displayedEntries.map(entry => {
+                    const safeName = safeDisplayNameForViewer(entry.displayName);
+                    return (
+                      <LeaderboardEntryRow
+                        key={`${entry.replayId}-${entry.rank}`}
+                        entry={entry}
+                        metric={metric}
+                        disambiguateName={collidingNames.has(safeName.toLowerCase())}
+                        isNarrow={isNarrow}
+                        compactWeapons={compactWeapons}
+                        hasWatchHandler={Boolean(onWatchReplay)}
+                        canCopyBuild={Boolean(adventureSave)}
+                        hasChallengeHandler={Boolean(onChallengeEntry)}
+                        isLoadingReplay={loadingReplayId === entry.replayId}
+                        onOpenUsername={handleOpenUsername}
+                        onInspectWeapon={handleInspectWeapon}
+                        onWatchEntry={handleWatchEntry}
+                        onCopyBuild={handleCopyBuild}
+                        onChallengeEntry={handleChallengeRow}
+                        onModerateEntry={handleModerateRow}
+                      />
+                    );
+                  })}
+                  {remainingRowCount > 0 && (
+                    <TouchableOpacity
+                      testID="leaderboard-load-more"
+                      onPress={handleLoadMoreRows}
+                      activeOpacity={0.85}
+                      style={st.loadMoreBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Show ${Math.min(ROW_BATCH_SIZE, remainingRowCount)} more scores`}
                     >
                       <NineSlicePlate
-                        source={entry.isSelf ? NB3_HUB_ASSETS.cardEquipped : NB3_HUB_ASSETS.cardCream}
-                        slice={entry.isSelf ? NB3_HUB_SLICES.cardEquipped.slice : NB3_HUB_SLICES.cardCream.slice}
-                        edgeWidth={entry.isSelf ? NB3_HUB_SLICES.cardEquipped.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
+                        source={NB3_HUB_ASSETS.cardCream}
+                        slice={NB3_HUB_SLICES.cardCream.slice}
+                        edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
                       />
-                      <View style={st.entryTop}>
-                        {/* Nano Banana 3 Gold/Silver/Bronze Craft Podium Rank Plaques */}
-                        {entry.rank <= 3 ? (
-                          <View style={[st.nb3MedalWrap, entry.rank === 1 && st.nb3MedalWrapFirst]}>
-                            <Image
-                              source={
-                                entry.rank === 1
-                                  ? NB3_HUB_ASSETS.lbMedal1
-                                  : entry.rank === 2
-                                    ? NB3_HUB_ASSETS.lbMedal2
-                                    : NB3_HUB_ASSETS.lbMedal3
-                              }
-                              resizeMode="contain"
-                              accessibilityIgnoresInvertColors
-                              style={st.fullImg}
-                            />
-                            <Text style={[st.rankText, st.nb3MedalText, entry.rank === 1 && st.nb3MedalTextFirst]}>
-                              #{entry.rank}
-                            </Text>
-                          </View>
-                        ) : (
-                          <View style={[st.rankBadge, podiumStyle]}>
-                            <View pointerEvents="none" style={st.rankBadgeStitch} />
-                            <Text style={st.rankText}>#{entry.rank}</Text>
-                          </View>
-                        )}
-
-                        {/* Frozen Run Appearance Die-Cut Sticker Avatar (never leaks viewer cosmetics!) */}
-                        <FighterAvatar
-                          character={entry.fighter as CharacterName}
-                          size={34}
-                          animate={false}
-                          closeup="face"
-                          showStandeeBase={false}
-                          loadoutOverride={frozenWardrobe}
-                        />
-
-                        {/* Player Username + Dedicated YOU Pill + Unclipped Secondary Stats */}
-                        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                          <View style={st.entryNameRow}>
-                            <Text style={st.entryName} numberOfLines={1}>
-                              {displayNameLabel}
-                            </Text>
-                            {entry.isSelf && (
-                              <View style={st.youPill} testID="leaderboard-self-badge">
-                                <Text style={st.youPillText}>YOU</Text>
-                              </View>
-                            )}
-                            {entry.isSelf && (
-                              <TouchableOpacity
-                                testID="leaderboard-self-edit-name"
-                                onPress={() => {
-                                  sfx('click');
-                                  setUsernameModalOpen(true);
-                                }}
-                                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-                                style={st.inlineEditBtn}
-                                accessibilityRole="button"
-                                accessibilityLabel="Edit your username"
-                              >
-                                <CraftIcon name="pencil" size={11} />
-                              </TouchableOpacity>
-                            )}
-                          </View>
-                          <View style={st.entrySubRow}>
-                            {clampedStars > 0 && (
-                              <View style={st.starsRow} accessibilityLabel={`${clampedStars} stars`}>
-                                {Array.from({ length: clampedStars }).map((_, starIdx) => (
-                                  <CraftIcon key={starIdx} name="star" size={12} />
-                                ))}
-                              </View>
-                            )}
-                            <Text style={st.entrySub} numberOfLines={1}>
-                              {entry.fighter}
-                            </Text>
-                            <Text style={st.entrySubTime}>
-                              {`·\u00A0${secondaryStat.replace(/ /g, '\u00A0')}`}
-                            </Text>
-                          </View>
-                        </View>
-
-                        {/* Primary Metric Readout */}
-                        <View style={st.scoreBox}>
-                          <Text style={st.scoreVal}>{formatMetricValue(entry)}</Text>
-                          <Text style={st.scoreUnit}>{SOCIAL_METRIC_LABELS[metric].short}</Text>
-                        </View>
-                      </View>
-
-                      {/* Player Build Strip — crisp single-row stitched weapon pills with NB3 die-cut weapon stickers */}
-                      {weapons.length > 0 && (
-                        <ScrollView
-                          horizontal
-                          nestedScrollEnabled
-                          showsHorizontalScrollIndicator={false}
-                          style={st.buildStripScroll}
-                          contentContainerStyle={st.buildStrip}
-                        >
-                          {(winW < 500 ? weapons.slice(0, 3) : weapons).map((bw, idx) => {
-                            const weapon = getArmoryWeapon(bw.id);
-                            if (!weapon) return null;
-                            return (
-                              <TouchableOpacity
-                                key={`${bw.id}-${idx}`}
-                                style={[st.weaponBadge, bw.evolutionId && st.weaponBadgeEvo]}
-                                onPress={() => {
-                                  sfx('click');
-                                  setInspectedWeapon({ weapon, level: bw.level, evoId: bw.evolutionId });
-                                }}
-                                hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
-                                activeOpacity={0.8}
-                                accessibilityRole="button"
-                                accessibilityLabel={`Inspect ${weapon.name}`}
-                              >
-                                <View pointerEvents="none" style={st.weaponBadgeStitch} />
-                                <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={20} />
-                                <Text style={st.weaponBadgeText} numberOfLines={1}>
-                                  {formatCompactWeaponPillLabel(weapon.name, bw.level, weapons.length)}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                          {winW >= 500 && skillCount > 0 && (
-                            <View style={st.skillCountPill}>
-                              <CraftIcon name="star" size={11} />
-                              <Text style={st.skillCountText}>{skillCount} skills</Text>
-                            </View>
-                          )}
-                        </ScrollView>
-                      )}
-
-                      {/* Unified 1-Tap Actions: crisp stitched construction-paper badges with cel-shaded CraftIcons */}
-                      <View style={st.entryActions}>
-                        {onWatchReplay && (
-                          <TouchableOpacity
-                            testID={`leaderboard-watch-${entry.rank}`}
-                            disabled={!entry.hasRecording || loadingReplayId === entry.replayId}
-                            onPress={() => handleWatchEntry(entry)}
-                            style={[
-                              st.rowBtn,
-                              isNarrow && st.rowBtnNarrow,
-                              st.rowBtnWatch,
-                              entry.hasRecording && st.rowBtnTeal,
-                              (!entry.hasRecording || loadingReplayId === entry.replayId) && st.rowBtnDisabled,
-                            ]}
-                            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Watch ${safeName}'s replay and highlight clip`}
-                          >
-                            <NineSlicePlate
-                              source={entry.hasRecording ? NB3_HUB_ASSETS.pillTeal : NB3_HUB_ASSETS.cardCream}
-                              slice={entry.hasRecording ? NB3_HUB_SLICES.pillTeal.slice : NB3_HUB_SLICES.cardCream.slice}
-                              edgeWidth={entry.hasRecording ? NB3_HUB_SLICES.pillTeal.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
-                            />
-                            {!isNarrow && <CraftIcon name="eye" size={13} />}
-                            <Text
-                              style={[
-                                st.rowBtnText,
-                                isNarrow && st.rowBtnTextNarrow,
-                                entry.hasRecording && st.rowBtnTextLight,
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {loadingReplayId === entry.replayId ? 'Loading…' : 'Watch'}
-                            </Text>
-                          </TouchableOpacity>
-                        )}
-                        {entry.mode === 'adventure' && adventureSave && (
-                          <TouchableOpacity
-                            testID={`leaderboard-copy-${entry.rank}`}
-                            onPress={() => handleCopyBuild(entry)}
-                            style={[st.rowBtn, isNarrow && st.rowBtnNarrow, st.rowBtnCopy]}
-                            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Copy ${safeName}'s build`}
-                          >
-                            <NineSlicePlate
-                              source={NB3_HUB_ASSETS.cardCream}
-                              slice={NB3_HUB_SLICES.cardCream.slice}
-                              edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
-                            />
-                            {!isNarrow && <CraftIcon name="copy" size={13} />}
-                            <Text style={[st.rowBtnText, isNarrow && st.rowBtnTextNarrow]} numberOfLines={1}>Copy Build</Text>
-                          </TouchableOpacity>
-                        )}
-                        {onChallengeEntry && !entry.isSelf && (
-                          <TouchableOpacity
-                            testID={`leaderboard-challenge-${entry.rank}`}
-                            onPress={() => {
-                              sfx('confirm');
-                              onChallengeEntry(entry);
-                            }}
-                            style={[st.rowBtn, isNarrow && st.rowBtnNarrow, st.rowBtnChallenge, st.rowBtnGold]}
-                            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Challenge ${safeName}`}
-                          >
-                            <NineSlicePlate
-                              source={NB3_HUB_ASSETS.pillGold}
-                              slice={NB3_HUB_SLICES.pillGold.slice}
-                              edgeWidth={NB3_HUB_SLICES.pillGold.edgeWidth}
-                            />
-                            {!isNarrow && <CraftIcon name="swords" size={13} />}
-                            <Text style={[st.rowBtnText, isNarrow && st.rowBtnTextNarrow]} numberOfLines={1}>Challenge</Text>
-                          </TouchableOpacity>
-                        )}
-                        {!entry.isSelf && (
-                          <TouchableOpacity
-                            testID={`leaderboard-moderate-${entry.rank}`}
-                            onPress={() => {
-                              sfx('click');
-                              setModerationTarget(entry);
-                            }}
-                            style={st.moderateBtn}
-                            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                            activeOpacity={0.85}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Hide or report ${safeName}`}
-                          >
-                            <NineSlicePlate
-                              source={NB3_HUB_ASSETS.cardCream}
-                              slice={NB3_HUB_SLICES.cardCream.slice}
-                              edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
-                            />
-                            <CraftIcon name="warning-tri" size={13} />
-                          </TouchableOpacity>
-                        )}
-                      </View>
-                    </View>
-                  );
-                })
+                      <Text style={st.loadMoreText}>
+                        {`Show more (${Math.min(ROW_BATCH_SIZE, remainingRowCount)} of ${remainingRowCount} more)`}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </>
               )}
             </ScrollView>
 
             {/* Sticky Espresso-Charcoal NB3 4-Brass-Rivet Self-Rank Footer Bar */}
-            {(() => {
-              const visibleSelfRow = resolvedVisibleEntries.find(e => e.isSelf) ?? null;
-              const footerSelfEntry = resolvedSelfEntry ?? visibleSelfRow;
-              const selfVisibleInList = Boolean(visibleSelfRow);
-              if (!footerSelfEntry && !profile) return null;
-              return (
-                <View style={st.selfBar} testID="leaderboard-self-bar">
-                  <NineSlicePlate
-                    source={NB3_HUB_ASSETS.lbFooterRiveted}
-                    slice={NB3_HUB_SLICES.lbFooterRiveted.slice}
-                    edgeWidth={NB3_HUB_SLICES.lbFooterRiveted.edgeWidth}
-                  />
-                  <FighterAvatar
-                    character={(footerSelfEntry?.fighter ?? selfFighter) as CharacterName}
-                    size={30}
-                    animate={false}
-                    closeup="face"
-                    showStandeeBase={false}
-                    loadoutOverride={
-                      footerSelfEntry ? resolveFrozenWardrobe(footerSelfEntry.appearance) : undefined
-                    }
-                  />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.selfBarName} numberOfLines={1}>
-                      {footerSelfEntry
-                        ? `#${footerSelfEntry.rank} · ${safeDisplayNameForViewer(footerSelfEntry.displayName)}`
-                        : selfNameSafe}
-                    </Text>
-                    <Text style={st.selfBarEyebrow} numberOfLines={1}>
-                      {footerSelfEntry
-                        ? `${formatMetricValue(footerSelfEntry)} ${SOCIAL_METRIC_LABELS[metric].short}`
-                        : 'Unranked yet'}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    testID={selfVisibleInList ? 'leaderboard-self-bar-edit-name' : 'leaderboard-self-edit-name'}
-                    onPress={() => {
-                      sfx('click');
-                      setUsernameModalOpen(true);
-                    }}
-                    style={st.selfBarEditBtn}
-                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                    accessibilityLabel="Edit your username"
-                  >
-                    <NineSlicePlate
-                      source={NB3_HUB_ASSETS.pillGold}
-                      slice={NB3_HUB_SLICES.pillGold.slice}
-                      edgeWidth={NB3_HUB_SLICES.pillGold.edgeWidth}
-                    />
-                    <CraftIcon name="tag" size={13} />
-                    <Text style={st.selfBarEditText}>Edit Name</Text>
-                  </TouchableOpacity>
+            {(footerSelfEntry || profile) && (
+              <View style={st.selfBar} testID="leaderboard-self-bar">
+                <NineSlicePlate
+                  source={NB3_HUB_ASSETS.lbFooterRiveted}
+                  slice={NB3_HUB_SLICES.lbFooterRiveted.slice}
+                  edgeWidth={NB3_HUB_SLICES.lbFooterRiveted.edgeWidth}
+                />
+                <FighterAvatar
+                  character={(footerSelfEntry?.fighter ?? selfFighter) as CharacterName}
+                  size={30}
+                  animate={false}
+                  lightweight
+                  closeup="face"
+                  showStandeeBase={false}
+                  loadoutOverride={footerSelfWardrobe}
+                />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={st.selfBarName} numberOfLines={1}>
+                    {footerSelfEntry
+                      ? `#${footerSelfEntry.rank} · ${safeDisplayNameForViewer(footerSelfEntry.displayName)}`
+                      : selfNameSafe}
+                  </Text>
+                  <Text style={st.selfBarEyebrow} numberOfLines={1}>
+                    {footerSelfEntry
+                      ? `${formatMetricValueFor(footerSelfEntry, metric)} ${SOCIAL_METRIC_LABELS[metric].short}`
+                      : 'Unranked yet'}
+                  </Text>
                 </View>
-              );
-            })()}
+                <TouchableOpacity
+                  testID={selfVisibleInList ? 'leaderboard-self-bar-edit-name' : 'leaderboard-self-edit-name'}
+                  onPress={handleOpenUsername}
+                  style={st.selfBarEditBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit your username"
+                >
+                  <NineSlicePlate
+                    source={NB3_HUB_ASSETS.pillGold}
+                    slice={NB3_HUB_SLICES.pillGold.slice}
+                    edgeWidth={NB3_HUB_SLICES.pillGold.edgeWidth}
+                  />
+                  <CraftIcon name="tag" size={13} />
+                  <Text style={st.selfBarEditText}>Edit Name</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </Animated.View>
           </CorrugatedFrame>
         </Animated.View>
@@ -2790,6 +2998,23 @@ const st = StyleSheet.create({
     fontFamily: BODY_FONT,
     fontSize: 11.5,
     color: '#57534E',
+  },
+  loadMoreBtn: {
+    position: 'relative',
+    alignSelf: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    marginTop: 4,
+    marginBottom: 8,
+    minHeight: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadMoreText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 12,
+    fontWeight: '900',
+    color: INK,
   },
 });
 

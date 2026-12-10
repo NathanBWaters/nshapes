@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
   PanResponder,
   Pressable,
@@ -55,7 +55,7 @@ const snapToStep = (val: number, min: number, max: number, step: number): number
  * Stitched kraft pill slider with concentric layered paper-circle thumb,
  * stitched `-` / `+` round paper buttons, and tabular cream value badge.
  */
-export const PaperSlider: React.FC<PaperSliderProps> = ({
+export const PaperSlider: React.FC<PaperSliderProps> = memo(function PaperSlider({
   value,
   onChange,
   min = 0,
@@ -69,7 +69,7 @@ export const PaperSlider: React.FC<PaperSliderProps> = ({
   accessibilityLabel,
   style,
   testID,
-}) => {
+}) {
   const [trackWidth, setTrackWidth] = useState(140);
   const trackWidthRef = useRef(140);
   const onChangeRef = useRef(onChange);
@@ -234,7 +234,7 @@ export const PaperSlider: React.FC<PaperSliderProps> = ({
       )}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   row: {

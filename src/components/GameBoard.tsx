@@ -845,18 +845,12 @@ const GameBoard: React.FC<GameBoardProps> = ({
                   conn => conn.positionA === boardIndex || conn.positionB === boardIndex
                 );
 
-                const cardWithState =
-                  Boolean(card.selected) === isSelected && Boolean(card.isHint) === isHint
-                    ? card
-                    : {
-                        ...card,
-                        selected: isSelected,
-                        isHint: isHint,
-                      };
+                const isMissed = missedCardIds.includes(card.id);
+                const isGraceSaved = card.id === graceCardId;
 
                 return (
                   <View
-                    key={`${rowIndex}-${colIndex}-${card.id}`}
+                    key={`${rowIndex}-${colIndex}`}
                     ref={slotRef?.(boardIndex)}
                     collapsable={false}
                     onLayout={onSlotLayout}
@@ -864,51 +858,27 @@ const GameBoard: React.FC<GameBoardProps> = ({
                     testID={`card-slot-${rowIndex}-${colIndex}`}
                     style={[styles.cardWrapper, isDimmed && { opacity: dimmedOpacity }]}
                   >
-                    {/* Show reward instead of card when revealing */}
-                    {reward ? (
-                      quietRewards ? (
-                        // The stage throws a copy of this card at the foe; the card itself steps out from under it
-                        <View testID="card-slot-emptied" style={styles.emptiedSlot}>
-                          <CardLeaving graceSaved={card.id === graceCardId} effects={effects}>
-                            <Card
-                              card={cardWithState}
-                              onClick={stableHandleCardClick}
-                              disabled
-                              isPaused
-                              bounty={bounty}
-                              effects={effects}
-                              spaciousSingle={spaciousSingleBoard}
-                            />
-                          </CardLeaving>
-                        </View>
-                      ) : (
-                        <RewardReveal reward={reward} />
-                      )
-                    ) : (
-                      <CardMotion
-                        selected={isSelected}
-                        pointedOut={isHint}
-                        dealDelayMs={dealDelays.get(card.id) ?? 0}
-                        missed={missedCardIds.includes(card.id)}
-                        graceSaved={card.id === graceCardId}
-                        effects={effects}
-                      >
-                        <Card
-                          card={cardWithState}
-                          onClick={stableHandleCardClick}
-                          disabled={isMatched || !isPlayerTurn}
-                          onBurnComplete={handleCardBurnComplete}
-                          isPaused={isPaused}
-                          isConnected={isConnected}
-                          bounty={bounty}
-                          effects={effects}
-                          allowLockedCurseMatch={allowLockedCurseMatch}
-                          hideSelectionCheck={missedCardIds.includes(card.id)}
-                          selectionOrder={selectionOrder}
-                          spaciousSingle={spaciousSingleBoard}
-                        />
-                      </CardMotion>
-                    )}
+                    <BoardSlotContent
+                      card={card}
+                      isSelected={isSelected}
+                      selectionOrder={selectionOrder}
+                      isMatched={isMatched}
+                      isHint={isHint}
+                      isMissed={isMissed}
+                      isGraceSaved={isGraceSaved}
+                      isConnected={isConnected}
+                      reward={reward}
+                      quietRewards={quietRewards}
+                      dealDelayMs={dealDelays.get(card.id) ?? 0}
+                      isPlayerTurn={isPlayerTurn}
+                      isPaused={isPaused}
+                      bounty={bounty}
+                      effects={effects}
+                      allowLockedCurseMatch={allowLockedCurseMatch}
+                      spaciousSingle={spaciousSingleBoard}
+                      onClick={stableHandleCardClick}
+                      onBurnComplete={handleCardBurnComplete}
+                    />
                   </View>
                 );
               })}
@@ -923,6 +893,102 @@ const GameBoard: React.FC<GameBoardProps> = ({
     </View>
   );
 };
+
+interface BoardSlotContentProps {
+  card: CardType;
+  isSelected: boolean;
+  selectionOrder?: number;
+  isMatched: boolean;
+  isHint: boolean;
+  isMissed: boolean;
+  isGraceSaved: boolean;
+  isConnected: boolean;
+  reward?: CardReward;
+  quietRewards: boolean;
+  dealDelayMs: number;
+  isPlayerTurn: boolean;
+  isPaused: boolean;
+  bounty?: BountyState | null;
+  effects: boolean;
+  allowLockedCurseMatch: boolean;
+  spaciousSingle: boolean;
+  onClick: (card: CardType) => void;
+  onBurnComplete: (card: CardType) => void;
+}
+
+/** Memoized per-slot body so tapping 1 card re-renders ONLY that 1 CardMotion + Card (0 renders on the other 11–17!). */
+const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlotContent({
+  card,
+  isSelected,
+  selectionOrder,
+  isMatched,
+  isHint,
+  isMissed,
+  isGraceSaved,
+  isConnected,
+  reward,
+  quietRewards,
+  dealDelayMs,
+  isPlayerTurn,
+  isPaused,
+  bounty,
+  effects,
+  allowLockedCurseMatch,
+  spaciousSingle,
+  onClick,
+  onBurnComplete,
+}) {
+  if (reward) {
+    if (quietRewards) {
+      return (
+        <View key={card.id} testID="card-slot-emptied" style={styles.emptiedSlot}>
+          <CardLeaving graceSaved={isGraceSaved} effects={effects}>
+            <Card
+              card={card}
+              selected={isSelected}
+              isHint={isHint}
+              onClick={onClick}
+              disabled
+              isPaused
+              bounty={bounty}
+              effects={effects}
+              spaciousSingle={spaciousSingle}
+            />
+          </CardLeaving>
+        </View>
+      );
+    }
+    return <RewardReveal key={card.id} reward={reward} />;
+  }
+  return (
+    <CardMotion
+      key={card.id}
+      selected={isSelected}
+      pointedOut={isHint}
+      dealDelayMs={dealDelayMs}
+      missed={isMissed}
+      graceSaved={isGraceSaved}
+      effects={effects}
+    >
+      <Card
+        card={card}
+        selected={isSelected}
+        isHint={isHint}
+        onClick={onClick}
+        disabled={isMatched || !isPlayerTurn}
+        onBurnComplete={onBurnComplete}
+        isPaused={isPaused}
+        isConnected={isConnected}
+        bounty={bounty}
+        effects={effects}
+        allowLockedCurseMatch={allowLockedCurseMatch}
+        hideSelectionCheck={isMissed}
+        selectionOrder={selectionOrder}
+        spaciousSingle={spaciousSingle}
+      />
+    </CardMotion>
+  );
+});
 
 const styles = StyleSheet.create({
   container: {

@@ -98,24 +98,24 @@ export const NB3_SLICES: Readonly<{
 }> = {
   // Right inset preserves the two gold 4-point sparkles cleanly; left inset preserves bottom-left corner sparkle
   homeCardSummit: {
-    slice: { top: 46, right: 86, bottom: 52, left: 74 },
+    slice: { top: 44, right: 81, bottom: 49, left: 70 },
     edgeWidth: { top: 18, right: 34, bottom: 20, left: 28 },
   },
   homeCardFreeplay: {
-    slice: { top: 44, right: 56, bottom: 48, left: 56 },
+    slice: { top: 39, right: 50, bottom: 43, left: 50 },
     edgeWidth: { top: 16, right: 20, bottom: 18, left: 20 },
   },
   homePillRoguelike: {
-    slice: { top: 28, right: 32, bottom: 30, left: 32 },
+    slice: { top: 18, right: 20, bottom: 19, left: 20 },
     edgeWidth: { top: 7, right: 9, bottom: 8, left: 9 },
   },
   mapPlayBtnGold: {
-    slice: { top: 40, right: 54, bottom: 46, left: 54 },
+    slice: { top: 32, right: 42, bottom: 36, left: 42 },
     edgeWidth: { top: 13, right: 17, bottom: 15, left: 17 },
   },
   // Left inset preserves the folded speech pointer; right inset preserves both translucent washi tape strips
   mapCoachNote: {
-    slice: { top: 48, right: 86, bottom: 52, left: 52 },
+    slice: { top: 39, right: 70, bottom: 42, left: 42 },
     edgeWidth: { top: 16, right: 28, bottom: 17, left: 17 },
   },
 };

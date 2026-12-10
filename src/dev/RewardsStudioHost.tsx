@@ -11,10 +11,9 @@
  */
 import React, { useSyncExternalStore } from 'react';
 import { MotionModal } from '@/components/MotionModal';
-import {
-  RewardsSummitStudioView,
-  type RewardsStudioInitialQuery,
-} from './RewardsSummitStudioView';
+import { LazyModalBoundary } from '@/utils/lazySplit';
+import { LazyRewardsSummitStudioView } from '@/utils/lazyRegistry';
+import type { RewardsStudioInitialQuery } from './RewardsSummitStudioView';
 
 type StudioListener = () => void;
 
@@ -91,11 +90,13 @@ export const RewardsStudioHost: React.FC = () => {
       onRequestClose={closeRewardsStudio}
       testID="rewards-studio-host-modal"
     >
-      <RewardsSummitStudioView
-        key={sessionId}
-        initialQuery={initialQuery}
-        onClose={closeRewardsStudio}
-      />
+      <LazyModalBoundary>
+        <LazyRewardsSummitStudioView
+          key={sessionId}
+          initialQuery={initialQuery}
+          onClose={closeRewardsStudio}
+        />
+      </LazyModalBoundary>
     </MotionModal>
   );
 };

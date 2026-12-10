@@ -19,6 +19,17 @@ import { SettingsSheet } from '@/components/SettingsSheet';
 import { SongSwitcherPill } from '@/components/SongSwitcherPill';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import {
+  LazyModalBoundary,
+  LazyScreenBoundary,
+  prefetchOnIdle,
+} from '@/utils/lazySplit';
+import {
+  LazyCamp,
+  LazyFieldGuide,
+  LazyStoryEndingModal,
+  LazyUnlockReveal,
+} from '@/utils/lazyRegistry';
 import { MS } from '@/utils/motion';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
 import { band, music, setMusicEnabled, setSfxOverride, sfx } from '@/audio';
@@ -76,12 +87,9 @@ import LevelPreview from './components/LevelPreview';
 import MechanicIntro from './components/MechanicIntro';
 import AdventureRun, { type RecordedDefeat } from './components/AdventureRun';
 import LevelResults from './components/LevelResults';
-import UnlockReveal, { groupUnlockSteps } from './components/UnlockReveal';
-import Camp, { type CampTab } from './components/Camp';
-import FieldGuide from './components/FieldGuide';
+import type { CampTab } from './components/Camp';
 import FriendRescueModal from './components/FriendRescueModal';
 import StoryIntro from './components/StoryIntro';
-import StoryEndingModal from './components/StoryEndingModal';
 import { starsLandedMs } from './components/ui';
 import { useSpotlightOptional } from '@/spotlight';
 import { submitSocialRun } from '@/social/client';
@@ -96,6 +104,31 @@ import {
   type SocialMetric,
   type SubmitRunResponse,
 } from '@/social/protocol';
+
+/** Count grouped UnlockReveal steps without statically importing UnlockReveal.tsx. */
+const countUnlockSteps = (unlocks: readonly Unlock[]): number => {
+  let count = 0;
+  let hasLevelUpStep = false;
+  let hasCosmeticStep = false;
+  for (const u of unlocks) {
+    if (u.kind === 'weapon' && u.level !== undefined) {
+      if (!hasLevelUpStep) {
+        hasLevelUpStep = true;
+        count += 1;
+      }
+      continue;
+    }
+    if (u.kind === 'cosmetic') {
+      if (!hasCosmeticStep) {
+        hasCosmeticStep = true;
+        count += 1;
+      }
+      continue;
+    }
+    count += 1;
+  }
+  return count;
+};
 
 type SandboxReturn =
   | { kind: 'camp'; tab?: CampTab; returnLevelId?: string }
@@ -247,6 +280,10 @@ const AdventureMode: React.FC<Props> = ({
   const [overlay, setOverlay] = useState<ActiveOverlay>(() =>
     devRescueKeyId ? { kind: 'rescue', keyId: devRescueKeyId } : { kind: 'none' }
   );
+  const [hasOpenedEnding, setHasOpenedEnding] = useState(false);
+  if (overlay.kind === 'ending' && !hasOpenedEnding) {
+    setHasOpenedEnding(true);
+  }
   /** Put away by hand, the sheet slides down; leaving with its screen (Fight!, Camp), it fades with it */
   const [previewExit, setPreviewExit] = useState<'slide' | 'screen' | 'cut'>('slide');
   const [unlocksRevealed, setUnlocksRevealed] = useState(true);
@@ -309,6 +346,16 @@ const AdventureMode: React.FC<Props> = ({
     setUnlocksRevealed(true);
   }, []);
 
+  // Warm Camp, UnlockReveal, and FieldGuide in background idle slices once on map/run
+  useEffect(() => {
+    if (screen.kind !== 'map' && screen.kind !== 'run') return;
+    return prefetchOnIdle(
+      [LazyCamp.preload, LazyUnlockReveal.preload, LazyFieldGuide.preload],
+      500,
+      400,
+    );
+  }, [screen.kind]);
+
   /** Change screen: increments navEpochRef, clears stale timers, closes transient overlays, then runs `also` */
   const setScreen = useCallback((next: Screen, also?: () => void) => {
     navEpochRef.current += 1;
@@ -319,7 +366,6 @@ const AdventureMode: React.FC<Props> = ({
     if (shouldCushion && typeof band?.cushion === 'function') band.cushion(2.2);
     const direction: ScreenDirection = DEPTH[next.kind] >= DEPTH[screenRef.current.kind] ? 1 : -1;
     transition.go(() => {
-      if (shouldCushion && typeof band?.cushion === 'function') band.cushion(2.2);
       setOverlay({ kind: 'none' });
       setScreenNow(next);
       also?.();
@@ -1030,7 +1076,7 @@ const AdventureMode: React.FC<Props> = ({
         mapUnlocked={mapAndCampOpen}
         campUnlocked={mapAndCampOpen}
         onUserInspecting={handleResultsUserInspecting}
-        pendingUnlocksCount={pendingResultUnlocks ? groupUnlockSteps(pendingResultUnlocks.unlocks).length : 0}
+        pendingUnlocksCount={pendingResultUnlocks ? countUnlockSteps(pendingResultUnlocks.unlocks) : 0}
         onOpenUnlocks={pendingResultUnlocks ? handleOpenPendingUnlocks : undefined}
         nextLevel={next}
         nextUnlocked={!!next && isLevelUnlocked(save, next)}
@@ -1119,61 +1165,65 @@ const AdventureMode: React.FC<Props> = ({
   } else if (screen.kind === 'camp') {
     const returnLevel = screen.returnLevelId ? getLevel(screen.returnLevelId) : null;
     body = (
-      <Camp
-        save={save}
-        history={history}
-        initialTab={screen.tab}
-        initialBountyId={screen.highlightBountyId}
-        returnLevel={returnLevel}
-        onReturnToLevel={lvl => {
-          sfx('confirm');
-          // Skip the Map + LevelPreview detour when the level's mechanic is already seen!
-          const extraLessons = lessonsDueBefore(lvl, save).filter(p => !taughtOnPreview(p, lvl));
-          if (extraLessons.length === 0 && save.seenMechanics.includes(lvl.introduces)) {
-            startRun(lvl);
-          } else {
-            setScreen({ kind: 'map', highlight: lvl.id }, () => setOverlay({ kind: 'preview', level: lvl }));
+      <LazyScreenBoundary>
+        <LazyCamp
+          save={save}
+          history={history}
+          initialTab={screen.tab}
+          initialBountyId={screen.highlightBountyId}
+          returnLevel={returnLevel}
+          onReturnToLevel={lvl => {
+            sfx('confirm');
+            // Skip the Map + LevelPreview detour when the level's mechanic is already seen!
+            const extraLessons = lessonsDueBefore(lvl, save).filter(p => !taughtOnPreview(p, lvl));
+            if (extraLessons.length === 0 && save.seenMechanics.includes(lvl.introduces)) {
+              startRun(lvl);
+            } else {
+              setScreen({ kind: 'map', highlight: lvl.id }, () => setOverlay({ kind: 'preview', level: lvl }));
+            }
+          }}
+          onChange={setSave}
+          onRateBattle={handleCampRateBattle}
+          onTestLoadout={
+            (save.stars['1-4'] ?? 0) >= 1
+              ? activeTab => {
+                  setScreen({
+                    kind: 'run',
+                    levelId: '1-4D',
+                    seed: randomSeed(),
+                    sandboxReturn: {
+                      kind: 'camp',
+                      tab: activeTab ?? screen.tab,
+                      returnLevelId: screen.returnLevelId,
+                    },
+                  });
+                }
+              : undefined
           }
-        }}
-        onChange={setSave}
-        onRateBattle={handleCampRateBattle}
-        onTestLoadout={
-          (save.stars['1-4'] ?? 0) >= 1
-            ? activeTab => {
-                setScreen({
-                  kind: 'run',
-                  levelId: '1-4D',
-                  seed: randomSeed(),
-                  sandboxReturn: {
-                    kind: 'camp',
-                    tab: activeTab ?? screen.tab,
-                    returnLevelId: screen.returnLevelId,
-                  },
-                });
-              }
-            : undefined
-        }
-        onClose={() => setScreen({ kind: 'map' })}
-        onReplayWalkthrough={() => startRun(MAIN_LEVELS[0], { forceOpeningTutorial: true })}
-        onSaveRestored={() => {
-          const reloaded = loadAdventureSave();
-          setSaveState(reloaded);
-          saveRef.current = reloaded;
-        }}
-      />
+          onClose={() => setScreen({ kind: 'map' })}
+          onReplayWalkthrough={() => startRun(MAIN_LEVELS[0], { forceOpeningTutorial: true })}
+          onSaveRestored={() => {
+            const reloaded = loadAdventureSave();
+            setSaveState(reloaded);
+            saveRef.current = reloaded;
+          }}
+        />
+      </LazyScreenBoundary>
     );
   } else if (screen.kind === 'guide') {
     body = (
-      <FieldGuide
-        save={save}
-        onReplayWalkthrough={() => startRun(MAIN_LEVELS[0], { forceOpeningTutorial: true })}
-        onJumpToBounty={
-          save.bountiesUnlocked
-            ? bountyId => setScreen({ kind: 'camp', tab: 'bounties', highlightBountyId: bountyId })
-            : undefined
-        }
-        onClose={() => setScreen({ kind: 'map' })}
-      />
+      <LazyScreenBoundary>
+        <LazyFieldGuide
+          save={save}
+          onReplayWalkthrough={() => startRun(MAIN_LEVELS[0], { forceOpeningTutorial: true })}
+          onJumpToBounty={
+            save.bountiesUnlocked
+              ? bountyId => setScreen({ kind: 'camp', tab: 'bounties', highlightBountyId: bountyId })
+              : undefined
+          }
+          onClose={() => setScreen({ kind: 'map' })}
+        />
+      </LazyScreenBoundary>
     );
   }
 
@@ -1262,58 +1312,60 @@ const AdventureMode: React.FC<Props> = ({
         />
       )}
       {activeUnlocks.length > 0 && (
-        <UnlockReveal
-          unlocks={activeUnlocks}
-          save={save}
-          onUseFighter={name => setSave(s => ({ ...s, selectedFighter: name }))}
-          onEquipCharm={id => setSave(s => equipCharm(s, id))}
-          onSwapCharm={(replaceId, withId) => { sfx('confirm'); setSave(s => swapCharm(s, replaceId, withId)); }}
-          onEquipEvolution={(weaponId: string, evoId: string) => {
-            sfx('confirm');
-            setSave(s => equipWeaponEvolution(s, weaponId, evoId));
-          }}
-          onOpenArmory={() => {
-            commitAdventureFight('unlock_armory');
-            let returnLevelId: string | undefined;
-            if (screen.kind === 'results') {
-              const lvl = getLevel(screen.levelId);
-              const nxt = nextLevelAfter(lvl);
-              returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : screen.levelId;
-            }
-            setScreen({ kind: 'camp', tab: 'armory', returnLevelId });
-          }}
-          onOpenFeature={feature => {
-            if (feature === 'workshop') {
-              // On 1-3 victory, land on AdventureMap first so adv_map_intro -> adv_camp_nudge guides the player into Camp & Workshop!
-              commitAdventureFight('unlock_feature');
-              const lvl = getLevel('1-3');
-              const nxt = MAIN_LEVELS[mainIndexOf(lvl) + 1] ?? null;
-              setScreen({ kind: 'map', highlight: nxt?.id ?? '1-4' });
-              return;
-            }
-            const open = CAMPAIGN_FEATURES[feature].open;
-            if (open) {
-              commitAdventureFight('unlock_feature');
+        <LazyModalBoundary>
+          <LazyUnlockReveal
+            unlocks={activeUnlocks}
+            save={save}
+            onUseFighter={name => setSave(s => ({ ...s, selectedFighter: name }))}
+            onEquipCharm={id => setSave(s => equipCharm(s, id))}
+            onSwapCharm={(replaceId, withId) => { sfx('confirm'); setSave(s => swapCharm(s, replaceId, withId)); }}
+            onEquipEvolution={(weaponId: string, evoId: string) => {
+              sfx('confirm');
+              setSave(s => equipWeaponEvolution(s, weaponId, evoId));
+            }}
+            onOpenArmory={() => {
+              commitAdventureFight('unlock_armory');
               let returnLevelId: string | undefined;
               if (screen.kind === 'results') {
                 const lvl = getLevel(screen.levelId);
                 const nxt = nextLevelAfter(lvl);
                 returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : screen.levelId;
               }
-              setScreen(screenFor(open.destination, returnLevelId));
-            }
-          }}
-          onShowPath={id => {
-            commitAdventureFight('unlock_path');
-            setScreen({ kind: 'map', highlight: id });
-          }}
-          onDone={() => {
-            const openEndingNext = overlay.kind === 'unlocks' && Boolean(overlay.pendingEnding);
-            resultsTapGuardRef.current = false;
-            setUnlocksRevealed(true);
-            setOverlay(openEndingNext ? { kind: 'ending' } : { kind: 'none' });
-          }}
-        />
+              setScreen({ kind: 'camp', tab: 'armory', returnLevelId });
+            }}
+            onOpenFeature={feature => {
+              if (feature === 'workshop') {
+                // On 1-3 victory, land on AdventureMap first so adv_map_intro -> adv_camp_nudge guides the player into Camp & Workshop!
+                commitAdventureFight('unlock_feature');
+                const lvl = getLevel('1-3');
+                const nxt = MAIN_LEVELS[mainIndexOf(lvl) + 1] ?? null;
+                setScreen({ kind: 'map', highlight: nxt?.id ?? '1-4' });
+                return;
+              }
+              const open = CAMPAIGN_FEATURES[feature].open;
+              if (open) {
+                commitAdventureFight('unlock_feature');
+                let returnLevelId: string | undefined;
+                if (screen.kind === 'results') {
+                  const lvl = getLevel(screen.levelId);
+                  const nxt = nextLevelAfter(lvl);
+                  returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : screen.levelId;
+                }
+                setScreen(screenFor(open.destination, returnLevelId));
+              }
+            }}
+            onShowPath={id => {
+              commitAdventureFight('unlock_path');
+              setScreen({ kind: 'map', highlight: id });
+            }}
+            onDone={() => {
+              const openEndingNext = overlay.kind === 'unlocks' && Boolean(overlay.pendingEnding);
+              resultsTapGuardRef.current = false;
+              setUnlocksRevealed(true);
+              setOverlay(openEndingNext ? { kind: 'ending' } : { kind: 'none' });
+            }}
+          />
+        </LazyModalBoundary>
       )}
       <FriendRescueModal
         keyDef={activeRescueKeyId ? getMapKey(activeRescueKeyId) ?? null : null}
@@ -1328,22 +1380,26 @@ const AdventureMode: React.FC<Props> = ({
           setOverlay({ kind: 'none' });
         }}
       />
-      <StoryEndingModal
-        visible={overlay.kind === 'ending'}
-        save={save}
-        onDone={() => {
-          setSave(markEndingSeen);
-          setOverlay({ kind: 'none' });
-        }}
-        onOpenSummit={onOpenSummit ? () => {
-          commitAdventureFight('ending_summit');
-          setSave(markEndingSeen);
-          clearPendingTimers();
-          if (typeof band?.releaseScreenMusic === 'function') band.releaseScreenMusic(undefined, 350);
-          else music.stop();
-          onOpenSummit();
-        } : undefined}
-      />
+      {(hasOpenedEnding || overlay.kind === 'ending') && (
+        <LazyModalBoundary>
+          <LazyStoryEndingModal
+            visible={overlay.kind === 'ending'}
+            save={save}
+            onDone={() => {
+              setSave(markEndingSeen);
+              setOverlay({ kind: 'none' });
+            }}
+            onOpenSummit={onOpenSummit ? () => {
+              commitAdventureFight('ending_summit');
+              setSave(markEndingSeen);
+              clearPendingTimers();
+              if (typeof band?.releaseScreenMusic === 'function') band.releaseScreenMusic(undefined, 350);
+              else music.stop();
+              onOpenSummit();
+            } : undefined}
+          />
+        </LazyModalBoundary>
+      )}
       {/* Quiet perimeter Soundtrack, Leaderboard & Settings medallions on Adventure Map */}
       {screen.kind === 'map' && overlay.kind === 'none' && (
         isCompactMapControls ? (

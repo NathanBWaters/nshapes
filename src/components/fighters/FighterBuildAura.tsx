@@ -7,7 +7,7 @@
  * Honors `useReducedMotion`, `useAppActive`, and `quiet`, animating strictly
  * GPU-composited `transform` and `opacity` with `cancelAnimation` cleanup.
  */
-import React, { useEffect } from 'react';
+import React, { memo, useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -89,12 +89,12 @@ const AURA_BREATH_HALF_MS = Math.round(IDLE_LOOP.primePeriodsMs[0] / 2);
 /** Slow orbital revolution (3x breath period for harmonic phase lock) */
 const AURA_ORBIT_MS = IDLE_LOOP.primePeriodsMs[0] * 3;
 
-export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
+export const FighterBuildAura: React.FC<FighterBuildAuraProps> = memo(function FighterBuildAura({
   theme,
   size,
   quiet = false,
   testID = 'fighter-build-aura',
-}) => {
+}) {
   const reducedMotion = useReducedMotion();
   const appActive = useAppActive();
   const shouldAnimate = Boolean(theme) && !reducedMotion && !quiet && appActive;
@@ -242,7 +242,7 @@ export const FighterBuildAura: React.FC<FighterBuildAuraProps> = ({
       )}
     </View>
   );
-};
+});
 
 const st = StyleSheet.create({
   box: {

@@ -51,6 +51,7 @@ import {
   staggerDelay,
 } from '@/utils/motion';
 import { band, sfx } from '@/audio';
+import { prefetchImageSource } from '@/utils/imagePreload';
 import type { CharacterName } from '@/types';
 import type { AdventureSave } from '../types';
 import { STORY_ENDING_BEATS } from '../data/story';
@@ -58,7 +59,7 @@ import { maxStars, totalStarsEarned } from '../progress';
 import { LivingBreath } from './CompanionBubble';
 import { DARK } from './ui';
 
-const STORY_ENDING_PLATE = require('../../../assets/backdrops/story-ending-plate.png');
+const STORY_ENDING_PLATE = require('../../../assets/backdrops/story-ending-plate.webp');
 
 const NIGHT = PAPER.navy;
 const SUMMIT_DUSK = '#2A4056';
@@ -104,6 +105,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
 
   useEffect(() => {
     if (!visible) return;
+    void prefetchImageSource(STORY_ENDING_PLATE);
     setI(0);
     setPaused(false);
     band.finale(true);

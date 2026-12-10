@@ -287,14 +287,12 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       const bossWidth = bossShadowStyle.find((s) => s && typeof s.width === 'number')?.width as number;
       expect(bossWidth).toBeGreaterThan(stdWidth);
 
-      // Wave 1 boss uses 8x8 dual-layer sprite atlas
+      // Wave 1 boss uses 8x8 sprite atlas (secondary prev layer mounts lazily only during active crossfades)
       expect(bossView.getByTestId('enemy-sprite-viewport')).toBeTruthy();
       expect(bossView.getByTestId('enemy-sprite-atlas').props.source).toBe(
         ENEMY_SPRITE_ATLAS_SPECS['Ancient Dragon'].source
       );
-      expect(bossView.getByTestId('enemy-sprite-atlas-prev').props.source).toBe(
-        ENEMY_SPRITE_ATLAS_SPECS['Ancient Dragon'].source
-      );
+      expect(bossView.queryByTestId('enemy-sprite-atlas-prev')).toBeNull();
 
       // World 2-5 SVG foe keeps 2-tone LinearGradient lighting, 3/4 left facing & solid #121212 SVG silhouette
       let svgGradients = 0;
@@ -344,10 +342,9 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
           />
         );
         const atlas = view.getByTestId('enemy-sprite-atlas');
-        const prevAtlas = view.getByTestId('enemy-sprite-atlas-prev');
         expect(view.getByTestId('enemy-sprite-viewport')).toBeTruthy();
         expect(atlas.props.source).toBe(spec.source);
-        expect(prevAtlas.props.source).toBe(spec.source);
+        expect(view.queryByTestId('enemy-sprite-atlas-prev')).toBeNull();
         const flatStyle = Array.isArray(atlas.props.style)
           ? Object.assign({}, ...atlas.props.style.filter(Boolean))
           : atlas.props.style;

@@ -46,11 +46,16 @@ export const DEFEAT_FREEZE_REDUCED_MS = 180;
 
 const DEFEAT_LETTERBOX_H = 52;
 
+/**
+ * Web-only crisp crimson-noir radial vignette grade (ZERO `backdrop-filter` /
+ * `WebkitBackdropFilter` full-screen offscreen readback on Mobile Safari while
+ * preserving Tarantino defeat contrast).
+ */
 const WEB_TARANTINO_LOSS_GRADE: ViewStyle | undefined =
   Platform.OS === 'web'
     ? ({
-        backdropFilter: 'grayscale(0.58) contrast(1.26) brightness(0.88)',
-        WebkitBackdropFilter: 'grayscale(0.58) contrast(1.26) brightness(0.88)',
+        backgroundImage:
+          'radial-gradient(ellipse at center, rgba(36, 12, 12, 0.08) 42%, rgba(16, 8, 8, 0.44) 100%)',
       } as unknown as ViewStyle)
     : undefined;
 

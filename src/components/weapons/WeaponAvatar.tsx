@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -425,7 +425,7 @@ const WeaponBurstSecondarySvg: React.FC<{ tapStyle: WeaponTapStyle; trim: Rarity
  * and performs a tokenized, category-tailored Disney-12 flourish animation + bespoke
  * 2-layer ink-outlined SVG micro-motif burst when tapped or triggered on the GearBelt.
  */
-export const WeaponAvatar: React.FC<WeaponAvatarProps> = ({
+export const WeaponAvatar: React.FC<WeaponAvatarProps> = memo(function WeaponAvatar({
   weapon,
   rarity: rarityOverride,
   size = 32,
@@ -435,7 +435,7 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = ({
   paperCutout = true,
   style,
   testID,
-}) => {
+}) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
 
@@ -915,7 +915,7 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = ({
   }
 
   return stage;
-};
+});
 
 const styles = StyleSheet.create({
   stage: {

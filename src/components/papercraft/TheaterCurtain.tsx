@@ -1,5 +1,5 @@
-import React, { useEffect, useId } from 'react';
-import { Image, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import React, { memo, useEffect, useId } from 'react';
+import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -18,6 +18,7 @@ import {
   NB3_BATTLE_UI_ASSETS,
   NB3_BATTLE_UI_METRICS,
 } from './nb3BattleUiAssets';
+import { Nb3Image } from './Nb3Image';
 
 function isSvgEl(comp: unknown): boolean {
   return (
@@ -69,18 +70,18 @@ export interface TheaterPedestalProps {
  * extracted RGBA papercraft (`theater-pedestal.webp`), preserving embossed golden stars,
  * wavy corrugated kraft flute rim, scalloped golden apron, and warm studio contact shadow.
  */
-export const TheaterPedestal: React.FC<TheaterPedestalProps> = ({
+export const TheaterPedestal: React.FC<TheaterPedestalProps> = memo(function TheaterPedestal({
   width = 230,
   children,
   style,
   testID,
-}) => {
+}) {
   const h = Math.round(width / NB3_BATTLE_UI_METRICS.theaterPedestalAspect);
 
   return (
     <View testID={testID} style={[styles.pedestalHost, { width, minHeight: h }, style]}>
       <View pointerEvents="none" style={{ width, height: h }}>
-        <Image
+        <Nb3Image
           source={NB3_BATTLE_UI_ASSETS.theaterPedestal}
           resizeMode="contain"
           accessibilityIgnoresInvertColors
@@ -95,7 +96,7 @@ export const TheaterPedestal: React.FC<TheaterPedestalProps> = ({
       ) : null}
     </View>
   );
-};
+});
 
 /**
  * Deep matte slate-navy papercraft puppet-theater backdrop (`#1E2631`) powered by
@@ -111,7 +112,7 @@ export const TheaterPedestal: React.FC<TheaterPedestalProps> = ({
  * All ambient loops are GPU-only (`transform`/`opacity`), gated on `isLive && useAppActive() && !useReducedMotion()`,
  * and cleaned up with `cancelAnimation`.
  */
-export const TheaterCurtain: React.FC<TheaterCurtainProps> = ({
+export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function TheaterCurtain({
   children,
   stageContent,
   showPedestal = true,
@@ -125,7 +126,7 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = ({
   animateReveal = true,
   style,
   testID,
-}) => {
+}) {
   const { height: winH } = useWindowDimensions();
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
@@ -268,7 +269,7 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = ({
       {/* Base deep slate-navy paper backdrop + volumetric golden spotlight & curved wood stage deck */}
       {showSpotlight ? (
         <View pointerEvents="none" style={shiftTallPortrait ? styles.bgStageShift : StyleSheet.absoluteFillObject}>
-          <Image
+          <Nb3Image
             source={NB3_BATTLE_UI_ASSETS.theaterBg}
             resizeMode="stretch"
             accessibilityIgnoresInvertColors
@@ -311,7 +312,7 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = ({
         ]}
       >
         <Animated.View style={[styles.curtainHalf, styles.curtainHalfLeft, leftCurtainStyle]}>
-          <Image
+          <Nb3Image
             source={NB3_BATTLE_UI_ASSETS.theaterCurtains}
             resizeMode="stretch"
             accessibilityIgnoresInvertColors
@@ -319,7 +320,7 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = ({
           />
         </Animated.View>
         <Animated.View style={[styles.curtainHalf, styles.curtainHalfRight, rightCurtainStyle]}>
-          <Image
+          <Nb3Image
             source={NB3_BATTLE_UI_ASSETS.theaterCurtains}
             resizeMode="stretch"
             accessibilityIgnoresInvertColors
@@ -334,7 +335,7 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = ({
           pointerEvents="none"
           style={[StyleSheet.absoluteFillObject, styles.starsLayer, starsLayerStyle]}
         >
-          <Image
+          <Nb3Image
             source={NB3_BATTLE_UI_ASSETS.theaterStars}
             resizeMode="stretch"
             accessibilityIgnoresInvertColors
@@ -354,7 +355,7 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = ({
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   backdrop: {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { PAPER, PAPER_SHADOW, RADIUS, concentricRadius } from '@/utils/colors';
 import { CorrugatedStrip, PaperTextureLayer } from '@/utils/paperTextures';
@@ -56,7 +56,7 @@ const INNER_TEX_TONE = {
  * - `corrugated={false}`: smooth warm textured kraft cardboard clipboard with fanned
  *   skewed cream & kraft peeking pages and zero bottom zigzags (Adventure modals)
  */
-export const CorrugatedFrame: React.FC<CorrugatedFrameProps> = ({
+export const CorrugatedFrame: React.FC<CorrugatedFrameProps> = memo(function CorrugatedFrame({
   children,
   radius = RADIUS.sheet,
   framePadding = 8,
@@ -71,7 +71,7 @@ export const CorrugatedFrame: React.FC<CorrugatedFrameProps> = ({
   style,
   innerStyle,
   testID,
-}) => {
+}) {
   const innerRadius = concentricRadius(radius, framePadding, 8);
   const isDarkInner = innerTone === 'walnut' || innerTone === 'navy';
   const showVerticalFlutes = corrugated && verticalCorrugatedSides;
@@ -210,7 +210,7 @@ export const CorrugatedFrame: React.FC<CorrugatedFrameProps> = ({
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   host: {

@@ -6,10 +6,12 @@
  * highlight markers, 9:16 Highlight Video tab, and sharing live in
  * `ReplayTheaterModal.tsx`.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import type { View } from 'react-native';
+import { LazyModalBoundary } from '@/utils/lazySplit';
+import { LazyReplayTheaterModal } from '@/utils/lazyRegistry';
 import type { SocialReplayResponse } from '../protocol';
-import ReplayTheaterModal, { type ReplayPlaybackSpeed } from './ReplayTheaterModal';
+import type { ReplayPlaybackSpeed } from './ReplayTheaterModal';
 
 export type SpectatorSpeed = ReplayPlaybackSpeed;
 
@@ -43,22 +45,29 @@ const SpectatorReplayModal: React.FC<SpectatorReplayModalProps> = ({
   serverBaseUrl,
   onShareStatus,
   testID = 'spectator-replay-modal',
-}) => (
-  <ReplayTheaterModal
-    visible={visible}
-    replay={replay}
-    initialMode="full"
-    onClose={onClose}
-    onCopyBuild={onCopyBuild}
-    onChallenge={onChallenge}
-    onSaveVideo={onSaveVideo}
-    savingVideo={savingVideo}
-    videoProgress={videoProgress}
-    serverBaseUrl={serverBaseUrl}
-    onShareStatus={onShareStatus}
-    closeTestID="spectator-close"
-    testID={testID}
-  />
-);
+}) => {
+  const [hasOpened, setHasOpened] = useState(visible);
+  if (visible && !hasOpened) setHasOpened(true);
+  if (!hasOpened) return null;
+  return (
+    <LazyModalBoundary>
+      <LazyReplayTheaterModal
+        visible={visible}
+        replay={replay}
+        initialMode="full"
+        onClose={onClose}
+        onCopyBuild={onCopyBuild}
+        onChallenge={onChallenge}
+        onSaveVideo={onSaveVideo}
+        savingVideo={savingVideo}
+        videoProgress={videoProgress}
+        serverBaseUrl={serverBaseUrl}
+        onShareStatus={onShareStatus}
+        closeTestID="spectator-close"
+        testID={testID}
+      />
+    </LazyModalBoundary>
+  );
+};
 
 export default SpectatorReplayModal;

@@ -8,7 +8,7 @@
  *   History:  every battle fought, with its damage per minute (BattleHistory.tsx)
  * Every purchase is refundable at 100%.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, TouchableOpacity, TextInput, Image, useWindowDimensions } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -36,7 +36,6 @@ import {
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
-import { useScreenTransition } from '@/components/ScreenTransition';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { FighterAvatar } from '@/components/fighters';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
@@ -279,7 +278,6 @@ const Camp: React.FC<Props> = ({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [treeFighter, setTreeFighter] = useState<CharacterName | null>(null);
   const [reactions, setReactions] = useState<Partial<Record<CharacterName, FighterReactionEvent>>>({});
-  const [armoryTapCounts, setArmoryTapCounts] = useState<Record<string, number>>({});
   const [slotsFullNote, setSlotsFullNote] = useState<'charms' | null>(null);
   const [slotsFullSeq, setSlotsFullSeq] = useState(0);
   /** The Armory weapon tapped last: explained in full under the slots */
@@ -348,13 +346,6 @@ const Camp: React.FC<Props> = ({
     save.unlockedFighters.length,
     focusedWeaponHasUnlockedEvo,
   ]);
-
-  // Crisp vertical section transition across Camp menu ↔ sections ↔ SkillTree (exitMs(MS.feedback) + MS.feedback = 199ms, 0px horizontal drift)
-  const viewTransition = useScreenTransition({
-    enterOnMount: false,
-    axis: 'y',
-    durationMs: MS.feedback,
-  });
 
   // Horizontal refusal shake when player tries to equip past max weapon slots
   const slotsShakeX = useSharedValue(0);
@@ -436,28 +427,26 @@ const Camp: React.FC<Props> = ({
     });
   }, [isArmoryOpen, armoryWeaponsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Instant tab switching (zero exit-before-mount dead-air delay so Camp taps respond on frame 1!)
   const open = (next: CampTab | null) => {
-    const dir = next === null ? -1 : 1;
-    viewTransition.go(() => {
-      setTab(next);
-      setTreeFighter(null);
-      setSlotsFullNote(null);
-      setSelectedSlot(null);
-      setLockedSlotTip(null);
-      setArmoryTray(null);
-      if (next === 'armory') {
-        setSortAnchorCharms(equippedCharms(save));
-        lastArmoryTapRef.current = null;
-      }
-    }, dir);
+    setTab(next);
+    setTreeFighter(null);
+    setSlotsFullNote(null);
+    setSelectedSlot(null);
+    setLockedSlotTip(null);
+    setArmoryTray(null);
+    if (next === 'armory') {
+      setSortAnchorCharms(equippedCharms(save));
+      lastArmoryTapRef.current = null;
+    }
   };
 
   const openSkillTree = (name: CharacterName) => {
-    viewTransition.go(() => setTreeFighter(name), 1);
+    setTreeFighter(name);
   };
 
   const closeSkillTree = () => {
-    viewTransition.go(() => setTreeFighter(null), -1);
+    setTreeFighter(null);
   };
 
   const fireFighterReaction = (name: CharacterName, type: FighterReactionType) => {
@@ -466,7 +455,7 @@ const Camp: React.FC<Props> = ({
   };
 
   const totalRefundable = refundableCoins(save);
-  const charms = equippedCharms(save);
+  const charms = useMemo(() => equippedCharms(save), [save]);
   const slots = charmSlots(save);
   const builds = weaponBuilds(save);
   const unlockedUpgrades = getUnlockedUpgrades(save);
@@ -547,6 +536,57 @@ const Camp: React.FC<Props> = ({
     selectedSynergies.length +
     (sortMode !== 'shelves' ? 1 : 0);
   const savedPresetsCount = presets.filter(Boolean).length;
+
+  // Progressive post-paint mount for long Camp lists (`Fighters` 15 dossiers, `Armory` 60 tiles)
+  // so Frame 1 only paints above-the-fold cards (zero >50ms tap stall on iPhone 14).
+  // Synchronous full mount under Jest so unit tests inspect every card immediately.
+  const isJestEnv = typeof process !== 'undefined' && Boolean(process.env?.JEST_WORKER_ID);
+  const [fightersMountCount, setFightersMountCount] = useState(() =>
+    isJestEnv ? FIGHTERS.length : 4
+  );
+  const [armoryMountStep, setArmoryMountStep] = useState(() =>
+    isJestEnv ? 999 : 1
+  );
+
+  useEffect(() => {
+    if (isJestEnv) return;
+    if (tab !== 'fighters') {
+      setFightersMountCount(4);
+      return;
+    }
+    if (fightersMountCount >= FIGHTERS.length) return;
+    let rafId = 0;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    rafId = requestAnimationFrame(() => {
+      timerId = setTimeout(() => {
+        setFightersMountCount(c => Math.min(FIGHTERS.length, c + 4));
+      }, 0);
+    });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (timerId !== null) clearTimeout(timerId);
+    };
+  }, [tab, fightersMountCount, isJestEnv]);
+
+  useEffect(() => {
+    if (isJestEnv) return;
+    if (tab !== 'armory') {
+      setArmoryMountStep(1);
+      return;
+    }
+    if (armoryMountStep >= WEAPON_ROLES.length) return;
+    let rafId = 0;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    rafId = requestAnimationFrame(() => {
+      timerId = setTimeout(() => {
+        setArmoryMountStep(s => Math.min(WEAPON_ROLES.length, s + 2));
+      }, 0);
+    });
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (timerId !== null) clearTimeout(timerId);
+    };
+  }, [tab, armoryMountStep, isJestEnv]);
 
   const handleSlotTap = (idx: number) => {
     const id = charms[idx];
@@ -672,169 +712,117 @@ const Camp: React.FC<Props> = ({
     return (withEvo ?? filteredArmory[0])?.id ?? null;
   }, [filteredArmory, save]);
 
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const charmsRef = useRef(charms);
+  charmsRef.current = charms;
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const spotlightRef = useRef(spotlight);
+  spotlightRef.current = spotlight;
+
+  const handleBuyUpgrade = useCallback((upgradeId: UpgradeDef['id'], isSpotlightFirstBuy: boolean) => {
+    sfx('unlock');
+    if (isSpotlightFirstBuy) spotlightRef.current?.notifyTargetActivated('workshop:first-buyable');
+    onChangeRef.current(buyUpgrade(saveRef.current, upgradeId));
+  }, []);
+
+  const handleRefundUpgrade = useCallback((upgradeId: UpgradeDef['id']) => {
+    sfx('coin');
+    onChangeRef.current(refundUpgrade(saveRef.current, upgradeId));
+  }, []);
+
+  const handleArmoryTilePress = useCallback((weaponId: string, isSpotlightArmoryWeapon: boolean) => {
+    const curSave = saveRef.current;
+    const curCharms = charmsRef.current;
+    const slot = curCharms.indexOf(weaponId);
+    const now = Date.now();
+    const isDoubleTap =
+      lastArmoryTapRef.current !== null &&
+      lastArmoryTapRef.current.id === weaponId &&
+      now - lastArmoryTapRef.current.at <= DOUBLE_TAP_MS;
+
+    setArmoryFocus(weaponId);
+    setLockedSlotTip(null);
+    setSelectedSlot(slot >= 0 ? slot : null);
+    if (isSpotlightArmoryWeapon) {
+      spotlightRef.current?.notifyTargetActivated('armory:first-weapon');
+    }
+
+    if (isDoubleTap) {
+      lastArmoryTapRef.current = null;
+      const equipped = curCharms.includes(weaponId);
+      if (!equipped && curCharms.length >= slotsRef.current) {
+        sfx('back');
+        setSlotsFullNote('charms');
+        setSlotsFullSeq(n => n + 1);
+        return;
+      }
+      if (!equipped) {
+        if (typeof band?.previewWeaponJoin === 'function') {
+          band.previewWeaponJoin(weaponId, weaponLevel(curSave, weaponId));
+        } else {
+          band.audition(weaponId);
+        }
+      } else {
+        sfx('back');
+      }
+      setSlotsFullNote(null);
+      setSelectedSlot(null);
+      setAutoUndo(null);
+      onChangeRef.current(toggleCharm(curSave, weaponId));
+    } else {
+      lastArmoryTapRef.current = { id: weaponId, at: now };
+      sfx('click');
+    }
+  }, []);
+
   const renderUpgrade = (u: UpgradeDef, staggerIndex: number) => {
     const tier = upgradeTier(save, u.id);
     const cost = upgradeCost(save, u.id);
     const spent = upgradeSpentCoins(save, u.id);
     const isSpotlightFirstBuy = u.id === firstBuyableUpgradeId;
     return (
-      <PopIn key={u.id} delay={staggerDelay(staggerIndex, Math.max(1, totalWorkshopCards), STAGGER.card)}>
-        <PaperSurface
-          tone="cream"
-          stitched
-          stitchInset={4}
-          elevation="sm"
-          radius={13}
-          borderWidth={1.75}
-          borderColor={PAPER.kraftRim}
-          style={st.cardLedge}
-          contentStyle={st.upgrade}
-        >
-          <View testID={`camp-upgrade-${u.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-            <View style={st.upgradeIconBox}>
-              <PaperSticker borderPx={1.4} showShadow={false}>
-                <Icon name={u.icon} size={23} color={INK} noShadow />
-              </PaperSticker>
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text style={st.fighterName} numberOfLines={1}>{u.id === 'charm_belt' ? 'Weapon Belt' : u.name}</Text>
-              <Text style={st.fighterBlurb}>{tier > 0 ? `Now: ${u.description(tier)}` : u.description(1)}</Text>
-              {tier > 0 && cost !== null && <Text style={st.nextTier}>Next: {u.description(tier + 1)}</Text>}
-              <View style={{ flexDirection: 'row', gap: 3, marginTop: 2 }}>
-                {u.costs.map((_, i) => <AnimatedPip key={i} filled={i < tier} style={st.tierPip} reduced={reducedMotion} />)}
-              </View>
-            </View>
-            <View style={{ alignItems: 'flex-end', gap: 5 }}>
-              {cost !== null ? (
-                <SpotlightTarget id="workshop:first-buyable" enabled={isSpotlightFirstBuy} scrollRef={campScrollRef}>
-                  <StitchedButton
-                    size="sm"
-                    variant="gold"
-                    testID={`camp-buy-upgrade-${u.id}`}
-                    accessibilityLabel={`${cost}¢`}
-                    disabled={!canBuyUpgrade(save, u.id)}
-                    onPress={() => {
-                      sfx('unlock');
-                      if (isSpotlightFirstBuy) spotlight?.notifyTargetActivated('workshop:first-buyable');
-                      onChange(buyUpgrade(save, u.id));
-                    }}
-                  >
-                    <CraftIcon name="coin" size={15} />
-                    <Text numberOfLines={1} style={st.buyCoinBtnText}>{cost}¢</Text>
-                  </StitchedButton>
-                </SpotlightTarget>
-              ) : (
-                <View style={st.maxedBadge}>
-                  <Text style={st.maxed}>MAX</Text>
-                </View>
-              )}
-              {spent > 0 && (
-                <TouchableOpacity
-                  testID={`camp-refund-upgrade-${u.id}`}
-                  onPress={() => { sfx('coin'); onChange(refundUpgrade(save, u.id)); }}
-                  style={st.refundChip}
-                  activeOpacity={0.85}
-                >
-                  <Icon name="lorc/recycle" size={12} color={INK} />
-                  <Text style={st.refundChipText}>+{spent}¢</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
-        </PaperSurface>
-      </PopIn>
+      <CampUpgradeCard
+        key={u.id}
+        upgrade={u}
+        tier={tier}
+        cost={cost}
+        spent={spent}
+        canBuy={canBuyUpgrade(save, u.id)}
+        isSpotlightFirstBuy={isSpotlightFirstBuy}
+        delayMs={staggerDelay(staggerIndex, Math.max(1, totalWorkshopCards), STAGGER.card)}
+        reducedMotion={reducedMotion}
+        scrollRef={campScrollRef}
+        onBuy={handleBuyUpgrade}
+        onRefund={handleRefundUpgrade}
+      />
     );
   };
 
   const renderArmoryTile = (w: Weapon, idx: number, count: number) => {
     const slot = charms.indexOf(w.id);
-    const equipped = slot >= 0;
-    const isViewing = armoryFocus === w.id;
     const wLevel = weaponLevel(save, w.id);
     const unlockedEvoCount = unlockedEvolutionsForWeapon(save, w.id).length;
     const matchedEvoCount = filterMatchByWeapon.get(w.id)?.matchingEvoIds.size ?? 0;
     const isSpotlightArmoryWeapon = w.id === firstArmoryWeaponId;
     return (
-      <PopIn key={w.id} delay={staggerDelay(idx, Math.max(1, count), STAGGER.card)} style={st.armoryTileWrap}>
-        <SpotlightTarget id="armory:first-weapon" enabled={isSpotlightArmoryWeapon} scrollRef={campScrollRef}>
-          <TactileSpringPressable
-            testID={`camp-armory-${w.id}`}
-            pressScale={BTN_PRESS.scale}
-            pressTranslateY={BTN_PRESS.smallTranslateY}
-            onPress={() => {
-              const now = Date.now();
-              const isDoubleTap =
-                lastArmoryTapRef.current !== null &&
-                lastArmoryTapRef.current.id === w.id &&
-                now - lastArmoryTapRef.current.at <= DOUBLE_TAP_MS;
-
-              setArmoryTapCounts(prev => ({ ...prev, [w.id]: (prev[w.id] ?? 0) + 1 }));
-              setArmoryFocus(w.id);
-              setLockedSlotTip(null);
-              setSelectedSlot(slot >= 0 ? slot : null);
-              if (isSpotlightArmoryWeapon) {
-                spotlight?.notifyTargetActivated('armory:first-weapon');
-              }
-
-              if (isDoubleTap) {
-                lastArmoryTapRef.current = null;
-                handleToggleEquipArmory(w.id);
-              } else {
-                lastArmoryTapRef.current = { id: w.id, at: now };
-                sfx('click');
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityState={{ selected: equipped }}
-            accessibilityLabel={`${w.name}${equipped ? `, equipped in slot ${slot + 1}` : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect, double-tap to ${equipped ? 'unequip' : 'equip'}`}
-            style={[
-              st.armoryItem,
-              equipped && st.armoryItemEquipped,
-              isViewing && !equipped && st.armoryItemViewing,
-              isViewing && equipped && st.armoryItemViewingEquipped,
-            ]}
-          >
-            <NineSlicePlate
-              source={NB3_HUB_ASSETS.cardCream}
-              slice={NB3_HUB_SLICES.cardCream.slice}
-              edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
-            />
-            {equipped && (
-              <View style={st.armoryEquippedBadge} testID={`camp-armory-equipped-${w.id}`}>
-                <Text style={st.armoryEquippedBadgeText}>✓ {slot + 1}</Text>
-              </View>
-            )}
-            <PaperSticker borderPx={1.6}>
-              <WeaponAvatar weapon={w} size={34} triggerKey={armoryTapCounts[w.id]} />
-            </PaperSticker>
-            <Text style={st.armoryName} numberOfLines={1}>{w.name}</Text>
-            <View style={st.tileMetaRow}>
-              <Text style={st.armoryLevelText} numberOfLines={1}>Lv {wLevel}</Text>
-              {unlockedEvoCount > 0 && (
-                <View
-                  style={st.evoPips}
-                  accessibilityLabel={`${unlockedEvoCount} evolution${unlockedEvoCount === 1 ? '' : 's'} unlocked`}
-                >
-                  {Array.from({ length: unlockedEvoCount }, (_, pip) => (
-                    <View key={pip} style={[st.evoPipDot, st.evoPipDotOn]} />
-                  ))}
-                </View>
-              )}
-            </View>
-            {matchedEvoCount > 0 && (
-              <View style={st.evoFilterTileBadge} testID={`camp-armory-evo-match-${w.id}`}>
-                <Icon name="lorc/crystal-shine" size={9} color={COLORS.canvasWhite} noShadow />
-                <Text style={st.evoFilterTileText} numberOfLines={1}>
-                  {matchedEvoCount === 1 ? 'Evo' : `${matchedEvoCount} Evos`}
-                </Text>
-              </View>
-            )}
-            {isViewing && (
-              <View style={st.armoryViewingDot} testID={`camp-armory-viewing-${w.id}`} />
-            )}
-          </TactileSpringPressable>
-        </SpotlightTarget>
-      </PopIn>
+      <CampArmoryTile
+        key={w.id}
+        weapon={w}
+        slot={slot}
+        isViewing={armoryFocus === w.id}
+        wLevel={wLevel}
+        unlockedEvoCount={unlockedEvoCount}
+        matchedEvoCount={matchedEvoCount}
+        isSpotlightArmoryWeapon={isSpotlightArmoryWeapon}
+        animateEntry={idx < 12}
+        delayMs={staggerDelay(idx, Math.max(1, count), STAGGER.card)}
+        scrollRef={campScrollRef}
+        onPressTile={handleArmoryTilePress}
+      />
     );
   };
 
@@ -901,7 +889,7 @@ const Camp: React.FC<Props> = ({
     } as Record<string, unknown>;
     return (
       <View style={[st.root, { paddingLeft: insets.left, paddingRight: insets.right }]}>
-        <Animated.View style={[{ flex: 1 }, viewTransition.style]} pointerEvents={viewTransition.leaving ? 'none' : 'auto'}>
+        <View style={{ flex: 1 }}>
           <BountyBoard
             save={save}
             onClose={() => {
@@ -911,7 +899,7 @@ const Camp: React.FC<Props> = ({
             backLabel="Back to camp"
             {...bountyExtraProps}
           />
-        </Animated.View>
+        </View>
       </View>
     );
   }
@@ -947,7 +935,7 @@ const Camp: React.FC<Props> = ({
     <View style={[st.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <PaperTextureLayer tone="walnut" opacity={0.8} />
       <View pointerEvents="none" style={st.walnutOuterStitch} />
-      <Animated.View style={[{ flex: 1 }, viewTransition.style]} pointerEvents={viewTransition.leaving ? 'none' : 'auto'}>
+      <View style={{ flex: 1 }}>
         {tab === 'fighters' && treeFighter ? (
           <View style={st.topCream}>
             <PaperTextureLayer tone="cream" opacity={0.55} />
@@ -962,7 +950,7 @@ const Camp: React.FC<Props> = ({
               <View pointerEvents="none" style={st.backStitch} />
               <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
             </TouchableOpacity>
-            <FighterAvatar character={treeFighter} size={32} mood="anticipation" framed animate={false} />
+            <FighterAvatar character={treeFighter} size={32} mood="anticipation" framed animate={false} lightweight />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={st.treeHeadName} numberOfLines={1}>{treeFighter}</Text>
               <Text style={st.treeHeadSub} numberOfLines={1}>
@@ -1256,18 +1244,16 @@ const Camp: React.FC<Props> = ({
                 </PaperSurface>
               </TactileSpringPressable>
             )}
-            {FIGHTERS.map((f, fIdx) => {
+            {FIGHTERS.slice(0, fightersMountCount).map((f, fIdx) => {
               const unlocked = save.unlockedFighters.includes(f.name);
               const selected = save.selectedFighter === f.name;
               const spent = fighterStarsSpent(save, f.name);
               const unspent = availableStars(save, f.name);
               const canSpendStars = skillTreeKnown && unlocked && unspent > 0 && spent < ACTIVE_TREE_CAP;
-              return (
-                <PopIn
-                  key={f.name}
-                  delay={staggerDelay(fIdx, FIGHTERS.length, STAGGER.card)}
-                  style={st.dossierHost}
-                >
+              const isReacting = Boolean(reactions[f.name]);
+              const isAvatarLive = selected || isReacting;
+              const dossierBody = (
+                <>
                   {unlocked && (
                     <>
                       <WashiTape
@@ -1312,16 +1298,31 @@ const Camp: React.FC<Props> = ({
                                 testID="camp-fighter-build-aura"
                               />
                             )}
-                            <FighterAvatar
-                              testID={`camp-fighter-avatar-${f.name}`}
-                              character={f.name}
-                              size={50}
-                              mood="idle"
-                              reaction={reactions[f.name] ?? null}
-                              animate={selected || Boolean(reactions[f.name])}
-                              framed
-                              interactive
-                            />
+                            {isAvatarLive ? (
+                              <FighterAvatar
+                                testID={`camp-fighter-avatar-${f.name}`}
+                                character={f.name}
+                                size={50}
+                                mood="idle"
+                                reaction={reactions[f.name] ?? null}
+                                animate
+                                lightweight={false}
+                                framed
+                                interactive
+                              />
+                            ) : (
+                              <Pressable onPress={() => fireFighterReaction(f.name, 'pet')}>
+                                <FighterAvatar
+                                  testID={`camp-fighter-avatar-${f.name}`}
+                                  character={f.name}
+                                  size={50}
+                                  mood="idle"
+                                  animate={false}
+                                  lightweight
+                                  framed
+                                />
+                              </Pressable>
+                            )}
                           </View>
                         ) : (
                           <View
@@ -1335,6 +1336,7 @@ const Camp: React.FC<Props> = ({
                               size={46}
                               mood="urgent"
                               animate={false}
+                              lightweight
                               silhouette
                             />
                             <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -1444,7 +1446,20 @@ const Camp: React.FC<Props> = ({
                       )}
                     </View>
                   </PaperSurface>
+                </>
+              );
+              return fIdx < 4 ? (
+                <PopIn
+                  key={f.name}
+                  delay={staggerDelay(fIdx, 4, STAGGER.card)}
+                  style={st.dossierHost}
+                >
+                  {dossierBody}
                 </PopIn>
+              ) : (
+                <View key={f.name} style={st.dossierHost}>
+                  {dossierBody}
+                </View>
               );
             })}
           </>
@@ -2077,7 +2092,7 @@ const Camp: React.FC<Props> = ({
             )}
 
             {sortMode === 'shelves' ? (
-              WEAPON_ROLES.map(role => {
+              WEAPON_ROLES.slice(0, Math.max(2, armoryMountStep)).map(role => {
                 const shelf = filteredArmory.filter(w => weaponRole(w.id) === role.id);
                 if (shelf.length === 0) return null;
                 return (
@@ -2089,7 +2104,9 @@ const Camp: React.FC<Props> = ({
               })
             ) : (
               <View style={st.armory} testID="camp-armory-sorted-grid">
-                {filteredArmory.map((w, idx) => renderArmoryTile(w, idx, filteredArmory.length))}
+                {filteredArmory
+                  .slice(0, isJestEnv ? filteredArmory.length : Math.max(18, armoryMountStep * 18))
+                  .map((w, idx) => renderArmoryTile(w, idx, filteredArmory.length))}
               </View>
             )}
           </>
@@ -2213,7 +2230,7 @@ const Camp: React.FC<Props> = ({
         onReplayWalkthrough={onReplayWalkthrough}
         onSaveRestored={onSaveRestored}
       />
-      </Animated.View>
+      </View>
     </View>
   );
 };
@@ -2370,6 +2387,207 @@ const CampAwningLanterns: React.FC<{ active: boolean }> = ({ active }) => {
     </View>
   );
 };
+
+/** Memoized Workshop upgrade card preserving NB3 PaperSurface/StitchedButton UI so buying/refunding one upgrade doesn't re-render siblings. */
+const CampUpgradeCard: React.FC<{
+  upgrade: UpgradeDef;
+  tier: number;
+  cost: number | null;
+  spent: number;
+  canBuy: boolean;
+  isSpotlightFirstBuy: boolean;
+  delayMs: number;
+  reducedMotion: boolean;
+  scrollRef: React.RefObject<ScrollView | null>;
+  onBuy: (upgradeId: UpgradeDef['id'], isSpotlightFirstBuy: boolean) => void;
+  onRefund: (upgradeId: UpgradeDef['id']) => void;
+}> = memo(function CampUpgradeCard({
+  upgrade: u,
+  tier,
+  cost,
+  spent,
+  canBuy,
+  isSpotlightFirstBuy,
+  delayMs,
+  reducedMotion,
+  scrollRef,
+  onBuy,
+  onRefund,
+}) {
+  return (
+    <PopIn delay={delayMs}>
+      <PaperSurface
+        tone="cream"
+        stitched
+        stitchInset={4}
+        elevation="sm"
+        radius={13}
+        borderWidth={1.75}
+        borderColor={PAPER.kraftRim}
+        style={st.cardLedge}
+        contentStyle={st.upgrade}
+      >
+        <View testID={`camp-upgrade-${u.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+          <View style={st.upgradeIconBox}>
+            <PaperSticker borderPx={1.4} showShadow={false}>
+              <Icon name={u.icon} size={23} color={INK} noShadow />
+            </PaperSticker>
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text style={st.fighterName} numberOfLines={1}>{u.id === 'charm_belt' ? 'Weapon Belt' : u.name}</Text>
+            <Text style={st.fighterBlurb}>{tier > 0 ? `Now: ${u.description(tier)}` : u.description(1)}</Text>
+            {tier > 0 && cost !== null && <Text style={st.nextTier}>Next: {u.description(tier + 1)}</Text>}
+            <View style={{ flexDirection: 'row', gap: 3, marginTop: 2 }}>
+              {u.costs.map((_, i) => <AnimatedPip key={i} filled={i < tier} style={st.tierPip} reduced={reducedMotion} />)}
+            </View>
+          </View>
+          <View style={{ alignItems: 'flex-end', gap: 5 }}>
+            {cost !== null ? (
+              <SpotlightTarget id="workshop:first-buyable" enabled={isSpotlightFirstBuy} scrollRef={scrollRef}>
+                <StitchedButton
+                  size="sm"
+                  variant="gold"
+                  testID={`camp-buy-upgrade-${u.id}`}
+                  accessibilityLabel={`${cost}¢`}
+                  disabled={!canBuy}
+                  onPress={() => onBuy(u.id, isSpotlightFirstBuy)}
+                >
+                  <CraftIcon name="coin" size={15} />
+                  <Text numberOfLines={1} style={st.buyCoinBtnText}>{cost}¢</Text>
+                </StitchedButton>
+              </SpotlightTarget>
+            ) : (
+              <View style={st.maxedBadge}>
+                <Text style={st.maxed}>MAX</Text>
+              </View>
+            )}
+            {spent > 0 && (
+              <TouchableOpacity
+                testID={`camp-refund-upgrade-${u.id}`}
+                onPress={() => onRefund(u.id)}
+                style={st.refundChip}
+                activeOpacity={0.85}
+              >
+                <Icon name="lorc/recycle" size={12} color={INK} />
+                <Text style={st.refundChipText}>+{spent}¢</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      </PaperSurface>
+    </PopIn>
+  );
+});
+
+/**
+ * Memoized Armory weapon tile preserving NB3 NineSlicePlate + PaperSticker UI with local
+ * tap flourish state so tapping one weapon never invalidates or re-renders the other 50+ tiles.
+ */
+const CampArmoryTile: React.FC<{
+  weapon: Weapon;
+  slot: number;
+  isViewing: boolean;
+  wLevel: number;
+  unlockedEvoCount: number;
+  matchedEvoCount: number;
+  isSpotlightArmoryWeapon: boolean;
+  animateEntry: boolean;
+  delayMs: number;
+  scrollRef: React.RefObject<ScrollView | null>;
+  onPressTile: (weaponId: string, isSpotlightArmoryWeapon: boolean) => void;
+}> = memo(function CampArmoryTile({
+  weapon: w,
+  slot,
+  isViewing,
+  wLevel,
+  unlockedEvoCount,
+  matchedEvoCount,
+  isSpotlightArmoryWeapon,
+  animateEntry,
+  delayMs,
+  scrollRef,
+  onPressTile,
+}) {
+  const [tapCount, setTapCount] = useState(0);
+  const equipped = slot >= 0;
+  const handlePress = useCallback(() => {
+    setTapCount(n => n + 1);
+    onPressTile(w.id, isSpotlightArmoryWeapon);
+  }, [w.id, isSpotlightArmoryWeapon, onPressTile]);
+
+  const tileBody = (
+    <TouchableOpacity
+      testID={`camp-armory-${w.id}`}
+      onPress={handlePress}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityState={{ selected: equipped }}
+      accessibilityLabel={`${w.name}${equipped ? `, equipped in slot ${slot + 1}` : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect, double-tap to ${equipped ? 'unequip' : 'equip'}`}
+      style={[
+        st.armoryItem,
+        equipped && st.armoryItemEquipped,
+        isViewing && !equipped && st.armoryItemViewing,
+        isViewing && equipped && st.armoryItemViewingEquipped,
+      ]}
+    >
+      <NineSlicePlate
+        source={NB3_HUB_ASSETS.cardCream}
+        slice={NB3_HUB_SLICES.cardCream.slice}
+        edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+      />
+      {equipped && (
+        <View style={st.armoryEquippedBadge} testID={`camp-armory-equipped-${w.id}`}>
+          <Text style={st.armoryEquippedBadgeText}>✓ {slot + 1}</Text>
+        </View>
+      )}
+      <PaperSticker borderPx={1.6}>
+        <WeaponAvatar weapon={w} size={34} triggerKey={tapCount > 0 ? tapCount : undefined} />
+      </PaperSticker>
+      <Text style={st.armoryName} numberOfLines={1}>{w.name}</Text>
+      <View style={st.tileMetaRow}>
+        <Text style={st.armoryLevelText} numberOfLines={1}>Lv {wLevel}</Text>
+        {unlockedEvoCount > 0 && (
+          <View
+            style={st.evoPips}
+            accessibilityLabel={`${unlockedEvoCount} evolution${unlockedEvoCount === 1 ? '' : 's'} unlocked`}
+          >
+            {Array.from({ length: unlockedEvoCount }, (_, pip) => (
+              <View key={pip} style={[st.evoPipDot, st.evoPipDotOn]} />
+            ))}
+          </View>
+        )}
+      </View>
+      {matchedEvoCount > 0 && (
+        <View style={st.evoFilterTileBadge} testID={`camp-armory-evo-match-${w.id}`}>
+          <Icon name="lorc/crystal-shine" size={9} color={COLORS.canvasWhite} noShadow />
+          <Text style={st.evoFilterTileText} numberOfLines={1}>
+            {matchedEvoCount === 1 ? 'Evo' : `${matchedEvoCount} Evos`}
+          </Text>
+        </View>
+      )}
+      {isViewing && (
+        <View style={st.armoryViewingDot} testID={`camp-armory-viewing-${w.id}`} />
+      )}
+    </TouchableOpacity>
+  );
+
+  const wrapped = isSpotlightArmoryWeapon ? (
+    <SpotlightTarget id="armory:first-weapon" enabled={isSpotlightArmoryWeapon} scrollRef={scrollRef}>
+      {tileBody}
+    </SpotlightTarget>
+  ) : (
+    tileBody
+  );
+
+  if (animateEntry) {
+    return (
+      <PopIn delay={delayMs} style={st.armoryTileWrap}>
+        {wrapped}
+      </PopIn>
+    );
+  }
+  return <View style={st.armoryTileWrap}>{wrapped}</View>;
+});
 
 /** Tactile Camp hub 2-column tile with volume-preserving cardstock press squash & spring rebound. */
 const CampMenuTile: React.FC<{

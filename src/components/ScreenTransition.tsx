@@ -3,54 +3,54 @@
  * plus shared Disney-12 modal enter/exit presence (`useModalMotion`) so sheets
  * and dialogs animate cleanly both in and out with overlapping content choreography.
  *
- * A screen change is seen hundreds of times, so it is short and says one
- * thing: which way you went. The old screen steps 26 px away (ease-in) as it
- * fades (exitMs(MS.screen)), then the new one comes 40 px from the other
- * side and settles (MS.screen, ease-out). "Deeper" (menu → Adventure, map →
- * fight, map → Camp, fight → results) comes in from the right; "back" (Camp →
- * map, map → menu) comes in from the left.
+ * A screen change is seen hundreds of times, so it answers on the very next
+ * frame with zero blocked exit-before-mount dead air: `go(apply, direction)`
+ * mounts the target screen immediately (`leaving: false`, never blocking taps)
+ * and glides it cleanly into place from the directional offset (`MS.screen` /
+ * `MS.quick`, `EASE.enter`) while fading up from `0.35 → 1` (`MS.feedback`,
+ * `EASE.ui`). "Deeper" comes in from the right/below; "back" from the left/above.
  *
- * Reduced motion: no travel, a short `STAYS` fade each way.
+ * Reduced motion: no travel, a short `STAYS` fade (`0.45 → 1`).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EASE, MODAL_MOTION, MS, OVERLAP, STAYS, exitMs, reducedMs } from '@/utils/motion';
+import { EASE, MODAL_MOTION, MS, OVERLAP, STAYS, reducedMs } from '@/utils/motion';
 
 /** Which way a change goes: 1 deeper (the new screen comes from the right), -1 back */
 export type ScreenDirection = 1 | -1;
 
 /**
- * How far the new screen travels in, and the old one away (two thirds of it).
- * 10% of a phone's width: less is not read as a direction at all.
+ * How far the new screen travels in.
+ * ~10% of a phone's width for horizontal routes; subtle 14 px vertical lift for y-axis routes.
  */
 const ENTER_SHIFT = 40;
-const EXIT_SHIFT = 26;
 /** Subtle vertical lift for in-screen section swaps (e.g. Camp hub ↔ tabs): zero horizontal viewport drift. */
 const SECTION_ENTER_Y = 14;
-const SECTION_EXIT_Y = 10;
+/** Frame-1 visible opacity floor so incoming screens read immediately with zero blank-paper flash. */
+const ENTER_START_OPACITY = 0.35;
+const REDUCED_START_OPACITY = 0.45;
 
 /**
- * Jest renders screen/modal exits at once, so tests that tap and immediately
+ * Jest renders screen/modal transitions at once, so tests that tap and immediately
  * assert the next screen or unmounted modal keep working.
  * `__tests__/screenTransition.test.tsx` exercises the real animated path with `instant: false`.
  */
 export const SCREEN_INSTANT = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
 export interface ScreenTransitionControl {
-  /** Play the old screen out, then run `apply` (the state change that swaps the screen) and play the new one in */
+  /** Mount the target screen immediately via `apply` and glide it in from `direction` (0 ms dead air) */
   go: (apply: () => void, direction: ScreenDirection) => void;
   /** Style for the view that holds the current screen */
   style: StyleProp<ViewStyle>;
-  /** True while the old screen is leaving: it takes no taps */
+  /** Always `false` — immediate-mount transitions never block incoming screen taps */
   leaving: boolean;
 }
 
@@ -70,38 +70,25 @@ export function useScreenTransition({
   initialDirection?: ScreenDirection;
   /** `'x'` for full-screen routes (default); `'y'` for in-screen section swaps (zero horizontal overflow). */
   axis?: 'x' | 'y';
-  /** Enter duration token from `MS` (default `MS.screen`); exit automatically uses `exitMs(durationMs)`. */
+  /** Enter duration token from `MS` (default `MS.screen`). */
   durationMs?: number;
 } = {}): ScreenTransitionControl {
   const reduced = useReducedMotion();
   const enterShift = axis === 'y' ? SECTION_ENTER_Y : ENTER_SHIFT;
-  const exitShift = axis === 'y' ? SECTION_EXIT_Y : EXIT_SHIFT;
   const animateMount = enterOnMount && !instant;
   const shift = useSharedValue(animateMount && !reduced ? initialDirection * enterShift : 0);
-  const o = useSharedValue(animateMount ? 0 : 1);
-  const [leaving, setLeaving] = useState(false);
-  const pending = useRef<{ apply: () => void; direction: ScreenDirection } | null>(null);
-  const exiting = useRef(false);
-  const alive = useRef(true);
-  const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clearSafetyTimer = useCallback(() => {
-    if (safetyTimerRef.current !== null) {
-      clearTimeout(safetyTimerRef.current);
-      safetyTimerRef.current = null;
-    }
-  }, []);
+  const o = useSharedValue(animateMount ? (reduced ? REDUCED_START_OPACITY : ENTER_START_OPACITY) : 1);
 
   useEffect(() => () => {
-    alive.current = false;
-    clearSafetyTimer();
     cancelAnimation(shift);
     cancelAnimation(o);
-  }, [clearSafetyTimer, shift, o]);
+  }, [shift, o]);
 
   const enter = useCallback((direction: ScreenDirection) => {
+    cancelAnimation(shift);
+    cancelAnimation(o);
     shift.value = reduced ? 0 : direction * enterShift;
-    o.value = 0;
+    o.value = reduced ? REDUCED_START_OPACITY : ENTER_START_OPACITY;
     if (!reduced) {
       shift.value = withTiming(0, { duration: durationMs, easing: EASE.enter });
     }
@@ -119,45 +106,14 @@ export function useScreenTransition({
     if (animateMount) enter(initialDirection);
   }, [animateMount, enter, initialDirection]);
 
-  /** Which exit is running: the fade's end and the safety timer both call swap, only the first counts */
-  const exitId = useRef(0);
-  const swap = useCallback((id: number) => {
-    if (id !== exitId.current || !exiting.current) return;
-    clearSafetyTimer();
-    exiting.current = false;
-    const next = pending.current;
-    pending.current = null;
-    if (!alive.current || !next) return;
-    next.apply();
-    setLeaving(false);
-    enter(next.direction);
-  }, [enter, clearSafetyTimer]);
-
   const go = useCallback((apply: () => void, direction: ScreenDirection) => {
-    if (instant) {
-      clearSafetyTimer();
-      apply();
-      return;
+    // Immediate mount: run `apply` on the tap tick (0 ms blocked exit-before-mount dead air)
+    // and smoothly glide the newly mounted screen into place.
+    apply();
+    if (!instant) {
+      enter(direction);
     }
-    // The latest wish wins; an exit already on its way carries it
-    pending.current = { apply, direction };
-    if (exiting.current) return;
-    exiting.current = true;
-    const id = ++exitId.current;
-    setLeaving(true);
-    const out = exitMs(reduced ? MS.feedback : durationMs);
-    // From wherever the values are now (a change can start while the last one is still arriving)
-    if (!reduced) {
-      shift.value = withTiming(-direction * exitShift, { duration: out, easing: EASE.exitSoft });
-    }
-    // The fade is even (not a move, so not eased): answers on f1 and hits paper right at swap
-    o.value = withTiming(0, { duration: out, easing: EASE.linear, ...STAYS }, finished => {
-      if (finished) runOnJS(swap)(id);
-    });
-    // If the fade never reports its end (app backgrounded), the change still happens
-    clearSafetyTimer();
-    safetyTimerRef.current = setTimeout(() => swap(id), out + MS.feedback);
-  }, [instant, reduced, durationMs, exitShift, shift, o, swap, clearSafetyTimer]);
+  }, [instant, enter]);
 
   const style = useAnimatedStyle(() => {
     const s = shift.value;
@@ -171,7 +127,7 @@ export function useScreenTransition({
     };
   });
 
-  return { go, style, leaving };
+  return { go, style, leaving: false };
 }
 
 interface ScreenTransitionProps {

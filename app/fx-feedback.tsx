@@ -6,7 +6,8 @@
  */
 import React from 'react';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { FxFeedbackDeckScreen } from '@/feedback/components/FxFeedbackDeckScreen';
+import { LazyScreenBoundary } from '@/utils/lazySplit';
+import { LazyFxFeedbackDeckScreen } from '@/utils/lazyRegistry';
 import { isStudioFeedbackTargetType, type StudioFeedbackTargetType } from '@/feedback/protocol';
 
 export default function FxFeedbackRoute() {
@@ -17,18 +18,20 @@ export default function FxFeedbackRoute() {
   const initialItemId = typeof params.id === 'string' && params.id.trim() ? params.id.trim() : undefined;
 
   return (
-    <FxFeedbackDeckScreen
-      initialType={initialType}
-      initialItemId={initialItemId}
-      onSwitchToItems={() => router.replace('/feedback')}
-      onOpenFinisherLab={() => router.push('/dev/fx?focus=finisher' as Href)}
-      onClose={() => {
-        if (router.canGoBack()) {
-          router.back();
-        } else {
-          router.replace('/');
-        }
-      }}
-    />
+    <LazyScreenBoundary>
+      <LazyFxFeedbackDeckScreen
+        initialType={initialType}
+        initialItemId={initialItemId}
+        onSwitchToItems={() => router.replace('/feedback')}
+        onOpenFinisherLab={() => router.push('/dev/fx?focus=finisher' as Href)}
+        onClose={() => {
+          if (router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace('/');
+          }
+        }}
+      />
+    </LazyScreenBoundary>
   );
 }

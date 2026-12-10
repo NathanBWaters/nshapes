@@ -5,13 +5,12 @@
  * Style: flat colour, a white core and an ink outline, like the cards. Only
  * transforms and opacity move, so the pieces stay cheap on a phone.
  */
-import React, { useEffect } from 'react';
+import React, { memo, useEffect } from 'react';
 import { Platform, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   ReduceMotion,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withDelay,
   withSequence,
@@ -20,8 +19,9 @@ import Animated, {
   type EasingFunctionFactory,
   type SharedValue,
 } from 'react-native-reanimated';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { Svg, Circle, Path, Polygon } from 'react-native-svg';
-import Card from '@/components/Card';
+import { StaticCardFace } from '@/components/Card';
 import { CARD_MOTION } from '@/components/CardMotion';
 import type { Card as CardType, WeaponRarity } from '@/types';
 import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
@@ -1522,8 +1522,6 @@ export const SwishRibbon: React.FC<{
   );
 };
 
-const noop = () => {};
-
 /**
  * Quick 160 ms Disney-style Synergy morph pop rendered on a board card when
  * an elemental/synergy beat triggers in-place without removing the card
@@ -1625,7 +1623,7 @@ export const Ghost: React.FC<{
   suppressEmbeddedIcon?: boolean;
   /** True when a higher-damage weapon out-damaged the lead Set and took charge of breaking this card. */
   dominantOverride?: boolean;
-}> = ({
+}> = memo(function Ghost({
   rect,
   card,
   broken,
@@ -1646,7 +1644,7 @@ export const Ghost: React.FC<{
   stageSize,
   suppressEmbeddedIcon = false,
   dominantOverride = false,
-}) => {
+}) {
   const reduced = useReducedMotion();
   const p = useSharedValue(0);
   const thrown = how === 'throw';
@@ -1832,7 +1830,7 @@ export const Ghost: React.FC<{
     >
       {/* (a thrown card is drawn whole, not dimmed like a card you cannot tap: it is the Set itself, in flight) */}
       <Animated.View style={[StyleSheet.absoluteFill, cardShapesStyle]}>
-        <Card card={{ ...card, selected: false, isHint: false, onFire: false }} onClick={noop} disabled={!thrown} />
+        <StaticCardFace card={card} disabled={!thrown} />
       </Animated.View>
       <Animated.View
         pointerEvents="none"
@@ -1868,7 +1866,7 @@ export const Ghost: React.FC<{
       )}
     </Animated.View>
   );
-};
+});
 
 const st = StyleSheet.create({
   abs: { position: 'absolute', left: 0, top: 0 },

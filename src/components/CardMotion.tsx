@@ -18,7 +18,7 @@
  *   and decouples exit scale deceleration (`EASE.ui`) from opacity (`EASE.exitSoft`) to
  *   prevent hard-stop clipping on the final frame.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -248,7 +248,7 @@ interface Props {
   children: React.ReactNode;
 }
 
-const CardMotion: React.FC<Props> = ({
+const CardMotion: React.FC<Props> = memo(function CardMotion({
   selected,
   pointedOut,
   dealDelayMs,
@@ -257,7 +257,7 @@ const CardMotion: React.FC<Props> = ({
   graceSaved = false,
   effects = true,
   children,
-}) => {
+}) {
   const reduced = useReducedMotion();
   const appActive = useAppActive();
   const moves = effects && !reduced;
@@ -446,7 +446,7 @@ const CardMotion: React.FC<Props> = ({
       {graceSaved && <GraceSaveOverlay effects={effects} />}
     </Animated.View>
   );
-};
+});
 
 /**
  * A card that has just been scored and is about to be replaced. The effects
@@ -457,7 +457,7 @@ export const CardLeaving: React.FC<{
   graceSaved?: boolean;
   effects?: boolean;
   children: React.ReactNode;
-}> = ({ graceSaved = false, effects = true, children }) => {
+}> = memo(function CardLeaving({ graceSaved = false, effects = true, children }) {
   const shown = useSharedValue(1);
   useEffect(() => {
     shown.value = withDelay(
@@ -476,7 +476,7 @@ export const CardLeaving: React.FC<{
       {graceSaved && <GraceSaveOverlay effects={effects} />}
     </Animated.View>
   );
-};
+});
 
 const st = StyleSheet.create({
   fill: { flex: 1 },

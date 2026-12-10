@@ -15,7 +15,7 @@
  *   contact edge, detonating a compact radial weapon-specific impact burst (`<= 28px`,
  *   `<= 260ms`) and returning cleanly to calm (0% CPU).
  */
-import React, { useMemo, useRef } from 'react';
+import React, { memo, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
 import type { WeaponRarity } from '@/types';
@@ -613,7 +613,7 @@ export const buildDopamineBursts = (
   return { bursts: out, lastLeadRects: leadRects };
 };
 
-export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
+export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = memo(function DopamineMaxLayer({
   beats,
   allyVolleys = [],
   anchors,
@@ -622,7 +622,7 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
   active,
   reduced,
   edgeBounce = false,
-}) => {
+}) {
   // Remember the most recent lead Set's slot rects so follow-up weapon procs
   // that omit explicit `slots` (e.g. Glass Sword, Snowball, War Drum, Fortune's Favor)
   // erupt vividly on those exact matched cards!
@@ -711,7 +711,7 @@ export const DopamineMaxLayer: React.FC<DopamineMaxLayerProps> = ({
       </View>
     </View>
   );
-};
+});
 
 const st = StyleSheet.create({
   layer: {

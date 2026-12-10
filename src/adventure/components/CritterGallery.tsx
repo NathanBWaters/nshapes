@@ -1763,6 +1763,7 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
                         mood="menacing"
                         framed
                         animate={false}
+                        lightweight
                       />
                     ) : (
                       <View style={styles.silhouetteWrap} testID={`critter-foe-silhouette-${foe.key}`}>

@@ -8,10 +8,12 @@
  * Mounts zero heavy modal trees when closed (`state === null`).
  */
 import React, { useCallback, useMemo, useState } from 'react';
+import { LazyModalBoundary } from '@/utils/lazySplit';
+import { LazyReplayTheaterModal } from '@/utils/lazyRegistry';
 import { fetchSocialReplay } from '../client';
 import type { HighlightReelPlan } from '../highlightReel';
 import type { SocialReplayResponse } from '../protocol';
-import ReplayTheaterModal, { type ReplayTheaterMode } from './ReplayTheaterModal';
+import type { ReplayTheaterMode } from './ReplayTheaterModal';
 
 export interface SocialReplayHostState {
   replay: SocialReplayResponse | null;
@@ -110,20 +112,22 @@ export const SocialReplayHost: React.FC<SocialReplayHostProps> = ({
 }) => {
   if (!state) return null;
   return (
-    <ReplayTheaterModal
-      visible
-      replay={state.replay}
-      plan={state.plan}
-      initialMode={state.initialMode}
-      autoRecord={state.autoRecord}
-      serverBaseUrl={serverBaseUrl}
-      onCopyBuild={onCopyBuild}
-      onChallenge={onChallenge}
-      onShareStatus={onToast}
-      onVideoExported={out => onToast?.(out.message)}
-      onClose={onClose}
-      testID={testID}
-    />
+    <LazyModalBoundary>
+      <LazyReplayTheaterModal
+        visible
+        replay={state.replay}
+        plan={state.plan}
+        initialMode={state.initialMode}
+        autoRecord={state.autoRecord}
+        serverBaseUrl={serverBaseUrl}
+        onCopyBuild={onCopyBuild}
+        onChallenge={onChallenge}
+        onShareStatus={onToast}
+        onVideoExported={out => onToast?.(out.message)}
+        onClose={onClose}
+        testID={testID}
+      />
+    </LazyModalBoundary>
   );
 };
 

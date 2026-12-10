@@ -26,7 +26,10 @@ import {
   Svg,
 } from 'react-native-svg';
 import { EnemyAvatar } from '@/components/enemies';
+import { prefetchEnemyAtlases, prefetchEnemyThumbSheet } from '@/components/enemies/enemySpriteRegistry';
 import { FighterAvatar } from '@/components/fighters';
+import { prefetchBiomeBackdrop } from '@/adventure/components/StageBackdrop';
+import { scheduleIdlePrefetch } from '@/utils/imagePreload';
 import {
   CorrugatedPedestal,
   CraftIcon,
@@ -360,6 +363,23 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
   );
   const palette = MAP_BIOME_PALETTES[map.biome] ?? MAP_BIOME_PALETTES.woods;
 
+  // Proactively pre-warm Pose0 thumbs, biome stage backdrop, Act boss & reachable enemy atlases
+  const bossFoeName = bossFoe?.name;
+  useEffect(() => {
+    void prefetchEnemyThumbSheet();
+    return scheduleIdlePrefetch(() => {
+      void prefetchBiomeBackdrop(map.biome);
+      const names: string[] = [];
+      if (bossFoeName) names.push(bossFoeName);
+      for (const n of map.nodes) {
+        if (!reachable.has(n.id)) continue;
+        const f = n.encounter?.foes[0];
+        if (f) names.push(foeDisplay(f).name);
+      }
+      void prefetchEnemyAtlases(names);
+    });
+  }, [map.biome, map.nodes, reachable, bossFoeName]);
+
   // Precompute exact geometric X-crossings between adjacent-row diagonal edges for dainty leaf accents
   const trailCrossings = useMemo(() => {
     const segs: { row: number; x1: number; y1: number; x2: number; y2: number; fromCol: number; toCol: number }[] = [];
@@ -477,7 +497,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                   <View pointerEvents="none" style={st.bossTagStitch} />
                   <View style={st.bossAvatarOverlap}>
                     <PaperSticker borderPx={2.2} showShadow>
-                      <EnemyAvatar enemy={bossFoe} size={isNarrow ? 28 : 34} mood="enraged" lightweight />
+                      <EnemyAvatar enemy={bossFoe} size={isNarrow ? 28 : 34} mood="enraged" animate={false} lightweight />
                     </PaperSticker>
                   </View>
                   <Text style={[st.bossPreviewText, isNarrow && st.bossPreviewTextNarrow]} numberOfLines={1}>
@@ -690,7 +710,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
               <View style={st.bossHeaderRow}>
                 <View style={st.bossPortrait}>
                   <PaperSticker borderPx={2.4}>
-                    <EnemyAvatar enemy={bossFoe} size={62} mood="enraged" lightweight />
+                    <EnemyAvatar enemy={bossFoe} size={62} mood="enraged" animate={false} lightweight />
                   </PaperSticker>
                 </View>
                 <View style={st.bossTitleCol}>
@@ -1006,6 +1026,7 @@ const MapNodeButton: React.FC<{
                   size={isBoss ? (compact ? 48 : 54) : (compact ? 43 : 52)}
                   mood={isBoss ? 'enraged' : 'menacing'}
                   showStandeeBase={false}
+                  animate={false}
                   lightweight
                 />
               </PaperSticker>

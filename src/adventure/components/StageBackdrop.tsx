@@ -18,8 +18,8 @@
  * pause immediately when `!isLive || !appActive || reducedMotion`, and call
  * `cancelAnimation` in cleanup.
  */
-import React, { useEffect } from 'react';
-import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
+import React, { memo, useEffect } from 'react';
+import { Image, Platform, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -34,11 +34,24 @@ import { NB3_ENV_ASSETS, NB3_STAGE_BACKDROPS } from '@/components/papercraft/nb3
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER } from '@/utils/colors';
+import {
+  getDecodedWebImage,
+  prefetchImageSource,
+  resolveImageSourceUri,
+} from '@/utils/imagePreload';
 import { EASE, IDLE_LOOP } from '@/utils/motion';
 import type { BiomeId } from '../types';
 
 export const BIOME_BACKDROP_ASSETS: Readonly<Record<BiomeId, ImageSourcePropType>> =
   NB3_STAGE_BACKDROPS;
+
+/** Pre-fetch and pre-decode a biome's NB3 stage backdrop + drifting clouds so fights open with 0ms pop-in. */
+export function prefetchBiomeBackdrop(biomeId: BiomeId): Promise<void> {
+  const stageSrc = BIOME_BACKDROP_ASSETS[biomeId] ?? BIOME_BACKDROP_ASSETS.meadow;
+  const cloudsSrc =
+    biomeId === 'summit' ? NB3_ENV_ASSETS.stageCloudsNight : NB3_ENV_ASSETS.stageCloudsDay;
+  return Promise.all([prefetchImageSource(stageSrc), prefetchImageSource(cloudsSrc)]).then(() => {});
+}
 
 export interface StageBackdropProps {
   biomeId: BiomeId;
@@ -71,7 +84,8 @@ const star4Path = (cx: number, cy: number, r: number): string => {
 };
 
 /** Static cut-paper atmospheric motif rendered inside one of the 2 biome ambient layers. */
-const BiomeAmbientMotif: React.FC<{ biomeId: BiomeId; variant: 'a' | 'b' }> = ({ biomeId, variant }) => {
+const BiomeAmbientMotif: React.FC<{ biomeId: BiomeId; variant: 'a' | 'b' }> = memo(
+  function BiomeAmbientMotif({ biomeId, variant }) {
   if (biomeId === 'woods') {
     return variant === 'a' ? (
       <Svg width="100%" height="100%" viewBox="0 0 400 120" preserveAspectRatio="none">
@@ -161,16 +175,17 @@ const BiomeAmbientMotif: React.FC<{ biomeId: BiomeId; variant: 'a' | 'b' }> = ({
       <Circle cx={348} cy={38} r={1.8} fill="#FEF3C7" fillOpacity="0.8" />
     </Svg>
   );
-};
+  }
+);
 
-const StageBackdrop: React.FC<StageBackdropProps> = ({
+const StageBackdrop: React.FC<StageBackdropProps> = memo(function StageBackdrop({
   biomeId,
   skyColor,
   inkColor = PAPER.ink,
   compact = false,
   hideBottomLip = false,
   isLive = true,
-}) => {
+}) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const running = isLive && appActive && !reducedMotion;
@@ -338,6 +353,14 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
   const source = BIOME_BACKDROP_ASSETS[biomeId] ?? BIOME_BACKDROP_ASSETS.meadow;
   const cloudsSource =
     biomeId === 'summit' ? NB3_ENV_ASSETS.stageCloudsNight : NB3_ENV_ASSETS.stageCloudsDay;
+  const webBackdropUri = Platform.OS === 'web' ? resolveImageSourceUri(source) : null;
+  const webBackdropDecoded = Platform.OS === 'web' && Boolean(getDecodedWebImage(source));
+
+  useEffect(() => {
+    void prefetchImageSource(source);
+    void prefetchImageSource(cloudsSource);
+  }, [source, cloudsSource]);
+
   const tune = BIOME_VEIL_TUNE[biomeId] ?? BIOME_VEIL_TUNE.meadow;
   const gradRimId = `stageDioramaRim-${biomeId}`;
   const gradSunId = `stageDioramaSun-${biomeId}`;
@@ -352,13 +375,33 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
       style={[st.root, { backgroundColor: skyColor }]}
     >
       {/* Primary NB3 21:9 tabletop battle diorama plate (first <img> preserved for videoCapture GPU underlay) */}
-      <Image
-        testID={`stage-backdrop-image-${biomeId}`}
-        source={source}
-        resizeMode="cover"
-        accessibilityIgnoresInvertColors
-        style={st.image}
-      />
+      {webBackdropUri ? (
+        <img
+          src={webBackdropUri}
+          alt=""
+          data-testid={`stage-backdrop-image-${biomeId}`}
+          decoding={webBackdropDecoded ? 'sync' : 'async'}
+          draggable={false}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            display: 'block',
+            pointerEvents: 'none',
+          }}
+        />
+      ) : (
+        <Image
+          testID={`stage-backdrop-image-${biomeId}`}
+          source={source}
+          resizeMode="cover"
+          accessibilityIgnoresInvertColors
+          style={st.image}
+        />
+      )}
 
       {/* Transform #1 of 3: Gentle GPU-only drifting cut-paper sky clouds overlay */}
       <Animated.View
@@ -450,7 +493,7 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
       )}
     </View>
   );
-};
+});
 
 const st = StyleSheet.create({
   root: {

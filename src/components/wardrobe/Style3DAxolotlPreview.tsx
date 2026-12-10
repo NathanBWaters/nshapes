@@ -322,7 +322,7 @@ export const Style3DAxolotlPreview: React.FC<Style3DAxolotlPreviewProps> = ({
     const initController = async () => {
       try {
         const { AxolotlToonController: CtrlClass, DEFAULT_TOON_STYLE } = await import(
-          '@/three/axolotlToonRenderer'
+          '@/three/threeRenderersBundle'
         );
         if (cancelled) return;
 

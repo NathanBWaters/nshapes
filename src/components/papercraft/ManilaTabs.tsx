@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import {
   Platform,
   Pressable,
@@ -54,7 +54,7 @@ const TAB_HIT_SLOP = { top: 6, bottom: 4, left: 2, right: 2 } as const;
  * Active cream tabs fuse seamlessly into the open folder sheet below while
  * inactive warm kraft tabs sit visibly tucked behind with a bottom recess shadow.
  */
-export const ManilaTabs: React.FC<ManilaTabsProps> = ({
+export const ManilaTabs: React.FC<ManilaTabsProps> = memo(function ManilaTabs({
   tabs,
   activeKey,
   onSelect,
@@ -62,7 +62,7 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
   compact = false,
   style,
   testID,
-}) => {
+}) {
   const { width: winW } = useWindowDimensions();
   const isNarrow = winW > 0 && winW < 360;
   return (
@@ -220,7 +220,7 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
       })}
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   row: {
