@@ -28,6 +28,7 @@ async function assertAllTextVisible(page: Page, contextLabel: string): Promise<v
       '[data-testid="results-star-breakdown"]',
       '[data-testid="results-actions"]',
       '[data-testid="lesson-modal"]',
+      '[data-testid="set-examples-modal"]',
       '[data-testid="unlock-modal"]',
     ].join(', ');
 
@@ -152,12 +153,31 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
         await assertAllTextVisible(page, `Story beat ${beat} (${vp.width}x${vp.height})`);
         await page.getByTestId('story-next').click();
       }
-      // [OB-15] Coaching-first opening: 1-1 suppresses the foe taunt and opens straight onto live coaching
+      // [OB-15] Coaching-first opening: 1-1 opens with the Visual Match Examples modal (3 valid + 2 invalid)
+      await expect(page.getByTestId('set-examples-modal')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByTestId('set-examples-cta')).toBeVisible();
+      await page.waitForTimeout(450);
+      await assertAllTextVisible(page, `1-1 Color Examples Modal (${vp.width}x${vp.height})`);
+      await page.getByTestId('set-examples-cta').click();
+      await expect(page.getByTestId('set-examples-modal')).toBeHidden({ timeout: 5000 });
+
       await expect(page.getByTestId('run-coach-banner')).toBeVisible({ timeout: 10000 });
       await expect(page.getByTestId('run-foe-taunt')).toHaveCount(0);
       await expect(page.getByTestId('run-stage')).toBeVisible();
       await page.waitForTimeout(400);
       await assertAllTextVisible(page, `1-1 Guided Board (${vp.width}x${vp.height})`);
+
+      // 1-5 (Numbers 3rd-dimension debut): verify the 3-trait Examples Modal fits with zero text clipping
+      await page.goto('/dev/adventure?save=before:1-5&intro=false');
+      await expect(page.getByTestId('map-node-1-5')).toBeVisible({ timeout: 20000 });
+      await page.getByTestId('map-node-1-5').click({ force: true });
+      await expect(page.getByTestId('preview-play')).toBeVisible({ timeout: 10000 });
+      await page.getByTestId('preview-play').click();
+      await expect(page.getByTestId('set-examples-modal')).toBeVisible({ timeout: 10000 });
+      await page.waitForTimeout(450);
+      await assertAllTextVisible(page, `1-5 Numbers Examples Modal (${vp.width}x${vp.height})`);
+      await page.getByTestId('set-examples-cta').click();
+      await expect(page.getByTestId('set-examples-modal')).toBeHidden({ timeout: 5000 });
 
       // The same save from the map: its greeting, and the 1-1 preview sheet
       await page.goto('/dev/adventure?save=fresh&intro=false');

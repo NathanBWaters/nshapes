@@ -18,7 +18,7 @@
  * - Full `useReducedMotion()` (`STAYS` opacity confirmation) & `cancelAnimation` cleanup.
  */
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -177,9 +177,11 @@ interface Props {
   checks?: readonly TraitCheckPill[] | null;
   /** The trait this level adds: its name is tagged NEW */
   added?: AttributeName | null;
+  /** Optional tap handler on the idle rule strip to re-open the visual Match Examples modal */
+  onPress?: () => void;
 }
 
-const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
+const TraitChecks: React.FC<Props> = ({ attributes, checks, added, onPress }) => {
   const traits = inReadingOrder(attributes);
   const live = checks && checks.length > 0 ? checks : null;
   // Three cells in a row are narrow: they get the short wording
@@ -194,12 +196,8 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
 
   if (!live) {
     const names = traits.map(a => TITLE[a].toLowerCase()).join(', ');
-    return (
-      <View
-        testID="run-trait-checks"
-        style={[st.strip, st.ribbonHost]}
-        accessibilityLabel={`Match rule for ${names}: each one all the same or all different`}
-      >
+    const ruleStrip = (
+      <>
         {/* Left swallowtail V-notch paper ribbon wing with warm cast shadow (Ref 07) */}
         <View pointerEvents="none" style={st.ribbonWingLeft}>
           <Svg width={16} height={TRAIT_CHECKS_HEIGHT} viewBox="0 0 16 38" preserveAspectRatio="none">
@@ -231,6 +229,11 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
           <Text testID="coach-trait-rule" style={st.ruleText} numberOfLines={1}>
             {traits.length === 1 ? 'ALL THE SAME or ALL DIFFERENT' : 'Each one: ALL THE SAME or ALL DIFFERENT'}
           </Text>
+          {onPress ? (
+            <View pointerEvents="none" style={st.helpBadge}>
+              <Text style={st.helpBadgeText}>?</Text>
+            </View>
+          ) : null}
         </View>
         {/* Right swallowtail V-notch paper ribbon wing with warm cast shadow */}
         <View pointerEvents="none" style={st.ribbonWingRight}>
@@ -249,6 +252,31 @@ const TraitChecks: React.FC<Props> = ({ attributes, checks, added }) => {
             <Polygon points="0,1.5 3.5,1.5 3.5,35.3 0,35.3" fill={PAPER.cream} />
           </Svg>
         </View>
+      </>
+    );
+
+    if (onPress) {
+      return (
+        <TouchableOpacity
+          testID="run-trait-checks"
+          onPress={onPress}
+          activeOpacity={0.82}
+          style={[st.strip, st.ribbonHost]}
+          accessibilityRole="button"
+          accessibilityLabel={`Match rule for ${names}: each one all the same or all different. Tap to view examples`}
+        >
+          {ruleStrip}
+        </TouchableOpacity>
+      );
+    }
+
+    return (
+      <View
+        testID="run-trait-checks"
+        style={[st.strip, st.ribbonHost]}
+        accessibilityLabel={`Match rule for ${names}: each one all the same or all different`}
+      >
+        {ruleStrip}
       </View>
     );
   }
@@ -380,6 +408,22 @@ const st = StyleSheet.create({
   },
   names: { position: 'relative', zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 5 },
   ruleText: { position: 'relative', zIndex: 2, flexShrink: 1, fontSize: 11.5, lineHeight: 15.5, fontWeight: '900', color: INK },
+  helpBadge: {
+    position: 'absolute',
+    right: 4,
+    top: '50%',
+    marginTop: -9,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: PAPER.gold,
+    borderWidth: 1.2,
+    borderColor: '#9C7016',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 4,
+  },
+  helpBadgeText: { fontSize: 11, lineHeight: 13, fontWeight: '900', color: INK },
   cells: {},
   cellRow: { flex: 1, flexDirection: 'row', gap: 6 },
   cell: {

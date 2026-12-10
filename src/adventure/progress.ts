@@ -1555,6 +1555,8 @@ export const COACH_KEYS = {
   surgeGuided2: 'surge_guided_2',
   /** First-ever non-fatal wrong pick paused trait breakdown */
   firstMismatchPause: 'match:first_mismatch_pause',
+  /** First-time visual 3-valid / 2-invalid examples modal when Numbers (3rd trait) debut at 1-5 */
+  numberExamplesGuide: 'match:number_examples_guide',
 } as const;
 
 export const markMechanicSeen = (save: AdventureSave, key: string): AdventureSave =>
@@ -1603,6 +1605,7 @@ export const createMaxedSave = (): AdventureSave => {
       COACH_KEYS.surgeGuided1,
       COACH_KEYS.surgeGuided2,
       COACH_KEYS.firstMismatchPause,
+      COACH_KEYS.numberExamplesGuide,
     ],
     endingSeen: true,
     coins: 50000,

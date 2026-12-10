@@ -119,7 +119,9 @@ import {
 } from '../coach';
 import StageBackdrop from './StageBackdrop';
 import StageBubble from './StageBubble';
+import SetExamplesModal from './SetExamplesModal';
 import TraitChecks, { TRAIT_CHECKS_HEIGHT } from './TraitChecks';
+import type { SetExampleGuideId } from '../data/setExamples';
 import { EVOLUTION_CHASSIS, activeWeaponEvolutions } from '../engine/sources';
 import { isCardSticky } from '../engine/cardPredicates';
 import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, GearBelt, KillCamOverlay, MultiplierIgnition, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, fxClock, scriptFor, setBulletTime, useAnchors, useFightFx, type Beat } from '../fx';
@@ -494,6 +496,41 @@ const AdventureRun: React.FC<Props> = ({
   const [firstMismatchCards, setFirstMismatchCards] = useState<Card[] | null>(null);
   const firstMismatchCardsRef = useRef<Card[] | null>(firstMismatchCards);
   firstMismatchCardsRef.current = firstMismatchCards;
+  /** Visual 3-valid / 2-invalid Match Examples modal for 1-1 phases (Color -> Shape -> Combine) & 1-5 Numbers debut */
+  const canAutoShowExamples =
+    !autoPlayer &&
+    !isReplayClean &&
+    !isCoop &&
+    !effectiveLevel.rules.sandbox &&
+    !chrome;
+  const isNumberDebutLevel =
+    effectiveLevel.introduces === 'attr_number' && traitAddedBy(effectiveLevel) === 'number';
+  const resolveInitialExamplesGuide = (): SetExampleGuideId | null => {
+    if (!canAutoShowExamples || initialIsRetry) return null;
+    if (run.openingTutorial?.phase === 'color') return 'color';
+    if (
+      isNumberDebutLevel &&
+      !save.seenCoachMarks.includes(COACH_KEYS.numberExamplesGuide)
+    ) {
+      return 'number';
+    }
+    return null;
+  };
+  const [activeExamplesGuide, setActiveExamplesGuide] = useState<SetExampleGuideId | null>(resolveInitialExamplesGuide);
+  const [pendingExamplesGuide, setPendingExamplesGuide] = useState<SetExampleGuideId | null>(null);
+  const shownExamplesRef = useRef<Set<SetExampleGuideId>>(
+    new Set(activeExamplesGuide ? [activeExamplesGuide] : [])
+  );
+  const initialExamplesGuideRef = useRef<boolean>(Boolean(activeExamplesGuide));
+  const dismissExamplesGuide = useCallback(() => {
+    setActiveExamplesGuide(prev => {
+      if (prev === 'number' && !seenCoach.current.has(COACH_KEYS.numberExamplesGuide)) {
+        seenCoach.current.add(COACH_KEYS.numberExamplesGuide);
+        onCoachMarkSeen(COACH_KEYS.numberExamplesGuide);
+      }
+      return null;
+    });
+  }, [onCoachMarkSeen]);
   // The Set just made: the companion shows why it was one, trait by trait, until the next pick (coach.ts)
   const [lastSet, setLastSet] = useState<Card[] | null>(null);
   const [coachDismissed, setCoachDismissed] = useState(false);
@@ -579,11 +616,11 @@ const AdventureRun: React.FC<Props> = ({
     }
   }, [taunting, boardSelectedCount, run.matches]);
 
-  // The bell: a banner across the board as the fight opens (skipped on instant retries per )
-  const [opening, setOpening] = useState(!initialIsRetry);
+  // The bell: a banner across the board as the fight opens (skipped on instant retries & examples-modal intros)
+  const [opening, setOpening] = useState(!initialIsRetry && !activeExamplesGuide);
   const openingBellFiredRef = useRef(false);
   useEffect(() => {
-    if (isRetry) {
+    if (isRetry || (attemptKey === 0 && initialExamplesGuideRef.current)) {
       setOpening(false);
       return;
     }
@@ -591,19 +628,19 @@ const AdventureRun: React.FC<Props> = ({
     setOpening(true);
   }, [isRetry, attemptKey]);
 
-  // Pause opening & foe-taunt dismiss timers whenever backgrounded or paused so zero
-  // React re-renders or StageBubble animations fire in a hidden tab.
+  // Pause opening & foe-taunt dismiss timers whenever backgrounded, paused, or reading the examples modal
+  // so zero React re-renders or StageBubble animations fire unseen.
   useEffect(() => {
-    if (!taunting || !taunt || tauntDurationMs <= 0 || !appActive || paused) return;
+    if (!taunting || !taunt || tauntDurationMs <= 0 || !appActive || paused || Boolean(activeExamplesGuide)) return;
     const t = setTimeout(() => setTaunting(false), tauntDurationMs);
     return () => clearTimeout(t);
-  }, [taunting, taunt, tauntDurationMs, appActive, paused]);
+  }, [taunting, taunt, tauntDurationMs, appActive, paused, activeExamplesGuide]);
 
   useEffect(() => {
-    if (!opening || isRetry || !appActive || paused) return;
+    if (!opening || isRetry || !appActive || paused || Boolean(activeExamplesGuide)) return;
     const t = setTimeout(() => setOpening(false), 1100);
     return () => clearTimeout(t);
-  }, [opening, isRetry, appActive, paused]);
+  }, [opening, isRetry, appActive, paused, activeExamplesGuide]);
 
   const openingBoardRect = anchors.rect('board');
   const hasOpeningBoardRect = Boolean(openingBoardRect);
@@ -667,10 +704,19 @@ const AdventureRun: React.FC<Props> = ({
     if (run.status === 'won' || run.status === 'lost') return;
     if (band.inFight) {
       band.setMood(
-        moodNow(run, paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen || isFeedbackOpen)
+        moodNow(
+          run,
+          paused ||
+            Boolean(tip) ||
+            Boolean(inspect) ||
+            Boolean(hudInspect) ||
+            Boolean(activeExamplesGuide) ||
+            spotlightFrozen ||
+            isFeedbackOpen
+        )
       );
     }
-  }, [run, paused, tip, inspect, hudInspect, spotlightFrozen, isFeedbackOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [run, paused, tip, inspect, hudInspect, activeExamplesGuide, spotlightFrozen, isFeedbackOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const halted =
     paused ||
@@ -678,6 +724,7 @@ const AdventureRun: React.FC<Props> = ({
     Boolean(inspect) ||
     Boolean(hudInspect) ||
     (Boolean(firstMismatchCards) && !ended) ||
+    (Boolean(activeExamplesGuide) && !ended) ||
     spotlightFrozen ||
     isFeedbackOpen;
   const playing = run.status === 'playing' && !halted;
@@ -1206,6 +1253,8 @@ const AdventureRun: React.FC<Props> = ({
     setSettingsOpen(false);
     firstMismatchCardsRef.current = null;
     setFirstMismatchCards(null);
+    setActiveExamplesGuide(null);
+    setPendingExamplesGuide(null);
     setTips([]);
   }, [ended]);
   useEffect(() => {
@@ -1332,6 +1381,8 @@ const AdventureRun: React.FC<Props> = ({
       setCoachDismissed(false);
       firstMismatchCardsRef.current = null;
       setFirstMismatchCards(null);
+      setActiveExamplesGuide(null);
+      setPendingExamplesGuide(null);
       setTips([]);
       setBoardCue(null);
       setMistakeNote(null);
@@ -1852,6 +1903,8 @@ const AdventureRun: React.FC<Props> = ({
       Boolean(inspect) ||
       Boolean(hudInspect) ||
       Boolean(firstMismatchCards) ||
+      Boolean(activeExamplesGuide) ||
+      Boolean(pendingExamplesGuide) ||
       settingsOpen ||
       Boolean(fx.cutIn) ||
       isFeedbackOpen,
@@ -1987,6 +2040,7 @@ const AdventureRun: React.FC<Props> = ({
     Boolean(defeatOverlay) ||
     defeatFreezeActive ||
     Boolean(firstMismatchCards) ||
+    Boolean(activeExamplesGuide) ||
     Boolean(tip) ||
     Boolean(fx.cutIn) ||
     run.status === 'intermission';
@@ -2022,7 +2076,7 @@ const AdventureRun: React.FC<Props> = ({
     },
   });
   useKeyboardNav({
-    enabled: Boolean(tip) && !ended && !paused && !firstMismatchCards,
+    enabled: Boolean(tip) && !ended && !paused && !firstMismatchCards && !activeExamplesGuide,
     priority: KEY_PRIORITY.MODAL,
     onConfirm: () => {
       sfx('click');
@@ -2113,7 +2167,58 @@ const AdventureRun: React.FC<Props> = ({
     setLastSet(null);
     setMistakeNote(null);
     setMistakeCards(null);
-  }, [tutorialPhase]);
+    if (
+      canAutoShowExamples &&
+      (tutorialPhase === 'color' || tutorialPhase === 'shape' || tutorialPhase === 'combine') &&
+      !shownExamplesRef.current.has(tutorialPhase)
+    ) {
+      setPendingExamplesGuide(tutorialPhase);
+    }
+  }, [tutorialPhase, canAutoShowExamples]);
+
+  // Open any queued mid-fight phase examples modal (Shape / Combine) cleanly once the prior match cascade finishes
+  useEffect(() => {
+    if (
+      !pendingExamplesGuide ||
+      fx.busy ||
+      ended ||
+      paused ||
+      Boolean(firstMismatchCards) ||
+      Boolean(activeExamplesGuide) ||
+      Boolean(tip) ||
+      Boolean(inspect) ||
+      Boolean(hudInspect) ||
+      spotlightFrozen
+    ) {
+      return;
+    }
+    shownExamplesRef.current.add(pendingExamplesGuide);
+    setActiveExamplesGuide(pendingExamplesGuide);
+    setPendingExamplesGuide(null);
+  }, [
+    pendingExamplesGuide,
+    fx.busy,
+    ended,
+    paused,
+    firstMismatchCards,
+    activeExamplesGuide,
+    tip,
+    inspect,
+    hudInspect,
+    spotlightFrozen,
+  ]);
+
+  const availableExamplesGuide: SetExampleGuideId | null =
+    tutorialPhase === 'color' || tutorialPhase === 'shape' || tutorialPhase === 'combine'
+      ? tutorialPhase
+      : isNumberDebutLevel
+        ? 'number'
+        : null;
+  const reopenExamplesGuide = useCallback(() => {
+    if (!availableExamplesGuide || ended) return;
+    sfx('click');
+    setActiveExamplesGuide(availableExamplesGuide);
+  }, [availableExamplesGuide, ended]);
 
   const autoPlayerPreferredCardIds = useMemo<string[] | undefined>(() => {
     if (!autoPlayer || !run.openingTutorial) return undefined;
@@ -3528,7 +3633,12 @@ const AdventureRun: React.FC<Props> = ({
             {/* The rule, one cell per trait, while it is new (early tutorial levels only) */}
             {traitChecks && (
               <SpotlightTarget id="combat:trait-checks">
-                <TraitChecks attributes={run.attributes} checks={ended ? null : checks} added={run.openingTutorial?.phase === 'shape' ? 'shape' : traitAddedBy(level)} />
+                <TraitChecks
+                  attributes={run.attributes}
+                  checks={ended ? null : checks}
+                  added={run.openingTutorial?.phase === 'shape' ? 'shape' : traitAddedBy(level)}
+                  onPress={availableExamplesGuide && !ended ? reopenExamplesGuide : undefined}
+                />
               </SpotlightTarget>
             )}
 
@@ -3921,7 +4031,12 @@ const AdventureRun: React.FC<Props> = ({
         {/* The rule, one cell per trait, while it is new (always the same height: the board never moves) */}
         {traitChecks && (
           <SpotlightTarget id="combat:trait-checks">
-            <TraitChecks attributes={run.attributes} checks={ended ? null : checks} added={run.openingTutorial?.phase === 'shape' ? 'shape' : traitAddedBy(level)} />
+            <TraitChecks
+              attributes={run.attributes}
+              checks={ended ? null : checks}
+              added={run.openingTutorial?.phase === 'shape' ? 'shape' : traitAddedBy(level)}
+              onPress={availableExamplesGuide && !ended ? reopenExamplesGuide : undefined}
+            />
           </SpotlightTarget>
         )}
 
@@ -4532,6 +4647,13 @@ const AdventureRun: React.FC<Props> = ({
           </PopIn>
         </View>
       </MotionModal>
+
+      {/* Visual 3-valid / 2-invalid Match Examples modal (1-1 Color/Shape/Combine & 1-5 Numbers debut) */}
+      <SetExamplesModal
+        guideId={ended ? null : activeExamplesGuide}
+        fighter={run.fighter}
+        onDismiss={dismissExamplesGuide}
+      />
 
       {/* 1-time paused mismatch lesson on the player's first invalid pick */}
       <MotionModal

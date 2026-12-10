@@ -1,7 +1,11 @@
+import { mapPath, openPreview } from '../shot-kit.mjs';
+
 /**
- * Motion shots for the Spotlight Coach overlay:
+ * Motion shots for the Spotlight Coach overlay & Visual Match Examples modal:
  *  - `spotlight-combat`: Combat top-left character freeze + dark cutout scrim + step crossfade + micro-nod.
  *  - `spotlight-hand`: Menu bottom-right dialogue + interactive 4-band cutout hole + animated PointingHand bob.
+ *  - `set-examples-color`: World 1-1 Phase 1 Color Examples modal (3 valid ✓ / 2 invalid ✗ + bottom-right fighter) enter & dismiss.
+ *  - `set-examples-number`: World 1-5 Numbers (3rd dimension) Examples modal enter & dismiss.
  */
 export default {
   'spotlight-combat': {
@@ -33,6 +37,37 @@ export default {
     trigger: (page, h) => h.tap('sandbox-launch-menu'),
     actions: [
       { at: 54, do: (page, h) => h.tap('sandbox-interactive-btn') },
+    ],
+    frames: 70,
+    mute: ['DEAD-STRETCH'],
+  },
+  'set-examples-color': {
+    id: 'set-examples-color',
+    about: 'World 1-1 Phase 1 Visual Match Examples modal (3 valid + 2 invalid color sets & bottom-right fighter) entering over the live Color board and dismissing',
+    path: '/dev/adventure?save=fresh',
+    ready: (page, h) => h.until('story-skip'),
+    prepare: async (page, h) => {
+      await h.advance(250);
+    },
+    trigger: (page, h) => h.tap('story-skip'),
+    actions: [
+      { at: 46, do: (page, h) => h.tap('set-examples-cta') },
+    ],
+    frames: 68,
+    mute: ['DEAD-STRETCH'],
+  },
+  'set-examples-number': {
+    id: 'set-examples-number',
+    about: 'World 1-5 Numbers (3rd dimension) Visual Match Examples modal (3 valid + 2 invalid 3-trait sets & bottom-right fighter) entering and dismissing',
+    path: mapPath('before:1-5'),
+    ready: (page, h) => h.until('map-play-next'),
+    prepare: async (page, h) => {
+      await openPreview(h, '1-5');
+      await h.advance(420);
+    },
+    trigger: (page, h) => h.tap('preview-play'),
+    actions: [
+      { at: 48, do: (page, h) => h.tap('set-examples-cta') },
     ],
     frames: 70,
     mute: ['DEAD-STRETCH'],

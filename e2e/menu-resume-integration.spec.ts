@@ -106,6 +106,8 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('menu-adventure').click();
     await expect(page.getByTestId('story-skip')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('story-skip').click();
+    await expect(page.getByTestId('set-examples-cta')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('set-examples-cta').click();
     await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 10000 });
 
     // Pause on 1-1 (before Map unlocks): no premature "Retreat to map" spoiler; "Back to menu" returns cleanly to Main Menu
@@ -131,6 +133,8 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('map-play-next').click();
     await expect(page.getByTestId('preview-play')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('preview-play').click();
+    await expect(page.getByTestId('set-examples-cta')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('set-examples-cta').click();
     await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 10000 });
 
     // Leave 1-1 back to Main Menu → Resume Starfall Summit straight back into Floor 1 preview → Fight!

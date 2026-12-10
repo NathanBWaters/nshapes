@@ -321,6 +321,7 @@ interface FightLog {
   pickedLevelUp: boolean;
   sawMidWaveShop: boolean;
   tips: number;
+  exampleTitles: string[];
 }
 
 const ALL_TRAITS: readonly AttributeName[] = ['color', 'shape', 'number', 'shading', 'background'];
@@ -368,6 +369,7 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
     pickedLevelUp: false,
     sawMidWaveShop: false,
     tips: 0,
+    exampleTitles: [],
   };
   const look = () => {
     log.sawEvolutionBanner ||= screen.queryAllByTestId('evolution-banner').length > 0;
@@ -377,6 +379,11 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
     log.sawDamageEquation ||= !!screen.queryByTestId('multiplier-ignition');
   };
   const tips = () => {
+    while (screen.queryByTestId('set-examples-cta') && log.exampleTitles.length < 10) {
+      const titleNode = screen.queryByTestId('set-examples-title');
+      if (titleNode) log.exampleTitles.push(collectTreeText(titleNode));
+      fireEvent.press(screen.getByTestId('set-examples-cta'));
+    }
     while (screen.queryByTestId('tip-ok') && log.tips < 60) {
       fireEvent.press(screen.getByTestId('tip-ok'));
       log.tips += 1;
@@ -532,6 +539,11 @@ describe('Adventure Mode full-game E2E', () => {
     expect(screen.queryByTestId('run-evo-chip')).toBeNull();
     expect(screen.queryByTestId('multiplier-ignition')).toBeNull();
     const fight1 = playFight(screen, first.rules.attributes);
+    expect(fight1.exampleTitles).toEqual([
+      'How to Match Colors',
+      'Now Match Shapes',
+      'Put Both Together!',
+    ]);
     expect(fight1.sawTotalDamage).toBe(false);
     // Phase 4 unlocks Blast Powder & the live Damage Bar mid-fight!
     expect(fight1.sawDamageEquation).toBe(true);
@@ -646,6 +658,11 @@ describe('Adventure Mode full-game E2E', () => {
       }
       // World 1 teaches on the preview sheet; only the deferred Weapon Belt ('charm') lesson may appear once armory hits 4+ weapons
       expect(lessons.every(txt => /Weapon Belt/i.test(txt))).toBe(true);
+      if (level.id === '1-5') {
+        expect(fight.exampleTitles).toEqual(['Now Add Numbers (1 · 2 · 3)']);
+      } else {
+        expect(fight.exampleTitles).toEqual([]);
+      }
       expect(fight.sawPassiveChip).toBe(true);
       if (level.id === '1-7') {
         // [UI-13] Total damage moved out of active play into Pause/Results; MultiplierIgnition is the live damage HUD
