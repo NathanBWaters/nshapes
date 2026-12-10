@@ -1810,6 +1810,7 @@ const LightweightSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     healthState = 'pristine',
     streak = 0,
     animate = true,
+    paused = false,
     quiet = false,
     closeup = 'full',
     silhouette = false,
@@ -1823,7 +1824,7 @@ const LightweightSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const unit = size / 100;
     const safeTimeScale = Math.max(0.1, Math.min(2.0, Number.isFinite(timeScale) ? timeScale : 1));
     const pivots = useMemo(() => resolveBonePivots(character), [character]);
-    const shouldLightweightBreathe = animate && !reducedMotion && appActive && !quiet;
+    const shouldLightweightBreathe = animate && !paused && !reducedMotion && appActive && !quiet;
 
     const lightweightBreath = useSharedValue(0);
     useEffect(() => {
@@ -1917,6 +1918,7 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     emotePlayId = 0,
     scrubEmoteProgress,
     animate = true,
+    paused = false,
     lightweight = false,
     quiet = false,
     closeup = 'full',
@@ -2036,6 +2038,7 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
     const shouldRunLiveLoop =
       animate &&
+      !paused &&
       !lightweight &&
       !reducedMotion &&
       appActive &&
@@ -2043,6 +2046,7 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
     const shouldLightweightBreathe =
       animate &&
+      !paused &&
       lightweight &&
       !reducedMotion &&
       appActive &&

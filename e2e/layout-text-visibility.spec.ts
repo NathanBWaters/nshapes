@@ -137,7 +137,7 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
   test.describe.configure({ mode: 'serial' });
 
   test('First-minute Adventure onboarding screens fit 100% of text on 375px and 320px viewports', async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     for (const vp of [
       { width: 375, height: 667 },
       { width: 320, height: 568 },

@@ -1239,7 +1239,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                       size={fighterSize}
                       mood={heroPressed ? 'anticipation' : 'idle'}
                       reaction={mascotReaction}
-                      animate={!isMenuPaused}
+                      paused={isMenuPaused}
                       paperCutout
                       showStandeeBase
                       testID="main-menu-mascot"

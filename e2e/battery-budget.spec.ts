@@ -10,9 +10,9 @@ test.describe('Performance & Battery Budgets', () => {
 
   test('60-node Adventure Map stays within strict CPU, layout, and frame-loop budgets', async ({ page }) => {
     // Allow cold-start Metro web bundle compilation on the first CI test without loosening any CPU/layout/frame budgets below.
-    test.setTimeout(120_000);
+    test.setTimeout(150_000);
     await page.goto('/dev/adventure?save=maxed', { timeout: 90_000, waitUntil: 'domcontentloaded' });
-    await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId('map-play-next')).toBeVisible({ timeout: 90_000 });
     await page.waitForTimeout(600);
 
     await page.evaluate(() => {

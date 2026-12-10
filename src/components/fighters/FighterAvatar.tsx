@@ -145,6 +145,8 @@ export interface FighterAvatarProps {
   cheerReleaseMs?: number;
   /** Whether continuous idle/reaction animations run (default true) */
   animate?: boolean;
+  /** Temporarily pause live animation loops in place without unmounting the skeletal rig */
+  paused?: boolean;
   /**
    * Battery-safe lightweight portrait mode (menus, pickers, story endings, bubbles):
    * runs GPU-only `withRepeat` breathing with ZERO `useGuardedFrameCallback` loops,
@@ -955,6 +957,7 @@ const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function Animat
   emotePlayId,
   cheerReleaseMs,
   animate = true,
+  paused = false,
   lightweight = false,
   quiet = false,
   interactive = false,
@@ -982,9 +985,10 @@ const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function Animat
     [usesSkeletalRig, activeLoadout]
   );
 
-  const shouldAnimate = animate && !lightweight && !reducedMotion && appActive;
+  const shouldAnimate = animate && !paused && !lightweight && !reducedMotion && appActive;
   const shouldLightweightBreathe =
     animate &&
+    !paused &&
     lightweight &&
     !reducedMotion &&
     appActive &&
@@ -1333,6 +1337,7 @@ const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function Animat
               emote={emote}
               emotePlayId={emotePlayId}
               animate={animate}
+              paused={paused}
               lightweight={lightweight}
               quiet={quiet}
               closeup={closeup}

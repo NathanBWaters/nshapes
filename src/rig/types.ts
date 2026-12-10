@@ -1019,6 +1019,8 @@ export interface SkeletalRigRendererProps {
   scrubEmoteProgress?: number;
   /** Whether animations run (default true) */
   animate?: boolean;
+  /** Temporarily freeze the live animation loop without unmounting the skeletal rig (e.g., modal overlay open) */
+  paused?: boolean;
   /** Battery-safe lightweight mode (zero frame loops; pure GPU withRepeat breathing) */
   lightweight?: boolean;
   /** Quiet mode: face expressions update, body motion stays calm */
