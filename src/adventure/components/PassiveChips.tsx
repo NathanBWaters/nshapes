@@ -8,8 +8,8 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import Icon from '@/components/Icon';
-import { CraftIcon, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
+import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
+import { PassiveArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -100,20 +100,6 @@ const plainMonkeyWord = (weight: number): string => {
 
 type PassiveChipTone = 'default' | 'lit' | 'hot' | 'safe' | 'warn' | 'danger';
 
-/** Map common fighter passives to cel-shaded papercraft CraftIcons for cohesive battle HUD craft. */
-const PASSIVE_CRAFT_ICON: Partial<Record<PassiveId, CraftIconName>> = {
-  nine_lives: 'paw',
-  scrappy: 'fist',
-  third_card_crown: 'crown',
-  crucible_blaze: 'flame',
-  patience: 'stopwatch',
-  thick_hide: 'shield',
-  tidal_counter: 'swords',
-  hot_streak: 'flame',
-  counterfeit_stamp: 'butterfly',
-  chromatic_ladder: 'sparkles',
-};
-
 /**
  * Crafty Platypus live `Shell Game` HUD chip:
  * Shows active face-down `SHELLS: N` count plus a live `CHAIN ×1.3` / `×1.6` badge
@@ -183,7 +169,7 @@ export const ShellChip: React.FC<{
       style={[st.stat, chipToneStyle, !lit && { opacity: 0.88 }]}
     >
       <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
-      <Icon name={def.icon} size={13} color={iconColor} noShadow />
+      <PassiveArtIcon passiveId="three_shell_finale" fallbackIcon={def.icon} size={17} color={iconColor} />
       <Text
         style={[st.statText, { fontSize: scaleText(11, textScale), color: iconColor }]}
         numberOfLines={1}
@@ -249,7 +235,7 @@ export const MonkeyCrownChip: React.FC<{
       style={[st.stat, st.monkeyCrownTone]}
     >
       <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
-      <CraftIcon name="crown" size={14} />
+      <PassiveArtIcon passiveId="third_card_crown" fallbackIcon="lorc/crown" size={17} color="#78350F" />
       <Text
         style={[st.statText, { fontSize: scaleText(11, textScale), color: '#78350F' }]}
         numberOfLines={1}
@@ -373,7 +359,7 @@ export const HareBeatChip: React.FC<{
         testID="run-hare-beat-pip"
         style={[st.hareBeatPip, { backgroundColor: pipColor }, beatPipStyle]}
       />
-      <Icon name={def.icon} size={15} color={textColor} noShadow />
+      <PassiveArtIcon passiveId="four_four_pocket" fallbackIcon={def.icon} size={20} color={textColor} />
       <View style={st.hareBeatCol}>
         <View style={st.hareBeatHeaderRow}>
           <Text style={[st.hareBeatLabel, { fontSize: scaleText(11.5, textScale), color: textColor }]} numberOfLines={1}>
@@ -700,7 +686,6 @@ export const PassiveChip: React.FC<{
         : tone === 'safe'
           ? '#065F46'
           : INK;
-  const craftIcon = PASSIVE_CRAFT_ICON[id];
   return (
     <TouchableOpacity
       testID={`run-passive-${id}`}
@@ -721,11 +706,12 @@ export const PassiveChip: React.FC<{
       accessibilityLabel={`${def.name}: ${label}`}
     >
       {tone !== 'danger' && <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />}
-      {craftIcon ? (
-        <CraftIcon name={craftIcon} size={14} />
-      ) : (
-        <Icon name={def.icon} size={13} color={iconAndTextColor} noShadow />
-      )}
+      <PassiveArtIcon
+        passiveId={id}
+        fallbackIcon={def.icon}
+        size={compactIdle ? 15 : 16}
+        color={iconAndTextColor}
+      />
       {!compactIdle && (
         <Text
           style={[st.statText, { fontSize: scaleText(11, textScale), color: iconAndTextColor }]}
@@ -777,7 +763,12 @@ export const ScalingPassiveChip: React.FC<{
       ]}
     >
       <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
-      <Icon name={def.icon} size={13} color={lit ? accent : INK} noShadow />
+      <PassiveArtIcon
+        passiveId={def.id}
+        fallbackIcon={def.icon}
+        size={compactIdle ? 15 : 17}
+        color={lit ? accent : INK}
+      />
       {!compactIdle && (
         <Text
           style={[st.statText, { fontSize: scaleText(11, textScale), color: lit ? accent : INK }]}

@@ -23,8 +23,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Path, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
-import { WeaponAvatar } from '@/components/weapons';
 import { CraftIcon, PaperRibbon, PaperSurface, PaperTextureLayer } from '@/components/papercraft';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { band, sfx } from '@/audio';
 import { INSTRUMENT_NAMES } from '@/audio/instruments';
 import { weaponVoice } from '@/audio/voices';
@@ -421,7 +421,12 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         testID={`weapon-explainer-toggle-${weapon.id}`}
       >
         <View style={st.head}>
-          <WeaponAvatar weapon={weapon} size={48} />
+          <WeaponArtIcon
+            weaponId={weapon.id}
+            fallbackIcon={weapon.icon}
+            size={50}
+            testID={`weapon-explainer-art-${weapon.id}`}
+          />
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={st.nameRow}>
               <Text style={[st.name, { fontSize: scaleText(15.5, textScale) }]} numberOfLines={1}>

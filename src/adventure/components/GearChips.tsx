@@ -8,6 +8,7 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { PaperTextureLayer } from '@/components/papercraft';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { cardBgPatternMeta, cardColorCode, cardColorHex, cardColorLabel, useColorblind } from '@/utils/cardColors';
 import { formatShapeName } from '@/utils/cardVisuals';
@@ -128,7 +129,7 @@ export const GearChips: React.FC<{
         'run-bounty-chip',
         [st.chip, st.wanted],
         <>
-          <Icon name="delapouite/wanted-reward" size={12} color="#991B1B" noShadow />
+          <WeaponArtIcon weaponId="bounty-poster" fallbackIcon="delapouite/wanted-reward" size={16} color="#991B1B" />
           {g.bounty.attribute === 'color' && (
             <View testID="run-bounty-color-dot" style={[st.dot, { backgroundColor: bountyColorHex }]} />
           )}
@@ -145,7 +146,7 @@ export const GearChips: React.FC<{
         'run-snowball-chip',
         [st.chip, g.snowball > 0 && st.cold],
         <>
-          <Icon name="lorc/snowman" size={12} color={INK} noShadow />
+          <WeaponArtIcon weaponId="snowball" fallbackIcon="lorc/snowman" size={16} color={INK} />
           <Text style={[st.text, scaledText]} numberOfLines={1}>+{g.snowball * (m.snowballStep ?? 0)}/{Math.round(m.snowballMax ?? 0)}</Text>
         </>,
         `Snowball bonus +${g.snowball * (m.snowballStep ?? 0)} of ${Math.round(m.snowballMax ?? 0)}`
@@ -155,7 +156,7 @@ export const GearChips: React.FC<{
         'run-album-chip',
         st.chip,
         <>
-          <Icon name="delapouite/post-stamp" size={12} color={INK} noShadow />
+          <WeaponArtIcon weaponId="collectors-album" fallbackIcon="delapouite/post-stamp" size={16} color={INK} />
           {pages.map(a => {
             const meta = ALBUM_TRAIT_META[a];
             const done = g.album.includes(a);
@@ -179,7 +180,13 @@ export const GearChips: React.FC<{
         'run-glass-chip',
         [st.chip, g.glassBroken ? st.broken : glassLeft <= 2 ? st.danger : st.glass],
         <>
-          <Icon name="lorc/shard-sword" size={12} color={g.glassBroken ? '#6B7280' : INK} noShadow />
+          <WeaponArtIcon
+            weaponId="glass-sword"
+            fallbackIcon="lorc/shard-sword"
+            size={16}
+            color={g.glassBroken ? '#6B7280' : INK}
+            style={g.glassBroken ? st.brokenIcon : undefined}
+          />
           <Text style={[st.text, scaledText, g.glassBroken && st.brokenText]} numberOfLines={1}>
             {g.glassBroken
               ? ((g.glassReforgeStreak ?? 0) > 0 ? `Broken ${g.glassReforgeStreak}/3` : 'Broken')
@@ -222,6 +229,7 @@ const st = StyleSheet.create({
   glass: { backgroundColor: '#E4F3FA', borderColor: '#76ACC9', borderBottomColor: '#528AA8' },
   danger: { backgroundColor: '#FADAD7', borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
   broken: { backgroundColor: PAPER.creamMuted, borderColor: '#B5A894', borderBottomColor: '#91836F' },
+  brokenIcon: { opacity: 0.45 },
   brokenText: { color: '#6B6258', textDecorationLine: 'line-through' },
   dot: { width: 9, height: 9, borderRadius: 4.5, borderWidth: 1, borderColor: INK },
   page: { flexDirection: 'row', alignItems: 'center', gap: 1, borderRadius: 4, borderWidth: 1, borderColor: '#A8967B', borderStyle: 'dashed', paddingHorizontal: 3, paddingVertical: 1 },

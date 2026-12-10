@@ -1,28 +1,37 @@
 /**
- * Painted paper-cut tabletop diorama battle stage backdrop (Lane 3).
+ * Nano Banana 3 Tabletop Cut-Paper Diorama Battle Stage Backdrop.
  *
- * Renders the biome's Pillar-3 compliant (35–45% desaturated) painted paper-cut
- * diorama via a static `require(...)` asset map with `resizeMode="cover"`, paired
- * with a gentle warm storybook sunlight & ground-horizon readability veil so
- * `#383838` inked fighters, foes, grounding shadows, and floating damage numbers
- * pop effortlessly at every viewport size.
+ * Renders all 5 campaign biome battle arenas (`meadow`, `woods`, `canyon`,
+ * `peaks`, `summit`) using crisp 21:9 Nano Banana 3 WebP dioramas (`stage-*.webp`,
+ * style-anchored to `07-battle` with zero baked bottom lip) layered with gentle
+ * GPU-only drifting cut-paper clouds (`stage-clouds-day/night.webp`), a subtle
+ * warm shadowbox sunlight/rim veil, and optional corrugated stage edge lip so
+ * live `FighterAvatar` and `EnemyAvatar` standees pop cleanly at every viewport.
  *
- * Zero frame loops, zero runtime image allocations, 100% Web + iOS + Android + Jest safe.
+ * Gentle cloud drift (`translateX` only) is strictly gated on
+ * `isLive && useAppActive() && !useReducedMotion()` with `cancelAnimation` cleanup.
  */
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native';
-import { Circle, Defs, Ellipse, Line, LinearGradient, Path, Rect, Stop, Svg } from 'react-native-svg';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { Defs, Line, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { CorrugatedStrip, PaperTextureLayer } from '@/components/papercraft';
+import { NB3_ENV_ASSETS, NB3_STAGE_BACKDROPS } from '@/components/papercraft/nb3EnvAssets';
+import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER } from '@/utils/colors';
+import { EASE } from '@/utils/motion';
 import type { BiomeId } from '../types';
 
-export const BIOME_BACKDROP_ASSETS: Readonly<Record<BiomeId, ImageSourcePropType>> = {
-  meadow: require('../../../assets/backdrops/meadow.png'),
-  woods: require('../../../assets/backdrops/woods.png'),
-  canyon: require('../../../assets/backdrops/canyon.png'),
-  peaks: require('../../../assets/backdrops/peaks.png'),
-  summit: require('../../../assets/backdrops/summit.png'),
-};
+export const BIOME_BACKDROP_ASSETS: Readonly<Record<BiomeId, ImageSourcePropType>> =
+  NB3_STAGE_BACKDROPS;
 
 export interface StageBackdropProps {
   biomeId: BiomeId;
@@ -32,19 +41,20 @@ export interface StageBackdropProps {
   compact?: boolean;
   /** Hide the inner bottom corrugated lip when the adjacent `stageApron` renders the shared corrugated seam behind overlapping weapon tiles. */
   hideBottomLip?: boolean;
+  /** False when battle screen is covered or inactive so subtle cloud drift pauses immediately. */
+  isLive?: boolean;
 }
 
 /**
- * Per-biome ultra-light readability touch tuned so the new 960×420 papercraft-diorama
- * plates (wood-plank stage floor, folded paper hills, corrugated lip) shine vibrantly
- * without washing out, while keeping top shadowbox depth and actor readability crisp.
+ * Per-biome ultra-light readability touch tuned so our 960×412 NB3 papercraft-diorama
+ * plates shine vibrantly while keeping top shadowbox depth and actor readability crisp.
  */
-const BIOME_VEIL_TUNE: Readonly<Record<BiomeId, { sunKiss: number; topRim: number }>> = {
-  meadow: { sunKiss: 0.06, topRim: 0.18 },
-  woods: { sunKiss: 0.08, topRim: 0.22 },
-  canyon: { sunKiss: 0.07, topRim: 0.18 },
-  peaks: { sunKiss: 0.05, topRim: 0.16 },
-  summit: { sunKiss: 0.06, topRim: 0.24 },
+const BIOME_VEIL_TUNE: Readonly<Record<BiomeId, { sunKiss: number; topRim: number; cloudOpacity: number }>> = {
+  meadow: { sunKiss: 0.05, topRim: 0.16, cloudOpacity: 0.42 },
+  woods: { sunKiss: 0.07, topRim: 0.2, cloudOpacity: 0.34 },
+  canyon: { sunKiss: 0.06, topRim: 0.16, cloudOpacity: 0.38 },
+  peaks: { sunKiss: 0.05, topRim: 0.14, cloudOpacity: 0.46 },
+  summit: { sunKiss: 0.05, topRim: 0.22, cloudOpacity: 0.52 },
 };
 
 const StageBackdrop: React.FC<StageBackdropProps> = ({
@@ -53,20 +63,46 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
   inkColor = PAPER.ink,
   compact = false,
   hideBottomLip = false,
+  isLive = true,
 }) => {
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const running = isLive && appActive && !reducedMotion;
+
+  const cloudDrift = useSharedValue(0);
+
+  useEffect(() => {
+    if (!running) {
+      cancelAnimation(cloudDrift);
+      cloudDrift.value = 0;
+      return;
+    }
+    cloudDrift.value = -1;
+    cloudDrift.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 10500, easing: EASE.drift }),
+        withTiming(-1, { duration: 10500, easing: EASE.drift })
+      ),
+      -1
+    );
+    return () => {
+      cancelAnimation(cloudDrift);
+    };
+  }, [running, cloudDrift]);
+
+  const cloudDriftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: cloudDrift.value * 9 }],
+  }));
+
   const source = BIOME_BACKDROP_ASSETS[biomeId] ?? BIOME_BACKDROP_ASSETS.meadow;
+  const cloudsSource =
+    biomeId === 'summit' ? NB3_ENV_ASSETS.stageCloudsNight : NB3_ENV_ASSETS.stageCloudsDay;
   const tune = BIOME_VEIL_TUNE[biomeId] ?? BIOME_VEIL_TUNE.meadow;
   const gradRimId = `stageDioramaRim-${biomeId}`;
   const gradSunId = `stageDioramaSun-${biomeId}`;
   const gradSideId = `stageDioramaSide-${biomeId}`;
   const sunKiss = compact ? tune.sunKiss + 0.02 : tune.sunKiss;
   const lipHeight = compact ? 8 : 10;
-  // All 5 960×420 diorama plates bake a dark-ink corrugated lip into their bottom ~7% strip.
-  // Keeping explicit `width: '100%'` + `height: '108%'` anchored at `top: 0` preserves proper
-  // `resizeMode="cover"` framing on RN-Web (upper-left sun, layered hills, full honey-oak plank floor)
-  // while sliding ONLY the baked-in bottom corrugated lip cleanly beneath the container clip.
-  const coverHeight = compact ? '109%' : '108%';
-  const showMeadowForeground = biomeId === 'meadow' && !compact;
 
   return (
     <View
@@ -74,16 +110,37 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
       pointerEvents="none"
       style={[st.root, { backgroundColor: skyColor }]}
     >
+      {/* Primary NB3 21:9 tabletop battle diorama plate (first <img> preserved for videoCapture GPU underlay) */}
       <Image
         testID={`stage-backdrop-image-${biomeId}`}
         source={source}
         resizeMode="cover"
         accessibilityIgnoresInvertColors
-        style={[st.image, { height: coverHeight }]}
+        style={st.image}
       />
-      <PaperTextureLayer tone="cream" opacity={0.14} blendMode="soft-light" />
 
-      {/* Warm sunlit diorama sheen + subtle recessed shadowbox top/side rim shadow + crisp honey-oak plank depth */}
+      {/* Gentle GPU-only drifting cut-paper sky clouds overlay */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          st.cloudLayer,
+          compact ? st.cloudLayerCompact : undefined,
+          { opacity: compact ? tune.cloudOpacity * 0.85 : tune.cloudOpacity },
+          cloudDriftStyle,
+        ]}
+      >
+        <Image
+          testID={`stage-backdrop-clouds-${biomeId}`}
+          source={cloudsSource}
+          resizeMode="contain"
+          accessibilityIgnoresInvertColors
+          style={st.cloudImage}
+        />
+      </Animated.View>
+
+      <PaperTextureLayer tone="cream" opacity={0.12} blendMode="soft-light" />
+
+      {/* Warm sunlit diorama sheen + subtle recessed shadowbox top/side rim shadow + crisp wood plank accents */}
       <Svg
         width="100%"
         height="100%"
@@ -93,78 +150,39 @@ const StageBackdrop: React.FC<StageBackdropProps> = ({
       >
         <Defs>
           <LinearGradient id={gradSunId} x1="0" y1="0" x2="0.78" y2="0.82">
-            <Stop offset="0" stopColor="#FFFBF0" stopOpacity={String(sunKiss + 0.04)} />
+            <Stop offset="0" stopColor="#FFFBF0" stopOpacity={String(sunKiss + 0.03)} />
             <Stop offset="0.48" stopColor="#FFFDF7" stopOpacity="0.02" />
             <Stop offset="1" stopColor={inkColor} stopOpacity="0.04" />
           </LinearGradient>
           <LinearGradient id={gradRimId} x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={PAPER.corrugatedDark} stopOpacity={String(tune.topRim)} />
             <Stop offset="0.14" stopColor={PAPER.corrugatedDark} stopOpacity="0.03" />
-            <Stop offset="0.72" stopColor={PAPER.corrugatedDark} stopOpacity="0" />
-            <Stop offset="0.74" stopColor="#6D4C29" stopOpacity="0.14" />
-            <Stop offset="0.84" stopColor="#D89E56" stopOpacity="0.08" />
-            <Stop offset="1" stopColor={PAPER.corrugatedDark} stopOpacity="0.16" />
+            <Stop offset="0.73" stopColor={PAPER.corrugatedDark} stopOpacity="0" />
+            <Stop offset="0.75" stopColor="#6D4C29" stopOpacity="0.12" />
+            <Stop offset="0.86" stopColor="#D89E56" stopOpacity="0.06" />
+            <Stop offset="1" stopColor={PAPER.corrugatedDark} stopOpacity="0.12" />
           </LinearGradient>
           <LinearGradient id={gradSideId} x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor={PAPER.corrugatedDark} stopOpacity="0.14" />
+            <Stop offset="0" stopColor={PAPER.corrugatedDark} stopOpacity="0.12" />
             <Stop offset="0.05" stopColor={PAPER.corrugatedDark} stopOpacity="0" />
             <Stop offset="0.95" stopColor={PAPER.corrugatedDark} stopOpacity="0" />
-            <Stop offset="1" stopColor={PAPER.corrugatedDark} stopOpacity="0.14" />
+            <Stop offset="1" stopColor={PAPER.corrugatedDark} stopOpacity="0.12" />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="400" height="100" fill={`url(#${gradSunId})`} />
         <Rect x="0" y="0" width="400" height="100" fill={`url(#${gradRimId})`} />
         <Rect x="0" y="0" width="400" height="100" fill={`url(#${gradSideId})`} />
-        {/* Subtle converging honey-oak wooden plank groove accents along lower stage deck */}
         {!compact && (
           <>
-            <Line x1="76" y1="73" x2="48" y2="100" stroke="#7A542D" strokeOpacity="0.22" strokeWidth="0.9" />
-            <Line x1="128" y1="73" x2="112" y2="100" stroke="#7A542D" strokeOpacity="0.2" strokeWidth="0.85" />
-            <Line x1="176" y1="73" x2="170" y2="100" stroke="#7A542D" strokeOpacity="0.18" strokeWidth="0.85" />
-            <Line x1="224" y1="73" x2="230" y2="100" stroke="#7A542D" strokeOpacity="0.18" strokeWidth="0.85" />
-            <Line x1="272" y1="73" x2="288" y2="100" stroke="#7A542D" strokeOpacity="0.2" strokeWidth="0.85" />
-            <Line x1="324" y1="73" x2="352" y2="100" stroke="#7A542D" strokeOpacity="0.22" strokeWidth="0.9" />
+            <Line x1="76" y1="74" x2="48" y2="100" stroke="#7A542D" strokeOpacity="0.16" strokeWidth="0.8" />
+            <Line x1="128" y1="74" x2="112" y2="100" stroke="#7A542D" strokeOpacity="0.15" strokeWidth="0.8" />
+            <Line x1="176" y1="74" x2="170" y2="100" stroke="#7A542D" strokeOpacity="0.14" strokeWidth="0.8" />
+            <Line x1="224" y1="74" x2="230" y2="100" stroke="#7A542D" strokeOpacity="0.14" strokeWidth="0.8" />
+            <Line x1="272" y1="74" x2="288" y2="100" stroke="#7A542D" strokeOpacity="0.15" strokeWidth="0.8" />
+            <Line x1="324" y1="74" x2="352" y2="100" stroke="#7A542D" strokeOpacity="0.16" strokeWidth="0.8" />
           </>
         )}
       </Svg>
-
-      {/* Cut-paper meadow foreground grass tufts & crisp white daisies framing left & right stage corners (Ref 07) */}
-      {showMeadowForeground && (
-        <>
-          <View pointerEvents="none" style={st.cornerClusterLeft}>
-            <Svg width={44} height={42} viewBox="0 0 44 42">
-              <Path d="M-2,42 C2,30 12,26 19,32 C24,25 32,27 36,42 Z" fill="#46733A" />
-              <Path d="M1,42 L4,28 L9,37 L15,24 L19,37 L25,30 L27,42 Z" fill="#5D8F47" stroke="#365A2B" strokeWidth="0.7" strokeLinejoin="round" />
-              {/* Paper daisy */}
-              <Ellipse cx="12" cy="18" rx="2.4" ry="5.2" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.45" />
-              <Ellipse cx="12" cy="18" rx="2.4" ry="5.2" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.45" transform="rotate(60 12 18)" />
-              <Ellipse cx="12" cy="18" rx="2.4" ry="5.2" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.45" transform="rotate(120 12 18)" />
-              <Circle cx="12" cy="18" r="2.3" fill="#F4C132" stroke="#B68018" strokeWidth="0.5" />
-              {/* Mini companion daisy */}
-              <Ellipse cx="24" cy="24" rx="1.8" ry="3.8" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.4" />
-              <Ellipse cx="24" cy="24" rx="1.8" ry="3.8" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.4" transform="rotate(60 24 24)" />
-              <Ellipse cx="24" cy="24" rx="1.8" ry="3.8" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.4" transform="rotate(120 24 24)" />
-              <Circle cx="24" cy="24" r="1.7" fill="#F4C132" stroke="#B68018" strokeWidth="0.45" />
-            </Svg>
-          </View>
-          <View pointerEvents="none" style={st.cornerClusterRight}>
-            <Svg width={46} height={44} viewBox="0 0 46 44">
-              <Path d="M8,44 C12,28 22,24 29,31 C34,24 43,27 48,44 Z" fill="#46733A" />
-              <Path d="M16,44 L20,30 L26,38 L32,24 L37,37 L42,29 L45,44 Z" fill="#5D8F47" stroke="#365A2B" strokeWidth="0.7" strokeLinejoin="round" />
-              {/* Paper daisy */}
-              <Ellipse cx="32" cy="19" rx="2.4" ry="5.2" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.45" />
-              <Ellipse cx="32" cy="19" rx="2.4" ry="5.2" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.45" transform="rotate(60 32 19)" />
-              <Ellipse cx="32" cy="19" rx="2.4" ry="5.2" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.45" transform="rotate(120 32 19)" />
-              <Circle cx="32" cy="19" r="2.3" fill="#F4C132" stroke="#B68018" strokeWidth="0.5" />
-              {/* Mini companion daisy */}
-              <Ellipse cx="20" cy="26" rx="1.8" ry="3.8" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.4" />
-              <Ellipse cx="20" cy="26" rx="1.8" ry="3.8" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.4" transform="rotate(60 20 26)" />
-              <Ellipse cx="20" cy="26" rx="1.8" ry="3.8" fill="#FFFDF6" stroke="#C9BCA4" strokeWidth="0.4" transform="rotate(120 20 26)" />
-              <Circle cx="20" cy="26" r="1.7" fill="#F4C132" stroke="#B68018" strokeWidth="0.45" />
-            </Svg>
-          </View>
-        </>
-      )}
 
       {/* Warm toasted-kraft corrugated cardboard stage lip separating wooden planks from theater apron */}
       {!hideBottomLip && (
@@ -187,21 +205,22 @@ const st = StyleSheet.create({
     top: 0,
     left: 0,
     width: '100%',
-    height: '108%',
+    height: '100%',
   },
-  cornerClusterLeft: {
+  cloudLayer: {
     position: 'absolute',
-    left: 0,
-    bottom: 0,
-    width: 44,
-    height: 42,
+    top: 4,
+    left: -14,
+    right: -14,
+    height: '32%',
   },
-  cornerClusterRight: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    width: 46,
-    height: 44,
+  cloudLayerCompact: {
+    top: 2,
+    height: '30%',
+  },
+  cloudImage: {
+    width: '100%',
+    height: '100%',
   },
   corrugatedEdge: {
     position: 'absolute',

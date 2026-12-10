@@ -9,8 +9,8 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
-import { WeaponAvatar } from '@/components/weapons';
 import { CraftIcon, PaperTextureLayer, TornBanner, type CraftIconName } from '@/components/papercraft';
+import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { sfx } from '@/audio';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -108,7 +108,7 @@ export const FighterPassivesList: React.FC<{
         const p = getPassive(pid);
         return (
           <View key={pid} testID={itemTestIdPrefix ? `${itemTestIdPrefix}-${pid}` : undefined} style={st.passiveLine}>
-            <PassiveCraftIcon icon={p.icon} size={compact ? 14 : 15} color={INK} />
+            <PassiveArtIcon passiveId={pid} fallbackIcon={p.icon} size={compact ? 20 : 22} color={INK} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={st.passiveName}>{p.name}</Text>
               <Text style={st.passiveText}>{p.text}</Text>
@@ -127,7 +127,12 @@ export const FighterPassivesList: React.FC<{
           activeOpacity={0.9}
           style={[st.passiveLine, st.scalingPassiveRow]}
         >
-          <PassiveCraftIcon icon={stance.icon} size={compact ? 14 : 15} color={stance.accent ?? '#7C3AED'} />
+          <PassiveArtIcon
+            passiveId={stance.id}
+            fallbackIcon={stance.icon}
+            size={compact ? 20 : 22}
+            color={stance.accent ?? '#7C3AED'}
+          />
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={st.scalingNameRow}>
               <Text style={st.passiveName}>{stance.name}</Text>
@@ -204,7 +209,7 @@ export const WeaponEvolutionChip: React.FC<{
   const inner = (
     <>
       {owner ? (
-        <WeaponAvatar weapon={owner} size={24} />
+        <WeaponArtIcon weaponId={owner.id} fallbackIcon={owner.icon} size={26} />
       ) : (
         <CraftIcon name="sparkles" size={16} />
       )}
@@ -537,7 +542,6 @@ export const WeaponOfferRow: React.FC<{
   focused = false,
   dimmed = false,
   right,
-  triggerKey,
   onPress,
   disabled,
   testID,
@@ -553,7 +557,7 @@ export const WeaponOfferRow: React.FC<{
     <>
       <PaperTextureLayer tone="cream" opacity={0.36} blendMode="multiply" borderRadius={10} />
       <View style={st.iconBox}>
-        <WeaponAvatar weapon={weapon} size={34} triggerKey={triggerKey} />
+        <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={38} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={st.nameRow}>
@@ -655,7 +659,7 @@ export const WeaponChip: React.FC<{
   const body = (
     <>
       <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={8} />
-      <WeaponAvatar weapon={weapon} size={24} />
+      <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={24} />
       <Text style={st.weaponChipText} numberOfLines={1}>{text}</Text>
     </>
   );

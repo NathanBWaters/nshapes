@@ -96,6 +96,24 @@ export {
 } from './nb3Assets';
 
 export {
+  NB3_BIOME_MAP_LAYERS,
+  NB3_ENV_ASSETS,
+  NB3_ENV_METRICS,
+  NB3_STAGE_BACKDROPS,
+  type Nb3BiomeMapBundle,
+  type Nb3EnvAssetKey,
+} from './nb3EnvAssets';
+
+export {
+  NB3_PASSIVE_ICONS,
+  NB3_WEAPON_ICONS,
+  PassiveArtIcon,
+  WeaponArtIcon,
+  type PassiveArtIconProps,
+  type WeaponArtIconProps,
+} from './nb3IconAssets';
+
+export {
   CorrugatedStrip,
   PAPER_TEXTURE_ASSETS,
   PAPER_TEXTURE_BASE_HEX,
