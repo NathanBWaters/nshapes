@@ -1282,6 +1282,26 @@ export const MECHANICS: Record<string, MechanicDef> = {
       ],
     },
   },
+  evo_counter: {
+    id: 'evo_counter',
+    kind: 'feature',
+    title: 'The EVO Counter',
+    tagline: 'Every evolution you pull off raises your EVO Counter by +1 and supercharges your other evolutions!',
+    body: [
+      'At the start of every battle, your EVO Counter begins at 0. Every time any weapon evolves — or powers up again — your EVO Counter climbs by +1 with no upper cap.',
+      'Many evolutions pull straight from your EVO Counter: easier ones add or multiply by it, while harder evolutions square it, cube it, or double and triple your match damage for every EVO!',
+      'Anti-Evo builds can even cash in your EVO Counter or suppress other evolutions to flood the board with Coins, Hearts, Overshields, or permanent Board-Slot Power. Tap the EVO badge anywhere to check how it works!',
+    ],
+    icon: 'lorc/crystal-shine',
+    demo: {
+      type: 'icons',
+      items: [
+        { icon: 'lorc/crystal-shine', label: '+1 Every Evo' },
+        { icon: 'delapouite/sparkles', label: 'Powers Other Evos' },
+        { icon: 'lorc/bright-explosion', label: 'Uncapped Scaling' },
+      ],
+    },
+  },
 };
 
 /**

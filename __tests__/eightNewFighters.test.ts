@@ -1370,11 +1370,11 @@ describe('10. 15-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rig
     );
     expect(laserEffectNodes).toEqual([]);
 
-    // 30/30 SYNERGY_ATTR_IDS registry health + mechanical representation across the 8 new skill webs
-    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
+    // 31/31 SYNERGY_ATTR_IDS registry health + mechanical representation across the 8 new skill webs
+    expect(SYNERGY_ATTR_IDS).toHaveLength(31);
     const audit = auditSynergyGraph();
-    expect(audit.passingNodes).toBe(30);
-    expect(audit.totalNodes).toBe(30);
+    expect(audit.passingNodes).toBe(31);
+    expect(audit.totalNodes).toBe(31);
     expect(audit.honestyIssues).toEqual([]);
 
     const touched = new Set<SynergyAttrId>();
@@ -1473,6 +1473,9 @@ describe('10. 15-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rig
           if (eff.do === 'emptyHeart') touched.add('max_hearts');
           if (eff.do === 'comboStep') touched.add('streaks');
           if (eff.do === 'triggerShading') touched.add('shading');
+          if (eff.do === 'chargeEvolutions' || eff.do === 'extendEvolutions' || eff.do === 'bumpEvoCounter') {
+            touched.add('evolutions');
+          }
         }
       }
       const mods = node.modifiers;

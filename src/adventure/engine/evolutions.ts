@@ -22,6 +22,8 @@ import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getWeaponEvolution, resolvedEquippedEvolution } from '../data/evolutions';
 import {
   addCoins,
+  bumpEvoCounter,
+  consumeEvoCounter,
   dealDamage,
   emit,
   enqueue,
@@ -282,6 +284,17 @@ const currentTargetOf = (t: WeaponEvolutionRuntime): number =>
 
 const canAdvanceTracker = (d: Draft, t: WeaponEvolutionRuntime, def: WeaponEvolutionDef): boolean => {
   if (d._ascendingEvoId === t.evoId) return false;
+  // Anti-Evo suppression: when another active evolution enforces `suppressOtherEvos`,
+  // non-owner weapons cannot charge or ascend while it is active.
+  if (mods(d).suppressOtherEvos) {
+    const isSuppressOwner = d.weaponEvolutions.some(
+      e =>
+        e.phase === 'active' &&
+        e.weaponId === t.weaponId &&
+        Boolean(getWeaponEvolution(e.evoId)?.source.modifiers?.suppressOtherEvos)
+    );
+    if (!isSuppressOwner) return false;
+  }
   if (t.phase === 'charging') return true;
   if (t.phase === 'active' && (t.permanent ?? isPermanentEvolution(def))) {
     return !d._ascendedThisAction.has(t.evoId);
@@ -428,6 +441,8 @@ export const igniteWeaponEvolution = (
   }
 
   refreshSources(d);
+  const evoGain = 1 + Math.max(0, Math.round(mods(d).evoGainBonus ?? 0));
+  bumpEvoCounter(d, evoGain);
 
   const prevChain = d._chain;
   d._chain = [...prevChain, `evo:${def.id}`];
@@ -503,6 +518,8 @@ export const ascendWeaponEvolution = (d: Draft, index: number): boolean => {
   d.fightMetrics.evolutionsTriggered += 1;
   d.fightMetrics.weaponEvos[t.weaponId] = (d.fightMetrics.weaponEvos[t.weaponId] ?? 0) + 1;
   refreshSources(d);
+  const evoGain = 1 + Math.max(0, Math.round(mods(d).evoGainBonus ?? 0));
+  bumpEvoCounter(d, evoGain);
 
   const prevChain = d._chain;
   const prevAscending = d._ascendingEvoId;
@@ -571,6 +588,54 @@ export const endEvolution = (d: Draft, weaponId?: string): boolean => {
   emit(d, 'evo_ended_early', undefined, def?.name ?? t.evoId);
   emit(d, 'evolution_end', undefined, def?.name ?? t.evoId);
   enqueue(d, 'evolutionEnd', undefined, undefined, { weaponId: t.weaponId });
+  return true;
+};
+
+/**
+ * Anti-Evo suppression: suppress another (or own) evolution to fuel a cross-system payoff.
+ * Ends an active 1-shot evolution early into cooldown; for permanent evolutions (which must
+ * never enter cooldown once active), wipes their Ascension/charge progress and drains 1 EVO Counter.
+ */
+export const suppressEvolution = (
+  d: Draft,
+  target: 'other' | 'self' = 'other',
+  ownerWeaponId?: string
+): boolean => {
+  const candidates = d.weaponEvolutions.filter(e =>
+    target === 'self'
+      ? !ownerWeaponId || e.weaponId === ownerWeaponId
+      : !ownerWeaponId || e.weaponId !== ownerWeaponId
+  );
+  const activeOneShot = candidates.find(e => e.phase === 'active' && !e.permanent);
+  if (activeOneShot) {
+    return endEvolution(d, activeOneShot.weaponId);
+  }
+  const suppressible = candidates.find(
+    e =>
+      (e.phase === 'active' && ((e.overchargeProgress ?? 0) > 0 || d.evoCounter > 0)) ||
+      (e.phase === 'charging' && e.progress > 0)
+  );
+  if (!suppressible) return false;
+  const idx = d.weaponEvolutions.findIndex(e => e.evoId === suppressible.evoId);
+  if (idx < 0) return false;
+  if (suppressible.phase === 'active') {
+    d.weaponEvolutions[idx] = {
+      ...suppressible,
+      overchargeProgress: 0,
+      almostReady: false,
+    };
+    if (d.evoCounter > 0) {
+      consumeEvoCounter(d, 1, 1);
+    }
+  } else {
+    d.weaponEvolutions[idx] = {
+      ...suppressible,
+      progress: 0,
+      almostReady: false,
+    };
+  }
+  const def = getWeaponEvolution(suppressible.evoId);
+  emit(d, 'evo_ended_early', undefined, def?.name ?? suppressible.evoId);
   return true;
 };
 

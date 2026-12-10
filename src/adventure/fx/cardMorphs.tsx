@@ -76,6 +76,7 @@ export const SYNERGY_CARD_MORPHS: Readonly<Record<SynergyAttrId, CardMorphSpec>>
   hints: { id: 'hints', label: 'Insight Bulb', icon: 'lorc/light-bulb', accent: '#CA8A04', bgTint: '#FEF9C3' },
   vitality: { id: 'vitality', label: 'Heart', icon: 'lorc/shining-heart', accent: '#BE123C', bgTint: '#FFE4E6' },
   max_hearts: { id: 'max_hearts', label: 'Max Heart', icon: 'zeromancer/heart-plus', accent: '#9F1239', bgTint: '#FFE4E6' },
+  evolutions: { id: 'evolutions', label: 'EVO Surge', icon: 'lorc/crystal-shine', accent: '#DF5A00', bgTint: '#FFEDD5' },
   streaks: { id: 'streaks', label: 'Surge Bolt', icon: 'lorc/power-lightning', accent: '#2563EB', bgTint: '#DBEAFE' },
   time: { id: 'time', label: 'Clock & Time', icon: 'lorc/hourglass', accent: '#0284C7', bgTint: '#E0F2FE' },
   shields: { id: 'shields', label: 'Overshield', icon: 'lorc/checked-shield', accent: '#0EA5E9', bgTint: '#E0F2FE' },

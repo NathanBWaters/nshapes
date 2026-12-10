@@ -30,6 +30,7 @@ import { EVOLUTION_CHASSIS, getScalingPassive, getSkillNode } from '../engine/so
 import type { PassiveId, SynergyAttrId } from '../types';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { INK, TONE } from './ui';
+import { EvoRichText } from './EvoRichText';
 
 export interface DamageSourceDetailRow {
   icon: IconName;
@@ -963,9 +964,7 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
           )}
         </View>
 
-        <Text style={st.what} testID={`damage-source-what-${sourceId}`}>
-          {info.what}
-        </Text>
+        <EvoRichText text={info.what} style={st.what} testID={`damage-source-what-${sourceId}`} />
 
         {result && (
           <View style={st.result} testID={`damage-source-result-${sourceId}`}>

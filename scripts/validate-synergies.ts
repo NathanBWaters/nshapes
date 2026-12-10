@@ -286,7 +286,7 @@ function main() {
   }
 
   // Print clean per-node scorecard table
-  console.log('\n30-Node Synergy Graph Scorecard:');
+  console.log(`\n${SYNERGY_ATTR_IDS.length}-Node Synergy Graph Scorecard:`);
   console.log(
     `${'Node'.padEnd(18)} ${'Bridges(>=8)'.padStart(12)} ${'Weapons(>=6)'.padStart(12)} ${'Enab(>=4)'.padStart(10)} ${'Pay(>=4)'.padStart(9)} ${'Anti(>=2)'.padStart(10)} ${'Conn'.padStart(5)}  Status`
   );
@@ -320,7 +320,7 @@ function main() {
     process.exit(1);
   }
 
-  console.log('✓ All 30 granular Synergy Graph nodes, Solo/Co-Op parity & mechanical-honesty guardrails passed!');
+  console.log(`✓ All ${SYNERGY_ATTR_IDS.length} granular Synergy Graph nodes, Solo/Co-Op parity & mechanical-honesty guardrails passed!`);
 }
 
 main();

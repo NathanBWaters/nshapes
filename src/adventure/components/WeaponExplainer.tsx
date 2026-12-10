@@ -55,6 +55,8 @@ import {
 } from '../ui/weaponUpgradeDiff';
 import { bracketParam } from '../data/weapons/schema';
 import type { ActiveWeaponCounter } from '../engine/fight';
+import { EvoRichText } from './EvoRichText';
+import { useEvoCounterExplainer } from './EvoCounterExplainer';
 import {
   buildWeaponEvolutionsForWeapon,
   buildWeaponSynergyTags,
@@ -129,6 +131,8 @@ export interface WeaponExplainerProps {
   evolutionUnlockContext?: EvolutionUnlockContext;
   /** Live in-fight evolution tracker when `evolutionMode === 'live'` */
   liveEvolution?: EvolutionLiveStateVM | null;
+  /** Optional live per-battle EVO Counter so `{evo}` descriptions show computed values (`Now ×32`) */
+  evoCounter?: number;
   /** Called immediately on 1-tap selection of an unlocked evolution in `'select'` mode */
   onSelectEvolution?: (weaponId: string, evolutionId: string) => void;
   /** Called when tapping a locked evolution's Bounty unlock pill */
@@ -244,6 +248,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   allEvolutionsUnlocked = false,
   evolutionUnlockContext = 'adventure',
   liveEvolution,
+  evoCounter,
   onSelectEvolution,
   onJumpToBounty,
   onPressSynergyTag,
@@ -266,6 +271,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   testID,
 }) => {
   const { openItemFeedback } = useItemFeedback();
+  const { openEvoExplainer } = useEvoCounterExplainer();
   const [open, setOpen] = useState(defaultOpen);
   const [taps, setTaps] = useState(0);
   const textScale = useTextScale();
@@ -668,18 +674,27 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               </>
             );
             const a11yLabel = `${tag.roleLabel} ${tag.label}${isFilterMatch ? ', matches filter' : ''}${tag.beltMatch ? ', matches your belt' : ''}`;
-            return onPressSynergyTag ? (
+            const handleChipPress =
+              tag.id === 'evolutions'
+                ? () => {
+                    sfx('click');
+                    openEvoExplainer(evoCounter !== undefined ? { evoCounter } : undefined);
+                  }
+                : onPressSynergyTag
+                  ? () => {
+                      sfx('click');
+                      onPressSynergyTag(tag.id);
+                    }
+                  : undefined;
+            return handleChipPress ? (
               <TouchableOpacity
                 key={tag.id}
                 testID={`weapon-synergy-chip-${weapon.id}-${tag.id}`}
-                onPress={() => {
-                  sfx('click');
-                  onPressSynergyTag(tag.id);
-                }}
+                onPress={handleChipPress}
                 activeOpacity={0.8}
                 accessibilityRole="button"
                 accessibilityLabel={a11yLabel}
-                accessibilityHint="Filter Armory by this Synergy"
+                accessibilityHint={tag.id === 'evolutions' ? 'Learn about the EVO Counter' : 'Filter Armory by this Synergy'}
                 style={chipStyle}
               >
                 {inner}
@@ -766,6 +781,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
       {showLivePanel && liveEvolution && (
         <LiveEvolutionCard
           live={liveEvolution}
+          evoCounter={evoCounter}
           textScale={textScale}
           onLongPressFeedback={
             handleEvoFeedback ? () => handleEvoFeedback(liveEvolution.evolutionId) : undefined
@@ -804,6 +820,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
               interactive={Boolean(onSelectEvolution)}
               reduced={reducedMotion}
               textScale={textScale}
+              evoCounter={evoCounter}
               onSelect={() => handleEquipEvolution(opt)}
               onLongPressFeedback={handleEvoFeedback ? () => handleEvoFeedback(opt.id) : undefined}
               onPressSynergyTag={onPressSynergyTag}
@@ -1092,6 +1109,7 @@ const EvoOptionCard: React.FC<{
   interactive: boolean;
   reduced: boolean;
   textScale: number;
+  evoCounter?: number;
   onSelect?: () => void;
   onLongPressFeedback?: () => void;
   onPressSynergyTag?: (attr: SynergyAttrId) => void;
@@ -1105,6 +1123,7 @@ const EvoOptionCard: React.FC<{
   interactive,
   reduced,
   textScale,
+  evoCounter,
   onSelect,
   onLongPressFeedback,
   onPressSynergyTag,
@@ -1211,15 +1230,16 @@ const EvoOptionCard: React.FC<{
         </View>
       </View>
 
-      <Text
+      <EvoRichText
+        text={option.effectText}
+        evoCounter={evoCounter}
+        evoScaling={option.evoScaling}
         style={[
           st.evoEffect,
           !unlocked && st.evoTextMuted,
           { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.44) },
         ]}
-      >
-        {option.effectText}
-      </Text>
+      />
     </View>
   );
 
@@ -1367,9 +1387,10 @@ const EvoOptionCard: React.FC<{
 /** Read-only in-fight live Evolution status block (`evolutionMode="live"`). */
 const LiveEvolutionCard: React.FC<{
   live: EvolutionLiveStateVM;
+  evoCounter?: number;
   textScale: number;
   onLongPressFeedback?: () => void;
-}> = ({ live, textScale, onLongPressFeedback }) => {
+}> = ({ live, evoCounter, textScale, onLongPressFeedback }) => {
   const isPermanent = isLiveEvoPermanent(live);
   const isOneShot = Boolean(live.oneShot) && !isPermanent;
   const tier = Math.max(1, live.ascensionTier ?? (live.triggersThisFight > 0 ? live.triggersThisFight : 1));
@@ -1462,14 +1483,15 @@ const LiveEvolutionCard: React.FC<{
           ]}
         />
       </View>
-      <Text
+      <EvoRichText
+        text={live.effectText}
+        evoCounter={evoCounter}
+        evoScaling={live.evoScaling}
         style={[
           st.evoEffect,
           { fontSize: scaleText(13.5, textScale), lineHeight: Math.round(scaleText(13.5, textScale) * 1.44) },
         ]}
-      >
-        {live.effectText}
-      </Text>
+      />
       {live.phase === 'active' && isPermanent ? (
         <View style={st.liveFooterRow}>
           <Icon name="various-artists/infinity" size={11} color="#5B21B6" noShadow />

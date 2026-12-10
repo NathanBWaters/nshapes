@@ -274,6 +274,16 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     description: 'Permanently raise Max Hearts and scale your build off total heart capacity.',
     antiDescription: 'Cut your Max Hearts (Brotato glass-cannon pact) for runaway damage.',
   },
+  evolutions: {
+    id: 'evolutions',
+    label: 'Evolutions',
+    filterLabel: 'Evolutions',
+    icon: 'lorc/crystal-shine',
+    color: '#DF5A00',
+    paleBg: '#FFEDD5',
+    description: 'Shared per-fight EVO Counter (+1 per evolution trigger) powering additive, squared, cubed, and exponential payoffs.',
+    antiDescription: 'Cash in your EVO Counter or suppress other evolutions to supercharge a totally different system.',
+  },
 
   // ── 10 Granular Card Trait Nodes ──
   prism: {
@@ -390,6 +400,9 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
 
 const coreGroup = (attr: SynergyAttrId): SynergyFilterGroupDef => {
   const m = SYNERGY_ATTR_META[attr];
+  if (!m.filterGroup) {
+    throw new Error(`Synergy node '${attr}' has no Armory filterGroup`);
+  }
   return {
     id: m.filterGroup,
     label: m.filterLabel,
@@ -461,8 +474,8 @@ export const SYNERGY_FILTER_GROUPS: readonly SynergyFilterGroupDef[] = [
 export const SYNERGY_FILTER_GROUP_MAP: Readonly<Record<SynergyFilterGroupId, SynergyFilterGroupDef>> =
   Object.fromEntries(SYNERGY_FILTER_GROUPS.map(g => [g.id, g])) as Record<SynergyFilterGroupId, SynergyFilterGroupDef>;
 
-/** Map any granular `SynergyAttrId` to its parent Armory filter group chip. */
-export const filterGroupForAttr = (attr: SynergyAttrId): SynergyFilterGroupId =>
+/** Map any granular `SynergyAttrId` to its parent Armory filter group chip (undefined for graph-only nodes like `'evolutions'`). */
+export const filterGroupForAttr = (attr: SynergyAttrId): SynergyFilterGroupId | undefined =>
   SYNERGY_ATTR_META[attr].filterGroup;
 
 /** Expand a mix of parent filter groups (`color`, `shape`, `number`) and granular nodes into deduplicated `SynergyAttrId`s. */
@@ -637,8 +650,8 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'chrono-shard': profile('chrono-shard', ['time'], ['time']),
   'time-drop': profile('time-drop', ['time'], ['time']),
   'temporal-rift': profile('temporal-rift', ['time', 'echoes'], ['time', 'echoes']),
-  'catalyst-prism': profile('catalyst-prism', ['holo', 'prism'], ['prism', 'holo']),
-  'encore-mask': profile('encore-mask', ['echoes', 'time'], ['echoes']),
+  'catalyst-prism': profile('catalyst-prism', ['holo', 'prism', 'evolutions'], ['prism', 'holo']),
+  'encore-mask': profile('encore-mask', ['echoes', 'time'], ['echoes', 'evolutions']),
 
   // ── 8. Chains: Echoes & Links (7) ──
   'echo-stone': profile('echo-stone', ['echoes'], ['echoes']),

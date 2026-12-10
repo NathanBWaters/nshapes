@@ -48,6 +48,7 @@ import {
   reducedMs,
 } from '@/utils/motion';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
+import { useEvoCounterExplainer } from '@/adventure/components/EvoCounterExplainer';
 import {
   CraftIcon,
   NB3_ASSETS,
@@ -801,6 +802,13 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
   const isBrandNewPlayer =
     !hasPlayedAdventure && !spire.hasPlayed && !hasPlayedFreePlay && !hasPlayedPrism;
+  const { openEvoExplainer, setActiveFighter } = useEvoCounterExplainer();
+
+  useEffect(() => {
+    if (adventureSave?.selectedFighter) {
+      setActiveFighter(adventureSave.selectedFighter);
+    }
+  }, [adventureSave?.selectedFighter, setActiveFighter]);
 
   const prismVisible = Boolean(onSelectPrism && LabsStorage.isEnabled(showPrismLabs));
 
@@ -1095,6 +1103,13 @@ const MainMenu: React.FC<MainMenuProps> = ({
               resizeMode="contain"
               accessibilityIgnoresInvertColors
               style={styles.logoImg}
+            />
+            <Pressable
+              testID="title-evo-tapzone"
+              onPress={() => openEvoExplainer({ fighter: adventureSave?.selectedFighter ?? 'Orange Tabby' })}
+              accessibilityRole="button"
+              accessibilityLabel="EVO — tap to learn about the Evolution Counter"
+              style={styles.titleEvoTapZone}
             />
           </View>
 
@@ -1688,6 +1703,14 @@ const styles = StyleSheet.create({
   logoImg: {
     width: '100%',
     height: '100%',
+  },
+  titleEvoTapZone: {
+    position: 'absolute',
+    right: '4%',
+    top: '10%',
+    width: '44%',
+    height: '80%',
+    borderRadius: 14,
   },
   subtitleRibbonWrap: {
     position: 'relative',

@@ -284,11 +284,11 @@ export interface SpireActCurve {
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
   1: { start: 420, end: 2350, eliteMult: 1.22, boss: 8800, timer: 185, skirmishTimer: 165 },
-  2: { start: 11000, end: 64000, eliteMult: 1.3, boss: 160000, timer: 175, skirmishTimer: 160 },
-  3: { start: 170000, end: 980000, eliteMult: 1.38, boss: 2500000, timer: 170, skirmishTimer: 155 },
+  2: { start: 14000, end: 96000, eliteMult: 1.32, boss: 280000, timer: 175, skirmishTimer: 160 },
+  3: { start: 320000, end: 2200000, eliteMult: 1.4, boss: 6500000, timer: 170, skirmishTimer: 155 },
 };
 
-export const SUMMIT_ENDLESS_ACT_SCALE = 8.0;
+export const SUMMIT_ENDLESS_ACT_SCALE = 10.0;
 
 /**
  * Maximum safe 1P Endless curve base HP so even Ascension 20 × 8P Co-Op Boss HP
@@ -297,7 +297,7 @@ export const SUMMIT_ENDLESS_ACT_SCALE = 8.0;
  */
 export const MAX_SAFE_ENDLESS_HP = 1_000_000_000_000_000;
 const MAX_SAFE_ENDLESS_BASE = 20_000_000_000_000;
-const DEEP_ENDLESS_ACT_GROWTH = 2.15;
+const DEEP_ENDLESS_ACT_GROWTH = 2.05;
 
 export const spireActCurve = (act: number): SpireActCurve => {
   const safeAct = Math.max(1, Math.floor(Number.isFinite(act) ? act : 1));

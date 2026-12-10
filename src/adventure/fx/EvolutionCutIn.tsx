@@ -33,6 +33,7 @@ import Animated, {
 import { Svg, Polygon } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { PaperTextureLayer } from '@/components/papercraft';
+import { EvoRichText } from '../components/EvoRichText';
 import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -366,7 +367,7 @@ const AwakeningCard: React.FC<{
             </Text>
           </View>
         </View>
-        <Text style={st.what}>{evolution.tagline}</Text>
+        <EvoRichText text={evolution.tagline} evoScaling={evolution.evoScaling} style={st.what} />
         {hint && <Text style={st.hint}>{hint}</Text>}
       </Animated.View>
     </Animated.View>
@@ -444,7 +445,7 @@ const ExitingAwakeningCard: React.FC<{
             </Text>
           </View>
         </View>
-        <Text style={st.what}>{evolution.tagline}</Text>
+        <EvoRichText text={evolution.tagline} evoScaling={evolution.evoScaling} style={st.what} />
       </View>
     </Animated.View>
   );

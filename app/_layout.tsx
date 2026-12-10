@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { WardrobeProvider, useWardrobe } from "@/context/WardrobeContext";
 import { FeedbackProvider } from "@/feedback/FeedbackContext";
 import { SpotlightAppProvider } from "@/spotlight";
+import { EvoCounterExplainerProvider } from "@/adventure/components/EvoCounterExplainer";
 import AppErrorBoundary from "@/components/AppErrorBoundary";
 import { RewardsStudioHost } from "@/dev/RewardsStudioHost";
 import { LazyModalBoundary } from "@/utils/lazySplit";
@@ -117,17 +118,19 @@ export default function RootLayout() {
         <AppErrorBoundary>
           <WardrobeProvider hasGlobalHost>
             <FeedbackProvider>
-              <SpotlightAppProvider>
-                <Stack
-                  screenOptions={{
-                    headerShown: false,
-                    title: "TrioEvo — Pattern-Matching Roguelike",
-                  }}
-                />
-                <StatusBar style="dark" />
-                <LazyStyleStoreHost />
-                <RewardsStudioHost />
-              </SpotlightAppProvider>
+              <EvoCounterExplainerProvider>
+                <SpotlightAppProvider>
+                  <Stack
+                    screenOptions={{
+                      headerShown: false,
+                      title: "TrioEvo — Pattern-Matching Roguelike",
+                    }}
+                  />
+                  <StatusBar style="dark" />
+                  <LazyStyleStoreHost />
+                  <RewardsStudioHost />
+                </SpotlightAppProvider>
+              </EvoCounterExplainerProvider>
             </FeedbackProvider>
           </WardrobeProvider>
         </AppErrorBoundary>

@@ -18,6 +18,7 @@ import { Svg, Circle } from 'react-native-svg';
 import Icon, { IconName } from '@/components/Icon';
 import { PaperTextureLayer } from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
+import { EvoRichText } from './EvoRichText';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Weapon } from '@/types';
@@ -242,7 +243,7 @@ export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
           </Text>
         </View>
         <Text style={st.bannerName} numberOfLines={1} adjustsFontSizeToFit>{headline}</Text>
-        {!!subline && <Text style={st.bannerText} numberOfLines={2}>{subline}</Text>}
+        {!!subline && <EvoRichText text={subline} compact style={st.bannerText} numberOfLines={2} />}
       </View>
     </Animated.View>
   );

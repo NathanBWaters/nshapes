@@ -306,6 +306,8 @@ export interface FightHooks {
   chargeEvolutions?(d: Draft, amount: number): boolean;
   /** Advance Overcharge/Ascension on active permanent evolutions (or charge charging evolutions). */
   ascendEvolutions?(d: Draft, scope: 'all' | 'self' | 'other', amount: number, ownerWeaponId?: string): boolean;
+  /** Anti-Evo suppress: end an active evolution early to fuel cross-system payoffs. */
+  suppressEvolution?(d: Draft, target: 'other' | 'self', ownerWeaponId?: string): boolean;
   /** Re-fire Understudy's left neighbor weapon (rule or trigger). */
   refireLeftWeapon?(d: Draft, times: number): boolean;
   /** Route queued growth signals without a fight.ts -> growth.ts cycle. */
@@ -975,6 +977,43 @@ export const setSynergy = (d: Draft, attr: SynergyAttrId, value: number) => {
   d.fightMetrics.synergy[attr] = next;
   if (next > (d.fightMetrics.synergyPeak[attr] ?? 0)) d.fightMetrics.synergyPeak[attr] = next;
   if (next > prev) notifyEvoEvent(d, { on: 'synergy', attr });
+};
+
+/**
+ * Increment this player's per-battle Evolution Counter (`d.evoCounter`),
+ * bump `synergy.evolutions`, record peak, and emit an `'evo_counter'` HUD pulse event.
+ */
+export const bumpEvoCounter = (d: Draft, delta: number): number => {
+  const add = Math.max(0, Math.floor(delta));
+  if (add <= 0) return d.evoCounter ?? 0;
+  const next = (d.evoCounter ?? 0) + add;
+  d.evoCounter = next;
+  if (next > (d.fightMetrics.evoCounterPeak ?? 0)) {
+    d.fightMetrics.evoCounterPeak = next;
+  }
+  bumpSynergy(d, 'evolutions', add);
+  emit(d, 'evo_counter', next, `+${add}`);
+  return next;
+};
+
+/**
+ * Anti-Evo cash-in helper: spend `amount` (or `'all'`) from `d.evoCounter`.
+ * Returns the exact amount spent (0 when below `minRequired`).
+ */
+export const consumeEvoCounter = (
+  d: Draft,
+  amount: number | 'all',
+  minRequired = 1
+): number => {
+  const cur = Math.max(0, Math.floor(d.evoCounter ?? 0));
+  if (cur < minRequired) return 0;
+  const want = amount === 'all' ? cur : Math.max(0, Math.floor(amount));
+  const spent = Math.min(cur, want);
+  if (spent <= 0 || spent < minRequired) return 0;
+  d.evoCounter = cur - spent;
+  d.fightMetrics.evoCounterSpent = (d.fightMetrics.evoCounterSpent ?? 0) + spent;
+  emit(d, 'evo_counter', d.evoCounter, `-${spent}`);
+  return spent;
 };
 
 /** True whenever Shading is currently active (Shading Surge, self-triggered override, or native 4+ trait shading). */

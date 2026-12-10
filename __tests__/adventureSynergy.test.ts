@@ -53,10 +53,10 @@ const mkCard = (
   ...extra,
 });
 
-describe('30-Node Synergy Graph & 60-Weapon Profiles', () => {
-  it('defines all 30 granular Synergy nodes with verified icons, distinct labels, 25 Armory filter groups, and dense enabler/payoff/anti edges', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
-    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(30);
+describe('31-Node Synergy Graph & 60-Weapon Profiles', () => {
+  it('defines all 31 granular Synergy nodes with verified icons, distinct labels, 25 Armory filter groups, and dense enabler/payoff/anti edges', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(31);
+    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(31);
     expect(SYNERGY_FILTER_GROUPS).toHaveLength(25);
 
     const labels = new Set<string>();
@@ -68,7 +68,13 @@ describe('30-Node Synergy Graph & 60-Weapon Profiles', () => {
       expect(labels.has(meta.label)).toBe(false);
       labels.add(meta.label);
       const group = filterGroupForAttr(id);
-      expect(expandFilterGroups([group])).toContain(id);
+      if (id === 'evolutions') {
+        // Node #31 (`evolutions`) intentionally stays out of the Armory filter strip
+        expect(group).toBeUndefined();
+      } else {
+        expect(group).toBeDefined();
+        expect(expandFilterGroups([group!])).toContain(id);
+      }
     }
 
     const enablers = new Map<SynergyAttrId, number>();
@@ -108,9 +114,9 @@ describe('30-Node Synergy Graph & 60-Weapon Profiles', () => {
     expect(overlap).toContain('destruction');
   });
 
-  it('shares the exact 30-node registry identically between Solo combat and Co-Op wire protocol', () => {
+  it('shares the exact 31-node registry identically between Solo combat and Co-Op wire protocol', () => {
     expect(COOP_SYNERGY_ATTR_IDS).toBe(SYNERGY_ATTR_IDS);
-    expect(COOP_SYNERGY_ATTR_IDS).toHaveLength(30);
+    expect(COOP_SYNERGY_ATTR_IDS).toHaveLength(31);
     const soloInit = createInitialSynergyCounters(12);
     const coopInit = createCoopEmptySynergy();
     expect(Object.keys(coopInit).sort()).toEqual(Object.keys(soloInit).sort());
@@ -119,8 +125,8 @@ describe('30-Node Synergy Graph & 60-Weapon Profiles', () => {
 
   it('passes mechanical-honesty audit with 0 unbacked synergy tags across all 60 weapons and 180 evolutions', () => {
     const audit = auditSynergyGraph();
-    expect(audit.passingNodes).toBe(30);
-    expect(audit.totalNodes).toBe(30);
+    expect(audit.passingNodes).toBe(31);
+    expect(audit.totalNodes).toBe(31);
     expect(audit.totalWeapons).toBe(60);
     expect(audit.totalEvolutions).toBe(180);
     expect(audit.honestyIssues).toEqual([]);

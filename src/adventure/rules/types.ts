@@ -8,9 +8,10 @@
  * A Modifier is a standing change to how the fight works while it is active.
  */
 import type { Color, Shape } from '@/types';
+import type { EvoScaleFormula } from '../data/evoScaling';
 import type { SynergyAttrId } from '../data/synergyIds';
 
-export type { SynergyAttrId };
+export type { EvoScaleFormula, SynergyAttrId };
 
 /**
  * 25 compact Armory filter groups: 20 core chips + 5 trait chips
@@ -381,7 +382,11 @@ export type Condition =
   /** Unbroken clean streak >= `n` */
   | { kind: 'cleanStreakAtLeast'; n: number }
   /** Count of currently active weapon evolutions >= `n` */
-  | { kind: 'activeEvosAtLeast'; n: number };
+  | { kind: 'activeEvosAtLeast'; n: number }
+  /** Live battle Evolution Counter (`run.evoCounter`) >= `n` */
+  | { kind: 'evoCounterAtLeast'; n: number }
+  /** Live battle Evolution Counter (`run.evoCounter`) <= `n` */
+  | { kind: 'evoCounterAtMost'; n: number };
 
 /** What a scaling effect counts (damage/coins `per` one of these). */
 export type Scale =
@@ -421,7 +426,13 @@ export type Scale =
   | 'totalBlasts'
   | 'overheals'
   | 'coinsEarned'
-  | 'ownEvoTier';
+  | 'ownEvoTier'
+  // ── Shared Battle Evolution Counter (`EVO`) ──
+  | 'evoCounter'
+  | 'evoCounterSq'
+  | 'evoCounterCube'
+  | 'evoCounterPow2'
+  | 'evoCounterPow3';
 
 /** Board shapes for area effects. Positions follow the 3-column grid. */
 export type Area =
@@ -596,6 +607,28 @@ export type Effect =
     }
   /** Advance Overcharge/Ascension on active permanent evolutions (or charge charging evolutions) */
   | { do: 'ascendEvolution'; target?: 'self' | 'other' | 'all'; amount?: number }
+  /** Deal hit or folded Set damage computed from the shared battle Evolution Counter (`EVO`) */
+  | { do: 'damageEvo'; formula: EvoScaleFormula; cap?: number }
+  /** Directly increment the player's per-battle Evolution Counter (`run.evoCounter += amount`) */
+  | { do: 'bumpEvoCounter'; amount: number }
+  /** Anti-Evo cash-in: spend `amount` (or `'all'`) of `run.evoCounter` to supercharge another system */
+  | {
+      do: 'spendEvoCounter';
+      amount: number | 'all';
+      minRequired?: number;
+      thenEffects?: Effect[];
+      perSpent?: {
+        slotPowerEach?: number;
+        slotPowerTarget?: SlotPowerTarget;
+        damageEach?: number;
+        coinsEach?: number;
+        holoEach?: number;
+        shieldEvery?: number;
+        healEvery?: number;
+      };
+    }
+  /** Anti-Evo suppress: end another active evolution early to fuel a huge cross-system burst */
+  | { do: 'suppressEvolution'; target?: 'other' | 'self'; thenEffects?: Effect[] }
   /** Reset universal Speed Combo to 0 and cash in `damagePerStep` / `fightMultPerStep` + composable `thenEffects` */
   | {
       do: 'resetCombo';
@@ -721,6 +754,14 @@ export interface Modifiers {
   conditionalMultiplier?: { when: Condition[]; multiplier: number }[];
   /** Live scaling multiplier per Scale unit (`additive`: `1 + count * perUnit`; `compounding`: `perUnit ** count`) */
   setMultPerScale?: { scale: Scale; perUnit: number; mode?: 'additive' | 'compounding'; cap?: number; when?: Condition[] }[];
+  /** Extra flat Set damage driven by the shared per-battle Evolution Counter (`run.evoCounter`) */
+  evoDamage?: { when?: Condition[]; formula: EvoScaleFormula; cap?: number; label?: string }[];
+  /** Set damage multiplier driven by the shared per-battle Evolution Counter (`run.evoCounter`, e.g. `E^2`, `E^3`, `2^E`, `3^E`) */
+  evoMultiplier?: { when?: Condition[]; formula: EvoScaleFormula; cap?: number; label?: string }[];
+  /** Bonus `+N` added to `run.evoCounter` whenever any evolution ignites or ascends */
+  evoGainBonus?: number;
+  /** Anti-Evo tradeoff: suppress other weapons from charging/igniting evolutions while active */
+  suppressOtherEvos?: boolean;
   /** Standing compounding multiplier contributed by this source (multiplies cleanly with other sources) */
   compoundingMult?: number;
   /** Extra additive multiplier per Holo card in Set on top of `BASE_RULES.holoCardMult` */

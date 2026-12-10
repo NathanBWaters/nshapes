@@ -74,6 +74,7 @@ import {
 import { weaponBuilds } from '../weaponLevels';
 import { createFoe } from '../data/foes';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
+import { evalEvoFormula } from '../data/evoScaling';
 import { PASSIVES } from '../data/passives';
 import { PARRY_RULES } from '../data/parry';
 import { challengeProgress, evaluateChallenge } from './challenges';
@@ -111,6 +112,7 @@ import {
   ascendWeaponEvolution,
   chargeWeaponEvolutions,
   endEvolution,
+  suppressEvolution,
   evaluateWeaponEvolutionsOnSet,
   evaluateWeaponEvolutionsOnEvent,
   extendEvolutions,
@@ -921,6 +923,22 @@ const applyMatch = (
         });
       }
     }
+    for (const ed of source.modifiers?.evoDamage ?? []) {
+      if (!conditionsHold(d, ed.when, ownerWeaponId)) continue;
+      const amt = evalEvoFormula(ed.formula, d.evoCounter ?? 0, 'damage', ed.cap);
+      if (amt !== 0) {
+        conditional += amt;
+        const info = describeSource(key);
+        flatItems.push({
+          label: ed.label ?? info.label,
+          amount: amt,
+          note: `EVO Counter (${d.evoCounter ?? 0})`,
+          ...(info.sourceRef ? { sourceRef: info.sourceRef } : {}),
+          scalingTier: 'scaling',
+          ...(srcEvoId ? { causedByEvoId: srcEvoId } : {}),
+        });
+      }
+    }
   }
   // Permanent fight-long scaling bonuses on Sets (attributed baseDamageBySource, Same-Number, Combo/Snowball step, Cascade Echo, Feedback Loop)
   let fightScalingSetFlat = 0;
@@ -1232,6 +1250,22 @@ const applyMatch = (
           label: info.label,
           amount: factor,
           note: `${count}× ${sms.scale} scaling`,
+          ...(info.sourceRef ? { sourceRef: info.sourceRef } : {}),
+          scalingTier: 'scaling',
+          ...(srcEvoId ? { causedByEvoId: srcEvoId } : {}),
+        });
+      }
+    }
+    for (const em of source.modifiers?.evoMultiplier ?? []) {
+      if (!conditionsHold(d, em.when, ownerWeaponId)) continue;
+      const factor = evalEvoFormula(em.formula, d.evoCounter ?? 0, 'mult', em.cap);
+      if (Math.abs(factor - 1) >= 0.005) {
+        scalePerMult *= factor;
+        const info = describeSource(key);
+        multItems.push({
+          label: em.label ?? info.label,
+          amount: factor,
+          note: `EVO Counter (${d.evoCounter ?? 0})`,
           ...(info.sourceRef ? { sourceRef: info.sourceRef } : {}),
           scalingTier: 'scaling',
           ...(srcEvoId ? { causedByEvoId: srcEvoId } : {}),
@@ -2456,6 +2490,7 @@ const HOOKS: FightHooks = {
   extendEvolutions,
   chargeEvolutions: (d, amount) => chargeWeaponEvolutions(d, 'all', amount),
   ascendEvolutions,
+  suppressEvolution,
   refireLeftWeapon,
   onGrowth: handleGrowthSignal,
   onEvoEvent: evaluateWeaponEvolutionsOnEvent,
@@ -2684,6 +2719,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     unlockedWeaponEvolutions: [...(save.unlockedWeaponEvolutions ?? [])],
     weaponEvolutions: [],
     evolutionsTriggered: 0,
+    evoCounter: 0,
     evolutionLabTier: loadout.evolutionLabTier,
     forgedEvolutions: [],
     timeBombIds: [],

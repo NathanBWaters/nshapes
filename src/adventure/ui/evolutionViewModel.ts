@@ -6,6 +6,7 @@
  * `GearBelt`, `AdventureRun`, Spire modals) from internal rule/data shapes.
  */
 import type { IconName } from '@/components/Icon';
+import type { EvoScalingSpec } from '../data/evoScaling';
 import type {
   AdventureSave,
   BountyDef,
@@ -93,6 +94,7 @@ export interface WeaponEvolutionVM {
   isWorkhorse: boolean;
   effectText: string;
   shortVerb: string;
+  evoScaling?: EvoScalingSpec;
   synergyTags: readonly SynergyAttrId[];
   synergyEdges: readonly EvolutionSynergyEdgeVM[];
   unlockBounty?: BountyDef;
@@ -123,6 +125,7 @@ export interface EvolutionLiveStateVM {
   conditionShort: string;
   conditionFull: string;
   effectText: string;
+  evoScaling?: EvoScalingSpec;
   lifecycle?: WeaponEvolutionLifecycle;
   permanent?: boolean;
   oneShot?: boolean;
@@ -285,6 +288,7 @@ export const buildWeaponEvolutionVM = (
     isWorkhorse: Boolean(def.isWorkhorse),
     effectText: def.tagline,
     shortVerb: evolutionShortVerb(def),
+    ...(def.evoScaling ? { evoScaling: def.evoScaling } : {}),
     synergyTags: synergyEdges.map(e => e.id),
     synergyEdges,
     unlockBounty: bounty,
@@ -383,6 +387,7 @@ export const buildEvolutionLiveState = (
     conditionShort: evolutionConditionShort(def, colorblind),
     conditionFull: evolutionConditionText(def, colorblind),
     effectText: def.tagline,
+    ...(def.evoScaling ? { evoScaling: def.evoScaling } : {}),
     lifecycle,
     permanent,
     oneShot: lifecycle === 'one_shot',

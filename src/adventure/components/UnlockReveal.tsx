@@ -33,6 +33,7 @@ import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
 import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { EnemyAvatar } from '@/components/enemies';
+import { EvoRichText } from './EvoRichText';
 import { FighterAvatar } from '@/components/fighters';
 import { WardrobeUnlockView } from '@/components/wardrobe/WardrobeUnlockView';
 import type { WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
@@ -1194,7 +1195,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                     <Text style={[st.rowBody, { color: PAPER.tealDark, fontWeight: '800' }]}>
                       Trigger: {evolutionConditionText(evo, colorblind)}
                     </Text>
-                    <Text style={st.rowBody}>{evo.tagline}</Text>
+                    <EvoRichText text={evo.tagline} evoScaling={evo.evoScaling} style={st.rowBody} />
                     {!evoWeaponOwned && evoWeapon && (
                       <Text style={st.note}>
                         Ready as soon as you unlock {evoWeapon.name} in your Armory!

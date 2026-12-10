@@ -1536,6 +1536,8 @@ export const COACH_KEYS = {
   hazard: (kind: 'timeBombs' | 'snares') => `hazard_${kind}`,
   /** The first time a per-weapon evolution ignites */
   evolution: 'evolution_first',
+  /** First-time Fighter buddy popup introducing the shared battle EVO Counter */
+  evoCounterIntro: 'evo_counter_first',
   /** The first time an evolution reaches Almost-Ready anticipation */
   evoAlmost: 'evo_almost_first',
   /** The first time a weapon gains a scaling stack mid-fight */
@@ -1595,6 +1597,7 @@ export const createMaxedSave = (): AdventureSave => {
       COACH_KEYS.hazard('timeBombs'),
       COACH_KEYS.hazard('snares'),
       COACH_KEYS.evolution,
+      COACH_KEYS.evoCounterIntro,
       COACH_KEYS.evoAlmost,
       COACH_KEYS.weaponGrowth,
       COACH_KEYS.weaponSlotUnlock,

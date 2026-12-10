@@ -322,7 +322,7 @@ const approxIn = (set: Iterable<number>, target: number, tol = 0.01): boolean =>
   return false;
 };
 
-/** Extract multiplier tokens (`×1.25`, `1.25×`, `2×`) while excluding grid dimensions (`2×2`, `3×3`). */
+/** Extract multiplier tokens (`×1.25`, `1.25×`, `2×`) while excluding grid dimensions (`2×2`, `3×3`) and `{evo}` linear terms (`+4×{evo}`). */
 const extractMultipliers = (text: string): { raw: string; val: number; index: number }[] => {
   const out: { raw: string; val: number; index: number }[] = [];
   const re = /(?:×(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)×(?!\d))/g;
@@ -331,6 +331,8 @@ const extractMultipliers = (text: string): { raw: string; val: number; index: nu
     const idx = m.index;
     // Skip second half of `2×2` / `3×3` board grid sizes
     if (idx > 0 && /\d/.test(text[idx - 1]) && m[1]) continue;
+    // Skip `N×{evo}` / `N × {evo}` linear EVO scaling notation
+    if (m[2] && /^\s*\{evo\}/.test(text.slice(idx + m[0].length))) continue;
     out.push({ raw: m[0], val: Number(m[1] ?? m[2]), index: idx });
   }
   return out;
@@ -879,6 +881,22 @@ const collectEvolutionRuntimeProfile = (evo: WeaponEvolutionDef) => {
     }
     if (m.chestWipeDoubleAndRespawn) addMult(2);
     if (m.understudyDoubleLeftInShading) addMult(2);
+    for (const em of m.evoMultiplier ?? []) {
+      if (em.formula.kind === 'exp') addMult(em.formula.base);
+      if (em.formula.kind === 'mul') addMult(em.formula.coeff);
+      if ('coeff' in em.formula && em.formula.coeff !== undefined) flats.add(em.formula.coeff);
+      for (const c of em.when ?? []) {
+        if (c.kind === 'chance') addPct(c.pct);
+      }
+    }
+    for (const ed of m.evoDamage ?? []) {
+      if (ed.formula.kind === 'add') {
+        flats.add(ed.formula.base);
+        if (ed.formula.step !== undefined) flats.add(ed.formula.step);
+      } else if ('coeff' in ed.formula && ed.formula.coeff !== undefined) {
+        flats.add(ed.formula.coeff);
+      }
+    }
     // `cancelEchoIgnitions` calls `endEvolution(d, 'cascade-core')` in `src/adventure/engine/run.ts`
     if (m.cancelEchoIgnitions) hasEndEvolution = true;
   }
@@ -1078,8 +1096,8 @@ describe('PBT 2.0 Copy Truth — 2. All 180 Weapon Evolutions', () => {
             );
           }
         }
-        if (!evo.onAscend || evo.onAscend.length === 0) {
-          violations.push(`[${evo.id}] permanent evolution missing onAscend effects`);
+        if ((!evo.onAscend || evo.onAscend.length === 0) && !evo.evoScaling) {
+          violations.push(`[${evo.id}] permanent evolution missing onAscend effects or evoScaling`);
         }
         if (!/permanent/i.test(dseCopy.what) || /\blasts \d+s\b/i.test(dseCopy.what)) {
           violations.push(`[${evo.id}] DamageSourceExplainer copy misrepresents permanent lifecycle: "${dseCopy.what}"`);
@@ -1137,7 +1155,8 @@ describe('PBT 2.0 Copy Truth — 2. All 180 Weapon Evolutions', () => {
           const ok =
             approxIn(tlNums, mm.val, 0.01) ||
             approxIn(tlNums, Math.round((mm.val - 1) * 100), 0.5) ||
-            (mm.val === 2 && /double|twice/i.test(evo.tagline));
+            (mm.val === 2 && /double|twice/i.test(evo.tagline)) ||
+            (mm.val === 3 && /triple/i.test(evo.tagline));
           if (!ok) {
             violations.push(
               `[${evo.id}] shortVerb "${evo.shortVerb}" multiplier ${mm.raw} disagrees with tagline "${evo.tagline}"`

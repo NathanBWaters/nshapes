@@ -86,6 +86,7 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   evolution_start: null, // the band hears the evolution via playCutInEvolve(evoId)
   evolution_ascend: 'evoCharge', // permanent evolution Ascension tier-up sting
   evolution_end: null, // the band hears expiry via setMood -> devolve() -> evoEnd
+  evo_counter: null, // evolution_start / evolution_ascend carry the audio sting
   trap_placed: 'trapSet',
   trap_defused: 'trapDefused',
   trap_sprung: 'trapSprung',

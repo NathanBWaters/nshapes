@@ -26,6 +26,7 @@ import { getSkillNode } from '../data/skillTrees';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { INK, TONE } from './ui';
+import { EvoRichText } from './EvoRichText';
 
 /** Maps common monochrome IconNames onto cohesive cel-shaded CraftIcons (zero harsh silhouettes). */
 export const ICON_TO_CRAFT_ICON: Readonly<Partial<Record<IconName, CraftIconName>>> = {
@@ -276,7 +277,7 @@ export const WeaponEvolutionRow: React.FC<{
         <Text style={st.evoCondSub} numberOfLines={1}>
           Trigger: {cond} · {lifecycleTag}
         </Text>
-        <Text style={st.cardDesc}>{evolution.tagline}</Text>
+        <EvoRichText text={evolution.tagline} evoScaling={evolution.evoScaling} style={st.cardDesc} />
       </View>
     </>
   );

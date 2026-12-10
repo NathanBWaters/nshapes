@@ -36,6 +36,7 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getWeaponEvolution } from '../data/evolutions';
 import { PARRY_RULES } from '../data/parry';
 import { BASE_RULES, SURGE_RULES } from '../data/rules';
+import { evalEvoFormula } from '../data/evoScaling';
 import { getArmoryWeapon } from '../data/armory';
 import { WEAPON_GROWTH, growthModifiers } from '../data/weaponGrowth';
 import { ownerOfEvent } from '../data/weaponGuide';
@@ -712,6 +713,23 @@ const scaleCountForState = (run: RunState, per: Scale, ownerWeaponId?: string): 
     case 'totalBlasts': return run.explosionsTriggered ?? 0;
     case 'overheals': return run.fightMetrics?.overheals ?? 0;
     case 'coinsEarned': return Math.floor((run.coinsEarnedThisFight ?? 0) / 10);
+    case 'evoCounter': return run.evoCounter ?? 0;
+    case 'evoCounterSq': {
+      const e = run.evoCounter ?? 0;
+      return e * e;
+    }
+    case 'evoCounterCube': {
+      const e = run.evoCounter ?? 0;
+      return e * e * e;
+    }
+    case 'evoCounterPow2': {
+      const e = run.evoCounter ?? 0;
+      return e > 0 ? Math.min(1_000_000_000, Math.pow(2, Math.min(e, 30))) : 0;
+    }
+    case 'evoCounterPow3': {
+      const e = run.evoCounter ?? 0;
+      return e > 0 ? Math.min(1_000_000_000, Math.pow(3, Math.min(e, 20))) : 0;
+    }
   }
 };
 
@@ -779,6 +797,10 @@ const primedConditionsHold = (
         return run.cleanStreak >= c.n;
       case 'activeEvosAtLeast':
         return activeEvos.length >= c.n;
+      case 'evoCounterAtLeast':
+        return (run.evoCounter ?? 0) >= c.n;
+      case 'evoCounterAtMost':
+        return (run.evoCounter ?? 0) <= c.n;
       case 'evoAscensionAtLeast': {
         if (c.ownOnly && ownerWeaponId) {
           const own = activeEvos.find(e => e.weaponId === ownerWeaponId);
@@ -1021,6 +1043,24 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
           note: `${cnt}× scaling`,
           ...(ref ? { sourceRef: ref } : {}),
           explain: `${lbl} scales to ${val} base damage on your next match.`,
+        });
+      }
+    }
+    for (const ed of source.modifiers?.evoDamage ?? []) {
+      if (!primedConditionsHold(run, ed.when, patienceWinMs, ownerWeaponId)) continue;
+      const amt = evalEvoFormula(ed.formula, run.evoCounter ?? 0, 'damage', ed.cap);
+      if (amt !== 0) {
+        base += amt;
+        const lbl = ed.label ?? primedRuleLabel(run, key);
+        const ref = primedRuleSourceRef(run, key);
+        const val = signedFmt(amt);
+        items.push({
+          label: lbl,
+          value: val,
+          kind: 'base',
+          note: `EVO Counter (${run.evoCounter ?? 0})`,
+          ...(ref ? { sourceRef: ref } : {}),
+          explain: `${lbl} scales off your EVO Counter (${run.evoCounter ?? 0}) for ${val} base damage.`,
         });
       }
     }
@@ -1433,6 +1473,23 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
           note: `${count}× scaling`,
           ...(ref ? { sourceRef: ref } : {}),
           explain: `${lbl} scales to ×${fmt(factor)} on your next match.`,
+        });
+      }
+    }
+    for (const em of source.modifiers?.evoMultiplier ?? []) {
+      if (!primedConditionsHold(run, em.when, patienceWinMs, ownerWeaponId)) continue;
+      const factor = evalEvoFormula(em.formula, run.evoCounter ?? 0, 'mult', em.cap);
+      if (Math.abs(factor - 1) >= 0.005) {
+        mult *= factor;
+        const lbl = em.label ?? primedRuleLabel(run, key);
+        const ref = primedRuleSourceRef(run, key);
+        items.push({
+          label: lbl,
+          value: `×${fmt(factor)}`,
+          kind: 'mult',
+          note: `EVO Counter (${run.evoCounter ?? 0})`,
+          ...(ref ? { sourceRef: ref } : {}),
+          explain: `${lbl} scales off your EVO Counter (${run.evoCounter ?? 0}) to multiply your next match by ×${fmt(factor)}.`,
         });
       }
     }

@@ -477,7 +477,10 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     // 2. Per-Weapon Permanent Evolution (zero universal +0 boilerplate or stale timed duration)
     fireEvent.press(view.getByTestId('battle-damage-story-row-1'));
     expect(view.getByTestId(`damage-source-explainer-evo:${cluster.id}`)).toBeTruthy();
-    expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).toHaveTextContent(cluster.tagline, { exact: false });
+    expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).toHaveTextContent(
+      cluster.tagline.replace(/\{evo\}/g, 'EVO'),
+      { exact: false }
+    );
     expect(view.getByTestId(`damage-source-what-evo:${cluster.id}`)).toHaveTextContent(
       /Permanent — stays active all fight/
     );

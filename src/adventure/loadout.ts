@@ -676,7 +676,7 @@ export const toggleSynergySubAttr = (
   if (selected.includes(attr)) {
     return selected.filter(t => t !== attr);
   }
-  const withoutParent = selected.filter(t => t !== parentGroup);
+  const withoutParent = parentGroup ? selected.filter(t => t !== parentGroup) : [...selected];
   return [...withoutParent, attr];
 };
 

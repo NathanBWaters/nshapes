@@ -263,7 +263,7 @@ describe('1. Exhaustive 180-evolution structural & lifecycle sweep', () => {
       } else {
         expect(lifecycle).toBe('permanent');
         expect(isPermanentEvolution(def)).toBe(true);
-        expect(def.onAscend && def.onAscend.length > 0).toBe(true);
+        expect((def.onAscend && def.onAscend.length > 0) || Boolean(def.evoScaling)).toBe(true);
       }
     }
   });

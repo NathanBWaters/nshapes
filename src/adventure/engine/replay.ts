@@ -1141,6 +1141,7 @@ export function buildPreviewRunState(
     ],
     weaponEvolutions: snapshot.weaponEvolutions ? [...snapshot.weaponEvolutions] : [],
     evolutionsTriggered: 0,
+    evoCounter: 0,
     evolutionLabTier: 0,
     forgedEvolutions: [],
     timeBombIds: [],

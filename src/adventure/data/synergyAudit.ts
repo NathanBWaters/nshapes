@@ -36,7 +36,7 @@ import { WEAPON_GROWTH } from './weaponGrowth';
 import { buildWeapon, MAX_WEAPON_LEVEL } from './weaponStats';
 
 export const SYNERGY_LINT_LIMITS = {
-  expectedNodes: 30,
+  expectedNodes: 31,
   minBridges: 8,
   minDistinctWeapons: 6,
   minEnablers: 4,
@@ -217,6 +217,14 @@ const addScale = (out: Set<SynergyAttrId>, scale: Scale) => {
     case 'totalEvoTiers':
     case 'ownEvoTier':
       out.add('time');
+      out.add('evolutions');
+      break;
+    case 'evoCounter':
+    case 'evoCounterSq':
+    case 'evoCounterCube':
+    case 'evoCounterPow2':
+    case 'evoCounterPow3':
+      out.add('evolutions');
       break;
     case 'totalSlotPower':
       out.add('board_power');
@@ -439,6 +447,7 @@ const addTrigger = (out: Set<SynergyAttrId>, t: Trigger) => {
     case 'evolutionAscend':
     case 'evolutionEnd':
       out.add('time');
+      out.add('evolutions');
       break;
     case 'set':
     case 'manualSet':
@@ -565,6 +574,7 @@ const addCondition = (out: Set<SynergyAttrId>, c: Condition) => {
       break;
     case 'evolutionActive':
       out.add('time');
+      out.add('evolutions');
       break;
     case 'cairnInSet':
       out.add('sticky');
@@ -615,6 +625,11 @@ const addCondition = (out: Set<SynergyAttrId>, c: Condition) => {
     case 'evoAscensionAtLeast':
     case 'activeEvosAtLeast':
       out.add('time');
+      out.add('evolutions');
+      break;
+    case 'evoCounterAtLeast':
+    case 'evoCounterAtMost':
+      out.add('evolutions');
       break;
     case 'setsPlayedAtLeast':
     case 'fightMultAtLeast':
@@ -680,8 +695,11 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
       break;
     case 'time':
     case 'freeze':
+      out.add('time');
+      break;
     case 'extendEvolutions':
       out.add('time');
+      out.add('evolutions');
       break;
     case 'hint':
       out.add('hints');
@@ -904,6 +922,24 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
       break;
     case 'ascendEvolution':
       out.add('time');
+      out.add('evolutions');
+      break;
+    case 'damageEvo':
+    case 'bumpEvoCounter':
+      out.add('evolutions');
+      break;
+    case 'spendEvoCounter':
+      out.add('evolutions');
+      if (e.perSpent?.slotPowerEach) out.add('board_power');
+      if (e.perSpent?.coinsEach) out.add('coins');
+      if (e.perSpent?.holoEach) out.add('holo');
+      if (e.perSpent?.shieldEvery) out.add('shields');
+      if (e.perSpent?.healEvery) out.add('vitality');
+      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
+      break;
+    case 'suppressEvolution':
+      out.add('evolutions');
+      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
       break;
     case 'resetCombo':
       out.add('streaks');
@@ -1026,6 +1062,7 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
     case 'endEvolution':
     case 'chargeEvolutions':
       out.add('time');
+      out.add('evolutions');
       break;
     case 'chiselCairns':
       out.add('sticky');
@@ -1085,9 +1122,21 @@ const addModifiers = (out: Set<SynergyAttrId>, m?: Modifiers) => {
     addScale(out, sms.scale);
     for (const c of sms.when ?? []) addCondition(out, c);
   }
+  for (const ed of m.evoDamage ?? []) {
+    out.add('evolutions');
+    for (const c of ed.when ?? []) addCondition(out, c);
+  }
+  for (const em of m.evoMultiplier ?? []) {
+    out.add('evolutions');
+    for (const c of em.when ?? []) addCondition(out, c);
+  }
+  if (m.evoGainBonus || m.suppressOtherEvos) out.add('evolutions');
   if (m.holoMultBonus) out.add('holo');
   if (m.slotPowerGainBonus || m.mirrorSlotBonus) out.add('board_power');
-  if (m.evoChargeSpeedBonus || m.overchargeTargetReduction) out.add('time');
+  if (m.evoChargeSpeedBonus || m.overchargeTargetReduction) {
+    out.add('time');
+    out.add('evolutions');
+  }
   if (m.blastMult) out.add('destruction');
   if (m.burnMult) out.add('burn');
   if (m.echoDamageMult) out.add('echoes');
@@ -1260,6 +1309,7 @@ const addModifiers = (out: Set<SynergyAttrId>, m?: Modifiers) => {
     out.add('color_pink');
   }
   if (m.evoLocalEchoChancePerStack || m.encoreDamage) out.add('echoes');
+  if (m.encoreDamage) out.add('evolutions');
   if (m.hintHeldDamage) out.add('hints');
   if (
     m.doubleClarityChance ||
@@ -1377,6 +1427,7 @@ const addEvoCondition = (out: Set<SynergyAttrId>, cond: EvolutionCondition) => {
           break;
         case 'any_evolution_started':
           out.add('time');
+          out.add('evolutions');
           break;
         case 'link_created':
         case 'link_destroyed':

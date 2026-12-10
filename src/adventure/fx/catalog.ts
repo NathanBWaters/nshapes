@@ -232,6 +232,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   evolution_start: { color: C.evo, board: 'burst', sweep: 'rainbow', fighter: 'ecstatic', enemy: 'criticalHit' },
   evolution_ascend: { color: C.evo, board: 'burst', sweep: 'gold', aura: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => (e.text ? `${e.text.toUpperCase()}!` : `ASCEND T${n(e) || 2}!`) },
   evolution_end: { color: C.evo, sweep: 'dark', label: e => `${e.text ?? 'Evolution'} ends` },
+  evo_counter: null, // Dedicated EvoHudPill springs & sparks +1/-N directly in the top HUD bar
 
   // ── Match-Parrying ────────────────────────────────────────────────────────
   parry_warn: { color: C.buff, from: 'foe', bump: ['foe'], ambient: true, label: () => '★ PERFECT PARRY ZONE!' },

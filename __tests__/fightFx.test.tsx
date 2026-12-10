@@ -142,7 +142,8 @@ describe('the catalog: what every event looks like', () => {
 
   it('only the events listed here are allowed to show nothing', () => {
     // mistake: the board's own red flash and shake show it, and the heart it costs is `hurt`
-    expect(TYPES.filter(t => EVENT_FX[t] === null)).toEqual(['mistake']);
+    // evo_counter: the top-HUD `EvoHudPill` renders its own GPU spring pop & floating `+1`/`-N` spark
+    expect(TYPES.filter(t => EVENT_FX[t] === null)).toEqual(['evo_counter', 'mistake']);
   });
 
   it('aims only at places the fight HUD has', () => {
@@ -607,7 +608,7 @@ describe('the stage', () => {
       />
     );
     expect(view.getByText(evo.name)).toBeTruthy();
-    expect(view.getByText(evo.tagline)).toBeTruthy();
+    expect(view.getByLabelText(evo.tagline.replace(/\{evo\}/g, 'EVO'))).toBeTruthy();
     expect(view.getByText('PERMANENT')).toBeTruthy();
     expect(view.queryByText('20s ACTIVE')).toBeNull();
     fireEvent.press(view.getByTestId('evolution-cutin'));

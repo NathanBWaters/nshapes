@@ -147,6 +147,8 @@ import DefeatFreezeOverlay, { DEFEAT_FREEZE_MS, resolveFatalSource } from './Def
 import DefeatOverlay from './DefeatOverlay';
 import WeaponExplainer from './WeaponExplainer';
 import HudInspector, { type HudInspectTarget } from './HudInspector';
+import { EvoHudPill } from '@/components/EvoBadge';
+import { useEvoCounterExplainer } from './EvoCounterExplainer';
 import ParryIntentBar from './ParryIntentBar';
 import CoopAllyHud from './CoopAllyHud';
 import CoopCageOverlay from './CoopCageOverlay';
@@ -483,6 +485,9 @@ const AdventureRun: React.FC<Props> = ({
   const [inspect, setInspect] = useState<Weapon | null>(null);
   /** Another HUD chip/bar/goal was tapped to inspect (the fight waits) */
   const [hudInspect, setHudInspect] = useState<HudInspectTarget | null>(null);
+  /** Global Fighter Buddy EVO Counter explainer opened mid-fight (pauses the battle clock) */
+  const [evoExplainerPaused, setEvoExplainerPaused] = useState(false);
+  const { openEvoExplainer, registerFightContext } = useEvoCounterExplainer();
   /** 1-time subtle tip teaching hold-to-inspect mid-Set on portrait touchscreens */
   const [showInspectGuardTip, setShowInspectGuardTip] = useState(false);
   /** The first evolution ever: its cut-in also points at the belt timer */
@@ -701,6 +706,17 @@ const AdventureRun: React.FC<Props> = ({
   );
 
   useEffect(() => {
+    registerFightContext({
+      fighter: run.fighter,
+      evoCounter: run.evoCounter ?? 0,
+      onPause: () => setEvoExplainerPaused(true),
+      onResume: () => setEvoExplainerPaused(false),
+    });
+  }, [registerFightContext, run.fighter, run.evoCounter]);
+
+  useEffect(() => () => registerFightContext(null), [registerFightContext]);
+
+  useEffect(() => {
     if (run.status === 'won' || run.status === 'lost') return;
     if (band.inFight) {
       band.setMood(
@@ -710,19 +726,21 @@ const AdventureRun: React.FC<Props> = ({
             Boolean(tip) ||
             Boolean(inspect) ||
             Boolean(hudInspect) ||
+            evoExplainerPaused ||
             Boolean(activeExamplesGuide) ||
             spotlightFrozen ||
             isFeedbackOpen
         )
       );
     }
-  }, [run, paused, tip, inspect, hudInspect, activeExamplesGuide, spotlightFrozen, isFeedbackOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [run, paused, tip, inspect, hudInspect, evoExplainerPaused, activeExamplesGuide, spotlightFrozen, isFeedbackOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const halted =
     paused ||
     Boolean(tip) ||
     Boolean(inspect) ||
     Boolean(hudInspect) ||
+    evoExplainerPaused ||
     (Boolean(firstMismatchCards) && !ended) ||
     (Boolean(activeExamplesGuide) && !ended) ||
     spotlightFrozen ||
@@ -1032,6 +1050,27 @@ const AdventureRun: React.FC<Props> = ({
         onCoachMarkSeen(COACH_KEYS.evolution);
         // With effects on, the cut-in itself explains the evolution (with effects off, combat_evolution_ignited handles it without double-modal stacking)
         if (effects) setEvolutionHint(true);
+      }
+      if (
+        !fightEnded &&
+        !isCoop &&
+        !practice &&
+        !replayDriver &&
+        e.type === 'evolution_start' &&
+        !seenCoach.current.has(COACH_KEYS.evoCounterIntro)
+      ) {
+        seenCoach.current.add(COACH_KEYS.evoCounterIntro);
+        onCoachMarkSeen(COACH_KEYS.evoCounterIntro);
+        const evoLabel = e.text;
+        const currentEvoCount = Math.max(1, run.evoCounter ?? 1);
+        later(() => {
+          openEvoExplainer({
+            fighter: run.fighter,
+            evoCounter: currentEvoCount,
+            firstTime: true,
+            triggeredEvoName: evoLabel,
+          });
+        }, effects ? 950 : 80);
       }
       if (e.type === 'power_up' && !seenCoach.current.has(COACH_KEYS.weaponGrowth)) {
         seenCoach.current.add(COACH_KEYS.weaponGrowth);
@@ -2032,7 +2071,7 @@ const AdventureRun: React.FC<Props> = ({
   // Desktop web keyboard controls on the shared z-priority stack:
   // SettingsSheet (MODAL, mounted last) > Pause / HUD inspectors (MODAL) > board (SCREEN).
   // Board keys never fire beneath Pause, inspectors, tips, cut-ins, wave intermission or defeat.
-  const inspectorOpen = Boolean(inspect) || Boolean(hudInspect);
+  const inspectorOpen = Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused;
   const keyboardBoardBlocked =
     ended ||
     spotlightFrozen ||
@@ -2872,6 +2911,20 @@ const AdventureRun: React.FC<Props> = ({
                     )}
                   </TouchableOpacity>
                   <View style={st.hudTopRight}>
+                    {!replayDriver?.highlightBadge &&
+                      (run.weaponEvolutions.length > 0 || (run.evoCounter ?? 0) > 0) && (
+                        <EvoHudPill
+                          count={run.evoCounter ?? 0}
+                          compact
+                          highlightPulse={(run.evoCounter ?? 0) > 0}
+                          onPress={() =>
+                            openEvoExplainer({
+                              fighter: run.fighter,
+                              evoCounter: run.evoCounter ?? 0,
+                            })
+                          }
+                        />
+                      )}
                     {replayDriver?.highlightBadge ? (
                       <View style={st.replayBadgeGroup} testID="replay-stage-highlight-badge">
                         <View
@@ -3029,6 +3082,20 @@ const AdventureRun: React.FC<Props> = ({
                     )}
                   </View>
                   <View style={st.hudTopRight}>
+                    {!replayDriver?.highlightBadge &&
+                      (run.weaponEvolutions.length > 0 || (run.evoCounter ?? 0) > 0) && (
+                        <EvoHudPill
+                          count={run.evoCounter ?? 0}
+                          compact
+                          highlightPulse={(run.evoCounter ?? 0) > 0}
+                          onPress={() =>
+                            openEvoExplainer({
+                              fighter: run.fighter,
+                              evoCounter: run.evoCounter ?? 0,
+                            })
+                          }
+                        />
+                      )}
                     {replayDriver?.highlightBadge ? (
                       <View style={st.replayBadgeGroup} testID="replay-stage-highlight-badge">
                         <View
@@ -4758,6 +4825,7 @@ const AdventureRun: React.FC<Props> = ({
                       counter={counterForWeapon(liveWeapon, enemyCounters)}
                       evolutionMode={hasAnyEvoUnlocked ? 'live' : 'none'}
                       liveEvolution={liveEvoByWeapon.get(liveWeapon.id) ?? null}
+                      evoCounter={run.evoCounter ?? 0}
                       equippedEvolutionId={run.equippedEvolutions?.[liveWeapon.id] ?? null}
                       unlockedEvolutionIds={run.unlockedWeaponEvolutions}
                       evolutionUnlockContext={run.level.id.startsWith('spire-') ? 'summit' : 'adventure'}

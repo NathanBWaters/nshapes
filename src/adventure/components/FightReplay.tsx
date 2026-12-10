@@ -33,6 +33,7 @@ import {
 } from '@/components/papercraft';
 import { SCREEN_INSTANT, useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { stripEvoTokensForA11y } from '../data/evoScaling';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS, SPRING, STAYS } from '@/utils/motion';
@@ -246,7 +247,7 @@ const explainRef = (
             : `${Math.round(evo.durationMs / 1000)}s active`;
       return {
         name: parent ? `${parent.name} → ${evo.name}` : evo.name,
-        text: `${evo.tagline} (${lifecycleLabel} · Trigger: ${evo.conditionText})`,
+        text: `${stripEvoTokensForA11y(evo.tagline)} (${lifecycleLabel} · Trigger: ${evo.conditionText})`,
         kind: 'evolution',
         icon: evo.icon,
       };

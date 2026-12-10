@@ -203,6 +203,16 @@ export const combineModifiers = (list: (Modifiers | undefined)[]): Modifiers => 
           ...(out.setMultPerScale ?? []),
           ...(v as NonNullable<Modifiers['setMultPerScale']>),
         ];
+      } else if (k === 'evoDamage') {
+        out.evoDamage = [
+          ...(out.evoDamage ?? []),
+          ...(v as NonNullable<Modifiers['evoDamage']>),
+        ];
+      } else if (k === 'evoMultiplier') {
+        out.evoMultiplier = [
+          ...(out.evoMultiplier ?? []),
+          ...(v as NonNullable<Modifiers['evoMultiplier']>),
+        ];
       } else if (k === 'earlySetMultPenalty') {
         const cur = out.earlySetMultPenalty;
         const inc = v as NonNullable<Modifiers['earlySetMultPenalty']>;

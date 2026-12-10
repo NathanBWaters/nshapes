@@ -1,5 +1,5 @@
 /**
- * Single Zero-Dependency Canonical Registry for the 30-Node Synergy Graph.
+ * Single Zero-Dependency Canonical Registry for the 31-Node Synergy Graph.
  *
  * Keep this file 100% pure TypeScript with ZERO React Native, Expo, Node,
  * Cloudflare, or `@/` alias imports so BOTH targets share the exact same list:
@@ -9,9 +9,9 @@
  *   - Synergy Graph linter, FX morphs, bounties, and dev studios
  */
 
-/** Canonical ordered list of all 30 Granular Synergy Graph nodes (20 Core + 10 Card Traits). */
+/** Canonical ordered list of all 31 Granular Synergy Graph nodes (21 Core + 10 Card Traits). */
 export const SYNERGY_ATTR_IDS = [
-  // ── 20 Core Mechanic Nodes ──
+  // ── 21 Core Mechanic Nodes ──
   'destruction',
   'board_wipe',
   'field_size',
@@ -32,6 +32,7 @@ export const SYNERGY_ATTR_IDS = [
   'hints',
   'vitality',
   'max_hearts',
+  'evolutions',
   // ── 10 Granular Card Trait Nodes ──
   'prism',
   'color_orange',

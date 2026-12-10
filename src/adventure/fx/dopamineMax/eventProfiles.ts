@@ -1788,6 +1788,33 @@ export const EVENT_DOPAMINE_PROFILES: Record<RunEventType, WeaponVfxProfile> = {
     rainbow: true,
   },
 
+  evo_counter: {
+    primaryColor: '#DF5A00',
+    secondaryColor: '#F5BE38',
+    coreColor: '#FAF6EA',
+    inkColor: '#21120A',
+    destruction: 'prism-vaporise',
+    signature: 'prism-beam',
+    tether: 'ribbon',
+    particles: {
+      primary: 'star4',
+      secondary: 'spark',
+      count: 16,
+      pattern: 'radial',
+      speedMin: 110,
+      speedMax: 240,
+      gravity: -40,
+      drag: 0.92,
+      sizeMin: 5,
+      sizeMax: 10,
+      ttlMs: 420,
+      spinSpeed: 6,
+      palette: ['#DF5A00', '#F5BE38', '#FAF6EA'],
+    },
+    icon: 'lorc/crystal-shine',
+    intensity: 0.95,
+  },
+
   evolution_end: {
     primaryColor: '#6D28D9',
     secondaryColor: '#64748B',

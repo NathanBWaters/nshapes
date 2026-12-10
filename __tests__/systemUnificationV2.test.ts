@@ -696,12 +696,13 @@ describe('D7 — Chain Gang Real Links', () => {
 // D8: 30-Node Honest Synergy Graph, Untimed Fallback & Understudy Mirror
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('D8 — 30-Node Synergy Graph, Untimed addTime Fallback & Understudy Mirror', () => {
-  it('has 30/30 valid Synergy nodes (including time & shields) passing all density invariants', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
+describe('D8 — 31-Node Synergy Graph, Untimed addTime Fallback & Understudy Mirror', () => {
+  it('has 31/31 valid Synergy nodes (including time, shields & evolutions) passing all density invariants', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(31);
     expect(SYNERGY_ATTR_IDS).toContain('time');
     expect(SYNERGY_ATTR_IDS).toContain('shields');
-    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(30);
+    expect(SYNERGY_ATTR_IDS).toContain('evolutions');
+    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(31);
     expect(SYNERGY_FILTER_GROUPS).toHaveLength(25);
 
     const counts = new Map<SynergyAttrId, { bridges: number; weapons: Set<string>; en: number; pa: number; an: number }>();

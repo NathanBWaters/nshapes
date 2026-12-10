@@ -7,6 +7,7 @@ import React, { memo, useContext } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
+import { EvoHudPill } from '@/components/EvoBadge';
 import { MotionModal } from '@/components/MotionModal';
 import { CorrugatedFrame, PaperTextureLayer, StitchedButton } from '@/components/papercraft';
 import { EnemyAvatar } from '@/components/enemies';
@@ -38,6 +39,8 @@ import MatchBreakdownReceipt, {
 import ParryPreviewCard from './ParryPreviewCard';
 import { FoeAbilityCard, HazardNotices } from './SharedCards';
 import { computePrimedEquation } from '../fx/MultiplierIgnition';
+import { EvoRichText } from './EvoRichText';
+import { useEvoCounterExplainer } from './EvoCounterExplainer';
 import { Eyebrow, INK, PopIn, type PopInOrigin, TONE } from './ui';
 
 export type HudInspectTarget =
@@ -104,6 +107,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
   const reducedMotion = useReducedMotion();
   const colorblind = useColorblind();
   const textScale = useTextScale();
+  const { openEvoExplainer } = useEvoCounterExplainer();
   const { height: windowH } = useWindowDimensions();
   const modalMaxH = Math.max(220, Math.round((windowH - insets.top - insets.bottom) * 0.92) - 16);
   const allowPortraitMotion = appActive && !reducedMotion;
@@ -333,6 +337,11 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                   {activeCount} active · {liveEvos.length} equipped · {run.evolutionsTriggered} awakened this fight
                 </Text>
               </View>
+              <EvoHudPill
+                count={run.evoCounter ?? 0}
+                onPress={() => openEvoExplainer({ fighter: run.fighter, evoCounter: run.evoCounter ?? 0 })}
+                compact
+              />
             </View>
             {liveEvos.length === 0 ? (
               <Text style={bodyStyle}>Equip Armory weapons to track their Evolutions during combat.</Text>
@@ -422,7 +431,13 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                           ]}
                         />
                       </View>
-                      <Text style={cardTextStyle}>{evo.effectText}</Text>
+                      <EvoRichText
+                        text={evo.effectText}
+                        evoCounter={run.evoCounter ?? 0}
+                        evoScaling={evo.evoScaling}
+                        fighter={run.fighter}
+                        style={cardTextStyle}
+                      />
                       {isActive && isPermanent ? (
                         <Text style={metaStyle}>
                           Permanent · Stays active all fight{tier > 1 ? ` · Boosted ${tier - 1}×` : ''}

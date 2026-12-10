@@ -1078,7 +1078,7 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
       } else {
         permCount++;
         expect(evo.lifecycle).toBe('permanent');
-        expect((evo.onAscend ?? []).length).toBeGreaterThanOrEqual(1);
+        expect((evo.onAscend ?? []).length >= 1 || Boolean(evo.evoScaling)).toBe(true);
         if (evo.difficultyTier === 1) expect(evo.ascensionTargetStep).toBeGreaterThanOrEqual(2);
         if (evo.difficultyTier === 2) expect(evo.ascensionTargetStep).toBeGreaterThanOrEqual(1);
         if (evo.difficultyTier === 3) expect(evo.ascensionTargetStep).toBeGreaterThanOrEqual(0);
@@ -1101,7 +1101,7 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     easy = runReducer(easy, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     expect(trackerOf(easy, 'blast-powder').ascensionTier).toBe(2);
     expect(trackerOf(easy, 'blast-powder').overchargeTarget).toBe(5);
-    expect(easy.fightScaling?.fightMults?.['evo:blast-powder:cluster-charge']?.value).toBeCloseTo(1.1, 4);
+    expect(easy.evoCounter).toBe(2);
 
     // Workshop Evolution Lab tiers 1/2/3 reduce permanent Overcharge target by 1/2/3 steps (minimum 2)
     for (const [labTier, expectedT1, expectedT2] of [

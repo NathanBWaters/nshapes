@@ -26,6 +26,7 @@ import type {
 } from './rules/types';
 import type { GrowthState } from './data/weaponGrowth';
 import type { SynergyCounters } from './data/synergyIds';
+import type { EvoScalingSpec } from './data/evoScaling';
 
 export type {
   EchoPriorityMode,
@@ -75,8 +76,8 @@ export type SynergyEdgeRole = 'enabler' | 'payoff' | 'anti';
 export interface SynergyAttrDef {
   id: SynergyAttrId;
   label: string;
-  /** Parent Armory filter group chip (`color`, `shape`, `number`, or 1:1 core group) */
-  filterGroup: SynergyFilterGroupId;
+  /** Parent Armory filter group chip (`color`, `shape`, `number`, or 1:1 core group); omitted for graph-only nodes */
+  filterGroup?: SynergyFilterGroupId;
   /** Compact Armory filter button label (e.g. `'Field'`, `'Speed'`, `'Time'`, `'Shield'`, `'Color'`) */
   filterLabel: string;
   icon: IconName;
@@ -270,6 +271,8 @@ export interface WeaponEvolutionDef {
   ascensionTargetStep?: number;
   /** Optional `d.evoCounters` keys zeroed each time this evolution ignites */
   resetCounters?: readonly FightCounterKey[];
+  /** Optional primary shared-Evolution-Counter scaling spec so UI cards show exact live values mid-fight */
+  evoScaling?: EvoScalingSpec;
 }
 
 export type WeaponEvolutionPhase = 'charging' | 'active' | 'cooldown';
@@ -377,6 +380,10 @@ export interface FightMetrics {
   simplifies: number;
   freezes: number;
   evolutionsTriggered: number;
+  /** Peak live per-battle Evolution Counter (`run.evoCounter`) reached this fight */
+  evoCounterPeak?: number;
+  /** Total Evolution Counter points spent/cashed-in via anti-Evo builds this fight */
+  evoCounterSpent?: number;
   maxSimultaneousEvos: number;
   distinctWeaponsEvolved: number;
   /** Per-weapon evolution trigger counts this fight (`weaponId -> count`) */
@@ -1229,7 +1236,7 @@ export type RunEventType =
   | 'purity' | 'purity_max'
   /** Per-weapon evolution condition tick, almost-ready anticipation, external charge, ignition, ascension, expiry */
   | 'evo_progress' | 'evo_almost' | 'evo_charge'
-  | 'evolution_start' | 'evolution_ascend' | 'evolution_end'
+  | 'evolution_start' | 'evolution_ascend' | 'evolution_end' | 'evo_counter'
   | 'trap_placed' | 'trap_defused' | 'trap_sprung'
   | 'overkill'
   /** An echo matched another Set for you; its damage is part of the Set's own hit (text = cards) */
@@ -1837,6 +1844,8 @@ export interface RunState {
   /** Parallel per-weapon evolution trackers for currently held weapons that have an equipped evolution */
   weaponEvolutions: WeaponEvolutionRuntime[];
   evolutionsTriggered: number;
+  /** Live per-battle, per-player Evolution Counter (`EVO`), incremented on every evolution trigger (resets every fight, spendable by anti-Evo cash-ins) */
+  evoCounter: number;
   /** Workshop Evolution Lab tier (+2s duration per tier) */
   evolutionLabTier: number;
   /** Distinct evolution IDs ignited during this fight (merged into save.discoveredEvolutions) */

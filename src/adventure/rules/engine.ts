@@ -27,9 +27,10 @@ import {
 } from '../engine/cardPredicates';
 import { hasAnySet, isSelectable } from '../engine/sets';
 import { BASE_RULES } from '../data/rules';
+import { evalEvoFormula } from '../data/evoScaling';
 import {
   addCardPower, addCoins, addConnection, addGraces, addHints, addRandomConnections, addShields, addTime,
-  applyFightMult, areaIndices, bumpSynergy, clearCardLocks, currentEvoInChain, currentProvenanceSource,
+  applyFightMult, areaIndices, bumpEvoCounter, bumpSynergy, clearCardLocks, consumeEvoCounter, currentEvoInChain, currentProvenanceSource,
   dealDamage, destroyCards, effectiveBanishedColors, effectiveScalingRate, emit, empowerBoard,
   empowerSlots, empowerSlotsByIndices, enqueue, ensureBoardHasSet, foeMultiplier, foldSetRuleDamage,
   forfeitShields, GRID_COLS, growBoard, heal, hurt, igniteCards, isCardEmber, isShadingActiveNow,
@@ -443,6 +444,10 @@ const holds = (d: Draft, c: Condition, ownerWeaponId?: string): boolean => {
       return d.cleanStreak >= c.n;
     case 'activeEvosAtLeast':
       return d.weaponEvolutions.filter(e => e.phase === 'active').length >= c.n;
+    case 'evoCounterAtLeast':
+      return (d.evoCounter ?? 0) >= c.n;
+    case 'evoCounterAtMost':
+      return (d.evoCounter ?? 0) <= c.n;
   }
 };
 
@@ -798,6 +803,24 @@ export const scaleCount = (d: Draft, per: Scale, ownerWeaponId?: string): number
       const own = d.weaponEvolutions.find(e => e.weaponId === ownerWeaponId && e.phase === 'active');
       return own?.ascensionTier ?? 0;
     }
+    case 'evoCounter':
+      return d.evoCounter ?? 0;
+    case 'evoCounterSq': {
+      const e = d.evoCounter ?? 0;
+      return e * e;
+    }
+    case 'evoCounterCube': {
+      const e = d.evoCounter ?? 0;
+      return e * e * e;
+    }
+    case 'evoCounterPow2': {
+      const e = d.evoCounter ?? 0;
+      return e > 0 ? Math.min(1_000_000_000, Math.pow(2, Math.min(e, 30))) : 0;
+    }
+    case 'evoCounterPow3': {
+      const e = d.evoCounter ?? 0;
+      return e > 0 ? Math.min(1_000_000_000, Math.pow(3, Math.min(e, 20))) : 0;
+    }
     default: return 0;
   }
 };
@@ -1147,7 +1170,12 @@ const runEffect = (
               e.per === 'totalBlasts' ||
               e.per === 'overheals' ||
               e.per === 'coinsEarned' ||
-              e.per === 'ownEvoTier'))
+              e.per === 'ownEvoTier' ||
+              e.per === 'evoCounter' ||
+              e.per === 'evoCounterSq' ||
+              e.per === 'evoCounterCube' ||
+              e.per === 'evoCounterPow2' ||
+              e.per === 'evoCounterPow3'))
       );
       if (foldMeta && activeFold) {
         if (rallyScalingExtra > 0 && rawBase > e.amount * times) {
@@ -1689,6 +1717,69 @@ const runEffect = (
         didWork: Boolean(d._hooks.ascendEvolutions?.(d, e.target ?? 'self', e.amount ?? 1, ownerWeaponId)),
         foldedBase: 0,
       };
+    case 'damageEvo': {
+      const rawBase = evalEvoFormula(e.formula, d.evoCounter ?? 0, 'damage', e.cap);
+      if (rawBase <= 0) return { didWork: false, foldedBase: 0 };
+      if (foldMeta && activeFold) {
+        foldSetRuleDamage(d, rawBase, { ...foldMeta, scalingTier: 'scaling' }, activeFold);
+        return { didWork: true, foldedBase: rawBase };
+      }
+      const dealt = dealDamage(d, rawBase * setMult * foeMultiplier(d));
+      if (dealt > 0) emit(d, 'hit', dealt, label ?? 'EVO Surge');
+      return { didWork: dealt > 0, foldedBase: 0 };
+    }
+    case 'bumpEvoCounter': {
+      const before = d.evoCounter ?? 0;
+      const after = bumpEvoCounter(d, e.amount);
+      return { didWork: after > before, foldedBase: 0 };
+    }
+    case 'spendEvoCounter': {
+      const spent = consumeEvoCounter(d, e.amount, e.minRequired ?? 1);
+      if (spent <= 0) return { didWork: false, foldedBase: 0 };
+      let folded = 0;
+      if (e.perSpent) {
+        if (e.perSpent.slotPowerEach && e.perSpent.slotPowerEach > 0) {
+          empowerSlots(d, Math.round(e.perSpent.slotPowerEach * spent), e.perSpent.slotPowerTarget ?? 'all');
+        }
+        if (e.perSpent.damageEach && e.perSpent.damageEach > 0) {
+          const rawBase = e.perSpent.damageEach * spent;
+          if (foldMeta && activeFold) {
+            foldSetRuleDamage(d, rawBase, { ...foldMeta, note: `Cashed in ${spent} EVO`, scalingTier: 'scaling' }, activeFold);
+            folded += rawBase;
+          } else {
+            const dealt = dealDamage(d, rawBase * setMult * foeMultiplier(d));
+            if (dealt > 0) emit(d, 'hit', dealt, label ?? 'EVO Cash-In!');
+          }
+        }
+        if (e.perSpent.coinsEach && e.perSpent.coinsEach > 0) {
+          addCoins(d, Math.round(e.perSpent.coinsEach * spent));
+        }
+        if (e.perSpent.holoEach && e.perSpent.holoEach > 0) {
+          convertCards(d, 'holo', Math.min(d.board.length, Math.round(e.perSpent.holoEach * spent)));
+        }
+        if (e.perSpent.shieldEvery && e.perSpent.shieldEvery > 0) {
+          const shields = Math.floor(spent / e.perSpent.shieldEvery);
+          if (shields > 0) addShields(d, shields, 'fight');
+        }
+        if (e.perSpent.healEvery && e.perSpent.healEvery > 0) {
+          const hearts = Math.floor(spent / e.perSpent.healEvery);
+          if (hearts > 0) heal(d, hearts);
+        }
+      }
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
+    }
+    case 'suppressEvolution': {
+      const ok = Boolean(d._hooks.suppressEvolution?.(d, e.target ?? 'other', ownerWeaponId));
+      if (!ok) return { didWork: false, foldedBase: 0 };
+      let folded = 0;
+      for (const inner of e.thenEffects ?? []) {
+        folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
+      }
+      return { didWork: true, foldedBase: folded };
+    }
     case 'resetCombo': {
       if (d.combo <= 0 && (d.bonusCombo ?? 0) <= 0) return { didWork: false, foldedBase: 0 };
       const stepsLost = Math.max(Math.max(0, d.combo - 1), d.bonusCombo ?? 0);

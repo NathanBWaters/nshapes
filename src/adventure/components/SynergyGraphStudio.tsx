@@ -1,5 +1,5 @@
 /**
- * Live 30-Node Synergy Graph Studio (`/dev/synergy`).
+ * Live 31-Node Synergy Graph Studio (`/dev/synergy`).
  *
  * Reads 100% live from `SYNERGY_ATTR_IDS`, `WEAPON_SYNERGY_PROFILES`,
  * `ALL_ARMORY_WEAPON_IDS`, `WEAPON_EVOLUTIONS`, `COOP_SYNERGY_ATTR_IDS`,
@@ -26,6 +26,7 @@ import { WEAPON_EVOLUTIONS } from '../data/weaponEvolutions';
 import { isSynergyGroupActive, matchArmoryWeaponSynergies } from '../loadout';
 import { SYNERGY_EDGE_ROLE_META } from '../ui/synergyMeta';
 import type { SynergyAttrId, SynergyEdgeRole, SynergyFilterGroupId } from '../types';
+import { EvoRichText } from './EvoRichText';
 
 type StudioTab = 'graph' | 'scorecard' | 'armory';
 type RoleFilter = 'all' | SynergyEdgeRole;
@@ -182,7 +183,7 @@ export default function SynergyGraphStudio({ onBack }: Props) {
           <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
         </TouchableOpacity>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={st.title}>30-Node Synergy Graph Studio</Text>
+          <Text style={st.title}>31-Node Synergy Graph Studio</Text>
           <Text style={st.subtitle} numberOfLines={2}>
             Live from engine data · {audit.totalWeapons} Weapons · {audit.totalEvolutions} Evolutions ·{' '}
             {audit.edges.length} Bridges
@@ -237,9 +238,9 @@ export default function SynergyGraphStudio({ onBack }: Props) {
       <ScrollView contentContainerStyle={st.scroll} showsVerticalScrollIndicator={false}>
         {tab === 'graph' && (
           <View style={st.sectionGap}>
-            {/* Interactive Radial 30-Node SVG Graph */}
+            {/* Interactive Radial 31-Node SVG Graph */}
             <View style={st.panel}>
-              <Text style={st.panelTitle}>Interactive 30-Node Graph (20 Core + 10 Card Traits)</Text>
+              <Text style={st.panelTitle}>Interactive 31-Node Graph (21 Core + 10 Card Traits)</Text>
               <Text style={st.panelSub}>
                 Tap any node below or on the ring to inspect its live connections. Solid lines connect{' '}
                 {activeNodeMeta.label} to its {activeScore.connectedNodes.length} neighbor nodes.
@@ -271,7 +272,7 @@ export default function SynergyGraphStudio({ onBack }: Props) {
                       );
                     })}
 
-                    {/* 30 Nodes */}
+                    {/* 31 Nodes */}
                     {SYNERGY_ATTR_IDS.map((id, idx) => {
                       const meta = SYNERGY_ATTR_META[id];
                       const pos = nodePositions[id];
@@ -467,7 +468,7 @@ export default function SynergyGraphStudio({ onBack }: Props) {
                           ))}
                         </View>
                       </View>
-                      {item.tagline ? <Text style={st.itemDesc}>{item.tagline}</Text> : null}
+                      {item.tagline ? <EvoRichText text={item.tagline} style={st.itemDesc} /> : null}
                     </View>
                   );
                 })}
@@ -478,7 +479,7 @@ export default function SynergyGraphStudio({ onBack }: Props) {
 
         {tab === 'scorecard' && (
           <View style={st.panel}>
-            <Text style={st.panelTitle}>30-Node Structural & Mechanical-Honesty Scorecard</Text>
+            <Text style={st.panelTitle}>31-Node Structural & Mechanical-Honesty Scorecard</Text>
             <Text style={st.panelSub}>
               Enforced by `npm run validate:synergies`: ≥{SYNERGY_LINT_LIMITS.minBridges} bridges, ≥
               {SYNERGY_LINT_LIMITS.minDistinctWeapons} distinct base weapons, ≥{SYNERGY_LINT_LIMITS.minEnablers}{' '}
@@ -682,9 +683,12 @@ export default function SynergyGraphStudio({ onBack }: Props) {
                       {evos.map(evo => {
                         const hit = match.matchingEvoIds.includes(evo.id);
                         return (
-                          <Text key={evo.id} style={[st.evoLine, hit && st.evoLineHit]}>
-                            • {evo.name}: {evo.tagline}
-                          </Text>
+                          <EvoRichText
+                            key={evo.id}
+                            text={`• ${evo.name}: ${evo.tagline}`}
+                            evoScaling={evo.evoScaling}
+                            style={[st.evoLine, hit && st.evoLineHit]}
+                          />
                         );
                       })}
                     </View>

@@ -33,6 +33,7 @@ import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_ASSETS } from '@/components/papercraft/nb3Assets';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { EvoRichText } from './EvoRichText';
 import { FighterAvatar } from '@/components/fighters';
 import { useColorblind } from '@/utils/cardColors';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -137,6 +138,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
     featureEntry(save, 'coins'),
     featureEntry(save, 'workshop'),
     evoId ? { m: MECHANICS[evoId], where: 'Evolutions', known: evoKnown } : null,
+    MECHANICS.evo_counter ? { m: MECHANICS.evo_counter, where: 'Evolutions', known: evoKnown } : null,
     featureEntry(save, 'bounties'),
     MECHANICS.set_parry
       ? {
@@ -719,7 +721,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                           <Text style={st.evoItemCond}>
                             Trigger: {vm.conditionFull} · {vm.permanent ? 'Stays all fight' : vm.oneShot ? 'One-Shot finisher' : `${vm.durationSec}s`}
                           </Text>
-                          <Text style={st.evoItemDesc}>{vm.effectText}</Text>
+                          <EvoRichText text={vm.effectText} evoScaling={vm.evoScaling} style={st.evoItemDesc} />
                           {vm.synergyEdges.length > 0 && (
                             <View style={st.evoSynRow}>
                               {vm.synergyEdges.map(edge => (

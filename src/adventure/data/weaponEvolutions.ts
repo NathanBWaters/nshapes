@@ -40,6 +40,7 @@ import type {
   WeaponTriggerKind,
 } from '../rules/types';
 import { SYNERGY_ATTR_META } from './synergy';
+import { EVO_COUNTER_PASS, type EvoCounterOverride } from './evoCounterPass';
 
 // ─── Authoring DSL Helpers ──────────────────────────────────────────────────
 
@@ -525,10 +526,60 @@ interface EvoSpec {
 
 const DEFAULT_ASCEND_STEP: Record<1 | 2 | 3, number> = { 1: 2, 2: 1, 3: 0 };
 
+const stripEffectRecursive = (
+  effects: readonly Effect[] | undefined,
+  opts: { stripFightMult?: boolean; stripNextSetMult?: boolean }
+): Effect[] | undefined => {
+  if (!effects) return undefined;
+  const out: Effect[] = [];
+  for (const eff of effects) {
+    if (opts.stripFightMult && eff.do === 'addFightMult') continue;
+    if (opts.stripNextSetMult && eff.do === 'nextSetMultiplier') continue;
+    if ('thenEffects' in eff && eff.thenEffects && eff.thenEffects.length > 0) {
+      const nextThen = stripEffectRecursive(eff.thenEffects, opts);
+      out.push({ ...eff, thenEffects: nextThen ?? [] } as Effect);
+    } else {
+      out.push(eff);
+    }
+  }
+  return out;
+};
+
+const mergeOverrideModifiers = (
+  base: Modifiers | undefined,
+  ov: EvoCounterOverride | undefined
+): Modifiers | undefined => {
+  if (!ov) return base;
+  const add = ov.addModifiers;
+  if (!add && !ov.stripLegacySetMultPerScale && !ov.stripLegacyConditionalMult) return base;
+  const out: Modifiers = { ...(base ?? {}) };
+  if (ov.stripLegacySetMultPerScale) delete out.setMultPerScale;
+  if (ov.stripLegacyConditionalMult) delete out.conditionalMultiplier;
+  if (add?.evoDamage) out.evoDamage = [...(out.evoDamage ?? []), ...add.evoDamage];
+  if (add?.evoMultiplier) out.evoMultiplier = [...(out.evoMultiplier ?? []), ...add.evoMultiplier];
+  if (add?.conditionalDamage) out.conditionalDamage = [...(out.conditionalDamage ?? []), ...add.conditionalDamage];
+  if (add?.conditionalMultiplier) {
+    out.conditionalMultiplier = [...(out.conditionalMultiplier ?? []), ...add.conditionalMultiplier];
+  }
+  if (add?.evoGainBonus !== undefined) out.evoGainBonus = (out.evoGainBonus ?? 0) + add.evoGainBonus;
+  if (add?.suppressOtherEvos !== undefined) out.suppressOtherEvos = Boolean(out.suppressOtherEvos || add.suppressOtherEvos);
+  return Object.keys(out).length > 0 ? out : undefined;
+};
+
 const evo = (spec: EvoSpec): WeaponEvolutionDef => {
-  const anti = spec.anti ?? [];
-  const synergyTags = [...new Set<SynergyAttrId>([...spec.enables, ...spec.payoffs, ...anti])];
-  const primaryAttr = spec.enables[0] ?? spec.payoffs[0] ?? anti[0] ?? 'streaks';
+  const ov: EvoCounterOverride | undefined = EVO_COUNTER_PASS[spec.id];
+  const enables = ov?.addEnables
+    ? [...new Set<SynergyAttrId>([...spec.enables, ...ov.addEnables])]
+    : spec.enables;
+  const payoffs = ov?.addPayoffs
+    ? [...new Set<SynergyAttrId>([...spec.payoffs, ...ov.addPayoffs])]
+    : spec.payoffs;
+  const baseAnti = spec.anti ?? [];
+  const anti = ov?.addAnti
+    ? [...new Set<SynergyAttrId>([...baseAnti, ...ov.addAnti])]
+    : baseAnti;
+  const synergyTags = [...new Set<SynergyAttrId>([...enables, ...payoffs, ...anti])];
+  const primaryAttr = enables[0] ?? payoffs[0] ?? anti[0] ?? 'streaks';
   const tier: 1 | 2 | 3 = spec.difficultyTier ?? (spec.oneShot ? 3 : 2);
   const lifecycle: WeaponEvolutionLifecycle = spec.lifecycle ?? (spec.oneShot ? 'one_shot' : 'permanent');
   const ascStep =
@@ -537,13 +588,47 @@ const evo = (spec: EvoSpec): WeaponEvolutionDef => {
       : lifecycle === 'permanent'
         ? DEFAULT_ASCEND_STEP[tier]
         : 0;
+  const strippedBaseRules =
+    ov && (ov.stripLegacyFightMult || ov.stripLegacyNextSetMult) && spec.rules
+      ? spec.rules
+          .map(r => ({
+            ...r,
+            effects: stripEffectRecursive(r.effects, {
+              stripFightMult: ov.stripLegacyFightMult,
+              stripNextSetMult: ov.stripLegacyNextSetMult,
+            }) ?? [],
+          }))
+          .filter(r => r.effects.length > 0)
+      : spec.rules;
+  const mergedRules = ov?.addRules
+    ? [...(strippedBaseRules ?? []), ...ov.addRules]
+    : strippedBaseRules;
+  const mergedModifiers = mergeOverrideModifiers(spec.modifiers, ov);
+  const strippedBaseOpening =
+    ov && ((ov.stripLegacyFightMult && !ov.keepOpeningFightMult) || ov.stripLegacyNextSetMult) && spec.openingEffects
+      ? stripEffectRecursive(spec.openingEffects, {
+          stripFightMult: ov.stripLegacyFightMult && !ov.keepOpeningFightMult,
+          stripNextSetMult: ov.stripLegacyNextSetMult,
+        })
+      : spec.openingEffects;
+  const mergedOpening = ov?.addOpeningEffects
+    ? [...(strippedBaseOpening ?? []), ...ov.addOpeningEffects]
+    : strippedBaseOpening;
+  // `replace_ascend` (~30%) strips old bespoke `onAscend` riders so the shared `{evo}` counter is the clean scaling lever;
+  // `augment_ascend` (~50%) preserves existing `onAscend` and optionally appends extra ascend effects.
+  const mergedAscend =
+    ov?.mode === 'replace_ascend'
+      ? ov.addAscendEffects
+      : ov?.addAscendEffects
+        ? [...(spec.onAscend ?? []), ...ov.addAscendEffects]
+        : spec.onAscend;
   return {
     id: spec.id,
     weaponId: spec.weaponId,
     slotIndex: spec.slotIndex,
     name: spec.name,
-    tagline: spec.tagline,
-    shortVerb: spec.shortVerb,
+    tagline: ov?.tagline ?? spec.tagline,
+    shortVerb: ov?.shortVerb ?? spec.shortVerb,
     icon: spec.icon,
     accent: SYNERGY_ATTR_META[primaryAttr].color,
     condition: spec.condition,
@@ -556,17 +641,18 @@ const evo = (spec: EvoSpec): WeaponEvolutionDef => {
     difficultyTier: tier,
     ...(lifecycle === 'permanent' ? { ascensionTargetStep: ascStep } : {}),
     ...(spec.isWorkhorse ? { isWorkhorse: true } : {}),
-    enables: spec.enables,
-    payoffs: spec.payoffs,
+    enables,
+    payoffs,
     anti,
     synergyTags,
     source: {
-      ...(spec.rules && spec.rules.length > 0 ? { rules: spec.rules } : {}),
-      ...(spec.modifiers ? { modifiers: spec.modifiers } : {}),
+      ...(mergedRules && mergedRules.length > 0 ? { rules: mergedRules } : {}),
+      ...(mergedModifiers ? { modifiers: mergedModifiers } : {}),
     },
-    ...(spec.openingEffects && spec.openingEffects.length > 0 ? { openingEffects: spec.openingEffects } : {}),
-    ...(spec.onAscend && spec.onAscend.length > 0 ? { onAscend: spec.onAscend } : {}),
+    ...(mergedOpening && mergedOpening.length > 0 ? { openingEffects: mergedOpening } : {}),
+    ...(mergedAscend && mergedAscend.length > 0 ? { onAscend: mergedAscend } : {}),
     ...(spec.resetCounters && spec.resetCounters.length > 0 ? { resetCounters: spec.resetCounters } : {}),
+    ...(ov?.evoScaling ? { evoScaling: ov.evoScaling } : {}),
   };
 };
 

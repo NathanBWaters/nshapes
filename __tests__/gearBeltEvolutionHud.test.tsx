@@ -286,7 +286,7 @@ describe('Single-Weapon EvolutionCutIn & Multi-Entry EvolutionBanner', () => {
     // Beat 1 & 2 content for first awakening (PERMANENT chip, zero fake 18s ACTIVE or +8 BASE chips!)
     expect(view.getByText('EVOLUTION AWAKENED!')).toBeTruthy();
     expect(view.getByText(evo1.name)).toBeTruthy();
-    expect(view.getByText(evo1.tagline)).toBeTruthy();
+    expect(view.getByLabelText(evo1.tagline.replace(/\{evo\}/g, 'EVO'))).toBeTruthy();
     expect(view.getByText('PERMANENT')).toBeTruthy();
     expect(view.queryByText('18s ACTIVE')).toBeNull();
     expect(view.queryByText('+8 BASE')).toBeNull();

@@ -64,6 +64,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
+import { useEvoCounterExplainer } from './EvoCounterExplainer';
 import type { AdventureSave, LevelDef, SynergyAttrId, UpgradeDef } from '../types';
 import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
 import { summarize, type BattleRecord } from '../history';
@@ -266,6 +267,10 @@ const Camp: React.FC<Props> = ({
   const { width: viewportW } = useWindowDimensions();
   const isNarrow = viewportW < 360;
   const { openItemFeedback } = useItemFeedback();
+  const { setActiveFighter } = useEvoCounterExplainer();
+  useEffect(() => {
+    setActiveFighter(save.selectedFighter);
+  }, [save.selectedFighter, setActiveFighter]);
   const reducedMotion = useReducedMotion();
   const { openStyleStore, getLoadout } = useWardrobe();
   /** The open section; null is the menu */
