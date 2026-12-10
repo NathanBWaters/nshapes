@@ -139,22 +139,30 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
     });
   });
 
-  describe('[UI-04] & [UI-05] Custom SVG BiomeScenery & Camp/Prism Harmonization', () => {
-    it('renders hand-crafted 2-tone SVG BiomeScenery with LinearGradient for all 5 biomes', () => {
+  describe('[UI-04] & [UI-05] Layered BiomeScenery (NB3 Sunny Meadow + SVG Biomes) & Camp/Prism Harmonization', () => {
+    it('renders layered NB3 diorama for Sunny Meadow and 2-tone SVG BiomeScenery with LinearGradient for remaining biomes', () => {
       for (const biome of BIOMES) {
         const view = render(<BiomeScenery biome={biome} width={420} height={520} />);
         expect(view.getByTestId(`biome-scenery-${biome.id}`)).toBeTruthy();
 
-        let gradientCount = 0;
-        let vectorShapeCount = 0;
-        walkJson(view.toJSON() as JsonNode, (node) => {
-          if (node.type === 'LinearGradient') gradientCount += 1;
-          if (node.type === 'Path' || node.type === 'Polygon' || node.type === 'Circle') {
-            vectorShapeCount += 1;
-          }
-        });
-        expect(gradientCount).toBeGreaterThanOrEqual(2);
-        expect(vectorShapeCount).toBeGreaterThanOrEqual(8);
+        if (biome.id === 'meadow') {
+          let imageCount = 0;
+          walkJson(view.toJSON() as JsonNode, (node) => {
+            if (node.type === 'Image') imageCount += 1;
+          });
+          expect(imageCount).toBeGreaterThanOrEqual(3);
+        } else {
+          let gradientCount = 0;
+          let vectorShapeCount = 0;
+          walkJson(view.toJSON() as JsonNode, (node) => {
+            if (node.type === 'LinearGradient') gradientCount += 1;
+            if (node.type === 'Path' || node.type === 'Polygon' || node.type === 'Circle') {
+              vectorShapeCount += 1;
+            }
+          });
+          expect(gradientCount).toBeGreaterThanOrEqual(2);
+          expect(vectorShapeCount).toBeGreaterThanOrEqual(8);
+        }
         view.unmount();
       }
     });

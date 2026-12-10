@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import {
   Defs,
   Ellipse,
@@ -11,6 +11,7 @@ import {
   Svg,
 } from 'react-native-svg';
 import { PAPER } from '@/utils/colors';
+import { NB3_ASSETS, NB3_METRICS } from './nb3Assets';
 import { PaperTextureLayer } from '@/utils/paperTextures';
 
 export type CorrugatedPedestalVariant = 'round' | 'tile';
@@ -102,6 +103,49 @@ export const CorrugatedPedestal: React.FC<CorrugatedPedestalProps> = ({
   const effectiveDepth = isRound ? Math.max(14, Math.round(depth * 1.32)) : 4.5;
   const shadowPad = isRound ? 11 : 7;
   const totalH = surfaceH + effectiveDepth + shadowPad;
+
+  // For round Adventure Map pedestals, render the genuine Nano Banana 3 corrugated cardboard
+  // disc assets (`map-pedestal-gold`, `map-pedestal-locked`, `map-pedestal-cream`) directly!
+  if (isRound) {
+    const pedestalSource = active
+      ? NB3_ASSETS.mapPedestalGold
+      : locked
+        ? NB3_ASSETS.mapPedestalLocked
+        : NB3_ASSETS.mapPedestalCream;
+    const pedestalAspect = active
+      ? NB3_METRICS.pedestalGoldAspect
+      : NB3_METRICS.pedestalCreamAspect;
+    // Slight width overhang accommodates the baked elliptical ground shadow around the cylinder
+    const imgW = Math.round(width * 1.15);
+    const imgH = Math.round(imgW / pedestalAspect);
+    const standeeBottom = Math.round(imgH * 0.43);
+
+    return (
+      <View
+        testID={testID}
+        style={[
+          styles.wrap,
+          {
+            width,
+            minHeight: Math.max(totalH, imgH),
+          },
+          style,
+        ]}
+      >
+        <Image
+          source={pedestalSource}
+          resizeMode="contain"
+          accessibilityIgnoresInvertColors
+          style={{ width: imgW, height: imgH }}
+        />
+        {children ? (
+          <View style={[styles.contentOverlay, { bottom: standeeBottom }]}>
+            {children}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
 
   const resolvedTop =
     topColor ?? (locked ? PAPER.kraftLight : active ? '#FFF5D2' : PAPER.cream);

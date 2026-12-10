@@ -83,6 +83,19 @@ export {
 } from './PaperStandee';
 
 export {
+  NineSlicePlate,
+  type NineSliceInsets,
+  type NineSlicePlateProps,
+} from './NineSlicePlate';
+
+export {
+  NB3_ASSETS,
+  NB3_METRICS,
+  NB3_SLICES,
+  type Nb3AssetKey,
+} from './nb3Assets';
+
+export {
   CorrugatedStrip,
   PAPER_TEXTURE_ASSETS,
   PAPER_TEXTURE_BASE_HEX,

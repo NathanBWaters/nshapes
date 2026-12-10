@@ -1,5 +1,6 @@
-import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   View,
   Text,
   Pressable,
@@ -9,6 +10,7 @@ import {
   Linking,
   useWindowDimensions,
   type TextStyle,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
@@ -16,23 +18,11 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import {
-  Circle,
-  Defs,
-  Ellipse,
-  G,
-  Line,
-  LinearGradient,
-  Path,
-  Polygon,
-  Rect,
-  Stop,
-  Svg,
-} from 'react-native-svg';
 import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { WEB_POINTER, WEB_TEXT_BALANCE, WEB_TEXT_PRETTY } from '@/utils/webStyle';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -43,6 +33,7 @@ import { band, isAudioAwaitingGesture, subscribeAudioUnlock, unlockAudio } from 
 import { useKeyboardActive } from '@/utils/keybindings';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { usePointerTilt } from '@/hooks/usePointerTilt';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
   ACCESSIBLE,
@@ -58,12 +49,13 @@ import {
 } from '@/utils/motion';
 import { LivingBreath } from '@/adventure/components/CompanionBubble';
 import {
-  CardboardShadowbox,
   CraftIcon,
-  PaperRibbon,
+  NB3_ASSETS,
+  NB3_METRICS,
+  NB3_SLICES,
+  NineSlicePlate,
   PaperSticker,
   PaperTextureLayer,
-  PaperTitle,
   WashiTape,
 } from '@/components/papercraft';
 import Icon, { IconName } from './Icon';
@@ -106,6 +98,9 @@ const SUPPORT_PUBLIC_URL = 'https://trioevo.com/support';
 const PRIVACY_WEB_PATH = '/privacy';
 const PRIVACY_PUBLIC_URL = 'https://trioevo.com/privacy';
 
+/** Warm matte cream cardstock matching the exact bottom paper tone of `home-bg-layer0.webp`. */
+const HOME_CANVAS_CREAM = '#F7EFD8';
+
 /** Resolve a static site page URL for Web and native builds. */
 const resolveStaticSiteUrl = (
   webPath: string,
@@ -127,31 +122,6 @@ export const resolveDojoUrl = (pathname?: string): string =>
   resolveStaticSiteUrl(GUIDE_WEB_PATH, GUIDE_PUBLIC_URL, pathname);
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
-const TITLE_SEGMENTS = [
-  { text: 'TRIO', color: '#273A4E' },
-  { text: 'EVO', color: '#EB6A25' },
-] as const;
-
-const isRenderableSvg = (comp: unknown): boolean =>
-  typeof comp === 'function' ||
-  typeof comp === 'string' ||
-  (typeof comp === 'object' && comp !== null && '$$typeof' in comp);
-
-const HAS_SVG_CORE =
-  isRenderableSvg(Svg) &&
-  isRenderableSvg(Path) &&
-  isRenderableSvg(Polygon) &&
-  isRenderableSvg(Circle) &&
-  isRenderableSvg(Rect) &&
-  isRenderableSvg(Line) &&
-  isRenderableSvg(G) &&
-  isRenderableSvg(Ellipse);
-const HAS_SVG_GRADIENT =
-  HAS_SVG_CORE &&
-  isRenderableSvg(Defs) &&
-  isRenderableSvg(LinearGradient) &&
-  isRenderableSvg(Stop);
-
 interface MainMenuProps {
   onSelectAdventure: () => void;
   onSelectSpire?: () => void;
@@ -164,676 +134,94 @@ interface MainMenuProps {
 }
 
 /**
- * Full-bleed cut-paper sky clouds, folded origami pine trees, 4 overlapping
- * shaded olive/sage/moss rolling hills with real cast drop shadows, scalloped
- * paper bushes, cut-paper daisies with stems, and grass tufts (zero frame loops).
+ * 3-layer registered Nano Banana 3 papercraft backdrop (`home-bg-layer0`,
+ * `home-bg-layer1-clouds`, `home-bg-layer2-pines`). Clouds drift gently on a
+ * GPU-only transform loop gated by `useAppActive()` & `!useReducedMotion()`.
  */
-const HomePaperScenery: React.FC = React.memo(function HomePaperScenery() {
-  const rawId = useId();
-  const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!HAS_SVG_CORE) return null;
+const HomePaperScenery: React.FC<{
+  winW: number;
+  insetsTop: number;
+  isShort: boolean;
+}> = React.memo(function HomePaperScenery({ winW, insetsTop, isShort }) {
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const cloudDrift = useSharedValue(0);
+  const running = appActive && !reducedMotion;
 
-  const renderCloud = (key: string, d: string, tx = 0, ty = 0, scale = 1) => (
-    <G key={key} transform={`translate(${tx}, ${ty}) scale(${scale})`}>
-      <Path d={d} fill={PAPER.ink} fillOpacity={0.08} transform="translate(0.5, 5.6)" />
-      <Path d={d} fill={PAPER.ink} fillOpacity={0.14} transform="translate(1.4, 2.8)" />
-      <Path d={d} fill="#FBF8F0" stroke="#DDD0B8" strokeWidth={1.05} strokeLinejoin="round" />
-      <Path d={d} fill="#FFFDF8" fillOpacity={0.55} transform="translate(0, -1) scale(0.985)" />
-    </G>
-  );
-
-  const renderDaisy = (
-    key: string,
-    cx: number,
-    cy: number,
-    r: number,
-    stemH = 14,
-    lean = 0
-  ) => (
-    <G key={key}>
-      {/* Stem & tiny cut-paper leaves */}
-      {stemH > 0 && (
-        <>
-          <Path
-            d={`M ${cx + lean} ${cy + stemH} Q ${cx + lean * 0.4} ${cy + stemH * 0.55} ${cx} ${cy + r * 0.6}`}
-            fill="none"
-            stroke="#466B39"
-            strokeWidth={Math.max(1.3, r * 0.3)}
-            strokeLinecap="round"
-          />
-          <Ellipse
-            cx={cx - r * 0.72 + lean * 0.5}
-            cy={cy + stemH * 0.68}
-            rx={r * 0.68}
-            ry={r * 0.28}
-            fill="#5C8649"
-            transform={`rotate(-28 ${cx - r * 0.72 + lean * 0.5} ${cy + stemH * 0.68})`}
-          />
-          <Ellipse
-            cx={cx + r * 0.68 + lean * 0.5}
-            cy={cy + stemH * 0.72}
-            rx={r * 0.64}
-            ry={r * 0.26}
-            fill="#4E773E"
-            transform={`rotate(24 ${cx + r * 0.68 + lean * 0.5} ${cy + stemH * 0.72})`}
-          />
-        </>
-      )}
-      {/* Soft flower shadow */}
-      <Circle cx={cx + 0.8} cy={cy + 2.2} r={r * 1.48} fill={PAPER.ink} fillOpacity={0.14} />
-      {/* 7 crisp rounded white cut-paper petals */}
-      {[0, 51, 102, 154, 205, 257, 308].map(deg => {
-        const rad = (deg * Math.PI) / 180;
-        const px = cx + Math.cos(rad) * r * 0.94;
-        const py = cy + Math.sin(rad) * r * 0.94;
-        return (
-          <Ellipse
-            key={deg}
-            cx={px}
-            cy={py}
-            rx={r * 0.58}
-            ry={r * 0.42}
-            fill="#FFFFFF"
-            stroke="#D9CCB4"
-            strokeWidth={0.55}
-            transform={`rotate(${deg} ${px} ${py})`}
-          />
-        );
-      })}
-      {/* Sunny yellow center */}
-      <Circle cx={cx} cy={cy} r={r * 0.56} fill={PAPER.gold} stroke="#B68317" strokeWidth={0.65} />
-      <Circle cx={cx - r * 0.14} cy={cy - r * 0.14} r={r * 0.18} fill="#FFF9D2" />
-    </G>
-  );
-
-  const renderGrassTuft = (key: string, x: number, y: number, scale = 1, fill = '#5C8447') => (
-    <G key={key} transform={`translate(${x}, ${y}) scale(${scale})`}>
-      <Ellipse cx={0} cy={1.8} rx={9} ry={2.2} fill={PAPER.ink} fillOpacity={0.14} />
-      <Polygon points="-7,1 -10,-7 -3,1 -4,-10 0,1 3,-11 4,1 9,-6 7,1" fill={fill} />
-      <Polygon points="-3,1 -1,-8 2,1 6,-5 5,1" fill="#77A35D" />
-    </G>
-  );
-
-  const renderOrigamiPine = (
-    key: string,
-    cx: number,
-    baseY: number,
-    scale: number,
-    palette: 'deep' | 'mid' | 'sage'
-  ) => {
-    const lit1 = palette === 'deep' ? '#4C7A4C' : palette === 'mid' ? '#5E8E57' : '#73A268';
-    const shd1 = palette === 'deep' ? '#365D38' : palette === 'mid' ? '#466F42' : '#588250';
-    const lit2 = palette === 'deep' ? '#598A56' : palette === 'mid' ? '#6D9F62' : '#82B174';
-    const shd2 = palette === 'deep' ? '#406A40' : palette === 'mid' ? '#517D4B' : '#639059';
-    const lit3 = palette === 'deep' ? '#6A9C64' : palette === 'mid' ? '#7DB06F' : '#92C182';
-    const shd3 = palette === 'deep' ? '#4E7B4C' : palette === 'mid' ? '#5E8D56' : '#719F66';
-    return (
-      <G key={key} transform={`translate(${cx}, ${baseY}) scale(${scale})`}>
-        {/* Soft grounded shadow */}
-        <Ellipse cx={3} cy={3.5} rx={22} ry={5} fill={PAPER.ink} fillOpacity={0.2} />
-        {/* Shaded wooden trunk */}
-        <Rect x={-5} y={-15} width={10} height={18} rx={2} fill="#7E5536" stroke="#4D321D" strokeWidth={1.1} />
-        <Rect x={0} y={-15} width={5} height={18} rx={1.2} fill="#5C3B22" />
-        {/* Bottom folded paper cone + overhang shadow */}
-        <Polygon points="0,-40 -24,-10 24,-10" fill={PAPER.ink} fillOpacity={0.18} transform="translate(2.2, 3.2)" />
-        <Polygon points="0,-42 -24,-12 0,-12" fill={lit1} />
-        <Polygon points="0,-42 24,-12 0,-12" fill={shd1} />
-        <Polygon points="0,-42 -24,-12 24,-12" fill="none" stroke="#2F5131" strokeWidth={0.95} strokeLinejoin="round" />
-        {/* Middle folded paper cone + overhang shadow */}
-        <Polygon points="0,-60 -19,-30 19,-30" fill={PAPER.ink} fillOpacity={0.17} transform="translate(1.8, 2.8)" />
-        <Polygon points="0,-62 -19,-31 0,-31" fill={lit2} />
-        <Polygon points="0,-62 19,-31 0,-31" fill={shd2} />
-        <Polygon points="0,-62 -19,-31 19,-31" fill="none" stroke="#3B613C" strokeWidth={0.95} strokeLinejoin="round" />
-        {/* Top folded paper cone */}
-        <Polygon points="0,-78 -13,-50 13,-50" fill={PAPER.ink} fillOpacity={0.16} transform="translate(1.4, 2.4)" />
-        <Polygon points="0,-80 -13,-51 0,-51" fill={lit3} />
-        <Polygon points="0,-80 13,-51 0,-51" fill={shd3} />
-        <Polygon points="0,-80 -13,-51 13,-51" fill="none" stroke="#476F46" strokeWidth={0.95} strokeLinejoin="round" />
-        {/* Subtle sunlit origami center-crease highlight */}
-        <Line x1={-0.6} y1={-77} x2={-0.6} y2={-13} stroke="#E4F2D7" strokeOpacity={0.34} strokeWidth={1.1} />
-      </G>
+  useEffect(() => {
+    if (!running) {
+      cancelAnimation(cloudDrift);
+      cloudDrift.value = 0;
+      return;
+    }
+    cloudDrift.value = -1;
+    cloudDrift.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 4600, easing: EASE.drift }),
+        withTiming(-1, { duration: 4600, easing: EASE.drift })
+      ),
+      -1
     );
-  };
+    return () => cancelAnimation(cloudDrift);
+  }, [running, cloudDrift]);
 
-  const renderScallopedBush = (key: string, dBack: string, dFront: string, backFill = '#4E7745', frontFill = '#669355') => (
-    <G key={key}>
-      <Path d={dBack} fill="#2C3A1C" fillOpacity={0.2} transform="translate(1, 3)" />
-      <Path d={dBack} fill={backFill} />
-      <Path d={dFront} fill="#2C3A1C" fillOpacity={0.14} transform="translate(0, -1.2)" />
-      <Path d={dFront} fill={frontFill} />
-    </G>
-  );
+  const cloudStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: cloudDrift.value * 5.5 }],
+  }));
+
+  const stageW = Math.min(Math.max(winW, 320), 520);
+  const stageH = Math.round(stageW / NB3_METRICS.homeBgAspect);
+  const isWideDesktop = winW > 540;
+  // Align pine trees cleanly behind the arched subtitle ribbon & hills right behind the shadowbox top rim
+  const topOffset = isShort
+    ? -26
+    : isWideDesktop
+      ? -34
+      : winW < 365
+        ? -10
+        : Math.max(14, insetsTop + 16);
+  const webFeatherMask =
+    Platform.OS === 'web'
+      ? ({
+          maskImage: isWideDesktop
+            ? 'linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%)'
+            : 'linear-gradient(to bottom, black 0%, black 86%, transparent 100%)',
+          WebkitMaskImage: isWideDesktop
+            ? 'linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%)'
+            : 'linear-gradient(to bottom, black 0%, black 86%, transparent 100%)',
+        } as unknown as ViewStyle)
+      : undefined;
 
   return (
     <View pointerEvents="none" style={styles.sceneryBackdrop}>
-      <Svg width="100%" height={430} viewBox="0 0 400 430" preserveAspectRatio="xMidYMin slice">
-        {HAS_SVG_GRADIENT && (
-          <Defs>
-            <LinearGradient id={`hm-hill1-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#D4E2B0" />
-              <Stop offset="1" stopColor="#BFD293" />
-            </LinearGradient>
-            <LinearGradient id={`hm-hill2-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#BDD389" />
-              <Stop offset="1" stopColor="#A1BE6E" />
-            </LinearGradient>
-            <LinearGradient id={`hm-hill3-${uid}`} x1="0.1" y1="0" x2="0.9" y2="1">
-              <Stop offset="0" stopColor="#ACC873" />
-              <Stop offset="0.55" stopColor="#94B55F" />
-              <Stop offset="1" stopColor="#7FA24E" />
-            </LinearGradient>
-            <LinearGradient id={`hm-hill4-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#89AE5B" />
-              <Stop offset="0.6" stopColor="#72984A" />
-              <Stop offset="1" stopColor="#60843E" />
-            </LinearGradient>
-            <LinearGradient id={`hm-fade-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={PAPER.creamDeep} stopOpacity="0" />
-              <Stop offset="0.64" stopColor={PAPER.creamDeep} stopOpacity="0" />
-              <Stop offset="0.9" stopColor={PAPER.creamDeep} stopOpacity="0.86" />
-              <Stop offset="1" stopColor={PAPER.creamDeep} stopOpacity="1" />
-            </LinearGradient>
-          </Defs>
-        )}
-
-        {/* Embossed puffy warm-ivory die-cut paper clouds matching Ref 01 */}
-        {renderCloud(
-          'c-top-right',
-          'M 236 74 C 236 65, 247 62, 254 66 C 260 55, 280 55, 285 66 C 294 64, 302 70, 300 76 Z'
-        )}
-        {renderCloud(
-          'c-top-mid',
-          'M 98 96 C 98 87, 109 84, 116 88 C 122 77, 140 77, 146 88 C 154 87, 161 92, 159 99 Z'
-        )}
-        {renderCloud(
-          'c-left',
-          'M -10 136 C -8 118, 12 112, 25 121 C 34 106, 56 110, 61 124 C 71 123, 80 130, 78 140 L -10 140 Z'
-        )}
-        {renderCloud(
-          'c-right',
-          'M 336 148 C 336 137, 349 133, 357 138 C 364 126, 385 126, 392 137 C 401 137, 408 143, 408 152 L 336 152 Z'
-        )}
-
-        {/* HILL LAYER 1: Far sunlit sage rolling ridges with crisp pale cut-paper top rim */}
-        <Path
-          d="M -12 238 Q 74 192 164 226 Q 258 188 346 218 Q 380 206 412 220 L 412 400 L -12 400 Z"
-          fill={HAS_SVG_GRADIENT ? `url(#hm-hill1-${uid})` : '#CADBA0'}
+      <View
+        style={[
+          styles.sceneryPoster,
+          { width: stageW, height: stageH, top: topOffset },
+          webFeatherMask,
+        ]}
+      >
+        <Image
+          source={NB3_ASSETS.homeBgLayer0}
+          resizeMode="stretch"
+          accessibilityIgnoresInvertColors
+          style={styles.sceneryLayerImg}
         />
-        <Path
-          d="M -12 238 Q 74 192 164 226 Q 258 188 346 218 Q 380 206 412 220"
-          fill="none"
-          stroke="#F1F8DB"
-          strokeOpacity={0.68}
-          strokeWidth={1.35}
-        />
-
-        {/* Distant scalloped bushes perched along the far hill horizon (soft borderless cardstock) */}
-        {renderScallopedBush(
-          'b-far-mid',
-          'M 228 240 C 230 230, 242 228, 248 233 C 254 224, 270 226, 274 234 C 281 233, 286 238, 285 242 L 228 242 Z',
-          'M 234 241 C 236 235, 245 233, 250 237 C 256 230, 268 232, 271 238 C 276 238, 279 240, 279 242 L 234 242 Z',
-          '#699455',
-          '#81AD67'
-        )}
-        {renderScallopedBush(
-          'b-far-l',
-          'M 94 244 C 96 235, 108 233, 114 238 C 120 230, 134 231, 138 239 C 145 239, 149 243, 148 246 L 94 246 Z',
-          'M 100 245 C 102 239, 111 237, 116 241 C 121 235, 132 236, 135 242 L 100 245 Z',
-          '#699455',
-          '#81AD67'
-        )}
-
-        {/* HILL LAYER 2: Sunlit meadow rolling hill casting warm drop shadow onto Hill 1 */}
-        <Path
-          d="M -12 248 Q 108 214 206 250 Q 308 212 412 242 L 412 410 L -12 410 Z"
-          fill="#263814"
-          fillOpacity={0.12}
-          transform="translate(0, -7)"
-        />
-        <Path
-          d="M -12 248 Q 108 214 206 250 Q 308 212 412 242 L 412 410 L -12 410 Z"
-          fill="#263814"
-          fillOpacity={0.25}
-          transform="translate(0, -2.6)"
-        />
-        <Path
-          d="M -12 248 Q 108 214 206 250 Q 308 212 412 242 L 412 410 L -12 410 Z"
-          fill={HAS_SVG_GRADIENT ? `url(#hm-hill2-${uid})` : '#B1CA7B'}
-        />
-        <Path
-          d="M -12 248 Q 108 214 206 250 Q 308 212 412 242"
-          fill="none"
-          stroke="#EFF8D7"
-          strokeOpacity={0.68}
-          strokeWidth={1.35}
-        />
-        <Path
-          d="M -12 255 Q 108 221 206 257 Q 308 219 412 249"
-          fill="none"
-          stroke="#EFF7DA"
-          strokeOpacity={0.38}
-          strokeWidth={1.05}
-          strokeDasharray="5 5"
-        />
-
-        {/* Tiered Origami Folded Pine Tree Clusters framing left & right flanks cleanly below ribbon */}
-        {renderOrigamiPine('pl-back', 48, 258, 0.58, 'sage')}
-        {renderOrigamiPine('pl-mid', 22, 264, 0.78, 'mid')}
-        {renderOrigamiPine('pl-edge', -4, 268, 0.74, 'deep')}
-        {renderOrigamiPine('pr-back', 352, 258, 0.58, 'sage')}
-        {renderOrigamiPine('pr-mid', 378, 264, 0.78, 'mid')}
-        {renderOrigamiPine('pr-edge', 404, 268, 0.74, 'deep')}
-
-        {/* HILL LAYER 3: Vibrant sunlit meadow hill with crisp cut-paper rim & stitched contour */}
-        <Path
-          d="M -12 266 Q 94 230 206 270 Q 312 228 412 260 L 412 420 L -12 420 Z"
-          fill="#263814"
-          fillOpacity={0.13}
-          transform="translate(0, -7)"
-        />
-        <Path
-          d="M -12 266 Q 94 230 206 270 Q 312 228 412 260 L 412 420 L -12 420 Z"
-          fill="#263814"
-          fillOpacity={0.28}
-          transform="translate(0, -2.6)"
-        />
-        <Path
-          d="M -12 266 Q 94 230 206 270 Q 312 228 412 260 L 412 420 L -12 420 Z"
-          fill={HAS_SVG_GRADIENT ? `url(#hm-hill3-${uid})` : '#9DBE67'}
-        />
-        <Path
-          d="M -12 266 Q 94 230 206 270 Q 312 228 412 260"
-          fill="none"
-          stroke="#ECF6D1"
-          strokeOpacity={0.64}
-          strokeWidth={1.35}
-        />
-        <Path
-          d="M -12 273 Q 94 237 206 277 Q 312 235 412 267"
-          fill="none"
-          stroke="#EBF4D3"
-          strokeOpacity={0.38}
-          strokeWidth={1.05}
-          strokeDasharray="5 5"
-        />
-
-        {/* HILL LAYER 4: Lush meadow-pine foreground flanks sweeping around the Hero Shadowbox */}
-        <Path
-          d="M -12 288 Q 88 252 184 292 Q 292 248 412 282 L 412 430 L -12 430 Z"
-          fill="#233412"
-          fillOpacity={0.14}
-          transform="translate(0, -7)"
-        />
-        <Path
-          d="M -12 288 Q 88 252 184 292 Q 292 248 412 282 L 412 430 L -12 430 Z"
-          fill="#233412"
-          fillOpacity={0.28}
-          transform="translate(0, -2.6)"
-        />
-        <Path
-          d="M -12 288 Q 88 252 184 292 Q 292 248 412 282 L 412 430 L -12 430 Z"
-          fill={HAS_SVG_GRADIENT ? `url(#hm-hill4-${uid})` : '#7DA452'}
-        />
-        <Path
-          d="M -12 288 Q 88 252 184 292 Q 292 248 412 282"
-          fill="none"
-          stroke="#DCF0B6"
-          strokeOpacity={0.56}
-          strokeWidth={1.3}
-        />
-
-        {/* Foreground scalloped dark-green cut-paper bushes */}
-        {renderScallopedBush(
-          'b-fg-l',
-          'M -6 278 C -2 262, 16 260, 24 267 C 32 254, 52 256, 56 269 C 66 269, 72 277, 70 284 L -6 284 Z',
-          'M 2 282 C 6 271, 19 268, 26 273 C 33 263, 48 265, 52 275 C 59 275, 63 279, 62 284 L 2 284 Z',
-          '#4C7942',
-          '#699953'
-        )}
-        {renderScallopedBush(
-          'b-fg-r',
-          'M 332 280 C 334 267, 348 263, 356 269 C 364 257, 384 259, 389 270 C 398 270, 406 277, 406 284 L 332 284 Z',
-          'M 340 282 C 343 273, 354 270, 360 275 C 367 265, 382 267, 386 276 C 393 276, 398 280, 398 284 L 340 284 Z',
-          '#4C7942',
-          '#699953'
-        )}
-
-        {/* Detailed cut-paper white daisies peeking above the hero shadowbox */}
-        {renderDaisy('d-l1', 42, 256, 6.8, 16, -2)}
-        {renderDaisy('d-l2', 74, 266, 5.4, 13, 1.5)}
-        {renderDaisy('d-l3', 108, 254, 4.1, 9, -1)}
-        {renderDaisy('d-r1', 350, 260, 6.4, 15, 1.5)}
-        {renderDaisy('d-r2', 316, 268, 4.7, 11, -1)}
-        {renderDaisy('d-r3', 284, 254, 3.8, 9, 1)}
-
-        {/* Plump filled cut-paper grass tufts scattered across sunlit slopes */}
-        {renderGrassTuft('gt-1', 128, 268, 0.94, '#568041')}
-        {renderGrassTuft('gt-2', 178, 258, 0.76, '#648F4C')}
-        {renderGrassTuft('gt-3', 248, 264, 0.88, '#568041')}
-        {renderGrassTuft('gt-4', 302, 270, 0.98, '#4C7439')}
-        {renderGrassTuft('gt-5', 22, 290, 0.9, '#446B33')}
-        {renderGrassTuft('gt-6', 376, 290, 0.9, '#446B33')}
-
-        {/* Soft fade into warm cream paper behind lower half of Hero shadowbox */}
-        {HAS_SVG_GRADIENT && (
-          <Rect x="0" y="0" width="400" height="430" fill={`url(#hm-fade-${uid})`} />
-        )}
-      </Svg>
-    </View>
-  );
-});
-
-/** Cut-paper gold stars & confetti scraps orbiting TRIOEVO cleanly around its flanks. */
-const LogoSparkles: React.FC = React.memo(function LogoSparkles() {
-  if (!HAS_SVG_CORE) return null;
-  return (
-    <View pointerEvents="none" style={styles.logoSparklesLayer}>
-      <Svg width="100%" height={98} viewBox="0 0 380 98" preserveAspectRatio="xMidYMid meet">
-        {/* Left warm-gold 4-point sparkle + sunlit paper confetti flecks */}
-        <Polygon
-          points="18,48 21.2,56.2 29.5,59.5 21.2,62.8 18,71 14.8,62.8 6.5,59.5 14.8,56.2"
-          fill={PAPER.ink}
-          fillOpacity={0.14}
-          transform="translate(1, 2)"
-        />
-        <Polygon
-          points="18,48 21.2,56.2 29.5,59.5 21.2,62.8 18,71 14.8,62.8 6.5,59.5 14.8,56.2"
-          fill={PAPER.gold}
-          stroke={PAPER.goldEdge}
-          strokeWidth={0.85}
-          strokeLinejoin="round"
-        />
-        <Polygon points="18,48 21.2,56.2 29.5,59.5 18,59.5" fill="#FFF199" />
-        <Rect x={14} y={35} width={10} height={3.4} rx={1.5} fill={PAPER.goldLight} transform="rotate(20 19 36)" />
-        <Rect x={34} y={14} width={8} height={4.6} rx={1.2} fill="#88BA78" transform="rotate(-24 38 16)" />
-        <Rect x={5} y={48} width={6} height={3.8} rx={1} fill="#80BDD0" transform="rotate(30 8 50)" />
-        <Rect x={28} y={74} width={9} height={3.4} rx={1.4} fill="#EB8258" transform="rotate(-38 32 76)" />
-
-        {/* Right warm-gold 5-point star + starburst rays + colorful paper scraps */}
-        <Polygon
-          points="346,12 349.6,21.2 359.5,21.2 351.6,27 354.6,36.5 346,30.7 337.4,36.5 340.4,27 332.5,21.2 342.4,21.2"
-          fill={PAPER.ink}
-          fillOpacity={0.16}
-          transform="translate(1.2, 2.2)"
-        />
-        <Polygon
-          points="346,12 349.6,21.2 359.5,21.2 351.6,27 354.6,36.5 346,30.7 337.4,36.5 340.4,27 332.5,21.2 342.4,21.2"
-          fill={PAPER.gold}
-          stroke={PAPER.goldEdge}
-          strokeWidth={0.95}
-          strokeLinejoin="round"
-        />
-        <Polygon points="346,12 349.6,21.2 359.5,21.2 346,24" fill="#FFF199" />
-        <Polygon
-          points="312,7 314.2,12.8 320,15 314.2,17.2 312,23 309.8,17.2 304,15 309.8,12.8"
-          fill={PAPER.gold}
-          stroke={PAPER.goldDark}
-          strokeWidth={0.55}
-        />
-        <Polygon
-          points="290,4 291.5,8 295.5,9.5 291.5,11 290,15 288.5,11 284.5,9.5 288.5,8"
-          fill={PAPER.goldLight}
-        />
-        <Rect x={327} y={10} width={3.4} height={11} rx={1.5} fill={PAPER.goldDark} transform="rotate(14 329 15)" />
-        <Rect x={362} y={17} width={8} height={4.4} rx={1.2} fill="#76B3C4" transform="rotate(-26 366 19)" />
-        <Rect x={352} y={55} width={6.2} height={6} rx={1.2} fill="#EB6A42" transform="rotate(24 355 58)" />
-        <Rect x={354} y={40} width={11} height={3.4} rx={1.4} fill={PAPER.goldDark} transform="rotate(-20 359 42)" />
-      </Svg>
-    </View>
-  );
-});
-
-/** Miniature layered cut-paper meadow diorama inside the recessed Hero CardboardShadowbox. */
-const HeroDioramaBackdrop: React.FC = React.memo(function HeroDioramaBackdrop() {
-  const rawId = useId();
-  const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!HAS_SVG_CORE) return null;
-
-  const renderMiniPine = (key: string, cx: number, baseY: number, scale: number) => (
-    <G key={key} transform={`translate(${cx}, ${baseY}) scale(${scale})`}>
-      <Ellipse cx={1.5} cy={2.5} rx={15} ry={3.5} fill={PAPER.ink} fillOpacity={0.18} />
-      <Rect x={-3.2} y={-11} width={6.4} height={13} rx={1.2} fill="#6E4A2F" />
-      <Polygon points="0,-33 -17,-8 17,-8" fill={PAPER.ink} fillOpacity={0.14} transform="translate(1.4, 2)" />
-      <Polygon points="0,-34 -17,-9 0,-9" fill="#527F50" />
-      <Polygon points="0,-34 17,-9 0,-9" fill="#3E653E" />
-      <Polygon points="0,-49 -13,-23 13,-23" fill={PAPER.ink} fillOpacity={0.13} transform="translate(1.2, 1.8)" />
-      <Polygon points="0,-50 -13,-24 0,-24" fill="#63935E" />
-      <Polygon points="0,-50 13,-24 0,-24" fill="#4C774A" />
-      <Polygon points="0,-62 -9,-38 0,-38" fill="#76A76F" />
-      <Polygon points="0,-62 9,-38 0,-38" fill="#5B8957" />
-    </G>
-  );
-
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
-      <Svg width="100%" height="100%" viewBox="0 0 320 150" preserveAspectRatio="xMidYMax slice">
-        {HAS_SVG_GRADIENT && (
-          <Defs>
-            <LinearGradient id={`hd-sky-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#EFE4CC" />
-              <Stop offset="0.65" stopColor="#E6D8BA" />
-              <Stop offset="1" stopColor="#D8C7A4" />
-            </LinearGradient>
-            <LinearGradient id={`hd-hill-${uid}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#A9CA7D" />
-              <Stop offset="1" stopColor="#84AA5B" />
-            </LinearGradient>
-            <LinearGradient id={`hd-ray-${uid}`} x1="0.5" y1="0" x2="0.5" y2="1">
-              <Stop offset="0" stopColor="#FFF7D0" stopOpacity="0.55" />
-              <Stop offset="1" stopColor={PAPER.gold} stopOpacity="0" />
-            </LinearGradient>
-          </Defs>
-        )}
-
-        <Rect x="0" y="0" width="320" height="150" fill={HAS_SVG_GRADIENT ? `url(#hd-sky-${uid})` : '#EADEC4'} />
-
-        {/* Subtle warm golden radial starburst rays + 3 small warm-gold sparkles behind center matchup */}
-        <G opacity={0.82}>
-          <Polygon points="160,82 118,0 144,0" fill={HAS_SVG_GRADIENT ? `url(#hd-ray-${uid})` : '#FFF4C4'} />
-          <Polygon points="160,82 176,0 202,0" fill={HAS_SVG_GRADIENT ? `url(#hd-ray-${uid})` : '#FFF4C4'} />
-          <Polygon points="160,82 48,14 78,0" fill={HAS_SVG_GRADIENT ? `url(#hd-ray-${uid})` : '#FFF4C4'} />
-          <Polygon points="160,82 242,0 272,14" fill={HAS_SVG_GRADIENT ? `url(#hd-ray-${uid})` : '#FFF4C4'} />
-          <Polygon points="160,22 162.2,27.2 167.5,29.5 162.2,31.8 160,37 157.8,31.8 152.5,29.5 157.8,27.2" fill={PAPER.gold} fillOpacity={0.9} />
-          <Polygon points="122,42 123.5,46 127.5,47.5 123.5,49 122,53 120.5,49 116.5,47.5 120.5,46" fill={PAPER.goldLight} fillOpacity={0.92} />
-          <Polygon points="198,38 199.5,42 203.5,43.5 199.5,45 198,49 196.5,45 192.5,43.5 196.5,42" fill={PAPER.goldLight} fillOpacity={0.92} />
-        </G>
-
-        {/* Warm ivory recessed cut-paper clouds with soft downward drop shadows */}
-        <G>
-          <Path
-            d="M 66 42 C 66 35, 76 32, 82 36 C 87 27, 104 27, 109 36 C 116 35, 122 40, 120 44 L 66 44 Z"
-            fill={PAPER.ink}
-            fillOpacity={0.14}
-            transform="translate(1.2, 2.8)"
+        <Animated.View style={[StyleSheet.absoluteFillObject, cloudStyle]}>
+          <Image
+            source={NB3_ASSETS.homeBgLayer1Clouds}
+            resizeMode="stretch"
+            accessibilityIgnoresInvertColors
+            style={styles.sceneryLayerImg}
           />
-          <Path
-            d="M 66 42 C 66 35, 76 32, 82 36 C 87 27, 104 27, 109 36 C 116 35, 122 40, 120 44 L 66 44 Z"
-            fill="#F9F4E8"
-            stroke="#D9CBAF"
-            strokeWidth={0.8}
-          />
-          <Path
-            d="M 184 35 C 184 29, 193 27, 198 30 C 203 22, 216 22, 220 30 C 227 29, 231 33, 230 37 L 184 37 Z"
-            fill={PAPER.ink}
-            fillOpacity={0.13}
-            transform="translate(1.2, 2.6)"
-          />
-          <Path
-            d="M 184 35 C 184 29, 193 27, 198 30 C 203 22, 216 22, 220 30 C 227 29, 231 33, 230 37 L 184 37 Z"
-            fill="#F8F2E4"
-            stroke="#D9CBAF"
-            strokeWidth={0.8}
-          />
-          <Path
-            d="M 248 48 C 248 41, 258 38, 264 42 C 270 33, 287 33, 292 42 C 300 41, 306 46, 305 51 L 248 51 Z"
-            fill={PAPER.ink}
-            fillOpacity={0.13}
-            transform="translate(1.2, 2.8)"
-          />
-          <Path
-            d="M 248 48 C 248 41, 258 38, 264 42 C 270 33, 287 33, 292 42 C 300 41, 306 46, 305 51 L 248 51 Z"
-            fill="#F8F2E4"
-            stroke="#D9CBAF"
-            strokeWidth={0.8}
-          />
-        </G>
-
-        {/* Distant sunlit sage hills inside shadowbox */}
-        <Path
-          d="M -6 112 Q 68 78 156 102 Q 246 74 326 104 L 326 154 L -6 154 Z"
-          fill="#C2D4A6"
+        </Animated.View>
+        <Image
+          source={NB3_ASSETS.homeBgLayer2Pines}
+          resizeMode="stretch"
+          accessibilityIgnoresInvertColors
+          style={styles.sceneryLayerImg}
         />
-
-        {/* Folded origami miniature pine trees flanking both sides */}
-        {renderMiniPine('mp-l2', 46, 115, 0.78)}
-        {renderMiniPine('mp-l1', 22, 121, 1.04)}
-        {renderMiniPine('mp-r2', 274, 115, 0.8)}
-        {renderMiniPine('mp-r1', 298, 121, 1.04)}
-
-        {/* Mid sunlit meadow paper ridge with cast shadow & pale cut edge */}
-        <Path
-          d="M -6 120 Q 82 95 162 118 Q 244 92 326 118 L 326 154 L -6 154 Z"
-          fill={PAPER.ink}
-          fillOpacity={0.15}
-          transform="translate(0, -2.8)"
-        />
-        <Path
-          d="M -6 120 Q 82 95 162 118 Q 244 92 326 118 L 326 154 L -6 154 Z"
-          fill={HAS_SVG_GRADIENT ? `url(#hd-hill-${uid})` : '#9BC073'}
-        />
-        <Path
-          d="M -6 120 Q 82 95 162 118 Q 244 92 326 118"
-          fill="none"
-          stroke="#EAF4D0"
-          strokeOpacity={0.55}
-          strokeWidth={1.1}
-        />
-
-        {/* Warm sandy kraft-meadow floor strip */}
-        <Path
-          d="M -6 125 Q 96 116 164 126 Q 246 117 326 125 L 326 154 L -6 154 Z"
-          fill={PAPER.ink}
-          fillOpacity={0.12}
-          transform="translate(0, -2)"
-        />
-        <Path
-          d="M -6 125 Q 96 116 164 126 Q 246 117 326 125 L 326 154 L -6 154 Z"
-          fill="#E4D4B1"
-        />
-
-        {/* Left & right overlapping sunlit sage cut-paper foreground hill mounds */}
-        <Path
-          d="M -6 132 Q 50 105 128 136 L 128 154 L -6 154 Z"
-          fill={PAPER.ink}
-          fillOpacity={0.15}
-          transform="translate(0, -2.2)"
-        />
-        <Path
-          d="M -6 132 Q 50 105 128 136 L 128 154 L -6 154 Z"
-          fill="#89B266"
-        />
-        <Path
-          d="M 188 137 Q 252 103 326 130 L 326 154 L 188 154 Z"
-          fill={PAPER.ink}
-          fillOpacity={0.15}
-          transform="translate(0, -2.2)"
-        />
-        <Path
-          d="M 188 137 Q 252 103 326 130 L 326 154 L 188 154 Z"
-          fill="#89B266"
-        />
-
-        {/* Miniature cut-paper grass tufts on center stage floor */}
-        <Polygon points="122,145 120,136 126,145 128,133 131,145 135,137 136,145" fill="#63894E" />
-        <Polygon points="184,139 182,131 187,139 189,129 192,139 196,132 197,139" fill="#63894E" />
-        <Polygon points="156,146 155,140 159,146 161,139 163,146" fill="#759B5E" />
-      </Svg>
-    </View>
-  );
-});
-
-/**
- * Lush multi-layered die-cut sage/olive paper grass tufts & tiny meadow wildflowers
- * anchored flush along the bottom-left and bottom-right interior corners, physically
- * overlapping BOTH the characters' feet AND the bottom inner bevel lip of the shadowbox!
- */
-const HeroDioramaForegroundGrass: React.FC = React.memo(function HeroDioramaForegroundGrass() {
-  if (!HAS_SVG_CORE) return null;
-  return (
-    <View pointerEvents="none" style={styles.heroForegroundGrass}>
-      <Svg width="100%" height={54} viewBox="0 0 320 54" preserveAspectRatio="none">
-        {/* Bottom-left layered die-cut bush + grass blades physically overlapping inner bevel lip */}
-        <Path
-          d="M -6 54 C -4 34, 14 27, 25 34 C 32 22, 50 24, 55 37 C 64 36, 72 44, 70 54 Z"
-          fill="#26381A"
-          fillOpacity={0.22}
-          transform="translate(1.8, -1.8)"
-        />
-        <Path
-          d="M -6 54 C -4 34, 14 27, 25 34 C 32 22, 50 24, 55 37 C 64 36, 72 44, 70 54 Z"
-          fill="#527B43"
-        />
-        <Polygon points="-4,54 2,16 14,40 23,11 33,41 43,21 53,42 61,28 69,54" fill="#689553" />
-        <Polygon points="4,54 12,28 21,45 30,24 40,46 49,33 57,54" fill="#84AF69" />
-        {/* Tiny meadow wildflower nestled in bottom-left grass */}
-        <Circle cx={16} cy={43} r={3.6} fill="#FCF9F2" />
-        <Circle cx={16} cy={43} r={1.8} fill="#F5C745" />
-
-        {/* Bottom-right layered die-cut bush + grass blades physically overlapping inner bevel lip */}
-        <Path
-          d="M 250 54 C 250 43, 258 36, 267 38 C 274 24, 292 22, 300 33 C 310 27, 324 34, 326 54 Z"
-          fill="#26381A"
-          fillOpacity={0.22}
-          transform="translate(-1.8, -1.8)"
-        />
-        <Path
-          d="M 250 54 C 250 43, 258 36, 267 38 C 274 24, 292 22, 300 33 C 310 27, 324 34, 326 54 Z"
-          fill="#527B43"
-        />
-        <Polygon points="251,54 259,28 268,43 279,20 289,42 299,11 309,40 318,17 326,54" fill="#689553" />
-        <Polygon points="262,54 271,32 281,46 292,24 302,45 312,29 321,54" fill="#84AF69" />
-        {/* Tiny meadow wildflower nestled in bottom-right grass */}
-        <Circle cx={302} cy={44} r={3.4} fill="#FCF9F2" />
-        <Circle cx={302} cy={44} r={1.7} fill="#F5C745" />
-      </Svg>
-    </View>
-  );
-});
-
-/** Tiny cut-paper 4-point sparkles accenting the right side of the Starfall Summit teal card. */
-const SummitCardSparkles: React.FC = React.memo(function SummitCardSparkles() {
-  if (!HAS_SVG_CORE) return null;
-  return (
-    <View pointerEvents="none" style={styles.summitSparkles}>
-      <Svg width={24} height={44} viewBox="0 0 26 46">
-        <Polygon
-          points="14,3 16.8,10.2 24,13 16.8,15.8 14,23 11.2,15.8 4,13 11.2,10.2"
-          fill="#FFE87A"
-          stroke="#B7851A"
-          strokeWidth={0.7}
-          strokeLinejoin="round"
-        />
-        <Polygon
-          points="19,28 20.8,32.2 25,34 20.8,35.8 19,40 17.2,35.8 13,34 17.2,32.2"
-          fill={PAPER.gold}
-        />
-      </Svg>
-    </View>
-  );
-});
-
-/** Tiny bottom-left corner sparkle inside the Starfall Summit teal card. */
-const SummitCornerSparkle: React.FC = React.memo(function SummitCornerSparkle() {
-  if (!HAS_SVG_CORE) return null;
-  return (
-    <View pointerEvents="none" style={styles.summitCornerSparkle}>
-      <Svg width={14} height={14} viewBox="0 0 16 16">
-        <Polygon
-          points="8,1 9.8,6.2 15,8 9.8,9.8 8,15 6.2,9.8 1,8 6.2,6.2"
-          fill="#F9DF7B"
-          fillOpacity={0.92}
-        />
-      </Svg>
+      </View>
     </View>
   );
 });
@@ -902,6 +290,8 @@ function ModeCard({
   };
 
   const isDarkCard = variant === 'spire' || variant === 'prism';
+  const plateSource = isDarkCard ? NB3_ASSETS.homeCardSummit : NB3_ASSETS.homeCardFreeplay;
+  const plateSlice = isDarkCard ? NB3_SLICES.homeCardSummit : NB3_SLICES.homeCardFreeplay;
 
   return (
     <Animated.View
@@ -919,8 +309,6 @@ function ModeCard({
         testID={`menu-${variant}`}
         style={[
           styles.modeCardOuter,
-          styles.modeCardOuterFramed,
-          PAPER_SHADOW.md,
           !disabled && WEB_POINTER,
           pressStyle,
         ]}
@@ -935,44 +323,36 @@ function ModeCard({
           ]}
         />
 
+        {/* Genuine Nano Banana 3 9-slice papercraft card plate */}
+        <NineSlicePlate
+          source={plateSource}
+          slice={plateSlice.slice}
+          edgeWidth={plateSlice.edgeWidth}
+          style={styles.modeCardPlateFill}
+        />
+
         <View
           style={[
             styles.modeCardInner,
-            variant === 'spire'
-              ? styles.spireInner
-              : variant === 'prism'
-                ? styles.prismInner
-                : styles.freeplayInner,
+            isDarkCard ? styles.spireInnerPad : styles.freeplayInnerPad,
           ]}
         >
-          {/* Matte tactile paper grain overlay (subtle multiply on spruce-teal so #29696A stays vibrant, never muddy!) */}
-          <PaperTextureLayer
-            tone="cream"
-            opacity={isDarkCard ? 0.22 : 0.62}
-            blendMode={isDarkCard ? 'multiply' : 'normal'}
-          />
-
-          {/* Subtle fine 1px inner cardstock saddle-stitch */}
-          <View
-            pointerEvents="none"
-            style={[
-              styles.modeCardSubtleStitch,
-              {
-                borderColor: isDarkCard
-                  ? 'rgba(250, 245, 232, 0.28)'
-                  : 'rgba(182, 152, 114, 0.42)',
-              },
-            ]}
-          />
-
-          {variant === 'spire' && <SummitCornerSparkle />}
-
-          {/* Left die-cut sticker medallion */}
+          {/* Left NB3 die-cut sticker medallion */}
           <View style={styles.modeMedallionSlot}>
             {variant === 'spire' ? (
-              <CraftIcon name="mountain-comet" size={50} sticker stickerBorderPx={2.8} />
+              <Image
+                source={NB3_ASSETS.homeIconSummit}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={styles.modeMedallionImg}
+              />
             ) : variant === 'freeplay' ? (
-              <CraftIcon name="target" size={48} sticker stickerBorderPx={2.6} />
+              <Image
+                source={NB3_ASSETS.homeIconTarget}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={styles.modeMedallionImgSm}
+              />
             ) : (
               <PaperSticker borderPx={2.6} showShadow>
                 <View style={styles.prismMedallion}>
@@ -982,7 +362,7 @@ function ModeCard({
             )}
           </View>
 
-          {/* Title + stitched patch + subtitle */}
+          {/* Title + NB3 stitched terracotta badge + subtitle */}
           <View style={styles.buttonTextContainer}>
             <View style={styles.buttonTitleRow}>
               <Text
@@ -998,13 +378,19 @@ function ModeCard({
                   style={[
                     styles.menuBadge,
                     variant === 'spire'
-                      ? styles.spireBadgePatch
+                      ? styles.spireBadgeWrap
                       : variant === 'prism'
                         ? styles.prismBadgePatch
                         : styles.freeplayBadgePatch,
                   ]}
                 >
-                  <View pointerEvents="none" style={styles.menuBadgeStitch} />
+                  {variant === 'spire' && (
+                    <NineSlicePlate
+                      source={NB3_ASSETS.homePillRoguelike}
+                      slice={NB3_SLICES.homePillRoguelike.slice}
+                      edgeWidth={NB3_SLICES.homePillRoguelike.edgeWidth}
+                    />
+                  )}
                   <Text
                     style={[
                       styles.menuBadgeText,
@@ -1030,8 +416,6 @@ function ModeCard({
               {subtitle}
             </Text>
           </View>
-
-          {variant === 'spire' && <SummitCardSparkles />}
         </View>
       </AnimatedPressable>
     </Animated.View>
@@ -1491,63 +875,10 @@ const MainMenu: React.FC<MainMenuProps> = ({
   };
 
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
-
-  const heroFooter = (
-    <Pressable
-      onPress={handleAdventurePress}
-      onPressIn={handleHeroPressIn}
-      onPressOut={handleHeroPressOut}
-      accessibilityRole="button"
-      accessibilityLabel={`Adventure: ${adventure.title}`}
-      testID="menu-adventure"
-      style={[styles.heroFooterPlaque, WEB_POINTER]}
-    >
-      <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" borderRadius={12} />
-      <View pointerEvents="none" style={styles.heroFooterCatchlight} />
-      <View pointerEvents="none" style={styles.heroFooterStitch} />
-
-      <View style={styles.heroTitleRow}>
-        <Text style={[styles.heroTitle, WEB_TEXT_BALANCE]}>{adventure.title}</Text>
-        {(adventure.isFresh || (keyboardActive && Platform.OS === 'web')) && (
-          <View style={styles.heroTitlePills}>
-            {adventure.isFresh && (
-              <View style={styles.heroBadge}>
-                <Text style={styles.heroBadgeText}>ADVENTURE</Text>
-              </View>
-            )}
-            {keyboardActive && Platform.OS === 'web' && (
-              <View style={styles.keycapBadge} testID="menu-enter-keycap">
-                <Text style={styles.keycapBadgeText}>ENTER</Text>
-              </View>
-            )}
-          </View>
-        )}
-      </View>
-      {'subtitlePrefix' in adventure && adventure.subtitlePrefix ? (
-        <View style={styles.heroSubtitleRow}>
-          <Text style={styles.srOnlyText}>
-            {`${adventure.subtitlePrefix}   ★ ${adventure.stars}`}
-          </Text>
-          <Text
-            accessible={false}
-            importantForAccessibility="no"
-            style={[styles.heroSubtitle, WEB_TEXT_PRETTY]}
-            numberOfLines={2}
-          >
-            {adventure.subtitlePrefix}
-          </Text>
-          <View style={styles.heroStarGroup} accessible={false} importantForAccessibility="no-hide-descendants">
-            <CraftIcon name="star" size={21} />
-            <Text style={styles.heroSubtitleCount}>{adventure.stars}</Text>
-          </View>
-        </View>
-      ) : (
-        <Text style={[styles.heroSubtitle, WEB_TEXT_PRETTY]} numberOfLines={2}>
-          {adventure.subtitle}
-        </Text>
-      )}
-    </Pressable>
-  );
+  const tileSize = isShort ? 42 : isNarrow ? 44 : 49;
+  const fighterSize = isShort ? 76 : isNarrow ? 84 : 98;
+  const foeSize = isShort ? 76 : isNarrow ? 86 : 100;
+  const swordsSize = isShort ? 38 : isNarrow ? 44 : 52;
 
   return (
     <View
@@ -1561,18 +892,18 @@ const MainMenu: React.FC<MainMenuProps> = ({
         },
       ]}
     >
-      {/* Full-bleed warm matte kraft-cream paper canvas */}
-      <PaperTextureLayer tone="cream" opacity={0.88} />
+      {/* Subtle seamless paper grain matching `home-bg-layer0.webp` on wide viewports & below fold */}
+      <PaperTextureLayer tone="cream" opacity={0.42} />
 
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, isShort && styles.contentShort]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Cut-paper clouds, pines, stitched sage hills & white paper daisies */}
-        <HomePaperScenery />
+        {/* Genuine Nano Banana 3 layered clouds, origami pines, hills & daisies */}
+        <HomePaperScenery winW={winW} insetsTop={insets.top} isShort={isShort} />
 
-        {/* Single-Row Top Perimeter Bar: thick double-bevel kraft/gold craft tiles */}
+        {/* Single-Row Top Perimeter Bar: genuine NB3 beveled paper tiles */}
         <View style={styles.topUtilityBar}>
           <View style={styles.utilityLeftGroup}>
             {onSelectLeaderboard && (
@@ -1587,18 +918,18 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Open Leaderboards and Friends"
                 style={({ pressed }) => [
-                  styles.utilityTile,
-                  styles.utilityTileGold,
-                  PAPER_SHADOW.md,
+                  styles.utilityTileBtn,
+                  { width: tileSize, height: tileSize },
                   pressed && styles.menuButtonPressed,
                   WEB_POINTER,
                 ]}
               >
-                <View pointerEvents="none" style={styles.utilityTileCatchlight} />
-                <View style={[styles.utilityTileInner, styles.utilityTileInnerGold]}>
-                  <PaperTextureLayer tone="cream" opacity={0.55} borderRadius={9} />
-                  <CraftIcon name="trophy" size={33} />
-                </View>
+                <Image
+                  source={NB3_ASSETS.homeTileTrophy}
+                  resizeMode="contain"
+                  accessibilityIgnoresInvertColors
+                  style={styles.utilityTileImg}
+                />
               </Pressable>
             )}
             {!adventure.isFresh && (
@@ -1609,17 +940,18 @@ const MainMenu: React.FC<MainMenuProps> = ({
                 accessibilityRole="link"
                 accessibilityLabel="Open TrioEvo Guide"
                 style={({ pressed }) => [
-                  styles.utilityTile,
-                  PAPER_SHADOW.md,
+                  styles.utilityTileBtn,
+                  { width: tileSize, height: tileSize },
                   pressed && styles.menuButtonPressed,
                   WEB_POINTER,
                 ]}
               >
-                <View pointerEvents="none" style={styles.utilityTileCatchlight} />
-                <View style={styles.utilityTileInner}>
-                  <PaperTextureLayer tone="cream" opacity={0.55} borderRadius={9} />
-                  <CraftIcon name="book" size={33} />
-                </View>
+                <Image
+                  source={NB3_ASSETS.homeTileBook}
+                  resizeMode="contain"
+                  accessibilityIgnoresInvertColors
+                  style={styles.utilityTileImg}
+                />
               </Pressable>
             )}
           </View>
@@ -1665,17 +997,18 @@ const MainMenu: React.FC<MainMenuProps> = ({
               accessibilityRole="button"
               accessibilityLabel={`Open Free Style Store for ${mascotCharacter.name}`}
               style={({ pressed }) => [
-                styles.utilityTile,
-                PAPER_SHADOW.md,
+                styles.utilityTileBtn,
+                { width: tileSize, height: tileSize },
                 pressed && styles.menuButtonPressed,
                 WEB_POINTER,
               ]}
             >
-              <View pointerEvents="none" style={styles.utilityTileCatchlight} />
-              <View style={styles.utilityTileInner}>
-                <PaperTextureLayer tone="cream" opacity={0.55} borderRadius={9} />
-                <CraftIcon name="jester" size={33} />
-              </View>
+              <Image
+                source={NB3_ASSETS.homeTileJester}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={styles.utilityTileImg}
+              />
               {mascotEquippedCount > 0 && (
                 <View style={[styles.styleCountDot, PAPER_SHADOW.sm]}>
                   <Text style={styles.styleCountDotText}>{mascotEquippedCount}</Text>
@@ -1694,61 +1027,74 @@ const MainMenu: React.FC<MainMenuProps> = ({
               accessibilityLabel="Options"
               testID="menu-options"
               style={({ pressed }) => [
-                styles.utilityTile,
-                PAPER_SHADOW.md,
+                styles.utilityTileBtn,
+                { width: tileSize, height: tileSize },
                 pressed && styles.menuButtonPressed,
                 WEB_POINTER,
               ]}
             >
-              <View pointerEvents="none" style={styles.utilityTileCatchlight} />
-              <View style={styles.utilityTileInner}>
-                <PaperTextureLayer tone="cream" opacity={0.55} borderRadius={9} />
-                <CraftIcon name="gear" size={33} />
-              </View>
+              <Image
+                source={NB3_ASSETS.homeTileGear}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={styles.utilityTileImg}
+              />
             </Pressable>
           </View>
         </View>
 
-        {/* Center Extruded Cut-Paper TRIOEVO Logo + Gently Curved Arched Subtitle Ribbon */}
-        <Animated.View style={[styles.titleSection, titleStyle]}>
-          <View style={styles.logoFrame} accessibilityLabel="TrioEvo">
-            <LogoSparkles />
-            <PaperTitle
-              segments={TITLE_SEGMENTS}
-              size={isShort ? 40 : isNarrow ? 48 : 60}
-              outlineColor="#FDFBF4"
-              extrudeColor="#8D6B44"
-              outlineWidth={isShort ? 4.8 : isNarrow ? 5.8 : 7}
-              extrudeDepth={isShort ? 4.0 : 5.8}
-              textStyle={styles.logoPaperText}
+        {/* Center Sculpted Cut-Paper TRIOEVO Wordmark + Arched Folded-Tail Ribbon */}
+        <Animated.View style={[styles.titleSection, isShort && styles.titleSectionShort, titleStyle]}>
+          <View
+            style={[
+              styles.logoFrame,
+              {
+                maxWidth: isShort ? 236 : isNarrow ? 286 : 344,
+              },
+            ]}
+            accessibilityLabel="TrioEvo"
+          >
+            <Image
+              source={NB3_ASSETS.homeTitleLogo}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={styles.logoImg}
             />
           </View>
 
-          <PaperRibbon
-            tone="cream"
-            curved="up"
-            foldedTails
-            size="md"
-            style={styles.subtitleRibbon}
+          <View
+            style={[
+              styles.subtitleRibbonWrap,
+              {
+                maxWidth: isShort ? 304 : isNarrow ? 314 : 362,
+              },
+            ]}
           >
+            <Image
+              source={NB3_ASSETS.homeSubtitleRibbon}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={styles.subtitleRibbonImg}
+            />
             <Text
               style={[
                 styles.pitch,
                 isNarrow && styles.pitchNarrow,
+                isShort && styles.pitchShort,
                 Platform.OS === 'web' ? ({ whiteSpace: 'nowrap' } as unknown as TextStyle) : null,
               ]}
               testID="menu-pitch"
               numberOfLines={1}
               adjustsFontSizeToFit
-              minimumFontScale={0.78}
+              minimumFontScale={0.72}
             >
               {UNIFIED_ELEVATOR_PITCH}
             </Text>
-          </PaperRibbon>
+          </View>
         </Animated.View>
 
-        {/* Dominant 3D Recessed Cardboard Shadowbox Hero Card */}
-        <View style={styles.menuSection}>
+        {/* Dominant 3D Recessed Corrugated Cardboard Shadowbox Hero Card */}
+        <View style={[styles.menuSection, isShort && styles.menuSectionShort]}>
           <Animated.View
             {...(heroTilt.pointerHandlers as Record<string, unknown>)}
             style={[
@@ -1791,28 +1137,30 @@ const MainMenu: React.FC<MainMenuProps> = ({
               </Pressable>
             )}
 
-            <View style={[styles.heroShadowWrap, PAPER_SHADOW.lg]}>
-              <CardboardShadowbox
-                testID="menu-hero-surface"
-                outerRimColor={PAPER.gold}
-                innerWallColor="#8E683B"
-                backdropColor="#EAE0C8"
-                stageHeight={isShort ? 96 : 160}
-                radius={22}
-                bevelDepth={isShort ? 9 : 13}
-                style={styles.heroShadowboxClip}
-                footer={heroFooter}
-              >
-              {/* Recessed miniature cut-paper meadow diorama stage filling edge-to-edge */}
-              <View style={[styles.heroStage, isShort && styles.heroStageShort]} testID="menu-hero-stage">
-                <HeroDioramaBackdrop />
+            {/* 5-Layer Registered NB3 Shadowbox + CONTINUE Diorama Assembly */}
+            <View
+              testID="menu-hero-surface"
+              style={[
+                styles.nb3Shadowbox,
+                isShort && styles.nb3ShadowboxShort,
+              ]}
+            >
+              {/* Z=1: Recessed miniature meadow diorama (masked strictly to window interior) */}
+              <Image
+                source={NB3_ASSETS.homeShadowboxDiorama}
+                resizeMode="stretch"
+                accessibilityIgnoresInvertColors
+                style={styles.nb3ShadowboxLayer}
+              />
 
+              {/* Z=2: Live interactive Fighter + NB3 Crossed Swords + Frontier Foe stage */}
+              <View style={styles.heroWindowStage} testID="menu-hero-stage">
                 <Pressable
                   testID="main-menu-mascot-tap"
                   onPress={handleMascotTap}
                   accessibilityRole="button"
                   accessibilityLabel={`Cheer ${mascotCharacter.name} and preview next companion`}
-                  style={[styles.heroAvatarBadge, WEB_POINTER]}
+                  style={[styles.heroAvatarBadge, { width: fighterSize }, WEB_POINTER]}
                 >
                   <View pointerEvents="none" style={styles.heroStandeeShadow} />
                   <Animated.View
@@ -1820,9 +1168,9 @@ const MainMenu: React.FC<MainMenuProps> = ({
                     style={[
                       {
                         position: 'absolute',
-                        width: isShort ? 80 : 104,
-                        height: isShort ? 80 : 104,
-                        borderRadius: isShort ? 40 : 52,
+                        width: fighterSize,
+                        height: fighterSize,
+                        borderRadius: fighterSize / 2,
                         borderWidth: 3.5,
                         borderColor: PAPER.gold,
                       },
@@ -1838,7 +1186,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                       <FighterAvatar
                         key={`out-${outgoingMascotCharacter.name}`}
                         character={outgoingMascotCharacter}
-                        size={isShort ? 80 : 104}
+                        size={fighterSize}
                         mood="idle"
                         animate={false}
                         lightweight
@@ -1852,7 +1200,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
                     <FighterAvatar
                       key={mascotCharacter.name}
                       character={mascotCharacter}
-                      size={isShort ? 80 : 104}
+                      size={fighterSize}
                       mood={heroPressed ? 'anticipation' : 'idle'}
                       reaction={mascotReaction}
                       paperCutout
@@ -1871,15 +1219,20 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   style={[styles.heroStageRight, WEB_POINTER]}
                 >
                   <View style={styles.heroVsCenter}>
-                    <CraftIcon name="swords" size={isShort ? 40 : 52} sticker stickerBorderPx={3.2} />
+                    <Image
+                      source={NB3_ASSETS.homeIconSwords}
+                      resizeMode="contain"
+                      accessibilityIgnoresInvertColors
+                      style={{ width: swordsSize, height: swordsSize }}
+                    />
                   </View>
 
-                  <View style={styles.heroFoeBadge} testID="menu-frontier-foe">
+                  <View style={[styles.heroFoeBadge, { width: foeSize }]} testID="menu-frontier-foe">
                     <View pointerEvents="none" style={styles.heroFoeShadow} />
-                    <LivingBreath seedKey={`menu-foe-${adventure.frontierFoe.name}`} size={isShort ? 82 : 108} amplitude={0.036}>
+                    <LivingBreath seedKey={`menu-foe-${adventure.frontierFoe.name}`} size={foeSize} amplitude={0.036}>
                       <EnemyAvatar
                         enemy={adventure.frontierFoe}
-                        size={isShort ? 82 : 108}
+                        size={foeSize}
                         mood="idle"
                         animate={false}
                         lightweight
@@ -1889,11 +1242,120 @@ const MainMenu: React.FC<MainMenuProps> = ({
                     </LivingBreath>
                   </View>
                 </Pressable>
-
-                {/* Layered foreground cut-paper grass tufts overlapping bottom-left & bottom-right corners */}
-                <HeroDioramaForegroundGrass />
               </View>
-            </CardboardShadowbox>
+
+              {/* Z=3: Foreground corner cut-paper grass tufts overlapping standee feet */}
+              <View pointerEvents="none" style={[styles.nb3ShadowboxLayer, styles.nb3ShadowboxGrassLayer]}>
+                <Image
+                  source={NB3_ASSETS.homeShadowboxGrass}
+                  resizeMode="stretch"
+                  accessibilityIgnoresInvertColors
+                  style={styles.nb3ShadowboxImgFill}
+                />
+              </View>
+
+              {/* Z=4: Stepped 3D kraft cardboard shadowbox frame + stitched gold CONTINUE plaque */}
+              <View pointerEvents="none" style={[styles.nb3ShadowboxLayer, styles.nb3ShadowboxFrameLayer]}>
+                <Image
+                  source={NB3_ASSETS.homeShadowboxFrame}
+                  resizeMode="stretch"
+                  accessibilityIgnoresInvertColors
+                  style={styles.nb3ShadowboxImgFill}
+                />
+              </View>
+
+              {/* Z=5: Interactive CONTINUE text & star tally registered over the gold plaque */}
+              <Pressable
+                onPress={handleAdventurePress}
+                onPressIn={handleHeroPressIn}
+                onPressOut={handleHeroPressOut}
+                accessibilityRole="button"
+                accessibilityLabel={`Adventure: ${adventure.title}`}
+                testID="menu-adventure"
+                style={[styles.heroPlaqueOverlay, WEB_POINTER]}
+              >
+                <View style={styles.heroTitleRow}>
+                  <Text
+                    style={[
+                      styles.heroTitle,
+                      adventure.isFresh && styles.heroTitleFresh,
+                      isNarrow && styles.heroTitleNarrow,
+                      isShort && styles.heroTitleShort,
+                      WEB_TEXT_BALANCE,
+                    ]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.78}
+                  >
+                    {adventure.title}
+                  </Text>
+                  {(adventure.isFresh || (keyboardActive && Platform.OS === 'web')) && (
+                    <View style={styles.heroTitlePills}>
+                      {adventure.isFresh && (
+                        <View style={styles.heroBadge}>
+                          <Text style={styles.heroBadgeText}>ADVENTURE</Text>
+                        </View>
+                      )}
+                      {keyboardActive && Platform.OS === 'web' && (
+                        <View style={styles.keycapBadge} testID="menu-enter-keycap">
+                          <Text style={styles.keycapBadgeText}>ENTER</Text>
+                        </View>
+                      )}
+                    </View>
+                  )}
+                </View>
+
+                {'subtitlePrefix' in adventure && adventure.subtitlePrefix ? (
+                  <View style={styles.heroSubtitleRow}>
+                    <Text style={styles.srOnlyText}>
+                      {`${adventure.subtitlePrefix}   ★ ${adventure.stars}`}
+                    </Text>
+                    <Text
+                      accessible={false}
+                      importantForAccessibility="no"
+                      style={[
+                        styles.heroSubtitle,
+                        isNarrow && styles.heroSubtitleNarrow,
+                        WEB_TEXT_PRETTY,
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                    >
+                      {adventure.subtitlePrefix}
+                    </Text>
+                    <View
+                      style={styles.heroStarGroup}
+                      accessible={false}
+                      importantForAccessibility="no-hide-descendants"
+                    >
+                      <Image
+                        source={NB3_ASSETS.mapIconStar}
+                        resizeMode="contain"
+                        accessibilityIgnoresInvertColors
+                        style={styles.heroStarImg}
+                      />
+                      <Text style={[styles.heroSubtitleCount, isNarrow && styles.heroSubtitleNarrow]}>
+                        {adventure.stars}
+                      </Text>
+                    </View>
+                  </View>
+                ) : (
+                  <Text
+                    style={[
+                      styles.heroSubtitle,
+                      adventure.isFresh && styles.heroSubtitleFresh,
+                      isNarrow && styles.heroSubtitleNarrow,
+                      WEB_TEXT_PRETTY,
+                    ]}
+                    numberOfLines={2}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.82}
+                  >
+                    {adventure.subtitle}
+                  </Text>
+                )}
+              </Pressable>
             </View>
           </Animated.View>
 
@@ -2045,7 +1507,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: PAPER.creamDeep,
+    backgroundColor: HOME_CANVAS_CREAM,
     position: 'relative',
   },
   scroll: {
@@ -2055,23 +1517,35 @@ const styles = StyleSheet.create({
   content: {
     position: 'relative',
     flexGrow: 1,
-    justifyContent: 'space-between',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    justifyContent: 'flex-start',
+    paddingTop: 18,
+    paddingBottom: 14,
+    paddingHorizontal: 14,
     gap: 14,
   },
   contentShort: {
-    paddingVertical: 6,
-    gap: 6,
+    paddingTop: 6,
+    paddingBottom: 6,
+    gap: 5,
   },
   sceneryBackdrop: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 430,
-    zIndex: 0,
+    bottom: 0,
+    alignItems: 'center',
     overflow: 'hidden',
+    zIndex: 0,
+  },
+  sceneryPoster: {
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  sceneryLayerImg: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
   },
   topUtilityBar: {
     position: 'relative',
@@ -2081,7 +1555,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     width: '100%',
-    maxWidth: 520,
+    maxWidth: 440,
     alignSelf: 'center',
     gap: 8,
   },
@@ -2089,64 +1563,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'nowrap',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   utilityRightGroup: {
     flexDirection: 'row',
     flexWrap: 'nowrap',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
-  utilityTile: {
+  utilityTileBtn: {
     position: 'relative',
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    padding: 3.5,
-    backgroundColor: '#CBB18B',
-    borderWidth: 1.5,
-    borderTopColor: '#EFE4CE',
-    borderLeftColor: '#C4A77D',
-    borderRightColor: '#B29166',
-    borderBottomWidth: 4,
-    borderBottomColor: '#8F7049',
-  },
-  utilityTileGold: {
-    backgroundColor: '#ECC54F',
-    borderTopColor: '#FFF0A8',
-    borderLeftColor: '#DFB339',
-    borderRightColor: '#C89820',
-    borderBottomColor: '#9C7114',
-  },
-  utilityTileCatchlight: {
-    position: 'absolute',
-    top: 0.5,
-    left: 8,
-    right: 8,
-    height: 1.4,
-    backgroundColor: 'rgba(255, 253, 245, 0.85)',
-    borderRadius: 1,
-    zIndex: 3,
-  },
-  utilityTileInner: {
-    flex: 1,
-    borderRadius: 9.5,
-    backgroundColor: PAPER.cream,
-    borderWidth: 1.35,
-    borderTopColor: '#AE8F66',
-    borderLeftColor: '#BEA178',
-    borderRightColor: '#D6C09C',
-    borderBottomColor: '#E8D8BC',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-    overflow: 'hidden',
   },
-  utilityTileInnerGold: {
-    borderTopColor: '#C69728',
-    borderLeftColor: '#D4A536',
-    borderRightColor: '#E5C35E',
-    borderBottomColor: '#F3DA86',
+  utilityTileImg: {
+    width: '100%',
+    height: '100%',
   },
   musicUnlockPill: {
     flexDirection: 'row',
@@ -2171,12 +1603,12 @@ const styles = StyleSheet.create({
   },
   styleCountDot: {
     position: 'absolute',
-    top: -6,
-    right: -6,
-    minWidth: 21,
-    height: 21,
-    borderRadius: 10.5,
-    paddingHorizontal: 5,
+    top: -4,
+    right: -4,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 4,
     backgroundColor: '#D9413B',
     borderWidth: 2,
     borderColor: '#FFFFFF',
@@ -2185,7 +1617,7 @@ const styles = StyleSheet.create({
     zIndex: 6,
   },
   styleCountDotText: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '900',
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
@@ -2196,66 +1628,72 @@ const styles = StyleSheet.create({
     zIndex: 3,
     alignItems: 'center',
     width: '100%',
-    maxWidth: 500,
+    maxWidth: 440,
     alignSelf: 'center',
-    gap: 6,
-    marginTop: 2,
+    marginTop: 22,
+    marginBottom: 4,
+  },
+  titleSectionShort: {
+    marginTop: 0,
+    marginBottom: 0,
   },
   logoFrame: {
+    width: '92%',
+    aspectRatio: NB3_METRICS.homeTitleAspect,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoImg: {
+    width: '100%',
+    height: '100%',
+  },
+  subtitleRibbonWrap: {
     position: 'relative',
     width: '100%',
+    aspectRatio: NB3_METRICS.homeRibbonAspect,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+    marginTop: -6,
+    paddingHorizontal: '7.5%',
+    paddingBottom: '4.5%',
   },
-  logoSparklesLayer: {
-    position: 'absolute',
-    top: -12,
-    left: -6,
-    right: -6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoPaperText: {
-    letterSpacing: 1.2,
-  },
-  subtitleRibbon: {
-    alignSelf: 'center',
+  subtitleRibbonImg: {
+    ...StyleSheet.absoluteFillObject,
     width: '100%',
-    maxWidth: 374,
-    marginTop: -2,
+    height: '100%',
   },
   pitch: {
     fontFamily: BODY_FONT,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11.4,
+    lineHeight: 15,
     fontWeight: '800',
-    color: PAPER.ink,
+    color: '#2F261D',
     textAlign: 'center',
-    letterSpacing: 0.05,
+    letterSpacing: -0.1,
     flexShrink: 1,
+    zIndex: 2,
   },
   pitchNarrow: {
-    fontSize: 10.8,
+    fontSize: 9.7,
+    letterSpacing: -0.25,
+  },
+  pitchShort: {
+    fontSize: 9.8,
   },
   menuSection: {
     position: 'relative',
     zIndex: 3,
-    gap: 12,
+    gap: 11,
     width: '100%',
-    maxWidth: 520,
+    maxWidth: 440,
     alignSelf: 'center',
+  },
+  menuSectionShort: {
+    gap: 6,
   },
   heroStack: {
     width: '100%',
-  },
-  heroShadowWrap: {
-    borderRadius: 22,
-  },
-  heroShadowboxClip: {
-    overflow: 'hidden',
-    shadowOpacity: 0,
-    elevation: 0,
+    alignItems: 'center',
   },
   startHereWrap: {
     position: 'relative',
@@ -2263,7 +1701,7 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     marginHorizontal: 6,
     marginBottom: -4,
-    zIndex: 5,
+    zIndex: 12,
   },
   startHereTilted: {
     transform: [{ rotate: '-1deg' }],
@@ -2325,58 +1763,64 @@ const styles = StyleSheet.create({
     borderColor: PAPER.kraftRim,
     transform: [{ rotate: '45deg' }],
   },
-  heroStage: {
+  nb3Shadowbox: {
     position: 'relative',
+    width: '100%',
+    aspectRatio: NB3_METRICS.homeShadowboxAspect,
+    overflow: 'visible',
+  },
+  nb3ShadowboxShort: {
+    maxWidth: 332,
+  },
+  nb3ShadowboxLayer: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+    zIndex: 1,
+  },
+  nb3ShadowboxImgFill: {
+    width: '100%',
+    height: '100%',
+  },
+  nb3ShadowboxGrassLayer: {
+    zIndex: 3,
+  },
+  nb3ShadowboxFrameLayer: {
+    zIndex: 4,
+  },
+  heroWindowStage: {
+    position: 'absolute',
+    left: '7.5%',
+    right: '7.5%',
+    top: '8%',
+    bottom: '36.2%',
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    marginTop: -12,
-    marginHorizontal: -12,
-    marginBottom: -8,
-    minHeight: 160,
-    paddingHorizontal: 18,
-    paddingTop: 22,
-    paddingBottom: 12,
-    gap: 4,
-    borderRadius: 4,
-    overflow: 'hidden',
-  },
-  heroStageShort: {
-    minHeight: 96,
-    paddingTop: 6,
-    paddingBottom: 4,
-  },
-  heroForegroundGrass: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 52,
-    zIndex: 8,
+    paddingHorizontal: 14,
+    paddingBottom: 3,
+    zIndex: 2,
   },
   heroStageRight: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    minHeight: 106,
+    height: '100%',
     gap: 4,
-    zIndex: 4,
   },
   heroAvatarBadge: {
     position: 'relative',
-    width: 104,
-    minHeight: 106,
+    height: '100%',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    zIndex: 4,
   },
   heroStandeeShadow: {
     position: 'absolute',
-    bottom: 0,
-    width: 74,
-    height: 11,
-    borderRadius: 37,
+    bottom: 2,
+    width: '72%',
+    height: 10,
+    borderRadius: 36,
     backgroundColor: 'rgba(42, 30, 18, 0.2)',
     zIndex: 0,
   },
@@ -2390,93 +1834,80 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     alignSelf: 'center',
-    marginBottom: 14,
+    marginBottom: 8,
   },
   heroFoeBadge: {
     position: 'relative',
+    height: '100%',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    width: 108,
-    minHeight: 106,
   },
   heroFoeShadow: {
     position: 'absolute',
-    bottom: 0,
-    width: 72,
-    height: 11,
+    bottom: 2,
+    width: '72%',
+    height: 10,
     borderRadius: 36,
     backgroundColor: 'rgba(42, 30, 18, 0.2)',
     zIndex: 0,
   },
-  heroFooterPlaque: {
-    position: 'relative',
-    backgroundColor: PAPER.gold,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#C59322',
-    borderBottomWidth: 4,
-    borderBottomColor: PAPER.goldEdge,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+  heroPlaqueOverlay: {
+    position: 'absolute',
+    left: '6.2%',
+    right: '6.2%',
+    top: '62.6%',
+    bottom: '4.5%',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-    overflow: 'hidden',
-  },
-  heroFooterCatchlight: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 1.6,
-    backgroundColor: 'rgba(255, 250, 232, 0.72)',
-    zIndex: 3,
-  },
-  heroFooterStitch: {
-    position: 'absolute',
-    top: 3.5,
-    right: 3.5,
-    bottom: 3.5,
-    left: 3.5,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(157, 110, 34, 0.52)',
-    zIndex: 3,
+    paddingHorizontal: 12,
+    gap: 1,
+    zIndex: 6,
   },
   heroTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     flexWrap: 'wrap',
-    gap: 8,
-    zIndex: 4,
+    gap: 7,
   },
   heroTitlePills: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   heroTitle: {
     fontFamily: DISPLAY_FONT,
     flexShrink: 1,
-    fontSize: 27,
+    fontSize: 25,
+    lineHeight: 28,
     fontWeight: '900',
-    color: '#452C14',
+    color: '#462C14',
     textTransform: 'uppercase',
-    letterSpacing: 1.4,
+    letterSpacing: 1.3,
     textAlign: 'center',
+  },
+  heroTitleFresh: {
+    fontSize: 21,
+    lineHeight: 24,
+  },
+  heroTitleNarrow: {
+    fontSize: 20,
+    lineHeight: 23,
+  },
+  heroTitleShort: {
+    fontSize: 19,
+    lineHeight: 22,
   },
   heroBadge: {
     backgroundColor: PAPER.ink,
     borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
   },
   heroBadgeText: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '900',
-    letterSpacing: 0.9,
+    letterSpacing: 0.85,
     color: PAPER.goldLight,
   },
   keycapBadge: {
@@ -2499,15 +1930,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-    zIndex: 4,
+    flexWrap: 'nowrap',
+    gap: 7,
     maxWidth: '100%',
   },
   heroStarGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
+    flexShrink: 0,
+  },
+  heroStarImg: {
+    width: 17,
+    height: 17,
   },
   srOnlyText: {
     position: 'absolute',
@@ -2519,19 +1954,26 @@ const styles = StyleSheet.create({
   },
   heroSubtitle: {
     fontFamily: BODY_FONT,
-    fontSize: 13.5,
-    lineHeight: 18,
+    fontSize: 13.2,
+    lineHeight: 17,
     fontWeight: '800',
     color: '#4E341B',
     textAlign: 'center',
-    zIndex: 4,
     flexShrink: 1,
+  },
+  heroSubtitleFresh: {
+    fontSize: 11.8,
+    lineHeight: 14.5,
+  },
+  heroSubtitleNarrow: {
+    fontSize: 11.2,
+    lineHeight: 14.5,
   },
   heroSubtitleCount: {
     fontFamily: MONO_FONT,
     fontVariant: ['tabular-nums'],
-    fontSize: 14,
-    lineHeight: 18,
+    fontSize: 13.5,
+    lineHeight: 17,
     fontWeight: '900',
     color: '#4E341B',
     flexShrink: 1,
@@ -2540,72 +1982,44 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   expandedModesStack: {
-    gap: 11,
+    gap: 12,
   },
   modeCardOuter: {
     position: 'relative',
-    borderRadius: 18,
-  },
-  modeCardOuterFramed: {
-    backgroundColor: PAPER.cream,
-    padding: 5,
-    borderWidth: 1.25,
-    borderColor: '#E2D3B8',
-    borderBottomWidth: 3.8,
-    borderBottomColor: '#BEA682',
+    borderRadius: 16,
   },
   modeCardTopRim: {
     position: 'absolute',
-    top: 0,
-    left: 10,
-    right: 10,
-    height: 1.4,
-    zIndex: 8,
+    top: 2,
+    left: 16,
+    right: 16,
+    height: 1,
+    opacity: 0,
+    zIndex: 1,
+  },
+  modeCardPlateFill: {
+    zIndex: 1,
   },
   modeCardInner: {
     position: 'relative',
-    minHeight: 72,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 11,
     gap: 12,
-    overflow: 'hidden',
-  },
-  spireInner: {
-    backgroundColor: PAPER.teal,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: '#1E5254',
-  },
-  prismInner: {
-    backgroundColor: '#1F4948',
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: '#133332',
-  },
-  freeplayInner: {
-    backgroundColor: PAPER.cream,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: '#D8C7AB',
-  },
-  modeCardSubtleStitch: {
-    position: 'absolute',
-    top: 3.5,
-    right: 3.5,
-    bottom: 3.5,
-    left: 3.5,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderStyle: 'dashed',
     zIndex: 3,
   },
-  summitCornerSparkle: {
-    position: 'absolute',
-    left: 8,
-    bottom: 6,
-    zIndex: 4,
+  spireInnerPad: {
+    minHeight: 84,
+    paddingLeft: 16,
+    paddingRight: 32,
+    paddingTop: 12,
+    paddingBottom: 15,
+  },
+  freeplayInnerPad: {
+    minHeight: 70,
+    paddingLeft: 16,
+    paddingRight: 18,
+    paddingTop: 10,
+    paddingBottom: 14,
   },
   modeMedallionSlot: {
     width: 50,
@@ -2613,7 +2027,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    zIndex: 4,
+  },
+  modeMedallionImg: {
+    width: 50,
+    height: 50,
+  },
+  modeMedallionImgSm: {
+    width: 46,
+    height: 46,
   },
   prismMedallion: {
     width: 44,
@@ -2625,12 +2046,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  summitSparkles: {
-    position: 'relative',
-    zIndex: 4,
-    flexShrink: 0,
-    marginLeft: 2,
-  },
   menuButtonPressed: {
     transform: [{ scale: SCALE.press }, { translateY: 1.5 }],
     opacity: 0.94,
@@ -2638,68 +2053,62 @@ const styles = StyleSheet.create({
   buttonTextContainer: {
     flex: 1,
     minWidth: 0,
-    zIndex: 4,
   },
   buttonTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 9,
-    marginBottom: 3,
+    gap: 8,
+    marginBottom: 2,
   },
   menuButtonText: {
     fontFamily: DISPLAY_FONT,
-    fontSize: 15,
+    fontSize: 15.5,
     fontWeight: '900',
     textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.45,
     flexShrink: 1,
   },
   menuButtonTextLight: {
     color: '#FFFDF7',
   },
   menuButtonTextDark: {
-    color: '#2A3746',
+    color: '#263544',
   },
   menuBadge: {
     position: 'relative',
-    borderRadius: 6.5,
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-    borderWidth: 1.2,
-    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  spireBadgePatch: {
-    backgroundColor: '#D16C2E',
-    borderColor: '#9E4B18',
+  spireBadgeWrap: {
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
   },
   prismBadgePatch: {
     backgroundColor: PAPER.gold,
     borderColor: PAPER.goldEdge,
+    borderRadius: 6.5,
+    borderWidth: 1.2,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
   },
   freeplayBadgePatch: {
     backgroundColor: PAPER.walnut,
     borderColor: PAPER.ink,
-  },
-  menuBadgeStitch: {
-    position: 'absolute',
-    top: 1.5,
-    right: 1.5,
-    bottom: 1.5,
-    left: 1.5,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(255, 250, 238, 0.56)',
+    borderRadius: 6.5,
+    borderWidth: 1.2,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
   },
   menuBadgeText: {
     fontFamily: MONO_FONT,
     fontSize: 9.5,
     fontWeight: '900',
     letterSpacing: 0.45,
+    zIndex: 2,
   },
   spireBadgeText: {
-    color: '#FFFDF7',
+    color: '#341D0C',
   },
   prismBadgeText: {
     color: PAPER.ink,
@@ -2709,8 +2118,8 @@ const styles = StyleSheet.create({
   },
   menuButtonSubtext: {
     fontFamily: BODY_FONT,
-    fontSize: 12.5,
-    lineHeight: 16.5,
+    fontSize: 12.2,
+    lineHeight: 16,
     fontWeight: '600',
     flexShrink: 1,
   },
@@ -2718,13 +2127,14 @@ const styles = StyleSheet.create({
     color: '#E9F2EE',
   },
   menuButtonSubtextDark: {
-    color: '#5C4C3E',
+    color: '#5A4A3C',
   },
   bottomSection: {
     position: 'relative',
     zIndex: 3,
     alignItems: 'center',
-    paddingTop: 4,
+    marginTop: 'auto',
+    paddingTop: 8,
   },
   footerActionRow: {
     flexDirection: 'row',
@@ -2735,13 +2145,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   quietFooterLink: {
-    minHeight: 36,
+    minHeight: 34,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
     paddingHorizontal: 6,
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
   discordDot: {
     width: 18,
@@ -2785,7 +2195,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     maxWidth: '100%',
     gap: 8,
-    marginTop: 2,
+    marginTop: 1,
   },
   footerLegalText: {
     fontFamily: BODY_FONT,
@@ -2795,11 +2205,11 @@ const styles = StyleSheet.create({
     opacity: 0.78,
   },
   quietLegalLink: {
-    minHeight: 28,
+    minHeight: 26,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 4,
-    paddingVertical: 4,
+    paddingVertical: 3,
   },
   quietLegalLinkText: {
     fontFamily: BODY_FONT,

@@ -24,7 +24,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { FighterAvatar } from '@/components/fighters';
-import { PaperSurface, WashiTape } from '@/components/papercraft';
+import { NB3_ASSETS, NB3_SLICES, NineSlicePlate, PaperSurface, WashiTape } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -193,6 +193,8 @@ interface Props {
   avatarSize?: number;
   /** Default `true`: lightweight GPU-only breathing (`0` frame loops, reduced-motion & app-active gated) */
   animate?: boolean;
+  /** When `true` on warm notes, renders the Nano Banana 3 folded & taped parchment 9-slice plate. */
+  nb3Note?: boolean;
   onPress?: () => void;
   testID?: string;
   style?: StyleProp<ViewStyle>;
@@ -208,6 +210,7 @@ const CompanionBubble: React.FC<Props> = ({
   pills,
   avatarSize = 38,
   animate = true,
+  nb3Note = false,
   onPress,
   testID,
   style,
@@ -324,6 +327,41 @@ const CompanionBubble: React.FC<Props> = ({
         : '#B59B76';
 
   const cutoutSize = Math.max(58, avatarSize + 14);
+  const useNb3Note = nb3Note && tone === 'warm';
+
+  const noteInnerContent = (
+    <>
+      <View style={st.speakerRow}>
+        <Text style={[st.speaker, isDark && { color: PAPER.goldLight }]} numberOfLines={1}>
+          {character}
+        </Text>
+        {badge ? (
+          <View style={[st.badgePill, isDark && { backgroundColor: 'rgba(242,199,68,0.2)', borderColor: PAPER.gold }]}>
+            <Text style={[st.badgeText, isDark && { color: PAPER.goldLight }]}>{badge}</Text>
+          </View>
+        ) : null}
+      </View>
+      <Animated.View style={[st.bodySlot, textAnimStyle]}>
+        {title ? (
+          <Text style={[st.title, isDark && { color: PAPER.cream }]}>{title}</Text>
+        ) : null}
+        <Text style={[st.text, isDark && { color: PAPER.creamDeep }]}>{text}</Text>
+      </Animated.View>
+      {pills && pills.length > 0 && (
+        <View style={st.pillsRow} testID="coach-trait-pills">
+          {pills.map((pill, idx) => (
+            <StaggeredTraitPill
+              key={pill.attr}
+              pill={pill}
+              index={idx}
+              total={pills.length}
+              reduced={reducedMotion}
+            />
+          ))}
+        </View>
+      )}
+    </>
+  );
 
   const content = (
     <>
@@ -344,82 +382,72 @@ const CompanionBubble: React.FC<Props> = ({
       <Animated.View
         style={[
           st.bubble,
-          PAPER_SHADOW.md,
-          {
-            backgroundColor: bubbleBg,
-            borderColor: bubbleBorder,
-            borderBottomColor: bubbleBottomBorder,
-          },
+          useNb3Note
+            ? st.bubbleNb3
+            : [
+                PAPER_SHADOW.md,
+                {
+                  backgroundColor: bubbleBg,
+                  borderColor: bubbleBorder,
+                  borderBottomColor: bubbleBottomBorder,
+                },
+              ],
           bubbleAnimStyle,
         ]}
       >
-        {/* Left folded paper speech pointer */}
-        <View
-          pointerEvents="none"
-          style={[
-            st.tail,
-            { backgroundColor: bubbleBg, borderColor: bubbleBorder },
-          ]}
-        />
+        {useNb3Note ? (
+          <>
+            <NineSlicePlate
+              source={NB3_ASSETS.mapCoachNote}
+              slice={NB3_SLICES.mapCoachNote.slice}
+              edgeWidth={NB3_SLICES.mapCoachNote.edgeWidth}
+              style={st.nb3NotePlate}
+            />
+            <View style={st.nb3NoteContent}>{noteInnerContent}</View>
+          </>
+        ) : (
+          <>
+            {/* Left folded paper speech pointer */}
+            <View
+              pointerEvents="none"
+              style={[
+                st.tail,
+                { backgroundColor: bubbleBg, borderColor: bubbleBorder },
+              ]}
+            />
 
-        {/* Translucent rice-paper masking tape pinning top-right & bottom-right corners */}
-        <WashiTape
-          variant={isDark ? 'gold' : 'cream'}
-          angle={40}
-          width={42}
-          height={12}
-          opacity={isDark ? 0.66 : 0.84}
-          style={st.cornerTapeTop}
-        />
-        <WashiTape
-          variant={isDark ? 'gold' : 'cream'}
-          angle={-42}
-          width={36}
-          height={11}
-          opacity={isDark ? 0.6 : 0.78}
-          style={st.cornerTapeBottom}
-        />
+            {/* Translucent rice-paper masking tape pinning top-right & bottom-right corners */}
+            <WashiTape
+              variant={isDark ? 'gold' : 'cream'}
+              angle={40}
+              width={42}
+              height={12}
+              opacity={isDark ? 0.66 : 0.84}
+              style={st.cornerTapeTop}
+            />
+            <WashiTape
+              variant={isDark ? 'gold' : 'cream'}
+              angle={-42}
+              width={36}
+              height={11}
+              opacity={isDark ? 0.6 : 0.78}
+              style={st.cornerTapeBottom}
+            />
 
-        {/* Fibrous matte PaperSurface wrapping the note content with sunlit catchlight & subtle center fold crease */}
-        <PaperSurface
-          tone={surfaceTone}
-          foldCrease={!isDark}
-          elevation="none"
-          radius={10.5}
-          borderWidth={0}
-          style={st.paperSurfaceOuter}
-          contentStyle={st.paperSurfaceContent}
-        >
-          <View style={st.speakerRow}>
-            <Text style={[st.speaker, isDark && { color: PAPER.goldLight }]} numberOfLines={1}>
-              {character}
-            </Text>
-            {badge ? (
-              <View style={[st.badgePill, isDark && { backgroundColor: 'rgba(242,199,68,0.2)', borderColor: PAPER.gold }]}>
-                <Text style={[st.badgeText, isDark && { color: PAPER.goldLight }]}>{badge}</Text>
-              </View>
-            ) : null}
-          </View>
-          <Animated.View style={[st.bodySlot, textAnimStyle]}>
-            {title ? (
-              <Text style={[st.title, isDark && { color: PAPER.cream }]}>{title}</Text>
-            ) : null}
-            <Text style={[st.text, isDark && { color: PAPER.creamDeep }]}>{text}</Text>
-          </Animated.View>
-          {pills && pills.length > 0 && (
-            <View style={st.pillsRow} testID="coach-trait-pills">
-              {pills.map((pill, idx) => (
-                <StaggeredTraitPill
-                  key={pill.attr}
-                  pill={pill}
-                  index={idx}
-                  total={pills.length}
-                  reduced={reducedMotion}
-                />
-              ))}
-            </View>
-          )}
-        </PaperSurface>
+            {/* Fibrous matte PaperSurface wrapping the note content with sunlit catchlight & subtle center fold crease */}
+            <PaperSurface
+              tone={surfaceTone}
+              foldCrease={!isDark}
+              elevation="none"
+              radius={10.5}
+              borderWidth={0}
+              style={st.paperSurfaceOuter}
+              contentStyle={st.paperSurfaceContent}
+            >
+              {noteInnerContent}
+            </PaperSurface>
+          </>
+        )}
       </Animated.View>
     </>
   );
@@ -465,6 +493,26 @@ const st = StyleSheet.create({
     borderBottomWidth: 3,
     borderRadius: 12,
     position: 'relative',
+  },
+  bubbleNb3: {
+    borderWidth: 0,
+    borderBottomWidth: 0,
+    backgroundColor: 'transparent',
+  },
+  nb3NotePlate: {
+    top: -4,
+    bottom: -6,
+    left: -10,
+    right: -6,
+    zIndex: 0,
+  },
+  nb3NoteContent: {
+    paddingLeft: 18,
+    paddingRight: 20,
+    paddingTop: 8,
+    paddingBottom: 10,
+    gap: 2,
+    zIndex: 2,
   },
   paperSurfaceOuter: {
     width: '100%',

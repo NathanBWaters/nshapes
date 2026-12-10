@@ -12,8 +12,16 @@
  * 100% static SVG layers (zero frame loops, zero runtime battery cost) with full
  * partial-mock guards for Jest test environments.
  */
-import React, { memo, useId } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { memo, useEffect, useId } from 'react';
+import { Image, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import {
   Circle,
   Defs,
@@ -28,6 +36,10 @@ import {
   Svg,
 } from 'react-native-svg';
 import { PAPER } from '@/utils/colors';
+import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { EASE } from '@/utils/motion';
+import { NB3_ASSETS, NB3_METRICS } from '@/components/papercraft/nb3Assets';
 import { PaperTextureLayer } from '@/utils/paperTextures';
 import type { BiomeDef, BiomeId } from '../types';
 
@@ -35,6 +47,8 @@ export interface BiomeSceneryProps {
   biome: BiomeDef;
   width: number;
   height: number;
+  /** False when AdventureMap is covered or inactive so gentle foliage sway pauses immediately. */
+  isLive?: boolean;
 }
 
 function isSvgEl(comp: unknown): boolean {
@@ -805,17 +819,218 @@ function renderSkyEmblem(biomeId: BiomeId, ink: string): React.ReactNode {
 }
 
 /**
+ * Nano Banana 3 Layered World 1 Sunny Meadow Diorama (`11-adventure-map`).
+ *
+ * Stacks the full-width seamless rolling paper hills (`map-meadow-full-bg.webp`, zero
+ * horizontal cropping so no signpost or wildflower is ever clipped) with registered
+ * left/right foreground foliage overlays (`map-meadow-fg-left/right.webp`) anchored
+ * cleanly to Stages 1–5. Gentle GPU-only breeze sway is strictly gated on
+ * `isLive && useAppActive() && !useReducedMotion()` with `cancelAnimation` cleanup.
+ */
+const SunnyMeadowNb3Scenery: React.FC<{
+  width: number;
+  height: number;
+  isLive: boolean;
+}> = memo(function SunnyMeadowNb3Scenery({ width, height, isLive }) {
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const running = isLive && appActive && !reducedMotion;
+
+  const breezeLeft = useSharedValue(0);
+  const breezeRight = useSharedValue(0);
+
+  useEffect(() => {
+    if (!running) {
+      cancelAnimation(breezeLeft);
+      cancelAnimation(breezeRight);
+      breezeLeft.value = 0;
+      breezeRight.value = 0;
+      return;
+    }
+    breezeLeft.value = -1;
+    breezeRight.value = 1;
+    breezeLeft.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 3700, easing: EASE.drift }),
+        withTiming(-1, { duration: 3700, easing: EASE.drift })
+      ),
+      -1
+    );
+    breezeRight.value = withRepeat(
+      withSequence(
+        withTiming(-1, { duration: 4300, easing: EASE.drift }),
+        withTiming(1, { duration: 4300, easing: EASE.drift })
+      ),
+      -1
+    );
+    return () => {
+      cancelAnimation(breezeLeft);
+      cancelAnimation(breezeRight);
+    };
+  }, [running, breezeLeft, breezeRight]);
+
+  const leftSwayStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: breezeLeft.value * 1.4 }],
+  }));
+
+  const rightSwayStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: breezeRight.value * 1.4 }],
+  }));
+
+  const fullBgH = Math.round(width / NB3_METRICS.meadowFullBgAspect);
+  const fgH = Math.round(width / NB3_METRICS.meadowFgAspect);
+  // Stages 1-1..1-5 start above the Sunny Meadow entrance banner (`BOTTOM_PAD 60 + BANNER 136 = 196px`),
+  // so anchoring the 11-adventure-map frame at `bottom = 200px` aligns Stage 1-1..1-5 1:1 with the
+  // crooked signpost (Stage 3–4), hero daisy bush (Stage 2–3), lower-left bush (Stage 1), and right wildflowers!
+  const heroFrameBottom = height >= fullBgH + 140 ? 200 : 0;
+  const topRemaining = Math.max(0, height - (heroFrameBottom + fullBgH));
+
+  const topFeatheredMask =
+    Platform.OS === 'web'
+      ? ({
+          maskImage: 'linear-gradient(to bottom, transparent 0%, black 7%, black 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 7%, black 100%)',
+        } as unknown as ViewStyle)
+      : undefined;
+
+  return (
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, meadowStyles.root]}
+      testID="biome-scenery-meadow"
+    >
+      {/* Seamless horizontally-mirrored upper meadow continuation for Stages 1-8..1-10 */}
+      {topRemaining > 0 && (
+        <Image
+          source={NB3_ASSETS.mapMeadowFullBg}
+          resizeMode="stretch"
+          accessibilityIgnoresInvertColors
+          style={[
+            meadowStyles.layerBase,
+            {
+              width,
+              height: fullBgH,
+              bottom: heroFrameBottom + fullBgH - 56,
+              transform: [{ scaleX: -1 }],
+            },
+          ]}
+        />
+      )}
+
+      {/* Seamless mirrored meadow grass cushion beneath the Sunny Meadow entrance banner */}
+      {heroFrameBottom > 0 && (
+        <Image
+          source={NB3_ASSETS.mapMeadowFullBg}
+          resizeMode="stretch"
+          accessibilityIgnoresInvertColors
+          style={[
+            meadowStyles.layerBase,
+            {
+              width,
+              height: fullBgH,
+              bottom: heroFrameBottom - fullBgH + 36,
+              transform: [{ scaleY: -1 }, { scaleX: -1 }],
+            },
+          ]}
+        />
+      )}
+
+      {/* Primary continuous World 1 Sunny Meadow rolling cut-paper hills (100% full width, zero crop!) */}
+      <View
+        pointerEvents="none"
+        style={[
+          meadowStyles.layerBase,
+          {
+            width,
+            height: fullBgH,
+            bottom: heroFrameBottom,
+          },
+          topRemaining > 0 ? topFeatheredMask : undefined,
+        ]}
+      >
+        <Image
+          source={NB3_ASSETS.mapMeadowFullBg}
+          resizeMode="stretch"
+          accessibilityIgnoresInvertColors
+          style={meadowStyles.imgFill}
+        />
+      </View>
+
+      {/* Registered Left Foreground Props: crooked wooden signpost, hero daisy bush, scalloped bushes */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          meadowStyles.fgLayer,
+          { width, height: fgH, bottom: heroFrameBottom },
+          leftSwayStyle,
+        ]}
+      >
+        <Image
+          source={NB3_ASSETS.mapMeadowFgLeft}
+          resizeMode="stretch"
+          accessibilityIgnoresInvertColors
+          style={meadowStyles.imgFill}
+        />
+      </Animated.View>
+
+      {/* Registered Right Foreground Props: scalloped bushes, white daisies & coral wildflowers */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          meadowStyles.fgLayer,
+          { width, height: fgH, bottom: heroFrameBottom },
+          rightSwayStyle,
+        ]}
+      >
+        <Image
+          source={NB3_ASSETS.mapMeadowFgRight}
+          resizeMode="stretch"
+          accessibilityIgnoresInvertColors
+          style={meadowStyles.imgFill}
+        />
+      </Animated.View>
+    </View>
+  );
+});
+
+const meadowStyles = StyleSheet.create({
+  root: {
+    backgroundColor: '#9CBC68',
+    overflow: 'hidden',
+  },
+  layerBase: {
+    position: 'absolute',
+    left: 0,
+  },
+  fgLayer: {
+    position: 'absolute',
+    left: 0,
+    zIndex: 2,
+  },
+  imgFill: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+  },
+});
+
+/**
  * Layered cut-paper stitched-hill biome diorama backdrop for one region of the Adventure Map.
  */
 export const BiomeScenery: React.FC<BiomeSceneryProps> = memo(function BiomeScenery({
   biome,
   width,
   height,
+  isLive = true,
 }) {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const safeW = Math.max(120, Math.round(width));
   const safeH = Math.max(120, Math.round(height));
+
+  if (biome.id === 'meadow') {
+    return <SunnyMeadowNb3Scenery width={safeW} height={safeH} isLive={isLive} />;
+  }
   const pal = BIOME_PALETTES[biome.id] ?? BIOME_PALETTES.meadow;
   const skyGradId = `bs-sky-${biome.id}-${uid}`;
   const hillGradId = `bs-hill-${biome.id}-${uid}`;
