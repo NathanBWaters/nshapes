@@ -275,7 +275,7 @@ describe('Golden Rescue Keys — data & progression', () => {
 
     const ready = createSaveBefore('1-5', { leaveKeysReady: true });
     expect(unlockHint({ kind: 'fighter', id: 'Corgi' }, ready)).toContain('waiting on the map');
-    expect(companionMapGreeting(ready, getLevel('1-5'), 12, false)).toContain('Golden Key');
+    expect(companionMapGreeting(ready, getLevel('1-5'), 12)).toContain('Golden Key');
 
     const maxed = createMaxedSave();
     expect(maxed.unlockedFighters).toHaveLength(FIGHTERS.length);

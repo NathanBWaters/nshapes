@@ -21,19 +21,16 @@ import { getLevel } from '@/adventure/data/levels';
 import { createMaxedSave } from '@/adventure/progress';
 import { BOTS, simulateRun } from '@/adventure/engine/bot';
 import {
-  buyTree,
   chooseCharms,
   chooseEquippedEvolutions,
   DAMAGE_WEAPONS,
   gearUp,
   starsOnReaching,
   STAR_SHARE,
-  TREE_STYLES,
 } from '@/adventure/engine/botBuilds';
 import { createRng } from '@/adventure/engine/rng';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { weaponStatLines, MAX_TUNING_TIER, MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
-import { skillTreeOf, TREE_BUDGET, SEALED_AT } from '@/adventure/data/skillTrees';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { beltSynergyOverlap } from '@/adventure/data/synergy';
 import { PARTNER_WEAPONS } from '@/adventure/balance/targets';
@@ -98,7 +95,6 @@ const endgameSave = (): AdventureSave => {
   return {
     ...m,
     upgrades: {},
-    skillNodes: {},
     charms: [],
     equippedEvolutions: {},
     legacyWeaponTiers,
@@ -166,36 +162,6 @@ afterAll(() => {
 });
 
 describe('bot gear-up', () => {
-  const fighters = SAVE.unlockedFighters as CharacterName[];
-
-  it.each(TREE_STYLES)('the %s style spends the stars it has on nodes it can reach', style => {
-    for (const fighter of fighters) {
-      const tree = skillTreeOf(fighter);
-      for (const stars of [0, 7, 30, 80, SEALED_AT - 1, 120, TREE_BUDGET]) {
-        const owned = buyTree(fighter, stars, style, createRng(stars + 1));
-        const nodes = owned.map(id => tree.find(n => n.id === id)!);
-        const spent = nodes.reduce((a, n) => a + n.cost, 0);
-        expect(spent).toBeLessThanOrEqual(stars);
-        // Nothing reachable and affordable is left over
-        const left = stars - spent;
-        const set = new Set(owned);
-        const reachable = tree.filter(n => !set.has(n.id) && (n.roots.length > 0 || n.links.some(l => set.has(l))));
-        expect(reachable.filter(n => n.cost <= left && !(n.requires && stars < n.requires.starsEarned))).toEqual([]);
-        // Sealed nodes stay sealed until enough stars are earned
-        for (const n of nodes) if (n.requires) expect(stars).toBeGreaterThanOrEqual(n.requires.starsEarned);
-      }
-      // A full budget buys the whole tree
-      expect(buyTree(fighter, TREE_BUDGET, style, createRng(9)).length).toBe(tree.length);
-    }
-  });
-
-  it('a planner reaches a capstone once it can afford the path', () => {
-    for (const fighter of fighters) {
-      const owned = buyTree(fighter, 120, 'plan', createRng(3));
-      expect(owned.some(id => id.includes('-cap-'))).toBe(true);
-    }
-  });
-
   it('a bot builds Synergy-overlapping belts, equips unlocked per-weapon evolutions, and tries almost every weapon', () => {
     const triedWeapons = new Set<string>();
     const triedEvos = new Set<string>();
@@ -216,7 +182,7 @@ describe('bot gear-up', () => {
     expect(triedEvos.size).toBeGreaterThanOrEqual(Math.floor(WEAPON_EVOLUTIONS.length * 0.8));
   });
 
-  it('a campaign bot has the stars its skill would have earned, and spends them on its fighter', () => {
+  it('a campaign bot picks varied fighters, fills its belt, and equips unlocked evolutions', () => {
     const level = getLevel('3-5');
     const stars = starsOnReaching(level, STAR_SHARE.average);
     expect(stars).toBeGreaterThan(0);
@@ -224,9 +190,10 @@ describe('bot gear-up', () => {
     for (let seed = 0; seed < 30; seed++) {
       const save = gearUp(SAVE, { stars, fighter: 'any' }, seed);
       fighters.add(save.selectedFighter);
-      const spent = (save.skillNodes[save.selectedFighter] ?? []).reduce((a, id) => a + skillTreeOf(save.selectedFighter).find(n => n.id === id)!.cost, 0);
-      expect(spent).toBeLessThanOrEqual(stars);
-      expect(spent).toBeGreaterThan(stars * 0.8);
+      expect(save.charms.length).toBeGreaterThanOrEqual(3);
+      for (const wid of save.charms) {
+        expect(save.equippedEvolutions[wid]).toBeDefined();
+      }
     }
     expect(fighters.size).toBeGreaterThanOrEqual(4);
   });
@@ -255,11 +222,11 @@ describe('no broken builds (endgame weapons on a training dummy)', () => {
     expect(runawayEvos).toEqual([]);
   }, 180_000);
 
-  it('full skill trees: no fighter-and-evolution pairing runs away, and no fighter runs away from the field', () => {
+  it('all fighters: no fighter-and-evolution pairing runs away, and no fighter runs away from the field', () => {
     const topEvos = [...evoStrength].sort((a, b) => b.dps - a.dps).slice(0, 15);
     const bestBuilds: number[] = [];
     for (const fighter of SAVE.unlockedFighters as CharacterName[]) {
-      const save = { ...SAVE, selectedFighter: fighter, skillNodes: { [fighter]: buyTree(fighter, TREE_BUDGET, 'spread', createRng(1)) } };
+      const save = { ...SAVE, selectedFighter: fighter };
       const singles = DAMAGE_WEAPONS.map(id => measure({ ...save, charms: [id] }).dps);
       const single = Math.max(...singles);
       const combos = topEvos.map(ev => ({
@@ -283,7 +250,7 @@ describe('no broken builds (endgame weapons on a training dummy)', () => {
     for (const b of bestBuilds) expect(b).toBeLessThanOrEqual(mid * LIMITS.fighterVsField);
   }, 180_000);
 
-  it('random endgame builds (fighter, full tree, charms, evolutions): none runs far ahead of the rest', () => {
+  it('random endgame builds (fighter, charms, evolutions): none runs far ahead of the rest', () => {
     const builds = Array.from({ length: 30 }, (_, i) => {
       const rng = createRng(500 + i);
       const fighter = rng.pick(SAVE.unlockedFighters);
@@ -297,7 +264,6 @@ describe('no broken builds (endgame weapons on a training dummy)', () => {
         stars,
         selectedFighter: fighter,
         upgrades: { ...(slots >= 6 ? { charm_belt: 1 } : {}) },
-        skillNodes: { [fighter]: buyTree(fighter, TREE_BUDGET, 'spread', rng) },
       };
       const charms = chooseCharms(save, rng);
       const equippedEvolutions = chooseEquippedEvolutions(save, charms, rng);

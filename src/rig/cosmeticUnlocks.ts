@@ -75,9 +75,7 @@ export type WardrobeUnlockSource =
   | { kind: 'spire_act1_boss' }
   | { kind: 'spire_victory' }
   | { kind: 'spire_ascension'; minAscension: number }
-  | { kind: 'spire_daily' }
-  | { kind: 'freeplay_sets'; sets: number }
-  | { kind: 'freeplay_daily_or_sets'; sets: number };
+  | { kind: 'spire_daily' };
 
 export interface WardrobeUnlockRule {
   key: WardrobeAssetKey;
@@ -238,20 +236,18 @@ export const WARDROBE_UNLOCK_RULES: readonly WardrobeUnlockRule[] = [
   // ── Adventure Bounties Milestone (1 asset) ──
   { key: 'eye:plus_cross', source: { kind: 'adventure_bounty_count', count: 1 } },
 
-  // ── Starfall Summit Roguelike Milestones (8 assets) ──
+  // ── Starfall Summit Roguelike Milestones (11 assets) ──
   { key: 'cosmetic:star_backpack', source: { kind: 'spire_act1_boss' } },
   { key: 'eye:target_rings', source: { kind: 'spire_act1_boss' } },
+  { key: 'eye:googly_wide', source: { kind: 'spire_act1_boss' } },
+  { key: 'emote:dramatic_oops', source: { kind: 'spire_act1_boss' } },
   { key: 'cosmetic:champion_trophy', source: { kind: 'spire_victory' } },
   { key: 'cosmetic:tiny_top_hat', source: { kind: 'spire_victory' } },
   { key: 'cosmetic:dapper_tuxedo', source: { kind: 'spire_victory' } },
   { key: 'cosmetic:cyber_visor', source: { kind: 'spire_ascension', minAscension: 1 } },
   { key: 'emote:counter_stance', source: { kind: 'spire_ascension', minAscension: 1 } },
   { key: 'emote:cool_shades_flex', source: { kind: 'spire_daily' } },
-
-  // ── Free Play Milestones (3 assets) ──
-  { key: 'eye:googly_wide', source: { kind: 'freeplay_sets', sets: 10 } },
-  { key: 'emote:dramatic_oops', source: { kind: 'freeplay_sets', sets: 10 } },
-  { key: 'cosmetic:pixel_shades', source: { kind: 'freeplay_daily_or_sets', sets: 25 } },
+  { key: 'cosmetic:pixel_shades', source: { kind: 'spire_daily' } },
 ];
 
 /** Every wardrobe asset key in the entire catalog (58 cosmetics + 10 eyes + 8 emotes = 76). */
@@ -324,27 +320,6 @@ export function evaluateSpireWardrobeUnlocks(input: SpireUnlockProgressInput): W
   return out;
 }
 
-export interface FreePlayUnlockProgressInput {
-  /** Sets matched in the current session or best recorded Free Play Sets */
-  setsMatched?: number;
-  /** True when the player completed a Daily 3-Min Score Attack */
-  completedDaily?: boolean;
-}
-
-/** Evaluate all Free Play wardrobe assets earned for the given progress state. */
-export function evaluateFreePlayWardrobeUnlocks(input: FreePlayUnlockProgressInput): WardrobeAssetKey[] {
-  const out: WardrobeAssetKey[] = [];
-  const sets = input.setsMatched ?? 0;
-  const daily = Boolean(input.completedDaily);
-
-  for (const rule of WARDROBE_UNLOCK_RULES) {
-    const s = rule.source;
-    if (s.kind === 'freeplay_sets' && sets >= s.sets) out.push(rule.key);
-    else if (s.kind === 'freeplay_daily_or_sets' && (daily || sets >= s.sets)) out.push(rule.key);
-  }
-  return out;
-}
-
 /** Look up the canonical unlock source for any wardrobe asset key. */
 export function getWardrobeUnlockSource(key: WardrobeAssetKey): WardrobeUnlockSource {
   return SOURCE_BY_KEY.get(key) ?? { kind: 'starter' };
@@ -369,10 +344,6 @@ export function formatWardrobeUnlockShortHint(source: WardrobeUnlockSource): str
       return `Summit Asc ${source.minAscension}+`;
     case 'spire_daily':
       return 'Daily Summit';
-    case 'freeplay_sets':
-      return `Free Play ${source.sets}`;
-    case 'freeplay_daily_or_sets':
-      return 'Free Play Daily';
   }
 }
 
@@ -397,10 +368,6 @@ export function formatWardrobeUnlockHint(source: WardrobeUnlockSource): string {
       return `Clear Starfall Summit Ascension ${source.minAscension}+`;
     case 'spire_daily':
       return 'Complete a Daily Climb in Starfall Summit';
-    case 'freeplay_sets':
-      return `Make ${source.sets} Matches in Free Play`;
-    case 'freeplay_daily_or_sets':
-      return `Finish a Free Play Daily or make ${source.sets} Matches`;
   }
 }
 

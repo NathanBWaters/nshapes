@@ -11,7 +11,6 @@ import {
   migrateCoachMarkList,
   migrateFighterList,
   migrateFighterNumberRecord,
-  migrateSkillNodesRecord,
   normalizeFighterName,
 } from '@/utils/fighterMigration';
 import type {
@@ -21,7 +20,6 @@ import type {
   LevelDef,
   RewardDef,
   RunState,
-  SkillNode,
   Unlock,
   UnlockReveal,
   UnlockableFeature,
@@ -36,7 +34,6 @@ import { UPGRADES, getUpgrade, LEGACY_WEAPON_LEVEL_COSTS } from './data/upgrades
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_COSTS } from './data/weaponStats';
 import { LEGACY_WEAPON_RARITY, WEAPONS } from '@/utils/gameDefinitions';
-import { ACTIVE_TREE_CAP, SKILL_NODES, skillTreeOf, CAMPAIGN_STARS, exclusiveConflictFor } from './data/skillTrees';
 import {
   BOUNTIES,
   LEGACY_BOUNTY_ID_MAP,
@@ -95,7 +92,6 @@ export const createNewSave = (): AdventureSave => ({
   stars: {},
   plays: {},
   fighterLevels: {},
-  skillNodes: {},
   unlockedFighters: [...STARTING_FIGHTERS],
   // Only weapons won from star/bounty rewards
   armory: [],
@@ -155,16 +151,10 @@ export const isMapAndCampUnlocked = (
   Boolean(save.workshopUnlocked) ||
   (save.unlockedFighters?.length ?? 0) > 1;
 
-/** True once Skill Trees have been introduced (after clearing 1-6, seeing the lesson, or owning any node). */
-export const isSkillTreeKnown = (
-  save: Pick<AdventureSave, 'stars' | 'seenMechanics' | 'skillNodes'>
-): boolean =>
-  save.seenMechanics.includes('skill_tree') ||
-  (save.stars['1-6'] ?? 0) >= 1 ||
-  (save.stars['1-7'] ?? 0) >= 1 ||
-  Object.values(save.skillNodes).some(nodes => nodes.length > 0);
+/** Every star the campaign can award: 3 per level, elite branches included. */
+export const CAMPAIGN_STARS = LEVELS.length * 3;
 
-/** Every star ever earned (best result per level). Star gates read this, so spending never re-locks a world. */
+/** Every star ever earned (best result per level). */
 export const totalStarsEarned = (save: AdventureSave): number =>
   Object.values(save.stars).reduce((a, b) => a + b, 0);
 
@@ -175,169 +165,6 @@ export const maxStars = (): number => CAMPAIGN_STARS;
 
 export const isBiomeOpen = (save: AdventureSave, biomeId: LevelDef['biome']): boolean =>
   totalStarsEarned(save) >= getBiome(biomeId).starGate;
-
-// ─── Star pool & skill trees ────────────────────────────────────────────────
-
-const NODES_BY_ID = new Map<string, SkillNode>(SKILL_NODES.map(n => [n.id, n]));
-
-const findNode = (id: string): SkillNode | undefined => NODES_BY_ID.get(id);
-
-/**
- * Stars this fighter can still spend. Every fighter spends from every star
- * earned (data/skillTrees.ts, star budget): what one fighter buys never
- * costs another anything.
- */
-export const availableStars = (save: AdventureSave, fighter: CharacterName): number =>
-  totalStarsEarned(save) - fighterStarsSpent(save, fighter);
-
-/** Some unlocked fighter actually has a buyable skill node right now (within both available stars and ACTIVE_TREE_CAP). */
-export const hasUnspentStars = (save: AdventureSave): boolean =>
-  save.unlockedFighters.some(f => skillTreeOf(f).some(n => canBuyNode(save, n.id)));
-
-export const ownedNodes = (save: AdventureSave, fighter: CharacterName): string[] => save.skillNodes[fighter] ?? [];
-
-export const ownsNode = (save: AdventureSave, nodeId: string): boolean => {
-  const node = findNode(nodeId);
-  return !!node && ownedNodes(save, node.fighter).includes(nodeId);
-};
-
-/** Stars spent on one fighter's tree. */
-export const fighterStarsSpent = (save: AdventureSave, fighter: CharacterName): number =>
-  ownedNodes(save, fighter).reduce((sum, id) => sum + (findNode(id)?.cost ?? 0), 0);
-
-/**
- * The owned nodes that still hang together: reachable from a passive root
- * through owned nodes only (breadth-first from every node that touches a root).
- */
-const connectedFromRoots = (owned: ReadonlySet<string>): Set<string> => {
-  const seen = new Set<string>();
-  const queue = [...owned].filter(id => (findNode(id)?.roots.length ?? 0) > 0);
-  for (const id of queue) seen.add(id);
-  while (queue.length > 0) {
-    const n = findNode(queue.shift()!);
-    for (const next of n?.links ?? []) {
-      if (owned.has(next) && !seen.has(next)) {
-        seen.add(next);
-        queue.push(next);
-      }
-    }
-  }
-  return seen;
-};
-
-/** True when the node touches a passive root or a node the player owns. */
-const isLinked = (save: AdventureSave, node: SkillNode): boolean =>
-  node.roots.length > 0 || node.links.some(id => ownsNode(save, id));
-
-/** True while the node is sealed behind a star requirement the player hasn't earned. */
-export const isNodeSealed = (save: AdventureSave, node: SkillNode): boolean =>
-  !!node.requires && totalStarsEarned(save) < node.requires.starsEarned;
-
-export type NodeStatus =
-  | 'owned'
-  /** Linked to something owned (or a passive) and the stars are there */
-  | 'buyable'
-  /** Linked, but stars are short */
-  | 'needsStars'
-  /** Nothing it links to is owned yet */
-  | 'needsLink'
-  /** Linked, but sealed until more stars have been earned */
-  | 'sealed'
-  /** Locked because a mutually-exclusive partner or group peer is already owned */
-  | 'exclusive'
-  | 'fighterLocked';
-
-export const nodeStatus = (save: AdventureSave, nodeId: string): NodeStatus => {
-  const node = findNode(nodeId);
-  if (!node || !save.unlockedFighters.includes(node.fighter)) return 'fighterLocked';
-  if (ownsNode(save, nodeId)) return 'owned';
-  if (!isLinked(save, node)) return 'needsLink';
-  if (isNodeSealed(save, node)) return 'sealed';
-  if (exclusiveConflictFor(ownedNodes(save, node.fighter), nodeId)) return 'exclusive';
-  return availableStars(save, node.fighter) >= node.cost ? 'buyable' : 'needsStars';
-};
-
-export const canBuyNode = (save: AdventureSave, nodeId: string): boolean => {
-  if (nodeStatus(save, nodeId) !== 'buyable') return false;
-  const node = findNode(nodeId)!;
-  return fighterStarsSpent(save, node.fighter) + node.cost <= ACTIVE_TREE_CAP;
-};
-
-export const buyNode = (save: AdventureSave, nodeId: string): AdventureSave => {
-  if (!canBuyNode(save, nodeId)) return save;
-  const node = findNode(nodeId)!;
-  return { ...save, skillNodes: { ...save.skillNodes, [node.fighter]: [...ownedNodes(save, node.fighter), nodeId] } };
-};
-
-const withFighterNodes = (save: AdventureSave, fighter: CharacterName, ids: string[]): AdventureSave => {
-  const skillNodes = { ...save.skillNodes };
-  if (ids.length > 0) skillNodes[fighter] = ids;
-  else delete skillNodes[fighter];
-  return { ...save, skillNodes };
-};
-
-/**
- * Owned nodes that would be cut off from both passives if this node were
- * refunded. Empty means the node can be refunded on its own.
- */
-export const refundBlockers = (save: AdventureSave, nodeId: string): SkillNode[] => {
-  const node = findNode(nodeId);
-  if (!node || !ownsNode(save, nodeId)) return [];
-  const rest = new Set(ownedNodes(save, node.fighter).filter(id => id !== nodeId));
-  const kept = connectedFromRoots(rest);
-  return [...rest].filter(id => !kept.has(id)).map(id => findNode(id)!);
-};
-
-export const canRefundNode = (save: AdventureSave, nodeId: string): boolean =>
-  ownsNode(save, nodeId) && refundBlockers(save, nodeId).length === 0;
-
-/** Give back one node's stars. Only when every other owned node stays connected to a passive. */
-export const refundNode = (save: AdventureSave, nodeId: string): AdventureSave => {
-  if (!canRefundNode(save, nodeId)) return save;
-  const node = findNode(nodeId)!;
-  return withFighterNodes(save, node.fighter, ownedNodes(save, node.fighter).filter(id => id !== nodeId));
-};
-
-/** Give back every star spent on this fighter. Free, any time. */
-export const refundFighter = (save: AdventureSave, fighter: CharacterName): AdventureSave =>
-  withFighterNodes(save, fighter, []);
-
-/**
- * Keep only nodes that still exist, belong to the fighter they are filed under
- * and still connect to a passive through owned nodes. If a fighter's tree now
- * costs more than the player earned (a rebalance, or more levels scaling the
- * costs up), that fighter's stars are handed back.
- */
-const normalizeSkillNodes = (save: AdventureSave): AdventureSave => {
-  // Without tree data (a partial build) leave the save alone rather than wiping it
-  if (SKILL_NODES.length === 0) return save;
-  const migrated = migrateSkillNodesRecord(save.skillNodes);
-  const unlocked = new Set<CharacterName>(save.unlockedFighters);
-  const starBudget = Math.min(totalStarsEarned(save), ACTIVE_TREE_CAP);
-  const skillNodes: Record<string, string[]> = {};
-  for (const [fighter, ids] of Object.entries(migrated)) {
-    if (!unlocked.has(fighter as CharacterName)) continue;
-    const owned = new Set(
-      ids.filter(id => {
-        const node = findNode(id);
-        return !!node && node.fighter === fighter && !isNodeSealed(save, node);
-      })
-    );
-    const connected = connectedFromRoots(owned);
-    const afterExclusive: string[] = [];
-    for (const id of owned) {
-      if (!connected.has(id)) continue;
-      if (exclusiveConflictFor(afterExclusive, id)) continue;
-      afterExclusive.push(id);
-    }
-    // Re-check root connectivity after exclusive pruning so nodes that only connected via a pruned node are dropped
-    const stillConnected = connectedFromRoots(new Set(afterExclusive));
-    const keep = afterExclusive.filter(id => stillConnected.has(id));
-    const spent = keep.reduce((sum, id) => sum + (findNode(id)?.cost ?? 0), 0);
-    if (keep.length > 0 && spent <= starBudget) skillNodes[fighter] = keep;
-  }
-  return { ...save, skillNodes };
-};
 
 // ─── Charm & Evolution slots ────────────────────────────────────────────────
 
@@ -603,7 +430,6 @@ const migrateSaveCore = (save: AdventureSave): AdventureSave => {
     fighterLevels: {},
     selectedFighter: migrateCharacterName(save.selectedFighter),
     unlockedFighters: unlockedFighters.length > 0 ? unlockedFighters : [...STARTING_FIGHTERS],
-    skillNodes: migrateSkillNodesRecord(save.skillNodes),
     claimedMapKeys: migrateClaimedMapKeys(save.claimedMapKeys),
     seenCoachMarks: normalizeCoachMarks(save.seenCoachMarks),
     charms: save.charms ?? [],
@@ -639,10 +465,10 @@ const migrateSaveCore = (save: AdventureSave): AdventureSave => {
  */
 export const migrateSave = (save: AdventureSave): AdventureSave => {
   const migrated = migrateSaveCore(save);
-  return normalizeSkillNodes({
+  return {
     ...migrated,
     weaponTuning: pruneWeaponTuningToArmory(migrated.weaponTuning, migrated.armory),
-  });
+  };
 };
 
 type LockReason =
@@ -1415,7 +1241,7 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
     discoveredEvolutions: validDiscoveredEvos,
     bountyProgress: cleanBountyProgress,
   };
-  return trimEquipped(normalizeSkillNodes(next));
+  return trimEquipped(next);
 };
 
 // ─── What the player has met so far ─────────────────────────────────────────

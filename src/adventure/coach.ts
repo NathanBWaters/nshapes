@@ -44,8 +44,7 @@ import { MECHANICS } from './data/mechanics';
 import { ASSIST_RULES, SURGE_RULES } from './data/rules';
 import { getArmoryWeapon } from './data/armory';
 import { evolutionConditionShort, getWeaponEvolution } from './data/evolutions';
-import { ACTIVE_TREE_CAP, skillTreeOf } from './data/skillTrees';
-import { availableStars, canBuyNode, COACH_KEYS, fighterStarsSpent, hasUnspentStars, isSkillTreeKnown } from './progress';
+import { COACH_KEYS } from './progress';
 
 /** Canonical coach key for the 1-time paused mismatch breakdown modal. */
 export const FIRST_MISMATCH_PAUSE_COACH_KEY = COACH_KEYS.firstMismatchPause;
@@ -1366,7 +1365,7 @@ export const weaponSlotUnlockCoachLine = (
 
 export interface ResultTipAction {
   label: string;
-  kind: 'open_armory' | 'open_tree' | 'open_workshop';
+  kind: 'open_armory' | 'open_workshop';
   payload?: string;
 }
 
@@ -1437,33 +1436,7 @@ export const diagnoseResultTip = (
       }
     }
 
-    // Priority 3: Unspent Skill Tree Stars (ONLY once Skill Trees are unlocked AND stars are spendable!)
-    const treeUnlocked = isSkillTreeKnown(save);
-    if (treeUnlocked && hasUnspentStars(save)) {
-      const hasBuyable = (f: CharacterName): boolean =>
-        skillTreeOf(f).some(n => canBuyNode(save, n.id));
-      const targetFighter = hasBuyable(save.selectedFighter)
-        ? save.selectedFighter
-        : save.unlockedFighters.find(hasBuyable);
-      if (targetFighter) {
-        const spendable = Math.min(
-          availableStars(save, targetFighter),
-          Math.max(0, ACTIVE_TREE_CAP - fighterStarsSpent(save, targetFighter))
-        );
-        if (spendable > 0) {
-          return {
-            text: `You have ${spendable}★ ready for ${targetFighter}’s Skill Tree at Camp!`,
-            quickAction: {
-              label: `Open ${targetFighter}’s Tree`,
-              kind: 'open_tree',
-              payload: targetFighter,
-            },
-          };
-        }
-      }
-    }
-
-    // Priority 4: Unspent Workshop Coins (100% free refund)
+    // Priority 3: Unspent Workshop Coins (100% free refund)
     if (save.workshopUnlocked && save.coins >= 60) {
       const hasEvos = (save.unlockedWeaponEvolutions?.length ?? 0) > 0;
       return {
@@ -1552,8 +1525,7 @@ export const resolvePracticeFeatures = (level: LevelDef, save: AdventureSave): S
 export const companionMapGreeting = (
   save: AdventureSave,
   frontier: LevelDef,
-  stars: number,
-  showSkillNudge: boolean
+  stars: number
 ): string => {
   const voice = companionVoice(save.selectedFighter);
   const foe = levelFoe(frontier);
@@ -1562,7 +1534,6 @@ export const companionMapGreeting = (
     return `${voice.hello} You earned a Golden Key! Tap it to free a friend!`;
   }
   if (stars === 0) return `${voice.hello} ${foe.name} is blocking the road. Let’s go save our friends!`;
-  if (showSkillNudge) return `${voice.hello} We have Stars to spend. Camp is open!`;
   if (frontier.isBoss) return `${foe.name} is next. The big one. Ready, ${voice.petName}?`;
   const frontierKey = mapKeyOnLevel(frontier.id);
   const frontierHasUnclaimedKey = Boolean(frontierKey && !isMapKeyClaimed(save, frontierKey));
@@ -1613,7 +1584,7 @@ const indexAtLeast = (level: LevelDef, targetId: string): boolean => {
 export const shouldShowDamageNumbers = (level: LevelDef, save: AdventureSave): boolean =>
   !level.rules.noGear || (save.stars[level.id] ?? 0) > 0;
 
-/** Fighter passives appear once the player reaches 1-5 (a second fighter), owns two fighters, or has bought a skill node. */
+/** Fighter passives appear once the player reaches 1-5 (a second fighter) or owns two fighters. */
 export const shouldShowPassiveHud = (level: LevelDef, save: AdventureSave): boolean =>
   !level.rules.noGear &&
-  (!!level.rules.sandbox || indexAtLeast(level, '1-5') || save.unlockedFighters.length > 1 || Object.keys(save.skillNodes).length > 0);
+  (!!level.rules.sandbox || indexAtLeast(level, '1-5') || save.unlockedFighters.length > 1);

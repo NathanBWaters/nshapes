@@ -241,7 +241,6 @@ describe('Lane 1 — Hero Fighter Mass Classes, Lightweight Breath & Polish', ()
       const menu = render(
         <MainMenu
           onSelectAdventure={jest.fn()}
-          onSelectFreeplay={jest.fn()}
           onSelectOptions={jest.fn()}
         />
       );
@@ -278,7 +277,6 @@ describe('Lane 1 — Hero Fighter Mass Classes, Lightweight Breath & Polish', ()
       const rmMenu = render(
         <MainMenu
           onSelectAdventure={jest.fn()}
-          onSelectFreeplay={jest.fn()}
           onSelectOptions={jest.fn()}
         />
       );

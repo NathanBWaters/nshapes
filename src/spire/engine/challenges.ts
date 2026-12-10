@@ -52,7 +52,7 @@ interface CandidateChallenge {
 export const weaponCanTriggerExplosions = (w: Weapon): boolean => {
   if (w.specialEffect === 'explosive') return true;
   if ((w.effects?.explosionChance ?? 0) >= 15) return true;
-  const srcs = liveSources({ skillNodes: [], weapons: [w], weaponEvolutions: [], boardLength: 12 });
+  const srcs = liveSources({ weapons: [w], weaponEvolutions: [], boardLength: 12 });
   return srcs.some(({ source }) =>
     (source.rules ?? []).some(
       r =>
@@ -164,8 +164,6 @@ const rewardForSlot = (
   amount?: number
 ): { rewardKind: SpireChallengeRewardKind; rewardLabel: string; rewardAmount?: number } => {
   switch (kind) {
-    case 'extra_skill':
-      return { rewardKind: 'extra_skill', rewardLabel: 'Extra Passive' };
     case 'upgrade_weapon':
       return { rewardKind: 'upgrade_weapon', rewardLabel: 'Upgraded Weapon Draft' };
     case 'heal_heart':
@@ -240,23 +238,14 @@ export const generateSpireChallenges = (
   const secondPick =
     rng.pick(masteryPool) ?? ({ challenge: { kind: 'fullHearts' }, inspiredBy: 'Clean Defense' } as CandidateChallenge);
 
-  const alreadyGetsSkill =
-    encounter.kind === 'elite' ||
-    encounter.kind === 'boss' ||
-    (encounter.kind === 'skirmish' && ((run.stats.skirmishesWon + 1) % 2 === 1));
-
-  const slot1Reward = alreadyGetsSkill
-    ? rewardForSlot('upgrade_weapon')
-    : rewardForSlot('extra_skill');
+  const slot1Reward = rewardForSlot('upgrade_weapon');
 
   const slot2Kind: SpireChallengeRewardKind =
-    alreadyGetsSkill
-      ? run.hearts < run.maxHearts
-        ? 'heal_heart'
-        : rng.next() < 0.5
-          ? 'free_reroll'
-          : 'bonus_coins'
-      : 'upgrade_weapon';
+    run.hearts < run.maxHearts
+      ? 'heal_heart'
+      : rng.next() < 0.5
+        ? 'free_reroll'
+        : 'bonus_coins';
   const slot2Reward = rewardForSlot(slot2Kind, slot2Kind === 'bonus_coins' ? 40 + run.act * 10 : undefined);
 
   return [

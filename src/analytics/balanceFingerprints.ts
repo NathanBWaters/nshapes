@@ -18,7 +18,7 @@ import { LEVELS } from '@/adventure/data/levels';
 import { PARRY_RULES } from '@/adventure/data/parry';
 import { COMBO_MS_PER_EXTRA_TRAIT, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '@/adventure/data/passives';
 import { BASE_RULES, SURGE_RULES, TRICK_RULES } from '@/adventure/data/rules';
-import { CAMPAIGN_STARS, SEALED_AT, TREE_BUDGET, skillTreeOf } from '@/adventure/data/skillTrees';
+import { CAMPAIGN_STARS } from '@/adventure/progress';
 import { SYNERGY_ATTR_IDS, WEAPON_SYNERGY_PROFILES } from '@/adventure/data/synergy';
 import { HINTED_SET_MS, WEAPON_GROWTH } from '@/adventure/data/weaponGrowth';
 import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
@@ -191,23 +191,10 @@ export const computeItemFingerprints = (): BalanceFingerprintsSnapshot['items'] 
 
   const fighters: Record<string, string> = {};
   for (const fighter of [...FIGHTERS].sort((a, b) => a.name.localeCompare(b.name))) {
-    const nodes = skillTreeOf(fighter.name)
-      .slice()
-      .sort((a, b) => a.id.localeCompare(b.id))
-      .map(n => ({
-        id: n.id,
-        cost: n.cost,
-        links: [...n.links].sort(),
-        roots: [...n.roots].sort(),
-        requires: n.requires,
-        rules: n.rules,
-        modifiers: n.modifiers,
-      }));
     fighters[fighter.name] = hashMechanical({
       name: fighter.name,
       passives: fighter.passives,
       passiveTuning: fighter.passives.map(p => PASSIVE_TUNING[p]),
-      tree: nodes,
     });
   }
 
@@ -251,8 +238,6 @@ export const computeEngineFileHashes = (repoRoot: string): Record<string, string
     EVOLUTION_CHASSIS,
     SYNERGY_ATTR_IDS,
     CAMPAIGN_STARS,
-    TREE_BUDGET,
-    SEALED_AT,
   });
 
   for (const entry of WATCHED_ENGINE_FILES) {

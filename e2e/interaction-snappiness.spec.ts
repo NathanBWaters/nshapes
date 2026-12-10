@@ -5,7 +5,7 @@ import { test, expect, type CDPSession, type Locator, type Page } from '@playwri
  *
  * Emulates iPhone 14 (`390×844`, `3× DPR`, `hasTouch: true`, `4× CPU` via CDP)
  * and walks every critical interactive surface across Home, Settings, Style Store,
- * Starfall Summit Setup, Classic Free Play, 60-node Adventure Map, Camp
+ * Starfall Summit Setup, 60-node Adventure Map, Camp
  * (Fighters & Armory), LevelPreview (Loadout, Fighter switch, Passives, Fight),
  * and In-Battle (1st/2nd/3rd card tap + real Match w/ Dopamine Max + Pause/Resume + Hint).
  */
@@ -345,7 +345,7 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
     hasTouch: true,
   });
 
-  test('Cold boot (/), Settings, Style Store, Summit Setup & Classic Free Play stay snappy with 0 hydration/console errors', async ({
+  test('Cold boot (/), Settings, Style Store & Summit Setup stay snappy with 0 hydration/console errors', async ({
     page,
   }) => {
     test.setTimeout(150_000);
@@ -426,31 +426,7 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
     });
     await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 15_000 });
 
-    // 5. Classic Free Play Hub -> Select Medium -> board card taps
-    await measureTap(page, page.getByTestId('menu-freeplay'), 'Home -> Classic Free Play Hub', {
-      maxPaintMs: 1000,
-      maxLongTaskMs: 900,
-    });
-    const mediumBtn = page.getByRole('button', { name: /Start Free Play on Medium/i });
-    await expect(mediumBtn).toBeVisible({ timeout: 15_000 });
-    await measureTap(page, mediumBtn, 'Classic Hub -> Select Medium', {
-      maxPaintMs: 900,
-      maxLongTaskMs: 850,
-    });
-    await expect(page.getByTestId('free-play-screen')).toBeVisible({ timeout: 15_000 });
-    const fpCard0 = page.getByTestId('card-slot-0-0');
-    const fpCard1 = page.getByTestId('card-slot-0-1');
-    await expect(fpCard0).toBeVisible({ timeout: 15_000 });
-    await measureTap(page, fpCard0, 'Classic Free Play -> Card 1', {
-      maxPaintMs: 450,
-      maxLongTaskMs: 400,
-    });
-    await measureTap(page, fpCard1, 'Classic Free Play -> Card 2', {
-      maxPaintMs: 450,
-      maxLongTaskMs: 400,
-    });
-
-    expect(errors, 'Zero console/page errors across Home, Modals, Summit & Classic').toEqual([]);
+    expect(errors, 'Zero console/page errors across Home, Modals & Summit').toEqual([]);
   });
 
   test('Maxed Adventure Map, Camp, LevelPreview & In-Battle Match (Dopamine Max) meet latency, RGBA & image budgets', async ({

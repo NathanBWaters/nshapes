@@ -270,18 +270,10 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     await assertAllTextVisible(page, 'Summit Post-Battle Results (375x667)');
     await maybeShot(page, '09-spire-rewards-375');
 
-    // 6. Step onto Weapon Draft page, pick a weapon, step/claim Skill Node & return to Map on Row 1!
+    // 6. Step onto Weapon Draft page, pick a weapon & return to Map on Row 1!
     await page.getByTestId('spire-reward-next-stage').click();
     await expect(page.getByTestId('spire-weapon-draft')).toBeVisible();
     await page.getByTestId('spire-draft-pick-0').click();
-    if (await page.getByTestId('spire-skill-draft').isVisible()) {
-      await page.getByTestId('spire-skill-pick-0').click();
-    } else if (await page.getByTestId('spire-reward-next-stage').isVisible()) {
-      await page.getByTestId('spire-reward-next-stage').click();
-      if (await page.getByTestId('spire-skill-pick-0').isVisible()) {
-        await page.getByTestId('spire-skill-pick-0').click();
-      }
-    }
     await page.getByTestId('spire-reward-continue').click();
     await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(350);

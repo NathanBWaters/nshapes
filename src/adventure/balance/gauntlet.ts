@@ -37,7 +37,6 @@ import { getLevel } from '../data/levels';
 import { weaponRole, type WeaponRole } from '../data/weaponRoles';
 import { MAX_TUNING_TIER, weaponStatLines } from '../data/weaponStats';
 import { BOTS, simulateRun, type BotProfile, type SimOptions } from '../engine/bot';
-import { buyTree } from '../engine/botBuilds';
 import { createRng } from '../engine/rng';
 import { createMaxedSave } from '../progress';
 import { PARTNER_WEAPONS } from './targets';
@@ -397,7 +396,6 @@ interface SubEncounterContext {
   buildRun: (params: {
     fighter: CharacterName;
     weapons: readonly string[];
-    skillNodes: readonly string[];
     unlockedWeaponEvolutions: readonly string[];
     equippedEvolutions: Readonly<Record<string, string>>;
     blankEvolutionRules?: boolean;
@@ -464,17 +462,6 @@ const getBaseMaxed = (): AdventureSave => {
   return baseMaxedTemplate;
 };
 
-const skillTreeCache = new Map<string, readonly string[]>();
-const getFighterSkillNodes = (fighter: CharacterName, stars: number): readonly string[] => {
-  if (stars <= 0) return [];
-  const key = `${fighter}:${stars}`;
-  const hit = skillTreeCache.get(key);
-  if (hit) return hit;
-  const nodes = buyTree(fighter, stars, 'plan', createRng(77 + stars * 13));
-  skillTreeCache.set(key, nodes);
-  return nodes;
-};
-
 const makeAdvSubEncounter = (
   tierId: GauntletTierId,
   levelId: string,
@@ -495,7 +482,7 @@ const makeAdvSubEncounter = (
     mode: 'adventure',
     enemyName,
     level,
-    buildRun: ({ fighter, weapons, skillNodes, unlockedWeaponEvolutions, equippedEvolutions, blankEvolutionRules, extraEvoBonus }) => {
+    buildRun: ({ fighter, weapons, unlockedWeaponEvolutions, equippedEvolutions, blankEvolutionRules, extraEvoBonus }) => {
       const baseUpgrades: Record<string, number> =
         beltSlots >= 6 ? { charm_belt: 1, ...upgrades } : { ...upgrades };
       const effUpgrades = extraEvoBonus
@@ -507,7 +494,6 @@ const makeAdvSubEncounter = (
         selectedFighter: fighter,
         unlockedFighters: [fighter],
         upgrades: effUpgrades,
-        skillNodes: skillNodes.length > 0 ? { [fighter]: [...skillNodes] } : {},
         charms: [...weapons],
         unlockedWeaponEvolutions: [...unlockedWeaponEvolutions],
         equippedEvolutions: { ...equippedEvolutions },
@@ -560,7 +546,7 @@ const makeSpireSubEncounter = (params: {
     enemyName: enc.name,
     ascension,
     level: sampleLevel,
-    buildRun: ({ fighter, weapons, skillNodes, unlockedWeaponEvolutions, equippedEvolutions, blankEvolutionRules, extraEvoBonus }) => {
+    buildRun: ({ fighter, weapons, unlockedWeaponEvolutions, equippedEvolutions, blankEvolutionRules, extraEvoBonus }) => {
       const baseRun = createSpireRun(fighter, ascension, 101 + act * 7);
       const run = {
         ...baseRun,
@@ -569,7 +555,6 @@ const makeSpireSubEncounter = (params: {
         weapons: [...weapons],
         weaponLevels: Object.fromEntries(weapons.map(w => [w, weaponLevel])),
         equippedEvolutions: { ...equippedEvolutions },
-        skillNodes: [...skillNodes],
         upgrades: extraEvoBonus
           ? { ...upgrades, evolution_lab: Math.max(upgrades.evolution_lab ?? 1, 2) }
           : { ...upgrades },
@@ -888,7 +873,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     const res = runSubEncounterBatch(sub, bot, tier.weaponSeedsPerSub, salt, {
       fighter: tier.benchmarkFighter,
       weapons: belt,
-      skillNodes: getFighterSkillNodes(tier.benchmarkFighter, tier.fighterStars),
       unlockedWeaponEvolutions: evosUnlocked,
       equippedEvolutions: evosEquipped,
     });
@@ -939,7 +923,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       const tier = tiers[ti];
       const { withoutBelt, withBelt } = buildWeaponBelts(tier.baseBelt, tier.backupWeapons, id);
       const fighter = tier.benchmarkFighter;
-      const skillNodes = getFighterSkillNodes(fighter, tier.fighterStars);
       const evosUnlocked = tier.id === 'T1' ? [] : ALL_EVOLUTION_IDS;
       const evosEquipped = tier.id === 'T1' ? {} : DEFAULT_EQUIPPED_EVOS;
 
@@ -963,7 +946,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         const withAvg = runSubEncounterBatch(sub, avgBot, tier.weaponSeedsPerSub, salt, {
           fighter,
           weapons: withBelt,
-          skillNodes,
           unlockedWeaponEvolutions: evosUnlocked,
           equippedEvolutions: evosEquipped,
         });
@@ -971,7 +953,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         const withHum = runSubEncounterBatch(sub, humanBot, tier.weaponSeedsPerSub, salt, {
           fighter,
           weapons: withBelt,
-          skillNodes,
           unlockedWeaponEvolutions: evosUnlocked,
           equippedEvolutions: evosEquipped,
         });
@@ -1100,7 +1081,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
 
     for (let ti = 0; ti < tiers.length; ti++) {
       const tier = tiers[ti];
-      const skillNodes = getFighterSkillNodes(fighter, tier.fighterStars);
       const evosUnlocked = tier.id === 'T1' ? [] : ALL_EVOLUTION_IDS;
       const evosEquipped = tier.id === 'T1' ? {} : DEFAULT_EQUIPPED_EVOS;
       const subAvg: BatchAggregate[] = [];
@@ -1113,7 +1093,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
           runSubEncounterBatch(sub, avgBot, tier.fighterSeedsPerSub, salt, {
             fighter,
             weapons: tier.fighterBelt,
-            skillNodes,
             unlockedWeaponEvolutions: evosUnlocked,
             equippedEvolutions: evosEquipped,
           })
@@ -1122,7 +1101,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
           runSubEncounterBatch(sub, humanBot, tier.fighterSeedsPerSub, salt, {
             fighter,
             weapons: tier.fighterBelt,
-            skillNodes,
             unlockedWeaponEvolutions: evosUnlocked,
             equippedEvolutions: evosEquipped,
           })
@@ -1261,7 +1239,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
     for (const { tier, sub, salt } of evoTiers) {
       const runs = Math.max(1, tier.evoSeedsPerSub);
       const fighter = tier.benchmarkFighter;
-      const skillNodes = getFighterSkillNodes(fighter, tier.fighterStars);
 
       const offKeyAvg = `${tier.id}|${fighter}|${evo.weaponId}|avg`;
       let offAvg = evoOffCache.get(offKeyAvg);
@@ -1269,7 +1246,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         offAvg = runSubEncounterBatch(sub, avgBot, runs, salt, {
           fighter,
           weapons: belt,
-          skillNodes,
           unlockedWeaponEvolutions: offUnlocked,
           equippedEvolutions: offEquipped,
           extraEvoBonus: true,
@@ -1283,7 +1259,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
         offHum = runSubEncounterBatch(sub, humanBot, runs, salt, {
           fighter,
           weapons: belt,
-          skillNodes,
           unlockedWeaponEvolutions: offUnlocked,
           equippedEvolutions: offEquipped,
           extraEvoBonus: true,
@@ -1294,7 +1269,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       const onAvg = runSubEncounterBatch(sub, avgBot, runs, salt, {
         fighter,
         weapons: belt,
-        skillNodes,
         unlockedWeaponEvolutions: onUnlocked,
         equippedEvolutions: onEquipped,
         extraEvoBonus: true,
@@ -1302,7 +1276,6 @@ export const runGauntlet = (opts: GauntletOptions = {}): GauntletReport => {
       const onHum = runSubEncounterBatch(sub, humanBot, runs, salt, {
         fighter,
         weapons: belt,
-        skillNodes,
         unlockedWeaponEvolutions: onUnlocked,
         equippedEvolutions: onEquipped,
         extraEvoBonus: true,

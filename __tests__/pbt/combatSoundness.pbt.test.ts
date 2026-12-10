@@ -2,7 +2,7 @@
  * PBT 4.0 Layer 1 — Core Combat Soundness Property-Based Test Suite.
  *
  * Proves structural, algebraic, and multi-step invariants across:
- *  1. Cross-Engine Set Algebra & S3 Symmetry Oracle (`gameUtils.ts` ↔ `adventure/engine/sets.ts` ↔ `prism/engine/sets.ts`)
+ *  1. Cross-Engine Set Algebra & S3 Symmetry Oracle (`gameUtils.ts` ↔ `adventure/engine/sets.ts`)
  *  2. Dealer, Sculpting & Zero-Deadlock Board Recovery (`sculptRefillCards`, `variedDeal`, `refill`, `ensureBoardHasSet`, `ensureSet`)
  *  3. Weapon Resolution Disjointness, Laser Cap & Entropy `< 100` / `NaN` Bounds
  *  4. `d.replacing` Isolation, Fire Bookkeeping & Surge/Reset Cleanliness
@@ -31,14 +31,6 @@ import { DEFAULT_EFFECT_CAPS, DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitio
 import { processWeaponEffects } from '@/utils/weaponEffects';
 import { resolveMatch } from '@/utils/matchResolution';
 import { AttributeChangeEffect, BombEffect } from '@/utils/enemyEffects';
-import type { PrismCard } from '@/prism/types';
-import {
-  ensurePlayableBoard,
-  evaluateSet,
-  findAllSetsOnBoard,
-  hasAnySetOnBoard,
-  isValidSetCards,
-} from '@/prism/engine/sets';
 import {
   ENTROPY_CHANNELS,
   rollEntropyBatch,
@@ -157,15 +149,6 @@ const mkCard = (
   ...extra,
 });
 
-const toPrismCard = (c: Card, idx: number): PrismCard => ({
-  id: c.id,
-  shape: c.shape,
-  color: c.color,
-  number: c.number,
-  edition: c.isWild ? 'wild' : 'none',
-  ...(c.isWild ? { tempWild: idx % 2 === 1 } : {}),
-});
-
 const mkConn = (positionA: number, positionB: number, idx = 0): BoardConnection => ({
   id: `conn-${idx}-${positionA}-${positionB}`,
   positionA,
@@ -233,18 +216,6 @@ describe('PBT Layer 1 — Suite 1: Cross-Engine Set Algebra & S3 Symmetry Oracle
             expect(countDifferentAttributes(p, attrs)).toBe(baseDiffCount);
             expect([...differingAttributes(p, attrs)].sort()).toEqual(baseDiffAttrs);
           }
-
-          // When 3-trait ['shape', 'color', 'number'], also match Prism engine 100%
-          const isThreeTrait =
-            attrs.length === 3 &&
-            attrs.includes('shape') &&
-            attrs.includes('color') &&
-            attrs.includes('number');
-          if (isThreeTrait) {
-            const pCards = base.map((c, i) => toPrismCard(c, i));
-            expect(isValidSetCards(pCards)).toBe(expected);
-            expect(evaluateSet(pCards).isValid).toBe(expected);
-          }
         }
       ),
       pbtParams({ numRuns: 150 })
@@ -293,43 +264,16 @@ describe('PBT Layer 1 — Suite 1: Cross-Engine Set Algebra & S3 Symmetry Oracle
     );
   });
 
-  it('board-level findAllCombinations === allSets === findAllSetsOnBoard (3-trait) and ensurePlayableBoard preserves multiset & eliminates deadlocks', () => {
+  it('board-level findAllCombinations === allSets across randomized boards and active traits', () => {
     fc.assert(
       fc.property(
         fc.array(arbCard('b'), { minLength: 3, maxLength: 10 }),
         arbActiveAttrs,
-        arbSeed,
-        (rawBoard, attrs, seed) => {
+        (rawBoard, attrs) => {
           const board = rawBoard.map((c, idx) => ({ ...c, id: `b-${idx}` }));
           const legacyKeys = findAllCombinations(board, attrs).map(sortedTripleKey).sort();
           const advKeys = allSets(board, attrs).map(sortedTripleKey).sort();
           expect(advKeys).toEqual(legacyKeys);
-
-          // Prism board search & deadlock recovery on 3-trait boards
-          const prismBoard = board.map((c, i) => toPrismCard(c, i));
-          const prismKeys = findAllSetsOnBoard(prismBoard)
-            .map(m => m.indices.map(idx => prismBoard[idx].id).sort().join('|'))
-            .sort();
-          const threeKeys = allSets(board, ['shape', 'color', 'number']).map(sortedTripleKey).sort();
-          expect(prismKeys).toEqual(threeKeys);
-
-          // Draw pile + discard pile for ensurePlayableBoard
-          const drawPile: PrismCard[] = Array.from({ length: 6 }, (_, i) => ({
-            id: `draw-${i}`,
-            shape: ALL_SHAPES[i % 3],
-            color: ALL_COLORS[Math.floor(i / 3) % 3],
-            number: ALL_NUMBERS[i % 3],
-            edition: 'none',
-          }));
-          const beforeIds = [...prismBoard.map(c => c.id), ...drawPile.map(c => c.id)].sort();
-          const safe = ensurePlayableBoard(prismBoard, drawPile, [], seed);
-          expect(hasAnySetOnBoard(safe.board)).toBe(true);
-          const afterIds = [
-            ...safe.board.map(c => c.id),
-            ...safe.drawPile.map(c => c.id),
-            ...safe.discardPile.map(c => c.id),
-          ].sort();
-          expect(afterIds).toEqual(beforeIds);
         }
       ),
       pbtParams({ numRuns: 60 })
@@ -1591,7 +1535,6 @@ describe('PBT Layer 1 — Suite 6: Understudy × All-59-Weapon Matrix', () => {
             magnet: { level: rightLevel, tuning: {} },
           };
           const sources = liveSources({
-            skillNodes: [],
             weapons,
             weaponEvolutions: activeTightStage,
             boardLength: boardLen,
@@ -1609,7 +1552,6 @@ describe('PBT Layer 1 — Suite 6: Understudy × All-59-Weapon Matrix', () => {
             expect((extras[0] as AdventureWeapon).modifiers?.magnetDamage).toBe(expectedMagnet.modifiers?.magnetDamage);
             // Combined modifiers include both original magnet + right-copied magnet
             const m = modifiersOf({
-              skillNodes: [],
               weapons,
               weaponEvolutions: activeTightStage,
               boardLength: boardLen,

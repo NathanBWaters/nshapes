@@ -815,7 +815,6 @@ describe('posthogBreakdown engine', () => {
         'chain-reaction:feedback-loop',
         'amplifier-coil:harmonic-overload',
       ],
-      scalingPassive: 'axolotl_prophetic_tide' as const,
       summitScalingRateMult: 1.811,
       summitResonanceMult: 2.441,
       summitSlotPower: 9,
@@ -824,7 +823,6 @@ describe('posthogBreakdown engine', () => {
         'chain-reaction:feedback-loop',
         'amplifier-coil:harmonic-overload',
       ],
-      skillNodes: ['axolotl-glass-1', 'axolotl-0-2', 'axolotl-0-10'],
       pendingChoices: {
         offered: ['cascade-core', 'temporal-rift', 'seeker-lens'],
         picked: ['temporal-rift'],
@@ -889,7 +887,6 @@ describe('posthogBreakdown engine', () => {
           parries: st.parriesLanded,
           perfectParries: st.perfectParriesLanded,
           summitScaling,
-          scalingPassive: scaledRun.scalingPassive,
           startingHearts: scaledRun.hearts,
           startingHints: scaledRun.startingHints,
           startingGraces: scaledRun.startingGraces,
@@ -903,7 +900,6 @@ describe('posthogBreakdown engine', () => {
     );
 
     expect(props.spire_summit_scaling).toEqual(summitScaling);
-    expect(props.spire_scaling_passive).toBe('axolotl_prophetic_tide');
     expect(props.weapons_offered).toEqual(['cascade-core', 'temporal-rift', 'seeker-lens']);
     expect(props.weapons_picked).toEqual(['temporal-rift']);
     expect(props.weapons_bought).toEqual(['seeker-lens']);
@@ -997,12 +993,10 @@ describe('posthogBreakdown engine', () => {
         'greedy-chest:treasure-hunt',
         'war-drum:battle-cadence',
       ],
-      scalingPassive: 'panda_seismic_weight' as const,
       summitScalingRateMult: 1.65,
       summitResonanceMult: 2.15,
       summitSlotPower: 6,
       awakenedEvoIds: ['blast-powder:cluster-charge', 'thorn-bush:bramble-patch'],
-      skillNodes: ['panda-0-1', 'panda-0-2', 'panda-0-3'],
     };
 
     const enc = generateSpireEncounter({
@@ -1061,7 +1055,6 @@ describe('posthogBreakdown engine', () => {
           parries: st.parriesLanded,
           perfectParries: st.perfectParriesLanded,
           summitScaling,
-          scalingPassive: deepRun.scalingPassive,
           startingHearts: deepRun.hearts,
           baseMaxHearts: deepRun.maxHearts,
           startingHints: deepRun.startingHints,

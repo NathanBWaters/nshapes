@@ -1,6 +1,6 @@
 /**
  * End-to-end tests for the public Item Feedback system:
- * - Complete 296-item catalog (60 weapons, 180 evolutions, 42 scaling passives, 14 fighters)
+ * - Complete item catalog (60 weapons, 180 evolutions, 21 innate fighter passives, 15 fighters)
  * - Offline-first MMKV store, pending sync queue, remote flush & agent resolution merge
  * - Full mobile FeedbackDeckScreen (all 4 tabs, filters, search, Deck Save & Next, List jump)
  * - Global FeedbackProvider + GearBelt long-press Quick Modal + SettingsSheet public entry
@@ -11,7 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
 import { FIGHTERS } from '@/adventure/data/fighters';
-import { ALL_SCALING_PASSIVES, scalingPassivesForFighter } from '@/adventure/data/passives';
+import { PASSIVES } from '@/adventure/data/passives';
 import { evolutionsForWeapon, WEAPON_EVOLUTIONS } from '@/adventure/data/weaponEvolutions';
 import { GearBelt } from '@/adventure/fx/GearBelt';
 import { SettingsSheet } from '@/components/SettingsSheet';
@@ -70,18 +70,19 @@ beforeEach(() => {
 });
 
 describe('Item Feedback Catalog', () => {
-  it('includes all 60 weapons, 180 evolutions, 42 passives, and 14 fighters with non-empty copy snapshots', () => {
+  it('includes all 60 weapons, 180 evolutions, innate fighter passives, and 15 fighters with non-empty copy snapshots', () => {
     const weapons = getFeedbackCatalogByType('weapon');
     const evos = getFeedbackCatalogByType('evolution');
     const passives = getFeedbackCatalogByType('passive');
     const fighters = getFeedbackCatalogByType('fighter');
+    const expectedPassiveCount = Object.keys(PASSIVES).length;
 
     expect(weapons).toHaveLength(ALL_ARMORY_WEAPON_IDS.length);
     expect(evos).toHaveLength(WEAPON_EVOLUTIONS.length);
-    expect(passives).toHaveLength(ALL_SCALING_PASSIVES.length);
+    expect(passives).toHaveLength(expectedPassiveCount);
     expect(fighters).toHaveLength(FIGHTERS.length);
     expect(getFeedbackCatalog()).toHaveLength(
-      ALL_ARMORY_WEAPON_IDS.length + WEAPON_EVOLUTIONS.length + ALL_SCALING_PASSIVES.length + FIGHTERS.length,
+      ALL_ARMORY_WEAPON_IDS.length + WEAPON_EVOLUTIONS.length + expectedPassiveCount + FIGHTERS.length,
     );
 
     for (const item of getFeedbackCatalog()) {
@@ -93,8 +94,9 @@ describe('Item Feedback Catalog', () => {
     expect(mendingRelated).toHaveLength(4); // 1 weapon + 3 evolutions
     expect(mendingRelated[0].targetType).toBe('weapon');
 
+    const tabbyFighter = FIGHTERS.find(f => f.name === 'Orange Tabby')!;
     const tabbyRelated = relatedItemsForFeedbackTarget('fighter', 'Orange Tabby');
-    expect(tabbyRelated).toHaveLength(4); // 1 fighter + 3 scaling passives
+    expect(tabbyRelated).toHaveLength(1 + tabbyFighter.passives.length); // 1 fighter + innate passives
     expect(lookupFeedbackItem('evolution', 'mending-charm:sanctuary-pulse')?.name).toBe('Sanctuary Pulse');
   });
 });
@@ -166,7 +168,7 @@ describe('Offline-first Feedback Store & Sync Queue', () => {
 });
 
 describe('FeedbackDeckScreen & In-Game Entry Points', () => {
-  it('renders 4 independent feedback sections (Base Weapon + 3 Evolutions) on one Weapon page and 4 sections (Fighter + 3 Passives) on one Fighter page', () => {
+  it('renders 4 independent feedback sections (Base Weapon + 3 Evolutions) on one Weapon page and grouped innate passives on one Fighter page', () => {
     const firstWeaponId = ALL_ARMORY_WEAPON_IDS[0];
     const firstWeaponEvos = evolutionsForWeapon(firstWeaponId);
     expect(firstWeaponEvos).toHaveLength(3);
@@ -207,17 +209,17 @@ describe('FeedbackDeckScreen & In-Game Entry Points', () => {
     // Weapon stays in Unreviewed (2/4 rated) while Evolutions 1 & 3 are still unreviewed
     expect(view.getByTestId('feedback-group-strip')).toHaveTextContent(/2\/4 rated/);
 
-    // Switch to Passives (single-item tab) and Fighters (4-section grouped tab)
+    // Switch to Passives (single-item tab) and Fighters (grouped Fighter + innate passive sections)
+    const expectedPassiveCount = Object.keys(PASSIVES).length;
     fireEvent.press(view.getByTestId('feedback-tab-passive'));
-    expect(view.getByTestId('feedback-deck-counter')).toHaveTextContent(/1 of 45/);
+    expect(view.getByTestId('feedback-deck-counter')).toHaveTextContent(new RegExp(`1 of ${expectedPassiveCount}`));
 
     fireEvent.press(view.getByTestId('feedback-tab-fighter'));
     expect(view.getByTestId('feedback-deck-counter')).toHaveTextContent(/1 of 15/);
     const firstFighter = FIGHTERS[0];
-    const firstFighterPassives = scalingPassivesForFighter(firstFighter.name);
     expect(view.getByTestId(`feedback-composer-fighter-${firstFighter.name}`)).toBeTruthy();
-    for (const p of firstFighterPassives) {
-      expect(view.getByTestId(`feedback-composer-passive-${p.id}`)).toBeTruthy();
+    for (const pid of firstFighter.passives) {
+      expect(view.getByTestId(`feedback-composer-passive-${pid}`)).toBeTruthy();
     }
 
     // Switch to List Mode and filter by search

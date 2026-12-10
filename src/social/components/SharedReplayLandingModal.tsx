@@ -108,7 +108,7 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
       const safeBuild =
         replay.build && typeof replay.build === 'object'
           ? replay.build
-          : { fighter: replay.fighter || 'Orange Tabby', weapons: [], skillNodes: [] };
+          : { fighter: replay.fighter || 'Orange Tabby', weapons: [] };
       const safeStats =
         replay.stats && typeof replay.stats === 'object'
           ? replay.stats

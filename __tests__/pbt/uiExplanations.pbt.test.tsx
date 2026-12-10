@@ -2,8 +2,7 @@
  * Property-Based Testing (PBT) Suite — Bucket 2: UI & Explanations Honesty
  *
  * Exhaustively verifies every playable weapon (60), weapon evolution (180),
- * fighter (14), core passive (20), scaling passive (42), skill node, Workshop
- * upgrade, synergy node, and live UI explanation surface:
+ * fighter (15), core passive (21), Workshop upgrade, synergy node, and live UI explanation surface:
  *  0. Exhaustive `ICON_REGISTRY` verification across all data registries & rendered icons
  *  1. Exhaustive `WeaponExplainer` + `evolutionViewModel` + `weaponUpgradeDiff` +
  *     `weaponGuide` + `weaponRoles` sweep across all 60 weapons × Lv 1–5 × 180 evolutions
@@ -16,7 +15,7 @@
  *     & explanation honesty for Holo+Power, Tar, Mark: Wanted, Cairn, Sticky Piñatas, etc.)
  *  4. Randomized `PassiveChips`, `GearChips`, & `HudInspector` HUD honesty PBT
  *     (`gearModifiers` vs engine `liveSources`, `patientWindowMsOf`, `comboWindowMs` floor,
- *     and all 7 `HudInspectTarget` kinds across all 14 fighters & 42 scaling passives)
+ *     and all 6 `HudInspectTarget` kinds across all fighters)
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -31,7 +30,6 @@ import type {
   FightLogEntry,
   PassiveId,
   RunState,
-  ScalingPassiveId,
   SetIgnition,
   WeaponEvolutionPhase,
   WeaponEvolutionRuntime,
@@ -42,11 +40,8 @@ import {
   ALL_EVOLUTION_IDS,
   ALL_FIGHTER_NAMES,
   ALL_PASSIVE_IDS,
-  ALL_SCALING_PASSIVES,
-  ALL_SCALING_PASSIVE_IDS,
   FIGHTERS,
   PASSIVES,
-  SKILL_NODES,
   SYNERGY_ATTR_IDS,
   WEAPON_EVOLUTIONS,
   WEAPON_GROWTH,
@@ -55,9 +50,7 @@ import {
   arbLabTier,
   arbLevelId,
   arbPbtStepSequence,
-  arbScalingPassiveForFighter,
   arbSeed,
-  arbSkillNodesForFighter,
   arbWeaponId,
   arbWeaponLevel,
   arbWeaponLoadout,
@@ -70,7 +63,6 @@ import {
   pbtParams,
   playFightSequence,
   playValidMatch,
-  scalingPassivesForFighter,
   startPbtFight,
 } from './harness';
 import { WEAPON_GUIDE, hasWeaponGuide, weaponGuide } from '@/adventure/data/weaponGuide';
@@ -119,7 +111,6 @@ import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import {
   HareBeatChip,
   PassiveChip,
-  ScalingPassiveChip,
   comboWindowMs as hudComboWindowMs,
   patientWindowMsOf,
 } from '@/adventure/components/PassiveChips';
@@ -432,7 +423,7 @@ const arbWeaponWithBuild = arbWeaponId.chain(weaponId => {
 // ─── 0. Exhaustive ICON_REGISTRY Data Sweep ─────────────────────────────────
 
 describe('Bucket 2 PBT — 0. ICON_REGISTRY Exhaustive Data Integrity', () => {
-  it('validates every icon across all 60 weapons, 180 evolutions, 14 fighters, 20 passives, 42 scaling passives, skill nodes, upgrades, synergy attrs, and weapon guides', () => {
+  it('validates every icon across all 60 weapons, 180 evolutions, fighters, core passives, upgrades, synergy attrs, and weapon guides', () => {
     expect(VALID_ICON_NAMES.size).toBeGreaterThan(50);
 
     const missing: string[] = [];
@@ -453,12 +444,6 @@ describe('Bucket 2 PBT — 0. ICON_REGISTRY Exhaustive Data Integrity', () => {
 
     expect(ALL_PASSIVE_IDS.length).toBeGreaterThanOrEqual(21);
     for (const pid of ALL_PASSIVE_IDS) check(`passive:${pid}`, PASSIVES[pid].icon);
-
-    expect(ALL_SCALING_PASSIVES).toHaveLength(FIGHTERS.length * 3);
-    for (const sp of ALL_SCALING_PASSIVES) check(`scaling_passive:${sp.id}`, sp.icon);
-
-    expect(SKILL_NODES.length).toBeGreaterThan(0);
-    for (const n of SKILL_NODES) check(`node:${n.id}`, n.icon);
 
     for (const u of UPGRADES) check(`upgrade:${u.id}`, u.icon);
 
@@ -871,11 +856,10 @@ describe('Bucket 2 PBT — 2. DamageSourceExplainer Exhaustive & Fight-Emitted S
     }
   });
 
-  it('exhaustive sweep: all 180 evo:*, 20 passive:*, all node:*, all upgrade:*, 30 synergy:*, set:*, fx:*, and standard bonus:* resolve cleanly without fallback', () => {
+  it('exhaustive sweep: all 180 evo:*, core passive:*, all upgrade:*, synergy:*, set:*, fx:*, and standard bonus:* resolve cleanly without fallback', () => {
     const standardSources: string[] = [
       ...ALL_EVOLUTION_IDS.map(id => `evo:${id}`),
       ...ALL_PASSIVE_IDS.map(id => `passive:${id}`),
-      ...SKILL_NODES.map(n => `node:${n.id}`),
       ...UPGRADES.map(u => `upgrade:${u.id}`),
       ...SYNERGY_ATTR_IDS.map(a => `synergy:${a}`),
       'bonus:synergy',
@@ -911,18 +895,6 @@ describe('Bucket 2 PBT — 2. DamageSourceExplainer Exhaustive & Fight-Emitted S
     }
   });
 
-  it('exhaustive sweep: all 42 scaling_passive:<id> resolve to dedicated copy (pins Bug #4)', () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...(ALL_SCALING_PASSIVE_IDS as [ScalingPassiveId, ...ScalingPassiveId[]])),
-        spId => {
-          assertDedicatedSourceCopy(`scaling_passive:${spId}`);
-        }
-      ),
-      { seed: 20260417, numRuns: ALL_SCALING_PASSIVE_IDS.length }
-    );
-  });
-
   it('exhaustive sweep: summit:* and bonus:marks / bonus:all_unique resolve to dedicated copy (pins Bug #4)', () => {
     const canonicalMissingHandlers = [
       'summit:resonance',
@@ -943,7 +915,6 @@ describe('Bucket 2 PBT — 2. DamageSourceExplainer Exhaustive & Fight-Emitted S
     const renderPool: string[] = [
       ...ALL_EVOLUTION_IDS.map(id => `evo:${id}`),
       ...ALL_PASSIVE_IDS.map(id => `passive:${id}`),
-      ...SKILL_NODES.map(n => `node:${n.id}`),
       ...UPGRADES.map(u => `upgrade:${u.id}`),
       ...SYNERGY_ATTR_IDS.map(a => `synergy:${a}`),
       'bonus:holo',
@@ -991,25 +962,19 @@ describe('Bucket 2 PBT — 2. DamageSourceExplainer Exhaustive & Fight-Emitted S
     assertAllRenderedIconsValid('DamageSourceExplainer:render');
   });
 
-  it('PBT: every sourceRef dynamically emitted during randomized multi-step fights resolves accurately (catches live scaling_passive / bonus:marks / bonus:all_unique / summit fallthroughs)', () => {
+  it('PBT: every sourceRef dynamically emitted during randomized multi-step fights resolves accurately (catches live bonus:marks / bonus:all_unique / summit fallthroughs)', () => {
     fc.assert(
       fc.property(
-        arbFighterName.chain(fighter =>
-          fc.record({
-            fighter: fc.constant(fighter),
-            scalingPassive: arbScalingPassiveForFighter(fighter),
-            skillNodes: arbSkillNodesForFighter(fighter, { min: 0, max: 5, includeGlassCannon: false }),
-            weapons: arbWeaponLoadout(2, 5),
-            levelId: arbLevelId,
-            seed: arbSeed,
-            steps: arbPbtStepSequence(4, 10),
-          })
-        ),
+        fc.record({
+          fighter: arbFighterName,
+          weapons: arbWeaponLoadout(2, 5),
+          levelId: arbLevelId,
+          seed: arbSeed,
+          steps: arbPbtStepSequence(4, 10),
+        }),
         cfg => {
           const run0 = startPbtFight({
             fighter: cfg.fighter,
-            scalingPassive: cfg.scalingPassive,
-            skillNodes: cfg.skillNodes,
             weapons: cfg.weapons,
             levelId: cfg.levelId,
             seed: cfg.seed,
@@ -1075,7 +1040,6 @@ describe('Bucket 2 PBT — 3. MatchBreakdownReceipt & BattleDamageStory UI Rende
             ).chain(equippedEvolutions =>
               fc.record({
                 fighter: fc.constant(fighter),
-                scalingPassive: arbScalingPassiveForFighter(fighter, { nullable: true }),
                 weapons: fc.constant(weapons),
                 equippedEvolutions: fc.constant(equippedEvolutions),
                 levelId: arbLevelId,
@@ -1088,7 +1052,6 @@ describe('Bucket 2 PBT — 3. MatchBreakdownReceipt & BattleDamageStory UI Rende
         cfg => {
           let run = startPbtFight({
             fighter: cfg.fighter,
-            scalingPassive: cfg.scalingPassive,
             weapons: cfg.weapons,
             equippedEvolutions: cfg.equippedEvolutions,
             levelId: cfg.levelId,
@@ -1440,7 +1403,6 @@ describe('Bucket 2 PBT — 3. MatchBreakdownReceipt & BattleDamageStory UI Rende
             ).chain(equippedEvolutions =>
               fc.record({
                 fighter: fc.constant(fighter),
-                scalingPassive: arbScalingPassiveForFighter(fighter, { nullable: true }),
                 weapons: fc.constant(weapons),
                 equippedEvolutions: fc.constant(equippedEvolutions),
                 levelId: arbLevelId,
@@ -1454,7 +1416,6 @@ describe('Bucket 2 PBT — 3. MatchBreakdownReceipt & BattleDamageStory UI Rende
         cfg => {
           let run = startPbtFight({
             fighter: cfg.fighter,
-            scalingPassive: cfg.scalingPassive,
             weapons: cfg.weapons,
             equippedEvolutions: cfg.equippedEvolutions,
             levelId: cfg.levelId,
@@ -1526,47 +1487,30 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
     mockRenderedIconNames.clear();
   });
 
-  it('exhaustive sweep: all 14 fighters, 20 core passives, 42 scaling passives, and GearChips render cleanly with valid icons', () => {
-    // 1. All 14 fighters × their core passives × both collapseIdle modes
+  it('exhaustive sweep: all fighters, core passives, and GearChips render cleanly with valid icons', () => {
+    // 1. All fighters × their core passives × both collapseIdle modes
     for (const fighterName of ALL_FIGHTER_NAMES) {
       const fighter = getFighter(fighterName);
-      const scalingDefs = scalingPassivesForFighter(fighterName);
+      const run = startPbtFight({
+        fighter: fighterName,
+        weapons: ['bounty-poster', 'snowball', 'collectors-album', 'glass-sword'],
+        seed: 7,
+      });
 
-      for (const sp of scalingDefs) {
-        const run = startPbtFight({
-          fighter: fighterName,
-          scalingPassive: sp.id,
-          weapons: ['bounty-poster', 'snowball', 'collectors-album', 'glass-sword'],
-          seed: 7,
-        });
-
-        // Verify describePassive on live tuning
-        for (const pid of fighter.passives) {
-          const pDef = getPassive(pid);
-          const liveTuning = Object.fromEntries(
-            Object.keys(pDef.tuning).map(k => [k, passiveTuningOf(run, k)])
-          );
-          const desc = describePassive(pid, liveTuning);
-          expect(desc.trim().length).toBeGreaterThan(0);
-          assertCleanUiText(desc, `describePassive:${fighterName}:${pid}:${sp.id}`);
-        }
-
-        // Render ScalingPassiveChip (both idle and lit)
-        const litRun: RunState = {
-          ...run,
-          passive: { ...run.passive, scalingStacks: 3, scalingMult: 1.56 },
-        };
-        const spView = render(<ScalingPassiveChip run={litRun} onPress={jest.fn()} />);
-        const spCopy = collectAllText(spView.toJSON()).join(' ');
-        expect(spCopy.length).toBeGreaterThan(0);
-        assertCleanUiText(spCopy, `ScalingPassiveChip:${sp.id}`);
-        spView.unmount();
+      // Verify describePassive on live tuning
+      for (const pid of fighter.passives) {
+        const pDef = getPassive(pid);
+        const liveTuning = Object.fromEntries(
+          Object.keys(pDef.tuning).map(k => [k, passiveTuningOf(run, k)])
+        );
+        const desc = describePassive(pid, liveTuning);
+        expect(desc.trim().length).toBeGreaterThan(0);
+        assertCleanUiText(desc, `describePassive:${fighterName}:${pid}`);
       }
 
       // Render PassiveChips for this fighter
       const baseRun = startPbtFight({
         fighter: fighterName,
-        scalingPassive: scalingDefs[0].id,
         seed: 11,
       });
       for (const pid of fighter.passives) {
@@ -1584,7 +1528,6 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
     // 2. March HareBeatChip across RUSH / ON BEAT / DRAG & Fermata shield states
     const hareBase = startPbtFight({
       fighter: 'March Hare',
-      scalingPassive: 'hare_fermata_overture',
       seed: 13,
     });
     for (const [setsThisWave, elapsed, shield] of [
@@ -1653,22 +1596,16 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
     assertAllRenderedIconsValid('PassiveChips+GearChips:exhaustive');
   });
 
-  it('PBT: describePassive stays clean across randomized fighters and legal skill-node subsets', () => {
+  it('PBT: describePassive stays clean across randomized fighters', () => {
     fc.assert(
       fc.property(
-        arbFighterName.chain(fighter =>
-          fc.record({
-            fighter: fc.constant(fighter),
-            scalingPassive: arbScalingPassiveForFighter(fighter, { nullable: true }),
-            skillNodes: arbSkillNodesForFighter(fighter, { min: 0, max: 12 }),
-            seed: arbSeed,
-          })
-        ),
+        fc.record({
+          fighter: arbFighterName,
+          seed: arbSeed,
+        }),
         cfg => {
           const run = startPbtFight({
             fighter: cfg.fighter,
-            scalingPassive: cfg.scalingPassive,
-            skillNodes: cfg.skillNodes,
             seed: cfg.seed,
           });
           for (const pid of run.passives) {
@@ -1686,7 +1623,7 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
     );
   });
 
-  it('PBT: HUD gearModifiers(run) & patientWindowMsOf(run) match engine liveSources / patientWindowMs (pins Bug #6: scalingPassive & blankEvolutionRules omission)', () => {
+  it('PBT: HUD gearModifiers(run) & patientWindowMsOf(run) match engine liveSources / patientWindowMs (pins Bug #6: blankEvolutionRules parity)', () => {
     fc.assert(
       fc.property(
         arbFighterName.chain(fighter =>
@@ -1697,8 +1634,6 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
             ).chain(equippedEvolutions =>
               fc.record({
                 fighter: fc.constant(fighter),
-                scalingPassive: arbScalingPassiveForFighter(fighter),
-                skillNodes: arbSkillNodesForFighter(fighter, { min: 0, max: 6, includeGlassCannon: false }),
                 weapons: fc.constant(weapons),
                 equippedEvolutions: fc.constant(equippedEvolutions),
                 blankEvolutionRules: fc.boolean(),
@@ -1711,8 +1646,6 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
         cfg => {
           const baseRun = startPbtFight({
             fighter: cfg.fighter,
-            scalingPassive: cfg.scalingPassive,
-            skillNodes: cfg.skillNodes,
             weapons: cfg.weapons,
             equippedEvolutions: cfg.equippedEvolutions,
             seed: cfg.seed,
@@ -1726,17 +1659,15 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
           };
 
           const engineMods = modifiersOf({
-            skillNodes: run.skillNodes,
             weapons: run.weapons,
             weaponEvolutions: run.weaponEvolutions,
-            scalingPassive: run.scalingPassive,
             growth: growthModifiers(run.growth ?? {}),
             boardLength: run.board.length,
             blankEvolutionRules: run.blankEvolutionRules,
           });
           const hudMods = gearModifiers(run);
 
-          // 1. Passive tuning parity (directly catches Emperor Penguin `penguin_permafrost_canvas` +1500ms Patience & March Hare `hare_symphonic_crescendo`!)
+          // 1. Passive tuning parity
           expect(hudMods.passiveTuning ?? {}).toEqual(engineMods.passiveTuning ?? {});
 
           // 2. Patience window parity between HUD `patientWindowMsOf(run)` and engine `patientWindowMs(run)`
@@ -1756,25 +1687,21 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
     );
   });
 
-  it('PBT: Emperor Penguin Patience chip readiness matches engine patientWindowMs with penguin_permafrost_canvas (pins Bug #6)', () => {
+  it('PBT: Emperor Penguin Patience chip readiness matches engine patientWindowMs (pins Bug #6)', () => {
     fc.assert(
       fc.property(
-        arbSkillNodesForFighter('Emperor Penguin', { min: 0, max: 6, includeGlassCannon: false }),
         fc.constantFrom<number>(3, 4, 5),
-        (skillNodes, traitCount) => {
+        arbSeed,
+        (traitCount, seed) => {
           const allTraits = ['shape', 'color', 'number', 'shading', 'background'] as const;
           const run = startPbtFight({
             fighter: 'Emperor Penguin',
-            scalingPassive: 'penguin_permafrost_canvas',
-            skillNodes,
             attributes: [...allTraits.slice(0, traitCount)],
-            seed: 31,
+            seed,
           });
           const engineMods = modifiersOf({
-            skillNodes: run.skillNodes,
             weapons: run.weapons,
             weaponEvolutions: run.weaponEvolutions,
-            scalingPassive: run.scalingPassive,
             growth: growthModifiers(run.growth ?? {}),
             boardLength: run.board.length,
             blankEvolutionRules: run.blankEvolutionRules,
@@ -1812,7 +1739,6 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
           const allTraits = ['shape', 'color', 'number', 'shading', 'background'] as const;
           const baseRun = startPbtFight({
             fighter,
-            scalingPassive: fighter === 'Sly Fox' ? 'fox_afterburner' : null,
             attributes: [...allTraits.slice(0, traitCount)],
             seed: 23,
           });
@@ -1844,7 +1770,7 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
     );
   });
 
-  it('PBT: <HudInspector> renders all 7 target kinds (including all 6 buff variants) cleanly on randomized live fights', () => {
+  it('PBT: <HudInspector> renders all 6 target kinds (including all 6 buff variants) cleanly on randomized live fights', () => {
     const buffVariants = ['purity', 'double', 'charged', 'simplified', 'graces', 'shields'] as const;
 
     fc.assert(
@@ -1857,8 +1783,6 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
             ).chain(equippedEvolutions =>
               fc.record({
                 fighter: fc.constant(fighter),
-                scalingPassive: arbScalingPassiveForFighter(fighter),
-                skillNodes: arbSkillNodesForFighter(fighter, { min: 0, max: 5, includeGlassCannon: false }),
                 weapons: fc.constant(weapons),
                 equippedEvolutions: fc.constant(equippedEvolutions),
                 levelId: arbLevelId,
@@ -1871,8 +1795,6 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
         cfg => {
           let run = startPbtFight({
             fighter: cfg.fighter,
-            scalingPassive: cfg.scalingPassive,
-            skillNodes: cfg.skillNodes,
             weapons: cfg.weapons,
             equippedEvolutions: cfg.equippedEvolutions,
             levelId: cfg.levelId,
@@ -1909,14 +1831,12 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
             fighter: cfg.fighter,
             weapons: cfg.weapons,
             equippedEvolutions: cfg.equippedEvolutions,
-            skillNodes: cfg.skillNodes,
           });
           const challenge = evaluateChallenge(run, run.level.challenge);
 
           const targets: HudInspectTarget[] = [
             { kind: 'foe' },
             { kind: 'passive', id: run.passives[0] as PassiveId },
-            { kind: 'scalingPassive' },
             { kind: 'challenge' },
             { kind: 'evolutions' },
             { kind: 'score' },

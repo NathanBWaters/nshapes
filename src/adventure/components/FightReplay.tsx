@@ -47,7 +47,6 @@ import { LEVELS, PRACTICE_LEVELS } from '../data/levels';
 import { getPassive, PASSIVES } from '../data/passives';
 import { weaponGuide } from '../data/weaponGuide';
 import { buildReplayTimeline, synthesizeHighlightSnapshot, type FightRecording } from '../engine/replay';
-import { getSkillNode } from '../engine/sources';
 import { buildFightDebugJson, buildReplayWeapons, fightReplayOf, type FightReplayData } from '../history';
 import HighlightStageModal from './HighlightStageModal';
 import {
@@ -255,8 +254,7 @@ const explainRef = (
     return { name: id, text: 'Weapon Evolution active during this fight.', kind: 'evolution', icon: 'lorc/crystal-shine' };
   }
   if (type === 'node') {
-    const n = getSkillNode(id);
-    return { name: n?.name ?? id, text: n?.text ?? '', kind: 'fighter skill', icon: n?.icon };
+    return { name: id, text: '', kind: 'fighter skill' };
   }
   if (type === 'passive') {
     const p = PASSIVES[id as PassiveId];

@@ -55,7 +55,6 @@ import {
   NB3_METRICS,
   NB3_SLICES,
   NineSlicePlate,
-  PaperSticker,
   PaperTextureLayer,
   WashiTape,
 } from '@/components/papercraft';
@@ -67,7 +66,6 @@ import { prefetchEnemyAtlas, prefetchEnemyThumbSheet } from './enemies/enemySpri
 import { prefetchBiomeBackdrop } from '@/adventure/components/StageBackdrop';
 import { scheduleIdlePrefetch } from '@/utils/imagePreload';
 import { CHARACTERS } from '@/utils/gameDefinitions';
-import { FreePlayDifficultyStorage, FreePlayRecordsStorage, LabsStorage } from '@/utils/freePlayStorage';
 import { loadAdventureSave } from '@/adventure/save';
 import { MAIN_LEVELS } from '@/adventure/data/levels';
 import { getFrontierLevel, totalStars } from '@/adventure/progress';
@@ -78,7 +76,6 @@ import { useSpotlightOptional } from '@/spotlight';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { countEquippedCosmetics } from '@/rig/wardrobeStore';
 import { loadSpireMeta, loadSpireRun } from '@/spire/save';
-import { loadPrismMeta, loadPrismRun } from '@/prism/save';
 import { version } from '../../package.json';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -129,10 +126,6 @@ const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 interface MainMenuProps {
   onSelectAdventure: () => void;
   onSelectSpire?: () => void;
-  onSelectPrism?: () => void;
-  /** When true (e.g. `?labs=1` or Labs opt-in), shows experimental Prism Deck entry */
-  showPrismLabs?: boolean;
-  onSelectFreeplay: () => void;
   onSelectOptions: () => void;
   onSelectLeaderboard?: () => void;
   /** True when a modal (Settings, Leaderboard, Replay) covers the Home screen so idle loops pause cleanly. */
@@ -243,7 +236,7 @@ function ModeCard({
   accessibilityLabel,
 }: {
   onPress?: () => void;
-  variant: 'spire' | 'prism' | 'freeplay';
+  variant: 'spire';
   icon?: IconName;
   title: string;
   subtitle: string;
@@ -296,9 +289,8 @@ function ModeCard({
     onPress();
   };
 
-  const isDarkCard = variant === 'spire' || variant === 'prism';
-  const plateSource = isDarkCard ? NB3_ASSETS.homeCardSummit : NB3_ASSETS.homeCardFreeplay;
-  const plateSlice = isDarkCard ? NB3_SLICES.homeCardSummit : NB3_SLICES.homeCardFreeplay;
+  const plateSource = NB3_ASSETS.homeCardSummit;
+  const plateSlice = NB3_SLICES.homeCardSummit;
 
   return (
     <Animated.View
@@ -338,76 +330,31 @@ function ModeCard({
           style={styles.modeCardPlateFill}
         />
 
-        <View
-          style={[
-            styles.modeCardInner,
-            isDarkCard ? styles.spireInnerPad : styles.freeplayInnerPad,
-          ]}
-        >
+        <View style={[styles.modeCardInner, styles.spireInnerPad]}>
           {/* Left NB3 die-cut sticker medallion */}
           <View style={styles.modeMedallionSlot}>
-            {variant === 'spire' ? (
-              <Image
-                source={NB3_ASSETS.homeIconSummit}
-                resizeMode="contain"
-                accessibilityIgnoresInvertColors
-                style={styles.modeMedallionImg}
-              />
-            ) : variant === 'freeplay' ? (
-              <Image
-                source={NB3_ASSETS.homeIconTarget}
-                resizeMode="contain"
-                accessibilityIgnoresInvertColors
-                style={styles.modeMedallionImgSm}
-              />
-            ) : (
-              <PaperSticker borderPx={2.6} showShadow>
-                <View style={styles.prismMedallion}>
-                  <CraftIcon name="sparkles" size={24} />
-                </View>
-              </PaperSticker>
-            )}
+            <Image
+              source={NB3_ASSETS.homeIconSummit}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={styles.modeMedallionImg}
+            />
           </View>
 
           {/* Title + NB3 stitched terracotta badge + subtitle */}
           <View style={styles.buttonTextContainer}>
             <View style={styles.buttonTitleRow}>
-              <Text
-                style={[
-                  styles.menuButtonText,
-                  isDarkCard ? styles.menuButtonTextLight : styles.menuButtonTextDark,
-                ]}
-              >
+              <Text style={[styles.menuButtonText, styles.menuButtonTextLight]}>
                 {title}
               </Text>
               {badge && (
-                <View
-                  style={[
-                    styles.menuBadge,
-                    variant === 'spire'
-                      ? styles.spireBadgeWrap
-                      : variant === 'prism'
-                        ? styles.prismBadgePatch
-                        : styles.freeplayBadgePatch,
-                  ]}
-                >
-                  {variant === 'spire' && (
-                    <NineSlicePlate
-                      source={NB3_ASSETS.homePillRoguelike}
-                      slice={NB3_SLICES.homePillRoguelike.slice}
-                      edgeWidth={NB3_SLICES.homePillRoguelike.edgeWidth}
-                    />
-                  )}
-                  <Text
-                    style={[
-                      styles.menuBadgeText,
-                      variant === 'spire'
-                        ? styles.spireBadgeText
-                        : variant === 'prism'
-                          ? styles.prismBadgeText
-                          : styles.freeplayBadgeText,
-                    ]}
-                  >
+                <View style={[styles.menuBadge, styles.spireBadgeWrap]}>
+                  <NineSlicePlate
+                    source={NB3_ASSETS.homePillRoguelike}
+                    slice={NB3_SLICES.homePillRoguelike.slice}
+                    edgeWidth={NB3_SLICES.homePillRoguelike.edgeWidth}
+                  />
+                  <Text style={[styles.menuBadgeText, styles.spireBadgeText]}>
                     {badge}
                   </Text>
                 </View>
@@ -417,7 +364,7 @@ function ModeCard({
               style={[
                 styles.menuButtonSubtext,
                 WEB_TEXT_PRETTY,
-                isDarkCard ? styles.menuButtonSubtextLight : styles.menuButtonSubtextDark,
+                styles.menuButtonSubtextLight,
               ]}
             >
               {subtitle}
@@ -432,9 +379,6 @@ function ModeCard({
 const MainMenu: React.FC<MainMenuProps> = ({
   onSelectAdventure,
   onSelectSpire,
-  onSelectPrism,
-  showPrismLabs = false,
-  onSelectFreeplay,
   onSelectOptions,
   onSelectLeaderboard,
   paused = false,
@@ -767,26 +711,6 @@ const MainMenu: React.FC<MainMenuProps> = ({
     }
   }, []);
 
-  const hasPlayedFreePlay = useMemo(() => {
-    try {
-      if (FreePlayDifficultyStorage.get() !== null) return true;
-      const rec = FreePlayRecordsStorage.load();
-      return rec.zen.totalSets > 0 || Object.keys(rec.dailyHistory).length > 0;
-    } catch {
-      return false;
-    }
-  }, []);
-
-  const hasPlayedPrism = useMemo(() => {
-    try {
-      const active = loadPrismRun();
-      if (active && active.phase !== 'defeat' && active.phase !== 'victory') return true;
-      return loadPrismMeta().totalRuns > 0;
-    } catch {
-      return false;
-    }
-  }, []);
-
   const hasPlayedAdventure = useMemo(() => {
     if (!adventureSave) return false;
     try {
@@ -800,8 +724,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
     }
   }, [adventureSave]);
 
-  const isBrandNewPlayer =
-    !hasPlayedAdventure && !spire.hasPlayed && !hasPlayedFreePlay && !hasPlayedPrism;
+  const isBrandNewPlayer = !hasPlayedAdventure && !spire.hasPlayed;
   const { openEvoExplainer, setActiveFighter } = useEvoCounterExplainer();
 
   useEffect(() => {
@@ -809,38 +732,6 @@ const MainMenu: React.FC<MainMenuProps> = ({
       setActiveFighter(adventureSave.selectedFighter);
     }
   }, [adventureSave?.selectedFighter, setActiveFighter]);
-
-  const prismVisible = Boolean(onSelectPrism && LabsStorage.isEnabled(showPrismLabs));
-
-  const prism = useMemo(() => {
-    if (!prismVisible) return null;
-    try {
-      const active = loadPrismRun();
-      if (active && active.phase !== 'defeat' && active.phase !== 'victory') {
-        const anteLabel = active.isEndless ? `Endless Ante ${active.ante}` : `Ante ${active.ante}`;
-        return {
-          title: 'Prism Deck',
-          subtitle: `Resume ${anteLabel} · $${active.gold} · ${active.charms.length} Charm${active.charms.length === 1 ? '' : 's'}`,
-          badge: 'LIVE RUN',
-        };
-      }
-      const meta = loadPrismMeta();
-      if (meta.totalRuns > 0) {
-        return {
-          title: 'Prism Deck',
-          subtitle: `Turn-Based Combo Roguelike · Best A${meta.bestAnte} · ${meta.victories} Win${meta.victories === 1 ? '' : 's'}`,
-          badge: 'LABS',
-        };
-      }
-    } catch {
-      // ignore storage errors
-    }
-    return {
-      title: 'Prism Deck',
-      subtitle: 'Turn-Based Combo Roguelike · Daily & Endless',
-      badge: 'LABS',
-    };
-  }, [prismVisible]);
 
   const mascotCharacter = CHARACTERS[mascotIndex % CHARACTERS.length];
   const mascotEquippedCount = countEquippedCosmetics(getLoadout(mascotCharacter.name));
@@ -1416,10 +1307,10 @@ const MainMenu: React.FC<MainMenuProps> = ({
             </View>
           </Animated.View>
 
-          {/* Secondary Mode Shelf (Starfall Summit, Labs Prism Deck, Free Play) */}
-          <Animated.View style={[styles.secondaryShelf, shelfStyle]}>
-            <View style={styles.expandedModesStack}>
-              {onSelectSpire && (
+          {/* Secondary Mode Shelf (Starfall Summit) */}
+          {onSelectSpire && (
+            <Animated.View style={[styles.secondaryShelf, shelfStyle]}>
+              <View style={styles.expandedModesStack}>
                 <ModeCard
                   onPress={onSelectSpire}
                   variant="spire"
@@ -1429,29 +1320,9 @@ const MainMenu: React.FC<MainMenuProps> = ({
                   badge={spire.badge}
                   accessibilityLabel={`Starfall Summit: ${spire.subtitle}`}
                 />
-              )}
-
-              {prismVisible && prism && onSelectPrism && (
-                <ModeCard
-                  onPress={onSelectPrism}
-                  variant="prism"
-                  icon="lorc/crystal-shine"
-                  title={prism.title}
-                  subtitle={prism.subtitle}
-                  badge={prism.badge}
-                  accessibilityLabel={`Prism Deck: ${prism.subtitle}`}
-                />
-              )}
-
-              <ModeCard
-                onPress={onSelectFreeplay}
-                variant="freeplay"
-                icon="lorc/archery-target"
-                title="Free Play"
-                subtitle="Relaxed matching · Daily 3-min"
-              />
-            </View>
-          </Animated.View>
+              </View>
+            </Animated.View>
+          )}
         </View>
 
         {/* Quiet Footer: Discord · Guide · Version on warm cream paper */}
@@ -2079,13 +1950,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 15,
   },
-  freeplayInnerPad: {
-    minHeight: 70,
-    paddingLeft: 16,
-    paddingRight: 18,
-    paddingTop: 10,
-    paddingBottom: 14,
-  },
   modeMedallionSlot: {
     width: 50,
     height: 50,
@@ -2100,16 +1964,6 @@ const styles = StyleSheet.create({
   modeMedallionImgSm: {
     width: 46,
     height: 46,
-  },
-  prismMedallion: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#254C49',
-    borderWidth: 2,
-    borderColor: PAPER.stickerWhite,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   menuButtonPressed: {
     transform: [{ scale: SCALE.press }, { translateY: 1.5 }],
@@ -2149,22 +2003,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 3.5,
   },
-  prismBadgePatch: {
-    backgroundColor: PAPER.gold,
-    borderColor: PAPER.goldEdge,
-    borderRadius: 6.5,
-    borderWidth: 1.2,
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-  },
-  freeplayBadgePatch: {
-    backgroundColor: PAPER.walnut,
-    borderColor: PAPER.ink,
-    borderRadius: 6.5,
-    borderWidth: 1.2,
-    paddingHorizontal: 8,
-    paddingVertical: 2.5,
-  },
   menuBadgeText: {
     fontFamily: MONO_FONT,
     fontSize: 9.5,
@@ -2174,12 +2012,6 @@ const styles = StyleSheet.create({
   },
   spireBadgeText: {
     color: '#341D0C',
-  },
-  prismBadgeText: {
-    color: PAPER.ink,
-  },
-  freeplayBadgeText: {
-    color: PAPER.goldLight,
   },
   menuButtonSubtext: {
     fontFamily: BODY_FONT,

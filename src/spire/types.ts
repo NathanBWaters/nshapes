@@ -18,7 +18,6 @@ import type {
   LevelHazards,
   ParrySpec,
   RunState,
-  ScalingPassiveId,
 } from '@/adventure/types';
 import type { FightRecording } from '@/adventure/engine/replay';
 import type { WeaponBuilds } from '@/adventure/data/weaponStats';
@@ -77,7 +76,6 @@ export interface SpireClimbHighlights {
 export type SpireNodeKind = 'skirmish' | 'elite' | 'shop' | 'campfire' | 'event' | 'treasure' | 'boss';
 
 export type SpireChallengeRewardKind =
-  | 'extra_skill'
   | 'upgrade_weapon'
   | 'heal_heart'
   | 'free_reroll'
@@ -242,17 +240,11 @@ export interface SpireRewardBundle {
   weaponRerolls?: number;
   freeWeaponReroll?: boolean;
   weaponMinLevel?: number;
-  /** Elite / Boss / Challenge bonus Fighter Skill Tree node draft */
-  skillOptions: string[];
-  skillClaimed: boolean;
   /** Elite bonus Weapon Evolution draft (3 evolution IDs, pick 1) */
   evolutionOptions?: string[];
   evolutionClaimed?: boolean;
   /** Number of times the player paid gold to reroll evolution options */
   evolutionRerolls?: number;
-  /** Act 2 Boss victory reward: pick 1 of your fighter's 3 mutually-exclusive late-game Passives */
-  passiveOptions?: ScalingPassiveId[];
-  passiveClaimed?: boolean;
   /** Results of dynamic Pre-Fight challenges */
   challengeResults?: SpireChallengeResult[];
   /** Boss victory flag (opens Act transition or Endless choice) */
@@ -261,7 +253,6 @@ export interface SpireRewardBundle {
 
 export interface SpireCampfireState {
   healAmount: number;
-  skillOptions: string[];
   resolved: boolean;
   outcomeText?: string;
 }
@@ -280,9 +271,8 @@ export interface SpireEventState {
   outcomeText?: string;
   /** Some bold events trigger a surprise Elite fight! */
   ambushEncounter?: SpireEncounter;
-  /** Some events open a mini skill/weapon pick inline */
+  /** Some events open a mini weapon pick inline */
   pendingWeaponOptions?: { weaponId: string; level: number }[];
-  pendingSkillOptions?: string[];
   pendingForge?: boolean;
   /** Levels added by `pendingForge` (defaults to 2 for Runic Anvil; 1 for Starlight Cairn) */
   pendingForgeDelta?: number;
@@ -367,8 +357,6 @@ export interface SpireRun {
   equippedEvolutions?: Record<string, string>;
   /** Unlocked evolution IDs for this climb (`undefined` on legacy saves preserves open access) */
   unlockedEvolutions?: string[];
-  /** Active late-term Scaling Passive (1 active at a time; all 3 unlocked from Floor 1 in Summit) */
-  scalingPassive?: ScalingPassiveId;
   /** Cross-floor Starfall Resonance in-battle scaling rate multiplier (compounds ×1.35 per Act Boss, keeping Set 1 crisp & skyrocketing Q4/Q1) */
   summitScalingRateMult?: number;
   /** Cross-floor Boss Resonance multiplier ramped smoothly across Sets 1→6 (compounds ×1.40 per Act Boss) */
@@ -377,7 +365,6 @@ export interface SpireRun {
   summitSlotPower?: number;
   /** Unique evolution IDs awakened in combat during this climb (drives compounding Evolution Mastery scaling rate ×1.12^N) */
   awakenedEvoIds?: string[];
-  skillNodes: string[];
 
   // Map & current node
   map: SpireActMap;

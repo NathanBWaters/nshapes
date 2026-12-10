@@ -1,6 +1,6 @@
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
-import { ALL_SCALING_PASSIVES, PASSIVES } from '@/adventure/data/passives';
+import { PASSIVES } from '@/adventure/data/passives';
 import { EVENT_FX } from '@/adventure/fx/catalog';
 import {
   ALL_BOARD_SIGNATURES,
@@ -189,7 +189,7 @@ describe('Dopamine Max event & passive VFX profiles', () => {
     }
   });
 
-  it('resolves weapon, passive, scaling passive, and evolution sources cleanly', () => {
+  it('resolves weapon, passive, and evolution sources cleanly', () => {
     // Direct weapon source
     const swordBeat = resolveBeatDopamineProfile({
       event: { id: 1, type: 'rule', text: 'Glass Sword' },
@@ -209,15 +209,6 @@ describe('Dopamine Max event & passive VFX profiles', () => {
       sourcePassiveId: 'deep_freeze',
     });
     expect(freezeBeat).toBe(PASSIVE_DOPAMINE_PROFILES.deep_freeze);
-
-    // Late-game scaling passive source
-    const scalingId = ALL_SCALING_PASSIVES[0].id;
-    const scalingBeat = resolveBeatDopamineProfile({
-      event: { id: 4, type: 'rule' },
-      sourcePassiveId: scalingId,
-    });
-    assertValidProfile(`scaling:${scalingId}`, scalingBeat);
-    expect(scalingBeat.icon).toBe(ALL_SCALING_PASSIVES[0].icon);
 
     // Evolution ignition & combat proc
     const sampleEvo = WEAPON_EVOLUTIONS[0];

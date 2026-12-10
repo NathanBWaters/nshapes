@@ -7,18 +7,14 @@
  */
 import { LEVELS, getLevel } from '@/adventure/data/levels';
 import { FIGHTERS } from '@/adventure/data/fighters';
-import { ACTIVE_TREE_CAP, exclusiveConflictFor, skillTreeOf } from '@/adventure/data/skillTrees';
 import { charmSlotsOf } from '@/adventure/loadout';
 import {
-  TREE_STYLES,
-  buyTree,
   gearUp,
   investedMaxBelt,
   realisticCampaignSave,
   typicalMaxBelt,
   worldOf,
 } from '@/adventure/engine/botBuilds';
-import { createRng } from '@/adventure/engine/rng';
 import {
   evaluateCohort,
   evaluateFighterSpread,
@@ -31,7 +27,7 @@ const CANARY_CHECKPOINTS = ['1-5', '2-6', '3-2', '3-3', '4-6', '5-5'] as const;
 const CANARY_SEEDS = 8;
 
 describe('fast campaign balance canary (test:fast CI gate)', () => {
-  it('enforces Workshop unlock gating, earned-coin budgets, max weapon slots, progressive evos & legal skill trees', () => {
+  it('enforces Workshop unlock gating, earned-coin budgets, max weapon slots & progressive evos', () => {
     for (const level of LEVELS) {
       if (level.starRule?.kind === 'accuracy') continue;
       const c1 = typicalMaxBelt(level);
@@ -47,19 +43,6 @@ describe('fast campaign balance canary (test:fast CI gate)', () => {
         expect(geared.charms.length).toBe(Math.min(geared.armory.length, charmSlotsOf(geared)));
         if (worldOf(level) >= 2) {
           expect((geared.unlockedWeaponEvolutions ?? []).length).toBeGreaterThanOrEqual(3);
-        }
-      }
-    }
-
-    // Skill trees respect ACTIVE_TREE_CAP (65%) and exclusivePairs across all 6 fighters
-    for (const fighter of FIGHTERS.map(f => f.name)) {
-      const tree = skillTreeOf(fighter);
-      for (const style of TREE_STYLES) {
-        const owned = buyTree(fighter, 174, style, createRng(9));
-        const spent = owned.reduce((s, id) => s + (tree.find(n => n.id === id)?.cost ?? 0), 0);
-        expect(spent).toBeLessThanOrEqual(ACTIVE_TREE_CAP);
-        for (const id of owned) {
-          expect(exclusiveConflictFor(owned.filter(x => x !== id), id)).toBeUndefined();
         }
       }
     }
@@ -122,8 +105,8 @@ describe('fast campaign balance canary (test:fast CI gate)', () => {
     expect(mean(c1Timeouts)).toBeLessThanOrEqual(0.4);
     expect(mean(wager2Kos)).toBeGreaterThanOrEqual(0.4);
 
-    // 6-fighter spread sanity on 3-3 (all 6 canonical fighters on identical realistic untuned max-weapon belts)
-    const spread = evaluateFighterSpread(getLevel('3-3'), 4, { unlockedOnly: false });
+    // 15-fighter spread sanity on 3-3 (12 seeds matches evaluateFighterSpread default and smooths 4D ×10 overkill variance)
+    const spread = evaluateFighterSpread(getLevel('3-3'), 12, { unlockedOnly: false });
     expect(spread.perFighter).toHaveLength(FIGHTERS.length);
     for (const row of spread.perFighter) {
       expect(row.p50Damage).toBeGreaterThan(0);

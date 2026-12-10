@@ -295,7 +295,7 @@ export const computeSpireSummitScaling = (run: SpireRun): SummitRunScaling | und
   };
 };
 
-/** Build a virtual `AdventureSave` reflecting the Summit run's exact fighter, gear, equipped evolutions, scaling passive, skills, and shared UPGRADES. */
+/** Build a virtual `AdventureSave` reflecting the Summit run's exact fighter, gear, equipped evolutions, and shared UPGRADES. */
 export const spireRunToVirtualSave = (
   run: SpireRun,
   prefs: { musicOn: boolean; effectsOn: boolean } = { musicOn: true, effectsOn: true }
@@ -305,13 +305,11 @@ export const spireRunToVirtualSave = (
     ...base,
     selectedFighter: run.fighter,
     unlockedFighters: [run.fighter],
-    ...(run.scalingPassive ? { activeScalingPassives: { [run.fighter]: run.scalingPassive } } : {}),
     armory: [...ALL_ARMORY_WEAPON_IDS],
     charms: [...run.weapons],
     equippedEvolutions: spireEquippedEvolutions(run),
     unlockedWeaponEvolutions:
       run.unlockedEvolutions !== undefined ? [...run.unlockedEvolutions] : [...ALL_EVOLUTION_IDS],
-    skillNodes: { [run.fighter]: [...run.skillNodes] },
     unlockedEvolutions: [],
     discoveredEvolutions: [...run.stats.forgedRecipeIds],
     coinsUnlocked: true,
@@ -336,9 +334,9 @@ export const spireRunToVirtualSave = (
 
 /**
  * Overrides passed to `createRun` / `AdventureRun` so Starfall Summit keeps
- * persistent HP, forwards cross-floor rate-amplifying `summitScaling` & active
- * `scalingPassive`, and lets all 6 Summit weapons enter combat regardless of
- * Adventure's `charm_belt` meta-upgrade (`MAX_SUMMIT_WEAPONS = 6` in `runState.ts`).
+ * persistent HP, forwards cross-floor rate-amplifying `summitScaling`, and lets
+ * all 6 Summit weapons enter combat regardless of Adventure's `charm_belt`
+ * meta-upgrade (`MAX_SUMMIT_WEAPONS = 6` in `runState.ts`).
  */
 export const spireRunOverrides = (run: SpireRun): RunOverrides => {
   const summitScaling = computeSpireSummitScaling(run);
@@ -346,7 +344,6 @@ export const spireRunOverrides = (run: SpireRun): RunOverrides => {
     startingHearts: run.hearts,
     uncappedCharms: true,
     weaponBuilds: buildSpireWeaponBuilds(run),
-    scalingPassive: run.scalingPassive ?? null,
     ...(summitScaling ? { summitScaling } : {}),
   };
 };

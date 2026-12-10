@@ -46,16 +46,13 @@ import {
 import { reachableNodeIds } from '@/spire/engine/mapGen';
 import {
   chooseEventOption,
-  claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
   completeSpireBattle,
   FIGHTER_WANTED_TAGS,
   skipEventPendingWeapon,
-  skipRewardSkillNode,
   skipRewardWeapon,
   resolveEventPendingForge,
-  resolveEventPendingSkill,
   resolveEventPendingWeapon,
 } from '@/spire/engine/runState';
 import type { SpireRun } from '@/spire/types';
@@ -1065,21 +1062,11 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
           if (nextH.reward && !nextH.reward.weaponClaimed) {
             nextH = nextH.weapons.length < 6 ? claimRewardWeapon(nextH, 0) : skipRewardWeapon(nextH);
           }
-          if (nextH.reward && !nextH.reward.skillClaimed) {
-            nextH = nextH.reward.skillOptions.length > 0
-              ? claimRewardSkillNode(nextH, nextH.reward.skillOptions[0])
-              : skipRewardSkillNode(nextH);
-          }
           host.setSpireRun(nextH);
 
           let nextG = gRewardRun;
           if (nextG.reward && !nextG.reward.weaponClaimed) {
             nextG = nextG.weapons.length < 6 ? claimRewardWeapon(nextG, 0) : skipRewardWeapon(nextG);
-          }
-          if (nextG.reward && !nextG.reward.skillClaimed) {
-            nextG = nextG.reward.skillOptions.length > 0
-              ? claimRewardSkillNode(nextG, nextG.reward.skillOptions[0])
-              : skipRewardSkillNode(nextG);
           }
           guest.setSpireRun(nextG);
           await Promise.resolve();
@@ -1106,9 +1093,6 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
               }
               if (r.event?.pendingWeaponOptions?.length) {
                 r = r.weapons.length < 6 ? resolveEventPendingWeapon(r, 0) : skipEventPendingWeapon(r);
-              }
-              if (r.event?.pendingSkillOptions?.length) {
-                r = resolveEventPendingSkill(r, r.event.pendingSkillOptions[0]);
               }
               if (r.event?.pendingForge) {
                 r = resolveEventPendingForge(r, r.weapons[0]);

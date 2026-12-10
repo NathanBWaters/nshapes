@@ -96,7 +96,6 @@ const sampleReplay: FightReplayData = {
   weapons: ['blast-powder'],
   weaponBuilds: {},
   equippedEvolutions: {},
-  skillNodes: [],
   passives: [],
   log: [
     {

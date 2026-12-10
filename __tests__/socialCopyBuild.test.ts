@@ -1,7 +1,6 @@
 import type { CharacterName } from '@/types';
 import { createNewSave } from '@/adventure/progress';
 import { parseShareUrlParams } from '@/adventure/dailySeed';
-import { SKILL_NODES } from '@/adventure/data/skillTrees';
 import { applyCopiedBuild } from '@/social/copyBuild';
 import {
   formatClearTime,
@@ -39,12 +38,7 @@ describe('Social protocol & Copy Build engine', () => {
     expect(samplePaceHpPct(trace, 25000)).toBeCloseTo(0);
   });
 
-  it('equips owned fighter, weapons, evolutions, and skills while reporting missing items with unlock hints', () => {
-    const tabbyRoot = SKILL_NODES.find(n => n.fighter === 'Orange Tabby' && n.roots.length > 0)!;
-    const tabbySecond = SKILL_NODES.find(
-      n => n.fighter === 'Orange Tabby' && n.id !== tabbyRoot.id && n.links.includes(tabbyRoot.id)
-    )!;
-
+  it('equips owned fighter, weapons, and evolutions while reporting missing items with unlock hints', () => {
     const save = {
       ...createNewSave(),
       stars: { '1-1': 3, '1-2': 3, '1-3': 3 },
@@ -60,7 +54,6 @@ describe('Social protocol & Copy Build engine', () => {
         { id: 'rainbow-charm', level: 1, evolutionId: 'rainbow-charm:prism-arc' },
         { id: 'chrono-shard', level: 3 },
       ],
-      skillNodes: [tabbyRoot.id, tabbySecond.id],
     });
 
     expect(result.save.selectedFighter).toBe('Orange Tabby');
@@ -68,7 +61,6 @@ describe('Social protocol & Copy Build engine', () => {
     expect(result.save.charms).toEqual(['blast-powder', 'rainbow-charm']);
     expect(result.appliedEvolutions).toEqual(['blast-powder:cluster-charge']);
     expect(result.save.equippedEvolutions['blast-powder']).toBe('blast-powder:cluster-charge');
-    expect(result.appliedSkills).toContain(tabbyRoot.id);
 
     // Missing: chrono-shard weapon + unowned evolution (if valid id)
     expect(result.missing.some(m => m.kind === 'weapon' && m.id === 'chrono-shard')).toBe(true);
@@ -77,8 +69,7 @@ describe('Social protocol & Copy Build engine', () => {
     expect(result.summary).toContain('not available yet');
   });
 
-  it('reports locked fighter and its skills cleanly without crashing', () => {
-    const foxRoot = SKILL_NODES.find(n => n.fighter === 'Sly Fox' && n.roots.length > 0)!;
+  it('reports locked fighter cleanly without crashing', () => {
     const save = {
       ...createNewSave(),
       armory: ['blast-powder'],
@@ -88,13 +79,11 @@ describe('Social protocol & Copy Build engine', () => {
     const result = applyCopiedBuild(save, {
       fighter: 'Sly Fox',
       weapons: [{ id: 'blast-powder', level: 1 }],
-      skillNodes: [foxRoot.id],
     });
 
     // Keeps existing fighter since Sly Fox isn't unlocked, still equips owned weapons!
     expect(result.save.selectedFighter).toBe('Orange Tabby');
     expect(result.appliedWeapons).toEqual(['blast-powder']);
     expect(result.missing.some(m => m.kind === 'fighter' && m.id === 'Sly Fox')).toBe(true);
-    expect(result.missing.some(m => m.kind === 'skill' && m.id === foxRoot.id)).toBe(true);
   });
 });

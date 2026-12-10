@@ -1,24 +1,19 @@
 /**
  * Unit & UI integration tests for:
- *  - [GP-24] Free Play Daily 3-Min Score Attack & Zen Endless personal-best persistence
  *  - [TP-19] Deterministic daily seeds, Daily Starfall Summit mutators, GSP-style
  *            percentile framing, spoiler-free Share Cards, and standardized URL routing
  */
 import React from 'react';
-import { act, fireEvent, render, cleanup } from '@testing-library/react-native';
+import { act, render, cleanup } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Game from '@/components/Game';
-import FreePlayMode, { dealDeterministicFreePlayBoard, formatSprintTime } from '@/components/FreePlayMode';
 import {
   buildAdventureShareUrl,
-  buildFreePlayShareUrl,
   buildSummitShareUrl,
   computeSummitRating,
   dailySeedFor,
   diffUtcDays,
-  evaluateFreePlayDaily,
   formatAdventureShareCard,
-  formatFreePlayDailyShareCard,
   getDailySummitConfig,
   isValidDateKey,
   parseNumericSeed,
@@ -33,9 +28,6 @@ import { createDailySpireRun, createSpireRun, rollSynergyWeapons } from '@/spire
 import { dailyMutatorModifiers } from '@/spire/data/dailyModifiers';
 import { computeSpireRating, formatSpireShareCard } from '@/spire/engine/share';
 import { loadSpireMeta, recordSpireRunEnd, resetSpireStorage } from '@/spire/save';
-import { FreePlayDifficultyStorage, FreePlayRecordsStorage, LabsStorage } from '@/utils/freePlayStorage';
-import { findAllCombinations } from '@/utils/gameUtils';
-import { getPerfSnapshot } from '@/utils/perfWatchdog';
 import { storage } from '@/utils/storage';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -125,13 +117,10 @@ const renderWrapped = async (ui: React.ReactElement) => {
   return screen;
 };
 
-describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & URL Routing', () => {
+describe('[TP-19] Daily Seeds, Starfall Summit Daily Mutators, Share Cards & URL Routing', () => {
   beforeEach(() => {
     storage.clearAll();
     resetSpireStorage();
-    FreePlayDifficultyStorage.clear();
-    FreePlayRecordsStorage.clear();
-    LabsStorage.clear();
     writeAdventureSave(createNewSave());
   });
 
@@ -150,20 +139,20 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
       expect(diffUtcDays('2026-11-25', '2026-11-26')).toBe(1);
       expect(diffUtcDays('2026-11-26', '2026-11-28')).toBe(2);
 
-      const fp1 = dailySeedFor('freeplay', '2026-11-26');
-      const fp2 = dailySeedFor('freeplay', '2026-11-26');
+      const adv1 = dailySeedFor('adventure', '2026-11-26');
+      const adv2 = dailySeedFor('adventure', '2026-11-26');
       const summit = dailySeedFor('summit', '2026-11-26');
-      const nextDay = dailySeedFor('freeplay', '2026-11-27');
+      const nextDay = dailySeedFor('summit', '2026-11-27');
 
-      expect(fp1).toBe(fp2);
-      expect(fp1).toBeGreaterThan(0);
-      expect(summit).not.toBe(fp1);
-      expect(nextDay).not.toBe(fp1);
+      expect(adv1).toBe(adv2);
+      expect(adv1).toBeGreaterThan(0);
+      expect(summit).not.toBe(adv1);
+      expect(nextDay).not.toBe(summit);
       expect(parseNumericSeed('4242')).toBe(4242);
       expect(parseNumericSeed('STAR77')).toBe(parseNumericSeed('star77'));
     });
 
-    it('builds and parses standardized ?mode=summit, ?mode=adventure, and ?mode=freeplay seed URLs', () => {
+    it('builds and parses standardized ?mode=summit and ?mode=adventure seed URLs', () => {
       const summitDailyUrl = buildSummitShareUrl({ seed: 98765, dailyDate: '2026-11-26' });
       expect(summitDailyUrl).toContain('?mode=summit&seed=98765&daily=2026-11-26');
       expect(parseShareUrlParams(summitDailyUrl)).toEqual({
@@ -196,145 +185,6 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
         seedRaw: '1337',
         seedNumeric: 1337,
       });
-
-      const fpUrl = buildFreePlayShareUrl({ dailyDate: '2026-11-26' });
-      expect(fpUrl).toContain('?mode=freeplay&daily=2026-11-26');
-      expect(parseShareUrlParams(fpUrl)).toEqual({
-        mode: 'freeplay',
-        daily: true,
-        dailyDate: '2026-11-26',
-      });
-    });
-
-    it('deals bit-identical deterministic Free Play Daily decks for the same UTC date with ≥1 valid Set', () => {
-      const seed = dailySeedFor('freeplay', '2026-11-26');
-      const attrs = ['shape', 'color', 'number'] as const;
-      const a = dealDeterministicFreePlayBoard([...attrs], 12, seed);
-      const b = dealDeterministicFreePlayBoard([...attrs], 12, seed);
-
-      expect(a.board).toHaveLength(12);
-      expect(findAllCombinations(a.board, [...attrs]).length).toBeGreaterThanOrEqual(1);
-      // Exact same card attributes in exact same order on board and draw deck
-      expect(a.board.map(c => `${c.shape}|${c.color}|${c.number}`)).toEqual(
-        b.board.map(c => `${c.shape}|${c.color}|${c.number}`)
-      );
-      expect(a.deck.map(c => `${c.shape}|${c.color}|${c.number}`)).toEqual(
-        b.deck.map(c => `${c.shape}|${c.color}|${c.number}`)
-      );
-    });
-  });
-
-  describe('[GP-24] Free Play Medals, Pattern Power Percentile, Persistence & UI', () => {
-    it('awards Bronze / Silver / Gold / Starfall medals and positive GSP-style Pattern Power framing', () => {
-      const none = evaluateFreePlayDaily({ sets: 5, mistakes: 2, elapsedSec: 180, bestStreak: 3 });
-      const bronze = evaluateFreePlayDaily({ sets: 10, mistakes: 1, elapsedSec: 180, bestStreak: 5 });
-      const silver = evaluateFreePlayDaily({ sets: 18, mistakes: 0, elapsedSec: 180, bestStreak: 18 });
-      const gold = evaluateFreePlayDaily({ sets: 28, mistakes: 0, elapsedSec: 180, bestStreak: 28 });
-      const starfall = evaluateFreePlayDaily({ sets: 38, mistakes: 0, elapsedSec: 180, bestStreak: 38 });
-
-      expect(none.medal).toBe('none');
-      expect(bronze.medal).toBe('bronze');
-      expect(silver.medal).toBe('silver');
-      expect(gold.medal).toBe('gold');
-      expect(starfall.medal).toBe('starfall');
-      expect(gold.setsPerMin).toBeCloseTo(9.3, 1);
-      expect(starfall.percentile).toBeGreaterThan(gold.percentile);
-      expect(gold.percentile).toBeGreaterThan(bronze.percentile);
-      expect(none.percentile).toBeGreaterThanOrEqual(5);
-      expect(starfall.percentile).toBeLessThanOrEqual(99);
-      expect(gold.framingLine).toContain('Pattern Power:');
-      expect(gold.framingLine).toContain('Sharper than');
-      expect(gold.framingLine).not.toMatch(/Rank #/i);
-
-      const card = formatFreePlayDailyShareCard({ dateKey: '2026-11-26', evaluation: gold });
-      expect(card).toContain('Daily Meadow · 2026-11-26 · 28 Matches · 9.3/min · 0 Mistakes');
-      expect(card).toContain('Gold');
-      expect(card).toContain('?mode=freeplay&daily=2026-11-26');
-    });
-
-    it('persists Zen Endless personal bests and Daily consecutive streaks across reloads', () => {
-      expect(formatSprintTime(null)).toBe('—');
-      expect(formatSprintTime(24500)).toBe('24.5s');
-
-      const z1 = FreePlayRecordsStorage.recordZenSet({ streak: 1 });
-      expect(z1.newBestStreak).toBe(true);
-      expect(z1.records.zen.totalSets).toBe(1);
-      expect(z1.records.zen.bestStreak).toBe(1);
-
-      const z10 = FreePlayRecordsStorage.recordZenSet({ streak: 10, tenSetElapsedMs: 31200 });
-      expect(z10.newBestStreak).toBe(true);
-      expect(z10.newFastestTen).toBe(true);
-      expect(z10.records.zen.fastestTenSetMs).toBe(31200);
-
-      // Slower 10-set sprint does not overwrite fastest record
-      const z20 = FreePlayRecordsStorage.recordZenSet({ streak: 4, tenSetElapsedMs: 42000 });
-      expect(z20.newFastestTen).toBe(false);
-      expect(z20.records.zen.fastestTenSetMs).toBe(31200);
-      expect(z20.records.zen.bestStreak).toBe(10);
-
-      // Daily streaks increment across consecutive UTC dates and keep best medal/score
-      const d1 = FreePlayRecordsStorage.recordDailyRun({
-        dateKey: '2026-11-25',
-        sets: 18,
-        setsPerMin: 6.0,
-        mistakes: 1,
-        patternPower: 1120,
-        medal: 'silver',
-      });
-      expect(d1.isNewBest).toBe(true);
-      expect(d1.records.dailyStreak).toBe(1);
-
-      const d2 = FreePlayRecordsStorage.recordDailyRun({
-        dateKey: '2026-11-26',
-        sets: 28,
-        setsPerMin: 9.3,
-        mistakes: 0,
-        patternPower: 1700,
-        medal: 'gold',
-      });
-      expect(d2.records.dailyStreak).toBe(2);
-      expect(d2.records.bestDailyStreak).toBe(2);
-      expect(FreePlayRecordsStorage.load().dailyHistory['2026-11-26'].bestMedal).toBe('gold');
-    });
-
-    it('renders FreePlayMode hub, launches Daily 3-Min Score Attack, finishes into Results & cleans up timer', async () => {
-      jest.useFakeTimers();
-      const onExit = jest.fn();
-      const view = await renderWrapped(<FreePlayMode onExit={onExit} initialDailyDate="2026-11-26" />);
-
-      // 1-tap Zen DifficultySelection + Daily 3-Min Score Attack dock both present
-      expect(view.getByTestId('difficulty-selection')).toBeTruthy();
-      expect(view.getByTestId('freeplay-daily-launch')).toBeTruthy();
-
-      // Launch Daily 3-Min Score Attack
-      fireEvent.press(view.getByTestId('freeplay-daily-launch'));
-      expect(view.getByTestId('free-play-screen')).toBeTruthy();
-      expect(view.getByTestId('freeplay-daily-hud')).toBeTruthy();
-      expect(view.getByTestId('freeplay-daily-timer')).toHaveTextContent('3:00');
-      expect(getPerfSnapshot().intervalsByLabel['freeplay-daily-clock']).toBe(1);
-
-      // Tick 3 seconds forward cleanly
-      act(() => {
-        jest.advanceTimersByTime(3000);
-      });
-      expect(view.getByTestId('freeplay-daily-timer')).toHaveTextContent('2:57');
-
-      // Finish early into Daily Results screen (timer unregistered!)
-      fireEvent.press(view.getByTestId('freeplay-daily-finish-now'));
-      expect(view.getByTestId('freeplay-daily-results')).toBeTruthy();
-      expect(view.getByTestId('freeplay-daily-power')).toBeTruthy();
-      expect(view.getByTestId('freeplay-daily-share-card')).toBeTruthy();
-      expect(getPerfSnapshot().intervalsByLabel['freeplay-daily-clock']).toBeUndefined();
-
-      // Copy share card button works cleanly
-      fireEvent.press(view.getByTestId('freeplay-daily-copy-share'));
-      expect(view.getByTestId('freeplay-daily-copy-share')).toBeTruthy();
-
-      // Switch back to hub and verify Zen Endless mode renders Zen progress strip
-      fireEvent.press(view.getByTestId('freeplay-daily-to-zen'));
-      expect(view.getByTestId('difficulty-selection')).toBeTruthy();
-      fireEvent.press(view.getByTestId('freeplay-difficulty-easy'));
-      expect(view.getByTestId('freeplay-zen-strip')).toBeTruthy();
     });
   });
 
@@ -514,7 +364,7 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
       }
     });
 
-    it('routes <Game /> deep-links directly into Summit Daily, Summit Seed, Adventure Level+Seed, and Free Play Daily', async () => {
+    it('routes <Game /> deep-links directly into Summit Daily, Summit Seed, and Adventure Level+Seed', async () => {
       jest.useFakeTimers();
 
       // 1. ?mode=summit&daily=2026-11-26 → opens SpireSetup directly on Daily Climb tab
@@ -548,14 +398,6 @@ describe('[GP-24] & [TP-19] Daily Seeds, Free Play Score Attack, Share Cards & U
       );
       expect(advSeed.getByTestId('run-stage')).toBeTruthy();
       advSeed.unmount();
-
-      // 4. ?mode=freeplay&daily=2026-11-26 → launches directly into Daily 3-Min Score Attack
-      const fpDaily = await renderWrapped(
-        <Game initialMode="freeplay" initialDaily initialDailyDate="2026-11-26" />
-      );
-      expect(fpDaily.getByTestId('free-play-screen')).toBeTruthy();
-      expect(fpDaily.getByTestId('freeplay-daily-hud')).toBeTruthy();
-      fpDaily.unmount();
     });
   });
 });

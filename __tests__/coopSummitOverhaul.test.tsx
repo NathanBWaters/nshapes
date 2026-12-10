@@ -462,8 +462,6 @@ describe('1 & 2. Critical Bugs — Ash Stuck Ready Button & Rejoin Wipe to Lv 1 
           weaponOptions: [],
           weaponClaimed: true,
           weaponRerolled: false,
-          skillOptions: [],
-          skillClaimed: true,
           isActBoss: false,
         },
       };
@@ -515,7 +513,7 @@ describe('1 & 2. Critical Bugs — Ash Stuck Ready Button & Rejoin Wipe to Lv 1 
     const latestRunRef: { current: SpireRun | null } = { current: null };
     let setRunExternal!: React.Dispatch<React.SetStateAction<SpireRun | null>>;
 
-    // Build a late-Act-1 Corgi run with 4 upgraded weapons, unlocked evolution, gold & skills
+    // Build a late-Act-1 Corgi run with 4 upgraded weapons, unlocked evolution & gold
     let ashCorgi = createSpireRun('Corgi', 0, 7777);
     ashCorgi = grantSpireWeapon(ashCorgi, 'war-drum', 3);
     ashCorgi = grantSpireWeapon(ashCorgi, 'snowball', 2);
@@ -531,7 +529,6 @@ describe('1 & 2. Critical Bugs — Ash Stuck Ready Button & Rejoin Wipe to Lv 1 
       maxHearts: 7,
       unlockedEvolutions: [corgiEvo],
       equippedEvolutions: { [ashCorgi.weapons[0]]: corgiEvo },
-      skillNodes: ['corgi-0-1', 'corgi-0-2'],
       upgrades: { ...ashCorgi.upgrades, 'power-core': 2 },
     };
 
@@ -560,7 +557,6 @@ describe('1 & 2. Critical Bugs — Ash Stuck Ready Button & Rejoin Wipe to Lv 1 
     expect(hydratedCold.maxHearts).toBe(7);
     expect(hydratedCold.unlockedEvolutions).toEqual([corgiEvo]);
     expect(hydratedCold.equippedEvolutions).toEqual({ [ashCorgi.weapons[0]]: corgiEvo });
-    expect(hydratedCold.skillNodes).toEqual(['corgi-0-1', 'corgi-0-2']);
     expect(hydratedCold.upgrades['power-core']).toBe(2);
 
     // 2. Client mid-climb exit (`leaveRoom`) + browser tab restart (clear sessionStorage) -> rejoin!
@@ -947,14 +943,11 @@ describe('6. Summit Progression, Economy & 1-Act Pacing Overhaul', () => {
           reward={{
             ...afterElite.reward!,
             weaponClaimed: true,
-            skillClaimed: true,
           }}
           lastFight={null}
           onClaimWeapon={() => {}}
           onRerollWeapons={() => {}}
           onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
           onClaimEvolution={() => {}}
           onRerollEvolutions={onRerollEvos}
           onSkipEvolution={() => {}}
@@ -1096,8 +1089,6 @@ describe('7. Teammate Damage Breakdown Selection', () => {
             weaponOptions: [],
             weaponClaimed: true,
             weaponRerolled: false,
-            skillOptions: [],
-            skillClaimed: true,
             isActBoss: false,
           }}
           lastFight={null}
@@ -1107,8 +1098,6 @@ describe('7. Teammate Damage Breakdown Selection', () => {
           onClaimWeapon={() => {}}
           onRerollWeapons={() => {}}
           onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
           onContinue={() => {}}
         />
       )
@@ -1367,8 +1356,6 @@ describe('8. Phase-B Co-Op Audit Regressions (Bugs #1-#6, #12)', () => {
         weaponOptions: [],
         weaponClaimed: true,
         weaponRerolled: false,
-        skillOptions: [],
-        skillClaimed: true,
         isActBoss: true,
       },
     };

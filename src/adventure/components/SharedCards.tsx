@@ -16,13 +16,12 @@ import { sfx } from '@/audio';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import type { CharacterName, Weapon } from '@/types';
-import type { LevelHazards, ScalingPassiveId, WeaponEvolutionDef } from '../types';
+import type { LevelHazards, WeaponEvolutionDef } from '../types';
 import { armoryBaseWeapon, weaponLevelSuffix } from '../data/armory';
 import { evolutionConditionShort } from '../data/evolutions';
 import { getFighter } from '../data/fighters';
 import type { FoeDisplay } from '../data/foes';
-import { getPassive, getScalingPassive } from '../data/passives';
-import { getSkillNode } from '../data/skillTrees';
+import { getPassive } from '../data/passives';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
 import { INK, TONE } from './ui';
@@ -81,10 +80,9 @@ const evoLifecycleSubLabel = (evolution: WeaponEvolutionDef, labTier = 0): strin
   return `${secs}s`;
 };
 
-/** Displays a fighter's innate passive(s) and optional active late-game Passive in a clean list (optionally frameless inside a parent card). */
+/** Displays a fighter's innate passive(s) in a clean list (optionally frameless inside a parent card). */
 export const FighterPassivesList: React.FC<{
   fighter: CharacterName;
-  scalingPassive?: ScalingPassiveId | null;
   compact?: boolean;
   /** Strip the inner bordered beige box to avoid cards-in-cards inside parent fighter cards. */
   frameless?: boolean;
@@ -92,10 +90,8 @@ export const FighterPassivesList: React.FC<{
   itemTestIdPrefix?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
-}> = ({ fighter, scalingPassive, compact = false, frameless = false, itemTestIdPrefix, testID, style }) => {
-  const { openItemFeedback } = useItemFeedback();
+}> = ({ fighter, compact = false, frameless = false, itemTestIdPrefix, testID, style }) => {
   const def = getFighter(fighter);
-  const stance = getScalingPassive(scalingPassive);
   return (
     <View
       testID={testID}
@@ -117,75 +113,6 @@ export const FighterPassivesList: React.FC<{
           </View>
         );
       })}
-      {stance && (
-        <TouchableOpacity
-          testID={itemTestIdPrefix ? `${itemTestIdPrefix}-scaling-${stance.id}` : `scaling-passive-row-${stance.id}`}
-          onLongPress={() => {
-            sfx('confirm');
-            openItemFeedback({ targetType: 'passive', targetId: stance.id });
-          }}
-          delayLongPress={900}
-          activeOpacity={0.9}
-          style={[st.passiveLine, st.scalingPassiveRow]}
-        >
-          <PassiveArtIcon
-            passiveId={stance.id}
-            fallbackIcon={stance.icon}
-            size={compact ? 20 : 22}
-            color={stance.accent ?? '#7C3AED'}
-          />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={st.scalingNameRow}>
-              <Text style={st.passiveName}>{stance.name}</Text>
-              <Text style={[st.scalingTag, { color: stance.accent ?? '#7C3AED' }]}>PASSIVE</Text>
-            </View>
-            <Text style={st.passiveText}>{stance.tagline}</Text>
-          </View>
-        </TouchableOpacity>
-      )}
-    </View>
-  );
-};
-
-/** Displays a fighter Skill Tree node (used in drafts, campfires, events, and build inspection). */
-export const SkillNodeRow: React.FC<{
-  nodeId: string;
-  onPress?: () => void;
-  testID?: string;
-  style?: StyleProp<ViewStyle>;
-}> = ({ nodeId, onPress, testID, style }) => {
-  const node = getSkillNode(nodeId);
-  if (!node) return null;
-
-  const content = (
-    <>
-      <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" borderRadius={10} />
-      <View style={[st.iconBox, st.skillIconBox]}>
-        <PassiveCraftIcon icon={node.icon} size={22} color={TONE.upside} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={st.cardTitle}>{node.name}</Text>
-        <Text style={st.cardDesc}>{node.text}</Text>
-      </View>
-    </>
-  );
-
-  if (onPress) {
-    return (
-      <TouchableOpacity
-        testID={testID}
-        onPress={onPress}
-        activeOpacity={0.85}
-        style={[st.skillCard, style]}
-      >
-        {content}
-      </TouchableOpacity>
-    );
-  }
-
-  return (
-    <View testID={testID} style={[st.rowCard, style]}>
-      {content}
     </View>
   );
 };
@@ -742,15 +669,6 @@ const st = StyleSheet.create({
     gap: 5,
   },
   passiveLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
-  scalingPassiveRow: {
-    borderTopWidth: 1,
-    borderStyle: 'dashed',
-    borderTopColor: '#CEBC9E',
-    paddingTop: 6,
-    marginTop: 2,
-  },
-  scalingNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  scalingTag: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
   passiveName: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: PAPER.ink },
   passiveText: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16.5, color: PAPER.inkMuted },
 
@@ -781,21 +699,6 @@ const st = StyleSheet.create({
   },
   cardTitle: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: PAPER.ink },
   cardDesc: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16.5 },
-
-  skillCard: {
-    position: 'relative',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.teal,
-    backgroundColor: '#EAF6F2',
-    padding: 10,
-    ...PAPER_SHADOW.sm,
-  },
-  skillIconBox: { backgroundColor: '#D2EFE6', borderColor: PAPER.teal },
 
   evoRow: {
     position: 'relative',

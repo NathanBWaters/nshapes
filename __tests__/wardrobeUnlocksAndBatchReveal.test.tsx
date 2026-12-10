@@ -32,7 +32,6 @@ import {
   STARTER_WARDROBE_ASSET_KEYS,
   WARDROBE_UNLOCK_RULES,
   cosmeticsForAdventureStar,
-  evaluateFreePlayWardrobeUnlocks,
   evaluateSpireWardrobeUnlocks,
   parseWardrobeAssetKey,
 } from '@/rig/cosmeticUnlocks';
@@ -185,10 +184,12 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       expect(replay12.unlocks.filter(u => u.kind === 'cosmetic')).toEqual([]);
     });
 
-    it('evaluates Starfall Summit & Free Play cosmetic milestones and persists unlocks idempotently', () => {
+    it('evaluates Starfall Summit cosmetic milestones (including former Free Play rewards) and persists unlocks idempotently', () => {
       expect(evaluateSpireWardrobeUnlocks({ clearedAct1Boss: true })).toEqual([
         'cosmetic:star_backpack',
         'eye:target_rings',
+        'eye:googly_wide',
+        'emote:dramatic_oops',
       ]);
       expect(evaluateSpireWardrobeUnlocks({ wonClimb: true })).toEqual(
         expect.arrayContaining(['cosmetic:champion_trophy', 'cosmetic:tiny_top_hat', 'cosmetic:dapper_tuxedo'])
@@ -196,13 +197,10 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       expect(evaluateSpireWardrobeUnlocks({ highestAscensionCleared: 1 })).toEqual(
         expect.arrayContaining(['cosmetic:cyber_visor', 'emote:counter_stance'])
       );
-      expect(evaluateSpireWardrobeUnlocks({ completedDaily: true })).toEqual(['emote:cool_shades_flex']);
-
-      expect(evaluateFreePlayWardrobeUnlocks({ setsMatched: 10 })).toEqual([
-        'eye:googly_wide',
-        'emote:dramatic_oops',
+      expect(evaluateSpireWardrobeUnlocks({ completedDaily: true })).toEqual([
+        'emote:cool_shades_flex',
+        'cosmetic:pixel_shades',
       ]);
-      expect(evaluateFreePlayWardrobeUnlocks({ completedDaily: true })).toEqual(['cosmetic:pixel_shades']);
 
       // WardrobeStorage.unlockAssets returns ONLY newly added items
       expect(WardrobeStorage.isCosmeticUnlocked('royal_crown')).toBe(false);

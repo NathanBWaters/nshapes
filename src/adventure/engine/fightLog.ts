@@ -19,7 +19,7 @@ import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import { growthModifiers } from '../data/weaponGrowth';
 import { ownerOfEvent } from '../data/weaponGuide';
 import type { Draft } from './fight';
-import { activeWeaponEvolutions, getScalingPassive, getSkillNode, getWeaponEvolution, modifiersOf } from './sources';
+import { activeWeaponEvolutions, getWeaponEvolution, modifiersOf } from './sources';
 import { isCardWanted, type BountyState } from './cardPredicates';
 
 const REPLACE_FOLLOW_UP_DMG: ReadonlySet<RunEventType> = new Set([
@@ -105,12 +105,10 @@ export const logCard = (
   };
 };
 
-/** Rule key (`node:<id>#i`, `w<slot>:<id>#i`, `evo:<evoId>#i`, `scaling_passive:<id>#i`, `weapon:<id>`, `passive:<id>`) → display name. */
+/** Rule key (`w<slot>:<id>#i`, `evo:<evoId>#i`, `weapon:<id>`, `passive:<id>`) → display name. */
 const sourceName = (d: RunState, key: string): string => {
   const base = key.split('#')[0];
-  if (base.startsWith('node:')) return getSkillNode(base.slice(5))?.name ?? base;
   if (base.startsWith('evo:')) return getWeaponEvolution(base.slice(4))?.name ?? base;
-  if (base.startsWith('scaling_passive:')) return getScalingPassive(base.slice(16))?.name ?? base;
   if (base.startsWith('passive:')) return PASSIVES[base.slice(8) as PassiveId]?.name ?? base;
   if (base.startsWith('summit:')) {
     const id = base.slice(7);
@@ -184,10 +182,8 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
     const prevMods =
       action.type === 'MATCH'
         ? modifiersOf({
-            skillNodes: prev.skillNodes,
             weapons: prev.weapons,
             weaponEvolutions: prev.weaponEvolutions,
-            scalingPassive: prev.scalingPassive,
             growth: growthModifiers(prev.growth ?? {}),
             boardLength: prev.board.length,
             blankEvolutionRules: prev.blankEvolutionRules,

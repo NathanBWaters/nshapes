@@ -340,8 +340,6 @@ describe('Before-Battle & Post-Battle Chrome Unification', () => {
           onClaimWeapon={jest.fn()}
           onRerollWeapons={jest.fn()}
           onSkipWeapon={jest.fn()}
-          onClaimSkill={jest.fn()}
-          onSkipSkill={jest.fn()}
           onClaimEvolution={evoId => claimRewardEvolution(rewarded, evoId)}
           onSkipEvolution={jest.fn()}
           onContinue={jest.fn()}

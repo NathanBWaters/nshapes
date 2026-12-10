@@ -94,10 +94,8 @@ const HEAVY_LOCK_TRICK_WEAPONS = [
 
 const liveMods = (s: RunState) =>
   modifiersOf({
-    skillNodes: s.skillNodes,
     weapons: s.weapons,
     weaponEvolutions: s.weaponEvolutions,
-    scalingPassive: s.scalingPassive,
     growth: growthModifiers(s.growth ?? {}),
     boardLength: s.board.length,
     blankEvolutionRules: s.blankEvolutionRules,

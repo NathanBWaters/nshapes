@@ -9,9 +9,7 @@
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import {
-  clampSpireRunHearts,
   grantSpireWeapon,
-  hasSpireOneHpLock,
   MAX_SUMMIT_WEAPONS,
   reconcileShopOffersWithRun,
   spireWeaponSellValue,
@@ -165,15 +163,11 @@ export const applyCoopShopGiftWeapon = (
   };
 };
 
-/** Apply a heal gift received from your co-op ally (clamped to maxHearts; Glass Cannon stays locked at 1/1). */
+/** Apply a heal gift received from your co-op ally (clamped to maxHearts). */
 export const applyCoopReceivedHeal = (
   run: SpireRun,
   healAmount: number
 ): { run: SpireRun; gained: number } => {
-  if (hasSpireOneHpLock(run)) {
-    const clamped = clampSpireRunHearts(run);
-    return { run: clamped, gained: 0 };
-  }
   const safeAmt = Math.max(0, Math.floor(healAmount));
   const after = Math.min(run.maxHearts, run.hearts + safeAmt);
   const gained = Math.max(0, after - run.hearts);
@@ -213,17 +207,12 @@ export const applyCoopCampfireHealAlly = (
 ): { run: SpireRun; allyHealAmount: number } | null => {
   if (run.phase !== 'campfire' || !run.campfire || run.campfire.resolved) return null;
   const allyHealAmount = Math.max(2, healAmount ?? run.campfire.healAmount);
-  const oneHpLocked = hasSpireOneHpLock(run);
-  const effectiveMax = oneHpLocked ? 1 : run.maxHearts;
-  const selfAfter = oneHpLocked
-    ? Math.min(1, run.hearts)
-    : Math.min(effectiveMax, run.hearts + 1);
+  const selfAfter = Math.min(run.maxHearts, run.hearts + 1);
   const selfGained = Math.max(0, selfAfter - run.hearts);
   return {
-    run: clampSpireRunHearts({
+    run: {
       ...run,
       hearts: selfAfter,
-      maxHearts: effectiveMax,
       campfire: {
         ...run.campfire,
         resolved: true,
@@ -232,7 +221,7 @@ export const applyCoopCampfireHealAlly = (
             ? `Tended the fire for ${allyName} (+${allyHealAmount} ♥ sent) and warmed up (+1 ♥)!`
             : `Tended the fire for ${allyName} (+${allyHealAmount} ♥ sent)!`,
       },
-    }),
+    },
     allyHealAmount,
   };
 };

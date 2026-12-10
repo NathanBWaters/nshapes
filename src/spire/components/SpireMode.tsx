@@ -58,13 +58,10 @@ import { SUMMIT_MAP_ROWS } from '../engine/mapGen';
 import { useCoopSummit } from '../hooks/useCoopSummit';
 import {
   campfireForge,
-  campfireMeditate,
   campfireRest,
   cancelSpirePreview,
   chooseEventOption,
   claimRewardEvolution,
-  claimRewardPassive,
-  claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
   completeSpireBattle,
@@ -81,7 +78,6 @@ import {
   rerollRewardEvolutions,
   rerollRewardWeapons,
   resolveEventPendingForge,
-  resolveEventPendingSkill,
   resolveEventPendingWeapon,
   retreatSpireBattle,
   selectSpireNode,
@@ -94,8 +90,6 @@ import {
   shopToggleLock,
   skipEventPendingWeapon,
   skipRewardEvolution,
-  skipRewardPassive,
-  skipRewardSkillNode,
   skipRewardWeapon,
   startSpireEncounter,
 } from '../engine/runState';
@@ -549,7 +543,6 @@ const SpireMode: React.FC<Props> = ({
       parries: fightRun.parriesLanded,
       perfectParries: fightRun.perfectParriesLanded,
       ...(summitScaling ? { summitScaling } : {}),
-      scalingPassive: spireRun.scalingPassive ?? null,
       startingHearts: spireRun.hearts,
       baseMaxHearts: spireRun.maxHearts,
       startingHints: spireRun.startingHints,
@@ -1124,13 +1117,9 @@ const SpireMode: React.FC<Props> = ({
               onClaimWeapon={(idx, replaceId) => updateRun(claimRewardWeapon(run, idx, replaceId))}
               onRerollWeapons={() => updateRun(rerollRewardWeapons(run))}
               onSkipWeapon={() => updateRun(skipRewardWeapon(run))}
-              onClaimSkill={id => updateRun(claimRewardSkillNode(run, id))}
-              onSkipSkill={() => updateRun(skipRewardSkillNode(run))}
               onClaimEvolution={evoId => updateRun(claimRewardEvolution(run, evoId))}
               onRerollEvolutions={() => updateRun(rerollRewardEvolutions(run))}
               onSkipEvolution={() => updateRun(skipRewardEvolution(run))}
-              onClaimPassive={passiveId => updateRun(claimRewardPassive(run, passiveId))}
-              onSkipPassive={() => updateRun(skipRewardPassive(run))}
               onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
               onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
               coopReady={coop.rewardReadyBarrier}
@@ -1172,7 +1161,6 @@ const SpireMode: React.FC<Props> = ({
               coopCampfire={coop.campfireConfig}
               onRest={() => updateRun(campfireRest(run))}
               onForge={wId => updateRun(campfireForge(run, wId))}
-              onMeditate={nodeId => updateRun(campfireMeditate(run, nodeId))}
               onReorderWeapon={(from, to) => updateRun(reorderSpireWeapon(run, from, to))}
               onSelectEvolution={(weaponId, evoId) => updateRun(equipSpireWeaponEvolution(run, weaponId, evoId))}
               onLeave={() => {
@@ -1193,7 +1181,6 @@ const SpireMode: React.FC<Props> = ({
               onChoose={optId => updateRun(chooseEventOption(run, optId))}
               onPickWeapon={(idx, replaceId) => updateRun(resolveEventPendingWeapon(run, idx, replaceId))}
               onSkipWeapon={() => updateRun(skipEventPendingWeapon(run))}
-              onPickSkill={id => updateRun(resolveEventPendingSkill(run, id))}
               onPickForge={wId => updateRun(resolveEventPendingForge(run, wId))}
               onLeave={() => {
                 if (coop.isCoopClimbActive) {

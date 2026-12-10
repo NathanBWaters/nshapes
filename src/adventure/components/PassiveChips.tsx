@@ -15,8 +15,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { EASE, MS, SCALE } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { formatMultiplier } from '@/utils/bigNumber';
-import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, getPassive, getScalingPassive } from '../data/passives';
+import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, getPassive } from '../data/passives';
 import { passiveTuningOf } from '../engine/run';
 import { beatPocketForValues, hareMaxHarmonyOf, patientWindowMsForMods } from '../engine/passives';
 import type { PassiveId, RunState } from '../types';
@@ -53,19 +52,13 @@ export const beatPocketWindowOf = (run: RunState): { minMs: number; maxMs: numbe
   beatPocketForValues(
     passiveTuningOf(run, 'beat.minMs') || 2200,
     passiveTuningOf(run, 'beat.maxMs') || 4400,
-    run.attributes.length,
-    run.scalingPassive === 'hare_fermata_overture' ? 0.25 : 0
+    run.attributes.length
   );
 
 /** Monkey (`third_card_crown`) live effective tap weights matching engine `evaluateNewPassivesOnSet`. */
 export const monkeyTapWeightsOf = (run: RunState): { earlyW: number; thirdW: number } => {
   const earlyW = Math.max(0, Math.min(1.5, passiveTuningOf(run, 'monkey.earlyMult') || 0.5));
-  const hasGlassMonkey =
-    passiveTuningOf(run, 'glass.lockOneHp') > 0 && passiveTuningOf(run, 'glass.monkey') > 0;
-  const thirdW = Math.max(
-    1,
-    (passiveTuningOf(run, 'monkey.thirdMult') || 3.0) + (hasGlassMonkey ? 1.5 : 0)
-  );
+  const thirdW = Math.max(1, passiveTuningOf(run, 'monkey.thirdMult') || 3.0);
   return {
     earlyW: Math.round(earlyW * 100) / 100,
     thirdW: Math.round(thirdW * 100) / 100,
@@ -474,20 +467,10 @@ export const PassiveChip: React.FC<{
       break;
     }
     case 'scrappy': {
-      const scrappyOff =
-        run.scalingPassive === 'tabby_cataclysm_purr' &&
-        run.hearts !== null &&
-        run.maxHearts !== null &&
-        run.hearts > run.maxHearts / 2;
-      if (scrappyOff) {
-        label = 'off';
-        lit = false;
-      } else {
-        const missing = run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
-        const total = passiveTuningOf(run, 'scrappy.base') + missing * passiveTuningOf(run, 'scrappy.perHeart');
-        label = `+${total}`;
-        lit = missing > 0;
-      }
+      const missing = run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
+      const total = passiveTuningOf(run, 'scrappy.base') + missing * passiveTuningOf(run, 'scrappy.perHeart');
+      label = `+${total}`;
+      lit = missing > 0;
       break;
     }
     case 'combo': {
@@ -515,14 +498,9 @@ export const PassiveChip: React.FC<{
       break;
     }
     case 'patience': {
-      if (run.scalingPassive === 'penguin_aurora_refraction') {
-        label = 'off';
-        lit = false;
-      } else {
-        const wait = patientWindowMsOf(run) - sinceRealSet;
-        label = wait <= 0 ? 'ready' : `${Math.ceil(wait / 1000)}s`;
-        lit = wait <= 2000;
-      }
+      const wait = patientWindowMsOf(run) - sinceRealSet;
+      label = wait <= 0 ? 'ready' : `${Math.ceil(wait / 1000)}s`;
+      lit = wait <= 2000;
       break;
     }
     case 'deep_freeze': label = run.frozenMs > 0 ? `${Math.ceil(run.frozenMs / 1000)}s` : 'rainbow'; lit = run.frozenMs > 0; break;
@@ -750,66 +728,6 @@ export const PassiveChip: React.FC<{
   );
 };
 
-/** Compact live HUD chip for the fighter's single active late-term Scaling Passive (shows live compounding ×Mult). */
-export const ScalingPassiveChip: React.FC<{
-  run: RunState;
-  collapseIdle?: boolean;
-  guardPress?: boolean;
-  noBottomBleed?: boolean;
-  onPress?: () => void;
-}> = ({ run, collapseIdle = false, guardPress = false, noBottomBleed = false, onPress }) => {
-  const textScale = useTextScale();
-  const def = getScalingPassive(run.scalingPassive);
-  if (!def) return null;
-  const bucket = run.fightScaling?.fightMults?.[`scaling_passive:${def.id}`];
-  const liveMult = bucket?.value ?? run.passive.scalingMult ?? 1;
-  const stacks = run.passive.scalingStacks ?? bucket?.stacks ?? 0;
-  const lit = liveMult > 1.005 || stacks > 0;
-  const compactIdle = collapseIdle && !lit;
-  const label = liveMult > 1.005 ? `${def.shortHudLabel ?? def.name} ${formatMultiplier(liveMult)}` : def.shortHudLabel ?? def.name;
-  const accent = def.accent ?? '#7C3AED';
-
-  return (
-    <TactileStickerChip
-      testID={`run-scaling-passive-${def.id}`}
-      procKey={`sp:${def.id}:${stacks}:${Math.round(liveMult * 100)}`}
-      elevated={lit}
-      goldSheen={lit}
-      peelSign={1}
-      baseOpacity={!lit && !compactIdle ? 0.72 : 1}
-      onPress={onPress}
-      onLongPress={onPress}
-      guardPress={guardPress}
-      hitSlop={hitSlopFor(compactIdle ? 24 : 56, 24, noBottomBleed)}
-      disabled={!onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityState={{ expanded: !compactIdle }}
-      accessibilityLabel={`Passive ${def.name}: ${liveMult > 1.005 ? formatMultiplier(liveMult) : 'ready'}, ${stacks} stacks`}
-      style={[
-        st.stat,
-        lit ? [st.scalingToneLit, { borderColor: accent }] : null,
-        compactIdle && st.passiveIdlePip,
-      ]}
-    >
-      <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
-      <PassiveArtIcon
-        passiveId={def.id}
-        fallbackIcon={def.icon}
-        size={compactIdle ? 15 : 17}
-        color={lit ? accent : INK}
-      />
-      {!compactIdle && (
-        <Text
-          style={[st.statText, { fontSize: scaleText(11, textScale), color: lit ? accent : INK }]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
-      )}
-    </TactileStickerChip>
-  );
-};
-
 const st = StyleSheet.create({
   stat: {
     position: 'relative',
@@ -847,7 +765,6 @@ const st = StyleSheet.create({
   passiveToneSafe: { backgroundColor: '#D6F0E6', borderColor: PAPER.teal, borderBottomColor: PAPER.tealDark },
   passiveToneWarn: { backgroundColor: '#FCE2DF', borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
   passiveToneDanger: { backgroundColor: COLORS.redSurface, borderColor: '#7F1D1D', borderBottomColor: '#5C1111' },
-  scalingToneLit: { backgroundColor: '#FFF8E2' },
   shellVeiledTone: { backgroundColor: '#F5ECFD', borderColor: '#8B4BC9', borderBottomColor: '#6B2FA6' },
   shellChainPlum: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED' },
   shellChainPlumGold: { backgroundColor: '#FEF3C7', borderColor: '#9333EA' },

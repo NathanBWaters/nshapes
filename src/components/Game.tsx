@@ -6,13 +6,10 @@ import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
 import type { AdventureSave } from '@/adventure/types';
 import { loadSpireMeta } from '@/spire/save';
 import {
-  evaluateFreePlayWardrobeUnlocks,
   evaluateSpireWardrobeUnlocks,
   type WardrobeAssetKey,
 } from '@/rig/cosmeticUnlocks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
-import { resetPrismStorage } from '@/prism/save';
-import type { StarterDeckId } from '@/prism/types';
 import type { CharacterName } from '@/types';
 import { band } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
@@ -24,9 +21,7 @@ import {
 } from '@/utils/lazySplit';
 import {
   LazyAdventureMode,
-  LazyFreePlayMode,
   LazyLeaderboardModal,
-  LazyPrismMode,
   LazySettingsSheet,
   LazySharedReplayLandingModal,
   LazySpireMode,
@@ -35,11 +30,6 @@ import {
   preloadDeferredBundle,
 } from '@/utils/lazyRegistry';
 import { MS } from '@/utils/motion';
-import {
-  FreePlayDifficultyStorage,
-  FreePlayRecordsStorage,
-  LabsStorage,
-} from '@/utils/freePlayStorage';
 import Icon from '@/components/Icon';
 import { INK } from '@/adventure/components/ui';
 import { fetchSocialReplay, pairSocialFriend } from '@/social/client';
@@ -66,15 +56,12 @@ export interface ActiveChallengeRival {
 
 interface GameProps {
   autoPlayer?: boolean;
-  /** Enables experimental Labs entries (e.g. Prism Deck on Main Menu) */
-  labsEnabled?: boolean;
-  /** Optional deep-link mode (`?mode=summit|adventure|freeplay|prism&seed=...&daily=YYYY-MM-DD`) */
-  initialMode?: 'prism' | 'summit' | 'adventure' | 'freeplay';
+  /** Optional deep-link mode (`?mode=summit|adventure&seed=...&daily=YYYY-MM-DD`) */
+  initialMode?: 'summit' | 'adventure';
   initialSeed?: string;
   initialNumericSeed?: number;
   initialDaily?: boolean;
   initialDailyDate?: string;
-  initialDeckId?: StarterDeckId;
   initialLevelId?: string;
   initialFighter?: CharacterName;
   initialAscension?: number;
@@ -86,20 +73,16 @@ interface GameProps {
   initialReplayId?: string;
 }
 
-type AppPhase = 'main_menu' | 'adventure' | 'spire' | 'prism' | 'free_play';
+type AppPhase = 'main_menu' | 'adventure' | 'spire';
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 
 const initialPhaseFor = (mode?: GameProps['initialMode']): AppPhase => {
   switch (mode) {
-    case 'prism':
-      return 'prism';
     case 'summit':
       return 'spire';
     case 'adventure':
       return 'adventure';
-    case 'freeplay':
-      return 'free_play';
     default:
       return 'main_menu';
   }
@@ -107,17 +90,14 @@ const initialPhaseFor = (mode?: GameProps['initialMode']): AppPhase => {
 
 /**
  * Lean top-level app router between MainMenu, Adventure Mode, Starfall Summit,
- * Free Play, Labs-gated Prism Deck, and global Social Leaderboards / Spectator Replay.
+ * and global Social Leaderboards / Spectator Replay.
  */
 const Game: React.FC<GameProps> = ({
   autoPlayer = false,
-  labsEnabled = false,
   initialMode,
-  initialSeed,
   initialNumericSeed,
   initialDaily,
   initialDailyDate,
-  initialDeckId,
   initialLevelId,
   initialFighter,
   initialAscension,
@@ -152,16 +132,6 @@ const Game: React.FC<GameProps> = ({
     }
   });
 
-  const [prismLaunchParams, setPrismLaunchParams] = useState<{
-    seed?: string;
-    daily?: boolean;
-    dailyDate?: string;
-    deckId?: StarterDeckId;
-  } | null>(() =>
-    initialMode === 'prism'
-      ? { seed: initialSeed, daily: initialDaily, dailyDate: initialDailyDate, deckId: initialDeckId }
-      : null
-  );
   const [summitLaunchParams, setSummitLaunchParams] = useState<{
     seed?: number;
     daily?: boolean;
@@ -200,14 +170,6 @@ const Game: React.FC<GameProps> = ({
         }
       : null
   );
-  const [freePlayLaunchParams, setFreePlayLaunchParams] = useState<{
-    daily?: boolean;
-    dailyDate?: string;
-  } | null>(() =>
-    initialMode === 'freeplay' && initialDaily
-      ? { daily: true, dailyDate: initialDailyDate }
-      : null
-  );
   const [phase, setPhase] = useState<AppPhase>(() =>
     initialPhaseFor(initialMode ?? (initialCoopCode ? 'summit' : undefined))
   );
@@ -230,7 +192,7 @@ const Game: React.FC<GameProps> = ({
     return () => clearTimeout(t);
   }, [socialToast]);
 
-  // Quietly sync all previously earned wardrobe assets from Adventure, Starfall Summit, and Free Play saves on startup
+  // Quietly sync all previously earned wardrobe assets from Adventure and Starfall Summit saves on startup
   useEffect(() => {
     try {
       const earned: WardrobeAssetKey[] = [];
@@ -245,17 +207,6 @@ const Game: React.FC<GameProps> = ({
           wonClimb: spireMeta.victories > 0,
           highestAscensionCleared: spireMeta.highestAscensionCleared,
           completedDaily: (spireMeta.completedDailyDates?.length ?? 0) > 0,
-        })
-      );
-      const fp = FreePlayRecordsStorage.load();
-      const maxDailySets = Object.values(fp.dailyHistory).reduce(
-        (m, entry) => Math.max(m, entry.bestSets),
-        0
-      );
-      earned.push(
-        ...evaluateFreePlayWardrobeUnlocks({
-          setsMatched: Math.max(fp.zen.totalSets, maxDailySets),
-          completedDaily: Object.keys(fp.dailyHistory).length > 0,
         })
       );
       if (earned.length > 0) {
@@ -511,10 +462,6 @@ const Game: React.FC<GameProps> = ({
   }, [goPhase]);
 
   const handleResetGame = useCallback(() => {
-    resetPrismStorage();
-    FreePlayDifficultyStorage.clear();
-    FreePlayRecordsStorage.clear();
-    LabsStorage.clear();
     setResetRevision(r => r + 1);
   }, []);
 
@@ -536,13 +483,6 @@ const Game: React.FC<GameProps> = ({
               }}
               onSelectSpire={() => {
                 goPhase('spire', 1, () => setSummitLaunchParams(null));
-              }}
-              onSelectPrism={() => {
-                goPhase('prism', 1, () => setPrismLaunchParams(null));
-              }}
-              showPrismLabs={labsEnabled}
-              onSelectFreeplay={() => {
-                goPhase('free_play', 1, () => setFreePlayLaunchParams(null));
               }}
               onSelectOptions={() => {
                 setHasOpenedOptions(true);
@@ -615,37 +555,6 @@ const Game: React.FC<GameProps> = ({
               }
               onWatchReplayId={handleWatchReplayId}
               onChallengeEntry={handleLaunchChallenge}
-            />
-          </LazyScreenBoundary>
-        );
-
-      case 'prism':
-        return (
-          <LazyScreenBoundary>
-            <LazyPrismMode
-              key={`prism-${resetRevision}-${prismLaunchParams?.seed ?? ''}-${prismLaunchParams?.daily ? '1' : '0'}`}
-              onExit={() => {
-                exitToMenu(() => setPrismLaunchParams(null));
-              }}
-              initialSeed={prismLaunchParams?.seed}
-              initialDaily={prismLaunchParams?.daily}
-              initialDailyDate={prismLaunchParams?.dailyDate}
-              initialDeckId={prismLaunchParams?.deckId}
-            />
-          </LazyScreenBoundary>
-        );
-
-      case 'free_play':
-        return (
-          <LazyScreenBoundary>
-            <LazyFreePlayMode
-              key={`freeplay-${resetRevision}-${freePlayLaunchParams?.daily ? freePlayLaunchParams.dailyDate ?? '1' : '0'}`}
-              onExit={() => {
-                exitToMenu(() => setFreePlayLaunchParams(null));
-              }}
-              autoPlayer={autoPlayer}
-              initialSubMode={freePlayLaunchParams?.daily ? 'daily' : undefined}
-              initialDailyDate={freePlayLaunchParams?.dailyDate}
             />
           </LazyScreenBoundary>
         );

@@ -371,14 +371,6 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
         await page.waitForTimeout(150);
       }
       await dismissSpotlightIfOpen(page);
-      if (await page.getByTestId('spire-skill-draft').isVisible().catch(() => false)) {
-        const skillPick = page.getByTestId('spire-skill-pick-0');
-        if (await skillPick.isVisible().catch(() => false)) {
-          await skillPick.click();
-          await page.waitForTimeout(150);
-        }
-      }
-      await dismissSpotlightIfOpen(page);
       if (await page.getByTestId('spire-evo-draft').isVisible().catch(() => false)) {
         const evoPick = page.getByTestId('spire-evo-pick-0');
         if (await evoPick.isVisible().catch(() => false)) {
@@ -397,8 +389,6 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
           } else {
             await page.getByTestId('spire-draft-pick-0').click();
           }
-        } else if (await page.getByTestId('spire-skill-pick-0').isVisible().catch(() => false)) {
-          await page.getByTestId('spire-skill-pick-0').click();
         } else if (await page.getByTestId('spire-evo-pick-0').isVisible().catch(() => false)) {
           await page.getByTestId('spire-evo-pick-0').click();
         }
@@ -1102,14 +1092,6 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       if (await page.getByTestId('spire-weapon-draft').isVisible().catch(() => false)) {
         await page.getByTestId('spire-draft-pick-0').click();
         await page.waitForTimeout(150);
-      }
-      await dismissSpotlight(page);
-      if (await page.getByTestId('spire-skill-draft').isVisible().catch(() => false)) {
-        const skillPick = page.getByTestId('spire-skill-pick-0');
-        if (await skillPick.isVisible().catch(() => false)) {
-          await skillPick.click();
-          await page.waitForTimeout(150);
-        }
       }
       await dismissSpotlight(page);
       await page.getByTestId('spire-reward-continue').click();

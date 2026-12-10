@@ -19,13 +19,11 @@ import { COLORS, PAPER, RADIUS, concentricRadius } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { formatChallengeText, useColorblind } from '@/utils/cardColors';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { formatMultiplier } from '@/utils/bigNumber';
 import { WEB_TEXT_PRETTY } from '@/utils/webStyle';
 import type { AdventureSave, PassiveId, RunState } from '../types';
 import { getFighter } from '../data/fighters';
 import { foeDisplay } from '../data/foes';
-import { describePassive, getPassive, getScalingPassive } from '../data/passives';
-import { isSkillTreeKnown } from '../progress';
+import { describePassive, getPassive } from '../data/passives';
 import { evaluateChallenge, starGoals, type ChallengeProgress } from '../engine/challenges';
 import { passiveTuningOf } from '../engine/run';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
@@ -46,7 +44,6 @@ import { Eyebrow, INK, PopIn, type PopInOrigin, TONE } from './ui';
 export type HudInspectTarget =
   | { kind: 'foe' }
   | { kind: 'passive'; id: PassiveId }
-  | { kind: 'scalingPassive' }
   | { kind: 'challenge' }
   | { kind: 'evolutions' }
   | { kind: 'score' }
@@ -72,7 +69,6 @@ const inspectorOriginForTarget = (target: HudInspectTarget): PopInOrigin => {
     case 'foe':
       return 'top-right';
     case 'passive':
-    case 'scalingPassive':
     case 'buff':
       return 'top-left';
     case 'challenge':
@@ -123,12 +119,6 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
   const isSpire = run.level.id.startsWith('spire-');
   const foeInfo = foeDisplay(run.level.foes[run.wave] ?? run.level.foes[0]);
   const hazards = run.level.rules.hazards;
-  const earlyPreSkillTreeLevel = ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6'].includes(run.level.id);
-  const skillTreeUnlocked = isSpire
-    || run.skillNodes.length > 0
-    || (save
-      ? isSkillTreeKnown(save)
-      : !earlyPreSkillTreeLevel);
   const hasEvoUnlocked =
     isSpire ||
     (run.unlockedWeaponEvolutions?.length ?? 0) > 0 ||
@@ -179,25 +169,17 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
         );
       }
 
-      case 'passive':
-      case 'scalingPassive': {
+      case 'passive': {
         const fighter = getFighter(run.fighter);
-        const focusedId = target.kind === 'passive' ? target.id : null;
-        const ordered = focusedId
-          ? [focusedId, ...fighter.passives.filter(p => p !== focusedId)]
-          : [...fighter.passives];
+        const focusedId = target.id;
+        const ordered = [focusedId, ...fighter.passives.filter(p => p !== focusedId)];
         const singlePassive = ordered.length === 1;
-        const stance = getScalingPassive(run.scalingPassive);
-        const stanceBucket = stance ? run.fightScaling?.fightMults?.[`scaling_passive:${stance.id}`] : undefined;
-        const stanceMult = stanceBucket?.value ?? run.passive.scalingMult ?? 1;
-        const stanceStacks = run.passive.scalingStacks ?? stanceBucket?.stacks ?? 0;
-        const stanceFocused = target.kind === 'scalingPassive';
         return (
           <>
             <View style={st.headerRow}>
               <FighterAvatar character={run.fighter} size={44} mood="idle" animate={allowPortraitMotion} quiet={reducedMotion} framed />
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <Eyebrow text={stance || !singlePassive ? 'Fighter Passives' : 'Fighter Passive'} />
+                <Eyebrow text={!singlePassive ? 'Fighter Passives' : 'Fighter Passive'} />
                 <Text style={titleStyle}>{run.fighter}</Text>
               </View>
             </View>
@@ -219,33 +201,8 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                 </View>
               );
             })}
-            {stance && (
-              <View
-                testID={`inspector-scaling-passive-${stance.id}`}
-                style={[
-                  st.passiveCard,
-                  stanceFocused ? st.passiveFocus : st.scalingCard,
-                  { borderColor: stance.accent ?? '#7C3AED' },
-                ]}
-              >
-                <View style={st.rowCenter}>
-                  <Icon name={stance.icon} size={18} color={stance.accent ?? '#7C3AED'} />
-                  <Text style={[st.cardTitle, { fontSize: scaleText(14, textScale) }]}>{stance.name}</Text>
-                  <Text style={[st.tag, { color: stance.accent ?? '#5B21B6', opacity: 1 }]}>
-                    {stanceMult > 1.005
-                      ? `${formatMultiplier(stanceMult)} · ${stanceStacks}×`
-                      : 'PASSIVE'}
-                  </Text>
-                </View>
-                <Text style={cardTextStyle}>{stance.tagline}</Text>
-              </View>
-            )}
             <Text style={noteStyle}>
-              {isSpire
-                ? `Draft Skill rewards or visit Campfires during your climb to strengthen ${singlePassive ? 'this passive' : 'these passives'}.`
-                : skillTreeUnlocked
-                  ? `Spend stars in ${run.fighter}'s Skill Tree at Camp anytime between fights (refunds are free).`
-                  : `${run.fighter}'s passive is active automatically throughout every battle!`}
+              {`${run.fighter}'s ${singlePassive ? 'ability is' : 'abilities are'} active automatically throughout every battle!`}
             </Text>
           </>
         );
@@ -740,7 +697,6 @@ const st = StyleSheet.create({
   tag: { fontSize: 11, fontWeight: '900', letterSpacing: 0.8, color: INK, opacity: 0.65 },
   passiveCard: { gap: 4, backgroundColor: COLORS.paperBeige, borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.spentEdge, padding: 10 },
   passiveFocus: { gap: 4, backgroundColor: '#FFFBEB', borderRadius: INNER_CARD_RADIUS, borderWidth: 2, borderColor: INK, padding: 10 },
-  scalingCard: { backgroundColor: '#FAF5FF', borderWidth: 1.5 },
   evoAlmostCard: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
   evoStatusTag: {
     fontSize: 11,

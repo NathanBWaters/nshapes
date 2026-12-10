@@ -99,8 +99,8 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     options: [
       {
         id: 'study',
-        label: 'Learn from Your Reflection',
-        detail: 'Pay 35¢ → Draft 1 of 3 real Fighter Skill Tree nodes.',
+        label: 'Draft from Your Reflection',
+        detail: 'Pay 35¢ → Draft 1 of 3 Level 2 Synergy Weapons.',
         minCoins: 35,
         tone: 'bold',
       },
@@ -208,8 +208,8 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     options: [
       {
         id: 'technique',
-        label: 'Master a Forbidden Technique',
-        detail: 'Draft 1 of 3 Fighter Skill Tree nodes for free!',
+        label: 'Study Weapon Tomes',
+        detail: 'Upgrade a chosen weapon +1 Level & gain +1 opening Board-Slot Power.',
         tone: 'bold',
       },
       {
@@ -348,8 +348,8 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     options: [
       {
         id: 'train',
-        label: 'Train with the Echo',
-        detail: 'Draft 1 of 3 Fighter Skill Tree nodes for free!',
+        label: 'Follow the Echo',
+        detail: 'Draft 1 of 3 Synergy Weapons for free!',
         tone: 'bold',
       },
       {

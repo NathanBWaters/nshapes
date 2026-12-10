@@ -70,7 +70,6 @@ import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
 import { summarize, type BattleRecord } from '../history';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { FIGHTERS } from '../data/fighters';
-import { ACTIVE_TREE_CAP } from '../data/skillTrees';
 import { readyMapKeys } from '../data/mapKeys';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_MULTIPLIERS, formatStat, weaponStatLines } from '../data/weaponStats';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
@@ -79,8 +78,6 @@ import { WEAPON_ROLES, weaponRole } from '../data/weaponRoles';
 import { unlockHint } from '../data/rewards';
 import { CageBarsSvg, CagePadlockSvg } from './RescueArt';
 import {
-  availableStars,
-  fighterStarsSpent,
   buyTuning,
   buyUpgrade,
   canBuyUpgrade,
@@ -91,14 +88,13 @@ import {
   equippedCharms,
   equippedEvolutionOf,
   getUnlockedUpgrades,
-  hasUnspentStars,
-  isSkillTreeKnown,
   refundAllCamp,
   refundTuning,
   refundUpgrade,
   refundableCoins,
   swapCharm,
   toggleCharm,
+  totalStars,
   unlockedEvolutionsForWeapon,
   upgradeCost,
   upgradeSpentCoins,
@@ -133,12 +129,10 @@ import {
   expandFilterGroups,
 } from '../ui/synergyMeta';
 import {
-  activeScalingPassiveFor,
   beltSynergyAttrSetWithOrder,
   summarizeBeltSynergiesWithOrder,
 } from '../loadout';
 import { buildBeltSlotDescriptors, type BeltSlotDescriptor } from '../ui/evolutionViewModel';
-import SkillTree, { StarPool } from './SkillTree';
 import BattleHistory from './BattleHistory';
 import { FocusedWeaponBar } from './armory/FocusedWeaponBar';
 import { SynergyFilterBar } from './armory/SynergyFilterBar';
@@ -281,7 +275,6 @@ const Camp: React.FC<Props> = ({
   const [lockedSlotTip, setLockedSlotTip] = useState<BeltSlotDescriptor | null>(null);
   /** Global SettingsSheet (Music, SFX, Haptics, visuals, Text Size, keys, backup…) */
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [treeFighter, setTreeFighter] = useState<CharacterName | null>(null);
   const [reactions, setReactions] = useState<Partial<Record<CharacterName, FighterReactionEvent>>>({});
   const [slotsFullNote, setSlotsFullNote] = useState<'charms' | null>(null);
   const [slotsFullSeq, setSlotsFullSeq] = useState(0);
@@ -317,10 +310,9 @@ const Camp: React.FC<Props> = ({
   const focusedWeaponHasUnlockedEvo = Boolean(
     armoryFocus && hasAnyUnlockedEvo && unlockedEvolutionsForWeapon(save, armoryFocus).length > 0
   );
-  const skillTreeKnown = isSkillTreeKnown(save);
 
   useEffect(() => {
-    if (!triggerTour || treeFighter) return;
+    if (!triggerTour) return;
     const t = setTimeout(() => {
       if (spotlightActiveRef.current) return;
       if (tab === null) {
@@ -344,7 +336,6 @@ const Camp: React.FC<Props> = ({
   }, [
     triggerTour,
     tab,
-    treeFighter,
     save.selectedFighter,
     save.armory.length,
     save.workshopUnlocked,
@@ -435,7 +426,6 @@ const Camp: React.FC<Props> = ({
   // Instant tab switching (zero exit-before-mount dead-air delay so Camp taps respond on frame 1!)
   const open = (next: CampTab | null) => {
     setTab(next);
-    setTreeFighter(null);
     setSlotsFullNote(null);
     setSelectedSlot(null);
     setLockedSlotTip(null);
@@ -444,14 +434,6 @@ const Camp: React.FC<Props> = ({
       setSortAnchorCharms(equippedCharms(save));
       lastArmoryTapRef.current = null;
     }
-  };
-
-  const openSkillTree = (name: CharacterName) => {
-    setTreeFighter(name);
-  };
-
-  const closeSkillTree = () => {
-    setTreeFighter(null);
   };
 
   const fireFighterReaction = (name: CharacterName, type: FighterReactionType) => {
@@ -835,20 +817,9 @@ const Camp: React.FC<Props> = ({
   const statusOf = (id: CampTab): SectionStatus => {
     switch (id) {
       case 'fighters': {
-        if (!skillTreeKnown) {
-          return {
-            sub: `${save.selectedFighter} · ${save.unlockedFighters.length}/${FIGHTERS.length} friends rescued`,
-            badge: false,
-          };
-        }
-        const unspentSel = availableStars(save, save.selectedFighter);
-        const spentSel = fighterStarsSpent(save, save.selectedFighter);
-        const canSpendSel = unspentSel > 0 && spentSel < ACTIVE_TREE_CAP;
         return {
-          sub: canSpendSel
-            ? `${unspentSel}★ to spend`
-            : `${save.selectedFighter} · ${spentSel}★`,
-          badge: hasUnspentStars(save),
+          sub: `${save.selectedFighter} · ${save.unlockedFighters.length}/${FIGHTERS.length} friends rescued`,
+          badge: false,
         };
       }
       case 'armory':
@@ -911,7 +882,7 @@ const Camp: React.FC<Props> = ({
 
   const section = SECTIONS.find(x => x.id === tab);
   const practiceUnlocked = (save.stars['1-4'] ?? 0) >= 1 || save.seenMechanics.includes('practice');
-  const showTestLoadoutBtn = Boolean(onTestLoadout) && practiceUnlocked && !treeFighter && (tab === null || LOADOUT_TABS.has(tab));
+  const showTestLoadoutBtn = Boolean(onTestLoadout) && practiceUnlocked && (tab === null || LOADOUT_TABS.has(tab));
   const sectionRows = SECTIONS.map(x => ({ ...x, status: statusOf(x.id) }));
   const activeTourId =
     tab === 'armory'
@@ -921,11 +892,7 @@ const Camp: React.FC<Props> = ({
         : tab === null
           ? 'adv_camp_hub'
           : null;
-  const showTourHelpBtn = Boolean(
-    activeTourId &&
-      !treeFighter &&
-      !spotlightsDisabled
-  );
+  const showTourHelpBtn = Boolean(activeTourId && !spotlightsDisabled);
   const wornCosmeticsCount = countEquippedCosmetics(getLoadout(save.selectedFighter));
   const campSectionTabs: ManilaTabItem[] = sectionRows.map(s => ({
     key: s.id,
@@ -941,42 +908,7 @@ const Camp: React.FC<Props> = ({
       <PaperTextureLayer tone="walnut" opacity={0.8} />
       <View pointerEvents="none" style={st.walnutOuterStitch} />
       <View style={{ flex: 1 }}>
-        {tab === 'fighters' && treeFighter ? (
-          <View style={st.topCream}>
-            <PaperTextureLayer tone="cream" opacity={0.55} />
-            <View pointerEvents="none" style={st.topCreamStitch} />
-            <TouchableOpacity
-              testID="skill-tree-back"
-              onPress={() => { sfx('back'); closeSkillTree(); }}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              style={st.back}
-              accessibilityLabel="Back to fighters"
-            >
-              <View pointerEvents="none" style={st.backStitch} />
-              <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
-            </TouchableOpacity>
-            <FighterAvatar character={treeFighter} size={32} mood="anticipation" framed animate={false} lightweight />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={st.treeHeadName} numberOfLines={1}>{treeFighter}</Text>
-              <Text style={st.treeHeadSub} numberOfLines={1}>
-                {fighterStarsSpent(save, treeFighter)}/{ACTIVE_TREE_CAP}★ spent
-              </Text>
-            </View>
-            {!spotlightsDisabled && (
-              <SpotlightHelpButton
-                tourId="adv_skill_tree_walkthrough"
-                compact
-                testID="skill-tree-help-btn"
-              />
-            )}
-            <SpotlightTarget id="skill:stars">
-              <View testID="camp-stars">
-                <StarPool save={save} fighter={treeFighter} testID="skill-tree-stars" />
-              </View>
-            </SpotlightTarget>
-          </View>
-        ) : (
-          <View style={st.topWalnutChrome}>
+        <View style={st.topWalnutChrome}>
             <NineSlicePlate
               source={NB3_HUB_ASSETS.workbenchHeader}
               slice={NB3_HUB_SLICES.workbenchHeader.slice}
@@ -1033,7 +965,10 @@ const Camp: React.FC<Props> = ({
                 </TouchableOpacity>
               )}
               {tab === 'fighters' || !save.coinsUnlocked ? (
-                <StarPool save={save} testID="camp-stars" />
+                <View testID="camp-stars" style={st.starPill}>
+                  <CraftIcon name="star" size={14} />
+                  <Text style={st.starPillText}>{totalStars(save)}★</Text>
+                </View>
               ) : (
                 <SpotlightTarget id="workshop:coins" enabled={tab === 'workshop'}>
                   <CoinPill coins={save.coins} compact />
@@ -1067,7 +1002,6 @@ const Camp: React.FC<Props> = ({
               </View>
             )}
           </View>
-        )}
 
         {totalRefundable > 0 && tab === 'workshop' && save.workshopUnlocked && (
           <View style={st.refundBannerWrap}>
@@ -1208,18 +1142,7 @@ const Camp: React.FC<Props> = ({
 
         {tab === 'history' && <BattleHistory history={history} save={save} onRateBattle={onRateBattle} />}
 
-        {tab === 'fighters' && treeFighter && (
-          <SkillTree
-            save={save}
-            fighter={treeFighter}
-            onChange={onChange}
-            onBack={closeSkillTree}
-            scrollRef={campScrollRef}
-            hideHeader
-          />
-        )}
-
-        {tab === 'fighters' && !treeFighter && (
+        {tab === 'fighters' && (
           <>
             {readyMapKeys(save).length > 0 && (
               <TactileSpringPressable
@@ -1252,9 +1175,6 @@ const Camp: React.FC<Props> = ({
             {FIGHTERS.slice(0, fightersMountCount).map((f, fIdx) => {
               const unlocked = save.unlockedFighters.includes(f.name);
               const selected = save.selectedFighter === f.name;
-              const spent = fighterStarsSpent(save, f.name);
-              const unspent = availableStars(save, f.name);
-              const canSpendStars = skillTreeKnown && unlocked && unspent > 0 && spent < ACTIVE_TREE_CAP;
               const isReacting = Boolean(reactions[f.name]);
               const isAvatarLive = selected || isReacting;
               const dossierBody = (
@@ -1404,42 +1324,15 @@ const Camp: React.FC<Props> = ({
                           <View style={st.dossierDivider} />
                           <FighterPassivesList
                             fighter={f.name}
-                            scalingPassive={activeScalingPassiveFor(save, f.name)}
                             itemTestIdPrefix="camp-passive"
                             frameless
                           />
                           <View style={st.fighterActionRow}>
-                            <View style={{ flex: 1, minWidth: 0 }}>
-                              <StitchedButton
-                                testID={`camp-open-tree-${f.name}`}
-                                variant={canSpendStars ? 'gold' : !skillTreeKnown ? 'cream' : 'gold'}
-                                size="md"
-                                fullWidth
-                                onPress={() => { sfx('confirm'); fireFighterReaction(f.name, 'powerup'); openSkillTree(f.name); }}
-                                accessibilityLabel={
-                                  canSpendStars
-                                    ? `Open ${f.name} Skill Tree — ${unspent} unspent stars available`
-                                    : `Open ${f.name} Skill Tree`
-                                }
-                              >
-                                <View style={st.treeBtnInner}>
-                                  <CraftIcon name="star" size={17} />
-                                  <Text style={st.treeBtnText} numberOfLines={1}>Skill Tree</Text>
-                                  <View style={{ flex: 1 }} />
-                                  {canSpendStars ? (
-                                    <View style={st.treeBtnBadge} testID={`camp-tree-badge-${f.name}`}>
-                                      <Text style={st.treeBtnBadgeText}>+{unspent}★</Text>
-                                    </View>
-                                  ) : skillTreeKnown ? (
-                                    <Text style={st.treeBtnSpent}>{spent}★</Text>
-                                  ) : null}
-                                </View>
-                              </StitchedButton>
-                            </View>
                             <StitchedButton
                               testID={`camp-style-${f.name}`}
                               variant="cream"
                               size="md"
+                              fullWidth
                               onPress={() => { sfx('click'); openStyleStore(f.name); }}
                               accessibilityLabel={`Open Style Store for ${f.name}`}
                             >
@@ -2769,29 +2662,24 @@ const st = StyleSheet.create({
     paddingHorizontal: 2,
     paddingBottom: 2,
   },
-  topCream: {
-    position: 'relative',
+  starPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    minHeight: 54,
+    gap: 4,
     backgroundColor: PAPER.cream,
-    borderBottomWidth: 2,
-    borderBottomColor: PAPER.kraftRim,
-    overflow: 'hidden',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     ...PAPER_SHADOW.sm,
   },
-  topCreamStitch: {
-    position: 'absolute',
-    left: 8,
-    right: 8,
-    bottom: 3,
-    height: 0,
-    borderTopWidth: 1.15,
-    borderStyle: 'dashed',
-    borderColor: PAPER.stitchDark,
+  starPillText: {
+    fontFamily: MONO_FONT,
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: INK,
+    fontVariant: ['tabular-nums'],
   },
   top: {
     flexDirection: 'row',
@@ -2869,8 +2757,6 @@ const st = StyleSheet.create({
     letterSpacing: 0.8,
     color: PAPER.ink,
   },
-  treeHeadName: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 15.5, color: INK, flexShrink: 1 },
-  treeHeadSub: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, fontVariant: ['tabular-nums'], flexShrink: 1 },
   testLoadoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3113,11 +2999,6 @@ const st = StyleSheet.create({
   fighterBlurb: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16 },
   usingTag: { backgroundColor: PAPER.teal, borderRadius: 7, borderWidth: 1.25, borderColor: PAPER.tealDark, paddingHorizontal: 8, paddingVertical: 3 },
   usingText: { fontFamily: DISPLAY_FONT, color: '#FFFFFF', fontWeight: '900', fontSize: 10.5, letterSpacing: 0.8 },
-  treeBtnInner: { flexDirection: 'row', alignItems: 'center', gap: 7, width: '100%' },
-  treeBtnText: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 13.5, color: INK, flexShrink: 1 },
-  treeBtnSpent: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '800', color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
-  treeBtnBadge: { backgroundColor: PAPER.crimson, borderRadius: 999, borderWidth: 1, borderColor: PAPER.crimsonDark, paddingHorizontal: 8, paddingVertical: 2 },
-  treeBtnBadgeText: { fontFamily: MONO_FONT, color: '#FFFFFF', fontWeight: '900', fontSize: 11, fontVariant: ['tabular-nums'] },
   fighterActionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
   maxedBadge: {
     backgroundColor: '#E1F3EE',

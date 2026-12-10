@@ -4,19 +4,14 @@ import * as path from 'path';
 import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import MainMenu from '@/components/MainMenu';
-import DifficultySelection from '@/components/DifficultySelection';
-import FreePlayMode from '@/components/FreePlayMode';
-import PrismSetup from '@/prism/components/PrismSetup';
 import FieldGuide from '@/adventure/components/FieldGuide';
 import AdventureMode from '@/adventure/AdventureMode';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { LEVELS, PRACTICE_LEVELS, getLevel } from '@/adventure/data/levels';
 import { applyLevelResult, createNewSave } from '@/adventure/progress';
 import { writeAdventureSave } from '@/adventure/save';
-import { createInitialPrismMeta } from '@/prism/save';
 import { createInitialSpireMeta, resetSpireStorage, writeSpireMeta, writeSpireRun } from '@/spire/save';
 import { createSpireRun } from '@/spire/engine/runState';
-import { FreePlayDifficultyStorage, LabsStorage } from '@/utils/freePlayStorage';
 import { storage } from '@/utils/storage';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -100,60 +95,15 @@ const wrap = (ui: React.ReactElement) => (
   <SafeAreaProvider initialMetrics={SAFE_METRICS}>{ui}</SafeAreaProvider>
 );
 
-describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
+describe('Wave 1 Classic Purge & Mode Gating', () => {
   beforeEach(() => {
     storage.clearAll();
     resetSpireStorage();
-    FreePlayDifficultyStorage.clear();
-    LabsStorage.clear();
     writeAdventureSave(createNewSave());
   });
 
   afterEach(() => {
     jest.useRealTimers();
-  });
-
-  describe('[OB-03] Free Play 1-tap launch & persisted difficulty', () => {
-    it('defaults newcomers to easy (2 traits) and switches default to medium once 1-5 is cleared', () => {
-      expect(FreePlayDifficultyStorage.get()).toBeNull();
-      expect(FreePlayDifficultyStorage.getDefault({})).toBe('easy');
-      expect(FreePlayDifficultyStorage.getDefault({ '1-1': 3, '1-4': 3 })).toBe('easy');
-      expect(FreePlayDifficultyStorage.getDefault({ '1-5': 1 })).toBe('medium');
-
-      FreePlayDifficultyStorage.set('hard');
-      expect(FreePlayDifficultyStorage.get()).toBe('hard');
-      expect(FreePlayDifficultyStorage.getDefault({})).toBe('hard');
-    });
-
-    it('launches immediately on 1 tap, remembers LAST PLAYED, shows rule reminder & back arrow', () => {
-      const onStart = jest.fn();
-      const first = render(wrap(<DifficultySelection onStart={onStart} onExitGame={() => {}} />));
-      expect(first.getByTestId('freeplay-badge-easy')).toHaveTextContent('RECOMMENDED');
-      expect(first.getByTestId('freeplay-rule-reminder')).toHaveTextContent(
-        'Match 3 cards: each trait must be ALL THE SAME or ALL DIFFERENT — never 2 alike and 1 odd! Relaxed boards have no clock and no hearts.'
-      );
-      expect(first.getAllByLabelText('icon-ui/back-arrow').length).toBeGreaterThanOrEqual(1);
-      expect(first.queryByText('Start Free Play')).toBeNull();
-
-      fireEvent.press(first.getByTestId('freeplay-difficulty-hard'));
-      expect(onStart).toHaveBeenCalledTimes(1);
-      expect(onStart).toHaveBeenCalledWith('hard');
-      expect(FreePlayDifficultyStorage.get()).toBe('hard');
-      first.unmount();
-
-      const second = render(wrap(<DifficultySelection onStart={onStart} onExitGame={() => {}} />));
-      expect(second.getByTestId('freeplay-badge-hard')).toHaveTextContent('LAST PLAYED');
-    });
-
-    it('FreePlayMode enters live board in 1 tap from DifficultySelection and exits cleanly', () => {
-      const onExit = jest.fn();
-      const view = render(wrap(<FreePlayMode onExit={onExit} />));
-      expect(view.getByTestId('difficulty-selection')).toBeTruthy();
-      fireEvent.press(view.getByTestId('freeplay-difficulty-easy'));
-      expect(view.getByTestId('free-play-screen')).toBeTruthy();
-      fireEvent.press(view.getByTestId('freeplay-menu-btn'));
-      expect(onExit).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe('[TP-01] Starfall Summit immediate availability & brand-new Start Here callout', () => {
@@ -165,7 +115,6 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
           <MainMenu
             onSelectAdventure={onSelectAdventure}
             onSelectSpire={onSelectSpire}
-            onSelectFreeplay={() => {}}
             onSelectOptions={() => {}}
           />
         )
@@ -193,7 +142,6 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
           <MainMenu
             onSelectAdventure={onSelectAdventure}
             onSelectSpire={onSelectSpire}
-            onSelectFreeplay={() => {}}
             onSelectOptions={() => {}}
           />
         )
@@ -210,7 +158,6 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
           <MainMenu
             onSelectAdventure={onSelectAdventure}
             onSelectSpire={onSelectSpire}
-            onSelectFreeplay={() => {}}
             onSelectOptions={() => {}}
           />
         )
@@ -227,7 +174,6 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
           <MainMenu
             onSelectAdventure={onSelectAdventure}
             onSelectSpire={onSelectSpire}
-            onSelectFreeplay={() => {}}
             onSelectOptions={() => {}}
           />
         )
@@ -235,21 +181,6 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
       expect(activeRunMenu.queryByTestId('menu-start-here')).toBeNull();
       expect(activeRunMenu.getByTestId('menu-spire').props.accessibilityState?.disabled).toBe(false);
       activeRunMenu.unmount();
-
-      // Playing Free Play also hides the brand-new "Start here" callout
-      resetSpireStorage();
-      FreePlayDifficultyStorage.set('easy');
-      const playedFreePlay = render(
-        wrap(
-          <MainMenu
-            onSelectAdventure={onSelectAdventure}
-            onSelectSpire={onSelectSpire}
-            onSelectFreeplay={() => {}}
-            onSelectOptions={() => {}}
-          />
-        )
-      );
-      expect(playedFreePlay.queryByTestId('menu-start-here')).toBeNull();
     });
 
     it('does not emit a summit unlock on 1-10 clear', () => {
@@ -259,99 +190,21 @@ describe('Wave 1 Classic Purge, Mode Gating & Free Play 1-Tap Launch', () => {
     });
   });
 
-  describe('[TP-02] Prism Deck Labs gating & __DEV__ gate on Lab: Unlock All', () => {
-    it('hides Prism Deck off default Day-1 MainMenu and reveals it only when Labs is enabled', () => {
-      const def = render(
-        wrap(
-          <MainMenu
-            onSelectAdventure={() => {}}
-            onSelectSpire={() => {}}
-            onSelectPrism={() => {}}
-            onSelectFreeplay={() => {}}
-            onSelectOptions={() => {}}
-          />
-        )
-      );
-      expect(def.queryByTestId('menu-prism')).toBeNull();
-      def.unmount();
-
-      const withProp = render(
-        wrap(
-          <MainMenu
-            onSelectAdventure={() => {}}
-            onSelectSpire={() => {}}
-            onSelectPrism={() => {}}
-            showPrismLabs
-            onSelectFreeplay={() => {}}
-            onSelectOptions={() => {}}
-          />
-        )
-      );
-      expect(withProp.getByTestId('menu-prism')).toBeTruthy();
-      withProp.unmount();
-
-      LabsStorage.set(true);
-      const withStorage = render(
-        wrap(
-          <MainMenu
-            onSelectAdventure={() => {}}
-            onSelectSpire={() => {}}
-            onSelectPrism={() => {}}
-            onSelectFreeplay={() => {}}
-            onSelectOptions={() => {}}
-          />
-        )
-      );
-      expect(withStorage.getByTestId('menu-prism')).toBeTruthy();
-    });
-
-    it('gates Lab: Unlock All strictly behind __DEV__ in PrismSetup', () => {
-      const g = globalThis as unknown as { __DEV__: boolean };
-      const origDev = g.__DEV__;
-      const baseProps = {
-        meta: createInitialPrismMeta(),
-        activeRun: null,
-        onStartStandard: () => {},
-        onStartDaily: () => {},
-        onResumeRun: () => {},
-        onAbandonRun: () => {},
-        onOpenTutorial: () => {},
-        onBackupRestored: () => {},
-        onExit: () => {},
-      };
-
-      try {
-        g.__DEV__ = false;
-        const prodView = render(wrap(<PrismSetup {...baseProps} />));
-        expect(prodView.queryByTestId('prism-unlock-all')).toBeNull();
-        expect(prodView.getByTestId('prism-deck-alchemist_grimoire').props.accessibilityState?.disabled).toBe(true);
-        prodView.unmount();
-
-        g.__DEV__ = true;
-        const devView = render(wrap(<PrismSetup {...baseProps} />));
-        expect(devView.getByTestId('prism-unlock-all')).toBeTruthy();
-        fireEvent.press(devView.getByTestId('prism-unlock-all'));
-        expect(devView.getByTestId('prism-deck-alchemist_grimoire').props.accessibilityState?.disabled).toBe(false);
-      } finally {
-        g.__DEV__ = origDev;
-      }
-    });
-  });
-
   describe('[TP-04] & [TP-05] Classic UI purge, Replay 1-1 Walkthrough & content preservation', () => {
-    it('never renders legacy Classic Tutorial or Resume Game buttons on MainMenu', () => {
+    it('never renders legacy Classic Tutorial, Resume Game, Prism Deck, or Free Play buttons on MainMenu', () => {
       const menu = render(
         wrap(
           <MainMenu
             onSelectAdventure={() => {}}
             onSelectSpire={() => {}}
-            onSelectFreeplay={() => {}}
             onSelectOptions={() => {}}
           />
         )
       );
       expect(menu.queryByTestId('menu-tutorial')).toBeNull();
       expect(menu.queryByTestId('menu-resume')).toBeNull();
+      expect(menu.queryByTestId('menu-prism')).toBeNull();
+      expect(menu.queryByTestId('menu-freeplay')).toBeNull();
       expect(menu.getByTestId('menu-options')).toBeTruthy();
     });
 

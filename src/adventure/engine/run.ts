@@ -33,7 +33,6 @@ import type {
   RunEventType,
   RunReliefOptions,
   RunState,
-  ScalingPassiveId,
   SetFollowUpItem,
   SummitRunScaling,
   SynergyAttrId,
@@ -83,10 +82,10 @@ import {
   addCoins, addConnection, addGraces, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
   chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, dealDamage, destroyCards, drawCard, emit,
   empowerBoard, enqueue, ensureBoardHasSet, ensureSlotBonus, ensureSlotBonusBySource, finish, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
-  igniteCardSlots, isCardEmber, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyBridgeTriggered, notifyEvoEvent, notifyScalingPassiveEvent,
+  igniteCardSlots, isCardEmber, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyBridgeTriggered, notifyEvoEvent,
   passiveTuningOf, pruneSimplifiedAttributes, recordDestroyedLink, recycle, refill, reflashVeiledShells, refreshSources, removeBoardSlots, returnToDeck, rollBridges, setSynergy,
   syncEnemyCounters, syncLiveSynergy, syncTraps, toDeckCard, totalShields, touchable, updateCards,
-  MAX_BOARD, MAX_BURNS_PER_ACTION, type AutoSetOptions, type Draft, type FightHooks, type ScalingPassiveEventType, type SetDamageFold, TIME_HEADROOM,
+  MAX_BOARD, MAX_BURNS_PER_ACTION, type AutoSetOptions, type Draft, type FightHooks, type SetDamageFold, TIME_HEADROOM,
   CLOCK_SLOW_CAP_PCT,
 } from './fight';
 import {
@@ -100,8 +99,6 @@ import {
 } from './cardPredicates';
 import {
   effectiveWeaponIdAt,
-  getScalingPassive,
-  getSkillNode,
   getWeaponEvolution,
   liveSources,
 } from './sources';
@@ -139,9 +136,8 @@ import {
   tickDimension,
 } from './dimensions';
 import { initialSurge, setSurgeActive, surgeFlatBonus, surgeMultiplier, tickSurge } from './surge';
-import * as passivesEngine from './passives';
 import {
-  advanceCombo, afterSetPassives, consumeHotStreak, decayCombo, enforceOneHpLock, evaluateNewPassivesOnSet, initPassives,
+  advanceCombo, afterSetPassives, consumeHotStreak, decayCombo, evaluateNewPassivesOnSet, initPassives,
   onBoardReadyPassives, onFoeOrStageEndPassives, onMistakePassives, onRefillPassives, onWaveStartPassives,
   passiveSetDamageBreakdown, patientWindowMs, peekVeiledShell, restingPassiveState, tickPassives,
 } from './passives';
@@ -702,17 +698,9 @@ const applyMatch = (
   const flatItems: FightLogMathItem[] = [];
 
   const describeSource = (key: string): { label: string; sourceRef?: string; defaultNote?: string } => {
-    if (key.startsWith('node:')) {
-      const id = key.slice(5);
-      return { label: getSkillNode(id)?.name ?? id, sourceRef: key, defaultNote: 'skill node' };
-    }
     if (key.startsWith('evo:')) {
       const id = key.slice(4);
       return { label: getWeaponEvolution(id)?.name ?? id, sourceRef: key, defaultNote: 'active Evolution' };
-    }
-    if (key.startsWith('scaling_passive:')) {
-      const id = key.slice(16);
-      return { label: getScalingPassive(id)?.name ?? id, sourceRef: key, defaultNote: 'Scaling Passive' };
     }
     if (key.startsWith('passive:')) {
       const id = key.slice(8) as PassiveId;
@@ -871,10 +859,8 @@ const applyMatch = (
   }
 
   const sources = liveSources({
-    skillNodes: d.skillNodes,
     weapons: d.weapons,
     weaponEvolutions: d.weaponEvolutions,
-    scalingPassive: d.scalingPassive,
     growth: growthModifiers(d.growth ?? {}),
     boardLength: d.board.length,
     weaponBuilds: d.weaponBuilds,
@@ -1744,7 +1730,6 @@ const applyMatch = (
   const directCollateralCount = Math.max(0, primaryCards.length - matched.length);
   if (directCollateralCount > 0) {
     d._turnCardsDestroyed += directCollateralCount;
-    notifyScalingPassiveEvent(d, 'cardsDestroyed', directCollateralCount);
     bumpSynergy(d, 'destruction', directCollateralCount);
     for (let k = 0; k < directCollateralCount; k++) {
       for (const bw of rollBridges(d, 'onDestruction')) {
@@ -2025,7 +2010,6 @@ const replaceCards = (d: Draft, ids: Set<string>, ended: boolean): number[] => {
         emit(d, 'pinata_break', dealDamage(d, c.bounty * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
       }
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
-      notifyScalingPassiveEvent(d, 'pinataBroken', 1);
     }
     if (c.isWild && m.wildsArriveSticky) {
       addCoins(d, m.wildsArriveSticky.crackCoins);
@@ -2468,7 +2452,6 @@ const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
         d.pinatasMatched = (d.pinatasMatched ?? 0) + 1;
       }
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
-      notifyScalingPassiveEvent(d, 'pinataBroken', 1);
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * bMult * foeMultiplier(d)), undefined, { slots: [slot] });
     }
   }
@@ -2496,7 +2479,6 @@ const burnPendingCards = (d: Draft, onlyCardId?: string): number => {
   d._turnCardsDestroyed += burnedCount;
   d._turnCardsBurned += burnedCount;
   d._burnsThisAction += burnedCount;
-  notifyScalingPassiveEvent(d, 'cardsDestroyed', burnedCount);
   bumpSynergy(d, 'burn', burnedCount);
   bumpSynergy(d, 'destruction', burnedCount);
   if (linked.length > 0) {
@@ -2539,12 +2521,6 @@ const HOOKS: FightHooks = {
   refireLeftWeapon,
   onGrowth: handleGrowthSignal,
   onEvoEvent: evaluateWeaponEvolutionsOnEvent,
-  onScalingEvent: (d, eventType, payload) => {
-    const handler = (passivesEngine as {
-      onScalingEventPassives?: (draft: Draft, ev: ScalingPassiveEventType, val?: number) => void;
-    }).onScalingEventPassives;
-    handler?.(d, eventType, payload);
-  },
 };
 
 // ─── Setup ──────────────────────────────────────────────────────────────────
@@ -2556,8 +2532,6 @@ export interface RunOverrides extends LoadoutOptions {
   blankEvolutionRules?: boolean;
   /** Enable 2P Co-Op combat rules (Golden Cage at 0 hearts & co-op sync actions; default false) */
   isCoop?: boolean;
-  /** Override active late-term Scaling Passive for this fight (null disables it) */
-  scalingPassive?: ScalingPassiveId | null;
   /** Starfall Summit run-wide scaling bonuses (Resonance, Scaling Rate, Evo Mastery, Slot Mastery, Starforge) */
   summitScaling?: SummitRunScaling;
   /** Force the 4-phase guided 1-1 opening tutorial even when 1-1 was already cleared (Replay Walkthrough) */
@@ -2639,13 +2613,6 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
   initialMetrics.synergy = { ...initialSynergy };
   initialMetrics.synergyPeak = { ...initialSynergy };
 
-  const loadoutScalingPassive = (loadout as { scalingPassive?: ScalingPassiveId | null }).scalingPassive;
-  const resolvedScalingPassive: ScalingPassiveId | null =
-    ov?.scalingPassive !== undefined
-      ? ov.scalingPassive
-      : gear && !ov?.disablePassives
-        ? (loadoutScalingPassive ?? null)
-        : null;
   const openingSlotPower = Math.max(0, ov?.summitScaling?.startingSlotPower ?? 0);
   const initialSlotBonus = Array(boardSize).fill(openingSlotPower);
   const initialSlotBonusBySource: Record<string, number>[] = Array.from(
@@ -2744,9 +2711,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     armory: save.armory,
     weaponBuilds: ov?.weaponBuilds ?? weaponBuilds(save),
     passives: gear ? loadout.passives : [],
-    scalingPassive: resolvedScalingPassive,
     passive: restingPassiveState(),
-    skillNodes: gear ? loadout.skillNodes : [],
     ruleState: {},
     doubleNext: 0,
     nextSetMultiplier: 1,
@@ -2871,7 +2836,6 @@ const fmtBadgeNum = (n: number): string => {
 const resolveLineSource = (d: Draft, key?: string): { label?: string; sourceRef?: string; weaponId?: string } => {
   if (!key) return {};
   const base = key.split('#')[0];
-  if (base.startsWith('node:')) return { label: getSkillNode(base.slice(5))?.name ?? base, sourceRef: base };
   if (base.startsWith('evo:')) {
     const evo = getWeaponEvolution(base.slice(4));
     return { label: evo?.name ?? base, sourceRef: base, ...(evo?.weaponId ? { weaponId: evo.weaponId } : {}) };
@@ -2879,10 +2843,6 @@ const resolveLineSource = (d: Draft, key?: string): { label?: string; sourceRef?
   if (base.startsWith('passive:')) {
     const pid = base.slice(8) as PassiveId;
     return { label: PASSIVES[pid]?.name ?? base, sourceRef: base };
-  }
-  if (base.startsWith('scaling_passive:')) {
-    const spId = base.slice(16);
-    return { label: getScalingPassive(spId)?.name ?? base, sourceRef: base };
   }
   if (base.startsWith('summit:')) {
     const id = base.slice(7);
@@ -3960,7 +3920,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         rebuildWeapons(ids);
       }
       refreshSources(d);
-      enforceOneHpLock(d);
       break;
     }
 
@@ -3970,7 +3929,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       const target = Math.max(1, Math.round(action.hearts));
       d.maxHearts = d.maxHearts === null ? target : Math.max(d.maxHearts, target);
       d.hearts = Math.min(d.maxHearts, target);
-      enforceOneHpLock(d);
       break;
     }
 

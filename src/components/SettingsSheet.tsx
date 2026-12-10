@@ -77,7 +77,6 @@ import { useFeedbackStore } from '@/feedback/store';
 import { resetAdventureSave } from '@/adventure/save';
 import { exportFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShare';
 import { resetSpireStorage } from '@/spire/save';
-import { resetPrismStorage, resetPrismTutorialCompleted } from '@/prism/save';
 import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { Circle, Defs, Line, LinearGradient, Path, Pattern, Polygon, Rect, Stop, Svg } from 'react-native-svg';
 import { version as BUILD_VERSION } from '../../package.json';
@@ -725,7 +724,6 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const handleConfirmReset = () => {
     resetAdventureSave();
     resetSpireStorage();
-    resetPrismStorage();
     SpotlightStorage.resetAll();
     setConfirmingReset(false);
     setResetDone(true);
@@ -1526,7 +1524,6 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   onPress={() => {
                     triggerHaptic('light');
                     SpotlightStorage.resetAll();
-                    resetPrismTutorialCompleted();
                     setGuidesResetDone(true);
                   }}
                 >

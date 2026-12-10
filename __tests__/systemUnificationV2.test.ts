@@ -25,7 +25,6 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import GameBoard from '@/components/GameBoard';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '@/adventure/data/evolutions';
-import { exclusiveConflictFor, getSkillNode, skillTreeOf } from '@/adventure/data/skillTrees';
 import {
   SYNERGY_ATTR_IDS,
   SYNERGY_ATTR_META,
@@ -130,7 +129,6 @@ const startV2Fight = (
   equippedEvolutions: Record<string, string> = {},
   opts?: {
     fighter?: AdventureSave['selectedFighter'];
-    skillNodes?: AdventureSave['skillNodes'];
     foes?: FoeDef[];
     rules?: Partial<LevelRules>;
     features?: FeatureFlag[];
@@ -159,7 +157,6 @@ const startV2Fight = (
     legacyWeaponTiers,
     unlockedWeaponEvolutions: Object.values(equippedEvolutions),
     equippedEvolutions,
-    skillNodes: opts?.skillNodes ?? {},
   });
   return createRun(level, save, {
     features: new Set(opts?.features ?? ALL_FEATURES),
@@ -513,7 +510,7 @@ describe('D4 — Canonical Echo Set Contract & Mark/Sticky Loose Ends', () => {
     expect(corgiAfter.fightMetrics.echoes).toBe(1);
     expect(corgiAfter.passive.zoomiesIn).toBe(3);
 
-    let panda = startV2Fight([], {}, { fighter: 'Panda', skillNodes: { Panda: ['panda-1-10'] }, seed: 37 });
+    let panda = startV2Fight([], {}, { fighter: 'Panda', seed: 37 });
     panda = withWeapons(panda, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }] }]));
     panda = { ...panda, board: cleanBoard() };
     const pandaAfter = matchAndReplace(panda, [panda.board[0], panda.board[1], panda.board[2]]);
@@ -587,28 +584,11 @@ describe('D4 — Canonical Echo Set Contract & Mark/Sticky Loose Ends', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('D5 — Unified Patience (5s Base) & Real-Time Deep Freeze', () => {
-  it('patientWindowMs defaults to 5000ms, scales down with Penguin tree (min 2500ms), and realElapsedMs keeps advancing during Deep Freeze', () => {
+  it('patientWindowMs defaults to 5000ms and realElapsedMs keeps advancing during Deep Freeze', () => {
     const baseRun = startV2Fight([], {}, { fighter: 'Emperor Penguin' });
     expect(BASE_PATIENCE_MS).toBe(5000);
     expect(MIN_PATIENCE_MS).toBe(2500);
     expect(patientWindowMs(baseRun as never)).toBe(5000);
-
-    // Penguin Cold Focus / Still Waters reduce patience window (floored at 2500ms)
-    const penguinTree = skillTreeOf('Emperor Penguin');
-    const patienceNodes = penguinTree
-      .filter(n => {
-        const pt = n.modifiers?.passiveTuning;
-        return Boolean(pt && (pt['patience.windowMs'] || pt['patience.msPerTrait']));
-      })
-      .map(n => n.id);
-    expect(patienceNodes.length).toBeGreaterThanOrEqual(1);
-    const tunedPenguin = startV2Fight([], {}, {
-      fighter: 'Emperor Penguin',
-      skillNodes: { 'Emperor Penguin': patienceNodes },
-    });
-    const tunedWin = patientWindowMs(tunedPenguin as never);
-    expect(tunedWin).toBeLessThan(5000);
-    expect(tunedWin).toBeGreaterThanOrEqual(2500);
 
     // Deep Freeze stalls elapsedMs/timeLeft, but realElapsedMs keeps advancing so Patience triggers!
     let s: RunState = { ...baseRun, board: cleanBoard(), frozenMs: 8000, timeLeft: 100, elapsedMs: 1000, realElapsedMs: 1000, lastMatchRealMs: 1000 };
@@ -778,18 +758,8 @@ describe('D8 — 31-Node Synergy Graph, Untimed addTime Fallback & Understudy Mi
 // D9: Panda Grudge & Non-Axolotl Skill Tree Upgrades
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('D9 — Panda Grudge & Non-Axolotl Tree Upgrades', () => {
-  it('Panda Grudge charges on Heart loss OR Shield block, and Panda 0-9/1-9 & 0-10/1-10 are independent exclusive pairs', () => {
-    // Topology check: 0-9 <-> 1-9 and 0-10 <-> 1-10 are independent pairs!
-    expect(getSkillNode('panda-0-9')?.exclusiveWith).toBe('panda-1-9');
-    expect(getSkillNode('panda-1-9')?.exclusiveWith).toBe('panda-0-9');
-    expect(getSkillNode('panda-0-10')?.exclusiveWith).toBe('panda-1-10');
-    expect(getSkillNode('panda-1-10')?.exclusiveWith).toBe('panda-0-10');
-    expect(exclusiveConflictFor(['panda-0-9'], 'panda-1-10')).toBeUndefined();
-    expect(exclusiveConflictFor(['panda-1-9'], 'panda-0-10')).toBeUndefined();
-    expect(exclusiveConflictFor(['panda-0-9'], 'panda-1-9')?.id).toBe('panda-0-9');
-    expect(exclusiveConflictFor(['panda-0-10'], 'panda-1-10')?.id).toBe('panda-0-10');
-
+describe('D9 — Panda Grudge, Fox Hot Streak & Corgi Zoomies', () => {
+  it('Panda Grudge charges on Heart loss OR Shield block', () => {
     // Grudge charges on Shield block AND on Heart loss!
     let p = startV2Fight([], {}, { fighter: 'Panda' });
     p = { ...p, board: cleanBoard(), hearts: 4, maxHearts: 4, waveShields: 1, shields: 0 };
@@ -805,32 +775,14 @@ describe('D9 — Panda Grudge & Non-Axolotl Tree Upgrades', () => {
     expect(p.passive.grudge).toBe(2);
   });
 
-  it('Tabby uses missingHearts (max_hearts synergizes), Hot-Blooded only fires once per Set, Fox Hot Streak is non-infinite, and Corgi Zoomies runs redeal before Fetch & filters selectable cards', () => {
-    // 1. Tabby missingHearts & Hot-Blooded firstMistakeSinceSet
-    const tabbyFeral = getSkillNode('tabby-1-10');
-    expect(JSON.stringify(tabbyFeral)).toContain('missingHearts');
-
-    let tabby = startV2Fight([], {}, {
-      fighter: 'Orange Tabby',
-      skillNodes: { 'Orange Tabby': ['tabby-1-3'] },
-    });
-    tabby = { ...tabby, board: cleanBoard(), hearts: 4, maxHearts: 4, shields: 0, waveShields: 0 };
-    const hp0 = tabby.foeHp;
-    // Mistake 1 since Set -> Hot-Blooded fires once
-    tabby = runReducer(tabby, { type: 'INVALID', cards: [tabby.board[0], tabby.board[3], tabby.board[8]] });
-    const hp1 = tabby.foeHp;
-    expect(hp0 - hp1).toBeGreaterThan(0);
-    // Mistake 2 BEFORE matching a Set -> Hot-Blooded does NOT fire again!
-    tabby = runReducer(tabby, { type: 'INVALID', cards: [tabby.board[0], tabby.board[3], tabby.board[8]] });
-    expect(tabby.foeHp).toBe(hp1);
-
-    // 2. Sly Fox Hot Streak non-infinite cycle (at combo 5 / 4 steps where Hot Streak armed, next Set consumes it and stays false until next multiple!)
+  it('Fox Hot Streak is non-infinite, and Corgi Zoomies runs redeal before Fetch & filters selectable cards', () => {
+    // 1. Sly Fox Hot Streak non-infinite cycle (at combo 5 / 4 steps where Hot Streak armed, next Set consumes it and stays false until next multiple!)
     let fox = startV2Fight([], {}, { fighter: 'Sly Fox' });
     fox = { ...fox, board: cleanBoard(), combo: 5, passive: { ...fox.passive, hotStreak: true } };
     const foxAfter = matchAndReplace(fox, [fox.board[0], fox.board[1], fox.board[2]]);
     expect(foxAfter.passive.hotStreak).toBe(false);
 
-    // 3. Corgi Zoomies runs redeal BEFORE Fetch (so Fetched Gold/Holo cards survive on the new board!)
+    // 2. Corgi Zoomies runs redeal BEFORE Fetch (so Fetched Gold/Holo cards survive on the new board!)
     let corgi = startV2Fight([], {}, { fighter: 'Corgi', seed: 13 });
     const board = cleanBoard();
     board[0] = { ...board[0], bonusMoney: 5 }; // Gold card triggers Fetch

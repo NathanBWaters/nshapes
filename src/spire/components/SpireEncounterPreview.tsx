@@ -59,7 +59,6 @@ import {
 import {
   FighterPassivesList,
   HazardNotices,
-  SkillNodeRow,
   WeaponChip,
 } from '@/adventure/components/SharedCards';
 import { DimensionLadderCard, type WaveDimensionSummary } from '@/adventure/components/DimensionLadderCard';
@@ -74,7 +73,7 @@ import {
   spireEquippedEvolutions,
   spireHeldWeapons,
 } from '../engine/bridge';
-import { MAX_SUMMIT_WEAPONS, shouldOfferScalingPassiveDraft } from '../engine/runState';
+import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import type { SpireCoopReadyBarrier, SpireEncounter, SpireRun } from '../types';
 import { SpireStatPop, SpireTactilePressable } from './SpireMotion';
 
@@ -592,11 +591,6 @@ const SpireEncounterPreview: React.FC<Props> = ({
         ? 'ELITE ENCOUNTER'
         : `FLOOR ${run.floor} · ${biome.name.toUpperCase()}`;
 
-  const offersPassiveDraft =
-    encounter.kind === 'elite' ||
-    encounter.kind === 'boss' ||
-    (encounter.kind === 'skirmish' && (run.stats.skirmishesWon + 1) % 2 === 1);
-
   const foliage = HEADER_FOLIAGE_PALETTES[encounter.biome] ?? HEADER_FOLIAGE_PALETTES.woods;
   const isLightCanopy = encounter.biome === 'woods' || encounter.biome === 'meadow';
   const isWaitingAlly = Boolean(coopReady && coopReady.localReady && !coopReady.allyReady);
@@ -862,29 +856,15 @@ const SpireEncounterPreview: React.FC<Props> = ({
                           <Text style={st.lootText}>Summit Victory</Text>
                         </View>
                       ) : (
-                        <>
-                          <View style={st.lootPill}>
-                            <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={6} />
-                            <Text style={st.lootText}>Weapon Draft</Text>
-                          </View>
-                          {offersPassiveDraft && (
-                            <View style={st.lootPill}>
-                              <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={6} />
-                              <Text style={st.lootText}>Skill Draft</Text>
-                            </View>
-                          )}
-                        </>
+                        <View style={st.lootPill}>
+                          <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={6} />
+                          <Text style={st.lootText}>Weapon Draft</Text>
+                        </View>
                       )}
                       {encounter.kind === 'elite' && (
                         <View style={[st.lootPill, st.lootPillEvo]} testID="spire-preview-elite-evo">
                           <CraftIcon name="sparkles" size={14} />
                           <Text style={st.evoLootText}>Evolution (1 of 3)</Text>
-                        </View>
-                      )}
-                      {shouldOfferScalingPassiveDraft(run, encounter) && (
-                        <View style={[st.lootPill, st.lootPillEvo]} testID="spire-preview-scaling-passive">
-                          <CraftIcon name="crown" size={14} />
-                          <Text style={st.evoLootText}>Scaling Passive (1 of 3)</Text>
                         </View>
                       )}
                     </View>
@@ -908,7 +888,6 @@ const SpireEncounterPreview: React.FC<Props> = ({
 
                   <BattleLoadoutSummaryCard
                     fighter={run.fighter}
-                    scalingPassive={run.scalingPassive}
                     subtitle={hasUnderstudy ? 'Tap to inspect or reorder' : 'Tap to inspect gear'}
                     onOpenLoadout={() => setTab('gear')}
                     slots={summarySlots}
@@ -941,24 +920,9 @@ const SpireEncounterPreview: React.FC<Props> = ({
                     </Text>
                     <FighterPassivesList
                       fighter={run.fighter}
-                      scalingPassive={run.scalingPassive}
                       frameless
                     />
                   </PaperSurface>
-
-                  {run.skillNodes.length > 0 && (
-                    <View style={st.skillGroup}>
-                      <PaperRibbon
-                        label={`MASTERED PASSIVES (${run.skillNodes.length})`}
-                        tone="lavender"
-                        notches="right"
-                        size="xs"
-                      />
-                      {run.skillNodes.map(id => (
-                        <SkillNodeRow key={id} nodeId={id} />
-                      ))}
-                    </View>
-                  )}
 
                   <StitchedButton
                     testID="spire-preview-inspect-build"
@@ -1829,7 +1793,6 @@ const st = StyleSheet.create({
     padding: 9,
     gap: 5,
   },
-  skillGroup: { gap: 5 },
   footerPaper: {
     backgroundColor: PAPER.creamDeep,
     borderTopColor: '#CBB692',

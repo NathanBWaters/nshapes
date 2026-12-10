@@ -266,31 +266,6 @@ export interface AutoSetOptions {
   bypassBank?: boolean;
 }
 
-/** Event types dispatched to optional imperative late-term Scaling Passive handlers in `engine/passives.ts`. */
-export type ScalingPassiveEventType =
-  | 'healed'
-  | 'overheal'
-  | 'hurt'
-  | 'shieldBlocked'
-  | 'parry'
-  | 'parrySkipped'
-  | 'graceUsed'
-  | 'hintUsed'
-  | 'evolutionStart'
-  | 'evolutionAscend'
-  | 'boardWipe'
-  | 'fieldGrew'
-  | 'cardBurned'
-  | 'linkDestroyed'
-  | 'doubleUsed'
-  | 'trapDefused'
-  | 'cardsDestroyed'
-  | 'laserFired'
-  | 'echoSet'
-  | 'chestOpened'
-  | 'pinataBroken'
-  | 'nineLives';
-
 export interface FightHooks {
   /** Score a Set on the board for the player (with optional smart priority) and replace its cards. Returns true if an Echo Set executed. */
   autoSet(d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean | void;
@@ -320,8 +295,6 @@ export interface FightHooks {
   onGrowth?(d: Draft, ev: GrowthSignal): void;
   /** Route non-Set evolution events without a fight.ts -> evolutions.ts cycle. */
   onEvoEvent?(d: Draft, ev: EvoHookEvent): void;
-  /** Route fight events into optional imperative Scaling Passive handlers in `engine/passives.ts`. */
-  onScalingEvent?(d: Draft, eventType: ScalingPassiveEventType, payload?: number): void;
 }
 
 /**
@@ -850,15 +823,6 @@ export const setFightMult = (
     ignoreScalingRate: true,
   });
 
-/** Dispatch an event to optional imperative Scaling Passive handlers in `engine/passives.ts`. */
-export const notifyScalingPassiveEvent = (
-  d: Draft,
-  eventType: ScalingPassiveEventType,
-  payload?: number
-) => {
-  d._hooks.onScalingEvent?.(d, eventType, payload);
-};
-
 /** Things weapon growth watches that are not queued fight events */
 export type GrowthSignal = FightEvent | { on: 'own'; weaponId: string } | { on: 'doubled' } | { on: 'feat'; name: string };
 export const signalGrowth = (d: Draft, signal: GrowthSignal) => d._hooks.onGrowth?.(d, signal);
@@ -940,26 +904,6 @@ export const enqueue = (
   } else if (on === 'stickyBroken') {
     notifyEvoEvent(d, { on: 'resource', action: 'sticky_broken' });
   }
-
-  // Forward canonical combat events into optional imperative Scaling Passive handlers
-  if (on === 'healed') notifyScalingPassiveEvent(d, 'healed', 1);
-  else if (on === 'overheal') notifyScalingPassiveEvent(d, 'overheal', 1);
-  else if (on === 'hurt') notifyScalingPassiveEvent(d, 'hurt', 1);
-  else if (on === 'shieldBlocked') notifyScalingPassiveEvent(d, 'shieldBlocked', 1);
-  else if (on === 'parry') notifyScalingPassiveEvent(d, 'parry', extra?.perfect ? 2 : 1);
-  else if (on === 'parrySkipped') notifyScalingPassiveEvent(d, 'parrySkipped', 1);
-  else if (on === 'graceUsed') notifyScalingPassiveEvent(d, 'graceUsed', 1);
-  else if (on === 'hintUsed') notifyScalingPassiveEvent(d, 'hintUsed', 1);
-  else if (on === 'evolutionStart') notifyScalingPassiveEvent(d, 'evolutionStart', 1);
-  else if (on === 'evolutionAscend') notifyScalingPassiveEvent(d, 'evolutionAscend', 1);
-  else if (on === 'boardWipe') notifyScalingPassiveEvent(d, 'boardWipe', 1);
-  else if (on === 'fieldGrew') notifyScalingPassiveEvent(d, 'fieldGrew', 1);
-  else if (on === 'cardBurned') notifyScalingPassiveEvent(d, 'cardBurned', 1);
-  else if (on === 'linkDestroyed') notifyScalingPassiveEvent(d, 'linkDestroyed', 1);
-  else if (on === 'trapDefused') notifyScalingPassiveEvent(d, 'trapDefused', 1);
-  else if (on === 'nineLives') notifyScalingPassiveEvent(d, 'nineLives', 1);
-  else if (on === 'echoSet') notifyScalingPassiveEvent(d, 'echoSet', 1);
-  else if (on === 'trick' && trick === 'chest') notifyScalingPassiveEvent(d, 'chestOpened', 1);
 };
 
 // ─── Synergy Graph counters ─────────────────────────────────────────────────
@@ -1093,10 +1037,8 @@ export const syncLiveSynergy = (d: Draft) => {
 // ─── Sources, modifiers & tuning ────────────────────────────────────────────
 
 const sourceInputs = (d: RunState) => ({
-  skillNodes: d.skillNodes,
   weapons: d.weapons,
   weaponEvolutions: d.weaponEvolutions,
-  scalingPassive: d.scalingPassive,
   growth: growthModifiers(d.growth ?? {}),
   boardLength: d.board.length,
   weaponBuilds: d.weaponBuilds,
@@ -2621,7 +2563,6 @@ export const destroyCards = (
     });
     d.roundStats.weaponEffectsTriggered.add('laser');
     d.fightMetrics.lasers += 1;
-    notifyScalingPassiveEvent(d, 'laserFired', 1);
     if (m.dullLasers.markCards) bumpSynergy(d, 'marks', targets.length);
     if (powerAdd > 0) bumpSynergy(d, 'board_power', powerAdd * targets.length);
     emit(d, 'laser', 0, String(targets.length), { slots: targets, cards: targets.map(() => null) });
@@ -2819,8 +2760,6 @@ export const destroyCards = (
     slots: [...gone, ...armored],
     cards: [...gone.map(i => d.board[i] ?? null), ...armored.map(() => null)],
   });
-  if (kind === 'laser') notifyScalingPassiveEvent(d, 'laserFired', 1);
-  if (gone.length > 0) notifyScalingPassiveEvent(d, 'cardsDestroyed', gone.length);
   const paidPinatas = new Set(d.paidPinataIds ?? []);
   const stickyBrokenEvents: boolean[] = [];
   for (const i of gone) {
@@ -2848,7 +2787,6 @@ export const destroyCards = (
       }
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [i] });
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
-      notifyScalingPassiveEvent(d, 'pinataBroken', 1);
     }
   }
   if (linked.length > 0) {
@@ -3385,7 +3323,6 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLock
     slots: wipedSlots,
     cards: wipedCards,
   });
-  notifyScalingPassiveEvent(d, 'cardsDestroyed', wipedSlots.length);
 
   // Shatter EVERY Sticky card unconditionally, defuse bombs/snares, and pay all Piñata/Sticky/Wild/Chest-Wipe bounties synchronously
   const paidPinatas = new Set(d.paidPinataIds ?? []);
@@ -3432,7 +3369,6 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLock
       }
       emit(d, 'pinata_break', dealDamage(d, c.bounty! * d._setMultiplier * foeMultiplier(d)), undefined, { slots: [slot] });
       notifyEvoEvent(d, { on: 'resource', action: 'pinata_broken' });
-      notifyScalingPassiveEvent(d, 'pinataBroken', 1);
     }
     if ((c.cairnTier ?? 0) > 0) {
       d.passive.cairnShatteredCount += 1;
@@ -3444,7 +3380,6 @@ export const wipeBoard = (d: Draft, opts?: { noCoinRefund?: boolean; includeLock
     if (m.chestWipeDoubleAndRespawn && c.chest !== undefined && c.chest > 0) {
       const chestDmg = dealDamage(d, c.chest * 2 * d._setMultiplier * foeMultiplier(d));
       emit(d, 'hit', chestDmg, 'Wipe Treasure!', { slots: [slot] });
-      notifyScalingPassiveEvent(d, 'chestOpened', 1);
       enqueue(d, 'trick', undefined, 'chest');
     }
   }

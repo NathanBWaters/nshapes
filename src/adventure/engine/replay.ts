@@ -1116,7 +1116,6 @@ export function buildPreviewRunState(
     weaponBuilds: {},
     passives: [],
     passive: restingPassiveState(),
-    skillNodes: [],
     ruleState: {},
     doubleNext: 0,
     nextSetMultiplier: 1,

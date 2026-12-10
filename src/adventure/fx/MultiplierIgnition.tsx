@@ -43,8 +43,6 @@ import { ownerOfEvent } from '../data/weaponGuide';
 import {
   activeWeaponEvolutions,
   effectiveWeaponIdAt,
-  getScalingPassive,
-  getSkillNode,
   liveRules,
   liveSources,
 } from '../engine/sources';
@@ -865,9 +863,7 @@ const primedTriggerNote = (
 
 const primedRuleLabel = (run: RunState, key: string, callout?: string): string => {
   const base = key.split('#')[0];
-  if (base.startsWith('node:')) return getSkillNode(base.slice(5))?.name ?? callout?.replace(/!$/, '') ?? 'Skill';
   if (base.startsWith('evo:')) return getWeaponEvolution(base.slice(4))?.name ?? callout?.replace(/!$/, '') ?? 'Evolution';
-  if (base.startsWith('scaling_passive:')) return getScalingPassive(base.slice(16))?.name ?? callout?.replace(/!$/, '') ?? 'Scaling Passive';
   const slot = /^w(\d+):(.*)$/.exec(base);
   if (slot) return run.weapons[Number(slot[1])]?.name ?? slot[2];
   return callout?.replace(/!$/, '') ?? 'Bonus';
@@ -875,9 +871,7 @@ const primedRuleLabel = (run: RunState, key: string, callout?: string): string =
 
 const primedRuleSourceRef = (run: RunState, key: string): string | undefined => {
   const base = key.split('#')[0];
-  if (base.startsWith('node:')) return base;
   if (base.startsWith('evo:')) return base;
-  if (base.startsWith('scaling_passive:')) return base;
   const slot = /^w(\d+):(.*)$/.exec(base);
   if (slot) {
     const w = run.weapons[Number(slot[1])];
@@ -959,10 +953,8 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   }
 
   const sourceInput = {
-    skillNodes: run.skillNodes,
     weapons: run.weapons,
     weaponEvolutions: run.weaponEvolutions ?? [],
-    scalingPassive: run.scalingPassive,
     growth: growthModifiers(run.growth ?? {}),
     boardLength: run.board.length,
     blankEvolutionRules: run.blankEvolutionRules,
@@ -981,7 +973,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         label: lbl,
         value: val,
         kind: 'base',
-        note: ref?.startsWith('node:') ? 'Skill tree bonus' : ref?.startsWith('evo:') ? 'Active Evolution' : 'Standing weapon bonus',
+        note: ref?.startsWith('evo:') ? 'Active Evolution' : 'Standing weapon bonus',
         ...(ref ? { sourceRef: ref } : {}),
         explain:
           sd < 0
@@ -1124,10 +1116,9 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
 
   // Fighter passive flat bonuses: Scrappy (Tabby), Combo & Hot Streak (Fox), Grudge (Panda), Patience (Penguin)
   if (run.passives.includes('scrappy') && run.hearts !== null && run.maxHearts !== null) {
-    const scrappySleeps = run.scalingPassive === 'tabby_cataclysm_purr' && run.hearts > run.maxHearts / 2;
     const missing = Math.max(0, run.maxHearts - run.hearts);
-    const scrappyBase = scrappySleeps ? 0 : tunedPassiveFromSources(sources, 'scrappy', 'scrappy.base');
-    const perHeart = scrappySleeps ? 0 : tunedPassiveFromSources(sources, 'scrappy', 'scrappy.perHeart');
+    const scrappyBase = tunedPassiveFromSources(sources, 'scrappy', 'scrappy.base');
+    const perHeart = tunedPassiveFromSources(sources, 'scrappy', 'scrappy.perHeart');
     const scrappyDmg = scrappyBase + missing * perHeart;
     if (scrappyDmg > 0) {
       base += scrappyDmg;
@@ -1209,7 +1200,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       });
     }
   }
-  if (run.passives.includes('grudge') && run.passive.grudge > 0 && run.scalingPassive !== 'panda_zen_counterweight') {
+  if (run.passives.includes('grudge') && run.passive.grudge > 0) {
     const perGrudge = tunedPassiveFromSources(sources, 'grudge', 'grudge.damage');
     const grudgeDmg = run.passive.grudge * perGrudge;
     if (grudgeDmg > 0) {
@@ -1227,8 +1218,7 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   const sinceLastRealMs = (run.realElapsedMs ?? run.elapsedMs ?? 0) - (run.lastMatchRealMs ?? run.lastMatchAtMs ?? 0);
   if (
     run.passives.includes('patience') &&
-    sinceLastRealMs >= patienceWinMs &&
-    run.scalingPassive !== 'penguin_aurora_refraction'
+    sinceLastRealMs >= patienceWinMs
   ) {
     const patienceDmg = Math.max(0, tunedPassiveFromSources(sources, 'patience', 'patience.damage'));
     if (patienceDmg > 0) {
@@ -1545,101 +1535,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       explain: `${wName} has stacked ×${fmt(factor)} compounding match damage (${track.stacks} stack${track.stacks === 1 ? '' : 's'}).`,
     });
   }
-  if (run.scalingPassive === 'panda_zen_counterweight') {
-    const sp = getScalingPassive('panda_zen_counterweight');
-    if (run.passive.grudge > 0) {
-      const perStack = sp?.tuning?.grudgeMultPerStack ?? 0.3;
-      const factor = Math.round((1 + run.passive.grudge * perStack) * 1000) / 1000;
-      mult *= factor;
-      items.push({
-        label: 'Shattered Zen',
-        value: `×${fmt(factor)}`,
-        kind: 'mult',
-        note: `${run.passive.grudge} Grudge × +${perStack.toFixed(2)}×`,
-        sourceRef: 'scaling_passive:panda_zen_counterweight',
-        explain: `Shattered Zen converts your ${run.passive.grudge} stored Grudge into a ×${fmt(factor)} match multiplier.`,
-      });
-    } else {
-      const tax = sp?.tuning?.taxMult ?? 0.85;
-      mult *= tax;
-      items.push({
-        label: 'Shattered Zen',
-        value: `×${fmt(tax)}`,
-        kind: 'mult',
-        note: '0 Grudge on manual match',
-        sourceRef: 'scaling_passive:panda_zen_counterweight',
-        explain: `Shattered Zen applies a ×${fmt(tax)} tax when you match with 0 stored Grudge.`,
-      });
-    }
-  }
-  if (run.scalingPassive === 'panda_iron_karma') {
-    const totalShields = (run.shields ?? 0) + (run.waveShields ?? 0);
-    if (run.passive.grudge === 0 && totalShields === 0) {
-      const sp = getScalingPassive('panda_iron_karma');
-      const tax = sp?.tuning?.taxMult ?? 0.85;
-      mult *= tax;
-      items.push({
-        label: 'Iron Karma',
-        value: `×${fmt(tax)}`,
-        kind: 'mult',
-        note: '0 Grudge & 0 Shields',
-        sourceRef: 'scaling_passive:panda_iron_karma',
-        explain: `Iron Karma applies a ×${fmt(tax)} tax when you match with 0 Grudge and 0 Shields.`,
-      });
-    }
-  }
-  if (run.scalingPassive === 'penguin_glacial_epoch' && sinceLastRealMs < patienceWinMs) {
-    const sp = getScalingPassive('penguin_glacial_epoch');
-    const tax = sp?.tuning?.taxMult ?? 0.8;
-    mult *= tax;
-    items.push({
-      label: 'Glacial Epoch',
-      value: `×${fmt(tax)}`,
-      kind: 'mult',
-      note: 'fast non-Rainbow match',
-      sourceRef: 'scaling_passive:penguin_glacial_epoch',
-      explain: `Glacial Epoch applies a ×${fmt(tax)} tax on fast non-Rainbow matches before Patience activates.`,
-    });
-  }
-  if (run.scalingPassive === 'penguin_aurora_refraction' && selectedHolo === 0) {
-    const sp = getScalingPassive('penguin_aurora_refraction');
-    const tax = sp?.tuning?.taxMult ?? 0.85;
-    mult *= tax;
-    items.push({
-      label: 'Aurora Refraction',
-      value: `×${fmt(tax)}`,
-      kind: 'mult',
-      note: '0 Holo cards in match',
-      sourceRef: 'scaling_passive:penguin_aurora_refraction',
-      explain: `Aurora Refraction applies a ×${fmt(tax)} tax when a manual match has 0 Holo cards.`,
-    });
-  }
-  if (run.scalingPassive === 'corgi_royal_kennel' && run.board.length <= 12) {
-    const sp = getScalingPassive('corgi_royal_kennel');
-    const tax = sp?.tuning?.taxMult ?? 0.85;
-    mult *= tax;
-    items.push({
-      label: 'Grand Estate',
-      value: `×${fmt(tax)}`,
-      kind: 'mult',
-      note: 'board ≤ 12 cards',
-      sourceRef: 'scaling_passive:corgi_royal_kennel',
-      explain: `Grand Estate applies a ×${fmt(tax)} tax while the board has 12 or fewer cards.`,
-    });
-  }
-  if (run.scalingPassive === 'axolotl_prophetic_tide' && run.stats.hints >= 2) {
-    const sp = getScalingPassive('axolotl_prophetic_tide');
-    const tax = sp?.tuning?.taxMult ?? 0.8;
-    mult *= tax;
-    items.push({
-      label: 'Oracle Surge',
-      value: `×${fmt(tax)}`,
-      kind: 'mult',
-      note: 'unhinted match at 2+ Hints',
-      sourceRef: 'scaling_passive:axolotl_prophetic_tide',
-      explain: `Oracle Surge applies a ×${fmt(tax)} tax on unhinted matches while holding 2+ Hints.`,
-    });
-  }
   for (const b of Object.values(run.fightScaling?.fightMults ?? {})) {
     if (!Number.isFinite(b.value) || b.value <= 0 || Math.abs(b.value - 1) < 0.005) continue;
     mult *= b.value;
@@ -1792,8 +1687,7 @@ const FlameTongue: React.FC<{ color: string; offset: number; delay: number; acti
 /** Lightweight O(1) combat-modifier signature for `computePrimedEquation` (ignores 250ms clock ticks). */
 const primedRunSignature = (run: RunState | undefined): string => {
   if (!run) return '';
-  const hasPatience =
-    run.passives.includes('patience') || run.scalingPassive === 'penguin_glacial_epoch';
+  const hasPatience = run.passives.includes('patience');
   const patienceBucket = hasPatience
     ? Math.floor(((run.realElapsedMs ?? run.elapsedMs ?? 0) - (run.lastMatchRealMs ?? run.lastMatchAtMs ?? 0)) / 1000)
     : 0;
@@ -1824,7 +1718,6 @@ const primedRunSignature = (run: RunState | undefined): string => {
     run.gear.glassBroken ? 1 : 0,
     run.stats.hints,
     run.blankEvolutionRules ? 1 : 0,
-    run.scalingPassive ?? '',
     run.timeLeft === null ? 0 : 1,
     patienceBucket,
     comboWindowBucket,
@@ -1857,7 +1750,6 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
       hasIgnition,
       primedSig,
       run?.weapons,
-      run?.skillNodes,
       run?.weaponEvolutions,
       run?.growth,
       run?.fightScaling,
@@ -2275,7 +2167,6 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
   if (!prev.run || !next.run) return false;
   return (
     prev.run.weapons === next.run.weapons &&
-    prev.run.skillNodes === next.run.skillNodes &&
     prev.run.weaponEvolutions === next.run.weaponEvolutions &&
     prev.run.growth === next.run.growth &&
     prev.run.fightScaling === next.run.fightScaling &&

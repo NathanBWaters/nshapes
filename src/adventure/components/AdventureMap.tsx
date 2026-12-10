@@ -75,11 +75,9 @@ import { getFighter } from '../data/fighters';
 import { starRewards, unlockablesOf } from '../data/rewards';
 import {
   freshPaths,
-  hasUnspentStars,
   getFrontierLevel,
   getLockReason,
   isMapAndCampUnlocked,
-  isSkillTreeKnown,
   maxStars,
   openPaths,
   refundableCoins,
@@ -440,8 +438,6 @@ const AdventureMap: React.FC<Props> = ({
   const stars = totalStars(save);
   const fighter = getFighter(save.selectedFighter);
   const campUnlocked = isMapAndCampUnlocked(save);
-  const skillTreeKnown = isSkillTreeKnown(save);
-  const showSkillNudge = skillTreeKnown && hasUnspentStars(save) && Object.keys(save.skillNodes).length === 0;
   const readyKeys = readyMapKeys(save);
   const firstReadyKey = readyKeys[0] ?? null;
   const hasLockedFriends = lockedFighters(save).length > 0;
@@ -449,7 +445,7 @@ const AdventureMap: React.FC<Props> = ({
   const completedLevelCount = Object.keys(save.stars).length;
   const isReturningCampaign = completedLevelCount > 4;
   const showGuideBanner = !isReturningCampaign || firstReadyKey !== null;
-  const guideMessage = companionMapGreeting(save, frontier, stars, showSkillNudge);
+  const guideMessage = companionMapGreeting(save, frontier, stars);
 
   // Secret paths the map is showing for the first time, and when each one arrives
   const freshKey = freshPaths(save).map(l => l.id).join(',');
@@ -756,9 +752,7 @@ const AdventureMap: React.FC<Props> = ({
               onPress={() =>
                 firstReadyKey
                   ? handleOpenMapKey(firstReadyKey.id)
-                  : showSkillNudge
-                    ? onOpenCamp()
-                    : onSelectLevel(frontier)
+                  : onSelectLevel(frontier)
               }
             />
           </View>
@@ -1170,7 +1164,6 @@ const AdventureMap: React.FC<Props> = ({
               disabled={!campUnlocked}
               badge={
                 campUnlocked && (
-                  (skillTreeKnown && hasUnspentStars(save)) ||
                   (save.workshopUnlocked && refundableCoins(save) === 0 && save.coins >= 200) ||
                   (save.bountiesUnlocked &&
                     BOUNTIES.some(

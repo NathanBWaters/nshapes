@@ -142,7 +142,6 @@ export function extractReplaySaveSnapshot(
     charms: save.charms,
     equippedEvolutions: save.equippedEvolutions,
     unlockedWeaponEvolutions: save.unlockedWeaponEvolutions,
-    skillNodes: save.skillNodes,
     upgrades: save.upgrades,
     weaponTuning: save.weaponTuning,
     legacyWeaponTiers: save.legacyWeaponTiers,
@@ -202,7 +201,6 @@ export function buildAdventureSubmitRequest(params: {
   const build: SocialBuildSnapshot = {
     fighter: run.fighter,
     weapons,
-    skillNodes: save.skillNodes?.[run.fighter] ?? [],
     upgrades: save.upgrades ?? {},
     levelId: level.id,
     levelName: level.name,
@@ -294,7 +292,6 @@ export function buildSummitSubmitRequest(params: {
   const build: SocialBuildSnapshot = {
     fighter: spireRun.fighter,
     weapons,
-    skillNodes: spireRun.skillNodes ?? [],
     ascension: spireRun.ascension,
     ...(spireRun.dailyDate ? { dailyDate: spireRun.dailyDate } : {}),
     ...(spireRun.dailyMutatorId ? { mutatorId: spireRun.dailyMutatorId } : {}),

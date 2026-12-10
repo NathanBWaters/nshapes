@@ -12,9 +12,8 @@
  *  7. Sleepy Sloth    (`coiled_ambush`)
  *  8. March Hare      (`four_four_pocket`)
  *  9. Cross-system integrity: Map Keys (`key-6..key-13`), Save Migration,
- *     Co-Op allowlist, 14 Mashimaro Rigs (`validateCharacterSockets`), and
- *     8 24-node 6-Branch Skill Webs (30/30 SYNERGY_ATTR_IDS, TREE_BUDGET,
- *     ACTIVE_TREE_CAP, SEALED_AT, 2 exclusivePairs, 0 laser effects).
+ *     Co-Op allowlist, 15 Mashimaro Rigs (`validateCharacterSockets`), and
+ *     31/31 SYNERGY_ATTR_IDS graph integrity.
  */
 import type { Card, CharacterName, Color, Shape } from '@/types';
 import type { RunState } from '@/adventure/types';
@@ -22,18 +21,8 @@ import { FIGHTERS, STARTING_FIGHTERS } from '@/adventure/data/fighters';
 import { LEVELS } from '@/adventure/data/levels';
 import { MAP_KEYS, RESCUABLE_FIGHTERS } from '@/adventure/data/mapKeys';
 import { PASSIVE_TUNING } from '@/adventure/data/passives';
-import {
-  ACTIVE_TREE_CAP,
-  FIGHTER_ARCHETYPES,
-  SEALED_AT,
-  SKILL_NODES,
-  TREE_BUDGET,
-  archetypesOf,
-  skillTreeOf,
-  skillTreeRoots,
-} from '@/adventure/data/skillTrees';
 import { auditSynergyGraph } from '@/adventure/data/synergyAudit';
-import { SYNERGY_ATTR_IDS, type SynergyAttrId } from '@/adventure/data/synergyIds';
+import { SYNERGY_ATTR_IDS } from '@/adventure/data/synergyIds';
 import { isCardWhiteHotEmber } from '@/adventure/engine/passives';
 import { baseCardReward, runReducer } from '@/adventure/engine/run';
 import { allSets, countDifferentAttributes, hasAnySet, isSelectable } from '@/adventure/engine/sets';
@@ -617,11 +606,10 @@ describe('4. Bandit Raccoon (counterfeit_stamp)', () => {
 
 describe('5. Crafty Platypus (three_shell_finale — Shell Game)', () => {
   const T = PASSIVE_TUNING.three_shell_finale;
-  const startPlatypus = (skillNodes: string[] = []) =>
+  const startPlatypus = () =>
     startFight({
       save: {
         selectedFighter: 'Crafty Platypus',
-        ...(skillNodes.length > 0 ? { skillNodes: { 'Crafty Platypus': skillNodes } } : {}),
       },
       level: testLevel({ rules: { timer: 90, hearts: 5 } }),
       features: ['hearts', 'gear', 'coins'],
@@ -680,26 +668,8 @@ describe('5. Crafty Platypus (three_shell_finale — Shell Game)', () => {
     expect(s.passive.platypusBlindChain).toBe(0);
   });
 
-  it('supports Safety Net chainKeepSkip wave guard, PEEK_SHELL, Shell Snap −3s + chain reset on mistake, veiled pile-up sweeps, and strict Echo isolation', () => {
-    // 1) Safety Net (`octopus-b6-2`, mimic.chainKeepSkip=1) saves the 1st skip per wave, 2nd skip resets chain
-    let guarded = clearEvents({
-      ...startPlatypus(['octopus-b6-2']),
-      board: makeStructuredBoard({ 0: { veiled: true } }),
-    });
-    guarded = matchAndReplace(guarded, [guarded.board[0], guarded.board[1], guarded.board[2]]);
-    expect(guarded.passive.platypusBlindChain).toBe(1);
-
-    // 1st skip preserved!
-    guarded = clearEvents({ ...guarded, board: makeStructuredBoard({ 11: { veiled: true } }) });
-    guarded = matchAndReplace(guarded, [guarded.board[0], guarded.board[1], guarded.board[2]]);
-    expect(guarded.passive.platypusBlindChain).toBe(1);
-
-    // 2nd skip in the same wave resets chain to 0
-    guarded = clearEvents({ ...guarded, board: makeStructuredBoard({ 11: { veiled: true } }) });
-    guarded = matchAndReplace(guarded, [guarded.board[0], guarded.board[1], guarded.board[2]]);
-    expect(guarded.passive.platypusBlindChain).toBe(0);
-
-    // 2) Selectability, PEEK_SHELL (0 heart/time penalty), and Shell Snap −3s + blindChain reset on INVALID
+  it('supports PEEK_SHELL, Shell Snap −3s + chain reset on mistake, veiled pile-up sweeps, and strict Echo isolation', () => {
+    // 1) Selectability, PEEK_SHELL (0 heart/time penalty), and Shell Snap −3s + blindChain reset on INVALID
     const veiledBoard = makeStructuredBoard({ 2: { veiled: true } });
     expect(isSelectable(veiledBoard[2])).toBe(true);
     expect(allSets(veiledBoard, ['shape', 'color', 'number']).some(set => set.some(c => c.id === 'c2'))).toBe(true);
@@ -735,7 +705,7 @@ describe('5. Crafty Platypus (three_shell_finale — Shell Game)', () => {
       8: { veiled: true },
     });
     let piled: RunState = clearEvents({
-      ...startPlatypus(['octopus-x-2']), // Board Sweeper: +35% per extra veiled card
+      ...startPlatypus(),
       board: piledBoard,
     });
     piled = tick(piled, 500);
@@ -743,11 +713,6 @@ describe('5. Crafty Platypus (three_shell_finale — Shell Game)', () => {
     expect(hasAnySet(piled.board, piled.attributes)).toBe(true);
     piled = matchAndReplace(piled, [piled.board[0], piled.board[1], piled.board[2]]);
     expect(piled.passive.platypusBlindChain).toBe(1);
-    expect(
-      lastSetEntry(piled)!.set?.multItems?.some(
-        m => m.label === 'Multi-Shell Sweep' && Math.abs(m.amount - 1.7) < 0.001
-      )
-    ).toBe(true);
 
     // 4) Strict Echo isolation: Echo Match hitting veiled cards must NOT increment or reset platypusBlindChain
     const echoBoard = makeStructuredBoard({
@@ -1066,11 +1031,10 @@ describe('8. March Hare (four_four_pocket)', () => {
 
 describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
   const T = PASSIVE_TUNING.third_card_crown;
-  const startMonkey = (skillNodes: string[] = []) =>
+  const startMonkey = () =>
     startFight({
       save: {
         selectedFighter: 'Monkey',
-        ...(skillNodes.length > 0 ? { skillNodes: { Monkey: skillNodes } } : {}),
       },
       level: testLevel({ rules: { timer: 90, hearts: 5 } }),
       features: ['hearts', 'gear', 'coins'],
@@ -1157,76 +1121,11 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     // Manual plain Set [2,2,2] = 800 + neutral plain Echo Set [2,2,2] = 600 -> exact total 1400 on 3D (NOT 800 + 800 = 1600!)
     expect(hpBeforeEcho - echoRun.foeHp).toBe(1400);
   });
-
-  it('fires focalCardTagged on 3rd card, supports thirdInstaCrack, thirdSlotPaint, thirdEchoOnce, Glass Crown, and 28-node skill web + 4 archetypes', () => {
-    // 1) focalCardTagged ('monkey-b1-3': ×1.30 when Holo is picked 3rd, NOT when picked 1st)
-    const focalBase = clearEvents({
-      ...startMonkey(['monkey-b1-3']),
-      board: makeStructuredBoard({ 0: { holo: true } }),
-    });
-    const focal1 = matchAndReplace(focalBase, [focalBase.board[0], focalBase.board[1], focalBase.board[2]]);
-    const focal3 = matchAndReplace(focalBase, [focalBase.board[1], focalBase.board[2], focalBase.board[0]]);
-    expect(Boolean(lastSetEntry(focal1)!.set?.multItems?.some(m => Math.abs(m.amount - 1.3) < 0.001))).toBe(false);
-    expect(lastSetEntry(focal3)!.set?.multItems?.some(m => Math.abs(m.amount - 1.3) < 0.001)).toBe(true);
-
-    // 2) monkey.thirdInstaCrack ('monkey-b5-1'): Sticky 3rd card cracks immediately (wasSticky, replaced), 1st stays alive
-    const stickyBase = clearEvents({
-      ...startMonkey(['monkey-b5-1']),
-      board: makeStructuredBoard({ 0: { health: 2 } }),
-    });
-    const sticky1 = matchAndReplace(stickyBase, [stickyBase.board[0], stickyBase.board[1], stickyBase.board[2]]);
-    expect(sticky1.board[0].id).toBe('c0');
-    expect(sticky1.board[0].wasSticky).toBe(true);
-    expect(sticky1.board[0].health).toBeUndefined();
-    const sticky3 = matchAndReplace(stickyBase, [stickyBase.board[1], stickyBase.board[2], stickyBase.board[0]]);
-    expect(sticky3.board[0].id).not.toBe('c0'); // cracked instantly & replaced!
-
-    // 3) monkey.thirdSlotPaint ('monkey-x-3'): special 3rd card stamps +2 permanent Slot Power onto slot 2
-    const paintBase = clearEvents({
-      ...startMonkey(['monkey-x-3']),
-      board: makeStructuredBoard({ 2: { bonusPoints: 4 } }),
-    });
-    const afterPaint = matchAndReplace(paintBase, [paintBase.board[0], paintBase.board[1], paintBase.board[2]]);
-    expect(afterPaint.slotBonus?.[2]).toBe(2);
-
-    // 4) monkey.thirdEchoOnce ('monkey-x-4'): Holo/Marked/Sticky/Hazard 3rd triggers 1 Echo/wave (not 2nd)
-    let encore = clearEvents({
-      ...startMonkey(['monkey-x-4']),
-      board: makeStructuredBoard({ 2: { holo: true } }),
-    });
-    encore = matchAndReplace(encore, [encore.board[0], encore.board[1], encore.board[2]]);
-    expect(encore.fightMetrics.echoes).toBe(1);
-    encore = clearEvents({ ...encore, board: makeStructuredBoard({ 2: { holo: true } }) });
-    encore = matchAndReplace(encore, [encore.board[0], encore.board[1], encore.board[2]]);
-    expect(encore.fightMetrics.echoes).toBe(1); // capped at once per wave!
-
-    // 5) monkey-glass-1 (Glass Crown): maxHearts=1, 4.5× 3rd card value, and ×1.50 on special 3rd card
-    const glassBase = clearEvents({
-      ...startMonkey(['monkey-glass-1']),
-      board: makeStructuredBoard({ 2: { bonusPoints: 6 } }), // val = 8 -> 4.5× = 36; early = 1 + 1 -> 38 × 1.5 = 57
-    });
-    expect(glassBase.maxHearts).toBe(1);
-    expect(glassBase.hearts).toBe(1);
-    const afterGlass = matchAndReplace(glassBase, [glassBase.board[0], glassBase.board[1], glassBase.board[2]]);
-    expect(lastSetEntry(afterGlass)!.set?.flatItems?.some(f => f.label === 'Third-Card Crown (×4.5)' && f.amount === 28)).toBe(true);
-    expect(lastSetEntry(afterGlass)!.set?.multItems?.some(m => m.label === 'Glass Crown' && m.amount === 1.5)).toBe(true);
-    expect(glassBase.foeHp - afterGlass.foeHp).toBe(5700);
-
-    // 6) Skill tree structure & FIGHTER_ARCHETYPES['Monkey'] (28 nodes, 4 archetypes covering 28/28)
-    const tree = skillTreeOf('Monkey');
-    expect(tree).toHaveLength(28);
-    expect(FIGHTER_ARCHETYPES.Monkey).toHaveLength(4);
-    const archs = archetypesOf('Monkey');
-    expect(archs).toHaveLength(4);
-    expect(archs.some(a => a.id === 'glass-1hp')).toBe(true);
-    const covered = new Set(archs.flatMap(a => a.nodeIds));
-    for (const n of tree) expect(covered.has(n.id)).toBe(true);
-  });
 });
 
 // ─── 10. Cross-System 15-Fighter Integrity ──────────────────────────────────
 
-describe('10. 15-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs, 9 Skill Webs)', () => {
+describe('10. 15-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rigs, Synergy Graph)', () => {
   it('places Golden Rescue Keys key-6..key-14 across Worlds 3–5 matching all 9 single-root fighters 1:1 before 5-5 Boss', () => {
     expect(FIGHTERS).toHaveLength(15);
     expect(STARTING_FIGHTERS).toEqual(['Orange Tabby']);
@@ -1328,166 +1227,11 @@ describe('10. 15-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rig
     }
   });
 
-  it('enforces 9 24-node 6-branch skill web invariants (TREE_BUDGET, ACTIVE_TREE_CAP, SEALED_AT, 2 exclusivePairs, 0 lasers, 30/30 SYNERGY_ATTR_IDS)', () => {
-    for (const fighter of SINGLE_ROOT_FIGHTERS) {
-      const nodes = skillTreeOf(fighter);
-      const roots = skillTreeRoots(fighter);
-      expect(roots).toHaveLength(1);
-      // 24 core nodes + 3 mutually-exclusive late-tree passives (scale-1..3) + 1 additive 1-HP Glass Cannon keystone = 28
-      expect(nodes).toHaveLength(28);
-      expect(nodes.filter(n => n.scalingPassiveId)).toHaveLength(3);
-      expect(nodes.reduce((sum, n) => sum + n.cost, 0)).toBe(TREE_BUDGET);
-      expect(ACTIVE_TREE_CAP).toBe(Math.round(TREE_BUDGET * 0.65));
-
-      const sealed = nodes.filter(n => n.requires);
-      expect(sealed).toHaveLength(1);
-      expect(sealed[0].id).toMatch(/-cap-1$/);
-      expect(sealed[0].requires).toEqual({ starsEarned: SEALED_AT });
-
-      // Exactly 2 mutually exclusive choice pairs (4 nodes, symmetric pointers)
-      const exclusives = nodes.filter(n => n.exclusiveWith);
-      expect(exclusives).toHaveLength(4);
-      for (const n of exclusives) {
-        const partner = nodes.find(x => x.id === n.exclusiveWith);
-        expect(partner?.exclusiveWith).toBe(n.id);
-      }
-    }
-
-    // Zero `{ do: 'laser' }` effects across ALL fighter skill trees ([GP-13])
-    const laserEffectNodes = SKILL_NODES.filter(n =>
-      (n.rules ?? []).some(r => r.effects.some(e => e.do === 'laser'))
-    );
-    expect(laserEffectNodes).toEqual([]);
-
-    // 31/31 SYNERGY_ATTR_IDS registry health + mechanical representation across the 8 new skill webs
+  it('passes the 31-node SYNERGY_ATTR_IDS graph integrity & honesty audit', () => {
     expect(SYNERGY_ATTR_IDS).toHaveLength(31);
     const audit = auditSynergyGraph();
     expect(audit.passingNodes).toBe(31);
     expect(audit.totalNodes).toBe(31);
     expect(audit.honestyIssues).toEqual([]);
-
-    const touched = new Set<SynergyAttrId>();
-    const colorMap: Record<Color, SynergyAttrId> = {
-      red: 'color_orange',
-      green: 'color_blue',
-      purple: 'color_pink',
-    };
-    const shapeMap: Record<Shape, SynergyAttrId> = {
-      oval: 'shape_circle',
-      diamond: 'shape_triangle',
-      squiggle: 'shape_bolt',
-    };
-    const newNodes = SINGLE_ROOT_FIGHTERS.flatMap(f => skillTreeOf(f));
-    for (const node of newNodes) {
-      for (const r of node.rules ?? []) {
-        const tr = r.trigger;
-        if (tr.on === 'weapon') {
-          if (tr.kind === 'explosion' || tr.kind === 'laser' || tr.kind === 'ricochet') touched.add('destruction');
-          if (tr.kind === 'fire') touched.add('burn');
-          if (tr.kind === 'echo') touched.add('echoes');
-          if (tr.kind === 'heal') touched.add('vitality');
-          if (tr.kind === 'coin') touched.add('coins');
-          if (tr.kind === 'time') touched.add('time');
-          if (tr.kind === 'hint') touched.add('hints');
-          if (tr.kind === 'grace') touched.add('graces');
-          if (tr.kind === 'growth') touched.add('field_size');
-        }
-        if (tr.on === 'stickyBroken' || tr.on === 'cairnChiseled' || tr.on === 'cairnShattered') {
-          touched.add('sticky');
-          touched.add('marks');
-        }
-        if (tr.on === 'markedMatched') touched.add('marks');
-        if (tr.on === 'cardBurned' || tr.on === 'emberDevoured') touched.add('burn');
-        if (tr.on === 'parry') touched.add('parries');
-        if (tr.on === 'rainbow' || tr.on === 'ladderClimb') touched.add('prism');
-        if (tr.on === 'trapDefused') touched.add('hazards');
-        if (tr.on === 'shieldBlocked') touched.add('shields');
-        if (tr.on === 'hintUsed') touched.add('hints');
-        if (tr.on === 'graceUsed' || tr.on === 'contrabandSet') touched.add('graces');
-        if (tr.on === 'healed' || tr.on === 'hurt') touched.add('vitality');
-
-        for (const cond of r.when ?? []) {
-          if (cond.kind === 'traitMatch') {
-            const m = cond.match;
-            if ('color' in m) touched.add(colorMap[m.color]);
-            if ('shape' in m) touched.add(shapeMap[m.shape]);
-            if ('allDiffShape' in m && m.allDiffShape) {
-              touched.add('shape_circle');
-              touched.add('shape_triangle');
-              touched.add('shape_bolt');
-            }
-            if ('number' in m && m.number === 'same') touched.add('number_same');
-            if ('number' in m && m.number === 'diff') touched.add('number_diff');
-          }
-          if (cond.kind === 'shadingActive') touched.add('shading');
-          if (cond.kind === 'comboAtLeast') touched.add('streaks');
-          if (cond.kind === 'pureColorOrShapeSet') {
-            touched.add('color_orange');
-            touched.add('color_blue');
-            touched.add('color_pink');
-            touched.add('shape_circle');
-            touched.add('shape_triangle');
-            touched.add('shape_bolt');
-          }
-        }
-
-        for (const eff of r.effects) {
-          if (eff.do === 'explode' || eff.do === 'ricochet') touched.add('destruction');
-          if (eff.do === 'cleanse') touched.add('board_wipe');
-          if (eff.do === 'growBoard') touched.add('field_size');
-          if (eff.do === 'empowerBoard' || eff.do === 'empowerSlots') touched.add('board_power');
-          if (eff.do === 'makeSticky' || eff.do === 'chiselCairns') touched.add('sticky');
-          if (eff.do === 'markCard') touched.add('marks');
-          if (eff.do === 'ignite' || eff.do === 'igniteEmbers' || eff.do === 'freezeEmbers') touched.add('burn');
-          if (eff.do === 'link' || eff.do === 'snapAllLinks') touched.add('links');
-          if (eff.do === 'convert' && eff.to === 'holo') touched.add('holo');
-          if (eff.do === 'convert' && eff.to === 'power') touched.add('board_power');
-          if (eff.do === 'convert' && eff.to === 'gold') touched.add('coins');
-          if (eff.do === 'autoSet' || eff.do === 'doubleNext') touched.add('echoes');
-          if (
-            eff.do === 'time' ||
-            eff.do === 'freeze' ||
-            eff.do === 'extendEvolutions' ||
-            eff.do === 'extendStorm' ||
-            eff.do === 'extendViperChain'
-          ) {
-            touched.add('time');
-          }
-          if (eff.do === 'cleanseOneHazard') touched.add('hazards');
-          if (eff.do === 'coins') touched.add('coins');
-          if (eff.do === 'grace') touched.add('graces');
-          if (eff.do === 'shield') touched.add('shields');
-          if (eff.do === 'hint') touched.add('hints');
-          if (eff.do === 'heal') touched.add('vitality');
-          if (eff.do === 'emptyHeart') touched.add('max_hearts');
-          if (eff.do === 'comboStep') touched.add('streaks');
-          if (eff.do === 'triggerShading') touched.add('shading');
-          if (eff.do === 'chargeEvolutions' || eff.do === 'extendEvolutions' || eff.do === 'bumpEvoCounter') {
-            touched.add('evolutions');
-          }
-        }
-      }
-      const mods = node.modifiers;
-      if (mods?.conditionalDamage || mods?.conditionalMultiplier) {
-        for (const entry of [...(mods.conditionalDamage ?? []), ...(mods.conditionalMultiplier ?? [])]) {
-          for (const cond of entry.when) {
-            if (cond.kind === 'shadingActive') touched.add('shading');
-            if (cond.kind === 'pureColorOrShapeSet') {
-              touched.add('color_orange');
-              touched.add('color_blue');
-              touched.add('color_pink');
-              touched.add('shape_circle');
-              touched.add('shape_triangle');
-              touched.add('shape_bolt');
-            }
-          }
-        }
-      }
-      if (mods?.holoChance) touched.add('holo');
-      if (mods?.rainbowMultiplierBonus) touched.add('prism');
-    }
-
-    const missing = SYNERGY_ATTR_IDS.filter(id => !touched.has(id));
-    expect(missing).toEqual([]);
   });
 });

@@ -14,7 +14,7 @@ import { PASSIVES } from '../data/passives';
 import { SYNERGY_ATTR_META } from '../data/synergy';
 import { UPGRADES, getUpgrade } from '../data/upgrades';
 import { ownerOfEvent } from '../data/weaponGuide';
-import { getScalingPassive, getSkillNode, getWeaponEvolution } from './sources';
+import { getWeaponEvolution } from './sources';
 import type {
   FightLogEntry,
   FightLogLine,
@@ -193,23 +193,21 @@ export const resolveDamageSourceMeta = (
 
   if (rawRef?.startsWith('node:')) {
     const nid = rawRef.slice(5);
-    const node = getSkillNode(nid);
     return {
       id: `node:${nid}`,
-      name: node?.name ?? opts.label ?? nid,
+      name: opts.label ?? nid,
       kind: 'skill',
-      icon: (node?.icon as IconName | undefined) ?? 'lorc/spark-spirit',
+      icon: 'lorc/spark-spirit',
     };
   }
 
   if (rawRef?.startsWith('scaling_passive:')) {
     const spId = rawRef.slice(16);
-    const sp = getScalingPassive(spId);
     return {
       id: `scaling_passive:${spId}`,
-      name: sp?.name ?? opts.label ?? spId,
+      name: opts.label ?? spId,
       kind: 'passive',
-      icon: (sp?.icon as IconName | undefined) ?? 'lorc/spark-spirit',
+      icon: 'lorc/spark-spirit',
     };
   }
 
@@ -442,10 +440,6 @@ export const resolveDamageSourceMeta = (
   }
   if (low.includes('double-time beat') || low.includes('on-beat harmony') || low.includes('4/4 pocket') || low.includes('peak coda') || low === 'rushed' || low === 'dragged') {
     return { id: 'passive:four_four_pocket', name: PASSIVES.four_four_pocket.name, kind: 'passive', icon: PASSIVES.four_four_pocket.icon };
-  }
-  if (low === "razor's edge") {
-    const node = getSkillNode('tabby-glass-1');
-    return { id: 'node:tabby-glass-1', name: node?.name ?? "Razor's Edge", kind: 'skill', icon: (node?.icon as IconName | undefined) ?? 'lorc/spark-spirit' };
   }
   if (low.includes('piñata') || low.includes('pinata')) {
     return { id: 'bonus:pinata', name: 'Piñata', kind: 'bonus', icon: 'delapouite/pinata' };

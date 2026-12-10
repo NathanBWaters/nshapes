@@ -22,13 +22,13 @@ import { OVERLAP, STAGGER } from '@/utils/motion';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
-import { SkillNodeRow, WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
+import { WeaponOfferRow, type OfferBadge } from '@/adventure/components/SharedCards';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { formatSpireEventDisplay, formatSpireEventOutcomeText } from '../data/displayCopy';
 import { getSpireEvent } from '../data/events';
 import { clashesWithBelt, isCoopPartySize, spireHeldWeapons, spireWeaponSynergyOverlap } from '../engine/bridge';
-import { hasSpireOneHpLock, MAX_SUMMIT_WEAPONS, SKIP_WEAPON_COINS } from '../engine/runState';
+import { MAX_SUMMIT_WEAPONS, SKIP_WEAPON_COINS } from '../engine/runState';
 import type { SpireCoopReadyBarrier, SpireEventState, SpireRun } from '../types';
 import SpireSwapPicker from './SpireSwapPicker';
 import { SpireCrossfadeSwap, SpireStaggerItem, SpireTactilePressable } from './SpireMotion';
@@ -40,7 +40,6 @@ interface Props {
   onChoose: (optionId: string) => void;
   onPickWeapon: (index: number, replaceWeaponId?: string) => void;
   onSkipWeapon?: () => void;
-  onPickSkill: (nodeId: string) => void;
   onPickForge: (weaponId: string) => void;
   onLeave: () => void;
 }
@@ -52,7 +51,6 @@ const SpireEvent: React.FC<Props> = ({
   onChoose,
   onPickWeapon,
   onSkipWeapon,
-  onPickSkill,
   onPickForge,
   onLeave,
 }) => {
@@ -61,16 +59,13 @@ const SpireEvent: React.FC<Props> = ({
   const def = formatSpireEventDisplay(getSpireEvent(eventState.eventId));
   const formattedOutcomeText = formatSpireEventOutcomeText(eventState.eventId, eventState.outcomeText);
   const held = spireHeldWeapons(run);
-  const oneHpLocked = hasSpireOneHpLock(run);
   const isCoopEvent = Boolean(coopReady || isCoopPartySize(run.coopPartySize));
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
   // Maxed Lv 5 weapons can still be Starforged (+Mastery ★) so pendingForge never soft-locks
   const forgeable = held;
-  const availSkills = (eventState.pendingSkillOptions ?? []).filter(id => !run.skillNodes.includes(id));
 
   const hasPendingSubPick =
     (eventState.pendingWeaponOptions?.length ?? 0) > 0 ||
-    availSkills.length > 0 ||
     (!!eventState.pendingForge && forgeable.length > 0);
 
   return (
@@ -122,23 +117,9 @@ const SpireEvent: React.FC<Props> = ({
                 if (isCoopEvent && key === 'sleeping_hoard:wake') {
                   displayLabel = 'Raid the Hoard!';
                   displayDetail =
-                    oneHpLocked || run.hearts <= 1
+                    run.hearts <= 1
                       ? 'Dash past the stirring Guardian for +90¢ & a Level 2 weapon draft!'
                       : 'Take 1 ♥ recoil → Draft a Level 2 weapon & grab +110¢!';
-                } else if (oneHpLocked) {
-                  if (key === 'starfall_shrine:rest') {
-                    displayDetail = 'Glass Cannon (1 ♥ lock): absorb the basin’s glow for +35¢ instead of healing.';
-                  } else if (key === 'mirror_pond:drink') {
-                    displayDetail = 'Glass Cannon (1 ♥ lock): collect +45¢ from the ripples instead of healing.';
-                  } else if (key === 'wandering_alchemist:heart') {
-                    displayDetail = 'Glass Cannon (1 ♥ lock): trade the Crimson Brew back for +50¢ instead of +Max ♥.';
-                  } else if (key === 'bounty_camp:patch') {
-                    displayDetail = 'Glass Cannon (1 ♥ lock): +25¢ & +1 Starting Grace.';
-                  } else if (key === 'prism_obelisk:bask') {
-                    displayDetail = 'Glass Cannon (1 ♥ lock): harvest +45¢ of prism dust instead of +Max ♥.';
-                  } else if (key === 'starlight_forge:rest_cairn') {
-                    displayDetail = 'Glass Cannon (1 ♥ lock): gather +60¢ of starlight coins by the cairn.';
-                  }
                 }
                 const lockedCoins = opt.minCoins !== undefined && run.coins < opt.minCoins;
                 const lockedHearts = opt.minHearts !== undefined && run.hearts < opt.minHearts;
@@ -305,21 +286,6 @@ const SpireEvent: React.FC<Props> = ({
                         }}
                       />
                     )}
-                  </View>
-                )}
-
-                {/* Inline Skill Node Pick */}
-                {availSkills.length > 0 && (
-                  <View style={{ gap: 8 }}>
-                    {availSkills.map((id, i) => (
-                      <SpireStaggerItem key={id} index={i} count={availSkills.length} gapMs={STAGGER.card} distance={8}>
-                        <SkillNodeRow
-                          testID={`spire-event-skill-${i}`}
-                          nodeId={id}
-                          onPress={() => { band.cue('levelUp'); onPickSkill(id); }}
-                        />
-                      </SpireStaggerItem>
-                    ))}
                   </View>
                 )}
 

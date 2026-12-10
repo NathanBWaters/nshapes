@@ -484,11 +484,9 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
               style={st.cardLedge}
               contentStyle={st.howCard}
             >
-              <PaperRibbon tone="purple" size="xs" notches="right" stitched icon="lorc/tree-branch" label="Passives & Skill Trees" />
+              <PaperRibbon tone="purple" size="xs" notches="right" stitched icon="lorc/spark-spirit" label="Fighter Abilities" />
               <Text style={st.howBody}>
-                Every fighter has built-in main power(s) that are always on. Their skill tree grows out from those main power(s).{'\n'}
-                Each fighter gets their own pool of all your earned stars (spending never takes stars from other fighters or re-locks a world), up to a 65% Skill Limit per tree. Some Big Upgrades come in mutually exclusive pairs — choose one per pair.{'\n'}
-                A node opens once something it links to is owned, and every star refunds 100% free anytime.
+                Every fighter brings their own always-on signature abilities into battle. Swap fighters anytime before a fight to match your Weapon Belt and the foe ahead.
               </Text>
             </PaperSurface>
           </View>

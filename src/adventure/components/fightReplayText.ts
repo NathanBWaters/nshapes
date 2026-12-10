@@ -445,7 +445,7 @@ export const setMathRows = (
       rows.push({
         label: recovered.length > 0 ? 'Other per-match bonuses' : 'Per-match bonuses',
         value: signed(rem),
-        explain: 'Flat per-match base damage from your weapons, Synergy hooks, active Evolutions, skill tree, passives, and Workshop upgrades added before multipliers.',
+        explain: 'Flat per-match base damage from your weapons, Synergy hooks, active Evolutions, fighter abilities, and Workshop upgrades added before multipliers.',
       });
     }
   }

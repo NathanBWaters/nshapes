@@ -133,7 +133,6 @@ richSave.unlockedCosmetics = [...ALL_WARDROBE_ASSET_KEYS];
 const combatSave = {
   ...richSave,
   selectedFighter: 'Sly Fox',
-  skillNodes: {},
 };
 
 // 3. Active Starfall Summit run with 4 iconic weapons

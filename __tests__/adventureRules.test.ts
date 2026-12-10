@@ -13,9 +13,7 @@ import { challengeProgress, describeChallenge } from '@/adventure/engine/challen
 import { SNARE_DEFUSE_DAMAGE, snareTarget } from '@/adventure/engine/fight';
 import { BOMB_DEFUSE_BASE_DAMAGE, BOMB_DEFUSE_CLUTCH_DAMAGE, BOMB_DEFUSE_HOT_DAMAGE } from '@/adventure/engine/hazards';
 import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
-import { ACTIVE_TREE_CAP, ACTIVE_TREE_CAP_RATIO, exclusiveConflictFor, SKILL_NODES, skillTreeOf, TREE_BUDGET } from '@/adventure/data/skillTrees';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
-import { FIGHTERS } from '@/adventure/data/fighters';
 import { getLevel } from '@/adventure/data/levels';
 import { createNewSave } from '@/adventure/progress';
 import type { Card } from '@/types';
@@ -954,19 +952,33 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(runReducer(oneHeart, { type: 'SACRIFICE', cardIds: [] })).toBe(oneHeart);
   });
 
-  it('[GP-06] Panda mistake-farm nodes only detonate on grudgeRelease and setup mistake nodes cap at once per Set', () => {
-    const pandaNodes = ['panda-0-2', 'panda-0-4', 'panda-0-8', 'panda-0-10', 'panda-1-10', 'panda-cap-1', 'panda-cap-2'];
-    let s = startFight({
-      save: {
-        selectedFighter: 'Panda',
-        skillNodes: { Panda: [...pandaNodes, 'panda-0-7', 'panda-1-2', 'panda-0-9'] },
-      },
-      level: dummyLevel({ rules: { hearts: 5, startingHints: 0, timer: 120, boardSize: 12 } }),
-      features: ['hearts', 'gear', 'coins', 'hints'],
-    });
+  it('[GP-06] grudgeRelease rules stay dormant on mistakes while firstMistakeSinceSet setup rules cap at once per Set', () => {
+    let s = withWeapons(
+      startFight({
+        save: { selectedFighter: 'Panda' },
+        level: dummyLevel({ rules: { hearts: 5, startingHints: 0, timer: 120, boardSize: 12 } }),
+        features: ['hearts', 'gear', 'coins', 'hints'],
+      }),
+      relic([
+        {
+          trigger: { on: 'mistake' },
+          when: [{ kind: 'firstMistakeSinceSet' }],
+          effects: [
+            { do: 'damage', amount: 8 },
+            { do: 'hint', amount: 1 },
+            { do: 'coins', amount: 2 },
+            { do: 'nextSetMultiplier', times: 1.3 },
+          ],
+        },
+        {
+          trigger: { on: 'grudgeRelease' },
+          effects: [{ do: 'damage', amount: 20 }],
+        },
+      ])
+    );
     const hp0 = s.foeHp;
 
-    // 1st mistake: grudgeRelease nodes stay dormant; setup nodes (panda-0-7 hint, panda-1-2 2¢, panda-0-9 +8 & ×1.3) fire ONCE!
+    // 1st mistake: grudgeRelease stays dormant; firstMistakeSinceSet setup fires ONCE!
     s = miss(s);
     expect(hp0 - s.foeHp).toBe(800);
     expect(s.passive.grudge).toBe(1);
@@ -1037,51 +1049,22 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     );
   });
 
-  it('[GP-13] enforces 65% Active Star Capacity, 2 exclusive capstone pairs per fighter, and role-pure trees (0 lasers)', () => {
-    expect(ACTIVE_TREE_CAP_RATIO).toBe(0.65);
-    expect(ACTIVE_TREE_CAP).toBe(Math.round(TREE_BUDGET * 0.65));
-
-    for (const node of SKILL_NODES) {
-      for (const r of node.rules ?? []) {
-        for (const e of r.effects) {
-          expect({ node: node.id, do: e.do }).not.toEqual({ node: node.id, do: 'laser' });
-        }
-      }
-    }
-
-    const nonExploders = new Set(['Sly Fox', 'Emperor Penguin', 'Corgi', 'Axolotl']);
-    for (const node of SKILL_NODES.filter(n => nonExploders.has(n.fighter))) {
-      for (const r of node.rules ?? []) {
-        for (const e of r.effects) {
-          expect({ node: node.id, do: e.do }).not.toEqual({ node: node.id, do: 'explode' });
-        }
-      }
-    }
-
-    for (const f of FIGHTERS) {
-      const tree = skillTreeOf(f.name);
-      const excl = tree.filter(n => n.exclusiveWith);
-      expect(excl).toHaveLength(4);
-      for (const n of excl) {
-        const partner = tree.find(x => x.id === n.exclusiveWith)!;
-        expect(partner.exclusiveWith).toBe(n.id);
-        expect(exclusiveConflictFor([partner.id], n.id)?.id).toBe(partner.id);
-      }
-    }
-
-    // Corgi Stampede (+8 flat base & ×1.25 conditionalMultiplier at 18+ cards) works in combat
-    let corgi = startFight({
-      save: { selectedFighter: 'Corgi', skillNodes: { Corgi: ['corgi-0-9'] } },
-      level: dummyLevel({ rules: { boardSize: 18, timer: 120 } }),
-      features: ['hearts', 'gear'],
-    });
+  it('[GP-13] applies conditionalDamage and conditionalMultiplier when boardSize reaches threshold (18+ cards)', () => {
+    let corgi = withWeapons(
+      startFight({
+        save: { selectedFighter: 'Corgi' },
+        level: dummyLevel({ rules: { boardSize: 18, timer: 120 } }),
+        features: ['hearts', 'gear'],
+      }),
+      relic([], {
+        conditionalDamage: [{ when: [{ kind: 'boardAtLeast', n: 18 }], amount: 8 }],
+        conditionalMultiplier: [{ when: [{ kind: 'boardAtLeast', n: 18 }], multiplier: 1.25 }],
+      })
+    );
     expect(corgi.board.length).toBe(18);
-    const stampedeNode = SKILL_NODES.find(n => n.id === 'corgi-0-9')!;
-    const stampedeFlat = stampedeNode.modifiers?.conditionalDamage?.[0]?.amount ?? 0;
-    const stampedeMult = stampedeNode.modifiers?.conditionalMultiplier?.[0]?.multiplier ?? 1.25;
     const hpBefore = corgi.foeHp;
     corgi = playSet(corgi);
-    expect(hpBefore - corgi.foeHp).toBe(Math.round((6 + stampedeFlat) * stampedeMult * 100));
+    expect(hpBefore - corgi.foeHp).toBe(Math.round((6 + 8) * 1.25 * 100));
   });
 
   it('respects explicit cap on scaled rule damage (coinsDiv5)', () => {

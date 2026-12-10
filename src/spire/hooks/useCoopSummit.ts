@@ -17,9 +17,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CharacterName } from '@/types';
-import type { RunState, ScalingPassiveId } from '@/adventure/types';
+import type { RunState } from '@/adventure/types';
 import { decodeCoopVfxLabel, encodeCoopVfxLabel } from '@/adventure/fx/coopAllyVolley';
-import { scalingPassivesForFighter } from '@/adventure/data/passives';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import type {
@@ -64,20 +63,16 @@ import {
 import { generateActMap, reachableNodeIds } from '../engine/mapGen';
 import {
   cancelSpirePreview,
-  clampSpireRunHearts,
   computeSummitInterest,
   createSpireRun,
   finishSpireRewards,
-  hasSpireOneHpLock,
   leaveCampfire,
   leaveEvent,
   leaveShop,
   leaveTreasure,
   rollEvolutionOptions,
-  rollSkillNodeOptions,
   rollSynergyWeapons,
   selectSpireNode,
-  shouldOfferScalingPassiveDraft,
   startSpireEncounter,
 } from '../engine/runState';
 import type {
@@ -323,9 +318,7 @@ export const serializeSpireBuildForCoop = (
     ...(run.weaponStarforge ? { weaponStarforge: { ...run.weaponStarforge } } : {}),
     ...(run.equippedEvolutions ? { equippedEvolutions: { ...run.equippedEvolutions } } : {}),
     ...(run.unlockedEvolutions ? { unlockedEvolutions: [...run.unlockedEvolutions] } : {}),
-    skillNodes: [...run.skillNodes],
     upgrades: { ...run.upgrades },
-    ...(run.scalingPassive ? { scalingPassive: run.scalingPassive } : {}),
     extraEvolutionDurationMs: run.extraEvolutionDurationMs,
     extraEvolutionChargeBonus: run.extraEvolutionChargeBonus,
     ...(run.summitScalingRateMult !== undefined ? { summitScalingRateMult: run.summitScalingRateMult } : {}),
@@ -497,9 +490,7 @@ export const reconstructCoopRunFromSnapshot = (
       ...(build.weaponStarforge ? { weaponStarforge: { ...build.weaponStarforge } } : {}),
       ...(build.equippedEvolutions ? { equippedEvolutions: { ...build.equippedEvolutions } } : {}),
       ...(build.unlockedEvolutions ? { unlockedEvolutions: [...build.unlockedEvolutions] } : {}),
-      skillNodes: [...build.skillNodes],
       upgrades: build.upgrades ? { ...build.upgrades } : next.upgrades,
-      ...(build.scalingPassive ? { scalingPassive: build.scalingPassive as ScalingPassiveId } : {}),
       extraEvolutionDurationMs: build.extraEvolutionDurationMs ?? next.extraEvolutionDurationMs,
       extraEvolutionChargeBonus: build.extraEvolutionChargeBonus ?? next.extraEvolutionChargeBonus,
       ...(build.summitScalingRateMult !== undefined ? { summitScalingRateMult: build.summitScalingRateMult } : {}),
@@ -639,8 +630,6 @@ export const reconstructCoopRunFromSnapshot = (
             weaponClaimed: true,
             weaponRerolled: false,
             weaponRerolls: 0,
-            skillOptions: [],
-            skillClaimed: true,
             evolutionOptions: [],
             evolutionClaimed: true,
             challengeResults: [],
@@ -661,17 +650,8 @@ export const reconstructCoopRunFromSnapshot = (
               ? Math.min(3, next.act + 1)
               : 1;
         const weaponOptions = rollSynergyWeapons(next, rewardRng, 3, minWeaponLv);
-        const earlySkill =
-          enc.kind === 'skirmish' && ((next.stats.skirmishesWon + 1) % 2 === 1);
-        const skillOptions =
-          enc.kind === 'elite' || enc.kind === 'boss' || earlySkill
-            ? rollSkillNodeOptions(next, rewardRng, 3)
-            : [];
         const evolutionOptions =
           enc.kind === 'elite' ? rollEvolutionOptions(next, rewardRng, 3) : [];
-        const passiveOptions = shouldOfferScalingPassiveDraft(next, enc)
-          ? scalingPassivesForFighter(next.fighter).map(p => p.id)
-          : [];
         next = {
           ...next,
           coins: next.coins + coinsEarned,
@@ -691,11 +671,8 @@ export const reconstructCoopRunFromSnapshot = (
             weaponRerolled: false,
             weaponRerolls: 0,
             weaponMinLevel: minWeaponLv,
-            skillOptions,
-            skillClaimed: skillOptions.length === 0,
             evolutionOptions,
             evolutionClaimed: evolutionOptions.length === 0,
-            ...(passiveOptions.length > 0 ? { passiveOptions, passiveClaimed: false } : {}),
             isActBoss: enc.kind === 'boss',
           },
         };
@@ -725,28 +702,10 @@ export const reconstructCoopRunFromSnapshot = (
     localPlayer.hearts === COOP_DEFAULT_MAX_HEARTS &&
     localPlayer.maxHearts === COOP_DEFAULT_MAX_HEARTS;
 
-  const oneHpLocked = hasSpireOneHpLock(next);
-  const resolvedMaxHearts = oneHpLocked
-    ? 1
-    : build
-      ? Math.max(1, build.maxHearts)
-      : next.maxHearts;
+  const resolvedMaxHearts = build ? Math.max(1, build.maxHearts) : next.maxHearts;
 
   let resolvedHearts: number;
-  if (oneHpLocked) {
-    const rawH = inLiveOrDefeat
-      ? localPlayer.caged
-        ? 0
-        : localPlayer.hearts
-      : build
-        ? build.hearts === 0 && localPlayer.hearts > 0
-          ? localPlayer.hearts
-          : build.hearts
-        : localPlayer.hearts === 0
-          ? 0
-          : 1;
-    resolvedHearts = Math.max(0, Math.min(1, rawH));
-  } else if (build) {
+  if (build) {
     if (inLiveOrDefeat) {
       const liveH = localPlayer.caged
         ? 0
@@ -773,14 +732,14 @@ export const reconstructCoopRunFromSnapshot = (
     resolvedHearts = Math.max(0, Math.min(resolvedMaxHearts, rawH));
   }
 
-  return clampSpireRunHearts({
+  return {
     ...next,
     hearts: resolvedHearts,
     maxHearts: resolvedMaxHearts,
     floor: Math.max(next.floor, snapshot.floor ?? 0, build?.floor ?? 0),
     coopPartySize: partySize,
     coopRoomCode: snapshot.code,
-  });
+  };
 };
 
 const COOP_PLAYER_COLORS = COOP_PLAYER_PALETTE;
@@ -1674,14 +1633,11 @@ export const useCoopSummit = ({
               },
             };
           }
-          const lockedOneHp = hasSpireOneHpLock(hydrated);
-          const nextMaxHearts = lockedOneHp ? 1 : hydrated.maxHearts;
-          hydrated = clampSpireRunHearts({
+          hydrated = {
             ...hydrated,
-            maxHearts: nextMaxHearts,
-            hearts: Math.max(0, Math.min(nextMaxHearts, local.hearts)),
+            hearts: Math.max(0, Math.min(hydrated.maxHearts, local.hearts)),
             coopPartySize: clampCoopPartySize(Math.max(2, nextSnap.players.length)),
-          });
+          };
         } else {
           // Reconstruct authoritatively from SNAPSHOT whenever phase/node/act diverged
           // or stored run is behind server build! Preserve non-stale local build only if DO has no build yet.

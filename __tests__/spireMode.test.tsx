@@ -7,7 +7,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS, evolutionsForWeapon } from '@/adventure/data/evolutions';
-import { skillTreeOf, isGlassCannonNode } from '@/adventure/data/skillTrees';
 import { getUpgrade } from '@/adventure/data/upgrades';
 import { loadAdventureSave, writeAdventureSave } from '@/adventure/save';
 import { createNewSave } from '@/adventure/progress';
@@ -31,14 +30,11 @@ import {
   SPIRE_SHOP_UPGRADE_IDS,
   advanceToNextAct,
   brotatoRelatedPoolChance,
-  buildShopState,
   campfireForge,
-  campfireMeditate,
   campfireRest,
   cancelSpirePreview,
   chooseEventOption,
   claimRewardEvolution,
-  claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
   completeSpireBattle,
@@ -47,31 +43,25 @@ import {
   enterEndlessSpire,
   equipSpireWeaponEvolution,
   grantSpireWeapon,
-  hasSpireOneHpLock,
   isSpireUpgradeMaxed,
   leaveShop,
   maxSpireUpgradeTier,
   reorderSpireWeapon,
   replaceSpireWeapon,
   resolveEventPendingForge,
-  resolveEventPendingSkill,
   resolveEventPendingWeapon,
   retreatSpireBattle,
-  rollSkillNodeOptions,
   rollSynergyWeapons,
   selectSpireNode,
-  shopBuyHeal,
   shopBuyUpgrade,
   shopBuyWeapon,
   shopReroll,
   shopSellWeapon,
   shopToggleLock,
-  shouldOfferScalingPassiveDraft,
   skipEventPendingWeapon,
   spireWeaponSellValue,
   startSpireEncounter,
 } from '@/spire/engine/runState';
-import { applyCoopReceivedHeal } from '@/spire/engine/coopHelpers';
 import { SpotlightProvider, useSpotlight } from '@/spotlight/SpotlightContext';
 import { SpotlightStorage } from '@/spotlight/storage';
 import { simulateSpireClimb } from '@/spire/engine/bot';
@@ -229,7 +219,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     expect(sim.state.weaponEvolutions.length).toBeGreaterThanOrEqual(1);
     expect(sim.state.totalDamage).toBeGreaterThan(0);
 
-    // First Skirmish win grants an early Fighter Skill Node draft and records forgedEvolutions cleanly
+    // First Skirmish win grants a Weapon Draft and records forgedEvolutions cleanly
     const sampleEvoId = sim.state.weaponEvolutions[0].evoId;
     const afterWin = completeSpireBattle(run, {
       ...sim.state,
@@ -240,7 +230,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
       forgedEvolutions: [sampleEvoId],
     });
     expect(afterWin.phase).toBe('reward');
-    expect(afterWin.reward?.skillOptions.length).toBeGreaterThan(0);
+    expect(afterWin.reward?.weaponOptions.length).toBeGreaterThan(0);
     expect(afterWin.stats.evolutionsForged).toBeGreaterThanOrEqual(1);
     expect(afterWin.stats.forgedRecipeIds).toContain(sampleEvoId);
 
@@ -498,7 +488,8 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
         if (after.event?.pendingForge) {
           const wId = after.weapons[0];
           const beforeLv = after.weaponLevels[wId];
-          const expectedDelta = ev.id === 'starlight_forge' ? 1 : 2;
+          const expectedDelta = ev.id === 'cursed_anvil' ? 2 : 1;
+          expect(after.event.pendingForgeDelta ?? 2).toBe(expectedDelta);
           const forged = resolveEventPendingForge(after, wId);
           expect(forged.weaponLevels[wId]).toBe(Math.min(5, beforeLv + expectedDelta));
         }
@@ -506,7 +497,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     }
   });
 
-  it('supports shop buying, rerolling, campfire rest/forge/meditate, treasure, and Endless transition', () => {
+  it('supports shop buying, rerolling, campfire rest/forge, treasure, and Endless transition', () => {
     let run = createSpireRun('Panda', 0, 555);
     run = { ...run, coins: 300, hearts: 3 };
     // Enter a shop node
@@ -522,12 +513,11 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
     run = leaveShop(run);
     expect(run.phase).toBe('map');
 
-    // Campfire rest, forge, meditate
-    const campBase = { ...run, phase: 'campfire' as const, campfire: { healAmount: 3, skillOptions: ['panda-0-1'], resolved: false } };
+    // Campfire rest & forge
+    const campBase = { ...run, phase: 'campfire' as const, campfire: { healAmount: 3, resolved: false } };
     const beforeLv = campBase.weaponLevels[run.weapons[0]] ?? 1;
     expect(campfireRest(campBase).hearts).toBe(6);
     expect(campfireForge(campBase, run.weapons[0]).weaponLevels[run.weapons[0]]).toBe(beforeLv + 1);
-    expect(campfireMeditate(campBase, 'panda-0-1').skillNodes).toContain('panda-0-1');
 
     // Treasure (2x Vault gold bonus!)
     const treasBase = { ...run, phase: 'treasure' as const, treasure: { coins: 160, weaponOffer: { weaponId: 'blast-powder', level: 2 }, claimed: false } };
@@ -842,112 +832,6 @@ describe('Starfall Summit — Programmatic Uniqueness & No-Duplicate Invariants'
     }
   }, 60_000);
 
-  it('never re-offers any owned Fighter Skill Node across Rewards, Campfire, Mirror Pond, Archive, and Echoing Cavern', () => {
-    const fighter = 'Orange Tabby' as const;
-    // Regular skill drafts intentionally exclude the 3 Act-2-Boss exclusive passives (`scale-1..3`)
-    const allNodes = skillTreeOf(fighter).filter(n => !n.scalingPassiveId).map(n => n.id);
-    expect(allNodes.length).toBeGreaterThanOrEqual(6);
-
-    let run = createSpireRun(fighter, 0, 7070);
-    run = { ...run, coins: 500 };
-
-    // Acquire nodes one by one until every non-conflicting skill node is claimed;
-    // verify EVERY offer source strictly excludes owned nodes AND mutually exclusive peers.
-    for (let step = 0; step < allNodes.length; step++) {
-      const owned = new Set(run.skillNodes);
-
-      // 1. rollSkillNodeOptions
-      const rolled = rollSkillNodeOptions(run, createRng(100 + step), 3);
-      if (rolled.length === 0) break;
-      expect(new Set(rolled).size).toBe(rolled.length);
-      for (const id of rolled) expect(owned.has(id)).toBe(false);
-
-      // 2. Campfire Meditate
-      const campNode = run.map.nodes.find(n => n.kind === 'campfire')!;
-      const inCamp = selectSpireNode(
-        {
-          ...run,
-          currentNodeId: null,
-          phase: 'map',
-          map: {
-            ...run.map,
-            nodes: run.map.nodes.map(n => (n.id === campNode.id ? { ...n, row: 0, visited: false } : n)),
-          },
-        },
-        campNode.id
-      );
-      for (const id of inCamp.campfire!.skillOptions) expect(owned.has(id)).toBe(false);
-
-      // 3. Mirror Pond, Starfall Archive, Echoing Cavern
-      for (const [evId, optId] of [
-        ['mirror_pond', 'study'],
-        ['ancient_library', 'technique'],
-        ['echoing_cavern', 'train'],
-      ] as const) {
-        const res = chooseEventOption(
-          { ...run, phase: 'event', event: { eventId: evId, resolved: false } },
-          optId
-        );
-        for (const id of res.event?.pendingSkillOptions ?? []) {
-          expect(owned.has(id)).toBe(false);
-        }
-      }
-
-      // Claim next skill node via reward / campfire / event alternately, and verify duplicate claim is blocked
-      const nextSkill = rolled[0];
-      expect(nextSkill).toBeDefined();
-      run = { ...run, skillNodes: [...run.skillNodes, nextSkill] };
-
-      // Explicit alreadyOwned safeguards refuse re-adding an owned skill node
-      const dupReward = claimRewardSkillNode(
-        {
-          ...run,
-          phase: 'reward',
-          reward: {
-            nodeKind: 'elite',
-            foeName: 'Test',
-            coinsEarned: 50,
-            parryBonusCoins: 0,
-            dpm: 100,
-            biggestHit: 10,
-            parries: 0,
-            perfectParries: 0,
-            weaponOptions: [],
-            weaponClaimed: true,
-            weaponRerolled: false,
-            skillOptions: [nextSkill],
-            skillClaimed: false,
-            isActBoss: false,
-          },
-        },
-        nextSkill
-      );
-      expect(dupReward.skillNodes.filter(id => id === nextSkill)).toHaveLength(1);
-
-      const dupCamp = campfireMeditate(
-        { ...run, phase: 'campfire', campfire: { healAmount: 2, skillOptions: [nextSkill], resolved: false } },
-        nextSkill
-      );
-      expect(dupCamp.skillNodes.filter(id => id === nextSkill)).toHaveLength(1);
-
-      const dupEv = resolveEventPendingSkill(
-        { ...run, phase: 'event', event: { eventId: 'ancient_library', resolved: true, pendingSkillOptions: [nextSkill] } },
-        nextSkill
-      );
-      expect(dupEv.skillNodes.filter(id => id === nextSkill)).toHaveLength(1);
-    }
-
-    // When ALL skill nodes are owned: rollSkillNodeOptions is empty & Mirror Pond doesn't waste 35¢
-    expect(rollSkillNodeOptions(run, createRng(999), 3)).toEqual([]);
-    const coinsBefore = run.coins;
-    const mirrorMaxed = chooseEventOption(
-      { ...run, phase: 'event', event: { eventId: 'mirror_pond', resolved: false } },
-      'study'
-    );
-    expect(mirrorMaxed.event?.pendingSkillOptions).toBeUndefined();
-    expect(mirrorMaxed.coins).toBeGreaterThan(coinsBefore);
-  });
-
   it('never re-offers maxed Shop Upgrades (fresh, rerolled, or locked carry-over) and blocks buying past max tier', () => {
     let run = createSpireRun('Corgi', 0, 9292);
     run = { ...run, coins: 5000 };
@@ -1107,10 +991,9 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     const campView = render(
       <SpireCampfire
         run={run}
-        campfire={{ healAmount: 3, skillOptions: ['tabby-0-1'], resolved: false }}
+        campfire={{ healAmount: 3, resolved: false }}
         onRest={() => {}}
         onForge={() => {}}
-        onMeditate={() => {}}
         onLeave={() => {}}
       />
     );
@@ -1149,8 +1032,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           weaponOptions: [{ weaponId: 'war-drum', level: 1 }],
           weaponClaimed: false,
           weaponRerolled: false,
-          skillOptions: [],
-          skillClaimed: true,
           isActBoss: false,
         },
       },
@@ -1176,8 +1057,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
             weaponOptions: [{ weaponId: 'war-drum', level: 1 }],
             weaponClaimed: false,
             weaponRerolled: false,
-            skillOptions: [],
-            skillClaimed: true,
             isActBoss: false,
           }}
           lastFight={null}
@@ -1187,8 +1066,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           onClaimWeapon={() => {}}
           onRerollWeapons={() => {}}
           onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
           onContinue={() => {}}
         />
       </SafeAreaProvider>
@@ -1287,16 +1164,12 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           ],
           weaponClaimed: false,
           weaponRerolled: false,
-          skillOptions: [],
-          skillClaimed: true,
           isActBoss: false,
         }}
         lastFight={null}
         onClaimWeapon={() => {}}
         onRerollWeapons={() => {}}
         onSkipWeapon={() => {}}
-        onClaimSkill={() => {}}
-        onSkipSkill={() => {}}
         onContinue={() => {}}
       />
     );
@@ -1343,7 +1216,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
       <MainMenu
         onSelectAdventure={() => {}}
         onSelectSpire={() => {}}
-        onSelectFreeplay={() => {}}
         onSelectOptions={() => {}}
       />
     );
@@ -1354,7 +1226,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
       <MainMenu
         onSelectAdventure={() => {}}
         onSelectSpire={() => {}}
-        onSelectFreeplay={() => {}}
         onSelectOptions={() => {}}
       />
     );
@@ -1365,7 +1236,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
       <MainMenu
         onSelectAdventure={() => {}}
         onSelectSpire={() => {}}
-        onSelectFreeplay={() => {}}
         onSelectOptions={() => {}}
       />
     );
@@ -1437,27 +1307,28 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
     expect(shopText).toContain('Heavy Hitter (Tier 2/3)');
     expect(shopText).toContain('Evolution Lab (Tier 2/3 · Locked)');
 
-    // 6. SpireCampfire (main + resolved meditate outcome)
+    // 6. SpireCampfire (main + resolved rest outcome)
     const campView = render(
       <SpireCampfire
         run={baseRun}
-        campfire={{ healAmount: 3, skillOptions: ['tabby-0-1'], resolved: false }}
+        campfire={{ healAmount: 3, resolved: false }}
         onRest={() => {}}
         onForge={() => {}}
-        onMeditate={() => {}}
         onLeave={() => {}}
       />
     );
     expect(assertNoSpireText('SpireCampfire', campView.toJSON())).toContain('ascending the Summit');
 
-    const meditated = campfireMeditate(
-      { ...baseRun, phase: 'campfire', campfire: { healAmount: 3, skillOptions: ['tabby-0-1'], resolved: false } },
-      'tabby-0-1'
-    );
+    const rested = campfireRest({
+      ...baseRun,
+      hearts: Math.max(1, baseRun.maxHearts - 2),
+      phase: 'campfire',
+      campfire: { healAmount: 3, resolved: false },
+    });
     const campDone = render(
-      <SpireCampfire run={meditated} campfire={meditated.campfire!} onRest={() => {}} onForge={() => {}} onMeditate={() => {}} onLeave={() => {}} />
+      <SpireCampfire run={rested} campfire={rested.campfire!} onRest={() => {}} onForge={() => {}} onLeave={() => {}} />
     );
-    assertNoSpireText('SpireCampfire (meditated)', campDone.toJSON());
+    assertNoSpireText('SpireCampfire (rested)', campDone.toJSON());
 
     // 7. SpireEvent (all 12 Mystery Events!)
     for (const ev of SPIRE_EVENTS) {
@@ -1467,7 +1338,6 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
           eventState={{ eventId: ev.id, resolved: false }}
           onChoose={() => {}}
           onPickWeapon={() => {}}
-          onPickSkill={() => {}}
           onPickForge={() => {}}
           onLeave={() => {}}
         />
@@ -1503,16 +1373,12 @@ describe('Starfall Summit — Shared UI Components Render Cleanly & Zero-"Spire"
             weaponOptions: [],
             weaponClaimed: true,
             weaponRerolled: false,
-            skillOptions: [],
-            skillClaimed: true,
             isActBoss: true,
           }}
           lastFight={null}
           onClaimWeapon={() => {}}
           onRerollWeapons={() => {}}
           onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
           onContinue={() => {}}
         />
       </SafeAreaProvider>
@@ -1606,8 +1472,6 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
         ],
         weaponClaimed: false,
         weaponRerolled: false,
-        skillOptions: [],
-        skillClaimed: true,
         isActBoss: false,
       },
     };
@@ -1831,16 +1695,12 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
           ],
           weaponClaimed: false,
           weaponRerolled: false,
-          skillOptions: [],
-          skillClaimed: true,
           isActBoss: false,
         }}
         lastFight={null}
         onClaimWeapon={onClaimReward}
         onRerollWeapons={() => {}}
         onSkipWeapon={() => {}}
-        onClaimSkill={() => {}}
-        onSkipSkill={() => {}}
         onContinue={() => {}}
       />
     );
@@ -1921,7 +1781,6 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
         onChoose={() => {}}
         onPickWeapon={onPickEvWeapon}
         onSkipWeapon={onSkipEvWeapon}
-        onPickSkill={() => {}}
         onPickForge={() => {}}
         onLeave={() => {}}
       />
@@ -2133,16 +1992,12 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
           weaponOptions: [{ weaponId: 'long-fuse', level: 2 }],
           weaponClaimed: false,
           weaponRerolled: false,
-          skillOptions: [],
-          skillClaimed: true,
           isActBoss: false,
         }}
         lastFight={null}
         onClaimWeapon={() => {}}
         onRerollWeapons={() => {}}
         onSkipWeapon={() => {}}
-        onClaimSkill={() => {}}
-        onSkipSkill={() => {}}
         onContinue={() => {}}
       />
     );
@@ -2244,8 +2099,6 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
       ],
       weaponClaimed: false,
       weaponRerolled: false,
-      skillOptions: [],
-      skillClaimed: true,
       isActBoss: false,
     };
     const rewardView = render(
@@ -2256,8 +2109,6 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
         onClaimWeapon={onClaimWeapon}
         onRerollWeapons={() => {}}
         onSkipWeapon={() => {}}
-        onClaimSkill={() => {}}
-        onSkipSkill={() => {}}
         onContinue={() => {}}
       />
     );
@@ -2273,23 +2124,20 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
         onClaimWeapon={onClaimWeapon}
         onRerollWeapons={() => {}}
         onSkipWeapon={() => {}}
-        onClaimSkill={() => {}}
-        onSkipSkill={() => {}}
         onContinue={() => {}}
       />
     );
     expect(rewardView.getByTestId('spire-weapon-claimed-banner')).toBeTruthy();
 
-    // 2. SpireCampfire: Rest / Forge / Meditate all fire cleanly and transition to resolved hearth card
+    // 2. SpireCampfire: Rest / Forge fire cleanly and transition to resolved hearth card
     const onRest = jest.fn();
-    const campfireState = { healAmount: 3, skillOptions: ['tabby-0-1', 'tabby-0-2'], resolved: false };
+    const campfireState = { healAmount: 3, resolved: false };
     const campView = render(
       <SpireCampfire
         run={{ ...baseRun, hearts: 4 }}
         campfire={campfireState}
         onRest={onRest}
         onForge={() => {}}
-        onMeditate={() => {}}
         onLeave={() => {}}
       />
     );
@@ -2301,7 +2149,6 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
         campfire={{ ...campfireState, resolved: true, outcomeText: 'Rested by the embers and recovered +2 ♥ (6/6).' }}
         onRest={onRest}
         onForge={() => {}}
-        onMeditate={() => {}}
         onLeave={() => {}}
       />
     );
@@ -2647,8 +2494,6 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
         weaponOptions: [{ weaponId: replacementWeaponId, level: 2 }],
         weaponClaimed: false,
         weaponRerolled: false,
-        skillOptions: [],
-        skillClaimed: true,
         evolutionOptions: [swappedOutEvo],
         evolutionClaimed: false,
         isActBoss: false,
@@ -2703,7 +2548,6 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
           campfire={campRun.campfire!}
           onRest={() => {}}
           onForge={() => {}}
-          onMeditate={() => {}}
           onLeave={() => {}}
         />
       </SafeAreaProvider>
@@ -2747,8 +2591,8 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
     expect(SUMMIT_MAP_ROWS).toBe(9);
   });
 
-  it('Bug #11: A1 / double_elites adds exactly +1 Elite (not +2), and Scaling Passive Draft is reachable on Act 1 Row 4+ Elite in Solo & Co-Op (once per climb)', () => {
-    // 1. Map elite count: A0 = 5 elites, A1 (extraElites = 1) = 6 elites (NOT 7!)
+  it('Bug #11: A1 / double_elites adds exactly +1 Elite (not +2)', () => {
+    // Map elite count: A0 = 5 elites, A1 (extraElites = 1) = 6 elites (NOT 7!)
     const a0Map = generateActMap(1, 5150, 0);
     const a1Map = generateActMap(1, 5150, 1);
     const a0Elites = a0Map.nodes.filter(n => n.kind === 'elite').length;
@@ -2759,39 +2603,6 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
     // double_elites daily mutator on A0 also adds +1 Elite (5 -> 6), not +2!
     const doubleEliteMap = generateActMap(1, 5150, 0, [], [], 'double_elites');
     expect(doubleEliteMap.nodes.filter(n => n.kind === 'elite').length).toBe(6);
-
-    // 2. Scaling Passive Draft reachable in 1-Act Summit on mid-climb Elite (row >= 4 or floor >= 5)
-    const run = createSpireRun('Orange Tabby', 0, 4444);
-    const earlyElite = generateSpireEncounter({ act: 1, row: 3, kind: 'elite', ascension: 0, rng: createRng(11), id: 'e3' });
-    const midElite = generateSpireEncounter({ act: 1, row: 4, kind: 'elite', ascension: 0, rng: createRng(12), id: 'e4' });
-    const act1Boss = generateSpireEncounter({ act: 1, row: 8, kind: 'boss', ascension: 0, rng: createRng(13), id: 'b1' });
-
-    expect(shouldOfferScalingPassiveDraft({ ...run, floor: 3 }, earlyElite)).toBe(false);
-    expect(shouldOfferScalingPassiveDraft({ ...run, floor: 5 }, midElite)).toBe(true);
-    const coopMidRun = { ...run, floor: 5, coopRoomCode: 'COOP', coopPartySize: 2 as const };
-    expect(shouldOfferScalingPassiveDraft(coopMidRun, midElite)).toBe(true);
-    expect(shouldOfferScalingPassiveDraft({ ...run, floor: 9 }, act1Boss)).toBe(false);
-
-    // Completing the mid-climb Elite populates passiveOptions with 3 fighter scaling passives
-    const midRun = {
-      ...run,
-      floor: 5,
-      phase: 'fight' as const,
-      activeEncounter: midElite,
-    };
-    const wonCombat = {
-      ...createRun(spireEncounterToLevel(midRun, midElite), spireRunToVirtualSave(midRun), { seed: 5 }),
-      status: 'won' as const,
-      foeHp: 0,
-      endReason: 'defeated' as const,
-    };
-    const afterMidElite = completeSpireBattle(midRun, wonCombat);
-    expect(afterMidElite.reward?.passiveOptions).toHaveLength(3);
-    expect(afterMidElite.reward?.passiveClaimed).toBe(false);
-
-    // Once a scaling passive is drafted, subsequent Elites in the same climb do NOT offer a duplicate draft
-    const withPassive = { ...midRun, scalingPassive: afterMidElite.reward!.passiveOptions![0] };
-    expect(shouldOfferScalingPassiveDraft(withPassive, midElite)).toBe(false);
   });
 
   it('Bug #13 (#82 P0 #11): SpireEncounterPreview wraps spire-enter-fight in SpotlightTarget id="spire:preview-fight"', () => {
@@ -2822,133 +2633,6 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
     );
     expect(view.getByTestId('spire-enter-fight')).toBeTruthy();
     expect(checkTarget()).toBe(true);
-  });
-
-  it('Bug #14 (#83 P1 #10): Glass Cannon (*-glass-1) locks Summit runs to 1/1 ♥ across draft, shop, campfire, events, Co-Op heal gifts, and save hydration', () => {
-    // Pick Orange Tabby's real Glass Cannon skill node (*-glass-1)
-    const glassNode = skillTreeOf('Orange Tabby').find(n => isGlassCannonNode(n));
-    expect(glassNode).toBeDefined();
-    const glassId = glassNode!.id;
-
-    let run = createSpireRun('Orange Tabby', 0, 6666);
-    expect(run.maxHearts).toBeGreaterThan(1);
-    expect(hasSpireOneHpLock(run)).toBe(false);
-
-    // 1. Drafting Glass Cannon via reward immediately clamps maxHearts = 1 and hearts = 1
-    const withReward = {
-      ...run,
-      phase: 'reward' as const,
-      reward: {
-        nodeKind: 'elite' as const,
-        foeName: 'Glass Tester',
-        coinsEarned: 50,
-        parryBonusCoins: 0,
-        dpm: 400,
-        biggestHit: 80,
-        parries: 0,
-        perfectParries: 0,
-        weaponOptions: [],
-        weaponClaimed: true,
-        weaponRerolled: false,
-        skillOptions: [glassId],
-        skillClaimed: false,
-        isActBoss: false,
-      },
-    };
-    run = claimRewardSkillNode(withReward, glassId);
-    expect(hasSpireOneHpLock(run)).toBe(true);
-    expect(run.maxHearts).toBe(1);
-    expect(run.hearts).toBe(1);
-
-    // 2. Shop excludes tough_hide and shopBuyHeal refuses to spend coins / raise HP above 1
-    const shop = buildShopState({ ...run, coins: 300 }, createRng(42));
-    expect(shop.upgrades.some(u => u.upgradeId === 'tough_hide')).toBe(false);
-    const inShop = { ...run, coins: 300, phase: 'shop' as const, shop };
-    const afterHealAttempt = shopBuyHeal(inShop);
-    expect(afterHealAttempt.coins).toBe(300);
-    expect(afterHealAttempt.hearts).toBe(1);
-    expect(afterHealAttempt.maxHearts).toBe(1);
-
-    // SpireShop UI hides Heal Heart button under 1-HP lock
-    const shopView = render(
-      <SafeAreaProvider initialMetrics={safeMetrics}>
-        <SpireShop
-          run={inShop}
-          shop={shop}
-          onBuyWeapon={() => {}}
-          onSellWeapon={() => {}}
-          onBuyUpgrade={() => {}}
-          onBuyHeal={() => {}}
-          onForgeWeapon={() => {}}
-          onToggleLock={() => {}}
-          onReroll={() => {}}
-          onLeave={() => {}}
-        />
-      </SafeAreaProvider>
-    );
-    expect(shopView.queryByTestId('spire-shop-heal')).toBeNull();
-
-    // 3. Campfire Rest converts into +40 coins instead of wasted heal, and keeps 1/1 ♥
-    const campNode = run.map.nodes.find(n => n.kind === 'campfire')!;
-    const inCamp = selectSpireNode(
-      {
-        ...run,
-        phase: 'map' as const,
-        currentNodeId: null,
-        map: {
-          ...run.map,
-          nodes: run.map.nodes.map(n => (n.id === campNode.id ? { ...n, row: 0, visited: false } : n)),
-        },
-      },
-      campNode.id
-    );
-    const afterRest = campfireRest(inCamp);
-    expect(afterRest.coins).toBe(inCamp.coins + 40);
-    expect(afterRest.hearts).toBe(1);
-    expect(afterRest.maxHearts).toBe(1);
-
-    // 4. Events that heal or add +Max ♥ convert to coins and NEVER raise maxHearts above 1
-    const afterPond = chooseEventOption(
-      { ...run, phase: 'event' as const, event: { eventId: 'mirror_pond', resolved: false } },
-      'drink'
-    );
-    expect(afterPond.maxHearts).toBe(1);
-    expect(afterPond.hearts).toBe(1);
-    expect(afterPond.coins).toBe(run.coins + 45);
-
-    const afterAlchemist = chooseEventOption(
-      { ...run, phase: 'event' as const, event: { eventId: 'wandering_alchemist', resolved: false } },
-      'heart'
-    );
-    expect(afterAlchemist.maxHearts).toBe(1);
-    expect(afterAlchemist.hearts).toBe(1);
-    expect(afterAlchemist.coins).toBe(run.coins + 50);
-
-    // bounty_camp:arsenal MUST NOT bounce maxHearts up to Math.max(3, 1 - 1) = 3!
-    const afterBounty = chooseEventOption(
-      { ...run, phase: 'event' as const, event: { eventId: 'bounty_camp', resolved: false } },
-      'arsenal'
-    );
-    expect(afterBounty.maxHearts).toBe(1);
-    expect(afterBounty.hearts).toBe(1);
-
-    // 5. Co-Op received heal gift & Endless act transition preserve 1/1 ♥ lock
-    const healGiftRes = applyCoopReceivedHeal(run, 2);
-    expect(healGiftRes.gained).toBe(0);
-    expect(healGiftRes.run.hearts).toBe(1);
-    expect(healGiftRes.run.maxHearts).toBe(1);
-
-    const endlessRun = enterEndlessSpire({ ...run, phase: 'victory' as const });
-    expect(endlessRun.hearts).toBe(1);
-    expect(endlessRun.maxHearts).toBe(1);
-
-    // 6. Save hydration clamps corrupted legacy/stale >1 ♥ Glass Cannon saves back to 1/1 ♥
-    resetSpireStorage();
-    writeSpireRun({ ...run, hearts: 6, maxHearts: 6 });
-    const reloaded = loadSpireRun();
-    expect(reloaded?.maxHearts).toBe(1);
-    expect(reloaded?.hearts).toBe(1);
-    resetSpireStorage();
   });
 
   describe('Starfall Summit onboarding & spotlight polish regressions', () => {
@@ -3020,8 +2704,6 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
         ],
         weaponClaimed: false,
         weaponRerolled: false,
-        skillOptions: [],
-        skillClaimed: true,
         isActBoss: false,
       };
 
@@ -3043,8 +2725,6 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
               onClaimWeapon={() => {}}
               onRerollWeapons={() => {}}
               onSkipWeapon={() => {}}
-              onClaimSkill={() => {}}
-              onSkipSkill={() => {}}
               onContinue={() => {}}
             />
             <Probe />
@@ -3084,8 +2764,6 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
               onClaimWeapon={() => {}}
               onRerollWeapons={() => {}}
               onSkipWeapon={() => {}}
-              onClaimSkill={() => {}}
-              onSkipSkill={() => {}}
               onContinue={() => {}}
             />
             <Probe />
@@ -3175,10 +2853,9 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
           <SpotlightProvider>
             <SpireCampfire
               run={base}
-              campfire={{ healAmount: 2, skillOptions: [], resolved: false }}
+              campfire={{ healAmount: 2, resolved: false }}
               onRest={() => {}}
               onForge={() => {}}
-              onMeditate={() => {}}
               onLeave={() => {}}
             />
             <Probe />
@@ -3200,7 +2877,6 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
               eventState={{ eventId: SPIRE_EVENTS[0].id, resolved: false }}
               onChoose={() => {}}
               onPickWeapon={() => {}}
-              onPickSkill={() => {}}
               onPickForge={() => {}}
               onLeave={() => {}}
             />

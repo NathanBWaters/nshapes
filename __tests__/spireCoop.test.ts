@@ -912,7 +912,6 @@ describe('Starfall Summit 2P Co-Op', () => {
             campfire: run.campfire!,
             onRest: () => {},
             onForge: () => {},
-            onMeditate: () => {},
             onLeave: () => {},
             coopCampfire: {
               allyName: 'Sly Fox',
@@ -952,8 +951,6 @@ describe('Starfall Summit 2P Co-Op', () => {
         weaponOptions: [],
         weaponClaimed: true,
         weaponRerolled: false,
-        skillOptions: [],
-        skillClaimed: true,
         isActBoss: false,
       };
       const onContinue = jest.fn();
@@ -966,8 +963,6 @@ describe('Starfall Summit 2P Co-Op', () => {
             onClaimWeapon: () => {},
             onRerollWeapons: () => {},
             onSkipWeapon: () => {},
-            onClaimSkill: () => {},
-            onSkipSkill: () => {},
             onContinue,
             coopReady: {
               allyName: 'Fox',
@@ -997,8 +992,6 @@ describe('Starfall Summit 2P Co-Op', () => {
         weaponOptions: [],
         weaponClaimed: true,
         weaponRerolled: false,
-        skillOptions: [],
-        skillClaimed: true,
         isActBoss: false,
       };
       const waitingScreen = render(
@@ -1010,8 +1003,6 @@ describe('Starfall Summit 2P Co-Op', () => {
             onClaimWeapon: () => {},
             onRerollWeapons: () => {},
             onSkipWeapon: () => {},
-            onClaimSkill: () => {},
-            onSkipSkill: () => {},
             onContinue: () => {},
             coopReady: {
               allyName: 'Fox',
@@ -1217,7 +1208,6 @@ describe('Starfall Summit 2P Co-Op', () => {
             campfire: campRun.campfire!,
             onRest: () => {},
             onForge: () => {},
-            onMeditate: () => {},
             onLeave: () => {},
             coopCampfire: {
               allyName: 'Fox',

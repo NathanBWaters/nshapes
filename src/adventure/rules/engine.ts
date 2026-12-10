@@ -35,7 +35,7 @@ import {
   empowerSlots, empowerSlotsByIndices, enqueue, ensureBoardHasSet, foeMultiplier, foldSetRuleDamage,
   forfeitShields, GRID_COLS, growBoard, heal, hurt, igniteCards, isCardEmber, isShadingActiveNow,
   kindleEmberSlots, liftFogSlots, liveRulesOf, markCards, MAX_BURNS_PER_ACTION, multiplyCardPower,
-  newLinkSlots, notifyEvoEvent, notifyScalingPassiveEvent, powerCardBonusFor, recordDestroyedLink,
+  newLinkSlots, notifyEvoEvent, powerCardBonusFor, recordDestroyedLink,
   recordRuleFiring, recordRuleZeroOp, redeal, scaleSlotPower, shrinkBoard, simplify, stampCardHolo,
   stampCardMarked, syncLiveSynergy, totalCompoundingFightMult, totalShields, touchable as touchableIdx,
   updateCards, wipeBoard, mods, signalGrowth,
@@ -53,7 +53,7 @@ import {
   extendActiveViperChain, freezeAllEmbers, isCardSpecialForMimic, isCardWhiteHotEmber,
   patientWindowMs, revealAllShells,
 } from '../engine/passives';
-import { effectiveWeaponIdAt, getScalingPassive, getSkillNode, getWeaponEvolution, type KeyedRule } from '../engine/sources';
+import { effectiveWeaponIdAt, getWeaponEvolution, type KeyedRule } from '../engine/sources';
 import { arePositionsConnected } from '@/utils/connectionUtils';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 
@@ -149,17 +149,9 @@ const describeRuleSource = (
   const base = key.split('#')[0];
   let label = callout?.replace(/!$/, '') ?? 'Bonus';
   let sourceRef: string | undefined;
-  if (base.startsWith('node:')) {
-    const id = base.slice(5);
-    label = getSkillNode(id)?.name ?? label;
-    sourceRef = base;
-  } else if (base.startsWith('evo:')) {
+  if (base.startsWith('evo:')) {
     const id = base.slice(4);
     label = getWeaponEvolution(id)?.name ?? label;
-    sourceRef = base;
-  } else if (base.startsWith('scaling_passive:')) {
-    const id = base.slice(16);
-    label = getScalingPassive(id)?.name ?? label;
     sourceRef = base;
   } else {
     const slot = /^w(\d+):([^:]+)/.exec(base);
@@ -966,7 +958,6 @@ export const takeDouble = (d: Draft): boolean => {
   emit(d, 'doubled', d.doubleNext, '×2');
   signalGrowth(d, { on: 'doubled' });
   notifyEvoEvent(d, { on: 'resource', action: 'double_triggered' });
-  notifyScalingPassiveEvent(d, 'doubleUsed', 1);
   return true;
 };
 

@@ -16,7 +16,6 @@ import {
   computeHiddenPurseDeposit,
   settleCauldronWager,
 } from '@/adventure/data/relief';
-import { ACTIVE_TREE_CAP, getSkillNode, skillTreeOf } from '@/adventure/data/skillTrees';
 import { charmWeapons, resolveLegacyWeapon } from '@/adventure/data/armory';
 import { hasWeaponGuide, weaponGuide } from '@/adventure/data/weaponGuide';
 import { expandFilterGroups, matchWeaponToSynergyFilter } from '@/adventure/data/synergy';
@@ -32,14 +31,10 @@ import {
 import { buildAdaptiveEvolutionMechanic, lessonsDueBefore } from '@/adventure/lessons';
 import {
   applyLevelResult,
-  buyNode,
-  canBuyNode,
   COACH_KEYS,
   createMaxedSave,
   createNewSave,
   createSaveBefore,
-  fighterStarsSpent,
-  hasUnspentStars,
   migrateWeaponIds,
   reconcileUnlocks,
 } from '@/adventure/progress';
@@ -75,7 +70,6 @@ import {
 } from '@/adventure/history';
 import {
   computeSummitRating,
-  evaluateFreePlayDaily,
   formatAdventureShareCard,
   formatSummitShareCard,
   getSummitDailyMutator,
@@ -84,7 +78,7 @@ import {
   SUMMIT_DAILY_MUTATORS,
 } from '@/adventure/dailySeed';
 import { tuningCost, tuningSpent, weaponLevel } from '@/adventure/weaponLevels';
-import type { AdventureSave, ParryState, RunState } from '@/adventure/types';
+import type { AdventureSave, ParryState } from '@/adventure/types';
 
 const card = (
   id: string,
@@ -181,115 +175,6 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
     expect(predWithWildOnBoard).not.toBeNull();
     expect(predWithWildOnBoard!.existsOnBoard).toBe(true);
     expect(predWithWildOnBoard!.cardId).toBe('bw');
-  });
-
-  // ── BUG-DATA-04: ACTIVE_TREE_CAP enforced in canBuyNode/buyNode, hasUnspentStars & diagnoseResultTip ──
-  it('[BUG-DATA-04] canBuyNode/buyNode enforce ACTIVE_TREE_CAP and hasUnspentStars/diagnoseResultTip clear when no node is buyable', () => {
-    // Build a maxed save with only Orange Tabby unlocked and fill Orange Tabby up to ACTIVE_TREE_CAP
-    let save: AdventureSave = {
-      ...createMaxedSave(),
-      unlockedFighters: ['Orange Tabby'],
-      selectedFighter: 'Orange Tabby',
-      skillNodes: {},
-    };
-    const tree = skillTreeOf('Orange Tabby');
-    let progress = true;
-    while (progress) {
-      progress = false;
-      for (const n of tree) {
-        if (canBuyNode(save, n.id)) {
-          save = buyNode(save, n.id);
-          progress = true;
-        }
-      }
-    }
-    const spent = fighterStarsSpent(save, 'Orange Tabby');
-    expect(spent).toBeLessThanOrEqual(ACTIVE_TREE_CAP);
-    // Every remaining unowned node cannot be bought (either exclusive, needsLink, or exceeds ACTIVE_TREE_CAP)
-    for (const n of tree) {
-      expect(canBuyNode(save, n.id)).toBe(false);
-    }
-    // Camp badge must NOT get stuck true when nothing is buyable!
-    expect(hasUnspentStars(save)).toBe(false);
-
-    // Programmatic buyNode must refuse any node that would push spent past ACTIVE_TREE_CAP
-    const atCapCandidate = tree.find(
-      n => !save.skillNodes['Orange Tabby']?.includes(n.id) && spent + n.cost > ACTIVE_TREE_CAP
-    );
-    expect(atCapCandidate).toBeDefined();
-    expect(buyNode(save, atCapCandidate!.id)).toBe(save);
-
-    // diagnoseResultTip must NOT tell the capped player to spend unspendable stars on Orange Tabby
-    const lvl18 = getLevel('1-8');
-    const run18: RunState = { ...createRun(lvl18, save, { seed: 18 }), mistakes: 0, evolutionsTriggered: 1 };
-    const tip = diagnoseResultTip(lvl18, run18, 0, save);
-    expect(tip?.quickAction?.kind).not.toBe('open_tree');
-  });
-
-  // ── BUG-DATA-05: normalizeSkillNodes drops nodes orphaned after exclusive-conflict pruning ──
-  it('[BUG-DATA-05] reconcileUnlocks prunes skill nodes orphaned after an exclusive conflict is removed', () => {
-    const maxed = createMaxedSave();
-    // Pick a fighter whose exclusive pair has a downstream node reachable only via one branch (e.g. Sly Fox 0-10 vs 1-10 -> cap-2)
-    // Or simpler: construct Orange Tabby with cap-1 -> scale-1 & scale-2 (both scale-1 and scale-2 are exclusive),
-    // and check a real chain where a node hangs exclusively off a pruned exclusive peer:
-    // On Cairn Turtle: b1-3 and b2-3 are exclusive; cap-1 links to b1-3 & b2-3, and scale-1 links to cap-1.
-    // Put ONLY the path through b2-3 (no path to b1-3 except b1-3 is NOT connected) -> wait, both must be connected first!
-    // On Sly Fox: roots -> 0-1 -> 0-2 -> ... -> 0-10, and roots -> 1-1 -> ... -> 1-10; cap-2 links ONLY to 0-10 & 1-10?
-    // Let's find any node B in any fighter tree that has an exclusive peer A AND a child C whose ONLY owned neighbor is B.
-    const foxTree = skillTreeOf('Sly Fox');
-    const byId = new Map(foxTree.map(n => [n.id, n]));
-    const nA = foxTree.find(n => n.exclusiveWith && n.links.length > 0)!;
-    const nB = byId.get(nA.exclusiveWith!)!;
-    // Find shortest path from any root to nA and to nB
-    const pathTo = (target: string, avoid?: string): string[] => {
-      const parent = new Map<string, string | null>();
-      const q: string[] = [];
-      for (const n of foxTree) {
-        if (n.roots.length > 0 && n.id !== avoid) {
-          parent.set(n.id, null);
-          q.push(n.id);
-        }
-      }
-      while (q.length) {
-        const cur = q.shift()!;
-        if (cur === target) break;
-        for (const nxt of byId.get(cur)?.links ?? []) {
-          if (nxt === avoid || parent.has(nxt)) continue;
-          parent.set(nxt, cur);
-          q.push(nxt);
-        }
-      }
-      const res: string[] = [];
-      let cur: string | null | undefined = target;
-      while (cur) {
-        res.unshift(cur);
-        cur = parent.get(cur);
-      }
-      return res;
-    };
-    const pathA = pathTo(nA.id, nB.id);
-    const pathB = pathTo(nB.id, nA.id);
-    // Find a neighbor C of nB that is NOT in pathA, NOT in pathB, NOT root-adjacent, and not adjacent to anything in pathA/pathB except nB
-    const baseSet = new Set([...pathA, ...pathB]);
-    const orphanChild = nB.links.find(lid => {
-      const cand = byId.get(lid);
-      if (!cand || cand.roots.length > 0 || baseSet.has(lid)) return false;
-      return cand.links.every(l => l === nB.id || !baseSet.has(l));
-    });
-    expect(orphanChild).toBeDefined();
-
-    const save: AdventureSave = {
-      ...maxed,
-      skillNodes: {
-        'Sly Fox': [...new Set([...pathA, ...pathB, orphanChild!])],
-      },
-    };
-    const reconciled = reconcileUnlocks(save);
-    const kept = reconciled.skillNodes['Sly Fox'] ?? [];
-    expect(kept).toContain(nA.id);
-    expect(kept).not.toContain(nB.id);
-    // orphanChild was ONLY reachable through pruned nB -> MUST be pruned too!
-    expect(kept).not.toContain(orphanChild!);
   });
 
   // ── BUG-DATA-06: migrateWeaponIds merges colliding legacy weaponTuning safely & refunds lower tier ──
@@ -440,7 +325,6 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
       mistakes: 0,
       weapons: [],
       weaponBuilds: {},
-      skillNodes: [],
       log: [],
     };
     const mkRec = (i: number): BattleRecord => ({
@@ -598,16 +482,6 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
   it('[BUG-DATA-14] dailySeed guards Invalid Date & NaN inputs, parses valueless ?daily flag, and updates catalyst_surge copy', () => {
     expect(getTodayUtcDate(new Date(Number.NaN))).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 
-    const fp = evaluateFreePlayDaily({
-      sets: Number.NaN,
-      mistakes: Number.NaN,
-      elapsedSec: Number.NaN,
-      bestStreak: Number.NaN,
-    });
-    expect(Number.isFinite(fp.patternPower)).toBe(true);
-    expect(Number.isFinite(fp.percentile)).toBe(true);
-    expect(Number.isFinite(fp.setsPerMin)).toBe(true);
-
     const sr = computeSummitRating({
       floorsCleared: Number.NaN,
       victory: false,
@@ -649,10 +523,10 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
     expect(summitCard).not.toContain('NaN');
 
     // Valueless ?daily flag sets daily: true, while ?daily=0 and ?daily=false remain unset
-    expect(parseShareUrlParams('?mode=freeplay&daily').daily).toBe(true);
-    expect(parseShareUrlParams('?mode=freeplay&daily=0').daily).toBeUndefined();
-    expect(parseShareUrlParams('?mode=freeplay&daily=false').daily).toBeUndefined();
-    expect(parseShareUrlParams('?mode=freeplay&daily=').daily).toBeUndefined();
+    expect(parseShareUrlParams('?mode=summit&daily').daily).toBe(true);
+    expect(parseShareUrlParams('?mode=summit&daily=0').daily).toBeUndefined();
+    expect(parseShareUrlParams('?mode=summit&daily=false').daily).toBeUndefined();
+    expect(parseShareUrlParams('?mode=summit&daily=').daily).toBeUndefined();
 
     // Prototype-key fighter query param (e.g. ?fighter=__proto__/constructor/toString) must not throw
     expect(parseShareUrlParams('?mode=adventure&fighter=__proto__').fighter).toBeUndefined();
@@ -746,14 +620,6 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
     // March Hare: +2 & +5%, up to +10 & ×1.25
     expect(MECHANICS.fighter_hare.body.join(' ')).toContain('+2 & +5%');
     expect(MECHANICS.fighter_hare.coachMark?.text).toContain('+10 & ×1.25');
-  });
-
-  // ── BUG-DATA-18: frog-cap-1 text matches engine/passives.ts (+8 & ×1.25) ──
-  it('[BUG-DATA-18] frog-cap-1 (Grand Symphony) copy matches engine (+8 & ×1.25)', () => {
-    const node = getSkillNode('frog-cap-1');
-    expect(node).toBeDefined();
-    expect(node!.text).toContain('+8 & ×1.25');
-    expect(node!.text).not.toContain('+12 & ×1.35');
   });
 
   // ── BUG-DATA-19: weaponGuide cursed-idol reflects TRICK_RULES.curseMultiplier (×1.35) ──

@@ -138,7 +138,6 @@ describe('Combat Engine Phase-B Fixes', () => {
         mistakes: 0,
         weapons: ['blast-powder'],
         weaponBuilds: {},
-        skillNodes: [],
         log: [legacyEntryWithMissingCollateral, legacyEntryWithMissingSetDamage],
       };
 
@@ -186,7 +185,6 @@ describe('Combat Engine Phase-B Fixes', () => {
       boardSize,
       weapons: ['blast-powder', 'pinata'],
       weaponBuilds: {},
-      skillNodes: [],
       log: [
         {
           t: 3000,
@@ -405,53 +403,29 @@ describe('Combat Engine Phase-B Fixes', () => {
     });
   });
 
-  describe('5. Plump Pig (frog_four_trait_virtuoso) & fourFeatureRainbow taxonomy', () => {
+  describe('5. fourFeatureRainbow taxonomy (rainbow-charm:spectrum-flare)', () => {
     const fourTraitLevel = testLevel({
       id: 'test-4t',
       rules: { attributes: ['shape', 'color', 'number', 'shading'], boardSize: 12, hearts: 5 },
       foes: [{ name: 'Target', hp: 500_000 }],
     });
 
-    it('Plump Pig frog_four_trait_virtuoso ignores color-only Rainbow and triggers ×1.2 only on 4-feature All Unique', () => {
-      const save = {
-        ...createNewSave(),
-        selectedFighter: 'Plump Pig' as const,
-        unlockedFighters: ['Orange Tabby', 'Plump Pig'] as ('Orange Tabby' | 'Plump Pig')[],
-        activeScalingPassives: { 'Plump Pig': 'frog_four_trait_virtuoso' as const },
-      };
-      let s = createRun(fourTraitLevel, save, {
-        seed: 7,
-        overrides: { scalingPassive: 'frog_four_trait_virtuoso' },
-      });
-      expect(s.scalingPassive).toBe('frog_four_trait_virtuoso');
-
-      // Color-only Rainbow (all 3 colors different, SAME shape/number/shading -> NOT 4-feature All Unique!)
+    it('distinguishes color-only Rainbow from 4-feature All Unique', () => {
+      const attrs = fourTraitLevel.rules.attributes;
       const colorOnlyRainbow = [
         makeCard('c1', 'oval', 'red', 1, 'solid'),
         makeCard('c2', 'oval', 'green', 1, 'solid'),
         makeCard('c3', 'oval', 'purple', 1, 'solid'),
       ];
-      expect(isRainbowMatch(colorOnlyRainbow, s.attributes)).toBe(true);
-      expect(isAllUniqueMatch(colorOnlyRainbow, s.attributes)).toBe(false);
+      expect(isRainbowMatch(colorOnlyRainbow, attrs)).toBe(true);
+      expect(isAllUniqueMatch(colorOnlyRainbow, attrs)).toBe(false);
 
-      s = { ...s, board: [...colorOnlyRainbow, ...s.board.slice(3)] };
-      s = commitMatch(s, colorOnlyRainbow);
-      // Should NOT trigger the ×1.2 Quadra step on 1st match (everyShading is 2, so still 1.0!)
-      expect(s.passive.scalingMult).toBeCloseTo(1.0, 4);
-      expect(s.passive.scalingStacks).toBe(0);
-
-      // True 4-feature All Unique (color, shape, number, AND shading all different!)
       const fourTraitUnique = [
         makeCard('u1', 'oval', 'red', 1, 'solid'),
         makeCard('u2', 'diamond', 'green', 2, 'striped'),
         makeCard('u3', 'squiggle', 'purple', 3, 'open'),
       ];
-      expect(isAllUniqueMatch(fourTraitUnique, s.attributes)).toBe(true);
-
-      s = { ...s, board: [...fourTraitUnique, ...s.board.slice(3)] };
-      s = commitMatch(s, fourTraitUnique);
-      expect(s.passive.scalingStacks).toBe(1);
-      expect(s.passive.scalingMult).toBeCloseTo(1.2, 4);
+      expect(isAllUniqueMatch(fourTraitUnique, attrs)).toBe(true);
     });
 
     it('rainbow-charm:spectrum-flare fourFeatureRainbow rejects color-only Rainbow and triggers on 4-feature All Unique', () => {

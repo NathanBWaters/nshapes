@@ -40,12 +40,10 @@ import {
   WeaponUpgradeCelebration,
   WeaponUpgradePreviewStrip,
 } from '@/adventure/components/WeaponUpgradeDelta';
-import { SkillNodeRow, WeaponOfferRow } from '@/adventure/components/SharedCards';
-import { TONE } from '@/adventure/components/ui';
+import { WeaponOfferRow } from '@/adventure/components/SharedCards';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { buildSpireWeaponBuilds, spireEquippedEvolutions, spireHeldWeapons } from '../engine/bridge';
-import { hasSpireOneHpLock } from '../engine/runState';
 import type { SpireCampfireState, SpireCoopCampfireConfig, SpireRun } from '../types';
 import SpireBeltBar from './SpireBeltBar';
 import {
@@ -60,7 +58,6 @@ interface Props {
   campfire: SpireCampfireState;
   onRest: () => void;
   onForge: (weaponId: string) => void;
-  onMeditate: (nodeId: string) => void;
   onReorderWeapon?: (fromIndex: number, toIndex: number) => void;
   onSelectEvolution?: (weaponId: string, evoId: string) => void;
   onLeave: () => void;
@@ -72,14 +69,13 @@ const SpireCampfire: React.FC<Props> = ({
   campfire,
   onRest,
   onForge,
-  onMeditate,
   onReorderWeapon,
   onSelectEvolution,
   onLeave,
   coopCampfire,
 }) => {
   const reduced = useReducedMotion();
-  const [subMode, setSubMode] = useState<'main' | 'forge' | 'duo_forge' | 'meditate'>('main');
+  const [subMode, setSubMode] = useState<'main' | 'forge' | 'duo_forge'>('main');
   const [focusedForgeId, setFocusedForgeId] = useState<string | null>(null);
   const [selectedAllyId, setSelectedAllyId] = useState<string | null>(null);
   const [forgedUpgrade, setForgedUpgrade] = useState<{
@@ -128,7 +124,6 @@ const SpireCampfire: React.FC<Props> = ({
   }));
 
   const held = spireHeldWeapons(run);
-  const oneHpLocked = hasSpireOneHpLock(run);
   const builds = buildSpireWeaponBuilds(run);
   const equippedEvos = spireEquippedEvolutions(run);
   const labTier = run.upgrades?.evolution_lab ?? 0;
@@ -136,7 +131,6 @@ const SpireCampfire: React.FC<Props> = ({
   const forgeable = held;
   const allMaxedForStarforge =
     held.length > 0 && held.every(w => (run.weaponLevels[w.id] ?? 1) >= MAX_WEAPON_LEVEL);
-  const availSkills = campfire.skillOptions.filter(id => !run.skillNodes.includes(id));
   const focusedWeapon = forgeable.find(w => w.id === focusedForgeId) ?? forgeable[0] ?? null;
 
   const coopAllies = coopCampfire?.allies ?? [];
@@ -338,11 +332,9 @@ const SpireCampfire: React.FC<Props> = ({
                     <Icon name="lorc/shining-heart" size={26} color={PAPER.crimson} />
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.optTitle}>{oneHpLocked ? 'Kindle Focus' : 'Rest'}</Text>
+                    <Text style={st.optTitle}>Rest</Text>
                     <Text style={st.optDesc}>
-                      {oneHpLocked
-                        ? 'Glass Cannon (1 ♥ lock): channel the embers for +40¢ instead of healing.'
-                        : `Heal +${campfire.healAmount} ♥ (${Math.min(run.maxHearts, run.hearts + campfire.healAmount)}/${run.maxHearts} Hearts).`}
+                      {`Heal +${campfire.healAmount} ♥ (${Math.min(run.maxHearts, run.hearts + campfire.healAmount)}/${run.maxHearts} Hearts).`}
                     </Text>
                   </View>
                 </SpireTactilePressable>
@@ -372,30 +364,6 @@ const SpireCampfire: React.FC<Props> = ({
                         ? 'Starforge any Lv 5 weapon (+1 Mastery ★: ×1.25 scaling rate).'
                         : 'Upgrade any held weapon (+1 Level, or Starforge ★ past Lv 5).'}
                     </Text>
-                  </View>
-                </SpireTactilePressable>
-                </SpotlightTarget>
-              </SpireStaggerItem>
-
-              <SpireStaggerItem index={2} count={coopCampfire ? 5 : 3} baseDelayMs={OVERLAP.secondaryMs} gapMs={STAGGER.item}>
-                <SpotlightTarget id="spire:campfire-meditate" scrollRef={campfireScrollRef}>
-                <SpireTactilePressable
-                  testID="spire-campfire-meditate-open"
-                  disabled={availSkills.length === 0}
-                  onPress={() => { sfx('click'); setSubMode('meditate'); }}
-                  style={[st.optCard, st.optCardMeditate, availSkills.length === 0 && { opacity: 0.45 }]}
-                >
-                  <NineSlicePlate
-                    source={NB3_HUB_ASSETS.cardCream}
-                    slice={NB3_HUB_SLICES.cardCream.slice}
-                    edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
-                  />
-                  <View style={[st.optIcon, { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal }]}>
-                    <Icon name="lorc/meditation" size={26} color={TONE.upside} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.optTitle}>Meditate</Text>
-                    <Text style={st.optDesc}>Unlock 1 of 3 real {run.fighter} Skill Tree nodes for this climb!</Text>
                   </View>
                 </SpireTactilePressable>
                 </SpotlightTarget>
@@ -473,11 +441,7 @@ const SpireCampfire: React.FC<Props> = ({
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={st.optTitle}>Heal Ally ({targetAllyName})</Text>
                         <Text style={st.optDesc}>
-                          {targetAllyMaxHearts <= 1
-                            ? `${targetAllyName} is locked at 1/1 ♥ (Glass Cannon).`
-                            : oneHpLocked
-                              ? `Send +${coopCampfire.allyHealAmount} ♥ to ${targetAllyName} (${targetAllyHearts}/${targetAllyMaxHearts} ♥).`
-                              : `Send +${coopCampfire.allyHealAmount} ♥ to ${targetAllyName} (${targetAllyHearts}/${targetAllyMaxHearts} ♥) and warm yourself +1 ♥.`}
+                          {`Send +${coopCampfire.allyHealAmount} ♥ to ${targetAllyName} (${targetAllyHearts}/${targetAllyMaxHearts} ♥) and warm yourself +1 ♥.`}
                         </Text>
                       </View>
                     </SpireTactilePressable>
@@ -517,7 +481,7 @@ const SpireCampfire: React.FC<Props> = ({
                 </>
               )}
             </View>
-          ) : subMode === 'forge' || subMode === 'duo_forge' ? (
+          ) : (
             <PaperSurface
               tone="cream"
               stitched
@@ -637,41 +601,6 @@ const SpireCampfire: React.FC<Props> = ({
               )}
               <StitchedButton variant="cream" size="sm" label="Back" onPress={() => setSubMode('main')} />
             </PaperSurface>
-          ) : (
-            <PaperSurface
-              tone="cream"
-              stitched
-              elevation="md"
-              radius={14}
-              borderWidth={2}
-              borderColor={PAPER.kraftRim}
-              contentStyle={st.subCardInner}
-            >
-              <PaperRibbon
-                tone="teal"
-                size="xs"
-                notches="right"
-                label={`CHOOSE A ${run.fighter.toUpperCase()} SKILL NODE`}
-              />
-              <View style={{ gap: 8 }}>
-                {availSkills.map((id, i) => (
-                  <SpireStaggerItem key={id} index={i} count={availSkills.length} gapMs={STAGGER.card} distance={8}>
-                    <SkillNodeRow
-                      testID={`spire-campfire-skill-${i}`}
-                      nodeId={id}
-                      onPress={() => {
-                        band.cue('levelUp');
-                        setActedMood('victory');
-                        setReaction({ type: 'relief', id: ++reactionSeqRef.current });
-                        pulseFire();
-                        onMeditate(id);
-                      }}
-                    />
-                  </SpireStaggerItem>
-                ))}
-              </View>
-              <StitchedButton variant="cream" size="sm" label="Back" onPress={() => setSubMode('main')} />
-            </PaperSurface>
           )}
         </SpireCrossfadeSwap>
 
@@ -731,7 +660,6 @@ const st = StyleSheet.create({
   },
   optCardRest: { borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
   optCardForge: { borderColor: PAPER.goldDark, borderBottomColor: PAPER.goldEdge },
-  optCardMeditate: { borderColor: PAPER.teal, borderBottomColor: PAPER.tealDark },
   optCardDuoForge: { borderColor: '#7C3AED', borderBottomColor: '#5B21B6' },
   optCardStitch: {
     position: 'absolute',

@@ -22,11 +22,9 @@ import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { BOUNTIES } from '@/adventure/data/bounties';
 import { CAMPAIGN_FEATURES } from '@/adventure/data/features';
-import { skillTreeOf } from '@/adventure/data/skillTrees';
 import { starRewards } from '@/adventure/data/rewards';
 import {
   applyLevelResult,
-  availableStars,
   charmSlots,
   claimMapKey,
   createNewSave,
@@ -34,7 +32,7 @@ import {
   maxStars,
   totalStarsEarned,
 } from '@/adventure/progress';
-import { resolvePracticeLevel } from '@/adventure/coach';
+import { resolvePracticeLevel, shouldShowPassiveHud } from '@/adventure/coach';
 import { loadAdventureSave, loadBattleHistory } from '@/adventure/save';
 import { createRng } from '@/adventure/engine/rng';
 import { gearUp } from '@/adventure/engine/botBuilds';
@@ -595,7 +593,7 @@ describe('Adventure Mode full-game E2E', () => {
     fireEvent.press(screen.getByTestId('results-next'));
     expect(screen.getByTestId('map-dock-camp').props.accessibilityState?.disabled).toBe(false);
 
-    // ── Camp: spend earned stars on the skill tree & test Workshop tuning refund ──
+    // ── Camp: verify Fighters passives/Style & test Workshop tuning refund ──
     fireEvent.press(screen.getByTestId('map-dock-camp'));
     expect(screen.getByTestId('camp-tab-workshop').props.accessibilityState?.disabled).toBe(false);
     expect(screen.getByTestId('camp-tab-bounties').props.accessibilityState?.disabled).toBe(true);
@@ -604,19 +602,14 @@ describe('Adventure Mode full-game E2E', () => {
     fireEvent.press(screen.getByLabelText('Back to camp'));
     const tabby = getFighter(save.selectedFighter);
     openCampSection(screen, 'fighters');
-    fireEvent.press(screen.getByTestId(`camp-open-tree-${tabby.name}`));
-    const root = skillTreeOf(tabby.name).filter(n => n.roots.length > 0).sort((a, b) => a.cost - b.cost)[0];
-    const starsBefore = availableStars(save, tabby.name);
-    expect(starsBefore).toBeGreaterThanOrEqual(root.cost);
-    fireEvent.press(screen.getByTestId(`skill-node-${root.id}`));
-    fireEvent.press(screen.getByTestId('skill-buy'));
-    save = loadAdventureSave();
-    expect(save.skillNodes[tabby.name]).toEqual([root.id]);
-    expect(availableStars(save, tabby.name)).toBe(starsBefore - root.cost);
+    for (const pid of tabby.passives) {
+      expect(screen.getByTestId(`camp-passive-${pid}`)).toBeTruthy();
+    }
+    expect(screen.getByTestId(`camp-style-${tabby.name}`)).toBeTruthy();
+    expect(screen.queryByTestId(`camp-open-tree-${tabby.name}`)).toBeNull();
     expect(totalStarsEarned(save)).toBe(
       (save.stars['1-1'] ?? 0) + (save.stars['1-2'] ?? 0) + (save.stars['1-3'] ?? 0)
     );
-    fireEvent.press(screen.getByTestId('skill-tree-back'));
     fireEvent.press(screen.getByLabelText('Back to camp'));
     if (loadAdventureSave().coins >= 80) {
       openCampSection(screen, 'workshop');
@@ -638,8 +631,10 @@ describe('Adventure Mode full-game E2E', () => {
       const charmsTaught =
         save.armory.length > charmSlots(save) ||
         save.unlockedFighters.length > 1;
+      const showPassives = shouldShowPassiveHud(level, save);
       if (charmsTaught) {
-        expect(screen.getByTestId('preview-passives')).toBeTruthy();
+        if (showPassives) expect(screen.getByTestId('preview-passives')).toBeTruthy();
+        else expect(screen.queryByTestId('preview-passives')).toBeNull();
         expect(screen.getByTestId('preview-charm-slots')).toBeTruthy();
         expect(screen.getByTestId(`preview-slot-${charmSlots(save) - 1}`)).toBeTruthy();
       } else {
@@ -667,7 +662,7 @@ describe('Adventure Mode full-game E2E', () => {
       } else {
         expect(fight.exampleTitles).toEqual([]);
       }
-      expect(fight.sawPassiveChip).toBe(true);
+      expect(fight.sawPassiveChip).toBe(showPassives);
       if (level.id === '1-7') {
         // [UI-13] Total damage moved out of active play into Pause/Results; MultiplierIgnition is the live damage HUD
         expect(fight.sawTotalDamage).toBe(false);
@@ -888,7 +883,6 @@ describe('Adventure Mode full-game E2E', () => {
       {
         stars: totalStarsEarned(full),
         fighter: 'Sly Fox',
-        treeStyle: 'plan',
         charms: 'solid',
         workshop: true,
       },

@@ -912,47 +912,8 @@ export interface FighterDef {
   signature: string; // mechanic id
   /** One line on the playstyle */
   blurb: string;
-  /** The fighter's passive(s): 2 for original dual-branch fighters, 1 Brotato +/- core passive for single-root radial webs */
+  /** The fighter's passive(s): 2 for original dual-branch fighters, 1 Brotato +/- core passive for newer fighters */
   passives: readonly [PassiveId] | readonly [PassiveId, PassiveId];
-  /** 3 mutually-exclusive late-game Passives (earned via Adventure Skill Tree or Summit Act 2 Boss; strictly 1 active at a time) */
-  scalingPassives?: readonly [ScalingPassiveId, ScalingPassiveId, ScalingPassiveId];
-}
-
-/** All 45 mutually-exclusive late-game Passives (15 playable fighters × 3; 1 active at a time). */
-export type ScalingPassiveId =
-  | 'tabby_scar_ledger' | 'tabby_demolition_fervor' | 'tabby_cataclysm_purr'
-  | 'fox_afterburner' | 'fox_wildfire_sly' | 'fox_phantom_heist'
-  | 'panda_iron_karma' | 'panda_seismic_weight' | 'panda_zen_counterweight'
-  | 'penguin_glacial_epoch' | 'penguin_aurora_refraction' | 'penguin_permafrost_canvas'
-  | 'corgi_royal_kennel' | 'corgi_golden_retriever' | 'corgi_zoomies_overdrive'
-  | 'axolotl_abyssal_undertow' | 'axolotl_coral_network' | 'axolotl_prophetic_tide'
-  | 'cairn_tectonic_heirloom' | 'cairn_bedrock_foundation' | 'cairn_avalanche_quarry'
-  | 'drake_white_hot_furnace' | 'drake_ash_phoenix' | 'drake_solar_flare'
-  | 'frog_harmonic_crescendo' | 'frog_four_trait_virtuoso' | 'frog_spectrum_cascade'
-  | 'raccoon_compound_interest' | 'raccoon_master_forger' | 'raccoon_black_market_syndicate'
-  | 'octopus_grand_prestige' | 'octopus_ink_mirror' | 'octopus_kraken_choreography'
-  | 'jellyfish_eye_of_supercell' | 'jellyfish_voltaic_conduit' | 'jellyfish_tempest_conductor'
-  | 'viper_neurotoxin_fangs' | 'viper_serpent_parry' | 'viper_hydra_shedding'
-  | 'hare_symphonic_crescendo' | 'hare_double_time_echo' | 'hare_fermata_overture'
-  | 'monkey_golden_finale' | 'monkey_bounty_king' | 'monkey_trickster_hoard';
-
-export interface ScalingPassiveDef extends RuleSource {
-  id: ScalingPassiveId;
-  fighter: CharacterName;
-  /** 0, 1, or 2 — index among this fighter's 3 mutually-exclusive late-game passives */
-  slotIndex: 0 | 1 | 2;
-  /** Legacy star milestone metadata (Adventure unlock is governed by the Skill Tree's SEALED_AT capstone) */
-  unlockStars: number;
-  name: string;
-  icon: IconName;
-  accent?: string;
-  /** Crisp 1-sentence plain-English description including the Brotato +/- tradeoff (<= 155 chars) */
-  tagline: string;
-  /** Compact HUD chip label (<= 24 chars) */
-  shortHudLabel?: string;
-  synergyTags: readonly SynergyAttrId[];
-  /** Optional tunable constants read by imperative handlers in engine/passives.ts */
-  tuning?: Record<string, number>;
 }
 
 /** Widened canonical Set tests supported by `engine/growth.ts` (backward-compatible with `data/weaponGrowth.ts`). */
@@ -1057,42 +1018,8 @@ export interface PassiveDef {
   icon: IconName;
   /** Player-facing text, written from `tuning` */
   text: string;
-  /** Numbers the engine reads; skill nodes adjust them through Modifiers.passiveTuning */
+  /** Numbers the engine reads */
   tuning: Record<string, number>;
-}
-
-/** A cell on a fighter's skill-tree map: col 0-6, row 0 at the top. */
-export interface TreePos {
-  col: number;
-  row: number;
-}
-
-/**
- * One node of a fighter's skill tree. Trees are webs (Clair Obscur style): a
- * node can be bought once any node it links to is owned, or straight away if
- * it hangs off one of the fighter's passives (`roots`).
- */
-export interface SkillNode extends RuleSource {
-  id: string;
-  fighter: CharacterName;
-  name: string;
-  text: string;
-  /** Stars */
-  cost: number;
-  icon: IconName;
-  pos: TreePos;
-  /** Ids of the nodes this one links to (always symmetric) */
-  links: string[];
-  /** Passives this node hangs off directly */
-  roots: PassiveId[];
-  /** Sealed until the player has earned this many stars in total */
-  requires?: { starsEarned: number };
-  /** Mutually exclusive capstone partner node id (only one of the pair may be active at once) */
-  exclusiveWith?: string;
-  /** Mutually exclusive group id (at most 1 node sharing this group may be owned at once) */
-  exclusiveGroup?: string;
-  /** When set, owning this Skill Tree node activates the matching late-game Passive */
-  scalingPassiveId?: ScalingPassiveId;
 }
 
 /**
@@ -1203,8 +1130,6 @@ export interface AdventureSave {
   plays: Record<string, number>;     // levelId -> attempts
   /** @deprecated v1 field; refunded and cleared on load */
   fighterLevels: Record<string, number>;
-  /** Owned skill-tree node ids per fighter */
-  skillNodes: Record<string, string[]>;
   unlockedFighters: CharacterName[];
   armory: string[];                  // unlocked weapon ids
   upgrades: Record<string, number>;  // mechanic upgrade id -> tier
@@ -1262,8 +1187,6 @@ export interface AdventureSave {
   bestFoeHpPct?: Record<string, number>;
   /** True once the 5-5 Starfall Summit ending ceremony & crew reunion has played */
   endingSeen?: boolean;
-  /** Active late-term Scaling Passive equipped per fighter (strictly 1 active per fighter; free swap between fights) */
-  activeScalingPassives?: Partial<Record<CharacterName, ScalingPassiveId>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1571,11 +1494,6 @@ export interface PassiveState {
   harePeakToggle: boolean;
   /** Crafty Platypus: consecutive manual matches containing >=1 face-down Veiled card (resets on skip or mistake) */
   platypusBlindChain: number;
-  /** Generic JSON-safe runtime slots for selectable late-term Scaling Passives */
-  scalingStacks?: number;
-  scalingMult?: number;
-  scalingAux?: number;
-  scalingAux2?: number;
 }
 
 /** Per-rule bookkeeping (sliding windows, once-only triggers, cadence/caps). Keyed by rule key. */
@@ -1894,14 +1812,10 @@ export interface RunState {
   /** Level and tuning of each Armory weapon during this run */
   weaponBuilds: WeaponBuilds;
 
-  // Fighter passives, skill nodes & rules
+  // Fighter passives & rules
   /** Empty on bare levels */
   passives: PassiveId[];
-  /** Currently equipped late-term Scaling Passive for this fighter (strictly 1 active at a time; null/undefined on bare levels) */
-  scalingPassive?: ScalingPassiveId | null;
   passive: PassiveState;
-  /** Owned skill-node ids that are live this fight */
-  skillNodes: string[];
   ruleState: Record<string, RuleRuntime>;
   /** Weapon triggers still to be doubled */
   doubleNext: number;

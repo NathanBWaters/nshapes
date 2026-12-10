@@ -6,7 +6,7 @@
 import { version as APP_VERSION } from '../../package.json';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
 import type { FunRating, FunTag } from '@/analytics/ratingTypes';
-import { migrateSkillNodeIdList, normalizeFighterName } from '@/utils/fighterMigration';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import type {
   AdventureSave,
   FightLogEntry,
@@ -80,7 +80,6 @@ export interface FightReplayData {
   weapons: string[];
   weaponBuilds: WeaponBuilds;
   growth?: GrowthState;
-  skillNodes: string[];
   passives?: PassiveId[];
   /** Equipped per-weapon evolution IDs active on the held weapons during this fight */
   equippedEvolutions?: Record<string, string>;
@@ -301,7 +300,6 @@ export const fightReplayOf = (run: RunState, opts?: { fightId?: string }): Fight
     weapons: run.weapons.map(w => w.id),
     weaponBuilds: run.weaponBuilds,
     ...(Object.keys(run.growth ?? {}).length > 0 ? { growth: run.growth } : {}),
-    skillNodes: run.skillNodes,
     ...(run.passives.length > 0 ? { passives: run.passives } : {}),
     ...(Object.keys(equippedEvos).length > 0 ? { equippedEvolutions: equippedEvos } : {}),
     ...(evosTriggered > 0 ? { evosTriggered } : {}),
@@ -334,7 +332,6 @@ export interface FightDebugJson {
   weapons: string[];
   weaponDetails: FightDebugWeaponDetail[];
   passives: PassiveId[];
-  skillNodes: string[];
   equippedEvolutions: Record<string, string>;
   evosTriggered: number;
   weaponEvosTriggered: Record<string, number>;
@@ -430,7 +427,6 @@ export const buildFightDebugJson = (
     weapons: heldWeapons.map(w => w.name),
     weaponDetails,
     passives: data.passives ?? [],
-    skillNodes: data.skillNodes,
     equippedEvolutions: data.equippedEvolutions ?? {},
     evosTriggered: data.evosTriggered ?? 0,
     weaponEvosTriggered: data.weaponEvosTriggered ?? {},
@@ -655,7 +651,7 @@ const isFightReplayShell = (v: unknown): v is FightReplayData => {
     typeof v.matches === 'number' && Number.isFinite(v.matches) &&
     typeof v.mistakes === 'number' && Number.isFinite(v.mistakes) &&
     Array.isArray(v.weapons) && v.weapons.every(w => typeof w === 'string') &&
-    isObj(v.weaponBuilds) && Array.isArray(v.skillNodes) &&
+    isObj(v.weaponBuilds) &&
     Array.isArray(v.log) && v.log.every(isFightLogEntryLike)
   );
 };
@@ -666,8 +662,7 @@ export const isFightReplayData = (v: unknown): v is FightReplayData => {
     v.totalDamage >= 0 &&
     v.elapsedMs >= 0 &&
     v.matches >= 0 &&
-    v.mistakes >= 0 &&
-    v.skillNodes.every(s => typeof s === 'string')
+    v.mistakes >= 0
   );
 };
 
@@ -709,10 +704,8 @@ const sanitizeFightReplayData = (replay: FightReplayData): FightReplayData => {
     elapsedMs: safeNonNeg(replay.elapsedMs),
     matches: Math.floor(safeNonNeg(replay.matches)),
     mistakes: Math.floor(safeNonNeg(replay.mistakes)),
-    skillNodes: migrateSkillNodeIdList(
-      replay.skillNodes.filter((s): s is string => typeof s === 'string')
-    ),
   };
+  delete out.skillNodes;
   for (const key of REPLAY_OPTIONAL_NONNEG_FIELDS) {
     if (!(key in out) || out[key] === undefined) continue;
     const val = out[key];

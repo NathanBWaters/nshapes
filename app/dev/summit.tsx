@@ -217,7 +217,6 @@ function buildDevCoopVictoryPreview(seed: number, ascension: number): {
       'mending-charm': 'mending-charm:immortal-bloom',
     },
     awakenedEvoIds: ['blast-powder:cluster-charge', 'mending-charm:immortal-bloom'],
-    skillNodes: ['tabby-0-1', 'tabby-0-2', 'tabby-1-1'],
     stats: {
       ...baseRun.stats,
       floorsCleared: 21,
@@ -504,7 +503,6 @@ function buildDevCoopVictoryPreview(seed: number, ascension: number): {
           'mending-charm': 'mending-charm:immortal-bloom',
         },
         awakenedEvoIds: ['blast-powder:cluster-charge', 'mending-charm:immortal-bloom'],
-        skillNodes: ['tabby-0-1', 'tabby-0-2', 'tabby-1-1'],
         wardrobe: mayaWardrobe,
         highlights: coopBreakdowns['p1-maya'].highlights,
       },
@@ -538,7 +536,6 @@ function buildDevCoopVictoryPreview(seed: number, ascension: number): {
         weaponLevels: { 'prismatic-ray': 4, snowball: 3, 'war-drum': 3, 'chrono-shard': 2 },
         equippedEvolutions: { 'prismatic-ray': 'prismatic-ray:sweep-beam' },
         awakenedEvoIds: ['prismatic-ray:sweep-beam'],
-        skillNodes: [],
         wardrobe: leoWardrobe,
         highlights: coopBreakdowns['p2-leo'].highlights,
       },
@@ -572,7 +569,6 @@ function buildDevCoopVictoryPreview(seed: number, ascension: number): {
         weaponLevels: { 'mending-charm': 4, 'rally-horn': 3, 'clarity-lens': 2 },
         equippedEvolutions: { 'mending-charm': 'mending-charm:immortal-bloom' },
         awakenedEvoIds: ['mending-charm:immortal-bloom'],
-        skillNodes: [],
         wardrobe: kodaWardrobe,
         highlights: coopBreakdowns['p3-koda'].highlights,
       },
@@ -1164,12 +1160,8 @@ export default function DevSummit() {
             onClaimWeapon={() => {}}
             onRerollWeapons={() => {}}
             onSkipWeapon={() => {}}
-            onClaimSkill={() => {}}
-            onSkipSkill={() => {}}
             onClaimEvolution={() => {}}
             onSkipEvolution={() => {}}
-            onClaimPassive={() => {}}
-            onSkipPassive={() => {}}
             onContinue={() => setQuickPreview(null)}
           />
         </View>

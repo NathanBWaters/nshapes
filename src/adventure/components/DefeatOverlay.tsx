@@ -155,8 +155,6 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
     sfx('confirm');
     if (qa.kind === 'open_armory') {
       onCamp('armory');
-    } else if (qa.kind === 'open_tree') {
-      onCamp('fighters');
     } else if (qa.kind === 'open_workshop') {
       onCamp('workshop');
     }
@@ -261,9 +259,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                     icon={
                       diagnostic.quickAction.kind === 'open_armory'
                         ? 'lorc/crystal-shine'
-                        : diagnostic.quickAction.kind === 'open_tree'
-                          ? 'lorc/flat-star'
-                          : 'lorc/gear-hammer'
+                        : 'lorc/gear-hammer'
                     }
                     label={diagnostic.quickAction.label}
                     onPress={handleQuickAction}

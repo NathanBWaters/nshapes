@@ -110,7 +110,6 @@ export type SpotlightTourId =
   | 'adv_camp_fighters'
   | 'adv_cauldron_wager'
   | 'adv_bounty_board'
-  | 'adv_skill_tree_walkthrough'
   | 'adv_armory_and_evolutions'
   | 'adv_armory_evolutions'
   | 'adv_workshop_upgrades'

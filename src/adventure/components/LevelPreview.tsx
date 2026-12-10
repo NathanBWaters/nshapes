@@ -40,14 +40,14 @@ import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
-import type { AdventureSave, LevelDef, MechanicDef, PassiveId, ScalingPassiveId, SynergyAttrId } from '../types';
+import type { AdventureSave, LevelDef, MechanicDef, PassiveId, SynergyAttrId } from '../types';
 import { prefetchEnemyAtlas } from '@/components/enemies/enemySpriteRegistry';
 import { prefetchBiomeBackdrop } from './StageBackdrop';
 import { getBiome } from '../data/biomes';
 import { foeDisplay, levelFoe } from '../data/foes';
 import { getMechanic } from '../data/mechanics';
 import { getFighter, FIGHTERS } from '../data/fighters';
-import { getPassive, getScalingPassive } from '../data/passives';
+import { getPassive } from '../data/passives';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
 import { isMapKeyClaimed, mapKeyOnLevel } from '../data/mapKeys';
@@ -79,7 +79,6 @@ import {
 import { starGoals } from '../engine/challenges';
 import {
   equipWeaponEvolution,
-  fighterStarsSpent,
   charmSlots,
   equippedCharms,
   equippedEvolutionOf,
@@ -99,7 +98,6 @@ import {
   type SynergyMatchMode,
 } from '../loadoutPresets';
 import {
-  activeScalingPassiveFor,
   beltSynergyAttrSetWithOrder,
   getFeaturesForLevel,
   isBareTutorialRun,
@@ -312,14 +310,12 @@ const FighterPickerTile: React.FC<{
   passives: readonly PassiveId[];
   selected: boolean;
   recommended: boolean;
-  starsSpent: number;
   onSelect: (name: CharacterName) => void;
 }> = React.memo(function FighterPickerTile({
   name,
   passives,
   selected,
   recommended,
-  starsSpent,
   onSelect,
 }) {
   const handlePress = useCallback(() => onSelect(name), [name, onSelect]);
@@ -343,7 +339,6 @@ const FighterPickerTile: React.FC<{
       <Text style={st.fighterName} numberOfLines={1}>{name}</Text>
       <View style={st.passiveIcons}>
         {passives.map(id => <PassiveCraftIcon key={id} icon={getPassive(id).icon} size={12} color={INK} />)}
-        {starsSpent > 0 && <Text style={st.fighterLvl}>{starsSpent}★</Text>}
       </View>
       {recommended && <View style={st.rec}><Text style={st.recText}>STRONG</Text></View>}
     </TouchableOpacity>
@@ -354,13 +349,11 @@ const LoadoutFighterStrip: React.FC<{
   unlockedFighters: readonly (typeof FIGHTERS)[number][];
   selectedFighter: CharacterName;
   recommendedSet: ReadonlySet<CharacterName>;
-  starsByFighter: ReadonlyMap<CharacterName, number>;
   onSelectFighter: (name: CharacterName) => void;
 }> = React.memo(function LoadoutFighterStrip({
   unlockedFighters,
   selectedFighter,
   recommendedSet,
-  starsByFighter,
   onSelectFighter,
 }) {
   const selectedIdx = useMemo(
@@ -386,7 +379,6 @@ const LoadoutFighterStrip: React.FC<{
             passives={f.passives}
             selected={f.name === selectedFighter}
             recommended={recommendedSet.has(f.name)}
-            starsSpent={starsByFighter.get(f.name) ?? 0}
             onSelect={onSelectFighter}
           />
         ))}
@@ -399,8 +391,7 @@ const LoadoutFighterStrip: React.FC<{
 const LoadoutPassivesCard: React.FC<{
   levelId: string;
   fighterName: CharacterName;
-  scalingPassive: ScalingPassiveId | null;
-}> = React.memo(function LoadoutPassivesCard({ levelId, fighterName, scalingPassive }) {
+}> = React.memo(function LoadoutPassivesCard({ levelId, fighterName }) {
   const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
@@ -408,11 +399,7 @@ const LoadoutPassivesCard: React.FC<{
   }, [levelId]);
 
   const fighter = getFighter(fighterName);
-  const activeStance = getScalingPassive(scalingPassive);
-  const passiveSummary = [
-    ...fighter.passives.map(id => getPassive(id).name),
-    ...(activeStance ? [activeStance.name] : []),
-  ].join(' · ');
+  const passiveSummary = fighter.passives.map(id => getPassive(id).name).join(' · ');
 
   return (
     <View style={st.abilitiesWrap} testID="preview-passives">
@@ -443,7 +430,6 @@ const LoadoutPassivesCard: React.FC<{
       {expanded && (
         <FighterPassivesList
           fighter={fighter.name}
-          scalingPassive={scalingPassive}
           compact
         />
       )}
@@ -1344,15 +1330,6 @@ const SheetContent: React.FC<
     () => (level.recommended && level.recommended.length > 0 ? new Set(level.recommended) : EMPTY_RECOMMENDED_SET),
     [level.recommended]
   );
-  const starsByFighter = useMemo(() => {
-    const map = new Map<CharacterName, number>();
-    const skillSlice = { skillNodes: save.skillNodes } as AdventureSave;
-    for (let i = 0; i < unlockedFightersList.length; i++) {
-      const name = unlockedFightersList[i].name;
-      map.set(name, fighterStarsSpent(skillSlice, name));
-    }
-    return map;
-  }, [unlockedFightersList, save.skillNodes]);
 
   const stableSelectFighter = useStableCallback(onSelectFighter);
   const stableClose = useStableCallback(onClose);
@@ -1371,7 +1348,6 @@ const SheetContent: React.FC<
     }
   });
   const fighter = getFighter(save.selectedFighter);
-  const activeScalingPassive = activeScalingPassiveFor(save, fighter.name);
   const charmsFull = charms.length >= slots;
   const practice = !!level.rules.sandbox;
   const effectiveAttributes: readonly AttributeName[] = practice
@@ -2150,7 +2126,6 @@ const SheetContent: React.FC<
               <View style={st.belowFoldSummaryWrap}>
                 <BattleLoadoutSummaryCard
                   fighter={fighter.name}
-                  scalingPassive={activeScalingPassiveFor(save, fighter.name)}
                   showPassives={showPassives}
                   onOpenLoadout={() => setActiveTab('loadout')}
                   slots={
@@ -2189,12 +2164,11 @@ const SheetContent: React.FC<
         {/* ═══════════════════════ WEAPON BELT TAB ═══════════════════════ */}
         {effectiveTab === 'loadout' && gearOn && (
           <View style={{ gap: 6 }} testID="preview-loadout-pane">
-            {(save.unlockedFighters.length > 1 || save.seenMechanics.includes('skill_tree') || Object.keys(save.skillNodes).length > 0) && (
+            {save.unlockedFighters.length > 1 && (
               <LoadoutFighterStrip
                 unlockedFighters={unlockedFightersList}
                 selectedFighter={save.selectedFighter}
                 recommendedSet={recommendedFighterSet}
-                starsByFighter={starsByFighter}
                 onSelectFighter={stableSelectFighter}
               />
             )}
@@ -2203,7 +2177,6 @@ const SheetContent: React.FC<
               <LoadoutPassivesCard
                 levelId={level.id}
                 fighterName={fighter.name}
-                scalingPassive={activeScalingPassive}
               />
             )}
 
@@ -3149,7 +3122,6 @@ const st = StyleSheet.create({
     borderBottomWidth: 3.5,
   },
   fighterName: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink },
-  fighterLvl: { fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, fontVariant: ['tabular-nums'] },
   rec: {
     position: 'absolute',
     top: -6,

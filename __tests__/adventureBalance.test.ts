@@ -15,15 +15,11 @@
  * Set ADVENTURE_BALANCE_REPORT=1 (`npm run balance:levels`) to print the full 4-cohort table.
  */
 import { LEVELS, MAIN_LEVELS, getLevel } from '@/adventure/data/levels';
-import { FIGHTERS } from '@/adventure/data/fighters';
-import { ACTIVE_TREE_CAP, exclusiveConflictFor, skillTreeOf } from '@/adventure/data/skillTrees';
 import { charmSlotsOf } from '@/adventure/loadout';
 import { createMaxedSave } from '@/adventure/progress';
 import { BOTS, simulateRun, starDistribution } from '@/adventure/engine/bot';
 import {
   COHORT_TARGETS,
-  TREE_STYLES,
-  buyTree,
   cohortTargets,
   gearUp,
   investedMaxBelt,
@@ -34,7 +30,6 @@ import {
   typicalMaxBelt,
   worldOf,
 } from '@/adventure/engine/botBuilds';
-import { createRng } from '@/adventure/engine/rng';
 import {
   evaluateCohort,
   evaluateFighterSpread,
@@ -70,7 +65,7 @@ const CAMPAIGN_BLOWOUT_GUARDRAILS = {
 
 const progressedSave = (): AdventureSave => {
   const maxed = createMaxedSave();
-  return { ...maxed, upgrades: {}, skillNodes: {}, charms: maxed.armory.slice(0, 3) };
+  return { ...maxed, upgrades: {}, charms: maxed.armory.slice(0, 3) };
 };
 
 const near = (x: number, target: number, tol: number) => {
@@ -78,7 +73,7 @@ const near = (x: number, target: number, tol: number) => {
   expect(x).toBeLessThanOrEqual(target + tol);
 };
 
-describe('adventure data integrity & economy/tree legality', () => {
+describe('adventure data integrity & economy legality', () => {
   it('every level introduces a known mechanic, and no mechanic is introduced twice', () => {
     const seen = new Set<string>();
     for (const l of LEVELS) {
@@ -121,24 +116,6 @@ describe('adventure data integrity & economy/tree legality', () => {
     }
   });
 
-  it('buyTree strictly enforces ACTIVE_TREE_CAP (65% budget) and exclusivePairs across all 6 fighters & styles', () => {
-    for (const fighter of FIGHTERS.map(f => f.name)) {
-      const tree = skillTreeOf(fighter);
-      for (const style of TREE_STYLES) {
-        for (const stars of [0, 20, 60, 120, 174, 240]) {
-          const owned = buyTree(fighter, stars, style, createRng(stars + 7));
-          const spent = owned.reduce((sum, id) => sum + (tree.find(n => n.id === id)?.cost ?? 0), 0);
-          expect(spent).toBeLessThanOrEqual(Math.min(stars, ACTIVE_TREE_CAP));
-          // Verify zero mutually exclusive node pairs are co-equipped
-          for (const id of owned) {
-            const others = owned.filter(x => x !== id);
-            expect(exclusiveConflictFor(others, id)).toBeUndefined();
-          }
-        }
-      }
-    }
-  });
-
   it('bot simulation honors enemy weapon counters (Wet Crab reduces fire procs ~60% without double-applying)', () => {
     const crabLevel = getLevel('3-5P');
     const calmLevel: LevelDef = {
@@ -151,7 +128,6 @@ describe('adventure data integrity & economy/tree legality', () => {
       charms: ['flint-spark'],
       unlockedWeaponEvolutions: [],
       equippedEvolutions: {},
-      skillNodes: {},
     };
     let dryFires = 0;
     let wetFires = 0;

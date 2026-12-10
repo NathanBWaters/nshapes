@@ -24,7 +24,6 @@ import { useCharacterLoadout } from '@/context/WardrobeContext';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import LevelResults from '@/adventure/components/LevelResults';
 import UnlockReveal from '@/adventure/components/UnlockReveal';
-import type { ScalingPassiveId } from '@/adventure/types';
 import { INK } from '@/adventure/components/ui';
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import SpireEndScreen from '@/spire/components/SpireEndScreen';
@@ -280,23 +279,6 @@ export const RewardsSummitStudioView: React.FC<RewardsSummitStudioViewProps> = (
     });
   }, []);
 
-  const handleClaimFloorSkill = useCallback((nodeId: string) => {
-    setFloorDraft(prev => {
-      const nextNodes = prev.run.skillNodes.includes(nodeId)
-        ? prev.run.skillNodes
-        : [...prev.run.skillNodes, nodeId];
-      const nextReward: SpireRewardBundle = { ...prev.reward, skillClaimed: true };
-      return { run: { ...prev.run, skillNodes: nextNodes, reward: nextReward }, reward: nextReward };
-    });
-  }, []);
-
-  const handleSkipFloorSkill = useCallback(() => {
-    setFloorDraft(prev => {
-      const nextReward: SpireRewardBundle = { ...prev.reward, skillClaimed: true };
-      return { run: { ...prev.run, reward: nextReward }, reward: nextReward };
-    });
-  }, []);
-
   const handleClaimFloorEvolution = useCallback((evoId: string) => {
     setFloorDraft(prev => {
       const def = WEAPON_EVOLUTIONS.find(e => e.id === evoId);
@@ -323,23 +305,6 @@ export const RewardsSummitStudioView: React.FC<RewardsSummitStudioViewProps> = (
   const handleSkipFloorEvolution = useCallback(() => {
     setFloorDraft(prev => {
       const nextReward: SpireRewardBundle = { ...prev.reward, evolutionClaimed: true };
-      return { run: { ...prev.run, reward: nextReward }, reward: nextReward };
-    });
-  }, []);
-
-  const handleClaimFloorPassive = useCallback((passiveId: ScalingPassiveId) => {
-    setFloorDraft(prev => {
-      const nextReward: SpireRewardBundle = { ...prev.reward, passiveClaimed: true };
-      return {
-        run: { ...prev.run, chosenScalingPassive: passiveId, reward: nextReward },
-        reward: nextReward,
-      };
-    });
-  }, []);
-
-  const handleSkipFloorPassive = useCallback(() => {
-    setFloorDraft(prev => {
-      const nextReward: SpireRewardBundle = { ...prev.reward, passiveClaimed: true };
       return { run: { ...prev.run, reward: nextReward }, reward: nextReward };
     });
   }, []);
@@ -742,12 +707,8 @@ export const RewardsSummitStudioView: React.FC<RewardsSummitStudioViewProps> = (
             onClaimWeapon={handleClaimFloorWeapon}
             onRerollWeapons={handleRerollFloorWeapons}
             onSkipWeapon={handleSkipFloorWeapon}
-            onClaimSkill={handleClaimFloorSkill}
-            onSkipSkill={handleSkipFloorSkill}
             onClaimEvolution={handleClaimFloorEvolution}
             onSkipEvolution={handleSkipFloorEvolution}
-            onClaimPassive={handleClaimFloorPassive}
-            onSkipPassive={handleSkipFloorPassive}
             onContinue={() => {
               if (floorKind === 'boss') {
                 setSurface('summit');

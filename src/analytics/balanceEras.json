@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E55",
-  "currentAppVersion": "0.1.352",
+  "currentEraId": "E56",
+  "currentAppVersion": "0.1.354",
   "eras": [
     {
       "id": "E0",
@@ -1123,25 +1123,46 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E56",
+      "minVersion": "0.1.354",
+      "date": "2026-12-10",
+      "commit": "fc58c589",
+      "summary": "Remove Skill Trees, Scaling Passives, Prism Deck & Free Play",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "virtual:globalConstants": "4d8def549b71db30",
-      "src/adventure/engine/run.ts": "363587c8d392d100",
-      "src/adventure/engine/fight.ts": "2419af1dfaee2a6d",
+      "virtual:globalConstants": "fad334dbb01a66cd",
+      "src/adventure/engine/run.ts": "e752cb194b9a31fb",
+      "src/adventure/engine/fight.ts": "ebae02f077f8d894",
       "src/adventure/engine/gear.ts": "50c646ebb774a1e3",
       "src/adventure/engine/evolutions.ts": "daed30d6178a886d",
       "src/adventure/engine/growth.ts": "90074cad01b02533",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
       "src/adventure/engine/parry.ts": "47b4f7a5dbd3cf99",
-      "src/adventure/engine/passives.ts": "8df78131bf147693",
+      "src/adventure/engine/passives.ts": "d8f643f4ec60ee31",
       "src/adventure/engine/sets.ts": "2defaa712c409d5e",
-      "src/adventure/engine/sources.ts": "56054f5a5cf20d51",
+      "src/adventure/engine/sources.ts": "0685213a2cf29c73",
       "src/adventure/engine/dealer.ts": "ce6d78cd7fa1f6bd",
       "src/adventure/engine/surge.ts": "44b6e87cbf491f7a",
-      "src/adventure/rules/engine.ts": "08df8b79bde7f119",
-      "src/adventure/loadout.ts": "d47ae98159e9170c",
+      "src/adventure/rules/engine.ts": "6f3085b2d3b9beae",
+      "src/adventure/loadout.ts": "cd99cd80ce05b820",
       "src/adventure/weaponLevels.ts": "d3bfa244706ea53f",
       "src/adventure/data/rules.ts": "e19d6c2131e86a45",
       "src/adventure/data/parry.ts": "a6bc4758487226cc",
@@ -1155,10 +1176,10 @@
       "src/utils/enemyEffects.ts": "9550b5ead5f989d0",
       "src/utils/enemyFactory.ts": "c88dd0a864aac082",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "a009eca51144f34f",
-      "src/spire/data/events.ts": "217b18e688ac2313",
-      "src/spire/engine/bridge.ts": "85e3ecb9522743be",
-      "src/spire/engine/runState.ts": "4540567fc30fb879",
+      "src/spire/data/encounters.ts": "15f636ca6db95ee1",
+      "src/spire/data/events.ts": "f35683cd91a0feea",
+      "src/spire/engine/bridge.ts": "3336543928863e89",
+      "src/spire/engine/runState.ts": "fbf13e31fc341a42",
       "src/spire/engine/mapGen.ts": "217402b6d6a9cfdd"
     },
     "items": {
@@ -1407,21 +1428,21 @@
         "wild-card:stacked-deck": "418c367e329cc15f"
       },
       "fighters": {
-        "Axolotl": "b431349e8731eda2",
-        "Bandit Raccoon": "02a96bb1ef3d2f40",
-        "Cairn Turtle": "8814c4d325840626",
-        "Chill Capybara": "6e4157ccac1b1c11",
-        "Corgi": "c08fcbd8bdf99046",
-        "Crafty Platypus": "36a43013665b70f9",
-        "Ember Tiger": "86ee64c4c8183fad",
-        "Emperor Penguin": "b1b3a079772b53bb",
-        "March Hare": "9b9dbc4c7b328051",
-        "Monkey": "e34a261ed6c6efdd",
-        "Orange Tabby": "a392ba78a67a8c3f",
-        "Panda": "fbd059523fd33a6f",
-        "Plump Pig": "487ee5d574faf963",
-        "Sleepy Sloth": "ef0c41b9999033c7",
-        "Sly Fox": "374cf67698c78289"
+        "Axolotl": "2eb38b1e58ba4011",
+        "Bandit Raccoon": "28642860af94e795",
+        "Cairn Turtle": "38a5391640dfd79c",
+        "Chill Capybara": "9def1416a48578c7",
+        "Corgi": "36d3dfaf73538aa2",
+        "Crafty Platypus": "5a6176469bbad78d",
+        "Ember Tiger": "808c30066c4efc64",
+        "Emperor Penguin": "efef4dbaf7388b26",
+        "March Hare": "a556a1dec1a1e430",
+        "Monkey": "e51a0e9a8afd8175",
+        "Orange Tabby": "cc99d1910fce01bf",
+        "Panda": "79aef5f27187505a",
+        "Plump Pig": "27f1e5bc6150a401",
+        "Sleepy Sloth": "68709b693888eaeb",
+        "Sly Fox": "73245ac1032f8576"
       },
       "levels": {
         "1-1": "a2665f497c976f00",
@@ -1442,7 +1463,7 @@
         "2-4": "0d821cb4e6cc679e",
         "2-5": "ef2154c3a792afb6",
         "2-5C": "ad6a0f90d793b0ab",
-        "2-6": "ab0678788c55771c",
+        "2-6": "22fb163ec734061f",
         "2-7": "8fb01cd82ad33ab7",
         "2-8": "04dd4b637814f2eb",
         "2-8B": "bc23efb81a1735e0",

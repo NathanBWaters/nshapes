@@ -16,13 +16,12 @@ import { FIGHTERS } from '../data/fighters';
 import { getLevel } from '../data/levels';
 import { resolveParrySpec } from '../data/parry';
 import { getCauldronWager, type CauldronWagerTier } from '../data/relief';
-import { ACTIVE_TREE_CAP, exclusiveConflictFor, getSkillNode, skillTreeOf } from '../data/skillTrees';
 import { beltSynergyOverlap, weaponSynergyAttrs } from '../data/synergy';
 import { weaponRole } from '../data/weaponRoles';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, weaponStatLines } from '../data/weaponStats';
 import { BOTS, simulateRun, type BotProfile } from '../engine/bot';
 import { PARTNER_WEAPON_IDS } from './targets';
-import { buyTree, fixUnderstudyOrder, levelsBefore, worldOf } from '../engine/botBuilds';
+import { fixUnderstudyOrder, levelsBefore, worldOf } from '../engine/botBuilds';
 import { createRng } from '../engine/rng';
 import { charmSlotsOf } from '../loadout';
 import { createMaxedSave } from '../progress';
@@ -38,8 +37,8 @@ export interface RedTeamShell {
   charms: readonly string[];
   /** Per-weapon equipped evolution map (`weaponId -> evoId`). */
   equippedEvolutions: Readonly<Record<string, string>>;
-  /** Ordered skill-tree nodes for `fighter` (root-outwards, zero exclusive conflicts). */
-  skillNodes: readonly string[];
+  /** Optional legacy skill-tree node list (no-op after Skill Tree removal). */
+  skillNodes?: readonly string[];
   /** Primary Synergy Graph attributes targeted by this shell. */
   synergyFocus: readonly SynergyAttrId[];
   /** Short design note on why this build is a balance stress test. */
@@ -792,44 +791,6 @@ const progressionDefaultsFor = (level: LevelDef) => {
   return { world, weaponLevel, tuned, evolutionLabTier, heavyHitterTier, beltSlots };
 };
 
-/**
- * Filter a shell's authored skill nodes to those legally purchasable within `starBudget`
- * (respecting tree connectivity, sealed star gates, active cap, and mutually exclusive pairs).
- */
-export const resolveAffordableSkillNodes = (
-  fighter: CharacterName,
-  requestedNodes: readonly string[],
-  earnedStars: number
-): string[] => {
-  const tree = skillTreeOf(fighter);
-  const byId = new Map(tree.map(n => [n.id, n]));
-  const cap = Math.min(Math.max(0, earnedStars), ACTIVE_TREE_CAP);
-  const owned = new Set<string>();
-  const ordered: string[] = [];
-  let spent = 0;
-
-  // Multi-pass so out-of-order lists still unlock if connected, while preserving preference order.
-  let progressed = true;
-  while (progressed) {
-    progressed = false;
-    for (const id of requestedNodes) {
-      if (owned.has(id)) continue;
-      const node = byId.get(id);
-      if (!node) continue;
-      if (node.requires && earnedStars < node.requires.starsEarned) continue;
-      if (spent + node.cost > cap) continue;
-      if (exclusiveConflictFor(ordered, id)) continue;
-      const open = node.roots.length > 0 || node.links.some(link => owned.has(link));
-      if (!open) continue;
-      owned.add(id);
-      ordered.push(id);
-      spent += node.cost;
-      progressed = true;
-    }
-  }
-  return ordered;
-};
-
 /** Construct a realistic AdventureSave for running `shell` on `level`. */
 export const buildRedTeamSave = (
   shell: RedTeamShell,
@@ -842,8 +803,6 @@ export const buildRedTeamSave = (
   const evolutionLabTier = Math.max(0, opts.evolutionLabTier ?? defaults.evolutionLabTier);
 
   const priorLevels = levelsBefore(level);
-  const realisticStars = priorLevels.length * 3;
-  const earnedStars = opts.starBudget ?? Math.max(realisticStars, defaults.world >= 2 ? 54 : 18);
 
   const stars: Record<string, number> = {};
   for (const prev of priorLevels) stars[prev.id] = 3;
@@ -883,7 +842,6 @@ export const buildRedTeamSave = (
     }
   }
 
-  const activeNodes = resolveAffordableSkillNodes(shell.fighter, shell.skillNodes, earnedStars);
   const base = createMaxedSave();
 
   return {
@@ -898,7 +856,6 @@ export const buildRedTeamSave = (
     workshopUnlocked: defaults.world >= 2,
     legacyWeaponTiers,
     weaponTuning,
-    skillNodes: { [shell.fighter]: activeNodes },
     unlockedWeaponEvolutions,
     equippedEvolutions,
   };
@@ -1234,13 +1191,6 @@ export const searchRunawayBelt = (
   const pool = [...(opts.candidateWeapons ?? ALL_ARMORY_WEAPON_IDS)];
   const focus = FIGHTER_SIGNATURE_SYNERGIES[fighter];
 
-  // Plan a fighter skill tree affordable at this level (respecting exclusive conflicts & sealed gates).
-  const priorStars = Math.max(levelsBefore(level).length * 3, defaults.world >= 2 ? 54 : 18);
-  const curated = ARCHETYPE_SHELLS.find(s => s.fighter === fighter);
-  const skillNodes = curated
-    ? resolveAffordableSkillNodes(fighter, curated.skillNodes, priorStars)
-    : resolveAffordableSkillNodes(fighter, buyTree(fighter, Math.min(priorStars, ACTIVE_TREE_CAP), 'plan', rng), priorStars);
-
   // Build an initial Synergy-overlapping seed belt anchored on the fighter's theme.
   const weaponAffinity = (id: string): number => {
     const attrs = weaponSynergyAttrs(id);
@@ -1288,7 +1238,6 @@ export const searchRunawayBelt = (
       archetype: `Discovered ${focus.join('/')}`,
       charms: ordered,
       equippedEvolutions,
-      skillNodes,
       synergyFocus: focus,
     };
   };
@@ -1645,8 +1594,6 @@ export const validateRedTeamShell = (shell: RedTeamShell): string[] => {
     errors.push(`${shell.id}: unknown fighter "${shell.fighter}"`);
     return errors;
   }
-  const tree = skillTreeOf(shell.fighter);
-  const treeById = new Map(tree.map(n => [n.id, n]));
 
   if (shell.charms.length === 0) errors.push(`${shell.id}: charms is empty`);
   if (new Set(shell.charms).size !== shell.charms.length) {
@@ -1672,50 +1619,6 @@ export const validateRedTeamShell = (shell: RedTeamShell): string[] => {
   for (const [wId, evoId] of Object.entries(shell.equippedEvolutions)) {
     if (!shell.charms.includes(wId)) {
       errors.push(`${shell.id}: equippedEvolutions references non-held weapon "${wId}" (${evoId})`);
-    }
-  }
-
-  const owned = new Set<string>();
-  for (const nodeId of shell.skillNodes) {
-    const node = getSkillNode(nodeId);
-    if (!node || !treeById.has(node.id)) {
-      errors.push(`${shell.id}: unknown or wrong-fighter skill node "${nodeId}"`);
-      continue;
-    }
-    if (owned.has(node.id)) {
-      errors.push(`${shell.id}: duplicate skill node "${node.id}"`);
-      continue;
-    }
-    const conflict = exclusiveConflictFor([...owned], node.id);
-    if (conflict) {
-      errors.push(`${shell.id}: exclusive conflict between "${node.id}" and "${conflict.id}"`);
-    }
-    owned.add(node.id);
-  }
-
-  // Verify every listed skill node is reachable from the fighter's roots via the shell's own nodes.
-  const reachable = new Set<string>();
-  const queue: string[] = [];
-  for (const id of owned) {
-    const n = treeById.get(id)!;
-    if (n.roots.length > 0) {
-      reachable.add(id);
-      queue.push(id);
-    }
-  }
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    const n = treeById.get(cur)!;
-    for (const next of n.links) {
-      if (owned.has(next) && !reachable.has(next)) {
-        reachable.add(next);
-        queue.push(next);
-      }
-    }
-  }
-  for (const id of owned) {
-    if (!reachable.has(id)) {
-      errors.push(`${shell.id}: skill node "${id}" is disconnected from passive roots`);
     }
   }
 

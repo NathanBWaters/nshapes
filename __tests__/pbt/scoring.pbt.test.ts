@@ -55,16 +55,13 @@ import {
 import {
   ALL_FEATURES,
   SANDBOX_LEVEL_ID,
-  SKILL_TREES,
   arbEvoMapForWeapons,
   arbFighterName,
   arbHeavyHitterTier,
   arbLabTier,
   arbLevelId,
   arbPbtStep,
-  arbScalingPassiveForFighter,
   arbSeed,
-  arbSkillNodesForFighter,
   arbWeaponLevel,
   arbWeaponLoadout,
   findValidSets,
@@ -123,7 +120,7 @@ const arbMixedStep: fc.Arbitrary<PbtStep> = fc.oneof(
 const arbScoringSteps = (min = 4, max = 12): fc.Arbitrary<PbtStep[]> =>
   fc.array(arbMixedStep, { minLength: min, maxLength: max });
 
-/** Randomized multi-system fight config spanning all fighters, weapons Lv 1–5, evos, scaling passives, skill nodes, timed & untimed levels. */
+/** Randomized multi-system fight config spanning all fighters, weapons Lv 1–5, evos, timed & untimed levels. */
 const arbScoringFightConfig: fc.Arbitrary<PbtFightConfig> = fc
   .record({
     seed: arbSeed,
@@ -140,12 +137,6 @@ const arbScoringFightConfig: fc.Arbitrary<PbtFightConfig> = fc
           base.weapons.map(w => w.id),
           { optional: true }
         ),
-        scalingPassive: arbScalingPassiveForFighter(base.fighter, { nullable: true }),
-        skillNodes: arbSkillNodesForFighter(base.fighter, {
-          min: 0,
-          max: 5,
-          includeScalingNodes: false,
-        }),
       })
       .map(extra => ({
         ...base,
@@ -591,10 +582,10 @@ describe('3. Balatro Breakdown & Follow-Up Conservation', () => {
       fc.property(arbNegativeFirst, s => {
         const rawFlatItems: FightLogMathItem[] = [
           {
-            label: 'Eight-Arm Encore',
+            label: '1st & 2nd Card (×0.5)',
             amount: s.negativeFlat,
-            note: '1st & 2nd cards give 0 bonus power',
-            sourceRef: 'scaling_passive:octopus_kraken_choreography',
+            note: 'first two cards halved',
+            sourceRef: 'passive:third_card_crown',
           },
           {
             label: 'Heavy Hitter',
@@ -762,9 +753,6 @@ describe('3. Balatro Breakdown & Follow-Up Conservation', () => {
   });
 
   it('keeps live run.lastSetIgnition synced with log entry damage when REPLACE triggers Sticky/Piñata break damage', () => {
-    const reinforcedRibNode = SKILL_TREES['Cairn Turtle'].find(n => n.name === 'Reinforced Rib');
-    expect(reinforcedRibNode).toBeDefined();
-
     fc.assert(
       fc.property(arbSeed, arbWeaponLevel, (seed, level) => {
         let run = startPbtFight({
@@ -772,7 +760,6 @@ describe('3. Balatro Breakdown & Follow-Up Conservation', () => {
           fighter: 'Cairn Turtle',
           levelId: SANDBOX_LEVEL_ID,
           weapons: [{ id: 'pinata', level }],
-          skillNodes: [reinforcedRibNode!.id],
         });
 
         const held = run.weapons.map(w => w.id);
@@ -828,15 +815,11 @@ describe('4. computePrimedEquation(run) Live Preview Parity', () => {
     );
   });
 
-  it('matches actual scored plain Set math across standing modifiers, graceHeldDamage, untimed Clock Slow, devils-bargain, conditionalDamage, and fightScaling', () => {
-    const fullBellyNode = SKILL_TREES.Axolotl.find(n => n.name === 'Full Belly');
-    expect(fullBellyNode).toBeDefined();
-
+  it('matches actual scored plain Set math across standing modifiers, graceHeldDamage, untimed Clock Slow, devils-bargain, and fightScaling', () => {
     type Scenario =
       | 'grace_held'
       | 'untimed_clock_slow'
       | 'devils_bargain'
-      | 'conditional_damage'
       | 'fight_scaling_stats'
       | 'growth_compounding';
 
@@ -847,7 +830,6 @@ describe('4. computePrimedEquation(run) Live Preview Parity', () => {
           'grace_held',
           'untimed_clock_slow',
           'devils_bargain',
-          'conditional_damage',
           'fight_scaling_stats',
           'growth_compounding'
         ),
@@ -889,19 +871,6 @@ describe('4. computePrimedEquation(run) Live Preview Parity', () => {
               });
               // Lose 1 heart so missingHeartDamage activates
               run = { ...run, hearts: Math.max(1, (run.hearts ?? 4) - 1) };
-              break;
-            case 'conditional_damage':
-              run = startPbtFight({
-                seed,
-                fighter: 'Axolotl',
-                levelId: SANDBOX_LEVEL_ID,
-                features: FEATURES_NO_PURITY,
-                weapons: [],
-                skillNodes: [fullBellyNode!.id],
-                heavyHitterTier,
-              });
-              // Skip wave-opener heal interaction by setting setsThisWave > 0
-              run = { ...run, setsThisWave: 1 };
               break;
             case 'fight_scaling_stats':
               run = startPbtFight({
@@ -1056,66 +1025,6 @@ describe('4. computePrimedEquation(run) Live Preview Parity', () => {
       pbtParams({ numRuns: 24 })
     );
   });
-
-  it('respects Scaling Passive overrides of core passives (tabby_cataclysm_purr, panda_zen_counterweight, penguin_aurora_refraction)', () => {
-    fc.assert(
-      fc.property(
-        arbSeed,
-        fc.constantFrom<'tabby' | 'panda' | 'penguin'>('tabby', 'panda', 'penguin'),
-        (seed, which) => {
-          let run: RunState;
-          if (which === 'tabby') {
-            run = startPbtFight({
-              seed,
-              fighter: 'Orange Tabby',
-              scalingPassive: 'tabby_cataclysm_purr',
-              levelId: SANDBOX_LEVEL_ID,
-              features: FEATURES_NO_PURITY,
-              weapons: [],
-              hearts: 5,
-            });
-          } else if (which === 'panda') {
-            run = startPbtFight({
-              seed,
-              fighter: 'Panda',
-              scalingPassive: 'panda_zen_counterweight',
-              levelId: SANDBOX_LEVEL_ID,
-              features: FEATURES_NO_PURITY,
-              weapons: [],
-              hearts: 5,
-            });
-            // Store Grudge via a real mistake (or simulate 1 stored Grudge stack)
-            run = { ...run, passive: { ...run.passive, grudge: 1 } };
-          } else {
-            run = startPbtFight({
-              seed,
-              fighter: 'Emperor Penguin',
-              scalingPassive: 'penguin_aurora_refraction',
-              levelId: SANDBOX_LEVEL_ID,
-              features: FEATURES_NO_PURITY,
-              weapons: [],
-            });
-            // Wait past Patience threshold (6.5s+)
-            for (let t = 0; t < 7; t++) {
-              run = runReducer(run, { type: 'TICK', ms: 1000 });
-            }
-          }
-
-          const picked = findCleanPlainSet(run, { allowHolo: false });
-          if (!picked) return;
-          const sel = withSelectedCards(run, picked);
-          const primed = computePrimedEquation(sel);
-          const after = runReducer(sel, { type: 'MATCH', cards: picked, resolveWeapons: false });
-          const m = lastSetLogEntry(after)!.set!;
-
-          expect(Math.abs(primed.base - (m.baseDamageBeforeMult ?? 0))).toBeLessThanOrEqual(0.5);
-          const multTol = Math.max(0.03, 0.03 * Math.max(primed.mult, m.multiplier));
-          expect(Math.abs(primed.mult - m.multiplier)).toBeLessThanOrEqual(multTol);
-        }
-      ),
-      pbtParams({ numRuns: 24 })
-    );
-  });
 });
 
 // ─── 5. `buildDamageStory` & `fightReplayText` & `fightLog` Tag Honesty ─────
@@ -1258,9 +1167,6 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
   });
 
   it('never misattributes Rainbow or Shading Surge Echo Matches to generic Triggered Effects in buildDamageStory', () => {
-    const jackpotNode = SKILL_TREES.Panda.find(n => n.name === 'Jackpot');
-    expect(jackpotNode).toBeDefined();
-
     fc.assert(
       fc.property(
         arbSeed,
@@ -1269,10 +1175,15 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
           let run = startPbtFight({
             seed,
             fighter: 'Panda',
-            skillNodes: [jackpotNode!.id],
             levelId: mode === 'surge' ? '3-1' : SANDBOX_LEVEL_ID,
             foeHp: 20_000,
-            weapons: mode === 'rainbow' ? [{ id: 'rainbow-charm', level: 5 }] : [],
+            weapons:
+              mode === 'rainbow'
+                ? [
+                    { id: 'echo-stone', level: 5 },
+                    { id: 'rainbow-charm', level: 5 },
+                  ]
+                : [{ id: 'echo-stone', level: 5 }],
             ...(mode === 'surge' ? { timerSeconds: 180 } : {}),
           });
 
@@ -1282,8 +1193,8 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
             }
           }
 
-          // Arm Grudge so Jackpot triggers a pure E.autoSet Echo Match (no side-rider strike line masking it!)
-          run = { ...run, passive: { ...run.passive, grudge: 1 } };
+          // Guarantee Echo Matches fire on every Set via fightScaling.echoChanceBonus
+          run = { ...run, fightScaling: { ...(run.fightScaling ?? {}), echoChanceBonus: 100 } };
 
           for (let step = 0; step < 3 && run.status === 'playing'; step++) {
             const res = playValidMatchDetailed(run, step, { resolveWeapons: true });
@@ -1305,8 +1216,8 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
           const story = buildDamageStory(run);
           const triggeredFallback = story.sources.find(s => s.id === 'fx:triggered');
           expect(triggeredFallback).toBeUndefined();
-          const jackpotAttr = story.sources.find(s => s.id === `node:${jackpotNode!.id}`)?.totalDamage ?? 0;
-          expect(jackpotAttr).toBeGreaterThanOrEqual(specialEchoDamage - 1);
+          const echoAttr = story.sources.find(s => s.id === 'weapon:echo-stone')?.totalDamage ?? 0;
+          expect(echoAttr).toBeGreaterThanOrEqual(specialEchoDamage - 1);
         }
       ),
       pbtParams({ numRuns: 20 })
@@ -1319,7 +1230,6 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
         let run = startPbtFight({
           seed,
           fighter: 'Emperor Penguin',
-          scalingPassive: 'penguin_aurora_refraction',
           levelId: SANDBOX_LEVEL_ID,
           weapons: [],
         });

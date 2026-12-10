@@ -1,7 +1,6 @@
 /**
- * Fighters (characters). A fighter brings no gear: its identity is two
- * passives that change HOW you play (data/passives.ts), grown through a
- * web-shaped skill tree bought with stars (data/skillTrees.ts). Charms are the
+ * Fighters (characters). A fighter brings no gear: its identity is its innate
+ * passive(s) that change HOW you play (data/passives.ts). Charms are the
  * whole weapon loadout.
  */
 import type { CharacterName } from '@/types';
@@ -77,7 +76,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_healing',
     blurb: 'Scrappy brawler: +4 claw damage on every match, +3 per missing heart, a Wave-1 Shield (blocks any 1 hit), and Nine Lives.',
     passives: ['nine_lives', 'scrappy'],
-    scalingPassives: ['tabby_scar_ledger', 'tabby_demolition_fervor', 'tabby_cataclysm_purr'],
   },
   {
     name: 'Sly Fox',
@@ -86,7 +84,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_fire',
     blurb: 'Speed demon: make manual matches within 6s to build Combo; every 3 Combo steps powers up your next manual match for +10 damage and ×1.35.',
     passives: ['combo', 'hot_streak'],
-    scalingPassives: ['fox_afterburner', 'fox_wildfire_sly', 'fox_phantom_heist'],
   },
   {
     name: 'Panda',
@@ -95,7 +92,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_grace',
     blurb: 'Shield bruiser: starts each wave with 1 Overshield; losing a heart or blocking a hit with Shield builds Grudge for a huge counter-match.',
     passives: ['grudge', 'thick_hide'],
-    scalingPassives: ['panda_iron_karma', 'panda_seismic_weight', 'panda_zen_counterweight'],
   },
   {
     name: 'Emperor Penguin',
@@ -104,7 +100,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_foresight',
     blurb: 'Deliberate sniper: wait 5s+ for Patience bonus damage; Rainbow matches (all 3 colors) slow enemies & freeze timers in timed fights while Patience keeps ticking.',
     passives: ['patience', 'deep_freeze'],
-    scalingPassives: ['penguin_glacial_epoch', 'penguin_aurora_refraction', 'penguin_permafrost_canvas'],
   },
   {
     name: 'Corgi',
@@ -113,7 +108,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_growth',
     blurb: 'Board shaper: creates glowing Power cards (+5 bonus damage) & shimmering Holo bonus cards on your board — matching bonus cards Fetches new ones, and every 5th match refreshes the board with a Shield!',
     passives: ['zoomies', 'fetch'],
-    scalingPassives: ['corgi_royal_kennel', 'corgi_golden_retriever', 'corgi_zoomies_overdrive'],
   },
   {
     name: 'Axolotl',
@@ -122,7 +116,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_oracle',
     blurb: 'Tide counter-striker: widens Perfect Parries (matching in the golden sweet spot of an enemy attack bar), splashes counter waves for Big Scoop, and fires Echo Matches.',
     passives: ['big_scoop', 'tidal_counter'],
-    scalingPassives: ['axolotl_abyssal_undertow', 'axolotl_coral_network', 'axolotl_prophetic_tide'],
   },
   {
     name: 'Cairn Turtle',
@@ -131,7 +124,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_cairn',
     blurb: 'Stone sculptor: turns a card into a Sticky Cairn that grows stronger each time you match it, then shatters in a 2×2 blast. Matches without a Cairn deal 20% less, and ignored Cairns crumble.',
     passives: ['living_monument'],
-    scalingPassives: ['cairn_tectonic_heirloom', 'cairn_bedrock_foundation', 'cairn_avalanche_quarry'],
   },
   {
     name: 'Ember Tiger',
@@ -140,7 +132,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_drake',
     blurb: 'Ember eater: every match lights an Ember that turns White-Hot right before burning out for big bonus damage, but skipping live Embers deals 25% less and expired Embers block spots.',
     passives: ['crucible_blaze'],
-    scalingPassives: ['drake_white_hot_furnace', 'drake_ash_phoenix', 'drake_solar_flare'],
   },
   {
     name: 'Plump Pig',
@@ -149,7 +140,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_prism',
     blurb: 'Color climber: make matches with more differing features in a row (1, then 2, then 3) for rising damage and evolution charge, but repeating the same count twice deals 25% less.',
     passives: ['chromatic_ladder'],
-    scalingPassives: ['frog_harmonic_crescendo', 'frog_four_trait_virtuoso', 'frog_spectrum_cascade'],
   },
   {
     name: 'Bandit Raccoon',
@@ -158,7 +148,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_raccoon',
     blurb: 'Masked forger: starts with 2 Graces and a Stamp that turns 1-feature near-misses into bonus Contraband matches (+6 and ×1.15), but honest matches deal 20% less and bigger mistakes cost 2 hearts.',
     passives: ['counterfeit_stamp'],
-    scalingPassives: ['raccoon_compound_interest', 'raccoon_master_forger', 'raccoon_black_market_syndicate'],
   },
   {
     name: 'Crafty Platypus',
@@ -167,7 +156,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_octopus',
     blurb: 'Memory trickster: after every match, 1 new card flashes face-up for 2.5s before flipping face-down. Matching a face-down card deals ×1.30 and adds +30% per consecutive face-down match (resets if skipped).',
     passives: ['three_shell_finale'],
-    scalingPassives: ['octopus_grand_prestige', 'octopus_ink_mirror', 'octopus_kraken_choreography'],
   },
   {
     name: 'Chill Capybara',
@@ -176,7 +164,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_storm',
     blurb: 'Storm caller: match all Bolts to start a 10s Storm that turns on Shading for big damage, and match all Bolts again to add Background Color — make an unhinted match in 10s or lose 1 heart.',
     passives: ['voltaic_storm'],
-    scalingPassives: ['jellyfish_eye_of_supercell', 'jellyfish_voltaic_conduit', 'jellyfish_tempest_conductor'],
   },
   {
     name: 'Sleepy Sloth',
@@ -185,7 +172,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_viper',
     blurb: 'Ambush napper: waiting up to 9.5s boosts your next match up to ×1.5, then you must land a 2nd match within 3s or lose 1 heart — and a 3rd match within 3s hits for ×2.',
     passives: ['coiled_ambush'],
-    scalingPassives: ['viper_neurotoxin_fangs', 'viper_serpent_parry', 'viper_hydra_shedding'],
   },
   {
     name: 'March Hare',
@@ -194,7 +180,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_hare',
     blurb: 'Rhythm conductor: match inside the pulsing beat window (2.2s–4.4s) to build Harmony for rising damage and doubled triggers at Peak Harmony (4+ stacks), but rushing or dragging deals 25% less and resets.',
     passives: ['four_four_pocket'],
-    scalingPassives: ['hare_symphonic_crescendo', 'hare_double_time_echo', 'hare_fermata_overture'],
   },
   {
     name: 'Monkey',
@@ -203,7 +188,6 @@ export const FIGHTERS: FighterDef[] = [
     signature: 'fighter_monkey',
     blurb: 'Tap-order trickster: your 1st and 2nd selected cards are worth half (0.5×), while your 3rd selected card is worth triple (3×) — save your best Power, Holo, or Gold card for last!',
     passives: ['third_card_crown'],
-    scalingPassives: ['monkey_golden_finale', 'monkey_bounty_king', 'monkey_trickster_hoard'],
   },
 ];
 

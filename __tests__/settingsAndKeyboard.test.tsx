@@ -52,7 +52,6 @@ import { createRun } from '@/adventure/engine/run';
 import { getLevel } from '@/adventure/data/levels';
 import { getMapKey } from '@/adventure/data/mapKeys';
 import { createInitialSpireMeta, resetSpireStorage } from '@/spire/save';
-import { LabsStorage } from '@/utils/freePlayStorage';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(() => Promise.resolve(null)),
@@ -250,7 +249,6 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
   beforeEach(() => {
     storage.clearAll();
     resetSpireStorage();
-    LabsStorage.clear();
     writeAdventureSave(createNewSave());
     KeybindingsStorage.reset();
     FightEffectsStorage.set(true);
@@ -583,7 +581,6 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
       const openUrlSpy = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
       const onSelectAdventure = jest.fn();
       const onSelectSpire = jest.fn();
-      const onSelectFreeplay = jest.fn();
       const onSelectOptions = jest.fn();
 
       const view = render(
@@ -591,7 +588,6 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
           <MainMenu
             onSelectAdventure={onSelectAdventure}
             onSelectSpire={onSelectSpire}
-            onSelectFreeplay={onSelectFreeplay}
             onSelectOptions={onSelectOptions}
           />
         )
@@ -604,10 +600,10 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
       expect(view.getByTestId('menu-frontier-foe')).toBeTruthy();
       expect(mockBandPlayScreenMusic).toHaveBeenCalledWith('title');
 
-      // Brand-new save shows the cute "Start here" Adventure callout and immediately playable Starfall Summit + Free Play cards
+      // Brand-new save shows the cute "Start here" Adventure callout and immediately playable Starfall Summit card (Free Play removed)
       expect(view.getByTestId('menu-start-here')).toBeTruthy();
       expect(view.getByTestId('menu-spire').props.accessibilityState?.disabled).toBe(false);
-      expect(view.getByTestId('menu-freeplay')).toBeTruthy();
+      expect(view.queryByTestId('menu-freeplay')).toBeNull();
 
       // Guide link opens cleanly at /guide (zero /dojo)
       fireEvent.press(view.getByTestId('menu-dojo-link'));
@@ -628,7 +624,6 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
             <MainMenu
               onSelectAdventure={onSelectAdventure}
               onSelectSpire={() => {}}
-              onSelectFreeplay={() => {}}
               onSelectOptions={() => {}}
             />
             <SettingsSheet visible={optionsOpen} onClose={() => {}} />

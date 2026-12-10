@@ -18,7 +18,6 @@ import LevelResults from '@/adventure/components/LevelResults';
 import DefeatOverlay from '@/adventure/components/DefeatOverlay';
 import DefeatFreezeOverlay from '@/adventure/components/DefeatFreezeOverlay';
 import { fightSummary } from '@/adventure/components/fightReplayText';
-import FreePlayMode from '@/components/FreePlayMode';
 import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { createWildGoose } from '@/utils/enemies/tier1/wildGoose';
 import { createProwlingDirewolf } from '@/utils/enemies/tier2/prowlingDirewolf';
@@ -161,7 +160,7 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     expect(text).toContain('36 % share');
   });
 
-  it('2 & 3. stages Brotato Results → Weapon → Passive → Evolution pages and allows repeated rerolls even after modals', () => {
+  it('2 & 3. stages Brotato Results → Weapon → Evolution pages and allows repeated rerolls even after modals', () => {
     const run = { ...createSpireRun('Orange Tabby', 0, 7777), coins: 300 };
     const [evoA, evoB, evoC] = evolutionsForWeapon(run.weapons[0]);
     let rerolls = 0;
@@ -184,11 +183,9 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
       weaponClaimed: false,
       weaponRerolled: false,
       weaponRerolls: 0,
-      skillOptions: ['tabby-0-1', 'tabby-0-2'],
-      skillClaimed: false,
       evolutionOptions: [evoA.id, evoB.id, evoC.id],
       evolutionClaimed: false,
-      isActBoss: false, // Elite victory drafts weapon + skill + evolution!
+      isActBoss: false, // Elite victory drafts weapon + evolution!
     };
 
     const onReroll = jest.fn(() => {
@@ -203,8 +200,6 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
           onClaimWeapon={() => {}}
           onRerollWeapons={onReroll}
           onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
           onClaimEvolution={() => {}}
           onSkipEvolution={() => {}}
           onContinue={() => {}}
@@ -217,7 +212,6 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     expect(collectText(view.getByTestId('spire-reward-time-left'))).toContain('48s left');
     expect(view.queryByTestId('spire-weapon-draft')).toBeNull();
     expect(view.getByTestId('spire-reward-stage-pill-weapon')).toBeTruthy();
-    expect(view.getByTestId('spire-reward-stage-pill-skill')).toBeTruthy();
     expect(view.getByTestId('spire-reward-stage-pill-evolution')).toBeTruthy();
 
     // Advance to Weapon Draft page -> reroll multiple times cleanly!
@@ -235,8 +229,6 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
           onClaimWeapon={() => {}}
           onRerollWeapons={onReroll}
           onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
           onClaimEvolution={() => {}}
           onSkipEvolution={() => {}}
           onContinue={() => {}}
@@ -402,7 +394,7 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     expect(shopUi.getByTestId('spire-shop-weapon-0').props.accessibilityState?.disabled).toBe(true);
   });
 
-  it('8. displays remaining timer at end of fights across Adventure, Defeat, Replay, FreePlay Daily & Summit', () => {
+  it('8. displays remaining timer at end of fights across Adventure, Defeat, Replay & Summit', () => {
     const level = getLevel('1-2');
     const winRun = { ...createRun(level, createNewSave(), { seed: 111 }), timeLeft: 34.8, status: 'won' as const };
 
@@ -491,13 +483,6 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
       )
     );
     expect(collectText(endView.getByTestId('spire-end-time-left'))).toContain('1:12');
-
-    // Free Play Daily Score Attack results shows remaining timer
-    const fp = render(wrap(<FreePlayMode onExit={() => {}} />));
-    fireEvent.press(fp.getByTestId('freeplay-daily-launch'));
-    fireEvent.press(fp.getByTestId('freeplay-daily-finish-now'));
-    expect(fp.getByTestId('freeplay-daily-time-left')).toBeTruthy();
-    expect(collectText(fp.getByTestId('freeplay-daily-time-left'))).toContain('left');
   });
 
   it('9. shows Adventure-style Before Fight Briefing + My Gear tabs and dynamic weapon-inspired Challenge rewards', () => {
@@ -603,10 +588,8 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     expect(resolved.phase).toBe('reward');
     expect(resolved.reward!.isActBoss).toBe(true);
     expect(resolved.reward!.weaponOptions).toEqual([]);
-    expect(resolved.reward!.skillOptions).toEqual([]);
     expect(resolved.reward!.evolutionOptions).toEqual([]);
     expect(resolved.reward!.weaponClaimed).toBe(true);
-    expect(resolved.reward!.skillClaimed).toBe(true);
     expect(resolved.reward!.evolutionClaimed).toBe(true);
 
     const screen = render(
@@ -618,8 +601,6 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
           onClaimWeapon={() => {}}
           onRerollWeapons={() => {}}
           onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
           onContinue={() => {}}
         />
       )
@@ -722,8 +703,6 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
       weaponRerolled: false,
       weaponRerolls: 0,
       freeWeaponReroll: false,
-      skillOptions: ['corgi-0-1', 'corgi-0-2'],
-      skillClaimed: false,
       isActBoss: false,
     };
 
@@ -736,8 +715,6 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
           onClaimWeapon={() => {}}
           onRerollWeapons={() => {}}
           onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
           onClaimEvolution={() => {}}
           onSkipEvolution={() => {}}
           onContinue={() => {}}

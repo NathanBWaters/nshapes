@@ -13,7 +13,6 @@ import { getBiome } from '@/adventure/data/biomes';
 import { getLevel } from '@/adventure/data/levels';
 import { createRun, runReducer } from '@/adventure/engine/run';
 import { applyLevelResult, createMaxedSave } from '@/adventure/progress';
-import FreePlayMode from '@/components/FreePlayMode';
 import MainMenu from '@/components/MainMenu';
 import { __setHapticsModuleForTests, HapticsStorage } from '@/utils/haptics';
 
@@ -65,7 +64,7 @@ jest.mock('@/audio', () => {
       b.current = name;
     }),
     playScreenMusic: jest.fn((screen: string) => {
-      b.current = screen === 'freeplay' ? 'title' : screen;
+      b.current = screen;
     }),
     setStoryHeroMode: jest.fn(),
     fighterCall: jest.fn(),
@@ -329,7 +328,6 @@ describe('Wave 3 Integration: Labs, Aura, Screen Music, Summit & Haptics', () =>
       wrap(
         <MainMenu
           onSelectAdventure={jest.fn()}
-          onSelectFreeplay={jest.fn()}
           onSelectOptions={jest.fn()}
         />
       )
@@ -350,11 +348,6 @@ describe('Wave 3 Integration: Labs, Aura, Screen Music, Summit & Haptics', () =>
     const camp = render(wrap(<Camp save={createMaxedSave()} onChange={jest.fn()} onClose={jest.fn()} />));
     expect(band.playScreenMusic).toHaveBeenCalledWith('camp');
     camp.unmount();
-
-    // FreePlayMode -> 'freeplay'
-    const fp = render(wrap(<FreePlayMode onExit={jest.fn()} />));
-    expect(band.playScreenMusic).toHaveBeenCalledWith('freeplay');
-    fp.unmount();
 
     // LevelResults -> fires star stamp haptics on native when enabled
     jest.useFakeTimers();

@@ -10,7 +10,6 @@ import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { FighterPassivesList } from '@/adventure/components/SharedCards';
-import { scalingPassivesForFighter } from '@/adventure/data/passives';
 import { getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
 import { COLORS, RADIUS } from '@/utils/colors';
 import type { FeedbackCatalogItem } from '../catalog';
@@ -107,49 +106,32 @@ export const FeedbackItemCard: React.FC<FeedbackItemCardProps> = ({
     );
   }
 
-  if (item.targetType === 'passive' && item.scalingPassive) {
-    const sp = item.scalingPassive;
-    const accent = sp.accent ?? '#7C3AED';
+  if (item.targetType === 'passive' && item.corePassive) {
+    const p = item.corePassive;
+    const accent = '#7C3AED';
     return (
       <View style={st.card} testID={`feedback-preview-passive-${item.targetId}`}>
         <View style={st.head}>
           <View style={[st.iconBox, { backgroundColor: COLORS.paperBeige, borderColor: accent }]}>
-            <Icon name={sp.icon} size={24} color={accent} noShadow />
+            <Icon name={p.icon} size={24} color={accent} noShadow />
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={st.titleRow}>
-              <Text style={st.title} numberOfLines={1}>{sp.name}</Text>
+              <Text style={st.title} numberOfLines={1}>{p.name}</Text>
               <View style={[st.pill, { backgroundColor: '#F5F3FF', borderColor: accent }]}>
                 <Text style={[st.pillText, { color: accent }]}>PASSIVE</Text>
               </View>
             </View>
-            <Text style={st.subtitle} numberOfLines={1}>{sp.fighter}</Text>
+            <Text style={st.subtitle} numberOfLines={1}>{item.parentName ?? 'Fighter'}</Text>
           </View>
         </View>
-        <Text style={st.body}>{sp.tagline}</Text>
-        {!compact && sp.synergyTags.length > 0 ? (
-          <View style={st.tagRow}>
-            {sp.synergyTags.map(id => {
-              const meta = getSynergyAttrMeta(id);
-              return (
-                <View
-                  key={id}
-                  style={[st.synChip, { backgroundColor: meta.paleBg, borderColor: meta.color }]}
-                >
-                  <Icon name={meta.icon} size={11} color={meta.color} noShadow />
-                  <Text style={st.synText}>{meta.label}</Text>
-                </View>
-              );
-            })}
-          </View>
-        ) : null}
+        <Text style={st.body}>{p.text}</Text>
       </View>
     );
   }
 
   if (item.targetType === 'fighter' && item.fighter) {
     const f = item.fighter;
-    const scalingPassives = scalingPassivesForFighter(f.name);
     return (
       <View style={st.card} testID={`feedback-preview-fighter-${item.targetId}`}>
         <View style={st.head}>
@@ -160,21 +142,7 @@ export const FeedbackItemCard: React.FC<FeedbackItemCardProps> = ({
           </View>
         </View>
         <Text style={st.body}>{f.blurb}</Text>
-        {!compact ? (
-          <>
-            <FighterPassivesList fighter={f.name} compact />
-            {!hideRelated && scalingPassives.length > 0 ? (
-              <View style={st.scalingList}>
-                <Text style={st.scalingHead}>LATE-GAME PASSIVES</Text>
-                {scalingPassives.map(sp => (
-                  <Text key={sp.id} style={st.scalingRowText}>
-                    • <Text style={{ fontWeight: '800' }}>{sp.name}:</Text> {sp.tagline}
-                  </Text>
-                ))}
-              </View>
-            ) : null}
-          </>
-        ) : null}
+        {!compact ? <FighterPassivesList fighter={f.name} compact /> : null}
       </View>
     );
   }
@@ -287,23 +255,6 @@ const st = StyleSheet.create({
   synText: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.slateCharcoal,
-  },
-  scalingList: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 8,
-    padding: 8,
-    gap: 4,
-  },
-  scalingHead: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.7,
-    color: '#6E6257',
-  },
-  scalingRowText: {
-    fontSize: 12,
-    lineHeight: 16.5,
     color: COLORS.slateCharcoal,
   },
 });

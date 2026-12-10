@@ -16,7 +16,7 @@
  *     holds, dispatching `USE_HINT` is NEVER a silent no-op.
  *  3. Starfall Summit Full Telemetry -> Replay Round-Trip & `computeJourneyStage`
  *     Invariants (PostHog Bugs #3 & #4):
- *     Arbitrary Acts 1–5 + Endless Spire fights with full `summitScaling`, `scalingPassive`,
+ *     Arbitrary Acts 1–5 + Endless Spire fights with full `summitScaling`,
  *     `weaponStarforge`, and overrides round-trip through `fightEventProps` ->
  *     `replayAndAttributeFight` / `replaySpireFight` with 100% exact parity; active Spire
  *     players never get stuck in `'onboarding'` and `computeJourneyStage` is monotonic.
@@ -35,7 +35,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as fc from 'fast-check';
 import * as ts from 'typescript';
-import type { AttributeName, Card, CharacterName, Color, Shape } from '@/types';
+import type { AttributeName, Card, Color, Shape } from '@/types';
 import type {
   AdventureSave,
   BiomeId,
@@ -46,13 +46,11 @@ import type {
   ParryState,
   RunAction,
   RunState,
-  ScalingPassiveId,
   SummitRunScaling,
 } from '@/adventure/types';
 import { getArmoryWeapon, resolveLegacyWeapon } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '@/adventure/data/evolutions';
 import { LEVELS, getLevel } from '@/adventure/data/levels';
-import { ACTIVE_TREE_CAP, exclusiveConflictFor, skillTreeOf } from '@/adventure/data/skillTrees';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { growthStacks } from '@/adventure/data/weaponGrowth';
 import {
@@ -77,15 +75,7 @@ import { isBareTutorialRun } from '@/adventure/loadout';
 import { reorderCharmSlots } from '@/adventure/loadoutPresets';
 import {
   applyLevelResult,
-  availableStars,
-  buyNode,
-  canBuyNode,
   createNewSave,
-  fighterStarsSpent,
-  hasUnspentStars,
-  refundFighter,
-  refundNode,
-  totalStarsEarned,
 } from '@/adventure/progress';
 import { hydrateAdventureSave } from '@/adventure/save';
 import {
@@ -105,15 +95,6 @@ import {
 import * as posthogBreakdown from '@/analytics/posthogBreakdown';
 import { filterFightEvents } from '@/analytics/posthogRules';
 import { COOP_FIGHTER_NAMES } from '@/coop/protocol';
-import {
-  castSpell,
-  createRun as createPrismRun,
-  discardSelected,
-  playSelectedSet,
-  scoreSet,
-  selectBlind,
-  type PrismRun,
-} from '@/prism';
 import { applyCopiedBuild } from '@/social/copyBuild';
 import type { SocialBuildSnapshot } from '@/social/protocol';
 import { FINAL_SUMMIT_ACT, generateSpireEncounter } from '@/spire/data/encounters';
@@ -134,7 +115,6 @@ import {
   createSpireRun,
   reconcileShopOffersWithRun,
   resolveEventPendingForge,
-  rollSkillNodeOptions,
   shopBuyUpgrade,
   shopForgeWeapon,
   shopSellWeapon,
@@ -150,12 +130,9 @@ import {
   ALL_ARMORY_WEAPON_IDS,
   ALL_EVOLUTION_IDS,
   SANDBOX_LEVEL_ID,
-  SKILL_TREES,
   arbEvoMapForWeapons,
   arbFighterName,
-  arbScalingPassiveForFighter,
   arbSeed,
-  arbSkillNodesForFighter,
   arbWeaponLoadout,
   assertCoreRunInvariants,
   createRng,
@@ -497,7 +474,7 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
         fc.integer({ min: 1, max: 3 }),
         fc.boolean(),
         (seed, preMatches, lowFoeHp) => {
-          // Bandit Raccoon + b6-1 (Casing: +6 dmg on USE_HINT) + seeker-lens:seeker-swarm + encore-mask + echo-stone + cascade-core + thorn-bush
+          // Bandit Raccoon + seeker-lens:seeker-swarm + encore-mask + echo-stone + cascade-core + thorn-bush
           const weapons: WeaponLoadoutItem[] = [
             { id: 'seeker-lens', level: 5 },
             { id: 'encore-mask', level: 5 },
@@ -517,7 +494,6 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
             startingHints: 8,
             startingGraces: 5,
             weapons,
-            skillNodes: ['raccoon-b6-1'],
             equippedEvolutions: {
               'seeker-lens': 'seeker-lens:seeker-swarm',
               'encore-mask': 'encore-mask:second-act',
@@ -775,7 +751,7 @@ describe('PBT 3.0 — 2. UI-Gate vs. Reducer-Gate Hint Contract', () => {
 // ─── Suite 3: Starfall Summit Telemetry -> Replay Round-Trip & Journey Stage ─
 
 describe('PBT 3.0 — 3. Starfall Summit Telemetry -> Replay Round-Trip & computeJourneyStage', () => {
-  it('replays arbitrary Acts 1–5 + Endless Spire fights with full summitScaling, scalingPassive & overrides at 100% exact parity', () => {
+  it('replays arbitrary Acts 1–5 + Endless Spire fights with full summitScaling & overrides at 100% exact parity', () => {
     const arbSpireCase = fc
       .record({
         seed: arbSeed,
@@ -802,17 +778,15 @@ describe('PBT 3.0 — 3. Starfall Summit Telemetry -> Replay Round-Trip & comput
       .chain(base =>
         fc.tuple(
           fc.constant(base),
-          arbScalingPassiveForFighter(base.fighter, { nullable: true }),
           arbEvoMapForWeapons(
             base.weapons.map(w => w.id),
             { optional: false }
-          ),
-          arbSkillNodesForFighter(base.fighter, { min: 0, max: 4, includeGlassCannon: false })
+          )
         )
       );
 
     fc.assert(
-      fc.property(arbSpireCase, ([cfg, scalingPassive, equippedEvos, skillNodes]) => {
+      fc.property(arbSpireCase, ([cfg, equippedEvos]) => {
         const baseRun = createSpireRun(cfg.fighter, cfg.ascension, cfg.seed);
         const encRng = createRng(cfg.seed ^ 0x51f1e3);
         const encounter = generateSpireEncounter({
@@ -852,12 +826,10 @@ describe('PBT 3.0 — 3. Starfall Summit Telemetry -> Replay Round-Trip & comput
           weaponStarforge,
           equippedEvolutions: equippedEvos,
           unlockedEvolutions: Object.values(equippedEvos),
-          ...(scalingPassive ? { scalingPassive } : { scalingPassive: undefined }),
           summitScalingRateMult: cfg.scalingRateMult,
           summitResonanceMult: cfg.resonanceMult,
           summitSlotPower: cfg.startingSlotPower,
           awakenedEvoIds,
-          skillNodes,
           upgrades: {
             ...baseRun.upgrades,
             heavy_hitter: cfg.heavyHitterTier,
@@ -914,7 +886,6 @@ describe('PBT 3.0 — 3. Starfall Summit Telemetry -> Replay Round-Trip & comput
           parries: live.parriesLanded,
           perfectParries: live.perfectParriesLanded,
           ...(summitScaling ? { summitScaling } : {}),
-          scalingPassive: spireRun.scalingPassive ?? null,
           startingHearts: spireRun.hearts,
           baseMaxHearts: spireRun.maxHearts,
           startingHints: spireRun.startingHints,
@@ -948,7 +919,6 @@ describe('PBT 3.0 — 3. Starfall Summit Telemetry -> Replay Round-Trip & comput
           timeSlottedSec: (wire.spire_timer_sec as number | null) ?? null,
           spireWeaponLevels: (wire.spire_weapon_levels as Record<string, number>) ?? {},
           summitScaling: (wire.spire_summit_scaling as SummitRunScaling | null) ?? undefined,
-          scalingPassive: (wire.spire_scaling_passive as ScalingPassiveId | null) ?? null,
           startingHearts: (wire.spire_starting_hearts as number | null) ?? null,
           startingHints: (wire.spire_starting_hints as number | null) ?? null,
           startingGraces: (wire.spire_starting_graces as number | null) ?? null,
@@ -1782,13 +1752,6 @@ describe('PBT 3.0 — 7. Historical Gap #2: Save Hydration, Prototype Immunity, 
           expect(st).toBeLessThanOrEqual(3);
           expect(typeof lvlId).toBe('string');
         }
-        for (const [fighter, nodes] of Object.entries(s1.skillNodes)) {
-          const spent = fighterStarsSpent(s1, fighter as CharacterName);
-          expect(spent).toBeLessThanOrEqual(ACTIVE_TREE_CAP);
-          for (let i = 0; i < nodes.length; i++) {
-            expect(exclusiveConflictFor(nodes.slice(0, i), nodes[i])).toBeUndefined();
-          }
-        }
         // Idempotence across JSON round-trip
         const s2 = hydrateAdventureSave(JSON.parse(JSON.stringify(s1)));
         expect(s2).toEqual(s1);
@@ -1841,72 +1804,12 @@ describe('PBT 3.0 — 7. Historical Gap #2: Save Hydration, Prototype Immunity, 
     );
   });
 
-  it('conserves skill-tree stars, enforces ACTIVE_TREE_CAP & exclusiveWith, and keeps hasUnspentStars === exists(canBuyNode)', () => {
-    fc.assert(
-      fc.property(
-        arbFighterName,
-        fc.integer({ min: 0, max: 35 }),
-        fc.array(fc.integer({ min: 0, max: 100 }), { minLength: 5, maxLength: 20 }),
-        (fighter, starBudget, opSeeds) => {
-          let save = createNewSave();
-          save.selectedFighter = fighter;
-          save.unlockedFighters = [fighter];
-          // Grant exact starBudget across campaign levels
-          let rem = starBudget;
-          for (const lvl of LEVELS) {
-            if (rem <= 0) break;
-            const take = Math.min(3, rem);
-            save.stars[lvl.id] = take;
-            rem -= take;
-          }
-
-          const tree = skillTreeOf(fighter);
-          const assertStarEconomy = (s: AdventureSave) => {
-            const spent = fighterStarsSpent(s, fighter);
-            const avail = availableStars(s, fighter);
-            const earned = totalStarsEarned(s);
-            expect(spent + avail).toBe(earned);
-            expect(spent).toBeLessThanOrEqual(ACTIVE_TREE_CAP);
-            expect(avail).toBeGreaterThanOrEqual(0);
-            const owned = s.skillNodes[fighter] ?? [];
-            for (let i = 0; i < owned.length; i++) {
-              expect(exclusiveConflictFor(owned.slice(0, i), owned[i])).toBeUndefined();
-            }
-            const existsBuyable = s.unlockedFighters.some(f =>
-              skillTreeOf(f).some(n => canBuyNode(s, n.id))
-            );
-            expect(hasUnspentStars(s)).toBe(existsBuyable);
-          };
-
-          assertStarEconomy(save);
-          for (const op of opSeeds) {
-            const buyable = tree.filter(n => canBuyNode(save, n.id));
-            const owned = save.skillNodes[fighter] ?? [];
-            if (op % 5 === 0 && owned.length > 0) {
-              save = refundNode(save, owned[op % owned.length]);
-            } else if (buyable.length > 0) {
-              save = buyNode(save, buyable[op % buyable.length].id);
-            }
-            assertStarEconomy(save);
-          }
-
-          const refunded = refundFighter(save, fighter);
-          expect(fighterStarsSpent(refunded, fighter)).toBe(0);
-          assertStarEconomy(refunded);
-        }
-      ),
-      pbtParams({ numRuns: 30 })
-    );
-  });
-
   it('clamps applyLevelResult stars, preserves 1-1 replay gear, preserves reorderCharmSlots multiset, and keeps 15-fighter roster parity', () => {
-    // 1. Canonical 15-fighter roster parity across core, Co-Op, and skill trees
+    // 1. Canonical 15-fighter roster parity across core and Co-Op
     const canonicalSet = new Set<string>(CANONICAL_FIGHTER_LIST);
     const coopSet = new Set<string>(COOP_FIGHTER_NAMES);
-    const skillTreeSet = new Set<string>(Object.keys(SKILL_TREES));
     expect(canonicalSet.size).toBeGreaterThanOrEqual(15);
     expect(coopSet).toEqual(canonicalSet);
-    expect(skillTreeSet).toEqual(canonicalSet);
 
     // 2. applyLevelResult star clamping, 1-1 replay gear preservation, reorderCharmSlots safety
     const lvl11 = getLevel('1-1');
@@ -2319,15 +2222,12 @@ describe('PBT 3.0 — 9. Historical Gap #4: Summit Shop Offer Preservation, Maxe
           if (after.event?.pendingWeaponOptions) {
             expect(after.event.pendingWeaponOptions.length).toBeGreaterThan(0);
           }
-          if (after.event?.pendingSkillOptions) {
-            expect(after.event.pendingSkillOptions.length).toBeGreaterThan(0);
-          }
         }
       }
     }
   });
 
-  it('prunes orphaned evolutions on 6-weapon Elite claimRewardWeapon swap and never repeats owned/exclusive skills in rollSkillNodeOptions', () => {
+  it('prunes orphaned evolutions on 6-weapon Elite claimRewardWeapon swap', () => {
     fc.assert(
       fc.property(arbSeed, arbFighterName, fc.integer({ min: 0, max: 5 }), (seed, fighter, replaceIdx) => {
         const base = createSpireRun(fighter, 0, seed);
@@ -2354,8 +2254,6 @@ describe('PBT 3.0 — 9. Historical Gap #4: Summit Shop Offer Preservation, Maxe
             weaponOptions: [{ weaponId: newWeapon, level: 2 }],
             weaponClaimed: false,
             weaponRerolled: false,
-            skillOptions: [],
-            skillClaimed: true,
             evolutionOptions: [droppedEvo.id, keptEvo.id],
             evolutionClaimed: false,
             isActBoss: false,
@@ -2371,28 +2269,15 @@ describe('PBT 3.0 — 9. Historical Gap #4: Summit Shop Offer Preservation, Maxe
           expect(def).toBeDefined();
           expect(afterSwap.weapons).toContain(def!.weaponId);
         }
-
-        // rollSkillNodeOptions never returns owned nodes or exclusiveWith conflicts
-        const tree = skillTreeOf(fighter).filter(n => !n.scalingPassiveId);
-        const ownedSample = tree.slice(0, 4).reduce<string[]>((acc, n) => {
-          if (!exclusiveConflictFor(acc, n.id)) acc.push(n.id);
-          return acc;
-        }, []);
-        const rolled = rollSkillNodeOptions({ fighter, skillNodes: ownedSample }, createRng(seed), 3);
-        expect(new Set(rolled).size).toBe(rolled.length);
-        for (const id of rolled) {
-          expect(ownedSample).not.toContain(id);
-          expect(exclusiveConflictFor(ownedSample, id)).toBeUndefined();
-        }
       }),
       pbtParams({ numRuns: 25 })
     );
   });
 });
 
-// ─── Suite 10: Historical Gap #5 — PostHog Folding, Highlight Bounds, CopyBuild & Prism ─
+// ─── Suite 10: Historical Gap #5 — PostHog Folding, Highlight Bounds & CopyBuild ──
 
-describe('PBT 3.0 — 10. Historical Gap #5: PostHog Folding, Highlight Bounds, CopyBuild & Prism Rejection', () => {
+describe('PBT 3.0 — 10. Historical Gap #5: PostHog Folding, Highlight Bounds & CopyBuild', () => {
   it('filterFightEvents is permutation-invariant with exact ledger conservation, latest rating wins, fun_tags=[] clears bug_in_game, and "false"/"0" stay false', () => {
     fc.assert(
       fc.property(
@@ -2575,7 +2460,7 @@ describe('PBT 3.0 — 10. Historical Gap #5: PostHog Folding, Highlight Bounds, 
     );
   });
 
-  it('applyCopiedBuild never wipes existing non-empty charms or fighter skillNodes when copied build items are unowned', () => {
+  it('applyCopiedBuild never wipes existing non-empty charms when copied build items are unowned', () => {
     fc.assert(
       fc.property(arbFighterName, arbWeaponLoadout(1, 3), (fighter, existingWeapons) => {
         const save = createNewSave();
@@ -2584,98 +2469,19 @@ describe('PBT 3.0 — 10. Historical Gap #5: PostHog Folding, Highlight Bounds, 
         const existingIds = existingWeapons.map(w => w.id);
         save.armory = [...existingIds];
         save.charms = [...existingIds];
-        const tree = skillTreeOf(fighter);
-        const rootNode = tree.find(n => n.roots.length > 0);
-        if (rootNode) {
-          save.stars['1-1'] = 3;
-          save.skillNodes = { [fighter]: [rootNode.id] };
-        }
 
-        // Request weapons and skills that the player does NOT own / cannot buy
+        // Request weapons that the player does NOT own
         const unownedWeapons = ALL_ARMORY_WEAPON_IDS.filter(id => !existingIds.includes(id)).slice(0, 3);
-        const deepUnbuyableNode = tree.find(n => n.roots.length === 0 && n.id !== rootNode?.id);
         const targetBuild: SocialBuildSnapshot = {
           fighter,
           weapons: unownedWeapons.map(id => ({ id, level: 3 })),
-          skillNodes: deepUnbuyableNode ? [deepUnbuyableNode.id] : [],
         };
 
         const res = applyCopiedBuild(save, targetBuild);
         expect(res.save.charms.length).toBeGreaterThan(0);
         expect(res.save.charms).toEqual(existingIds);
-        if (rootNode) {
-          expect(res.save.skillNodes[fighter]).toEqual([rootNode.id]);
-        }
       }),
       pbtParams({ numRuns: 20 })
-    );
-  });
-
-  it('Prism playSelectedSet/scoreSet rejects duplicate/OOB indices and handsLeft<=0, discardSelected conserves cards, lastSetIndices stays in-bounds, and no-op stamps preserve spells', () => {
-    fc.assert(
-      fc.property(
-        arbSeed,
-        fc.integer({ min: -2, max: 14 }),
-        fc.integer({ min: -2, max: 14 }),
-        (seed, idxA, idxB) => {
-          const run: PrismRun = selectBlind(createPrismRun({ seed: String(seed) }));
-          expect(run.phase).toBe('playing');
-
-          // 1. Duplicate index triple [0, 0, 0] or OOB index triple MUST be rejected cleanly
-          const dupIdx = Math.max(0, Math.min(run.board.length - 1, Math.abs(idxA) % run.board.length));
-          const dupRun: PrismRun = { ...run, selectedIndices: [dupIdx, dupIdx, dupIdx] };
-          const afterDup = playSelectedSet(dupRun);
-          expect(afterDup.blindScore).toBe(run.blindScore);
-          expect(afterDup.handsLeft).toBe(run.handsLeft);
-          expect(afterDup.board).toEqual(run.board);
-
-          const scoreDup = scoreSet(run, [dupIdx, dupIdx, dupIdx]);
-          expect(scoreDup).toBeNull();
-
-          const oobRun: PrismRun = { ...run, selectedIndices: [-1, 0, run.board.length + 3] };
-          const afterOob = playSelectedSet(oobRun);
-          expect(afterOob.blindScore).toBe(run.blindScore);
-          expect(afterOob.handsLeft).toBe(run.handsLeft);
-
-          // 2. handsLeft <= 0 MUST reject playSelectedSet even on a valid triple
-          const zeroHandsRun: PrismRun = { ...run, handsLeft: 0, selectedIndices: [0, 1, 2] };
-          const afterZero = playSelectedSet(zeroHandsRun);
-          expect(afterZero.blindScore).toBe(run.blindScore);
-          expect(afterZero.handsLeft).toBe(0);
-
-          // 3. discardSelected with duplicate/OOB indices NEVER inflates total card count
-          const totalCardsBefore = run.drawPile.length + run.board.length + run.discardPile.length;
-          const afterDiscard = discardSelected({ ...run, selectedIndices: [dupIdx, dupIdx, idxB] });
-          const totalCardsAfter =
-            afterDiscard.drawPile.length + afterDiscard.board.length + afterDiscard.discardPile.length;
-          expect(totalCardsAfter).toBeLessThanOrEqual(totalCardsBefore);
-
-          // 4. prune compaction keeps lastSetIndices strictly within [0, board.length - 1]
-          const withPrune: PrismRun = {
-            ...run,
-            lastSetIndices: [0, 1, run.board.length - 1],
-            spells: [{ instanceId: 'sp-prune', spellId: 'prune' }],
-          };
-          const afterPrune = castSpell(withPrune, 0, withPrune.board[withPrune.board.length - 1].id);
-          for (const idx of afterPrune.lastSetIndices) {
-            expect(Number.isInteger(idx)).toBe(true);
-            expect(idx).toBeGreaterThanOrEqual(0);
-            expect(idx).toBeLessThan(afterPrune.board.length);
-          }
-
-          // 5. No-op edition stamp (casting wild-stamp on an already-wild card) MUST NOT consume the spell
-          const stampedBoard = run.board.map((c, i) => (i === 0 ? { ...c, edition: 'wild' as const } : c));
-          const withWildStamp: PrismRun = {
-            ...run,
-            board: stampedBoard,
-            spells: [{ instanceId: 'sp-wild', spellId: 'wild-stamp' }],
-          };
-          const afterNoopStamp = castSpell(withWildStamp, 0, stampedBoard[0].id);
-          expect(afterNoopStamp.spells).toHaveLength(1);
-          expect(afterNoopStamp.stats.spellsUsed).toBe(withWildStamp.stats.spellsUsed);
-        }
-      ),
-      pbtParams({ numRuns: 25 })
     );
   });
 });

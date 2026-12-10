@@ -22,7 +22,6 @@ import type {
   LevelDef,
   LevelHazards,
   ParrySpec,
-  ScalingPassiveId,
 } from '../../src/adventure/types';
 import type { FightRecording } from '../../src/adventure/engine/replay';
 import {
@@ -310,25 +309,6 @@ export function buildDirectorRequestFromPostHogEvent(
   const rawWeapons =
     parseJsonMaybe<string[]>(p.weapons) ??
     (Array.isArray(p.weapons) ? (p.weapons as string[]) : save.charms ?? []);
-  const parsedSkillNodes = parseJsonMaybe<unknown>(p.skill_nodes);
-  const saveSkillNodesRaw = save.skillNodes as unknown;
-  const saveSkillNodesForFighter: string[] = Array.isArray(saveSkillNodesRaw)
-    ? (saveSkillNodesRaw as string[])
-    : saveSkillNodesRaw && typeof saveSkillNodesRaw === 'object'
-      ? ((saveSkillNodesRaw as Record<string, string[] | undefined>)[fighter] ?? [])
-      : [];
-  const skillNodes: string[] = Array.isArray(parsedSkillNodes)
-    ? (parsedSkillNodes as string[])
-    : Array.isArray(p.skill_nodes)
-      ? (p.skill_nodes as string[])
-      : saveSkillNodesForFighter;
-
-  const scalingPassiveRaw =
-    (typeof p.spire_scaling_passive === 'string' && p.spire_scaling_passive.trim()) ||
-    (save.activeScalingPassives?.[fighter as keyof typeof save.activeScalingPassives] as
-      | ScalingPassiveId
-      | undefined) ||
-    undefined;
 
   const fightId =
     (typeof p.fight_id === 'string' && p.fight_id.trim()) ||
@@ -350,7 +330,6 @@ export function buildDirectorRequestFromPostHogEvent(
     ...(parries !== null ? { parries: Math.round(parries) } : {}),
     ...(perfectParries !== null ? { perfectParries: Math.round(perfectParries) } : {}),
     ...(evolutions !== null ? { evolutionsTriggered: Math.round(evolutions) } : {}),
-    ...(scalingPassiveRaw ? { scalingPassive: scalingPassiveRaw } : {}),
     ...(Object.keys(weaponLevelsObj).length > 0 ? { spireWeaponLevels: weaponLevelsObj } : {}),
   };
 
@@ -395,7 +374,6 @@ export function buildDirectorRequestFromPostHogEvent(
         level: Math.max(1, Math.round(weaponLevelsObj[id] ?? 1)),
         ...(equippedEvosObj[id] ? { evolutionId: equippedEvosObj[id] } : {}),
       })),
-      skillNodes,
       levelId,
       levelName:
         (typeof p.level_name === 'string' && p.level_name.trim()) ||

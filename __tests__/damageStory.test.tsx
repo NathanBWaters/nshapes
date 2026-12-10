@@ -16,7 +16,6 @@ import {
 } from '@/adventure/engine/damageStory';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
 import { PASSIVES } from '@/adventure/data/passives';
-import { getSkillNode } from '@/adventure/data/skillTrees';
 import { simulateRun, BOTS } from '@/adventure/engine/bot';
 import { getLevel } from '@/adventure/data/levels';
 import { applyLevelResult, createMaxedSave, createNewSave } from '@/adventure/progress';
@@ -347,8 +346,6 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
           onClaimWeapon={noop}
           onRerollWeapons={noop}
           onSkipWeapon={noop}
-          onClaimSkill={noop}
-          onSkipSkill={noop}
           onContinue={noop}
         />
       )
@@ -413,13 +410,12 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
 
   it('opens rich DamageSourceExplainer cards for every non-weapon breakdown source and keeps WeaponExplainer for weapons', () => {
     const cluster = getWeaponEvolution('blast-powder:cluster-charge')!;
-    const purrPunch = getSkillNode('tabby-0-1')!;
 
     const makeSource = (
       partial: Pick<DamageSourceSummary, 'id' | 'name' | 'kind' | 'icon' | 'color' | 'totalDamage'> & { weaponId?: string }
     ): DamageSourceSummary => ({
       ...partial,
-      share: partial.totalDamage / 1520,
+      share: partial.totalDamage / 1420,
       hits: 4,
       biggestHit: Math.round(partial.totalDamage * 0.4),
       cumulative: [0, partial.totalDamage],
@@ -434,7 +430,6 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
       makeSource({ id: 'bonus:purity', name: 'Purity Chain', kind: 'bonus', icon: 'lorc/crystal-shine', color: '#C084FC', totalDamage: 130 }),
       makeSource({ id: 'bonus:traps', name: 'Trap Defusal', kind: 'bonus', icon: 'lorc/checked-shield', color: '#4ADE80', totalDamage: 120 }),
       makeSource({ id: 'passive:scrappy', name: PASSIVES.scrappy.name, kind: 'passive', icon: PASSIVES.scrappy.icon, color: '#F5B800', totalDamage: 110 }),
-      makeSource({ id: 'node:tabby-0-1', name: purrPunch.name, kind: 'skill', icon: purrPunch.icon, color: '#16AA98', totalDamage: 100 }),
       makeSource({ id: 'upgrade:heavy_hitter', name: 'Heavy Hitter', kind: 'passive', icon: 'lorc/fist', color: '#FB923C', totalDamage: 60 }),
       makeSource({ id: 'set:cards', name: 'Matched Sets', kind: 'set', icon: 'lorc/crossed-swords', color: '#C084FC', totalDamage: 30 }),
       makeSource({ id: 'set:card_bonus', name: 'Power, Holo & Charged Cards', kind: 'bonus', icon: 'lorc/flat-star', color: '#4ADE80', totalDamage: 20 }),
@@ -443,16 +438,16 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     ];
 
     const story: DamageStory = {
-      totalDamage: 1520,
+      totalDamage: 1420,
       durationMs: 60000,
       xAxisMode: 'time',
       sources,
       chartSources: sources.slice(0, 5),
       points: [
         { tMs: 0, label: '0:00', totalCumulative: 0, stepDamage: 0, peakSourceId: null },
-        { tMs: 60000, label: '1:00', totalCumulative: 1520, stepDamage: 1520, peakSourceId: 'weapon:blast-powder' },
+        { tMs: 60000, label: '1:00', totalCumulative: 1420, stepDamage: 1420, peakSourceId: 'weapon:blast-powder' },
       ],
-      headline: 'Blast Powder led with 200 dmg (13%)',
+      headline: 'Blast Powder led with 200 dmg (14%)',
       crescendoBeats: [],
     };
 
@@ -518,27 +513,22 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId('damage-source-explainer-passive:scrappy')).toHaveTextContent('Orange Tabby Passive', { exact: false });
     expect(view.getByTestId('damage-source-what-passive:scrappy')).toHaveTextContent(PASSIVES.scrappy.text, { exact: false });
 
-    // 9. Skill Tree Node
+    // 9. Workshop Upgrade
     fireEvent.press(view.getByTestId('battle-damage-story-row-8'));
-    expect(view.getByTestId('damage-source-explainer-node:tabby-0-1')).toHaveTextContent('Orange Tabby · Skill Tree', { exact: false });
-    expect(view.getByTestId('damage-source-what-node:tabby-0-1')).toHaveTextContent(purrPunch.text, { exact: false });
-
-    // 10. Workshop Upgrade
-    fireEvent.press(view.getByTestId('battle-damage-story-row-9'));
     expect(view.getByTestId('damage-source-explainer-upgrade:heavy_hitter')).toHaveTextContent('UPGRADE', { exact: false });
     expect(view.getByTestId('damage-source-what-upgrade:heavy_hitter')).toHaveTextContent(/\+2.*base damage|\+1 damage/i);
 
-    // 11. Matched Sets, Power/Holo/Charged Cards, Holo Shine, Burn FX
-    fireEvent.press(view.getByTestId('battle-damage-story-row-10'));
+    // 10. Matched Sets, Power/Holo/Charged Cards, Holo Shine, Burn FX
+    fireEvent.press(view.getByTestId('battle-damage-story-row-9'));
     expect(view.getByTestId('damage-source-what-set:cards')).toHaveTextContent(/Base damage from every valid 3-card match/);
 
-    fireEvent.press(view.getByTestId('battle-damage-story-row-11'));
+    fireEvent.press(view.getByTestId('battle-damage-story-row-10'));
     expect(view.getByTestId('damage-source-what-set:card_bonus')).toHaveTextContent(/Power cards.*Holo cards.*War Drum boosts/);
 
-    fireEvent.press(view.getByTestId('battle-damage-story-row-12'));
+    fireEvent.press(view.getByTestId('battle-damage-story-row-11'));
     expect(view.getByTestId('damage-source-what-bonus:holo')).toHaveTextContent(/Each Holo card matched adds \+4 base damage and \+20% additive match multiplier/);
 
-    fireEvent.press(view.getByTestId('battle-damage-story-row-13'));
+    fireEvent.press(view.getByTestId('battle-damage-story-row-12'));
     expect(view.getByTestId('damage-source-what-fx:burn')).toHaveTextContent(/Burning cards scorch the foe/);
 
     view.unmount();
@@ -553,7 +543,7 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     climbView.unmount();
   });
 
-  it('upgrades FightReplay non-weapon cards (Evolutions, Skill Nodes, Passives) to DamageSourceExplainer while preserving testIDs', () => {
+  it('upgrades FightReplay non-weapon cards (Evolutions, Passives) to DamageSourceExplainer while preserving testIDs', () => {
     const evoId = 'blast-powder:cluster-charge';
     const replay: FightReplayData = {
       levelId: '2-4',
@@ -569,7 +559,6 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
       weapons: ['blast-powder', 'flint-spark'],
       weaponBuilds: {},
       equippedEvolutions: { 'blast-powder': evoId },
-      skillNodes: ['tabby-0-1'],
       passives: ['nine_lives', 'scrappy'],
       log: [
         {
@@ -586,7 +575,6 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
           lines: [
             { type: 'evolution_start', text: 'Cluster Charge', source: 'Cluster Charge', sourceRef: `evo:${evoId}` },
             { type: 'hit', amount: 18, text: 'Cluster Charge', source: 'Cluster Charge', sourceRef: `evo:${evoId}` },
-            { type: 'hit', amount: 8, text: 'Purr Punch', source: 'Purr Punch', sourceRef: 'node:tabby-0-1' },
           ],
         },
       ],
@@ -601,7 +589,6 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     // Evolution timeline chips & non-weapon DamageSourceExplainer cards mount cleanly
     expect(view.getByTestId('replay-evos-triggered')).toBeTruthy();
     expect(view.getByTestId(`replay-gear-evo:${evoId}`)).toBeTruthy();
-    expect(view.getByTestId('replay-gear-node:tabby-0-1')).toBeTruthy();
     expect(view.getByTestId('replay-gear-passive:nine_lives')).toBeTruthy();
     expect(view.getByTestId('replay-gear-passive:scrappy')).toBeTruthy();
 

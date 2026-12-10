@@ -7,7 +7,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getLevel } from '@/adventure/data/levels';
 import {
   applyLevelResult,
-  availableStars,
   createNewSave,
   getFrontierLevel,
   isLevelUnlocked,
@@ -125,8 +124,6 @@ jest.mock('@/utils/lazyRegistry', () => {
   return {
     LazyAdventureMode: Object.assign(MockAdv, { preload: jest.fn() }),
     LazySpireMode: Object.assign(MockSpire, { preload: jest.fn() }),
-    LazyFreePlayMode: Object.assign(Stub, { preload: jest.fn() }),
-    LazyPrismMode: Object.assign(Stub, { preload: jest.fn() }),
     LazySettingsSheet: Object.assign(Stub, { preload: jest.fn() }),
     LazyStyleStoreModal: Object.assign(Stub, { preload: jest.fn() }),
     LazyLeaderboardModal: Object.assign(Stub, { preload: jest.fn() }),
@@ -314,7 +311,6 @@ describe('Adventure Co-Op Shared Progression Guardrails', () => {
     guestSave = applyLevelResult(guestSave, getLevel('1-2'), 3, 25).save;
     expect(getFrontierLevel(guestSave).id).toBe('1-3');
     const starsBefore = totalStars(guestSave);
-    const availBefore = availableStars(guestSave, guestSave.selectedFighter);
     const coinsBefore = guestSave.coins;
 
     // Guest helps Host beat future-world level 3-5 with 3★
@@ -324,7 +320,6 @@ describe('Adventure Co-Op Shared Progression Guardrails', () => {
 
     expect(after.stars['3-5']).toBe(3);
     expect(totalStars(after)).toBe(starsBefore + 3);
-    expect(availableStars(after, after.selectedFighter)).toBe(availBefore + 3);
     expect(after.coins).toBeGreaterThan(coinsBefore + 120);
     expect(res.granted).toHaveLength(3);
 

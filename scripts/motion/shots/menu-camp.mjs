@@ -212,41 +212,6 @@ export default {
     actions: [{ at: 24, do: (page, h) => h.tap('bounty-filter-by_weapon') }],
     frames: 52,
   },
-  'skill-tree-open': {
-    id: 'skill-tree-open',
-    about: 'Opening Orange Tabby SkillTree from Camp Fighters tab',
-    path: mapPath('maxed'),
-    ready: (page, h) => h.until('map-dock-camp'),
-    prepare: async (page, h) => {
-      await h.advance(400);
-      await h.go('map-dock-camp');
-      await h.go('camp-tab-fighters');
-      await h.until('[data-testid="camp-open-tree-Orange Tabby"]');
-      await h.advance(500);
-    },
-    trigger: (page, h) => h.tap('[data-testid="camp-open-tree-Orange Tabby"]'),
-    frames: 40,
-  },
-  'skill-node-buy': {
-    id: 'skill-node-buy',
-    about: 'Buying a SkillTree node closes the detail sheet, bursts the node, and draws on the golden connector link',
-    path: mapPath('maxed'),
-    ready: (page, h) => h.until('map-dock-camp'),
-    prepare: async (page, h) => {
-      await h.advance(400);
-      await h.go('map-dock-camp');
-      await h.go('camp-tab-fighters');
-      await h.go('[data-testid="camp-open-tree-Orange Tabby"]');
-      await h.until('skill-node-tabby-0-2');
-      await h.reveal('skill-node-tabby-0-2');
-      await h.advance(400);
-      await h.tap('skill-node-tabby-0-2');
-      await h.until('skill-buy');
-      await h.advance(450);
-    },
-    trigger: (page, h) => h.tap('skill-buy'),
-    frames: 50,
-  },
   'story-ending-alive': {
     id: 'story-ending-alive',
     about: 'Campaign Ending Beat 2 Reunion: painted meadow plate + staggered living crew breathing alive',

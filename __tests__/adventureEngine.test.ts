@@ -7,7 +7,6 @@ import { getArmoryWeapon } from '@/adventure/data/armory';
 import { ADVENTURE_TUNING } from '@/adventure/data/weaponTuning';
 import { TUNING_MULTIPLIERS } from '@/adventure/data/weaponStats';
 import { ADVENTURE_WEAPONS } from '@/adventure/data/adventureWeapons';
-import { SKILL_NODES } from '@/adventure/data/skillTrees';
 import type { AdventureWeapon, RunState } from '@/adventure/types';
 import { eventsOf, findSet, miss, playSet, startFight, testLevel, tick } from './testUtils/adventureFight';
 
@@ -156,13 +155,6 @@ describe('loadout', () => {
   it('passives come from the fighter', () => {
     expect(startFight({ save: { selectedFighter: 'Sly Fox' } }).passives).toEqual(['combo', 'hot_streak']);
     expect(startFight({ save: { selectedFighter: 'Axolotl' } }).passives).toEqual(['big_scoop', 'tidal_counter']);
-  });
-
-  it('owned skill nodes of the fighter are live; other fighters’ nodes are ignored', () => {
-    const tabby = SKILL_NODES.filter(n => n.fighter === 'Orange Tabby').slice(0, 2).map(n => n.id);
-    const fox = SKILL_NODES.find(n => n.fighter === 'Sly Fox')!.id;
-    const s = startFight({ save: { skillNodes: { 'Orange Tabby': [...tabby, fox] } } });
-    expect(s.skillNodes).toEqual(tabby);
   });
 
   it('levels add flat gains to a rule weapon and tuning multiplies them (War Drum)', () => {
@@ -399,18 +391,6 @@ describe('fighter passives', () => {
     // 1 manual Parry Set + 1 immediate Big Scoop Set = +2 matches!
     expect(s.matches).toBe(matchesBefore + 2);
     expect(s.log.some(e => e.set?.flatItems?.some(i => i.label === 'Tidal Counter' && i.amount === 8))).toBe(true);
-
-    // Wide Crest (+25% Perfect Parry window, +4 Tidal Counter damage) widens 3000ms -> 4800ms (+60%)
-    const crest = SKILL_NODES.find(n => n.id === 'axolotl-1-1')!;
-    const hold = SKILL_NODES.find(n => n.id === 'axolotl-1-7')!;
-    let t = fight('Axolotl', { level: parryLevel, save: { skillNodes: { Axolotl: [crest.id, hold.id] } } });
-    t = tick(t, 5000, 500);
-    expect(t.parry?.effectivePerfectWindowMs).toBe(4800);
-    // Riptide Hold extends Stagger by +1500ms when Big Scoop triggers during Stagger
-    t = { ...t, passive: { ...t.passive, scoopIn: 3 } };
-    t = playSet(t);
-    expect(t.parry?.phase).toBe('staggered');
-    expect(t.parry!.msLeft).toBeGreaterThan(2500);
   });
 });
 

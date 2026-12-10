@@ -115,8 +115,8 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all 44 active Adventure, Summit, Combat, Per-Hazard, Skills, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
-      expect(SPOTLIGHT_CATALOG).toHaveLength(44);
+    it('covers all 43 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(43);
       const ids = new Set<string>(SPOTLIGHT_CATALOG.map(t => t.id));
       expect(ids.has('combat_midfight_shop')).toBe(false);
       expect(ids.has('combat_midfight_levelup')).toBe(false);
@@ -154,7 +154,6 @@ describe('Spotlight Coach System', () => {
         'adv_camp_hub',
         'adv_camp_fighters',
         'adv_bounty_board',
-        'adv_skill_tree_walkthrough',
         'adv_armory_and_evolutions',
         'adv_armory_evolutions',
         'adv_workshop_upgrades',

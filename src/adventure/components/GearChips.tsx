@@ -346,10 +346,8 @@ export const wantedLabel = (
 
 export const gearModifiers = (run: RunState): Modifiers =>
   modifiersOf({
-    skillNodes: run.skillNodes,
     weapons: run.weapons,
     weaponEvolutions: run.weaponEvolutions ?? [],
-    scalingPassive: run.scalingPassive,
     growth: growthModifiers(run.growth ?? {}),
     boardLength: run.board.length,
     blankEvolutionRules: run.blankEvolutionRules,

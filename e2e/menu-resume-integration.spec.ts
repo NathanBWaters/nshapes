@@ -31,10 +31,6 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await expect(page.getByTestId('spire-reward-screen')).toBeVisible({ timeout: 60000 });
     await page.getByTestId('spire-reward-next-stage').click();
     await page.getByTestId('spire-draft-pick-0').click();
-    const skillPick = page.getByTestId('spire-skill-pick-0');
-    if (await skillPick.waitFor({ state: 'visible', timeout: 2500 }).then(() => true).catch(() => false)) {
-      await skillPick.click();
-    }
     await page.getByTestId('spire-reward-continue').click();
     await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 10000 });
 
@@ -101,6 +97,7 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await expect(page.getByTestId('menu-start-here')).toContainText('START HERE!');
     await expect(page.getByTestId('menu-spire')).toContainText('ROGUELIKE');
     await expect(page.getByTestId('menu-prism')).toHaveCount(0);
+    await expect(page.getByTestId('menu-freeplay')).toHaveCount(0);
     await expect(page.getByTestId('menu-tutorial')).toHaveCount(0);
 
     await page.getByTestId('menu-adventure').click();

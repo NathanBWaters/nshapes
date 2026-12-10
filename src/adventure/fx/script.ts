@@ -16,7 +16,6 @@ import { bigHitTier } from '@/utils/bigNumber';
 import type { RunEvent } from '../types';
 import { ownerOfEvent } from '../data/weaponGuide';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '../data/evolutions';
-import { getSkillNode } from '../engine/sources';
 import { bigHitCalloutPrefix, EVENT_FX } from './catalog';
 import type { AnchorName, Beat, BeatSource, HitTier, Script, Segment } from './types';
 
@@ -101,7 +100,7 @@ export const sourceOfEvent = (e: RunEvent, ctx: ScriptContext): BeatSource | nul
     const base = e.source.split('#')[0];
     if (base.startsWith('node:')) {
       const id = base.slice(5);
-      return { ref: `node:${id}`, name: getSkillNode(id)?.name ?? id, anchor: 'fighter' };
+      return { ref: `node:${id}`, name: id, anchor: 'fighter' };
     }
     if (base.startsWith('weapon:')) {
       const id = base.slice(7);

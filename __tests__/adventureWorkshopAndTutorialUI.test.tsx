@@ -21,7 +21,6 @@ import {
 } from '@/adventure/data/evolutions';
 import { getPassive } from '@/adventure/data/passives';
 import { getFighter } from '@/adventure/data/fighters';
-import { skillTreeOf } from '@/adventure/data/skillTrees';
 import { starRewards } from '@/adventure/data/rewards';
 import { UPGRADES, getUpgrade } from '@/adventure/data/upgrades';
 import type { AdventureSave } from '@/adventure/types';
@@ -100,7 +99,7 @@ const renderCamp = (initial: AdventureSave, tab: React.ComponentProps<typeof Cam
 };
 
 describe('Camp', () => {
-  it('Fighters tab shows both passives; the skill tree buys linked nodes from its own star pool and refunds them', () => {
+  it('Fighters tab shows core innate passives and Style button without Skill Trees', () => {
     const fighter = 'Orange Tabby';
     const def = getFighter(fighter);
     const camp = renderCamp({ ...createNewSave(), coinsUnlocked: true, stars: starred(4) }, 'fighters');
@@ -110,43 +109,8 @@ describe('Camp', () => {
       expect(camp.getByText(getPassive(id).name)).toBeTruthy();
     }
     expect(camp.getByTestId('camp-stars')).toHaveTextContent(/4/);
-
-    fireEvent.press(camp.getByTestId(`camp-open-tree-${fighter}`));
-    expect(camp.getByTestId(`skill-tree-${fighter}`)).toBeTruthy();
-    // Both passives and every node are on the map and readable, even the locked ones
-    for (const id of def.passives) {
-      expect(camp.getByTestId(`skill-passive-${id}`)).toBeTruthy();
-      expect(camp.getByTestId(`skill-root-${id}`)).toBeTruthy();
-    }
-    const nodes = skillTreeOf(fighter);
-    for (const n of nodes) expect(camp.getByTestId(`skill-node-${n.id}`)).toBeTruthy();
-    const entry = nodes.filter(n => n.roots.length > 0).sort((a, b) => a.cost - b.cost)[0];
-    expect(entry.cost).toBeLessThanOrEqual(4);
-    const beyond = nodes.find(n => n.roots.length === 0 && n.links.includes(entry.id))!;
-    expect(camp.getByTestId(`skill-node-${beyond.id}`).props.accessibilityLabel).toMatch(/locked/);
-
-    // A locked node can be read but not bought
-    fireEvent.press(camp.getByTestId(`skill-node-${beyond.id}`));
-    expect(camp.getByTestId('skill-detail')).toBeTruthy();
-    expect(camp.getAllByText(beyond.text).length).toBeGreaterThan(0);
-    expect(camp.getByText(new RegExp(`Links to: .*${entry.name}`))).toBeTruthy();
-    fireEvent.press(camp.getByTestId('skill-buy'));
-    expect(camp.current().skillNodes[fighter]).toBeUndefined();
-
-    // A node next to a passive is buyable
-    fireEvent.press(camp.getByTestId(`skill-node-${entry.id}`));
-    fireEvent.press(camp.getByTestId('skill-buy'));
-    expect(camp.current().skillNodes[fighter]).toEqual([entry.id]);
-    camp.sync();
-    expect(camp.getByTestId(`skill-node-${entry.id}`).props.accessibilityLabel).toMatch(/owned/);
-    expect(camp.getByTestId(`skill-node-${beyond.id}`).props.accessibilityLabel).not.toMatch(/locked/);
-    // This fighter's own pool: 4 earned minus what it spent
-    expect(camp.getByTestId('skill-tree-stars')).toHaveTextContent(new RegExp(`${4 - entry.cost}/ 4`));
-
-    // Refund it from its detail sheet
-    fireEvent.press(camp.getByTestId(`skill-node-${entry.id}`));
-    fireEvent.press(camp.getByTestId('skill-refund-node'));
-    expect(camp.current().skillNodes[fighter]).toBeUndefined();
+    expect(camp.getByTestId(`camp-style-${fighter}`)).toBeTruthy();
+    expect(camp.queryByTestId(`camp-open-tree-${fighter}`)).toBeNull();
   });
 
   it('Workshop is locked until unlocked, sells 1-tier Charm Belt, Evolution Lab (-1 step/tier Overcharge) & Armory upgrades, all refundable', () => {

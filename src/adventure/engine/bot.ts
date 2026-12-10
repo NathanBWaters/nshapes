@@ -29,7 +29,7 @@ import { setAdvancesChargingEvo } from './evolutions';
 import { challengeCount } from './challenges';
 import { isCardEmber, snareTarget } from './fight';
 import { isCardHazard, isCardMarked, isCardSticky } from './cardPredicates';
-import { beatPocketForValues, patientWindowMsForMods } from './passives';
+import { beatPocketForValues } from './passives';
 import { modifiersOf } from './sources';
 import { gearUp, type BuildPlan } from './botBuilds';
 import {
@@ -112,13 +112,11 @@ export const chasingGoals = chasing;
 
 const cardAttrValue = (c: Card, a: AttributeName) => (a === 'background' ? c.background ?? 'white' : c[a]);
 
-/** Standing modifiers currently live on `s` (weapons, skill nodes, scaling passive, active evolutions & growth). */
+/** Standing modifiers currently live on `s` (weapons, active evolutions & growth). */
 const currentModifiers = (s: RunState): Modifiers =>
   modifiersOf({
-    skillNodes: s.skillNodes,
     weapons: s.weapons,
     weaponEvolutions: s.weaponEvolutions,
-    scalingPassive: s.scalingPassive,
     growth: growthModifiers(s.growth ?? {}),
     boardLength: s.board.length,
     blankEvolutionRules: s.blankEvolutionRules,
@@ -142,10 +140,9 @@ const countChargingEvosAdvanced = (
   return hits;
 };
 
-/** Monkey: reorder `[c0, c1, c2]` ascending by value so the highest-value / stance-synergistic card lands at index 2 (3rd tap). */
+/** Monkey: reorder `[c0, c1, c2]` ascending by value so the highest-value card lands at index 2 (3rd tap). */
 const orderSetForFighter = (s: RunState, set: Card[]): Card[] => {
   if (!s.passives.includes('third_card_crown') || set.length !== 3) return set;
-  const sp = s.scalingPassive;
   const slotById = new Map<string, number>();
   s.board.forEach((c, i) => slotById.set(c.id, i));
   const rank = (c: Card): number => {
@@ -159,25 +156,17 @@ const orderSetForFighter = (s: RunState, set: Card[]): Card[] => {
     if (isCardSticky(c)) r += 10;
     if (isCardHazard(c)) r += 10;
     if (c.isWild) r += 8;
-    if (sp === 'monkey_golden_finale') {
-      if ((c.bonusPoints ?? 0) > 0 || c.holo || (c.bonusMoney ?? 0) > 0 || slotPow > 0) r += 45;
-    } else if (sp === 'monkey_bounty_king') {
-      if (isCardMarked(c, s.gear.bounty) || isCardSticky(c) || isCardHazard(c)) r += 55;
-    } else if (sp === 'monkey_trickster_hoard') {
-      if (c.holo || (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || slotPow > 0) r += 30;
-    }
     return r;
   };
   return [...set].sort((a, b) => rank(a) - rank(b));
 };
 
-/** March Hare beat pocket bounds mirrored for bot pacing (accounts for skill-tree widening & Conductor's Encore). */
+/** March Hare beat pocket bounds mirrored for bot pacing. */
 const botBeatPocketMs = (s: RunState, pt?: Readonly<Record<string, number>>): { minMs: number; maxMs: number } =>
   beatPocketForValues(
     2200 + (pt?.['beat.minMs'] ?? 0),
     4400 + (pt?.['beat.maxMs'] ?? 0),
-    s.attributes.length,
-    s.scalingPassive === 'hare_fermata_overture' ? 0.25 : 0
+    s.attributes.length
   );
 
 /**
@@ -454,11 +443,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       const chain = s.passive.platypusBlindChain ?? 0;
       const multiWanted =
         veiledCountOnBoard >= 3 ||
-        (m.passiveTuning?.['mimic.multiShellStep'] ?? 0) > 0 ||
-        (m.passiveTuning?.['glass.octopus'] ?? 0) > 0 ||
-        s.scalingPassive === 'octopus_kraken_choreography' ||
-        s.scalingPassive === 'octopus_grand_prestige' ||
-        s.scalingPassive === 'octopus_ink_mirror';
+        (m.passiveTuning?.['mimic.multiShellStep'] ?? 0) > 0;
       if (veiledInSet > 0) {
         score += 28 + Math.min(4, chain) * 6;
         if (veiledInSet >= 2) {
@@ -488,121 +473,10 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       }
     }
 
-    // 1-Max-HP Glass Cannon keystone piloting: maximize fighter-specific damage triggers & avoid snares
-    const pt = m.passiveTuning;
-    if ((pt?.['glass.lockOneHp'] ?? 0) > 0) {
-      if (has(set, snared)) score -= 35;
-      if ((pt?.['glass.corgi'] ?? 0) > 0) {
-        const bonusCards = set.filter(c => (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || Boolean(c.holo)).length;
-        score += bonusCards * 20;
-      }
-      if ((pt?.['glass.penguin'] ?? 0) > 0 && isRb) score += 22;
-      if ((pt?.['glass.frog'] ?? 0) > 0 && isRb) score += 16;
-      if ((pt?.['glass.jellyfish'] ?? 0) > 0 && set.every(c => c.isWild || c.shape === 'squiggle')) score += 20;
-      if ((pt?.['glass.octopus'] ?? 0) > 0 && set.filter(c => Boolean(c.veiled)).length >= 2) score += 26;
-      if ((pt?.['glass.monkey'] ?? 0) > 0 && set.some(c => Boolean(c.holo) || (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || isCardMarked(c, s.gear.bounty))) {
-        score += 20;
-      }
-    }
-
     // Dynamic Dimension Gate prioritization: fast-tracking +1D = ×10 damage jump!
     if (setAdvancesDimensionGate(s, set, slots, linkedSlots, { bombs, defusers })) {
       score += 42;
     }
-
-    // Late-term Scaling Passive-aware Set piloting (all 14 fighters)
-    const sp = s.scalingPassive;
-    if (sp) {
-      const concrete = set.filter(c => !c.isWild);
-      const isSameNum = concrete.length <= 1 || concrete.every(c => c.number === concrete[0].number);
-      const is123 = concrete.length > 1 && new Set(concrete.map(c => c.number)).size === concrete.length;
-      const hasMarked = set.some(c => isCardMarked(c, s.gear.bounty));
-      const hasHolo = set.some(c => Boolean(c.holo));
-      const hasBonus = set.some(c => (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || Boolean(c.holo));
-      const isAllOrange = concrete.length <= 1 || concrete.every(c => c.color === 'red');
-      const isAllBolt = set.every(c => c.isWild || c.shape === 'squiggle');
-
-      switch (sp) {
-        case 'fox_phantom_heist':
-          if (s.combo >= 4) score += hasMarked ? 30 : -14;
-          break;
-        case 'penguin_aurora_refraction':
-          score += hasHolo ? 24 : -10;
-          break;
-        case 'corgi_golden_retriever':
-          score += hasBonus ? 24 : -12;
-          break;
-        case 'axolotl_coral_network':
-          score += linkedCount > 0 ? 20 : -10;
-          break;
-        case 'cairn_avalanche_quarry': {
-          const cairns = set.filter(c => (c.cairnTier ?? 0) > 0);
-          if (cairns.length >= 2) score += 26;
-          else if (cairns.length === 1 && (cairns[0].cairnTier ?? 0) >= 3) score -= 14;
-          break;
-        }
-        case 'drake_white_hot_furnace': {
-          let wh = 0;
-          for (const c of set) {
-            if ((c.emberUntil !== undefined && c.emberUntil - s.elapsedMs <= 2500) || c.emberSetsLeft === 1) wh += 1;
-          }
-          if (wh > 0) score += 22 * wh;
-          break;
-        }
-        case 'drake_ash_phoenix':
-          if (set.some(isCardHazard)) score += 24;
-          break;
-        case 'drake_solar_flare': {
-          const embers = set.filter(isCardEmber).length;
-          if (isAllOrange) score += 24;
-          if (embers >= 2) score += 26;
-          break;
-        }
-        case 'frog_spectrum_cascade':
-          if (is123) score += 24;
-          if (isSameNum) score -= 26;
-          break;
-        case 'raccoon_black_market_syndicate':
-          if (hasMarked) score += s.passive.stampReady ? 22 : 30;
-          break;
-        case 'octopus_grand_prestige': {
-          const vc = set.filter(c => Boolean(c.veiled)).length;
-          if (vc >= 2) score += 24;
-          break;
-        }
-        case 'octopus_ink_mirror': {
-          const vc = set.filter(c => Boolean(c.veiled)).length;
-          if (vc >= 3) score += 32;
-          else if (vc >= 1) score += 16;
-          break;
-        }
-        case 'octopus_kraken_choreography': {
-          const vc = set.filter(c => Boolean(c.veiled)).length;
-          if (vc >= 2) score += 34;
-          break;
-        }
-        case 'monkey_golden_finale':
-          if (hasBonus) score += 26;
-          break;
-        case 'monkey_bounty_king':
-          if (set.some(c => isCardMarked(c, s.gear.bounty) || isCardSticky(c) || isCardHazard(c))) score += 30;
-          else score -= 12;
-          break;
-        case 'monkey_trickster_hoard':
-          if (hasBonus || hasMarked) score += 22;
-          else score -= 14;
-          break;
-        case 'jellyfish_voltaic_conduit':
-          if (isAllBolt) score += 24;
-          break;
-        case 'hare_fermata_overture':
-          if (isSameNum) score += 22;
-          break;
-        default:
-          break;
-      }
-    }
-
     if (score > bestScore + 1) {
       bestScore = score;
       bestSets = [set];
@@ -613,7 +487,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
 
   const hasDimensionGate = Boolean(currentDimensionStep(s)?.gate);
   const passiveAware =
-    hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasMonkeyPassive || hasStormPassive || Boolean(s.scalingPassive) || hasDimensionGate;
+    hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasMonkeyPassive || hasStormPassive || hasDimensionGate;
   const pickChance = ropeHeld
     ? Math.max(care, 0.8)
     : hasDimensionGate
@@ -706,7 +580,6 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     evos: RunState['weaponEvolutions'];
     boardLength: number;
     growth: RunState['growth'];
-    nodes: RunState['skillNodes'];
     mods: Modifiers;
   } | null = null;
   const getMods = (st: RunState): Modifiers => {
@@ -715,8 +588,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       cachedModsKey.weapons === st.weapons &&
       cachedModsKey.evos === st.weaponEvolutions &&
       cachedModsKey.boardLength === st.board.length &&
-      cachedModsKey.growth === st.growth &&
-      cachedModsKey.nodes === st.skillNodes
+      cachedModsKey.growth === st.growth
     ) {
       return cachedModsKey.mods;
     }
@@ -726,7 +598,6 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       evos: st.weaponEvolutions,
       boardLength: st.board.length,
       growth: st.growth,
-      nodes: st.skillNodes,
       mods: m,
     };
     return m;
@@ -775,15 +646,12 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     );
     const conserveHints = hintsLeftChallenge !== undefined && s.stats.hints <= hintsLeftChallenge.n;
     const hintEagerness =
-      s.scalingPassive === 'axolotl_prophetic_tide' && s.stats.hints >= 2
-        ? Math.max(bot.hintEagerness, 0.85)
-        : (runMods.hintHeldDamage ?? 0) > 0 && !goals.includes('useHints')
-          ? bot.hintEagerness * 0.5
-          : bot.hintEagerness;
+      (runMods.hintHeldDamage ?? 0) > 0 && !goals.includes('useHints')
+        ? bot.hintEagerness * 0.5
+        : bot.hintEagerness;
     let hinted =
       canHint &&
       (goals.includes('useHints') ||
-        (s.scalingPassive === 'axolotl_prophetic_tide' && s.stats.hints >= 2 && rng.next() < hintEagerness) ||
         (!conserveHints && slow && rng.next() < hintEagerness));
     if (hinted) {
       s = runReducer(s, { type: 'USE_HINT' });
@@ -836,25 +704,18 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         const preSpotChance = bot.name === 'novice' ? 0.6 : bot.name === 'expert' ? 0.92 : 0.84;
         if (think > chainSec && rng.next() < preSpotChance) {
           think = Math.max(1, Math.min(2, chainSec));
+        } else if (think > chainSec && !hinted && !conserveHints && canHint) {
+          // Real players spend an emergency Hint rather than eat a -1♥ Overextend penalty
+          s = runReducer(s, { type: 'USE_HINT' });
+          think = Math.max(1, Math.min(2, chainSec));
+          hinted = true;
         }
       } else if (s.passive.viperFlurryStep === 2) {
         const chainSec = Math.max(1, Math.floor((s.passive.viperChainMsLeft - 500) / 1000));
-        const baseTriple = bot.name === 'novice' ? 0.2 : bot.name === 'expert' ? 0.65 : 0.35;
-        const tripleChance = Math.min(0.92, baseTriple + (s.scalingPassive === 'viper_neurotoxin_fangs' ? 0.25 : 0));
+        const tripleChance = bot.name === 'novice' ? 0.2 : bot.name === 'expert' ? 0.65 : 0.35;
         if (think > chainSec && rng.next() < tripleChance) {
           think = Math.max(1, Math.min(2, chainSec));
         }
-      }
-    }
-    // Emperor Penguin (`penguin_permafrost_canvas` or `penguin-glass-1` Brittle Ice): pace patient shots cleanly when safe
-    if (
-      (s.scalingPassive === 'penguin_permafrost_canvas' || (runMods.passiveTuning?.['glass.penguin'] ?? 0) > 0) &&
-      (!s.parry || s.parry.phase !== 'windup') &&
-      s.combo === 0
-    ) {
-      const needSec = Math.ceil(patientWindowMsForMods(runMods.passiveTuning, s.attributes.length) / 1000);
-      if (think < needSec && think >= needSec - 2.5 && rng.next() < (bot.name === 'expert' ? 0.8 : 0.55)) {
-        think = needSec;
       }
     }
     // March Hare: rhythm-align think toward the 4/4 Beat Pocket when within reach
@@ -912,12 +773,11 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     if (s.passives.includes('three_shell_finale') && s.board.some(c => c.veiled)) {
       const shellMemory = bot.name === 'expert' ? 0.80 : bot.name === 'novice' ? 0.42 : 0.62;
       const veiledCards = s.board.filter(c => c.veiled);
-      const peekPunished = s.scalingPassive === 'octopus_grand_prestige' || s.scalingPassive === 'octopus_ink_mirror';
       if (rng.next() >= shellMemory) {
         const faceUpSets = sets.filter(set => set.every(c => !c.veiled));
-        if (faceUpSets.length > 0 && (veiledCards.length < 5 || peekPunished)) {
+        if (faceUpSets.length > 0 && veiledCards.length < 5) {
           sets = faceUpSets;
-        } else if (faceUpSets.length === 0 || (!peekPunished && veiledCards.length >= 5)) {
+        } else if (faceUpSets.length === 0 || veiledCards.length >= 5) {
           const veiled = veiledCards[0];
           if (veiled) s = runReducer(s, { type: 'PEEK_SHELL', cardId: veiled.id });
         }

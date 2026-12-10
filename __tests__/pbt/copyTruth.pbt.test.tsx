@@ -13,17 +13,14 @@
  *     - Lifecycle honesty (`one_shot` vs `permanent`, zero stale countdowns, `onAscend` coverage)
  *     - Bidirectional multiplier/percentage/duration/cadence/flat-value truth (`tagline` & `shortVerb` ↔ rules/mods/opening/onAscend)
  *     - Clean 5% interval, 1-sentence `<= 155` char, `<= 58` char `shortVerb`, and `evolutionViewModel` fidelity
- *  3. All 14 Fighters × 20 Core Passives × 42 Scaling Passives × All Skill Tree Nodes
- *     - Bidirectional runtime ↔ copy audit across all skill nodes (effects, conditions, caps, cadences,
- *       `passiveTuning`, `extendEvolutions` permanent-tick liveness, and Glass Cannon keystones)
+ *  3. All Fighters × Core Passives
  *     - Core passives & fighter blurbs vs `PASSIVE_TUNING`
- *     - All 42 Scaling Passives vs tuning (`step`, `cap`, `taxMult`, secondary steps, `modifiers.passiveTuning`)
- *       and `DamageSourceExplainer` copy honesty (including Synchronous Fire Law on `fx:burn`)
+ *     - `DamageSourceExplainer` copy honesty (including Synchronous Fire Law on `fx:burn`)
  *  4. Rendered Component DOM-to-Engine Numeric Truth (Randomized Live Fights via `fast-check`)
  *     - `<MatchBreakdownReceipt>` equation bar, itemized steps & matched card damage vs `buildBalatroBreakdown`
  *     - `<BattleDamageStory>` summary total, chart total, leaderboard damage/shares/hits vs `buildDamageStory`
  *     - `<WeaponExplainer>` & `<DamageSourceExplainer>` on live fight sources
- *     - `<PassiveChips>` (`PassiveChip`, `HareBeatChip`, `ScalingPassiveChip`) vs live engine passive state
+ *     - `<PassiveChips>` (`PassiveChip`, `HareBeatChip`) vs live engine passive state
  */
 import React from 'react';
 import * as fc from 'fast-check';
@@ -40,14 +37,9 @@ import type { Effect, Modifiers, Rule } from '@/adventure/rules/types';
 import {
   ALL_ARMORY_WEAPONS,
   ALL_ARMORY_WEAPON_IDS,
-  ALL_FIGHTER_NAMES,
   ALL_PASSIVE_IDS,
-  ALL_SCALING_PASSIVES,
   FIGHTERS,
   PASSIVES,
-  SANDBOX_LEVEL_ID,
-  SKILL_NODES,
-  SKILL_TREES,
   SYNERGY_ATTR_IDS,
   WEAPON_EVOLUTIONS,
   WEAPON_GROWTH,
@@ -56,9 +48,7 @@ import {
   arbLabTier,
   arbLevelId,
   arbPbtStepSequence,
-  arbScalingPassiveForFighter,
   arbSeed,
-  arbSkillNodesForFighter,
   arbWeaponId,
   arbWeaponLevel,
   arbWeaponLoadout,
@@ -68,7 +58,6 @@ import {
   playFightSequence,
   playValidMatch,
   runReducer,
-  scalingPassivesForFighter,
   startPbtFight,
 } from './harness';
 import {
@@ -89,13 +78,6 @@ import {
 import { PASSIVE_TUNING, describePassive } from '@/adventure/data/passives';
 import { TRICK_RULES } from '@/adventure/data/rules';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
-import {
-  endEvolution,
-  extendEvolutions,
-  isPermanentEvolution,
-} from '@/adventure/engine/evolutions';
-import { begin, finish, passiveTuningOf, type FightHooks } from '@/adventure/engine/fight';
-import { applyEffect } from '@/adventure/rules/engine';
 import { buildBalatroBreakdown, ignitionFromLogEntry } from '@/adventure/fx/MultiplierIgnition';
 import {
   buildAllLiveEvolutions,
@@ -103,7 +85,6 @@ import {
   buildWeaponEvolutionVM,
   resolveEvolutionLifecycle,
 } from '@/adventure/ui/evolutionViewModel';
-import { formatMultiplier } from '@/utils/bigNumber';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import DamageSourceExplainer, {
   resolveDamageSourceCopy,
@@ -115,7 +96,6 @@ import BattleDamageStory from '@/adventure/components/BattleDamageStory';
 import {
   HareBeatChip,
   PassiveChip,
-  ScalingPassiveChip,
 } from '@/adventure/components/PassiveChips';
 import { loggedCardPoints } from '@/adventure/components/fightReplayText';
 
@@ -1408,275 +1388,15 @@ describe('PBT 2.0 Copy Truth — 2. All 180 Weapon Evolutions', () => {
   });
 });
 
-// ─── 3. ALL 14 FIGHTERS × 20 PASSIVES × 42 SCALING PASSIVES × SKILL TREES ──
+// ─── 3. ALL FIGHTERS × CORE PASSIVES ───────────────────────────────────────
 
-/** Verified engine constants for the 14 imperative Glass Cannon keystones (`src/adventure/engine/passives.ts:2415-2612`). */
-const GLASS_KEYSTONE_ENGINE_NUMS: Readonly<Record<string, readonly number[]>> = {
-  'tabby-glass-1': [1, 1.75, 12, 1.15],
-  'fox-glass-1': [1, 2, 1.8, 2.4],
-  'panda-glass-1': [1, 2, 45, 2],
-  'penguin-glass-1': [1, 2, 2.5],
-  'corgi-glass-1': [1, 1.5],
-  'axolotl-glass-1': [1, 2, 2.5, 1.2],
-  'turtle-glass-1': [1, 1.6, 2.5, 1.2],
-  'drake-glass-1': [1, 1.75, 2.75, 2],
-  'frog-glass-1': [1, 2, 1.6, 3, 2.4, 25],
-  'raccoon-glass-1': [1, 2.25, 10, 10],
-  'octopus-glass-1': [1, 60, 1.5],
-  'jellyfish-glass-1': [1, 1.85, 2, 2.6, 30],
-  'viper-glass-1': [1, 1.8, 2, 1.75, 3, 2.5],
-  'hare-glass-1': [1, 35, 1.5],
-  'monkey-glass-1': [1, 4.5, 1.5],
-};
-
-/** Verified imperative passiveTuning handler numbers in `src/adventure/engine/passives.ts`. */
-const IMPERATIVE_NODE_ENGINE_NUMS: Readonly<Record<string, readonly number[]>> = {
-  'turtle-b2-2': [4, 1.2], // Holo card definition: +4 & ×1.2 (`BASE_RULES.holoCardBonus/holoCardMult`)
-  'frog-cap-1': [8, 1.25], // `passives.ts:1851-1852` Grand Symphony descending octave +8 & ×1.25
-  'octopus-b1-1': [100], // Unconditional 2nd rule = 100% chance when tapped 3rd
-  'octopus-cap-1': [2], // `passives.ts:1961-1962` doubleFirstAndThird applies baseFocalMult (×2)
-  'jellyfish-b5-2': [28], // Two +14 rules stack at Tier 2 = +28
-  'viper-b2-1': [2], // `passives.ts:2831` windupDoubleCoil = 2×
-  'viper-b4-1': [3], // `PASSIVE_TUNING.coiled_ambush['viper.chainWindowMs'] = 3000` (3s)
-  'hare-b1-2': [0.9, 1.3, 2], // `passives.ts:2329,2336` Half-Beat 900..1300ms adds +2 Harmony
-  'hare-b5-1': [2], // Two +1 empowerBoard rules stack at Harmony 3+ = +2
-};
-
-describe('PBT 2.0 Copy Truth — 3. Fighters, Core Passives, Scaling Passives & Skill Trees', () => {
-  it('bidirectionally audits every skill tree node across all 14 fighters: runtime numbers, caps, tuning, and permanent-evo extend liveness vs text', () => {
-    expect(SKILL_NODES.length).toBeGreaterThan(200);
-    const knownTuningKeys = new Set<string>();
-    for (const m of Object.values(PASSIVE_TUNING)) {
-      for (const k of Object.keys(m)) knownTuningKeys.add(k);
-    }
-
-    const violations: string[] = [];
-
-    // Live permanent-evolution probe so `extendEvolutions` liveness tests real engine behavior
-    // across separate reducer drafts (including fractional ms accumulation).
-    const probeEvo = WEAPON_EVOLUTIONS.find(
-      evo => isPermanentEvolution(evo) && evo.weaponId !== 'understudy'
-    )!;
-    const evoHooks: FightHooks = {
-      autoSet: () => false,
-      burnPending: () => 0,
-      applyEffect: (d, eff, label, ownerWeaponId) => applyEffect(d, eff, label, ownerWeaponId),
-      endEvolution: (d, weaponId) => endEvolution(d, weaponId),
-      extendEvolutions: (d, ms, scope, ownerWeaponId) =>
-        extendEvolutions(d, ms, scope, ownerWeaponId),
-    };
-    const baseEvoFight = runReducer(
-      startPbtFight({
-        seed: 42,
-        weapons: [{ id: probeEvo.weaponId, level: 3 }],
-        equippedEvolutions: { [probeEvo.weaponId]: probeEvo.id },
-        levelId: SANDBOX_LEVEL_ID,
-        timed: 'untimed',
-        sandbox: true,
-        foeHp: 100_000,
-      }),
-      { type: 'DEV_TRIGGER_EVO', weaponId: probeEvo.weaponId }
-    );
-    const baseEvoTracker = baseEvoFight.weaponEvolutions.find(e => e.evoId === probeEvo.id)!;
-
-    for (const node of SKILL_NODES) {
-      checkCleanText(node.text, `skillNode:${node.id}`, violations);
-      if (node.scalingPassiveId) continue;
-
-      const textNums = extractNumbers(node.text);
-      const checkTextReflects = (val: number, desc: string, alts: number[] = []) => {
-        if ([val, ...alts].some(c => approxIn(textNums, c, 0.01))) return;
-        // Natural English synonyms for 1 ("a heart" / "it right back" / "Missing a heart")
-        if (val === 1 && /\b(a|an|it|one|once|single|first)\b/i.test(node.text)) return;
-        if (val === 2 && /\b(twice|double|both|two)\b/i.test(node.text)) return;
-        violations.push(`[${node.id}] (${node.fighter} - ${node.name}) runtime ${desc} missing from text "${node.text}"`);
-      };
-
-      // 1. Validate all passiveTuning keys exist
-      const pt = node.modifiers?.passiveTuning ?? {};
-      for (const [k, delta] of Object.entries(pt)) {
-        if (!knownTuningKeys.has(k) && !k.startsWith('glass.')) {
-          violations.push(`[${node.id}] unknown passiveTuning key "${k}" (delta=${delta})`);
-        }
-      }
-
-      // 2. Check claims of eliminating a passive penalty actually bring effective mult >= 1.00 in isolation!
-      if (/calm penalty gone|no calm penalty/i.test(node.text)) {
-        const baseCalm = PASSIVE_TUNING.voltaic_storm['storm.calmMult'];
-        const delta = pt['storm.calmMult'] ?? 0;
-        const effective = Math.round((baseCalm + delta) * 1000) / 1000;
-        if (effective < 1.0) {
-          violations.push(
-            `[${node.id}] (${node.fighter} - ${node.name}) claims "${node.text}" but base storm.calmMult (${baseCalm}) + delta (${delta}) = ${effective} (< 1.00 — leaves ${Math.round((1 - effective) * 100)}% penalty!)`
-          );
-        }
-      }
-
-      // 3. Forward check: every runtime rule/effect/condition/cap/cadence must match `node.text`
-      for (const r of node.rules ?? []) {
-        // Stale timed-evolution callout check (all 158 non-oneShot evolutions are permanent!)
-        if (r.callout && /\+\d+s\s*evo/i.test(r.callout)) {
-          violations.push(
-            `[${node.id}] (${node.fighter} - ${node.name}) emits stale timed-evolution callout "${r.callout}"`
-          );
-        }
-
-        if (r.trigger.on === 'everyNthSet') checkTextReflects(r.trigger.n, `everyNthSet(${r.trigger.n})`);
-        if (r.trigger.on === 'setsWithin') {
-          checkTextReflects(r.trigger.count, `setsWithin.count(${r.trigger.count})`);
-          checkTextReflects(r.trigger.withinMs / 1000, `setsWithin.sec(${r.trigger.withinMs / 1000}s)`);
-        }
-        if (r.trigger.on === 'idle') checkTextReflects(r.trigger.ms / 1000, `idle(${r.trigger.ms / 1000}s)`);
-        if (r.everyNth !== undefined) checkTextReflects(r.everyNth, `everyNth(${r.everyNth})`);
-
-        for (const c of r.when ?? []) {
-          if (c.kind === 'chance') checkTextReflects(c.pct, `chance(${c.pct}%)`);
-          if (c.kind === 'timeSinceLastSetAtMost') checkTextReflects(c.ms / 1000, `fastSet(${c.ms / 1000}s)`);
-          if (c.kind === 'boardAtLeast') checkTextReflects(c.n, `boardAtLeast(${c.n})`);
-          if (c.kind === 'comboAtLeast') checkTextReflects(c.n, `comboAtLeast(${c.n})`);
-          if (c.kind === 'missingHeartsAtLeast') checkTextReflects(c.n, `missingHearts(${c.n})`);
-          if (c.kind === 'heartsAtMost') checkTextReflects(c.n, `heartsAtMost(${c.n})`);
-          if (c.kind === 'heartsAbove') checkTextReflects(c.n, `heartsAbove(${c.n})`, [c.n + 1]);
-          if (c.kind === 'holdingAtLeast') checkTextReflects(c.n, `holdingAtLeast(${c.resource},${c.n})`);
-        }
-
-        for (const e of r.effects) {
-          if (e.do === 'damage') checkTextReflects(e.amount, `E.damage(${e.amount})`);
-          if (e.do === 'coins') checkTextReflects(e.amount, `E.coins(${e.amount})`);
-          if (e.do === 'time') {
-            checkTextReflects(
-              e.seconds,
-              `E.time(${e.seconds}s)`,
-              r.maxPerFight ? [e.seconds * r.maxPerFight] : []
-            );
-            if (r.maxPerFight !== undefined) {
-              checkTextReflects(
-                e.seconds * r.maxPerFight,
-                `maxPerFight(${r.maxPerFight}) * E.time(${e.seconds}s) = ${e.seconds * r.maxPerFight}s`,
-                [r.maxPerFight]
-              );
-            }
-          }
-          if (e.do === 'freeze') checkTextReflects(e.ms / 1000, `E.freeze(${e.ms / 1000}s)`);
-          if (e.do === 'heal' && typeof e.amount === 'number') checkTextReflects(e.amount, `E.heal(${e.amount})`);
-          if (e.do === 'empowerBoard') checkTextReflects(e.amount, `E.empower(${e.amount})`);
-          if (e.do === 'empowerSlots') checkTextReflects(e.amount, `E.empowerSlots(${e.amount})`);
-          if (e.do === 'growBoard') checkTextReflects(e.count, `E.growBoard(${e.count})`);
-          if (e.do === 'nextSetMultiplier') {
-            checkTextReflects(e.times, `E.times(×${e.times})`, [Math.round((e.times - 1) * 100)]);
-          }
-          if (e.do === 'simplify') checkTextReflects(e.ms / 1000, `E.simplify(${e.ms / 1000}s)`);
-          if (e.do === 'freezeEmbers') checkTextReflects(e.ms / 1000, `E.freezeEmbers(${e.ms / 1000}s)`);
-          if (e.do === 'extendStorm') checkTextReflects(e.ms / 1000, `E.extendStorm(${e.ms / 1000}s)`);
-          if (e.do === 'extendViperChain') checkTextReflects(e.ms / 1000, `E.extendViperChain(${e.ms / 1000}s)`);
-          if (e.do === 'revealShells') checkTextReflects(e.ms / 1000, `E.revealShells(${e.ms / 1000}s)`);
-
-          // CRITICAL: Every `E.extend(ms)` skill node must genuinely advance active permanent evolutions
-          // at runtime (either immediately for ms >= 3000 or via cross-turn ms banking within <= 10 triggers).
-          if (e.do === 'extendEvolutions') {
-            const reps = e.ms > 0 ? Math.min(10, Math.max(1, Math.ceil(3000 / e.ms))) : 1;
-            let state = baseEvoFight;
-            for (let i = 0; i < reps; i++) {
-              const d = begin(state, evoHooks);
-              extendEvolutions(d, e.ms, 'all');
-              state = finish(d, state);
-            }
-            const after = state.weaponEvolutions.find(t => t.evoId === probeEvo.id)!;
-            const advanced =
-              (after.overchargeProgress ?? 0) > (baseEvoTracker.overchargeProgress ?? 0) ||
-              (after.ascensionTier ?? 0) > (baseEvoTracker.ascensionTier ?? 0);
-            if (!advanced) {
-              violations.push(
-                `[${node.id}] (${node.fighter} - ${node.name}) promises to power up/boost evolutions ("${node.text}") ` +
-                  `but repeating E.extend(${e.ms}) ${reps}× produces 0 Overcharge ticks on permanent evolutions!`
-              );
-            }
-          }
-        }
-      }
-
-      // Modifiers forward check
-      const m = node.modifiers;
-      if (m) {
-        if (m.setDamage) checkTextReflects(m.setDamage, `mod.setDamage(${m.setDamage})`);
-        for (const cd of m.conditionalDamage ?? []) {
-          checkTextReflects(cd.amount, `mod.conditionalDamage(${cd.amount})`);
-        }
-        for (const cm of m.conditionalMultiplier ?? []) {
-          checkTextReflects(cm.multiplier, `mod.conditionalMultiplier(×${cm.multiplier})`, [
-            Math.round((cm.multiplier - 1) * 100),
-            Math.round((1 - cm.multiplier) * 100),
-          ]);
-        }
-        if (m.compoundingMult) {
-          checkTextReflects(m.compoundingMult, `mod.compoundingMult(×${m.compoundingMult})`, [
-            Math.round((m.compoundingMult - 1) * 100),
-          ]);
-        }
-        if (m.holoChance) checkTextReflects(m.holoChance, `mod.holoChance(${m.holoChance}%)`);
-        if (m.coinPercent) checkTextReflects(m.coinPercent, `mod.coinPercent(${m.coinPercent}%)`);
-      }
-
-      // 4. Reverse check: explicit signed numbers, multipliers, percentages, durations, cadences in text must exist in runtime
-      const runtimeNums = collectRuntimeNumbers({ rules: node.rules, modifiers: node.modifiers });
-      for (const r of node.rules ?? []) {
-        if (r.maxPerFight) {
-          for (const e of r.effects) {
-            if (e.do === 'time') runtimeNums.add(e.seconds * r.maxPerFight);
-            if (e.do === 'damage') runtimeNums.add(e.amount * r.maxPerFight);
-            if (e.do === 'coins') runtimeNums.add(e.amount * r.maxPerFight);
-          }
-        }
-      }
-      for (const [k, delta] of Object.entries(pt)) {
-        for (const baseMap of Object.values(PASSIVE_TUNING)) {
-          if (k in baseMap) {
-            const baseVal = (baseMap as Record<string, number>)[k];
-            collectRuntimeNumbers(baseVal, runtimeNums);
-            collectRuntimeNumbers(baseVal + delta, runtimeNums);
-          }
-        }
-      }
-      for (const n of GLASS_KEYSTONE_ENGINE_NUMS[node.id] ?? []) runtimeNums.add(n);
-      for (const n of IMPERATIVE_NODE_ENGINE_NUMS[node.id] ?? []) runtimeNums.add(n);
-
-      // Mask `1-2-3` number-spread hyphenation before matching signed `-N`
-      const sanitized = node.text.replace(/\b1-2-3\b/g, 'ascending');
-      const claimed = [
-        ...[...sanitized.matchAll(/[+−-](\d+(?:\.\d+)?)(%?)/g)].map(match => ({
-          raw: match[0],
-          val: Number(match[1]),
-        })),
-        ...extractMultipliers(sanitized).map(x => ({ raw: x.raw, val: x.val })),
-        ...extractPercentages(sanitized),
-        ...[...sanitized.matchAll(/\b(\d+(?:\.\d+)?)s\b/g)].map(match => ({
-          raw: match[0],
-          val: Number(match[1]),
-        })),
-        ...[...sanitized.matchAll(/\bevery\s+(\d+)(?:st|nd|rd|th)\b/gi)].map(match => ({
-          raw: match[0],
-          val: Number(match[1]),
-        })),
-      ];
-      for (const item of claimed) {
-        if (!approxIn(runtimeNums, item.val, 0.01)) {
-          violations.push(
-            `[${node.id}] (${node.fighter} - ${node.name}) text claims "${item.raw}" not backed by runtime spec ("${node.text}")`
-          );
-        }
-      }
-    }
-
-    expect(violations).toEqual([]);
-  });
-
-  it('verifies all 15 fighters, 21 core passives, 45 scaling passives, and DamageSourceExplainer copy honesty', () => {
+describe('PBT 2.0 Copy Truth — 3. Fighters & Core Passives', () => {
+  it('verifies all 15 fighters, 21 core passives, and DamageSourceExplainer copy honesty', () => {
     expect(FIGHTERS.length).toBeGreaterThanOrEqual(15);
     expect(ALL_PASSIVE_IDS.length).toBeGreaterThanOrEqual(21);
-    expect(ALL_SCALING_PASSIVES).toHaveLength(FIGHTERS.length * 3);
     const violations: string[] = [];
 
-    // 1. All 20 core passives match `describePassive(id, PASSIVE_TUNING[id])`
+    // 1. All core passives match `describePassive(id, PASSIVE_TUNING[id])`
     for (const pid of ALL_PASSIVE_IDS) {
       const def = PASSIVES[pid];
       const expectedText = describePassive(pid, PASSIVE_TUNING[pid]);
@@ -1690,13 +1410,9 @@ describe('PBT 2.0 Copy Truth — 3. Fighters, Core Passives, Scaling Passives & 
       }
     }
 
-    // 2. All 14 fighter blurbs agree with their core passives & scaling passive ownership
+    // 2. All fighter blurbs agree with their core passives
     for (const f of FIGHTERS) {
       checkCleanText(`${f.name} ${f.blurb}`, `fighter:${f.name}`, violations);
-      const ownedSp = scalingPassivesForFighter(f.name);
-      expect(ownedSp).toHaveLength(3);
-      expect(ownedSp.map(s => s.slotIndex)).toEqual([0, 1, 2]);
-      expect(ownedSp.map(s => s.id)).toEqual(f.scalingPassives);
 
       // Verify every multiplier/percentage in fighter blurb matches PASSIVE_TUNING
       const fighterTuningNums = new Set<number>();
@@ -1718,116 +1434,7 @@ describe('PBT 2.0 Copy Truth — 3. Fighters, Core Passives, Scaling Passives & 
       }
     }
 
-    // 3. All 42 scaling passives: tuning, modifiers.passiveTuning, fighter ownership, and DamageSourceExplainer copy
-    for (const sp of ALL_SCALING_PASSIVES) {
-      checkCleanText(`${sp.name} ${sp.tagline} ${sp.shortHudLabel}`, `scaling_passive:${sp.id}`, violations);
-      const owner = FIGHTERS.find(f => f.name === sp.fighter);
-      if (!owner?.scalingPassives?.includes(sp.id)) {
-        violations.push(`[scaling_passive:${sp.id}] fighter ownership mismatch (${sp.fighter})`);
-      }
-
-      const tagNums = extractNumbers(sp.tagline);
-      const t = sp.tuning ?? {};
-      if (t.step === undefined || t.step <= 1) {
-        violations.push(`[scaling_passive:${sp.id}] missing/invalid step=${t.step}`);
-      } else if (!approxIn(tagNums, t.step, 0.005) && !approxIn(tagNums, Math.round((t.step - 1) * 100), 0.5)) {
-        violations.push(`[scaling_passive:${sp.id}] step=${t.step} missing from tagline "${sp.tagline}"`);
-      }
-      if (t.cap === undefined || t.cap < t.step!) {
-        violations.push(`[scaling_passive:${sp.id}] invalid cap=${t.cap} vs step=${t.step}`);
-      }
-
-      // Secondary steps & tax multipliers
-      for (const stepKey of ['fullStep', 'boostStep', 'tier2Step', 'rainbowStep'] as const) {
-        const v = t[stepKey];
-        if (v !== undefined && !approxIn(tagNums, v, 0.005)) {
-          violations.push(`[scaling_passive:${sp.id}] ${stepKey}=${v} missing from tagline "${sp.tagline}"`);
-        }
-      }
-      for (const taxKey of [
-        'taxMult',
-        'singleTaxMult',
-        'sameNumTaxMult',
-        'honestTaxMult',
-        'calmNonBoltTax',
-        'fang2TaxMult',
-      ] as const) {
-        const v = t[taxKey];
-        if (v !== undefined) {
-          const lessPct = Math.round((1 - v) * 100);
-          if (!approxIn(tagNums, lessPct, 0.5) && !approxIn(tagNums, v, 0.005)) {
-            violations.push(
-              `[scaling_passive:${sp.id}] ${taxKey}=${v} (${lessPct}% less) missing from tagline "${sp.tagline}"`
-            );
-          }
-        }
-      }
-
-      // Every other active (non-zero, non-internal-cap) tuning key must be reflected in tagline
-      for (const [k, v] of Object.entries(t)) {
-        if (
-          v === 0 ||
-          k === 'step' ||
-          k === 'cap' ||
-          k === 'fullStep' ||
-          k === 'boostStep' ||
-          k === 'tier2Step' ||
-          k === 'rainbowStep' ||
-          k.endsWith('Cap') ||
-          k.endsWith('TaxMult') ||
-          k === 'taxMult' ||
-          k === 'calmNonBoltTax' ||
-          k === 'maxExtraCairns' ||
-          k === 'shadingMs' ||
-          k === 'stormAddCapMs' ||
-          k === 'maxFreezeAddMs' ||
-          k === 'maxEchoChancePct'
-        ) {
-          continue;
-        }
-        const candidates = [v];
-        if (v > 0 && v < 1) {
-          candidates.push(Math.round(v * 100));
-          candidates.push(Math.round((1 - v) * 100));
-        }
-        if (v >= 1000 && v % 100 === 0) candidates.push(v / 1000);
-        if (!candidates.some(c => approxIn(tagNums, c, 0.01))) {
-          violations.push(`[scaling_passive:${sp.id}] tuning.${k}=${v} not reflected in tagline "${sp.tagline}"`);
-        }
-      }
-
-      // Modifiers passiveTuning effective values must agree with tagline
-      for (const [k, delta] of Object.entries(sp.modifiers?.passiveTuning ?? {})) {
-        let baseVal: number | undefined;
-        for (const m of Object.values(PASSIVE_TUNING)) {
-          if (k in m) baseVal = (m as Record<string, number>)[k];
-        }
-        if (baseVal === undefined) {
-          violations.push(`[scaling_passive:${sp.id}] unknown passiveTuning key "${k}"`);
-          continue;
-        }
-        const eff = Math.round((baseVal + delta) * 1000) / 1000;
-        const cands = [Math.abs(delta), Math.abs(delta) / 1000, eff];
-        if (eff > 0 && eff < 1) cands.push(Math.round((1 - eff) * 100));
-        if (eff === 0 && /no shield|gives no/i.test(sp.tagline)) continue;
-        if (!cands.some(c => approxIn(tagNums, c, 0.01))) {
-          violations.push(
-            `[scaling_passive:${sp.id}] passiveTuning.${k}=${delta} (base=${baseVal} -> eff=${eff}) not reflected in tagline "${sp.tagline}"`
-          );
-        }
-      }
-
-      // DamageSourceExplainer copy honesty
-      const copy = resolveDamageSourceCopy({ sourceId: `scaling_passive:${sp.id}` });
-      if (copy.title !== sp.name || copy.what !== sp.tagline) {
-        violations.push(`[scaling_passive:${sp.id}] DamageSourceExplainer drifted from SCALING_PASSIVES`);
-      }
-      if (!copy.subtitle.includes(sp.fighter)) {
-        violations.push(`[scaling_passive:${sp.id}] DamageSourceExplainer subtitle missing fighter ${sp.fighter}`);
-      }
-    }
-
-    // 4. Synchronous Fire Law copy check on `fx:burn` in DamageSourceExplainer
+    // 3. Synchronous Fire Law copy check on `fx:burn` in DamageSourceExplainer
     const burnCopy = resolveDamageSourceCopy({ sourceId: 'fx:burn' });
     const burnAllCopy = `${burnCopy.what} ${burnCopy.details.map(d => d.text).join(' ')}`;
     if (/over time as they smolder|finish on their own while you make fresh matches/i.test(burnAllCopy)) {
@@ -1837,35 +1444,6 @@ describe('PBT 2.0 Copy Truth — 3. Fighters, Core Passives, Scaling Passives & 
     }
 
     expect(violations).toEqual([]);
-  });
-
-  it('dynamically verifies all 14 Glass Cannon keystones lock maxHearts=1 and Calm Cataclysm live tuning in createRun', () => {
-    for (const fighter of ALL_FIGHTER_NAMES) {
-      const glassNode = SKILL_TREES[fighter].find(n => n.id.endsWith('-glass-1'));
-      expect(glassNode).toBeDefined();
-      const run = startPbtFight({
-        fighter,
-        skillNodes: [glassNode!.id],
-        weapons: ['blast-powder'],
-        levelId: '1-5',
-        seed: 42,
-      });
-      expect(run.maxHearts).toBe(1);
-      expect(run.hearts).toBe(1);
-      const after = playValidMatch(run, 0);
-      expect(after.maxHearts).toBe(1);
-      expect(after.hearts).toBeLessThanOrEqual(1);
-    }
-
-    // Dynamic check: Chill Capybara `jellyfish-cap-1` alone claims "Calm penalty gone!" -> effective storm.calmMult must be >= 1.0
-    const capyRun = startPbtFight({
-      fighter: 'Chill Capybara',
-      skillNodes: ['jellyfish-cap-1'],
-      weapons: ['blast-powder'],
-      levelId: '1-4D',
-      seed: 7,
-    });
-    expect(passiveTuningOf(capyRun, 'storm.calmMult')).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -1879,8 +1457,6 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
           fighter: fc.constant(fighter),
           weapons: fc.constant(weapons),
           equippedEvolutions: arbEvoMapForWeapons(weapons.map(w => w.id)),
-          scalingPassive: arbScalingPassiveForFighter(fighter, { nullable: true }),
-          skillNodes: arbSkillNodesForFighter(fighter, { min: 0, max: 4 }),
           levelId: arbLevelId,
           seed: arbSeed,
           labTier: arbLabTier,
@@ -1894,8 +1470,6 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
           fighter: cfg.fighter,
           weapons: cfg.weapons,
           equippedEvolutions: cfg.equippedEvolutions,
-          scalingPassive: cfg.scalingPassive,
-          skillNodes: cfg.skillNodes,
           levelId: cfg.levelId,
           evolutionLabTier: cfg.labTier,
           seed: cfg.seed,
@@ -1976,7 +1550,6 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
           fighter: fc.constant(fighter),
           weapons: fc.constant(weapons),
           equippedEvolutions: arbEvoMapForWeapons(weapons.map(w => w.id)),
-          scalingPassive: arbScalingPassiveForFighter(fighter, { nullable: true }),
           steps: arbPbtStepSequence(3, 6),
           seed: arbSeed,
         })
@@ -1989,7 +1562,6 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
           fighter: cfg.fighter,
           weapons: cfg.weapons,
           equippedEvolutions: cfg.equippedEvolutions,
-          scalingPassive: cfg.scalingPassive,
           levelId: '1-4D',
           seed: cfg.seed,
         });
@@ -2066,7 +1638,7 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
           );
           const dseText = collectAllText(dse.toJSON()).join(' ');
           expect(dseText).toContain(copy.title);
-          expect(dseText).toContain(copy.what);
+          expect(dseText).toContain(copy.what.replace(/\{evo\}/g, 'EVO'));
           expect(dseText).toContain(`${Math.round(nonWeapon.totalDamage)} damage`);
           const dseViolations: string[] = [];
           checkCleanText(dseText, `DamageSourceExplainer:${nonWeapon.id}`, dseViolations);
@@ -2080,22 +1652,16 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
     );
   });
 
-  it('PBT: <PassiveChips> rendered DOM text matches live engine passive state across all 14 fighters & scaling passives', () => {
-    const arbScenario = arbFighterName.chain(fighter =>
-      fc.record({
-        fighter: fc.constant(fighter),
-        scalingPassive: arbScalingPassiveForFighter(fighter, { nullable: true }),
-        skillNodes: arbSkillNodesForFighter(fighter, { min: 0, max: 3 }),
-        seed: arbSeed,
-      })
-    );
+  it('PBT: <PassiveChips> rendered DOM text matches live engine passive state across all fighters', () => {
+    const arbScenario = fc.record({
+      fighter: arbFighterName,
+      seed: arbSeed,
+    });
 
     fc.assert(
       fc.property(arbScenario, cfg => {
         let run = startPbtFight({
           fighter: cfg.fighter,
-          scalingPassive: cfg.scalingPassive,
-          skillNodes: cfg.skillNodes,
           weapons: ['blast-powder', 'echo-stone'],
           levelId: '2-1',
           seed: cfg.seed,
@@ -2106,10 +1672,13 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
         const view = render(
           wrap(
             <>
-              {run.passives.map(pid => (
-                <PassiveChip key={pid} id={pid} run={run} />
-              ))}
-              {run.scalingPassive && <ScalingPassiveChip run={run} />}
+              {run.passives.map(pid =>
+                pid === 'four_four_pocket' ? (
+                  <HareBeatChip key={pid} run={run} active effects={false} />
+                ) : (
+                  <PassiveChip key={pid} id={pid} run={run} />
+                )
+              )}
             </>
           )
         );
@@ -2119,14 +1688,12 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
         checkCleanText(allText, `PassiveChips:${cfg.fighter}:${cfg.seed}`, violations);
         expect(violations).toEqual([]);
 
-        // Verify ScalingPassiveChip renders exact formatted live multiplier when stacked
-        if (run.scalingPassive) {
-          const chip = view.getByTestId(`run-scaling-passive-${run.scalingPassive}`);
-          const chipText = collectAllText(chip).join(' ');
-          const bucket = run.fightScaling?.fightMults?.[`scaling_passive:${run.scalingPassive}`];
-          const liveMult = bucket?.value ?? run.passive.scalingMult ?? 1;
-          if (liveMult > 1.005) {
-            expect(chipText).toContain(formatMultiplier(liveMult));
+        if (run.passives.includes('four_four_pocket')) {
+          const hareText = collectAllText(view.getByTestId('run-passive-four_four_pocket')).join(' ');
+          const hMatch = hareText.match(/H(\d+)\/(\d+)/);
+          expect(hMatch).not.toBeNull();
+          if (hMatch) {
+            expect(Number(hMatch[1])).toBeLessThanOrEqual(Number(hMatch[2]));
           }
         }
 
@@ -2134,82 +1701,6 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
       }),
       pbtParams({ numRuns: 18 })
     );
-  });
-
-  it('verifies <PassiveChips> DOM honesty when Scaling Passives disable or expand core passives (Scrappy, Patience, March Hare Harmony)', () => {
-    const violations: string[] = [];
-
-    // 1. Orange Tabby + `tabby_cataclysm_purr` at full hearts: Scrappy is OFF in engine (`+0`), so chip must NOT claim `+<positive>`!
-    const tabbyRun = startPbtFight({
-      fighter: 'Orange Tabby',
-      scalingPassive: 'tabby_cataclysm_purr',
-      weapons: ['blast-powder'],
-      levelId: '1-5',
-      hearts: 4,
-      seed: 11,
-    });
-    expect(tabbyRun.hearts).toBe(tabbyRun.maxHearts);
-    const tabbyView = render(wrap(<PassiveChip id="scrappy" run={tabbyRun} />));
-    const tabbyText = collectAllText(tabbyView.getByTestId('run-passive-scrappy')).join(' ');
-    if (/^\+[1-9]\d*/.test(tabbyText)) {
-      violations.push(
-        `[PassiveChip:scrappy] displays "${tabbyText}" while tabby_cataclysm_purr disables Scrappy above half hearts (engine adds +0)`
-      );
-    }
-    tabbyView.unmount();
-
-    // 2. Emperor Penguin + `penguin_aurora_refraction`: Patience bonus damage is OFF in engine, so chip must NOT claim "ready"!
-    let pengRun = startPbtFight({
-      fighter: 'Emperor Penguin',
-      scalingPassive: 'penguin_aurora_refraction',
-      weapons: ['blast-powder'],
-      levelId: '2-1',
-      seed: 12,
-    });
-    pengRun = runReducer(pengRun, { type: 'TICK', ms: 6000 });
-    const pengView = render(wrap(<PassiveChip id="patience" run={pengRun} />));
-    const pengText = collectAllText(pengView.getByTestId('run-passive-patience')).join(' ');
-    if (pengText.toLowerCase().includes('ready')) {
-      violations.push(
-        `[PassiveChip:patience] displays "${pengText}" while penguin_aurora_refraction disables Patience bonus damage in engine`
-      );
-    }
-    pengView.unmount();
-
-    // 3. March Hare + `hare_symphonic_crescendo`: when Harmony climbs above base 5 (e.g., 7), HareBeatChip must NOT display `H7/5` (`cur > max`)!
-    const hareBase = startPbtFight({
-      fighter: 'March Hare',
-      scalingPassive: 'hare_symphonic_crescendo',
-      weapons: ['blast-powder'],
-      levelId: '2-1',
-      seed: 13,
-    });
-    const hareHighHarmony: RunState = {
-      ...hareBase,
-      passive: {
-        ...hareBase.passive,
-        hareHarmony: 7,
-        scalingStacks: 3,
-        scalingMult: Math.round(Math.pow(1.16, 3) * 10000) / 10000,
-      },
-    };
-    const hareView = render(wrap(<HareBeatChip run={hareHighHarmony} active effects={false} />));
-    const hareText = collectAllText(hareView.getByTestId('run-passive-four_four_pocket')).join(' ');
-    const hMatch = hareText.match(/H(\d+)\/(\d+)/);
-    if (!hMatch) {
-      violations.push(`[HareBeatChip] missing H<cur>/<max> label in "${hareText}"`);
-    } else {
-      const cur = Number(hMatch[1]);
-      const max = Number(hMatch[2]);
-      if (max < cur) {
-        violations.push(
-          `[HareBeatChip] displays impossible "${hMatch[0]}" (cur=${cur} > max=${max}) because HareBeatChip ignores hare_symphonic_crescendo's expanded maxHarmony (engine allows up to 8 here)`
-        );
-      }
-    }
-    hareView.unmount();
-
-    expect(violations).toEqual([]);
   });
 
   it('verifies <WeaponExplainer> live permanent evolution cards never show countdown timers across all 158 permanent evolutions', () => {

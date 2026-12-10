@@ -1,18 +1,15 @@
 /**
- * PBT 2.0 — Enemies, Bosses, Campaign Levels, Starfall Summit, Prism Deck & Co-Op Protocol Suite.
+ * PBT 2.0 — Enemies, Bosses, Campaign Levels, Starfall Summit & Co-Op Protocol Suite.
  *
- * Ruthlessly property-tests four major NShapes game surfaces outside solo sandbox combat:
+ * Ruthlessly property-tests three major NShapes game surfaces outside solo sandbox combat:
  *  1. ALL Campaign Levels (`LEVELS` + `PRACTICE_LEVELS`), ALL registered enemies & bosses
  *     (`getEnemyNames()` + 3-phase `The Hydra`), enemy `pointsMultiplier` deduplication,
  *     Set-Parrying & Stagger state machine, and Multi-Wave transition laws.
- *  2. Starfall Summit (`src/spire/`): Ascension 0..20 × all 14 fighters, branching DAG map
+ *  2. Starfall Summit (`src/spire/`): Ascension 0..20 × all fighters, branching DAG map
  *     generation, combat/reward/shop/campfire/treasure/event state transitions, Starforge &
- *     Resonance scaling ceilings, Glass Cannon (`lockOneHp`) enforcement, and JSON save/load
+ *     Resonance scaling ceilings, all Mystery Events, and JSON save/load
  *     round-trip + malformed-payload hydration safety.
- *  3. Prism Deck (`src/prism/`): deadlock-free dealt boards across all 5 starter decks & 7
- *     daily mutators, randomized multi-round play/discard/spell/shop loops, all 32 Charms ×
- *     10 Boss Blinds × 7 Editions scoring & determinism, and save/load + backup code round-trip.
- *  4. Online Co-Op (`src/coop/` + `COOP_*` combat reducer + `coopHelpers.ts`): valid wire
+ *  3. Online Co-Op (`src/coop/` + `COOP_*` combat reducer + `coopHelpers.ts`): valid wire
  *     message round-trips, adversarial/malformed payload safety, shared-boss HP monotonicity &
  *     finite non-negative clamping, Quick-Gift / Golden Cage / revive state machine, Summit
  *     co-op helpers, and `CoopClient` WebSocket stream resilience.
@@ -48,16 +45,13 @@ import {
   findValidSets,
   getLevel,
   hasAnySet,
-  isGlassCannonNode,
   pbtParams,
   playFightSequence,
   playValidMatchDetailed,
   runReducer,
   setMatchesCounter,
-  skillTreeOf,
   startPbtFight,
 } from './harness';
-import { exclusiveConflictFor } from '@/adventure/data/skillTrees';
 import { expectedSpireEncounterBudget } from '@/spire/data/encounters';
 import {
   MAX_ASCENSION,
@@ -71,22 +65,17 @@ import {
   MAX_SUMMIT_WEAPONS,
   advanceToNextAct,
   campfireForge,
-  campfireMeditate,
   campfireRest,
   cancelSpirePreview,
   chooseEventOption,
   claimRewardEvolution,
-  claimRewardPassive,
-  claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
-  clampSpireRunHearts,
   completeSpireBattle,
   computeSummitInterest,
   createSpireRun,
   enterEndlessSpire,
   finishSpireRewards,
-  hasSpireOneHpLock,
   leaveCampfire,
   leaveEvent,
   leaveShop,
@@ -95,9 +84,7 @@ import {
   rerollRewardEvolutions,
   rerollRewardWeapons,
   resolveEventPendingForge,
-  resolveEventPendingSkill,
   resolveEventPendingWeapon,
-  rollSkillNodeOptions,
   selectSpireNode,
   shopBuyEvoTome,
   shopBuyHeal,
@@ -109,8 +96,6 @@ import {
   shopToggleLock,
   skipEventPendingWeapon,
   skipRewardEvolution,
-  skipRewardPassive,
-  skipRewardSkillNode,
   skipRewardWeapon,
   starforgeSpireWeapon,
   startSpireEncounter,
@@ -131,46 +116,6 @@ import {
   writeSpireRun,
 } from '@/spire/save';
 import type { SpireActMap, SpireNodeKind, SpireRun, SpireShopUpgradeKind } from '@/spire/types';
-import {
-  BOSS_BLINDS,
-  CHARMS,
-  EDITIONS,
-  SPELLS,
-  STARTER_DECKS,
-  abandonRun,
-  buyShopCharm,
-  buySpell,
-  buyStarChart,
-  buyVoucher,
-  cashOutToShop,
-  castSpell,
-  continueEndless,
-  createInitialPrismMeta,
-  createRun as createPrismRun,
-  decodeSaveBackup,
-  discardSelected,
-  encodeSaveBackup,
-  findAllSetsOnBoard,
-  hasAnySetOnBoard,
-  leaveShop as leavePrismShop,
-  loadPrismRun,
-  playSelectedSet,
-  previewSelection,
-  reorderCharm,
-  rerollShop as rerollPrismShop,
-  resetPrismStorage,
-  scoreSet,
-  selectBlind,
-  sellCharm,
-  skipBlind,
-  toggleCard,
-  writePrismRun,
-  type BossBlindId,
-  type CardEdition,
-  type OwnedCharm,
-  type PrismRun,
-  type StarterDeckId,
-} from '@/prism';
 import {
   COOP_CODE_ALPHABET,
   COOP_COSMETIC_SLOTS,
@@ -233,9 +178,6 @@ const VALID_SPIRE_NODE_KINDS: ReadonlySet<SpireNodeKind> = new Set([
 ]);
 
 const ALL_SUMMIT_DAILY_MUTATOR_IDS: readonly SummitDailyMutatorId[] = SUMMIT_DAILY_MUTATORS.map(m => m.id);
-const ALL_PRISM_DECK_IDS: readonly StarterDeckId[] = STARTER_DECKS.map(d => d.id);
-const ALL_PRISM_BOSS_IDS: readonly BossBlindId[] = BOSS_BLINDS.map(b => b.id);
-const ALL_PRISM_EDITION_IDS: readonly CardEdition[] = Object.keys(EDITIONS) as CardEdition[];
 
 const makeEnemyProbeLevel = (enemyKey: string, opts?: { hp?: number; timer?: number; hearts?: number }): LevelDef => {
   const base = getLevel('2-1');
@@ -309,23 +251,7 @@ const assertSpireRunInvariants = (run: SpireRun, context: string): void => {
     expect(Number.isFinite(run.summitSlotPower)).toBe(true);
     expect(run.summitSlotPower).toBeGreaterThanOrEqual(0);
   }
-  if (hasSpireOneHpLock(run)) {
-    if (run.maxHearts !== 1 || run.hearts > 1) {
-      throw new Error(
-        `[Spire 1-HP lock violated @ ${context}] fighter=${run.fighter} phase=${run.phase} hearts=${run.hearts}/${run.maxHearts}`
-      );
-    }
-  }
-  const seenSkills: string[] = [];
-  for (const nodeId of run.skillNodes) {
-    const conflict = exclusiveConflictFor(seenSkills, nodeId);
-    if (conflict) {
-      throw new Error(
-        `[Spire skill exclusivity violated @ ${context}] fighter=${run.fighter} holds both ${conflict.id} and ${nodeId}`
-      );
-    }
-    seenSkills.push(nodeId);
-  }
+  void context;
 };
 
 const assertSpireMapInvariants = (map: SpireActMap): void => {
@@ -398,45 +324,6 @@ const assertSpireMapInvariants = (map: SpireActMap): void => {
     }
   }
   expect(canReachBoss.size).toBe(map.nodes.length);
-};
-
-const assertPrismRunInvariants = (run: PrismRun, context: string): void => {
-  expect(Number.isFinite(run.gold)).toBe(true);
-  expect(run.gold).toBeGreaterThanOrEqual(0);
-  expect(Number.isFinite(run.blindScore)).toBe(true);
-  expect(run.blindScore).toBeGreaterThanOrEqual(0);
-  expect(Number.isFinite(run.blindTarget)).toBe(true);
-  expect(run.blindTarget).toBeGreaterThanOrEqual(0);
-  expect(Number.isFinite(run.handsLeft)).toBe(true);
-  expect(run.handsLeft).toBeGreaterThanOrEqual(0);
-  expect(Number.isFinite(run.discardsLeft)).toBe(true);
-  expect(run.discardsLeft).toBeGreaterThanOrEqual(0);
-  expect(run.ante).toBeGreaterThanOrEqual(1);
-  expect(run.charms.length).toBeLessThanOrEqual(run.maxCharms);
-  expect(run.spells.length).toBeLessThanOrEqual(run.maxSpells);
-  expect(Number.isFinite(run.stats.totalScore)).toBe(true);
-  expect(run.stats.totalScore).toBeGreaterThanOrEqual(0);
-  expect(Number.isFinite(run.stats.bestSingleSet)).toBe(true);
-  expect(run.stats.bestSingleSet).toBeGreaterThanOrEqual(0);
-
-  // Zero duplicate IDs on board
-  const boardIds = new Set(run.board.map(c => c.id));
-  if (boardIds.size !== run.board.length) {
-    throw new Error(`[Prism invariant @ ${context}] Duplicate card IDs on board`);
-  }
-  const deckIds = new Set(run.deck.map(c => c.id));
-  if (deckIds.size !== run.deck.length) {
-    throw new Error(`[Prism invariant @ ${context}] Duplicate card IDs in deck`);
-  }
-
-  // While actively playing, board must contain >= 1 valid Set (no deadlock)
-  if (run.phase === 'playing' && run.board.length >= 3) {
-    if (!hasAnySetOnBoard(run.board)) {
-      throw new Error(
-        `[Prism invariant @ ${context}] Deadlock: 0 valid Sets on board (len=${run.board.length}, ante=${run.ante}, boss=${run.activeBossId ?? 'none'})`
-      );
-    }
-  }
 };
 
 class MockCoopWebSocket implements CoopWebSocketLike {
@@ -547,7 +434,6 @@ const makeCoopRoomSnapshot = (overrides: Partial<CoopRoomSnapshot> = {}): CoopRo
 
 afterEach(() => {
   resetSpireStorage();
-  resetPrismStorage();
   __setAppActiveForTests(true);
 });
 
@@ -1152,23 +1038,12 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
                   run = skipRewardWeapon(run);
                 }
               }
-              if (run.reward && run.reward.skillOptions.length > 0 && !run.reward.skillClaimed) {
-                run = pick() % 2 === 0
-                  ? claimRewardSkillNode(run, run.reward.skillOptions[pick() % run.reward.skillOptions.length])
-                  : skipRewardSkillNode(run);
-              }
               if (run.reward && (run.reward.evolutionOptions?.length ?? 0) > 0 && !run.reward.evolutionClaimed) {
                 if (pick() % 4 === 0) run = rerollRewardEvolutions(run);
                 const opts = run.reward?.evolutionOptions ?? [];
                 run = opts.length > 0 && pick() % 2 === 0
                   ? claimRewardEvolution(run, opts[pick() % opts.length])
                   : skipRewardEvolution(run);
-              }
-              if (run.reward && (run.reward.passiveOptions?.length ?? 0) > 0 && !run.reward.passiveClaimed) {
-                const popts = run.reward.passiveOptions!;
-                run = pick() % 2 === 0
-                  ? claimRewardPassive(run, popts[pick() % popts.length])
-                  : skipRewardPassive(run);
               }
               run = finishSpireRewards(run);
               assertSpireRunInvariants(run, 'finishSpireRewards');
@@ -1203,13 +1078,11 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
             }
 
             if (run.phase === 'campfire' && run.campfire) {
-              const mode = pick() % 3;
+              const mode = pick() % 2;
               if (mode === 0) {
                 run = campfireRest(run);
-              } else if (mode === 1 && run.weapons.length > 0) {
+              } else if (run.weapons.length > 0) {
                 run = campfireForge(run, run.weapons[pick() % run.weapons.length]);
-              } else if (run.campfire.skillOptions.length > 0) {
-                run = campfireMeditate(run, run.campfire.skillOptions[pick() % run.campfire.skillOptions.length]);
               } else {
                 run = campfireRest(run);
               }
@@ -1242,9 +1115,6 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
                 run = pick() % 2 === 0
                   ? resolveEventPendingWeapon(run, 0, replaceId)
                   : skipEventPendingWeapon(run);
-              }
-              if (run.event?.pendingSkillOptions && run.event.pendingSkillOptions.length > 0) {
-                run = resolveEventPendingSkill(run, run.event.pendingSkillOptions[0]);
               }
               if (run.event?.pendingForge && run.weapons.length > 0) {
                 run = resolveEventPendingForge(run, run.weapons[0]);
@@ -1323,69 +1193,17 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
     );
   });
 
-  it('strictly enforces Glass Cannon (lockOneHp) across ALL 14 fighters, Shop, Campfire, Rewards, Act Transition & ALL 12 Mystery Events', () => {
-    // Every fighter has a Glass Cannon keystone node in their skill tree
-    const glassNodesByFighter = ALL_FIGHTER_NAMES.map(f => {
-      const node = skillTreeOf(f).find(n => isGlassCannonNode(n));
-      expect(node).toBeDefined();
-      return { fighter: f, glassNodeId: node!.id };
-    });
-
+  it('maintains bounded hearts, coins & weapons across ALL Mystery Events & options for all fighters', () => {
     fc.assert(
       fc.property(
-        fc.constantFrom(...glassNodesByFighter),
+        arbFighterName,
         fc.integer({ min: 0, max: MAX_ASCENSION }),
         arbSeed,
-        ({ fighter, glassNodeId }, ascension, seed) => {
-          const base = clampSpireRunHearts({
+        (fighter, ascension, seed) => {
+          const base: SpireRun = {
             ...createSpireRun(fighter, ascension, seed),
-            skillNodes: [glassNodeId],
             coins: 999,
-          });
-          expect(hasSpireOneHpLock(base)).toBe(true);
-          expect(base.maxHearts).toBe(1);
-          expect(base.hearts).toBe(1);
-
-          // 1. Campfire Rest MUST preserve 1/1 HP lock
-          const campNode = base.map.nodes.find(n => n.kind === 'campfire');
-          if (campNode) {
-            const atCamp: SpireRun = {
-              ...base,
-              phase: 'campfire',
-              campfire: { healAmount: 3, skillOptions: [], resolved: false },
-            };
-            const afterRest = campfireRest(atCamp);
-            assertSpireRunInvariants(afterRest, 'glass:campfireRest');
-          }
-
-          // 2. Shop Heal & Tough Hide MUST NOT raise HP or maxHearts above 1
-          const atShop: SpireRun = {
-            ...base,
-            phase: 'shop',
-            shop: {
-              weapons: [],
-              upgrades: [{ upgradeId: 'tough_hide', price: 10 }],
-              healCost: 10,
-              healAmount: 3,
-              healed: false,
-              forgeCost: 20,
-              forged: false,
-              rerollCost: 15,
-              rerolls: 0,
-            },
           };
-          const afterShopHeal = shopBuyHeal(atShop);
-          expect(afterShopHeal.maxHearts).toBe(1);
-          expect(afterShopHeal.hearts).toBe(1);
-          const afterToughHide = shopBuyUpgrade(atShop, 0);
-          expect(afterToughHide.maxHearts).toBe(1);
-          expect(afterToughHide.hearts).toBe(1);
-
-          // 3. Act transition MUST preserve 1/1 HP lock
-          const afterAct = advanceToNextAct({ ...base, phase: 'act_clear' });
-          assertSpireRunInvariants(afterAct, 'glass:advanceToNextAct');
-
-          // 4. EVERY Mystery Event × EVERY option MUST preserve 1/1 HP lock (never heal above 1 or raise maxHearts)
           for (const ev of SPIRE_EVENTS) {
             for (const opt of ev.options) {
               const atEvent: SpireRun = {
@@ -1394,47 +1212,7 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
                 event: { eventId: ev.id, resolved: false },
               };
               const afterOpt = chooseEventOption(atEvent, opt.id);
-              assertSpireRunInvariants(afterOpt, `glass:event:${ev.id}:${opt.id}`);
-            }
-          }
-
-          // 5. Real combat initialized via spireRunOverrides enforces maxHearts === 1 & hearts <= 1
-          const skirNode = base.map.nodes.find(n => n.kind === 'skirmish' && n.encounter);
-          if (skirNode?.encounter) {
-            const fight = createRun(
-              spireEncounterToLevel(base, skirNode.encounter),
-              spireRunToVirtualSave(base),
-              { seed, features: new Set(SPIRE_FIGHT_FEATURES), overrides: spireRunOverrides(base) }
-            );
-            expect(fight.maxHearts).toBe(1);
-            expect(fight.hearts).toBeLessThanOrEqual(1);
-
-            // 6. Winning a battle with a `heal_heart` challenge reward MUST still obey 1/1 HP lock
-            const withHealChallenge: SpireRun = {
-              ...base,
-              phase: 'fight',
-              activeEncounter: {
-                ...skirNode.encounter,
-                challenges: [
-                  {
-                    id: 'pbt-glass-heal-ch',
-                    challenge: { kind: 'noMistakes' },
-                    text: 'Zero mistakes',
-                    rewardKind: 'heal_heart',
-                    rewardLabel: '+1 ♥',
-                    rewardAmount: 2,
-                  },
-                ],
-              },
-            };
-            const wonFight = playValidMatchDetailed(
-              runReducer(fight, { type: 'DEV_SET_FOE_HP', hp: 1 }),
-              0,
-              { resolveWeapons: true }
-            ).state;
-            if (wonFight.status === 'won') {
-              const afterWin = completeSpireBattle(withHealChallenge, wonFight);
-              assertSpireRunInvariants(afterWin, 'glass:completeSpireBattle:heal_heart');
+              assertSpireRunInvariants(afterOpt, `event:${ev.id}:${opt.id}`);
             }
           }
         }
@@ -1482,7 +1260,6 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
           expect(hydrated!.weapons).toEqual(run.weapons);
           expect(hydrated!.weaponLevels).toEqual(run.weaponLevels);
           expect(hydrated!.weaponStarforge).toEqual(run.weaponStarforge);
-          expect(hydrated!.skillNodes).toEqual(run.skillNodes);
           expect(hydrated!.map).toEqual(run.map);
 
           // Storage write/load round-trip
@@ -1494,18 +1271,6 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
           const brokenShop = hydrateSpireRun({ ...JSON.parse(JSON.stringify(run)), phase: 'shop', shop: null });
           expect(brokenShop).not.toBeNull();
           expect(brokenShop!.phase).toBe('map');
-
-          // Hydrating a Glass Cannon save with stale >1 hearts clamps cleanly to 1/1
-          const glassId = skillTreeOf(fighter).find(n => isGlassCannonNode(n))!.id;
-          const staleGlass = hydrateSpireRun({
-            ...JSON.parse(JSON.stringify(run)),
-            skillNodes: [glassId],
-            hearts: 5,
-            maxHearts: 5,
-          });
-          expect(staleGlass).not.toBeNull();
-          expect(staleGlass!.maxHearts).toBe(1);
-          expect(staleGlass!.hearts).toBe(1);
         }
       ),
       pbtParams({ numRuns: 20 })
@@ -1519,7 +1284,7 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
         { version: 1, fighter: 'Orange Tabby', map: {}, shop: { upgrades: null } },
         { version: 1, fighter: 'Orange Tabby', map: {}, shop: true },
         { version: 1, fighter: 123, map: {} },
-        { version: 1, fighter: 'Orange Tabby', map: {}, reward: { skillOptions: null } }
+        { version: 1, fighter: 'Orange Tabby', map: {}, reward: { weaponOptions: null } }
       )
     );
     fc.assert(
@@ -1531,72 +1296,7 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
     );
   });
 
-  it('enforces exclusiveWith skill node mutual exclusion across drafts, claims, and save hydration & preserves Endless Boss > Elite HP', () => {
-    fc.assert(
-      fc.property(arbFighterName, arbSeed, (fighter, seed) => {
-        const tree = skillTreeOf(fighter);
-        const exclusiveNode = tree.find(n => !n.scalingPassiveId && n.exclusiveWith);
-        if (!exclusiveNode || !exclusiveNode.exclusiveWith) return;
-        const peerId = exclusiveNode.exclusiveWith;
-
-        const base = createSpireRun(fighter, 0, seed);
-        const owningFirst: SpireRun = { ...base, skillNodes: [exclusiveNode.id] };
-
-        // rollSkillNodeOptions never offers a peer mutually exclusive with an owned node
-        const rolled = rollSkillNodeOptions(owningFirst, createRng(seed), 50);
-        expect(rolled).not.toContain(exclusiveNode.id);
-        expect(rolled).not.toContain(peerId);
-
-        // Reward, Campfire, and Event claim guards all reject conflicting nodes
-        const rewardState: SpireRun = {
-          ...owningFirst,
-          phase: 'reward',
-          reward: {
-            nodeKind: 'elite',
-            foeName: 'Probe Elite',
-            coinsEarned: 50,
-            parryBonusCoins: 0,
-            dpm: 100,
-            biggestHit: 50,
-            parries: 0,
-            perfectParries: 0,
-            weaponOptions: [],
-            weaponClaimed: true,
-            weaponRerolled: false,
-            skillOptions: [peerId],
-            skillClaimed: false,
-            isActBoss: false,
-          },
-        };
-        expect(claimRewardSkillNode(rewardState, peerId).skillNodes).toEqual([exclusiveNode.id]);
-
-        const campfireState: SpireRun = {
-          ...owningFirst,
-          phase: 'campfire',
-          campfire: { healAmount: 2, skillOptions: [peerId], resolved: false },
-        };
-        expect(campfireMeditate(campfireState, peerId).skillNodes).toEqual([exclusiveNode.id]);
-
-        const eventState: SpireRun = {
-          ...owningFirst,
-          phase: 'event',
-          event: { eventId: 'ancient_library', resolved: true, pendingSkillOptions: [peerId] },
-        };
-        expect(resolveEventPendingSkill(eventState, peerId).skillNodes).toEqual([exclusiveNode.id]);
-
-        // Hydrating a legacy/tampered save holding both exclusive peers keeps only the first
-        const hydrated = hydrateSpireRun({
-          ...JSON.parse(JSON.stringify(base)),
-          skillNodes: [exclusiveNode.id, peerId],
-        });
-        expect(hydrated).not.toBeNull();
-        expect(hydrated!.skillNodes).toEqual([exclusiveNode.id]);
-        assertSpireRunInvariants(hydrated!, `hydrate-exclusive-${fighter}`);
-      }),
-      pbtParams({ numRuns: 28 })
-    );
-
-    // Endless Act 1..15 Boss HP strictly beats Row 6 Elite HP across all Ascensions 0..20
+  it('preserves Endless Act 1..15 Boss HP > Row 6 Elite HP > Row 6 Skirmish HP across Ascensions 0..20', () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 15 }),
@@ -1621,280 +1321,7 @@ describe('PBT 2.0 — Starfall Summit (Ascension 0..20, DAG Map, Scaling, Glass 
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// 3. PRISM DECK (src/prism/) PBT
-// ═════════════════════════════════════════════════════════════════════════════
-
-describe('PBT 2.0 — Prism Deck (Dealt Boards, Charms × Boss Blinds, Determinism & Persistence)', () => {
-  it('maintains deadlock-free boards, valid Sets & finite non-negative economy/scoring across randomized multi-round Prism runs', () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...ALL_PRISM_DECK_IDS),
-        fc.stringMatching(/^[A-Z0-9]{4,10}$/),
-        fc.boolean(),
-        fc.array(fc.integer({ min: 0, max: 99 }), { minLength: 20, maxLength: 32 }),
-        (deckId, seedStr, isDaily, choices) => {
-          const startedAt = 1_700_000_000_000;
-          const opts = isDaily
-            ? { deckId, isDaily: true, dailyDate: '2026-04-17', startedAt }
-            : { deckId, seed: seedStr, startedAt };
-
-          let run = createPrismRun(opts);
-          const runCopy = createPrismRun(opts);
-          // Determinism for fixed seed & deck
-          expect(run.deck).toEqual(runCopy.deck);
-          expect(run.anteBlinds).toEqual(runCopy.anteBlinds);
-          expect(run.rngState).toBe(runCopy.rngState);
-
-          assertPrismRunInvariants(run, 'createPrismRun');
-
-          let ci = 0;
-          const pick = () => choices[ci++ % choices.length];
-
-          for (let step = 0; step < 18; step++) {
-            if (run.phase === 'defeat') break;
-            if (run.phase === 'victory') {
-              run = continueEndless(run);
-              assertPrismRunInvariants(run, 'continueEndless');
-              continue;
-            }
-            if (run.phase === 'blind_select') {
-              // Occasionally skip Small/Big blind to exercise Skip Tags
-              const curOffer = run.anteBlinds[run.blindIndex];
-              if (curOffer && curOffer.kind !== 'boss' && pick() % 4 === 0) {
-                run = skipBlind(run);
-              } else {
-                run = selectBlind(run);
-              }
-              assertPrismRunInvariants(run, 'blind_select');
-              continue;
-            }
-            if (run.phase === 'playing') {
-              const allFound = findAllSetsOnBoard(run.board);
-              expect(allFound.length).toBeGreaterThan(0);
-
-              const roll = pick() % 10;
-              if (roll === 0 && run.spells.length > 0 && run.board.length > 0) {
-                const spellIdx = pick() % run.spells.length;
-                const targetCard = run.board[pick() % run.board.length];
-                run = castSpell(run, spellIdx, targetCard.id);
-              } else if (roll === 1 && run.discardsLeft > 0 && run.board.length >= 3) {
-                const idx = pick() % run.board.length;
-                run = toggleCard(run, idx);
-                run = discardSelected(run);
-              } else {
-                const chosen = allFound[pick() % allFound.length];
-                for (const idx of chosen.indices) {
-                  run = toggleCard(run, idx);
-                }
-                const prevPreview = previewSelection(run);
-                expect(prevPreview.isValidSet).toBe(true);
-                expect(Number.isFinite(prevPreview.estimatedChips)).toBe(true);
-                expect(Number.isFinite(prevPreview.estimatedMult)).toBe(true);
-                expect(Number.isFinite(prevPreview.estimatedTotal)).toBe(true);
-                expect(prevPreview.estimatedTotal).toBeGreaterThanOrEqual(0);
-
-                const scoreBefore = run.blindScore;
-                run = playSelectedSet(run);
-                if (run.phase === 'playing') {
-                  expect(run.blindScore).toBeGreaterThanOrEqual(scoreBefore);
-                }
-              }
-              assertPrismRunInvariants(run, `playing#${step}`);
-              continue;
-            }
-            if (run.phase === 'cash_out') {
-              run = cashOutToShop(run);
-              assertPrismRunInvariants(run, 'cashOutToShop');
-              continue;
-            }
-            if (run.phase === 'shop' && run.shop) {
-              if (run.shop.charms.length > 0) {
-                run = buyShopCharm(run, pick() % run.shop.charms.length);
-              }
-              if (run.shop && run.shop.starCharts.length > 0) {
-                run = buyStarChart(run, pick() % run.shop.starCharts.length);
-              }
-              if (run.shop && run.shop.spells.length > 0) {
-                run = buySpell(run, pick() % run.shop.spells.length);
-              }
-              if (run.shop?.voucher && pick() % 2 === 0) {
-                run = buyVoucher(run);
-              }
-              if (run.shop && pick() % 3 === 0) {
-                run = rerollPrismShop(run);
-              }
-              if (run.charms.length >= 2) {
-                run = reorderCharm(run, 0, run.charms.length - 1);
-              }
-              if (run.charms.length > 1 && pick() % 4 === 0) {
-                run = sellCharm(run, run.charms.length - 1);
-              }
-              assertPrismRunInvariants(run, 'shop');
-              run = leavePrismShop(run);
-              assertPrismRunInvariants(run, 'leavePrismShop');
-            }
-          }
-
-          // Verify abandonRun cleanly transitions to defeat
-          if (run.phase !== 'defeat' && run.phase !== 'victory') {
-            const abandoned = abandonRun(run);
-            expect(abandoned.phase).toBe('defeat');
-            expect(abandoned.abandoned).toBe(true);
-          }
-        }
-      ),
-      pbtParams({ numRuns: 20 })
-    );
-  });
-
-  it('fuzzed scoring across ALL 32 Charms, ALL 10 Boss Blinds & ALL 7 Editions is finite, non-negative, and 100% deterministic', () => {
-    expect(CHARMS.length).toBeGreaterThanOrEqual(30);
-    expect(BOSS_BLINDS.length).toBe(10);
-
-    fc.assert(
-      fc.property(
-        fc.array(fc.constantFrom(...CHARMS.map(c => c.id)), { minLength: 1, maxLength: 5 }),
-        fc.option(fc.constantFrom(...ALL_PRISM_BOSS_IDS), { nil: null }),
-        fc.constantFrom(...ALL_PRISM_EDITION_IDS),
-        fc.stringMatching(/^[A-Z0-9]{4,8}$/),
-        (charmIds, bossId, edition, seedStr) => {
-          const base = selectBlind(createPrismRun({ seed: seedStr, startedAt: 1_700_000_000_000 }));
-          const charms: OwnedCharm[] = charmIds.map((cid, idx) => ({
-            instanceId: `pbt-c-${idx}-${cid}`,
-            charmId: cid,
-            state: { counter: idx + 1, bountyTrait: 'color', bountyValue: 'red', bountyProgress: 1 },
-          }));
-          const stampedBoard = base.board.map((card, i) => (i === 0 ? { ...card, edition } : card));
-          const testRun: PrismRun = {
-            ...base,
-            board: stampedBoard,
-            charms,
-            maxCharms: Math.max(base.maxCharms, charms.length),
-            activeBossId: bossId,
-          };
-
-          const sets = findAllSetsOnBoard(testRun.board);
-          expect(sets.length).toBeGreaterThan(0);
-          const targetIndices = sets[0].indices;
-
-          const resA = scoreSet(testRun, targetIndices, { preview: false });
-          const resB = scoreSet(testRun, targetIndices, { preview: false });
-          expect(resA).not.toBeNull();
-          expect(resA).toEqual(resB);
-
-          const r = resA!;
-          expect(r.isValid).toBe(true);
-          expect(Number.isFinite(r.finalChips)).toBe(true);
-          expect(r.finalChips).toBeGreaterThanOrEqual(0);
-          expect(Number.isFinite(r.finalMult)).toBe(true);
-          expect(r.finalMult).toBeGreaterThanOrEqual(0);
-          expect(Number.isFinite(r.finalScore)).toBe(true);
-          expect(r.finalScore).toBeGreaterThanOrEqual(0);
-          expect(Number.isFinite(r.goldDelta)).toBe(true);
-
-          for (const step of r.steps) {
-            expect(Number.isFinite(step.chipsDelta)).toBe(true);
-            expect(Number.isFinite(step.multDelta)).toBe(true);
-            expect(Number.isFinite(step.chipsAfter)).toBe(true);
-            expect(Number.isFinite(step.multAfter)).toBe(true);
-            if (step.xMult !== undefined) {
-              expect(Number.isFinite(step.xMult)).toBe(true);
-              expect(step.xMult).toBeGreaterThan(0);
-            }
-          }
-        }
-      ),
-      pbtParams({ numRuns: 40 })
-    );
-  });
-
-  it('enforces Prism Deck Save/Load & Backup Code round-trip law and safe rejection of corrupted backup codes', () => {
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...ALL_PRISM_DECK_IDS),
-        fc.stringMatching(/^[A-Z0-9]{4,8}$/),
-        fc.boolean(),
-        (deckId, seedStr, enterPlaying) => {
-          let run = createPrismRun({ seed: seedStr, deckId, startedAt: 1_700_000_000_000 });
-          if (enterPlaying) {
-            run = selectBlind(run);
-            const sets = findAllSetsOnBoard(run.board);
-            if (sets.length > 0) {
-              for (const idx of sets[0].indices) run = toggleCard(run, idx);
-              run = playSelectedSet(run);
-            }
-          }
-
-          // Direct storage round-trip
-          const writeRes = writePrismRun(run);
-          expect(writeRes.ok).toBe(true);
-          const loaded = loadPrismRun();
-          expect(loaded).toEqual(run);
-
-          // Portable backup code encode -> decode round-trip
-          const meta = createInitialPrismMeta();
-          const code = encodeSaveBackup(meta, run);
-          const decoded = decodeSaveBackup(code);
-          expect(decoded.ok).toBe(true);
-          if (decoded.ok) {
-            expect(decoded.run).toEqual(run);
-            expect(decoded.meta.version).toBe(meta.version);
-          }
-        }
-      ),
-      pbtParams({ numRuns: 20 })
-    );
-
-    // Corrupted backup strings never throw
-    fc.assert(
-      fc.property(fc.string(), garbage => {
-        const res = decodeSaveBackup(garbage);
-        expect(typeof res.ok).toBe('boolean');
-      }),
-      pbtParams({ numRuns: 50 })
-    );
-  });
-
-  it('keeps board deadlock-free & card IDs unique across ALL 8 Spells (including prune/clone) and Glass shatter sequences', () => {
-    const allSpellIds = SPELLS.map(s => s.id);
-    fc.assert(
-      fc.property(
-        fc.array(fc.constantFrom(...allSpellIds), { minLength: 4, maxLength: 10 }),
-        fc.stringMatching(/^[A-Z0-9]{4,8}$/),
-        fc.array(fc.integer({ min: 0, max: 20 }), { minLength: 10, maxLength: 12 }),
-        (spellQueue, seedStr, picks) => {
-          let run = selectBlind(
-            createPrismRun({ seed: seedStr, deckId: 'glass_mirage', startedAt: 1_700_000_000_000 })
-          );
-          for (let i = 0; i < spellQueue.length && run.phase === 'playing'; i++) {
-            const spellId = spellQueue[i];
-            run = {
-              ...run,
-              spells: [{ instanceId: `pbt-sp-${i}`, spellId }],
-              maxSpells: Math.max(run.maxSpells, 1),
-            };
-            const target = run.board[picks[i % picks.length] % run.board.length];
-            run = castSpell(run, 0, target.id);
-            assertPrismRunInvariants(run, `spell:${spellId}#${i}`);
-
-            // Also play a valid Set occasionally to trigger Glass shatter + refill under pruned/cloned decks
-            if (i % 2 === 1 && run.phase === 'playing') {
-              const sets = findAllSetsOnBoard(run.board);
-              expect(sets.length).toBeGreaterThan(0);
-              for (const idx of sets[0].indices) run = toggleCard(run, idx);
-              run = playSelectedSet(run);
-              assertPrismRunInvariants(run, `post-spell-play#${i}`);
-            }
-          }
-        }
-      ),
-      pbtParams({ numRuns: 24 })
-    );
-  });
-});
-
-// ═════════════════════════════════════════════════════════════════════════════
-// 4. CO-OP PROTOCOL, SHARED-BOSS COMBAT, CAGE/REVIVE & SUMMIT HELPERS PBT
+// 3. CO-OP PROTOCOL, SHARED-BOSS COMBAT, CAGE/REVIVE & SUMMIT HELPERS PBT
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('PBT 2.0 — Co-Op Protocol, Shared-Boss Combat, Quick-Gift & Cage/Revive Laws', () => {
@@ -2328,7 +1755,7 @@ describe('PBT 2.0 — Co-Op Protocol, Shared-Boss Combat, Quick-Gift & Cage/Revi
     );
   });
 
-  it('enforces Co-Op Summit helpers (voting consensus, ready barrier, shop/campfire gifting & Glass Cannon 1-HP lock)', () => {
+  it('enforces Co-Op Summit helpers (voting consensus, ready barrier, shop/campfire gifting & max-hearts clamping)', () => {
     fc.assert(
       fc.property(
         arbFighterName,
@@ -2366,8 +1793,7 @@ describe('PBT 2.0 — Co-Op Protocol, Shared-Boss Combat, Quick-Gift & Cage/Revi
           expect(barrier.allReady).toBe(readies.every(Boolean));
           expect(barrier.readyCount).toBe(readies.filter(Boolean).length);
 
-          // Shop/Campfire gifting & Glass Cannon 1-HP lock preservation
-          const glassNode = skillTreeOf(fighter).find(n => isGlassCannonNode(n))!;
+          // Shop/Campfire gifting & heart/weapon bounds
           const run = createSpireRun(fighter, 0, seed);
           const richShopRun: SpireRun = {
             ...run,
@@ -2394,31 +1820,31 @@ describe('PBT 2.0 — Co-Op Protocol, Shared-Boss Combat, Quick-Gift & Cage/Revi
           expect(weaponGift).not.toBeNull();
           expect(weaponGift!.run.shop!.weapons[0].sold).toBe(true);
 
-          // Receiving heal gift on Glass Cannon climber NEVER exceeds 1 HP
-          const glassAlly = clampSpireRunHearts({ ...run, skillNodes: [glassNode.id] });
-          const healedGlass = applyCoopReceivedHeal(glassAlly, healAmt);
-          expect(healedGlass.gained).toBe(0);
-          expect(healedGlass.run.maxHearts).toBe(1);
-          expect(healedGlass.run.hearts).toBe(1);
+          // Receiving heal gift NEVER exceeds maxHearts
+          const damagedAlly: SpireRun = { ...run, hearts: Math.max(1, run.maxHearts - 2) };
+          const healedAlly = applyCoopReceivedHeal(damagedAlly, healAmt);
+          expect(healedAlly.run.hearts).toBeLessThanOrEqual(healedAlly.run.maxHearts);
+          expect(healedAlly.gained).toBe(healedAlly.run.hearts - damagedAlly.hearts);
+          assertSpireRunInvariants(healedAlly.run, 'coopReceivedHeal');
 
           // Receiving weapon gift obeys MAX_SUMMIT_WEAPONS belt cap
           const received = applyCoopReceivedWeaponGift(run, 'pinata', 1);
           assertSpireRunInvariants(received.run, 'coopReceivedWeaponGift');
 
-          // Campfire Heal Ally & Duo Forge respect Glass Cannon & weapon level bounds
-          const campGlass: SpireRun = {
-            ...glassAlly,
+          // Campfire Heal Ally & Duo Forge respect HP & weapon level bounds
+          const campHealRun: SpireRun = {
+            ...damagedAlly,
             phase: 'campfire',
-            campfire: { healAmount: 2, skillOptions: [], resolved: false },
+            campfire: { healAmount: 2, resolved: false },
           };
-          const campHealed = applyCoopCampfireHealAlly(campGlass, 'Fox', healAmt);
+          const campHealed = applyCoopCampfireHealAlly(campHealRun, 'Fox', healAmt);
           expect(campHealed).not.toBeNull();
-          assertSpireRunInvariants(campHealed!.run, 'coopCampfireHealAlly:glass');
+          assertSpireRunInvariants(campHealed!.run, 'coopCampfireHealAlly');
 
           const campForge: SpireRun = {
             ...run,
             phase: 'campfire',
-            campfire: { healAmount: 2, skillOptions: [], resolved: false },
+            campfire: { healAmount: 2, resolved: false },
           };
           const duoForged = applyCoopCampfireDuoForge(campForge, run.weapons[0], 'Fox');
           expect(duoForged).not.toBeNull();

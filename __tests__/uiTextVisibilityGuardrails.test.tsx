@@ -10,7 +10,6 @@ import Camp from '@/adventure/components/Camp';
 import DamageSourceExplainer from '@/adventure/components/DamageSourceExplainer';
 import FieldGuide from '@/adventure/components/FieldGuide';
 import { GearChips, gearModifiers, hasGearChips } from '@/adventure/components/GearChips';
-import SkillTree from '@/adventure/components/SkillTree';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { evolutionsForWeapon } from '@/adventure/data/evolutions';
@@ -564,10 +563,6 @@ describe('UI Text Visibility Style-Contract Guardrails', () => {
       [
         'Camp',
         () => <Camp save={save} onChange={() => {}} onClose={() => {}} />,
-      ],
-      [
-        'SkillTree',
-        () => <SkillTree save={save} fighter="Orange Tabby" onChange={() => {}} onBack={() => {}} />,
       ],
       [
         'BountyBoard',

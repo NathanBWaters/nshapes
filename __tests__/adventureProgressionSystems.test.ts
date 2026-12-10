@@ -1,7 +1,7 @@
 /**
- * Adventure progression: save migration, per-fighter star pools, skill trees,
+ * Adventure progression: save migration, star pools & biome gates,
  * boss-unlocked weapon slots (3 -> 4 -> 5 + optional 6th Workshop Charm Belt),
- * per-weapon evolutions, Workshop tuning, rewards, and 200 bounties.
+ * per-weapon evolutions, Workshop tuning, rewards, and bounties.
  */
 import { LEVELS, MAIN_LEVELS, getLevel } from '@/adventure/data/levels';
 import { FIGHTERS } from '@/adventure/data/fighters';
@@ -9,7 +9,6 @@ import { BOUNTIES, BOUNTY_EXCLUSIVE_WEAPON_IDS, isBountyExclusiveWeapon } from '
 import { BIOMES } from '@/adventure/data/biomes';
 import { CAMPAIGN_FEATURES } from '@/adventure/data/features';
 import { WEAPON_EVOLUTIONS, defaultEvolutionForWeapon, evolutionsForWeapon } from '@/adventure/data/evolutions';
-import { CAMPAIGN_STARS, SEALED_AT, SKILL_NODES, TREE_BUDGET, TREE_SLACK, getSkillNode, scaleCosts, skillTreeOf, skillTreeRoots } from '@/adventure/data/skillTrees';
 import { UPGRADES } from '@/adventure/data/upgrades';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory';
 import { ADVENTURE_TUNING } from '@/adventure/data/weaponTuning';
@@ -23,12 +22,9 @@ import {
   SLOT_5_UNLOCK_LEVEL,
   STARTER_EVOLUTION_ID,
   applyLevelResult,
-  availableStars,
   bossUnlockedCharmSlots,
-  buyNode,
   buyUpgrade,
   buyTuning,
-  canBuyNode,
   canBuyUpgrade,
   canTune,
   charmSlots,
@@ -43,14 +39,8 @@ import {
   isBiomeOpen,
   maxStars,
   migrateSave,
-  nodeStatus,
   reconcileUnlocks,
   refundAllCamp,
-  refundBlockers,
-  refundNode,
-  canRefundNode,
-  fighterStarsSpent,
-  refundFighter,
   refundUpgrade,
   refundableCoins,
   toggleCharm,
@@ -64,8 +54,7 @@ import {
   weaponBuilds,
 } from '@/adventure/progress';
 import { loadAdventureSave } from '@/adventure/save';
-import type { AdventureSave, SkillNode } from '@/adventure/types';
-import type { CharacterName } from '@/types';
+import type { AdventureSave } from '@/adventure/types';
 
 const mockKvStore = new Map<string, string>();
 jest.mock('@/utils/storage', () => ({
@@ -85,12 +74,6 @@ const starsOnFirst = (n: number, stars = 3): Record<string, number> =>
   Object.fromEntries(MAIN_LEVELS.slice(0, n).map(l => [l.id, stars]));
 
 const ALL_MAIN_STARS = starsOnFirst(MAIN_LEVELS.length);
-
-/** Nodes that hang straight off one of the fighter's passives. */
-const rootAdjacent = (fighter: CharacterName): SkillNode[] => skillTreeOf(fighter).filter(n => n.roots.length > 0);
-
-/** Tabby node by its key (`0-1`, `x-1`, `cap-1`...). */
-const tabby = (key: string): SkillNode => getSkillNode(`tabby-${key}`)!;
 
 /** A save that has earned exactly `total` stars. */
 const withStars = (save: AdventureSave, total: number): AdventureSave => {
@@ -174,13 +157,11 @@ describe('Save migration from the v1 shape', () => {
       weaponUpgrades: { [CAMPAIGN_WEAPONS[0]]: 2 },
     };
     delete stored.charms;
-    delete stored.skillNodes;
     mockKvStore.set('adventure_v2_save', JSON.stringify(stored));
     const loaded = loadAdventureSave();
     expect(loaded.coins).toBe(100 + REFUND + 80 + 180 + 800);
     expect(loaded.charms).toEqual([CAMPAIGN_WEAPONS[1]]);
     expect(loaded.upgrades.tarot_deck).toBeUndefined();
-    expect(loaded.skillNodes).toEqual({});
     expect(loaded.weaponUpgrades).toEqual({});
     const written = JSON.parse(mockKvStore.get('adventure_v2_save')!);
     expect(written.fighterLevels).toEqual({});
@@ -192,234 +173,13 @@ describe('Save migration from the v1 shape', () => {
   });
 });
 
-describe('Star pools', () => {
-  it('every fighter spends from all stars earned: one fighter buying costs the others nothing', () => {
-    const fighter: CharacterName = 'Orange Tabby';
-    const other: CharacterName = 'Sly Fox';
-    const [n1, n2] = rootAdjacent(fighter);
-    let save: AdventureSave = { ...withStars(createNewSave(), 30), unlockedFighters: [fighter, other] };
+describe('Stars & biome gates', () => {
+  it('counts earned stars accurately and opens biomes at their star gates', () => {
+    const save = withStars(createNewSave(), 30);
     expect(totalStarsEarned(save)).toBe(30);
-    expect(availableStars(save, fighter)).toBe(30);
-
-    save = buyNode(buyNode(save, n1.id), n2.id);
-    expect(fighterStarsSpent(save, fighter)).toBe(n1.cost + n2.cost);
-    expect(availableStars(save, fighter)).toBe(30 - n1.cost - n2.cost);
-    expect(availableStars(save, other)).toBe(30);
-    const fox = rootAdjacent(other)[0];
-    save = buyNode(save, fox.id);
-    expect(availableStars(save, other)).toBe(30 - fox.cost);
-    expect(availableStars(save, fighter)).toBe(30 - n1.cost - n2.cost);
-    expect(totalStarsEarned(save)).toBe(30);
-
+    expect(maxStars()).toBe(LEVELS.length * 3);
     for (const b of BIOMES.filter(x => x.starGate <= 30)) expect(isBiomeOpen(save, b.id)).toBe(true);
-  });
-});
-
-describe('Skill trees', () => {
-  const SLUGS: Record<CharacterName, string> = {
-    'Orange Tabby': 'tabby',
-    'Sly Fox': 'fox',
-    Panda: 'panda',
-    'Emperor Penguin': 'penguin',
-    Corgi: 'corgi',
-    Axolotl: 'axolotl',
-    'Cairn Turtle': 'turtle',
-    'Ember Tiger': 'drake',
-    'Plump Pig': 'frog',
-    'Bandit Raccoon': 'raccoon',
-    'Crafty Platypus': 'octopus',
-    'Chill Capybara': 'jellyfish',
-    'Sleepy Sloth': 'viper',
-    'March Hare': 'hare',
-    Monkey: 'monkey',
-  };
-
-  it('every fighter has a connected web: symmetric links, unique cells, reachable from the passives, with loops', () => {
-    expect(new Set(SKILL_NODES.map(n => n.id)).size).toBe(SKILL_NODES.length);
-    for (const f of FIGHTERS) {
-      const nodes = skillTreeOf(f.name);
-      const ids = new Set(nodes.map(n => n.id));
-      expect(nodes.length).toBeGreaterThanOrEqual(25);
-      expect(nodes.length).toBeLessThanOrEqual(29);
-
-      if (f.passives.length === 2) {
-        // Legacy 6 dual-root fighters keep their original `0-1..1-10` keys for save stability
-        for (const b of [0, 1]) for (let d = 1; d <= 10; d++) expect(ids.has(`${SLUGS[f.name]}-${b}-${d}`)).toBe(true);
-      } else {
-        // 8 single-root 6-branch radial fighters: 6×3 spoke nodes + 5 crossroads + 1 sealed capstone + 3 exclusive late-tree passives + 1 additive 1-HP Glass Cannon keystone = 28 nodes
-        expect(nodes).toHaveLength(28);
-        for (let b = 1; b <= 6; b++) {
-          for (let tier = 1; tier <= 3; tier++) expect(ids.has(`${SLUGS[f.name]}-b${b}-${tier}`)).toBe(true);
-          expect(getSkillNode(`${SLUGS[f.name]}-b${b}-1`)?.roots).toEqual(f.passives);
-        }
-        for (let x = 1; x <= 5; x++) expect(ids.has(`${SLUGS[f.name]}-x-${x}`)).toBe(true);
-        expect(ids.has(`${SLUGS[f.name]}-cap-1`)).toBe(true);
-      }
-      for (const idx of [1, 2, 3]) expect(ids.has(`${SLUGS[f.name]}-scale-${idx}`)).toBe(true);
-      expect(ids.has(`${SLUGS[f.name]}-glass-1`)).toBe(true);
-
-      const roots = skillTreeRoots(f.name);
-      expect(roots.map(r => r.passive)).toEqual(f.passives);
-      const cells = [...nodes.map(n => n.pos), ...roots.map(r => r.pos)].map(p => `${p.col},${p.row}`);
-      expect(new Set(cells).size).toBe(cells.length);
-      for (const n of nodes) {
-        expect(n.pos.col).toBeGreaterThanOrEqual(0);
-        expect(n.pos.col).toBeLessThanOrEqual(6);
-      }
-
-      let edges = 0;
-      for (const n of nodes) {
-        for (const other of n.links) {
-          expect(other).not.toBe(n.id);
-          expect(ids.has(other)).toBe(true);
-          expect(getSkillNode(other)!.links).toContain(n.id);
-          edges++;
-        }
-        for (const p of n.roots) expect(f.passives).toContain(p);
-      }
-      edges /= 2;
-
-      for (const p of f.passives) expect(nodes.some(n => n.roots.includes(p))).toBe(true);
-      const seen = new Set(nodes.filter(n => n.roots.length > 0).map(n => n.id));
-      const queue = [...seen];
-      while (queue.length) for (const next of getSkillNode(queue.shift()!)!.links) if (!seen.has(next)) { seen.add(next); queue.push(next); }
-      expect(seen.size).toBe(nodes.length);
-
-      const rootLinks = nodes.reduce((sum, n) => sum + n.roots.length, 0);
-      expect(edges + rootLinks).toBeGreaterThan(nodes.length + 2);
-    }
-  });
-
-  it('costs follow the role: cheap next to the passives, tips cost the most, one sealed capstone', () => {
-    for (const f of FIGHTERS) {
-      const nodes = skillTreeOf(f.name);
-      const cheapest = Math.min(...nodes.map(n => n.cost));
-      for (const p of f.passives) expect(nodes.some(n => n.roots.includes(p) && n.cost === cheapest)).toBe(true);
-      expect(Math.max(...nodes.map(n => n.cost))).toBeGreaterThanOrEqual(cheapest * 5);
-      const sealed = nodes.filter(n => n.requires);
-      expect(sealed).toHaveLength(1);
-      expect(sealed[0].requires).toEqual({ starsEarned: SEALED_AT });
-      expect(BIOMES.some(b => b.starGate === SEALED_AT)).toBe(true);
-    }
-  });
-
-  it('node text is short and true in any buying order (no "was X" claims)', () => {
-    for (const n of SKILL_NODES) {
-      expect(n.text.length).toBeLessThanOrEqual(n.scalingPassiveId ? 155 : 90);
-      expect(n.text).not.toMatch(/\(was /);
-      expect(n.rules?.length || n.modifiers || n.scalingPassiveId).toBeTruthy();
-    }
-  });
-
-  it('buys by adjacency: a node opens once anything it links to (or its passive) is owned', () => {
-    let save = withStars(createNewSave(), 30);
-    expect(tabby('0-1').roots).toEqual(['nine_lives']);
-    expect(nodeStatus(save, tabby('0-1').id)).toBe('buyable');
-    expect(nodeStatus(save, tabby('1-2').id)).toBe('needsLink');
-    expect(canBuyNode(save, tabby('1-2').id)).toBe(false);
-    expect(buyNode(save, tabby('1-2').id)).toBe(save);
-
-    save = buyNode(save, tabby('0-1').id);
-    expect(nodeStatus(save, tabby('0-1').id)).toBe('owned');
-    expect(buyNode(save, tabby('0-1').id)).toBe(save);
-    expect(nodeStatus(save, tabby('1-2').id)).toBe('buyable');
-    expect(nodeStatus(save, tabby('0-5').id)).toBe('buyable');
-    expect(nodeStatus(save, tabby('1-1').id)).toBe('buyable');
-  });
-
-  it('branches rejoin: the crossroads opens from either passive', () => {
-    const base = withStars(createNewSave(), 40);
-    const x = tabby('x-1');
-    expect(nodeStatus(base, x.id)).toBe('needsLink');
-
-    let left = buyNode(buyNode(base, tabby('0-2').id), tabby('1-3').id);
-    expect(nodeStatus(left, x.id)).toBe('buyable');
-    left = buyNode(left, x.id);
-    expect(left.skillNodes['Orange Tabby']).toContain(x.id);
-
-    const right = buyNode(buyNode(base, tabby('1-4').id), tabby('0-6').id);
-    expect(right.skillNodes['Orange Tabby']).toEqual([tabby('1-4').id, tabby('0-6').id]);
-    expect(nodeStatus(right, x.id)).toBe('buyable');
-  });
-
-  it('not enough stars, sealed capstones and locked fighters', () => {
-    let save = withStars(createNewSave(), tabby('0-1').cost + tabby('1-2').cost);
-    save = buyNode(save, tabby('0-1').id);
-    save = buyNode(save, tabby('1-2').id);
-    expect(availableStars(save, 'Orange Tabby')).toBe(0);
-    expect(nodeStatus(save, tabby('0-3').id)).toBe('needsStars');
-
-    const cap = tabby('cap-1');
-    expect(cap.requires?.starsEarned).toBe(SEALED_AT);
-    const path = { 'Orange Tabby': [tabby('0-2').id, tabby('1-5').id, tabby('1-6').id] };
-    const early = { ...withStars(createNewSave(), SEALED_AT - 1), skillNodes: path };
-    expect(nodeStatus(early, cap.id)).toBe('sealed');
-    expect(buyNode(early, cap.id)).toBe(early);
-    const late = { ...withStars(createNewSave(), SEALED_AT + 40), skillNodes: path };
-    expect(nodeStatus(late, cap.id)).toBe('buyable');
-    expect(buyNode(late, cap.id).skillNodes['Orange Tabby']).toContain(cap.id);
-
-    const locked = FIGHTERS.find(f => !createNewSave().unlockedFighters.includes(f.name))!;
-    expect(nodeStatus(withStars(createNewSave(), 20), rootAdjacent(locked.name)[0].id)).toBe('fighterLocked');
-  });
-
-  it('refunds one node when nothing hangs off it, or the whole fighter, for free', () => {
-    const fighter: CharacterName = 'Orange Tabby';
-    let save = withStars(createNewSave(), 90);
-    for (const key of ['0-1', '0-5', '1-2', '0-3']) save = buyNode(save, tabby(key).id);
-    const spent = ['0-1', '0-5', '1-2', '0-3'].reduce((sum, k) => sum + tabby(k).cost, 0);
-    expect(fighterStarsSpent(save, fighter)).toBe(spent);
-
-    expect(refundBlockers(save, tabby('0-1').id).map(n => n.id)).toEqual([tabby('0-5').id]);
-    expect(canRefundNode(save, tabby('0-1').id)).toBe(false);
-    expect(refundNode(save, tabby('0-1').id)).toBe(save);
-
-    expect(canRefundNode(save, tabby('1-2').id)).toBe(true);
-    save = refundNode(save, tabby('0-5').id);
-    expect(availableStars(save, fighter)).toBe(90 - spent + tabby('0-5').cost);
-    save = refundNode(save, tabby('0-1').id);
-    expect(save.skillNodes[fighter]).toEqual([tabby('1-2').id, tabby('0-3').id]);
-    expect(refundNode(save, tabby('0-1').id)).toBe(save);
-
-    const afterFighter = refundFighter(save, fighter);
-    expect(afterFighter.skillNodes[fighter]).toBeUndefined();
-    expect(availableStars(afterFighter, fighter)).toBe(90);
-  });
-
-  it('reconcileUnlocks keeps only nodes still connected to a passive, and hands everything back if the trees cost more than earned', () => {
-    const fighter: CharacterName = 'Orange Tabby';
-    const broken: AdventureSave = {
-      ...withStars(createNewSave(), 30),
-      skillNodes: { [fighter]: [tabby('0-1').id, tabby('0-9').id, 'fox-0-1', 'no-such-node'] },
-    };
-    expect(reconcileUnlocks(broken).skillNodes).toEqual({ [fighter]: [tabby('0-1').id] });
-
-    const fox = rootAdjacent('Sly Fox')[0];
-    const overspent: AdventureSave = {
-      ...withStars(createNewSave(), fox.cost),
-      unlockedFighters: [fighter, 'Sly Fox'],
-      skillNodes: { [fighter]: [tabby('0-1').id, tabby('1-2').id, tabby('0-3').id], 'Sly Fox': [fox.id] },
-    };
-    expect(reconcileUnlocks(overspent).skillNodes).toEqual({ 'Sly Fox': [fox.id] });
-    // Locked fighters cannot retain active skill nodes on reconciliation
-    expect(reconcileUnlocks({ ...overspent, unlockedFighters: [fighter] }).skillNodes).toEqual({});
-  });
-
-  it('a full tree costs the campaign\'s stars minus a little slack, and stays tied to the level list', () => {
-    expect(CAMPAIGN_STARS).toBe(LEVELS.length * 3);
-    expect(maxStars()).toBe(CAMPAIGN_STARS);
-    expect(TREE_BUDGET).toBe(CAMPAIGN_STARS - TREE_SLACK);
-    expect(TREE_SLACK).toBeGreaterThanOrEqual(0);
-    for (const f of FIGHTERS) {
-      const nodes = skillTreeOf(f.name);
-      expect(nodes.reduce((sum, n) => sum + n.cost, 0)).toBe(TREE_BUDGET);
-      for (const n of nodes) expect(n.cost).toBeGreaterThanOrEqual(1);
-      expect(SEALED_AT).toBeLessThan(TREE_BUDGET);
-    }
-    const weights = [1, 1, 2, 3, 5, 6];
-    expect(scaleCosts(weights, 160).reduce((a, b) => a + b, 0)).toBe(160);
-    expect(scaleCosts(weights, 200).reduce((a, b) => a + b, 0)).toBe(200);
-    expect(scaleCosts(weights, 200)[5]).toBeGreaterThan(scaleCosts(weights, 160)[5]);
+    for (const b of BIOMES.filter(x => x.starGate > 30)) expect(isBiomeOpen(save, b.id)).toBe(false);
   });
 });
 
@@ -710,14 +470,13 @@ describe('Rewards & unlocks', () => {
     expect(getLockReason(withoutFox, foxTrial)).toEqual(expect.objectContaining({ kind: 'branch', parentId: foxTrial.branchOf! }));
   });
 
-  it('createMaxedSave unlocks everything (60 weapons, 180 evos, 188 bounties), maxes the Workshop and leaves every star unspent', () => {
+  it('createMaxedSave unlocks everything (60 weapons, 180 evos, all bounties), maxes the Workshop and earns all campaign stars', () => {
     const maxed = createMaxedSave();
     expect(maxed.unlockedFighters).toHaveLength(FIGHTERS.length);
     expect(maxed.armory).toHaveLength(60);
     expect(maxed.unlockedWeaponEvolutions).toHaveLength(WEAPON_EVOLUTIONS.length);
     expect(maxed.completedBounties).toHaveLength(BOUNTIES.length);
-    expect(maxed.skillNodes).toEqual({});
-    for (const f of FIGHTERS) expect(availableStars(maxed, f.name)).toBe(LEVELS.length * 3);
+    expect(totalStarsEarned(maxed)).toBe(LEVELS.length * 3);
     expect(charmSlots(maxed)).toBe(MAX_CHARM_SLOTS);
     expect(equippedCharms(maxed)).toHaveLength(Math.min(MAX_CHARM_SLOTS, maxed.armory.length));
     for (const u of UPGRADES) expect(upgradeTier(maxed, u.id)).toBe(u.costs.length);

@@ -10,13 +10,10 @@ import { storage } from '@/utils/storage';
 import {
   migrateCharacterName,
   migrateFighterNumberRecord,
-  migrateSkillNodeIdList,
 } from '@/utils/fighterMigration';
 import { mergeDiscoveredEvolutions } from '@/adventure/save';
 import { diffUtcDays, isValidDateKey } from '@/adventure/dailySeed';
-import { exclusiveConflictFor } from '@/adventure/data/skillTrees';
 import { MAX_ASCENSION } from './data/ascensions';
-import { clampSpireRunHearts } from './engine/runState';
 import { computeSpireRating } from './engine/share';
 import type { SpireMeta, SpireRun } from './types';
 
@@ -209,26 +206,37 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
         const {
           arcanaOptions: _legacyArcanaOptions,
           arcanaClaimed: _legacyArcanaClaimed,
+          skillOptions: _legacySkillOptions,
+          skillClaimed: _legacySkillClaimed,
+          passiveOptions: _legacyPassiveOptions,
+          passiveClaimed: _legacyPassiveClaimed,
           ...rewardRest
-        } = parsed.reward as typeof parsed.reward & { arcanaOptions?: unknown; arcanaClaimed?: unknown };
+        } = parsed.reward as typeof parsed.reward & {
+          arcanaOptions?: unknown;
+          arcanaClaimed?: unknown;
+          skillOptions?: unknown;
+          skillClaimed?: unknown;
+          passiveOptions?: unknown;
+          passiveClaimed?: unknown;
+        };
         void _legacyArcanaOptions;
         void _legacyArcanaClaimed;
-        return {
-          ...rewardRest,
-          skillOptions: migrateSkillNodeIdList(
-            Array.isArray(rewardRest.skillOptions) ? rewardRest.skillOptions : undefined
-          ),
-        };
+        void _legacySkillOptions;
+        void _legacySkillClaimed;
+        void _legacyPassiveOptions;
+        void _legacyPassiveClaimed;
+        return rewardRest;
       })()
     : null;
 
   const campfire = isRecord(parsed.campfire)
-    ? {
-        ...parsed.campfire,
-        skillOptions: migrateSkillNodeIdList(
-          Array.isArray(parsed.campfire.skillOptions) ? parsed.campfire.skillOptions : undefined
-        ),
-      }
+    ? (() => {
+        const { skillOptions: _legacyCampfireSkills, ...campfireRest } = parsed.campfire as typeof parsed.campfire & {
+          skillOptions?: unknown;
+        };
+        void _legacyCampfireSkills;
+        return campfireRest;
+      })()
     : null;
 
   const treasure = isRecord(parsed.treasure)
@@ -246,25 +254,33 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
         const {
           offeredArcana: _legacyOfferedArcana,
           pendingArcanaOffer: _legacyPendingArcanaOffer,
+          pendingSkillOptions: _legacyPendingSkillOptions,
           ...eventRest
-        } = parsed.event as typeof parsed.event & { offeredArcana?: unknown; pendingArcanaOffer?: unknown };
+        } = parsed.event as typeof parsed.event & {
+          offeredArcana?: unknown;
+          pendingArcanaOffer?: unknown;
+          pendingSkillOptions?: unknown;
+        };
         void _legacyOfferedArcana;
         void _legacyPendingArcanaOffer;
-        return {
-          ...eventRest,
-          ...(eventRest.pendingSkillOptions !== undefined
-            ? {
-                pendingSkillOptions: migrateSkillNodeIdList(
-                  Array.isArray(eventRest.pendingSkillOptions) ? eventRest.pendingSkillOptions : undefined
-                ),
-              }
-            : {}),
-        };
+        void _legacyPendingSkillOptions;
+        return eventRest;
       })()
     : null;
 
-  const { arcana: _legacyRunArcana, ...parsedRest } = parsed as Partial<SpireRun> & { arcana?: unknown };
+  const {
+    arcana: _legacyRunArcana,
+    skillNodes: _legacyRunSkillNodes,
+    scalingPassive: _legacyRunScalingPassive,
+    ...parsedRest
+  } = parsed as Partial<SpireRun> & {
+    arcana?: unknown;
+    skillNodes?: unknown;
+    scalingPassive?: unknown;
+  };
   void _legacyRunArcana;
+  void _legacyRunSkillNodes;
+  void _legacyRunScalingPassive;
   const seenEvents = Array.isArray(parsed.seenEvents) ? parsed.seenEvents : [];
   const seenEnemies = Array.isArray(parsed.seenEnemies) ? parsed.seenEnemies : [];
   const hydratedStats = isRecord(parsed.stats)
@@ -275,29 +291,6 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
           : [],
       }
     : undefined;
-  const rawSkillNodes = migrateSkillNodeIdList(parsed.skillNodes);
-  const skillNodes: string[] = [];
-  for (const id of rawSkillNodes) {
-    if (!skillNodes.includes(id) && !exclusiveConflictFor(skillNodes, id)) {
-      skillNodes.push(id);
-    }
-  }
-  const filterDraftableSkills = (ids: string[]): string[] =>
-    ids.filter(id => !skillNodes.includes(id) && !exclusiveConflictFor(skillNodes, id));
-  const sanitizedReward = reward
-    ? { ...reward, skillOptions: filterDraftableSkills(reward.skillOptions) }
-    : null;
-  const sanitizedCampfire = campfire
-    ? { ...campfire, skillOptions: filterDraftableSkills(campfire.skillOptions) }
-    : null;
-  const sanitizedEvent = event
-    ? {
-        ...event,
-        ...(event.pendingSkillOptions !== undefined
-          ? { pendingSkillOptions: filterDraftableSkills(event.pendingSkillOptions) }
-          : {}),
-      }
-    : null;
   const pendingChoices = isRecord(parsed.pendingChoices)
     ? {
         offered: Array.isArray(parsed.pendingChoices.offered)
@@ -320,15 +313,14 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
     ...(parsedRest as SpireRun),
     ...(hydratedStats ? { stats: hydratedStats } : {}),
     fighter: migrateCharacterName(parsed.fighter),
-    skillNodes,
     upgrades,
     shop,
     lockedShop,
     pendingChoices,
-    reward: sanitizedReward,
-    campfire: sanitizedCampfire,
+    reward,
+    campfire,
     treasure,
-    event: sanitizedEvent,
+    event,
     seenEvents,
     seenEnemies,
   };
@@ -340,8 +332,7 @@ export const hydrateSpireRun = (rawParsed: unknown): SpireRun | null => {
     (run.phase === 'campfire' && !run.campfire) ||
     (run.phase === 'event' && !run.event) ||
     (run.phase === 'treasure' && !run.treasure);
-  const clampedRun = clampSpireRunHearts(run);
-  return needsFallbackToMap ? { ...clampedRun, phase: 'map' } : clampedRun;
+  return needsFallbackToMap ? { ...run, phase: 'map' } : run;
 };
 
 export const loadSpireRun = (): SpireRun | null => {

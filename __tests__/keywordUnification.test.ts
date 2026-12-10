@@ -189,7 +189,6 @@ const startEvoFight = (
   equippedEvolutions: Record<string, string> = {},
   opts?: {
     fighter?: 'Orange Tabby' | 'Sly Fox' | 'Panda' | 'Emperor Penguin' | 'Corgi' | 'Axolotl';
-    skillNodes?: Record<string, string[]>;
     rules?: Partial<LevelRules>;
     foes?: FoeDef[];
     features?: FeatureFlag[];
@@ -205,7 +204,6 @@ const startEvoFight = (
       stars: { '1-10': 3, '2-10': 3, '3-10': 3 },
       unlockedWeaponEvolutions: Object.values(equippedEvolutions),
       equippedEvolutions,
-      skillNodes: opts?.skillNodes ?? {},
     },
     level: testLevel({
       foes: opts?.foes ?? [{ name: 'Unification Dummy', hp: 5000 }],
@@ -567,7 +565,7 @@ describe('2. Unified Echo Sets (live/headless parity, triggers, attribution & an
     expect(echoSlots.every(slot => headless.board[slot].color === 'red')).toBe(true);
   });
 
-  it('Axolotl Big Scoop, Panda Jackpot, Feeding Frenzy, Temporal Rift, Chain Reaction & Echo Stone ALL trigger full Echo parity + Cascade Core + Echo Banking', () => {
+  it('Axolotl Big Scoop, Temporal Rift, Chain Reaction & Echo Stone ALL trigger full Echo parity + Cascade Core + Echo Banking', () => {
     const probeRelic = () =>
       relic(
         [
@@ -624,32 +622,7 @@ describe('2. Unified Echo Sets (live/headless parity, triggers, attribution & an
     expect(afterBank.fightMetrics.echoes).toBe(0);
     expect(afterBank.events.some(e => e.text === 'ProbeEchoWeapon!')).toBe(false);
 
-    // 2c. Panda Jackpot (`panda-1-10`: releasing Grudge triggers Echo Set)
-    let sJackpot = startEvoFight([], {}, { fighter: 'Panda', skillNodes: { Panda: ['panda-1-10'] }, seed: 13 });
-    sJackpot = withWeapons(sJackpot, probeRelic());
-    sJackpot = { ...sJackpot, board: cleanBoard(), passive: { ...sJackpot.passive, grudge: 2 } };
-    const afterJackpot = placeAndMatchSet(sJackpot, [sJackpot.board[0], sJackpot.board[1], sJackpot.board[2]], { slots: [0, 1, 2] });
-    expect(afterJackpot.fightMetrics.echoes).toBe(1);
-    expect(afterJackpot.events.some(e => e.text === 'ProbeEchoSet!')).toBe(true);
-    expect(afterJackpot.events.some(e => e.text === 'ProbeEchoWeapon!')).toBe(true);
-    // Damage Story MUST NOT misattribute Panda Jackpot to Axolotl Big Scoop!
-    const jackpotStory = buildDamageStory(afterJackpot);
-    expect(jackpotStory.sources.some(src => src.id === 'passive:big_scoop')).toBe(false);
-
-    // 2d. Axolotl Feeding Frenzy (`axolotl-0-8`: evoStart triggers Echo Set)
-    let sFrenzy = startEvoFight(
-      ['blast-powder'],
-      { 'blast-powder': 'blast-powder:cluster-charge' },
-      { fighter: 'Axolotl', skillNodes: { Axolotl: ['axolotl-0-8'] }, seed: 14 }
-    );
-    sFrenzy = withWeapons(sFrenzy, probeRelic());
-    sFrenzy = { ...sFrenzy, board: cleanBoard() };
-    const afterFrenzy = runReducer(sFrenzy, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
-    expect(afterFrenzy.fightMetrics.echoes).toBe(1);
-    expect(afterFrenzy.events.some(e => e.text === 'ProbeEchoSet!')).toBe(true);
-    expect(afterFrenzy.events.some(e => e.text === 'ProbeEchoWeapon!')).toBe(true);
-
-    // 2e. Chain Reaction (`chainReactionChance: 100`) triggers double-Echo in headless mode!
+    // 2c. Chain Reaction (`chainReactionChance: 100`) triggers double-Echo in headless mode!
     let sChain = startEvoFight(['echo-stone', 'chain-reaction'], {}, { fighter: 'Sly Fox', seed: 15 });
     sChain = withWeapons(sChain, probeRelic());
     sChain = {
@@ -739,9 +712,6 @@ describe('2. Unified Echo Sets (live/headless parity, triggers, attribution & an
       },
       {
         fighter: 'Axolotl',
-        skillNodes: {
-          Axolotl: ['axolotl-0-3', 'axolotl-0-4', 'axolotl-0-8', 'axolotl-0-9', 'axolotl-0-10'],
-        },
         foes: [{ name: 'Mega Boss', hp: 50_000_000 }],
         seed: 99,
       }

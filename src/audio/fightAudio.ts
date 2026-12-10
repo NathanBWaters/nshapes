@@ -382,7 +382,6 @@ export const moodOf = (
   if (run.passive.cairnShatteredCount > 0) addPassive('livingMonument');
   if (run.passive.tidalCounters > 0) addPassive('tidalCounter');
   if (run.surge?.active) addPassive('shadingSurge');
-  if (run.skillNodes.length > 0) addPassive(`skills:${run.skillNodes.length}`);
 
   let activeSynergies = 0;
   if (run.synergy) {

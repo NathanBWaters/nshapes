@@ -339,7 +339,6 @@ describe('a battle record', () => {
       endReason: run.endReason,
       weapons: run.weapons.map(w => w.name),
       passives: ['patience', 'deep_freeze'],
-      skillNodes: run.skillNodes,
       equippedEvolutions: { 'blast-powder': evoId },
       evosTriggered: 1,
       weaponEvosTriggered: { 'blast-powder': 1 },
@@ -432,7 +431,6 @@ describe('a battle record', () => {
       mistakes: 1,
       weapons: ['blast-powder'],
       weaponBuilds: { 'blast-powder': { level: 2, tuning: { explosionChance: 1 } } },
-      skillNodes: [],
       log: [
         {
           t: 0,
@@ -742,20 +740,21 @@ describe('Camp', () => {
     expect(view.getByTestId('camp-tab-bounties')).toBeTruthy();
   });
 
-  it('flags Fighters with unspent-star badge only after skill trees unlock (1-6+ / skill_tree), never right after 1-1..1-3', () => {
+  it('shows rescued friends count on Fighters without an unspent-star badge', () => {
     const earlySave = applyLevelResult(createNewSave(), MAIN_LEVELS[0], 3, 0).save;
     const earlyView = campOf(earlySave);
     expect(earlyView.queryByTestId('camp-badge-fighters')).toBeNull();
     expect(earlyView.queryByTestId('camp-badge-bounties')).toBeNull();
+    expect(earlyView.getByText(/friends rescued/)).toBeTruthy();
     earlyView.unmount();
 
-    const unlockedSave: AdventureSave = {
+    const laterSave: AdventureSave = {
       ...earlySave,
       stars: { ...earlySave.stars, '1-6': 1 },
     };
-    const unlockedView = campOf(unlockedSave);
-    expect(unlockedView.getByTestId('camp-badge-fighters')).toBeTruthy();
-    expect(unlockedView.queryByTestId('camp-badge-bounties')).toBeNull();
+    const laterView = campOf(laterSave);
+    expect(laterView.queryByTestId('camp-badge-fighters')).toBeNull();
+    expect(laterView.queryByTestId('camp-badge-bounties')).toBeNull();
   });
 
   it('lists every battle, newest first, and opens one for the rest of its numbers', () => {

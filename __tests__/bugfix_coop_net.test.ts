@@ -52,7 +52,6 @@ import { FeedbackComposer } from '@/feedback/components/FeedbackComposer';
 import { FeedbackProvider, useItemFeedback } from '@/feedback/FeedbackContext';
 import { FeedbackDeckScreen } from '@/feedback/components/FeedbackDeckScreen';
 import { createNewSave } from '@/adventure/progress';
-import { SKILL_NODES } from '@/adventure/data/skillTrees';
 import type { CharacterName } from '@/types';
 
 const mockStorageMap = new Map<string, string>();
@@ -743,30 +742,26 @@ describe('BUGFIX coop-net: Social client, copyBuild, moderation, protocol & vide
     }
   });
 
-  it('BUG-NET-16: applyCopiedBuild preserves equipped charms & skills when 0 target items can be equipped and deduplicates counts', () => {
-    const tabbyRoot = SKILL_NODES.find(n => n.fighter === 'Orange Tabby' && n.roots.length > 0)!;
-    const tabbySealed = SKILL_NODES.find(
-      n => n.fighter === 'Orange Tabby' && (n.requires?.starsEarned ?? 0) > 0,
-    )!;
+  it('BUG-NET-16: applyCopiedBuild preserves equipped charms when 0 target weapons can be equipped and deduplicates counts', () => {
     const save = {
       ...createNewSave(),
       armory: ['blast-powder'],
       charms: ['blast-powder'],
       unlockedFighters: ['Orange Tabby'] as CharacterName[],
-      skillNodes: { 'Orange Tabby': [tabbyRoot.id] },
-      stars: {}, // 0 stars -> cannot buy sealed skill
+      stars: {},
     };
 
     const res = applyCopiedBuild(save, {
       fighter: 'Orange Tabby',
-      weapons: [{ id: 'chrono-shard', level: 2 }], // unowned!
-      skillNodes: [tabbySealed.id, tabbySealed.id], // duplicate unbuyable skill
+      weapons: [
+        { id: 'chrono-shard', level: 2 },
+        { id: 'chrono-shard', level: 2 }, // duplicate unowned weapon
+      ],
     });
 
-    // Must NOT wipe existing weapon belt or existing fighter skill tree when 0 requested items applied
+    // Must NOT wipe existing weapon belt when 0 requested weapons applied
     expect(res.save.charms).toEqual(['blast-powder']);
-    expect(res.save.skillNodes['Orange Tabby']).toEqual([tabbyRoot.id]);
-    // Duplicate skill counted once: appliedCount + missing.length === totalRequested
+    // Duplicate weapon counted once: appliedCount + missing.length === totalRequested
     expect(res.appliedCount + res.missing.length).toBe(res.totalRequested);
   });
 

@@ -1739,10 +1739,8 @@ const AdventureRun: React.FC<Props> = ({
     () => gearModifiers(run),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
-      run.skillNodes,
       run.weapons,
       run.weaponEvolutions,
-      run.scalingPassive,
       run.growth,
       run.board.length,
       run.blankEvolutionRules,

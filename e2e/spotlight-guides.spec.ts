@@ -92,18 +92,9 @@ test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
     await page.getByTestId('spotlight-skip').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
 
-    // Open Fighters -> Skill Tree -> calm 3-step pause walkthrough
+    // Open Fighters tab cleanly (no Skill Trees)
     await page.getByTestId('camp-tab-fighters').click();
-    await page.getByTestId('camp-open-tree-Orange Tabby').click();
-
-    await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 6000 });
-    await expect(page.getByText('Every Fighter Gets All Your Stars!')).toBeVisible();
-    await page.getByTestId('spotlight-next').click();
-    await expect(page.getByText('Branch Out From Your Passives')).toBeVisible();
-    await page.getByTestId('spotlight-next').click();
-    await expect(page.getByText('Tap Any Glowing Skill Circle!')).toBeVisible();
-    await page.getByTestId('spotlight-next').click();
-    await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
+    await expect(page.getByTestId('camp-open-tree-Orange Tabby')).toHaveCount(0);
 
     assertNoErrors();
   });

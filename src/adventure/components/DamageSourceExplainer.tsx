@@ -26,7 +26,7 @@ import { BASE_RULES, SURGE_RULES } from '../data/rules';
 import { SYNERGY_ATTR_META } from '../data/synergy';
 import { UPGRADES } from '../data/upgrades';
 import type { DamageSourceKind } from '../engine/damageStory';
-import { EVOLUTION_CHASSIS, getScalingPassive, getSkillNode } from '../engine/sources';
+import { EVOLUTION_CHASSIS } from '../engine/sources';
 import type { PassiveId, SynergyAttrId } from '../types';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { INK, TONE } from './ui';
@@ -209,48 +209,16 @@ export const resolveDamageSourceCopy = (opts: {
     };
   }
 
-  // 4. Skill Tree Node (`node:<id>`)
+  // 4. Legacy replay Skill Node (`node:<id>`)
   if (prefix === 'node') {
-    const node = getSkillNode(rawId);
-    const details: DamageSourceDetailRow[] = [];
-    if (node) {
-      details.push({
-        icon: 'lorc/tree-branch',
-        title: 'Skill tree',
-        color: CATEGORY_COLORS.skill,
-        text: `${node.fighter} skill node (${node.cost}★). Always active once learned.`,
-      });
-      if (node.roots.length > 0) {
-        const rootNames = node.roots
-          .map(pid => PASSIVES[pid]?.name)
-          .filter(Boolean)
-          .join(' & ');
-        if (rootNames) {
-          details.push({
-            icon: 'lorc/spark-spirit',
-            title: 'Grows from',
-            color: CATEGORY_COLORS.passive,
-            text: `Branches directly off ${rootNames}.`,
-          });
-        }
-      }
-      if (node.requires?.starsEarned) {
-        details.push({
-          icon: 'lorc/flat-star',
-          title: 'Big Upgrade',
-          color: '#B45309',
-          text: `Special upgrade unlocked once you earn ${node.requires.starsEarned} campaign stars.`,
-        });
-      }
-    }
     return {
-      title: node?.name ?? name ?? rawId,
-      icon: (node?.icon as IconName | undefined) ?? icon ?? 'lorc/spark-spirit',
-      categoryLabel: 'SKILL NODE',
+      title: name ?? rawId,
+      icon: icon ?? 'lorc/spark-spirit',
+      categoryLabel: 'SKILL',
       categoryColor: CATEGORY_COLORS.skill,
-      subtitle: subtitle ?? (node ? `${node.fighter} · Skill Tree` : 'Skill Tree'),
-      what: node?.text ?? description ?? 'A passive skill node unlocked on your fighter skill tree.',
-      details,
+      subtitle: subtitle ?? 'Fighter Skill',
+      what: description ?? 'Legacy fighter skill from a previous fight replay.',
+      details: [],
     };
   }
 
@@ -268,12 +236,6 @@ export const resolveDamageSourceCopy = (opts: {
         text: owner.blurb,
       });
     }
-    details.push({
-      icon: 'lorc/tree-branch',
-      title: 'How to grow it',
-      color: CATEGORY_COLORS.skill,
-      text: "Always on from the first second of every battle. Strengthen it through nodes on this fighter's Skill Tree.",
-    });
     return {
       title: passive?.name ?? name ?? rawId,
       icon: (passive?.icon as IconName | undefined) ?? icon ?? 'lorc/spark-spirit',
@@ -285,42 +247,16 @@ export const resolveDamageSourceCopy = (opts: {
     };
   }
 
-  // 5b. Late-Game Exclusive Scaling Passive (`scaling_passive:<id>`)
+  // 5b. Legacy replay Scaling Passive (`scaling_passive:<id>`)
   if (prefix === 'scaling_passive') {
-    const sp = getScalingPassive(rawId);
-    const owner = sp ? FIGHTERS.find(f => f.name === sp.fighter) : undefined;
-    const details: DamageSourceDetailRow[] = [];
-    if (owner) {
-      details.push({
-        icon: owner.icon,
-        title: owner.name,
-        color: sp?.accent ?? CATEGORY_COLORS.passive,
-        text: owner.blurb,
-      });
-    }
-    if (sp && sp.synergyTags.length > 0) {
-      const tagLabels = sp.synergyTags.map(t => SYNERGY_ATTR_META[t]?.label ?? t).join(' · ');
-      details.push({
-        icon: 'delapouite/sparkles',
-        title: 'Synergy tags',
-        color: CATEGORY_COLORS.synergy,
-        text: tagLabels,
-      });
-    }
-    details.push({
-      icon: 'lorc/tree-branch',
-      title: 'How to equip',
-      color: CATEGORY_COLORS.skill,
-      text: 'Exclusive late-game fighter passive unlocked off the sealed capstone on this fighter’s Skill Tree (or drafted after Act 2 in Starfall Summit).',
-    });
     return {
-      title: sp?.name ?? name ?? rawId,
-      icon: (sp?.icon as IconName | undefined) ?? icon ?? 'lorc/spark-spirit',
+      title: name ?? rawId,
+      icon: icon ?? 'lorc/spark-spirit',
       categoryLabel: 'PASSIVE',
-      categoryColor: sp?.accent ?? CATEGORY_COLORS.passive,
-      subtitle: subtitle ?? (sp ? `${sp.fighter} · Exclusive Passive` : 'Exclusive Passive'),
-      what: sp?.tagline ?? description ?? 'Exclusive late-game passive that scales throughout the battle.',
-      details,
+      categoryColor: CATEGORY_COLORS.passive,
+      subtitle: subtitle ?? 'Fighter Passive',
+      what: description ?? 'Legacy fighter passive from a previous fight replay.',
+      details: [],
     };
   }
 

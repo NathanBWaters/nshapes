@@ -11,8 +11,7 @@ import { simulateRun, type BotProfile } from '@/adventure/engine/bot';
 import { createRng } from '@/adventure/engine/rng';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
 import { weaponRole, type WeaponRole } from '@/adventure/data/weaponRoles';
-import { getScalingPassive } from '@/adventure/data/passives';
-import { beltSynergyOverlap, weaponSynergyAttrs } from '@/adventure/data/synergy';
+import { beltSynergyOverlap } from '@/adventure/data/synergy';
 import { FINAL_SUMMIT_ACT } from '../data/encounters';
 import { getSpireEvent } from '../data/events';
 import { reachableNodeIds } from './mapGen';
@@ -26,12 +25,9 @@ import {
 } from './bridge';
 import {
   campfireForge,
-  campfireMeditate,
   campfireRest,
   chooseEventOption,
   claimRewardEvolution,
-  claimRewardPassive,
-  claimRewardSkillNode,
   claimRewardWeapon,
   claimTreasure,
   completeSpireBattle,
@@ -39,7 +35,6 @@ import {
   createSpireRun,
   enterEndlessSpire,
   finishSpireRewards,
-  hasSpireOneHpLock,
   isSpireUpgradeMaxed,
   leaveCampfire,
   leaveEvent,
@@ -50,7 +45,6 @@ import {
   reorderSpireWeapon,
   rerollRewardWeapons,
   resolveEventPendingForge,
-  resolveEventPendingSkill,
   resolveEventPendingWeapon,
   REWARD_REROLL_COST,
   selectSpireNode,
@@ -268,8 +262,7 @@ export const simulateSpireClimb = (o: {
       const ids = reachableNodeIds(run.map, run.currentNodeId);
       if (ids.length === 0) break;
       const nodes = ids.map(id => run.map.nodes.find(n => n.id === id)!);
-      const oneHpLocked = hasSpireOneHpLock(run);
-      const lowHp = !oneHpLocked && run.hearts <= Math.ceil(run.maxHearts * 0.5);
+      const lowHp = run.hearts <= Math.ceil(run.maxHearts * 0.5);
       const picked =
         (lowHp ? nodes.find(n => n.kind === 'campfire' || n.kind === 'treasure' || n.kind === 'shop') : null) ??
         (run.coins >= 65 ? nodes.find(n => n.kind === 'shop') : null) ??
@@ -352,33 +345,15 @@ export const simulateSpireClimb = (o: {
           );
         }
       }
-      if (run.reward && !run.reward.skillClaimed && run.reward.skillOptions.length > 0) {
-        run = claimRewardSkillNode(run, run.reward.skillOptions[0]);
-      }
       if (run.reward && !run.reward.evolutionClaimed && (run.reward.evolutionOptions?.length ?? 0) > 0) {
         run = claimRewardEvolution(run, run.reward.evolutionOptions![0]);
-      }
-      if (run.reward && !run.reward.passiveClaimed && (run.reward.passiveOptions?.length ?? 0) > 0) {
-        const beltAttrs = new Set(run.weapons.flatMap(w => weaponSynergyAttrs(w)));
-        let bestId = run.reward.passiveOptions![0];
-        let bestScore = -1;
-        for (const pid of run.reward.passiveOptions!) {
-          const def = getScalingPassive(pid);
-          const overlap = (def?.synergyTags ?? []).filter(t => beltAttrs.has(t)).length;
-          if (overlap > bestScore) {
-            bestScore = overlap;
-            bestId = pid;
-          }
-        }
-        run = claimRewardPassive(run, bestId);
       }
       run = finishSpireRewards(run);
       continue;
     }
 
     if (run.phase === 'shop' && run.shop) {
-      const oneHpLocked = hasSpireOneHpLock(run);
-      if (!oneHpLocked && run.hearts <= Math.ceil(run.maxHearts * 0.65) && run.coins >= run.shop.healCost && !run.shop.healed) {
+      if (run.hearts <= Math.ceil(run.maxHearts * 0.65) && run.coins >= run.shop.healCost && !run.shop.healed) {
         run = shopBuyHeal(run);
       }
 
@@ -386,7 +361,6 @@ export const simulateSpireClimb = (o: {
         let bought = false;
         for (let i = 0; i < (run.shop?.upgrades.length ?? 0); i++) {
           const u = run.shop!.upgrades[i];
-          if (oneHpLocked && u.upgradeId === 'tough_hide') continue;
           if (!u.sold && !isSpireUpgradeMaxed(run, u.upgradeId) && run.coins >= u.price) {
             run = shopBuyUpgrade(run, i);
             bought = true;
@@ -453,11 +427,8 @@ export const simulateSpireClimb = (o: {
 
     if (run.phase === 'campfire' && run.campfire) {
       if (!run.campfire.resolved) {
-        const oneHpLocked = hasSpireOneHpLock(run);
-        if (!oneHpLocked && run.hearts <= Math.ceil(run.maxHearts * 0.65)) {
+        if (run.hearts <= Math.ceil(run.maxHearts * 0.65)) {
           run = campfireRest(run);
-        } else if (run.campfire.skillOptions.length > 0 && run.skillNodes.length < 4) {
-          run = campfireMeditate(run, run.campfire.skillOptions[0]);
         } else {
           const target = bestForgeTarget(run);
           run = target ? optimizeBeltOrder(campfireForge(run, target)) : campfireRest(run);
@@ -492,22 +463,11 @@ export const simulateSpireClimb = (o: {
           if (opt.needsWeapon && !run.weapons.some(id => (run.weaponLevels[id] ?? 1) < MAX_WEAPON_LEVEL)) return false;
           return true;
         });
-        const oneHpLocked = hasSpireOneHpLock(run);
-        const healOptionKeys = new Set([
-          'starfall_shrine:rest',
-          'mirror_pond:drink',
-          'wandering_alchemist:heart',
-          'prism_obelisk:bask',
-        ]);
-        const nonHealViable = oneHpLocked
-          ? viable.filter(o => !healOptionKeys.has(`${ev.id}:${o.id}`))
-          : viable;
-        const pool = nonHealViable.length > 0 ? nonHealViable : viable;
         const preferred =
-          (!oneHpLocked && run.hearts <= 3
-            ? pool.find(o => o.tone === 'safe' || o.tone === 'neutral')
-            : pool.find(o => o.id !== 'wake')) ??
-          pool[0];
+          (run.hearts <= 3
+            ? viable.find(o => o.tone === 'safe' || o.tone === 'neutral')
+            : viable.find(o => o.id !== 'wake')) ??
+          viable[0];
         if (preferred) run = chooseEventOption(run, preferred.id);
       }
       if (run.event?.pendingWeaponOptions?.length) {
@@ -531,9 +491,6 @@ export const simulateSpireClimb = (o: {
             resolveEventPendingWeapon(run, pickIdx, isNewAtCap ? bestDec.replaceWeaponId : undefined)
           );
         }
-      }
-      if (run.event?.pendingSkillOptions?.length) {
-        run = resolveEventPendingSkill(run, run.event.pendingSkillOptions[0]);
       }
       if (run.event?.pendingForge) {
         const target = bestForgeTarget(run);

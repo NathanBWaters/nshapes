@@ -28,7 +28,6 @@ import {
   buildCampaignBossTrialSweepCases,
   buildRedTeamLevel,
   getRedTeamShell,
-  resolveAffordableSkillNodes,
   runRedTeamShell,
   searchRunawayBelt,
   validateRedTeamShell,
@@ -38,7 +37,6 @@ import { FIGHTERS } from '@/adventure/data/fighters';
 import { getLevel } from '@/adventure/data/levels';
 import { resolveParrySpec } from '@/adventure/data/parry';
 import { getCauldronWager } from '@/adventure/data/relief';
-import { levelsBefore } from '@/adventure/engine/botBuilds';
 
 const AUDIT_RUNS = 5;
 const WORLD_2_3_LEVELS = new Set<string>(['2-5C', '2-8B', '2-9P', '2-10', '3-5P', '3-10']);
@@ -56,11 +54,11 @@ describe('Red-Team archetype shells — data integrity & progression', () => {
     for (const shell of ARCHETYPE_SHELLS) {
       expect(validateRedTeamShell(shell)).toEqual([]);
       expect(shell.charms.length).toBeGreaterThanOrEqual(4);
-      expect(shell.skillNodes.length).toBeGreaterThanOrEqual(8);
+      expect(Object.keys(shell.equippedEvolutions).length).toBeGreaterThanOrEqual(4);
     }
   });
 
-  it('includes the exact penguin-prism-battery shell and keeps all shells affordable by 2-9P', () => {
+  it('includes the exact penguin-prism-battery shell', () => {
     const penguin = getRedTeamShell('penguin-prism-battery');
     expect(penguin).toBeDefined();
     expect(penguin!.fighter).toBe('Emperor Penguin');
@@ -71,12 +69,6 @@ describe('Red-Team archetype shells — data integrity & progression', () => {
       'prismatic-ray': 'prismatic-ray:sweep-beam',
       'catalyst-prism': 'catalyst-prism:ignition-catalyst',
     });
-
-    const starsBefore29P = levelsBefore(getLevel('2-9P')).length * 3;
-    for (const shell of ARCHETYPE_SHELLS) {
-      const affordable = resolveAffordableSkillNodes(shell.fighter, shell.skillNodes, starsBefore29P);
-      expect(affordable.length).toBe(shell.skillNodes.length);
-    }
   });
 
   it('applies Starfall Cauldron wager (+2) HP and parry wind-up scaling cleanly via getCauldronWager', () => {

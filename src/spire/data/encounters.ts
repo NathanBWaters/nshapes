@@ -128,10 +128,10 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Bandit Raccoon': {
     fighter: 'Bandit Raccoon',
     starterWeapon: 'grace-conduit',
-    maxHearts: 7,
-    startingCoins: 190,
+    maxHearts: 11,
+    startingCoins: 250,
     startingHints: 2,
-    startingGraces: 2,
+    startingGraces: 4,
     tagline: 'Contraband Grace hustler — fires Grace Conduit lasers and turns near-misses into heist matches.',
   },
   'Crafty Platypus': {
@@ -146,8 +146,8 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Chill Capybara': {
     fighter: 'Chill Capybara',
     starterWeapon: 'rally-horn',
-    maxHearts: 9,
-    startingCoins: 220,
+    maxHearts: 10,
+    startingCoins: 235,
     startingHints: 3,
     startingGraces: 2,
     tagline: 'Voltaic Stormcaller — All-Bolt matches ignite Rally Horn storms & extra board traits.',

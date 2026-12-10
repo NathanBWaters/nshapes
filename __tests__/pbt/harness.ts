@@ -3,10 +3,9 @@
  *
  * Provides:
  *  1. Canonical full registries (all 60 Armory weapons, all 180 weapon evolutions,
- *     all 14 fighters, all core passives, all 42 scaling passives, all skill trees,
- *     and representative timed / untimed / sandbox levels).
+ *     all fighters, all core passives, and representative timed / untimed / sandbox levels).
  *  2. Deterministic `fast-check` arbitraries for seeds, weapon loadouts, evolutions,
- *     fighters, scaling passives, skill nodes, Workshop tiers, levels, and action scripts.
+ *     fighters, Workshop tiers, levels, and action scripts.
  *  3. Lean headless fight drivers (`startPbtFight`, `playValidMatch`, `playFightSequence`)
  *     wrapping `createRun` / `runReducer` / `allSets` with exact engine action semantics.
  *  4. Universal structural invariant assertions (`assertCoreRunInvariants`).
@@ -25,9 +24,6 @@ import type {
   RunAction,
   RunReliefOptions,
   RunState,
-  ScalingPassiveDef,
-  ScalingPassiveId,
-  SkillNode,
   WeaponBuild,
   WeaponBuilds,
   WeaponEvolutionDef,
@@ -42,21 +38,7 @@ import {
   getWeaponEvolution,
 } from '@/adventure/data/evolutions';
 import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
-import {
-  ALL_SCALING_PASSIVES,
-  PASSIVES,
-  SCALING_PASSIVES,
-  getPassive,
-  getScalingPassive,
-  scalingPassivesForFighter,
-} from '@/adventure/data/passives';
-import {
-  SKILL_NODES,
-  exclusiveConflictFor,
-  getSkillNode,
-  isGlassCannonNode,
-  skillTreeOf,
-} from '@/adventure/data/skillTrees';
+import { PASSIVES, getPassive } from '@/adventure/data/passives';
 import { LEVELS, PRACTICE_LEVELS, getLevel } from '@/adventure/data/levels';
 import { WEAPON_GROWTH } from '@/adventure/data/weaponGrowth';
 import { SYNERGY_ATTR_IDS } from '@/adventure/data/synergy';
@@ -106,15 +88,6 @@ export {
   getFighter,
   PASSIVES,
   getPassive,
-  SCALING_PASSIVES,
-  ALL_SCALING_PASSIVES,
-  getScalingPassive,
-  scalingPassivesForFighter,
-  SKILL_NODES,
-  skillTreeOf,
-  getSkillNode,
-  exclusiveConflictFor,
-  isGlassCannonNode,
   LEVELS,
   PRACTICE_LEVELS,
   getLevel,
@@ -134,7 +107,7 @@ export {
   setMatchesCounter,
   createRng,
 };
-export type { Rng, RunOverrides, WeaponBuild, WeaponBuilds, PassiveDef, ScalingPassiveDef };
+export type { Rng, RunOverrides, WeaponBuild, WeaponBuilds, PassiveDef };
 
 /** All 60 Armory weapon base definitions (level 1, untuned). */
 export const ALL_ARMORY_WEAPONS: readonly Weapon[] = ALL_ARMORY_WEAPON_IDS.map(id => {
@@ -156,21 +129,6 @@ export const ALL_FIGHTER_NAMES: readonly CharacterName[] = FIGHTERS.map(f => f.n
 
 /** All canonical core fighter passive IDs. */
 export const ALL_PASSIVE_IDS: readonly PassiveId[] = Object.keys(PASSIVES) as PassiveId[];
-
-/** All 42 late-game scaling passive IDs across all fighters. */
-export const ALL_SCALING_PASSIVE_IDS: readonly ScalingPassiveId[] = ALL_SCALING_PASSIVES.map(p => p.id);
-
-/** Canonical skill tree map keyed by every fighter (`CharacterName -> readonly SkillNode[]`). */
-export const SKILL_TREES: Readonly<Record<CharacterName, readonly SkillNode[]>> = ALL_FIGHTER_NAMES.reduce(
-  (acc, name) => {
-    acc[name] = skillTreeOf(name);
-    return acc;
-  },
-  {} as Record<CharacterName, readonly SkillNode[]>
-);
-
-/** Every skill node ID across all fighters. */
-export const ALL_SKILL_NODE_IDS: readonly string[] = SKILL_NODES.map(n => n.id);
 
 /** Every campaign + practice level (`LEVELS` + `PRACTICE_LEVELS`). */
 export const ALL_LEVELS: readonly LevelDef[] = [...LEVELS, ...PRACTICE_LEVELS];
@@ -336,75 +294,10 @@ export const arbEvoMapForWeapons = (
   });
 };
 
-/** Any of the 14 playable fighter names. */
+/** Any of the playable fighter names. */
 export const arbFighterName: fc.Arbitrary<CharacterName> = fc.constantFrom(
   ...(ALL_FIGHTER_NAMES as [CharacterName, ...CharacterName[]])
 );
-
-/** Any of the 3 scaling passive IDs for `fighter` (optionally nullable via `{ nullable: true }`). */
-export function arbScalingPassiveForFighter(fighter: CharacterName): fc.Arbitrary<ScalingPassiveId>;
-export function arbScalingPassiveForFighter(
-  fighter: CharacterName,
-  opts: { nullable: true }
-): fc.Arbitrary<ScalingPassiveId | null>;
-export function arbScalingPassiveForFighter(
-  fighter: CharacterName,
-  opts?: { nullable?: boolean }
-): fc.Arbitrary<ScalingPassiveId | null>;
-export function arbScalingPassiveForFighter(
-  fighter: CharacterName,
-  opts?: { nullable?: boolean }
-): fc.Arbitrary<ScalingPassiveId | null> {
-  const ids = scalingPassivesForFighter(fighter).map(d => d.id);
-  const base = fc.constantFrom(...(ids as [ScalingPassiveId, ...ScalingPassiveId[]]));
-  return opts?.nullable ? fc.option(base, { nil: null }) : base;
-}
-
-export interface ArbSkillNodesOptions {
-  min?: number;
-  max?: number;
-  /** Include the fighter's 1-HP Glass Cannon keystone in the candidate pool (default: true). */
-  includeGlassCannon?: boolean;
-  /** Include the 3 `scale-*` scaling-passive crown nodes in the candidate pool (default: true). */
-  includeScalingNodes?: boolean;
-  /** Enforce in-game mutual exclusivity (`exclusiveWith` / `exclusiveGroup`) (default: true). */
-  respectExclusives?: boolean;
-}
-
-/**
- * Subset of valid skill node IDs belonging to `fighter`.
- * By default enforces mutual-exclusivity rules so generated skill builds are legal in-game.
- */
-export const arbSkillNodesForFighter = (
-  fighter: CharacterName,
-  opts?: ArbSkillNodesOptions
-): fc.Arbitrary<string[]> => {
-  const includeGlass = opts?.includeGlassCannon ?? true;
-  const includeScaling = opts?.includeScalingNodes ?? true;
-  const respectExclusives = opts?.respectExclusives ?? true;
-
-  const pool = SKILL_TREES[fighter]
-    .filter(n => (includeGlass || !isGlassCannonNode(n)) && (includeScaling || !n.scalingPassiveId))
-    .map(n => n.id);
-
-  if (pool.length === 0) return fc.constant([]);
-
-  const minLength = Math.max(0, Math.min(opts?.min ?? 0, pool.length));
-  const maxLength = Math.max(minLength, Math.min(opts?.max ?? Math.min(10, pool.length), pool.length));
-
-  const rawArb = fc.subarray(pool, { minLength, maxLength });
-  if (!respectExclusives) return rawArb;
-
-  return rawArb.map(chosen => {
-    const legal: string[] = [];
-    for (const id of chosen) {
-      if (!exclusiveConflictFor(legal, id)) {
-        legal.push(id);
-      }
-    }
-    return legal;
-  });
-};
 
 /** Workshop Evolution Lab tier (`0..3`). */
 export const arbLabTier: fc.Arbitrary<0 | 1 | 2 | 3> = fc.constantFrom<0 | 1 | 2 | 3>(0, 1, 2, 3);
@@ -445,13 +338,6 @@ export interface PbtFightConfig {
   equippedEvolutions?: Readonly<Record<string, string>>;
   /** Extra unlocked evolution IDs merged with `Object.values(equippedEvolutions)`. */
   unlockedWeaponEvolutions?: readonly string[];
-  /**
-   * Explicit scaling passive override (`null` forces none; `undefined` uses any `scale-*`
-   * node in `skillNodes`, or none).
-   */
-  scalingPassive?: ScalingPassiveId | null;
-  /** Skill node IDs owned for `fighter`. */
-  skillNodes?: readonly string[];
   /** Level ID from `LEVELS` or `PRACTICE_LEVELS` (default: `'1-4D'` sandbox). */
   levelId?: string;
   /** Explicit `LevelDef` override (takes precedence over `levelId`). */
@@ -592,10 +478,6 @@ export const createPbtSave = (config: PbtFightConfig = {}): AdventureSave => {
       '2-10': 3,
     },
     upgrades,
-    skillNodes: {
-      ...base.skillNodes,
-      [fighter]: [...(config.skillNodes ?? [])],
-    },
     equippedEvolutions,
     unlockedWeaponEvolutions: [...unlockedSet],
   };
@@ -646,7 +528,7 @@ export const resolvePbtLevel = (config: PbtFightConfig = {}): LevelDef => {
 /**
  * Start a deterministic headless Adventure fight configured for property-based testing.
  * Wraps `createRun` with exact weapon levels (1..5), equipped/unlocked evolutions,
- * skill nodes, scaling passives, Workshop tiers, and timed/untimed overrides.
+ * Workshop tiers, and timed/untimed overrides.
  */
 export const startPbtFight = (config: PbtFightConfig = {}): RunState => {
   const loadout = normalizeWeaponSpecs(config.weapons);
@@ -665,7 +547,6 @@ export const startPbtFight = (config: PbtFightConfig = {}): RunState => {
       ...explicitBuilds,
       ...(config.overrides?.weaponBuilds ?? {}),
     },
-    ...(config.scalingPassive !== undefined ? { scalingPassive: config.scalingPassive } : {}),
   };
 
   return createRun(level, save, {

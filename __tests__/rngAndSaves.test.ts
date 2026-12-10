@@ -727,8 +727,6 @@ describe('[TP-18] save backup codes, version > 1 fallback & transactional evolut
     expect(loaded.unlockedFighters).toEqual(expect.arrayContaining(['Orange Tabby', 'Panda', 'Axolotl']));
     expect(loaded.unlockedFighters).not.toContain('Badger');
     expect(loaded.unlockedFighters).not.toContain('Pelican');
-    expect(loaded.skillNodes.Panda).toEqual(expect.arrayContaining(['panda-0-1', 'panda-0-2']));
-    expect(loaded.skillNodes.Axolotl).toEqual(expect.arrayContaining(['axolotl-0-2']));
     expect(loaded.claimedMapKeys['key-1']).toBe('Axolotl');
     expect(loaded.claimedMapKeys['key-3']).toBe('Panda');
     expect(loaded.seenCoachMarks).toEqual(expect.arrayContaining(['passives_Panda', 'passives_Axolotl']));

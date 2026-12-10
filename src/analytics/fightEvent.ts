@@ -24,7 +24,6 @@ import type {
   LevelHazards,
   ParrySpec,
   RunState,
-  ScalingPassiveId,
   SummitRunScaling,
 } from '@/adventure/types';
 import { round3 } from './normalizers';
@@ -99,7 +98,6 @@ export interface SpireFightMeta {
   parries: number;
   perfectParries: number;
   summitScaling?: SummitRunScaling;
-  scalingPassive?: ScalingPassiveId | null;
   startingHearts?: number;
   baseMaxHearts?: number;
   startingHints?: number;
@@ -229,8 +227,6 @@ export const fightEventProps = (
           spire_node_kind: spire.nodeKind,
           spire_weapon_levels: spire.weaponLevels,
           spire_summit_scaling: spire.summitScaling ?? run.summitScaling ?? null,
-          spire_scaling_passive:
-            spire.scalingPassive !== undefined ? spire.scalingPassive : (run.scalingPassive ?? null),
           spire_starting_hearts: spire.startingHearts ?? run.log[0]?.hearts ?? null,
           spire_base_max_hearts: spire.baseMaxHearts ?? level.rules.hearts ?? null,
           spire_starting_hints: spire.startingHints ?? level.rules.startingHints ?? null,
@@ -300,7 +296,7 @@ export const fightEventProps = (
     weapons_bought: [...(spire?.choices?.bought ?? []), ...(tape.choices?.bought ?? [])],
     shop_rerolls: (spire?.choices?.rerolls ?? 0) + (tape.choices?.rerolls ?? 0),
     charms: tape.save.charms,
-    skill_nodes: run.skillNodes.length,
+    skill_nodes: 0,
     fun_rating: funRating,
     fun_score: funScore,
     fun_tags: funTags,

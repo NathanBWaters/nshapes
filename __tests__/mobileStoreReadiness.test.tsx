@@ -6,8 +6,6 @@ import { SettingsSheet } from '@/components/SettingsSheet';
 import { Chip } from '@/audio/chip';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import { SettingsStorage, storage } from '@/utils/storage';
-import { loadPrismMeta, loadPrismRun, writePrismMeta, writePrismRun } from '@/prism/save';
-import { createRun } from '@/prism/engine/run';
 import { PRIVACY_POLICY_URL, SUPPORT_URL } from '@/utils/storeUrls';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import {
@@ -81,25 +79,6 @@ describe('Mobile Store Readiness', () => {
 
       expect(view.getByTestId('options-version')).toBeTruthy();
       openUrlSpy.mockRestore();
-    });
-
-    it('also resets Prism Deck saved runs and career meta on Reset Game', () => {
-      const run = createRun({ seed: 'TEST1' });
-      writePrismRun(run);
-      writePrismMeta({
-        ...loadPrismMeta(),
-        totalRuns: 5,
-        victories: 2,
-      });
-      expect(loadPrismRun()).not.toBeNull();
-      expect(loadPrismMeta().totalRuns).toBe(5);
-
-      const view = render(<SettingsSheet visible onClose={() => {}} />);
-      fireEvent.press(view.getByTestId('options-reset-game'));
-      fireEvent.press(view.getByTestId('options-reset-confirm'));
-
-      expect(loadPrismRun()).toBeNull();
-      expect(loadPrismMeta().totalRuns).toBe(0);
     });
   });
 

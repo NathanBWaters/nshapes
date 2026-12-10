@@ -20,8 +20,7 @@ import {
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
 import RewardReveal from '@/components/RewardReveal';
-import { PRISM_THEME } from '@/prism/components/prismTheme';
-import { COLORS, PAPER } from '@/utils/colors';
+import { COLORS } from '@/utils/colors';
 import {
   BODY_FONT,
   DISPLAY_FONT,
@@ -107,7 +106,6 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       'src/adventure/components/BattleHistory.tsx',
       'src/adventure/components/FightReplay.tsx',
       'src/components/RewardReveal.tsx',
-      'src/prism/components/PrismTutorial.tsx',
       'src/spire/components/SpireHeader.tsx',
       'src/spire/components/SpireEvent.tsx',
       'src/spire/components/SpireRewardScreen.tsx',
@@ -139,7 +137,7 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
     });
   });
 
-  describe('[UI-04] & [UI-05] Layered BiomeScenery (All 5 NB3 Diorama Worlds) & Camp/Prism Harmonization', () => {
+  describe('[UI-04] & [UI-05] Layered BiomeScenery (All 5 NB3 Diorama Worlds) & Camp Harmonization', () => {
     it('renders layered NB3 papercraft Image dioramas for all 5 campaign biomes', () => {
       for (const biome of BIOMES) {
         const view = render(<BiomeScenery biome={biome} width={420} height={520} />);
@@ -163,7 +161,7 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       expect(mapSrc).not.toContain('biome.decor[');
     });
 
-    it('harmonizes Camp, BountyBoard, and Prism Deck surfaces with Storybook walnut & ink tokens', () => {
+    it('harmonizes Camp and BountyBoard surfaces with Storybook walnut & ink tokens', () => {
       const campSrc = fs.readFileSync(
         path.join(ROOT, 'src/adventure/components/Camp.tsx'),
         'utf8'
@@ -176,9 +174,6 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       expect(campSrc).toMatch(/COLORS\.walnutFrame|PAPER\.walnut/);
       expect(bountySrc).not.toContain('#231D18');
       expect(bountySrc).toMatch(/COLORS\.walnutFrame|PAPER\.walnut/);
-      expect(PRISM_THEME.cardWhite).toBe(PAPER.cream);
-      expect(PRISM_THEME.cardBorder).toBe(PAPER.ink);
-      expect(PRISM_THEME.gold).toBe(PAPER.gold);
     });
   });
 

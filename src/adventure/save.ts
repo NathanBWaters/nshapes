@@ -1,11 +1,10 @@
 /** Storage wrapper for the adventure save (MMKV). Keep I/O out of progress.ts. */
 import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
-import { isLegacyFighterName, isLegacySkillNodeId, migrateCharacterName } from '@/utils/fighterMigration';
+import { isLegacyFighterName } from '@/utils/fighterMigration';
 import { isValidWardrobeAssetKey, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
-import type { AdventureSave, ScalingPassiveId } from './types';
+import type { AdventureSave } from './types';
 import { getBounty, LEGACY_BOUNTY_ID_MAP } from './data/bounties';
-import { isScalingPassiveForFighter } from './data/passives';
 import { LEGACY_EVOLUTION_ID_MAP, normalizeLegacyEvolutionId } from './data/evolutions';
 import { UPGRADES } from './data/upgrades';
 import { getWeaponEvolution, isWeaponEvolutionId } from './data/weaponEvolutions';
@@ -60,13 +59,15 @@ const withDefaults = (defaults: unknown, stored: unknown): unknown => {
 
 const normalizeEvoId = normalizeLegacyEvolutionId;
 
-/** Obsolete synergy-UI or legacy draft keys stripped cleanly on save hydration. */
+/** Obsolete synergy-UI, skill-tree, scaling-passive, or legacy draft keys stripped cleanly on save hydration. */
 const LEGACY_SYNERGY_KEYS = [
   'synergyFilter',
   'activeSynergies',
   'equippedSynergies',
   'synergyHighlights',
   'synergyLoadouts',
+  'skillNodes',
+  'activeScalingPassives',
 ] as const;
 
 const resolveWeaponId = (id: string): { id: string; tier: number } | null =>
@@ -144,22 +145,13 @@ const hasRemovedWeaponTuning = (raw: unknown, rawArmory?: unknown): boolean => {
   return false;
 };
 
-/** True when any saved roster field still holds a retired fighter name (`Badger` / `Pelican`) or legacy skill node prefix. */
+/** True when any saved roster field still holds a retired fighter name (`Badger` / `Pelican`). */
 const hasLegacyFighterData = (stored: Record<string, unknown>): boolean => {
   if (isLegacyFighterName(stored.selectedFighter)) return true;
   if (Array.isArray(stored.unlockedFighters) && stored.unlockedFighters.some(isLegacyFighterName)) return true;
   if (isRecord(stored.claimedMapKeys) && Object.values(stored.claimedMapKeys).some(isLegacyFighterName)) return true;
-  if (isRecord(stored.skillNodes)) {
-    for (const [k, v] of Object.entries(stored.skillNodes)) {
-      if (isLegacyFighterName(k)) return true;
-      if (Array.isArray(v) && v.some(isLegacySkillNodeId)) return true;
-    }
-  }
   if (isRecord(stored.bountyStats) && isRecord(stored.bountyStats.fighterWins)) {
     if (Object.keys(stored.bountyStats.fighterWins).some(isLegacyFighterName)) return true;
-  }
-  if (isRecord(stored.activeScalingPassives)) {
-    if (Object.keys(stored.activeScalingPassives).some(isLegacyFighterName)) return true;
   }
   if (
     Array.isArray(stored.seenCoachMarks) &&
@@ -319,21 +311,6 @@ const pruneRemovedWeaponTuning = (
   return { weaponTuning, refundCoins };
 };
 
-const sanitizeActiveScalingPassives = (
-  raw: unknown
-): Partial<Record<CharacterName, ScalingPassiveId>> => {
-  if (!isRecord(raw)) return {};
-  const out: Partial<Record<CharacterName, ScalingPassiveId>> = {};
-  for (const [k, v] of Object.entries(raw)) {
-    if (typeof k !== 'string' || typeof v !== 'string') continue;
-    const fighter = migrateCharacterName(k);
-    if (fighter && isScalingPassiveForFighter(fighter, v)) {
-      out[fighter] = v;
-    }
-  }
-  return out;
-};
-
 const UPGRADE_MAX_TIER: Readonly<Record<string, number>> = Object.fromEntries(
   UPGRADES.map(u => [u.id, u.costs.length])
 );
@@ -490,7 +467,6 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
     tailwindActive: Boolean(save.tailwindActive),
     bestFoeHpPct: sanitizeBestFoeHpPct(save.bestFoeHpPct),
     endingSeen: Boolean(save.endingSeen),
-    activeScalingPassives: sanitizeActiveScalingPassives(save.activeScalingPassives),
   };
   return save;
 };

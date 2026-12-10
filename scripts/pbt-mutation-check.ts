@@ -633,40 +633,6 @@ export const MUTANTS: readonly MutantSpec[] = [
     ],
   },
   {
-    id: 32,
-    name: 'normalizeSkillNodes ACTIVE_TREE_CAP bypass',
-    subsystem: 'Adventure/Progress',
-    file: 'src/adventure/progress.ts',
-    testFile: '__tests__/pbt/economyPrismSocial.pbt.test.ts',
-    patches: [
-      {
-        find: '  const starBudget = Math.min(totalStarsEarned(save), ACTIVE_TREE_CAP);',
-        replace: '  const starBudget = totalStarsEarned(save); // [MUTANT-32]',
-      },
-    ],
-  },
-  {
-    id: 33,
-    name: 'Prism Endless Ante 68+ NaN target overflow',
-    subsystem: 'Prism/Blinds',
-    file: 'src/prism/data/blinds.ts',
-    testFile: '__tests__/pbt/economyPrismSocial.pbt.test.ts',
-    patches: [
-      {
-        find: [
-          '  if (!Number.isFinite(raw) || raw >= MAX_SMALL_BLIND_TARGET) {',
-          '    return MAX_SMALL_BLIND_TARGET;',
-          '  }',
-        ].join('\n'),
-        replace: '  // [MUTANT-33] removed Endless finite/safe-int target cap',
-      },
-      {
-        find: '  return Number.isFinite(rounded) ? Math.min(MAX_SMALL_BLIND_TARGET, rounded) : MAX_SMALL_BLIND_TARGET;',
-        replace: '  return rounded; // [MUTANT-33]',
-      },
-    ],
-  },
-  {
     id: 34,
     name: 'Username invisible regex missing /g flag',
     subsystem: 'Social/Moderation',

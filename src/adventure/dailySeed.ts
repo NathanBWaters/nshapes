@@ -15,9 +15,6 @@ import { FIGHTERS } from './data/fighters';
 
 export const DEFAULT_SHARE_BASE_URL = 'https://trioevo.com';
 
-/** Standard 3-minute countdown for Free Play Daily Score Attack. */
-export const FREE_PLAY_DAILY_DURATION_SEC = 180;
-
 /** Canonical Starfall Summit rows per Act (rows 0..7 + Row 8 Act Boss). Matches `SUMMIT_MAP_ROWS`. */
 export const SUMMIT_FLOORS_PER_ACT = 9;
 
@@ -81,7 +78,7 @@ export const parseNumericSeed = (raw?: string | null): number | undefined => {
   return hashSeedString(trimmed.toUpperCase());
 };
 
-export type DailySeedScope = 'freeplay' | 'summit' | 'adventure';
+export type DailySeedScope = 'summit' | 'adventure';
 
 /** Deterministic positive 31-bit seed for a given mode scope and UTC calendar day. */
 export const dailySeedFor = (scope: DailySeedScope, dateKey?: string | null): number => {
@@ -196,127 +193,10 @@ export const getDailySummitConfig = (dateKey?: string | null): DailySummitConfig
   };
 };
 
-// ─── Free Play Daily 3-Min Score Attack: Medals & GSP Percentile Framing ────
-
-export type FreePlayMedal = 'none' | 'bronze' | 'silver' | 'gold' | 'starfall';
-
-export const FREE_PLAY_MEDAL_THRESHOLDS: readonly {
-  medal: Exclude<FreePlayMedal, 'none'>;
-  minSets: number;
-  label: string;
-  emoji: string;
-  color: string;
-}[] = [
-  { medal: 'bronze', minSets: 10, label: 'Bronze', emoji: '🥉', color: '#B45309' },
-  { medal: 'silver', minSets: 18, label: 'Silver', emoji: '🥈', color: '#475569' },
-  { medal: 'gold', minSets: 26, label: 'Gold', emoji: '🥇', color: '#D97706' },
-  { medal: 'starfall', minSets: 35, label: 'Starfall', emoji: '🌟', color: '#7C3AED' },
-];
-
-export interface FreePlayDailyEvaluation {
-  sets: number;
-  mistakes: number;
-  elapsedSec: number;
-  setsPerMin: number;
-  bestStreak: number;
-  medal: FreePlayMedal;
-  medalLabel: string;
-  medalEmoji: string;
-  medalColor: string;
-  nextMedal: Exclude<FreePlayMedal, 'none'> | null;
-  nextMedalLabel: string | null;
-  setsToNextMedal: number;
-  /** Positive GSP-style Pattern Power score (never negative, celebrates improvement). */
-  patternPower: number;
-  /** Positive percentile band (5..99) calibrated against local empirical curves. */
-  percentile: number;
-  tierName: string;
-  /** Sakurai Ep. #168 & #198 positive framing line (never discouraging raw rank). */
-  framingLine: string;
-}
-
 const logisticPercentile = (value: number, midpoint: number, scale: number): number => {
   const z = (value - midpoint) / Math.max(1, scale);
   const raw = 100 / (1 + Math.exp(-z));
   return Math.max(5, Math.min(99, Math.round(raw)));
-};
-
-export const medalRank = (medal: FreePlayMedal): number => {
-  switch (medal) {
-    case 'starfall':
-      return 4;
-    case 'gold':
-      return 3;
-    case 'silver':
-      return 2;
-    case 'bronze':
-      return 1;
-    default:
-      return 0;
-  }
-};
-
-export const evaluateFreePlayDaily = (input: {
-  sets: number;
-  mistakes: number;
-  elapsedSec?: number;
-  bestStreak?: number;
-}): FreePlayDailyEvaluation => {
-  const sets = Math.max(0, Math.floor(safeFinite(input.sets)));
-  const mistakes = Math.max(0, Math.floor(safeFinite(input.mistakes)));
-  const elapsedSec = Math.max(1, safeFinite(input.elapsedSec, FREE_PLAY_DAILY_DURATION_SEC));
-  const bestStreak = Math.max(0, Math.floor(safeFinite(input.bestStreak)));
-  const setsPerMin = Number(((sets / elapsedSec) * 60).toFixed(1));
-
-  let earned: (typeof FREE_PLAY_MEDAL_THRESHOLDS)[number] | null = null;
-  let next: (typeof FREE_PLAY_MEDAL_THRESHOLDS)[number] | null = null;
-  for (const tier of FREE_PLAY_MEDAL_THRESHOLDS) {
-    if (sets >= tier.minSets) {
-      earned = tier;
-    } else if (!next) {
-      next = tier;
-    }
-  }
-
-  const cleanBonus = sets >= 8 && mistakes === 0 ? 120 : 0;
-  const patternPower = Math.max(
-    100,
-    Math.round(120 + sets * 46 + setsPerMin * 28 + bestStreak * 8 + cleanBonus - mistakes * 16)
-  );
-  // Centered around ~14 sets (Pattern Power ~920 → ~50%), 26 sets (~1,640 → ~82%), 35 sets (~2,200 → ~94%)
-  const percentile = logisticPercentile(patternPower, 920, 440);
-
-  const tierName =
-    patternPower >= 2100
-      ? 'Apex Visionary'
-      : patternPower >= 1550
-        ? 'Starfall Luminary'
-        : patternPower >= 1100
-          ? 'Match Savant'
-          : patternPower >= 700
-            ? 'Pattern Seeker'
-            : 'Meadow Scout';
-
-  const framingLine = `Pattern Power: ${patternPower.toLocaleString('en-US')} · Sharper than ${percentile}% of challengers`;
-
-  return {
-    sets,
-    mistakes,
-    elapsedSec,
-    setsPerMin,
-    bestStreak,
-    medal: earned ? earned.medal : 'none',
-    medalLabel: earned ? earned.label : 'Finisher',
-    medalEmoji: earned ? earned.emoji : '✨',
-    medalColor: earned ? earned.color : '#0F766E',
-    nextMedal: next ? next.medal : null,
-    nextMedalLabel: next ? next.label : null,
-    setsToNextMedal: next ? Math.max(0, next.minSets - sets) : 0,
-    patternPower,
-    percentile,
-    tierName,
-    framingLine,
-  };
 };
 
 // ─── Starfall Summit Rating & GSP-Style Percentile Estimator ────────────────
@@ -432,15 +312,6 @@ export const buildAdventureShareUrl = (options: {
   return `${base}/?${params.join('&')}`;
 };
 
-export const buildFreePlayShareUrl = (options: {
-  dailyDate?: string | null;
-  baseUrl?: string;
-} = {}): string => {
-  const base = (options.baseUrl ?? DEFAULT_SHARE_BASE_URL).replace(/\/+$/, '');
-  const day = normalizeDateKey(options.dailyDate);
-  return `${base}/?mode=freeplay&daily=${encodeURIComponent(day)}`;
-};
-
 /** Normalize a 4-character alphanumeric Starfall Summit co-op room code to uppercase (returns undefined if invalid). */
 export const normalizeCoopRoomCode = (raw?: string | null): string | undefined => {
   if (!raw || typeof raw !== 'string') return undefined;
@@ -486,7 +357,7 @@ export const buildAdventureCoopShareUrl = (options: {
   return `${base}/?${params.join('&')}`;
 };
 
-export type ParsedModeParam = 'summit' | 'adventure' | 'freeplay' | 'prism';
+export type ParsedModeParam = 'summit' | 'adventure';
 
 export interface ParsedShareUrlParams {
   mode?: ParsedModeParam;
@@ -497,7 +368,6 @@ export interface ParsedShareUrlParams {
   levelId?: string;
   fighter?: CharacterName;
   ascension?: number;
-  deckId?: string;
   coop?: string;
   coopServer?: string;
   friend?: string;
@@ -550,11 +420,7 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
       ? 'summit'
       : rawMode === 'adventure'
         ? 'adventure'
-        : rawMode === 'freeplay' || rawMode === 'free_play'
-          ? 'freeplay'
-          : rawMode === 'prism'
-            ? 'prism'
-            : undefined;
+        : undefined;
 
   const seedRaw = map.get('seed')?.trim() || undefined;
   const seedNumeric = parseNumericSeed(seedRaw);
@@ -574,7 +440,6 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
   const rawAsc = map.get('asc');
   const parsedAsc = rawAsc !== undefined && /^\d+$/.test(rawAsc.trim()) ? Number.parseInt(rawAsc.trim(), 10) : undefined;
   const ascension = parsedAsc !== undefined ? Math.max(0, Math.min(20, parsedAsc)) : undefined;
-  const deckId = map.get('deck')?.trim() || undefined;
   const coop = normalizeCoopRoomCode(map.get('coop'));
   const coopServer = map.get('coopserver')?.trim() || undefined;
   const rawFriend = map.get('friend')?.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -591,7 +456,6 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
     ...(levelId ? { levelId } : {}),
     ...(fighter ? { fighter } : {}),
     ...(ascension !== undefined ? { ascension } : {}),
-    ...(deckId ? { deckId } : {}),
     ...(coop ? { coop } : {}),
     ...(coopServer ? { coopServer } : {}),
     ...(friend ? { friend } : {}),
@@ -600,21 +464,6 @@ export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams =
 };
 
 // ─── Spoiler-Free Share Card Formatters ─────────────────────────────────────
-
-export const formatFreePlayDailyShareCard = (input: {
-  dateKey: string;
-  evaluation: FreePlayDailyEvaluation;
-  baseUrl?: string;
-}): string => {
-  const { dateKey, evaluation, baseUrl } = input;
-  const mistakeText = evaluation.mistakes === 1 ? '1 Mistake' : `${evaluation.mistakes} Mistakes`;
-  const url = buildFreePlayShareUrl({ dailyDate: dateKey, baseUrl });
-  return [
-    `Daily Meadow · ${dateKey} · ${evaluation.sets} Matches · ${evaluation.setsPerMin}/min · ${mistakeText}`,
-    `${evaluation.medalEmoji} ${evaluation.medalLabel} · ${evaluation.framingLine}`,
-    url,
-  ].join('\n');
-};
 
 const renderActEmojiTrack = (act: number, floorsCleared: number, victory: boolean, defeatedAct: number): string => {
   // 9 floors per Act (rows 0..7 + row 8 Boss) matching SUMMIT_MAP_ROWS

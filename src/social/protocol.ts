@@ -36,7 +36,7 @@ export interface SocialWeaponBuildEntry {
 export interface SocialBuildSnapshot {
   fighter: string;
   weapons: SocialWeaponBuildEntry[];
-  skillNodes: string[];
+  skillNodes?: string[];
   upgrades?: Record<string, number>;
   levelId?: string;
   levelName?: string;

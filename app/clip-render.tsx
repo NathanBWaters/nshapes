@@ -113,7 +113,6 @@ function buildReplayResponseFromJob(job: ClipRenderRequest): SocialReplayRespons
     build: job.build ?? {
       fighter: 'Orange Tabby',
       weapons: [],
-      skillNodes: [],
     },
     paceTrace: [],
     createdAt: Date.now(),
@@ -226,7 +225,6 @@ export default function ClipRenderScreen() {
         build: job.build ?? {
           fighter: parsedBundle.save.selectedFighter,
           weapons: timeline.finalState.weapons.map(w => ({ id: w.id, level: w.level })),
-          skillNodes: timeline.finalState.skillNodes ?? [],
           levelId: parsedBundle.level.id,
           levelName: parsedBundle.level.name,
           stars: job.stars ?? 3,

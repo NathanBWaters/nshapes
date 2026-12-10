@@ -12,7 +12,6 @@ import AdventureMap from '@/adventure/components/AdventureMap';
 import Camp from '@/adventure/components/Camp';
 import DefeatOverlay from '@/adventure/components/DefeatOverlay';
 import LevelPreview from '@/adventure/components/LevelPreview';
-import SkillTree from '@/adventure/components/SkillTree';
 import UnlockReveal, { groupUnlockSteps } from '@/adventure/components/UnlockReveal';
 import FieldGuide from '@/adventure/components/FieldGuide';
 import BountyBoard from '@/adventure/components/BountyBoard';
@@ -23,20 +22,15 @@ import StoryIntro from '@/adventure/components/StoryIntro';
 import StoryEndingModal from '@/adventure/components/StoryEndingModal';
 import {
   applyLevelResult,
-  buyNode,
-  canBuyNode,
   COACH_KEYS,
   createMaxedSave,
   createNewSave,
   createSaveBefore,
-  hasUnspentStars,
-  isSkillTreeKnown,
   reconcileUnlocks,
   STARTER_EVOLUTION_ID,
 } from '@/adventure/progress';
 import { getLevel, isPathHidden } from '@/adventure/data/levels';
 import { MECHANICS } from '@/adventure/data/mechanics';
-import { ACTIVE_TREE_CAP, skillTreeOf } from '@/adventure/data/skillTrees';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { WEAPON_GUIDE } from '@/adventure/data/weaponGuide';
@@ -524,26 +518,6 @@ describe('Phase-B Onboarding: progress.ts fixes (#83)', () => {
     expect(rec2.charms).toContain('pinata');
   });
 
-  it('hasUnspentStars respects ACTIVE_TREE_CAP even when unspent stars remain', () => {
-    const nodes = skillTreeOf('Orange Tabby');
-    let cappedSave: AdventureSave = {
-      ...createMaxedSave(),
-      unlockedFighters: ['Orange Tabby'],
-    };
-    let spent = 0;
-    let guard = 0;
-    while (guard++ < 100) {
-      const next = nodes.find(n => canBuyNode(cappedSave, n.id) && spent + n.cost <= ACTIVE_TREE_CAP);
-      if (!next) break;
-      cappedSave = buyNode(cappedSave, next.id);
-      spent += next.cost;
-    }
-    expect(spent).toBeGreaterThan(0);
-    expect(spent).toBeLessThanOrEqual(ACTIVE_TREE_CAP);
-    // Even though createMaxedSave has huge leftover stars, cap is reached so badge MUST be false!
-    expect(hasUnspentStars(cappedSave)).toBe(false);
-  });
-
   it('recordRunBountyStats counts fightMetrics.rainbows and 1-star KOs, and COACH_KEYS registers parryFirstStagger', () => {
     expect(COACH_KEYS.parryFirstStagger).toBe('parry:first_stagger');
     expect(createMaxedSave().seenCoachMarks).toContain('parry:first_stagger');
@@ -592,15 +566,12 @@ describe('Phase-B Onboarding: Spotlights, BountyBoard & Map banner', () => {
     expect(dudCopy).toContain('SWAP 1♥');
     expect(dudCopy).not.toMatch(/Emergency Redraw/i);
 
-    const skillCopy = byId.adv_skill_tree_walkthrough.steps.map(s => s.body).join(' ');
-    expect(skillCopy).not.toMatch(/two main powers/i);
-
     const spireCopy = byId.spire_setup_intro.steps.map(s => `${s.title} ${s.body}`).join(' ');
     expect(spireCopy).not.toMatch(/3-Act|across 3 Acts/i);
 
     // 1-4 map banner never says "Weapon Belt" when player only has 3 weapons
     const save14 = createSaveBefore('1-4');
-    const banner14 = companionMapGreeting(save14, getLevel('1-4'), 9, false);
+    const banner14 = companionMapGreeting(save14, getLevel('1-4'), 9);
     expect(banner14).not.toMatch(/Weapon Belt/i);
 
     // Bonus card classification routes Gold, Power/Holo, and Wild to non-spoiling dedicated tours
@@ -959,49 +930,6 @@ describe('Adventure UI Tips & Onboarding Gating Overhaul', () => {
     view.unmount();
   });
 
-  it('mounts skill-tree-help-btn inside Camp SkillTree and prevents SkillTree walkthrough from burning before 1-6 or with 0 stars', () => {
-    // 1. Pre-1-6 save: SkillTree does NOT auto-trigger walkthrough even with unspent stars
-    const pre = makeMockSpotlight();
-    const savePre16: AdventureSave = {
-      ...createSaveBefore('1-4'),
-      seenMechanics: ['all_same', 'hearts', 'all_different'],
-    };
-    const vPre = render(wrap(<SkillTree save={savePre16} fighter="Orange Tabby" onChange={jest.fn()} onBack={jest.fn()} />));
-    act(() => {
-      jest.advanceTimersByTime(400);
-    });
-    expect(pre.triggered).toEqual([]);
-    vPre.unmount();
-    jest.restoreAllMocks();
-
-    // 2. Post-1-6 save with 0 unspent stars (all spent / 0 stars): does NOT burn walkthrough
-    const zeroStars = makeMockSpotlight();
-    const saveZeroStars: AdventureSave = {
-      ...createNewSave(),
-      stars: {},
-      seenMechanics: ['skill_tree'],
-    };
-    const vZero = render(wrap(<SkillTree save={saveZeroStars} fighter="Orange Tabby" onChange={jest.fn()} onBack={jest.fn()} />));
-    act(() => {
-      jest.advanceTimersByTime(400);
-    });
-    expect(zeroStars.triggered).toEqual([]);
-    vZero.unmount();
-    jest.restoreAllMocks();
-
-    // 3. Post-1-6 save with unspent stars inside Camp: mounts skill-tree-help-btn and triggers walkthrough
-    const ready = makeMockSpotlight({ seenIds: ['adv_camp_hub', 'adv_camp_fighters'] });
-    const saveReady = createSaveBefore('1-7');
-    const vCamp = render(wrap(<Camp save={saveReady} initialTab="fighters" onChange={jest.fn()} onClose={jest.fn()} />));
-    fireEvent.press(vCamp.getByTestId('camp-open-tree-Orange Tabby'));
-    act(() => {
-      jest.advanceTimersByTime(400);
-    });
-    expect(vCamp.getByTestId('skill-tree-help-btn')).toBeTruthy();
-    expect(ready.triggered).toContain('adv_skill_tree_walkthrough');
-    vCamp.unmount();
-  });
-
   it('does not auto-chain adv_camp_nudge on AdventureMap and keeps map-help-btn visible on returning campaigns', () => {
     const { triggered } = makeMockSpotlight({ seenIds: ['adv_map_intro'] });
     const saveReturning = createSaveBefore('1-7');
@@ -1123,16 +1051,5 @@ describe('Adventure UI Tips & Onboarding Gating Overhaul', () => {
     expect(registered.has('bounty:first-card')).toBe(true);
     expect(view.getByTestId('bounty-help-btn')).toBeTruthy();
     view.unmount();
-  });
-
-  it('unifies isSkillTreeKnown across 1-6/1-7/skill_tree/skillNodes and removes hardcoded Sly Fox assumption in mechanics.ts', () => {
-    const fresh = createNewSave();
-    expect(isSkillTreeKnown(fresh)).toBe(false);
-    expect(isSkillTreeKnown({ ...fresh, stars: { '1-3': 3 } })).toBe(false);
-    expect(isSkillTreeKnown({ ...fresh, stars: { '1-6': 1 } })).toBe(true);
-    expect(isSkillTreeKnown({ ...fresh, stars: { '1-7': 1 } })).toBe(true);
-    expect(isSkillTreeKnown({ ...fresh, seenMechanics: ['skill_tree'] })).toBe(true);
-    expect(isSkillTreeKnown({ ...fresh, skillNodes: { 'Orange Tabby': ['node-1'] } })).toBe(true);
-    expect(MECHANICS.skill_tree.lessons?.[0].body.join(' ')).not.toMatch(/Sly Fox/i);
   });
 });

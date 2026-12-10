@@ -22,8 +22,6 @@ export { default as StoryEndingModal } from '@/adventure/components/StoryEndingM
 export { default as UnlockReveal } from '@/adventure/components/UnlockReveal';
 export { GearBelt } from '@/adventure/fx/GearBelt';
 export { default as SpireMode } from '@/spire/components/SpireMode';
-export { default as PrismMode } from '@/prism/components/PrismMode';
-export { default as FreePlayMode } from '@/components/FreePlayMode';
 export { default as LeaderboardModal } from '@/social/components/LeaderboardModal';
 export { default as ReplayTheaterModal } from '@/social/components/ReplayTheaterModal';
 export { default as SharedReplayLandingModal } from '@/social/components/SharedReplayLandingModal';

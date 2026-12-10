@@ -12,7 +12,6 @@ import type { IconName } from '@/components/Icon';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { defaultEvolutionForWeapon, WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { getLevel, MAIN_LEVELS, mainIndexOf } from '@/adventure/data/levels';
-import { SKILL_NODES } from '@/adventure/data/skillTrees';
 import { createRun } from '@/adventure/engine/run';
 import {
   applyLevelResult,
@@ -21,7 +20,7 @@ import {
   type ResultApplication,
   type Unlock,
 } from '@/adventure/progress';
-import type { AdventureSave, LevelDef, RunState, ScalingPassiveId } from '@/adventure/types';
+import type { AdventureSave, LevelDef, RunState } from '@/adventure/types';
 import {
   COOP_PLAYER_PALETTE,
   type CoopPlayerDamageBreakdown,
@@ -350,11 +349,6 @@ export function buildAdventureRewardPreview(opts: {
   };
 }
 
-function skillNodesForFighter(fighter: CharacterName, count: number): string[] {
-  const nodes = SKILL_NODES.filter(n => n.fighter === fighter);
-  return nodes.slice(0, count).map(n => n.id);
-}
-
 function evolutionOptionsForWeapons(weaponIds: readonly string[]): string[] {
   const out: string[] = [];
   for (const wid of weaponIds) {
@@ -369,14 +363,6 @@ function evolutionOptionsForWeapons(weaponIds: readonly string[]): string[] {
   return out.slice(0, 3);
 }
 
-function scalingPassivesFor(fighter: CharacterName): ScalingPassiveId[] {
-  const def = FIGHTERS.find(f => f.name === fighter);
-  if (def?.scalingPassives && def.scalingPassives.length > 0) {
-    return [...def.scalingPassives].slice(0, 3);
-  }
-  return ['tabby_scar_ledger', 'tabby_demolition_fervor', 'tabby_cataclysm_purr'];
-}
-
 export interface SummitFloorRewardPreview {
   run: SpireRun;
   reward: SpireRewardBundle;
@@ -389,7 +375,6 @@ export function buildSummitFloorRewardPreview(opts: {
 }): SummitFloorRewardPreview {
   const { kind, fighter, seed = 4242 } = opts;
   const baseRun = createSpireRun(fighter, 0, seed);
-  const fighterSkills = skillNodesForFighter(fighter, 4);
   const heldWeapons =
     kind === 'boss'
       ? ['blast-powder', 'prismatic-ray', 'war-drum', 'mending-charm']
@@ -428,13 +413,9 @@ export function buildSummitFloorRewardPreview(opts: {
     weaponRerolled: false,
     weaponRerolls: 0,
     freeWeaponReroll: isElite,
-    skillOptions: isElite || isBoss ? fighterSkills.slice(0, 3) : [],
-    skillClaimed: !(isElite || isBoss),
     evolutionOptions: isElite || isBoss ? evoOptions : undefined,
     evolutionClaimed: !(isElite || isBoss),
     evolutionRerolls: 0,
-    passiveOptions: isBoss ? scalingPassivesFor(fighter) : undefined,
-    passiveClaimed: !isBoss,
     challengeResults: [
       {
         id: 'dev-ch-1',
@@ -474,7 +455,6 @@ export function buildSummitFloorRewardPreview(opts: {
       ? { 'blast-powder': 'blast-powder:cluster-charge' }
       : {},
     awakenedEvoIds: isBoss ? ['blast-powder:cluster-charge'] : [],
-    skillNodes: fighterSkills.slice(0, 1),
     reward,
     stats: {
       ...baseRun.stats,
@@ -945,7 +925,6 @@ export function buildSummitEndPreview(opts: {
     totalEvolutionsForged: localSpec.evolutionsForged,
   };
 
-  const fighterSkillList = skillNodesForFighter(fighter, 3);
   const run: SpireRun = {
     ...baseRun,
     phase: victory ? 'victory' : 'defeat',
@@ -963,7 +942,6 @@ export function buildSummitEndPreview(opts: {
     weaponStarforge: localLoadout.weaponStarforge,
     equippedEvolutions: localLoadout.equippedEvolutions,
     awakenedEvoIds: localLoadout.awakenedEvoIds,
-    skillNodes: fighterSkillList,
     stats: {
       ...baseRun.stats,
       floorsCleared: victory ? 21 : 17,
@@ -1142,7 +1120,6 @@ export function buildSummitEndPreview(opts: {
         weaponStarforge: memberLoadout.weaponStarforge,
         equippedEvolutions: memberLoadout.equippedEvolutions,
         awakenedEvoIds: memberLoadout.awakenedEvoIds,
-        skillNodes: skillNodesForFighter(sp.fighter, 3),
         wardrobe: sp.wardrobe,
         highlights,
       },

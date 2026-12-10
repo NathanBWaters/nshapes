@@ -117,7 +117,6 @@ export const benches = (): Record<BenchId, Bench> => {
   const base = {
     ...createMaxedSave(),
     armory: [...ALL_ARMORY_WEAPON_IDS],
-    skillNodes: {},
     charms: [],
     // Keep weapon benches pure (base weapon + Synergy hooks); `evolutionLifts` explicitly equips evolutions under test.
     unlockedWeaponEvolutions: [],
@@ -480,7 +479,6 @@ export const scaleBench = () => {
   const base = {
     ...createMaxedSave(),
     armory: [...ALL_ARMORY_WEAPON_IDS],
-    skillNodes: {},
     charms: [],
     // Keep weapon benches pure (base weapon + Synergy hooks); `evolutionLifts` explicitly equips evolutions under test.
     unlockedWeaponEvolutions: [],

@@ -224,7 +224,7 @@ export interface CoopPlayerBuildState {
   weaponStarforge?: Record<string, number>;
   equippedEvolutions?: Record<string, string>;
   unlockedEvolutions?: string[];
-  skillNodes: string[];
+  skillNodes?: string[];
   upgrades?: Record<string, number>;
   scalingPassive?: string;
   extraEvolutionDurationMs?: number;
@@ -1072,7 +1072,6 @@ function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
   const coins = isFiniteNumber(raw.coins) ? Math.max(0, Math.min(1_000_000, Math.round(raw.coins))) : 0;
   const weapons = parseStringArray(raw.weapons, 12, 64);
   const weaponLevels = parseNumberRecord(raw.weaponLevels, 12, 1, 20) ?? {};
-  const skillNodes = parseStringArray(raw.skillNodes, 64, 64);
 
   const build: CoopPlayerBuildState = {
     fighter,
@@ -1081,8 +1080,11 @@ function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
     coins,
     weapons,
     weaponLevels,
-    skillNodes,
   };
+  if (Array.isArray(raw.skillNodes)) {
+    const skillNodes = parseStringArray(raw.skillNodes, 64, 64);
+    if (skillNodes.length > 0) build.skillNodes = skillNodes;
+  }
   if (isFiniteNumber(raw.act)) build.act = Math.max(1, Math.min(99, Math.round(raw.act)));
   if (isFiniteNumber(raw.floor)) build.floor = Math.max(0, Math.min(999, Math.round(raw.floor)));
   if (isFiniteNumber(raw.startingHints)) build.startingHints = Math.max(0, Math.min(50, Math.round(raw.startingHints)));

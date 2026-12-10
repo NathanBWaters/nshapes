@@ -61,7 +61,6 @@ import {
 } from '../engine/bridge';
 import {
   countShopLocks,
-  hasSpireOneHpLock,
   MAX_SHOP_LOCKS,
   MAX_SUMMIT_WEAPONS,
   maxSpireUpgradeTier,
@@ -128,7 +127,6 @@ const SpireShop: React.FC<Props> = ({
   } | null>(null);
   const upgradeSeqRef = useRef(0);
   const beltFull = run.weapons.length >= MAX_SUMMIT_WEAPONS;
-  const oneHpLocked = hasSpireOneHpLock(run);
   const giftingWeapons = Boolean(coopShop && giftMode);
 
   const coopAllies = coopShop?.allies ?? [];
@@ -889,20 +887,18 @@ const SpireShop: React.FC<Props> = ({
           </View>
         )}
         <View style={st.dockRow}>
-          {!oneHpLocked && (
-            <SpireTactilePressable
-              testID="spire-shop-heal"
-              small
-              disabled={healDisabled}
-              onPress={() => { band.cue('heal'); onBuyHeal(); }}
-              accessibilityRole="button"
-              accessibilityLabel={`Trail Tonic: heal +${shop.healAmount} hearts (${run.hearts}/${run.maxHearts}) for ${shop.healCost} coins`}
-              style={[st.healDockBtn, healDisabled && st.healDockBtnDisabled]}
-            >
-              <Heart size={15} />
-              <Text style={st.healDockText} numberOfLines={1}>{healBtnLabel}</Text>
-            </SpireTactilePressable>
-          )}
+          <SpireTactilePressable
+            testID="spire-shop-heal"
+            small
+            disabled={healDisabled}
+            onPress={() => { band.cue('heal'); onBuyHeal(); }}
+            accessibilityRole="button"
+            accessibilityLabel={`Trail Tonic: heal +${shop.healAmount} hearts (${run.hearts}/${run.maxHearts}) for ${shop.healCost} coins`}
+            style={[st.healDockBtn, healDisabled && st.healDockBtnDisabled]}
+          >
+            <Heart size={15} />
+            <Text style={st.healDockText} numberOfLines={1}>{healBtnLabel}</Text>
+          </SpireTactilePressable>
 
           <StitchedButton
             testID="spire-shop-leave"

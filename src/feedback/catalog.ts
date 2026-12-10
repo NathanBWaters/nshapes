@@ -8,13 +8,8 @@
 import type { IconName } from '@/components/Icon';
 import type { CharacterName, Weapon } from '@/types';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory';
-import { FIGHTERS, getFighter } from '@/adventure/data/fighters';
-import {
-  ALL_SCALING_PASSIVES,
-  getPassive,
-  getScalingPassive,
-  scalingPassivesForFighter,
-} from '@/adventure/data/passives';
+import { FIGHTERS } from '@/adventure/data/fighters';
+import { getPassive, PASSIVES } from '@/adventure/data/passives';
 import { WEAPON_GROWTH, growthText } from '@/adventure/data/weaponGrowth';
 import {
   WEAPON_EVOLUTIONS,
@@ -23,7 +18,7 @@ import {
   getWeaponEvolution,
 } from '@/adventure/data/weaponEvolutions';
 import { weaponRole, WEAPON_ROLES } from '@/adventure/data/weaponRoles';
-import type { FighterDef, ScalingPassiveDef, SynergyAttrId, WeaponEvolutionDef } from '@/adventure/types';
+import type { FighterDef, PassiveDef, PassiveId, SynergyAttrId, WeaponEvolutionDef } from '@/adventure/types';
 import {
   feedbackItemKey,
   isFxFeedbackTargetType,
@@ -75,7 +70,7 @@ export interface FeedbackCatalogItem {
   searchHaystack: string;
   weapon?: Weapon;
   evolution?: WeaponEvolutionDef;
-  scalingPassive?: ScalingPassiveDef;
+  corePassive?: PassiveDef;
   fighter?: FighterDef;
   fxSpec?: FxShowcaseSpec;
 }
@@ -96,8 +91,8 @@ function buildEvolutionCopySnapshot(evo: WeaponEvolutionDef): string {
   return `[${lifecycle}] ${cond} -> ${evo.tagline}`;
 }
 
-function buildPassiveCopySnapshot(p: ScalingPassiveDef): string {
-  return `${p.fighter} Passive: ${p.tagline}`;
+function buildPassiveCopySnapshot(fighter: CharacterName, p: PassiveDef): string {
+  return `${fighter} Passive (${p.name}): ${p.text}`;
 }
 
 function buildFighterCopySnapshot(f: FighterDef): string {
@@ -163,33 +158,33 @@ function buildCatalog(): readonly FeedbackCatalogItem[] {
     });
   }
 
-  // 3. All 42 Late-Game Scaling Passives
-  for (const sp of ALL_SCALING_PASSIVES) {
-    const f = getFighter(sp.fighter);
-    const snapshot = buildPassiveCopySnapshot(sp);
-    items.push({
-      key: feedbackItemKey('passive', sp.id),
-      targetType: 'passive',
-      targetId: sp.id,
-      name: sp.name,
-      subtitle: `${sp.fighter} · Late-Game Passive`,
-      copyText: sp.tagline,
-      copySnapshot: snapshot,
-      icon: sp.icon,
-      parentId: sp.fighter,
-      parentName: sp.fighter,
-      synergyIds: sp.synergyTags,
-      searchHaystack: `${sp.name} ${sp.id} ${sp.fighter} ${sp.tagline} ${sp.synergyTags.join(' ')}`.toLowerCase(),
-      scalingPassive: sp,
-      fighter: f,
-    });
+  // 3. Core Fighter Passives
+  for (const f of FIGHTERS) {
+    for (const pid of f.passives) {
+      const p = getPassive(pid);
+      const snapshot = buildPassiveCopySnapshot(f.name, p);
+      items.push({
+        key: feedbackItemKey('passive', pid),
+        targetType: 'passive',
+        targetId: pid,
+        name: p.name,
+        subtitle: `${f.name} · Fighter Passive`,
+        copyText: p.text,
+        copySnapshot: snapshot,
+        icon: p.icon,
+        parentId: f.name,
+        parentName: f.name,
+        searchHaystack: `${p.name} ${pid} ${f.name} ${p.text}`.toLowerCase(),
+        corePassive: p,
+        fighter: f,
+      });
+    }
   }
 
-  // 4. All 14 Playable Fighters
+  // 4. All Playable Fighters
   for (const f of FIGHTERS) {
     const snapshot = buildFighterCopySnapshot(f);
     const coreNames = f.passives.map(pid => getPassive(pid).name);
-    const scalingPassives = scalingPassivesForFighter(f.name);
     items.push({
       key: feedbackItemKey('fighter', f.name),
       targetType: 'fighter',
@@ -199,7 +194,7 @@ function buildCatalog(): readonly FeedbackCatalogItem[] {
       copyText: f.blurb,
       copySnapshot: snapshot,
       icon: f.icon,
-      searchHaystack: `${f.name} ${f.shortName} ${snapshot} ${scalingPassives.map(p => `${p.name} ${p.tagline}`).join(' ')}`.toLowerCase(),
+      searchHaystack: `${f.name} ${f.shortName} ${snapshot}`.toLowerCase(),
       fighter: f,
     });
   }
@@ -251,8 +246,9 @@ export function getCurrentCopySnapshot(targetType: FeedbackTargetType, targetId:
     return evo ? buildEvolutionCopySnapshot(evo) : '';
   }
   if (targetType === 'passive') {
-    const sp = getScalingPassive(targetId);
-    return sp ? buildPassiveCopySnapshot(sp) : '';
+    const p = PASSIVES[targetId as PassiveId];
+    const owner = FIGHTERS.find(f => f.passives.includes(targetId as PassiveId));
+    return p && owner ? buildPassiveCopySnapshot(owner.name, p) : '';
   }
   if (targetType === 'fighter') {
     const f = FIGHTERS.find(item => item.name === targetId);
@@ -279,15 +275,16 @@ export function relatedItemsForFeedbackTarget(
   }
   if (targetType === 'fighter') {
     const fighterItem = lookupFeedbackItem('fighter', targetId);
-    const passives = scalingPassivesForFighter(targetId as CharacterName)
-      .map(p => lookupFeedbackItem('passive', p.id))
+    const owner = FIGHTERS.find(f => f.name === (targetId as CharacterName));
+    const passives = (owner?.passives ?? [])
+      .map(pid => lookupFeedbackItem('passive', pid))
       .filter((x): x is FeedbackCatalogItem => Boolean(x));
     return [...(fighterItem ? [fighterItem] : []), ...passives];
   }
   if (targetType === 'passive') {
-    const sp = getScalingPassive(targetId);
-    if (!sp) return [];
-    return relatedItemsForFeedbackTarget('fighter', sp.fighter);
+    const owner = FIGHTERS.find(f => f.passives.includes(targetId as PassiveId));
+    if (!owner) return [];
+    return relatedItemsForFeedbackTarget('fighter', owner.name);
   }
   return [];
 }

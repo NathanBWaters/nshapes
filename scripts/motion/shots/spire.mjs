@@ -197,7 +197,6 @@ export default {
             'blast-powder': 'blast-powder:cluster-charge',
             'mending-charm': 'mending-charm:heart-bloom',
           };
-          run.skillNodes = ['tabby-0-1', 'tabby-0-2'];
           run.stats = {
             floorsCleared: 21,
             skirmishesWon: 10,

@@ -13,8 +13,6 @@ import {
   evolutionsForWeapon,
   getWeaponEvolution,
 } from '@/adventure/data/evolutions';
-import { FIGHTERS } from '@/adventure/data/fighters';
-import { skillTreeOf } from '@/adventure/data/skillTrees';
 import { WEAPON_GROWTH } from '@/adventure/data/weaponGrowth';
 import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
 import { createMaxedSave } from '@/adventure/progress';
@@ -186,7 +184,6 @@ describe('parallel weapon evolutions, DEV actions, lethal timing & deterministic
       selectedFighter: 'Axolotl' as const,
       armory: held,
       charms: held,
-      skillNodes: {},
       upgrades: {},
     };
     const level = testLevel({
@@ -268,7 +265,7 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     expect(getArmoryWeapon('catalyst-prism')).toBeDefined();
   });
 
-  it('zero weapons, evolutions, skill nodes, synergy hooks, weapon growth tracks, or Spire mutators externally charge evolutions', () => {
+  it('zero weapons, evolutions, weapon growth tracks, or Spire mutators externally charge evolutions', () => {
     const hasChargeEffect = (effects: readonly { do: string }[] | undefined) =>
       (effects ?? []).some(e => e.do === 'chargeEvolution');
 
@@ -280,12 +277,6 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     for (const evo of WEAPON_EVOLUTIONS) {
       expect(hasChargeEffect(evo.openingEffects)).toBe(false);
       for (const r of evo.source.rules ?? []) expect(hasChargeEffect(r.effects)).toBe(false);
-    }
-
-    for (const fighter of FIGHTERS) {
-      for (const node of skillTreeOf(fighter.name)) {
-        for (const r of node.rules ?? []) expect(hasChargeEffect(r.effects)).toBe(false);
-      }
     }
 
     for (const tracks of Object.values(WEAPON_GROWTH)) {
@@ -319,40 +310,40 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     expect(webRun.weaponEvolutions[0].phase).toBe('charging');
     expect(webRun.weaponEvolutions[0].progress).toBe(0);
 
-    // 2. Corgi `0-2` (`Big Yard` fightStart growBoard(3)) + field_size synergy_delta evolution
-    const corgiRun = startFight({
+    // 2. Field Stone (`fieldSize: +3` starting board growth) + field_size synergy_delta evolution
+    const boardRun = startFight({
       level: dummyLevel,
       save: {
         selectedFighter: 'Corgi',
-        armory: ['crystal-orb'],
-        charms: ['crystal-orb'],
-        skillNodes: { Corgi: ['corgi-0-2'] },
+        armory: ['field-stone', 'crystal-orb'],
+        charms: ['field-stone', 'crystal-orb'],
         unlockedWeaponEvolutions: ['crystal-orb:crystal-garden'],
         equippedEvolutions: { 'crystal-orb': 'crystal-orb:crystal-garden' },
       },
       features: ['hearts', 'gear', 'evolutions'],
     });
-    expect(corgiRun.board.length).toBeGreaterThanOrEqual(15);
-    expect(corgiRun.evolutionsTriggered).toBe(0);
-    expect(corgiRun.weaponEvolutions[0].phase).toBe('charging');
-    expect(corgiRun.weaponEvolutions[0].progress).toBe(0);
+    expect(boardRun.board.length).toBeGreaterThanOrEqual(15);
+    expect(boardRun.evolutionsTriggered).toBe(0);
+    const orbEvo = boardRun.weaponEvolutions.find(e => e.weaponId === 'crystal-orb')!;
+    expect(orbEvo.phase).toBe('charging');
+    expect(orbEvo.progress).toBe(0);
 
-    // 3. Panda `1-1` (`Bamboo Stance` fightStart grace(2)) + graces synergy_delta evolution
-    const pandaRun = startFight({
+    // 3. Bandit Raccoon (`counterfeit_stamp` opening graces) + graces synergy_delta evolution
+    const graceRun = startFight({
       level: dummyLevel,
       save: {
-        selectedFighter: 'Panda',
+        selectedFighter: 'Bandit Raccoon',
         armory: ['fortune-token'],
         charms: ['fortune-token'],
-        skillNodes: { Panda: ['panda-1-1'] },
         unlockedWeaponEvolutions: ['fortune-token:lucky-coin'],
         equippedEvolutions: { 'fortune-token': 'fortune-token:lucky-coin' },
       },
       features: ['hearts', 'gear', 'graces', 'evolutions'],
     });
-    expect(pandaRun.evolutionsTriggered).toBe(0);
-    expect(pandaRun.weaponEvolutions[0].phase).toBe('charging');
-    expect(pandaRun.weaponEvolutions[0].progress).toBe(0);
+    expect(graceRun.stats.graces).toBeGreaterThanOrEqual(2);
+    expect(graceRun.evolutionsTriggered).toBe(0);
+    expect(graceRun.weaponEvolutions[0].phase).toBe('charging');
+    expect(graceRun.weaponEvolutions[0].progress).toBe(0);
   });
 
   it('Kintsugi Blade (glass-sword:tempered-edge) scales permanent Glass damage and spawns Holo when Glass Sword reforges', () => {

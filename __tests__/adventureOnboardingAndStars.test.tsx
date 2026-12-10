@@ -494,9 +494,9 @@ describe('Adventure first minutes: show, then say', () => {
       expect(beat.body).not.toMatch(/Star Shards/i);
     }
     const fresh = createNewSave();
-    expect(companionMapGreeting(fresh, MAIN_LEVELS[0], 0, false)).toBe('Meow! Dozy Bunny is blocking the road. Let’s go save our friends!');
+    expect(companionMapGreeting(fresh, MAIN_LEVELS[0], 0)).toBe('Meow! Dozy Bunny is blocking the road. Let’s go save our friends!');
     const after = createSaveBefore('1-2');
-    expect(companionMapGreeting(after, getLevel('1-2'), 3, false)).toBe('Prickle is next, with something new: Hearts.');
+    expect(companionMapGreeting(after, getLevel('1-2'), 3)).toBe('Prickle is next, with something new: Hearts.');
   });
 });
 
@@ -583,14 +583,14 @@ describe('Adventure first minutes: the screens', () => {
     expect(screen.getByText(MECHANICS[level.introduces].coach!)).toBeTruthy();
   });
 
-  it('a lesson that is used at Camp offers to go there before the fight (skill trees on 1-7)', () => {
+  it('a lesson that is used at Camp offers to go there before the fight (Big Hits / Armory on 1-7)', () => {
     const screen = render(wrap(<AdventureMode initialSave={createSaveBefore('1-7')} onExit={() => {}} />));
     fireEvent.press(screen.getByTestId('map-node-1-7'));
     expect(screen.getByTestId('preview-lesson')).toBeTruthy();
     fireEvent.press(screen.getByTestId('preview-lesson-camp'));
-    // Straight to the fighters and their trees, with the stars earned so far ready to spend
+    // Straight to the Armory to tune the Weapon Belt for Big Hits
     expect(screen.queryByTestId('preview-play')).toBeNull();
-    expect(screen.getByTestId('camp-open-tree-Orange Tabby')).toBeTruthy();
+    expect(screen.getByTestId('camp-charm-slots')).toBeTruthy();
     // Other lessons have nothing to do at Camp
     screen.unmount();
     mockKvStore.clear();
@@ -729,7 +729,7 @@ describe('Adventure first minutes: the screens', () => {
 
   it('the main menu invites a new player to Play and takes a returning one back to their next foe', () => {
     const noop = () => {};
-    const props = { onSelectAdventure: noop, onSelectFreeplay: noop, onSelectOptions: noop };
+    const props = { onSelectAdventure: noop, onSelectOptions: noop };
     const fresh = render(wrap(<MainMenu {...props} />));
     expect(fresh.getByTestId('menu-adventure').props.accessibilityLabel).toBe('Adventure: Play');
     expect(fresh.getByText('Match shapes & colors to rescue your friends!')).toBeTruthy();

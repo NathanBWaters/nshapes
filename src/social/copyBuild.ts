@@ -7,18 +7,17 @@
  * players immediately see "X items/skills not available" + how to unlock them.
  */
 import type { CharacterName } from '@/types';
-import { migrateSkillNodeId, normalizeFighterName } from '@/utils/fighterMigration';
+import { normalizeFighterName } from '@/utils/fighterMigration';
 import type { AdventureSave } from '@/adventure/types';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
-import { SKILL_NODES } from '@/adventure/data/skillTrees';
 import { unlockHint, weaponSlotMilestoneHint } from '@/adventure/data/rewards';
 import { charmSlotsOf } from '@/adventure/loadout';
-import { buyNode, equipWeaponEvolution } from '@/adventure/progress';
+import { equipWeaponEvolution } from '@/adventure/progress';
 import type { SocialBuildSnapshot } from './protocol';
 
-export type CopyBuildItemKind = 'fighter' | 'weapon' | 'weapon_slot' | 'evolution' | 'skill';
+export type CopyBuildItemKind = 'fighter' | 'weapon' | 'weapon_slot' | 'evolution';
 
 export interface CopyBuildMissingItem {
   kind: CopyBuildItemKind;
@@ -34,21 +33,18 @@ export interface CopyBuildResult {
   appliedFighter: CharacterName;
   appliedWeapons: string[];
   appliedEvolutions: string[];
-  appliedSkills: string[];
   missing: CopyBuildMissingItem[];
   /** Crisp headline banner for toast/modal feedback. */
   summary: string;
 }
 
 const VALID_FIGHTERS = new Set<string>(FIGHTERS.map(f => f.name));
-const SKILL_BY_ID = new Map(SKILL_NODES.map(n => [n.id, n]));
 
 export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot): CopyBuildResult {
   let next: AdventureSave = { ...save };
   const missing: CopyBuildMissingItem[] = [];
   const appliedWeapons: string[] = [];
   const appliedEvolutions: string[] = [];
-  const appliedSkills: string[] = [];
   let appliedCount = 0;
   let totalRequested = 0;
 
@@ -57,12 +53,10 @@ export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot
   const requestedFighter = VALID_FIGHTERS.has(canonicalBuildFighter)
     ? (canonicalBuildFighter as CharacterName)
     : null;
-  let fighterMatched = false;
   if (requestedFighter) {
     totalRequested += 1;
     if (next.unlockedFighters.includes(requestedFighter)) {
       next = { ...next, selectedFighter: requestedFighter };
-      fighterMatched = true;
       appliedCount += 1;
     } else {
       missing.push({
@@ -149,78 +143,11 @@ export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot
     }
   }
 
-  // 4. Fighter Skill Tree Nodes (only respec & apply when target fighter is unlocked)
-  const targetSkillIds = Array.from(
-    new Set(
-      (build.skillNodes ?? [])
-        .map(migrateSkillNodeId)
-        .filter(id => {
-          const node = SKILL_BY_ID.get(id);
-          return Boolean(node && (!requestedFighter || node.fighter === requestedFighter));
-        }),
-    ),
-  );
-
-  if (targetSkillIds.length > 0) {
-    totalRequested += targetSkillIds.length;
-    if (!fighterMatched || !requestedFighter) {
-      for (const id of targetSkillIds) {
-        const node = SKILL_BY_ID.get(id);
-        missing.push({
-          kind: 'skill',
-          id,
-          label: node?.name ?? id,
-          reason: `Unlock ${requestedFighter ?? 'this fighter'} first.`,
-        });
-      }
-    } else {
-      // Clear current nodes for this fighter (respec is free) and purchase requested nodes in graph order
-      const originalSkillNodes = next.skillNodes;
-      const prevSkillNodes = { ...next.skillNodes };
-      delete prevSkillNodes[requestedFighter];
-      next = { ...next, skillNodes: prevSkillNodes };
-
-      const remaining = new Set(targetSkillIds);
-      let madeProgress = true;
-      while (madeProgress && remaining.size > 0) {
-        madeProgress = false;
-        for (const id of [...remaining]) {
-          const after = buyNode(next, id);
-          if (after !== next) {
-            next = after;
-            remaining.delete(id);
-            appliedSkills.push(id);
-            appliedCount += 1;
-            madeProgress = true;
-          }
-        }
-      }
-
-      // If zero requested skills could be unlocked/purchased, restore the player's previous tree
-      if (appliedSkills.length === 0) {
-        next = { ...next, skillNodes: originalSkillNodes };
-      }
-
-      for (const id of remaining) {
-        const node = SKILL_BY_ID.get(id);
-        const sealedNeed = node?.requires?.starsEarned;
-        missing.push({
-          kind: 'skill',
-          id,
-          label: node?.name ?? id,
-          reason: sealedNeed
-            ? `Needs ${sealedNeed}★ earned or connected path stars.`
-            : 'Needs more Stars or prerequisite skill node.',
-        });
-      }
-    }
-  }
-
   const missingCount = missing.length;
   const summary =
     missingCount === 0
       ? `Copied full build (${appliedCount}/${totalRequested} equipped)!`
-      : `Copied ${appliedCount}/${totalRequested} · ${missingCount} ${missingCount === 1 ? 'item/skill' : 'items/skills'} not available yet`;
+      : `Copied ${appliedCount}/${totalRequested} · ${missingCount} ${missingCount === 1 ? 'item' : 'items'} not available yet`;
 
   return {
     save: next,
@@ -229,7 +156,6 @@ export function applyCopiedBuild(save: AdventureSave, build: SocialBuildSnapshot
     appliedFighter: next.selectedFighter,
     appliedWeapons,
     appliedEvolutions,
-    appliedSkills,
     missing,
     summary,
   };

@@ -21,7 +21,6 @@ import type { AdventureSave, LevelDef, SynergyAttrId } from '../types';
 import { LEVELS, getLevel } from '../data/levels';
 import { FIGHTERS } from '../data/fighters';
 import { WEAPON_EVOLUTIONS } from '../data/evolutions';
-import { TREE_BUDGET } from '../data/skillTrees';
 import { WEAPON_ROLES, weaponRole, type WeaponRole } from '../data/weaponRoles';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '../data/armory';
 import { PARRY_RULES } from '../data/parry';
@@ -32,7 +31,6 @@ import { WEAPON_GROWTH } from '../data/weaponGrowth';
 import { createMaxedSave } from '../progress';
 import { BOTS, simulateRun } from '../engine/bot';
 import {
-  buyTree,
   campaignSave,
   investedMaxBeltPlan,
   isTrial,
@@ -111,7 +109,6 @@ export const pressureBench = (): Bench => {
   const base = {
     ...createMaxedSave(),
     armory: [...ALL_ARMORY_WEAPON_IDS],
-    skillNodes: {},
     charms: [],
   } as AdventureSave;
   pressureCached = {
@@ -847,22 +844,18 @@ export interface FighterMatrixSuite {
   antiSynergies: FighterWeaponCell[];
 }
 
-/** Play with a specific fighter's passives + bought tree enabled on a bench. */
+/** Play with a specific fighter's core passives enabled on a bench. */
 const playFighterBench = (
   bench: Bench,
   fighter: CharacterName,
-  stars: number,
   charms: readonly string[],
   tier: Tier,
   runs: number
 ) => {
-  const rng = createRng(fighter.length * 97 + stars);
-  const nodes = stars > 0 ? buyTree(fighter, stars, 'plan', rng) : [];
   const save: AdventureSave = {
     ...bench.save,
     selectedFighter: fighter,
     unlockedFighters: FIGHTERS.map(f => f.name),
-    skillNodes: { [fighter]: nodes },
     charms: [...charms],
   };
   const damages: number[] = [];
@@ -904,30 +897,25 @@ export const measureFighterMatrix = (curveRuns = 8, cellRuns = 4): FighterMatrix
   const barePressDmg = Math.max(1, mean(barePressDs));
 
   const curves: FighterCurveRow[] = FIGHTERS.map(f => {
-    const d0 = playFighterBench(late, f.name, 0, [], 'average', curveRuns);
-    const d60 = playFighterBench(late, f.name, 60, [], 'average', curveRuns);
-    const d160 = playFighterBench(late, f.name, TREE_BUDGET, [], 'average', curveRuns);
-    const p0 = playFighterBench(press, f.name, 0, [], 'average', curveRuns);
-    const p60 = playFighterBench(press, f.name, 60, [], 'average', curveRuns);
-    const p160 = playFighterBench(press, f.name, TREE_BUDGET, [], 'average', curveRuns);
+    const d0 = playFighterBench(late, f.name, [], 'average', curveRuns);
+    const p0 = playFighterBench(press, f.name, [], 'average', curveRuns);
     return {
       fighter: f.name,
       passives: f.passives,
       blurb: f.blurb,
       dummy0Stars: d0.meanDamage / bareDummyDmg,
-      dummy60Stars: d60.meanDamage / bareDummyDmg,
-      dummy160Stars: d160.meanDamage / bareDummyDmg,
+      dummy60Stars: d0.meanDamage / bareDummyDmg,
+      dummy160Stars: d0.meanDamage / bareDummyDmg,
       pressure0Stars: p0.meanDamage / barePressDmg,
-      pressure60Stars: p60.meanDamage / barePressDmg,
-      pressure160Stars: p160.meanDamage / barePressDmg,
-      pressureSurvival160: p160.survival,
+      pressure60Stars: p0.meanDamage / barePressDmg,
+      pressure160Stars: p0.meanDamage / barePressDmg,
+      pressureSurvival160: p0.survival,
     };
   });
 
-  // 6 Fighters (at 90★ mid-late tree so passives + signature nodes are live) × 64 Weapons on Pressure bench
-  const treeStars = 90;
+  // All playable Fighters × Armory Weapons on Pressure bench
   const fighterBase = Object.fromEntries(
-    FIGHTERS.map(f => [f.name, playFighterBench(press, f.name, treeStars, [], 'average', cellRuns).meanDamage])
+    FIGHTERS.map(f => [f.name, playFighterBench(press, f.name, [], 'average', cellRuns).meanDamage])
   ) as Record<CharacterName, number>;
 
   const rawCells: Omit<FighterWeaponCell, 'affinity'>[] = [];
@@ -935,9 +923,9 @@ export const measureFighterMatrix = (curveRuns = 8, cellRuns = 4): FighterMatrix
     for (const wId of armory) {
       const charms = PARTNER_WEAPONS.includes(wId) ? ['blast-powder', wId] : [wId];
       const baseForCharms = PARTNER_WEAPONS.includes(wId)
-        ? playFighterBench(press, f.name, treeStars, ['blast-powder'], 'average', cellRuns).meanDamage
+        ? playFighterBench(press, f.name, ['blast-powder'], 'average', cellRuns).meanDamage
         : fighterBase[f.name];
-      const res = playFighterBench(press, f.name, treeStars, charms, 'average', cellRuns);
+      const res = playFighterBench(press, f.name, charms, 'average', cellRuns);
       rawCells.push({
         fighter: f.name,
         weaponId: wId,
@@ -1090,7 +1078,6 @@ export const measureCoveringArrayShapley = (passesPerSlot = 15, runsPerBuild = 3
     const fIdx = b % FIGHTERS.length;
     const fighter = FIGHTERS[fIdx].name;
 
-    const nodes = buyTree(fighter, TREE_BUDGET, b % 2 === 0 ? 'plan' : 'spread', rng);
     const fullSave: Partial<AdventureSave> = {
       ...createMaxedSave(),
       ...maxGearFields(),
@@ -1104,7 +1091,6 @@ export const measureCoveringArrayShapley = (passesPerSlot = 15, runsPerBuild = 3
         evolution_lab: 2,
       },
       selectedFighter: fighter,
-      skillNodes: { [fighter]: nodes },
     };
 
     const tr = traceScaleFight(charms, runsPerBuild, 'average', fullSave);

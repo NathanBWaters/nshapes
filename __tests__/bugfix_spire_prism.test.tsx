@@ -1,5 +1,5 @@
 /**
- * Regression test suite for confirmed Starfall Summit & Prism Deck bug fixes (BUG-SP-01..BUG-SP-23).
+ * Regression test suite for confirmed Starfall Summit bug fixes (BUG-SP-01..BUG-SP-14, BUG-SP-24).
  */
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
@@ -39,42 +39,9 @@ import SpireEncounterPreview from '@/spire/components/SpireEncounterPreview';
 import SpireRewardScreen from '@/spire/components/SpireRewardScreen';
 import { SpireCrossfadeSwap } from '@/spire/components/SpireMotion';
 import { Text } from 'react-native';
-import {
-  CHARM_BY_ID,
-  PRISM_TUTORIAL_KEY,
-  castSpell,
-  createInitialPrismMeta,
-  createRun as createPrismRun,
-  createStandardDeck,
-  discardSelected,
-  encodeSaveBackup,
-  parsePrismUrlParams,
-  playSelectedSet,
-  recordPrismRunEnd,
-  resetPrismStorage,
-  resetPrismTutorialCompleted,
-  scoreSet,
-  selectBlind,
-  type CardEdition,
-  type PrismCard,
-  type PrismColor,
-  type PrismNumber,
-  type PrismRun,
-  type PrismShape,
-} from '@/prism';
-import PrismBlindSelect from '@/prism/components/PrismBlindSelect';
-import PrismJokerBelt from '@/prism/components/PrismJokerBelt';
-import PrismMode from '@/prism/components/PrismMode';
-import PrismPlayScreen from '@/prism/components/PrismPlayScreen';
-import PrismSetup from '@/prism/components/PrismSetup';
-import PrismTutorial from '@/prism/components/PrismTutorial';
 import Notification from '@/components/Notification';
 import { SettingsSheet } from '@/components/SettingsSheet';
-import { createNewSave } from '@/adventure/progress';
-import { resetAdventureSave, writeAdventureSave } from '@/adventure/save';
 import { SpotlightProvider, SpotlightStorage } from '@/spotlight';
-import { storage } from '@/utils/storage';
-import * as clipboardUtil from '@/utils/clipboard';
 
 jest.mock('react-native-svg', () => {
   const ReactActual = require('react');
@@ -147,31 +114,6 @@ const collectText = (node: unknown, out: string[] = []): string => {
     else if (anyNode.props?.children) collectText(anyNode.props.children, out);
   }
   return out.join(' ');
-};
-
-const makeCard = (
-  id: string,
-  color: PrismColor,
-  shape: PrismShape,
-  number: PrismNumber,
-  edition: CardEdition = 'none',
-  tempWild?: boolean
-): PrismCard => ({ id, color, shape, number, edition, ...(tempWild ? { tempWild: true } : {}) });
-
-const makePlayingPrismRun = (overrides: Partial<PrismRun> = {}): PrismRun => {
-  const base = selectBlind(createPrismRun({ seed: 'BUGFIX1', startedAt: 1700000000000 }));
-  return {
-    ...base,
-    blindTarget: 99999999,
-    handsLeft: 4,
-    discardsLeft: 3,
-    handsPlayedThisBlind: 0,
-    discardsUsedThisBlind: 0,
-    lastSetIndices: [],
-    lastPlayedHandThisBlind: null,
-    activeBossId: null,
-    ...overrides,
-  };
 };
 
 describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
@@ -288,7 +230,6 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
           eventState={chosen.event!}
           onChoose={() => {}}
           onPickWeapon={() => {}}
-          onPickSkill={() => {}}
           onPickForge={onPickForge}
           onLeave={() => {}}
         />
@@ -326,8 +267,6 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
         weaponOptions: [{ weaponId: 'prismatic-ray', level: 2 }],
         weaponClaimed: false,
         weaponRerolled: false,
-        skillOptions: [],
-        skillClaimed: true,
         evolutionOptions: droppedEvos.slice(0, 3),
         evolutionClaimed: false,
         isActBoss: false,
@@ -398,7 +337,7 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
       ...base,
       phase: 'campfire' as const,
       weaponLevels: { [heldId]: MAX_WEAPON_LEVEL },
-      campfire: { healAmount: 2, skillOptions: [], resolved: false },
+      campfire: { healAmount: 2, resolved: false },
     };
     const onCampForge = jest.fn();
     const campView = render(
@@ -408,7 +347,6 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
           campfire={maxedCampRun.campfire}
           onRest={() => {}}
           onForge={onCampForge}
-          onMeditate={() => {}}
           onLeave={() => {}}
         />
       )
@@ -448,7 +386,6 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
           }}
           onRest={() => {}}
           onForge={() => {}}
-          onMeditate={() => {}}
           onLeave={() => {}}
         />
       )
@@ -782,8 +719,6 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
       weaponOptions: [],
       weaponClaimed: true,
       weaponRerolled: false,
-      skillOptions: [],
-      skillClaimed: true,
       evolutionOptions: [evoA.id],
       evolutionClaimed: false,
       isActBoss: false,
@@ -798,8 +733,6 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
           onClaimWeapon={() => {}}
           onRerollWeapons={() => {}}
           onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
           onClaimEvolution={() => {}}
           onSkipEvolution={() => {}}
           onContinue={() => {}}
@@ -912,7 +845,6 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
           }}
           onChoose={() => {}}
           onPickWeapon={() => {}}
-          onPickSkill={() => {}}
           onPickForge={() => {}}
           onLeave={() => {}}
         />
@@ -998,442 +930,9 @@ describe('Starfall Summit Bug Fixes (BUG-SP-01..BUG-SP-14)', () => {
     expect(surge.extraEvolutionDurationMs).toBe(6000);
     expect(surge.extraEvolutionChargeBonus).toBe(0);
   });
-});
-
-describe('Prism Deck Bug Fixes (BUG-SP-15..BUG-SP-23)', () => {
-  beforeEach(() => {
-    resetPrismStorage();
-  });
-
-  it('[BUG-SP-15] rejects duplicate selectedIndices in scoreSet/playSelectedSet/discardSelected & guards handsLeft <= 0', () => {
-    const board = [
-      makeCard('c0', 'red', 'oval', 1),
-      makeCard('c1', 'green', 'squiggle', 2),
-      makeCard('c2', 'purple', 'diamond', 3),
-      makeCard('c3', 'red', 'oval', 2),
-    ];
-    const run = makePlayingPrismRun({ board, deck: board, drawPile: [], discardPile: [] });
-
-    // scoreSet rejects duplicate indices [0, 0, 0] (formerly scored as Clone Triple Prismatic Crown!)
-    expect(scoreSet(run, [0, 0, 0], { preview: true })).toBeNull();
-    expect(scoreSet(run, [0, 1, 1], { preview: true })).toBeNull();
-
-    // playSelectedSet rejects duplicate indices and handsLeft <= 0
-    const dupPlay = playSelectedSet({ ...run, selectedIndices: [0, 0, 0] });
-    expect(dupPlay.blindScore).toBe(0);
-    expect(dupPlay.stats.setsPlayed).toBe(0);
-
-    const zeroHands = playSelectedSet({ ...run, handsLeft: 0, selectedIndices: [0, 1, 2] });
-    expect(zeroHands.blindScore).toBe(0);
-    expect(zeroHands.stats.setsPlayed).toBe(0);
-
-    // discardSelected deduplicates duplicate indices so card isn't duplicated into discardPile
-    const deck = createStandardDeck();
-    const discRun = makePlayingPrismRun({
-      board: deck.slice(0, 9),
-      drawPile: deck.slice(9),
-      deck,
-      discardPile: [],
-      selectedIndices: [0, 0],
-    });
-    const afterDisc = discardSelected(discRun);
-    expect(afterDisc.discardPile).toHaveLength(1);
-    expect(afterDisc.discardPile[0].id).toBe(deck[0].id);
-  });
-
-  it('[BUG-SP-16] only counts Daily clear/streak on non-abandoned victories & preserves streak on past Daily replays', () => {
-    const day1 = createPrismRun({ isDaily: true, dailyDate: '2026-11-22' });
-    // Abandoning or losing a Daily does NOT mark it cleared or advance streak
-    const lostDaily: PrismRun = {
-      ...day1,
-      phase: 'defeat',
-      abandoned: true,
-      stats: { ...day1.stats, totalScore: 500 },
-    };
-    const metaAfterLoss = recordPrismRunEnd(lostDaily, false);
-    expect(metaAfterLoss.completedDailyDates).toEqual([]);
-    expect(metaAfterLoss.dailyStreak).toBe(0);
-    expect(metaAfterLoss.dailyBestScores['2026-11-22']).toBe(500);
-
-    // Win Nov 22 -> streak 1
-    const winNov22: PrismRun = { ...day1, runId: 'd-22', ante: 8, phase: 'victory' };
-    const m1 = recordPrismRunEnd(winNov22, true);
-    expect(m1.dailyStreak).toBe(1);
-    expect(m1.lastDailyCompletedDate).toBe('2026-11-22');
-
-    // Play & win an OLDER past Daily (Nov 20) -> MUST NOT overwrite lastDailyCompletedDate backwards!
-    const winNov20: PrismRun = {
-      ...createPrismRun({ isDaily: true, dailyDate: '2026-11-20' }),
-      runId: 'd-20',
-      ante: 8,
-      phase: 'victory',
-    };
-    const m2 = recordPrismRunEnd(winNov20, true);
-    expect(m2.lastDailyCompletedDate).toBe('2026-11-22');
-    expect(m2.dailyStreak).toBe(1);
-
-    // Win Nov 23 -> consecutive from Nov 22 -> streak advances to 2!
-    const winNov23: PrismRun = {
-      ...createPrismRun({ isDaily: true, dailyDate: '2026-11-23' }),
-      runId: 'd-23',
-      ante: 8,
-      phase: 'victory',
-    };
-    const m3 = recordPrismRunEnd(winNov23, true);
-    expect(m3.dailyStreak).toBe(2);
-    expect(m3.lastDailyCompletedDate).toBe('2026-11-23');
-  });
-
-  it('[BUG-SP-17] handles malformed percent-encoding in parsePrismUrlParams without throwing URIError', () => {
-    expect(() => parsePrismUrlParams('https://nshapes.app/?mode=prism&seed=100%')).not.toThrow();
-    const parsed = parsePrismUrlParams('https://nshapes.app/?mode=prism&seed=100%');
-    expect(parsed?.isPrism).toBe(true);
-    expect(parsed?.seed).toBe('100');
-  });
-
-  it('[BUG-SP-18 & BUG-SP-19] uses player-facing Color/Shape labels in spell toasts & rejects no-op edition stamps', () => {
-    const board = [
-      makeCard('c0', 'red', 'oval', 1, 'wild'),
-      makeCard('c1', 'green', 'squiggle', 2, 'glass'),
-      makeCard('c2', 'purple', 'diamond', 3, 'gold'),
-      makeCard('c3', 'red', 'oval', 2, 'none', true), // tempWild only -> wild-stamp IS allowed!
-    ];
-    const run = makePlayingPrismRun({
-      board,
-      deck: board,
-      drawPile: [],
-      discardPile: [],
-      spells: [
-        { instanceId: 'sp1', spellId: 'repaint' },
-        { instanceId: 'sp2', spellId: 'reshape' },
-        { instanceId: 'sp3', spellId: 'wild-stamp' },
-        { instanceId: 'sp4', spellId: 'glass-stamp' },
-        { instanceId: 'sp5', spellId: 'gild' },
-      ],
-    });
-
-    // BUG-SP-18: Canonical player-facing names (Pink / Triangle, NOT PURPLE / DIAMOND)
-    const repainted = castSpell(run, 0, 'c3', 'purple');
-    expect(repainted.lastToast).toContain('Pink');
-    expect(repainted.lastToast).not.toContain('PURPLE');
-
-    const reshaped = castSpell(run, 1, 'c3', 'diamond');
-    expect(reshaped.lastToast).toContain('Triangle');
-    expect(reshaped.lastToast).not.toContain('DIAMOND');
-
-    // BUG-SP-19: No-op edition stamps rejected cleanly without consuming spell
-    const noopWild = castSpell(run, 2, 'c0');
-    expect(noopWild.spells).toHaveLength(5);
-    expect(noopWild.stats.spellsUsed).toBe(0);
-
-    const noopGlass = castSpell(run, 3, 'c1');
-    expect(noopGlass.spells).toHaveLength(5);
-    expect(noopGlass.stats.spellsUsed).toBe(0);
-
-    const noopGold = castSpell(run, 4, 'c2');
-    expect(noopGold.spells).toHaveLength(5);
-    expect(noopGold.stats.spellsUsed).toBe(0);
-
-    // Upgrading a tempWild-only card to permanent wild DOES succeed
-    const permWild = castSpell(run, 2, 'c3');
-    expect(permWild.board[3].edition).toBe('wild');
-    expect(permWild.stats.spellsUsed).toBe(1);
-  });
-
-  it('[BUG-SP-20] remaps lastSetIndices cleanly when prune compacts board slots', () => {
-    const tinyBoard = [
-      makeCard('p0', 'red', 'oval', 1),
-      makeCard('p1', 'red', 'oval', 2),
-      makeCard('p2', 'red', 'oval', 3),
-      makeCard('p3', 'green', 'squiggle', 1),
-    ];
-    const run = makePlayingPrismRun({
-      board: tinyBoard,
-      deck: tinyBoard,
-      drawPile: [],
-      discardPile: [],
-      lastSetIndices: [0, 2, 3],
-      spells: [{ instanceId: 'sp-prune', spellId: 'prune' }],
-    });
-
-    // Pruning slot 3 compacts board from 4 -> 3 cards; index 3 must be removed so no OOB index stays in lastSetIndices
-    const afterPruneEnd = castSpell(run, 0, 'p3');
-    expect(afterPruneEnd.board).toHaveLength(3);
-    expect(afterPruneEnd.lastSetIndices).toEqual([0, 2]);
-    expect(afterPruneEnd.lastSetIndices.every(i => i >= 0 && i < afterPruneEnd.board.length)).toBe(true);
-
-    // Pruning slot 0 shifts surviving indices down by 1 ([2, 3] -> [1, 2])
-    const afterPruneStart = castSpell(run, 0, 'p0');
-    expect(afterPruneStart.board).toHaveLength(3);
-    expect(afterPruneStart.lastSetIndices).toEqual([1, 2]);
-  });
-
-  it('[BUG-SP-21] re-displays identical subsequent toasts after dismissal & keeps spell targeting open on rejected casts', () => {
-    const tinyBoard = [
-      makeCard('t0', 'red', 'oval', 1, 'wild'),
-      makeCard('t1', 'green', 'squiggle', 2),
-      makeCard('t2', 'purple', 'diamond', 3),
-    ];
-    const runA = makePlayingPrismRun({
-      board: tinyBoard,
-      deck: tinyBoard,
-      drawPile: [],
-      discardPile: [],
-      spells: [{ instanceId: 'sp-w', spellId: 'wild-stamp' }],
-      lastToast: 'Card is already permanently WILD — pick a different card.',
-    });
-    const onDispatch = jest.fn();
-
-    const view = render(
-      wrap(
-        <PrismPlayScreen
-          run={runA}
-          blueprintAssist={false}
-          colorblind={false}
-          audioState="all"
-          onToggleBlueprint={() => {}}
-          onToggleColorblind={() => {}}
-          onCycleAudio={() => {}}
-          onDispatch={onDispatch}
-          onOpenPauseMenu={() => {}}
-        />
-      )
-    );
-
-    // Dismiss toast on runA
-    fireEvent.press(view.getByTestId('prism-toast'));
-    expect(view.queryByTestId('prism-toast')).toBeNull();
-
-    // New dispatched runB with the EXACT SAME toast string MUST show the toast again!
-    const runB = { ...runA };
-    view.rerender(
-      wrap(
-        <PrismPlayScreen
-          run={runB}
-          blueprintAssist={false}
-          colorblind={false}
-          audioState="all"
-          onToggleBlueprint={() => {}}
-          onToggleColorblind={() => {}}
-          onCycleAudio={() => {}}
-          onDispatch={onDispatch}
-          onOpenPauseMenu={() => {}}
-        />
-      )
-    );
-    expect(view.getByTestId('prism-toast')).toBeTruthy();
-
-    // Activate wild-stamp and tap already-wild card t0 -> rejected cast keeps spell targeting active!
-    fireEvent.press(view.getByTestId('prism-spell-0'));
-    fireEvent.press(view.getByTestId('prism-card-0'));
-    expect(onDispatch).toHaveBeenCalledTimes(1);
-    expect(onDispatch.mock.calls[0][0].stats.spellsUsed).toBe(0);
-    // Spell targeting cancel banner remains visible because cast failed
-    expect(view.getByTestId('prism-spell-cancel')).toBeTruthy();
-  });
-
-  it('[BUG-SP-22] Wild Weaver skips already-Wild board[0] & Eclipsed Snowball in slot 0 does not lose Mult on Discard', () => {
-    // Wild Weaver picks first non-Wild card when board[0] is already permanent Wild
-    // 9-card deck with 8 permanent Wild cards + 1 non-Wild card guarantees all 9 cards land on the 9-slot board.
-    const smallDeck = createStandardDeck()
-      .slice(0, 9)
-      .map((c, idx) => (idx === 8 ? { ...c, edition: 'none' as const } : { ...c, edition: 'wild' as const }));
-
-    let testedRun: PrismRun | null = null;
-    for (let i = 1; i <= 50; i++) {
-      const candidate = selectBlind({
-        ...createPrismRun({ seed: `WW-SKIP-${i}` }),
-        deck: smallDeck,
-        charms: [{ instanceId: 'ww', charmId: 'wild-card', state: { counter: 0 } }],
-      });
-      const nonWildIdx = candidate.board.findIndex(c => c.edition !== 'wild');
-      if (candidate.board[0].edition === 'wild' && nonWildIdx > 0) {
-        testedRun = candidate;
-        break;
-      }
-    }
-    expect(testedRun).not.toBeNull();
-    const nonWildIdx = testedRun!.board.findIndex(c => c.edition !== 'wild');
-    expect(testedRun!.board[0].edition).toBe('wild');
-    expect(testedRun!.board[0].tempWild).toBeFalsy();
-    expect(nonWildIdx).toBeGreaterThan(0);
-    expect(testedRun!.board[nonWildIdx].tempWild).toBe(true);
-
-    // Eclipsed Snowball in slot 0 retains its counter on Discard
-    const deck = createStandardDeck();
-    const eclipseSnowball = makePlayingPrismRun({
-      board: deck.slice(0, 9),
-      drawPile: deck.slice(9),
-      deck,
-      activeBossId: 'the_eclipse',
-      charms: [{ instanceId: 'sb0', charmId: 'snowball', state: { counter: 12 } }],
-      selectedIndices: [0],
-    });
-    const afterDiscard = discardSelected(eclipseSnowball);
-    expect(afterDiscard.charms[0].state.counter).toBe(12);
-
-    // Non-eclipsed Snowball in slot 1 still loses -4 Mult on Discard
-    const slot1Snowball = makePlayingPrismRun({
-      board: deck.slice(0, 9),
-      drawPile: deck.slice(9),
-      deck,
-      activeBossId: 'the_eclipse',
-      charms: [
-        { instanceId: 'other0', charmId: 'ruby-prism', state: { counter: 0 } },
-        { instanceId: 'sb1', charmId: 'snowball', state: { counter: 12 } },
-      ],
-      selectedIndices: [0],
-    });
-    const afterSlot1Discard = discardSelected(slot1Snowball);
-    expect(afterSlot1Discard.charms[1].state.counter).toBe(8);
-  });
-
-  it('[BUG-SP-23] PrismSetup validates selectedDeck & clipboard failure on backup restore/copy, and PrismTutorial uses readable button contrast', async () => {
-    const copySpy = jest.spyOn(clipboardUtil, 'copyToClipboard').mockResolvedValueOnce(false);
-    const unlockedMeta = {
-      ...createInitialPrismMeta(),
-      victories: 2,
-      bestAnte: 8,
-      unlockedDecks: ['classic_prism', 'gilded_ledger', 'vast_table'] as const,
-    };
-    const onStartStandard = jest.fn();
-    const onBackupRestored = jest.fn();
-
-    const setupView = render(
-      wrap(
-        <PrismSetup
-          meta={{ ...unlockedMeta, unlockedDecks: [...unlockedMeta.unlockedDecks] }}
-          activeRun={null}
-          initialDeckId="vast_table"
-          onStartStandard={onStartStandard}
-          onStartDaily={() => {}}
-          onResumeRun={() => {}}
-          onAbandonRun={() => {}}
-          onOpenTutorial={() => {}}
-          onBackupRestored={onBackupRestored}
-          onExit={() => {}}
-        />
-      )
-    );
-
-    // Open Backup modal & test failed clipboard copy does NOT show "Copied Backup Code ✓"
-    fireEvent.press(setupView.getByTestId('prism-backup-open'));
-    await act(async () => {
-      fireEvent.press(setupView.getByTestId('prism-backup-copy'));
-    });
-    expect(collectText(setupView.getByTestId('prism-backup-copy'))).not.toContain('Copied Backup Code');
-    copySpy.mockRestore();
-
-    // Restore a fresh backup where vast_table is locked -> selectedDeck resets to classic_prism!
-    const freshBackup = encodeSaveBackup(createInitialPrismMeta(), null);
-    fireEvent.changeText(setupView.getByTestId('prism-backup-input'), freshBackup);
-    fireEvent.press(setupView.getByTestId('prism-backup-restore'));
-    expect(onBackupRestored).toHaveBeenCalledTimes(1);
-    fireEvent.press(setupView.getByTestId('prism-backup-close'));
-    fireEvent.press(setupView.getByTestId('prism-start-run'));
-    expect(onStartStandard).toHaveBeenCalledWith(expect.objectContaining({ deckId: 'classic_prism' }));
-
-    // PrismTutorial play button text uses readable light color before 3-card valid set
-    const tutView = render(wrap(<PrismTutorial onComplete={() => {}} />));
-    const playBtn = tutView.getByTestId('prism-tutorial-play');
-    const playTextNode = playBtn.findByType(Text);
-    const flatStyle = Array.isArray(playTextNode.props.style)
-      ? Object.assign({}, ...playTextNode.props.style.filter(Boolean))
-      : playTextNode.props.style;
-    expect(flatStyle.color).not.toBe('#071916');
-  });
-
-  it('[ONBOARDING-PRISM] respects SpotlightStorage.isDisabled & veteran status, adapts Step 2 hint dynamically, fixes Step 3 direction, and shows L->R & Skip tradeoff', () => {
+  it('[ONBOARDING-CHROME] SettingsSheet toggles Guided Spotlights and Notification uses readable 2600ms timing without forced uppercase', () => {
     try {
-      // 1. Canonical Rainbow Charm specifies True Rainbow
-      expect(CHARM_BY_ID['rainbow-charm'].description).toContain('True Rainbow');
-
-      // 2. resetPrismTutorialCompleted clears PRISM_TUTORIAL_KEY
-      storage.set(PRISM_TUTORIAL_KEY, true);
-      expect(storage.getBoolean(PRISM_TUTORIAL_KEY)).toBe(true);
-      resetPrismTutorialCompleted();
-      expect(storage.getBoolean(PRISM_TUTORIAL_KEY)).toBeUndefined();
-
-      // 3. PrismMode skips auto-opening tutorial when Guided Spotlights are disabled
-      resetAdventureSave();
-      resetSpireStorage();
-      SpotlightStorage.setDisabled(true);
-      const disabledView = render(wrap(<PrismMode onExit={() => {}} />));
-      expect(disabledView.queryByTestId('prism-tutorial-skip')).toBeNull();
-      expect(disabledView.getByTestId('prism-start-run')).toBeTruthy();
-      disabledView.unmount();
-      SpotlightStorage.setDisabled(false);
-
-      // 4. PrismMode skips auto-opening tutorial for veteran Adventure players (stars > 0)
-      const vetSave = { ...createNewSave(), stars: { '1-1': 3 } };
-      writeAdventureSave(vetSave);
-      const vetView = render(wrap(<PrismMode onExit={() => {}} />));
-      expect(vetView.queryByTestId('prism-tutorial-skip')).toBeNull();
-      expect(vetView.getByTestId('prism-start-run')).toBeTruthy();
-      vetView.unmount();
-
-      // 5. PrismTutorial: Step 1 clarifies no timer/no hearts & PLAY MATCH!, Step 2 adapts hint dynamically, Step 3 says "above"
-      const tut = render(wrap(<PrismTutorial onComplete={() => {}} />));
-      expect(collectText(tut.toJSON())).toContain('No timer, no hearts');
-      fireEvent.press(tut.getByTestId('prism-tutorial-card-0'));
-      fireEvent.press(tut.getByTestId('prism-tutorial-card-1'));
-      fireEvent.press(tut.getByTestId('prism-tutorial-card-2'));
-      expect(collectText(tut.getByTestId('prism-tutorial-play'))).toContain('PLAY MATCH!');
-      fireEvent.press(tut.getByTestId('prism-tutorial-play'));
-      fireEvent.press(tut.getByTestId('prism-tutorial-next'));
-
-      // Step 2: pick [0, 2, 3] (already includes 3 Pink Triangles!) -> hint must ask for 2 Blue Bolts, NOT 3 Pink Triangles!
-      fireEvent.press(tut.getByTestId('prism-tutorial-card-0'));
-      fireEvent.press(tut.getByTestId('prism-tutorial-card-2'));
-      fireEvent.press(tut.getByTestId('prism-tutorial-card-3'));
-      fireEvent.press(tut.getByTestId('prism-tutorial-play'));
-      expect(collectText(tut.toJSON())).toContain('2 Blue Bolts');
-      expect(collectText(tut.toJSON())).not.toContain('out for the 3 Pink Triangles');
-
-      // Swap card 2 for card 1 to finish Step 2 -> advance to Step 3
-      fireEvent.press(tut.getByTestId('prism-tutorial-card-2'));
-      fireEvent.press(tut.getByTestId('prism-tutorial-card-1'));
-      fireEvent.press(tut.getByTestId('prism-tutorial-play'));
-      fireEvent.press(tut.getByTestId('prism-tutorial-next'));
-
-      // Step 3: activate Repaint and pick a card -> hint directs player "above" (where color picker renders)
-      fireEvent.press(tut.getByTestId('prism-tutorial-spell-repaint'));
-      fireEvent.press(tut.getByTestId('prism-tutorial-card-2'));
-      const step3Text = collectText(tut.toJSON());
-      expect(step3Text).toContain('Pick a new Color above');
-      expect(step3Text).not.toContain('Pick a new Color below');
-      tut.unmount();
-
-      // 6. Compact PrismJokerBelt keeps "Scores L → R" visible with 2+ Charms
-      const twoCharmRun = makePlayingPrismRun({
-        charms: [
-          { instanceId: 'c1', charmId: 'rainbow-charm', state: { counter: 0 } },
-          { instanceId: 'c2', charmId: 'magnet', state: { counter: 0 } },
-        ],
-      });
-      const beltView = render(wrap(<PrismJokerBelt run={twoCharmRun} compact />));
-      expect(collectText(beltView.toJSON())).toContain('Scores L → R');
-      beltView.unmount();
-
-      // 7. PrismBlindSelect states that skipping skips Gold & Shop
-      const blindRun = createPrismRun({ seed: 'SKIPNOTE1' });
-      const blindView = render(
-        wrap(
-          <PrismBlindSelect
-            run={blindRun}
-            onPlayBlind={() => {}}
-            onSkipBlind={() => {}}
-            onReorderCharm={() => {}}
-            onSellCharm={() => {}}
-            onOpenPause={() => {}}
-          />
-        )
-      );
-      expect(collectText(blindView.getByTestId('prism-skip-blind'))).toContain('Skips Gold & Shop');
-      blindView.unmount();
-
-      // 8. SettingsSheet routes Guided Spotlights toggle through SpotlightProvider and resets PRISM_TUTORIAL_KEY
-      storage.set(PRISM_TUTORIAL_KEY, true);
+      // SettingsSheet routes Guided Spotlights toggle through SpotlightProvider
       const settingsView = render(
         wrap(
           <SpotlightProvider>
@@ -1445,11 +944,9 @@ describe('Prism Deck Bug Fixes (BUG-SP-15..BUG-SP-23)', () => {
       expect(SpotlightStorage.isDisabled()).toBe(true);
       fireEvent.press(settingsView.getByTestId('options-spotlight-guides-toggle'));
       expect(SpotlightStorage.isDisabled()).toBe(false);
-      fireEvent.press(settingsView.getByTestId('options-spotlight-guides-reset'));
-      expect(storage.getBoolean(PRISM_TUTORIAL_KEY)).toBeUndefined();
       settingsView.unmount();
 
-      // 9. Notification uses 2600ms default readable duration without forced uppercase
+      // Notification uses 2600ms default readable duration without forced uppercase
       jest.useFakeTimers();
       try {
         const onClose = jest.fn();
@@ -1475,9 +972,7 @@ describe('Prism Deck Bug Fixes (BUG-SP-15..BUG-SP-23)', () => {
       }
     } finally {
       SpotlightStorage.resetAll();
-      resetAdventureSave();
       resetSpireStorage();
-      resetPrismStorage();
     }
   });
 });

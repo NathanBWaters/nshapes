@@ -254,7 +254,6 @@ const LeaderboardEntryRow: React.FC<LeaderboardEntryRowProps> = React.memo(
     const podiumStyle = podiumStyleForRank(entry.rank);
     const weapons = entry.build?.weapons ?? [];
     const shownWeapons = compactWeapons ? weapons.slice(0, 3) : weapons;
-    const skillCount = entry.build?.skillNodes?.length ?? 0;
     const secondaryStat =
       metric === 'fastest'
         ? `${entry.stats.dpm.toLocaleString('en-US')} DPM`
@@ -392,12 +391,6 @@ const LeaderboardEntryRow: React.FC<LeaderboardEntryRowProps> = React.memo(
                 </TouchableOpacity>
               );
             })}
-            {!compactWeapons && skillCount > 0 && (
-              <View style={st.skillCountPill}>
-                <CraftIcon name="star" size={11} />
-                <Text style={st.skillCountText}>{skillCount} skills</Text>
-              </View>
-            )}
           </ScrollView>
         )}
 
@@ -2787,25 +2780,6 @@ const st = StyleSheet.create({
     fontFamily: BODY_FONT,
     fontSize: 10.5,
     fontWeight: '800',
-    color: PAPER.ink,
-  },
-  skillCountPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    minHeight: 24,
-    paddingHorizontal: 6.5,
-    paddingVertical: 2.5,
-    borderRadius: 999,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1.25,
-    borderStyle: 'dashed',
-    borderColor: PAPER.goldDark,
-  },
-  skillCountText: {
-    fontFamily: BODY_FONT,
-    fontSize: 10.5,
-    fontWeight: '900',
     color: PAPER.ink,
   },
   entryActions: {

@@ -149,8 +149,8 @@ const RAW_LEVELS: LevelInput[] = [
     rewards: { star1: { coins: 20 }, star2: { weapons: ['field-stone'] }, star3: { coins: 55, weapons: ['rainbow-charm'] } },
   },
   {
-    id: '1-7', biome: 'meadow', name: 'Star Power', introduces: 'skill_tree',
-    // Spend earned stars in Camp on your fighter's skill tree and land a 12+ damage match! ★★ unlocks Rally Horn.
+    id: '1-7', biome: 'meadow', name: 'Star Power', introduces: 'big_hits',
+    // Combine your fighter's ability with your Weapon Belt to land a 12+ damage match! ★★ unlocks Rally Horn.
     rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
     foes: [{ name: 'Old Quillback', icon: 'caro-asercion/porcupine', hp: 10600, taunt: 'Seen a hundred like you. Hit harder.' }],
     challenge: { kind: 'bigHit', n: 12 }, coinMultiplier: 1.2, difficulty: 2,
@@ -258,7 +258,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-6', biome: 'woods', name: 'Junk Drawer', introduces: 'duds',
     // Puzzle: duds clog the board; blasts clear them. Blast Powder (★★) levels up to clear them faster.
     rules: { attributes: A3, timer: 64, hearts: 3, startingHints: 1 },
-    foes: [{ enemy: 'Junk Rat', hp: 73800, taunt: 'One rat\'s junk is… still junk.' }],
+    foes: [{ enemy: 'Junk Rat', hp: 40000, taunt: 'One rat\'s junk is… still junk.' }],
     challenge: { kind: 'explosions', n: 3 }, coinMultiplier: 1.7, difficulty: 3,
     rewards: { star1: { coins: 40, weapons: ['snowball'] }, star2: { weapons: ['blast-powder'] }, star3: { coins: 90, weapons: ['connector'] } },
     recommended: ['Corgi'],

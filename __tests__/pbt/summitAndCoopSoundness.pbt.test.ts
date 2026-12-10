@@ -107,7 +107,6 @@ import {
 import type { SpireCoopPartySize, SpireEncounter, SpireRun, SpireShopWeaponOffer } from '@/spire/types';
 import {
   ALL_FIGHTER_NAMES,
-  SKILL_TREES,
   arbFighterName,
   arbSeed,
   arbWeaponId,
@@ -115,7 +114,6 @@ import {
   arbWeaponLoadout,
   createRng,
   createRun,
-  isGlassCannonNode,
   pbtParams,
 } from './harness';
 
@@ -409,7 +407,7 @@ describe('PBT 4.0 L2 — 1. No-Arbitrage Shop & Co-Op Gifting Conservation Law',
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('PBT 4.0 L2 — 2. serializeSpireBuildForCoop & reconstructCoopRunFromSnapshot Soundness', () => {
-  it('round-trips arbitrary 2–8P builds across all 14 fighters (incl. Glass Cannon), preserving floor, starter HP, endless & map cleanup', () => {
+  it('round-trips arbitrary 2–8P builds across all fighters, preserving floor, starter HP, endless & map cleanup', () => {
     fc.assert(
       fc.property(
         arbSeed,
@@ -418,18 +416,15 @@ describe('PBT 4.0 L2 — 2. serializeSpireBuildForCoop & reconstructCoopRunFromS
         fc.integer({ min: 1, max: 5 }),
         fc.integer({ min: 0, max: MAX_ASCENSION }),
         fc.integer({ min: 1, max: 40 }),
-        fc.boolean(),
         arbWeaponLoadout(1, 6),
         fc.constantFrom<CoopPhase>('map', 'preview', 'fight', 'reward', 'shop', 'campfire', 'event', 'treasure'),
-        (seed, partySize, fighter, act, ascension, floor, useGlassCannon, loadout, targetPhase) => {
+        (seed, partySize, fighter, act, ascension, floor, loadout, targetPhase) => {
           let run = createSpireRun(fighter, ascension, seed);
           for (const item of loadout) {
             run = grantSpireWeapon(run, item.id, item.level);
           }
-          const glassNode = SKILL_TREES[fighter].find(isGlassCannonNode);
-          const skillNodes = useGlassCannon && glassNode ? [glassNode.id] : [];
-          const maxH = useGlassCannon ? 1 : run.maxHearts;
-          const curH = useGlassCannon ? 1 : Math.max(1, Math.min(maxH, maxH - (seed % 2)));
+          const maxH = run.maxHearts;
+          const curH = Math.max(1, Math.min(maxH, maxH - (seed % 2)));
 
           run = {
             ...run,
@@ -439,7 +434,6 @@ describe('PBT 4.0 L2 — 2. serializeSpireBuildForCoop & reconstructCoopRunFromS
             hearts: curH,
             maxHearts: maxH,
             coins: 120 + (seed % 500),
-            skillNodes,
             coopPartySize: partySize,
             coopRoomCode: 'PBT4',
           };
@@ -491,13 +485,8 @@ describe('PBT 4.0 L2 — 2. serializeSpireBuildForCoop & reconstructCoopRunFromS
           expect(rebuilt.weaponLevels).toEqual(run.weaponLevels);
           expect(rebuilt.coins).toBeGreaterThanOrEqual(run.coins);
 
-          if (useGlassCannon && glassNode) {
-            expect(rebuilt.maxHearts).toBe(1);
-            expect(rebuilt.hearts).toBe(1);
-          } else {
-            expect(rebuilt.maxHearts).toBe(maxH);
-            expect(rebuilt.hearts).toBe(curH);
-          }
+          expect(rebuilt.maxHearts).toBe(maxH);
+          expect(rebuilt.hearts).toBe(curH);
 
           if (targetPhase === 'map') {
             expect(rebuilt.phase).toBe('map');
@@ -585,7 +574,6 @@ describe('PBT 4.0 L2 — 2. serializeSpireBuildForCoop & reconstructCoopRunFromS
           expect(rebuilt.reward!.nodeKind).toBe('boss');
           expect(rebuilt.reward!.weaponOptions).toEqual([]);
           expect(rebuilt.reward!.weaponClaimed).toBe(true);
-          expect(rebuilt.reward!.skillClaimed).toBe(true);
           expect(rebuilt.reward!.evolutionClaimed).toBe(true);
 
           // 3. Matching (nodeId, act) phaseState IS preserved faithfully!

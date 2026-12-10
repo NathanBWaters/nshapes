@@ -26,7 +26,7 @@ import { allSets } from '@/adventure/engine/sets';
 import { applyFightMult, begin, finish, totalCompoundingFightMult } from '@/adventure/engine/fight';
 import { buildBalatroBreakdown, computePrimedEquation } from '@/adventure/fx/MultiplierIgnition';
 import { createNewSave } from '@/adventure/progress';
-import type { AdventureWeapon, FeatureFlag, LevelDef, RunState, ScalingPassiveDef } from '@/adventure/types';
+import type { AdventureWeapon, FeatureFlag, LevelDef, RunState } from '@/adventure/types';
 import type { Modifiers, Rule } from '@/adventure/rules/types';
 import { liveSources } from '@/adventure/engine/sources';
 import { bigHitTier, formatBigNumber, formatMultiplier } from '@/utils/bigNumber';
@@ -79,7 +79,6 @@ const startTestRun = (opts?: {
   foeId?: string;
   foeHp?: number;
   seed?: number;
-  scalingPassive?: RunState['scalingPassive'];
   summitScaling?: RunState['summitScaling'];
   charms?: string[];
   equippedEvolutions?: Record<string, string>;
@@ -97,7 +96,6 @@ const startTestRun = (opts?: {
     features: ALL_FEATURES,
     overrides: {
       disablePassives: true,
-      ...(opts?.scalingPassive !== undefined ? { scalingPassive: opts.scalingPassive } : {}),
       ...(opts?.summitScaling ? { summitScaling: opts.summitScaling } : {}),
     },
   });
@@ -330,30 +328,7 @@ describe('Exponential Scaling & Big Number Engine Foundation', () => {
     expect(s.fightScaling?.fightMults?.ascend_obs?.value).toBeCloseTo(2.25, 4);
   });
 
-  it('wires ScalingPassiveDef through liveSources and SummitRunScaling (startingSlotPower, scalingRateMult, ramped resonanceMult)', () => {
-    const mockScalingPassive: ScalingPassiveDef = {
-      id: 'axolotl_abyssal_undertow',
-      fighter: 'Axolotl',
-      slotIndex: 0,
-      unlockStars: 10,
-      name: 'Abyssal Undertow',
-      icon: 'lorc/spark-spirit',
-      tagline: 'Test scaling passive (Sets 1–3 deal ×0.85)',
-      synergyTags: ['vitality', 'time'],
-      modifiers: {
-        compoundingMult: 1.25,
-        earlySetMultPenalty: { untilSet: 3, mult: 0.85 },
-      },
-      rules: [],
-    };
-    const srcs = liveSources({
-      skillNodes: [],
-      weapons: [],
-      weaponEvolutions: [],
-      scalingPassiveDef: mockScalingPassive,
-    });
-    expect(srcs.some(x => x.key === 'scaling_passive:axolotl_abyssal_undertow')).toBe(true);
-
+  it('wires weapon liveSources and SummitRunScaling (startingSlotPower, scalingRateMult, ramped resonanceMult)', () => {
     // SummitRunScaling: startingSlotPower stamps all slots; resonanceMult ramps from 1.0× (Set 1) to full by Set 6+
     const scaler = relic(
       [{ trigger: { on: 'set' }, effects: [{ do: 'addFightMult', mode: 'add', amount: 0.2, key: 'rate_test', label: 'Rate Test' }] }],
@@ -361,16 +336,20 @@ describe('Exponential Scaling & Big Number Engine Foundation', () => {
       'rate-test',
       'Rate Test'
     );
+    const srcs = liveSources({
+      weapons: [scaler],
+      weaponEvolutions: [],
+    });
+    expect(srcs.some(x => x.key === 'w0:rate-test')).toBe(true);
+
     let s = startTestRun({
       weapons: [scaler],
-      scalingPassive: 'axolotl_abyssal_undertow',
       summitScaling: {
         startingSlotPower: 5,
         scalingRateMult: 2,
         resonanceMult: 2.2,
       },
     });
-    expect(s.scalingPassive).toBe('axolotl_abyssal_undertow');
     expect(s.slotBonus?.every(v => v === 5)).toBe(true);
     expect(s.slotBonusBySource?.[0]?.['summit:slot_mastery']).toBe(5);
 
@@ -422,7 +401,6 @@ describe('Exponential Scaling & Big Number Engine Foundation', () => {
     let s = startTestRun({
       charms: ['blast-powder', 'flint-spark'],
       equippedEvolutions: { 'blast-powder': evoA.id, 'flint-spark': evoB.id },
-      scalingPassive: 'axolotl_abyssal_undertow',
     });
     // Replace blast-powder & flint-spark with minimal weapons carrying ownEvoTier / ownOnly / coinsEarned / refillCardPowerBonus
     const wA = relic(
@@ -474,13 +452,12 @@ describe('Exponential Scaling & Big Number Engine Foundation', () => {
     const setEntry = [...s.log].reverse().find(e => e.kind === 'set');
     expect(setEntry?.set?.multiplier).toBeCloseTo(7.5, 2);
 
-    // 2. Newly refilled cards receive refillCardPowerBonus attributed to weapon:blast-powder (NOT scaling_passive:axolotl_abyssal_undertow!)
+    // 2. Newly refilled cards receive refillCardPowerBonus attributed to weapon:blast-powder
     expect(s.fightScaling?.refillCardPowerSource).toBe('weapon:blast-powder');
     const newCards = s.board.filter(c => !beforeBoardIds.has(c.id));
     expect(newCards.length).toBeGreaterThan(0);
     for (const c of newCards) {
       expect(c.powerBySource?.['weapon:blast-powder']).toBe(3);
-      expect(c.powerBySource?.['scaling_passive:axolotl_abyssal_undertow']).toBeUndefined();
     }
   });
 });

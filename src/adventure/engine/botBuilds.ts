@@ -12,15 +12,9 @@
  *      C4 (`fighterSpread`)    — Per-fighter floor & ceiling spread audit across unlocked fighters
  */
 import type { CharacterName } from '@/types';
-import type { AdventureSave, LevelDef, RunReliefOptions, SkillNode } from '../types';
+import type { AdventureSave, LevelDef, RunReliefOptions } from '../types';
 import { LEVELS, getLevel, mainIndexOf } from '../data/levels';
 import { FIGHTERS } from '../data/fighters';
-import {
-  ACTIVE_TREE_CAP,
-  exclusiveConflictFor,
-  fighterActiveStarCap,
-  skillTreeOf,
-} from '../data/skillTrees';
 import { evolutionsForWeapon } from '../data/evolutions';
 import { beltSynergyOverlap } from '../data/synergy';
 import { charmSlotsOf } from '../loadout';
@@ -78,102 +72,6 @@ export const starsOnReaching = (level: LevelDef, share: number): number =>
 
 export const earnedStarsOf = (save: AdventureSave): number =>
   Object.values(save.stars).reduce((sum, s) => sum + s, 0);
-
-// ─── Skill trees (strict ACTIVE_TREE_CAP + exclusivePairs enforcement) ──────
-
-export type TreeStyle = 'plan' | 'spread' | 'random';
-export const TREE_STYLES: TreeStyle[] = ['plan', 'spread', 'random'];
-
-const isOpen = (n: SkillNode, owned: ReadonlySet<string>) =>
-  n.roots.length > 0 || n.links.some(id => owned.has(id));
-
-const pathTo = (
-  tree: SkillNode[],
-  owned: ReadonlySet<string>,
-  target: string,
-  sealed: (n: SkillNode) => boolean
-): string[] | null => {
-  const byId = new Map(tree.map(n => [n.id, n]));
-  const dist = new Map<string, number>();
-  const prev = new Map<string, string | null>();
-  const open: string[] = [];
-  for (const n of tree) {
-    if (owned.has(n.id) || sealed(n) || !isOpen(n, owned)) continue;
-    dist.set(n.id, n.cost);
-    prev.set(n.id, null);
-    open.push(n.id);
-  }
-  while (open.length) {
-    open.sort((a, b) => dist.get(a)! - dist.get(b)!);
-    const id = open.shift()!;
-    if (id === target) break;
-    for (const next of byId.get(id)!.links) {
-      const n = byId.get(next);
-      if (!n || owned.has(next) || sealed(n)) continue;
-      const d = dist.get(id)! + n.cost;
-      if (d < (dist.get(next) ?? Infinity)) {
-        if (!dist.has(next)) open.push(next);
-        dist.set(next, d);
-        prev.set(next, id);
-      }
-    }
-  }
-  if (!prev.has(target)) return null;
-  const path: string[] = [];
-  for (let at: string | null = target; at; at = prev.get(at) ?? null) path.unshift(at);
-  return path;
-};
-
-/**
- * Buys a legal skill tree for `fighter` given `stars` earned:
- *  - Strictly caps total spent cost at `fighterActiveStarCap(stars)` (`ACTIVE_TREE_CAP` = 65% of `TREE_BUDGET`).
- *  - Strictly honors `n.requires.starsEarned` AND `exclusiveConflictFor(owned, n.id)` (never buys both exclusive capstones).
- */
-export const buyTree = (
-  fighter: CharacterName,
-  stars: number,
-  style: TreeStyle,
-  rng: Rng
-): string[] => {
-  const tree = skillTreeOf(fighter);
-  const owned = new Set<string>();
-  const sealed = (n: SkillNode) =>
-    (!!n.requires && stars < n.requires.starsEarned) || !!exclusiveConflictFor([...owned], n.id);
-  let left = Math.min(ACTIVE_TREE_CAP, fighterActiveStarCap(Math.max(0, stars)));
-  const affordable = () =>
-    tree.filter(n => !owned.has(n.id) && !sealed(n) && isOpen(n, owned) && n.cost <= left);
-  const buy = (id: string) => {
-    if (owned.has(id)) return;
-    const node = tree.find(n => n.id === id);
-    if (!node || node.cost > left || sealed(node)) return;
-    owned.add(id);
-    left -= node.cost;
-  };
-
-  if (style === 'plan') {
-    const goals = rng.shuffle(
-      tree
-        .filter(n => (n.id.includes('-cap-') || Boolean(n.scalingPassiveId)) && !sealed(n))
-        .map(n => n.id)
-    );
-    for (const goal of goals) {
-      const goalNode = tree.find(n => n.id === goal);
-      if (!goalNode || owned.has(goal) || sealed(goalNode)) continue;
-      const path = pathTo(tree, owned, goal, sealed);
-      if (!path) continue;
-      for (const id of path) {
-        const n = tree.find(x => x.id === id)!;
-        if (n.cost > left || sealed(n)) break;
-        buy(id);
-      }
-    }
-  }
-  for (let next = affordable(); next.length; next = affordable()) {
-    if (style === 'random') buy(rng.pick(next).id);
-    else buy([...next].sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id))[0].id);
-  }
-  return tree.filter(n => owned.has(n.id)).map(n => n.id);
-};
 
 // ─── Charms & Synergy Belt Assembly (Always Max Unlocked Weapon Slots) ──────
 
@@ -416,7 +314,6 @@ const maxedTuning = (
 export interface BuildPlan {
   stars: number;
   fighter?: CharacterName | 'any';
-  treeStyle?: TreeStyle;
   keepCharms?: boolean;
   charms?: 'random' | 'solid' | 'mixed';
   /** Synergy-anchor probability when `charms === 'mixed'` (default `SYNERGY_CHARM_CHANCE` = 0.65). */
@@ -440,8 +337,6 @@ export const gearUp = (save: AdventureSave, plan: BuildPlan, seed: number): Adve
     plan.fighter === 'any'
       ? rng.pick(save.unlockedFighters)
       : plan.fighter ?? save.selectedFighter;
-  const style = plan.treeStyle ?? rng.pick(TREE_STYLES);
-  const nodes = buyTree(fighter, plan.stars, style, rng);
 
   // 1. Workshop purchasing (strictly gated on workshopUnlocked; coin-budgeted when coinBudgetFrac is set)
   let afterWorkshop: AdventureSave = save;
@@ -481,7 +376,6 @@ export const gearUp = (save: AdventureSave, plan: BuildPlan, seed: number): Adve
   return {
     ...afterTuning,
     selectedFighter: fighter,
-    skillNodes: { ...afterTuning.skillNodes, [fighter]: nodes },
     charms,
     equippedEvolutions,
   };
@@ -822,7 +716,6 @@ export const typicalMaxBeltPlan = (
   return {
     stars: Math.round(earned * 0.8),
     fighter: fighter ?? (isTrial(level) && level.recommended?.length ? level.recommended[0] : 'any'),
-    treeStyle: 'spread',
     keepCharms: level.starRule?.kind === 'accuracy',
     charms: 'mixed',
     synergyChance: 0.5,
@@ -843,7 +736,6 @@ export const investedMaxBeltPlan = (
   return {
     stars: Math.round(earned * 0.9),
     fighter: fighter ?? (isTrial(level) && level.recommended?.length ? level.recommended[0] : 'any'),
-    treeStyle: 'plan',
     keepCharms: level.starRule?.kind === 'accuracy',
     charms: 'solid',
     coinBudgetFrac: 0.85,

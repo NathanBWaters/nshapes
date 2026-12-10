@@ -1156,7 +1156,7 @@ const SpireEndScreen: React.FC<Props> = ({
               )}
             </View>
 
-            <Text style={st.sec}>FINAL ARSENAL ({held.length}/{MAX_SUMMIT_WEAPONS} WEAPONS · {run.skillNodes.length} SKILLS)</Text>
+            <Text style={st.sec}>FINAL ARSENAL ({held.length}/{MAX_SUMMIT_WEAPONS} WEAPONS)</Text>
             <View style={st.gearWrap}>
               {held.map((w, i) => (
                 <WeaponChip key={`${w.id}-${i}`} weapon={w} level={builds[w.id]?.level ?? 1} />

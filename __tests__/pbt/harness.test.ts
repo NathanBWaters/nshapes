@@ -8,8 +8,6 @@ import {
   ALL_EVOLUTION_IDS,
   ALL_FIGHTER_NAMES,
   ALL_PASSIVE_IDS,
-  ALL_SCALING_PASSIVES,
-  ALL_SCALING_PASSIVE_IDS,
   EVOLUTIONS_BY_WEAPON,
   FIGHTERS,
   LEVELS,
@@ -19,8 +17,6 @@ import {
   REPRESENTATIVE_TIMED_LEVEL_IDS,
   REPRESENTATIVE_UNTIMED_LEVEL_IDS,
   SANDBOX_LEVEL_ID,
-  SKILL_NODES,
-  SKILL_TREES,
   WEAPON_EVOLUTIONS,
   WEAPON_EVOLUTION_MAP,
   arbEvoId,
@@ -29,13 +25,10 @@ import {
   arbLabTier,
   arbLevelId,
   arbPbtStepSequence,
-  arbScalingPassiveForFighter,
   arbSeed,
-  arbSkillNodesForFighter,
   arbWeaponId,
   arbWeaponLoadout,
   assertCoreRunInvariants,
-  exclusiveConflictFor,
   getLevel,
   pbtParams,
   playFightSequence,
@@ -44,7 +37,7 @@ import {
 } from './harness';
 
 describe('PBT harness registries', () => {
-  it('exposes complete canonical registries for weapons, evolutions, fighters, passives, skill trees, and levels', () => {
+  it('exposes complete canonical registries for weapons, evolutions, fighters, passives, and levels', () => {
     expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
     expect(ALL_ARMORY_WEAPONS).toHaveLength(60);
     expect(new Set(ALL_ARMORY_WEAPON_IDS).size).toBe(60);
@@ -59,19 +52,12 @@ describe('PBT harness registries', () => {
     expect(FIGHTERS.length).toBeGreaterThanOrEqual(14);
     expect(ALL_FIGHTER_NAMES).toHaveLength(FIGHTERS.length);
     expect(ALL_PASSIVE_IDS.length).toBeGreaterThan(0);
-    expect(ALL_SCALING_PASSIVES).toHaveLength(FIGHTERS.length * 3);
-    expect(ALL_SCALING_PASSIVE_IDS).toHaveLength(FIGHTERS.length * 3);
 
-    let totalNodes = 0;
     for (const f of FIGHTERS) {
       for (const pid of f.passives) {
         expect(PASSIVES[pid]).toBeDefined();
       }
-      const tree = SKILL_TREES[f.name];
-      expect(tree.length).toBeGreaterThan(0);
-      totalNodes += tree.length;
     }
-    expect(totalNodes).toBe(SKILL_NODES.length);
 
     expect(LEVELS.length).toBeGreaterThan(0);
     expect(PRACTICE_LEVELS.some(l => l.id === SANDBOX_LEVEL_ID)).toBe(true);
@@ -90,17 +76,11 @@ describe('PBT harness registries', () => {
 });
 
 describe('PBT harness arbitraries', () => {
-  it('generates valid unique loadouts, matching evo maps, legal skill builds, and tiers', () => {
+  it('generates valid unique loadouts, matching evo maps, fighters, and tiers', () => {
     fc.assert(
       fc.property(
         arbSeed,
-        arbFighterName.chain(fighter =>
-          fc.record({
-            fighter: fc.constant(fighter),
-            scalingPassive: arbScalingPassiveForFighter(fighter, { nullable: true }),
-            skillNodes: arbSkillNodesForFighter(fighter),
-          })
-        ),
+        arbFighterName,
         arbWeaponLoadout(0, 6).chain(loadout =>
           fc.record({
             loadout: fc.constant(loadout),
@@ -111,8 +91,9 @@ describe('PBT harness arbitraries', () => {
         arbEvoId,
         arbLabTier,
         arbLevelId,
-        (seed, fighterBuild, weaponBuild, singleWeapon, singleEvo, labTier, levelId) => {
+        (seed, fighter, weaponBuild, singleWeapon, singleEvo, labTier, levelId) => {
           expect(seed).toBeGreaterThanOrEqual(1);
+          expect(ALL_FIGHTER_NAMES).toContain(fighter);
           expect(ALL_ARMORY_WEAPON_IDS).toContain(singleWeapon);
           expect(WEAPON_EVOLUTION_MAP.has(singleEvo)).toBe(true);
           expect([0, 1, 2, 3]).toContain(labTier);
@@ -126,18 +107,6 @@ describe('PBT harness arbitraries', () => {
             const evoId = weaponBuild.evos[item.id];
             expect(evoId).toBeDefined();
             expect(WEAPON_EVOLUTION_MAP.get(evoId)?.weaponId).toBe(item.id);
-          }
-
-          const allowedNodes = new Set(SKILL_TREES[fighterBuild.fighter].map(n => n.id));
-          const seen: string[] = [];
-          for (const nodeId of fighterBuild.skillNodes) {
-            expect(allowedNodes.has(nodeId)).toBe(true);
-            expect(exclusiveConflictFor(seen, nodeId)).toBeUndefined();
-            seen.push(nodeId);
-          }
-          if (fighterBuild.scalingPassive !== null) {
-            const def = ALL_SCALING_PASSIVES.find(p => p.id === fighterBuild.scalingPassive);
-            expect(def?.fighter).toBe(fighterBuild.fighter);
           }
         }
       ),
@@ -224,13 +193,7 @@ describe('PBT harness fight driver & core invariants', () => {
     fc.assert(
       fc.property(
         arbSeed,
-        arbFighterName.chain(fighter =>
-          fc.record({
-            fighter: fc.constant(fighter),
-            scalingPassive: arbScalingPassiveForFighter(fighter, { nullable: true }),
-            skillNodes: arbSkillNodesForFighter(fighter, { max: 6 }),
-          })
-        ),
+        arbFighterName,
         arbWeaponLoadout(1, 5).chain(loadout =>
           fc.record({
             loadout: fc.constant(loadout),
@@ -240,12 +203,10 @@ describe('PBT harness fight driver & core invariants', () => {
         arbLabTier,
         arbLevelId,
         arbPbtStepSequence(5, 12),
-        (seed, fighterBuild, weaponBuild, labTier, levelId, steps) => {
+        (seed, fighter, weaponBuild, labTier, levelId, steps) => {
           const initial = startPbtFight({
             seed,
-            fighter: fighterBuild.fighter,
-            scalingPassive: fighterBuild.scalingPassive,
-            skillNodes: fighterBuild.skillNodes,
+            fighter,
             weapons: weaponBuild.loadout,
             equippedEvolutions: weaponBuild.evos,
             evolutionLabTier: labTier,

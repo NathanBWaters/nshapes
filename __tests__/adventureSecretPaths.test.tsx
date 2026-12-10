@@ -16,7 +16,6 @@ import LevelPreview from '@/adventure/components/LevelPreview';
 import UnlockReveal from '@/adventure/components/UnlockReveal';
 import { BRANCH_STAR_REQUIREMENT, LEVELS, MAIN_LEVELS, PRACTICE_LEVELS, SIDE_PATHS, branchStars, getLevel, isPathHidden } from '@/adventure/data/levels';
 import { MECHANICS } from '@/adventure/data/mechanics';
-import { CAMPAIGN_STARS } from '@/adventure/data/skillTrees';
 import { describeSource, starRewards, unlockHint, unlockSource, unlockablesOf } from '@/adventure/data/rewards';
 import { computeStars, createRun, runReducer } from '@/adventure/engine/run';
 import { getFeaturesForLevel, startingLoadout } from '@/adventure/loadout';
@@ -28,6 +27,7 @@ import {
   freshPaths,
   getLockReason,
   markPathsRevealed,
+  maxStars,
   openPaths,
   pathsSeenBeforeSecrets,
 } from '@/adventure/progress';
@@ -135,7 +135,7 @@ describe('the practice level', () => {
     expect(DUMMY.rules.timer).toBeUndefined();
     expect(DUMMY.rules.moves).toBeUndefined();
     expect(LEVELS).not.toContain(DUMMY);
-    expect(CAMPAIGN_STARS).toBe(LEVELS.length * 3);
+    expect(maxStars()).toBe(LEVELS.length * 3);
     expect(starRewards(DUMMY).every(r => r.coins === 0 && unlockablesOf(r).length === 0)).toBe(true);
     expect(MECHANICS[DUMMY.introduces]).toBeDefined();
     expect(getLevel(DUMMY.id)).toBe(DUMMY);

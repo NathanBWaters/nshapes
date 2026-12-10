@@ -522,38 +522,6 @@ describe('BUG-ENG-10: Dynamic attribute cleanup (Double Clarity also, Storm numb
   });
 });
 
-describe('BUG-ENG-11: Monkey Sticky Mischief insta-crack folds the insta-cracked Piñata bounty on the 3rd-tapped card', () => {
-  it('insta-cracks and pays the bounty of a Sticky Piñata tapped 3rd under monkey-b5-1 (Sticky Mischief)', () => {
-    let s = createRun(
-      testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
-      testSave({ selectedFighter: 'Monkey', skillNodes: { Monkey: ['monkey-b5-1'] } }),
-      {
-        seed: 9,
-        features: new Set(['hearts', 'gear']),
-      }
-    );
-
-    const set = findSet(s)!;
-    // Place a Sticky Piñata (health: 2, bounty: 10) as the 3rd-tapped focal card (index 2 of `set`)
-    const thirdId = set[2].id;
-    s = {
-      ...s,
-      board: s.board.map(c =>
-        c.id === thirdId ? { ...c, health: 2, bounty: 10, bonusPoints: 0, holo: false } : { ...c, bonusPoints: 0, holo: false }
-      ),
-    };
-    const matched = set.map(c => s.board.find(b => b.id === c.id)!);
-    const after = runReducer(s, { type: 'MATCH', cards: matched, rewards: plainRewards(matched) });
-    const entry = after.log[after.log.length - 1];
-    // Sticky Mischief cracks the 3rd-tapped Piñata immediately so its +10 bounty folds into this exact match!
-    const pinataItem = entry.set?.flatItems?.find(it => it.label === 'Piñata');
-    expect(pinataItem?.amount).toBe(10);
-    const crownItem = entry.set?.flatItems?.find(it => it.label === 'Third-Card Crown (×3)');
-    expect(crownItem?.amount).toBe(4);
-    expect(after.fightMetrics.pinatasBroken).toBe(1);
-  });
-});
-
 describe('BUG-ENG-12: Removing board slots remaps surviving connections and updates tarRow & traps', () => {
   it('remaps connection positions and drops links touching removed slots when earlier cards are removed', () => {
     let s = startFight({
@@ -615,35 +583,14 @@ describe('BUG-ENG-13: MATCH with graceUsed=true is rejected when 0 graces and no
   });
 });
 
-describe('BUG-ENG-14: Scaling passive notifications fire for direct Piñata match, Fire burn Piñata, Board Wipe, and linked collateral', () => {
-  it('notifies raccoon_black_market_syndicate when breaking a Piñata via direct Match', () => {
-    let s = createRun(
-      testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
-      testSave({ selectedFighter: 'Bandit Raccoon' }),
-      {
-        seed: 5,
-        features: new Set(['hearts', 'gear', 'graces']),
-        overrides: { scalingPassive: 'raccoon_black_market_syndicate' },
-      }
-    );
-    const set = findSet(s)!;
-    // Cracked Piñata (bounty: 8, health: undefined, wasSticky: true)
-    s = {
-      ...s,
-      board: s.board.map(c => (c.id === set[0].id ? { ...c, health: undefined, wasSticky: true, bounty: 8 } : c)),
-    };
-    const after = playSet(s, set.map(c => s.board.find(b => b.id === c.id)!));
-    expect(after.passive.scalingStacks).toBeGreaterThanOrEqual(1);
-  });
-
-  it('notifies tabby_demolition_fervor when direct linked collateral cards are destroyed by a Set', () => {
+describe('BUG-ENG-14: Direct linked collateral cards are counted in maxCardsDestroyedInSet', () => {
+  it('tracks direct linked collateral cards destroyed by a Set', () => {
     let s = createRun(
       testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
       testSave({ selectedFighter: 'Orange Tabby' }),
       {
         seed: 5,
         features: new Set(['hearts', 'gear']),
-        overrides: { scalingPassive: 'tabby_demolition_fervor' },
       }
     );
     const set = findSet(s)!;
@@ -659,7 +606,6 @@ describe('BUG-ENG-14: Scaling passive notifications fire for direct Piñata matc
       connections: partnerSlots.map((p, idx) => ({ id: `link-${idx}`, positionA: slot0, positionB: p, createdAt: 0 })),
     };
     const after = runReducer(s, { type: 'MATCH', cards: set, resolveWeapons: true });
-    expect(after.passive.scalingStacks).toBeGreaterThanOrEqual(1);
     expect(after.fightMetrics.maxCardsDestroyedInSet).toBeGreaterThanOrEqual(6);
   });
 });
@@ -993,7 +939,6 @@ describe('BUG-ENG-21: synthesizeHighlightSnapshot stays in bounds on 6/9-card bo
       elapsedMs: 6000,
       weapons: [],
       weaponBuilds: {},
-      skillNodes: [],
       log: [entryW1, entryW2],
     };
 

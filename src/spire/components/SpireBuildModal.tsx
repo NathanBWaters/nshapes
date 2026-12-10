@@ -28,7 +28,6 @@ import { beltSynergyAttrSet, summarizeBeltSynergies } from '@/adventure/ui/syner
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import {
   FighterPassivesList,
-  SkillNodeRow,
   SynergySummaryChips,
   WeaponChip,
   WeaponEvolutionChip,
@@ -174,10 +173,7 @@ const SpireBuildModal: React.FC<Props> = ({
           {/* Passives */}
           <SpireStaggerItem index={0} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10} style={st.secBlock}>
             <PaperRibbon label="PASSIVES" tone="cream" notches="right" stitched size="xs" />
-            <FighterPassivesList
-              fighter={run.fighter}
-              scalingPassive={run.scalingPassive}
-            />
+            <FighterPassivesList fighter={run.fighter} />
           </SpireStaggerItem>
 
           {/* Held Weapons (tap to inspect with WeaponExplainer) */}
@@ -304,23 +300,6 @@ const SpireBuildModal: React.FC<Props> = ({
               </View>
             )}
           </SpireStaggerItem>
-
-          {/* Drafted Skill Nodes */}
-          {run.skillNodes.length > 0 && (
-            <View style={st.secBlock}>
-              <PaperRibbon
-                label={`MASTERED SKILL NODES (${run.skillNodes.length})`}
-                tone="sage"
-                notches="right"
-                size="xs"
-              />
-              <View style={st.cardGroup}>
-                {run.skillNodes.map(id => (
-                  <SkillNodeRow key={id} nodeId={id} />
-                ))}
-              </View>
-            </View>
-          )}
 
           {/* Active Daily Mutator */}
           {run.isDaily && run.dailyMutatorId && (

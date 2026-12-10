@@ -29,7 +29,6 @@ import type {
   ParrySpec,
   RunEventType,
   RunState,
-  ScalingPassiveId,
   ScalingTier,
   SummitRunScaling,
 } from '@/adventure/types';
@@ -2072,7 +2071,6 @@ export interface ReplaySpireFightParams {
   timeSlottedSec: number | null;
   spireWeaponLevels: Record<string, number>;
   summitScaling?: SummitRunScaling;
-  scalingPassive?: ScalingPassiveId | null;
   startingHearts?: number | null;
   startingHints?: number | null;
   startingGraces?: number | null;
@@ -2109,11 +2107,6 @@ export const replaySpireFight = (params: ReplaySpireFightParams): RunState => {
       : params.maxHearts !== null && params.maxHearts > 0
         ? Math.round(params.maxHearts)
         : 10;
-  const resolvedScalingPassive: ScalingPassiveId | null =
-    params.scalingPassive ??
-    (params.save.selectedFighter
-      ? params.save.activeScalingPassives?.[params.save.selectedFighter] ?? null
-      : null);
   const resolvedBiome: BiomeId = params.biome ?? actThemeFor(act).biome;
   const resolvedBoardSize =
     params.boardSize != null && params.boardSize > 0
@@ -2213,7 +2206,6 @@ export const replaySpireFight = (params: ReplaySpireFightParams): RunState => {
       uncappedCharms: true,
       weaponBuilds: buildSpireWeaponBuilds({ weaponLevels: params.spireWeaponLevels }),
       ...(params.startingHearts != null ? { startingHearts: params.startingHearts } : {}),
-      scalingPassive: resolvedScalingPassive,
       ...(params.summitScaling ? { summitScaling: params.summitScaling } : {}),
     },
   });
@@ -2268,10 +2260,6 @@ export const spireReplayParamsFromEvent = (
     typeof flat.foe === 'string' && flat.foe.length > 0
       ? flat.foe
       : lvlDef?.foes[0]?.enemy ?? lvlDef?.foes[0]?.name ?? lvlDef?.name ?? levelId;
-  const spireScalingPassive =
-    typeof flat.spire_scaling_passive === 'string' && flat.spire_scaling_passive.length > 0
-      ? (flat.spire_scaling_passive as ScalingPassiveId)
-      : null;
   const spireBiome = parseBiomeId(flat.spire_biome);
   const spireBaseMaxHearts = asOptNum(flat.spire_base_max_hearts);
   const spireShadingSurge = parseOptBool(flat.spire_shading_surge);
@@ -2299,7 +2287,6 @@ export const spireReplayParamsFromEvent = (
     timeSlottedSec: asOptNum(flat.spire_timer_sec) ?? budget.timeSlottedSec,
     spireWeaponLevels,
     summitScaling: parseSummitScaling(flat.spire_summit_scaling),
-    scalingPassive: spireScalingPassive,
     startingHearts: asOptNum(flat.spire_starting_hearts),
     startingHints: asOptNum(flat.spire_starting_hints),
     startingGraces: asOptNum(flat.spire_starting_graces),
@@ -2339,7 +2326,6 @@ export const replayAndAttributeFight = (params: {
   timeSlottedSec: number | null;
   spireWeaponLevels: Record<string, number>;
   summitScaling?: SummitRunScaling;
-  scalingPassive?: ScalingPassiveId | null;
   startingHearts?: number | null;
   startingHints?: number | null;
   startingGraces?: number | null;
@@ -2400,7 +2386,6 @@ export const replayAndAttributeFight = (params: {
         timeSlottedSec: params.timeSlottedSec,
         spireWeaponLevels: params.spireWeaponLevels,
         summitScaling: params.summitScaling,
-        scalingPassive: params.scalingPassive,
         startingHearts: params.startingHearts,
         startingHints: params.startingHints,
         startingGraces: params.startingGraces,
@@ -3337,10 +3322,6 @@ export const buildPostHogBalanceBreakdown = (
         : lvlDef?.foes[0]?.enemy ?? lvlDef?.foes[0]?.name ?? lvlDef?.name ?? levelId;
 
     const summitScaling = parseSummitScaling(flat.spire_summit_scaling);
-    const spireScalingPassive =
-      typeof flat.spire_scaling_passive === 'string' && flat.spire_scaling_passive.length > 0
-        ? (flat.spire_scaling_passive as ScalingPassiveId)
-        : null;
     const spireTimerSec = asOptNum(flat.spire_timer_sec);
     const replayTimeSlottedSec = spireTimerSec ?? budget.timeSlottedSec;
     const spireBiome = parseBiomeId(flat.spire_biome);
@@ -3372,7 +3353,6 @@ export const buildPostHogBalanceBreakdown = (
           timeSlottedSec: replayTimeSlottedSec,
           spireWeaponLevels,
           summitScaling,
-          scalingPassive: spireScalingPassive,
           startingHearts: asOptNum(flat.spire_starting_hearts),
           startingHints: asOptNum(flat.spire_starting_hints),
           startingGraces: asOptNum(flat.spire_starting_graces),

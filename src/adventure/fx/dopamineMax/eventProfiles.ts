@@ -11,7 +11,6 @@
  */
 import type { PassiveId, RunEvent, RunEventType } from '../../types';
 import { getWeaponEvolution } from '../../data/evolutions';
-import { getScalingPassive } from '../../data/passives';
 import type { WeaponVfxProfile } from './profileTypes';
 import { DEFAULT_WEAPON_DOPAMINE_PROFILE, WEAPON_DOPAMINE_PROFILES } from './weaponProfiles';
 
@@ -2576,7 +2575,6 @@ const OVERRIDE_EVENT_TYPES: ReadonlySet<RunEventType> = new Set<RunEventType>([
 ]);
 
 const evoProfileCache = new Map<string, WeaponVfxProfile>();
-const scalingPassiveCache = new Map<string, WeaponVfxProfile>();
 
 const parseEventSource = (
   source: string | undefined
@@ -2653,44 +2651,6 @@ const resolveEvolutionProfile = (
   return resolved;
 };
 
-const resolveScalingPassiveProfile = (passiveId: string): WeaponVfxProfile | null => {
-  const cached = scalingPassiveCache.get(passiveId);
-  if (cached) return cached;
-
-  const def = getScalingPassive(passiveId);
-  if (!def) return null;
-
-  const accent = def.accent ?? '#7C3AED';
-  const resolved: WeaponVfxProfile = {
-    primaryColor: accent,
-    secondaryColor: '#F5B800',
-    coreColor: '#FFFDF5',
-    inkColor: '#181122',
-    destruction: 'prism-vaporise',
-    signature: 'sacred-halo',
-    tether: 'ribbon',
-    particles: {
-      primary: 'star4',
-      secondary: 'spark',
-      count: 24,
-      pattern: 'ring',
-      speedMin: 145,
-      speedMax: 320,
-      gravity: -40,
-      drag: 0.93,
-      sizeMin: 5,
-      sizeMax: 13,
-      ttlMs: 600,
-      spinSpeed: 6.0,
-      palette: [accent, '#F5B800', '#FFFFFF'],
-    },
-    icon: def.icon,
-    intensity: 1.3,
-  };
-  scalingPassiveCache.set(passiveId, resolved);
-  return resolved;
-};
-
 /**
  * Resolve the exact Dopamine Max visual profile for any combat beat.
  * Priority:
@@ -2698,7 +2658,7 @@ const resolveScalingPassiveProfile = (passiveId: string): WeaponVfxProfile | nul
  * 2. Iconic global climaxes & dark villainous foe attacks (friend-vs-foe clarity).
  * 3. Active evolution combat proc (parent weapon identity elevated by evo accent/icon).
  * 4. Specific Armory weapon profile (all 60 weapons individually choreographed).
- * 5. Fighter passive or late-game scaling passive profile.
+ * 5. Fighter passive profile.
  * 6. Canonical RunEventType profile fallback.
  */
 export const resolveBeatDopamineProfile = (beat: DopamineBeatProfileInput): WeaponVfxProfile => {
@@ -2727,12 +2687,8 @@ export const resolveBeatDopamineProfile = (beat: DopamineBeatProfileInput): Weap
     return WEAPON_DOPAMINE_PROFILES[weaponId];
   }
 
-  if (passiveId) {
-    if (passiveId in PASSIVE_DOPAMINE_PROFILES) {
-      return PASSIVE_DOPAMINE_PROFILES[passiveId];
-    }
-    const scaling = resolveScalingPassiveProfile(passiveId);
-    if (scaling) return scaling;
+  if (passiveId && passiveId in PASSIVE_DOPAMINE_PROFILES) {
+    return PASSIVE_DOPAMINE_PROFILES[passiveId];
   }
 
   return EVENT_DOPAMINE_PROFILES[event.type] ?? DEFAULT_WEAPON_DOPAMINE_PROFILE;

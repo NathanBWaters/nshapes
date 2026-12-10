@@ -35,15 +35,12 @@ import {
   PbtCoverageTracker,
   REPRESENTATIVE_LEVEL_IDS,
   SANDBOX_LEVEL_ID,
-  SKILL_TREES,
   arbAnyCampaignLevelId,
   arbEvoMapForWeapons,
   arbFighterName,
   arbHeavyHitterTier,
   arbLabTier,
-  arbScalingPassiveForFighter,
   arbSeed,
-  arbSkillNodesForFighter,
   arbWeaponLoadout,
   assertCoreRunInvariants,
   computeStars,
@@ -54,7 +51,6 @@ import {
   findValidSets,
   getLevel,
   getWeaponEvolution,
-  isGlassCannonNode,
   pbtParams,
   runReducer,
   selectSmartSet,
@@ -129,21 +125,6 @@ const arbCampaignModelLevelId: fc.Arbitrary<string> = fc.oneof(
   }
 );
 
-const hasGlassCannonLock = (
-  fighter: CharacterName,
-  skillNodes: readonly string[] | undefined,
-  state: RunState
-): boolean => {
-  if (!state.features.has('gear') || state.level.rules.noGear || state.maxHearts === null) {
-    return false;
-  }
-  if (!skillNodes || skillNodes.length === 0) return false;
-  const owned = new Set(skillNodes);
-  return SKILL_TREES[fighter].some(
-    node => owned.has(node.id) && (isGlassCannonNode(node) || (node.modifiers?.passiveTuning?.['glass.lockOneHp'] ?? 0) > 0)
-  );
-};
-
 // ─── Shadow Model & Real System Wrapper for fc.modelRun ─────────────────────
 
 interface ShadowEvoRecord {
@@ -165,7 +146,6 @@ class RunShadowModel {
   eventSeq: number;
   wave: number;
   readonly totalWaves: number;
-  readonly lockOneHp: boolean;
   canHint: boolean;
   canGrace: boolean;
   canSacrifice: boolean;
@@ -173,7 +153,7 @@ class RunShadowModel {
   hasEvos: boolean;
   evoStates: Map<string, ShadowEvoRecord>;
 
-  constructor(initial: RunState, lockOneHp: boolean) {
+  constructor(initial: RunState) {
     this.status = initial.status;
     this.caged = Boolean(initial.caged);
     this.totalDamage = initial.totalDamage;
@@ -183,7 +163,6 @@ class RunShadowModel {
     this.eventSeq = initial.eventSeq;
     this.wave = initial.wave;
     this.totalWaves = initial.level.foes.length;
-    this.lockOneHp = lockOneHp;
     this.canHint = false;
     this.canGrace = false;
     this.canSacrifice = false;
@@ -216,24 +195,14 @@ class RunShadowModel {
       );
     }
 
-    // 2. Glass Cannon 1-HP ceiling
-    if (this.lockOneHp) {
-      if (state.maxHearts !== 1) {
-        throw new Error(`${ctx} glass.lockOneHp violated: maxHearts=${String(state.maxHearts)} !== 1`);
-      }
-      if (state.hearts !== null && state.hearts > 1) {
-        throw new Error(`${ctx} glass.lockOneHp violated: hearts=${state.hearts} > 1`);
-      }
-    }
-
-    // 3. Wave bounds
+    // 2. Wave bounds
     if (state.wave < 0 || state.wave >= this.totalWaves) {
       throw new Error(`${ctx} wave=${state.wave} outside [0, ${this.totalWaves - 1}]`);
     }
   }
 
   /**
-   * Verify all shadow-model monotonicities, terminal immutability, glass ceiling,
+   * Verify all shadow-model monotonicities, terminal immutability,
    * board bounds, wave progression, and evolution lifecycle state machines, then
    * advance the shadow model to match `next`.
    */
@@ -757,8 +726,6 @@ const buildModelCommandsArb = (opts?: { maxCommands?: number; includeDevEvo?: bo
 interface RandomizedModelRunSpec {
   seed: number;
   fighter: CharacterName;
-  scalingPassive: PbtFightConfig['scalingPassive'];
-  skillNodes: string[];
   weapons: WeaponLoadoutItem[];
   equippedEvolutions: Record<string, string>;
   evolutionLabTier: 0 | 1 | 2 | 3;
@@ -769,13 +736,7 @@ interface RandomizedModelRunSpec {
 const arbModelRunSpec: fc.Arbitrary<RandomizedModelRunSpec> = fc
   .tuple(
     arbSeed,
-    arbFighterName.chain(fighter =>
-      fc.record({
-        fighter: fc.constant(fighter),
-        scalingPassive: arbScalingPassiveForFighter(fighter, { nullable: true }),
-        skillNodes: arbSkillNodesForFighter(fighter, { min: 0, max: 10 }),
-      })
-    ),
+    arbFighterName,
     arbWeaponLoadout(1, 6).chain(weapons =>
       fc.record({
         weapons: fc.constant(weapons),
@@ -786,11 +747,9 @@ const arbModelRunSpec: fc.Arbitrary<RandomizedModelRunSpec> = fc
     arbHeavyHitterTier,
     arbCampaignModelLevelId
   )
-  .map(([seed, f, w, labTier, heavyTier, levelId]) => ({
+  .map(([seed, fighter, w, labTier, heavyTier, levelId]) => ({
     seed,
-    fighter: f.fighter,
-    scalingPassive: f.scalingPassive,
-    skillNodes: f.skillNodes,
+    fighter,
     weapons: w.weapons,
     equippedEvolutions: w.equippedEvolutions,
     evolutionLabTier: labTier,
@@ -980,7 +939,7 @@ describe('PBT 2.0 — Deep-Freeze Guard Self-Verification', () => {
 });
 
 describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', () => {
-  it('holds all ShadowModel invariants, evo lifecycles, glass ceiling, and zero-mutation deepFreeze across randomized fights', () => {
+  it('holds all ShadowModel invariants, evo lifecycles, and zero-mutation deepFreeze across randomized fights', () => {
     fc.assert(
       fc.property(
         arbModelRunSpec,
@@ -989,8 +948,6 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
           const config: PbtFightConfig = {
             seed: spec.seed,
             fighter: spec.fighter,
-            scalingPassive: spec.scalingPassive,
-            skillNodes: spec.skillNodes,
             weapons: spec.weapons,
             equippedEvolutions: spec.equippedEvolutions,
             evolutionLabTier: spec.evolutionLabTier,
@@ -1000,11 +957,10 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
             startingGraces: 2,
           };
           const initial = startPbtFight(config);
-          const lockOneHp = hasGlassCannonLock(spec.fighter, spec.skillNodes, initial);
 
           fc.modelRun(
             () => ({
-              model: new RunShadowModel(initial, lockOneHp),
+              model: new RunShadowModel(initial),
               real: new RealRunSystem(initial, sharedCoverage),
             }),
             cmds
@@ -1213,7 +1169,7 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
           const initial = startPbtFight({ ...arch.config, seed });
           fc.modelRun(
             () => ({
-              model: new RunShadowModel(initial, false),
+              model: new RunShadowModel(initial),
               real: new RealRunSystem(initial, sharedCoverage),
             }),
             cmds
@@ -1268,8 +1224,6 @@ describe('PBT 2.0 — Pure Determinism & Zero-Wall-Clock Law', () => {
           const config: PbtFightConfig = {
             seed: spec.seed,
             fighter: spec.fighter,
-            scalingPassive: spec.scalingPassive,
-            skillNodes: spec.skillNodes,
             weapons: spec.weapons,
             equippedEvolutions: spec.equippedEvolutions,
             evolutionLabTier: spec.evolutionLabTier,
@@ -1290,11 +1244,10 @@ describe('PBT 2.0 — Pure Determinism & Zero-Wall-Clock Law', () => {
             };
             try {
               const initial = startPbtFight(config);
-              const lockOneHp = hasGlassCannonLock(spec.fighter, spec.skillNodes, initial);
               const system = new RealRunSystem(initial);
               fc.modelRun(
                 () => ({
-                  model: new RunShadowModel(initial, lockOneHp),
+                  model: new RunShadowModel(initial),
                   real: system,
                 }),
                 cmds
@@ -1480,12 +1433,7 @@ describe('PBT 2.0 — Replay & JSON Serialization Round-Trip Laws', () => {
     fc.assert(
       fc.property(
         arbSeed,
-        arbFighterName.chain(fighter =>
-          fc.record({
-            fighter: fc.constant(fighter),
-            skillNodes: arbSkillNodesForFighter(fighter, { min: 0, max: 8 }),
-          })
-        ),
+        arbFighterName,
         arbWeaponLoadout(1, 5).chain(weapons =>
           fc.record({
             weapons: fc.constant(weapons.map(w => w.id)),
@@ -1496,13 +1444,12 @@ describe('PBT 2.0 — Replay & JSON Serialization Round-Trip Laws', () => {
         arbHeavyHitterTier,
         fc.constantFrom(...(REPLAY_LEVEL_IDS as [string, ...string[]])),
         fc.array(arbReplayStep, { minLength: 5, maxLength: 14 }),
-        (seed, f, w, labTier, heavyTier, levelId, steps) => {
+        (seed, fighter, w, labTier, heavyTier, levelId, steps) => {
           const level = getLevel(levelId);
           const save = createPbtSave({
-            fighter: f.fighter,
+            fighter,
             weapons: w.weapons,
             equippedEvolutions: w.equippedEvolutions,
-            skillNodes: f.skillNodes,
             evolutionLabTier: labTier,
             heavyHitterTier: heavyTier,
           });
@@ -1582,8 +1529,6 @@ describe('PBT 2.0 — Replay & JSON Serialization Round-Trip Laws', () => {
           const config: PbtFightConfig = {
             seed: spec.seed,
             fighter: spec.fighter,
-            scalingPassive: spec.scalingPassive,
-            skillNodes: spec.skillNodes,
             weapons: spec.weapons,
             equippedEvolutions: spec.equippedEvolutions,
             evolutionLabTier: spec.evolutionLabTier,

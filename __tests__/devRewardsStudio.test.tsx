@@ -135,9 +135,7 @@ describe('Victory, Rewards & Summit Recap Dev Studio (/dev/rewards & /dev/summit
     const bossFloor = buildSummitFloorRewardPreview({ kind: 'boss', fighter: 'Axolotl' });
     expect(bossFloor.reward.isActBoss).toBe(true);
     expect(bossFloor.reward.weaponOptions.length).toBe(3);
-    expect(bossFloor.reward.skillOptions.length).toBeGreaterThan(0);
     expect(bossFloor.reward.evolutionOptions?.length).toBe(3);
-    expect(bossFloor.reward.passiveOptions?.length).toBe(3);
 
     const soloEnd = buildSummitEndPreview({ victory: true, crewSize: 1, fighter: 'Corgi', weaponCount: 1 });
     expect(soloEnd.coopPlayers).toBeNull();
@@ -217,7 +215,6 @@ describe('Victory, Rewards & Summit Recap Dev Studio (/dev/rewards & /dev/summit
     fireEvent.press(view.getByTestId('rewards-floor-boss'));
     expect(view.getByTestId('spire-reward-stage-pill-weapon')).toBeTruthy();
     expect(view.getByTestId('spire-reward-stage-pill-evolution')).toBeTruthy();
-    expect(view.getByTestId('spire-reward-stage-pill-passive')).toBeTruthy();
 
     // Summit End Screen across 1P, 3P, 4P, and Defeat
     fireEvent.press(view.getByTestId('rewards-summit-victory'));

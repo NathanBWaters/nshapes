@@ -12,8 +12,6 @@ import Card from '@/components/Card';
 import { CARD_MOTION } from '@/components/CardMotion';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { MotionModal as MotionModalWeb } from '@/components/MotionModal.web';
-import DifficultySelection from '@/components/DifficultySelection';
-import FreePlayMode, { formatSprintTime } from '@/components/FreePlayMode';
 import { resolveDojoUrl } from '@/components/MainMenu';
 import Notification from '@/components/Notification';
 import { SettingsSheet } from '@/components/SettingsSheet';
@@ -30,7 +28,6 @@ import { usePointerTilt } from '@/hooks/usePointerTilt';
 import { SpotlightAppProvider, useSpotlight } from '@/spotlight';
 import { SpotlightStorage } from '@/spotlight/storage';
 import { hazardKindOfCard, isHazardCard } from '@/spotlight/useCombatSpotlights';
-import { playCardDealing } from '@/utils/sounds';
 import DevResults from '../app/dev/results';
 import DevAdventure from '../app/dev/adventure';
 import { formatBigNumber, formatMultiplier } from '@/utils/bigNumber';
@@ -686,13 +683,13 @@ describe('Core App Bugfix Regressions', () => {
     });
   });
 
-  // ── BUG-CORE-08 & 22: DifficultySelection & useKeyboardNav repeat guard ───
+  // ── BUG-CORE-08 & 22: useKeyboardNav priority stack & repeat guard ───
 
   describe('BUG-CORE-08 & BUG-CORE-22: Keyboard priority stack & key-repeat guard', () => {
-    it('DifficultySelection yields Enter/Escape to higher-priority modals via useKeyboardNav', () => {
+    it('SCREEN-priority useKeyboardNav yields Enter/Escape to higher-priority MODAL handlers', () => {
       withWebKeyEnv(win => {
-        const onStart = jest.fn();
-        const onExitGame = jest.fn();
+        const screenConfirm = jest.fn();
+        const screenCancel = jest.fn();
         const modalConfirm = jest.fn();
         const modalCancel = jest.fn();
 
@@ -703,11 +700,12 @@ describe('Core App Bugfix Regressions', () => {
             onConfirm: modalConfirm,
             onCancel: modalCancel,
           });
-          return (
-            <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-              <DifficultySelection onStart={onStart} onExitGame={onExitGame} />
-            </SafeAreaProvider>
-          );
+          useKeyboardNav({
+            priority: KEY_PRIORITY.SCREEN,
+            onConfirm: screenConfirm,
+            onCancel: screenCancel,
+          });
+          return <View />;
         };
 
         const view = render(<Harness modalOpen />);
@@ -717,15 +715,15 @@ describe('Core App Bugfix Regressions', () => {
         });
         expect(modalConfirm).toHaveBeenCalledTimes(1);
         expect(modalCancel).toHaveBeenCalledTimes(1);
-        expect(onStart).not.toHaveBeenCalled();
-        expect(onExitGame).not.toHaveBeenCalled();
+        expect(screenConfirm).not.toHaveBeenCalled();
+        expect(screenCancel).not.toHaveBeenCalled();
 
-        // Once modal closes, DifficultySelection receives Enter cleanly
+        // Once modal closes, SCREEN handler receives Enter cleanly
         view.rerender(<Harness modalOpen={false} />);
         act(() => {
           win.dispatchKey('Enter');
         });
-        expect(onStart).toHaveBeenCalledTimes(1);
+        expect(screenConfirm).toHaveBeenCalledTimes(1);
       });
     });
 
@@ -876,54 +874,6 @@ describe('Core App Bugfix Regressions', () => {
           delete g.window;
         }
       }
-    });
-  });
-
-  // ── BUG-CORE-09 & 10: FreePlayMode formatSprintTime & replaceMatchedCards ─
-
-  describe('BUG-CORE-09 & BUG-CORE-10: FreePlayMode sprint formatting & card dealing SFX', () => {
-    it('carries rounded seconds cleanly into minutes instead of emitting 60.0s or 1:60', () => {
-      expect(formatSprintTime(59400)).toBe('59.4s');
-      expect(formatSprintTime(59990)).toBe('1:00');
-      expect(formatSprintTime(119600)).toBe('2:00');
-      expect(formatSprintTime(60000)).toBe('1:00');
-    });
-
-    it('calls playCardDealing synchronously after replacing cards and avoids claiming copied when clipboard fails', async () => {
-      jest.useFakeTimers();
-      const view = render(
-        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-          <FreePlayMode onExit={jest.fn()} />
-        </SafeAreaProvider>
-      );
-
-      // Launch Daily 3-Min Score Attack from the Free Play hub
-      fireEvent.press(view.getByTestId('freeplay-daily-launch'));
-
-      // Select any 3 actual card pressables to trigger match/invalid replacement (both call replaceMatchedCards)
-      const cardNodes = view.getAllByTestId(/^card-(oval|diamond|squiggle)-/);
-      expect(cardNodes.length).toBeGreaterThanOrEqual(3);
-      act(() => {
-        fireEvent(cardNodes[0], 'pressIn');
-        fireEvent(cardNodes[1], 'pressIn');
-        fireEvent(cardNodes[2], 'pressIn');
-      });
-      act(() => {
-        jest.advanceTimersByTime(CARD_MOTION.confirmMs + 500);
-      });
-      expect(playCardDealing).toHaveBeenCalledWith(3, 30);
-
-      // Advance full 180s daily timer to reach Daily results screen and press Share when clipboard fails
-      act(() => {
-        jest.advanceTimersByTime(181_000);
-      });
-      const copyBtn = view.getByTestId('freeplay-daily-copy-share');
-      (Clipboard.setStringAsync as jest.Mock).mockRejectedValueOnce(new Error('denied'));
-      await act(async () => {
-        fireEvent.press(copyBtn);
-        await Promise.resolve();
-      });
-      expect(view.queryByText(/Copied Share Card/i)).toBeNull();
     });
   });
 

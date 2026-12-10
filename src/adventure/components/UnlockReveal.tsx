@@ -1119,7 +1119,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                       );
                     })}
                     <Text style={st.note}>
-                      Spend stars in {fighter.name}'s skill tree at Camp to grow {fighter.passives.length === 1 ? 'this passive' : 'these passives'}.
+                      {fighter.name}’s {fighter.passives.length === 1 ? 'ability is' : 'abilities are'} always on from the start of every battle.
                     </Text>
                   </>
                 ))}

@@ -204,29 +204,29 @@ export const MECHANICS: Record<string, MechanicDef> = {
       },
     ],
   },
-  skill_tree: {
-    id: 'skill_tree',
+  big_hits: {
+    id: 'big_hits',
     kind: 'feature',
-    title: 'Skill Trees',
-    tagline: 'Spend stars at Camp to power up your fighter.',
+    title: 'Big Hits',
+    tagline: 'Combine your fighter ability and weapons to land a huge hit.',
     coach: 'Tough hide! Land one big hit: 12 or more.',
-    camp: { tab: 'fighters', label: 'Spend your stars at Camp' },
+    camp: { tab: 'armory', label: 'Tune your weapons at Camp' },
     body: [
-      'Spend stars in your fighter\'s Skill Tree at Camp. Refunds are always free.',
+      'Stack your fighter ability with your Weapon Belt to land big hits.',
       'Land one hit of 12 or more for the third star.',
     ],
     lessons: [
       {
         title: 'Build a big hit',
-        body: ['Old Quillback has thick skin. The third star wants a single match that deals 12 or more.', 'Try the Scrappy side of Tabby’s tree or a fighter’s Combo branch, then come back swinging.'],
+        body: ['Old Quillback has thick skin. The third star wants a single match that deals 12 or more.', 'Pair Tabby’s Scrappy claws or Sly Fox’s Combo with Rainbow Charm or Snowball, then come back swinging.'],
         demo: { type: 'icons', items: [{ icon: 'lorc/cat', label: 'Scrappy' }, { icon: 'caro-asercion/fox', label: 'Combo' }, { icon: 'lorc/fist', label: '12+ in one match' }] },
       },
     ],
     fightTips: [
-      { title: 'Hit hard once', text: 'Land a single match that deals 12 or more. Rainbow Charm, Combo and your skill nodes all stack.', anchor: 'top' },
+      { title: 'Hit hard once', text: 'Land a single match that deals 12 or more. Rainbow Charm, Combo, and your weapons all stack.', anchor: 'top' },
     ],
-    icon: 'lorc/tree-branch',
-    demo: { type: 'icons', items: [{ icon: 'lorc/flat-star', label: 'Earn stars' }, { icon: 'lorc/tree-branch', label: 'Buy nodes' }, { icon: 'lorc/fist', label: 'Hit harder' }] },
+    icon: 'lorc/fist',
+    demo: { type: 'icons', items: [{ icon: 'lorc/cat', label: 'Fighter ability' }, { icon: 'lorc/gems', label: 'Weapon belt' }, { icon: 'lorc/fist', label: 'Hit harder' }] },
   },
   power_cards: {
     id: 'power_cards',
@@ -868,7 +868,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
   dragon: {
     id: 'dragon', kind: 'threat', title: 'Ancient Dragon',
     tagline: 'Armored Dragon Scales, a 35% faster clock, and double damage.',
-    body: ['Two armored Dragon Scale cards (3 hits each). The clock runs 35% faster, and damage is doubled both ways (mistakes cost 2 hearts, matches hit twice as hard).', 'Come back with a deeper skill tree.'],
+    body: ['Two armored Dragon Scale cards (3 hits each). The clock runs 35% faster, and damage is doubled both ways (mistakes cost 2 hearts, matches hit twice as hard).', 'Bring a sharp Weapon Belt and evolved weapons.'],
     icon: 'lorc/dragon-head',
     demo: { type: 'icons', items: [{ icon: 'lorc/turtle-shell', label: '2 Armored (3 hits)' }, { icon: 'lorc/stopwatch', label: '+35% clock' }, { icon: 'lorc/broken-heart', label: '×2 damage' }] },
   },
@@ -925,15 +925,14 @@ export const MECHANICS: Record<string, MechanicDef> = {
   },
 
   // ── Fighters (shown when a fighter is unlocked) ────────────────────────
-  // Each fighter brings two passives (data/passives.ts) and a skill tree
-  // (data/skillTrees.ts). Fighter trials (side branches) introduce them.
+  // Each fighter brings core signature abilities (data/passives.ts).
+  // Fighter trials (side branches) introduce them.
   fighter_healing: {
     id: 'fighter_healing', kind: 'fighter', title: 'Orange Tabby: Nine Lives & Scrappy',
     tagline: 'Low health is a weapon.',
     body: [
       'Nine Lives: start Wave 1 with 1 Overshield (blocks any 1 hit in Wave 1), and once per fight a knockout leaves you on 1 heart instead.',
       'Scrappy: every match deals +4 base damage, plus +3 more for each heart you are missing.',
-      'Skill tree: a paw print. One side heals into blasts and Shields, the other turns missing hearts into a wrecking ball.',
     ],
     icon: 'lorc/cat',
     demo: { type: 'icons', items: [{ icon: 'lorc/broken-heart', label: '2 hearts down…' }, { icon: 'lorc/fist', label: '…+10 per match' }, { icon: 'lorc/cat', label: 'Nine Lives' }] },
@@ -945,7 +944,6 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Combo: a manual match within 6 seconds of your last one adds a step, +3 base damage each, up to +9. A mistake breaks it.',
       'Hot Streak: every 3 Combo steps arms your next manual match for +10 base damage and ×1.35 (Echo Matches never steal it).',
-      'Skill tree: stretch the window, weave Links and Burn into streaks, or supercharge Hot Streak bursts.',
     ],
     fightTips: [
       { title: 'Reach Combo 2', text: 'Make 2 matches within 6 seconds of each other. The wolf hates it. Hit Combo 2 for the third star.', anchor: 'top' },
@@ -960,7 +958,6 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Grudge: losing a heart or blocking a hit with Shield stores 1 Grudge (up to 4). Your next match unleashes +6 base damage per Grudge.',
       'Thick Hide: start each wave with 1 Overshield (blocks any 1 heart loss and feeds Grudge).',
-      'Skill tree: turn Grudge releases, Shield blocks, and Parries into Sticky counter-blasts and Echo Matches.',
     ],
     fightTips: [
       { title: 'Soak & unleash', text: 'Build Grudge by blocking hits with Overshield or losing hearts, then unleash one match of 18+ for the third star.', anchor: 'top' },
@@ -975,7 +972,6 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Patience: a match made 5 seconds or more after your last one deals +5 base damage (keeps ticking during Deep Freeze).',
       'Deep Freeze: every Rainbow Match (all 3 colors) freezes the clock and foe for 1.5 seconds — letting you line up Patience Rainbows.',
-      'Skill tree: shorten Patience into Echo Matches and Marks, or turn Rainbows into Board Wipes, Holo cards, and evolution charge.',
     ],
     fightTips: [
       { title: 'Hunt Rainbows', text: 'The hawk speeds up the clock, and every Rainbow Match freezes it. Land 4 Rainbow Matches for the third star.', anchor: 'top' },
@@ -990,7 +986,6 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Zoomies: every 5th manual match re-deals the board clean, creates 2 Power cards (+5 bonus damage), and grants 1 Shield.',
       'Fetch: matching a Power (+5), Gold, or Holo card brings a new one onto the board.',
-      'Skill tree: grow huge boards, stamp permanent Board-Slot Power, and chain bonus matches into Holo cards and Echo Matches.',
     ],
     fightTips: [
       { title: 'Keep fetching', text: 'Every Power, Gold, or Holo card you match brings another. Match 8 for the third star.', anchor: 'bottom' },
@@ -1005,7 +1000,6 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Big Scoop: every 6th match triggers an Echo Match — full match damage and every on-match effect.',
       'Tidal Counter: +35% Perfect Parry window; every Parry deals +8 splash damage and surges Big Scoop 2 matches closer.',
-      'Skill tree: cascade Echo Matches, or extend Parry Stagger and turn Perfect Parries into instant Echo Matches.',
     ],
     fightTips: [
       { title: 'Ride the tide', text: 'Parry Wet Crab to surge Big Scoop right into Stagger. Knock out Wet Crab with 18 seconds left for the third star.', anchor: 'top' },

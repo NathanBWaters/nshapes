@@ -402,8 +402,6 @@ describe('SpireRewardScreen & SpireCampfire upgrade delta previews and celebrati
           onClaimWeapon={() => setClaimed(true)}
           onRerollWeapons={() => {}}
           onSkipWeapon={() => {}}
-          onClaimSkill={() => {}}
-          onSkipSkill={() => {}}
           onContinue={() => {}}
         />
       );
@@ -435,7 +433,6 @@ describe('SpireRewardScreen & SpireCampfire upgrade delta previews and celebrati
     const CampfireHarness = () => {
       const [cf, setCf] = React.useState<SpireCampfireState>({
         healAmount: 2,
-        skillOptions: [],
         resolved: false,
       });
       return (
@@ -450,7 +447,6 @@ describe('SpireRewardScreen & SpireCampfire upgrade delta previews and celebrati
               outcomeText: `${wId} forged to Level 2!`,
             }))
           }
-          onMeditate={() => {}}
           onLeave={() => {}}
         />
       );

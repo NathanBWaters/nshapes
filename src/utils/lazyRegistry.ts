@@ -50,14 +50,6 @@ export const LazySpireMode = lazySplitNamed(
   () => import('./deferredBundle'),
   'SpireMode',
 );
-export const LazyPrismMode = lazySplitNamed(
-  () => import('./deferredBundle'),
-  'PrismMode',
-);
-export const LazyFreePlayMode = lazySplitNamed(
-  () => import('./deferredBundle'),
-  'FreePlayMode',
-);
 export const LazyLeaderboardModal = lazySplitNamed(
   () => import('./deferredBundle'),
   'LeaderboardModal',

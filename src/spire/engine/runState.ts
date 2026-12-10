@@ -8,10 +8,8 @@
  * and can be simulated end-to-end by the headless balance bot!
  */
 import type { CharacterName } from '@/types';
-import type { RunState, ScalingPassiveId, SynergyAttrId } from '@/adventure/types';
+import type { RunState, SynergyAttrId } from '@/adventure/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
-import { scalingPassivesForFighter } from '@/adventure/data/passives';
-import { exclusiveConflictFor, isGlassCannonNode, skillTreeOf } from '@/adventure/data/skillTrees';
 import { getUpgrade } from '@/adventure/data/upgrades';
 import { weaponRole } from '@/adventure/data/weaponRoles';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
@@ -81,46 +79,6 @@ export const SUMMIT_BOSS_RESONANCE_STEP = 1.25;
 export const SUMMIT_EVO_MASTERY_PER_UNIQUE = 1.07;
 export const SUMMIT_ELITE_SLOT_POWER_GAIN = 1;
 export const SUMMIT_BOSS_SLOT_POWER_GAIN = 3;
-
-/** True when a Summit run has drafted its fighter's 1-Max-HP Glass Cannon keystone (`*-glass-1`). */
-export const hasSpireOneHpLock = (
-  run: Pick<SpireRun, 'fighter' | 'skillNodes'>
-): boolean => {
-  if (!run.skillNodes || run.skillNodes.length === 0) return false;
-  const tree = skillTreeOf(run.fighter);
-  return run.skillNodes.some(id => {
-    const node = tree.find(n => n.id === id);
-    return isGlassCannonNode(node ?? { id });
-  });
-};
-
-/** Clamp `maxHearts = 1` and `hearts <= 1` whenever a Summit run holds its Glass Cannon keystone. */
-export const clampSpireRunHearts = (run: SpireRun): SpireRun => {
-  if (!hasSpireOneHpLock(run)) return run;
-  const clampedHearts = Math.max(0, Math.min(1, run.hearts));
-  if (run.maxHearts === 1 && run.hearts === clampedHearts) return run;
-  return { ...run, maxHearts: 1, hearts: clampedHearts };
-};
-
-/**
- * True when defeating `encounter` should offer the fighter's 3 mutually-exclusive
- * late-game Scaling Passives (once per climb, reachable in both Solo and Co-Op 1-Act
- * Summit via mid/late-climb Row 4+ / Floor 5+ Elites, or Endless Act 2+ Bosses).
- */
-export const shouldOfferScalingPassiveDraft = (
-  run: Pick<SpireRun, 'act' | 'floor' | 'endless' | 'scalingPassive' | 'map' | 'currentNodeId'>,
-  encounter: Pick<SpireEncounter, 'kind'>
-): boolean => {
-  if (run.scalingPassive) return false;
-  if (encounter.kind === 'boss' && run.act === FINAL_SUMMIT_ACT && !run.endless) return false;
-  if (encounter.kind === 'boss' && run.act >= 2) return true;
-  if (encounter.kind !== 'elite') return false;
-  const nodeRow = run.currentNodeId
-    ? run.map.nodes.find(n => n.id === run.currentNodeId)?.row
-    : undefined;
-  const effectiveRow = nodeRow ?? Math.max(0, run.floor - 1);
-  return run.act >= 2 || effectiveRow >= 4 || run.floor >= 5;
-};
 
 const withRng = <T>(run: SpireRun, fn: (rng: Rng) => { run: SpireRun; out?: T }): SpireRun => {
   const rng = createRng(run.rngState);
@@ -327,10 +285,6 @@ export const rollSynergyWeapons = (
   return beltFull ? [...upgradeOffers, ...newOffers] : [...newOffers, ...upgradeOffers];
 };
 
-/** True when `nodeId` is unowned and has no mutually-exclusive conflict with owned Summit skill nodes. */
-const canAddSpireSkillNode = (run: Pick<SpireRun, 'skillNodes'>, nodeId: string): boolean =>
-  !run.skillNodes.includes(nodeId) && !exclusiveConflictFor(run.skillNodes, nodeId);
-
 /** Append weapon offer/pick/buy/reroll telemetry accumulated between fights onto `SpireRun.pendingChoices`. */
 const appendPendingChoices = (
   prev: SpireTelemetryChoices | undefined,
@@ -349,30 +303,6 @@ const appendPendingChoices = (
     return undefined;
   }
   return { offered, picked, bought, rerolls };
-};
-
-/** Pick `count` Fighter Skill Tree nodes not yet owned (respecting `exclusiveWith` / `exclusiveGroup` and prioritizing nodes linked to owned nodes / roots). */
-export const rollSkillNodeOptions = (
-  run: Pick<SpireRun, 'fighter' | 'skillNodes'>,
-  rng: Rng,
-  count: number
-): string[] => {
-  if (count <= 0) return [];
-  const tree = skillTreeOf(run.fighter);
-  const owned = new Set(run.skillNodes);
-  const seen = new Set<string>();
-  const unowned = tree.filter(n => {
-    if (n.scalingPassiveId) return false;
-    if (owned.has(n.id) || seen.has(n.id)) return false;
-    if (exclusiveConflictFor(run.skillNodes, n.id)) return false;
-    seen.add(n.id);
-    return true;
-  });
-  if (unowned.length === 0) return [];
-  // Prefer nodes adjacent to roots or owned nodes so the fighter's tree grows organically
-  const frontier = unowned.filter(n => n.roots.length > 0 || n.links.some(l => owned.has(l)));
-  const pool = frontier.length >= count ? frontier : unowned;
-  return rng.shuffle(pool).slice(0, count).map(n => n.id);
 };
 
 /**
@@ -696,13 +626,11 @@ export const buildShopState = (
     lockBudget -= 1;
   }
 
-  const oneHpLocked = hasSpireOneHpLock(run);
   const keptUpgrades: SpireShopUpgradeOffer[] = [];
   for (const lu of carryLocked?.upgrades ?? []) {
     if (
       lockBudget <= 0 ||
       lu.sold ||
-      (oneHpLocked && lu.upgradeId === 'tough_hide') ||
       isSpireUpgradeMaxed(run, lu.upgradeId) ||
       keptUpgrades.some(u => u.upgradeId === lu.upgradeId)
     ) {
@@ -746,7 +674,6 @@ export const buildShopState = (
       SPIRE_SHOP_UPGRADE_IDS.filter(
         id =>
           !keptUpgradeIds.has(id) &&
-          !(oneHpLocked && id === 'tough_hide') &&
           !isSpireUpgradeMaxed(run, id)
       )
     )
@@ -784,8 +711,6 @@ export const buildShopState = (
 
 export interface CreateSpireRunOptions {
   daily?: { dateKey: string; mutatorId: SummitDailyMutatorId };
-  /** Optional explicit late-game Passive override (runs normally start clean and pick 1 at Act 2 Boss) */
-  scalingPassive?: ScalingPassiveId;
 }
 
 export const createSpireRun = (
@@ -802,7 +727,6 @@ export const createSpireRun = (
   const maxHearts = Math.max(3, kit.maxHearts + asc.maxHeartsDelta + dailyMod.maxHeartsDelta);
   const coins = Math.max(20, kit.startingCoins + asc.startingCoinsDelta + dailyMod.startingCoinsDelta);
   const map = generateActMap(1, seed, ascension, [], [], dailyMutatorId);
-  const scalingPassive = options?.scalingPassive;
 
   const upgrades: Record<string, number> = {
     evolution_lab: Math.min(maxSpireUpgradeTier('evolution_lab'), 1 + dailyMod.evolutionLabBonus), // Starfall Summit starts with Evolution Lab active (accelerates Evolution Overcharge)
@@ -833,12 +757,10 @@ export const createSpireRun = (
     weaponStarforge: {},
     equippedEvolutions: {},
     unlockedEvolutions: [],
-    ...(scalingPassive ? { scalingPassive } : {}),
     summitScalingRateMult: 1,
     summitResonanceMult: 1,
     summitSlotPower: 0,
     awakenedEvoIds: [],
-    skillNodes: [],
     map,
     currentNodeId: null,
     activeEncounter: null,
@@ -953,14 +875,11 @@ export const selectSpireNode = (run: SpireRun, nodeId: string): SpireRun => {
   }
 
   if (node.kind === 'campfire') {
-    return withRng(base, rng => {
-      const campfire: SpireCampfireState = {
-        healAmount: Math.max(2, Math.ceil(base.maxHearts * 0.5)),
-        skillOptions: rollSkillNodeOptions(base, rng, 3),
-        resolved: false,
-      };
-      return { run: { ...base, phase: 'campfire', campfire } };
-    });
+    const campfire: SpireCampfireState = {
+      healAmount: Math.max(2, Math.ceil(base.maxHearts * 0.5)),
+      resolved: false,
+    };
+    return { ...base, phase: 'campfire', campfire };
   }
 
   if (node.kind === 'treasure') {
@@ -1130,10 +1049,8 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
     };
   }
 
-  // Carry over remaining hearts (clamped 1..effectiveMaxHearts; locked to 1/1 under Glass Cannon)
-  const oneHpLocked = hasSpireOneHpLock(run);
-  const effectiveMaxHearts = oneHpLocked ? 1 : run.maxHearts;
-  let remainingHearts = Math.max(1, Math.min(effectiveMaxHearts, fight.hearts ?? run.hearts));
+  // Carry over remaining hearts (clamped 1..maxHearts)
+  let remainingHearts = Math.max(1, Math.min(run.maxHearts, fight.hearts ?? run.hearts));
   const dailyParryBonus = dailyMutatorModifiers(run.dailyMutatorId).parryBonusCoins;
   const parryBonusCoins =
     fight.parriesLanded * (4 + dailyParryBonus) + fight.perfectParriesLanded * 6;
@@ -1187,8 +1104,6 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       weaponClaimed: true,
       weaponRerolled: false,
       weaponRerolls: 0,
-      skillOptions: [],
-      skillClaimed: true,
       evolutionOptions: [],
       evolutionClaimed: true,
       challengeResults: [],
@@ -1197,7 +1112,6 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
     return {
       ...run,
       hearts: remainingHearts,
-      maxHearts: effectiveMaxHearts,
       coins: run.coins + coinsEarned,
       summitScalingRateMult: nextScalingRateMult,
       summitResonanceMult: nextResonanceMult,
@@ -1212,22 +1126,18 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
   }
 
   const challengeResults = evaluateSpireChallenges(enc.challenges ?? [], fight);
-  let challengeSkillGrant = false;
   let challengeWeaponLvBonus = 0;
   let challengeFreeReroll = false;
   for (const cr of challengeResults) {
     if (!cr.completed) continue;
     switch (cr.rewardKind) {
-      case 'extra_skill':
-        challengeSkillGrant = true;
-        break;
       case 'upgrade_weapon':
         challengeWeaponLvBonus += 1;
         break;
       case 'heal_heart': {
         const before = remainingHearts;
-        remainingHearts = Math.min(effectiveMaxHearts, remainingHearts + (cr.rewardAmount ?? 1));
-        if (oneHpLocked || remainingHearts === before) coinsEarned += 25;
+        remainingHearts = Math.min(run.maxHearts, remainingHearts + (cr.rewardAmount ?? 1));
+        if (remainingHearts === before) coinsEarned += 25;
         break;
       }
       case 'free_reroll':
@@ -1248,19 +1158,9 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
           : 1;
     const minWeaponLv = Math.min(MAX_WEAPON_LEVEL, baseMinWeaponLv + challengeWeaponLvBonus);
     const weaponOptions = rollSynergyWeapons(run, rng, 3, minWeaponLv);
-    // Offer early Skill Nodes on every odd Skirmish win (starting Floor 1!), every Elite & Boss, or Challenge grant.
-    const earlySkill = enc.kind === 'skirmish' && nextStats.skirmishesWon % 2 === 1;
-    const skillOptions =
-      enc.kind === 'elite' || enc.kind === 'boss' || earlySkill || challengeSkillGrant
-        ? rollSkillNodeOptions(run, rng, 3)
-        : [];
     // Evolutions are exclusively awarded from Elite victories (never regular Skirmish battles or Bosses!).
     const evolutionOptions =
       enc.kind === 'elite' ? rollEvolutionOptions(run, rng, 3) : [];
-    // Scaling Passive Draft (Pick 1 of 3): offered once per climb on Act 1 mid/late Elites (Row 4+/Floor 5+) or Endless Act 2+ Bosses
-    const passiveOptions = shouldOfferScalingPassiveDraft(run, enc)
-      ? scalingPassivesForFighter(run.fighter).map(p => p.id)
-      : [];
 
     const reward: SpireRewardBundle = {
       nodeKind: enc.kind,
@@ -1282,11 +1182,8 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       weaponRerolls: 0,
       freeWeaponReroll: challengeFreeReroll,
       weaponMinLevel: minWeaponLv,
-      skillOptions,
-      skillClaimed: skillOptions.length === 0,
       evolutionOptions,
       evolutionClaimed: evolutionOptions.length === 0,
-      ...(passiveOptions.length > 0 ? { passiveOptions, passiveClaimed: false } : {}),
       challengeResults,
       isActBoss: enc.kind === 'boss',
     };
@@ -1295,7 +1192,6 @@ export const completeSpireBattle = (run: SpireRun, fight: RunState): SpireRun =>
       run: {
         ...run,
         hearts: remainingHearts,
-        maxHearts: effectiveMaxHearts,
         coins: run.coins + coinsEarned,
         summitScalingRateMult: nextScalingRateMult,
         summitResonanceMult: nextResonanceMult,
@@ -1421,22 +1317,6 @@ export const skipRewardWeapon = (run: SpireRun): SpireRun => {
   };
 };
 
-export const claimRewardSkillNode = (run: SpireRun, nodeId: string): SpireRun => {
-  if (run.phase !== 'reward' || !run.reward || run.reward.skillClaimed) return run;
-  if (!run.reward.skillOptions.includes(nodeId)) return run;
-  if (!canAddSpireSkillNode(run, nodeId)) return run;
-  return clampSpireRunHearts({
-    ...run,
-    skillNodes: [...run.skillNodes, nodeId],
-    reward: { ...run.reward, skillClaimed: true },
-  });
-};
-
-export const skipRewardSkillNode = (run: SpireRun): SpireRun => {
-  if (run.phase !== 'reward' || !run.reward || run.reward.skillClaimed) return run;
-  return { ...run, reward: { ...run.reward, skillClaimed: true } };
-};
-
 export const claimRewardEvolution = (run: SpireRun, evoId: string): SpireRun => {
   if (run.phase !== 'reward' || !run.reward || run.reward.evolutionClaimed) return run;
   if (!(run.reward.evolutionOptions ?? []).includes(evoId)) return run;
@@ -1504,21 +1384,6 @@ export const rerollRewardEvolutions = (run: SpireRun): SpireRun => {
   });
 };
 
-export const claimRewardPassive = (run: SpireRun, passiveId: ScalingPassiveId): SpireRun => {
-  if (run.phase !== 'reward' || !run.reward || run.reward.passiveClaimed) return run;
-  if (!(run.reward.passiveOptions ?? []).includes(passiveId)) return run;
-  return {
-    ...run,
-    scalingPassive: passiveId,
-    reward: { ...run.reward, passiveClaimed: true },
-  };
-};
-
-export const skipRewardPassive = (run: SpireRun): SpireRun => {
-  if (run.phase !== 'reward' || !run.reward || run.reward.passiveClaimed) return run;
-  return { ...run, reward: { ...run.reward, passiveClaimed: true } };
-};
-
 export const finishSpireRewards = (run: SpireRun): SpireRun => {
   if (run.phase !== 'reward' || !run.reward) return run;
   const isBoss = run.reward.isActBoss;
@@ -1536,12 +1401,9 @@ export const finishSpireRewards = (run: SpireRun): SpireRun => {
 
 export const advanceToNextAct = (run: SpireRun): SpireRun => {
   const nextAct = run.act + 1;
-  // Between Acts: restore 50% of missing hearts + +1 Max Heart reward (clamped 1/1 under Glass Cannon!)
-  const oneHpLocked = hasSpireOneHpLock(run);
-  const nextMaxHearts = oneHpLocked ? 1 : run.maxHearts + 1;
-  const healed = oneHpLocked
-    ? Math.min(1, Math.max(1, run.hearts))
-    : Math.min(nextMaxHearts, run.hearts + Math.max(2, Math.ceil((nextMaxHearts - run.hearts) * 0.6)));
+  // Between Acts: restore 60% of missing hearts + +1 Max Heart reward
+  const nextMaxHearts = run.maxHearts + 1;
+  const healed = Math.min(nextMaxHearts, run.hearts + Math.max(2, Math.ceil((nextMaxHearts - run.hearts) * 0.6)));
   const priorMapEnemies = run.map.nodes
     .map(n => n.encounter?.name)
     .filter((name): name is string => Boolean(name));
@@ -1659,7 +1521,6 @@ export const shopBuyUpgrade = (run: SpireRun, index: number): SpireRun => {
   if (run.phase !== 'shop' || !run.shop) return run;
   const offer = run.shop.upgrades[index];
   if (!offer || offer.sold || run.coins < offer.price) return run;
-  if (offer.upgradeId === 'tough_hide' && hasSpireOneHpLock(run)) return run;
   if (isSpireUpgradeMaxed(run, offer.upgradeId)) return run;
   let next: SpireRun = bumpUpgrade(
     {
@@ -1675,10 +1536,10 @@ export const shopBuyUpgrade = (run: SpireRun, index: number): SpireRun => {
     1
   );
   // Tough Hide also updates Summit's persistent maxHearts & heals +1 ♥ immediately
-  if (offer.upgradeId === 'tough_hide' && !hasSpireOneHpLock(next)) {
+  if (offer.upgradeId === 'tough_hide') {
     next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 1) };
   }
-  return reconcileShopOffersWithRun(clampSpireRunHearts(next));
+  return reconcileShopOffersWithRun(next);
 };
 
 /** Toggle a lock on an unsold shop item (up to MAX_SHOP_LOCKS=2 total across shelves). */
@@ -1758,7 +1619,6 @@ export const shopSellWeapon = (run: SpireRun, weaponId: string): SpireRun => {
 
 export const shopBuyHeal = (run: SpireRun): SpireRun => {
   if (run.phase !== 'shop' || !run.shop || run.shop.healed) return run;
-  if (hasSpireOneHpLock(run)) return run;
   if (run.coins < run.shop.healCost || run.hearts >= run.maxHearts) return run;
   return {
     ...run,
@@ -1840,21 +1700,10 @@ export const leaveShop = (run: SpireRun): SpireRun => {
   return { ...run, shop: null, lockedShop, phase: 'map' };
 };
 
-// ─── Campfire (Rest / Forge / Meditate) ─────────────────────────────────────
+// ─── Campfire (Rest / Forge) ────────────────────────────────────────────────
 
 export const campfireRest = (run: SpireRun): SpireRun => {
   if (run.phase !== 'campfire' || !run.campfire || run.campfire.resolved) return run;
-  if (hasSpireOneHpLock(run)) {
-    return clampSpireRunHearts({
-      ...run,
-      coins: run.coins + 40,
-      campfire: {
-        ...run.campfire,
-        resolved: true,
-        outcomeText: 'Glass Cannon (1 ♥ lock): channeled the embers into +40¢ instead of healing!',
-      },
-    });
-  }
   const before = run.hearts;
   const after = Math.min(run.maxHearts, before + run.campfire.healAmount);
   const gained = after - before;
@@ -1895,27 +1744,6 @@ export const campfireForge = (run: SpireRun, weaponId: string): SpireRun => {
       outcomeText: `Forged ${wName} to Level ${cur + 1}!`,
     },
   };
-};
-
-export const campfireMeditate = (run: SpireRun, nodeId: string): SpireRun => {
-  if (run.phase !== 'campfire' || !run.campfire || run.campfire.resolved) return run;
-  if (!run.campfire.skillOptions.includes(nodeId)) return run;
-  if (!canAddSpireSkillNode(run, nodeId)) return run;
-  const skillNodes = [...run.skillNodes, nodeId];
-  const node = skillTreeOf(run.fighter).find(n => n.id === nodeId);
-  const nodeName = node?.name ?? 'Technique';
-  const lockedNow = isGlassCannonNode(node ?? { id: nodeId });
-  return clampSpireRunHearts({
-    ...run,
-    skillNodes,
-    campfire: {
-      ...run.campfire,
-      resolved: true,
-      outcomeText: lockedNow
-        ? `Mastered ${nodeName} (locked to 1 Max ♥) for the rest of this climb!`
-        : `Mastered ${nodeName} for the rest of this climb!`,
-    },
-  });
 };
 
 export const leaveCampfire = (run: SpireRun): SpireRun => {
@@ -1990,11 +1818,9 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
     let outcomeText = 'You continue up the trail.';
     let ambushEncounter: SpireEncounter | undefined;
     let pendingWeaponOptions: { weaponId: string; level: number }[] | undefined;
-    let pendingSkillOptions: string[] | undefined;
     let pendingForge = false;
     let pendingForgeDelta: number | undefined;
 
-    const oneHpLocked = hasSpireOneHpLock(next);
     const key = `${ev.id}:${optionId}`;
     switch (key) {
       case 'starfall_shrine:absorb':
@@ -2007,13 +1833,8 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         outcomeText = 'You sweep 65¢ of shimmering starlight dust into your pouch.';
         break;
       case 'starfall_shrine:rest':
-        if (oneHpLocked) {
-          next = { ...next, coins: next.coins + 35 };
-          outcomeText = 'Glass Cannon (1 ♥ lock): absorbed the basin’s glow for +35¢ instead of healing!';
-        } else {
-          next = { ...next, hearts: Math.min(next.maxHearts, next.hearts + 2) };
-          outcomeText = `Warm starlight restores +2 ♥ (${next.hearts}/${next.maxHearts}).`;
-        }
+        next = { ...next, hearts: Math.min(next.maxHearts, next.hearts + 2) };
+        outcomeText = `Warm starlight restores +2 ♥ (${next.hearts}/${next.maxHearts}).`;
         break;
 
       case 'cursed_anvil:superforge':
@@ -2046,25 +1867,14 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
 
       case 'mirror_pond:study': {
-        const skillOpts = rollSkillNodeOptions(next, rng, 3);
-        if (skillOpts.length > 0) {
-          next = { ...next, coins: next.coins - 35, stats: { ...next.stats, coinsSpent: next.stats.coinsSpent + 35 } };
-          pendingSkillOptions = skillOpts;
-          outcomeText = `Your reflection reveals ${skillOpts.length === 1 ? 'a final technique' : `${skillOpts.length} techniques`} — choose one to master!`;
-        } else {
-          next = { ...next, coins: next.coins + 45 };
-          outcomeText = 'You have already mastered every fighter technique — your reflection leaves +45¢ in tribute!';
-        }
+        next = { ...next, coins: next.coins - 35, stats: { ...next.stats, coinsSpent: next.stats.coinsSpent + 35 } };
+        pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
+        outcomeText = 'Your reflection reveals 3 Level 2 weapons (−35¢) — choose one for your belt!';
         break;
       }
       case 'mirror_pond:drink':
-        if (oneHpLocked) {
-          next = { ...next, coins: next.coins + 45 };
-          outcomeText = 'Glass Cannon (1 ♥ lock): crystal ripples condense into +45¢ instead of healing!';
-        } else {
-          next = { ...next, hearts: next.maxHearts };
-          outcomeText = `Crystal water restores you to full health (${next.hearts}/${next.maxHearts} ♥)!`;
-        }
+        next = { ...next, hearts: next.maxHearts };
+        outcomeText = `Crystal water restores you to full health (${next.hearts}/${next.maxHearts} ♥)!`;
         break;
       case 'mirror_pond:coin':
         next = { ...next, startingGraces: next.startingGraces + 1, startingHints: next.startingHints + 1 };
@@ -2077,13 +1887,8 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         outcomeText = 'Alchemical fire surges through you (−1 ♥, +2 Heavy Hitter base damage). Draft a Level 2 weapon!';
         break;
       case 'wandering_alchemist:heart':
-        if (oneHpLocked) {
-          next = { ...next, coins: next.coins + 50 };
-          outcomeText = 'Glass Cannon (1 ♥ lock): traded the Crimson Brew back for +50¢!';
-        } else {
-          next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 2) };
-          outcomeText = `Hearty tonic! +1 Max Heart & healed +2 ♥ (${next.hearts}/${next.maxHearts}).`;
-        }
+        next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 2) };
+        outcomeText = `Hearty tonic! +1 Max Heart & healed +2 ♥ (${next.hearts}/${next.maxHearts}).`;
         break;
       case 'wandering_alchemist:catalyst':
         next = {
@@ -2135,7 +1940,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         // so adapt `wake` into a bold Hoard Raid with immediate Level 2 weapon + Coins instead of
         // silently discarding a solo-only ambush encounter!
         if ((next.coopPartySize ?? 1) >= 2) {
-          if (!oneHpLocked && next.hearts > 1) {
+          if (next.hearts > 1) {
             next = { ...next, hearts: Math.max(1, next.hearts - 1), coins: next.coins + 110 };
             pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
             outcomeTitle = 'HOARD RAIDED!';
@@ -2181,13 +1986,14 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
 
       case 'ancient_library:technique': {
-        const skillOpts = rollSkillNodeOptions(next, rng, 3);
-        if (skillOpts.length > 0) {
-          pendingSkillOptions = skillOpts;
-          outcomeText = `${skillOpts.length === 1 ? 'One final forgotten scroll unfurls' : `${skillOpts.length} forgotten scrolls unfurl`} — choose a Fighter Skill Node!`;
+        next = { ...next, summitSlotPower: (next.summitSlotPower ?? 0) + 1 };
+        if (next.weapons.length > 0) {
+          pendingForge = true;
+          pendingForgeDelta = 1;
+          outcomeText = 'Ancient schematics etch +1 opening Board-Slot Power! Choose a weapon to upgrade +1 Level!';
         } else {
           next = { ...next, coins: next.coins + 65 };
-          outcomeText = 'You already know every treatise in the archive — you pocket +65¢ of rare star-ink instead!';
+          outcomeText = 'Ancient schematics etch +1 opening Board-Slot Power and +65¢!';
         }
         break;
       }
@@ -2204,7 +2010,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
 
       case 'bounty_camp:arsenal': {
-        const nextMax = oneHpLocked ? 1 : Math.max(3, next.maxHearts - 1);
+        const nextMax = Math.max(3, next.maxHearts - 1);
         next = {
           ...next,
           maxHearts: nextMax,
@@ -2212,27 +2018,16 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           coins: next.coins + 85,
         };
         pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
-        outcomeText = oneHpLocked
-          ? 'Glass Cannon pact sealed (+85¢). Pick a Level 2 weapon!'
-          : 'Blood pact sealed (−1 Max ♥, +85¢). Pick a Level 2 weapon!';
+        outcomeText = 'Blood pact sealed (−1 Max ♥, +85¢). Pick a Level 2 weapon!';
         break;
       }
       case 'bounty_camp:patch':
-        if (oneHpLocked) {
-          next = {
-            ...next,
-            coins: next.coins + 25,
-            startingGraces: next.startingGraces + 1,
-          };
-          outcomeText = 'Glass Cannon (1 ♥ lock): traded bandages for +25¢ and +1 Starting Grace!';
-        } else {
-          next = {
-            ...next,
-            hearts: Math.min(next.maxHearts, next.hearts + 2),
-            startingGraces: next.startingGraces + 1,
-          };
-          outcomeText = `Patched up (+2 ♥) and gifted +1 Starting Grace!`;
-        }
+        next = {
+          ...next,
+          hearts: Math.min(next.maxHearts, next.hearts + 2),
+          startingGraces: next.startingGraces + 1,
+        };
+        outcomeText = `Patched up (+2 ♥) and gifted +1 Starting Grace!`;
         break;
       case 'bounty_camp:spar':
         next = bumpUpgrade(next, 'heavy_hitter', 2);
@@ -2312,13 +2107,8 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         outcomeText = 'Prism resonance! +4 flat match damage, +1 opening Board-Slot Power & +3s evolution boost.';
         break;
       case 'prism_obelisk:bask':
-        if (oneHpLocked) {
-          next = { ...next, coins: next.coins + 45 };
-          outcomeText = 'Glass Cannon (1 ♥ lock): harvested +45¢ of prism dust instead of +Max ♥!';
-        } else {
-          next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 1) };
-          outcomeText = `Restorative glow! +1 Max Heart & +1 ♥ (${next.hearts}/${next.maxHearts}).`;
-        }
+        next = { ...next, maxHearts: next.maxHearts + 1, hearts: Math.min(next.maxHearts + 1, next.hearts + 1) };
+        outcomeText = `Restorative glow! +1 Max Heart & +1 ♥ (${next.hearts}/${next.maxHearts}).`;
         break;
 
       case 'starlight_forge:channel': {
@@ -2347,31 +2137,17 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         outcomeText = 'Starfall sparks orbit your belt (+5s evolution duration)!';
         break;
       case 'starlight_forge:rest_cairn':
-        if (oneHpLocked) {
-          next = {
-            ...next,
-            coins: next.coins + 60,
-          };
-          outcomeText = 'Glass Cannon (1 ♥ lock): gathered +60¢ of starlight coins by the cairn!';
-        } else {
-          next = {
-            ...next,
-            hearts: Math.min(next.maxHearts, next.hearts + 2),
-            coins: next.coins + 35,
-          };
-          outcomeText = `Caught your breath by the cairn (+2 ♥, ${next.hearts}/${next.maxHearts}) and pocketed +35¢!`;
-        }
+        next = {
+          ...next,
+          hearts: Math.min(next.maxHearts, next.hearts + 2),
+          coins: next.coins + 35,
+        };
+        outcomeText = `Caught your breath by the cairn (+2 ♥, ${next.hearts}/${next.maxHearts}) and pocketed +35¢!`;
         break;
 
       case 'echoing_cavern:train': {
-        const skillOpts = rollSkillNodeOptions(next, rng, 3);
-        if (skillOpts.length > 0) {
-          pendingSkillOptions = skillOpts;
-          outcomeText = `Your echo demonstrates ${skillOpts.length === 1 ? 'a final technique' : `${skillOpts.length} techniques`} — choose a Fighter Skill Node!`;
-        } else {
-          next = { ...next, coins: next.coins + 65 };
-          outcomeText = 'You have already mastered every fighter technique — you uncover +65¢ glittering in the cavern wall!';
-        }
+        pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 1);
+        outcomeText = 'The cavern echo uncovers 3 Synergy Weapons — choose one for your belt!';
         break;
       }
       case 'echoing_cavern:listen':
@@ -2389,7 +2165,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
     }
 
     return {
-      run: clampSpireRunHearts({
+      run: {
         ...next,
         ...(pendingWeaponOptions?.length
           ? {
@@ -2405,10 +2181,9 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           outcomeText,
           ...(ambushEncounter ? { ambushEncounter } : {}),
           ...(pendingWeaponOptions?.length ? { pendingWeaponOptions } : {}),
-          ...(pendingSkillOptions?.length ? { pendingSkillOptions } : {}),
           ...(pendingForge ? { pendingForge: true, ...(pendingForgeDelta !== undefined ? { pendingForgeDelta } : {}) } : {}),
         },
-      }),
+      },
     };
   });
 };
@@ -2454,27 +2229,6 @@ export const skipEventPendingWeapon = (run: SpireRun): SpireRun => {
       outcomeText: `Kept your current belt and pocketed +${SKIP_WEAPON_COINS}¢ instead!`,
     },
   };
-};
-
-export const resolveEventPendingSkill = (run: SpireRun, nodeId: string): SpireRun => {
-  if (run.phase !== 'event' || !run.event?.pendingSkillOptions) return run;
-  if (!run.event.pendingSkillOptions.includes(nodeId)) return run;
-  if (!canAddSpireSkillNode(run, nodeId)) return run;
-  const skillNodes = [...run.skillNodes, nodeId];
-  const node = skillTreeOf(run.fighter).find(n => n.id === nodeId);
-  const nodeName = node?.name ?? 'Technique';
-  const lockedNow = isGlassCannonNode(node ?? { id: nodeId });
-  return clampSpireRunHearts({
-    ...run,
-    skillNodes,
-    event: {
-      ...run.event,
-      pendingSkillOptions: undefined,
-      outcomeText: lockedNow
-        ? `Mastered ${nodeName} (locked to 1 Max ♥)!`
-        : `Mastered ${nodeName}!`,
-    },
-  });
 };
 
 export const resolveEventPendingForge = (run: SpireRun, weaponId: string): SpireRun => {

@@ -29,7 +29,6 @@ import type {
   RunEvent,
   RunEventType,
   RunState,
-  ScalingPassiveId,
   SynergyAttrId,
   WeaponEvolutionDef,
 } from '../adventure/types';
@@ -67,7 +66,6 @@ import {
   countDifferentAttributes,
   isRainbowMatch,
 } from '../adventure/engine/sets';
-import { getScalingPassive, getSkillNode } from '../adventure/engine/sources';
 import { createEmptyLoadout, normalizeLoadout } from '../rig/loadout';
 import type { WardrobeLoadout } from '../rig/types';
 import { buildSpireWeaponBuilds, SPIRE_FIGHT_FEATURES } from '../spire/engine/bridge';
@@ -408,24 +406,6 @@ const resolveBeatSourceMeta = (
           sourceLabel: evo.name,
           sourceWeaponId: evo.weaponId,
           sourceIcon: evo.icon,
-        };
-      }
-    }
-    if (base.startsWith('node:')) {
-      const node = getSkillNode(base.slice(5));
-      if (node) {
-        return {
-          sourceLabel: node.name,
-          sourceIcon: (node.icon as IconName | undefined) ?? 'lorc/spark-spirit',
-        };
-      }
-    }
-    if (base.startsWith('scaling_passive:')) {
-      const sp = getScalingPassive(base.slice(16));
-      if (sp) {
-        return {
-          sourceLabel: sp.name,
-          sourceIcon: (sp.icon as IconName | undefined) ?? 'lorc/spark-spirit',
         };
       }
     }
@@ -1213,7 +1193,6 @@ const buildSynergyBridges = (
 const synthesizeBuildThesis = (params: {
   fighter: CharacterName;
   fighterPassiveName: string;
-  scalingPassiveName?: string;
   weapons: readonly BuildWeaponSummary[];
   synergyBridges: readonly SynergyBridgeSummary[];
   finalState: RunState;
@@ -1225,7 +1204,6 @@ const synthesizeBuildThesis = (params: {
   const {
     fighter,
     fighterPassiveName,
-    scalingPassiveName,
     weapons,
     synergyBridges,
     finalState,
@@ -1249,7 +1227,7 @@ const synthesizeBuildThesis = (params: {
   const m = finalState.fightMetrics;
 
   const hasEchoEngine = count('echoes') >= 2 || m.echoes >= 8;
-  const hasHintEngine = count('hints') >= 1 && (hintActions >= 4 || scalingPassiveName === 'Oracle Surge');
+  const hasHintEngine = count('hints') >= 1 && hintActions >= 4;
   const hasLinkEngine = count('links') >= 2 || m.linksDestroyed >= 6;
   const hasBurnEngine = count('burn') >= 2 || m.cardsBurned >= 8;
   const hasPrismEngine = count('prism') >= 2 || m.rainbows >= 5;
@@ -1260,7 +1238,6 @@ const synthesizeBuildThesis = (params: {
 
   if (hasEchoEngine && hasHintEngine) {
     const engineCore = [
-      scalingPassiveName,
       weapons.find(w => w.id === 'seeker-lens')?.evolutionName ?? weapons.find(w => w.id === 'seeker-lens')?.name,
       topW?.name,
     ]
@@ -1336,7 +1313,7 @@ const synthesizeBuildThesis = (params: {
       : `${fighter} Precision Match`;
 
   const fallbackThesis = topW
-    ? `${fighter} combines ${fighterPassiveName}${scalingPassiveName ? ` and ${scalingPassiveName}` : ''} with ${topW.name}${secondW ? ` and ${secondW.name}` : ''} to turn clean matches into escalating bursts.`
+    ? `${fighter} combines ${fighterPassiveName} with ${topW.name}${secondW ? ` and ${secondW.name}` : ''} to turn clean matches into escalating bursts.`
     : `${fighter} uses ${fighterPassiveName} to chain crisp TrioEvo matches and knock out the foe cleanly.`;
 
   return {
@@ -1650,48 +1627,23 @@ const extractTriggeredWeapons = (
   return [...ids];
 };
 
-const resolveScalingPassiveId = (
-  request: DirectorRenderRequest,
-  save: AdventureSave,
-  rawSaveSnapshot: Record<string, unknown> | null,
-  fighter: CharacterName,
-): ScalingPassiveId | null => {
-  const candidates: (string | null | undefined)[] = [
-    request.recordedMeta?.scalingPassive,
-    save.activeScalingPassives?.[fighter],
-  ];
-  const rawActiveMap = rawSaveSnapshot?.activeScalingPassives;
-  if (rawActiveMap && typeof rawActiveMap === 'object' && !Array.isArray(rawActiveMap)) {
-    const val = (rawActiveMap as Record<string, unknown>)[fighter];
-    if (typeof val === 'string') candidates.push(val);
-  }
-  for (const cand of candidates) {
-    if (!cand) continue;
-    const def = getScalingPassive(cand);
-    if (def) return def.id;
-  }
-  return null;
-};
-
 const hydrateSaveAndOverrides = (params: {
   request: DirectorRenderRequest;
   level: LevelDef;
   baseSave: AdventureSave;
-  rawSaveSnapshot: Record<string, unknown> | null;
 }): {
   save: AdventureSave;
   mode: 'adventure' | 'summit';
   weaponLevels: Record<string, number>;
-  scalingPassive: ScalingPassiveId | null;
   features?: RunState['features'];
   overrides?: RunOverrides;
 } => {
-  const { request, level, baseSave, rawSaveSnapshot } = params;
+  const { request, level, baseSave } = params;
 
   const rawFighter = request.build?.fighter ?? baseSave.selectedFighter ?? 'Orange Tabby';
   const fighter = normalizeFighterName(rawFighter) as CharacterName;
 
-  // Hydrate charms, armory, equippedEvolutions, and skillNodes if build snapshot provides extras
+  // Hydrate charms, armory, and equippedEvolutions if build snapshot provides extras
   const buildWeapons = request.build?.weapons ?? [];
   const mergedCharms =
     baseSave.charms && baseSave.charms.length > 0
@@ -1709,14 +1661,6 @@ const hydrateSaveAndOverrides = (params: {
     }
   }
 
-  const skillNodes: Record<string, string[]> = { ...(baseSave.skillNodes ?? {}) };
-  if (
-    (!skillNodes[fighter] || skillNodes[fighter].length === 0) &&
-    request.build?.skillNodes?.length
-  ) {
-    skillNodes[fighter] = [...request.build.skillNodes];
-  }
-
   const save: AdventureSave = {
     ...baseSave,
     selectedFighter: fighter,
@@ -1724,7 +1668,6 @@ const hydrateSaveAndOverrides = (params: {
     charms: mergedCharms,
     equippedEvolutions,
     unlockedWeaponEvolutions: [...unlockedEvosSet],
-    skillNodes,
     ...(request.build?.upgrades && Object.keys(baseSave.upgrades ?? {}).length === 0
       ? { upgrades: { ...baseSave.upgrades, ...request.build.upgrades } }
       : {}),
@@ -1753,19 +1696,15 @@ const hydrateSaveAndOverrides = (params: {
     if (weaponLevels[cid] === undefined) weaponLevels[cid] = 1;
   }
 
-  const scalingPassive = resolveScalingPassiveId(request, save, rawSaveSnapshot, fighter);
-
   if (isSummit) {
     return {
       save,
       mode: 'summit',
       weaponLevels,
-      scalingPassive,
       features: new Set(SPIRE_FIGHT_FEATURES),
       overrides: {
         uncappedCharms: true,
         weaponBuilds: buildSpireWeaponBuilds({ weaponLevels }),
-        ...(scalingPassive ? { scalingPassive } : {}),
       },
     };
   }
@@ -1774,8 +1713,6 @@ const hydrateSaveAndOverrides = (params: {
     save,
     mode: 'adventure',
     weaponLevels,
-    scalingPassive,
-    ...(scalingPassive ? { overrides: { scalingPassive } } : {}),
   };
 };
 
@@ -1798,9 +1735,9 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
     throw new Error('Invalid DirectorRenderRequest: missing or unparseable replayBundle');
   }
 
-  const { recording, level, save: baseSave, rawSaveSnapshot, frozenWardrobe } = parsed;
-  const hydrated = hydrateSaveAndOverrides({ request, level, baseSave, rawSaveSnapshot });
-  const { save, mode, weaponLevels, scalingPassive, features, overrides } = hydrated;
+  const { recording, level, save: baseSave, frozenWardrobe } = parsed;
+  const hydrated = hydrateSaveAndOverrides({ request, level, baseSave });
+  const { save, mode, weaponLevels, features, overrides } = hydrated;
 
   const wardrobe: WardrobeLoadout = request.wardrobe
     ? normalizeLoadout(request.wardrobe)
@@ -2318,7 +2255,6 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
     .map(pid => describePassive(pid))
     .join(' ');
 
-  const spDef = getScalingPassive(scalingPassive ?? finalState.scalingPassive);
   const heldWeaponIds = finalState.weapons.map(w => w.id);
   const equippedEvoDefs: Record<string, WeaponEvolutionDef | undefined> = {};
 
@@ -2387,7 +2323,6 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
   const { buildArchetypeTitle, buildThesis } = synthesizeBuildThesis({
     fighter,
     fighterPassiveName,
-    scalingPassiveName: spDef?.name,
     weapons,
     synergyBridges,
     finalState,
@@ -2443,12 +2378,6 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
     fighter,
     fighterPassiveName,
     fighterPassivePlain,
-    ...(spDef
-      ? {
-          scalingPassiveName: spDef.name,
-          scalingPassivePlain: spDef.tagline,
-        }
-      : {}),
     wardrobe,
     foeName,
     foeIcon,

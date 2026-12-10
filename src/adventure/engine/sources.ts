@@ -4,32 +4,12 @@
  * Pure: shared by the engine and by pre-fight loadout previews.
  */
 import type { Weapon } from '@/types';
-import type { ScalingPassiveDef, ScalingPassiveId, WeaponBuilds, WeaponEvolutionRuntime } from '../types';
+import type { WeaponBuilds, WeaponEvolutionRuntime } from '../types';
 import type { EchoPriorityMode, Modifiers, RefillBiasSpec, Rule, RuleSource } from '../rules/types';
-import { getSkillNode, SKILL_NODES } from '../data/skillTrees';
 import { getWeaponEvolution } from '../data/evolutions';
-import * as passivesData from '../data/passives';
 import { getArmoryWeapon, weaponRuleSource } from '../data/armory';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { mergeRefillBias } from './dealer';
-
-/** Safe lookup for selectable late-term Scaling Passives (resolves cleanly before and after `data/passives.ts` exports `getScalingPassive`). */
-export const getScalingPassive = (
-  id: ScalingPassiveId | string | null | undefined
-): ScalingPassiveDef | undefined => {
-  if (!id) return undefined;
-  const mod = passivesData as {
-    getScalingPassive?: (key: ScalingPassiveId) => ScalingPassiveDef | undefined;
-    SCALING_PASSIVES?: Readonly<Record<string, ScalingPassiveDef>>;
-  };
-  if (typeof mod.getScalingPassive === 'function') {
-    return mod.getScalingPassive(id as ScalingPassiveId);
-  }
-  return mod.SCALING_PASSIVES?.[id];
-};
-
-/** Canonical deterministic ordering of skill tree nodes (independent of player unlock order). */
-const SKILL_NODE_ORDER = new Map<string, number>(SKILL_NODES.map((n, i) => [n.id, i]));
 
 /**
  * Evolved-Weapon timing metadata (zero universal stat-stick chassis).
@@ -41,7 +21,7 @@ export const EVOLUTION_CHASSIS = {
   labDurationMsPerTier: 2000,
 } as const;
 
-export { getSkillNode, getWeaponEvolution };
+export { getWeaponEvolution };
 
 /** Currently active per-weapon timed evolution trackers. */
 export const activeWeaponEvolutions = (
@@ -69,14 +49,9 @@ export interface KeyedRule {
 }
 
 export interface SourceInputs {
-  skillNodes: readonly string[];
   weapons: readonly Weapon[];
   /** Per-weapon evolution trackers (only `phase === 'active'` entries contribute live sources) */
   weaponEvolutions: readonly WeaponEvolutionRuntime[];
-  /** Active late-term Scaling Passive ID for this fight (1 active at a time per fighter) */
-  scalingPassive?: ScalingPassiveId | null;
-  /** Optional inline ScalingPassiveDef override (for unit tests or pre-registry evaluation) */
-  scalingPassiveDef?: ScalingPassiveDef | null;
   /** Standing modifiers from weapon growth this fight (data/weaponGrowth.ts) */
   growth?: Modifiers;
   /** Optional current board length (for compact-board Understudy Tight Stage copying both neighbors) */
@@ -90,18 +65,6 @@ export interface SourceInputs {
 /** Every live rule source with a stable key prefix. */
 export const liveSources = (s: SourceInputs): { key: string; source: RuleSource }[] => {
   const out: { key: string; source: RuleSource }[] = [];
-  const orderedNodes = [...s.skillNodes].sort(
-    (a, b) => (SKILL_NODE_ORDER.get(a) ?? Number.MAX_SAFE_INTEGER) - (SKILL_NODE_ORDER.get(b) ?? Number.MAX_SAFE_INTEGER)
-  );
-  for (const id of orderedNodes) {
-    const n = getSkillNode(id);
-    if (n) out.push({ key: `node:${id}`, source: n });
-  }
-
-  const spDef = s.scalingPassiveDef ?? getScalingPassive(s.scalingPassive);
-  if (spDef && (spDef.rules?.length || (spDef.modifiers && Object.keys(spDef.modifiers).length > 0))) {
-    out.push({ key: `scaling_passive:${spDef.id}`, source: spDef });
-  }
 
   const activeEvoDefs = !s.blankEvolutionRules
     ? s.weaponEvolutions

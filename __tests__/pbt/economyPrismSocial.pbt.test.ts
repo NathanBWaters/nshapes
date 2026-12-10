@@ -1,19 +1,14 @@
 /**
- * PBT 4.0 — Layer 3: Economy, Progression, Battle History, Prism Deck & Social Invariant Suite.
+ * PBT 4.0 — Layer 3: Economy, Progression, Battle History & Social Invariant Suite.
  *
- * High-ROI randomized fast-check properties fencing off all 4 Layer 3 domains:
+ * High-ROI randomized fast-check properties fencing off all 3 Layer 3 domains:
  *  1. Adventure Progression, 188-Bounty DAG, 1:1 Golden Rescue Map Keys, Workshop
  *     Coin Conservation (`fc.commands`), Relief/Cauldron Wager/Retreat Laws, and
- *     Hostile Hydration (`normalizeSkillNodes` / `reconcileUnlocks` / `hydrateAdventureSave`).
+ *     Hostile Hydration (`reconcileUnlocks` / `hydrateAdventureSave`).
  *  2. Battle History retention, `REPLAY_LIMIT`, finite non-negative `damagePerMinute` /
  *     `bestDpmOn` / `summarize`, extreme-input `formatWhen` / `formatDuration` safety,
  *     and `sanitizeBattleRecord` clamping & strict idempotence.
- *  3. Prism Deck no-arbitrage Shop `fc.commands` (Clearance Sale + Coupon Tag + Golden Rush),
- *     `previewSelection === scoreSet === playSelectedSet` parity, Endless `getSmallBlindTarget`
- *     finite monotonic bounds, URL round-trip + prototype-key immunity + calendar date validation,
- *     unsigned Backup Code checksum + malformed payload rejection, unrecorded Endless accounting,
- *     and `NaN`/float index rejection.
- *  4. Social username moderation & `safeDisplayNameForViewer` / `sanitizeDisplayName` strict
+ *  3. Social username moderation & `safeDisplayNameForViewer` / `sanitizeDisplayName` strict
  *     idempotence, zero invisible/bidi chars, profanity-bypass immunity & Scunthorpe safety;
  *     Pace Trace monotonicity & `NaN` resilience; Highlight Reel multi-wave chronology, zero
  *     false `"KNOCKOUT BLOW"` on defeats, and `NaN`-safe `resolveClipPickSchedule` / `scoreMatchCoolness`.
@@ -42,7 +37,6 @@ import {
   type CauldronWagerTier,
 } from '@/adventure/data/relief';
 import { starRewards } from '@/adventure/data/rewards';
-import { ACTIVE_TREE_CAP, SEALED_AT, exclusiveConflictFor, getSkillNode, skillTreeOf } from '@/adventure/data/skillTrees';
 import { UPGRADES } from '@/adventure/data/upgrades';
 import { MAX_TUNING_TIER, TUNING_COSTS, weaponStatLines } from '@/adventure/data/weaponStats';
 import {
@@ -58,8 +52,6 @@ import {
   createMaxedSave,
   createNewSave,
   equipCharm,
-  fighterStarsSpent,
-  isNodeSealed,
   reconcileUnlocks,
   refundAllCamp,
   refundTuning,
@@ -67,7 +59,6 @@ import {
   refundableCoins,
   setCauldronWager,
   toggleCharm,
-  totalStarsEarned,
   tuningSpent,
   unequipCharm,
 } from '@/adventure/progress';
@@ -88,51 +79,6 @@ import {
   type BattleRecord,
   type FightReplayData,
 } from '@/adventure/history';
-import {
-  BOSS_BLINDS,
-  MAX_SMALL_BLIND_TARGET,
-  STARTER_DECKS,
-  VICTORY_ANTE,
-  buildPrismShareUrl,
-  buyShopCharm,
-  buySpell,
-  buyStarChart,
-  buyVoucher,
-  cashOutToShop,
-  castSpell,
-  clearPrismStorageError,
-  continueEndless,
-  createInitialPrismMeta,
-  createRun as createPrismRun,
-  decodeSaveBackup,
-  encodeSaveBackup,
-  findAllSetsOnBoard,
-  getBlindTarget,
-  getCharmSellValue,
-  getSmallBlindTarget,
-  importPrismBackupCode,
-  isValidCalendarDate,
-  loadPrismMeta,
-  normalizeDailyDate,
-  parsePrismUrlParams,
-  playSelectedSet,
-  previewSelection,
-  recordPrismRunEnd,
-  reorderCharm,
-  rerollShop,
-  resetPrismStorage,
-  scoreSet,
-  selectBlind,
-  sellCharm,
-  toggleCard,
-  type BossBlindId,
-  type PrismMeta,
-  type PrismRun,
-  type StarterDeckId,
-  type VoucherId,
-} from '@/prism';
-import { encodeBase64Url } from '@/utils/codec';
-import { hashStringToSeed } from '@/prism/engine/rng';
 import {
   DEFAULT_FALLBACK_DISPLAY_NAME,
   isProfaneText,
@@ -199,23 +145,6 @@ const INVISIBLE_CHARS = [
   '\u2069',
   '\uFEFF',
 ] as const;
-
-const isConnectedToRoots = (fighter: CharacterName, ids: readonly string[]): boolean => {
-  const owned = new Set(ids);
-  const seen = new Set<string>();
-  const queue = ids.filter(id => (getSkillNode(id)?.roots.length ?? 0) > 0);
-  for (const id of queue) seen.add(id);
-  while (queue.length > 0) {
-    const cur = getSkillNode(queue.shift()!);
-    for (const next of cur?.links ?? []) {
-      if (owned.has(next) && !seen.has(next)) {
-        seen.add(next);
-        queue.push(next);
-      }
-    }
-  }
-  return seen.size === owned.size && ids.every(id => getSkillNode(id)?.fighter === fighter);
-};
 
 // =============================================================================
 // MODULE 1: Adventure Progression, Bounties, Map Keys, Workshop & Relief/Wager
@@ -572,20 +501,15 @@ describe('PBT 4.0 Layer 3 — Module 1: Adventure Progression, Bounties, Map Key
 
   it('sanitizes hostile saves through hydrateAdventureSave & reconcileUnlocks with strict idempotence and zero free-coin printing', () => {
     const sampleWeapons = ALL_ARMORY_WEAPON_IDS.slice(0, 12);
-    const tabbyNodes = skillTreeOf('Orange Tabby').map(n => n.id);
-    const foxNodes = skillTreeOf('Sly Fox').map(n => n.id);
-    const pandaNodes = skillTreeOf('Panda').map(n => n.id);
 
     fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 40 }),
         fc.subarray(sampleWeapons, { minLength: 0, maxLength: 6 }),
-        fc.subarray(tabbyNodes, { minLength: 0, maxLength: tabbyNodes.length }),
-        fc.subarray(foxNodes, { minLength: 0, maxLength: 8 }),
         fc.boolean(),
         fc.integer({ min: -50, max: 100 }),
         fc.constantFrom<number>(-3, -0.5, 0, 0.5, 1, 2, 7, Number.NaN),
-        (clearedCount, ownedArmory, dirtyTabbyNodes, dirtyFoxNodes, foxUnlocked, rawCoins, rawTier) => {
+        (clearedCount, ownedArmory, foxUnlocked, rawCoins, rawTier) => {
           const stars: Record<string, number> = {};
           for (let i = 0; i < clearedCount && i < LEVELS.length; i++) {
             stars[LEVELS[i].id] = 3;
@@ -612,11 +536,6 @@ describe('PBT 4.0 Layer 3 — Module 1: Adventure Progression, Bounties, Map Key
                   }
                 : {}),
             },
-            skillNodes: {
-              'Orange Tabby': dirtyTabbyNodes,
-              'Sly Fox': dirtyFoxNodes,
-              Panda: pandaNodes.slice(0, 5), // Panda is NEVER unlocked here
-            },
             claimedMapKeys: {
               'key-1': 'Orange Tabby', // starting fighter!
               'key-2': 'Sly Fox',
@@ -630,25 +549,7 @@ describe('PBT 4.0 Layer 3 — Module 1: Adventure Progression, Bounties, Map Key
           expect(hydrated).not.toBeNull();
           const h = hydrated!;
 
-          // 1. Skill tree invariants: unlocked fighters only, root-connected, unsealed, conflict-free, <= min(stars, ACTIVE_TREE_CAP)
-          const earned = totalStarsEarned(h);
-          const budget = Math.min(earned, ACTIVE_TREE_CAP);
-          for (const [fighter, nodes] of Object.entries(h.skillNodes)) {
-            expect(h.unlockedFighters).toContain(fighter);
-            expect(isConnectedToRoots(fighter as CharacterName, nodes)).toBe(true);
-            for (const id of nodes) {
-              const def = getSkillNode(id)!;
-              expect(def).toBeDefined();
-              expect(isNodeSealed(h, def)).toBe(false);
-              if (def.requires) expect(earned).toBeGreaterThanOrEqual(SEALED_AT);
-            }
-            for (let i = 0; i < nodes.length; i++) {
-              expect(exclusiveConflictFor(nodes.slice(0, i), nodes[i])).toBeUndefined();
-            }
-            expect(fighterStarsSpent(h, fighter as CharacterName)).toBeLessThanOrEqual(budget);
-          }
-
-          // 2. weaponTuning pruned strictly to owned armory & integer 1..MAX_TUNING_TIER
+          // 1. weaponTuning pruned strictly to owned armory & integer 1..MAX_TUNING_TIER
           for (const [wId, statMap] of Object.entries(h.weaponTuning)) {
             expect(h.armory).toContain(wId);
             for (const tier of Object.values(statMap)) {
@@ -665,7 +566,7 @@ describe('PBT 4.0 Layer 3 — Module 1: Adventure Progression, Bounties, Map Key
             0
           );
 
-          // 3. claimedMapKeys has zero starting fighters, zero duplicates, all valid keys
+          // 2. claimedMapKeys has zero starting fighters, zero duplicates, all valid keys
           const claimedVals = Object.values(h.claimedMapKeys ?? {});
           expect(new Set(claimedVals).size).toBe(claimedVals.length);
           for (const starter of STARTING_FIGHTERS) {
@@ -675,7 +576,7 @@ describe('PBT 4.0 Layer 3 — Module 1: Adventure Progression, Bounties, Map Key
             expect(MAP_KEYS.some(k => k.id === keyId)).toBe(true);
           }
 
-          // 4. Relief fields & idempotence
+          // 3. Relief fields & idempotence
           expect([0, 1, 2]).toContain(h.cauldronWager);
           expect(h.coins).toBeGreaterThanOrEqual(0);
           expect(reconcileUnlocks(h)).toEqual(h);
@@ -684,26 +585,6 @@ describe('PBT 4.0 Layer 3 — Module 1: Adventure Progression, Bounties, Map Key
       ),
       pbtParams({ numRuns: 60 })
     );
-
-    // Explicit >ACTIVE_TREE_CAP (110★) connected non-exclusive tree hydration check:
-    // even when a player has >110★ earned stars, normalizeSkillNodes must enforce ACTIVE_TREE_CAP!
-    const allStars: Record<string, number> = {};
-    for (const lvl of LEVELS) allStars[lvl.id] = 3;
-    const tabbyAllNodes = skillTreeOf('Orange Tabby');
-    const overCapTree: string[] = [];
-    for (const node of tabbyAllNodes) {
-      if (!exclusiveConflictFor(overCapTree, node.id)) overCapTree.push(node.id);
-    }
-    const overCapSpent = overCapTree.reduce((s, id) => s + (getSkillNode(id)?.cost ?? 0), 0);
-    expect(overCapSpent).toBeGreaterThan(ACTIVE_TREE_CAP);
-    const hydratedOverCap = hydrateAdventureSave({
-      ...createNewSave(),
-      stars: allStars,
-      unlockedFighters: ['Orange Tabby'],
-      skillNodes: { 'Orange Tabby': overCapTree },
-    });
-    expect(hydratedOverCap).not.toBeNull();
-    expect(fighterStarsSpent(hydratedOverCap!, 'Orange Tabby')).toBeLessThanOrEqual(ACTIVE_TREE_CAP);
 
     // Every canonical Armory weapon (including `snowball`, previously shadowed by LEGACY_WEAPON_IDS)
     // must NEVER be shadowed in LEGACY_WEAPON_IDS and must survive reconcileUnlocks & hydrateAdventureSave!
@@ -752,7 +633,6 @@ describe('PBT 4.0 Layer 3 — Module 2: Battle History Retention, Finite Laws & 
     mistakes: 0,
     weapons: ['blast-powder'],
     weaponBuilds: { 'blast-powder': { level: 1, tuning: {} } },
-    skillNodes: ['tabby-0-1'],
     log: [
       {
         t: 0,
@@ -924,27 +804,21 @@ describe('PBT 4.0 Layer 3 — Module 2: Battle History Retention, Finite Laws & 
         fc.integer({ min: -20, max: 20 }),
         fc.integer({ min: -20, max: 20 }),
         numOrBad,
-        fc.array(fc.oneof(fc.constant('tabby-0-1'), fc.constant(''), fc.integer(), fc.constant(null)), {
-          maxLength: 5,
-        }),
-        (evosTrig, peakBase, rDmg, rElapsed, rMatches, rMistakes, rBiggest, rawSkillNodes) => {
+        (evosTrig, peakBase, rDmg, rElapsed, rMatches, rMistakes, rBiggest) => {
           const dirty = {
             ...makeRecord({
               evosTriggered: evosTrig,
               peakBaseDamage: peakBase,
             }),
-            replay: {
-              ...makeCleanReplay({
-                totalDamage: rDmg,
-                elapsedMs: rElapsed,
-                matches: rMatches,
-                mistakes: rMistakes,
-                biggestHit: rBiggest,
-                evosTriggered: evosTrig,
-                peakBaseDamage: peakBase,
-              }),
-              skillNodes: rawSkillNodes,
-            },
+            replay: makeCleanReplay({
+              totalDamage: rDmg,
+              elapsedMs: rElapsed,
+              matches: rMatches,
+              mistakes: rMistakes,
+              biggestHit: rBiggest,
+              evosTriggered: evosTrig,
+              peakBaseDamage: peakBase,
+            }),
           };
 
           const clean = sanitizeBattleRecord(dirty);
@@ -972,7 +846,6 @@ describe('PBT 4.0 Layer 3 — Module 2: Battle History Retention, Finite Laws & 
             if (c.replay.peakBaseDamage !== undefined) {
               expect(Number.isFinite(c.replay.peakBaseDamage) && c.replay.peakBaseDamage >= 0).toBe(true);
             }
-            expect(c.replay.skillNodes.every(s => typeof s === 'string')).toBe(true);
           }
           // Strict idempotence
           expect(sanitizeBattleRecord(c)).toEqual(c);
@@ -984,409 +857,10 @@ describe('PBT 4.0 Layer 3 — Module 2: Battle History Retention, Finite Laws & 
 });
 
 // =============================================================================
-// MODULE 3: Prism Deck Economy, Scoring Parity, Endless Bounds & Persistence
+// MODULE 3: Social Username Moderation, Pace Trace & Highlight Reel Laws
 // =============================================================================
 
-describe('PBT 4.0 Layer 3 — Module 3: Prism Deck No-Arbitrage, Parity, Endless Bounds & Save Laws', () => {
-  beforeEach(() => {
-    resetPrismStorage();
-    clearPrismStorageError();
-  });
-
-  it('prevents positive-gold Shop buy/sell arbitrage under Clearance Sale + Coupon Tag + Golden Rush via stateful fc.commands', () => {
-    const netWorth = (run: PrismRun): number =>
-      run.gold + run.charms.reduce((sum, c) => sum + getCharmSellValue(c.charmId), 0);
-
-    interface ShopModel {
-      maxNetWorth: number;
-    }
-    interface ShopReal {
-      run: PrismRun;
-    }
-
-    const assertShopInvariants = (m: ShopModel, r: ShopReal) => {
-      const run = r.run;
-      expect(run.gold).toBeGreaterThanOrEqual(0);
-      expect(Number.isInteger(run.gold)).toBe(true);
-      expect(run.charms.length).toBeLessThanOrEqual(run.maxCharms);
-      expect(run.spells.length).toBeLessThanOrEqual(run.maxSpells);
-      const nw = netWorth(run);
-      expect(nw).toBeLessThanOrEqual(m.maxNetWorth);
-      m.maxNetWorth = Math.min(m.maxNetWorth, nw);
-      if (run.shop) {
-        for (const offer of run.shop.charms) {
-          if (!offer.freeFromTag) {
-            expect(offer.price).toBeGreaterThanOrEqual(getCharmSellValue(offer.charmId));
-          }
-        }
-      }
-    };
-
-    const buyCharmCmd = (idx: number): fc.Command<ShopModel, ShopReal> => ({
-      check: () => true,
-      run(m, r) {
-        r.run = buyShopCharm(r.run, idx);
-        assertShopInvariants(m, r);
-      },
-      toString: () => `buyShopCharm(${idx})`,
-    });
-
-    const sellCharmCmd = (idx: number): fc.Command<ShopModel, ShopReal> => ({
-      check: () => true,
-      run(m, r) {
-        r.run = sellCharm(r.run, idx);
-        assertShopInvariants(m, r);
-      },
-      toString: () => `sellCharm(${idx})`,
-    });
-
-    const buyChartCmd = (idx: number): fc.Command<ShopModel, ShopReal> => ({
-      check: () => true,
-      run(m, r) {
-        r.run = buyStarChart(r.run, idx);
-        assertShopInvariants(m, r);
-      },
-      toString: () => `buyStarChart(${idx})`,
-    });
-
-    const buySpellCmd = (idx: number): fc.Command<ShopModel, ShopReal> => ({
-      check: () => true,
-      run(m, r) {
-        r.run = buySpell(r.run, idx);
-        assertShopInvariants(m, r);
-      },
-      toString: () => `buySpell(${idx})`,
-    });
-
-    const buyVoucherCmd = (): fc.Command<ShopModel, ShopReal> => ({
-      check: () => true,
-      run(m, r) {
-        r.run = buyVoucher(r.run);
-        assertShopInvariants(m, r);
-      },
-      toString: () => 'buyVoucher()',
-    });
-
-    const rerollCmd = (): fc.Command<ShopModel, ShopReal> => ({
-      check: () => true,
-      run(m, r) {
-        r.run = rerollShop(r.run);
-        assertShopInvariants(m, r);
-      },
-      toString: () => 'rerollShop()',
-    });
-
-    const cmdArb = fc.commands(
-      [
-        fc.integer({ min: 0, max: 2 }).map(buyCharmCmd),
-        fc.integer({ min: 0, max: 5 }).map(sellCharmCmd),
-        fc.integer({ min: 0, max: 1 }).map(buyChartCmd),
-        fc.integer({ min: 0, max: 2 }).map(buySpellCmd),
-        fc.constant(buyVoucherCmd()),
-        fc.constant(rerollCmd()),
-      ],
-      { maxCommands: 30 }
-    );
-
-    fc.assert(
-      fc.property(
-        fc.stringMatching(/^[A-Z0-9]{4,10}$/),
-        fc.integer({ min: 6, max: 80 }),
-        fc.boolean(),
-        cmdArb,
-        (seed, gold, preOwnClearance, cmds) => {
-          // Build a shop with Golden Rush + Coupon Tag + Clearance Sale (either pre-owned or buyable in-shop!)
-          const base = selectBlind(
-            createPrismRun({
-              seed,
-              deckId: 'classic_prism',
-              startedAt: 1_700_000_000_000,
-            })
-          );
-          const readyToClear: PrismRun = {
-            ...base,
-            dailyMutatorId: 'golden_rush',
-            gold,
-            vouchers: preOwnClearance ? (['clearance_sale'] as VoucherId[]) : [],
-            anteVoucherId: preOwnClearance ? 'extra_hand' : 'clearance_sale',
-            pendingTags: {
-              investmentCount: 0,
-              freeRareCharmNextShop: false,
-              couponHalfOffNextShop: true,
-              bonusHandsNextBlind: 0,
-            },
-            blindTarget: 1,
-          };
-          const sets = findAllSetsOnBoard(readyToClear.board, readyToClear.boardCols);
-          expect(sets.length).toBeGreaterThan(0);
-          const cleared = playSelectedSet({ ...readyToClear, selectedIndices: [...sets[0].indices] });
-          const shopRun = cashOutToShop(cleared);
-          expect(shopRun.phase).toBe('shop');
-
-          fc.modelRun(
-            () => ({
-              model: { maxNetWorth: netWorth(shopRun) },
-              real: { run: shopRun },
-            }),
-            cmds
-          );
-        }
-      ),
-      pbtParams({ numRuns: 40 })
-    );
-  });
-
-  it('maintains exact previewSelection === scoreSet === playSelectedSet parity across random decks and Boss Blinds', () => {
-    const deckIds = STARTER_DECKS.map(d => d.id);
-    const bossIds: (BossBlindId | null)[] = [null, ...BOSS_BLINDS.map(b => b.id)];
-
-    fc.assert(
-      fc.property(
-        fc.stringMatching(/^[A-Z0-9]{4,10}$/),
-        fc.constantFrom(...deckIds),
-        fc.constantFrom(...bossIds),
-        (seed, deckId, bossId) => {
-          const started = selectBlind(createPrismRun({ seed, deckId, startedAt: 1_700_000_000_000 }));
-          const run: PrismRun = {
-            ...started,
-            activeBossId: bossId,
-            blindTarget: 999_999_999,
-          };
-          const sets = findAllSetsOnBoard(run.board, run.boardCols);
-          expect(sets.length).toBeGreaterThan(0);
-          const chosen = [...sets[0].indices];
-          const withSel = { ...run, selectedIndices: chosen };
-          const prev = previewSelection(withSel);
-          const scored = scoreSet(withSel, chosen, { preview: true });
-          const played = playSelectedSet(withSel);
-
-          expect(prev.isValidSet).toBe(true);
-          expect(scored).not.toBeNull();
-          expect(played.lastScoreBreakdown).not.toBeNull();
-
-          expect(prev.patternHand).toBe(scored!.patternHand);
-          expect(prev.estimatedChips).toBe(scored!.finalChips);
-          expect(prev.estimatedMult).toBe(scored!.finalMult);
-          expect(prev.estimatedTotal).toBe(scored!.finalScore);
-          expect(prev.estimatedGold).toBe(scored!.goldDelta);
-
-          expect(played.lastScoreBreakdown!.patternHand).toBe(prev.patternHand);
-          expect(played.lastScoreBreakdown!.finalChips).toBe(prev.estimatedChips);
-          expect(played.lastScoreBreakdown!.finalMult).toBe(prev.estimatedMult);
-          expect(played.lastScoreBreakdown!.finalScore).toBe(prev.estimatedTotal);
-          expect(played.lastScoreBreakdown!.goldDelta).toBe(prev.estimatedGold);
-        }
-      ),
-      pbtParams({ numRuns: 50 })
-    );
-  });
-
-  it('keeps Endless getSmallBlindTarget & getBlindTarget finite, positive, safe-integer, and monotonically non-decreasing across Ante -10..200 & NaN', () => {
-    const anteArb = fc.oneof(
-      fc.integer({ min: -10, max: 200 }),
-      fc.double({ min: -10, max: 200, noNaN: false }),
-      fc.constant(Number.NaN),
-      fc.constant(Number.NEGATIVE_INFINITY),
-      fc.constant(Number.POSITIVE_INFINITY)
-    );
-    const kindArb = fc.constantFrom<'small' | 'big' | 'boss'>('small', 'big', 'boss');
-    const bossArb = fc.constantFrom<BossBlindId>(...BOSS_BLINDS.map(b => b.id));
-
-    fc.assert(
-      fc.property(anteArb, anteArb, kindArb, bossArb, (a, b, kind, bossId) => {
-        const ta = getSmallBlindTarget(a);
-        const tb = getSmallBlindTarget(b);
-        expect(Number.isFinite(ta) && ta > 0 && ta <= MAX_SMALL_BLIND_TARGET).toBe(true);
-        expect(Number.isFinite(tb) && tb > 0 && tb <= MAX_SMALL_BLIND_TARGET).toBe(true);
-        if (!Number.isNaN(a) && !Number.isNaN(b) && a <= b) {
-          expect(ta).toBeLessThanOrEqual(tb);
-        }
-
-        const full = getBlindTarget(a, kind, bossId, 1.15);
-        expect(Number.isFinite(full)).toBe(true);
-        expect(full).toBeGreaterThan(0);
-        expect(full).toBeLessThanOrEqual(Number.MAX_SAFE_INTEGER);
-      }),
-      pbtParams({ numRuns: 150 })
-    );
-  });
-
-  it('round-trips Prism URLs, rejects prototype-key decks, and validates real calendar dates', () => {
-    const deckIds = STARTER_DECKS.map(d => d.id);
-    const validDateArb = fc
-      .integer({ min: Date.UTC(2024, 0, 1), max: Date.UTC(2030, 11, 31) })
-      .map(ms => new Date(ms).toISOString().slice(0, 10));
-
-    fc.assert(
-      fc.property(
-        fc.stringMatching(/^[A-Z0-9]{4,12}$/),
-        fc.constantFrom(...deckIds),
-        fc.option(validDateArb, { nil: undefined }),
-        (seed, deckId, dailyDate) => {
-          const url = buildPrismShareUrl(seed, {
-            baseUrl: 'https://nshapes.app',
-            deckId,
-            dailyDate,
-          });
-          const parsed = parsePrismUrlParams(url);
-          expect(parsed).not.toBeNull();
-          expect(parsed!.isPrism).toBe(true);
-          expect(parsed!.seed).toBe(seed);
-          expect(parsed!.dailyDate).toBe(dailyDate);
-          expect(parsed!.deckId).toBe(deckId === 'classic_prism' ? undefined : deckId);
-        }
-      ),
-      pbtParams({ numRuns: 60 })
-    );
-
-    // Prototype-key immunity (Bug #12)
-    for (const protoKey of ['constructor', 'toString', 'valueOf', '__proto__', 'hasOwnProperty', 'prototype']) {
-      const parsed = parsePrismUrlParams(`https://nshapes.app/?mode=prism&seed=TEST1&deck=${protoKey}`);
-      expect(parsed?.deckId).toBeUndefined();
-      const run = createPrismRun({ seed: 'TEST1', deckId: protoKey as StarterDeckId });
-      expect(run.deckId).toBe('classic_prism');
-      expect(run.gold).toBe(STARTER_DECKS[0].startingGold);
-    }
-
-    // Calendar date validation (Bug #17b)
-    for (const badDate of ['2026-99-99', '2026-02-30', '2026-02-29', '2026-04-31', '2026-00-10', '2026-13-01']) {
-      expect(isValidCalendarDate(badDate)).toBe(false);
-      expect(normalizeDailyDate(badDate)).not.toBe(badDate);
-      expect(isValidCalendarDate(normalizeDailyDate(badDate))).toBe(true);
-      expect(parsePrismUrlParams(`?mode=prism&daily=${badDate}`)?.dailyDate).toBeUndefined();
-    }
-    expect(isValidCalendarDate('2024-02-29')).toBe(true);
-    expect(normalizeDailyDate('2024-02-29')).toBe('2024-02-29');
-  });
-
-  it('emits unsigned backup checksums, rejects checksum-valid malformed payloads, and counts unrecorded Endless runs accurately', () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: 0, max: 500 }),
-        fc.integer({ min: 0, max: 100 }),
-        fc.integer({ min: 0, max: 20 }),
-        fc.stringMatching(/^[A-Z0-9]{4,10}$/),
-        fc.boolean(),
-        (totalRuns, victories, bestAnte, seed, includeRun) => {
-          const meta: PrismMeta = {
-            ...createInitialPrismMeta(),
-            totalRuns,
-            victories,
-            bestAnte,
-            bestEndlessAnte: bestAnte > 8 ? bestAnte : 0,
-          };
-          const run = includeRun ? selectBlind(createPrismRun({ seed, startedAt: 1_700_000_000_000 })) : null;
-          const code = encodeSaveBackup(meta, run);
-          const parts = code.split(':');
-          expect(parts).toHaveLength(3);
-          expect(parts[0]).toBe('PRISM1');
-          // Strictly unsigned 6-char base36 (never negative '-'!)
-          expect(parts[1]).toMatch(/^[0-9A-Z]{6}$/);
-
-          const decoded = decodeSaveBackup(code);
-          expect(decoded.ok).toBe(true);
-          if (decoded.ok) {
-            expect(decoded.meta).toEqual(meta);
-            expect(decoded.run?.seed ?? null).toBe(run?.seed ?? null);
-          }
-        }
-      ),
-      pbtParams({ numRuns: 80 })
-    );
-
-    // Checksum-valid malformed payloads must return { ok: false } instead of crashing writePrismMeta (Bug #15)
-    const malformedPayloads = [
-      { v: 1, meta: { version: 1, unlockedDecks: 'not-array', completedDailyDates: null }, run: null },
-      { v: 1, meta: { ...createInitialPrismMeta(), unlockedDecks: ['constructor'] }, run: null },
-      { v: 1, meta: { ...createInitialPrismMeta(), completedDailyDates: ['2026-99-99'] }, run: null },
-      { v: 1, meta: { ...createInitialPrismMeta(), totalRuns: -5 }, run: null },
-      { v: 1, meta: { ...createInitialPrismMeta(), deckWins: [] }, run: null },
-      { v: 1, meta: createInitialPrismMeta(), run: { version: 1, deckId: 'constructor', anteBlinds: [] } },
-    ];
-    for (const bad of malformedPayloads) {
-      const b64 = encodeBase64Url(JSON.stringify(bad));
-      const csum = (hashStringToSeed(b64) >>> 0).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
-      const code = `PRISM1:${csum}:${b64}`;
-      expect(decodeSaveBackup(code).ok).toBe(false);
-      expect(importPrismBackupCode(code).ok).toBe(false);
-    }
-
-    // Unrecorded victory -> continueEndless -> defeat counts run + victory once (Bug #17a)
-    resetPrismStorage();
-    const base = createPrismRun({ seed: 'UNRECEND', startedAt: 1_700_000_000_000 });
-    const victoryRun: PrismRun = {
-      ...base,
-      ante: VICTORY_ANTE,
-      phase: 'victory',
-      stats: { ...base.stats, setsPlayed: 16, spellsUsed: 3, totalScore: 400_000 },
-    };
-    const endlessRun = continueEndless(victoryRun);
-    const endlessDefeat: PrismRun = {
-      ...endlessRun,
-      ante: 10,
-      phase: 'defeat',
-      stats: { ...endlessRun.stats, setsPlayed: 22, spellsUsed: 5, totalScore: 1_200_000 },
-    };
-    const m1 = recordPrismRunEnd(endlessDefeat);
-    expect(m1.totalRuns).toBe(1);
-    expect(m1.victories).toBe(1);
-    expect(m1.deckWins[endlessDefeat.deckId]).toBe(1);
-    expect(m1.bestEndlessAnte).toBe(10);
-    expect(m1.totalSetsPlayed).toBe(22);
-    // Repeat call is idempotent
-    const m2 = recordPrismRunEnd(endlessDefeat);
-    expect(m2.totalRuns).toBe(1);
-    expect(m2.victories).toBe(1);
-    expect(m2.totalSetsPlayed).toBe(22);
-    expect(loadPrismMeta().victories).toBe(1);
-  });
-
-  it('rejects NaN, Infinity, fractional, and OOB indices cleanly in toggleCard, castSpell, reorderCharm & shop actions', () => {
-    const badIndexArb = fc.constantFrom<number>(
-      Number.NaN,
-      Number.POSITIVE_INFINITY,
-      Number.NEGATIVE_INFINITY,
-      -1,
-      -0.5,
-      0.5,
-      1.5,
-      99
-    );
-
-    const base = selectBlind(createPrismRun({ seed: 'IDXGUARD', deckId: 'alchemist_grimoire', startedAt: 1000 }));
-    const playWithCharms: PrismRun = {
-      ...base,
-      charms: [
-        ...base.charms,
-        { instanceId: 'c-extra', charmId: 'rainbow-charm', state: { counter: 0 } },
-      ],
-    };
-
-    fc.assert(
-      fc.property(badIndexArb, badIndexArb, (idxA, idxB) => {
-        expect(toggleCard(playWithCharms, idxA)).toBe(playWithCharms);
-        expect(reorderCharm(playWithCharms, idxA, idxB)).toBe(playWithCharms);
-        expect(reorderCharm(playWithCharms, 0, idxA)).toBe(playWithCharms);
-        expect(reorderCharm(playWithCharms, idxA, 0)).toBe(playWithCharms);
-        expect(sellCharm(playWithCharms, idxA)).toBe(playWithCharms);
-        const castRes = castSpell(playWithCharms, idxA);
-        expect(castRes).toBe(playWithCharms);
-        // Also when selectedIndices is manually poisoned with a float/NaN
-        const poisoned = { ...playWithCharms, selectedIndices: [idxA] };
-        const castPoisoned = castSpell(poisoned, 0);
-        expect(castPoisoned.spells).toHaveLength(playWithCharms.spells.length);
-        expect(castPoisoned.stats.spellsUsed).toBe(0);
-      }),
-      pbtParams({ numRuns: 50 })
-    );
-  });
-});
-
-// =============================================================================
-// MODULE 4: Social Username Moderation, Pace Trace & Highlight Reel Laws
-// =============================================================================
-
-describe('PBT 4.0 Layer 3 — Module 4: Social Moderation, Pace Trace & Highlight Reel Laws', () => {
+describe('PBT 4.0 Layer 3 — Module 3: Social Moderation, Pace Trace & Highlight Reel Laws', () => {
   it('enforces strict idempotence, zero invisible/bidi chars, profanity-bypass immunity & Scunthorpe safety', () => {
     const arbHostileDisplayName = fc
       .array(

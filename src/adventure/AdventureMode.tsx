@@ -50,7 +50,6 @@ import {
   equippedCharms,
   equipWeaponEvolution,
   getFrontierLevel,
-  hasUnspentStars,
   isLevelUnlocked,
   isMapAndCampUnlocked,
   LESSON_KEYS,
@@ -1028,7 +1027,7 @@ const AdventureMode: React.FC<Props> = ({
           startRun(nxt);
         } else {
           const nextIsNew = !save.seenMechanics.includes(nxt.introduces);
-          if (!nextIsNew && !nxt.isBoss && !hasUnspentStars(save)) {
+          if (!nextIsNew && !nxt.isBoss) {
             startRun(nxt);
           } else {
             setOverlay({ kind: 'preview', level: nxt });
@@ -1324,9 +1323,9 @@ const AdventureMode: React.FC<Props> = ({
               setSave(s => markMechanicSeen(s, LESSON_KEYS.mechanic(next.introduces)));
               startRun(next);
             } else {
-              // Keep LevelPreview for NEW mechanics, bosses, or unspent loadout/stars; fast-launch already-seen repeat levels!
+              // Keep LevelPreview for NEW mechanics or bosses; fast-launch already-seen repeat levels!
               const nextIsNew = !save.seenMechanics.includes(next.introduces);
-              if (!nextIsNew && !next.isBoss && !hasUnspentStars(save)) {
+              if (!nextIsNew && !next.isBoss) {
                 startRun(next);
               } else {
                 setOverlay({ kind: 'preview', level: next });
