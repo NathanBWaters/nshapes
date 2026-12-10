@@ -4,7 +4,7 @@
  * Reuses `FighterAvatar`, `WeaponAvatar`, `FightReplay`, and shared `ui.tsx`.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -30,6 +30,9 @@ import {
   TheaterPedestal,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { NB3_SUMMIT_ASSETS } from '@/components/papercraft/nb3SummitAssets';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER } from '@/utils/motion';
@@ -659,7 +662,12 @@ const SpireEndScreen: React.FC<Props> = ({
                 <View style={st.victoryTheaterInner}>
                   <Animated.View style={[st.soloCrestEmblem, st.soloCrestEmblemRow, crestAnim]} testID="spire-end-crest">
                     <CraftIcon name="star" size={18} />
-                    <CraftIcon name="trophy" size={38} sticker />
+                    <Image
+                      source={NB3_HUB_ASSETS.lbTrophy}
+                      resizeMode="contain"
+                      accessibilityIgnoresInvertColors
+                      style={{ width: 42, height: 42 }}
+                    />
                     <CraftIcon name="star" size={18} />
                   </Animated.View>
                   <TheaterPedestal width={196} style={st.soloPedestal}>
@@ -694,7 +702,12 @@ const SpireEndScreen: React.FC<Props> = ({
           ) : (
             <View style={st.soloCrestWrap} testID="spire-end-solo-crest">
               <Animated.View style={[st.soloCrestEmblem, crestAnim]} testID="spire-end-crest">
-                <CraftIcon name="skull" size={36} sticker />
+                <Image
+                  source={NB3_SUMMIT_ASSETS.iconSkull}
+                  resizeMode="contain"
+                  accessibilityIgnoresInvertColors
+                  style={{ width: 42, height: 42 }}
+                />
               </Animated.View>
               <View style={st.soloHeroStage}>
                 <PaperSticker borderPx={2}>
@@ -743,6 +756,11 @@ const SpireEndScreen: React.FC<Props> = ({
         {/* Gentle, dismissible Username onboarding pill when score posts under a default name */}
         {showClaimUsernamePill && (
           <View style={st.claimUsernameCard} testID="spire-claim-username-pill">
+            <NineSlicePlate
+              source={NB3_HUB_ASSETS.cardCream}
+              slice={NB3_HUB_SLICES.cardCream.slice}
+              edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }}
+            />
             <Icon name="delapouite/scroll-quill" size={16} color="#92400E" noShadow />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={st.claimUsernameTitle} numberOfLines={1}>

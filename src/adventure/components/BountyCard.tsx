@@ -16,7 +16,7 @@ import {
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
-import { WeaponAvatar } from '@/components/weapons';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -142,9 +142,12 @@ const BountyCard: React.FC<BountyCardProps> = ({
         <View style={st.head}>
           {reqW ? (
             <View style={[st.avatarWrap, embedded && st.avatarWrapEmbedded, done && st.avatarWrapDone]}>
-              <PaperSticker borderPx={1.6}>
-                <WeaponAvatar weapon={reqW} size={embedded ? 26 : 32} />
-              </PaperSticker>
+              <WeaponArtIcon
+                weaponId={reqW.id}
+                fallbackIcon={reqW.icon}
+                size={embedded ? 28 : 36}
+                testID={`bounty-weapon-art-${b.id}`}
+              />
             </View>
           ) : (
             <View style={[st.iconBox, embedded && st.iconBoxEmbedded, done && st.iconBoxDone]}>
@@ -223,7 +226,7 @@ const BountyCard: React.FC<BountyCardProps> = ({
                     activeOpacity={0.82}
                     accessibilityRole="button"
                   >
-                    <WeaponAvatar weapon={eqW} size={18} />
+                    <WeaponArtIcon weaponId={eqW.id} fallbackIcon={eqW.icon} size={20} />
                     <Text style={st.swapChipText} numberOfLines={1}>{eqW.name}</Text>
                   </TouchableOpacity>
                 );
@@ -248,7 +251,7 @@ const BountyCard: React.FC<BountyCardProps> = ({
           <View style={st.rewardsRow}>
             {rewardW && !embedded && (
               <View style={[st.rewardBadge, st.rewardBadgeWeapon, done && st.rewardBadgeDone]}>
-                <WeaponAvatar weapon={rewardW} size={14} />
+                <WeaponArtIcon weaponId={rewardW.id} fallbackIcon={rewardW.icon} size={16} />
                 <Text style={[st.rewardInlineWeapon, done && st.rewardInlineDone]} numberOfLines={1}>
                   {rewardWOwned ? `Lv Up: ${rewardW.name}` : rewardW.name}
                 </Text>

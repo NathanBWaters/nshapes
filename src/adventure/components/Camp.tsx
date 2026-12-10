@@ -14,10 +14,12 @@ import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import { Circle, Defs, Ellipse, Line, Path, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon, { type IconName } from '@/components/Icon';
 import {
@@ -45,17 +47,21 @@ import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
   BTN_PRESS,
   EASE,
+  IDLE_LOOP,
   MS,
   SCALE,
   SHAKE,
   SPRING,
+  SQUASH_TIER,
   STAGGER,
   STAYS,
   geometricShakeKeyframes,
   staggerDelay,
+  volumeScale,
 } from '@/utils/motion';
 import type { CharacterName, Weapon } from '@/types';
 import { band, sfx } from '@/audio';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
@@ -151,6 +157,18 @@ import { useWardrobe } from '@/context/WardrobeContext';
 import { countEquippedCosmetics } from '@/rig/wardrobeStore';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+function isCampSvgEl(comp: unknown): boolean {
+  return (
+    typeof comp === 'function' ||
+    typeof comp === 'string' ||
+    (typeof comp === 'object' && comp !== null)
+  );
+}
+
+const HAS_CAMP_SVG =
+  isCampSvgEl(Svg) && isCampSvgEl(Path) && isCampSvgEl(Rect) && isCampSvgEl(Circle) && isCampSvgEl(Line);
+const HAS_CAMP_GRAD = isCampSvgEl(Defs) && isCampSvgEl(RadialGradient) && isCampSvgEl(Stop) && isCampSvgEl(Ellipse);
 
 export type CampTab = 'fighters' | 'armory' | 'workshop' | 'bounties' | 'history';
 
@@ -739,8 +757,10 @@ const Camp: React.FC<Props> = ({
     return (
       <PopIn key={w.id} delay={staggerDelay(idx, Math.max(1, count), STAGGER.card)} style={st.armoryTileWrap}>
         <SpotlightTarget id="armory:first-weapon" enabled={isSpotlightArmoryWeapon} scrollRef={campScrollRef}>
-          <TouchableOpacity
+          <TactileSpringPressable
             testID={`camp-armory-${w.id}`}
+            pressScale={BTN_PRESS.scale}
+            pressTranslateY={BTN_PRESS.smallTranslateY}
             onPress={() => {
               const now = Date.now();
               const isDoubleTap =
@@ -764,7 +784,6 @@ const Camp: React.FC<Props> = ({
                 sfx('click');
               }
             }}
-            activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityState={{ selected: equipped }}
             accessibilityLabel={`${w.name}${equipped ? `, equipped in slot ${slot + 1}` : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect, double-tap to ${equipped ? 'unequip' : 'equip'}`}
@@ -813,7 +832,7 @@ const Camp: React.FC<Props> = ({
             {isViewing && (
               <View style={st.armoryViewingDot} testID={`camp-armory-viewing-${w.id}`} />
             )}
-          </TouchableOpacity>
+          </TactileSpringPressable>
         </SpotlightTarget>
       </PopIn>
     );
@@ -1089,7 +1108,7 @@ const Camp: React.FC<Props> = ({
       >
         {tab === null && (
           <View style={st.campHubWrap}>
-            {/* NB3 Camp Meadow Tent & Striped Paper Awning Diorama (top-aligned so scalloped awning + lanterns + pines shine!) */}
+            {/* NB3 Camp Meadow Tent & Striped Paper Awning Diorama with gentle swaying paper lanterns */}
             <View style={st.awningCard} testID="camp-awning-backdrop">
               <View pointerEvents="none" style={st.awningImgWrap}>
                 <Image
@@ -1099,6 +1118,7 @@ const Camp: React.FC<Props> = ({
                   style={st.fullImg}
                 />
               </View>
+              <CampAwningLanterns active={!settingsOpen} />
               <View pointerEvents="none" style={st.awningScrim}>
                 <Text style={st.awningCaption} numberOfLines={1}>
                   ADVENTURER&apos;S CAMP · BETWEEN FIGHTS
@@ -1209,10 +1229,11 @@ const Camp: React.FC<Props> = ({
         {tab === 'fighters' && !treeFighter && (
           <>
             {readyMapKeys(save).length > 0 && (
-              <TouchableOpacity
+              <TactileSpringPressable
                 testID="camp-key-ready-banner"
+                pressScale={BTN_PRESS.scale}
+                pressTranslateY={BTN_PRESS.smallTranslateY}
                 onPress={onClose}
-                activeOpacity={0.85}
                 style={st.keyReadyHost}
               >
                 <WashiTape variant="cream" angle={-10} width={44} height={12} opacity={0.85} style={st.keyReadyTape} />
@@ -1233,7 +1254,7 @@ const Camp: React.FC<Props> = ({
                     <Text style={st.keyReadySub}>Tap the Golden Key on the map to free a caged friend.</Text>
                   </View>
                 </PaperSurface>
-              </TouchableOpacity>
+              </TactileSpringPressable>
             )}
             {FIGHTERS.map((f, fIdx) => {
               const unlocked = save.unlockedFighters.includes(f.name);
@@ -2197,7 +2218,160 @@ const Camp: React.FC<Props> = ({
   );
 };
 
-/** Tactile Camp hub 2-column tile with `BTN_PRESS` push-down & rebound. */
+/**
+ * Subtle gentle pendulum sway for the Camp awning hanging paper lanterns:
+ * - Two miniature cut-paper lanterns suspended cleanly from the inner striped awning eaves
+ *   swinging out of phase at incommensurate prime periods (`IDLE_LOOP.primePeriodsMs[1..2]`)
+ * - Soft warm amber lantern-glow pulse breathing over the left & right awning eave lanterns
+ * Strictly GPU-only (`transform`/`opacity`), gated on `active && useAppActive() && !useReducedMotion()`,
+ * with `cancelAnimation` cleanup.
+ */
+const CampAwningLanterns: React.FC<{ active: boolean }> = ({ active }) => {
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const running = active && appActive && !reducedMotion;
+
+  const swayLeft = useSharedValue(0);
+  const swayRight = useSharedValue(0);
+
+  useEffect(() => {
+    if (!running) {
+      cancelAnimation(swayLeft);
+      cancelAnimation(swayRight);
+      swayLeft.value = 0;
+      swayRight.value = 0;
+      return;
+    }
+    const leftHalfMs = Math.round(IDLE_LOOP.primePeriodsMs[1] / 2); // 3700ms full pendulum
+    const rightHalfMs = Math.round(IDLE_LOOP.primePeriodsMs[2] / 2); // 5300ms full pendulum
+    swayLeft.value = -1;
+    swayRight.value = 1;
+    swayLeft.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: leftHalfMs, easing: EASE.drift }),
+        withTiming(-1, { duration: leftHalfMs, easing: EASE.drift })
+      ),
+      -1
+    );
+    swayRight.value = withRepeat(
+      withSequence(
+        withTiming(-1, { duration: rightHalfMs, easing: EASE.drift }),
+        withTiming(1, { duration: rightHalfMs, easing: EASE.drift })
+      ),
+      -1
+    );
+    return () => {
+      cancelAnimation(swayLeft);
+      cancelAnimation(swayRight);
+    };
+  }, [running, swayLeft, swayRight]);
+
+  const leftLanternStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: -16 },
+      { rotate: `${swayLeft.value * 4.4}deg` },
+      { translateY: 16 },
+    ],
+  }));
+
+  const rightLanternStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: -16 },
+      { rotate: `${swayRight.value * 4.0}deg` },
+      { translateY: 16 },
+    ],
+  }));
+
+  const leftHaloStyle = useAnimatedStyle(() => ({
+    opacity: running ? 0.56 + (0.5 + 0.5 * swayLeft.value) * 0.36 : 0.45,
+    transform: [
+      { translateX: swayLeft.value * 1.8 },
+      { scale: 0.94 + (0.5 + 0.5 * swayLeft.value) * 0.12 },
+    ],
+  }));
+
+  const rightHaloStyle = useAnimatedStyle(() => ({
+    opacity: running ? 0.56 + (0.5 + 0.5 * swayRight.value) * 0.36 : 0.45,
+    transform: [
+      { translateX: swayRight.value * 1.8 },
+      { scale: 0.94 + (0.5 + 0.5 * swayRight.value) * 0.12 },
+    ],
+  }));
+
+  if (!HAS_CAMP_SVG) return null;
+
+  const renderPaperLanternSvg = (idSuffix: string) => (
+    <Svg width={22} height={34} viewBox="0 0 22 34">
+      {HAS_CAMP_GRAD && (
+        <Defs>
+          <RadialGradient id={`campLanternGlow-${idSuffix}`} cx="50%" cy="54%" r="50%">
+            <Stop offset="0" stopColor="#FFFBEB" stopOpacity="0.95" />
+            <Stop offset="0.55" stopColor="#FCD34D" stopOpacity="0.55" />
+            <Stop offset="1" stopColor="#F59E0B" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+      )}
+      {/* Fine dark twine cord attached to scalloped awning */}
+      <Line x1={11} y1={0} x2={11} y2={9} stroke="#4A3522" strokeWidth={1.35} strokeLinecap="round" />
+      <Circle cx={11} cy={9.5} r={2} fill="none" stroke="#6E4E2E" strokeWidth={1.1} />
+      {/* Warm inner glow */}
+      {HAS_CAMP_GRAD && <Ellipse cx={11} cy={20} rx={9.5} ry={10} fill={`url(#campLanternGlow-${idSuffix})`} />}
+      {/* Cut-paper top cap */}
+      <Path d="M 6.5 13 L 15.5 13 L 14 10.5 L 8 10.5 Z" fill="#6D4D2E" stroke="#3B2716" strokeWidth={0.9} strokeLinejoin="round" />
+      {/* Accordion cut-paper glowing lantern body */}
+      <Rect x={6.5} y={13} width={9} height={12} rx={3.5} fill="#FEF3C7" stroke="#6D4D2E" strokeWidth={1.15} />
+      <Path d="M 8 15.5 Q 11 14 14 15.5 M 8 19 Q 11 17.5 14 19 M 8 22.5 Q 11 21 14 22.5" fill="none" stroke="#D99B38" strokeOpacity={0.7} strokeWidth={0.85} />
+      <Circle cx={11} cy={19} r={2.3} fill="#FFFBEB" />
+      {/* Bottom walnut wood base + tiny paper tassel */}
+      <Rect x={7.5} y={24.8} width={7} height={2.4} rx={1} fill="#6D4D2E" stroke="#3B2716" strokeWidth={0.85} />
+      <Line x1={11} y1={27.2} x2={11} y2={31.2} stroke="#B87A2A" strokeWidth={1.4} strokeLinecap="round" />
+    </Svg>
+  );
+
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="camp-awning-lanterns">
+      {/* Subtle warm swaying candlelight pools over the left & right eave lanterns */}
+      {HAS_CAMP_GRAD && (
+        <>
+          <Animated.View style={[st.eaveHalo, st.eaveHaloLeft, leftHaloStyle]}>
+            <Svg width={44} height={44} viewBox="0 0 44 44">
+              <Defs>
+                <RadialGradient id="campEaveGlowL" cx="50%" cy="50%" r="50%">
+                  <Stop offset="0" stopColor="#FFF7CC" stopOpacity="0.48" />
+                  <Stop offset="0.55" stopColor="#F5B83D" stopOpacity="0.18" />
+                  <Stop offset="1" stopColor="#F5B83D" stopOpacity="0" />
+                </RadialGradient>
+              </Defs>
+              <Circle cx={22} cy={22} r={22} fill="url(#campEaveGlowL)" />
+            </Svg>
+          </Animated.View>
+          <Animated.View style={[st.eaveHalo, st.eaveHaloRight, rightHaloStyle]}>
+            <Svg width={44} height={44} viewBox="0 0 44 44">
+              <Defs>
+                <RadialGradient id="campEaveGlowR" cx="50%" cy="50%" r="50%">
+                  <Stop offset="0" stopColor="#FFF7CC" stopOpacity="0.48" />
+                  <Stop offset="0.55" stopColor="#F5B83D" stopOpacity="0.18" />
+                  <Stop offset="1" stopColor="#F5B83D" stopOpacity="0" />
+                </RadialGradient>
+              </Defs>
+              <Circle cx={22} cy={22} r={22} fill="url(#campEaveGlowR)" />
+            </Svg>
+          </Animated.View>
+        </>
+      )}
+
+      {/* Hanging cut-paper camp lanterns gently pendulum-swaying from the inner scalloped awning eaves */}
+      <Animated.View style={[st.hangingLantern, st.hangingLanternLeft, leftLanternStyle]}>
+        {renderPaperLanternSvg('L')}
+      </Animated.View>
+      <Animated.View style={[st.hangingLantern, st.hangingLanternRight, rightLanternStyle]}>
+        {renderPaperLanternSvg('R')}
+      </Animated.View>
+    </View>
+  );
+};
+
+/** Tactile Camp hub 2-column tile with volume-preserving cardstock press squash & spring rebound. */
 const CampMenuTile: React.FC<{
   id: CampTab;
   title: string;
@@ -2208,16 +2382,20 @@ const CampMenuTile: React.FC<{
 }> = ({ id, title, craftIcon, status, reduced, onPress }) => {
   const pressed = useSharedValue(0);
   useEffect(() => () => cancelAnimation(pressed), [pressed]);
-  const animStyle = useAnimatedStyle(() =>
-    reduced
-      ? { opacity: status.locked ? 0.78 : 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity) }
-      : {
-          transform: [
-            { translateY: pressed.value * BTN_PRESS.smallTranslateY },
-            { scale: 1 - pressed.value * (1 - BTN_PRESS.scale) },
-          ],
-        }
-  );
+  const animStyle = useAnimatedStyle(() => {
+    if (reduced) {
+      return { opacity: status.locked ? 0.78 : 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity) };
+    }
+    const sy = 1 - pressed.value * (1 - SQUASH_TIER.ui.squashY);
+    const vol = volumeScale(sy, SQUASH_TIER.ui.conserve);
+    return {
+      transform: [
+        { translateY: pressed.value * BTN_PRESS.translateY },
+        { scaleX: vol.scaleX },
+        { scaleY: vol.scaleY },
+      ],
+    };
+  });
   return (
     <AnimatedPressable
       testID={`camp-tab-${id}`}
@@ -2225,12 +2403,14 @@ const CampMenuTile: React.FC<{
       onPress={onPress}
       onPressIn={() => {
         if (status.locked) return;
+        cancelAnimation(pressed);
         pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reduced ? STAYS : {}) });
       }}
       onPressOut={() => {
+        cancelAnimation(pressed);
         pressed.value = reduced
           ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS })
-          : withSpring(0, SPRING.snappy);
+          : withSpring(0, SPRING.lively);
       }}
       accessibilityRole="button"
       accessibilityLabel={`${title}: ${status.sub}`}
@@ -2538,6 +2718,32 @@ const st = StyleSheet.create({
     left: 0,
     right: 0,
     height: 196,
+  },
+  eaveHalo: {
+    position: 'absolute',
+    top: 38,
+    width: 44,
+    height: 44,
+    zIndex: 2,
+  },
+  eaveHaloLeft: {
+    left: 0,
+  },
+  eaveHaloRight: {
+    right: 0,
+  },
+  hangingLantern: {
+    position: 'absolute',
+    top: 33,
+    width: 22,
+    height: 34,
+    zIndex: 3,
+  },
+  hangingLanternLeft: {
+    left: '17%',
+  },
+  hangingLanternRight: {
+    right: '17%',
   },
   awningScrim: {
     position: 'absolute',

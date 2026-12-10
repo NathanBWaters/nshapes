@@ -16,7 +16,6 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import {
   CraftIcon,
@@ -26,12 +25,13 @@ import {
   PaperTextureLayer,
   TornBanner,
   WashiTape,
-  type CraftIconName,
 } from '@/components/papercraft';
-import { WeaponAvatar } from '@/components/weapons';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
-import type { PassiveId } from '@/adventure/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
@@ -45,31 +45,6 @@ import {
   SpireLightweightBreath,
   SpireTactilePressable,
 } from './SpireMotion';
-
-/** Maps every fighter passive to a cel-shaded papercraft CraftIcon (zero monochrome cat/fist silhouettes). */
-const PASSIVE_CRAFT_ICON: Readonly<Partial<Record<PassiveId, CraftIconName>>> = {
-  nine_lives: 'paw',
-  scrappy: 'fist',
-  combo: 'flame',
-  hot_streak: 'flame',
-  grudge: 'fist',
-  thick_hide: 'shield',
-  patience: 'stopwatch',
-  deep_freeze: 'sparkles',
-  zoomies: 'paw',
-  fetch: 'paw',
-  big_scoop: 'sparkles',
-  tidal_counter: 'shield',
-  living_monument: 'shield',
-  crucible_blaze: 'flame',
-  chromatic_ladder: 'sparkles',
-  counterfeit_stamp: 'tag',
-  three_shell_finale: 'jester',
-  voltaic_storm: 'sparkles',
-  coiled_ambush: 'stopwatch',
-  four_four_pocket: 'music-note',
-  third_card_crown: 'crown',
-};
 
 export interface SpireFighterTileProps {
   name: CharacterName;
@@ -258,20 +233,25 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
               </View>
             </View>
 
-            {/* Dashed-stitched warm cream passive callout boxes with cel-shaded CraftIcons */}
+            {/* Dashed-stitched warm cream passive callout boxes with NB3 die-cut passive stickers */}
             <View style={st.passivesStack}>
               {fighterDef.passives.map(pid => {
                 const passive = getPassive(pid);
-                const craftPassiveIcon = PASSIVE_CRAFT_ICON[pid];
                 return (
                   <View key={pid} style={st.passiveCard}>
-                    <PaperTextureLayer tone="cream" opacity={0.36} blendMode="multiply" borderRadius={7} />
+                    <NineSlicePlate
+                      source={NB3_HUB_ASSETS.cardCream}
+                      slice={NB3_HUB_SLICES.cardCream.slice}
+                      edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }}
+                    />
                     <View style={st.passiveHeadRow}>
-                      {craftPassiveIcon ? (
-                        <CraftIcon name={craftPassiveIcon} size={16} />
-                      ) : (
-                        <Icon name={passive.icon} size={14} color={PAPER.walnut} noShadow />
-                      )}
+                      <PassiveArtIcon
+                        passiveId={pid}
+                        fallbackIcon={passive.icon}
+                        size={24}
+                        color={PAPER.walnut}
+                        testID={`spire-passive-art-${pid}`}
+                      />
                       <Text style={st.passiveName}>{passive.name}</Text>
                     </View>
                     <Text style={st.passiveText}>{passive.text}</Text>
@@ -293,9 +273,17 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = ({
               />
               {w1 ? (
                 <View key={w1.id} style={st.starterStrip}>
-                  <PaperTextureLayer tone="kraft" opacity={0.32} blendMode="multiply" borderRadius={6} />
-                  <View pointerEvents="none" style={st.starterStripStitch} />
-                  <WeaponAvatar weapon={w1} size={42} />
+                  <NineSlicePlate
+                    source={NB3_BATTLE_UI_ASSETS.briefingWeaponCard}
+                    slice={NB3_BATTLE_UI_SLICES.briefingWeaponCard.slice}
+                    edgeWidth={{ top: 12, right: 12, bottom: 14, left: 12 }}
+                  />
+                  <WeaponArtIcon
+                    weaponId={w1.id}
+                    fallbackIcon={w1.icon}
+                    size={44}
+                    testID={`spire-starter-weapon-art-${w1.id}`}
+                  />
                   <View style={st.starterCopy}>
                     <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
                     <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
@@ -663,14 +651,10 @@ const st = StyleSheet.create({
   passiveCard: {
     position: 'relative',
     gap: 1.5,
-    backgroundColor: '#F2E7D3',
-    borderRadius: 7,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#BDA380',
-    paddingVertical: 6.5,
-    paddingHorizontal: 9.5,
-    overflow: 'hidden',
+    backgroundColor: 'transparent',
+    borderRadius: 9,
+    paddingVertical: 8,
+    paddingHorizontal: 11,
   },
   passiveHeadRow: {
     flexDirection: 'row',
@@ -691,7 +675,7 @@ const st = StyleSheet.create({
     letterSpacing: -0.1,
     color: PAPER.inkMuted,
     lineHeight: 14.5,
-    paddingLeft: 22,
+    paddingLeft: 30,
   },
   starterSection: {
     marginTop: 2,
@@ -712,17 +696,11 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 11,
-    backgroundColor: PAPER.kraftTray,
-    borderRadius: 7,
-    borderTopLeftRadius: 2,
-    borderWidth: 1.25,
-    borderColor: '#CCAFA0',
-    borderTopColor: '#C9B18C',
-    borderBottomColor: '#BFA47D',
-    paddingTop: 15,
-    paddingBottom: 8,
-    paddingHorizontal: 11,
-    overflow: 'hidden',
+    backgroundColor: 'transparent',
+    borderRadius: 9,
+    paddingTop: 16,
+    paddingBottom: 10,
+    paddingHorizontal: 13,
   },
   starterStripStitch: {
     position: 'absolute',

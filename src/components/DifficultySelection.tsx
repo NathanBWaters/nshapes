@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo } from 'react';
 import {
+  Image,
   View,
   Text,
   Pressable,
@@ -11,10 +12,13 @@ import {
 import { PopIn } from '@/adventure/components/ui';
 import {
   PaperRibbon,
-  PaperSurface,
   PaperTextureLayer,
   PaperTitle,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_ASSETS } from '@/components/papercraft/nb3Assets';
+import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -78,8 +82,11 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
       <PaperTextureLayer tone="cream" opacity={0.78} />
 
       <View style={styles.eyebrow}>
-        <PaperTextureLayer tone="felt" opacity={0.34} />
-        <View pointerEvents="none" style={styles.eyebrowStitch} />
+        <NineSlicePlate
+          source={NB3_HUB_ASSETS.workbenchHeader}
+          slice={NB3_HUB_SLICES.workbenchHeader.slice}
+          edgeWidth={{ top: 12, right: 16, bottom: 12, left: 16 }}
+        />
         {onExitGame ? (
           <Pressable
             onPress={() => {
@@ -97,15 +104,29 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
               WEB_POINTER,
             ]}
           >
-            <View pointerEvents="none" style={styles.backButtonStitch} />
-            <Icon name="ui/back-arrow" size={18} color={PAPER.ink} noShadow />
+            <View pointerEvents="none" accessibilityLabel="icon-ui/back-arrow" style={{ width: 34, height: 34 }}>
+              <Image
+                source={NB3_ASSETS.mapIconBack}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={{ width: '100%', height: '100%' }}
+              />
+            </View>
           </Pressable>
         ) : (
           <View style={styles.headerSpacer} />
         )}
-        <Text style={styles.eyebrowText} numberOfLines={1}>
-          Free Play
-        </Text>
+        <View style={styles.eyebrowCenter}>
+          <Image
+            source={NB3_ASSETS.homeIconTarget}
+            resizeMode="contain"
+            accessibilityIgnoresInvertColors
+            style={{ width: 22, height: 22 }}
+          />
+          <Text style={styles.eyebrowText} numberOfLines={1}>
+            Free Play
+          </Text>
+        </View>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -158,70 +179,69 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
                         WEB_POINTER,
                       ]}
                     >
-                      <PaperSurface
-                        tone={isHighlighted ? 'gold' : 'cream'}
-                        stitched
-                        elevation={isHighlighted ? 'md' : 'sm'}
-                        radius={14}
-                        borderWidth={isHighlighted ? 2 : 1.5}
-                        borderColor={isHighlighted ? PAPER.goldEdge : PAPER.kraftDark}
-                        stitchColor={isHighlighted ? 'rgba(116, 79, 14, 0.5)' : PAPER.stitchDark}
+                      <View
                         style={[
                           styles.difficultySurface,
                           isHighlighted && styles.difficultySurfaceHighlighted,
                         ]}
-                        contentStyle={styles.difficultyCardContent}
                       >
-                        {badgeLabel && (
-                          <PaperRibbon
-                            testID={`freeplay-badge-${difficulty}`}
-                            tone={isHighlighted ? 'navy' : 'cream'}
-                            size="xs"
-                            notches="left"
-                            label={badgeLabel}
-                            style={styles.cornerRibbon}
-                            textStyle={styles.cornerRibbonText}
-                          />
-                        )}
+                        <NineSlicePlate
+                          source={isHighlighted ? NB3_HUB_ASSETS.cardEquipped : NB3_HUB_ASSETS.cardCream}
+                          slice={isHighlighted ? NB3_HUB_SLICES.cardEquipped.slice : NB3_HUB_SLICES.cardCream.slice}
+                          edgeWidth={{ top: 12, right: 12, bottom: 13, left: 12 }}
+                        />
+                        <View style={styles.difficultyCardContent}>
+                          {badgeLabel && (
+                            <PaperRibbon
+                              testID={`freeplay-badge-${difficulty}`}
+                              tone={isHighlighted ? 'navy' : 'cream'}
+                              size="xs"
+                              notches="left"
+                              label={badgeLabel}
+                              style={styles.cornerRibbon}
+                              textStyle={styles.cornerRibbonText}
+                            />
+                          )}
 
-                        <View
-                          style={[
-                            styles.difficultyIconContainer,
-                            isHighlighted && styles.difficultyIconHighlighted,
-                          ]}
-                        >
-                          <Icon name={info.icon} size={28} color={PAPER.ink} noShadow />
+                          <View
+                            style={[
+                              styles.difficultyIconContainer,
+                              isHighlighted && styles.difficultyIconHighlighted,
+                            ]}
+                          >
+                            <Icon name={info.icon} size={28} color={PAPER.ink} noShadow />
+                          </View>
+
+                          <Text
+                            style={[
+                              styles.difficultyLabel,
+                              isHighlighted && styles.difficultyLabelHighlighted,
+                            ]}
+                          >
+                            {info.label}
+                          </Text>
+
+                          <Text
+                            style={[
+                              styles.difficultyFeatures,
+                              isHighlighted && styles.difficultyLabelHighlighted,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {info.description}
+                          </Text>
+
+                          <Text
+                            style={[
+                              styles.difficultyTraits,
+                              isHighlighted && styles.difficultyTraitsHighlighted,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {info.traits}
+                          </Text>
                         </View>
-
-                        <Text
-                          style={[
-                            styles.difficultyLabel,
-                            isHighlighted && styles.difficultyLabelHighlighted,
-                          ]}
-                        >
-                          {info.label}
-                        </Text>
-
-                        <Text
-                          style={[
-                            styles.difficultyFeatures,
-                            isHighlighted && styles.difficultyLabelHighlighted,
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {info.description}
-                        </Text>
-
-                        <Text
-                          style={[
-                            styles.difficultyTraits,
-                            isHighlighted && styles.difficultyTraitsHighlighted,
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {info.traits}
-                        </Text>
-                      </PaperSurface>
+                      </View>
                     </Pressable>
                   </PopIn>
                 );
@@ -230,25 +250,23 @@ const DifficultySelection: React.FC<DifficultySelectionProps> = ({ onStart, onEx
           ))}
         </View>
 
-        <PaperSurface
-          testID="freeplay-rule-reminder"
-          tone="cream"
-          stitched
-          foldedCorner="tr"
-          elevation="sm"
-          radius={12}
-          style={styles.infoSurface}
-          contentStyle={styles.infoSection}
-        >
-          <Text style={styles.infoText}>
-            Match 3 cards: each trait must be ALL THE SAME or ALL DIFFERENT — never 2 alike and 1 odd! Relaxed boards have no clock and no hearts.
-          </Text>
-          {showKeyboardHint && (
-            <Text style={styles.keyboardHint}>
-              Press Enter or Space to jump straight into {DIFFICULTY_INFO[highlightedDifficulty].label}.
+        <View testID="freeplay-rule-reminder" style={styles.infoSurface}>
+          <NineSlicePlate
+            source={NB3_BATTLE_UI_ASSETS.briefingGoalCard}
+            slice={NB3_BATTLE_UI_SLICES.briefingGoalCard.slice}
+            edgeWidth={{ top: 12, right: 12, bottom: 13, left: 12 }}
+          />
+          <View style={styles.infoSection}>
+            <Text style={styles.infoText}>
+              Match 3 cards: each trait must be ALL THE SAME or ALL DIFFERENT — never 2 alike and 1 odd! Relaxed boards have no clock and no hearts.
             </Text>
-          )}
-        </PaperSurface>
+            {showKeyboardHint && (
+              <Text style={styles.keyboardHint}>
+                Press Enter or Space to jump straight into {DIFFICULTY_INFO[highlightedDifficulty].label}.
+              </Text>
+            )}
+          </View>
+        </View>
       </ScrollView>
     </View>
   );
@@ -262,10 +280,8 @@ const styles = StyleSheet.create({
   },
   eyebrow: {
     position: 'relative',
-    minHeight: 50,
-    backgroundColor: PAPER.teal,
-    borderBottomWidth: 2,
-    borderBottomColor: PAPER.tealDark,
+    minHeight: 52,
+    backgroundColor: PAPER.walnut,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -286,17 +302,12 @@ const styles = StyleSheet.create({
   },
   backButton: {
     position: 'relative',
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
+    marginVertical: -4,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
-    backgroundColor: PAPER.cream,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.kraftRim,
-    borderBottomColor: PAPER.corrugated,
-    ...PAPER_SHADOW.sm,
+    backgroundColor: 'transparent',
   },
   backButtonStitch: {
     position: 'absolute',
@@ -311,6 +322,13 @@ const styles = StyleSheet.create({
   },
   headerSpacer: {
     width: 36,
+  },
+  eyebrowCenter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    flexShrink: 1,
   },
   eyebrowText: {
     fontFamily: DISPLAY_FONT,
@@ -365,14 +383,14 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   difficultySurface: {
+    position: 'relative',
     flex: 1,
     width: '100%',
-    borderBottomWidth: 4,
-    borderBottomColor: PAPER.kraftRim,
+    borderRadius: 14,
+    ...PAPER_SHADOW.sm,
   },
   difficultySurfaceHighlighted: {
-    borderBottomWidth: 5,
-    borderBottomColor: '#9B7012',
+    ...PAPER_SHADOW.md,
   },
   difficultyCardContent: {
     position: 'relative',
@@ -450,7 +468,10 @@ const styles = StyleSheet.create({
     color: PAPER.inkMuted,
   },
   infoSurface: {
+    position: 'relative',
     width: '100%',
+    borderRadius: 12,
+    ...PAPER_SHADOW.sm,
   },
   infoSection: {
     paddingHorizontal: 14,

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -13,14 +13,14 @@ import { PassiveArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
-import { EASE } from '@/utils/motion';
+import { EASE, MS, SCALE } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { formatMultiplier } from '@/utils/bigNumber';
 import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, getPassive, getScalingPassive } from '../data/passives';
 import { passiveTuningOf } from '../engine/run';
 import { beatPocketForValues, hareMaxHarmonyOf, patientWindowMsForMods } from '../engine/passives';
 import type { PassiveId, RunState } from '../types';
-import { gearModifiers } from './GearChips';
+import { TactileStickerChip, gearModifiers } from './GearChips';
 import { INK } from './ui';
 
 export const NOOP = () => {};
@@ -151,14 +151,18 @@ export const ShellChip: React.FC<{
   const lit = chain > 0 || veiledCount > 0 || previewCount > 0;
 
   return (
-    <TouchableOpacity
+    <TactileStickerChip
       testID="run-passive-three_shell_finale"
-      onPress={guardPress ? NOOP : onPress}
-      onLongPress={guardPress ? onPress : undefined}
-      delayLongPress={250}
+      procKey={`shell:${veiledCount}:${chain}:${previewCount}`}
+      elevated={chain > 0}
+      goldSheen={chain >= 2}
+      peelSign={-1}
+      baseOpacity={lit ? 1 : 0.88}
+      onPress={onPress}
+      onLongPress={onPress}
+      guardPress={guardPress}
       hitSlop={hitSlopFor(92, 22, noBottomBleed)}
       disabled={!onPress}
-      activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ expanded: true }}
       accessibilityLabel={`Shell Game: ${veiledCount} face-down shell${veiledCount === 1 ? '' : 's'}${
@@ -166,7 +170,7 @@ export const ShellChip: React.FC<{
           ? `, blind chain ×${fmtPlainMult(liveChainMult)} (next ×${fmtPlainMult(nextMult)})`
           : `, next face-down match ×${fmtPlainMult(firstMult)}`
       }. Matching a face-down card gives ×${fmtPlainMult(firstMult)} damage and +${stepPct}% per consecutive face-down match.`}
-      style={[st.stat, chipToneStyle, !lit && { opacity: 0.88 }]}
+      style={[st.stat, chipToneStyle]}
     >
       <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
       <PassiveArtIcon passiveId="three_shell_finale" fallbackIcon={def.icon} size={17} color={iconColor} />
@@ -200,7 +204,7 @@ export const ShellChip: React.FC<{
           </Text>
         </View>
       )}
-    </TouchableOpacity>
+    </TactileStickerChip>
   );
 };
 
@@ -221,14 +225,17 @@ export const MonkeyCrownChip: React.FC<{
   const thirdStr = formatMonkeyTapMult(thirdW);
 
   return (
-    <TouchableOpacity
+    <TactileStickerChip
       testID="run-passive-third_card_crown"
-      onPress={guardPress ? NOOP : onPress}
-      onLongPress={guardPress ? onPress : undefined}
-      delayLongPress={250}
+      procKey={`crown:${earlyW}:${thirdW}:${run.setsThisWave}`}
+      elevated
+      goldSheen
+      peelSign={1}
+      onPress={onPress}
+      onLongPress={onPress}
+      guardPress={guardPress}
       hitSlop={hitSlopFor(84, 22, noBottomBleed)}
       disabled={!onPress}
-      activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ expanded: true }}
       accessibilityLabel={`Third-Card Crown: ${earlyStr} · ${earlyStr} · ${thirdStr}. Your 1st and 2nd selected cards are worth ${plainMonkeyWord(earlyW)}, and your 3rd selected card is worth ${plainMonkeyWord(thirdW)}.`}
@@ -243,7 +250,7 @@ export const MonkeyCrownChip: React.FC<{
         {`${earlyStr} · ${earlyStr} · `}
         <Text style={st.monkeyCrownThirdText}>{thirdStr}</Text>
       </Text>
-    </TouchableOpacity>
+    </TactileStickerChip>
   );
 };
 
@@ -304,14 +311,14 @@ export const HareBeatChip: React.FC<{
     }
     pulseScale.value = withRepeat(
       withSequence(
-        withTiming(1.26, { duration: 240, easing: EASE.pop }),
-        withTiming(0.94, { duration: 240, easing: EASE.drift })
+        withTiming(SCALE.reward, { duration: MS.screen, easing: EASE.pop }),
+        withTiming(0.94, { duration: MS.screen, easing: EASE.drift })
       ),
       -1,
       false
     );
     pulseOpacity.value = withRepeat(
-      withTiming(0.62, { duration: 240, easing: EASE.drift }),
+      withTiming(0.62, { duration: MS.screen, easing: EASE.drift }),
       -1,
       true
     );
@@ -341,14 +348,17 @@ export const HareBeatChip: React.FC<{
   const needleLeftPct = Math.max(2, Math.min(98, Math.round(progress * 100)));
 
   return (
-    <TouchableOpacity
+    <TactileStickerChip
       testID="run-passive-four_four_pocket"
-      onPress={guardPress ? NOOP : onPress}
-      onLongPress={guardPress ? onPress : undefined}
-      delayLongPress={250}
+      procKey={`hare:${zone === 'ON BEAT' ? 1 : 0}:${p.hareHarmony}:${p.hareFermataShield ? 1 : 0}`}
+      elevated={zone === 'ON BEAT' || p.hareHarmony > 0}
+      goldSheen={zone === 'ON BEAT' && p.hareHarmony >= 2}
+      peelSign={-1}
+      onPress={onPress}
+      onLongPress={onPress}
+      guardPress={guardPress}
       hitSlop={hitSlopFor(160, 34, noBottomBleed)}
       disabled={!onPress}
-      activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ expanded: true }}
       style={[st.stat, st.hareBeatChip, chipStyle]}
@@ -395,7 +405,7 @@ export const HareBeatChip: React.FC<{
           <View style={[st.hareNeedle, { left: `${needleLeftPct}%` }]} />
         </View>
       </View>
-    </TouchableOpacity>
+    </TactileStickerChip>
   );
 };
 
@@ -686,22 +696,38 @@ export const PassiveChip: React.FC<{
         : tone === 'safe'
           ? '#065F46'
           : INK;
+  // Discrete proc signature (excludes per-second timer strings so countdowns never trigger noisy pops)
+  const procKey =
+    id === 'patience'
+      ? `pat:${lit ? 1 : 0}:${label === 'ready' ? 1 : 0}`
+      : id === 'deep_freeze'
+        ? `df:${run.frozenMs > 0 ? 1 : 0}`
+        : id === 'voltaic_storm'
+          ? `vs:${p.stormTier}:${p.stormSatisfied ? 1 : 0}`
+          : id === 'coiled_ambush'
+            ? `ca:${p.viperFlurryStep}:${tone}`
+            : `${id}:${lit ? 1 : 0}:${tone}:${label}`;
+  const restingOpacity = !lit && !compactIdle ? (alwaysExpanded ? 0.88 : 0.65) : 1;
+
   return (
-    <TouchableOpacity
+    <TactileStickerChip
       testID={`run-passive-${id}`}
-      onPress={guardPress ? NOOP : onPress}
-      onLongPress={guardPress ? onPress : undefined}
-      delayLongPress={250}
+      procKey={procKey}
+      elevated={lit}
+      goldSheen={tone === 'hot' || tone === 'safe' || lit}
+      peelSign={id.length % 2 === 0 ? 1 : -1}
+      baseOpacity={restingOpacity}
+      onPress={onPress}
+      onLongPress={onPress}
+      guardPress={guardPress}
       hitSlop={hitSlopFor(compactIdle ? 22 : 44, 22, noBottomBleed)}
       disabled={!onPress}
-      activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ expanded: !compactIdle }}
       style={[
         st.stat,
         toneStyle,
         compactIdle && st.passiveIdlePip,
-        !lit && !compactIdle && { opacity: alwaysExpanded ? 0.88 : 0.65 },
       ]}
       accessibilityLabel={`${def.name}: ${label}`}
     >
@@ -720,7 +746,7 @@ export const PassiveChip: React.FC<{
           {label}
         </Text>
       )}
-    </TouchableOpacity>
+    </TactileStickerChip>
   );
 };
 
@@ -744,14 +770,18 @@ export const ScalingPassiveChip: React.FC<{
   const accent = def.accent ?? '#7C3AED';
 
   return (
-    <TouchableOpacity
+    <TactileStickerChip
       testID={`run-scaling-passive-${def.id}`}
-      onPress={guardPress ? NOOP : onPress}
-      onLongPress={guardPress ? onPress : undefined}
-      delayLongPress={250}
+      procKey={`sp:${def.id}:${stacks}:${Math.round(liveMult * 100)}`}
+      elevated={lit}
+      goldSheen={lit}
+      peelSign={1}
+      baseOpacity={!lit && !compactIdle ? 0.72 : 1}
+      onPress={onPress}
+      onLongPress={onPress}
+      guardPress={guardPress}
       hitSlop={hitSlopFor(compactIdle ? 24 : 56, 24, noBottomBleed)}
       disabled={!onPress}
-      activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={{ expanded: !compactIdle }}
       accessibilityLabel={`Passive ${def.name}: ${liveMult > 1.005 ? formatMultiplier(liveMult) : 'ready'}, ${stacks} stacks`}
@@ -759,7 +789,6 @@ export const ScalingPassiveChip: React.FC<{
         st.stat,
         lit ? [st.scalingToneLit, { borderColor: accent }] : null,
         compactIdle && st.passiveIdlePip,
-        !lit && !compactIdle && { opacity: 0.72 },
       ]}
     >
       <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
@@ -777,7 +806,7 @@ export const ScalingPassiveChip: React.FC<{
           {label}
         </Text>
       )}
-    </TouchableOpacity>
+    </TactileStickerChip>
   );
 };
 

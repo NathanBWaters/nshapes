@@ -10,7 +10,7 @@
  * transform/opacity only, and reduced motion starts settled.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -20,10 +20,12 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Path, Polygon } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Icon from '@/components/Icon';
 import { PaperRibbon, StitchedButton, TheaterCurtain } from '@/components/papercraft';
+import { NB3_ASSETS } from '@/components/papercraft/nb3Assets';
+import { NB3_ENV_ASSETS } from '@/components/papercraft/nb3EnvAssets';
+import { NB3_SUMMIT_ASSETS } from '@/components/papercraft/nb3SummitAssets';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -52,7 +54,6 @@ import { CageBarsSvg, CagePadlockSvg, GoldenKeyArt } from './RescueArt';
 import { INK } from './ui';
 
 const NIGHT = PAPER.navy;
-const DUSK = '#2A4056';
 const GOLD = PAPER.gold;
 /** The scene is as tall as the screen can spare (a short phone or landscape viewport still has room for the words) */
 const sceneHeightFor = (windowHeight: number): number => {
@@ -409,46 +410,29 @@ const Sky: React.FC<{ width: number; height: number }> = ({ width, height }) => 
   </>
 );
 
-/** Distant layered cut-paper valley silhouettes behind the meadow stage. */
-const ValleyBackdrop: React.FC<{ width: number; height: number }> = ({ width, height: h }) => {
-  const base = h;
-  return (
-    <Svg width={width} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
-      {/* Far twilight cut-paper peaks with subtle parchment edge highlights */}
-      <Polygon
-        points={`0,${base} ${width * 0.24},${h * 0.43} ${width * 0.52},${base}`}
-        fill="#223549"
-        stroke="#46637B"
-        strokeWidth={1.5}
-      />
-      <Polygon
-        points={`${width * 0.46},${base} ${width * 0.78},${h * 0.37} ${width},${base}`}
-        fill="#223549"
-        stroke="#46637B"
-        strokeWidth={1.5}
-      />
-      <Polygon
-        points={`${width * 0.26},${base} ${width * 0.52},${h * 0.48} ${width * 0.8},${base}`}
-        fill={DUSK}
-        stroke="#57758C"
-        strokeWidth={1.4}
-      />
-      {/* Closer layered forest-teal paper hills */}
-      <Path
-        d={`M -10 ${base} Q ${width * 0.26} ${h * 0.64} ${width * 0.66} ${base} Z`}
-        fill="#1D4B46"
-        stroke="#4A867C"
-        strokeWidth={1.5}
-      />
-      <Path
-        d={`M ${width * 0.32} ${base} Q ${width * 0.72} ${h * 0.66} ${width + 10} ${base} Z`}
-        fill={PAPER.teal}
-        stroke="#62A397"
-        strokeWidth={1.5}
-      />
-    </Svg>
-  );
-};
+/** Layered NB3 papercraft diorama backdrop for the storybook theater stage. */
+const ValleyBackdrop: React.FC<{ width: number; height: number; variant?: 'twilight' | 'meadow' }> = ({
+  variant = 'twilight',
+}) => (
+  <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+    <Image
+      source={variant === 'meadow' ? NB3_ENV_ASSETS.stageMeadow : NB3_ENV_ASSETS.stageSummit}
+      resizeMode="cover"
+      accessibilityIgnoresInvertColors
+      style={{ width: '100%', height: '100%' }}
+    />
+    {variant === 'twilight' && (
+      <View pointerEvents="none" style={st.twilightTint}>
+        <Image
+          source={NB3_SUMMIT_ASSETS.hubStars}
+          resizeMode="contain"
+          accessibilityIgnoresInvertColors
+          style={{ width: '100%', height: 68, opacity: 0.72 }}
+        />
+      </View>
+    )}
+  </View>
+);
 
 // ---------------------------------------------------------------------------
 // Beat 1: Wild critters hoard fallen Stars, cage core Meadow friends, & scatter keys
@@ -500,7 +484,12 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
 
       {/* Gleaming fallen Star crest high above the valley */}
       <View style={st.shardCrest} pointerEvents="none">
-        <Icon name="delapouite/falling-star" size={26} color={GOLD} />
+        <Image
+          source={NB3_ASSETS.mapIconStar}
+          resizeMode="contain"
+          accessibilityIgnoresInvertColors
+          style={{ width: 32, height: 32 }}
+        />
       </View>
 
       {/* Mischievous enemy critters swooping down from upper corners */}
@@ -916,7 +905,7 @@ const Hero: React.FC<SceneSize & { fighter: CharacterName; completed: boolean }>
   return (
     <>
       <Sky width={width} height={height} />
-      <ValleyBackdrop width={width} height={height} />
+      <ValleyBackdrop width={width} height={height} variant="meadow" />
       <View style={[st.ground, { backgroundColor: PAPER.tealDark }]} />
       <View style={st.heroWrap}>
         <Rise delay={0} settled={settled}>
@@ -930,7 +919,12 @@ const Hero: React.FC<SceneSize & { fighter: CharacterName; completed: boolean }>
               />
               <View style={st.heroKeyMedallion}>
                 <View pointerEvents="none" style={st.keyMedallionStitch} />
-                <GoldenKeyArt size={36} />
+                <Image
+                  source={NB3_ASSETS.mapIconKey}
+                  resizeMode="contain"
+                  accessibilityIgnoresInvertColors
+                  style={{ width: 34, height: 34 }}
+                />
               </View>
             </View>
           </View>
@@ -1055,7 +1049,19 @@ const st = StyleSheet.create({
   bodyScrollContentCompact: { paddingVertical: 2 },
   body: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', gap: 14 },
   bodyCompact: { flex: 0, gap: 6 },
-  scene: { overflow: 'hidden' },
+  scene: {
+    overflow: 'hidden',
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: 'rgba(242, 199, 68, 0.42)',
+    backgroundColor: NIGHT,
+    ...PAPER_SHADOW.md,
+  },
+  twilightTint: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(18, 28, 42, 0.24)',
+    alignItems: 'center',
+  },
   skyStar: { position: 'absolute', backgroundColor: PAPER.goldLight, opacity: 0.85 },
   ground: {
     position: 'absolute',

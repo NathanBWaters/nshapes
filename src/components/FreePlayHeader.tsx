@@ -1,9 +1,12 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Image, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { BODY_FONT, MONO_FONT } from '@/utils/fonts';
 import { Character, PlayerStats } from '@/types';
-import { PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { PAPER } from '@/utils/colors';
 import { PaperTextureLayer } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_ASSETS } from '@/components/papercraft/nb3Assets';
+import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
 import { FighterAmbientMood } from '@/utils/fighterAnimations';
 import { FighterAvatar } from './fighters';
 import type { FighterAvatarReactionEvent } from './fighters/FighterAvatar';
@@ -62,8 +65,14 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
         accessibilityRole="button"
         accessibilityLabel="Back to Main Menu"
       >
-        <View pointerEvents="none" style={styles.exitButtonStitch} />
-        <Icon name="ui/back-arrow" size={16} color={PAPER.ink} noShadow />
+        <View pointerEvents="none" accessibilityLabel="icon-ui/back-arrow" style={{ width: 32, height: 32 }}>
+          <Image
+            source={NB3_ASSETS.mapIconBack}
+            resizeMode="contain"
+            accessibilityIgnoresInvertColors
+            style={{ width: '100%', height: '100%' }}
+          />
+        </View>
       </TouchableOpacity>
 
       <FighterAvatar
@@ -80,17 +89,24 @@ const FreePlayHeader: React.FC<FreePlayHeaderProps> = ({
       />
 
       <View style={styles.inlineMetrics} testID={statsTestID}>
-        <Text style={styles.metricLine} numberOfLines={1}>
-          <Text style={styles.metricLabel}>Matches </Text>
-          <Text style={styles.metricNum}>{matchCount}</Text>
-          {streak !== undefined && (
-            <>
-              <Text style={styles.metricSep}> · </Text>
-              <Text style={styles.metricLabel}>Streak </Text>
-              <Text style={styles.metricNum}>{streak}</Text>
-            </>
-          )}
-        </Text>
+        <View style={styles.metricPill}>
+          <NineSlicePlate
+            source={NB3_BATTLE_UI_ASSETS.battleHudPill}
+            slice={NB3_BATTLE_UI_SLICES.battleHudPill.slice}
+            edgeWidth={{ top: 6, right: 12, bottom: 7, left: 12 }}
+          />
+          <Text style={styles.metricLine} numberOfLines={1}>
+            <Text style={styles.metricLabel}>Matches </Text>
+            <Text style={styles.metricNum}>{matchCount}</Text>
+            {streak !== undefined && (
+              <>
+                <Text style={styles.metricSep}> · </Text>
+                <Text style={styles.metricLabel}>Streak </Text>
+                <Text style={styles.metricNum}>{streak}</Text>
+              </>
+            )}
+          </Text>
+        </View>
       </View>
 
       {matchCount > 0 && onRateFun && (
@@ -177,18 +193,12 @@ const styles = StyleSheet.create({
   },
   exitButton: {
     position: 'relative',
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: PAPER.creamDeep,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.kraftRim,
-    borderBottomColor: PAPER.corrugated,
+    backgroundColor: 'transparent',
     flexShrink: 0,
-    ...PAPER_SHADOW.sm,
   },
   exitButtonStitch: {
     position: 'absolute',
@@ -205,6 +215,13 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     justifyContent: 'center',
+    alignItems: 'flex-start',
+  },
+  metricPill: {
+    position: 'relative',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    maxWidth: '100%',
   },
   metricLine: {
     fontFamily: BODY_FONT,

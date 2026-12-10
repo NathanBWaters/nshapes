@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -46,6 +47,10 @@ import {
   WashiTape,
   type PaperRibbonTone,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_ASSETS } from '@/components/papercraft/nb3Assets';
+import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { FreePlayRecordsStorage, type FreePlayRecords } from '@/utils/freePlayStorage';
 import { ATTRIBUTE_SCALING } from '@/utils/gameConfig';
 import { calculatePlayerTotalStats, initializePlayer } from '@/utils/gameDefinitions';
@@ -867,34 +872,36 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               WEB_POINTER,
             ]}
           >
-            <PaperSurface
-              tone="teal"
-              stitched
-              elevation="md"
-              radius={14}
-              borderWidth={1.5}
-              borderColor={PAPER.tealDark}
-              style={styles.dailySurface}
-              contentStyle={styles.dailyCardContent}
-            >
-              <View style={styles.dailyIconBox}>
-                <Icon name="lorc/stopwatch" size={20} color={PAPER.cream} noShadow />
+            <View style={[styles.dailySurface, styles.nb3DailyPlate]}>
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.pillTeal}
+                slice={NB3_HUB_SLICES.pillTeal.slice}
+                edgeWidth={{ top: 10, right: 14, bottom: 12, left: 14 }}
+              />
+              <View style={styles.dailyCardContent}>
+                <View style={styles.dailyIconBox}>
+                  <Icon name="lorc/stopwatch" size={20} color={PAPER.cream} noShadow />
+                </View>
+                <View style={styles.dailyTextWrap}>
+                  <Text style={styles.dailyTitle} numberOfLines={1}>
+                    Daily 3-Min
+                  </Text>
+                  <Text style={styles.dailySub} numberOfLines={1}>
+                    {todayEntry
+                      ? `Best ${todayEntry.bestSets} (${todayEntry.bestSetsPerMin}/m) · ${records.dailyStreak}d streak`
+                      : `${dailyDateKey} · Same deck daily`}
+                  </Text>
+                </View>
+                <View style={styles.dailyPlayBtn}>
+                  <NineSlicePlate
+                    source={NB3_HUB_ASSETS.pillGold}
+                    slice={NB3_HUB_SLICES.pillGold.slice}
+                    edgeWidth={{ top: 7, right: 11, bottom: 8, left: 11 }}
+                  />
+                  <Text style={styles.dailyPlayBtnText}>3:00 ▶</Text>
+                </View>
               </View>
-              <View style={styles.dailyTextWrap}>
-                <Text style={styles.dailyTitle} numberOfLines={1}>
-                  Daily 3-Min
-                </Text>
-                <Text style={styles.dailySub} numberOfLines={1}>
-                  {todayEntry
-                    ? `Best ${todayEntry.bestSets} (${todayEntry.bestSetsPerMin}/m) · ${records.dailyStreak}d streak`
-                    : `${dailyDateKey} · Same deck daily`}
-                </Text>
-              </View>
-              <View style={styles.dailyPlayBtn}>
-                <View pointerEvents="none" style={styles.dailyPlayBtnStitch} />
-                <Text style={styles.dailyPlayBtnText}>3:00 ▶</Text>
-              </View>
-            </PaperSurface>
+            </View>
           </Pressable>
         </View>
       </View>
@@ -945,8 +952,14 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
               accessibilityRole="button"
               accessibilityLabel="Back to Free Play hub"
             >
-              <View pointerEvents="none" style={styles.resultsBackStitch} />
-              <Icon name="ui/back-arrow" size={15} color={PAPER.ink} noShadow />
+              <View pointerEvents="none" accessibilityLabel="icon-ui/back-arrow" style={{ width: 20, height: 20 }}>
+                <Image
+                  source={NB3_ASSETS.mapIconBack}
+                  resizeMode="contain"
+                  accessibilityIgnoresInvertColors
+                  style={{ width: '100%', height: '100%' }}
+                />
+              </View>
               <Text style={styles.resultsBackText}>Hub</Text>
             </TouchableOpacity>
           }
@@ -961,41 +974,40 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
         >
           <View style={styles.medalHeroHost}>
             <WashiTape variant="gold" angle={-3} width={66} height={15} style={styles.medalTape} />
-            <PaperSurface
-              tone="cream"
-              stitched
-              foldedCorner="br"
-              elevation="md"
-              radius={16}
-              style={styles.medalHeroSurface}
-              contentStyle={styles.medalHeroContent}
-            >
-              <Text style={styles.medalEmoji}>{evaluation.medalEmoji}</Text>
-              <PaperRibbon
-                tone={medalRibbonTone}
-                size="sm"
-                stitched
-                label={`${evaluation.medalLabel.toUpperCase()} MEDAL${isNewBest ? ' · NEW BEST!' : ''}`}
-                style={styles.medalRibbon}
-                textStyle={styles.medalPillText}
+            <View style={[styles.medalHeroSurface, styles.nb3ResultPlate]}>
+              <NineSlicePlate
+                source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
+                slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
+                edgeWidth={{ top: 18, right: 18, bottom: 20, left: 18 }}
               />
-              <Text style={styles.resultsBigSets}>
-                {evaluation.sets} {evaluation.sets === 1 ? 'Match' : 'Matches'} Found
-              </Text>
-              <Text style={styles.resultsPace}>
-                {evaluation.setsPerMin} Matches/min · {evaluation.mistakes}{' '}
-                {evaluation.mistakes === 1 ? 'Mistake' : 'Mistakes'} · Best Streak {evaluation.bestStreak}
-              </Text>
-              <Text testID="freeplay-daily-time-left" style={styles.resultsTimeLeft}>
-                Timer: {formatRemainingTimeLeft(dailySecondsLeft)}
-              </Text>
-              {evaluation.nextMedalLabel && (
-                <Text style={styles.nextMedalHint}>
-                  {evaluation.setsToNextMedal} more {evaluation.setsToNextMedal === 1 ? 'Match' : 'Matches'} to reach{' '}
-                  {evaluation.nextMedalLabel}!
+              <View style={styles.medalHeroContent}>
+                <Text style={styles.medalEmoji}>{evaluation.medalEmoji}</Text>
+                <PaperRibbon
+                  tone={medalRibbonTone}
+                  size="sm"
+                  stitched
+                  label={`${evaluation.medalLabel.toUpperCase()} MEDAL${isNewBest ? ' · NEW BEST!' : ''}`}
+                  style={styles.medalRibbon}
+                  textStyle={styles.medalPillText}
+                />
+                <Text style={styles.resultsBigSets}>
+                  {evaluation.sets} {evaluation.sets === 1 ? 'Match' : 'Matches'} Found
                 </Text>
-              )}
-            </PaperSurface>
+                <Text style={styles.resultsPace}>
+                  {evaluation.setsPerMin} Matches/min · {evaluation.mistakes}{' '}
+                  {evaluation.mistakes === 1 ? 'Mistake' : 'Mistakes'} · Best Streak {evaluation.bestStreak}
+                </Text>
+                <Text testID="freeplay-daily-time-left" style={styles.resultsTimeLeft}>
+                  Timer: {formatRemainingTimeLeft(dailySecondsLeft)}
+                </Text>
+                {evaluation.nextMedalLabel && (
+                  <Text style={styles.nextMedalHint}>
+                    {evaluation.setsToNextMedal} more {evaluation.setsToNextMedal === 1 ? 'Match' : 'Matches'} to reach{' '}
+                    {evaluation.nextMedalLabel}!
+                  </Text>
+                )}
+              </View>
+            </View>
           </View>
 
           {/* GSP-Style Positive Percentile Framing Card */}
@@ -1209,6 +1221,18 @@ const FreePlayMode: React.FC<FreePlayModeProps> = ({
 };
 
 const styles = StyleSheet.create({
+  nb3DailyPlate: {
+    position: 'relative',
+    borderRadius: 14,
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
+    ...PAPER_SHADOW.md,
+  },
+  nb3ResultPlate: {
+    position: 'relative',
+    borderRadius: 16,
+    ...PAPER_SHADOW.md,
+  },
   container: {
     flex: 1,
     position: 'relative',
@@ -1265,8 +1289,6 @@ const styles = StyleSheet.create({
   },
   dailySurface: {
     width: '100%',
-    borderBottomWidth: 4,
-    borderBottomColor: '#113A34',
   },
   dailyCardContent: {
     flexDirection: 'row',
@@ -1311,16 +1333,10 @@ const styles = StyleSheet.create({
   },
   dailyPlayBtn: {
     position: 'relative',
-    backgroundColor: PAPER.gold,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.goldEdge,
-    borderBottomColor: '#9B7012',
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    backgroundColor: 'transparent',
+    paddingHorizontal: 13,
+    paddingVertical: 8,
     flexShrink: 0,
-    ...PAPER_SHADOW.sm,
   },
   dailyPlayBtnStitch: {
     position: 'absolute',

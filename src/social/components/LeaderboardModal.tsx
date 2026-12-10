@@ -31,7 +31,6 @@ import { Path, Svg } from 'react-native-svg';
 import type { CharacterName, Weapon } from '@/types';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { WeaponAvatar } from '@/components/weapons';
 import { MotionModal } from '@/components/MotionModal';
 import {
   CorrugatedFrame,
@@ -42,6 +41,7 @@ import {
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -1246,7 +1246,7 @@ const LeaderboardModal: React.FC<Props> = ({
                         </View>
                       </View>
 
-                      {/* Player Build Strip — crisp single-row stitched weapon pills with mini die-cut WeaponAvatars */}
+                      {/* Player Build Strip — crisp single-row stitched weapon pills with NB3 die-cut weapon stickers */}
                       {weapons.length > 0 && (
                         <ScrollView
                           horizontal
@@ -1272,7 +1272,7 @@ const LeaderboardModal: React.FC<Props> = ({
                                 accessibilityLabel={`Inspect ${weapon.name}`}
                               >
                                 <View pointerEvents="none" style={st.weaponBadgeStitch} />
-                                <WeaponAvatar weapon={weapon} size={17} />
+                                <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={20} />
                                 <Text style={st.weaponBadgeText} numberOfLines={1}>
                                   {formatCompactWeaponPillLabel(weapon.name, bw.level, weapons.length)}
                                 </Text>

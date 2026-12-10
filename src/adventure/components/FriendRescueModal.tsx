@@ -20,7 +20,7 @@
  *   `MS.quick`) straight to the settled `FRIEND FREED!` celebration.
  */
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation,
@@ -37,13 +37,15 @@ import { MotionModal } from '@/components/MotionModal';
 import {
   CorrugatedFrame,
   PaperRibbon,
-  PaperSurface,
   PaperTextureLayer,
   PaperTitle,
   StitchedButton,
   TheaterPedestal,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_ASSETS } from '@/components/papercraft/nb3Assets';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
@@ -293,64 +295,61 @@ const RescuePickerCard: React.FC<{
         accessibilityLabel={`Select ${f.name} to rescue: ${f.blurb}`}
         style={cardAnimStyle}
       >
-        <PaperSurface
-          tone={isSelected ? 'cream' : 'creamDeep'}
-          stitched
-          elevation={isSelected ? 'md' : 'sm'}
-          radius={12}
-          borderWidth={isSelected ? 2.5 : 1.5}
-          borderColor={isSelected ? PAPER.gold : PAPER.kraftDark}
-          stitchColor={isSelected ? PAPER.goldDark : PAPER.stitchDark}
-          style={[st.cardSurface, isSelected && st.cardSelectedSurface]}
-          contentStyle={st.cardSurfaceContent}
-        >
-          <View style={st.cardTop}>
-            {/* Caged friend portrait — living GPU breath (0 frame loops) + eager lean on select */}
-            <View style={[st.cageThumb, isSelected && st.cageThumbSelected]}>
-              <Animated.View style={portraitLeanStyle}>
-                <LivingBreath seedKey={`rescue-pick-${f.name}`} size={52}>
-                  <FighterAvatar
-                    character={f.name}
-                    size={52}
-                    mood={isSelected ? 'anticipation' : 'urgent'}
-                    animate={false}
-                  />
-                </LivingBreath>
-              </Animated.View>
-              <View style={StyleSheet.absoluteFill} pointerEvents="none">
-                <CageBarsSvg width={66} height={66} side="full" />
-              </View>
-              <View style={st.miniLock} pointerEvents="none">
-                <CagePadlockSvg size={18} />
-              </View>
-            </View>
-
-            <View style={st.cardInfo}>
-              <View style={st.cardNameRow}>
-                <Text style={st.cardName}>{f.name}</Text>
-                {FIGHTER_RESCUE_BADGES[f.name] && (
-                  <View style={st.rolePill}>
-                    <Text style={st.rolePillText}>{FIGHTER_RESCUE_BADGES[f.name]}</Text>
-                  </View>
-                )}
-                {isSelected && (
-                  <View style={st.selectedPill}>
-                    <Text style={st.selectedPillText}>PICKED</Text>
-                  </View>
-                )}
-              </View>
-              <Text style={st.cardBlurb}>{f.blurb}</Text>
-            </View>
-          </View>
-
-          {/* Reuse shared passives card (zero duplicate markup) */}
-          <FighterPassivesList
-            fighter={f.name}
-            compact
-            itemTestIdPrefix="rescue-passive"
-            style={st.passivesInset}
+        <View style={[st.nb3PickerCard, isSelected && st.cardSelectedSurface]}>
+          <NineSlicePlate
+            source={isSelected ? NB3_HUB_ASSETS.cardEquipped : NB3_HUB_ASSETS.cardCream}
+            slice={isSelected ? NB3_HUB_SLICES.cardEquipped.slice : NB3_HUB_SLICES.cardCream.slice}
+            edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
           />
-        </PaperSurface>
+          <View style={st.cardSurfaceContent}>
+            <View style={st.cardTop}>
+              {/* Caged friend portrait — living GPU breath (0 frame loops) + eager lean on select */}
+              <View style={[st.cageThumb, isSelected && st.cageThumbSelected]}>
+                <Animated.View style={portraitLeanStyle}>
+                  <LivingBreath seedKey={`rescue-pick-${f.name}`} size={52}>
+                    <FighterAvatar
+                      character={f.name}
+                      size={52}
+                      mood={isSelected ? 'anticipation' : 'urgent'}
+                      animate={false}
+                    />
+                  </LivingBreath>
+                </Animated.View>
+                <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                  <CageBarsSvg width={66} height={66} side="full" />
+                </View>
+                <View style={st.miniLock} pointerEvents="none">
+                  <CagePadlockSvg size={18} />
+                </View>
+              </View>
+
+              <View style={st.cardInfo}>
+                <View style={st.cardNameRow}>
+                  <Text style={st.cardName}>{f.name}</Text>
+                  {FIGHTER_RESCUE_BADGES[f.name] && (
+                    <View style={st.rolePill}>
+                      <Text style={st.rolePillText}>{FIGHTER_RESCUE_BADGES[f.name]}</Text>
+                    </View>
+                  )}
+                  {isSelected && (
+                    <View style={st.selectedPill}>
+                      <Text style={st.selectedPillText}>PICKED</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={st.cardBlurb}>{f.blurb}</Text>
+              </View>
+            </View>
+
+            {/* Reuse shared passives card (zero duplicate markup) */}
+            <FighterPassivesList
+              fighter={f.name}
+              compact
+              itemTestIdPrefix="rescue-passive"
+              style={st.passivesInset}
+            />
+          </View>
+        </View>
       </AnimatedPressable>
     </PopIn>
   );
@@ -393,7 +392,12 @@ const RescuePicker: React.FC<{
         <WashiTape variant="cream" angle={12} width={42} height={13} style={st.tapeRight} />
         <View style={st.keyCrest}>
           <View pointerEvents="none" style={st.keyCrestStitch} />
-          <GoldenKeyArt size={38} />
+          <Image
+            source={NB3_ASSETS.mapIconKey}
+            resizeMode="contain"
+            accessibilityIgnoresInvertColors
+            style={{ width: 40, height: 40 }}
+          />
         </View>
         <PaperRibbon
           tone="gold"
@@ -916,6 +920,12 @@ const st = StyleSheet.create({
   listContent: {
     padding: 12,
     gap: 10,
+  },
+  nb3PickerCard: {
+    position: 'relative',
+    width: '100%',
+    borderRadius: 12,
+    ...PAPER_SHADOW.sm,
   },
   cardSurface: {
     width: '100%',

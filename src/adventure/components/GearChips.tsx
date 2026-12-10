@@ -3,15 +3,50 @@
  * what is wanted, how big the Snowball is, which Album pages are filled, and
  * whether the Glass Sword is still in one piece. Weapons whose state is on the
  * cards themselves (Magnet's mark, twins, the wild card, fog) need no chip.
+ *
+ * Also provides `TactileStickerChip`, a zero-layout-thrash GPU-composited
+ * die-cut sticker peel/pop squash-and-stretch + 1-shot gold foil sheen wrapper
+ * shared across weapon (`GearChips`) and passive (`PassiveChips`) HUD chips.
  */
-import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type AccessibilityRole,
+  type AccessibilityState,
+  type Insets,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { PaperTextureLayer } from '@/components/papercraft';
 import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { cardBgPatternMeta, cardColorCode, cardColorHex, cardColorLabel, useColorblind } from '@/utils/cardColors';
 import { formatShapeName } from '@/utils/cardVisuals';
+import {
+  BTN_PRESS,
+  EASE,
+  MS,
+  PHASE,
+  SCALE,
+  SPRING,
+  SQUASH_TIER,
+  STAYS,
+  reducedMs,
+  volumeScale,
+} from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, Shape } from '@/types';
 import type { RunState } from '../types';
@@ -20,7 +55,274 @@ import { growthModifiers } from '../data/weaponGrowth';
 import { modifiersOf } from '../engine/sources';
 import { albumTraits } from '../engine/gear';
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const INK = COLORS.slateCharcoal;
+
+export interface TactileStickerChipProps {
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
+  /** Key whose change (post-mount) fires a 1-shot die-cut sticker peel-pop + foil shimmer sweep. */
+  procKey?: string | number;
+  /** Subtle tactile lift + gold foil border/shimmer emphasis when active/evolved/hot. */
+  elevated?: boolean;
+  /** Render the 1-shot diagonal gold foil shimmer gleam across the sticker when `procKey` updates. */
+  goldSheen?: boolean;
+  /** Alternates tiny peel angle (`±2.2°`) so adjacent stickers never twin. */
+  peelSign?: 1 | -1;
+  /** Base resting opacity (e.g. dimmed idle passive chip). Defaults to `1`. */
+  baseOpacity?: number;
+  /** Optional tap / long-press handlers (matches legacy HUD chip press/guardPress semantics). */
+  onPress?: () => void;
+  onLongPress?: () => void;
+  delayLongPress?: number;
+  hitSlop?: Insets;
+  disabled?: boolean;
+  guardPress?: boolean;
+  accessibilityRole?: AccessibilityRole;
+  accessibilityLabel?: string;
+  accessibilityState?: AccessibilityState;
+  children: React.ReactNode;
+}
+
+/**
+ * Die-cut papercraft sticker wrapper for live NB3 weapon & passive HUD chips:
+ * - Instant tactile cardstock press squash (`BTN_PRESS.pressInMs` + `SQUASH_TIER.ui`) & `SPRING.snappy` rebound
+ * - Event-driven 1-shot sticker peel/pop squash-and-stretch (`volumeScale` + `SPRING.lively`) on proc/trigger
+ * - Subtle 1-shot diagonal gold foil shimmer sweep on active/evolved/hot procs (zero infinite loops!)
+ * - Strict reduced-motion fallback: zero travel/tilt/squash, crisp opacity pulse (`STAYS`)
+ */
+export const TactileStickerChip: React.FC<TactileStickerChipProps> = ({
+  testID,
+  style,
+  procKey,
+  elevated = false,
+  goldSheen = false,
+  peelSign = 1,
+  baseOpacity = 1,
+  onPress,
+  onLongPress,
+  delayLongPress = 250,
+  hitSlop,
+  disabled = false,
+  guardPress = false,
+  accessibilityRole,
+  accessibilityLabel,
+  accessibilityState,
+  children,
+}) => {
+  const reducedMotion = useReducedMotion();
+  const prevProcKeyRef = useRef(procKey);
+
+  const pressed = useSharedValue(0);
+  const procY = useSharedValue(0);
+  const procScaleY = useSharedValue(1);
+  const procRot = useSharedValue(0);
+  const procFade = useSharedValue(1);
+  const shimmerX = useSharedValue(-64);
+  const shimmerO = useSharedValue(0);
+
+  // Trigger crisp 1-shot sticker peel-pop + optional gold foil gleam whenever `procKey` changes post-mount
+  useEffect(() => {
+    if (procKey === undefined || procKey === prevProcKeyRef.current) {
+      prevProcKeyRef.current = procKey;
+      return;
+    }
+    prevProcKeyRef.current = procKey;
+
+    cancelAnimation(procY);
+    cancelAnimation(procScaleY);
+    cancelAnimation(procRot);
+    cancelAnimation(procFade);
+    cancelAnimation(shimmerX);
+    cancelAnimation(shimmerO);
+
+    if (reducedMotion) {
+      procY.value = 0;
+      procScaleY.value = 1;
+      procRot.value = 0;
+      shimmerO.value = 0;
+      const dur = reducedMs(MS.feedback);
+      procFade.value = withSequence(
+        withTiming(0.72, { duration: dur, easing: EASE.ui, ...STAYS }),
+        withTiming(1, { duration: dur, easing: EASE.ui, ...STAYS })
+      );
+      return;
+    }
+
+    const peakY = elevated ? -3.5 : -2.5;
+    const peakStretch = elevated ? SCALE.pop : 1.06;
+    const tiltDeg = peelSign * (elevated ? 2.4 : 1.7);
+
+    procY.value = withSequence(
+      withTiming(peakY, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+      withSpring(0, SPRING.lively)
+    );
+    procScaleY.value = withSequence(
+      withTiming(peakStretch, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+      withTiming(SQUASH_TIER.ui.squashY, { duration: PHASE.uiGatherMs, easing: EASE.ui }),
+      withSpring(1, SPRING.lively)
+    );
+    procRot.value = withSequence(
+      withTiming(tiltDeg, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+      withSpring(0, SPRING.lively)
+    );
+
+    if (goldSheen || elevated) {
+      shimmerX.value = -56;
+      shimmerX.value = withTiming(148, { duration: MS.move, easing: EASE.enterSoft });
+      shimmerO.value = withSequence(
+        withTiming(goldSheen ? 0.62 : 0.42, { duration: BTN_PRESS.pressInMs, easing: EASE.ui }),
+        withTiming(0, { duration: MS.move - BTN_PRESS.pressInMs, easing: EASE.enterSoft })
+      );
+    }
+  }, [procKey, elevated, goldSheen, peelSign, reducedMotion, procY, procScaleY, procRot, procFade, shimmerX, shimmerO]);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(pressed);
+      cancelAnimation(procY);
+      cancelAnimation(procScaleY);
+      cancelAnimation(procRot);
+      cancelAnimation(procFade);
+      cancelAnimation(shimmerX);
+      cancelAnimation(shimmerO);
+    };
+  }, [pressed, procY, procScaleY, procRot, procFade, shimmerX, shimmerO]);
+
+  const interactive = Boolean(onPress || onLongPress) && !disabled;
+
+  const handlePressIn = useCallback(() => {
+    if (!interactive || guardPress) return;
+    cancelAnimation(pressed);
+    pressed.value = withTiming(1, {
+      duration: BTN_PRESS.pressInMs,
+      easing: EASE.ui,
+      ...(reducedMotion ? STAYS : {}),
+    });
+  }, [interactive, guardPress, pressed, reducedMotion]);
+
+  const handlePressOut = useCallback(() => {
+    if (!interactive || guardPress) return;
+    cancelAnimation(pressed);
+    if (reducedMotion) {
+      pressed.value = withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS });
+    } else {
+      pressed.value = withSpring(0, SPRING.snappy);
+    }
+  }, [interactive, guardPress, pressed, reducedMotion]);
+
+  const chipAnimStyle = useAnimatedStyle(() => {
+    if (reducedMotion) {
+      const pressAlpha = 1 - pressed.value * (1 - BTN_PRESS.reducedOpacity);
+      return {
+        opacity: baseOpacity * procFade.value * pressAlpha,
+        transform: [{ translateY: 0 }, { scaleX: 1 }, { scaleY: 1 }, { rotate: '0deg' }],
+      };
+    }
+    const vol = volumeScale(procScaleY.value, SQUASH_TIER.ui.conserve);
+    const pressScaleY = 1 - pressed.value * (1 - SQUASH_TIER.ui.squashY);
+    const pressScaleX = 1 + pressed.value * (SQUASH_TIER.ui.stretchY - 1);
+    const liftY = elevated ? -1 : 0;
+    return {
+      opacity: baseOpacity,
+      transform: [
+        { translateY: liftY + procY.value + pressed.value * BTN_PRESS.smallTranslateY },
+        { scaleX: vol.scaleX * pressScaleX },
+        { scaleY: vol.scaleY * pressScaleY },
+        { rotate: `${procRot.value}deg` },
+      ],
+    };
+  });
+
+  const shimmerStyle = useAnimatedStyle(() => ({
+    opacity: shimmerO.value,
+    transform: [{ translateX: shimmerX.value }, { rotate: '22deg' }],
+  }));
+
+  const inner = (
+    <>
+      {children}
+      {!reducedMotion && (
+        <Animated.View
+          pointerEvents="none"
+          style={[st.foilShimmer, goldSheen && st.foilShimmerGold, shimmerStyle]}
+        />
+      )}
+    </>
+  );
+
+  if (interactive) {
+    return (
+      <AnimatedPressable
+        testID={testID}
+        onPress={guardPress ? NOOP_CHIP_PRESS : onPress}
+        onLongPress={guardPress ? onLongPress : undefined}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        delayLongPress={delayLongPress}
+        hitSlop={hitSlop}
+        disabled={disabled}
+        accessibilityRole={accessibilityRole}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={accessibilityState}
+        style={[style, chipAnimStyle]}
+      >
+        {inner}
+      </AnimatedPressable>
+    );
+  }
+
+  return (
+    <Animated.View
+      testID={testID}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
+      style={[style, chipAnimStyle]}
+    >
+      {inner}
+    </Animated.View>
+  );
+};
+
+/** Small die-cut stamp badge inside Collector's Album that pops joyfully when newly stamped. */
+const AlbumPageStamp: React.FC<{
+  trait: AttributeName;
+  done: boolean;
+  icon: IconName;
+  label: string;
+}> = ({ trait, done, icon, label }) => {
+  const reducedMotion = useReducedMotion();
+  const prevDoneRef = useRef(done);
+  const scale = useSharedValue(1);
+
+  useEffect(() => {
+    if (done && !prevDoneRef.current && !reducedMotion) {
+      cancelAnimation(scale);
+      scale.value = withSequence(
+        withTiming(SCALE.reward, { duration: BTN_PRESS.pressInMs, easing: EASE.pop }),
+        withSpring(1, SPRING.playful)
+      );
+    }
+    prevDoneRef.current = done;
+    return () => cancelAnimation(scale);
+  }, [done, reducedMotion, scale]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View
+      testID={`album-page-${trait}`}
+      accessibilityLabel={`${label}${done ? ' collected' : ''}`}
+      style={[st.page, done && st.pageDone, animStyle]}
+    >
+      <Icon name={icon} size={11} color={done ? INK : '#6B7280'} noShadow />
+      {done && <Text style={st.pageCheck}>✓</Text>}
+    </Animated.View>
+  );
+};
+
 /** "pink", "circles", "2s", "striped" (or Colorblind "orange (O)", "blue (B)", "pink (P)", "mist (M) backs"): the wanted value in player words. */
 export const wantedLabel = (
   attribute: AttributeName,
@@ -72,6 +374,9 @@ export const hasTrickGearChips = (m: Modifiers): boolean =>
 /** Whether any live gear tracker chip is active right now. */
 export const hasGearChips = (m: Modifiers): boolean => hasTrickGearChips(m);
 
+const isWeaponEvoActive = (run: RunState, weaponId: string): boolean =>
+  Boolean(run.weaponEvolutions?.some(e => e.weaponId === weaponId && e.phase === 'active'));
+
 export const GearChips: React.FC<{
   run: RunState;
   mods: Modifiers;
@@ -94,31 +399,41 @@ export const GearChips: React.FC<{
     : { top: 10, bottom: 10, left: 6, right: 6 };
   const scaledText = { fontSize: scaleText(11, textScale) };
 
-  const wrap = (weaponId: string, testID: string, style: object, children: React.ReactNode, accessibilityLabel?: string) => {
-    const content = (
-      <>
+  const wrap = (
+    weaponId: string,
+    testID: string,
+    style: StyleProp<ViewStyle>,
+    children: React.ReactNode,
+    opts: {
+      accessibilityLabel?: string;
+      procKey: string;
+      elevated: boolean;
+      peelSign: 1 | -1;
+    }
+  ) => {
+    const evolved = isWeaponEvoActive(run, weaponId);
+    const activeLift = opts.elevated || evolved;
+    return (
+      <TactileStickerChip
+        testID={testID}
+        procKey={`${opts.procKey}:${evolved ? 1 : 0}`}
+        elevated={activeLift}
+        goldSheen={evolved || opts.elevated}
+        peelSign={opts.peelSign}
+        onPress={onInspectWeapon ? () => onInspectWeapon(weaponId) : undefined}
+        onLongPress={onInspectWeapon ? () => onInspectWeapon(weaponId) : undefined}
+        guardPress={guardPress}
+        hitSlop={chipHitSlop}
+        accessibilityRole={onInspectWeapon ? 'button' : undefined}
+        accessibilityLabel={opts.accessibilityLabel}
+        style={[style, evolved && st.evolvedChip]}
+      >
         <PaperTextureLayer tone="cream" opacity={0.28} borderRadius={999} />
         {children}
-      </>
-    );
-    return onInspectWeapon ? (
-      <TouchableOpacity
-        testID={testID}
-        onPress={guardPress ? NOOP_CHIP_PRESS : () => onInspectWeapon(weaponId)}
-        onLongPress={guardPress ? () => onInspectWeapon(weaponId) : undefined}
-        delayLongPress={250}
-        hitSlop={chipHitSlop}
-        activeOpacity={guardPress ? 1 : 0.75}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        style={style}
-      >
-        {content}
-      </TouchableOpacity>
-    ) : (
-      <View testID={testID} accessibilityLabel={accessibilityLabel} style={style}>{content}</View>
+      </TactileStickerChip>
     );
   };
+
   const bountyText = g.bounty ? wantedLabel(g.bounty.attribute, g.bounty.value, colorblind) : '';
   const bountyColorHex = g.bounty?.attribute === 'color' ? cardColorHex(String(g.bounty.value), 'white', colorblind) : INK;
   const collectedNames = pages.filter(a => g.album.includes(a)).map(a => ALBUM_TRAIT_META[a]?.label ?? a);
@@ -139,7 +454,12 @@ export const GearChips: React.FC<{
               : `Marked: ${bountyText} · ${g.bounty.left}`}
           </Text>
         </>,
-        `Wanted Marks: ${bountyText}, ${g.bounty.left} left`
+        {
+          accessibilityLabel: `Wanted Marks: ${bountyText}, ${g.bounty.left} left`,
+          procKey: `${g.bounty.attribute}:${g.bounty.value}:${g.bounty.left}`,
+          elevated: g.bounty.left <= 1,
+          peelSign: -1,
+        }
       )}
       {(m.snowballStep ?? 0) > 0 && wrap(
         'snowball',
@@ -149,7 +469,12 @@ export const GearChips: React.FC<{
           <WeaponArtIcon weaponId="snowball" fallbackIcon="lorc/snowman" size={16} color={INK} />
           <Text style={[st.text, scaledText]} numberOfLines={1}>+{g.snowball * (m.snowballStep ?? 0)}/{Math.round(m.snowballMax ?? 0)}</Text>
         </>,
-        `Snowball bonus +${g.snowball * (m.snowballStep ?? 0)} of ${Math.round(m.snowballMax ?? 0)}`
+        {
+          accessibilityLabel: `Snowball bonus +${g.snowball * (m.snowballStep ?? 0)} of ${Math.round(m.snowballMax ?? 0)}`,
+          procKey: `sb:${g.snowball}`,
+          elevated: g.snowball > 0,
+          peelSign: 1,
+        }
       )}
       {(m.albumDamage ?? 0) > 0 && wrap(
         'collectors-album',
@@ -161,19 +486,22 @@ export const GearChips: React.FC<{
             const meta = ALBUM_TRAIT_META[a];
             const done = g.album.includes(a);
             return (
-              <View
+              <AlbumPageStamp
                 key={a}
-                testID={`album-page-${a}`}
-                accessibilityLabel={`${meta?.label ?? a}${done ? ' collected' : ''}`}
-                style={[st.page, done && st.pageDone]}
-              >
-                <Icon name={meta?.icon ?? 'lorc/diamond-hard'} size={11} color={done ? INK : '#6B7280'} noShadow />
-                {done && <Text style={st.pageCheck}>✓</Text>}
-              </View>
+                trait={a}
+                done={done}
+                icon={meta?.icon ?? 'lorc/diamond-hard'}
+                label={meta?.label ?? a}
+              />
             );
           })}
         </>,
-        `Collector's Album: ${g.album.length} of ${pages.length} traits filled${collectedNames.length > 0 ? ` (${collectedNames.join(', ')})` : ''}`
+        {
+          accessibilityLabel: `Collector's Album: ${g.album.length} of ${pages.length} traits filled${collectedNames.length > 0 ? ` (${collectedNames.join(', ')})` : ''}`,
+          procKey: `alb:${g.album.length}:${g.album.join(',')}`,
+          elevated: g.album.length > 0,
+          peelSign: -1,
+        }
       )}
       {(m.glassDamage ?? 0) > 0 && wrap(
         'glass-sword',
@@ -193,9 +521,14 @@ export const GearChips: React.FC<{
               : `+${Math.round(m.glassDamage ?? 0)} · ${glassLeft}s`}
           </Text>
         </>,
-        g.glassBroken
-          ? `Glass Sword shattered${(g.glassReforgeStreak ?? 0) > 0 ? `, reforge ${g.glassReforgeStreak} of 3` : ''}`
-          : `Glass Sword +${Math.round(m.glassDamage ?? 0)} damage, ${glassLeft} seconds left`
+        {
+          accessibilityLabel: g.glassBroken
+            ? `Glass Sword shattered${(g.glassReforgeStreak ?? 0) > 0 ? `, reforge ${g.glassReforgeStreak} of 3` : ''}`
+            : `Glass Sword +${Math.round(m.glassDamage ?? 0)} damage, ${glassLeft} seconds left`,
+          procKey: `gl:${g.glassBroken ? 1 : 0}:${g.glassReforgeStreak ?? 0}:${g.glassSinceMs}`,
+          elevated: !g.glassBroken,
+          peelSign: 1,
+        }
       )}
     </>
   );
@@ -221,6 +554,22 @@ const st = StyleSheet.create({
     paddingVertical: 1.5,
     overflow: 'hidden',
     ...PAPER_SHADOW.sm,
+  },
+  evolvedChip: {
+    borderColor: PAPER.goldEdge,
+    borderBottomColor: PAPER.goldDark,
+    ...PAPER_SHADOW.md,
+  },
+  foilShimmer: {
+    position: 'absolute',
+    top: -10,
+    bottom: -10,
+    left: 0,
+    width: 24,
+    backgroundColor: 'rgba(255, 250, 224, 0.55)',
+  },
+  foilShimmerGold: {
+    backgroundColor: 'rgba(255, 228, 128, 0.72)',
   },
   text: { flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   wanted: { backgroundColor: '#FCE6E4', borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },

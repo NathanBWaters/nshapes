@@ -26,6 +26,7 @@ import {
   TornBanner,
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -362,9 +363,18 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
                           }}
                           style={st.choice}
                         >
-                          <View pointerEvents="none" style={st.choiceStitch} />
+                          <NineSlicePlate
+                            source={NB3_HUB_ASSETS.cardCream}
+                            slice={NB3_HUB_SLICES.cardCream.slice}
+                            edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+                          />
                           <View style={st.choiceIconBadge}>
-                            <Icon name="delapouite/coins-pile" size={24} color="#8A5A10" />
+                            <Image
+                              source={NB3_SUMMIT_ASSETS.iconCoin}
+                              resizeMode="contain"
+                              accessibilityIgnoresInvertColors
+                              style={{ width: 32, height: 32 }}
+                            />
                           </View>
                           <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={st.choiceTitle}>Double Coin Hoard (+{extraCoins}¢ extra)</Text>

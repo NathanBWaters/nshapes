@@ -33,12 +33,13 @@ import {
   WashiTape,
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import {
   NB3_SUMMIT_ASSETS,
   NB3_SUMMIT_METRICS,
   NB3_SUMMIT_SLICES,
 } from '@/components/papercraft/nb3SummitAssets';
-import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
@@ -438,6 +439,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         </SpireTactilePressable>
 
         <View style={st.titleCluster} accessible accessibilityRole="header" accessibilityLabel="STARFALL SUMMIT">
+          <Text style={st.srOnlyTitle} pointerEvents="none">STARFALL SUMMIT</Text>
           <View style={[st.hubTitleWrap, isNarrow && st.hubTitleWrapNarrow]}>
             <Image
               source={NB3_SUMMIT_ASSETS.hubTitle}
@@ -845,9 +847,17 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
 
                   {w1 ? (
                     <View style={st.starterChip}>
-                      <PaperSticker borderPx={1.8}>
-                        <WeaponAvatar weapon={w1} size={28} />
-                      </PaperSticker>
+                      <NineSlicePlate
+                        source={NB3_HUB_ASSETS.cardCream}
+                        slice={NB3_HUB_SLICES.cardCream.slice}
+                        edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }}
+                      />
+                      <WeaponArtIcon
+                        weaponId={w1.id}
+                        fallbackIcon={w1.icon}
+                        size={34}
+                        testID={`spire-daily-starter-art-${w1.id}`}
+                      />
                       <View style={st.flexMinZero}>
                         <Text style={st.starterName} numberOfLines={1}>{w1.name}</Text>
                         <Text style={st.starterDesc} numberOfLines={2}>{w1.shortDescription}</Text>
@@ -1054,6 +1064,13 @@ const st = StyleSheet.create({
     position: 'relative',
     justifyContent: 'center',
     alignItems: 'flex-start',
+  },
+  srOnlyTitle: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    opacity: 0,
+    overflow: 'hidden',
   },
   hubTitleWrap: {
     width: '100%',

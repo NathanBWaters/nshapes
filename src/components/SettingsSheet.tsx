@@ -20,6 +20,7 @@
  */
 import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  Image,
   Linking,
   PanResponder,
   Platform,
@@ -87,10 +88,12 @@ import KeybindingSheet from './KeybindingSheet';
 import { MotionModal } from './MotionModal';
 import {
   CorrugatedFrame,
-  CraftIcon,
-  PaperTextureLayer,
   PaperTitle,
 } from './papercraft';
+import { NineSlicePlate } from './papercraft/NineSlicePlate';
+import { NB3_ASSETS } from './papercraft/nb3Assets';
+import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from './papercraft/nb3BattleUiAssets';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from './papercraft/nb3HubAssets';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { useModalMotion } from './ScreenTransition';
 import { SongSwitcherPill } from './SongSwitcherPill';
@@ -834,13 +837,25 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
               style={styles.frameOuter}
               innerStyle={[styles.frameInner, { maxHeight: maxInnerSheetH }]}
             >
-              <PaperTextureLayer tone="cream" opacity={0.55} />
+              <NineSlicePlate
+                source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
+                slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
+                edgeWidth={{ top: 18, right: 18, bottom: 20, left: 18 }}
+              />
               {/* Straight stitched emerald pine-teal cloth header banner (#1B6B62) */}
               <View style={styles.clothHeader}>
-                <PaperTextureLayer tone="felt" opacity={0.34} />
-                <View pointerEvents="none" style={styles.clothHeaderStitch} />
+                <NineSlicePlate
+                  source={NB3_HUB_ASSETS.pillTeal}
+                  slice={NB3_HUB_SLICES.pillTeal.slice}
+                  edgeWidth={{ top: 8, right: 12, bottom: 10, left: 12 }}
+                />
                 <View style={styles.headerLeftGroup}>
-                  <CraftIcon name="gear" size={26} sticker />
+                  <Image
+                    source={NB3_ASSETS.homeTileGear}
+                    resizeMode="contain"
+                    accessibilityIgnoresInvertColors
+                    style={{ width: 34, height: 34 }}
+                  />
                   <PaperTitle
                     text="SETTINGS"
                     size={22}
@@ -854,27 +869,6 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   />
                 </View>
                 <View style={styles.closeSlotWrap}>
-                  {Svg && Path ? (
-                    <>
-                      <View pointerEvents="none" style={styles.headerSparkleTopLeft}>
-                        <Svg width={10} height={10} viewBox="0 0 12 12">
-                          <Path
-                            d="M 6 0.6 Q 6.8 5.2 11.4 6 Q 6.8 6.8 6 11.4 Q 5.2 6.8 0.6 6 Q 5.2 5.2 6 0.6 Z"
-                            fill={PAPER.stickerWhite}
-                          />
-                        </Svg>
-                      </View>
-                      <View pointerEvents="none" style={styles.headerSparkleBottomRight}>
-                        <Svg width={7} height={7} viewBox="0 0 12 12">
-                          <Path
-                            d="M 6 0.8 Q 6.9 5.1 11.2 6 Q 6.9 6.9 6 11.2 Q 5.1 6.9 0.8 6 Q 5.1 5.1 6 0.8 Z"
-                            fill={PAPER.stickerWhite}
-                            fillOpacity={0.9}
-                          />
-                        </Svg>
-                      </View>
-                    </>
-                  ) : null}
                   <TouchableOpacity
                     testID="options-close"
                     onPress={onClose}
@@ -882,21 +876,12 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     accessibilityLabel="Close Settings"
                     style={styles.closeButton}
                   >
-                    <View style={styles.closeBadgeInner}>
-                      <View pointerEvents="none" style={styles.closeButtonStitch} />
-                      {Svg && Path ? (
-                        <Svg width={12} height={12} viewBox="0 0 16 16">
-                          <Path
-                            d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5"
-                            stroke={PAPER.cream}
-                            strokeWidth={2.5}
-                            strokeLinecap="round"
-                          />
-                        </Svg>
-                      ) : (
-                        <Text style={styles.closeFallbackText}>X</Text>
-                      )}
-                    </View>
+                    <Image
+                      source={NB3_BATTLE_UI_ASSETS.briefingCloseBtn}
+                      resizeMode="contain"
+                      accessibilityIgnoresInvertColors
+                      style={{ width: 36, height: 36 }}
+                    />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -1971,9 +1956,11 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   accessibilityLabel="Done"
                   style={[styles.doneSunnyBtn, PAPER_SHADOW.md]}
                 >
-                  <PaperTextureLayer tone="cream" opacity={0.18} blendMode="multiply" borderRadius={11} />
-                  <View pointerEvents="none" style={styles.doneSunnyTopRim} />
-                  <View pointerEvents="none" style={styles.doneSunnyStitch} />
+                  <NineSlicePlate
+                    source={NB3_HUB_ASSETS.pillGold}
+                    slice={NB3_HUB_SLICES.pillGold.slice}
+                    edgeWidth={{ top: 10, right: 14, bottom: 12, left: 14 }}
+                  />
                   <Text style={styles.doneSunnyText}>DONE</Text>
                 </TouchableOpacity>
               </View>
@@ -3074,16 +3061,11 @@ const styles = StyleSheet.create({
   doneSunnyBtn: {
     position: 'relative',
     width: '100%',
-    minHeight: 44,
+    minHeight: 46,
     borderRadius: 11,
-    backgroundColor: '#F2C547',
-    borderWidth: 1.75,
-    borderBottomWidth: 3.5,
-    borderColor: '#C5921E',
-    borderBottomColor: '#9E7012',
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
   },
   doneSunnyTopRim: {
     position: 'absolute',

@@ -14,6 +14,7 @@ import {
   WashiTape,
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
@@ -173,7 +174,11 @@ const SpireEvent: React.FC<Props> = ({
                         disabled && { opacity: 0.45 },
                       ]}
                     >
-                      <View pointerEvents="none" style={st.optCardStitch} />
+                      <NineSlicePlate
+                        source={NB3_HUB_ASSETS.cardCream}
+                        slice={NB3_HUB_SLICES.cardCream.slice}
+                        edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+                      />
                       <View style={st.optHead}>
                         <Text style={st.optLabel}>{displayLabel}</Text>
                         {lockNote && <Text style={st.lockTag}>{lockNote}</Text>}

@@ -8,8 +8,11 @@
  */
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { PaperSurface, StitchedButton, WashiTape } from '@/components/papercraft';
-import { PAPER } from '@/utils/colors';
+import { StitchedButton, WashiTape } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { STAGGER } from '@/utils/motion';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -41,67 +44,74 @@ const SpireSwapPicker: React.FC<Props> = ({
   testIDPrefix,
 }) => {
   const held = spireHeldWeapons(run);
-  const incomingName = getArmoryWeapon(incomingWeaponId)?.name ?? incomingWeaponId;
+  const incomingWeapon = getArmoryWeapon(incomingWeaponId);
+  const incomingName = incomingWeapon?.name ?? incomingWeaponId;
 
   return (
     <SpireInlineDrawer visible={visible} style={st.drawerWrap} testID={`${testIDPrefix}-panel`}>
       <View style={st.tapeHost}>
         <WashiTape variant="gold" angle={-2} width={54} height={14} style={st.topTape} />
-        <PaperSurface
-          tone="creamDeep"
-          stitched
-          stitchColor="rgba(169, 125, 22, 0.36)"
-          borderColor={PAPER.goldDark}
-          borderWidth={2}
-          radius={12}
-          elevation="sm"
-          contentStyle={st.panelInner}
-        >
-          <View style={st.headRow}>
-            <Text style={st.title}>
-              {`Belt Full (${run.weapons.length}/${MAX_SUMMIT_WEAPONS}) — Swap out which weapon?`}
-            </Text>
-            <StitchedButton
-              testID={`${testIDPrefix}-cancel`}
-              variant="cream"
-              size="sm"
-              label="Cancel"
-              onPress={onCancel}
-              accessibilityLabel="Cancel weapon swap"
-            />
-          </View>
+        <View style={st.panelPlate}>
+          <NineSlicePlate
+            source={NB3_HUB_ASSETS.cardCream}
+            slice={NB3_HUB_SLICES.cardCream.slice}
+            edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+          />
+          <View style={st.panelInner}>
+            <View style={st.headRow}>
+              <Text style={st.title}>
+                {`Belt Full (${run.weapons.length}/${MAX_SUMMIT_WEAPONS}) — Swap out which weapon?`}
+              </Text>
+              <StitchedButton
+                testID={`${testIDPrefix}-cancel`}
+                variant="cream"
+                size="sm"
+                label="Cancel"
+                onPress={onCancel}
+                accessibilityLabel="Cancel weapon swap"
+              />
+            </View>
 
-          <Text style={st.sub}>
-            Equipping {incomingName} (Lv {incomingLevel})
-            {price !== undefined ? ` for ${price}¢` : ''} · Keeps slot order
-          </Text>
+            <View style={st.incomingRow}>
+              <WeaponArtIcon
+                weaponId={incomingWeaponId}
+                fallbackIcon={incomingWeapon?.icon}
+                size={24}
+                testID={`${testIDPrefix}-incoming-art`}
+              />
+              <Text style={st.sub}>
+                Equipping {incomingName} (Lv {incomingLevel})
+                {price !== undefined ? ` for ${price}¢` : ''} · Keeps slot order
+              </Text>
+            </View>
 
-          <View style={st.list}>
-            {held.map((w, i) => {
-              const lv = run.weaponLevels[w.id] ?? 1;
-              return (
-                <SpireStaggerItem key={`${w.id}-${i}`} index={i} count={held.length} gapMs={STAGGER.card} distance={8}>
-                  <View style={st.row}>
-                    <View style={st.slotPill}>
-                      <Text style={st.slotNum}>{i + 1}</Text>
+            <View style={st.list}>
+              {held.map((w, i) => {
+                const lv = run.weaponLevels[w.id] ?? 1;
+                return (
+                  <SpireStaggerItem key={`${w.id}-${i}`} index={i} count={held.length} gapMs={STAGGER.card} distance={8}>
+                    <View style={st.row}>
+                      <View style={st.slotPill}>
+                        <Text style={st.slotNum}>{i + 1}</Text>
+                      </View>
+                      <View style={st.chipWrap}>
+                        <WeaponChip weapon={w} level={lv} />
+                      </View>
+                      <StitchedButton
+                        testID={`${testIDPrefix}-drop-${w.id}`}
+                        variant="gold"
+                        size="sm"
+                        label="Swap"
+                        onPress={() => onConfirmSwap(w.id)}
+                        accessibilityLabel={`Swap out ${w.name} for ${incomingName}`}
+                      />
                     </View>
-                    <View style={st.chipWrap}>
-                      <WeaponChip weapon={w} level={lv} />
-                    </View>
-                    <StitchedButton
-                      testID={`${testIDPrefix}-drop-${w.id}`}
-                      variant="gold"
-                      size="sm"
-                      label="Swap"
-                      onPress={() => onConfirmSwap(w.id)}
-                      accessibilityLabel={`Swap out ${w.name} for ${incomingName}`}
-                    />
-                  </View>
-                </SpireStaggerItem>
-              );
-            })}
+                  </SpireStaggerItem>
+                );
+              })}
+            </View>
           </View>
-        </PaperSurface>
+        </View>
       </View>
     </SpireInlineDrawer>
   );
@@ -123,9 +133,19 @@ const st = StyleSheet.create({
     alignSelf: 'center',
     zIndex: 8,
   },
+  panelPlate: {
+    position: 'relative',
+    borderRadius: 12,
+    ...PAPER_SHADOW.sm,
+  },
   panelInner: {
-    padding: 11,
+    padding: 13,
     gap: 8,
+  },
+  incomingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
   },
   headRow: {
     flexDirection: 'row',

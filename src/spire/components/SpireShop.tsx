@@ -6,7 +6,7 @@
  * shopping shares every data spec and UI primitive with Adventure Mode.
  */
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, {
   cancelAnimation,
@@ -21,7 +21,6 @@ import { FighterAvatar } from '@/components/fighters';
 import {
   CorrugatedFrame,
   PaperRibbon,
-  PaperSticker,
   PaperSurface,
   PaperTextureLayer,
   StitchedButton,
@@ -29,8 +28,9 @@ import {
   WashiTape,
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
-import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -270,6 +270,14 @@ const SpireShop: React.FC<Props> = ({
         {/* Crisp single-line Merchant Header Strip (coins already live in SpireHeader!) */}
         <View style={st.headerStrip}>
           <View style={st.headerTitleGroup}>
+            <View style={{ width: 28, height: 28 }}>
+              <Image
+                source={NB3_SUMMIT_ASSETS.iconCoin}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={{ width: '100%', height: '100%' }}
+              />
+            </View>
             <Text style={st.title} numberOfLines={1}>Merchant’s Tent</Text>
             {lockedCount > 0 && (
               <SpireStatPop value={lockedCount}>
@@ -774,10 +782,18 @@ const SpireShop: React.FC<Props> = ({
                           }}
                           style={st.forgeOptionCard}
                         >
+                          <NineSlicePlate
+                            source={NB3_HUB_ASSETS.cardCream}
+                            slice={NB3_HUB_SLICES.cardCream.slice}
+                            edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }}
+                          />
                           <View style={st.forgeOptionHead}>
-                            <PaperSticker borderPx={1.5}>
-                              <WeaponAvatar weapon={w} size={32} />
-                            </PaperSticker>
+                            <WeaponArtIcon
+                              weaponId={w.id}
+                              fallbackIcon={w.icon}
+                              size={36}
+                              testID={`spire-shop-forge-art-${w.id}`}
+                            />
                             <View style={{ flex: 1, minWidth: 0 }}>
                               <Text style={st.itemName} numberOfLines={1}>{w.name}</Text>
                               <Text style={st.forgeLevelLabel}>

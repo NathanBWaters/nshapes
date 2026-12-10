@@ -24,11 +24,13 @@ import { MotionModal } from '@/components/MotionModal';
 import {
   CorrugatedFrame,
   PaperRibbon,
-  PaperSurface,
   PaperTextureLayer,
   StitchedButton,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -343,7 +345,12 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
             style={st.corrugatedOuter}
             innerStyle={st.corrugatedInner}
           >
-            <PaperTextureLayer tone="navy" opacity={0.8} />
+            <NineSlicePlate
+              source={NB3_SUMMIT_ASSETS.hubBg}
+              slice={NB3_SUMMIT_SLICES.hubBg.slice}
+              edgeWidth={NB3_SUMMIT_SLICES.hubBg.edgeWidth}
+            />
+            <PaperTextureLayer tone="navy" opacity={0.45} />
             <View style={st.goldRule} />
             <TouchableOpacity
               testID="mechanic-intro-skip"
@@ -384,16 +391,16 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
                       {step.demo && (
                         <View style={st.stageHost}>
                           <WashiTape variant="cream" angle={-3} width={52} height={13} style={st.stageTape} />
-                          <PaperSurface
-                            tone="creamDeep"
-                            stitched
-                            elevation="sm"
-                            radius={12}
-                            style={st.stageSurface}
-                            contentStyle={st.stageContent}
-                          >
-                            <DemoView demo={step.demo} light />
-                          </PaperSurface>
+                          <View style={st.stageSurface}>
+                            <NineSlicePlate
+                              source={NB3_HUB_ASSETS.cardCream}
+                              slice={NB3_HUB_SLICES.cardCream.slice}
+                              edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+                            />
+                            <View style={st.stageContent}>
+                              <DemoView demo={step.demo} light />
+                            </View>
+                          </View>
                         </View>
                       )}
                       <View style={st.speechBox}>
@@ -423,16 +430,16 @@ const Lesson: React.FC<LessonProps> = ({ steps, speaker = 'Orange Tabby', onDone
                       </View>
                       <View style={st.stageHost}>
                         <WashiTape variant="gold" angle={2} width={50} height={13} style={st.stageTape} />
-                        <PaperSurface
-                          tone="creamDeep"
-                          stitched
-                          elevation="sm"
-                          radius={12}
-                          style={st.stageSurface}
-                          contentStyle={st.stageContent}
-                        >
-                          <CardRow cards={step.question.cards} />
-                        </PaperSurface>
+                        <View style={st.stageSurface}>
+                          <NineSlicePlate
+                            source={NB3_HUB_ASSETS.cardCream}
+                            slice={NB3_HUB_SLICES.cardCream.slice}
+                            edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+                          />
+                          <View style={st.stageContent}>
+                            <CardRow cards={step.question.cards} />
+                          </View>
+                        </View>
                       </View>
                       {answer === null ? (
                         <View style={st.quizBlock}>

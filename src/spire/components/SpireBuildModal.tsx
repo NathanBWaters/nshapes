@@ -7,15 +7,17 @@
  * `UPGRADES` table.
  */
 import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { FighterAvatar } from '@/components/fighters';
 import {
   CorrugatedStrip,
   PaperRibbon,
   PaperSticker,
-  PaperTextureLayer,
   StitchedButton,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { useColorblind } from '@/utils/cardColors';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
@@ -107,7 +109,11 @@ const SpireBuildModal: React.FC<Props> = ({
       sheetTestID="spire-build-modal"
       header={
         <View style={st.header}>
-          <PaperTextureLayer tone="kraft" opacity={0.48} />
+          <NineSlicePlate
+            source={NB3_HUB_ASSETS.workbenchHeader}
+            slice={NB3_HUB_SLICES.workbenchHeader.slice}
+            edgeWidth={{ top: 14, right: 16, bottom: 14, left: 16 }}
+          />
           <SpireLightweightBreath keySeed={`build-${run.fighter}`} size={44} active={visible}>
             <PaperSticker borderPx={2.2}>
               <FighterAvatar
@@ -121,13 +127,13 @@ const SpireBuildModal: React.FC<Props> = ({
             </PaperSticker>
           </SpireLightweightBreath>
           <View style={st.headerMeta}>
-            <Eyebrow text={`YOUR GEAR · Seed ${run.seed}`} color={PAPER.inkMuted} />
+            <Eyebrow text={`YOUR GEAR · Seed ${run.seed}`} color="#EBD6B3" />
             <Text style={st.title} numberOfLines={1}>{run.fighter}</Text>
             <Text style={st.sub}>
               ♥ {run.hearts}/{run.maxHearts} · {run.coins}¢ · +{bonusDmg} dmg · +{bonusClock}s clock
             </Text>
           </View>
-          <SpotlightHelpButton tourId="spire_build_evolutions" compact testID="spire-build-help-btn" />
+          <SpotlightHelpButton tourId="spire_build_evolutions" compact dark testID="spire-build-help-btn" />
           <SpireTactilePressable
             small
             onPress={onClose}
@@ -135,8 +141,12 @@ const SpireBuildModal: React.FC<Props> = ({
             accessibilityLabel="Close"
             accessibilityRole="button"
           >
-            <View pointerEvents="none" style={st.closeStitch} />
-            <Text style={st.closeText}>✕</Text>
+            <Image
+              source={NB3_BATTLE_UI_ASSETS.briefingCloseBtn}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={st.closeImg}
+            />
           </SpireTactilePressable>
         </View>
       }
@@ -155,7 +165,11 @@ const SpireBuildModal: React.FC<Props> = ({
       }
     >
       <View style={st.bodyHost}>
-        <PaperTextureLayer tone="cream" opacity={0.55} />
+        <NineSlicePlate
+          source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
+          slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
+          edgeWidth={{ top: 18, right: 18, bottom: 18, left: 18 }}
+        />
         <ScrollView ref={buildScrollRef} contentContainerStyle={st.body}>
           {/* Passives */}
           <SpireStaggerItem index={0} count={4} baseDelayMs={OVERLAP.uiContentMs} gapMs={STAGGER.item} distance={10} style={st.secBlock}>
@@ -382,43 +396,27 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 12,
-    backgroundColor: PAPER.kraftLight,
-    borderBottomWidth: 2,
-    borderBottomColor: PAPER.kraftDark,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: PAPER.walnut,
     overflow: 'hidden',
   },
   headerMeta: { flex: 1, minWidth: 0, gap: 2, zIndex: 2 },
   flexMinZero: { flex: 1, minWidth: 0 },
-  title: { fontFamily: DISPLAY_FONT, fontSize: 18, fontWeight: '900', color: PAPER.ink },
-  sub: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.inkMuted },
+  title: { fontFamily: DISPLAY_FONT, fontSize: 18, fontWeight: '900', color: PAPER.cream },
+  sub: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: '#F2E5CF' },
   closeBtn: {
     position: 'relative',
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: PAPER.kraftRim,
-    borderBottomColor: PAPER.corrugated,
-    backgroundColor: PAPER.cream,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 2,
-    ...PAPER_SHADOW.sm,
   },
-  closeStitch: {
-    position: 'absolute',
-    top: 2.5,
-    right: 2.5,
-    bottom: 2.5,
-    left: 2.5,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(116, 86, 52, 0.42)',
+  closeImg: {
+    width: 38,
+    height: 38,
   },
-  closeText: { fontWeight: '900', color: PAPER.ink, fontSize: 14 },
   bodyHost: { flex: 1, minHeight: 0, position: 'relative' },
   body: { padding: 12, gap: 11, zIndex: 2 },
   secBlock: { gap: 8 },

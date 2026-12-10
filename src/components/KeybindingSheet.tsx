@@ -11,6 +11,7 @@
  */
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -20,8 +21,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { Path, Svg } from 'react-native-svg';
-import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { COLORS, PAPER, RADIUS } from '@/utils/colors';
 import { WEB_POINTER } from '@/utils/webStyle';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { playSound } from '@/utils/sounds';
@@ -43,10 +43,12 @@ import Icon from './Icon';
 import { MotionModal } from './MotionModal';
 import {
   CorrugatedFrame,
-  PaperTextureLayer,
   ScallopedHeader,
   StitchedButton,
 } from './papercraft';
+import { NineSlicePlate } from './papercraft/NineSlicePlate';
+import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from './papercraft/nb3BattleUiAssets';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from './papercraft/nb3HubAssets';
 import { useModalMotion } from './ScreenTransition';
 
 export interface KeybindingSheetProps {
@@ -219,7 +221,11 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({
             style={styles.frameOuter}
             innerStyle={[styles.frameInner, { maxHeight: maxInnerSheetH }]}
           >
-            <PaperTextureLayer tone="cream" opacity={0.55} />
+            <NineSlicePlate
+              source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
+              slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
+              edgeWidth={{ top: 18, right: 18, bottom: 20, left: 18 }}
+            />
             <ScallopedHeader
               tone="teal"
               title="KEYBOARD CONTROLS"
@@ -233,19 +239,12 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({
                   accessibilityLabel="Close Keyboard Controls"
                   style={styles.closeButton}
                 >
-                  <View pointerEvents="none" style={styles.closeButtonStitch} />
-                  {Svg && Path ? (
-                    <Svg width={15} height={15} viewBox="0 0 16 16">
-                      <Path
-                        d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5"
-                        stroke={PAPER.cream}
-                        strokeWidth={2.4}
-                        strokeLinecap="round"
-                      />
-                    </Svg>
-                  ) : (
-                    <Text style={styles.closeFallbackText}>X</Text>
-                  )}
+                  <Image
+                    source={NB3_BATTLE_UI_ASSETS.briefingCloseBtn}
+                    resizeMode="contain"
+                    accessibilityIgnoresInvertColors
+                    style={{ width: 36, height: 36 }}
+                  />
                 </TouchableOpacity>
               }
             />
@@ -287,6 +286,11 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({
           >
             {/* Visual Interactive 3x4 Board & Action Keyboard Diagram */}
             <View style={styles.sectionBox} testID="keybinding-visual-diagram">
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.cardCream}
+                slice={NB3_HUB_SLICES.cardCream.slice}
+                edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+              />
               <View style={styles.sectionHeadRow}>
                 <Text style={styles.sectionTitle}>BOARD KEYMAP DIAGRAM</Text>
                 <Text style={styles.sectionHint}>Tap any card slot to rebind</Text>
@@ -378,6 +382,11 @@ const KeybindingSheet: React.FC<KeybindingSheetProps> = ({
 
             {/* Core Menu & Battle Actions */}
             <View style={styles.sectionBox}>
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.cardCream}
+                slice={NB3_HUB_SLICES.cardCream.slice}
+                edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+              />
               <Text style={styles.sectionTitle}>MENU & BATTLE ACTIONS</Text>
               {PRIMARY_ACTIONS.map(action => {
                 const meta = KEY_ACTION_META[action];
@@ -468,13 +477,8 @@ const styles = StyleSheet.create({
     position: 'relative',
     minWidth: 44,
     minHeight: 44,
-    borderRadius: 22,
-    backgroundColor: PAPER.walnut,
-    borderWidth: 2,
-    borderColor: PAPER.cream,
     justifyContent: 'center',
     alignItems: 'center',
-    ...PAPER_SHADOW.sm,
   },
   closeButtonStitch: {
     position: 'absolute',
@@ -560,11 +564,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   sectionBox: {
-    backgroundColor: PAPER.creamDeep,
+    position: 'relative',
+    backgroundColor: 'transparent',
     borderRadius: RADIUS.module,
-    borderWidth: 1.5,
-    borderColor: '#D6C6AC',
-    padding: 10,
+    padding: 13,
     gap: 8,
   },
   sectionHeadRow: {

@@ -29,10 +29,12 @@ import {
   TheaterCurtain,
   TheaterPedestal,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
+import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { WardrobeUnlockView } from '@/components/wardrobe/WardrobeUnlockView';
-import { WeaponAvatar } from '@/components/weapons';
 import type { WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
@@ -260,7 +262,7 @@ const SlotExpansionStrip: React.FC<{
         return (
           <View key={idx} style={st.slotBox}>
             {w ? (
-              <WeaponAvatar weapon={w} size={28} />
+              <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={30} />
             ) : (
               <Text style={st.slotIdxText}>{idx + 1}</Text>
             )}
@@ -924,18 +926,18 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         />
                       </View>
                     ) : w ? (
-                      <WeaponAvatar
+                      <WeaponArtIcon
                         testID="unlock-revealed-weapon"
-                        weapon={w}
-                        size={isShortLandscape ? 92 : isCompactPortrait ? 124 : 158}
-                        interactive
+                        weaponId={w.id}
+                        fallbackIcon={w.icon}
+                        size={isShortLandscape ? 98 : isCompactPortrait ? 132 : 164}
                       />
                     ) : evo && evoWeapon ? (
                       <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
-                        <WeaponAvatar
-                          weapon={evoWeapon}
-                          size={isShortLandscape ? 78 : isCompactPortrait ? 104 : 132}
-                          interactive
+                        <WeaponArtIcon
+                          weaponId={evoWeapon.id}
+                          fallbackIcon={evoWeapon.icon}
+                          size={isShortLandscape ? 84 : isCompactPortrait ? 110 : 138}
                         />
                         <View style={[st.evoMedallion, { borderColor: accent }]}>
                           <Icon
@@ -1019,8 +1021,11 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
 
               <Rise delay={detailAt(1, i > 0) - SWAP_MS} reduced={reduced} style={{ alignSelf: 'stretch' }}>
               <View style={[st.card, PAPER_SHADOW.lg]}>
-                <PaperTextureLayer tone="cream" opacity={0.58} borderRadius={14} />
-                <View pointerEvents="none" style={st.cardStitch} />
+                <NineSlicePlate
+                  source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
+                  slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
+                  edgeWidth={{ top: 18, right: 18, bottom: 20, left: 18 }}
+                />
 
                 {/* Integrated character quote row inside the warm aged-cream theater program card */}
                 <View style={st.programQuoteRow}>
@@ -1102,7 +1107,9 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                       const p = getPassive(id);
                       return (
                         <View key={id} style={st.row}>
-                          <View style={st.rowIcon}><Icon name={p.icon} size={22} color={INK} /></View>
+                          <View style={st.rowIcon}>
+                            <PassiveArtIcon passiveId={id} fallbackIcon={p.icon} size={28} color={INK} />
+                          </View>
                           <View style={{ flex: 1 }}>
                             <Text style={st.rowTitle}>{p.name} <Text style={st.rowTag}>ALWAYS ON</Text></Text>
                             <Text style={st.rowBody}>{p.text}</Text>
@@ -1162,7 +1169,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                                 accessibilityRole="button"
                                 accessibilityLabel={`Swap ${equippedWeapon.name} out for ${w.name}`}
                               >
-                                <WeaponAvatar weapon={equippedWeapon} size={24} />
+                                <WeaponArtIcon weaponId={equippedWeapon.id} fallbackIcon={equippedWeapon.icon} size={26} />
                                 <Text style={st.swapBtnText}>Swap {equippedWeapon.name}</Text>
                               </TouchableOpacity>
                             );

@@ -9,6 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   FlatList,
+  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -28,7 +29,11 @@ import {
   WashiTape,
   type ManilaTabItem,
 } from '@/components/papercraft';
-import { WeaponAvatar } from '@/components/weapons';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_ASSETS } from '@/components/papercraft/nb3Assets';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { FighterAvatar } from '@/components/fighters';
 import { useColorblind } from '@/utils/cardColors';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -261,15 +266,29 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
 
       {/* Warm walnut-kraft handbook header + physical Manila folder tabs */}
       <View style={st.headerChrome}>
-        <PaperTextureLayer tone="walnut" opacity={0.8} />
-        <View pointerEvents="none" style={st.headerStitch} />
+        <NineSlicePlate
+          source={NB3_HUB_ASSETS.workbenchHeader}
+          slice={NB3_HUB_SLICES.workbenchHeader.slice}
+          edgeWidth={{ top: 16, right: 18, bottom: 16, left: 18 }}
+        />
         <View style={st.top}>
           <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Back to map">
-            <View pointerEvents="none" style={st.backStitch} />
-            <Icon name="ui/back-arrow" size={20} color={INK} noShadow />
+            <View pointerEvents="none" accessibilityLabel="icon-ui/back-arrow" style={{ width: 34, height: 34 }}>
+              <Image
+                source={NB3_ASSETS.mapIconBack}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={{ width: '100%', height: '100%' }}
+              />
+            </View>
           </TouchableOpacity>
           <View style={st.titleIconPlate}>
-            <Icon name={TAB_META[tab].icon} size={18} color={INK} noShadow />
+            <Image
+              source={NB3_ASSETS.mapIconGuide}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={{ width: 32, height: 32 }}
+            />
           </View>
           <Text style={st.title} numberOfLines={1}>{TAB_META[tab].title}</Text>
           <View style={{ flex: 1 }} />
@@ -492,9 +511,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                   <View style={st.recipeHead}>
                     <View style={[st.recipeAvatar, !met && st.recipeAvatarLocked]}>
                       {met ? (
-                        <PaperSticker borderPx={1.5} showShadow={false}>
-                          <Icon name={f.icon} size={30} color={INK} />
-                        </PaperSticker>
+                        <FighterAvatar character={f.name} size={46} animate={false} lightweight />
                       ) : (
                         <Silhouette icon={f.icon} size={22} light />
                       )}
@@ -511,7 +528,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                         return (
                           <View key={id} style={st.reqRow}>
                             <View style={st.reqIconDot}>
-                              <Icon name={p.icon} size={14} color={INK} />
+                              <PassiveArtIcon passiveId={id} fallbackIcon={p.icon} size={20} color={INK} />
                             </View>
                             <Text style={st.reqText}><Text style={st.reqBold}>{p.name}: </Text>{p.text}</Text>
                           </View>
@@ -639,9 +656,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                 <View style={st.weaponGroupHead}>
                   {w && (
                     <View style={st.weaponAvatarPlate}>
-                      <PaperSticker borderPx={1.5}>
-                        <WeaponAvatar weapon={w} size={28} />
-                      </PaperSticker>
+                      <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={34} />
                     </View>
                   )}
                   <View style={{ flex: 1, minWidth: 0 }}>
@@ -780,16 +795,12 @@ const st = StyleSheet.create({
   },
   back: {
     position: 'relative',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1.75,
-    borderBottomWidth: 3,
-    borderColor: PAPER.kraftRim,
+    width: 44,
+    height: 44,
+    marginVertical: -4,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: PAPER.cream,
-    ...PAPER_SHADOW.sm,
+    backgroundColor: 'transparent',
   },
   backStitch: {
     position: 'absolute',
@@ -803,15 +814,10 @@ const st = StyleSheet.create({
     borderColor: PAPER.stitchDark,
   },
   titleIconPlate: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-    backgroundColor: PAPER.gold,
-    borderWidth: 1.5,
-    borderColor: PAPER.goldEdge,
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    ...PAPER_SHADOW.sm,
   },
   title: {
     flexShrink: 1,

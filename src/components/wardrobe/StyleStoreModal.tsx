@@ -23,11 +23,14 @@ import {
   TouchableOpacity,
   View,
   useWindowDimensions,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withSequence,
   withSpring,
   withTiming,
@@ -55,7 +58,19 @@ import { triggerHaptic } from '@/utils/haptics';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { WEB_POINTER } from '@/utils/webStyle';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SPRING } from '@/utils/motion';
+import {
+  BTN_PRESS,
+  EASE,
+  MS,
+  OVERLAP,
+  PHASE,
+  SCALE,
+  SPRING,
+  SQUASH_TIER,
+  STAYS,
+  reducedMs,
+  volumeScale,
+} from '@/utils/motion';
 import {
   EMOTION_LIST,
   EMOTION_META,
@@ -212,7 +227,167 @@ const THREE_D_SECONDARY_EMOTES = THREE_D_EMOTE_CLIPS.filter(
   (c) => !THREE_D_PRIMARY_CLIP_SET.has(c.id)
 );
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const INK = PAPER.ink;
+
+/**
+ * Die-cut tactile cosmetic / eye sticker card with:
+ * - Instant cardstock press squash (`BTN_PRESS.pressInMs` + `SQUASH_TIER.ui`) & `SPRING.snappy` rebound
+ * - Crisp 1-shot sticker peel-pop settle (`translateY` + volume-preserving `scaleX`/`scaleY` + subtle `rotate`)
+ *   when transitioning into the selected/equipped state
+ * - Strict reduced-motion fallback: zero peel/tilt/bounce, crisp opacity feedback (`STAYS`)
+ */
+const StyleStoreStickerCard: React.FC<{
+  testID?: string;
+  selected: boolean;
+  peelSign?: 1 | -1;
+  onPress: () => void;
+  accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}> = ({ testID, selected, peelSign = 1, onPress, accessibilityLabel, style, children }) => {
+  const reducedMotion = useReducedMotion();
+  const prevSelectedRef = useRef(selected);
+  const pressed = useSharedValue(0);
+  const peelY = useSharedValue(0);
+  const peelScaleY = useSharedValue(1);
+  const peelRot = useSharedValue(0);
+  const equipFade = useSharedValue(1);
+
+  useEffect(() => {
+    const newlyEquipped = selected && !prevSelectedRef.current;
+    prevSelectedRef.current = selected;
+    if (!newlyEquipped) return;
+
+    cancelAnimation(peelY);
+    cancelAnimation(peelScaleY);
+    cancelAnimation(peelRot);
+    cancelAnimation(equipFade);
+
+    if (reducedMotion) {
+      const dur = reducedMs(MS.feedback);
+      equipFade.value = withSequence(
+        withTiming(0.76, { duration: dur, easing: EASE.ui, ...STAYS }),
+        withTiming(1, { duration: dur, easing: EASE.ui, ...STAYS })
+      );
+      return;
+    }
+
+    peelY.value = withSequence(
+      withTiming(-5, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+      withSpring(0, SPRING.lively)
+    );
+    peelScaleY.value = withSequence(
+      withTiming(SCALE.pop, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+      withTiming(SQUASH_TIER.ui.squashY, { duration: PHASE.uiGatherMs, easing: EASE.ui }),
+      withSpring(1, SPRING.lively)
+    );
+    peelRot.value = withSequence(
+      withTiming(peelSign * 2.2, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+      withSpring(0, SPRING.lively)
+    );
+  }, [selected, peelSign, reducedMotion, peelY, peelScaleY, peelRot, equipFade]);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(pressed);
+      cancelAnimation(peelY);
+      cancelAnimation(peelScaleY);
+      cancelAnimation(peelRot);
+      cancelAnimation(equipFade);
+    };
+  }, [pressed, peelY, peelScaleY, peelRot, equipFade]);
+
+  const handlePressIn = useCallback(() => {
+    cancelAnimation(pressed);
+    pressed.value = withTiming(1, {
+      duration: BTN_PRESS.pressInMs,
+      easing: EASE.ui,
+      ...(reducedMotion ? STAYS : {}),
+    });
+  }, [pressed, reducedMotion]);
+
+  const handlePressOut = useCallback(() => {
+    cancelAnimation(pressed);
+    if (reducedMotion) {
+      pressed.value = withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS });
+    } else {
+      pressed.value = withSpring(0, SPRING.snappy);
+    }
+  }, [pressed, reducedMotion]);
+
+  const cardAnimStyle = useAnimatedStyle(() => {
+    if (reducedMotion) {
+      return {
+        opacity: equipFade.value * (1 - pressed.value * (1 - BTN_PRESS.reducedOpacity)),
+        transform: [{ translateY: 0 }, { scaleX: 1 }, { scaleY: 1 }, { rotate: '0deg' }],
+      };
+    }
+    const vol = volumeScale(peelScaleY.value, SQUASH_TIER.ui.conserve);
+    const pressScaleY = 1 - pressed.value * (1 - SQUASH_TIER.ui.squashY);
+    const pressScaleX = 1 + pressed.value * (SQUASH_TIER.ui.stretchY - 1);
+    return {
+      transform: [
+        { translateY: peelY.value + pressed.value * BTN_PRESS.smallTranslateY },
+        { scaleX: vol.scaleX * pressScaleX },
+        { scaleY: vol.scaleY * pressScaleY },
+        { rotate: `${peelRot.value}deg` },
+      ],
+    };
+  });
+
+  return (
+    <AnimatedPressable
+      testID={testID}
+      onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={accessibilityLabel}
+      style={[style, cardAnimStyle]}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+};
+
+/** Corner check-badge that pops in with `OVERLAP.primaryMs` lag when a cosmetic sticker settles. */
+const EquippedBadgePop: React.FC<{ style?: StyleProp<ViewStyle>; children: React.ReactNode }> = ({
+  style,
+  children,
+}) => {
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(reducedMotion ? 1 : 0.45);
+  const opacity = useSharedValue(reducedMotion ? 1 : 0);
+
+  useEffect(() => {
+    cancelAnimation(scale);
+    cancelAnimation(opacity);
+    if (reducedMotion) {
+      scale.value = 1;
+      opacity.value = 1;
+      return;
+    }
+    scale.value = withDelay(OVERLAP.primaryMs, withSpring(1, SPRING.playful));
+    opacity.value = withDelay(
+      OVERLAP.primaryMs,
+      withTiming(1, { duration: MS.feedback, easing: EASE.ui, ...STAYS }),
+      STAYS.reduceMotion
+    );
+    return () => {
+      cancelAnimation(scale);
+      cancelAnimation(opacity);
+    };
+  }, [reducedMotion, scale, opacity]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ scale: scale.value }],
+  }));
+
+  return <Animated.View style={[style, animStyle]}>{children}</Animated.View>;
+};
 
 /** Biome paper-cut diorama backdrop paired with each playable fighter inside the shadowbox stage. */
 const FIGHTER_STAGE_BIOME: Readonly<Record<RigCharacterId, BiomeId>> = {
@@ -623,22 +798,80 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
     };
   }, []);
 
-  // Subtle one-shot stage pop on cosmetic equip / surprise
-  const stagePopScale = useSharedValue(1);
-  useEffect(() => () => cancelAnimation(stagePopScale), [stagePopScale]);
+  // Gentle shadowbox diorama reveal on modal open & character swap + volume-preserving cardstock equip pop
+  const stagePopScaleY = useSharedValue(1);
+  const shadowboxScale = useSharedValue(1);
+  const shadowboxOpacity = useSharedValue(1);
+  const standeeRevealY = useSharedValue(0);
+  const standeeRevealScale = useSharedValue(1);
+
+  useEffect(() => {
+    if (!visible) return;
+    cancelAnimation(shadowboxScale);
+    cancelAnimation(shadowboxOpacity);
+    cancelAnimation(standeeRevealY);
+    cancelAnimation(standeeRevealScale);
+
+    if (reducedMotion) {
+      shadowboxScale.value = 1;
+      standeeRevealY.value = 0;
+      standeeRevealScale.value = 1;
+      shadowboxOpacity.value = 0.7;
+      shadowboxOpacity.value = withTiming(1, {
+        duration: reducedMs(MS.quick),
+        easing: EASE.ui,
+        ...STAYS,
+      });
+      return;
+    }
+
+    shadowboxScale.value = 0.95;
+    shadowboxOpacity.value = 0.72;
+    standeeRevealY.value = 8;
+    standeeRevealScale.value = 0.93;
+
+    shadowboxScale.value = withTiming(1, { duration: MS.move, easing: EASE.enterSoft });
+    shadowboxOpacity.value = withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS });
+    standeeRevealY.value = withDelay(OVERLAP.primaryMs, withSpring(0, SPRING.settle));
+    standeeRevealScale.value = withDelay(OVERLAP.primaryMs, withSpring(1, SPRING.settle));
+  }, [visible, activeCharId, reducedMotion, shadowboxScale, shadowboxOpacity, standeeRevealY, standeeRevealScale]);
+
+  useEffect(() => () => {
+    cancelAnimation(stagePopScaleY);
+    cancelAnimation(shadowboxScale);
+    cancelAnimation(shadowboxOpacity);
+    cancelAnimation(standeeRevealY);
+    cancelAnimation(standeeRevealScale);
+  }, [stagePopScaleY, shadowboxScale, shadowboxOpacity, standeeRevealY, standeeRevealScale]);
 
   const pulseStagePop = useCallback(() => {
     if (reducedMotion) return;
-    cancelAnimation(stagePopScale);
-    stagePopScale.value = withSequence(
-      withTiming(1.06, { duration: MS.feedback, easing: EASE.popSoft }),
-      withSpring(1, SPRING.playful)
+    cancelAnimation(stagePopScaleY);
+    stagePopScaleY.value = withSequence(
+      withTiming(SCALE.pop, { duration: BTN_PRESS.pressInMs, easing: EASE.popSoft }),
+      withTiming(SQUASH_TIER.ui.squashY, { duration: PHASE.uiGatherMs, easing: EASE.ui }),
+      withSpring(1, SPRING.lively)
     );
-  }, [reducedMotion, stagePopScale]);
+  }, [reducedMotion, stagePopScaleY]);
 
-  const stagePopStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: stagePopScale.value }],
+  const shadowboxRevealStyle = useAnimatedStyle(() => ({
+    opacity: shadowboxOpacity.value,
+    transform: [{ scale: shadowboxScale.value }],
   }));
+
+  const stagePopStyle = useAnimatedStyle(() => {
+    if (reducedMotion) {
+      return { transform: [{ translateY: 0 }, { scaleX: 1 }, { scaleY: 1 }] };
+    }
+    const vol = volumeScale(stagePopScaleY.value, SQUASH_TIER.ui.conserve);
+    return {
+      transform: [
+        { translateY: standeeRevealY.value },
+        { scaleX: vol.scaleX * standeeRevealScale.value },
+        { scaleY: vol.scaleY * standeeRevealScale.value },
+      ],
+    };
+  });
 
   // Escape closes the modal cleanly on web
   useKeyboardNav({
@@ -1505,7 +1738,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         )}
 
         <View style={isWide ? st.wideStageBody : st.mobileStageTop}>
-          <View
+          <Animated.View
             style={[
               st.shadowboxOuter,
               st.nb3ShadowboxHost,
@@ -1517,6 +1750,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   : isUltraNarrow
                     ? [st.shadowboxUltraNarrow, { height: mobileStageHeight }]
                     : [st.shadowboxMobile, { height: mobileStageHeight }],
+              shadowboxRevealStyle,
             ]}
           >
             {/* Layer 0: NB3 Arctic Ice-Floe (Emperor Penguin / Ref 10) or Cozy Boutique Dressing-Room Diorama (ZERO baked character!) */}
@@ -1628,7 +1862,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 style={st.fullImg}
               />
             </View>
-          </View>
+          </Animated.View>
 
           <View style={isWide ? st.wideStageControls : st.mobileStageSide}>
             {!isWide && (
@@ -1916,12 +2150,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         {isCosmeticSlotTab && (
           <View style={st.itemGrid} testID={`style-store-grid-${activeTab}`}>
             {/* None / Natural Clear Card */}
-            <TouchableOpacity
+            <StyleStoreStickerCard
               testID="style-store-item-none"
+              selected={!activeLoadout?.[activeTab]}
+              peelSign={-1}
               onPress={() => handleEquipItem(activeTab, null)}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityState={{ selected: !activeLoadout?.[activeTab] }}
               accessibilityLabel={`Remove ${activeTab}`}
               style={[
                 st.itemCard,
@@ -1936,9 +2169,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 edgeWidth={!activeLoadout?.[activeTab] ? NB3_HUB_SLICES.cardEquipped.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
               />
               {!activeLoadout?.[activeTab] && (
-                <View style={st.wornCornerCheck}>
+                <EquippedBadgePop style={st.wornCornerCheck}>
                   <TealShieldBadge size={16} />
-                </View>
+                </EquippedBadgePop>
               )}
               <View style={!isWide ? st.thumbStageCompact : undefined}>
                 <View
@@ -1980,10 +2213,10 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   Natural look
                 </Text>
               )}
-            </TouchableOpacity>
+            </StyleStoreStickerCard>
 
             {/* Cosmetics for this slot (NEW unlocked first, then unlocked, then locked with earn hints) */}
-            {currentSlotItems.map((item) => {
+            {currentSlotItems.map((item, itemIdx) => {
               const unlocked = isCosmeticUnlocked(item.id);
               const isNew = unlocked && isAssetNew(cosmeticAssetKey(item.id));
               const isEquipped = unlocked && activeLoadout?.[activeTab] === item.id;
@@ -1993,13 +2226,12 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
               const source = getWardrobeUnlockSource(cosmeticAssetKey(item.id));
               const shortHint = formatWardrobeUnlockShortHint(source);
               return (
-                <TouchableOpacity
+                <StyleStoreStickerCard
                   key={item.id}
                   testID={`style-store-item-${item.id}`}
+                  selected={isEquipped}
+                  peelSign={itemIdx % 2 === 0 ? 1 : -1}
                   onPress={() => handleEquipItem(activeTab, item)}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isEquipped }}
                   accessibilityLabel={
                     unlocked
                       ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}`
@@ -2048,9 +2280,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     </View>
                   )}
                   {isEquipped && !isNew && (
-                    <View style={st.wornCornerCheck}>
+                    <EquippedBadgePop style={st.wornCornerCheck}>
                       <CraftIcon name="check-badge" size={18} />
-                    </View>
+                    </EquippedBadgePop>
                   )}
                   <View style={[!isWide && st.thumbStageCompact, !unlocked && st.lockedThumbWrap]}>
                     <CosmeticThumb
@@ -2080,7 +2312,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       </View>
                     )}
                   </View>
-                </TouchableOpacity>
+                </StyleStoreStickerCard>
               );
             })}
           </View>
@@ -2090,12 +2322,11 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
         {activeTab === 'eyes' && (
           <View style={st.itemGrid} testID="style-store-grid-eyes">
             {/* Species Default Signature Eyes */}
-            <TouchableOpacity
+            <StyleStoreStickerCard
               testID="style-store-eye-default"
+              selected={activeEyeStyle === 'default'}
+              peelSign={-1}
               onPress={() => handleSelectEyeStyle('default')}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityState={{ selected: activeEyeStyle === 'default' }}
               accessibilityLabel={`Default signature eyes (${signatureEyeName}), free`}
               style={[
                 st.itemCard,
@@ -2110,9 +2341,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                 edgeWidth={activeEyeStyle === 'default' ? NB3_HUB_SLICES.cardEquipped.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
               />
               {activeEyeStyle === 'default' && (
-                <View style={st.wornCornerCheck}>
+                <EquippedBadgePop style={st.wornCornerCheck}>
                   <CraftIcon name="check-badge" size={18} />
-                </View>
+                </EquippedBadgePop>
               )}
               <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }]}>
                 <View style={st.eyeThumbZoom}>
@@ -2136,23 +2367,22 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                   Signature: {signatureEyeName}
                 </Text>
               )}
-            </TouchableOpacity>
+            </StyleStoreStickerCard>
 
             {/* Mashimaro / Mochi Eye Styles (NEW unlocked first, then unlocked, then locked with earn hints) */}
-            {sortedEyeStyles.map((eye) => {
+            {sortedEyeStyles.map((eye, eyeIdx) => {
               const unlocked = isEyeStyleUnlocked(eye.id);
               const isNew = unlocked && isAssetNew(eyeAssetKey(eye.id));
               const isSelected = unlocked && activeEyeStyle === eye.id;
               const source = getWardrobeUnlockSource(eyeAssetKey(eye.id));
               const shortHint = formatWardrobeUnlockShortHint(source);
               return (
-                <TouchableOpacity
+                <StyleStoreStickerCard
                   key={eye.id}
                   testID={`style-store-eye-${eye.id}`}
+                  selected={isSelected}
+                  peelSign={eyeIdx % 2 === 0 ? 1 : -1}
                   onPress={() => handleSelectEyeStyle(eye.id, eye)}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
                   accessibilityLabel={
                     unlocked
                       ? `${eye.name} eyes${isNew ? ', newly unlocked' : ''}, free${isSelected ? ', equipped' : ''}`
@@ -2201,9 +2431,9 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                     </View>
                   )}
                   {isSelected && !isNew && (
-                    <View style={st.wornCornerCheck}>
+                    <EquippedBadgePop style={st.wornCornerCheck}>
                       <CraftIcon name="check-badge" size={18} />
-                    </View>
+                    </EquippedBadgePop>
                   )}
                   <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }, !unlocked && st.lockedThumbWrap]}>
                     <View style={st.eyeThumbZoom}>
@@ -2235,7 +2465,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = ({
                       <LockedHintLabel hint={shortHint} />
                     </View>
                   )}
-                </TouchableOpacity>
+                </StyleStoreStickerCard>
               );
             })}
           </View>

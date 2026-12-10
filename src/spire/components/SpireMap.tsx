@@ -5,8 +5,18 @@
  * the Top (Row 6 Act Boss) with crisp SVG connecting lines, color-coded node
  * badges, bobbing reachable choices, and Act Boss preview.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import {
   Circle,
   G,
@@ -32,11 +42,12 @@ import {
   type SummitRoomIconKey,
   type SummitTileTone,
 } from '@/components/papercraft/nb3SummitAssets';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { CharacterName } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
-import { IDLE_LOOP } from '@/utils/motion';
+import { EASE, IDLE_LOOP, MS, OVERLAP, SCALE, SPRING, STAGGER, staggerDelay } from '@/utils/motion';
 import { getBiome } from '@/adventure/data/biomes';
 import { foeDisplay } from '@/adventure/data/foes';
 import type { BiomeId } from '@/adventure/types';
@@ -613,12 +624,8 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                 node={node}
                 compact={canvasW < 330}
                 bobActive={isReachable && !bossModalOpen && !spotlightActive}
-                bobPhase={
-                  node.row === 0
-                    ? 0
-                    : node.col * IDLE_LOOP.triadPhaseRad + (nodeIdx % 3) * 0.45
-                }
-                bobPeriodMs={node.row === 0 ? 1240 : 1160 + (node.col % 3) * 180}
+                bobPhase={node.col * IDLE_LOOP.triadPhaseRad + (nodeIdx % 3) * 0.45}
+                bobPeriodMs={Math.round(IDLE_LOOP.primePeriodsMs[node.col % 2] * 0.46)}
                 x={centerX(node.col, node.kind === 'boss')}
                 y={centerY(node.row)}
                 isCurrent={node.id === run.currentNodeId}
@@ -728,6 +735,93 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
   );
 };
 
+/**
+ * Folded sunlit-yellow "GO" bookmark pennant hanging off playable tiles:
+ * - Pops in with `OVERLAP.secondaryMs` lag via `SPRING.playful`
+ * - Gentle out-of-phase vertical bob & bookmark flutter (`transform` only)
+ *   strictly gated on `active && useAppActive() && !useReducedMotion()` with `cancelAnimation` cleanup.
+ */
+const GoPennantBadge: React.FC<{
+  active: boolean;
+  colIndex: number;
+}> = ({ active, colIndex }) => {
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+  const running = active && appActive && !reducedMotion;
+
+  const entryScale = useSharedValue(reducedMotion ? 1 : 0.72);
+  const bobPhase = useSharedValue(0);
+
+  useEffect(() => {
+    cancelAnimation(entryScale);
+    if (reducedMotion) {
+      entryScale.value = 1;
+      return;
+    }
+    entryScale.value = 0.72;
+    entryScale.value = withDelay(
+      OVERLAP.secondaryMs + staggerDelay(colIndex, 3, STAGGER.card),
+      withSpring(1, SPRING.playful)
+    );
+    return () => cancelAnimation(entryScale);
+  }, [reducedMotion, colIndex, entryScale]);
+
+  useEffect(() => {
+    if (!running) {
+      cancelAnimation(bobPhase);
+      bobPhase.value = 0;
+      return;
+    }
+    const halfMs = Math.round(IDLE_LOOP.primePeriodsMs[0] * 0.28); // ~812ms half-cycle, out of phase with tile Bob
+    const offsetMs = OVERLAP.tertiaryMs + staggerDelay(colIndex, 3, STAGGER.item);
+    bobPhase.value = -1;
+    bobPhase.value = withDelay(
+      offsetMs,
+      withRepeat(
+        withSequence(
+          withTiming(1, { duration: halfMs, easing: EASE.drift }),
+          withTiming(-1, { duration: halfMs, easing: EASE.drift })
+        ),
+        -1
+      )
+    );
+    return () => {
+      cancelAnimation(bobPhase);
+    };
+  }, [running, colIndex, bobPhase]);
+
+  const pennantStyle = useAnimatedStyle(() => {
+    if (reducedMotion) {
+      return {
+        transform: [{ translateY: 0 }, { scale: 1 }, { rotate: '0deg' }],
+      };
+    }
+    const p = bobPhase.value;
+    return {
+      transform: [
+        { translateY: -1.8 - p * 1.8 },
+        { scale: entryScale.value },
+        { rotate: `${p * 2.4}deg` },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View pointerEvents="none" style={[st.goBookmarkWrap, pennantStyle]}>
+      <View style={st.goBookmarkFoldCorner} />
+      <View style={st.goBookmarkTop}>
+        <Text style={st.goText}>GO</Text>
+      </View>
+      {HAS_SVG && HAS_POLYGON && HAS_PATH && (
+        <Svg width={28} height={9} viewBox="0 0 28 9">
+          <Polygon points="0,0 28,0 28,9 14,2.5 0,9" fill={PAPER.gold} />
+          <Path d="M 0 9 L 14 2.5 L 28 9" fill="none" stroke={PAPER.goldEdge} strokeWidth={1.15} />
+        </Svg>
+      )}
+    </Animated.View>
+  );
+};
+
 const MapNodeButton: React.FC<{
   node: SpireNode;
   compact?: boolean;
@@ -768,6 +862,7 @@ const MapNodeButton: React.FC<{
   onPress,
 }) => {
   const targetRef = useSpotlightTarget(spotlightTargetId, { scrollRef });
+  const reducedMotion = useReducedMotion();
   const cfg = NODE_STYLE[node.kind];
   const isBoss = node.kind === 'boss';
   const foeDef = node.encounter?.foes[0] ?? null;
@@ -778,6 +873,83 @@ const MapNodeButton: React.FC<{
   const surfaceH = isBoss ? (compact ? 70 : 74) : liveFoe ? (compact ? 66 : 74) : (compact ? 50 : 54);
   const depth = 4.5;
   const totalH = surfaceH + depth + 7;
+
+  // Tactile papercraft spring lift when a corner-notched tile becomes playable or receives web hover
+  const liftY = useSharedValue(0);
+  const liftScale = useSharedValue(1);
+  const hoverLift = useSharedValue(0);
+  const prevReachableRef = useRef(false);
+
+  useEffect(() => {
+    const newlyPlayable = isReachable && !prevReachableRef.current;
+    prevReachableRef.current = isReachable;
+    if (!newlyPlayable || reducedMotion) {
+      if (!isReachable) {
+        cancelAnimation(liftY);
+        cancelAnimation(liftScale);
+        cancelAnimation(hoverLift);
+        liftY.value = 0;
+        liftScale.value = 1;
+        hoverLift.value = 0;
+      }
+      return;
+    }
+    const delay = staggerDelay(node.col, 3, STAGGER.item);
+    liftY.value = withDelay(
+      delay,
+      withSequence(
+        withTiming(-5.5, { duration: MS.feedback, easing: EASE.popSoft }),
+        withSpring(0, SPRING.lively)
+      )
+    );
+    liftScale.value = withDelay(
+      delay,
+      withSequence(
+        withTiming(SCALE.pop * 0.98, { duration: MS.feedback, easing: EASE.popSoft }),
+        withSpring(1, SPRING.lively)
+      )
+    );
+  }, [isReachable, node.col, reducedMotion, liftY, liftScale, hoverLift]);
+
+  useEffect(() => {
+    return () => {
+      cancelAnimation(liftY);
+      cancelAnimation(liftScale);
+      cancelAnimation(hoverLift);
+    };
+  }, [liftY, liftScale, hoverLift]);
+
+  const handlePointerEnter = useCallback(() => {
+    if ((!isReachable && !canInspectBoss) || reducedMotion) return;
+    cancelAnimation(hoverLift);
+    hoverLift.value = withSpring(1, SPRING.snappy);
+  }, [isReachable, canInspectBoss, reducedMotion, hoverLift]);
+
+  const handlePointerLeave = useCallback(() => {
+    if (reducedMotion) return;
+    cancelAnimation(hoverLift);
+    hoverLift.value = withSpring(0, SPRING.snappy);
+  }, [reducedMotion, hoverLift]);
+
+  const tileLiftStyle = useAnimatedStyle(() => {
+    if (reducedMotion) {
+      return { transform: [{ translateY: 0 }, { scale: 1 }] };
+    }
+    return {
+      transform: [
+        { translateY: liftY.value - hoverLift.value * 3.5 },
+        { scale: liftScale.value * (1 + hoverLift.value * 0.035) },
+      ],
+    };
+  });
+
+  const webHoverProps =
+    Platform.OS === 'web'
+      ? ({
+          onMouseEnter: handlePointerEnter,
+          onMouseLeave: handlePointerLeave,
+        } as Record<string, unknown>)
+      : undefined;
 
   const isCharcoalReachable = isReachable && !anyVote && !isBoss;
   const resolvedTileTone: SummitTileTone = node.visited
@@ -863,21 +1035,8 @@ const MapNodeButton: React.FC<{
         </Text>
       </View>
 
-      {/* Folded Sunlit-Yellow "GO" Bookmark Ribbon Hanging Off Top-Right Corner */}
-      {isReachable && (
-        <View pointerEvents="none" style={st.goBookmarkWrap}>
-          <View style={st.goBookmarkFoldCorner} />
-          <View style={st.goBookmarkTop}>
-            <Text style={st.goText}>GO</Text>
-          </View>
-          {HAS_SVG && HAS_POLYGON && HAS_PATH && (
-            <Svg width={28} height={9} viewBox="0 0 28 9">
-              <Polygon points="0,0 28,0 28,9 14,2.5 0,9" fill={PAPER.gold} />
-              <Path d="M 0 9 L 14 2.5 L 28 9" fill="none" stroke={PAPER.goldEdge} strokeWidth={1.15} />
-            </Svg>
-          )}
-        </View>
-      )}
+      {/* Folded Sunlit-Yellow "GO" Bookmark Ribbon Hanging Off Top-Right Corner with Gentle Follow-Through Bob */}
+      {isReachable && <GoPennantBadge active={bobActive} colIndex={node.col} />}
 
       {/* Co-Op Dual-Pin Votes */}
       {localVoted && localFighter && (
@@ -923,14 +1082,17 @@ const MapNodeButton: React.FC<{
       ref={targetRef}
       collapsable={false}
       style={{ position: 'absolute', left: x - w / 2, top: y - surfaceH / 2 }}
+      {...(webHoverProps ?? {})}
     >
-      {isReachable ? (
-        <Bob active={bobActive} amount={3} phase={bobPhase} periodMs={bobPeriodMs}>
-          {inner}
-        </Bob>
-      ) : (
-        inner
-      )}
+      <Animated.View style={tileLiftStyle}>
+        {isReachable ? (
+          <Bob active={bobActive} amount={4} phase={bobPhase} periodMs={bobPeriodMs}>
+            {inner}
+          </Bob>
+        ) : (
+          inner
+        )}
+      </Animated.View>
     </View>
   );
 };

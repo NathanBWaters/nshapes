@@ -11,10 +11,16 @@
  *     left/right RGBA foreground props (`NB3_ENV_ASSETS`) keeping the center
  *     S-curve valley completely clear for pedestals and roads.
  *
- * Gentle GPU-only foliage breeze sway (`translateX` only) is strictly gated on
- * `isLive && useAppActive() && !useReducedMotion()` with `cancelAnimation` cleanup.
- * Every `<Image>` declares explicit `width: '100%', height: '100%'` inside a
- * proportion-matched container (zero horizontal cover-cropping on RN Web).
+ * Strictly <= 3 GPU-composited Reanimated transforms per biome band driven by
+ * only 2 shared values (zero extra clock drivers across the 60-node map!):
+ *   1. Left foreground foliage breeze sway (`IDLE_LOOP.primePeriodsMs[1]`, `EASE.drift`)
+ *   2. Right counter-phase foliage breeze sway (`IDLE_LOOP.primePeriodsMs[3]`, sinusoidal)
+ *   3. Calm biome-specific atmospheric life (drifting meadow wisps, Whispering Woods
+ *      dappled canopy breeze, Ember Canyon slow warm embers, Frozen Peaks gentle snowfall,
+ *      Starfall Summit starlight twinkle)
+ *
+ * Strictly gated on `isLive && useAppActive() && !useReducedMotion()` with
+ * `cancelAnimation` cleanup. Every `<Image>` declares explicit `width: '100%', height: '100%'`.
  */
 import React, { memo, useEffect } from 'react';
 import { Image, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
@@ -26,9 +32,10 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { Circle, Path, Polygon, Svg } from 'react-native-svg';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EASE } from '@/utils/motion';
+import { EASE, IDLE_LOOP } from '@/utils/motion';
 import { NB3_ASSETS, NB3_METRICS } from '@/components/papercraft/nb3Assets';
 import { NB3_BIOME_MAP_LAYERS, NB3_ENV_METRICS } from '@/components/papercraft/nb3EnvAssets';
 import type { BiomeDef, BiomeId } from '../types';
@@ -37,7 +44,7 @@ export interface BiomeSceneryProps {
   biome: BiomeDef;
   width: number;
   height: number;
-  /** False when AdventureMap is covered or inactive so gentle foliage sway pauses immediately. */
+  /** False when AdventureMap is covered or inactive so gentle foliage & ambient sway pauses immediately. */
   isLive?: boolean;
 }
 
@@ -49,57 +56,193 @@ const TOP_FEATHERED_MASK: ViewStyle | undefined =
       } as unknown as ViewStyle)
     : undefined;
 
+const mapStarPath = (cx: number, cy: number, r: number): string => {
+  const m = r * 0.3;
+  return `M ${cx} ${cy - r} Q ${cx + m} ${cy - m} ${cx + r} ${cy} Q ${cx + m} ${cy + m} ${cx} ${cy + r} Q ${cx - m} ${cy + m} ${cx - r} ${cy} Q ${cx - m} ${cy - m} ${cx} ${cy - r} Z`;
+};
+
+/** Lightweight static SVG pattern placed inside each biome's 3rd GPU-composited ambient layer. */
+const BiomeMapAtmosphereSvg: React.FC<{ biomeId: BiomeId }> = memo(function BiomeMapAtmosphereSvg({ biomeId }) {
+  if (biomeId === 'woods') {
+    return (
+      <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
+        <Polygon points="0,30 120,0 240,170 90,190" fill="#FFF7D6" fillOpacity="0.12" />
+        <Polygon points="150,240 270,210 360,360 220,390" fill="#F9F0C4" fillOpacity="0.11" />
+        <Path d="M 64 136 Q 71 130 76 138 Q 69 142 64 136 Z" fill="#C9E39D" fillOpacity="0.7" />
+        <Path d="M 294 268 Q 301 262 306 270 Q 299 274 294 268 Z" fill="#E5DA8D" fillOpacity="0.68" />
+        <Path d="M 88 418 Q 95 412 100 420 Q 93 424 88 418 Z" fill="#B7D78C" fillOpacity="0.68" />
+      </Svg>
+    );
+  }
+  if (biomeId === 'canyon') {
+    return (
+      <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
+        <Circle cx={58} cy={140} r={2.6} fill="#FDE08D" fillOpacity="0.82" />
+        <Circle cx={304} cy={196} r={2.2} fill="#FB923C" fillOpacity="0.78" />
+        <Path d={mapStarPath(72, 318, 4)} fill="#FCD34D" fillOpacity="0.78" />
+        <Circle cx={288} cy={386} r={2.5} fill="#FDBA74" fillOpacity="0.82" />
+        <Circle cx={64} cy={468} r={2.1} fill="#FDE68A" fillOpacity="0.78" />
+      </Svg>
+    );
+  }
+  if (biomeId === 'peaks') {
+    return (
+      <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
+        <Path d={mapStarPath(62, 112, 4.6)} fill="#FFFFFF" fillOpacity="0.88" />
+        <Circle cx={296} cy={156} r={2.6} fill="#F0F9FF" fillOpacity="0.86" />
+        <Path d={mapStarPath(308, 294, 4.4)} fill="#E0F2FE" fillOpacity="0.88" />
+        <Circle cx={54} cy={342} r={2.5} fill="#FFFFFF" fillOpacity="0.85" />
+        <Path d={mapStarPath(78, 454, 4.2)} fill="#FFFFFF" fillOpacity="0.86" />
+        <Circle cx={286} cy={476} r={2.3} fill="#E0F2FE" fillOpacity="0.84" />
+      </Svg>
+    );
+  }
+  if (biomeId === 'summit') {
+    return (
+      <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
+        <Path d={mapStarPath(54, 88, 5.2)} fill="#FDE68A" fillOpacity="0.92" />
+        <Path d={mapStarPath(306, 126, 4.8)} fill="#FFF7D6" fillOpacity="0.9" />
+        <Circle cx={74} cy={224} r={2.1} fill="#E9D5FF" fillOpacity="0.86" />
+        <Path d={mapStarPath(292, 276, 5)} fill="#FEF08A" fillOpacity="0.92" />
+        <Path d={mapStarPath(64, 384, 4.6)} fill="#FDE68A" fillOpacity="0.9" />
+        <Circle cx={312} cy={442} r={2.2} fill="#FFFBEB" fillOpacity="0.86" />
+      </Svg>
+    );
+  }
+  // Sunny Meadow gentle drifting dandelion wisps & cloud tufts
+  return (
+    <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
+      <Path
+        d="M 28 118 Q 28 106 42 106 Q 50 96 64 102 Q 76 102 80 112 Q 90 112 90 118 Z"
+        fill="#FFFDF8"
+        fillOpacity="0.48"
+      />
+      <Path
+        d="M 254 256 Q 254 246 266 246 Q 274 238 286 242 Q 296 242 300 250 Q 308 250 308 256 Z"
+        fill="#FFFDF8"
+        fillOpacity="0.42"
+      />
+      <Circle cx={72} cy={340} r={2.3} fill="#FFFBEB" fillOpacity="0.78" />
+      <Circle cx={288} cy={428} r={2.1} fill="#FEF3C7" fillOpacity="0.74" />
+    </Svg>
+  );
+});
+
 /**
- * Shared GPU-only counter-phase foliage breeze sway hook for left/right foreground
- * papercraft overlays. Strictly gated on `isLive && useAppActive() && !useReducedMotion()`.
+ * Shared GPU-only counter-phase foliage breeze + biome atmosphere hook.
+ * Strictly capped to 2 shared values driving <= 3 GPU-composited Animated.Views per biome,
+ * strictly gated on `isLive && useAppActive() && !useReducedMotion()` with `cancelAnimation` cleanup.
  */
-function useFoliageBreeze(isLive: boolean) {
+function useBiomeAmbientMotion(biomeId: BiomeId, isLive: boolean) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const running = isLive && appActive && !reducedMotion;
 
-  const breezeLeft = useSharedValue(0);
-  const breezeRight = useSharedValue(0);
+  const breeze = useSharedValue(0);
+  const ambient = useSharedValue(0);
 
   useEffect(() => {
     if (!running) {
-      cancelAnimation(breezeLeft);
-      cancelAnimation(breezeRight);
-      breezeLeft.value = 0;
-      breezeRight.value = 0;
+      cancelAnimation(breeze);
+      cancelAnimation(ambient);
+      breeze.value = 0;
+      ambient.value = 0.5;
       return;
     }
-    breezeLeft.value = -1;
-    breezeRight.value = 1;
-    breezeLeft.value = withRepeat(
+
+    const breezeHalfMs = IDLE_LOOP.primePeriodsMs[1]; // 3700ms per leg
+    const ambientPeriodMs =
+      biomeId === 'summit'
+        ? IDLE_LOOP.primePeriodsMs[2] // 5300ms starlight twinkle
+        : IDLE_LOOP.primePeriodsMs[3]; // 7100ms incommensurate counter-sway & drift
+
+    breeze.value = -1;
+    breeze.value = withRepeat(
       withSequence(
-        withTiming(1, { duration: 3700, easing: EASE.drift }),
-        withTiming(-1, { duration: 3700, easing: EASE.drift })
+        withTiming(1, { duration: breezeHalfMs, easing: EASE.drift }),
+        withTiming(-1, { duration: breezeHalfMs, easing: EASE.drift })
       ),
       -1
     );
-    breezeRight.value = withRepeat(
-      withSequence(
-        withTiming(-1, { duration: 4300, easing: EASE.drift }),
-        withTiming(1, { duration: 4300, easing: EASE.drift })
-      ),
-      -1
+
+    ambient.value = 0;
+    ambient.value = withRepeat(
+      withTiming(1, { duration: ambientPeriodMs, easing: EASE.linear }),
+      -1,
+      false
     );
+
     return () => {
-      cancelAnimation(breezeLeft);
-      cancelAnimation(breezeRight);
+      cancelAnimation(breeze);
+      cancelAnimation(ambient);
     };
-  }, [running, breezeLeft, breezeRight]);
+  }, [running, biomeId, breeze, ambient]);
 
   const leftSwayStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: breezeLeft.value * 1.4 }],
+    transform: [{ translateX: breeze.value * 1.4 }],
   }));
 
   const rightSwayStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: breezeRight.value * 1.4 }],
+    transform: [{ translateX: Math.sin(ambient.value * Math.PI * 2) * 1.4 }],
   }));
 
-  return { leftSwayStyle, rightSwayStyle };
+  const ambientStyle = useAnimatedStyle(() => {
+    if (!running) {
+      return {
+        opacity: biomeId === 'summit' ? 0.55 : 0,
+        transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }],
+      };
+    }
+    const p = ambient.value;
+    if (biomeId === 'summit') {
+      const wave = 0.5 + 0.5 * Math.sin(p * Math.PI * 2);
+      return {
+        opacity: 0.28 + wave * 0.68,
+        transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 0.96 + wave * 0.06 }],
+      };
+    }
+    if (biomeId === 'woods') {
+      const s = Math.sin(p * Math.PI * 2);
+      return {
+        opacity: 0.5 + (0.5 + 0.5 * s) * 0.42,
+        transform: [{ translateX: s * 8 }, { translateY: breeze.value * 2.5 }, { scale: 1 }],
+      };
+    }
+    if (biomeId === 'canyon') {
+      const env = Math.sin(p * Math.PI);
+      return {
+        opacity: env * 0.82,
+        transform: [
+          { translateX: Math.sin(p * Math.PI * 2) * 7 },
+          { translateY: 18 - p * 44 },
+          { scale: 1 },
+        ],
+      };
+    }
+    if (biomeId === 'peaks') {
+      const env = Math.sin(p * Math.PI);
+      return {
+        opacity: env * 0.85,
+        transform: [
+          { translateX: Math.sin(p * Math.PI * 2) * 9 + (p - 0.5) * 10 },
+          { translateY: -16 + p * 46 },
+          { scale: 1 },
+        ],
+      };
+    }
+    // Sunny Meadow gentle cloud & pollen wisp drift
+    const env = Math.sin(p * Math.PI);
+    return {
+      opacity: env * 0.78,
+      transform: [
+        { translateX: (p - 0.5) * 26 },
+        { translateY: breeze.value * 2 },
+        { scale: 1 },
+      ],
+    };
+  });
+
+  return { leftSwayStyle, rightSwayStyle, ambientStyle };
 }
 
 /**
@@ -115,7 +258,7 @@ const SunnyMeadowNb3Scenery: React.FC<{
   height: number;
   isLive: boolean;
 }> = memo(function SunnyMeadowNb3Scenery({ width, height, isLive }) {
-  const { leftSwayStyle, rightSwayStyle } = useFoliageBreeze(isLive);
+  const { leftSwayStyle, rightSwayStyle, ambientStyle } = useBiomeAmbientMotion('meadow', isLive);
 
   const fullBgH = Math.round(width / NB3_METRICS.meadowFullBgAspect);
   const fgH = Math.round(width / NB3_METRICS.meadowFgAspect);
@@ -198,7 +341,7 @@ const SunnyMeadowNb3Scenery: React.FC<{
         />
       </View>
 
-      {/* Registered Left Foreground Props: crooked wooden signpost, hero daisy bush, scalloped bushes */}
+      {/* Transform #1 of 3: Registered Left Foreground Props */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -215,7 +358,7 @@ const SunnyMeadowNb3Scenery: React.FC<{
         />
       </Animated.View>
 
-      {/* Registered Right Foreground Props: scalloped bushes, white daisies & coral wildflowers */}
+      {/* Transform #2 of 3: Registered Right Foreground Props */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -230,6 +373,15 @@ const SunnyMeadowNb3Scenery: React.FC<{
           accessibilityIgnoresInvertColors
           style={dioramaStyles.imgFill}
         />
+      </Animated.View>
+
+      {/* Transform #3 of 3: Calm Sunny Meadow drifting clouds & sunlit wisps */}
+      <Animated.View
+        testID="biome-ambient-meadow"
+        pointerEvents="none"
+        style={[dioramaStyles.ambientLayer, ambientStyle]}
+      >
+        <BiomeMapAtmosphereSvg biomeId="meadow" />
       </Animated.View>
     </View>
   );
@@ -249,7 +401,7 @@ const WorldNb3Scenery: React.FC<{
   height: number;
   isLive: boolean;
 }> = memo(function WorldNb3Scenery({ biomeId, width, height, isLive }) {
-  const { leftSwayStyle, rightSwayStyle } = useFoliageBreeze(isLive);
+  const { leftSwayStyle, rightSwayStyle, ambientStyle } = useBiomeAmbientMotion(biomeId, isLive);
   const bundle = NB3_BIOME_MAP_LAYERS[biomeId];
 
   const tileH = Math.round(width / NB3_ENV_METRICS.mapTileAspect);
@@ -299,75 +451,58 @@ const WorldNb3Scenery: React.FC<{
         );
       })}
 
-      {/* Primary Registered Left Foreground Props */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          dioramaStyles.fgLayer,
-          { width, height: tileH, bottom: fgBaseBottom },
-          leftSwayStyle,
-        ]}
-      >
-        <Image
-          source={bundle.fgLeft}
-          resizeMode="stretch"
-          accessibilityIgnoresInvertColors
-          style={dioramaStyles.imgFill}
-        />
-      </Animated.View>
-
-      {/* Primary Registered Right Foreground Props */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          dioramaStyles.fgLayer,
-          { width, height: tileH, bottom: fgBaseBottom },
-          rightSwayStyle,
-        ]}
-      >
-        <Image
-          source={bundle.fgRight}
-          resizeMode="stretch"
-          accessibilityIgnoresInvertColors
-          style={dioramaStyles.imgFill}
-        />
-      </Animated.View>
-
-      {/* Mirrored Upper Foreground Props for tall 10–11 stage worlds (Woods, Canyon, Peaks) */}
-      {showUpperFg && (
-        <>
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              dioramaStyles.fgLayer,
-              { width, height: tileH, bottom: upperFgBottom },
-              rightSwayStyle,
-            ]}
-          >
-            <Image
-              source={bundle.fgLeft}
-              resizeMode="stretch"
-              accessibilityIgnoresInvertColors
-              style={[dioramaStyles.imgFill, dioramaStyles.mirrored]}
-            />
-          </Animated.View>
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              dioramaStyles.fgLayer,
-              { width, height: tileH, bottom: upperFgBottom },
-              leftSwayStyle,
-            ]}
-          >
+      {/* Transform #1 of 3: Registered Left Foreground Props (plus optional mirrored upper continuation) */}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dioramaStyles.fgGroup, leftSwayStyle]}>
+        <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: tileH, bottom: fgBaseBottom }]}>
+          <Image
+            source={bundle.fgLeft}
+            resizeMode="stretch"
+            accessibilityIgnoresInvertColors
+            style={dioramaStyles.imgFill}
+          />
+        </View>
+        {showUpperFg && (
+          <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: tileH, bottom: upperFgBottom }]}>
             <Image
               source={bundle.fgRight}
               resizeMode="stretch"
               accessibilityIgnoresInvertColors
               style={[dioramaStyles.imgFill, dioramaStyles.mirrored]}
             />
-          </Animated.View>
-        </>
-      )}
+          </View>
+        )}
+      </Animated.View>
+
+      {/* Transform #2 of 3: Registered Right Foreground Props (plus optional mirrored upper continuation) */}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dioramaStyles.fgGroup, rightSwayStyle]}>
+        <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: tileH, bottom: fgBaseBottom }]}>
+          <Image
+            source={bundle.fgRight}
+            resizeMode="stretch"
+            accessibilityIgnoresInvertColors
+            style={dioramaStyles.imgFill}
+          />
+        </View>
+        {showUpperFg && (
+          <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: tileH, bottom: upperFgBottom }]}>
+            <Image
+              source={bundle.fgLeft}
+              resizeMode="stretch"
+              accessibilityIgnoresInvertColors
+              style={[dioramaStyles.imgFill, dioramaStyles.mirrored]}
+            />
+          </View>
+        )}
+      </Animated.View>
+
+      {/* Transform #3 of 3: Calm biome-specific atmospheric life overlay */}
+      <Animated.View
+        testID={`biome-ambient-${biomeId}`}
+        pointerEvents="none"
+        style={[dioramaStyles.ambientLayer, ambientStyle]}
+      >
+        <BiomeMapAtmosphereSvg biomeId={biomeId} />
+      </Animated.View>
     </View>
   );
 });
@@ -380,10 +515,16 @@ const dioramaStyles = StyleSheet.create({
     position: 'absolute',
     left: 0,
   },
+  fgGroup: {
+    zIndex: 2,
+  },
   fgLayer: {
     position: 'absolute',
     left: 0,
-    zIndex: 2,
+  },
+  ambientLayer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 3,
   },
   imgFill: {
     ...StyleSheet.absoluteFillObject,

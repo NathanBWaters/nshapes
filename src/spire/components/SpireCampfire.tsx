@@ -26,6 +26,7 @@ import {
   WashiTape,
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -249,7 +250,12 @@ const SpireCampfire: React.FC<Props> = ({
                 contentStyle={st.outcomeCardInner}
               >
                 <View style={st.outcomeBadge}>
-                  <Icon name="lorc/campfire" size={26} color={PAPER.terracotta} />
+                  <Image
+                    source={NB3_SUMMIT_ASSETS.iconCampfire}
+                    resizeMode="contain"
+                    accessibilityIgnoresInvertColors
+                    style={{ width: 34, height: 34 }}
+                  />
                 </View>
                 <Text style={st.outcomeTitle}>Ready to Climb!</Text>
                 <Text style={st.outcomeText}>{campfire.outcomeText}</Text>
@@ -323,7 +329,11 @@ const SpireCampfire: React.FC<Props> = ({
                   }}
                   style={[st.optCard, st.optCardRest]}
                 >
-                  <View pointerEvents="none" style={st.optCardStitch} />
+                  <NineSlicePlate
+                    source={NB3_HUB_ASSETS.cardCream}
+                    slice={NB3_HUB_SLICES.cardCream.slice}
+                    edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+                  />
                   <View style={[st.optIcon, { backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson }]}>
                     <Icon name="lorc/shining-heart" size={26} color={PAPER.crimson} />
                   </View>
@@ -347,7 +357,11 @@ const SpireCampfire: React.FC<Props> = ({
                   onPress={() => { sfx('click'); setSubMode('forge'); }}
                   style={[st.optCard, st.optCardForge, forgeable.length === 0 && { opacity: 0.45 }]}
                 >
-                  <View pointerEvents="none" style={st.optCardStitch} />
+                  <NineSlicePlate
+                    source={NB3_HUB_ASSETS.cardCream}
+                    slice={NB3_HUB_SLICES.cardCream.slice}
+                    edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+                  />
                   <View style={[st.optIcon, { backgroundColor: PAPER.goldBanner, borderColor: PAPER.goldDark }]}>
                     <Icon name="lorc/anvil" size={26} color="#8A5A10" />
                   </View>
@@ -371,7 +385,11 @@ const SpireCampfire: React.FC<Props> = ({
                   onPress={() => { sfx('click'); setSubMode('meditate'); }}
                   style={[st.optCard, st.optCardMeditate, availSkills.length === 0 && { opacity: 0.45 }]}
                 >
-                  <View pointerEvents="none" style={st.optCardStitch} />
+                  <NineSlicePlate
+                    source={NB3_HUB_ASSETS.cardCream}
+                    slice={NB3_HUB_SLICES.cardCream.slice}
+                    edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+                  />
                   <View style={[st.optIcon, { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal }]}>
                     <Icon name="lorc/meditation" size={26} color={TONE.upside} />
                   </View>
@@ -444,7 +462,11 @@ const SpireCampfire: React.FC<Props> = ({
                         (!targetAllyConnected || targetAllyMaxHearts <= 1) && { opacity: 0.45 },
                       ]}
                     >
-                      <View pointerEvents="none" style={st.optCardStitch} />
+                      <NineSlicePlate
+                        source={NB3_HUB_ASSETS.cardCream}
+                        slice={NB3_HUB_SLICES.cardCream.slice}
+                        edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+                      />
                       <View style={[st.optIcon, { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal }]}>
                         <Icon name="delapouite/present" size={26} color={PAPER.teal} />
                       </View>
@@ -472,7 +494,11 @@ const SpireCampfire: React.FC<Props> = ({
                         (forgeable.length === 0 || !targetAllyConnected) && { opacity: 0.45 },
                       ]}
                     >
-                      <View pointerEvents="none" style={st.optCardStitch} />
+                      <NineSlicePlate
+                        source={NB3_HUB_ASSETS.cardCream}
+                        slice={NB3_HUB_SLICES.cardCream.slice}
+                        edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+                      />
                       <View style={[st.optIcon, { backgroundColor: PAPER.lavenderBanner, borderColor: '#7C3AED' }]}>
                         <Icon name="lorc/anvil" size={26} color="#6D28D9" />
                       </View>

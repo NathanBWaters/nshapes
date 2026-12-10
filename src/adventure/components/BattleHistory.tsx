@@ -9,14 +9,16 @@ import Svg, { Line, Path, Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import {
   PaperRibbon,
-  PaperSticker,
   PaperSurface,
   StitchedButton,
   WashiTape,
   type PaperRibbonTone,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { FighterAvatar } from '@/components/fighters';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
-import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -68,7 +70,7 @@ const CHART_TOP = 12;
 const CHART_H = 104;
 const CHART_BOTTOM = 20;
 
-const fighterIcon = (name: string) => FIGHTERS.find(f => f.name === name)?.icon ?? 'lorc/crossed-swords';
+const fighterDefFor = (name: string) => FIGHTERS.find(f => f.name === name);
 const keyOf = (b: BattleRecord, chronologicalIndex: number) => `${b.at}-${chronologicalIndex}`;
 
 interface Props {
@@ -272,6 +274,7 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
         const key = keyOf(b, battles.length - i);
         const expanded = open === key;
         const badge = b.outcome === 'won' || b.outcome === 'survived' ? null : OUTCOME[b.outcome];
+        const fighterMatch = fighterDefFor(b.fighter);
         const heldWeapons = buildReplayWeapons(b.weapons, b.replay?.weaponBuilds, b.replay?.growth);
         const weapons = heldWeapons.map(w => w.name);
         const hasReplay = !!b.replay && b.replay.log.length > 1;
@@ -281,84 +284,82 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
             key={key}
             delay={i < 8 ? staggerDelay(i, Math.min(battles.length, 8), STAGGER.card) : 0}
           >
-            <PaperSurface
-              tone="cream"
-              stitched
-              stitchInset={4}
-              elevation={expanded ? 'md' : 'sm'}
-              radius={13}
-              borderWidth={expanded ? 2 : 1.75}
-              borderColor={expanded ? PAPER.goldDark : PAPER.kraftRim}
-              style={[st.cardLedge, expanded && st.cardSurfaceOpen]}
-              contentStyle={st.cardContent}
-            >
-              <TouchableOpacity
-                testID="history-battle"
-                onPress={() => { sfx('click'); setOpen(expanded ? null : key); }}
-                activeOpacity={0.9}
-                accessibilityState={{ expanded }}
-                accessibilityLabel={`${b.levelName}, ${b.dpm} damage per minute`}
-              >
-                <View style={st.row}>
-                  <View style={st.portrait}>
-                    <PaperSticker borderPx={1.4} showShadow={false}>
-                      <Icon name={fighterIcon(b.fighter)} size={25} color={INK} />
-                    </PaperSticker>
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                    <View style={st.titleRow}>
-                      <Text style={st.level} numberOfLines={1}>
-                        {b.outcome === 'practice' ? '' : `${b.levelId} · `}{b.levelName}
-                      </Text>
-                      {hasReplay && (
-                        <View style={st.replayBadge}>
-                          <Icon name="lorc/magnifying-glass" size={11} color={INK} noShadow />
-                        </View>
-                      )}
-                    </View>
-                    <Text style={st.sub} numberOfLines={1}>vs {b.foe} · {formatWhen(b.at, clock)}</Text>
-                    <View style={st.metaRow}>
-                      {badge ? (
-                        <PaperRibbon
-                          tone={badge.tone}
-                          size="xs"
-                          notches="right"
-                          stitched
-                          label={badge.label}
-                          textStyle={st.ribbonBadgeText}
-                        />
+            <View style={[st.nb3RowCard, expanded && st.cardSurfaceOpen]}>
+              <NineSlicePlate
+                source={expanded ? NB3_HUB_ASSETS.cardEquipped : NB3_HUB_ASSETS.cardCream}
+                slice={expanded ? NB3_HUB_SLICES.cardEquipped.slice : NB3_HUB_SLICES.cardCream.slice}
+                edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }}
+              />
+              <View style={st.cardContent}>
+                <TouchableOpacity
+                  testID="history-battle"
+                  onPress={() => { sfx('click'); setOpen(expanded ? null : key); }}
+                  activeOpacity={0.9}
+                  accessibilityState={{ expanded }}
+                  accessibilityLabel={`${b.levelName}, ${b.dpm} damage per minute`}
+                >
+                  <View style={st.row}>
+                    <View style={st.portrait}>
+                      {fighterMatch ? (
+                        <FighterAvatar character={fighterMatch.name} size={36} animate={false} lightweight />
                       ) : (
-                        <StarRow stars={b.stars} size={14} />
-                      )}
-                      {b.funRating && (
-                        <View
-                          testID="history-fun-badge"
-                          style={[st.funBadge, b.funRating === 'up' ? st.funBadgeUp : st.funBadgeDown]}
-                        >
-                          <Icon
-                            name={b.funRating === 'up' ? 'delapouite/thumb-up' : 'delapouite/thumb-down'}
-                            size={11}
-                            color={COLORS.canvasWhite}
-                            noShadow
-                          />
-                        </View>
-                      )}
-                      {heldWeapons.length > 0 && (
-                        <View style={st.weaponIcons}>
-                          {heldWeapons.slice(0, 5).map(w => (
-                            <WeaponAvatar key={w.id} weapon={w} size={18} />
-                          ))}
-                          {heldWeapons.length > 5 && <Text style={st.moreWeapons}>+{heldWeapons.length - 5}</Text>}
-                        </View>
+                        <Icon name="lorc/crossed-swords" size={24} color={INK} />
                       )}
                     </View>
+                    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                      <View style={st.titleRow}>
+                        <Text style={st.level} numberOfLines={1}>
+                          {b.outcome === 'practice' ? '' : `${b.levelId} · `}{b.levelName}
+                        </Text>
+                        {hasReplay && (
+                          <View style={st.replayBadge}>
+                            <Icon name="lorc/magnifying-glass" size={11} color={INK} noShadow />
+                          </View>
+                        )}
+                      </View>
+                      <Text style={st.sub} numberOfLines={1}>vs {b.foe} · {formatWhen(b.at, clock)}</Text>
+                      <View style={st.metaRow}>
+                        {badge ? (
+                          <PaperRibbon
+                            tone={badge.tone}
+                            size="xs"
+                            notches="right"
+                            stitched
+                            label={badge.label}
+                            textStyle={st.ribbonBadgeText}
+                          />
+                        ) : (
+                          <StarRow stars={b.stars} size={14} />
+                        )}
+                        {b.funRating && (
+                          <View
+                            testID="history-fun-badge"
+                            style={[st.funBadge, b.funRating === 'up' ? st.funBadgeUp : st.funBadgeDown]}
+                          >
+                            <Icon
+                              name={b.funRating === 'up' ? 'delapouite/thumb-up' : 'delapouite/thumb-down'}
+                              size={11}
+                              color={COLORS.canvasWhite}
+                              noShadow
+                            />
+                          </View>
+                        )}
+                        {heldWeapons.length > 0 && (
+                          <View style={st.weaponIcons}>
+                            {heldWeapons.slice(0, 5).map(w => (
+                              <WeaponArtIcon key={w.id} weaponId={w.id} fallbackIcon={w.icon} size={22} />
+                            ))}
+                            {heldWeapons.length > 5 && <Text style={st.moreWeapons}>+{heldWeapons.length - 5}</Text>}
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                    <View style={st.score}>
+                      <Text style={st.dpm}>{b.dpm.toLocaleString()}</Text>
+                      <Text style={st.dpmLabel}>damage / min</Text>
+                    </View>
                   </View>
-                  <View style={st.score}>
-                    <Text style={st.dpm}>{b.dpm.toLocaleString()}</Text>
-                    <Text style={st.dpmLabel}>damage / min</Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
+                </TouchableOpacity>
 
               {expanded && (
                 <PopIn style={st.details}>
@@ -482,7 +483,8 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                   </View>
                 </PopIn>
               )}
-            </PaperSurface>
+              </View>
+            </View>
           </PopIn>
         );
       })}
@@ -557,6 +559,11 @@ const Fact: React.FC<{ label: string; value: string; testID?: string; active?: b
 };
 
 const st = StyleSheet.create({
+  nb3RowCard: {
+    position: 'relative',
+    borderRadius: 13,
+    ...PAPER_SHADOW.sm,
+  },
   emptyHost: { position: 'relative', marginTop: 10 },
   emptyTape: { position: 'absolute', top: -6, alignSelf: 'center', zIndex: 20 },
   empty: { alignItems: 'center', gap: 8, padding: 22 },
