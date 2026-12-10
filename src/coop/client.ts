@@ -34,6 +34,7 @@ import {
   type CoopPlayerBuildState,
   type CoopPlayerDamageBreakdown,
   type CoopPlayerInfo,
+  type CoopRoomMode,
   type CoopRoomSnapshot,
   type CoopServerMessage,
   type CoopShopGiftPayload,
@@ -65,6 +66,7 @@ export interface CoopClientOptions {
   playerId?: string;
   name?: string;
   fighter?: CoopFighterName;
+  mode?: CoopRoomMode;
   heartbeatMs?: number;
   maxReconnectAttempts?: number;
   baseReconnectDelayMs?: number;
@@ -107,10 +109,11 @@ function defaultFetch(): typeof fetch {
 }
 
 /**
- * Create a new Starfall Summit 2P Co-Op room via `POST /room`.
+ * Create a new Co-Op room (`'summit'` by default, or `'adventure'`) via `POST /room`.
  */
 export async function createCoopRoom(options?: {
   serverUrl?: string;
+  mode?: CoopRoomMode;
   fetchImpl?: typeof fetch;
 }): Promise<CoopCreateRoomResult> {
   const config = resolveCoopServerConfig({ explicitServerUrl: options?.serverUrl });
@@ -118,6 +121,7 @@ export async function createCoopRoom(options?: {
   const res = await fetchFn(buildCoopHttpUrl(config, '/room'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    ...(options?.mode ? { body: JSON.stringify({ mode: options.mode }) } : {}),
   });
 
   if (!res.ok) {
@@ -167,6 +171,7 @@ export class CoopClient {
   private playerId: string;
   private playerName: string;
   private fighter?: CoopFighterName;
+  private roomMode?: CoopRoomMode;
   private roomCode: string | null = null;
   private sessionToken: string | null = null;
 
@@ -201,6 +206,7 @@ export class CoopClient {
     this.playerId = options.playerId?.trim() || generatePlayerId();
     this.playerName = options.name?.trim() || 'Climber';
     this.fighter = options.fighter;
+    this.roomMode = options.mode;
 
     this.unsubLifecycle = subscribeAppActive(active => this.handleAppActiveChange(active));
   }
@@ -284,19 +290,31 @@ export class CoopClient {
   // Connection & Lifecycle
   // -------------------------------------------------------------------------
 
+  /** Allocate a fresh 4-char room via `POST /room` without automatically connecting. */
+  async createRoom(opts?: { mode?: CoopRoomMode }): Promise<CoopCreateRoomResult> {
+    if (this.disposed) {
+      throw new Error('CoopClient has been disposed.');
+    }
+    const mode = opts?.mode ?? this.roomMode;
+    return createCoopRoom({
+      serverUrl: this.config.httpBaseUrl,
+      mode,
+      fetchImpl: this.fetchFn,
+    });
+  }
+
   /** Allocate a fresh 4-char room via `POST /room` and immediately connect as Host. */
   async createAndJoin(opts?: {
     name?: string;
     fighter?: CoopFighterName;
+    mode?: CoopRoomMode;
   }): Promise<CoopCreateRoomResult> {
     if (this.disposed) {
       throw new Error('CoopClient has been disposed.');
     }
-    const created = await createCoopRoom({
-      serverUrl: this.config.httpBaseUrl,
-      fetchImpl: this.fetchFn,
-    });
-    this.connect(created.code, opts);
+    const mode = opts?.mode ?? this.roomMode;
+    const created = await this.createRoom({ mode });
+    this.connect(created.code, { ...opts, mode });
     return created;
   }
 
@@ -308,6 +326,7 @@ export class CoopClient {
       name?: string;
       fighter?: CoopFighterName;
       sessionToken?: string;
+      mode?: CoopRoomMode;
     },
   ): void {
     if (this.disposed) return;
@@ -328,6 +347,7 @@ export class CoopClient {
     if (opts?.name) this.playerName = opts.name.trim() || this.playerName;
     if (opts?.fighter) this.fighter = opts.fighter;
     if (opts?.sessionToken) this.sessionToken = opts.sessionToken;
+    if (opts?.mode) this.roomMode = opts.mode;
 
     if (this.roomCode !== normalized || this.playerId !== prevPlayerId) {
       this.sessionToken = opts?.sessionToken ?? null;
@@ -493,6 +513,25 @@ export class CoopClient {
     return this.send({ type: 'SET_PHASE', phase, ...opts });
   }
 
+  selectAdventureLevel(levelId: string, opts?: { openPreview?: boolean }): boolean {
+    return this.send({
+      type: 'SELECT_ADVENTURE_LEVEL',
+      levelId,
+      ...(typeof opts?.openPreview === 'boolean' ? { openPreview: opts.openPreview } : {}),
+    });
+  }
+
+  reportMovesExhausted(movesUsed?: number): boolean {
+    return this.send({
+      type: 'PLAYER_MOVES_EXHAUSTED',
+      ...(typeof movesUsed === 'number' && Number.isFinite(movesUsed) ? { movesUsed } : {}),
+    });
+  }
+
+  returnToAdventureMap(): boolean {
+    return this.send({ type: 'RETURN_TO_ADVENTURE_MAP' });
+  }
+
   requestSnapshot(): boolean {
     return this.send({ type: 'REQUEST_SNAPSHOT' });
   }
@@ -546,6 +585,7 @@ export class CoopClient {
         name: this.playerName,
         fighter: this.fighter,
         sessionToken: this.sessionToken ?? undefined,
+        ...(this.roomMode ? { mode: this.roomMode } : {}),
       });
     };
 
@@ -592,6 +632,9 @@ export class CoopClient {
     if (msg.type === 'SNAPSHOT') {
       this.playerId = msg.yourPlayerId;
       this.sessionToken = msg.sessionToken;
+      if (msg.snapshot.mode) {
+        this.roomMode = msg.snapshot.mode;
+      }
       const local = msg.snapshot.players.find(p => p.playerId === msg.yourPlayerId);
       if (local) {
         this.fighter = local.fighter;
@@ -698,7 +741,13 @@ export class CoopClient {
           currentNodeId: safeAct > cur.act ? null : cur.currentNodeId,
           phaseReady: {},
           fight: msg.toPhase === 'victory' || msg.toPhase === 'defeat' ? cur.fight : null,
-          players: cur.players.map(p => ({ ...p, phaseReady: false })),
+          players: cur.players.map(p => ({
+            ...p,
+            phaseReady: false,
+            ...(msg.toPhase === 'map' || msg.toPhase === 'lobby'
+              ? { spectatingFight: false, caged: false }
+              : {}),
+          })),
           seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
@@ -714,6 +763,7 @@ export class CoopClient {
           this.applySnapshot({
             ...cur,
             phase: 'fight',
+            ...(msg.fight.levelId ? { adventureLevelId: msg.fight.levelId } : {}),
             fight: msg.fight,
             seq: this.nextSeq(cur.seq, msg.seq),
           });
@@ -923,6 +973,75 @@ export class CoopClient {
           seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;
+      case 'WAVE_ADVANCED':
+        if (cur.fight) {
+          const safeBossMaxHp =
+            typeof msg.bossMaxHp === 'number' && Number.isFinite(msg.bossMaxHp) && msg.bossMaxHp > 0
+              ? msg.bossMaxHp
+              : cur.fight.bossMaxHp;
+          const safeBossHp =
+            typeof msg.bossHp === 'number' && Number.isFinite(msg.bossHp) && msg.bossHp >= 0
+              ? Math.min(safeBossMaxHp, msg.bossHp)
+              : safeBossMaxHp;
+          this.applySnapshot({
+            ...cur,
+            fight: {
+              ...cur.fight,
+              waveIndex:
+                Number.isFinite(msg.waveIndex) && msg.waveIndex >= 0
+                  ? Math.round(msg.waveIndex)
+                  : cur.fight.waveIndex,
+              totalWaves:
+                Number.isFinite(msg.totalWaves) && msg.totalWaves >= 1
+                  ? Math.round(msg.totalWaves)
+                  : cur.fight.totalWaves,
+              foeName:
+                typeof msg.foeName === 'string' && msg.foeName ? msg.foeName : cur.fight.foeName,
+              bossHp: safeBossHp,
+              bossMaxHp: safeBossMaxHp,
+              parryPhase: 'calm',
+              parryByPlayer: {},
+              boardHasCounter: {},
+              fairnessStalled: false,
+            },
+            seq: this.nextSeq(cur.seq, msg.seq),
+          });
+        }
+        break;
+      case 'PLAYER_MOVES_EXHAUSTED_SYNC':
+        if (cur.fight) {
+          this.applySnapshot({
+            ...cur,
+            fight: {
+              ...cur.fight,
+              movesExhaustedByPlayer:
+                msg.movesExhaustedByPlayer && typeof msg.movesExhaustedByPlayer === 'object'
+                  ? msg.movesExhaustedByPlayer
+                  : {
+                      ...(cur.fight.movesExhaustedByPlayer ?? {}),
+                      [msg.playerId]: true,
+                    },
+            },
+            seq: this.nextSeq(cur.seq, msg.seq),
+          });
+        }
+        break;
+      case 'ADVENTURE_LEVEL_SELECTED':
+        this.applySnapshot({
+          ...cur,
+          adventureLevelId: msg.levelId,
+          currentNodeId: msg.levelId,
+          phase: msg.phase,
+          phaseReady: {},
+          fight: null,
+          players: cur.players.map(p => ({
+            ...p,
+            phaseReady: false,
+            spectatingFight: false,
+          })),
+          seq: this.nextSeq(cur.seq, msg.seq),
+        });
+        break;
       case 'FIGHT_ENDED':
         this.applySnapshot({
           ...cur,
@@ -932,7 +1051,7 @@ export class CoopClient {
               ? msg.fight
               : cur.fight,
           phaseReady: {},
-          players: cur.players.map(p => ({ ...p, phaseReady: false })),
+          players: cur.players.map(p => ({ ...p, phaseReady: false, spectatingFight: false })),
           seq: this.nextSeq(cur.seq, msg.seq),
         });
         break;

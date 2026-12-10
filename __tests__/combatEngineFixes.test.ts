@@ -409,7 +409,7 @@ describe('Combat Engine Phase-B Fixes', () => {
     const fourTraitLevel = testLevel({
       id: 'test-4t',
       rules: { attributes: ['shape', 'color', 'number', 'shading'], boardSize: 12, hearts: 5 },
-      foes: [{ name: 'Target', hp: 500 }],
+      foes: [{ name: 'Target', hp: 500_000 }],
     });
 
     it('Plump Pig frog_four_trait_virtuoso ignores color-only Rainbow and triggers ×1.2 only on 4-feature All Unique', () => {

@@ -173,7 +173,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
     const runWithHolos = (holoCount: 0 | 1 | 2 | 3) => {
       let s = startFight({
         save: { selectedFighter: 'Axolotl', armory: [], charms: [] },
-        level: testLevel({ foes: [{ name: 'Holo Dummy', hp: 1000 }], rules: { boardSize: 12 } }),
+        level: testLevel({ foes: [{ name: 'Holo Dummy', hp: 100_000 }], rules: { boardSize: 12 } }),
         features: ['hearts', 'gear', 'rainbow'],
       });
       const cards: [Card, Card, Card] = [
@@ -191,17 +191,18 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
       return { after, dmg: hpBefore - after.foeHp };
     };
 
-    // 0 Holo: 6 × 1.0 = 6
-    expect(runWithHolos(0).dmg).toBe(6);
-    // 1 Holo: (6 + 4) × 1.2 = 12
+    // 3D board = ×100 unified dimension multiplier
+    // 0 Holo: 6 × 1.0 × 100 = 600
+    expect(runWithHolos(0).dmg).toBe(600);
+    // 1 Holo: (6 + 4) × 1.2 × 100 = 1200
     const r1 = runWithHolos(1);
-    expect(r1.dmg).toBe(12);
+    expect(r1.dmg).toBe(1200);
     expect(r1.after.fightMetrics.holoCards).toBe(1);
     expect(r1.after.synergy.holo).toBeGreaterThanOrEqual(1);
-    // 2 Holo: (6 + 8) × 1.4 = 19.6 → 20
-    expect(runWithHolos(2).dmg).toBe(Math.round(14 * 1.4));
-    // 3 Holo: (6 + 12) × 1.6 = 28.8 → 29
-    expect(runWithHolos(3).dmg).toBe(Math.round(18 * 1.6));
+    // 2 Holo: (6 + 8) × 1.4 × 100 = 1960
+    expect(runWithHolos(2).dmg).toBe(Math.round(14 * 1.4 * 100));
+    // 3 Holo: (6 + 12) × 1.6 × 100 = 2880
+    expect(runWithHolos(3).dmg).toBe(Math.round(18 * 1.6 * 100));
 
     // bonusCardMatched trigger & convert: 'holo' effect work in rules engine
     let sTrig = withWeapons(
@@ -219,8 +220,8 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
     sTrig = { ...sTrig, board: [cards[0], cards[1], cards[2], ...sTrig.board.slice(3)] };
     const hpBefore = sTrig.foeHp;
     sTrig = runReducer(sTrig, { type: 'MATCH', cards, rewards: cards.map(baseCardReward) });
-    // (6 + 4) × 1.2 = 12 Set hit + synchronous bonusCardMatched rule (9 × 1.2 = 10.8 -> 11) = 23
-    expect(hpBefore - sTrig.foeHp).toBe(12 + Math.round(9 * 1.2));
+    // ((6 + 4) × 1.2 + 9 × 1.2) × 100 (3D) = 2280
+    expect(hpBefore - sTrig.foeHp).toBe(Math.round((10 + 9) * 1.2 * 100));
 
     // Mistake converts 1 board card into Holo
     const beforeHolos = sTrig.board.filter(c => c.holo).length;
@@ -232,7 +233,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
   it('tracks holo synergy accurately as fightMetrics.holoCards + liveHoloOnBoard without double-counting spawns and matches', () => {
     let s = startFight({
       save: { selectedFighter: 'Axolotl', armory: [], charms: [] },
-      level: testLevel({ foes: [{ name: 'Holo Counter Dummy', hp: 1000 }], rules: { boardSize: 12 } }),
+      level: testLevel({ foes: [{ name: 'Holo Counter Dummy', hp: 100_000 }], rules: { boardSize: 12 } }),
       features: ['hearts', 'gear', 'rainbow'],
     });
     // Start from a clean board with zero Holo cards
@@ -292,7 +293,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
         unlockedWeaponEvolutions: ['blast-powder:cluster-charge'],
         equippedEvolutions: { 'blast-powder': 'blast-powder:cluster-charge' },
       },
-      level: testLevel({ foes: [{ name: 'Prism Dummy', hp: 1000 }], rules: { boardSize: 12, timer: 120 } }),
+      level: testLevel({ foes: [{ name: 'Prism Dummy', hp: 100_000 }], rules: { boardSize: 12, timer: 120 } }),
       features: ['hearts', 'gear', 'rainbow', 'evolutions'],
     });
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
@@ -314,7 +315,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
   it('tracks burn synergy 1:1 with cards burned out without 2x double-counting ignite + burn-out', () => {
     let s = startFight({
       save: { selectedFighter: 'Axolotl', armory: [], charms: [] },
-      level: testLevel({ foes: [{ name: 'Burn Counter Dummy', hp: 1000 }], rules: { boardSize: 12 } }),
+      level: testLevel({ foes: [{ name: 'Burn Counter Dummy', hp: 100_000 }], rules: { boardSize: 12 } }),
       features: ['hearts', 'gear'],
     });
     s = withWeapons(
@@ -335,10 +336,10 @@ describe('Elevated Base Damage, Compressed Multipliers & Zero Power Scaling', ()
     expect(BASE_RULES.powerCardBonus).toBe(5);
     expect(COLLATERAL_DAMAGE).toEqual({ explosion: 2, laser: 4, ricochet: 2, connected: 2 });
 
-    // Multipliers (nextSetMultiplier ceiling lifted to 10× for compounding late-game builds)
+    // Multipliers (nextSetMultiplier ceiling lifted to 10× for compounding late-game builds; Trait Surge is pure +1D ×10)
     expect(BASE_RULES.maxNextSetMultiplier).toBe(10);
-    expect(SURGE_RULES.multiplier).toBe(1.8);
-    expect(SURGE_RULES.flatBonus).toBe(12);
+    expect(SURGE_RULES.multiplier).toBe(1);
+    expect(SURGE_RULES.flatBonus).toBe(0);
     expect(PARRY_RULES.anyParryMult).toBe(1.15);
     expect(PARRY_RULES.counterParryMult).toBe(1.25);
     expect(PARRY_RULES.perfectParryMult).toBe(1.35);
@@ -353,17 +354,17 @@ describe('Elevated Base Damage, Compressed Multipliers & Zero Power Scaling', ()
     expect(PASSIVE_TUNING.hot_streak['hotStreak.multiplier']).toBe(1.35);
     expect(PASSIVE_TUNING.hot_streak['hotStreak.damage']).toBe(10);
 
-    // Live Shading Surge verification: (6 base + 12 Surge flat) × 1.8 = 32.4 → 32
+    // Live 4D Trait Surge verification: 6 base × 1,000 (4D) = 6,000
     let surged = startFight({
       save: { selectedFighter: 'Axolotl', armory: [], charms: [] },
-      level: testLevel({ foes: [{ name: 'Surge Dummy', hp: 500 }], rules: { shadingSurge: true, timer: 300, boardSize: 15 } }),
+      level: testLevel({ foes: [{ name: 'Surge Dummy', hp: 100_000 }], rules: { shadingSurge: true, timer: 300, boardSize: 15 } }),
       features: ['hearts'],
     });
     surged = tick(surged, SURGE_RULES.calmMs);
     expect(surged.surge?.active).toBe(true);
     const hpBefore = surged.foeHp;
     surged = playSet(surged);
-    expect(hpBefore - surged.foeHp).toBe(Math.round((6 + SURGE_RULES.flatBonus) * SURGE_RULES.multiplier));
+    expect(hpBefore - surged.foeHp).toBe(Math.round((6 + SURGE_RULES.flatBonus) * 1000 * SURGE_RULES.multiplier));
   });
 
   it('completely removes global Power scaling & legacy evolutionPairs files from runtime state and repository', () => {

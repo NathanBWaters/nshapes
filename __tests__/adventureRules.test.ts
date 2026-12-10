@@ -39,9 +39,9 @@ describe('rule interpreter', () => {
   it('a trigger fires its effects (and shows its callout)', () => {
     const s = withWeapons(base(), relic([{ trigger: { on: 'set' }, effects: [{ do: 'damage', amount: 5 }], callout: 'Zap!' }]));
     const { next, dmg } = damageOf(s);
-    expect(dmg).toBe(6 + 5);
+    expect(dmg).toBe((6 + 5) * 100);
     expect(eventsOf(next, 'rule').map(e => e.text)).toEqual(['Zap!']);
-    expect(next.biggestHit).toBe(11);
+    expect(next.biggestHit).toBe(1100);
   });
 
   it('weapon effects chain into weapon triggers', () => {
@@ -52,7 +52,7 @@ describe('rule interpreter', () => {
       relic([{ trigger: { on: 'healed' }, effects: [{ do: 'coins', amount: 1 }] }], undefined, 'relic-c')
     );
     const { next, dmg } = damageOf(s);
-    expect(dmg).toBe(6 + 7);
+    expect(dmg).toBe((6 + 7) * 100);
     expect(next.hearts).toBe(s.hearts! + 1);
   });
 
@@ -71,7 +71,7 @@ describe('rule interpreter', () => {
   it(`one action resolves at most ${MAX_FIRINGS_PER_ACTION} rule firings`, () => {
     const many = Array.from({ length: 50 }, (_, i) => relic([{ trigger: { on: 'set' }, effects: [{ do: 'damage', amount: 1 }] }], undefined, `r${i}`));
     const { dmg } = damageOf(withWeapons(base(), ...many));
-    expect(dmg).toBe(6 + MAX_FIRINGS_PER_ACTION);
+    expect(dmg).toBe((6 + MAX_FIRINGS_PER_ACTION) * 100);
   });
 
   it('doubleNext makes the next weapon trigger happen twice, and both copies chain', () => {
@@ -89,7 +89,7 @@ describe('rule interpreter', () => {
     const r = damageOf(next);
     next = r.next;
     expect(next.hearts).toBe(hearts + 2);
-    expect(r.dmg).toBe(6 + 2);
+    expect(r.dmg).toBe((6 + 2) * 100);
     expect(eventsOf(next, 'doubled')).toHaveLength(1);
     expect(next.doubleNext).toBe(0);
   });
@@ -108,17 +108,17 @@ describe('rule interpreter', () => {
       return runReducer(st, { type: 'MATCH', cards, rewards: cards.map(c => ({ cardId: c.id, points: 1 })), effects: fx(collateral) });
     };
     const once = blastWith(s);
-    // 6 matched cards + 2 collateral blast + 5 weapon:explosion rule = 13
-    expect(s.foeHp - once.foeHp).toBe(6 + 2 + 5);
+    // (6 matched cards + 2 collateral blast + 5 weapon:explosion rule) × 100 (3D) = 1300
+    expect(s.foeHp - once.foeHp).toBe((6 + 2 + 5) * 100);
     expect(once.explosionsTriggered).toBe(1);
     const twice = blastWith({ ...s, doubleNext: 1 });
     expect(eventsOf(twice, 'doubled')).toHaveLength(1);
     const blasts = eventsOf(twice, 'blast');
     expect(blasts).toHaveLength(2);
-    expect(blasts[0].amount).toBe(2);
+    expect(blasts[0].amount).toBe(200);
     expect(blasts[0].slots).toHaveLength(1);
-    expect(blasts[1].amount).toBeGreaterThanOrEqual(2);
-    expect(s.foeHp - twice.foeHp).toBeGreaterThanOrEqual(6 + 2 + 5 + 5 + 2);
+    expect(blasts[1].amount).toBeGreaterThanOrEqual(200);
+    expect(s.foeHp - twice.foeHp).toBeGreaterThanOrEqual((6 + 2 + 5 + 5 + 2) * 100);
   });
 
   it('everyNthSet, setsWithin and firstSetOfWave count the right Sets', () => {
@@ -135,19 +135,19 @@ describe('rule interpreter', () => {
       dmgs.push(r.dmg);
       cur = r.next;
     }
-    expect(dmgs).toEqual([6 + 50, 6, 6 + 10, 6 + 100]);
+    expect(dmgs).toEqual([(6 + 50) * 100, 600, (6 + 10) * 100, (6 + 100) * 100]);
   });
 
   it('idle rules fire once per quiet stretch', () => {
     let s = withWeapons(
-      startFight({ level: testLevel({ foes: [{ name: 'Dummy', hp: 40 }] }), save: { selectedFighter: 'Corgi' }, features: ['hearts', 'gear'] }),
+      startFight({ level: testLevel({ foes: [{ name: 'Dummy', hp: 4000 }] }), save: { selectedFighter: 'Corgi' }, features: ['hearts', 'gear'] }),
       relic([{ trigger: { on: 'idle', ms: 3000 }, effects: [{ do: 'damage', amount: 1 }] }])
     );
     s = tick(s, 10000, 1000);
-    expect(s.foeHp).toBe(39);
-    s = playSet(s); // 39 -> 33
-    s = tick(s, 3000, 1000); // 33 -> 32
-    expect(s.foeHp).toBe(32);
+    expect(s.foeHp).toBe(3900);
+    s = playSet(s); // 3900 -> 3300
+    s = tick(s, 3000, 1000); // 3300 -> 3200
+    expect(s.foeHp).toBe(3200);
   });
 
   it('conditions gate rules; chance 0 never fires', () => {
@@ -157,8 +157,8 @@ describe('rule interpreter', () => {
       relic([{ trigger: { on: 'set' }, when: [{ kind: 'heartsFull' }], effects: [{ do: 'damage', amount: 5 }] }], undefined, 'b'),
       relic([{ trigger: { on: 'set' }, when: [{ kind: 'heartsAbove', n: 4 }], effects: [{ do: 'damage', amount: 7 }] }], undefined, 'c')
     );
-    expect(damageOf(s).dmg).toBe(6 + 5 + 7);
-    expect(damageOf(miss(s)).dmg).toBe(6);
+    expect(damageOf(s).dmg).toBe((6 + 5 + 7) * 100);
+    expect(damageOf(miss(s)).dmg).toBe(600);
   });
 
   it('time-since-last-Set conditions on a set trigger measure from the previous Set', () => {
@@ -168,8 +168,8 @@ describe('rule interpreter', () => {
       relic([{ trigger: { on: 'set' }, when: [{ kind: 'timeSinceLastSetAtMost', ms: 2000 }], effects: [{ do: 'damage', amount: 1 }] }], undefined, 'b')
     );
     const first = damageOf(tick(s, 5000, 1000));
-    expect(first.dmg).toBe(6 + 10);
-    expect(damageOf(tick(first.next, 1000, 1000)).dmg).toBe(6 + 1);
+    expect(first.dmg).toBe((6 + 10) * 100);
+    expect(damageOf(tick(first.next, 1000, 1000)).dmg).toBe((6 + 1) * 100);
   });
 
   it('empowerBoard writes canonical Card Power (bonusPoints), feeds bonusCardMatched, and bumps board_power synergy', () => {
@@ -184,14 +184,14 @@ describe('rule interpreter', () => {
     s = runReducer(s, { type: 'MATCH', cards: set, rewards: set.map(baseCardReward) });
     expect(s.bonusCardsMatched).toBe(3);
     expect(s.synergy.board_power).toBeGreaterThanOrEqual(3);
-    // 3 cards × (2 base + 2 Card Power) + 1 bonusCardMatched rule = 13
-    expect(before - s.foeHp).toBe(3 * 4 + 1);
+    // (3 cards × (2 base + 2 Card Power) + 1 bonusCardMatched rule) × 100 (3D) = 1300
+    expect(before - s.foeHp).toBe((3 * 4 + 1) * 100);
   });
 
   it('modifiers: flat and conditional Set damage', () => {
     const s = withWeapons(base(), relic([], { setDamage: 2, conditionalDamage: [{ when: [{ kind: 'heartsAtMost', n: 3 }], amount: 4 }] }));
-    expect(damageOf(s).dmg).toBe(6 + 2);
-    expect(damageOf(hurtBy(s, 2)).dmg).toBe(6 + 2 + 4);
+    expect(damageOf(s).dmg).toBe((6 + 2) * 100);
+    expect(damageOf(hurtBy(s, 2)).dmg).toBe((6 + 2 + 4) * 100);
   });
 
   it('area effects use the 3-column grid, skip the Set being scored, and armored cards lose a hit', () => {
@@ -233,13 +233,13 @@ describe('rule interpreter', () => {
       }
     }
     expect(s.board.some(c => c.id === pinata.id)).toBe(false);
-    // Bounty (+10) folded into the breaking Set's flat damage (6 + 10) + cardBroken bonus (+1) = 17
-    expect(breakHit).toBe(6 + 10 + 1);
+    // Bounty (+10) folded into the breaking Set's flat damage (6 + 10) + cardBroken bonus (+1) × 100 (3D) = 1700
+    expect(breakHit).toBe((6 + 10 + 1) * 100);
     expect(breakEntry.set?.flatItems).toContainEqual(
       expect.objectContaining({ label: 'Piñata', amount: 10, sourceRef: 'weapon:pinata' })
     );
     expect(eventsOf(s, 'pinata_break').length).toBeGreaterThanOrEqual(1);
-    expect(eventsOf(s, 'hit').some(e => e.amount === 1 && e.text === 'Bonus')).toBe(true);
+    expect(eventsOf(s, 'hit').some(e => e.amount === 100 && e.text === 'Bonus')).toBe(true);
   });
 
   it('simplify makes one attribute the same on every card, then wears off', () => {
@@ -291,8 +291,8 @@ describe('rule interpreter', () => {
     expect(after.nextSetMultiplier).toBe(2);
     expect(after.combo).toBe(3); // chain of 1 + 2 steps
     const { next, dmg } = damageOf(after);
-    // Set extends chain to 4 (= 3 steps × +3 per step = +9), so (6 base + 9 combo) × 2 = 30
-    expect(dmg).toBe((6 + 9) * 2);
+    // Set extends chain to 4 (= 3 steps × +3 per step = +9), so (6 base + 9 combo) × 2 × 100 (3D) = 3000
+    expect(dmg).toBe((6 + 9) * 2 * 100);
     expect(next.nextSetMultiplier).toBe(1);
   });
 });
@@ -441,7 +441,7 @@ describe('traps', () => {
     const { s, i, set } = snareFight('target');
     const withRule = withWeapons(s, relic([{ trigger: { on: 'trapDefused' }, effects: [{ do: 'damage', amount: 1 }] }]));
     const { next, dmg } = damageOf(withRule, set);
-    expect(dmg).toBe(6 + SNARE_DEFUSE_DAMAGE + 1);
+    expect(dmg).toBe((6 + SNARE_DEFUSE_DAMAGE + 1) * 100);
     expect(next.trapsDefused).toBe(1);
     expect(next.hearts).toBe(s.hearts);
     expect(next.board[i].snare).toBeUndefined();
@@ -450,7 +450,7 @@ describe('traps', () => {
   it('matching the snared card itself still scores but costs a heart (unless absorbed by Overshield)', () => {
     const { s, set } = snareFight('snared');
     const { next, dmg } = damageOf(s, set);
-    expect(dmg).toBe(6);
+    expect(dmg).toBe(600);
     expect(next.hearts).toBe(s.hearts! - 1);
     expect(eventsOf(next, 'trap_sprung')).toHaveLength(1);
     const shielded = { ...s, shields: 1 };
@@ -498,7 +498,7 @@ describe('challenges', () => {
       ] as Rule[])
     );
     const hinted = runReducer(s, { type: 'USE_HINT' });
-    expect(s.foeHp - hinted.foeHp).toBe(2);
+    expect(s.foeHp - hinted.foeHp).toBe(200);
   });
 
   it('the live combo and biggest hit feed comboReach / bigHit during a real fight', () => {
@@ -524,7 +524,7 @@ describe('unified add-then-multiply damage math', () => {
   const base = () =>
     startFight({
       save: { selectedFighter: 'Axolotl' },
-      level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+      level: testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
       features: ['hearts', 'gear'],
     });
 
@@ -539,8 +539,8 @@ describe('unified add-then-multiply damage math', () => {
     };
     const hpBefore = s.foeHp;
     const after = playSet(s, set);
-    // (6 base + 8 Piñata) * 2 = 28
-    expect(hpBefore - after.foeHp).toBe((6 + 8) * 2);
+    // (6 base + 8 Piñata) * 2 * 100 (3D) = 2800
+    expect(hpBefore - after.foeHp).toBe((6 + 8) * 2 * 100);
     expect(after.board.some(c => c.id === targetId)).toBe(false);
     expect(eventsOf(after, 'pinata_break')).toHaveLength(1);
     expect(after.log[after.log.length - 1].set?.flatItems).toContainEqual(
@@ -553,7 +553,7 @@ describe('unified add-then-multiply damage math', () => {
       save: { selectedFighter: 'Axolotl' },
       level: testLevel({
         rules: { attributes: ['shape', 'color', 'number'], boardSize: 12 },
-        foes: [{ name: 'Dummy', hp: 500 }],
+        foes: [{ name: 'Dummy', hp: 500_000 }],
       }),
       features: ['hearts', 'gear', 'purity'],
     });
@@ -571,8 +571,8 @@ describe('unified add-then-multiply damage math', () => {
     };
     const hpBefore = s.foeHp;
     const after = playSet(s, set);
-    // purity chain 3 (+7) + snare defuse (+8) + base (6) = 21, then ×2 = 42
-    expect(hpBefore - after.foeHp).toBe((6 + 7 + SNARE_DEFUSE_DAMAGE) * 2);
+    // (purity chain 3 (+7) + snare defuse (+8) + base (6)) × 2 × 100 (3D) = 4200
+    expect(hpBefore - after.foeHp).toBe((6 + 7 + SNARE_DEFUSE_DAMAGE) * 2 * 100);
     const flatItems = after.log[after.log.length - 1].set?.flatItems ?? [];
     expect(flatItems).toContainEqual(expect.objectContaining({ label: 'Purity chain', amount: 7 }));
     expect(flatItems).toContainEqual(expect.objectContaining({ label: 'Snare Defused', amount: SNARE_DEFUSE_DAMAGE }));
@@ -588,11 +588,11 @@ describe('unified add-then-multiply damage math', () => {
     );
     const hpBefore = s.foeHp;
     const afterSet = playSet(s);
-    // Set (6 * 2 = 12) + synchronous drain rule (6 * 2 = 12) = 24
-    expect(hpBefore - afterSet.foeHp).toBe(6 * 2 + 6 * 2);
+    // (Set (6 * 2 = 12) + synchronous drain rule (6 * 2 = 12)) × 100 (3D) = 2400
+    expect(hpBefore - afterSet.foeHp).toBe((6 * 2 + 6 * 2) * 100);
     const hpAfterSet = afterSet.foeHp;
     const afterMiss = miss(afterSet);
-    expect(hpAfterSet - afterMiss.foeHp).toBe(5);
+    expect(hpAfterSet - afterMiss.foeHp).toBe(500);
   });
 
   it('synchronous Fire burn pays primed Piñata bounty and applies burnMult stamped when ignited during a multiplied Set', () => {
@@ -612,15 +612,15 @@ describe('unified add-then-multiply damage math', () => {
     // Hard invariant: zero cards remain `onFire` after MATCH finishes, and burnMults are cleared
     expect(afterSet.board.some(c => c.onFire)).toBe(false);
     expect(Object.keys(afterSet.burnMults ?? {})).toHaveLength(0);
-    // At least 1 burn wave fired (more if 10% neighbor jump procced), each burning card paying (2 + 8) * 2 = 20
+    // At least 1 burn wave fired (more if 10% neighbor jump procced), each burning card paying (2 + 8) * 2 * 100 = 2000
     const burnEvents = eventsOf(afterSet, 'hit').filter(e => e.text === 'Burn');
     expect(burnEvents.length).toBeGreaterThanOrEqual(1);
     const pinataBreaks = eventsOf(afterSet, 'pinata_break');
     expect(pinataBreaks.length).toBeGreaterThanOrEqual(1);
     const burnedCount = afterSet.fightMetrics.cardsBurned;
     expect(burnedCount).toBeGreaterThanOrEqual(1);
-    // 6*2 Set damage + burnedCount * (2 base burn + 8 Piñata bounty) * 2 burnMult
-    expect(hpBefore - afterSet.foeHp).toBe(6 * 2 + burnedCount * (BASE_RULES.cardBasePoints + 8) * 2);
+    // (6*2 Set damage + burnedCount * (2 base burn + 8 Piñata bounty) * 2 burnMult) × 100 (3D)
+    expect(hpBefore - afterSet.foeHp).toBe((6 * 2 + burnedCount * (BASE_RULES.cardBasePoints + 8) * 2) * 100);
   });
 
   it('Fast Consequence Resolution guardrail: zero cards ever linger onFire after MATCH, INVALID, or Evolution ignition', () => {
@@ -654,7 +654,7 @@ describe('core engine bug fixes', () => {
   const base = () =>
     startFight({
       save: { selectedFighter: 'Axolotl' },
-      level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+      level: testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
       features: ['hearts', 'gear', 'hints'],
     });
 
@@ -665,7 +665,7 @@ describe('core engine bug fixes', () => {
     );
     const hp0 = s.foeHp;
     s = runReducer(s, { type: 'USE_HINT' });
-    expect(hp0 - s.foeHp).toBe(4);
+    expect(hp0 - s.foeHp).toBe(400);
     expect(s.stats.hints).toBe(2);
     expect(s.hintUsedThisSet).toBe(true);
     expect(s.hintCooldownMs).toBe(HINT_COOLDOWN_MS);
@@ -697,7 +697,7 @@ describe('core engine bug fixes', () => {
     expect(readyAgain.hintCooldownMs).toBe(0);
     const allowedAgain = runReducer(readyAgain, { type: 'USE_HINT' });
     expect(allowedAgain.stats.hints).toBe(1);
-    expect(readyAgain.foeHp - allowedAgain.foeHp).toBe(4);
+    expect(readyAgain.foeHp - allowedAgain.foeHp).toBe(400);
     expect(allowedAgain.hintCooldownMs).toBe(HINT_COOLDOWN_MS);
   });
 
@@ -711,7 +711,7 @@ describe('core engine bug fixes', () => {
     );
     expect(s.hearts).toBe(s.maxHearts);
     const { dmg } = damageOf(s);
-    expect(dmg).toBe(6 + 6);
+    expect(dmg).toBe((6 + 6) * 100);
   });
 
   it('Life Link hurt-blast enqueues weapon:explosion', () => {
@@ -728,7 +728,7 @@ describe('core engine bug fixes', () => {
     const hpBefore = s.foeHp;
     const after = miss(s);
     expect(eventsOf(after, 'blast').length).toBeGreaterThanOrEqual(1);
-    expect(hpBefore - after.foeHp).toBeGreaterThanOrEqual(4 + 9);
+    expect(hpBefore - after.foeHp).toBeGreaterThanOrEqual((4 + 9) * 100);
   });
 
   it('Clarity Lens preserves All Unique detection on non-simplified traits, Rainbow checks colors, and rolls doubleClarityChance on extension', () => {
@@ -763,10 +763,10 @@ describe('core engine bug fixes', () => {
       base(),
       relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'comboStep', amount: 3 }] }])
     );
-    expect(damageOf(s).dmg).toBe(6);
+    expect(damageOf(s).dmg).toBe(600);
     const afterMiss = miss(s);
     expect(afterMiss.bonusCombo).toBe(3);
-    expect(damageOf(afterMiss).dmg).toBe(6 + 3);
+    expect(damageOf(afterMiss).dmg).toBe((6 + 3) * 100);
   });
 
   it('autoSet breaks linked partners and fires linkDestroyed', () => {
@@ -786,7 +786,7 @@ describe('core engine bug fixes', () => {
     s = { ...s, connections };
     const hpBefore = s.foeHp;
     const after = miss(s);
-    expect(hpBefore - after.foeHp).toBeGreaterThanOrEqual(6 + 7);
+    expect(hpBefore - after.foeHp).toBeGreaterThanOrEqual((6 + 7) * 100);
   });
 });
 
@@ -794,7 +794,7 @@ describe('Wave 2 rule verbs & conditions', () => {
   const base = () =>
     startFight({
       save: { selectedFighter: 'Axolotl' },
-      level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+      level: testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
       features: ['hearts', 'gear', 'hints'],
     });
 
@@ -809,10 +809,10 @@ describe('Wave 2 rule verbs & conditions', () => {
         { trigger: { on: 'set' }, when: [{ kind: 'hintedSet' }], effects: [{ do: 'damage', amount: 10 }] },
       ])
     );
-    expect(damageOf(s, set).dmg).toBe(6 + 7);
+    expect(damageOf(s, set).dmg).toBe((6 + 7) * 100);
     const hpBefore = s.foeHp;
     const hintedRun = runReducer(s, { type: 'MATCH', cards: set, rewards: set.map(c => ({ cardId: c.id, points: 2 })), hinted: true });
-    expect(hpBefore - hintedRun.foeHp).toBe(6 + 7 + 10);
+    expect(hpBefore - hintedRun.foeHp).toBe((6 + 7 + 10) * 100);
   });
 
   it('executes advanceTricks and scaled maxHearts damage cleanly', () => {
@@ -839,7 +839,7 @@ describe('Wave 2 rule verbs & conditions', () => {
     const wrong = s.board.filter(c => !(c.frozen ?? 0)).slice(0, 3);
     const afterInvalid = runReducer(s, { type: 'INVALID', cards: wrong });
     const after = runReducer(afterInvalid, { type: 'REPLACE', ids: wrong.map(c => c.id) });
-    expect(after.totalDamage - dmgBefore).toBe(2 * (s.maxHearts ?? 0));
+    expect(after.totalDamage - dmgBefore).toBe(2 * (s.maxHearts ?? 0) * 100);
     if (iceBefore !== undefined) {
       expect(after.board.find(c => (c.frozen ?? 0) > 0)?.frozen).toBe(iceBefore - 1);
     }
@@ -848,7 +848,7 @@ describe('Wave 2 rule verbs & conditions', () => {
 
 describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-08], [GP-13], Relief)', () => {
   const dummyLevel = (extra?: Parameters<typeof testLevel>[0]) =>
-    testLevel({ foes: [{ name: 'Dummy', hp: 500 }], rules: { timer: 120, boardSize: 12, ...extra?.rules }, ...extra });
+    testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }], rules: { timer: 120, boardSize: 12, ...extra?.rules }, ...extra });
 
   it('[GP-03] stacks concurrent per-weapon evolutions ADDITIVELY (+8 flat & +0.20× per active evo, zero global cap)', () => {
     const evoA = getWeaponEvolution('blast-powder:cluster-charge')!;
@@ -869,7 +869,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'flint-spark' });
     const hpBefore = s.foeHp;
     const after = playSet(s);
-    expect(hpBefore - after.foeHp).toBe(6);
+    expect(hpBefore - after.foeHp).toBe(600);
   });
 
   it('[GP-04] GRACE_SAVE cycles 3 cards with 0 base damage, resets chains, spares hearts, and fires defensive graceUsed rules', () => {
@@ -900,11 +900,11 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(saved.purityChain).toBe(0);
     expect(saved.passive.hotStreak).toBe(false);
     expect(saved.matches).toBe(0);
-    expect(hpBefore - saved.foeHp).toBe(8);
+    expect(hpBefore - saved.foeHp).toBe(800);
     expect(saved.shields).toBe(1);
     expect(eventsOf(saved, 'grace')).toHaveLength(1);
     const legacy = runReducer(primed, { type: 'MATCH', cards: picked, graceUsed: true, resolveWeapons: true });
-    expect(hpBefore - legacy.foeHp).toBe(8);
+    expect(hpBefore - legacy.foeHp).toBe(800);
     expect(legacy.stats.graces).toBe(1);
   });
 
@@ -940,7 +940,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(after.stats.graces).toBe(2);
     expect(after.shields).toBe(2);
     expect(after.waveShields).toBe(1);
-    expect(hpBefore - after.foeHp).toBe(SACRIFICE_BASE_DAMAGE + 5);
+    expect(hpBefore - after.foeHp).toBe((SACRIFICE_BASE_DAMAGE + 5) * 100);
     expect(after.board.some(c => c.id === dudId)).toBe(false);
     expect(after.board.some(c => c.id === lockedId)).toBe(false);
     expect(hasAnySet(after.board, after.attributes)).toBe(true);
@@ -968,7 +968,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
 
     // 1st mistake: grudgeRelease nodes stay dormant; setup nodes (panda-0-7 hint, panda-1-2 2¢, panda-0-9 +8 & ×1.3) fire ONCE!
     s = miss(s);
-    expect(hp0 - s.foeHp).toBe(8);
+    expect(hp0 - s.foeHp).toBe(800);
     expect(s.passive.grudge).toBe(1);
     expect(s.stats.hints).toBe(1);
     expect(s.coins).toBe(2);
@@ -989,7 +989,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     const afterSet = playSet(s);
     expect(afterSet.passive.grudge).toBe(0);
     expect(afterSet.mistakeRewardUsedThisSet).toBe(false);
-    expect(hpBeforeSet - afterSet.foeHp).toBeGreaterThanOrEqual(40);
+    expect(hpBeforeSet - afterSet.foeHp).toBeGreaterThanOrEqual(4000);
   });
 
   it('[GP-08] Time Bomb defusal throws bomb at foe with fuse-proximity bonus (+8 / +14 / +24, zero Power)', () => {
@@ -1019,19 +1019,19 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     };
 
     const safe = runBomb(12);
-    expect(safe.dmg).toBe(6 + BOMB_DEFUSE_BASE_DAMAGE);
+    expect(safe.dmg).toBe((6 + BOMB_DEFUSE_BASE_DAMAGE) * 100);
     expect(safe.after.log[safe.after.log.length - 1].set?.flatItems).toContainEqual(
       expect.objectContaining({ label: 'Bomb Throw', amount: BOMB_DEFUSE_BASE_DAMAGE })
     );
 
     const hot = runBomb(6);
-    expect(hot.dmg).toBe(6 + BOMB_DEFUSE_HOT_DAMAGE);
+    expect(hot.dmg).toBe((6 + BOMB_DEFUSE_HOT_DAMAGE) * 100);
     expect(hot.after.log[hot.after.log.length - 1].set?.flatItems).toContainEqual(
       expect.objectContaining({ label: 'Hot Defuse!', amount: BOMB_DEFUSE_HOT_DAMAGE })
     );
 
     const clutch = runBomb(3);
-    expect(clutch.dmg).toBe(6 + BOMB_DEFUSE_CLUTCH_DAMAGE);
+    expect(clutch.dmg).toBe((6 + BOMB_DEFUSE_CLUTCH_DAMAGE) * 100);
     expect(clutch.after.log[clutch.after.log.length - 1].set?.flatItems).toContainEqual(
       expect.objectContaining({ label: 'Clutch Defuse!', amount: BOMB_DEFUSE_CLUTCH_DAMAGE })
     );
@@ -1081,7 +1081,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     const stampedeMult = stampedeNode.modifiers?.conditionalMultiplier?.[0]?.multiplier ?? 1.25;
     const hpBefore = corgi.foeHp;
     corgi = playSet(corgi);
-    expect(hpBefore - corgi.foeHp).toBe(Math.round((6 + stampedeFlat) * stampedeMult));
+    expect(hpBefore - corgi.foeHp).toBe(Math.round((6 + stampedeFlat) * stampedeMult * 100));
   });
 
   it('respects explicit cap on scaled rule damage (coinsDiv5)', () => {
@@ -1091,7 +1091,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
       relic([{ trigger: { on: 'set' }, effects: [{ do: 'damage', amount: 3, per: 'coinsDiv5', cap: 20 }] }])
     );
     sSet = { ...sSet, coins: 250 };
-    expect(damageOf(sSet).dmg).toBe(6 + 20);
+    expect(damageOf(sSet).dmg).toBe((6 + 20) * 100);
   });
 
   it('applies RunReliefOptions cleanly (foeHpScale, extraHearts, timerScale, parryWindupScale, coinMultiplier, starCap)', () => {
@@ -1127,8 +1127,8 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
       startFight({
         save: { selectedFighter: 'Axolotl' },
         level: testLevel({
-          foes: [{ name: 'Boss', hp: 200 }],
-          challenge: { kind: 'bigHit', n: 150 },
+          foes: [{ name: 'Boss', hp: 20_000 }],
+          challenge: { kind: 'bigHit', n: 15_000 },
           rules: { startingHints: 2 },
         }),
         features: ['hearts', 'gear', 'hints'],
@@ -1137,8 +1137,8 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     );
     sHint = runReducer(sHint, { type: 'USE_HINT' });
     expect(sHint.status).toBe('won');
-    expect(sHint.biggestHit).toBe(250);
-    expect(sHint.fightMetrics.maxSingleHit).toBe(250);
+    expect(sHint.biggestHit).toBe(25_000);
+    expect(sHint.fightMetrics.maxSingleHit).toBe(25_000);
     expect(sHint.challengeMet).toBe(true);
 
     // 2. TICK (idle rule), SACRIFICE, GRACE_SAVE, INVALID, and REPLACE fold all sync biggestHit === maxSingleHit >= max(log.damage)
@@ -1146,7 +1146,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
       startFight({
         save: { selectedFighter: 'Axolotl' },
         level: testLevel({
-          foes: [{ name: 'Tank', hp: 5000 }],
+          foes: [{ name: 'Tank', hp: 500_000 }],
           rules: { hearts: 5, startingGraces: 2, startingHints: 2 },
         }),
         features: ['hearts', 'gear', 'hints', 'graces'],
@@ -1157,21 +1157,21 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
         { trigger: { on: 'graceUsed' }, effects: [{ do: 'damage', amount: 85 }] },
       ])
     );
-    // TICK idle hit -> 45
+    // TICK idle hit -> 45 × 100 (3D) = 4500
     sOps = runReducer(sOps, { type: 'TICK', ms: 1500 });
-    expect(sOps.biggestHit).toBe(45);
-    expect(sOps.fightMetrics.maxSingleHit).toBe(45);
+    expect(sOps.biggestHit).toBe(4500);
+    expect(sOps.fightMetrics.maxSingleHit).toBe(4500);
 
-    // INVALID hit -> 60
+    // INVALID hit -> 60 × 100 (3D) = 6000
     sOps = miss(sOps);
-    expect(sOps.biggestHit).toBe(60);
-    expect(sOps.fightMetrics.maxSingleHit).toBe(60);
+    expect(sOps.biggestHit).toBe(6000);
+    expect(sOps.fightMetrics.maxSingleHit).toBe(6000);
 
-    // GRACE_SAVE hit -> 85
+    // GRACE_SAVE hit -> 85 × 100 (3D) = 8500
     const gSet = findSet(sOps)!;
     sOps = runReducer(sOps, { type: 'GRACE_SAVE', cards: gSet });
-    expect(sOps.biggestHit).toBe(85);
-    expect(sOps.fightMetrics.maxSingleHit).toBe(85);
+    expect(sOps.biggestHit).toBe(8500);
+    expect(sOps.fightMetrics.maxSingleHit).toBe(8500);
     if (sOps.replacing.length > 0) {
       sOps = runReducer(sOps, { type: 'REPLACE', ids: [...sOps.replacing] });
     }

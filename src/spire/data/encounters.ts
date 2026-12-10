@@ -13,6 +13,7 @@
 import type { CharacterName, Color, Shape } from '@/types';
 import type { BiomeId, LevelHazards, ParryRequirement, ParrySpec } from '@/adventure/types';
 import { getBiome } from '@/adventure/data/biomes';
+import { buildSpireDimensionProfile, canReach4D } from '@/adventure/data/dimensions';
 import { getLevel } from '@/adventure/data/levels';
 import { PARRY_RULES, resolveParrySpec } from '@/adventure/data/parry';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
@@ -277,18 +278,19 @@ export interface SpireActCurve {
  * Externalized as a single tunable table (Sakurai Ep. #162) shared verbatim by
  * encounter generation and `posthogBreakdown.ts` analytics.
  *
- * Calibrated empirically via headless simulation for meatier ~15–20 match (~90–120s) battles
- * so players have rich time to trigger Evolutions, synergies, and scaling tracks before KO:
- *  - Act 1 (Standard Summit): F1 (`420`) → R6 (`2,350`) → Final Boss (`8,800`)
- *  - Endless Act 2 & Act 3 continue scaling smoothly past Victory.
+ * Calibrated empirically via headless simulation under unified ×10/dim scaling (1D=×1,
+ * 2D=×10, 3D=×100, 4D=×1,000) for meatier ~13–19 match battles where Evolutions,
+ * dimension ladders, and scaling tracks shine:
+ *  - Act 1 (Standard Summit): F1 (`18,000`, 1D→2D→3D) → R6 (`850,000`, 2D→3D→4D) → Final Boss (`4,000,000`, 3D→4D)
+ *  - Endless Act 2 & Act 3 scale smoothly into 3D→4D builds past Victory.
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
-  1: { start: 420, end: 2350, eliteMult: 1.22, boss: 8800, timer: 185, skirmishTimer: 165 },
-  2: { start: 14000, end: 96000, eliteMult: 1.32, boss: 280000, timer: 175, skirmishTimer: 160 },
-  3: { start: 320000, end: 2200000, eliteMult: 1.4, boss: 6500000, timer: 170, skirmishTimer: 155 },
+  1: { start: 18000, end: 850000, eliteMult: 1.25, boss: 4000000, timer: 185, skirmishTimer: 165 },
+  2: { start: 5500000, end: 36000000, eliteMult: 1.3, boss: 95000000, timer: 175, skirmishTimer: 160 },
+  3: { start: 120000000, end: 700000000, eliteMult: 1.35, boss: 1800000000, timer: 170, skirmishTimer: 155 },
 };
 
-export const SUMMIT_ENDLESS_ACT_SCALE = 10.0;
+export const SUMMIT_ENDLESS_ACT_SCALE = 5.0;
 
 /**
  * Maximum safe 1P Endless curve base HP so even Ascension 20 × 8P Co-Op Boss HP
@@ -296,8 +298,8 @@ export const SUMMIT_ENDLESS_ACT_SCALE = 10.0;
  * while preserving strict `Boss > Elite > Row6Skirmish > Row0Skirmish` ordering.
  */
 export const MAX_SAFE_ENDLESS_HP = 1_000_000_000_000_000;
-const MAX_SAFE_ENDLESS_BASE = 20_000_000_000_000;
-const DEEP_ENDLESS_ACT_GROWTH = 2.05;
+const MAX_SAFE_ENDLESS_BASE = 25_000_000_000_000;
+const DEEP_ENDLESS_ACT_GROWTH = 1.5;
 
 export const spireActCurve = (act: number): SpireActCurve => {
   const safeAct = Math.max(1, Math.floor(Number.isFinite(act) ? act : 1));
@@ -310,9 +312,9 @@ export const spireActCurve = (act: number): SpireActCurve => {
     return {
       start: Math.round(SUMMIT_HP_CURVE[3].end * 1.15 * scale),
       end: Math.round(SUMMIT_HP_CURVE[3].boss * 1.15 * scale),
-      eliteMult: 1.48,
-      // Row 6 Elite = end * eliteMult (1.15 * 1.48 = 1.702x), so Boss sits cleanly
-      // above Row 6 Elite (~1.32x) while staying below Act+1 Floor 1.
+      eliteMult: 1.45,
+      // Row 6 Elite = end * eliteMult (1.15 * 1.45 = 1.6675x), so Boss sits cleanly
+      // above Row 6 Elite (~1.35x) while staying below Act+1 Floor 1.
       boss: Math.round(SUMMIT_HP_CURVE[3].boss * 2.25 * scale),
       timer: Math.max(135, 160 - endlessStep * 4),
       skirmishTimer: Math.max(125, 148 - endlessStep * 4),
@@ -323,14 +325,14 @@ export const spireActCurve = (act: number): SpireActCurve => {
   // overflowing `Number.MAX_SAFE_INTEGER` or `COOP_MAX_BOSS_HP` even at Asc 20 × 8P.
   const act4Boss = Math.round(SUMMIT_HP_CURVE[3].boss * 2.25 * SUMMIT_ENDLESS_ACT_SCALE);
   const deepStep = safeAct - 5;
-  const rawBase = act4Boss * 1.12 * Math.pow(DEEP_ENDLESS_ACT_GROWTH, deepStep);
+  const rawBase = act4Boss * 1.08 * Math.pow(DEEP_ENDLESS_ACT_GROWTH, deepStep);
   const base = Number.isFinite(rawBase) ? Math.min(MAX_SAFE_ENDLESS_BASE, rawBase) : MAX_SAFE_ENDLESS_BASE;
   return {
     start: Math.round(base),
-    end: Math.round(base * 1.35),
-    eliteMult: 1.25,
-    // Row 6 Elite = end * eliteMult = 1.6875 * base < 1.92 * base = Boss < 2.15 * base = Act+1 Start
-    boss: Math.round(base * 1.92),
+    end: Math.round(base * 1.18),
+    eliteMult: 1.15,
+    // Row 6 Elite = end * eliteMult = 1.357 * base < 1.45 * base = Boss < 1.50 * base = Act+1 Start
+    boss: Math.round(base * 1.45),
     timer: Math.max(135, 160 - endlessStep * 4),
     skirmishTimer: Math.max(125, 148 - endlessStep * 4),
   };
@@ -477,7 +479,16 @@ export const generateSpireEncounter = (o: {
     hazards = { timeBombs: { every: 11, seconds: 16 } };
   }
 
-  const shadingSurge = act >= 3 || (act === 2 && kind === 'boss');
+  const dimensions = buildSpireDimensionProfile({
+    act,
+    row,
+    kind,
+    sourceLevelId: pickedLevelId,
+    encounterId: id,
+  });
+
+  const shadingSurge = Boolean(dimensions.surge) || act >= 3 || (act === 2 && kind === 'boss');
+  const boardSize = canReach4D(dimensions, shadingSurge) || act >= 2 || row >= 5 || kind !== 'skirmish' ? 15 : 12;
 
   const rawCoinReward =
     kind === 'boss'
@@ -494,16 +505,18 @@ export const generateSpireEncounter = (o: {
   ) as 1 | 2 | 3 | 4 | 5;
 
   const foeName = srcFoe.enemy ?? srcFoe.name ?? srcLevel.name;
+  const { dimensions: _srcFoeDim, ...cleanSrcFoe } = srcFoe;
 
   return {
     id,
     name: foeName,
     kind,
     biome: theme.biome,
-    foes: [{ ...srcFoe, hp: baseHp, parry }],
+    foes: [{ ...cleanSrcFoe, hp: baseHp, parry }],
     timer,
-    boardSize: act >= 2 || row >= 5 || kind !== 'skirmish' ? 15 : 12,
+    boardSize,
     shadingSurge,
+    dimensions,
     ...(hazards ? { hazards } : {}),
     coinReward,
     difficulty,

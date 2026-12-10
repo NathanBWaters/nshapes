@@ -52,6 +52,12 @@ import {
   isSelectable,
 } from './sets';
 import { buildDeck, deckCopies, mergeRefillBias, MIN_BOARD, sculptRefillCards, variedDeal } from './dealer';
+import {
+  activeLocksOf,
+  adaptParryRequirement,
+  defaultLockedValue,
+  dimensionMultiplier,
+} from './dimensions';
 import { ensureTutorialPatternOnBoard, tutorialHpFloor } from './openingTutorial';
 import { growthModifiers } from '../data/weaponGrowth';
 import {
@@ -516,6 +522,7 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   hazardRefills: { ...s.hazardRefills },
   colorSets: { ...s.colorSets },
   parry: s.parry ? { ...s.parry } : null,
+  ...(s.dimension ? { dimension: { ...s.dimension, unlockedTraits: [...s.dimension.unlockedTraits] } } : {}),
   roundStats: {
     ...s.roundStats,
     matchTimes: [...s.roundStats.matchTimes],
@@ -1297,14 +1304,15 @@ const takeFromDeck = (d: Draft, positions: readonly number[] = [0]): Card[] => {
   const uniquePositions = [...new Set(positions)];
   const needed = Math.max(positions.length, uniquePositions.length, ...uniquePositions.map(p => p + 1));
   if (d.deck.length < needed) {
+    const locks = activeLocksOf(d);
     const inPlay = new Set([...d.board.map(c => c.id), ...d.deck.map(c => c.id)]);
     const fresh = d._rng
-      .shuffle(buildDeck(d.level, d.attributes))
+      .shuffle(buildDeck(d.level, d.attributes, locks))
       .map(toDeckCard)
       .filter(c => !inPlay.has(c.id));
     d.deck = [...d.deck, ...fresh];
     if (d.deck.length < needed) {
-      const extra = d._rng.shuffle(buildDeck(d.level, d.attributes)).map((c, idx) => toDeckCard({ ...c, id: `${c.id}-x${d.eventSeq}-${idx}` }));
+      const extra = d._rng.shuffle(buildDeck(d.level, d.attributes, locks)).map((c, idx) => toDeckCard({ ...c, id: `${c.id}-x${d.eventSeq}-${idx}` }));
       d.deck = [...d.deck, ...extra];
     }
   }
@@ -1331,28 +1339,33 @@ export const drawCard = (d: Draft, opts?: DrawOptions): Card => dress(d, takeFro
 /** A deck card as it lands on the board: what the level, the fight and the foe do to it on the way. */
 const dress = (d: Draft, base: Card, opts?: DrawOptions): Card => {
   let card = freshCard(base);
+  const locks = activeLocksOf(d);
   const overrideShading = d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs;
   const stormAdded = d.passive.stormAddedAttrs ?? [];
-  if (stormAdded.includes('number')) {
-    card.number = d._rng.pick(ATTRIBUTE_VALUES.number);
-  }
-  if (d.surge || overrideShading || stormAdded.includes('shading')) {
-    card.shading =
-      d.surge?.active || overrideShading || stormAdded.includes('shading')
-        ? d._rng.pick(ATTRIBUTE_VALUES.shading)
-        : ATTRIBUTE_VALUES.shading[0];
-  } else if (!d.attributes.includes('shading') && !d.level.rules.attributes.includes('shading')) {
-    card.shading = ATTRIBUTE_VALUES.shading[0];
+  const activeSurgeTrait = d.surge?.active ? (d.surge.surgeTrait ?? 'shading') : null;
+
+  for (const attr of ['shape', 'color', 'number', 'shading'] as const) {
+    const dynamicTemp =
+      stormAdded.includes(attr) ||
+      activeSurgeTrait === attr ||
+      (attr === 'shading' && overrideShading);
+    if (dynamicTemp) {
+      card = withAttribute(card, attr, d._rng.pick(ATTRIBUTE_VALUES[attr] as readonly (string | number)[]));
+    } else if (!d.attributes.includes(attr)) {
+      card = withAttribute(card, attr, defaultLockedValue(attr, locks));
+    }
   }
   if (stormAdded.includes('background') || (d.attributes.includes('background') && !card.background)) {
     card.background = d._rng.pick(ATTRIBUTE_VALUES.background);
+  } else if (!d.attributes.includes('background') && card.background && card.background !== 'white') {
+    card.background = 'white';
   }
   if (d.simplified) {
     card = withAttribute(card, d.simplified.attribute, d.simplified.value);
     if (d.simplified.also) card = withAttribute(card, d.simplified.also.attribute, d.simplified.also.value);
   }
-  // Storm Jellyfish: gentle Bolt draw bias while Calm so All-Bolt Sets appear reliably across all board sizes
-  if (hasPassive(d, 'voltaic_storm') && d.passive.stormTier === 0 && card.shape !== 'squiggle') {
+  // Storm Jellyfish: gentle Bolt draw bias while Calm (only when shape is an active trait)
+  if (hasPassive(d, 'voltaic_storm') && d.passive.stormTier === 0 && d.attributes.includes('shape') && card.shape !== 'squiggle') {
     const boltPct = Math.max(0, tuning(d, 'storm.boltBiasPct'));
     if (boltPct > 0 && d._rng.next() * 100 < boltPct) {
       card = { ...card, shape: 'squiggle' };
@@ -1788,9 +1801,10 @@ const ensureParryCounterOnRefill = (
   opts?: DrawOptions
 ): void => {
   const parry = d.parry;
-  if (!parry || parry.phase !== 'windup' || parry.spec.counter.kind === 'any') return;
-  const req = parry.spec.counter;
+  if (!parry || parry.phase !== 'windup') return;
   const attrs = d.attributes;
+  const req = adaptParryRequirement(parry.spec.counter, attrs, activeLocksOf(d));
+  if (req.kind === 'any') return;
   if (candidateHasCounterSet(candidate, attrs, req)) return;
 
   const validSlots = slots.filter(i => i >= 0 && i < candidate.length);
@@ -2018,8 +2032,16 @@ export const touchable = (d: Draft, i: number): boolean => {
 
 export const foeMultiplier = (d: Draft) => d.foe.getStatModifiers().pointsMultiplier || 1;
 
-export const dealDamage = (d: Draft, amount: number): number => {
-  const dmg = Math.max(0, Math.round(amount));
+export interface DealDamageOptions {
+  /** Bypass unified ×10/dim scaling (only for explicitly raw damage). */
+  raw?: boolean;
+  /** Caller already applied `dimensionMultiplier(d)` (e.g. primary Set hit in `applyMatch`). */
+  alreadyDimensionScaled?: boolean;
+}
+
+export const dealDamage = (d: Draft, amount: number, opts?: DealDamageOptions): number => {
+  const dimScale = opts?.raw || opts?.alreadyDimensionScaled ? 1 : dimensionMultiplier(d);
+  const dmg = Math.max(0, Math.round(amount * dimScale));
   if (d.level.rules.sandbox) {
     d.totalDamage += dmg;
     return dmg;

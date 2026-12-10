@@ -59,12 +59,12 @@ import {
 import {
   FighterPassivesList,
   HazardNotices,
-  ShadingSurgeNotice,
   SkillNodeRow,
   WeaponChip,
 } from '@/adventure/components/SharedCards';
+import { DimensionLadderCard, type WaveDimensionSummary } from '@/adventure/components/DimensionLadderCard';
 import { PopIn, Skulls } from '@/adventure/components/ui';
-import type { BiomeId, ParrySpec } from '@/adventure/types';
+import type { BiomeId, DimensionProfile, ParrySpec } from '@/adventure/types';
 import { SpotlightTarget } from '@/spotlight';
 import { useAutoSpotlight } from '../hooks/useAutoSpotlight';
 import {
@@ -167,15 +167,24 @@ const formatParryCounterAction = (label: string): string => {
     : `Make ${article} ${trimmed} match`;
 };
 
-/** Spacious Summit Briefing top metadata strip + right-aligned stitched swallowtail `3 traits` tag (Ref 09). */
+/** Spacious Summit Briefing top metadata strip + right-aligned stitched swallowtail dimension/traits tag (Ref 09). */
 const SummitMetaRibbon: React.FC<{
   timerText: string;
   heartsText: string;
+  dimensions?: DimensionProfile | null;
   narrow?: boolean;
-}> = ({ timerText, heartsText, narrow = false }) => (
+}> = ({ timerText, heartsText, dimensions, narrow = false }) => {
+  const startDim = dimensions?.start?.length ?? SUMMIT_ATTRIBUTES.length;
+  const peakDim = dimensions ? Math.min(5, startDim + dimensions.steps.length) : SUMMIT_ATTRIBUTES.length;
+  const tagText = dimensions
+    ? peakDim > startDim
+      ? `${startDim}D → ${peakDim}D`
+      : `${startDim}D board`
+    : `${SUMMIT_ATTRIBUTES.length} traits`;
+  return (
   <View
     style={[st.metaStripWrap, narrow && st.metaStripWrapNarrow]}
-    accessibilityLabel={`${timerText}, ${heartsText}, ${formatBattleAttributes(SUMMIT_ATTRIBUTES)}`}
+    accessibilityLabel={`${timerText}, ${heartsText}, ${dimensions ? tagText : formatBattleAttributes(SUMMIT_ATTRIBUTES)}`}
   >
     <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={8} />
     <View style={[st.metaLeftGroup, narrow && st.metaLeftGroupNarrow]}>
@@ -215,12 +224,13 @@ const SummitMetaRibbon: React.FC<{
         <View pointerEvents="none" style={st.traitsRibbonStitch} />
         <CraftIcon name="shapes-trio" size={narrow ? 13 : 16} />
         <Text style={[st.traitsRibbonText, narrow && st.traitsRibbonTextNarrow]} numberOfLines={1}>
-          {`${SUMMIT_ATTRIBUTES.length} traits`}
+          {tagText}
         </Text>
       </View>
     </View>
   </View>
-);
+  );
+};
 
 /** Sculpted layered golden-cream cardstock Parry Showcase Card with directional `→ COUNTER: ... ←` pill (`t4_out_03.jpg`). */
 const SummitParryCard: React.FC<{
@@ -527,6 +537,16 @@ const SpireEncounterPreview: React.FC<Props> = ({
   const isFirstSpecificCounter =
     encounter.parry.counter.kind !== 'any' && !run.seenSpecificCounter;
   const challenges = encounter.challenges ?? [];
+  const encounterDimensions = encounter.dimensions ?? encounter.foes[0]?.dimensions ?? null;
+  const hasMultiWaveDim = encounter.foes.length > 1 && encounter.foes.some(f => Boolean(f.dimensions));
+  const waveDimensionSummaries: WaveDimensionSummary[] | undefined = hasMultiWaveDim
+    ? encounter.foes
+        .map(f => {
+          const p = f.dimensions ?? encounter.dimensions;
+          return p ? { foeName: foeDisplay(f).name, profile: p } : null;
+        })
+        .filter((x): x is WaveDimensionSummary => Boolean(x))
+    : undefined;
 
   const summarySlots = useMemo<LoadoutSummarySlot[]>(
     () =>
@@ -791,6 +811,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                   <SummitMetaRibbon
                     timerText={formatRemainingTime(loadout.timer ?? encounter.timer)}
                     heartsText={`${run.hearts}/${run.maxHearts} carry over`}
+                    dimensions={encounterDimensions}
                     narrow={isNarrow}
                   />
 
@@ -808,7 +829,14 @@ const SpireEncounterPreview: React.FC<Props> = ({
                   {encounter.hazards && (
                     <HazardNotices hazards={encounter.hazards} testID="spire-preview-hazards" />
                   )}
-                  {encounter.shadingSurge && <ShadingSurgeNotice />}
+                  {(encounterDimensions || encounter.shadingSurge) && (
+                    <DimensionLadderCard
+                      profile={encounterDimensions}
+                      waveProfiles={waveDimensionSummaries}
+                      hasShadingSurge={encounter.shadingSurge}
+                      testID="spire-preview-dimensions"
+                    />
+                  )}
 
                   {/* Victory Spoils — Warm Cream Ribbon + Textured Kraft Tray & Spoil Pills */}
                   <View style={st.spoilsSection}>

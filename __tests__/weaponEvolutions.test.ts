@@ -128,7 +128,7 @@ const startEvoFight = (
       equippedEvolutions,
     },
     level: testLevel({
-      foes: opts?.foeParry ?? [{ name: 'Evo Dummy', hp: 5000 }],
+      foes: opts?.foeParry ?? [{ name: 'Evo Dummy', hp: 500_000 }],
       rules: { timer: 300, boardSize: 12, hearts: 5, startingHints: 4, startingGraces: 3, ...opts?.rules },
     }),
     features: opts?.features ?? ['hearts', 'gear', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'evolutions'],
@@ -285,12 +285,12 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
     expect(s.evolutionsTriggered).toBe(1);
     expect(s.forgedEvolutions).toContain(evoA.id);
 
-    // 1 active evo (with blankEvolutionRules): pure 6 base × 1.00 = 6 (zero stat-stick padding)
+    // 1 active evo (with blankEvolutionRules): pure 6 base × 100 (3D) = 600 (zero stat-stick padding)
     const hp1 = s.foeHp;
     const set1 = findSet(s)!;
     s = runReducer(s, { type: 'MATCH', cards: set1, rewards: plainRewards(set1) });
     s = runReducer(s, { type: 'REPLACE', ids: set1.map(c => c.id) });
-    expect(hp1 - s.foeHp).toBe(6);
+    expect(hp1 - s.foeHp).toBe(6 * 100);
 
     // Ignite 2nd evo simultaneously -> still zero global chassis padding
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'flint-spark' });
@@ -300,7 +300,7 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
     const set2 = findSet(s)!;
     s = runReducer(s, { type: 'MATCH', cards: set2, rewards: plainRewards(set2) });
     s = runReducer(s, { type: 'REPLACE', ids: set2.map(c => c.id) });
-    expect(hp2 - s.foeHp).toBe(6);
+    expect(hp2 - s.foeHp).toBe(6 * 100);
 
     // Permanent evolutions stay active indefinitely past durationMs (zero 20s timeout drop-off)
     const remA = trackerOf(s, 'blast-powder').activeRemainingMs;
@@ -831,7 +831,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
         foeParry: [
           {
             name: 'Parry Dummy',
-            hp: 5000,
+            hp: 500_000,
             parry: {
               attackName: 'Slash',
               icon: 'lorc/sword-clash',
@@ -848,7 +848,10 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     for (let k = 0; k < evo.condition.target && trackerOf(s, evo.weaponId).phase !== 'active'; k++) {
       // Tick into the golden perfect window
       s = tick(s, 6000, 500);
-      while (s.parry && s.parry.phase !== 'windup') s = tick(s, 500, 500);
+      let guard = 0;
+      while (s.status === 'playing' && s.parry && s.parry.phase !== 'windup' && guard++ < 60) {
+        s = tick(s, 500, 500);
+      }
       s = playSet(s);
     }
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
@@ -1015,7 +1018,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     let sRewind = startEvoFight(['temporal-rift'], { 'temporal-rift': 'temporal-rift:rewind-ward' }, {
       foeParry: [{
         name: 'Parry Dummy',
-        hp: 5000,
+        hp: 500_000,
         parry: {
           attackName: 'Slash',
           icon: 'lorc/sword-clash',
@@ -1028,7 +1031,10 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
       }],
     });
     for (let k = 0; k < 3 && trackerOf(sRewind, 'temporal-rift').phase !== 'active'; k++) {
-      while (sRewind.parry && sRewind.parry.phase !== 'windup') sRewind = tick(sRewind, 500, 500);
+      let guard = 0;
+      while (sRewind.status === 'playing' && sRewind.parry && sRewind.parry.phase !== 'windup' && guard++ < 60) {
+        sRewind = tick(sRewind, 500, 500);
+      }
       sRewind = playSet(sRewind);
     }
     expect(trackerOf(sRewind, 'temporal-rift').phase).toBe('active');

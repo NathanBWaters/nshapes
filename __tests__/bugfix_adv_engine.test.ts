@@ -116,7 +116,7 @@ describe('BUG-ENG-02: fightScaling.snowballStepBonus is not double-counted', () 
     let s = withWeapons(
       startFight({
         save: { selectedFighter: 'Axolotl' },
-        level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+        level: testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
         features: ['hearts', 'gear'],
       }),
       relic([], { snowballStep: 2, snowballMax: 10 }, 'snowball')
@@ -130,9 +130,9 @@ describe('BUG-ENG-02: fightScaling.snowballStepBonus is not double-counted', () 
 
     const hpBefore = s.foeHp;
     const after = playSet(s);
-    // Base cards (6) + Snowball (4 stacks * (2 base + 3 scaling) = 20) = 26
+    // (Base cards (6) + Snowball (4 stacks * (2 base + 3 scaling) = 20)) × 100 (3D) = 2600
     // Before fix: snowballStepBonus was added in BOTH run.ts (+12) and gear.ts (+20 total -> +12 extra) = 38!
-    expect(hpBefore - after.foeHp).toBe(26);
+    expect(hpBefore - after.foeHp).toBe(2600);
   });
 });
 
@@ -140,7 +140,7 @@ describe('BUG-ENG-03: Adventure Echo Stone roll uses damped-entropy pity bag (pr
   it('advances procAccum.echo on misses and guarantees an Echo within max dry streak', () => {
     const echoWeapon = getArmoryWeapon('echo-stone')!;
     let s = createRun(
-      testLevel({ foes: [{ name: 'Dummy', hp: 5000 }] }),
+      testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
       testSave({
         selectedFighter: 'Axolotl',
         armory: ['echo-stone'],
@@ -230,7 +230,7 @@ describe('BUG-ENG-05: trait_cycle and inSingleSet permanent evolutions can Ascen
   it('allows Parry Refraction (trait_cycle) to Ascend from Tier 1 -> Tier 2 -> Tier 3', () => {
     const evo = getWeaponEvolution('rainbow-charm:chroma-cascade')!;
     let s = createRun(
-      testLevel({ foes: [{ name: 'Dummy', hp: 5000 }] }),
+      testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
       testSave({
         selectedFighter: 'Axolotl',
         armory: ['rainbow-charm'],
@@ -343,7 +343,7 @@ describe('BUG-ENG-07: Matching 2+ Greedy Chests in one Set pays out EVERY chest'
     let s = withWeapons(
       startFight({
         save: { selectedFighter: 'Axolotl' },
-        level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+        level: testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
         features: ['hearts', 'gear', 'coins'],
       }),
       relic([], { chestStart: 10, chestGrowth: 5 }, 'greedy-chest')
@@ -364,9 +364,9 @@ describe('BUG-ENG-07: Matching 2+ Greedy Chests in one Set pays out EVERY chest'
     const hpBefore = s.foeHp;
     const coinsBefore = s.coins;
     const after = playSet(s, set);
-    // Base (6) + Chest 1 (15) + Chest 2 (20) = 41
+    // (Base (6) + Chest 1 (15) + Chest 2 (20)) × 100 (3D) = 4100
     // Before fix: only the first chest (15) paid out -> 21!
-    expect(hpBefore - after.foeHp).toBe(41);
+    expect(hpBefore - after.foeHp).toBe(4100);
     // Coins: 3 base card money + chest 1 (2 + 1 grown = 3) + chest 2 (2 + 2 grown = 4) = 10
     expect(after.coins - coinsBefore).toBe(10);
   });
@@ -618,7 +618,7 @@ describe('BUG-ENG-13: MATCH with graceUsed=true is rejected when 0 graces and no
 describe('BUG-ENG-14: Scaling passive notifications fire for direct Piñata match, Fire burn Piñata, Board Wipe, and linked collateral', () => {
   it('notifies raccoon_black_market_syndicate when breaking a Piñata via direct Match', () => {
     let s = createRun(
-      testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+      testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
       testSave({ selectedFighter: 'Bandit Raccoon' }),
       {
         seed: 5,
@@ -638,7 +638,7 @@ describe('BUG-ENG-14: Scaling passive notifications fire for direct Piñata matc
 
   it('notifies tabby_demolition_fervor when direct linked collateral cards are destroyed by a Set', () => {
     let s = createRun(
-      testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+      testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
       testSave({ selectedFighter: 'Orange Tabby' }),
       {
         seed: 5,
@@ -669,7 +669,7 @@ describe('BUG-ENG-15: runWeaponEffect does not emit fake weapon triggers or burn
     const s = withWeapons(
       startFight({
         save: { selectedFighter: 'Axolotl' },
-        level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+        level: testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
         features: ['hearts', 'gear'],
       }),
       relic(
@@ -684,8 +684,8 @@ describe('BUG-ENG-15: runWeaponEffect does not emit fake weapon triggers or burn
     );
     const hpBefore = s.foeHp;
     const after = playSet(s);
-    // Only base Set damage (6) should be dealt; neither weapon(heal) nor weapon(fire) listener may fire!
-    expect(hpBefore - after.foeHp).toBe(6);
+    // Only base Set damage (6 × 100 on 3D = 600) should be dealt; neither weapon(heal) nor weapon(fire) listener may fire!
+    expect(hpBefore - after.foeHp).toBe(600);
   });
 });
 
@@ -694,7 +694,7 @@ describe('BUG-ENG-16: damage effect honors evoCounterKey and thenEffects propaga
     let s = withWeapons(
       startFight({
         save: { selectedFighter: 'Axolotl' },
-        level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+        level: testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
         features: ['hearts', 'gear'],
       }),
       relic([
@@ -708,15 +708,15 @@ describe('BUG-ENG-16: damage effect honors evoCounterKey and thenEffects propaga
     s = { ...s, evoCounters: { supernova123: 4 } };
     const hpBefore = s.foeHp;
     const after = playSet(s);
-    // 6 base + (5 * 4 = 20) = 26
-    expect(hpBefore - after.foeHp).toBe(26);
+    // (6 base + (5 * 4 = 20)) × 100 (3D) = 2600
+    expect(hpBefore - after.foeHp).toBe(2600);
   });
 
   it('stamps folded damage from thenEffects onto the parent rule callout event', () => {
     let s = withWeapons(
       startFight({
         save: { selectedFighter: 'Axolotl' },
-        level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+        level: testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }] }),
         features: ['hearts', 'gear'],
       }),
       relic([

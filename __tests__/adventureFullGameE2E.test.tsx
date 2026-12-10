@@ -333,8 +333,12 @@ const TRAIT_LABEL_TOKEN: Record<AttributeName, string> = {
   background: 'card colors',
 };
 
-/** Read live active attributes from HUD (`run-trait-checks` + `Shading ON` / Surge indicators), like a real player. */
+/** Read live active attributes from HUD (`dimension-hud` pills, falling back to `run-trait-checks` on 1-1 tutorial), like a real player. */
 function readLiveAttributes(screen: Screen, fallback: AttributeName[]): AttributeName[] {
+  const dimTraits = ALL_TRAITS.filter(a => Boolean(screen.queryByTestId(`dimension-trait-${a}`)));
+  if (dimTraits.length > 0) {
+    return dimTraits;
+  }
   let active: AttributeName[] = [...fallback];
   const strip = screen.queryByTestId('run-trait-checks');
   if (strip) {

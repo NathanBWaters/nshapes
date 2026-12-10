@@ -771,8 +771,8 @@ describe('5. Crafty Platypus (three_shell_finale — Shell Game)', () => {
     expect(echoRun.fightMetrics.echoes).toBe(1);
     expect(eventsOf(echoRun, 'shell_match')).toHaveLength(0);
     expect(echoRun.passive.platypusBlindChain).toBe(0);
-    // Manual Set (6) + neutral Echo Set (6) = 12 (zero 1.30× Shell Game mult on Echo!)
-    expect(hpBeforeEcho - echoRun.foeHp).toBe(12);
+    // Manual Set (600) + neutral Echo Set (600) = 1200 on 3D (zero 1.30× Shell Game mult on Echo!)
+    expect(hpBeforeEcho - echoRun.foeHp).toBe(1200);
   });
 });
 
@@ -786,23 +786,23 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
       level: testLevel({
         foes:
           waves === 1
-            ? [{ name: 'Dummy', hp: 999 }]
+            ? [{ name: 'Dummy', hp: 999_000 }]
             : [
                 { name: 'Wave 1', hp: 5 },
-                { name: 'Wave 2', hp: 999 },
+                { name: 'Wave 2', hp: 999_000 },
               ],
         rules: { attributes: ['shape', 'color', 'number'], timer: 90, hearts: 5 },
       }),
       features: ['hearts', 'gear', 'hints'],
     });
 
-  it('triggers +1 trait & 10s timer on All-Bolt, ignores hinted Sets for satisfaction, deals −1♥ backlash on failure, and escalates to +2 traits & +10s on 2nd All-Bolt', () => {
-    const t1Flat = T['storm.tier1Flat'];
-    const t1Mult = T['storm.tier1Mult'];
-    const t2Flat = T['storm.tier2Flat'];
-    const t2Mult = T['storm.tier2Mult'];
+  it('triggers +1D & 7s timer on All-Bolt, ignores hinted Sets for satisfaction, deals −1♥ backlash on failure, and escalates to +2D & +7s on 2nd All-Bolt', () => {
     const calmMult = T['storm.calmMult'];
-    expect(T['storm.durationMs']).toBe(10000);
+    expect(T['storm.durationMs']).toBe(7000);
+    expect(T['storm.tier1Flat']).toBe(0);
+    expect(T['storm.tier1Mult']).toBe(1);
+    expect(T['storm.tier2Flat']).toBe(0);
+    expect(T['storm.tier2Mult']).toBe(1);
 
     let s: RunState = clearEvents({ ...startJelly(), board: makeStructuredBoard() });
 
@@ -813,41 +813,36 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
       lastSetEntry(s)!.set?.multItems?.some(m => m.label === 'Calm Damper' && Math.abs(m.amount - calmMult) < 0.001)
     ).toBe(true);
 
-    // All-Bolt Set (slots 9, 10, 11: shape='squiggle') flips ON Storm Tier 1 (+1 trait, 10s timer)
+    // All-Bolt Set (slots 9, 10, 11: shape='squiggle') flips ON Storm Tier 1 (+1D trait, 7s timer)
     s = clearEvents({ ...s, board: makeStructuredBoard() });
     s = matchAndReplace(s, [s.board[9], s.board[10], s.board[11]]);
     expect(s.passive.stormTier).toBe(1);
-    expect(s.passive.stormMsLeft).toBe(10000);
+    expect(s.passive.stormMsLeft).toBe(7000);
     expect(s.passive.stormSatisfied).toBe(false);
     expect(s.attributes).toHaveLength(4);
     expect(s.passive.stormAddedAttrs).toHaveLength(1);
     expect(hasAnySet(s.board, s.attributes)).toBe(true);
     expect(eventsOf(s, 'storm_start')).toHaveLength(1);
 
-    // Branch A: Hinted Set during Tier 1 does NOT satisfy the Storm → expiring after 10s loses 1♥!
+    // Branch A: Hinted Set during Tier 1 does NOT satisfy the Storm → expiring after 7s loses 1♥!
+    // Tier 1 delivers its pure 4D ×1,000 jump (×10 over 3D ×100) via the dimension multiplier without flat/mult double-dip.
     let hintedBranch = clearEvents(s);
     const t1Set = allSets(hintedBranch.board, hintedBranch.attributes)[0];
     expect(t1Set).toBeDefined();
     hintedBranch = matchAndReplace(hintedBranch, t1Set, { hinted: true });
     expect(hintedBranch.passive.stormSatisfied).toBe(false);
-    expect(
-      lastSetEntry(hintedBranch)!.set?.flatItems?.some(f => f.label === 'Voltaic Storm I' && f.amount === t1Flat)
-    ).toBe(true);
-    expect(
-      lastSetEntry(hintedBranch)!.set?.multItems?.some(
-        m => m.label === 'Voltaic Storm I' && Math.abs(m.amount - t1Mult) < 0.001
-      )
-    ).toBe(true);
+    expect(lastSetEntry(hintedBranch)!.set?.dimensionMultiplier).toBe(1000);
+    expect(lastSetEntry(hintedBranch)!.set?.effectiveDimensions).toBe(4);
 
     const heartsBeforeBacklash = hintedBranch.hearts!;
-    hintedBranch = tick(hintedBranch, 10250);
+    hintedBranch = tick(hintedBranch, 7250);
     expect(hintedBranch.hearts).toBe(heartsBeforeBacklash - 1);
     expect(eventsOf(hintedBranch, 'storm_backlash')).toHaveLength(1);
     expect(hintedBranch.passive.stormTier).toBe(0);
     expect(hintedBranch.attributes).toEqual(['shape', 'color', 'number']);
 
-    // Branch B: 2nd All-Bolt Set during Tier 1 escalates to Tier 2 (+2 total extra traits & extends timer +10s!)
-    let escalateBranch = clearEvents(tick(s, 2000)); // 8000ms left
+    // Branch B: 2nd All-Bolt Set during Tier 1 escalates to Tier 2 (+2 total extra traits & extends timer +7s!)
+    let escalateBranch = clearEvents(tick(s, 2000)); // 5000ms left
     const extraAttr = escalateBranch.passive.stormAddedAttrs[0];
     const boltT2Board = makeStructuredBoard({
       9: { shape: 'squiggle', color: 'red', number: 3, [extraAttr]: 'solid' } as Partial<Card>,
@@ -863,26 +858,20 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
     expect(escalateBranch.passive.stormTier).toBe(2);
     expect(escalateBranch.attributes).toHaveLength(5);
     expect(escalateBranch.passive.stormAddedAttrs).toHaveLength(2);
-    expect(escalateBranch.passive.stormMsLeft).toBe(18000); // 8s + 10s extension
+    expect(escalateBranch.passive.stormMsLeft).toBe(12000); // 5s + 7s extension (<= 14s cap)
     expect(eventsOf(escalateBranch, 'storm_escalate')).toHaveLength(1);
 
-    // Unhinted Set during Tier 2 pays Tier 2 bonus, satisfies storm, and expires with 0 heart loss
+    // Unhinted Set during Tier 2 delivers pure 5D ×10,000 jump, satisfies storm, and expires with 0 heart loss
     const t2Set = allSets(escalateBranch.board, escalateBranch.attributes)[0];
     expect(t2Set).toBeDefined();
     escalateBranch = clearEvents(escalateBranch);
     escalateBranch = matchAndReplace(escalateBranch, t2Set);
     expect(escalateBranch.passive.stormSatisfied).toBe(true);
-    expect(
-      lastSetEntry(escalateBranch)!.set?.flatItems?.some(f => f.label === 'Voltaic Storm II' && f.amount === t2Flat)
-    ).toBe(true);
-    expect(
-      lastSetEntry(escalateBranch)!.set?.multItems?.some(
-        m => m.label === 'Voltaic Storm II' && Math.abs(m.amount - t2Mult) < 0.001
-      )
-    ).toBe(true);
+    expect(lastSetEntry(escalateBranch)!.set?.dimensionMultiplier).toBe(10000);
+    expect(lastSetEntry(escalateBranch)!.set?.effectiveDimensions).toBe(5);
 
     const heartsSafe = escalateBranch.hearts!;
-    escalateBranch = tick(escalateBranch, 18500);
+    escalateBranch = tick(escalateBranch, 12500);
     expect(escalateBranch.hearts).toBe(heartsSafe);
     expect(escalateBranch.passive.stormTier).toBe(0);
     expect(escalateBranch.attributes).toEqual(['shape', 'color', 'number']);
@@ -920,10 +909,10 @@ describe('7. Sleepy Sloth (coiled_ambush)', () => {
       level: testLevel({
         foes:
           waves === 1
-            ? [{ name: 'Dummy', hp: 999 }]
+            ? [{ name: 'Dummy', hp: 999_000 }]
             : [
                 { name: 'Wave 1', hp: 5 },
-                { name: 'Wave 2', hp: 999 },
+                { name: 'Wave 2', hp: 999_000 },
               ],
         rules: { timer: 90, hearts: 5 },
       }),
@@ -1091,38 +1080,38 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     expect(T['monkey.earlyMult']).toBe(0.5);
     expect(T['monkey.thirdMult']).toBe(3);
 
-    // 1) Plain [2, 2, 2] -> 1 + 1 + 6 = 8 (baseline 6, earlyDelta -2, thirdDelta +4)
+    // 1) Plain [2, 2, 2] -> (1 + 1 + 6) × 100 (3D) = 800 (baseline 6, earlyDelta -2, thirdDelta +4)
     const plainBase = clearEvents({ ...startMonkey(), board: makeStructuredBoard() });
     const afterPlain = matchAndReplace(plainBase, [plainBase.board[0], plainBase.board[1], plainBase.board[2]]);
-    expect(plainBase.foeHp - afterPlain.foeHp).toBe(8);
+    expect(plainBase.foeHp - afterPlain.foeHp).toBe(800);
     expect(lastSetEntry(afterPlain)!.set?.flatItems?.some(f => f.label === '1st & 2nd Card (×0.5)' && f.amount === -2)).toBe(true);
     expect(lastSetEntry(afterPlain)!.set?.flatItems?.some(f => f.label === 'Third-Card Crown (×3)' && f.amount === 4)).toBe(true);
 
-    // 2) Smart order [2, 2, 8] (+6 Power on 3rd) -> 1 + 1 + 24 = 26
+    // 2) Smart order [2, 2, 8] (+6 Power on 3rd) -> (1 + 1 + 24) × 100 (3D) = 2600
     const smartBase = clearEvents({
       ...startMonkey(),
       board: makeStructuredBoard({ 2: { bonusPoints: 6 } }),
     });
     const afterSmart = matchAndReplace(smartBase, [smartBase.board[0], smartBase.board[1], smartBase.board[2]]);
-    expect(smartBase.foeHp - afterSmart.foeHp).toBe(26);
+    expect(smartBase.foeHp - afterSmart.foeHp).toBe(2600);
     expect(eventsOf(afterSmart, 'monkey_crown')).toHaveLength(1);
 
-    // 3) Bad order [8, 8, 2] (+6 Power on 1st & 2nd) -> 4 + 4 + 6 = 14
+    // 3) Bad order [8, 8, 2] (+6 Power on 1st & 2nd) -> (4 + 4 + 6) × 100 (3D) = 1400
     const badBase = clearEvents({
       ...startMonkey(),
       board: makeStructuredBoard({ 0: { bonusPoints: 6 }, 1: { bonusPoints: 6 } }),
     });
     const afterBad = matchAndReplace(badBase, [badBase.board[0], badBase.board[1], badBase.board[2]]);
-    expect(badBase.foeHp - afterBad.foeHp).toBe(14);
+    expect(badBase.foeHp - afterBad.foeHp).toBe(1400);
 
-    // 4) Permanent Slot Power is weighted too! slotBonus[2] = 4 -> 3rd card val = 6 -> 1 + 1 + 18 = 20
+    // 4) Permanent Slot Power is weighted too! slotBonus[2] = 4 -> 3rd card val = 6 -> (1 + 1 + 18) × 100 = 2000
     const slotBase = clearEvents({
       ...startMonkey(),
       board: makeStructuredBoard(),
       slotBonus: [0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     });
     const afterSlot = matchAndReplace(slotBase, [slotBase.board[0], slotBase.board[1], slotBase.board[2]]);
-    expect(slotBase.foeHp - afterSlot.foeHp).toBe(20);
+    expect(slotBase.foeHp - afterSlot.foeHp).toBe(2000);
 
     // 5) Holo multiplier 0.5× / 0.5× / 3×: 1st Holo = 1.10× & flat 2+4=6 -> 3; 3rd Holo = 1.60× & flat 6 -> 18
     const holoBase = clearEvents({
@@ -1131,10 +1120,10 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     });
     const holoFirst = matchAndReplace(holoBase, [holoBase.board[0], holoBase.board[1], holoBase.board[2]]);
     const holoThird = matchAndReplace(holoBase, [holoBase.board[1], holoBase.board[2], holoBase.board[0]]);
-    // 1st Holo: base (3 + 1 + 6 = 10) × 1.10 = 11
-    expect(holoBase.foeHp - holoFirst.foeHp).toBe(11);
-    // 3rd Holo: base (1 + 1 + 18 = 20) × 1.60 = 32
-    expect(holoBase.foeHp - holoThird.foeHp).toBe(32);
+    // 1st Holo: base (3 + 1 + 6 = 10) × 1.10 × 100 (3D) = 1100
+    expect(holoBase.foeHp - holoFirst.foeHp).toBe(1100);
+    // 3rd Holo: base (1 + 1 + 18 = 20) × 1.60 × 100 (3D) = 3200
+    expect(holoBase.foeHp - holoThird.foeHp).toBe(3200);
 
     // 6) Gold card coin weighting 0.5× / 0.5× / 3× (3 base coins + bonusMoney 4 -> +2 when 1st [5] vs +12 when 3rd [15]!)
     const goldBase = clearEvents({
@@ -1165,8 +1154,8 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     echoRun = matchAndReplace(echoRun, [echoRun.board[0], echoRun.board[1], echoRun.board[2]]);
     expect(echoRun.fightMetrics.echoes).toBe(1);
     expect(eventsOf(echoRun, 'monkey_crown')).toHaveLength(0);
-    // Manual plain Set [2,2,2] = 8 + neutral plain Echo Set [2,2,2] = 6 -> exact total 14 (NOT 8 + 8 = 16!)
-    expect(hpBeforeEcho - echoRun.foeHp).toBe(14);
+    // Manual plain Set [2,2,2] = 800 + neutral plain Echo Set [2,2,2] = 600 -> exact total 1400 on 3D (NOT 800 + 800 = 1600!)
+    expect(hpBeforeEcho - echoRun.foeHp).toBe(1400);
   });
 
   it('fires focalCardTagged on 3rd card, supports thirdInstaCrack, thirdSlotPaint, thirdEchoOnce, Glass Crown, and 28-node skill web + 4 archetypes', () => {
@@ -1221,7 +1210,7 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     const afterGlass = matchAndReplace(glassBase, [glassBase.board[0], glassBase.board[1], glassBase.board[2]]);
     expect(lastSetEntry(afterGlass)!.set?.flatItems?.some(f => f.label === 'Third-Card Crown (×4.5)' && f.amount === 28)).toBe(true);
     expect(lastSetEntry(afterGlass)!.set?.multItems?.some(m => m.label === 'Glass Crown' && m.amount === 1.5)).toBe(true);
-    expect(glassBase.foeHp - afterGlass.foeHp).toBe(57);
+    expect(glassBase.foeHp - afterGlass.foeHp).toBe(5700);
 
     // 6) Skill tree structure & FIGHTER_ARCHETYPES['Monkey'] (28 nodes, 4 archetypes covering 28/28)
     const tree = skillTreeOf('Monkey');

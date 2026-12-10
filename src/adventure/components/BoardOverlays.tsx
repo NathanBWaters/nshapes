@@ -13,11 +13,12 @@ import Animated, {
 import Icon, { type IconName } from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import type { Card } from '@/types';
+import type { AttributeName, Card } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, SPRING, STAYS } from '@/utils/motion';
 import { SURGE_RULES } from '../data/rules';
 import { isCardSticky } from '../engine/cardPredicates';
+import { TRAIT_DISPLAY_NAME } from '../engine/dimensions';
 import type { RunState } from '../types';
 import { INK, TONE } from './ui';
 
@@ -196,23 +197,28 @@ export const EvolutionGlow: React.FC<{ active: boolean; effects?: boolean }> = (
   return <Animated.View testID="evolution-glow" pointerEvents="none" style={[st.glow, style]} />;
 };
 
-/** Shading Surge countdown bar with 60fps GPU `scaleX` fill & border rim pulse. */
+/** Generalized Trait Surge countdown bar (+1D · ×10) with 60fps GPU `scaleX` fill & border rim pulse. */
 export const SurgeBar: React.FC<{
   surge: NonNullable<RunState['surge']>;
   active: boolean;
+  /** Surging trait (or upcoming surge trait when calm) for plain-English +Trait copy */
+  nextTrait?: AttributeName | null;
   compact?: boolean;
   effects?: boolean;
 }> = ({
   surge,
   active,
+  nextTrait,
   compact = false,
   effects = true,
 }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
-  const secs = Math.ceil(surge.msLeft / 1000);
-  const durationMs = surge.active ? SURGE_RULES.surgeMs : SURGE_RULES.calmMs;
-  const fill = Math.max(0, Math.min(1, surge.active ? surge.msLeft / SURGE_RULES.surgeMs : 1 - surge.msLeft / SURGE_RULES.calmMs));
+  const secs = Math.max(1, Math.ceil(surge.msLeft / 1000));
+  const surgeMs = surge.surgeMs ?? SURGE_RULES.surgeMs;
+  const calmMs = surge.calmMs ?? SURGE_RULES.calmMs;
+  const durationMs = surge.active ? surgeMs : calmMs;
+  const fill = Math.max(0, Math.min(1, surge.active ? surge.msLeft / Math.max(1, surgeMs) : 1 - surge.msLeft / Math.max(1, calmMs)));
   const imminent = !surge.active && surge.msLeft <= SURGE_RULES.warnMs;
 
   const fillSv = useSharedValue(fill);
@@ -260,16 +266,18 @@ export const SurgeBar: React.FC<{
   }, [shouldPulse, imminent, surge.active, rimPulse]);
   const rimStyle = useAnimatedStyle(() => ({ opacity: rimPulse.value }));
 
+  const surgeTrait = surge.surgeTrait ?? nextTrait ?? 'shading';
+  const traitName = TRAIT_DISPLAY_NAME[surgeTrait];
   const fullLabel = surge.active
-    ? `SHADING SURGE · SETS ×${SURGE_RULES.multiplier} · ${secs}s`
+    ? `TRAIT SURGE · +${traitName.toUpperCase()} (+1D · ×10) · ${secs}s`
     : imminent
-      ? `SURGE IN ${secs}s · GET READY`
-      : `Shading surge in ${secs}s`;
+      ? `SURGE +${traitName.toUpperCase()} IN ${secs}s · GET READY`
+      : `Trait Surge (+${traitName}) in ${secs}s`;
   const label = compact
     ? surge.active
-      ? `×${SURGE_RULES.multiplier} SURGE ${secs}s`
+      ? `+${traitName} ×10 · ${secs}s`
       : imminent
-        ? `SURGE ${secs}s!`
+        ? `+${traitName} ${secs}s!`
         : `Surge ${secs}s`
     : fullLabel;
   return (
@@ -295,7 +303,7 @@ export const SurgeBar: React.FC<{
           style={[st.surgePulseRing, surge.active && st.surgePulseRingLive, rimStyle]}
         />
       )}
-      <Icon name="lorc/stone-block" size={compact ? 11 : 13} color={surge.active ? '#FFFFFF' : TONE.surge} />
+      <Icon name="delapouite/sparkles" size={compact ? 11 : 13} color={surge.active ? '#FFFFFF' : TONE.surge} />
       <Text style={[st.surgeText, compact && st.surgeTextCompact, surge.active && { color: '#FFFFFF' }]} numberOfLines={1}>{label}</Text>
     </View>
   );

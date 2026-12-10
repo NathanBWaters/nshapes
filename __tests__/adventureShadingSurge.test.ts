@@ -6,7 +6,7 @@ import { hasAnySet } from '@/adventure/engine/sets';
 import type { RunState } from '@/adventure/types';
 import { eventsOf, playSet, startFight, testLevel, tick } from './testUtils/adventureFight';
 
-const surgeLevel = (hp = 999) =>
+const surgeLevel = (hp = 999_000) =>
   testLevel({ foes: [{ name: 'Dummy', hp }], rules: { shadingSurge: true, timer: 300, boardSize: 15 }, challenge: { kind: 'surgeSets', n: 1 } });
 
 const fight = (hp?: number) => startFight({ level: surgeLevel(hp), features: ['hearts'] });
@@ -49,17 +49,17 @@ describe('Shading Surge', () => {
     expect(s.board.map(c => [c.id, c.shape, c.color, c.number])).toEqual(before);
   });
 
-  it('a Set during the surge adds flat base damage and deals ×1.8, counting for the challenge', () => {
+  it('a Set during the surge jumps from 3D (×100) to 4D (×1,000), counting for the challenge', () => {
     const plainBase = BASE_RULES.cardBasePoints * 3;
     let s = fight();
     s = playSet(s);
-    expect(s.foeHp).toBe(999 - plainBase);
+    expect(s.foeHp).toBe(999_000 - plainBase * 100);
     expect(challengeProgress(s).met).toBe(false);
 
     s = tick(s, SURGE_RULES.calmMs);
     const hp = s.foeHp;
     s = playSet(s);
-    const expected = Math.round((plainBase + SURGE_RULES.flatBonus) * SURGE_RULES.multiplier);
+    const expected = Math.round((plainBase + SURGE_RULES.flatBonus) * 1000 * SURGE_RULES.multiplier);
     expect(hp - s.foeHp).toBe(expected);
     expect(eventsOf(s, 'surge_hit')).toHaveLength(1);
     expect(s.surge?.sets).toBe(1);
@@ -73,24 +73,24 @@ describe('Shading Surge', () => {
     s = { ...s, nextSetMultiplier: 2 };
     const hp = s.foeHp;
     s = playSet(s);
-    const expected = Math.round((plainBase + SURGE_RULES.flatBonus) * 2 * SURGE_RULES.multiplier);
+    const expected = Math.round((plainBase + SURGE_RULES.flatBonus) * 2 * 1000 * SURGE_RULES.multiplier);
     expect(hp - s.foeHp).toBe(expected);
   });
 
-  it('flat per-Set bonuses are added BEFORE the Shading Surge multiplier (add-then-multiply)', () => {
+  it('flat per-Set bonuses are added BEFORE the 4D Surge multiplier (add-then-multiply)', () => {
     const plainBase = BASE_RULES.cardBasePoints * 3;
     let s = fight();
     s = tick(s, SURGE_RULES.calmMs);
     s = { ...s, bonusDamagePerMatch: 2 };
     const hp = s.foeHp;
     s = playSet(s);
-    const expected = Math.round((plainBase + 2 + SURGE_RULES.flatBonus) * SURGE_RULES.multiplier);
+    const expected = Math.round((plainBase + 2 + SURGE_RULES.flatBonus) * 1000 * SURGE_RULES.multiplier);
     expect(hp - s.foeHp).toBe(expected);
     const entry = s.log[s.log.length - 1];
     expect(entry.set?.multItems).toContainEqual(
-      expect.objectContaining({ label: 'Shading Surge', amount: SURGE_RULES.multiplier })
+      expect.objectContaining({ label: '4D Surge', amount: 1000, sourceRef: 'bonus:dimension' })
     );
-    expect(entry.set?.multiplier).toBe(SURGE_RULES.multiplier);
+    expect(entry.set?.multiplier).toBe(1000 * SURGE_RULES.multiplier);
 
     const story = buildDamageStory(s);
     expect(Math.round(story.totalDamage)).toBe(expected);

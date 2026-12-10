@@ -68,11 +68,11 @@ import {
 } from '../data/relief';
 import { isFighterTrial, starRewards } from '../data/rewards';
 import ParryPreviewCard from './ParryPreviewCard';
+import { DimensionLadderCard, type WaveDimensionSummary } from './DimensionLadderCard';
 import {
   FighterPassivesList,
   HazardNotices,
   PassiveCraftIcon,
-  ShadingSurgeNotice,
   SynergySummaryChips,
   WeaponEvolutionChip,
 } from './SharedCards';
@@ -146,6 +146,10 @@ import {
   type SocialLeaderboardEntry,
   type SocialMetric,
 } from '@/social/protocol';
+import {
+  AdventureCoopPreviewBar,
+  type AdventureCoopPreviewBarProps,
+} from './AdventureCoopPreviewBar';
 
 type PreviewTab = 'briefing' | 'loadout';
 
@@ -187,6 +191,8 @@ interface Props {
   onChallengeEntry?: (entry: SocialLeaderboardEntry) => void;
   /** Initial tab when opened (defaults to 'briefing') */
   initialTab?: PreviewTab;
+  /** Optional Adventure Mode 2–8P Co-Op ready & linear N× HP bar */
+  coopBar?: AdventureCoopPreviewBarProps | null;
   /**
    * How the sheet goes when `level` turns null: 'slide' (put away with ✕, the
    * backdrop or the back button: it goes down the way it came), 'screen' (it
@@ -1109,6 +1115,7 @@ const SheetContent: React.FC<
   localBestDpm = null,
   onOpenLeaderboard,
   initialTab = 'briefing',
+  coopBar = null,
   foeCue,
   closing,
   isShortLandscape,
@@ -1179,6 +1186,8 @@ const SheetContent: React.FC<
   const foe = useMemo(() => levelFoe(level), [level]);
   const mech = getMechanic(level.introduces);
   const lock = getLockReason(save, level);
+  // Guests in a Co-Op party can preview & fight any Host-chosen level (even ahead of their solo frontier).
+  const effectiveLock = coopBar && !coopBar.isHost ? null : lock;
   const best = save.stars[level.id] ?? 0;
   const timed = !!level.rules.timer;
   const accuracy = level.starRule?.kind === 'accuracy';
@@ -1189,8 +1198,9 @@ const SheetContent: React.FC<
   const gearOn = !isBareTutorialRun(level, save);
   const battleKey = mapKeyOnLevel(level.id);
   const battleKeyUnclaimed = Boolean(battleKey && !isMapKeyClaimed(save, battleKey));
+  const coopHpScale = coopBar ? Math.max(1, coopBar.hpMultiplier) : 1;
   const baseTotalHp = level.foes.reduce((a, f) => a + f.hp, 0);
-  const totalHp = Math.round(baseTotalHp * activeWager.foeHpScale);
+  const totalHp = Math.round(baseTotalHp * activeWager.foeHpScale * coopHpScale);
   const displayHearts =
     level.rules.hearts === 0 ? 0 : level.rules.hearts + (tailwindOn ? FRIENDLY_TAILWIND.extraHearts : 0);
   const displayTimer = level.rules.timer
@@ -1760,6 +1770,16 @@ const SheetContent: React.FC<
       : null
     : null;
   const suppressShadingSurgeNotice = showsLessonCard && level.introduces === 'attr_shading';
+  const levelDimensionProfile = level.foes[0]?.dimensions ?? level.rules.dimensions ?? null;
+  const hasPerWaveDimensions = level.foes.length > 1 && level.foes.some(f => Boolean(f.dimensions));
+  const waveDimensionSummaries: WaveDimensionSummary[] | undefined = hasPerWaveDimensions
+    ? level.foes
+        .map(f => {
+          const p = f.dimensions ?? level.rules.dimensions;
+          return p ? { foeName: foeDisplay(f).name, profile: p } : null;
+        })
+        .filter((x): x is WaveDimensionSummary => Boolean(x))
+    : undefined;
 
   // Veteran-aware Parry NEW badge: debuts cleanly on 1-6 (Timing) and 2-4 (Counter-Parry),
   // and immediately recognizes veteran saves so World 3–5 bosses never stick on NEW.
@@ -1790,7 +1810,11 @@ const SheetContent: React.FC<
       foeMood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'}
       foeCue={foeCue}
       foeLightweight={isLoadoutTab}
-      hpBadgeText={!practice && !accuracy ? `${totalHp.toLocaleString('en-US')} HP` : null}
+      hpBadgeText={
+        !practice && !accuracy
+          ? `${totalHp.toLocaleString('en-US')} HP${coopBar && coopBar.hpMultiplier >= 2 ? ` (${coopBar.hpMultiplier}×)` : ''}`
+          : null
+      }
       subtitleTag={practice ? 'NO STARS · NO CLOCK · NO PRESSURE' : accuracy ? biome.name : null}
       subtitleStyle={practice ? 'practice' : 'muted'}
       taunt={isShortLandscape || isLoadoutTab ? null : foeTaunt}
@@ -1831,6 +1855,7 @@ const SheetContent: React.FC<
         {/* ═══════════════════════ BRIEFING TAB ═══════════════════════ */}
         {effectiveTab === 'briefing' && (
           <>
+            {coopBar && <AdventureCoopPreviewBar {...coopBar} />}
             {isShortLandscape && foeTaunt && (
               <View style={[BATTLE_BRIEFING_STYLES.bubble, BATTLE_BRIEFING_STYLES.bubbleInline]}>
                 <Text style={[BATTLE_BRIEFING_STYLES.bubbleText, { fontSize: scaleText(12.5, textScale) }]}>“{foeTaunt}”</Text>
@@ -1929,7 +1954,17 @@ const SheetContent: React.FC<
             ) : null}
 
             {hasVisibleHazards && visibleHazards && <HazardNotices hazards={visibleHazards} />}
-            {level.rules.shadingSurge && !suppressShadingSurgeNotice && <ShadingSurgeNotice />}
+            {level.id !== '1-1' &&
+              (levelDimensionProfile || (level.rules.shadingSurge && !suppressShadingSurgeNotice)) && (
+                <DimensionLadderCard
+                  profile={levelDimensionProfile}
+                  waveProfiles={waveDimensionSummaries}
+                  hasShadingSurge={Boolean(level.rules.shadingSurge)}
+                  suppressSurgeBadge={suppressShadingSurgeNotice}
+                  testID="preview-dimensions"
+                  surgeTestID="preview-shading-surge"
+                />
+              )}
 
             {battleKeyUnclaimed && (
               <TornBanner tone="gold" testID="preview-key-stakes" contentStyle={st.keyStakesContent}>
@@ -2295,17 +2330,49 @@ const SheetContent: React.FC<
       </ScrollView>
 
       <BattleBriefingFooter compactLandscape={isShortLandscape}>
-        {lock ? (
+        {effectiveLock ? (
           <View style={[st.locked, { flex: 1 }]}>
             <CraftIcon name="lock" size={18} />
             <Text style={st.lockedText}>
-              {lock.kind === 'previous'
+              {effectiveLock.kind === 'previous'
                 ? 'Earn a Star on the previous battle to unlock.'
-                : lock.kind === 'branch'
-                  ? `${isFighterTrial(level) ? 'Bonus battle' : 'Secret path'}. Earn ${'★'.repeat(lock.need)} on ${formatBattleShort(lock.parentId)} to open it.`
-                  : `Need ${lock.need} ★ total to enter ${biome.name} (you have ${lock.have}).`}
+                : effectiveLock.kind === 'branch'
+                  ? `${isFighterTrial(level) ? 'Bonus battle' : 'Secret path'}. Earn ${'★'.repeat(effectiveLock.need)} on ${formatBattleShort(effectiveLock.parentId)} to open it.`
+                  : `Need ${effectiveLock.need} ★ total to enter ${biome.name} (you have ${effectiveLock.have}).`}
             </Text>
           </View>
+        ) : coopBar && !coopBar.isHost ? (
+          <StitchedButton
+            testID="preview-play"
+            size={isShortLandscape ? 'sm' : 'md'}
+            variant={
+              coopBar.spectatingFight
+                ? 'cream'
+                : coopBar.localPlayer && (coopBar.isPreviewPhase ? coopBar.localPlayer.phaseReady : coopBar.localPlayer.ready)
+                  ? 'cream'
+                  : 'gold'
+            }
+            fullWidth
+            disabled={coopBar.spectatingFight}
+            icon={
+              coopBar.spectatingFight
+                ? 'lorc/eyeball'
+                : coopBar.localPlayer && (coopBar.isPreviewPhase ? coopBar.localPlayer.phaseReady : coopBar.localPlayer.ready)
+                  ? 'lorc/checked-shield'
+                  : 'lorc/crossed-swords'
+            }
+            label={
+              coopBar.spectatingFight
+                ? 'Watching Active Party Fight…'
+                : coopBar.localPlayer && (coopBar.isPreviewPhase ? coopBar.localPlayer.phaseReady : coopBar.localPlayer.ready)
+                  ? 'Ready ✓ · Waiting for Host…'
+                  : 'Ready for Party Fight!'
+            }
+            onPress={() => {
+              sfx('click');
+              coopBar.onToggleReady();
+            }}
+          />
         ) : (
           <>
             {onTestLoadout && !practice && (
@@ -2326,7 +2393,15 @@ const SheetContent: React.FC<
                   <BriefingFightPlaque
                     testID="preview-play"
                     iconName={practice ? 'target' : 'swords'}
-                    label={practice ? 'Practice' : best > 0 ? 'Play again' : 'FIGHT!'}
+                    label={
+                      coopBar && coopBar.partySize >= 2
+                        ? 'PARTY FIGHT!'
+                        : practice
+                          ? 'Practice'
+                          : best > 0
+                            ? 'Play again'
+                            : 'FIGHT!'
+                    }
                     onPress={() => {
                       spotlight?.notifyTargetActivated('preview:play-btn');
                       onPlay(level);
@@ -2340,7 +2415,15 @@ const SheetContent: React.FC<
                       testID="preview-play"
                       compact={isShortLandscape}
                       iconName={practice ? 'target' : 'swords'}
-                      label={practice ? 'Practice' : best > 0 ? 'Play again' : 'FIGHT!'}
+                      label={
+                        coopBar && coopBar.partySize >= 2
+                          ? 'PARTY FIGHT!'
+                          : practice
+                            ? 'Practice'
+                            : best > 0
+                              ? 'Play again'
+                              : 'FIGHT!'
+                      }
                       onPress={() => {
                         spotlight?.notifyTargetActivated('preview:play-btn');
                         onPlay(level);

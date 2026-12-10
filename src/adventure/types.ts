@@ -6,7 +6,7 @@
  * reads these tables; screens render them.
  */
 
-import type { AttributeName, BoardConnection, CharacterName, Card, CardReward, Color, Shape, Weapon, PlayerStats } from '@/types';
+import type { AttributeName, BoardConnection, CharacterName, Card, CardReward, Color, Shading, Shape, Weapon, PlayerStats } from '@/types';
 import type { EnemyInstance, RoundStats } from '@/types/enemy';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import type { IconName } from '@/components/Icon';
@@ -616,6 +616,10 @@ export interface BeltBadge {
 export interface SetIgnition {
   id: number;
   math: FightLogSetMath;
+  /** Effective board dimensions on this Set (1D..5D) */
+  effectiveDimensions?: number;
+  /** Unified ×10/dim multiplier applied on this Set (1, 10, 100, 1000, 10000) */
+  dimensionMultiplier?: number;
   /** Follow-up weapon/rule damage lines triggered during this same Set turn */
   followUps?: SetFollowUpItem[];
   /** Per-weapon value badges keyed by weapon id (e.g. "+6", "×1.3", "+14", "🔥4") */
@@ -627,6 +631,79 @@ export interface SetIgnition {
   lethal: boolean;
   isBossOrElite: boolean;
   foeName: string;
+}
+
+// ---------------------------------------------------------------------------
+// Dynamic Enemy Dimensions (1D -> 2D -> 3D -> 4D -> 5D, ×10 per dimension)
+// ---------------------------------------------------------------------------
+
+/** Visual trait values locked onto inactive board traits (e.g. Blue Bolts on a 1D enemy). */
+export interface TraitLocks {
+  shape?: Shape;
+  color?: Color;
+  number?: 1 | 2 | 3;
+  shading?: Shading;
+}
+
+/** Playable non-background traits supported by enemy dimension escalation & surges. */
+export type DimensionTrait = Exclude<AttributeName, 'background'>;
+
+/** Fast-track player action gate that escalates the next dimension early (with slow fallback). */
+export type DimensionGateKind =
+  | 'ignite_cards'
+  | 'all_unique_sets'
+  | 'combo_reach'
+  | 'parry_landed'
+  | 'defuse_traps'
+  | 'destroy_links'
+  | 'same_trait_sets'
+  | 'rainbow_sets'
+  | 'bonus_cards';
+
+export interface DimensionGate {
+  kind: DimensionGateKind;
+  target: number;
+  label: string;
+  /** Slow time-based safety fallback (seconds into wave) if player doesn't clear the gate */
+  fallbackSec?: number;
+  /** Slow move-based safety fallback (matches into wave) for move-limited levels */
+  fallbackMoves?: number;
+}
+
+export interface DimensionStep {
+  addTrait: DimensionTrait;
+  /** Time trigger (seconds elapsed in wave) */
+  atSec?: number;
+  /** Match-count trigger (matches completed in wave) */
+  atMoves?: number;
+  /** Conditional fast-track gate (escalates immediately upon reaching `target`) */
+  gate?: DimensionGate;
+}
+
+export interface DimensionSurgeSpec {
+  /** Trait unlocked during surge (defaults to 'shading' if inactive, else next inactive trait) */
+  trait?: DimensionTrait;
+  calmMs?: number;
+  surgeMs?: number;
+}
+
+export interface DimensionProfile {
+  start: readonly DimensionTrait[];
+  locks?: TraitLocks;
+  steps: readonly DimensionStep[];
+  surge?: DimensionSurgeSpec;
+}
+
+export interface DimensionState {
+  profile: DimensionProfile;
+  unlockedTraits: AttributeName[];
+  nextStepIndex: number;
+  waveElapsedMs: number;
+  waveMatches: number;
+  gateProgress: number;
+  surgeTrait: AttributeName | null;
+  lastEscalatedAtMs?: number;
+  lastUnlockedTrait?: AttributeName | null;
 }
 
 /** Foe on the map: either a registered enemy (with real effects) or a cosmetic sparring foe. */
@@ -642,6 +719,8 @@ export interface FoeDef {
   taunt?: string;
   /** Optional explicit telegraphed attack & Set-Parry counter (auto-resolved if omitted) */
   parry?: ParrySpec | null;
+  /** Optional per-wave Dynamic Dimension override (e.g. multi-wave foes / Hydra heads) */
+  dimensions?: DimensionProfile;
 }
 
 export type ChallengeDef =
@@ -779,11 +858,12 @@ export interface LevelRules {
   /** Optional bonus evolution progress ticks granted when advancing any condition (Spire/daily boons) */
   extraEvolutionChargeBonus?: number;
   /**
-   * Shading Surge (Worlds 3-5): the board plays on `attributes` with every card
-   * solid, then for a short window shading turns on and every Set hits harder
-   * (engine/surge.ts, numbers in data/rules.ts SURGE_RULES).
+   * Shading / Trait Surge: the board plays on active traits, then for a short
+   * window an extra trait turns on (+1D = ×10 damage jump).
    */
   shadingSurge?: boolean;
+  /** Dynamic Enemy Dimensions profile (1D -> 2D -> 3D -> 4D progression, locks, gates, and surges). */
+  dimensions?: DimensionProfile;
   /**
    * Practice fight: the foe cannot be knocked out, hearts refill when they run
    * out, every mechanic the player has learned is on, and nothing is banked
@@ -1245,8 +1325,10 @@ export type RunEventType =
   | 'link_burst'
   /** The board grew (amount = cards added) */
   | 'grow'
-  /** Shading Surge: warning (amount = seconds until it starts), start, end, and a Set scored during it (amount = damage) */
+  /** Shading / Trait Surge: warning (amount = seconds until it starts), start, end, and a Set scored during it (amount = damage) */
   | 'surge_warn' | 'surge_start' | 'surge_end' | 'surge_hit'
+  /** Dynamic Enemy Dimension unlocked mid-fight (`amount` = new effective dim, `text` = unlocked trait) */
+  | 'dimension_up'
   /** Practice only: out of hearts, so they refill (amount = hearts back) */
   | 'breather'
   /** A weapon grew stronger for the rest of the fight (text = what it gained, amount = its stacks) */
@@ -1365,7 +1447,11 @@ export interface FightLogSetMath {
   baseDamageBeforeMult?: number;
   /** Total Synergy Graph hook damage contributed on this Set */
   synergyBonus?: number;
-  /** Shading Surge multiplier applied to matched cards when active (×1.8) */
+  /** Unified ×10/dim multiplier applied on this Set (1, 10, 100, 1000, 10000) */
+  dimensionMultiplier?: number;
+  /** Effective board dimensions on this Set after Clarity Lens simplification (1..5) */
+  effectiveDimensions?: number;
+  /** Shading Surge multiplier applied to matched cards when active (legacy; now pure +1D ×10) */
   surgeMultiplier?: number;
   /** Holo additive multiplier applied when Holo cards were matched (1.2 / 1.4 / 1.6) */
   holoMultiplier?: number;
@@ -1578,7 +1664,7 @@ export interface FightScalingState {
   onceGuards?: Record<string, boolean>;
 }
 
-/** Shading Surge clock: calm (shading off, every card solid) and surge (shading on, ×1.8 +12 base) alternate. */
+/** Trait Surge clock: calm and surge (+1 temporary board trait = ×10 dimension jump) alternate. */
 export interface SurgeState {
   active: boolean;
   /** Time left in the current phase (fight-clock ms) */
@@ -1587,6 +1673,12 @@ export interface SurgeState {
   count: number;
   /** Sets made during surges */
   sets: number;
+  /** Which trait is currently temporarily unlocked by this Surge (null when calm) */
+  surgeTrait?: AttributeName | null;
+  /** Optional custom calm phase duration (ms) from DimensionProfile.surge */
+  calmMs?: number;
+  /** Optional custom surge phase duration (ms) from DimensionProfile.surge */
+  surgeMs?: number;
 }
 
 export interface SimplifyState {
@@ -1818,8 +1910,10 @@ export interface RunState {
   /** Clock, foe, fuses and evolutions stand still */
   frozenMs: number;
   simplified: SimplifyState | null;
-  /** Shading Surge state (null on levels without it) */
+  /** Trait Surge state (null on levels without surge) */
   surge: SurgeState | null;
+  /** Dynamic Enemy Dimension escalation state (null/undefined on static levels) */
+  dimension?: DimensionState | null;
   /** Sets chained inside the combo window (every fighter; Sly Fox turns it into damage) */
   combo: number;
   maxCombo: number;
@@ -1991,11 +2085,16 @@ export interface CoopCombatState {
   giftChargeMax?: number;
 
   localCaged: boolean;
+  /** True when local player ran out of moves in a move-limited Co-Op Adventure fight (spectating allies) */
+  localMovesExhausted?: boolean;
   rescueProgress: number;
   rescueNeeded: number;
 
   sharedBossHp: number;
   sharedBossMaxHp: number;
+  /** Current wave index (0-based) & total wave count in multi-wave Co-Op Adventure fights */
+  waveIndex?: number;
+  totalWaves?: number;
   sharedParryPhase?: 'calm' | 'windup' | 'staggered';
   sharedParryMsLeft?: number;
   sharedParryDurationMs?: number;
@@ -2005,7 +2104,7 @@ export interface CoopCombatState {
   sharedTimeSyncSeq?: number;
   sharedSynergy?: Partial<SynergyCounters>;
   sharedOutcome?: 'playing' | 'won' | 'lost';
-  sharedDefeatReason?: 'both_caged' | 'time_up' | 'retreat';
+  sharedDefeatReason?: 'both_caged' | 'time_up' | 'out_of_moves' | 'retreat';
 
   inboundEvents: readonly CoopInboundEvent[];
 }
@@ -2034,6 +2133,7 @@ export interface CoopCombatCallbacks {
   onSendGift: (gift: CoopCombatGiftKind, targetPlayerId?: string) => void;
   onSendEmote?: (emote: string) => void;
   onTimeDelta?: (deltaSec: number) => void;
+  onMovesExhausted?: (movesUsed: number) => void;
   onCoopFightOutcome?: (outcome: 'won' | 'lost', run: RunState) => void;
 }
 
@@ -2089,6 +2189,9 @@ export type RunAction =
       type: 'COOP_SYNC_BOSS';
       foeHp: number;
       foeMaxHp?: number;
+      waveIndex?: number;
+      totalWaves?: number;
+      foeName?: string;
       allyHit?: { amount: number; allyName?: string; isRainbow?: boolean };
       parry?: {
         phase: 'calm' | 'windup' | 'staggered';
@@ -2115,7 +2218,7 @@ export type RunAction =
     }
   | {
       type: 'COOP_FORCE_DEFEAT';
-      reason?: 'hearts' | 'time_up' | 'both_caged' | 'retreat';
+      reason?: 'hearts' | 'time_up' | 'both_caged' | 'out_of_moves' | 'retreat';
     }
   | {
       type: 'COOP_SYNC_TIME';

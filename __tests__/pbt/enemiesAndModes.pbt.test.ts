@@ -726,18 +726,20 @@ describe('PBT 2.0 — Campaign Levels, Enemies, Bosses, Parry & Multi-Wave Laws'
             expect(Math.abs(item.amount - expectedMult * expectedMult)).toBeGreaterThan(0.05);
           }
 
-          // Cross-check total multiplier against expectedMult (on features=['hearts'] with Sly Fox + 0 gear,
-          // no rainbow/purity/holo/parry stagger on Set 1, so `math.multiplier` MUST equal `expectedMult` exactly!)
+          // Cross-check total multiplier against expectedMult * dimensionMultiplier (on features=['hearts'] with Sly Fox + 0 gear,
+          // no rainbow/purity/holo/parry stagger on Set 1, so `math.multiplier` MUST equal `expectedMult * dimMult`, NEVER `expectedMult^2 * dimMult`!)
+          const enemyDimMult = math.dimensionMultiplier ?? 1;
           const nonHoloSet = picked.every(c => !c.holo);
           if (nonHoloSet && sEnemy0.parry?.phase !== 'staggered') {
-            expect(math.multiplier).toBeCloseTo(expectedMult, 2);
-            expect(math.multiplier).not.toBeCloseTo(expectedMult * expectedMult, 1);
+            expect(math.multiplier).toBeCloseTo(expectedMult * enemyDimMult, 2);
+            expect(math.multiplier).not.toBeCloseTo(expectedMult * expectedMult * enemyDimMult, 1);
           }
 
-          // Also compare dummy run's clean Set 1 multiplier (should be 1.0)
+          // Also compare dummy run's clean Set 1 multiplier (should equal its dimensionMultiplier)
           const sDummy1 = playValidMatchDetailed(sDummy0, setIndex, { resolveWeapons: true }).state;
           if (sDummy1.lastSetIgnition && findValidSets(sDummy0)[setIndex % findValidSets(sDummy0).length]?.every(c => !c.holo)) {
-            expect(sDummy1.lastSetIgnition.math.multiplier).toBeCloseTo(1, 2);
+            const dummyDimMult = sDummy1.lastSetIgnition.math.dimensionMultiplier ?? 1;
+            expect(sDummy1.lastSetIgnition.math.multiplier).toBeCloseTo(dummyDimMult, 2);
           }
         }
       ),

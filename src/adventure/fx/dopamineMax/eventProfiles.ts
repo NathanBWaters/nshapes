@@ -1437,6 +1437,33 @@ export const EVENT_DOPAMINE_PROFILES: Record<RunEventType, WeaponVfxProfile> = {
     intensity: 0.85,
   },
 
+  dimension_up: {
+    primaryColor: '#4F46E5',
+    secondaryColor: '#DB2777',
+    coreColor: '#FFFFFF',
+    inkColor: '#161130',
+    destruction: 'prism-vaporise',
+    signature: 'sky-lightning',
+    tether: 'lightning',
+    particles: {
+      primary: 'prism-tri',
+      secondary: 'star4',
+      count: 24,
+      pattern: 'ring',
+      speedMin: 155,
+      speedMax: 340,
+      gravity: 0,
+      drag: 0.91,
+      sizeMin: 5,
+      sizeMax: 13,
+      ttlMs: 600,
+      spinSpeed: 7.0,
+      palette: ['#4F46E5', '#7C3AED', '#DB2777', '#22D3EE', '#FFFFFF'],
+    },
+    icon: 'lorc/lightning-helix',
+    intensity: 1.3,
+  },
+
   surge_hit: {
     primaryColor: '#EC4899',
     secondaryColor: '#8B5CF6',

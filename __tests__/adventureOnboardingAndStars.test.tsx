@@ -281,14 +281,15 @@ describe('Adventure first minutes: show, then say', () => {
     expect(assistCardsFor(getLevel('1-5'), 60_000)).toBe(0);
     expect(assistCardsFor(getLevel('2-1'), 600_000)).toBe(0);
 
-    // 1-5, three features on twelve cards: lights an example Set for Number with feature pills, then stays hands-off after seenIntro
+    // 1-5 starts 1D Number (All Blue Bolts) on twelve cards: lights an example Set for Number with its feature pill, then stays hands-off after seenIntro
     const level = getLevel('1-5');
     const save = createSaveBefore('1-5');
     const run = createRun(level, save, { seed: 9 });
     const open15 = computeLiveGuidance(run)!;
     expect(open15.kind).toBe('lesson');
     expect(open15.message).toBe(MECHANICS[level.introduces].coach);
-    expect(open15.pills).toHaveLength(3);
+    expect(open15.pills).toHaveLength(1);
+    expect(open15.pills![0].attr).toBe('number');
 
     const [twoT1, twoT2, twoT3] = ASSIST_RULES.twoTraits;
     let run13 = createRun(getLevel('1-3'), createSaveBefore('1-3'), { seed: 9 });

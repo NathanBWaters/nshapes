@@ -33,7 +33,7 @@ import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { useColorblind } from '@/utils/cardColors';
 import { formatParryCounterMeta } from '@/utils/cardVisuals';
 import { ACCESSIBLE, EASE, MS, SPRING, STAYS, exitMs } from '@/utils/motion';
-import type { ParryState } from '../types';
+import type { ParryRequirement, ParryState } from '../types';
 import { PARRY_RULES } from '../data/parry';
 import { isInPerfectWindow, perfectWindowBounds } from '../engine/parry';
 import { INK } from './ui';
@@ -46,9 +46,11 @@ type VisualPhase = 'calm' | 'windup' | 'perfect' | 'staggered';
 interface Props {
   parry: ParryState;
   active: boolean;
+  /** Adapted Counter requirement override for lower-dimension / locked-trait boards */
+  counterOverride?: ParryRequirement;
   /** True when this foe asks for a specific Counter-Set and one is currently on the board */
   counterAvailable?: boolean;
-  /** Compact side-by-side mode when paired with Shading Surge in the shared Dual Threat Rail */
+  /** Compact side-by-side mode when paired with Trait Surge in the shared Dual Threat Rail */
   compact?: boolean;
   /** Adventure's Effects switch: off stops infinite pulse & tick glide cleanly */
   effects?: boolean;
@@ -58,6 +60,7 @@ interface Props {
 const ParryIntentBar: React.FC<Props> = ({
   parry,
   active,
+  counterOverride,
   counterAvailable = true,
   compact = false,
   effects = true,
@@ -66,7 +69,8 @@ const ParryIntentBar: React.FC<Props> = ({
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const colorblind = useColorblind();
-  const meta = formatParryCounterMeta(parry.spec.counter, colorblind);
+  const effectiveCounter = counterOverride ?? parry.spec.counter;
+  const meta = formatParryCounterMeta(effectiveCounter, colorblind);
   const perfect = isInPerfectWindow(parry);
   const staggered = parry.phase === 'staggered';
   const windup = parry.phase === 'windup';
@@ -252,7 +256,7 @@ const ParryIntentBar: React.FC<Props> = ({
   }));
 
   // Animate STALL +3s badge smoothly without shifting centered bar text
-  const showStall = windup && parry.spec.counter.kind !== 'any' && !counterAvailable;
+  const showStall = windup && effectiveCounter.kind !== 'any' && !counterAvailable;
   const stallProg = useSharedValue(showStall ? 1 : 0);
   useEffect(() => {
     cancelAnimation(stallProg);

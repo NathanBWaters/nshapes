@@ -152,7 +152,7 @@ describe('Set-Parry counter matching', () => {
 });
 
 describe('Set-Parry live combat loop (Timing, Perfect Parry, Stagger ×1.35 + +8 flat, Unparried Strike)', () => {
-  const makeParryLevel = (parry: ParrySpec, hp = 200): LevelDef => ({
+  const makeParryLevel = (parry: ParrySpec, hp = 200_000): LevelDef => ({
     id: 'parry-test',
     biome: 'woods',
     name: 'Parry Dojo',
@@ -561,7 +561,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     expect(after.lastSetIgnition?.beltBadges).toBeDefined();
   });
 
-  it('never duplicates Shading Surge (+12 flat & ×1.8) in unified add-then-multiply math (plan, breakdown, and primed equation)', () => {
+  it('never duplicates Trait Surge (+1D ×10 via 4D Surge) in unified add-then-multiply math (plan, breakdown, and primed equation)', () => {
     const unifiedIgnition = {
       id: 99,
       math: {
@@ -570,55 +570,53 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
         baseCards: 6,
         surgeMultiplier: SURGE_RULES.multiplier,
         collateral: {},
-        flatBonus: 25,
+        flatBonus: 13,
         flatItems: [
-          { label: 'Shading Surge', amount: SURGE_RULES.flatBonus, note: 'Surge flat bonus' },
           { label: 'Piñata', amount: 6, note: 'piñata broken in this Set', sourceRef: 'weapon:pinata' },
           { label: 'Purity chain', amount: 3, note: '3-Set Purity streak' },
           { label: 'Traps cleared', amount: 4, note: 'cleared hazard cards in this Set' },
         ],
-        multiplier: 2.88,
+        multiplier: 1600,
         multItems: [
-          { label: 'Shading Surge', amount: SURGE_RULES.multiplier, note: '4-trait Shading Surge multiplier' },
+          { label: '4D Surge', amount: 1000, note: 'Trait Surge +1 dimension (×10/dim)', sourceRef: 'bonus:dimension' },
           { label: 'Rainbow Strike', amount: 1.6, note: 'all traits different' },
         ],
         rainbow: true,
         extra: 0,
-        hit: 89,
+        hit: 30400,
         diffTraits: 4,
         graceUsed: false,
         sinceLastMs: 1800,
         combo: 2,
       },
-      turnDamage: 89,
+      turnDamage: 30400,
       lethal: false,
       isBossOrElite: false,
       foeName: 'Shadow Beast',
     };
 
     const plan = buildIgnitionPlan(unifiedIgnition);
-    const surgeSteps = plan.steps.filter(st => st.label === 'SURGE');
+    const surgeSteps = plan.steps.filter(st => st.label === '4D SURGE');
     expect(surgeSteps).toHaveLength(1);
-    expect(plan.steps[0].value).toBe('31'); // 6 cards + 12 Surge + 6 Piñata + 3 Purity + 4 Traps added FIRST
-    expect(plan.total).toBe(89);
+    expect(plan.steps[0].value).toBe('19'); // 6 cards + 6 Piñata + 3 Purity + 4 Traps added FIRST
+    expect(plan.total).toBe(30400);
 
     const bd = buildBalatroBreakdown(unifiedIgnition);
-    expect(bd.finalBase).toBe(31);
-    expect(bd.finalMult).toBe(2.88); // 1.8 Surge × 1.6 Rainbow
-    expect(bd.finalTotal).toBe(89);
-    expect(bd.receiptLine).toContain('+12 Surge');
+    expect(bd.finalBase).toBe(19);
+    expect(bd.finalMult).toBe(1600); // 1000 (4D Surge) × 1.6 Rainbow
+    expect(bd.finalTotal).toBe(30400);
     expect(bd.receiptLine).toContain('+6 Piñata');
-    expect(bd.receiptLine).toContain('×1.8 Surge');
+    expect(bd.receiptLine).toContain('×1K 4D Surge');
     expect(bd.receiptLine).toContain('×1.6 Rainbow');
 
-    // Primed equation during active Shading Surge puts Surge +12 in BASE and ×1.8 in MULT
+    // Primed equation during active Trait Surge delivers pure +1D (4D Surge ×1,000) in MULT with zero double-dip
     const surgeLevel: LevelDef = {
       id: 'surge-primed-test',
       biome: 'canyon',
       name: 'Surge Test',
       introduces: 'shading_surge',
       rules: { attributes: ['shape', 'color', 'number'], boardSize: 12, timer: 120, hearts: 5, shadingSurge: true },
-      foes: [{ name: 'Dummy', icon: 'lorc/uncertainty', hp: 500 }],
+      foes: [{ name: 'Dummy', icon: 'lorc/uncertainty', hp: 500_000 }],
       challenge: { kind: 'noMistakes' },
       coinMultiplier: 1,
       difficulty: 3,
@@ -629,11 +627,12 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     run = tick(run, SURGE_RULES.calmMs, 500);
     expect(run.surge?.active).toBe(true);
     const primed = computePrimedEquation(run);
-    const expectedBase = 3 * BASE_RULES.cardBasePoints + run.bonusDamagePerMatch + SURGE_RULES.flatBonus;
+    const expectedBase = 3 * BASE_RULES.cardBasePoints + run.bonusDamagePerMatch;
     expect(primed.base).toBe(expectedBase);
-    expect(primed.mult).toBe(SURGE_RULES.multiplier);
-    expect(primed.total).toBe(Math.round(expectedBase * SURGE_RULES.multiplier));
-    expect(primed.items.filter(it => it.label === 'Shading Surge' && it.kind === 'mult')).toHaveLength(1);
+    expect(primed.mult).toBe(1000);
+    expect(primed.total).toBe(Math.round(expectedBase * 1000));
+    expect(primed.items.filter(it => it.sourceRef === 'bonus:dimension' && it.kind === 'mult')).toHaveLength(1);
+    expect(primed.items.find(it => it.sourceRef === 'bonus:dimension')?.label).toBe('4D Surge');
   });
 
   it('surfaces active enemy weapon counters cleanly on affected GearBelt charms only', () => {
@@ -687,7 +686,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
   });
 
   it('folds Rally Horn, War Drum, and Rainbow Charm cleanly into unified BASE × MULT without Power and previews primed Rally Horn in NEXT', () => {
-    const dummyLevel = testLevel({ foes: [{ name: 'Dummy', hp: 500 }], rules: { timer: 120, boardSize: 12 } });
+    const dummyLevel = testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }], rules: { timer: 120, boardSize: 12 } });
     let run = startFight({
       level: dummyLevel,
       save: {
@@ -767,7 +766,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
 
   it('keeps nested autoSet (Free Set) separate from primary BASE and never double-counts Hot Streak or Grudge in followUps', () => {
     // Nested autoSet triggered on Set #1 must stay in followUps, NOT leak into primary BASE
-    const dummyLevel = testLevel({ foes: [{ name: 'Dummy', hp: 500 }], rules: { timer: 120, boardSize: 12 } });
+    const dummyLevel = testLevel({ foes: [{ name: 'Dummy', hp: 500_000 }], rules: { timer: 120, boardSize: 12 } });
     let s = withWeapons(
       startFight({ level: dummyLevel, save: { selectedFighter: 'Axolotl' }, features: ['hearts', 'gear'] }),
       relic([
@@ -781,11 +780,13 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     s = playSet(s);
     const bd = buildBalatroBreakdown(s.lastSetIgnition!);
     const plain3 = 3 * BASE_RULES.cardBasePoints;
-    // Primary Set #1 gets plain3 + 5 Rally! BASE; Free Set (Echo: plain3 + 7 Second!) stays in followUps (ManualSecond! did NOT fire)!
+    const dimMult = 100; // 3D board ×100
+    // Primary Set #1 gets plain3 + 5 Rally! BASE (×100); Free Set (Echo: (plain3 + 7 Second!) × 100) stays in followUps (ManualSecond! did NOT fire)!
     expect(bd.finalBase).toBe(plain3 + 5);
-    expect(bd.finalBonus).toBe(plain3 + 7);
-    expect(bd.finalTotal).toBe(plain3 * 2 + 12);
-    expect(s.totalDamage).toBe(plain3 * 2 + 12);
+    expect(bd.finalMult).toBe(dimMult);
+    expect(bd.finalBonus).toBe((plain3 + 7) * dimMult);
+    expect(bd.finalTotal).toBe((plain3 * 2 + 12) * dimMult);
+    expect(s.totalDamage).toBe((plain3 * 2 + 12) * dimMult);
 
     // Sly Fox Hot Streak multiplier must NEVER create a bogus bonus pill
     let fox = startFight({

@@ -1,0 +1,646 @@
+/**
+ * Render & integration tests for Dynamic Enemy Dimensions UI:
+ *  - `DimensionHud` (1D..5D, Clarity Lens −1D/−2D, Voltaic Storm +1D, Trait Surge, Experimental Gate progress)
+ *  - `DimensionLadderCard` (locked visual look, colorblind, escalation steps, experimental fast-track gate, Trait Surge, multi-wave)
+ *  - Adapted `ParryIntentBar` (1D Blue-Bolt board adapts All-Orange counter to ANY MATCH; restores once Color unlocks)
+ *  - Generalized `SurgeBar` (`+1D · ×10` across Shading/Number/Shape/Color)
+ *  - `DamageSourceExplainer` (`bonus:dimension` & generalized `bonus:surge`)
+ *  - `AdventureRun` live `DimensionHud` & Co-Op `localMovesExhausted` banner
+ *  - `LevelPreview` & `SpireEncounterPreview` `DimensionLadderCard` integration
+ */
+import React from 'react';
+import { StyleSheet, Text } from 'react-native';
+import { render } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import AdventureRun from '@/adventure/components/AdventureRun';
+import { SurgeBar } from '@/adventure/components/BoardOverlays';
+import DamageSourceExplainer, { resolveDamageSourceCopy } from '@/adventure/components/DamageSourceExplainer';
+import { DimensionHud } from '@/adventure/components/DimensionHud';
+import { DimensionLadderCard, formatLockedLookSummary } from '@/adventure/components/DimensionLadderCard';
+import LevelPreview from '@/adventure/components/LevelPreview';
+import ParryIntentBar from '@/adventure/components/ParryIntentBar';
+import { getLevel } from '@/adventure/data/levels';
+import { activeLocksOf, adaptParryRequirement } from '@/adventure/engine/dimensions';
+import { createRun } from '@/adventure/engine/run';
+import { createMaxedSave, createSaveBefore } from '@/adventure/progress';
+import type { CoopCombatSession, DimensionProfile, LevelDef, ParryState, RunState } from '@/adventure/types';
+import SpireEncounterPreview from '@/spire/components/SpireEncounterPreview';
+import { createSpireRun } from '@/spire/engine/runState';
+import type { SpireEncounter } from '@/spire/types';
+import { MIN_READABLE_FONT_PX } from '@/utils/textSizeStorage';
+
+jest.mock('@/audio', () => {
+  const band = new Proxy({}, { get: (_t, key) => (key === 'inFight' ? false : () => undefined) });
+  return { sfx: () => undefined, music: band, band, setMusicEnabled: () => undefined, setSfxOverride: () => undefined };
+});
+
+jest.mock('@/components/Icon', () => {
+  const ReactActual = require('react');
+  const { View } = require('react-native');
+  const MockIcon = ({ name }: { name: string }) =>
+    ReactActual.createElement(View, { testID: `icon-${name}`, accessibilityLabel: `icon-${name}` });
+  return { __esModule: true, default: MockIcon, Icon: MockIcon };
+});
+
+jest.mock('@/components/fighters', () => {
+  const ReactActual = require('react');
+  const { View } = require('react-native');
+  return {
+    FighterAvatar: ({ testID, character, size }: { testID?: string; character: string; size?: number }) =>
+      ReactActual.createElement(View, {
+        testID,
+        style: size ? { width: size, height: size } : undefined,
+        accessibilityLabel: `fighter-avatar-${character}`,
+      }),
+  };
+});
+
+jest.mock('@/components/enemies', () => {
+  const ReactActual = require('react');
+  const { View } = require('react-native');
+  return {
+    EnemyAvatar: ({ testID, enemy, size }: { testID?: string; enemy?: { name?: string }; size?: number }) =>
+      ReactActual.createElement(View, {
+        testID,
+        style: size ? { width: size, height: size } : undefined,
+        accessibilityLabel: `enemy-avatar-${enemy?.name ?? 'foe'}`,
+      }),
+  };
+});
+
+jest.mock('@/components/weapons', () => {
+  const ReactActual = require('react');
+  const { View } = require('react-native');
+  return {
+    WeaponAvatar: ({ testID, weapon, size }: { testID?: string; weapon?: { name?: string }; size?: number }) =>
+      ReactActual.createElement(View, {
+        testID,
+        style: size ? { width: size, height: size } : undefined,
+        accessibilityLabel: `weapon-avatar-${weapon?.name ?? 'weapon'}`,
+      }),
+  };
+});
+
+jest.mock('@/adventure/components/WeaponDemoClip', () => {
+  const ReactActual = require('react');
+  const { View } = require('react-native');
+  const MockDemoClip = () => ReactActual.createElement(View, { testID: 'weapon-demo-clip-mock' });
+  return { __esModule: true, default: MockDemoClip };
+});
+
+jest.mock('react-native-svg', () => {
+  const ReactActual = require('react');
+  const { View } = require('react-native');
+  const makeSvgMock = (name: string) => {
+    const Comp = (props: Record<string, unknown>) =>
+      ReactActual.createElement(View, props, props?.children as React.ReactNode);
+    Comp.displayName = name;
+    return Comp;
+  };
+  const SvgRoot = makeSvgMock('Svg');
+  return new Proxy(
+    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, unknown>,
+    {
+      get(target, prop: string) {
+        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
+        return target[prop];
+      },
+    }
+  );
+});
+
+const INSETS = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 0, bottom: 0, left: 0, right: 0 },
+};
+
+const wrap = (ui: React.ReactElement) => (
+  <SafeAreaProvider initialMetrics={INSETS}>{ui}</SafeAreaProvider>
+);
+
+const collectAllText = (node: unknown): string => {
+  if (node == null) return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(collectAllText).join(' ');
+  if (typeof node === 'object' && 'children' in (node as Record<string, unknown>)) {
+    return collectAllText((node as { children?: unknown }).children);
+  }
+  return '';
+};
+
+const assertMinFontFloor = (root: ReturnType<typeof render>, minPx = MIN_READABLE_FONT_PX) => {
+  const texts = root.UNSAFE_queryAllByType(Text);
+  expect(texts.length).toBeGreaterThan(0);
+  const violations: string[] = [];
+  for (const node of texts) {
+    const flat = StyleSheet.flatten(node.props.style);
+    if (flat && typeof flat.fontSize === 'number' && flat.fontSize < minPx) {
+      violations.push(`fontSize=${flat.fontSize} on "${String(node.props.children).slice(0, 30)}"`);
+    }
+  }
+  expect(violations).toEqual([]);
+};
+
+const makeProfileLevel = (profile: DimensionProfile, opts: Partial<LevelDef['rules']> = {}): LevelDef => {
+  const base = getLevel('1-5');
+  return {
+    ...base,
+    id: 'dim-ui-test',
+    name: 'Dimension Test',
+    rules: {
+      ...base.rules,
+      attributes: [...profile.start],
+      boardSize: 12,
+      hearts: 5,
+      timer: 90,
+      moves: undefined,
+      dimensions: profile,
+      ...opts,
+    },
+    foes: [{ name: 'Test Critter', icon: 'delapouite/squirrel', hp: 5000 }],
+  };
+};
+
+const BLUE_BOLTS_PROFILE: DimensionProfile = {
+  start: ['number'],
+  locks: { shape: 'squiggle', color: 'green', shading: 'solid' },
+  steps: [
+    { addTrait: 'color', atMoves: 4 },
+    { addTrait: 'shape', atMoves: 7 },
+  ],
+};
+
+const FIRE_GATE_PROFILE: DimensionProfile = {
+  start: ['number'],
+  locks: { shape: 'squiggle', color: 'green', shading: 'solid' },
+  steps: [
+    {
+      addTrait: 'color',
+      gate: {
+        kind: 'ignite_cards',
+        target: 2,
+        label: 'Light 2 cards on fire',
+        fallbackSec: 38,
+      },
+    },
+    { addTrait: 'shape', atSec: 60 },
+  ],
+};
+
+const SHADING_SURGE_PROFILE: DimensionProfile = {
+  start: ['shading'],
+  locks: { shape: 'oval', color: 'red', number: 1 },
+  steps: [
+    { addTrait: 'color', atSec: 20 },
+    { addTrait: 'shape', atSec: 40 },
+  ],
+  surge: { trait: 'number', calmMs: 45_000, surgeMs: 15_000 },
+};
+
+describe('DimensionHud', () => {
+  it('renders 1D, 2D, 3D, 4D badges, active trait mini-pills, and time/move escalation progress', () => {
+    const save = createMaxedSave();
+    const run1d = createRun(makeProfileLevel(BLUE_BOLTS_PROFILE, { timer: undefined, moves: 10 }), save, { seed: 7 });
+    const v1 = render(<DimensionHud run={run1d} effects={false} />);
+    expect(v1.getByTestId('dimension-hud-mult')).toHaveTextContent('1D · ×1');
+    expect(v1.getByTestId('dimension-trait-number')).toBeTruthy();
+    expect(v1.getByTestId('dimension-hud-next')).toHaveTextContent('2D +Color in 4 moves');
+    assertMinFontFloor(v1);
+    expect(collectAllText(v1.toJSON())).not.toMatch(/[⚡✨🔥⚔]/);
+    v1.unmount();
+
+    // 2D with timed escalation countdown
+    const timedProfile: DimensionProfile = {
+      start: ['number', 'color'],
+      steps: [{ addTrait: 'shape', atSec: 30 }],
+    };
+    const run2dBase = createRun(makeProfileLevel(timedProfile), save, { seed: 7 });
+    const run2d: RunState = {
+      ...run2dBase,
+      dimension: { ...run2dBase.dimension!, waveElapsedMs: 16_000 },
+    };
+    const v2 = render(<DimensionHud run={run2d} effects={false} />);
+    expect(v2.getByTestId('dimension-hud-mult')).toHaveTextContent('2D · ×10');
+    expect(v2.getByTestId('dimension-trait-number')).toBeTruthy();
+    expect(v2.getByTestId('dimension-trait-color')).toBeTruthy();
+    expect(v2.getByTestId('dimension-hud-next')).toHaveTextContent('3D +Shape in 14s');
+    v2.unmount();
+
+    // 3D peak
+    const run3dBase = createRun(
+      makeProfileLevel({ start: ['shape', 'color', 'number'], steps: [] }),
+      save,
+      { seed: 7 }
+    );
+    const v3 = render(<DimensionHud run={run3dBase} effects={false} />);
+    expect(v3.getByTestId('dimension-hud-mult')).toHaveTextContent('3D · ×100');
+    expect(v3.getByTestId('dimension-hud-next')).toHaveTextContent('MAX 3D · ×100');
+    v3.unmount();
+
+    // 4D peak
+    const run4dBase = createRun(
+      makeProfileLevel({ start: ['shape', 'color', 'number', 'shading'], steps: [] }, { boardSize: 15 }),
+      save,
+      { seed: 7 }
+    );
+    const v4 = render(<DimensionHud run={run4dBase} effects={false} />);
+    expect(v4.getByTestId('dimension-hud-mult')).toHaveTextContent('4D · ×1,000');
+    expect(v4.getByTestId('dimension-hud-next')).toHaveTextContent('MAX 4D · ×1,000');
+    v4.unmount();
+  });
+
+  it('displays Clarity Lens −1D/÷10, Voltaic Storm +1D/×10 (5D), and Trait Surge +Trait badges', () => {
+    const save = createMaxedSave();
+    const base3d = createRun(
+      makeProfileLevel({ start: ['shape', 'color', 'number'], steps: [] }),
+      save,
+      { seed: 9 }
+    );
+
+    // Clarity Lens −1D drops 3D → 2D · ×10 and renders CLARITY −1D · ÷10
+    const clarityRun: RunState = {
+      ...base3d,
+      simplified: { attribute: 'color', value: 'red', remainingMs: 10_000 },
+    };
+    const vClarity = render(<DimensionHud run={clarityRun} effects={false} />);
+    expect(vClarity.getByTestId('dimension-hud-mult')).toHaveTextContent('2D · ×10');
+    expect(vClarity.getByTestId('dimension-mod-clarity')).toHaveTextContent('CLARITY −1D · ÷10');
+    assertMinFontFloor(vClarity);
+    vClarity.unmount();
+
+    // Voltaic Storm on 4D pushes to 5D · ×10,000 with STORM +1D · ×10
+    const stormRun: RunState = {
+      ...base3d,
+      attributes: ['shape', 'color', 'number', 'shading', 'background'],
+      passive: { ...base3d.passive, stormTier: 1, stormAddedAttrs: ['background'] },
+    };
+    const vStorm = render(<DimensionHud run={stormRun} effects={false} />);
+    expect(vStorm.getByTestId('dimension-hud-mult')).toHaveTextContent('5D · ×10,000');
+    expect(vStorm.getByTestId('dimension-mod-storm')).toHaveTextContent('STORM +1D · ×10');
+    vStorm.unmount();
+
+    // Generalized Trait Surge (+Shading on 3D → 4D · ×1,000)
+    const surgeRun: RunState = {
+      ...base3d,
+      attributes: ['shape', 'color', 'number', 'shading'],
+      surge: { active: true, msLeft: 12_000, count: 1, sets: 0, surgeTrait: 'shading', calmMs: 45_000, surgeMs: 15_000 },
+    };
+    const vSurge = render(<DimensionHud run={surgeRun} effects={false} />);
+    expect(vSurge.getByTestId('dimension-hud-mult')).toHaveTextContent('4D · ×1,000');
+    expect(vSurge.getByTestId('dimension-mod-surge')).toHaveTextContent('SURGE +Shading · ×10');
+    expect(vSurge.getByTestId('dimension-hud-next')).toHaveTextContent('SURGE +Shading · 12s');
+    vSurge.unmount();
+  });
+
+  it('displays Experimental Conditional Gate progress AND slow fallback cleanly', () => {
+    const save = createMaxedSave();
+    const base = createRun(makeProfileLevel(FIRE_GATE_PROFILE), save, { seed: 12 });
+    const midGate: RunState = {
+      ...base,
+      dimension: {
+        ...base.dimension!,
+        gateProgress: 1,
+        waveElapsedMs: 10_000, // 38 - 10 = 28s remaining
+      },
+    };
+    const view = render(<DimensionHud run={midGate} compact effects={false} />);
+    expect(view.getByTestId('dimension-hud-mult')).toHaveTextContent('1D · ×1');
+    expect(view.getByTestId('dimension-hud-gate')).toHaveTextContent(
+      'Light 2 cards on fire (1/2) → 2D · or 28s'
+    );
+    assertMinFontFloor(view);
+    view.unmount();
+  });
+});
+
+describe('DimensionLadderCard', () => {
+  it('formats locked visual look in plain English (including colorblind badges)', () => {
+    expect(
+      formatLockedLookSummary(
+        BLUE_BOLTS_PROFILE.start,
+        BLUE_BOLTS_PROFILE.locks,
+        BLUE_BOLTS_PROFILE.steps,
+        false,
+        undefined,
+        false
+      )
+    ).toBe('All Blue Bolts');
+
+    expect(
+      formatLockedLookSummary(
+        BLUE_BOLTS_PROFILE.start,
+        BLUE_BOLTS_PROFILE.locks,
+        BLUE_BOLTS_PROFILE.steps,
+        false,
+        undefined,
+        true
+      )
+    ).toBe('All Blue (B) Bolts');
+
+    expect(
+      formatLockedLookSummary(
+        SHADING_SURGE_PROFILE.start,
+        SHADING_SURGE_PROFILE.locks,
+        SHADING_SURGE_PROFILE.steps,
+        true,
+        SHADING_SURGE_PROFILE.surge?.trait,
+        false
+      )
+    ).toBe('All 1 Orange Circle');
+  });
+
+  it('renders starting locked look, horizontal steps, experimental fast-track gate, and Trait Surge', () => {
+    const view1 = render(<DimensionLadderCard profile={BLUE_BOLTS_PROFILE} />);
+    expect(view1.getByTestId('dimension-ladder-start')).toHaveTextContent(
+      'Starts 1D · Number (All Blue Bolts) · ×1'
+    );
+    expect(view1.getByTestId('dimension-ladder-range')).toHaveTextContent('×1 → ×100');
+    expect(view1.getByTestId('dimension-step-1')).toHaveTextContent(/2D \+Color \(×10\)/);
+    expect(view1.getByTestId('dimension-step-1')).toHaveTextContent(/4 moves/);
+    expect(view1.getByTestId('dimension-step-2')).toHaveTextContent(/3D \+Shape \(×100\)/);
+    assertMinFontFloor(view1);
+    expect(collectAllText(view1.toJSON())).not.toMatch(/[⚡✨🔥⚔]/);
+    view1.unmount();
+
+    const viewGate = render(<DimensionLadderCard profile={FIRE_GATE_PROFILE} />);
+    expect(viewGate.getByTestId('dimension-ladder-gate-0')).toHaveTextContent(
+      'Fast-Track: Light 2 cards on fire → 2D (+Color) early (or 38s)'
+    );
+    assertMinFontFloor(viewGate);
+    viewGate.unmount();
+
+    const viewSurge = render(<DimensionLadderCard profile={SHADING_SURGE_PROFILE} />);
+    expect(viewSurge.getByTestId('dimension-ladder-start')).toHaveTextContent(
+      'Starts 1D · Shading (All 1 Orange Circle) · ×1'
+    );
+    expect(viewSurge.getByTestId('preview-shading-surge')).toHaveTextContent(
+      'Trait Surge: +Number (×10 burst · 15s every 45s)'
+    );
+    assertMinFontFloor(viewSurge);
+    viewSurge.unmount();
+  });
+
+  it('renders multi-wave summaries for multi-head bosses', () => {
+    const wave1: DimensionProfile = { start: ['shape', 'color', 'number'], steps: [{ addTrait: 'shading', atSec: 25 }] };
+    const wave2: DimensionProfile = { start: ['shading', 'color', 'number'], steps: [{ addTrait: 'shape', atSec: 20 }] };
+    const view = render(
+      <DimensionLadderCard
+        profile={wave1}
+        waveProfiles={[
+          { foeName: 'Hydra Head I', profile: wave1 },
+          { foeName: 'Hydra Head II', profile: wave2 },
+        ]}
+      />
+    );
+    expect(view.getByTestId('dimension-ladder-waves')).toHaveTextContent(
+      'Wave 2 (Hydra Head II): 3D → 4D (+Shape)'
+    );
+    view.unmount();
+  });
+});
+
+describe('Adapted ParryIntentBar, Generalized SurgeBar & DamageSourceExplainer', () => {
+  it('adapts locked-color ParryIntentBar requirement to ANY MATCH on 1D Blue-Bolt board and restores once Color unlocks', () => {
+    const parryState: ParryState = {
+      spec: {
+        attackName: 'Flame Swipe',
+        icon: 'lorc/claw-slashes',
+        cooldownMs: 12_000,
+        windupMs: 8_000,
+        perfectWindowMs: 2_000,
+        counter: { kind: 'color', color: 'red' }, // All Orange
+        penalty: 'heart',
+      },
+      phase: 'windup',
+      msLeft: 5_000,
+      durationMs: 8_000,
+      warned: false,
+      stallsUsed: 0,
+      parries: 0,
+      perfectParries: 0,
+    };
+
+    const locks = { shape: 'squiggle' as const, color: 'green' as const, shading: 'solid' as const };
+    const adapted1D = adaptParryRequirement(parryState.spec.counter, ['number'], locks);
+    expect(adapted1D).toEqual({ kind: 'any' });
+
+    const v1d = render(
+      <ParryIntentBar
+        parry={parryState}
+        active
+        counterOverride={adapted1D}
+        counterAvailable={false}
+        effects={false}
+      />
+    );
+    expect(v1d.getByTestId('run-parry-bar')).toHaveTextContent(/ANY MATCH/);
+    // Adapted 'any' counter never falsely shows EXTRA TIME +3s stall badge
+    expect(v1d.queryByTestId('parry-stall-badge')).toBeNull();
+    v1d.unmount();
+
+    const adapted2D = adaptParryRequirement(parryState.spec.counter, ['number', 'color'], locks);
+    expect(adapted2D).toEqual({ kind: 'color', color: 'red' });
+    const v2d = render(
+      <ParryIntentBar
+        parry={parryState}
+        active
+        counterOverride={adapted2D}
+        counterAvailable
+        effects={false}
+      />
+    );
+    expect(v2d.getByTestId('run-parry-bar')).toHaveTextContent(/ALL ORANGE/);
+    v2d.unmount();
+  });
+
+  it('renders generalized Trait Surge (+1D · ×10) in SurgeBar for Shading, Number, and Color', () => {
+    const vShading = render(
+      <SurgeBar
+        surge={{ active: true, msLeft: 11_200, count: 1, sets: 0, surgeTrait: 'shading', calmMs: 45_000, surgeMs: 15_000 }}
+        active
+        effects={false}
+      />
+    );
+    expect(vShading.getByTestId('run-surge-bar')).toHaveTextContent('TRAIT SURGE · +SHADING (+1D · ×10) · 12s');
+    vShading.unmount();
+
+    const vNumberCompact = render(
+      <SurgeBar
+        surge={{ active: true, msLeft: 8_400, count: 1, sets: 0, surgeTrait: 'number', calmMs: 45_000, surgeMs: 15_000 }}
+        active
+        compact
+        effects={false}
+      />
+    );
+    expect(vNumberCompact.getByTestId('run-surge-bar')).toHaveTextContent('+Number ×10 · 9s');
+    vNumberCompact.unmount();
+
+    const vImminent = render(
+      <SurgeBar
+        surge={{ active: false, msLeft: 3_500, count: 0, sets: 0, surgeTrait: null, calmMs: 45_000, surgeMs: 15_000 }}
+        nextTrait="shape"
+        active
+        effects={false}
+      />
+    );
+    expect(vImminent.getByTestId('run-surge-bar')).toHaveTextContent('SURGE +SHAPE IN 4s · GET READY');
+    vImminent.unmount();
+  });
+
+  it('explains bonus:dimension and generalized bonus:surge in DamageSourceExplainer', () => {
+    const dimCopy = resolveDamageSourceCopy({ sourceId: 'bonus:dimension' });
+    expect(dimCopy.title).toBe('Dimension Bonus');
+    expect(dimCopy.what).toContain('×10');
+    expect(dimCopy.what).toContain('×1,000');
+
+    const surgeCopy = resolveDamageSourceCopy({ sourceId: 'bonus:surge' });
+    expect(surgeCopy.title).toBe('Trait Surge');
+    expect(surgeCopy.what).toContain('+1 Dimension');
+    expect(surgeCopy.what).toContain('×10');
+    expect(surgeCopy.what).not.toContain('×1.8');
+    expect(surgeCopy.what).not.toContain('+12');
+
+    const vDim = render(<DamageSourceExplainer sourceId="bonus:dimension" defaultOpen />);
+    expect(vDim.getByTestId('damage-source-what-bonus:dimension')).toHaveTextContent(/×10,000/);
+    vDim.unmount();
+  });
+});
+
+describe('AdventureRun, LevelPreview & SpireEncounterPreview integration', () => {
+  it('renders DimensionHud and Co-Op Out of Moves banner cleanly in AdventureRun', () => {
+    const level = makeProfileLevel(BLUE_BOLTS_PROFILE, { timer: undefined, moves: 8 });
+    const save = createMaxedSave();
+    const coopSession: CoopCombatSession = {
+      state: {
+        allyFighter: 'Sly Fox',
+        allyName: 'Fox Friend',
+        allyHearts: 3,
+        allyMaxHearts: 3,
+        allyCaged: false,
+        allyConnected: true,
+        allyCombo: 2,
+        localCaged: false,
+        localMovesExhausted: true,
+        rescueProgress: 0,
+        rescueNeeded: 3,
+        sharedBossHp: 2500,
+        sharedBossMaxHp: 5000,
+        inboundEvents: [],
+      },
+      callbacks: {
+        onDealDamage: () => {},
+        onParryLanded: () => {},
+        onSynergyDelta: () => {},
+        onHeartStateChange: () => {},
+        onBoardCounterStatus: () => {},
+        onSendGift: () => {},
+        onSendEmote: () => {},
+        onMovesExhausted: () => {},
+      },
+    };
+
+    const view = render(
+      wrap(
+        <AdventureRun
+          level={level}
+          save={save}
+          seed={17}
+          effects={false}
+          coopSession={coopSession}
+          onFinish={() => {}}
+          onQuit={() => {}}
+          onRestart={() => {}}
+          onCoachMarkSeen={() => {}}
+        />
+      )
+    );
+    expect(view.getByTestId('dimension-hud')).toBeTruthy();
+    expect(view.getByTestId('dimension-hud-mult')).toHaveTextContent('1D · ×1');
+    expect(view.getByTestId('coop-moves-exhausted-banner')).toHaveTextContent(
+      'Out of Moves — Cheering teammates on!'
+    );
+    // Active locks helper matches level's profile
+    const run = createRun(level, save, { seed: 17 });
+    expect(activeLocksOf(run)).toEqual(BLUE_BOLTS_PROFILE.locks);
+    view.unmount();
+  });
+
+  it('renders DimensionLadderCard in LevelPreview and SpireEncounterPreview without duplicating ShadingSurgeNotice', () => {
+    const customLevel = makeProfileLevel(FIRE_GATE_PROFILE, { shadingSurge: true });
+    const preview = render(
+      wrap(
+        <LevelPreview
+          level={customLevel}
+          save={createSaveBefore('3-1')}
+          onClose={() => {}}
+          onPlay={() => {}}
+          onSelectFighter={() => {}}
+          onSelectCharm={() => {}}
+          onShowMechanic={() => {}}
+        />
+      )
+    );
+    expect(preview.getByTestId('preview-dimensions')).toBeTruthy();
+    expect(preview.getByTestId('dimension-ladder-gate-0')).toHaveTextContent(/Light 2 cards on fire/);
+    expect(preview.getAllByTestId('preview-shading-surge')).toHaveLength(1);
+    preview.unmount();
+
+    // Level 1-1 keeps preview uncluttered (progressive disclosure)
+    const preview11 = render(
+      wrap(
+        <LevelPreview
+          level={getLevel('1-1')}
+          save={createSaveBefore('1-1')}
+          onClose={() => {}}
+          onPlay={() => {}}
+          onSelectFighter={() => {}}
+          onSelectCharm={() => {}}
+          onShowMechanic={() => {}}
+        />
+      )
+    );
+    expect(preview11.queryByTestId('preview-dimensions')).toBeNull();
+    preview11.unmount();
+
+    // Starfall Summit Encounter Preview renders DimensionLadderCard with surge badge
+    const spireRun = createSpireRun('Orange Tabby', 0, 42);
+    const encounter: SpireEncounter = {
+      id: 'summit-dim-test',
+      name: 'Shard Lynx',
+      kind: 'elite',
+      biome: 'peaks',
+      foes: [{ name: 'Shard Lynx', icon: 'lorc/cat', hp: 12_000 }],
+      timer: 90,
+      boardSize: 15,
+      shadingSurge: true,
+      dimensions: SHADING_SURGE_PROFILE,
+      coinReward: 30,
+      difficulty: 3,
+      parry: {
+        attackName: 'Frost Pounce',
+        icon: 'lorc/claw-slashes',
+        cooldownMs: 12_000,
+        windupMs: 7_500,
+        perfectWindowMs: 2_000,
+        counter: { kind: 'any' },
+        penalty: 'heart',
+      },
+    };
+    const spireView = render(
+      wrap(
+        <SpireEncounterPreview
+          run={spireRun}
+          encounter={encounter}
+          onFight={() => {}}
+          onInspectBuild={() => {}}
+        />
+      )
+    );
+    expect(spireView.getByTestId('spire-preview-dimensions')).toBeTruthy();
+    expect(spireView.getByTestId('dimension-ladder-start')).toHaveTextContent(
+      'Starts 1D · Shading (All 1 Orange Circle) · ×1'
+    );
+    expect(spireView.getAllByTestId('preview-shading-surge')).toHaveLength(1);
+    spireView.unmount();
+  });
+});

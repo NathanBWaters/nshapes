@@ -19,6 +19,7 @@ import type { FightTape } from '@/adventure/engine/replay';
 import type {
   AdventureSave,
   BiomeId,
+  DimensionProfile,
   LevelDef,
   LevelHazards,
   ParrySpec,
@@ -106,6 +107,7 @@ export interface SpireFightMeta {
   boardSize?: number;
   timerSec?: number;
   shadingSurge?: boolean;
+  dimensions?: DimensionProfile | null;
   hazards?: LevelHazards | null;
   parry?: ParrySpec | null;
   biome?: BiomeId;
@@ -237,6 +239,8 @@ export const fightEventProps = (
           spire_timer_sec: spire.timerSec ?? level.rules.timer ?? null,
           spire_shading_surge:
             spire.shadingSurge !== undefined ? spire.shadingSurge : (level.rules.shadingSurge ?? null),
+          spire_dimensions:
+            spire.dimensions !== undefined ? spire.dimensions : (level.rules.dimensions ?? null),
           spire_hazards: spire.hazards !== undefined ? spire.hazards : (level.rules.hazards ?? null),
           spire_parry: spire.parry !== undefined ? spire.parry : (level.foes[0]?.parry ?? null),
           spire_biome: spire.biome ?? level.biome ?? null,

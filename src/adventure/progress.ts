@@ -27,7 +27,7 @@ import type {
   UnlockableFeature,
   UpgradeDef,
 } from './types';
-import { LEVELS, MAIN_LEVELS, SIDE_PATHS, branchStars, isPathHidden, mainIndexOf } from './data/levels';
+import { LEVELS, MAIN_LEVELS, SIDE_PATHS, branchStars, getLevel, isPathHidden, mainIndexOf } from './data/levels';
 import { BIOMES, getBiome } from './data/biomes';
 import { MECHANICS } from './data/mechanics';
 import { FIGHTERS, STARTING_FIGHTERS } from './data/fighters';
@@ -651,18 +651,32 @@ type LockReason =
   | { kind: 'branch'; parentId: string; need: number };
 
 /**
- * A main level opens when the previous main level has >=1★ and its region's
- * star gate is met. A side path opens (and first appears on the map) once its
- * parent level has the stars it asks for: ★★ unless the path says otherwise.
+ * A main level opens when every earlier main level has >=1★ and its region's
+ * star gate is met (preventing solo-map sequence breaks if a Co-Op Guest helps
+ * clear a future-world level ahead of their solo frontier). A side path opens
+ * (and first appears on the map) once its parent level has the stars it asks
+ * for (★★ unless the path says otherwise) and its root main level is unlocked.
  */
 export const getLockReason = (save: AdventureSave, level: LevelDef): LockReason | null => {
   if (level.branchOf) {
-    return isPathHidden(level, save) ? { kind: 'branch', parentId: level.branchOf, need: branchStars(level) } : null;
+    if (isPathHidden(level, save)) {
+      return { kind: 'branch', parentId: level.branchOf, need: branchStars(level) };
+    }
+    let ancestor: LevelDef | null = getLevel(level.branchOf);
+    while (ancestor?.branchOf) {
+      ancestor = getLevel(ancestor.branchOf);
+    }
+    if (ancestor) {
+      const ancestorLock = getLockReason(save, ancestor);
+      if (ancestorLock) return ancestorLock;
+    }
+    return null;
   }
   const pos = mainIndexOf(level);
   if (pos > 0) {
-    const prev = MAIN_LEVELS[pos - 1];
-    if ((save.stars[prev.id] ?? 0) < 1) return { kind: 'previous' };
+    for (let i = 0; i < pos; i++) {
+      if ((save.stars[MAIN_LEVELS[i].id] ?? 0) < 1) return { kind: 'previous' };
+    }
   }
   const gate = getBiome(level.biome).starGate;
   const have = totalStars(save);

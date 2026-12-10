@@ -200,7 +200,7 @@ describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-scre
     const level = testLevel({
       id: 'spire-1-7',
       name: 'Thorn Arena',
-      foes: [{ name: 'Iron Shell', hp: 5000 }],
+      foes: [{ name: 'Iron Shell', hp: 500_000 }],
       rules: { hearts: 5, timer: 120 },
     });
     const thornBuild = { 'thorn-bush': { level: 3, tuning: {} } };

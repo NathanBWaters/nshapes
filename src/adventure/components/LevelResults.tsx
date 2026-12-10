@@ -63,6 +63,12 @@ import { useSocialProfile } from '@/social/profile';
 import { buildAdventureSubmitRequest, extractPaceTrace } from '@/social/pace';
 import { formatClearTime, type SubmitRunResponse } from '@/social/protocol';
 import { shareRunResult } from '@/social/share';
+import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
+import type { CoopDamageComparison } from '@/spire/types';
+import {
+  CoopDamageComparisonCard,
+  coopBreakdownToDamageStory,
+} from '@/spire/components/CoopDamageComparisonCard';
 import { isOnDeviceVideoCaptureSupported } from '@/social/videoCapture';
 import { buildHighlightReelFromFight, type HighlightReelPlan } from '@/social/highlightReel';
 import HighlightReelModal from '@/social/components/HighlightReelModal';
@@ -173,6 +179,16 @@ interface Props {
   onRematchRival?: () => void;
   /** Optional dev/preview wardrobe override for the victorious hero medallion. */
   heroLoadoutOverride?: WardrobeLoadout | null;
+  /** Optional Adventure Mode 2–8P Co-Op party damage comparison for this fight. */
+  coopComparison?: CoopDamageComparison | null;
+  /** Per-player submitted breakdowns keyed by playerId when in Adventure Co-Op. */
+  coopBreakdowns?: Readonly<Record<string, CoopPlayerDamageBreakdown>>;
+  /** Active Adventure Co-Op room code (null/undefined in solo play). */
+  coopRoomCode?: string | null;
+  /** True when the local player is Host in an active Adventure Co-Op party. */
+  coopIsHost?: boolean;
+  /** Active Adventure Co-Op party size (2..8). */
+  coopPartySize?: number;
 }
 
 const LevelResults: React.FC<Props> = ({
@@ -208,11 +224,17 @@ const LevelResults: React.FC<Props> = ({
   onCopyRivalBuild,
   onRematchRival,
   heroLoadoutOverride,
+  coopComparison = null,
+  coopBreakdowns,
+  coopRoomCode = null,
+  coopIsHost = false,
+  coopPartySize = 1,
 }) => {
   const colorblind = useColorblind();
   const [replayOpen, setReplayOpen] = useState(false);
   const [skipAnim, setSkipAnim] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
+  const [selectedCoopPlayerId, setSelectedCoopPlayerId] = useState<string | null>(null);
   const [highlightReelPlan, setHighlightReelPlan] = useState<HighlightReelPlan | null>(null);
   const [highlightReelAutoRecord, setHighlightReelAutoRecord] = useState(false);
   const canCaptureVideo = useMemo(() => isOnDeviceVideoCaptureSupported(), []);
@@ -592,9 +614,35 @@ const LevelResults: React.FC<Props> = ({
     [practice, level, run, stars]
   );
 
+  const inCoopParty = Boolean(coopRoomCode);
+  const inspectedCoopPlayer = useMemo(() => {
+    if (!selectedCoopPlayerId || !coopComparison) return null;
+    return coopComparison.players.find(p => p.playerId === selectedCoopPlayerId) ?? null;
+  }, [selectedCoopPlayerId, coopComparison]);
+  const inspectedCoopStory = useMemo(() => {
+    if (!inspectedCoopPlayer || inspectedCoopPlayer.isLocal) return null;
+    const bd = coopBreakdowns?.[inspectedCoopPlayer.playerId];
+    return bd ? coopBreakdownToDamageStory(bd) : null;
+  }, [inspectedCoopPlayer, coopBreakdowns]);
+
   const footerNode = (
     <>
-      {canGoOn && nextLevel && nextFoe ? (
+      {inCoopParty && (
+        <View style={st.coopSyncBar} testID="results-coop-sync-bar">
+          <Icon
+            name={coopIsHost ? 'lorc/crown' : 'lorc/two-shadows'}
+            size={12}
+            color={coopIsHost ? '#6D460A' : PAPER.tealDark}
+            noShadow
+          />
+          <Text style={st.coopSyncText} numberOfLines={2}>
+            {coopIsHost
+              ? `Party ${coopRoomCode} (${Math.max(1, coopPartySize)}P) · Next, Retry, or Map moves the whole party!`
+              : `Party ${coopRoomCode} · Host picks Next/Retry — or visit Map & Camp while you stay connected!`}
+          </Text>
+        </View>
+      )}
+      {(!inCoopParty || coopIsHost) && canGoOn && nextLevel && nextFoe ? (
         <TouchableOpacity
           testID="results-next"
           onPress={handleNextPress}
@@ -632,7 +680,7 @@ const LevelResults: React.FC<Props> = ({
             <CraftIcon name="swords" size={22} sticker />
           </View>
         </TouchableOpacity>
-      ) : (
+      ) : !inCoopParty || coopIsHost ? (
         <StitchedButton
           testID="results-retry"
           variant="gold"
@@ -641,9 +689,9 @@ const LevelResults: React.FC<Props> = ({
           label={practice ? 'Practice again' : won ? 'Play again' : 'Try again'}
           onPress={handleRetryPress}
         />
-      )}
+      ) : null}
       <View style={st.footerRow}>
-        {canGoOn && level.id !== '1-1' && (
+        {(!inCoopParty || coopIsHost) && canGoOn && level.id !== '1-1' && (
           <StitchedButton
             testID="results-retry"
             variant="cream"
@@ -990,13 +1038,29 @@ const LevelResults: React.FC<Props> = ({
             </PaperSurface>
           )}
 
+          {/* Adventure 2–8P Co-Op Party Damage Comparison Card */}
+          {!practice && coopComparison && coopComparison.players.length >= 2 && (
+            <View style={{ alignSelf: 'stretch' }}>
+              <CoopDamageComparisonCard
+                comparison={coopComparison}
+                title="PARTY DAMAGE OUTPUT"
+                selectedPlayerId={selectedCoopPlayerId}
+                onSelectPlayer={pid => {
+                  onUserInspecting?.();
+                  setSelectedCoopPlayerId(cur => (cur === pid ? null : pid));
+                }}
+                testID="adv-coop-results-damage-card"
+              />
+            </View>
+          )}
+
           {/* Prominent Damage Breakdown graph — expanded by default right below Star Breakdown */}
           {showDamageStory && (
             <BattleDamageStory
-              story={damageStory}
-              weaponBuilds={run.weaponBuilds}
-              equippedEvolutions={run.equippedEvolutions}
-              unlockedEvolutionIds={result.save.unlockedWeaponEvolutions}
+              story={inspectedCoopStory ?? damageStory}
+              weaponBuilds={inspectedCoopStory ? undefined : run.weaponBuilds}
+              equippedEvolutions={inspectedCoopStory ? undefined : run.equippedEvolutions}
+              unlockedEvolutionIds={inspectedCoopStory ? undefined : result.save.unlockedWeaponEvolutions}
               defaultExpanded
               startDelayMs={storyStartDelayMs}
               active
@@ -1633,6 +1697,28 @@ const st = StyleSheet.create({
   },
   nextLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, letterSpacing: 0.4, color: INK, textTransform: 'uppercase' },
   nextSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: INK, opacity: 0.85 },
+  coopSyncBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'stretch',
+    maxWidth: 440,
+    width: '100%',
+    backgroundColor: PAPER.creamDeep,
+    borderColor: PAPER.goldDark,
+    borderWidth: 1.5,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  coopSyncText: {
+    flex: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: INK,
+    lineHeight: 15,
+  },
 });
 
 export default LevelResults;

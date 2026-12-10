@@ -12,7 +12,7 @@ import type { AttributeName, Card, Color, Shape } from '@/types';
 import { ATTRIBUTE_VALUES, createDeck } from '@/utils/gameUtils';
 import { getBoardSizeForAttributes } from '@/utils/gameConfig';
 import { DECK_RULES } from '../data/rules';
-import type { LevelDef } from '../types';
+import type { LevelDef, TraitLocks } from '../types';
 import type { RefillBiasSpec } from '../rules/types';
 import { allSets } from './sets';
 
@@ -30,20 +30,28 @@ export const kindOf = (c: Card, attrs: readonly AttributeName[]): string => attr
 
 /**
  * How many of each card a level's deck holds: one, unless every card the
- * level's traits can make would fit on its board at once (two traits make nine
- * cards, and the board is nine).
+ * level's traits can make would fit on its board at once (e.g. 1D makes 3
+ * unique cards, 2D makes 9 unique cards). Ensures refills never run dry even
+ * on 1D 9/12/15-card boards.
  */
 export const deckCopies = (level: LevelDef, attrsOverride?: readonly AttributeName[]): number => {
-  const traits = (attrsOverride ?? level.rules.attributes).length;
+  const traits = Math.max(1, (attrsOverride ?? level.rules.attributes).length);
   const board = level.rules.boardSize ?? getBoardSizeForAttributes(traits);
-  if (traits === 1) return 6;
-  return 3 ** traits <= board ? DECK_RULES.copies : 1;
+  const uniqueCards = 3 ** traits;
+  if (uniqueCards <= board) {
+    return Math.max(DECK_RULES.copies, Math.ceil((board + 9) / uniqueCards));
+  }
+  return 1;
 };
 
-/** A level's deck, in order (the fight shuffles it). */
-export const buildDeck = (level: LevelDef, attrsOverride?: readonly AttributeName[]): Card[] => {
+/** A level's deck, in order (the fight shuffles it). Inactive traits honor `locks`. */
+export const buildDeck = (
+  level: LevelDef,
+  attrsOverride?: readonly AttributeName[],
+  locks?: TraitLocks | null
+): Card[] => {
   const attrs = attrsOverride ? [...attrsOverride] : level.rules.attributes;
-  const cards = createDeck(attrs);
+  const cards = createDeck(attrs, locks ?? undefined);
   const deck = [...cards];
   for (let n = 2; n <= deckCopies(level, attrs); n++) deck.push(...cards.map(c => ({ ...c, id: `${c.id}-copy${n}` })));
   return deck;
@@ -272,8 +280,15 @@ export const variedDeal = (
   const leftKinds = slots.map(i => kindOf(board[i], attrs));
   const left = new Set(leftKinds);
   const deckKinds = deck.slice(0, reach).map(c => kindOf(c, attrs));
-  // One slot: a kind that came back would land where it left
-  const maxReturning = n > 1 ? DECK_RULES.maxReturning : 0;
+  // One slot: a kind that came back would land where it left.
+  // On 1D boards (3 unique kinds total), allow returning kinds when all/most kinds just left so refills never starve.
+  const uniqueKinds = 3 ** Math.max(1, attrs.length);
+  const maxReturning =
+    uniqueKinds <= left.size + 1
+      ? n
+      : n > 1
+        ? DECK_RULES.maxReturning
+        : 0;
 
   const best: { score: number; picks: number[] | null } = { score: -Infinity, picks: null };
   const picked: number[] = [];

@@ -50,6 +50,12 @@ import {
 } from '../engine/sources';
 import { BASE_PATIENCE_MS, patientWindowMsForMods } from '../engine/passives';
 import { CLOCK_SLOW_CAP_PCT } from '../engine/fight';
+import {
+  activeSimplifiedTraits,
+  dimensionLabel,
+  dimensionMultiplier,
+  effectiveDimensions,
+} from '../engine/dimensions';
 import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '../data/passives';
 import type { Condition, Scale, Trigger } from '../rules/types';
 import type { FightLogEntry, FightLogLine, FightLogMathItem, RunEventType, RunState, SetFollowUpItem, SetIgnition } from '../types';
@@ -143,6 +149,7 @@ export const heatTierFor = (total: number): HeatTier =>
 
 /** Compact label helper so receipts read cleanly at 320px/375px phone widths. */
 const shortLabel = (label: string): string => {
+  if (/^\d+D\b/i.test(label)) return label;
   const lower = label.toLowerCase();
   if (lower === 'rainbow strike') return 'Rainbow';
   if (lower.includes('perfect parry')) return 'Perfect Parry';
@@ -206,7 +213,11 @@ export const buildIgnitionPlan = (ignition: SetIgnition): IgnitionPlan => {
     let short = item.label.toUpperCase();
     let bg = '#EA580C';
     let color = '#FFFFFF';
-    if (lower.includes('surge')) { short = 'SURGE'; bg = '#DB2777'; }
+    if (item.sourceRef === 'bonus:dimension' || /^\d+d\b/i.test(lower)) {
+      short = item.label.toUpperCase();
+      bg = lower.includes('surge') ? '#DB2777' : '#4F46E5';
+    }
+    else if (lower.includes('surge')) { short = 'SURGE'; bg = '#DB2777'; }
     else if (lower.includes('holo')) { short = 'HOLO'; bg = '#7C3AED'; sawHolo = true; }
     else if (lower.includes('rainbow')) { short = 'RAINBOW'; bg = '#D97706'; }
     else if (lower.includes('perfect parry')) { short = 'PERFECT PARRY'; bg = COLORS.actionYellow; color = INK; }
@@ -1393,6 +1404,26 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   base = Math.max(0, Math.round(base * 10) / 10);
 
   let mult = 1;
+  const effDim = effectiveDimensions(run);
+  const dimMult = dimensionMultiplier(run);
+  if (dimMult > 1) {
+    const dimLbl = dimensionLabel(run);
+    const simpCount = activeSimplifiedTraits(run).length;
+    mult *= dimMult;
+    items.push({
+      label: dimLbl,
+      rawLabel: dimLbl,
+      value: `×${fmt(dimMult)}`,
+      kind: 'mult',
+      note: run.surge?.active
+        ? 'Trait Surge +1 dimension (×10/dim)'
+        : simpCount > 0
+          ? `Clarity simplified −${simpCount}D (×10/dim)`
+          : `${effDim} active board features (×10/dim)`,
+      sourceRef: 'bonus:dimension',
+      explain: `Every active board feature multiplies all damage by ×10 (${effDim}D = ×${dimMult.toLocaleString()}).`,
+    });
+  }
   const holoMultBonus =
     (run.fightScaling?.holoMultBonus ?? 0) +
     sources.reduce((s, x) => s + (x.source.modifiers?.holoMultBonus ?? 0), 0);
@@ -1784,6 +1815,9 @@ const primedRunSignature = (run: RunState | undefined): string => {
     run.board.length,
     run.parry?.phase ?? 'n',
     run.surge?.active ? 1 : 0,
+    run.attributes.join(','),
+    run.simplified ? `${run.simplified.attribute}:${run.simplified.also?.attribute ?? ''}` : '',
+    run.passive.stormTier,
     run.passive.hotStreak ? 1 : 0,
     run.passive.grudge,
     run.gear.snowball,

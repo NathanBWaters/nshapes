@@ -450,8 +450,9 @@ describe('fight events → sounds', () => {
 
   it('every event has a row, catalyst_spawn is removed, and every row names a real cue', () => {
     for (const cue of Object.values(EVENT_CUE)) if (cue) expect(CUE_NAMES).toContain(cue);
-    expect(Object.keys(EVENT_CUE).length).toBe(122);
+    expect(Object.keys(EVENT_CUE).length).toBe(123);
     expect(EVENT_CUE.evo_counter).toBeNull();
+    expect('dimension_up' in EVENT_CUE).toBe(true);
     expect(EVENT_CUE.monkey_crown).toBe('ricochet');
     expect(EVENT_CUE.evolution_ascend).toBe('evoCharge');
     expect('catalyst_spawn' in EVENT_CUE).toBe(false);
@@ -610,7 +611,7 @@ describe('the fight the band hears', () => {
   });
 
   it('a Set raises the combo, lowers the foe and resets the idle clock', () => {
-    let s = tick({ ...startFight(), foeHp: 200, foeMaxHp: 200 }, 6000);
+    let s = tick({ ...startFight(), foeHp: 200_000, foeMaxHp: 200_000 }, 6000);
     const before = moodOf(s, { arrangement: 'meadow', paused: false, timeTotal: s.timeLeft });
     s = playSet(s);
     const after = moodOf(s, { arrangement: 'meadow', paused: false, timeTotal: s.timeLeft });
@@ -622,7 +623,7 @@ describe('the fight the band hears', () => {
 
   it('events carry the rule that caused them, so the band can name the weapon', () => {
     const drum = getArmoryWeapon('war-drum')!;
-    let s = withWeapons({ ...startFight(), foeHp: 500, foeMaxHp: 500 }, drum);
+    let s = withWeapons({ ...startFight(), foeHp: 500_000, foeMaxHp: 500_000 }, drum);
     for (let i = 0; i < 6; i++) s = playSet(s);
     const sourced = s.events.filter(e => e.source);
     expect(sourced.length).toBeGreaterThan(0);

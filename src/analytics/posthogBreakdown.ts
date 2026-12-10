@@ -19,6 +19,7 @@ import { createRun, runReducer, type RunAction } from '@/adventure/engine/run';
 import type {
   AdventureSave,
   BiomeId,
+  DimensionProfile,
   FightLogEntry,
   FightLogLine,
   LevelDef,
@@ -2077,6 +2078,7 @@ export interface ReplaySpireFightParams {
   startingGraces?: number | null;
   boardSize?: number | null;
   shadingSurge?: boolean | null;
+  dimensions?: DimensionProfile | null;
   hazards?: LevelHazards | null;
   parry?: ParrySpec | null;
   biome?: BiomeId | null;
@@ -2179,6 +2181,7 @@ export const replaySpireFight = (params: ReplaySpireFightParams): RunState => {
       ...(params.startingHints != null ? { startingHints: params.startingHints } : {}),
       ...(params.startingGraces != null ? { startingGraces: params.startingGraces } : {}),
       shadingSurge: resolvedShadingSurge,
+      ...(params.dimensions ? { dimensions: params.dimensions } : {}),
       ...(resolvedHazards ? { hazards: resolvedHazards } : {}),
       ...(params.extraEvolutionDurationMs && params.extraEvolutionDurationMs > 0
         ? { extraEvolutionDurationMs: params.extraEvolutionDurationMs }
@@ -2190,6 +2193,7 @@ export const replaySpireFight = (params: ReplaySpireFightParams): RunState => {
     foes: [
       {
         ...srcFoe,
+        dimensions: undefined,
         hp: Math.max(1, Math.round(params.foeMaxHp || srcFoe.hp)),
         ...(resolvedParry !== undefined ? { parry: resolvedParry } : {}),
       },
@@ -2271,8 +2275,15 @@ export const spireReplayParamsFromEvent = (
   const spireBiome = parseBiomeId(flat.spire_biome);
   const spireBaseMaxHearts = asOptNum(flat.spire_base_max_hearts);
   const spireShadingSurge = parseOptBool(flat.spire_shading_surge);
+  const spireDimensions =
+    flat.spire_dimensions &&
+    typeof flat.spire_dimensions === 'object' &&
+    Array.isArray((flat.spire_dimensions as Partial<DimensionProfile>).start) &&
+    Array.isArray((flat.spire_dimensions as Partial<DimensionProfile>).steps)
+      ? (flat.spire_dimensions as DimensionProfile)
+      : null;
   const hasEncounterSchema =
-    spireBiome !== null || spireBaseMaxHearts !== null || spireShadingSurge !== null;
+    spireBiome !== null || spireBaseMaxHearts !== null || spireShadingSurge !== null || spireDimensions !== null;
   const parsedHazards = parseLevelHazards(flat.spire_hazards);
   const parsedParry = parseParrySpec(flat.spire_parry);
 
@@ -2294,6 +2305,7 @@ export const spireReplayParamsFromEvent = (
     startingGraces: asOptNum(flat.spire_starting_graces),
     boardSize: asOptNum(flat.spire_board_size),
     shadingSurge: spireShadingSurge,
+    dimensions: spireDimensions,
     hazards: parsedHazards !== undefined ? parsedHazards : hasEncounterSchema ? null : undefined,
     parry:
       parsedParry !== undefined
@@ -2333,6 +2345,7 @@ export const replayAndAttributeFight = (params: {
   startingGraces?: number | null;
   boardSize?: number | null;
   shadingSurge?: boolean | null;
+  dimensions?: DimensionProfile | null;
   hazards?: LevelHazards | null;
   parry?: ParrySpec | null;
   biome?: BiomeId | null;
@@ -2393,6 +2406,7 @@ export const replayAndAttributeFight = (params: {
         startingGraces: params.startingGraces,
         boardSize: params.boardSize,
         shadingSurge: params.shadingSurge,
+        dimensions: params.dimensions,
         hazards: params.hazards,
         parry: params.parry,
         biome: params.biome,
@@ -3332,8 +3346,15 @@ export const buildPostHogBalanceBreakdown = (
     const spireBiome = parseBiomeId(flat.spire_biome);
     const spireBaseMaxHearts = asOptNum(flat.spire_base_max_hearts);
     const spireShadingSurge = parseOptBool(flat.spire_shading_surge);
+    const spireDimensions =
+      flat.spire_dimensions &&
+      typeof flat.spire_dimensions === 'object' &&
+      Array.isArray((flat.spire_dimensions as Partial<DimensionProfile>).start) &&
+      Array.isArray((flat.spire_dimensions as Partial<DimensionProfile>).steps)
+        ? (flat.spire_dimensions as DimensionProfile)
+        : null;
     const hasSpireEncounterSchema =
-      spireBiome !== null || spireBaseMaxHearts !== null || spireShadingSurge !== null;
+      spireBiome !== null || spireBaseMaxHearts !== null || spireShadingSurge !== null || spireDimensions !== null;
     const parsedSpireHazards = parseLevelHazards(flat.spire_hazards);
     const parsedSpireParry = parseParrySpec(flat.spire_parry);
 
@@ -3357,6 +3378,7 @@ export const buildPostHogBalanceBreakdown = (
           startingGraces: asOptNum(flat.spire_starting_graces),
           boardSize: asOptNum(flat.spire_board_size),
           shadingSurge: spireShadingSurge,
+          dimensions: spireDimensions,
           hazards:
             parsedSpireHazards !== undefined
               ? parsedSpireHazards

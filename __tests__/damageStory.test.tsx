@@ -497,9 +497,9 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId('damage-source-more-bonus:parry')).toHaveTextContent(/Perfect Parry.*Stagger/);
     expect(view.getByTestId('damage-source-more-bonus:parry')).not.toHaveTextContent(/Evolution progress tick/i);
 
-    // 4. Shading Surge
+    // 4. Trait Surge (+1 Dimension · ×10)
     fireEvent.press(view.getByTestId('battle-damage-story-row-3'));
-    expect(view.getByTestId('damage-source-what-bonus:surge')).toHaveTextContent(/45 seconds.*15 seconds.*\+12 flat base damage and ×1\.8/);
+    expect(view.getByTestId('damage-source-what-bonus:surge')).toHaveTextContent(/45 seconds.*15 seconds.*\+1 Dimension.*×10/);
 
     // 5. Rainbow Strike
     fireEvent.press(view.getByTestId('battle-damage-story-row-4'));

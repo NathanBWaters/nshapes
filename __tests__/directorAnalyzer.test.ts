@@ -304,8 +304,8 @@ describe('directorAnalyzer (Match Intelligence & Counterfactual Stockfish)', () 
       expect(m.bestLegalDamage).toBeGreaterThanOrEqual(m.chosenDamage);
       expect(m.damageRatioVsMedian).toBeGreaterThanOrEqual(0);
 
-      // Human-readable trait checks (Circle/Triangle/Bolt, Orange/Blue/Pink)
-      expect(m.traitChecks.length).toBeGreaterThanOrEqual(2);
+      // Human-readable trait checks (Circle/Triangle/Bolt, Orange/Blue/Pink; 1-6 starts 1D and escalates)
+      expect(m.traitChecks.length).toBeGreaterThanOrEqual(1);
       const shapeCheck = m.traitChecks.find(t => t.trait === 'shape');
       if (shapeCheck) {
         for (const v of shapeCheck.values) {
@@ -414,7 +414,8 @@ describe('directorAnalyzer (Match Intelligence & Counterfactual Stockfish)', () 
       expect(dossier.parries).toBe(1);
       expect(dossier.perfectParries).toBe(1);
       expect(dossier.evolutionsTriggered).toBe(52);
-      expect(dossier.headlineScaleFactor).toBeGreaterThan(1000);
+      // Historical pre-dimensions replay now replays 100× higher on 3D boards (~2.8T vs 71.4T recorded -> ~25.5× scale factor)
+      expect(dossier.headlineScaleFactor).toBeGreaterThan(10);
 
       // All 6 Lv5 weapons & evolutions hydrated + Hint-Bounty Echo thesis
       expect(dossier.weapons.length).toBe(6);

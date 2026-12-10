@@ -1091,7 +1091,8 @@ export const runRedTeamShell = (
     for (const e of s.log) {
       if (e.kind === 'set' && e.set && e.setDamage > 0) {
         const preMult = Math.max(0, e.set.baseDamageBeforeMult ?? e.set.cards + e.set.flatBonus);
-        baseDmgTotal += Math.min(e.setDamage, preMult);
+        const dimScale = Math.max(1, e.set.dimensionMultiplier ?? 1);
+        baseDmgTotal += Math.min(e.setDamage, preMult * dimScale);
         setDmgTotal += e.setDamage;
       }
     }

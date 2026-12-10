@@ -258,7 +258,7 @@ describe('Coin card gating, 3-goal StarRule, Pinatas challenge, COOP_SYNC_TIME, 
       card('m3', 'oval', 'purple', 1),
     ];
     const movesExpired = runReducer(
-      { ...base, movesLeft: 1, timeLeft: null, foeHp: 500, board: [...movesCardTriple, ...base.board.slice(3)] },
+      { ...base, movesLeft: 1, timeLeft: null, foeHp: 50_000, foeMaxHp: 50_000, board: [...movesCardTriple, ...base.board.slice(3)] },
       { type: 'MATCH', cards: movesCardTriple, rewards: movesCardTriple.map(baseCardReward) }
     );
     expect(movesExpired.status).toBe('lost');

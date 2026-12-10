@@ -127,6 +127,7 @@ export const useCoopFightSync = ({
   const seenInboundEventIdsRef = useRef<Set<string>>(new Set());
   const lastSyncedBossHpRef = useRef<number | null>(null);
   const lastSyncedBossMaxHpRef = useRef<number | null>(null);
+  const lastSyncedWaveRef = useRef<number>(run.wave);
   const lastSyncedTimeSeqRef = useRef<number | null>(null);
   const lastDispatchedTimeSyncRef = useRef<{ targetSec: number; atMs: number } | null>(null);
   const dispatchRef = useRef(dispatch);
@@ -137,6 +138,7 @@ export const useCoopFightSync = ({
   const lastReportedMatchesRef = useRef(run.matches);
   const lastReportedHeartRef = useRef<{ hearts: number; maxHearts: number; caged: boolean } | null>(null);
   const lastReportedCounterRef = useRef<boolean | null>(null);
+  const movesExhaustedReportedRef = useRef(false);
   const coopOutcomeReportedRef = useRef(false);
 
   const coopSessionRef = useRef(coopSession);
@@ -299,6 +301,27 @@ export const useCoopFightSync = ({
     }
   }, [coopSession, ended, inParryWindup, parryCounterAvailable]);
 
+  // Outbound: untimed move-limited Adventure Co-Op exhaustion (wait for teammates without ending solo)
+  useEffect(() => {
+    if (!coopSession) return;
+    if (run.movesLeft !== null && run.movesLeft > 0) {
+      movesExhaustedReportedRef.current = false;
+      return;
+    }
+    if (
+      ended ||
+      coopSession.state.sharedOutcome !== 'playing' ||
+      run.movesLeft === null ||
+      run.movesLeft > 0 ||
+      movesExhaustedReportedRef.current
+    ) {
+      return;
+    }
+    movesExhaustedReportedRef.current = true;
+    coopSession.callbacks.onMovesExhausted?.(run.manualMatches);
+    showCoopCallout('Out of moves! Waiting for teammates…');
+  }, [coopSession, ended, run.movesLeft, run.manualMatches, showCoopCallout]);
+
   // Outbound: notify co-op session once when fight settles (flush any trailing lethal damage first!)
   useEffect(() => {
     if (!coopSession || !ended || coopOutcomeReportedRef.current) return;
@@ -317,10 +340,17 @@ export const useCoopFightSync = ({
     coopSession.callbacks.onCoopFightOutcome?.(effectiveVictory ? 'won' : 'lost', run);
   }, [coopSession, ended, isVictory, run]);
 
-  // Inbound: consume authoritative event pulses, boss HP, parry state, shared synergy, cage & outcome
+  // Inbound: consume authoritative event pulses, boss HP, wave advances, parry state, shared synergy, cage & outcome
   useEffect(() => {
     if (!coopSession) return;
     const cs = coopSession.state;
+    const serverWave =
+      typeof cs.waveIndex === 'number' && Number.isFinite(cs.waveIndex)
+        ? Math.max(0, Math.floor(cs.waveIndex))
+        : null;
+    const localWave = runRef.current.wave;
+    const serverWaveAhead = serverWave !== null && serverWave > localWave;
+    const serverWaveBehind = serverWave !== null && serverWave < localWave;
 
     // Pre-scan unseen events in this render batch so multi-ally `ally_hit` pulses reconcile
     // `unackedLocalDmgRef` against the total batch ally damage once instead of over-subtracting per event.
@@ -335,6 +365,28 @@ export const useCoopFightSync = ({
     let remainingBatchVisualDrop = 0;
     let syncedBossInPulse = false;
     let rescuedLocalInPulse = false;
+
+    // Authoritative multi-wave advancement (e.g., 3-Head Hydra): advance local wave cleanly before applying HP!
+    if (serverWaveAhead && serverWave !== null) {
+      unackedLocalDmgRef.current = 0;
+      lastSyncedWaveRef.current = serverWave;
+      lastSyncedBossHpRef.current = cs.sharedBossHp;
+      lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
+      syncedBossInPulse = true;
+      dispatchRef.current({
+        type: 'COOP_SYNC_BOSS',
+        foeHp: cs.sharedBossHp,
+        foeMaxHp: cs.sharedBossMaxHp,
+        waveIndex: serverWave,
+        totalWaves: cs.totalWaves,
+      });
+    } else if (serverWave !== null && serverWave === localWave && lastSyncedWaveRef.current !== serverWave) {
+      // Server caught up to a local wave transition: reset baseline HP refs for the new wave
+      lastSyncedWaveRef.current = serverWave;
+      lastSyncedBossHpRef.current = null;
+      lastSyncedBossMaxHpRef.current = null;
+    }
+
     for (const ev of unseenEvents) {
       seenInboundEventIdsRef.current.add(ev.id);
       if (seenInboundEventIdsRef.current.size > 240) {
@@ -345,32 +397,38 @@ export const useCoopFightSync = ({
       if (ev.kind === 'ally_hit') {
         const who = shortCoopName(ev.allyName ?? cs.allyName);
         const dmg = Math.max(1, Math.round(ev.amount));
-        syncedBossInPulse = true;
-        if (!reconciledBatchHp) {
-          reconciledBatchHp = true;
-          const prevServerHp = lastSyncedBossHpRef.current;
-          const serverDrop = prevServerHp !== null ? Math.max(0, prevServerHp - cs.sharedBossHp) : 0;
-          const localAck = Math.max(0, serverDrop - batchAllyDmg);
-          unackedLocalDmgRef.current = Math.max(0, unackedLocalDmgRef.current - localAck);
-          lastSyncedBossHpRef.current = cs.sharedBossHp;
-          lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
-          const initialReconciled =
-            cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
-          remainingBatchVisualDrop =
-            initialReconciled > 0 ? Math.max(0, runRef.current.foeHp - initialReconciled) : 0;
+        const applyHpForPulse = !serverWaveAhead && !serverWaveBehind;
+        if (applyHpForPulse) {
+          syncedBossInPulse = true;
+          if (!reconciledBatchHp) {
+            reconciledBatchHp = true;
+            const prevServerHp = lastSyncedBossHpRef.current;
+            const serverDrop = prevServerHp !== null ? Math.max(0, prevServerHp - cs.sharedBossHp) : 0;
+            const localAck = Math.max(0, serverDrop - batchAllyDmg);
+            unackedLocalDmgRef.current = Math.max(0, unackedLocalDmgRef.current - localAck);
+            lastSyncedBossHpRef.current = cs.sharedBossHp;
+            lastSyncedBossMaxHpRef.current = cs.sharedBossMaxHp;
+            const initialReconciled =
+              cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
+            remainingBatchVisualDrop =
+              initialReconciled > 0 ? Math.max(0, runRef.current.foeHp - initialReconciled) : 0;
+          }
         }
         const reconciledHp =
           cs.sharedBossHp === 0 ? 0 : Math.max(1, cs.sharedBossHp - unackedLocalDmgRef.current);
-        const visualDropForEvent = Math.min(dmg, remainingBatchVisualDrop);
-        remainingBatchVisualDrop = Math.max(0, remainingBatchVisualDrop - visualDropForEvent);
-        onClearTaunting();
-        // Sync authoritative Boss HP WITHOUT emitting local board events (`allyHit` omitted):
-        // remote teammate matches NEVER explode on your board, shake your camera, or cheer your hero.
-        dispatchRef.current({
-          type: 'COOP_SYNC_BOSS',
-          foeHp: reconciledHp,
-          foeMaxHp: cs.sharedBossMaxHp,
-        });
+        const visualDropForEvent = applyHpForPulse ? Math.min(dmg, remainingBatchVisualDrop) : 0;
+        if (applyHpForPulse) {
+          remainingBatchVisualDrop = Math.max(0, remainingBatchVisualDrop - visualDropForEvent);
+          onClearTaunting();
+          // Sync authoritative Boss HP WITHOUT emitting local board events (`allyHit` omitted):
+          // remote teammate matches NEVER explode on your board, shake your camera, or cheer your hero.
+          dispatchRef.current({
+            type: 'COOP_SYNC_BOSS',
+            foeHp: reconciledHp,
+            foeMaxHp: cs.sharedBossMaxHp,
+            ...(serverWave !== null ? { waveIndex: serverWave, totalWaves: cs.totalWaves } : {}),
+          });
+        }
         pulseAllyReaction(ev.isBig || ev.isRainbow || dmg >= 30 ? 'ecstatic' : 'throw', ev.allyPlayerId);
         const allyFighter =
           (ev.allyPlayerId ? cs.allies?.find(a => a.playerId === ev.allyPlayerId)?.fighter : undefined) ??
@@ -486,7 +544,7 @@ export const useCoopFightSync = ({
       lastSyncedBossHpRef.current !== cs.sharedBossHp ||
       lastSyncedBossMaxHpRef.current !== cs.sharedBossMaxHp;
 
-    if (!syncedBossInPulse && hpChangedFromServer) {
+    if (!syncedBossInPulse && !serverWaveBehind && hpChangedFromServer) {
       const prevServerHp = lastSyncedBossHpRef.current;
       const isInitialSync = prevServerHp === null;
       if (prevServerHp !== null && cs.sharedBossHp < prevServerHp) {
@@ -507,6 +565,7 @@ export const useCoopFightSync = ({
           type: 'COOP_SYNC_BOSS',
           foeHp: targetHp,
           foeMaxHp: cs.sharedBossMaxHp,
+          ...(serverWave !== null ? { waveIndex: serverWave, totalWaves: cs.totalWaves } : {}),
         });
       }
     }
@@ -580,11 +639,24 @@ export const useCoopFightSync = ({
       showCoopCallout(`Team victory! Revived with ${COOP_REVIVE_HEARTS} ♥`);
     }
 
-    if (cs.sharedOutcome === 'lost' && runRef.current.status === 'playing') {
+    const isActiveRun =
+      runRef.current.status === 'playing' || runRef.current.status === 'intermission';
+    if (cs.sharedOutcome === 'lost' && isActiveRun) {
       dispatchRef.current({ type: 'COOP_FORCE_DEFEAT', reason: cs.sharedDefeatReason ?? 'both_caged' });
     } else if (cs.sharedOutcome === 'won') {
-      if (runRef.current.status === 'playing') {
-        dispatchRef.current({ type: 'COOP_SYNC_BOSS', foeHp: 0, foeMaxHp: cs.sharedBossMaxHp });
+      if (isActiveRun) {
+        const finalWaveIdx = Math.max(
+          0,
+          (cs.totalWaves ?? runRef.current.level.foes.length) - 1,
+        );
+        dispatchRef.current({
+          type: 'COOP_SYNC_BOSS',
+          foeHp: 0,
+          foeMaxHp: cs.sharedBossMaxHp,
+          ...(finalWaveIdx > runRef.current.wave
+            ? { waveIndex: finalWaveIdx, totalWaves: cs.totalWaves ?? runRef.current.level.foes.length }
+            : {}),
+        });
       } else if (runRef.current.status === 'lost' && !coopOutcomeReportedRef.current) {
         // Authoritative victory overrides a simultaneous local timeout/KO race!
         coopOutcomeReportedRef.current = true;

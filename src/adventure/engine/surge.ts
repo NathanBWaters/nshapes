@@ -1,95 +1,116 @@
 /**
- * Shading Surge (Worlds 3-5) & Self-Triggered Shading / Quench (28-Node Synergy Graph).
+ * Generalized Trait Surge (expanding Shading Surge) & Self-Triggered Shading / Quench.
  *
- * The board plays on the level's attributes with every card solid. Either on
- * Shading Surge's clock OR when a Shading-enabler evolution fires `triggerShading(ms)`,
- * shading switches ON (assigning valid shadings while guaranteeing >= 1 Set).
- * Anti-Shading evolutions can call `quenchShading()` to flatten cards back to Solid.
+ * During a Surge window, an extra inactive trait (`DimensionProfile.surge.trait`,
+ * defaulting to `'shading'` if inactive else next inactive trait in
+ * `['shading', 'number', 'shape', 'color']`) temporarily switches ON across live
+ * board cards (guaranteeing >= 1 Set) for `surgeMs`, delivering the pure ×10
+ * dimension jump via `dimensionMultiplier` with zero double-dipping, then reverts
+ * cleanly to its locked value on `endSurge`.
  */
+import type { AttributeName, Card } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { SURGE_RULES } from '../data/rules';
-import type { SurgeState } from '../types';
-import { allSets, canMatchLockedCurse, hasAnySet, isCardSelectable } from './sets';
+import type { DimensionSurgeSpec, SurgeState } from '../types';
+import {
+  activeLocksOf,
+  defaultLockedValue,
+  isPermanentlyUnlockedTrait,
+  mutateBoardForTrait,
+  pickSurgeTrait,
+  TRAIT_DISPLAY_NAME,
+} from './dimensions';
 import { bumpSynergy, emit, pruneSimplifiedAttributes, reflashVeiledShells, type Draft } from './fight';
 
 const SOLID = ATTRIBUTE_VALUES.shading[0];
 
-export const initialSurge = (): SurgeState => ({ active: false, msLeft: SURGE_RULES.calmMs, count: 0, sets: 0 });
+export const initialSurge = (spec?: DimensionSurgeSpec): SurgeState => ({
+  active: false,
+  msLeft: spec?.calmMs ?? SURGE_RULES.calmMs,
+  count: 0,
+  sets: 0,
+  surgeTrait: null,
+  ...(spec?.calmMs !== undefined ? { calmMs: spec.calmMs } : {}),
+  ...(spec?.surgeMs !== undefined ? { surgeMs: spec.surgeMs } : {}),
+});
 
-/** The multiplier on a Set scored now (Shading Surge only; self-triggered Shading uses its own evolution payoffs). */
+/** Extra Set multiplier on top of the pure +1D ×10 jump (`SURGE_RULES.multiplier = 1`). */
 export const surgeMultiplier = (d: Draft): number => (d.surge?.active ? SURGE_RULES.multiplier : 1);
 
-/** Elevated flat base damage added on every Set made during an active Shading Surge (+12). */
-export const surgeFlatBonus = (d: Draft): number => (d.surge?.active ? (SURGE_RULES.flatBonus ?? 12) : 0);
+/** Extra flat base damage during a surge (`SURGE_RULES.flatBonus = 0`). */
+export const surgeFlatBonus = (d: Draft): number => (d.surge?.active ? SURGE_RULES.flatBonus : 0);
 
 /** Give every live (non-replacing) board card a shading, keeping at least one Set on the board. */
 export const shadeBoard = (d: Draft) => {
-  const base = d.board;
-  const allowLockedCurse = canMatchLockedCurse(d);
-  const liveOf = (board: typeof d.board) => board.filter(c => !d.replacing.includes(c.id));
-  for (let attempt = 0; attempt < 20; attempt++) {
-    d.board = base.map(c =>
-      d.replacing.includes(c.id) ? c : { ...c, shading: d._rng.pick(ATTRIBUTE_VALUES.shading) }
-    );
-    const live = liveOf(d.board);
-    if (
-      hasAnySet(live, d.attributes, allowLockedCurse) &&
-      (live.length === 0 || live.some(c => c.shading !== SOLID))
-    ) {
-      return;
-    }
-  }
-  const baseAttrs = d.attributes.filter(a => a !== 'shading');
-  const liveBase = liveOf(base);
-  const sets = allSets(
-    liveBase.filter(c => isCardSelectable(c, allowLockedCurse)),
-    baseAttrs.length > 0 ? baseAttrs : d.level.rules.attributes,
-    allowLockedCurse
-  );
-  if (sets.length === 0) return;
-  const ids = new Set(d._rng.pick(sets).map(c => c.id));
-  const nonSolidShadings = ATTRIBUTE_VALUES.shading.filter(s => s !== SOLID);
-  const shading = d._rng.pick(nonSolidShadings.length > 0 ? nonSolidShadings : ATTRIBUTE_VALUES.shading);
-  d.board = d.board.map(c => (ids.has(c.id) ? { ...c, shading } : c));
+  mutateBoardForTrait(d, 'shading', { ensureVariation: true });
 };
 
+const cardAttrValue = (c: Card, attr: AttributeName): string | number =>
+  attr === 'background' ? c.background ?? 'white' : c[attr];
+
+const withCardAttr = (c: Card, attr: AttributeName, value: string | number): Card =>
+  ({ ...c, [attr]: value }) as Card;
+
 const startSurge = (d: Draft, surge: SurgeState) => {
-  const wasShadingOn = d.attributes.includes('shading');
-  d.surge = { ...surge, active: true, msLeft: SURGE_RULES.surgeMs, count: surge.count + 1 };
-  if (!d.attributes.includes('shading')) {
-    d.attributes = [...d.attributes, 'shading'];
+  const trait = pickSurgeTrait(d);
+  const surgeMs = surge.surgeMs ?? d.dimension?.profile.surge?.surgeMs ?? SURGE_RULES.surgeMs;
+  const wasActive = trait ? d.attributes.includes(trait) : true;
+
+  d.surge = {
+    ...surge,
+    active: true,
+    msLeft: surgeMs,
+    count: surge.count + 1,
+    surgeTrait: trait,
+  };
+  if (d.dimension) {
+    d.dimension = { ...d.dimension, surgeTrait: trait };
   }
-  if (!wasShadingOn) shadeBoard(d);
+  if (trait && !wasActive) {
+    d.attributes = [...d.attributes, trait];
+    mutateBoardForTrait(d, trait, { ensureVariation: true });
+  }
   reflashVeiledShells(d, 1500);
-  d.fightMetrics.shadingTriggered += 1;
-  bumpSynergy(d, 'shading', 1);
-  emit(d, 'surge_start', SURGE_RULES.multiplier);
+  if (trait === 'shading') {
+    d.fightMetrics.shadingTriggered += 1;
+    bumpSynergy(d, 'shading', 1);
+  }
+  emit(d, 'surge_start', trait && !wasActive ? 10 : 1, trait ? TRAIT_DISPLAY_NAME[trait] : undefined);
 };
 
 const endSurge = (d: Draft, surge: SurgeState) => {
-  d.surge = { ...surge, active: false, msLeft: SURGE_RULES.calmMs };
-  const overrideStillOn = d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs;
-  const stormKeepsShading = d.passive.stormAddedAttrs.includes('shading');
-  if (!overrideStillOn && !stormKeepsShading) {
-    if (!d.level.rules.attributes.includes('shading')) {
-      d.attributes = d.attributes.filter(a => a !== 'shading');
-      d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
-      pruneSimplifiedAttributes(d, ['shading']);
+  const calmMs = surge.calmMs ?? d.dimension?.profile.surge?.calmMs ?? SURGE_RULES.calmMs;
+  const trait = surge.surgeTrait ?? d.dimension?.surgeTrait ?? null;
+  d.surge = { ...surge, active: false, msLeft: calmMs, surgeTrait: null };
+  if (d.dimension) {
+    d.dimension = { ...d.dimension, surgeTrait: null };
+  }
+  if (trait) {
+    const overrideStillOn =
+      trait === 'shading' && d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs;
+    const stormKeepsTrait = d.passive.stormAddedAttrs.includes(trait);
+    const permanent = isPermanentlyUnlockedTrait(d, trait);
+    if (!overrideStillOn && !stormKeepsTrait && !permanent && d.attributes.includes(trait)) {
+      const lockedVal = defaultLockedValue(trait, activeLocksOf(d));
+      d.attributes = d.attributes.filter(a => a !== trait);
+      d.board = d.board.map(c => (cardAttrValue(c, trait) === lockedVal ? c : withCardAttr(c, trait, lockedVal)));
+      pruneSimplifiedAttributes(d, [trait]);
       reflashVeiledShells(d, 1500);
     }
   }
-  emit(d, 'surge_end');
+  emit(d, 'surge_end', undefined, trait ? TRAIT_DISPLAY_NAME[trait] : undefined);
 };
 
 /**
  * Self-triggered Shading (`{ do: 'triggerShading', ms }`): switches Shading ON for `ms`
- * on any 3+ trait (or any) board, assigns valid shadings with a guaranteed Set, and emits `shadingStarted`.
+ * on any board, assigns valid shadings with a guaranteed Set, and emits `shading_on`.
  */
 export const triggerShading = (d: Draft, ms: number): boolean => {
   if (ms <= 0) return false;
+  const lockedShading = defaultLockedValue('shading', activeLocksOf(d));
   const alreadyShaded =
     d.attributes.includes('shading') &&
-    d.board.some(c => !d.replacing.includes(c.id) && c.shading !== SOLID);
+    d.board.some(c => !d.replacing.includes(c.id) && c.shading !== lockedShading);
   d.shadingOverrideUntilMs = Math.max(d.shadingOverrideUntilMs ?? 0, d.elapsedMs + ms);
   if (!d.attributes.includes('shading')) {
     d.attributes = [...d.attributes, 'shading'];
@@ -105,26 +126,31 @@ export const triggerShading = (d: Draft, ms: number): boolean => {
 };
 
 /**
- * Flatten/quench Shading back to Solid immediately (`{ do: 'quenchShading' }`),
+ * Flatten/quench Shading back to Solid (or locked shading) immediately (`{ do: 'quenchShading' }`),
  * emitting `shading_quenched`. On native 4-trait boards with no active Surge/override,
  * requires at least one non-Solid card on board so an already-flattened board cannot be farmed.
  */
 export const quenchShading = (d: Draft): boolean => {
-  const hasNonSolid = d.board.some(c => c.shading !== SOLID);
+  const lockedShading = defaultLockedValue('shading', activeLocksOf(d)) as Card['shading'];
+  const surgeIsShading = Boolean(d.surge?.active && (d.surge.surgeTrait ?? 'shading') === 'shading');
+  const hasNonLocked = d.board.some(c => c.shading !== lockedShading && c.shading !== SOLID);
   const isActive =
-    Boolean(d.surge?.active) ||
+    surgeIsShading ||
     (d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs) ||
-    (d.attributes.includes('shading') && hasNonSolid);
+    (d.attributes.includes('shading') && hasNonLocked);
   if (!isActive) return false;
 
   d.shadingOverrideUntilMs = undefined;
-  if (d.surge?.active) {
-    d.surge = { ...d.surge, active: false, msLeft: SURGE_RULES.calmMs };
+  if (surgeIsShading && d.surge) {
+    const calmMs = d.surge.calmMs ?? d.dimension?.profile.surge?.calmMs ?? SURGE_RULES.calmMs;
+    d.surge = { ...d.surge, active: false, msLeft: calmMs, surgeTrait: null };
+    if (d.dimension) d.dimension = { ...d.dimension, surgeTrait: null };
   }
-  if (!d.level.rules.attributes.includes('shading') && !d.passive.stormAddedAttrs.includes('shading')) {
+  if (!isPermanentlyUnlockedTrait(d, 'shading') && !d.passive.stormAddedAttrs.includes('shading')) {
     d.attributes = d.attributes.filter(a => a !== 'shading');
   }
-  d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
+  const resetVal = isPermanentlyUnlockedTrait(d, 'shading') ? SOLID : lockedShading;
+  d.board = d.board.map(c => (c.shading === resetVal ? c : { ...c, shading: resetVal }));
   pruneSimplifiedAttributes(d, ['shading']);
   reflashVeiledShells(d, 1500);
   d.fightMetrics.shadingQuenched += 1;
@@ -133,9 +159,9 @@ export const quenchShading = (d: Draft): boolean => {
   return true;
 };
 
-/** Dev/sandbox helper: explicitly engage or end Shading Surge on demand. */
+/** Dev/sandbox helper: explicitly engage or end Trait Surge on demand. */
 export const setSurgeActive = (d: Draft, active: boolean) => {
-  const cur = d.surge ?? initialSurge();
+  const cur = d.surge ?? initialSurge(d.dimension?.profile.surge);
   if (active) {
     if (!cur.active) startSurge(d, cur);
   } else if (cur.active) {
@@ -147,13 +173,15 @@ export const setSurgeActive = (d: Draft, active: boolean) => {
 export const tickSurge = (d: Draft, ms: number) => {
   if (d.shadingOverrideUntilMs !== undefined && d.elapsedMs >= d.shadingOverrideUntilMs) {
     d.shadingOverrideUntilMs = undefined;
+    const surgeKeepsShading = Boolean(d.surge?.active && (d.surge.surgeTrait ?? 'shading') === 'shading');
     if (
-      !d.surge?.active &&
-      !d.level.rules.attributes.includes('shading') &&
+      !surgeKeepsShading &&
+      !isPermanentlyUnlockedTrait(d, 'shading') &&
       !d.passive.stormAddedAttrs.includes('shading')
     ) {
+      const lockedShading = defaultLockedValue('shading', activeLocksOf(d)) as Card['shading'];
       d.attributes = d.attributes.filter(a => a !== 'shading');
-      d.board = d.board.map(c => (c.shading === SOLID ? c : { ...c, shading: SOLID }));
+      d.board = d.board.map(c => (c.shading === lockedShading ? c : { ...c, shading: lockedShading }));
       pruneSimplifiedAttributes(d, ['shading']);
       reflashVeiledShells(d, 1500);
       emit(d, 'surge_end');

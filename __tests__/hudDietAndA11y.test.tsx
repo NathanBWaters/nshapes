@@ -444,12 +444,13 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
     expect(MECHANICS.charm_slots.title).toBe('Weapon Slots');
 
     // Collector's Album GearChip uses trait icon pages, never [Shp][Col][Num][Shd]
+    // (2-7 starts 2D Color+Shape so both Shape and Color album icon pages are live at opening)
     const albumSave = {
       ...createMaxedSave(),
       armory: ['collectors-album'],
       charms: ['collectors-album'],
     };
-    const run = createRun(getLevel('2-4'), albumSave, { seed: 9 });
+    const run = createRun(getLevel('2-7'), albumSave, { seed: 9 });
     const chips = render(<GearChips run={run} mods={gearModifiers(run)} onInspectWeapon={() => {}} />);
     expect(chips.getByTestId('run-album-chip')).toBeTruthy();
     expect(chips.getByTestId('album-page-shape')).toBeTruthy();

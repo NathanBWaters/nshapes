@@ -520,7 +520,7 @@ describe('1. Exhaustive 15-fighter, 21 core passive & full skill-tree sweep', ()
         // 4. Chill Capybara Voltaic Storm restores baseline attributes cleanly on NEXT_WAVE (no leaked stormAddedAttrs)
         {
           let st = startPbtFight({ seed, fighter: 'Chill Capybara', levelId: '3-3', foeHp: 1 });
-          const baseAttrs = [...st.level.rules.attributes];
+          const baseAttrs = [...st.attributes];
           // Force active Storm Tier 1 with an added attribute then win wave -> NEXT_WAVE
           const addedAttr = st.attributes.includes('background') ? 'shading' : 'background';
           st = {

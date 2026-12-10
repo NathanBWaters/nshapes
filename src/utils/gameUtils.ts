@@ -36,13 +36,24 @@ const generateCardId = (
   return `${baseId}-${++cardInstanceCounter}`;
 };
 
-// Create a deck of cards based on active attributes
-export const createDeck = (activeAttributes: AttributeName[] = DEFAULT_ATTRIBUTES): Card[] => {
+/** Visual trait values locked onto inactive board traits (e.g. Blue Bolts on a 1D board). */
+export interface DeckTraitLocks {
+  shape?: Shape;
+  color?: Color;
+  number?: Number;
+  shading?: Shading;
+}
+
+// Create a deck of cards based on active attributes (inactive traits take `locks` or canonical defaults)
+export const createDeck = (
+  activeAttributes: AttributeName[] = DEFAULT_ATTRIBUTES,
+  locks?: DeckTraitLocks
+): Card[] => {
   // Determine which attribute values to iterate over
-  const shapes = activeAttributes.includes('shape') ? ALL_SHAPES : [ALL_SHAPES[0]];
-  const colors = activeAttributes.includes('color') ? ALL_COLORS : [ALL_COLORS[0]];
-  const numbers = activeAttributes.includes('number') ? ALL_NUMBERS : [ALL_NUMBERS[0]];
-  const shadings = activeAttributes.includes('shading') ? ALL_SHADINGS : [ALL_SHADINGS[0]];
+  const shapes = activeAttributes.includes('shape') ? ALL_SHAPES : [locks?.shape ?? ALL_SHAPES[0]];
+  const colors = activeAttributes.includes('color') ? ALL_COLORS : [locks?.color ?? ALL_COLORS[0]];
+  const numbers = activeAttributes.includes('number') ? ALL_NUMBERS : [locks?.number ?? ALL_NUMBERS[0]];
+  const shadings = activeAttributes.includes('shading') ? ALL_SHADINGS : [locks?.shading ?? ALL_SHADINGS[0]];
   const backgrounds = activeAttributes.includes('background') ? ALL_BACKGROUNDS : [ALL_BACKGROUNDS[0]];
   const includeBackground = activeAttributes.includes('background');
 

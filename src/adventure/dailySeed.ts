@@ -465,6 +465,27 @@ export const buildSummitCoopShareUrl = (options: {
   return `${base}/?${params.join('&')}`;
 };
 
+/** Build a shareable Adventure Mode 2–8P Co-Op invite URL (`?mode=adventure&coop=FOX7[&level=1-4][&coopServer=...]`). */
+export const buildAdventureCoopShareUrl = (options: {
+  code: string;
+  levelId?: string | null;
+  baseUrl?: string;
+  coopServer?: string | null;
+}): string => {
+  const base = (options.baseUrl ?? DEFAULT_SHARE_BASE_URL).replace(/\/+$/, '');
+  const cleanCode = normalizeCoopRoomCode(options.code) ?? options.code.trim().toUpperCase();
+  const params: string[] = ['mode=adventure', `coop=${encodeURIComponent(cleanCode)}`];
+  const level = options.levelId?.trim();
+  if (level) {
+    params.push(`level=${encodeURIComponent(level)}`);
+  }
+  const server = options.coopServer?.trim();
+  if (server) {
+    params.push(`coopServer=${encodeURIComponent(server)}`);
+  }
+  return `${base}/?${params.join('&')}`;
+};
+
 export type ParsedModeParam = 'summit' | 'adventure' | 'freeplay' | 'prism';
 
 export interface ParsedShareUrlParams {

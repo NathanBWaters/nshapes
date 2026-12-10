@@ -1,7 +1,9 @@
 import {
   generateRoomCode,
+  isCoopRoomMode,
   normalizeRoomCode,
   type CoopCreateRoomResponse,
+  type CoopRoomMode,
 } from '../../../src/coop/protocol';
 import type {
   PairFriendRequest,
@@ -71,16 +73,20 @@ async function parseJsonBody<T>(request: Request): Promise<T | null> {
   }
 }
 
-async function handleCreateRoom(env: Env): Promise<Response> {
+async function handleCreateRoom(request: Request, env: Env): Promise<Response> {
+  const body = await parseJsonBody<{ mode?: unknown }>(request);
+  const mode: CoopRoomMode = isCoopRoomMode(body?.mode) ? body.mode : 'summit';
+
   // Retry up to 8 times in the rare event a randomly generated 4-char code is already active.
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = generateRoomCode();
     const stub = env.COOP_ROOM.getByName(code);
-    const result = await stub.initRoom(code);
+    const result = await stub.initRoom(code, mode);
     if (result.initialized) {
       const payload: CoopCreateRoomResponse = {
         code: result.code,
         wsPath: `/room/${result.code}/ws`,
+        mode: result.mode,
       };
       return jsonResponse(payload, 201);
     }
@@ -111,8 +117,8 @@ export default {
       }
 
       // ─── Existing Co-Op Room Routes ───────────────────────────────────────
-      if (request.method === 'POST' && path === '/room') {
-        return await handleCreateRoom(env);
+      if (request.method === 'POST' && (path === '/room' || path === '/rooms')) {
+        return await handleCreateRoom(request, env);
       }
 
       const wsMatch = /^\/room\/([^/]+)\/ws$/i.exec(path);

@@ -19,7 +19,7 @@ export const testLevel = (over: Partial<Omit<LevelDef, 'rules'>> & { rules?: Par
     biome: 'meadow',
     name: 'Test Field',
     introduces: 'set_rule',
-    foes: [{ name: 'Dummy', hp: 999 }],
+    foes: [{ name: 'Dummy', hp: 999_000 }],
     challenge: { kind: 'noMistakes' },
     coinMultiplier: 1,
     difficulty: 1,

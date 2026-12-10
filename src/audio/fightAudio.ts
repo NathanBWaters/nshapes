@@ -98,6 +98,7 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   surge_start: 'charged',
   surge_end: 'clarityEnd',
   surge_hit: null, // a Set's own hit: the payout plays it
+  dimension_up: 'charged',
   breather: 'heal',
   power_up: 'armed',
   parry_warn: 'parryWarn',

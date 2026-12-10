@@ -224,7 +224,7 @@ describe('[TP-16] zero-Set refill deadlock fix & Counter-Parry fairness', () => 
         enemy: opts.foeEnemy,
         name: opts.foeEnemy ?? 'Test Golem',
         icon: 'lorc/sword-clash',
-        hp: 500,
+        hp: 500_000,
         parry: opts.parry ?? null,
       },
     ],

@@ -615,7 +615,7 @@ describe('the results screen', () => {
     const view = show(run, null);
     expect(view.getByTestId('results-dpm')).toBeTruthy();
     expect(view.getByText('Damage / min')).toBeTruthy();
-    expect(view.getByText(`${damagePerMinute(run)}`)).toBeTruthy();
+    expect(view.getByText(damagePerMinute(run).toLocaleString('en-US'))).toBeTruthy();
     // First time on the level: nothing to compare with
     expect(view.queryByText('NEW BEST')).toBeNull();
     expect(view.queryByText(/^best /)).toBeNull();

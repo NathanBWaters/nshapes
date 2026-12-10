@@ -127,7 +127,9 @@ const Game: React.FC<GameProps> = ({
   initialReplayId,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
-  const handledCoopDeepLinkRef = useRef<string | undefined>(initialCoopCode);
+  const handledCoopDeepLinkRef = useRef<string | undefined>(
+    initialCoopCode ? `${initialMode ?? 'summit'}:${initialCoopCode}` : undefined,
+  );
   const [showOptionsModal, setShowOptionsModal] = useState(false);
   const [hasOpenedOptions, setHasOpenedOptions] = useState(false);
   const [resetRevision, setResetRevision] = useState(0);
@@ -170,7 +172,7 @@ const Game: React.FC<GameProps> = ({
     coopServer?: string;
     challengeRival?: ActiveChallengeRival | null;
   } | null>(() =>
-    initialMode === 'summit' || initialCoopCode
+    initialMode === 'summit' || (!initialMode && Boolean(initialCoopCode))
       ? {
           seed: initialNumericSeed,
           daily: initialDaily,
@@ -185,10 +187,17 @@ const Game: React.FC<GameProps> = ({
   const [adventureLaunchParams, setAdventureLaunchParams] = useState<{
     levelId?: string;
     seed?: number;
+    coopCode?: string;
+    coopServer?: string;
     challengeRival?: ActiveChallengeRival | null;
   } | null>(() =>
-    initialMode === 'adventure' && initialLevelId
-      ? { levelId: initialLevelId, seed: initialNumericSeed }
+    initialMode === 'adventure' && (initialLevelId || initialCoopCode)
+      ? {
+          levelId: initialLevelId,
+          seed: initialNumericSeed,
+          coopCode: initialCoopCode,
+          coopServer: initialCoopServer,
+        }
       : null
   );
   const [freePlayLaunchParams, setFreePlayLaunchParams] = useState<{
@@ -257,10 +266,21 @@ const Game: React.FC<GameProps> = ({
     }
   }, [resetRevision]);
 
-  // Handle warm `nshapes://?coop=ABCD` deep links when the app is already open
+  // Handle warm `nshapes://?coop=ABCD` or `?mode=adventure&coop=ABCD` deep links when the app is already open
   useEffect(() => {
-    if (!initialCoopCode || handledCoopDeepLinkRef.current === initialCoopCode) return;
-    handledCoopDeepLinkRef.current = initialCoopCode;
+    const deepKey = initialCoopCode ? `${initialMode ?? 'summit'}:${initialCoopCode}` : undefined;
+    if (!initialCoopCode || handledCoopDeepLinkRef.current === deepKey) return;
+    handledCoopDeepLinkRef.current = deepKey;
+    if (initialMode === 'adventure') {
+      setAdventureLaunchParams({
+        levelId: initialLevelId,
+        seed: initialNumericSeed,
+        coopCode: initialCoopCode,
+        coopServer: initialCoopServer,
+      });
+      setPhase('adventure');
+      return;
+    }
     setSummitLaunchParams({
       seed: initialNumericSeed,
       daily: initialDaily,
@@ -272,6 +292,8 @@ const Game: React.FC<GameProps> = ({
     });
     setPhase('spire');
   }, [
+    initialMode,
+    initialLevelId,
     initialCoopCode,
     initialCoopServer,
     initialNumericSeed,
@@ -547,7 +569,7 @@ const Game: React.FC<GameProps> = ({
         return (
           <LazyScreenBoundary>
             <LazyAdventureMode
-              key={`adv-${resetRevision}-${adventureLaunchParams?.levelId ?? ''}-${adventureLaunchParams?.seed ?? ''}-${adventureLaunchParams?.challengeRival?.replayId ?? ''}`}
+              key={`adv-${resetRevision}-${adventureLaunchParams?.levelId ?? ''}-${adventureLaunchParams?.seed ?? ''}-${adventureLaunchParams?.coopCode ?? ''}-${adventureLaunchParams?.challengeRival?.replayId ?? ''}`}
               hostTransition
               onExit={() => {
                 exitToMenu(() => setAdventureLaunchParams(null));
@@ -558,6 +580,8 @@ const Game: React.FC<GameProps> = ({
               autoPlayer={autoPlayer}
               devLevelId={adventureLaunchParams?.levelId}
               devSeed={adventureLaunchParams?.seed}
+              initialCoopCode={adventureLaunchParams?.coopCode}
+              initialCoopServer={adventureLaunchParams?.coopServer ?? initialCoopServer}
               challengeRival={adventureLaunchParams?.challengeRival}
               socialServerBaseUrl={initialCoopServer}
               onOpenLeaderboard={(scope, view, metric, options) =>

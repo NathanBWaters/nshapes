@@ -188,6 +188,7 @@ const mkTestLevel = (overrides: Omit<Partial<LevelDef>, 'rules'> & { rules?: Par
     ...overrides,
     rules: {
       ...base.rules,
+      dimensions: undefined,
       ...(overrides.rules ?? {}),
     },
   };
@@ -1274,8 +1275,17 @@ describe('PBT Layer 1 — Suite 6: Understudy × All-59-Weapon Matrix', () => {
         boardSize: 12,
         timerSeconds: 120,
         hearts: 5,
-        foeHp: 5000,
+        foeHp: 500_000,
       });
+      // Ensure static 3-trait board so 1-diff weapons (`odd-one-out`, `collectors-album`) evaluate on all 3 traits
+      if (s.attributes.length < 3) {
+        s = {
+          ...s,
+          attributes: ['shape', 'color', 'number'],
+          dimension: null,
+          gear: { ...s.gear, albumPages: ['shape', 'color', 'number'] },
+        };
+      }
 
       const initTracker = s.weaponEvolutions.find(t => t.weaponId === UNDERSTUDY_ID)!;
       expect(initTracker).toBeDefined();

@@ -47,7 +47,7 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     expect(BASE_RULES.rainbowMultiplier).toBe(1);
 
     let s = startFight({
-      level: testLevel({ rules: { attributes: ['shape', 'color', 'number'], boardSize: 12 }, foes: [{ name: 'Target', icon: 'lorc/target-dummy', hp: 100 }] }),
+      level: testLevel({ rules: { attributes: ['shape', 'color', 'number'], boardSize: 12 }, foes: [{ name: 'Target', icon: 'lorc/target-dummy', hp: 100_000 }] }),
       save: { selectedFighter: 'Corgi' },
       features: ['hearts', 'gear'],
     });
@@ -57,10 +57,13 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
 
     const after = playSet(s, set);
     const lastEntry = after.log[after.log.length - 1];
-    expect(lastEntry.set?.multiplier).toBe(1);
+    // 3D board carries pure ×100 dimension multiplier (zero built-in 2× Rainbow multiplier!)
+    expect(lastEntry.set?.multiplier).toBe(100);
     expect(lastEntry.set?.rainbow).toBe(false);
-    expect(lastEntry.set?.multItems).toBeUndefined();
-    expect(lastEntry.set?.hit).toBe(BASE_RULES.cardBasePoints * 3);
+    expect(lastEntry.set?.multItems).toEqual([
+      expect.objectContaining({ sourceRef: 'bonus:dimension', amount: 100 }),
+    ]);
+    expect(lastEntry.set?.hit).toBe(BASE_RULES.cardBasePoints * 3 * 100);
     // Clean base hit emits 'hit', not a flashy 'rainbow' multiplier event
     expect(eventsOf(after, 'rainbow')).toHaveLength(0);
     expect(eventsOf(after, 'hit').length).toBeGreaterThanOrEqual(1);
@@ -73,7 +76,7 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     expect(charm).toBeDefined();
     expect(charm.name).toBe('Rainbow Charm');
 
-    // Works immediately on 2-trait level 1-3 (All Kinds)
+    // Works immediately once 1-3 (All Kinds) escalates from 1D -> 2D (['shape', 'color']) at move 4!
     let s = withWeapons(
       startFight({
         level: getLevel('1-3'),
@@ -82,6 +85,10 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
       }),
       charm
     );
+    for (let m = 0; m < 4 && s.attributes.length < 2; m++) {
+      s = playSet(s);
+    }
+    expect(s.attributes).toEqual(['shape', 'color']);
     s = { ...s, board: makeRainbowBoard(s.board, ['shape', 'color']) };
     const set = s.board.slice(0, 3);
     expect(isRainbow(set, s.attributes)).toBe(true);
@@ -89,11 +96,12 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     const charmStats = weaponStatDefs(armoryBaseWeapon('rainbow-charm')!);
     const lv1Mult = charmStats.mult.base;
     const lv1Prism = charmStats.prism.base;
-    const expectedHit = Math.round((BASE_RULES.cardBasePoints * 3 + lv1Prism) * lv1Mult);
+    const dimMult2D = 10;
+    const expectedHit = Math.round((BASE_RULES.cardBasePoints * 3 + lv1Prism) * lv1Mult * dimMult2D);
 
     const after = playSet(s, set);
     const lastEntry = after.log[after.log.length - 1];
-    expect(lastEntry.set?.multiplier).toBeCloseTo(lv1Mult, 2);
+    expect(lastEntry.set?.multiplier).toBeCloseTo(lv1Mult * dimMult2D, 2);
     expect(lastEntry.set?.rainbow).toBe(true);
     // Clean base math with zero legacy passive Synergy hook padding: (6 + prism) × mult
     expect(lastEntry.set?.synergyBonus ?? 0).toBe(0);
@@ -135,7 +143,7 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     // Level 3 Rainbow Charm applies the levelled multiplier & bonus damage in combat without passive growth drift
     let s = withWeapons(
       startFight({
-        level: testLevel({ rules: { attributes: ['shape', 'color', 'number'], boardSize: 12 }, foes: [{ name: 'Target', icon: 'lorc/target-dummy', hp: 500 }] }),
+        level: testLevel({ rules: { attributes: ['shape', 'color', 'number'], boardSize: 12 }, foes: [{ name: 'Target', icon: 'lorc/target-dummy', hp: 500_000 }] }),
         save: { selectedFighter: 'Corgi' },
         features: ['hearts', 'gear'],
       }),
@@ -146,8 +154,8 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
       s = playSet(s, s.board.slice(0, 3));
     }
     const third = s.log[s.log.length - 1];
-    expect(third.set?.multiplier).toBeCloseTo(lv3Mult, 2);
-    expect(third.set?.hit).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + lv3Prism) * lv3Mult));
+    expect(third.set?.multiplier).toBeCloseTo(lv3Mult * 100, 2);
+    expect(third.set?.hit).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + lv3Prism) * lv3Mult * 100));
   });
 
   it('places Prismatic Ray on 1-2 ★★, Rainbow Charm on 1-5 ★★ (when Numbers unlock), and keeps Flint Spark in World 2 (2-1 ★★)', () => {

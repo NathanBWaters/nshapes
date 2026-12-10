@@ -36,7 +36,7 @@ describe('Seam A: Entropy pity-bag accumulator in engine', () => {
     };
     const runWithSeed = (seed: number) => {
       let s = createRun(
-        testLevel({ foes: [{ name: 'Punching Bag', hp: 5000 }] }),
+        testLevel({ foes: [{ name: 'Punching Bag', hp: 500_000 }] }),
         { ...createNewSave(), ...save },
         { seed, features: new Set(['hearts', 'gear']) }
       );

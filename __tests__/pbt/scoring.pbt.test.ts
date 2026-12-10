@@ -1590,8 +1590,8 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
             : {}),
         });
         assertNonEmptyCleanText(summary, 'fightSummary');
-        // Verify SURGE_RULES usage matches replay strings cleanly
-        expect(SURGE_RULES.multiplier).toBeGreaterThan(1);
+        // Generalized Trait Surge delivers pure +1D ×10 via dimensionMultiplier (SURGE_RULES.multiplier === 1)
+        expect(SURGE_RULES.multiplier).toBe(1);
       }),
       pbtParams({ numRuns: 24 })
     );

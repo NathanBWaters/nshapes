@@ -14,10 +14,24 @@ const plural = (n: number | undefined, one: string, many = `${one}s`) => `${n ??
 const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> = {
   hit: l => l.text ?? null,
   rainbow: l => (l.text ? `${l.text} (Rainbow)` : null),
-  surge_hit: l => (l.text ? `${l.text} (Shading Surge)` : null),
-  surge_start: l => `Shading Surge! ${l.text ? `${l.text} ` : ''}+${SURGE_RULES.flatBonus} & ×${SURGE_RULES.multiplier}`,
-  surge_end: () => 'Shading Surge ended',
+  surge_hit: l => (l.text ? `${l.text} (Trait Surge)` : null),
+  surge_start: l => {
+    const trait = l.text ? `${l.text} Surge!` : 'Trait Surge!';
+    if (SURGE_RULES.flatBonus > 0 || SURGE_RULES.multiplier > 1) {
+      return `${trait} +${SURGE_RULES.flatBonus} & ×${SURGE_RULES.multiplier}`;
+    }
+    return `${trait} +1D (×10)`;
+  },
+  surge_end: l => (l.text ? `${l.text} Surge ended` : 'Trait Surge ended'),
   surge_warn: () => null,
+  dimension_up: l => {
+    const trait = l.text ? `${l.text.charAt(0).toUpperCase()}${l.text.slice(1)}` : null;
+    if (l.amount && trait) {
+      const mult = Math.pow(10, Math.max(0, l.amount - 1)).toLocaleString();
+      return `${l.amount}D Unlocked! +${trait} (×${mult})`;
+    }
+    return trait ? `Dimension Up! +${trait}` : 'Dimension Up!';
+  },
   blast: l => `Explosion · ${plural(Number(l.text), 'card')}`,
   laser: l => `Laser · ${plural(Number(l.text), 'card')}`,
   ricochet: l => `Ricochet · ${plural(Number(l.text), 'card')}`,
@@ -514,7 +528,12 @@ export const entryTitle = (e: FightLogEntry, setNo: number): string => {
 export const entrySummary = (e: FightLogEntry, held: readonly string[] = []): string => {
   if (e.kind === 'set' && e.set) {
     const bits = [e.set.matchType ?? (e.set.rainbow ? 'Rainbow Match' : `${e.set.diffTraits} feature${e.set.diffTraits === 1 ? '' : 's'} differ`)];
-    if (e.set.surgeMultiplier && e.set.surgeMultiplier > 1) bits.push(`Surge ×${fmt(e.set.surgeMultiplier)}`);
+    if (e.set.dimensionMultiplier && e.set.dimensionMultiplier > 1) {
+      const dimTag = e.set.effectiveDimensions ? `${e.set.effectiveDimensions}D ` : '';
+      bits.push(`${dimTag}×${e.set.dimensionMultiplier.toLocaleString()}`);
+    } else if (e.set.surgeMultiplier && e.set.surgeMultiplier > 1) {
+      bits.push(`Surge ×${fmt(e.set.surgeMultiplier)}`);
+    }
     if (e.set.holoMultiplier && e.set.holoMultiplier > 1) bits.push(`Holo ×${fmt(e.set.holoMultiplier)}`);
     if (e.set.graceUsed) bits.push('grace');
     const evosStarted = e.lines.filter(l => l.type === 'evolution_start').map(l => l.text).filter(Boolean);

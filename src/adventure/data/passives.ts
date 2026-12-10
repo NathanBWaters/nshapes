@@ -73,14 +73,14 @@ export const PASSIVE_TUNING = {
     'mimic.waveStartShells': 0,
   },
   voltaic_storm: {
-    'storm.durationMs': 10000,
-    'storm.maxTimerMs': 20000,
-    'storm.tier1Flat': 7,
-    'storm.tier1Mult': 1.35,
-    'storm.tier2Flat': 14,
-    'storm.tier2Mult': 1.70,
-    'storm.calmMult': 0.80,
-    'storm.boltBiasPct': 10,
+    'storm.durationMs': 7000,
+    'storm.maxTimerMs': 14000,
+    'storm.tier1Flat': 0,
+    'storm.tier1Mult': 1,
+    'storm.tier2Flat': 0,
+    'storm.tier2Mult': 1,
+    'storm.calmMult': 0.45,
+    'storm.boltBiasPct': 5,
     'storm.holoSatisfiesHinted': 0,
   },
   coiled_ambush: {
@@ -253,7 +253,15 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const f2 = Math.round(t['storm.tier2Flat']);
     const m2 = Math.round(t['storm.tier2Mult'] * 100) / 100;
     const lessPct = Math.round((1 - Math.min(1, t['storm.calmMult'])) * 100);
-    return `+ Match all Bolts to start a ${dur} Storm that turns on Shading (+${f1} damage and ×${m1}); match all Bolts again to add Background Color (+${f2} and ×${m2}) and +${dur}. − Matches outside a Storm deal ${lessPct}% less, and failing to match without a hint in ${dur} costs 1 heart.`;
+    const extra1Bits: string[] = [];
+    if (f1 > 0) extra1Bits.push(`+${f1} damage`);
+    if (m1 > 1.005) extra1Bits.push(`×${m1}`);
+    const extra2Bits: string[] = [];
+    if (f2 > 0) extra2Bits.push(`+${f2} damage`);
+    if (m2 > 1.005) extra2Bits.push(`×${m2}`);
+    const extra1 = extra1Bits.length > 0 ? ` and ${extra1Bits.join(' ')}` : '';
+    const extra2 = extra2Bits.length > 0 ? ` and ${extra2Bits.join(' ')}` : '';
+    return `+ Match all Bolts to start a ${dur} Storm that adds +1 board feature like Shading (×10 damage${extra1}); match all Bolts again to add a 2nd feature like Background Color (×100 damage${extra2}) and +${dur}. − Matches outside a Storm deal ${lessPct}% less, and failing to match without a hint in ${dur} costs 1 heart.`;
   },
   coiled_ambush: t => {
     const coil = Math.round(t['viper.coilMaxMult'] * 100) / 100;
@@ -796,7 +804,7 @@ export const SCALING_PASSIVES: Readonly<Record<ScalingPassiveId, ScalingPassiveD
     name: 'Supercell Overcharge',
     icon: 'lorc/power-lightning',
     accent: '#2563EB',
-    tagline: 'Matches outside a Storm deal 30% less; every unhinted match during a Storm makes future matches ×1.14 stronger (×1.24 in a Tier 2 Storm).',
+    tagline: 'Matches outside a Storm deal 65% less; every unhinted match during a Storm makes future matches ×1.14 stronger (×1.24 in a Tier 2 Storm).',
     shortHudLabel: 'Supercell',
     synergyTags: ['shape_bolt', 'shading'],
     modifiers: { passiveTuning: { 'storm.calmMult': -0.10 } },

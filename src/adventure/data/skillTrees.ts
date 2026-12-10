@@ -2046,7 +2046,7 @@ const TREES: Record<CharacterName, TreeSpec> = {
         'caro-asercion/capybara',
         'All-Bolt matches at Tier 2 fire Echo & cross blast; Calm penalty gone!',
         {
-          modifiers: { passiveTuning: { 'storm.calmMult': 0.2 } },
+          modifiers: { passiveTuning: { 'storm.calmMult': 0.55 } },
           rules: [on(T.set, [E.autoSet, E.explode(A.cross)], [C.stormTierAtLeast(2), C.boltSet], 'Cataclysm!')],
         },
         6,

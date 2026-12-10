@@ -126,6 +126,18 @@ import {
 import { growthModifiers, WEAPON_GROWTH } from '../data/weaponGrowth';
 import { handleGrowthSignal, isHintedSet, noteGrowth, seedGrowth } from './growth';
 import { placeOpeningTraps, resolveTrapsOnSet, springSnares, tickTimeBombs } from './hazards';
+import {
+  activeSimplifiedTraits,
+  advanceDimensionOnMatch,
+  dimensionLabel,
+  dimensionMultiplier,
+  effectiveDimensions,
+  initDimensionState,
+  isPermanentlyUnlockedTrait,
+  resetDimensionForWave,
+  resolveStartingAttributes,
+  tickDimension,
+} from './dimensions';
 import { initialSurge, setSurgeActive, surgeFlatBonus, surgeMultiplier, tickSurge } from './surge';
 import * as passivesEngine from './passives';
 import {
@@ -326,6 +338,10 @@ const resolve = (d: Draft) => {
   }
   const mustDefeatForGoal = d.level.starRule?.kind === 'goals';
   if (d.movesLeft !== null && d.movesLeft <= 0) {
+    if (d.isCoop) {
+      // Co-Op Adventure move exhaustion puts the local player in spectate until allies finish or server forces defeat
+      return;
+    }
     onFoeOrStageEndPassives(d);
     d.status = mustDefeatForGoal ? 'lost' : 'won';
     d.endReason = 'survived';
@@ -1373,6 +1389,27 @@ const applyMatch = (
   }
   multItems.push(...newPassives.multItems, ...tricks.multItems);
 
+  const effDim = effectiveDimensions(d);
+  const dimMult = dimensionMultiplier(d);
+  if (dimMult > 1) {
+    const dimLbl = dimensionLabel(d);
+    const simpCount = activeSimplifiedTraits(d).length;
+    const dimNote = d.surge?.active
+      ? 'Trait Surge +1 dimension (×10/dim)'
+      : d.passive.stormTier > 0 && d.passive.stormAddedAttrs.length > 0
+        ? 'Voltaic Storm extra dimension (×10/dim)'
+        : simpCount > 0
+          ? `Clarity simplified −${simpCount}D (×10/dim)`
+          : `${effDim} active board features (×10/dim)`;
+    multItems.unshift({
+      label: dimLbl,
+      amount: dimMult,
+      note: dimNote,
+      sourceRef: 'bonus:dimension',
+      scalingTier: 'base',
+    });
+  }
+
   const compoundingTotal =
     standingCompMult *
     scalePerMult *
@@ -1380,7 +1417,7 @@ const applyMatch = (
     markScaleMult *
     echoScaleMult *
     summitResonanceMult;
-  const rawTotalMult =
+  const rawNonDimTotalMult =
     surgeMult *
     rainbowBaseMult *
     holoMult *
@@ -1392,19 +1429,23 @@ const applyMatch = (
     staggerMult *
     earlyPenaltyMult *
     compoundingTotal;
-  const totalMult = Math.min(BASE_RULES.maxTotalMultiplier, Math.max(0.01, rawTotalMult));
-  const nonFoeMult = enemyMult !== 0 ? totalMult / enemyMult : totalMult;
-  d._setMultiplier = nonFoeMult;
-  setCtx.nonFoeMult = nonFoeMult;
+  const nonDimTotalMult = Math.min(BASE_RULES.maxTotalMultiplier, Math.max(0.01, rawNonDimTotalMult));
+  const nonDimNonFoeMult = enemyMult !== 0 ? nonDimTotalMult / enemyMult : nonDimTotalMult;
+  const totalMult = Math.min(BASE_RULES.maxTotalMultiplier, Math.max(0.01, rawNonDimTotalMult * dimMult));
+  // Keep `_setMultiplier` / `setCtx.nonFoeMult` free of `dimMult` because standalone `dealDamage`
+  // multiplies by `dimensionMultiplier(d)` once — guaranteeing ZERO double-dipping everywhere!
+  d._setMultiplier = nonDimNonFoeMult;
+  setCtx.nonFoeMult = nonDimNonFoeMult;
 
   const dmg = flat * totalMult;
   const hpBeforeSet = d.foeHp;
-  const hit = dealDamage(d, dmg);
+  const hit = dealDamage(d, dmg, { alreadyDimensionScaled: true });
   d._deferredEvoEvents = prevDeferredEvo;
-  emit(d, surgeMult > 1 ? 'surge_hit' : rainbowBoosted ? 'rainbow' : 'hit', hit, undefined, { slots: gearSet.slots });
+  const isSurgeHit = Boolean(d.surge?.active);
+  emit(d, isSurgeHit ? 'surge_hit' : rainbowBoosted ? 'rainbow' : 'hit', hit, undefined, { slots: gearSet.slots });
   const primaryEventId = d.eventSeq;
   const primaryLineIdx = d._lines.length - 1;
-  if (surgeMult > 1 && d.surge) {
+  if (isSurgeHit && d.surge) {
     d.surge = { ...d.surge, sets: d.surge.sets + 1 };
     d.fightMetrics.surgeSets += 1;
   }
@@ -1569,6 +1610,8 @@ const applyMatch = (
       ...(collateralItems.length > 0 ? { collateralItems } : {}),
       ...(cardBonusParts.length > 0 ? { cardBonusNote: cardBonusParts.join(', ') } : {}),
       baseDamageBeforeMult: Math.round(flat * 10) / 10,
+      effectiveDimensions: effDim,
+      dimensionMultiplier: dimMult,
       ...(surgeMult !== 1 ? { surgeMultiplier: surgeMult } : {}),
       ...(holoMult !== 1 ? { holoMultiplier: Math.round(holoMult * 1000) / 1000 } : {}),
       ...(Math.abs(compoundingTotal - 1) >= 0.005 ? { compoundingMult: Math.round(compoundingTotal * 1000) / 1000 } : {}),
@@ -1589,6 +1632,8 @@ const applyMatch = (
     d.lastSetIgnition = {
       id: d.eventSeq,
       math: d._logSet,
+      effectiveDimensions: effDim,
+      dimensionMultiplier: dimMult,
       ...(parryRes.kind === 'parry' || parryRes.kind === 'perfect' ? { parryKind: parryRes.kind } : {}),
       ...(parryRes.wasStaggered ? { staggered: true } : {}),
       lethal: d.foeHp <= 0,
@@ -2561,7 +2606,12 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
       : null;
   const useOpeningTutorial = forceTut || (!gear && shouldUseOpeningTutorial(level, save));
   const openingTutorial = useOpeningTutorial ? createOpeningTutorialState() : null;
-  const attributes = openingTutorial ? tutorialAttributesForPhase(openingTutorial.phase) : level.rules.attributes;
+  const firstFoe = level.foes[0];
+  const dimension = openingTutorial ? null : initDimensionState(level, firstFoe);
+  const attributes = openingTutorial
+    ? tutorialAttributesForPhase(openingTutorial.phase)
+    : resolveStartingAttributes(level, firstFoe);
+  const initialLocks = dimension?.profile.locks;
   const baseSize = level.rules.boardSize ?? getBoardSizeForAttributes(attributes.length);
   const desiredBoardSize = Math.max(baseSize, gear ? baseSize + (stats.fieldSize - DEFAULT_PLAYER_STATS.fieldSize) : baseSize);
   const boardSize = Math.min(MAX_BOARD, desiredBoardSize);
@@ -2611,7 +2661,7 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     foeRng: foeRng.state,
     weaponRng: (opts.seed ^ 0x5bd1e995) >>> 0,
     attributes,
-    deck: rng.shuffle(buildDeck(level, attributes)).map(toDeckCard),
+    deck: rng.shuffle(buildDeck(level, attributes, initialLocks)).map(toDeckCard),
     ...(openingTutorial ? { openingTutorial } : {}),
     board: [],
     connections: [],
@@ -2702,7 +2752,11 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     nextSetMultiplier: 1,
     frozenMs: 0,
     simplified: null,
-    surge: level.rules.shadingSurge ? initialSurge() : null,
+    surge:
+      dimension?.profile.surge || level.rules.shadingSurge
+        ? initialSurge(dimension?.profile.surge)
+        : null,
+    ...(dimension ? { dimension } : {}),
     combo: 0,
     maxCombo: 0,
     setsThisWave: 0,
@@ -3083,6 +3137,15 @@ const runManualMatchPipeline = (
   d._turnCardsDestroyed = 0;
   d._turnCardsBurned = 0;
   d._turnTricksPaid = new Set();
+  const beforeCardsBurned = d.fightMetrics.cardsBurned;
+  const beforeTrapsDefused = d.trapsDefused;
+  const beforeLinksDestroyed = d.fightMetrics.linksDestroyed;
+  const beforeBonusCards = d.bonusCardsMatched;
+  const beforeParries = d.parriesLanded;
+  const beforeLinesLen = d._lines.length;
+  const attrsBeforeMatch = [...d.attributes];
+  const simpBeforeMatch = activeSimplifiedTraits(d);
+
   const setTel = applyMatch(d, matchCards, matchRewards ?? [], matchEffects, opts);
   drain(d);
 
@@ -3137,6 +3200,33 @@ const runManualMatchPipeline = (
   if (d._queue.length > 0 || d.board.some(c => c.onFire)) drain(d);
   ensureGoalPinataOnBoard(d);
 
+  // Dynamic Enemy Dimensions: evaluate fast-track gates and move-based escalations after match resolves
+  if (d.dimension && d.status === 'playing' && d.foeHp > 0) {
+    const ignitedFromEvents = d._lines
+      .slice(beforeLinesLen)
+      .reduce((sum, l) => sum + (l.type === 'fire' || l.type === 'ember_kindle' ? (l.amount ?? 1) : 0), 0);
+    const ignitedDelta = Math.max(d.fightMetrics.cardsBurned - beforeCardsBurned, ignitedFromEvents);
+    const allUniqueThisSet =
+      !setTel.graceUsed &&
+      isAllUniqueMatch([...setTel.matched], attrsBeforeMatch, simpBeforeMatch.length > 0 ? simpBeforeMatch : undefined);
+    advanceDimensionOnMatch(d, {
+      matched: setTel.matched,
+      graceUsed: setTel.graceUsed,
+      auto: false,
+      allUnique: allUniqueThisSet,
+      rainbow: setTel.rainbow,
+      sameColor: setTel.sameColor,
+      sameShape: setTel.sameShape,
+      numberMode: setTel.numberMode,
+      combo: setTel.combo,
+      parryLanded: d.parriesLanded > beforeParries,
+      trapsDefusedDelta: d.trapsDefused - beforeTrapsDefused,
+      linksDestroyedDelta: d.fightMetrics.linksDestroyed - beforeLinksDestroyed,
+      ignitedDelta,
+      bonusCardsMatchedDelta: d.bonusCardsMatched - beforeBonusCards,
+    });
+  }
+
   if (d.ruleState.__resetTightrope?.fired) {
     const nextRuleState = { ...d.ruleState };
     delete nextRuleState.__resetTightrope;
@@ -3183,6 +3273,92 @@ const executeContrabandMatch = (d: Draft, cards: Card[], before: number) => {
   runManualMatchPipeline(d, resolved.cards, resolved.rewards, resolved.weaponEffects, before, { contraband: true });
 };
 
+/** Advance a multi-wave fight cleanly to `targetWave` (shared by `NEXT_WAVE` and `COOP_SYNC_BOSS`). */
+const advanceToWave = (d: Draft, targetWave: number): boolean => {
+  if (targetWave <= d.wave || targetWave >= d.level.foes.length) return false;
+  d.foe.onRoundEnd();
+  d.wave = targetWave;
+  const def = d.level.foes[d.wave];
+  const next = createFoe(def, d._foeRng.next);
+  const hp = scaledFoeHp(def.hp, d.relief?.foeHpScale ?? 1);
+  d.foe = next.foe;
+  d.foeName = next.name;
+  d.foeIcon = next.icon;
+  d.foeHp = hp;
+  d.foeMaxHp = hp;
+  d.hintUsedThisSet = false;
+  d.manualHintCardIds = [];
+  d.mistakeRewardUsedThisSet = false;
+  d.sacrificeUsedThisWave = false;
+  d.paidPinataIds = [];
+  d.burnMults = {};
+  d.burnIgnitedBy = {};
+  d.pendingQuenchEffects = undefined;
+  d.nextSetBonusDamage = 0;
+  d._lastMatchedNumber = null;
+  d._lastReusedSlots = undefined;
+  // Clear stale hint flags, orphaned previous-wave enemy bombs (`hasBomb`/`bombTimer`),
+  // and orphaned enemy countdowns (`hasCountdown`/`countdownTimer` not belonging to stage `timeBombIds`)
+  const timeBombSet = new Set(d.timeBombIds);
+  if (
+    d.board.some(
+      c =>
+        c.isHint ||
+        c.hasBomb ||
+        c.bombTimer !== undefined ||
+        ((c.hasCountdown || c.countdownTimer !== undefined) && !timeBombSet.has(c.id))
+    )
+  ) {
+    d.board = d.board.map(c => {
+      const isOrphanCountdown = (c.hasCountdown || c.countdownTimer !== undefined) && !timeBombSet.has(c.id);
+      if (!c.isHint && !c.hasBomb && c.bombTimer === undefined && !isOrphanCountdown) return c;
+      const nextCard: Card = { ...c, isHint: false };
+      delete nextCard.hasBomb;
+      delete nextCard.bombTimer;
+      if (isOrphanCountdown) {
+        delete nextCard.hasCountdown;
+        delete nextCard.countdownTimer;
+      }
+      return nextCard;
+    });
+  }
+  if (!(mods(d).keepLinks ?? 0)) d.connections = [];
+  d.setsThisWave = 0;
+  d.tightropeStreak = 0;
+  d.evoCounters = { ...(d.evoCounters ?? {}), tightropeStreak: 0 };
+  if (d.shadingOverrideUntilMs !== undefined) {
+    d.shadingOverrideUntilMs = undefined;
+    const keepShading =
+      Boolean(d.surge?.active && (d.surge.surgeTrait ?? 'shading') === 'shading') ||
+      isPermanentlyUnlockedTrait(d, 'shading') ||
+      (d.passive.stormAddedAttrs ?? []).includes('shading');
+    if (!keepShading) {
+      d.attributes = d.attributes.filter(a => a !== 'shading');
+      d.board = d.board.map(c => (c.shading === 'solid' ? c : { ...c, shading: 'solid' }));
+      pruneSimplifiedAttributes(d, ['shading']);
+    }
+  }
+  resetDimensionForWave(d, def);
+  ensureSlotBonus(d);
+  ensureSlotBonusBySource(d);
+  d.parry = initParryState(d.level, def, d.relief?.parryWindupScale ?? 1);
+  d.status = 'playing';
+  refreshSources(d);
+  onWaveStartPassives(d);
+  onWaveStartGear(d);
+  resetWaveRuleCaps(d);
+  emit(d, 'wave', d.wave + 1);
+  startFoe(d);
+  onBoardReadyPassives(d);
+  if (d.stats.startingConnections > 0) {
+    const waveConnOwner = ownerOfEvent('link', undefined, d.weapons.map(w => w.id));
+    addRandomConnections(d, d.stats.startingConnections, waveConnOwner ? `weapon:${waveConnOwner}` : 'weapon:connector');
+  }
+  enqueue(d, 'waveStart');
+  drain(d);
+  return true;
+};
+
 // ─── Reducer ────────────────────────────────────────────────────────────────
 
 export const runReducer = (state: RunState, action: RunAction): RunState => {
@@ -3205,7 +3381,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
   switch (action.type) {
     case 'MATCH': {
-      if (d.status !== 'playing' || d.caged) return state;
+      if (d.status !== 'playing' || d.caged || (d.isCoop && d.movesLeft !== null && d.movesLeft <= 0)) return state;
       const before = d.totalDamage;
       const isGraceSave =
         Boolean(action.graceUsed) || Boolean(action.rewards?.some(r => r.effectType === 'grace'));
@@ -3252,7 +3428,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
     case 'GRACE_SAVE': {
       const canStamp = d.passives.includes('counterfeit_stamp') && d.passive.stampReady;
-      if (d.status !== 'playing' || d.caged || (d.stats.graces <= 0 && !canStamp)) return state;
+      if (d.status !== 'playing' || d.caged || (d.isCoop && d.movesLeft !== null && d.movesLeft <= 0) || (d.stats.graces <= 0 && !canStamp)) return state;
       const before = d.totalDamage;
       if (d.passives.includes('counterfeit_stamp')) {
         loggedAction = { type: 'MATCH', cards: action.cards };
@@ -3266,7 +3442,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     }
 
     case 'SACRIFICE': {
-      if (d.status !== 'playing' || d.caged) return state;
+      if (d.status !== 'playing' || d.caged || (d.isCoop && d.movesLeft !== null && d.movesLeft <= 0)) return state;
       if (d.hearts === null || d.hearts <= 1) return state;
       const isTimed = d.timeLeft !== null;
       if (isTimed ? (d.sacrificeCooldownMs ?? 0) > 0 : Boolean(d.sacrificeUsedThisWave)) return state;
@@ -3627,85 +3803,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
     case 'NEXT_WAVE': {
       if (d.status !== 'intermission') return state;
-      d.foe.onRoundEnd();
-      d.wave += 1;
-      const def = d.level.foes[d.wave];
-      const next = createFoe(def, d._foeRng.next);
-      const hp = scaledFoeHp(def.hp, d.relief?.foeHpScale ?? 1);
-      d.foe = next.foe;
-      d.foeName = next.name;
-      d.foeIcon = next.icon;
-      d.foeHp = hp;
-      d.foeMaxHp = hp;
-      d.hintUsedThisSet = false;
-      d.manualHintCardIds = [];
-      d.mistakeRewardUsedThisSet = false;
-      d.sacrificeUsedThisWave = false;
-      d.paidPinataIds = [];
-      d.burnMults = {};
-      d.burnIgnitedBy = {};
-      d.pendingQuenchEffects = undefined;
-      d.nextSetBonusDamage = 0;
-      d._lastMatchedNumber = null;
-      d._lastReusedSlots = undefined;
-      // Clear stale hint flags, orphaned previous-wave enemy bombs (`hasBomb`/`bombTimer`),
-      // and orphaned enemy countdowns (`hasCountdown`/`countdownTimer` not belonging to stage `timeBombIds`)
-      const timeBombSet = new Set(d.timeBombIds);
-      if (
-        d.board.some(
-          c =>
-            c.isHint ||
-            c.hasBomb ||
-            c.bombTimer !== undefined ||
-            ((c.hasCountdown || c.countdownTimer !== undefined) && !timeBombSet.has(c.id))
-        )
-      ) {
-        d.board = d.board.map(c => {
-          const isOrphanCountdown = (c.hasCountdown || c.countdownTimer !== undefined) && !timeBombSet.has(c.id);
-          if (!c.isHint && !c.hasBomb && c.bombTimer === undefined && !isOrphanCountdown) return c;
-          const next: Card = { ...c, isHint: false };
-          delete next.hasBomb;
-          delete next.bombTimer;
-          if (isOrphanCountdown) {
-            delete next.hasCountdown;
-            delete next.countdownTimer;
-          }
-          return next;
-        });
-      }
-      if (!(mods(d).keepLinks ?? 0)) d.connections = [];
-      d.setsThisWave = 0;
-      d.tightropeStreak = 0;
-      d.evoCounters = { ...(d.evoCounters ?? {}), tightropeStreak: 0 };
-      if (d.shadingOverrideUntilMs !== undefined) {
-        d.shadingOverrideUntilMs = undefined;
-        const keepShading =
-          Boolean(d.surge?.active) ||
-          d.level.rules.attributes.includes('shading') ||
-          (d.passive.stormAddedAttrs ?? []).includes('shading');
-        if (!keepShading) {
-          d.attributes = d.attributes.filter(a => a !== 'shading');
-          d.board = d.board.map(c => (c.shading === 'solid' ? c : { ...c, shading: 'solid' }));
-          pruneSimplifiedAttributes(d, ['shading']);
-        }
-      }
-      ensureSlotBonus(d);
-      ensureSlotBonusBySource(d);
-      d.parry = initParryState(d.level, def, d.relief?.parryWindupScale ?? 1);
-      d.status = 'playing';
-      refreshSources(d);
-      onWaveStartPassives(d);
-      onWaveStartGear(d);
-      resetWaveRuleCaps(d);
-      emit(d, 'wave', d.wave + 1);
-      startFoe(d);
-      onBoardReadyPassives(d);
-      if (d.stats.startingConnections > 0) {
-        const waveConnOwner = ownerOfEvent('link', undefined, d.weapons.map(w => w.id));
-        addRandomConnections(d, d.stats.startingConnections, waveConnOwner ? `weapon:${waveConnOwner}` : 'weapon:connector');
-      }
-      enqueue(d, 'waveStart');
-      drain(d);
+      advanceToWave(d, d.wave + 1);
       break;
     }
 
@@ -3913,14 +4011,14 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       if (
         d.shadingOverrideUntilMs !== undefined ||
         (d.attributes.includes('shading') &&
-          !d.surge?.active &&
-          !d.level.rules.attributes.includes('shading') &&
+          !(d.surge?.active && (d.surge.surgeTrait ?? 'shading') === 'shading') &&
+          !isPermanentlyUnlockedTrait(d, 'shading') &&
           !(d.passive.stormAddedAttrs ?? []).includes('shading'))
       ) {
         d.shadingOverrideUntilMs = undefined;
         const keepShading =
-          Boolean(d.surge?.active) ||
-          d.level.rules.attributes.includes('shading') ||
+          Boolean(d.surge?.active && (d.surge.surgeTrait ?? 'shading') === 'shading') ||
+          isPermanentlyUnlockedTrait(d, 'shading') ||
           (d.passive.stormAddedAttrs ?? []).includes('shading');
         if (!keepShading) {
           d.attributes = d.attributes.filter(a => a !== 'shading');
@@ -3958,8 +4056,22 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     }
 
     case 'COOP_SYNC_BOSS': {
-      if (!d.isCoop || d.status !== 'playing') return state;
+      const targetWave =
+        action.waveIndex !== undefined && Number.isFinite(action.waveIndex)
+          ? Math.floor(action.waveIndex)
+          : undefined;
+      const wantsWaveAdvance =
+        targetWave !== undefined && targetWave > d.wave && targetWave < d.level.foes.length;
+      if (!d.isCoop || (d.status !== 'playing' && !(d.status === 'intermission' && wantsWaveAdvance))) {
+        return state;
+      }
       d._clock = true;
+      if (wantsWaveAdvance && targetWave !== undefined) {
+        advanceToWave(d, targetWave);
+      }
+      if (action.foeName) {
+        d.foeName = action.foeName;
+      }
       if (action.foeMaxHp !== undefined && Number.isFinite(action.foeMaxHp) && action.foeMaxHp > 0) {
         d.foeMaxHp = Math.max(1, Math.round(action.foeMaxHp));
       }
@@ -4179,8 +4291,13 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     case 'COOP_FORCE_DEFEAT': {
       if (!d.isCoop) return state;
       d._clock = true;
-      d.status = 'lost';
-      d.endReason = 'hearts';
+      const survivedOutOfMoves =
+        action.reason === 'out_of_moves' &&
+        !d.caged &&
+        (d.hearts === null || d.hearts > 0) &&
+        d.level.starRule?.kind !== 'goals';
+      d.status = survivedOutOfMoves ? 'won' : 'lost';
+      d.endReason = action.reason === 'out_of_moves' ? 'survived' : 'hearts';
       if (action.reason === 'both_caged') {
         d.caged = true;
         if (d.hearts !== null) d.hearts = 0;
@@ -4188,10 +4305,13 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       if (action.reason === 'time_up' && d.timeLeft !== null) {
         d.timeLeft = 0;
       }
+      if (action.reason === 'out_of_moves' && d.movesLeft !== null) {
+        d.movesLeft = 0;
+      }
       emit(
         d,
-        action.reason === 'time_up' ? 'time_up' : 'hurt',
-        action.reason === 'time_up' ? undefined : 1,
+        action.reason === 'time_up' ? 'time_up' : action.reason === 'out_of_moves' ? 'moves_out' : 'hurt',
+        action.reason === 'time_up' || action.reason === 'out_of_moves' ? undefined : 1,
         action.reason === 'both_caged' ? 'BOTH CAGED!' : undefined
       );
       break;
@@ -4246,6 +4366,7 @@ const tickClock = (d: Draft, ms: number) => {
   const slow = 1 - Math.min(CLOCK_SLOW_CAP_PCT, mods(d).clockSlowPct ?? 0) / 100;
   if (d.timeLeft !== null) d.timeLeft = Math.max(0, d.timeLeft - (ms / 1000) * speed * slow);
   tickSurge(d, ms * speed);
+  tickDimension(d, ms * speed);
   tickEvolutions(d, ms);
   if (d.simplified) {
     const remainingMs = d.simplified.remainingMs - ms;

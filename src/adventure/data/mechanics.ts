@@ -515,16 +515,16 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'dam_breaker',
     kind: 'feature',
     title: 'Surge Mastery',
-    tagline: 'Ride Shading Surges to crack tougher canyon foes.',
+    tagline: 'Ride Trait Surges for a massive ×10 burst.',
     body: [
-      'Busy Beaver brings a sturdy health bar to Ember Canyon — match through Shading Surges for +12 flat damage and ×1.8 per match.',
-      'Stack your 5-weapon belt, Evolutions, and Tactical Parries, and land 2 matches during Shading Surges for the third star.',
+      'Busy Beaver brings a sturdy health bar to Ember Canyon — when a Surge adds an extra board feature, every hit leaps by ×10!',
+      'Stack your 5-weapon belt, Evolutions, and Tactical Parries, and land 2 matches during Surges for the third star.',
     ],
     fightTips: [
-      { title: 'Ride the Surge', text: 'Wait for Shading Surge (+12 & ×1.8) and score 2 Surge Matches to break through Busy Beaver for the third star!', anchor: 'top' },
+      { title: 'Ride the Surge', text: 'Wait for the Surge (+1 Feature · ×10 damage) and score 2 Surge Matches to crack Busy Beaver for the third star!', anchor: 'top' },
     ],
     icon: 'delapouite/beaver',
-    demo: { type: 'icons', items: [{ icon: 'lorc/spark-spirit', label: 'Shading Surge' }, { icon: 'lorc/flat-star', label: '2 Surge Matches' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/spark-spirit', label: 'Trait Surge ×10' }, { icon: 'lorc/flat-star', label: '2 Surge Matches' }] },
   },
   high_stakes: {
     id: 'high_stakes',
@@ -588,15 +588,15 @@ export const MECHANICS: Record<string, MechanicDef> = {
   attr_shading: {
     id: 'attr_shading',
     kind: 'rule',
-    title: 'Shading Surge',
-    tagline: 'Every minute, shading switches on: +12 base damage and ×1.8 on every match.',
+    title: 'Shading & Surges',
+    tagline: 'Each extra card feature scales every hit by ×10 — and Surges add one more!',
     body: [
-      'Every card starts solid, so you keep playing with shape, color and number.',
-      'Then a Shading Surge hits: for 15 seconds the cards turn solid, striped or open, and shading joins the rule. Every match you land during it gains +12 base damage and deals ×1.8!',
-      'Watch the surge bar above the board. It is short on purpose: line up a big base-damage match and unleash it during the Surge.',
+      'Shading introduces solid, striped, and open fills — and foes across Ember Canyon onward can mix any combination of features from 1D up to 4D.',
+      'When a Surge hits, an extra feature switches on for 15 seconds: every match and weapon hit during it leaps by ×10!',
+      'Watch the surge bar above the board. Line up a big base-damage match, Evolution, or Holo card and unleash it during the Surge.',
     ],
     fightTips: [
-      { title: 'The surge bar', text: 'The pink bar above the board fills up toward the next Shading Surge. When it starts, shading counts and every match gains +12 base damage & ×1.8 for 15 seconds.', anchor: 'top' },
+      { title: 'The surge bar', text: 'The pink bar above the board fills up toward the next Surge. When it starts, an extra feature counts and every hit jumps ×10 for 15 seconds!', anchor: 'top' },
     ],
     icon: 'lorc/stone-block',
     demo: {
@@ -627,7 +627,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
         explain: 'Shape, number and shading are all the same, and color is all different. Every trait passes.',
       },
     ],
-    coachMark: { on: 'surge_start', text: 'SHADING SURGE! Shading counts now: +12 base damage & ×1.8! Find one fast!' },
+    coachMark: { on: 'surge_start', text: 'TRAIT SURGE! +1 Feature active — every hit deals ×10! Find one fast!' },
   },
   charm_slots: {
     id: 'charm_slots',
@@ -731,17 +731,17 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'surge_stack',
     kind: 'rule',
     title: 'Ride the Wave',
-    tagline: 'Big base damage + multipliers stack wildly with the Surge.',
+    tagline: 'Big base damage + multipliers skyrocket ×10 during a Surge.',
     body: [
-      'The Surge’s +12 base damage and ×1.8 multiply every Synergy hook, active Evolution, Holo card (+4 & ×1.2), and primed multiplier.',
-      'Build up base damage and Synergy stacks while shading is off, then unleash them in the Surge: a 6-base match becomes 18 base ×1.8 = 32, and with Synergy or Evolutions it rockets even higher.',
+      'Each extra active card feature scales every hit by ×10 — multiplying every Synergy hook, active Evolution, Holo card (+4 & ×1.2), and primed multiplier.',
+      'Build up base damage and Synergy stacks before the Surge, then unleash them when the extra feature turns on for a massive ×10 burst.',
       'Land one match of 40+ damage for the third star.',
     ],
     fightTips: [
-      { title: 'Save your burst', text: 'Hold a primed multiplier, Holo card, or Evolution burst until the surge bar turns pink, then fire your match!', anchor: 'top' },
+      { title: 'Save your burst', text: 'Hold a primed multiplier, Holo card, or Evolution burst until the surge bar turns pink, then fire your match for ×10 damage!', anchor: 'top' },
     ],
     icon: 'lorc/big-wave',
-    demo: { type: 'icons', items: [{ icon: 'lorc/fist', label: 'Stack Base' }, { icon: 'lorc/stone-block', label: '+12 & ×1.8' }, { icon: 'lorc/big-wave', label: 'Big Surge!' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/fist', label: 'Stack Base' }, { icon: 'lorc/stone-block', label: '+1D · ×10' }, { icon: 'lorc/big-wave', label: 'Big Surge!' }] },
   },
   fast_timer: {
     id: 'fast_timer',

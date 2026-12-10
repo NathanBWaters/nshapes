@@ -116,12 +116,12 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
         ...(dbl > 0 ? { modifiers: { doubleClarityChance: dbl } } : {}),
         description:
           dbl > 0
-            ? `Every ${every}th match simplifies the board for ${num(v.seconds)}s (one feature matches across every card), with a ${dbl}% chance to simplify 2 features at once.`
-            : `Every ${every}th match simplifies the board for ${num(v.seconds)}s: one feature becomes the same on every card.`,
+            ? `Every ${every}th match simplifies 1 board feature for ${num(v.seconds)}s (${dbl}% chance for 2) — easier to spot matches, while dropping the board's dimension bonus by ÷10 per simplified feature.`
+            : `Every ${every}th match simplifies 1 board feature for ${num(v.seconds)}s — easier to spot matches, while dropping the board's dimension bonus by ÷10 while active.`,
         shortDescription:
           dbl > 0
-            ? `Every ${every}th match: simplify ${num(v.seconds)}s (${dbl}% 2-feature)`
-            : `Every ${every}th match: simplify board for ${num(v.seconds)}s`,
+            ? `Every ${every}th match: simplify ${num(v.seconds)}s (${dbl}% 2-feature · ÷10/dim)`
+            : `Every ${every}th match: simplify board ${num(v.seconds)}s (÷10 bonus)`,
       };
     },
   },

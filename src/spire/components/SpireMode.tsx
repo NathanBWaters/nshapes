@@ -557,6 +557,7 @@ const SpireMode: React.FC<Props> = ({
       boardSize: enc?.boardSize,
       timerSec: enc ? Math.max(45, enc.timer) : undefined,
       shadingSurge: enc?.shadingSurge,
+      dimensions: enc?.dimensions ?? null,
       hazards: enc?.hazards ?? null,
       parry: enc?.parry ?? enc?.foes?.[0]?.parry ?? null,
       biome: enc?.biome,

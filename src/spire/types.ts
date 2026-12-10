@@ -12,6 +12,7 @@ import type {
   AdventureSave,
   BiomeId,
   ChallengeDef,
+  DimensionProfile,
   FoeDef,
   LevelDef,
   LevelHazards,
@@ -123,6 +124,8 @@ export interface SpireEncounter {
   timer: number;
   boardSize: number;
   shadingSurge: boolean;
+  /** Dynamic Enemy Dimensions ladder, locked visual signature, conditional gate & Trait Surge spec */
+  dimensions?: DimensionProfile;
   hazards?: LevelHazards;
   coinReward: number;
   difficulty: 1 | 2 | 3 | 4 | 5;

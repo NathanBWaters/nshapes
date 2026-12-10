@@ -196,13 +196,13 @@ describe('weapons grow during a fight', () => {
 
   it('Seeker Lens: every unspent hint held adds +3 dmg and every 3 unhinted Sets holding 3+ hints grows perHint & ×1.10 compounding', () => {
     expect(WEAPON_GROWTH['seeker-lens']).toHaveLength(1);
-    const level = testLevel({ rules: { startingHints: 3 }, foes: [{ name: 'Dummy', hp: 9999 }] });
+    const level = testLevel({ rules: { startingHints: 3 }, foes: [{ name: 'Dummy', hp: 999_000 }] });
     const plain = matchAt(startFight({ level }), [0, 1, 2], SAME_NUMBER);
     let s = held(['seeker-lens'], { level });
     const chance = s.stats.hintGainChance;
     const hints = s.stats.hints;
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(s.totalDamage - plain.totalDamage).toBe(Math.round(hints * SEEKER_DAMAGE_PER_HINT));
+    expect(s.totalDamage - plain.totalDamage).toBe(Math.round(hints * SEEKER_DAMAGE_PER_HINT) * 100);
     expect(s.stats.hintGainChance).toBe(chance);
     // Hinted Sets do not advance unhintedHoard progress
     s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
@@ -280,7 +280,7 @@ describe('every trick weapon changes its own game as it grows', () => {
   });
 
   it('Greedy Chest: opening a Fat Chest (3+ Sets grown) raises floor +4 and scales all Sets by ×1.20 (uncapped); 0-risk opens do not scale', () => {
-    let s = tick(held(['greedy-chest'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) }), 1000);
+    let s = tick(held(['greedy-chest'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 999_000 }] }) }), 1000);
     const floor = weapon(s, 'greedy-chest').modifiers!.chestStart!;
     const baseGrowth = weapon(s, 'greedy-chest').modifiers!.chestGrowth!;
     const chestSlot = () => s.board.findIndex(c => c.chest !== undefined);
@@ -607,7 +607,7 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
 
   it("Devil's Bargain: scales every 3 Sets at half Hearts or fewer (including high-HP fighters)", () => {
     let s = held(['devils-bargain'], {
-      level: testLevel({ rules: { hearts: 7 }, foes: [{ name: 'Dummy', hp: 9999 }] }),
+      level: testLevel({ rules: { hearts: 7 }, foes: [{ name: 'Dummy', hp: 999_000 }] }),
       features: ['hearts', 'gear', 'rainbow'],
     });
     // Devil's Bargain cuts maxHearts 7 -> 6; at 6/6 hearts (> half=3), 3 Sets give 0 stacks
@@ -622,7 +622,7 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
   });
 
   it('Fog Lantern: matching a Fog-lifted card grows +4 Fog bonus & ×1.15 compounding without double-counting', () => {
-    let s = held(['fog-lantern'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
+    let s = held(['fog-lantern'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 999_000 }] }) });
     // Place a face-down fog card at slot 0 and tick past its lift time
     const fogBoard = s.board.map((c, i) => (i === 0 ? { ...c, fogFlipAt: s.elapsedMs + 500, isFaceDown: true } : c));
     s = tick({ ...s, board: fogBoard }, 1000, 500);
@@ -635,7 +635,7 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
 
   it('Snowball: base max 6 triggers Avalanche every 3 clean Sets thereafter (+3 max stacks & fight-long ×1.15 compounding)', () => {
     let s = held(['snowball'], {
-      level: testLevel({ foes: [{ name: 'Wave1', hp: 9999 }, { name: 'Wave2', hp: 9999 }] }),
+      level: testLevel({ foes: [{ name: 'Wave1', hp: 999_000 }, { name: 'Wave2', hp: 999_000 }] }),
     });
     expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(6);
     for (let i = 0; i < 6; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
@@ -654,7 +654,7 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
   });
 
   it("Collector's Album: completing an Album stamps +2 permanent Board-Slot Power on matched slots & ×1.30 compounding", () => {
-    let s = held(['collectors-album'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
+    let s = held(['collectors-album'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 999_000 }] }) });
     // Stamp number, shape, then color pages in 3 Sets
     const DIFF_NUM: Traits[] = [
       { shape: 'oval', color: 'red', number: 1 },

@@ -56,16 +56,16 @@ export default function Home() {
   const rawLabs = firstParam(params.labs)?.toLowerCase();
   const labsEnabled = LabsStorage.isEnabled(rawLabs === '1' || rawLabs === 'true');
 
+  const initialLevelId =
+    parsed.levelId && VALID_LEVEL_IDS.has(parsed.levelId) ? parsed.levelId : undefined;
   const initialMode =
     parsed.mode === 'prism' && !labsEnabled
       ? undefined
-      : parsed.mode ?? (parsed.coop ? 'summit' : undefined);
+      : parsed.mode ?? (parsed.coop ? (initialLevelId ? 'adventure' : 'summit') : undefined);
   const initialDeckId =
     parsed.deckId && parsed.deckId in STARTER_DECK_BY_ID
       ? (parsed.deckId as StarterDeckId)
       : undefined;
-  const initialLevelId =
-    parsed.levelId && VALID_LEVEL_IDS.has(parsed.levelId) ? parsed.levelId : undefined;
 
   // Each full-screen mode & modal manages its own safe-area insets directly so
   // biome/battle backdrops run edge-to-edge without double notch/home-bar padding.

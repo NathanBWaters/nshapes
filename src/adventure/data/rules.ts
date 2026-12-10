@@ -40,26 +40,22 @@ export const BASE_RULES = {
 } as const;
 
 /**
- * Shading Surge (Worlds 3-5). Four traits all the time was too much to hold in
- * your head, so the board plays on three traits with every card solid, and
- * shading only switches on for a short, high-stakes window: for 15 seconds,
- * shading joins the rule and every Set gains +12 flat base damage and ×1.8 in
- * the multiplier chain.
- *
- * Damage equation (every Set, Surge or not):
- *   TOTAL = (card points + sum of all flat bonuses + Synergy hooks) × (product of all multipliers)
- * During a Shading Surge, +12 joins the additive base and ×1.8 multiplies cleanly
- * alongside Rainbow, Holo, Parry, Stagger, Active Evolutions, and Next-Set boosts.
+ * Generalized Trait Surge (expanding Shading Surge).
+ * Temporarily unlocks an extra inactive board trait (`DimensionProfile.surge.trait`,
+ * defaulting to `'shading'` when inactive else the next inactive trait) for a short
+ * high-stakes window. Adding +1 effective dimension automatically delivers the pure
+ * ×10 jump via `dimensionMultiplier` — `multiplier` stays `1` and `flatBonus` stays `0`
+ * so there is ZERO double-dipping!
  */
 export const SURGE_RULES = {
-  /** Shading off (every card solid) */
+  /** Calm phase duration (ms) between surges */
   calmMs: 45000,
-  /** Shading on */
+  /** Active surge phase duration (ms) */
   surgeMs: 15000,
-  /** Set multiplier applied during the surge (joins all other multipliers in BASE × MULT) */
-  multiplier: 1.8,
-  /** Flat base damage added to every Set scored during a Shading Surge */
-  flatBonus: 12,
+  /** Extra multiplier on top of the pure +1D ×10 dimension jump (1 = no double-dip) */
+  multiplier: 1,
+  /** Extra flat base damage during a surge (0 = no double-dip) */
+  flatBonus: 0,
   /** Heads-up before a surge starts */
   warnMs: 5000,
 } as const;

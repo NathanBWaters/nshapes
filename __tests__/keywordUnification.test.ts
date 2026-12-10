@@ -471,11 +471,11 @@ describe('1. Unified Marks across all 7 Mark flavors', () => {
     s = { ...s, board, gear: { ...s.gear, bounty } };
     const after = placeAndMatchSet(s, [board[0], board[1], board[2]], { slots: [0, 1, 2] });
 
-    // Purge Marks hits all 7 marked cards (7 × 10 = 70 base + 15 Piñata bounty + 10 Greedy Chest cashout = 95)
+    // Purge Marks hits all 7 marked cards ((7 × 10 = 70 base + 15 Piñata bounty + 10 Greedy Chest cashout = 95) × 100 for 3D)
     const purgeHit = after.events.find(e => e.type === 'hit' && e.text === 'Purge Marks!');
     expect(purgeHit).toBeDefined();
     expect(purgeHit!.slots).toHaveLength(7);
-    expect(purgeHit!.amount).toBe(95);
+    expect(purgeHit!.amount).toBe(95 * 100);
     // All 7 unified Mark flavors cleared / rotated cleanly
     expect(after.board[3].marked).toBe(false);
     expect(after.board[4].magnet).toBe(false);

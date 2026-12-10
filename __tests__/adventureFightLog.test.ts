@@ -54,14 +54,14 @@ describe('fight log', () => {
     expect(describeLines(e.lines, ['test-relic'], { excludeSetMathRules: true }).filter(l => l.label === 'Zap!')).toEqual([]);
     expect(entryTitle(e, 1)).toBe('Match #1');
 
-    // Chained / non-Set triggered damage (e.g. on mistake) still appears as a named triggered line
+    // Chained / non-Set triggered damage (e.g. on mistake) still appears as a named triggered line (5 × 100 on 3D)
     let m = withWeapons(startFight(), relic([{ trigger: { on: 'mistake' }, effects: [{ do: 'damage', amount: 5 }], callout: 'Zap!' }]));
     m = miss(m);
     const me = m.log[m.log.length - 1];
-    expect(me.damage - me.setDamage).toBe(5);
+    expect(me.damage - me.setDamage).toBe(500);
     const lines = describeLines(me.lines);
     // The callout and its damage fold into one line
-    expect(lines.filter(l => l.label === 'Zap!')).toEqual([{ label: 'Zap!', source: 'Test Relic', sourceRef: 'weapon:test-relic', count: 1, damage: 5 }]);
+    expect(lines.filter(l => l.label === 'Zap!')).toEqual([{ label: 'Zap!', source: 'Test Relic', sourceRef: 'weapon:test-relic', count: 1, damage: 500 }]);
   });
 
   it('folds the clock into one entry per second, and only when something happened', () => {
@@ -94,30 +94,31 @@ describe('fight log', () => {
     expect(findSet(s)).toBeDefined();
   });
 
-  it('tracks Shading Surge (+12 & ×1.8) and Holo (+4 & ×1.2) multipliers in Set math and replay text (zero Power)', () => {
+  it('tracks 4D Trait Surge (×1,000) and Holo (+4 & ×1.2) multipliers in Set math and replay text (zero Power)', () => {
     let surged = startFight({
       save: { selectedFighter: 'Axolotl' },
-      level: testLevel({ foes: [{ name: 'Dummy', hp: 999 }], rules: { shadingSurge: true, timer: 300, boardSize: 15 } }),
+      level: testLevel({ foes: [{ name: 'Dummy', hp: 999_000 }], rules: { shadingSurge: true, timer: 300, boardSize: 15 } }),
       features: ['hearts'],
     });
     surged = tick(surged, SURGE_RULES.calmMs);
     expect(surged.surge?.active).toBe(true);
     surged = playSet(surged);
     const surgeEntry = surged.log[surged.log.length - 1];
-    expect(surgeEntry.set?.surgeMultiplier).toBe(SURGE_RULES.multiplier);
+    expect(surgeEntry.set?.effectiveDimensions).toBe(4);
+    expect(surgeEntry.set?.dimensionMultiplier).toBe(1000);
     expect(surgeEntry.set?.hit).toBe(surgeEntry.setDamage);
-    expect(surgeEntry.set?.hit).toBe(Math.round((6 + SURGE_RULES.flatBonus) * SURGE_RULES.multiplier));
+    expect(surgeEntry.set?.hit).toBe(Math.round((6 + SURGE_RULES.flatBonus) * 1000 * SURGE_RULES.multiplier));
     const surgeRows = setMathRows(surgeEntry.set!);
-    const surgeMultMatches = surgeRows.filter(r => r.label === 'Shading Surge' && r.value.startsWith('×'));
+    const surgeMultMatches = surgeRows.filter(r => r.label === '4D Surge' && r.value.startsWith('×'));
     expect(surgeMultMatches).toHaveLength(1);
-    expect(surgeMultMatches[0].value).toBe(`×${SURGE_RULES.multiplier}`);
-    expect(entrySummary(surgeEntry)).toContain(`Surge ×${SURGE_RULES.multiplier}`);
+    expect(surgeMultMatches[0].value).toBe('×1000');
+    expect(entrySummary(surgeEntry)).toContain('4D ×1,000');
     for (const l of describeLines(surgeEntry.lines)) expect(l.label).toBeTruthy();
 
-    // Unified add-first math: flat bonuses (+4 Heavy Hitter + +12 Surge flat) sum with 6 base cards BEFORE ×1.8 Surge!
+    // Unified add-first math: flat bonuses (+4 Heavy Hitter) sum with 6 base cards BEFORE ×1,000 4D Surge!
     let surgedFlat = startFight({
       save: { selectedFighter: 'Axolotl', upgrades: { heavy_hitter: 2 } },
-      level: testLevel({ foes: [{ name: 'Dummy', hp: 999 }], rules: { shadingSurge: true, timer: 300, boardSize: 15 } }),
+      level: testLevel({ foes: [{ name: 'Dummy', hp: 999_000 }], rules: { shadingSurge: true, timer: 300, boardSize: 15 } }),
       features: ['hearts'],
     });
     surgedFlat = tick(surgedFlat, SURGE_RULES.calmMs);
@@ -125,13 +126,13 @@ describe('fight log', () => {
     const flatSurgeEntry = surgedFlat.log[surgedFlat.log.length - 1];
     const flatSurgeRows = setMathRows(flatSurgeEntry.set!);
     const subtotalRow = flatSurgeRows.find(r => r.subtotal);
-    const surgeRowIdx = flatSurgeRows.findIndex(r => r.label === 'Shading Surge' && r.value.startsWith('×'));
+    const surgeRowIdx = flatSurgeRows.findIndex(r => r.label === '4D Surge' && r.value.startsWith('×'));
     const subtotalIdx = flatSurgeRows.findIndex(r => r.subtotal);
-    expect(subtotalRow?.value).toBe(String(6 + 4 + SURGE_RULES.flatBonus)); // 6 base + 4 Heavy Hitter + 12 Surge = 22
+    expect(subtotalRow?.value).toBe(String(6 + 4 + SURGE_RULES.flatBonus)); // 6 base + 4 Heavy Hitter = 10
     expect(surgeRowIdx).toBeGreaterThan(subtotalIdx);
-    expect(flatSurgeEntry.set?.hit).toBe(Math.round(22 * SURGE_RULES.multiplier)); // 22 × 1.8 = 39.6 → 40
+    expect(flatSurgeEntry.set?.hit).toBe(Math.round((6 + 4 + SURGE_RULES.flatBonus) * 1000 * SURGE_RULES.multiplier));
 
-    // Holo card adds +4 base & ×1.2 multiplier (and zero global Power scaling)
+    // Holo card adds +4 base & ×1.2 multiplier (×100 on 3D board, zero global Power scaling)
     let holoRun = startFight({ save: { selectedFighter: 'Axolotl' }, features: ALL_FEATURES });
     const set = findSet(holoRun)!;
     holoRun = {
@@ -143,7 +144,7 @@ describe('fight log', () => {
     const holoEntry = holoRun.log[holoRun.log.length - 1];
     expect(holoEntry.set?.holoMultiplier).toBe(1 + BASE_RULES.holoCardMult);
     expect(entrySummary(holoEntry)).toContain('Holo ×1.2');
-    expect(holoEntry.set?.hit).toBe(Math.round((6 + BASE_RULES.holoCardBonus) * 1.2));
+    expect(holoEntry.set?.hit).toBe(Math.round((6 + BASE_RULES.holoCardBonus) * 1.2 * 100));
   });
 
   it('splits 3 matched cards from card bonuses and itemizes Greedy Chest, Magnet & Workshop bonuses', () => {
@@ -262,7 +263,7 @@ describe('fight log', () => {
         unlockedWeaponEvolutions: [evoId],
       },
       level: testLevel({
-        foes: [{ name: 'Wave 1', hp: 500 }, { name: 'Wave 2', hp: 500 }],
+        foes: [{ name: 'Wave 1', hp: 500_000 }, { name: 'Wave 2', hp: 500_000 }],
         rules: { timer: 90, boardSize: 12, shadingSurge: true },
       }),
       features: ALL_FEATURES,

@@ -750,6 +750,23 @@ const buildEquationSteps = (params: {
       });
     }
 
+    // Board Dimension step (`3D Board ×100`, `4D Surge ×1K`, `5D Storm ×10K`)
+    const dimIdx = multItems.findIndex(
+      it => it.sourceRef === 'bonus:dimension' || /^\d+d\b/i.test(it.label),
+    );
+    if (dimIdx >= 0) {
+      consumed.add(dimIdx);
+      const dimItem = multItems[dimIdx];
+      if (dimItem.amount > 1.001) {
+        steps.push({
+          label: dimItem.label.replace(/\s*×[\d.,KMBT]+$/i, ''),
+          valueText: formatMultiplier(dimItem.amount),
+          kind: 'multiplier',
+          accent: 'violet',
+        });
+      }
+    }
+
     // Shading Surge step (never match "Oracle Surge" or "Time Surge"!)
     const surgeIdx = multItems.findIndex(
       it => it.sourceRef === 'bonus:surge' || /shading\s*surge/i.test(it.label),

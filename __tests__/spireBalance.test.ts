@@ -64,7 +64,7 @@ describe('Starfall Summit — invariants, economy & dead-item gates', () => {
     // Fast runtime check: every non-partner eligible weapon changes damage, log events, or rule firings in Spire combat
     const baseRun = createSpireRun('Orange Tabby', 0, 777);
     const enc = generateSpireEncounter({ act: 1, row: 2, kind: 'skirmish', ascension: 0, rng: createRng(777), id: 'probe' });
-    const dummyEnc = { ...enc, foes: [{ ...enc.foes[0], hp: 10000, parry: null }] };
+    const dummyEnc = { ...enc, foes: [{ ...enc.foes[0], hp: 10_000_000, parry: null }] };
     const bareRun = { ...baseRun, weapons: [] as string[], weaponLevels: {} as Record<string, number> };
     const level = spireEncounterToLevel(bareRun, dummyEnc);
     const bareStates = [0, 1, 2].map(i =>
@@ -146,8 +146,8 @@ describe('Starfall Summit — invariants, economy & dead-item gates', () => {
     const a4Boss = expectedSpireEncounterBudget({ act: 4, row: 8, kind: 'boss', ascension: 0 });
 
     expect(f1.hp).toBe(SUMMIT_HP_CURVE[1].start);
-    expect(f1.hp).toBeGreaterThanOrEqual(350);
-    expect(f1.hp).toBeLessThanOrEqual(520);
+    expect(f1.hp).toBeGreaterThanOrEqual(12_000);
+    expect(f1.hp).toBeLessThanOrEqual(30_000);
     expect(a1Boss.hp).toBe(SUMMIT_HP_CURVE[1].boss);
     expect(a2Boss.hp).toBe(SUMMIT_HP_CURVE[2].boss);
     expect(a3Boss.hp).toBe(SUMMIT_HP_CURVE[3].boss);

@@ -37,6 +37,7 @@ import { BTN_PRESS, EASE, MS, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedInkLine } from '@/components/InkStrokeDraw';
+import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import {
@@ -387,6 +388,12 @@ interface Props {
   onPathsRevealed?: (ids: string[]) => void;
   /** False when covered by modals/other tabs so background map animations pause */
   active?: boolean;
+  /** Open the Adventure Mode 2–8P Co-Op Party sheet */
+  onOpenCoop?: () => void;
+  /** Connected players count when in an active Adventure Co-Op party (shows Party N/8 pill) */
+  coopPartyCount?: number;
+  /** Optional live Co-Op status banner rendered beneath the top bar */
+  coopBanner?: React.ReactNode;
 }
 
 const AdventureMap: React.FC<Props> = ({
@@ -401,6 +408,9 @@ const AdventureMap: React.FC<Props> = ({
   highlightLevelId,
   onPathsRevealed,
   active = true,
+  onOpenCoop,
+  coopPartyCount = 0,
+  coopBanner,
 }) => {
   recordComponentRender('AdventureMap');
   const { width: winW, height: winH } = useWindowDimensions();
@@ -644,6 +654,48 @@ const AdventureMap: React.FC<Props> = ({
         )}
 
         <View style={s.resourceCluster}>
+          {onOpenCoop && (
+            <TouchableOpacity
+              testID="map-coop-btn"
+              onPress={() => {
+                sfx('click');
+                onOpenCoop();
+              }}
+              hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={
+                coopPartyCount > 0
+                  ? `Adventure Co-Op Party (${coopPartyCount} of 8 players)`
+                  : 'Adventure Co-Op Party'
+              }
+              style={[
+                s.coopPill,
+                coopPartyCount > 0 && s.coopPillActive,
+                PAPER_SHADOW.sm,
+              ]}
+            >
+              <Icon
+                name="lorc/two-shadows"
+                size={14}
+                color={coopPartyCount > 0 ? PAPER.tealDark : PAPER.ink}
+                noShadow
+              />
+              <Text
+                style={[
+                  s.coopPillText,
+                  coopPartyCount > 0 && s.coopPillTextActive,
+                ]}
+                numberOfLines={1}
+              >
+                {coopPartyCount > 0
+                  ? `${isVeryNarrow ? '' : 'Party '}${coopPartyCount}/8`
+                  : isVeryNarrow
+                    ? 'Co-Op'
+                    : 'Co-Op'}
+              </Text>
+            </TouchableOpacity>
+          )}
           <SpotlightTarget id="map:stars">
             <View
               style={s.resourceBadge}
@@ -677,6 +729,8 @@ const AdventureMap: React.FC<Props> = ({
           )}
         </View>
       </View>
+
+      {coopBanner}
 
       {/* Full-height scrollable papercraft diorama map canvas with floating Companion Note */}
       <View
@@ -1924,6 +1978,34 @@ const s = StyleSheet.create({
     gap: 7,
     flexShrink: 0,
     zIndex: 3,
+  },
+  coopPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: PAPER.goldBanner,
+    borderColor: PAPER.goldDark,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    minHeight: 30,
+  },
+  coopPillActive: {
+    backgroundColor: PAPER.sageHeader,
+    borderColor: PAPER.teal,
+  },
+  coopPillText: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: PAPER.ink,
+    letterSpacing: 0.3,
+  },
+  coopPillTextActive: {
+    color: PAPER.tealDark,
   },
   resourceBadge: {
     position: 'relative',

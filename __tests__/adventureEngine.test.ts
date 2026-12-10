@@ -29,10 +29,10 @@ describe('features accumulate along the map', () => {
 });
 
 describe('run reducer', () => {
-  it('a Set deals its elevated base points (6) and counts as a match', () => {
-    let s = startFight({ level: testLevel({ foes: [{ name: 'Dummy', hp: 18 }] }), features: ['hearts'] });
+  it('a Set deals its elevated base points (6 × 100 on 3D) and counts as a match', () => {
+    let s = startFight({ level: testLevel({ foes: [{ name: 'Dummy', hp: 1800 }] }), features: ['hearts'] });
     s = playSet(s);
-    expect(s.foeHp).toBe(12);
+    expect(s.foeHp).toBe(1200);
     expect(s.matches).toBe(1);
     while (s.status === 'playing') s = playSet(s);
     expect(s.status).toBe('won');
@@ -40,7 +40,7 @@ describe('run reducer', () => {
   });
 
   it.each([[0, 3], [1, 2], [2, 1], [5, 1]])('accuracy levels: %i mistakes → %i stars', (mistakes, stars) => {
-    const level = testLevel({ foes: [{ name: 'Dummy', hp: 18 }], starRule: { kind: 'accuracy', threeStarMax: 0, twoStarMax: 1 } });
+    const level = testLevel({ foes: [{ name: 'Dummy', hp: 1800 }], starRule: { kind: 'accuracy', threeStarMax: 0, twoStarMax: 1 } });
     let s = startFight({ level, features: [] });
     for (let i = 0; i < mistakes; i++) s = miss(s);
     expect(s.status).toBe('playing');
@@ -73,13 +73,13 @@ describe('run reducer', () => {
   });
 
   it('waves advance through an intermission', () => {
-    const level = testLevel({ foes: [{ name: 'A', hp: 12 }, { name: 'B', hp: 18 }] });
+    const level = testLevel({ foes: [{ name: 'A', hp: 1200 }, { name: 'B', hp: 1800 }] });
     let s = startFight({ level, features: ['hearts'] });
     while (s.status === 'playing') s = playSet(s);
     expect(s.status).toBe('intermission');
     s = runReducer(s, { type: 'NEXT_WAVE' });
     expect(s.wave).toBe(1);
-    expect(s.foeHp).toBe(18);
+    expect(s.foeHp).toBe(1800);
     expect(s.setsThisWave).toBe(0);
   });
 
@@ -115,8 +115,8 @@ describe('run reducer', () => {
   it('tracks the biggest hit and total damage', () => {
     let s = startFight({ features: ['hearts'] });
     s = playSet(s);
-    expect(s.biggestHit).toBe(6);
-    expect(s.totalDamage).toBe(6);
+    expect(s.biggestHit).toBe(600);
+    expect(s.totalDamage).toBe(600);
   });
 });
 
@@ -243,15 +243,15 @@ describe('fighter passives', () => {
     let s = fight('Orange Tabby', { features: ['hearts', 'gear'] });
     const fullBefore = s.foeHp;
     s = playSet(s);
-    // At full hearts: 6 card base + 4 Scrappy base = 10
-    expect(fullBefore - s.foeHp).toBe(10);
+    // At full hearts: (6 card base + 4 Scrappy base) × 100 (3D) = 1000
+    expect(fullBefore - s.foeHp).toBe(1000);
     // Consume Wave-1 Pounce Shield, then lose 2 real hearts
     s = miss(miss(miss(s)));
     expect(s.hearts).toBe(s.maxHearts! - 2);
     const before = s.foeHp;
     s = playSet(s);
-    // Scrappy: 6 base + 4 base claw + 2 * 3 missing hearts = 16
-    expect(before - s.foeHp).toBe(6 + 4 + 6);
+    // Scrappy: (6 base + 4 base claw + 2 * 3 missing hearts) × 100 (3D) = 1600
+    expect(before - s.foeHp).toBe((6 + 4 + 6) * 100);
   });
 
   it('Sly Fox — quick Sets chain a combo (+3/step), a mistake breaks it, max combo (3 steps) arms Hot Streak (+10 & ×1.35)', () => {
@@ -263,16 +263,16 @@ describe('fighter passives', () => {
     };
     let r = hit(s);
     expect(r.next.combo).toBe(1);
-    expect(r.dmg).toBe(6);
+    expect(r.dmg).toBe(600);
     r = hit(r.next);
     expect(r.next.combo).toBe(2);
-    expect(r.dmg).toBe(9);
+    expect(r.dmg).toBe(900);
     r = hit(hit(r.next).next); // combo 4 = 3 steps = max
     expect(r.next.combo).toBe(4);
     expect(r.next.passive.hotStreak).toBe(true);
     r = hit(r.next);
-    // (6 base + 9 combo + 10 hotStreak flat) × 1.35 = 33.75 → 34
-    expect(r.dmg).toBe(Math.round((6 + 9 + 10) * 1.35));
+    // (6 base + 9 combo + 10 hotStreak flat) × 1.35 × 100 (3D) = 3375
+    expect(r.dmg).toBe(Math.round((6 + 9 + 10) * 1.35 * 100));
     s = miss(r.next);
     expect(s.combo).toBe(0);
     expect(s.passive.hotStreak).toBe(false);
@@ -301,7 +301,7 @@ describe('fighter passives', () => {
     expect(s.passive.grudge).toBe(2);
     const before = s.foeHp;
     s = playSet(s);
-    expect(before - s.foeHp).toBe(6 + 12);
+    expect(before - s.foeHp).toBe((6 + 12) * 100);
     expect(s.passive.grudge).toBe(0);
   });
 
@@ -310,10 +310,10 @@ describe('fighter passives', () => {
     s = tick(s, 2000 * s.attributes.length, 500);
     let before = s.foeHp;
     s = playSet(s);
-    expect(before - s.foeHp).toBe(6 + 5);
+    expect(before - s.foeHp).toBe((6 + 5) * 100);
     before = s.foeHp;
     s = playSet(tick(s, 1000));
-    expect(before - s.foeHp).toBe(6);
+    expect(before - s.foeHp).toBe(600);
 
     let r = fight('Emperor Penguin', { level: testLevel({ rules: { timer: 120 } }), features: ['hearts', 'gear', 'rainbow'], seed: 3 });
     for (let i = 0; i < 40 && !findSet(r, set => isRainbow(set, r.attributes)); i++) r = playSet(r);
@@ -369,7 +369,7 @@ describe('fighter passives', () => {
     const parryLevel = testLevel({
       foes: [{
         name: 'Tidal Dummy',
-        hp: 2000,
+        hp: 200_000,
         parry: {
           attackName: 'Wave Test',
           icon: 'lorc/sword-clash',

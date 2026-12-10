@@ -13,6 +13,13 @@ import type { AdventureSave, ChallengeDef, LevelDef, RunReliefOptions, RunState 
 import { createRng, type Rng } from './rng';
 import { computeStars, createRun, runReducer, type RunOverrides } from './run';
 import { setMatchesCounter } from './parry';
+import {
+  activeLocksOf,
+  adaptParryRequirement,
+  currentDimensionStep,
+  effectiveDimensions,
+  setAdvancesDimensionGate,
+} from './dimensions';
 import { allSets, canMatchLockedCurse, countDifferentAttributes, isAllUniqueMatch, isCardSelectable, isRainbowMatch, isSelectable } from './sets';
 import { matchesTutorialPattern, tutorialMissingPattern } from './openingTutorial';
 import { albumPageOf } from './gear';
@@ -270,8 +277,11 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   };
 
   let picked: Card[] | null = null;
-  if (s.parry && s.parry.phase === 'windup' && s.parry.spec.counter.kind !== 'any') {
-    picked = prefer(set => setMatchesCounter(set, s.attributes, s.parry!.spec.counter), focus);
+  if (s.parry && s.parry.phase === 'windup') {
+    const effCounter = adaptParryRequirement(s.parry.spec.counter, s.attributes, activeLocksOf(s));
+    if (effCounter.kind !== 'any') {
+      picked = prefer(set => setMatchesCounter(set, s.attributes, effCounter), focus);
+    }
   }
   picked ??= prefer(set => set.some(c => c.thornAt !== undefined && c.thornAt - s.elapsedMs <= 8000), focus);
   for (const goal of chasing(s)) picked ??= goalPick(goal);
@@ -495,6 +505,11 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       }
     }
 
+    // Dynamic Dimension Gate prioritization: fast-tracking +1D = ×10 damage jump!
+    if (setAdvancesDimensionGate(s, set, slots, linkedSlots, { bombs, defusers })) {
+      score += 42;
+    }
+
     // Late-term Scaling Passive-aware Set piloting (all 14 fighters)
     const sp = s.scalingPassive;
     if (sp) {
@@ -596,13 +611,16 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     }
   }
 
+  const hasDimensionGate = Boolean(currentDimensionStep(s)?.gate);
   const passiveAware =
-    hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasMonkeyPassive || hasStormPassive || Boolean(s.scalingPassive);
+    hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasMonkeyPassive || hasStormPassive || Boolean(s.scalingPassive) || hasDimensionGate;
   const pickChance = ropeHeld
     ? Math.max(care, 0.8)
-    : passiveAware
-      ? Math.max(care, bot.huntsRainbows ? 0.78 : 0.55)
-      : care;
+    : hasDimensionGate
+      ? Math.max(care, focus)
+      : passiveAware
+        ? Math.max(care, bot.huntsRainbows ? 0.78 : 0.55)
+        : care;
   if (bestScore > 0 && bestSets.length > 0 && rng.next() < pickChance) {
     return orderSetForFighter(s, rng.pick(bestSets));
   }
@@ -726,7 +744,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       sigma > 0
         ? Math.min(bot.maxPaceMultiplier ?? 5.0, Math.max(0.3, Math.exp(sampleStandardNormal(rng) * sigma)))
         : 0.6 + rng.next() * 0.8;
-    const traits = Math.max(1, s.attributes.length - (s.simplified ? (s.simplified.also ? 2 : 1) : 0));
+    const traits = effectiveDimensions(s);
     const wild = s.board.some(c => c.isWild && isSelectable(c)) ? 0.65 : 1;
     const traitScanSec =
       bot.highTraitSecondsPerAttribute !== undefined && traits > 3

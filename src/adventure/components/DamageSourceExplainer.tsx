@@ -81,6 +81,7 @@ const CATEGORY_COLORS = {
   holo: '#7C3AED',
   parry: '#B91C1C',
   surge: '#BE185D',
+  dimension: '#4338CA',
   skill: '#1D4ED8',
   passive: '#0F766E',
   upgrade: '#0369A1',
@@ -433,23 +434,48 @@ export const resolveDamageSourceCopy = (opts: {
     };
   }
 
+  if (sourceId === 'bonus:dimension') {
+    return {
+      title: name ?? 'Dimension Bonus',
+      icon: icon ?? 'lorc/cubes',
+      categoryLabel: 'DIMENSIONS',
+      categoryColor: CATEGORY_COLORS.dimension,
+      subtitle: subtitle ?? '×10 Per Active Feature',
+      what: 'Every active card feature multiplies ALL your damage by ×10 — 1D = ×1, 2D = ×10, 3D = ×100, 4D = ×1,000, and 5D = ×10,000.',
+      details: [
+        {
+          icon: 'delapouite/upgrade',
+          title: 'Escalation',
+          color: CATEGORY_COLORS.dimension,
+          text: 'Enemies begin with fewer active features and unlock more over time, after enough moves, or early when you clear a Fast-Track goal.',
+        },
+        {
+          icon: 'lorc/spectacle-lenses',
+          title: 'Clarity, Surge & Storm',
+          color: CATEGORY_COLORS.surge,
+          text: 'Clarity Lens simplifies a feature (÷10 damage for easier matching), while Trait Surge and Voltaic Storm add an extra feature for an instant ×10 jump.',
+        },
+      ],
+    };
+  }
+
   if (sourceId === 'bonus:surge') {
     const calmSec = Math.round(SURGE_RULES.calmMs / 1000);
     const surgeSec = Math.round(SURGE_RULES.surgeMs / 1000);
     const warnSec = Math.round(SURGE_RULES.warnMs / 1000);
     return {
-      title: name ?? 'Shading Surge',
+      title: name ?? 'Trait Surge',
       icon: icon ?? 'lorc/power-lightning',
       categoryLabel: 'SURGE',
       categoryColor: CATEGORY_COLORS.surge,
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: `Every ${calmSec} seconds, Shading Surge adds a 4th trait (shading) for ${surgeSec} seconds, granting +${SURGE_RULES.flatBonus} flat base damage and ×${SURGE_RULES.multiplier} on every match.`,
+      what: `Every ${calmSec} seconds, Trait Surge temporarily unlocks an extra card feature (such as Shading, Number, Shape, or Color) for ${surgeSec} seconds — adding +1 Dimension for a pure ×10 damage boost on every match.`,
       details: [
         {
           icon: 'lorc/light-bulb',
           title: 'How to play it',
           color: CATEGORY_COLORS.surge,
-          text: `Watch for the ${warnSec}-second heads-up warning. Stack a Rainbow Match, Holo card, Parry, or active Weapon Evolution inside Shading Surge for massive spikes.`,
+          text: `Watch for the ${warnSec}-second heads-up warning. Stack a Rainbow Match, Holo card, Parry, or active Weapon Evolution inside Trait Surge to multiply that ×10 burst even further.`,
         },
       ],
     };

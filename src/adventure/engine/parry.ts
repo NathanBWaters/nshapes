@@ -9,10 +9,13 @@
  * Pure deterministic logic (uses only fight-clock ms and Draft state).
  */
 import type { AttributeName, Card } from '@/types';
-import type { FoeDef, LevelDef, ParryRequirement, ParrySpec, ParryState } from '../types';
+import type { FoeDef, LevelDef, ParryRequirement, ParrySpec, ParryState, TraitLocks } from '../types';
 import { PARRY_RULES, resolveParrySpec } from '../data/parry';
+import { activeLocksOf, adaptParryRequirement } from './dimensions';
 import { addCoins, addTime, bumpSynergy, emit, enqueue, hasPassive, hurt, mods, tuning, type Draft } from './fight';
 import { allSets, countDifferentAttributes } from './sets';
+
+export { adaptParryRequirement };
 
 /** Does this valid 3-card Set satisfy the foe's Counter requirement? */
 export const setMatchesCounter = (
@@ -50,15 +53,17 @@ export const setMatchesCounter = (
   }
 };
 
-/** Does the current board contain at least one valid Set matching `req`? */
+/** Does the current board contain at least one valid Set matching `req` (auto-adapted for active traits & locks)? */
 export const boardHasCounterSet = (
   board: readonly Card[],
   attrs: AttributeName[],
-  req: ParryRequirement
+  req: ParryRequirement,
+  locks?: TraitLocks | null
 ): boolean => {
+  const effectiveReq = adaptParryRequirement(req, attrs, locks);
   const sets = allSets(board as Card[], attrs);
-  if (req.kind === 'any') return sets.length > 0;
-  return sets.some(s => setMatchesCounter(s, attrs, req));
+  if (effectiveReq.kind === 'any') return sets.length > 0;
+  return sets.some(s => setMatchesCounter(s, attrs, effectiveReq));
 };
 
 /** Build the opening ParryState for a wave's foe (starts calm so the player reads the board first). */
@@ -352,11 +357,13 @@ export const resolveParryOnSet = (
     return { kind: null, multiplier: 1, flatBonus: 0, tidalCounterBonus: 0, staggerFlatBonus, wasStaggered };
   }
 
-  const counterHit = !graceUsed && setMatchesCounter(matched, d.attributes, p.spec.counter);
+  const locks = activeLocksOf(d);
+  const effectiveReq = adaptParryRequirement(p.spec.counter, d.attributes, locks);
+  const counterHit = !graceUsed && setMatchesCounter(matched, d.attributes, effectiveReq);
   if (!counterHit) {
     if (
-      p.spec.counter.kind !== 'any' &&
-      !boardHasCounterSet(d.board, d.attributes, p.spec.counter)
+      effectiveReq.kind !== 'any' &&
+      !boardHasCounterSet(d.board, d.attributes, effectiveReq, locks)
     ) {
       d.parry = {
         ...p,
@@ -378,7 +385,7 @@ export const resolveParryOnSet = (
   const perfect = Boolean(m.upgradeParryToPerfect || queuedPerfect || isInPerfectWindow(liveParry));
   d.nextParryWindowBonusPct = 0;
 
-  const isSpecific = p.spec.counter.kind !== 'any';
+  const isSpecific = effectiveReq.kind !== 'any';
   const multiplier = perfect
     ? PARRY_RULES.perfectParryMult
     : isSpecific

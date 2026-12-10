@@ -6,11 +6,16 @@
  * and `comboReach` challenges); Sly Fox turns it into damage.
  */
 import type { AttributeName, Card, Shape } from '@/types';
-import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { comboWindowFor, getScalingPassive } from '../data/passives';
 import type { FightLogMathItem, PassiveId, PassiveState, RunState, ScalingPassiveId } from '../types';
 import { BASE_RULES } from '../data/rules';
+import {
+  activeLocksOf,
+  defaultLockedValue,
+  isPermanentlyUnlockedTrait,
+  mutateBoardForTrait,
+} from './dimensions';
 import {
   addCoins,
   addShields,
@@ -933,19 +938,7 @@ const STORM_TRAIT_ORDER: readonly AttributeName[] = ['number', 'shading', 'backg
 
 /** Assign random values of `attr` across board cards while guaranteeing >= 1 valid Set. */
 const populateStormTraitOnBoard = (d: Draft, attr: AttributeName) => {
-  const values = ATTRIBUTE_VALUES[attr] as readonly (string | number)[];
-  const base = d.board;
-  for (let attempt = 0; attempt < 20; attempt++) {
-    d.board = base.map(c => ({ ...c, [attr]: d._rng.pick(values) }) as Card);
-    if (hasAnySet(d.board, d.attributes)) return;
-  }
-  // Fallback: force a valid Set from previous attributes to share one value on `attr`
-  const prevAttrs = d.attributes.filter(a => a !== attr);
-  const sets = allSets(base.filter(isSelectable), prevAttrs);
-  if (sets.length === 0) return;
-  const ids = new Set(d._rng.pick(sets).map(c => c.id));
-  const shared = d._rng.pick(values);
-  d.board = d.board.map(c => (ids.has(c.id) ? ({ ...c, [attr]: shared } as Card) : c));
+  mutateBoardForTrait(d, attr, { ensureVariation: true });
 };
 
 const injectNextStormTrait = (d: Draft): AttributeName | null => {
@@ -964,23 +957,25 @@ export const endStorm = (d: Draft, opts: { backlash: boolean; silent?: boolean }
   const prevTier = d.passive.stormTier;
   const added = [...(d.passive.stormAddedAttrs ?? [])];
   if (added.length > 0) {
-    const keepShading =
-      d.level.rules.attributes.includes('shading') ||
-      Boolean(d.surge?.active) ||
-      (d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs);
-    const toRemove = added.filter(a => !d.level.rules.attributes.includes(a) && !(a === 'shading' && keepShading));
+    const locks = activeLocksOf(d);
+    const activeSurgeTrait = d.surge?.active ? (d.surge.surgeTrait ?? 'shading') : null;
+    const overrideShading = d.shadingOverrideUntilMs !== undefined && d.elapsedMs < d.shadingOverrideUntilMs;
+    const toRemove = added.filter(
+      a =>
+        !isPermanentlyUnlockedTrait(d, a) &&
+        a !== activeSurgeTrait &&
+        !(a === 'shading' && overrideShading)
+    );
     if (toRemove.length > 0) {
       d.attributes = d.attributes.filter(a => !toRemove.includes(a));
       d.board = d.board.map(c => {
         let next = c;
-        if (toRemove.includes('shading') && next.shading !== 'solid') {
-          next = { ...next, shading: 'solid' };
-        }
-        if (toRemove.includes('background') && next.background !== 'white') {
-          next = { ...next, background: 'white' };
-        }
-        if (toRemove.includes('number') && next.number !== 1) {
-          next = { ...next, number: 1 };
+        for (const attr of toRemove) {
+          const lockedVal = defaultLockedValue(attr, locks);
+          const curVal = attr === 'background' ? next.background ?? 'white' : next[attr];
+          if (curVal !== lockedVal) {
+            next = { ...next, [attr]: lockedVal } as Card;
+          }
         }
         return next;
       });
@@ -2264,29 +2259,31 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     const isAllBolt = !inp.graceUsed && inp.sameShape && inp.setShape === 'squiggle';
     const curTier = d.passive.stormTier;
     const monsoonBonusMs = hasScaling(d, 'jellyfish_tempest_conductor') ? (d.passive.scalingAux ?? 0) : 0;
-    const durationMs = Math.max(4000, (tuning(d, 'storm.durationMs') || 10000) + monsoonBonusMs);
-    const maxTimerMs = Math.max(durationMs, (tuning(d, 'storm.maxTimerMs') || 20000) + monsoonBonusMs);
+    const durationMs = Math.max(4000, (tuning(d, 'storm.durationMs') || 7000) + monsoonBonusMs);
+    const maxTimerMs = Math.max(durationMs, (tuning(d, 'storm.maxTimerMs') || 14000) + monsoonBonusMs);
 
     if (curTier === 1) {
       const supercell = d.passive.stormAddedAttrs.length === 0;
-      const t1Flat = (tuning(d, 'storm.tier1Flat') || 12) + (supercell ? 4 : 0);
-      let t1Mult = (tuning(d, 'storm.tier1Mult') || 1.6) + (supercell ? 0.15 : 0);
-      if (inp.surgeMult > 1) t1Mult = Math.min(t1Mult, 2.25 / inp.surgeMult);
-      addFlat(supercell ? 'Supercell I' : 'Voltaic Storm I', t1Flat, '+1 trait storm active');
-      addMult('Voltaic Storm I', t1Mult, 'Storm Tier 1');
+      const t1Flat = Math.max(0, tuning(d, 'storm.tier1Flat')) + (supercell ? 4 : 0);
+      const t1Mult = Math.max(1, tuning(d, 'storm.tier1Mult')) + (supercell ? 0.15 : 0);
+      if (t1Flat > 0) {
+        addFlat(supercell ? 'Supercell I' : 'Voltaic Storm I', t1Flat, '+1D storm bonus');
+      }
+      if (t1Mult > 1.005) {
+        addMult(supercell ? 'Supercell I' : 'Voltaic Storm I', t1Mult, 'Storm Tier 1');
+      }
     } else if (curTier === 2) {
       const supercell = d.passive.stormAddedAttrs.length < 2;
-      const t2Flat = (tuning(d, 'storm.tier2Flat') || 24) + (supercell ? 4 : 0) + (isAllBolt ? 16 : 0);
-      let t2Mult = (tuning(d, 'storm.tier2Mult') || 2.1) + (supercell ? 0.15 : 0);
-      if (inp.surgeMult > 1) t2Mult = Math.min(t2Mult, 2.25 / inp.surgeMult);
-      addFlat(
-        isAllBolt ? 'Voltaic Arc!' : supercell ? 'Supercell II' : 'Voltaic Storm II',
-        t2Flat,
-        isAllBolt ? 'Tier 2 Storm + All-Bolt Arc' : '+2 traits storm active'
-      );
-      addMult('Voltaic Storm II', t2Mult, 'Storm Tier 2');
+      const t2Flat = Math.max(0, tuning(d, 'storm.tier2Flat')) + (supercell ? 4 : 0);
+      const t2Mult = Math.max(1, tuning(d, 'storm.tier2Mult')) + (supercell ? 0.15 : 0);
+      if (t2Flat > 0) {
+        addFlat(supercell ? 'Supercell II' : 'Voltaic Storm II', t2Flat, '+2D storm bonus');
+      }
+      if (t2Mult > 1.005) {
+        addMult(supercell ? 'Supercell II' : 'Voltaic Storm II', t2Mult, 'Storm Tier 2');
+      }
     } else if (!inp.auto && !isAllBolt) {
-      const calmMult = Math.min(1, Math.max(0.5, tuning(d, 'storm.calmMult') || 0.85));
+      const calmMult = Math.min(1, Math.max(0.30, tuning(d, 'storm.calmMult') || 0.45));
       addMult('Calm Damper', calmMult, 'outside Voltaic Storm');
       if (hasScaling(d, 'jellyfish_voltaic_conduit')) {
         addMult(

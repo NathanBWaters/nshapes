@@ -205,11 +205,31 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   tidal_counter: { color: C.frost, orb: 'spark', from: 'passive:tidal_counter', to: 'foe', bump: ['passive:tidal_counter'], fighter: 'ecstatic', enemy: 'hit', label: e => (n(e) ? `TIDAL COUNTER +${fmt(n(e))}` : 'TIDAL COUNTER!') },
   fetch: { color: C.coin, board: 'sparkle', bump: ['passive:fetch'], label: () => 'FETCH!' },
 
-  // ── Shading Surge: a wash over the board as shading switches on and off ──
+  // ── Trait Surge & Dynamic Dimensions ─────────────────────────────────────
   surge_warn: { color: C.surge, bump: ['clock'], label: e => `SURGE IN ${n(e)}s` },
-  surge_start: { color: C.surge, sweep: 'surge', fighter: 'powerup', label: e => `SHADING SURGE ${fmtMult(n(e))}!` },
+  surge_start: {
+    color: C.surge,
+    sweep: 'surge',
+    fighter: 'powerup',
+    label: e => {
+      const trait = e.text ? `${e.text.toUpperCase()} ` : '';
+      const mult = n(e);
+      return mult > 1 ? `${trait}SURGE ${fmtMult(mult)}!` : `${trait}SURGE!`;
+    },
+  },
   surge_end: { color: C.surge, sweep: 'surge', label: () => 'SURGE OVER' },
   surge_hit: { color: C.surge, board: 'ring', orb: 'damage', to: 'foe', damage: true, shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => `SURGE −${fmt(n(e))}` },
+  dimension_up: {
+    color: C.evo,
+    board: 'sparkle',
+    sweep: 'rainbow',
+    fighter: 'powerup',
+    label: e => {
+      const dim = n(e);
+      const trait = e.text ? e.text.toUpperCase() : 'FEATURE';
+      return dim > 0 ? `${dim}D UNLOCKED! +${trait}` : `DIMENSION UP! +${trait}`;
+    },
+  },
 
   // ── Weapons, skills and evolutions that change what comes next ───────────
   rule: { color: C.rainbow, board: 'sparkle', orb: 'spark', to: 'foe', label: ruleLabel },

@@ -50,8 +50,8 @@ export const COOP_CAGE_RESCUE_SETS = 3;
 /** Hearts restored when a KO'd climber survives via teammate victory (Brotato survive-to-revive). */
 export const COOP_REVIVE_HEARTS = 1;
 
-/** Sanity clamp for any single reported Set damage hit (supports exponential Act 3 & Endless scaling). */
-export const COOP_MAX_SINGLE_HIT_DAMAGE = 100_000_000;
+/** Sanity clamp for any single reported Set damage hit (supports 4D/5D ×1,000–×10,000 & Act 3/Endless scaling). */
+export const COOP_MAX_SINGLE_HIT_DAMAGE = 1_000_000_000_000;
 
 /** Sanity clamp for authoritative shared Co-Op Boss Max HP (supports 2P–8P Act 3 & deep Endless scaling up to Act 20 × Asc 20 × 8P). */
 export const COOP_MAX_BOSS_HP = 1_000_000_000_000_000;
@@ -72,6 +72,10 @@ export const COOP_DEFAULT_PARRY_STAGGER_MS = 4500;
 export const COOP_PERFECT_PARRY_STAGGER_MS = 6500;
 
 // Domain Unions (single source of truth shared with NShapes core types)
+
+export const COOP_ROOM_MODES = ['summit', 'adventure'] as const;
+
+export type CoopRoomMode = (typeof COOP_ROOM_MODES)[number];
 
 export const COOP_FIGHTER_NAMES = CANONICAL_FIGHTER_LIST;
 
@@ -307,6 +311,8 @@ export interface CoopPlayerInfo {
   rescueNeeded: number;
   votedNodeId: string | null;
   phaseReady: boolean;
+  /** True when a player dropped in mid-fight (Adventure Co-Op) and waits for the next fight. */
+  spectatingFight?: boolean;
   /** Authoritative persisted Summit build & character state for seamless rejoin recovery. */
   build?: CoopPlayerBuildState | null;
   /** Optional equipped cosmetic wardrobe synced for live Co-Op avatars & Group Photo Studio. */
@@ -330,6 +336,18 @@ export interface CoopFightSnapshot {
   bossMaxHp: number;
   waveIndex: number;
   totalWaves: number;
+  /** Optional per-wave authoritative max HP (linearly scaled by active party size for multi-wave fights). */
+  waveMaxHps?: number[];
+  /** Optional per-wave foe display names (aligned with `waveIndex`). */
+  waveFoeNames?: string[];
+  /** Optional move cap for untimed World 1 move-limited Adventure levels. */
+  moveLimit?: number;
+  /** Tracks which participating players have exhausted all moves in a move-limited fight. */
+  movesExhaustedByPlayer?: Record<string, boolean>;
+  /** Adventure Mode level ID (e.g. `'1-4'`, `'2-10'`) when fighting in Adventure Co-Op. */
+  levelId?: string;
+  /** Participating player IDs locked at fight start (excludes mid-fight drop-in spectators). */
+  activeFighterIds?: string[];
   startedAt: number;
   endedAt?: number;
   timerSec: number;
@@ -362,11 +380,15 @@ export interface CoopFightSnapshot {
   /** Per-player detailed Damage Breakdown submitted when a fight finishes. */
   breakdownByPlayer?: Record<string, CoopPlayerDamageBreakdown>;
   outcome: 'active' | 'victory' | 'defeat';
-  defeatReason?: 'both_caged' | 'timeout' | 'retreat';
+  defeatReason?: 'both_caged' | 'timeout' | 'retreat' | 'out_of_moves';
 }
 
 export interface CoopRoomSnapshot {
   code: string;
+  /** Room mode (`'summit'` by default when omitted for backwards compatibility). */
+  mode?: CoopRoomMode;
+  /** Selected Adventure level ID when `mode === 'adventure'`. */
+  adventureLevelId?: string | null;
   phase: CoopPhase;
   createdAt: number;
   updatedAt: number;
@@ -390,6 +412,7 @@ export interface CoopRoomSnapshot {
 export interface CoopCreateRoomResponse {
   code: string;
   wsPath: string;
+  mode?: CoopRoomMode;
 }
 
 // Client -> Server Wire Messages
@@ -402,6 +425,7 @@ export type CoopClientMessage =
       fighter?: CoopFighterName;
       sessionToken?: string;
       wardrobe?: CoopWardrobeLoadout;
+      mode?: CoopRoomMode;
     }
   | {
       type: 'UPDATE_LOBBY';
@@ -444,6 +468,10 @@ export type CoopClientMessage =
       foeName: string;
       bossMaxHp: number;
       totalWaves?: number;
+      waveMaxHps?: number[];
+      waveFoeNames?: string[];
+      moveLimit?: number;
+      levelId?: string;
       timerSec?: number;
       parryCooldownMs?: number;
       parryWindupMs?: number;
@@ -520,6 +548,18 @@ export type CoopClientMessage =
     }
   | {
       type: 'REQUEST_SNAPSHOT';
+    }
+  | {
+      type: 'SELECT_ADVENTURE_LEVEL';
+      levelId: string;
+      openPreview?: boolean;
+    }
+  | {
+      type: 'PLAYER_MOVES_EXHAUSTED';
+      movesUsed?: number;
+    }
+  | {
+      type: 'RETURN_TO_ADVENTURE_MAP';
     }
   | {
       type: 'LEAVE_LOBBY';
@@ -663,9 +703,30 @@ export type CoopServerMessage =
       seq: number;
     }
   | {
+      type: 'WAVE_ADVANCED';
+      waveIndex: number;
+      totalWaves: number;
+      foeName: string;
+      bossHp: number;
+      bossMaxHp: number;
+      seq: number;
+    }
+  | {
+      type: 'PLAYER_MOVES_EXHAUSTED_SYNC';
+      playerId: string;
+      movesExhaustedByPlayer: Record<string, boolean>;
+      seq: number;
+    }
+  | {
+      type: 'ADVENTURE_LEVEL_SELECTED';
+      levelId: string;
+      phase: CoopPhase;
+      seq: number;
+    }
+  | {
       type: 'FIGHT_ENDED';
       outcome: 'victory' | 'defeat';
-      reason?: 'boss_ko' | 'both_caged' | 'timeout' | 'retreat';
+      reason?: 'boss_ko' | 'both_caged' | 'timeout' | 'retreat' | 'out_of_moves';
       fight: CoopFightSnapshot;
       nextPhase: CoopPhase;
       seq: number;
@@ -678,6 +739,7 @@ export type CoopServerMessage =
 
 // Pure Helpers & Runtime Validators
 
+const ROOM_MODE_SET: ReadonlySet<string> = new Set(COOP_ROOM_MODES);
 const FIGHTER_SET: ReadonlySet<string> = CANONICAL_FIGHTER_SET;
 const THEME_PACK_SET: ReadonlySet<string> = new Set(COOP_THEME_PACK_IDS);
 const PHASE_SET: ReadonlySet<string> = new Set(COOP_PHASES);
@@ -726,6 +788,10 @@ export function normalizeRoomCode(raw: string | null | undefined): string | null
   const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (cleaned.length !== COOP_CODE_LENGTH) return null;
   return cleaned;
+}
+
+export function isCoopRoomMode(v: unknown): v is CoopRoomMode {
+  return typeof v === 'string' && ROOM_MODE_SET.has(v);
 }
 
 export function isCoopFighterName(v: unknown): v is CoopFighterName {
@@ -1253,6 +1319,7 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
       if (sessionToken) msg.sessionToken = sessionToken;
       const joinWardrobe = parseWardrobeLoadout(obj.wardrobe);
       if (joinWardrobe) msg.wardrobe = joinWardrobe;
+      if (isCoopRoomMode(obj.mode)) msg.mode = obj.mode;
       return msg;
     }
 
@@ -1347,8 +1414,29 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
       if (isFiniteNumber(obj.totalWaves)) {
         msg.totalWaves = Math.max(1, Math.min(20, Math.round(obj.totalWaves)));
       }
+      if (Array.isArray(obj.waveMaxHps)) {
+        const parsedWaves: number[] = [];
+        for (const hp of obj.waveMaxHps) {
+          if (parsedWaves.length >= 20) break;
+          if (isFiniteNumber(hp) && hp > 0) {
+            parsedWaves.push(Math.max(1, Math.min(COOP_MAX_BOSS_HP, Math.round(hp))));
+          }
+        }
+        if (parsedWaves.length > 0) msg.waveMaxHps = parsedWaves;
+      }
+      if (Array.isArray(obj.waveFoeNames)) {
+        const parsedNames = parseStringArray(obj.waveFoeNames, 20, 80);
+        if (parsedNames.length > 0) msg.waveFoeNames = parsedNames;
+      }
+      if (isFiniteNumber(obj.moveLimit) && obj.moveLimit > 0) {
+        msg.moveLimit = Math.max(1, Math.min(999, Math.round(obj.moveLimit)));
+      }
+      const levelId = sanitizeString(obj.levelId, 64);
+      if (levelId) msg.levelId = levelId;
       if (isFiniteNumber(obj.timerSec)) {
-        msg.timerSec = Math.max(10, Math.min(COOP_MAX_FIGHT_TIMER_SEC, Math.round(obj.timerSec)));
+        const rounded = Math.round(obj.timerSec);
+        msg.timerSec =
+          rounded <= 0 ? 0 : Math.max(10, Math.min(COOP_MAX_FIGHT_TIMER_SEC, rounded));
       }
       if (isFiniteNumber(obj.parryCooldownMs)) {
         msg.parryCooldownMs = Math.max(500, Math.min(60_000, Math.round(obj.parryCooldownMs)));
@@ -1511,6 +1599,30 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
     case 'REQUEST_SNAPSHOT':
       return { type: 'REQUEST_SNAPSHOT' };
 
+    case 'SELECT_ADVENTURE_LEVEL': {
+      const levelId = sanitizeString(obj.levelId, 64);
+      if (!levelId) return null;
+      const msg: Extract<CoopClientMessage, { type: 'SELECT_ADVENTURE_LEVEL' }> = {
+        type: 'SELECT_ADVENTURE_LEVEL',
+        levelId,
+      };
+      if (typeof obj.openPreview === 'boolean') msg.openPreview = obj.openPreview;
+      return msg;
+    }
+
+    case 'PLAYER_MOVES_EXHAUSTED': {
+      const msg: Extract<CoopClientMessage, { type: 'PLAYER_MOVES_EXHAUSTED' }> = {
+        type: 'PLAYER_MOVES_EXHAUSTED',
+      };
+      if (isFiniteNumber(obj.movesUsed) && obj.movesUsed >= 0) {
+        msg.movesUsed = Math.max(0, Math.min(9999, Math.round(obj.movesUsed)));
+      }
+      return msg;
+    }
+
+    case 'RETURN_TO_ADVENTURE_MAP':
+      return { type: 'RETURN_TO_ADVENTURE_MAP' };
+
     case 'LEAVE_LOBBY':
       return { type: 'LEAVE_LOBBY' };
 
@@ -1537,6 +1649,9 @@ const SERVER_MSG_TYPES: ReadonlySet<string> = new Set([
   'PLAYER_REVIVED',
   'GIFT_RECEIVED',
   'EMOTE_RECEIVED',
+  'WAVE_ADVANCED',
+  'PLAYER_MOVES_EXHAUSTED_SYNC',
+  'ADVENTURE_LEVEL_SELECTED',
   'FIGHT_ENDED',
   'ERROR',
 ]);
@@ -1550,6 +1665,7 @@ function isValidPlayerInfo(v: unknown): v is CoopPlayerInfo {
   if (!isNonNegFinite(v.hearts) || !isFiniteNumber(v.maxHearts) || v.maxHearts < 1) return false;
   if (!isNonNegFinite(v.combo) || typeof v.caged !== 'boolean') return false;
   if (!isNonNegFinite(v.rescueProgress) || !isNonNegFinite(v.rescueNeeded)) return false;
+  if (v.spectatingFight !== undefined && typeof v.spectatingFight !== 'boolean') return false;
   return true;
 }
 
@@ -1560,6 +1676,27 @@ function isValidFightSnapshot(v: unknown): v is CoopFightSnapshot {
   }
   if (!isNonNegFinite(v.bossHp) || !isFiniteNumber(v.bossMaxHp) || v.bossMaxHp <= 0) return false;
   if (!isNonNegFinite(v.waveIndex) || !isNonNegFinite(v.totalWaves)) return false;
+  if (
+    v.waveMaxHps !== undefined &&
+    (!Array.isArray(v.waveMaxHps) || !v.waveMaxHps.every(n => isFiniteNumber(n) && n > 0))
+  ) {
+    return false;
+  }
+  if (
+    v.waveFoeNames !== undefined &&
+    (!Array.isArray(v.waveFoeNames) || !v.waveFoeNames.every(s => typeof s === 'string'))
+  ) {
+    return false;
+  }
+  if (v.moveLimit !== undefined && (!isFiniteNumber(v.moveLimit) || v.moveLimit < 1)) return false;
+  if (v.movesExhaustedByPlayer !== undefined && !isRecord(v.movesExhaustedByPlayer)) return false;
+  if (v.levelId !== undefined && typeof v.levelId !== 'string') return false;
+  if (
+    v.activeFighterIds !== undefined &&
+    (!Array.isArray(v.activeFighterIds) || !v.activeFighterIds.every(s => typeof s === 'string'))
+  ) {
+    return false;
+  }
   if (!isFiniteNumber(v.startedAt) || !isNonNegFinite(v.timerSec)) return false;
   if (!isCoopParryPhase(v.parryPhase)) return false;
   if (!isNonNegFinite(v.parryMsLeft) || !isNonNegFinite(v.parryDurationMs) || !isNonNegFinite(v.parryStallsUsed)) {
@@ -1603,6 +1740,10 @@ export function parseServerMessage(raw: unknown): CoopServerMessage | null {
       const snap = obj.snapshot;
       if (
         typeof snap.code !== 'string' ||
+        (snap.mode !== undefined && !isCoopRoomMode(snap.mode)) ||
+        (snap.adventureLevelId !== undefined &&
+          snap.adventureLevelId !== null &&
+          typeof snap.adventureLevelId !== 'string') ||
         !isCoopPhase(snap.phase) ||
         !isNonNegFinite(snap.seq) ||
         !Array.isArray(snap.players) ||
@@ -1807,6 +1948,40 @@ export function parseServerMessage(raw: unknown): CoopServerMessage | null {
       return obj as unknown as CoopServerMessage;
     }
 
+    case 'WAVE_ADVANCED': {
+      if (
+        !isNonNegFinite(obj.waveIndex) ||
+        !isFiniteNumber(obj.totalWaves) ||
+        obj.totalWaves < 1 ||
+        typeof obj.foeName !== 'string' ||
+        !isNonNegFinite(obj.bossHp) ||
+        !isFiniteNumber(obj.bossMaxHp) ||
+        obj.bossMaxHp <= 0 ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'PLAYER_MOVES_EXHAUSTED_SYNC': {
+      if (
+        !isNonEmptyString(obj.playerId) ||
+        !isRecord(obj.movesExhaustedByPlayer) ||
+        !isNonNegFinite(obj.seq)
+      ) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
+    case 'ADVENTURE_LEVEL_SELECTED': {
+      if (!isNonEmptyString(obj.levelId) || !isCoopPhase(obj.phase) || !isNonNegFinite(obj.seq)) {
+        return null;
+      }
+      return obj as unknown as CoopServerMessage;
+    }
+
     case 'FIGHT_ENDED': {
       if (
         (obj.outcome !== 'victory' && obj.outcome !== 'defeat') ||
@@ -1835,5 +2010,8 @@ export function parseCreateRoomResponse(raw: unknown): CoopCreateRoomResponse | 
   if (typeof raw.code !== 'string' || typeof raw.wsPath !== 'string') return null;
   const normalized = normalizeRoomCode(raw.code);
   if (!normalized || !raw.wsPath.startsWith('/')) return null;
-  return { code: normalized, wsPath: raw.wsPath };
+  const mode = isCoopRoomMode(raw.mode) ? raw.mode : undefined;
+  return mode
+    ? { code: normalized, wsPath: raw.wsPath, mode }
+    : { code: normalized, wsPath: raw.wsPath };
 }

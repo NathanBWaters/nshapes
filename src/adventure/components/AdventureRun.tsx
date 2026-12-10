@@ -77,6 +77,7 @@ import { activeEnemyCounters, computeStars, createRun, HINT_COOLDOWN_MS, isSacri
 import { COOP_GIFT_CHARGE_MAX, useCoopFightSync } from '../hooks/useCoopFightSync';
 import { PassiveChip, comboWindowMs, formatMonkeyTapMult, hitSlopFor, monkeyTapWeightsOf, NOOP } from './PassiveChips';
 import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
+import { activeLocksOf, adaptParryRequirement, pickSurgeTrait } from '../engine/dimensions';
 import { boardHasCounterSet } from '../engine/parry';
 import { allSets, isSelectable } from '../engine/sets';
 import { matchesTutorialPattern, tutorialMissingPattern } from '../engine/openingTutorial';
@@ -150,6 +151,7 @@ import HudInspector, { type HudInspectTarget } from './HudInspector';
 import { EvoHudPill } from '@/components/EvoBadge';
 import { useEvoCounterExplainer } from './EvoCounterExplainer';
 import ParryIntentBar from './ParryIntentBar';
+import { DimensionHud } from './DimensionHud';
 import CoopAllyHud from './CoopAllyHud';
 import CoopCageOverlay from './CoopCageOverlay';
 import { getDevOverrides, subscribeDevOverrides, type DevOverrides } from '../engine/devOverrides';
@@ -1955,10 +1957,19 @@ const AdventureRun: React.FC<Props> = ({
   });
   const parryPhase = run.parry?.phase;
   const parryCounter = run.parry?.spec.counter;
+  const activeLocks = useMemo(
+    () => activeLocksOf({ dimension: run.dimension, level: run.level, wave: run.wave }),
+    [run.dimension, run.level, run.wave]
+  );
+  const adaptedParryCounter = useMemo(
+    () => (parryCounter ? adaptParryRequirement(parryCounter, run.attributes, activeLocks) : undefined),
+    [parryCounter, run.attributes, activeLocks]
+  );
   const parryCounterAvailable = useMemo(() => {
-    if (parryPhase !== 'windup' || !parryCounter || parryCounter.kind === 'any') return true;
-    return boardHasCounterSet(run.board, run.attributes, parryCounter);
-  }, [parryPhase, parryCounter, run.board, run.attributes]);
+    if (parryPhase !== 'windup' || !adaptedParryCounter || adaptedParryCounter.kind === 'any') return true;
+    return boardHasCounterSet(run.board, run.attributes, adaptedParryCounter, activeLocks);
+  }, [parryPhase, adaptedParryCounter, run.board, run.attributes, activeLocks]);
+  const surgeNextTrait = run.surge ? (run.surge.surgeTrait ?? pickSurgeTrait(run)) : null;
 
   const inParryWindup = run.parry?.phase === 'windup';
   const clearTaunting = useCallback(() => setTaunting(false), []);
@@ -2353,9 +2364,18 @@ const AdventureRun: React.FC<Props> = ({
         ? ((Math.min(stage.w, 560) - 36) / 3) * 1.06
         : (Math.min(stage.w, 560) - 36) / 3 / 0.82
       : 126;
+  const showDimensionHud =
+    !run.openingTutorial &&
+    !isReplayClean &&
+    (Boolean(run.dimension) ||
+      Boolean(run.simplified) ||
+      (run.passive?.stormAddedAttrs?.length ?? 0) > 0 ||
+      Boolean(run.surge) ||
+      run.attributes.length >= 1);
   const chromePx =
     STAGE.chromePx +
     (traitChecks ? TRAIT_CHECKS_HEIGHT + 4 : 0) +
+    (showDimensionHud ? 26 : 0) +
     (showDamageHud || run.parry || run.surge ? 30 : 0) +
     (Boolean(run.parry && run.surge) ? 26 : 0);
   const stageH = isWide
@@ -2834,6 +2854,7 @@ const AdventureRun: React.FC<Props> = ({
           <ParryIntentBar
             parry={run.parry}
             active={ticking}
+            counterOverride={adaptedParryCounter}
             counterAvailable={parryCounterAvailable}
             compact={parryCompact}
             effects={effects}
@@ -2843,6 +2864,7 @@ const AdventureRun: React.FC<Props> = ({
         <ParryIntentBar
           parry={run.parry}
           active={ticking}
+          counterOverride={adaptedParryCounter}
           counterAvailable={parryCounterAvailable}
           compact={parryCompact}
           effects={effects}
@@ -2860,7 +2882,7 @@ const AdventureRun: React.FC<Props> = ({
           id="combat:surge-bar"
           style={isWide ? st.threatRowSlot : { flex: 1, minWidth: 0 }}
         >
-          <SurgeBar surge={run.surge} active={ticking} compact={dualThreat} effects={effects} />
+          <SurgeBar surge={run.surge} active={ticking} nextTrait={surgeNextTrait} compact={dualThreat} effects={effects} />
         </SpotlightTarget>
       )}
     </View>
@@ -3709,6 +3731,11 @@ const AdventureRun: React.FC<Props> = ({
               </SpotlightTarget>
             )}
 
+            {/* Live Dynamic Enemy Dimensions strip (1D..5D ×10/dim, active features, escalation / gate progress) */}
+            {showDimensionHud && (
+              <DimensionHud run={run} compact effects={effects} />
+            )}
+
             {/* Band 4: Unified Slim Damage + Parry/Surge/Goal Strip */}
             {practice ? (
               <>
@@ -3770,7 +3797,7 @@ const AdventureRun: React.FC<Props> = ({
                   />
                 </SpotlightTarget>
                 <SpotlightTarget id="combat:surge-bar" style={{ flex: 0.92, minWidth: 0 }}>
-                  <SurgeBar surge={run.surge!} active={ticking} compact effects={effects} />
+                  <SurgeBar surge={run.surge!} active={ticking} nextTrait={surgeNextTrait} compact effects={effects} />
                 </SpotlightTarget>
               </View>
             ) : hasUnifiedDamageChallenge ? (
@@ -4107,6 +4134,11 @@ const AdventureRun: React.FC<Props> = ({
           </SpotlightTarget>
         )}
 
+        {/* Live Dynamic Enemy Dimensions strip (landscape left rail) */}
+        {showDimensionHud && (
+          <DimensionHud run={run} compact={isShortLandscape} effects={effects} />
+        )}
+
         {/* Docked Balatro-style Score Equation Bar (slim 1-row BASE × MULT = damage bar; tap or ? for full breakdown) */}
         {showDamageHud && (
           <SpotlightTarget id="combat:score-bar">
@@ -4303,7 +4335,7 @@ const AdventureRun: React.FC<Props> = ({
               bounty={run.gear.bounty}
               weapons={run.weapons}
               procAccum={run.procAccum}
-              isPlayerTurn={run.status === 'playing' && !run.caged && !halted && !fx.cutIn}
+              isPlayerTurn={run.status === 'playing' && !run.caged && !coopSession?.state.localMovesExhausted && !halted && !fx.cutIn}
               activeAttributes={run.attributes}
               onUseHint={handleUseHint}
               triggerHint={hintTrigger}
@@ -4349,6 +4381,20 @@ const AdventureRun: React.FC<Props> = ({
               effects={effects}
               reduced={reducedMotion}
             />
+          )}
+          {coopSession?.state.localMovesExhausted && !ended && !run.caged && (
+            <View
+              testID="coop-moves-exhausted-banner"
+              pointerEvents="none"
+              accessibilityRole="alert"
+              accessibilityLabel="Out of moves — cheering teammates on!"
+              style={st.coopMovesBanner}
+            >
+              <Icon name="delapouite/party-popper" size={16} color={PAPER.teal} noShadow />
+              <Text style={[st.coopMovesBannerText, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>
+                Out of Moves — Cheering teammates on!
+              </Text>
+            </View>
           )}
           {coopSession && Boolean(run.caged) && !ended && (
             <CoopCageOverlay
@@ -5447,6 +5493,28 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: COLORS.canvasWhite,
     fontVariant: ['tabular-nums'],
+  },
+  coopMovesBanner: {
+    position: 'absolute',
+    top: 12,
+    alignSelf: 'center',
+    maxWidth: '92%',
+    zIndex: 62,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: PAPER.cream,
+    borderWidth: 2,
+    borderColor: PAPER.teal,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    ...PAPER_SHADOW.md,
+  },
+  coopMovesBannerText: {
+    fontWeight: '900',
+    color: PAPER.tealDark,
+    flexShrink: 1,
   },
 });
 

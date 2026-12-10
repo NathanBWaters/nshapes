@@ -26,6 +26,7 @@ export type {
   CoopPlayerDamageBreakdown,
   CoopPlayerInfo,
   CoopRole,
+  CoopRoomMode,
   CoopRoomSnapshot,
   CoopServerMessage,
   CoopShopGiftPayload,
@@ -36,16 +37,24 @@ export type { CoopClientOptions, CoopConnectionStatus } from '@/coop/client';
 /** Structural public interface of `CoopClient` for injectable test mocks. */
 export type CoopClientLike = Omit<
   Pick<CoopClient, keyof CoopClient>,
+  | 'createRoom'
   | 'getServerConfig'
   | 'leaveLobby'
   | 'reconnectNow'
+  | 'reportMovesExhausted'
+  | 'returnToAdventureMap'
+  | 'selectAdventureLevel'
   | 'sendTimeDelta'
   | 'syncPlayerState'
   | 'submitFightBreakdown'
 > & {
+  createRoom?: CoopClient['createRoom'];
   getServerConfig?: CoopClient['getServerConfig'];
   leaveLobby?: CoopClient['leaveLobby'];
   reconnectNow?: CoopClient['reconnectNow'];
+  reportMovesExhausted?: CoopClient['reportMovesExhausted'];
+  returnToAdventureMap?: CoopClient['returnToAdventureMap'];
+  selectAdventureLevel?: CoopClient['selectAdventureLevel'];
   sendTimeDelta?: CoopClient['sendTimeDelta'];
   syncPlayerState?: CoopClient['syncPlayerState'];
   submitFightBreakdown?: CoopClient['submitFightBreakdown'];
