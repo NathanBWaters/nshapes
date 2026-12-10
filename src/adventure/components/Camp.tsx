@@ -9,7 +9,7 @@
  * Every purchase is refundable at 100%.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, TouchableOpacity, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, TouchableOpacity, TextInput, Image, useWindowDimensions } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -32,13 +32,15 @@ import {
   type CraftIconName,
   type ManilaTabItem,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { useScreenTransition } from '@/components/ScreenTransition';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { FighterAvatar } from '@/components/fighters';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
 import { WeaponAvatar } from '@/components/weapons';
 import type { FighterReactionEvent, FighterReactionType } from '@/utils/fighterAnimations';
-import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
+import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import {
   BTN_PRESS,
@@ -244,6 +246,8 @@ const Camp: React.FC<Props> = ({
   onReplayWalkthrough,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width: viewportW } = useWindowDimensions();
+  const isNarrow = viewportW < 360;
   const { openItemFeedback } = useItemFeedback();
   const reducedMotion = useReducedMotion();
   const { openStyleStore, getLoadout } = useWardrobe();
@@ -771,12 +775,10 @@ const Camp: React.FC<Props> = ({
               isViewing && equipped && st.armoryItemViewingEquipped,
             ]}
           >
-            <View
-              pointerEvents="none"
-              style={[
-                st.armoryTileStitch,
-                { borderColor: equipped ? 'rgba(169, 125, 22, 0.45)' : PAPER.stitchDark },
-              ]}
+            <NineSlicePlate
+              source={NB3_HUB_ASSETS.cardCream}
+              slice={NB3_HUB_SLICES.cardCream.slice}
+              edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
             />
             {equipped && (
               <View style={st.armoryEquippedBadge} testID={`camp-armory-equipped-${w.id}`}>
@@ -963,6 +965,11 @@ const Camp: React.FC<Props> = ({
           </View>
         ) : (
           <View style={st.topWalnutChrome}>
+            <NineSlicePlate
+              source={NB3_HUB_ASSETS.workbenchHeader}
+              slice={NB3_HUB_SLICES.workbenchHeader.slice}
+              edgeWidth={NB3_HUB_SLICES.workbenchHeader.edgeWidth}
+            />
             <View style={st.top}>
               <TouchableOpacity
                 onPress={() => { sfx('back'); if (tab) open(null); else onClose(); }}
@@ -974,8 +981,8 @@ const Camp: React.FC<Props> = ({
                 <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
               </TouchableOpacity>
               <View style={st.titleRow}>
-                {tab === null && <CraftIcon name="campfire" size={22} sticker />}
-                <Text style={st.title} numberOfLines={1}>{(section?.title ?? 'Camp').toUpperCase()}</Text>
+                {tab === null && !isNarrow && <CraftIcon name="campfire" size={22} sticker />}
+                <Text style={[st.title, isNarrow && st.titleNarrow]} numberOfLines={1}>{(section?.title ?? 'Camp').toUpperCase()}</Text>
               </View>
               {showTestLoadoutBtn && (
                 <TouchableOpacity
@@ -1002,7 +1009,7 @@ const Camp: React.FC<Props> = ({
                 <TouchableOpacity
                   testID="camp-open-settings"
                   onPress={() => { sfx('click'); setSettingsOpen(true); }}
-                  style={st.headerSettingsBtn}
+                  style={[st.headerSettingsBtn, isNarrow && st.headerSettingsBtnNarrow]}
                   activeOpacity={0.85}
                   accessibilityRole="button"
                   accessibilityLabel="Settings"
@@ -1081,7 +1088,24 @@ const Camp: React.FC<Props> = ({
         contentContainerStyle={[st.body, { paddingBottom: insets.bottom + 24 }]}
       >
         {tab === null && (
-          <View style={st.hubGrid}>
+          <View style={st.campHubWrap}>
+            {/* NB3 Camp Meadow Tent & Striped Paper Awning Diorama (top-aligned so scalloped awning + lanterns + pines shine!) */}
+            <View style={st.awningCard} testID="camp-awning-backdrop">
+              <View pointerEvents="none" style={st.awningImgWrap}>
+                <Image
+                  source={NB3_HUB_ASSETS.campAwningBackdrop}
+                  resizeMode="cover"
+                  accessibilityIgnoresInvertColors
+                  style={st.fullImg}
+                />
+              </View>
+              <View pointerEvents="none" style={st.awningScrim}>
+                <Text style={st.awningCaption} numberOfLines={1}>
+                  ADVENTURER&apos;S CAMP · BETWEEN FIGHTS
+                </Text>
+              </View>
+            </View>
+            <View style={st.hubGrid}>
             {sectionRows.slice(0, 4).map((x, idx) => {
               const tabTargetId =
                 x.id === 'fighters'
@@ -1134,8 +1158,11 @@ const Camp: React.FC<Props> = ({
                   accessibilityLabel={`Open Style Store for ${save.selectedFighter}`}
                   style={[st.hubTile, st.styleStoreTile]}
                 >
-                  <View pointerEvents="none" style={[st.hubTileStitch, { borderColor: 'rgba(169, 125, 22, 0.42)' }]} />
-                  <View pointerEvents="none" style={st.hubTileRim} />
+                  <NineSlicePlate
+                    source={NB3_HUB_ASSETS.cardCream}
+                    slice={NB3_HUB_SLICES.cardCream.slice}
+                    edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+                  />
                   <View style={[st.hubIconPlate, st.styleStoreIconPlate]}>
                     <CraftIcon name="jester" size={28} sticker />
                   </View>
@@ -1162,6 +1189,7 @@ const Camp: React.FC<Props> = ({
                 />
               </PopIn>
             ))}
+            </View>
           </View>
         )}
 
@@ -1557,6 +1585,11 @@ const Camp: React.FC<Props> = ({
             {/* Interactive reorderable Weapon Belt + inline 6/6 & frameless Belt Synergy */}
             <SpotlightTarget id="armory:belt" scrollRef={campScrollRef}>
               <View testID="camp-belt-zone" style={st.beltTray}>
+                <NineSlicePlate
+                  source={NB3_HUB_ASSETS.workbenchHeader}
+                  slice={NB3_HUB_SLICES.workbenchHeader.slice}
+                  edgeWidth={NB3_HUB_SLICES.workbenchHeader.edgeWidth}
+                />
                 <Animated.View style={[st.slotRow, slotsShakeStyle]} testID="camp-charm-slots">
                   {beltSlots.map(desc => {
                     const i = desc.index;
@@ -2204,14 +2237,11 @@ const CampMenuTile: React.FC<{
       accessibilityState={{ disabled: !!status.locked }}
       style={[st.hubTile, status.locked && st.hubTileLocked, animStyle]}
     >
-      <View
-        pointerEvents="none"
-        style={[
-          st.hubTileStitch,
-          { borderColor: status.locked ? 'rgba(255, 250, 238, 0.22)' : PAPER.stitchDark },
-        ]}
+      <NineSlicePlate
+        source={status.locked ? NB3_HUB_ASSETS.cardLocked : NB3_HUB_ASSETS.cardCream}
+        slice={status.locked ? NB3_HUB_SLICES.cardLocked.slice : NB3_HUB_SLICES.cardCream.slice}
+        edgeWidth={status.locked ? NB3_HUB_SLICES.cardLocked.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
       />
-      {!status.locked && <View pointerEvents="none" style={st.hubTileRim} />}
       <View style={[st.hubIconPlate, status.locked && st.hubIconPlateLocked]}>
         {status.locked ? (
           <Icon name="lorc/padlock" size={20} color={TONE.onDusk} noShadow />
@@ -2327,9 +2357,14 @@ const st = StyleSheet.create({
     borderColor: 'rgba(255, 250, 238, 0.16)',
     zIndex: 0,
   },
+  fullImg: {
+    width: '100%',
+    height: '100%',
+  },
   topWalnutChrome: {
-    borderBottomWidth: 1.5,
-    borderBottomColor: PAPER.walnutBorder,
+    position: 'relative',
+    paddingHorizontal: 2,
+    paddingBottom: 2,
   },
   topCream: {
     position: 'relative',
@@ -2358,10 +2393,10 @@ const st = StyleSheet.create({
   top: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 12,
+    gap: 5,
+    paddingHorizontal: 10,
     paddingVertical: 8,
-    minHeight: 54,
+    minHeight: 52,
   },
   back: {
     position: 'relative',
@@ -2392,15 +2427,19 @@ const st = StyleSheet.create({
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 5,
   },
   title: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
     fontWeight: '900',
-    letterSpacing: 1,
+    letterSpacing: 0.5,
     color: PAPER.goldLight,
-    fontSize: 16.5,
+    fontSize: 15,
+  },
+  titleNarrow: {
+    fontSize: 13.5,
+    letterSpacing: 0.3,
   },
   buyCoinBtnText: {
     flexShrink: 1,
@@ -2432,19 +2471,20 @@ const st = StyleSheet.create({
   testLoadoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     backgroundColor: PAPER.cream,
     borderRadius: 9,
     borderWidth: 1.5,
     borderBottomWidth: 2.5,
     borderColor: PAPER.kraftRim,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    minHeight: 32,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    minHeight: 30,
     ...PAPER_SHADOW.sm,
   },
-  testLoadoutText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: INK },
-  headerSettingsBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  testLoadoutText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '800', color: INK },
+  headerSettingsBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginHorizontal: -4 },
+  headerSettingsBtnNarrow: { marginHorizontal: -6 },
   headerSettingsCircle: {
     position: 'relative',
     width: 34,
@@ -2468,8 +2508,8 @@ const st = StyleSheet.create({
     justifyContent: 'center',
   },
   campManilaTabs: {
-    minWidth: 456,
-    maxWidth: 560,
+    minWidth: 520,
+    maxWidth: 580,
     width: '100%',
     alignSelf: 'center',
   },
@@ -2479,50 +2519,61 @@ const st = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#CBB89A',
   },
-  hubGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, paddingTop: 4 },
+  campHubWrap: {
+    gap: 11,
+  },
+  awningCard: {
+    position: 'relative',
+    width: '100%',
+    height: 138,
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: '#7A5B3E',
+    ...PAPER_SHADOW.md,
+  },
+  awningImgWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 196,
+  },
+  awningScrim: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: 'rgba(38, 28, 20, 0.54)',
+  },
+  awningCaption: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
+    fontWeight: '900',
+    letterSpacing: 1.1,
+    color: PAPER.goldLight,
+    textAlign: 'center',
+  },
+  hubGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, paddingTop: 2 },
   hubTileWrap: { width: '47.8%' },
   styleTileHost: { position: 'relative' },
   styleTileTape: { position: 'absolute', top: -4, right: 12, zIndex: 15 },
   hubTile: {
     position: 'relative',
-    backgroundColor: PAPER.cream,
-    borderRadius: 14,
-    borderWidth: 1.75,
-    borderBottomWidth: 4,
-    borderColor: PAPER.kraftRim,
-    padding: 14,
+    paddingHorizontal: 15,
+    paddingVertical: 15,
     gap: 6,
     minHeight: 128,
     justifyContent: 'flex-start',
-    overflow: 'hidden',
-    ...PAPER_SHADOW.sm,
-  },
-  hubTileStitch: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    bottom: 4,
-    left: 4,
-    borderRadius: 10,
-    borderWidth: 1.25,
-    borderStyle: 'dashed',
-  },
-  hubTileRim: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 1.25,
-    backgroundColor: PAPER_RIM.light,
   },
   hubTileLocked: {
-    backgroundColor: PAPER.walnutSurface,
-    borderWidth: 1.25,
-    borderBottomWidth: 2,
-    borderColor: PAPER.walnutBorder,
-    opacity: 0.84,
+    opacity: 0.9,
   },
-  styleStoreTile: { backgroundColor: '#FFF9E4', borderColor: PAPER.goldEdge, borderBottomColor: '#9B7012' },
+  styleStoreTile: {
+    backgroundColor: 'transparent',
+  },
   hubIconPlate: {
     width: 44,
     height: 44,
@@ -2548,9 +2599,9 @@ const st = StyleSheet.create({
     borderColor: PAPER.stickerWhite,
   },
   hubTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 16, color: INK, letterSpacing: 0.3, flexShrink: 1 },
-  hubTitleLocked: { color: TONE.onDusk },
+  hubTitleLocked: { color: '#3E3228' },
   hubSub: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16, fontVariant: ['tabular-nums'], flexShrink: 1 },
-  hubSubLocked: { color: TONE.onDusk, opacity: 0.72 },
+  hubSubLocked: { color: '#5A4A3A' },
   dock: {
     position: 'relative',
     borderTopLeftRadius: 18,
@@ -2650,14 +2701,10 @@ const st = StyleSheet.create({
   maxed: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.teal, letterSpacing: 1, fontSize: 11.5 },
   nextTier: { fontFamily: BODY_FONT, fontSize: 11, color: PAPER.teal, fontWeight: '700' },
   beltTray: {
+    position: 'relative',
     gap: 7,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: PAPER.walnutBorder,
-    backgroundColor: 'rgba(86, 69, 55, 0.72)',
+    paddingHorizontal: 14,
+    paddingVertical: 14,
   },
   slotRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 7, flexWrap: 'wrap' },
   slot: {
@@ -2824,31 +2871,15 @@ const st = StyleSheet.create({
   slotNo: { fontFamily: MONO_FONT, fontSize: 10, fontWeight: '800', color: PAPER.kraftLight, fontVariant: ['tabular-nums'] },
   armoryItem: {
     width: '100%',
-    backgroundColor: PAPER.cream,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
-    borderColor: PAPER.kraftRim,
-    paddingHorizontal: 6,
-    paddingVertical: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 12,
     alignItems: 'center',
     gap: 3,
     position: 'relative',
-    ...PAPER_SHADOW.sm,
   },
-  armoryTileStitch: {
-    position: 'absolute',
-    top: 3,
-    right: 3,
-    bottom: 3,
-    left: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-  },
-  armoryItemEquipped: { backgroundColor: '#FFF9DE', borderColor: PAPER.goldEdge, borderBottomColor: '#9B7012' },
-  armoryItemViewing: { backgroundColor: PAPER.cream, borderColor: PAPER.teal, borderWidth: 2, borderBottomWidth: 4 },
-  armoryItemViewingEquipped: { backgroundColor: PAPER.gold, borderColor: PAPER.ink, borderWidth: 2, borderBottomWidth: 4 },
+  armoryItemEquipped: { backgroundColor: 'transparent' },
+  armoryItemViewing: { borderColor: PAPER.teal, borderWidth: 2, borderRadius: 12 },
+  armoryItemViewingEquipped: { borderColor: PAPER.goldEdge, borderWidth: 2, borderRadius: 12 },
   armoryEquippedBadge: {
     position: 'absolute',
     top: -6,

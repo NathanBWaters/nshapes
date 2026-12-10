@@ -25,11 +25,12 @@ import { FighterAvatar } from '@/components/fighters';
 import { MotionModal } from '@/components/MotionModal';
 import {
   PaperRibbon,
-  PaperSurface,
   PaperTextureLayer,
   StitchedButton,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
@@ -267,35 +268,32 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
   return (
     <View style={st.root} testID={`skill-tree-${fighter}`}>
       {!hideHeader && (
-        <PaperSurface
-          tone="cream"
-          stitched
-          stitchInset={3}
-          elevation="sm"
-          radius={12}
-          borderWidth={1.75}
-          borderColor={PAPER.kraftRim}
-          style={st.headSurface}
-          contentStyle={st.head}
-        >
-          <TouchableOpacity testID="skill-tree-back" onPress={() => { sfx('back'); onBack(); }} style={st.back} accessibilityLabel="Back to fighters">
-            <View pointerEvents="none" style={st.backStitch} />
-            <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
-          </TouchableOpacity>
-          <LivingBreath seedKey={`skill-head-${fighter}`} size={36}>
-            <FighterAvatar character={fighter} size={36} mood="anticipation" framed animate={false} />
-          </LivingBreath>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={st.title} numberOfLines={1}>{fighter}</Text>
-            <Text style={st.sub} numberOfLines={1}>{spentHere}/{ACTIVE_TREE_CAP}★ spent</Text>
+        <View style={st.headSurface}>
+          <NineSlicePlate
+            source={NB3_HUB_ASSETS.cardCream}
+            slice={NB3_HUB_SLICES.cardCream.slice}
+            edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+          />
+          <View style={st.head}>
+            <TouchableOpacity testID="skill-tree-back" onPress={() => { sfx('back'); onBack(); }} style={st.back} accessibilityLabel="Back to fighters">
+              <View pointerEvents="none" style={st.backStitch} />
+              <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
+            </TouchableOpacity>
+            <LivingBreath seedKey={`skill-head-${fighter}`} size={36}>
+              <FighterAvatar character={fighter} size={36} mood="anticipation" framed animate={false} />
+            </LivingBreath>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={st.title} numberOfLines={1}>{fighter}</Text>
+              <Text style={st.sub} numberOfLines={1}>{spentHere}/{ACTIVE_TREE_CAP}★ spent</Text>
+            </View>
+            {showSkillHelp && (
+              <SpotlightHelpButton tourId="adv_skill_tree_walkthrough" compact testID="skill-tree-help-btn" />
+            )}
+            <SpotlightTarget id="skill:stars">
+              <StarPool save={save} fighter={fighter} testID="skill-tree-stars" />
+            </SpotlightTarget>
           </View>
-          {showSkillHelp && (
-            <SpotlightHelpButton tourId="adv_skill_tree_walkthrough" compact testID="skill-tree-help-btn" />
-          )}
-          <SpotlightTarget id="skill:stars">
-            <StarPool save={save} fighter={fighter} testID="skill-tree-stars" />
-          </SpotlightTarget>
-        </PaperSurface>
+        </View>
       )}
 
       {spentHere > 0 && (
@@ -321,23 +319,20 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
       )}
 
       {spentHere >= Math.ceil(ACTIVE_TREE_CAP * 0.5) && (
-        <PaperSurface
-          testID="skill-tree-capacity"
-          tone="cream"
-          stitched
-          stitchInset={3}
-          elevation="sm"
-          radius={12}
-          borderWidth={1.75}
-          borderColor={PAPER.kraftRim}
-          contentStyle={st.capacityBox}
-        >
-          <View style={st.capacityHead}>
-            <Text style={st.capacityLabel}>SKILL LIMIT</Text>
-            <Text style={st.capacityValue}>{spentHere} / {ACTIVE_TREE_CAP}★</Text>
+        <View testID="skill-tree-capacity" style={st.nb3CardWrap}>
+          <NineSlicePlate
+            source={NB3_HUB_ASSETS.cardCream}
+            slice={NB3_HUB_SLICES.cardCream.slice}
+            edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+          />
+          <View style={st.capacityBox}>
+            <View style={st.capacityHead}>
+              <Text style={st.capacityLabel}>SKILL LIMIT</Text>
+              <Text style={st.capacityValue}>{spentHere} / {ACTIVE_TREE_CAP}★</Text>
+            </View>
+            <CapacityBar ratio={capRatio} atCap={spentHere >= ACTIVE_TREE_CAP} reduced={reduced} />
           </View>
-          <CapacityBar ratio={capRatio} atCap={spentHere >= ACTIVE_TREE_CAP} reduced={reduced} />
-        </PaperSurface>
+        </View>
       )}
 
       {archetypes.length > 0 && (
@@ -395,23 +390,20 @@ const SkillTree: React.FC<Props> = ({ save, fighter, onChange, onBack, scrollRef
             )}
           </View>
           {activeArchetype && (
-            <PaperSurface
-              testID="skill-archetype-summary"
-              tone="cream"
-              stitched
-              stitchInset={3}
-              elevation="sm"
-              radius={11}
-              borderWidth={1.75}
-              borderColor={activeArchetype.color}
-              contentStyle={st.archSummary}
-            >
-              <View style={[st.archSummaryDot, { backgroundColor: activeArchetype.color }]} />
-              <Text style={st.archSummaryText}>
-                <Text style={st.archSummaryTitle}>{activeArchetype.label}: </Text>
-                {activeArchetype.summary}
-              </Text>
-            </PaperSurface>
+            <View testID="skill-archetype-summary" style={st.nb3CardWrap}>
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.cardCream}
+                slice={NB3_HUB_SLICES.cardCream.slice}
+                edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+              />
+              <View style={st.archSummary}>
+                <View style={[st.archSummaryDot, { backgroundColor: activeArchetype.color }]} />
+                <Text style={st.archSummaryText}>
+                  <Text style={st.archSummaryTitle}>{activeArchetype.label}: </Text>
+                  {activeArchetype.summary}
+                </Text>
+              </View>
+            </View>
           )}
         </View>
       )}
@@ -738,34 +730,31 @@ const PassiveDetail: React.FC<{
         <TouchableOpacity style={StyleSheet.absoluteFill} disabled={closing} onPress={onClose} accessibilityLabel="Close passive details" />
         <Animated.View style={[st.detailHost, panelStyle]} testID="skill-passive-detail">
           <WashiTape variant="gold" angle={-6} width={52} height={14} opacity={0.86} style={st.detailTape} />
-          <PaperSurface
-            tone="cream"
-            stitched
-            stitchInset={5}
-            elevation="lg"
-            radius={DETAIL_OUTER_RADIUS}
-            borderWidth={2}
-            borderColor={PAPER.kraftRim}
-            style={st.detailCardSurface}
-            contentStyle={st.detailCardContent}
-          >
-            <Animated.View style={[st.detailBodyWrap, contentStyle]}>
-              <View style={st.detailHead}>
-                <View style={[st.passiveIcon, { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge }]}>
-                  <Icon name={passive.icon} size={18} color={INK} />
+          <View style={st.detailCardSurface}>
+            <NineSlicePlate
+              source={NB3_HUB_ASSETS.cardCream}
+              slice={NB3_HUB_SLICES.cardCream.slice}
+              edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+            />
+            <View style={st.detailCardContent}>
+              <Animated.View style={[st.detailBodyWrap, contentStyle]}>
+                <View style={st.detailHead}>
+                  <View style={[st.passiveIcon, { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge }]}>
+                    <Icon name={passive.icon} size={18} color={INK} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={st.detailName} numberOfLines={1}>{passive.name}</Text>
+                    <Text style={st.detailMeta}>Innate passive · Always active</Text>
+                  </View>
+                  <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Close passive details">
+                    <View pointerEvents="none" style={st.backStitch} />
+                    <Text style={st.closeGlyph}>✕</Text>
+                  </TouchableOpacity>
                 </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={st.detailName} numberOfLines={1}>{passive.name}</Text>
-                  <Text style={st.detailMeta}>Innate passive · Always active</Text>
-                </View>
-                <TouchableOpacity onPress={onClose} style={st.back} accessibilityLabel="Close passive details">
-                  <View pointerEvents="none" style={st.backStitch} />
-                  <Text style={st.closeGlyph}>✕</Text>
-                </TouchableOpacity>
-              </View>
-              <Text style={st.detailText}>{passive.text}</Text>
-            </Animated.View>
-          </PaperSurface>
+                <Text style={st.detailText}>{passive.text}</Text>
+              </Animated.View>
+            </View>
+          </View>
         </Animated.View>
       </View>
     </MotionModal>
@@ -990,18 +979,14 @@ const NodeDetail: React.FC<{
         <TouchableOpacity style={StyleSheet.absoluteFill} disabled={closing} onPress={onClose} accessibilityLabel="Close details" />
         <Animated.View style={[st.detailHost, panelStyle]} testID="skill-detail">
           <WashiTape variant={glass ? 'lavender' : 'cream'} angle={-5} width={54} height={14} opacity={0.86} style={st.detailTape} />
-          <PaperSurface
-            tone="cream"
-            stitched
-            stitchInset={5}
-            elevation="lg"
-            radius={DETAIL_OUTER_RADIUS}
-            borderWidth={2}
-            borderColor={PAPER.kraftRim}
-            style={st.detailCardSurface}
-            contentStyle={st.detailCardContent}
-          >
-            <Animated.View style={[st.detailBodyWrap, contentStyle]}>
+          <View style={st.detailCardSurface}>
+            <NineSlicePlate
+              source={NB3_HUB_ASSETS.cardCream}
+              slice={NB3_HUB_SLICES.cardCream.slice}
+              edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+            />
+            <View style={st.detailCardContent}>
+              <Animated.View style={[st.detailBodyWrap, contentStyle]}>
               <View style={st.detailHead}>
                 <View style={st.passiveIcon}><Icon name={node.icon} size={18} color={INK} /></View>
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -1095,8 +1080,9 @@ const NodeDetail: React.FC<{
                   />
                 </SpotlightTarget>
               )}
-            </Animated.View>
-          </PaperSurface>
+              </Animated.View>
+            </View>
+          </View>
         </Animated.View>
         <SpotlightPortalHost active={visible && !closing} />
       </View>
@@ -1106,8 +1092,9 @@ const NodeDetail: React.FC<{
 
 const st = StyleSheet.create({
   root: { gap: 9 },
-  headSurface: { borderBottomWidth: 3, borderBottomColor: PAPER.kraftRim },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, paddingVertical: 9 },
+  nb3CardWrap: { position: 'relative' },
+  headSurface: { position: 'relative' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 11 },
   back: {
     position: 'relative',
     width: 34,
@@ -1345,13 +1332,12 @@ const st = StyleSheet.create({
     zIndex: 20,
   },
   detailCardSurface: {
+    position: 'relative',
     width: '100%',
     flexShrink: 1,
-    borderBottomWidth: 4,
-    borderBottomColor: PAPER.kraftRim,
   },
   detailCardContent: {
-    padding: DETAIL_PADDING + 2,
+    padding: DETAIL_PADDING + 5,
     gap: 8,
     flexShrink: 1,
   },

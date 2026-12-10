@@ -4,9 +4,10 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Polygon, Svg } from 'react-native-svg';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperSticker, PaperTextureLayer } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { summarizeBeltSynergies } from '@/adventure/ui/synergyMeta';
@@ -14,16 +15,6 @@ import { MAX_SUMMIT_WEAPONS } from '../engine/runState';
 import type { SpireRun } from '../types';
 import { SpireCountUp, SpireLightweightBreath, SpireStatPop, SpireTactilePressable } from './SpireMotion';
 import { SpotlightTarget } from '@/spotlight';
-
-function isSvgEl(comp: unknown): boolean {
-  return (
-    typeof comp === 'function' ||
-    typeof comp === 'string' ||
-    (typeof comp === 'object' && comp !== null)
-  );
-}
-
-const HAS_SVG_POLY = isSvgEl(Svg) && isSvgEl(Polygon);
 
 interface Props {
   run: SpireRun;
@@ -205,33 +196,23 @@ const SpireHeader: React.FC<Props> = ({
               testID="spire-open-build"
               small
               onPress={onOpenBuild}
-              style={st.gearRibbonHost}
+              style={[st.gearRibbonHost, compact && st.gearRibbonHostCompact]}
               hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
               accessibilityLabel={`Inspect Summit gear (${run.weapons.length} of ${MAX_SUMMIT_WEAPONS})`}
               accessibilityRole="button"
             >
+              <NineSlicePlate
+                source={NB3_SUMMIT_ASSETS.gearRibbon}
+                slice={NB3_SUMMIT_SLICES.gearRibbon.slice}
+                edgeWidth={NB3_SUMMIT_SLICES.gearRibbon.edgeWidth}
+                style={st.gearRibbonPlate}
+              />
               <View style={[st.buildBtn, compact && st.buildBtnCompact]}>
-                <PaperTextureLayer tone="cream" opacity={0.3} blendMode="multiply" />
-                <View pointerEvents="none" style={st.buildStitch} />
                 <CraftIcon name="gear" size={ultraNarrow ? 14 : 16} />
                 <Text style={[st.buildText, compact && st.buildTextCompact]} numberOfLines={1}>
                   {gearLabel}
                 </Text>
               </View>
-              {/* Swallowtail ribbon end notch on right edge */}
-              {HAS_SVG_POLY && (
-                <View pointerEvents="none" style={[st.ribbonTail, compact && st.ribbonTailCompact]}>
-                  <Svg width={9} height={compact ? 30 : 32} viewBox="0 0 10 32" preserveAspectRatio="none">
-                    <Polygon
-                      points="0,0 10,0 5,16 10,32 0,32"
-                      fill={PAPER.gold}
-                      stroke={PAPER.goldDark}
-                      strokeWidth={1.3}
-                    />
-                    <Polygon points="0,1 2,1 2,31 0,31" fill={PAPER.gold} />
-                  </Svg>
-                </View>
-              )}
             </SpireTactilePressable>
           </SpireStatPop>
         </SpotlightTarget>
@@ -519,55 +500,31 @@ const st = StyleSheet.create({
     transform: [{ rotate: '-45deg' }],
   },
   gearRibbonHost: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    ...PAPER_SHADOW.sm,
+    position: 'relative',
+    minHeight: 34,
+    justifyContent: 'center',
+  },
+  gearRibbonHostCompact: {
+    minHeight: 32,
+  },
+  gearRibbonPlate: {
+    zIndex: 0,
   },
   buildBtn: {
     position: 'relative',
-    minHeight: 32,
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4.5,
-    backgroundColor: PAPER.gold,
-    borderWidth: 1.4,
-    borderRightWidth: 0,
-    borderBottomWidth: 2.5,
-    borderColor: PAPER.goldDark,
-    borderBottomColor: PAPER.goldEdge,
-    borderTopLeftRadius: 8,
-    borderBottomLeftRadius: 8,
-    paddingLeft: 9,
-    paddingRight: 7,
-    paddingVertical: 4,
-    overflow: 'hidden',
+    paddingLeft: 10,
+    paddingRight: 18,
+    paddingVertical: 5,
   },
   buildBtnCompact: {
-    minHeight: 30,
     gap: 3.5,
-    paddingLeft: 7,
-    paddingRight: 5,
-    paddingVertical: 3,
-  },
-  buildStitch: {
-    position: 'absolute',
-    top: 2.5,
-    right: 2,
-    bottom: 2.5,
-    left: 2.5,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderRightWidth: 0,
-    borderStyle: 'dashed',
-    borderColor: '#9D6E22',
-  },
-  ribbonTail: {
-    width: 9,
-    height: 32,
-    marginLeft: -1,
-  },
-  ribbonTailCompact: {
-    height: 30,
+    paddingLeft: 8,
+    paddingRight: 16,
+    paddingVertical: 4,
   },
   buildText: {
     flexShrink: 1,

@@ -28,6 +28,8 @@ import {
   TornBanner,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { WeaponAvatar } from '@/components/weapons';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
@@ -620,32 +622,49 @@ const SpireRewardScreen: React.FC<Props> = ({
             />
           )}
           {nextUnclaimedStage && stage !== nextUnclaimedStage ? (
-            <StitchedButton
+            <SpireTactilePressable
               testID="spire-reward-next-stage"
-              variant="gold"
-              size="md"
-              fullWidth
-              label={nextStageLabel(nextUnclaimedStage)}
-              icon="lorc/crystal-shine"
+              accessibilityRole="button"
+              accessibilityLabel={nextStageLabel(nextUnclaimedStage)}
               onPress={() => {
                 sfx('confirm');
                 setStage(nextUnclaimedStage);
               }}
-              style={{ flex: 1 }}
-            />
+              style={st.nb3RewardCta}
+            >
+              <NineSlicePlate
+                source={NB3_SUMMIT_ASSETS.hubCtaGold}
+                slice={NB3_SUMMIT_SLICES.hubCtaGold.slice}
+                edgeWidth={NB3_SUMMIT_SLICES.hubCtaGold.edgeWidth}
+              />
+              <View style={st.nb3RewardCtaRow}>
+                <Icon name="lorc/crystal-shine" size={17} color={PAPER.ink} noShadow />
+                <Text style={st.nb3RewardCtaText} numberOfLines={1}>
+                  {nextStageLabel(nextUnclaimedStage)}
+                </Text>
+              </View>
+            </SpireTactilePressable>
           ) : (
-            <StitchedButton
+            <SpireTactilePressable
               testID="spire-reward-continue"
-              variant="gold"
-              size="md"
-              fullWidth
-              staples={isFinalAct3Win}
-              label={continueLabel}
-              icon={continueIcon}
+              accessibilityRole="button"
+              accessibilityLabel={continueLabel}
               disabled={continueDisabled}
               onPress={handlePressContinue}
-              style={{ flex: 1 }}
-            />
+              style={[st.nb3RewardCta, continueDisabled && { opacity: 0.48 }]}
+            >
+              <NineSlicePlate
+                source={NB3_SUMMIT_ASSETS.hubCtaGold}
+                slice={NB3_SUMMIT_SLICES.hubCtaGold.slice}
+                edgeWidth={NB3_SUMMIT_SLICES.hubCtaGold.edgeWidth}
+              />
+              <View style={st.nb3RewardCtaRow}>
+                <Icon name={continueIcon} size={17} color={PAPER.ink} noShadow />
+                <Text style={st.nb3RewardCtaText} numberOfLines={1}>
+                  {continueLabel}
+                </Text>
+              </View>
+            </SpireTactilePressable>
           )}
         </View>
       )}
@@ -1611,6 +1630,32 @@ const st = StyleSheet.create({
   },
   confirmSkipText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: '#7C4B0C', lineHeight: 17 },
   footerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nb3RewardCta: {
+    flex: 1,
+    position: 'relative',
+    minHeight: 46,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 9,
+  },
+  nb3RewardCtaRow: {
+    position: 'relative',
+    zIndex: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    maxWidth: '100%',
+  },
+  nb3RewardCtaText: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    color: PAPER.ink,
+  },
 });
 
 export default SpireRewardScreen;

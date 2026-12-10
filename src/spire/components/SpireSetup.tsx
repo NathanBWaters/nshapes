@@ -7,25 +7,41 @@
  * climber, rotating Daily Mutator spotlight, and streak tracking).
  */
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Defs, G, LinearGradient, Path, Polygon, Rect, Stop, Svg } from 'react-native-svg';
+import Animated, {
+  cancelAnimation,
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { copyToClipboard } from '@/utils/clipboard';
 import { FighterAvatar } from '@/components/fighters';
 import {
   CraftIcon,
-  ManilaTabs,
   PaperRibbon,
   PaperSticker,
   PaperSurface,
   PaperTextureLayer,
-  PaperTitle,
   StitchedButton,
   TornBanner,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import {
+  NB3_SUMMIT_ASSETS,
+  NB3_SUMMIT_METRICS,
+  NB3_SUMMIT_SLICES,
+} from '@/components/papercraft/nb3SummitAssets';
 import { WeaponAvatar } from '@/components/weapons';
+import { useAppActive } from '@/hooks/useAppActive';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import type { CharacterName } from '@/types';
@@ -72,7 +88,6 @@ function isSvgEl(comp: unknown): boolean {
   );
 }
 
-const HAS_SVG_MOUNTAIN = isSvgEl(Svg) && isSvgEl(Polygon) && isSvgEl(Path) && isSvgEl(G);
 const HAS_SVG_FADE =
   isSvgEl(Svg) && isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop) && isSvgEl(Rect);
 
@@ -127,7 +142,46 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const scrollFadeGradId = `spire-setup-fade-${rawFadeId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const { width: viewportWidth } = useWindowDimensions();
   const isNarrow = viewportWidth < 360;
-  const titleFontSize = isNarrow ? 16.5 : viewportWidth < 410 ? 20 : 23;
+  const appActive = useAppActive();
+  const reducedMotion = useReducedMotion();
+
+  // Gentle GPU-only starlight twinkle on the NB3 header stars layer (gated on appActive & reducedMotion)
+  const starOpacity = useSharedValue(0.92);
+  const starScale = useSharedValue(1);
+  useEffect(() => {
+    if (!appActive || reducedMotion) {
+      cancelAnimation(starOpacity);
+      cancelAnimation(starScale);
+      starOpacity.value = 0.92;
+      starScale.value = 1;
+      return;
+    }
+    starOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0.56, { duration: 1900, easing: Easing.inOut(Easing.sin) }),
+        withTiming(1, { duration: 1900, easing: Easing.inOut(Easing.sin) })
+      ),
+      -1,
+      false
+    );
+    starScale.value = withRepeat(
+      withSequence(
+        withTiming(1.03, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0.98, { duration: 2400, easing: Easing.inOut(Easing.sin) })
+      ),
+      -1,
+      false
+    );
+    return () => {
+      cancelAnimation(starOpacity);
+      cancelAnimation(starScale);
+    };
+  }, [appActive, reducedMotion, starOpacity, starScale]);
+
+  const starTwinkleStyle = useAnimatedStyle(() => ({
+    opacity: starOpacity.value,
+    transform: [{ scale: starScale.value }],
+  }));
 
   const [climbMode, setClimbMode] = useState<'solo' | 'coop'>(() =>
     initialCoopCode ? 'coop' : 'solo'
@@ -282,52 +336,50 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   );
 
   const ascStepperBlock = (
-    <PaperSurface
-      tone="cream"
-      stitched
-      stitchColor="#BEA889"
-      stitchInset={3}
-      radius={12}
-      elevation="sm"
-      borderColor="#C9B28E"
-      style={[st.ascBarCard, !isNarrow && st.ascBarCardFlex]}
-      contentStyle={st.ascBarInner}
-    >
-      <SpireTactilePressable
-        testID="spire-asc-down"
-        small
-        disabled={ascension <= 0}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        onPress={() => { sfx('click'); setAscension(a => Math.max(0, a - 1)); }}
-        style={[st.stepBtn, ascension <= 0 && st.stepBtnDisabled]}
-        accessibilityLabel="Decrease ascension level"
-      >
-        <Text style={st.stepText}>−</Text>
-      </SpireTactilePressable>
-      <View style={st.ascBarMid}>
-        <SpireStatPop value={ascension}>
-          <Text testID="spire-asc-value" style={st.ascTitle} numberOfLines={1}>
-            ASCENSION {ascension}
+    <View style={[st.ascBarCard, !isNarrow && st.ascBarCardFlex]}>
+      <NineSlicePlate
+        source={NB3_SUMMIT_ASSETS.ascCard}
+        slice={NB3_SUMMIT_SLICES.ascCard.slice}
+        edgeWidth={NB3_SUMMIT_SLICES.ascCard.edgeWidth}
+        style={st.plateFill}
+      />
+      <View style={st.ascBarInner}>
+        <SpireTactilePressable
+          testID="spire-asc-down"
+          small
+          disabled={ascension <= 0}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          onPress={() => { sfx('click'); setAscension(a => Math.max(0, a - 1)); }}
+          style={[st.stepBtn, ascension <= 0 && st.stepBtnDisabled]}
+          accessibilityLabel="Decrease ascension level"
+        >
+          <Text style={st.stepText}>−</Text>
+        </SpireTactilePressable>
+        <View style={st.ascBarMid}>
+          <SpireStatPop value={ascension}>
+            <Text testID="spire-asc-value" style={st.ascTitle} numberOfLines={1}>
+              ASCENSION {ascension}
+            </Text>
+          </SpireStatPop>
+          <Text style={st.ascUnlockHint} numberOfLines={1}>
+            {maxSelectableAsc <= 1
+              ? 'A0 Standard · A1 Unlocked'
+              : `Unlocked A${maxSelectableAsc} · Stacks`}
           </Text>
-        </SpireStatPop>
-        <Text style={st.ascUnlockHint} numberOfLines={1}>
-          {maxSelectableAsc <= 1
-            ? 'A0 Standard · A1 Unlocked'
-            : `Unlocked A${maxSelectableAsc} · Stacks`}
-        </Text>
+        </View>
+        <SpireTactilePressable
+          testID="spire-asc-up"
+          small
+          disabled={ascension >= maxSelectableAsc}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          onPress={() => { sfx('click'); setAscension(a => Math.min(maxSelectableAsc, a + 1)); }}
+          style={[st.stepBtn, ascension >= maxSelectableAsc && st.stepBtnDisabled]}
+          accessibilityLabel="Increase ascension level"
+        >
+          <Text style={st.stepText}>+</Text>
+        </SpireTactilePressable>
       </View>
-      <SpireTactilePressable
-        testID="spire-asc-up"
-        small
-        disabled={ascension >= maxSelectableAsc}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        onPress={() => { sfx('click'); setAscension(a => Math.min(maxSelectableAsc, a + 1)); }}
-        style={[st.stepBtn, ascension >= maxSelectableAsc && st.stepBtnDisabled]}
-        accessibilityLabel="Increase ascension level"
-      >
-        <Text style={st.stepText}>+</Text>
-      </SpireTactilePressable>
-    </PaperSurface>
+    </View>
   );
 
   return (
@@ -338,49 +390,35 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
       ]}
       testID="spire-setup"
     >
-      {/* Textured warm espresso-walnut craft journal backdrop */}
-      <PaperTextureLayer tone="walnut" opacity={0.86} />
+      {/* Genuine Nano Banana 3 textured espresso-walnut stitched craft journal backdrop */}
+      <NineSlicePlate
+        source={NB3_SUMMIT_ASSETS.hubBg}
+        slice={NB3_SUMMIT_SLICES.hubBg.slice}
+        edgeWidth={NB3_SUMMIT_SLICES.hubBg.edgeWidth}
+        style={st.hubBgPlate}
+      />
 
-      {/* Delicate cream-tan outer dashed craft stitching framing the journal */}
-      <View pointerEvents="none" style={st.outerStitchBorder} />
-
-      {/* Subtle layered cut-paper mountain silhouettes & warm golden sparkles behind top header */}
-      {HAS_SVG_MOUNTAIN && (
-        <View pointerEvents="none" style={st.mountainArtWrap}>
-          <Svg width="100%" height="100%" viewBox="0 0 380 120" preserveAspectRatio="xMidYMax slice">
-            {/* Soft cast shadows behind distant cut-paper peaks */}
-            <Polygon points="146,120 226,22 308,120" fill="#1C140E" fillOpacity="0.42" transform="translate(-3, 2)" />
-            <Polygon points="222,120 308,6 396,120" fill="#18100B" fillOpacity="0.48" transform="translate(-3, 2)" />
-
-            {/* Far espresso-charcoal cut-paper mountain peaks */}
-            <Polygon points="152,120 226,22 304,120" fill="#3B2E26" fillOpacity="0.96" />
-            <Polygon points="228,120 308,6 392,120" fill="#2F241D" fillOpacity="0.98" />
-
-            {/* Folded sunlit taupe-brown mountain ridge facets */}
-            <Polygon points="226,22 246,52 230,44 212,54" fill="#6D5A4B" fillOpacity="0.72" />
-            <Polygon points="226,22 212,54 202,48" fill="#514034" fillOpacity="0.78" />
-            <Polygon points="308,6 334,42 314,34 290,46" fill="#776353" fillOpacity="0.76" />
-            <Polygon points="308,6 290,46 278,39" fill="#524135" fillOpacity="0.82" />
-
-            {/* Mid & foreground layered cut-paper foothills with fine rim highlight */}
-            <Path d="M 186 120 L 260 52 L 336 120 Z" fill="#1A120D" fillOpacity="0.32" transform="translate(0, -3)" />
-            <Path d="M 186 120 L 260 52 L 336 120 Z" fill="#47382D" stroke="#6E5B4C" strokeOpacity={0.6} strokeWidth="1" />
-            <Polygon points="260,52 276,72 262,66 248,74" fill="#715E4F" fillOpacity="0.68" />
-
-            <Path d="M 270 120 L 344 46 L 402 120 Z" fill="#160F0B" fillOpacity="0.36" transform="translate(0, -3)" />
-            <Path d="M 270 120 L 344 46 L 402 120 Z" fill="#31261F" stroke="#5E4D40" strokeOpacity={0.55} strokeWidth="1" />
-
-            {/* Crisp subtle golden & cream cut-paper stars */}
-            <G fill={PAPER.goldLight} fillOpacity="0.86">
-              <Polygon points="54,26 55.6,30 59.6,31.6 55.6,33.2 54,37.2 52.4,33.2 48.4,31.6 52.4,30" fillOpacity="0.45" />
-              <Polygon points="218,16 220.4,22.4 226.8,24.8 220.4,27.2 218,33.6 215.6,27.2 209.2,24.8 215.6,22.4" />
-              <Polygon points="231,32 232.4,35.2 235.6,36.6 232.4,38 231,41.2 229.6,38 226.4,36.6 229.6,35.2" />
-              <Polygon points="332,20 333.8,24.6 338.4,26.4 333.8,28.2 332,32.8 330.2,28.2 325.6,26.4 330.2,24.6" fillOpacity="0.52" />
-              <Polygon points="66,68 67.6,71.8 71.4,73.4 67.6,75 66,78.8 64.4,75 60.6,73.4 64.4,71.8" />
-            </G>
-          </Svg>
+      {/* Layered NB3 cut-paper mountain peaks & softly twinkling golden stars behind top header */}
+      <View pointerEvents="none" style={st.mountainArtWrap}>
+        <View style={st.mountainInnerConstrain}>
+          <Animated.View style={[st.starsLayerWrap, starTwinkleStyle]}>
+            <Image
+              source={NB3_SUMMIT_ASSETS.hubStars}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={st.fullImg}
+            />
+          </Animated.View>
+          <View style={st.mountainsLayerWrap}>
+            <Image
+              source={NB3_SUMMIT_ASSETS.hubMountains}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={st.fullImg}
+            />
+          </View>
         </View>
-      )}
+      </View>
 
       {/* Top Header on warm espresso-walnut journal */}
       <View style={st.topBar}>
@@ -399,33 +437,15 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
           </View>
         </SpireTactilePressable>
 
-        <View style={st.titleCluster}>
-          <PaperTitle
-            text="STARFALL SUMMIT"
-            size={titleFontSize}
-            color="#FFF7E2"
-            outlineColor="#B67C29"
-            extrudeColor="#482C12"
-            outlineWidth={3}
-            extrudeDepth={3.2}
-            align="left"
-            style={st.paperTitleWrap}
-          />
-          {HAS_SVG_MOUNTAIN && (
-            <>
-              <View pointerEvents="none" style={st.titleSparkTR}>
-                <Svg width={18} height={18} viewBox="0 0 18 18">
-                  <Polygon points="11,1 12.6,5.4 17,7 12.6,8.6 11,13 9.4,8.6 5,7 9.4,5.4" fill={PAPER.goldLight} />
-                  <Polygon points="3.5,11 4.4,13.4 6.8,14.3 4.4,15.2 3.5,17.6 2.6,15.2 0.2,14.3 2.6,13.4" fill={PAPER.gold} />
-                </Svg>
-              </View>
-              <View pointerEvents="none" style={st.titleSparkBL}>
-                <Svg width={14} height={14} viewBox="0 0 14 14">
-                  <Polygon points="7,1 8.3,4.7 12,6 8.3,7.3 7,11 5.7,7.3 2,6 5.7,4.7" fill={PAPER.goldLight} />
-                </Svg>
-              </View>
-            </>
-          )}
+        <View style={st.titleCluster} accessible accessibilityRole="header" accessibilityLabel="STARFALL SUMMIT">
+          <View style={[st.hubTitleWrap, isNarrow && st.hubTitleWrapNarrow]}>
+            <Image
+              source={NB3_SUMMIT_ASSETS.hubTitle}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={st.fullImg}
+            />
+          </View>
         </View>
 
         <View style={st.topRightRow}>
@@ -456,9 +476,13 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                   : 'Open Starfall Summit Leaderboard'
               }
             >
-              <PaperTextureLayer tone="cream" opacity={0.32} blendMode="multiply" borderRadius={8} />
-              <View pointerEvents="none" style={st.ranksStitch} />
-              <CraftIcon name="trophy" size={17} />
+              <NineSlicePlate
+                source={NB3_SUMMIT_ASSETS.ranksGold}
+                slice={NB3_SUMMIT_SLICES.ranksGold.slice}
+                edgeWidth={NB3_SUMMIT_SLICES.ranksGold.edgeWidth}
+                style={st.plateFill}
+              />
+              <CraftIcon name="trophy" size={16} />
               <Text style={st.ranksText} numberOfLines={1}>Ranks</Text>
             </SpireTactilePressable>
           ) : (
@@ -470,16 +494,58 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
         </View>
       </View>
 
-      {/* Physical Manila Folder Mode Switcher: Solo | Daily | Co-Op */}
+      {/* Physical NB3 Stitched Manila Folder Mode Switcher: Solo | Daily | Co-Op */}
       <View style={st.tabsShelfWrap} testID="spire-party-toggle">
-        <View style={st.tabsInnerConstrain}>
-          <ManilaTabs
-            tabs={modeTabs}
-            activeKey={activeModeKey}
-            onSelect={handleSelectMode}
-            variant="cream"
-            compact={isNarrow}
-          />
+        <View style={st.tabsInnerConstrain} accessibilityRole="tablist">
+          <View style={st.nb3TabsRow}>
+            {modeTabs.map(item => {
+              const isActive = item.key === activeModeKey;
+              const tabSlice = isActive ? NB3_SUMMIT_SLICES.tabActive : NB3_SUMMIT_SLICES.tabInactive;
+              return (
+                <Pressable
+                  key={item.key}
+                  testID={item.testID}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: isActive }}
+                  hitSlop={{ top: 6, bottom: 4, left: 2, right: 2 }}
+                  onPress={() => handleSelectMode(item.key)}
+                  style={({ pressed }) => [
+                    WEB_POINTER,
+                    WEB_TAP_CLEAN,
+                    st.nb3TabBtn,
+                    isNarrow && st.nb3TabBtnCompact,
+                    isActive ? st.nb3TabActive : st.nb3TabInactive,
+                    pressed && { opacity: 0.9 },
+                  ]}
+                >
+                  <NineSlicePlate
+                    source={isActive ? NB3_SUMMIT_ASSETS.tabActive : NB3_SUMMIT_ASSETS.tabInactive}
+                    slice={tabSlice.slice}
+                    edgeWidth={tabSlice.edgeWidth}
+                    style={st.plateFill}
+                  />
+                  <View style={st.nb3TabLabelRow}>
+                    <CraftIcon name={item.craftIcon} size={item.craftIconSize} />
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        st.nb3TabLabel,
+                        isNarrow && st.nb3TabLabelCompact,
+                        !isActive && st.nb3TabLabelInactive,
+                      ]}
+                    >
+                      {item.label}
+                    </Text>
+                    {item.badge ? (
+                      <View style={st.nb3TabBadge}>
+                        <Text style={st.nb3TabBadgeText}>{item.badge}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
         <View style={st.tabShelfRule} />
       </View>
@@ -828,46 +894,58 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
           <PaperTextureLayer tone="walnut" opacity={0.72} />
           <View style={st.footerConstrain}>
             {tab === 'daily' ? (
-              <StitchedButton
+              <SpireTactilePressable
                 testID="spire-start-daily"
-                variant="gold"
-                size="lg"
-                notched
-                fullWidth
-                label={dailyClearedToday ? "Replay Today's Daily Climb" : 'Begin Daily Climb'}
-                craftIcon="sparkles"
                 onPress={startDailyClimb}
-              />
+                accessibilityRole="button"
+                accessibilityLabel={dailyClearedToday ? "Replay Today's Daily Climb" : 'Begin Daily Climb'}
+                style={st.dailyHeroCtaBtn}
+              >
+                <NineSlicePlate
+                  source={NB3_SUMMIT_ASSETS.hubCtaGold}
+                  slice={NB3_SUMMIT_SLICES.hubCtaGold.slice}
+                  edgeWidth={NB3_SUMMIT_SLICES.hubCtaGold.edgeWidth}
+                  style={st.plateFill}
+                />
+                <View style={st.beginClimbContent}>
+                  <CraftIcon name="sparkles" size={18} />
+                  <Text style={st.dailyCtaText} numberOfLines={1}>
+                    {dailyClearedToday ? "Replay Today's Daily Climb" : 'Begin Daily Climb'}
+                  </Text>
+                </View>
+              </SpireTactilePressable>
             ) : (
               <View style={[st.footerStandardRow, isNarrow && st.footerStandardCol]}>
                 {ascStepperBlock}
-                <View style={[st.beginClimbBevelWrap, !isNarrow && st.beginClimbBtnFlex]}>
-                  <StitchedButton
-                    testID="spire-start-climb"
-                    variant="gold"
-                    size="sm"
-                    fullWidth
-                    accessibilityLabel={
-                      activeRun && activeRun.phase !== 'defeat' && activeRun.phase !== 'victory'
+                <SpireTactilePressable
+                  testID="spire-start-climb"
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    activeRun && activeRun.phase !== 'defeat' && activeRun.phase !== 'victory'
+                      ? 'Start Fresh Climb'
+                      : 'Begin Summit Climb'
+                  }
+                  onPress={() => {
+                    sfx('confirm');
+                    onStartNew(fighter, ascension, seed);
+                  }}
+                  style={[st.beginClimbBtn, !isNarrow && st.beginClimbBtnFlex]}
+                >
+                  <NineSlicePlate
+                    source={NB3_SUMMIT_ASSETS.hubCtaGold}
+                    slice={NB3_SUMMIT_SLICES.hubCtaGold.slice}
+                    edgeWidth={NB3_SUMMIT_SLICES.hubCtaGold.edgeWidth}
+                    style={st.plateFill}
+                  />
+                  <View style={st.beginClimbContent}>
+                    <CraftIcon name="flame" size={16} />
+                    <Text style={st.beginClimbText} numberOfLines={1}>
+                      {activeRun && activeRun.phase !== 'defeat' && activeRun.phase !== 'victory'
                         ? 'Start Fresh Climb'
-                        : 'Begin Summit Climb'
-                    }
-                    onPress={() => {
-                      sfx('confirm');
-                      onStartNew(fighter, ascension, seed);
-                    }}
-                    style={st.beginClimbBtn}
-                  >
-                    <View style={st.beginClimbContent}>
-                      <CraftIcon name="flame" size={16} />
-                      <Text style={st.beginClimbText} numberOfLines={1}>
-                        {activeRun && activeRun.phase !== 'defeat' && activeRun.phase !== 'victory'
-                          ? 'Start Fresh Climb'
-                          : 'Begin Summit Climb'}
-                      </Text>
-                    </View>
-                  </StitchedButton>
-                </View>
+                        : 'Begin Summit Climb'}
+                    </Text>
+                  </View>
+                </SpireTactilePressable>
               </View>
             )}
           </View>
@@ -890,34 +968,55 @@ const st = StyleSheet.create({
     backgroundColor: PAPER.walnut,
     position: 'relative',
   },
-  outerStitchBorder: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    bottom: 6,
-    left: 6,
-    borderRadius: 14,
-    borderWidth: 1.25,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(235, 214, 180, 0.4)',
-    zIndex: 1,
+  hubBgPlate: {
+    zIndex: 0,
+  },
+  plateFill: {
+    zIndex: 0,
+  },
+  fullImg: {
+    width: '100%',
+    height: '100%',
   },
   mountainArtWrap: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 120,
+    height: 118,
     overflow: 'hidden',
     zIndex: 1,
+  },
+  mountainInnerConstrain: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    position: 'relative',
+  },
+  mountainsLayerWrap: {
+    position: 'absolute',
+    right: 6,
+    bottom: 11,
+    width: 192,
+    aspectRatio: NB3_SUMMIT_METRICS.hubMountainsAspect,
+    zIndex: 1,
+  },
+  starsLayerWrap: {
+    position: 'absolute',
+    top: 10,
+    left: 28,
+    width: 210,
+    aspectRatio: NB3_SUMMIT_METRICS.hubStarsAspect,
+    zIndex: 2,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     paddingHorizontal: 12,
     paddingTop: 10,
-    paddingBottom: 8,
+    paddingBottom: 6,
     maxWidth: 560,
     width: '100%',
     alignSelf: 'center',
@@ -954,56 +1053,33 @@ const st = StyleSheet.create({
     minWidth: 0,
     position: 'relative',
     justifyContent: 'center',
+    alignItems: 'flex-start',
   },
-  paperTitleWrap: {
-    paddingHorizontal: 2,
-    paddingVertical: 1,
+  hubTitleWrap: {
+    width: '100%',
+    maxWidth: 216,
+    aspectRatio: NB3_SUMMIT_METRICS.hubTitleAspect,
+    maxHeight: 44,
   },
-  titleSparkTR: {
-    position: 'absolute',
-    top: -6,
-    right: -1,
-    zIndex: 5,
-  },
-  titleSparkBL: {
-    position: 'absolute',
-    bottom: -5,
-    left: 0,
-    zIndex: 5,
+  hubTitleWrapNarrow: {
+    maxWidth: 158,
+    maxHeight: 34,
   },
   topRightRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     flexShrink: 0,
   },
   ranksBtn: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    justifyContent: 'center',
+    gap: 4,
     minHeight: 36,
-    backgroundColor: PAPER.gold,
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
-    borderColor: PAPER.goldDark,
-    borderBottomColor: PAPER.goldEdge,
-    borderRadius: 10,
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    overflow: 'hidden',
-    ...PAPER_SHADOW.sm,
-  },
-  ranksStitch: {
-    position: 'absolute',
-    top: 2.5,
-    right: 2.5,
-    bottom: 2.5,
-    left: 2.5,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(116, 79, 14, 0.5)',
+    paddingHorizontal: 13,
+    paddingVertical: 6,
   },
   ranksText: {
     flexShrink: 1,
@@ -1011,7 +1087,8 @@ const st = StyleSheet.create({
     fontSize: 12,
     fontWeight: '900',
     color: PAPER.ink,
-    letterSpacing: 0.3,
+    letterSpacing: 0.25,
+    zIndex: 2,
   },
   trophyPill: {
     flexDirection: 'row',
@@ -1041,9 +1118,75 @@ const st = StyleSheet.create({
     maxWidth: 560,
     width: '100%',
     alignSelf: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 10,
     zIndex: 6,
     overflow: 'visible',
+  },
+  nb3TabsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  nb3TabBtn: {
+    flex: 1,
+    position: 'relative',
+    minHeight: 38,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nb3TabBtnCompact: {
+    minHeight: 34,
+    paddingHorizontal: 6,
+    paddingVertical: 5,
+  },
+  nb3TabActive: {
+    zIndex: 6,
+    marginBottom: -3,
+    paddingBottom: 10,
+  },
+  nb3TabInactive: {
+    zIndex: 1,
+    marginTop: 4,
+    minHeight: 34,
+  },
+  nb3TabLabelRow: {
+    position: 'relative',
+    zIndex: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    maxWidth: '100%',
+  },
+  nb3TabLabel: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: PAPER.ink,
+    letterSpacing: 0.15,
+  },
+  nb3TabLabelCompact: {
+    fontSize: 12,
+  },
+  nb3TabLabelInactive: {
+    color: '#4B3A2C',
+  },
+  nb3TabBadge: {
+    backgroundColor: PAPER.creamDeep,
+    borderColor: PAPER.kraftDark,
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 4,
+    paddingVertical: 0.5,
+  },
+  nb3TabBadgeText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: PAPER.ink,
   },
   tabShelfRule: {
     height: 3.5,
@@ -1052,7 +1195,7 @@ const st = StyleSheet.create({
     backgroundColor: PAPER.cream,
     borderBottomWidth: 1.5,
     borderBottomColor: 'rgba(38, 26, 17, 0.56)',
-    marginTop: -2,
+    marginTop: -1,
     zIndex: 4,
   },
   scrollHost: {
@@ -1136,18 +1279,22 @@ const st = StyleSheet.create({
     gap: 8,
   },
   ascBarCard: {
-    minHeight: 48,
+    position: 'relative',
+    minHeight: 50,
+    justifyContent: 'center',
   },
   ascBarCardFlex: {
-    flex: 1.0,
+    flex: 1.12,
     minWidth: 0,
   },
   ascBarInner: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
     paddingHorizontal: 4,
-    paddingVertical: 6,
+    paddingVertical: 7,
   },
   ascBarMid: {
     flex: 1,
@@ -1155,7 +1302,7 @@ const st = StyleSheet.create({
     alignItems: 'center',
   },
   stepBtn: {
-    width: 23,
+    width: 22,
     height: 28,
     borderRadius: 7,
     borderWidth: 1.25,
@@ -1192,35 +1339,51 @@ const st = StyleSheet.create({
     textAlign: 'center',
     fontVariant: ['tabular-nums'],
   },
-  beginClimbBevelWrap: {
-    borderRadius: 10,
-    borderBottomWidth: 3.5,
-    borderBottomColor: '#7A5110',
-    backgroundColor: '#8E6114',
-    ...PAPER_SHADOW.md,
+  dailyHeroCtaBtn: {
+    position: 'relative',
+    width: '100%',
+    minHeight: 52,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  dailyCtaText: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 14,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    color: PAPER.ink,
   },
   beginClimbBtn: {
+    position: 'relative',
     justifyContent: 'center',
-    minHeight: 44,
+    alignItems: 'center',
+    minHeight: 50,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
   beginClimbBtnFlex: {
-    flex: 1.09,
+    flex: 1.0,
     alignSelf: 'stretch',
   },
   beginClimbContent: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 6,
+    gap: 5,
     maxWidth: '100%',
   },
   beginClimbText: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 11.2,
+    fontSize: 11.5,
     fontWeight: '900',
-    letterSpacing: 0.12,
+    letterSpacing: 0.16,
     textTransform: 'uppercase',
     color: PAPER.ink,
   },

@@ -4,7 +4,7 @@
  * Reuses `WeaponExplainer.tsx` and shared `WeaponOfferRow` / `SkillNodeRow`.
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -21,11 +21,12 @@ import {
   PaperRibbon,
   PaperSticker,
   PaperSurface,
-  PaperTextureLayer,
   StitchedButton,
   TornBanner,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
@@ -155,8 +156,11 @@ const SpireCampfire: React.FC<Props> = ({
 
   return (
     <View style={st.root} testID="spire-campfire">
-      <PaperTextureLayer tone="walnut" opacity={0.78} />
-      <View pointerEvents="none" style={st.tableStitch} />
+      <NineSlicePlate
+        source={NB3_SUMMIT_ASSETS.hubBg}
+        slice={NB3_SUMMIT_SLICES.hubBg.slice}
+        edgeWidth={NB3_SUMMIT_SLICES.hubBg.edgeWidth}
+      />
       <ScrollView ref={campfireScrollRef} contentContainerStyle={st.body}>
         <SpireStaggerItem index={0} count={1} distance={14} hero>
           <View style={st.heroTapeHost}>
@@ -198,7 +202,14 @@ const SpireCampfire: React.FC<Props> = ({
                     </Svg>
                   </Animated.View>
                   <Animated.View style={fireAnim}>
-                    <Icon name="lorc/campfire" size={38} color="#F97316" />
+                    <View style={{ width: 44, height: 44 }}>
+                      <Image
+                        source={NB3_SUMMIT_ASSETS.iconCampfire}
+                        resizeMode="contain"
+                        accessibilityIgnoresInvertColors
+                        style={{ width: '100%', height: '100%' }}
+                      />
+                    </View>
                   </Animated.View>
                 </View>
                 {coopCampfire && (

@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Linking,
   ScrollView,
   StyleSheet,
@@ -26,6 +27,7 @@ import {
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Path, Svg } from 'react-native-svg';
 import type { CharacterName, Weapon } from '@/types';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
@@ -36,10 +38,10 @@ import {
   CraftIcon,
   PaperSurface,
   PaperTextureLayer,
-  ScallopedHeader,
-  WashiTape,
   type CraftIconName,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -164,7 +166,10 @@ const LeaderboardModal: React.FC<Props> = ({
     320,
     Math.min(688, Math.floor((winH - insets.top - insets.bottom - 20) * 0.88) - 18),
   );
-  const headerTitleMaxW = Math.max(106, Math.min(220, winW - 216));
+  const isNarrow = winW < 360;
+  const headerTitleMaxW = isNarrow
+    ? Math.max(122, winW - 172)
+    : Math.max(116, Math.min(220, winW - 210));
   const todayUtc = useMemo(() => getTodayUtcDate(), []);
   const defaultScope = initialScope || adventureLeaderboardScope('1-1');
 
@@ -530,56 +535,95 @@ const LeaderboardModal: React.FC<Props> = ({
           >
             <PaperTextureLayer tone="cream" opacity={0.55} />
 
-            {/* Scalloped Sunlit-Gold Construction-Paper Header (#F6CA32 + unclipped scallop shadow, flush to slim kraft rim) */}
-            <ScallopedHeader
-              tone="gold"
-              title=""
-              closeTestID="leaderboard-close"
-              style={st.flushHeader}
-              onClose={() => {
-                sfx('click');
-                onClose();
-              }}
-              leftSlot={
+            {/* Nano Banana 3 Scalloped Sunlit-Gold Construction-Paper Header Banner */}
+            <View style={st.nb3HeaderWrap}>
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.lbHeaderGold}
+                slice={NB3_HUB_SLICES.lbHeaderGold.slice}
+                edgeWidth={NB3_HUB_SLICES.lbHeaderGold.edgeWidth}
+                style={st.nb3HeaderPlate}
+              />
+              <View style={[st.nb3HeaderContent, isNarrow && st.nb3HeaderContentNarrow]}>
                 <View style={[st.headerLeftGroup, { maxWidth: headerTitleMaxW }]}>
-                  <CraftIcon name="trophy" size={32} sticker stickerBorderPx={2.0} />
+                  <View style={[st.headerTrophyBox, isNarrow && st.headerTrophyBoxNarrow]}>
+                    <Image
+                      source={NB3_HUB_ASSETS.lbTrophy}
+                      resizeMode="contain"
+                      accessibilityIgnoresInvertColors
+                      style={st.fullImg}
+                    />
+                  </View>
                   <View style={st.headerTitleCol}>
-                    <Text style={st.eyebrow} numberOfLines={1}>
+                    <Text style={[st.eyebrow, isNarrow && st.eyebrowNarrow]} numberOfLines={1}>
                       {scopeLocked ? lockedScopeMeta.eyebrow : 'ALL MODES & LEVELS'}
                     </Text>
-                    <Text style={st.title} numberOfLines={1} testID="leaderboard-modal-title">
+                    <Text style={[st.title, isNarrow && st.titleNarrow]} numberOfLines={1} testID="leaderboard-modal-title">
                       {scopeLocked ? lockedScopeMeta.title : 'Leaderboards'}
                     </Text>
                   </View>
                 </View>
-              }
-              rightSlot={
-                <TouchableOpacity
-                  testID="leaderboard-friends-btn"
-                  onPress={() => {
-                    sfx('click');
-                    setFriendsDrawerOpen(o => !o);
-                  }}
-                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                  style={[st.headerPill, PAPER_SHADOW.sm, friendsDrawerOpen && st.headerPillActive]}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Friends list (${friendCount})`}
-                >
-                  <View pointerEvents="none" style={st.pillTexClip}>
-                    <PaperTextureLayer tone="cream" opacity={friendsDrawerOpen ? 0.16 : 0.32} blendMode="multiply" />
-                  </View>
-                  <View
-                    pointerEvents="none"
-                    style={[st.pillStitch, friendsDrawerOpen && st.pillStitchLight]}
-                  />
-                  <CraftIcon name="people" size={14} />
-                  <Text style={[st.headerPillText, friendsDrawerOpen && st.headerPillTextActive]}>
-                    Friends ({friendCount})
-                  </Text>
-                </TouchableOpacity>
-              }
-            />
+
+                <View style={[st.nb3HeaderRight, isNarrow && st.nb3HeaderRightNarrow]}>
+                  <TouchableOpacity
+                    testID="leaderboard-friends-btn"
+                    onPress={() => {
+                      sfx('click');
+                      setFriendsDrawerOpen(o => !o);
+                    }}
+                    hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                    style={[st.headerPill, isNarrow && st.headerPillNarrow, PAPER_SHADOW.sm, friendsDrawerOpen && st.headerPillActive]}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Friends list (${friendCount})`}
+                  >
+                    {friendsDrawerOpen ? (
+                      <NineSlicePlate
+                        source={NB3_HUB_ASSETS.pillTeal}
+                        slice={NB3_HUB_SLICES.pillTeal.slice}
+                        edgeWidth={NB3_HUB_SLICES.pillTeal.edgeWidth}
+                      />
+                    ) : (
+                      <>
+                        <View pointerEvents="none" style={st.pillTexClip}>
+                          <PaperTextureLayer tone="cream" opacity={0.32} blendMode="multiply" />
+                        </View>
+                        <View pointerEvents="none" style={st.pillStitch} />
+                      </>
+                    )}
+                    {!isNarrow && <CraftIcon name="people" size={14} />}
+                    <Text style={[st.headerPillText, isNarrow && st.headerPillTextNarrow, friendsDrawerOpen && st.headerPillTextActive]}>
+                      Friends ({friendCount})
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    testID="leaderboard-close"
+                    onPress={() => {
+                      sfx('click');
+                      onClose();
+                    }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    style={[st.headerCloseBtn, PAPER_SHADOW.sm]}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close leaderboards"
+                  >
+                    <View pointerEvents="none" style={st.pillTexClip}>
+                      <PaperTextureLayer tone="cream" opacity={0.36} blendMode="multiply" />
+                    </View>
+                    <View pointerEvents="none" style={st.headerCloseStitch} />
+                    <Svg width={13} height={13} viewBox="0 0 16 16">
+                      <Path
+                        d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5"
+                        stroke={PAPER.ink}
+                        strokeWidth={2.5}
+                        strokeLinecap="round"
+                      />
+                    </Svg>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
 
           <Animated.View style={[{ flex: 1, minHeight: 0 }, contentStyle]}>
             {/* Torn-Edge Cream Player Identity Strip + Translucent Kraft Masking Tape Friend Code */}
@@ -621,10 +665,11 @@ const LeaderboardModal: React.FC<Props> = ({
                       </Text>
                     </View>
                     <View style={st.setNameChip}>
-                      <View pointerEvents="none" style={st.pillTexClip}>
-                        <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" />
-                      </View>
-                      <View pointerEvents="none" style={st.pillStitch} />
+                      <NineSlicePlate
+                        source={NB3_HUB_ASSETS.pillGold}
+                        slice={NB3_HUB_SLICES.pillGold.slice}
+                        edgeWidth={NB3_HUB_SLICES.pillGold.edgeWidth}
+                      />
                       <CraftIcon name="pencil" size={13} />
                       <Text style={st.setNameChipText}>Set Name</Text>
                     </View>
@@ -664,36 +709,35 @@ const LeaderboardModal: React.FC<Props> = ({
                       {selfNameSafe}
                     </Text>
                     <View style={st.editPill}>
-                      <View pointerEvents="none" style={st.pillTexClip}>
-                        <PaperTextureLayer tone="cream" opacity={0.18} blendMode="multiply" />
-                      </View>
-                      <View pointerEvents="none" style={st.pillStitchLight} />
+                      <NineSlicePlate
+                        source={NB3_HUB_ASSETS.pillTeal}
+                        slice={NB3_HUB_SLICES.pillTeal.slice}
+                        edgeWidth={NB3_HUB_SLICES.pillTeal.edgeWidth}
+                      />
                       <CraftIcon name="pencil" size={12} />
                       <Text style={st.editHint}>Edit</Text>
                     </View>
                   </TouchableOpacity>
 
                   {profile && (
-                    <View style={st.tapedCodeWrap}>
-                      <WashiTape variant="cream" angle={-40} width={24} height={9.5} opacity={0.82} style={st.codeTapeLeft} />
-                      <TouchableOpacity
-                        testID="social-invite-top"
-                        onPress={handleInviteFriend}
-                        style={[st.codeChip, PAPER_SHADOW.sm]}
-                        activeOpacity={0.85}
-                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Share friend code ${formatFriendCodeDisplay(profile.friendCode)}`}
-                      >
-                        <View pointerEvents="none" style={st.codeChipTexClip}>
-                          <PaperTextureLayer tone="kraft" opacity={0.56} />
-                        </View>
-                        <Text style={st.codeChipPrefix}>CODE</Text>
-                        <Text style={st.codeChipLabel}>{formatFriendCodeDisplay(profile.friendCode)}</Text>
-                        <CraftIcon name="copy" size={13} />
-                      </TouchableOpacity>
-                      <WashiTape variant="cream" angle={40} width={24} height={9.5} opacity={0.82} style={st.codeTapeRight} />
-                    </View>
+                    <TouchableOpacity
+                      testID="social-invite-top"
+                      onPress={handleInviteFriend}
+                      style={st.tapedCodeBtn}
+                      activeOpacity={0.85}
+                      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Share friend code ${formatFriendCodeDisplay(profile.friendCode)}`}
+                    >
+                      <NineSlicePlate
+                        source={NB3_HUB_ASSETS.lbCodeTape}
+                        slice={NB3_HUB_SLICES.lbCodeTape.slice}
+                        edgeWidth={NB3_HUB_SLICES.lbCodeTape.edgeWidth}
+                      />
+                      <Text style={st.codeChipPrefix}>CODE</Text>
+                      <Text style={st.codeChipLabel}>{formatFriendCodeDisplay(profile.friendCode)}</Text>
+                      <CraftIcon name="copy" size={13} />
+                    </TouchableOpacity>
                   )}
                 </View>
               </PaperSurface>
@@ -839,15 +883,10 @@ const LeaderboardModal: React.FC<Props> = ({
                     style={[st.scopeBtn, scopeMode === 'adventure' && st.scopeBtnOn]}
                     hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   >
-                    <View pointerEvents="none" style={st.scopeTexClip}>
-                      <PaperTextureLayer
-                        tone={scopeMode === 'adventure' ? 'walnut' : 'cream'}
-                        opacity={scopeMode === 'adventure' ? 0.36 : 0.42}
-                      />
-                    </View>
-                    <View
-                      pointerEvents="none"
-                      style={[st.scopeStitch, scopeMode === 'adventure' && st.scopeStitchOn]}
+                    <NineSlicePlate
+                      source={scopeMode === 'adventure' ? NB3_HUB_ASSETS.tabDark : NB3_HUB_ASSETS.cardCream}
+                      slice={scopeMode === 'adventure' ? NB3_HUB_SLICES.tabDark.slice : NB3_HUB_SLICES.cardCream.slice}
+                      edgeWidth={scopeMode === 'adventure' ? NB3_HUB_SLICES.tabDark.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
                     />
                     <Text style={[st.scopeText, scopeMode === 'adventure' && st.scopeTextOn]} numberOfLines={1}>
                       Adventure
@@ -862,15 +901,10 @@ const LeaderboardModal: React.FC<Props> = ({
                     style={[st.scopeBtn, scopeMode === 'daily_summit' && st.scopeBtnOn]}
                     hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   >
-                    <View pointerEvents="none" style={st.scopeTexClip}>
-                      <PaperTextureLayer
-                        tone={scopeMode === 'daily_summit' ? 'walnut' : 'cream'}
-                        opacity={scopeMode === 'daily_summit' ? 0.36 : 0.42}
-                      />
-                    </View>
-                    <View
-                      pointerEvents="none"
-                      style={[st.scopeStitch, scopeMode === 'daily_summit' && st.scopeStitchOn]}
+                    <NineSlicePlate
+                      source={scopeMode === 'daily_summit' ? NB3_HUB_ASSETS.tabDark : NB3_HUB_ASSETS.cardCream}
+                      slice={scopeMode === 'daily_summit' ? NB3_HUB_SLICES.tabDark.slice : NB3_HUB_SLICES.cardCream.slice}
+                      edgeWidth={scopeMode === 'daily_summit' ? NB3_HUB_SLICES.tabDark.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
                     />
                     <Text style={[st.scopeText, scopeMode === 'daily_summit' && st.scopeTextOn]} numberOfLines={1}>
                       Daily Summit
@@ -885,15 +919,10 @@ const LeaderboardModal: React.FC<Props> = ({
                     style={[st.scopeBtn, scopeMode === 'summit' && st.scopeBtnOn]}
                     hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
                   >
-                    <View pointerEvents="none" style={st.scopeTexClip}>
-                      <PaperTextureLayer
-                        tone={scopeMode === 'summit' ? 'walnut' : 'cream'}
-                        opacity={scopeMode === 'summit' ? 0.36 : 0.42}
-                      />
-                    </View>
-                    <View
-                      pointerEvents="none"
-                      style={[st.scopeStitch, scopeMode === 'summit' && st.scopeStitchOn]}
+                    <NineSlicePlate
+                      source={scopeMode === 'summit' ? NB3_HUB_ASSETS.tabDark : NB3_HUB_ASSETS.cardCream}
+                      slice={scopeMode === 'summit' ? NB3_HUB_SLICES.tabDark.slice : NB3_HUB_SLICES.cardCream.slice}
+                      edgeWidth={scopeMode === 'summit' ? NB3_HUB_SLICES.tabDark.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
                     />
                     <Text style={[st.scopeText, scopeMode === 'summit' && st.scopeTextOn]} numberOfLines={1}>
                       Starfall Summit
@@ -954,31 +983,38 @@ const LeaderboardModal: React.FC<Props> = ({
                 {(['friends', 'global'] as const).map(tab => {
                   const isActive = view === tab;
                   return (
-                    <TouchableOpacity
-                      key={tab}
-                      testID={`audience-tab-${tab}`}
-                      onPress={() => {
-                        sfx('click');
-                        setView(tab);
-                      }}
-                      style={[st.segBtn, isActive && st.segBtnOn]}
-                      hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: isActive }}
-                    >
-                      <PaperTextureLayer
-                        tone="cream"
-                        opacity={isActive ? 0.16 : 0.28}
-                        blendMode="multiply"
-                      />
-                      <View
-                        pointerEvents="none"
-                        style={[st.segStitch, isActive && st.segStitchOn]}
-                      />
-                      <Text style={[st.segText, isActive && st.segTextOn]}>
-                        {tab === 'friends' ? `Friends${friendCount > 0 ? ` (${friendCount})` : ''}` : 'Global'}
-                      </Text>
-                    </TouchableOpacity>
+                      <TouchableOpacity
+                        key={tab}
+                        testID={`audience-tab-${tab}`}
+                        onPress={() => {
+                          sfx('click');
+                          setView(tab);
+                        }}
+                        style={[st.segBtn, isActive && st.segBtnOn]}
+                        hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: isActive }}
+                      >
+                        {isActive ? (
+                          <NineSlicePlate
+                            source={NB3_HUB_ASSETS.pillTeal}
+                            slice={NB3_HUB_SLICES.pillTeal.slice}
+                            edgeWidth={NB3_HUB_SLICES.pillTeal.edgeWidth}
+                          />
+                        ) : (
+                          <>
+                            <PaperTextureLayer
+                              tone="cream"
+                              opacity={0.28}
+                              blendMode="multiply"
+                            />
+                            <View pointerEvents="none" style={st.segStitch} />
+                          </>
+                        )}
+                        <Text style={[st.segText, isActive && st.segTextOn]}>
+                          {tab === 'friends' ? `Friends${friendCount > 0 ? ` (${friendCount})` : ''}` : 'Global'}
+                        </Text>
+                      </TouchableOpacity>
                   );
                 })}
               </View>
@@ -999,12 +1035,10 @@ const LeaderboardModal: React.FC<Props> = ({
                       accessibilityRole="button"
                       accessibilityState={{ selected: isActive }}
                     >
-                      <View pointerEvents="none" style={st.rectTexClip}>
-                        <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" />
-                      </View>
-                      <View
-                        pointerEvents="none"
-                        style={[st.metricStitch, isActive && st.metricStitchOn]}
+                      <NineSlicePlate
+                        source={isActive ? NB3_HUB_ASSETS.pillGold : NB3_HUB_ASSETS.cardCream}
+                        slice={isActive ? NB3_HUB_SLICES.pillGold.slice : NB3_HUB_SLICES.cardCream.slice}
+                        edgeWidth={isActive ? NB3_HUB_SLICES.pillGold.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
                       />
                       <Text style={[st.metricText, isActive && st.metricTextOn]}>
                         {SOCIAL_METRIC_LABELS[m].short}
@@ -1115,29 +1149,41 @@ const LeaderboardModal: React.FC<Props> = ({
                       testID={`leaderboard-row-${entry.rank}`}
                       style={[
                         st.entryCard,
-                        PAPER_SHADOW.sm,
                         entry.rank === 1 && st.entryCardFirst,
                         entry.isSelf && st.entryCardSelf,
                       ]}
                     >
-                      <View pointerEvents="none" style={st.entryCardTexClip}>
-                        <PaperTextureLayer tone="cream" opacity={0.44} blendMode="multiply" />
-                      </View>
-                      <View pointerEvents="none" style={st.entryCardStitch} />
+                      <NineSlicePlate
+                        source={entry.isSelf ? NB3_HUB_ASSETS.cardEquipped : NB3_HUB_ASSETS.cardCream}
+                        slice={entry.isSelf ? NB3_HUB_SLICES.cardEquipped.slice : NB3_HUB_SLICES.cardCream.slice}
+                        edgeWidth={entry.isSelf ? NB3_HUB_SLICES.cardEquipped.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
+                      />
                       <View style={st.entryTop}>
-                        {/* Stitched Gold/Silver/Bronze Podium Rank Medallion (#1 with crown + floating star!) */}
-                        <View style={[st.rankBadge, podiumStyle]}>
-                          <View pointerEvents="none" style={st.rankBadgeStitch} />
-                          {entry.rank === 1 && (
-                            <>
-                              <View pointerEvents="none" style={st.rankFloatingStar}>
-                                <CraftIcon name="star" size={12} />
-                              </View>
-                              <CraftIcon name="crown" size={12} />
-                            </>
-                          )}
-                          <Text style={st.rankText}>#{entry.rank}</Text>
-                        </View>
+                        {/* Nano Banana 3 Gold/Silver/Bronze Craft Podium Rank Plaques */}
+                        {entry.rank <= 3 ? (
+                          <View style={[st.nb3MedalWrap, entry.rank === 1 && st.nb3MedalWrapFirst]}>
+                            <Image
+                              source={
+                                entry.rank === 1
+                                  ? NB3_HUB_ASSETS.lbMedal1
+                                  : entry.rank === 2
+                                    ? NB3_HUB_ASSETS.lbMedal2
+                                    : NB3_HUB_ASSETS.lbMedal3
+                              }
+                              resizeMode="contain"
+                              accessibilityIgnoresInvertColors
+                              style={st.fullImg}
+                            />
+                            <Text style={[st.rankText, st.nb3MedalText, entry.rank === 1 && st.nb3MedalTextFirst]}>
+                              #{entry.rank}
+                            </Text>
+                          </View>
+                        ) : (
+                          <View style={[st.rankBadge, podiumStyle]}>
+                            <View pointerEvents="none" style={st.rankBadgeStitch} />
+                            <Text style={st.rankText}>#{entry.rank}</Text>
+                          </View>
+                        )}
 
                         {/* Frozen Run Appearance Die-Cut Sticker Avatar (never leaks viewer cosmetics!) */}
                         <FighterAvatar
@@ -1251,6 +1297,7 @@ const LeaderboardModal: React.FC<Props> = ({
                             onPress={() => handleWatchEntry(entry)}
                             style={[
                               st.rowBtn,
+                              isNarrow && st.rowBtnNarrow,
                               st.rowBtnWatch,
                               entry.hasRecording && st.rowBtnTeal,
                               (!entry.hasRecording || loadingReplayId === entry.replayId) && st.rowBtnDisabled,
@@ -1260,21 +1307,16 @@ const LeaderboardModal: React.FC<Props> = ({
                             accessibilityRole="button"
                             accessibilityLabel={`Watch ${safeName}'s replay and highlight clip`}
                           >
-                            <View pointerEvents="none" style={st.rowBtnTexClip}>
-                              <PaperTextureLayer
-                                tone="cream"
-                                opacity={entry.hasRecording ? 0.16 : 0.3}
-                                blendMode="multiply"
-                              />
-                            </View>
-                            <View
-                              pointerEvents="none"
-                              style={[st.rowBtnStitch, entry.hasRecording && st.rowBtnStitchLight]}
+                            <NineSlicePlate
+                              source={entry.hasRecording ? NB3_HUB_ASSETS.pillTeal : NB3_HUB_ASSETS.cardCream}
+                              slice={entry.hasRecording ? NB3_HUB_SLICES.pillTeal.slice : NB3_HUB_SLICES.cardCream.slice}
+                              edgeWidth={entry.hasRecording ? NB3_HUB_SLICES.pillTeal.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
                             />
-                            <CraftIcon name="eye" size={13} />
+                            {!isNarrow && <CraftIcon name="eye" size={13} />}
                             <Text
                               style={[
                                 st.rowBtnText,
+                                isNarrow && st.rowBtnTextNarrow,
                                 entry.hasRecording && st.rowBtnTextLight,
                               ]}
                               numberOfLines={1}
@@ -1287,18 +1329,19 @@ const LeaderboardModal: React.FC<Props> = ({
                           <TouchableOpacity
                             testID={`leaderboard-copy-${entry.rank}`}
                             onPress={() => handleCopyBuild(entry)}
-                            style={[st.rowBtn, st.rowBtnCopy]}
+                            style={[st.rowBtn, isNarrow && st.rowBtnNarrow, st.rowBtnCopy]}
                             hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
                             activeOpacity={0.85}
                             accessibilityRole="button"
                             accessibilityLabel={`Copy ${safeName}'s build`}
                           >
-                            <View pointerEvents="none" style={st.rowBtnTexClip}>
-                              <PaperTextureLayer tone="cream" opacity={0.34} blendMode="multiply" />
-                            </View>
-                            <View pointerEvents="none" style={st.rowBtnStitch} />
-                            <CraftIcon name="copy" size={13} />
-                            <Text style={st.rowBtnText} numberOfLines={1}>Copy Build</Text>
+                            <NineSlicePlate
+                              source={NB3_HUB_ASSETS.cardCream}
+                              slice={NB3_HUB_SLICES.cardCream.slice}
+                              edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+                            />
+                            {!isNarrow && <CraftIcon name="copy" size={13} />}
+                            <Text style={[st.rowBtnText, isNarrow && st.rowBtnTextNarrow]} numberOfLines={1}>Copy Build</Text>
                           </TouchableOpacity>
                         )}
                         {onChallengeEntry && !entry.isSelf && (
@@ -1308,18 +1351,19 @@ const LeaderboardModal: React.FC<Props> = ({
                               sfx('confirm');
                               onChallengeEntry(entry);
                             }}
-                            style={[st.rowBtn, st.rowBtnChallenge, st.rowBtnGold]}
+                            style={[st.rowBtn, isNarrow && st.rowBtnNarrow, st.rowBtnChallenge, st.rowBtnGold]}
                             hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
                             activeOpacity={0.85}
                             accessibilityRole="button"
                             accessibilityLabel={`Challenge ${safeName}`}
                           >
-                            <View pointerEvents="none" style={st.rowBtnTexClip}>
-                              <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" />
-                            </View>
-                            <View pointerEvents="none" style={st.rowBtnStitch} />
-                            <CraftIcon name="swords" size={13} />
-                            <Text style={st.rowBtnText} numberOfLines={1}>Challenge</Text>
+                            <NineSlicePlate
+                              source={NB3_HUB_ASSETS.pillGold}
+                              slice={NB3_HUB_SLICES.pillGold.slice}
+                              edgeWidth={NB3_HUB_SLICES.pillGold.edgeWidth}
+                            />
+                            {!isNarrow && <CraftIcon name="swords" size={13} />}
+                            <Text style={[st.rowBtnText, isNarrow && st.rowBtnTextNarrow]} numberOfLines={1}>Challenge</Text>
                           </TouchableOpacity>
                         )}
                         {!entry.isSelf && (
@@ -1335,7 +1379,11 @@ const LeaderboardModal: React.FC<Props> = ({
                             accessibilityRole="button"
                             accessibilityLabel={`Hide or report ${safeName}`}
                           >
-                            <View pointerEvents="none" style={st.rowBtnStitch} />
+                            <NineSlicePlate
+                              source={NB3_HUB_ASSETS.cardCream}
+                              slice={NB3_HUB_SLICES.cardCream.slice}
+                              edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+                            />
                             <CraftIcon name="warning-tri" size={13} />
                           </TouchableOpacity>
                         )}
@@ -1346,7 +1394,7 @@ const LeaderboardModal: React.FC<Props> = ({
               )}
             </ScrollView>
 
-            {/* Sticky Espresso-Charcoal Riveted Self-Rank Footer Bar (#262422 + 4 Brass Rivets) */}
+            {/* Sticky Espresso-Charcoal NB3 4-Brass-Rivet Self-Rank Footer Bar */}
             {(() => {
               const visibleSelfRow = resolvedVisibleEntries.find(e => e.isSelf) ?? null;
               const footerSelfEntry = resolvedSelfEntry ?? visibleSelfRow;
@@ -1354,12 +1402,11 @@ const LeaderboardModal: React.FC<Props> = ({
               if (!footerSelfEntry && !profile) return null;
               return (
                 <View style={st.selfBar} testID="leaderboard-self-bar">
-                  <PaperTextureLayer tone="walnut" opacity={0.44} />
-                  <View pointerEvents="none" style={st.selfBarStitch} />
-                  <View pointerEvents="none" style={[st.brassRivet, st.rivetTL]} />
-                  <View pointerEvents="none" style={[st.brassRivet, st.rivetTR]} />
-                  <View pointerEvents="none" style={[st.brassRivet, st.rivetBL]} />
-                  <View pointerEvents="none" style={[st.brassRivet, st.rivetBR]} />
+                  <NineSlicePlate
+                    source={NB3_HUB_ASSETS.lbFooterRiveted}
+                    slice={NB3_HUB_SLICES.lbFooterRiveted.slice}
+                    edgeWidth={NB3_HUB_SLICES.lbFooterRiveted.edgeWidth}
+                  />
                   <FighterAvatar
                     character={(footerSelfEntry?.fighter ?? selfFighter) as CharacterName}
                     size={30}
@@ -1394,10 +1441,11 @@ const LeaderboardModal: React.FC<Props> = ({
                     accessibilityRole="button"
                     accessibilityLabel="Edit your username"
                   >
-                    <View pointerEvents="none" style={st.rowBtnTexClip}>
-                      <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" />
-                    </View>
-                    <View pointerEvents="none" style={st.rowBtnStitch} />
+                    <NineSlicePlate
+                      source={NB3_HUB_ASSETS.pillGold}
+                      slice={NB3_HUB_SLICES.pillGold.slice}
+                      edgeWidth={NB3_HUB_SLICES.pillGold.edgeWidth}
+                    />
                     <CraftIcon name="tag" size={13} />
                     <Text style={st.selfBarEditText}>Edit Name</Text>
                   </TouchableOpacity>
@@ -1588,9 +1636,77 @@ const st = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 0,
   },
-  flushHeader: {
-    marginHorizontal: -1,
-    marginTop: -1,
+  fullImg: {
+    width: '100%',
+    height: '100%',
+  },
+  nb3HeaderWrap: {
+    position: 'relative',
+    zIndex: 8,
+    marginHorizontal: -2,
+    marginTop: -2,
+    paddingBottom: 9,
+  },
+  nb3HeaderPlate: {
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  nb3HeaderContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  nb3HeaderContentNarrow: {
+    paddingHorizontal: 9,
+    gap: 4,
+  },
+  headerTrophyBox: {
+    width: 36,
+    height: 36,
+    flexShrink: 0,
+  },
+  headerTrophyBoxNarrow: {
+    width: 28,
+    height: 28,
+  },
+  nb3HeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+  },
+  nb3HeaderRightNarrow: {
+    gap: 4,
+  },
+  headerCloseBtn: {
+    position: 'relative',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  headerCloseStitch: {
+    position: 'absolute',
+    top: 2.5,
+    right: 2.5,
+    bottom: 2.5,
+    left: 2.5,
+    borderRadius: 13.5,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: PAPER.stitchDark,
   },
   pillTexClip: {
     ...StyleSheet.absoluteFillObject,
@@ -1619,11 +1735,18 @@ const st = StyleSheet.create({
     letterSpacing: 0.9,
     color: '#6E5015',
   },
+  eyebrowNarrow: {
+    fontSize: 9,
+    letterSpacing: 0.4,
+  },
   title: {
     fontFamily: DISPLAY_FONT,
     fontSize: 18,
     fontWeight: '900',
     color: PAPER.ink,
+  },
+  titleNarrow: {
+    fontSize: 15,
   },
   headerPill: {
     position: 'relative',
@@ -1639,15 +1762,23 @@ const st = StyleSheet.create({
     borderColor: PAPER.goldEdge,
     backgroundColor: PAPER.cream,
   },
+  headerPillNarrow: {
+    minHeight: 30,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
   headerPillActive: {
-    backgroundColor: PAPER.teal,
-    borderColor: PAPER.tealDark,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   headerPillText: {
     fontFamily: DISPLAY_FONT,
     fontSize: 11.5,
     fontWeight: '800',
     color: PAPER.ink,
+  },
+  headerPillTextNarrow: {
+    fontSize: 10.5,
   },
   headerPillTextActive: {
     color: COLORS.canvasWhite,
@@ -1676,7 +1807,7 @@ const st = StyleSheet.create({
   },
   identityStripWrap: {
     position: 'relative',
-    marginTop: -6,
+    marginTop: -9,
     zIndex: 4,
   },
   usernamePromptBar: {
@@ -1711,13 +1842,8 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.goldEdge,
-    backgroundColor: PAPER.gold,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
   },
   setNameChipText: {
     fontFamily: DISPLAY_FONT,
@@ -1754,14 +1880,8 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: PAPER.tealDark,
-    backgroundColor: PAPER.teal,
-    ...PAPER_SHADOW.sm,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
   },
   editHint: {
     fontFamily: DISPLAY_FONT,
@@ -1769,45 +1889,15 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: COLORS.canvasWhite,
   },
-  tapedCodeWrap: {
-    position: 'relative',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 5,
-    overflow: 'visible',
-  },
-  codeTapeLeft: {
-    position: 'absolute',
-    left: -7,
-    top: -2,
-    zIndex: 4,
-  },
-  codeTapeRight: {
-    position: 'absolute',
-    right: -7,
-    bottom: -2,
-    zIndex: 4,
-  },
-  codeChipTexClip: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  codeChip: {
+  tapedCodeBtn: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    minHeight: 27,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 4,
-    backgroundColor: '#DFC59C',
-    borderWidth: 1,
-    borderBottomWidth: 2,
-    borderColor: '#C2A378',
-    overflow: 'hidden',
+    minHeight: 32,
+    paddingHorizontal: 18,
+    paddingVertical: 5,
   },
   codeChipPrefix: {
     position: 'relative',
@@ -1991,51 +2081,16 @@ const st = StyleSheet.create({
   scopeBtn: {
     position: 'relative',
     flex: 1,
-    minHeight: 33,
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-    borderTopLeftRadius: 10,
-    borderTopRightRadius: 10,
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderWidth: 1.25,
-    borderBottomWidth: 0,
-    borderColor: '#C2AC8A',
-    backgroundColor: PAPER.cream,
+    minHeight: 34,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  scopeTexClip: {
-    ...StyleSheet.absoluteFillObject,
-    borderTopLeftRadius: 8.5,
-    borderTopRightRadius: 8.5,
-    overflow: 'hidden',
   },
   scopeBtnOn: {
-    backgroundColor: '#362E29',
-    borderColor: '#241E1A',
-    paddingVertical: 7,
+    paddingVertical: 8,
     marginBottom: -2,
     zIndex: 2,
-  },
-  scopeStitch: {
-    position: 'absolute',
-    top: 3,
-    left: 3,
-    right: 3,
-    bottom: 2,
-    borderTopLeftRadius: 7,
-    borderTopRightRadius: 7,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderBottomWidth: 0,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(138, 106, 68, 0.42)',
-  },
-  scopeStitchOn: {
-    borderColor: 'rgba(246, 202, 50, 0.58)',
   },
   scopeText: {
     fontFamily: DISPLAY_FONT,
@@ -2128,7 +2183,7 @@ const st = StyleSheet.create({
     overflow: 'hidden',
   },
   segBtnOn: {
-    backgroundColor: PAPER.teal,
+    backgroundColor: 'transparent',
   },
   segStitch: {
     position: 'absolute',
@@ -2160,36 +2215,13 @@ const st = StyleSheet.create({
   },
   metricPill: {
     position: 'relative',
-    minHeight: 32,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 9,
-    borderWidth: 1.25,
-    borderBottomWidth: 2.5,
-    borderColor: '#CEBB9D',
-    backgroundColor: PAPER.cream,
+    minHeight: 33,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     justifyContent: 'center',
-    overflow: 'hidden',
-    ...PAPER_SHADOW.sm,
   },
   metricPillOn: {
-    borderColor: PAPER.goldDark,
-    borderBottomColor: PAPER.goldEdge,
-    backgroundColor: PAPER.gold,
-  },
-  metricStitch: {
-    position: 'absolute',
-    top: 2.5,
-    right: 2.5,
-    bottom: 2.5,
-    left: 2.5,
-    borderRadius: 6,
-    borderWidth: 0.9,
-    borderStyle: 'dashed',
-    borderColor: '#B39776',
-  },
-  metricStitchOn: {
-    borderColor: '#9A6914',
+    backgroundColor: 'transparent',
   },
   metricText: {
     fontFamily: DISPLAY_FONT,
@@ -2326,44 +2358,40 @@ const st = StyleSheet.create({
   },
   entryCard: {
     position: 'relative',
-    backgroundColor: PAPER.cream,
-    borderRadius: 13,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#D2C0A4',
-    borderBottomColor: '#B19B79',
-    padding: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
     gap: 6,
   },
-  entryCardTexClip: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 11.5,
-    overflow: 'hidden',
-  },
-  entryCardStitch: {
-    position: 'absolute',
-    top: 3.5,
-    right: 3.5,
-    bottom: 3.5,
-    left: 3.5,
-    borderRadius: 9.5,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#B39776',
-  },
   entryCardFirst: {
-    backgroundColor: '#FFFDF5',
-    borderColor: PAPER.goldDark,
-    borderBottomColor: '#B88718',
+    paddingTop: 12,
   },
   entryCardSelf: {
-    backgroundColor: '#EAF7F4',
-    borderColor: PAPER.teal,
+    paddingTop: 11,
   },
   entryTop: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  nb3MedalWrap: {
+    position: 'relative',
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  nb3MedalWrapFirst: {
+    width: 40,
+    height: 40,
+  },
+  nb3MedalText: {
+    position: 'absolute',
+    textAlign: 'center',
+  },
+  nb3MedalTextFirst: {
+    top: 17,
+    fontSize: 11,
   },
   rankBadge: {
     position: 'relative',
@@ -2581,39 +2609,17 @@ const st = StyleSheet.create({
     position: 'relative',
     flex: 1,
     minWidth: 0,
-    minHeight: 29,
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 3.5,
-    borderRadius: 8,
-    borderWidth: 1.25,
-    borderBottomWidth: 2.5,
-    borderColor: '#C6B090',
-    backgroundColor: PAPER.cream,
-    overflow: 'hidden',
-    ...PAPER_SHADOW.sm,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
   },
-  rowBtnTexClip: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 6.5,
-    overflow: 'hidden',
-  },
-  rowBtnStitch: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    bottom: 2,
-    left: 2,
-    borderRadius: 5.5,
-    borderWidth: 0.9,
-    borderStyle: 'dashed',
-    borderColor: PAPER.stitchDark,
-  },
-  rowBtnStitchLight: {
-    borderColor: PAPER.stitchLight,
+  rowBtnNarrow: {
+    paddingHorizontal: 4,
+    gap: 2,
   },
   rowBtnWatch: {
     flex: 0.9,
@@ -2625,12 +2631,10 @@ const st = StyleSheet.create({
     flex: 1.12,
   },
   rowBtnTeal: {
-    backgroundColor: PAPER.teal,
-    borderColor: PAPER.tealDark,
+    backgroundColor: 'transparent',
   },
   rowBtnGold: {
-    backgroundColor: PAPER.gold,
-    borderColor: PAPER.goldEdge,
+    backgroundColor: 'transparent',
   },
   rowBtnDisabled: {
     opacity: 0.45,
@@ -2642,22 +2646,19 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: PAPER.ink,
   },
+  rowBtnTextNarrow: {
+    fontSize: 9.5,
+  },
   rowBtnTextLight: {
     color: COLORS.canvasWhite,
   },
   moderateBtn: {
     position: 'relative',
-    width: 29,
-    height: 29,
+    width: 32,
+    height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
-    borderWidth: 1.25,
-    borderBottomWidth: 2.5,
-    borderColor: '#C6B090',
-    backgroundColor: PAPER.cream,
     flexShrink: 0,
-    ...PAPER_SHADOW.sm,
   },
   blockedSection: {
     marginTop: 4,
@@ -2696,40 +2697,11 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: '#262422',
-    borderTopWidth: 2,
-    borderColor: '#191715',
-    borderBottomLeftRadius: 12,
-    borderBottomRightRadius: 12,
-    overflow: 'hidden',
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    marginHorizontal: -2,
+    marginBottom: -2,
   },
-  selfBarStitch: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    bottom: 4,
-    left: 4,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#9A8468',
-  },
-  brassRivet: {
-    position: 'absolute',
-    width: 6.5,
-    height: 6.5,
-    borderRadius: 3.25,
-    backgroundColor: '#F0C244',
-    borderWidth: 1.1,
-    borderColor: '#8A5F16',
-    zIndex: 4,
-  },
-  rivetTL: { top: 6, left: 6 },
-  rivetTR: { top: 6, right: 6 },
-  rivetBL: { bottom: 6, left: 6 },
-  rivetBR: { bottom: 6, right: 6 },
   selfBarEyebrow: {
     fontFamily: DISPLAY_FONT,
     fontSize: 11.5,
@@ -2750,14 +2722,8 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 6.5,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.goldEdge,
-    backgroundColor: PAPER.gold,
-    overflow: 'hidden',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
   selfBarEditText: {
     fontFamily: DISPLAY_FONT,

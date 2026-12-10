@@ -10,8 +10,8 @@
  *     helper), Filter/Sort (`Fuses First` default) + 1-tap `Auto-Equip for Foe`
  *     + 3 saved Loadout Presets, single focused `WeaponExplainer`, and Evolutions.
  */
-import React, { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Image, View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import Animated, { ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -19,19 +19,23 @@ import { SCREEN_INSTANT } from '@/components/ScreenTransition';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { band, sfx } from '@/audio';
 import { BTN_PRESS, EASE, MS, STAYS, exitMs } from '@/utils/motion';
-import { Circle, Defs, Line, LinearGradient, Path, Stop, Svg } from 'react-native-svg';
+import { Circle, Path, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
 import {
-  CorrugatedFrame,
   CraftIcon,
+  NB3_ASSETS,
   PaperRibbon,
   PaperSurface,
-  PaperTextureLayer,
   StitchedButton,
   TornBanner,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import {
+  NB3_BATTLE_UI_ASSETS,
+  NB3_BATTLE_UI_SLICES,
+} from '@/components/papercraft/nb3BattleUiAssets';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
@@ -200,33 +204,6 @@ function isSvgEl(comp: unknown): boolean {
 }
 
 const HAS_SVG_PATH = isSvgEl(Svg) && isSvgEl(Path);
-const HAS_SVG_LINE = isSvgEl(Svg) && isSvgEl(Line);
-const HAS_SVG_GRAD = isSvgEl(Defs) && isSvgEl(LinearGradient) && isSvgEl(Stop);
-
-/** Smooth 16-lobe golden sunburst scalloped paper seal path centered at (22, 22) in 44×44 space. */
-const SCALLOPED_SEAL_PATH = (() => {
-  const cx = 22;
-  const cy = 22;
-  const lobes = 16;
-  const rOuter = 20.6;
-  const rInner = 17.5;
-  const pts: string[] = [];
-  for (let i = 0; i < lobes; i++) {
-    const a0 = (i * 2 * Math.PI) / lobes;
-    const aMid = ((i + 0.5) * 2 * Math.PI) / lobes;
-    const a1 = ((i + 1) * 2 * Math.PI) / lobes;
-    const x0 = cx + rInner * Math.cos(a0);
-    const y0 = cy + rInner * Math.sin(a0);
-    const xCtrl = cx + rOuter * Math.cos(aMid);
-    const yCtrl = cy + rOuter * Math.sin(aMid);
-    const x1 = cx + rInner * Math.cos(a1);
-    const y1 = cy + rInner * Math.sin(a1);
-    if (i === 0) pts.push(`M ${x0.toFixed(2)} ${y0.toFixed(2)}`);
-    pts.push(`Q ${xCtrl.toFixed(2)} ${yCtrl.toFixed(2)} ${x1.toFixed(2)} ${y1.toFixed(2)}`);
-  }
-  pts.push('Z');
-  return pts.join(' ');
-})();
 
 const LevelPreview: React.FC<Props> = props => {
   const { level, onClose, exit = 'slide' } = props;
@@ -792,85 +769,23 @@ const SheetContent: React.FC<
         }
       >
         {useCompactScoresMedal ? (
-          <>
-            {HAS_SVG_PATH ? (
-              <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
-                <Svg width={isShortLandscape ? 34 : 42} height={isShortLandscape ? 34 : 42} viewBox="0 0 44 44">
-                  {/* Soft warm shadow underneath scalloped seal */}
-                  <Path d={SCALLOPED_SEAL_PATH} fill={PAPER.ink} fillOpacity={0.22} transform="translate(0, 1.8)" />
-                  {/* Sunlit Sunny Yellow scalloped paper rosette seal */}
-                  <Path
-                    d={SCALLOPED_SEAL_PATH}
-                    fill={PAPER.goldLight}
-                    stroke="#C78C14"
-                    strokeWidth={1.35}
-                    strokeLinejoin="round"
-                  />
-                  {/* Inner warm honey-gold disc */}
-                  {isSvgEl(Circle) && (
-                    <>
-                      <Circle cx={22} cy={22} r={14.5} fill={PAPER.gold} stroke="#D49B1A" strokeWidth={0.9} />
-                      <Circle
-                        cx={22}
-                        cy={22}
-                        r={12.4}
-                        fill="none"
-                        stroke="#9C6B10"
-                        strokeOpacity={0.55}
-                        strokeWidth={1}
-                        strokeDasharray="3 2.5"
-                      />
-                    </>
-                  )}
-                </Svg>
-              </View>
-            ) : (
-              <View pointerEvents="none" style={st.scoresMedalFallback}>
-                <View style={st.scoresMedalStitch} />
-              </View>
-            )}
-            <CraftIcon name="trophy" size={isShortLandscape ? 17 : 21} />
-          </>
+          <View pointerEvents="none" style={st.nb3MedalWrap}>
+            <Image
+              source={NB3_BATTLE_UI_ASSETS.briefingTrophyMedal}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={st.nb3FullImg}
+            />
+          </View>
         ) : (
-          <>
-            {HAS_SVG_PATH ? (
-              <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
-                <Svg width={44} height={52} viewBox="0 0 44 54">
-                  {/* Soft warm drop shadow behind the hanging pointed pennant */}
-                  <Path
-                    d="M 2 1 H 42 V 40 L 22 52 L 2 40 Z"
-                    fill={PAPER.ink}
-                    fillOpacity={0.22}
-                    transform="translate(0, 2.2)"
-                  />
-                  {/* Cream cardstock hanging pointed-bottom pennant flag */}
-                  <Path
-                    d="M 2 1 H 42 V 39.5 L 22 51 L 2 39.5 Z"
-                    fill={PAPER.cream}
-                    stroke="#C2AA86"
-                    strokeWidth={1.5}
-                    strokeLinejoin="round"
-                  />
-                  {/* Subtle darker top lip where pennant folds over top edge of header */}
-                  <Path d="M 3 3.5 H 41" stroke="#DFCFAF" strokeWidth={1.6} />
-                  {/* Inner dashed saddle-stitch tracing the pointed pennant shape */}
-                  <Path
-                    d="M 5.5 5 H 38.5 V 37.5 L 22 47.2 L 5.5 37.5 Z"
-                    fill="none"
-                    stroke={PAPER.stitchDark}
-                    strokeWidth={1.2}
-                    strokeDasharray="3.5 2.8"
-                    strokeLinejoin="round"
-                  />
-                </Svg>
-              </View>
-            ) : (
-              <View pointerEvents="none" style={st.scoresPennantFallback} />
-            )}
-            <View style={st.scoresPennantIconWrap}>
-              <CraftIcon name="trophy" size={26} />
-            </View>
-          </>
+          <View pointerEvents="none" style={st.nb3PennantWrap}>
+            <Image
+              source={NB3_BATTLE_UI_ASSETS.briefingTrophyPennant}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={st.nb3FullImg}
+            />
+          </View>
         )}
       </TouchableOpacity>
     ) : null;
@@ -884,16 +799,12 @@ const SheetContent: React.FC<
       accessibilityRole="button"
       accessibilityLabel="Close battle preview"
     >
-      <PaperTextureLayer tone="cream" opacity={0.4} blendMode="multiply" borderRadius={17} />
-      <View pointerEvents="none" style={st.closeStitch} />
-      {HAS_SVG_LINE ? (
-        <Svg width={13} height={13} viewBox="0 0 14 14">
-          <Line x1="2.5" y1="2.5" x2="11.5" y2="11.5" stroke={PAPER.ink} strokeWidth={2.3} strokeLinecap="round" />
-          <Line x1="11.5" y1="2.5" x2="2.5" y2="11.5" stroke={PAPER.ink} strokeWidth={2.3} strokeLinecap="round" />
-        </Svg>
-      ) : (
-        <Text style={st.closeText}>✕</Text>
-      )}
+      <Image
+        source={NB3_BATTLE_UI_ASSETS.briefingCloseBtn}
+        resizeMode="contain"
+        accessibilityIgnoresInvertColors
+        style={st.nb3FullImg}
+      />
     </TouchableOpacity>
   );
 
@@ -995,8 +906,12 @@ const SheetContent: React.FC<
 
   const bodyAndFooterEl = (
       <View style={[st.sheetBodyCard, !hasLoadoutTab && st.sheetBodyCardSolo]}>
-        <PaperTextureLayer tone="cream" opacity={0.58} borderRadius={11} />
-        <View pointerEvents="none" style={st.sheetBodyStitch} />
+        <NineSlicePlate
+          source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
+          slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
+          edgeWidth={NB3_BATTLE_UI_SLICES.briefingSheetCream.edgeWidth}
+          style={st.sheetBodyNb3Plate}
+        />
       <ScrollView
         ref={previewScrollRef}
         style={BATTLE_BRIEFING_STYLES.bodyScroll}
@@ -1479,7 +1394,12 @@ const SheetContent: React.FC<
                             ]}
                             accessibilityLabel={`${w.name}, equipped. Tap to inspect${canDragReorder ? ', or drag sideways to reorder' : ''}`}
                           >
-                            <PaperTextureLayer tone="cream" opacity={0.4} blendMode="multiply" borderRadius={9} />
+                            <NineSlicePlate
+                              source={NB3_BATTLE_UI_ASSETS.briefingWeaponCard}
+                              slice={NB3_BATTLE_UI_SLICES.briefingWeaponCard.slice}
+                              edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }}
+                              style={st.slotNb3Plate}
+                            />
                             <WeaponAvatar weapon={w} size={36} />
                             {hasEvo && (
                               <View style={st.slotEvoDot}>
@@ -1572,12 +1492,29 @@ const SheetContent: React.FC<
                         accessibilityState={{ selected: isEquipped }}
                         accessibilityLabel={`${w.name}${isEquipped ? ', equipped' : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect, double-tap to ${isEquipped ? 'unequip' : 'equip'}`}
                       >
-                        <PaperTextureLayer tone="cream" opacity={0.44} blendMode="multiply" borderRadius={11} />
+                        <NineSlicePlate
+                          source={
+                            isViewing
+                              ? NB3_BATTLE_UI_ASSETS.briefingWeaponCardSelected
+                              : NB3_BATTLE_UI_ASSETS.briefingWeaponCard
+                          }
+                          slice={
+                            isViewing
+                              ? NB3_BATTLE_UI_SLICES.briefingWeaponCardSelected.slice
+                              : NB3_BATTLE_UI_SLICES.briefingWeaponCard.slice
+                          }
+                          edgeWidth={
+                            isViewing
+                              ? NB3_BATTLE_UI_SLICES.briefingWeaponCardSelected.edgeWidth
+                              : NB3_BATTLE_UI_SLICES.briefingWeaponCard.edgeWidth
+                          }
+                          style={st.charmNb3Plate}
+                        />
                         {isViewing && (
                           <>
                             <View
                               pointerEvents="none"
-                              style={st.viewingStitchFrame}
+                              style={st.viewingMarkerHidden}
                               testID={`charm-viewing-${id}`}
                             />
                             <View pointerEvents="none" style={st.viewingEmeraldBar} />
@@ -1749,7 +1686,6 @@ const SheetContent: React.FC<
             <SpotlightTarget id="preview:play-btn" style={{ flex: 2.3 }}>
               {!isLoadoutTab && !onTestLoadout && !isShortLandscape ? (
                 <View style={[st.fightCtaWrap, st.fightCtaBriefingWrap]}>
-                  <FightSparkles side="left" />
                   <BriefingFightPlaque
                     testID="preview-play"
                     iconName={practice ? 'target' : 'swords'}
@@ -1759,23 +1695,15 @@ const SheetContent: React.FC<
                       onPlay(level);
                     }}
                   />
-                  <FightSparkles side="right" />
                 </View>
               ) : (
                 <View style={st.fightCtaWrap}>
                   <View style={st.fightCtaBtnWrap}>
-                    <StitchedButton
+                    <StapledFightButton
                       testID="preview-play"
-                      variant="gold"
-                      size={isShortLandscape ? 'sm' : 'md'}
-                      notched={!isLoadoutTab}
-                      staples={isLoadoutTab}
-                      craftIcon={practice ? 'target' : 'swords'}
-                      craftIconSize={isShortLandscape ? 18 : 22}
+                      compact={isShortLandscape}
+                      iconName={practice ? 'target' : 'swords'}
                       label={practice ? 'Practice' : best > 0 ? 'Play again' : 'FIGHT!'}
-                      fullWidth
-                      textStyle={[st.fightCtaLabel, isShortLandscape && st.fightCtaLabelCompact]}
-                      accessibilityLabel={practice ? 'Practice' : best > 0 ? 'Play again' : 'FIGHT!'}
                       onPress={() => {
                         spotlight?.notifyTargetActivated('preview:play-btn');
                         onPlay(level);
@@ -1795,44 +1723,48 @@ const SheetContent: React.FC<
     return (
       <View style={st.floatingLoadoutWrap}>
         {headerEl}
-        <CorrugatedFrame
-          corrugated={false}
-          showStackedPages
-          innerTone="none"
-          framePadding={8}
-          radius={18}
-          style={st.clipboardFrame}
-          innerStyle={[
-            st.clipboardInner,
-            winH > 0 ? { maxHeight: Math.max(300, Math.round(winH * 0.775) - 16) } : null,
-          ]}
-        >
-          {tabsEl}
-          {bodyAndFooterEl}
-        </CorrugatedFrame>
+        <View style={st.clipboardNb3Shell}>
+          <NineSlicePlate
+            source={NB3_BATTLE_UI_ASSETS.briefingClipboardShell}
+            slice={NB3_BATTLE_UI_SLICES.briefingClipboardShell.slice}
+            edgeWidth={NB3_BATTLE_UI_SLICES.briefingClipboardShell.edgeWidth}
+            style={st.clipboardNb3Plate}
+          />
+          <View
+            style={[
+              st.clipboardInner,
+              winH > 0 ? { maxHeight: Math.max(300, Math.round(winH * 0.775) - 16) } : null,
+            ]}
+          >
+            {tabsEl}
+            {bodyAndFooterEl}
+          </View>
+        </View>
       </View>
     );
   }
 
   return (
-    <CorrugatedFrame
-      corrugated={false}
-      showStackedPages
-      innerTone="none"
-      framePadding={8}
-      radius={20}
-      style={st.clipboardFrame}
-      innerStyle={[
-        st.clipboardInner,
-        winH > 0
-          ? { maxHeight: Math.max(320, Math.round(winH * (isShortLandscape ? 0.9 : 0.875)) - 16) }
-          : null,
-      ]}
-    >
-      {headerEl}
-      {tabsEl}
-      {bodyAndFooterEl}
-    </CorrugatedFrame>
+    <View style={st.clipboardNb3Shell}>
+      <NineSlicePlate
+        source={NB3_BATTLE_UI_ASSETS.briefingClipboardShell}
+        slice={NB3_BATTLE_UI_SLICES.briefingClipboardShell.slice}
+        edgeWidth={NB3_BATTLE_UI_SLICES.briefingClipboardShell.edgeWidth}
+        style={st.clipboardNb3Plate}
+      />
+      <View
+        style={[
+          st.clipboardInner,
+          winH > 0
+            ? { maxHeight: Math.max(320, Math.round(winH * (isShortLandscape ? 0.9 : 0.875)) - 16) }
+            : null,
+        ]}
+      >
+        {headerEl}
+        {tabsEl}
+        {bodyAndFooterEl}
+      </View>
+    </View>
   );
 };
 
@@ -1859,145 +1791,92 @@ const MysteryQuestionBadge: React.FC = () =>
     </View>
   );
 
-/** Sculpted double-bevel chamfered hexagonal sunlit Sunny Yellow plaque for Briefing `FIGHT!` (`02-level-briefing`). */
+/** Sculpted double-bevel chamfered hexagonal sunlit Sunny Yellow plaque with NB3 sparkles (`02-level-briefing`). */
 const BriefingFightPlaque: React.FC<{
   testID?: string;
   iconName: 'swords' | 'target';
   label: string;
   onPress: () => void;
-}> = ({ testID, iconName, label, onPress }) => {
-  const rawId = useId();
-  const goldGradId = `bf-gold-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  return (
-    <TactileSpringPressable
-      testID={testID}
-      onPress={onPress}
-      pressScale={BTN_PRESS.scale}
-      pressTranslateY={BTN_PRESS.translateY}
-      hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={st.briefingPlaqueBtn}
-    >
-      {HAS_SVG_PATH ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
-          <Svg width="100%" height="100%" viewBox="0 0 228 54" preserveAspectRatio="none">
-            {HAS_SVG_GRAD && (
-              <Defs>
-                <LinearGradient id={goldGradId} x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0" stopColor="#FFE670" />
-                  <Stop offset="0.52" stopColor={PAPER.gold} />
-                  <Stop offset="1" stopColor="#DCA018" />
-                </LinearGradient>
-              </Defs>
-            )}
-            {/* Warm cast drop shadow */}
-            <Path
-              d="M 18 5 H 210 L 224 19 V 35 L 210 49 H 18 L 4 35 V 19 Z"
-              fill={PAPER.ink}
-              fillOpacity={0.24}
-              transform="translate(0, 2.8)"
-            />
-            {/* Outer pure-white die-cut chamfered paper mat */}
-            <Path
-              d="M 17 2 H 211 L 226 17 V 35 L 211 50 H 17 L 2 35 V 17 Z"
-              fill={PAPER.stickerWhite}
-              stroke="#C4AD88"
-              strokeWidth={1.4}
-              strokeLinejoin="round"
-            />
-            {/* Inner sunlit Sunny Yellow chamfered plaque */}
-            <Path
-              d="M 20 6 H 208 L 220 18 V 34 L 208 46 H 20 L 8 34 V 18 Z"
-              fill={HAS_SVG_GRAD ? `url(#${goldGradId})` : PAPER.gold}
-              stroke={PAPER.goldDark}
-              strokeWidth={1.5}
-              strokeLinejoin="round"
-            />
-            {/* Top sunlit inner bevel highlight */}
-            <Path
-              d="M 21 8 H 207 L 218 19"
-              fill="none"
-              stroke="#FFF8D2"
-              strokeOpacity={0.82}
-              strokeWidth={1.35}
-              strokeLinecap="round"
-            />
-            {/* Bottom 3D honey-amber thickness bevel */}
-            <Path
-              d="M 10 34 L 21 44.5 H 207 L 218 34"
-              fill="none"
-              stroke={PAPER.goldEdge}
-              strokeOpacity={0.62}
-              strokeWidth={1.8}
-              strokeLinejoin="round"
-            />
-            {/* Fine inset saddle-stitch trace */}
-            <Path
-              d="M 22 10.5 H 206 L 215.5 20 V 32 L 206 41.5 H 22 L 12.5 32 V 20 Z"
-              fill="none"
-              stroke="#9C6B10"
-              strokeOpacity={0.54}
-              strokeWidth={1.05}
-              strokeDasharray="3.5 3"
-              strokeLinejoin="round"
-            />
-          </Svg>
+}> = ({ testID, iconName, label, onPress }) => (
+  <TactileSpringPressable
+    testID={testID}
+    onPress={onPress}
+    pressScale={BTN_PRESS.scale}
+    pressTranslateY={BTN_PRESS.translateY}
+    hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    style={st.briefingPlaqueBtn}
+  >
+    <NineSlicePlate
+      source={NB3_BATTLE_UI_ASSETS.briefingFightPlaque}
+      slice={NB3_BATTLE_UI_SLICES.briefingFightPlaque.slice}
+      edgeWidth={NB3_BATTLE_UI_SLICES.briefingFightPlaque.edgeWidth}
+      style={st.briefingPlaquePlate}
+    />
+    <View style={st.briefingPlaqueRow}>
+      {iconName === 'swords' ? (
+        <View style={st.fightSwordsIconWrap}>
+          <Image
+            source={NB3_ASSETS.homeIconSwords}
+            resizeMode="contain"
+            accessibilityIgnoresInvertColors
+            style={st.nb3FullImg}
+          />
         </View>
       ) : (
-        <View pointerEvents="none" style={st.briefingPlaqueFallback} />
-      )}
-      <View style={st.briefingPlaqueRow}>
         <CraftIcon name={iconName} size={23} />
-        <Text numberOfLines={1} style={st.fightCtaLabel}>
-          {label}
-        </Text>
-      </View>
-    </TactileSpringPressable>
-  );
-};
-
-/** Asymmetrical cut-paper 4-point gold sparkle clusters flanking Briefing FIGHT! (`02-level-briefing`). */
-const FightSparkles: React.FC<{ side: 'left' | 'right' }> = ({ side }) =>
-  HAS_SVG_PATH ? (
-    <View pointerEvents="none" style={st.sparkleCluster}>
-      <Svg width={28} height={36} viewBox="0 0 28 36">
-        {/* Primary large sunlit-gold 4-point sparkle */}
-        <Path
-          d={
-            side === 'left'
-              ? 'M 17 5 L 19.3 12.2 L 26 14.5 L 19.3 16.8 L 17 24 L 14.7 16.8 L 8 14.5 L 14.7 12.2 Z'
-              : 'M 11 2 L 13.5 9.6 L 20.8 12 L 13.5 14.4 L 11 22 L 8.5 14.4 L 1.2 12 L 8.5 9.6 Z'
-          }
-          fill={PAPER.gold}
-          stroke="#C58B16"
-          strokeWidth={1.1}
-          strokeLinejoin="round"
-        />
-        {/* Secondary lower accent sparkle */}
-        <Path
-          d={
-            side === 'left'
-              ? 'M 7.5 21 L 9 25.4 L 13.2 27 L 9 28.6 L 7.5 33 L 6 28.6 L 1.8 27 L 6 25.4 Z'
-              : 'M 19.5 19.5 L 21 24 L 25.2 25.5 L 21 27 L 19.5 31.5 L 18 27 L 13.8 25.5 L 18 24 Z'
-          }
-          fill={PAPER.goldLight}
-          stroke="#C58B16"
-          strokeWidth={1}
-          strokeLinejoin="round"
-        />
-        {/* Tiny playful gold confetti dot */}
-        {isSvgEl(Circle) && (
-          <Circle
-            cx={side === 'left' ? 8.5 : 21.5}
-            cy={side === 'left' ? 8.5 : 8}
-            r={2}
-            fill={PAPER.gold}
-          />
-        )}
-      </Svg>
+      )}
+      <Text numberOfLines={1} style={st.fightCtaLabel}>
+        {label}
+      </Text>
     </View>
-  ) : null;
+  </TactileSpringPressable>
+);
+
+/** Wide beveled sunlit gold paper ribbon pinned with metallic silver staples on kraft backing (`03-weapon-belt`). */
+const StapledFightButton: React.FC<{
+  testID?: string;
+  compact?: boolean;
+  iconName: 'swords' | 'target';
+  label: string;
+  onPress: () => void;
+}> = ({ testID, compact = false, iconName, label, onPress }) => (
+  <TactileSpringPressable
+    testID={testID}
+    onPress={onPress}
+    pressScale={BTN_PRESS.scale}
+    pressTranslateY={BTN_PRESS.translateY}
+    hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    style={[st.stapledFightBtn, compact && st.stapledFightBtnCompact]}
+  >
+    <NineSlicePlate
+      source={NB3_BATTLE_UI_ASSETS.briefingFightStapled}
+      slice={NB3_BATTLE_UI_SLICES.briefingFightStapled.slice}
+      edgeWidth={NB3_BATTLE_UI_SLICES.briefingFightStapled.edgeWidth}
+      style={st.stapledFightPlate}
+    />
+    <View style={st.briefingPlaqueRow}>
+      {iconName === 'swords' ? (
+        <View style={compact ? st.fightSwordsIconWrapCompact : st.fightSwordsIconWrap}>
+          <Image
+            source={NB3_ASSETS.homeIconSwords}
+            resizeMode="contain"
+            accessibilityIgnoresInvertColors
+            style={st.nb3FullImg}
+          />
+        </View>
+      ) : (
+        <CraftIcon name={iconName} size={compact ? 18 : 22} />
+      )}
+      <Text numberOfLines={1} style={[st.fightCtaLabel, compact && st.fightCtaLabelCompact]}>
+        {label}
+      </Text>
+    </View>
+  </TactileSpringPressable>
+);
 
 const WHITE_FILL_ICONS = new Set<string>([
   'darkzaitzev/chameleon-glyph',
@@ -2087,76 +1966,77 @@ const LessonCard: React.FC<{
   const moreLabel = isSetDemo ? 'See example ›' : 'How it works ›';
 
   return (
-    <PaperSurface
-      testID="preview-lesson"
-      tone="cream"
-      elevation="sm"
-      radius={12}
-      borderColor="#DFCFAF"
-      contentStyle={st.lessonSpotlight}
-    >
-      <View
-        accessibilityLabel={`New mechanic: ${mech.title}. ${mech.tagline}`}
-        style={{ gap: 5 }}
-      >
-        <View style={st.lessonTopRow}>
-          <View style={st.lessonTitleWrap}>
-            <View testID="preview-lesson-new-tag" style={st.lessonNewPill}>
-              <Text style={st.lessonNewPillText}>NEW</Text>
+    <View testID="preview-lesson" style={st.lessonNb3Host}>
+      <NineSlicePlate
+        source={NB3_BATTLE_UI_ASSETS.briefingGoalCard}
+        slice={NB3_BATTLE_UI_SLICES.briefingGoalCard.slice}
+        edgeWidth={NB3_BATTLE_UI_SLICES.briefingGoalCard.edgeWidth}
+        style={st.lessonNb3Plate}
+      />
+      <View style={st.lessonSpotlight}>
+        <View
+          accessibilityLabel={`New mechanic: ${mech.title}. ${mech.tagline}`}
+          style={{ gap: 5 }}
+        >
+          <View style={st.lessonTopRow}>
+            <View style={st.lessonTitleWrap}>
+              <View testID="preview-lesson-new-tag" style={st.lessonNewPill}>
+                <Text style={st.lessonNewPillText}>NEW</Text>
+              </View>
+              <Text style={st.lessonTitle}>{mech.title}</Text>
             </View>
-            <Text style={st.lessonTitle}>{mech.title}</Text>
+            <TouchableOpacity
+              testID="preview-lesson-more"
+              onPress={onMore}
+              activeOpacity={0.75}
+              hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={`Read full guide for ${mech.title}`}
+              style={st.lessonMoreChip}
+            >
+              <Text style={st.lessonMore}>{moreLabel}</Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            testID="preview-lesson-more"
-            onPress={onMore}
-            activeOpacity={0.75}
-            hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-            accessibilityRole="button"
-            accessibilityLabel={`Read full guide for ${mech.title}`}
-            style={st.lessonMoreChip}
-          >
-            <Text style={st.lessonMore}>{moreLabel}</Text>
-          </TouchableOpacity>
+
+          {showVisualChipsOnly && iconDemoItems ? (
+            <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
+              {iconDemoItems.map((it, idx) => (
+                <View key={idx} style={st.lessonChip}>
+                  <LessonIconGlyph name={it.icon} size={13} color={it.color ?? PAPER.ink} />
+                  <Text style={st.lessonChipText} numberOfLines={1}>{it.label}</Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={st.lessonBodyStack}>
+              <Text style={st.lessonText}>{mech.tagline}</Text>
+              {iconDemoItems && iconDemoItems.length === 1 && (
+                <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
+                  <View style={st.lessonChip}>
+                    <LessonIconGlyph name={iconDemoItems[0].icon} size={12} color={iconDemoItems[0].color ?? PAPER.ink} />
+                    <Text style={st.lessonChipText}>{iconDemoItems[0].label}</Text>
+                  </View>
+                </View>
+              )}
+              {mergedHazardBadge && (
+                <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
+                  <View style={st.lessonHazardChip}>
+                    <Icon name={mech.icon} size={12} color="#92400E" noShadow />
+                    <Text style={st.lessonHazardChipText}>{mergedHazardBadge}</Text>
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
+
+          {mech.camp && onOpenCamp && (
+            <View style={st.lessonFooter}>
+              <Btn testID="preview-lesson-camp" small variant="secondary" icon="lorc/campfire" label={mech.camp.label} onPress={() => onOpenCamp(mech.camp!.tab)} />
+            </View>
+          )}
         </View>
-
-        {showVisualChipsOnly && iconDemoItems ? (
-          <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
-            {iconDemoItems.map((it, idx) => (
-              <View key={idx} style={st.lessonChip}>
-                <LessonIconGlyph name={it.icon} size={13} color={it.color ?? PAPER.ink} />
-                <Text style={st.lessonChipText} numberOfLines={1}>{it.label}</Text>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <View style={st.lessonBodyStack}>
-            <Text style={st.lessonText}>{mech.tagline}</Text>
-            {iconDemoItems && iconDemoItems.length === 1 && (
-              <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
-                <View style={st.lessonChip}>
-                  <LessonIconGlyph name={iconDemoItems[0].icon} size={12} color={iconDemoItems[0].color ?? PAPER.ink} />
-                  <Text style={st.lessonChipText}>{iconDemoItems[0].label}</Text>
-                </View>
-              </View>
-            )}
-            {mergedHazardBadge && (
-              <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
-                <View style={st.lessonHazardChip}>
-                  <Icon name={mech.icon} size={12} color="#92400E" noShadow />
-                  <Text style={st.lessonHazardChipText}>{mergedHazardBadge}</Text>
-                </View>
-              </View>
-            )}
-          </View>
-        )}
-
-        {mech.camp && onOpenCamp && (
-          <View style={st.lessonFooter}>
-            <Btn testID="preview-lesson-camp" small variant="secondary" icon="lorc/campfire" label={mech.camp.label} onPress={() => onOpenCamp(mech.camp!.tab)} />
-          </View>
-        )}
       </View>
-    </PaperSurface>
+    </View>
   );
 };
 
@@ -2167,110 +2047,73 @@ const st = StyleSheet.create({
   sheetWrap: { width: '100%', maxWidth: 520 },
   sheetCompactLandscape: { maxWidth: 640 },
   floatingLoadoutWrap: { width: '100%' },
-  clipboardFrame: { width: '100%' },
-  clipboardInner: { flexShrink: 1, minHeight: 0 },
+  nb3FullImg: { width: '100%', height: '100%' },
+  clipboardNb3Shell: {
+    position: 'relative',
+    width: '100%',
+    padding: 10,
+    overflow: 'visible',
+  },
+  clipboardNb3Plate: {
+    top: -6,
+    left: -6,
+    right: -6,
+    bottom: -8,
+    zIndex: 0,
+  },
+  clipboardInner: { position: 'relative', zIndex: 2, flexShrink: 1, minHeight: 0 },
   sheetBodyCard: {
     position: 'relative',
     flexShrink: 1,
     minHeight: 0,
-    backgroundColor: PAPER.cream,
+    backgroundColor: '#FAF3E4',
     borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#CBB696',
     overflow: 'hidden',
     zIndex: 6,
+  },
+  sheetBodyNb3Plate: {
+    top: -2,
+    left: -2,
+    right: -2,
+    bottom: -3,
+    zIndex: 0,
   },
   sheetBodyCardSolo: {
     marginTop: 4,
   },
-  sheetBodyStitch: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    bottom: 4,
-    left: 4,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#C7B293',
-    zIndex: 4,
-  },
   scoresPennant: {
     position: 'relative',
-    width: 44,
-    height: 52,
+    width: 46,
+    height: 58,
     marginTop: -17,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
   },
-  scoresPennantFallback: {
-    ...StyleSheet.absoluteFillObject,
-    borderBottomLeftRadius: 14,
-    borderBottomRightRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#C2AA86',
-    backgroundColor: PAPER.cream,
-  },
-  scoresPennantIconWrap: {
-    marginTop: -5,
-    alignItems: 'center',
-    justifyContent: 'center',
+  nb3PennantWrap: {
+    width: 46,
+    height: 58,
   },
   scoresMedal: {
     position: 'relative',
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scoresMedalFallback: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 21,
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: PAPER.goldEdge,
-    backgroundColor: PAPER.goldLight,
-    ...PAPER_SHADOW.sm,
-  },
-  scoresMedalStitch: {
-    position: 'absolute',
-    top: 3,
-    right: 3,
-    bottom: 3,
-    left: 3,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(138, 96, 18, 0.5)',
+  nb3MedalWrap: {
+    width: 44,
+    height: 44,
   },
   scoresBtnCompact: { width: 34, height: 34 },
   close: {
     position: 'relative',
     width: 34,
     height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: PAPER.kraftRim,
-    backgroundColor: PAPER.cream,
     alignItems: 'center',
     justifyContent: 'center',
-    ...PAPER_SHADOW.sm,
   },
-  closeStitch: {
-    position: 'absolute',
-    top: 2.5,
-    right: 2.5,
-    bottom: 2.5,
-    left: 2.5,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: PAPER.stitchDark,
-  },
-  closeCompact: { width: 30, height: 30, borderRadius: 15 },
-  closeText: { fontSize: 13.5, fontWeight: '900', color: PAPER.ink },
+  closeCompact: { width: 30, height: 30 },
   foePassiveText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12.5, lineHeight: 17, fontWeight: '700', color: PAPER.ink },
   foePassiveLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.crimsonDark },
   abilitiesWrap: { gap: 6 },
@@ -2338,18 +2181,23 @@ const st = StyleSheet.create({
   bringingHint: { fontSize: 12, fontWeight: '700', color: PAPER.inkMuted },
   beltHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   slotEquippedBase: {
-    borderColor: '#C5AE8A',
-    borderBottomColor: '#AA8E66',
-    borderStyle: 'solid',
-    backgroundColor: '#F6EDE0',
-    borderBottomWidth: 3,
-    ...PAPER_SHADOW.sm,
+    borderColor: 'transparent',
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+  },
+  slotNb3Plate: {
+    top: -2,
+    left: -2,
+    right: -2,
+    bottom: -3,
+    zIndex: 0,
   },
   slotSelected: {
     borderColor: '#2D8652',
     borderBottomColor: '#226940',
+    borderStyle: 'solid',
     borderWidth: 2.5,
-    borderBottomWidth: 3.5,
+    borderBottomWidth: 3,
     backgroundColor: '#E5F4E8',
   },
   carouselMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
@@ -2399,9 +2247,22 @@ const st = StyleSheet.create({
     maxWidth: '100%',
   },
   evoMatchCarouselText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
+  lessonNb3Host: {
+    position: 'relative',
+    overflow: 'visible',
+  },
+  lessonNb3Plate: {
+    top: -3,
+    left: -3,
+    right: -3,
+    bottom: -4,
+    zIndex: 0,
+  },
   lessonSpotlight: {
-    paddingHorizontal: 8,
-    paddingVertical: 5.5,
+    position: 'relative',
+    zIndex: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
   lessonTopRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   lessonTitleWrap: {
@@ -2584,51 +2445,44 @@ const st = StyleSheet.create({
   charm: {
     width: 96,
     alignItems: 'center',
-    paddingHorizontal: 6,
-    paddingTop: 8,
-    paddingBottom: 7,
+    paddingHorizontal: 8,
+    paddingTop: 9,
+    paddingBottom: 9,
     borderRadius: 12,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#D6C4A6',
-    borderBottomColor: '#C1AB88',
-    backgroundColor: PAPER.cream,
+    backgroundColor: 'transparent',
     gap: 3.5,
     position: 'relative',
     overflow: 'visible',
-    ...PAPER_SHADOW.sm,
+  },
+  charmNb3Plate: {
+    top: -3,
+    left: -3,
+    right: -3,
+    bottom: -4,
+    zIndex: 0,
   },
   charmEquipped: {
-    backgroundColor: PAPER.cream,
-    borderColor: '#CBB696',
-    borderWidth: 1.5,
+    backgroundColor: 'transparent',
   },
   charmViewing: {
-    borderColor: '#9A7B50',
-    borderBottomColor: '#7E613A',
-    borderWidth: 2.25,
-    borderBottomWidth: 3.5,
-    backgroundColor: '#FFFBF1',
+    backgroundColor: 'transparent',
   },
-  viewingStitchFrame: {
+  viewingMarkerHidden: {
     position: 'absolute',
-    top: 3,
-    right: 3,
-    bottom: 3,
-    left: 3,
-    borderRadius: 8.5,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#C2AA85',
+    top: 0,
+    left: 0,
+    width: 1,
+    height: 1,
   },
   viewingEmeraldBar: {
     position: 'absolute',
-    bottom: 3,
-    left: 16,
-    right: 16,
+    bottom: 6,
+    left: 20,
+    right: 20,
     height: 3,
     borderRadius: 2,
     backgroundColor: '#2E854E',
+    zIndex: 2,
   },
   equippedBadge: {
     position: 'absolute',
@@ -2812,27 +2666,53 @@ const st = StyleSheet.create({
     position: 'relative',
     flexGrow: 0,
     flexShrink: 1,
-    width: '62%',
-    minWidth: 174,
-    maxWidth: 200,
-    height: 48,
+    width: '82%',
+    minWidth: 224,
+    maxWidth: 268,
+    height: 58,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  briefingPlaqueFallback: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 12,
-    backgroundColor: PAPER.gold,
-    borderWidth: 2,
-    borderBottomWidth: 3.5,
-    borderColor: '#A67016',
+  briefingPlaquePlate: {
+    top: -4,
+    left: -4,
+    right: -4,
+    bottom: -5,
+    zIndex: 0,
+  },
+  stapledFightBtn: {
+    position: 'relative',
+    width: '100%',
+    minHeight: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stapledFightBtnCompact: {
+    minHeight: 40,
+  },
+  stapledFightPlate: {
+    top: -3,
+    left: -4,
+    right: -4,
+    bottom: -5,
+    zIndex: 0,
+  },
+  fightSwordsIconWrap: {
+    width: 26,
+    height: 26,
+    flexShrink: 0,
+  },
+  fightSwordsIconWrapCompact: {
+    width: 20,
+    height: 20,
+    flexShrink: 0,
   },
   briefingPlaqueRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingHorizontal: 18,
+    paddingHorizontal: 38,
     zIndex: 2,
   },
   fightCtaBtnWrap: {
@@ -2842,20 +2722,13 @@ const st = StyleSheet.create({
   fightCtaLabel: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 17.5,
+    fontSize: 18,
     fontWeight: '900',
     letterSpacing: 0.9,
     color: PAPER.ink,
   },
   fightCtaLabelCompact: {
     fontSize: 14,
-  },
-  sparkleCluster: {
-    width: 28,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
   },
 });
 

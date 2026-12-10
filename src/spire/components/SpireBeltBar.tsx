@@ -7,7 +7,9 @@
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { PaperRibbon, PaperSurface, PaperTextureLayer } from '@/components/papercraft';
+import { PaperRibbon, PaperTextureLayer } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
@@ -83,16 +85,13 @@ const SpireBeltBar: React.FC<Props> = ({
         .trim() || 'MY BELT';
 
   return (
-    <PaperSurface
-      testID={testIDPrefix}
-      tone="cream"
-      stitched
-      stitchInset={4}
-      radius={14}
-      elevation="sm"
-      borderColor="#CEBC9E"
-      contentStyle={[st.card, compact && st.cardCompact]}
-    >
+    <View testID={testIDPrefix} style={st.beltShell}>
+      <NineSlicePlate
+        source={NB3_SUMMIT_ASSETS.ascCard}
+        slice={NB3_SUMMIT_SLICES.ascCard.slice}
+        edgeWidth={NB3_SUMMIT_SLICES.ascCard.edgeWidth}
+      />
+      <View style={[st.card, compact && st.cardCompact]}>
       <View style={st.headRow}>
         <View style={st.titleRow}>
           <PaperRibbon
@@ -267,17 +266,23 @@ const SpireBeltBar: React.FC<Props> = ({
           </PopIn>
         );
       })()}
-    </PaperSurface>
+      </View>
+    </View>
   );
 };
 
 const st = StyleSheet.create({
+  beltShell: {
+    position: 'relative',
+  },
   card: {
-    padding: 12,
+    position: 'relative',
+    zIndex: 2,
+    padding: 14,
     gap: 8,
   },
   cardCompact: {
-    padding: 10,
+    padding: 12,
     gap: 6,
   },
   headRow: {

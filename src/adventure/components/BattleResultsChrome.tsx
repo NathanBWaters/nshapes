@@ -9,6 +9,7 @@
  */
 import React, { useContext, useMemo, useState } from 'react';
 import {
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -26,7 +27,6 @@ import { AnimatedInkCheck } from '@/components/InkStrokeDraw';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import {
-  CorrugatedFrame,
   CraftIcon,
   PaperRibbon,
   PaperSticker,
@@ -35,6 +35,11 @@ import {
   PaperTitle,
   type CraftIconName,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import {
+  NB3_BATTLE_UI_ASSETS,
+  NB3_BATTLE_UI_SLICES,
+} from '@/components/papercraft/nb3BattleUiAssets';
 import { band, sfx } from '@/audio';
 import { useCharacterLoadout } from '@/context/WardrobeContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -160,22 +165,23 @@ export const BattleResultsShell: React.FC<BattleResultsShellProps> = ({
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const ledgerCard = (
-    <CorrugatedFrame
-      radius={RADIUS.sheet}
-      framePadding={7}
-      corrugatedDepth={Platform.OS === 'web' ? 6 : 0}
-      verticalCorrugatedSides
-      innerTone="none"
-      showStackedPages
-      style={st.corrugatedHost}
-      innerStyle={st.ledgerSheet}
-    >
-      <View pointerEvents="none" style={st.ledgerTextureClip}>
-        <PaperTextureLayer tone="cream" opacity={0.55} />
+    <View style={st.clipboardNb3Shell}>
+      <NineSlicePlate
+        source={NB3_BATTLE_UI_ASSETS.briefingClipboardShell}
+        slice={NB3_BATTLE_UI_SLICES.briefingClipboardShell.slice}
+        edgeWidth={NB3_BATTLE_UI_SLICES.briefingClipboardShell.edgeWidth}
+        style={st.clipboardNb3Plate}
+      />
+      <View style={st.ledgerSheet}>
+        <NineSlicePlate
+          source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
+          slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
+          edgeWidth={NB3_BATTLE_UI_SLICES.briefingSheetCream.edgeWidth}
+          style={st.ledgerNb3Plate}
+        />
+        {children}
       </View>
-      <View pointerEvents="none" style={st.ledgerStitch} />
-      {children}
-    </CorrugatedFrame>
+    </View>
   );
 
   const card = useResultsCard ? (
@@ -319,7 +325,28 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
   const inner = (
     <>
       <View style={[st.heroBgClip, !won && st.heroBgDefeat]} pointerEvents="none">
-        <PaperTextureLayer tone={won ? 'navy' : 'walnut'} opacity={0.58} />
+        {won ? (
+          <>
+            <View style={st.heroTheaterSpotlightWrap}>
+              <Image
+                source={NB3_BATTLE_UI_ASSETS.theaterBg}
+                resizeMode="stretch"
+                accessibilityIgnoresInvertColors
+                style={st.heroTheaterImg}
+              />
+            </View>
+            <View style={st.heroTheaterValanceWrap}>
+              <Image
+                source={NB3_BATTLE_UI_ASSETS.theaterCurtains}
+                resizeMode="stretch"
+                accessibilityIgnoresInvertColors
+                style={st.heroTheaterImg}
+              />
+            </View>
+          </>
+        ) : (
+          <PaperTextureLayer tone="walnut" opacity={0.58} />
+        )}
         <View style={st.heroTopCatchlight} />
         <View style={st.heroInnerStitch} />
         {won && sunburstStars > 0 && <VictorySunburst stars={sunburstStars} reduced={reduced} />}
@@ -882,35 +909,53 @@ const st = StyleSheet.create({
     alignItems: 'stretch',
     overflow: 'visible',
   },
-  corrugatedHost: {
+  clipboardNb3Shell: {
+    position: 'relative',
     width: '100%',
+    padding: 9,
     overflow: 'visible',
+  },
+  clipboardNb3Plate: {
+    top: -6,
+    left: -6,
+    right: -6,
+    bottom: -8,
+    zIndex: 0,
   },
   ledgerSheet: {
     position: 'relative',
-    backgroundColor: PAPER.cream,
+    zIndex: 2,
+    backgroundColor: '#FAF3E4',
     borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: '#D4C3A8',
     alignItems: 'stretch',
     overflow: 'visible',
   },
-  ledgerTextureClip: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 10.5,
-    overflow: 'hidden',
+  ledgerNb3Plate: {
+    top: -2,
+    left: -2,
+    right: -2,
+    bottom: -3,
+    zIndex: 0,
   },
-  ledgerStitch: {
+  heroTheaterImg: {
+    width: '100%',
+    height: '100%',
+  },
+  heroTheaterSpotlightWrap: {
     position: 'absolute',
-    top: 4,
-    right: 4,
-    bottom: 4,
-    left: 4,
-    borderRadius: 8,
-    borderWidth: 1.25,
-    borderStyle: 'dashed',
-    borderColor: PAPER.stitchDark,
-    zIndex: 1,
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '185%',
+    opacity: 0.78,
+  },
+  heroTheaterValanceWrap: {
+    position: 'absolute',
+    top: 0,
+    left: -10,
+    right: -10,
+    height: '80%',
+    opacity: 0.65,
   },
   heroBand: {
     position: 'relative',

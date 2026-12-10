@@ -8,7 +8,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
-  Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,21 +16,24 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { G, Line, Path, Polygon, Svg } from 'react-native-svg';
+import { Polygon, Svg } from 'react-native-svg';
 import type { IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import {
-  CorrugatedStrip,
   CraftIcon,
-  ManilaTabs,
   PaperRibbon,
   PaperSurface,
   PaperTextureLayer,
   StitchedButton,
-  WashiTape,
   type CraftIconName,
-  type ManilaTabItem,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import {
+  NB3_SUMMIT_ASSETS,
+  NB3_SUMMIT_METRICS,
+  NB3_SUMMIT_SLICES,
+} from '@/components/papercraft/nb3SummitAssets';
+import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { sfx } from '@/audio';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { useColorblind } from '@/utils/cardColors';
@@ -42,7 +45,6 @@ import { formatVsFoe } from '@/adventure/battleLabels';
 import { getBiome } from '@/adventure/data/biomes';
 import { foeDisplay, type FoeDisplay } from '@/adventure/data/foes';
 import { PARRY_RULES, parryPenaltyText } from '@/adventure/data/parry';
-import { BIOME_BACKDROP_ASSETS } from '@/adventure/components/StageBackdrop';
 import { beltSynergyAttrSet, summarizeBeltSynergies } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import {
@@ -86,53 +88,21 @@ function isSvgEl(comp: unknown): boolean {
   );
 }
 
-const HAS_SVG_CANOPY = isSvgEl(Svg) && isSvgEl(Path) && isSvgEl(G);
 const HAS_SVG_SPARK = isSvgEl(Svg) && isSvgEl(Polygon);
-const HAS_SVG_LINE = isSvgEl(Line);
 
 interface HeaderFoliagePalette {
-  deep: string;
   mid: string;
-  light: string;
-  vein: string;
-  shadow: string;
+  tintColor?: string;
+  tintOpacity?: number;
 }
 
 const HEADER_FOLIAGE_PALETTES: Record<BiomeId, HeaderFoliagePalette> = {
-  woods: { deep: '#3E6244', mid: '#5D8755', light: '#8BB06B', vein: '#304F35', shadow: '#172719' },
-  meadow: { deep: '#4E7D52', mid: '#72A362', light: '#A3C87B', vein: '#3A623E', shadow: '#1B301E' },
-  canyon: { deep: '#7A4933', mid: '#A86B49', light: '#CFA06E', vein: '#5D3321', shadow: '#2C170D' },
-  peaks: { deep: '#435F76', mid: '#63839C', light: '#99B8CC', vein: '#2F4659', shadow: '#172430' },
-  summit: { deep: '#322C54', mid: '#4D447B', light: '#7A6EAD', vein: '#221D3B', shadow: '#110E22' },
+  woods: { mid: '#5D8755' },
+  meadow: { mid: '#72A362', tintColor: '#A9C878', tintOpacity: 0.18 },
+  canyon: { mid: '#A86B49', tintColor: '#9C4D27', tintOpacity: 0.54 },
+  peaks: { mid: '#63839C', tintColor: '#2D5278', tintOpacity: 0.52 },
+  summit: { mid: '#4D447B', tintColor: '#251D52', tintOpacity: 0.62 },
 };
-
-/** Lush layered sage/olive cut-paper leafy botanical sprigs & canopy shadows framing the Foe header. */
-function renderLeafSprig(
-  key: string,
-  x: number,
-  y: number,
-  scale: number,
-  angleDeg: number,
-  fill: string,
-  vein: string,
-  shadow: string,
-): React.ReactNode {
-  const leafSet = [
-    'M 0 0 Q 22 -14 48 -8 Q 28 10 0 0 Z',
-    'M 12 -4 Q 10 -28 32 -38 Q 36 -16 12 -4 Z',
-    'M 18 2 Q 36 18 58 14 Q 44 -4 18 2 Z',
-    'M 34 -6 Q 48 -28 72 -26 Q 62 -4 34 -6 Z',
-    'M 42 -2 Q 66 -8 86 6 Q 60 16 42 -2 Z',
-  ].join(' ');
-  const stem = 'M -4 2 Q 34 -4 78 -2';
-  return (
-    <G key={key} transform={`translate(${x}, ${y}) rotate(${angleDeg}) scale(${scale})`}>
-      <Path d={leafSet} fill={shadow} fillOpacity={0.22} transform="translate(2.5, 4)" />
-      <Path d={leafSet} fill={fill} stroke={vein} strokeOpacity={0.35} strokeWidth={0.9} strokeLinejoin="round" />
-      <Path d={stem} fill="none" stroke={vein} strokeOpacity={0.55} strokeWidth={1.6} strokeLinecap="round" />
-    </G>
-  );
-}
 
 /** Maps enemy parry attack icon keys to cel-shaded CraftIcons so Counter-Parry cards always glow vividly. */
 function resolveParryCraftIcon(icon: IconName): CraftIconName {
@@ -144,126 +114,42 @@ function resolveParryCraftIcon(icon: IconName): CraftIconName {
   return 'flame';
 }
 
-/** Taped crimson-bordered enemy trick strip pinned with diagonal masking tape at left & right corners (Ref 09). */
+/** Genuine Nano Banana 3 taped crimson-bordered enemy trick strip (`09-summit-briefing`). */
 const SummitFoeTrickStrip: React.FC<{ foe: FoeDisplay }> = ({ foe }) => {
   if (!foe.ability) return null;
   return (
     <View style={st.trickStripHost}>
-      <WashiTape
-        variant="cream"
-        angle={-40}
-        width={34}
-        height={12}
-        opacity={0.78}
-        style={st.trickTapeLeft}
+      <NineSlicePlate
+        source={NB3_SUMMIT_ASSETS.trickStrip}
+        slice={NB3_SUMMIT_SLICES.trickStrip.slice}
+        edgeWidth={NB3_SUMMIT_SLICES.trickStrip.edgeWidth}
+        style={st.plateFill}
       />
-      <WashiTape
-        variant="cream"
-        angle={40}
-        width={34}
-        height={12}
-        opacity={0.78}
-        style={st.trickTapeRight}
-      />
-      <View style={st.trickStripCard}>
-        <PaperTextureLayer tone="cream" opacity={0.56} borderRadius={5} />
-        <View style={st.trickStripRow}>
-          <EnemyAvatar enemy={foe} size={28} mood="menacing" showStandeeBase={false} lightweight />
-          <Text style={st.trickStripText}>
-            <Text style={st.trickStripLabel}>{foe.name}&apos;s Trick: </Text>
-            {foe.ability}
-          </Text>
-        </View>
+      <View style={st.trickStripRow}>
+        <EnemyAvatar enemy={foe} size={28} mood="menacing" showStandeeBase={false} lightweight />
+        <Text style={st.trickStripText}>
+          <Text style={st.trickStripLabel}>{foe.name}&apos;s Trick: </Text>
+          {foe.ability}
+        </Text>
       </View>
     </View>
   );
 };
 
-/** Crisp teal-cerulean folded swallowtail paper ribbon overhanging the right edge of Bonus Challenge cards (Ref 09). */
+/** Genuine Nano Banana 3 folded cerulean-teal stitched swallowtail ribbon (`09-summit-briefing`). */
 const DenimChallengeRibbon: React.FC<{ label: string }> = ({ label }) => (
   <View style={st.denimRibbonHost}>
-    {HAS_SVG_SPARK && (
-      <View pointerEvents="none" style={st.denimRibbonNotch}>
-        <Svg width={11} height={25} viewBox="0 0 11 25" preserveAspectRatio="none">
-          <Polygon
-            points="0,0 11,0 11,25 0,25 6,12.5"
-            fill="#4A8CA4"
-            stroke="#32677B"
-            strokeWidth={1.2}
-            strokeLinejoin="round"
-          />
-          <Polygon points="8.5,1 11,1 11,24 8.5,24" fill="#4A8CA4" />
-        </Svg>
-      </View>
-    )}
-    <View style={st.denimRibbonBodyWrap}>
-      <View style={st.denimRibbonBody}>
-        <PaperTextureLayer tone="cream" opacity={0.22} blendMode="multiply" />
-        <View pointerEvents="none" style={st.denimStitchTop} />
-        <View pointerEvents="none" style={st.denimStitchBottom} />
-        <Text style={st.challengeRewardText} numberOfLines={1}>
-          {label}
-        </Text>
-      </View>
-      {/* Crisp right-edge folded paper return lip wrapping cleanly around card edge */}
-      {HAS_SVG_SPARK && (
-        <View pointerEvents="none" style={st.denimFoldUnder}>
-          <Svg width={6} height={5} viewBox="0 0 6 5">
-            <Polygon points="0,0 6,0 0,5" fill="#234B5B" />
-          </Svg>
-        </View>
-      )}
-    </View>
+    <NineSlicePlate
+      source={NB3_SUMMIT_ASSETS.ribbonTeal}
+      slice={NB3_SUMMIT_SLICES.ribbonTeal.slice}
+      edgeWidth={NB3_SUMMIT_SLICES.ribbonTeal.edgeWidth}
+      style={st.plateFill}
+    />
+    <Text style={st.challengeRewardText} numberOfLines={1}>
+      {label}
+    </Text>
   </View>
 );
-
-/** 4-point cut-paper golden sparkles + crisp radial sun ticks flanking the sculpted Parry Card (`t4_out_03.jpg`). */
-const ParryCornerSparkles: React.FC<{ side: 'left' | 'right' }> = ({ side }) =>
-  HAS_SVG_SPARK ? (
-    <View
-      pointerEvents="none"
-      style={side === 'left' ? st.parrySparkLeft : st.parrySparkRight}
-    >
-      <Svg width={20} height={46} viewBox="0 0 20 46">
-        {HAS_SVG_LINE && (
-          <>
-            <Line
-              x1={side === 'left' ? 14 : 6}
-              y1={8}
-              x2={side === 'left' ? 8 : 12}
-              y2={3}
-              stroke="#E6AA2C"
-              strokeWidth={1.6}
-              strokeLinecap="round"
-            />
-            <Line
-              x1={side === 'left' ? 14 : 6}
-              y1={38}
-              x2={side === 'left' ? 8 : 12}
-              y2={43}
-              stroke="#E6AA2C"
-              strokeWidth={1.6}
-              strokeLinecap="round"
-            />
-          </>
-        )}
-        <Polygon
-          points="10,7 11.8,12.4 17.2,14.2 11.8,16 10,21.4 8.2,16 2.8,14.2 8.2,12.4"
-          fill="#F7D560"
-          stroke="#A87012"
-          strokeWidth={1}
-          strokeLinejoin="round"
-        />
-        <Polygon
-          points="10,27 11.1,30.2 14.3,31.3 11.1,32.4 10,35.6 8.9,32.4 5.7,31.3 8.9,30.2"
-          fill="#FFE88A"
-          stroke="#A87012"
-          strokeWidth={0.9}
-          strokeLinejoin="round"
-        />
-      </Svg>
-    </View>
-  ) : null;
 
 const shortParryPenaltyLabel = (spec: ParrySpec): string => {
   const full = parryPenaltyText(spec.penalty, spec.penaltyAmount);
@@ -285,33 +171,34 @@ const formatParryCounterAction = (label: string): string => {
 const SummitMetaRibbon: React.FC<{
   timerText: string;
   heartsText: string;
-}> = ({ timerText, heartsText }) => (
+  narrow?: boolean;
+}> = ({ timerText, heartsText, narrow = false }) => (
   <View
-    style={st.metaStripWrap}
+    style={[st.metaStripWrap, narrow && st.metaStripWrapNarrow]}
     accessibilityLabel={`${timerText}, ${heartsText}, ${formatBattleAttributes(SUMMIT_ATTRIBUTES)}`}
   >
     <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={8} />
-    <View style={st.metaLeftGroup}>
-      <View style={st.metaItem}>
-        <CraftIcon name="stopwatch" size={16} />
-        <Text style={st.metaItemText} numberOfLines={1}>
+    <View style={[st.metaLeftGroup, narrow && st.metaLeftGroupNarrow]}>
+      <View style={[st.metaItem, narrow && st.metaItemNarrow]}>
+        <CraftIcon name="stopwatch" size={narrow ? 13 : 16} />
+        <Text style={[st.metaItemText, narrow && st.metaItemTextNarrow]} numberOfLines={1}>
           {timerText}
         </Text>
       </View>
       <Text style={st.metaDot}>•</Text>
-      <View style={st.metaItem}>
-        <CraftIcon name="heart" size={15} />
-        <Text style={st.metaItemText} numberOfLines={1}>
+      <View style={[st.metaItem, narrow && st.metaItemNarrow]}>
+        <CraftIcon name="heart" size={narrow ? 12 : 15} />
+        <Text style={[st.metaItemText, narrow && st.metaItemTextNarrow]} numberOfLines={1}>
           {heartsText}
         </Text>
       </View>
-      <Text style={st.metaDot}>•</Text>
+      {!narrow && <Text style={st.metaDot}>•</Text>}
     </View>
 
     <View style={st.traitsRibbonHost}>
       {HAS_SVG_SPARK && (
         <View pointerEvents="none" style={st.traitsRibbonNotch}>
-          <Svg width={9} height={25} viewBox="0 0 9 25" preserveAspectRatio="none">
+          <Svg width={9} height={narrow ? 22 : 25} viewBox="0 0 9 25" preserveAspectRatio="none">
             <Polygon
               points="0,0 9,0 9,25 0,25 4.8,12.5"
               fill={PAPER.cream}
@@ -323,11 +210,11 @@ const SummitMetaRibbon: React.FC<{
           </Svg>
         </View>
       )}
-      <View style={st.traitsRibbonBody}>
+      <View style={[st.traitsRibbonBody, narrow && st.traitsRibbonBodyNarrow]}>
         <PaperTextureLayer tone="cream" opacity={0.44} />
         <View pointerEvents="none" style={st.traitsRibbonStitch} />
-        <CraftIcon name="shapes-trio" size={16} />
-        <Text style={st.traitsRibbonText} numberOfLines={1}>
+        <CraftIcon name="shapes-trio" size={narrow ? 13 : 16} />
+        <Text style={[st.traitsRibbonText, narrow && st.traitsRibbonTextNarrow]} numberOfLines={1}>
           {`${SUMMIT_ATTRIBUTES.length} traits`}
         </Text>
       </View>
@@ -359,8 +246,6 @@ const SummitParryCard: React.FC<{
 
   return (
     <View style={st.parryCardHost}>
-      <ParryCornerSparkles side="left" />
-      <ParryCornerSparkles side="right" />
       <TouchableOpacity
         testID={testID}
         onPress={() => {
@@ -374,9 +259,13 @@ const SummitParryCard: React.FC<{
         accessibilityLabel={`${spec.attackName}, ${windupSec} seconds, ${penaltyShort}, Counter: ${meta.shortLabel}. Tap to ${expanded ? 'hide' : 'show'} parry details`}
         style={st.parryCardPlaque}
       >
+        <NineSlicePlate
+          source={NB3_SUMMIT_ASSETS.parryCard}
+          slice={NB3_SUMMIT_SLICES.parryCard.slice}
+          edgeWidth={NB3_SUMMIT_SLICES.parryCard.edgeWidth}
+          style={st.plateFill}
+        />
         <View style={st.parryCardFace}>
-          <PaperTextureLayer tone="cream" opacity={0.48} borderRadius={8} />
-          <View pointerEvents="none" style={st.parryCardStitch} />
           <View style={st.parryHeaderRow}>
             <View style={st.parryLeftCol}>
               <View style={st.parryTitleLine}>
@@ -398,17 +287,17 @@ const SummitParryCard: React.FC<{
             <View
               style={[
                 st.parryCounterPill,
-                isSpecific && { borderColor: meta.color, backgroundColor: PAPER.cream },
+                isSpecific && { borderWidth: 1.4, borderColor: meta.color, backgroundColor: PAPER.cream, borderRadius: 7 },
               ]}
             >
-              <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" borderRadius={6} />
-              <View
-                pointerEvents="none"
-                style={[
-                  st.parryCounterStitch,
-                  { borderColor: isSpecific ? 'rgba(92, 68, 44, 0.28)' : 'rgba(146, 100, 18, 0.58)' },
-                ]}
-              />
+              {!isSpecific && (
+                <NineSlicePlate
+                  source={NB3_SUMMIT_ASSETS.ranksGold}
+                  slice={NB3_SUMMIT_SLICES.ranksGold.slice}
+                  edgeWidth={{ top: 8, right: 12, bottom: 9, left: 12 }}
+                  style={st.plateFill}
+                />
+              )}
               <Text
                 style={[
                   st.parryCounterText,
@@ -619,6 +508,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
   const textScale = useTextScale();
   const { width: winW, height: winH } = useWindowDimensions();
   const isShortLandscape = winH > 0 && winH < 500;
+  const isNarrow = winW > 0 && winW < 360;
   const wideFrame = winW > 540;
   const [tab, setTab] = useState<PreviewTab>('briefing');
   const biome = getBiome(encounter.biome);
@@ -687,25 +577,24 @@ const SpireEncounterPreview: React.FC<Props> = ({
     encounter.kind === 'boss' ||
     (encounter.kind === 'skirmish' && (run.stats.skirmishesWon + 1) % 2 === 1);
 
-  const biomeBackdrop = BIOME_BACKDROP_ASSETS[encounter.biome] ?? BIOME_BACKDROP_ASSETS.woods;
   const foliage = HEADER_FOLIAGE_PALETTES[encounter.biome] ?? HEADER_FOLIAGE_PALETTES.woods;
   const isLightCanopy = encounter.biome === 'woods' || encounter.biome === 'meadow';
   const isWaitingAlly = Boolean(coopReady && coopReady.localReady && !coopReady.allyReady);
   const foeMood = encounter.kind === 'boss' ? 'enraged' : 'menacing';
 
-  const folderTabs = useMemo<readonly ManilaTabItem[]>(
+  const folderTabs = useMemo(
     () => [
       {
-        key: 'briefing',
+        key: 'briefing' as const,
         label: 'Briefing',
-        craftIcon: 'book',
+        craftIcon: 'book' as CraftIconName,
         craftIconSize: 17,
         testID: 'spire-preview-tab-briefing',
       },
       {
-        key: 'gear',
+        key: 'gear' as const,
         label: `My Gear (${run.weapons.length}/${MAX_SUMMIT_WEAPONS})`,
-        craftIcon: 'gear',
+        craftIcon: 'gear' as CraftIconName,
         craftIconSize: 17,
         testID: 'spire-preview-tab-gear',
       },
@@ -713,59 +602,29 @@ const SpireEncounterPreview: React.FC<Props> = ({
     [run.weapons.length]
   );
 
-  const handleSelectFolderTab = (nextKey: string) => {
+  const handleSelectFolderTab = (nextKey: PreviewTab) => {
     if (nextKey === tab) return;
     sfx('click');
-    setTab(nextKey as PreviewTab);
+    setTab(nextKey);
   };
 
   return (
     <View style={[st.root, { backgroundColor: foliage.mid }]} testID="spire-encounter-preview">
-      {/* Unobstructed Lush Layered Cut-Paper Biome Forest Canopy behind Foe Header (`t4_out_04.jpg`) */}
+      {/* Genuine Nano Banana 3 Layered Cut-Paper Forest Canopy Backdrop (`05-summit-gear` & `09-summit-briefing`) */}
       <View pointerEvents="none" style={st.biomeBackdropWrap}>
         <Image
-          source={biomeBackdrop}
+          source={NB3_SUMMIT_ASSETS.canopyWoods}
           resizeMode="cover"
           accessibilityIgnoresInvertColors
           style={st.biomeBackdropImg}
         />
-        <View
-          style={[
-            st.biomeBackdropVeil,
-            { backgroundColor: isLightCanopy ? '#C2D2A3' : foliage.mid, opacity: isLightCanopy ? 0.72 : 0.44 },
-          ]}
-        />
-        {HAS_SVG_CANOPY && (
-          <Svg width="100%" height="100%" viewBox="0 0 380 200" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
-            {/* Sunlit cream-sage center wash behind foe title for effortless high contrast (`t4_out_04.jpg`) */}
-            {isLightCanopy && (
-              <Path d="M 88 0 L 306 0 L 292 140 L 82 140 Z" fill="#DDE6C6" fillOpacity={0.58} />
-            )}
-            {/* Soft canopy shadow framing at far left & right edges */}
-            <Path
-              d="M 0 0 L 122 0 Q 82 54 0 104 Z"
-              fill={foliage.shadow}
-              fillOpacity={0.16}
-              transform="translate(2, 4)"
-            />
-            <Path d="M 0 0 L 122 0 Q 82 54 0 104 Z" fill={foliage.deep} fillOpacity={0.48} />
-            <Path
-              d="M 380 0 L 254 0 Q 298 66 380 118 Z"
-              fill={foliage.shadow}
-              fillOpacity={0.18}
-              transform="translate(-2, 4)"
-            />
-            <Path d="M 380 0 L 254 0 Q 298 66 380 118 Z" fill={foliage.deep} fillOpacity={0.56} />
-
-            {/* Layered cut-paper botanical leaf sprays cascading organically across canopy */}
-            {renderLeafSprig('leaf-l1', -14, 16, 1.1, 22, foliage.deep, foliage.vein, foliage.shadow)}
-            {renderLeafSprig('leaf-l2', -12, 68, 0.96, 38, foliage.mid, foliage.vein, foliage.shadow)}
-            {renderLeafSprig('leaf-l3', 10, -6, 0.86, 54, foliage.light, foliage.vein, foliage.shadow)}
-            {renderLeafSprig('leaf-r1', 392, 14, 1.16, 158, foliage.deep, foliage.vein, foliage.shadow)}
-            {renderLeafSprig('leaf-r2', 388, 66, 1.04, 140, foliage.mid, foliage.vein, foliage.shadow)}
-            {renderLeafSprig('leaf-r3', 356, -4, 0.94, 126, foliage.light, foliage.vein, foliage.shadow)}
-            {renderLeafSprig('leaf-r4', 324, 4, 0.76, 146, foliage.light, foliage.vein, foliage.shadow)}
-          </Svg>
+        {foliage.tintColor && (
+          <View
+            style={[
+              st.biomeBackdropVeil,
+              { backgroundColor: foliage.tintColor, opacity: foliage.tintOpacity ?? 0.45 },
+            ]}
+          />
         )}
       </View>
 
@@ -835,69 +694,73 @@ const SpireEncounterPreview: React.FC<Props> = ({
           </View>
         </View>
 
-        {/* Corrugated Cardboard Scrapbook Binder with Visible Vertical Kraft Flutes Along Both Edges (Ref 05) */}
-        <View style={st.folderBacking}>
-          <PaperTextureLayer tone="kraft" opacity={0.76} />
-          <View pointerEvents="none" style={st.folderTopCatchlight} />
-
-          {/* Unmistakable warm brown vertical corrugated cardboard flutes along left & right binder walls */}
-          <View pointerEvents="none" style={st.corrugatedSideLeft}>
-            <CorrugatedStrip orientation="vertical" width={8} length="100%" opacity={0.94} />
-          </View>
-          <View pointerEvents="none" style={st.corrugatedSideRight}>
-            <CorrugatedStrip orientation="vertical" width={8} length="100%" opacity={0.94} />
-          </View>
-          <View pointerEvents="none" style={st.folderBottomFlute}>
-            <CorrugatedStrip orientation="horizontal" height={6} opacity={0.86} />
-          </View>
-
-          {/* Gently peeking stacked cream sheets tucked inside corrugated binder walls */}
-          <View pointerEvents="none" style={st.peekingPageLeft} />
-          <View pointerEvents="none" style={st.peekingPageRight} />
-
-          {/* Seamless Stitched Manila Folder Tabs + Diagonal Pastel Striped Washi Tape on Active `My Gear` Tab */}
-          <View style={[st.tabsRowHost, tab === 'gear' && st.tabsRowHostGear]}>
-            <ManilaTabs
-              testID="preview-tabs"
-              tabs={folderTabs}
-              activeKey={tab}
-              onSelect={handleSelectFolderTab}
-              variant="cream"
-              compact={isShortLandscape}
-              style={st.manilaTabsBar}
-            />
+        {/* Genuine Nano Banana 3 Corrugated Cardboard Scrapbook Binder & Stitched Manila Folder (`05-summit-gear` & `09-summit-briefing`) */}
+        <View style={st.folderShell}>
+          {/* Seamless NB3 Stitched Manila Folder Tabs + Genuine Pastel Rainbow Washi Tape on Active `My Gear` Tab */}
+          <View style={st.tabsRowHost} testID="preview-tabs" accessibilityRole="tablist">
+            <View style={st.nb3FolderTabsRow}>
+              {folderTabs.map(item => {
+                const isActive = item.key === tab;
+                const tabSlice = isActive ? NB3_SUMMIT_SLICES.tabActive : NB3_SUMMIT_SLICES.tabInactive;
+                return (
+                  <Pressable
+                    key={item.key}
+                    testID={item.testID}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: isActive }}
+                    hitSlop={{ top: 6, bottom: 4, left: 2, right: 2 }}
+                    onPress={() => handleSelectFolderTab(item.key)}
+                    style={({ pressed }) => [
+                      WEB_POINTER,
+                      WEB_TAP_CLEAN,
+                      st.nb3FolderTabBtn,
+                      isShortLandscape && st.nb3FolderTabBtnCompact,
+                      isActive ? st.nb3FolderTabActive : st.nb3FolderTabInactive,
+                      pressed && { opacity: 0.9 },
+                    ]}
+                  >
+                    <NineSlicePlate
+                      source={isActive ? NB3_SUMMIT_ASSETS.tabActive : NB3_SUMMIT_ASSETS.tabInactive}
+                      slice={tabSlice.slice}
+                      edgeWidth={tabSlice.edgeWidth}
+                      style={st.plateFill}
+                    />
+                    <View style={st.nb3FolderTabLabelRow}>
+                      <CraftIcon name={item.craftIcon} size={isShortLandscape ? 15 : item.craftIconSize} />
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          st.nb3FolderTabLabel,
+                          isShortLandscape && st.nb3FolderTabLabelCompact,
+                          !isActive && st.nb3FolderTabLabelInactive,
+                        ]}
+                      >
+                        {item.label}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
             {tab === 'gear' && !isShortLandscape && (
-              <>
-                <View pointerEvents="none" style={st.gearTabTapeWrap}>
-                  <WashiTape variant="stripe" width={54} height={13} angle={-5} opacity={0.82} />
-                </View>
-                <View pointerEvents="none" style={st.gearMarginTapeLeft}>
-                  <WashiTape variant="stripe" width={30} height={11} angle={-46} opacity={0.76} />
-                </View>
-                <View pointerEvents="none" style={st.gearMarginTapeTopRight}>
-                  <WashiTape variant="stripe" width={46} height={10} angle={-14} opacity={0.78} />
-                </View>
-              </>
+              <View pointerEvents="none" style={st.gearTabWashiWrap}>
+                <Image
+                  source={NB3_SUMMIT_ASSETS.washiStripe}
+                  resizeMode="contain"
+                  accessibilityIgnoresInvertColors
+                  style={st.fullImg}
+                />
+              </View>
             )}
           </View>
 
-          {/* Stepped Folder Sheet: Aged Cream (#F6EDDC) on Briefing, Warm Kraft Tray (#EADAC0) on My Gear */}
-          <View
-            style={[
-              st.folderSheetOuter,
-              tab === 'gear' ? st.folderSheetKraftTray : st.folderSheetCream,
-            ]}
-          >
-            <PaperTextureLayer
-              tone={tab === 'gear' ? 'kraft' : 'cream'}
-              opacity={tab === 'gear' ? 0.34 : 0.52}
-            />
-            <View
-              pointerEvents="none"
-              style={[
-                st.folderSheetStitch,
-                tab === 'gear' && st.folderSheetStitchKraft,
-              ]}
+          {/* 9-Slice NB3 Corrugated Cardboard + Peeking Pages + Stitched Cream Dossier Sheet */}
+          <View style={[st.folderSheetOuter, isNarrow && st.folderSheetOuterNarrow]}>
+            <NineSlicePlate
+              source={NB3_SUMMIT_ASSETS.briefingFrame}
+              slice={NB3_SUMMIT_SLICES.briefingFrame.slice}
+              edgeWidth={NB3_SUMMIT_SLICES.briefingFrame.edgeWidth}
+              style={st.briefingFramePlate}
             />
 
             <ScrollView
@@ -905,6 +768,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
               style={st.bodyScroll}
               contentContainerStyle={[
                 st.folderBodyPad,
+                isNarrow && st.folderBodyPadNarrow,
                 tab === 'gear' && st.folderBodyPadGear,
                 isShortLandscape && BATTLE_BRIEFING_STYLES.bodyCompactLandscape,
               ]}
@@ -927,6 +791,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                   <SummitMetaRibbon
                     timerText={formatRemainingTime(loadout.timer ?? encounter.timer)}
                     heartsText={`${run.hearts}/${run.maxHearts} carry over`}
+                    narrow={isNarrow}
                   />
 
                   <SummitFoeTrickStrip foe={foe} />
@@ -1118,47 +983,57 @@ const SpireEncounterPreview: React.FC<Props> = ({
         >
           {/* Lock exiting Before Battle in Co-Op once the party has agreed to enter */}
           {onBack && !coopReady && (
-            <View style={st.backBevelWrap}>
-              <StitchedButton
-                testID="spire-preview-back"
-                size={isShortLandscape ? 'sm' : 'md'}
-                variant="cream"
-                label="Back"
-                textStyle={st.backCtaText}
-                fullWidth
-                onPress={() => {
-                  sfx('click');
-                  onBack();
-                }}
+            <SpireTactilePressable
+              testID="spire-preview-back"
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              onPress={() => {
+                sfx('click');
+                onBack();
+              }}
+              style={[st.nb3BackBtn, isShortLandscape && st.nb3FooterBtnCompact]}
+            >
+              <NineSlicePlate
+                source={NB3_SUMMIT_ASSETS.ascCard}
+                slice={NB3_SUMMIT_SLICES.ascCard.slice}
+                edgeWidth={NB3_SUMMIT_SLICES.ascCard.edgeWidth}
+                style={st.plateFill}
               />
-            </View>
+              <Text style={st.backCtaText} numberOfLines={1}>Back</Text>
+            </SpireTactilePressable>
           )}
           <SpotlightTarget id="spire:preview-fight" style={onBack && !coopReady ? st.fightBtnFlex : st.flexOne}>
             <View style={st.fightBtnHost}>
-              <View style={st.fightBevelWrap}>
-                <StitchedButton
-                  testID="spire-enter-fight"
-                  size={isShortLandscape ? 'sm' : 'md'}
-                  variant="gold"
-                  staples
-                  fullWidth
-                  accessibilityLabel={fightBtnLabel}
-                  disabled={fightDisabled}
-                  onPress={() => {
-                    sfx('confirm');
-                    onFight();
-                  }}
-                >
-                  <View style={st.ctaIconRow}>
-                    {isWaitingAlly ? (
-                      <CraftIcon name="stopwatch" size={17} />
-                    ) : (
-                      <CraftIcon name="swords" size={20} />
-                    )}
-                    <Text style={st.fightCtaText} numberOfLines={1}>{fightBtnLabel}</Text>
-                  </View>
-                </StitchedButton>
-              </View>
+              <SpireTactilePressable
+                testID="spire-enter-fight"
+                accessibilityRole="button"
+                accessibilityLabel={fightBtnLabel}
+                disabled={fightDisabled}
+                onPress={() => {
+                  sfx('confirm');
+                  onFight();
+                }}
+                style={[
+                  st.nb3FightBtn,
+                  isShortLandscape && st.nb3FooterBtnCompact,
+                  fightDisabled && { opacity: 0.5 },
+                ]}
+              >
+                <NineSlicePlate
+                  source={NB3_SUMMIT_ASSETS.hubCtaGold}
+                  slice={NB3_SUMMIT_SLICES.hubCtaGold.slice}
+                  edgeWidth={NB3_SUMMIT_SLICES.hubCtaGold.edgeWidth}
+                  style={st.plateFill}
+                />
+                <View style={st.ctaIconRow}>
+                  {isWaitingAlly ? (
+                    <CraftIcon name="stopwatch" size={17} />
+                  ) : (
+                    <CraftIcon name="swords" size={20} />
+                  )}
+                  <Text style={st.fightCtaText} numberOfLines={1}>{fightBtnLabel}</Text>
+                </View>
+              </SpireTactilePressable>
               {!fightDisabled && HAS_SVG_SPARK && (
                 <View pointerEvents="none" style={st.fightSparkBadge}>
                   <Svg width={22} height={22} viewBox="0 0 24 24">
@@ -1189,12 +1064,19 @@ const SpireEncounterPreview: React.FC<Props> = ({
 
 const st = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', position: 'relative', overflow: 'hidden' },
+  plateFill: {
+    zIndex: 0,
+  },
+  fullImg: {
+    width: '100%',
+    height: '100%',
+  },
   biomeBackdropWrap: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 190,
+    height: 196,
     overflow: 'hidden',
   },
   biomeBackdropImg: {
@@ -1317,150 +1199,94 @@ const st = StyleSheet.create({
   forestTauntDark: {
     color: PAPER.cream,
   },
-  folderBacking: {
+  folderShell: {
     flex: 1,
     minHeight: 0,
     position: 'relative',
-    backgroundColor: '#C4A174',
-    borderTopLeftRadius: 15,
-    borderTopRightRadius: 15,
-    borderTopWidth: 1.5,
-    borderLeftWidth: 1.5,
-    borderRightWidth: 1.5,
-    borderColor: '#967247',
-    paddingTop: 10,
-    paddingHorizontal: 13,
-    paddingBottom: 7,
-    overflow: 'hidden',
-    ...PAPER_SHADOW.md,
-  },
-  folderTopCatchlight: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 1.5,
-    backgroundColor: 'rgba(255, 249, 234, 0.56)',
-    zIndex: 2,
-  },
-  corrugatedSideLeft: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    left: 0,
-    width: 8,
-    borderRightWidth: 1,
-    borderRightColor: 'rgba(104, 72, 38, 0.45)',
-    zIndex: 3,
-  },
-  corrugatedSideRight: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: 0,
-    width: 8,
-    borderLeftWidth: 1,
-    borderLeftColor: 'rgba(104, 72, 38, 0.45)',
-    zIndex: 3,
-  },
-  folderBottomFlute: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 6,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(104, 72, 38, 0.35)',
-    zIndex: 4,
-  },
-  peekingPageLeft: {
-    position: 'absolute',
-    top: 44,
-    bottom: 9,
-    left: 9,
-    width: 4,
-    backgroundColor: PAPER.creamDeep,
-    borderLeftWidth: 1,
-    borderColor: '#C4AE8B',
-    borderTopLeftRadius: 4,
-    borderBottomLeftRadius: 4,
-    zIndex: 2,
-  },
-  peekingPageRight: {
-    position: 'absolute',
-    top: 46,
-    bottom: 9,
-    right: 9,
-    width: 4,
-    backgroundColor: PAPER.creamDeep,
-    borderRightWidth: 1,
-    borderColor: '#C4AE8B',
-    borderTopRightRadius: 4,
-    borderBottomRightRadius: 4,
-    zIndex: 2,
+    paddingTop: 2,
+    overflow: 'visible',
   },
   tabsRowHost: {
     position: 'relative',
     zIndex: 6,
-    marginBottom: -1.5,
+    paddingHorizontal: 18,
+    marginBottom: -13,
     overflow: 'visible',
   },
-  tabsRowHostGear: {
-    marginBottom: -1.5,
-    overflow: 'visible',
+  nb3FolderTabsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 6,
   },
-  gearTabTapeWrap: {
+  nb3FolderTabBtn: {
+    flex: 1,
+    position: 'relative',
+    minHeight: 38,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nb3FolderTabBtnCompact: {
+    minHeight: 32,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+  },
+  nb3FolderTabActive: {
+    zIndex: 4,
+    paddingBottom: 10,
+  },
+  nb3FolderTabInactive: {
+    zIndex: 1,
+    marginTop: 4,
+    minHeight: 34,
+  },
+  nb3FolderTabLabelRow: {
+    position: 'relative',
+    zIndex: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    maxWidth: '100%',
+  },
+  nb3FolderTabLabel: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13,
+    fontWeight: '900',
+    color: PAPER.ink,
+    letterSpacing: 0.15,
+  },
+  nb3FolderTabLabelCompact: {
+    fontSize: 11.5,
+  },
+  nb3FolderTabLabelInactive: {
+    color: '#4F3E2F',
+  },
+  gearTabWashiWrap: {
     position: 'absolute',
-    top: -6,
-    right: 26,
+    top: -8,
+    right: 42,
+    width: 66,
+    aspectRatio: NB3_SUMMIT_METRICS.washiStripeAspect,
+    transform: [{ rotate: '-3deg' }],
     zIndex: 12,
-  },
-  gearMarginTapeLeft: {
-    position: 'absolute',
-    bottom: -62,
-    left: -13,
-    zIndex: 12,
-  },
-  gearMarginTapeTopRight: {
-    position: 'absolute',
-    bottom: -8,
-    right: 14,
-    zIndex: 12,
-  },
-  manilaTabsBar: {
-    paddingHorizontal: 2,
   },
   folderSheetOuter: {
     flex: 1,
     minHeight: 0,
     position: 'relative',
-    borderRadius: 11,
-    borderWidth: 1.25,
-    borderColor: '#C9B494',
-    overflow: 'hidden',
+    paddingHorizontal: 15,
+    paddingTop: 15,
+    paddingBottom: 12,
     zIndex: 3,
   },
-  folderSheetCream: {
-    backgroundColor: PAPER.cream,
+  folderSheetOuterNarrow: {
+    paddingHorizontal: 11,
   },
-  folderSheetKraftTray: {
-    backgroundColor: PAPER.kraftTray,
-    borderColor: '#BFA47E',
-  },
-  folderSheetStitch: {
-    position: 'absolute',
-    top: 3.5,
-    right: 3.5,
-    bottom: 3.5,
-    left: 3.5,
-    borderRadius: 7.5,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#BEA889',
-    zIndex: 6,
-  },
-  folderSheetStitchKraft: {
-    borderColor: 'rgba(148, 118, 78, 0.45)',
+  briefingFramePlate: {
+    zIndex: 0,
   },
   bodyScroll: {
     flex: 1,
@@ -1468,15 +1294,18 @@ const st = StyleSheet.create({
     zIndex: 2,
   },
   folderBodyPad: {
-    paddingHorizontal: 10,
-    paddingTop: 7,
-    paddingBottom: 9,
-    gap: 5.5,
+    paddingHorizontal: 9,
+    paddingTop: 6,
+    paddingBottom: 10,
+    gap: 6,
+  },
+  folderBodyPadNarrow: {
+    paddingHorizontal: 5,
   },
   folderBodyPadGear: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 7,
     paddingTop: 8,
-    paddingBottom: 8,
+    paddingBottom: 10,
     gap: 7,
   },
   metaStripWrap: {
@@ -1493,12 +1322,20 @@ const st = StyleSheet.create({
     paddingVertical: 4,
     overflow: 'visible',
   },
+  metaStripWrapNarrow: {
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+  },
   metaLeftGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     flexShrink: 1,
     minWidth: 0,
+  },
+  metaLeftGroupNarrow: {
+    gap: 3,
   },
   metaItem: {
     flexDirection: 'row',
@@ -1507,6 +1344,9 @@ const st = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
   },
+  metaItemNarrow: {
+    gap: 2.5,
+  },
   metaItemText: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
@@ -1514,6 +1354,10 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: PAPER.ink,
     fontVariant: ['tabular-nums'],
+  },
+  metaItemTextNarrow: {
+    fontSize: 10.2,
+    letterSpacing: -0.25,
   },
   metaDot: {
     fontFamily: DISPLAY_FONT,
@@ -1548,6 +1392,11 @@ const st = StyleSheet.create({
     paddingHorizontal: 8,
     overflow: 'hidden',
   },
+  traitsRibbonBodyNarrow: {
+    minHeight: 22,
+    gap: 3,
+    paddingHorizontal: 5,
+  },
   traitsRibbonStitch: {
     position: 'absolute',
     top: 2,
@@ -1567,37 +1416,17 @@ const st = StyleSheet.create({
     color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
+  traitsRibbonTextNarrow: {
+    fontSize: 10,
+  },
   trickStripHost: {
     position: 'relative',
     marginVertical: 2,
-    overflow: 'visible',
-  },
-  trickTapeLeft: {
-    position: 'absolute',
-    top: -4,
-    left: -8,
-    zIndex: 8,
-  },
-  trickTapeRight: {
-    position: 'absolute',
-    top: -4,
-    right: -8,
-    zIndex: 8,
-  },
-  trickStripCard: {
-    position: 'relative',
-    backgroundColor: '#FFFDF7',
-    borderRadius: 5,
-    borderWidth: 2,
-    borderBottomWidth: 3.5,
-    borderColor: '#C9423B',
-    borderBottomColor: '#A12E28',
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    overflow: 'hidden',
-    ...PAPER_SHADOW.sm,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
   trickStripRow: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
@@ -1618,58 +1447,20 @@ const st = StyleSheet.create({
   },
   parryCardHost: {
     position: 'relative',
-    paddingHorizontal: 4,
+    marginHorizontal: -4,
     overflow: 'visible',
   },
-  parrySparkLeft: {
-    position: 'absolute',
-    left: -6,
-    top: '50%',
-    marginTop: -23,
-    zIndex: 10,
-  },
-  parrySparkRight: {
-    position: 'absolute',
-    right: -6,
-    top: '50%',
-    marginTop: -23,
-    zIndex: 10,
-  },
   parryCardPlaque: {
-    borderRadius: 12,
-    backgroundColor: '#EBC24C',
-    borderWidth: 1.4,
-    borderBottomWidth: 3.2,
-    borderColor: '#CCA02E',
-    borderBottomColor: '#A17418',
-    padding: 2.5,
-    ...PAPER_SHADOW.md,
-    ...(Platform.OS === 'web'
-      ? ({ boxShadow: '0 0 12px rgba(246, 202, 50, 0.34), 0 3px 9px rgba(54, 36, 18, 0.16)' } as object)
-      : {}),
+    position: 'relative',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    minHeight: 58,
+    justifyContent: 'center',
   },
   parryCardFace: {
     position: 'relative',
-    backgroundColor: '#FFFBF0',
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: '#E5BD58',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    minHeight: 46,
+    zIndex: 2,
     justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  parryCardStitch: {
-    position: 'absolute',
-    top: 2.5,
-    right: 2.5,
-    bottom: 2.5,
-    left: 2.5,
-    borderRadius: 6.5,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#C99530',
   },
   parryHeaderRow: {
     flexDirection: 'row',
@@ -1725,29 +1516,14 @@ const st = StyleSheet.create({
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: PAPER.goldLight,
-    borderWidth: 1.4,
-    borderBottomWidth: 2.5,
-    borderColor: PAPER.goldDark,
-    borderBottomColor: PAPER.goldEdge,
-    borderRadius: 7,
-    paddingHorizontal: 8.5,
-    paddingVertical: 4.5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     flexShrink: 0,
     maxWidth: '100%',
-    overflow: 'hidden',
-  },
-  parryCounterStitch: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    bottom: 2,
-    left: 2,
-    borderRadius: 4.5,
-    borderWidth: 1,
-    borderStyle: 'dashed',
   },
   parryCounterText: {
+    position: 'relative',
+    zIndex: 2,
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
     fontSize: 10.5,
@@ -1998,62 +1774,22 @@ const st = StyleSheet.create({
   },
   challengesBox: { gap: 4.5 },
   denimRibbonHost: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    flexShrink: 1,
-    maxWidth: '56%',
-    marginRight: -13,
-    ...PAPER_SHADOW.sm,
-  },
-  denimRibbonNotch: {
-    width: 11,
-    height: 25,
-    marginRight: -1,
-  },
-  denimRibbonBodyWrap: {
     position: 'relative',
-    flexShrink: 1,
-  },
-  denimRibbonBody: {
-    position: 'relative',
-    minHeight: 25,
-    backgroundColor: '#4A8CA4',
-    borderTopWidth: 1.2,
-    borderBottomWidth: 1.4,
-    borderRightWidth: 1.2,
-    borderColor: '#32677B',
-    borderTopRightRadius: 3,
-    borderBottomRightRadius: 2,
-    paddingHorizontal: 10,
+    minHeight: 28,
+    paddingLeft: 18,
+    paddingRight: 13,
+    paddingTop: 3.5,
+    paddingBottom: 6.5,
     justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  denimFoldUnder: {
-    position: 'absolute',
-    right: 0,
-    bottom: -4.5,
-    width: 6,
-    height: 5,
-  },
-  denimStitchTop: {
-    position: 'absolute',
-    top: 2.5,
-    left: 2,
-    right: 3,
-    borderTopWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#CBE6F0',
-  },
-  denimStitchBottom: {
-    position: 'absolute',
-    bottom: 2.5,
-    left: 2,
-    right: 3,
-    borderTopWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#CBE6F0',
+    alignItems: 'center',
+    flexShrink: 1,
+    maxWidth: '58%',
+    marginRight: -11,
   },
   challengeRewardText: {
+    position: 'relative',
+    zIndex: 2,
+    flexShrink: 1,
     fontFamily: DISPLAY_FONT,
     fontSize: 10.5,
     fontWeight: '900',
@@ -2071,13 +1807,35 @@ const st = StyleSheet.create({
     borderTopColor: '#CBB692',
     paddingVertical: 8,
   },
-  backBevelWrap: {
+  nb3BackBtn: {
     flex: 3.2,
-    borderRadius: 11,
-    backgroundColor: '#B59C76',
-    paddingBottom: 3,
+    position: 'relative',
+    minHeight: 46,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  nb3FightBtn: {
+    position: 'relative',
+    width: '100%',
+    minHeight: 46,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+  },
+  nb3FooterBtnCompact: {
+    minHeight: 38,
+    paddingVertical: 5,
   },
   backCtaText: {
+    position: 'relative',
+    zIndex: 2,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 14,
+    fontWeight: '900',
+    color: PAPER.ink,
     textTransform: 'uppercase',
     letterSpacing: 0.9,
   },
@@ -2087,11 +1845,6 @@ const st = StyleSheet.create({
     width: '100%',
     overflow: 'visible',
   },
-  fightBevelWrap: {
-    borderRadius: 11,
-    backgroundColor: '#8B6224',
-    paddingBottom: 3.5,
-  },
   fightSparkBadge: {
     position: 'absolute',
     top: -9,
@@ -2099,6 +1852,8 @@ const st = StyleSheet.create({
     zIndex: 12,
   },
   ctaIconRow: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

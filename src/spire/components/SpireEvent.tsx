@@ -9,11 +9,12 @@ import Icon from '@/components/Icon';
 import {
   PaperRibbon,
   PaperSurface,
-  PaperTextureLayer,
   StitchedButton,
   TornBanner,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { OVERLAP, STAGGER } from '@/utils/motion';
@@ -73,8 +74,11 @@ const SpireEvent: React.FC<Props> = ({
 
   return (
     <View style={st.root} testID="spire-event">
-      <PaperTextureLayer tone="walnut" opacity={0.78} />
-      <View pointerEvents="none" style={st.tableStitch} />
+      <NineSlicePlate
+        source={NB3_SUMMIT_ASSETS.hubBg}
+        slice={NB3_SUMMIT_SLICES.hubBg.slice}
+        edgeWidth={NB3_SUMMIT_SLICES.hubBg.edgeWidth}
+      />
       <ScrollView ref={eventScrollRef} contentContainerStyle={st.body}>
         <SpireStaggerItem index={0} count={1} distance={14} hero>
           <View style={st.storyTapeHost}>

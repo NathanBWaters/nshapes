@@ -35,6 +35,8 @@ import {
 } from '@/components/enemies/enemyRegistry';
 import { FighterAvatar } from '@/components/fighters';
 import Icon, { type IconName } from '@/components/Icon';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { WeaponAvatar } from '@/components/weapons';
 import { sfx } from '@/audio';
 import { useWardrobe } from '@/context/WardrobeContext';
@@ -1006,6 +1008,11 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
           onPress={() => setSubTab('fighters')}
           style={[styles.subTabBtn, subTab === 'fighters' && styles.subTabBtnOn]}
         >
+          <NineSlicePlate
+            source={subTab === 'fighters' ? NB3_HUB_ASSETS.pillGold : NB3_HUB_ASSETS.cardCream}
+            slice={subTab === 'fighters' ? NB3_HUB_SLICES.pillGold.slice : NB3_HUB_SLICES.cardCream.slice}
+            edgeWidth={subTab === 'fighters' ? NB3_HUB_SLICES.pillGold.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
+          />
           <Icon name="lorc/cat" size={15} color={INK} />
           <Text style={styles.subTabText}>
             FIGHTERS ({unlockedFighters.size}/{FIGHTERS.length})
@@ -1016,6 +1023,11 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
           onPress={() => setSubTab('foes')}
           style={[styles.subTabBtn, subTab === 'foes' && styles.subTabBtnOn]}
         >
+          <NineSlicePlate
+            source={subTab === 'foes' ? NB3_HUB_ASSETS.pillGold : NB3_HUB_ASSETS.cardCream}
+            slice={subTab === 'foes' ? NB3_HUB_SLICES.pillGold.slice : NB3_HUB_SLICES.cardCream.slice}
+            edgeWidth={subTab === 'foes' ? NB3_HUB_SLICES.pillGold.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
+          />
           <Icon name="lorc/daemon-skull" size={15} color={INK} />
           <Text style={styles.subTabText}>
             FOES ({defeatedFoes.length}/{foes.length})
@@ -1027,6 +1039,11 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
         <>
           {/* Interactive Fighter Stage */}
           <View style={styles.stageCard} testID="critter-gallery-stage">
+            <NineSlicePlate
+              source={NB3_HUB_ASSETS.cardCream}
+              slice={NB3_HUB_SLICES.cardCream.slice}
+              edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+            />
             <View style={styles.stageTop}>
               <FighterAvatar
                 character={focusedFighter.name}
@@ -1057,6 +1074,11 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
               accessibilityLabel={`Style and dress up ${focusedFighter.name} for free`}
               style={styles.styleCtaBtn}
             >
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.pillGold}
+                slice={NB3_HUB_SLICES.pillGold.slice}
+                edgeWidth={NB3_HUB_SLICES.pillGold.edgeWidth}
+              />
               <Icon name="delapouite/jester-hat" size={16} color={INK} noShadow />
               <Text style={styles.styleCtaText}>Style &amp; Dress Up</Text>
               <View style={styles.styleCtaFreeBadge}>
@@ -1147,6 +1169,11 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
                     !unlocked && styles.cardLocked,
                   ]}
                 >
+                  <NineSlicePlate
+                    source={!unlocked ? NB3_HUB_ASSETS.cardLocked : selected ? NB3_HUB_ASSETS.cardEquipped : NB3_HUB_ASSETS.cardCream}
+                    slice={!unlocked ? NB3_HUB_SLICES.cardLocked.slice : selected ? NB3_HUB_SLICES.cardEquipped.slice : NB3_HUB_SLICES.cardCream.slice}
+                    edgeWidth={!unlocked ? NB3_HUB_SLICES.cardLocked.edgeWidth : selected ? NB3_HUB_SLICES.cardEquipped.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
+                  />
                   {unlocked ? (
                     <FighterAvatar character={f.name} size={64} mood="idle" framed animate={false} />
                   ) : (
@@ -1249,6 +1276,11 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
 
           {is3DFoeMode ? (
             <View style={styles.stageCard} testID="critter-gallery-stage-3d">
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.cardCream}
+                slice={NB3_HUB_SLICES.cardCream.slice}
+                edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+              />
               <View style={styles.bestiaryHeaderRow}>
                 <View style={styles.stageTitleCol}>
                   <Text style={styles.stageWorld} numberOfLines={1}>
@@ -1417,6 +1449,11 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
             </View>
           ) : foeScope === 'all84' ? (
             <View style={styles.stageCard} testID="critter-gallery-stage">
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.cardCream}
+                slice={NB3_HUB_SLICES.cardCream.slice}
+                edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+              />
               <View style={styles.stageTop}>
                 <EnemyAvatar
                   enemy={activeShowcaseEnemyName}
@@ -1523,6 +1560,11 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
             </View>
           ) : focusedFoe ? (
             <View style={styles.stageCard} testID="critter-gallery-stage">
+              <NineSlicePlate
+                source={NB3_HUB_ASSETS.cardCream}
+                slice={NB3_HUB_SLICES.cardCream.slice}
+                edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth}
+              />
               <View style={styles.stageTop}>
                 <EnemyAvatar
                   enemy={{ name: focusedFoe.name, icon: focusedFoe.icon, tier: focusedFoe.tier }}
@@ -1709,6 +1751,11 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
                       !foe.defeated && styles.cardLocked,
                     ]}
                   >
+                    <NineSlicePlate
+                      source={!foe.defeated ? NB3_HUB_ASSETS.cardLocked : selected ? NB3_HUB_ASSETS.cardEquipped : NB3_HUB_ASSETS.cardCream}
+                      slice={!foe.defeated ? NB3_HUB_SLICES.cardLocked.slice : selected ? NB3_HUB_SLICES.cardEquipped.slice : NB3_HUB_SLICES.cardCream.slice}
+                      edgeWidth={!foe.defeated ? NB3_HUB_SLICES.cardLocked.edgeWidth : selected ? NB3_HUB_SLICES.cardEquipped.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
+                    />
                     {foe.defeated ? (
                       <EnemyAvatar
                         enemy={{ name: foe.name, icon: foe.icon, tier: foe.tier }}
@@ -1815,17 +1862,13 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.ivoryCard,
   },
   styleCtaBtn: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    backgroundColor: COLORS.actionYellow,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   styleCtaText: {
     fontSize: 12.5,
@@ -1901,21 +1944,17 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   subTabBtn: {
+    position: 'relative',
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 8,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: '#B8B0A4',
-    backgroundColor: COLORS.canvasWhite,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
   },
   subTabBtnOn: {
-    backgroundColor: COLORS.actionYellow,
-    borderColor: INK,
-    borderBottomWidth: 4,
+    backgroundColor: 'transparent',
   },
   subTabText: {
     fontSize: 11.5,
@@ -1924,12 +1963,8 @@ const styles = StyleSheet.create({
     color: INK,
   },
   stageCard: {
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderBottomWidth: 4,
-    borderColor: INK,
-    padding: 12,
+    position: 'relative',
+    padding: 15,
     gap: 10,
   },
   emptyStage: {
@@ -1998,27 +2033,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   fighterCard: {
+    position: 'relative',
     width: '30%',
     minWidth: 104,
-    backgroundColor: COLORS.canvasWhite,
-    borderRadius: RADIUS.module,
-    borderWidth: 1.5,
-    borderColor: COLORS.slateCharcoal,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     alignItems: 'center',
     gap: 5,
   },
   cardSelected: {
-    borderColor: INK,
-    borderWidth: 2.5,
-    borderBottomWidth: 4,
-    backgroundColor: TONE.selected,
+    backgroundColor: 'transparent',
   },
   cardLocked: {
-    borderColor: TONE.spentEdge,
-    backgroundColor: '#EFEAE2',
-    opacity: 0.82,
+    opacity: 0.88,
   },
   silhouetteWrap: {
     width: 60,

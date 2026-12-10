@@ -12,6 +12,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -30,6 +31,11 @@ import {
   type CraftIconName,
   type ManilaTabItem,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import {
+  NB3_BATTLE_UI_ASSETS,
+  NB3_BATTLE_UI_SLICES,
+} from '@/components/papercraft/nb3BattleUiAssets';
 import { sfx } from '@/audio';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
@@ -212,6 +218,8 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
   floating = false,
 }) => {
   const textScale = useTextScale();
+  const { width: winW } = useWindowDimensions();
+  const isNarrow = winW > 0 && winW < 360;
   const rawHdrId = useId();
   const sunGradId = `b-hdr-sun-${rawHdrId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const reaction = foeCue > 0 ? { type: 'entrance' as const, id: foeCue } : null;
@@ -230,129 +238,140 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
   if (slimMode) {
     return (
       <View style={[st.compactHeaderOuter, floating && st.compactHeaderFloating]}>
-        <PaperSurface
-          tone="cream"
-          stitched
-          stitchInset={3.5}
-          radius={floating ? 14 : 13}
-          elevation={floating ? 'lg' : 'sm'}
-          borderColor={floating ? '#C5B08E' : '#CEBC9E'}
-          contentStyle={[st.compactHeaderCard, floating && st.compactHeaderCardFloating]}
-        >
-          <View style={st.compactHeaderRow}>
-            <View
-              style={[
-                st.foePortraitCompact,
-                foeTone === 'boss' && st.foeBossCompact,
-                foeTone === 'elite' && st.foeEliteCompact,
-                foeTone === 'practice' && st.foePracticeCompact,
-              ]}
-            >
-              <View style={st.foeCompactCenter}>
-                <EnemyAvatar
-                  testID={enemyTestID}
-                  enemy={foe}
-                  size={floating ? 60 : 52}
-                  mood={foeMood}
-                  reaction={reaction}
-                  lightweight={foeLightweight}
-                  showStandeeBase={false}
-                  interactive
-                />
+        <View style={[st.compactHeaderNb3Host, floating && st.compactHeaderNb3HostFloating]}>
+          <NineSlicePlate
+            source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
+            slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
+            edgeWidth={{ top: 15, right: 15, bottom: 16, left: 15 }}
+            style={st.compactHeaderPlate}
+          />
+          <View style={[st.compactHeaderCard, floating && st.compactHeaderCardFloating, isNarrow && st.compactHeaderCardNarrow]}>
+            <View style={[st.compactHeaderRow, isNarrow && st.compactHeaderRowNarrow]}>
+              <View
+                style={[
+                  st.foePortraitCompact,
+                  isNarrow && st.foePortraitCompactNarrow,
+                  foeTone === 'boss' && st.foeBossCompact,
+                  foeTone === 'elite' && st.foeEliteCompact,
+                  foeTone === 'practice' && st.foePracticeCompact,
+                ]}
+              >
+                <View style={st.foeCompactCenter}>
+                  <EnemyAvatar
+                    testID={enemyTestID}
+                    enemy={foe}
+                    size={isNarrow ? 48 : floating ? 60 : 52}
+                    mood={foeMood}
+                    reaction={reaction}
+                    lightweight={foeLightweight}
+                    showStandeeBase={false}
+                    interactive
+                  />
+                </View>
               </View>
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-              <View style={st.compactTitleLine}>
-                <Text style={[st.levelIdCompact, { color: PAPER.ink }]} numberOfLines={1}>
-                  {eyebrow}
-                </Text>
-                <Text style={st.levelNameCompact} numberOfLines={1}>
-                  {title}
-                </Text>
-              </View>
-              <View style={st.metaRow}>
-                {displayHp ? (
-                  <PaperRibbon
-                    testID={hpTestID}
-                    tone="crimson"
-                    notches="right"
-                    size="xs"
-                  >
-                    <CraftIcon name="swords" size={13} />
-                    <Text style={st.hpRibbonTextCompact} numberOfLines={1}>
-                      {displayHp}
-                    </Text>
-                  </PaperRibbon>
-                ) : subtitleTag ? (
-                  <Text
-                    style={subtitleStyle === 'practice' ? st.practiceTag : st.foeName}
-                    numberOfLines={1}
-                  >
-                    {subtitleTag}
+              <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                <View style={st.compactTitleLine}>
+                  <Text style={[st.levelIdCompact, isNarrow && st.levelIdCompactNarrow, { color: PAPER.ink }]} numberOfLines={1}>
+                    {eyebrow}
                   </Text>
-                ) : null}
-                {metaExtra}
+                  <Text
+                    style={[st.levelNameCompact, isNarrow && st.levelNameCompactNarrow]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                  >
+                    {title}
+                  </Text>
+                </View>
+                <View style={st.metaRow}>
+                  {displayHp ? (
+                    <PaperRibbon
+                      testID={hpTestID}
+                      tone="crimson"
+                      notches="right"
+                      size="xs"
+                    >
+                      <CraftIcon name="swords" size={13} />
+                      <Text style={st.hpRibbonTextCompact} numberOfLines={1}>
+                        {displayHp}
+                      </Text>
+                    </PaperRibbon>
+                  ) : subtitleTag ? (
+                    <Text
+                      style={subtitleStyle === 'practice' ? st.practiceTag : st.foeName}
+                      numberOfLines={1}
+                    >
+                      {subtitleTag}
+                    </Text>
+                  ) : null}
+                  {metaExtra}
+                </View>
               </View>
+              {headerRight && <View style={[st.headerRightRow, st.headerRightRowCompact]}>{headerRight}</View>}
             </View>
-            {headerRight && <View style={[st.headerRightRow, st.headerRightRowCompact]}>{headerRight}</View>}
           </View>
-        </PaperSurface>
+        </View>
       </View>
     );
   }
 
   const useMeadowHeaderStage = !biomeSky || !biomeSky.startsWith('rgba(251');
-  const resolvedHeaderBg = useMeadowHeaderStage
-    ? biomeSky === '#E8F6E3' || biomeSky === '#EEF8EA' || biomeSky === '#F1F8E9' || !biomeSky
-      ? '#CFE3C6'
-      : biomeSky
-    : biomeSky;
+  const isSageHeader =
+    useMeadowHeaderStage &&
+    (biomeSky === '#E8F6E3' || biomeSky === '#EEF8EA' || biomeSky === '#F1F8E9' || !biomeSky);
+  const resolvedHeaderBg = isSageHeader ? '#D6E3CA' : biomeSky;
 
   return (
     <View style={st.headerOuter}>
-      {/* Subtle peeking cream paper card edge tucked beneath the sunlit sage header */}
-      <View pointerEvents="none" style={st.headerPeekingEdge} />
+      {/* Subtle peeking cream paper card edge tucked beneath non-sage headers (sage NB3 plate includes authentic peeking edge + plaid tape) */}
+      {!isSageHeader && <View pointerEvents="none" style={st.headerPeekingEdge} />}
 
-      <View style={[st.header, { backgroundColor: resolvedHeaderBg }]}>
-        <View pointerEvents="none" style={st.headerBgClip}>
-          <PaperTextureLayer tone="cream" opacity={0.42} blendMode="multiply" />
-          {/* Soft matte pastel sage paper wash & grounded contact shadow (`02-level-briefing`) */}
-          {useMeadowHeaderStage && HAS_SVG_PATH && (
-            <Svg
-              width="100%"
-              height="100%"
-              viewBox="0 0 360 112"
-              preserveAspectRatio="none"
-              style={StyleSheet.absoluteFill}
-            >
-              {HAS_SVG_GRAD && (
-                <Defs>
-                  <LinearGradient id={sunGradId} x1="0" y1="0" x2="0.4" y2="1">
-                    <Stop offset="0" stopColor="#ECF5E7" stopOpacity="0.16" />
-                    <Stop offset="0.55" stopColor="#CFE3C6" stopOpacity="0.04" />
-                    <Stop offset="1" stopColor="#A9C59E" stopOpacity="0.2" />
-                  </LinearGradient>
-                </Defs>
-              )}
-              <Path
-                d="M 0 0 H 360 V 112 H 0 Z"
-                fill={HAS_SVG_GRAD ? `url(#${sunGradId})` : '#CFE3C6'}
-                fillOpacity={HAS_SVG_GRAD ? 1 : 0.2}
-              />
-              {/* Subtle soft pastel meadow curve grounding the hero foe standee */}
-              <Path
-                d="M 0 90 Q 92 78 188 88 T 360 82 V 112 H 0 Z"
-                fill="#B1CCA5"
-                fillOpacity={0.22}
-              />
-              {/* Grounded contact shadow beneath the left hero enemy standee */}
-              {HAS_SVG_ELLIPSE && (
-                <Ellipse cx={50} cy={96} rx={34} ry={6.8} fill={PAPER.ink} fillOpacity={0.18} />
-              )}
-            </Svg>
-          )}
-          <View style={st.headerTopRim} />
-        </View>
+      <View style={[st.header, isSageHeader ? st.headerSageNb3 : { backgroundColor: resolvedHeaderBg }]}>
+        {isSageHeader ? (
+          <NineSlicePlate
+            source={NB3_BATTLE_UI_ASSETS.briefingHeaderSage}
+            slice={NB3_BATTLE_UI_SLICES.briefingHeaderSage.slice}
+            edgeWidth={{ top: 40, right: 16, bottom: 20, left: 54 }}
+            style={st.headerSagePlate}
+          />
+        ) : (
+          <View pointerEvents="none" style={st.headerBgClip}>
+            <PaperTextureLayer tone="cream" opacity={0.42} blendMode="multiply" />
+            {useMeadowHeaderStage && HAS_SVG_PATH && (
+              <Svg
+                width="100%"
+                height="100%"
+                viewBox="0 0 360 112"
+                preserveAspectRatio="none"
+                style={StyleSheet.absoluteFill}
+              >
+                {HAS_SVG_GRAD && (
+                  <Defs>
+                    <LinearGradient id={sunGradId} x1="0" y1="0" x2="0.4" y2="1">
+                      <Stop offset="0" stopColor="#ECF5E7" stopOpacity="0.16" />
+                      <Stop offset="0.55" stopColor="#CFE3C6" stopOpacity="0.04" />
+                      <Stop offset="1" stopColor="#A9C59E" stopOpacity="0.2" />
+                    </LinearGradient>
+                  </Defs>
+                )}
+                <Path
+                  d="M 0 0 H 360 V 112 H 0 Z"
+                  fill={HAS_SVG_GRAD ? `url(#${sunGradId})` : '#CFE3C6'}
+                  fillOpacity={HAS_SVG_GRAD ? 1 : 0.2}
+                />
+                <Path
+                  d="M 0 90 Q 92 78 188 88 T 360 82 V 112 H 0 Z"
+                  fill="#B1CCA5"
+                  fillOpacity={0.22}
+                />
+                {HAS_SVG_ELLIPSE && (
+                  <Ellipse cx={50} cy={96} rx={34} ry={6.8} fill={PAPER.ink} fillOpacity={0.18} />
+                )}
+              </Svg>
+            )}
+            <View style={st.headerTopRim} />
+          </View>
+        )}
 
         {headerRight && <View style={st.headerRightAbsolute}>{headerRight}</View>}
 
@@ -360,6 +379,7 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
           <View
             style={[
               st.foeStandeeWrap,
+              isNarrow && st.foeStandeeWrapNarrow,
               foeTone === 'boss' && st.foeBossStandee,
               foeTone === 'elite' && st.foeEliteStandee,
               foeTone === 'practice' && st.foePracticeStandee,
@@ -368,7 +388,7 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
             <EnemyAvatar
               testID={enemyTestID}
               enemy={foe}
-              size={foeTone === 'boss' ? 114 : 108}
+              size={isNarrow ? (foeTone === 'boss' ? 92 : 86) : foeTone === 'boss' ? 114 : 108}
               mood={foeMood}
               reaction={reaction}
               lightweight={foeLightweight}
@@ -377,7 +397,7 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
             />
           </View>
           <View style={st.headerInfoCol}>
-            <View style={[st.topEyebrowRow, Boolean(headerRight) && st.topEyebrowRowWithRight]}>
+            <View style={[st.topEyebrowRow, Boolean(headerRight) && (isNarrow ? st.topEyebrowRowWithRightNarrow : st.topEyebrowRowWithRight)]}>
               {useShortRibbonEyebrow ? (
                 <PaperRibbon
                   tone={eyebrowRibbonTone}
@@ -395,10 +415,12 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
             <Text
               style={[
                 st.levelName,
-                Boolean(headerRight) && st.levelNameWithRight,
-                { fontSize: scaleText(18, textScale) },
+                Boolean(headerRight) && (isNarrow ? st.levelNameWithRightNarrow : st.levelNameWithRight),
+                { fontSize: scaleText(isNarrow ? 15 : 18, textScale) },
               ]}
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.78}
             >
               {title}
             </Text>
@@ -429,15 +451,17 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
         </View>
       </View>
 
-      {/* Diagonal translucent pastel plaid washi tape pinning top-left corner (`02-level-briefing`) */}
-      <WashiTape
-        variant="plaid"
-        angle={-26}
-        width={70}
-        height={18}
-        opacity={0.82}
-        style={st.headerCornerTape}
-      />
+      {/* Non-sage biomes keep standalone diagonal plaid washi tape */}
+      {!isSageHeader && (
+        <WashiTape
+          variant="plaid"
+          angle={-26}
+          width={70}
+          height={18}
+          opacity={0.82}
+          style={st.headerCornerTape}
+        />
+      )}
     </View>
   );
 };
@@ -531,6 +555,8 @@ export const BattleRulesStrip: React.FC<{
   extraPills?: React.ReactNode;
   testID?: string;
 }> = ({ primaryIcon, primaryText, heartsText, attributes, extraPills, testID }) => {
+  const { width: winW } = useWindowDimensions();
+  const isNarrow = winW > 0 && winW < 360;
   const shortHearts = condenseHeartsLabel(heartsText);
   return (
     <View
@@ -538,37 +564,37 @@ export const BattleRulesStrip: React.FC<{
       testID={testID}
       accessibilityLabel={`${primaryText}, ${heartsText}, ${formatBattleAttributes(attributes)}`}
     >
-      <PaperRibbon
-        tone="cream"
-        notches="both"
-        stitched
-        size="sm"
-        style={st.rulesRibbon}
-      >
-        <View style={st.rulesInner}>
+      <View style={st.rulesNb3Host}>
+        <NineSlicePlate
+          source={NB3_BATTLE_UI_ASSETS.briefingRulesRibbon}
+          slice={NB3_BATTLE_UI_SLICES.briefingRulesRibbon.slice}
+          edgeWidth={isNarrow ? { top: 10, right: 18, bottom: 11, left: 18 } : NB3_BATTLE_UI_SLICES.briefingRulesRibbon.edgeWidth}
+          style={st.rulesNb3Plate}
+        />
+        <View style={[st.rulesInner, isNarrow && st.rulesInnerNarrow]}>
           <View style={st.ruleItem}>
             {primaryIcon === 'lorc/archery-target' ? (
-              <CraftIcon name="target" size={16} />
+              <CraftIcon name="target" size={isNarrow ? 14 : 16} />
             ) : primaryIcon === 'lorc/stopwatch' ? (
-              <CraftIcon name="stopwatch" size={16} />
+              <CraftIcon name="stopwatch" size={isNarrow ? 14 : 16} />
             ) : (
               <Icon name={primaryIcon} size={13} color={PAPER.ink} noShadow />
             )}
-            <Text style={st.ruleText} numberOfLines={1}>{primaryText}</Text>
+            <Text style={[st.ruleText, isNarrow && st.ruleTextNarrow]} numberOfLines={1}>{primaryText}</Text>
           </View>
           <Text style={st.ruleDot}>•</Text>
           <View style={st.ruleItem}>
-            <CraftIcon name="heart" size={15} />
-            <Text style={st.ruleText} numberOfLines={1}>{shortHearts}</Text>
+            <CraftIcon name="heart" size={isNarrow ? 13 : 15} />
+            <Text style={[st.ruleText, isNarrow && st.ruleTextNarrow]} numberOfLines={1}>{shortHearts}</Text>
           </View>
           <Text style={st.ruleDot}>•</Text>
           <View style={st.ruleItem}>
-            <CraftIcon name="shapes-trio" size={16} />
-            <Text style={st.ruleText} numberOfLines={1}>{`${attributes.length} traits`}</Text>
+            <CraftIcon name="shapes-trio" size={isNarrow ? 14 : 16} />
+            <Text style={[st.ruleText, isNarrow && st.ruleTextNarrow]} numberOfLines={1}>{`${attributes.length} traits`}</Text>
           </View>
           {extraPills}
         </View>
-      </PaperRibbon>
+      </View>
     </View>
   );
 };
@@ -594,27 +620,48 @@ export const BattleGoalCard: React.FC<{
   done?: boolean;
   footer?: React.ReactNode;
   testID?: string;
-}> = ({ leading, text, subtext, trailing, done = false, footer, testID }) => (
-  <PaperSurface
-    testID={testID}
-    tone={done ? 'creamDeep' : 'cream'}
-    elevation={done ? 'none' : 'sm'}
-    radius={10}
-    borderWidth={1}
-    borderColor={done ? '#D8CAB4' : '#E0D2BA'}
-    contentStyle={st.goal}
-  >
-    <View style={st.goalTop}>
-      {leading}
-      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text style={[st.goalText, done && st.goalTextDone]}>{text}</Text>
-        {subtext ? <Text style={st.goalSubtext}>{subtext}</Text> : null}
+}> = ({ leading, text, subtext, trailing, done = false, footer, testID }) =>
+  done ? (
+    <PaperSurface
+      testID={testID}
+      tone="creamDeep"
+      elevation="none"
+      radius={10}
+      borderWidth={1}
+      borderColor="#D8CAB4"
+      contentStyle={st.goal}
+    >
+      <View style={st.goalTop}>
+        {leading}
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <Text style={[st.goalText, st.goalTextDone]}>{text}</Text>
+          {subtext ? <Text style={st.goalSubtext}>{subtext}</Text> : null}
+        </View>
+        {trailing}
       </View>
-      {trailing}
+      {footer ? <View style={st.goalRewards}>{footer}</View> : null}
+    </PaperSurface>
+  ) : (
+    <View testID={testID} style={st.goalNb3Host}>
+      <NineSlicePlate
+        source={NB3_BATTLE_UI_ASSETS.briefingGoalCard}
+        slice={NB3_BATTLE_UI_SLICES.briefingGoalCard.slice}
+        edgeWidth={NB3_BATTLE_UI_SLICES.briefingGoalCard.edgeWidth}
+        style={st.goalNb3Plate}
+      />
+      <View style={st.goal}>
+        <View style={st.goalTop}>
+          {leading}
+          <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+            <Text style={st.goalText}>{text}</Text>
+            {subtext ? <Text style={st.goalSubtext}>{subtext}</Text> : null}
+          </View>
+          {trailing}
+        </View>
+        {footer ? <View style={st.goalRewards}>{footer}</View> : null}
+      </View>
     </View>
-    {footer ? <View style={st.goalRewards}>{footer}</View> : null}
-  </PaperSurface>
-);
+  );
 
 export interface LoadoutSummarySlot {
   key: string | number;
@@ -814,6 +861,23 @@ const st = StyleSheet.create({
     zIndex: 6,
     ...PAPER_SHADOW.sm,
   },
+  headerSageNb3: {
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    borderBottomWidth: 0,
+    paddingHorizontal: 11,
+    paddingTop: 10,
+    paddingBottom: 10,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  headerSagePlate: {
+    top: -8,
+    left: -9,
+    right: -4,
+    bottom: -6,
+    zIndex: 0,
+  },
   headerBgClip: {
     ...StyleSheet.absoluteFillObject,
     borderRadius: 10.5,
@@ -841,13 +905,33 @@ const st = StyleSheet.create({
     marginBottom: 8,
     zIndex: 20,
   },
+  compactHeaderNb3Host: {
+    position: 'relative',
+    overflow: 'visible',
+  },
+  compactHeaderNb3HostFloating: {
+    ...PAPER_SHADOW.md,
+  },
+  compactHeaderPlate: {
+    top: -3,
+    left: -3,
+    right: -3,
+    bottom: -4,
+    zIndex: 0,
+  },
   compactHeaderCard: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    position: 'relative',
+    zIndex: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
   compactHeaderCardFloating: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+  },
+  compactHeaderCardNarrow: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
   },
   headerInfoCol: {
     flex: 1,
@@ -862,6 +946,9 @@ const st = StyleSheet.create({
   },
   topEyebrowRowWithRight: {
     paddingRight: 84,
+  },
+  topEyebrowRowWithRightNarrow: {
+    paddingRight: 66,
   },
   headerRightAbsolute: {
     position: 'absolute',
@@ -878,6 +965,7 @@ const st = StyleSheet.create({
     letterSpacing: 0.6,
   },
   compactHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  compactHeaderRowNarrow: { gap: 5 },
   compactTitleLine: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -900,6 +988,10 @@ const st = StyleSheet.create({
     fontSize: 12,
     flexShrink: 1,
   },
+  levelIdCompactNarrow: {
+    fontSize: 11,
+    letterSpacing: 0.3,
+  },
   levelNameCompact: {
     flex: 1,
     flexShrink: 1,
@@ -907,6 +999,9 @@ const st = StyleSheet.create({
     fontSize: 14.5,
     fontWeight: '900',
     color: PAPER.ink,
+  },
+  levelNameCompactNarrow: {
+    fontSize: 13,
   },
   headerRightRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, flexShrink: 0 },
   headerRightRowCompact: { alignItems: 'center' },
@@ -918,6 +1013,10 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
     overflow: 'visible',
+  },
+  foeStandeeWrapNarrow: {
+    width: 62,
+    height: 76,
   },
   foeBossStandee: {
     width: 94,
@@ -946,6 +1045,10 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
     overflow: 'visible',
+  },
+  foePortraitCompactNarrow: {
+    width: 44,
+    height: 42,
   },
   foeCompactCenter: {
     alignItems: 'center',
@@ -997,6 +1100,9 @@ const st = StyleSheet.create({
   },
   levelNameWithRight: {
     paddingRight: 84,
+  },
+  levelNameWithRightNarrow: {
+    paddingRight: 46,
   },
   foeName: { fontSize: 13, fontWeight: '700', color: PAPER.ink, opacity: 0.8 },
   tauntRibbonRow: {
@@ -1064,19 +1170,40 @@ const st = StyleSheet.create({
   rulesRibbonWrap: {
     alignItems: 'stretch',
     justifyContent: 'center',
-    paddingVertical: 1,
+    paddingVertical: 2,
+  },
+  rulesNb3Host: {
+    position: 'relative',
+    alignSelf: 'stretch',
+    minHeight: 33,
+    justifyContent: 'center',
+  },
+  rulesNb3Plate: {
+    top: -3,
+    left: -3,
+    right: -3,
+    bottom: -4,
+    zIndex: 0,
   },
   rulesRibbon: {
     alignSelf: 'center',
     maxWidth: '100%',
   },
   rulesInner: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     flexWrap: 'wrap',
-    gap: 13,
-    paddingVertical: 0,
+    gap: 11,
+    paddingVertical: 5,
+    paddingHorizontal: 26,
+  },
+  rulesInnerNarrow: {
+    flexWrap: 'nowrap',
+    gap: 5,
+    paddingVertical: 5,
     paddingHorizontal: 16,
   },
   ruleItem: {
@@ -1110,6 +1237,9 @@ const st = StyleSheet.create({
     color: PAPER.ink,
     fontVariant: ['tabular-nums'],
   },
+  ruleTextNarrow: {
+    fontSize: 10.5,
+  },
   attrIconRow: { flexDirection: 'row', gap: 1.5 },
 
   rewardsHeader: {
@@ -1126,10 +1256,23 @@ const st = StyleSheet.create({
     gap: 5,
   },
   cumulativeHint: { fontSize: 11, fontWeight: '700', color: PAPER.teal },
+  goalNb3Host: {
+    position: 'relative',
+    overflow: 'visible',
+  },
+  goalNb3Plate: {
+    top: -3,
+    left: -3,
+    right: -3,
+    bottom: -4,
+    zIndex: 0,
+  },
   goal: {
+    position: 'relative',
+    zIndex: 2,
     gap: 3.5,
-    paddingHorizontal: 10,
-    paddingVertical: 5.5,
+    paddingHorizontal: 11,
+    paddingVertical: 6.5,
   },
   goalTop: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   goalText: { fontFamily: BODY_FONT, fontWeight: '800', color: PAPER.ink, fontSize: 12.5 },

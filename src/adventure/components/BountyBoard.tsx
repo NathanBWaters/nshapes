@@ -13,6 +13,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -27,10 +28,11 @@ import {
   PaperRibbon,
   PaperSticker,
   PaperSurface,
-  PaperTextureLayer,
   StitchedButton,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
@@ -497,13 +499,23 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
 
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
-      <PaperTextureLayer tone="walnut" opacity={0.78} />
-      <View pointerEvents="none" style={st.walnutOuterStitch} />
+      {/* NB3 Warm Kraft Corkboard Backdrop */}
+      <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+        <Image
+          source={NB3_HUB_ASSETS.campCorkboardBg}
+          resizeMode="cover"
+          accessibilityIgnoresInvertColors
+          style={st.fullImg}
+        />
+      </View>
 
-      {/* Layer 1: Sticky Command Bar */}
+      {/* Layer 1: NB3 Stitched Wooden Workbench Header Bar */}
       <View style={st.top}>
-        <PaperTextureLayer tone="cream" opacity={0.55} />
-        <View pointerEvents="none" style={st.topStitchLine} />
+        <NineSlicePlate
+          source={NB3_HUB_ASSETS.workbenchHeader}
+          slice={NB3_HUB_SLICES.workbenchHeader.slice}
+          edgeWidth={NB3_HUB_SLICES.workbenchHeader.edgeWidth}
+        />
         <TouchableOpacity
           onPress={() => { sfx('back'); onClose(); }}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -514,7 +526,12 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
           <Icon name="ui/back-arrow" size={18} color={INK} noShadow />
         </TouchableOpacity>
         <View style={st.titleTrophyPlate}>
-          <Icon name="lorc/trophy" size={16} color={PAPER.goldDark} noShadow />
+          <Image
+            source={NB3_HUB_ASSETS.lbTrophy}
+            resizeMode="contain"
+            accessibilityIgnoresInvertColors
+            style={st.fullImg}
+          />
         </View>
         <Text style={st.title} numberOfLines={1}>BOUNTIES</Text>
         <View style={st.countPill}>
@@ -549,7 +566,11 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                       accessibilityRole="tab"
                       accessibilityState={{ selected: active }}
                     >
-                      {active && <View pointerEvents="none" style={st.filterBtnStitch} />}
+                      <NineSlicePlate
+                        source={active ? NB3_HUB_ASSETS.pillGold : NB3_HUB_ASSETS.cardCream}
+                        slice={active ? NB3_HUB_SLICES.pillGold.slice : NB3_HUB_SLICES.cardCream.slice}
+                        edgeWidth={active ? NB3_HUB_SLICES.pillGold.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
+                      />
                       <Text style={[st.filterText, active && st.filterTextOn]} numberOfLines={1}>
                         {t.label.toUpperCase()} ({tabCounts[t.id]})
                       </Text>
@@ -771,41 +792,17 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
 };
 
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: PAPER.walnut, position: 'relative' },
-  walnutOuterStitch: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    bottom: 4,
-    left: 4,
-    borderRadius: 12,
-    borderWidth: 1.25,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(255, 250, 238, 0.16)',
-    zIndex: 0,
-  },
+  root: { flex: 1, backgroundColor: '#C5A57E', position: 'relative' },
+  fullImg: { width: '100%', height: '100%' },
   top: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: PAPER.cream,
-    borderBottomWidth: 2,
-    borderBottomColor: PAPER.kraftRim,
-    overflow: 'hidden',
-    ...PAPER_SHADOW.sm,
-  },
-  topStitchLine: {
-    position: 'absolute',
-    left: 8,
-    right: 8,
-    bottom: 3,
-    height: 0,
-    borderTopWidth: 1.2,
-    borderStyle: 'dashed',
-    borderColor: PAPER.stitchDark,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginHorizontal: 4,
+    marginTop: 4,
   },
   back: {
     position: 'relative',
@@ -833,10 +830,6 @@ const st = StyleSheet.create({
   titleTrophyPlate: {
     width: 28,
     height: 28,
-    borderRadius: 8,
-    backgroundColor: '#FBF0C9',
-    borderWidth: 1.25,
-    borderColor: PAPER.goldDark,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -844,8 +837,8 @@ const st = StyleSheet.create({
     fontFamily: DISPLAY_FONT,
     fontWeight: '900',
     letterSpacing: 0.7,
-    color: INK,
-    fontSize: 15,
+    color: PAPER.goldLight,
+    fontSize: 15.5,
     flexShrink: 1,
   },
   countPill: {
@@ -931,41 +924,20 @@ const st = StyleSheet.create({
   tabsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 10 },
   filterBtn: {
     position: 'relative',
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1.25,
-    borderBottomWidth: 2.5,
-    borderColor: PAPER.walnutBorder,
-    backgroundColor: PAPER.walnutSurface,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filterBtnOn: {
-    backgroundColor: PAPER.gold,
-    borderColor: PAPER.goldEdge,
-    borderBottomColor: '#9B7012',
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    ...PAPER_SHADOW.sm,
-  },
-  filterBtnStitch: {
-    position: 'absolute',
-    top: 2.5,
-    right: 2.5,
-    bottom: 2.5,
-    left: 2.5,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(116, 79, 14, 0.45)',
+    backgroundColor: 'transparent',
   },
   filterText: {
     fontFamily: DISPLAY_FONT,
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 0.4,
-    color: TONE.onDusk,
+    color: INK,
     flexShrink: 1,
   },
   filterTextOn: { color: INK, fontWeight: '900' },
@@ -1069,8 +1041,8 @@ const st = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: PAPER.walnutBorder,
-    backgroundColor: 'rgba(86, 69, 55, 0.72)',
+    borderColor: '#7A5B3E',
+    backgroundColor: 'rgba(54, 41, 32, 0.88)',
     overflow: 'hidden',
   },
   hiddenHead: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
@@ -1101,7 +1073,18 @@ const st = StyleSheet.create({
   hiddenRowFocused: { borderWidth: 1.5, borderColor: PAPER.gold },
   hiddenRowName: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.cream },
   hiddenRowHint: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11, color: TONE.onDusk, opacity: 0.82 },
-  emptyText: { fontFamily: BODY_FONT, color: TONE.onDusk, fontSize: 13, fontWeight: '700', textAlign: 'center', paddingVertical: 24 },
+  emptyText: {
+    fontFamily: BODY_FONT,
+    color: INK,
+    fontSize: 13,
+    fontWeight: '800',
+    textAlign: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: 'rgba(250, 244, 232, 0.88)',
+    overflow: 'hidden',
+  },
 });
 
 export default BountyBoard;

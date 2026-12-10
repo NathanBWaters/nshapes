@@ -17,6 +17,11 @@ import {
   StitchedButton,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import {
+  NB3_BATTLE_UI_ASSETS,
+  NB3_BATTLE_UI_SLICES,
+} from '@/components/papercraft/nb3BattleUiAssets';
 import { WeaponAvatar } from '@/components/weapons';
 import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -598,14 +603,18 @@ const LevelResults: React.FC<Props> = ({
           accessibilityRole="button"
           accessibilityLabel={`Next: ${formatBattleShort(nextLevel.id)}, ${formatVsFoe(nextFoe.name)}`}
         >
-          <View pointerEvents="none" style={st.ctaTopRim} />
-          <View pointerEvents="none" style={st.ctaStitchGold} />
+          <NineSlicePlate
+            source={NB3_BATTLE_UI_ASSETS.briefingFightStapled}
+            slice={NB3_BATTLE_UI_SLICES.briefingFightStapled.slice}
+            edgeWidth={NB3_BATTLE_UI_SLICES.briefingFightStapled.edgeWidth}
+            style={st.nextBtnPlate}
+          />
           <View style={st.nextFoe}>
             <PaperSticker borderPx={1.5} showShadow={false}>
               <EnemyAvatar enemy={nextFoe} size={32} mood="menacing" lightweight />
             </PaperSticker>
           </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flex: 1, minWidth: 0, zIndex: 2 }}>
             <Text style={st.nextLabel} numberOfLines={2}>
               NEXT: {formatBattleShort(nextLevel.id)} · {formatVsFoe(nextFoe.name)}
             </Text>
@@ -619,7 +628,9 @@ const LevelResults: React.FC<Props> = ({
               </Text>
             ) : null}
           </View>
-          <CraftIcon name="swords" size={22} sticker />
+          <View style={{ zIndex: 2 }}>
+            <CraftIcon name="swords" size={22} sticker />
+          </View>
         </TouchableOpacity>
       ) : (
         <StitchedButton
@@ -1595,18 +1606,21 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
-    backgroundColor: PAPER.gold,
-    borderWidth: 1.5,
-    borderBottomWidth: 4,
-    borderColor: PAPER.goldEdge,
-    borderBottomColor: '#9B7012',
-    borderRadius: 11,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    overflow: 'hidden',
-    ...PAPER_SHADOW.sm,
+    backgroundColor: 'transparent',
+    paddingVertical: 10,
+    paddingHorizontal: 22,
+    overflow: 'visible',
+  },
+  nextBtnPlate: {
+    top: -3,
+    left: -4,
+    right: -4,
+    bottom: -5,
+    zIndex: 0,
   },
   nextFoe: {
+    position: 'relative',
+    zIndex: 2,
     width: 38,
     height: 38,
     borderRadius: 19,

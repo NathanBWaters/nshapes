@@ -4,7 +4,7 @@
  * Reuses `WeaponExplainer.tsx` and shared `WeaponOfferRow`.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -19,13 +19,14 @@ import Icon from '@/components/Icon';
 import {
   CorrugatedFrame,
   PaperRibbon,
-  PaperTextureLayer,
   PaperTitle,
   StitchedButton,
   TheaterCurtain,
   TheaterPedestal,
   TornBanner,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -180,7 +181,11 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
 
   return (
     <View style={st.root} testID="spire-treasure">
-      <PaperTextureLayer tone="walnut" opacity={0.78} />
+      <NineSlicePlate
+        source={NB3_SUMMIT_ASSETS.hubBg}
+        slice={NB3_SUMMIT_SLICES.hubBg.slice}
+        edgeWidth={NB3_SUMMIT_SLICES.hubBg.edgeWidth}
+      />
       <ScrollView ref={treasureScrollRef} contentContainerStyle={st.body}>
         {/* Deep Navy & Gold Paper Theater Vault Showcase */}
         <SpireStaggerItem index={0} count={1} distance={16} hero style={st.theaterWrap}>
@@ -210,7 +215,14 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
                     </Svg>
                   </Animated.View>
                   <Animated.View style={chestAnim} testID="spire-treasure-chest-icon">
-                    <Icon name="skoll/open-treasure-chest" size={50} color={PAPER.goldLight} />
+                    <View style={{ width: 58, height: 58 }}>
+                      <Image
+                        source={NB3_SUMMIT_ASSETS.iconVault}
+                        resizeMode="contain"
+                        accessibilityIgnoresInvertColors
+                        style={{ width: '100%', height: '100%' }}
+                      />
+                    </View>
                   </Animated.View>
                 </View>
               </TheaterPedestal>

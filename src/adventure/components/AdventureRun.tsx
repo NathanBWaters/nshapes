@@ -9,7 +9,7 @@
  * the board, and the fight clock stands still while it plays.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, useWindowDimensions } from 'react-native';
+import { Image, View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useSharedValue, useAnimatedStyle, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SvgDefault from 'react-native-svg';
@@ -18,7 +18,8 @@ import GameBoard from '@/components/GameBoard';
 import HintButton from '@/components/HintButton';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
-import { CorrugatedFrame, CorrugatedStrip, CraftIcon, PaperTextureLayer, PaperTitle } from '@/components/papercraft';
+import { CorrugatedFrame, CraftIcon, PaperTextureLayer, PaperTitle } from '@/components/papercraft';
+import { NB3_BATTLE_UI_ASSETS } from '@/components/papercraft/nb3BattleUiAssets';
 import { RollingNumber } from '@/components/RollingNumber';
 import { PauseAudioPills, SettingsSheet } from '@/components/SettingsSheet';
 import { SongSwitcherPill } from '@/components/SongSwitcherPill';
@@ -2633,9 +2634,12 @@ const AdventureRun: React.FC<Props> = ({
               accessibilityRole="button"
               accessibilityLabel="Pause"
             >
-              <PaperTextureLayer tone="cream" opacity={0.38} borderRadius={8} />
-              <View pointerEvents="none" style={st.pauseStitch} />
-              <CraftIcon name="pause" size={16} />
+              <Image
+                source={NB3_BATTLE_UI_ASSETS.battlePauseBtn}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={st.nb3FullImg}
+              />
             </TouchableOpacity>
           )}
           <SpotlightTarget id="combat:foe-bar" style={{ flex: 1, minWidth: 0 }}>
@@ -3240,18 +3244,14 @@ const AdventureRun: React.FC<Props> = ({
           showPortraitActionDock ? (
             <View style={st.stageApron}>
               <View pointerEvents="none" style={st.stageApronBg}>
-                <PaperTextureLayer tone="kraft" opacity={0.54} />
-                <View style={st.stageApronLipShadowDeep} />
-                <View style={st.stageApronLipShadow} />
-                <View style={st.stageApronSeamLeft} />
-                <View style={st.stageApronSeamMid} />
-                <View style={st.stageApronSeamRight} />
-                <View style={st.stageApronStitchLine} />
-              </View>
-              <View pointerEvents="none" style={st.stageApronCorrugatedTop}>
-                <CorrugatedStrip height={10} />
-                <View style={st.stageApronCorrugatedDepth} />
-                <View style={st.stageApronCatchlight} />
+                <View style={st.stageApronImgPin}>
+                  <Image
+                    source={NB3_BATTLE_UI_ASSETS.battleStageApron}
+                    resizeMode="cover"
+                    accessibilityIgnoresInvertColors
+                    style={st.nb3FullImg}
+                  />
+                </View>
               </View>
               <View style={[st.actionDockRow, compactStage ? st.actionDockOverlapCompact : st.actionDockOverlap]}>
                 {hasBeltDock ? (
@@ -4687,6 +4687,13 @@ const st = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     overflow: 'hidden',
   },
+  stageApronImgPin: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 92,
+  },
   stageApronCorrugatedTop: {
     position: 'absolute',
     top: 0,
@@ -4813,8 +4820,8 @@ const st = StyleSheet.create({
   foeStageWrap: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
   foeStageWrapRoomy: { marginRight: 52 },
   bossShadowHalo: { position: 'absolute', bottom: -1, backgroundColor: 'rgba(18, 18, 18, 0.32)' },
-  pauseBtn: { position: 'relative', width: 36, height: 36, borderRadius: 9, borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#BFA27B', borderBottomColor: '#9A7D58', alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7EEDB', overflow: 'hidden', ...PAPER_SHADOW.sm },
-  pauseStitch: { position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderRadius: 6, borderWidth: 1.15, borderStyle: 'dashed', borderColor: 'rgba(130, 96, 58, 0.56)' },
+  pauseBtn: { position: 'relative', width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  nb3FullImg: { width: '100%', height: '100%' },
   heartsPill: { flexDirection: 'row', alignItems: 'center', gap: 2.5, paddingHorizontal: 6.5, paddingVertical: 1.5, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2, borderColor: '#D4C2A6', backgroundColor: PAPER.stickerWhite, ...PAPER_SHADOW.sm },
   heartsPillCompact: { paddingHorizontal: 4.5, paddingVertical: 0.5 },
   heartsPillInline: { marginBottom: 3, marginLeft: 2 },

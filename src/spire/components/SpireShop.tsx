@@ -28,6 +28,8 @@ import {
   TornBanner,
   WashiTape,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -259,8 +261,11 @@ const SpireShop: React.FC<Props> = ({
 
   return (
     <View style={st.root} testID="spire-shop">
-      <PaperTextureLayer tone="walnut" opacity={0.78} />
-      <View pointerEvents="none" style={st.tableStitch} />
+      <NineSlicePlate
+        source={NB3_SUMMIT_ASSETS.hubBg}
+        slice={NB3_SUMMIT_SLICES.hubBg.slice}
+        edgeWidth={NB3_SUMMIT_SLICES.hubBg.edgeWidth}
+      />
       <ScrollView ref={shopScrollRef} contentContainerStyle={st.body}>
         {/* Crisp single-line Merchant Header Strip (coins already live in SpireHeader!) */}
         <View style={st.headerStrip}>
@@ -292,6 +297,11 @@ const SpireShop: React.FC<Props> = ({
               }}
               style={[st.rerollBtn, run.coins < shop.rerollCost && { opacity: 0.45 }]}
             >
+              <NineSlicePlate
+                source={NB3_SUMMIT_ASSETS.ranksGold}
+                slice={NB3_SUMMIT_SLICES.ranksGold.slice}
+                edgeWidth={{ top: 8, right: 12, bottom: 9, left: 12 }}
+              />
               <Icon name="lorc/cycle" size={13} color={PAPER.ink} noShadow />
               <Text style={st.rerollText}>Reroll {shop.rerollCost}¢</Text>
             </SpireTactilePressable>
@@ -1007,19 +1017,7 @@ const SoldStampPill: React.FC<{ testID: string; label: string }> = ({ testID, la
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: PAPER.walnut, position: 'relative' },
-  tableStitch: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    bottom: 6,
-    left: 6,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(255, 250, 238, 0.14)',
-    zIndex: 0,
-  },
-  body: { padding: 14, gap: 12, maxWidth: 520, width: '100%', alignSelf: 'center', paddingBottom: 24 },
+  body: { padding: 14, gap: 12, maxWidth: 520, width: '100%', alignSelf: 'center', paddingBottom: 24, zIndex: 2 },
   headerStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1076,20 +1074,15 @@ const st = StyleSheet.create({
   },
   fullPillText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: '#6D460A' },
   rerollBtn: {
+    position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
-    backgroundColor: PAPER.cream,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.kraftRim,
-    borderBottomColor: PAPER.kraftDark,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    ...PAPER_SHADOW.sm,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
   },
-  rerollText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
+  rerollText: { position: 'relative', zIndex: 2, fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   serviceRow: {
     flexDirection: 'row',
     alignItems: 'center',

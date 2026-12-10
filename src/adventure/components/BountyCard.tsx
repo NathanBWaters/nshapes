@@ -4,7 +4,7 @@
  * (`LockedEvolutionCard.tsx` inside `WeaponExplainer` & `FieldGuide`).
  */
 import React, { useEffect, useMemo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import {
@@ -14,6 +14,8 @@ import {
   WashiTape,
   type PaperSurfaceTone,
 } from '@/components/papercraft';
+import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
+import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -134,24 +136,8 @@ const BountyCard: React.FC<BountyCardProps> = ({
           ? '#D6C4A6'
           : PAPER.kraftRim;
 
-  return (
-    <View testID={testID ?? `bounty-card-${b.id}`} style={[st.ticketHost, style]}>
-      <PaperSurface
-        tone={cardTone}
-        stitched={!embedded}
-        stitchInset={4}
-        stitchColor={isFocused || isHero ? 'rgba(169, 125, 22, 0.42)' : undefined}
-        elevation={embedded ? 'none' : isFocused || isHero ? 'md' : 'sm'}
-        radius={embedded ? 10 : 12}
-        borderWidth={isFocused ? 2.5 : embedded ? 1.25 : 1.75}
-        borderColor={cardBorderColor}
-        style={[
-          isHero && st.cardHero,
-          isFocused && st.cardFocused,
-          !embedded && st.cardLedge,
-        ]}
-        contentStyle={[st.cardContent, embedded && st.cardContentEmbedded]}
-      >
+  const innerContent = (
+    <>
         {/* Row 1: Single Weapon/Trophy Avatar + Title & 1-line Goal + Equip / On-Belt Status */}
         <View style={st.head}>
           {reqW ? (
@@ -304,7 +290,44 @@ const BountyCard: React.FC<BountyCardProps> = ({
             )}
           </View>
         </View>
-      </PaperSurface>
+    </>
+  );
+
+  return (
+    <View testID={testID ?? `bounty-card-${b.id}`} style={[st.ticketHost, !embedded && st.pinnedTicketHost, style]}>
+      {embedded ? (
+        <PaperSurface
+          tone={cardTone}
+          stitched={false}
+          elevation="none"
+          radius={10}
+          borderWidth={1.25}
+          borderColor={cardBorderColor}
+          contentStyle={[st.cardContent, st.cardContentEmbedded]}
+        >
+          {innerContent}
+        </PaperSurface>
+      ) : (
+        <View style={[st.nb3TicketPlate, isFocused && st.nb3TicketFocused]}>
+          <NineSlicePlate
+            source={done ? NB3_HUB_ASSETS.cardLocked : NB3_HUB_ASSETS.cardCream}
+            slice={done ? NB3_HUB_SLICES.cardLocked.slice : NB3_HUB_SLICES.cardCream.slice}
+            edgeWidth={done ? NB3_HUB_SLICES.cardLocked.edgeWidth : NB3_HUB_SLICES.cardCream.edgeWidth}
+          />
+          {/* Crisp unstretched NB3 3D Brass Pushpin anchoring parchment card to corkboard */}
+          <View pointerEvents="none" style={st.brassPinAnchor}>
+            <Image
+              source={NB3_HUB_ASSETS.brassPin}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={st.fullImg}
+            />
+          </View>
+          <View style={st.nb3CardContent}>
+            {innerContent}
+          </View>
+        </View>
+      )}
 
       {/* Subtle corner washi tape pinning highlighted hero / deep-linked tickets */}
       {!embedded && (isHero || isFocused) && (
@@ -361,6 +384,35 @@ export const BountyProgressBar: React.FC<{
 const st = StyleSheet.create({
   ticketHost: {
     position: 'relative',
+  },
+  pinnedTicketHost: {
+    paddingTop: 5,
+  },
+  nb3TicketPlate: {
+    position: 'relative',
+  },
+  nb3TicketFocused: {
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: PAPER.goldDark,
+  },
+  brassPinAnchor: {
+    position: 'absolute',
+    top: -6,
+    alignSelf: 'center',
+    width: 18,
+    height: 20,
+    zIndex: 18,
+  },
+  fullImg: {
+    width: '100%',
+    height: '100%',
+  },
+  nb3CardContent: {
+    paddingHorizontal: 15,
+    paddingTop: 16,
+    paddingBottom: 13,
+    gap: 8,
   },
   cardLedge: {
     borderBottomWidth: 3.5,

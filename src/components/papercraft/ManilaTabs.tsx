@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
@@ -14,6 +15,8 @@ import { DISPLAY_FONT } from '@/utils/fonts';
 import { PaperTextureLayer } from '@/utils/paperTextures';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { CraftIcon, type CraftIconName } from './CraftIcons';
+import { NineSlicePlate } from './NineSlicePlate';
+import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from './nb3BattleUiAssets';
 
 export interface ManilaTabItem {
   key: string;
@@ -60,6 +63,8 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
   style,
   testID,
 }) => {
+  const { width: winW } = useWindowDimensions();
+  const isNarrow = winW > 0 && winW < 360;
   return (
     <View testID={testID} accessibilityRole="tablist" style={[styles.row, style]}>
       {tabs.map((tab) => {
@@ -69,12 +74,12 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
         const bg = isActive
           ? isDarkActive
             ? PAPER.walnut
-            : PAPER.cream
-          : '#DFCFAF';
+            : '#FAF3E4'
+          : '#DFCCA9';
         const border = isActive
           ? isDarkActive
             ? PAPER.ink
-            : '#C7B18E'
+            : '#C9B28E'
           : '#B39870';
         const textColor = isActive
           ? isDarkActive
@@ -86,13 +91,14 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
             ? PAPER.stitchLight
             : '#B89E7A'
           : 'rgba(92, 68, 44, 0.28)';
+        const useNb3CreamTab = isActive && variant === 'cream';
 
         const texTone = isDarkActive ? 'walnut' : isActive ? 'cream' : 'kraft';
         const texOpacity = Platform.OS === 'web'
           ? (isDarkActive ? 0.54 : isActive ? 0.56 : 0.42)
           : 0.24;
 
-        const resolvedCraftSize = tab.craftIconSize ?? (compact ? 15 : 17);
+        const resolvedCraftSize = tab.craftIconSize ?? (compact || isNarrow ? 14 : 17);
 
         return (
           <Pressable
@@ -108,6 +114,7 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
               WEB_TAP_CLEAN,
               styles.tabBase,
               compact ? styles.tabCompact : styles.tabRegular,
+              isNarrow && styles.tabNarrow,
               isActive ? styles.tabActive : styles.tabInactive,
               isActive && PAPER_SHADOW.sm,
               {
@@ -119,11 +126,20 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
           >
             {/* Clipped paper fiber texture & top catchlight inside rounded tab corners */}
             <View pointerEvents="none" style={styles.texClip}>
-              <PaperTextureLayer
-                tone={texTone}
-                opacity={texOpacity}
-                blendMode={isDarkActive ? 'normal' : 'multiply'}
-              />
+              {useNb3CreamTab ? (
+                <NineSlicePlate
+                  source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
+                  slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
+                  edgeWidth={{ top: 14, right: 14, bottom: 14, left: 14 }}
+                  style={styles.nb3TabPlate}
+                />
+              ) : (
+                <PaperTextureLayer
+                  tone={texTone}
+                  opacity={texOpacity}
+                  blendMode={isDarkActive ? 'normal' : 'multiply'}
+                />
+              )}
               <View
                 style={[
                   styles.catchlight,
@@ -134,18 +150,20 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
             </View>
 
             {/* Continuous fine 1px dashed saddle-stitched thread flowing into the sheet below */}
-            <View
-              pointerEvents="none"
-              style={[
-                styles.stitchSeam,
-                isActive && styles.stitchSeamActive,
-                { borderColor: stitchColor },
-              ]}
-            />
+            {!useNb3CreamTab && (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.stitchSeam,
+                  isActive && styles.stitchSeamActive,
+                  { borderColor: stitchColor },
+                ]}
+              />
+            )}
 
             {/* Seamless bottom cover so the active cream tab fuses continuously into the sheet below */}
             {isActive && variant === 'cream' && (
-              <View pointerEvents="none" style={[styles.seamBridge, { backgroundColor: bg }]} />
+              <View pointerEvents="none" style={[styles.seamBridge, { backgroundColor: '#FAF3E4' }]} />
             )}
 
             <View style={styles.labelRow}>
@@ -161,9 +179,11 @@ export const ManilaTabs: React.FC<ManilaTabsProps> = ({
               ) : null}
               <Text
                 numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}
                 style={[
                   styles.label,
-                  compact && styles.labelCompact,
+                  (compact || isNarrow) && styles.labelCompact,
                   { color: textColor },
                 ]}
               >
@@ -210,7 +230,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   tabBase: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
     position: 'relative',
     borderTopLeftRadius: 11,
     borderTopRightRadius: 11,
@@ -230,8 +251,11 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 8,
   },
+  tabNarrow: {
+    paddingHorizontal: 6,
+  },
   tabActive: {
-    zIndex: 4,
+    zIndex: 8,
     marginBottom: -2,
     paddingBottom: 9,
   },
@@ -244,6 +268,12 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 10,
     borderTopRightRadius: 10,
     overflow: 'hidden',
+  },
+  nb3TabPlate: {
+    top: -3,
+    left: -3,
+    right: -3,
+    bottom: -14,
   },
   catchlight: {
     position: 'absolute',
@@ -282,11 +312,11 @@ const styles = StyleSheet.create({
   },
   seamBridge: {
     position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: -3,
-    height: 5,
-    zIndex: 5,
+    left: 4,
+    right: 4,
+    bottom: -4.5,
+    height: 6.5,
+    zIndex: 12,
   },
   labelRow: {
     position: 'relative',

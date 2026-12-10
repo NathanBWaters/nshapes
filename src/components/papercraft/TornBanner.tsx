@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Image,
   Platform,
   StyleSheet,
   Text,
@@ -14,6 +15,8 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT } from '@/utils/fonts';
 import { PaperTextureLayer } from '@/utils/paperTextures';
 import { CraftIcon, type CraftIconName } from './CraftIcons';
+import { NineSlicePlate } from './NineSlicePlate';
+import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from './nb3BattleUiAssets';
 import { WashiTape, type WashiTapeVariant } from './WashiTape';
 
 export type TornBannerTone =
@@ -121,6 +124,105 @@ export const TornBanner: React.FC<TornBannerProps> = ({
     typeof tape === 'string' ? tape : tapePosition === 'sides' ? 'cream' : 'stripe';
   const hasSvg = isSvgEl(Svg) && isSvgEl(Path);
   const grainOpacity = Platform.OS === 'web' ? (palette.isDark ? 0.3 : 0.44) : 0.18;
+
+  // Genuine Nano Banana 3 hand-torn sky paper (with authentic top-center striped washi tape)
+  if (tone === 'sky' && tape && tapePosition === 'top') {
+    return (
+      <View
+        testID={testID}
+        style={[styles.outer, styles.nb3SkyOuter, style]}
+      >
+        <View pointerEvents="none" style={styles.nb3SkyBackdrop}>
+          <Image
+            source={NB3_BATTLE_UI_ASSETS.briefingTornSky}
+            resizeMode="stretch"
+            accessibilityIgnoresInvertColors
+            style={styles.nb3FullImg}
+          />
+        </View>
+        <View style={[styles.body, styles.nb3SkyBody, contentStyle]}>
+          {craftIcon ? (
+            <View style={styles.iconWrap}>
+              <CraftIcon name={craftIcon} size={craftIconSize} sticker />
+            </View>
+          ) : icon ? (
+            <View style={styles.iconWrap}>
+              <Icon name={icon} size={18} color={palette.iconColor} noShadow />
+            </View>
+          ) : null}
+          {children ?? (
+            <Text style={[styles.text, { color: palette.text }, textStyle]}>{text}</Text>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  // Genuine Nano Banana 3 9-slice warm golden-amber hand-torn deckled banner
+  if (tone === 'gold') {
+    return (
+      <View
+        testID={testID}
+        style={[
+          styles.outer,
+          styles.nb3GoldOuter,
+          tape && tapePosition === 'top' && styles.topTapeOffset,
+          style,
+        ]}
+      >
+        <NineSlicePlate
+          source={NB3_BATTLE_UI_ASSETS.briefingTornGold}
+          slice={NB3_BATTLE_UI_SLICES.briefingTornGold.slice}
+          edgeWidth={NB3_BATTLE_UI_SLICES.briefingTornGold.edgeWidth}
+          style={styles.nb3GoldPlate}
+        />
+        <View style={[styles.body, styles.nb3GoldBody, contentStyle]}>
+          {craftIcon ? (
+            <View style={styles.iconWrap}>
+              <CraftIcon name={craftIcon} size={craftIconSize} sticker />
+            </View>
+          ) : icon ? (
+            <View style={styles.iconWrap}>
+              <Icon name={icon} size={18} color={palette.iconColor} noShadow />
+            </View>
+          ) : null}
+          {children ?? (
+            <Text style={[styles.text, { color: palette.text }, textStyle]}>{text}</Text>
+          )}
+        </View>
+        {tape && tapePosition === 'top' && (
+          <WashiTape
+            variant={resolvedTapeVariant}
+            angle={-2}
+            width={64}
+            height={16}
+            opacity={0.86}
+            style={styles.topTape}
+          />
+        )}
+        {tape && tapePosition === 'sides' && (
+          <>
+            <WashiTape
+              variant={resolvedTapeVariant}
+              angle={-42}
+              width={34}
+              height={14}
+              opacity={0.84}
+              style={styles.leftTape}
+            />
+            <WashiTape
+              variant={resolvedTapeVariant}
+              angle={42}
+              width={34}
+              height={14}
+              opacity={0.84}
+              style={styles.rightTape}
+            />
+          </>
+        )}
+      </View>
+    );
+  }
 
   return (
     <View
@@ -416,6 +518,44 @@ const styles = StyleSheet.create({
     top: '50%',
     marginTop: -7,
     zIndex: 8,
+  },
+  nb3FullImg: {
+    width: '100%',
+    height: '100%',
+  },
+  nb3SkyOuter: {
+    position: 'relative',
+    marginTop: 2,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
+  nb3SkyBackdrop: {
+    position: 'absolute',
+    top: -4,
+    left: -5,
+    right: -5,
+    bottom: -4,
+    zIndex: 0,
+  },
+  nb3SkyBody: {
+    paddingTop: 5,
+    paddingBottom: 5,
+    paddingHorizontal: 14,
+  },
+  nb3GoldOuter: {
+    position: 'relative',
+    paddingVertical: 5,
+  },
+  nb3GoldPlate: {
+    top: -4,
+    left: -4,
+    right: -4,
+    bottom: -5,
+    zIndex: 0,
+  },
+  nb3GoldBody: {
+    paddingVertical: 4,
+    paddingHorizontal: 14,
   },
 });
 

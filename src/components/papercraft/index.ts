@@ -114,6 +114,32 @@ export {
 } from './nb3IconAssets';
 
 export {
+  NB3_BATTLE_UI_ASSETS,
+  NB3_BATTLE_UI_METRICS,
+  NB3_BATTLE_UI_SLICES,
+  type Nb3BattleUiAssetKey,
+} from './nb3BattleUiAssets';
+
+export {
+  NB3_SUMMIT_ASSETS,
+  NB3_SUMMIT_METRICS,
+  NB3_SUMMIT_SLICES,
+  SUMMIT_ROOM_ICON_ASSETS,
+  SUMMIT_TILE_ASSETS,
+  type Nb3SummitAssetKey,
+  type SummitRoomIconKey,
+  type SummitSliceSpec,
+  type SummitTileTone,
+} from './nb3SummitAssets';
+
+export {
+  NB3_HUB_ASSETS,
+  NB3_HUB_METRICS,
+  NB3_HUB_SLICES,
+  type Nb3HubAssetKey,
+} from './nb3HubAssets';
+
+export {
   CorrugatedStrip,
   PAPER_TEXTURE_ASSETS,
   PAPER_TEXTURE_BASE_HEX,
