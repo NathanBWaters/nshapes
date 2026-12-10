@@ -167,18 +167,6 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
       await page.waitForTimeout(400);
       await assertAllTextVisible(page, `1-1 Guided Board (${vp.width}x${vp.height})`);
 
-      // 1-5 (Numbers 3rd-dimension debut): verify the 3-trait Examples Modal fits with zero text clipping
-      await page.goto('/dev/adventure?save=before:1-5&intro=false');
-      await expect(page.getByTestId('map-node-1-5')).toBeVisible({ timeout: 20000 });
-      await page.getByTestId('map-node-1-5').click({ force: true });
-      await expect(page.getByTestId('preview-play')).toBeVisible({ timeout: 10000 });
-      await page.getByTestId('preview-play').click();
-      await expect(page.getByTestId('set-examples-modal')).toBeVisible({ timeout: 10000 });
-      await page.waitForTimeout(450);
-      await assertAllTextVisible(page, `1-5 Numbers Examples Modal (${vp.width}x${vp.height})`);
-      await page.getByTestId('set-examples-cta').click();
-      await expect(page.getByTestId('set-examples-modal')).toBeHidden({ timeout: 5000 });
-
       // The same save from the map: its greeting, and the 1-1 preview sheet
       await page.goto('/dev/adventure?save=fresh&intro=false');
       await expect(page.getByTestId('map-guide-banner')).toBeVisible({ timeout: 20000 });
@@ -192,6 +180,26 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
       await expect(page.getByTestId('preview-play')).toBeVisible();
       await page.waitForTimeout(350);
       await assertAllTextVisible(page, `1-1 Preview (${vp.width}x${vp.height})`);
+    }
+  });
+
+  test('World 1-5 Numbers (3rd-dimension) Examples Modal fits 100% of text on 375px and 320px viewports', async ({ page }) => {
+    test.setTimeout(90_000);
+    for (const vp of [
+      { width: 375, height: 667 },
+      { width: 320, height: 568 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('/dev/adventure?save=before:1-5&intro=false');
+      await expect(page.getByTestId('map-node-1-5')).toBeVisible({ timeout: 20000 });
+      await page.getByTestId('map-node-1-5').click({ force: true });
+      await expect(page.getByTestId('preview-play')).toBeVisible({ timeout: 10000 });
+      await page.getByTestId('preview-play').click();
+      await expect(page.getByTestId('set-examples-modal')).toBeVisible({ timeout: 10000 });
+      await page.waitForTimeout(450);
+      await assertAllTextVisible(page, `1-5 Numbers Examples Modal (${vp.width}x${vp.height})`);
+      await page.getByTestId('set-examples-cta').click();
+      await expect(page.getByTestId('set-examples-modal')).toBeHidden({ timeout: 5000 });
     }
   });
 

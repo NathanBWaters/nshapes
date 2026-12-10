@@ -364,12 +364,12 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
     // 1. Cold load Home (`/`) — assert 0 React #418 hydration errors and ready images
     await page.goto('/', { timeout: 90_000, waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('menu-adventure')).toBeVisible({ timeout: 45_000 });
-    // Let Game.tsx's 1800ms-delayed idle prefetch (`StyleStoreModal`, `deferredBundle`, `nb3Preload`)
-    // finish compiling & evaluating in Metro dev mode so subsequent taps measure real UI interaction
-    // latency rather than a background 10MB dev bundle evaluation landing mid-click.
-    await page.waitForTimeout(2600);
+    // Let Game.tsx's idle prefetch (`1800ms + 450ms*2` for `StyleStoreModal` & `deferredBundle`)
+    // and `nb3Preload` (`2600ms`) trigger and finish compiling/evaluating in Metro dev mode so
+    // subsequent taps measure real UI interaction latency rather than background bundle eval mid-click.
+    await page.waitForTimeout(3400);
     await page.waitForLoadState('networkidle', { timeout: 25_000 }).catch(() => {});
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(450);
 
     const hydrationErrors = errors.filter(
       (e) => e.includes('#418') || e.toLowerCase().includes('hydrat')

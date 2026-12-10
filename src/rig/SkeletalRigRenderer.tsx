@@ -6216,10 +6216,33 @@ export const SkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       props.emote != null ||
       props.scrubEmoteProgress !== undefined;
 
-    if (!animate && !hasDynamicCue) {
+    const wantAnimated = (animate && !lightweight) || hasDynamicCue;
+    const wantLightweight = animate && lightweight && !hasDynamicCue;
+
+    // Preserve the richest already-mounted renderer tier so transient pauses (e.g. opening
+    // Settings / Style Store / Pause over Home or Battle with `animate={!paused}`) pause the
+    // existing loop in-place instead of unmounting & remounting the full 16-bone skeletal rig.
+    // Static-from-mount rigs still render `StaticSkeletalRigRenderer` with zero Reanimated hooks.
+    const [mountedTier, setMountedTier] = useState<'static' | 'lightweight' | 'animated'>(() =>
+      wantAnimated ? 'animated' : wantLightweight ? 'lightweight' : 'static'
+    );
+    const activeTier: 'static' | 'lightweight' | 'animated' =
+      wantAnimated || mountedTier === 'animated'
+        ? 'animated'
+        : wantLightweight || mountedTier === 'lightweight'
+          ? 'lightweight'
+          : 'static';
+
+    useEffect(() => {
+      if (activeTier !== mountedTier) {
+        setMountedTier(activeTier);
+      }
+    }, [activeTier, mountedTier]);
+
+    if (activeTier === 'static') {
       return <StaticSkeletalRigRenderer {...props} />;
     }
-    if (lightweight && !hasDynamicCue) {
+    if (activeTier === 'lightweight') {
       return <LightweightSkeletalRigRenderer {...props} />;
     }
     return <AnimatedSkeletalRigRenderer {...props} />;

@@ -166,7 +166,6 @@ export function useModalMotion(
   const { travelY = 28, sheet = false, instant = SCREEN_INSTANT } = options;
   const reduced = useReducedMotion();
   const [rendered, setRendered] = useState(visible);
-  const [closingState, setClosingState] = useState(false);
 
   const startOpen = instant && visible;
   const backdropO = useSharedValue(startOpen ? 1 : 0);
@@ -204,7 +203,6 @@ export function useModalMotion(
       wasVisible.current = true;
       exitingRef.current = false;
       setRendered(true);
-      setClosingState(false);
 
       if (instant) {
         backdropO.value = 1;
@@ -266,11 +264,9 @@ export function useModalMotion(
       panelO.value = 0;
       contentO.value = 0;
       setRendered(false);
-      setClosingState(false);
       return;
     }
 
-    setClosingState(true);
     const exitDur = sheet ? MODAL_MOTION.sheetExitMs : MODAL_MOTION.exitMs;
     const leadMs = reduced ? 0 : MODAL_MOTION.exitContentLeadMs;
     const totalOutMs = reduced ? reducedMs(exitDur) : exitDur + leadMs;
@@ -280,7 +276,6 @@ export function useModalMotion(
       if (wasVisible.current) return;
       exitingRef.current = false;
       setRendered(false);
-      setClosingState(false);
     };
 
     if (reduced) {
@@ -327,8 +322,9 @@ export function useModalMotion(
     transform: [{ translateY: contentY.value }],
   }));
 
-  // Synchronous closing flag: flips to `true` on the exact render `visible` turns false so taps pass through immediately
-  const closing = closingState || (rendered && !visible);
+  // Synchronous closing flag: flips to `true` on the exact render `visible` turns false so taps pass through
+  // immediately without triggering a redundant second React re-render on exit.
+  const closing = rendered && !visible;
 
   return { rendered, closing, backdropStyle, panelStyle, contentStyle };
 }
