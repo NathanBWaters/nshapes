@@ -9,7 +9,7 @@
  * Tapping any `[✦ EVO]` pill opens the global Fighter Buddy EVO Counter explainer.
  */
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type TextStyle } from 'react-native';
+import { Platform, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type TextStyle } from 'react-native';
 import { EvoInlinePill, EVO_ACCENT_DARK, EVO_GOLD } from '@/components/EvoBadge';
 import { useEvoCounterExplainer } from './EvoCounterExplainer';
 import {
@@ -97,7 +97,7 @@ export const EvoRichText: React.FC<EvoRichTextProps> = ({
             onPress={handleOpen}
             activeOpacity={0.8}
             hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-            accessibilityRole="button"
+            accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
             accessibilityLabel={`Current EVO scaling value: ${liveValue}. Tap to learn more.`}
           >
             <View style={st.liveChip}>

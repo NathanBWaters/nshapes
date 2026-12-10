@@ -46,7 +46,7 @@ export const EvoGlyph: React.FC<{
   color?: string;
   strokeColor?: string;
 }> = ({ size = 14, color = EVO_GOLD, strokeColor = EVO_GOLD_DEEP }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no">
+  <Svg width={size} height={size} viewBox="0 0 24 24">
     <Path
       d="M12 1.2L14.9 9.1L22.8 12L14.9 14.9L12 22.8L9.1 14.9L1.2 12L9.1 9.1Z"
       fill={color}
@@ -89,7 +89,7 @@ export const EvoInlinePill: React.FC<{
       onPress={onPress}
       activeOpacity={0.78}
       hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-      accessibilityRole="button"
+      accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
       accessibilityLabel={
         showCount
           ? `EVO Counter, currently ${liveCount}. Tap to learn how it works.`

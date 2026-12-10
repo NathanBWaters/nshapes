@@ -1057,6 +1057,7 @@ const AdventureRun: React.FC<Props> = ({
         !fightEnded &&
         !isCoop &&
         !practice &&
+        !autoPlayer &&
         !replayDriver &&
         e.type === 'evolution_start' &&
         !seenCoach.current.has(COACH_KEYS.evoCounterIntro)
@@ -3082,17 +3083,17 @@ const AdventureRun: React.FC<Props> = ({
                 )}
               </View>
             ) : (
-              <TouchableOpacity
-                testID="run-foe-inspect"
-                onPress={() => openHudInspect({ kind: 'foe' })}
-                hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-                style={st.foeInspectFull}
-                activeOpacity={0.75}
-                accessibilityRole="button"
-                accessibilityLabel={`Inspect foe: ${run.foeName}`}
-              >
+              <View style={st.foeInspectFull}>
                 <View style={st.foeNameRow}>
-                  <View style={st.foeNameGroup}>
+                  <TouchableOpacity
+                    testID="run-foe-inspect"
+                    onPress={() => openHudInspect({ kind: 'foe' })}
+                    hitSlop={{ top: 6, bottom: 2, left: 2, right: 2 }}
+                    style={st.foeNameTap}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Inspect foe: ${run.foeName}`}
+                  >
                     <Text style={[st.foeName, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>
                       {run.foeName}
                     </Text>
@@ -3102,7 +3103,7 @@ const AdventureRun: React.FC<Props> = ({
                         {usePortrait4Band ? `W${run.wave + 1}/${level.foes.length}` : `Wave ${run.wave + 1}/${level.foes.length}`}
                       </Text>
                     )}
-                  </View>
+                  </TouchableOpacity>
                   <View style={st.hudTopRight}>
                     {!replayDriver?.highlightBadge &&
                       (run.weaponEvolutions.length > 0 || (run.evoCounter ?? 0) > 0) && (
@@ -3192,17 +3193,24 @@ const AdventureRun: React.FC<Props> = ({
                     )}
                   </View>
                 </View>
-                <HpBar
-                  hp={shownHp}
-                  max={run.foeMaxHp}
-                  endless={practice}
-                  rivalPacePct={
-                    challengeRival && challengeRival.paceTrace.length >= 2 && !practice
-                      ? samplePaceHpPct(challengeRival.paceTrace, run.elapsedMs)
-                      : null
-                  }
-                  rivalName={challengeRival?.displayName}
-                />
+                <TouchableOpacity
+                  onPress={() => openHudInspect({ kind: 'foe' })}
+                  activeOpacity={0.82}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Inspect foe: ${run.foeName} HP`}
+                >
+                  <HpBar
+                    hp={shownHp}
+                    max={run.foeMaxHp}
+                    endless={practice}
+                    rivalPacePct={
+                      challengeRival && challengeRival.paceTrace.length >= 2 && !practice
+                        ? samplePaceHpPct(challengeRival.paceTrace, run.elapsedMs)
+                        : null
+                    }
+                    rivalName={challengeRival?.displayName}
+                  />
+                </TouchableOpacity>
                 {ui.showInactivityBar && (
                   <SpotlightTarget id="combat:inactivity-bar">
                     <View style={st.idleTrack}>
@@ -3219,7 +3227,7 @@ const AdventureRun: React.FC<Props> = ({
                     </View>
                   </SpotlightTarget>
                 )}
-              </TouchableOpacity>
+              </View>
             )}
           </SpotlightTarget>
         </View>
