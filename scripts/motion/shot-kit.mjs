@@ -34,10 +34,15 @@ export const intoFight = async (page, h, level) => {
   await h.advance(480);
   await h.tap('preview-play');
   await h.until('run-foe-hp');
-  if (await h.present('set-examples-cta')) {
-    await h.tap('set-examples-cta');
-    await h.until(async () => !(await h.present('set-examples-modal')));
+  if (await h.present('tutorial-tooltip-next')) {
+    await h.tap('tutorial-tooltip-next');
+    await h.until(async () => await h.present('set-examples-cta'));
   }
+  while (await h.present('set-examples-cta')) {
+    await h.tap('set-examples-cta');
+    await h.advance(320);
+  }
+  await h.until(async () => !(await h.present('set-examples-modal')));
   await h.until(async () => !(await h.present('run-opening')));
   await h.advance(2800);
 };

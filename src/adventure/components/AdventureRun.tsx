@@ -524,12 +524,14 @@ const AdventureRun: React.FC<Props> = ({
     return null;
   };
   const [activeExamplesGuide, setActiveExamplesGuide] = useState<SetExampleGuideId | null>(resolveInitialExamplesGuide);
+  const [examplesReviewMode, setExamplesReviewMode] = useState(false);
   const [pendingExamplesGuide, setPendingExamplesGuide] = useState<SetExampleGuideId | null>(null);
   const shownExamplesRef = useRef<Set<SetExampleGuideId>>(
     new Set(activeExamplesGuide ? [activeExamplesGuide] : [])
   );
   const initialExamplesGuideRef = useRef<boolean>(Boolean(activeExamplesGuide));
   const dismissExamplesGuide = useCallback(() => {
+    setExamplesReviewMode(false);
     setActiveExamplesGuide(prev => {
       if (prev === 'number' && !seenCoach.current.has(COACH_KEYS.numberExamplesGuide)) {
         seenCoach.current.add(COACH_KEYS.numberExamplesGuide);
@@ -2242,6 +2244,7 @@ const AdventureRun: React.FC<Props> = ({
       return;
     }
     shownExamplesRef.current.add(pendingExamplesGuide);
+    setExamplesReviewMode(false);
     setActiveExamplesGuide(pendingExamplesGuide);
     setPendingExamplesGuide(null);
   }, [
@@ -2266,6 +2269,7 @@ const AdventureRun: React.FC<Props> = ({
   const reopenExamplesGuide = useCallback(() => {
     if (!availableExamplesGuide || ended) return;
     sfx('click');
+    setExamplesReviewMode(true);
     setActiveExamplesGuide(availableExamplesGuide);
   }, [availableExamplesGuide, ended]);
 
@@ -2502,8 +2506,8 @@ const AdventureRun: React.FC<Props> = ({
 
   // On roomy wide desktop, render fighter tip (left) and foe taunt/bark (right) simultaneously!
   // On narrow short-landscape rails, show one bubble at a time so speech never squishes into a tall column.
-  // Suppress StageBubble while a Spotlight Coach overlay is open to prevent stacked double-popups.
-  const coachBubble = spotlightFrozen || isReplayClean
+  // Suppress StageBubble while a Spotlight Coach or Tutorial Tooltip/Examples overlay is open to prevent stacked double-popups.
+  const coachBubble = spotlightFrozen || isReplayClean || Boolean(activeExamplesGuide)
     ? null
     : isWide && !isShortLandscape && fighterBubbleNode && foeBubbleNode
       ? (
@@ -4767,10 +4771,11 @@ const AdventureRun: React.FC<Props> = ({
         </View>
       </MotionModal>
 
-      {/* Visual 3-valid / 2-invalid Match Examples modal (1-1 Color/Shape/Combine & 1-5 Numbers debut) */}
+      {/* Board-first Tutorial Tooltip + Visual Match Examples & 5-Question Quiz (1-1 & 1-5) */}
       <SetExamplesModal
         guideId={ended ? null : activeExamplesGuide}
         fighter={run.fighter}
+        reviewMode={examplesReviewMode}
         onDismiss={dismissExamplesGuide}
       />
 

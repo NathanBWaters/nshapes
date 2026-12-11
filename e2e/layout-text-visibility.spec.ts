@@ -28,6 +28,7 @@ async function assertAllTextVisible(page: Page, contextLabel: string): Promise<v
       '[data-testid="results-star-breakdown"]',
       '[data-testid="results-actions"]',
       '[data-testid="lesson-modal"]',
+      '[data-testid="tutorial-tooltip"]',
       '[data-testid="set-examples-modal"]',
       '[data-testid="unlock-modal"]',
     ].join(', ');
@@ -153,11 +154,24 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
         await assertAllTextVisible(page, `Story beat ${beat} (${vp.width}x${vp.height})`);
         await page.getByTestId('story-next').click();
       }
-      // [OB-15] Coaching-first opening: 1-1 opens with the Visual Match Examples modal (3 valid + 2 invalid)
+      // [OB-15] Board-first opening: 1-1 shows the live board + character tutorial tooltip BEFORE any modal!
+      await expect(page.getByTestId('tutorial-tooltip')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByTestId('tutorial-tooltip-next')).toBeVisible();
+      await page.waitForTimeout(350);
+      await assertAllTextVisible(page, `1-1 Opening Board Tooltip (${vp.width}x${vp.height})`);
+      await page.getByTestId('tutorial-tooltip-next').click();
+
+      // Modal 1: Valid Color Matches (2 rows, all-same rotates every 1.5s)
       await expect(page.getByTestId('set-examples-modal')).toBeVisible({ timeout: 10000 });
       await expect(page.getByTestId('set-examples-cta')).toBeVisible();
       await page.waitForTimeout(450);
-      await assertAllTextVisible(page, `1-1 Color Examples Modal (${vp.width}x${vp.height})`);
+      await assertAllTextVisible(page, `1-1 Valid Color Examples Modal (${vp.width}x${vp.height})`);
+      await page.getByTestId('set-examples-cta').click();
+
+      // Modal 2: Invalid Color Matches (2 of one + 1 of another)
+      await expect(page.getByTestId('set-examples-modal')).toBeVisible({ timeout: 10000 });
+      await page.waitForTimeout(350);
+      await assertAllTextVisible(page, `1-1 Invalid Color Examples Modal (${vp.width}x${vp.height})`);
       await page.getByTestId('set-examples-cta').click();
       await expect(page.getByTestId('set-examples-modal')).toBeHidden({ timeout: 5000 });
 

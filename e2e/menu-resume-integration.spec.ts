@@ -103,6 +103,10 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('menu-adventure').click();
     await expect(page.getByTestId('story-skip')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('story-skip').click();
+    await expect(page.getByTestId('tutorial-tooltip-next')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('tutorial-tooltip-next').click();
+    await expect(page.getByTestId('set-examples-cta')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('set-examples-cta').click();
     await expect(page.getByTestId('set-examples-cta')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('set-examples-cta').click();
     await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 10000 });
@@ -130,6 +134,10 @@ test.describe('Main Menu ↔ Mode Resume Integration (Summit & Adventure)', () =
     await page.getByTestId('map-play-next').click();
     await expect(page.getByTestId('preview-play')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('preview-play').click();
+    await expect(page.getByTestId('tutorial-tooltip-next')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('tutorial-tooltip-next').click();
+    await expect(page.getByTestId('set-examples-cta')).toBeVisible({ timeout: 10000 });
+    await page.getByTestId('set-examples-cta').click();
     await expect(page.getByTestId('set-examples-cta')).toBeVisible({ timeout: 10000 });
     await page.getByTestId('set-examples-cta').click();
     await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 10000 });

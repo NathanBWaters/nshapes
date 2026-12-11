@@ -380,11 +380,37 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
     log.sawTotalDamage ||= !!screen.queryByTestId('run-total-damage');
     log.sawDamageEquation ||= !!screen.queryByTestId('multiplier-ignition');
   };
+  const doneSingleKeys = new Set<string>();
   const tips = () => {
-    while (screen.queryByTestId('set-examples-cta') && log.exampleTitles.length < 10) {
-      const titleNode = screen.queryByTestId('set-examples-title');
-      if (titleNode) log.exampleTitles.push(collectTreeText(titleNode));
-      fireEvent.press(screen.getByTestId('set-examples-cta'));
+    let tipGuard = 0;
+    while (tipGuard++ < 30) {
+      if (screen.queryByTestId('tutorial-tooltip-next')) {
+        fireEvent.press(screen.getByTestId('tutorial-tooltip-next'));
+        continue;
+      }
+      if (screen.queryByTestId('set-quiz-valid')) {
+        // Answer the 5-question 2-trait quiz honestly
+        fireEvent.press(screen.getByTestId('set-quiz-valid'));
+        if (screen.queryByTestId('set-quiz-next')) {
+          fireEvent.press(screen.getByTestId('set-quiz-next'));
+        } else if (screen.queryByTestId('set-examples-cta')) {
+          const titleNode = screen.queryByTestId('set-examples-title');
+          if (titleNode) log.exampleTitles.push(collectTreeText(titleNode));
+          fireEvent.press(screen.getByTestId('set-examples-cta'));
+        }
+        continue;
+      }
+      if (screen.queryByTestId('set-quiz-next')) {
+        fireEvent.press(screen.getByTestId('set-quiz-next'));
+        continue;
+      }
+      if (screen.queryByTestId('set-examples-cta') && log.exampleTitles.length < 20) {
+        const titleNode = screen.queryByTestId('set-examples-title');
+        if (titleNode) log.exampleTitles.push(collectTreeText(titleNode));
+        fireEvent.press(screen.getByTestId('set-examples-cta'));
+        continue;
+      }
+      break;
     }
     while (screen.queryByTestId('tip-ok') && log.tips < 60) {
       fireEvent.press(screen.getByTestId('tip-ok'));
@@ -426,7 +452,21 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
       continue;
     }
     const targets = snareTargets(board);
-    const best = [...sets].sort((a, b) => scoreSet(b, liveAttrs, targets) - scoreSet(a, liveAttrs, targets))[0];
+    const singleKey = (set: Slot[]): string | null => {
+      if (liveAttrs.length !== 1) return null;
+      const a = liveAttrs[0];
+      const vals = set.map(s => (a === 'color' ? s.card.color : s.card.shape));
+      return new Set(vals).size === 1 ? `${a}:same:${vals[0]}` : `${a}:diff`;
+    };
+    const best = [...sets].sort((a, b) => {
+      const ka = singleKey(a);
+      const kb = singleKey(b);
+      const needA = ka && !doneSingleKeys.has(ka) ? 5000 : 0;
+      const needB = kb && !doneSingleKeys.has(kb) ? 5000 : 0;
+      return needB + scoreSet(b, liveAttrs, targets) - (needA + scoreSet(a, liveAttrs, targets));
+    })[0];
+    const pickedKey = singleKey(best);
+    if (pickedKey) doneSingleKeys.add(pickedKey);
     tapSet(best);
     look();
     tips();
@@ -532,9 +572,10 @@ describe('Adventure Mode full-game E2E', () => {
 
     // Zero pre-fight modals on 1-1: jumps straight onto the guided 1-trait Color board
     expect(screen.queryByTestId('lesson-modal')).toBeNull();
-    // [OB-15]/[OB-19] Coaching-first opening: no foe taunt on 1-1, the fighter says what to do straight away
+    // [OB-15]/[OB-19] Board-first opening: no foe taunt on 1-1, character tutorial tooltip greets over the live board before any modal!
     expect(screen.queryByTestId('run-foe-taunt')).toBeNull();
-    expect(screen.getByTestId('run-coach-banner')).toBeTruthy();
+    expect(screen.getByTestId('tutorial-tooltip')).toBeTruthy();
+    expect(screen.queryByTestId('set-examples-modal')).toBeNull();
     // Bare level: no passives, no hint button, no evolution chip, no cluttering damage bar until Phase 4
     expect(screen.queryAllByTestId(/^run-passive-/)).toHaveLength(0);
     expect(screen.queryByTestId('run-hint')).toBeNull();
@@ -542,9 +583,13 @@ describe('Adventure Mode full-game E2E', () => {
     expect(screen.queryByTestId('multiplier-ignition')).toBeNull();
     const fight1 = playFight(screen, first.rules.attributes);
     expect(fight1.exampleTitles).toEqual([
-      'How to Match Colors',
-      'Now Match Shapes',
-      'Put Both Together!',
+      'Valid Color Matches',
+      'Invalid Color Matches',
+      'Valid Shape Matches',
+      'Invalid Shape Matches',
+      'Valid 2-Trait Categories',
+      'Invalid 2-Trait Matches',
+      'Valid or Not?',
     ]);
     expect(fight1.sawTotalDamage).toBe(false);
     // Phase 4 unlocks Blast Powder & the live Damage Bar mid-fight!

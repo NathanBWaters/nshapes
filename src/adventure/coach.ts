@@ -33,6 +33,7 @@ import {
   matchesTutorialPattern,
   OPENING_TUTORIAL_TARGETS,
   tutorialMissingPattern,
+  tutorialPhaseChecklistProgress,
   type TutorialPattern,
 } from './engine/openingTutorial';
 import { isInPerfectWindow } from './engine/parry';
@@ -835,11 +836,11 @@ export const computeLiveGuidance = (
       const leaving = run.board.filter(c => run.replacing.includes(c.id));
       let cheerMsg = voice.cheer;
       if (t.pendingPhase === 'shape') {
-        cheerMsg = 'Awesome! You got Color — now let’s try Shape!';
+        cheerMsg = 'Color mastered! Now off to Shapes!';
       } else if (t.pendingPhase === 'combine') {
-        cheerMsg = 'Great! You got Shape — now let’s combine both!';
+        cheerMsg = 'Shapes mastered! Now combine Color + Shape!';
       } else if (t.pendingPhase === 'weapon') {
-        cheerMsg = 'You’ve got it! Time for your first weapon!';
+        cheerMsg = 'You’ve got it! Time for Blast Powder!';
       } else if (t.phase === 'color') {
         const same = leaving.length === 3 && new Set(leaving.map(c => c.color)).size === 1;
         cheerMsg = same ? 'Nice! All the same color!' : 'Nice! All different colors!';
@@ -923,27 +924,34 @@ export const computeLiveGuidance = (
           kind: 'lesson',
         };
       }
-      if (t.phaseMatches >= 2 && missing) {
-        const target = t.phaseMatches >= OPENING_TUTORIAL_TARGETS.colorMinMatches ? findPatternSet(missing) : null;
+      const progress = tutorialPhaseChecklistProgress(t);
+      const done = progress?.done ?? 0;
+      const total = progress?.total ?? 4;
+      if (missing) {
+        const repeated = t.phaseMatches > done;
+        const target = repeated ? findPatternSet(missing) : null;
+        let prompt = 'Now try 3 all different colors!';
+        if (missing.startsWith('same_color:')) {
+          const col = missing.slice('same_color:'.length) as Color;
+          prompt = `Now try 3 all ${cardColorLabel(col, colorblind)}!`;
+        } else if (missing === 'same') {
+          prompt = 'Now try 3 all the same color!';
+        }
         return {
           glowIds: target ? target.map(c => c.id) : [],
           dimIds: [],
           dimOpacity: 1,
-          message: missing === 'diff' ? 'Now try 3 all different colors!' : 'Now try 3 all the same color!',
+          message: `${done}/${total} — ${prompt}`,
           mood: 'curious',
           kind: 'lesson',
           pills: target ? evaluateTripleTraits(target, run.attributes, colorblind) : undefined,
         };
       }
-      const left = Math.max(1, OPENING_TUTORIAL_TARGETS.colorMinMatches - t.phaseMatches);
       return {
         glowIds: [],
         dimIds: [],
         dimOpacity: 1,
-        message:
-          t.colorSame && t.colorDiff
-            ? `You did both! ${left === 1 ? '1 more color match!' : `${left} more color matches!`}`
-            : 'Great! Match 3 more — all same or all different!',
+        message: 'Awesome! All color patterns done!',
         mood: 'victory',
         kind: 'lesson',
       };
@@ -955,32 +963,39 @@ export const computeLiveGuidance = (
           glowIds: [],
           dimIds: [],
           dimOpacity: 1,
-          message: 'New feature: Shape! All the same shape, or all different.',
+          message: 'New trait (Shape): all the same shape, or all different!',
           mood: 'curious',
           kind: 'lesson',
         };
       }
-      if (t.phaseMatches >= 2 && missing) {
-        const target = t.phaseMatches >= OPENING_TUTORIAL_TARGETS.shapeMinMatches ? findPatternSet(missing) : null;
+      const progress = tutorialPhaseChecklistProgress(t);
+      const done = progress?.done ?? 0;
+      const total = progress?.total ?? 4;
+      if (missing) {
+        const repeated = t.phaseMatches > done;
+        const target = repeated ? findPatternSet(missing) : null;
+        let prompt = 'Now try 3 all different shapes!';
+        if (missing.startsWith('same_shape:')) {
+          const shp = missing.slice('same_shape:'.length) as Shape;
+          prompt = `Now try 3 all ${shapeWord(shp, true)}!`;
+        } else if (missing === 'same') {
+          prompt = 'Now try 3 all the same shape!';
+        }
         return {
           glowIds: target ? target.map(c => c.id) : [],
           dimIds: [],
           dimOpacity: 1,
-          message: missing === 'diff' ? 'Now try 3 all different shapes!' : 'Now try 3 all the same shape!',
+          message: `${done}/${total} — ${prompt}`,
           mood: 'curious',
           kind: 'lesson',
           pills: target ? evaluateTripleTraits(target, run.attributes, colorblind) : undefined,
         };
       }
-      const left = Math.max(1, OPENING_TUTORIAL_TARGETS.shapeMinMatches - t.phaseMatches);
       return {
         glowIds: [],
         dimIds: [],
         dimOpacity: 1,
-        message:
-          t.shapeSame && t.shapeDiff
-            ? `You got both! ${left === 1 ? '1 more shape match!' : `${left} more shape matches!`}`
-            : 'Awesome! Match 3 shapes — all same or all different.',
+        message: 'Awesome! All shape patterns done!',
         mood: 'victory',
         kind: 'lesson',
       };
@@ -997,7 +1012,7 @@ export const computeLiveGuidance = (
           kind: 'lesson',
         };
       }
-      if (t.phaseMatches >= 4 && missing) {
+      if (t.phaseMatches >= 3 && missing) {
         const target = t.phaseMatches >= OPENING_TUTORIAL_TARGETS.combineMinMatches - 1 ? findPatternSet(missing) : null;
         const nudge =
           missing === 'all_diff'

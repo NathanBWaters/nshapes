@@ -528,12 +528,19 @@ describe('Adventure first minutes: the screens', () => {
     expect(screen.getByText(`“${STORY.welcome[1].title}”`)).toBeTruthy();
     fireEvent.press(screen.getByTestId('story-next'));
 
-    // Straight onto the guided 1-trait Color board, with Orange Tabby talking immediately at 0ms ([OB-15] suppresses 1-1 taunt!)
+    // Straight onto the guided 1-trait Color board with Orange Tabby's board-first tutorial tooltip ([OB-15] suppresses 1-1 taunt!)
     expect(screen.queryByTestId('story-intro')).toBeNull();
     expect(screen.queryByTestId('lesson-modal')).toBeNull();
     expect(screen.queryByTestId('preview-play')).toBeNull();
     expect(screen.getByTestId('run-stage')).toBeTruthy();
     expect(screen.queryByTestId('run-foe-taunt')).toBeNull();
+    expect(screen.getByTestId('tutorial-tooltip')).toBeTruthy();
+    expect(screen.queryByTestId('set-examples-modal')).toBeNull();
+
+    // Next -> Valid Color Matches modal -> Invalid Color Matches modal -> live board coach banner
+    fireEvent.press(screen.getByTestId('tutorial-tooltip-next'));
+    fireEvent.press(screen.getByTestId('set-examples-cta'));
+    fireEvent.press(screen.getByTestId('set-examples-cta'));
     expect(screen.getByTestId('run-coach-banner')).toBeTruthy();
     expect(screen.getByText('Pick 3 circles: all the same color, or all different!')).toBeTruthy();
   });
@@ -542,6 +549,10 @@ describe('Adventure first minutes: the screens', () => {
     const screen = render(wrap(<AdventureMode onExit={() => {}} />));
     fireEvent.press(screen.getByTestId('story-skip'));
     expect(screen.getByTestId('run-stage')).toBeTruthy();
+    expect(screen.getByTestId('tutorial-tooltip')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('tutorial-tooltip-next'));
+    fireEvent.press(screen.getByTestId('set-examples-cta'));
+    fireEvent.press(screen.getByTestId('set-examples-cta'));
     letTheFoeFinish();
     expect(screen.getByTestId('run-coach-banner')).toBeTruthy();
   });
@@ -559,6 +570,10 @@ describe('Adventure first minutes: the screens', () => {
     expect(screen.getByTestId('preview-coach')).toBeTruthy();
     fireEvent.press(screen.getByTestId('preview-play'));
     expect(screen.queryByTestId('lesson-modal')).toBeNull();
+    expect(screen.getByTestId('tutorial-tooltip')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('tutorial-tooltip-next'));
+    fireEvent.press(screen.getByTestId('set-examples-cta'));
+    fireEvent.press(screen.getByTestId('set-examples-cta'));
     letTheFoeFinish();
     expect(screen.getByTestId('run-coach-banner')).toBeTruthy();
   });

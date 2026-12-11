@@ -8,6 +8,7 @@ import type { AdventureSave, AdventureWeapon, FeatureFlag, LevelDef, LevelRules,
 import type { Modifiers, Rule } from '@/adventure/rules/types';
 import { createNewSave } from '@/adventure/progress';
 import { createRun, runReducer } from '@/adventure/engine/run';
+import { matchesTutorialPattern, tutorialMissingPattern } from '@/adventure/engine/openingTutorial';
 import { allSets } from '@/adventure/engine/sets';
 
 export const ALL_FEATURES: FeatureFlag[] = ['hearts', 'gear', 'power', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'evolutions'];
@@ -80,8 +81,20 @@ export const plainRewards = (cards: Card[]): CardReward[] => cards.map(c => ({ c
 export const findSet = (s: RunState, ok: (set: Card[]) => boolean = () => true): Card[] | undefined =>
   allSets(s.board, s.attributes).find(ok);
 
-/** Match a Set (default: the first one) and replace its cards, like the UI does. */
-export const playSet = (s: RunState, set: Card[] | undefined = findSet(s)): RunState => {
+/** Match a Set (default: next missing tutorial pattern when in 1-1 tutorial, else the first Set) and replace its cards, like the UI does. */
+export const playSet = (
+  s: RunState,
+  set: Card[] | undefined = (() => {
+    if (s.openingTutorial) {
+      const missing = tutorialMissingPattern(s.openingTutorial);
+      if (missing) {
+        const match = allSets(s.board, s.attributes).find(cand => matchesTutorialPattern(cand, s.attributes, missing));
+        if (match) return match;
+      }
+    }
+    return findSet(s);
+  })()
+): RunState => {
   if (!set) throw new Error('no Set on the board');
   let next = runReducer(s, { type: 'MATCH', cards: set, rewards: plainRewards(set) });
   next = runReducer(next, { type: 'REPLACE', ids: set.map(c => c.id) });

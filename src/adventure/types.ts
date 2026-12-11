@@ -1642,11 +1642,15 @@ export interface OpeningTutorialState {
   phase: OpeningTutorialPhase;
   /** Matches completed inside the current tutorial phase */
   phaseMatches: number;
-  /** Phase 1 (Color only): practiced all-same-color & all-different-colors */
+  /** Phase 1 (Color only): practiced at least one all-same-color match */
   colorSame: boolean;
+  /** Phase 1 (Color only): distinct all-same colors completed (must cover all 3: red, green, purple) */
+  colorSameValues: Color[];
   colorDiff: boolean;
-  /** Phase 2 (Shape only): practiced all-same-shape & all-different-shapes */
+  /** Phase 2 (Shape only): practiced at least one all-same-shape match */
   shapeSame: boolean;
+  /** Phase 2 (Shape only): distinct all-same shapes completed (must cover all 3: oval, diamond, squiggle) */
+  shapeSameValues: Shape[];
   shapeDiff: boolean;
   /** Phase 3 (Color + Shape): practiced all 3 valid 2-feature combos */
   combineSameColor: boolean;

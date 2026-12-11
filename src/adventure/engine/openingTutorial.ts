@@ -2,9 +2,9 @@
  * Guided 4-phase opening tutorial for World 1-1 ("First Light").
  *
  * Teaches the Set matching rule on the live board with zero menu hopping:
- *   1. `color`   — 1 feature (Color only, all Circles): >=3 matches + both all-same & all-different
- *   2. `shape`   — 1 feature (Shape only, all Orange): >=3 matches + both all-same & all-different
- *   3. `combine` — 2 features (Color + Shape): >=7 matches + all 3 valid combos
+ *   1. `color`   — 1 feature (Color only, all Circles): must complete all-different AND each of the 3 all-same colors
+ *   2. `shape`   — 1 feature (Shape only, all Orange): must complete all-different AND each of the 3 all-same shapes
+ *   3. `combine` — 2 features (Color + Shape): >=5 matches + all 3 valid combos
  *                  (same color / same shape / all different)
  *   4. `weapon`  — Reveals the Damage Bar (`6` dmg so far), equips Lv 1 Blast Powder live,
  *                  forces an explosion on the first match, prompts tapping the Damage Bar
@@ -17,24 +17,30 @@ import { isBareTutorialRun } from '../loadout';
 import type { Rng } from './rng';
 import { allSets, isSelectable } from './sets';
 
+export const ALL_TUTORIAL_COLORS: readonly Color[] = ['red', 'green', 'purple'];
+export const ALL_TUTORIAL_SHAPES: readonly Shape[] = ['oval', 'diamond', 'squiggle'];
+
 export const OPENING_TUTORIAL_TARGETS = {
-  colorMinMatches: 3,
-  colorHardCap: 6,
-  shapeMinMatches: 3,
-  shapeHardCap: 6,
-  combineMinMatches: 7,
+  colorMinMatches: 4,
+  shapeMinMatches: 4,
+  combineMinMatches: 5,
   combineHardCap: 11,
-  colorHpFloorPct: 0.8,
-  shapeHpFloorPct: 0.62,
+  colorHpFloorPct: 0.78,
+  shapeHpFloorPct: 0.58,
   combineHpFloorPct: 0.34,
   weaponFirstBlastFloorPct: 0.15,
   forcedBlastMinCards: 2,
   forcedBlastMaxCards: 3,
 } as const;
 
+export type SpecificColorPattern = `same_color:${Color}`;
+export type SpecificShapePattern = `same_shape:${Shape}`;
+
 export type TutorialPattern =
   | 'same'
   | 'diff'
+  | SpecificColorPattern
+  | SpecificShapePattern
   | 'same_color'
   | 'same_shape'
   | 'all_diff';
@@ -50,8 +56,10 @@ export const createOpeningTutorialState = (): OpeningTutorialState => ({
   phase: 'color',
   phaseMatches: 0,
   colorSame: false,
+  colorSameValues: [],
   colorDiff: false,
   shapeSame: false,
+  shapeSameValues: [],
   shapeDiff: false,
   combineSameColor: false,
   combineSameShape: false,
@@ -63,6 +71,31 @@ export const createOpeningTutorialState = (): OpeningTutorialState => ({
   breakdownInspected: false,
   pendingPhase: null,
 });
+
+export const hasCompletedAllColorPatterns = (t: OpeningTutorialState): boolean => {
+  const vals = t.colorSameValues ?? [];
+  return t.colorDiff && ALL_TUTORIAL_COLORS.every(c => vals.includes(c));
+};
+
+export const hasCompletedAllShapePatterns = (t: OpeningTutorialState): boolean => {
+  const vals = t.shapeSameValues ?? [];
+  return t.shapeDiff && ALL_TUTORIAL_SHAPES.every(s => vals.includes(s));
+};
+
+export const tutorialPhaseChecklistProgress = (
+  t: OpeningTutorialState | null | undefined
+): { done: number; total: number } | null => {
+  if (!t) return null;
+  if (t.phase === 'color') {
+    const sameDone = ALL_TUTORIAL_COLORS.filter(c => (t.colorSameValues ?? []).includes(c)).length;
+    return { done: sameDone + (t.colorDiff ? 1 : 0), total: ALL_TUTORIAL_COLORS.length + 1 };
+  }
+  if (t.phase === 'shape') {
+    const sameDone = ALL_TUTORIAL_SHAPES.filter(s => (t.shapeSameValues ?? []).includes(s)).length;
+    return { done: sameDone + (t.shapeDiff ? 1 : 0), total: ALL_TUTORIAL_SHAPES.length + 1 };
+  }
+  return null;
+};
 
 export const tutorialAttributesForPhase = (phase: OpeningTutorialPhase): AttributeName[] => {
   if (phase === 'color') return ['color'];
@@ -148,12 +181,18 @@ export const tutorialMissingPattern = (t: OpeningTutorialState | null | undefine
   if (!t) return null;
   if (t.phase === 'color') {
     if (!t.colorDiff) return 'diff';
-    if (!t.colorSame) return 'same';
+    const done = t.colorSameValues ?? [];
+    for (const c of ALL_TUTORIAL_COLORS) {
+      if (!done.includes(c)) return `same_color:${c}`;
+    }
     return null;
   }
   if (t.phase === 'shape') {
     if (!t.shapeDiff) return 'diff';
-    if (!t.shapeSame) return 'same';
+    const done = t.shapeSameValues ?? [];
+    for (const s of ALL_TUTORIAL_SHAPES) {
+      if (!done.includes(s)) return `same_shape:${s}`;
+    }
     return null;
   }
   if (t.phase === 'combine') {
@@ -173,6 +212,14 @@ export const matchesTutorialPattern = (
   pattern: TutorialPattern
 ): boolean => {
   if (cards.length !== 3) return false;
+  if (pattern.startsWith('same_color:')) {
+    const col = pattern.slice('same_color:'.length) as Color;
+    return cards.every(c => c.color === col);
+  }
+  if (pattern.startsWith('same_shape:')) {
+    const shp = pattern.slice('same_shape:'.length) as Shape;
+    return cards.every(c => c.shape === shp);
+  }
   if (attrs.length === 1) {
     const a = attrs[0];
     const unique = new Set(cards.map(c => (a === 'color' ? c.color : c.shape))).size;
@@ -195,17 +242,21 @@ export const recordOpeningTutorialMatch = (
   if (matched.length !== 3) return t;
   const next: OpeningTutorialState = {
     ...t,
+    colorSameValues: [...(t.colorSameValues ?? [])],
+    shapeSameValues: [...(t.shapeSameValues ?? [])],
     phaseMatches: t.phaseMatches + 1,
   };
 
   if (t.phase === 'color') {
     const uniqueColors = new Set(matched.map(c => c.color)).size;
-    if (uniqueColors === 1) next.colorSame = true;
-    else if (uniqueColors === 3) next.colorDiff = true;
-    if (
-      (next.phaseMatches >= OPENING_TUTORIAL_TARGETS.colorMinMatches && next.colorSame && next.colorDiff) ||
-      next.phaseMatches >= OPENING_TUTORIAL_TARGETS.colorHardCap
-    ) {
+    if (uniqueColors === 1) {
+      next.colorSame = true;
+      const col = matched[0].color;
+      if (!next.colorSameValues.includes(col)) next.colorSameValues.push(col);
+    } else if (uniqueColors === 3) {
+      next.colorDiff = true;
+    }
+    if (hasCompletedAllColorPatterns(next)) {
       next.pendingPhase = 'shape';
     }
     return next;
@@ -213,12 +264,14 @@ export const recordOpeningTutorialMatch = (
 
   if (t.phase === 'shape') {
     const uniqueShapes = new Set(matched.map(c => c.shape)).size;
-    if (uniqueShapes === 1) next.shapeSame = true;
-    else if (uniqueShapes === 3) next.shapeDiff = true;
-    if (
-      (next.phaseMatches >= OPENING_TUTORIAL_TARGETS.shapeMinMatches && next.shapeSame && next.shapeDiff) ||
-      next.phaseMatches >= OPENING_TUTORIAL_TARGETS.shapeHardCap
-    ) {
+    if (uniqueShapes === 1) {
+      next.shapeSame = true;
+      const shp = matched[0].shape;
+      if (!next.shapeSameValues.includes(shp)) next.shapeSameValues.push(shp);
+    } else if (uniqueShapes === 3) {
+      next.shapeDiff = true;
+    }
+    if (hasCompletedAllShapePatterns(next)) {
       next.pendingPhase = 'combine';
     }
     return next;
@@ -294,15 +347,17 @@ export const ensureTutorialPatternOnBoard = (
         for (let k = 0; k < absent.length && k < slots.length; k++) {
           next[slots[k]] = { ...next[slots[k]], color: absent[k], shape: 'oval' };
         }
-      } else if (missing === 'same') {
+      } else if (missing === 'same' || missing.startsWith('same_color:')) {
         const counts = new Map<Color, number>(colors.map(c => [c, 0]));
         for (const c of next) counts.set(c.color, (counts.get(c.color) ?? 0) + 1);
-        const topColor = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
-        let need = Math.max(0, 3 - (counts.get(topColor) ?? 0));
+        const targetColor: Color = missing.startsWith('same_color:')
+          ? (missing.slice('same_color:'.length) as Color)
+          : [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        let need = Math.max(0, 3 - (counts.get(targetColor) ?? 0));
         for (const s of slots) {
           if (need <= 0) break;
-          if (next[s].color !== topColor) {
-            next[s] = { ...next[s], color: topColor, shape: 'oval' };
+          if (next[s].color !== targetColor) {
+            next[s] = { ...next[s], color: targetColor, shape: 'oval' };
             need -= 1;
           }
         }
@@ -317,15 +372,17 @@ export const ensureTutorialPatternOnBoard = (
         for (let k = 0; k < absent.length && k < slots.length; k++) {
           next[slots[k]] = { ...next[slots[k]], shape: absent[k], color: 'red' };
         }
-      } else if (missing === 'same') {
+      } else if (missing === 'same' || missing.startsWith('same_shape:')) {
         const counts = new Map<Shape, number>(shapes.map(s => [s, 0]));
         for (const c of next) counts.set(c.shape, (counts.get(c.shape) ?? 0) + 1);
-        const topShape = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
-        let need = Math.max(0, 3 - (counts.get(topShape) ?? 0));
+        const targetShape: Shape = missing.startsWith('same_shape:')
+          ? (missing.slice('same_shape:'.length) as Shape)
+          : [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+        let need = Math.max(0, 3 - (counts.get(targetShape) ?? 0));
         for (const s of slots) {
           if (need <= 0) break;
-          if (next[s].shape !== topShape) {
-            next[s] = { ...next[s], shape: topShape, color: 'red' };
+          if (next[s].shape !== targetShape) {
+            next[s] = { ...next[s], shape: targetShape, color: 'red' };
             need -= 1;
           }
         }

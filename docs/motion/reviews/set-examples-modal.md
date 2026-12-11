@@ -23,3 +23,15 @@
   - First visible response on `f1` (16 ms); smooth 40 ms top-to-bottom row stagger (`f15 → f27`), verdict `✓`/`✗` stamps landing `32 ms` after each row's cards with `EASE.popSoft`, bottom-right Tabby popping in on `f30` right as row 5 settles, and content-leads-scrim dismissal (`f48 → f54`) straight onto the live board.
   - Reduced motion (`--reduced`): zero travel or scale overshoot, pure `STAYS` opacity reveal and dismissal.
 - **Final scores:** `9 / 9 / 9 / 9 / 9 / 10 / 9`
+
+## Board-First World 1-1 Onboarding Overhaul (Tooltip → Rotating Valid → Invalid → 5-Question Quiz)
+
+- **Baseline (`before`):** `motion-out/set-examples-color/before/` — old full-height 5-row modal opened immediately over the board before the player saw the cards or opponent.
+- **Round 1 (`r1`):** `motion-out/set-examples-color/r1/` — board-first character tutorial tooltip (`tutorial-tooltip`) appears first over the live board, tapping `Next` opens the 2-row Valid Color Matches modal (all-same color rotating every `1500 ms`), tapping `See Invalid Matches` swaps to the 1-row Invalid Color Matches modal.
+  - **Findings (`r1`):**
+    1. `r1/f14..f24`: `paddingTop: safePadTop + 34` pushed the navy tooltip down slightly over the tops of Orange Tabby's and Dozy Bunny's heads.
+    2. `r1/f64`: intra-modal swap (`valid → invalid`) waited `OVERLAP.uiContentMs` (64 ms), producing a brief blank cream frame while the frame height contracted.
+- **Round 2 (`r2` + `--reduced`):** `motion-out/set-examples-color/r2/`, `motion-out/set-examples-color/reduced/`
+  - **Changes:** Raised tooltip (`paddingTop: safePadTop + 6`) so Orange Tabby, Dozy Bunny, the `COLORS` rule ribbon, and all 9 circle cards stay 100% uncovered; added `immediateEntrance` (`rowDelay = index * STAGGER.card`) for intra-modal `valid → invalid` swaps so row 0 enters immediately with zero blank frame.
+  - **Verified (`r2/contact.png`, `reduced/contact.png`):** `f15` shows both characters and all 9 cards cleanly under the navy tooltip; `f31→f119` shows the crisp 1.5 s in-place color rotation (`3 orange → 3 blue` with 3-dot cycle indicator); `f127` renders the invalid row immediately on step swap; `--reduced` keeps zero spatial travel/scale while preserving the 1.5 s color rotation and crisp opacity fades.
+  - **Final scores:** `9 / 10 / 9 / 10 / 9 / 10 / 9`

@@ -43,7 +43,7 @@ export default {
   },
   'set-examples-color': {
     id: 'set-examples-color',
-    about: 'World 1-1 Phase 1 Visual Match Examples modal (3 valid + 2 invalid color sets & bottom-right fighter) entering over the live Color board and dismissing',
+    about: 'World 1-1 Phase 1 board-first character tutorial tooltip -> Next -> Valid Color Matches modal (rotating orange->blue at 1.5s) -> Invalid Color Matches modal -> live board',
     path: '/dev/adventure?save=fresh',
     ready: (page, h) => h.until('story-skip'),
     prepare: async (page, h) => {
@@ -51,9 +51,11 @@ export default {
     },
     trigger: (page, h) => h.tap('story-skip'),
     actions: [
-      { at: 46, do: (page, h) => h.tap('set-examples-cta') },
+      { at: 20, do: (page, h) => h.tap('tutorial-tooltip-next') },
+      { at: 126, do: (page, h) => h.tap('set-examples-cta') },
+      { at: 152, do: (page, h) => h.tap('set-examples-cta') },
     ],
-    frames: 68,
+    frames: 170,
     mute: ['DEAD-STRETCH'],
   },
   'set-examples-number': {
