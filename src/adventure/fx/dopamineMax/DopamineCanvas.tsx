@@ -204,7 +204,7 @@ const NativeEnemyImpactLayer: React.FC<{
         />
         <Polygon
           points={starPoints(IMPACT_BOX_HALF, IMPACT_BOX_HALF, starR * 0.86, starR * 0.44, 10)}
-          fill="#C93B36"
+          fill="#D97706"
         />
         <Polygon
           points={starPoints(IMPACT_BOX_HALF + 0.9, IMPACT_BOX_HALF + 1.4, starR * 0.66, starR * 0.34, 8, 0.24)}
@@ -212,7 +212,7 @@ const NativeEnemyImpactLayer: React.FC<{
         />
         <Polygon
           points={starPoints(IMPACT_BOX_HALF, IMPACT_BOX_HALF, starR * 0.66, starR * 0.34, 8, 0.24)}
-          fill="#EE832B"
+          fill="#F59E0B"
         />
         <Polygon
           points={starPoints(IMPACT_BOX_HALF, IMPACT_BOX_HALF, starR * 0.45, starR * 0.22, 6, -0.15)}
@@ -410,7 +410,7 @@ const NativeBurstLayer: React.FC<{
                     strokeDasharray="3,5"
                     strokeLinecap="round"
                   />
-                  {/* Warm crimson/gold ignition spark starburst on the firing Bomb tile */}
+                  {/* Warm amber/gold ignition spark starburst on the firing Bomb tile */}
                   <Polygon
                     points={starPoints(fromX + 1.4, fromY + 2.0, 12.5, 6.2, 8)}
                     fill={PAPER_SHADOW_FILL}
@@ -421,7 +421,7 @@ const NativeBurstLayer: React.FC<{
                   />
                   <Polygon
                     points={starPoints(fromX, fromY, 10.2, 5.0, 8)}
-                    fill="#C93B36"
+                    fill="#D97706"
                   />
                   <Polygon
                     points={starPoints(fromX, fromY, 7.4, 3.6, 8, 0.25)}
@@ -452,7 +452,7 @@ const NativeBurstLayer: React.FC<{
                 />
                 <Polygon
                   points={starPoints(c.x, c.y, outerR * 0.88, outerR * 0.46, 11)}
-                  fill="#C93B36"
+                  fill="#D97706"
                 />
                 <Polygon
                   points={starPoints(c.x + 1.2, c.y + 1.8, outerR * 0.7, outerR * 0.35, 9, 0.22)}
@@ -460,7 +460,7 @@ const NativeBurstLayer: React.FC<{
                 />
                 <Polygon
                   points={starPoints(c.x, c.y, outerR * 0.7, outerR * 0.35, 9, 0.22)}
-                  fill="#EE832B"
+                  fill="#F59E0B"
                 />
                 <Polygon
                   points={starPoints(c.x + 0.8, c.y + 1.2, outerR * 0.48, outerR * 0.24, 7, -0.16)}

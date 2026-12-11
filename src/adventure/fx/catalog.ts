@@ -71,12 +71,12 @@ export const combatShakeKindOf = (type: RunEventType, tier: HitTier): CombatShak
 
 /** The effects' own colours. One meaning each, the same everywhere. */
 export const FX_COLOR = {
-  hit: '#F0483E',
+  hit: '#148A52',
   rainbow: '#9333EA',
   blast: '#FF7A1A',
   laser: '#19C2E6',
   ricochet: '#F5B800',
-  fire: '#F0483E',
+  fire: '#EA580C',
   link: '#7B68EE',
   echo: '#8B5CF6',
   heal: COLORS.logicTeal,
@@ -124,10 +124,10 @@ export const BIG_HIT_ACCENT: Readonly<Record<BigHitTier, { ringColor?: string; o
   5: { ringColor: '#FFE84D', outerRingColor: '#DB2777', wordColor: '#B45309' },
 };
 
-/** "−12", or "Burn −12" when the hit names what it came from */
-const hitLabel = (e: RunEvent) => (e.text ? `${e.text} −${fmt(n(e))}` : `−${fmt(n(e))}`);
-/** "BLAST −6" when it dealt its own damage, "BLAST!" when its damage is part of the Set's hit */
-const destroyLabel = (word: string) => (e: RunEvent) => (n(e) > 0 ? `${word} −${fmt(n(e))}` : `${word}!`);
+/** "12 DMG", or "Burn 12 DMG" when the hit names what it came from (positive enemy damage: never red, never a minus sign) */
+const hitLabel = (e: RunEvent) => (e.text ? `${e.text} ${fmt(n(e))} DMG` : `${fmt(n(e))} DMG`);
+/** "BLAST 6 DMG" when it dealt its own damage, "BLAST!" when its damage is part of the Set's hit */
+const destroyLabel = (word: string) => (e: RunEvent) => (n(e) > 0 ? `${word} ${fmt(n(e))} DMG` : `${word}!`);
 /** A weapon's callout: "Mirror! +4", "Rust −1", "Curse broken ×2" */
 const ruleLabel = (e: RunEvent) => {
   const text = e.text ?? '!';
@@ -138,7 +138,7 @@ const ruleLabel = (e: RunEvent) => {
 export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   // ── Your hits: something flies from the cards to the foe ─────────────────
   hit: { color: C.hit, board: 'ring', orb: 'damage', to: 'foe', from: 'fighter', damage: true, shake: true, enemy: 'hit', label: hitLabel },
-  rainbow: { color: C.rainbow, board: 'ring', orb: 'rainbow', to: 'foe', damage: true, shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => `RAINBOW −${fmt(n(e))}` },
+  rainbow: { color: C.rainbow, board: 'ring', orb: 'rainbow', to: 'foe', damage: true, shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => `RAINBOW ${fmt(n(e))} DMG` },
   blast: { color: C.blast, board: 'burst', orb: 'damage', to: 'foe', damage: true, shake: true, enemy: 'hit', label: destroyLabel('BLAST') },
   laser: { color: C.laser, board: 'beam', orb: 'damage', to: 'foe', damage: true, shake: true, enemy: 'hit', label: destroyLabel('LASER') },
   ricochet: { color: C.ricochet, board: 'zap', orb: 'damage', to: 'foe', damage: true, enemy: 'hit', label: destroyLabel('RICOCHET') },
@@ -218,7 +218,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
     },
   },
   surge_end: { color: C.surge, sweep: 'surge', label: () => 'SURGE OVER' },
-  surge_hit: { color: C.surge, board: 'ring', orb: 'damage', to: 'foe', damage: true, shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => `SURGE −${fmt(n(e))}` },
+  surge_hit: { color: C.surge, board: 'ring', orb: 'damage', to: 'foe', damage: true, shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => `SURGE ${fmt(n(e))} DMG` },
   dimension_up: {
     color: C.evo,
     board: 'sparkle',

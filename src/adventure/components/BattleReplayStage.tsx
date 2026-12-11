@@ -1148,9 +1148,9 @@ const st = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 999,
-    backgroundColor: PAPER.crimson,
+    backgroundColor: '#15803D',
     borderWidth: 1.25,
-    borderColor: PAPER.crimsonDark,
+    borderColor: '#0F5132',
   },
   dmgBadgeText: {
     fontFamily: MONO_FONT,

@@ -5494,9 +5494,9 @@ const st = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 999,
-    backgroundColor: COLORS.impactRed,
+    backgroundColor: '#15803D',
     borderWidth: 1.5,
-    borderColor: INK,
+    borderColor: '#0F5132',
     flexShrink: 0,
   },
   replayDmgText: {

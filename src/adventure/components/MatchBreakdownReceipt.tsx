@@ -854,7 +854,7 @@ const st = StyleSheet.create({
     flexShrink: 0,
   },
   scoreChipBase: { backgroundColor: PAPER.teal },
-  scoreChipMult: { backgroundColor: PAPER.crimson },
+  scoreChipMult: { backgroundColor: '#7C3AED' },
   scoreChipBonus: { backgroundColor: '#C24E1A' },
   scoreChipText: {
     flexShrink: 1,

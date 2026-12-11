@@ -31,8 +31,8 @@ import {
   useFightFx,
 } from '@/adventure/fx';
 import { shouldSkipAnchorJump } from '@/adventure/fx/anchors';
-import { combatShakeKindOf, hitKindOf } from '@/adventure/fx/catalog';
-import { impactEdgeOf, leadStarburstSize } from '@/adventure/fx/FxStage';
+import { combatShakeKindOf, FX_COLOR, hitKindOf } from '@/adventure/fx/catalog';
+import { impactEdgeOf, leadParts, leadStarburstSize } from '@/adventure/fx/FxStage';
 import { catalogAnchors, flightFor, scriptDamage, sourceOfEvent } from '@/adventure/fx/script';
 import {
   BEAM_TIMING,
@@ -43,6 +43,8 @@ import {
   ghostHitstopHoldMs,
   MAX_EXPLOSION_EMBERS,
   Ring,
+  Stamp,
+  Starburst,
   STARBURST_DEFAULT_MS,
   THROW_PHYSICS,
   TICK_RAYS,
@@ -163,10 +165,10 @@ describe('the catalog: what every event looks like', () => {
     }
   });
 
-  it('labels folded Set-break pinata_break cleanly as PIÑATA! instead of −0, and keeps standalone damage labels', () => {
+  it('labels folded Set-break pinata_break cleanly as PIÑATA! instead of 0 DMG, and keeps positive standalone damage labels', () => {
     expect(EVENT_FX.pinata_break?.label?.(ev('pinata_break'))).toBe('PIÑATA!');
     expect(EVENT_FX.pinata_break?.label?.(ev('pinata_break', { amount: 0 }))).toBe('PIÑATA!');
-    expect(EVENT_FX.pinata_break?.label?.(ev('pinata_break', { amount: 12 }))).toBe('PIÑATA −12');
+    expect(EVENT_FX.pinata_break?.label?.(ev('pinata_break', { amount: 12 }))).toBe('PIÑATA 12 DMG');
     const [foldedBeat] = beatsOf([ev('pinata_break', { slots: [0] })]);
     expect(foldedBeat.label).toBe('PIÑATA!');
   });
@@ -337,7 +339,7 @@ describe('the script: one move as a cascade', () => {
   it("a rule's callout and the hit it dealt are named once, on the hit", () => {
     const source = 'w0:blast-powder#0';
     const beats = beatsOf([ev('hit', { amount: 5, slots: [0, 1, 2] }), ev('rule', { text: 'Overheal!', source }), ev('hit', { amount: 7, text: 'Overheal!', source })]);
-    expect(beats.map(b => b.label)).toEqual(['−5', null, 'Overheal! −7']);
+    expect(beats.map(b => b.label)).toEqual(['5 DMG', null, 'Overheal! 7 DMG']);
     expect(beats[1].flies).toBe(false);
     // a callout with no hit of its own still speaks
     expect(beatsOf([ev('rule', { text: 'Mirror!', amount: 4 })])[0].label).toBe('Mirror! +4');
@@ -422,7 +424,7 @@ describe('the script: one move as a cascade', () => {
     expect(scriptHoldMs(script)).toBe(0);
     const beats = script.segments.flatMap(s => (s.kind === 'beats' ? s.beats : []));
     expect(beats.every(b => b.quiet && b.at === 0 && b.land === 0)).toBe(true);
-    expect(beats.map(b => b.label)).toEqual(['−5', 'BLAST −2']);
+    expect(beats.map(b => b.label)).toEqual(['5 DMG', 'BLAST 2 DMG']);
   });
 
   it('a nonsense tempo falls back to the default step', () => {
@@ -1007,6 +1009,77 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
       );
       expect(view.getAllByTestId('fx-beam')).toHaveLength(1);
       expect(view.getAllByTestId('fx-beam-spark')).toHaveLength(1);
+    });
+  });
+
+  describe('[FX-20] Positive enemy damage callouts (zero red, zero minus sign)', () => {
+    const ENEMY_DAMAGE_EVENTS: RunEventType[] = [
+      'hit',
+      'rainbow',
+      'blast',
+      'laser',
+      'ricochet',
+      'pinata_break',
+      'surge_hit',
+      'board_wipe',
+      'links_snapped',
+    ];
+    const RED_HEXES = new Set(['#F0483E', '#C93B36', '#B91C1C', '#9F1239', '#C83B35']);
+
+    it('emits positive DMG labels with zero minus signs and non-red colors on every enemy-damage event', () => {
+      expect(RED_HEXES.has(FX_COLOR.hit.toUpperCase())).toBe(false);
+      expect(RED_HEXES.has(FX_COLOR.fire.toUpperCase())).toBe(false);
+
+      for (const type of ENEMY_DAMAGE_EVENTS) {
+        const row = EVENT_FX[type];
+        expect(row).not.toBeNull();
+        expect(RED_HEXES.has(row!.color.toUpperCase())).toBe(false);
+        if (row!.labelColor) {
+          expect(RED_HEXES.has(row!.labelColor.toUpperCase())).toBe(false);
+        }
+        const label = row!.label?.(ev(type, { amount: 14 })) ?? '';
+        expect(label).toContain('14 DMG');
+        expect(label).not.toMatch(/[-−]/);
+      }
+
+      // Negative player events keep their minus sign and sour red color
+      expect(EVENT_FX.hurt?.label?.(ev('hurt', { amount: 1 }))).toBe('−1♥');
+      expect(EVENT_FX.hurt?.labelColor).toBe(FX_COLOR.sour);
+      expect(EVENT_FX.storm_backlash?.label?.(ev('storm_backlash'))).toBe('BACKLASH −1♥');
+      expect(EVENT_FX.viper_overextend?.label?.(ev('viper_overextend'))).toBe('OVEREXTENDED −1♥');
+    });
+
+    it('splits positive lead damage labels cleanly into celebratory numbers and DMG tags without minus signs', () => {
+      expect(leadParts('14 DMG')).toEqual({ word: null, number: '14', unit: 'DMG' });
+      expect(leadParts('MEGA 60 DMG')).toEqual({ word: 'MEGA', number: '60', unit: 'DMG' });
+      expect(leadParts('RAINBOW 18 DMG')).toEqual({ word: 'RAINBOW', number: '18', unit: 'DMG' });
+      expect(leadParts('MEGA RAINBOW 254 DMG')).toEqual({ word: 'MEGA RAINBOW', number: '254', unit: 'DMG' });
+      expect(leadParts('STARFALL 5.2K DMG')).toEqual({ word: 'STARFALL', number: '5.2K', unit: 'DMG' });
+      expect(leadParts('Overheal! 7 DMG')).toEqual({ word: 'Overheal!', number: '7', unit: 'DMG' });
+    });
+
+    it('renders lead Stamp and Starburst with positive emerald/gold colors and zero crimson fills', () => {
+      const stampView = render(
+        <Stamp at={{ x: 240, y: 80 }} text="14" unit="DMG" color={FX_COLOR.hit} tier={1} bigTier={1} lead maxX={375} />
+      );
+      const textNode = stampView.getByText('14');
+      expect(stampView.getByText('DMG')).toBeTruthy();
+      const flatTextStyle = Array.isArray(textNode.props.style)
+        ? Object.assign({}, ...textNode.props.style.filter(Boolean))
+        : textNode.props.style;
+      expect(RED_HEXES.has(String(flatTextStyle.color).toUpperCase())).toBe(false);
+      expect(String(flatTextStyle.color).toUpperCase()).toBe('#148A52');
+
+      const stampPolygons = stampView.UNSAFE_getAllByType('Polygon' as never);
+      for (const poly of stampPolygons) {
+        expect(RED_HEXES.has(String(poly.props.fill ?? '').toUpperCase())).toBe(false);
+      }
+
+      const burstView = render(<Starburst at={{ x: 240, y: 80 }} size={72} color={FX_COLOR.hit} bigTier={1} />);
+      const burstPolygons = burstView.UNSAFE_getAllByType('Polygon' as never);
+      for (const poly of burstPolygons) {
+        expect(RED_HEXES.has(String(poly.props.fill ?? '').toUpperCase())).toBe(false);
+      }
     });
   });
 });

@@ -641,7 +641,7 @@ export const EVENT_DOPAMINE_PROFILES: Record<RunEventType, WeaponVfxProfile> = {
   // ── Core Player Hits & Cascades ──────────────────────────────────────────
 
   hit: {
-    primaryColor: '#F0483E',
+    primaryColor: '#148A52',
     secondaryColor: '#F5B800',
     coreColor: '#FFFDF5',
     inkColor: '#161412',
@@ -661,7 +661,7 @@ export const EVENT_DOPAMINE_PROFILES: Record<RunEventType, WeaponVfxProfile> = {
       sizeMax: 12,
       ttlMs: 480,
       spinSpeed: 6.0,
-      palette: ['#F0483E', '#F5B800', '#FF8533', '#FFFDF5'],
+      palette: ['#148A52', '#F5B800', '#34D399', '#FFFDF5'],
     },
     icon: 'lorc/crossed-swords',
     intensity: 1.05,

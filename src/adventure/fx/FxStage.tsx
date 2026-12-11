@@ -93,20 +93,34 @@ const labelPoint = (to: AnchorName, r: Rect, lane: number, lead: boolean, maxX =
     const x = maxX > 0 ? Math.min(maxX - 48, rawX) : rawX;
     return { x, y: r.y + r.h * 0.38 };
   }
-  // Non-lead foe labels fan out cleanly to the left BELOW `fx-lead-word` (r.y + 4) in two non-overlapping columns
+  // Non-lead foe labels stack cleanly in one vertical column to the left of the foe so longer
+  // positive labels (`BLAST 18 DMG`, `LASER 12 DMG`, `RICOCHET 9 DMG`) never collide horizontally.
   const n = Math.max(0, lane - 1);
-  return { x: r.x - 48 - (n % 2) * 108, y: r.y + 26 + (Math.floor(n / 2) % 3) * 26 };
+  return { x: Math.max(82, r.x - 86), y: r.y + 18 + (n % 4) * 24 };
 };
 
 /**
- * The Set's own callout is a number, sometimes with a word in front of it
- * ("RAINBOW −9", "MEGA SURGE −260"). The number lands on the foe, big; the
- * word rides on top of it as a tag, so a long callout never sprawls across
- * the stage.
+ * Split a lead damage callout (`"14 DMG"`, `"MEGA 60 DMG"`, `"RAINBOW 18 DMG"`,
+ * `"MEGA SURGE 260 DMG"`) into the big positive number (`"14"`), compact unit (`"DMG"`),
+ * and optional header badge (`"MEGA"`, `"RAINBOW"`). All parts ride inside one unified
+ * `Stamp` over the golden starburst so nothing overlaps and no minus sign ever appears.
  */
-const leadParts = (label: string): { word: string | null; number: string } => {
-  const m = /^(.+?)\s+(−\S+)$/.exec(label);
-  return m ? { word: m[1], number: m[2] } : { word: null, number: label };
+export const leadParts = (label: string): { word: string | null; number: string; unit: string | null } => {
+  const trimmed = label.trim();
+  const dmgMatch = /^(?:(.+?)\s+)?(\d[\d.,KMB]*)\s+DMG$/i.exec(trimmed);
+  if (dmgMatch) {
+    const prefix = dmgMatch[1]?.trim() ?? '';
+    return {
+      word: prefix || null,
+      number: dmgMatch[2],
+      unit: 'DMG',
+    };
+  }
+  const numTail = /^(.+?)\s+(\d[\d.,KMB]*)$/.exec(trimmed);
+  if (numTail) {
+    return { word: numTail[1], number: numTail[2], unit: null };
+  }
+  return { word: null, number: trimmed, unit: null };
 };
 
 const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponNameTags?: boolean; suppressKoBanner?: boolean; dopamineActive?: boolean }> = React.memo(({ beat, anchors, size, hideWeaponNameTags, suppressKoBanner, dopamineActive }) => {
@@ -121,8 +135,26 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
   if (beat.quiet) {
     const foe = anchors.rect('foe');
     const at = foe ? labelPoint('foe', foe, beat.lane, beat.lead, size.w) : { x: middle.x + 20, y: middle.y + beat.lane * 20 };
-    // (the Set's own number looks as it does with effects on: white with an ink edge, on the foe; it just does not fly)
-    return beat.label ? <Stamp at={at} text={beat.label} color={labelColor} tier={beat.tier} bigTier={bigTier} sticker={!beat.lead} lead={beat.lead && !!foe} sour={beat.sour} maxX={size.w} /> : null;
+    if (!beat.label) return null;
+    if (beat.lead && foe) {
+      const parts = leadParts(beat.label);
+      return (
+        <Stamp
+          at={at}
+          text={parts.number}
+          unit={parts.unit ?? undefined}
+          topWord={parts.word ?? undefined}
+          topWordColor={bigAccent.wordColor ?? labelColor}
+          color={labelColor}
+          tier={beat.tier}
+          bigTier={bigTier}
+          lead
+          sour={beat.sour}
+          maxX={size.w}
+        />
+      );
+    }
+    return <Stamp at={at} text={beat.label} color={labelColor} tier={beat.tier} bigTier={bigTier} sticker={!beat.lead} lead={false} sour={beat.sour} maxX={size.w} />;
   }
 
   const cards = rectsOf(beat.slots);
@@ -354,14 +386,25 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
           )}
           {places[0] && <Sparkles rect={places[0]} color="#FFDE00" delay={labelDelay + 80} />}
         </>
-      ) : label && beat.lead && end && targetRect ? (
-        <>
-          <Stamp at={labelAt} text={leadParts(label).number} color={labelColor} tier={beat.tier} bigTier={bigTier} delay={labelDelay} sour={beat.sour} lead maxX={size.w} />
-          {leadParts(label).word && (
-            <Stamp at={{ x: labelAt.x, y: targetRect.y + 4 }} text={leadParts(label).word!} color={bigAccent.wordColor ?? labelColor} tier={beat.tier} bigTier={bigTier} delay={labelDelay} sticker maxX={size.w} testID="fx-lead-word" />
-          )}
-        </>
-      ) : label ? (
+      ) : label && beat.lead && end && targetRect ? (() => {
+        const parts = leadParts(label);
+        return (
+          <Stamp
+            at={labelAt}
+            text={parts.number}
+            unit={parts.unit ?? undefined}
+            topWord={parts.word ?? undefined}
+            topWordColor={bigAccent.wordColor ?? labelColor}
+            color={labelColor}
+            tier={beat.tier}
+            bigTier={bigTier}
+            delay={labelDelay}
+            sour={beat.sour}
+            lead
+            maxX={size.w}
+          />
+        );
+      })() : label ? (
         <Stamp at={labelAt} text={label} color={labelColor} tier={beat.tier} bigTier={bigTier} delay={labelDelay} sticker={sticker} sour={beat.sour} fromLeft={besideFighter} maxX={size.w} />
       ) : null}
     </>

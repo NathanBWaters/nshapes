@@ -55,7 +55,7 @@ const WEB_PAPER_LEAD_SHADOW: TextStyle | undefined =
   Platform.OS === 'web'
     ? ({
         textShadow:
-          '2.5px 0 0 #FBF8F1, -2.5px 0 0 #FBF8F1, 0 2.5px 0 #FBF8F1, 0 -2.5px 0 #FBF8F1, 2px 2px 0 #FBF8F1, -2px -2px 0 #FBF8F1, 2px -2px 0 #FBF8F1, -2px 2px 0 #FBF8F1, 3px 5px 0 rgba(74, 24, 18, 0.72)',
+          '2.5px 0 0 #FBF8F1, -2.5px 0 0 #FBF8F1, 0 2.5px 0 #FBF8F1, 0 -2.5px 0 #FBF8F1, 2px 2px 0 #FBF8F1, -2px -2px 0 #FBF8F1, 2px -2px 0 #FBF8F1, -2px 2px 0 #FBF8F1, 3px 5px 0 rgba(22, 54, 34, 0.68)',
       } as unknown as TextStyle)
     : undefined;
 
@@ -333,7 +333,7 @@ export const STARBURST_DEFAULT_MS = 220;
 
 /**
  * Layered jagged cut-paper anime starburst: cast paper drop shadow → cream die-cut rim →
- * crimson/accent spikes → offset flame-orange spikes → sunny yellow core → cream highlight.
+ * sunlit amber-gold spikes → bright marigold spikes → sunny yellow core → cream highlight.
  * Contracts cleanly over 220 ms so the foe's hitstop expression reads right after impact.
  */
 export const Starburst: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; bigTier?: BigHitTier; testID?: string }> = ({
@@ -358,9 +358,10 @@ export const Starburst: React.FC<{ at: Point; delay?: number; size: number; colo
   });
   const c = size / 2;
   const spikes = bigTier >= 4 ? 13 : 11;
-  const tier1Crimson = bigTier >= 5 ? '#C98A1A' : bigTier === 4 ? '#8A48B8' : '#C93B36';
-  const tier2Orange = bigTier >= 5 ? '#E8AE28' : '#EE832B';
-  const tier3Yellow = '#FCE172';
+  // Sunlit positive gold-amber bursts on tiers 0-3 (never error red!), upgrading to royal violet & radiant gold on ULTRA/STARFALL.
+  const tier1Outer = bigTier >= 5 ? '#C98A1A' : bigTier === 4 ? '#7C3AED' : '#D97706';
+  const tier2Mid = bigTier >= 5 ? '#E8AE28' : bigTier === 4 ? '#A855F7' : '#F59E0B';
+  const tier3Yellow = '#FEF08A';
   const tierShadow = 'rgba(55, 32, 12, 0.32)';
   return (
     <Animated.View
@@ -372,12 +373,12 @@ export const Starburst: React.FC<{ at: Point; delay?: number; size: number; colo
         {/* Tier 1: Outer cream die-cut paper spike rim + bold offset sepia drop shadow + crisp warm-ink edge */}
         <Polygon points={starPoints(spikes, c - 2.5, c * 0.56, c + 3.0, c + 4.0)} fill="rgba(48, 28, 12, 0.36)" />
         <Polygon points={starPoints(spikes, c - 2.5, c * 0.56, c, c)} fill={WHITE} stroke="#4A2C16" strokeWidth={1.6} strokeLinejoin="round" />
-        {/* Tier 2: Deep crimson layered construction paper burst + cast shadow + crisp cut edge */}
+        {/* Tier 2: Sunlit amber-gold layered construction paper burst + cast shadow + crisp cut edge */}
         <Polygon points={starPoints(spikes, c * 0.88, c * 0.49, c + 2.0, c + 2.8)} fill={tierShadow} />
-        <Polygon points={starPoints(spikes, c * 0.88, c * 0.49, c, c)} fill={tier1Crimson} stroke="#4A2C16" strokeWidth={1.5} strokeLinejoin="round" />
-        {/* Tier 3: Burnt-orange offset construction paper burst + cast shadow + crisp cut edge */}
+        <Polygon points={starPoints(spikes, c * 0.88, c * 0.49, c, c)} fill={tier1Outer} stroke="#4A2C16" strokeWidth={1.5} strokeLinejoin="round" />
+        {/* Tier 3: Bright marigold offset construction paper burst + cast shadow + crisp cut edge */}
         <Polygon points={starPoints(9, c * 0.7, c * 0.35, c + 1.5, c + 2.1, 0.2)} fill={tierShadow} />
-        <Polygon points={starPoints(9, c * 0.7, c * 0.35, c, c, 0.2)} fill={tier2Orange} stroke="#4A2C16" strokeWidth={1.3} strokeLinejoin="round" />
+        <Polygon points={starPoints(9, c * 0.7, c * 0.35, c, c, 0.2)} fill={tier2Mid} stroke="#4A2C16" strokeWidth={1.3} strokeLinejoin="round" />
         {/* Tier 4: Sunny-yellow inner paper burst + cast shadow + cream core */}
         <Polygon points={starPoints(8, c * 0.48, c * 0.23, c + 1.0, c + 1.5, -0.14)} fill={tierShadow} />
         <Polygon points={starPoints(8, c * 0.48, c * 0.23, c, c, -0.14)} fill={tier3Yellow} stroke="#4A2C16" strokeWidth={1.1} strokeLinejoin="round" />
@@ -435,12 +436,12 @@ const SMOKE_CLOUDS = [
 ] as const;
 
 const EXPLOSION_EMBERS = [
-  { deg: -148, dist: 0.68, sizeShare: 0.21, fill: PAPER.crimson, delay: 0, spin: -90 },
-  { deg: -96, dist: 0.74, sizeShare: 0.18, fill: '#E86B24', delay: 16, spin: 75 },
+  { deg: -148, dist: 0.68, sizeShare: 0.21, fill: '#D97706', delay: 0, spin: -90 },
+  { deg: -96, dist: 0.74, sizeShare: 0.18, fill: '#EA580C', delay: 16, spin: 75 },
   { deg: -36, dist: 0.70, sizeShare: 0.20, fill: '#F2C744', delay: 8, spin: 105 },
   { deg: 28, dist: 0.62, sizeShare: 0.17, fill: PAPER.teal, delay: 24, spin: -80 },
-  { deg: 112, dist: 0.60, sizeShare: 0.19, fill: '#E86B24', delay: 12, spin: 95 },
-  { deg: 168, dist: 0.66, sizeShare: 0.17, fill: PAPER.crimson, delay: 28, spin: -110 },
+  { deg: 112, dist: 0.60, sizeShare: 0.19, fill: '#F59E0B', delay: 12, spin: 95 },
+  { deg: 168, dist: 0.66, sizeShare: 0.17, fill: '#148A52', delay: 28, spin: -110 },
 ] as const;
 
 const ExplosionFlashStage: React.FC<{ at: Point; size: number; delay: number }> = ({ at, size, delay }) => {
@@ -1055,7 +1056,25 @@ const STAMP_LAND = { lead: 1.6, other: 1.3 } as const;
  * the way out. `sticker` gives it a white tag so it reads over the cards.
  * A sour one shakes its head instead of slamming.
  */
-export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: HitTier; bigTier?: BigHitTier; delay?: number; sticker?: boolean; sour?: boolean; fromLeft?: boolean; lead?: boolean; maxX: number; testID?: string }> = ({ at, text, color, tier = 0, bigTier, delay = 0, sticker, sour, fromLeft, lead, maxX, testID }) => {
+export const Stamp: React.FC<{
+  at: Point;
+  text: string;
+  /** Compact positive unit tucked cleanly beneath a lead damage number (e.g. `"DMG"`). */
+  unit?: string;
+  /** Optional short callout pill riding cleanly above a lead damage number (e.g. `"MEGA"`, `"RAINBOW"`). */
+  topWord?: string;
+  topWordColor?: string;
+  color: string;
+  tier?: HitTier;
+  bigTier?: BigHitTier;
+  delay?: number;
+  sticker?: boolean;
+  sour?: boolean;
+  fromLeft?: boolean;
+  lead?: boolean;
+  maxX: number;
+  testID?: string;
+}> = ({ at, text, unit, topWord, topWordColor, color, tier = 0, bigTier, delay = 0, sticker, sour, fromLeft, lead, maxX, testID }) => {
   const effBigTier: BigHitTier = bigTier ?? tier;
   const hold = lead ? Math.max(1020, 860 + tier * 200) : 520 + tier * 200;
   // (leaving is not the news: out in two thirds of a small part's change, about as quick as it slammed in)
@@ -1101,23 +1120,30 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
   const letterSpacing = tier >= 2 ? 1 : 0;
   const chrome = sticker ? 22 : 0;
   const maxUnscaledWidth = Math.max(40, Math.floor((maxX - 12) / peakScale));
-  // A bare number ("−3") is as big as its tier says. A long word ("MEGA RAINBOW −254") is drawn smaller:
+  // A bare positive number ("14!") is as big as its tier says. A long word ("MEGA RAINBOW 254 DMG") is drawn smaller:
   // it must stay on the screen even at peak slam scale, and the Set's own callout should not cover more than two thirds.
   const room = lead ? Math.min(maxX * 0.66, maxUnscaledWidth) : maxUnscaledWidth;
   const textRoom = Math.max(24, room - chrome - text.length * letterSpacing);
   const size = Math.max(sticker ? 11 : 14, Math.min(wanted, Math.floor(textRoom / Math.max(1, text.length * em))));
   // keep the whole word (and its lead comic starburst!) 100% inside [4, maxX - 4] with zero right-edge spike clipping
-  const width = Math.min(maxUnscaledWidth, Math.ceil(text.length * size * em + text.length * letterSpacing + chrome));
+  const topWordMinW = topWord ? Math.ceil(topWord.length * 8.5 + 18) : 0;
+  const width = Math.min(
+    maxUnscaledWidth,
+    Math.max(topWordMinW, Math.ceil(text.length * size * em + text.length * letterSpacing + chrome))
+  );
   const showLeadBurst = !sticker && Boolean(lead) && !sour;
-  const burstW = Math.max(76, Math.round(width * 1.46));
-  const burstH = Math.max(58, Math.round(size * 1.82));
+  const unitSize = unit ? Math.max(10, Math.round(size * 0.34)) : 0;
+  const stackH = Math.round(size * 1.12) + (unit ? Math.round(unitSize * 0.95) : 0);
+  const burstW = Math.max(80, Math.round(Math.max(width, size * 1.65) * 1.44));
+  const burstH = Math.max(66, Math.round(stackH * 1.56));
   const leadBurstHalfPad = showLeadBurst ? Math.ceil((burstW - width) / 2) + 4 : 6;
   const overhang = sour ? 6 : lead ? leadBurstHalfPad : Math.ceil(((big - 1) * width) / 2) + 4;
   const minLeft = Math.max(4, Math.min(overhang, Math.floor((maxX - width) / 2)));
   const maxLeft = Math.max(minLeft, maxX - width - overhang);
   // `fromLeft`: the word starts at the point instead of being centred on it (a long word next to a small target)
   const left = Math.max(minLeft, Math.min(maxLeft, fromLeft ? at.x : at.x - width / 2));
-  const leadColor = effBigTier >= 5 ? '#FFF3B0' : effBigTier === 4 ? '#F6C844' : PAPER.crimson;
+  // Celebratory emerald green for player-dealt enemy damage (never error red!), upgrading to royal gold on ULTRA/STARFALL.
+  const leadColor = effBigTier >= 5 ? '#FFF3B0' : effBigTier === 4 ? '#F6C844' : '#148A52';
   const style = useAnimatedStyle(() => {
     const t = p.value;
     const l = land.value;
@@ -1134,17 +1160,20 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
   const bcx = burstW / 2;
   const bcy = burstH / 2;
   const br = Math.min(bcx, bcy) - 2;
+  const topOffset = topWord ? 18 : 0;
+  const a11yLabel = [topWord, text, unit].filter(Boolean).join(' ');
   return (
     <Animated.View
       pointerEvents="none"
+      accessibilityLabel={a11yLabel}
       style={[
         st.abs,
-        { left, top: at.y - size * 0.7, width, alignItems: 'center', justifyContent: 'center', zIndex: lead ? 50 : 30 },
+        { left, top: Math.max(2, at.y - size * 0.72 - topOffset * 0.5), width, alignItems: 'center', justifyContent: 'center', zIndex: lead ? 50 : 30 },
         style,
       ]}
       testID={testID ?? `floater-tier-${tier}`}
     >
-      {/* Comic jagged red/orange/gold layered cut-paper starburst behind lead damage stamps (t1_out_04.jpg) */}
+      {/* Comic jagged amber/gold layered cut-paper starburst behind positive lead damage stamps */}
       {showLeadBurst && (
         <View
           pointerEvents="none"
@@ -1154,7 +1183,7 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
               width: burstW,
               height: burstH,
               left: (width - burstW) / 2,
-              top: (size * 1.15 - burstH) / 2,
+              top: topOffset + (stackH - burstH) / 2,
             },
           ]}
         >
@@ -1162,11 +1191,18 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
             <Polygon points={starPoints(11, br, br * 0.56, bcx + 3.0, bcy + 4.0)} fill="rgba(48, 28, 12, 0.36)" />
             <Polygon points={starPoints(11, br, br * 0.56, bcx, bcy)} fill="#FFF8E4" stroke="#4A2C16" strokeWidth={1.6} strokeLinejoin="round" />
             <Polygon points={starPoints(11, br * 0.88, br * 0.48, bcx + 2.0, bcy + 2.8)} fill="rgba(48, 28, 12, 0.34)" />
-            <Polygon points={starPoints(11, br * 0.88, br * 0.48, bcx, bcy)} fill={effBigTier >= 5 ? '#C98A1A' : '#C93B36'} stroke="#4A2C16" strokeWidth={1.5} strokeLinejoin="round" />
+            <Polygon points={starPoints(11, br * 0.88, br * 0.48, bcx, bcy)} fill={effBigTier >= 5 ? '#C98A1A' : effBigTier === 4 ? '#7C3AED' : '#D97706'} stroke="#4A2C16" strokeWidth={1.5} strokeLinejoin="round" />
             <Polygon points={starPoints(9, br * 0.68, br * 0.36, bcx + 1.4, bcy + 2.0, 0.22)} fill="rgba(48, 28, 12, 0.3)" />
-            <Polygon points={starPoints(9, br * 0.68, br * 0.36, bcx, bcy, 0.22)} fill="#EE832B" stroke="#4A2C16" strokeWidth={1.3} strokeLinejoin="round" />
-            <Polygon points={starPoints(8, br * 0.48, br * 0.25, bcx, bcy, -0.15)} fill="#FCE172" stroke="#4A2C16" strokeWidth={1.1} strokeLinejoin="round" />
+            <Polygon points={starPoints(9, br * 0.68, br * 0.36, bcx, bcy, 0.22)} fill={effBigTier >= 5 ? '#E8AE28' : effBigTier === 4 ? '#A855F7' : '#F59E0B'} stroke="#4A2C16" strokeWidth={1.3} strokeLinejoin="round" />
+            <Polygon points={starPoints(8, br * 0.48, br * 0.25, bcx, bcy, -0.15)} fill="#FEF08A" stroke="#4A2C16" strokeWidth={1.1} strokeLinejoin="round" />
           </Svg>
+        </View>
+      )}
+      {topWord && (
+        <View style={[st.sticker, st.leadTopWordPill]} testID="fx-lead-word">
+          <Text numberOfLines={1} style={[st.leadTopWordText, { color: topWordColor ?? leadColor }]}>
+            {topWord}
+          </Text>
         </View>
       )}
       <View style={[st.stampTextLayer, sticker && st.sticker]}>
@@ -1175,7 +1211,7 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
           // Bold comic cut-paper damage stamps with thick warm-white die-cut outline & sepia cast shadow
           style={[
             st.stamp,
-            { color: lead ? leadColor : color, fontSize: size, lineHeight: size * 1.15 },
+            { color: lead ? leadColor : color, fontSize: size, lineHeight: size * 1.06 },
             !sticker && (lead ? (effBigTier >= 4 ? st.stampSupernova : st.stampLead) : st.stampGlow),
             !sticker && (lead ? WEB_PAPER_LEAD_SHADOW : WEB_PAPER_STAMP_SHADOW),
             tier >= 2 && st.stampHeavy,
@@ -1183,6 +1219,20 @@ export const Stamp: React.FC<{ at: Point; text: string; color: string; tier?: Hi
         >
           {text}
         </Text>
+        {unit && !sticker && (
+          <Text
+            numberOfLines={1}
+            style={[
+              st.stamp,
+              st.leadUnitText,
+              { color: lead ? leadColor : color, fontSize: unitSize, lineHeight: unitSize * 1.1 },
+              lead ? (effBigTier >= 4 ? st.stampSupernova : st.stampLead) : st.stampGlow,
+              WEB_PAPER_STAMP_SHADOW,
+            ]}
+          >
+            {unit}
+          </Text>
+        )}
       </View>
     </Animated.View>
   );
@@ -1882,8 +1932,11 @@ const st = StyleSheet.create({
   },
   core: { position: 'absolute', left: '18%', top: '16%', backgroundColor: WHITE, opacity: 0.92 },
   stampBurstWrap: { position: 'absolute', zIndex: 0 },
-  stampTextLayer: { position: 'relative', zIndex: 1 },
+  stampTextLayer: { position: 'relative', zIndex: 1, alignItems: 'center' },
   stamp: { fontFamily: DISPLAY_FONT, fontWeight: '900', textAlign: 'center' },
+  leadUnitText: { letterSpacing: 1.4, marginTop: -5 },
+  leadTopWordPill: { position: 'relative', zIndex: 2, marginBottom: -3, paddingHorizontal: 6, paddingVertical: 1 },
+  leadTopWordText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.6, textAlign: 'center' },
   stampGlow: { textShadowColor: WHITE, textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   stampLead: { textShadowColor: WHITE, textShadowRadius: 5, textShadowOffset: { width: 1.5, height: 2.5 } },
   stampSupernova: { textShadowColor: '#2A1810', textShadowRadius: 5, textShadowOffset: { width: 1.5, height: 2.5 } },

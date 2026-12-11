@@ -2235,8 +2235,8 @@ const st = StyleSheet.create({
     backgroundColor: '#C57B2E',
   },
   barBlazing: {
-    borderColor: PAPER.crimsonDark,
-    backgroundColor: '#7B2B1E',
+    borderColor: '#15803D',
+    backgroundColor: '#14533C',
   },
   barNuclear: {
     borderColor: '#1F6C9C',
@@ -2343,19 +2343,19 @@ const st = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#B5452A',
+    backgroundColor: '#6D28D9',
     borderRadius: 5,
     borderWidth: 1.25,
     borderBottomWidth: 2,
-    borderColor: '#7D2C1A',
+    borderColor: '#4C1D95',
     paddingHorizontal: 5.5,
     paddingVertical: 1,
     minWidth: 44,
     justifyContent: 'center',
   },
   multPillHot: {
-    backgroundColor: PAPER.crimson,
-    borderColor: PAPER.crimsonDark,
+    backgroundColor: '#7C3AED',
+    borderColor: '#4C1D95',
   },
   bonusPill: {
     backgroundColor: PAPER.terracotta,
@@ -2466,7 +2466,7 @@ const st = StyleSheet.create({
     backgroundColor: '#F3B42D',
   },
   totalBlazing: {
-    backgroundColor: PAPER.crimson,
+    backgroundColor: '#15803D',
     borderColor: PAPER.goldLight,
   },
   totalNuclear: {

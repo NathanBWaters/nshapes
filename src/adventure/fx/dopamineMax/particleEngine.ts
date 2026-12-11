@@ -247,7 +247,7 @@ const drawBraidedPaperFuse = (
     ctx.stroke();
   }
 
-  // Crisp warm gold/crimson ignition spark starburst directly on the firing Bomb weapon tile (`t1_out_04.jpg`)
+  // Crisp warm gold/amber ignition spark starburst directly on the firing Bomb weapon tile
   const origin = pts[0];
   const originSparkR = Math.max(8, 13.5 * fade);
   drawLayeredPaperStarburst(
@@ -257,8 +257,8 @@ const drawBraidedPaperFuse = (
     originSparkR,
     8,
     fade * 3.1,
-    '#C93B36',
-    primaryColor || '#EE832B',
+    '#D97706',
+    primaryColor || '#F59E0B',
     '#FCE172',
     inkColor
   );
@@ -273,8 +273,8 @@ const drawBraidedPaperFuse = (
     sparkR,
     8,
     fade * 2.2,
-    '#C93B36',
-    primaryColor || '#EE832B',
+    '#D97706',
+    primaryColor || '#F59E0B',
     '#FCE172',
     inkColor
   );
@@ -2627,8 +2627,8 @@ export class DopamineParticleEngine {
             clamped.r,
             11,
             rot,
-            '#C93B36',
-            '#EE832B',
+            '#D97706',
+            '#F59E0B',
             '#FCE172',
             sig.inkColor
           );
@@ -2989,8 +2989,8 @@ export class DopamineParticleEngine {
             burstR,
             11,
             t * 0.45 + i * 0.4,
-            '#C93B36',
-            '#EE832B',
+            '#D97706',
+            '#F59E0B',
             '#FCE172',
             sig.inkColor
           );
@@ -3063,7 +3063,7 @@ export class DopamineParticleEngine {
             ctx.lineTo(x3, y3);
             ctx.closePath();
             ctx.fillStyle =
-              k % 3 === 0 ? DEFAULT_CORE : k % 3 === 1 ? '#FCE172' : '#C93B36';
+              k % 3 === 0 ? DEFAULT_CORE : k % 3 === 1 ? '#FCE172' : '#148A52';
             ctx.fill();
           }
         }
@@ -3954,8 +3954,8 @@ export class DopamineParticleEngine {
         const warmFill =
           upper === '#1E1410' || upper === '#161412' || upper === '#26211E' || upper === '#1F0F08' || upper === '#171C21'
             ? p.variant % 2 === 0
-              ? '#C93B36'
-              : '#EE832B'
+              ? '#D97706'
+              : '#F59E0B'
             : p.color;
         ctx.rotate(p.rotation);
         // Soft warm sepia cast cut-paper shadow
