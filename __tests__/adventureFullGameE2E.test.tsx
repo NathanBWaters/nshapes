@@ -502,9 +502,18 @@ function stepThroughReveals(screen: Screen, opts: { stayOnResults?: boolean } = 
   return texts;
 }
 
+/** Tap a map node: if unselected, first tap focuses the camera/fighter and second tap opens preview. */
+function openNodePreview(screen: Screen, levelId: string) {
+  const node = screen.getByTestId(`map-node-${levelId}`);
+  fireEvent.press(node);
+  if (!screen.queryByTestId('preview-play') && !screen.queryByTestId('preview-close')) {
+    fireEvent.press(screen.getByTestId(`map-node-${levelId}`));
+  }
+}
+
 /** Open a level from the map, sit through its lessons and play it (retrying a loss). Ends on results. */
 function playLevelFromMap(screen: Screen, level: LevelDef, opts: { stayOnResults?: boolean } = {}) {
-  fireEvent.press(screen.getByTestId(`map-node-${level.id}`));
+  openNodePreview(screen, level.id);
   return playOpenPreview(screen, level, opts);
 }
 
@@ -785,7 +794,7 @@ describe('Adventure Mode full-game E2E', () => {
     const dummy = PRACTICE_LEVELS[0];
     expect(isPathHidden(dummy, save)).toBe(false);
     const coinsBefore = save.coins;
-    fireEvent.press(screen.getByTestId(`map-node-${dummy.id}`));
+    openNodePreview(screen, dummy.id);
     expect(screen.getByTestId('preview-practice')).toBeTruthy();
     const dummyAttrs = resolvePracticeLevel(dummy, save).rules.attributes;
     fireEvent.press(screen.getByTestId('preview-play'));

@@ -24,7 +24,17 @@ export const mapPath = (save, extra = '') => `/dev/adventure?save=${save}&intro=
 /** From the map into the level preview (the next level, or a named one) */
 export const openPreview = async (h, level) => {
   await h.until('map-play-next');
-  await h.go(level ? `map-node-${level}` : 'map-play-next');
+  if (level) {
+    const nodeId = `map-node-${level}`;
+    await h.go(nodeId);
+    await h.advance(120);
+    // Unselected map nodes focus the camera + hop the fighter on first tap; second tap opens the preview.
+    if (!(await h.present('preview-play'))) {
+      await h.go(nodeId);
+    }
+  } else {
+    await h.go('map-play-next');
+  }
   await h.until('preview-play');
 };
 

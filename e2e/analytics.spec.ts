@@ -52,7 +52,8 @@ test.describe('NShapes PostHog game analytics E2E', () => {
       .poll(() => sentEvents.filter(e => e.event === 'app_opened').length, { timeout: 15_000 })
       .toBeGreaterThanOrEqual(1);
 
-    // Start fast battle 1-1 via map -> preview -> play
+    // Start fast battle 1-1 via map (tap once to focus on maxed save, second tap opens preview) -> play
+    await page.getByTestId('map-node-1-1').click();
     await page.getByTestId('map-node-1-1').click();
     await page.getByTestId('preview-play').click();
 
@@ -126,6 +127,7 @@ test.describe('NShapes PostHog game analytics E2E', () => {
     });
 
     await page.goto('/dev/adventure?save=maxed&autoplay=true');
+    await page.getByTestId('map-node-1-1').click();
     await page.getByTestId('map-node-1-1').click();
     await page.getByTestId('preview-play').click();
     await expect(page.getByTestId('results-fun-up')).toBeVisible({ timeout: 45_000 });

@@ -479,6 +479,7 @@ describe('the screens around it', () => {
     };
     const view = render(wrap(<AdventureMode initialSave={save} onExit={noop} />));
     fireEvent.press(view.getByTestId(`map-node-${DUMMY.id}`));
+    fireEvent.press(view.getByTestId(`map-node-${DUMMY.id}`));
     fireEvent.press(view.getByTestId('preview-play'));
     act(() => { jest.advanceTimersByTime(500); });
 

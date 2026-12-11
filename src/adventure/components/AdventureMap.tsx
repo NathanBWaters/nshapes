@@ -33,7 +33,20 @@ import Animated, {
   withTiming,
   cancelAnimation,
 } from 'react-native-reanimated';
-import { BTN_PRESS, EASE, MS, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
+import {
+  ARC,
+  BTN_PRESS,
+  EASE,
+  MS,
+  OVERLAP,
+  SCALE,
+  SPRING,
+  STAGGER,
+  STAYS,
+  reducedMs,
+  sampleJumpArcY,
+  travelMs,
+} from '@/utils/motion';
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedInkLine } from '@/components/InkStrokeDraw';
@@ -45,6 +58,7 @@ import {
   CraftIcon,
   type CraftIconName,
   NB3_ASSETS,
+  NB3_METRICS,
   NB3_SLICES,
   NineSlicePlate,
   PaperTextureLayer,
@@ -86,6 +100,7 @@ import {
 } from '../progress';
 import { companionMapGreeting } from '../coach';
 import { BiomeScenery } from './BiomeScenery';
+import { MapTiltShiftLens } from './MapTiltShiftLens';
 import CompanionBubble from './CompanionBubble';
 import { GoldenKeyArt } from './RescueArt';
 import { Bob, INK } from './ui';
@@ -97,15 +112,29 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const ELITE = '#72263A';
 /** Practice paths: warm straw-amber, not blood */
 const PRACTICE = '#9A6E24';
-const ROW = 115;
+/** Zoomed-in vertical pacing so ~3 stages frame cleanly with the selected hero stage centered */
+const ROW = 176;
 /** Vertical step between branches that chain off one another */
-const BRANCH_STEP = 96;
-const BANNER = 136;
-const BOTTOM_PAD = 60;
-const PEAK_PAD = 124;
+const BRANCH_STEP = 136;
+const BANNER = 148;
+/** Generous lower & upper diorama cushions so even Stage 1-1 and 5-5 center inside the sharp tilt-shift band */
+const BOTTOM_PAD = 188;
+const PEAK_PAD = 310;
 /** Horizontal offset anchoring a Golden Rescue Key onto its battle node's flank (<= 48px invariant) */
 const NODE_KEY_OFFSET_X = 47;
 const NODE_KEY_OFFSET_Y = -4;
+
+/** Compute visual hero pedestal width for the currently selected stage (fits cleanly down to 320px phones). */
+const heroPedestalWidth = (mapWidth: number, isBoss: boolean): number =>
+  Math.min(isBoss ? 186 : 176, Math.round(mapWidth * (isBoss ? 0.48 : 0.455)));
+
+/** Clamp an expanded hero stage center inward so pedestals near edges never clip off screen. */
+const heroStageDisplayX = (rawX: number, mapWidth: number, pedW: number): number => {
+  const halfExtent = Math.round(pedW * 0.56) + 12;
+  const minX = Math.min(mapWidth / 2, halfExtent);
+  const maxX = Math.max(mapWidth / 2, mapWidth - halfExtent);
+  return Math.round(Math.max(minX, Math.min(maxX, rawX)));
+};
 
 function isSvgEl(comp: unknown): boolean {
   return (
@@ -278,9 +307,8 @@ const branchChain = (level: LevelDef, isOpen: (l: LevelDef) => boolean): LevelDe
  * - Only open side paths take up room: a hidden one leaves no gap to give it away.
  */
 /** Measured open-valley S-curve x-fractions for World 1 Stages 1–5 (`11-adventure-map`)
- * so every pedestal lands in clear rolling meadow well away from the left wooden signpost
- * & hero daisy bush and right wildflower clusters. */
-const MEADOW_OPENING_X_FRAC = [0.49, 0.71, 0.75, 0.56, 0.33] as const;
+ * giving an airy zig-zag cadence where each focused hero stage sits cleanly in view. */
+const MEADOW_OPENING_X_FRAC = [0.48, 0.72, 0.75, 0.5, 0.27] as const;
 
 export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean) => {
   const rawNodes: { level: LevelDef; x: number; climb: number }[] = [];
@@ -288,7 +316,8 @@ export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean
   const rawBands: { biomeIndex: number; startClimb: number }[] = [];
   let climb = BOTTOM_PAD;
   let lastBiome = '';
-  const amp = Math.min(82, width * 0.21);
+  const amp = Math.min(92, width * 0.24);
+  const edgePad = Math.max(66, Math.round(width * 0.21));
   MAIN_LEVELS.forEach((level, i) => {
     if (level.biome !== lastBiome) {
       const bi = BIOMES.findIndex(b => b.id === level.biome);
@@ -296,17 +325,18 @@ export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean
       climb += BANNER;
       lastBiome = level.biome;
     }
-    const x =
+    const rawX =
       level.biome === 'meadow' && i < MEADOW_OPENING_X_FRAC.length
-        ? Math.max(58, Math.min(width - 58, Math.round(width * MEADOW_OPENING_X_FRAC[i])))
+        ? Math.round(width * MEADOW_OPENING_X_FRAC[i])
         : width / 2 + Math.sin(i * 1.28 - 0.62) * amp;
+    const x = Math.max(edgePad, Math.min(width - edgePad, rawX));
     const cyClimb = climb + ROW / 2;
     rawNodes.push({ level, x, climb: cyClimb });
     let longest = 1;
     branchesOf(level.id).filter(isOpen).forEach((b, k) => {
       const roomy = x < width / 2 ? 1 : -1;
       const side = k % 2 === 0 ? roomy : -roomy;
-      const bx = Math.max(60, Math.min(width - 60, x + side * Math.min(148, width * 0.38)));
+      const bx = Math.max(64, Math.min(width - 64, x + side * Math.min(156, width * 0.4)));
       const chain = branchChain(b, isOpen);
       longest = Math.max(longest, chain.length);
       chain.forEach((c, depth) => {
@@ -416,17 +446,6 @@ const AdventureMap: React.FC<Props> = ({
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const isLive = active && appActive && !reducedMotion;
-  const onSelectLevelRef = useRef(onSelectLevel);
-  onSelectLevelRef.current = onSelectLevel;
-  const handleSelectNode = useCallback((level: LevelDef) => {
-    onSelectLevelRef.current(level);
-  }, []);
-  const onOpenMapKeyRef = useRef(onOpenMapKey);
-  onOpenMapKeyRef.current = onOpenMapKey;
-  const handleOpenMapKey = useCallback((keyId: string) => {
-    band.cue('keyFound');
-    onOpenMapKeyRef.current?.(keyId);
-  }, []);
   const width = Math.min(Math.max(240, winW - insets.left - insets.right), 560);
   const openKey = openPaths(save).map(l => l.id).join(',');
   const { nodes, branches, mapKeys, banners, height } = useMemo(() => {
@@ -434,6 +453,139 @@ const AdventureMap: React.FC<Props> = ({
     return computeMapLayout(width, l => open.has(l.id));
   }, [width, openKey]);
   const frontier = getFrontierLevel(save);
+  const allMapNodes = useMemo(() => [...nodes, ...branches], [nodes, branches]);
+  const nodeById = useMemo(
+    () => new Map(allMapNodes.map(n => [n.level.id, n])),
+    [allMapNodes]
+  );
+
+  // Interactive diorama focus state:
+  // - `selectedLevelId`: the unlocked stage your fighter currently stands on (enlarged golden stage + enlarged enemy + bottom Play CTA)
+  // - `cameraFocusId`: the stage the diorama camera centers in the crisp tilt-shift focal band (can also inspect locked foes)
+  const initialFocusId = highlightLevelId ?? frontier.id;
+  const [selectedLevelId, setSelectedLevelId] = useState<string>(() => {
+    const candidate = nodeById.get(initialFocusId)?.level;
+    return candidate && getLockReason(save, candidate) === null ? candidate.id : frontier.id;
+  });
+  const [cameraFocusId, setCameraFocusId] = useState<string>(initialFocusId);
+  const [selectionEpoch, setSelectionEpoch] = useState(0);
+  const [fighterTravel, setFighterTravel] = useState<{
+    key: number;
+    from: Point;
+    to: Point;
+    toLevelId: string;
+    durationMs: number;
+  } | null>(null);
+
+  // Re-sync focus whenever external highlight or frontier advances (e.g. returning from a won battle)
+  const externalSyncKey = `${highlightLevelId ?? ''}:${frontier.id}`;
+  const lastExternalSyncKeyRef = useRef(externalSyncKey);
+  useEffect(() => {
+    if (lastExternalSyncKeyRef.current === externalSyncKey) return;
+    lastExternalSyncKeyRef.current = externalSyncKey;
+    const nextId = highlightLevelId ?? frontier.id;
+    const candidate = nodeById.get(nextId)?.level;
+    const unlockedId = candidate && getLockReason(save, candidate) === null ? candidate.id : frontier.id;
+    setSelectedLevelId(unlockedId);
+    setCameraFocusId(nextId);
+    setFighterTravel(null);
+  }, [externalSyncKey, highlightLevelId, frontier.id, nodeById, save]);
+
+  // Once a post-victory Golden Rescue Key walk finishes (`walkingKeyId` clears to null),
+  // smoothly advance the hero stage & camera focus up to the newly unlocked frontier battle!
+  const prevWalkingKeyIdRef = useRef<string | null | undefined>(walkingKeyId);
+  useEffect(() => {
+    const wasWalking = Boolean(prevWalkingKeyIdRef.current);
+    prevWalkingKeyIdRef.current = walkingKeyId;
+    if (wasWalking && !walkingKeyId) {
+      setSelectedLevelId(frontier.id);
+      setCameraFocusId(frontier.id);
+      setFighterTravel(null);
+    }
+  }, [walkingKeyId, frontier.id]);
+
+  // Resolve active unlocked battle level (always valid even if save changed)
+  const activePlayLevel = useMemo(() => {
+    const candidate = nodeById.get(selectedLevelId)?.level;
+    if (candidate && getLockReason(save, candidate) === null) return candidate;
+    return frontier;
+  }, [nodeById, selectedLevelId, save, frontier]);
+
+  const fighterDeckPoint = useCallback(
+    (levelId: string): Point | null => {
+      const np = nodeById.get(levelId);
+      if (!np) return null;
+      const pedW = heroPedestalWidth(width, !!np.level.isBoss);
+      const displayX = heroStageDisplayX(np.x, width, pedW);
+      return { x: displayX - Math.round(pedW * 0.2), y: np.y - 6 };
+    },
+    [nodeById, width]
+  );
+
+  const onSelectLevelRef = useRef(onSelectLevel);
+  onSelectLevelRef.current = onSelectLevel;
+  const cameraFocusIdRef = useRef(cameraFocusId);
+  cameraFocusIdRef.current = cameraFocusId;
+  const activePlayLevelIdRef = useRef(activePlayLevel.id);
+  activePlayLevelIdRef.current = activePlayLevel.id;
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
+
+  const handleSelectNode = useCallback(
+    (level: LevelDef) => {
+      const locked = getLockReason(saveRef.current, level) !== null;
+      if (locked) {
+        if (cameraFocusIdRef.current === level.id) {
+          onSelectLevelRef.current(level);
+          return;
+        }
+        sfx('click');
+        setCameraFocusId(level.id);
+        return;
+      }
+
+      // Already focused & fighter is already standing on this stage -> open pre-battle preview!
+      if (cameraFocusIdRef.current === level.id && activePlayLevelIdRef.current === level.id) {
+        onSelectLevelRef.current(level);
+        return;
+      }
+
+      // Focus camera on tapped character, hop fighter onto the stage, and enlarge stage & opponent!
+      sfx('click');
+      const prevId = activePlayLevelIdRef.current;
+      const fromPt = fighterDeckPoint(prevId);
+      const toPt = fighterDeckPoint(level.id);
+      setCameraFocusId(level.id);
+      setSelectedLevelId(level.id);
+      setSelectionEpoch(e => {
+        const nextEpoch = e + 1;
+        if (!reducedMotionRef.current && prevId !== level.id && fromPt && toPt) {
+          const dist = Math.hypot(toPt.x - fromPt.x, toPt.y - fromPt.y);
+          const durationMs = Math.min(360, Math.max(MS.quick, travelMs(MS.move, dist)));
+          setFighterTravel({
+            key: nextEpoch,
+            from: fromPt,
+            to: toPt,
+            toLevelId: level.id,
+            durationMs,
+          });
+        } else {
+          setFighterTravel(null);
+        }
+        return nextEpoch;
+      });
+    },
+    [fighterDeckPoint]
+  );
+
+  const onOpenMapKeyRef = useRef(onOpenMapKey);
+  onOpenMapKeyRef.current = onOpenMapKey;
+  const handleOpenMapKey = useCallback((keyId: string) => {
+    band.cue('keyFound');
+    onOpenMapKeyRef.current?.(keyId);
+  }, []);
   const scrollRef = useRef<ScrollView>(null);
   const stars = totalStars(save);
   const fighter = getFighter(save.selectedFighter);
@@ -476,51 +628,111 @@ const AdventureMap: React.FC<Props> = ({
     return () => timers.forEach(clearTimeout);
   }, [arrivals, reducedMotion]);
 
-  // Measure real ScrollView viewport height so Stages 1–5 frame cleanly with Stage 1 well above the dock.
+  // Measure real ScrollView viewport height so the focused stage always centers inside the crisp tilt-shift focal band.
   const [canvasH, setCanvasH] = useState(0);
-  const focusId = [...arrivals.keys()][0] ?? highlightLevelId ?? frontier.id;
+  const focusId = [...arrivals.keys()][0] ?? cameraFocusId;
   const targetY = useMemo(
-    () => walkingKey?.y ?? [...nodes, ...branches].find(n => n.level.id === focusId)?.y,
-    [walkingKey, nodes, branches, focusId]
+    () => walkingKey?.y ?? nodeById.get(focusId)?.y,
+    [walkingKey, nodeById, focusId]
   );
   const scrollYFor = useCallback(
     (y: number) => {
       const viewportH = canvasH > 0 ? canvasH : Math.max(240, winH - 140);
-      const desired = y - viewportH * 0.395;
+      // Place focused stage dead-center in the tilt-shift focal sweet spot (slightly lower when the top coach note is shown)
+      const focalRatio = showGuideBanner ? 0.54 : 0.50;
+      const desired = y - viewportH * focalRatio;
       return Math.max(0, Math.min(Math.max(0, height - viewportH), desired));
     },
-    [canvasH, winH, height]
+    [canvasH, winH, height, showGuideBanner]
   );
   const focusTargetKey = `${focusId}:${walkingKey?.keyDef.id ?? ''}`;
   const didInitialScrollRef = useRef(false);
   const didLayoutScrollRef = useRef(false);
   const lastFocusKeyRef = useRef(focusTargetKey);
 
-  // Exact viewport Y windowing (±420px overscan): mount heavy BiomeScenery SVGs,
+  // Exact viewport Y windowing (±560px overscan for zoomed-in ROW=176): mount heavy BiomeScenery SVGs,
   // EnemyAvatar/PressableNodeWrap, and MapKeyNode FighterAvatars ONLY near the visible viewport
   // while keeping exact scroll height and every node/key testID intact for direct E2E taps!
   const initialScrollY = targetY !== undefined ? scrollYFor(targetY) : Math.max(0, height - Math.max(240, winH - 220));
   const [scrollBandAnchorY, setScrollBandAnchorY] = useState<number>(() => Math.round(initialScrollY / 160) * 160);
+  const currentScrollYRef = useRef(initialScrollY);
+  const cameraPanRafRef = useRef<number | null>(null);
   const lastScrollUpdateMsRef = useRef(0);
+
+  const cancelCameraPan = useCallback(() => {
+    if (cameraPanRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(cameraPanRafRef.current);
+      cameraPanRafRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => cancelCameraPan(), [cancelCameraPan]);
 
   const syncScrollWindow = useCallback((y: number) => {
     const bucket = Math.round(Math.max(0, y) / 160) * 160;
     setScrollBandAnchorY(prev => (prev === bucket ? prev : bucket));
   }, []);
 
+  /**
+   * Smooth cinema-lens camera glide to `nextY`:
+   * - On Web, interpolates along an ease-in-out quartic curve over `MS.panel` (`360ms`) via finite
+   *   rAF (cancelled on user drag/unmount) so camera pans never snap in 1 frame.
+   * - On Native, delegates to platform spring scrolling (`scrollTo({ animated: true })`).
+   */
+  const panCameraTo = useCallback(
+    (nextY: number, animated: boolean) => {
+      cancelCameraPan();
+      syncScrollWindow(nextY);
+      if (!animated || Platform.OS !== 'web' || typeof requestAnimationFrame !== 'function') {
+        currentScrollYRef.current = nextY;
+        scrollRef.current?.scrollTo({ y: nextY, animated });
+        return;
+      }
+      const startY = currentScrollYRef.current;
+      const delta = nextY - startY;
+      if (Math.abs(delta) < 1) {
+        currentScrollYRef.current = nextY;
+        scrollRef.current?.scrollTo({ y: nextY, animated: false });
+        return;
+      }
+      const durationMs = Math.min(440, Math.max(MS.move, travelMs(MS.panel, Math.abs(delta))));
+      let startTs: number | null = null;
+      const step = (now: number) => {
+        if (startTs === null) startTs = now;
+        const elapsed = Math.max(0, now - startTs);
+        const u = Math.min(1, elapsed / durationMs);
+        // Smooth ease-in-out quart matching CURVE.move
+        const eased = u < 0.5 ? 8 * u * u * u * u : 1 - Math.pow(-2 * u + 2, 4) / 2;
+        const y = startY + delta * eased;
+        currentScrollYRef.current = y;
+        scrollRef.current?.scrollTo({ y, animated: false });
+        if (u < 1) {
+          cameraPanRafRef.current = requestAnimationFrame(step);
+        } else {
+          cameraPanRafRef.current = null;
+          currentScrollYRef.current = nextY;
+        }
+      };
+      cameraPanRafRef.current = requestAnimationFrame(step);
+    },
+    [cancelCameraPan, syncScrollWindow]
+  );
+
   const handleScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const y = e.nativeEvent.contentOffset.y;
+      currentScrollYRef.current = y;
       const now = Date.now();
       if (now - lastScrollUpdateMsRef.current < 80) return;
       lastScrollUpdateMsRef.current = now;
-      syncScrollWindow(e.nativeEvent.contentOffset.y);
+      syncScrollWindow(y);
     },
     [syncScrollWindow]
   );
 
   const { windowTop, windowBottom, activeBiomeIds } = useMemo(() => {
-    const viewportH = Math.max(240, winH - 180);
-    const overscan = 420;
+    const viewportH = Math.max(240, winH - 160);
+    const overscan = 560;
     const top = Math.max(0, scrollBandAnchorY - overscan);
     const bottom = scrollBandAnchorY + viewportH + overscan;
     const ids = new Set<string>();
@@ -540,34 +752,26 @@ const AdventureMap: React.FC<Props> = ({
     if (didInitialScrollRef.current || targetY === undefined) return;
     didInitialScrollRef.current = true;
     lastFocusKeyRef.current = focusTargetKey;
-    const nextY = scrollYFor(targetY);
-    syncScrollWindow(nextY);
-    scrollRef.current?.scrollTo({ y: nextY, animated: false });
-  }, [targetY, focusTargetKey, scrollYFor, syncScrollWindow]);
+    panCameraTo(scrollYFor(targetY), false);
+  }, [targetY, focusTargetKey, scrollYFor, panCameraTo]);
 
   useEffect(() => {
     if (targetY === undefined) return;
     if (!didInitialScrollRef.current) {
       didInitialScrollRef.current = true;
       lastFocusKeyRef.current = focusTargetKey;
-      const nextY = scrollYFor(targetY);
-      syncScrollWindow(nextY);
-      scrollRef.current?.scrollTo({ y: nextY, animated: false });
+      panCameraTo(scrollYFor(targetY), false);
       return;
     }
     if (canvasH > 0 && !didLayoutScrollRef.current) {
       didLayoutScrollRef.current = true;
-      const nextY = scrollYFor(targetY);
-      syncScrollWindow(nextY);
-      scrollRef.current?.scrollTo({ y: nextY, animated: false });
+      panCameraTo(scrollYFor(targetY), false);
       return;
     }
     if (lastFocusKeyRef.current === focusTargetKey) return;
     lastFocusKeyRef.current = focusTargetKey;
-    const nextY = scrollYFor(targetY);
-    syncScrollWindow(nextY);
-    scrollRef.current?.scrollTo({ y: nextY, animated: !reducedMotion });
-  }, [targetY, focusTargetKey, reducedMotion, scrollYFor, canvasH, syncScrollWindow]);
+    panCameraTo(scrollYFor(targetY), !reducedMotion);
+  }, [targetY, focusTargetKey, reducedMotion, scrollYFor, canvasH, panCameraTo]);
 
   // Tactile press feedback for the bottom Play Next CTA
   const playPressed = useSharedValue(0);
@@ -752,7 +956,7 @@ const AdventureMap: React.FC<Props> = ({
               onPress={() =>
                 firstReadyKey
                   ? handleOpenMapKey(firstReadyKey.id)
-                  : onSelectLevel(frontier)
+                  : onSelectLevel(activePlayLevel)
               }
             />
           </View>
@@ -761,6 +965,7 @@ const AdventureMap: React.FC<Props> = ({
           ref={scrollRef}
           contentContainerStyle={{ alignItems: 'center' }}
           onContentSizeChange={handleContentSizeChange}
+          onScrollBeginDrag={cancelCameraPan}
           onScroll={handleScroll}
           scrollEventThrottle={100}
           showsVerticalScrollIndicator={false}
@@ -831,24 +1036,24 @@ const AdventureMap: React.FC<Props> = ({
             );
           })}
 
-          {/* Winding stitched warm kraft dirt-paper & honey-gold unlocked trail */}
+          {/* Winding stitched warm kraft dirt-paper & honey-gold unlocked trail (scaled for zoomed diorama) */}
           {HAS_SVG_ROAD && (
           <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
             {/* Soft ground cast shadow beneath cut-paper road */}
             <Path
               d={pathFor(nodes)}
               stroke="#2C351B"
-              strokeWidth={24}
+              strokeWidth={32}
               fill="none"
               strokeLinecap="round"
               opacity={0.22}
-              transform="translate(0, 3.6)"
+              transform="translate(0, 4.5)"
             />
             {/* Warm kraft outer road border */}
             <Path
               d={pathFor(nodes)}
               stroke="#A98C62"
-              strokeWidth={21}
+              strokeWidth={28}
               fill="none"
               strokeLinecap="round"
             />
@@ -856,7 +1061,7 @@ const AdventureMap: React.FC<Props> = ({
             <Path
               d={pathFor(nodes)}
               stroke={PAPER.cream}
-              strokeWidth={19.5}
+              strokeWidth={26}
               fill="none"
               strokeLinecap="round"
             />
@@ -864,7 +1069,7 @@ const AdventureMap: React.FC<Props> = ({
             <Path
               d={pathFor(nodes)}
               stroke="#E9DAC0"
-              strokeWidth={14.5}
+              strokeWidth={20}
               fill="none"
               strokeLinecap="round"
             />
@@ -874,7 +1079,7 @@ const AdventureMap: React.FC<Props> = ({
                 <Path
                   d={pathFor(unlockedNodes)}
                   stroke={PAPER.goldDark}
-                  strokeWidth={16.5}
+                  strokeWidth={22.5}
                   fill="none"
                   strokeLinecap="round"
                   opacity={0.55}
@@ -882,7 +1087,7 @@ const AdventureMap: React.FC<Props> = ({
                 <Path
                   d={pathFor(unlockedNodes)}
                   stroke={PAPER.gold}
-                  strokeWidth={14.5}
+                  strokeWidth={20}
                   fill="none"
                   strokeLinecap="round"
                 />
@@ -892,9 +1097,9 @@ const AdventureMap: React.FC<Props> = ({
             <Path
               d={pathFor(nodes)}
               stroke="#91734B"
-              strokeWidth={1.85}
+              strokeWidth={2.3}
               fill="none"
-              strokeDasharray="6.5 5.5"
+              strokeDasharray="8 6.5"
               strokeLinecap="round"
               opacity={0.62}
             />
@@ -903,15 +1108,15 @@ const AdventureMap: React.FC<Props> = ({
               <Path
                 d={pathFor(unlockedNodes)}
                 stroke="#FFFDF5"
-                strokeWidth={2.15}
+                strokeWidth={2.6}
                 fill="none"
-                strokeDasharray="6.5 5.5"
+                strokeDasharray="8 6.5"
                 strokeLinecap="round"
                 opacity={0.95}
               />
             )}
             {nodes.map(n => (
-              <Circle key={n.level.id} cx={n.x} cy={n.y} r={5} fill={PAPER.kraftRim} opacity={0.18} />
+              <Circle key={n.level.id} cx={n.x} cy={n.y} r={6} fill={PAPER.kraftRim} opacity={0.18} />
             ))}
             {/* Side paths: cream paper ribbon underlay + stitched burgundy/straw dashes */}
             {branches.filter(b => !arrivals.has(b.level.id)).map(b => (
@@ -919,16 +1124,16 @@ const AdventureMap: React.FC<Props> = ({
                 <Path
                   d={`M ${b.parent!.x} ${b.parent!.y} L ${b.x} ${b.y}`}
                   stroke={PAPER.cream}
-                  strokeWidth={11}
+                  strokeWidth={14}
                   strokeLinecap="round"
                   fill="none"
-                  opacity={0.82}
+                  opacity={0.84}
                 />
                 <Path
                   d={`M ${b.parent!.x} ${b.parent!.y} L ${b.x} ${b.y}`}
                   stroke={pathColor(b.level)}
-                  strokeWidth={4}
-                  strokeDasharray={`4 ${DASH_STEP - 4}`}
+                  strokeWidth={5}
+                  strokeDasharray={`5 ${DASH_STEP - 3}`}
                   strokeLinecap="round"
                   fill="none"
                 />
@@ -983,17 +1188,26 @@ const AdventureMap: React.FC<Props> = ({
             const hidesLoot =
               !practice &&
               starRewards(n.level).some((reward, i) => i >= nodeStars && unlockablesOf(reward).length > 0);
+            const isSelected = !locked && n.level.id === activePlayLevel.id;
+            const isCameraInspect = locked && n.level.id === cameraFocusId;
             return (
               <MapNode
                 key={n.level.id}
                 node={n}
+                mapWidth={width}
                 stars={nodeStars}
                 locked={locked}
                 comingUp={lock?.kind === 'previous'}
                 isNew={!locked && !save.seenMechanics.includes(n.level.introduces)}
                 hidesLoot={hidesLoot}
-                isFrontier={false}
-                inWindow={(n.y >= windowTop && n.y <= windowBottom) || arrivals.has(n.level.id)}
+                isFrontier={n.level.id === frontier.id}
+                isSelected={isSelected}
+                isCameraInspect={isCameraInspect}
+                selectionEpoch={isSelected ? selectionEpoch : 0}
+                fighterArriving={fighterTravel?.toLevelId === n.level.id}
+                fighterArrivalDelayMs={fighterTravel?.toLevelId === n.level.id ? Math.round(fighterTravel.durationMs * 0.52) : 0}
+                hideAvatar={Boolean(walkingKey) || fighterTravel?.toLevelId === n.level.id}
+                inWindow={(n.y >= windowTop && n.y <= windowBottom) || arrivals.has(n.level.id) || isSelected || isCameraInspect}
                 isLive={isLive}
                 onSelectLevel={handleSelectNode}
                 fighterName={fighter.name}
@@ -1014,10 +1228,13 @@ const AdventureMap: React.FC<Props> = ({
               starRewards(n.level).some((reward, i) => i >= nodeStars && unlockablesOf(reward).length > 0);
             const keyOnNode = mapKeyAfter(n.level.id);
             const keyActiveOnNode = Boolean(keyOnNode && !isMapKeyClaimed(save, keyOnNode));
+            const isSelected = !locked && n.level.id === activePlayLevel.id;
+            const isCameraInspect = locked && n.level.id === cameraFocusId;
             return (
               <MapNode
                 key={n.level.id}
                 node={n}
+                mapWidth={width}
                 stars={nodeStars}
                 locked={locked}
                 comingUp={lock?.kind === 'previous'}
@@ -1025,8 +1242,13 @@ const AdventureMap: React.FC<Props> = ({
                 hidesLoot={hidesLoot}
                 hasKey={keyActiveOnNode}
                 isFrontier={n.level.id === frontier.id}
-                inWindow={(n.y >= windowTop && n.y <= windowBottom) || n.level.id === frontier.id}
-                hideAvatar={Boolean(walkingKey)}
+                isSelected={isSelected}
+                isCameraInspect={isCameraInspect}
+                selectionEpoch={isSelected ? selectionEpoch : 0}
+                fighterArriving={fighterTravel?.toLevelId === n.level.id}
+                fighterArrivalDelayMs={fighterTravel?.toLevelId === n.level.id ? Math.round(fighterTravel.durationMs * 0.52) : 0}
+                inWindow={(n.y >= windowTop && n.y <= windowBottom) || n.level.id === frontier.id || isSelected || isCameraInspect}
+                hideAvatar={Boolean(walkingKey) || fighterTravel?.toLevelId === n.level.id}
                 isLive={isLive}
                 onSelectLevel={handleSelectNode}
                 fighterName={fighter.name}
@@ -1036,20 +1258,51 @@ const AdventureMap: React.FC<Props> = ({
           })}
 
           {/* Golden Rescue Keys anchored directly ON their battle nodes */}
-          {mapKeys.map(kp => (
-            <MapKeyNode
-              key={kp.keyDef.id}
-              item={kp}
-              reached={isMapKeyReached(save, kp.keyDef)}
-              claimed={isMapKeyClaimed(save, kp.keyDef)}
-              rescuedFighter={save.claimedMapKeys?.[kp.keyDef.id] ?? null}
-              hasLockedFriends={hasLockedFriends}
-              inWindow={kp.y >= windowTop && kp.y <= windowBottom}
-              isLive={isLive}
+          {mapKeys.map(kp => {
+            const attachedFocused = kp.keyDef.afterLevel === activePlayLevel.id;
+            const attachedNode = nodeById.get(kp.keyDef.afterLevel);
+            const expandedShiftX =
+              attachedFocused && attachedNode
+                ? (() => {
+                    const heroW = heroPedestalWidth(width, !!attachedNode.level.isBoss);
+                    const heroCenterX = heroStageDisplayX(attachedNode.x, width, heroW);
+                    const desiredKeyX = heroCenterX + kp.side * Math.round(heroW * 0.56 + 18);
+                    const clampedKeyX = Math.max(46, Math.min(width - 46, desiredKeyX));
+                    return Math.round(clampedKeyX - kp.x);
+                  })()
+                : 0;
+            return (
+              <MapKeyNode
+                key={kp.keyDef.id}
+                item={kp}
+                focusShiftX={expandedShiftX}
+                reached={isMapKeyReached(save, kp.keyDef)}
+                claimed={isMapKeyClaimed(save, kp.keyDef)}
+                rescuedFighter={save.claimedMapKeys?.[kp.keyDef.id] ?? null}
+                hasLockedFriends={hasLockedFriends}
+                inWindow={(kp.y >= windowTop && kp.y <= windowBottom) || attachedFocused}
+                isLive={isLive}
+                still={reducedMotion}
+                onPress={handleOpenMapKey}
+              />
+            );
+          })}
+
+          {/* Fighter standee hopping along a joyful curved arc onto a newly selected battle stage */}
+          {fighterTravel && !walkingKey && (
+            <FighterTraveler
+              key={fighterTravel.key}
+              from={fighterTravel.from}
+              to={fighterTravel.to}
+              durationMs={fighterTravel.durationMs}
+              fighterName={fighter.name}
+              size={Math.round(heroPedestalWidth(width, !!activePlayLevel.isBoss) * 0.56)}
               still={reducedMotion}
-              onPress={handleOpenMapKey}
+              onArrived={() => {
+                setFighterTravel(curr => (curr && curr.key === fighterTravel.key ? null : curr));
+              }}
             />
-          ))}
+          )}
 
           {/* Fighter standee walking along the road right onto a newly reached Golden Key */}
           {walkingKey && (
@@ -1067,6 +1320,9 @@ const AdventureMap: React.FC<Props> = ({
           )}
         </View>
       </ScrollView>
+
+        {/* Optical miniature diorama tilt-shift depth-of-field lens (sits beneath floating Coach Note, pointerEvents="none") */}
+        <MapTiltShiftLens compact={isShortLandscape} />
       </View>
 
       {/* Bottom warm cream paper CTA dock with stitched top seam & overlapping Fighter standee */}
@@ -1101,7 +1357,7 @@ const AdventureMap: React.FC<Props> = ({
             testID="map-play-next"
             onPress={() => {
               spotlight?.notifyTargetActivated('map:play-next');
-              onSelectLevel(frontier);
+              onSelectLevel(activePlayLevel);
             }}
             onPressIn={() => {
               playPressed.value = withTiming(1, {
@@ -1141,10 +1397,10 @@ const AdventureMap: React.FC<Props> = ({
               </View>
               <View style={s.playNextCopy}>
                 <Text style={[s.playNextLabel, isVeryNarrow && s.playNextLabelNarrow]} numberOfLines={1}>
-                  {frontier.rules.sandbox ? 'Practice Arena' : `Play ${formatBattleShort(frontier.id)}`}
+                  {activePlayLevel.rules.sandbox ? 'Practice Arena' : `Play ${formatBattleShort(activePlayLevel.id)}`}
                 </Text>
                 <Text style={[s.playNextSub, isVeryNarrow && s.playNextSubNarrow]} numberOfLines={1}>
-                  {formatVsFoe(levelFoe(frontier).name, !!frontier.rules.sandbox)}
+                  {formatVsFoe(levelFoe(activePlayLevel).name, !!activePlayLevel.rules.sandbox)}
                 </Text>
               </View>
             </View>
@@ -1399,11 +1655,26 @@ const Arrival: React.FC<{ delay: number; size: number; still?: boolean; children
 /** Animated press + pulsing halo for a ready Golden Rescue Key (only mounted for ready keys). */
 const ReadyMapKeyNode: React.FC<{
   item: KeyPos;
+  focusShiftX?: number;
   isLive: boolean;
   still?: boolean;
   onPress: (keyId: string) => void;
-}> = memo(function ReadyMapKeyNode({ item, isLive, still, onPress }) {
+}> = memo(function ReadyMapKeyNode({ item, focusShiftX = 0, isLive, still, onPress }) {
   const { keyDef, x, y, side } = item;
+
+  const shiftX = useSharedValue(focusShiftX);
+  useEffect(() => {
+    if (still) {
+      cancelAnimation(shiftX);
+      shiftX.value = focusShiftX;
+      return;
+    }
+    shiftX.value = withTiming(focusShiftX, { duration: MS.move, easing: EASE.enterSoft });
+    return () => cancelAnimation(shiftX);
+  }, [focusShiftX, still, shiftX]);
+  const shiftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: shiftX.value }],
+  }));
 
   const halo = useSharedValue(0);
   const appActive = useAppActive();
@@ -1458,7 +1729,10 @@ const ReadyMapKeyNode: React.FC<{
   );
 
   return (
-    <View style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 26 }]} pointerEvents="box-none">
+    <Animated.View
+      style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 26 }, shiftStyle]}
+      pointerEvents="box-none"
+    >
       <Animated.View pointerEvents="none" style={[s.keyHalo, haloStyle]} />
       <Bob active={isLive} amount={3} phase={Math.PI * 1.32} periodMs={1320}>
         {circle}
@@ -1466,12 +1740,13 @@ const ReadyMapKeyNode: React.FC<{
       <View style={[s.keyReadyTag, PAPER_SHADOW.sm]} pointerEvents="none">
         <Text style={s.keyReadyText}>FREE FRIEND!</Text>
       </View>
-    </View>
+    </Animated.View>
   );
 });
 
 const MapKeyNode: React.FC<{
   item: KeyPos;
+  focusShiftX?: number;
   reached: boolean;
   claimed: boolean;
   rescuedFighter: CharacterName | null;
@@ -1482,6 +1757,7 @@ const MapKeyNode: React.FC<{
   onPress: (keyId: string) => void;
 }> = memo(function MapKeyNode({
   item,
+  focusShiftX = 0,
   reached,
   claimed,
   rescuedFighter,
@@ -1493,6 +1769,7 @@ const MapKeyNode: React.FC<{
 }) {
   const { keyDef, x, y, side } = item;
   const ready = reached && !claimed && hasLockedFriends;
+  const shiftTransform = focusShiftX !== 0 ? { transform: [{ translateX: focusShiftX }] } : undefined;
 
   if (claimed && rescuedFighter) {
     if (!inWindow) {
@@ -1500,7 +1777,7 @@ const MapKeyNode: React.FC<{
         <View
           testID={`map-key-${keyDef.id}`}
           accessibilityLabel={`Golden Key redeemed: freed ${rescuedFighter}`}
-          style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 18 }]}
+          style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 18 }, shiftTransform]}
           pointerEvents="none"
         >
           <View style={s.keyClaimed} />
@@ -1511,13 +1788,13 @@ const MapKeyNode: React.FC<{
       <View
         testID={`map-key-${keyDef.id}`}
         accessibilityLabel={`Golden Key redeemed: freed ${rescuedFighter}`}
-        style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 18 }]}
+        style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 18 }, shiftTransform]}
         pointerEvents="none"
       >
         <View style={[s.keyClaimed, PAPER_SHADOW.sm]}>
           <FighterAvatar
             character={rescuedFighter}
-            size={26}
+            size={28}
             mood="victory"
             animate={false}
             lightweight
@@ -1533,12 +1810,20 @@ const MapKeyNode: React.FC<{
   }
 
   if (ready) {
-    return <ReadyMapKeyNode item={item} isLive={isLive} still={still} onPress={onPress} />;
+    return (
+      <ReadyMapKeyNode
+        item={item}
+        focusShiftX={focusShiftX}
+        isLive={isLive}
+        still={still}
+        onPress={onPress}
+      />
+    );
   }
 
   if (!inWindow) {
     return (
-      <View style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 24 }]} pointerEvents="box-none">
+      <View style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 24 }, shiftTransform]} pointerEvents="box-none">
         <TouchableOpacity
           testID={`map-key-${keyDef.id}`}
           disabled
@@ -1554,7 +1839,7 @@ const MapKeyNode: React.FC<{
   }
 
   return (
-    <View style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 24 }]} pointerEvents="box-none">
+    <View style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 24 }, shiftTransform]} pointerEvents="box-none">
       <TouchableOpacity
         testID={`map-key-${keyDef.id}`}
         disabled
@@ -1577,6 +1862,161 @@ const MapKeyNode: React.FC<{
       </View>
     </View>
   );
+});
+
+/**
+ * Fighter standee hopping in a joyful curved arc (`sampleJumpArcY`) from the previously selected
+ * stage onto a newly tapped stage so the player sees their hero arrive right as the stage & opponent grow.
+ */
+const FighterTraveler: React.FC<{
+  from: Point;
+  to: Point;
+  durationMs: number;
+  fighterName: CharacterName;
+  size: number;
+  still?: boolean;
+  onArrived: () => void;
+}> = ({ from, to, durationMs, fighterName, size, still, onArrived }) => {
+  const onArrivedRef = useRef(onArrived);
+  onArrivedRef.current = onArrived;
+  const progress = useSharedValue(still ? 1 : 0);
+
+  useEffect(() => {
+    if (still) {
+      onArrivedRef.current();
+      return;
+    }
+    progress.value = 0;
+    progress.value = withTiming(1, { duration: durationMs, easing: EASE.move });
+    const t = setTimeout(() => onArrivedRef.current(), durationMs + 16);
+    return () => {
+      clearTimeout(t);
+      cancelAnimation(progress);
+    };
+  }, [durationMs, still, progress]);
+
+  const dx = from.x - to.x;
+  const dy = from.y - to.y;
+  const hopLift = Math.min(40, Math.max(24, Math.round(Math.hypot(dx, dy) * 0.16)));
+
+  const style = useAnimatedStyle(() => {
+    const t = progress.value;
+    const tx = dx * (1 - t);
+    const ty = dy * (1 - t) + sampleJumpArcY(t, hopLift, ARC.jumpApexT);
+    const stretch = 1 + Math.sin(Math.PI * t) * 0.08;
+    const squash = 1 / Math.sqrt(stretch);
+    // Clean 2-frame dissolve right onto the stationary standee so handoff has zero pop-out
+    const handoffOpacity = t <= 0.9 ? 1 : Math.max(0, 1 - (t - 0.9) / 0.1);
+    return {
+      opacity: handoffOpacity,
+      transform: [
+        { translateX: tx },
+        { translateY: ty },
+        { scaleX: squash },
+        { scaleY: stretch },
+      ],
+    };
+  });
+
+  return (
+    <Animated.View
+      testID="map-fighter-traveler"
+      pointerEvents="none"
+      style={[
+        s.fighterTraveler,
+        {
+          left: to.x - Math.round(size / 2),
+          top: to.y - Math.round(size * 0.72),
+          width: size,
+          height: size,
+        },
+        style,
+      ]}
+    >
+      <FighterAvatar
+        character={fighterName}
+        size={size}
+        mood="anticipation"
+        animate={false}
+        lightweight
+        paperCutout
+        showStandeeBase
+      />
+    </Animated.View>
+  );
+};
+
+/** Finite spring expansion wrapper mounted ONLY when a stage is selected as the active Hero Stage. */
+const HeroStagePop: React.FC<{
+  epoch: number;
+  still?: boolean;
+  children: React.ReactNode;
+}> = memo(function HeroStagePop({ epoch, still, children }) {
+  const scale = useSharedValue(epoch > 0 && !still ? 0.72 : 1);
+
+  useEffect(() => {
+    if (still || epoch === 0) {
+      cancelAnimation(scale);
+      scale.value = 1;
+      return;
+    }
+    scale.value = 0.72;
+    scale.value = withDelay(OVERLAP.primaryMs, withSpring(1, SPRING.lively));
+    return () => cancelAnimation(scale);
+  }, [epoch, still, scale]);
+
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return <Animated.View style={style}>{children}</Animated.View>;
+});
+
+/** Opponent standee swells noticeably larger right as the Fighter hops onto the selected stage. */
+const HeroEnemyPop: React.FC<{
+  epoch: number;
+  delayMs: number;
+  still?: boolean;
+  children: React.ReactNode;
+}> = memo(function HeroEnemyPop({ epoch, delayMs, still, children }) {
+  const scale = useSharedValue(epoch > 0 && !still ? 0.76 : 1);
+
+  useEffect(() => {
+    if (still || epoch === 0) {
+      cancelAnimation(scale);
+      scale.value = 1;
+      return;
+    }
+    scale.value = 0.76;
+    scale.value = withDelay(Math.max(OVERLAP.secondaryMs, delayMs), withSpring(1, SPRING.playful));
+    return () => cancelAnimation(scale);
+  }, [epoch, delayMs, still, scale]);
+
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return <Animated.View style={style}>{children}</Animated.View>;
+});
+
+/** Gentle inspect zoom when tapping a locked coming-up character to bring them into camera focus. */
+const LockedInspectPop: React.FC<{
+  still?: boolean;
+  children: React.ReactNode;
+}> = memo(function LockedInspectPop({ still, children }) {
+  const scale = useSharedValue(still ? 1.08 : 0.96);
+  useEffect(() => {
+    if (still) {
+      scale.value = 1.08;
+      return;
+    }
+    scale.value = withSpring(1.08, SPRING.snappy);
+    return () => cancelAnimation(scale);
+  }, [still, scale]);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+  return <Animated.View style={style}>{children}</Animated.View>;
 });
 
 /** Fighter standee smoothly walking from `afterLevel` onto a newly reached Golden Rescue Key. */
@@ -1660,6 +2100,7 @@ const PressableNodeWrap: React.FC<{
 
 const MapNode: React.FC<{
   node: NodePos;
+  mapWidth: number;
   stars: number;
   locked: boolean;
   comingUp: boolean;
@@ -1667,6 +2108,16 @@ const MapNode: React.FC<{
   hidesLoot: boolean;
   hasKey?: boolean;
   isFrontier: boolean;
+  /** True when the player's fighter currently stands on this unlocked battle stage (expanded hero podium + larger opponent) */
+  isSelected: boolean;
+  /** True when the player tapped this locked node to inspect it in camera focus */
+  isCameraInspect?: boolean;
+  /** Increments on interactive selection to trigger stage & opponent grow springs */
+  selectionEpoch?: number;
+  /** True while FighterTraveler is mid-hop toward this newly selected stage */
+  fighterArriving?: boolean;
+  /** Delay before opponent swells larger so it answers the Fighter landing on stage */
+  fighterArrivalDelayMs?: number;
   /** True when inside the visible biome window ±1 buffer (off-screen nodes render zero-hook shells) */
   inWindow?: boolean;
   hideAvatar?: boolean;
@@ -1677,6 +2128,7 @@ const MapNode: React.FC<{
   still?: boolean;
 }> = memo(function MapNode({
   node,
+  mapWidth,
   stars,
   locked,
   comingUp,
@@ -1684,6 +2136,11 @@ const MapNode: React.FC<{
   hidesLoot,
   hasKey,
   isFrontier,
+  isSelected,
+  isCameraInspect = false,
+  selectionEpoch = 0,
+  fighterArriving = false,
+  fighterArrivalDelayMs = 0,
   inWindow = true,
   hideAvatar,
   isLive,
@@ -1697,23 +2154,39 @@ const MapNode: React.FC<{
   const side = !!level.branchOf;
   const practice = !!level.rules.sandbox;
   const elite = side && !practice;
-  // Chunky 3D cylindrical shaded corrugated-cardboard platform & tall die-cut standees
-  const pedW = level.isBoss ? 106 : side ? 82 : 96;
-  const pedH = level.isBoss ? 40 : side ? 32 : 36;
-  const pedDepth = level.isBoss ? 14 : side ? 11 : 13;
-  const spriteSize = level.isBoss ? 78 : side ? 58 : 70;
-  const hitTopPad = level.isBoss ? 44 : side ? 30 : 38;
-  const roadAnchorOffsetY = Math.round(hitTopPad + pedH / 2 + 1);
+  const isHeroStage = isSelected && !locked;
+
+  // Enlarged sunlit golden hero stage when selected (both Fighter & larger Opponent stand right on the stage!),
+  // and crisp zoomed-in pedestals for unselected surrounding stages.
+  const basePedW = level.isBoss ? 114 : side ? 90 : 104;
+  const pedW = isHeroStage ? heroPedestalWidth(mapWidth, !!level.isBoss) : basePedW;
+  const pedH = isHeroStage ? Math.round(pedW * 0.39) : level.isBoss ? 44 : side ? 35 : 40;
+  const pedDepth = isHeroStage ? Math.round(pedW * 0.115) : level.isBoss ? 16 : side ? 12 : 14;
+  const enemySize = isHeroStage
+    ? Math.round(pedW * (level.isBoss ? 0.65 : 0.6))
+    : level.isBoss
+      ? 86
+      : side
+        ? 66
+        : 76;
+  const fighterSize = Math.round(pedW * 0.56);
+  const hitTopPad = isHeroStage ? Math.round(enemySize * 0.64) : level.isBoss ? 48 : side ? 34 : 42;
+  const pedAspect = isHeroStage || Boolean(hasKey && !locked) ? NB3_METRICS.pedestalGoldAspect : NB3_METRICS.pedestalCreamAspect;
+  const pedImgH = Math.round((pedW * 1.15) / pedAspect);
+  const roadAnchorOffsetY = Math.round(hitTopPad + pedImgH * 0.45);
+  const wrapW = isHeroStage ? Math.max(220, pedW + 42) : 142;
+  const displayX = isHeroStage ? heroStageDisplayX(x, mapWidth, pedW) : x;
 
   // Off-screen shell: zero Reanimated hooks, zero EnemyAvatar/CorrugatedPedestal SVGs, testID & tap intact!
-  if (!inWindow && !isFrontier && arriveAtMs === undefined) {
+  if (!inWindow && !isFrontier && !isSelected && !isCameraInspect && arriveAtMs === undefined) {
     return (
-      <View style={[s.nodeWrap, { left: x - 64, top: y - roadAnchorOffsetY }]} pointerEvents="box-none">
+      <View style={[s.nodeWrap, { width: wrapW, left: displayX - wrapW / 2, top: y - roadAnchorOffsetY }]} pointerEvents="box-none">
         <TouchableOpacity
           testID={`map-node-${level.id}`}
           onPress={() => onSelectLevel(level)}
           activeOpacity={0.88}
           accessibilityLabel={`${formatBattleShort(level.id)} ${formatVsFoe(foe.name, practice)}${locked ? ' locked' : ''}`}
+          accessibilityState={{ selected: false }}
           style={{ width: pedW, height: hitTopPad + pedH + pedDepth, alignItems: 'center', justifyContent: 'flex-end' }}
         />
         <View style={s.nodeMeta} pointerEvents="none">
@@ -1731,7 +2204,7 @@ const MapNode: React.FC<{
         ? '#F6E2E6'
         : stars === 3
           ? '#FFF6D4'
-          : isFrontier
+          : isHeroStage || isFrontier
             ? '#FFF9E2'
             : PAPER.cream;
 
@@ -1741,7 +2214,7 @@ const MapNode: React.FC<{
       ? PRACTICE
       : elite
         ? ELITE
-        : isFrontier || hasKey
+        : isHeroStage || isFrontier || hasKey
           ? PAPER.gold
           : stars === 3
             ? '#DFB53A'
@@ -1755,7 +2228,8 @@ const MapNode: React.FC<{
       onPressOut={handlers?.onPressOut}
       activeOpacity={0.88}
       accessibilityLabel={`${formatBattleShort(level.id)} ${formatVsFoe(foe.name, practice)}${locked ? ' locked' : ''}`}
-      style={[s.pedestalHit, { width: pedW + 8, paddingTop: hitTopPad }]}
+      accessibilityState={{ selected: isHeroStage }}
+      style={[s.pedestalHit, { width: pedW + 12, paddingTop: hitTopPad }]}
     >
       <CorrugatedPedestal
         variant="round"
@@ -1764,15 +2238,49 @@ const MapNode: React.FC<{
         depth={pedDepth}
         topColor={topColor}
         accentColor={accentColor}
-        active={isFrontier || Boolean(hasKey && !locked)}
+        active={isHeroStage || Boolean(hasKey && !locked)}
         locked={locked}
         stitched
       >
-        {locked && comingUp ? (
-          <View style={s.comingUp}>
+        {isHeroStage ? (
+          <View style={s.heroDeckRow} pointerEvents="none">
+            {/* Player Fighter standing on the left deck of the enlarged golden stage */}
+            <View
+              testID="map-fighter-standee"
+              style={[s.heroFighterSlot, { opacity: hideAvatar ? 0 : 1 }]}
+            >
+              <Bob amount={3} active={isLive && !hideAvatar} phase={Math.PI * 0.78} periodMs={1540}>
+                <FighterAvatar
+                  character={fighterName}
+                  size={fighterSize}
+                  mood="anticipation"
+                  animate={isLive && !hideAvatar}
+                  lightweight
+                  paperCutout
+                  showStandeeBase
+                />
+              </Bob>
+            </View>
+            {/* Battle Opponent standing on the right deck, scaled up larger when selected! */}
+            <View style={s.heroEnemySlot}>
+              <HeroEnemyPop epoch={selectionEpoch} delayMs={fighterArrivalDelayMs} still={still}>
+                <EnemyAvatar
+                  enemy={foe}
+                  size={enemySize}
+                  mood="menacing"
+                  lightweight={!isLive}
+                  animate={isLive && !fighterArriving}
+                  paperCutout
+                  showStandeeBase
+                />
+              </HeroEnemyPop>
+            </View>
+          </View>
+        ) : locked && comingUp ? (
+          <View style={[s.comingUp, isCameraInspect && s.comingUpInspect]}>
             <EnemyAvatar
               enemy={foe}
-              size={spriteSize}
+              size={enemySize}
               mood="idle"
               lightweight
               animate={false}
@@ -1790,10 +2298,10 @@ const MapNode: React.FC<{
         ) : (
           <EnemyAvatar
             enemy={foe}
-            size={spriteSize}
+            size={enemySize}
             mood={isFrontier ? 'menacing' : 'idle'}
-            lightweight={!isFrontier || !isLive}
-            animate={isFrontier && isLive}
+            lightweight
+            animate={false}
             paperCutout
             showStandeeBase
           />
@@ -1807,8 +2315,8 @@ const MapNode: React.FC<{
       )}
 
       {level.isBoss && (!locked || comingUp) && (
-        <View style={[s.crown, PAPER_SHADOW.sm]}>
-          <CraftIcon name="crown" size={19} />
+        <View style={[s.crown, isHeroStage && s.crownHero, PAPER_SHADOW.sm]}>
+          <CraftIcon name="crown" size={isHeroStage ? 22 : 19} />
         </View>
       )}
 
@@ -1825,7 +2333,7 @@ const MapNode: React.FC<{
 
       {hidesLoot && (
         <View
-          style={[s.lootTag, locked && { opacity: 0.92 }]}
+          style={[s.lootTag, isHeroStage && s.lootTagHero, locked && { opacity: 0.92 }]}
           testID={`map-loot-${level.id}`}
           accessibilityLabel="A reward is still hidden here"
         >
@@ -1833,7 +2341,7 @@ const MapNode: React.FC<{
             source={NB3_ASSETS.mapIconChest}
             resizeMode="contain"
             accessibilityIgnoresInvertColors
-            style={s.lootChestImg}
+            style={isHeroStage ? s.lootChestImgHero : s.lootChestImg}
           />
         </View>
       )}
@@ -1841,64 +2349,70 @@ const MapNode: React.FC<{
   );
 
   const nodeButton = locked ? (
-    renderNodeTouchable()
+    isCameraInspect ? (
+      <LockedInspectPop still={still}>{renderNodeTouchable()}</LockedInspectPop>
+    ) : (
+      renderNodeTouchable()
+    )
   ) : (
     <PressableNodeWrap still={still}>{renderNodeTouchable}</PressableNodeWrap>
   );
 
   const content = (
     <>
-      {/* Golden swallowtail NEW ribbon perched above the frontier/new pedestal */}
+      {/* Golden swallowtail NEW ribbon perched cleanly above the stage */}
       {isNew && arriveAtMs === undefined && (
-        <View style={[s.newRibbonWrap, hasKey && s.newRibbonWithKey]} pointerEvents="none">
-          <View style={s.nb3NewRibbon}>
+        <View
+          style={[
+            s.newRibbonWrap,
+            isHeroStage && s.newRibbonHero,
+            hasKey && !isHeroStage && s.newRibbonWithKey,
+          ]}
+          pointerEvents="none"
+        >
+          <View style={isHeroStage ? s.nb3NewRibbonHero : s.nb3NewRibbon}>
             <Image
               source={NB3_ASSETS.mapRibbonNew}
               resizeMode="contain"
               accessibilityIgnoresInvertColors
               style={s.nb3NewRibbonImg}
             />
-            <Text style={s.nb3NewRibbonText}>NEW</Text>
+            <Text style={isHeroStage ? s.nb3NewRibbonTextHero : s.nb3NewRibbonText}>NEW</Text>
           </View>
         </View>
       )}
 
-      {isFrontier ? (
-        <Bob active={isLive} phase={0} periodMs={1400}>
-          {nodeButton}
-        </Bob>
+      {isHeroStage ? (
+        <HeroStagePop epoch={selectionEpoch} still={still}>
+          <Bob active={isLive} amount={2.5} phase={0} periodMs={1400}>
+            {nodeButton}
+          </Bob>
+        </HeroStagePop>
       ) : (
         nodeButton
       )}
 
       {/* Plump CraftIcon stars perched on the front pedestal lip + cream swallowtail number flag */}
-      <View style={s.nodeMeta} pointerEvents="none">
-        {!locked && !practice && <MapCraftStarRow stars={stars} size={18} />}
+      <View style={[s.nodeMeta, isHeroStage && s.nodeMetaHero]} pointerEvents="none">
+        {!locked && !practice && <MapCraftStarRow stars={stars} size={isHeroStage ? 23 : 19} />}
         <SwallowtailNumberFlag label={formatNodeBadge(level.id)} locked={locked} />
       </View>
-
-      {/* Die-cut white-bordered Fighter standee grounded on a folded paper base beside the frontier pedestal */}
-      {isFrontier && !hideAvatar && (
-        <View style={[s.avatar, { top: Math.max(0, hitTopPad - 30) }]} pointerEvents="none">
-          <View style={s.avatarGroundShadow} />
-          <Bob amount={3} active={isLive} phase={Math.PI * 0.78} periodMs={1540}>
-            <FighterAvatar
-              character={fighterName}
-              size={64}
-              mood="anticipation"
-              animate={isLive}
-              lightweight
-              paperCutout
-              showStandeeBase
-            />
-          </Bob>
-        </View>
-      )}
     </>
   );
 
   return (
-    <View style={[s.nodeWrap, { left: x - 64, top: y - roadAnchorOffsetY }]} pointerEvents="box-none">
+    <View
+      style={[
+        s.nodeWrap,
+        {
+          width: wrapW,
+          left: displayX - wrapW / 2,
+          top: y - roadAnchorOffsetY,
+          zIndex: isHeroStage ? 7 : isCameraInspect ? 5 : 3,
+        },
+      ]}
+      pointerEvents="box-none"
+    >
       {arriveAtMs === undefined ? (
         content
       ) : (
@@ -1920,6 +2434,7 @@ const s = StyleSheet.create({
   mapCanvasWrap: {
     flex: 1,
     position: 'relative',
+    overflow: 'hidden',
   },
   barTextureClip: {
     ...StyleSheet.absoluteFillObject,
@@ -2087,10 +2602,11 @@ const s = StyleSheet.create({
   },
   worldFill: { width: '100%', height: '100%', backgroundColor: PAPER.gold, transformOrigin: 'left center' },
   worldCount: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  comingUp: { opacity: 0.72 },
+  comingUp: { opacity: 0.78 },
+  comingUpInspect: { opacity: 0.94 },
   lockedPadlockImg: {
-    width: 28,
-    height: 36,
+    width: 30,
+    height: 38,
   },
   lockBadge: {
     position: 'absolute',
@@ -2099,8 +2615,8 @@ const s = StyleSheet.create({
     zIndex: 6,
   },
   lockCornerImg: {
-    width: 22,
-    height: 28,
+    width: 24,
+    height: 30,
   },
   lootTag: {
     position: 'absolute',
@@ -2108,14 +2624,30 @@ const s = StyleSheet.create({
     left: -10,
     zIndex: 9,
   },
+  lootTagHero: {
+    bottom: 10,
+    left: 26,
+  },
   lootChestImg: {
     width: 38,
     height: 36,
+  },
+  lootChestImgHero: {
+    width: 44,
+    height: 42,
   },
   nb3NewRibbon: {
     position: 'relative',
     width: 96,
     height: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingBottom: 2,
+  },
+  nb3NewRibbonHero: {
+    position: 'relative',
+    width: 112,
+    height: 30,
     alignItems: 'center',
     justifyContent: 'center',
     paddingBottom: 2,
@@ -2133,9 +2665,17 @@ const s = StyleSheet.create({
     color: '#4C3012',
     zIndex: 2,
   },
+  nb3NewRibbonTextHero: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13.5,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+    color: '#4C3012',
+    zIndex: 2,
+  },
   keyStickerImg: {
-    width: 38,
-    height: 41,
+    width: 42,
+    height: 45,
   },
   bannerWrap: { position: 'absolute', bottom: 20, left: 0, right: 0, alignItems: 'center' },
   banner: {
@@ -2190,7 +2730,31 @@ const s = StyleSheet.create({
     fontSize: 11,
     fontVariant: ['tabular-nums'],
   },
-  nodeWrap: { position: 'absolute', width: 128, alignItems: 'center' },
+  nodeWrap: { position: 'absolute', width: 142, alignItems: 'center' },
+  heroDeckRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
+  heroFighterSlot: {
+    marginRight: -16,
+    marginBottom: 0,
+    zIndex: 5,
+    ...(Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : null),
+  },
+  heroEnemySlot: {
+    marginLeft: -6,
+    zIndex: 4,
+    ...(Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : null),
+  },
+  fighterTraveler: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+    ...(Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : null),
+  },
   pedestalHit: {
     position: 'relative',
     alignItems: 'center',
@@ -2240,6 +2804,10 @@ const s = StyleSheet.create({
     padding: 2,
     zIndex: 6,
   },
+  crownHero: {
+    top: 6,
+    right: 18,
+  },
   craftStarRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2253,7 +2821,8 @@ const s = StyleSheet.create({
   craftStarCenter: {
     marginTop: -2,
   },
-  nodeMeta: { alignItems: 'center', marginTop: -24, gap: 1, zIndex: 8 },
+  nodeMeta: { alignItems: 'center', marginTop: -25, gap: 1, zIndex: 8 },
+  nodeMetaHero: { marginTop: -31, gap: 2 },
   numberFlagWrap: {
     position: 'relative',
     alignItems: 'center',
@@ -2286,6 +2855,12 @@ const s = StyleSheet.create({
     alignSelf: 'center',
     zIndex: 8,
   },
+  newRibbonHero: {
+    top: -8,
+    right: 10,
+    alignSelf: undefined,
+    zIndex: 3,
+  },
   newRibbonWithKey: {
     top: -14,
   },
@@ -2307,7 +2882,7 @@ const s = StyleSheet.create({
     zIndex: 0,
   },
   // Golden Rescue Key nodes along the road
-  keyWrap: { position: 'absolute', width: 108, alignItems: 'center', zIndex: 6 },
+  keyWrap: { position: 'absolute', width: 108, alignItems: 'center', zIndex: 8 },
   keyHalo: {
     position: 'absolute',
     top: 0,

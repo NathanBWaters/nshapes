@@ -61,69 +61,58 @@ const mapStarPath = (cx: number, cy: number, r: number): string => {
   return `M ${cx} ${cy - r} Q ${cx + m} ${cy - m} ${cx + r} ${cy} Q ${cx + m} ${cy + m} ${cx} ${cy + r} Q ${cx - m} ${cy + m} ${cx - r} ${cy} Q ${cx - m} ${cy - m} ${cx} ${cy - r} Z`;
 };
 
-/** Lightweight static SVG pattern placed inside each biome's 3rd GPU-composited ambient layer. */
+/** Lightweight static SVG pattern placed inside each biome's 3rd GPU-composited ambient layer (thinned ~25% for calm focal clarity). */
 const BiomeMapAtmosphereSvg: React.FC<{ biomeId: BiomeId }> = memo(function BiomeMapAtmosphereSvg({ biomeId }) {
   if (biomeId === 'woods') {
     return (
       <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
-        <Polygon points="0,30 120,0 240,170 90,190" fill="#FFF7D6" fillOpacity="0.12" />
-        <Polygon points="150,240 270,210 360,360 220,390" fill="#F9F0C4" fillOpacity="0.11" />
-        <Path d="M 64 136 Q 71 130 76 138 Q 69 142 64 136 Z" fill="#C9E39D" fillOpacity="0.7" />
-        <Path d="M 294 268 Q 301 262 306 270 Q 299 274 294 268 Z" fill="#E5DA8D" fillOpacity="0.68" />
-        <Path d="M 88 418 Q 95 412 100 420 Q 93 424 88 418 Z" fill="#B7D78C" fillOpacity="0.68" />
+        <Polygon points="0,30 120,0 240,170 90,190" fill="#FFF7D6" fillOpacity={0.11} />
+        <Polygon points="150,240 270,210 360,360 220,390" fill="#F9F0C4" fillOpacity={0.1} />
+        <Path d="M 64 156 Q 71 150 76 158 Q 69 162 64 156 Z" fill="#C9E39D" fillOpacity={0.65} />
+        <Path d="M 294 348 Q 301 342 306 350 Q 299 354 294 348 Z" fill="#E5DA8D" fillOpacity={0.64} />
       </Svg>
     );
   }
   if (biomeId === 'canyon') {
     return (
       <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
-        <Circle cx={58} cy={140} r={2.6} fill="#FDE08D" fillOpacity="0.82" />
-        <Circle cx={304} cy={196} r={2.2} fill="#FB923C" fillOpacity="0.78" />
-        <Path d={mapStarPath(72, 318, 4)} fill="#FCD34D" fillOpacity="0.78" />
-        <Circle cx={288} cy={386} r={2.5} fill="#FDBA74" fillOpacity="0.82" />
-        <Circle cx={64} cy={468} r={2.1} fill="#FDE68A" fillOpacity="0.78" />
+        <Circle cx={58} cy={132} r={2.5} fill="#FDE08D" fillOpacity={0.78} />
+        <Circle cx={304} cy={246} r={2.2} fill="#FB923C" fillOpacity={0.74} />
+        <Path d={mapStarPath(72, 356, 4)} fill="#FCD34D" fillOpacity={0.74} />
+        <Circle cx={288} cy={458} r={2.4} fill="#FDBA74" fillOpacity={0.78} />
       </Svg>
     );
   }
   if (biomeId === 'peaks') {
     return (
       <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
-        <Path d={mapStarPath(62, 112, 4.6)} fill="#FFFFFF" fillOpacity="0.88" />
-        <Circle cx={296} cy={156} r={2.6} fill="#F0F9FF" fillOpacity="0.86" />
-        <Path d={mapStarPath(308, 294, 4.4)} fill="#E0F2FE" fillOpacity="0.88" />
-        <Circle cx={54} cy={342} r={2.5} fill="#FFFFFF" fillOpacity="0.85" />
-        <Path d={mapStarPath(78, 454, 4.2)} fill="#FFFFFF" fillOpacity="0.86" />
-        <Circle cx={286} cy={476} r={2.3} fill="#E0F2FE" fillOpacity="0.84" />
+        <Path d={mapStarPath(62, 118, 4.5)} fill="#FFFFFF" fillOpacity={0.84} />
+        <Circle cx={296} cy={226} r={2.6} fill="#F0F9FF" fillOpacity={0.82} />
+        <Path d={mapStarPath(76, 344, 4.2)} fill="#E0F2FE" fillOpacity={0.84} />
+        <Circle cx={286} cy={462} r={2.4} fill="#FFFFFF" fillOpacity={0.82} />
       </Svg>
     );
   }
   if (biomeId === 'summit') {
     return (
       <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
-        <Path d={mapStarPath(54, 88, 5.2)} fill="#FDE68A" fillOpacity="0.92" />
-        <Path d={mapStarPath(306, 126, 4.8)} fill="#FFF7D6" fillOpacity="0.9" />
-        <Circle cx={74} cy={224} r={2.1} fill="#E9D5FF" fillOpacity="0.86" />
-        <Path d={mapStarPath(292, 276, 5)} fill="#FEF08A" fillOpacity="0.92" />
-        <Path d={mapStarPath(64, 384, 4.6)} fill="#FDE68A" fillOpacity="0.9" />
-        <Circle cx={312} cy={442} r={2.2} fill="#FFFBEB" fillOpacity="0.86" />
+        <Path d={mapStarPath(54, 108, 5)} fill="#FDE68A" fillOpacity={0.88} />
+        <Path d={mapStarPath(302, 224, 4.6)} fill="#FFF7D6" fillOpacity={0.86} />
+        <Path d={mapStarPath(66, 352, 4.8)} fill="#FEF08A" fillOpacity={0.88} />
+        <Circle cx={308} cy={456} r={2.2} fill="#FFFBEB" fillOpacity={0.84} />
       </Svg>
     );
   }
-  // Sunny Meadow gentle drifting dandelion wisps & cloud tufts
+  // Sunny Meadow gentle drifting dandelion wisps & cloud tuft (thinned ~25%)
   return (
     <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
       <Path
-        d="M 28 118 Q 28 106 42 106 Q 50 96 64 102 Q 76 102 80 112 Q 90 112 90 118 Z"
+        d="M 28 124 Q 28 112 42 112 Q 50 102 64 108 Q 76 108 80 118 Q 90 118 90 124 Z"
         fill="#FFFDF8"
-        fillOpacity="0.48"
+        fillOpacity={0.44}
       />
-      <Path
-        d="M 254 256 Q 254 246 266 246 Q 274 238 286 242 Q 296 242 300 250 Q 308 250 308 256 Z"
-        fill="#FFFDF8"
-        fillOpacity="0.42"
-      />
-      <Circle cx={72} cy={340} r={2.3} fill="#FFFBEB" fillOpacity="0.78" />
-      <Circle cx={288} cy={428} r={2.1} fill="#FEF3C7" fillOpacity="0.74" />
+      <Circle cx={72} cy={312} r={2.3} fill="#FFFBEB" fillOpacity={0.72} />
+      <Circle cx={288} cy={436} r={2.1} fill="#FEF3C7" fillOpacity={0.7} />
     </Svg>
   );
 });
@@ -248,10 +237,9 @@ function useBiomeAmbientMotion(biomeId: BiomeId, isLive: boolean) {
 /**
  * Nano Banana 3 Layered World 1 Sunny Meadow Diorama (`11-adventure-map`).
  *
- * Stacks the full-width seamless rolling paper hills (`map-meadow-full-bg.webp`, zero
- * horizontal cropping so no signpost or wildflower is ever clipped) with registered
- * left/right foreground foliage overlays (`map-meadow-fg-left/right.webp`) anchored
- * cleanly to Stages 1–5.
+ * Stacks seamlessly feathered zoomed-in rolling paper hills (`map-meadow-full-bg.webp`)
+ * across the entire biome height with thinned, evenly-spaced left/right foreground
+ * foliage overlays (`map-meadow-fg-left/right.webp`) anchored along the outer hillsides.
  */
 const SunnyMeadowNb3Scenery: React.FC<{
   width: number;
@@ -260,13 +248,23 @@ const SunnyMeadowNb3Scenery: React.FC<{
 }> = memo(function SunnyMeadowNb3Scenery({ width, height, isLive }) {
   const { leftSwayStyle, rightSwayStyle, ambientStyle } = useBiomeAmbientMotion('meadow', isLive);
 
-  const fullBgH = Math.round(width / NB3_METRICS.meadowFullBgAspect);
+  // Subtle 1.12× optical zoom on the rolling cut-paper hills so hills read broader & calmer.
+  // Anchor the base hill sheet cleanly at `bottom = 0` so there is never a bottom seam beneath Stage 1-1.
+  const bgW = Math.round(width * 1.12);
+  const bgLeft = -Math.round((bgW - width) / 2);
+  const fullBgH = Math.round(bgW / NB3_METRICS.meadowFullBgAspect);
+  const overlapPx = 64;
+  const stride = Math.max(160, fullBgH - overlapPx);
+  const upperTiles = Math.min(
+    5,
+    Math.max(0, Math.ceil(Math.max(0, height - fullBgH) / stride))
+  );
+  const upperIndices = Array.from({ length: upperTiles }, (_, i) => upperTiles - 1 - i);
+
+  // Spaced foreground prop overlays anchored cleanly to the open lower meadow valley
+  // (upper meadow already contains baked ridge trees/bushes, so we never double-stack props over them!)
   const fgH = Math.round(width / NB3_METRICS.meadowFgAspect);
-  // Stages 1-1..1-5 start above the Sunny Meadow entrance banner (`BOTTOM_PAD 60 + BANNER 136 = 196px`),
-  // so anchoring the 11-adventure-map frame at `bottom = 200px` aligns Stage 1-1..1-5 1:1 with the
-  // crooked signpost (Stage 3–4), hero daisy bush (Stage 2–3), lower-left bush (Stage 1), and right wildflowers!
-  const heroFrameBottom = height >= fullBgH + 140 ? 200 : 0;
-  const topRemaining = Math.max(0, height - (heroFrameBottom + fullBgH));
+  const fgBottom = height >= fgH + 200 ? 180 : 0;
 
   return (
     <View
@@ -274,63 +272,47 @@ const SunnyMeadowNb3Scenery: React.FC<{
       style={[StyleSheet.absoluteFill, dioramaStyles.root, { backgroundColor: '#9CBC68' }]}
       testID="biome-scenery-meadow"
     >
-      {/* Seamless horizontally-mirrored upper meadow continuation for Stages 1-8..1-10 */}
-      {topRemaining > 0 && (
-        <View
-          pointerEvents="none"
-          style={[
-            dioramaStyles.layerBase,
-            {
-              width,
-              height: fullBgH,
-              bottom: heroFrameBottom + fullBgH - 56,
-              transform: [{ scaleX: -1 }],
-            },
-          ]}
-        >
-          <Image
-            source={NB3_ASSETS.mapMeadowFullBg}
-            resizeMode="stretch"
-            accessibilityIgnoresInvertColors
-            style={dioramaStyles.imgFill}
-          />
-        </View>
-      )}
+      {/* Seamless vertically-tiled upper meadow continuations (covers full zoomed height) */}
+      {upperIndices.map(idx => {
+        const bottom = fullBgH - overlapPx + idx * stride;
+        const mirrored = idx % 2 === 0;
+        return (
+          <View
+            key={`meadow-up-${idx}`}
+            pointerEvents="none"
+            style={[
+              dioramaStyles.layerBase,
+              {
+                left: bgLeft,
+                width: bgW,
+                height: fullBgH,
+                bottom,
+              },
+              idx < upperTiles - 1 ? TOP_FEATHERED_MASK : undefined,
+            ]}
+          >
+            <Image
+              source={NB3_ASSETS.mapMeadowFullBg}
+              resizeMode="stretch"
+              accessibilityIgnoresInvertColors
+              style={[dioramaStyles.imgFill, mirrored ? dioramaStyles.mirrored : undefined]}
+            />
+          </View>
+        );
+      })}
 
-      {/* Seamless mirrored meadow grass cushion beneath the Sunny Meadow entrance banner */}
-      {heroFrameBottom > 0 && (
-        <View
-          pointerEvents="none"
-          style={[
-            dioramaStyles.layerBase,
-            {
-              width,
-              height: fullBgH,
-              bottom: heroFrameBottom - fullBgH + 36,
-              transform: [{ scaleY: -1 }, { scaleX: -1 }],
-            },
-          ]}
-        >
-          <Image
-            source={NB3_ASSETS.mapMeadowFullBg}
-            resizeMode="stretch"
-            accessibilityIgnoresInvertColors
-            style={dioramaStyles.imgFill}
-          />
-        </View>
-      )}
-
-      {/* Primary continuous World 1 Sunny Meadow rolling cut-paper hills (100% full width, zero crop!) */}
+      {/* Primary continuous World 1 Sunny Meadow rolling cut-paper hills anchored cleanly to bottom = 0 */}
       <View
         pointerEvents="none"
         style={[
           dioramaStyles.layerBase,
           {
-            width,
+            left: bgLeft,
+            width: bgW,
             height: fullBgH,
-            bottom: heroFrameBottom,
+            bottom: 0,
           },
-          topRemaining > 0 ? TOP_FEATHERED_MASK : undefined,
+          upperTiles > 0 ? TOP_FEATHERED_MASK : undefined,
         ]}
       >
         <Image
@@ -341,38 +323,34 @@ const SunnyMeadowNb3Scenery: React.FC<{
         />
       </View>
 
-      {/* Transform #1 of 3: Registered Left Foreground Props */}
+      {/* Transform #1 of 3: Evenly spaced Left Foreground Props */}
       <Animated.View
         pointerEvents="none"
-        style={[
-          dioramaStyles.fgLayer,
-          { width, height: fgH, bottom: heroFrameBottom },
-          leftSwayStyle,
-        ]}
+        style={[StyleSheet.absoluteFill, dioramaStyles.fgGroup, leftSwayStyle]}
       >
-        <Image
-          source={NB3_ASSETS.mapMeadowFgLeft}
-          resizeMode="stretch"
-          accessibilityIgnoresInvertColors
-          style={dioramaStyles.imgFill}
-        />
+        <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgH, bottom: fgBottom }]}>
+          <Image
+            source={NB3_ASSETS.mapMeadowFgLeft}
+            resizeMode="stretch"
+            accessibilityIgnoresInvertColors
+            style={dioramaStyles.imgFill}
+          />
+        </View>
       </Animated.View>
 
-      {/* Transform #2 of 3: Registered Right Foreground Props */}
+      {/* Transform #2 of 3: Evenly spaced staggered Right Foreground Props */}
       <Animated.View
         pointerEvents="none"
-        style={[
-          dioramaStyles.fgLayer,
-          { width, height: fgH, bottom: heroFrameBottom },
-          rightSwayStyle,
-        ]}
+        style={[StyleSheet.absoluteFill, dioramaStyles.fgGroup, rightSwayStyle]}
       >
-        <Image
-          source={NB3_ASSETS.mapMeadowFgRight}
-          resizeMode="stretch"
-          accessibilityIgnoresInvertColors
-          style={dioramaStyles.imgFill}
-        />
+        <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgH, bottom: fgBottom }]}>
+          <Image
+            source={NB3_ASSETS.mapMeadowFgRight}
+            resizeMode="stretch"
+            accessibilityIgnoresInvertColors
+            style={dioramaStyles.imgFill}
+          />
+        </View>
       </Animated.View>
 
       {/* Transform #3 of 3: Calm Sunny Meadow drifting clouds & sunlit wisps */}
@@ -390,10 +368,10 @@ const SunnyMeadowNb3Scenery: React.FC<{
 /**
  * Nano Banana 3 Layered World 2–5 Biome Diorama (`woods`, `canyon`, `peaks`, `summit`).
  *
- * Vertically tiles the full-width 9:16 rolling cut-paper terrain with alternating horizontal
+ * Vertically tiles the zoomed-in 9:16 rolling cut-paper terrain with alternating horizontal
  * mirroring and soft top-edge feathering so any biome band height renders as one seamless
- * hand-crafted valley with zero horizontal cropping. Stacks registered left/right RGBA
- * foreground prop layers along the outer hillside margins so pedestals sit completely clear.
+ * hand-crafted valley. Stacks thinned, evenly-spaced left/right RGBA foreground prop layers
+ * along the outer hillside margins so enlarged pedestals sit completely clear.
  */
 const WorldNb3Scenery: React.FC<{
   biomeId: Exclude<BiomeId, 'meadow'>;
@@ -404,17 +382,20 @@ const WorldNb3Scenery: React.FC<{
   const { leftSwayStyle, rightSwayStyle, ambientStyle } = useBiomeAmbientMotion(biomeId, isLive);
   const bundle = NB3_BIOME_MAP_LAYERS[biomeId];
 
-  const tileH = Math.round(width / NB3_ENV_METRICS.mapTileAspect);
-  const overlapPx = 56;
-  const stride = Math.max(120, tileH - overlapPx);
-  const tileCount = Math.min(6, Math.max(1, Math.ceil(Math.max(1, height - overlapPx) / stride)));
+  const bgW = Math.round(width * 1.12);
+  const bgLeft = -Math.round((bgW - width) / 2);
+  const tileH = Math.round(bgW / NB3_ENV_METRICS.mapTileAspect);
+  const overlapPx = 60;
+  const stride = Math.max(140, tileH - overlapPx);
+  const tileCount = Math.min(8, Math.max(1, Math.ceil(Math.max(1, height - overlapPx) / stride)));
   // Render top-down so each lower tile's top edge feathers softly into the tile directly above it
   const bgIndices = Array.from({ length: tileCount }, (_, i) => tileCount - 1 - i);
 
-  // Anchor primary foreground props neatly above the centered biome entrance plaque on full maps
-  const fgBaseBottom = height >= tileH + 100 ? 104 : 0;
-  const showUpperFg = height > fgBaseBottom + tileH + 120;
-  const upperFgBottom = fgBaseBottom + tileH - 36;
+  // Anchor thinned foreground props evenly across the zoomed biome band
+  const fgTileH = Math.round(width / NB3_ENV_METRICS.mapTileAspect);
+  const fgBaseBottom = height >= fgTileH + 120 ? 120 : 0;
+  const showUpperFg = height > fgBaseBottom + fgTileH + 220;
+  const upperFgBottom = fgBaseBottom + fgTileH + 90;
 
   return (
     <View
@@ -422,7 +403,7 @@ const WorldNb3Scenery: React.FC<{
       style={[StyleSheet.absoluteFill, dioramaStyles.root, { backgroundColor: bundle.baseColor }]}
       testID={`biome-scenery-${biomeId}`}
     >
-      {/* Seamless vertically-feathered rolling cut-paper terrain tiles (100% full width, zero crop!) */}
+      {/* Seamless vertically-feathered rolling cut-paper terrain tiles */}
       {bgIndices.map(idx => {
         const bottom = idx * stride;
         const mirrored = idx % 2 === 1;
@@ -434,7 +415,8 @@ const WorldNb3Scenery: React.FC<{
             style={[
               dioramaStyles.layerBase,
               {
-                width,
+                left: bgLeft,
+                width: bgW,
                 height: tileH,
                 bottom,
               },
@@ -451,9 +433,9 @@ const WorldNb3Scenery: React.FC<{
         );
       })}
 
-      {/* Transform #1 of 3: Registered Left Foreground Props (plus optional mirrored upper continuation) */}
+      {/* Transform #1 of 3: Evenly spaced Left Foreground Props */}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dioramaStyles.fgGroup, leftSwayStyle]}>
-        <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: tileH, bottom: fgBaseBottom }]}>
+        <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: fgBaseBottom }]}>
           <Image
             source={bundle.fgLeft}
             resizeMode="stretch"
@@ -462,7 +444,7 @@ const WorldNb3Scenery: React.FC<{
           />
         </View>
         {showUpperFg && (
-          <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: tileH, bottom: upperFgBottom }]}>
+          <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: upperFgBottom }]}>
             <Image
               source={bundle.fgRight}
               resizeMode="stretch"
@@ -473,9 +455,9 @@ const WorldNb3Scenery: React.FC<{
         )}
       </Animated.View>
 
-      {/* Transform #2 of 3: Registered Right Foreground Props (plus optional mirrored upper continuation) */}
+      {/* Transform #2 of 3: Evenly spaced staggered Right Foreground Props */}
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dioramaStyles.fgGroup, rightSwayStyle]}>
-        <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: tileH, bottom: fgBaseBottom }]}>
+        <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: fgBaseBottom }]}>
           <Image
             source={bundle.fgRight}
             resizeMode="stretch"
@@ -484,7 +466,7 @@ const WorldNb3Scenery: React.FC<{
           />
         </View>
         {showUpperFg && (
-          <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: tileH, bottom: upperFgBottom }]}>
+          <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: upperFgBottom }]}>
             <Image
               source={bundle.fgLeft}
               resizeMode="stretch"

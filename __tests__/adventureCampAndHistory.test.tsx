@@ -976,6 +976,52 @@ describe('the map', () => {
     expect(view.getByTestId('map-play-next')).toBeTruthy();
     expect(view.getByTestId('map-dock-camp')).toBeTruthy();
   });
+
+  it('renders the optical tilt-shift lens and focuses camera, fighter, enlarged stage & Play CTA on tap', () => {
+    let save = createNewSave();
+    for (const l of MAIN_LEVELS.slice(0, 3)) save = applyLevelResult(save, l, 3, 20).save;
+    const onSelectLevel = jest.fn();
+    const view = render(
+      wrap(
+        <AdventureMap
+          save={save}
+          onSelectLevel={onSelectLevel}
+          onOpenCamp={noop}
+          onOpenGuide={noop}
+          onExit={noop}
+        />
+      )
+    );
+
+    // Tilt-shift depth-of-field lens mounts over the map canvas
+    expect(view.getByTestId('map-tilt-shift-overlay')).toBeTruthy();
+
+    // Frontier (1-4) starts selected & focused with the fighter standing on its hero stage
+    expect(view.getByTestId('map-node-1-4').props.accessibilityState?.selected).toBe(true);
+    expect(view.getByTestId('map-node-1-3').props.accessibilityState?.selected).toBe(false);
+    expect(view.getByText('Play Battle 4')).toBeTruthy();
+
+    // First tap on an unselected unlocked stage (1-3) focuses it instead of covering the map with preview
+    fireEvent.press(view.getByTestId('map-node-1-3'));
+    expect(onSelectLevel).not.toHaveBeenCalled();
+    expect(view.getByTestId('map-node-1-3').props.accessibilityState?.selected).toBe(true);
+    expect(view.getByTestId('map-node-1-4').props.accessibilityState?.selected).toBe(false);
+    expect(view.getByText('Play Battle 3')).toBeTruthy();
+
+    // Second tap on the now-focused stage opens LevelPreview for that battle
+    fireEvent.press(view.getByTestId('map-node-1-3'));
+    expect(onSelectLevel).toHaveBeenCalledTimes(1);
+    expect(onSelectLevel).toHaveBeenLastCalledWith(MAIN_LEVELS[2]);
+
+    // Tapping a locked node (1-5) focuses the camera without moving the fighter off 1-3; second tap opens locked preview
+    fireEvent.press(view.getByTestId('map-node-1-5'));
+    expect(onSelectLevel).toHaveBeenCalledTimes(1);
+    expect(view.getByTestId('map-node-1-3').props.accessibilityState?.selected).toBe(true);
+    expect(view.getByText('Play Battle 3')).toBeTruthy();
+    fireEvent.press(view.getByTestId('map-node-1-5'));
+    expect(onSelectLevel).toHaveBeenCalledTimes(2);
+    expect(onSelectLevel).toHaveBeenLastCalledWith(MAIN_LEVELS[4]);
+  });
 });
 
 describe('playing', () => {
@@ -1000,6 +1046,8 @@ describe('playing', () => {
 
   it('a finished battle is written into the history and shows up at Camp', () => {
     const view = render(wrap(<AdventureMode initialSave={ready()} onExit={noop} />));
+    // First tap focuses the unselected Practice node, second tap opens its preview
+    fireEvent.press(view.getByTestId(`map-node-${dummy.id}`));
     fireEvent.press(view.getByTestId(`map-node-${dummy.id}`));
     fireEvent.press(view.getByTestId('preview-play'));
     act(() => { jest.advanceTimersByTime(5000); });
@@ -1022,6 +1070,7 @@ describe('playing', () => {
   it('retreating before making a move leaves no trace', () => {
     const view = render(wrap(<AdventureMode initialSave={ready()} onExit={noop} />));
     fireEvent.press(view.getByTestId('map-node-1-2'));
+    fireEvent.press(view.getByTestId('map-node-1-2'));
     fireEvent.press(view.getByTestId('preview-play'));
     act(() => { jest.advanceTimersByTime(1000); });
     while (view.queryByTestId('tip-ok')) fireEvent.press(view.getByTestId('tip-ok'));
@@ -1039,6 +1088,7 @@ describe('playing', () => {
     const SHAPE_MAP: Record<string, Shape> = { circle: 'oval', oval: 'oval', triangle: 'diamond', diamond: 'diamond', bolt: 'squiggle', squiggle: 'squiggle' };
     const BG_MAP: Record<string, Background> = { white: 'white', mist: 'beige', beige: 'beige', cream: 'beige', sky: 'beige', charcoal: 'charcoal' };
     const view = render(wrap(<AdventureMode initialSave={ready()} onExit={noop} />));
+    fireEvent.press(view.getByTestId(`map-node-${dummy.id}`));
     fireEvent.press(view.getByTestId(`map-node-${dummy.id}`));
     fireEvent.press(view.getByTestId('preview-play'));
     act(() => { jest.advanceTimersByTime(1000); });

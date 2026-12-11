@@ -80,6 +80,15 @@ export default {
     ambient: 0,
     frames: 72,
   },
+  'map-focus-select': {
+    id: 'map-focus-select',
+    about: 'Zoomed tilt-shift AdventureMap (before:1-4): tapping unselected Stage 3 focuses camera, hops fighter over, expands stage & enlarges opponent',
+    path: mapPath('before:1-4'),
+    ready: (page, h) => h.until('map-node-1-4'),
+    prepare: (page, h) => h.advance(500),
+    trigger: (page, h) => h.tap('map-node-1-3'),
+    frames: 48,
+  },
   'camp-open': {
     id: 'camp-open',
     about: 'Camp hub opens and drills into Workshop section with smooth menu ↔ section transition & card stagger',
