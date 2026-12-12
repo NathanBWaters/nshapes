@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E60",
-  "currentAppVersion": "0.1.366",
+  "currentEraId": "E61",
+  "currentAppVersion": "0.1.370",
   "eras": [
     {
       "id": "E0",
@@ -1220,11 +1220,32 @@
           "1-2"
         ]
       }
+    },
+    {
+      "id": "E61",
+      "minVersion": "0.1.370",
+      "date": "2026-12-12",
+      "commit": "07bf807d",
+      "summary": "Fork Adventure World 5 finale into 3 Overlord boss nodes (5-5 All the Brains, 5-5B Nebula Tri-Hydra, 5-5C Chrono-Architect Zero) matching Starfall Summit & harden zero-Earth-animal alien art prompts",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "virtual:globalConstants": "fad334dbb01a66cd",
+      "virtual:globalConstants": "f385295f2f07b749",
       "src/adventure/engine/run.ts": "d2d4e7b35c62c4ee",
       "src/adventure/engine/fight.ts": "f1605217e5d221e4",
       "src/adventure/engine/gear.ts": "50c646ebb774a1e3",
@@ -1239,9 +1260,9 @@
       "src/adventure/engine/surge.ts": "6d0fece810ef00fc",
       "src/adventure/rules/engine.ts": "6f3085b2d3b9beae",
       "src/adventure/loadout.ts": "cd99cd80ce05b820",
-      "src/adventure/weaponLevels.ts": "d3bfa244706ea53f",
+      "src/adventure/weaponLevels.ts": "2b8f44f6bab0dac3",
       "src/adventure/data/rules.ts": "b09799dfcf2b2277",
-      "src/adventure/data/parry.ts": "1e9573bc1b81d042",
+      "src/adventure/data/parry.ts": "4191270b356d9191",
       "src/adventure/data/weaponStats.ts": "d543f6d368dc1766",
       "src/adventure/data/upgrades.ts": "126ae885fafb767b",
       "src/adventure/data/armory.ts": "c88c180ab3cc21ea",
@@ -1252,7 +1273,7 @@
       "src/utils/enemyEffects.ts": "0e26e23b0a2565d6",
       "src/utils/enemyFactory.ts": "d697188a72afd4c8",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "d69b8db795772fdc",
+      "src/spire/data/encounters.ts": "e8af5d5fdf06c4ca",
       "src/spire/data/events.ts": "f35683cd91a0feea",
       "src/spire/engine/bridge.ts": "3336543928863e89",
       "src/spire/engine/runState.ts": "fbf13e31fc341a42",
@@ -1579,7 +1600,9 @@
         "5-2": "7085da2fab33dc6e",
         "5-3": "6ab622467cd9d57a",
         "5-4": "a03914003739a9a6",
-        "5-5": "d8fad5d117d452c5"
+        "5-5": "d8fad5d117d452c5",
+        "5-5B": "a8f5e9e0efae9ed9",
+        "5-5C": "5eb66a136a2fad18"
       }
     }
   }

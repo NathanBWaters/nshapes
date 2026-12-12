@@ -222,33 +222,26 @@ describe('Alien Invasion 91 New Cosmetics & 59-Battle Unlock Distribution', () =
 
   it('maps 100% of all 61 campaign Adventure levels to matching manifest cosmetics (1–3 per battle, 1:1 across 5-5 / 5-5B / 5-5C)', () => {
     expect(LEVELS).toHaveLength(61);
-    expect(Object.keys(MANIFEST.levelCosmeticMap)).toHaveLength(59);
+    expect(Object.keys(MANIFEST.levelCosmeticMap)).toHaveLength(61);
 
     const seenAdventureCosmetics = new Set<string>();
 
     for (const level of LEVELS) {
+      const manifestEntry = MANIFEST.levelCosmeticMap[level.id];
+      expect(manifestEntry).toBeDefined();
+      expect(manifestEntry.levelName).toBe(level.name);
+
       const levelCosmetics = cosmeticsForAdventureLevel(level.id);
-      let expectedManifestDrops: ManifestLevelDrop[];
+      const manifestKeys = manifestEntry.cosmetics.map((c) => `cosmetic:${c.id}`);
+      expect(levelCosmetics).toEqual(manifestKeys);
 
       if (isFinaleLevel(level)) {
-        const finaleManifestEntry = MANIFEST.levelCosmeticMap['5-5'];
-        expect(finaleManifestEntry).toBeDefined();
-        expectedManifestDrops = finaleManifestEntry.cosmetics.filter(
-          (c) => c.enemySlug === level.finaleBossSlug
-        );
         expect(levelCosmetics).toHaveLength(3);
         expect(cosmeticsForFinaleBoss(level.finaleBossSlug!)).toEqual(levelCosmetics);
       } else {
-        const manifestEntry = MANIFEST.levelCosmeticMap[level.id];
-        expect(manifestEntry).toBeDefined();
-        expect(manifestEntry.levelName).toBe(level.name);
-        expectedManifestDrops = manifestEntry.cosmetics;
         expect(levelCosmetics.length).toBeGreaterThanOrEqual(1);
         expect(levelCosmetics.length).toBeLessThanOrEqual(3);
       }
-
-      const manifestKeys = expectedManifestDrops.map((c) => `cosmetic:${c.id}`);
-      expect(levelCosmetics).toEqual(manifestKeys);
 
       // Zero slot collisions on any single battle's alien drops (including all 3 forked finale bosses)
       const slots = levelCosmetics.map((k) => COSMETICS_BY_ID[k.slice('cosmetic:'.length)].slot);
@@ -257,7 +250,7 @@ describe('Alien Invasion 91 New Cosmetics & 59-Battle Unlock Distribution', () =
       // Check star-by-star distribution matches manifest AND flows through Adventure `starRewards(level)`
       const rewards = starRewards(level);
       for (const star of [1, 2, 3] as const) {
-        const expectedStarCosmetics = expectedManifestDrops
+        const expectedStarCosmetics = manifestEntry.cosmetics
           .filter((c) => c.star === star)
           .map((c) => `cosmetic:${c.id}`);
         const actualStarAssets = cosmeticsForAdventureStar(level.id, star);

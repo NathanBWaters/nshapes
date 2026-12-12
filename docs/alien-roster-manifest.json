@@ -1528,7 +1528,7 @@
         "secondary": "#007ED9",
         "accent": "#940E65"
       },
-      "sourceLevelId": "5-5",
+      "sourceLevelId": "5-5B",
       "sourceEnemySlug": "nebula-tri-hydra"
     },
     {
@@ -1543,7 +1543,7 @@
         "secondary": "#A855F7",
         "accent": "#FEF08A"
       },
-      "sourceLevelId": "5-5",
+      "sourceLevelId": "5-5B",
       "sourceEnemySlug": "nebula-tri-hydra"
     },
     {
@@ -1558,7 +1558,7 @@
         "secondary": "#007ED9",
         "accent": "#940E65"
       },
-      "sourceLevelId": "5-5",
+      "sourceLevelId": "5-5B",
       "sourceEnemySlug": "nebula-tri-hydra"
     },
     {
@@ -1573,7 +1573,7 @@
         "secondary": "#F9A8D4",
         "accent": "#7DD3FC"
       },
-      "sourceLevelId": "5-5",
+      "sourceLevelId": "5-5C",
       "sourceEnemySlug": "chrono-architect-zero"
     },
     {
@@ -1588,7 +1588,7 @@
         "secondary": "#FEF08A",
         "accent": "#38BDF8"
       },
-      "sourceLevelId": "5-5",
+      "sourceLevelId": "5-5C",
       "sourceEnemySlug": "chrono-architect-zero"
     },
     {
@@ -1603,7 +1603,7 @@
         "secondary": "#FACC15",
         "accent": "#FFFBEB"
       },
-      "sourceLevelId": "5-5",
+      "sourceLevelId": "5-5C",
       "sourceEnemySlug": "chrono-architect-zero"
     }
   ],
@@ -2873,60 +2873,6 @@
           "origin": "game",
           "star": 3,
           "enemySlug": "all-the-brains"
-        },
-        {
-          "id": "tri_lightning_halo",
-          "name": "Tri-Cortex Lightning Halo",
-          "slot": "hat",
-          "isNew": true,
-          "origin": "alien",
-          "star": 1,
-          "enemySlug": "nebula-tri-hydra"
-        },
-        {
-          "id": "galaxy_portal_cape",
-          "name": "Nebula Vortex Cloak",
-          "slot": "cape",
-          "isNew": true,
-          "origin": "alien",
-          "star": 1,
-          "enemySlug": "nebula-tri-hydra"
-        },
-        {
-          "id": "prism_collar_crest",
-          "name": "Tri-Cortex Prism Collar",
-          "slot": "neck",
-          "isNew": true,
-          "origin": "game",
-          "star": 3,
-          "enemySlug": "nebula-tri-hydra"
-        },
-        {
-          "id": "hourglass_brain_helm",
-          "name": "Hourglass Chrono-Brain Dome",
-          "slot": "hat",
-          "isNew": true,
-          "origin": "alien",
-          "star": 1,
-          "enemySlug": "chrono-architect-zero"
-        },
-        {
-          "id": "astrolabe_time_rings",
-          "name": "Chrono Astrolabe Rings",
-          "slot": "cape",
-          "isNew": true,
-          "origin": "alien",
-          "star": 1,
-          "enemySlug": "chrono-architect-zero"
-        },
-        {
-          "id": "retro_alarm_staff",
-          "name": "Twin-Bell Alarm Scepter",
-          "slot": "prop",
-          "isNew": true,
-          "origin": "human_salvage",
-          "star": 3,
-          "enemySlug": "chrono-architect-zero"
         }
       ]
     },
@@ -3220,6 +3166,76 @@
           "origin": "alien",
           "star": 3,
           "enemySlug": "octo-oracle"
+        }
+      ]
+    },
+    "5-5B": {
+      "levelName": "Nebula Vortex",
+      "biome": "summit",
+      "isBranch": false,
+      "isBoss": true,
+      "cosmetics": [
+        {
+          "id": "tri_lightning_halo",
+          "name": "Tri-Cortex Lightning Halo",
+          "slot": "hat",
+          "isNew": true,
+          "origin": "alien",
+          "star": 1,
+          "enemySlug": "nebula-tri-hydra"
+        },
+        {
+          "id": "galaxy_portal_cape",
+          "name": "Nebula Vortex Cloak",
+          "slot": "cape",
+          "isNew": true,
+          "origin": "alien",
+          "star": 1,
+          "enemySlug": "nebula-tri-hydra"
+        },
+        {
+          "id": "prism_collar_crest",
+          "name": "Tri-Cortex Prism Collar",
+          "slot": "neck",
+          "isNew": true,
+          "origin": "game",
+          "star": 3,
+          "enemySlug": "nebula-tri-hydra"
+        }
+      ]
+    },
+    "5-5C": {
+      "levelName": "Chrono Spire",
+      "biome": "summit",
+      "isBranch": false,
+      "isBoss": true,
+      "cosmetics": [
+        {
+          "id": "hourglass_brain_helm",
+          "name": "Hourglass Chrono-Brain Dome",
+          "slot": "hat",
+          "isNew": true,
+          "origin": "alien",
+          "star": 1,
+          "enemySlug": "chrono-architect-zero"
+        },
+        {
+          "id": "astrolabe_time_rings",
+          "name": "Chrono Astrolabe Rings",
+          "slot": "cape",
+          "isNew": true,
+          "origin": "alien",
+          "star": 1,
+          "enemySlug": "chrono-architect-zero"
+        },
+        {
+          "id": "retro_alarm_staff",
+          "name": "Twin-Bell Alarm Scepter",
+          "slot": "prop",
+          "isNew": true,
+          "origin": "human_salvage",
+          "star": 3,
+          "enemySlug": "chrono-architect-zero"
         }
       ]
     }
@@ -7542,7 +7558,7 @@
       "legacyKey": "The Hydra",
       "legacyName": "The Hydra",
       "levelIds": [
-        "5-5"
+        "5-5B"
       ],
       "modeScope": "finale_boss",
       "alienName": "Nebula Tri-Hydra",
@@ -7624,7 +7640,7 @@
       "legacyKey": "Chrono-Architect Zero",
       "legacyName": "Chrono-Architect Zero",
       "levelIds": [
-        "5-5"
+        "5-5C"
       ],
       "modeScope": "finale_boss",
       "alienName": "Chrono-Architect Zero",
