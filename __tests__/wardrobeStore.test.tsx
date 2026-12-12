@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
 import { FighterAvatar } from '@/components/fighters/FighterAvatar';
@@ -63,17 +63,6 @@ jest.mock('@/components/Icon', () => {
         { accessibilityLabel: `icon-${name}` },
         ReactActual.createElement(RNText, null, name)
       ),
-  };
-});
-
-jest.mock('@/components/wardrobe/Style3DAxolotlPreview', () => {
-  const ReactActual = require('react');
-  const { View: RNView } = require('react-native');
-  const actual = jest.requireActual('@/components/wardrobe/Style3DAxolotlPreview.native');
-  return {
-    ...actual,
-    Style3DAxolotlPreview: ({ testID }: { testID?: string }) =>
-      ReactActual.createElement(RNView, { testID: testID ?? 'style-store-3d-axolotl' }),
   };
 });
 
@@ -559,106 +548,6 @@ describe('Free Wardrobe Store, Persistence, Legacy Migration & StyleStoreModal',
       fireEvent.press(view.getByTestId('style-store-close'));
       expect(onClose).toHaveBeenCalledTimes(1);
       view.unmount();
-    });
-
-    it('toggles Style-menu-only 2D vs 3D Track A preview across ALL 14 fighters on Web without affecting gameplay loadouts', () => {
-      const origOs = Platform.OS;
-      (Platform as { OS: string }).OS = 'web';
-      try {
-      const onClose = jest.fn();
-      const view = render(
-        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-          <WardrobeProvider>
-            <StyleStoreModal visible={true} onClose={onClose} initialCharacter="orange_tabby" />
-          </WardrobeProvider>
-        </SafeAreaProvider>
-      );
-
-      // Default mode is 2D SVG rig (no 3D preview mounted)
-      expect(view.getByTestId('style-store-hero-rig')).toBeTruthy();
-      expect(view.queryByTestId('style-store-3d-axolotl')).toBeNull();
-
-      // Switching to 3D while on Orange Tabby immediately mounts the live 3D preview & animation bar!
-      fireEvent.press(view.getByTestId('style-store-mode-3d'));
-      expect(view.queryByTestId('style-store-hero-rig')).toBeNull();
-      expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
-      expect(view.getByTestId('style-store-3d-anim-bar')).toBeTruthy();
-
-      // Switch fighters freely while in 3D mode (Orange Tabby -> Ember Tiger -> Panda -> Axolotl)
-      fireEvent.press(view.getByTestId('style-store-char-ember_tiger'));
-      expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
-      expect(view.getByText(/3D Ember Tiger/)).toBeTruthy();
-
-      fireEvent.press(view.getByTestId('style-store-char-panda'));
-      expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
-      expect(view.getByText(/3D Panda/)).toBeTruthy();
-
-      fireEvent.press(view.getByTestId('style-store-char-axolotl'));
-      expect(view.getByTestId('style-store-3d-axolotl')).toBeTruthy();
-
-      fireEvent.press(view.getByTestId('style-store-3d-clip-attack'));
-      expect(view.getByText(/Double-Paw Lunge/)).toBeTruthy();
-      fireEvent.press(view.getByTestId('style-store-3d-clip-cheer'));
-      expect(view.getByText(/Joyful Victory Cheer/)).toBeTruthy();
-      fireEvent.press(view.getByTestId('style-store-3d-clip-hurt'));
-      expect(view.getByText(/3D CheekPuff Morph/)).toBeTruthy();
-
-      // Trigger ALL 8 Style Store Emotes natively in 3D mode via the Emotes tab & anim bar
-      fireEvent.press(view.getByTestId('style-store-tab-emotes'));
-      fireEvent.press(view.getByTestId('style-store-emote-happy_zoomies_spin'));
-      expect(view.getByText(/3D Emote: Happy Zoomies Spin/)).toBeTruthy();
-      fireEvent.press(view.getByTestId('style-store-emote-victory_boogie'));
-      expect(view.getByText(/3D Emote: Victory Boogie/)).toBeTruthy();
-      fireEvent.press(view.getByTestId('style-store-emote-hero_bow'));
-      expect(view.getByText(/3D Emote: Hero Bow/)).toBeTruthy();
-      fireEvent.press(view.getByTestId('style-store-3d-clip-bouncy_vibe'));
-      expect(view.getByText(/3D Emote · Bouncy Vibe!/)).toBeTruthy();
-      fireEvent.press(view.getByTestId('style-store-stop-emote'));
-      expect(view.queryByTestId('style-store-stop-emote')).toBeNull();
-
-      // Trigger Gameplay Emotions live on 3D face & body attitude via the Faces tab (even on non-Axolotl!)
-      fireEvent.press(view.getByTestId('style-store-char-corgi'));
-      fireEvent.press(view.getByTestId('style-store-tab-emotions'));
-      fireEvent.press(view.getByTestId('style-store-emotion-dizzy_ko'));
-      expect(view.getByText(/3D Face:/)).toBeTruthy();
-      fireEvent.press(view.getByTestId('style-store-emotion-silly_blep'));
-      expect(view.getByText(/3D Face:/)).toBeTruthy();
-
-      // Swap Eye Styles live on 3D face via the Eyes tab (locked star_eyes shows lock hint; starter spiral_swirl equips cleanly)
-      fireEvent.press(view.getByTestId('style-store-tab-eyes'));
-      fireEvent.press(view.getByTestId('style-store-eye-star_eyes'));
-      expect(view.getByText(/Locked ·/)).toBeTruthy();
-      expect(WardrobeStorage.get('corgi').eyeStyle).toBe('default');
-      fireEvent.press(view.getByTestId('style-store-eye-spiral_swirl'));
-      expect(view.getByText(/3D Eyes:/)).toBeTruthy();
-      expect(WardrobeStorage.get('corgi').eyeStyle).toBe('spiral_swirl');
-      fireEvent.press(view.getByTestId('style-store-eye-default'));
-      expect(WardrobeStorage.get('corgi').eyeStyle).toBe('default');
-
-      // Equip a 3D hat & eyewear live in 3D mode, verify live 3D caption, then Reset cleanly
-      fireEvent.press(view.getByTestId('style-store-tab-hat'));
-      fireEvent.press(view.getByTestId('style-store-item-propeller_beanie'));
-      expect(view.getByText(/Equipped Propeller Beanie — 3D LIVE!/)).toBeTruthy();
-      expect(WardrobeStorage.get('corgi').hat).toBe('propeller_beanie');
-      fireEvent.press(view.getByTestId('style-store-tab-eyewear'));
-      fireEvent.press(view.getByTestId('style-store-item-cool_shades'));
-      expect(view.getByText(/Equipped Cool Shades — 3D LIVE!/)).toBeTruthy();
-      expect(countEquippedCosmetics(WardrobeStorage.get('corgi'))).toBe(2);
-      fireEvent.press(view.getByTestId('style-store-reset'));
-      expect(countEquippedCosmetics(WardrobeStorage.get('corgi'))).toBe(0);
-
-      // Switching back to 2D restores the 2D SVG rig cleanly
-      fireEvent.press(view.getByTestId('style-store-mode-2d'));
-      expect(view.queryByTestId('style-store-3d-axolotl')).toBeNull();
-      expect(view.getByTestId('style-store-hero-rig')).toBeTruthy();
-
-      // Persisted wardrobe loadouts remain completely clean after reset
-      expect(countEquippedCosmetics(WardrobeStorage.get('corgi'))).toBe(0);
-      expect(countEquippedCosmetics(WardrobeStorage.get('axolotl'))).toBe(0);
-      view.unmount();
-      } finally {
-        (Platform as { OS: string }).OS = origOs;
-      }
     });
   });
 });

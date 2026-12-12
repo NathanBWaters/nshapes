@@ -3,10 +3,6 @@ import { Linking, Platform } from 'react-native';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { SettingsSheet } from '@/components/SettingsSheet';
 import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
-import {
-  Style3DAxolotlPreview as NativeStyle3DAxolotlPreview,
-  THREE_D_TRACKS as NATIVE_THREE_D_TRACKS,
-} from '@/components/wardrobe/Style3DAxolotlPreview.native';
 import { Chip } from '@/audio/chip';
 import { parseShareUrlParams } from '@/adventure/dailySeed';
 import { normalizeCoopServerBase } from '@/coop/config';
@@ -208,45 +204,20 @@ describe('Native Runtime & Store Compliance', () => {
     });
   });
 
-  describe('StyleStoreModal native 3D hiding & native stub', () => {
-    it('hides the 2D/3D render mode toggle on native iOS and Android', () => {
-      withPlatform('ios', () => {
-        const view = render(
-          wrapSafeArea(
-            <StyleStoreModal visible initialCharacter="axolotl" onClose={() => {}} />,
-          ),
-        );
-        expect(view.queryByTestId('style-store-render-mode-toggle')).toBeNull();
-        expect(view.queryByTestId('style-store-mode-3d')).toBeNull();
-      });
-
-      withPlatform('android', () => {
-        const view = render(
-          wrapSafeArea(
-            <StyleStoreModal visible initialCharacter="axolotl" onClose={() => {}} />,
-          ),
-        );
-        expect(view.queryByTestId('style-store-render-mode-toggle')).toBeNull();
-      });
-    });
-
-    it('exports a clean zero-GLB native stub from Style3DAxolotlPreview.native', () => {
-      expect(NATIVE_THREE_D_TRACKS[0]?.available).toBe(false);
-      const rendered = render(
-        <NativeStyle3DAxolotlPreview
-          characterId="axolotl"
-          clip="idle"
-          track="track_a"
-          active={false}
-          yawDeg={0}
-          pitchDeg={0}
-          autoSpin={false}
-          showSockets={false}
-          size={180}
-          onOrbitChange={() => {}}
-        />,
-      );
-      expect(rendered.toJSON()).toBeNull();
+  describe('StyleStoreModal pure 2D skeletal rig rendering', () => {
+    it('never mounts a legacy 2D/3D render mode toggle on iOS, Android, or Web', () => {
+      for (const os of ['ios', 'android', 'web'] as const) {
+        withPlatform(os, () => {
+          const view = render(
+            wrapSafeArea(
+              <StyleStoreModal visible initialCharacter="axolotl" onClose={() => {}} />,
+            ),
+          );
+          expect(view.queryByTestId('style-store-render-mode-toggle')).toBeNull();
+          expect(view.queryByTestId('style-store-mode-3d')).toBeNull();
+          view.unmount();
+        });
+      }
     });
   });
 

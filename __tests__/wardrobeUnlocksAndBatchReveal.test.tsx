@@ -10,7 +10,6 @@
  *     WardrobeStorage persistence.
  */
 import React from 'react';
-import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import UnlockReveal, { groupUnlockSteps } from '@/adventure/components/UnlockReveal';
@@ -66,17 +65,6 @@ jest.mock('@/components/Icon', () => {
     __esModule: true,
     default: ({ name }: { name: string }) =>
       ReactActual.createElement(View, { accessibilityLabel: `icon-${name}` }, ReactActual.createElement(Text, null, name)),
-  };
-});
-
-jest.mock('@/components/wardrobe/Style3DAxolotlPreview', () => {
-  const ReactActual = require('react');
-  const { View: RNView } = require('react-native');
-  const actual = jest.requireActual('@/components/wardrobe/Style3DAxolotlPreview.native');
-  return {
-    ...actual,
-    Style3DAxolotlPreview: ({ testID }: { testID?: string }) =>
-      ReactActual.createElement(RNView, { testID: testID ?? 'style-store-3d-axolotl' }),
   };
 });
 
@@ -627,31 +615,22 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       withGecko.unmount();
     });
 
-    it('clears locked 3D preview emotes when toggling back to 2D and discreetly locks unrescued fighters in StyleStoreModal switcher', () => {
-      const origOs = Platform.OS;
-      (Platform as { OS: string }).OS = 'web';
-      try {
-        const view = render(
-          wrap(<StyleStoreModal visible onClose={() => {}} initialCharacter="orange_tabby" />)
-        );
+    it('discreetly locks unrescued fighters in StyleStoreModal switcher and blocks locked emotes', () => {
+      const view = render(
+        wrap(<StyleStoreModal visible onClose={() => {}} initialCharacter="orange_tabby" />)
+      );
 
-        // Unrescued fighters show discreet padlock badge in switcher while Orange Tabby does not
-        expect(view.queryByTestId('style-store-char-locked-orange_tabby')).toBeNull();
-        expect(view.getByTestId('style-store-char-locked-panda')).toBeTruthy();
+      // Unrescued fighters show discreet padlock badge in switcher while Orange Tabby does not
+      expect(view.queryByTestId('style-store-char-locked-orange_tabby')).toBeNull();
+      expect(view.getByTestId('style-store-char-locked-panda')).toBeTruthy();
 
-        // Enter 3D mode, trigger a locked emote ('counter_stance'), then switch back to 2D
-        fireEvent.press(view.getByTestId('style-store-mode-3d'));
-        expect(WardrobeStorage.isEmoteUnlocked('counter_stance')).toBe(false);
-        fireEvent.press(view.getByTestId('style-store-3d-clip-counter_stance'));
-        expect(view.getByTestId('style-store-stop-emote')).toBeTruthy();
+      // Locked emotes cannot be triggered in StyleStoreModal
+      fireEvent.press(view.getByTestId('style-store-tab-emotes'));
+      expect(WardrobeStorage.isEmoteUnlocked('counter_stance')).toBe(false);
+      fireEvent.press(view.getByTestId('style-store-emote-counter_stance'));
+      expect(view.queryByTestId('style-store-stop-emote')).toBeNull();
 
-        fireEvent.press(view.getByTestId('style-store-mode-2d'));
-        expect(view.queryByTestId('style-store-stop-emote')).toBeNull();
-
-        view.unmount();
-      } finally {
-        (Platform as { OS: string }).OS = origOs;
-      }
+      view.unmount();
     });
   });
 });

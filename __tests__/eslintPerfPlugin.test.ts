@@ -393,7 +393,7 @@ describe('eslint-plugin-nshapes-perf', () => {
         `,
       },
       {
-        filename: 'src/three/axolotlFaceAtlas.ts',
+        filename: 'src/utils/canvasHelper.ts',
         code: `
           export function buildFaceAtlas(ctx: CanvasRenderingContext2D) {
             return ctx.createRadialGradient(0, 0, 2, 0, 0, 10);
@@ -424,7 +424,7 @@ describe('eslint-plugin-nshapes-perf', () => {
         errors: [{ messageId: 'noPerFrameCanvasAlloc' }],
       },
       {
-        filename: 'src/components/enemies/EnemySpriteRig.tsx',
+        filename: 'src/adventure/fx/FxCanvasOverlay.tsx',
         code: `
           const drawPacked = (canvas: HTMLCanvasElement) => {
             const ctx = canvas.getContext('2d');

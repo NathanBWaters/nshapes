@@ -11,16 +11,6 @@ import {
   resolveImageSourceUri,
   scheduleIdlePrefetch,
 } from '@/utils/imagePreload';
-import {
-  ENEMY_POSE0_THUMB_SHEET,
-  ENEMY_THUMB_CELL_PX,
-  ENEMY_THUMB_SHEET_COLS,
-  ENEMY_THUMB_SHEET_ROWS,
-  WAVE1_ENEMY_SPRITE_NAMES,
-  getEnemyThumbCellSpec,
-  prefetchEnemyAtlas,
-  prefetchEnemyThumbSheet,
-} from '@/components/enemies/enemySpriteRegistry';
 import StageBackdrop, {
   BIOME_BACKDROP_ASSETS,
   prefetchBiomeBackdrop,
@@ -29,7 +19,7 @@ import { compositeLiveCanvases } from '@/social/videoCapture';
 
 const ROOT = path.resolve(__dirname, '..');
 
-describe('imagePreload + enemy Pose0 thumb sheet + WebP backdrops', () => {
+describe('imagePreload + WebP backdrops', () => {
   const origOs = Platform.OS;
   const origWindow = (globalThis as { window?: unknown }).window;
 
@@ -51,34 +41,6 @@ describe('imagePreload + enemy Pose0 thumb sheet + WebP backdrops', () => {
     expect(resolveImageSourceUri([{ uri: '' }, { uri: '/assets/second.webp' }])).toBe(
       '/assets/second.webp'
     );
-  });
-
-  it('covers all 21 Wave 1 enemy names (19 unique + 2 aliases) + Dozy Bunny sleepy in the 5x4 Pose0 thumb sheet on disk', () => {
-    const thumbPath = path.join(ROOT, 'assets', 'enemies', 'enemy-thumbs-pose0.webp');
-    expect(fs.existsSync(thumbPath)).toBe(true);
-    const stat = fs.statSync(thumbPath);
-    expect(stat.size).toBeGreaterThan(20_000);
-    expect(stat.size).toBeLessThan(150_000);
-
-    const seenSlots = new Set<number>();
-    for (const name of WAVE1_ENEMY_SPRITE_NAMES) {
-      const cell = getEnemyThumbCellSpec(name, 0);
-      expect(cell).not.toBeNull();
-      expect(cell?.source).toBe(ENEMY_POSE0_THUMB_SHEET);
-      expect(cell?.cols).toBe(ENEMY_THUMB_SHEET_COLS);
-      expect(cell?.rows).toBe(ENEMY_THUMB_SHEET_ROWS);
-      expect(cell?.cellPx).toBe(ENEMY_THUMB_CELL_PX);
-      seenSlots.add(cell!.slotIndex);
-      // Non-Pose0 attack frame falls back to full 8x8 atlas
-      expect(getEnemyThumbCellSpec(name, 36)).toBeNull();
-    }
-    expect(seenSlots.size).toBe(19);
-
-    // Dozy Bunny sleepy frame (59) lives in slot 19 of the 5x4 sheet
-    const sleepyBunny = getEnemyThumbCellSpec('Dozy Bunny', 59);
-    expect(sleepyBunny?.slotIndex).toBe(19);
-    expect(sleepyBunny?.col).toBe(4);
-    expect(sleepyBunny?.row).toBe(3);
   });
 
   it('ships crisp WebP files for all 5 biome backdrops + story ending plate', () => {
@@ -134,7 +96,7 @@ describe('imagePreload + enemy Pose0 thumb sheet + WebP backdrops', () => {
     }
 
     (globalThis as { window?: unknown }).window = { Image: MockWebImage };
-    const src = { uri: '/assets/enemies/enemy-thumbs-pose0.webp' };
+    const src = { uri: '/assets/backdrops/meadow.webp' };
 
     expect(getDecodedWebImage(src)).toBeNull();
     const [a, b] = await Promise.all([loadDecodedWebImage(src), loadDecodedWebImage(src)]);
@@ -143,7 +105,7 @@ describe('imagePreload + enemy Pose0 thumb sheet + WebP backdrops', () => {
     expect(createdCount).toBe(1);
     expect(decodeCount).toBe(1);
     expect(getDecodedWebImage(src)).toBe(a);
-    expect(prefetchSpy).toHaveBeenCalledWith('/assets/enemies/enemy-thumbs-pose0.webp');
+    expect(prefetchSpy).toHaveBeenCalledWith('/assets/backdrops/meadow.webp');
 
     // Subsequent prefetch hits cache without creating another HTMLImageElement
     await prefetchImageSource(src);
@@ -164,8 +126,6 @@ describe('imagePreload + enemy Pose0 thumb sheet + WebP backdrops', () => {
     expect(fn2).toHaveBeenCalledTimes(1);
     jest.useRealTimers();
 
-    await expect(prefetchEnemyThumbSheet()).resolves.toBeUndefined();
-    await expect(prefetchEnemyAtlas('Ancient Dragon')).resolves.toBeUndefined();
     await expect(prefetchBiomeBackdrop('meadow')).resolves.toBeUndefined();
   });
 

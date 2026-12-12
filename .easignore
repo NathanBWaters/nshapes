@@ -1,5 +1,4 @@
 # Exclude heavy source/dev/test/web-export artifacts from EAS mobile cloud build archives
-assets/3d/blend/**
 dist/
 web-build/
 docs/

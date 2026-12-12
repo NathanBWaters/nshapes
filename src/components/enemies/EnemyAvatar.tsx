@@ -65,12 +65,6 @@ import {
 import { EnemyEffectsOverlay } from './EnemyEffectsOverlay';
 import { EnemyBlinkProvider } from './EnemyEyes';
 import {
-  ENEMY_CLIP_DURATION_MS,
-  EnemySpriteRig,
-  getEnemySpriteMoodTempo,
-} from './EnemySpriteRig';
-import { hasEnemySpriteAtlas } from './enemySpriteRegistry';
-import {
   EnemyCreatureRig,
   getEnemyDefaultTier,
   getEnemyMassClass,
@@ -621,51 +615,19 @@ export const ENEMY_MOTION: CreatureMotionConfig<EnemyAmbientMood, EnemyReactionT
   },
   resolveReactionHoldMs: (type, context) => {
     const massClass: MassClass = context.massClass ?? 'standard';
-    if (!context.atlasBakedIdle) {
-      if (type === 'pain') {
-        const tier: HitTier = context.hitTier ?? 0;
-        const baseHold = hitstopHoldMs(tier, context.moveKind, context.chain);
-        const hold =
-          massClass === 'boss'
-            ? Math.min(HIT.maxHoldMs, Math.round(baseHold * 1.15))
-            : baseHold;
-        // Release expression cleanly right as tier-scaled hitstop + spring recoil settle
-        return HIT.painHoldMs + Math.max(0, hold - HIT.holdMs);
-      }
-      const base = ENEMY_REACTION_HOLD_MS[type] ?? 850;
-      if (massClass === 'standard') return base;
-      return Math.round(base * (massClass === 'boss' ? 1.15 : MASS_CLASS[massClass].timeMult));
+    if (type === 'pain') {
+      const tier: HitTier = context.hitTier ?? 0;
+      const baseHold = hitstopHoldMs(tier, context.moveKind, context.chain);
+      const hold =
+        massClass === 'boss'
+          ? Math.min(HIT.maxHoldMs, Math.round(baseHold * 1.15))
+          : baseHold;
+      // Release expression cleanly right as tier-scaled hitstop + spring recoil settle
+      return HIT.painHoldMs + Math.max(0, hold - HIT.holdMs);
     }
-
-    // Option B 8×8 sprite-atlas enemies: align reaction holds 1:1 with clip completion
-    switch (type) {
-      case 'attack':
-        return getEnemyAttackTimings(massClass).strikeStartMs + ENEMY_CLIP_DURATION_MS.attack;
-      case 'pain':
-      case 'crit_pain': {
-        const tier: HitTier = context.hitTier ?? (type === 'crit_pain' ? 1 : 0);
-        const baseHold = hitstopHoldMs(tier, context.moveKind, context.chain);
-        const hold =
-          massClass === 'boss'
-            ? Math.min(HIT.maxHoldMs, Math.round(baseHold * 1.15))
-            : baseHold;
-        return hold + ENEMY_CLIP_DURATION_MS.hurtRecovery;
-      }
-      case 'taunt':
-      case 'regen':
-      case 'poke':
-        return ENEMY_CLIP_DURATION_MS.taunt;
-      case 'rage_spin':
-        return CREATURE_FX.pokeStepMs + CREATURE_FX.spinMs;
-      case 'entrance':
-        return (
-          Math.round(CREATURE_FX.entranceDropMs * MASS_CLASS[massClass].timeMult) +
-          (massClass === 'boss' ? PHASE.bossApexHoldMs : CREATURE_FX.pokeStepMs) +
-          ENEMY_CLIP_DURATION_MS.windup
-        );
-      default:
-        return ENEMY_CLIP_DURATION_MS.taunt;
-    }
+    const base = ENEMY_REACTION_HOLD_MS[type] ?? 850;
+    if (massClass === 'standard') return base;
+    return Math.round(base * (massClass === 'boss' ? 1.15 : MASS_CLASS[massClass].timeMult));
   },
   tapReaction: 'poke',
   tapStreakReaction: 'rage_spin',
@@ -1227,7 +1189,6 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
     typeof enemy === 'string'
       ? enemy
       : enemy?.name ?? 'Sparring Foe';
-  const usesSpriteAtlas = hasEnemySpriteAtlas(enemyName);
   const explicitTier = typeof enemy === 'object' && enemy && enemy.tier ? enemy.tier : undefined;
   const rawTier = explicitTier ?? getEnemyDefaultTier(enemyName);
   const resolvedTier = Math.max(1, Math.min(4, rawTier)) as EnemyTier;
@@ -1240,10 +1201,6 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
         ? 'elite'
         : 'standard');
 
-  const massClass = useMemo(
-    () => getEnemyMassClass(enemyName, resolvedScaleTier),
-    [enemyName, resolvedScaleTier]
-  );
   const personality = useMemo(
     () => getEnemyPersonality(enemyName, resolvedTier),
     [enemyName, resolvedTier]
@@ -1262,7 +1219,7 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
       : 'front');
 
   const shouldLightweightBreathe =
-    animate && !reducedMotion && appActive && !quiet && !usesSpriteAtlas;
+    animate && !reducedMotion && appActive && !quiet;
 
   const expression = useMemo(
     () =>
@@ -1283,34 +1240,18 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
       overheadLighting={false}
       scaleTier={resolvedScaleTier}
     >
-      {usesSpriteAtlas ? (
-        <EnemySpriteRig
+      <EnemyBlinkProvider blinkStage={0}>
+        <EnemyCreatureRig
           enemyName={enemyName}
-          size={size}
-          mood={effectiveMood}
+          expression={expression}
+          blinkStage={0}
           healthState={healthState}
-          activeReaction={null}
-          reactionKey={0}
-          massClass={massClass}
-          animate={animate}
-          lightweight
-          quiet={quiet}
+          gazeOffset={STATIC_GAZE}
+          facing={resolvedFacing}
+          scaleTier={resolvedScaleTier}
           silhouette={silhouette}
         />
-      ) : (
-        <EnemyBlinkProvider blinkStage={0}>
-          <EnemyCreatureRig
-            enemyName={enemyName}
-            expression={expression}
-            blinkStage={0}
-            healthState={healthState}
-            gazeOffset={STATIC_GAZE}
-            facing={resolvedFacing}
-            scaleTier={resolvedScaleTier}
-            silhouette={silhouette}
-          />
-        </EnemyBlinkProvider>
-      )}
+      </EnemyBlinkProvider>
     </RigVisualProvider>
   );
 
@@ -1366,7 +1307,6 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
       showStandeeBase={resolvedStandeeBase}
       silhouetteMode={silhouette}
       animatedCutout={animate}
-      disableWebCutoutFilter={usesSpriteAtlas}
       rigRootStyle={undefined}
       rig={rig}
     />
@@ -1377,8 +1317,7 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
  * True zero-hook fast path for static lightweight EnemyAvatars (MainMenu, AdventureMap nodes,
  * SpireMap badges, CritterGallery grid, SharedCards, LevelResults, DefeatOverlay, StoryIntro):
  * allocates 0 Reanimated shared values, 0 `useAnimatedStyle`, 0 `useAppActive`/`useReducedMotion`
- * subscriptions, 0 `willChange` GPU layers, preserves die-cut `PaperStandee` cutout/base,
- * and routes Wave 1 foes to the single 5×4 Pose0 thumb sheet!
+ * subscriptions, 0 `willChange` GPU layers, and preserves die-cut `PaperStandee` cutout/base.
  */
 const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
   function StaticLightweightEnemyAvatar({
@@ -1387,7 +1326,6 @@ const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
     hp,
     maxHp = 3,
     mood = 'idle',
-    quiet = false,
     framed = false,
     scaleTier,
     facing,
@@ -1400,7 +1338,6 @@ const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
       typeof enemy === 'string'
         ? enemy
         : enemy?.name ?? 'Sparring Foe';
-    const usesSpriteAtlas = hasEnemySpriteAtlas(enemyName);
     const explicitTier = typeof enemy === 'object' && enemy && enemy.tier ? enemy.tier : undefined;
     const rawTier = explicitTier ?? getEnemyDefaultTier(enemyName);
     const resolvedTier = Math.max(1, Math.min(4, rawTier)) as EnemyTier;
@@ -1452,41 +1389,24 @@ const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
         overheadLighting={false}
         scaleTier={resolvedScaleTier}
       >
-        {usesSpriteAtlas ? (
-          <EnemySpriteRig
+        <EnemyBlinkProvider blinkStage={0}>
+          <EnemyCreatureRig
             enemyName={enemyName}
-            size={size}
-            mood={effectiveMood}
+            expression={resolveEnemyExpression({
+              healthState,
+              mood: effectiveMood,
+              activeReaction: null,
+              isBlinking: false,
+              blinkStage: 0,
+            })}
+            blinkStage={0}
             healthState={healthState}
-            activeReaction={null}
-            reactionKey={0}
-            massClass={getEnemyMassClass(enemyName, resolvedScaleTier)}
-            animate={false}
-            lightweight
-            quiet={quiet}
+            gazeOffset={STATIC_GAZE}
+            facing={resolvedFacing}
+            scaleTier={resolvedScaleTier}
             silhouette={silhouette}
-            paperCutoutPx={resolvedPaperCutout ? borderPx : 0}
           />
-        ) : (
-          <EnemyBlinkProvider blinkStage={0}>
-            <EnemyCreatureRig
-              enemyName={enemyName}
-              expression={resolveEnemyExpression({
-                healthState,
-                mood: effectiveMood,
-                activeReaction: null,
-                isBlinking: false,
-                blinkStage: 0,
-              })}
-              blinkStage={0}
-              healthState={healthState}
-              gazeOffset={STATIC_GAZE}
-              facing={resolvedFacing}
-              scaleTier={resolvedScaleTier}
-              silhouette={silhouette}
-            />
-          </EnemyBlinkProvider>
-        )}
+        </EnemyBlinkProvider>
       </RigVisualProvider>
     );
 
@@ -1520,7 +1440,6 @@ const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
               baseOffsetY={1}
               borderPx={borderPx}
               silhouetteMode={silhouette}
-              disableWebFilter={usesSpriteAtlas}
               fill
             >
               {rig}
@@ -1589,10 +1508,9 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
     typeof enemy === 'string'
       ? enemy
       : enemy?.name ?? 'Sparring Foe';
-  const usesSpriteAtlas = hasEnemySpriteAtlas(enemyName);
   const shouldAnimate = animate && !lightweight && !reducedMotion && appActive;
   const shouldLightweightBreathe =
-    animate && lightweight && !reducedMotion && appActive && !quiet && !usesSpriteAtlas;
+    animate && lightweight && !reducedMotion && appActive && !quiet;
   const explicitTier = typeof enemy === 'object' && enemy && enemy.tier ? enemy.tier : undefined;
   const rawTier = explicitTier ?? getEnemyDefaultTier(enemyName);
   const resolvedTier = Math.max(1, Math.min(4, rawTier)) as EnemyTier;
@@ -1621,7 +1539,6 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
     mood === 'idle' && personality.naturallySleepy && healthState === 'pristine'
       ? 'sleepy'
       : mood;
-  const spriteTempo = getEnemySpriteMoodTempo(effectiveMood);
 
   const resolvedHitKind: HitKind = reaction?.hitKind ?? reaction?.hitStyle ?? hitKind ?? 'throw';
 
@@ -1648,8 +1565,6 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
     healthState,
     personality,
     pivots,
-    atlasBakedIdle: usesSpriteAtlas,
-    spriteTempo,
     reaction,
     hitTier,
     hitKind: resolvedHitKind,
@@ -1812,7 +1727,6 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
       showStandeeBase={resolvedStandeeBase}
       silhouetteMode={silhouette}
       animatedCutout={animate}
-      disableWebCutoutFilter={usesSpriteAtlas}
       shadow={
         lightweight || silhouette
           ? undefined
@@ -1833,48 +1747,27 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
             overheadLighting={!lightweight}
             scaleTier={resolvedScaleTier}
           >
-            {usesSpriteAtlas ? (
-              <EnemySpriteRig
+            <EnemyBlinkProvider blinkStage={motion.blinkStage}>
+              <EnemyCreatureRig
                 enemyName={enemyName}
-                size={size}
-                mood={effectiveMood}
+                expression={expression}
+                blinkStage={motion.blinkStage}
                 healthState={healthState}
-                activeReaction={motion.activeReaction}
-                reactionKey={motion.reactionKey}
-                attackStrikeStartMs={attackTimings.strikeStartMs}
-                massClass={massClass}
-                painHitstopMs={motion.reactionHitstopMs}
-                spriteClockMs={motion.spriteClockMs}
-                spriteIdleSec={motion.spriteIdleSec}
-                animate={animate}
-                lightweight={lightweight}
-                quiet={quiet}
+                gazeOffset={motion.gaze}
+                facing={resolvedFacing}
+                scaleTier={resolvedScaleTier}
                 silhouette={silhouette}
-                paperCutoutPx={resolvedPaperCutout ? (size >= 96 ? 2.9 : size >= 64 ? 2.5 : size >= 44 ? 2.1 : 1.5) : 0}
+                headStyle={motion.headStyle}
+                leftEarStyle={motion.leftEarStyle}
+                rightEarStyle={motion.rightEarStyle}
+                tailStyle={motion.tailStyle}
+                pawStyle={motion.pawStyle}
               />
-            ) : (
-              <EnemyBlinkProvider blinkStage={motion.blinkStage}>
-                <EnemyCreatureRig
-                  enemyName={enemyName}
-                  expression={expression}
-                  blinkStage={motion.blinkStage}
-                  healthState={healthState}
-                  gazeOffset={motion.gaze}
-                  facing={resolvedFacing}
-                  scaleTier={resolvedScaleTier}
-                  silhouette={silhouette}
-                  headStyle={motion.headStyle}
-                  leftEarStyle={motion.leftEarStyle}
-                  rightEarStyle={motion.rightEarStyle}
-                  tailStyle={motion.tailStyle}
-                  pawStyle={motion.pawStyle}
-                />
-              </EnemyBlinkProvider>
-            )}
+            </EnemyBlinkProvider>
             {!lightweight && !silhouette && (
               <CreatureDamageOverlay
                 healthState={healthState}
-                headStyle={usesSpriteAtlas ? undefined : motion.headStyle}
+                headStyle={motion.headStyle}
                 animate={shouldAnimate}
                 suppressBandages
                 testID="enemy-damage-overlay"

@@ -12,7 +12,6 @@ import {
   playEnemySpeciesFidget,
 } from '@/components/enemies/EnemyAvatar';
 import { EnemyEyes, EnemyBlinkProvider } from '@/components/enemies/EnemyEyes';
-import { getEnemySpriteAtlasSpec } from '@/components/enemies/enemySpriteRegistry';
 import {
   EnemyCreatureRig,
   getEnemyDefaultTier,
@@ -20,7 +19,6 @@ import {
   getEnemySpeciesClass,
   isBossEnemy,
 } from '@/components/enemies/enemyRegistry';
-import { SILHOUETTE_INK } from '@/components/illustration/primitives';
 import {
   buildEnemyPersonality,
   getEnemyAttackTimings,
@@ -340,7 +338,7 @@ describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, specie
     });
   });
 
-  describe('4. All 9 upgraded 3/4 LEFT storybook bosses render with Option B sprite atlases, SVG craft & clean #121212 silhouettes', () => {
+  describe('4. All 9 iconic bosses render boss halo, 3/4 left lean & clean #121212 silhouettes', () => {
     const collectNodes = (node: any, out: any[] = []): any[] => {
       if (!node || typeof node !== 'object') return out;
       if (Array.isArray(node)) {
@@ -353,13 +351,10 @@ describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, specie
     };
 
     it.each(UPGRADED_BOSSES)(
-      '%s renders with Option B EnemySpriteRig atlas & #121212 silhouette, preserving underlying SVG rig craft',
+      '%s renders boss halo, 3/4 left lean & clean #121212 silhouette through EnemyAvatar and EnemyCreatureRig',
       bossName => {
         const tier = getEnemyDefaultTier(bossName);
-        const spec = getEnemySpriteAtlasSpec(bossName);
-        expect(spec).toBeDefined();
 
-        // 1) Live EnemyAvatar renders the Option B 8x8 sprite atlas + boss halo (prev crossfade layer unmounted at rest)
         const normal = render(
           <EnemyAvatar
             enemy={{ name: bossName, tier }}
@@ -369,41 +364,9 @@ describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, specie
             animate={false}
           />
         );
-        expect(normal.getByTestId('enemy-sprite-viewport')).toBeTruthy();
         expect(normal.getByTestId('boss-atmospheric-halo')).toBeTruthy();
-        const atlas = normal.getByTestId('enemy-sprite-atlas');
-        expect(atlas.props.source).toBe(spec?.source);
-        expect(normal.queryByTestId('enemy-sprite-atlas-prev')).toBeNull();
-        const flatStyle = Array.isArray(atlas.props.style)
-          ? Object.assign({}, ...atlas.props.style.filter(Boolean))
-          : atlas.props.style;
-        expect(flatStyle.width).toBe(84 * 8);
-        expect(flatStyle.height).toBe(84 * 8);
         normal.unmount();
 
-        // 2) Live EnemyAvatar silhouette mode flattens sprite atlas cleanly to #121212 with no prev layer
-        const sil = render(
-          <EnemyAvatar
-            enemy={{ name: bossName, tier }}
-            size={84}
-            mood="idle"
-            facing="left"
-            animate={false}
-            silhouette
-          />
-        );
-        expect(sil.getByTestId('enemy-sprite-silhouette')).toBeTruthy();
-        expect(sil.queryByTestId('enemy-sprite-atlas-prev')).toBeNull();
-        const silAtlas = sil.getByTestId('enemy-sprite-atlas');
-        const silFlat = Array.isArray(silAtlas.props.style)
-          ? Object.assign({}, ...silAtlas.props.style.filter(Boolean))
-          : silAtlas.props.style;
-        expect(
-          silAtlas.props.tintColor === SILHOUETTE_INK || silFlat?.filter === 'brightness(0)'
-        ).toBe(true);
-        sil.unmount();
-
-        // 3) Underlying storybook SVG EnemyCreatureRig retains gradients, 3/4 left lean & clean #121212 silhouette
         const svgNormal = render(
           <RigVisualProvider silhouette={false} facing="left" overheadLighting scaleTier="boss">
             <EnemyCreatureRig
@@ -466,8 +429,8 @@ describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, specie
       }
     );
 
-    it('keeps World 2-5 SVG foes rendering gradients, 3/4 left lean, and solid #121212 silhouette through EnemyAvatar', () => {
-      const svgFoe = render(
+    it('renders non-boss foes with gradients, 3/4 left lean, and solid #121212 silhouette through EnemyAvatar', () => {
+      const foe = render(
         <EnemyAvatar
           enemy={{ name: 'Charging Boar', tier: 2 }}
           size={84}
@@ -476,15 +439,14 @@ describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, specie
           animate={false}
         />
       );
-      expect(svgFoe.queryByTestId('enemy-sprite-viewport')).toBeNull();
-      const nodes = collectNodes(svgFoe.toJSON());
+      const nodes = collectNodes(foe.toJSON());
       expect(nodes.filter(n => n.type === 'LinearGradient').length).toBeGreaterThanOrEqual(1);
       expect(
         nodes.filter(
           n => typeof n.props?.transform === 'string' && n.props.transform.includes('translate(-')
         ).length
       ).toBeGreaterThanOrEqual(1);
-      svgFoe.unmount();
+      foe.unmount();
     });
   });
 });

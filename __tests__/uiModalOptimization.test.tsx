@@ -98,17 +98,6 @@ jest.mock('@/rig', () => {
   };
 });
 
-jest.mock('@/components/wardrobe/Style3DAxolotlPreview', () => {
-  const ReactActual = require('react');
-  const { View: RNView } = require('react-native');
-  const actual = jest.requireActual('@/components/wardrobe/Style3DAxolotlPreview.native');
-  return {
-    ...actual,
-    Style3DAxolotlPreview: ({ testID }: { testID?: string }) =>
-      ReactActual.createElement(RNView, { testID: testID ?? 'style-store-3d-axolotl' }),
-  };
-});
-
 const mockFetchSocialLeaderboard = jest.fn();
 const mockEnsureSocialProfile = jest.fn(async () => ({
   playerId: 'self-1',

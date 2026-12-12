@@ -5,7 +5,7 @@
  *  1. `react-native-web`'s `<Image>` starts in `IDLE` (blank frame 1) unless
  *     `Image.prefetch(uri)` has populated `ImageUriCache`. Calling `prefetchImageSource`
  *     warms `ImageUriCache` so every `<Image>` mounts immediately in `LOADED` state.
- *  2. Web `<canvas>` sprite renderers (`EnemySpriteRig`) need a synchronous
+ *  2. Web `<canvas>` image renderers need a synchronous
  *     `HTMLImageElement` (`complete && naturalWidth > 0`) that has already passed
  *     `img.decode()` off the main thread so frame 0 draws instantaneously with zero
  *     decode stall and zero pop-in.
