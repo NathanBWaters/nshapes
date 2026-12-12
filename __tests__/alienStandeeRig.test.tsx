@@ -624,6 +624,13 @@ describe('EnemyAvatar Integration, Battle Damage Plumb-Through, and Battery Guar
     });
     expect(result.current.lastHitDamage).toBe(245);
     expect(result.current.hitReactionNonce).toBe(2);
+
+    // Subsequent hit without numeric damage clears stale lastHitDamage so legacy hitTier fallback runs cleanly
+    act(() => {
+      result.current.triggerReaction('pain', { hitTier: 0 });
+    });
+    expect(result.current.lastHitDamage).toBeNull();
+    expect(result.current.hitReactionNonce).toBe(3);
   });
 
   it('enforces single-loop perfWatchdog & useAppActive background gating (0 loops static or backgrounded)', () => {

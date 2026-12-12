@@ -69,6 +69,8 @@ export function useEnemyConductor(options: UseEnemyConductorOptions): EnemyCondu
       setHitReactionNonce(hitNonceRef.current);
       if (typeof meta?.damage === 'number' && Number.isFinite(meta.damage) && meta.damage > 0) {
         setLastHitDamage(meta.damage);
+      } else {
+        setLastHitDamage(null);
       }
     }
   }, []);
