@@ -34,7 +34,10 @@ import { usePointerTilt } from '@/hooks/usePointerTilt';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { TRICK_RULES } from '@/adventure/data/rules';
 import {
+  cardMarkCount,
   isCardSticky,
+  isCardWanted,
+  MAX_CARD_MARKS,
   primaryMarkFlavor,
   type BountyState,
   type MarkFlavor,
@@ -711,24 +714,31 @@ const CardPointerTiltWrap: React.FC<{
   );
 };
 
-/** Icon + optional compact counter for the unified crimson Mark chip across all 7 Mark flavors. */
-const markChipMeta = (flavor: MarkFlavor, card: CardType): { icon: IconName; label?: string } => {
+/** Icon + optional compact counter for the unified crimson Mark chip across all Mark flavors (shows ×2–×5 when Marks stack). */
+const markChipMeta = (flavor: MarkFlavor, card: CardType, markCount: number): { icon: IconName; label?: string } => {
   switch (flavor) {
-    case 'pinata':
-      return { icon: 'delapouite/pinata', label: `+${Math.round(card.bounty ?? 0)}` };
-    case 'chest':
-      return { icon: 'delapouite/mimic-chest', label: `+${Math.round(card.chest ?? 0)}` };
+    case 'pinata': {
+      const bonus = `+${Math.round(card.bounty ?? 0)}`;
+      return { icon: 'delapouite/pinata', label: markCount > 1 ? `${bonus} · ×${markCount}` : bonus };
+    }
+    case 'chest': {
+      const bonus = `+${Math.round(card.chest ?? 0)}`;
+      return { icon: 'delapouite/mimic-chest', label: markCount > 1 ? `${bonus} · ×${markCount}` : bonus };
+    }
     case 'hot':
-      return { icon: 'delapouite/potato' };
+      return { icon: 'delapouite/potato', ...(markCount > 1 ? { label: `×${markCount}` } : {}) };
     case 'magnet':
-      return { icon: 'lorc/magnet' };
+      return { icon: 'lorc/archery-target', ...(markCount > 1 ? { label: `×${markCount}` } : {}) };
     case 'wanted':
-      return { icon: 'delapouite/wanted-reward' };
+      return { icon: 'delapouite/wanted-reward', ...(markCount > 1 ? { label: `×${markCount}` } : {}) };
     case 'doubler':
-      return { icon: 'lorc/cursed-star', label: `×${TRICK_RULES.curseMultiplier}` };
+      return {
+        icon: 'lorc/cursed-star',
+        label: markCount > 1 ? `×${TRICK_RULES.curseMultiplier} · ${markCount}` : `×${TRICK_RULES.curseMultiplier}`,
+      };
     case 'mark':
     default:
-      return { icon: 'lorc/archery-target' };
+      return { icon: 'lorc/archery-target', ...(markCount > 1 ? { label: `×${markCount}` } : {}) };
   }
 };
 
@@ -808,8 +818,17 @@ const Card: React.FC<CardProps> = ({
     isWanted === true && (baseMarkFlavor === null || baseMarkFlavor === 'mark' || baseMarkFlavor === 'doubler')
       ? 'wanted'
       : isWanted === false && baseMarkFlavor === 'wanted'
-        ? (card.doubler ? 'doubler' : card.marked ? 'mark' : null)
+        ? (card.doubler ? 'doubler' : (card.marked || (card.marks ?? 0) > 0) ? 'mark' : null)
         : baseMarkFlavor;
+  const baseMarkCount = cardMarkCount(card, resolvedBounty);
+  const wantedByBounty = isCardWanted(card, resolvedBounty);
+  const totalMarkCount = Math.max(
+    0,
+    Math.min(
+      MAX_CARD_MARKS,
+      baseMarkCount + (isWanted === true && !wantedByBounty ? 1 : isWanted === false && wantedByBounty ? -1 : 0)
+    )
+  );
   const isSticky = isCardSticky(card);
   const bgAttrActive =
     showBackgroundCode ??
@@ -1348,7 +1367,7 @@ const Card: React.FC<CardProps> = ({
     // Priority 4: Unified Mark chip (all 7 Mark flavors collapse into 1 slot) + Twin / Connected
     // Piñata & Chest bounties use warm cream/terracotta parchment styling (`t1_out_03.jpg`); hostile marks stay crimson.
     if (markFlavor && !(markFlavor === 'hot' && hasHotTimer)) {
-      const { icon, label } = markChipMeta(markFlavor, card);
+      const { icon, label } = markChipMeta(markFlavor, card, totalMarkCount);
       const isWarmBounty = markFlavor === 'pinata' || markFlavor === 'chest';
       chips.push({
         key: 'mark',
@@ -1483,7 +1502,7 @@ const Card: React.FC<CardProps> = ({
   const pressableCard = (
     <Pressable
       testID={`card-${shape}-${color}-${number}-${shading}${isDud ? '-dud' : ''}${isFaceDown ? '-facedown' : ''}${hasBomb ? '-bomb' : ''}${hasCountdown ? '-countdown' : ''}`}
-      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, make any match to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} matches before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? ', marked, wanted' : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
+      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, make any match to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} matches before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? `, marked, wanted${totalMarkCount > 1 ? `, ${totalMarkCount} marks` : ''}` : totalMarkCount > 1 ? `, marked, ${totalMarkCount} marks` : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
       accessibilityState={{ selected: Boolean(selected) }}
       style={[
         getCardStyle(),

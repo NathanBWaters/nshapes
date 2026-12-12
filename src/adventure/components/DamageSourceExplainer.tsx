@@ -464,7 +464,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'BONUS',
       categoryColor: '#DC2626',
       subtitle: subtitle ?? 'Fight-Long Mark Scaling',
-      what: 'Permanent fight-long multiplier applied whenever a match includes any Marked card (Magnet, Wanted, Piñata, Chest, Hot Potato, or lifted Curse).',
+      what: 'Permanent fight-long multiplier applied whenever a match includes any Marked card (Marker, Wanted, Piñata, Chest, Hot Potato, or lifted Curse).',
       details: [
         {
           icon: 'lorc/archery-target',

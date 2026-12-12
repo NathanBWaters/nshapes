@@ -7,6 +7,7 @@ import { isValidCombination } from '@/utils/gameUtils';
 import { runReducer } from '@/adventure/engine/run';
 import { allSets, countDifferentAttributes } from '@/adventure/engine/sets';
 import { ALBUM_PAGE_BONUS, albumPageOf } from '@/adventure/engine/gear';
+import { cardMarkCount, MAX_CARD_MARKS } from '@/adventure/engine/cardPredicates';
 import { SURGE_RULES, TRICK_RULES } from '@/adventure/data/rules';
 import { charmWeapons, getArmoryWeapon } from '@/adventure/data/armory';
 import { TRICK_WEAPON_IDS } from '@/adventure/data/adventureWeapons';
@@ -45,21 +46,90 @@ describe('Armory shelves', () => {
   });
 });
 
-describe('Magnet', () => {
-  it('marks one card; a Set with it hits harder and the mark moves', () => {
+describe('Marker (formerly Magnet)', () => {
+  it('is named Marker, leaves random Marks that stay and stack up to 5 per card, and pays per Mark matched', () => {
+    const markerDef = getArmoryWeapon('magnet')!;
+    expect(markerDef.name).toBe('Marker');
     let s = withTrick({ magnetDamage: 6 });
     s = tick(s, 1000);
-    const marked = s.board.filter(c => c.magnet);
-    expect(marked).toHaveLength(1);
-    const withMark = findSet(s, set => set.some(c => c.magnet));
-    expect(withMark).toBeDefined();
-    if (!withMark) throw new Error('missing Magnet Set');
-    const next = playSet(s, withMark);
-    expect(next.log[next.log.length - 1].lines).toContainEqual({ type: 'rule', amount: 6, text: 'Magnet!' });
-    expect(next.board.filter(c => c.magnet)).toHaveLength(1);
-    expect(next.board.find(c => c.magnet)!.id).not.toBe(marked[0].id);
-    const without = findSet(s, set => !set.some(c => c.magnet));
-    if (without) expect(playSet(s, without).log.at(-1)!.lines.some(l => l.text === 'Magnet!')).toBe(false);
+    const totalMarks = (run: RunState) => run.board.reduce((sum, c) => sum + cardMarkCount(c, run.gear.bounty), 0);
+    expect(totalMarks(s)).toBe(1);
+
+    // Matching a card with 3 stacked Marks pays 3 × 6 = +18 Marker damage, and leaves a fresh Mark behind
+    const triple = findSet(s)!;
+    const targetId = triple[0].id;
+    s = {
+      ...s,
+      board: s.board.map(c => (c.id === targetId ? { ...c, marked: true, marks: 3 } : { ...c, marked: false, marks: undefined, magnet: false })),
+    };
+    const next = playSet(s, s.board.filter(c => triple.some(t => t.id === c.id)));
+    expect(next.log[next.log.length - 1].lines).toContainEqual({ type: 'rule', amount: 18, text: 'Marker!' });
+    expect(totalMarks(next)).toBe(1);
+
+    // Matching without any Marked card does not pay Marker!, and existing Marks remain while a new random Mark is added
+    const without = findSet(next, set => set.every(c => cardMarkCount(c, next.gear.bounty) === 0));
+    if (without) {
+      const afterUnmarked = playSet(next, without);
+      expect(afterUnmarked.log.at(-1)!.lines.some(l => l.text === 'Marker!')).toBe(false);
+      expect(totalMarks(afterUnmarked)).toBe(2);
+    }
+
+    // Even after many matches without matching Marked cards, no card ever exceeds MAX_CARD_MARKS (5)
+    let stacked = withTrick({ magnetDamage: 6, magnetMarks: 3 });
+    stacked = tick(stacked, 1000);
+    for (let i = 0; i < 30; i++) {
+      stacked = playSet(stacked);
+      for (const c of stacked.board) {
+        expect(cardMarkCount(c, stacked.gear.bounty)).toBeLessThanOrEqual(MAX_CARD_MARKS);
+        expect(c.marks ?? 0).toBeLessThanOrEqual(MAX_CARD_MARKS);
+      }
+    }
+  });
+
+  it('pays and scales off Bounty Poster Wanted Marks as well as stacked Marker Marks', () => {
+    let s = startFight({ level: testLevel({ foes: [{ name: 'Dummy', hp: 999_000 }] }) });
+    s = withWeapons(s, getArmoryWeapon('magnet')!, getArmoryWeapon('bounty-poster')!);
+    s = tick(s, 1000);
+    const bounty = s.gear.bounty!;
+    expect(bounty).toBeTruthy();
+
+    // Build a Set of 3 Wanted cards (0 explicit Marker Marks) -> 3 Marks matched!
+    // Marker Lv1 pays 3 × 6 = 18 damage AND grows by 1 stack (3/3 Marks matched)!
+    const wantedTriple = findSet(s, set =>
+      set.every(c => (c as unknown as Record<string, unknown>)[bounty.attribute] === bounty.value)
+    );
+    // Construct deterministic 3 Wanted cards in slots 0..2 if board didn't already have an all-Wanted Set
+    const wantedVal = bounty.value;
+    const mkWantedBoard = () => {
+      const base = [...s.board];
+      const attr = bounty.attribute;
+      const three: [Card, Card, Card] = [
+        { ...base[0], shape: 'oval', color: 'red', number: 1, shading: 'solid', marked: false, marks: undefined, magnet: false },
+        { ...base[1], shape: 'diamond', color: 'green', number: 2, shading: 'solid', marked: false, marks: undefined, magnet: false },
+        { ...base[2], shape: 'squiggle', color: 'purple', number: 3, shading: 'solid', marked: false, marks: undefined, magnet: false },
+      ];
+      for (const card of three) {
+        if (attr === 'shape') card.shape = wantedVal as Card['shape'];
+        else if (attr === 'color') card.color = wantedVal as Card['color'];
+        else if (attr === 'number') card.number = wantedVal as Card['number'];
+      }
+      // Make all 3 share the wanted attribute while differing on the other 2 -> always a valid Set!
+      base[0] = three[0];
+      base[1] = three[1];
+      base[2] = three[2];
+      return { board: base, set: three };
+    };
+    const { board, set } = wantedTriple
+      ? {
+          board: s.board.map(c => ({ ...c, marked: false, marks: undefined, magnet: false })),
+          set: wantedTriple.map(c => ({ ...c, marked: false, marks: undefined, magnet: false })),
+        }
+      : mkWantedBoard();
+    s = { ...s, board };
+    const after = playSet(s, set);
+    const markerDmg = (getArmoryWeapon('magnet') as AdventureWeapon).modifiers!.magnetDamage!;
+    expect(after.log.at(-1)!.lines).toContainEqual({ type: 'rule', amount: markerDmg * 3, text: 'Marker!' });
+    expect(after.growth['magnet#0']?.stacks ?? 0).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -116,17 +186,23 @@ describe('Odd One Out and the Collector\'s Album', () => {
 });
 
 describe('Snowball and the Glass Sword', () => {
-  it('Snowball stacks per Set up to its max and an unshielded mistake halves it (Shield protects Snowball)', () => {
-    let s = withTrick({ snowballStep: 1, snowballMax: 3 });
-    for (let i = 0; i < 5; i++) s = playSet(s);
-    expect(s.gear.snowball).toBe(3);
-    expect(s.log[s.log.length - 1].lines).toContainEqual({ type: 'rule', amount: 3, text: 'Snowball' });
+  it('Snowball starts at 0, scales infinitely on clean matches, and resets to 0 on an unshielded mistake (Shield protects Snowball)', () => {
+    let s = withTrick({ snowballStep: 2 });
+    expect(s.gear.snowball).toBe(0);
+    // First match scores with 0 bonus, then increments to 1
+    s = playSet(s);
+    expect(s.gear.snowball).toBe(1);
+    expect(s.log[s.log.length - 1].lines.some(l => l.text === 'Snowball')).toBe(false);
+    // Scales infinitely past any legacy cap (e.g. 12 clean matches!)
+    for (let i = 0; i < 11; i++) s = playSet(s);
+    expect(s.gear.snowball).toBe(12);
+    expect(s.log[s.log.length - 1].lines).toContainEqual({ type: 'rule', amount: 22, text: 'Snowball' });
     // Shield absorbs first mistake and skips onMistakeGear (D2)
     s = miss(s);
-    expect(s.gear.snowball).toBe(3);
-    // Unshielded mistake halves Snowball
+    expect(s.gear.snowball).toBe(12);
+    // Unshielded mistake resets Snowball all the way to 0!
     s = miss(s);
-    expect(s.gear.snowball).toBe(1);
+    expect(s.gear.snowball).toBe(0);
   });
 
   it('the Glass Sword pays until an unshielded mistake shatters it (Shield protects Glass Sword)', () => {

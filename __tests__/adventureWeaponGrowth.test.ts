@@ -222,12 +222,28 @@ describe('weapons grow during a fight', () => {
     expect(stacksOf(s, 'second-chance')).toBe(0);
   });
 
-  it('Magnet: more marked cards once it has grown', () => {
+  it('Marker: leaves more random Marks once grown and scales off total Marks matched', () => {
     let s = held(['magnet']);
-    expect(s.board.filter(c => c.magnet)).toHaveLength(1);
-    s = { ...s, growth: { [growthKey('magnet', 0)]: { stacks: 2, progress: 0 } } };
+    const countMarks = (run: RunState) => run.board.reduce((sum, c) => sum + (c.marks ?? (c.marked ? 1 : 0)), 0);
+    expect(countMarks(s)).toBe(1);
+    // Clear board marks and inject 2 growth stacks -> leaves 3 random Marks after each match
+    s = {
+      ...s,
+      board: s.board.map(c => ({ ...c, marked: false, marks: undefined, magnet: false })),
+      growth: { [growthKey('magnet', 0)]: { stacks: 2, progress: 0 } },
+    };
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(s.board.filter(c => c.magnet)).toHaveLength(3);
+    expect(countMarks(s)).toBe(3);
+
+    // Matching a single card with 3 stacked Marks triggers a full growth stack (every 3 Marks matched!)
+    let s2 = held(['magnet']);
+    s2 = {
+      ...s2,
+      board: s2.board.map((c, i) => (i === 0 ? { ...c, marked: true, marks: 3 } : { ...c, marked: false, marks: undefined, magnet: false })),
+    };
+    s2 = matchAt(s2, [0, 1, 2], SAME_NUMBER);
+    expect(stacksOf(s2, 'magnet')).toBe(1);
+    expect(s2.fightScaling?.fightMults?.['growth:magnet:0']?.value).toBeCloseTo(1.15, 4);
   });
 
   it('Rally Horn: all-Bolt Rally permanently adds +8 Rally damage and ×1.20 compounding fight mult', () => {
@@ -329,12 +345,14 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(s.gear.glassBroken).toBe(true);
   });
 
-  it('Snowball: reaching its limit raises the limit by +3 per Avalanche', () => {
+  it('Snowball: scales infinitely and raises step damage by +0.25 every 5 clean stacks', () => {
     let s = held(['snowball']);
-    const cap = Math.round(weapon(s, 'snowball').modifiers!.snowballMax!);
-    for (let i = 0; i < cap; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    const baseStep = weapon(s, 'snowball').modifiers!.snowballStep!;
+    expect(weapon(s, 'snowball').modifiers!.snowballMax).toBeUndefined();
+    for (let i = 0; i < 5; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(s.gear.snowball).toBe(5);
     expect(stacksOf(s, 'snowball')).toBe(1);
-    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(cap + 3);
+    expect(weapon(s, 'snowball').modifiers!.snowballStep).toBeCloseTo(baseStep + 0.25, 4);
   });
 
   it('Mirror Shard: reusing two spots boosts future Board-Slot Power stamped on reused spots', () => {
@@ -633,24 +651,30 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     expect(s.fightScaling?.fightMults?.['growth:fog-lantern:0']?.value).toBeCloseTo(1.15, 4);
   });
 
-  it('Snowball: base max 6 triggers Avalanche every 3 clean Sets thereafter (+3 max stacks & fight-long ×1.15 compounding)', () => {
+  it('Snowball: starts at 0, scales infinitely, triggers growth every 5 stacks (+0.25 step & fight-long ×1.15 compounding), and resets on mistake', () => {
     let s = held(['snowball'], {
-      level: testLevel({ foes: [{ name: 'Wave1', hp: 999_000 }, { name: 'Wave2', hp: 999_000 }] }),
+      level: testLevel({ foes: [{ name: 'Wave1', hp: 999_000 }, { name: 'Wave2', hp: 999_000 }], rules: { hearts: 10 } }),
     });
-    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(6);
-    for (let i = 0; i < 6; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    const baseStep = weapon(s, 'snowball').modifiers!.snowballStep!;
+    expect(s.gear.snowball).toBe(0);
+    for (let i = 0; i < 5; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(s.gear.snowball).toBe(5);
     expect(stacksOf(s, 'snowball')).toBe(1);
-    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(9);
+    expect(weapon(s, 'snowball').modifiers!.snowballStep).toBeCloseTo(baseStep + 0.25, 4);
     expect(s.fightScaling?.fightMults?.['growth:snowball:0']?.value).toBeCloseTo(1.15, 4);
-    // Sets 7 and 8 climb toward cap 9 without triggering Avalanche every Set
-    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    // Matches 6..9 continue climbing uncapped without firing a stack until 10
+    for (let i = 0; i < 4; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(s.gear.snowball).toBe(9);
     expect(stacksOf(s, 'snowball')).toBe(1);
-    // 9th clean Set triggers Avalanche #2 (cap 9 -> 12, compounding 1.15^2 = 1.3225!)
+    // 10th clean match triggers stack #2 (+0.5 total step, compounding 1.15^2 = 1.3225!)
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    expect(s.gear.snowball).toBe(10);
     expect(stacksOf(s, 'snowball')).toBe(2);
-    expect(Math.round(weapon(s, 'snowball').modifiers!.snowballMax!)).toBe(12);
+    expect(weapon(s, 'snowball').modifiers!.snowballStep).toBeCloseTo(baseStep + 0.5, 4);
     expect(s.fightScaling?.fightMults?.['growth:snowball:0']?.value).toBeCloseTo(1.3225, 3);
+    // Unshielded mistake resets Snowball to 0
+    s = missWith({ ...s, waveShields: 0, shields: 0 }, [RED[0], RED[0], GREEN[1]]);
+    expect(s.gear.snowball).toBe(0);
   });
 
   it("Collector's Album: completing an Album stamps +2 permanent Board-Slot Power on matched slots & ×1.30 compounding", () => {

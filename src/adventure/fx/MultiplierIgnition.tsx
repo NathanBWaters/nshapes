@@ -48,6 +48,7 @@ import {
 } from '../engine/sources';
 import { BASE_PATIENCE_MS, patientWindowMsForMods } from '../engine/passives';
 import { CLOCK_SLOW_CAP_PCT } from '../engine/fight';
+import { isCardMarked } from '../engine/cardPredicates';
 import {
   activeSimplifiedTraits,
   dimensionLabel,
@@ -709,7 +710,7 @@ const scaleCountForState = (run: RunState, per: Scale, ownerWeaponId?: string): 
       return Object.values(run.growth ?? {}).reduce((sum, g) => sum + (g?.stacks ?? 0), 0);
     case 'holoOnBoard': return run.board.filter(c => c.holo).length;
     case 'activeLinks': return run.connections.length;
-    case 'markedOnBoard': return run.board.filter(c => Boolean(c.marked || c.magnet || c.bounty || c.chest || c.doubler || c.hot)).length;
+    case 'markedOnBoard': return run.board.filter(c => isCardMarked(c, run.gear.bounty)).length;
     case 'stickyOnBoard': return run.board.filter(c => (c.health ?? 1) > 1).length;
     case 'hazardsOnBoard':
       return run.board.filter(

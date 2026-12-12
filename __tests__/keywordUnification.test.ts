@@ -335,6 +335,7 @@ describe('1. Unified Marks across all 7 Mark flavors', () => {
         board: baseBoard,
         gear: { ...s.gear, bounty: mc.bounty ?? null },
         synergy: { ...s.synergy, marks: 0 },
+        events: [],
       };
       const coinsBefore = s.coins;
       const repelBefore = s.weaponEvolutions.find(t => t.weaponId === 'magnet')!.progress;
@@ -902,6 +903,23 @@ describe('3. Unified Sticky (wasSticky, stripSticky, Tar Pit, Piñata, burn/wipe
     );
     expect(tarView.getByTestId('card-sticky-badge')).toHaveTextContent('×2');
     tarView.unmount();
+
+    // Stacked Marks (up to 5 per card): displays ×3 for 3 Marker Marks and caps at ×5 when combined with Wanted
+    const stackedView = render(
+      React.createElement(Card, { card: mkCard('ui-stacked-mark', 'oval', 'purple', 2, { marked: true, marks: 3 }), onClick: () => {} })
+    );
+    expect(stackedView.getByTestId('card-marked-badge')).toHaveTextContent('×3');
+    stackedView.unmount();
+
+    const stackedWantedView = render(
+      React.createElement(
+        CardBoardProvider,
+        { overlay: { bounty }, clockMs: 0 },
+        React.createElement(Card, { card: mkCard('ui-stacked-wanted', 'diamond', 'red', 1, { marked: true, marks: 5 }), onClick: () => {} })
+      )
+    );
+    expect(stackedWantedView.getByTestId('card-marked-badge')).toHaveTextContent('×5');
+    stackedWantedView.unmount();
   });
 });
 

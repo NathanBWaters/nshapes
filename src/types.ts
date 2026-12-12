@@ -60,6 +60,8 @@ export interface Card {
   holoBy?: string;
   /** Generic Synergy mark placed by weapons, evolutions, or rules (feeds `marks` Synergy node) */
   marked?: boolean;
+  /** Stackable Marks stamped directly onto this card (1–5, capped at `MAX_CARD_MARKS = 5`). */
+  marks?: number;
   /** Provenance sourceRef of what Marked this card (`'weapon:...'`, `'evo:...'`, etc.). Zero gameplay side effects. */
   markedBy?: string;
   /** Seconds remaining on bomb (unified with `countdownTimer`, always in seconds) */

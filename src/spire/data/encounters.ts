@@ -150,7 +150,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     startingCoins: 100,
     startingHints: 2,
     startingGraces: 2,
-    tagline: 'Shell-game memory trickster — pairs Magnet Marks with rising face-down blind chains.',
+    tagline: 'Shell-game memory trickster — pairs stacked Marker Marks with rising face-down blind chains.',
   },
   'Chill Capybara': {
     fighter: 'Chill Capybara',

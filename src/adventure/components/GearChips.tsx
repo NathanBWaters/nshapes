@@ -459,21 +459,26 @@ export const GearChips: React.FC<{
           peelSign: -1,
         }
       )}
-      {(m.snowballStep ?? 0) > 0 && wrap(
-        'snowball',
-        'run-snowball-chip',
-        [st.chip, g.snowball > 0 && st.cold],
-        <>
-          <WeaponArtIcon weaponId="snowball" fallbackIcon="lorc/snowman" size={16} color={INK} />
-          <Text style={[st.text, scaledText]} numberOfLines={1}>+{g.snowball * (m.snowballStep ?? 0)}/{Math.round(m.snowballMax ?? 0)}</Text>
-        </>,
-        {
-          accessibilityLabel: `Snowball bonus +${g.snowball * (m.snowballStep ?? 0)} of ${Math.round(m.snowballMax ?? 0)}`,
-          procKey: `sb:${g.snowball}`,
-          elevated: g.snowball > 0,
-          peelSign: 1,
-        }
-      )}
+      {(m.snowballStep ?? 0) > 0 && (() => {
+        const effSnowStep = (m.snowballStep ?? 0) + (run.fightScaling?.snowballStepBonus ?? 0);
+        const snowDmg = Math.round(g.snowball * effSnowStep * 100) / 100;
+        const snowText = Number.isInteger(snowDmg) ? `${snowDmg}` : snowDmg.toFixed(1).replace(/\.0$/, '');
+        return wrap(
+          'snowball',
+          'run-snowball-chip',
+          [st.chip, g.snowball > 0 && st.cold],
+          <>
+            <WeaponArtIcon weaponId="snowball" fallbackIcon="lorc/snowman" size={16} color={INK} />
+            <Text style={[st.text, scaledText]} numberOfLines={1}>+{snowText}</Text>
+          </>,
+          {
+            accessibilityLabel: `Snowball bonus +${snowText} (${g.snowball} clean ${g.snowball === 1 ? 'match' : 'matches'})`,
+            procKey: `sb:${g.snowball}`,
+            elevated: g.snowball > 0,
+            peelSign: 1,
+          }
+        );
+      })()}
       {(m.albumDamage ?? 0) > 0 && wrap(
         'collectors-album',
         'run-album-chip',

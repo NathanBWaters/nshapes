@@ -18,6 +18,9 @@ export type MarkFlavor =
   | 'hot'
   | 'doubler';
 
+/** Hard ceiling on total Marks a single card can hold at once. */
+export const MAX_CARD_MARKS = 5;
+
 const cardAttrValue = (c: Card, attr: AttributeName): string | number =>
   attr === 'background' ? (c.background ?? 'white') : c[attr];
 
@@ -28,10 +31,33 @@ export function isCardWanted(c: Card, bounty?: BountyState | null): boolean {
   return val === bounty.value || String(val) === String(bounty.value);
 }
 
+/** Explicit stackable Marks stamped directly onto `c` (`0..MAX_CARD_MARKS`). */
+export function cardExplicitMarks(c: Card): number {
+  const explicit = Math.max(0, Math.min(MAX_CARD_MARKS, Math.round(c.marks ?? 0)));
+  if (explicit > 0) return explicit;
+  return c.marked || c.magnet ? 1 : 0;
+}
+
+/** Marks contributed by other Mark-bearing mechanics on `c` (Wanted, Piñata, Chest, Hot Potato, lifted Curse). */
+export function cardSpecialMarkBonus(c: Card, bounty?: BountyState | null): number {
+  let extra = 0;
+  if (isCardWanted(c, bounty)) extra += 1;
+  if ((c.bounty ?? 0) > 0) extra += 1;
+  if (c.chest !== undefined) extra += 1;
+  if (c.hot) extra += 1;
+  if (c.doubler) extra += 1;
+  return extra;
+}
+
+/** Total effective Marks on `c` across explicit Marks and special Mark sources (capped at `MAX_CARD_MARKS = 5`). */
+export function cardMarkCount(c: Card, bounty?: BountyState | null): number {
+  return Math.min(MAX_CARD_MARKS, cardExplicitMarks(c) + cardSpecialMarkBonus(c, bounty));
+}
+
 /**
  * Canonical Mark predicate: every target-card mechanic is a Mark.
- *  - Generic Mark (`c.marked`)
- *  - Magnet Mark (`c.magnet`)
+ *  - Stackable Marker / Generic Marks (`c.marks` / `c.marked`, up to 5 per card)
+ *  - Legacy Magnet Mark (`c.magnet`)
  *  - Piñata Mark (`(c.bounty ?? 0) > 0`, paired with Sticky)
  *  - Wanted Poster Mark (`isCardWanted(c, bounty)`)
  *  - Greedy Chest Mark (`c.chest !== undefined`)
@@ -39,20 +65,12 @@ export function isCardWanted(c: Card, bounty?: BountyState | null): boolean {
  *  - Lifted Cursed Idol Mark (`c.doubler`)
  */
 export function isCardMarked(c: Card, bounty?: BountyState | null): boolean {
-  return Boolean(
-    c.marked ||
-    c.magnet ||
-    (c.bounty ?? 0) > 0 ||
-    isCardWanted(c, bounty) ||
-    c.chest !== undefined ||
-    c.hot ||
-    c.doubler
-  );
+  return cardMarkCount(c, bounty) > 0;
 }
 
 /**
  * Highest-priority visual Mark flavor for unified single-chip rendering.
- * Priority: pinata > chest > hot > magnet > wanted > doubler > mark.
+ * Priority: pinata > chest > hot > magnet (legacy) > wanted > doubler > mark.
  */
 export function primaryMarkFlavor(c: Card, bounty?: BountyState | null): MarkFlavor | null {
   if ((c.bounty ?? 0) > 0) return 'pinata';
@@ -61,7 +79,7 @@ export function primaryMarkFlavor(c: Card, bounty?: BountyState | null): MarkFla
   if (c.magnet) return 'magnet';
   if (isCardWanted(c, bounty)) return 'wanted';
   if (c.doubler) return 'doubler';
-  if (c.marked) return 'mark';
+  if (c.marked || (c.marks ?? 0) > 0) return 'mark';
   return null;
 }
 

@@ -1756,9 +1756,11 @@ export interface SimplifyState {
 export interface GearState {
   /** Bounty Poster: the wanted value and how many more wanted cards until it changes */
   bounty: { attribute: AttributeName; value: string | number; left: number } | null;
+  /** Marker: whether the opening random Mark(s) for this wave have already been placed */
+  markerSeeded?: boolean;
   /** Mirror Shard: board slots of the player's previous Set */
   lastSetSlots: number[];
-  /** Snowball: stacks this wave */
+  /** Snowball: clean-match stacks (starts at 0, scales infinitely, resets to 0 on mistake) */
   snowball: number;
   /** Collector's Album: traits whose page is filled */
   album: AttributeName[];

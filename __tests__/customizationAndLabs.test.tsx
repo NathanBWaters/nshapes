@@ -314,7 +314,7 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
 
     // Expand Search tray and narrow the weapon list cleanly
     fireEvent.press(armoryView.getByTestId('camp-armory-search-toggle'));
-    fireEvent.changeText(armoryView.getByTestId('camp-armory-search'), 'magnet');
+    fireEvent.changeText(armoryView.getByTestId('camp-armory-search'), 'marker');
     expect(armoryView.getByTestId('camp-armory-magnet')).toBeTruthy();
     expect(armoryView.queryByTestId('camp-armory-blast-powder')).toBeNull();
   });

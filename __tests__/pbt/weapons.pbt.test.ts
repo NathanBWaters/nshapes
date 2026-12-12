@@ -41,6 +41,7 @@ import {
   growthStatBonus,
 } from '@/adventure/data/weaponGrowth';
 import { BASE_RULES, TRICK_RULES } from '@/adventure/data/rules';
+import { cardMarkCount, MAX_CARD_MARKS } from '@/adventure/engine/cardPredicates';
 import { applyWeaponToStats } from '@/adventure/loadout';
 import {
   CLOCK_SLOW_CAP_PCT,
@@ -173,9 +174,11 @@ const assertBoardTrickAndGrowthInvariants = (state: RunState, opts?: { hasMultiC
     const fuseDudCount = state.board.filter(c => c.fuseDud).length;
     expect(fuseDudCount).toBeLessThanOrEqual(TRICK_RULES.fuseDuds);
 
-    // 5. Magnet marks cap (`<= 4`)
-    const magnetCount = state.board.filter(c => c.magnet).length;
-    expect(magnetCount).toBeLessThanOrEqual(4);
+    // 5. Card Mark stacking cap (`<= MAX_CARD_MARKS = 5` Marks per card)
+    for (const c of state.board) {
+      expect(cardMarkCount(c, state.gear.bounty)).toBeLessThanOrEqual(MAX_CARD_MARKS);
+      expect(c.marks ?? 0).toBeLessThanOrEqual(MAX_CARD_MARKS);
+    }
 
     // 6. Bounty Poster cap (`<= BOUNTY_CARDS + 2 = 5`)
     if (state.gear.bounty) {
@@ -192,11 +195,10 @@ const assertBoardTrickAndGrowthInvariants = (state: RunState, opts?: { hasMultiC
       expect(state.gear.tarRow).toBeGreaterThanOrEqual(0);
     }
 
-    // 8. Snowball cap (`<= snowballMax`)
+    // 8. Snowball starts at 0 and scales infinitely (non-negative finite integer, no cap)
     if ((m.snowballStep ?? 0) > 0) {
-      const sbCap = Math.max(1, Math.round(m.snowballMax ?? 0));
       expect(state.gear.snowball).toBeGreaterThanOrEqual(0);
-      expect(state.gear.snowball).toBeLessThanOrEqual(sbCap);
+      expect(Number.isInteger(state.gear.snowball)).toBe(true);
     }
 
     // 9. Glass Sword spares cap (`<= 2`)
@@ -570,7 +572,7 @@ describe('PBT Weapons — 2. Exhaustive 60-Weapon Combat Sweep & Trick Invariant
     );
   });
 
-  it('PBT: Greedy Chest mistake drops to >= floor, Snowball caps & halves, Rust never drops card points < 0, Devil\'s Bargain scales missing hearts', () => {
+  it('PBT: Greedy Chest mistake drops to >= floor, Snowball scales infinitely & resets to 0 on mistake, Rust never drops card points < 0, Devil\'s Bargain scales missing hearts', () => {
     fc.assert(
       fc.property(arbSeed, arbWeaponLevel, (seed, level) => {
         // 1. Greedy Chest: grows on Sets without matching chest, mistake resets to >= floor
@@ -598,7 +600,7 @@ describe('PBT Weapons — 2. Exhaustive 60-Weapon Combat Sweep & Trick Invariant
         }
         assertCoreRunInvariants(chestRun);
 
-        // 2. Snowball: builds up to live cap (which can grow via `fullSnowball`), unshielded mistake halves stacks
+        // 2. Snowball: starts at 0, scales infinitely without cap, unshielded mistake resets to 0
         let sbRun = startPbtFight({
           seed,
           fighter: 'Axolotl',
@@ -606,18 +608,19 @@ describe('PBT Weapons — 2. Exhaustive 60-Weapon Combat Sweep & Trick Invariant
           levelId: SANDBOX_LEVEL_ID,
           hearts: 5,
         });
+        expect(sbRun.gear.snowball).toBe(0);
         for (let k = 0; k < 10; k++) {
+          const prev = sbRun.gear.snowball;
           sbRun = playValidMatch(sbRun, 0);
-          const curCap = Math.max(1, Math.round(liveMods(sbRun).snowballMax ?? 0));
-          expect(sbRun.gear.snowball).toBeLessThanOrEqual(curCap);
+          expect(sbRun.gear.snowball).toBeGreaterThan(prev);
         }
         const sbBeforeMiss = sbRun.gear.snowball;
-        expect(sbBeforeMiss).toBeGreaterThan(0);
+        expect(sbBeforeMiss).toBeGreaterThanOrEqual(10);
         const sbInvalid = findInvalidTriple(sbRun);
         if (sbInvalid) {
           sbRun = runReducer(sbRun, { type: 'INVALID', cards: sbInvalid });
           sbRun = runReducer(sbRun, { type: 'REPLACE', ids: [...sbRun.replacing] });
-          expect(sbRun.gear.snowball).toBe(Math.floor(sbBeforeMiss / 2));
+          expect(sbRun.gear.snowball).toBe(0);
         }
 
         // 3. Rust: negative Rust flat item never exceeds matched cards' own points
@@ -829,7 +832,7 @@ describe('PBT Weapons — 3. In-Fight Growth & Soft-Cap Invariants (All 34 Growt
     );
   });
 
-  it('enforces trick growth cap ceilings even under extreme synthetic growth stacks (magnet<=4, bounty<=5, tar<=3, clock<=50, potato>=4000, rust>=3)', () => {
+  it('enforces trick growth cap ceilings even under extreme synthetic growth stacks (marker<=4/turn & <=5/card, bounty<=5, tar<=3, clock<=50, potato>=4000, rust>=3)', () => {
     // High-stack growth state injected into live runs via `playValidMatch` / `tick`
     const runWithExtremeGrowth = (weaponId: string, stacks: number) => {
       const base = startPbtFight({
@@ -845,9 +848,13 @@ describe('PBT Weapons — 3. In-Fight Growth & Soft-Cap Invariants (All 34 Growt
       return playValidMatch(seeded, 0);
     };
 
-    // Magnet marks <= 4
+    // Marker places <= 4 Marks per turn and every card stays <= 5 Marks total
     const mag = runWithExtremeGrowth('magnet', 20);
-    expect(mag.board.filter(c => c.magnet).length).toBeLessThanOrEqual(4);
+    const marksPlacedThisTurn = mag.events.filter(e => e.type === 'marked').slice(-1)[0]?.amount ?? 0;
+    expect(marksPlacedThisTurn).toBeLessThanOrEqual(4);
+    for (const c of mag.board) {
+      expect(cardMarkCount(c, mag.gear.bounty)).toBeLessThanOrEqual(MAX_CARD_MARKS);
+    }
 
     // Bounty Poster left <= 5 (`BOUNTY_CARDS + 2`)
     const bounty = runWithExtremeGrowth('bounty-poster', 20);

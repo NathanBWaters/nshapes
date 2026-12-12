@@ -96,6 +96,7 @@ import {
   CLOCK_SLOW_CAP_PCT,
 } from './fight';
 import {
+  cardMarkCount,
   cleanseHazardCard,
   isCardCrackedSticky,
   isCardHazard,
@@ -595,7 +596,7 @@ const applyMatch = (
     (d.setsThisWave === 0 || (rallyCadence > 0 && nextManualMatchNo % rallyCadence === 0));
 
   const holoInSet = matched.filter(c => c.holo).length;
-  const markedInSet = matched.filter(c => isCardMarked(c, bountyBeforeMatch)).length;
+  const markedInSet = matched.reduce((sum, c) => sum + cardMarkCount(c, bountyBeforeMatch), 0);
 
   const setCtx = {
     diffCount,

@@ -20,7 +20,7 @@ import { growthModifiers } from '../data/weaponGrowth';
 import { ownerOfEvent } from '../data/weaponGuide';
 import type { Draft } from './fight';
 import { activeWeaponEvolutions, getWeaponEvolution, modifiersOf } from './sources';
-import { isCardWanted, type BountyState } from './cardPredicates';
+import { cardExplicitMarks, isCardWanted, type BountyState } from './cardPredicates';
 
 const REPLACE_FOLLOW_UP_DMG: ReadonlySet<RunEventType> = new Set([
   'hit',
@@ -60,8 +60,10 @@ const cardTags = (
     Math.round((c.bonusPoints ?? 0) * Math.max(0.1, opts?.cardPowerMult ?? 1) * 10) / 10;
   if (scaledPower > 0) tags.push(`Power +${scaledPower}`);
   if ((c.bonusMoney ?? 0) > 0) tags.push(`+${c.bonusMoney}¢`);
-  if (c.marked) tags.push('Mark');
-  if (c.magnet) tags.push('Mark: Magnet');
+  const explicitMarks = cardExplicitMarks(c);
+  if (explicitMarks > 1) tags.push(`Mark ×${explicitMarks}`);
+  else if (c.marked) tags.push('Mark');
+  if (c.magnet && !c.marked && !c.marks) tags.push('Mark: Magnet');
   if ((c.cairnTier ?? 0) > 0) {
     tags.push(`Cairn T${c.cairnTier}`);
   } else if ((c.bounty ?? 0) > 0) {

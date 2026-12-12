@@ -241,6 +241,7 @@ const signed = (n: number) => (n >= 0 ? `+${fmt(n)}` : `−${fmt(Math.abs(n))}`)
 
 const LEGACY_TRICK_REF: Record<string, string> = {
   'Greedy Chest': 'weapon:greedy-chest',
+  Marker: 'weapon:magnet',
   Magnet: 'weapon:magnet',
   'Chain Gang': 'weapon:chain-gang',
   Thorns: 'weapon:thorn-bush',
@@ -304,8 +305,9 @@ export const explainLogCard = (c: FightLogCard): { title: string; points: number
   }
   for (const tag of c.tags) {
     if (tag.startsWith('Power ') || tag.startsWith('Charged ') || tag.startsWith('Holo') || /^\+\d+(?:\.\d+)?\s*dmg$/.test(tag)) continue;
-    if (tag === 'Marked' || tag === 'Mark') notes.push('Marked card: tagged by your belt to feed Marks synergy and bonus damage.');
-    else if (tag === 'Magnet' || tag === 'Mark: Magnet') notes.push('Magnetized card: matching it triggered your Magnet bonus.');
+    if (tag === 'Marked' || tag === 'Mark') notes.push('Marked card: tagged by your belt to feed Marks synergy and Marker bonus damage.');
+    else if (tag.startsWith('Mark ×')) notes.push(`${tag}: stacked Marks on this card — every Mark pays out Marker bonus damage and scaling.`);
+    else if (tag === 'Magnet' || tag === 'Mark: Magnet') notes.push('Marked card: matching it triggered your Marker bonus.');
     else if (tag === 'Mark: Wanted') notes.push('Wanted Mark (Bounty Poster): matching this wanted card paid out your Bounty Poster bonus and fed Mark synergies.');
     else if (tag.startsWith('Cairn ')) notes.push(`${tag}: Cairn Turtle monument card stacking toward a shatter.`);
     else if (tag === 'Mark: Piñata') notes.push('Piñata Mark: sticky piñata cracked on this hit and feeds Mark synergies.');

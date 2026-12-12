@@ -62,6 +62,7 @@ const toCard = (c: FightLogCard, i: number): CardType => {
   let bonusPoints: number | undefined;
   let bonusMoney: number | undefined;
   let marked = false;
+  let marks: number | undefined;
   let magnet = false;
   let bounty: number | undefined;
   let chest: number | undefined;
@@ -86,6 +87,10 @@ const toCard = (c: FightLogCard, i: number): CardType => {
       if (Number.isFinite(v) && v > 0) bonusMoney = v;
     } else if (tag === 'Mark' || tag === 'Mark: Wanted') {
       marked = true;
+    } else if (tag.startsWith('Mark ×')) {
+      marked = true;
+      const v = Number(tag.slice('Mark ×'.length));
+      if (Number.isFinite(v) && v > 0) marks = Math.min(5, Math.round(v));
     } else if (tag === 'Mark: Magnet') {
       magnet = true;
     } else if (tag.startsWith('Cairn T')) {
@@ -133,6 +138,7 @@ const toCard = (c: FightLogCard, i: number): CardType => {
     ...(bonusPoints !== undefined ? { bonusPoints } : {}),
     ...(bonusMoney !== undefined ? { bonusMoney } : {}),
     ...(marked ? { marked } : {}),
+    ...(marks !== undefined ? { marks } : {}),
     ...(magnet ? { magnet } : {}),
     ...(bounty !== undefined ? { bounty } : {}),
     ...(chest !== undefined ? { chest } : {}),

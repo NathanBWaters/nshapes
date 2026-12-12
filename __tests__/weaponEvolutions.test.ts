@@ -1170,13 +1170,13 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
   });
 
   it('1-shot cash-in evolutions permanently grant fightMults and transition cleanly into cooldown', () => {
-    // 1. Snowball Glacier Juggernaut: at 6 Snowball (Lv1-3 cap), next Set resets Snowball -> 1 + 6*0.20 = 2.20× permanent fightMult & ends early
+    // 1. Snowball Avalanche Crash: matching at 6 Snowball increments uncapped Snowball to 7, then resets -> 1 + 7*0.20 = 2.40× permanent fightMult & ends early
     let snow = startEvoFight(['snowball'], { snowball: 'snowball:glacier-juggernaut' });
     snow = { ...snow, gear: { ...snow.gear, snowball: 6 } };
     snow = runReducer(snow, { type: 'DEV_TRIGGER_EVO', weaponId: 'snowball' });
     snow = playSet(snow);
     expect(snow.gear.snowball).toBe(0);
-    expect(snow.fightScaling?.fightMults?.['evo:snowball:glacier-juggernaut']?.value ?? 1).toBeCloseTo(2.2, 4);
+    expect(snow.fightScaling?.fightMults?.['evo:snowball:glacier-juggernaut']?.value ?? 1).toBeCloseTo(2.4, 4);
     expect(trackerOf(snow, 'snowball').phase).toBe('cooldown');
 
     // 2. Link Stone Circuit Breaker: next Set snaps all Links -> +0.25×/Link permanent fightMult & ends early

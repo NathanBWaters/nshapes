@@ -92,13 +92,13 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   ],
   magnet: [
     {
-      watch: trickOn('magnet'),
+      watch: { on: 'feat', name: 'markMatched' },
       every: 3,
       mods: { magnetMarks: 1 },
       compoundingMult: 1.15,
       softCap: GROWTH_SOFT_CAP,
-      look: 'Magnet matches',
-      gives: 'mark 1 extra card (up to 4) and all matches hit 15% harder',
+      look: 'Marks you match',
+      gives: 'leave +1 extra random Mark after each match (up to 4) and all matches hit 15% harder',
     },
   ],
   'bounty-poster': [
@@ -134,12 +134,12 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   ],
   snowball: [
     {
-      watch: { on: 'feat', name: 'fullSnowball' },
-      stat: { max: 3 },
+      watch: { on: 'feat', name: 'snowballRoll5' },
+      stat: { step: 0.25 },
       compoundingMult: 1.15,
       softCap: GROWTH_SOFT_CAP,
-      look: 'time Snowball reaches its limit',
-      gives: 'raise the Snowball limit by +3 and all matches hit 15% harder for the whole fight',
+      look: '5 Snowball stacks you reach',
+      gives: 'Snowball gains +0.25 more damage per stack and all matches hit 15% harder',
     },
   ],
   'twin-seed': [

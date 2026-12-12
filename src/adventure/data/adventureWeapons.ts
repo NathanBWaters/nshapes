@@ -295,24 +295,24 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
 
   // ═══ Trick weapons: something to hunt for or keep up (engine/gear.ts) ═════
 
-  // ── Magnet: one marked card to build your next Set around
+  // ── Marker: leaves random Marks (up to 5/card) and pays per Mark matched
   {
     id: 'magnet',
-    name: 'Magnet',
+    name: 'Marker',
     rarity: 'common',
     level: 1,
     price: 10,
     description: '',
     shortDescription: '',
-    flavorText: 'It always points at one card. Trust it.',
+    flavorText: 'One mark starts a hunt. Five turn a card into a bullseye.',
     icon: 'lorc/magnet',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Magnet damage', unit: 'dmg', base: 10, perLevel: 3 } },
+    stats: { damage: { label: 'Damage per Mark', unit: 'dmg', base: 6, perLevel: 2 } },
     build: v => ({
       modifiers: { magnetDamage: d1(v.damage) },
-      description: `Always puts a Magnet Mark on 1 card. Matching it deals +${num(v.damage)} base damage, then the Mark moves.`,
-      shortDescription: `Magnet Mark on 1 card: matching it deals +${num(v.damage)} base damage`,
+      description: `Leaves a Mark on 1 random card at battle start and after each match (up to 5 Marks on a card). Each Mark you match deals +${num(v.damage)} base damage.`,
+      shortDescription: `Leaves random Marks (up to 5/card): +${num(v.damage)} damage per Mark`,
     }),
   },
 
@@ -400,7 +400,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     }),
   },
 
-  // ── Snowball: clean streaks stack up over a wave
+  // ── Snowball: starts at 0, scales infinitely on clean matches, resets on mistake
   {
     id: 'snowball',
     name: 'Snowball',
@@ -414,16 +414,14 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      step: { label: 'Damage per clean match', unit: 'dmg', base: 2, perLevel: 0.75 },
-      max: { label: 'Max clean matches', unit: 'count', base: 6, perLevel: 0.25, byLevel: [6, 6, 6, 7, 7], tunable: false },
+      step: { label: 'Damage per clean match', unit: 'dmg', base: 2, perLevel: 0.5 },
     },
     build: v => {
       const step = d2(v.step);
-      const max = r(v.max);
       return {
-        modifiers: { snowballStep: step, snowballMax: max },
-        description: `Every clean match adds +${num2(step)} base damage to your next matches against this enemy, up to ${max} times (+${num2(step * max)}). A mistake cuts the bonus in half.`,
-        shortDescription: `+${num2(step)} per clean match (up to ${max}×); mistakes halve it`,
+        modifiers: { snowballStep: step },
+        description: `Starts at 0. Every clean match adds +${num2(step)} base damage to your next matches with no limit. If you make a mistake, it resets to 0.`,
+        shortDescription: `Starts at 0; +${num2(step)} per clean match forever, resets on mistake`,
       };
     },
   },

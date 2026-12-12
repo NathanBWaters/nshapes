@@ -69,10 +69,14 @@ import {
   type KeyedRule,
 } from './sources';
 import {
+  cardExplicitMarks,
+  cardMarkCount,
+  cardSpecialMarkBonus,
   isCardCrackedSticky,
   isCardMarked,
   isCardSticky,
   isCardStickyOrCracked,
+  MAX_CARD_MARKS,
   type BountyState,
 } from './cardPredicates';
 
@@ -711,12 +715,25 @@ export const stampCardHolo = (card: Card, sourceRef: string): Card => ({
   holoBy: card.holoBy ?? sourceRef,
 });
 
-/** Stamp Mark onto `card` while preserving creator provenance (`markedBy`). */
-export const stampCardMarked = (card: Card, sourceRef: string): Card => ({
-  ...card,
-  marked: true,
-  markedBy: card.markedBy ?? sourceRef,
-});
+/** Stamp `add` stackable Mark(s) onto `card` (capped at `MAX_CARD_MARKS = 5` total Marks including special Marks) while preserving creator provenance (`markedBy`). */
+export const stampCardMarked = (
+  card: Card,
+  sourceRef: string,
+  add = 1,
+  bounty?: BountyState | null
+): Card => {
+  const curExplicit = cardExplicitMarks(card);
+  const special = cardSpecialMarkBonus(card, bounty);
+  const maxExplicit = Math.max(0, MAX_CARD_MARKS - special);
+  const nextExplicit = Math.min(maxExplicit, curExplicit + Math.max(1, Math.round(add)));
+  if (nextExplicit <= 0) return card;
+  return {
+    ...card,
+    marked: true,
+    marks: nextExplicit,
+    markedBy: card.markedBy ?? sourceRef,
+  };
+};
 
 /** Effective in-battle scaling rate multiplier (combines `scalingGainMult`, `summitScaling.scalingRateMult`, `evoMasteryMult`, and `weaponStarforge`). */
 export const effectiveScalingRate = (
@@ -1926,7 +1943,6 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
             health: Math.max(c.health ?? 1, 2),
             wasSticky: undefined,
             bounty: (c.bounty ?? 0) + m.linkedRefillStickyMarked.bounty,
-            marked: true,
             markedBy: c.markedBy ?? 'weapon:web-weaver',
           };
         }
@@ -2432,26 +2448,41 @@ export const liftFogSlots = (
   return slots;
 };
 
-/** Place Synergy `marked: true` targets on `count` selectable board cards (preferring unmarked cards first). */
+/** Add `count` random Marks onto selectable board cards (stacking up to `MAX_CARD_MARKS = 5` Marks per card). */
 export const markCards = (d: Draft, count: number, sourceOverride?: string): number => {
   if (count <= 0) return 0;
-  const selectable = d.board
-    .map((c, i) => (touchable(d, i) && isSelectable(c) ? i : -1))
-    .filter(i => i >= 0);
-  const unmarked = selectable.filter(i => !isCardMarked(d.board[i], d.gear.bounty));
-  const chosen = d._rng.shuffle(unmarked).slice(0, count);
-  if (chosen.length < count) {
-    const chosenSet = new Set(chosen);
-    const fallback = selectable.filter(i => !chosenSet.has(i) && !d.board[i].marked);
-    chosen.push(...d._rng.shuffle(fallback).slice(0, count - chosen.length));
-  }
-  if (chosen.length === 0) return 0;
   const markSource = sourceOverride ?? currentProvenanceSource(d, 'natural');
-  updateCards(d, chosen, c => stampCardMarked(c, markSource));
-  bumpSynergy(d, 'marks', chosen.length);
-  d._lastEventSlots = chosen;
-  emit(d, 'marked', chosen.length, undefined, { slots: chosen });
-  return chosen.length;
+  const addedBySlot = new Map<number, number>();
+  let placed = 0;
+  let lastPicked: number | null = null;
+  for (let k = 0; k < count; k++) {
+    const eligible = d.board
+      .map((c, i) => {
+        if (!touchable(d, i) || !isSelectable(c)) return -1;
+        const projected = cardMarkCount(c, d.gear.bounty) + (addedBySlot.get(i) ?? 0);
+        return projected < MAX_CARD_MARKS ? i : -1;
+      })
+      .filter(i => i >= 0);
+    if (eligible.length === 0) break;
+    const pick = d._rng.pick(eligible);
+    addedBySlot.set(pick, (addedBySlot.get(pick) ?? 0) + 1);
+    lastPicked = pick;
+    placed += 1;
+  }
+  if (placed === 0) return 0;
+  const touchedSlots = [...addedBySlot.keys()];
+  const nextBoard = [...d.board];
+  for (const slot of touchedSlots) {
+    const c = nextBoard[slot];
+    if (!c) continue;
+    nextBoard[slot] = stampCardMarked(c, markSource, addedBySlot.get(slot) ?? 1, d.gear.bounty);
+  }
+  d.board = nextBoard;
+  bumpSynergy(d, 'marks', placed);
+  d._lastEventSlots = touchedSlots;
+  if (lastPicked !== null) d._newMagnetSlot = lastPicked;
+  emit(d, 'marked', placed, undefined, { slots: touchedSlots });
+  return placed;
 };
 
 // ─── Board effects ──────────────────────────────────────────────────────────
@@ -2505,8 +2536,18 @@ export const areaIndices = (d: Draft, area: Area): number[] => {
       return [...new Set([...rowOf(clamped), ...colOf(clamped)])];
     }
     case 'magnet_row': {
-      const magIdx = d.board.findIndex(c => c.magnet);
-      if (magIdx >= 0) return rowOf(magIdx);
+      // Pick the Marked card with the most Marks (fallback to any Marked card, then random row)
+      let bestIdx = -1;
+      let bestMarks = 0;
+      for (let i = 0; i < d.board.length; i++) {
+        if (!touchable(d, i)) continue;
+        const cnt = cardMarkCount(d.board[i], d.gear.bounty);
+        if (cnt > bestMarks) {
+          bestMarks = cnt;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx >= 0) return rowOf(bestIdx);
       const rows = [...new Set(usable.map(i => Math.floor(i / GRID_COLS)))];
       const r = d._rng.pick(rows);
       return all.filter(i => Math.floor(i / GRID_COLS) === r);
@@ -2591,7 +2632,7 @@ export const destroyCards = (
     const dullSource = currentProvenanceSource(d, 'evo:prismatic-ray:dull-the-beam');
     updateCards(d, targets, c => {
       let next = c;
-      if (m.dullLasers!.markCards) next = stampCardMarked(next, dullSource);
+      if (m.dullLasers!.markCards) next = stampCardMarked(next, dullSource, 1, d.gear.bounty);
       if (powerAdd > 0) next = addCardPower(next, powerAdd, dullSource);
       return next;
     });

@@ -117,7 +117,7 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     icon: 'lorc/archery-target',
     color: '#E11D48',
     paleBg: '#FFE4E6',
-    description: 'All Marked cards — generic Marks, Magnets, Wanted cards, Piñatas, Greedy Chests, Hot Potatoes, and lifted Curses.',
+    description: 'All Marked cards — Marker & generic Marks (stacking up to 5 per card), Wanted cards, Piñatas, Greedy Chests, Hot Potatoes, and lifted Curses.',
     antiDescription: 'Purge or detonate every Mark on the board at once for an instant payoff.',
   },
   burn: {

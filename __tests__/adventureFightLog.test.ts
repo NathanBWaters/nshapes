@@ -187,12 +187,12 @@ describe('fight log', () => {
         expect.objectContaining({ label: '3 matched cards (2 damage each)', value: '6' }),
         expect.objectContaining({ label: 'Bonus on those cards', value: '+4' }),
         expect.objectContaining({ label: 'Heavy Hitter', value: '+4' }),
-        expect.objectContaining({ label: 'Magnet', sourceRef: 'weapon:magnet' }),
+        expect.objectContaining({ label: 'Marker', sourceRef: 'weapon:magnet' }),
       ])
     );
-    // Magnet was itemized in Set math, so it should not echo numberless under OTHER EFFECTS ON THIS MOVE
+    // Marker was itemized in Set math, so it should not echo numberless under OTHER EFFECTS ON THIS MOVE
     const postLines = describeLines(entry.lines, ['greedy-chest', 'magnet'], { excludeSetMathRules: true });
-    expect(postLines.some(l => l.label === 'Magnet!')).toBe(false);
+    expect(postLines.some(l => l.label === 'Marker!')).toBe(false);
   });
 
   it('reconstructs itemized card bonus, Greedy Chest, and Magnet for compact saved logs', () => {

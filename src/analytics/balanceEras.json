@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E62",
-  "currentAppVersion": "0.1.373",
+  "currentEraId": "E63",
+  "currentAppVersion": "0.1.376",
   "eras": [
     {
       "id": "E0",
@@ -1262,14 +1262,35 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E63",
+      "minVersion": "0.1.376",
+      "date": "2026-12-12",
+      "commit": "cfcad332",
+      "summary": "Rename Magnet to Marker with random stackable Marks (up to 5/card) scaling off all Marks matched including Bounty Poster; Snowball starts at 0, scales infinitely, resets to 0 on mistake",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "332ad13fb81c2e4a",
-      "src/adventure/engine/run.ts": "f35ca944a1ad7734",
-      "src/adventure/engine/fight.ts": "f1605217e5d221e4",
-      "src/adventure/engine/gear.ts": "50c646ebb774a1e3",
+      "src/adventure/engine/run.ts": "4afe133d97494fed",
+      "src/adventure/engine/fight.ts": "d566d8100b160d57",
+      "src/adventure/engine/gear.ts": "0a588b49682186d4",
       "src/adventure/engine/evolutions.ts": "daed30d6178a886d",
       "src/adventure/engine/growth.ts": "90074cad01b02533",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
@@ -1279,7 +1300,7 @@
       "src/adventure/engine/sources.ts": "0685213a2cf29c73",
       "src/adventure/engine/dealer.ts": "ce6d78cd7fa1f6bd",
       "src/adventure/engine/surge.ts": "6d0fece810ef00fc",
-      "src/adventure/rules/engine.ts": "6f3085b2d3b9beae",
+      "src/adventure/rules/engine.ts": "a04584e19fbd19c3",
       "src/adventure/loadout.ts": "cfe68d62dedca00d",
       "src/adventure/weaponLevels.ts": "c4f6d631b0c99917",
       "src/adventure/data/rules.ts": "b09799dfcf2b2277",
@@ -1294,7 +1315,7 @@
       "src/utils/enemyEffects.ts": "0e26e23b0a2565d6",
       "src/utils/enemyFactory.ts": "d697188a72afd4c8",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "e8af5d5fdf06c4ca",
+      "src/spire/data/encounters.ts": "269a299b7696ed56",
       "src/spire/data/events.ts": "f35683cd91a0feea",
       "src/spire/engine/bridge.ts": "3336543928863e89",
       "src/spire/engine/runState.ts": "fbf13e31fc341a42",
@@ -1337,7 +1358,7 @@
         "life-link": "d30a1e9193215714",
         "life-vessel": "74488997ca79b430",
         "long-fuse": "b79282fc81187ccf",
-        "magnet": "31164c030a990e57",
+        "magnet": "8a58985ffdbd81c2",
         "mending-charm": "12617bf46f0b5e39",
         "mirror-shard": "e6b132e94dbca59f",
         "neural-network": "2c3bcf2ff32a62bc",
@@ -1350,7 +1371,7 @@
         "rust": "cf356186df9b847d",
         "second-chance": "b7286bf710b43878",
         "seeker-lens": "540f9023e089dd8e",
-        "snowball": "c9d7b2494040743c",
+        "snowball": "abec2ca843dc5681",
         "soul-harvest": "6b23d9f3ca149d78",
         "tar-pit": "140e91b1d188b5d8",
         "temporal-rift": "8b43247053606473",

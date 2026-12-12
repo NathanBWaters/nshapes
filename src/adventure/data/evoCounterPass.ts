@@ -779,20 +779,20 @@ export const EVO_COUNTER_PASS: Readonly<Record<string, EvoCounterOverride>> = {
   'magnet:lodestone-pull': {
     mode: 'augment_ascend',
     ...dmg(F.mul(5), [{ kind: 'cardInSet', tag: 'marked' }], 'Lodestone Pull'),
-    tagline: 'Matching a Magnet Links old to new, turns it Pink (×1.25 Links), and adds +5 × {evo} bonus damage.',
-    shortVerb: 'Magnet Link+Pink & +5 × {evo}',
+    tagline: 'Matching a Mark links old to new, turns it Pink (×1.25 Links), and adds +5 × {evo} bonus damage.',
+    shortVerb: 'Mark Link+Pink & +5 × {evo}',
   },
   'magnet:shrapnel-magnet': {
     mode: 'augment_ascend',
     ...dmg(F.mul(4), [{ kind: 'cardInSet', tag: 'marked', exclude: true }], 'Shrapnel Magnet'),
-    tagline: 'Matches without Marks fire a laser down the Magnet row (×1.2 Blast) and add +4 × {evo} bonus damage.',
-    shortVerb: 'Unmarked→Magnet laser & +4 × {evo}',
+    tagline: 'Matches without Marks fire a laser down a Marked row (×1.2 Blast) and add +4 × {evo} bonus damage.',
+    shortVerb: 'Unmarked→Mark laser & +4 × {evo}',
   },
   'magnet:gold-detector': {
     mode: 'augment_ascend',
     ...dmg(F.mul(6), [{ kind: 'traitMatch', match: { shape: 'squiggle' } }], 'Gold Detector'),
-    tagline: 'Matching a Magnet in Bolts refills 2 Bolts (×1.35 Marks), and Bolt matches add +6 × {evo} bonus damage.',
-    shortVerb: 'Bolt Magnet & Bolts +6 × {evo}',
+    tagline: 'Matching a Mark in Bolts refills 2 Bolts (×1.35 Marks), and Bolt matches add +6 × {evo} bonus damage.',
+    shortVerb: 'Bolt Mark & Bolts +6 × {evo}',
   },
   'bounty-poster:dead-or-alive': {
     mode: 'augment_ascend',

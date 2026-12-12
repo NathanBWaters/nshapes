@@ -359,35 +359,33 @@ export const ADVENTURE_UTILITY_WEAPON_RELICS: Record<string, WeaponRelic> = {
     ),
   },
 
-  'Magnet': {
+  'Marker': {
     tapStyle: 'connector',
     art: (trim) => (
     <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Red horseshoe */}
-      <Path
-        d="M 20 58 L 20 36 A 30 30 0 0 1 80 36 L 80 58 L 64 58 L 64 36 A 14 14 0 0 0 36 36 L 36 58 Z"
-        fill="#EF4444"
-        stroke={STROKE}
-        strokeWidth={3.3}
-        strokeLinejoin="round"
-      />
-      {/* Cel shadow on right arm */}
-      <Path d="M 70 14 A 28 28 0 0 1 78.5 36 L 78.5 56 L 72 56 L 72 34 Q 72 22 70 14 Z" fill="#B91C1C" />
-      <Path d="M 26 34 A 24 24 0 0 1 40 13" fill="none" stroke="#FFFFFF" strokeWidth={3.2} strokeLinecap="round" />
-      {/* Metal tips */}
-      <Rect x={18} y={54} width={20} height={11} rx={2.5} fill={trim.metal} stroke={STROKE} strokeWidth={3} />
-      <Rect x={62} y={54} width={20} height={11} rx={2.5} fill={trim.metal} stroke={STROKE} strokeWidth={3} />
-      <Line x1={22} y1={57.5} x2={28} y2={57.5} stroke={trim.metalHighlight} strokeWidth={2.2} strokeLinecap="round" />
-      <Line x1={66} y1={57.5} x2={72} y2={57.5} stroke={trim.metalHighlight} strokeWidth={2.2} strokeLinecap="round" />
-      {/* Attraction arcs */}
-      <G fill="none" strokeLinecap="round">
-        <Path d="M 30 72 Q 50 64 70 72" stroke={STROKE} strokeWidth={5} />
-        <Path d="M 30 72 Q 50 64 70 72" stroke={COLORS.actionYellow} strokeWidth={2.2} />
-      </G>
-      {/* Attracted card */}
-      <G transform="rotate(-10 50 84)">
-        <Rect x={42} y={74} width={16} height={21} rx={3} fill="#FFFFFF" stroke={STROKE} strokeWidth={2.6} />
-        <Ellipse cx={50} cy={84.5} rx={3.2} ry={5.5} fill={COLORS.logicTeal} stroke={STROKE} strokeWidth={1.6} />
+      {/* Painted crimson bullseye target mark on the ground */}
+      <Circle cx={30} cy={76} r={19} fill="none" stroke="#DC2626" strokeWidth={3.4} opacity={0.92} />
+      <Circle cx={30} cy={76} r={10.5} fill="none" stroke="#DC2626" strokeWidth={2.8} opacity={0.95} />
+      <Circle cx={30} cy={76} r={4} fill="#DC2626" />
+      <Line x1={10} y1={76} x2={50} y2={76} stroke="#DC2626" strokeWidth={2.4} strokeLinecap="round" />
+      <Line x1={30} y1={56} x2={30} y2={95} stroke="#DC2626" strokeWidth={2.4} strokeLinecap="round" />
+      {/* Chunky tilted crimson felt-tip Marker pen */}
+      <G transform="rotate(42 58 42)">
+        {/* Barrel */}
+        <Rect x={46} y={10} width={24} height={46} rx={6} fill="#EF4444" stroke={STROKE} strokeWidth={3.2} />
+        {/* Cel shadow */}
+        <Rect x={62} y={12} width={6.5} height={42} rx={2.5} fill="#B91C1C" />
+        {/* Highlight */}
+        <Line x1={51} y1={18} x2={51} y2={48} stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" opacity={0.9} />
+        {/* Top metal band */}
+        <Rect x={45} y={15} width={26} height={6} rx={2} fill={trim.metal} stroke={STROKE} strokeWidth={2.5} />
+        {/* Grip collar */}
+        <Rect x={44} y={52} width={28} height={11} rx={3} fill={trim.metal} stroke={STROKE} strokeWidth={3} />
+        <Line x1={48} y1={56} x2={58} y2={56} stroke={trim.metalHighlight} strokeWidth={2.2} strokeLinecap="round" />
+        {/* Tapered tip housing */}
+        <Polygon points="48,63 68,63 63,75 53,75" fill="#CBD5E1" stroke={STROKE} strokeWidth={2.8} strokeLinejoin="round" />
+        {/* Felt chisel nib */}
+        <Polygon points="54,75 62,75 60,84 55,84" fill="#DC2626" stroke={STROKE} strokeWidth={2.6} strokeLinejoin="round" />
       </G>
     </Svg>
     ),

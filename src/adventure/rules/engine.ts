@@ -8,6 +8,7 @@
  * `MAX_CHAIN_OCCURRENCES`, and one action resolves at most `MAX_FIRINGS_PER_ACTION`
  * rule firings while keeping all Fire burn waves 100% synchronous (`drain`).
  */
+import type { Card } from '@/types';
 import type {
   CardInSetTag,
   Condition,
@@ -1286,13 +1287,19 @@ const runEffect = (
       }
       if (slots.length === 0) return { didWork: false, foldedBase: 0 };
       const addHp = e.extraHealth ?? 1;
-      updateCards(d, slots, c => ({
-        ...c,
-        health: (c.health ?? 1) + addHp,
-        wasSticky: undefined,
-        ...(e.bounty ? { bounty: (c.bounty ?? 0) + e.bounty } : {}),
-        ...(e.alsoMark ? { marked: true } : {}),
-      }));
+      const stickySource = currentProvenanceSource(d, ownerWeaponId ? `weapon:${ownerWeaponId}` : 'natural');
+      updateCards(d, slots, c => {
+        let next: Card = {
+          ...c,
+          health: (c.health ?? 1) + addHp,
+          wasSticky: undefined,
+          ...(e.bounty ? { bounty: (c.bounty ?? 0) + e.bounty } : {}),
+        };
+        if (e.alsoMark && !e.bounty) {
+          next = stampCardMarked(next, stickySource, 1, d.gear.bounty);
+        }
+        return next;
+      });
       bumpSynergy(d, 'sticky', slots.length);
       if (e.alsoMark || e.bounty) bumpSynergy(d, 'marks', slots.length);
       emit(d, e.asPinata ? 'pinata' : 'sticky_applied', slots.length, undefined, { slots });
@@ -1364,10 +1371,11 @@ const runEffect = (
         if (isCardWanted(c, d.gear.bounty)) purgedWanted = true;
       }
       updateCards(d, markedSlots, c => {
-        const { bounty: _b, chest: _ch, ...rest } = c;
+        const { bounty: _b, chest: _ch, marks: _mk, ...rest } = c;
         return {
           ...rest,
           marked: false,
+          marks: undefined,
           magnet: false,
           hot: false,
           doubler: false,
@@ -1602,7 +1610,7 @@ const runEffect = (
       } else if (e.target === 'new_magnet') {
         slots = d._newMagnetSlot !== null && touchableIdx(d, d._newMagnetSlot)
           ? [d._newMagnetSlot]
-          : d.board.map((c, i) => (touchableIdx(d, i) && c.magnet ? i : -1)).filter(i => i >= 0);
+          : d.board.map((c, i) => (touchableIdx(d, i) && isCardMarked(c, d.gear.bounty) ? i : -1)).filter(i => i >= 0).slice(0, 1);
       } else {
         const pool = d.board.map((c, i) => (touchableIdx(d, i) && isSelectable(c) ? i : -1)).filter(i => i >= 0);
         slots = d._rng.shuffle(pool).slice(0, e.count ?? 1);
@@ -1618,7 +1626,7 @@ const runEffect = (
         if (e.toColor) next = { ...next, color: e.toColor };
         if (e.makeHolo) next = stampCardHolo(next, txSource);
         if (e.makeWild) next = { ...clearCardLocks(next), isWild: true };
-        if (e.makeMarked) next = stampCardMarked(next, txSource);
+        if (e.makeMarked) next = stampCardMarked(next, txSource, 1, d.gear.bounty);
         return next;
       });
       if (!hasAnySet(d.board, d.attributes)) {
@@ -1814,8 +1822,10 @@ const runEffect = (
     }
     case 'addSnowball': {
       if (e.amount <= 0) return { didWork: false, foldedBase: 0 };
-      const cap = Math.max(12, Math.round(mods(d).snowballMax ?? 12));
-      d.gear.snowball = Math.min(cap, d.gear.snowball + e.amount);
+      const before = d.gear.snowball;
+      d.gear.snowball += e.amount;
+      const crossed = Math.floor(d.gear.snowball / 5) - Math.floor(before / 5);
+      for (let k = 0; k < crossed; k++) signalGrowth(d, { on: 'feat', name: 'snowballRoll5' });
       return { didWork: true, foldedBase: 0 };
     }
     case 'shatterGlass':

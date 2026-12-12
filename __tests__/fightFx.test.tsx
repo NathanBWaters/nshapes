@@ -1150,7 +1150,7 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
 
     it('emits card_revealed after explosions on Sunny Gecko 1-4 when a valid match flips a surviving face-down card', () => {
       const baseSave = createSaveBefore('1-5');
-      const save = { ...baseSave, armory: [...new Set([...baseSave.armory, 'blast-powder'])], equipped: ['blast-powder'] };
+      const save = { ...baseSave, armory: [...new Set([...baseSave.armory, 'blast-powder'])], charms: ['blast-powder'] };
       const level = getLevel('1-4')!;
       let run = createRun(level, save, { seed: 4242 });
       // Advance matches until Sunny Gecko flips a card face-down, then make one more match

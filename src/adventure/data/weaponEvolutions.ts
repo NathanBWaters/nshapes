@@ -1412,7 +1412,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     rules: [on(T.set, [E.endEvo], undefined, 'Overload 3×!')],
   }),
 
-  // ══ 10. MAGNET ═══════════════════════════════════════════════════════════
+  // ══ 10. MARKER ═══════════════════════════════════════════════════════════
   evo({
     id: 'magnet:lodestone-pull',
     weaponId: 'magnet',
@@ -1420,14 +1420,14 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     name: 'Polarity Tether',
     icon: 'lorc/magnet',
     condition: { kind: 'trick_payout', trick: 'magnet', target: 3 },
-    conditionText: 'Match 3 Magnet cards',
-    conditionShort: '3 Magnet cards',
+    conditionText: 'Match 3 Marked cards',
+    conditionShort: '3 Marked cards',
     durationSec: 20,
     difficultyTier: 2,
     enables: ['links', 'color_pink', 'marks'],
     payoffs: ['marks'],
-    tagline: 'Matching a Magnet links its old spot to its new spot, turns the new Magnet Pink, and multiplies Link damage by ×1.25.',
-    shortVerb: 'Magnet links old to new spot, turns Pink & ×1.25 Links',
+    tagline: 'Matching a Marked card links its spot to your new Mark, turns the new Mark Pink, and multiplies Link damage by ×1.25.',
+    shortVerb: 'Mark links old to new spot, turns Pink & ×1.25 Links',
     rules: [
       on(
         T.trick('magnet'),
@@ -1458,9 +1458,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['destruction'],
     payoffs: ['marks'],
     anti: ['marks'],
-    tagline: 'Matches without Marked cards fire a laser down the Magnet row and multiply all Blast and laser damage by ×1.2.',
+    tagline: 'Matches without Marked cards fire a laser down a Marked row and multiply all Blast and laser damage by ×1.2.',
 
-    shortVerb: 'Unmarked matches fire a Magnet-row laser & ×1.2 Blasts',
+    shortVerb: 'Unmarked matches fire a Marked-row laser & ×1.2 Blasts',
 
     rules: [
       on(
@@ -1487,9 +1487,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['shape_bolt', 'marks'],
     payoffs: ['shape_bolt', 'marks'],
-    tagline: 'Matching a Magnet in an all-Bolt match refills 2 slots as Bolts and multiplies all Mark damage by ×1.35 for the fight.',
+    tagline: 'Matching a Marked card in an all-Bolt match refills 2 slots as Bolts and multiplies all Mark damage by ×1.35 for the fight.',
 
-    shortVerb: 'Bolt Magnet Matches refill 2 Bolts & ×1.35 Mark damage',
+    shortVerb: 'Bolt Mark Matches refill 2 Bolts & ×1.35 Mark damage',
 
     rules: [
       on(

@@ -29,7 +29,7 @@ import { growthModifiers } from '../data/weaponGrowth';
 import { setAdvancesChargingEvo } from './evolutions';
 import { challengeCount } from './challenges';
 import { isCardEmber, snareTarget } from './fight';
-import { isCardHazard, isCardMarked, isCardSticky } from './cardPredicates';
+import { cardExplicitMarks, isCardHazard, isCardMarked, isCardSticky } from './cardPredicates';
 import { beatPocketForValues } from './passives';
 import { modifiersOf } from './sources';
 import { gearUp, type BuildPlan } from './botBuilds';
@@ -318,6 +318,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   }
 
   const albumHeld = (m.albumDamage ?? 0) > 0;
+  const markerHeld = (m.magnetDamage ?? 0) > 0;
   const bountyHeld = (m.bountyDamage ?? 0) > 0 && s.gear.bounty !== null;
   const tarHeld = (m.tarDamage ?? 0) > 0;
   const oddHeld = (m.oddOneOutDamage ?? 0) > 0;
@@ -358,7 +359,8 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       const c = set[i];
       const slot = slots[i];
       if (c.holo) score += 12 * surgeMult;
-      if (c.marked) score += 8;
+      const explicitMarks = cardExplicitMarks(c);
+      if (explicitMarks > 0) score += (markerHeld ? 10 : 8) * explicitMarks;
       if (c.doubler) score += 16 * surgeMult;
       if ((c.bounty ?? 0) > 0) {
         score += !isCardSticky(c) ? 16 * surgeMult : 8;
@@ -373,7 +375,6 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
         score += c.chest >= chestThreshold ? 15 * surgeMult : -9;
       }
       if (c.hot) score += 11;
-      if (c.magnet) score += 10;
       if (c.twinOf) score += 9;
       if (c.shackle) {
         if (set.some(o => o.id === c.shackle)) hasShacklePair = true;
@@ -398,7 +399,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     if (hasShacklePair) score += 14;
     if (hasSoloShackle) score -= 8;
     if (hasDecoyPair && rng.next() < decoySight) score += 10;
-    if (wantedCount > 0) score += wantedCount * 5;
+    if (wantedCount > 0) score += wantedCount * (markerHeld ? 10 : 5);
     if (hasTar) score += 7;
     if (bonusPtsCards > 0) score += Math.min(15, bonusPtsCards * 5);
     if (linkedCount > 0) score += linkedCount * 4;

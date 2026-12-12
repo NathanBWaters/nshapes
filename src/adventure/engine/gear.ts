@@ -7,12 +7,12 @@
  * Understudy copying it, one day an evolution). Their state is `RunState.gear`
  * plus a few card flags (`magnet`, `twinOf`, `isWild`, `fogFlipAt`).
  *
- *   Magnet            one marked card; a Set that includes it hits harder
- *   Bounty Poster     a wanted trait value; every wanted card matched hits harder
+ *   Marker            leaves random Marks (up to 5/card); pays per Mark matched and scales off Marks matched
+ *   Bounty Poster     a wanted trait value; every wanted card matched hits harder and counts as a Mark
  *   Mirror Shard      a Set that reuses a slot of your last Set hits harder
  *   Odd One Out       Sets with exactly one trait different (or one the same)
  *   Devil's Bargain   one heart fewer, damage for every missing heart
- *   Snowball          clean Sets stack damage for the wave; a mistake halves it
+ *   Snowball          starts at 0 and scales infinitely per clean Set; a mistake resets it to 0
  *   Collector's Album one "all the same but X" Set per trait, then a big hit
  *   Glass Sword       big damage until a mistake or a slow Set shatters it
  *   Twin Seed         matching a card destroys its twin for damage
@@ -41,11 +41,11 @@ import { getAdjacentIndices } from '@/utils/weaponEffects';
 import {
   addCoins, addConnection, addGraces, addHints, areaIndices, bumpSynergy, clearCardLocks, dealDamage, destroyCards,
   emit, empowerBoard, empowerSlotsByIndices, enqueue, foeMultiplier, GRID_COLS, heal, hurt,
-  igniteCards, liftFogSlots, mods, notifyEvoEvent, recycle, signalGrowth, syncLiveSynergy, touchable, updateCards,
+  igniteCards, liftFogSlots, markCards, mods, notifyEvoEvent, recycle, signalGrowth, syncLiveSynergy, touchable, updateCards,
   wipeBoard, type Draft,
 } from './fight';
 import { effectiveWeaponIdAt } from './sources';
-import { isCardSticky, isCardWanted } from './cardPredicates';
+import { cardMarkCount, isCardSticky, isCardWanted } from './cardPredicates';
 import { arePositionsConnected } from '@/utils/connectionUtils';
 import { allSets, canMatchLockedCurse, differingAttributes, hasAnySet, isSelectable } from './sets';
 
@@ -62,6 +62,7 @@ export const BOUNTY_CARDS = TRICK_RULES.bountyCards;
 
 export const initGear = (): GearState => ({
   bounty: null,
+  markerSeeded: false,
   lastSetSlots: [],
   snowball: 0,
   album: [],
@@ -91,20 +92,12 @@ export const rollBounty = (d: Draft) => {
   d.gear.bounty = { ...d._rng.pick(options), left: BOUNTY_CARDS + Math.min(2, Math.round(mods(d).bountyCards ?? 0)) };
 };
 
-/** How many cards the Magnet marks (its growth adds marks, capped at 4). */
-const magnetMarks = (d: Draft) => Math.min(4, 1 + Math.round(mods(d).magnetMarks ?? 0));
+/** How many random Marks Marker leaves at wave start and after each match (growth raises it, capped at 4 per match). */
+const markerMarksPerTurn = (d: Draft) => Math.min(4, 1 + Math.round(mods(d).magnetMarks ?? 0));
 
-/** Move the Magnet's marks to random cards that aren't on their way out. */
-const placeMagnet = (d: Draft) => {
-  const candidates = d.board.map((c, i) => (touchable(d, i) && isSelectable(c) ? i : -1)).filter(i => i >= 0);
-  const marked = d.board.map((c, i) => (c.magnet ? i : -1)).filter(i => i >= 0);
-  if (marked.length > 0) d._oldMagnetSlot = marked[0];
-  updateCards(d, marked, c => ({ ...c, magnet: false }));
-  if (candidates.length) {
-    const picked = d._rng.shuffle(candidates).slice(0, magnetMarks(d));
-    updateCards(d, picked, c => ({ ...c, magnet: true }));
-    if (picked.length > 0) d._newMagnetSlot = picked[0];
-  }
+/** Leave random Mark(s) on selectable cards (stacking up to `MAX_CARD_MARKS = 5` Marks per card; never clears existing Marks). */
+const placeMarkerMarks = (d: Draft) => {
+  markCards(d, markerMarksPerTurn(d), 'weapon:magnet');
 };
 
 
@@ -405,9 +398,25 @@ export const gearSetBonus = (
     add(m.potatoDamage, 'Hot Potato!', 'potato', 'matched the hot potato card', 'weapon:hot-potato', 'damage');
   }
 
-  if (on(m.magnetDamage) && set.matched.some(c => c.magnet)) {
-    const magGrown = (d.growthStatDeltas?.magnet?.damage ?? 0) + (fs?.magnetDamageBonus ?? 0);
-    add(effMagnetDmg, 'Magnet!', 'magnet', 'matched the magnetized card', 'weapon:magnet', undefined, 1, magGrown);
+  if (on(m.magnetDamage)) {
+    const marksMatched = set.matched.reduce((sum, c) => sum + cardMarkCount(c, g.bounty), 0);
+    if (marksMatched > 0) {
+      const firstMarkedIdx = set.matched.findIndex(c => cardMarkCount(c, g.bounty) > 0);
+      if (firstMarkedIdx >= 0 && set.slots[firstMarkedIdx] !== undefined) {
+        d._oldMagnetSlot = set.slots[firstMarkedIdx];
+      }
+      const magGrown = ((d.growthStatDeltas?.magnet?.damage ?? 0) + (fs?.magnetDamageBonus ?? 0)) * marksMatched;
+      add(
+        marksMatched * effMagnetDmg,
+        'Marker!',
+        'magnet',
+        marksMatched === 1 ? 'matched 1 Mark' : `matched ${marksMatched} Marks`,
+        'weapon:magnet',
+        undefined,
+        1,
+        magGrown
+      );
+    }
   }
   if (on(m.bountyDamage) && g.bounty) {
     const wanted = set.matched.filter(c => isCardWanted(c, g.bounty)).length;
@@ -655,6 +664,12 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
       if (setsGrown >= 3) feat(d, 'fatChest');
     }
   }
+  const bountySnap = d._setCtx?.bounty !== undefined ? d._setCtx.bounty : g.bounty;
+  const marksMatchedInSet = set.matched.reduce((sum, c) => sum + cardMarkCount(c, bountySnap), 0);
+  if (marksMatchedInSet > 0) {
+    // Told before Marker drops fresh Marks so growth stacks apply immediately on this match
+    for (let k = 0; k < marksMatchedInSet; k++) feat(d, 'markMatched');
+  }
   if (on(m.bountyDamage) && g.bounty) {
     const wanted = set.matched.filter(c => isCardWanted(c, g.bounty)).length;
     g.bounty = { ...g.bounty, left: g.bounty.left - wanted };
@@ -664,7 +679,10 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
       rollBounty(d);
     }
   }
-  if (on(m.magnetDamage)) placeMagnet(d);
+  if (on(m.magnetDamage)) {
+    g.markerSeeded = true;
+    placeMarkerMarks(d);
+  }
   const ids = new Set(set.matched.map(c => c.id));
   if (g.rustGoldStamped && Object.keys(g.rustGoldStamped).length > 0) {
     const nextStamped: Record<string, number> = {};
@@ -739,11 +757,11 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
     g.glassSinceMs = d.elapsedMs;
   }
   if (on(m.snowballStep)) {
-    const cap = Math.max(1, Math.round(m.snowballMax ?? 0));
     const before = g.snowball;
-    g.snowball = Math.min(cap, g.snowball + 1);
-    // Rolled all the way up: an avalanche (its growth raises the cap)
-    if (g.snowball >= cap && before < cap) feat(d, 'fullSnowball');
+    g.snowball = before + 1;
+    // Every 5 clean Snowball stacks triggers growth (infinite scaling, no cap!)
+    const crossed = Math.floor(g.snowball / 5) - Math.floor(before / 5);
+    for (let k = 0; k < crossed; k++) feat(d, 'snowballRoll5');
   }
 };
 
@@ -751,7 +769,7 @@ export const onMistakeGear = (d: Draft) => {
   const m = mods(d);
   const hasStickyOnBoard = d.board.some((c, i) => touchable(d, i) && isCardSticky(c));
   if (!(m.stickyProtectsSnowball && hasStickyOnBoard)) {
-    d.gear.snowball = Math.floor(d.gear.snowball / 2);
+    d.gear.snowball = 0;
   }
   d.gear.glassReforgeStreak = 0;
   // Greedy Chest: a mistake loses what the chest grew, never its floor. Hot Potato: a mistake costs more while it is out.
@@ -764,7 +782,7 @@ export const onMistakeGear = (d: Draft) => {
 export const onWaveStartGear = (d: Draft) => {
   d.gear = {
     ...d.gear,
-    snowball: 0,
+    markerSeeded: false,
     albumPages: albumTraits(d.surge ? d.level.rules.attributes : d.attributes),
     glassBroken: false,
     glassSinceMs: d.elapsedMs,
@@ -1028,9 +1046,9 @@ export const syncGear = (d: Draft) => {
       (!!d.surge && d.gear.bounty.attribute === 'shading');
     if (invalidBounty) rollBounty(d);
   }
-  const marked = d.board.filter(c => c.magnet).length;
-  if (on(m.magnetDamage) && marked < Math.min(magnetMarks(d), d.board.length)) {
-    placeMagnet(d);
+  if (on(m.magnetDamage) && !d.gear.markerSeeded) {
+    d.gear.markerSeeded = true;
+    placeMarkerMarks(d);
   }
   // Twins point at each other, and a twin whose partner left is an ordinary card again
   reconcileTwins(d);
