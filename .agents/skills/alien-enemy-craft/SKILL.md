@@ -14,12 +14,38 @@ description: >-
 ## Core Rule
 
 ```
-EVERY NSHAPES ENEMY IS A PLAYFUL, DIE-CUT PAPERCRAFT SCI-FI ALIEN STANDEE
-GENERATED WITH `gemini-nano-banana-3` AS A 6-STATE PACK (`idle`, `closeup`,
-`hit_light`, `hit_medium`, `hit_heavy`, `defeated`), TELEGRAPHING ITS BRAIN
-TIER, ARMORY WEAPON, MECHANIC/COUNTER, NSHAPES CARDS, AND WORN COSMETIC LOOT
-WITH ZERO BAKED DIORAMA BACKDROP AND LIGHTWEIGHT GPU CODE-MOTION OVERLAYS.
+EVERY NSHAPES ENEMY IS A 100% PURE EXTRATERRESTRIAL, PLAYFUL DIE-CUT PAPERCRAFT
+SCI-FI ALIEN STANDEE (ZERO EARTH ANIMALS!) GENERATED WITH `gemini-nano-banana-3`
+AS A 6-STATE PACK (`idle`, `closeup`, `hit_light`, `hit_medium`, `hit_heavy`,
+`defeated`), TELEGRAPHING ITS BRAIN TIER, ARMORY WEAPON, MECHANIC/COUNTER,
+NSHAPES CARDS, AND WORN COSMETIC LOOT WITH ZERO BAKED DIORAMA BACKDROP AND
+LIGHTWEIGHT GPU CODE-MOTION OVERLAYS.
 ```
+
+---
+
+## 0. ZERO EARTH ANIMALS — Non-Negotiable Pure-Alien Anatomy Hard Rule
+
+Playable heroes in NShapes are cute Mashimaro animals; **100% of enemies MUST read instantaneously as pure extraterrestrial sci-fi aliens** — NEVER as Earth animals wearing hats or glass domes!
+
+### Strictly Forbidden (Instant Audit FAIL)
+- **NO terrestrial mammal faces or features:** zero animal snouts, pig/boar noses or tusks, bear/polar-bear/wolf/direwolf/fox/cat/lynx/sabertooth/dog/hyena/badger/wolverine muzzles, mouse/rat/squirrel/chipmunk/beaver cheeks, buck-teeth, or whiskers, bunny/hare long ears, mole noses, tapir/elephant/mammoth trunks, fur pelts, Earth-animal ears, paws, claws, hooves, or mammal tails.
+- **NO birds or avian traits:** zero beaks, duck/goose bills, feathers, feathered wings, bird talons, or webbed bird feet (no owls, crows, ravens, magpies, hawks, falcons, eagles, vultures, geese).
+- **NO insects or arachnids:** zero insect/bee/moth/butterfly/ant wings, yellow-black bee stripes, segmented ant thoraxes/abdomens, mandibles, arachnid spider legs, or scorpion stingers/claws.
+- **NO Earth reptiles, amphibians, or marine animals:** zero frog/toad faces, gecko/chameleon/lizard heads or curled tails, snake/cobra/viper hoods/scales/coils/forked tongues, shark fins or gills, crab shells or crustacean claws, Earth octopus mantles/8-tentacle bodies, Earth squid mantles/fins, or fantasy dragon snouts/leathery bat-wings *(the sole canonical horned cosmic multi-head exception is Finale Overlord `Nebula Tri-Hydra`, anchored directly to `ref-04`)*.
+
+### Mandatory Pure-Alien Anatomy Vocabulary (Anchored ONLY to `ref-01..06`)
+Every enemy body MUST be built strictly from these pure sci-fi silhouettes:
+1. **Jelly / Mochi Cyclops & Multi-Eyed Blobs (`ref-01`):** smooth rounded pastel gelatinous bodies, 1–3 huge glossy eyes, short stubby bobble-antennae, rosy cheek stripes, soft stubby nub-limbs.
+2. **Glass-Domed Exposed Brains on Retro Riveted Bots (`ref-02`):** bubbly clear glass bell-jars housing expressive blushing pink cartoon brains atop riveted pastel tin-robot torsos, armored cryo/hover-mechs, or wheeled/hovering saucer chassis with dials & mechanical clamp-hands.
+3. **Bulbous Floating Craniums & Psychic Coral/Crystal Beings (`ref-03`):** comically massive coral-crested, faceted crystal, or nebula-veined megacraniums, 3–7 hypnotic eyes, levitating bio-lotus/gyro/prism hover-thrones, smooth alien hands or detached floating telekinetic orb-hands.
+4. **Saucer-Riding Multi-Eyed Worms/Slugs & Hover-Pod Pilots (`ref-05`):** cheerful 3-eyed segmented pastel alien worms/blobs emerging from riveted retro UFO flying saucers with glowing portholes & landing struts.
+5. **Spiky Dish-Antenna Hustlers & Radio Critters (`ref-06`):** bulbous round/spiky alien critters with twin metallic satellite-dish stalks, 3–4 mischievous eyes, smooth wide alien grins, and scavenged 80s Earth electronics.
+6. **Crystalline Prism Entities, Hover-Pod Mech Aliens & Cosmic Nebulae (`ref-04` + Tier 5):** geometric faceted crystal beings, floating obelisk/astrolabe/orrery constructs, starry nebula-orb entities, suction-pad energy tendrils on bulbous floating craniums, and `ref-04`'s cosmic galaxy-portal Tri-Hydra.
+
+### Prompt Hygiene & Earth-Salvage Cosmetic Rule
+- **ZERO Legacy Animal Words in Prompts:** Never write legacy Earth-animal names (`Raging Bear`, `Wild Goose`, `Night Owl`, `Busy Beaver`, etc.) or Earth-animal body-part nouns (`paw`, `snout`, `beak`, `wing`, `feather`, `talon`, `hoof`, `tusk`, `trunk`, `tail`, `whiskers`, `fur`, `scales`) inside ANY `prompts.*` string — not even inside parenthetical mechanic notes — because image models latch onto forbidden nouns even in side remarks.
+- **Worn Earth-Salvage Novelty Cosmetics:** Required wearable loot drops whose names reference Earth objects (`frog_bucket_hat`, `rubber_duck_perch`, `rubber_chicken`, `fairy_wings`, `crystal_dragon_horns`, `tentacle_scarf`) MUST be drawn strictly as clearly artificial cloth/plastic/plush/crystal costume accessories **worn on top of a 100% pure alien body** — never mutating the alien's own face or anatomy.
 
 - **Full worldbuilding, intro script, 3 Finale Bosses & 59-level loot design:** [`docs/alien-invasion-bible.md`](../../../docs/alien-invasion-bible.md)
 - **Canonical 78-enemy manifest & 468 bespoke prompts:** [`docs/alien-roster-manifest.json`](../../../docs/alien-roster-manifest.json)
@@ -111,7 +137,7 @@ gemini-api image -m gemini-nano-banana-3 \
 ```
 
 **`idle` Prompt Formula:**
-> `Die-cut papercraft tabletop game standee illustration in the exact warm hand-inked dark-espresso outline, soft pastel gouache cel-shaded, thick crisp opaque white cardstock die-cut border style of the reference images. NO meadow background, NO grass, NO sky, NO corrugated cardboard circular base disc — isolate the white-bordered paper cutout cleanly centered on a 100% flat, uniform, shadowless solid chroma-green (#00FF00) background with generous empty margin on all sides and clean flat standee bottom baseline. Facing slightly 3/4 left in a lively battle-ready idle pose. SUBJECT: [Alien Name, brain-tier silhouette, exact body/brain colors, expressions]. WORN COSMETICS: [every dropped cosmetic clearly visible]. WEAPON & MECHANIC PROPS: [Armory weapon showcase + visual mechanic/parry counter cues + NShapes Orange/Blue/Pink Circle/Triangle/Bolt card elements]. ZERO text, ZERO watermarks, keep all elements fused inside one continuous crisp white die-cut paper border.`
+> `Die-cut papercraft tabletop game standee illustration in the exact warm hand-inked dark-espresso outline, soft pastel gouache cel-shaded, thick crisp opaque white cardstock die-cut border style of the reference images. 100% PURE EXTRATERRESTRIAL SCI-FI ALIEN ANATOMY ONLY (ZERO Earth animals: NO snouts, beaks, feathers, fur, scales, animal ears, paws, claws, hooves, tails, trunks, tusks, insect/bat/bird wings, crab/spider legs, or octopus/squid/reptile bodies). NO meadow background, NO grass, NO sky, NO corrugated cardboard circular base disc — isolate the white-bordered paper cutout cleanly centered on a 100% flat, uniform, shadowless solid chroma-green (#00FF00) background with generous empty margin on all sides and clean flat standee bottom baseline. Facing slightly 3/4 left in a lively battle-ready idle pose. SUBJECT: [Alien Name, brain-tier pure-alien silhouette from ref-01..06, exact body/brain colors, expressions]. WORN COSMETICS: [every dropped cosmetic clearly visible]. WEAPON & MECHANIC PROPS: [Armory weapon showcase + visual mechanic/parry counter cues + NShapes Orange/Blue/Pink Circle/Triangle/Bolt card elements]. ZERO text, ZERO watermarks, keep all elements fused inside one continuous crisp white die-cut paper border.`
 
 #### Stage 2: Generate the Other 5 States (Locked to `raw/<slug>/idle.png` ONLY!)
 Pass **`raw/<slug>/idle.png` ONLY** (do NOT re-attach the original meadow diorama reference JPGs in Stage 2 — verified empirically in pilot QA to eliminate 100% of meadow/cardboard leakage while locking character colors, weapon props, and worn cosmetics identically across all 5 derived poses!):
@@ -171,9 +197,10 @@ Use ONLY these exact tokens in `docs/alien-roster-manifest.json` and `alienEnemy
 ## 8. Mandatory Cutout & Visual QA Gate (Before Wiring Any Alien)
 
 Every generated 6-state pack MUST pass visual inspection via `read_file` on a dark-checkerboard contact sheet:
-1. **Crisp Die-Cut Border:** Continuous, clean `#FDFBF7` white paper border around the silhouette; zero ragged gaps, zero disconnected dust specks.
-2. **Zero Chroma Halo:** Zero green (`#00FF00`) or magenta (`#FF00FF`) color fringe bleeding onto the white cardstock rim or inside glass domes.
-3. **Zero Baked Diorama / Pedestal:** No meadow grass, sky, or cardboard disc baked into the transparent PNG/WebP.
-4. **6-State Identity Lock:** Same alien species, skin color, brain dome, weapon prop, and worn cosmetic(s) across `idle`, `closeup`, `hit_light`, `hit_medium`, `hit_heavy`, and `defeated`.
-5. **Unmistakable Comedic Escalation:** `hit_light` (rattled) → `hit_medium` (cross-eyed jolt) → `hit_heavy` (full jaw-drop brain-melt!) → `defeated` (dizzy spiral KO) must read instantly at mobile battle sizes (`88–140px`).
-6. **Consistent Baseline:** Overlaying `idle` and `hit_*` shows zero vertical foot jump.
+1. **ZERO Earth-Animal Lookalikes:** The alien MUST pass the "squint test" as 100% extraterrestrial (`ref-01..06` anatomy) with ZERO animal snouts, beaks, animal ears, fur, feathers, insect/bird/bat wings, paws, tails, trunks, spider/crab legs, or Earth-creature bodies. Any slight Earth-animal resemblance is an immediate FAIL & redesign.
+2. **Crisp Die-Cut Border:** Continuous, clean `#FDFBF7` white paper border around the silhouette; zero ragged gaps, zero disconnected dust specks.
+3. **Zero Chroma Halo:** Zero green (`#00FF00`) or magenta (`#FF00FF`) color fringe bleeding onto the white cardstock rim or inside glass domes.
+4. **Zero Baked Diorama / Pedestal:** No meadow grass, sky, or cardboard disc baked into the transparent PNG/WebP.
+5. **6-State Identity Lock:** Same alien species, skin color, brain dome, weapon prop, and worn cosmetic(s) across `idle`, `closeup`, `hit_light`, `hit_medium`, `hit_heavy`, and `defeated`.
+6. **Unmistakable Comedic Escalation:** `hit_light` (rattled) → `hit_medium` (cross-eyed jolt) → `hit_heavy` (full jaw-drop brain-melt!) → `defeated` (dizzy spiral KO) must read instantly at mobile battle sizes (`88–140px`).
+7. **Consistent Baseline:** Overlaying `idle` and `hit_*` shows zero vertical foot jump.
