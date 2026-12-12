@@ -786,9 +786,9 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'final_boss_hydra',
     kind: 'threat',
     title: 'Nebula Tri-Hydra',
-    tagline: 'Three cosmic heads in sequence — shifting traits, 12s Nebula Bombs & 4D Surge!',
+    tagline: 'Three cosmic heads in sequence — shifting traits, 12s Nebula Bombs & 4-Trait Surge!',
     body: [
-      'Head I shifts card traits & ticks 14s countdowns. Head II plants 12s Nebula Bombs with rapid 1-2-3 Parries. Head III ignites 4D Shading Surge & All-Unique Hydra Apocalypse!',
+      'Head I shifts card traits & ticks 14s countdowns. Head II plants 12s Nebula Bombs with rapid 1-2-3 Parries. Head III ignites 4-Trait Shading Surge & All-Unique Hydra Apocalypse!',
       'Defeat all 3 cosmic heads before the clock runs out. Third star: land a 20+ damage hit.',
     ],
     icon: 'lorc/hydra',

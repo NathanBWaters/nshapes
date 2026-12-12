@@ -311,7 +311,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '3-1', biome: 'canyon', name: 'Fourth Trait', introduces: 'attr_shading',
     // Puzzle: shading switches on for 15s and every Set gets +12 base & ×1.8. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 3, startingHints: 2, startingGraces: 1 },
-    foes: [{ name: 'Cinder-Dish', alienSlug: 'cinder-dish', icon: 'delapouite/mammoth', hp: 21168, taunt: 'Solid! Striped! Open! Ride my 4D Shading Surge or get flattened!' }],
+    foes: [{ name: 'Cinder-Dish', alienSlug: 'cinder-dish', icon: 'delapouite/mammoth', hp: 21168, taunt: 'Solid! Striped! Open! Ride my 4-Trait Shading Surge or get flattened!' }],
     challenge: { kind: 'surgeSets', n: 1 }, coinMultiplier: 2.2, difficulty: 3,
     rewards: { star1: { coins: 60, weapons: ['twin-seed'] }, star2: { weapons: ['catalyst-prism'] }, star3: { coins: 140, weapons: ['mirror-shard'] } },
   },
@@ -330,7 +330,7 @@ const RAW_LEVELS: LevelInput[] = [
     foes: [
       { name: 'Drone-Ant Bip', alienSlug: 'drone-ant-bip', icon: 'delapouite/ant', hp: 9800 },
       { name: 'Trooper-Ant Bop', alienSlug: 'trooper-ant-bop', icon: 'delapouite/ant', hp: 13750 },
-      { name: 'Matriarch Vox-Ant', alienSlug: 'matriarch-vox-ant', icon: 'delapouite/ant', hp: 19000, taunt: 'You brain-melted my squad?! Time for a Royal 4D Beatdown!' },
+      { name: 'Matriarch Vox-Ant', alienSlug: 'matriarch-vox-ant', icon: 'delapouite/ant', hp: 19000, taunt: 'You brain-melted my squad?! Time for a Royal 4-Trait Beatdown!' },
     ],
     challenge: { kind: 'bigHit', n: 60 }, coinMultiplier: 2.4, difficulty: 3,
     rewards: { star1: { coins: 70, weapons: ['rally-horn'] }, star2: { weapons: ['tar-pit'] }, star3: { coins: 150, weapons: ['life-vessel'] } },
@@ -351,7 +351,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '3-5', biome: 'canyon', name: 'Dam Breaker', introduces: 'dam_breaker',
     // Puzzle: sturdy canyon wall; score 2 Sets during Shading Surges for ★★★. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 3, startingHints: 2, startingGraces: 1 },
-    foes: [{ name: 'Dam-Bot Chomp', alienSlug: 'dam-bot-chomp', icon: 'delapouite/beaver', hp: 19110, taunt: 'Built this 4D laser-dam all season! Try punching through my Circles!' }],
+    foes: [{ name: 'Dam-Bot Chomp', alienSlug: 'dam-bot-chomp', icon: 'delapouite/beaver', hp: 19110, taunt: 'Built this 4-Trait laser-dam all season! Try punching through my Circles!' }],
     challenge: { kind: 'surgeSets', n: 2 }, coinMultiplier: 2.5, difficulty: 3,
     rewards: {
       star1: { coins: 80, weapons: ['crystal-orb'] },
@@ -416,7 +416,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '4-1', biome: 'peaks', name: 'Ride the Wave', introduces: 'surge_stack',
     // Puzzle: stack elevated bases, Synergy hooks, and Evolutions with the surge's +12 & ×1.8. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 4, startingHints: 3, startingGraces: 2 },
-    foes: [{ name: 'Wave-Surfer Vex', alienSlug: 'wave-surfer-vex', icon: 'delapouite/rabbit', hp: 82400, taunt: 'Catch my 4D Shading wave! Bet your deck can’t surf a 40+ multiplier hit!' }],
+    foes: [{ name: 'Wave-Surfer Vex', alienSlug: 'wave-surfer-vex', icon: 'delapouite/rabbit', hp: 82400, taunt: 'Catch my 4-Trait Shading wave! Bet your deck can’t surf a 40+ multiplier hit!' }],
     challenge: { kind: 'bigHit', n: 40 }, coinMultiplier: 3.2, difficulty: 4,
     rewards: { star1: { coins: 120, weapons: ['understudy'] }, star2: { weapons: ['fortune-token'] }, star3: { coins: 260, weapons: ['encore-mask'] } },
     recommended: ['Axolotl'],

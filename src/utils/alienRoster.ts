@@ -78,8 +78,8 @@ export const FINALE_BOSS_PROFILES: Readonly<Record<FinaleBossSlug, FinaleBossPro
     archetype: "Endurance & Scaling",
     taunt: "Three cosmic brains! One galaxy vortex! Ready for our multi-phase brain-melt finale?!",
     shortHint: "3 Heads · Bombs, Shifts & Surge",
-    prepHint: "Build durable scaling, Evolutions & defense — weather shifting traits, 12s Nebula Bombs, 4D Shading Surge & All-Unique Hydra Apocalypse!",
-    signatureMechanic: "3-Phase Tri-Cortex Singularity: Head I shifts traits + 14s Countdowns; Head II plants 12s Nebula Bombs + rapid 1-2-3 Parries; Head III ignites 4D Shading Surge + All-Unique Apocalypse + Cosmic Slam (−2 ♥).",
+    prepHint: "Build durable scaling, Evolutions & defense — weather shifting traits, 12s Nebula Bombs, 4-Trait Shading Surge & All-Unique Hydra Apocalypse!",
+    signatureMechanic: "3-Phase Tri-Cortex Singularity: Head I shifts traits + 14s Countdowns; Head II plants 12s Nebula Bombs + rapid 1-2-3 Parries; Head III ignites 4-Trait Shading Surge + All-Unique Apocalypse + Cosmic Slam (−2 ♥).",
     parryCadence: "Hydra Snap (1-2-3 Numbers) → Hydra Apocalypse (All Unique w/ Boss Enrage).",
     accentColor: "#A855F7",
     cosmeticRewardIds: ["tri_lightning_halo", "galaxy_portal_cape", "prism_collar_crest"],
@@ -657,7 +657,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
     "legacyKey": "Dusty Mammoth",
     "legacyName": "Dusty Mammoth",
     "alienName": "Cinder-Dish",
-    "title": "4D Surge Broadcaster",
+    "title": "4-Trait Surge Broadcaster",
     "world": 3,
     "biome": "canyon",
     "brainTier": 3,
@@ -668,7 +668,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
       "3-1"
     ],
     "modeScope": "adventure",
-    "taunt": "Solid! Striped! Open! Ride my 4D Shading Surge or get flattened!",
+    "taunt": "Solid! Striped! Open! Ride my 4-Trait Shading Surge or get flattened!",
     "cosmeticDropIds": [
       "dish_antennae_band",
       "bounty_wanted_poncho",
@@ -756,7 +756,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
       "3-3"
     ],
     "modeScope": "adventure",
-    "taunt": "You brain-melted my squad?! Time for a Royal 4D Beatdown!",
+    "taunt": "You brain-melted my squad?! Time for a Royal 4-Trait Beatdown!",
     "cosmeticDropIds": [
       "shading_stripe_scarf"
     ]
@@ -882,7 +882,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
       "3-5"
     ],
     "modeScope": "adventure",
-    "taunt": "Built this 4D laser-dam all season! Try punching through my Circles!",
+    "taunt": "Built this 4-Trait laser-dam all season! Try punching through my Circles!",
     "cosmeticDropIds": [
       "pirate_vest",
       "hard_hat_dome"
@@ -1048,7 +1048,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
     "legacyKey": "Snow Hare",
     "legacyName": "Snow Hare",
     "alienName": "Wave-Surfer Vex",
-    "title": "4D Surge Cryo-Psychic",
+    "title": "4-Trait Surge Cryo-Psychic",
     "world": 4,
     "biome": "peaks",
     "brainTier": 4,
@@ -1059,7 +1059,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
       "4-1"
     ],
     "modeScope": "adventure",
-    "taunt": "Catch my 4D Shading wave! Bet your deck can’t surf a 40+ multiplier hit!",
+    "taunt": "Catch my 4-Trait Shading wave! Bet your deck can’t surf a 40+ multiplier hit!",
     "cosmeticDropIds": [
       "combo_meter_visor",
       "holo_card_cape"

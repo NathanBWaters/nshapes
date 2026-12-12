@@ -21,6 +21,7 @@
  *     - `<BattleDamageStory>` summary total, chart total, leaderboard damage/shares/hits vs `buildDamageStory`
  *     - `<WeaponExplainer>` & `<DamageSourceExplainer>` on live fight sources
  *     - `<PassiveChips>` (`PassiveChip`, `HareBeatChip`) vs live engine passive state
+ *  5. Exhaustive Campaign Levels, Mechanics, Alien Roster & Finale Overlords Copy Truth
  */
 import React from 'react';
 import * as fc from 'fast-check';
@@ -39,7 +40,9 @@ import {
   ALL_ARMORY_WEAPON_IDS,
   ALL_PASSIVE_IDS,
   FIGHTERS,
+  LEVELS,
   PASSIVES,
+  PRACTICE_LEVELS,
   SYNERGY_ATTR_IDS,
   WEAPON_EVOLUTIONS,
   WEAPON_GROWTH,
@@ -76,7 +79,9 @@ import {
   evolutionConditionText,
 } from '@/adventure/data/weaponEvolutions';
 import { PASSIVE_TUNING, describePassive } from '@/adventure/data/passives';
+import { MECHANICS } from '@/adventure/data/mechanics';
 import { TRICK_RULES } from '@/adventure/data/rules';
+import { ALIEN_ROSTER, FINALE_BOSS_PROFILES } from '@/utils/alienRoster';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
 import { buildBalatroBreakdown, ignitionFromLogEntry } from '@/adventure/fx/MultiplierIgnition';
 import {
@@ -258,7 +263,7 @@ const PLACEHOLDER_RE = /\bNaN\b|\bInfinity\b|\bundefined\b|\[object\s|\{\{|%%/i;
 const RAW_SOURCE_ID_RE =
   /\b(?:weapon|evo|node|passive|scaling_passive|upgrade|summit|bonus|synergy|fx):[a-z0-9_:-]+/;
 const BANNED_JARGON_RE =
-  /\bScaling Stance\b|\bWeapon Power\b|\bPower scaling\b|\bdimensions?\b|\bdimensional\b|\/dim\b/i;
+  /\bScaling Stance\b|\bWeapon Power\b|\bPower scaling\b|\bdimensions?\b|\bdimensional\b|\/dim\b|(?<!-)\b[1-5]D\b/i;
 
 const checkCleanText = (text: string, context: string, violations: string[]): void => {
   if (!text || text.trim().length === 0) {
@@ -1551,6 +1556,7 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
           fighter: fc.constant(fighter),
           weapons: fc.constant(weapons),
           equippedEvolutions: arbEvoMapForWeapons(weapons.map(w => w.id)),
+          levelId: arbLevelId,
           steps: arbPbtStepSequence(3, 6),
           seed: arbSeed,
         })
@@ -1563,14 +1569,18 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
           fighter: cfg.fighter,
           weapons: cfg.weapons,
           equippedEvolutions: cfg.equippedEvolutions,
-          levelId: '1-4D',
+          levelId: cfg.levelId,
+          foeHp: 2500,
           seed: cfg.seed,
         });
-        const { finalState: run } = playFightSequence(initial, cfg.steps);
+        const { finalState: run } = playFightSequence(initial, cfg.steps, { autoNextWave: true });
         if (run.log.length === 0 || run.totalDamage <= 0) return;
 
         const story = buildDamageStory(run);
         if (story.totalDamage <= 0 || story.sources.length === 0) return;
+
+        // Board trait count must NEVER appear as a results damage-breakdown row
+        expect(story.sources.some(s => s.id === 'bonus:dimension')).toBe(false);
 
         // Mathematical share & sum conservation in `story`
         const shareSum = story.sources.reduce((sum, s) => sum + s.share, 0);
@@ -1595,9 +1605,11 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
         );
 
         const allText = collectAllText(view.toJSON());
+        const joinedAllText = allText.join(' ');
         const violations: string[] = [];
-        checkCleanText(allText.join(' '), `BattleDamageStory:${cfg.fighter}:${cfg.seed}`, violations);
+        checkCleanText(joinedAllText, `BattleDamageStory:${cfg.fighter}:${cfg.levelId}:${cfg.seed}`, violations);
         expect(violations).toEqual([]);
+        expect(joinedAllText).not.toContain('Active Traits Bonus');
 
         const expectedTotalStr = `${Math.round(story.totalDamage).toLocaleString()} Damage`;
         expect(collectRawText(view.getByTestId('pbt-story-summary-total').props.children)).toBe(expectedTotalStr);
@@ -1750,5 +1762,51 @@ describe('PBT 2.0 Copy Truth — 4. Rendered UI DOM-to-Engine Numeric Truth', ()
         view.unmount();
       }
     }
+  });
+});
+
+// ─── 5. Exhaustive Campaign Levels, Mechanics, Alien Roster & Overlords Copy ─
+
+describe('PBT 2.0 Copy Truth — 5. Campaign Levels, Mechanics, Alien Roster & Overlords', () => {
+  it('enforces zero dimension / 1D–5D / banned jargon leaks across all levels, mechanics, alien roster & finale overlords', () => {
+    const violations: string[] = [];
+
+    for (const lvl of [...LEVELS, ...PRACTICE_LEVELS]) {
+      checkCleanText(lvl.name, `level:${lvl.id}.name`, violations);
+      for (let i = 0; i < lvl.foes.length; i++) {
+        const foe = lvl.foes[i];
+        const foeLabel = foe.name ?? foe.enemy ?? '';
+        checkCleanText(foeLabel, `level:${lvl.id}.foes[${i}].name`, violations);
+        if (foe.taunt) {
+          checkCleanText(foe.taunt, `level:${lvl.id}.foes[${i}].taunt`, violations);
+        }
+      }
+    }
+
+    for (const [id, mech] of Object.entries(MECHANICS)) {
+      checkCleanText(mech.title, `mechanic:${id}.title`, violations);
+      checkCleanText(mech.tagline, `mechanic:${id}.tagline`, violations);
+      for (let i = 0; i < mech.body.length; i++) {
+        checkCleanText(mech.body[i], `mechanic:${id}.body[${i}]`, violations);
+      }
+    }
+
+    for (const entry of ALIEN_ROSTER) {
+      checkCleanText(entry.alienName, `alien:${entry.slug}.alienName`, violations);
+      checkCleanText(entry.title, `alien:${entry.slug}.title`, violations);
+      checkCleanText(entry.taunt, `alien:${entry.slug}.taunt`, violations);
+    }
+
+    for (const [slug, prof] of Object.entries(FINALE_BOSS_PROFILES)) {
+      checkCleanText(prof.alienName, `finale:${slug}.alienName`, violations);
+      checkCleanText(prof.title, `finale:${slug}.title`, violations);
+      checkCleanText(prof.taunt, `finale:${slug}.taunt`, violations);
+      checkCleanText(prof.shortHint, `finale:${slug}.shortHint`, violations);
+      checkCleanText(prof.prepHint, `finale:${slug}.prepHint`, violations);
+      checkCleanText(prof.signatureMechanic, `finale:${slug}.signatureMechanic`, violations);
+      checkCleanText(prof.parryCadence, `finale:${slug}.parryCadence`, violations);
+    }
+
+    expect(violations).toEqual([]);
   });
 });

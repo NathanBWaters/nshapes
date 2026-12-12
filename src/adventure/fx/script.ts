@@ -149,9 +149,12 @@ const isContribution = (e: RunEvent): boolean =>
 /** The player's primary Set hit that leads a cascade (plain hit, Rainbow, or Trait Surge — never a named follow-up/Echo/ally hit). */
 const isLead = (e: RunEvent): boolean => !e.text && (e.type === 'hit' || e.type === 'rainbow' || e.type === 'surge_hit');
 
-/** Format a follow-up damage sticker inside a Set cascade as a clear contribution (`BLAST 12 DMG` -> `BLAST +12`). */
-const followUpContributionLabel = (label: string): string =>
-  label.replace(/\s+(\d[\d.,KMB]*)\s+DMG$/i, ' +$1');
+/** Format a follow-up damage sticker inside a Set cascade as a clear contribution (`BLAST 12 DMG` -> `BLAST +12`, `12 DMG` -> `+12`). */
+const followUpContributionLabel = (label: string): string => {
+  const withPrefix = label.replace(/\s+(\d[\d.,KMB]*)\s+DMG$/i, ' +$1');
+  if (withPrefix !== label) return withPrefix;
+  return label.replace(/^(\d[\d.,KMB]*)\s+DMG$/i, '+$1');
+};
 
 const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: number, batchHasLead = false): Segment => {
   const held = ctx.weapons.map(w => w.id);

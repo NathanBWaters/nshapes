@@ -16,6 +16,8 @@
  *  4. Randomized `PassiveChips`, `GearChips`, & `HudInspector` HUD honesty PBT
  *     (`gearModifiers` vs engine `liveSources`, `patientWindowMsOf`, `comboWindowMs` floor,
  *     and all 6 `HudInspectTarget` kinds across all fighters)
+ *  5. Enemy Overhead `<FxStage>`, Live `<MultiplierIgnition>`, and Trait HUDs
+ *     (`<DimensionHud>`, `<DimensionLadderCard>`, `<SurgeBar>`) Render PBT
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -23,7 +25,8 @@ import React from 'react';
 import * as fc from 'fast-check';
 import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { CharacterName } from '@/types';
+import type { AttributeName, CharacterName } from '@/types';
+import { formatBigNumber } from '@/utils/bigNumber';
 import type {
   AdventureWeapon,
   FightLogCard,
@@ -39,8 +42,10 @@ import {
   ALL_ARMORY_WEAPON_IDS,
   ALL_EVOLUTION_IDS,
   ALL_FIGHTER_NAMES,
+  ALL_LEVELS,
   ALL_PASSIVE_IDS,
   FIGHTERS,
+  LEVELS,
   PASSIVES,
   SYNERGY_ATTR_IDS,
   WEAPON_EVOLUTIONS,
@@ -56,6 +61,7 @@ import {
   arbWeaponLoadout,
   armoryBaseWeapon,
   createPbtSave,
+  createRng,
   evolutionsForWeapon,
   getArmoryWeapon,
   getFighter,
@@ -74,14 +80,28 @@ import { growthKey, growthModifiers } from '@/adventure/data/weaponGrowth';
 import { weaponStatDefs } from '@/adventure/data/weaponStats';
 import { evaluateChallenge } from '@/adventure/engine/challenges';
 import { buildDamageStory, resolveDamageSourceMeta } from '@/adventure/engine/damageStory';
+import {
+  dimensionMultiplier,
+  effectiveDimensions,
+  traitCountLabel,
+} from '@/adventure/engine/dimensions';
 import { passiveTuningOf } from '@/adventure/engine/fight';
 import { patientWindowMsForMods } from '@/adventure/engine/passives';
 import { modifiersOf } from '@/adventure/engine/sources';
-import {
+import MultiplierIgnition, {
   buildBalatroBreakdown,
   computePrimedEquation,
   ignitionFromLogEntry,
 } from '@/adventure/fx/MultiplierIgnition';
+import { FxStage, leadParts } from '@/adventure/fx/FxStage';
+import { scriptFor } from '@/adventure/fx/script';
+import type { Anchors } from '@/adventure/fx/anchors';
+import type { FightFx } from '@/adventure/fx/useFightFx';
+import type { AnchorName, Rect } from '@/adventure/fx/types';
+import { DimensionHud } from '@/adventure/components/DimensionHud';
+import { DimensionLadderCard } from '@/adventure/components/DimensionLadderCard';
+import { SurgeBar } from '@/adventure/components/BoardOverlays';
+import { generateSpireEncounter } from '@/spire/data/encounters';
 import {
   buildAllLiveEvolutions,
   buildEvolutionLiveState,
@@ -300,7 +320,7 @@ const RAW_SOURCE_ID_RE =
   /\b(?:weapon|evo|node|passive|scaling_passive|upgrade|summit|bonus|synergy|fx):[a-z0-9_:-]+/;
 const CORRUPT_VALUE_RE = /\bNaN\b|\bInfinity\b|\bundefined\b|\[object\s/i;
 const BANNED_JARGON_RE =
-  /\bScaling Stance\b|\bWeapon Power\b|\bPower scaling\b|\bdimensions?\b|\bdimensional\b|\/dim\b/i;
+  /\bScaling Stance\b|\bWeapon Power\b|\bPower scaling\b|\bdimensions?\b|\bdimensional\b|\/dim\b|(?<!-)\b[1-5]D\b/i;
 const GENERIC_FALLBACK_WHAT =
   'Bonus damage contributed during combat alongside your matches and gear.';
 
@@ -1875,5 +1895,396 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
     );
 
     assertAllRenderedIconsValid('HudInspector:PBT');
+  });
+});
+
+// ─── 5. Enemy Overhead <FxStage>, Live <MultiplierIgnition> & Trait HUDs PBT ─
+
+const makeStageAnchors = (): Anchors => ({
+  ref: () => () => {},
+  rootRef: () => {},
+  rect: (name: AnchorName): Rect | null => {
+    if (name === 'foe') return { x: 255, y: 74, w: 88, h: 88 };
+    if (name === 'fighter') return { x: 28, y: 76, w: 82, h: 82 };
+    if (name === 'board') return { x: 16, y: 240, w: 358, h: 400 };
+    if (name === 'hearts') return { x: 28, y: 168, w: 92, h: 24 };
+    if (name === 'coins') return { x: 280, y: 170, w: 68, h: 22 };
+    if (name === 'clock') return { x: 170, y: 16, w: 54, h: 22 };
+    if (name === 'hint') return { x: 318, y: 170, w: 50, h: 24 };
+    if (name === 'graces') return { x: 128, y: 170, w: 42, h: 22 };
+    if (name === 'combo') return { x: 164, y: 92, w: 56, h: 24 };
+    if (name.startsWith('slot:')) {
+      const idx = Number(name.slice(5)) || 0;
+      return { x: 24 + (idx % 3) * 116, y: 248 + Math.floor(idx / 3) * 96, w: 108, h: 86 };
+    }
+    return { x: 64, y: 196, w: 44, h: 44 };
+  },
+  measure: () => {},
+  bump: () => {},
+  onBump: () => () => {},
+});
+
+const fmtScoreVal = (n: number): string => {
+  if (!Number.isFinite(n)) return '0';
+  if (Math.abs(n) >= 1000) return formatBigNumber(n, { compactFrom: 1000 });
+  const r = Math.round(n * 10) / 10;
+  return Number.isInteger(r) ? r.toLocaleString() : r.toFixed(1);
+};
+
+describe('Bucket 2 PBT — 5. Enemy Overhead <FxStage>, <MultiplierIgnition> & Trait HUDs Render PBT', () => {
+  it('PBT: <FxStage> renders exact positive lead damage stamps and clean enemy/follow-up labels across randomized live fights', () => {
+    const anchors = makeStageAnchors();
+
+    fc.assert(
+      fc.property(
+        arbFighterName.chain(fighter =>
+          arbWeaponLoadout(1, 4).chain(weapons =>
+            arbEvoMapForWeapons(
+              weapons.map(w => w.id),
+              { optional: true }
+            ).chain(equippedEvolutions =>
+              fc.record({
+                fighter: fc.constant(fighter),
+                weapons: fc.constant(weapons),
+                equippedEvolutions: fc.constant(equippedEvolutions),
+                levelId: arbLevelId,
+                seed: arbSeed,
+              })
+            )
+          )
+        ),
+        cfg => {
+          let run = startPbtFight({
+            fighter: cfg.fighter,
+            weapons: cfg.weapons,
+            equippedEvolutions: cfg.equippedEvolutions,
+            levelId: cfg.levelId,
+            seed: cfg.seed,
+            foeHp: 4000,
+          });
+          let lastEventId = run.events.reduce((m, e) => Math.max(m, e.id), 0);
+
+          for (let turn = 0; turn < 3 && run.status === 'playing'; turn++) {
+            const next = playValidMatch(run, turn);
+            const fresh = next.events.filter(e => e.id > lastEventId);
+            if (fresh.length === 0) {
+              run = next;
+              continue;
+            }
+            lastEventId = fresh[fresh.length - 1].id;
+
+            const stagedHasLead = fresh.some(
+              e => !e.text && (e.type === 'hit' || e.type === 'rainbow' || e.type === 'surge_hit')
+            );
+            const script = scriptFor(fresh, {
+              weapons: next.weapons,
+              gridMs: 62.5,
+              reduced: false,
+              skipCutIn: true,
+              turnDamage: stagedHasLead ? next.lastSetIgnition?.turnDamage : undefined,
+            });
+            const beats = script.segments
+              .flatMap(s => (s.kind === 'beats' ? s.beats : []))
+              .map(b => ({ ...b, landed: true }));
+            if (beats.length === 0) {
+              run = next;
+              continue;
+            }
+
+            const mockFx: FightFx = {
+              play: () => {},
+              busy: true,
+              pendingDamage: 0,
+              beats,
+              ghosts: [],
+              cutIn: null,
+              dismissCutIn: () => {},
+              banner: null,
+            };
+
+            const view = render(
+              wrap(
+                <FxStage
+                  fx={mockFx}
+                  anchors={anchors}
+                  size={{ w: 390, h: 700 }}
+                  effects
+                  dopamineMax={false}
+                />
+              )
+            );
+            const textNodes = collectAllText(view.toJSON());
+            const fullCopy = textNodes.join(' ');
+            if (fullCopy.length > 0) {
+              assertCleanUiText(fullCopy, `FxStage:${cfg.fighter}:${cfg.levelId}:t${turn}`);
+            }
+
+            // Lead damage stamp over the enemy renders exact formatted damage & DMG unit with zero leading minus sign
+            const leadBeat = beats.find(b => b.lead && b.label);
+            if (leadBeat && leadBeat.label) {
+              const parts = leadParts(leadBeat.label);
+              const leadDmg = leadBeat.displayDamage ?? leadBeat.damage;
+              const expectedNum = formatBigNumber(leadDmg, { compactFrom: 1000, decimals: 1 });
+              expect(parts.number).toBe(expectedNum);
+              expect(fullCopy).toContain(expectedNum);
+              expect(textNodes.some(t => /^[-−]\d+/.test(t) && !t.includes('♥') && !t.includes('¢'))).toBe(false);
+            }
+
+            view.unmount();
+            run = next;
+          }
+        }
+      ),
+      pbtParams({ numRuns: 14 })
+    );
+  });
+
+  it('PBT: live <MultiplierIgnition> score bar matches primed & settled engine math with clean copy across randomized fights', () => {
+    fc.assert(
+      fc.property(
+        arbFighterName.chain(fighter =>
+          arbWeaponLoadout(1, 4).chain(weapons =>
+            fc.record({
+              fighter: fc.constant(fighter),
+              weapons: fc.constant(weapons),
+              levelId: arbLevelId,
+              seed: arbSeed,
+              compact: fc.boolean(),
+            })
+          )
+        ),
+        cfg => {
+          let run = startPbtFight({
+            fighter: cfg.fighter,
+            weapons: cfg.weapons,
+            levelId: cfg.levelId,
+            seed: cfg.seed,
+            foeHp: 3000,
+          });
+
+          // 1. Primed (`NEXT HIT`) mode before first match
+          const primed = computePrimedEquation(run);
+          const primedView = render(
+            wrap(
+              <MultiplierIgnition
+                ignition={null}
+                run={run}
+                enabled={false}
+                compact={cfg.compact}
+                onPress={jest.fn()}
+              />
+            )
+          );
+          const primedCopy = collectAllText(primedView.toJSON()).join(' ');
+          assertCleanUiText(primedCopy, `MultiplierIgnition:primed:${cfg.fighter}:${cfg.levelId}`);
+          const primedBar = primedView.getByTestId('multiplier-ignition');
+          assertCleanUiText(
+            String(primedBar.props.accessibilityLabel ?? ''),
+            `MultiplierIgnition:primedA11y:${cfg.levelId}`
+          );
+          expect(collectRawText(primedView.getByTestId('multiplier-ignition-total').props.children)).toBe(
+            fmtScoreVal(primed.total)
+          );
+          expect(collectAllText(primedView.getByTestId('score-base-pill')).join(' ')).toContain(
+            fmtScoreVal(primed.base)
+          );
+          expect(collectAllText(primedView.getByTestId('score-mult-pill')).join(' ')).toContain(
+            `${fmtScoreVal(primed.mult)}×`
+          );
+          primedView.unmount();
+
+          // 2. Settled (`LAST HIT`) mode after live match
+          run = playValidMatch(run, 0);
+          const ign =
+            run.lastSetIgnition ??
+            (run.log.length > 0 ? ignitionFromLogEntry(run.log[run.log.length - 1], run.weapons.map(w => w.id)) : null);
+          if (!ign) return;
+          const bd = buildBalatroBreakdown(ign);
+
+          const settledView = render(
+            wrap(
+              <MultiplierIgnition
+                ignition={ign}
+                run={run}
+                enabled={false}
+                compact={cfg.compact}
+                onPress={jest.fn()}
+              />
+            )
+          );
+          const settledCopy = collectAllText(settledView.toJSON()).join(' ');
+          assertCleanUiText(settledCopy, `MultiplierIgnition:settled:${cfg.fighter}:${cfg.levelId}`);
+          const settledBar = settledView.getByTestId('multiplier-ignition');
+          assertCleanUiText(
+            String(settledBar.props.accessibilityLabel ?? ''),
+            `MultiplierIgnition:settledA11y:${cfg.levelId}`
+          );
+          expect(collectRawText(settledView.getByTestId('multiplier-ignition-total').props.children)).toBe(
+            fmtScoreVal(bd.finalTotal)
+          );
+          expect(collectAllText(settledView.getByTestId('score-base-pill')).join(' ')).toContain(
+            fmtScoreVal(bd.finalBase)
+          );
+          expect(collectAllText(settledView.getByTestId('score-mult-pill')).join(' ')).toContain(
+            `${fmtScoreVal(bd.finalMult)}×`
+          );
+          settledView.unmount();
+        }
+      ),
+      pbtParams({ numRuns: 14 })
+    );
+  });
+
+  it('exhaustive + PBT: <DimensionHud>, <DimensionLadderCard>, and <SurgeBar> render exact trait math with zero banned dimension/1D-5D copy and valid icons', () => {
+    // 1. Exhaustive sweep of <DimensionLadderCard> across EVERY campaign level (including 5-5 / 5-5B / 5-5C Overlords)
+    for (const lvl of LEVELS) {
+      const waveProfiles = lvl.foes
+        .filter(f => Boolean(f.dimensions))
+        .map(f => ({ foeName: f.name ?? f.enemy ?? lvl.name, profile: f.dimensions! }));
+      const profile = lvl.rules.dimensions ?? waveProfiles[0]?.profile ?? null;
+      if (!profile && waveProfiles.length === 0) continue;
+
+      const view = render(
+        wrap(
+          <DimensionLadderCard
+            profile={profile}
+            waveProfiles={waveProfiles.length > 1 ? waveProfiles : undefined}
+            hasShadingSurge={Boolean(lvl.rules.shadingSurge)}
+          />
+        )
+      );
+      const copy = collectAllText(view.toJSON()).join(' ');
+      expect(copy.length).toBeGreaterThan(5);
+      assertCleanUiText(copy, `DimensionLadderCard:campaign:${lvl.id}`);
+      view.unmount();
+    }
+
+    // 2. Randomized Starfall Summit encounter previews across Acts 1–3, kinds & colorblind mode
+    fc.assert(
+      fc.property(
+        fc.record({
+          act: fc.constantFrom<1 | 2 | 3>(1, 2, 3),
+          row: fc.integer({ min: 0, max: 6 }),
+          kind: fc.constantFrom<'skirmish' | 'elite' | 'boss'>('skirmish', 'elite', 'boss'),
+          seed: arbSeed,
+          colorblind: fc.boolean(),
+        }),
+        spec => {
+          const enc = generateSpireEncounter({
+            act: spec.act,
+            row: spec.row,
+            kind: spec.kind,
+            ascension: 0,
+            rng: createRng(spec.seed),
+            id: `pbt-a${spec.act}-r${spec.row}-${spec.kind}`,
+          });
+          const view = render(
+            wrap(
+              <DimensionLadderCard
+                profile={enc.dimensions ?? null}
+                hasShadingSurge={Boolean(enc.dimensions?.surge)}
+                colorblind={spec.colorblind}
+              />
+            )
+          );
+          const copy = collectAllText(view.toJSON()).join(' ');
+          if (copy.length > 0) {
+            assertCleanUiText(copy, `DimensionLadderCard:spire:a${spec.act}:r${spec.row}:${spec.kind}`);
+          }
+          view.unmount();
+        }
+      ),
+      pbtParams({ numRuns: 18 })
+    );
+
+    // 3. Randomized live <DimensionHud> + <SurgeBar> states (1–5 traits, Clarity Lens, Voltaic Storm, active Surge)
+    const ALL_TRAIT_POOL: readonly AttributeName[] = ['shape', 'color', 'number', 'shading', 'background'];
+    fc.assert(
+      fc.property(
+        fc.record({
+          levelId: fc.constantFrom(...ALL_LEVELS.map(l => l.id)),
+          seed: arbSeed,
+          compact: fc.boolean(),
+          clarityCount: fc.constantFrom(0, 1, 2),
+          stormExtra: fc.boolean(),
+          surgeActive: fc.boolean(),
+          surgeTrait: fc.constantFrom<AttributeName>('shading', 'number', 'color', 'shape'),
+        }),
+        cfg => {
+          let run = startPbtFight({
+            levelId: cfg.levelId,
+            seed: cfg.seed,
+            weapons: ['clarity-lens'],
+          });
+          const extraAttrs: AttributeName[] = cfg.stormExtra
+            ? ALL_TRAIT_POOL.filter(a => !run.attributes.includes(a)).slice(0, 1)
+            : [];
+          const attrs = [...run.attributes, ...extraAttrs];
+          const simplifiedAttrs =
+            cfg.clarityCount > 0 && attrs.length > 1
+              ? attrs.slice(0, Math.min(cfg.clarityCount, attrs.length - 1))
+              : [];
+
+          run = {
+            ...run,
+            attributes: attrs,
+            ...(simplifiedAttrs.length > 0
+              ? {
+                  simplified: {
+                    attribute: simplifiedAttrs[0],
+                    value: simplifiedAttrs[0] === 'number' ? 1 : 'red',
+                    remainingMs: 8000,
+                    ...(simplifiedAttrs[1]
+                      ? { also: { attribute: simplifiedAttrs[1], value: simplifiedAttrs[1] === 'number' ? 1 : 'oval' } }
+                      : {}),
+                  },
+                }
+              : { simplified: null }),
+            passive: {
+              ...run.passive,
+              ...(extraAttrs.length > 0 ? { stormTier: 1, stormAddedAttrs: extraAttrs } : {}),
+            },
+            surge: {
+              active: cfg.surgeActive,
+              msLeft: cfg.surgeActive ? 9000 : 14000,
+              calmMs: 24000,
+              surgeMs: 12000,
+              count: cfg.surgeActive ? 1 : 0,
+              sets: 0,
+              surgeTrait: cfg.surgeTrait,
+            },
+          };
+
+          const hudView = render(wrap(<DimensionHud run={run} compact={cfg.compact} effects={false} />));
+          const hudCopy = collectAllText(hudView.toJSON()).join(' ');
+          assertCleanUiText(hudCopy, `DimensionHud:${cfg.levelId}`);
+          const effDim = effectiveDimensions(run);
+          const mult = dimensionMultiplier(run);
+          expect(hudCopy).toContain(traitCountLabel(effDim));
+          expect(hudCopy).toContain(`×${mult.toLocaleString()}`);
+          hudView.unmount();
+
+          const surgeView = render(
+            wrap(
+              <SurgeBar
+                surge={run.surge!}
+                active={false}
+                nextTrait={cfg.surgeTrait}
+                compact={cfg.compact}
+                effects={false}
+              />
+            )
+          );
+          const surgeCopy = collectAllText(surgeView.toJSON()).join(' ');
+          assertCleanUiText(surgeCopy, `SurgeBar:${cfg.levelId}`);
+          const barNode = surgeView.getByTestId('run-surge-bar');
+          assertCleanUiText(String(barNode.props.accessibilityLabel ?? ''), `SurgeBar:a11y:${cfg.levelId}`);
+          surgeView.unmount();
+        }
+      ),
+      pbtParams({ numRuns: 20 })
+    );
+
+    assertAllRenderedIconsValid('EnemyFxAndTraitHuds:PBT');
   });
 });

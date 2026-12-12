@@ -9,20 +9,26 @@
  *  3. Balatro Breakdown & Follow-Up Conservation (`buildBalatroBreakdown`, `ignitionFromLogEntry`, `lastSetIgnition`)
  *  4. `computePrimedEquation(run)` Live Preview Parity against actual scored Set math
  *  5. `buildDamageStory` / Spire Ledger / `fightLog` Tag Honesty / `fightReplayText`
+ *  6. Trait-Scale Attribution Invariance (`buildDamageStory` & `attributeRunLog`) &
+ *     Enemy Overhead FX Parity (`scriptFor`, `EVENT_FX`, `FX_BUDGET`, `buildIgnitionPlan`)
  */
 import * as fc from 'fast-check';
 import type { Card, Color, Shading, Shape } from '@/types';
+import { formatBigNumber } from '@/utils/bigNumber';
 import type {
   AdventureWeapon,
   FightLogCard,
   FightLogEntry,
   FightLogMathItem,
   FightLogSetMath,
+  RunEvent,
+  RunEventType,
   RunState,
   SetIgnition,
 } from '@/adventure/types';
 import { BASE_RULES, SURGE_RULES } from '@/adventure/data/rules';
 import { isCardMarked, type BountyState } from '@/adventure/engine/cardPredicates';
+import { dimensionMultiplierFor, traitCountLabel } from '@/adventure/engine/dimensions';
 import { logCard } from '@/adventure/engine/fightLog';
 import {
   buildDamageStory,
@@ -32,7 +38,10 @@ import {
   type SpireFloorDamageSnapshot,
   type SpireSourceDamageEntry,
 } from '@/adventure/engine/damageStory';
+import { attributeRunLog } from '@/analytics/posthogBreakdown';
 import { fightReplayOf } from '@/adventure/history';
+import { EVENT_FX } from '@/adventure/fx/catalog';
+import { FX_BUDGET, scriptDamage, scriptFor } from '@/adventure/fx/script';
 import {
   buildBalatroBreakdown,
   buildIgnitionPlan,
@@ -77,6 +86,8 @@ import {
 // ─── Shared Helpers & Arbitraries ───────────────────────────────────────────
 
 const FORBIDDEN_TEXT_RE = /\bNaN\b|\bInfinity\b|\bundefined\b|\[object\s/;
+const BANNED_TRAIT_COPY_RE =
+  /\bdimensions?\b|\bdimensional\b|\/dim\b|(?<!-)\b[1-5]D\b|\bScaling Stance\b|\bWeapon Power\b|\bPower scaling\b/i;
 
 const assertCleanText = (val: unknown, label: string): void => {
   if (typeof val !== 'string') {
@@ -84,6 +95,13 @@ const assertCleanText = (val: unknown, label: string): void => {
   }
   if (FORBIDDEN_TEXT_RE.test(val)) {
     throw new Error(`Forbidden token in ${label}: ${JSON.stringify(val)}`);
+  }
+};
+
+const assertCleanPlayerCopy = (val: unknown, label: string): void => {
+  assertCleanText(val, label);
+  if (BANNED_TRAIT_COPY_RE.test(val as string)) {
+    throw new Error(`Banned trait/jargon copy in ${label}: ${JSON.stringify(val)}`);
   }
 };
 
@@ -1157,6 +1175,11 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
           expect(spireStory.xAxisMode).toBe('floors');
           expect(spireStory.points).toHaveLength(floors.length + 1);
           assertNonEmptyCleanText(spireStory.headline, 'spire.headline');
+          assertCleanPlayerCopy(spireStory.headline, 'spire.headline');
+          expect(spireStory.sources.some(s => s.id === 'bonus:dimension')).toBe(false);
+          for (let i = 0; i < spireStory.sources.length; i++) {
+            assertCleanPlayerCopy(spireStory.sources[i].name, `spire.sources[${i}].name`);
+          }
           expect(Math.abs(spireStory.totalDamage - round1(expectedSum))).toBeLessThanOrEqual(floors.length * 0.2 + 0.3);
 
           const srcSum = spireStory.sources.reduce((s, x) => s + x.totalDamage, 0);
@@ -1501,8 +1524,333 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
             : {}),
         });
         assertNonEmptyCleanText(summary, 'fightSummary');
-        // Generalized Trait Surge delivers pure +1D ×10 via dimensionMultiplier (SURGE_RULES.multiplier === 1)
+        // Generalized Trait Surge delivers pure +1 trait (×4) via dimensionMultiplier (SURGE_RULES.multiplier === 1)
         expect(SURGE_RULES.multiplier).toBe(1);
+      }),
+      pbtParams({ numRuns: 24 })
+    );
+  });
+
+  it('preserves exact source shares across 1–5 active traits (trait-scale invariance) in buildDamageStory and attributeRunLog', () => {
+    const arbMatchSpec = fc.record({
+      cards: fc.integer({ min: 6, max: 18 }),
+      weaponFlat: fc.integer({ min: 2, max: 24 }),
+      passiveFlat: fc.integer({ min: 0, max: 16 }),
+      weaponMult: fc.constantFrom(1, 1.25, 1.5, 2, 2.5, 3),
+      rainbowMult: fc.constantFrom(1, 1.5, 2),
+      negMult: fc.constantFrom(1, 0.75, 0.5),
+      baseExtra: fc.integer({ min: 0, max: 14 }),
+      traitCount: fc.integer({ min: 2, max: 5 }),
+      isSurge: fc.boolean(),
+    });
+
+    fc.assert(
+      fc.property(arbMatchSpec, spec => {
+        const buildReplayForTraits = (traits: number) => {
+          const traitMult = dimensionMultiplierFor(traits);
+          const flatItems: FightLogMathItem[] = [
+            { label: 'Snowball', amount: spec.weaponFlat, sourceRef: 'weapon:snowball' },
+            ...(spec.passiveFlat > 0
+              ? [{ label: 'Patience', amount: spec.passiveFlat, sourceRef: 'passive:patience' }]
+              : []),
+          ];
+          const multItems: FightLogMathItem[] = [];
+          if (traitMult > 1) {
+            const lbl = spec.isSurge ? `${traitCountLabel(traits)} Surge` : traitCountLabel(traits);
+            multItems.push({
+              label: lbl,
+              amount: traitMult,
+              note: `${traits} active board traits (×4 per trait)`,
+              sourceRef: 'bonus:dimension',
+            });
+          }
+          if (spec.weaponMult > 1) {
+            multItems.push({ label: 'Catalyst Prism', amount: spec.weaponMult, sourceRef: 'weapon:catalyst-prism' });
+          }
+          if (spec.rainbowMult > 1) {
+            multItems.push({ label: 'Rainbow Strike', amount: spec.rainbowMult, sourceRef: 'bonus:rainbow' });
+          }
+          if (spec.negMult < 1) {
+            multItems.push({ label: 'Repeat Dampen', amount: spec.negMult, sourceRef: 'passive:chromatic_ladder' });
+          }
+
+          const preMult = spec.cards + spec.weaponFlat + spec.passiveFlat;
+          const totalMult = Math.round(traitMult * spec.weaponMult * spec.rainbowMult * spec.negMult * 100) / 100;
+          const extra = spec.baseExtra * traitMult;
+          const extraItems: FightLogMathItem[] =
+            extra > 0 ? [{ label: 'Purity Chain', amount: extra, sourceRef: 'bonus:purity' }] : [];
+          const hit = Math.max(1, Math.round(preMult * totalMult + extra));
+
+          const entry: FightLogEntry = {
+            t: 1500,
+            kind: 'set',
+            wave: 0,
+            damage: hit,
+            setDamage: hit,
+            coins: 0,
+            hearts: 3,
+            heartsDelta: 0,
+            foeHp: 0,
+            foeMaxHp: hit,
+            set: {
+              cards: spec.cards,
+              cardCount: 3,
+              baseCards: 6,
+              ...(spec.cards > 6 ? { cardBonus: spec.cards - 6 } : {}),
+              baseDamageBeforeMult: preMult,
+              collateral: {},
+              flatBonus: spec.weaponFlat + spec.passiveFlat,
+              flatItems,
+              multiplier: totalMult,
+              dimensionMultiplier: traitMult,
+              multItems,
+              rainbow: spec.rainbowMult > 1,
+              extra,
+              ...(extraItems.length > 0 ? { extraItems } : {}),
+              hit,
+              diffTraits: spec.rainbowMult > 1 ? 3 : 2,
+              graceUsed: false,
+              sinceLastMs: 1500,
+              combo: 1,
+            },
+            lines: [{ type: 'hit', amount: hit }],
+          };
+          return {
+            entry,
+            traitMult,
+            hit,
+            story: buildDamageStoryFromReplay({
+              levelId: '1-4D',
+              foeName: 'Training Dummy',
+              fighter: 'Orange Tabby',
+              status: 'won',
+              endReason: 'defeated',
+              maxHearts: 3,
+              totalDamage: hit,
+              elapsedMs: 1500,
+              matches: 1,
+              mistakes: 0,
+              weapons: ['snowball', 'catalyst-prism'],
+              weaponBuilds: {},
+              log: [entry],
+            }),
+            ph: attributeRunLog([entry], ['snowball', 'catalyst-prism']),
+          };
+        };
+
+        const base1 = buildReplayForTraits(1);
+        const scaled = buildReplayForTraits(spec.traitCount);
+
+        // 1. Neither `buildDamageStory` nor PostHog `attributeRunLog` may emit `bonus:dimension`
+        expect(scaled.story.sources.some(s => s.id === 'bonus:dimension')).toBe(false);
+        expect(scaled.ph.sourceDamage['bonus:dimension']).toBeUndefined();
+        for (const s of scaled.story.sources) {
+          assertCleanPlayerCopy(s.name, `scaleInvariant.story:${s.id}`);
+        }
+
+        // 2. Exact conservation of total damage in both engines
+        expect(Math.abs(scaled.story.totalDamage - scaled.hit)).toBeLessThanOrEqual(0.2);
+        const storySum = scaled.story.sources.reduce((sum, s) => sum + s.totalDamage, 0);
+        expect(Math.abs(storySum - scaled.hit)).toBeLessThanOrEqual(scaled.story.sources.length * 0.25 + 0.5);
+        expect(Math.abs(scaled.ph.replayedDamage - scaled.hit)).toBeLessThanOrEqual(0.2);
+
+        // 3. Exact source set & share invariance between 1 Trait (×1) and N Traits (×4^(N-1))
+        const baseShares = new Map(base1.story.sources.map(s => [s.id, s.share]));
+        const scaledShares = new Map(scaled.story.sources.map(s => [s.id, s.share]));
+        expect([...scaledShares.keys()].sort()).toEqual([...baseShares.keys()].sort());
+        for (const [id, baseShare] of baseShares.entries()) {
+          const scaledShare = scaledShares.get(id)!;
+          // Small tolerance covers integer rounding of `hit` at 1 Trait vs N Traits
+          expect(Math.abs(scaledShare - baseShare)).toBeLessThanOrEqual(0.03);
+        }
+
+        // 4. PostHog 4-pillar share invariance (core_match never balloons at higher trait counts!)
+        const baseCoreShare = base1.ph.pillarDamage.core_match / Math.max(1, base1.ph.replayedDamage);
+        const scaledCoreShare = scaled.ph.pillarDamage.core_match / Math.max(1, scaled.ph.replayedDamage);
+        expect(Math.abs(scaledCoreShare - baseCoreShare)).toBeLessThanOrEqual(0.03);
+      }),
+      pbtParams({ numRuns: 35 })
+    );
+  });
+
+  it('redistributes legacy persisted bonus:dimension entries in buildSpireRunDamageStory while conserving totals and real-source shares', () => {
+    const arbFloor = fc.record({
+      cardsDmg: fc.integer({ min: 10, max: 200 }),
+      weaponADmg: fc.integer({ min: 10, max: 400 }),
+      weaponBDmg: fc.integer({ min: 5, max: 300 }),
+      legacyDimDmg: fc.integer({ min: 50, max: 4000 }),
+    });
+
+    fc.assert(
+      fc.property(fc.array(arbFloor, { minLength: 2, maxLength: 4 }), floors => {
+        let totalCards = 0;
+        let totalA = 0;
+        let totalB = 0;
+        let totalDim = 0;
+
+        const floorLedger: SpireFloorDamageSnapshot[] = floors.map((fl, idx) => {
+          totalCards += fl.cardsDmg;
+          totalA += fl.weaponADmg;
+          totalB += fl.weaponBDmg;
+          totalDim += fl.legacyDimDmg;
+          const total = fl.cardsDmg + fl.weaponADmg + fl.weaponBDmg + fl.legacyDimDmg;
+          return {
+            floor: idx + 1,
+            foeName: `Summit Foe ${idx + 1}`,
+            totalDamage: total,
+            bySource: {
+              'set:cards': fl.cardsDmg,
+              'weapon:blast-powder': fl.weaponADmg,
+              'weapon:echo-stone': fl.weaponBDmg,
+              'bonus:dimension': fl.legacyDimDmg,
+            },
+          };
+        });
+
+        const sourceDamage: Record<string, SpireSourceDamageEntry> = {
+          'set:cards': { id: 'set:cards', name: 'Card Matches', kind: 'set', icon: 'lorc/crossed-swords', damage: totalCards, hits: floors.length, biggestHit: totalCards },
+          'weapon:blast-powder': { id: 'weapon:blast-powder', name: 'Blast Powder', kind: 'weapon', weaponId: 'blast-powder', icon: 'lorc/powder', damage: totalA, hits: floors.length, biggestHit: totalA },
+          'weapon:echo-stone': { id: 'weapon:echo-stone', name: 'Echo Stone', kind: 'weapon', weaponId: 'echo-stone', icon: 'lorc/crystal-ball', damage: totalB, hits: floors.length, biggestHit: totalB },
+          'bonus:dimension': { id: 'bonus:dimension', name: 'Active Traits Bonus', kind: 'bonus', icon: 'lorc/cubes', damage: totalDim, hits: floors.length, biggestHit: totalDim },
+        };
+
+        const grandTotal = totalCards + totalA + totalB + totalDim;
+        const story = buildSpireRunDamageStory(sourceDamage, floorLedger);
+        expect(story).not.toBeNull();
+        if (!story) return;
+
+        // Legacy bonus:dimension is completely eliminated
+        expect(story.sources.some(s => s.id === 'bonus:dimension')).toBe(false);
+        expect(Math.abs(story.totalDamage - grandTotal)).toBeLessThanOrEqual(floors.length * 0.5 + 0.5);
+
+        const srcSum = story.sources.reduce((s, x) => s + x.totalDamage, 0);
+        expect(Math.abs(srcSum - grandTotal)).toBeLessThanOrEqual(floors.length * 0.8 + 1);
+
+        // Floor-by-floor redistribution preserves exact total on every floor point
+        let running = 0;
+        for (let i = 0; i < floors.length; i++) {
+          running += floorLedger[i].totalDamage;
+          expect(Math.abs(story.points[i + 1].totalCumulative - running)).toBeLessThanOrEqual(1);
+        }
+      }),
+      pbtParams({ numRuns: 25 })
+    );
+  });
+});
+
+// ─── 6. Enemy Overhead FX (`scriptFor`, `EVENT_FX`, `FX_BUDGET`) & Ignition Plan ─
+
+describe('6. Enemy Overhead Damage FX (scriptFor, EVENT_FX, FX_BUDGET) & Ignition Plan', () => {
+  it('exhaustively formats every EVENT_FX row cleanly with zero NaN/undefined/dimension/1D-5D leaks', () => {
+    const allEventTypes = Object.keys(EVENT_FX) as RunEventType[];
+    const arbSample = fc.record({
+      amount: fc.constantFrom(0, 1, 2, 3, 4, 5, 14, 60, 450, 12500, 1_500_000),
+      text: fc.constantFrom<string | undefined>(undefined, 'color', 'shading', 'number', 'shape', 'bomb', 'Echo Match', 'Burn', 'Blast Powder'),
+    });
+
+    fc.assert(
+      fc.property(arbSample, sample => {
+        for (const type of allEventTypes) {
+          const row = EVENT_FX[type];
+          if (!row?.label) continue;
+          const ev: RunEvent = {
+            id: 1,
+            type,
+            amount: sample.amount,
+            ...(sample.text !== undefined ? { text: sample.text } : {}),
+          };
+          const rendered = row.label(ev);
+          assertNonEmptyCleanText(rendered, `EVENT_FX[${type}](amt=${sample.amount}, text=${String(sample.text)})`);
+          assertCleanPlayerCopy(rendered, `EVENT_FX[${type}]`);
+        }
+      }),
+      pbtParams({ numRuns: 20 })
+    );
+  });
+
+  it('keeps enemy overhead damage stamps, follow-up labels, HP-drain conservation, and FX_BUDGET exact across randomized live fights', () => {
+    fc.assert(
+      fc.property(arbScoringFightConfig, arbScoringSteps(4, 10), (cfg, steps) => {
+        let run = startPbtFight(cfg);
+        let lastEventId = run.events.reduce((m, e) => Math.max(m, e.id), 0);
+
+        for (let i = 0; i < steps.length && run.status === 'playing'; i++) {
+          const next = playFightSequence(run, [steps[i]], { autoNextWave: true }).finalState;
+
+          const fresh = next.events.filter(e => e.id > lastEventId);
+          if (fresh.length > 0) {
+            lastEventId = fresh[fresh.length - 1].id;
+
+            // Mirror AdventureRun.tsx's exact `scriptFor` invocation
+            const stagedHasLead = fresh.some(
+              e => !e.text && (e.type === 'hit' || e.type === 'rainbow' || e.type === 'surge_hit')
+            );
+            const script = scriptFor(fresh, {
+              weapons: next.weapons,
+              gridMs: 62.5,
+              reduced: false,
+              skipCutIn: true,
+              turnDamage: stagedHasLead ? next.lastSetIgnition?.turnDamage : undefined,
+            });
+
+            // 1. Per-event HP drain conservation: `scriptDamage` never double-counts `leadTotalDamage`
+            const expectedRawDamage = fresh.reduce((sum, e) => {
+              const row = EVENT_FX[e.type];
+              return row?.damage ? sum + Math.max(0, e.amount ?? 0) : sum;
+            }, 0);
+            expect(Math.abs(scriptDamage(script) - expectedRawDamage)).toBeLessThanOrEqual(0.2);
+
+            for (const seg of script.segments) {
+              if (seg.kind !== 'beats') continue;
+              // 2. Fast Consequence Resolution budget holds on every randomized cascade
+              expect(seg.total).toBeLessThanOrEqual(FX_BUDGET.maxCascadeMs);
+
+              for (const beat of seg.beats) {
+                assertFiniteNumber(beat.damage, `beat[${beat.key}].damage`);
+                assertFiniteNumber(beat.displayDamage, `beat[${beat.key}].displayDamage`);
+                assertFiniteNumber(beat.at, `beat[${beat.key}].at`);
+                assertFiniteNumber(beat.land, `beat[${beat.key}].land`);
+                assertFiniteNumber(beat.cue, `beat[${beat.key}].cue`);
+                expect(beat.damage).toBeGreaterThanOrEqual(0);
+                expect(beat.displayDamage).toBeGreaterThanOrEqual(0);
+
+                if (beat.label) {
+                  assertNonEmptyCleanText(beat.label, `beat[${beat.key}].label`);
+                  assertCleanPlayerCopy(beat.label, `beat[${beat.key}].label`);
+                }
+
+                // 3. Lead enemy damage stamp matches `turnDamage` and formatted number cleanly (never negative!)
+                if (beat.lead && next.lastSetIgnition) {
+                  const leadDmg = beat.displayDamage ?? beat.damage;
+                  const expectedLead = Math.round(next.lastSetIgnition.turnDamage ?? next.lastSetIgnition.math.hit);
+                  expect(Math.abs(leadDmg - expectedLead)).toBeLessThanOrEqual(1);
+                  expect(beat.label).not.toBeNull();
+                  const formattedNum = formatBigNumber(leadDmg, { compactFrom: 1000, decimals: 1 });
+                  expect(beat.label!).toContain(formattedNum);
+                  expect(beat.label!).not.toMatch(/^-|−\d/);
+                }
+
+                // 4. Follow-up damage stickers inside a lead batch format as `+N` contributions, never duplicate `N DMG`
+                if (!beat.lead && stagedHasLead && beat.row.damage && beat.damage > 0 && beat.label) {
+                  expect(beat.label).not.toMatch(/\bDMG$/i);
+                }
+              }
+            }
+
+            // 5. `buildIgnitionPlan` stays aligned with `turnDamage` and clean of banned copy
+            if (stagedHasLead && next.lastSetIgnition) {
+              const plan = buildIgnitionPlan(next.lastSetIgnition);
+              expect(plan.total).toBe(Math.round(next.lastSetIgnition.turnDamage ?? next.lastSetIgnition.math.hit));
+              for (const s of plan.steps) {
+                assertNonEmptyCleanText(s.label, `ignitionPlan[${s.key}].label`);
+                assertCleanPlayerCopy(s.label, `ignitionPlan[${s.key}].label`);
+                assertNonEmptyCleanText(s.value, `ignitionPlan[${s.key}].value`);
+              }
+            }
+          }
+
+          run = next;
+        }
       }),
       pbtParams({ numRuns: 24 })
     );
