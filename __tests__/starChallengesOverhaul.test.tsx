@@ -420,5 +420,139 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
       expect(offRow?.turnedOff).toBe(true);
       expect(offRow?.earned).toBe(false);
     });
+
+    it('keeps LevelResults star row, mastery caption, and companion quote consistent on incremental 3->5★ stage mastery with equal-height stars', () => {
+      const lvl23 = getLevel('2-3');
+      expect(levelMaxStars(lvl23)).toBe(5);
+      const base = createSaveBefore('2-3');
+      const saveWith3Saved: AdventureSave = {
+        ...base,
+        selectedFighter: 'Sly Fox',
+        unlockedFighters: [...new Set([...base.unlockedFighters, 'Sly Fox' as const])],
+        clearedLevels: [...new Set([...(base.clearedLevels ?? []), '2-3'])],
+        stars: { ...base.stars, '2-3': 3 },
+        completedChallenges: {
+          ...(base.completedChallenges ?? {}),
+          '2-3': ['2-3:snare-cutter', '2-3:parry-dance'],
+        },
+        activeChallengeToggles: {
+          ...(base.activeChallengeToggles ?? {}),
+          '2-3': ['2-3:thick-canopy'],
+        },
+      };
+      const baseRun = createRun(lvl23, saveWith3Saved, { seed: 7 });
+      // Earned Snare Cutter (+1, already saved) + Thick Canopy (+2, NEW) = 3★ in THIS run, bringing stage total 3->5★ mastered!
+      const clutchRun = {
+        ...baseRun,
+        fighter: 'Sly Fox' as const,
+        status: 'won' as const,
+        endReason: 'defeated' as const,
+        foeHp: 0,
+        hearts: 1,
+        maxHearts: 3,
+        trapsDefused: 4,
+        parriesLanded: 0,
+        activeChallengeIds: ['2-3:thick-canopy'],
+        completedChallengeIds: ['2-3:snare-cutter', '2-3:thick-canopy'],
+        roundStats: { ...baseRun.roundStats, damageReceived: 2 },
+        fightMetrics: baseRun.fightMetrics ? { ...baseRun.fightMetrics, parries: 0 } : baseRun.fightMetrics,
+      };
+      const runStars = computeStars(clutchRun);
+      expect(runStars).toBe(3);
+      const result = applyLevelResult(saveWith3Saved, lvl23, runStars, 50, clutchRun);
+      expect(levelStarsEarned(result.save, lvl23)).toBe(5);
+      expect(result.newStarsEarned).toBe(2);
+      expect(isLevelMastered(result.save, lvl23)).toBe(true);
+
+      const view = render(
+        wrap(
+          <LevelResults
+            level={lvl23}
+            run={clutchRun}
+            stars={runStars}
+            result={result}
+            unlocksRevealed
+            nextLevel={getLevel('2-4')}
+            nextUnlocked
+            onRetry={() => {}}
+            onNext={() => {}}
+            onMap={() => {}}
+            onCamp={() => {}}
+          />
+        )
+      );
+
+      // All 5 star sockets are filled and share identical height with zero marginBottom arch lift
+      const heights = new Set<number>();
+      for (let i = 0; i < 5; i++) {
+        const starEl = view.getByTestId(`results-star-${i}`);
+        expect(starEl.props.accessibilityState?.selected).toBe(true);
+        const flat = Array.isArray(starEl.props.style)
+          ? Object.assign({}, ...starEl.props.style.filter(Boolean))
+          : starEl.props.style;
+        heights.add(flat.height);
+        expect(flat.marginBottom ?? 0).toBe(0);
+      }
+      expect(heights.size).toBe(1);
+
+      expect(view.getByTestId('results-shards').props.children).toBe(
+        '+2 new ★ banked · All 5 ★ mastered!'
+      );
+      // Companion bubble celebrates full mastery instead of claiming more stars remain
+      expect(view.getByText(/Every challenge star bagged!/)).toBeTruthy();
+      expect(view.queryByText(/More challenge stars waiting/)).toBeNull();
+      view.unmount();
+    });
+
+    it('renders all true star sockets on >5★ stages (e.g. 4-4 10★) at equal height without falsely capping at 5/5', () => {
+      const lvl44 = getLevel('4-4');
+      const maxS = levelMaxStars(lvl44);
+      expect(maxS).toBeGreaterThan(5);
+      const save = createSaveBefore('4-4');
+      const baseRun = createRun(lvl44, save, { seed: 9 });
+      const ch0 = levelChallengesOf(lvl44)[0];
+      const partialRun = {
+        ...baseRun,
+        status: 'won' as const,
+        endReason: 'defeated' as const,
+        foeHp: 0,
+        completedChallengeIds: [ch0.id],
+      };
+      const result = applyLevelResult(save, lvl44, ch0.stars, 20, partialRun, {
+        completedChallengeIds: [ch0.id],
+      });
+      const view = render(
+        wrap(
+          <LevelResults
+            level={lvl44}
+            run={partialRun}
+            stars={ch0.stars}
+            result={result}
+            unlocksRevealed
+            nextLevel={getLevel('4-5')}
+            nextUnlocked
+            onRetry={() => {}}
+            onNext={() => {}}
+            onMap={() => {}}
+            onCamp={() => {}}
+          />
+        )
+      );
+
+      const heights = new Set<number>();
+      let selectedCount = 0;
+      for (let i = 0; i < maxS; i++) {
+        const starEl = view.getByTestId(`results-star-${i}`);
+        if (starEl.props.accessibilityState?.selected) selectedCount += 1;
+        const flat = Array.isArray(starEl.props.style)
+          ? Object.assign({}, ...starEl.props.style.filter(Boolean))
+          : starEl.props.style;
+        heights.add(flat.height);
+        expect(flat.marginBottom ?? 0).toBe(0);
+      }
+      expect(selectedCount).toBe(ch0.stars);
+      expect(heights.size).toBe(1);
+      view.unmount();
+    });
   });
 });

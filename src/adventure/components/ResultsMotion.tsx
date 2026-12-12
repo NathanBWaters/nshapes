@@ -332,31 +332,42 @@ interface StarFlight {
   startScale: number;
 }
 
-const STAR_FLIGHTS: readonly StarFlight[] = [
-  { fromX: -90, fromY: -76, fromRot: -34, restRot: -10, startScale: 1.82 },
-  { fromX: -42, fromY: -92, fromRot: -18, restRot: -5, startScale: 1.88 },
-  { fromX: 0, fromY: -100, fromRot: 22, restRot: 0, startScale: 1.96 },
-  { fromX: 44, fromY: -92, fromRot: 26, restRot: 5, startScale: 1.98 },
-  { fromX: 90, fromY: -84, fromRot: 36, restRot: 10, startScale: 2.04 },
-];
+/**
+ * Symmetric flight-in arc for any star index within a level row of `rowLen` stars.
+ * Every star rests completely upright (`restRot: 0`) at identical vertical height so
+ * 1–12★ rows read cleanly without the old 3-star middle-arch lift.
+ */
+const starFlightFor = (colIndex: number, rowLen: number, orderIndex: number): StarFlight => {
+  const half = (Math.max(1, rowLen) - 1) / 2;
+  const norm = half > 0 ? (colIndex - half) / half : 0; // -1 (leftmost) .. 0 .. +1 (rightmost)
+  return {
+    fromX: Math.round(norm * 84),
+    fromY: Math.round(-96 + Math.abs(norm) * 16),
+    fromRot: Math.round(norm === 0 ? 18 : norm * 32),
+    restRot: 0,
+    startScale: 1.82 + Math.min(4, orderIndex) * 0.05,
+  };
+};
 
 /**
  * One giant Angry Birds–style trophy star.
- * Sweeps across the screen along an angled arc at huge scale, SLAMS into its
+ * Sweeps across the screen along a symmetric arc at huge scale, SLAMS into its
  * carved pedestal socket on `delay + STAR_FALL_MS`, hides the empty hollow,
  * squashes for 2 frames, rebounds on `SPRING.playful`, and fires a crisp golden
  * shockwave ring + radial ink impact ticks.
  */
 const BigStar: React.FC<{
   index: number;
+  colIndex: number;
+  rowLen: number;
   filled: boolean;
   size: number;
   delay: number;
   big: boolean;
   reduced: boolean;
   darkSocket?: boolean;
-}> = ({ index, filled, size, delay, big, reduced, darkSocket = true }) => {
-  const flight = STAR_FLIGHTS[index % STAR_FLIGHTS.length];
+}> = ({ index, colIndex, rowLen, filled, size, delay, big, reduced, darkSocket = true }) => {
+  const flight = starFlightFor(colIndex, rowLen, index);
   const animate = filled && delay >= 0 && !reduced;
 
   const progress = useSharedValue(animate ? 0 : 1);
@@ -460,7 +471,11 @@ const BigStar: React.FC<{
 
   const ringD = size * 0.94;
   return (
-    <View style={[st.starSlot, { width: size, height: size }, index === 1 && st.centerStarLift]}>
+    <View
+      testID={`results-star-${index}`}
+      accessibilityState={{ selected: filled }}
+      style={[st.starSlot, { width: size, height: size }]}
+    >
       {/* Carved empty trophy socket (hidden cleanly the frame the earned star stamps home) */}
       <Animated.View style={[StyleSheet.absoluteFillObject, st.center, socketStyle]} pointerEvents="none">
         <TrophyStarSvg size={size} filled={false} darkSocket={darkSocket} />
@@ -512,33 +527,52 @@ const BigStar: React.FC<{
 };
 
 /**
- * Giant arched Angry Birds–inspired Trophy Star row.
- * Center star is larger and lifted slightly above the tilted flanking stars;
- * a 3-star climax pops celebratory geometric flecks out from behind the pedestal.
+ * Uniform-height Trophy Star row (1–12★ across 1 or 2 balanced rows).
+ * Every star shares the exact same height and vertical alignment; previously saved
+ * stars sit already seated in their sockets while newly earned stars fly in and
+ * stamp home sequentially, popping celebratory geometric flecks on the climax.
  */
 export const ResultStars: React.FC<{
   stars: number;
+  /** Previously banked stars on this stage (seated immediately; only stars >= savedStars slam in). */
+  savedStars?: number;
   size?: number;
   reduced: boolean;
   max?: number;
   darkSocket?: boolean;
   /** True when the stage's Main Objective was cleared (shows a celebratory Clear badge even on 0★ runs). */
   won?: boolean;
-}> = ({ stars, size = 66, reduced, max = 3, darkSocket = true, won = false }) => {
-  const displayMax = Math.max(1, Math.min(5, max));
+}> = ({ stars, savedStars = 0, size = 66, reduced, max = 3, darkSocket = true, won = false }) => {
+  const displayMax = Math.max(1, Math.min(12, max));
   const filledCount = Math.max(0, Math.min(displayMax, stars));
-  const showBurst = filledCount > 0 && !reduced;
-  const climaxAt = filledCount > 0 ? starLandMs(filledCount - 1) : 0;
-  const activeFlecks = showBurst ? VICTORY_FLECKS.filter(f => f.minStars <= Math.min(3, stars)) : [];
+  const seatedCount = Math.max(0, Math.min(filledCount, savedStars));
+  const newlyStampedCount = Math.max(0, filledCount - seatedCount);
+  const showBurst = newlyStampedCount > 0 && !reduced;
+  const climaxAt = newlyStampedCount > 0 ? starLandMs(newlyStampedCount - 1) : 0;
+  const activeFlecks = showBurst
+    ? VICTORY_FLECKS.filter(f => f.minStars <= Math.min(3, filledCount))
+    : [];
+  const rows: number[][] =
+    displayMax <= 5
+      ? [Array.from({ length: displayMax }, (_, i) => i)]
+      : (() => {
+          const topCount = Math.ceil(displayMax / 2);
+          return [
+            Array.from({ length: topCount }, (_, i) => i),
+            Array.from({ length: displayMax - topCount }, (_, i) => topCount + i),
+          ];
+        })();
   const resolvedSize =
-    displayMax >= 5
-      ? Math.min(size, 38)
-      : displayMax === 4
-        ? Math.min(size, 42)
-        : size;
-  const centerIdx = displayMax % 2 === 1 ? Math.floor(displayMax / 2) : -1;
+    displayMax > 5
+      ? Math.min(size, 32)
+      : displayMax === 5
+        ? Math.min(size, 40)
+        : displayMax === 4
+          ? Math.min(size, 44)
+          : size;
+  const rowGap = displayMax > 5 ? 8 : 10;
 
-  if (won && stars === 0) {
+  if (won && filledCount === 0) {
     return (
       <View style={st.starsStage} testID="results-stars">
         <View style={st.clearOnlyPill}>
@@ -559,22 +593,30 @@ export const ResultStars: React.FC<{
         </View>
       )}
 
-      <View style={st.starsRow}>
-        {Array.from({ length: displayMax }).map((_, i) => {
-          const starSize = i === centerIdx && displayMax >= 3 ? Math.round(resolvedSize * 1.15) : resolvedSize;
-          return (
-            <BigStar
-              key={i}
-              index={i}
-              filled={i < filledCount}
-              size={starSize}
-              delay={i < filledCount ? starPopDelayMs(i) : -1}
-              big={filledCount >= displayMax && i === displayMax - 1}
-              reduced={reduced}
-              darkSocket={darkSocket}
-            />
-          );
-        })}
+      <View style={st.starsRowsWrap}>
+        {rows.map((indices, rowIdx) => (
+          <View key={rowIdx} style={[st.starsRow, { gap: rowGap }]}>
+            {indices.map((i, colIdx) => {
+              const isFilled = i < filledCount;
+              const isNewlyStamped = isFilled && i >= seatedCount;
+              const stampOrder = i - seatedCount;
+              return (
+                <BigStar
+                  key={i}
+                  index={i}
+                  colIndex={colIdx}
+                  rowLen={indices.length}
+                  filled={isFilled}
+                  size={resolvedSize}
+                  delay={isNewlyStamped ? starPopDelayMs(stampOrder) : -1}
+                  big={isNewlyStamped && filledCount >= displayMax && i === filledCount - 1}
+                  reduced={reduced}
+                  darkSocket={darkSocket}
+                />
+              );
+            })}
+          </View>
+        ))}
       </View>
 
       {stars > displayMax && (
@@ -1301,9 +1343,15 @@ const st = StyleSheet.create({
     paddingBottom: 2,
     overflow: 'visible',
   },
+  starsRowsWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    overflow: 'visible',
+  },
   starsRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
     overflow: 'visible',
@@ -1312,9 +1360,6 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'visible',
-  },
-  centerStarLift: {
-    marginBottom: 8,
   },
   center: {
     alignItems: 'center',

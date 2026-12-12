@@ -258,8 +258,22 @@ const LevelResults: React.FC<Props> = ({
   const stageMaxStars = levelMaxStars(level);
   const stageEarnedStars = levelStarsEarned(result.save, level);
   const stageMastered = isLevelMastered(result.save, level);
+  const displayedStageStars = won
+    ? stageMaxStars > 0
+      ? Math.min(stageMaxStars, Math.max(stageEarnedStars, stars))
+      : Math.max(0, stars)
+    : 0;
+  const newStarsEarned = won
+    ? result.newStarsEarned !== undefined
+      ? Math.max(0, Math.min(displayedStageStars, result.newStarsEarned))
+      : Math.max(0, Math.min(displayedStageStars, stars))
+    : 0;
+  const savedStageStars = won ? Math.max(0, displayedStageStars - newStarsEarned) : 0;
   const runMasteredAll = won && stageMaxStars > 0 && stars >= stageMaxStars;
-  const animStars = Math.max(0, Math.min(5, stars));
+  const animStars =
+    newStarsEarned > 0
+      ? Math.max(0, Math.min(5, newStarsEarned))
+      : Math.max(0, Math.min(5, stars));
   const knockedOut = run.endReason === 'defeated';
   const hasHearts = run.hearts !== null && run.maxHearts !== null && run.maxHearts > 0;
   const newlyReachableBiome =
@@ -476,7 +490,12 @@ const LevelResults: React.FC<Props> = ({
     () => (practice ? null : diagnoseResultTip(level, run, stars, result.save, colorblind)),
     [practice, level, run, stars, result.save, colorblind]
   );
-  const companionText = [companionResultsLine(level, run, stars, result.save.coinsUnlocked), diagnostic?.text].filter(Boolean).join(' ');
+  const companionText = [
+    companionResultsLine(level, run, stars, result.save.coinsUnlocked, displayedStageStars),
+    diagnostic?.text,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const levelOf = (star: number, name: string) => {
     const u = result.unlocks.find(x => x.kind === 'weapon' && x.star === star && x.level !== undefined && describeUnlock(x).name === name);
@@ -891,7 +910,7 @@ const LevelResults: React.FC<Props> = ({
       {/* Ceremonial Dark-Onyx Victory Stage Header (tap anywhere to skip animation) */}
       <BattleResultsHeroBand
         won={won}
-        sunburstStars={won && !practice ? Math.max(1, animStars) : 0}
+        sunburstStars={won && !practice ? Math.max(1, displayedStageStars) : 0}
         reduced={reduced || modalOverlayOpen}
         bannerText={
           practice
@@ -905,7 +924,7 @@ const LevelResults: React.FC<Props> = ({
           maxHealth: resultFighterMaxHealth,
           won,
           cheer: won && cheer,
-          stars: Math.max(won ? 1 : 0, animStars),
+          stars: Math.max(won ? 1 : 0, displayedStageStars),
           loadoutOverride: heroLoadoutOverride,
           foe: { name: run.foeName, icon: run.foeIcon, tier: run.foe.tier },
           foeHp: run.foeHp,
@@ -924,8 +943,9 @@ const LevelResults: React.FC<Props> = ({
       >
         {!practice && (
           <ResultStars
-            stars={stars}
-            max={Math.min(5, Math.max(1, stageMaxStars))}
+            stars={displayedStageStars}
+            savedStars={savedStageStars}
+            max={Math.max(1, stageMaxStars)}
             won={won}
             size={48}
             reduced={reduced}
@@ -937,9 +957,11 @@ const LevelResults: React.FC<Props> = ({
           <FadeAt at={missesShownMs(animStars)} reduced={reduced}>
             <Text style={st.shards} testID="results-shards">
               {stageMastered
-                ? `All ${stageMaxStars} ★ mastered!`
-                : (result.newStarsEarned ?? 0) > 0
-                  ? `+${result.newStarsEarned} new ★ banked · Stage ${stageEarnedStars}/${stageMaxStars} ★`
+                ? savedStageStars > 0 && newStarsEarned > 0
+                  ? `+${newStarsEarned} new ★ banked · All ${stageMaxStars} ★ mastered!`
+                  : `All ${stageMaxStars} ★ mastered!`
+                : newStarsEarned > 0
+                  ? `+${newStarsEarned} new ★ banked · Stage ${stageEarnedStars}/${stageMaxStars} ★`
                   : `Stage Stars: ${stageEarnedStars}/${stageMaxStars} ★`}
             </Text>
           </FadeAt>

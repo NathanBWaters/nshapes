@@ -181,3 +181,28 @@ Replace the cramped equal-weight `66 px vs 52 px` side-by-side VS row on Adventu
 - Dwarfed Background Foe: `44×44 px` circular muted parchment badge (`36 px` unframed `EnemyAvatar`, `opacity: 0.66`, `rotate: '+8deg'`, `K.O.!` badge `-6deg`) — `~3.28×` hero-to-foe avatar ratio
 - `HeroSpotlightHop`: crouch `64 ms` (`EASE.anticipate`, `ty:+5, sx:1.12, sy:0.88`) → leap `144 ms` (`EASE.enter`, `ty:-7/-5, sx:0.92, sy:1.08`) → apex hang `48 ms` (`EASE.drift`) → cushion `112 ms` (`EASE.impact`, `ty:+3, sx:1.08, sy:0.92`) → `SPRING.playful` settle + halo ring `MS.move + 110`
 - Scaled papercraft confetti: `1★` = 6, `2★` = 10, `3★` = 16 ribbons/diamonds/4-point sparks; `VictorySunburst` `520×420` (14 rays, `r=340`) + `240×240` radial golden halo bloom + `MS.hero` one-shot diagonal sheen sweep; zero infinite Reanimated loops.
+
+---
+
+## Uniform-Height 1–12★ Cumulative Star Row & Bone-Attached Rig Battle-Wear
+
+### Goal & Reference
+1. Eliminate the star contradiction on incremental stage mastery (`2-3` Clutch Victory where `3★` were saved and `+2★ NEW` brought cumulative stage mastery to `5/5`: `ResultStars` previously rendered `3/5` lit stars right above `"All 5 ★ mastered!"` while the companion line still said `"More challenge stars waiting on the board."`).
+2. Align every star in `ResultStars` (`1–12★` across 1 or 2 balanced rows) at identical height and size with symmetric flight arcs and `0°` upright resting pose (removing the legacy 3-star `index === 1` `centerStarLift` and center `1.15×` height inflation).
+3. Move Mashimaro fighter battle-wear (torso scuffs, cheek band-aid, brow X-plaster, forehead gauze wrap + 360° back-head wrap, temple sweat drop, and KO halo) directly inside `SkeletalRigRenderer` parented to `torsoStyle` / `headStyle` / `snoutParallaxStyle` using `character.sockets` and `faceBuf[FACE_BUF.fxPhase]` (0 extra frame callbacks) so bandages stay 100% glued to the character through crouch, leap, tilt, bounce, and emote spins.
+
+### Rounds & Scores (Response / Readability / Motion / Staging / Rhythm / Identity / Sync)
+- **Baseline (`results-clutch-5star/before`, `results-clutch-hero-tap/before`):** `9 / 4 / 4 / 5 / 7 / 7 / 5`
+  - `results-clutch-5star/before/f149.png`: only 3 of 5 stars lit directly above `"All 5 ★ mastered!"` while Sly Fox says `"More challenge stars waiting on the board."`; 2nd star lifted `+8 px` via hardcoded `index === 1 && st.centerStarLift` and 3rd star `1.15×` oversized.
+  - `results-clutch-5star/before/f090.png` & `results-clutch-hero-tap/before/f005.png` / `f013.png`: `CreatureDamageOverlay` sat outside `SkeletalRigRenderer` with `headStyle={undefined}`; on crouch `f005`, the forehead gauze floated completely above Sly Fox's ears in mid-air, and on `f090` tilt the cheek band-aid hovered in empty space outside his body.
+- **Round 1 (`results-clutch-5star/r1`, `results-clutch-hero-tap/r1`, `reduced`, `compare-before-vs-r1.png`):** `9 / 8 / 9 / 9 / 9 / 9 / 9` (animated), `reduced` caught static SVG stacking defect
+  - Stars 1–3 sit already seated gold on `f0`; Stars 4–5 sweep symmetrically along balanced arcs and slam into sockets 4–5 (`f20`, `f41`) at identical height; caption shows `"+2 new ★ banked · All 5 ★ mastered!"`; Sly Fox celebrates `"Clean sweep, partner. Every challenge star bagged!"`.
+  - In `results-clutch-hero-tap/r1/strip.png` (`f005` crouch, `f013` leap apex), forehead gauze, cheek band-aid, torso scuffs, and temple sweat drop stay locked 1:1 to Sly Fox's head and torso bones.
+  - Caught in `reduced/frames/f000.png`: in `StaticSkeletalRigBody`, three sibling `<Svg>` elements inside a flex-column `View` stacked vertically instead of overlaying (`StyleSheet.absoluteFill` missing on each child). Also tucked cheek band-aid width (`11.2u → 9.8u`) and `cheekCx` slightly left for cleaner breathing room next to open smiles.
+- **Round 2 (`results-clutch-5star/r2`, `results-clutch-hero-tap/r2`, `reduced-r2`, `compare-before-vs-r2.png`):** `10 / 10 / 9 / 10 / 9 / 10 / 10`
+  - Wrapped static battle-wear SVGs in `StyleSheet.absoluteFill`; verified `reduced-r2/frames/f000.png` places every bandage pixel-identical to animated rest on `f0` with `0` tracked movers.
+  - Verified `results-clutch-hero-tap/r2/frames/f005.png` (deep crouch) and `f013.png` (leap apex): zero bandage detachment, zero overhang, zero machine hints on `results-clutch-5star/r2`.
+
+### Final Numbers (Uniform Stars & Bone-Attached Battle-Wear)
+- `ResultStars`: `1–5★` single level row (`40 px` @ 5★, `44 px` @ 4★), `6–12★` two balanced level rows (`32 px`, `gap: 8`), `alignItems: 'center'`, `restRot: 0°`, zero `centerStarLift`; `savedStars` seated at `f0`, newly earned stars stagger from `starPopDelayMs(i - savedStars)`.
+- `RigBattleWear`: socket-derived forehead gauze (`gauzeHalfTop: 0.49 × bandWidth`, `gauzeHalfBot: 0.56 × bandWidth`, `yTop = hat.y + 0.30 × (eyes.y - hat.y)`), cheek band-aid (`9.8 × 4.3 u`, `-16°`, inside `snoutParallaxStyle`), torso scuffs (`0.24 × torso.width` inside `bodyYawStyle → torsoFrontVisStyle`), sweat & KO orbit driven by `faceBuf[FACE_BUF.fxPhase]` (0 extra frame callbacks).

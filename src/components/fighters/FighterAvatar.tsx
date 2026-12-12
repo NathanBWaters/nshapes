@@ -884,7 +884,7 @@ const StaticFighterAvatar: React.FC<FighterAvatarProps> = memo(function StaticFi
       ) : (
         <FallbackFighterRig size={size} icon={characterIcon} />
       )}
-      {!silhouette && healthState !== 'pristine' && (
+      {!silhouette && !usesSkeletalRig && healthState !== 'pristine' && (
         <CreatureDamageOverlay healthState={healthState} animate={false} />
       )}
     </RigVisualProvider>
@@ -1348,10 +1348,10 @@ const AnimatedFighterAvatar: React.FC<FighterAvatarProps> = memo(function Animat
           ) : (
             <FallbackFighterRig size={size} headStyle={motion.headStyle} icon={characterIcon} />
           )}
-          {!silhouette && healthState !== 'pristine' && (
+          {!silhouette && !usesSkeletalRig && healthState !== 'pristine' && (
             <CreatureDamageOverlay
               healthState={healthState}
-              headStyle={usesSkeletalRig ? undefined : motion.headStyle}
+              headStyle={motion.headStyle}
               animate={shouldAnimate}
             />
           )}

@@ -71,6 +71,20 @@ import {
   sampleEmotePose,
 } from './mannequin';
 import { RigVfxLayer, VFX_CODE, makeEmptyVfxBuffer } from './RigVfxLayer';
+import {
+  AnimatedRigFacePlasters,
+  AnimatedRigHeadGauze,
+  AnimatedRigKoHalo,
+  AnimatedRigSweatDrop,
+  AnimatedRigTorsoScuffs,
+  RigFacePlastersSvg,
+  RigHeadForeheadGauzeSvg,
+  RigKoHaloSvg,
+  RigSweatDropSvg,
+  RigTorsoScuffsSvg,
+  computeRigBattleWearLayout,
+  useRigBattleWearState,
+} from './RigBattleWear';
 import type {
   CharacterPalette,
   CosmeticColorSet,
@@ -1446,6 +1460,20 @@ const StaticRigLayers: React.FC<StaticRigLayersProps> = memo(function StaticRigL
     [liveArmSpec, propItem, sockets, staticArmBuf, unit]
   );
 
+  const staticBattleWear = useMemo(
+    () => (!silhouette && healthState !== 'pristine' ? computeRigBattleWearLayout(sockets) : null),
+    [silhouette, healthState, sockets]
+  );
+  const staticShowScuffed = Boolean(staticBattleWear);
+  const staticShowBattered =
+    Boolean(staticBattleWear) &&
+    (healthState === 'battered' || healthState === 'critical' || healthState === 'knocked_out');
+  const staticShowCritical =
+    Boolean(staticBattleWear) && (healthState === 'critical' || healthState === 'knocked_out');
+  const staticShowSweat =
+    Boolean(staticBattleWear) && (healthState === 'battered' || healthState === 'critical');
+  const staticShowKO = Boolean(staticBattleWear) && healthState === 'knocked_out';
+
   const earMode = sockets.hat.earMode;
   const earBackLayer = hasFronds && frondsBack ? (
     <>
@@ -1639,6 +1667,15 @@ const StaticRigLayers: React.FC<StaticRigLayersProps> = memo(function StaticRigL
           {resolvedParts.outfitTorsoShapes.length > 0 && (
             <RigSvgLayer shapes={resolvedParts.outfitTorsoShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="outfit" />
           )}
+          {staticBattleWear && (
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <RigTorsoScuffsSvg
+                layout={staticBattleWear}
+                showScuffed={staticShowScuffed}
+                showBattered={staticShowBattered}
+              />
+            </View>
+          )}
           {liveArmSpec && (liveArmSpec.restBaseDeg ?? -14) < 20 && (
             <>
               <LiveArmLayer side={-1} spec={liveArmSpec} palette={character.palette} silhouette={silhouette} uid={uid} staticArmBuf={staticArmBuf} pass="fill" />
@@ -1699,6 +1736,31 @@ const StaticRigLayers: React.FC<StaticRigLayersProps> = memo(function StaticRigL
           {resolvedParts.headHideLeftShapes.length > 0 && (
             <RigSvgLayer shapes={resolvedParts.headHideLeftShapes} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="whkr" />
           )}
+          {staticBattleWear && (
+            <View
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+              testID={`fighter-damage-${healthState}`}
+            >
+              {staticShowCritical && (
+                <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                  <RigHeadForeheadGauzeSvg layout={staticBattleWear} />
+                </View>
+              )}
+              <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                <RigFacePlastersSvg
+                  layout={staticBattleWear}
+                  showScuffed={staticShowScuffed}
+                  showBrowPlaster={staticShowBattered && !staticShowCritical}
+                />
+              </View>
+              {staticShowSweat && (
+                <View style={StyleSheet.absoluteFill} pointerEvents="none">
+                  <RigSweatDropSvg layout={staticBattleWear} />
+                </View>
+              )}
+            </View>
+          )}
           {(resolvedParts.snoutOverlay.shapes.length > 0 || resolvedParts.snoutOverlay.customNode) && (
             <RigSvgLayer shapes={resolvedParts.snoutOverlay.shapes} extraNode={resolvedParts.snoutOverlay.customNode} palette={character.palette} silhouette={silhouette} uid={uid} layerTag="snout" />
           )}
@@ -1717,6 +1779,11 @@ const StaticRigLayers: React.FC<StaticRigLayersProps> = memo(function StaticRigL
           )}
           {hatFrontLayer}
           {earMode === 'front' && earFrontLayer}
+          {staticBattleWear && staticShowKO && (
+            <View style={StyleSheet.absoluteFill} pointerEvents="none" testID="creature-ko-stars">
+              <RigKoHaloSvg layout={staticBattleWear} />
+            </View>
+          )}
 
           {/* Outfit Sleeves / Props / Legacy 2-Segment Arms */}
           {liveArmSpec ? (
@@ -1941,6 +2008,7 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const personality = useMemo(() => resolvePersonality(character), [character]);
     const sockets = character.sockets;
     const mouthSocket = useMemo(() => resolveMouthSocket(sockets), [sockets]);
+    const battleWearLayout = useMemo(() => computeRigBattleWearLayout(sockets), [sockets]);
     const speciesCode = SPECIES_CODE[character.id] ?? 0;
 
     const hatItem = equipped?.hat ?? null;
@@ -2052,6 +2120,12 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       appActive &&
       !quiet &&
       scrubEmoteProgress === undefined;
+
+    const battleWear = useRigBattleWearState(
+      silhouette ? 'pristine' : healthState,
+      shouldRunLiveLoop,
+      animate || reducedMotion
+    );
 
     const scrubSample = useMemo(() => {
       if (!emote || scrubEmoteProgress === undefined) return null;
@@ -5812,6 +5886,18 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                   />
                 </Animated.View>
               )}
+              {!silhouette && battleWear.mountDamage && (
+                <Animated.View style={[StyleSheet.absoluteFill, bodyYawStyle]}>
+                  <Animated.View style={[StyleSheet.absoluteFill, torsoFrontVisStyle]}>
+                    <AnimatedRigTorsoScuffs
+                      layout={battleWearLayout}
+                      showScuffed={battleWear.showScuffed}
+                      showBattered={battleWear.showBattered}
+                      damagePresence={battleWear.damagePresence}
+                    />
+                  </Animated.View>
+                </Animated.View>
+              )}
 
               {liveArmSpec && (liveArmSpec.restBaseDeg ?? -14) < 20 && (
                 <Animated.View style={[StyleSheet.absoluteFill, bodyYawStyle]}>
@@ -5929,6 +6015,14 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                     uid={uid}
                     layerTag="headbk"
                   />
+                  {!silhouette && battleWear.showCritical && (
+                    <AnimatedRigHeadGauze
+                      layout={battleWearLayout}
+                      damagePresence={battleWear.damagePresence}
+                      badgePop={battleWear.badgePop}
+                      backView
+                    />
+                  )}
                 </Animated.View>
 
                 <Animated.View style={[StyleSheet.absoluteFill, headFrontVisStyle]}>
@@ -6002,6 +6096,42 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
                         layerTag="whkr"
                       />
                     </Animated.View>
+                  )}
+                  {!silhouette && (battleWear.mountDamage || battleWear.mountKO) && (
+                    <View
+                      style={StyleSheet.absoluteFill}
+                      pointerEvents="none"
+                      testID={`fighter-damage-${healthState}`}
+                    >
+                      {battleWear.showCritical && (
+                        <AnimatedRigHeadGauze
+                          layout={battleWearLayout}
+                          damagePresence={battleWear.damagePresence}
+                          badgePop={battleWear.badgePop}
+                        />
+                      )}
+                      {battleWear.mountDamage && (
+                        <Animated.View style={[StyleSheet.absoluteFill, snoutParallaxStyle]}>
+                          <AnimatedRigFacePlasters
+                            layout={battleWearLayout}
+                            showScuffed={battleWear.showScuffed}
+                            showBrowPlaster={battleWear.showBattered && !battleWear.showCritical}
+                            damagePresence={battleWear.damagePresence}
+                            badgePop={battleWear.badgePop}
+                          />
+                        </Animated.View>
+                      )}
+                      {battleWear.showSweat && (
+                        <AnimatedRigSweatDrop
+                          layout={battleWearLayout}
+                          faceBuf={faceBuf}
+                          frameTick={frameTick}
+                          unit={unit}
+                          motionEnabled={shouldRunLiveLoop}
+                          damagePresence={battleWear.damagePresence}
+                        />
+                      )}
+                    </View>
                   )}
                 </Animated.View>
 
@@ -6089,6 +6219,16 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
                 {hatFrontLayer}
                 {earMode === 'front' && earFrontLayer}
+                {!silhouette && battleWear.mountKO && (
+                  <AnimatedRigKoHalo
+                    layout={battleWearLayout}
+                    faceBuf={faceBuf}
+                    frameTick={frameTick}
+                    unit={unit}
+                    motionEnabled={shouldRunLiveLoop}
+                    koPresence={battleWear.koPresence}
+                  />
+                )}
               </Animated.View>
 
               {liveArmSpec ? (

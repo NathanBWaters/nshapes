@@ -1555,7 +1555,8 @@ export const companionResultsLine = (
   level: LevelDef,
   run: RunState,
   stars: number,
-  coinsUnlocked: boolean
+  coinsUnlocked: boolean,
+  stageStars?: number
 ): string => {
   const voice = companionVoice(run.fighter);
   if (level.rules.sandbox) return `${voice.cheer} The dummy is always here when we want to try a build.`;
@@ -1566,8 +1567,9 @@ export const companionResultsLine = (
     return `So close! ${run.foeName} had just ${hpLeft} HP left.`;
   }
   const maxForLevel = levelMaxStars(level);
-  if (won && maxForLevel > 0 && stars >= maxForLevel) return voice.win3;
-  if (won && stars > 0) return voice.win2;
+  const totalStageStars = Math.max(stars, stageStars ?? stars);
+  if (won && maxForLevel > 0 && totalStageStars >= maxForLevel) return voice.win3;
+  if (won && (stars > 0 || totalStageStars > 0)) return voice.win2;
   if (won) return voice.win1.replace('{foe}', run.foeName);
   if (run.coins > 0 && coinsUnlocked) return `${voice.loss} (We keep the coins we scooped up.)`;
   return voice.loss;

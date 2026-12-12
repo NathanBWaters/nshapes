@@ -117,6 +117,26 @@ export default {
     trigger: (page, h) => h.tap('results-hero-spotlight-btn'),
     frames: 64,
   },
+  'results-clutch-5star': {
+    id: 'results-clutch-5star',
+    about: 'Battle 2-3 Clutch Victory (1/3 Hearts critical Sly Fox) finishing 3->5 cumulative mastery stars: star row height/count & bone-attached battle-wear',
+    path: resultsPath('clutch5'),
+    ready: (page, h) => h.until('results-actions'),
+    trigger: async () => {},
+    ambient: 0,
+    frames: 150,
+  },
+  'results-clutch-hero-tap': {
+    id: 'results-clutch-hero-tap',
+    about: 'Post-settle tap on injured (1/3 Hearts) Sly Fox medallion during Victory celebration emote: bandages & sweat stay glued to head/torso bones',
+    path: resultsPath('clutch5'),
+    ready: (page, h) => h.until('results-hero-spotlight-btn'),
+    prepare: async (page, h) => {
+      await h.advance(2200);
+    },
+    trigger: (page, h) => h.tap('results-hero-spotlight-btn'),
+    frames: 72,
+  },
   'unlock-open': {
     id: 'unlock-open',
     about: 'A first ★★★ on 2-1: player taps See Rewards at the bottom of Results and UnlockReveal opens cleanly',

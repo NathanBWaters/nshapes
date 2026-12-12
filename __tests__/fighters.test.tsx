@@ -963,5 +963,32 @@ describe('Fighter Animation System', () => {
       expect(hook.result.current.blinkStage).toBe(0);
       hook.unmount();
     });
+
+    it('mounts Mashimaro fighter battle-wear inside SkeletalRigRenderer bones (not as a detached static sibling) across animated and static paths', () => {
+      const { CHARACTERS } = require('@/rig/characters');
+      const { computeRigBattleWearLayout } = require('@/rig/RigBattleWear');
+
+      // 1. Every playable character's socket-derived battle-wear stays cleanly inside the 0..100 mannequin bounds
+      for (const ch of CHARACTERS) {
+        const layout = computeRigBattleWearLayout(ch.sockets);
+        expect(layout.cheekCx).toBeGreaterThanOrEqual(25);
+        expect(layout.cheekCx).toBeLessThanOrEqual(45);
+        expect(layout.gauzeCx - layout.gauzeHalfBot).toBeGreaterThanOrEqual(24);
+        expect(layout.gauzeCx + layout.gauzeHalfBot).toBeLessThanOrEqual(76);
+        expect(layout.gauzeBotY).toBeLessThan(ch.sockets.eyes.y);
+      }
+
+      // 2. Animated and static paths both nest `fighter-damage-critical` INSIDE `fighter-skeletal-rig`
+      const { within } = require('@testing-library/react-native');
+      for (const animate of [true, false]) {
+        const view = render(
+          <FighterAvatar character="Sly Fox" size={118} health={1} maxHealth={3} animate={animate} />
+        );
+        const rigNode = view.getByTestId('fighter-skeletal-rig');
+        expect(view.getAllByTestId('fighter-damage-critical')).toHaveLength(1);
+        expect(within(rigNode).getByTestId('fighter-damage-critical')).toBeTruthy();
+        view.unmount();
+      }
+    });
   });
 });
