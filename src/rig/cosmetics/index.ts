@@ -17,7 +17,7 @@ export { NECKWEAR, NECKWEAR_BY_ID } from './neck';
 export { OUTFITS, OUTFITS_BY_ID } from './outfits';
 export { PROPS, PROPS_BY_ID } from './props';
 
-/** Full 100% free Style Store cosmetic catalog (50 hand-inked mochi storybook items across 6 slots). */
+/** Full 100% free Style Store cosmetic catalog (149 hand-inked mochi storybook & Alien Invasion items across 6 slots). */
 export const COSMETICS: readonly CosmeticItemDef[] = [
   ...HATS,
   ...EYEWEAR,

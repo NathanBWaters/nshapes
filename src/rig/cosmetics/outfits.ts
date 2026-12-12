@@ -1,3 +1,4 @@
+import { ALIEN_OUTFITS } from './alienOutfits';
 import { computeOutfitFit, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import {
   CharacterSockets,
@@ -1137,6 +1138,7 @@ export const OUTFITS: readonly CosmeticItemDef[] = [
       },
     },
   },
+  ...ALIEN_OUTFITS,
 ];
 
 export const OUTFITS_BY_ID: Readonly<Record<string, CosmeticItemDef>> = Object.fromEntries(

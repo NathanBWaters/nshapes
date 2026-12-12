@@ -1,3 +1,4 @@
+import { ALIEN_PROPS } from './alienProps';
 import { computePropFit, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import {
   CharacterSockets,
@@ -485,6 +486,7 @@ export const PROPS: readonly CosmeticItemDef[] = [
       ]);
     },
   },
+  ...ALIEN_PROPS,
 ];
 
 export const PROPS_BY_ID: Readonly<Record<string, CosmeticItemDef>> = Object.fromEntries(

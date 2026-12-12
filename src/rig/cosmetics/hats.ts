@@ -1,3 +1,5 @@
+import { ALIEN_HATS_A } from './alienHatsA';
+import { ALIEN_HATS_B } from './alienHatsB';
 import { computeHatFit, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import {
   CharacterSockets,
@@ -2121,6 +2123,8 @@ export const HATS: readonly CosmeticItemDef[] = [
       ]);
     },
   },
+  ...ALIEN_HATS_A,
+  ...ALIEN_HATS_B,
 ];
 
 export const HATS_BY_ID: Readonly<Record<string, CosmeticItemDef>> = Object.fromEntries(

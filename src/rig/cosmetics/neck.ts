@@ -1,3 +1,4 @@
+import { ALIEN_NECKWEAR } from './alienNeck';
 import { computeNeckFit, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import {
   CharacterSockets,
@@ -838,6 +839,7 @@ export const NECKWEAR: readonly CosmeticItemDef[] = [
       ]);
     },
   },
+  ...ALIEN_NECKWEAR,
 ];
 
 export const NECKWEAR_BY_ID: Readonly<Record<string, CosmeticItemDef>> = Object.fromEntries(
