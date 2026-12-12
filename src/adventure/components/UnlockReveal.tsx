@@ -31,7 +31,7 @@ import {
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
-import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { PassiveArtIcon, WeaponArtIcon, preloadWeaponArt } from '@/components/papercraft/nb3IconAssets';
 import { EnemyAvatar } from '@/components/enemies';
 import { EvoRichText } from './EvoRichText';
 import { FighterAvatar } from '@/components/fighters';
@@ -391,6 +391,23 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const currentStep = steps[i];
   const isBatchedStep =
     currentStep?.kind === 'weapon_level_ups' || currentStep?.kind === 'cosmetics';
+  const weaponHeroSize = isShortLandscape ? 98 : isCompactPortrait ? 132 : 164;
+  const evoHeroSize = isShortLandscape ? 84 : isCompactPortrait ? 110 : 138;
+  const upcomingUnlock = currentStep?.kind === 'single' ? currentStep.unlock : null;
+  const upcomingHeroWeaponId =
+    upcomingUnlock?.kind === 'weapon'
+      ? upcomingUnlock.id
+      : upcomingUnlock?.kind === 'evolution'
+        ? (getWeaponEvolution(upcomingUnlock.id)?.weaponId ?? null)
+        : null;
+  const upcomingHeroWeaponSize =
+    upcomingUnlock?.kind === 'evolution' ? evoHeroSize : weaponHeroSize;
+
+  useEffect(() => {
+    if (!upcomingHeroWeaponId) return;
+    preloadWeaponArt(upcomingHeroWeaponId, upcomingHeroWeaponSize);
+  }, [upcomingHeroWeaponId, upcomingHeroWeaponSize]);
+
   useEffect(() => {
     if (!isBatchedStep) return;
     setRevealed(true);
@@ -973,14 +990,14 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         testID="unlock-revealed-weapon"
                         weaponId={w.id}
                         fallbackIcon={w.icon}
-                        size={isShortLandscape ? 98 : isCompactPortrait ? 132 : 164}
+                        size={weaponHeroSize}
                       />
                     ) : evo && evoWeapon ? (
                       <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
                         <WeaponArtIcon
                           weaponId={evoWeapon.id}
                           fallbackIcon={evoWeapon.icon}
-                          size={isShortLandscape ? 84 : isCompactPortrait ? 110 : 138}
+                          size={evoHeroSize}
                         />
                         <View style={[st.evoMedallion, { borderColor: accent }]}>
                           <Icon

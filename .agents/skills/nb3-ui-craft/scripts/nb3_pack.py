@@ -61,7 +61,7 @@ def save_webp(im: Image.Image, out_path: pathlib.Path, quality: int = 86, alpha_
     with tempfile.NamedTemporaryFile(suffix=".png") as tmp:
         im.save(tmp.name, "PNG")
         subprocess.run(
-            ["cwebp", "-quiet", "-q", str(quality), "-alpha_q", str(alpha_q), "-m", "6", tmp.name, "-o", str(out_path)],
+            ["cwebp", "-quiet", "-q", str(quality), "-alpha_q", str(alpha_q), "-m", "6", "-sharp_yuv", tmp.name, "-o", str(out_path)],
             check=True,
         )
     return out_path.stat().st_size / 1024.0
@@ -98,22 +98,60 @@ def cmd_slice(args: argparse.Namespace) -> None:
         raise SystemExit(f"Got {len(names)} names for a {cols}x{rows} grid")
     out_dir = pathlib.Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    hd_out_dir = pathlib.Path(args.hd_out_dir) if args.hd_out_dir else None
+    if hd_out_dir:
+        hd_out_dir.mkdir(parents=True, exist_ok=True)
     cw = sheet.width / cols
     ch = sheet.height / rows
     total_kb = 0.0
+    total_hd_kb = 0.0
     for idx, name in enumerate(names):
         r, c = divmod(idx, cols)
         x0 = round(c * cw) + args.inset
         y0 = round(r * ch) + args.inset
         x1 = round((c + 1) * cw) - args.inset
         y1 = round((r + 1) * ch) - args.inset
-        cell_im = trim_alpha(sheet.crop((x0, y0, x1, y1)), pad=args.pad, threshold=args.alpha_threshold)
-        cell_im = downscale(cell_im, args.max_size, args.max_size)
+        trimmed = trim_alpha(sheet.crop((x0, y0, x1, y1)), pad=args.pad, threshold=args.alpha_threshold)
+        sm_im = clean_alpha(downscale(trimmed, args.max_size, args.max_size), threshold=12)
         out_path = out_dir / f"{name}.webp"
-        kb = save_webp(cell_im, out_path, quality=args.quality, alpha_q=args.alpha_q)
+        kb = save_webp(sm_im, out_path, quality=args.quality, alpha_q=args.alpha_q)
         total_kb += kb
-        print(f"  [{idx+1:2d}] {out_path.name:34s} {cell_im.size[0]:3d}x{cell_im.size[1]:<3d} {kb:5.1f} KB")
-    print(f"Sliced {len(names)} stickers -> {total_kb:.1f} KB total")
+        hd_note = ""
+        if hd_out_dir:
+            hd_im = clean_alpha(downscale(trimmed, args.hd_max_size, args.hd_max_size), threshold=12)
+            hd_path = hd_out_dir / f"{name}.webp"
+            hd_kb = save_webp(hd_im, hd_path, quality=args.hd_quality, alpha_q=args.alpha_q)
+            total_hd_kb += hd_kb
+            hd_note = f"  | hd {hd_im.size[0]:3d}x{hd_im.size[1]:<3d} {hd_kb:5.1f} KB"
+        print(f"  [{idx+1:2d}] {out_path.name:34s} {sm_im.size[0]:3d}x{sm_im.size[1]:<3d} {kb:5.1f} KB{hd_note}")
+    summary = f"Sliced {len(names)} stickers -> {total_kb:.1f} KB sm"
+    if hd_out_dir:
+        summary += f", {total_hd_kb:.1f} KB hd"
+    print(summary)
+
+
+def cmd_pack_tiers(args: argparse.Namespace) -> None:
+    """Pack one or more high-res sticker PNGs into matching sm (160px) and hd (480px) WebP pairs."""
+    sm_dir = pathlib.Path(args.sm_dir)
+    hd_dir = pathlib.Path(args.hd_dir)
+    sm_dir.mkdir(parents=True, exist_ok=True)
+    hd_dir.mkdir(parents=True, exist_ok=True)
+    sm_kb_total = 0.0
+    hd_kb_total = 0.0
+    for p_str in sorted(args.inputs):
+        src = pathlib.Path(p_str)
+        trimmed = trim_alpha(Image.open(src), pad=args.pad, threshold=args.alpha_threshold)
+        sm_im = clean_alpha(downscale(trimmed, args.sm_max_size, args.sm_max_size), threshold=12)
+        hd_im = clean_alpha(downscale(trimmed, args.hd_max_size, args.hd_max_size), threshold=12)
+        sm_kb = save_webp(sm_im, sm_dir / f"{src.stem}.webp", quality=args.sm_quality, alpha_q=args.alpha_q)
+        hd_kb = save_webp(hd_im, hd_dir / f"{src.stem}.webp", quality=args.hd_quality, alpha_q=args.alpha_q)
+        sm_kb_total += sm_kb
+        hd_kb_total += hd_kb
+        print(
+            f"  {src.stem:28s} sm={sm_im.size[0]:3d}x{sm_im.size[1]:<3d} ({sm_kb:4.1f}KB)  "
+            f"hd={hd_im.size[0]:3d}x{hd_im.size[1]:<3d} ({hd_kb:5.1f}KB)"
+        )
+    print(f"Packed {len(args.inputs)} dual-tier stickers -> sm {sm_kb_total:.1f} KB, hd {hd_kb_total:.1f} KB")
 
 
 def cmd_sheet(args: argparse.Namespace) -> None:
@@ -187,9 +225,25 @@ def main() -> None:
     p_slice.add_argument("--pad", type=int, default=4)
     p_slice.add_argument("--alpha-threshold", type=int, default=16)
     p_slice.add_argument("--max-size", type=int, default=160)
-    p_slice.add_argument("--quality", type=int, default=85)
+    p_slice.add_argument("--quality", type=int, default=86)
     p_slice.add_argument("--alpha-q", type=int, default=95)
+    p_slice.add_argument("--hd-out-dir", default=None, help="Optional HD output dir (e.g. assets/papercraft/weapons-hd)")
+    p_slice.add_argument("--hd-max-size", type=int, default=480)
+    p_slice.add_argument("--hd-quality", type=int, default=82)
     p_slice.set_defaults(func=cmd_slice)
+
+    p_tiers = sub.add_parser("pack-tiers", help="Pack raw weapon PNGs into matching sm (160px) and hd (480px) WebP pairs")
+    p_tiers.add_argument("inputs", nargs="+")
+    p_tiers.add_argument("--sm-dir", required=True)
+    p_tiers.add_argument("--hd-dir", required=True)
+    p_tiers.add_argument("--pad", type=int, default=2)
+    p_tiers.add_argument("--alpha-threshold", type=int, default=16)
+    p_tiers.add_argument("--sm-max-size", type=int, default=160)
+    p_tiers.add_argument("--hd-max-size", type=int, default=480)
+    p_tiers.add_argument("--sm-quality", type=int, default=86)
+    p_tiers.add_argument("--hd-quality", type=int, default=82)
+    p_tiers.add_argument("--alpha-q", type=int, default=95)
+    p_tiers.set_defaults(func=cmd_pack_tiers)
 
     p_sheet = sub.add_parser("sheet", help="Build a dark-checkerboard QA contact sheet")
     p_sheet.add_argument("output")

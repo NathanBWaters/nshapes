@@ -109,10 +109,19 @@ export {
 export {
   NB3_PASSIVE_ICONS,
   NB3_WEAPON_ICONS,
+  NB3_WEAPON_ICONS_HD,
   PassiveArtIcon,
+  WEAPON_ART_HD_MAX_PX,
+  WEAPON_ART_HD_MIN_PX,
+  WEAPON_ART_SM_MAX_PX,
   WeaponArtIcon,
+  getDisplayPixelRatio,
+  preloadWeaponArt,
+  resolveWeaponArtSource,
+  selectWeaponArtTier,
   type PassiveArtIconProps,
   type WeaponArtIconProps,
+  type WeaponArtTier,
 } from './nb3IconAssets';
 
 export {
