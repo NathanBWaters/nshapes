@@ -39,6 +39,8 @@ export const useAutoSpotlight = ({
   tourIdRef.current = tourId;
   const sessionRef = useRef(spotlight?.session ?? null);
   sessionRef.current = spotlight?.session ?? null;
+  const isActiveRef = useRef(Boolean(spotlight?.isActive));
+  isActiveRef.current = Boolean(spotlight?.isActive);
 
   useEffect(() => {
     if (!enabled || !reqSeen) {
@@ -52,6 +54,7 @@ export const useAutoSpotlight = ({
     }
     if (!triggerTour || alreadySeen) return;
     const t = setTimeout(() => {
+      if (isActiveRef.current) return;
       triggerTour(tourId, { speaker: speakerRef.current });
     }, delayMs);
     return () => clearTimeout(t);

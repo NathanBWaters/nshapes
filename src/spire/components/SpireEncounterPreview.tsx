@@ -560,7 +560,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
 
   const scrollRef = useRef<ScrollView | null>(null);
   const hasParryPreview = Boolean(encounter.parry);
-  useAutoSpotlight({
+  const spotlight = useAutoSpotlight({
     tourId: 'spire_encounter_preview',
     speaker: run.fighter,
     enabled: !coopReady && tab === 'briefing' && hasParryPreview,
@@ -1013,6 +1013,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 disabled={fightDisabled}
                 onPress={() => {
                   sfx('confirm');
+                  spotlight?.notifyTargetActivated('spire:preview-fight');
                   onFight();
                 }}
                 style={[

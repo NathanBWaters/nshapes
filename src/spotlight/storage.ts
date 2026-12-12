@@ -60,8 +60,10 @@ const write = (next: SpotlightPersistedState): SpotlightPersistedState => {
   memoryFallback = next;
   if (hasMmkv(storage, 'string')) {
     try {
-      storage.set(SPOTLIGHT_STORAGE_KEY, JSON.stringify(next));
-      writeFailed = false;
+      const payload = JSON.stringify(next);
+      storage.set(SPOTLIGHT_STORAGE_KEY, payload);
+      // Verify readback so silent storage write drops (quota/read-only WebView) fall back to memoryFallback
+      writeFailed = storage.getString(SPOTLIGHT_STORAGE_KEY) !== payload;
     } catch {
       // storage unavailable (quota exceeded / private mode): serve from memoryFallback
       writeFailed = true;
@@ -123,6 +125,8 @@ export const SpotlightStorage = {
     write(sanitizeSpotlightState(raw)),
 
   resetAll: (): SpotlightPersistedState => {
+    writeFailed = false;
+    memoryFallback = defaultState();
     if (hasMmkv(storage, 'string')) {
       safeStorageRemove(storage, SPOTLIGHT_STORAGE_KEY);
     }

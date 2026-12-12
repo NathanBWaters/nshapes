@@ -121,18 +121,20 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
   const dismissTransient = spotlight?.dismissTransient;
+  const spotlightActive = Boolean(spotlight?.isActive);
+  const bountyTourSeen = Boolean(spotlight?.persisted.seenIds.includes('adv_bounty_board'));
   const showBountyHelp = Boolean(
     spotlight &&
       !spotlight.persisted.disabledAll
   );
 
   useEffect(() => {
-    if (!triggerTour) return;
+    if (!triggerTour || spotlightActive || bountyTourSeen || spotlight?.persisted.disabledAll) return;
     const t = setTimeout(() => {
       triggerTour('adv_bounty_board', { speaker: save.selectedFighter });
     }, 360);
     return () => clearTimeout(t);
-  }, [triggerTour, save.selectedFighter]);
+  }, [triggerTour, spotlightActive, bountyTourSeen, spotlight?.persisted.disabledAll, save.selectedFighter]);
 
   useEffect(() => () => {
     dismissTransient?.('adv_bounty_board');

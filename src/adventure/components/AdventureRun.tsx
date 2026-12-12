@@ -48,6 +48,8 @@ import {
 } from '@/utils/haptics';
 import { formatCardTraitValue, formatChallengeText, getColorblindMode, useColorblind } from '@/utils/cardColors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { storage } from '@/utils/storage';
+import { hasMmkv, safeStorageRemove } from '@/utils/storageHelpers';
 import { EASE, MS, OVERLAP, type HitKind } from '@/utils/motion';
 import { recordComponentRender, registerInterval } from '@/utils/perfWatchdog';
 import {
@@ -228,11 +230,39 @@ const STAGE = {
   speechPx: 38,
 } as const;
 
-/** Compute >=44x44px touch target hitSlop, then 1-time session flag for hold-to-inspect tip. */
+/** Persisted 1-time flag for portrait hold-to-inspect tip (with safe in-memory fallback). */
+const HUD_INSPECT_TIP_STORAGE_KEY = 'nshapes:hud_inspect_tip_seen';
 let hudInspectTipShown = false;
+
+const isHudInspectTipSeen = (): boolean => {
+  if (hudInspectTipShown) return true;
+  if (hasMmkv(storage, 'string')) {
+    try {
+      if (storage.getString(HUD_INSPECT_TIP_STORAGE_KEY) === '1') {
+        hudInspectTipShown = true;
+        return true;
+      }
+    } catch {
+      // ignore storage read errors
+    }
+  }
+  return false;
+};
+
+const markHudInspectTipSeen = (): void => {
+  hudInspectTipShown = true;
+  if (hasMmkv(storage, 'string')) {
+    try {
+      storage.set(HUD_INSPECT_TIP_STORAGE_KEY, '1');
+    } catch {
+      // ignore storage write errors
+    }
+  }
+};
 
 export const resetHudInspectTipForTest = () => {
   hudInspectTipShown = false;
+  safeStorageRemove(storage, HUD_INSPECT_TIP_STORAGE_KEY);
 };
 
 /** Mode-agnostic HUD & pause chrome overrides so any higher-level mode can wrap AdventureRun. */
@@ -2662,8 +2692,8 @@ const AdventureRun: React.FC<Props> = ({
           dispatch({ type: 'TUTORIAL_MARK_INSPECTED' });
         }
       }
-      if (!isWide && !hudInspectTipShown) {
-        hudInspectTipShown = true;
+      if (!isWide && !isHudInspectTipSeen()) {
+        markHudInspectTipSeen();
         setShowInspectGuardTip(true);
       } else {
         setShowInspectGuardTip(false);
@@ -2675,8 +2705,8 @@ const AdventureRun: React.FC<Props> = ({
   const openWeaponInspect = useCallback(
     (weapon: Weapon) => {
       sfx('click');
-      if (!isWide && !hudInspectTipShown) {
-        hudInspectTipShown = true;
+      if (!isWide && !isHudInspectTipSeen()) {
+        markHudInspectTipSeen();
         setShowInspectGuardTip(true);
       } else {
         setShowInspectGuardTip(false);
@@ -5315,7 +5345,7 @@ const st = StyleSheet.create({
   hpEndless: { fontSize: 15, lineHeight: 16, color: COLORS.canvasWhite },
   doneBtn: { backgroundColor: COLORS.actionYellow, borderWidth: 2, borderBottomWidth: 3, borderColor: INK, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 2 },
   doneText: { fontWeight: '900', fontSize: 11, letterSpacing: 1, color: INK },
-  idleTrack: { height: 4, borderRadius: 2, backgroundColor: '#EEE', overflow: 'hidden', position: 'relative' },
+  idleTrack: { height: 6, borderRadius: 3, backgroundColor: '#EEE', overflow: 'hidden', position: 'relative' },
   idleFill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: COLORS.impactOrange, transformOrigin: 'left center' },
   counters: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', columnGap: 5, rowGap: 1, paddingHorizontal: 4 },
   counter: { fontSize: 11, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },

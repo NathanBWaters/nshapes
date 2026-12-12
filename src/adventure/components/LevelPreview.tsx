@@ -1507,6 +1507,7 @@ const SheetContent: React.FC<
   const dismissTransient = spotlight?.dismissTransient;
   const triggerTour = spotlight?.triggerTour;
   const seenIds = spotlight?.persisted.seenIds;
+  const spotlightActive = Boolean(spotlight?.isActive);
 
   // Dismiss any preview spotlight cleanly if the sheet begins closing (Fight!, ✕, backdrop, Camp)
   useEffect(() => {
@@ -1517,7 +1518,7 @@ const SheetContent: React.FC<
 
   // Smart-gated Level Preview & Starfall Cauldron spotlights
   useEffect(() => {
-    if (!triggerTour || !seenIds || closing || lock || practice || totalEarnedStars < 1) return;
+    if (!triggerTour || !seenIds || spotlightActive || closing || lock || practice || totalEarnedStars < 1) return;
     if (!deferCharmLesson && !seenIds.includes('adv_level_preview')) {
       const t = setTimeout(() => {
         triggerTour('adv_level_preview', { speaker: save.selectedFighter });
@@ -1530,7 +1531,7 @@ const SheetContent: React.FC<
       }, 360);
       return () => clearTimeout(t);
     }
-  }, [triggerTour, seenIds, closing, lock, practice, totalEarnedStars, deferCharmLesson, cauldronAvailable, tailwindOn, save.coins, save.selectedFighter]);
+  }, [triggerTour, seenIds, spotlightActive, closing, lock, practice, totalEarnedStars, deferCharmLesson, cauldronAvailable, tailwindOn, save.coins, save.selectedFighter]);
   const trialFighter = isFighterTrial(level) ? FIGHTERS.find(f => f.signature === level.introduces) : undefined;
   const showPassives = gearOn && shouldShowPassiveHud(level, save);
   const hasEnemyTab = !practice;

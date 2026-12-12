@@ -67,6 +67,10 @@ type WebElementLike = MeasurableNode & {
 };
 
 const MIN_VISIBLE_TARGET_PX = 8;
+/** Slim progress bars (e.g. Pounce-Bloop's 4–6px inactivity meter) are valid when their full height is visible. */
+const MIN_RAW_THIN_TARGET_PX = 2;
+/** Hard cap on automatic retry attempts per tour in a session if measurement keeps failing. */
+const MAX_AUTO_MEASURE_FAILS_PER_SESSION = 2;
 const SETTLE_INTERVAL_MS = 80;
 const SETTLE_MAX_MS = 640;
 
@@ -135,7 +139,14 @@ function clipRectToWebViewportAndAncestors(
     }
   }
 
-  if (visible.width < MIN_VISIBLE_TARGET_PX || visible.height < MIN_VISIBLE_TARGET_PX) {
+  const minVisibleW = Math.min(MIN_VISIBLE_TARGET_PX, rawRect.width);
+  const minVisibleH = Math.min(MIN_VISIBLE_TARGET_PX, rawRect.height);
+  if (
+    visible.width < MIN_RAW_THIN_TARGET_PX ||
+    visible.height < MIN_RAW_THIN_TARGET_PX ||
+    visible.width < minVisibleW ||
+    visible.height < minVisibleH
+  ) {
     return null;
   }
   return visible;
@@ -520,6 +531,16 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
 
   const targetsRef = useRef<Map<string, SpotlightTargetEntry[]>>(new Map());
   const hasShownStepRef = useRef<boolean>(false);
+  /** Synchronous session latch of every non-forced tour already displayed (immune to async React state races). */
+  const autoShownIdsRef = useRef<Set<string>>(new Set());
+  /** Circuit breaker preventing unmeasurable targets from ever entering an infinite auto-trigger loop. */
+  const failedAutoTargetsRef = useRef<
+    Map<string, { targetRef: React.RefObject<View | null> | null; attempts: number }>
+  >(new Map());
+  /** Prevents same-tick double `triggerTour` before React commits `tourState`. */
+  const pendingStartTourIdRef = useRef<string | null>(null);
+  /** Tracks the last measured `tourId::stepIndex` so same-step remeasures don't flicker the overlay. */
+  const lastMeasuredStepKeyRef = useRef<string>('');
   const tourStateRef = useRef(tourState);
   tourStateRef.current = tourState;
   const persistedRef = useRef(persisted);
@@ -530,6 +551,14 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
   speakerRef.current = speaker;
   const sessionOverrideRef = useRef(sessionOverride);
   sessionOverrideRef.current = sessionOverride;
+
+  const markTourSeenSync = useCallback((tourId: string) => {
+    if (!tourId) return;
+    autoShownIdsRef.current.add(tourId);
+    failedAutoTargetsRef.current.delete(tourId);
+    const updated = SpotlightStorage.markSeen(tourId);
+    persistedRef.current = updated;
+  }, []);
 
   const getActiveTarget = useCallback((id: string): SpotlightTargetEntry | undefined => {
     const stack = targetsRef.current.get(id);
@@ -542,7 +571,22 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
   }, []);
 
   // Keep persisted state synced across storage writes (SettingsSheet, reset, etc.)
-  useEffect(() => SpotlightStorage.subscribe(setPersisted), []);
+  useEffect(
+    () =>
+      SpotlightStorage.subscribe(next => {
+        persistedRef.current = next;
+        for (const id of Array.from(autoShownIdsRef.current)) {
+          if (!next.seenIds.includes(id)) {
+            autoShownIdsRef.current.delete(id);
+          }
+        }
+        if (next.seenIds.length === 0 && !next.disabledAll) {
+          failedAutoTargetsRef.current.clear();
+        }
+        setPersisted(next);
+      }),
+    []
+  );
 
   const activeTour = useMemo<SpotlightTourSpec | null>(() => {
     if (tourState.status !== 'active' || !tourState.activeTourId) return null;
@@ -555,19 +599,37 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
   }, [activeTour, tourState.stepIndex]);
 
   const completeCurrentTour = useCallback(() => {
-    const id = tourStateRef.current.activeTourId;
-    if (id && hasShownStepRef.current) SpotlightStorage.markSeen(id);
+    const st = tourStateRef.current;
+    const id = st.activeTourId;
+    if (id) {
+      if (hasShownStepRef.current) {
+        markTourSeenSync(id);
+      } else if (!sessionOverrideRef.current.forced) {
+        const spec = SPOTLIGHT_BY_ID[id];
+        const step = spec?.steps[st.stepIndex] ?? spec?.steps[0];
+        const entry = step ? getActiveTarget(step.targetId) : undefined;
+        const prev = failedAutoTargetsRef.current.get(id);
+        failedAutoTargetsRef.current.set(id, {
+          targetRef: entry?.ref ?? null,
+          attempts: (prev?.attempts ?? 0) + 1,
+        });
+      }
+    }
+    pendingStartTourIdRef.current = null;
+    lastMeasuredStepKeyRef.current = '';
     dispatch({ type: 'STOP' });
     setSessionOverride({});
     setCurrentRect(null);
     setMeasuring(false);
-  }, []);
+  }, [getActiveTarget, markTourSeenSync]);
 
   const next = useCallback(() => {
     const st = tourStateRef.current;
     if (st.status !== 'active' || !st.activeTourId) return;
     const spec = SPOTLIGHT_BY_ID[st.activeTourId];
     if (!spec) {
+      pendingStartTourIdRef.current = null;
+      lastMeasuredStepKeyRef.current = '';
       dispatch({ type: 'STOP' });
       setSessionOverride({});
       return;
@@ -588,7 +650,9 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
         }
       }
       if (nextIdx < 0) {
-        SpotlightStorage.markSeen(spec.id);
+        markTourSeenSync(spec.id);
+        pendingStartTourIdRef.current = null;
+        lastMeasuredStepKeyRef.current = '';
         dispatch({ type: 'STOP' });
         setSessionOverride({});
         setCurrentRect(null);
@@ -602,7 +666,9 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     }
 
     if (st.stepIndex >= spec.steps.length - 1) {
-      SpotlightStorage.markSeen(spec.id);
+      markTourSeenSync(spec.id);
+      pendingStartTourIdRef.current = null;
+      lastMeasuredStepKeyRef.current = '';
       dispatch({ type: 'NEXT' });
       setSessionOverride({});
       setCurrentRect(null);
@@ -610,7 +676,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       return;
     }
     dispatch({ type: 'NEXT' });
-  }, [hasActiveTarget]);
+  }, [hasActiveTarget, markTourSeenSync]);
 
   const back = useCallback(() => {
     const st = tourStateRef.current;
@@ -641,36 +707,52 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
   const skip = useCallback(() => {
     const id = tourStateRef.current.activeTourId;
     sfx('back');
-    if (id) SpotlightStorage.markSeen(id);
+    if (id) markTourSeenSync(id);
+    pendingStartTourIdRef.current = null;
+    lastMeasuredStepKeyRef.current = '';
     dispatch({ type: 'SKIP' });
     setSessionOverride({});
     setCurrentRect(null);
     setMeasuring(false);
-  }, []);
+  }, [markTourSeenSync]);
 
   const exitAllTutorials = useCallback(() => {
     const id = tourStateRef.current.activeTourId;
     sfx('back');
-    if (id) SpotlightStorage.markSeen(id);
-    SpotlightStorage.setDisabled(true);
+    if (id) markTourSeenSync(id);
+    const updated = SpotlightStorage.setDisabled(true);
+    persistedRef.current = updated;
+    pendingStartTourIdRef.current = null;
+    lastMeasuredStepKeyRef.current = '';
     dispatch({ type: 'STOP' });
     setSessionOverride({});
     setCurrentRect(null);
     setMeasuring(false);
-  }, []);
+  }, [markTourSeenSync]);
 
   const dismissTransient = useCallback((tourId?: string) => {
-    if (tourStateRef.current.status !== 'active') return;
-    if (tourId && tourStateRef.current.activeTourId !== tourId) return;
+    const st = tourStateRef.current;
+    if (st.status !== 'active') return;
+    if (tourId && st.activeTourId !== tourId) return;
+    // Once a non-forced tooltip has visibly appeared on screen, dismissing it on navigation/unmount
+    // must still count as seen so it never re-appears over and over on subsequent visits.
+    if (st.activeTourId && hasShownStepRef.current && !sessionOverrideRef.current.forced) {
+      markTourSeenSync(st.activeTourId);
+    }
+    pendingStartTourIdRef.current = null;
+    lastMeasuredStepKeyRef.current = '';
     dispatch({ type: 'STOP' });
     setSessionOverride({});
     setCurrentRect(null);
     setMeasuring(false);
-  }, []);
+  }, [markTourSeenSync]);
 
   const setGuidesDisabled = useCallback((disabled: boolean) => {
-    SpotlightStorage.setDisabled(disabled);
+    const updated = SpotlightStorage.setDisabled(disabled);
+    persistedRef.current = updated;
     if (disabled && tourStateRef.current.status === 'active') {
+      pendingStartTourIdRef.current = null;
+      lastMeasuredStepKeyRef.current = '';
       dispatch({ type: 'STOP' });
       setSessionOverride({});
       setCurrentRect(null);
@@ -679,12 +761,16 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
   }, []);
 
   const resetAllGuides = useCallback(() => {
-    SpotlightStorage.resetAll();
+    autoShownIdsRef.current.clear();
+    failedAutoTargetsRef.current.clear();
+    pendingStartTourIdRef.current = null;
+    const reset = SpotlightStorage.resetAll();
+    persistedRef.current = reset;
   }, []);
 
   const markSeen = useCallback((tourId: string) => {
-    SpotlightStorage.markSeen(tourId);
-  }, []);
+    markTourSeenSync(tourId);
+  }, [markTourSeenSync]);
 
   const remeasure = useCallback(() => {
     setMeasureNonce(n => n + 1);
@@ -697,16 +783,29 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     const force = Boolean(options.force);
     if (!force) {
       if (!autoEnabledRef.current) return false;
-      if (persistedRef.current.disabledAll) return false;
-      if (persistedRef.current.seenIds.includes(tourId)) return false;
+      // Always check live storage + synchronous session latches so stale React state can never re-trigger a tour
+      const latest = SpotlightStorage.get();
+      persistedRef.current = latest;
+      if (latest.disabledAll) return false;
+      if (latest.seenIds.includes(tourId) || autoShownIdsRef.current.has(tourId)) return false;
+      if (pendingStartTourIdRef.current === tourId) return false;
+
+      const failed = failedAutoTargetsRef.current.get(tourId);
+      if (failed && failed.attempts >= MAX_AUTO_MEASURE_FAILS_PER_SESSION) {
+        return false;
+      }
+
       if (tourStateRef.current.status === 'active') {
         if (sessionOverrideRef.current.forced) return false;
         const curId = tourStateRef.current.activeTourId;
+        if (curId === tourId) return false;
         const curPriority = curId ? (SPOTLIGHT_BY_ID[curId]?.priority ?? 0) : 0;
         const nextPriority = spec.priority ?? 0;
         // Never interrupt an active tour unless strictly higher priority
         if (nextPriority <= curPriority) return false;
       }
+    } else {
+      failedAutoTargetsRef.current.delete(tourId);
     }
 
     if (options.when && !options.when()) return false;
@@ -729,7 +828,30 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       startIdx = 0;
     }
 
+    // Circuit breaker: if this tour already failed to measure on this exact mounted target, do not retry in a loop
+    if (!force) {
+      const failed = failedAutoTargetsRef.current.get(tourId);
+      const startStep = spec.steps[startIdx];
+      if (failed && startStep && !startStep.allowFloatingFallback) {
+        const entry = getActiveTarget(startStep.targetId);
+        if (entry && failed.targetRef && entry.ref === failed.targetRef) {
+          return false;
+        }
+      }
+      // If preempting an already-visible lower-priority auto tour, preserve its seen status so it never replays later
+      if (
+        tourStateRef.current.status === 'active' &&
+        tourStateRef.current.activeTourId &&
+        hasShownStepRef.current &&
+        !sessionOverrideRef.current.forced
+      ) {
+        markTourSeenSync(tourStateRef.current.activeTourId);
+      }
+    }
+
     hasShownStepRef.current = false;
+    pendingStartTourIdRef.current = tourId;
+    lastMeasuredStepKeyRef.current = '';
     setSessionOverride({
       speaker: options.speaker,
       speakerPosition: options.speakerPosition,
@@ -738,12 +860,14 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     setMeasuring(true);
     dispatch({ type: 'START', tourId, fromIndex: startIdx });
     return true;
-  }, [hasActiveTarget]);
+  }, [getActiveTarget, hasActiveTarget, markTourSeenSync]);
 
   // Measure active step target with instant Web auto-scroll, 80ms stability settle loop
   // (up to 640ms), and clean skipping of unmounted optional steps.
   useEffect(() => {
     if (tourState.status !== 'active' || !activeTour || !activeStep) {
+      pendingStartTourIdRef.current = null;
+      lastMeasuredStepKeyRef.current = '';
       setCurrentRect(null);
       setMeasuring(false);
       return;
@@ -752,7 +876,10 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     let cancelled = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
-    setMeasuring(true);
+    const stepKey = `${activeTour.id}::${tourState.stepIndex}`;
+    if (lastMeasuredStepKeyRef.current !== stepKey) {
+      setMeasuring(true);
+    }
 
     const attemptMeasure = async (attemptIdx: number) => {
       if (cancelled) return;
@@ -776,6 +903,13 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
 
       if (rect) {
         hasShownStepRef.current = true;
+        lastMeasuredStepKeyRef.current = stepKey;
+        failedAutoTargetsRef.current.delete(activeTour.id);
+        // Mark non-forced tours seen the moment they render visibly on screen so closing,
+        // navigating away, refreshing, or interrupting can never cause them to repeat.
+        if (!sessionOverrideRef.current.forced) {
+          markTourSeenSync(activeTour.id);
+        }
         setCurrentRect(rect);
         setMeasuring(false);
 
@@ -849,6 +983,11 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
 
       if (shouldFloatFallback) {
         hasShownStepRef.current = true;
+        lastMeasuredStepKeyRef.current = stepKey;
+        failedAutoTargetsRef.current.delete(activeTour.id);
+        if (!sessionOverrideRef.current.forced) {
+          markTourSeenSync(activeTour.id);
+        }
         setCurrentRect(null);
         setMeasuring(false);
         return;
@@ -880,6 +1019,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     completeCurrentTour,
     getActiveTarget,
     hasActiveTarget,
+    markTourSeenSync,
   ]);
 
   // Live Web re-measurement on window resize and passive scroll while a spotlight is active
@@ -1005,7 +1145,9 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       if (cur && cur.targetId === id) {
         if (remaining === 0 && cur.advanceOnUnmount) {
           if (st.stepIndex >= spec.steps.length - 1) {
-            SpotlightStorage.markSeen(spec.id);
+            markTourSeenSync(spec.id);
+            pendingStartTourIdRef.current = null;
+            lastMeasuredStepKeyRef.current = '';
             dispatch({ type: 'NEXT' });
             setSessionOverride({});
             setCurrentRect(null);
@@ -1018,7 +1160,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
         }
       }
     }
-  }, []);
+  }, [markTourSeenSync]);
 
   const hasTarget = useCallback((id: string) => hasActiveTarget(id), [hasActiveTarget]);
 
@@ -1030,7 +1172,9 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     if (!cur || cur.targetId !== targetId || cur.interaction !== 'tap-target') return;
 
     if (st.stepIndex >= spec.steps.length - 1) {
-      SpotlightStorage.markSeen(spec.id);
+      markTourSeenSync(spec.id);
+      pendingStartTourIdRef.current = null;
+      lastMeasuredStepKeyRef.current = '';
       dispatch({ type: 'NEXT' });
       setSessionOverride({});
       setCurrentRect(null);
@@ -1038,7 +1182,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
     } else {
       dispatch({ type: 'NEXT' });
     }
-  }, []);
+  }, [markTourSeenSync]);
 
   const registerPortalHost = useCallback((hostId: string) => {
     setPortalStack(prev => (prev.includes(hostId) ? prev : [...prev, hostId]));

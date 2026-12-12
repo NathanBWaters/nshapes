@@ -28,6 +28,7 @@ import { isCardMarked, type BountyState } from '@/adventure/engine/cardPredicate
 import { MAIN_LEVELS } from '@/adventure/data/levels';
 import { useSpotlightOptional } from './SpotlightContext';
 import { useSpotlightTarget } from './SpotlightTarget';
+import { SpotlightStorage } from './storage';
 import type { TargetRect } from './types';
 
 type MeasurableView = View & {
@@ -376,10 +377,21 @@ export function useCombatSpotlights({
     [run.board, bounty, replacingSet]
   );
   const seenSpotlightIds = spotlight?.persisted.seenIds;
+  const activeSpotlightTourId = spotlight?.session?.tour.id ?? null;
   const { specialSlotIdx, activeSpecialKind } = useMemo<{
     specialSlotIdx: number;
     activeSpecialKind: SpecialBonusCardKind | null;
   }>(() => {
+    // Keep the highlight locked onto the currently active bonus-card tour once it marks itself seen on display
+    if (activeSpotlightTourId === 'combat_wild_card' && wildSlotIdx >= 0) {
+      return { specialSlotIdx: wildSlotIdx, activeSpecialKind: 'wild' };
+    }
+    if (activeSpotlightTourId === 'combat_power_holo_card' && powerHoloSlotIdx >= 0) {
+      return { specialSlotIdx: powerHoloSlotIdx, activeSpecialKind: 'power_holo' };
+    }
+    if (activeSpotlightTourId === 'combat_gold_card' && goldSlotIdx >= 0) {
+      return { specialSlotIdx: goldSlotIdx, activeSpecialKind: 'gold' };
+    }
     const isSeen = (id: string) => Boolean(seenSpotlightIds?.includes(id));
     if (wildSlotIdx >= 0 && !isSeen('combat_wild_card')) {
       return { specialSlotIdx: wildSlotIdx, activeSpecialKind: 'wild' };
@@ -394,7 +406,7 @@ export function useCombatSpotlights({
     if (powerHoloSlotIdx >= 0) return { specialSlotIdx: powerHoloSlotIdx, activeSpecialKind: 'power_holo' };
     if (goldSlotIdx >= 0) return { specialSlotIdx: goldSlotIdx, activeSpecialKind: 'gold' };
     return { specialSlotIdx: -1, activeSpecialKind: null };
-  }, [wildSlotIdx, powerHoloSlotIdx, goldSlotIdx, seenSpotlightIds]);
+  }, [wildSlotIdx, powerHoloSlotIdx, goldSlotIdx, seenSpotlightIds, activeSpotlightTourId]);
 
   const firstWeaponId = run.weapons[0]?.id ?? null;
   const evolvingWeaponId = useMemo(
@@ -530,7 +542,8 @@ export function useCombatSpotlights({
     const isSpireFirstFloor =
       isSpire &&
       (!spireFloorMatch || (Number(spireFloorMatch[1]) <= 1 && Number(spireFloorMatch[2]) <= 1));
-    const seen = (id: string) => spotlight.persisted.seenIds.includes(id);
+    const seen = (id: string) =>
+      spotlight.persisted.seenIds.includes(id) || SpotlightStorage.hasSeen(id);
 
     const fireUrgent = (tourId: string): boolean => {
       if (triggerTour(tourId, { speaker: run.fighter })) {

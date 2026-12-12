@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import React, { useEffect } from 'react';
-import { Text, TouchableOpacity, View } from 'react-native';
+import { Platform, Text, TouchableOpacity, View } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import {
@@ -31,6 +31,8 @@ import {
 } from '@/spotlight/useCombatSpotlights';
 import { getLevel } from '@/adventure/data/levels';
 import { createRun } from '@/adventure/engine/run';
+import { measureSpotlightEntry } from '@/spotlight/SpotlightContext';
+import { storage } from '@/utils/storage';
 import { createNewSave, createSaveBefore } from '@/adventure/progress';
 import { decodeFullSaveBackup, encodeFullSaveBackup, importFullSaveBackup } from '@/adventure/saveShare';
 import { createInitialSpireMeta } from '@/spire/save';
@@ -1272,6 +1274,243 @@ describe('Spotlight Coach System', () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    it('measures thin bars like Pounce-Bloop combat:inactivity-bar on Web, fires once, and never loops on unmeasurable targets', async () => {
+      const origOs = Platform.OS;
+      const g = globalThis as Record<string, unknown>;
+      const hadWindow = 'window' in g;
+      const origWindow = g.window;
+      (Platform as { OS: string }).OS = 'web';
+      g.window = {
+        innerWidth: 375,
+        innerHeight: 667,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+        getComputedStyle: () => ({ overflow: 'visible', overflowX: 'visible', overflowY: 'visible' }),
+      };
+
+      try {
+        // 1. Slim 4–6px unclipped progress bar (Pounce-Bloop idleTrack) MUST measure cleanly on Web
+        const slimNode = {
+          isConnected: true,
+          getBoundingClientRect: () => ({ left: 24, top: 84, width: 220, height: 4 }),
+        };
+        const slimRect = await measureSpotlightEntry({
+          id: 'combat:inactivity-bar',
+          ref: { current: slimNode as unknown as View },
+        });
+        expect(slimRect).toEqual({ x: 24, y: 84, width: 220, height: 4 });
+
+        // Still rejects a normal 40px button clipped down to a 4px sliver off-screen
+        const clippedBtn = {
+          isConnected: true,
+          getBoundingClientRect: () => ({ left: 24, top: 663, width: 160, height: 40 }),
+        };
+        expect(
+          await measureSpotlightEntry({
+            id: 'map:camp-btn',
+            ref: { current: clippedBtn as unknown as View },
+          })
+        ).toBeNull();
+
+        // Still rejects collapsed 1px nodes
+        const collapsedNode = {
+          isConnected: true,
+          getBoundingClientRect: () => ({ left: 24, top: 84, width: 220, height: 1 }),
+        };
+        expect(
+          await measureSpotlightEntry({
+            id: 'combat:inactivity-bar',
+            ref: { current: collapsedNode as unknown as View },
+          })
+        ).toBeNull();
+
+        // 2. Live Pounce-Bloop (1-5F) run: combat_inactivity_bar shows ONCE and stays seen even if dismissed transiently
+        SpotlightStorage.markManySeen(['combat_counter_bar', 'combat_pinata_card', 'combat_marked_cards']);
+        const lvl15F = getLevel('1-5F');
+        const save15F = { ...createSaveBefore('1-6'), unlockedFighters: ['Orange Tabby' as const, 'Sly Fox' as const] };
+        const run15F = createRun(lvl15F, save15F, { seed: 15 });
+        const mockAnchors: Anchors = {
+          ref: () => () => undefined,
+          rootRef: () => undefined,
+          rect: () => ({ x: 10, y: 120, w: 80, h: 100 }),
+          measure: jest.fn(),
+          bump: jest.fn(),
+          onBump: () => () => undefined,
+        };
+        const stageOriginRef = {
+          current: {
+            getBoundingClientRect: () => ({ left: 0, top: 0, width: 375, height: 667 }),
+          } as unknown as View,
+        };
+
+        const PounceProbe: React.FC<{ onApi: (c: SpotlightContextValue) => void }> = ({ onApi }) => {
+          const ctx = useSpotlight();
+          useEffect(() => {
+            onApi(ctx);
+          }, [ctx, onApi]);
+          const idleRef = useSpotlightTarget('combat:inactivity-bar', {
+            measure: async () => ({ x: 24, y: 84, width: 220, height: 6 }),
+          });
+          useCombatSpotlights({
+            run: run15F,
+            level: lvl15F,
+            anchors: mockAnchors,
+            stageOriginRef,
+            isCoop: false,
+            practice: false,
+            ended: false,
+            opening: false,
+            fxBusy: false,
+            blockedByModal: false,
+            showPassivesHud: false,
+            showInactivityBar: true,
+          });
+          return <View ref={idleRef} />;
+        };
+
+        let api!: SpotlightContextValue;
+        const view = render(
+          <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+            <SpotlightAppProvider>
+              <PounceProbe onApi={c => { api = c; }} />
+            </SpotlightAppProvider>
+          </SafeAreaProvider>
+        );
+        try {
+          await waitFor(() => {
+            expect(view.getByText('Restless Foe — Keep Matching!')).toBeTruthy();
+          });
+          // Marked seen immediately upon becoming visible so navigating away or retrying never replays it
+          expect(SpotlightStorage.hasSeen('combat_inactivity_bar')).toBe(true);
+
+          // Even transient dismissal without tapping "Got it!" must never re-open it
+          act(() => {
+            api.dismissTransient('combat_inactivity_bar');
+          });
+          await waitFor(() => {
+            expect(api.isActive).toBe(false);
+          });
+          act(() => {
+            expect(api.triggerTour('combat_inactivity_bar')).toBe(false);
+          });
+          expect(api.isActive).toBe(false);
+        } finally {
+          view.unmount();
+        }
+      } finally {
+        (Platform as { OS: string }).OS = origOs;
+        if (hadWindow) g.window = origWindow;
+        else delete g.window;
+      }
+    });
+
+    it('circuit-breaks unmeasurable targets, prevents repeat after dismissTransient/preemption/same-tick trigger, and guards silent storage drop', async () => {
+      let api!: SpotlightContextValue;
+      const BrokenAndValidHarness: React.FC<{ onApi: (c: SpotlightContextValue) => void }> = ({ onApi }) => {
+        const ctx = useSpotlight();
+        useEffect(() => {
+          onApi(ctx);
+        }, [ctx, onApi]);
+        const brokenRef = useSpotlightTarget('combat:inactivity-bar', {
+          measure: async () => null,
+        });
+        const weaponRef = useSpotlightTarget('combat:weapon-belt', {
+          measure: async () => ({ x: 16, y: 180, width: 280, height: 44 }),
+        });
+        const parryRef = useSpotlightTarget('combat:parry-bar', {
+          measure: async () => ({ x: 16, y: 260, width: 343, height: 26 }),
+        });
+        return (
+          <View>
+            <View ref={brokenRef} />
+            <View ref={weaponRef} />
+            <View ref={parryRef} />
+          </View>
+        );
+      };
+
+      const view = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <BrokenAndValidHarness onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+
+      // 1. Unmeasurable target tries once, fails cleanly without poisoning seenIds, then circuit-breaks!
+      act(() => {
+        expect(api.triggerTour('combat_inactivity_bar')).toBe(true);
+      });
+      await waitFor(
+        () => {
+          expect(api.isActive).toBe(false);
+        },
+        { timeout: 2500 }
+      );
+      expect(SpotlightStorage.hasSeen('combat_inactivity_bar')).toBe(false);
+      act(() => {
+        expect(api.triggerTour('combat_inactivity_bar')).toBe(false);
+      });
+
+      // Manual ? replay (force: true) still works even after an auto failure
+      act(() => {
+        expect(api.triggerTour('combat_inactivity_bar', { force: true })).toBe(true);
+      });
+      await waitFor(() => {
+        expect(api.isActive).toBe(true);
+      });
+      act(() => {
+        api.dismissTransient('combat_inactivity_bar');
+      });
+
+      // 2. Same-tick double triggerTour cannot launch twice
+      act(() => {
+        expect(api.triggerTour('combat_weapon_belt')).toBe(true);
+        expect(api.triggerTour('combat_weapon_belt')).toBe(false);
+      });
+      await waitFor(() => {
+        expect(api.session?.tour.id).toBe('combat_weapon_belt');
+        expect(api.session?.measuring).toBe(false);
+      });
+
+      // 3. Preempting a visible lower-priority tour (85) with a higher-priority tour (98) keeps the first seen
+      act(() => {
+        expect(api.triggerTour('combat_counter_bar')).toBe(true);
+      });
+      await waitFor(() => {
+        expect(api.session?.tour.id).toBe('combat_counter_bar');
+        expect(api.session?.measuring).toBe(false);
+      });
+      expect(SpotlightStorage.hasSeen('combat_weapon_belt')).toBe(true);
+      expect(SpotlightStorage.hasSeen('combat_counter_bar')).toBe(true);
+
+      // Transient dismissal of combat_counter_bar still keeps it seen forever
+      act(() => {
+        api.dismissTransient();
+      });
+      expect(api.isActive).toBe(false);
+      act(() => {
+        expect(api.triggerTour('combat_weapon_belt')).toBe(false);
+        expect(api.triggerTour('combat_counter_bar')).toBe(false);
+      });
+
+      // 4. Silent storage write drop (set succeeds without throwing, getString returns undefined) preserves seenIds in memory
+      const origSet = storage.set;
+      const origGet = storage.getString;
+      try {
+        storage.set = jest.fn();
+        storage.getString = jest.fn(() => undefined);
+        SpotlightStorage.markSeen('adv_bounty_board');
+        expect(SpotlightStorage.hasSeen('adv_bounty_board')).toBe(true);
+      } finally {
+        storage.set = origSet;
+        storage.getString = origGet;
+        SpotlightStorage.resetAll();
+      }
+
+      view.unmount();
     });
   });
 });
