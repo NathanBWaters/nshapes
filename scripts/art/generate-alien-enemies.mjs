@@ -415,6 +415,43 @@ async function generateAlienAllPoses({
   const idleWebpPath = path.join(alienOutDir, 'idle.webp');
   const idleMetricsPath = path.join(alienRawDir, 'idle.metrics.json');
 
+  // Fast-path: if `--skip-existing` is active and all 6 final WebPs already exist on disk,
+  // skip the entire alien immediately even if `/tmp` raw cache was cleared.
+  if (skipExisting && !reprocessOnly) {
+    const allWebpsExist = POSE_KEYS.every((k) => {
+      const fp = path.join(alienOutDir, `${k}.webp`);
+      return fs.existsSync(fp) && fs.statSync(fp).size > 500;
+    });
+    if (allWebpsExist) {
+      const cachedPoses = {};
+      let totalBytes = 0;
+      for (const k of POSE_KEYS) {
+        const fp = path.join(alienOutDir, `${k}.webp`);
+        const sz = fs.statSync(fp).size;
+        totalBytes += sz;
+        const mp = path.join(alienRawDir, `${k}.metrics.json`);
+        const cutout = fs.existsSync(mp) ? JSON.parse(fs.readFileSync(mp, 'utf8')) : null;
+        cachedPoses[k] = {
+          poseKey: k,
+          skipped: true,
+          webpPath: fp,
+          webpBytes: sz,
+          elapsedMs: 0,
+          cutout,
+        };
+      }
+      console.log(`  ✓ [${slug}] all 6 WebPs cached (${(totalBytes / 1024).toFixed(1)} KB) — skipped`);
+      return {
+        slug,
+        alienName: alien.alienName ?? slug,
+        totalWallMs: Date.now() - tAlienStart,
+        totalApiMs: 0,
+        totalBytes,
+        poses: cachedPoses,
+      };
+    }
+  }
+
   // Stage 1: Generate anchor `idle` pose using curated style refs
   const styleRefs = selectStyleRefsForAlien(alien, allStyleRefs);
   console.log(`→ [${slug}] Stage 1: ${reprocessOnly ? 'reprocessing' : 'generating'} idle (refs=${styleRefs.length}, chroma=${effectiveChroma})...`);
