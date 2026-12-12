@@ -257,7 +257,8 @@ const collectAllText = (node: unknown, out: string[] = []): string[] => {
 const PLACEHOLDER_RE = /\bNaN\b|\bInfinity\b|\bundefined\b|\[object\s|\{\{|%%/i;
 const RAW_SOURCE_ID_RE =
   /\b(?:weapon|evo|node|passive|scaling_passive|upgrade|summit|bonus|synergy|fx):[a-z0-9_:-]+/;
-const BANNED_JARGON_RE = /\bScaling Stance\b|\bWeapon Power\b|\bPower scaling\b/i;
+const BANNED_JARGON_RE =
+  /\bScaling Stance\b|\bWeapon Power\b|\bPower scaling\b|\bdimensions?\b|\bdimensional\b|\/dim\b/i;
 
 const checkCleanText = (text: string, context: string, violations: string[]): void => {
   if (!text || text.trim().length === 0) {

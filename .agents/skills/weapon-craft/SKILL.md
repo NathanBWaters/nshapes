@@ -90,6 +90,7 @@ If she pauses, squints, or asks *"wait, what does `compound ×1.40` / `diff-shap
 | `(Ascend: grow +2 & ×1.25)` stuffed into taglines | **Do NOT tack `(Ascend: ...)` onto taglines.** Either let repeat triggers naturally stack the main effect (*"each time..."*) or render repeat-bonus info in one clean UI row outside the tagline. |
 | `Overheal` / `Overhealing` | `Healing at full hearts` |
 | `points` *(in combat)* / `Trio` / `Charged Card` | `damage` · `Set` · `Card Power` *(temporary on card)* vs. `Board-Slot Power` *(permanent on slot)* |
+| `dimension` / `dimensions` / `1D–5D` / `÷4/dim` *(when referring to card traits)* | **BANNED WORD — always write `trait` / `traits` / `1–5 traits` / `÷4 per trait`.** |
 | `Unanchored Sets ×0.8` / `Calm Sets ×0.8` / `Plain 3rd tap ×0.8` | `Sets without a Cairn deal 20% less damage` · `Sets outside a Storm deal less damage` · `Ordinary 3rd cards deal less damage` |
 | `evo tick at Apex` / `ally evo ignites/Ascends` | `charges your evolutions` · `when another weapon evolves` |
 | `14%`, `18%`, `33%`, `49%` *(jagged percentages)* | **Clean `5%` intervals ONLY** (`5%, 10%, 15%, 20%, 25%, 30%, 35%, 50%, 75%, 100%`) |
@@ -313,7 +314,7 @@ Run every single weapon, evolution, growth track, scaling passive, and fighter p
 
 - [ ] **1. 70-Year-Old Mom First-Read Pass:** Read it aloud once. Zero squinting, zero rereading, zero questions about any word or symbol. Understood in **≤ 2 seconds**.
 - [ ] **2. One or Two Bold Things Only:** Strictly **1 core thing** or **2 tightly linked halves** (`Setup → Payoff` or `Pro ↔ Con`). Zero 4-clause kitchen sinks; zero universal stat-stick padding.
-- [ ] **3. Zero Banned Jargon / Math Soup:** Zero `compound`, `compounding`, `perm`, `mult`, `dmg`, `evo`, `diff-shape`, `diffCount`, `Same-#`, `O/B/P`, `/Max♥`, `/Overheal`, `/card over 12`, `/10¢`, `(Ascend: ...)`, `Overheal`, `points` (in combat), `Trio`, or `Charged Card`.
+- [ ] **3. Zero Banned Jargon / Math Soup:** Zero `compound`, `compounding`, `perm`, `mult`, `dmg`, `evo`, `diff-shape`, `diffCount`, `Same-#`, `O/B/P`, `/Max♥`, `/Overheal`, `/card over 12`, `/10¢`, `(Ascend: ...)`, `Overheal`, `points` (in combat), `Trio`, `Charged Card`, or `dimension`/`dimensions`/`dim` (always use `trait`/`traits`).
 - [ ] **4. Effort Matches Exponential Payoff:** Easy auto-pilot items stay simple & modest; high-thought / planning / risky items get **ONE bold, unmistakable exponential scaling lever** (never 4 tiny `+0.10×` sprinkles).
 - [ ] **5. Real Tradeoffs & Build Inspiration:** After reading it, can you immediately imagine at least one fun combo with another weapon or fighter? Are drawbacks meaningful and convertible into builds?
 - [ ] **6. Sakurai Sharpness & Honesty:** Fits in one sharp sentence (`tagline <= 155` chars, target `55–115`; `shortVerb <= 58` chars), percentages are clean `5%` intervals, and copy matches actual engine math 100%.

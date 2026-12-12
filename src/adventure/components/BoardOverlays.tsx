@@ -269,7 +269,7 @@ export const SurgeBar: React.FC<{
   const surgeTrait = surge.surgeTrait ?? nextTrait ?? 'shading';
   const traitName = TRAIT_DISPLAY_NAME[surgeTrait];
   const fullLabel = surge.active
-    ? `TRAIT SURGE · +${traitName.toUpperCase()} (+1D · ×${DIMENSION_MULTIPLIER_BASE}) · ${secs}s`
+    ? `TRAIT SURGE · +${traitName.toUpperCase()} (+1 TRAIT · ×${DIMENSION_MULTIPLIER_BASE}) · ${secs}s`
     : imminent
       ? `SURGE +${traitName.toUpperCase()} IN ${secs}s · GET READY`
       : `Trait Surge (+${traitName}) in ${secs}s`;

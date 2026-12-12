@@ -227,8 +227,8 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
     fighter: 'powerup',
     label: e => {
       const dim = n(e);
-      const trait = e.text ? e.text.toUpperCase() : 'FEATURE';
-      return dim > 0 ? `${dim}D UNLOCKED! +${trait}` : `DIMENSION UP! +${trait}`;
+      const trait = e.text ? e.text.toUpperCase() : 'TRAIT';
+      return dim > 0 ? `${dim} ${dim === 1 ? 'TRAIT' : 'TRAITS'}! +${trait}` : `NEW TRAIT! +${trait}`;
     },
   },
 

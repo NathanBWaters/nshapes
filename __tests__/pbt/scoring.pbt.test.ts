@@ -1056,6 +1056,7 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
         let shareSum = 0;
         for (let i = 0; i < story.sources.length; i++) {
           const s = story.sources[i];
+          expect(s.id).not.toBe('bonus:dimension');
           assertNonEmptyCleanText(s.id, `sources[${i}].id`);
           assertNonEmptyCleanText(s.name, `sources[${i}].name`);
           assertFiniteNumber(s.totalDamage, `sources[${i}].totalDamage`);

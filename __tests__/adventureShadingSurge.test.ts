@@ -88,12 +88,13 @@ describe('Shading Surge', () => {
     expect(hp - s.foeHp).toBe(expected);
     const entry = s.log[s.log.length - 1];
     expect(entry.set?.multItems).toContainEqual(
-      expect.objectContaining({ label: '4D Surge', amount: 64, sourceRef: 'bonus:dimension' })
+      expect.objectContaining({ label: '4 Traits Surge', amount: 64, sourceRef: 'bonus:dimension' })
     );
     expect(entry.set?.multiplier).toBe(64 * SURGE_RULES.multiplier);
 
     const story = buildDamageStory(s);
     expect(Math.round(story.totalDamage)).toBe(expected);
+    expect(story.sources.some(src => src.id === 'bonus:dimension')).toBe(false);
     const sum = story.sources.reduce((acc, src) => acc + src.totalDamage, 0);
     expect(Math.abs(sum - story.totalDamage)).toBeLessThanOrEqual(story.sources.length);
   });

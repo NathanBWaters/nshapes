@@ -88,16 +88,23 @@ export const dimensionMultiplierFor = (dim: number): number =>
 export const dimensionMultiplier = (s: Pick<RunState, 'attributes' | 'simplified'>): number =>
   dimensionMultiplierFor(effectiveDimensions(s));
 
-/** Short player-facing label for the active dimension multiplier (e.g. "3D Board", "4D Surge", "5D Storm"). */
+/** Human-readable count label for active board traits (e.g. "1 Trait", "3 Traits"). */
+export const traitCountLabel = (count: number): string => {
+  const n = Math.max(1, Math.floor(count));
+  return n === 1 ? '1 Trait' : `${n} Traits`;
+};
+
+/** Short player-facing label for the active trait-count multiplier (e.g. "3 Traits", "4 Traits Surge", "5 Traits Storm"). */
 export const dimensionLabel = (
   s: Pick<RunState, 'attributes' | 'simplified'> & Partial<Pick<RunState, 'surge' | 'passive'>>
 ): string => {
   const dim = effectiveDimensions(s);
-  if (s.surge?.active) return `${dim}D Surge`;
+  const base = traitCountLabel(dim);
+  if (s.surge?.active) return `${base} Surge`;
   if ((s.passive?.stormTier ?? 0) > 0 && (s.passive?.stormAddedAttrs?.length ?? 0) > 0) {
-    return `${dim}D Storm`;
+    return `${base} Storm`;
   }
-  return `${dim}D Board`;
+  return base;
 };
 
 /** Resolve the locked visual value for an inactive attribute. */

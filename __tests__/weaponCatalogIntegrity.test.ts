@@ -274,7 +274,7 @@ describe('[GP-09] Obscure weapon growth micro-watches eliminated', () => {
 
 describe('[weapon-craft] Mom-readable weapon, growth & Evolution Lab copy guardrails', () => {
   const BANNED_JARGON =
-    /\bcompound(?:s|ing)?\b|\bperm\b|\bmult\b|\bdmg\b|\bevos?\b|diff-shape|\boverheal(?:s|ing)?\b|\btrio\b|charged card|\bHP\b|timed evolutions?|Ascend(?:s|ing|ed)?/i;
+    /\bcompound(?:s|ing)?\b|\bperm\b|\bmult\b|\bdmg\b|\bevos?\b|diff-shape|\boverheal(?:s|ing)?\b|\btrio\b|charged card|\bHP\b|timed evolutions?|Ascend(?:s|ing|ed)?|\bdimensions?\b|\bdimensional\b|\/dim\b/i;
 
   it('keeps all 60 base weapons, 32 growth tracks, 60 guide tips, and Evolution Lab free of banned jargon and stale timed-evo copy', () => {
     const violations: string[] = [];

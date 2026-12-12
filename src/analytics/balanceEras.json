@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "currentEraId": "E58",
-  "currentAppVersion": "0.1.362",
+  "currentAppVersion": "0.1.363",
   "eras": [
     {
       "id": "E0",
@@ -1191,14 +1191,14 @@
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "fad334dbb01a66cd",
-      "src/adventure/engine/run.ts": "cf5904408b26482c",
+      "src/adventure/engine/run.ts": "54f0fd8a1079887e",
       "src/adventure/engine/fight.ts": "f1605217e5d221e4",
       "src/adventure/engine/gear.ts": "50c646ebb774a1e3",
       "src/adventure/engine/evolutions.ts": "daed30d6178a886d",
       "src/adventure/engine/growth.ts": "90074cad01b02533",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
       "src/adventure/engine/parry.ts": "47b4f7a5dbd3cf99",
-      "src/adventure/engine/passives.ts": "d8f643f4ec60ee31",
+      "src/adventure/engine/passives.ts": "eb9e34c8b84d4076",
       "src/adventure/engine/sets.ts": "2defaa712c409d5e",
       "src/adventure/engine/sources.ts": "0685213a2cf29c73",
       "src/adventure/engine/dealer.ts": "ce6d78cd7fa1f6bd",

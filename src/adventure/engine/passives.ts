@@ -1436,7 +1436,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       const t1Flat = Math.max(0, tuning(d, 'storm.tier1Flat')) + (supercell ? 4 : 0);
       const t1Mult = Math.max(1, tuning(d, 'storm.tier1Mult')) + (supercell ? 0.15 : 0);
       if (t1Flat > 0) {
-        addFlat(supercell ? 'Supercell I' : 'Voltaic Storm I', t1Flat, '+1D storm bonus');
+        addFlat(supercell ? 'Supercell I' : 'Voltaic Storm I', t1Flat, '+1 trait storm bonus');
       }
       if (t1Mult > 1.005) {
         addMult(supercell ? 'Supercell I' : 'Voltaic Storm I', t1Mult, 'Storm Tier 1');
@@ -1446,7 +1446,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       const t2Flat = Math.max(0, tuning(d, 'storm.tier2Flat')) + (supercell ? 4 : 0);
       const t2Mult = Math.max(1, tuning(d, 'storm.tier2Mult')) + (supercell ? 0.15 : 0);
       if (t2Flat > 0) {
-        addFlat(supercell ? 'Supercell II' : 'Voltaic Storm II', t2Flat, '+2D storm bonus');
+        addFlat(supercell ? 'Supercell II' : 'Voltaic Storm II', t2Flat, '+2 traits storm bonus');
       }
       if (t2Mult > 1.005) {
         addMult(supercell ? 'Supercell II' : 'Voltaic Storm II', t2Mult, 'Storm Tier 2');

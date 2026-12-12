@@ -632,7 +632,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     expect(primed.mult).toBe(64);
     expect(primed.total).toBe(Math.round(expectedBase * 64));
     expect(primed.items.filter(it => it.sourceRef === 'bonus:dimension' && it.kind === 'mult')).toHaveLength(1);
-    expect(primed.items.find(it => it.sourceRef === 'bonus:dimension')?.label).toBe('4D Surge');
+    expect(primed.items.find(it => it.sourceRef === 'bonus:dimension')?.label).toBe('4 Traits Surge');
   });
 
   it('surfaces active enemy weapon counters cleanly on affected GearBelt charms only', () => {

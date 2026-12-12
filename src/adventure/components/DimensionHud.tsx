@@ -46,6 +46,7 @@ import {
   effectiveDimensions,
   pickSurgeTrait,
   TRAIT_DISPLAY_NAME,
+  traitCountLabel,
 } from '../engine/dimensions';
 import type { RunState } from '../types';
 import { INK, TONE } from './ui';
@@ -158,12 +159,13 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
 
   // Compute next escalation progress & label
   let escalationKind: 'gate' | 'ladder' | 'surge' | 'max' = 'max';
-  let escalationText = `MAX ${effDim}D · ${multText}`;
+  let escalationText = `MAX ${traitCountLabel(effDim).toUpperCase()} · ${multText}`;
   let escalationPct = 1;
   let gateFallbackText: string | null = null;
 
   if (nextStep && dimState) {
     const targetDim = Math.min(5, dimState.unlockedTraits.length + 1);
+    const targetLabel = traitCountLabel(targetDim);
     const nextTraitLabel = TRAIT_DISPLAY_NAME[nextStep.addTrait];
 
     if (nextStep.gate) {
@@ -178,7 +180,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
         const remMoves = Math.max(1, nextStep.gate.fallbackMoves - dimState.waveMatches);
         gateFallbackText = `or ${formatMoves(remMoves)}`;
       }
-      escalationText = `${nextStep.gate.label} (${curProg}/${nextStep.gate.target}) → ${targetDim}D`;
+      escalationText = `${nextStep.gate.label} (${curProg}/${nextStep.gate.target}) → ${targetLabel}`;
     } else if (nextStep.atSec !== undefined) {
       escalationKind = 'ladder';
       const prevStep = dimState.nextStepIndex > 0 ? dimState.profile.steps[dimState.nextStepIndex - 1] : null;
@@ -187,7 +189,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
       const remSec = Math.max(1, Math.ceil(nextStep.atSec - elapsedSec));
       const span = Math.max(1, nextStep.atSec - startSec);
       escalationPct = Math.max(0, Math.min(1, (elapsedSec - startSec) / span));
-      escalationText = `${targetDim}D +${nextTraitLabel} in ${remSec}s`;
+      escalationText = `+${nextTraitLabel} (${targetLabel}) in ${remSec}s`;
     } else if (nextStep.atMoves !== undefined) {
       escalationKind = 'ladder';
       const prevStep = dimState.nextStepIndex > 0 ? dimState.profile.steps[dimState.nextStepIndex - 1] : null;
@@ -195,7 +197,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
       const remMoves = Math.max(1, nextStep.atMoves - dimState.waveMatches);
       const span = Math.max(1, nextStep.atMoves - startMoves);
       escalationPct = Math.max(0, Math.min(1, (dimState.waveMatches - startMoves) / span));
-      escalationText = `${targetDim}D +${nextTraitLabel} in ${formatMoves(remMoves)}`;
+      escalationText = `+${nextTraitLabel} (${targetLabel}) in ${formatMoves(remMoves)}`;
     }
   } else if (run.surge) {
     escalationKind = 'surge';
@@ -215,11 +217,11 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
   const stormMult = Math.pow(DIMENSION_MULTIPLIER_BASE, stormCount);
 
   const a11yParts = [
-    `${effDim}D board, ${multText} damage`,
-    `Active features: ${activeTraits.map(t => TRAIT_DISPLAY_NAME[t]).join(', ')}`,
+    `${traitCountLabel(effDim)} board, ${multText} damage`,
+    `Active traits: ${activeTraits.map(t => TRAIT_DISPLAY_NAME[t]).join(', ')}`,
   ];
-  if (simplifiedCount > 0) a11yParts.push(`Clarity Lens minus ${simplifiedCount}D, divided by ${clarityDivisor}`);
-  if (stormCount > 0) a11yParts.push(`Voltaic Storm plus ${stormCount}D, times ${stormMult}`);
+  if (simplifiedCount > 0) a11yParts.push(`Clarity Lens minus ${traitCountLabel(simplifiedCount).toLowerCase()}, divided by ${clarityDivisor}`);
+  if (stormCount > 0) a11yParts.push(`Voltaic Storm plus ${traitCountLabel(stormCount).toLowerCase()}, times ${stormMult}`);
   if (surgeActive && surgeTraitName) a11yParts.push(`Trait Surge plus ${surgeTraitName}, times ${DIMENSION_MULTIPLIER_BASE}`);
   a11yParts.push(gateFallbackText ? `${escalationText} ${gateFallbackText}` : escalationText);
 
@@ -251,7 +253,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
             ]}
             numberOfLines={1}
           >
-            {`${effDim}D · ${multText}`}
+            {`${traitCountLabel(effDim)} · ${multText}`}
           </Text>
         </Animated.View>
 
@@ -350,7 +352,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
             <View testID="dimension-mod-clarity" style={[st.modBadge, st.modClarity]}>
               <Icon name="lorc/spectacle-lenses" size={11} color="#475569" noShadow />
               <Text style={[st.modText, st.modClarityText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
-                {`CLARITY −${simplifiedCount}D · ÷${clarityDivisor}`}
+                {`CLARITY −${traitCountLabel(simplifiedCount).toUpperCase()} · ÷${clarityDivisor}`}
               </Text>
             </View>
           )}
@@ -358,7 +360,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
             <View testID="dimension-mod-storm" style={[st.modBadge, st.modStorm]}>
               <Icon name="lorc/power-lightning" size={11} color="#5B21B6" noShadow />
               <Text style={[st.modText, st.modStormText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
-                {`STORM +${stormCount}D · ${formatMultiplier(stormMult)}`}
+                {`STORM +${traitCountLabel(stormCount).toUpperCase()} · ${formatMultiplier(stormMult)}`}
               </Text>
             </View>
           )}

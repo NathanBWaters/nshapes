@@ -299,7 +299,8 @@ const collectAllText = (node: unknown, out: string[] = []): string[] => {
 const RAW_SOURCE_ID_RE =
   /\b(?:weapon|evo|node|passive|scaling_passive|upgrade|summit|bonus|synergy|fx):[a-z0-9_:-]+/;
 const CORRUPT_VALUE_RE = /\bNaN\b|\bInfinity\b|\bundefined\b|\[object\s/i;
-const BANNED_JARGON_RE = /\bScaling Stance\b|\bWeapon Power\b|\bPower scaling\b/i;
+const BANNED_JARGON_RE =
+  /\bScaling Stance\b|\bWeapon Power\b|\bPower scaling\b|\bdimensions?\b|\bdimensional\b|\/dim\b/i;
 const GENERIC_FALLBACK_WHAT =
   'Bonus damage contributed during combat alongside your matches and gear.';
 
