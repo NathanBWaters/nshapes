@@ -11,7 +11,9 @@ import { DudCardEffect, composeEffects } from '../../enemyEffects';
 export function createJunkRat(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Junk Rat',
+      name: 'Junk-Worm',
+      alienSlug: 'junk-worm',
+      legacyName: 'Junk Rat',
       icon: 'delapouite/rabbit', // TODO: Register delapouite/rat icon
       tier: 1,
       description: '4% chance per card draw becomes unmatchable',

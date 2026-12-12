@@ -953,7 +953,7 @@ describe('Punishing Ermine', () => {
       enemy1.onInvalidMatch([], createTestBoard(12));
 
       // enemy2 should be independent
-      expect(enemy2.name).toBe('Punishing Ermine');
+      expect(enemy2.name).toBe('Magistrate Frost-Mind');
       expect(enemy2.tier).toBe(1);
     });
 

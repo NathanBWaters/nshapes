@@ -11,7 +11,9 @@ import { DamageMultiplierEffect, PointsMultiplierEffect, composeEffects } from '
 export function createStingingScorpion(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Stinging Scorpion',
+      name: 'Sting-Lotus',
+      alienSlug: 'sting-lotus',
+      legacyName: 'Stinging Scorpion',
       icon: 'lorc/scorpion',
       tier: 1,
       description: '2× damage dealt & taken',

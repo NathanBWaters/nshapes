@@ -11,7 +11,9 @@ import { WeaponCounterEffect, composeEffects } from '../../enemyEffects';
 export function createFoggyFrog(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Foggy Frog',
+      name: 'Mist-Bloop',
+      alienSlug: 'mist-bloop',
+      legacyName: 'Foggy Frog',
       icon: 'lorc/frog',
       tier: 1,
       description: 'Hint effects divided by 3',

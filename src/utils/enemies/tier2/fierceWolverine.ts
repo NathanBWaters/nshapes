@@ -16,7 +16,9 @@ import {
 export function createFierceWolverine(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Fierce Wolverine',
+      name: 'Spite-Claw',
+      alienSlug: 'spite-claw',
+      legacyName: 'Fierce Wolverine',
       icon: 'lorc/wolverine-claws',
       tier: 2,
       description: '+2 cards removed on invalid match, 2× damage dealt & taken',

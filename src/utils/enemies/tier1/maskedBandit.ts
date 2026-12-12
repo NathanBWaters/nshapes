@@ -11,7 +11,9 @@ import { HintDisableEffect, composeEffects } from '../../enemyEffects';
 export function createMaskedBandit(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Masked Bandit',
+      name: 'Inspector Shush-Lens',
+      alienSlug: 'inspector-shush-lens',
+      legacyName: 'Masked Bandit',
       icon: 'delapouite/raccoon-head',
       tier: 1,
       description: 'Disables auto-hints entirely',

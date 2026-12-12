@@ -4,7 +4,7 @@
 import React, { useRef, useState } from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { getLevel } from '@/adventure/data/levels';
+import { getFinaleBossLevel, getLevel } from '@/adventure/data/levels';
 import {
   applyLevelResult,
   createNewSave,
@@ -419,7 +419,7 @@ describe('Adventure Co-Op Shared Progression Guardrails', () => {
 
 describe('Adventure Co-Op Strict Linear N× HP Scaling (2P..8P)', () => {
   it('scales single-wave and multi-wave (5-5 Hydra) foe HP strictly linearly from 2P to 8P without mutating LevelDef', () => {
-    const hydra = getLevel('5-5');
+    const hydra = getFinaleBossLevel('nebula-tri-hydra');
     const origHps = hydra.foes.map(f => f.hp);
     expect(origHps.length).toBe(3);
 
@@ -440,7 +440,7 @@ describe('Adventure Co-Op Strict Linear N× HP Scaling (2P..8P)', () => {
     expect(w1Payload.bossMaxHp).toBe(level12.foes[0].hp * 4);
     expect(w1Payload.waveMaxHps).toEqual(level12.foes.map(f => f.hp * 4));
 
-    const hydra = getLevel('5-5');
+    const hydra = getFinaleBossLevel('nebula-tri-hydra');
     const hydraPayload = buildAdventureStartFightPayload(hydra, 'ADV8', 6);
     expect(hydraPayload.totalWaves).toBe(3);
     expect(hydraPayload.timerSec).toBeGreaterThan(0);
@@ -482,7 +482,7 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
     const onHostSelectedLevel = jest.fn();
     const onFightStarted = jest.fn();
     const onReturnedToMap = jest.fn();
-    const hydra = getLevel('5-5');
+    const hydra = getFinaleBossLevel('nebula-tri-hydra');
 
     const { rerender } = render(
       <Harness
@@ -822,7 +822,7 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
 
 describe('useCoopFightSync Multi-Wave & Move-Limit Extensions', () => {
   it('emits onMovesExhausted once when movesLeft reaches 0 and advances multi-wave Hydra atomically', () => {
-    const hydra = scaleAdventureLevelForCoop(getLevel('5-5'), 2);
+    const hydra = scaleAdventureLevelForCoop(getFinaleBossLevel('nebula-tri-hydra'), 2);
     const save = createNewSave();
     const initialRun = createRun(hydra, save, { seed: 777, overrides: { isCoop: true } });
     const dispatched: RunAction[] = [];

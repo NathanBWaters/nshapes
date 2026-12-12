@@ -11,7 +11,9 @@ import { WeaponCounterEffect, composeEffects } from '../../enemyEffects';
 export function createSpinyHedgehog(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Spiny Hedgehog',
+      name: 'Puff-Burr',
+      alienSlug: 'puff-burr',
+      legacyName: 'Spiny Hedgehog',
       icon: 'caro-asercion/hedgehog',
       tier: 1,
       description: 'Explosion effects divided by 3',

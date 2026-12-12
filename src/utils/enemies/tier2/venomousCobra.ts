@@ -11,7 +11,9 @@ import { AttributeChangeEffect, BombEffect, composeEffects } from '../../enemyEf
 export function createVenomousCobra(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Venomous Cobra',
+      name: 'Fang-Circuit',
+      alienSlug: 'fang-circuit',
+      legacyName: 'Venomous Cobra',
       icon: 'skoll/cobra',
       tier: 2,
       description: 'Attributes change every 15s, random cards get bomb timers',

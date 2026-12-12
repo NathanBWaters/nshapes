@@ -11,7 +11,9 @@ import { WeaponCounterEffect, composeEffects } from '../../enemyEffects';
 export function createShadowBat(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Shadow Bat',
+      name: 'Radar-Flutter',
+      alienSlug: 'radar-flutter',
+      legacyName: 'Shadow Bat',
       icon: 'lorc/evil-bat',
       tier: 1,
       description: 'Laser effects divided by 3',

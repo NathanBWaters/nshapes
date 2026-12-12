@@ -17,7 +17,9 @@ import { HeavySlamInactivityEffect } from '../heavySlamEffect';
 export function createRagingBear(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Raging Bear',
+      name: 'Slam-Cortex',
+      alienSlug: 'slam-cortex',
+      legacyName: 'Raging Bear',
       icon: 'sparker/bear-face',
       tier: 3,
       description: '30s inactivity → Heavy Slam (−2 ♥), 2× damage dealt & taken, heals 1 HP every 5s',

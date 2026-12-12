@@ -11,7 +11,9 @@ import { WeaponCounterEffect, composeEffects } from '../../enemyEffects';
 export function createWetCrab(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Wet Crab',
+      name: 'Hydro-Pinch',
+      alienSlug: 'hydro-pinch',
+      legacyName: 'Wet Crab',
       icon: 'lorc/crab',
       tier: 1,
       description: 'Fire effects divided by 3',

@@ -21,6 +21,7 @@ import { band, sfx } from '@/audio';
 import { BTN_PRESS, EASE, MS, STAYS, exitMs } from '@/utils/motion';
 import { Circle, Path, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
+import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar, WeaponArtwork } from '@/components/weapons';
 import {
@@ -40,7 +41,9 @@ import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
-import type { AdventureSave, LevelDef, MechanicDef, PassiveId, SynergyAttrId } from '../types';
+import type { AdventureSave, FinaleBossSlug, LevelDef, MechanicDef, PassiveId, SynergyAttrId } from '../types';
+import { FINALE_BOSS_PROFILES } from '@/utils/alienRoster';
+import { ADVENTURE_FINALE_BOSS_SLUGS, DEFAULT_FINALE_BOSS_SLUG, resolveAdventureFinaleLevel } from '../data/levels';
 import { prefetchAlienEnemyAssets } from '@/components/enemies/alienEnemyRegistry';
 import { prefetchBiomeBackdrop } from './StageBackdrop';
 import { getBiome } from '../data/biomes';
@@ -1082,7 +1085,7 @@ const LevelPreview: React.FC<Props> = props => {
 const SheetContent: React.FC<
   Props & { level: LevelDef; foeCue: number; closing: boolean; isShortLandscape: boolean; winH: number }
 > = ({
-  level,
+  level: rawLevel,
   save,
   onClose,
   onPlay,
@@ -1110,6 +1113,13 @@ const SheetContent: React.FC<
   const colorblind = useColorblind();
   const reduced = useReducedMotion();
   const spotlight = useSpotlightOptional();
+  const [finaleBossSlug, setFinaleBossSlug] = useState<FinaleBossSlug>(
+    () => rawLevel.finaleBossSlug ?? DEFAULT_FINALE_BOSS_SLUG
+  );
+  const level = useMemo(
+    () => (rawLevel.id === '5-5' ? resolveAdventureFinaleLevel(rawLevel, finaleBossSlug) : rawLevel),
+    [rawLevel, finaleBossSlug]
+  );
   const [activeTab, setActiveTab] = useState<PreviewTab>(initialTab);
   /** Single focused weapon explained below the shelf (never stacks 6 open explainers) */
   const [focusCharm, setFocusCharm] = useState<string | null>(null);
@@ -1123,13 +1133,14 @@ const SheetContent: React.FC<
   const previewScrollRef = useRef<ScrollView | null>(null);
 
   useEffect(() => {
+    setFinaleBossSlug(rawLevel.finaleBossSlug ?? DEFAULT_FINALE_BOSS_SLUG);
     setActiveTab(initialTab);
     setSelectedSlot(null);
     setLockedSlotTip(null);
     setSelectedSynergies([]);
     setSynergyMatchMode('all');
     lastCharmTapRef.current = null;
-  }, [level.id, initialTab]);
+  }, [rawLevel.id, rawLevel.finaleBossSlug, initialTab]);
 
   useEffect(() => {
     setLocalTailwind(Boolean(save.tailwindActive));
@@ -1831,6 +1842,67 @@ const SheetContent: React.FC<
         {effectiveTab === 'briefing' && (
           <>
             {coopBar && <AdventureCoopPreviewBar {...coopBar} />}
+            {level.id === '5-5' && (
+              <PaperSurface
+                testID="finale-boss-selector"
+                tone="cream"
+                stitched
+                elevation="sm"
+                radius={14}
+                style={st.finaleSelectorCard}
+                contentStyle={st.finaleSelectorContent}
+              >
+                <View style={st.finaleSelectorHeader}>
+                  <Text style={st.finaleSelectorEyebrow}>MOTHERSHIP THRONE-DECK · CHOOSE OVERLORD</Text>
+                  <Text style={st.finaleSelectorCount}>
+                    {(save.defeatedFinaleBosses ?? []).length}/3 CLEARED
+                  </Text>
+                </View>
+                <View style={st.finaleBossRow}>
+                  {ADVENTURE_FINALE_BOSS_SLUGS.map(slug => {
+                    const prof = FINALE_BOSS_PROFILES[slug];
+                    const selected = finaleBossSlug === slug;
+                    const cleared = (save.defeatedFinaleBosses ?? []).includes(slug);
+                    return (
+                      <TouchableOpacity
+                        key={slug}
+                        testID={`finale-boss-option-${slug}`}
+                        activeOpacity={0.86}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={`Select Finale Overlord ${prof.alienName}: ${prof.archetype}`}
+                        onPress={() => {
+                          sfx('click');
+                          setFinaleBossSlug(slug);
+                        }}
+                        style={[
+                          st.finaleBossChip,
+                          selected && [st.finaleBossChipSelected, { borderColor: prof.accentColor }],
+                        ]}
+                      >
+                        <EnemyAvatar
+                          enemy={{ name: prof.alienName, icon: prof.icon, tier: 4, alienSlug: prof.slug }}
+                          size={38}
+                          mood="enraged"
+                          variant="closeup"
+                          animate={false}
+                          lightweight
+                        />
+                        <Text style={[st.finaleBossName, selected && st.finaleBossNameSelected]} numberOfLines={2}>
+                          {prof.alienName}
+                        </Text>
+                        <Text style={st.finaleBossArchetype} numberOfLines={1}>
+                          {cleared ? '★ CLEARED' : prof.archetype}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <Text style={st.finaleBossPrepHint}>
+                  {FINALE_BOSS_PROFILES[finaleBossSlug].prepHint}
+                </Text>
+              </PaperSurface>
+            )}
             {isShortLandscape && foeTaunt && (
               <View style={[BATTLE_BRIEFING_STYLES.bubble, BATTLE_BRIEFING_STYLES.bubbleInline]}>
                 <Text style={[BATTLE_BRIEFING_STYLES.bubbleText, { fontSize: scaleText(12.5, textScale) }]}>“{foeTaunt}”</Text>
@@ -1852,7 +1924,7 @@ const SheetContent: React.FC<
                     <View style={st.geckoCalloutInner} testID="preview-gecko-callout">
                       <CraftIcon name="owl" size={44} sticker style={st.owlStickerWrap} />
                       <Text style={st.geckoCalloutText}>
-                        Watch out! Sunny Gecko flips 1 card face-down every 3 matches — make any match to flip it back!
+                        Watch out! Flip-Blink flips 1 card face-down every 3 matches — make any match to flip it back!
                       </Text>
                     </View>
                   </TornBanner>
@@ -1874,7 +1946,7 @@ const SheetContent: React.FC<
                   <TornBanner tone="sky" tape="stripe" testID="preview-gecko-callout" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
                     <CraftIcon name="owl" size={44} sticker style={st.owlStickerWrap} />
                     <Text style={st.geckoCalloutText}>
-                      Watch out! Sunny Gecko flips 1 card face-down every 3 matches — make any match to flip it back!
+                      Watch out! Flip-Blink flips 1 card face-down every 3 matches — make any match to flip it back!
                     </Text>
                   </TornBanner>
                 )}
@@ -3421,6 +3493,80 @@ const st = StyleSheet.create({
   },
   fightCtaLabelCompact: {
     fontSize: 14,
+  },
+  finaleSelectorCard: {
+    marginBottom: 8,
+  },
+  finaleSelectorContent: {
+    padding: 10,
+    gap: 8,
+  },
+  finaleSelectorHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  finaleSelectorEyebrow: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: PAPER.inkMuted,
+  },
+  finaleSelectorCount: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    color: PAPER.goldDark,
+    letterSpacing: 0.4,
+  },
+  finaleBossRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  finaleBossChip: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 3,
+    paddingVertical: 7,
+    paddingHorizontal: 5,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 3,
+    borderColor: '#D6C6AA',
+    backgroundColor: '#FAF3E4',
+  },
+  finaleBossChipSelected: {
+    backgroundColor: '#FFFDF7',
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+  },
+  finaleBossName: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: PAPER.ink,
+    textAlign: 'center',
+    lineHeight: 13,
+  },
+  finaleBossNameSelected: {
+    color: '#1E1B4B',
+  },
+  finaleBossArchetype: {
+    fontFamily: BODY_FONT,
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: PAPER.inkMuted,
+    textAlign: 'center',
+  },
+  finaleBossPrepHint: {
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    lineHeight: 15.5,
+    color: PAPER.ink,
   },
 });
 

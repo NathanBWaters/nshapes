@@ -11,7 +11,9 @@ import { CardRemovalEffect, composeEffects } from '../../enemyEffects';
 export function createBurrowingMole(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Burrowing Mole',
+      name: 'Tunnel-Bore',
+      alienSlug: 'tunnel-bore',
+      legacyName: 'Burrowing Mole',
       icon: 'caro-asercion/mole',
       tier: 1,
       description: 'Removes 1 random card every 20s',

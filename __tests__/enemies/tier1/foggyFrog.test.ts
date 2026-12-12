@@ -995,7 +995,7 @@ describe('Foggy Frog', () => {
       enemy1.onValidMatch([], []);
 
       // enemy2 should be independent
-      expect(enemy2.name).toBe('Foggy Frog');
+      expect(enemy2.name).toBe('Mist-Bloop');
       expect(enemy2.tier).toBe(1);
     });
 

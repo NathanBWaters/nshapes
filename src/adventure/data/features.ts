@@ -26,7 +26,7 @@ export const WEAPON_SLOT_MILESTONES: readonly WeaponSlotMilestoneDef[] = [
     badgeLabel: 'W1',
     headline: '4th Weapon Slot Unlocked!',
     tease: 'Carry 4 weapons into every fight — deeper synergies, more evolutions!',
-    tooltip: '4th Weapon Slot — Defeat Iron Shell (Level 1-10) to unlock!',
+    tooltip: '4th Weapon Slot — Defeat Commander Clank-Dome (Level 1-10) to unlock!',
   },
   {
     slotNumber: 5,
@@ -34,7 +34,7 @@ export const WEAPON_SLOT_MILESTONES: readonly WeaponSlotMilestoneDef[] = [
     badgeLabel: 'W2',
     headline: '5th Weapon Slot Unlocked!',
     tease: 'Carry 5 weapons into every fight — unleash full-belt Synergy engines!',
-    tooltip: '5th Weapon Slot — Defeat Trap Weaver (Level 2-10) to unlock!',
+    tooltip: '5th Weapon Slot — Defeat Dr. Web-Plunger (Level 2-10) to unlock!',
   },
 ];
 

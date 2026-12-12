@@ -11,7 +11,9 @@ import { WeaponCounterEffect, composeEffects } from '../../enemyEffects';
 export function createLazySloth(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Lazy Sloth',
+      name: 'Snooze-Jar',
+      alienSlug: 'snooze-jar',
+      legacyName: 'Lazy Sloth',
       icon: 'caro-asercion/sloth',
       tier: 1,
       description: 'Time gain divided by 3',

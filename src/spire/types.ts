@@ -13,6 +13,7 @@ import type {
   BiomeId,
   ChallengeDef,
   DimensionProfile,
+  FinaleBossSlug,
   FoeDef,
   LevelDef,
   LevelHazards,
@@ -129,6 +130,12 @@ export interface SpireEncounter {
   difficulty: 1 | 2 | 3 | 4 | 5;
   /** Primary parry spec shown up front on the encounter briefing */
   parry: ParrySpec;
+  /** When `kind === 'boss'`, canonical Finale Overlord slug (`all-the-brains` | `nebula-tri-hydra` | `chrono-architect-zero`) */
+  finaleBossSlug?: FinaleBossSlug;
+  /** Concise Overlord archetype label shown on Summit map/briefing telegraphs */
+  bossArchetype?: string;
+  /** Build-prep strategy hint telegraphed from Floor 1 so players draft specifically for this Summit Boss */
+  prepHint?: string;
   /** Dynamic weapon/build-inspired optional challenges presented on Before Fight screen */
   challenges?: SpireBattleChallenge[];
 }
@@ -159,6 +166,13 @@ export interface SpireActMap {
   nodes: SpireNode[];
   bossName: string;
   bossIcon: IconName;
+  /** Canonical alien slug of this Act's Peak Boss (used for Floor-1 closeup portrait telegraphing) */
+  bossSlug?: string;
+  /** Overlord title/archetype telegraphed on Floor 1 map & header crests */
+  bossTitle?: string;
+  bossArchetype?: string;
+  /** Floor-1 build-prep strategy hint for the selected Finale Overlord */
+  bossPrepHint?: string;
 }
 
 export type SpireShopUpgradeKind =

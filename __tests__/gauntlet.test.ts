@@ -108,15 +108,15 @@ describe('gauntlet (6-Tier Multi-Difficulty Enemy Gauntlet)', () => {
       evoSeedsOverride: { T3: 1, T4: 1, T5: 1 },
     });
 
-    // All 6 canonical tiers present with real non-dummy enemies
+    // All 6 canonical tiers present with real non-dummy alien enemies & Finale Overlords
     expect(report.tiers.map(t => t.id)).toEqual([...GAUNTLET_TIER_IDS]);
-    expect(report.tiers[0].encounters[0].enemy).toBe('Iron Shell');
-    expect(report.tiers[1].encounters.map(e => e.enemy)).toEqual(['Greedy Squirrel', 'Junk Rat']);
-    expect(report.tiers[2].encounters[0].enemy).toBe('Charging Boar');
-    expect(report.tiers[3].encounters.map(e => e.enemy)).toEqual(['Ticking Viper', 'Feral Fangs']);
+    expect(report.tiers[0].encounters[0].enemy).toBe('Commander Clank-Dome');
+    expect(report.tiers[1].encounters.map(e => e.enemy)).toEqual(['Hoard-Bot', 'Junk-Worm']);
+    expect(['All the Brains', 'Nebula Tri-Hydra', 'Chrono-Architect Zero']).toContain(report.tiers[2].encounters[0].enemy);
+    expect(report.tiers[3].encounters.map(e => e.enemy)).toEqual(['Viper-Clock', 'Fang-Dominion']);
     expect(report.tiers[4].mode).toBe('spire');
     expect(report.tiers[4].encounters.some(e => (e.ascension ?? 0) >= 15)).toBe(true);
-    expect(report.tiers[5].encounters[0].enemy).toBe('The Hydra');
+    expect(report.tiers[5].encounters[0].enemy).toBe('All the Brains');
 
     // Per-tier fighter diversity: all 6 canonical fighters assigned 1-to-1 across T1..T6
     const tierFighters = report.tiers.map(t => t.benchmarkFighter);
@@ -207,8 +207,8 @@ describe('gauntlet (6-Tier Multi-Difficulty Enemy Gauntlet)', () => {
     // Markdown renders cleanly with benchmark fighters, base belts, and new telemetry columns
     const md = renderGauntletMarkdown(report, { top: 5, bottom: 2 });
     expect(md).toContain('# NShapes 6-Tier Multi-Difficulty Enemy Gauntlet Report');
-    expect(md).toContain('Charging Boar');
-    expect(md).toContain('The Hydra');
+    expect(md).toContain('Commander Clank-Dome');
+    expect(md).toContain('All the Brains');
     expect(md).toContain('Emperor Penguin');
     expect(md).toContain('Blowout%');
     expect(md).toContain('Set1 Evos');

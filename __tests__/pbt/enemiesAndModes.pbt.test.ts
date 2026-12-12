@@ -19,6 +19,7 @@ import type { CharacterName } from '@/types';
 import type { LevelDef, ParryRequirement, ParryState, RunState } from '@/adventure/types';
 import { BASE_RULES } from '@/adventure/data/rules';
 import { foeDisplay } from '@/adventure/data/foes';
+import { getFinaleBossLevel } from '@/adventure/data/levels';
 import { PARRY_RULES, resolveParrySpec } from '@/adventure/data/parry';
 import { boardHasCounterSet, parryStaggerMultiplier } from '@/adventure/engine/parry';
 import { effectiveScalingRate, totalCompoundingFightMult } from '@/adventure/engine/fight';
@@ -164,7 +165,10 @@ const ALL_REGISTERED_ENEMY_NAMES: readonly string[] = getEnemyNames();
 const ALL_HYDRA_KEYS = ['The Hydra#1', 'The Hydra#2', 'The Hydra#3'] as const;
 const ALL_FOE_KEYS: readonly string[] = [...ALL_REGISTERED_ENEMY_NAMES, ...ALL_HYDRA_KEYS];
 
-const MULTI_WAVE_LEVELS: readonly LevelDef[] = LEVELS.filter(l => l.foes.length > 1);
+const MULTI_WAVE_LEVELS: readonly LevelDef[] = [
+  ...LEVELS.filter(l => l.foes.length > 1),
+  getFinaleBossLevel('nebula-tri-hydra'),
+];
 const PARRY_LEVELS: readonly LevelDef[] = LEVELS.filter(l => resolveParrySpec(l, l.foes[0]) !== null);
 
 const VALID_SPIRE_NODE_KINDS: ReadonlySet<SpireNodeKind> = new Set([
@@ -638,7 +642,7 @@ describe('PBT 2.0 — Campaign Levels, Enemies, Bosses, Parry & Multi-Wave Laws'
 
     type LocalParryPhase = ParryState['phase'];
     const ALLOWED_TRANSITIONS: Record<LocalParryPhase, ReadonlySet<LocalParryPhase>> = {
-      calm: new Set<LocalParryPhase>(['calm', 'windup']),
+      calm: new Set<LocalParryPhase>(['calm', 'windup', 'staggered']),
       windup: new Set<LocalParryPhase>(['windup', 'staggered', 'calm']),
       staggered: new Set<LocalParryPhase>(['staggered', 'calm']),
     };
@@ -778,7 +782,7 @@ describe('PBT 2.0 — Campaign Levels, Enemies, Bosses, Parry & Multi-Wave Laws'
         fc.integer({ min: 1, max: 3 }),
         (level, fighter, seed, persistentShieldCount, extraWaveShieldCount) => {
           let s = startPbtFight({
-            levelId: level.id,
+            level,
             fighter,
             seed,
             weapons: [{ id: 'blast-powder', level: 5 }],

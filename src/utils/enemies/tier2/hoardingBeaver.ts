@@ -10,7 +10,9 @@ import { ExtraCardRemovalOnMatchEffect, CardRemovalEffect, composeEffects } from
 export function createHoardingBeaver(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Hoarding Beaver',
+      name: 'Vault-Beav',
+      alienSlug: 'vault-beav',
+      legacyName: 'Hoarding Beaver',
       icon: 'delapouite/beaver',
       tier: 2,
       description: '+1 card removed per match, removes 1 card every 18s',

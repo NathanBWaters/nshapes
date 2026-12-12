@@ -48,7 +48,9 @@ const GoldenGleamEffect: EffectBehavior = {
 export function createGoldenMole(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Golden Mole',
+      name: 'Bling-Digger',
+      alienSlug: 'bling-digger',
+      legacyName: 'Golden Mole',
       icon: 'lorc/gold-scarab',
       tier: 1,
       description: 'Gleams over 1 random card — match it for +2 bonus coins!',

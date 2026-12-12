@@ -16,7 +16,9 @@ import {
 export function createFeralFangs(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Feral Fangs',
+      name: 'Fang-Dominion',
+      alienSlug: 'fang-dominion',
+      legacyName: 'Feral Fangs',
       icon: 'lorc/bestial-fangs',
       tier: 3,
       description: '10% dud chance, one triple-health card, removes 1 card every 12s',

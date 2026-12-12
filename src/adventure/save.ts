@@ -3,7 +3,8 @@ import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
 import { isLegacyFighterName } from '@/utils/fighterMigration';
 import { isValidWardrobeAssetKey, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
-import type { AdventureSave } from './types';
+import { isFinaleBossSlug } from '@/utils/alienRoster';
+import type { AdventureSave, FinaleBossSlug } from './types';
 import { getBounty, LEGACY_BOUNTY_ID_MAP } from './data/bounties';
 import { LEGACY_EVOLUTION_ID_MAP, normalizeLegacyEvolutionId } from './data/evolutions';
 import { UPGRADES } from './data/upgrades';
@@ -467,6 +468,9 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
     tailwindActive: Boolean(save.tailwindActive),
     bestFoeHpPct: sanitizeBestFoeHpPct(save.bestFoeHpPct),
     endingSeen: Boolean(save.endingSeen),
+    defeatedFinaleBosses: Array.isArray(save.defeatedFinaleBosses)
+      ? [...new Set(save.defeatedFinaleBosses.filter((x): x is FinaleBossSlug => typeof x === 'string' && isFinaleBossSlug(x)))]
+      : [],
   };
   return save;
 };

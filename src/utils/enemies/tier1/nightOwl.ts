@@ -11,7 +11,9 @@ import { FaceDownEffect, composeEffects } from '../../enemyEffects';
 export function createNightOwl(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Night Owl',
+      name: 'Hoot-Beam',
+      alienSlug: 'hoot-beam',
+      legacyName: 'Night Owl',
       icon: 'caro-asercion/barn-owl',
       tier: 1,
       description: "20% of cards are face-down; matching flips with 70% chance",

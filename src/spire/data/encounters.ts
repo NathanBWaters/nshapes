@@ -11,17 +11,26 @@
  * HP curves are empirically validated via `__tests__/spireBalance.test.ts`.
  */
 import type { CharacterName, Color, Shape } from '@/types';
-import type { BiomeId, LevelHazards, ParryRequirement, ParrySpec } from '@/adventure/types';
+import type { BiomeId, FinaleBossSlug, LevelHazards, ParryRequirement, ParrySpec } from '@/adventure/types';
 import { getBiome } from '@/adventure/data/biomes';
-import { buildSpireDimensionProfile, canReach4D } from '@/adventure/data/dimensions';
+import { buildSpireDimensionProfile, canReach4D, FINALE_BOSS_DIMENSIONS } from '@/adventure/data/dimensions';
 import { getLevel } from '@/adventure/data/levels';
-import { PARRY_RULES, resolveParrySpec } from '@/adventure/data/parry';
+import { FINALE_BOSS_PARRIES, PARRY_RULES, resolveParrySpec } from '@/adventure/data/parry';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
+import {
+  FINALE_BOSS_PROFILES,
+  FINALE_BOSS_SLUGS,
+  resolveAlienSlug,
+  resolveCanonicalEnemyName,
+} from '@/utils/alienRoster';
 import type { Rng } from '@/adventure/engine/rng';
 import type { SummitDailyMutatorId } from '@/adventure/dailySeed';
 import type { SpireEncounter } from '../types';
 import { ascensionModifiers } from './ascensions';
 import { dailyMutatorModifiers } from './dailyModifiers';
+
+/** All 3 Slay-the-Spire Finale Overlords rotating across Starfall Summit Peak Boss climbs. */
+export const SUMMIT_FINALE_BOSS_SLUGS: readonly FinaleBossSlug[] = FINALE_BOSS_SLUGS;
 
 const SIMPLE_PARRY_COLORS: readonly Color[] = ['red', 'green', 'purple'];
 const SIMPLE_PARRY_SHAPES: readonly Shape[] = ['oval', 'squiggle', 'diamond'];
@@ -441,9 +450,75 @@ export const generateSpireEncounter = (o: {
   const asc = ascensionModifiers(ascension);
   const dailyMod = dailyMutatorModifiers(dailyMutatorId);
   const { hp: baseHp, timer } = expectedSpireEncounterBudget({ act, row, kind, ascension });
+  const effectiveParryScale = asc.parrySpeedScale * dailyMod.parrySpeedScale;
+
+  // Slay-the-Spire 3-Boss Finale Pool:
+  // Every Standard Summit climb (Act 1) and Endless Acts 2–3 deterministically selects
+  // one of the THREE Supreme Alien Overlords (`all-the-brains`, `nebula-tri-hydra`,
+  // `chrono-architect-zero`) without repeating until all 3 have been conquered!
+  if (kind === 'boss') {
+    const isExcludedBoss = (slug: FinaleBossSlug, set?: ReadonlySet<string>): boolean => {
+      if (!set || set.size === 0) return false;
+      const prof = FINALE_BOSS_PROFILES[slug];
+      return (
+        set.has(prof.alienName) ||
+        set.has(prof.legacyKey) ||
+        set.has(slug)
+      );
+    };
+    const unseenFinale = SUMMIT_FINALE_BOSS_SLUGS.filter(
+      slug => !isExcludedBoss(slug, excludeEnemies) && !isExcludedBoss(slug, mustExcludeEnemies)
+    );
+    const shouldPickFinaleOverlord =
+      unseenFinale.length > 0 && (act <= 3 || unseenFinale.length > 0);
+    if (shouldPickFinaleOverlord) {
+      const pickedSlug = rng.pick(unseenFinale);
+      const prof = FINALE_BOSS_PROFILES[pickedSlug];
+      const rawParry = FINALE_BOSS_PARRIES[pickedSlug];
+      const parry: ParrySpec = {
+        ...rawParry,
+        cooldownMs: Math.max(8000, Math.round(rawParry.cooldownMs * effectiveParryScale)),
+        windupMs: Math.max(10500, Math.round(rawParry.windupMs * effectiveParryScale)),
+      };
+      const hazards: LevelHazards | undefined = asc.extraHazards
+        ? { timeBombs: { every: 11, seconds: 16 } }
+        : undefined;
+      const dimensions = FINALE_BOSS_DIMENSIONS[pickedSlug];
+      const coinReward = 90 + act * 25;
+      const difficulty = Math.min(5, Math.max(1, act + 2)) as 1 | 2 | 3 | 4 | 5;
+      return {
+        id,
+        name: prof.alienName,
+        kind: 'boss',
+        biome: theme.biome,
+        foes: [
+          {
+            enemy: prof.alienName,
+            alienSlug: prof.slug,
+            name: prof.alienName,
+            icon: prof.icon,
+            hp: baseHp,
+            taunt: prof.taunt,
+            parry,
+          },
+        ],
+        timer,
+        boardSize: 15,
+        shadingSurge: true,
+        dimensions,
+        ...(hazards ? { hazards } : {}),
+        coinReward,
+        difficulty,
+        parry,
+        finaleBossSlug: pickedSlug,
+        bossArchetype: prof.archetype,
+        prepHint: prof.prepHint,
+      };
+    }
+  }
 
   // In the streamlined 9-row Act 1 Summit, rows 5 & 6 draw from Act 2 & Act 3 foe pools
-  // and the Final Boss draws across Summit Boss pools for high-variety epic climaxes!
+  // and deep Endless Bosses (Act 4+ after all 3 Finale Overlords) draw from unseen Act Boss pools!
   const actBucket: 1 | 2 | 3 =
     act <= 1
       ? kind === 'boss'
@@ -464,7 +539,10 @@ export const generateSpireEncounter = (o: {
         : ACT_LEVEL_POOLS[actBucket][kind];
   const notExcluded = (pool: readonly string[], excluded?: ReadonlySet<string>) =>
     excluded && excluded.size > 0
-      ? pool.filter(lvlId => !excluded.has(canonicalLevelEnemyName(lvlId)))
+      ? pool.filter(lvlId => {
+          const enemyName = canonicalLevelEnemyName(lvlId);
+          return !excluded.has(enemyName) && !excluded.has(resolveCanonicalEnemyName(enemyName));
+        })
       : [...pool];
 
   let candidates = notExcluded(primaryPool, excludeEnemies);
@@ -516,7 +594,6 @@ export const generateSpireEncounter = (o: {
 
   const baseCooldown = srcParry?.cooldownMs ?? (kind === 'boss' ? 12000 : kind === 'elite' ? 12500 : 13500);
   const baseWindup = srcParry?.windupMs ?? (counter.kind === 'any' ? 15000 : 15500);
-  const effectiveParryScale = asc.parrySpeedScale * dailyMod.parrySpeedScale;
   const parry: ParrySpec = {
     ...(srcParry ?? {}),
     attackName: srcParry?.attackName ?? 'Wild Lunge',
@@ -559,6 +636,7 @@ export const generateSpireEncounter = (o: {
   ) as 1 | 2 | 3 | 4 | 5;
 
   const foeName = srcFoe.enemy ?? srcFoe.name ?? srcLevel.name;
+  const alienSlug = srcFoe.alienSlug ?? resolveAlienSlug(foeName);
   const { dimensions: _srcFoeDim, ...cleanSrcFoe } = srcFoe;
 
   return {
@@ -566,7 +644,7 @@ export const generateSpireEncounter = (o: {
     name: foeName,
     kind,
     biome: theme.biome,
-    foes: [{ ...cleanSrcFoe, hp: baseHp, parry }],
+    foes: [{ ...cleanSrcFoe, ...(alienSlug ? { alienSlug } : {}), hp: baseHp, parry }],
     timer,
     boardSize,
     shadingSurge,

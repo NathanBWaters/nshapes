@@ -51,7 +51,9 @@ import { createSavageClaws } from './tier3/savageClaws';
 import { createStoneSentinel } from './tier3/stoneSentinel';
 import { createSwarmingAnts } from './tier3/swarmingAnts';
 import { createWickedImp } from './tier3/wickedImp';
+import { createAllTheBrains } from './tier4/allTheBrains';
 import { createAncientDragon } from './tier4/ancientDragon';
+import { createChronoArchitectZero } from './tier4/chronoArchitectZero';
 import { createKrakensGrasp } from './tier4/krakensGrasp';
 import { createTheHydra } from './tier4/theHydra';
 import { createTheReaper } from './tier4/theReaper';
@@ -109,8 +111,10 @@ export const ENEMY_CREATORS: readonly ((rng?: () => number) => EnemyInstance)[] 
   createStoneSentinel,
   createSwarmingAnts,
   createWickedImp,
-  // Tier 4
+  // Tier 4 (including the Three Slay-the-Spire Finale Overlords)
+  createAllTheBrains,
   createAncientDragon,
+  createChronoArchitectZero,
   createKrakensGrasp,
   createTheHydra,
   createTheReaper,

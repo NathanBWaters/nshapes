@@ -17,7 +17,9 @@ import { HeavySlamInactivityEffect } from '../heavySlamEffect';
 export function createWorldEater(): EnemyInstance {
   return composeEffects(
     {
-      name: 'World Eater',
+      name: 'Void-Maw Omega',
+      alienSlug: 'void-maw-omega',
+      legacyName: 'World Eater',
       icon: 'lorc/daemon-skull',
       tier: 4,
       description: '+2 cards removed per match, +3 on invalid, removes every 10s, 25s Heavy Slam (−2 ♥), timer 50% faster',

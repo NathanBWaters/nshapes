@@ -16,7 +16,9 @@ import {
 export function createPolarGuardian(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Polar Guardian',
+      name: 'Cryo-Cortex',
+      alienSlug: 'cryo-cortex',
+      legacyName: 'Polar Guardian',
       icon: 'sparker/bear-face',
       tier: 2,
       description: '2× damage dealt & taken, laser -40%',

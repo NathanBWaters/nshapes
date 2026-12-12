@@ -72,7 +72,9 @@ const SunnyHopEffect: EffectBehavior = {
 export function createSunnyGecko(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Sunny Gecko',
+      name: 'Flip-Blink',
+      alienSlug: 'flip-blink',
+      legacyName: 'Sunny Gecko',
       icon: 'darkzaitzev/chameleon-glyph',
       tier: 1,
       description: 'Flips a card face-down every 3 matches. Make any match to flip it back over!',

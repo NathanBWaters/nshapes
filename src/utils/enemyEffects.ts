@@ -904,6 +904,8 @@ export function composeEffects(
     ...dummy,
     ...base,
     name: base.name ?? dummy.name,
+    ...(base.alienSlug ? { alienSlug: base.alienSlug } : {}),
+    ...(base.legacyName ? { legacyName: base.legacyName } : {}),
     icon: base.icon ?? dummy.icon,
     tier: base.tier ?? dummy.tier,
     description: base.description ?? dummy.description,
@@ -983,8 +985,17 @@ export function composeEffects(
           const effectResult = behavior.onValidMatch(matchedCards, board, internalState, config, rng);
           result.timeDelta += effectResult.timeDelta ?? 0;
           result.pointsMultiplier *= effectResult.pointsMultiplier ?? 1;
+          if (effectResult.staggerMs && effectResult.staggerMs > 0) {
+            result.staggerMs = Math.max(result.staggerMs ?? 0, effectResult.staggerMs);
+          }
           result.cardsToRemove.push(...(effectResult.cardsToRemove ?? []));
           result.cardsToFlip.push(...(effectResult.cardsToFlip ?? []));
+          if (effectResult.cardModifications?.length) {
+            result.cardModifications = [
+              ...(result.cardModifications ?? []),
+              ...effectResult.cardModifications,
+            ];
+          }
           result.events.push(...(effectResult.events ?? []));
         }
       }
@@ -1059,6 +1070,8 @@ export function composeEffects(
               modifiers.showBombCards = [...(modifiers.showBombCards ?? []), ...(value as NonNullable<EnemyUIModifiers['showBombCards']>)];
             } else if (key === 'showCountdownCards' && Array.isArray(value)) {
               modifiers.showCountdownCards = [...(modifiers.showCountdownCards ?? []), ...(value as NonNullable<EnemyUIModifiers['showCountdownCards']>)];
+            } else if (key === 'synapseCardIds' && Array.isArray(value)) {
+              modifiers.synapseCardIds = [...(modifiers.synapseCardIds ?? []), ...(value as string[])];
             } else {
               (modifiers as Record<string, unknown>)[key] = value;
             }

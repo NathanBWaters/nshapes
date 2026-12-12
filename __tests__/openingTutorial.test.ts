@@ -195,7 +195,7 @@ describe('Guided 4-phase World 1-1 opening tutorial', () => {
     expect(run.status).toBe('playing'); // Dozy Bunny survives so player sees Damage Bar & plays more!
     // Never asks beginners to tap the Damage Bar or open the busy breakdown modal during 1-1!
     expect(computeLiveGuidance(run)!.message).not.toMatch(/Tap the damage bar/i);
-    expect(computeLiveGuidance(run)!.message).toMatch(/knock out Dozy Bunny/i);
+    expect(computeLiveGuidance(run)!.message).toMatch(/knock out Scout Bloop/i);
 
     // Back-compat reducer action still works cleanly if dispatched
     run = runReducer(run, { type: 'TUTORIAL_MARK_INSPECTED' });

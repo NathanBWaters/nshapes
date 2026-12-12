@@ -11,7 +11,9 @@ import { InactivityEffect, composeEffects } from '../../enemyEffects';
 export function createChargingBoar(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Charging Boar',
+      name: 'DJ Ram-Toaster',
+      alienSlug: 'dj-ram-toaster',
+      legacyName: 'Charging Boar',
       icon: 'caro-asercion/boar',
       tier: 2,
       description: '35s inactivity → lose 1 ♥',

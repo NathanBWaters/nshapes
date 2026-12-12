@@ -1011,7 +1011,7 @@ describe('Lazy Sloth', () => {
       const enemies = Array.from({ length: 10 }, () => createLazySloth());
       expect(enemies).toHaveLength(10);
       enemies.forEach((enemy) => {
-        expect(enemy.name).toBe('Lazy Sloth');
+        expect(enemy.name).toBe('Snooze-Jar');
       });
     });
   });

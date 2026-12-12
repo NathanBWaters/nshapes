@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperSticker, PaperTextureLayer } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
@@ -166,6 +167,32 @@ const SpireHeader: React.FC<Props> = ({
       </View>
 
       <View style={[st.right, compact && st.rightCompact]}>
+        {run.map.bossName && !compact && (
+          <View
+            testID="spire-header-boss-crest"
+            style={st.bossCrestPill}
+            accessibilityLabel={`Peak Boss: ${run.map.bossName}${run.map.bossArchetype ? ` (${run.map.bossArchetype})` : ''}`}
+          >
+            <PaperTextureLayer tone="cream" opacity={0.4} borderRadius={999} />
+            <EnemyAvatar
+              enemy={{
+                name: run.map.bossName,
+                icon: run.map.bossIcon,
+                tier: 4,
+                ...(run.map.bossSlug ? { alienSlug: run.map.bossSlug } : {}),
+              } as { name: string; icon: typeof run.map.bossIcon; tier: number }}
+              size={22}
+              mood="enraged"
+              variant="closeup"
+              animate={false}
+              lightweight
+              showStandeeBase={false}
+            />
+            <Text style={st.bossCrestText} numberOfLines={1}>
+              {run.map.bossName}
+            </Text>
+          </View>
+        )}
         {onToggleAudio && (
           <SpireTactilePressable
             testID="spire-toggle-audio"
@@ -536,6 +563,32 @@ const st = StyleSheet.create({
   },
   buildTextCompact: {
     fontSize: 11,
+  },
+  bossCrestPill: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: 138,
+    backgroundColor: '#FBEBD6',
+    borderWidth: 1.25,
+    borderBottomWidth: 2.2,
+    borderColor: '#C5925C',
+    borderBottomColor: '#9E6E3C',
+    borderRadius: 999,
+    paddingLeft: 4,
+    paddingRight: 8,
+    paddingVertical: 2.5,
+    overflow: 'hidden',
+    ...PAPER_SHADOW.sm,
+  },
+  bossCrestText: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: PAPER.crimsonDark,
+    letterSpacing: 0.15,
   },
 });
 

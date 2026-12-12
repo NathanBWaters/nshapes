@@ -11,6 +11,7 @@ import type { EnemyInstance, RoundStats } from '@/types/enemy';
 import type { WeaponEffectResult } from '@/utils/weaponEffects';
 import type { IconName } from '@/components/Icon';
 import type { WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
+import type { FinaleBossSlug } from '@/utils/alienRoster';
 import type {
   EchoPriorityMode,
   Effect,
@@ -32,6 +33,7 @@ export type {
   EchoPriorityMode,
   FightCounterKey,
   FightScalingKey,
+  FinaleBossSlug,
   RefillBiasSpec,
   SynergyAttrId,
   SynergyCounters,
@@ -548,6 +550,10 @@ export interface ParrySpec {
   penaltyAmount?: number;
   /** Optional boss escalation: tighten cooldown by this many ms below 50% HP */
   bossEnrageDeltaMs?: number;
+  /** Optional secondary Counter-Set requirement that alternates on each wind-up (e.g. All the Brains, Chrono-Architect Zero) */
+  alternateCounter?: ParryRequirement;
+  /** Optional bonus clock seconds stolen from the boss on a Perfect Parry (e.g. Chrono-Architect Zero +8s) */
+  perfectParryTimeStealSec?: number;
 }
 
 /** Optional relief (Friendly Tailwind) or wager (Starfall Cauldron) modifiers passed into a run. */
@@ -710,7 +716,9 @@ export interface DimensionState {
 export interface FoeDef {
   /** Name of a registered enemy in enemyFactory (gives real mechanics) */
   enemy?: string;
-  /** Optional Hydra boss head phase (1, 2, or 3) used by 5-5 while preserving canonical enemy: 'The Hydra' */
+  /** Canonical kebab-case alien manifest slug matching `docs/alien-roster-manifest.json` */
+  alienSlug?: string;
+  /** Optional Hydra boss head phase (1, 2, or 3) used by 5-5 while preserving canonical Nebula Tri-Hydra / The Hydra */
   hydraPhase?: 1 | 2 | 3;
   /** Cosmetic foe (no special effects) */
   name?: string;
@@ -891,6 +899,8 @@ export interface LevelDef {
   difficulty: 1 | 2 | 3 | 4 | 5;
   rewards: { star1: RewardDef; star2: RewardDef; star3: RewardDef };
   isBoss?: boolean;
+  /** Optional Finale Overlord slug when fighting a specific 5-5 Mothership Throne-Deck overlord */
+  finaleBossSlug?: FinaleBossSlug;
   /** Elite encounter flag (used by Spire Elites without creating a fake Adventure `branchOf` id) */
   isElite?: boolean;
   /**
@@ -1191,6 +1201,8 @@ export interface AdventureSave {
   bestFoeHpPct?: Record<string, number>;
   /** True once the 5-5 Starfall Summit ending ceremony & crew reunion has played */
   endingSeen?: boolean;
+  /** Which of the 3 Mothership Finale Overlords have been defeated in Adventure Mode 5-5 */
+  defeatedFinaleBosses?: FinaleBossSlug[];
 }
 
 // ---------------------------------------------------------------------------

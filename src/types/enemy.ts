@@ -31,6 +31,10 @@ export interface EnemyOption {
 export interface EnemyInstance {
   // === METADATA ===
   readonly name: string;
+  /** Canonical kebab-case alien manifest slug matching `docs/alien-roster-manifest.json` */
+  readonly alienSlug?: string;
+  /** Legacy pre-invasion enemy name retained for backward-compatible saves/tests */
+  readonly legacyName?: string;
   readonly icon: IconName;
   readonly tier: 1 | 2 | 3 | 4;
   readonly description: string;
@@ -137,10 +141,14 @@ export interface EnemyMatchResult {
   // Reward modifiers (applied to match rewards)
   timeDelta: number;  // e.g., -5 for Thieving Raven
   pointsMultiplier: number;  // e.g., 2.0 for Stinging Scorpion
+  /** Optional immediate boss Stagger duration (ms) granted by counter-mechanics (e.g. All the Brains Synapse Overload) */
+  staggerMs?: number;
 
   // Card changes
   cardsToRemove: string[];  // Extra cards removed (Greedy Squirrel)
   cardsToFlip: string[];  // Face-down cards that flip (70% chance already rolled)
+  /** Optional card modifications triggered by boss match mechanics (e.g. clearing Synapse marks or thawing Stasis Ice) */
+  cardModifications?: { cardId: string; changes: Partial<Card> }[];
 
   // Events
   events: EnemyEvent[];
@@ -152,6 +160,13 @@ export interface EnemyMatchResult {
  * UI modifiers returned by getUIModifiers()
  * Used to render enemy-specific UI elements
  */
+export interface EnemyBossPhaseBadge {
+  label: string;
+  tone: 'psychic' | 'hyper' | 'stasis' | 'hydra';
+  detail?: string;
+  progress?: string;
+}
+
 export interface EnemyUIModifiers {
   showInactivityBar?: {
     current: number;  // ms since last match
@@ -159,7 +174,13 @@ export interface EnemyUIModifiers {
     penalty: 'damage' | 'death';
   };
   showScoreDecay?: { rate: number };  // pts/sec
-  timerSpeedMultiplier?: number;  // 1.2 = 20% faster (affects actual tick rate)
+  timerSpeedMultiplier?: number;  // 1.2 = 20% faster, 0 = Stasis clock freeze
+  /** True while Chrono-Architect Zero holds the fight clock frozen in STASIS-ERA (enemy still ticks real ms) */
+  stasisClockFreeze?: boolean;
+  /** Optional live Finale Overlord mechanic badge shown in the battle HUD */
+  bossPhaseBadge?: EnemyBossPhaseBadge;
+  /** Optional active Synapse Chain card IDs highlighted by All the Brains */
+  synapseCardIds?: string[];
   disableAutoHint?: boolean;
   disableManualHint?: boolean;
   showCountdownCards?: { cardId: string; timeRemaining: number }[];
@@ -204,7 +225,11 @@ export type EnemyEvent =
   | { type: 'countdown_expired'; cardId: string }
   | { type: 'bomb_placed'; cardId: string; timer: number }
   | { type: 'bomb_exploded'; cardId: string }
-  | { type: 'time_stolen'; amount: number };
+  | { type: 'time_stolen'; amount: number }
+  | { type: 'synapse_linked'; cardIds: string[] }
+  | { type: 'synapse_overload'; multiplier: number; staggerMs: number }
+  | { type: 'boss_phase_shift'; phase: 'hyper' | 'stasis'; detail?: string }
+  | { type: 'time_shatter'; charges: number; multiplier: number };
 
 // WEAPON IMPACT TRACKING
 

@@ -17,7 +17,9 @@ import {
 export function createTheReaper(): EnemyInstance {
   return composeEffects(
     {
-      name: 'The Reaper',
+      name: 'Chrono-Reaper Nyx',
+      alienSlug: 'chrono-reaper-nyx',
+      legacyName: 'The Reaper',
       icon: 'lorc/grim-reaper',
       tier: 4,
       description: 'Grace -60%, time -60%, 2× damage dealt & taken, heals 1 HP every 3s, no hints',

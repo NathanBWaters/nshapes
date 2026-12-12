@@ -13,10 +13,12 @@ import {
   migrateFighterNumberRecord,
   normalizeFighterName,
 } from '@/utils/fighterMigration';
+import { FINALE_BOSS_SLUGS, isFinaleBossSlug } from '@/utils/alienRoster';
 import type {
   AdventureSave,
   BountyDef,
   BountyStats,
+  FinaleBossSlug,
   LevelDef,
   RewardDef,
   RunState,
@@ -25,7 +27,7 @@ import type {
   UnlockableFeature,
   UpgradeDef,
 } from './types';
-import { LEVELS, MAIN_LEVELS, SIDE_PATHS, branchStars, getLevel, isPathHidden, mainIndexOf } from './data/levels';
+import { DEFAULT_FINALE_BOSS_SLUG, LEVELS, MAIN_LEVELS, SIDE_PATHS, branchStars, getLevel, isPathHidden, mainIndexOf } from './data/levels';
 import { BIOMES, getBiome } from './data/biomes';
 import { MECHANICS } from './data/mechanics';
 import { FIGHTERS, STARTING_FIGHTERS } from './data/fighters';
@@ -52,6 +54,8 @@ import {
 import {
   ALL_WARDROBE_ASSET_KEYS,
   cosmeticsForBountyMilestone,
+  cosmeticsForFinaleBoss,
+  getWardrobeUnlockSource,
   isValidWardrobeAssetKey,
 } from '@/rig/cosmeticUnlocks';
 import { CAMPAIGN_FEATURES, FEATURES } from './data/features';
@@ -139,6 +143,7 @@ export const createNewSave = (): AdventureSave => ({
   tailwindActive: false,
   bestFoeHpPct: {},
   endingSeen: false,
+  defeatedFinaleBosses: [],
 });
 
 // ─── Stars & unlocks ────────────────────────────────────────────────────────
@@ -754,6 +759,24 @@ const grant = (
   return { save: next, unlocks };
 };
 
+/**
+ * Adventure `5-5` hosts 3 selectable Finale Overlords, each with its own signature cosmetics.
+ * `starRewards('5-5')` lists all 9 as a catalog; this keeps only the boss-tagged ones for
+ * Overlords in `allowed` (untagged rewards always pass through).
+ */
+const filterFinaleBossCosmetics = (reward: RewardDef, allowed: ReadonlySet<FinaleBossSlug>): RewardDef => {
+  if (!reward.cosmetics?.length) return reward;
+  const cosmetics = reward.cosmetics.filter(key => {
+    const source = getWardrobeUnlockSource(key);
+    return !(source.kind === 'adventure_star' && source.bossSlug && !allowed.has(source.bossSlug));
+  });
+  return cosmetics.length === reward.cosmetics.length ? reward : { ...reward, cosmetics };
+};
+
+/** Finale Overlord whose cosmetics a `5-5` clear awards (the resolved boss, else the default). */
+const finaleBossOf = (level: LevelDef): FinaleBossSlug =>
+  level.finaleBossSlug && isFinaleBossSlug(level.finaleBossSlug) ? level.finaleBossSlug : DEFAULT_FINALE_BOSS_SLUG;
+
 const recordRunBountyStats = (save: AdventureSave, level: LevelDef, stars: number, run: RunState): AdventureSave => {
   const prev = save.bountyStats;
   const destructive =
@@ -920,7 +943,11 @@ export const applyLevelResult = (
   const granted: GrantedReward[] = [];
   const unlocks: Unlock[] = [];
   let starCoins = 0;
-  const rewards = starRewards(level);
+  const rawRewards = starRewards(level);
+  const rewards =
+    level.id === '5-5'
+      ? rawRewards.map(r => filterFinaleBossCosmetics(r, new Set([finaleBossOf(level)])))
+      : rawRewards;
   const blastAlreadyTaughtLive = Boolean(level.id === '1-1' && run?.openingTutorial?.weaponGiven);
   for (let s = previousStars + 1; s <= effectiveStars; s++) {
     const reward = rewards[s - 1];
@@ -939,6 +966,24 @@ export const applyLevelResult = (
     granted.push({ star: s, reward });
   }
   next = { ...next, stars: { ...next.stars, [level.id]: Math.max(previousStars, effectiveStars) } };
+
+  // Track which of the 3 Mothership Throne-Deck Overlords have been defeated on 5-5,
+  // and award that Overlord's signature cosmetics for every star earned in this fight
+  // (even when 5-5's stars were already won against a different Overlord).
+  if (level.id === '5-5' && effectiveStars >= 1) {
+    const bossSlug = finaleBossOf(level);
+    const prevDefeated = next.defeatedFinaleBosses ?? [];
+    if (!prevDefeated.includes(bossSlug)) {
+      next = { ...next, defeatedFinaleBosses: [...prevDefeated, bossSlug] };
+    }
+    for (let s = 1; s <= effectiveStars; s++) {
+      const bossCosmetics = cosmeticsForFinaleBoss(bossSlug, s as 1 | 2 | 3);
+      if (bossCosmetics.length === 0) continue;
+      const result = grant(next, { coins: 0, cosmetics: [...bossCosmetics] }, s, true);
+      next = result.save;
+      unlocks.push(...result.unlocks);
+    }
+  }
 
   // Features opened by clearing a level are revealed after that result's star rewards
   for (const f of FEATURES) {
@@ -1122,7 +1167,12 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
     next = grant(next, { ...reward, coins: 0 }, 0, false).save;
   };
   for (const level of LEVELS) {
-    for (const reward of starRewards(level).slice(0, next.stars[level.id] ?? 0)) {
+    const earned = starRewards(level).slice(0, next.stars[level.id] ?? 0);
+    const defeatedBosses = new Set<FinaleBossSlug>(
+      next.defeatedFinaleBosses?.length ? next.defeatedFinaleBosses : [DEFAULT_FINALE_BOSS_SLUG]
+    );
+    for (const rawReward of earned) {
+      const reward = level.id === '5-5' ? filterFinaleBossCosmetics(rawReward, defeatedBosses) : rawReward;
       for (const wId of reward.weapons ?? []) starRewardWeapons.add(wId);
       regrant(reward);
     }
@@ -1501,6 +1551,7 @@ export const createMaxedSave = (): AdventureSave => {
       COACH_KEYS.numberExamplesGuide,
     ],
     endingSeen: true,
+    defeatedFinaleBosses: [...FINALE_BOSS_SLUGS],
     coins: 50000,
     upgrades: Object.fromEntries(UPGRADES.map(u => [u.id, u.costs.length])),
     unlockedWeaponEvolutions: allEvoIds,

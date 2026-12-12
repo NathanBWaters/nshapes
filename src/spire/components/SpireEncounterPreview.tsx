@@ -812,6 +812,15 @@ const SpireEncounterPreview: React.FC<Props> = ({
 
                   <SummitFoeTrickStrip foe={foe} />
 
+                  {encounter.prepHint && (
+                    <View testID="spire-preview-overlord-prep" style={st.overlordPrepCard}>
+                      <Text style={st.overlordPrepEyebrow}>
+                        FINALE OVERLORD · {(encounter.bossArchetype ?? 'SUPREME CHALLENGE').toUpperCase()}
+                      </Text>
+                      <Text style={st.overlordPrepBody}>{encounter.prepHint}</Text>
+                    </View>
+                  )}
+
                   {/* Sculpted Layered Golden-Cream Cardstock Signature Parry Card (Ref 09) */}
                   <SpotlightTarget id="spire:preview-parry" scrollRef={scrollRef}>
                     <SummitParryCard
@@ -1887,6 +1896,30 @@ const st = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '900',
     color: PAPER.tealDark,
+  },
+  overlordPrepCard: {
+    backgroundColor: '#FFF7E2',
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#D6B15C',
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    gap: 3,
+  },
+  overlordPrepEyebrow: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: PAPER.goldDark,
+  },
+  overlordPrepBody: {
+    fontFamily: BODY_FONT,
+    fontSize: 12,
+    lineHeight: 16.5,
+    fontWeight: '700',
+    color: PAPER.ink,
   },
 });
 

@@ -4,7 +4,7 @@ export const BIOMES: BiomeDef[] = [
   {
     id: 'meadow',
     name: 'Sunny Meadow',
-    subtitle: 'Where your adventure begins',
+    subtitle: 'Touchdown Picnic Zone · Pea-Brain Scouts',
     starGate: 0,
     colors: {
       sky: '#E8F6E3',
@@ -24,7 +24,7 @@ export const BIOMES: BiomeDef[] = [
   {
     id: 'woods',
     name: 'Whispering Woods',
-    subtitle: 'Foes with tricks, and traps',
+    subtitle: 'Salvage Scrapyard Grove · Glass-Jar Bots',
     starGate: 10,
     colors: {
       sky: '#DCEBDD',
@@ -44,7 +44,7 @@ export const BIOMES: BiomeDef[] = [
   {
     id: 'canyon',
     name: 'Ember Canyon',
-    subtitle: 'Waves & shading surges',
+    subtitle: 'Retro Arcade Crater · Boom-Wave Hustlers',
     starGate: 24,
     colors: {
       sky: '#FBE6D2',
@@ -64,7 +64,7 @@ export const BIOMES: BiomeDef[] = [
   {
     id: 'peaks',
     name: 'Frozen Peaks',
-    subtitle: 'Ride the surge, stacked builds',
+    subtitle: 'Cryo-Observatory Spire · Mega-Brain Psychics',
     starGate: 46,
     colors: {
       sky: '#E3EEF8',
@@ -84,7 +84,7 @@ export const BIOMES: BiomeDef[] = [
   {
     id: 'summit',
     name: 'Starfall Summit',
-    subtitle: 'Everything, all at once',
+    subtitle: 'Mothership Docking Pier · Singularity Overlords',
     starGate: 76,
     colors: {
       sky: '#E7E0F7',

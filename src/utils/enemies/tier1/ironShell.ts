@@ -11,7 +11,9 @@ import { TripleCardEffect, composeEffects } from '../../enemyEffects';
 export function createIronShell(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Iron Shell',
+      name: 'Commander Clank-Dome',
+      alienSlug: 'commander-clank-dome',
+      legacyName: 'Iron Shell',
       icon: 'lorc/turtle',
       tier: 1,
       description: 'One card needs 3 matches to clear',

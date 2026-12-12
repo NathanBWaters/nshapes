@@ -12,6 +12,7 @@
  */
 import { createRng } from '@/adventure/engine/rng';
 import { foeDisplay } from '@/adventure/data/foes';
+import { getFinaleBossProfile } from '@/utils/alienRoster';
 import type { SummitDailyMutatorId } from '@/adventure/dailySeed';
 import type { SpireActMap, SpireNode, SpireNodeKind } from '../types';
 import { ascensionModifiers } from '../data/ascensions';
@@ -181,6 +182,7 @@ export const generateActMap = (
   }
 
   const bossDisplay = foeDisplay(bossEncounter.foes[0]);
+  const finaleProfile = getFinaleBossProfile(bossEncounter.finaleBossSlug ?? bossDisplay.name);
   return {
     act,
     title: theme.title,
@@ -191,6 +193,14 @@ export const generateActMap = (
     nodes,
     bossName: bossDisplay.name,
     bossIcon: bossDisplay.icon,
+    ...(bossDisplay.alienSlug ? { bossSlug: bossDisplay.alienSlug } : {}),
+    ...(finaleProfile
+      ? {
+          bossTitle: finaleProfile.title,
+          bossArchetype: finaleProfile.archetype,
+          bossPrepHint: finaleProfile.prepHint,
+        }
+      : {}),
   };
 };
 

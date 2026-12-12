@@ -15,7 +15,9 @@ import {
 export function createNightmareSquid(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Nightmare Squid',
+      name: 'Ink-Nebula',
+      alienSlug: 'ink-nebula',
+      legacyName: 'Nightmare Squid',
       icon: 'delapouite/giant-squid',
       tier: 3,
       description: '35% face-down (50% flip), shuffles every 30s, heals 1 HP every 5s',

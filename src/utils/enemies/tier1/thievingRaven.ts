@@ -11,7 +11,9 @@ import { TimeStealEffect, composeEffects } from '../../enemyEffects';
 export function createThievingRaven(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Thieving Raven',
+      name: 'Chrono-Crow',
+      alienSlug: 'chrono-crow',
+      legacyName: 'Thieving Raven',
       icon: 'lorc/raven',
       tier: 1,
       description: '-5s stolen per match',

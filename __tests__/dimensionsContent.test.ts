@@ -19,6 +19,7 @@ import {
   MAX_EXTERNAL_PRESSURES,
   PRACTICE_LEVELS,
   externalPressuresOf,
+  getFinaleBossLevel,
   getLevel,
 } from '@/adventure/data/levels';
 import { validateCampaignHpCurve } from '@/adventure/balance/tuner';
@@ -190,8 +191,8 @@ describe('Adventure Campaign — Dynamic Enemy Dimensions Content Invariants', (
     }
     expect(w45ThreeDStarts.size).toBe(4);
 
-    // 5-5 The Hydra: 3 distinct per-wave Hydra Head dimension overrides
-    const hydra = getLevel('5-5');
+    // 5-5 Nebula Tri-Hydra: 3 distinct per-wave Hydra Head dimension overrides
+    const hydra = getFinaleBossLevel('nebula-tri-hydra');
     expect(hydra.foes).toHaveLength(3);
     expect(hydra.foes[0].dimensions).toEqual(HYDRA_HEAD_DIMENSIONS[1]);
     expect(hydra.foes[1].dimensions).toEqual(HYDRA_HEAD_DIMENSIONS[2]);
@@ -271,8 +272,8 @@ describe('Adventure Campaign — Dynamic Enemy Dimensions Content Invariants', (
     expect(run31.board.every(c => c.shape === 'oval' && c.color === 'red' && c.number === 1)).toBe(true);
     expect(run31.surge).not.toBeNull();
 
-    // 5-5 Hydra starts Head I (shape+color+number) -> NEXT_WAVE Head II (shading+color+number) -> Head III (shape+color+shading)
-    let run55 = createRun(getLevel('5-5'), createSaveBefore('5-5'), { seed: 55 });
+    // 5-5 Nebula Tri-Hydra starts Head I (shape+color+number) -> NEXT_WAVE Head II (shading+color+number) -> Head III (shape+color+shading)
+    let run55 = createRun(getFinaleBossLevel('nebula-tri-hydra'), createSaveBefore('5-5'), { seed: 55 });
     expect(run55.attributes).toEqual(['shape', 'color', 'number']);
     run55 = runReducer({ ...run55, foeHp: 0, status: 'intermission' }, { type: 'NEXT_WAVE' });
     expect(run55.wave).toBe(1);

@@ -11,7 +11,9 @@ import { ExtraCardRemovalOnMatchEffect, composeEffects } from '../../enemyEffect
 export function createGreedySquirrel(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Greedy Squirrel',
+      name: 'Hoard-Bot',
+      alienSlug: 'hoard-bot',
+      legacyName: 'Greedy Squirrel',
       icon: 'delapouite/squirrel',
       tier: 1,
       description: 'Only 2 cards are replenished on match',

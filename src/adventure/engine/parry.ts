@@ -243,6 +243,32 @@ export const applyUnparriedStrike = (d: Draft, spec: ParrySpec): void => {
   if (d.hearts !== null) hurt(d, spec.penaltyAmount ?? 1);
 };
 
+const nextAlternatedSpec = (d: Draft, spec: ParrySpec): ParrySpec => {
+  if (!spec.alternateCounter) return spec;
+  // Swap primary & alternate counters cleanly between wind-ups so alternating bosses
+  // (All the Brains: All-Unique <-> Exact-2-Same; Chrono-Architect Zero: Exact-2-Diff <-> Same-Number)
+  // always display their exact active counter in `parry.spec.counter`.
+  return {
+    ...spec,
+    counter: spec.alternateCounter,
+    alternateCounter: spec.counter,
+  };
+};
+
+const syncSpecForBossEra = (d: Draft, spec: ParrySpec): ParrySpec => {
+  if (!spec.alternateCounter) return spec;
+  // Chrono-Architect Zero aligns its Chrono-Paradox counter to Hyper-Era (exact_diff) vs Stasis-Era (same_number)
+  const uiMods = d.foe?.getUIModifiers?.();
+  if (uiMods?.stasisClockFreeze !== undefined) {
+    const wantStasis = Boolean(uiMods.stasisClockFreeze);
+    const desiredKind = wantStasis ? 'same_number' : 'exact_diff';
+    if (spec.counter.kind !== desiredKind && spec.alternateCounter.kind === desiredKind) {
+      return { ...spec, counter: spec.alternateCounter, alternateCounter: spec.counter };
+    }
+  }
+  return spec;
+};
+
 /** Advance the foe's telegraph timer on every fight clock tick (pauses while frozen). */
 export const tickParry = (d: Draft, ms: number): void => {
   const p = d.parry;
@@ -252,9 +278,11 @@ export const tickParry = (d: Draft, ms: number): void => {
 
   if (p.phase === 'staggered') {
     if (nextMs <= 0) {
-      const cd = effectiveCooldownMs(d, p.spec);
+      const nextSpec = nextAlternatedSpec(d, p.spec);
+      const cd = effectiveCooldownMs(d, nextSpec);
       d.parry = {
         ...p,
+        spec: nextSpec,
         phase: 'calm',
         msLeft: cd,
         durationMs: cd,
@@ -269,15 +297,17 @@ export const tickParry = (d: Draft, ms: number): void => {
 
   if (p.phase === 'calm') {
     if (nextMs <= 0) {
-      const perfectMs = effectivePerfectWindowMs(d, p.spec);
+      const syncedSpec = syncSpecForBossEra(d, p.spec);
+      const perfectMs = effectivePerfectWindowMs(d, syncedSpec);
       const attackIndex = p.parries + d.fightMetrics.parriesSkipped + d.wave * 7;
-      const seedBits = (d.rng ^ (p.spec.attackName.length * 131) ^ p.spec.windupMs) >>> 0;
-      const { startPct, endPct } = pickPerfectWindowRange(p.spec.windupMs, perfectMs, seedBits, attackIndex);
+      const seedBits = (d.rng ^ (syncedSpec.attackName.length * 131) ^ syncedSpec.windupMs) >>> 0;
+      const { startPct, endPct } = pickPerfectWindowRange(syncedSpec.windupMs, perfectMs, seedBits, attackIndex);
       d.parry = {
         ...p,
+        spec: syncedSpec,
         phase: 'windup',
-        msLeft: p.spec.windupMs,
-        durationMs: p.spec.windupMs,
+        msLeft: syncedSpec.windupMs,
+        durationMs: syncedSpec.windupMs,
         effectivePerfectWindowMs: perfectMs,
         perfectStartPct: startPct,
         perfectEndPct: endPct,
@@ -298,9 +328,11 @@ export const tickParry = (d: Draft, ms: number): void => {
     // Defer the actual strike penalty until after `parrySkipped` rules drain so wave Shields / sacrificeDecoy absorb it in `hurt`
     d._pendingStrikeSpec = p.spec;
     enqueue(d, 'parrySkipped');
-    const cd = effectiveCooldownMs(d, p.spec);
+    const nextSpec = nextAlternatedSpec(d, p.spec);
+    const cd = effectiveCooldownMs(d, nextSpec);
     d.parry = {
       ...p,
+      spec: nextSpec,
       phase: 'calm',
       msLeft: cd,
       durationMs: cd,
@@ -442,6 +474,9 @@ export const resolveParryOnSet = (
 
   const tidalCounterBonus = hasPassive(d, 'tidal_counter') ? Math.max(0, tuning(d, 'tidalCounter.damage')) : 0;
   if (bonusCoins > 0) addCoins(d, bonusCoins);
+  if (perfect && p.spec.perfectParryTimeStealSec && p.spec.perfectParryTimeStealSec > 0 && d.timeLeft !== null) {
+    addTime(d, p.spec.perfectParryTimeStealSec);
+  }
   emit(d, perfect ? 'perfect_parry' : 'parry', multiplier, p.spec.attackName);
   enqueue(d, 'parry', undefined, undefined, { perfect });
   return { kind: perfect ? 'perfect' : 'parry', multiplier, flatBonus, tidalCounterBonus, staggerFlatBonus, wasStaggered };

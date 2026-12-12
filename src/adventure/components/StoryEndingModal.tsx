@@ -386,11 +386,11 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
                 style={st.creditsPaper}
                 contentStyle={st.creditsContent}
               >
-                <Text style={st.creditsTitle}>TRIOEVO · STARFALL VALLEY</Text>
+                <Text style={st.creditsTitle}>NSHAPES · THE ALIEN INVASION</Text>
                 <Text style={st.creditsLine}>
-                  59 Campaign Levels · 60 Armory Weapons · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}
+                  59 Campaign Battles · 3 Supreme Overlords · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}
                 </Text>
-                <Text style={st.creditsNote}>Built with joy for fast eyes, bold builds, and clever Matches.</Text>
+                <Text style={st.creditsNote}>S.S. Galaxy Noggin unplugged! Built with joy for fast eyes, bold builds, and clever Matches.</Text>
               </PaperSurface>
             </Animated.View>
           )}
@@ -504,10 +504,15 @@ const StarRestoredScene: React.FC<{ width: number; height: number; reduced: bool
         <Icon name="delapouite/star-formation" size={64} color={GOLD} />
       </Animated.View>
       <Animated.View style={[st.hydraFadeWrap, hydraStyle]}>
-        <LivingBreath seedKey="ending-hydra" size={72} active={!paused}>
+        <LivingBreath seedKey="ending-overlord" size={76} active={!paused}>
           <EnemyAvatar
-            enemy={{ name: 'The Hydra', icon: 'lorc/hydra', tier: 4 }}
-            size={72}
+            enemy={{
+              name: 'All the Brains',
+              icon: 'lorc/brain',
+              tier: 4,
+              alienSlug: 'all-the-brains',
+            } as { name: string; icon: 'lorc/brain'; tier: number }}
+            size={76}
             mood="cornered"
             animate={false}
             lightweight
@@ -747,7 +752,7 @@ const CreditsScene: React.FC<{ fighter: CharacterName; reduced: boolean; paused:
           size="sm"
           stitched
           icon="lorc/trophy"
-          label="CHAMPION OF STARFALL VALLEY"
+          label="CHAMPION OF EARTH · ARMADA OUTSMARTED"
           style={st.crownRibbon}
           textStyle={st.crownPillText}
         />
