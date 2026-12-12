@@ -41,6 +41,7 @@ import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
 import type { AdventureSave, LevelDef, MechanicDef, PassiveId, SynergyAttrId } from '../types';
+import { prefetchAlienEnemyAssets } from '@/components/enemies/alienEnemyRegistry';
 import { prefetchBiomeBackdrop } from './StageBackdrop';
 import { getBiome } from '../data/biomes';
 import { foeDisplay, levelFoe } from '../data/foes';
@@ -959,10 +960,12 @@ const LevelPreview: React.FC<Props> = props => {
     setClosing(false);
   }, [clearExitSafetyTimer]);
 
-  // Pre-warm the selected battle's NB3 stage backdrop before Fight!
+  // Pre-warm the selected battle's NB3 stage backdrop + alien standee assets before Fight!
   useEffect(() => {
     if (!level) return;
+    const foe = levelFoe(level);
     void prefetchBiomeBackdrop(level.biome);
+    void prefetchAlienEnemyAssets(foe.name);
   }, [level]);
 
   useEffect(() => {

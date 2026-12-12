@@ -148,7 +148,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
         return (
           <>
             <View style={st.headerRow}>
-              <EnemyAvatar enemy={foeInfo} size={52} hp={shownHp} maxHp={run.foeMaxHp} mood="menacing" lightweight animate={allowPortraitMotion} framed />
+              <EnemyAvatar enemy={foeInfo} size={52} hp={shownHp} maxHp={run.foeMaxHp} mood="menacing" variant="closeup" lightweight animate={allowPortraitMotion} framed />
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <Eyebrow text={run.level.isBoss ? 'Boss Foe' : 'Current Foe'} />
                 <Text style={titleStyle}>{run.foeName}</Text>

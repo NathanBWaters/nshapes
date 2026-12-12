@@ -486,7 +486,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                   <View pointerEvents="none" style={st.bossTagStitch} />
                   <View style={st.bossAvatarOverlap}>
                     <PaperSticker borderPx={2.2} showShadow>
-                      <EnemyAvatar enemy={bossFoe} size={isNarrow ? 28 : 34} mood="enraged" animate={false} lightweight />
+                      <EnemyAvatar enemy={bossFoe} size={isNarrow ? 28 : 34} mood="enraged" variant="closeup" animate={false} lightweight />
                     </PaperSticker>
                   </View>
                   <Text style={[st.bossPreviewText, isNarrow && st.bossPreviewTextNarrow]} numberOfLines={1}>
@@ -699,7 +699,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
               <View style={st.bossHeaderRow}>
                 <View style={st.bossPortrait}>
                   <PaperSticker borderPx={2.4}>
-                    <EnemyAvatar enemy={bossFoe} size={62} mood="enraged" animate={false} lightweight />
+                    <EnemyAvatar enemy={bossFoe} size={62} mood="enraged" variant="closeup" animate={false} lightweight />
                   </PaperSticker>
                 </View>
                 <View style={st.bossTitleCol}>
@@ -1014,6 +1014,7 @@ const MapNodeButton: React.FC<{
                   enemy={liveFoe}
                   size={isBoss ? (compact ? 48 : 54) : (compact ? 43 : 52)}
                   mood={isBoss ? 'enraged' : 'menacing'}
+                  variant="closeup"
                   showStandeeBase={false}
                   animate={false}
                   lightweight

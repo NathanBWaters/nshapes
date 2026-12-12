@@ -305,6 +305,7 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
       tier,
       bigTier,
       damage,
+      displayDamage,
       flies,
       sour,
       quiet: !!ctx.reduced || (takes && index >= FX_TIMING.maxSteps),

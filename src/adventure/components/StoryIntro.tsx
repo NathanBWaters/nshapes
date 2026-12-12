@@ -506,6 +506,7 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
               enemy={levelFoe(getLevel(levelId))}
               size={raiderSize}
               mood="menacing"
+              variant="closeup"
               animate={false}
               lightweight
             />

@@ -2340,10 +2340,11 @@ const MapNode: React.FC<{
                 enemy={foe}
                 size={enemySize}
                 mood="idle"
+                variant="closeup"
                 lightweight
                 animate={false}
                 paperCutout
-                showStandeeBase
+                showStandeeBase={false}
               />
             </View>
           ) : locked ? (
@@ -2358,10 +2359,11 @@ const MapNode: React.FC<{
               enemy={foe}
               size={enemySize}
               mood={isFrontier ? 'menacing' : 'idle'}
+              variant="closeup"
               lightweight
               animate={false}
               paperCutout
-              showStandeeBase
+              showStandeeBase={false}
             />
           )}
         </CorrugatedPedestal>

@@ -195,6 +195,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                     hp={run.foeHp}
                     maxHp={run.foeMaxHp}
                     mood="victory"
+                    variant="closeup"
                     animate={false}
                     lightweight
                     framed

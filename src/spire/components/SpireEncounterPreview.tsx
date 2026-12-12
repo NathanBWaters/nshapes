@@ -125,7 +125,7 @@ const SummitFoeTrickStrip: React.FC<{ foe: FoeDisplay }> = ({ foe }) => {
         style={st.plateFill}
       />
       <View style={st.trickStripRow}>
-        <EnemyAvatar enemy={foe} size={28} mood="menacing" showStandeeBase={false} lightweight />
+        <EnemyAvatar enemy={foe} size={28} mood="menacing" variant="closeup" showStandeeBase={false} lightweight />
         <Text style={st.trickStripText}>
           <Text style={st.trickStripLabel}>{foe.name}&apos;s Trick: </Text>
           {foe.ability}
@@ -653,6 +653,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 enemy={foe}
                 size={isShortLandscape ? 56 : encounter.kind === 'boss' ? 96 : 92}
                 mood={foeMood}
+                variant="closeup"
                 lightweight
                 showStandeeBase={false}
                 interactive

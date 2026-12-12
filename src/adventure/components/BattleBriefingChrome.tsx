@@ -261,6 +261,7 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
                     enemy={foe}
                     size={isNarrow ? 48 : floating ? 60 : 52}
                     mood={foeMood}
+                    variant="closeup"
                     reaction={reaction}
                     lightweight={foeLightweight}
                     showStandeeBase={false}
@@ -389,6 +390,7 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
               enemy={foe}
               size={isNarrow ? (foeTone === 'boss' ? 92 : 86) : foeTone === 'boss' ? 114 : 108}
               mood={foeMood}
+              variant="closeup"
               reaction={reaction}
               lightweight={foeLightweight}
               showStandeeBase={false}

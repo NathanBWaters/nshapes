@@ -412,10 +412,23 @@ export default function FxStudio() {
           setFlashTrigger(t => t + 1);
         }
         const foeAct = beat.row.enemy;
+        const hitDamage = beat.displayDamage ?? beat.damage;
         if (foeAct === 'criticalHit') {
-          enemyConductor.triggerReaction('crit_pain', { hitTier: beat.tier, hitKind: hitKindOf(beat.event.type), moveKind: beat.event.type });
+          enemyConductor.triggerReaction('crit_pain', {
+            hitTier: beat.tier,
+            hitKind: hitKindOf(beat.event.type),
+            moveKind: beat.event.type,
+            damage: hitDamage,
+            isLeadBeat: beat.lead,
+          });
         } else if (foeAct === 'hit') {
-          enemyConductor.triggerReaction('pain', { hitTier: beat.tier, hitKind: hitKindOf(beat.event.type), moveKind: beat.event.type });
+          enemyConductor.triggerReaction('pain', {
+            hitTier: beat.tier,
+            hitKind: hitKindOf(beat.event.type),
+            moveKind: beat.event.type,
+            damage: hitDamage,
+            isLeadBeat: beat.lead,
+          });
         } else if (foeAct === 'attack') enemyConductor.triggerReaction('attack');
         else if (foeAct === 'gloat') enemyConductor.triggerReaction('taunt');
         else if (foeAct === 'regen') enemyConductor.triggerReaction('regen');
@@ -792,7 +805,10 @@ export default function FxStudio() {
                     hp={shownHp}
                     maxHp={STUDIO_MAX_HP}
                     mood={enemyConductor.mood}
+                    variant="full"
                     reaction={enemyConductor.reaction}
+                    lastHitDamage={enemyConductor.lastHitDamage}
+                    hitReactionNonce={enemyConductor.hitReactionNonce}
                     hitTier={enemyConductor.reaction?.hitTier}
                     hitKind={enemyConductor.reaction?.hitKind}
                     hideImpactStars={true}
