@@ -203,7 +203,7 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
     await expect(page.getByTestId('leaderboard-close')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('leaderboard-modal-title')).toContainText('Battle 2-4');
     await expect(page.getByTestId('leaderboard-locked-scope-banner')).toContainText('World 2');
-    await expect(page.getByTestId('leaderboard-locked-scope-banner')).toContainText('Masked Bandit');
+    await expect(page.getByTestId('leaderboard-locked-scope-banner')).toContainText('Inspector Shush-Lens');
     await expect(page.getByTestId('scope-tab-adventure')).toHaveCount(0);
     await expect(page.getByTestId('scope-tab-daily-summit')).toHaveCount(0);
     await expect(page.getByTestId('scope-tab-summit')).toHaveCount(0);

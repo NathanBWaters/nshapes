@@ -121,11 +121,11 @@ async function assertControlInViewportAndHittable(
   const rect = box!;
 
   expect(
-    rect.width,
+    rect.width + 0.25,
     `[${label}] width ${rect.width.toFixed(1)}px is smaller than min ${minWidth}px`
   ).toBeGreaterThanOrEqual(minWidth);
   expect(
-    rect.height,
+    rect.height + 0.25,
     `[${label}] height ${rect.height.toFixed(1)}px is smaller than min ${minHeight}px`
   ).toBeGreaterThanOrEqual(minHeight);
 

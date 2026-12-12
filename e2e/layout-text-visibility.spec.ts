@@ -145,10 +145,10 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     ]) {
       await page.setViewportSize(vp);
 
-      // A brand-new player: the story (two crisp beats), then straight onto the guided 1-1 board
+      // A brand-new player: the Alien Invasion cold-open (three crisp beats), then straight onto the guided 1-1 board
       await page.goto('/dev/adventure?save=fresh');
       await expect(page.getByTestId('story-intro')).toBeVisible({ timeout: 20000 });
-      for (let beat = 1; beat <= 2; beat++) {
+      for (let beat = 1; beat <= 3; beat++) {
         // (the words of a beat rise in a moment after its scene starts)
         await page.waitForTimeout(beat === 1 ? 1500 : 700);
         await assertAllTextVisible(page, `Story beat ${beat} (${vp.width}x${vp.height})`);
