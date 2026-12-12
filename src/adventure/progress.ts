@@ -490,6 +490,11 @@ const normalizeCoachMarks = (keys: readonly string[] | undefined): string[] => {
       if (isLegacyFighterName(fName)) {
         nextKey = `passives_${normalizeFighterName(fName)}`;
       }
+    } else if (k.startsWith('fighter_tutorial_')) {
+      const fName = k.slice('fighter_tutorial_'.length);
+      if (isLegacyFighterName(fName)) {
+        nextKey = `fighter_tutorial_${normalizeFighterName(fName)}`;
+      }
     }
     if (!out.includes(nextKey)) out.push(nextKey);
   }
@@ -1771,6 +1776,8 @@ export const COACH_KEYS = {
   fightStart: (mechanicId: string) => `start_${mechanicId}`,
   /** The first fight with a fighter: what its two passives do */
   passives: (fighter: CharacterName) => `passives_${fighter}`,
+  /** Optional quick live-board mechanics tutorial offered when selecting a new fighter */
+  fighterTutorial: (fighter: CharacterName) => `fighter_tutorial_${fighter}`,
   /** The first fight where a level places this hazard */
   hazard: (kind: 'timeBombs' | 'snares') => `hazard_${kind}`,
   /** The first time a per-weapon evolution ignites */
@@ -1805,6 +1812,13 @@ export const markMechanicSeen = (save: AdventureSave, key: string): AdventureSav
 
 export const markCoachMarkSeen = (save: AdventureSave, key: string): AdventureSave =>
   save.seenCoachMarks.includes(key) ? save : { ...save, seenCoachMarks: [...save.seenCoachMarks, key] };
+
+/** True when this fighter's optional mechanics tutorial has already been seen/skipped (or is the starter fighter). */
+export const hasSeenFighterTutorial = (
+  save: Pick<AdventureSave, 'seenCoachMarks'>,
+  fighter: CharacterName
+): boolean =>
+  fighter === 'Orange Tabby' || save.seenCoachMarks.includes(COACH_KEYS.fighterTutorial(fighter));
 
 /** Record that the 5-5 campaign ending ceremony has been watched or skipped. */
 export const markEndingSeen = (save: AdventureSave): AdventureSave =>
@@ -1885,6 +1899,7 @@ export const createMaxedSave = (): AdventureSave => {
       ...mechanicIds.map(COACH_KEYS.event),
       ...mechanicIds.map(COACH_KEYS.fightStart),
       ...FIGHTERS.map(f => COACH_KEYS.passives(f.name)),
+      ...FIGHTERS.map(f => COACH_KEYS.fighterTutorial(f.name)),
       COACH_KEYS.hazard('timeBombs'),
       COACH_KEYS.hazard('snares'),
       COACH_KEYS.evolution,

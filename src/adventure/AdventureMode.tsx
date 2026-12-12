@@ -36,6 +36,7 @@ import { band, music, setMusicEnabled, setSfxOverride, sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
+import type { CharacterName } from '@/types';
 import type { AdventureSave, FeatureDestination, LevelDef, MechanicDef, RunState } from './types';
 import { LEVELS, MAIN_LEVELS, getLevel, isFinaleLevel, mainIndexOf } from './data/levels';
 import { getMapKey, isMapKeyClaimed, isMapKeyReached, lockedFighters, mapKeyAfter } from './data/mapKeys';
@@ -50,9 +51,11 @@ import {
   equippedCharms,
   equipWeaponEvolution,
   getFrontierLevel,
+  hasSeenFighterTutorial,
   isLevelCleared,
   isLevelUnlocked,
   isMapAndCampUnlocked,
+  COACH_KEYS,
   LESSON_KEYS,
   markCoachMarkSeen,
   markEndingSeen,
@@ -92,6 +95,8 @@ import AdventureRun, { type RecordedDefeat } from './components/AdventureRun';
 import LevelResults from './components/LevelResults';
 import type { CampTab } from './components/Camp';
 import FriendRescueModal from './components/FriendRescueModal';
+import FighterTutorialPrompt from './components/FighterTutorialPrompt';
+import { buildFighterTutorialConfig } from './fighterTutorials';
 import StoryIntro from './components/StoryIntro';
 import { AdventureCoopBanner } from './components/AdventureCoopBanner';
 import { AdventureCoopModal } from './components/AdventureCoopModal';
@@ -145,6 +150,7 @@ const countUnlockSteps = (unlocks: readonly Unlock[]): number => {
 };
 
 type SandboxReturn =
+  | { kind: 'map'; highlight?: string | null }
   | { kind: 'camp'; tab?: CampTab; returnLevelId?: string }
   | { kind: 'preview'; levelId: string };
 
@@ -152,7 +158,7 @@ type Screen =
   /** The cold open: the story, then straight into the first fight */
   | { kind: 'story' }
   | { kind: 'map'; highlight?: string | null }
-  | { kind: 'run'; levelId: string; seed: number; isRetry?: boolean; forceOpeningTutorial?: boolean; sandboxReturn?: SandboxReturn; coopFightId?: string }
+  | { kind: 'run'; levelId: string; seed: number; isRetry?: boolean; forceOpeningTutorial?: boolean; fighterTutorial?: CharacterName; sandboxReturn?: SandboxReturn; coopFightId?: string }
   /** `bestDpm`: the best damage per minute on this level before this battle (null: first time) */
   | {
       kind: 'results';
@@ -207,6 +213,7 @@ type ActiveOverlay =
   | { kind: 'reference'; mechanic: MechanicDef; returnPreviewLevel?: LevelDef }
   | { kind: 'unlocks'; unlocks: Unlock[]; rewardSession?: RewardSession }
   | { kind: 'rescue'; keyId: string; rewardSession?: RewardSession }
+  | { kind: 'fighterTutorialPrompt'; fighter: CharacterName; returnTo: SandboxReturn }
   | { kind: 'ending'; returnToMapOnDone?: boolean; levelId?: string }
   | { kind: 'settings' };
 
@@ -234,6 +241,10 @@ interface Props {
   devResult?: { levelId: string; run: RunState; stars: number };
   /** Dev (/dev/adventure?rescue=key-1): open the Friend Rescue modal directly for a map key */
   devRescueKeyId?: string;
+  /** Dev (/dev/adventure?tutorial=Sly+Fox): jump straight into a fighter's Practice Mode tutorial */
+  devFighterTutorial?: CharacterName;
+  /** Dev (/dev/adventure?tutorialPrompt=Sly+Fox): open the optional fighter tutorial prompt directly */
+  devTutorialPrompt?: CharacterName;
   /** Dev (/dev/adventure?level=5-4): jump straight into a live fight for this level id */
   devLevelId?: string;
   /** True when hosted inside `Game.tsx`'s top-level `ScreenTransition` (prevents double enter/exit) */
@@ -273,6 +284,8 @@ const AdventureMode: React.FC<Props> = ({
   coldOpen = true,
   devResult,
   devRescueKeyId,
+  devFighterTutorial,
+  devTutorialPrompt,
   devLevelId,
   devSeed,
   hostTransition = false,
@@ -301,13 +314,23 @@ const AdventureMode: React.FC<Props> = ({
   const [history, setHistory] = useState<BattleRecord[]>(loadBattleHistory);
   const historyRef = useRef(history);
   historyRef.current = history;
-  const [screen, setScreenNow] = useState<Screen>(() =>
-    devLevelId && !initialCoopCode
+  const [screen, setScreenNow] = useState<Screen>(() => {
+    if (devFighterTutorial && !initialCoopCode) {
+      const cfg = buildFighterTutorialConfig(devFighterTutorial, save);
+      return {
+        kind: 'run',
+        levelId: cfg.level.id,
+        seed: devSeed ?? cfg.seed,
+        fighterTutorial: devFighterTutorial,
+        sandboxReturn: { kind: 'map' },
+      };
+    }
+    return devLevelId && !initialCoopCode
       ? { kind: 'run', levelId: devLevelId, seed: devSeed ?? randomSeed() }
       : coldOpen && isFirstVisit(save) && !initialCoopCode
         ? { kind: 'story' }
-        : { kind: 'map', ...(devLevelId ? { highlight: devLevelId } : {}) }
-  );
+        : { kind: 'map', ...(devLevelId ? { highlight: devLevelId } : {}) };
+  });
   // Every change of screen goes through the one shared transition (src/components/ScreenTransition.tsx);
   // vertical axis keeps transitions crisp (`<= 180ms` enter) with zero horizontal viewport overflow on slow devices.
   const transition = useScreenTransition({ enterOnMount: !hostTransition, axis: 'y', durationMs: MS.quick });
@@ -321,8 +344,14 @@ const AdventureMode: React.FC<Props> = ({
 
   // Single overlay state machine + monotonic navEpochRef guarding all delayed callbacks
   const [overlay, setOverlay] = useState<ActiveOverlay>(() =>
-    devRescueKeyId ? { kind: 'rescue', keyId: devRescueKeyId } : { kind: 'none' }
+    devRescueKeyId
+      ? { kind: 'rescue', keyId: devRescueKeyId }
+      : devTutorialPrompt
+        ? { kind: 'fighterTutorialPrompt', fighter: devTutorialPrompt, returnTo: { kind: 'map' } }
+        : { kind: 'none' }
   );
+  /** Deferred fighter tutorial prompt queued when selecting a new friend inside FriendRescueModal / UnlockReveal */
+  const pendingTutorialFighterRef = useRef<CharacterName | null>(null);
   const [hasOpenedEnding, setHasOpenedEnding] = useState(false);
   if (overlay.kind === 'ending' && !hasOpenedEnding) {
     setHasOpenedEnding(true);
@@ -425,6 +454,16 @@ const AdventureMode: React.FC<Props> = ({
       setOverlay({ kind: 'none' });
       return true;
     }
+    if (overlay.kind === 'fighterTutorialPrompt') {
+      const { fighter, returnTo } = overlay;
+      setSave(s => markCoachMarkSeen(s, COACH_KEYS.fighterTutorial(fighter)));
+      setOverlay(
+        returnTo.kind === 'preview'
+          ? { kind: 'preview', level: getLevel(returnTo.levelId) }
+          : { kind: 'none' }
+      );
+      return true;
+    }
     if (overlay.kind === 'ending') {
       const returnToMap = Boolean(overlay.returnToMapOnDone);
       const returnLevelId = overlay.levelId ?? '5-5';
@@ -451,7 +490,9 @@ const AdventureMode: React.FC<Props> = ({
     if (screen.kind === 'run') {
       if (screen.sandboxReturn) {
         const ret = screen.sandboxReturn;
-        if (ret.kind === 'camp') {
+        if (ret.kind === 'map') {
+          setScreen({ kind: 'map', highlight: ret.highlight });
+        } else if (ret.kind === 'camp') {
           setScreen({ kind: 'camp', tab: ret.tab, returnLevelId: ret.returnLevelId });
         } else {
           const retLvl = getLevel(ret.levelId);
@@ -803,7 +844,19 @@ const AdventureMode: React.FC<Props> = ({
       coop.returnToMap();
     }
     const highlight = nxt && isLevelUnlocked(currentSave, nxt) ? nxt.id : lvl.id;
-    setScreen({ kind: 'map', highlight });
+    const queuedTutorial = pendingTutorialFighterRef.current;
+    pendingTutorialFighterRef.current = null;
+    setScreen(
+      { kind: 'map', highlight },
+      queuedTutorial && !coop.isCoop && !hasSeenFighterTutorial(saveRef.current, queuedTutorial)
+        ? () =>
+            setOverlay({
+              kind: 'fighterTutorialPrompt',
+              fighter: queuedTutorial,
+              returnTo: { kind: 'map', highlight },
+            })
+        : undefined
+    );
   }, [coop, nextLevelAfter, setSave, setScreen, startRun]);
 
   /** Step forward through the ordered post-battle reward session (UnlockReveal slices + mandatory FriendRescueModal keys + 5-5 ending -> Map). */
@@ -1179,6 +1232,25 @@ const AdventureMode: React.FC<Props> = ({
     },
   });
 
+  const launchFighterTutorial = useCallback((fighter: CharacterName, returnTo: SandboxReturn) => {
+    const cfg = buildFighterTutorialConfig(fighter, saveRef.current);
+    setSave(s => markCoachMarkSeen(s, COACH_KEYS.fighterTutorial(fighter)));
+    setPreviewExit('cut');
+    setScreen({
+      kind: 'run',
+      levelId: cfg.level.id,
+      seed: cfg.seed,
+      fighterTutorial: fighter,
+      sandboxReturn: returnTo,
+    });
+  }, [setSave, setScreen]);
+
+  const maybePromptFighterTutorial = useCallback((fighter: CharacterName, returnTo: SandboxReturn) => {
+    if (coop.isCoop) return;
+    if (hasSeenFighterTutorial(saveRef.current, fighter)) return;
+    setOverlay({ kind: 'fighterTutorialPrompt', fighter, returnTo });
+  }, [coop.isCoop]);
+
   const previewLevel = overlay.kind === 'preview' ? overlay.level : null;
   const activeTeaching = overlay.kind === 'teaching' ? overlay.teaching : null;
   const activeReference = overlay.kind === 'reference' ? overlay.mechanic : null;
@@ -1241,21 +1313,26 @@ const AdventureMode: React.FC<Props> = ({
       />
     );
   } else if (screen.kind === 'run') {
-    const rawLevel = getLevel(screen.levelId);
+    const fighterTutorial = screen.fighterTutorial;
+    const tutorialConfig = fighterTutorial ? buildFighterTutorialConfig(fighterTutorial, save) : null;
+    const rawLevel = tutorialConfig ? tutorialConfig.level : getLevel(screen.levelId);
     // Keep Practice Arena (`1-4D`) on 2-feature (Shape & Color) cards until the player reaches Battle 5 (`attr_number`)
     const baseLevel: LevelDef =
-      rawLevel.rules.sandbox && !save.seenMechanics.includes('attr_number') && !isLevelCleared(save, '1-5')
+      !tutorialConfig && rawLevel.rules.sandbox && !save.seenMechanics.includes('attr_number') && !isLevelCleared(save, '1-5')
         ? { ...rawLevel, rules: { ...rawLevel.rules, attributes: ['shape', 'color'], boardSize: 9 } }
         : rawLevel;
     const isCoopFight = Boolean(coop.isCoop && !baseLevel.rules.sandbox && !coop.spectatingFight);
     const level: LevelDef = isCoopFight
       ? scaleAdventureLevelForCoop(baseLevel, coop.partySize, coop.activeFight?.waveMaxHps)
       : baseLevel;
-    const relief = resolveRunReliefOptions(baseLevel, save);
+    const runSave = tutorialConfig ? tutorialConfig.tutorialSave : save;
+    const relief = resolveRunReliefOptions(baseLevel, runSave);
     const sandboxReturn = screen.sandboxReturn;
     const handleSandboxReturn = sandboxReturn
       ? () => {
-          if (sandboxReturn.kind === 'camp') {
+          if (sandboxReturn.kind === 'map') {
+            setScreen({ kind: 'map', highlight: sandboxReturn.highlight });
+          } else if (sandboxReturn.kind === 'camp') {
             setScreen({ kind: 'camp', tab: sandboxReturn.tab, returnLevelId: sandboxReturn.returnLevelId });
           } else {
             const retLvl = getLevel(sandboxReturn.levelId);
@@ -1263,13 +1340,24 @@ const AdventureMode: React.FC<Props> = ({
           }
         }
       : undefined;
+    const sandboxReturnLabel = sandboxReturn
+      ? sandboxReturn.kind === 'preview'
+        ? fighterTutorial
+          ? 'Back to Battle'
+          : 'Back to Preview'
+        : sandboxReturn.kind === 'camp'
+          ? 'Back to Camp'
+          : 'Back to Map'
+      : undefined;
     body = (
       <AdventureRun
-        key={`${screen.levelId}-${screen.coopFightId ?? screen.seed}`}
+        key={`${screen.levelId}-${fighterTutorial ?? 'std'}-${screen.coopFightId ?? screen.seed}`}
         level={level}
-        save={save}
+        save={runSave}
         seed={screen.seed}
         relief={relief}
+        featuresOverride={tutorialConfig?.features}
+        fighterTutorial={fighterTutorial}
         runOverrides={
           screen.forceOpeningTutorial || isCoopFight
             ? {
@@ -1280,7 +1368,7 @@ const AdventureMode: React.FC<Props> = ({
         }
         coopSession={isCoopFight ? coop.combatSession : undefined}
         initialIsRetry={screen.isRetry}
-        sandboxReturnLabel={sandboxReturn ? (sandboxReturn.kind === 'preview' ? 'Back to Preview' : 'Back to Camp') : undefined}
+        sandboxReturnLabel={sandboxReturnLabel}
         onSandboxReturn={handleSandboxReturn}
         autoPlayer={autoPlayer}
         onFinish={(run, tape) => handleFinish(level, run, tape)}
@@ -1288,6 +1376,10 @@ const AdventureMode: React.FC<Props> = ({
           handleLeft(level, run, tape);
           if (isCoopFight && coop.isHost) {
             coop.returnToMap();
+          }
+          if (handleSandboxReturn) {
+            handleSandboxReturn();
+            return;
           }
           if (!isMapAndCampUnlocked(saveRef.current)) {
             if (level.id === MAIN_LEVELS[0].id) {
@@ -1305,6 +1397,10 @@ const AdventureMode: React.FC<Props> = ({
         }}
         onRestart={(run, tape) => {
           handleLeft(level, run, tape);
+          if (fighterTutorial) {
+            launchFighterTutorial(fighterTutorial, sandboxReturn ?? { kind: 'map' });
+            return;
+          }
           if (isCoopFight) {
             if (coop.isHost) coop.startFight(baseLevel);
             return;
@@ -1492,7 +1588,24 @@ const AdventureMode: React.FC<Props> = ({
               setScreen({ kind: 'map', highlight: lvl.id }, () => setOverlay({ kind: 'preview', level: lvl }));
             }
           }}
-          onChange={setSave}
+          onChange={nextSave => {
+            const prevFighter = saveRef.current.selectedFighter;
+            setSave(nextSave);
+            if (nextSave.selectedFighter !== prevFighter) {
+              maybePromptFighterTutorial(nextSave.selectedFighter, {
+                kind: 'camp',
+                tab: 'fighters',
+                returnLevelId: screen.returnLevelId,
+              });
+            }
+          }}
+          onPracticeFighterTutorial={fighter =>
+            launchFighterTutorial(fighter, {
+              kind: 'camp',
+              tab: 'fighters',
+              returnLevelId: screen.returnLevelId,
+            })
+          }
           onRateBattle={handleCampRateBattle}
           onTestLoadout={
             isLevelCleared(save, '1-4')
@@ -1569,7 +1682,14 @@ const AdventureMode: React.FC<Props> = ({
           }
           onClose={() => { setPreviewExit('slide'); setOverlay({ kind: 'none' }); }}
           onPlay={handlePlay}
-          onSelectFighter={f => { sfx('click'); setSave(s => ({ ...s, selectedFighter: f })); }}
+          onSelectFighter={f => {
+            sfx('click');
+            const changed = f !== saveRef.current.selectedFighter;
+            setSave(s => ({ ...s, selectedFighter: f }));
+            if (changed && previewLevel) {
+              maybePromptFighterTutorial(f, { kind: 'preview', levelId: previewLevel.id });
+            }
+          }}
           onSelectCharm={id => { sfx('click'); setSave(s => toggleCharm(s, id)); }}
           onSelectEvolution={(weaponId, evoId) => { setSave(s => equipWeaponEvolution(s, weaponId, evoId)); }}
           onJumpToBounty={bountyId => {
@@ -1662,7 +1782,13 @@ const AdventureMode: React.FC<Props> = ({
             finalExitLabel={unlockFinalExitLabel}
             navigatesOnDone={Boolean(rewardSession)}
             onClaimAll={rewardSession ? handleClaimAllUnlocks : undefined}
-            onUseFighter={name => setSave(s => ({ ...s, selectedFighter: name }))}
+            onUseFighter={name => {
+              const changed = name !== saveRef.current.selectedFighter;
+              setSave(s => ({ ...s, selectedFighter: name }));
+              if (changed && !coop.isCoop && !hasSeenFighterTutorial(saveRef.current, name)) {
+                pendingTutorialFighterRef.current = name;
+              }
+            }}
             onEquipCharm={id => setSave(s => equipCharm(s, id))}
             onSwapCharm={(replaceId, withId) => { sfx('confirm'); setSave(s => swapCharm(s, replaceId, withId)); }}
             onEquipEvolution={(weaponId: string, evoId: string) => {
@@ -1721,7 +1847,17 @@ const AdventureMode: React.FC<Props> = ({
                 return;
               }
               setUnlocksRevealed(true);
-              setOverlay({ kind: 'none' });
+              const queuedTutorial = pendingTutorialFighterRef.current;
+              pendingTutorialFighterRef.current = null;
+              if (queuedTutorial && !coop.isCoop && !hasSeenFighterTutorial(saveRef.current, queuedTutorial)) {
+                setOverlay({
+                  kind: 'fighterTutorialPrompt',
+                  fighter: queuedTutorial,
+                  returnTo: { kind: 'map' },
+                });
+              } else {
+                setOverlay({ kind: 'none' });
+              }
             }}
           />
         </LazyModalBoundary>
@@ -1740,7 +1876,13 @@ const AdventureMode: React.FC<Props> = ({
           deferredKeyIds.current.delete(keyId);
           setSave(s => claimMapKey(s, keyId, fighterName));
         }}
-        onUseFighter={fighterName => setSave(s => ({ ...s, selectedFighter: fighterName }))}
+        onUseFighter={fighterName => {
+          const changed = fighterName !== saveRef.current.selectedFighter;
+          setSave(s => ({ ...s, selectedFighter: fighterName }));
+          if (changed && !coop.isCoop && !hasSeenFighterTutorial(saveRef.current, fighterName)) {
+            pendingTutorialFighterRef.current = fighterName;
+          }
+        }}
         onClose={deferred => {
           const session = overlay.kind === 'rescue' ? overlay.rewardSession : undefined;
           if (session) {
@@ -1751,7 +1893,33 @@ const AdventureMode: React.FC<Props> = ({
             return;
           }
           if (deferred && activeRescueKeyId) deferredKeyIds.current.add(activeRescueKeyId);
-          setOverlay({ kind: 'none' });
+          const queuedTutorial = pendingTutorialFighterRef.current;
+          pendingTutorialFighterRef.current = null;
+          if (!deferred && queuedTutorial && !coop.isCoop && !hasSeenFighterTutorial(saveRef.current, queuedTutorial)) {
+            setOverlay({
+              kind: 'fighterTutorialPrompt',
+              fighter: queuedTutorial,
+              returnTo: { kind: 'map' },
+            });
+          } else {
+            setOverlay({ kind: 'none' });
+          }
+        }}
+      />
+      <FighterTutorialPrompt
+        fighter={overlay.kind === 'fighterTutorialPrompt' ? overlay.fighter : null}
+        onStartTutorial={fighter => {
+          const returnTo = overlay.kind === 'fighterTutorialPrompt' ? overlay.returnTo : { kind: 'map' as const };
+          launchFighterTutorial(fighter, returnTo);
+        }}
+        onSkip={fighter => {
+          const returnTo = overlay.kind === 'fighterTutorialPrompt' ? overlay.returnTo : { kind: 'map' as const };
+          setSave(s => markCoachMarkSeen(s, COACH_KEYS.fighterTutorial(fighter)));
+          setOverlay(
+            returnTo.kind === 'preview'
+              ? { kind: 'preview', level: getLevel(returnTo.levelId) }
+              : { kind: 'none' }
+          );
         }}
       />
       {(hasOpenedEnding || overlay.kind === 'ending') && (

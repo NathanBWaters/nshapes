@@ -26,6 +26,8 @@ import { normalizeFighterName } from '@/utils/fighterMigration';
  * - ?keys=ready  — with save=before:X-Y, leave reached Golden Rescue Keys unclaimed on the map
  * - ?replayFrom=1-1 — rewind `lastSeenMapLevelId` to replay the world-healing catch-up journey (`none` = from start)
  * - ?rescue=key-1 — open the Friend Rescue modal directly for that Golden Key
+ * - ?tutorial=Sly+Fox — jump straight into a fighter's Practice Mode mechanics tutorial
+ * - ?tutorialPrompt=Sly+Fox — open the optional Fighter Tutorial prompt modal directly
  * - ?autoplay=true — the board plays itself (for watching flows end to end)
  * - ?intro=false — a fresh save opens on the map instead of the story and the first fight
  */
@@ -40,6 +42,8 @@ export default function DevAdventure() {
     replayFrom?: string;
     revealed?: string;
     rescue?: string;
+    tutorial?: string;
+    tutorialPrompt?: string;
     autoplay?: string;
     intro?: string;
     guides?: string;
@@ -70,6 +74,13 @@ export default function DevAdventure() {
     : undefined;
 
   const devLevelId = params.level && LEVELS.some(l => l.id === params.level) ? params.level : undefined;
+  const resolveFighterParam = (raw?: string): CharacterName | undefined => {
+    if (!raw || !raw.trim()) return undefined;
+    const normalized = normalizeFighterName(raw.trim());
+    return FIGHTERS.find(f => f.name.toLowerCase() === normalized.toLowerCase())?.name as CharacterName | undefined;
+  };
+  const devFighterTutorial = resolveFighterParam(params.tutorial);
+  const devTutorialPrompt = resolveFighterParam(params.tutorialPrompt);
   if (initialSave && (params.replayFrom !== undefined || params.revealed === 'true' || params.revealed === '1')) {
     const next: AdventureSave = { ...initialSave };
     if (params.replayFrom !== undefined) {
@@ -127,6 +138,8 @@ export default function DevAdventure() {
         autoPlayer={params.autoplay === 'true'}
         coldOpen={params.intro !== 'false'}
         devRescueKeyId={params.rescue || undefined}
+        devFighterTutorial={devFighterTutorial}
+        devTutorialPrompt={devTutorialPrompt}
         devLevelId={devLevelId}
         devSeed={devSeed}
         onExit={() => router.replace('/')}

@@ -202,6 +202,8 @@ interface Props {
   onReturnToLevel?: (level: LevelDef) => void;
   /** 1-tap jump into 1-4D Training Lab sandbox with current build */
   onTestLoadout?: (activeTab?: CampTab | null) => void;
+  /** 1-tap launch into a quick live-board mechanics tutorial for any unlocked fighter */
+  onPracticeFighterTutorial?: (fighter: CharacterName) => void;
   /** Reload the save after a Backup Code restore from the Camp Settings sheet */
   onSaveRestored?: () => void;
   /** Replay the 1-1 walkthrough from the Camp Settings sheet */
@@ -254,6 +256,7 @@ const Camp: React.FC<Props> = ({
   returnLevel,
   onReturnToLevel,
   onTestLoadout,
+  onPracticeFighterTutorial,
   onSaveRestored,
   onReplayWalkthrough,
 }) => {
@@ -1303,6 +1306,7 @@ const Camp: React.FC<Props> = ({
                         )}
                         {unlocked && !selected && (
                           <StitchedButton
+                            testID={`camp-use-fighter-${f.name}`}
                             size="sm"
                             variant="cream"
                             label="Use"
@@ -1357,6 +1361,22 @@ const Camp: React.FC<Props> = ({
                                 {expandedFighterDetails[f.name] ? 'Hide details ▴' : 'Details ▾'}
                               </Text>
                             </TouchableOpacity>
+                            {onPracticeFighterTutorial && (
+                              <StitchedButton
+                                testID={`camp-fighter-tutorial-${f.name}`}
+                                variant="cream"
+                                size="md"
+                                onPress={() => {
+                                  sfx('confirm');
+                                  onPracticeFighterTutorial(f.name);
+                                }}
+                                accessibilityLabel={`Play ${f.name} mechanics tutorial`}
+                                style={{ flex: 1 }}
+                              >
+                                <CraftIcon name="target" size={17} />
+                                <Text numberOfLines={1} style={st.styleBtnText}>Tutorial</Text>
+                              </StitchedButton>
+                            )}
                             <StitchedButton
                               testID={`camp-style-${f.name}`}
                               variant="cream"

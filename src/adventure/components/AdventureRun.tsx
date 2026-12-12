@@ -161,6 +161,13 @@ import CoopCageOverlay from './CoopCageOverlay';
 import { getDevOverrides, subscribeDevOverrides, type DevOverrides } from '../engine/devOverrides';
 import FightDebugDrawer, { type FightDebugActions } from './FightDebugDrawer';
 import TrainingLabBar, { type DummyMode, type TrainingLabActions } from './TrainingLabBar';
+import FighterTutorialBar from './FighterTutorialBar';
+import {
+  advanceFighterTutorialTracker,
+  computeFighterTutorialGuidance,
+  createFighterTutorialTracker,
+  type FighterTutorialTracker,
+} from '../fighterTutorials';
 import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
 import { samplePaceHpPct, type PaceTracePoint } from '@/social/protocol';
@@ -362,6 +369,8 @@ interface Props {
   /** Optional label & direct return handler when 1-4D Training Lab was launched from Camp or LevelPreview */
   sandboxReturnLabel?: string;
   onSandboxReturn?: () => void;
+  /** When set, runs a short live-board fighter mechanics tutorial in Practice Mode */
+  fighterTutorial?: CharacterName;
   /** Optional decoupled 2P Co-Op session (Starfall Summit Duo; zero WebSocket dependency) */
   coopSession?: CoopCombatSession;
   /** Optional rival pace trace (ONLY set on explicit "Challenge [Friend]" runs for a quiet HP-bar pace pip). */
@@ -433,6 +442,7 @@ const AdventureRun: React.FC<Props> = ({
   initialIsRetry = false,
   sandboxReturnLabel,
   onSandboxReturn,
+  fighterTutorial,
   coopSession,
   challengeRival,
   replayDriver = null,
@@ -465,14 +475,18 @@ const AdventureRun: React.FC<Props> = ({
   const [leadImpactMs, setLeadImpactMs] = useState<number>(FX_TIMING.flightMs);
   const pendingDamageRef = useRef(0);
   // Dynamic 1-4D Back Field resolves only traits & features unlocked in save
-  const effectiveLevel = useMemo(() => resolvePracticeLevel(level, startSave), [level, startSave]);
+  // (Fighter tutorials pre-resolve their exact board & feature set cleanly.)
+  const effectiveLevel = useMemo(
+    () => (fighterTutorial ? level : resolvePracticeLevel(level, startSave)),
+    [fighterTutorial, level, startSave]
+  );
   const effectiveOverrides = useMemo<RunOverrides | undefined>(() => {
     if (!runOverrides && !isCoop) return undefined;
     return isCoop ? { ...runOverrides, isCoop: true } : runOverrides;
   }, [runOverrides, isCoop]);
   const [run, setRun] = useState(() => {
     if (replayDriver?.initialState) return replayDriver.initialState;
-    const resolved = resolvePracticeLevel(level, save);
+    const resolved = fighterTutorial ? level : resolvePracticeLevel(level, save);
     const resolvedFeatures = featuresOverride ?? resolvePracticeFeatures(level, save);
     return createRun(resolved, save, {
       seed,
@@ -481,6 +495,25 @@ const AdventureRun: React.FC<Props> = ({
       ...(relief ? { relief } : {}),
     });
   });
+  const [tutorialTracker, setTutorialTracker] = useState<FighterTutorialTracker | null>(() =>
+    fighterTutorial ? createFighterTutorialTracker(fighterTutorial) : null
+  );
+  const tutorialCompleteCueRef = useRef(false);
+  useEffect(() => {
+    if (!fighterTutorial) {
+      setTutorialTracker(null);
+      tutorialCompleteCueRef.current = false;
+      return;
+    }
+    setTutorialTracker(createFighterTutorialTracker(fighterTutorial));
+    tutorialCompleteCueRef.current = false;
+  }, [fighterTutorial, attemptKey]);
+  useEffect(() => {
+    if (!fighterTutorial) return;
+    setTutorialTracker(prev =>
+      prev ? advanceFighterTutorialTracker(prev, run) : advanceFighterTutorialTracker(createFighterTutorialTracker(fighterTutorial), run)
+    );
+  }, [fighterTutorial, run]);
   const runRef = useRef(run);
   runRef.current = run;
   const recorder = useRef(new FightRecorder(seed));
@@ -2172,7 +2205,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [hasAlmostReadyEvo, ended, practice, colorblind, showEventBanner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tactical Sacrifice / Redraw: unlocked from 2-6 onward (and practice) when hearts > 1
-  const sacrificeUnlocked = !isReplayClean && isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null;
+  const sacrificeUnlocked = !fighterTutorial && !isReplayClean && isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null;
   const sacrificeTimed = run.timeLeft !== null;
   const sacrificeCdSec = Math.ceil((run.sacrificeCooldownMs ?? 0) / 1000);
   const sacrificeOnCooldown = sacrificeTimed ? sacrificeCdSec > 0 : Boolean(run.sacrificeUsedThisWave);
@@ -2281,18 +2314,61 @@ const AdventureRun: React.FC<Props> = ({
   const surgeGuidedCount =
     (seenCoach.current.has(COACH_KEYS.surgeGuided1) ? 1 : 0) +
     (seenCoach.current.has(COACH_KEYS.surgeGuided2) ? 1 : 0);
-  // While the rule is new, a strip above the board checks one trait at a time: the cards the companion is talking
-  // about, else the Set just made (until the next card is picked)
-  const traitChecks = showsTraitChecks(effectiveLevel);
+  const tutorialGuidance = useMemo(
+    () =>
+      fighterTutorial && tutorialTracker && !isReplayClean
+        ? computeFighterTutorialGuidance(run, tutorialTracker, {
+            selectedCount: boardSelectedCount,
+            selectedCards: boardSelectedCards,
+            mistakeNote: effectiveMistakeNote,
+            mistakeCards,
+            colorblind,
+            returnLabel: sandboxReturnLabel,
+          })
+        : null,
+    [
+      fighterTutorial,
+      tutorialTracker,
+      isReplayClean,
+      run,
+      boardSelectedCount,
+      boardSelectedCards,
+      effectiveMistakeNote,
+      mistakeCards,
+      colorblind,
+      sandboxReturnLabel,
+    ]
+  );
+  // Clear transient mistake banner when a fighter tutorial step advances or completes
+  useEffect(() => {
+    if (!tutorialTracker) return;
+    setMistakeNote(null);
+    setMistakeCards(null);
+  }, [tutorialTracker?.stepIndex, tutorialTracker?.completed]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Celebratory chime the moment a fighter tutorial completes
+  useEffect(() => {
+    if (!tutorialTracker?.completed || tutorialCompleteCueRef.current) return;
+    tutorialCompleteCueRef.current = true;
+    sfx('confirm');
+  }, [tutorialTracker?.completed]);
+  // Auto-trigger practice enemy attack wind-ups during parry-focused fighter tutorials (Axolotl)
+  const wantsTutorialParry = Boolean(tutorialGuidance?.wantsParryWindup);
+  useEffect(() => {
+    if (!wantsTutorialParry || !playing || run.replacing.length > 0) return;
+    dispatch({ type: 'DEV_TRIGGER_PARRY', window: 'windup', counter: { kind: 'any' } });
+  }, [wantsTutorialParry, playing, run.replacing.length, run.parry?.phase, dispatch]);
+  // While the rule is new (or a trait-focused fighter tutorial is running), a strip above the board checks one trait at a time
+  const traitChecks = showsTraitChecks(effectiveLevel) || Boolean(tutorialGuidance?.showTraitChecks);
   const needsSelectionDetails =
     !isReplayClean &&
-    !run.level.rules.sandbox &&
-    (isFirstLevel ||
-      traitChecks ||
-      Boolean(effectiveMistakeNote) ||
-      (Boolean(run.surge?.active) && ui.disableAutoHint !== true && surgeGuidedCount < 2) ||
-      (ui.disableAutoHint !== true &&
-        assistCardsFor(run.level, run.elapsedMs - run.lastMatchAtMs, consecutiveLosses) > 0));
+    (Boolean(fighterTutorial) ||
+      (!run.level.rules.sandbox &&
+        (isFirstLevel ||
+          traitChecks ||
+          Boolean(effectiveMistakeNote) ||
+          (Boolean(run.surge?.active) && ui.disableAutoHint !== true && surgeGuidedCount < 2) ||
+          (ui.disableAutoHint !== true &&
+            assistCardsFor(run.level, run.elapsedMs - run.lastMatchAtMs, consecutiveLosses) > 0))));
   const needsSelectionDetailsRef = useRef(needsSelectionDetails);
   needsSelectionDetailsRef.current = needsSelectionDetails;
   useEffect(() => {
@@ -2307,19 +2383,21 @@ const AdventureRun: React.FC<Props> = ({
     () =>
       isReplayClean
         ? null
-        : computeLiveGuidance(run, {
-            selectedCount: boardSelectedCount,
-            selectedCards: boardSelectedCards,
-            mistakeNote: effectiveMistakeNote,
-            mistakeCards,
-            seenIntro: coachDismissed || Boolean(chrome),
-            noAssist: ui.disableAutoHint === true,
-            colorblind,
-            consecutiveLosses,
-            surgeGuidedCount,
-            assistsUsed,
-          }),
-    [isReplayClean, run, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, coachDismissed, chrome, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed]
+        : tutorialGuidance
+          ? tutorialGuidance.hint
+          : computeLiveGuidance(run, {
+              selectedCount: boardSelectedCount,
+              selectedCards: boardSelectedCards,
+              mistakeNote: effectiveMistakeNote,
+              mistakeCards,
+              seenIntro: coachDismissed || Boolean(chrome),
+              noAssist: ui.disableAutoHint === true,
+              colorblind,
+              consecutiveLosses,
+              surgeGuidedCount,
+              assistsUsed,
+            }),
+    [isReplayClean, tutorialGuidance, run, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, coachDismissed, chrome, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed]
   );
   useEffect(() => {
     if (liveGuidance?.kind === 'rescue') {
@@ -2492,6 +2570,7 @@ const AdventureRun: React.FC<Props> = ({
   const showDimensionHud =
     !run.openingTutorial &&
     !isReplayClean &&
+    (!fighterTutorial || fighterTutorial === 'Chill Capybara' || (run.passive?.stormAddedAttrs?.length ?? 0) > 0) &&
     (Boolean(run.dimension) ||
       Boolean(run.simplified) ||
       (run.passive?.stormAddedAttrs?.length ?? 0) > 0 ||
@@ -2748,12 +2827,12 @@ const AdventureRun: React.FC<Props> = ({
   const hasUnifiedDamageChallenge =
     usePortrait4Band && !practice && showDamageHud && !run.parry && !run.surge && showChallenge && !challengeInTopBar && !dualGoals;
   const stageHeroPassives =
-    usePortrait4Band && !coopSession && showPassivesHud
+    usePortrait4Band && !coopSession && !fighterTutorial && showPassivesHud
       ? run.passives.filter(id => !WIDE_STAGE_PASSIVES.has(id))
       : [];
   const overflowPassives =
     usePortrait4Band && showPassivesHud
-      ? (coopSession ? run.passives : run.passives.filter(id => WIDE_STAGE_PASSIVES.has(id)))
+      ? (coopSession || fighterTutorial ? run.passives : run.passives.filter(id => WIDE_STAGE_PASSIVES.has(id)))
       : [];
   const portraitRightReserve = usePortrait4Band
     ? (run.features.has('hints') ? 54 : 0) +
@@ -3518,7 +3597,7 @@ const AdventureRun: React.FC<Props> = ({
                                 run={run}
                                 active={ticking}
                                 effects={effects}
-                                collapseIdle
+                                collapseIdle={!fighterTutorial}
                                 guardPress={thumbZoneGuarded}
                                 noBottomBleed
                                 onPress={() => openHudInspect({ kind: 'passive', id })}
@@ -3812,7 +3891,7 @@ const AdventureRun: React.FC<Props> = ({
                       run={run}
                       active={ticking}
                       effects={effects}
-                      collapseIdle
+                      collapseIdle={!fighterTutorial}
                       guardPress={thumbZoneGuarded}
                       noBottomBleed
                       onPress={() => openHudInspect({ kind: 'passive', id })}
@@ -3863,7 +3942,10 @@ const AdventureRun: React.FC<Props> = ({
                 <TraitChecks
                   attributes={run.attributes}
                   checks={ended ? null : checks}
-                  added={run.openingTutorial?.phase === 'shape' ? 'shape' : traitAddedBy(level)}
+                  added={
+                    tutorialGuidance?.addedTrait ??
+                    (run.openingTutorial?.phase === 'shape' ? 'shape' : traitAddedBy(level))
+                  }
                   onPress={availableExamplesGuide && !ended ? reopenExamplesGuide : undefined}
                 />
               </SpotlightTarget>
@@ -3877,14 +3959,26 @@ const AdventureRun: React.FC<Props> = ({
             {/* Band 4: Unified Slim Damage + Parry/Surge/Goal Strip */}
             {practice ? (
               <>
-                <TrainingLabBar
-                  save={startSave}
-                  run={run}
-                  dummyMode={dummyMode}
-                  returnLabel={sandboxReturnLabel ?? 'Done'}
-                  returnTestID={onSandboxReturn ? 'training-lab-return' : 'run-done'}
-                  actions={trainingLabActions}
-                />
+                {fighterTutorial && tutorialGuidance ? (
+                  <FighterTutorialBar
+                    fighter={fighterTutorial}
+                    stepIndex={tutorialGuidance.stepIndex}
+                    totalSteps={tutorialGuidance.totalSteps}
+                    stepGoal={tutorialGuidance.stepGoal}
+                    completed={tutorialGuidance.completed}
+                    returnLabel={sandboxReturnLabel ?? 'Done'}
+                    onDone={leavePractice}
+                  />
+                ) : (
+                  <TrainingLabBar
+                    save={startSave}
+                    run={run}
+                    dummyMode={dummyMode}
+                    returnLabel={sandboxReturnLabel ?? 'Done'}
+                    returnTestID={onSandboxReturn ? 'training-lab-return' : 'run-done'}
+                    actions={trainingLabActions}
+                  />
+                )}
                 {showDamageHud && (
                   <SpotlightTarget id="combat:score-bar">
                     <MultiplierIgnition
@@ -4233,14 +4327,26 @@ const AdventureRun: React.FC<Props> = ({
         )}
 
         {practice ? (
-          <TrainingLabBar
-            save={startSave}
-            run={run}
-            dummyMode={dummyMode}
-            returnLabel={sandboxReturnLabel ?? 'Done'}
-            returnTestID={onSandboxReturn ? 'training-lab-return' : 'run-done'}
-            actions={trainingLabActions}
-          />
+          fighterTutorial && tutorialGuidance ? (
+            <FighterTutorialBar
+              fighter={fighterTutorial}
+              stepIndex={tutorialGuidance.stepIndex}
+              totalSteps={tutorialGuidance.totalSteps}
+              stepGoal={tutorialGuidance.stepGoal}
+              completed={tutorialGuidance.completed}
+              returnLabel={sandboxReturnLabel ?? 'Done'}
+              onDone={leavePractice}
+            />
+          ) : (
+            <TrainingLabBar
+              save={startSave}
+              run={run}
+              dummyMode={dummyMode}
+              returnLabel={sandboxReturnLabel ?? 'Done'}
+              returnTestID={onSandboxReturn ? 'training-lab-return' : 'run-done'}
+              actions={trainingLabActions}
+            />
+          )
         ) : showChallenge && !collapseChallengeToTopBar ? (
           <SpotlightTarget id="combat:goal-chip">
             <ChallengeStrip
@@ -4271,7 +4377,10 @@ const AdventureRun: React.FC<Props> = ({
             <TraitChecks
               attributes={run.attributes}
               checks={ended ? null : checks}
-              added={run.openingTutorial?.phase === 'shape' ? 'shape' : traitAddedBy(level)}
+              added={
+                tutorialGuidance?.addedTrait ??
+                (run.openingTutorial?.phase === 'shape' ? 'shape' : traitAddedBy(level))
+              }
               onPress={availableExamplesGuide && !ended ? reopenExamplesGuide : undefined}
             />
           </SpotlightTarget>
@@ -4813,7 +4922,10 @@ const AdventureRun: React.FC<Props> = ({
               <PaperTextureLayer tone="cream" opacity={0.42} />
               <PaperTitle text="PAUSED" size="md" color={PAPER.ink} style={st.pauseTitleWrap} />
               <Text style={[st.panelSub, { fontSize: scaleText(14, textScale) }]}>
-                {chrome?.pauseSubtitle ?? `${formatBattleTitle(level.id)} · ${formatVsFoe(run.foeName, practice)}`}
+                {chrome?.pauseSubtitle ??
+                  (fighterTutorial
+                    ? `${fighterTutorial} Tutorial · Practice Dummy`
+                    : `${formatBattleTitle(level.id)} · ${formatVsFoe(run.foeName, practice)}`)}
               </Text>
               <ScrollView style={st.panelScroll} contentContainerStyle={st.panelScrollContent} bounces={false} showsVerticalScrollIndicator={false}>
               {/* Fight stats moved out of active play into Pause summary with registered Icon */}
