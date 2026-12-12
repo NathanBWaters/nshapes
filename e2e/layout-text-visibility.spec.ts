@@ -468,4 +468,86 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     await page.waitForTimeout(250);
     await assertAllTextVisible(page, 'End-Screen FightReplay MatchBreakdownReceipt Dropdown (375x667)');
   });
+
+  test('AdventureMap guarantees zero DOM hit-box overlap between expanded Training Dummy (1-4D), Stage 4 (1-4), Golden Key, and all 60 nodes on 390px and 320px viewports', async ({ page }) => {
+    test.setTimeout(90_000);
+
+    const assertZeroMapNodeOverlap = async (label: string) => {
+      const overlaps = await page.evaluate((ctxLabel) => {
+        const els = Array.from(document.querySelectorAll<HTMLElement>('[data-testid^="map-node-"]'));
+        const rects = els
+          .map(el => ({
+            id: el.getAttribute('data-testid') ?? '',
+            r: el.getBoundingClientRect(),
+          }))
+          .filter(item => item.r.width > 1 && item.r.height > 1);
+        const issues: string[] = [];
+        for (let i = 0; i < rects.length; i++) {
+          for (let j = i + 1; j < rects.length; j++) {
+            const a = rects[i];
+            const b = rects[j];
+            const xGap = Math.max(a.r.left - b.r.right, b.r.left - a.r.right);
+            const yGap = Math.max(a.r.top - b.r.bottom, b.r.top - a.r.bottom);
+            const gap = Math.max(xGap, yGap);
+            if (gap < 8) {
+              issues.push(
+                `[${ctxLabel}] ${a.id} (${Math.round(a.r.left)},${Math.round(a.r.top)}..${Math.round(a.r.right)},${Math.round(a.r.bottom)}) ` +
+                  `overlaps/crowds ${b.id} (${Math.round(b.r.left)},${Math.round(b.r.top)}..${Math.round(b.r.right)},${Math.round(b.r.bottom)}): gap=${gap.toFixed(1)}px`
+              );
+            }
+          }
+        }
+        return { count: rects.length, issues };
+      }, label);
+
+      expect(overlaps.count).toBeGreaterThanOrEqual(45);
+      expect(overlaps.issues, `DOM hit-box overlap detected on ${label}`).toEqual([]);
+    };
+
+    for (const vp of [
+      { width: 390, height: 844 },
+      { width: 320, height: 568 },
+    ]) {
+      await page.setViewportSize(vp);
+
+      // 1. Open right after clearing 1-4 with Training Dummy (1-4D) open AND Golden Key (key-1) ready
+      await page.goto('/dev/adventure?save=before:1-5&keys=ready&intro=false');
+      await expect(page.getByTestId('map-node-1-4D')).toBeVisible({ timeout: 20000 });
+      await expect(page.getByTestId('map-node-1-4')).toBeVisible();
+      // Wait for initial secret-path reveal animation & camera pan to settle
+      await page.waitForTimeout(2600);
+      await assertZeroMapNodeOverlap(`before:1-5 initial (${vp.width}x${vp.height})`);
+
+      // 2. Tap Training Dummy (1-4D) via real pointer click -> expands into Hero Stage
+      await page.getByTestId('map-node-1-4D').scrollIntoViewIfNeeded();
+      await page.getByTestId('map-node-1-4D').click();
+      await expect(page.getByTestId('map-play-next')).toContainText('Practice Arena', { timeout: 5000 });
+      await page.waitForTimeout(600);
+      await assertZeroMapNodeOverlap(`before:1-5 1-4D Hero (${vp.width}x${vp.height})`);
+
+      // 3. Re-select Stage 4 (1-4) via real pointer click (MUST NOT be blocked by enlarged 1-4D!)
+      await page.getByTestId('map-node-1-4').scrollIntoViewIfNeeded();
+      await page.getByTestId('map-node-1-4').click();
+      await expect(page.getByTestId('map-play-next')).toContainText('Play Battle 4', { timeout: 5000 });
+      await page.waitForTimeout(600);
+      await assertZeroMapNodeOverlap(`before:1-5 1-4 Hero (${vp.width}x${vp.height})`);
+
+      // 4. Verify Golden Key (key-1) button does not overlap its expanded parent 1-4 button
+      const keyGap = await page.evaluate(() => {
+        const keyEl = document.querySelector('[data-testid="map-key-key-1"]');
+        const nodeEl = document.querySelector('[data-testid="map-node-1-4"]');
+        if (!keyEl || !nodeEl) return -999;
+        const kr = keyEl.getBoundingClientRect();
+        const nr = nodeEl.getBoundingClientRect();
+        return Math.max(kr.left - nr.right, nr.left - kr.right, kr.top - nr.bottom, nr.top - kr.bottom);
+      });
+      expect(keyGap, `key-1 vs expanded 1-4 gap (${vp.width}x${vp.height})`).toBeGreaterThanOrEqual(4);
+
+      // 5. Verify ALL 60 nodes on a maxed save (all 11 side branch trees open simultaneously)
+      await page.goto('/dev/adventure?save=maxed&intro=false');
+      await expect(page.getByTestId('map-node-5-5')).toBeVisible({ timeout: 20000 });
+      await page.waitForTimeout(500);
+      await assertZeroMapNodeOverlap(`maxed all-60 (${vp.width}x${vp.height})`);
+    }
+  });
 });

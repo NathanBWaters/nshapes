@@ -87,3 +87,9 @@ CHECK     first change <= f1 · smooth camera glide (0 JUMP hints) ·
   - `--reduced`: `0` tracked movers, `0` hints.
   - Spot checks verified razor-sharp hero framing on `1-1` (bottom of campaign), `1-4` (mid-Meadow with `NEW`, chest & `WIN KEY`), and `5-5` (Starfall Summit boss Hydra).
 - **Final Scores:** `9/10/9/10/9/10/9`
+
+### Round 4 (`r4-live` — mathematical non-overlap layout solver)
+- **Changes:** Extracted single-source-of-truth geometry & pairwise 3-state non-overlap solver (`mapLayoutGeometry.ts`) shared across `computeMapLayout`, `MapNode`, `MapKeyNode`, `fighterDeckPoint`, and `FighterTraveler`. Tightened `TouchableOpacity` width to `pedW` with `pointerEvents="none"` on overhanging pedestal art and locked `WIN KEY` badges; gave side/practice Hero Stages proportional width (`Math.min(156, 0.415 × mapWidth)`); stepped side branches diagonally upward with deterministic 3-state hit-box (`>= 16px`) & visual-envelope (`>= 8px`) clearance across all 60 nodes, 14 Golden Rescue Keys, and 240px–560px widths.
+- **Report & Frame Verdict:**
+  - `r4-live`: **f0** response (0 ms), settled **f31** (496 ms), **0 hints** (`_None._`), `202px` ease-in-out camera glide (`21f/336ms`), `88px` curved fighter hop (`20f/320ms`); `--reduced` has `0` movers & `0` hints.
+  - Verified live Playwright DOM bounding boxes + pointer clicks on `before:1-5` (`1-4D` Training Dummy expanded → `1-4` re-selectable immediately without interception, `key-1` clear of expanded `1-4`) and `maxed` (all 60 nodes + chained `3-3` → `3-3E` → `3-3E2`) on `390×844` and `320×568`.

@@ -256,7 +256,7 @@ const SunnyMeadowNb3Scenery: React.FC<{
   const overlapPx = 64;
   const stride = Math.max(160, fullBgH - overlapPx);
   const upperTiles = Math.min(
-    5,
+    10,
     Math.max(0, Math.ceil(Math.max(0, height - fullBgH) / stride))
   );
   const upperIndices = Array.from({ length: upperTiles }, (_, i) => upperTiles - 1 - i);
@@ -387,7 +387,7 @@ const WorldNb3Scenery: React.FC<{
   const tileH = Math.round(bgW / NB3_ENV_METRICS.mapTileAspect);
   const overlapPx = 60;
   const stride = Math.max(140, tileH - overlapPx);
-  const tileCount = Math.min(8, Math.max(1, Math.ceil(Math.max(1, height - overlapPx) / stride)));
+  const tileCount = Math.min(14, Math.max(1, Math.ceil(Math.max(1, height - overlapPx) / stride)));
   // Render top-down so each lower tile's top edge feathers softly into the tile directly above it
   const bgIndices = Array.from({ length: tileCount }, (_, i) => tileCount - 1 - i);
 

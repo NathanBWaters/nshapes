@@ -58,7 +58,6 @@ import {
   CraftIcon,
   type CraftIconName,
   NB3_ASSETS,
-  NB3_METRICS,
   NB3_SLICES,
   NineSlicePlate,
   PaperTextureLayer,
@@ -103,38 +102,48 @@ import { BiomeScenery } from './BiomeScenery';
 import { MapTiltShiftLens } from './MapTiltShiftLens';
 import CompanionBubble from './CompanionBubble';
 import { GoldenKeyArt } from './RescueArt';
+import {
+  MAP_BANNER_HEIGHT,
+  MAP_BIOME_TOP_CLEARANCE,
+  MAP_BOTTOM_PAD,
+  MAP_BRANCH_AFTER_DY,
+  MAP_BRANCH_FIRST_DY,
+  MAP_BRANCH_STEP_DY,
+  MAP_NODE_KEY_OFFSET_X,
+  MAP_NODE_KEY_OFFSET_Y,
+  MAP_PEAK_PAD,
+  MAP_ROW_SPACING,
+  buildPlacedNodeEnvelope,
+  getMapKeyPlacement,
+  getMapNodeDisplayX,
+  getMapNodeMetrics,
+  resolveMinClearClimb,
+  type PlacedNodeEnvelope,
+} from './mapLayoutGeometry';
 import { Bob, INK } from './ui';
 import { formatBattleShort, formatNodeBadge, formatVsFoe } from '../battleLabels';
 import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/spotlight';
+
+export {
+  MAP_MIN_HIT_GAP,
+  MAP_MIN_VISUAL_GAP,
+  getHeroStageDisplayX,
+  getMapKeyPlacement,
+  getMapNodeDisplayX,
+  getMapNodeHitRect,
+  getMapNodeMetrics,
+  getMapNodeVisualRect,
+  rectSeparationGap,
+  rectsClearWithGap,
+  type MapNodeMetrics,
+  type MapRect,
+} from './mapLayoutGeometry';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 const ELITE = '#72263A';
 /** Practice paths: warm straw-amber, not blood */
 const PRACTICE = '#9A6E24';
-/** Zoomed-in vertical pacing so ~3 stages frame cleanly with the selected hero stage centered */
-const ROW = 176;
-/** Vertical step between branches that chain off one another */
-const BRANCH_STEP = 136;
-const BANNER = 148;
-/** Generous lower & upper diorama cushions so even Stage 1-1 and 5-5 center inside the sharp tilt-shift band */
-const BOTTOM_PAD = 188;
-const PEAK_PAD = 310;
-/** Horizontal offset anchoring a Golden Rescue Key onto its battle node's flank (<= 48px invariant) */
-const NODE_KEY_OFFSET_X = 47;
-const NODE_KEY_OFFSET_Y = -4;
-
-/** Compute visual hero pedestal width for the currently selected stage (fits cleanly down to 320px phones). */
-const heroPedestalWidth = (mapWidth: number, isBoss: boolean): number =>
-  Math.min(isBoss ? 186 : 176, Math.round(mapWidth * (isBoss ? 0.48 : 0.455)));
-
-/** Clamp an expanded hero stage center inward so pedestals near edges never clip off screen. */
-const heroStageDisplayX = (rawX: number, mapWidth: number, pedW: number): number => {
-  const halfExtent = Math.round(pedW * 0.56) + 12;
-  const minX = Math.min(mapWidth / 2, halfExtent);
-  const maxX = Math.max(mapWidth / 2, mapWidth - halfExtent);
-  return Math.round(Math.max(minX, Math.min(maxX, rawX)));
-};
 
 function isSvgEl(comp: unknown): boolean {
   return (
@@ -311,43 +320,86 @@ const branchChain = (level: LevelDef, isOpen: (l: LevelDef) => boolean): LevelDe
 const MEADOW_OPENING_X_FRAC = [0.48, 0.72, 0.75, 0.5, 0.27] as const;
 
 export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean) => {
-  const rawNodes: { level: LevelDef; x: number; climb: number }[] = [];
+  const rawNodes: { level: LevelDef; x: number; climb: number; keySide: 1 | -1 | null }[] = [];
   const rawBranches: { level: LevelDef; x: number; climb: number; parent: { x: number; climb: number } }[] = [];
   const rawBands: { biomeIndex: number; startClimb: number }[] = [];
-  let climb = BOTTOM_PAD;
+  const placed: PlacedNodeEnvelope[] = [];
+  let climb = MAP_BOTTOM_PAD;
+  let maxPlacedClimb = 0;
   let lastBiome = '';
   const amp = Math.min(92, width * 0.24);
-  const edgePad = Math.max(66, Math.round(width * 0.21));
+  const mainEdgePad = Math.min(Math.floor(width / 2), Math.max(72, Math.round(width * 0.21)));
+  const branchEdgePad = Math.min(Math.floor(width / 2), Math.max(58, Math.round(width * 0.165)));
+
   MAIN_LEVELS.forEach((level, i) => {
     if (level.biome !== lastBiome) {
       const bi = BIOMES.findIndex(b => b.id === level.biome);
-      rawBands.push({ biomeIndex: bi, startClimb: rawBands.length === 0 ? 0 : climb });
-      climb += BANNER;
+      if (rawBands.length === 0) {
+        rawBands.push({ biomeIndex: bi, startClimb: 0 });
+      } else {
+        // Keep the previous world's highest stage (including a Boss Hero crown) clear of the next world's banner
+        climb = Math.max(climb, maxPlacedClimb + MAP_BIOME_TOP_CLEARANCE);
+        rawBands.push({ biomeIndex: bi, startClimb: climb });
+      }
+      climb += MAP_BANNER_HEIGHT;
       lastBiome = level.biome;
     }
+
     const rawX =
       level.biome === 'meadow' && i < MEADOW_OPENING_X_FRAC.length
         ? Math.round(width * MEADOW_OPENING_X_FRAC[i])
         : width / 2 + Math.sin(i * 1.28 - 0.62) * amp;
-    const x = Math.max(edgePad, Math.min(width - edgePad, rawX));
-    const cyClimb = climb + ROW / 2;
-    rawNodes.push({ level, x, climb: cyClimb });
-    let longest = 1;
-    branchesOf(level.id).filter(isOpen).forEach((b, k) => {
+    const x = Math.round(Math.max(mainEdgePad, Math.min(width - mainEdgePad, rawX)));
+    const keyDef = mapKeyAfter(level.id);
+    // Anchor Golden Rescue Keys on the roomier flank (tie-breaking RIGHT on centered nodes like 1-4)
+    // so ready keys clear their expanded parent Hero Stage & screen edge across all widths (240px–560px).
+    const keySide: 1 | -1 | null = keyDef ? (x <= width / 2 ? 1 : -1) : null;
+
+    const desiredMainClimb = climb + MAP_ROW_SPACING / 2;
+    const mainEnv = buildPlacedNodeEnvelope(level, x, desiredMainClimb, width, keySide);
+    const cyClimb = resolveMinClearClimb(desiredMainClimb, mainEnv, placed);
+    mainEnv.climb = cyClimb;
+    placed.push(mainEnv);
+    maxPlacedClimb = Math.max(maxPlacedClimb, cyClimb);
+    rawNodes.push({ level, x, climb: cyClimb, keySide });
+
+    let maxBranchClimb = cyClimb;
+    const openBranches = branchesOf(level.id).filter(isOpen);
+    openBranches.forEach((b, k) => {
       const roomy = x < width / 2 ? 1 : -1;
       const side = k % 2 === 0 ? roomy : -roomy;
-      const bx = Math.max(64, Math.min(width - 64, x + side * Math.min(156, width * 0.4)));
+      const branchReach = Math.min(180, Math.round(width * 0.4));
+      const bx = Math.round(
+        Math.max(branchEdgePad, Math.min(width - branchEdgePad, x + side * branchReach))
+      );
       const chain = branchChain(b, isOpen);
-      longest = Math.max(longest, chain.length);
+      let prevParent = { x, climb: cyClimb };
       chain.forEach((c, depth) => {
-        const parent = depth === 0 ? { x, climb: cyClimb } : { x: bx, climb: cyClimb + 6 + (depth - 1) * BRANCH_STEP };
-        rawBranches.push({ level: c, x: bx, climb: cyClimb + 6 + depth * BRANCH_STEP, parent });
+        const desiredBranchClimb =
+          depth === 0
+            ? cyClimb + MAP_BRANCH_FIRST_DY + k * MAP_BRANCH_STEP_DY
+            : prevParent.climb + MAP_BRANCH_STEP_DY;
+        const branchEnv = buildPlacedNodeEnvelope(c, bx, desiredBranchClimb, width, null);
+        const branchClimb = resolveMinClearClimb(desiredBranchClimb, branchEnv, placed);
+        branchEnv.climb = branchClimb;
+        placed.push(branchEnv);
+        maxPlacedClimb = Math.max(maxPlacedClimb, branchClimb);
+        maxBranchClimb = Math.max(maxBranchClimb, branchClimb);
+        rawBranches.push({ level: c, x: bx, climb: branchClimb, parent: prevParent });
+        prevParent = { x: bx, climb: branchClimb };
       });
     });
-    climb += ROW + (longest - 1) * BRANCH_STEP;
+
+    climb =
+      openBranches.length > 0
+        ? Math.max(
+            cyClimb + MAP_ROW_SPACING / 2,
+            maxBranchClimb + MAP_BRANCH_AFTER_DY - MAP_ROW_SPACING / 2
+          )
+        : cyClimb + MAP_ROW_SPACING / 2;
   });
 
-  const height = climb + PEAK_PAD;
+  const height = Math.max(climb, maxPlacedClimb + MAP_ROW_SPACING / 2) + MAP_PEAK_PAD;
   const toY = (c: number) => height - c;
 
   const nodes: NodePos[] = rawNodes.map(n => ({ level: n.level, x: n.x, y: toY(n.climb) }));
@@ -358,17 +410,18 @@ export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean
     parent: { x: b.parent.x, y: toY(b.parent.climb) },
   }));
 
-  // Anchor each Golden Rescue Key directly ON its battle node's flank (auto-flips side near edges)
-  const nodeById = new Map(nodes.map(n => [n.level.id, n]));
+  // Anchor each Golden Rescue Key directly ON its battle node's roomier flank (`hypot <= 48` invariant)
+  const nodeById = new Map(nodes.map((n, idx) => [n.level.id, { node: n, keySide: rawNodes[idx].keySide }]));
   const mapKeys: KeyPos[] = [];
   for (const keyDef of MAP_KEYS) {
-    const battleNode = nodeById.get(keyDef.afterLevel);
-    if (!battleNode) continue;
-    const side: 1 | -1 = battleNode.x + NODE_KEY_OFFSET_X + 54 <= width ? 1 : -1;
+    const entry = nodeById.get(keyDef.afterLevel);
+    if (!entry) continue;
+    const { node: battleNode, keySide } = entry;
+    const side: 1 | -1 = keySide ?? (battleNode.x <= width / 2 ? 1 : -1);
     mapKeys.push({
       keyDef,
-      x: battleNode.x + side * NODE_KEY_OFFSET_X,
-      y: battleNode.y + NODE_KEY_OFFSET_Y,
+      x: battleNode.x + side * MAP_NODE_KEY_OFFSET_X,
+      y: battleNode.y + MAP_NODE_KEY_OFFSET_Y,
       from: { x: battleNode.x, y: battleNode.y },
       side,
     });
@@ -515,9 +568,9 @@ const AdventureMap: React.FC<Props> = ({
     (levelId: string): Point | null => {
       const np = nodeById.get(levelId);
       if (!np) return null;
-      const pedW = heroPedestalWidth(width, !!np.level.isBoss);
-      const displayX = heroStageDisplayX(np.x, width, pedW);
-      return { x: displayX - Math.round(pedW * 0.2), y: np.y - 6 };
+      const metrics = getMapNodeMetrics(np.level, width, true);
+      const displayX = getMapNodeDisplayX(np.x, width, np.level, true);
+      return { x: displayX - Math.round(metrics.pedW * 0.2), y: np.y - 6 };
     },
     [nodeById, width]
   );
@@ -1261,23 +1314,19 @@ const AdventureMap: React.FC<Props> = ({
           {mapKeys.map(kp => {
             const attachedFocused = kp.keyDef.afterLevel === activePlayLevel.id;
             const attachedNode = nodeById.get(kp.keyDef.afterLevel);
-            const expandedShiftX =
-              attachedFocused && attachedNode
-                ? (() => {
-                    const heroW = heroPedestalWidth(width, !!attachedNode.level.isBoss);
-                    const heroCenterX = heroStageDisplayX(attachedNode.x, width, heroW);
-                    const desiredKeyX = heroCenterX + kp.side * Math.round(heroW * 0.56 + 18);
-                    const clampedKeyX = Math.max(46, Math.min(width - 46, desiredKeyX));
-                    return Math.round(clampedKeyX - kp.x);
-                  })()
-                : 0;
+            const keyReached = isMapKeyReached(save, kp.keyDef);
+            const keyClaimed = isMapKeyClaimed(save, kp.keyDef);
+            const keyReady = keyReached && !keyClaimed && hasLockedFriends;
+            const expandedShiftX = attachedNode
+              ? getMapKeyPlacement(kp, attachedNode, width, attachedFocused, keyReady).focusShiftX
+              : 0;
             return (
               <MapKeyNode
                 key={kp.keyDef.id}
                 item={kp}
                 focusShiftX={expandedShiftX}
-                reached={isMapKeyReached(save, kp.keyDef)}
-                claimed={isMapKeyClaimed(save, kp.keyDef)}
+                reached={keyReached}
+                claimed={keyClaimed}
                 rescuedFighter={save.claimedMapKeys?.[kp.keyDef.id] ?? null}
                 hasLockedFriends={hasLockedFriends}
                 inWindow={(kp.y >= windowTop && kp.y <= windowBottom) || attachedFocused}
@@ -1296,7 +1345,7 @@ const AdventureMap: React.FC<Props> = ({
               to={fighterTravel.to}
               durationMs={fighterTravel.durationMs}
               fighterName={fighter.name}
-              size={Math.round(heroPedestalWidth(width, !!activePlayLevel.isBoss) * 0.56)}
+              size={getMapNodeMetrics(activePlayLevel, width, true).fighterSize}
               still={reducedMotion}
               onArrived={() => {
                 setFighterTravel(curr => (curr && curr.key === fighterTravel.key ? null : curr));
@@ -1660,7 +1709,7 @@ const ReadyMapKeyNode: React.FC<{
   still?: boolean;
   onPress: (keyId: string) => void;
 }> = memo(function ReadyMapKeyNode({ item, focusShiftX = 0, isLive, still, onPress }) {
-  const { keyDef, x, y, side } = item;
+  const { keyDef, x, y } = item;
 
   const shiftX = useSharedValue(focusShiftX);
   useEffect(() => {
@@ -1730,7 +1779,7 @@ const ReadyMapKeyNode: React.FC<{
 
   return (
     <Animated.View
-      style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 26 }, shiftStyle]}
+      style={[s.keyWrap, { left: x - 54, top: y - 26 }, shiftStyle]}
       pointerEvents="box-none"
     >
       <Animated.View pointerEvents="none" style={[s.keyHalo, haloStyle]} />
@@ -1767,7 +1816,7 @@ const MapKeyNode: React.FC<{
   still,
   onPress,
 }) {
-  const { keyDef, x, y, side } = item;
+  const { keyDef, x, y } = item;
   const ready = reached && !claimed && hasLockedFriends;
   const shiftTransform = focusShiftX !== 0 ? { transform: [{ translateX: focusShiftX }] } : undefined;
 
@@ -1777,7 +1826,7 @@ const MapKeyNode: React.FC<{
         <View
           testID={`map-key-${keyDef.id}`}
           accessibilityLabel={`Golden Key redeemed: freed ${rescuedFighter}`}
-          style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 18 }, shiftTransform]}
+          style={[s.keyWrap, { left: x - 54, top: y - 18 }, shiftTransform]}
           pointerEvents="none"
         >
           <View style={s.keyClaimed} />
@@ -1788,7 +1837,7 @@ const MapKeyNode: React.FC<{
       <View
         testID={`map-key-${keyDef.id}`}
         accessibilityLabel={`Golden Key redeemed: freed ${rescuedFighter}`}
-        style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 18 }, shiftTransform]}
+        style={[s.keyWrap, { left: x - 54, top: y - 18 }, shiftTransform]}
         pointerEvents="none"
       >
         <View style={[s.keyClaimed, PAPER_SHADOW.sm]}>
@@ -1823,7 +1872,7 @@ const MapKeyNode: React.FC<{
 
   if (!inWindow) {
     return (
-      <View style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 24 }, shiftTransform]} pointerEvents="box-none">
+      <View style={[s.keyWrap, { left: x - 54, top: y - 24 }, shiftTransform]} pointerEvents="none">
         <TouchableOpacity
           testID={`map-key-${keyDef.id}`}
           disabled
@@ -1839,7 +1888,7 @@ const MapKeyNode: React.FC<{
   }
 
   return (
-    <View style={[s.keyWrap, { left: x - 54 + side * 6, top: y - 24 }, shiftTransform]} pointerEvents="box-none">
+    <View style={[s.keyWrap, { left: x - 54, top: y - 24 }, shiftTransform]} pointerEvents="none">
       <TouchableOpacity
         testID={`map-key-${keyDef.id}`}
         disabled
@@ -1969,7 +2018,11 @@ const HeroStagePop: React.FC<{
     transform: [{ scale: scale.value }],
   }));
 
-  return <Animated.View style={style}>{children}</Animated.View>;
+  return (
+    <Animated.View style={style} pointerEvents="box-none">
+      {children}
+    </Animated.View>
+  );
 });
 
 /** Opponent standee swells noticeably larger right as the Fighter hops onto the selected stage. */
@@ -1996,7 +2049,11 @@ const HeroEnemyPop: React.FC<{
     transform: [{ scale: scale.value }],
   }));
 
-  return <Animated.View style={style}>{children}</Animated.View>;
+  return (
+    <Animated.View style={style} pointerEvents="none">
+      {children}
+    </Animated.View>
+  );
 });
 
 /** Gentle inspect zoom when tapping a locked coming-up character to bring them into camera focus. */
@@ -2016,7 +2073,11 @@ const LockedInspectPop: React.FC<{
   const style = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
-  return <Animated.View style={style}>{children}</Animated.View>;
+  return (
+    <Animated.View style={style} pointerEvents="box-none">
+      {children}
+    </Animated.View>
+  );
 });
 
 /** Fighter standee smoothly walking from `afterLevel` onto a newly reached Golden Rescue Key. */
@@ -2095,7 +2156,11 @@ const PressableNodeWrap: React.FC<{
       );
     }
   };
-  return <Animated.View style={pressStyle}>{children({ onPressIn, onPressOut })}</Animated.View>;
+  return (
+    <Animated.View style={pressStyle} pointerEvents="box-none">
+      {children({ onPressIn, onPressOut })}
+    </Animated.View>
+  );
 });
 
 const MapNode: React.FC<{
@@ -2156,26 +2221,10 @@ const MapNode: React.FC<{
   const elite = side && !practice;
   const isHeroStage = isSelected && !locked;
 
-  // Enlarged sunlit golden hero stage when selected (both Fighter & larger Opponent stand right on the stage!),
-  // and crisp zoomed-in pedestals for unselected surrounding stages.
-  const basePedW = level.isBoss ? 114 : side ? 90 : 104;
-  const pedW = isHeroStage ? heroPedestalWidth(mapWidth, !!level.isBoss) : basePedW;
-  const pedH = isHeroStage ? Math.round(pedW * 0.39) : level.isBoss ? 44 : side ? 35 : 40;
-  const pedDepth = isHeroStage ? Math.round(pedW * 0.115) : level.isBoss ? 16 : side ? 12 : 14;
-  const enemySize = isHeroStage
-    ? Math.round(pedW * (level.isBoss ? 0.65 : 0.6))
-    : level.isBoss
-      ? 86
-      : side
-        ? 66
-        : 76;
-  const fighterSize = Math.round(pedW * 0.56);
-  const hitTopPad = isHeroStage ? Math.round(enemySize * 0.64) : level.isBoss ? 48 : side ? 34 : 42;
-  const pedAspect = isHeroStage || Boolean(hasKey && !locked) ? NB3_METRICS.pedestalGoldAspect : NB3_METRICS.pedestalCreamAspect;
-  const pedImgH = Math.round((pedW * 1.15) / pedAspect);
-  const roadAnchorOffsetY = Math.round(hitTopPad + pedImgH * 0.45);
-  const wrapW = isHeroStage ? Math.max(220, pedW + 42) : 142;
-  const displayX = isHeroStage ? heroStageDisplayX(x, mapWidth, pedW) : x;
+  // Single-source-of-truth geometry shared with `computeMapLayout` so hit boxes & pedestals never overlap.
+  const metrics = getMapNodeMetrics(level, mapWidth, isHeroStage, Boolean(hasKey && !locked));
+  const { pedW, pedH, pedDepth, enemySize, fighterSize, hitTopPad, hitW, hitH, roadAnchorOffsetY, wrapW } = metrics;
+  const displayX = getMapNodeDisplayX(x, mapWidth, level, isHeroStage);
 
   // Off-screen shell: zero Reanimated hooks, zero EnemyAvatar/CorrugatedPedestal SVGs, testID & tap intact!
   if (!inWindow && !isFrontier && !isSelected && !isCameraInspect && arriveAtMs === undefined) {
@@ -2187,8 +2236,16 @@ const MapNode: React.FC<{
           activeOpacity={0.88}
           accessibilityLabel={`${formatBattleShort(level.id)} ${formatVsFoe(foe.name, practice)}${locked ? ' locked' : ''}`}
           accessibilityState={{ selected: false }}
-          style={{ width: pedW, height: hitTopPad + pedH + pedDepth, alignItems: 'center', justifyContent: 'flex-end' }}
-        />
+          style={{ width: hitW, height: hitH, alignItems: 'center', justifyContent: 'flex-end' }}
+        >
+          {hidesLoot && (
+            <View
+              pointerEvents="none"
+              testID={`map-loot-${level.id}`}
+              accessibilityLabel="A reward is still hidden here"
+            />
+          )}
+        </TouchableOpacity>
         <View style={s.nodeMeta} pointerEvents="none">
           <Text style={[s.nodeLabel, locked && { color: PAPER.inkMuted }]}>{formatNodeBadge(level.id)}</Text>
         </View>
@@ -2229,99 +2286,101 @@ const MapNode: React.FC<{
       activeOpacity={0.88}
       accessibilityLabel={`${formatBattleShort(level.id)} ${formatVsFoe(foe.name, practice)}${locked ? ' locked' : ''}`}
       accessibilityState={{ selected: isHeroStage }}
-      style={[s.pedestalHit, { width: pedW + 12, paddingTop: hitTopPad }]}
+      style={[s.pedestalHit, { width: hitW, paddingTop: hitTopPad }]}
     >
-      <CorrugatedPedestal
-        variant="round"
-        width={pedW}
-        height={pedH}
-        depth={pedDepth}
-        topColor={topColor}
-        accentColor={accentColor}
-        active={isHeroStage || Boolean(hasKey && !locked)}
-        locked={locked}
-        stitched
-      >
-        {isHeroStage ? (
-          <View style={s.heroDeckRow} pointerEvents="none">
-            {/* Player Fighter standing on the left deck of the enlarged golden stage */}
-            <View
-              testID="map-fighter-standee"
-              style={[s.heroFighterSlot, { opacity: hideAvatar ? 0 : 1 }]}
-            >
-              <Bob amount={3} active={isLive && !hideAvatar} phase={Math.PI * 0.78} periodMs={1540}>
-                <FighterAvatar
-                  character={fighterName}
-                  size={fighterSize}
-                  mood="anticipation"
-                  animate={isLive && !hideAvatar}
-                  lightweight
-                  paperCutout
-                  showStandeeBase
-                />
-              </Bob>
+      <View pointerEvents="none" style={s.pedestalArtWrap}>
+        <CorrugatedPedestal
+          variant="round"
+          width={pedW}
+          height={pedH}
+          depth={pedDepth}
+          topColor={topColor}
+          accentColor={accentColor}
+          active={isHeroStage || Boolean(hasKey && !locked)}
+          locked={locked}
+          stitched
+        >
+          {isHeroStage ? (
+            <View style={s.heroDeckRow} pointerEvents="none">
+              {/* Player Fighter standing on the left deck of the enlarged golden stage */}
+              <View
+                testID="map-fighter-standee"
+                style={[s.heroFighterSlot, { opacity: hideAvatar ? 0 : 1 }]}
+              >
+                <Bob amount={3} active={isLive && !hideAvatar} phase={Math.PI * 0.78} periodMs={1540}>
+                  <FighterAvatar
+                    character={fighterName}
+                    size={fighterSize}
+                    mood="anticipation"
+                    animate={isLive && !hideAvatar}
+                    lightweight
+                    paperCutout
+                    showStandeeBase
+                  />
+                </Bob>
+              </View>
+              {/* Battle Opponent standing on the right deck, scaled up larger when selected! */}
+              <View style={s.heroEnemySlot}>
+                <HeroEnemyPop epoch={selectionEpoch} delayMs={fighterArrivalDelayMs} still={still}>
+                  <EnemyAvatar
+                    enemy={foe}
+                    size={enemySize}
+                    mood="menacing"
+                    lightweight={!isLive}
+                    animate={isLive && !fighterArriving}
+                    paperCutout
+                    showStandeeBase
+                  />
+                </HeroEnemyPop>
+              </View>
             </View>
-            {/* Battle Opponent standing on the right deck, scaled up larger when selected! */}
-            <View style={s.heroEnemySlot}>
-              <HeroEnemyPop epoch={selectionEpoch} delayMs={fighterArrivalDelayMs} still={still}>
-                <EnemyAvatar
-                  enemy={foe}
-                  size={enemySize}
-                  mood="menacing"
-                  lightweight={!isLive}
-                  animate={isLive && !fighterArriving}
-                  paperCutout
-                  showStandeeBase
-                />
-              </HeroEnemyPop>
+          ) : locked && comingUp ? (
+            <View style={[s.comingUp, isCameraInspect && s.comingUpInspect]}>
+              <EnemyAvatar
+                enemy={foe}
+                size={enemySize}
+                mood="idle"
+                lightweight
+                animate={false}
+                paperCutout
+                showStandeeBase
+              />
             </View>
-          </View>
-        ) : locked && comingUp ? (
-          <View style={[s.comingUp, isCameraInspect && s.comingUpInspect]}>
+          ) : locked ? (
+            <Image
+              source={NB3_ASSETS.mapIconLock}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={s.lockedPadlockImg}
+            />
+          ) : (
             <EnemyAvatar
               enemy={foe}
               size={enemySize}
-              mood="idle"
+              mood={isFrontier ? 'menacing' : 'idle'}
               lightweight
               animate={false}
               paperCutout
               showStandeeBase
             />
-          </View>
-        ) : locked ? (
-          <Image
-            source={NB3_ASSETS.mapIconLock}
-            resizeMode="contain"
-            accessibilityIgnoresInvertColors
-            style={s.lockedPadlockImg}
-          />
-        ) : (
-          <EnemyAvatar
-            enemy={foe}
-            size={enemySize}
-            mood={isFrontier ? 'menacing' : 'idle'}
-            lightweight
-            animate={false}
-            paperCutout
-            showStandeeBase
-          />
-        )}
-      </CorrugatedPedestal>
+          )}
+        </CorrugatedPedestal>
+      </View>
 
       {elite && (
-        <View style={[s.skull, PAPER_SHADOW.sm]}>
+        <View pointerEvents="none" style={[s.skull, PAPER_SHADOW.sm]}>
           <CraftIcon name="shield" size={16} />
         </View>
       )}
 
       {level.isBoss && (!locked || comingUp) && (
-        <View style={[s.crown, isHeroStage && s.crownHero, PAPER_SHADOW.sm]}>
+        <View pointerEvents="none" style={[s.crown, isHeroStage && s.crownHero, PAPER_SHADOW.sm]}>
           <CraftIcon name="crown" size={isHeroStage ? 22 : 19} />
         </View>
       )}
 
       {locked && comingUp && (
-        <View style={s.lockBadge}>
+        <View pointerEvents="none" style={s.lockBadge}>
           <Image
             source={NB3_ASSETS.mapIconLock}
             resizeMode="contain"
@@ -2333,6 +2392,7 @@ const MapNode: React.FC<{
 
       {hidesLoot && (
         <View
+          pointerEvents="none"
           style={[s.lootTag, isHeroStage && s.lootTagHero, locked && { opacity: 0.92 }]}
           testID={`map-loot-${level.id}`}
           accessibilityLabel="A reward is still hidden here"
@@ -2757,6 +2817,10 @@ const s = StyleSheet.create({
   },
   pedestalHit: {
     position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  pedestalArtWrap: {
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
