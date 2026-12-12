@@ -496,17 +496,17 @@ describe('Adventure first minutes: show, then say', () => {
     expect(shouldAllowDamageBarInspect(getLevel('1-2'), { ...save, stars: { '1-4': 1 } })).toBe(true);
   });
 
-  it('tells the story in two crisp plain-English beats and greets the map in one line', () => {
-    expect(STORY.welcome.map(b => b.scene)).toEqual(['abduction', 'hero']);
+  it('tells the story in three crisp plain-English beats and greets the map in one line', () => {
+    expect(STORY.welcome.map(b => b.scene)).toEqual(['abduction', 'keys', 'hero']);
     for (const beat of STORY.welcome) {
       expect(beat.title.length).toBeLessThanOrEqual(45);
       expect(beat.body.length).toBeLessThanOrEqual(110);
       expect(beat.body).not.toMatch(/Star Shards/i);
     }
     const fresh = createNewSave();
-    expect(companionMapGreeting(fresh, MAIN_LEVELS[0], 0)).toBe('Meow! Dozy Bunny is blocking the road. Let’s go save our friends!');
+    expect(companionMapGreeting(fresh, MAIN_LEVELS[0], 0)).toBe('Meow! Scout Bloop is blocking the road. Let’s go save our friends!');
     const after = createSaveBefore('1-2');
-    expect(companionMapGreeting(after, getLevel('1-2'), 3)).toBe('Prickle is next, with something new: Hearts.');
+    expect(companionMapGreeting(after, getLevel('1-2'), 3)).toBe('Poko-Spike is next, with something new: Hearts.');
   });
 });
 
@@ -535,7 +535,9 @@ describe('Adventure first minutes: the screens', () => {
     expect(screen.getByText(STORY.welcome[0].title)).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('story-next'));
-    expect(screen.getByText(`“${STORY.welcome[1].title}”`)).toBeTruthy();
+    expect(screen.getByText(STORY.welcome[1].title)).toBeTruthy();
+    fireEvent.press(screen.getByTestId('story-next'));
+    expect(screen.getByText(`“${STORY.welcome[2].title}”`)).toBeTruthy();
     fireEvent.press(screen.getByTestId('story-next'));
 
     // Straight onto the guided 1-trait Color board with Orange Tabby's board-first tutorial tooltip ([OB-15] suppresses 1-1 taunt!)
@@ -757,14 +759,14 @@ describe('Adventure first minutes: the screens', () => {
     const props = { onSelectAdventure: noop, onSelectOptions: noop };
     const fresh = render(wrap(<MainMenu {...props} />));
     expect(fresh.getByTestId('menu-adventure').props.accessibilityLabel).toBe('Adventure: Play');
-    expect(fresh.getByText('Match shapes & colors to rescue your friends!')).toBeTruthy();
+    expect(fresh.getByText('Outsmart the alien joyride—match shapes & rescue your friends!')).toBeTruthy();
     fresh.unmount();
 
     const save = createSaveBefore('1-5');
     writeAdventureSave(save);
     const back = render(wrap(<MainMenu {...props} />));
     expect(back.getByTestId('menu-adventure').props.accessibilityLabel).toBe('Adventure: Continue');
-    expect(back.getByText(/^Battle 5 · vs Nutkin\s+★ 12$/)).toBeTruthy();
+    expect(back.getByText(/^Battle 5 · vs Tally-Pip\s+★ 12$/)).toBeTruthy();
   });
 
   it('the results screen keeps what to do next in reach, with the next foe on the button', () => {
@@ -791,7 +793,7 @@ describe('Adventure first minutes: the screens', () => {
     expect(screen.getByTestId('results-star-breakdown')).toBeTruthy();
     expect(screen.getByTestId('results-shards').props.children).toBe('All 3 Stars won!');
     expect(screen.getByTestId('results-actions')).toBeTruthy();
-    expect(screen.getByText('NEXT: Battle 3 · vs Clover Frog')).toBeTruthy();
+    expect(screen.getByText('NEXT: Battle 3 · vs Gloop-Hop')).toBeTruthy();
     expect(screen.getByText(`New: ${MECHANICS[getLevel('1-3').introduces].title}`)).toBeTruthy();
     fireEvent.press(screen.getByTestId('results-next'));
     expect(onNext).toHaveBeenCalledTimes(1);

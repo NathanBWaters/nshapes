@@ -78,9 +78,11 @@ describe('The Hydra', () => {
       const h1 = createHydraHead(1);
       const h2 = createHydraHead(2);
       const h3 = createHydraHead(3);
-      expect(h1.name).toBe('The Hydra');
-      expect(h2.name).toBe('The Hydra');
-      expect(h3.name).toBe('The Hydra');
+      expect(h1.name).toBe('Nebula Tri-Hydra');
+      expect(h2.name).toBe('Nebula Tri-Hydra');
+      expect(h3.name).toBe('Nebula Tri-Hydra');
+      expect(h1.legacyName).toBe('The Hydra');
+      expect(h1.alienSlug).toBe('nebula-tri-hydra');
       expect(h1.description).toContain('Head I');
       expect(h2.description).toContain('Head II');
       expect(h3.description).toContain('Head III');

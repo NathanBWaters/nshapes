@@ -11,7 +11,9 @@ import { TripleCardEffect, WeaponCounterEffect, composeEffects } from '../../ene
 export function createHuntingEagle(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Hunting Eagle',
+      name: 'Talon-Dome',
+      alienSlug: 'talon-dome',
+      legacyName: 'Hunting Eagle',
       icon: 'delapouite/eagle-head',
       tier: 2,
       description: 'One triple-health card, time gain -35%',

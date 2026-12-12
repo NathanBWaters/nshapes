@@ -22,6 +22,7 @@ import {
   MAX_EXTERNAL_PRESSURES,
   PRACTICE_LEVELS,
   externalPressuresOf,
+  getFinaleBossLevel,
   getLevel,
 } from '@/adventure/data/levels';
 import { MAP_KEYS } from '@/adventure/data/mapKeys';
@@ -241,8 +242,8 @@ describe('[GP-14] Beginner Fighter Buff & Golden Rescue Key #1 Placement', () =>
 });
 
 describe('[GP-16] World 1 Early Foe Flair & Hydra 3-Head Phases', () => {
-  it('Sunny Gecko (1-4) flips 1 card face-down every 3 Sets and flips it back over on the next valid match (not on a timer)', () => {
-    expect(getLevel('1-4').foes[0].enemy).toBe('Sunny Gecko');
+  it('Flip-Blink (1-4) flips 1 card face-down every 3 Sets and flips it back over on the next valid match (not on a timer)', () => {
+    expect(getLevel('1-4').foes[0].enemy).toBe('Flip-Blink');
     const gecko = createSunnyGecko();
     const board = makeBoard(12);
     gecko.onRoundStart(board);
@@ -267,8 +268,8 @@ describe('[GP-16] World 1 Early Foe Flair & Hydra 3-Head Phases', () => {
     expect(reveal.cardsToFlip).toContain(hiddenId);
   });
 
-  it('Golden Mole (1-8) keeps a gleaming +2c Gold card on the board and replaces it once cleared', () => {
-    expect(getLevel('1-8').foes[0].enemy).toBe('Golden Mole');
+  it('Bling-Digger (1-8) keeps a gleaming +2c Gold card on the board and replaces it once cleared', () => {
+    expect(getLevel('1-8').foes[0].enemy).toBe('Bling-Digger');
     const mole = createGoldenMole();
     const board = makeBoard(12);
     const start = mole.onRoundStart(board);
@@ -287,10 +288,11 @@ describe('[GP-16] World 1 Early Foe Flair & Hydra 3-Head Phases', () => {
     expect(respawn.cardModifications[0].changes.bonusMoney).toBe(2);
   });
 
-  it('5-5 builds 3 distinct Hydra Head phases while preserving canonical enemy "The Hydra"', () => {
-    const finale = getLevel('5-5');
+  it('5-5 builds 3 distinct Nebula Tri-Hydra Head phases while defaulting 5-5 headline to All the Brains', () => {
+    expect(getLevel('5-5').foes[0].enemy).toBe('All the Brains');
+    const finale = getFinaleBossLevel('nebula-tri-hydra');
     expect(finale.foes).toHaveLength(3);
-    expect(finale.foes.every(f => f.enemy === 'The Hydra')).toBe(true);
+    expect(finale.foes.every(f => f.enemy === 'Nebula Tri-Hydra')).toBe(true);
     expect(finale.foes.map(f => f.hydraPhase)).toEqual([1, 2, 3]);
 
     const f1 = createFoe(finale.foes[0]);
@@ -299,7 +301,7 @@ describe('[GP-16] World 1 Early Foe Flair & Hydra 3-Head Phases', () => {
     expect(f1.foe.description).toBe(createHydraHead(1).description);
     expect(f2.foe.description).toBe(createHydraHead(2).description);
     expect(f3.foe.description).toBe(createHydraHead(3).description);
-    expect(foeDisplay(finale.foes[0]).name).toBe('The Hydra');
+    expect(foeDisplay(finale.foes[0]).name).toBe('Nebula Tri-Hydra');
     expect(foeDisplay(finale.foes[1]).ability).not.toBe(foeDisplay(finale.foes[0]).ability);
   });
 });

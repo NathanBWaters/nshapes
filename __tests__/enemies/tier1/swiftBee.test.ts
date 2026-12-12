@@ -928,7 +928,7 @@ describe('Swift Bee', () => {
       enemy1.onValidMatch([], []);
 
       // enemy2 should be independent
-      expect(enemy2.name).toBe('Swift Bee');
+      expect(enemy2.name).toBe('Hyper-Buzz');
       expect(enemy2.tier).toBe(1);
     });
 
@@ -1023,7 +1023,7 @@ describe('Swift Bee', () => {
       ];
 
       for (const enemy of instances) {
-        expect(enemy.name).toBe('Swift Bee');
+        expect(enemy.name).toBe('Hyper-Buzz');
         expect(enemy.tier).toBe(1);
         expect(enemy.icon).toBe('lorc/bee');
       }

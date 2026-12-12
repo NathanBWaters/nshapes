@@ -11,7 +11,9 @@ import { FaceDownEffect, composeEffects } from '../../enemyEffects';
 export function createLurkingShark(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Lurking Shark',
+      name: 'Fin-Saucer',
+      alienSlug: 'fin-saucer',
+      legacyName: 'Lurking Shark',
       icon: 'lorc/shark-jaws',
       tier: 2,
       description: '25% of new cards start face-down (tap to reveal)',

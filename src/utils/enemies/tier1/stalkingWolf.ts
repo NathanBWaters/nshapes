@@ -11,7 +11,9 @@ import { InactivityEffect, composeEffects } from '../../enemyEffects';
 export function createStalkingWolf(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Stalking Wolf',
+      name: 'Pounce-Bloop',
+      alienSlug: 'pounce-bloop',
+      legacyName: 'Stalking Wolf',
       icon: 'lorc/wolf-head',
       tier: 1,
       description: '45s without a match → lose 1 Heart',

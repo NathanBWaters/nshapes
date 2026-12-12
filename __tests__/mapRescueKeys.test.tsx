@@ -425,15 +425,18 @@ describe('Golden Rescue Keys — UI flow & Save Your Friends story', () => {
     screenClaimAll.unmount();
   }, 30_000);
 
-  it('StoryIntro plays both "Save Your Friends" beats and supports Skip', () => {
+  it('StoryIntro plays all 3 "Save Your Friends" alien invasion beats and supports Skip', () => {
     const onDone = jest.fn();
     const screen = render(wrap(<StoryIntro fighter="Orange Tabby" onDone={onDone} />));
 
-    expect(STORY.welcome).toHaveLength(2);
+    expect(STORY.welcome).toHaveLength(3);
     expect(screen.getByText(STORY.welcome[0].title)).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('story-next'));
-    expect(screen.getByText(`“${STORY.welcome[1].title}”`)).toBeTruthy();
+    expect(screen.getByText(STORY.welcome[1].title)).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('story-next'));
+    expect(screen.getByText(`“${STORY.welcome[2].title}”`)).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('story-next'));
     expect(onDone).toHaveBeenCalledTimes(1);

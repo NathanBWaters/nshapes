@@ -1024,7 +1024,7 @@ describe('Cackling Hyena', () => {
       enemy1.onValidMatch([], []);
 
       // enemy2 should be independent
-      expect(enemy2.name).toBe('Cackling Hyena');
+      expect(enemy2.name).toBe('Static-Cackler');
       expect(enemy2.tier).toBe(2);
     });
 

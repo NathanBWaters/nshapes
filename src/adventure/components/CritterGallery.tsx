@@ -891,7 +891,7 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
     () => defeatedFoes[0]?.key ?? null
   );
   const [selectedAll84Name, setSelectedAll84Name] = useState<string>(
-    () => defeatedFoes[0]?.name ?? 'Dozy Bunny'
+    () => defeatedFoes[0]?.name ?? 'Scout Bloop'
   );
 
   const hp = HP_PRESETS[hpPresetIndex];

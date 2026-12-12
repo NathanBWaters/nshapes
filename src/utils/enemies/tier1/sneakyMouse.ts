@@ -11,7 +11,9 @@ import { WeaponCounterEffect, composeEffects } from '../../enemyEffects';
 export function createSneakyMouse(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Sneaky Mouse',
+      name: 'Squeak-Nibbler',
+      alienSlug: 'squeak-nibbler',
+      legacyName: 'Sneaky Mouse',
       icon: 'lorc/mouse',
       tier: 1,
       description: 'Grace effects divided by 3',

@@ -37,7 +37,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import type { AdventureSave, FeatureDestination, LevelDef, MechanicDef, RunState } from './types';
-import { LEVELS, MAIN_LEVELS, getLevel, mainIndexOf } from './data/levels';
+import { LEVELS, MAIN_LEVELS, getLevel, mainIndexOf, resolveAdventureFinaleLevel } from './data/levels';
 import { getMapKey, isMapKeyClaimed, isMapKeyReached, lockedFighters, mapKeyAfter } from './data/mapKeys';
 import { CAMPAIGN_FEATURES } from './data/features';
 import { MECHANICS } from './data/mechanics';
@@ -883,7 +883,11 @@ const AdventureMode: React.FC<Props> = ({
   }, [overlay, advanceRewardSession]);
 
   const handleFinish = (level: LevelDef, run: RunState, tape: FightTape) => {
-    const canonicalLevel = getLevel(level.id);
+    const baseCanonical = getLevel(level.id);
+    const canonicalLevel =
+      level.id === '5-5' && level.finaleBossSlug
+        ? resolveAdventureFinaleLevel(baseCanonical, level.finaleBossSlug)
+        : baseCanonical;
     const before = saveRef.current;
     const stars = computeAdventureCoopStars(run, canonicalLevel, coop.isCoop);
     const result = applyLevelResult(before, canonicalLevel, stars, run.coins, run);

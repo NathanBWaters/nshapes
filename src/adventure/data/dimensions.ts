@@ -22,7 +22,7 @@
  *      traits (`2D` pre-1-5, `3D` post-1-5) and sandbox tests remain exact.
  */
 import type { Color, Shading, Shape } from '@/types';
-import type { DimensionGate, DimensionProfile, DimensionStep, DimensionTrait, TraitLocks } from '../types';
+import type { DimensionGate, DimensionProfile, DimensionStep, DimensionTrait, FinaleBossSlug, TraitLocks } from '../types';
 
 export const ALL_DIMENSION_TRAITS: readonly DimensionTrait[] = ['shape', 'color', 'number', 'shading'];
 
@@ -138,6 +138,23 @@ export const HYDRA_HEAD_DIMENSIONS: Readonly<Record<1 | 2 | 3, DimensionProfile>
     locks: { number: 3 },
     steps: [{ addTrait: 'number', atSec: 12 }],
     surge: { trait: 'number', calmMs: 8000, surgeMs: 8000 },
+  },
+};
+
+/** Canonical 3D->4D Dimension profiles for each of the Three Finale Overlords (Adventure 5-5 & Starfall Summit). */
+export const FINALE_BOSS_DIMENSIONS: Readonly<Record<FinaleBossSlug, DimensionProfile>> = {
+  'all-the-brains': {
+    start: ['shape', 'color', 'number'],
+    locks: { shading: 'solid' },
+    steps: [{ addTrait: 'shading', atSec: 20 }],
+    surge: { trait: 'shading', calmMs: 10000, surgeMs: 9000 },
+  },
+  'nebula-tri-hydra': HYDRA_HEAD_DIMENSIONS[3],
+  'chrono-architect-zero': {
+    start: ['shape', 'color', 'shading'],
+    locks: { number: 2 },
+    steps: [{ addTrait: 'number', atSec: 18 }],
+    surge: { trait: 'number', calmMs: 11000, surgeMs: 8000 },
   },
 };
 
@@ -474,7 +491,7 @@ export const LEVEL_DIMENSIONS: Readonly<Record<string, DimensionProfile>> = {
     locks: { shape: 'diamond' },
     steps: [{ addTrait: 'shape', atSec: 20 }],
   },
-  '5-5': HYDRA_HEAD_DIMENSIONS[1],
+  '5-5': FINALE_BOSS_DIMENSIONS['all-the-brains'],
 
   // ═══ SIDE BRANCHES (13 TOTAL): 7 EXPERIMENTAL CONDITIONAL GATES + 6 TIMED/MOVE LADDERS ═══
   // 1/7 Conditional Gate — Combo Gate (move-limited W1)

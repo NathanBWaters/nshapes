@@ -11,7 +11,9 @@ import { AttributeChangeEffect, composeEffects } from '../../enemyEffects';
 export function createShiftingChameleon(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Shifting Chameleon',
+      name: 'Chroma-Disco',
+      alienSlug: 'chroma-disco',
+      legacyName: 'Shifting Chameleon',
       icon: 'darkzaitzev/chameleon-glyph',
       tier: 1,
       description: 'Changes 1 attribute on random cards every 20s',

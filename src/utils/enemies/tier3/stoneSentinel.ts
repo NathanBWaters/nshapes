@@ -15,7 +15,9 @@ import {
 export function createStoneSentinel(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Stone Sentinel',
+      name: 'Monolith-Brain',
+      alienSlug: 'monolith-brain',
+      legacyName: 'Stone Sentinel',
       icon: 'delapouite/golem-head',
       tier: 3,
       description: '2 triple-health cards, explosion -55%, laser -55%',

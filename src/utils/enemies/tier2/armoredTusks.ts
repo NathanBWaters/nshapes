@@ -11,7 +11,9 @@ import { WeaponCounterEffect, composeEffects } from '../../enemyEffects';
 export function createArmoredTusks(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Armored Tusks',
+      name: 'Plated-Bumper',
+      alienSlug: 'plated-bumper',
+      legacyName: 'Armored Tusks',
       icon: 'lorc/boar-tusks',
       tier: 2,
       description: 'Fire -35%, explosion -35%',

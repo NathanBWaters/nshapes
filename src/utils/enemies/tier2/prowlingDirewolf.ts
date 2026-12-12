@@ -11,7 +11,9 @@ import { DudCardEffect, PositionShuffleEffect, composeEffects } from '../../enem
 export function createProwlingDirewolf(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Prowling Direwolf',
+      name: 'Howl-Scrambler',
+      alienSlug: 'howl-scrambler',
+      legacyName: 'Prowling Direwolf',
       icon: 'lorc/direwolf',
       tier: 2,
       description: '6% dud chance, shuffles positions every 50s',

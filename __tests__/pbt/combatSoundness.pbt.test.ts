@@ -1007,7 +1007,7 @@ describe('PBT Layer 1 — Suite 5: Enemy Effects & Multi-Wave Board Integrity', 
   });
 
   it('positions_shuffled conserves connection count (zero ghost links), moves Chain Gang/Twin links with their cards, and keeps all Snares in-bounds', () => {
-    const shufflers = ['Wild Goose', 'Prowling Direwolf'] as const;
+    const shufflers = ['Honk-Vortex', 'Howl-Scrambler'] as const;
 
     fc.assert(
       fc.property(arbSeed, fc.integer({ min: 0, max: shufflers.length - 1 }), (seed, idx) => {

@@ -16,7 +16,9 @@ import {
 export function createAbyssalOctopus(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Abyssal Octopus',
+      name: 'Octo-Oracle',
+      alienSlug: 'octo-oracle',
+      legacyName: 'Abyssal Octopus',
       icon: 'lorc/octopus',
       tier: 3,
       description: '30% face-down chance, shuffles every 40s, 10s countdown card',

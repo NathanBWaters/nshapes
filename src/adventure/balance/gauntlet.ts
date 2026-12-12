@@ -597,7 +597,7 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
   return [
     {
       id: 'T1',
-      name: 'Warmup (Adv 1-10 Iron Shell · 3 slots)',
+      name: 'Warmup (Adv 1-10 Commander Clank-Dome · 3 slots)',
       mode: 'adventure',
       benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T1,
       weaponLevel: 2,
@@ -616,7 +616,7 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
     },
     {
       id: 'T2',
-      name: 'Board Disruption (Adv 2-5 Greedy Squirrel & 2-6 Junk Rat · 4 slots)',
+      name: 'Board Disruption (Adv 2-5 Hoard-Bot & 2-6 Junk-Worm · 4 slots)',
       mode: 'adventure',
       benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T2,
       weaponLevel: 2,
@@ -636,7 +636,7 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
     },
     {
       id: 'T3',
-      name: 'Clock & Drought Squeeze (Spire Act 2 Boss: Charging Boar A0)',
+      name: 'Clock & Drought Squeeze (Spire Act 2 Overlord A0)',
       mode: 'spire',
       benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T3,
       weaponLevel: 3,
@@ -664,7 +664,7 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
     },
     {
       id: 'T4',
-      name: 'Attrition & Hazard Barrage (Adv 4-6 Ticking Viper & 4-10 Feral Fangs · 5 slots)',
+      name: 'Attrition & Hazard Barrage (Adv 4-6 Viper-Clock & 4-10 Fang-Dominion · 5 slots)',
       mode: 'adventure',
       benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T4,
       weaponLevel: 4,
@@ -722,7 +722,7 @@ const buildGauntletTiers = (opts: GauntletOptions): TierSpec[] => {
     },
     {
       id: 'T6',
-      name: 'Campaign Finale (Adv 5-5 The Hydra · 6 slots)',
+      name: 'Campaign Finale (Adv 5-5 All the Brains · 6 slots)',
       mode: 'adventure',
       benchmarkFighter: GAUNTLET_TIER_FIGHTERS.T6,
       weaponLevel: 5,

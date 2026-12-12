@@ -511,7 +511,7 @@ describe('Thieving Raven', () => {
       enemy1.onValidMatch([], []);
 
       // enemy2 should be independent
-      expect(enemy2.name).toBe('Thieving Raven');
+      expect(enemy2.name).toBe('Chrono-Crow');
       expect(enemy2.tier).toBe(1);
     });
   });

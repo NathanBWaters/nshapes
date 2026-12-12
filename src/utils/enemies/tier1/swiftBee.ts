@@ -11,7 +11,9 @@ import { TimerSpeedEffect, PointsMultiplierEffect, composeEffects } from '../../
 export function createSwiftBee(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Swift Bee',
+      name: 'Hyper-Buzz',
+      alienSlug: 'hyper-buzz',
+      legacyName: 'Swift Bee',
       icon: 'lorc/bee',
       tier: 1,
       description: 'Timer runs 20% faster, earn 20% more points',

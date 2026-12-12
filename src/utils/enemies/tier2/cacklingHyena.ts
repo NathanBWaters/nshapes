@@ -11,7 +11,9 @@ import { TimeStealEffect, WeaponCounterEffect, composeEffects } from '../../enem
 export function createCacklingHyena(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Cackling Hyena',
+      name: 'Static-Cackler',
+      alienSlug: 'static-cackler',
+      legacyName: 'Cackling Hyena',
       icon: 'caro-asercion/hyena-head',
       tier: 2,
       description: '-3s per match, grace gain -35%',

@@ -553,10 +553,33 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
             </Text>
           </View>
         ) : (
-          <View style={st.promptPill}>
-            <Text style={st.prompt}>
-              {run.currentNodeId ? 'Choose your next room upward ↑' : 'Pick any entrance battle to begin ↑'}
-            </Text>
+          <View style={st.promptStack}>
+            <View style={st.promptPill}>
+              <Text style={st.prompt}>
+                {run.currentNodeId ? 'Choose your next room upward ↑' : 'Pick any entrance battle to begin ↑'}
+              </Text>
+            </View>
+            {map.bossPrepHint && bossFoe && (
+              <SpireTactilePressable
+                testID="spire-map-boss-forecast"
+                small
+                onPress={() => {
+                  sfx('click');
+                  setBossModalOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Peak Boss ${bossFoe.name}: ${map.bossArchetype ?? ''}. Tap to inspect build strategy.`}
+                style={st.bossForecastPill}
+              >
+                <Text style={st.bossForecastTitle} numberOfLines={1}>
+                  PEAK OVERLORD · {bossFoe.name.toUpperCase()}
+                  {map.bossArchetype ? ` (${map.bossArchetype})` : ''}
+                </Text>
+                <Text style={st.bossForecastHint} numberOfLines={2}>
+                  {map.bossPrepHint}
+                </Text>
+              </SpireTactilePressable>
+            )}
           </View>
         )}
 
@@ -742,6 +765,14 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
           }
         >
           <ScrollView contentContainerStyle={st.bossSheetBody}>
+            {(bossEncounter.prepHint || map.bossPrepHint) && (
+              <View testID="spire-map-boss-prep-card" style={st.bossPrepCard}>
+                <Text style={st.bossPrepEyebrow}>
+                  PREP STRATEGY · {(bossEncounter.bossArchetype ?? map.bossArchetype ?? 'FINALE OVERLORD').toUpperCase()}
+                </Text>
+                <Text style={st.bossPrepText}>{bossEncounter.prepHint ?? map.bossPrepHint}</Text>
+              </View>
+            )}
             <FoeAbilityCard foe={bossFoe} showAvatar={false} />
             <ParryPreviewCard spec={bossEncounter.parry} testID="spire-map-boss-parry" />
             {bossEncounter.shadingSurge && <ShadingSurgeNotice />}
@@ -1506,6 +1537,63 @@ const st = StyleSheet.create({
     borderTopWidth: 1.5,
     borderTopColor: '#DDD0BA',
     backgroundColor: PAPER.creamDeep,
+  },
+  promptStack: {
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+    paddingHorizontal: 10,
+  },
+  bossForecastPill: {
+    maxWidth: 340,
+    backgroundColor: 'rgba(251, 246, 234, 0.94)',
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#C5A25C',
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    gap: 2,
+    ...PAPER_SHADOW.sm,
+  },
+  bossForecastTitle: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: PAPER.crimsonDark,
+    textAlign: 'center',
+  },
+  bossForecastHint: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    lineHeight: 14.5,
+    fontWeight: '700',
+    color: PAPER.ink,
+    textAlign: 'center',
+  },
+  bossPrepCard: {
+    backgroundColor: '#FFF7E2',
+    borderWidth: 1.5,
+    borderColor: '#D6B15C',
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    gap: 3,
+  },
+  bossPrepEyebrow: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: PAPER.goldDark,
+  },
+  bossPrepText: {
+    fontFamily: BODY_FONT,
+    fontSize: 12,
+    lineHeight: 16.5,
+    fontWeight: '700',
+    color: PAPER.ink,
   },
 });
 

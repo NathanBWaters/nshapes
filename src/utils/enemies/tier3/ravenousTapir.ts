@@ -14,7 +14,9 @@ import {
 export function createRavenousTapir(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Ravenous Tapir',
+      name: 'Gulp-Cortex',
+      alienSlug: 'gulp-cortex',
+      legacyName: 'Ravenous Tapir',
       icon: 'delapouite/tapir',
       tier: 3,
       description: '+1 card removed per match, removes 1 card every 15s',

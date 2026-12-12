@@ -27,7 +27,9 @@ export function createGoblinSaboteur(rng?: () => number): EnemyInstance {
 
   return composeEffects(
     {
-      name: 'Goblin Saboteur',
+      name: 'Jammer-Zix',
+      alienSlug: 'jammer-zix',
+      legacyName: 'Goblin Saboteur',
       icon: 'caro-asercion/goblin',
       tier: 2,
       description: '3 random weapon types -50% each',

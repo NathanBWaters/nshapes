@@ -1,26 +1,44 @@
 /**
- * The cold open: two crisp beats showing wild critters hoarding fallen Stars &
- * caging all 5 animal friends, then your fighter hyping you up to jump straight
- * onto the live 1-1 board ("Let's go!").
+ * The Alien Invasion Cold-Open (3 joyous papercraft beats):
+ *   Beat 1 (abduction): Playful UFO saucers descend over Sunny Meadow, zapping the
+ *     valley for fun while your hero watches in shock, beaming your 5 friends into
+ *     glowing Claw-Machine Abduction Pods, and scattering Golden Pod Keys!
+ *   Beat 2 (keys): The Tri-Pattern Brain-Melt Discovery — a glowing 3-card NShapes
+ *     match short-circuits an alien's glass-dome brain, popping a Golden Key free
+ *     and opening a Claw Pod!
+ *   Beat 3 (hero): Orange Tabby rallies opposite Scout Bloop (waving its stolen
+ *     wooden spoon) and jumps straight onto Battle 1-1 ("Let's go!").
  *
- * Two-stage tap (early body tap snaps current beat to settled; second
- * tap advances; explicit Next / Let's go! CTA advances immediately),
- * top-left Pause (`II` / `Esc`), and always-visible `Skip`. Every animation
- * runs once (nothing loops), uses `src/utils/motion.ts` tokens on GPU
- * transform/opacity only, and reduced motion starts settled.
+ * Two-stage tap (early body tap snaps current beat to settled; second tap advances;
+ * explicit Next / Let's go! CTA advances immediately), top-left Pause (`II` / `Esc`),
+ * and always-visible `Skip`. Strictly GPU transform/opacity only, single shared
+ * `withRepeat` phase clock gated on `useAppActive()` + `!reduced && !paused` with
+ * `cancelAnimation` cleanup, and reduced motion starts settled.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import {
+  Image,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import Animated, {
+  Easing,
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Ellipse, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PaperRibbon, StitchedButton, TheaterCurtain } from '@/components/papercraft';
 import { NB3_ASSETS } from '@/components/papercraft/nb3Assets';
@@ -28,11 +46,11 @@ import { NB3_ENV_ASSETS } from '@/components/papercraft/nb3EnvAssets';
 import { NB3_SUMMIT_ASSETS } from '@/components/papercraft/nb3SummitAssets';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import {
-  ARC,
   CREATURE_FX,
   EASE,
   HIT,
@@ -42,20 +60,31 @@ import {
   STAGGER,
   STAYS,
   reducedMs,
-  sampleJumpArcY,
 } from '@/utils/motion';
 import { band, sfx } from '@/audio';
 import type { CharacterName } from '@/types';
-import { STORY, STORY_CAPTIVE_FRIENDS, STORY_RAIDER_LEVELS, type StoryBeat } from '../data/story';
+import {
+  STORY,
+  STORY_CAPTIVE_FRIENDS,
+  STORY_RAIDER_LEVELS,
+  getStoryIntroBackdrop,
+  type StoryBeat,
+} from '../data/story';
 import { getLevel } from '../data/levels';
 import { levelFoe } from '../data/foes';
 import { LivingBreath } from './CompanionBubble';
-import { CageBarsSvg, CagePadlockSvg, GoldenKeyArt } from './RescueArt';
+import { GoldenKeyArt } from './RescueArt';
 import { INK } from './ui';
 
 const NIGHT = PAPER.navy;
 const GOLD = PAPER.gold;
-/** The scene is as tall as the screen can spare (a short phone or landscape viewport still has room for the words) */
+const BEAM_CYAN = '#5CE1E6';
+const BEAM_MINT = '#7FFFD4';
+const NSHAPES_ORANGE = '#DF5A00';
+const NSHAPES_BLUE = '#007ED9';
+const NSHAPES_PINK = '#940E65';
+
+/** The scene is as tall as the screen can spare (short landscape still has room for words). */
 const sceneHeightFor = (windowHeight: number): number => {
   if (windowHeight > 0 && windowHeight < 520) {
     return Math.round(Math.max(118, Math.min(160, windowHeight * 0.35)));
@@ -63,20 +92,20 @@ const sceneHeightFor = (windowHeight: number): number => {
   return Math.round(Math.max(230, Math.min(380, windowHeight * 0.43)));
 };
 
-/** Fixed stars in the valley night sky */
+/** Fixed stars in the twilight invasion sky */
 const SKY: [number, number, number][] = [
   [0.08, 0.1, 3], [0.22, 0.24, 2], [0.34, 0.08, 2], [0.5, 0.14, 3], [0.64, 0.07, 2], [0.76, 0.22, 2],
   [0.88, 0.1, 3], [0.93, 0.3, 2], [0.14, 0.42, 2], [0.87, 0.44, 2],
 ];
 
 /** Abduction choreography timings (ms) — derived from `src/utils/motion.ts` tokens */
-const RAIDER_START_MS = 80;                  // f5: raiders swoop in
-const CAGE_FIRST_MS = 240;                   // f15: first cage starts dropping
-const CAGE_GAP_MS = 32;                      // tight 2-frame ripple across the cages
-const CAGE_DROP_MS = MS.quick;               // 180 ms impact fall
-const CAGE_ALL_LANDED_MS = CAGE_FIRST_MS + CAGE_GAP_MS * 2 + CAGE_DROP_MS; // 484 ms (~f30)
-const KEY_SCATTER_FIRST_MS = CAGE_ALL_LANDED_MS + 32;  // 516 ms: keys pop out right after cages slam
-const ABDUCTION_WORDS_MS = CAGE_ALL_LANDED_MS + 96;    // 580 ms: title rises cleanly once cages settle
+const UFO_START_MS = 60;                      // UFO saucers swoop down immediately
+const POD_FIRST_MS = 230;                     // Tractor Claw Pods lock onto friends
+const POD_GAP_MS = 32;                        // tight 2-frame ripple across the pods
+const POD_DROP_MS = MS.quick;                 // 180 ms beam-capture snap
+const POD_ALL_LANDED_MS = POD_FIRST_MS + POD_GAP_MS * 2 + POD_DROP_MS;
+const KEY_SCATTER_FIRST_MS = POD_ALL_LANDED_MS + 32;
+const ABDUCTION_WORDS_MS = POD_ALL_LANDED_MS + 96;
 
 interface Props {
   fighter: CharacterName;
@@ -85,6 +114,7 @@ interface Props {
 
 const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
   const insets = useSafeAreaInsets();
+  const appActive = useAppActive();
   const reduced = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
   const isShortLandscape = winH > 0 && winH < 520;
@@ -103,6 +133,22 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
   }, [onDone]);
   const beat = beats[i];
   const last = i === beats.length - 1;
+
+  // Single shared GPU phase clock [0, 2π) driving saucer hover, tractor shimmer & dizzy wobble
+  const clockSec = useSharedValue(0);
+  useEffect(() => {
+    if (!appActive || reduced || paused) {
+      cancelAnimation(clockSec);
+      return;
+    }
+    clockSec.value = 0;
+    clockSec.value = withRepeat(
+      withTiming(Math.PI * 2, { duration: 4000, easing: Easing.linear }),
+      -1,
+      false
+    );
+    return () => cancelAnimation(clockSec);
+  }, [appActive, reduced, paused, clockSec]);
 
   // Dusk story music on mount, brightening to Ionian on Hero reveal
   useEffect(() => {
@@ -124,7 +170,7 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
     }
   }, [beat.scene]);
 
-  // Reset settlement per beat and mark settled once the beat's words have arrived (pauses cleanly when paused)
+  // Reset settlement per beat and mark settled once the beat's words have arrived
   useEffect(() => {
     setBeatSettled(reduced);
   }, [i, reduced]);
@@ -173,7 +219,7 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
     setPaused(p => !p);
   }, []);
 
-  // Web keyboard support: Esc pauses/resumes; Enter/Space advances (or resumes when paused)
+  // Web keyboard support: Esc pauses/resumes; Enter/Space advances
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -195,7 +241,7 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [paused, togglePause, next]);
 
-  // Smooth directional entrance on each beat swap (`MS.screen`, `EASE.enterSoft`, `STAYS` reduced-motion safe)
+  // Smooth directional entrance on each beat swap
   const beatO = useSharedValue(1);
   const beatX = useSharedValue(0);
   useEffect(() => {
@@ -284,7 +330,7 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
         </TouchableOpacity>
       )}
 
-      {/* The stage clip + ScrollView guarantees words/scenes never overflow over topRow or story-next in short landscape. */}
+      {/* Stage clip + ScrollView guarantees words/scenes never overflow over topRow or CTA */}
       <Animated.View style={[st.stageClip, beatStageStyle]}>
         <ScrollView
           style={st.bodyScroll}
@@ -301,9 +347,25 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
             accessibilityLabel={`${beat.title} ${beat.body} Tap to continue`}
           >
             <View style={[st.scene, { width, height: sceneH }]}>
-              <Scene key={i} beat={beat} width={width} height={sceneH} fighter={fighter} settled={beatSettled} paused={paused} />
+              <Scene
+                key={i}
+                beat={beat}
+                width={width}
+                height={sceneH}
+                fighter={fighter}
+                settled={beatSettled}
+                paused={paused}
+                clockSec={clockSec}
+              />
             </View>
-            <Words key={`w${i}`} beat={beat} fighter={fighter} settled={beatSettled} compact={isShortLandscape} tight={isShortLandscape} />
+            <Words
+              key={`w${i}`}
+              beat={beat}
+              fighter={fighter}
+              settled={beatSettled}
+              compact={isShortLandscape}
+              tight={isShortLandscape}
+            />
           </TouchableOpacity>
         </ScrollView>
       </Animated.View>
@@ -325,14 +387,14 @@ const StoryIntro: React.FC<Props> = ({ fighter, onDone }) => {
   );
 };
 
-/** The words of a beat rise in smoothly right on the hero moment (or snap immediately when settled/reduced). */
-const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolean; compact?: boolean; tight?: boolean }> = ({
-  beat,
-  fighter,
-  settled,
-  compact = false,
-  tight = false,
-}) => {
+/** The words of a beat rise in smoothly right on the hero moment. */
+const Words: React.FC<{
+  beat: StoryBeat;
+  fighter: CharacterName;
+  settled: boolean;
+  compact?: boolean;
+  tight?: boolean;
+}> = ({ beat, fighter, settled, compact = false, tight = false }) => {
   const reduced = useReducedMotion();
   const p = useSharedValue(reduced || settled ? 1 : 0);
   useEffect(() => {
@@ -361,7 +423,9 @@ const Words: React.FC<{ beat: StoryBeat; fighter: CharacterName; settled: boolea
           textStyle={st.speakerRibbonText}
         />
       )}
-      <Text style={[st.title, compact && st.titleCompact, tight && st.titleTight]}>{beat.spoken ? `“${beat.title}”` : beat.title}</Text>
+      <Text style={[st.title, compact && st.titleCompact, tight && st.titleTight]}>
+        {beat.spoken ? `“${beat.title}”` : beat.title}
+      </Text>
       <Text style={[st.text, compact && st.textCompact, tight && st.textTight]}>{beat.body}</Text>
     </Animated.View>
   );
@@ -372,6 +436,7 @@ interface SceneSize {
   height: number;
   settled: boolean;
   paused: boolean;
+  clockSec: SharedValue<number>;
 }
 
 const Scene: React.FC<SceneSize & { beat: StoryBeat; fighter: CharacterName }> = ({
@@ -381,11 +446,45 @@ const Scene: React.FC<SceneSize & { beat: StoryBeat; fighter: CharacterName }> =
   fighter,
   settled,
   paused,
+  clockSec,
 }) => {
+  const nb3Backdrop = getStoryIntroBackdrop(beat.nb3SceneKey);
   switch (beat.scene) {
-    case 'abduction': return <Abduction width={width} height={height} settled={settled} paused={paused} />;
-    case 'keys': return <KeysRoad width={width} height={height} settled={settled} paused={paused} />;
-    case 'hero': return <Hero width={width} height={height} fighter={fighter} settled={settled} paused={paused} completed={false} />;
+    case 'abduction':
+      return (
+        <AlienAbductionScene
+          width={width}
+          height={height}
+          fighter={fighter}
+          settled={settled}
+          paused={paused}
+          clockSec={clockSec}
+          nb3Backdrop={nb3Backdrop}
+        />
+      );
+    case 'keys':
+      return (
+        <BrainMeltScene
+          width={width}
+          height={height}
+          settled={settled}
+          paused={paused}
+          clockSec={clockSec}
+          nb3Backdrop={nb3Backdrop}
+        />
+      );
+    case 'hero':
+      return (
+        <HeroRallyScene
+          width={width}
+          height={height}
+          fighter={fighter}
+          settled={settled}
+          paused={paused}
+          clockSec={clockSec}
+          nb3Backdrop={nb3Backdrop}
+        />
+      );
   }
 };
 
@@ -410,18 +509,19 @@ const Sky: React.FC<{ width: number; height: number }> = ({ width, height }) => 
   </>
 );
 
-/** Layered NB3 papercraft diorama backdrop for the storybook theater stage. */
-const ValleyBackdrop: React.FC<{ width: number; height: number; variant?: 'twilight' | 'meadow' }> = ({
-  variant = 'twilight',
-}) => (
+/** Layered NB3 papercraft diorama backdrop (uses bespoke intro NB3 plate when registered, else biome diorama). */
+const ValleyBackdrop: React.FC<{
+  variant?: 'twilight' | 'meadow';
+  nb3Backdrop?: ReturnType<typeof getStoryIntroBackdrop>;
+}> = ({ variant = 'twilight', nb3Backdrop }) => (
   <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
     <Image
-      source={variant === 'meadow' ? NB3_ENV_ASSETS.stageMeadow : NB3_ENV_ASSETS.stageSummit}
+      source={nb3Backdrop ?? (variant === 'meadow' ? NB3_ENV_ASSETS.stageMeadow : NB3_ENV_ASSETS.stageSummit)}
       resizeMode="cover"
       accessibilityIgnoresInvertColors
       style={{ width: '100%', height: '100%' }}
     />
-    {variant === 'twilight' && (
+    {variant === 'twilight' && !nb3Backdrop && (
       <View pointerEvents="none" style={st.twilightTint}>
         <Image
           source={NB3_SUMMIT_ASSETS.hubStars}
@@ -434,31 +534,107 @@ const ValleyBackdrop: React.FC<{ width: number; height: number; variant?: 'twili
   </View>
 );
 
+/** Handcrafted papercraft flying saucer with disco dome lights & translucent tractor beam cone. */
+const UfoSaucerSvg: React.FC<{ size: number; accent: string; showBeam?: boolean }> = ({
+  size,
+  accent,
+  showBeam = true,
+}) => {
+  const h = showBeam ? Math.round(size * 1.15) : Math.round(size * 0.62);
+  return (
+    <Svg width={size} height={h} viewBox={showBeam ? '0 0 100 115' : '0 0 100 62'}>
+      {showBeam && (
+        <Polygon
+          points="36,46 64,46 92,114 8,114"
+          fill={BEAM_CYAN}
+          fillOpacity={0.22}
+        />
+      )}
+      {showBeam && (
+        <Polygon
+          points="42,46 58,46 76,114 24,114"
+          fill={BEAM_MINT}
+          fillOpacity={0.18}
+        />
+      )}
+      {/* Glass brain-disco dome */}
+      <Path
+        d="M 28 32 C 28 10, 72 10, 72 32 Z"
+        fill="#E0F7FA"
+        fillOpacity={0.88}
+        stroke={INK}
+        strokeWidth={2.6}
+      />
+      {/* Saucer rim & body */}
+      <Ellipse cx={50} cy={36} rx={42} ry={13} fill={accent} stroke={INK} strokeWidth={2.8} />
+      <Ellipse cx={50} cy={34} rx={30} ry={7} fill="#FBF6EA" fillOpacity={0.45} />
+      {/* Party dome lights */}
+      <Circle cx={24} cy={37} r={3.6} fill={PAPER.goldLight} stroke={INK} strokeWidth={1.3} />
+      <Circle cx={40} cy={41} r={3.6} fill="#F472B6" stroke={INK} strokeWidth={1.3} />
+      <Circle cx={60} cy={41} r={3.6} fill="#38BDF8" stroke={INK} strokeWidth={1.3} />
+      <Circle cx={76} cy={37} r={3.6} fill={PAPER.goldLight} stroke={INK} strokeWidth={1.3} />
+      {/* Glowing tractor emitter ring */}
+      <Ellipse cx={50} cy={47} rx={15} ry={4.2} fill={BEAM_MINT} stroke={INK} strokeWidth={1.8} />
+    </Svg>
+  );
+};
+
+/** Translucent glowing Claw-Machine Abduction Pod enveloping a captive friend. */
+const ClawPodSvg: React.FC<{ size: number; popped?: boolean }> = ({ size, popped = false }) => (
+  <Svg width={size} height={size} viewBox="0 0 100 100">
+    {/* Claw arm latch on top */}
+    <Rect x={42} y={2} width={16} height={10} rx={3} fill={PAPER.gold} stroke={INK} strokeWidth={2.4} />
+    <Path d="M 32 14 L 44 10 M 68 14 L 56 10" stroke={INK} strokeWidth={3} strokeLinecap="round" />
+    {/* Translucent glowing bubble capsule */}
+    <Circle
+      cx={50}
+      cy={54}
+      r={40}
+      fill={BEAM_CYAN}
+      fillOpacity={popped ? 0.08 : 0.22}
+      stroke={popped ? GOLD : BEAM_MINT}
+      strokeWidth={3.2}
+      strokeDasharray={popped ? '8,6' : undefined}
+    />
+    {/* Crisp highlight glint & energy band */}
+    <Path
+      d="M 24 38 C 28 24, 42 20, 50 20"
+      fill="none"
+      stroke="#FFFFFF"
+      strokeOpacity={0.78}
+      strokeWidth={3.2}
+      strokeLinecap="round"
+    />
+    <Ellipse cx={50} cy={90} rx={24} ry={5} fill="#3B82F6" fillOpacity={0.55} stroke={INK} strokeWidth={2} />
+  </Svg>
+);
+
 // ---------------------------------------------------------------------------
-// Beat 1: Wild critters hoard fallen Stars, cage core Meadow friends, & scatter keys
+// Beat 1: Playful UFO saucers crash-land, zap the valley & beam friends into Claw Pods!
 // ---------------------------------------------------------------------------
 
 const FRONT_CAPTIVE_COUNT = Math.ceil(STORY_CAPTIVE_FRIENDS.length / 2);
 const FRONT_CAPTIVES = STORY_CAPTIVE_FRIENDS.slice(0, FRONT_CAPTIVE_COUNT);
 const BACK_CAPTIVES = STORY_CAPTIVE_FRIENDS.slice(FRONT_CAPTIVE_COUNT);
 
-const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) => {
+const AlienAbductionScene: React.FC<
+  SceneSize & { fighter: CharacterName; nb3Backdrop?: ReturnType<typeof getStoryIntroBackdrop> }
+> = ({ width, height: h, fighter, settled, paused, clockSec, nb3Backdrop }) => {
   const reduced = useReducedMotion();
   const snap = reduced || settled;
   const [cagedCount, setCagedCount] = useState(snap ? STORY_CAPTIVE_FRIENDS.length : 0);
 
   const isCompactScene = h < 185;
   const frontSlots = Math.max(3, FRONT_CAPTIVES.length);
-  const friendSize = Math.round(Math.min(68, (width - 56) / (frontSlots + 0.5), h * 0.25));
-  const cageSize = Math.round(friendSize * 1.24);
+  const friendSize = Math.round(Math.min(62, (width - 78) / (frontSlots + 0.7), h * 0.23));
+  const podSize = Math.round(friendSize * 1.24);
   const backSlots = Math.max(2, BACK_CAPTIVES.length);
-  const backFriendSize = Math.round(
-    Math.min(friendSize * 0.74, (width - 64) / (backSlots + 0.8))
-  );
-  const backCageSize = Math.round(backFriendSize * 1.24);
-  const backRowGap = Math.max(10, Math.min(48, Math.round((width - backSlots * backCageSize) / (backSlots + 1))));
-  const frontRowGap = Math.max(6, Math.min(12, Math.round((width - frontSlots * cageSize) / (frontSlots + 1))));
-  const raiderSize = Math.round(Math.min(68, width * 0.17, h * 0.24));
+  const backFriendSize = Math.round(Math.min(friendSize * 0.74, (width - 80) / (backSlots + 0.9)));
+  const backPodSize = Math.round(backFriendSize * 1.24);
+  const backRowGap = Math.max(10, Math.min(44, Math.round((width - backSlots * backPodSize) / (backSlots + 1))));
+  const frontRowGap = Math.max(6, Math.min(12, Math.round((width - frontSlots * podSize) / (frontSlots + 1))));
+  const raiderSize = Math.round(Math.min(54, width * 0.14, h * 0.2));
+  const ufoWidth = Math.round(Math.min(104, width * 0.28));
 
   useEffect(() => {
     if (snap) {
@@ -470,69 +646,119 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
       setTimeout(() => {
         setCagedCount(c => Math.max(c, idx + 1));
         if (idx === 1) band.cue('foeDud');
-      }, CAGE_FIRST_MS + Math.min(idx, 3) * CAGE_GAP_MS + CAGE_DROP_MS)
+      }, POD_FIRST_MS + Math.min(idx, 3) * POD_GAP_MS + POD_DROP_MS)
     );
     timers.push(setTimeout(() => band.cue('keyFound'), KEY_SCATTER_FIRST_MS + 120));
     return () => timers.forEach(clearTimeout);
   }, [snap, paused]);
 
+  // Shocked hero gentle hop driven purely on GPU transform
+  const heroShockStyle = useAnimatedStyle(() => {
+    const hop = Math.abs(Math.sin(clockSec.value * 3)) * -4.5;
+    return {
+      transform: [{ translateY: hop }],
+    };
+  });
+
   return (
     <>
       <Sky width={width} height={h} />
-      <ValleyBackdrop width={width} height={h} />
+      <ValleyBackdrop nb3Backdrop={nb3Backdrop} />
       <View style={[st.ground, { backgroundColor: PAPER.tealDark }]} />
 
-      {/* Gleaming fallen Star crest high above the valley */}
-      <View style={st.shardCrest} pointerEvents="none">
-        <Image
-          source={NB3_ASSETS.mapIconStar}
-          resizeMode="contain"
-          accessibilityIgnoresInvertColors
-          style={{ width: 32, height: 32 }}
-        />
+      {/* Joyful UFO zap bolts & comic stars scattering over the meadow */}
+      <View pointerEvents="none" style={st.zapLayer}>
+        <Svg width={width} height={h} style={StyleSheet.absoluteFill}>
+          <Path
+            d={`M ${width * 0.28} ${h * 0.3} L ${width * 0.23} ${h * 0.44} L ${width * 0.3} ${h * 0.44} L ${width * 0.25} ${h * 0.56}`}
+            fill="none"
+            stroke={PAPER.goldLight}
+            strokeWidth={3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Path
+            d={`M ${width * 0.72} ${h * 0.28} L ${width * 0.77} ${h * 0.42} L ${width * 0.7} ${h * 0.42} L ${width * 0.75} ${h * 0.54}`}
+            fill="none"
+            stroke="#F472B6"
+            strokeWidth={3}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
       </View>
 
-      {/* Mischievous enemy critters swooping down from upper corners */}
+      {/* Playful descending UFO Saucers piloted by Cerebrum Armada raiders */}
       <View style={st.raiderRow} pointerEvents="none">
         {STORY_RAIDER_LEVELS.map((levelId, idx) => (
-          <RaiderSwoop
+          <UfoSwoop
             key={levelId}
-            fromX={idx === 0 ? -96 : 96}
-            fromY={-74}
-            delay={RAIDER_START_MS + idx * 56}
+            testID={`story-ufo-${idx}`}
+            fromX={idx === 0 ? -104 : 104}
+            fromY={-80}
+            delay={UFO_START_MS + idx * 56}
             settled={snap}
+            clockSec={clockSec}
+            phaseOffset={idx * 1.9}
           >
-            <EnemyAvatar
-              enemy={levelFoe(getLevel(levelId))}
-              size={raiderSize}
-              mood="menacing"
-              animate={false}
-              lightweight
-            />
-          </RaiderSwoop>
+            <View style={st.ufoStack}>
+              <View style={st.ufoPilotHead}>
+                <EnemyAvatar
+                  enemy={levelFoe(getLevel(levelId))}
+                  size={raiderSize}
+                  mood="menacing"
+                  animate={false}
+                  lightweight
+                />
+              </View>
+              <UfoSaucerSvg
+                size={ufoWidth}
+                accent={idx === 0 ? '#A855F7' : '#38BDF8'}
+                showBeam={!isCompactScene}
+              />
+            </View>
+          </UfoSwoop>
         ))}
       </View>
 
-      {/* Back row: smaller cages tucked slightly behind for the core Meadow captives */}
+      {/* Playable Hero watching in comic shock on the meadow edge */}
+      {!isCompactScene && (
+        <Animated.View
+          testID="story-hero-shock"
+          pointerEvents="none"
+          style={[st.heroShockWrap, heroShockStyle]}
+        >
+          <View style={st.shockBadge}>
+            <Text style={st.shockBadgeText}>?!</Text>
+          </View>
+          <FighterAvatar character={fighter} size={46} mood="urgent" animate={false} />
+        </Animated.View>
+      )}
+
+      {/* Back row: glowing Claw-Machine Abduction Pods */}
       {BACK_CAPTIVES.length > 0 && (
         <View
           style={[
             st.captiveBackRow,
-            { bottom: Math.round((isCompactScene ? 34 : 58) + cageSize * 0.5), gap: backRowGap },
+            { bottom: Math.round((isCompactScene ? 34 : 56) + podSize * 0.5), gap: backRowGap },
           ]}
           pointerEvents="none"
         >
           {BACK_CAPTIVES.map((name, idx) => (
-            <View key={name} testID={`story-captive-${name}`} style={[st.captiveSlot, { width: backCageSize, height: backCageSize, opacity: 0.92 }]}>
+            <View
+              key={name}
+              testID={`story-captive-${name}`}
+              style={[st.captiveSlot, { width: backPodSize, height: backPodSize, opacity: 0.92 }]}
+            >
               <FighterAvatar
                 character={name}
                 size={backFriendSize}
                 mood={cagedCount > idx + FRONT_CAPTIVES.length ? 'urgent' : 'victory'}
                 animate={false}
               />
-              <DroppingCage
-                size={backCageSize}
-                delay={CAGE_FIRST_MS + (idx + 1) * CAGE_GAP_MS}
+              <DroppingClawPod
+                size={backPodSize}
+                delay={POD_FIRST_MS + (idx + 1) * POD_GAP_MS}
                 settled={snap}
               />
             </View>
@@ -540,26 +766,33 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
         </View>
       )}
 
-      {/* Front row: core friends standing in the valley — iron cages slam down right over them */}
-      <View style={[st.captiveRow, { gap: frontRowGap }, isCompactScene && { bottom: 32 }]} pointerEvents="none">
+      {/* Front row: core friends beamed into glowing Claw Pods */}
+      <View
+        style={[st.captiveRow, { gap: frontRowGap }, isCompactScene && { bottom: 32 }]}
+        pointerEvents="none"
+      >
         {FRONT_CAPTIVES.map((name, idx) => (
-          <View key={name} testID={`story-captive-${name}`} style={[st.captiveSlot, { width: cageSize, height: cageSize }]}>
+          <View
+            key={name}
+            testID={`story-captive-${name}`}
+            style={[st.captiveSlot, { width: podSize, height: podSize }]}
+          >
             <FighterAvatar
               character={name}
               size={friendSize}
               mood={cagedCount > idx ? 'urgent' : 'victory'}
               animate={false}
             />
-            <DroppingCage
-              size={cageSize}
-              delay={CAGE_FIRST_MS + idx * CAGE_GAP_MS}
+            <DroppingClawPod
+              size={podSize}
+              delay={POD_FIRST_MS + idx * POD_GAP_MS}
               settled={snap}
             />
           </View>
         ))}
       </View>
 
-      {/* Three gleaming Golden Keys scattered across the valley foreground */}
+      {/* Three gleaming Golden Pod Keys scattered across the valley foreground */}
       <View style={[st.droppedKeysRow, isCompactScene && { bottom: 2 }]} pointerEvents="none">
         {([-1, 0, 1] as const).map((slot, idx) => (
           <ScatteredKey
@@ -576,14 +809,17 @@ const Abduction: React.FC<SceneSize> = ({ width, height: h, settled, paused }) =
   );
 };
 
-/** Raider enemy swooping into its hovering perch from an upper corner. */
-const RaiderSwoop: React.FC<{
+/** Playful UFO saucer swooping in from an upper corner with gentle zero-allocation GPU hover wobble. */
+const UfoSwoop: React.FC<{
+  testID?: string;
   fromX: number;
   fromY: number;
   delay: number;
   settled: boolean;
+  clockSec: SharedValue<number>;
+  phaseOffset: number;
   children: React.ReactNode;
-}> = ({ fromX, fromY, delay, settled, children }) => {
+}> = ({ testID, fromX, fromY, delay, settled, clockSec, phaseOffset, children }) => {
   const x = useSharedValue(settled ? 0 : fromX);
   const y = useSharedValue(settled ? 0 : fromY);
   const o = useSharedValue(settled ? 1 : 0);
@@ -599,8 +835,8 @@ const RaiderSwoop: React.FC<{
       return;
     }
     o.value = withDelay(delay, withTiming(1, { duration: MS.feedback, easing: EASE.ui }));
-    x.value = withDelay(delay, withTiming(0, { duration: MS.move, easing: EASE.enter }));
-    y.value = withDelay(delay, withTiming(0, { duration: MS.move, easing: EASE.enter }));
+    x.value = withDelay(delay, withSpring(0, SPRING.playful));
+    y.value = withDelay(delay, withSpring(0, SPRING.playful));
     return () => {
       cancelAnimation(x);
       cancelAnimation(y);
@@ -608,17 +844,33 @@ const RaiderSwoop: React.FC<{
     };
   }, [settled, delay, x, y, o]);
 
-  const style = useAnimatedStyle(() => ({
-    opacity: o.value,
-    transform: [{ translateX: x.value }, { translateY: y.value }],
-  }));
+  const style = useAnimatedStyle(() => {
+    const hoverY = Math.sin(clockSec.value * 2 + phaseOffset) * 4.5;
+    const tiltDeg = Math.sin(clockSec.value + phaseOffset) * 4;
+    return {
+      opacity: o.value,
+      transform: [
+        { translateX: x.value },
+        { translateY: y.value + hoverY },
+        { rotate: `${tiltDeg}deg` },
+      ],
+    };
+  });
 
-  return <Animated.View style={style}>{children}</Animated.View>;
+  return (
+    <Animated.View testID={testID} style={style}>
+      {children}
+    </Animated.View>
+  );
 };
 
-/** Iron cage + brass padlock slamming down over a friend with a 2-frame impact squash. */
-const DroppingCage: React.FC<{ size: number; delay: number; settled: boolean }> = ({ size, delay, settled }) => {
-  const y = useSharedValue(settled ? 0 : -118);
+/** Glowing translucent Claw-Machine Abduction Pod beaming down over a friend. */
+const DroppingClawPod: React.FC<{ size: number; delay: number; settled: boolean }> = ({
+  size,
+  delay,
+  settled,
+}) => {
+  const y = useSharedValue(settled ? 0 : -112);
   const o = useSharedValue(settled ? 1 : 0);
   const sx = useSharedValue(1);
   const sy = useSharedValue(1);
@@ -636,18 +888,18 @@ const DroppingCage: React.FC<{ size: number; delay: number; settled: boolean }> 
       return;
     }
     o.value = withDelay(delay, withTiming(1, { duration: OVERLAP.uiContentMs, easing: EASE.ui }));
-    y.value = withDelay(delay, withTiming(0, { duration: CAGE_DROP_MS, easing: EASE.impact }));
+    y.value = withDelay(delay, withTiming(0, { duration: POD_DROP_MS, easing: EASE.impact }));
     sx.value = withDelay(
-      delay + CAGE_DROP_MS,
+      delay + POD_DROP_MS,
       withSequence(
-        withTiming(1.09, { duration: STAGGER.card, easing: EASE.ui }),
+        withTiming(1.08, { duration: STAGGER.card, easing: EASE.ui }),
         withSpring(1, SPRING.snappy)
       )
     );
     sy.value = withDelay(
-      delay + CAGE_DROP_MS,
+      delay + POD_DROP_MS,
       withSequence(
-        withTiming(0.91, { duration: STAGGER.card, easing: EASE.ui }),
+        withTiming(0.92, { duration: STAGGER.card, easing: EASE.ui }),
         withSpring(1, SPRING.snappy)
       )
     );
@@ -666,15 +918,12 @@ const DroppingCage: React.FC<{ size: number; delay: number; settled: boolean }> 
 
   return (
     <Animated.View style={[StyleSheet.absoluteFill, st.cageDropWrap, style]}>
-      <CageBarsSvg width={size} height={size} side="full" />
-      <View style={st.cageMiniLock}>
-        <CagePadlockSvg size={Math.round(size * 0.26)} />
-      </View>
+      <ClawPodSvg size={size} />
     </Animated.View>
   );
 };
 
-/** Golden Key tumbling from the raiders onto the valley road. */
+/** Golden Pod Key tumbling from the saucers onto the valley road. */
 const ScatteredKey: React.FC<{
   fromX: number;
   fromY: number;
@@ -724,7 +973,12 @@ const ScatteredKey: React.FC<{
 
   const style = useAnimatedStyle(() => ({
     opacity: o.value,
-    transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${rot.value}deg` }, { scale: s.value }],
+    transform: [
+      { translateX: x.value },
+      { translateY: y.value },
+      { rotate: `${rot.value}deg` },
+      { scale: s.value },
+    ],
   }));
 
   return (
@@ -735,198 +989,189 @@ const ScatteredKey: React.FC<{
 };
 
 // ---------------------------------------------------------------------------
-// Beat 2: Winding map road with a Golden Key between two nodes → opens ANY friend!
+// Beat 2: The Tri-Pattern Brain-Melt Discovery — 3 NShapes cards overload an alien brain!
 // ---------------------------------------------------------------------------
 
-const KeysRoad: React.FC<SceneSize> = ({ width, height: h, settled, paused }) => {
+const MiniShapeCard: React.FC<{ kind: 'circle' | 'triangle' | 'bolt' }> = ({ kind }) => {
+  const color =
+    kind === 'circle' ? NSHAPES_ORANGE : kind === 'triangle' ? NSHAPES_BLUE : NSHAPES_PINK;
+  return (
+    <View style={[st.miniCard, { borderColor: color }]}>
+      <Svg width={28} height={28} viewBox="0 0 28 28">
+        {kind === 'circle' && (
+          <Circle cx={14} cy={14} r={9} fill={color} stroke={INK} strokeWidth={2} />
+        )}
+        {kind === 'triangle' && (
+          <Polygon points="14,4 24,23 4,23" fill={color} stroke={INK} strokeWidth={2} strokeLinejoin="round" />
+        )}
+        {kind === 'bolt' && (
+          <Path
+            d="M 16 3 L 7 15 L 14 15 L 12 25 L 21 13 L 14 13 Z"
+            fill={color}
+            stroke={INK}
+            strokeWidth={1.8}
+            strokeLinejoin="round"
+          />
+        )}
+      </Svg>
+    </View>
+  );
+};
+
+const BrainMeltScene: React.FC<
+  SceneSize & { nb3Backdrop?: ReturnType<typeof getStoryIntroBackdrop> }
+> = ({ width, height: h, settled, paused, clockSec, nb3Backdrop }) => {
   const reduced = useReducedMotion();
   const snap = reduced || settled;
-  const keyScale = useSharedValue(snap ? 1 : 0.72);
-  const keyO = useSharedValue(snap ? 1 : 0);
-  const barsSplit = useSharedValue(snap ? 1 : 0);
-  const friendPop = useSharedValue(snap ? 1 : 0.88);
+  const zapProgress = useSharedValue(snap ? 1 : 0);
+  const friendPop = useSharedValue(snap ? 1 : 0.78);
 
   useEffect(() => {
     if (snap) {
-      cancelAnimation(keyO);
-      cancelAnimation(keyScale);
-      cancelAnimation(barsSplit);
+      cancelAnimation(zapProgress);
       cancelAnimation(friendPop);
-      keyO.value = 1;
-      keyScale.value = 1;
-      barsSplit.value = 1;
+      zapProgress.value = 1;
       friendPop.value = 1;
       return;
     }
     if (paused) return;
-    const barsSplitAtMs = MS.move + STAGGER.item;
-    keyO.value = withDelay(CREATURE_FX.fidgetFastMs, withTiming(1, { duration: MS.quick, easing: EASE.ui }));
-    keyScale.value = withDelay(CREATURE_FX.fidgetFastMs, withSpring(1, SPRING.playful));
-    barsSplit.value = withDelay(barsSplitAtMs, withTiming(1, { duration: MS.move, easing: EASE.enterSoft }));
-    friendPop.value = withDelay(barsSplitAtMs + HIT.snapMs, withSpring(1, SPRING.playful));
-    const t = setTimeout(() => band.cue('keyFound'), barsSplitAtMs);
+    zapProgress.value = withDelay(
+      CREATURE_FX.fidgetFastMs,
+      withTiming(1, { duration: MS.move, easing: EASE.enter })
+    );
+    friendPop.value = withDelay(MS.move + HIT.snapMs, withSpring(1, SPRING.playful));
+    const t = setTimeout(() => band.cue('keyFound'), MS.move);
     return () => {
       clearTimeout(t);
-      cancelAnimation(keyO);
-      cancelAnimation(keyScale);
-      cancelAnimation(barsSplit);
+      cancelAnimation(zapProgress);
       cancelAnimation(friendPop);
     };
-  }, [snap, paused, keyO, keyScale, barsSplit, friendPop]);
+  }, [snap, paused, zapProgress, friendPop]);
 
-  const keyStyle = useAnimatedStyle(() => ({
-    opacity: keyO.value,
-    transform: [{ scale: keyScale.value }],
+  const alienShakeStyle = useAnimatedStyle(() => {
+    const wob = Math.sin(clockSec.value * 6) * (zapProgress.value * 5);
+    return {
+      transform: [{ rotate: `${wob}deg` }],
+    };
+  });
+  const beamStyle = useAnimatedStyle(() => ({
+    opacity: 0.35 + zapProgress.value * 0.65,
+    transform: [{ scaleX: 0.4 + zapProgress.value * 0.6 }],
   }));
-  const leftBarStyle = useAnimatedStyle(() => {
-    const t = barsSplit.value;
-    const arcY = sampleJumpArcY(t, 12, ARC.jumpApexT) + 20 * t * t;
-    return {
-      opacity: 1 - t * 0.85,
-      transform: [{ translateX: -t * 28 }, { translateY: arcY }, { rotate: `${-t * 16}deg` }],
-    };
-  });
-  const rightBarStyle = useAnimatedStyle(() => {
-    const t = barsSplit.value;
-    const arcY = sampleJumpArcY(t, 12, ARC.jumpApexT) + 20 * t * t;
-    return {
-      opacity: 1 - t * 0.85,
-      transform: [{ translateX: t * 28 }, { translateY: arcY }, { rotate: `${t * 16}deg` }],
-    };
-  });
   const friendStyle = useAnimatedStyle(() => ({
     transform: [{ scale: friendPop.value }],
   }));
 
   const isCompactScene = h < 185;
-  const medallionSize = isCompactScene ? 64 : 96;
-  const friendAvatarSize = isCompactScene ? 48 : 76;
-  const barsSize = isCompactScene ? 62 : 94;
-  const roadKeySize = isCompactScene ? 38 : 52;
-  const roadY = Math.round(h * (isCompactScene ? 0.74 : 0.68));
-  const leftX = Math.round(width * 0.19);
-  const midX = Math.round(width * 0.5);
-  const rightX = Math.round(width * 0.81);
+  const alienSize = isCompactScene ? 56 : 82;
+  const friendSize = isCompactScene ? 44 : 62;
+  const brainBotFoe = levelFoe(getLevel('2-4'));
 
   return (
     <>
       <Sky width={width} height={h} />
-      <ValleyBackdrop width={width} height={h} />
+      <ValleyBackdrop nb3Backdrop={nb3Backdrop} />
       <View style={[st.ground, { backgroundColor: PAPER.tealDark }]} />
 
-      {/* Winding cut-paper road between two level stones with the Golden Key right in between */}
-      <Svg width={width} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Path
-          d={`M ${leftX - 24} ${roadY + 12} Q ${midX} ${roadY - 22} ${rightX + 24} ${roadY + 12}`}
-          stroke={PAPER.ink}
-          strokeWidth={18}
-          fill="none"
-          strokeLinecap="round"
-          opacity={0.45}
-        />
-        <Path
-          d={`M ${leftX - 24} ${roadY + 12} Q ${midX} ${roadY - 22} ${rightX + 24} ${roadY + 12}`}
-          stroke={PAPER.cream}
-          strokeWidth={13}
-          fill="none"
-          strokeLinecap="round"
-          opacity={0.95}
-        />
-        <Path
-          d={`M ${leftX - 24} ${roadY + 12} Q ${midX} ${roadY - 22} ${midX} ${roadY - 5}`}
-          stroke={GOLD}
-          strokeWidth={6}
-          fill="none"
-          strokeLinecap="round"
-        />
-        <Circle cx={leftX} cy={roadY + 5} r={isCompactScene ? 12 : 16} fill={GOLD} stroke={INK} strokeWidth={2.5} />
-        <Circle cx={rightX} cy={roadY + 5} r={isCompactScene ? 12 : 16} fill={PAPER.cream} stroke={INK} strokeWidth={2.5} />
-      </Svg>
+      <View style={st.brainMeltStage} pointerEvents="none">
+        {/* Left: 3-card NShapes Harmonic Match */}
+        <View testID="story-brain-melt-cards" style={st.cardsColumn}>
+          <View style={st.cardsTrioRow}>
+            <MiniShapeCard kind="circle" />
+            <MiniShapeCard kind="triangle" />
+            <MiniShapeCard kind="bolt" />
+          </View>
+          <PaperRibbon
+            tone="gold"
+            size="xs"
+            stitched
+            label="3-CARD MATCH!"
+            style={st.choiceRibbon}
+            textStyle={st.choiceRibbonText}
+          />
+        </View>
 
-      {/* Freed friend preview glowing above the road key */}
-      <View style={[st.keysPreviewStage, { top: isCompactScene ? 4 : Math.max(12, Math.round(h * 0.1)) }]} pointerEvents="none">
-        <View style={[st.keysMedallion, { width: medallionSize, height: medallionSize, borderRadius: medallionSize / 2 }]}>
-          <View pointerEvents="none" style={[st.medallionStitch, { borderRadius: medallionSize / 2 }]} />
-          <Animated.View style={friendStyle}>
-            <LivingBreath seedKey="story-keys-corgi" size={friendAvatarSize} active={!paused && !reduced}>
-              <FighterAvatar character="Corgi" size={friendAvatarSize} mood="victory" animate={false} />
+        {/* Center: Harmonic Logic Pulse */}
+        <Animated.View style={[st.harmonicBeamWrap, beamStyle]}>
+          <Svg width={56} height={34} viewBox="0 0 56 34">
+            <Line x1={2} y1={17} x2={48} y2={17} stroke={PAPER.goldLight} strokeWidth={6} strokeLinecap="round" />
+            <Path d="M 4 17 L 18 7 L 26 23 L 40 10 L 52 17" fill="none" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
+        </Animated.View>
+
+        {/* Right: Glass-Dome Alien Brain Overload -> pops free Golden Key & Friend! */}
+        <View style={st.overloadTargetCol}>
+          <Animated.View style={alienShakeStyle}>
+            <EnemyAvatar
+              enemy={brainBotFoe}
+              size={alienSize}
+              mood="cornered"
+              animate={false}
+              lightweight
+            />
+          </Animated.View>
+          <Animated.View style={[st.poppedLootRow, friendStyle]}>
+            <View style={st.miniKeyPop}>
+              <GoldenKeyArt size={22} />
+            </View>
+            <LivingBreath seedKey="story-keys-corgi" size={friendSize} active={!paused && !reduced}>
+              <FighterAvatar character="Corgi" size={friendSize} mood="victory" animate={false} />
             </LivingBreath>
           </Animated.View>
-          <Animated.View style={[StyleSheet.absoluteFill, st.centerAbs, leftBarStyle]}>
-            <CageBarsSvg width={barsSize} height={barsSize} side="left" />
-          </Animated.View>
-          <Animated.View style={[StyleSheet.absoluteFill, st.centerAbs, rightBarStyle]}>
-            <CageBarsSvg width={barsSize} height={barsSize} side="right" />
-          </Animated.View>
         </View>
-        <PaperRibbon
-          tone="teal"
-          size="xs"
-          stitched
-          label="YOUR CHOICE · FREE ANY FRIEND!"
-          style={st.choiceRibbon}
-          textStyle={st.choiceRibbonText}
-        />
       </View>
-
-      {/* Gleaming Golden Key sitting directly on the map path */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          st.roadKeyMedallion,
-          {
-            width: roadKeySize,
-            height: roadKeySize,
-            borderRadius: roadKeySize / 2,
-            left: midX - roadKeySize / 2,
-            top: roadY - roadKeySize * 0.58,
-          },
-          keyStyle,
-        ]}
-      >
-        <GoldenKeyArt size={isCompactScene ? 24 : 34} />
-      </Animated.View>
     </>
   );
 };
 
 // ---------------------------------------------------------------------------
-// Beat 2: Your starting fighter + Golden Key, hyped to jump straight onto 1-1!
+// Beat 3: Orange Tabby rallies opposite Scout Bloop to crash THEIR party!
 // ---------------------------------------------------------------------------
 
-const Hero: React.FC<SceneSize & { fighter: CharacterName; completed: boolean }> = ({
-  width,
-  height,
-  fighter,
-  settled,
-  completed,
-}) => {
-  const fighterSize = Math.round(Math.min(176, width * 0.44, height * 0.78));
+const HeroRallyScene: React.FC<
+  SceneSize & { fighter: CharacterName; nb3Backdrop?: ReturnType<typeof getStoryIntroBackdrop> }
+> = ({ width, height, fighter, settled, clockSec, nb3Backdrop }) => {
+  const isCompact = height < 185;
+  const fighterSize = Math.round(Math.min(138, width * 0.34, height * 0.64));
+  const scoutSize = Math.round(Math.min(106, width * 0.27, height * 0.52));
+  const scoutFoe = levelFoe(getLevel('1-1'));
+
+  const scoutBobStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: Math.sin(clockSec.value * 2) * 4 }],
+  }));
+
   return (
     <>
       <Sky width={width} height={height} />
-      <ValleyBackdrop width={width} height={height} variant="meadow" />
+      <ValleyBackdrop variant="meadow" nb3Backdrop={nb3Backdrop} />
       <View style={[st.ground, { backgroundColor: PAPER.tealDark }]} />
-      <View style={st.heroWrap}>
+      <View style={[st.heroWrap, isCompact && { bottom: 4 }]}>
         <Rise delay={0} settled={settled}>
-          <View style={st.heroPortraitCol}>
-            <View style={st.heroRow}>
-              <FighterAvatar
-                character={fighter}
-                size={fighterSize}
-                mood={completed ? 'victory' : 'anticipation'}
-                reaction={completed ? { type: 'ecstatic', id: 2 } : { type: 'entrance', id: 1 }}
+          <View style={st.heroShowdownRow}>
+            <FighterAvatar
+              character={fighter}
+              size={fighterSize}
+              mood="anticipation"
+              reaction={{ type: 'entrance', id: 1 }}
+            />
+            <View style={st.heroKeyMedallion}>
+              <View pointerEvents="none" style={st.keyMedallionStitch} />
+              <Image
+                source={NB3_ASSETS.mapIconKey}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+                style={{ width: isCompact ? 24 : 30, height: isCompact ? 24 : 30 }}
               />
-              <View style={st.heroKeyMedallion}>
-                <View pointerEvents="none" style={st.keyMedallionStitch} />
-                <Image
-                  source={NB3_ASSETS.mapIconKey}
-                  resizeMode="contain"
-                  accessibilityIgnoresInvertColors
-                  style={{ width: 34, height: 34 }}
-                />
-              </View>
             </View>
+            <Animated.View testID="story-scout-bloop" style={scoutBobStyle}>
+              <EnemyAvatar
+                enemy={scoutFoe}
+                size={scoutSize}
+                mood="menacing"
+                animate={false}
+                lightweight
+              />
+            </Animated.View>
           </View>
         </Rise>
       </View>
@@ -935,7 +1180,11 @@ const Hero: React.FC<SceneSize & { fighter: CharacterName; completed: boolean }>
 };
 
 /** Its children rise smoothly into place once (reduced motion / settled: immediate). */
-const Rise: React.FC<{ delay: number; settled: boolean; children: React.ReactNode }> = ({ delay, settled, children }) => {
+const Rise: React.FC<{ delay: number; settled: boolean; children: React.ReactNode }> = ({
+  delay,
+  settled,
+  children,
+}) => {
   const reduced = useReducedMotion();
   const snap = reduced || settled;
   const o = useSharedValue(snap ? 1 : 0);
@@ -951,7 +1200,11 @@ const Rise: React.FC<{ delay: number; settled: boolean; children: React.ReactNod
       s.value = 1;
       return;
     }
-    o.value = withDelay(delay, withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS }), STAYS.reduceMotion);
+    o.value = withDelay(
+      delay,
+      withTiming(1, { duration: MS.quick, easing: EASE.ui, ...STAYS }),
+      STAYS.reduceMotion
+    );
     y.value = withDelay(delay, withTiming(0, { duration: MS.move, easing: EASE.enterSoft }));
     s.value = withDelay(delay, withSpring(1, SPRING.lively));
     return () => {
@@ -969,7 +1222,15 @@ const Rise: React.FC<{ delay: number; settled: boolean; children: React.ReactNod
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: NIGHT, alignItems: 'center', position: 'relative' },
-  topRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12, zIndex: 3 },
+  topRow: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 12,
+    zIndex: 3,
+  },
   topRowCompact: { minHeight: 40 },
   pauseBtn: {
     position: 'absolute',
@@ -997,9 +1258,22 @@ const st = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: PAPER.stitchLight,
   },
-  pauseText: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '900', fontSize: 13, letterSpacing: -0.5 },
+  pauseText: {
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.cream,
+    fontWeight: '900',
+    fontSize: 13,
+    letterSpacing: -0.5,
+  },
   dots: { flexDirection: 'row', gap: 6, alignItems: 'center' },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(251, 246, 234, 0.26)', borderWidth: 1, borderColor: 'rgba(251, 246, 234, 0.14)' },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(251, 246, 234, 0.26)',
+    borderWidth: 1,
+    borderColor: 'rgba(251, 246, 234, 0.14)',
+  },
   dotOn: { width: 22, backgroundColor: GOLD, borderColor: PAPER.goldEdge },
   dotDone: { backgroundColor: PAPER.goldDark, borderColor: PAPER.goldEdge },
   skip: {
@@ -1029,7 +1303,13 @@ const st = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: PAPER.stitchLight,
   },
-  skipText: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '800', fontSize: 13.5, letterSpacing: 0.4 },
+  skipText: {
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.cream,
+    fontWeight: '800',
+    fontSize: 13.5,
+    letterSpacing: 0.4,
+  },
   pausedPill: {
     marginTop: 4,
     backgroundColor: PAPER.navySurface,
@@ -1042,7 +1322,13 @@ const st = StyleSheet.create({
     zIndex: 3,
     ...PAPER_SHADOW.sm,
   },
-  pausedPillText: { fontFamily: DISPLAY_FONT, color: PAPER.goldLight, fontWeight: '900', fontSize: 12, letterSpacing: 1 },
+  pausedPillText: {
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.goldLight,
+    fontWeight: '900',
+    fontSize: 12,
+    letterSpacing: 1,
+  },
   stageClip: { flex: 1, width: '100%', overflow: 'hidden', zIndex: 2 },
   bodyScroll: { flex: 1, width: '100%' },
   bodyScrollContent: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 4 },
@@ -1073,19 +1359,70 @@ const st = StyleSheet.create({
     borderTopWidth: 2,
     borderTopColor: '#66A89B',
   },
-  shardCrest: { position: 'absolute', top: 6, alignSelf: 'center', opacity: 0.94 },
-  // Beat 1: Abduction
-  raiderRow: { position: 'absolute', left: 0, right: 0, top: 14, flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 32 },
-  captiveBackRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 48 },
-  captiveRow: { position: 'absolute', left: 0, right: 0, bottom: 52, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 12 },
+  zapLayer: { ...StyleSheet.absoluteFillObject, opacity: 0.88 },
+  // Beat 1: UFO Abduction
+  raiderRow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 4,
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingHorizontal: 14,
+  },
+  ufoStack: { alignItems: 'center' },
+  ufoPilotHead: { marginBottom: -14, zIndex: 2 },
+  heroShockWrap: {
+    position: 'absolute',
+    left: 10,
+    bottom: 44,
+    alignItems: 'center',
+    zIndex: 4,
+  },
+  shockBadge: {
+    backgroundColor: PAPER.goldLight,
+    borderWidth: 1.5,
+    borderColor: INK,
+    borderRadius: 999,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    marginBottom: 2,
+  },
+  shockBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', color: INK },
+  captiveBackRow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 44,
+  },
+  captiveRow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 48,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 10,
+  },
   captiveSlot: { alignItems: 'center', justifyContent: 'center' },
   cageDropWrap: { alignItems: 'center', justifyContent: 'center' },
-  cageMiniLock: { position: 'absolute', bottom: -2 },
-  droppedKeysRow: { position: 'absolute', left: 0, right: 0, bottom: 8, flexDirection: 'row', justifyContent: 'center', gap: 34 },
+  droppedKeysRow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 6,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 32,
+  },
   keyBadge: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: GOLD,
     borderWidth: 2,
     borderBottomWidth: 4,
@@ -1095,57 +1432,52 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     ...PAPER_SHADOW.sm,
   },
-  // Beat 2: Keys road
-  keysPreviewStage: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 6, paddingHorizontal: 10 },
-  keysMedallion: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: PAPER.navySurface,
-    borderWidth: 3,
-    borderColor: GOLD,
+  // Beat 2: Brain-Melt Discovery
+  brainMeltStage: {
+    ...StyleSheet.absoluteFillObject,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingHorizontal: 14,
+  },
+  cardsColumn: { alignItems: 'center', gap: 8 },
+  cardsTrioRow: { flexDirection: 'row', gap: 5 },
+  miniCard: {
+    width: 38,
+    height: 48,
+    borderRadius: 8,
+    backgroundColor: PAPER.cream,
+    borderWidth: 2,
+    borderBottomWidth: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    ...PAPER_SHADOW.md,
+    ...PAPER_SHADOW.sm,
   },
-  medallionStitch: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    bottom: 4,
-    left: 4,
-    borderWidth: 1.2,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(249, 223, 123, 0.55)',
+  harmonicBeamWrap: { alignItems: 'center', justifyContent: 'center' },
+  overloadTargetCol: { alignItems: 'center', gap: 4 },
+  poppedLootRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  miniKeyPop: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: GOLD,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   choiceRibbon: { alignSelf: 'center', maxWidth: '100%' },
-  choiceRibbonText: { fontSize: 10.5, letterSpacing: 0.6 },
-  centerAbs: { alignItems: 'center', justifyContent: 'center' },
-  roadKeyMedallion: {
-    position: 'absolute',
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: GOLD,
-    borderWidth: 2,
-    borderBottomWidth: 5,
-    borderColor: PAPER.goldEdge,
-    borderBottomColor: '#9B7012',
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...PAPER_SHADOW.md,
-  },
-  // Beat 2: Hero portrait + Golden Key medallion
-  heroWrap: { position: 'absolute', left: 0, right: 0, bottom: 8, alignItems: 'center', gap: 6 },
-  heroPortraitCol: { alignItems: 'center', gap: 4 },
-  heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  choiceRibbonText: { fontSize: 10, letterSpacing: 0.6 },
+  // Beat 3: Hero Rally vs Scout Bloop
+  heroWrap: { position: 'absolute', left: 0, right: 0, bottom: 10, alignItems: 'center' },
+  heroShowdownRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   heroKeyMedallion: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: GOLD,
     borderWidth: 2,
-    borderBottomWidth: 5,
+    borderBottomWidth: 4,
     borderColor: PAPER.goldEdge,
     borderBottomColor: '#9B7012',
     alignItems: 'center',
@@ -1158,7 +1490,7 @@ const st = StyleSheet.create({
     right: 3,
     bottom: 3,
     left: 3,
-    borderRadius: 21,
+    borderRadius: 19,
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: 'rgba(116, 79, 14, 0.48)',
@@ -1182,7 +1514,15 @@ const st = StyleSheet.create({
   },
   titleCompact: { fontSize: 21, lineHeight: 25 },
   titleTight: { fontSize: 18, lineHeight: 22 },
-  text: { flexShrink: 1, fontFamily: BODY_FONT, color: PAPER.creamMuted, fontSize: 15, lineHeight: 21, textAlign: 'center', maxWidth: 380 },
+  text: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    color: PAPER.creamMuted,
+    fontSize: 15,
+    lineHeight: 21,
+    textAlign: 'center',
+    maxWidth: 380,
+  },
   textCompact: { fontSize: 14, lineHeight: 19 },
   textTight: { fontSize: 13, lineHeight: 17, maxWidth: 460 },
   footer: {
@@ -1197,7 +1537,14 @@ const st = StyleSheet.create({
   },
   footerCompact: { paddingTop: 4 },
   ctaHost: { width: '100%', maxWidth: 440 },
-  ctaText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 17, letterSpacing: 1.5, textTransform: 'uppercase' },
+  ctaText: {
+    fontFamily: DISPLAY_FONT,
+    color: PAPER.ink,
+    fontWeight: '900',
+    fontSize: 17,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+  },
   ctaTextCompact: { fontSize: 14.5 },
 });
 

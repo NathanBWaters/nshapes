@@ -11,7 +11,9 @@ import { ExtraCardRemovalOnInvalidEffect, composeEffects } from '../../enemyEffe
 export function createPunishingErmine(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Punishing Ermine',
+      name: 'Magistrate Frost-Mind',
+      alienSlug: 'magistrate-frost-mind',
+      legacyName: 'Punishing Ermine',
       icon: 'delapouite/ermine',
       tier: 1,
       description: 'On invalid match, 2 extra cards are removed',

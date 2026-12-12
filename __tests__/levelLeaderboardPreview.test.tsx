@@ -427,7 +427,7 @@ describe('Clean pre-battle trophy chrome, LeaderboardModal overhaul & UsernameMo
 
     expect(lockedView.getByTestId('leaderboard-modal-title').props.children).toBe('Battle 2-4');
     expect(lockedView.getByTestId('leaderboard-locked-scope-banner')).toBeTruthy();
-    expect(lockedView.getByText(/World 2 · vs Masked Bandit/i)).toBeTruthy();
+    expect(lockedView.getByText(/World 2 · vs Inspector Shush-Lens/i)).toBeTruthy();
     expect(lockedView.queryByTestId('scope-tab-adventure')).toBeNull();
     expect(lockedView.queryByTestId('scope-tab-daily-summit')).toBeNull();
     expect(lockedView.queryByTestId('scope-tab-summit')).toBeNull();

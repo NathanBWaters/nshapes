@@ -11,7 +11,9 @@ import { TimerSpeedEffect, composeEffects } from '../../enemyEffects';
 export function createDivingHawk(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Diving Hawk',
+      name: 'Chrono-Swoop',
+      alienSlug: 'chrono-swoop',
+      legacyName: 'Diving Hawk',
       icon: 'lorc/hawk-emblem',
       tier: 2,
       description: 'Timer 35% faster',

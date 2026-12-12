@@ -1,12 +1,11 @@
 /**
- * The Hydra - Tier 4 Phased Final Boss (3-Head Phases)
+ * Nebula Tri-Hydra (legacy: "The Hydra") — Tier 4 Finale Overlord II (3-Head Cosmic Phases)
  *
- * Refactored from 5-modifier punishment soup (instantDeath + -4s/match + 40% face-down)
- * into 3 distinct, counterable Boss Heads:
- *   - Head 1: Shifting Chameleon (10s) + Countdowns (14s)
- *   - Head 2: Bombs (18%, 12s fuse) + Rapid Parry (paired via levels.ts wave 2 parry)
- *   - Head 3 (and canonical standalone `createTheHydra`): Shifting Scales (12s) +
- *     Countdowns (12s) + telegraphed 30s Heavy Slam (−2 ♥, zero instantDeath, zero -4s steal)
+ * 3 distinct, counterable Cosmic Cortex Heads (preserves `'The Hydra'` legacy alias 1:1):
+ *   - Head I (Blue Cortex): Shifts a card trait every 10s & plants 14s cosmic countdowns.
+ *   - Head II (Pink Cortex): Drops 12s Nebula Bombs (18% on draw) with rapid 1-2-3 Snap Parries.
+ *   - Head III (Orange Alpha & standalone Summit boss): Shifts traits every 12s, 12s countdowns,
+ *     and telegraphed 30s Cosmic Gravity Slam (−2 ♥, zero instantDeath).
  */
 import type { EnemyInstance, RoundStats } from '@/types/enemy';
 import {
@@ -22,15 +21,17 @@ export type HydraHeadPhase = 1 | 2 | 3;
 const hydraDefeatCheck = (stats: RoundStats): boolean =>
   stats.totalMatches >= 10 && stats.invalidMatches === 0;
 
-/** Build one of The Hydra's 3 signature boss phases (all share 'The Hydra' creature rig). */
+/** Build one of Nebula Tri-Hydra's 3 signature boss phases (all share `alienSlug: 'nebula-tri-hydra'`). */
 export function createHydraHead(phase: HydraHeadPhase): EnemyInstance {
   if (phase === 1) {
     return composeEffects(
       {
-        name: 'The Hydra',
+        name: 'Nebula Tri-Hydra',
+        alienSlug: 'nebula-tri-hydra',
+        legacyName: 'The Hydra',
         icon: 'lorc/hydra',
         tier: 4,
-        description: 'Head I — Shifts a card trait every 10s & plants 14s countdowns.',
+        description: 'Head I (Blue Cortex) — Shifts a card trait every 10s & plants 14s countdowns.',
         defeatConditionText: 'Match 10 times with no invalid matches',
       },
       [
@@ -44,10 +45,12 @@ export function createHydraHead(phase: HydraHeadPhase): EnemyInstance {
   if (phase === 2) {
     return composeEffects(
       {
-        name: 'The Hydra',
+        name: 'Nebula Tri-Hydra',
+        alienSlug: 'nebula-tri-hydra',
+        legacyName: 'The Hydra',
         icon: 'lorc/hydra',
         tier: 4,
-        description: 'Head II — Drops 12s bombs (18% on draw) with rapid counter strikes.',
+        description: 'Head II (Pink Cortex) — Drops 12s Nebula Bombs (18% on draw) with rapid 1-2-3 parries.',
         defeatConditionText: 'Match 10 times with no invalid matches',
       },
       [
@@ -57,13 +60,15 @@ export function createHydraHead(phase: HydraHeadPhase): EnemyInstance {
     );
   }
 
-  // Head 3 (final head & standalone default)
+  // Head 3 (Orange Alpha final head & standalone Summit boss)
   return composeEffects(
     {
-      name: 'The Hydra',
+      name: 'Nebula Tri-Hydra',
+      alienSlug: 'nebula-tri-hydra',
+      legacyName: 'The Hydra',
       icon: 'lorc/hydra',
       tier: 4,
-      description: 'Head III — Shifts traits every 12s, 12s countdowns & 30s Heavy Slam (−2 ♥).',
+      description: 'Head III (Orange Alpha) — Shifts traits every 12s, 12s countdowns & 30s Cosmic Gravity Slam (−2 ♥).',
       defeatConditionText: 'Match 10 times with no invalid matches',
     },
     [
@@ -75,7 +80,10 @@ export function createHydraHead(phase: HydraHeadPhase): EnemyInstance {
   );
 }
 
-/** Canonical Tier 4 boss entry point (zero instantDeath, zero -4s/match soup). */
+/** Canonical Tier 4 Finale Boss II entry point (Nebula Tri-Hydra, legacy alias: "The Hydra"). */
 export function createTheHydra(): EnemyInstance {
   return createHydraHead(3);
 }
+
+/** Alias matching the new canonical alien name. */
+export const createNebulaTriHydra = createTheHydra;

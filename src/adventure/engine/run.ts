@@ -664,6 +664,29 @@ const applyMatch = (
   syncEnemyCounters(d);
   const statMods = d.foe.getStatModifiers();
   emitEnemyEvents(d, enemyResult.events);
+  if (enemyResult.cardModifications?.length) {
+    for (const mod of enemyResult.cardModifications) {
+      const targetIdx = d.board.findIndex(c => c.id === mod.cardId);
+      if (targetIdx < 0) continue;
+      d.board = d.board.map((c, idx) => (idx === targetIdx ? { ...c, ...mod.changes } : c));
+    }
+  }
+  if (enemyResult.staggerMs && enemyResult.staggerMs > 0 && d.parry) {
+    const nextStagger = Math.max(
+      d.parry.phase === 'staggered' ? d.parry.msLeft : 0,
+      enemyResult.staggerMs
+    );
+    d.parry = {
+      ...d.parry,
+      phase: 'staggered',
+      msLeft: nextStagger,
+      durationMs: Math.max(d.parry.durationMs, nextStagger),
+      perfectStartPct: undefined,
+      perfectEndPct: undefined,
+      warned: false,
+      stallsUsed: 0,
+    };
+  }
 
   const purity = opts.auto ? { damage: 0, coins: 0, chain: d.purityChain } : advancePurity(d, diffCount, graceUsed);
 
@@ -4335,11 +4358,17 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
 /** Everything that runs on the fight clock (paused while frozen). */
 const tickClock = (d: Draft, ms: number) => {
-  const speed = d.foe.getUIModifiers().timerSpeedMultiplier || 1;
+  const uiMods = d.foe.getUIModifiers();
+  const speed = uiMods.timerSpeedMultiplier !== undefined ? uiMods.timerSpeedMultiplier : 1;
+  const stasisFrozen = Boolean(uiMods.stasisClockFreeze);
   const slow = 1 - Math.min(CLOCK_SLOW_CAP_PCT, mods(d).clockSlowPct ?? 0) / 100;
-  if (d.timeLeft !== null) d.timeLeft = Math.max(0, d.timeLeft - (ms / 1000) * speed * slow);
-  tickSurge(d, ms * speed);
-  tickDimension(d, ms * speed);
+  if (d.timeLeft !== null && !stasisFrozen) {
+    d.timeLeft = Math.max(0, d.timeLeft - (ms / 1000) * speed * slow);
+  }
+  if (!stasisFrozen) {
+    tickSurge(d, ms * speed);
+    tickDimension(d, ms * speed);
+  }
   tickEvolutions(d, ms);
   if (d.simplified) {
     const remainingMs = d.simplified.remainingMs - ms;
@@ -4348,11 +4377,12 @@ const tickClock = (d: Draft, ms: number) => {
   }
   if (d.caged || isCoopMovesExhausted(d)) return;
   tickTimeBombs(d, ms);
-  tickParry(d, ms * speed);
+  tickParry(d, stasisFrozen ? ms : ms * speed);
 
   if (d.parry?.phase === 'staggered') return;
 
-  const tick = d.foe.onTick(ms * speed, d.board, d._foeRng.next);
+  const foeTickMs = stasisFrozen ? ms : ms * speed;
+  const tick = d.foe.onTick(foeTickMs, d.board, d._foeRng.next);
   syncEnemyCounters(d);
   emitEnemyEvents(d, tick.events);
   if (tick.scoreDelta < 0) {

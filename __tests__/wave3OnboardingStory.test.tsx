@@ -171,10 +171,11 @@ describe('Wave 3B: [OB-05] & [OB-19] StoryIntro interactive Beat-3, snap-to-sett
     jest.useRealTimers();
   });
 
-  it('reconciles Stars + 5 caged friends + Golden Keys and snaps on early body tap before advancing', () => {
+  it('reconciles Alien Invasion Claw Pods + 5 caged friends + Golden Keys and snaps on early body tap before advancing', () => {
     expect(STORY_CAPTIVE_FRIENDS).toHaveLength(5);
-    expect(STORY.welcome[0].body).toMatch(/fallen Stars/i);
-    expect(STORY.welcome[0].body).not.toMatch(/Star Shards/i);
+    expect(STORY.welcome).toHaveLength(3);
+    expect(STORY.welcome[0].body).toMatch(/aliens/i);
+    expect(STORY.welcome[0].body).toMatch(/Claw Pods/i);
     expect(STORY.welcome[0].body).toMatch(/your friends/i);
     expect(STORY.welcome[0].body).not.toMatch(/5 friends/i);
     expect(STORY.welcome[0].body).toMatch(/Golden Keys/i);
@@ -191,9 +192,9 @@ describe('Wave 3B: [OB-05] & [OB-19] StoryIntro interactive Beat-3, snap-to-sett
     fireEvent.press(screen.getByTestId('story-body'));
     expect(screen.getByText(STORY.welcome[0].title)).toBeTruthy();
 
-    // Second body tap advances cleanly to Beat 2 (spoken Hero beat, rendered in smart quotes)
+    // Second body tap advances cleanly to Beat 2 (Brain-Melt Discovery beat)
     fireEvent.press(screen.getByTestId('story-body'));
-    expect(screen.getByText(`“${STORY.welcome[1].title}”`)).toBeTruthy();
+    expect(screen.getByText(STORY.welcome[1].title)).toBeTruthy();
 
     // Pause toggles cleanly and shows the paused pill
     fireEvent.press(screen.getByTestId('story-pause'));
@@ -202,15 +203,17 @@ describe('Wave 3B: [OB-05] & [OB-19] StoryIntro interactive Beat-3, snap-to-sett
     expect(screen.queryByTestId('story-paused-pill')).toBeNull();
   });
 
-  it('launches straight into 1-1 from Beat 2 Let’s go! without premature 2-trait cards and keeps Skip visible', () => {
+  it('launches straight into 1-1 from Beat 3 Let’s go! without premature 2-trait cards and keeps Skip visible', () => {
     const onDone = jest.fn();
     const screen = render(wrap(<StoryIntro fighter="Orange Tabby" onDone={onDone} />));
 
-    fireEvent.press(screen.getByTestId('story-next')); // Beat 2 (Hero)
+    fireEvent.press(screen.getByTestId('story-next')); // Beat 2 (Brain-Melt Discovery)
+    fireEvent.press(screen.getByTestId('story-next')); // Beat 3 (Hero Rally)
 
     // Skip stays visible on the final Hero beat too, and there is no premature 2-trait card tray
     expect(screen.getByTestId('story-skip')).toBeTruthy();
     expect(screen.queryByTestId('story-hero-card-0')).toBeNull();
+    expect(screen.getByText(`“${STORY.welcome[2].title}”`)).toBeTruthy();
     expect(screen.getByText('Let’s go!')).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
 
@@ -628,9 +631,9 @@ describe('Wave 3B: [OB-15], [OB-16], [OB-19], [OB-20] & [TP-17] Voiced quips, au
     const bossRun = createRun(getLevel('1-10'), createMaxedSave(), { seed: 10 });
     expect(foeMidFightBark({ ...bossRun, foeHp: bossRun.foeMaxHp / 2 })?.key).toBe('foe-half-0');
 
-    expect(STORY_RAIDER_TAUNTS['1-10']).toContain('Golden Keys');
-    expect(STORY_RAIDER_TAUNTS['2-4']).toContain('keys');
-    expect(STORY_BOSS_CALLBACKS['5-5']).toContain('Hydra');
+    expect(STORY_RAIDER_TAUNTS['1-10']).toMatch(/Golden Pod Keys/i);
+    expect(STORY_RAIDER_TAUNTS['2-4']).toMatch(/Pod Keys/i);
+    expect(STORY_BOSS_CALLBACKS['5-5']).toMatch(/Galaxy Noggin/i);
   });
 
   it('caps mechanic-intro opening taunt at 900ms on 1-2 and auto-advances waves without a mid-wave shop modal', () => {

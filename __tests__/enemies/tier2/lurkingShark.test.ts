@@ -880,7 +880,7 @@ describe('Lurking Shark', () => {
       }
 
       // Should still function correctly
-      expect(enemy.name).toBe('Lurking Shark');
+      expect(enemy.name).toBe('Fin-Saucer');
       expect(enemy.tier).toBe(2);
     });
   });

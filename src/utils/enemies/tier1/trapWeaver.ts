@@ -43,7 +43,9 @@ const SpawnBombEffect: EffectBehavior = {
 export function createTrapWeaver(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Trap Weaver',
+      name: 'Dr. Web-Plunger',
+      alienSlug: 'dr-web-plunger',
+      legacyName: 'Trap Weaver',
       icon: 'carl-olsen/spider-face',
       tier: 1,
       description: 'Starts with 1 bomb card (10s timer)',

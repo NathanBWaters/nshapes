@@ -12,7 +12,9 @@ import { HintDisableEffect, WeaponCounterEffect, composeEffects } from '../../en
 export function createCreepingShadow() {
   return composeEffects(
     {
-      name: 'Creeping Shadow',
+      name: 'Umbra-Lens',
+      alienSlug: 'umbra-lens',
+      legacyName: 'Creeping Shadow',
       icon: 'lorc/beast-eye',
       tier: 2,
       description: 'No auto or manual hints, hint gain -35%',

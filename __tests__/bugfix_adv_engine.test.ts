@@ -7,7 +7,7 @@
 import type { Card } from '@/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
-import { getLevel } from '@/adventure/data/levels';
+import { getFinaleBossLevel, getLevel } from '@/adventure/data/levels';
 import { computeClearScore } from '@/adventure/balance/gauntlet';
 import { chooseSet } from '@/adventure/engine/bot';
 import { BOTS } from '@/adventure/engine/botProfiles';
@@ -963,8 +963,8 @@ describe('BUG-ENG-21: synthesizeHighlightSnapshot stays in bounds on 6/9-card bo
 });
 
 describe('BUG-ENG-22: Gauntlet computeClearScore uses total multi-wave encounter HP (not single-wave foeMaxHp)', () => {
-  it('computes accurate damageRatio on 3-wave 5-5 The Hydra when losing on Wave 2', () => {
-    const hydra = getLevel('5-5');
+  it('computes accurate damageRatio on 3-wave 5-5 Nebula Tri-Hydra when losing on Wave 2', () => {
+    const hydra = getFinaleBossLevel('nebula-tri-hydra');
     const totalHydraHp = hydra.foes.reduce((sum, f) => sum + f.hp, 0);
     expect(hydra.foes.length).toBe(3);
 

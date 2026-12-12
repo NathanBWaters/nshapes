@@ -33,8 +33,8 @@ describe('Sneaky Mouse', () => {
   describe('metadata', () => {
     it('returns consistent metadata on multiple calls', () => {
       const enemy = createSneakyMouse();
-      expect(enemy.name).toBe('Sneaky Mouse');
-      expect(enemy.name).toBe('Sneaky Mouse');
+      expect(enemy.name).toBe('Squeak-Nibbler');
+      expect(enemy.name).toBe('Squeak-Nibbler');
       expect(enemy.tier).toBe(1);
       expect(enemy.tier).toBe(1);
     });
@@ -985,7 +985,7 @@ describe('Sneaky Mouse', () => {
       enemy1.onValidMatch([], []);
 
       // enemy2 should be independent
-      expect(enemy2.name).toBe('Sneaky Mouse');
+      expect(enemy2.name).toBe('Squeak-Nibbler');
       expect(enemy2.tier).toBe(1);
     });
 

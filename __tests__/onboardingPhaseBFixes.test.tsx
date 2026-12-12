@@ -29,7 +29,7 @@ import {
   reconcileUnlocks,
   STARTER_EVOLUTION_ID,
 } from '@/adventure/progress';
-import { getLevel, isPathHidden } from '@/adventure/data/levels';
+import { getFinaleBossLevel, getLevel, isPathHidden } from '@/adventure/data/levels';
 import { MECHANICS } from '@/adventure/data/mechanics';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -468,11 +468,12 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
     expect(view31.queryByTestId('parry-new-badge')).toBeNull();
     view31.unmount();
 
-    // 4. 5-5 The Hydra suppresses all 3 duplicate Hydra Foe Passive boxes
-    const view55 = render(wrap(<LevelPreview {...baseProps} level={getLevel('5-5')} save={createSaveBefore('5-5')} />));
-    expect(view55.getByText('Trait Shifts')).toBeTruthy();
-    expect(view55.getByText('12s Bombs')).toBeTruthy();
-    expect(view55.getByText('Heavy Slam')).toBeTruthy();
+    // 4. 5-5 Mothership Throne-Deck renders 3-Overlord selector and suppresses duplicate Nebula Tri-Hydra Foe Passive boxes
+    const view55 = render(wrap(<LevelPreview {...baseProps} level={getFinaleBossLevel('nebula-tri-hydra')} save={createSaveBefore('5-5')} />));
+    expect(view55.getByTestId('finale-boss-selector')).toBeTruthy();
+    expect(view55.getByTestId('finale-boss-option-all-the-brains')).toBeTruthy();
+    expect(view55.getByTestId('finale-boss-option-nebula-tri-hydra')).toBeTruthy();
+    expect(view55.getByTestId('finale-boss-option-chrono-architect-zero')).toBeTruthy();
     expect(view55.queryByText(/Head I —/)).toBeNull();
     expect(view55.queryByText(/Head II —/)).toBeNull();
     expect(view55.queryByText(/Head III —/)).toBeNull();
@@ -787,8 +788,9 @@ describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & 
     expect(guideMaxText).not.toMatch(/\+1 ♥|\bSets?\b|two passives/);
     guideMax.unmount();
 
-    // StoryIntro uses plain-English 2-beat hero handoff ("Let’s go!", never "FIRST SET") and MainMenu uses Summit Roguelike
+    // StoryIntro uses plain-English 3-beat alien invasion handoff ("Let’s go!", never "FIRST SET") and MainMenu uses Summit Roguelike
     const intro = render(wrap(<StoryIntro fighter="Orange Tabby" onDone={jest.fn()} />));
+    fireEvent.press(intro.getByTestId('story-next'));
     fireEvent.press(intro.getByTestId('story-next'));
     const introText = collectAllText(intro.toJSON());
     expect(introText).toContain('Let’s go!');

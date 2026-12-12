@@ -115,7 +115,9 @@ const TentacleLockEffect: EffectBehavior = {
 export function createKrakensGrasp(): EnemyInstance {
   const base = composeEffects(
     {
-      name: "Kraken's Grasp",
+      name: 'Admiral Tentacortex',
+      alienSlug: 'admiral-tentacortex',
+      legacyName: 'Kraken\'s Grasp',
       icon: 'delapouite/kraken-tentacle',
       tier: 4,
       description: 'Tentacle Lock wraps 1 weapon type every 18s (clear the marked card to snap it for ×1.5!) & shuffles every 32s.',

@@ -18,7 +18,9 @@ import {
 export function createAncientDragon(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Ancient Dragon',
+      name: 'Arch-Psychic Draconis',
+      alienSlug: 'arch-psychic-draconis',
+      legacyName: 'Ancient Dragon',
       icon: 'lorc/dragon-head',
       tier: 4,
       description: '2 armored Dragon Scale cards, timer 35% faster, 2× damage dealt & taken',

@@ -11,7 +11,9 @@ import { ScoreDecayEffect, composeEffects } from '../../enemyEffects';
 export function createCirclingVulture(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Circling Vulture',
+      name: 'Orbit-Vulture',
+      alienSlug: 'orbit-vulture',
+      legacyName: 'Circling Vulture',
       icon: 'lorc/vulture',
       tier: 1,
       description: 'Score drains 1 point every 10 seconds',

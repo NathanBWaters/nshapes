@@ -11,7 +11,9 @@ import { PositionShuffleEffect, composeEffects } from '../../enemyEffects';
 export function createWildGoose(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Wild Goose',
+      name: 'Honk-Vortex',
+      alienSlug: 'honk-vortex',
+      legacyName: 'Wild Goose',
       icon: 'lorc/swan',
       tier: 1,
       description: 'Shuffles card positions every 60s',

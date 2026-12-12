@@ -16,7 +16,9 @@ import {
 export function createSwarmingAnts(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Swarming Ants',
+      name: 'Detonator Swarm-Pods',
+      alienSlug: 'detonator-swarm-pods',
+      legacyName: 'Swarming Ants',
       icon: 'delapouite/ant',
       tier: 3,
       description: 'Frequent bomb cards, fire -55%, 8s countdown card',

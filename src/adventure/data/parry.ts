@@ -10,7 +10,7 @@
  */
 import type { IconName } from '@/components/Icon';
 import { cardColorCode, cardColorHex, cardColorLabel, getColorblindMode } from '@/utils/cardColors';
-import type { FoeDef, LevelDef, ParryPenalty, ParryRequirement, ParrySpec } from '../types';
+import type { FoeDef, FinaleBossSlug, LevelDef, ParryPenalty, ParryRequirement, ParrySpec } from '../types';
 
 export const PARRY_RULES = {
   /** Final golden window of any wind-up that scores a PERFECT PARRY */
@@ -173,6 +173,8 @@ interface SpecExtras {
   staggerMs?: number;
   penaltyAmount?: number;
   bossEnrageDeltaMs?: number;
+  alternateCounter?: ParryRequirement;
+  perfectParryTimeStealSec?: number;
 }
 
 const spec = (
@@ -195,6 +197,10 @@ const spec = (
   ...(extras?.staggerMs !== undefined ? { staggerMs: extras.staggerMs } : {}),
   ...(extras?.penaltyAmount !== undefined ? { penaltyAmount: extras.penaltyAmount } : {}),
   ...(extras?.bossEnrageDeltaMs !== undefined ? { bossEnrageDeltaMs: extras.bossEnrageDeltaMs } : {}),
+  ...(extras?.alternateCounter !== undefined ? { alternateCounter: extras.alternateCounter } : {}),
+  ...(extras?.perfectParryTimeStealSec !== undefined
+    ? { perfectParryTimeStealSec: extras.perfectParryTimeStealSec }
+    : {}),
 });
 
 /** Archetype builders so every foe's parry cadence mirrors its personality. */
@@ -249,11 +255,55 @@ const bossEnrageSpec = (
   counter: ParryRequirement,
   cooldownMs: number,
   windupMs: number,
-  penalty: ParryPenalty = 'heart'
+  penalty: ParryPenalty = 'heart',
+  extras?: {
+    penaltyAmount?: number;
+    alternateCounter?: ParryRequirement;
+    perfectParryTimeStealSec?: number;
+    staggerMs?: number;
+  }
 ): ParrySpec =>
   spec(attackName, icon, counter, cooldownMs, windupMs, penalty, PARRY_RULES.perfectWindowMs, {
     bossEnrageDeltaMs: PARRY_RULES.bossEnrageCooldownDeltaMs,
+    ...extras,
   });
+
+/** Canonical parry specs for the Three Slay-the-Spire Finale Overlords (Adventure 5-5 & Starfall Summit). */
+export const FINALE_BOSS_PARRIES: Readonly<Record<FinaleBossSlug, ParrySpec>> = {
+  'all-the-brains': bossEnrageSpec(
+    'Cerebral Override',
+    'lorc/brain',
+    { kind: 'all_different' },
+    11500,
+    13000,
+    'heart',
+    {
+      penaltyAmount: 2,
+      alternateCounter: { kind: 'exact_same', count: 2 },
+    }
+  ),
+  'nebula-tri-hydra': bossEnrageSpec(
+    'Hydra Apocalypse',
+    'lorc/hydra',
+    { kind: 'all_different' },
+    11000,
+    12500,
+    'heart'
+  ),
+  'chrono-architect-zero': bossEnrageSpec(
+    'Chrono-Paradox',
+    'lorc/hourglass',
+    { kind: 'exact_diff', count: 2 },
+    11500,
+    13000,
+    'time',
+    {
+      penaltyAmount: 8,
+      alternateCounter: { kind: 'same_number' },
+      perfectParryTimeStealSec: 8,
+    }
+  ),
+};
 
 /** Early levels kept completely clean for zero-friction onboarding (`1-5` focuses cleanly on 3-trait Number + Passives). */
 const NO_PARRY_LEVELS = new Set(['1-1', '1-2', '1-3', '1-4', '1-5']);
@@ -322,7 +372,7 @@ const LEVEL_PARRIES: Record<string, { archetype: ParryArchetype; spec: ParrySpec
   '5-2': { archetype: 'heavy', spec: heavySpec('Void Rift', 'lorc/daemon-skull', { kind: 'exact_diff', count: 2 }, 18500, 11000, 'heart', 2) },
   '5-3': { archetype: 'stalker', spec: stalkerSpec('Soul Scythe', 'lorc/grim-reaper', { kind: 'shape', shape: 'diamond' }, 'time') },
   '5-4': { archetype: 'swarm', spec: swarmSpec('Quill Tempest', 'caro-asercion/porcupine', { kind: 'same_number' }, 9000, 11000, 'time', 4) },
-  '5-5': { archetype: 'boss_enrage', spec: bossEnrageSpec('Hydra Apocalypse', 'lorc/hydra', { kind: 'all_different' }, 11000, 12500, 'heart') },
+  '5-5': { archetype: 'boss_enrage', spec: FINALE_BOSS_PARRIES['all-the-brains'] },
 };
 
 /** Archetype label for a campaign level's foe parry profile (null on no-parry levels). */

@@ -11,7 +11,9 @@ import { CountdownEffect, composeEffects } from '../../enemyEffects';
 export function createTickingViper(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Ticking Viper',
+      name: 'Viper-Clock',
+      alienSlug: 'viper-clock',
+      legacyName: 'Ticking Viper',
       icon: 'lorc/snake',
       tier: 1,
       description: 'One card has 15s countdown; match or lose 1 ♥',

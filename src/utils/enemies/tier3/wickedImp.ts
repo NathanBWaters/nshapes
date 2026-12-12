@@ -15,7 +15,9 @@ import {
 export function createWickedImp(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Wicked Imp',
+      name: 'Gamble-Imp Krax',
+      alienSlug: 'gamble-imp-krax',
+      legacyName: 'Wicked Imp',
       icon: 'lorc/imp',
       tier: 3,
       description: '2× damage dealt & taken, grace -55%, time -55%',

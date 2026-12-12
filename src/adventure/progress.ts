@@ -13,10 +13,12 @@ import {
   migrateFighterNumberRecord,
   normalizeFighterName,
 } from '@/utils/fighterMigration';
+import { FINALE_BOSS_SLUGS, isFinaleBossSlug } from '@/utils/alienRoster';
 import type {
   AdventureSave,
   BountyDef,
   BountyStats,
+  FinaleBossSlug,
   LevelDef,
   RewardDef,
   RunState,
@@ -25,7 +27,7 @@ import type {
   UnlockableFeature,
   UpgradeDef,
 } from './types';
-import { LEVELS, MAIN_LEVELS, SIDE_PATHS, branchStars, getLevel, isPathHidden, mainIndexOf } from './data/levels';
+import { DEFAULT_FINALE_BOSS_SLUG, LEVELS, MAIN_LEVELS, SIDE_PATHS, branchStars, getLevel, isPathHidden, mainIndexOf } from './data/levels';
 import { BIOMES, getBiome } from './data/biomes';
 import { MECHANICS } from './data/mechanics';
 import { FIGHTERS, STARTING_FIGHTERS } from './data/fighters';
@@ -139,6 +141,7 @@ export const createNewSave = (): AdventureSave => ({
   tailwindActive: false,
   bestFoeHpPct: {},
   endingSeen: false,
+  defeatedFinaleBosses: [],
 });
 
 // ─── Stars & unlocks ────────────────────────────────────────────────────────
@@ -940,6 +943,18 @@ export const applyLevelResult = (
   }
   next = { ...next, stars: { ...next.stars, [level.id]: Math.max(previousStars, effectiveStars) } };
 
+  // Track which of the 3 Mothership Throne-Deck Overlords have been defeated on 5-5
+  if (level.id === '5-5' && effectiveStars >= 1) {
+    const bossSlug: FinaleBossSlug =
+      level.finaleBossSlug && isFinaleBossSlug(level.finaleBossSlug)
+        ? level.finaleBossSlug
+        : DEFAULT_FINALE_BOSS_SLUG;
+    const prevDefeated = next.defeatedFinaleBosses ?? [];
+    if (!prevDefeated.includes(bossSlug)) {
+      next = { ...next, defeatedFinaleBosses: [...prevDefeated, bossSlug] };
+    }
+  }
+
   // Features opened by clearing a level are revealed after that result's star rewards
   for (const f of FEATURES) {
     if (f.clearLevel && !next[f.saveFlag] && (next.stars[f.clearLevel] ?? 0) >= 1) {
@@ -1501,6 +1516,7 @@ export const createMaxedSave = (): AdventureSave => {
       COACH_KEYS.numberExamplesGuide,
     ],
     endingSeen: true,
+    defeatedFinaleBosses: [...FINALE_BOSS_SLUGS],
     coins: 50000,
     upgrades: Object.fromEntries(UPGRADES.map(u => [u.id, u.costs.length])),
     unlockedWeaponEvolutions: allEvoIds,

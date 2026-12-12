@@ -16,7 +16,9 @@ import {
 export function createSavageClaws(): EnemyInstance {
   return composeEffects(
     {
-      name: 'Savage Claws',
+      name: 'Razor-Pulse',
+      alienSlug: 'razor-pulse',
+      legacyName: 'Savage Claws',
       icon: 'lorc/claw-slashes',
       tier: 3,
       description: '-4s per match, timer 50% faster, random bomb cards',
