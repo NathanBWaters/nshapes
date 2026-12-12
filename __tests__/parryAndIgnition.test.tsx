@@ -517,7 +517,8 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
   });
 
   it('computePrimedEquation and finalizeTurnIgnition expose live primed math, Holo/Active Evo previews, and GearBelt badges', () => {
-    const save = createMaxedSave();
+    const maxed = createMaxedSave();
+    const save = { ...maxed, charms: ['blast-powder', 'rally-horn', 'snowball', 'magnet', 'field-stone', 'rainbow-charm'] };
     const run = createRun(getLevel('2-4'), save, { seed: 42 });
     const primed = computePrimedEquation(run);
     expect(primed.base).toBeGreaterThanOrEqual(3 * BASE_RULES.cardBasePoints + run.bonusDamagePerMatch);

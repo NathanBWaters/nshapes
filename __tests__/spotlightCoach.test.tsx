@@ -985,6 +985,7 @@ describe('Spotlight Coach System', () => {
       SpotlightStorage.resetAll();
       SpotlightStorage.markSeen('combat_hearts_and_goals');
       SpotlightStorage.markSeen('combat_weapon_belt');
+      SpotlightStorage.markSeen('combat_marked_cards');
       SpotlightStorage.markSeen('combat_score_equation');
       const run14Evo: RunState = {
         ...run14Base,

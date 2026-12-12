@@ -631,18 +631,19 @@ describe('Adventure Mode full-game E2E', () => {
     jest.useRealTimers();
   });
 
-  it('drives a fresh player through all of World 1: immediate Blast Powder + Piñata, gentle 2-trait flow, post-1-3 Map/Camp/Coins/Workshop, 1-4 & 1-6 Rescue Keys, Time Bombs, Boss recipe & Bounties', () => {
+  it('drives a fresh player through all of World 1: immediate Blast Powder + Snowball, gentle 2-trait flow, post-1-3 Map/Camp/Coins/Workshop, 1-4 & 1-6 Rescue Keys, Time Bombs, Boss recipe & Bounties', () => {
     const screen = render(wrap(<AdventureMode onExit={() => {}} />));
     const world1 = MAIN_LEVELS.filter(l => l.biome === 'meadow');
     const first = world1[0];
 
-    // ── Cold open: two crisp story beats, then straight onto the guided 1-1 board ─────
+    // ── Cold open: crisp story beats, then straight onto the guided 1-1 board ─────
     // (no map of padlocks, no preview sheet and no lesson card before the first card is tapped)
     expect(screen.getByTestId('story-intro')).toBeTruthy();
     expect(screen.queryByTestId('lesson-modal')).toBeNull();
     expect(screen.queryByTestId('map-guide-banner')).toBeNull();
-    fireEvent.press(screen.getByTestId('story-next'));
-    fireEvent.press(screen.getByTestId('story-next'));
+    while (screen.queryByTestId('story-next')) {
+      fireEvent.press(screen.getByTestId('story-next'));
+    }
     expect(screen.queryByTestId('preview-play')).toBeNull();
 
     // Zero pre-fight modals on 1-1: jumps straight onto the guided 1-trait Color board
@@ -677,10 +678,10 @@ describe('Adventure Mode full-game E2E', () => {
     // No Replay button cluttering 1-1 victory results; bottom CTA is See Rewards
     expect(screen.queryByTestId('results-retry')).toBeNull();
     expect(screen.getByTestId('results-claim-rewards')).toBeTruthy();
-    // Option A: Blast Powder was already handed out live in Phase 4, so UnlockReveal spotlights Piñata!
+    // Option A: Blast Powder was already handed out live in Phase 4, so UnlockReveal spotlights Snowball!
     // Finishing 1-1 rewards flows directly onto the live 1-2 board (zero whiplash back to 1-1 results!).
     const reveal1Texts = stepThroughReveals(screen);
-    expect(reveal1Texts.some(t => /Piñata/i.test(t))).toBe(true);
+    expect(reveal1Texts.some(t => /Snowball/i.test(t))).toBe(true);
     expect(reveal1Texts.every(t => !/Blast Powder/i.test(t))).toBe(true);
 
     let save = loadAdventureSave();

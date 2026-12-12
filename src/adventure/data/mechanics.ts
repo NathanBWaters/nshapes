@@ -112,11 +112,11 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: '2 alike + 1 odd breaks it. Wrong matches now cost 1 Heart!',
     body: [
       'Your 3 Hearts refill to full before every fight. A wrong match costs 1 Heart, and running out ends the attempt.',
-      'Your Blast Powder and Piñata trigger automatically when you match — make All-Orange matches and crack Piñatas for extra stars!',
+      'Your Blast Powder and Snowball trigger automatically when you match — play cleanly to grow Snowball and earn all 3 stars!',
     ],
     fightTips: [
-      { title: 'Hearts, Blast Powder & Piñata', text: 'You start with 3 Hearts (they refill every battle). Blast Powder and Piñata trigger automatically when you match.', anchor: 'top' },
-      { title: 'All-Orange & Piñatas', text: 'Watch for all-orange matches and glowing Sticky Piñata cards for extra stars.', anchor: 'bottom' },
+      { title: 'Hearts, Blast Powder & Snowball', text: 'You start with 3 Hearts (they refill every battle). Blast Powder and Snowball trigger automatically when you match.', anchor: 'top' },
+      { title: 'All-Orange & Clean Streaks', text: 'Make 2 all-orange matches and 4 clean matches in a row to grow Snowball and earn extra stars.', anchor: 'bottom' },
     ],
     icon: 'lorc/shining-heart',
     demo: {
@@ -280,7 +280,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'Three different colors = a Rainbow Match!',
     body: [
       'Any match with all three different colors (orange, blue, pink) is a Rainbow Match!',
-      'Bring Rainbow Charm (or Catalyst Prism) to multiply every Rainbow Match! Land 2 Rainbow Matches for the third star.',
+      'Match 3 different colors (orange, blue, pink) to score a Rainbow Match! Land 2 Rainbow Matches for the third star — and earn Rainbow Charm to supercharge them!',
     ],
     fightTips: [
       { title: 'Hunt for Rainbow Matches', text: 'Match 3 different colors (orange, blue, pink). Equip Rainbow Charm to supercharge every Rainbow Match!', anchor: 'bottom' },
@@ -441,7 +441,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'You now carry hints. Tap the light bulb to reveal a match on the board.',
       'Inspector Shush-Lens shuts down stuck nudges, so this time the bulb is all yours. Use it: the third star wants 2 hints spent.',
-      'Seeker Lens and Crystal Orb keep you stocked.',
+      'Crystal Orb and Seeker Lens keep you stocked.',
     ],
     fightTips: [
       { title: 'Hints', text: 'Tap the yellow bulb to light up a match. Spend 2 hints in this fight for the third star, so press it!', anchor: 'top' },

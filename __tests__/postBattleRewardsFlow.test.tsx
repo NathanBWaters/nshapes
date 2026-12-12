@@ -153,22 +153,22 @@ describe('Post-Battle Linear Flow, Guiding Reward Ordering & Mandatory Golden Ke
   });
 
   it('orders guiding-destination rewards last across 1-3, 1-4, 1-10 (with retroactive bounties), and groupUnlockSteps', () => {
-    // 1-3: Cosmetics & Snowball -> Coin Drops -> The Workshop (LAST!)
+    // 1-3: Cosmetics & Life Vessel -> Coin Drops -> The Workshop (LAST!)
     const before13 = createSaveBefore('1-3');
     const res13 = applyLevelResult(before13, getLevel('1-3'), 3, 25);
     const last13 = res13.unlocks[res13.unlocks.length - 1];
     expect(last13).toMatchObject({ kind: 'feature', feature: 'workshop' });
     const coinsIdx = res13.unlocks.findIndex(u => u.kind === 'feature' && u.feature === 'coins');
-    const snowballIdx = res13.unlocks.findIndex(u => u.kind === 'weapon' && u.id === 'snowball');
-    expect(snowballIdx).toBeGreaterThanOrEqual(0);
-    expect(coinsIdx).toBeGreaterThan(snowballIdx);
+    const lifeVesselIdx = res13.unlocks.findIndex(u => u.kind === 'weapon' && u.id === 'life-vessel');
+    expect(lifeVesselIdx).toBeGreaterThanOrEqual(0);
+    expect(coinsIdx).toBeGreaterThan(lifeVesselIdx);
     expect(res13.unlocks.length - 1).toBeGreaterThan(coinsIdx);
 
-    // 1-4: Cosmetics & Mending Charm -> Golden Rescue Key #1 -> Secret Path 1-4D (LAST!)
+    // 1-4: Cosmetics & Prismatic Ray -> Golden Rescue Key #1 -> Secret Path 1-4D (LAST!)
     const before14 = createSaveBefore('1-4');
     const res14 = applyLevelResult(before14, getLevel('1-4'), 2, 20);
     const keyIdx = res14.unlocks.findIndex(u => u.kind === 'map_key' && u.keyId === 'key-1');
-    const weaponIdx = res14.unlocks.findIndex(u => u.kind === 'weapon' && u.id === 'mending-charm');
+    const weaponIdx = res14.unlocks.findIndex(u => u.kind === 'weapon' && u.id === 'prismatic-ray');
     const pathIdx = res14.unlocks.findIndex(u => u.kind === 'path' && u.levelId === '1-4D');
     expect(weaponIdx).toBeGreaterThanOrEqual(0);
     expect(keyIdx).toBeGreaterThan(weaponIdx);

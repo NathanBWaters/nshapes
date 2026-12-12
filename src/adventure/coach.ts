@@ -28,7 +28,6 @@ import { formatParryCounterMeta, formatShapeName } from '@/utils/cardVisuals';
 import { isValidCombination } from '@/utils/gameUtils';
 import type { AdventureSave, FeatureFlag, LevelDef, ParryState, RunState } from './types';
 import { allSets, countDifferentAttributes, isAllUniqueMatch, isRainbowMatch, isSelectable } from './engine/sets';
-import { isCardCrackedSticky } from './engine/cardPredicates';
 import {
   matchesTutorialPattern,
   OPENING_TUTORIAL_TARGETS,
@@ -1251,10 +1250,8 @@ export const fightRemarks = (run: RunState, challengeMet: boolean): { key: strin
   const out: { key: string; text: string }[] = [];
   if (run.hearts === 1 && (run.maxHearts ?? 0) > 1) out.push({ key: 'last-heart', text: voice.lowHeart });
   if (run.level.id === '1-2') {
-    if ((run.fightMetrics?.pinatasBroken ?? 0) >= 1) {
-      out.push({ key: 'pinata-broken-1-2', text: `${voice.cheer} Piñata busted for huge bonus damage!` });
-    } else if (run.board.some(c => (c.bounty ?? 0) > 0 && isCardCrackedSticky(c))) {
-      out.push({ key: 'pinata-cracked-1-2', text: 'Piñata cracked! Match it once more to burst it open!' });
+    if (run.gear.snowball >= 4) {
+      out.push({ key: 'snowball-streak-1-2', text: `${voice.cheer} Snowball is rolling! Keep that clean streak alive!` });
     }
   }
   if (challengeMet && run.level.challenge.kind !== 'enemy') out.push({ key: 'goal', text: `${voice.cheer} Three-star goal: done!` });

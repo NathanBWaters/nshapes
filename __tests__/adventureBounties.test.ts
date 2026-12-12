@@ -24,7 +24,7 @@ import {
   weaponUnlockBountiesFor,
 } from '@/adventure/data/bounties';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '@/adventure/data/evolutions';
-import { LEVELS, getLevel } from '@/adventure/data/levels';
+import { LEVELS, getLevel, mainIndexOf } from '@/adventure/data/levels';
 import { starRewards } from '@/adventure/data/rewards';
 import { createInitialFightMetrics } from '@/adventure/data/synergy';
 import {
@@ -237,7 +237,7 @@ describe('200-Bounty Progression Web — Runtime Gating, Tracking & Auto-Equip',
     expect(rUnequipped.save.completedBounties).not.toContain(b1.id);
     expect(rUnequipped.save.bountyProgress[b1.id]).toBeUndefined();
 
-    // 3. Owned AND equipped in-fight -> completes, unlocks cross-weapon `chaos-conduit` & pays coins!
+    // 3. Owned AND equipped in-fight -> completes, unlocks cross-weapon `chaos-shard` & pays coins!
     const equippedSave: AdventureSave = {
       ...createNewSave(),
       bountiesUnlocked: true,
@@ -247,15 +247,15 @@ describe('200-Bounty Progression Web — Runtime Gating, Tracking & Auto-Equip',
     const rEq = applyLevelResult(equippedSave, level, 1, 0, mkRunWithMetrics(equippedSave, { blasts: 5 }));
     expect(rEq.completedBounties.map(b => b.id)).toContain(b1.id);
     expect(rEq.save.completedBounties).toContain(b1.id);
-    expect(rEq.save.armory).toContain('chaos-conduit');
+    expect(rEq.save.armory).toContain('chaos-shard');
     // Newly unlocked weapon auto-equips into a free charm slot!
-    expect(rEq.save.charms).toContain('chaos-conduit');
+    expect(rEq.save.charms).toContain('chaos-shard');
   });
 
   it('tracks single-fight peaks vs cumulative progress cleanly and auto-equips a weapon’s first unlocked evolution', () => {
     const level = getLevel('1-10');
     // rainbow-charm T1 is cumulative (5 rainbows across fights -> unlocks rainbow-charm:spectrum-flare)
-    // rainbow-charm T2 is single_fight (4 rainbows in one fight -> unlocks collectors-album + collectors-album:foil-edition)
+    // rainbow-charm T2 is single_fight (4 rainbows in one fight -> unlocks collectors-album:foil-edition)
     const t1 = BOUNTY_BY_ID.get('bounty_rainbow_charm_1')!;
     const t2 = BOUNTY_BY_ID.get('bounty_rainbow_charm_2')!;
     expect(t1.scope).toBe('cumulative');
@@ -289,11 +289,10 @@ describe('200-Bounty Progression Web — Runtime Gating, Tracking & Auto-Equip',
     expect(save.unlockedWeaponEvolutions).toContain('rainbow-charm:spectrum-flare');
     expect(equippedEvolutionOf(save, 'rainbow-charm')).toBe('rainbow-charm:spectrum-flare');
 
-    // Fight 3: 4 Rainbows in a single fight -> T2 completes, unlocks collectors-album + auto-equips its evolution!
+    // Fight 3: 4 Rainbows in a single fight -> T2 completes & unlocks collectors-album:foil-edition!
     const f3 = applyLevelResult(save, level, 1, 0, mkRunWithMetrics(save, { rainbows: 4 }));
     save = f3.save;
     expect(f3.completedBounties.map(b => b.id)).toContain(t2.id);
-    expect(save.armory).toContain('collectors-album');
     expect(save.unlockedWeaponEvolutions).toContain('collectors-album:foil-edition');
     expect(equippedEvolutionOf(save, 'collectors-album')).toBe('collectors-album:foil-edition');
 
@@ -301,5 +300,96 @@ describe('200-Bounty Progression Web — Runtime Gating, Tracking & Auto-Equip',
     const f4 = applyLevelResult(save, level, 1, 0, mkRunWithMetrics(save, { rainbows: 4 }));
     expect(f4.completedBounties.map(b => b.id)).not.toContain(t2.id);
     expect(f4.bountyCoins).toBe(0);
+  });
+});
+
+describe('Adventure Weapon Progression & Zero-Premature-Leak Guardrails', () => {
+  /** Compute the earliest main-path index at which each weapon can unlock via levels or weapon bounties. */
+  const computeEarliestMainIndex = (): Map<string, number> => {
+    const earliest = new Map<string, number>();
+    const setMin = (id: string, idx: number) => {
+      const prev = earliest.get(id);
+      if (prev === undefined || idx < prev) earliest.set(id, idx);
+    };
+    for (const lvl of LEVELS) {
+      const idx = mainIndexOf(lvl);
+      for (const r of starRewards(lvl)) {
+        for (const w of r.weapons ?? []) setMin(w, idx);
+      }
+    }
+    const bountyOpenIdx = mainIndexOf(getLevel('1-10'));
+    // Propagate weapon-gated bounty unlocks to fixed point
+    for (let pass = 0; pass < 5; pass++) {
+      for (const b of BOUNTIES) {
+        if (!b.requiresWeapon) continue;
+        const reqIdx = earliest.get(b.requiresWeapon);
+        if (reqIdx === undefined) continue;
+        const availIdx = Math.max(bountyOpenIdx, reqIdx);
+        for (const w of b.reward.weapons ?? []) setMin(w, availIdx);
+      }
+    }
+    return earliest;
+  };
+
+  it('enforces the canonical World 1 intro arc (Blast Powder -> Snowball -> Magnet -> Life Vessel -> Prismatic Ray -> Field Stone -> Rainbow Charm -> Bounty Poster -> Fortune’s Favor -> Clarity Lens -> Piñata)', () => {
+    expect(getLevel('1-1').rewards.star1.weapons).toEqual(['blast-powder', 'snowball']);
+    expect(getLevel('1-2').rewards.star2.weapons).toEqual(['magnet']);
+    expect(getLevel('1-3').rewards.star2.weapons).toEqual(['life-vessel']);
+    expect(getLevel('1-4').rewards.star2.weapons).toEqual(['prismatic-ray']);
+    expect(getLevel('1-5').rewards.star2.weapons).toEqual(['field-stone']);
+    expect(getLevel('1-6').rewards.star2.weapons).toEqual(['rainbow-charm']);
+    expect(getLevel('1-7').rewards.star2.weapons).toEqual(['bounty-poster']);
+    expect(getLevel('1-8').rewards.star2.weapons).toEqual(['fortunes-favor']);
+    expect(getLevel('1-9').rewards.star2.weapons).toEqual(['clarity-lens']);
+    expect(getLevel('1-10').rewards.star2.weapons).toEqual(['pinata']);
+  });
+
+  it('never leaks weapons via levels, branches, or weapon bounties before their required mechanics debut', () => {
+    const earliest = computeEarliestMainIndex();
+    const atLeast = (weaponIds: readonly string[], minLevelId: string) => {
+      const floor = mainIndexOf(getLevel(minLevelId));
+      for (const id of weaponIds) {
+        expect({ id, earliest: earliest.get(id), floor }).toEqual({
+          id,
+          earliest: expect.any(Number),
+          floor,
+        });
+        expect(earliest.get(id)!).toBeGreaterThanOrEqual(floor);
+      }
+    };
+
+    // 3+ traits (1-5): Field Stone (avoids 2-trait duplicates), Clarity Lens, Bounty Poster, Odd One Out, Collector's Album
+    atLeast(['field-stone', 'clarity-lens', 'bounty-poster', 'odd-one-out', 'collectors-album'], '1-5');
+    // Gold Cards (1-8 Golden Mole)
+    atLeast(['fortunes-favor', 'fortunes-blessing', 'rust'], '1-8');
+    // Multi-hit / Sticky (1-10 Iron Shell)
+    atLeast(['pinata', 'tar-pit', 'chain-gang'], '1-10');
+    // The Clock / Timed Rounds (2-1)
+    atLeast(['chrono-shard', 'time-drop', 'temporal-rift', 'echo-chamber', 'war-drum', 'glass-sword', 'crystal-orb', 'thorn-bush'], '2-1');
+    // Evolutions (2-2)
+    atLeast(['catalyst-prism', 'encore-mask'], '2-2');
+    // Links (2-3 Thicket Spider): simple Web Spinner & Link Stone before Chain Gang & Neural Network
+    atLeast(['web-weaver', 'connector', 'chain-gang', 'revenge-linker', 'neural-network', 'echo-chamber'], '2-3');
+    // Hints (2-4): Crystal Orb on campaign, Seeker Lens via Crystal Orb bounty
+    atLeast(['crystal-orb', 'seeker-lens', 'fortunes-blessing'], '2-4');
+    // Power & Holo Cards (2-5) -> permanent Board-Slot Power (2-6+)
+    atLeast(['wild-card', 'growth-seed', 'catalyst-prism', 'war-drum', 'flint-spark', 'mirror-shard', 'ice-block'], '2-5');
+    atLeast(['flint-spark', 'mirror-shard'], '2-6');
+    // Duds (2-6)
+    atLeast(['long-fuse'], '2-6');
+    // Face-Down Cards (2-7)
+    atLeast(['fog-lantern'], '2-7');
+    // Graces (2-8) — zero bounty leaks before 2-8!
+    atLeast(['fortune-token', 'second-chance', 'chaos-conduit', 'grace-conduit'], '2-8');
+    // Purity Chain (2-9)
+    atLeast(['odd-one-out', 'collectors-album'], '2-9');
+    // Multi-Wave Fights (3-3)
+    atLeast(['rally-horn', 'tar-pit'], '3-3');
+
+    // Gentlest teacher unlocks before harder cousin
+    expect(earliest.get('magnet')!).toBeLessThan(earliest.get('pinata')!);
+    expect(earliest.get('life-vessel')!).toBeLessThan(earliest.get('mending-charm')!);
+    expect(earliest.get('mirror-shard')!).toBeLessThan(earliest.get('tightrope')!);
+    expect(earliest.get('flint-spark')!).toBeGreaterThan(earliest.get('wild-card')!);
   });
 });

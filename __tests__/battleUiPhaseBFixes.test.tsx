@@ -261,13 +261,13 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
     view.unmount();
   });
 
-  it('1-2 displays BOTH ★★ (all-orange) and ★★★ (Piñatas) goals in AdventureRun and HudInspector without hiding ★★★', () => {
+  it('1-2 displays BOTH ★★ (all-orange) and ★★★ (4-match streak) goals in AdventureRun and HudInspector without hiding ★★★', () => {
     const level12 = getLevel('1-2');
     const save = {
       ...createNewSave(),
       stars: { '1-1': 3 },
-      armory: ['blast-powder', 'pinata'],
-      charms: ['blast-powder', 'pinata'],
+      armory: ['blast-powder', 'snowball'],
+      charms: ['blast-powder', 'snowball'],
       seenMechanics: ['set_rule'],
     };
 
@@ -290,7 +290,7 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
     expect(within(star2Row).getByText('★★')).toBeTruthy();
     expect(within(star2Row).getByText(/Make 2 all-orange matches/i)).toBeTruthy();
     expect(within(star3Row).getByText('★★★')).toBeTruthy();
-    expect(within(star3Row).getByText(/Match 2 Piñatas/i)).toBeTruthy();
+    expect(within(star3Row).getByText(/Make 4 matches in a row without a mistake/i)).toBeTruthy();
 
     // Tapping goal strip opens HudInspector with distinct ★★ and ★★★ rows
     fireEvent.press(view.getByTestId('run-challenge'));
@@ -298,7 +298,7 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
     const inspStar2 = view.getByTestId('inspector-goal-star2');
     const inspStar3 = view.getByTestId('inspector-goal-star3');
     expect(within(inspStar2).getByText(/Make 2 all-orange matches/i)).toBeTruthy();
-    expect(within(inspStar3).getByText(/Match 2 Piñatas/i)).toBeTruthy();
+    expect(within(inspStar3).getByText(/Make 4 matches in a row without a mistake/i)).toBeTruthy();
     view.unmount();
   });
 

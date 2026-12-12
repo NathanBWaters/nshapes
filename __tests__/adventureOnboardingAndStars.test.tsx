@@ -417,7 +417,7 @@ describe('Adventure first minutes: show, then say', () => {
     const rows12One = explainStarBreakdown(lvl12, run12OneStar, stars12One);
     expect(rows12One[0]).toMatchObject({ star: 1, earned: true, reason: 'Knocked out!' });
     expect(rows12One[1]).toMatchObject({ star: 2, earned: false, reason: '1/2 all-orange matches' });
-    expect(rows12One[2]).toMatchObject({ star: 3, earned: false, reason: '0/2 Piñatas' });
+    expect(rows12One[2]).toMatchObject({ star: 3, earned: false, reason: 'Best 0/4 in a row' });
 
     const run12TwoStar = {
       ...run12OneStar,
@@ -653,7 +653,7 @@ describe('Adventure first minutes: the screens', () => {
     expect(later.getByTestId('preview-passives')).toBeTruthy();
   });
 
-  it('grants Blast Powder + Piñata on 1-1, disables gear/coins on first 1-1, restores gear on 1-1 replay, and cleans up LevelPreview pills', () => {
+  it('grants Blast Powder + Snowball on 1-1, Magnet on 1-2, disables gear/coins on first 1-1, restores gear on 1-1 replay, and cleans up LevelPreview pills', () => {
     const lvl11 = getLevel('1-1');
     const fresh = createNewSave();
     expect(fresh.coinsUnlocked).toBe(false);
@@ -666,24 +666,25 @@ describe('Adventure first minutes: the screens', () => {
     expect(bareFeatures.has('coins')).toBe(false);
     expect(bareFeatures.has('evolutions')).toBe(false);
 
-    // Clearing 1-1 ★1 grants BOTH Blast Powder and Piñata and auto-equips both!
+    // Clearing 1-1 ★1 grants BOTH Blast Powder (taught live in Phase 4) and Snowball (clean-play opener) and auto-equips both!
     const after11 = applyLevelResult(fresh, lvl11, 1, 0).save;
-    expect(after11.armory).toEqual(expect.arrayContaining(['blast-powder', 'pinata']));
-    expect(after11.charms).toEqual(expect.arrayContaining(['blast-powder', 'pinata']));
+    expect(after11.armory).toEqual(expect.arrayContaining(['blast-powder', 'snowball']));
+    expect(after11.charms).toEqual(expect.arrayContaining(['blast-powder', 'snowball']));
     expect(isMapAndCampUnlocked(after11)).toBe(false);
 
     // Going back to replay 1-1 after clearing it keeps ALL equipped weapons, passives, and skills!
     expect(isBareTutorialRun(lvl11, after11)).toBe(false);
     const replayLoadout = startingLoadout(lvl11, after11);
     expect(replayLoadout.features.has('gear')).toBe(true);
-    expect(replayLoadout.weapons.map(w => w.id)).toEqual(expect.arrayContaining(['blast-powder', 'pinata']));
+    expect(replayLoadout.weapons.map(w => w.id)).toEqual(expect.arrayContaining(['blast-powder', 'snowball']));
     expect(replayLoadout.passives.length).toBeGreaterThan(0);
 
-    // Level 1-2 unlocks Prismatic Ray (not Rainbow Charm); 1-5 unlocks Rainbow Charm; every 1-1..1-9 unlocks a brand-new weapon!
-    expect(getLevel('1-2').rewards.star2.weapons).toEqual(['prismatic-ray']);
-    expect(getLevel('1-5').rewards.star2.weapons).toEqual(['rainbow-charm']);
+    // Level 1-2 unlocks Magnet (simple hunt), 1-5 unlocks Field Stone (3 traits), 1-6 unlocks Rainbow Charm; every 1-1..1-10 unlocks a brand-new weapon!
+    expect(getLevel('1-2').rewards.star2.weapons).toEqual(['magnet']);
+    expect(getLevel('1-5').rewards.star2.weapons).toEqual(['field-stone']);
+    expect(getLevel('1-6').rewards.star2.weapons).toEqual(['rainbow-charm']);
     const seen = new Set<string>();
-    for (const id of ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9']) {
+    for (const id of ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9', '1-10']) {
       const levelWeapons = starRewards(getLevel(id)).flatMap(r => r.weapons ?? []);
       const brandNew = levelWeapons.filter(w => !seen.has(w));
       expect(brandNew.length).toBeGreaterThanOrEqual(1);
@@ -726,7 +727,7 @@ describe('Adventure first minutes: the screens', () => {
     fireEvent.press(screen.getByTestId('map-node-1-2'));
     fireEvent.press(screen.getByTestId('preview-play'));
     expect(screen.getByTestId('run-challenge').props.accessibilityLabel).toMatch(
-      /^Two star goal: Make 2 all-orange matches.*Three star goal: Match 2 Piñatas/
+      /^Two star goal: Make 2 all-orange matches.*Three star goal: Make 4 matches in a row without a mistake/
     );
     expect(screen.getByTestId('run-challenge-star2')).toBeTruthy();
     expect(screen.getByTestId('run-challenge-star3')).toBeTruthy();

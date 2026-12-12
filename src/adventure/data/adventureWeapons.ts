@@ -422,8 +422,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
       const max = r(v.max);
       return {
         modifiers: { snowballStep: step, snowballMax: max },
-        description: `Every clean match adds +${num2(step)} base damage to your later matches this wave, up to ${max} times (+${num2(step * max)}). A mistake cuts the bonus in half.`,
-        shortDescription: `+${num2(step)} per clean match this wave (up to ${max}×); mistakes halve it`,
+        description: `Every clean match adds +${num2(step)} base damage to your next matches against this enemy, up to ${max} times (+${num2(step * max)}). A mistake cuts the bonus in half.`,
+        shortDescription: `+${num2(step)} per clean match (up to ${max}×); mistakes halve it`,
       };
     },
   },

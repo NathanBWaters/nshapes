@@ -211,12 +211,12 @@ describe('Guided 4-phase World 1-1 opening tutorial', () => {
     expect(run.matches).toBeLessThanOrEqual(26);
     expect(computeStars(run)).toBe(3);
 
-    // Blast Powder is kept in save & equipped, while UnlockReveal celebrates ONLY Piñata!
+    // Blast Powder is kept in save & equipped, while UnlockReveal celebrates ONLY Snowball!
     const res = applyLevelResult(createNewSave(), lvl11, computeStars(run), run.coins, run);
     expect(res.save.stars['1-1']).toBe(3);
-    expect(res.save.armory).toEqual(['blast-powder', 'pinata']);
-    expect(equippedCharms(res.save)).toEqual(['blast-powder', 'pinata']);
-    expect(res.unlocks.filter(u => u.kind === 'weapon').map(u => u.id)).toEqual(['pinata']);
+    expect(res.save.armory).toEqual(['blast-powder', 'snowball']);
+    expect(equippedCharms(res.save)).toEqual(['blast-powder', 'snowball']);
+    expect(res.unlocks.filter(u => u.kind === 'weapon').map(u => u.id)).toEqual(['snowball']);
   });
 
   it('never softlocks Phase 1 or Phase 2 regardless of match order (guarantees missing color/shape after refill)', () => {

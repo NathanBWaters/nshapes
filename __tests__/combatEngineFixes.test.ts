@@ -12,7 +12,7 @@ import { isInPerfectWindow, perfectWindowBounds, widenActiveParryBounds } from '
 import { setWouldGrow } from '@/adventure/engine/growth';
 import { allSets, isAllUniqueMatch, isRainbowMatch } from '@/adventure/engine/sets';
 import type { FightReplayData } from '@/adventure/history';
-import type { FightLogEntry, ParryState, RunState } from '@/adventure/types';
+import type { FightLogEntry, LevelDef, ParryState, RunState } from '@/adventure/types';
 import { eventsOf, miss, playSet, startFight, testLevel, tick } from './testUtils/adventureFight';
 
 const makeCard = (
@@ -354,7 +354,15 @@ describe('Combat Engine Phase-B Fixes', () => {
     });
 
     it('spawns a replacement Piñata on 1-2 whenever none remains on board and pinatasMatched < 2', () => {
-      let s = createRun(getLevel('1-2'), save12(), { seed: 11 });
+      const pinataGoalsLevel: LevelDef = {
+        ...getLevel('1-2'),
+        starRule: {
+          kind: 'goals',
+          star2: { kind: 'colorSets', color: 'red', n: 2 },
+          star3: { kind: 'pinatas', n: 2 },
+        },
+      };
+      let s = createRun(pinataGoalsLevel, save12(), { seed: 11 });
       // Put a 1-hit (already cracked) Piñata on the board with pinatasMatched = 0 so matching it once yields 1/2 and leaves 0 Piñatas
       const trio = [
         makeCard('p0', 'oval', 'red', 1, 'solid', { bounty: 14, wasSticky: true }),
@@ -504,16 +512,31 @@ describe('Combat Engine Phase-B Fixes', () => {
       expect(isAllUniqueMatch(enemyPicked, enemyRun.attributes)).toBe(true);
     });
 
-    it('chases both star2 (colorSets) and star3 (pinatas) on 1-2 goals levels', () => {
+    it('chases both star2 (colorSets) and star3 (streak) on 1-2 goals, and chases pinatas on pinatas-goal levels', () => {
       const save = {
+        ...createNewSave(),
+        armory: ['blast-powder', 'snowball'],
+        charms: ['blast-powder', 'snowball'],
+      };
+      const s12 = createRun(getLevel('1-2'), save, { seed: 5 });
+      expect(chasingGoals(s12)).toEqual(['colorSets', 'streak']);
+
+      // On a goals level whose star3 is 'pinatas', once star2 (2 all-orange) is complete, bot selects the Piñata set
+      const pinataSave = {
         ...createNewSave(),
         armory: ['blast-powder', 'pinata'],
         charms: ['blast-powder', 'pinata'],
       };
-      const s12 = createRun(getLevel('1-2'), save, { seed: 5 });
-      expect(chasingGoals(s12)).toEqual(['colorSets', 'pinatas']);
-
-      // Once star2 (2 all-orange) is complete, bot focuses on star3 ('pinatas') and selects the Piñata set
+      const pinataGoalsLevel: LevelDef = {
+        ...getLevel('1-2'),
+        starRule: {
+          kind: 'goals',
+          star2: { kind: 'colorSets', color: 'red', n: 2 },
+          star3: { kind: 'pinatas', n: 2 },
+        },
+      };
+      const sPinata = createRun(pinataGoalsLevel, pinataSave, { seed: 5 });
+      expect(chasingGoals(sPinata)).toEqual(['colorSets', 'pinatas']);
       const plainSet = [
         makeCard('pl0', 'oval', 'green', 1, 'solid'),
         makeCard('pl1', 'oval', 'green', 1, 'solid'),
@@ -525,10 +548,10 @@ describe('Combat Engine Phase-B Fixes', () => {
         makeCard('pi2', 'diamond', 'purple', 1, 'solid'),
       ];
       const chasingPinata: RunState = {
-        ...s12,
+        ...sPinata,
         colorSets: { red: 2, green: 0, purple: 0 },
         pinatasMatched: 0,
-        board: [...plainSet, ...pinataSet, ...s12.board.slice(6)],
+        board: [...plainSet, ...pinataSet, ...sPinata.board.slice(6)],
       };
       expect(chasingGoals(chasingPinata)).toEqual(['pinatas']);
       const picked = pickBotSet(chasingPinata, [plainSet, pinataSet], BOTS.expert, 1)!;

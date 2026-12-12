@@ -498,7 +498,7 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
 });
 
 describe('Phase-B Onboarding: progress.ts fixes (#83)', () => {
-  it('reconcileUnlocks auto-equips pinata on legacy 1-1 saves (both missing and pre-reconciled unequipped)', () => {
+  it('reconcileUnlocks auto-equips snowball on legacy 1-1 saves (both missing and pre-reconciled unequipped)', () => {
     const legacyMissing: AdventureSave = {
       ...createNewSave(),
       stars: { '1-1': 1 },
@@ -506,17 +506,17 @@ describe('Phase-B Onboarding: progress.ts fixes (#83)', () => {
       charms: ['blast-powder'],
     };
     const rec1 = reconcileUnlocks(legacyMissing);
-    expect(rec1.armory).toContain('pinata');
-    expect(rec1.charms).toContain('pinata');
+    expect(rec1.armory).toContain('snowball');
+    expect(rec1.charms).toContain('snowball');
 
     const legacyAlreadyInArmory: AdventureSave = {
       ...createNewSave(),
       stars: { '1-1': 1 },
-      armory: ['blast-powder', 'pinata'],
+      armory: ['blast-powder', 'snowball'],
       charms: ['blast-powder'],
     };
     const rec2 = reconcileUnlocks(legacyAlreadyInArmory);
-    expect(rec2.charms).toContain('pinata');
+    expect(rec2.charms).toContain('snowball');
   });
 
   it('recordRunBountyStats counts fightMetrics.rainbows and 1-star KOs, and COACH_KEYS registers parryFirstStagger', () => {

@@ -158,17 +158,19 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     expect(third.set?.hit).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + lv3Prism) * lv3Mult * 16));
   });
 
-  it('places Prismatic Ray on 1-2 ★★, Rainbow Charm on 1-5 ★★ (when Numbers unlock), and keeps Flint Spark in World 2 (2-1 ★★)', () => {
+  it('places Magnet on 1-2 ★★, Field Stone on 1-5 ★★, Rainbow Charm on 1-6 ★★ (Rainbow Hunt), and keeps Flint Spark in World 2 after Card Power (2-6 ★1)', () => {
     const l12 = getLevel('1-2');
     const l15 = getLevel('1-5');
-    const l21 = getLevel('2-1');
-    expect(l12.rewards.star2.weapons).toEqual(['prismatic-ray']);
+    const l16 = getLevel('1-6');
+    const l26 = getLevel('2-6');
+    expect(l12.rewards.star2.weapons).toEqual(['magnet']);
     expect(l12.rewards.star2.weapons).not.toContain('flint-spark');
-    expect(l15.rewards.star2.weapons).toEqual(['rainbow-charm']);
-    expect(l21.rewards.star2.weapons).toContain('flint-spark');
+    expect(l15.rewards.star2.weapons).toEqual(['field-stone']);
+    expect(l16.rewards.star2.weapons).toEqual(['rainbow-charm']);
+    expect(l26.rewards.star1.weapons).toContain('flint-spark');
 
-    // Earning ★★ on 1-5 unlocks Rainbow Charm into the player's armory right when Numbers arrive
-    const applied = applyLevelResult(createNewSave(), l15, 2, 0);
+    // Earning ★★ on 1-6 unlocks Rainbow Charm into the player's armory right on Rainbow Hunt
+    const applied = applyLevelResult(createNewSave(), l16, 2, 0);
     expect(applied.save.armory).toContain('rainbow-charm');
     expect(applied.save.charms).toContain('rainbow-charm');
     expect(applied.save.armory).not.toContain('flint-spark');

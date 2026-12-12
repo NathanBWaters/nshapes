@@ -957,7 +957,7 @@ export const applyLevelResult = (
     next = { ...next, stars: { ...next.stars, [level.id]: s } };
     const result = grant(next, reward, s, true, earnedBefore);
     next = result.save;
-    // Blast Powder was already handed out & tested live in 1-1 Phase 4, so UnlockReveal spotlights Piñata cleanly!
+    // Blast Powder was already handed out & tested live in 1-1 Phase 4, so UnlockReveal spotlights Snowball cleanly!
     const filteredUnlocks = blastAlreadyTaughtLive
       ? result.unlocks.filter(u => !(u.kind === 'weapon' && u.id === 'blast-powder' && u.level === undefined))
       : result.unlocks;
@@ -1290,7 +1290,7 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
 
   // Auto-equip level-star reconciled weapons into free slots while Camp/Map is
   // still locked (or when newly reconciled and all owned weapons fit on the belt)
-  // so legacy pre-v0.1.282 saves never reach 1-2 with an unequipped Piñata and
+  // so legacy pre-v0.1.282 saves never reach 1-2 with an unequipped starter weapon and
   // no Loadout UI, without altering manually curated mid/late loadouts.
   const fitsAllWeapons = validArmory.length <= charmSlotsOf(next);
   if (fitsAllWeapons && starRewardWeapons.size > 0) {

@@ -1124,7 +1124,7 @@ const AdventureMode: React.FC<Props> = ({
           // Right after beating 1-3, bring the player onto the newly unlocked Adventure Map for the Map -> Camp -> Workshop walkthrough
           setScreen({ kind: 'map', highlight: nxt.id });
         } else if (lvl.id === '1-1' && nxt.id === '1-2') {
-          // Seamless 1-1 -> 1-2 launch: skip preview menu churn since 1-2 teaches Hearts & Piñata live on the board!
+          // Seamless 1-1 -> 1-2 launch: skip preview menu churn since 1-2 teaches Hearts & Snowball live on the board!
           setSave(s => markMechanicSeen(s, LESSON_KEYS.mechanic(nxt.introduces)));
           startRun(nxt);
         } else {
@@ -1422,7 +1422,7 @@ const AdventureMode: React.FC<Props> = ({
             setScreen({ kind: 'map', highlight: next?.id ?? level.id });
           } else if (next) {
             if (level.id === '1-1' && next.id === '1-2') {
-              // Seamless 1-1 -> 1-2 launch: jump straight onto the live 1-2 board with Blast Powder + Piñata!
+              // Seamless 1-1 -> 1-2 launch: jump straight onto the live 1-2 board with Blast Powder + Snowball!
               setSave(s => markMechanicSeen(s, LESSON_KEYS.mechanic(next.introduces)));
               startRun(next);
             } else {
