@@ -122,6 +122,22 @@ function resolveReferenceImages() {
 
 function selectStyleRefsForAlien(alien, allRefs) {
   if (allRefs.length === 0) return [];
+  if (Array.isArray(alien.styleRefs) && alien.styleRefs.length > 0) {
+    const resolved = [];
+    for (const refName of alien.styleRefs) {
+      const exact = allRefs.find((p) => path.basename(p) === refName);
+      if (exact) {
+        resolved.push(exact);
+        continue;
+      }
+      const numMatch = String(refName).match(/ref-0?([1-6])\b/i);
+      if (numMatch) {
+        const idx = Number(numMatch[1]) - 1;
+        if (allRefs[idx]) resolved.push(allRefs[idx]);
+      }
+    }
+    if (resolved.length > 0) return resolved;
+  }
   if (allRefs.length < 6) return allRefs.slice(0, 3);
   const tier = Number(alien.brainTier ?? alien.world ?? 1);
   if (tier <= 1) return [allRefs[0], allRefs[4], allRefs[1]];
