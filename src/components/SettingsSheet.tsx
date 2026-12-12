@@ -615,6 +615,9 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     if (typeof setMusicEnabled === 'function') {
       setMusicEnabled(next);
     }
+    if (next && typeof unlockAudio === 'function') {
+      unlockAudio();
+    }
     onMusicChange?.(next);
   };
 
@@ -2027,6 +2030,9 @@ export const PauseAudioPills: React.FC<PauseAudioPillsProps> = ({
     MusicStorage.set(next);
     if (typeof setMusicEnabled === 'function') {
       setMusicEnabled(next);
+    }
+    if (next && typeof unlockAudio === 'function') {
+      unlockAudio();
     }
     onMusicChange?.(next);
   }, [musicOn, onMusicChange]);

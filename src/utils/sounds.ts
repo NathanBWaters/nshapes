@@ -112,9 +112,9 @@ export const initAudio = async (): Promise<void> => {
   if (Platform.OS === 'web') {
     const ua =
       typeof navigator !== 'undefined'
-        ? (navigator as unknown as { userActivation?: { hasBeenActive?: boolean } }).userActivation
+        ? (navigator as unknown as { userActivation?: { hasBeenActive?: boolean; isActive?: boolean } }).userActivation
         : undefined;
-    if (ua && ua.hasBeenActive === false) {
+    if (!ua || ua.isActive !== true) {
       // Probe once without calling resume(): immediately starts music if the browser allows autoplay
       // (Chrome MEI, installed PWA, Safari Allow Auto-Play), and otherwise waits cleanly for first gesture.
       if (typeof probeAutoplay === 'function') {

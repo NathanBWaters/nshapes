@@ -80,13 +80,26 @@ export const setMusicEnabled = (on: boolean) => {
   if (!on) {
     band.halt();
     suspendIfSilent();
-  } else if (prev && band.isPlaying) {
-    notifyAudioUnlockListeners();
-    return;
-  } else if (band.current) {
-    band.play(band.current);
   } else {
-    ambience.sync();
+    const ctx = chip.liveContext;
+    if (!ctx || ctx.state !== 'running') {
+      attachGestureListeners();
+      const ua =
+        typeof navigator !== 'undefined'
+          ? (navigator as unknown as { userActivation?: { isActive?: boolean } }).userActivation
+          : undefined;
+      if (Platform.OS !== 'web' || ua?.isActive === true) {
+        unlockAudio();
+      }
+    }
+    if (prev && band.isPlaying) {
+      notifyAudioUnlockListeners();
+      return;
+    } else if (band.current) {
+      band.play(band.current);
+    } else {
+      ambience.sync();
+    }
   }
   notifyAudioUnlockListeners();
 };
@@ -112,26 +125,27 @@ let unlockedLiveCtx: AudioContext | null = null;
 let syncingPlayback = false;
 const audioUnlockListeners = new Set<() => void>();
 let gestureListenersAttached = false;
-let lastDownUnlockMs = -Infinity;
-let lastActivationUnlockMs = -Infinity;
-const DOWN_GESTURE_EVENTS = ['pointerdown', 'touchstart', 'mousedown'] as const;
-const ACTIVATION_GESTURE_EVENTS = ['touchend', 'pointerup', 'click', 'keydown'] as const;
-const GESTURE_DEDUPE_WINDOW_MS = 48;
-
-const nowMs = (): number =>
-  typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now();
+// Include press-down events (immediate desktop Chrome/Firefox mouse unlock) AND every browser's
+// activation release event (`touchend` for iOS WebKit/Android, `mouseup` for macOS Safari, `click` & `keydown`).
+// Never dedupe across different event types while AudioContext is suspended: `pointerup` fires ~1 ms
+// before `touchend`/`mouseup`/`click` and does NOT unlock iOS/macOS WebKit!
+const GESTURE_UNLOCK_EVENTS = [
+  'pointerdown',
+  'touchstart',
+  'mousedown',
+  'pointerup',
+  'touchend',
+  'mouseup',
+  'click',
+  'keydown',
+] as const;
 
 const detachGestureListeners = () => {
   if (!gestureListenersAttached) return;
   gestureListenersAttached = false;
   if (typeof document === 'undefined' || typeof document.removeEventListener !== 'function') return;
-  for (const e of DOWN_GESTURE_EVENTS) {
-    document.removeEventListener(e, downGestureUnlockHandler, { capture: true });
-  }
-  for (const e of ACTIVATION_GESTURE_EVENTS) {
-    document.removeEventListener(e, activationGestureUnlockHandler, { capture: true });
+  for (const e of GESTURE_UNLOCK_EVENTS) {
+    document.removeEventListener(e, gestureUnlockHandler, { capture: true });
   }
 };
 
@@ -141,15 +155,12 @@ const attachGestureListeners = () => {
   if (typeof document.addEventListener !== 'function') return;
   if (!chip.available) return;
   gestureListenersAttached = true;
-  for (const e of DOWN_GESTURE_EVENTS) {
-    document.addEventListener(e, downGestureUnlockHandler, { capture: true, passive: true });
-  }
-  for (const e of ACTIVATION_GESTURE_EVENTS) {
-    document.addEventListener(e, activationGestureUnlockHandler, { capture: true, passive: true });
+  for (const e of GESTURE_UNLOCK_EVENTS) {
+    document.addEventListener(e, gestureUnlockHandler, { capture: true, passive: true });
   }
 };
 
-const handleDedupedGestureUnlock = (isActivation: boolean) => {
+function gestureUnlockHandler() {
   if (!getIsAppActive()) return;
   if (!audioFlags.music && !audioFlags.sfx) return;
   const ctx = chip.liveContext;
@@ -160,26 +171,7 @@ const handleDedupedGestureUnlock = (isActivation: boolean) => {
     }
     return;
   }
-  // Mobile browsers fire `pointerdown`+`touchstart`+`mousedown` and `touchend`+`pointerup`+`click`
-  // back-to-back for a single tap. Dedupe each phase independently so iOS WebKit activation events
-  // (`touchend`/`click`) are never suppressed by an earlier `touchstart`, while avoiding 3× work!
-  const t = nowMs();
-  if (isActivation) {
-    if (ctx && t - lastActivationUnlockMs < GESTURE_DEDUPE_WINDOW_MS) return;
-    lastActivationUnlockMs = t;
-  } else {
-    if (ctx && t - lastDownUnlockMs < GESTURE_DEDUPE_WINDOW_MS) return;
-    lastDownUnlockMs = t;
-  }
   unlockAudio();
-};
-
-function downGestureUnlockHandler() {
-  handleDedupedGestureUnlock(false);
-}
-
-function activationGestureUnlockHandler() {
-  handleDedupedGestureUnlock(true);
 }
 
 const notifyAudioUnlockListeners = () => {

@@ -651,4 +651,296 @@ describe('Phase-B Audio & Music Regressions (#84 #21–#26)', () => {
       c.lastAwaitingGesture = prev.lastAwaitingGesture;
     }
   });
+
+  it('[#29] iOS & macOS Safari gesture unlock: pointerup never suppresses touchend, mouseup, or click and detaches listeners once running', async () => {
+    const runSequence = async (
+      validUnlockEvent: 'touchend' | 'mouseup' | 'click',
+      sequence: readonly string[]
+    ) => {
+      const g = globalThis as unknown as {
+        window?: Record<string, unknown>;
+        document?: Record<string, unknown>;
+        navigator?: Record<string, unknown>;
+      };
+      const origWin = g.window;
+      const origDoc = g.document;
+      const origNav = g.navigator;
+
+      const docListeners = new Map<string, Set<() => void>>();
+      const fakeDoc = {
+        visibilityState: 'visible',
+        addEventListener: jest.fn((ev: string, fn: () => void) => {
+          if (!docListeners.has(ev)) docListeners.set(ev, new Set());
+          docListeners.get(ev)!.add(fn);
+        }),
+        removeEventListener: jest.fn((ev: string, fn: () => void) => {
+          docListeners.get(ev)?.delete(fn);
+        }),
+      };
+
+      let activeEvent: string | null = null;
+      const spy = makeSpyLiveContext({ autoResolveResume: false });
+      spy.ctx.state = 'suspended';
+      const stateListeners: (() => void)[] = [];
+      (spy.ctx as unknown as { addEventListener: (ev: string, fn: () => void) => void }).addEventListener = (
+        ev: string,
+        fn: () => void
+      ) => {
+        if (ev === 'statechange') stateListeners.push(fn);
+      };
+      const resumeEvents: (string | null)[] = [];
+      spy.ctx.resume = jest.fn(() => {
+        resumeEvents.push(activeEvent);
+        if (activeEvent === validUnlockEvent) {
+          spy.ctx.state = 'running';
+          stateListeners.forEach((fn) => fn());
+          return Promise.resolve();
+        }
+        return new Promise<void>(() => {
+          // Stays suspended when browser rejects non-activation event (e.g. pointerdown/pointerup on WebKit)
+        });
+      });
+
+      class StrictWebKitAudioContext {
+        constructor() {
+          return spy.ctx as unknown as StrictWebKitAudioContext;
+        }
+      }
+
+      g.document = fakeDoc;
+      g.window = {
+        AudioContext: StrictWebKitAudioContext,
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      };
+      Object.defineProperty(globalThis, 'navigator', {
+        value: { userActivation: { hasBeenActive: false, isActive: false } },
+        configurable: true,
+      });
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          jest.isolateModules(() => {
+            const rn = require('react-native');
+            const origOS = rn.Platform.OS;
+            Object.defineProperty(rn.Platform, 'OS', { value: 'web', configurable: true });
+            const restoreOS = () => {
+              Object.defineProperty(rn.Platform, 'OS', { value: origOS, configurable: true });
+            };
+            try {
+              const audio = require('@/audio') as typeof import('@/audio');
+              const { chip: isoChip } = require('@/audio/chip') as typeof import('@/audio/chip');
+              audio.probeAutoplay();
+              audio.band.playScreenMusic('title');
+              expect(audio.band.isPlaying).toBe(false);
+              expect(audio.isAudioAwaitingGesture()).toBe(true);
+
+              for (const ev of sequence) {
+                activeEvent = ev;
+                const set = docListeners.get(ev);
+                if (set) {
+                  for (const fn of [...set]) fn();
+                }
+                activeEvent = null;
+              }
+
+              Promise.resolve()
+                .then(() => Promise.resolve())
+                .then(() => {
+                  expect(resumeEvents).toContain(validUnlockEvent);
+                  expect(spy.ctx.state).toBe('running');
+                  expect(audio.band.isPlaying).toBe(true);
+                  expect(audio.isAudioAwaitingGesture()).toBe(false);
+                  // Once running, all gesture listeners are detached for zero per-tap overhead
+                  for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'pointerup', 'touchend', 'mouseup', 'click', 'keydown']) {
+                    expect(docListeners.get(ev)?.size ?? 0).toBe(0);
+                  }
+                  audio.band.stop();
+                  isoChip.suspend();
+                  restoreOS();
+                  resolve();
+                })
+                .catch((err) => {
+                  audio.band.stop();
+                  isoChip.suspend();
+                  restoreOS();
+                  reject(err);
+                });
+            } catch (err) {
+              restoreOS();
+              reject(err);
+            }
+          });
+        });
+      } finally {
+        g.window = origWin;
+        g.document = origDoc;
+        Object.defineProperty(globalThis, 'navigator', { value: origNav, configurable: true });
+      }
+    };
+
+    // Authentic iOS Safari touch tap sequence: pointerup fires BEFORE touchend & click
+    await runSequence('touchend', ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'mousedown', 'mouseup', 'click']);
+    // Authentic macOS Safari mouse click sequence: pointerup fires BEFORE mouseup & click
+    await runSequence('mouseup', ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+    // Fallback where only click unlocks Web Audio
+    await runSequence('click', ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']);
+  });
+
+  it('[#30] Unmuting Music after all-muted suspend restarts pending music even when gestureUnlocked is already true', async () => {
+    const origOS = Platform.OS;
+    const g = globalThis as unknown as {
+      AudioContext?: unknown;
+      window?: { AudioContext?: unknown };
+      navigator?: { userActivation?: { hasBeenActive?: boolean; isActive?: boolean } };
+    };
+    const origCtor = g.AudioContext;
+    const origWinCtor = g.window?.AudioContext;
+    const origNav = g.navigator;
+
+    const spy = makeSpyLiveContext({ autoResolveResume: false });
+    const stateListeners: (() => void)[] = [];
+    (spy.ctx as unknown as { addEventListener: (ev: string, fn: () => void) => void }).addEventListener = (
+      ev: string,
+      fn: () => void
+    ) => {
+      if (ev === 'statechange') stateListeners.push(fn);
+    };
+    spy.ctx.state = 'running';
+
+    class ResumableWebAudioContext {
+      constructor() {
+        return spy.ctx as unknown as ResumableWebAudioContext;
+      }
+    }
+
+    const c = chip as unknown as {
+      live: AudioContext | null;
+      ctx: BaseAudioContext | null;
+      gestureUnlocked: boolean;
+      autoplayBlocked: boolean;
+      lastAwaitingGesture: boolean;
+      lastLiveState: string | null;
+    };
+    const prev = { ...c };
+    c.live = null;
+    c.ctx = null;
+    c.gestureUnlocked = false;
+    c.autoplayBlocked = false;
+    c.lastAwaitingGesture = false;
+    c.lastLiveState = null;
+
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    g.AudioContext = ResumableWebAudioContext;
+    if (g.window) g.window.AudioContext = ResumableWebAudioContext;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { userActivation: { hasBeenActive: true, isActive: false } },
+      configurable: true,
+    });
+
+    try {
+      // 1. Music starts running normally (gestureUnlocked becomes true)
+      band.playScreenMusic('title');
+      expect(band.isPlaying).toBe(true);
+      expect(c.gestureUnlocked).toBe(true);
+
+      // 2. Player mutes both Music and SFX -> chip.suspend() suspends AudioContext
+      setMusicEnabled(false);
+      setSfxEnabled(false);
+      await Promise.resolve();
+      expect(spy.ctx.state).toBe('suspended');
+      expect(band.isPlaying).toBe(false);
+      expect(band.current).toBe('title');
+
+      // 3. Player turns Music back ON -> ctx resumes asynchronously; music MUST restart even though gestureUnlocked was already true!
+      setMusicEnabled(true);
+      expect(spy.resumeMock).toHaveBeenCalled();
+      spy.resolveResume();
+      stateListeners.forEach((fn) => fn());
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(spy.ctx.state).toBe('running');
+      expect(band.isPlaying).toBe(true);
+      expect(band.current).toBe('title');
+    } finally {
+      band.stop();
+      setMusicEnabled(true);
+      setSfxEnabled(true);
+      Object.defineProperty(Platform, 'OS', { value: origOS, configurable: true });
+      g.AudioContext = origCtor;
+      if (g.window) g.window.AudioContext = origWinCtor;
+      Object.defineProperty(globalThis, 'navigator', { value: origNav, configurable: true });
+      c.live = prev.live;
+      c.ctx = prev.ctx;
+      c.gestureUnlocked = prev.gestureUnlocked;
+      c.autoplayBlocked = prev.autoplayBlocked;
+      c.lastAwaitingGesture = prev.lastAwaitingGesture;
+      c.lastLiveState = prev.lastLiveState;
+    }
+  });
+
+  it('[#31] initAudio() on Web probes autoplay without calling pre-gesture resume() even when navigator.userActivation is absent', async () => {
+    const origOS = Platform.OS;
+    const g = globalThis as unknown as {
+      AudioContext?: unknown;
+      window?: { AudioContext?: unknown };
+      navigator?: Record<string, unknown>;
+    };
+    const origCtor = g.AudioContext;
+    const origWinCtor = g.window?.AudioContext;
+    const origNav = g.navigator;
+
+    const spy = makeSpyLiveContext({ autoResolveResume: false });
+    spy.ctx.state = 'suspended';
+
+    class SuspendedSafariContext {
+      constructor() {
+        return spy.ctx as unknown as SuspendedSafariContext;
+      }
+    }
+
+    const c = chip as unknown as {
+      live: AudioContext | null;
+      ctx: BaseAudioContext | null;
+      gestureUnlocked: boolean;
+      autoplayBlocked: boolean;
+      lastAwaitingGesture: boolean;
+      lastLiveState: string | null;
+    };
+    const prev = { ...c };
+    c.live = null;
+    c.ctx = null;
+    c.gestureUnlocked = false;
+    c.autoplayBlocked = false;
+    c.lastAwaitingGesture = false;
+    c.lastLiveState = null;
+
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    g.AudioContext = SuspendedSafariContext;
+    if (g.window) g.window.AudioContext = SuspendedSafariContext;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: {}, // No navigator.userActivation (older Safari / WebKit)
+      configurable: true,
+    });
+
+    try {
+      const { initAudio } = jest.requireActual('@/utils/sounds') as typeof import('@/utils/sounds');
+      await initAudio();
+      expect(spy.resumeMock).not.toHaveBeenCalled();
+      expect(isAudioAwaitingGesture()).toBe(true);
+    } finally {
+      chip.suspend();
+      Object.defineProperty(Platform, 'OS', { value: origOS, configurable: true });
+      g.AudioContext = origCtor;
+      if (g.window) g.window.AudioContext = origWinCtor;
+      Object.defineProperty(globalThis, 'navigator', { value: origNav, configurable: true });
+      c.live = prev.live;
+      c.ctx = prev.ctx;
+      c.gestureUnlocked = prev.gestureUnlocked;
+      c.autoplayBlocked = prev.autoplayBlocked;
+      c.lastAwaitingGesture = prev.lastAwaitingGesture;
+      c.lastLiveState = prev.lastLiveState;
+    }
+  });
 });

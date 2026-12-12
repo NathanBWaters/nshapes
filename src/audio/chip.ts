@@ -273,6 +273,7 @@ export class Chip {
   private warmTimer: ReturnType<typeof setTimeout> | null = null;
   private warmIdleHandle: number | null = null;
   private warmGen = 0;
+  private lastEchoSeconds = 0.28;
   private currentMusicLevel = 1;
   private lastSoftClipDrive: number = MASTER_BUS.softClipDrive;
   private masterFallbackMode: 'compressor' | 'shaper' | 'plain' = 'compressor';
@@ -288,6 +289,7 @@ export class Chip {
   private gestureUnlocked = false;
   private autoplayBlocked = false;
   private lastAwaitingGesture = false;
+  private lastLiveState: string | null = null;
   private autoplayListeners = new Set<() => void>();
   private stateChangeWatched = new WeakSet<AudioContext>();
   private sidechainPrimed = false;
@@ -446,7 +448,7 @@ export class Chip {
   get isAwaitingUserGesture(): boolean {
     if (Platform.OS !== 'web') return false;
     if (this.live && this.live.state === 'running') return false;
-    return this.autoplayBlocked || (this.live?.state === 'suspended' && !this.gestureUnlocked);
+    return this.autoplayBlocked || (Boolean(this.live) && this.live?.state !== 'running' && !this.gestureUnlocked);
   }
 
   /** Subscribe to autoplay/running state transitions on the live AudioContext. */
@@ -471,13 +473,25 @@ export class Chip {
   }
 
   /** Mark the live hardware context as running (clears awaiting-gesture flag & notifies listeners). */
-  markLiveRunning(ctx?: AudioContext | null): void {
+  markLiveRunning(ctx?: AudioContext | null, forceNotify = false): void {
     if (ctx && this.live && ctx !== this.live) return;
     const live = ctx ?? this.live;
     if (!live || live.state !== 'running') return;
-    const changed = !this.gestureUnlocked || this.autoplayBlocked || this.lastAwaitingGesture;
+    const wasRunning = this.lastLiveState === 'running';
+    this.lastLiveState = 'running';
+    const changed =
+      forceNotify || !wasRunning || !this.gestureUnlocked || this.autoplayBlocked || this.lastAwaitingGesture;
     this.gestureUnlocked = true;
     this.autoplayBlocked = false;
+    if (
+      this.ctx === live &&
+      this.warmStage < 3 &&
+      this.warmTimer === null &&
+      this.warmIdleHandle === null &&
+      getIsAppActive()
+    ) {
+      this.scheduleWarmStep(live, this.warmGen);
+    }
     this.notifyAutoplayState(changed);
   }
 
@@ -488,8 +502,10 @@ export class Chip {
     try {
       ctx.addEventListener('statechange', () => {
         if (this.live !== ctx) return;
+        const prevState = this.lastLiveState;
+        this.lastLiveState = ctx.state as string;
         if (ctx.state === 'running') {
-          this.markLiveRunning(ctx);
+          this.markLiveRunning(ctx, prevState !== 'running');
         } else if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') {
           this.notifyAutoplayState(true);
         }
@@ -530,6 +546,7 @@ export class Chip {
         // Recover cleanly from a closed AudioContext instead of scheduling onto a dead context forever
         this.live = null;
         this.ctx = null;
+        this.lastLiveState = null;
         this.pulseWaves = new Map();
         this.waveVoice = null;
         this.noiseLong = null;
@@ -537,12 +554,20 @@ export class Chip {
       } else {
         // iOS reports 'interrupted' after calls/app switches, not just 'suspended'
         if (this.live && this.live.state !== 'running') {
+          this.lastLiveState = this.live.state as string;
           if (Platform.OS !== 'web') configureNativeSession(true);
           if (resumeIfSuspended && (fromUserGesture || Platform.OS !== 'web' || this.gestureUnlocked)) {
-            void Promise.resolve(this.live.resume()).catch(() => undefined);
+            const resuming = this.live;
+            void Promise.resolve(resuming.resume())
+              .then(() => {
+                if (this.live === resuming && resuming.state === 'running') {
+                  this.markLiveRunning(resuming, true);
+                }
+              })
+              .catch(() => undefined);
           }
-          // On Web, do not queue live voices onto a suspended context (they burst simultaneously on first click)
-          if (Platform.OS === 'web' && !fromUserGesture && this.live.state === 'suspended') {
+          // On Web, do not queue live voices onto a suspended/interrupted context (they burst simultaneously on first click)
+          if (Platform.OS === 'web' && !fromUserGesture && (this.live.state as string) !== 'running') {
             if (!this.gestureUnlocked) {
               this.autoplayBlocked = true;
               this.notifyAutoplayState();
@@ -581,6 +606,7 @@ export class Chip {
         ctx = new Ctor();
       }
       this.live = ctx;
+      this.lastLiveState = ctx.state as string;
       // Fast <2 ms first-tap setup: wire dry master/music/SFX chain synchronously,
       // and defer heavy ConvolverNode impulse synthesis (196,800 samples) + wave tables to idle chunks!
       this.wire(ctx, true);
@@ -589,7 +615,7 @@ export class Chip {
         this.markLiveRunning(ctx);
         return true;
       }
-      if (Platform.OS === 'web' && !fromUserGesture && ctx.state === 'suspended') {
+      if (Platform.OS === 'web' && !fromUserGesture && (ctx.state as string) !== 'running') {
         this.autoplayBlocked = true;
         this.notifyAutoplayState();
         return false;
@@ -626,6 +652,7 @@ export class Chip {
     this.flushDyingVoices(Infinity);
     const state = this.live?.state as string | undefined;
     if (this.live && state !== 'suspended' && state !== 'closed' && typeof this.live.suspend === 'function') {
+      this.lastLiveState = 'suspended';
       void Promise.resolve(this.live.suspend()).catch(() => undefined);
     }
     if (Platform.OS !== 'web' && this.live) {
@@ -1094,7 +1121,7 @@ export class Chip {
   private attachEcho(ctx: Ctx, cfg: AudioConfig) {
     if (this.echoes.length > 0 || !this.musicEchoIn || !this.musicBus) return;
     const musicEcho = ctx.createDelay(1.5);
-    musicEcho.delayTime.value = 0.28;
+    musicEcho.delayTime.value = Math.max(0.05, Math.min(1.4, this.lastEchoSeconds));
     const feedback = ctx.createGain();
     feedback.gain.value = cfg.space.musicEchoFeedback;
     this.musicEchoFeedback = feedback;
@@ -1775,8 +1802,10 @@ export class Chip {
 
   /** Echo repeats on the beat (music bus only): call when the tempo changes. */
   setEchoTime(seconds: number) {
+    const clamped = Math.max(0.05, Math.min(1.4, seconds));
+    this.lastEchoSeconds = clamped;
     if (!this.ctx) return;
-    for (const echo of this.echoes) echo.delayTime.setTargetAtTime(Math.max(0.05, Math.min(1.4, seconds)), this.now, 0.05);
+    for (const echo of this.echoes) echo.delayTime.setTargetAtTime(clamped, this.now, 0.05);
   }
 
   get now(): number {

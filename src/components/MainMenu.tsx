@@ -506,7 +506,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
     return () => {
       unsub?.();
       if (typeof band?.releaseScreenMusic === 'function') {
-        band.releaseScreenMusic('title');
+        band.releaseScreenMusic('title', 350);
       } else if (typeof band?.stop === 'function' && band.current === 'title') {
         band.stop();
       }

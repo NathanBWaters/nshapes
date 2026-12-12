@@ -14,7 +14,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PAPER } from '@/utils/colors';
 import type { CharacterName } from '@/types';
-import { band, music, setMusicEnabled, setSfxOverride, sfx } from '@/audio';
+import { band, music, setMusicEnabled, setSfxOverride, sfx, unlockAudio } from '@/audio';
 import { setAudioEnabled } from '@/utils/sounds';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -471,6 +471,8 @@ const SpireMode: React.FC<Props> = ({
     setAudioEnabled(nextSfx);
     if (typeof MusicStorage?.set === 'function') MusicStorage.set(nextMusic);
     if (typeof SoundStorage?.set === 'function') SoundStorage.set(nextSfx);
+    if (nextMusic && typeof setMusicEnabled === 'function') setMusicEnabled(true);
+    if ((nextMusic || nextSfx) && typeof unlockAudio === 'function') unlockAudio();
     const adv = loadAdventureSave();
     if (adv.musicOn !== nextMusic) {
       writeAdventureSave({ ...adv, musicOn: nextMusic });
