@@ -279,9 +279,10 @@ describe('Main Menu ↔ Game Mode Resume Integration', () => {
     fireEvent.press(app.getByTestId('menu-adventure'));
     expect(app.getByTestId('map-play-next')).toBeTruthy();
 
-    // Open next level Preview → Start Fight → Pause → Retreat to map
+    // Open next level Preview → Enemy tab shows Parry → Start Fight → Pause → Retreat to map
     fireEvent.press(app.getByTestId('map-play-next'));
     expect(app.getByTestId('preview-play')).toBeTruthy();
+    fireEvent.press(app.getByTestId('preview-tab-enemy'));
     expect(app.getByTestId('preview-parry')).toBeTruthy();
 
     fireEvent.press(app.getByTestId('preview-play'));

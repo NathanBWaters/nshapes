@@ -139,10 +139,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'All Unique Match: 3 different shapes AND 3 different colors!',
     body: [
       'When every active trait on your 3 cards is all different (triangle, circle, bolt in orange, blue, pink), you score an All Unique Match!',
-      'Make 2 All Unique Matches in this fight to earn the third star.',
+      'Make 2 All Unique Matches in this fight to complete an Optional Challenge!',
     ],
     fightTips: [
-      { title: 'All Unique Matches', text: 'Pick 3 cards with 3 different shapes AND 3 different colors — make 2 All Unique Matches for the third star!', anchor: 'bottom' },
+      { title: 'All Unique Matches', text: 'Pick 3 cards with 3 different shapes AND 3 different colors — make 2 All Unique Matches for an extra Star!', anchor: 'bottom' },
     ],
     icon: 'delapouite/sparkles',
     demo: {
@@ -166,10 +166,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Cards now have 3 traits: Color, Shape, and Number (1, 2, or 3 shapes per card). The board also grows to 12 cards so there are plenty of matches!',
       'For all three traits, your 3 cards must be all the same or all different. Three cards with 1, 2, and 3 shapes make an Ascending Match!',
-      'Make 2 Ascending Matches (1-2-3) for the third star.',
+      'Make 2 Ascending Matches (1-2-3) to earn an extra Star!',
     ],
     fightTips: [
-      { title: 'Check all 3 traits', text: 'Color, Shape, and Number must each be all the same or all different. Make 2 Ascending Matches (1-2-3) for the third star.', anchor: 'bottom' },
+      { title: 'Check all 3 traits', text: 'Color, Shape, and Number must each be all the same or all different. Make 2 Ascending Matches (1-2-3) for an extra Star!', anchor: 'bottom' },
     ],
     icon: 'lorc/cycle',
     demo: {
@@ -213,12 +213,12 @@ export const MECHANICS: Record<string, MechanicDef> = {
     camp: { tab: 'armory', label: 'Tune your weapons at Camp' },
     body: [
       'Stack your fighter ability with your Weapon Belt to land big hits.',
-      'Land one hit of 12 or more for the third star.',
+      'Land one hit of 12 or more to earn an extra Star!',
     ],
     lessons: [
       {
         title: 'Build a big hit',
-        body: ['Toot-Quill has thick skin. The third star wants a single match that deals 12 or more.', 'Pair Tabby’s Scrappy claws or Sly Fox’s Combo with Rainbow Charm or Snowball, then come back swinging.'],
+        body: ['Toot-Quill has thick skin. Land a single match that deals 12 or more for an extra Challenge Star!', 'Pair Tabby’s Scrappy claws or Sly Fox’s Combo with Rainbow Charm or Snowball, then come back swinging.'],
         demo: { type: 'icons', items: [{ icon: 'lorc/cat', label: 'Scrappy' }, { icon: 'caro-asercion/fox', label: 'Combo' }, { icon: 'lorc/fist', label: '12+ in one match' }] },
       },
     ],
@@ -237,11 +237,11 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'Power (+5) and Holo cards hit huge. Grab them!',
     body: [
       'Match a Power Card (+5 base damage) or a shimmering Holo Card (+4 base damage & ×1.2 multiplier) to supercharge your match!',
-      'Match 4 Power, Holo, or Gold cards for the third star.',
+      'Match 4 Power, Holo, or Gold cards for an extra Challenge Star!',
     ],
     fightTips: [
       { title: 'Power & Holo Cards', text: 'Look for Power Cards (+5) and shimmering Holo Cards (+4 & ×1.2) in the corner of cards — they make any match hit way harder.', anchor: 'bottom' },
-      { title: 'Bonus hunter', text: 'Match 4 Power, Holo, or Gold cards for the third star.', anchor: 'top' },
+      { title: 'Bonus hunter', text: 'Match 4 Power, Holo, or Gold cards for an extra Challenge Star!', anchor: 'top' },
     ],
     icon: 'lorc/fist',
     demo: {
@@ -280,7 +280,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'Three different colors = a Rainbow Match!',
     body: [
       'Any match with all three different colors (orange, blue, pink) is a Rainbow Match!',
-      'Match 3 different colors (orange, blue, pink) to score a Rainbow Match! Land 2 Rainbow Matches for the third star — and earn Rainbow Charm to supercharge them!',
+      'Match 3 different colors (orange, blue, pink) to score a Rainbow Match! Land 2 Rainbow Matches for an extra Star — and unlock Rainbow Charm to supercharge them!',
     ],
     fightTips: [
       { title: 'Hunt for Rainbow Matches', text: 'Match 3 different colors (orange, blue, pink). Equip Rainbow Charm to supercharge every Rainbow Match!', anchor: 'bottom' },
@@ -310,7 +310,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       'A bomb that goes off costs 1 heart.',
     ],
     fightTips: [
-      { title: 'Build around the bomb', text: 'Find a match that INCLUDES the bomb card. Defuse 3 bombs for the third star.', anchor: 'bottom' },
+      { title: 'Build around the bomb', text: 'Find a match that INCLUDES the bomb card. Defuse 3 bombs for an extra Challenge Star!', anchor: 'bottom' },
     ],
     icon: 'lorc/time-bomb',
     demo: {
@@ -360,10 +360,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'Gleaming +2¢ cards! Chain clean matches without a slip!',
     body: [
       'Bling-Digger digs up gleaming +2¢ bonus cards across the board as you play.',
-      'Keep a 4-match Clean Streak without mistakes to pocket every extra coin and earn the third star!',
+      'Keep a 4-match Clean Streak without mistakes to pocket every extra coin and earn a Challenge Star!',
     ],
     fightTips: [
-      { title: 'Bling-Digger & Clean Streak', text: 'Match gleaming +2¢ cards for bonus coins, and chain 4 clean matches without mistakes for the third star.', anchor: 'top' },
+      { title: 'Bling-Digger & Clean Streak', text: 'Match gleaming +2¢ cards for bonus coins, and chain 4 clean matches without mistakes for an extra Star!', anchor: 'top' },
     ],
     icon: 'caro-asercion/mole',
     demo: {
@@ -379,17 +379,17 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'timer',
     kind: 'rule',
     title: 'The Clock',
-    tagline: 'Survive until the clock runs out.',
-    coach: 'No move limit. Beat the clock instead!',
+    tagline: 'Defeat the enemy before the clock hits zero.',
+    coach: 'No move limit. Beat the enemy before time runs out!',
     body: [
       'This level has a clock and no move limit.',
-      'Survive until time runs out for ★. Knock out the foe before then for ★★.',
+      'Defeat the enemy before the clock runs out to clear the stage, and complete Optional Challenges for extra Stars!',
     ],
     fightTips: [
-      { title: 'The clock', text: 'No move limit this time. Survive until the clock runs out for one star, or knock the foe out first for two.', anchor: 'top' },
+      { title: 'The clock', text: 'No move limit this time — defeat the enemy before time runs out, and check Optional Challenges for extra Stars!', anchor: 'top' },
     ],
     icon: 'lorc/stopwatch',
-    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Survive = ★' }, { icon: 'lorc/crossed-swords', label: 'Knock Out = ★★' }, { icon: 'lorc/flat-star', label: 'Challenge = ★★★' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Beat the clock' }, { icon: 'lorc/crossed-swords', label: 'Defeat Foe = Clear' }, { icon: 'lorc/flat-star', label: 'Challenges = ★' }] },
   },
   snares: {
     id: 'snares',
@@ -402,7 +402,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       'Matching the snared card itself still scores, but costs a heart. Match the card its arrow points at instead to defuse the snare for +8 base damage.',
     ],
     fightTips: [
-      { title: 'Follow the arrow', text: 'An arrow in a card\'s corner? Leave that card alone and use the card it points at. Defuse 4 snares for the third star.', anchor: 'bottom' },
+      { title: 'Follow the arrow', text: 'An arrow in a card\'s corner? Leave that card alone and use the card it points at. Defuse 4 snares for extra Challenge Stars!', anchor: 'bottom' },
     ],
     icon: 'lorc/wolf-trap',
     demo: { type: 'icons', items: [{ icon: 'lorc/wolf-trap', label: 'Snared: −1 ♥' }, { icon: 'delapouite/plain-arrow', label: 'Points at…' }, { icon: 'lorc/flat-star', label: 'Defuse: +8' }] },
@@ -415,7 +415,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'The armored card takes 3 matches to crack.',
     body: [
       'Commander Clank-Dome hides behind an armored card. It stays on the board until you\'ve used it in three matches.',
-      'Lasers and blasts chip off a plate too. Break the armor for the third star.',
+      'Lasers and blasts chip off a plate too. Break the armor to earn Challenge Stars!',
     ],
     icon: 'lorc/turtle-shell',
     demo: {
@@ -440,11 +440,11 @@ export const MECHANICS: Record<string, MechanicDef> = {
     coach: 'Stuck? Tap the bulb. It lights up a match.',
     body: [
       'You now carry hints. Tap the light bulb to reveal a match on the board.',
-      'Inspector Shush-Lens shuts down stuck nudges, so this time the bulb is all yours. Use it: the third star wants 2 hints spent.',
+      'Inspector Shush-Lens shuts down stuck nudges, so this time the bulb is all yours. Spend 2 hints for a Challenge Star!',
       'Crystal Orb and Seeker Lens keep you stocked.',
     ],
     fightTips: [
-      { title: 'Hints', text: 'Tap the yellow bulb to light up a match. Spend 2 hints in this fight for the third star, so press it!', anchor: 'top' },
+      { title: 'Hints', text: 'Tap the yellow bulb to light up a match. Spend 2 hints in this fight for an extra Challenge Star!', anchor: 'top' },
     ],
     icon: 'lorc/light-bulb',
     demo: { type: 'icons', items: [{ icon: 'lorc/light-bulb', label: 'Reveal a match' }, { icon: 'lorc/floating-crystal', label: 'Hold more' }] },
@@ -455,8 +455,8 @@ export const MECHANICS: Record<string, MechanicDef> = {
     kind: 'threat',
     title: 'Duds',
     tagline: 'Junk cards that can\'t be matched.',
-    body: ['Junk-Worm leaves duds on the board. Dud cards can\'t be used in matches.', 'Blasts, fire and lasers clear them. Trigger 3 explosions for the third star.'],
-    fightTips: [{ title: 'Blow up the junk', text: 'Equip Blast Powder: every explosion clears junk and counts toward the third star (3).', anchor: 'bottom' }],
+    body: ['Junk-Worm leaves duds on the board. Dud cards can\'t be used in matches.', 'Blasts, fire and lasers clear them. Trigger 3 explosions for an extra Challenge Star!'],
+    fightTips: [{ title: 'Blow up the junk', text: 'Equip Blast Powder: every explosion clears junk and powers your Burn & Blast challenges!', anchor: 'bottom' }],
     icon: 'lorc/cross-mark',
     demo: {
       type: 'set', attributes: ['shape', 'color', 'number'], valid: false, caption: 'Dud cards can\'t be selected',
@@ -495,10 +495,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'A Grace forgives a 1-trait near-miss, saves your heart, and refreshes those 3 cards (no match damage unless a Grace weapon strikes back).',
       'Two or more wrong traits still cost a heart.',
-      'Equip counter-punch weapons like Second Chance or Grace Conduit to turn near-misses into defensive retaliation. Get saved once for the third star.',
+      'Equip counter-punch weapons like Second Chance or Grace Conduit to keep Graces stocked and retaliate on near-misses.',
     ],
     fightTips: [
-      { title: 'Graces', text: 'The clover shows your Graces. A Grace forgives a 1-trait near-miss, saves your heart, and refreshes those 3 cards (no match damage unless a Grace weapon strikes back). Get saved once for the third star.', anchor: 'top' },
+      { title: 'Graces', text: 'The clover shows your Graces. A Grace forgives a 1-trait near-miss, saves your heart, and refreshes those 3 cards (no match damage unless a Grace weapon strikes back).', anchor: 'top' },
     ],
     icon: 'lorc/clover',
     demo: {
@@ -518,10 +518,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Ride Trait Surges for a massive ×4 burst.',
     body: [
       'Dam-Bot Chomp brings a sturdy health bar to Ember Canyon — when a Surge adds an extra board feature, every hit leaps by ×4!',
-      'Stack your 5-weapon belt, Evolutions, and Tactical Parries, and land 2 matches during Surges for the third star.',
+      'Stack your 5-weapon belt, Evolutions, and Tactical Parries, and land 2 matches during Surges for Challenge Stars!',
     ],
     fightTips: [
-      { title: 'Ride the Surge', text: 'Wait for the Surge (+1 Feature · ×4 damage) and score 2 Surge Matches to crack Dam-Bot Chomp for the third star!', anchor: 'top' },
+      { title: 'Ride the Surge', text: 'Wait for the Surge (+1 Feature · ×4 damage) and score 2 Surge Matches to crack Dam-Bot Chomp for Challenge Stars!', anchor: 'top' },
     ],
     icon: 'delapouite/beaver',
     demo: { type: 'icons', items: [{ icon: 'lorc/spark-spirit', label: 'Trait Surge ×4' }, { icon: 'lorc/flat-star', label: '2 Surge Matches' }] },
@@ -533,10 +533,10 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Every hit doubles both ways — and grace & time gear weaken.',
     body: [
       'Gamble-Imp Krax doubles every hit — your matches hit twice as hard, and mistakes cost 2 hearts.',
-      'Grace and time weapons work 55% less often here. Stack Evolutions, Shading Surge, and Synergy to land one match of 90+ for the third star.',
+      'Grace and time weapons work 55% less often here. Stack Evolutions, Shading Surge, and Synergy to unleash massive single-match hits!',
     ],
     fightTips: [
-      { title: 'One huge match', text: 'Gamble-Imp Krax doubles every hit, both ways. Deal 90+ damage with a single match for the third star!', anchor: 'top' },
+      { title: 'One huge match', text: 'Gamble-Imp Krax doubles every hit, both ways. Stack your belt to unleash a huge hit for Challenge Stars!', anchor: 'top' },
     ],
     icon: 'lorc/imp',
     demo: { type: 'icons', items: [{ icon: 'lorc/crossed-swords', label: '×2 hit' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }, { icon: 'lorc/hourglass', label: 'Time & Grace −55%' }] },
@@ -637,7 +637,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Start with 3 weapon slots. Defeat World 1 Boss (1-10) for your 4th slot, World 2 Boss (2-10) for your 5th slot, plus an optional 6th slot in the Camp Workshop.',
       'Jammer-Zix halves three kinds of weapon at random, so spread your belt across synergistic jobs instead of stacking one trick.',
-      'Trigger 3 different weapon effects for the third star.',
+      'Check Optional Challenges on the Briefing — you can even toggle Compact Belt for extra Stars!',
     ],
     fightTips: [
       { title: 'Spread out', text: 'Blasts, fire, lasers, heals, coins, time: set off 3 different kinds to beat the Saboteur\'s challenge.', anchor: 'top' },
@@ -650,7 +650,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     kind: 'rule',
     title: 'Waves',
     tagline: 'Several foes, one after another.',
-    body: ['The ants come in waves. Beat one and the next marches in.', 'Open every wave with your biggest match: Rally Horn adds damage to it. One match of 60+ earns the third star.'],
+    body: ['The ants come in waves. Beat one and the next marches in.', 'Open every wave with your biggest match: Rally Horn adds massive damage to it!'],
     fightTips: [
       { title: 'Waves', text: 'Three foes in a row — the clock pauses briefly as each wave steps up.', anchor: 'top' },
     ],
@@ -665,7 +665,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Three waves, extra coins for Camp.',
     body: [
       'The hyena pack hits in three fast waves — beat one and the next leaps straight in, with extra coins on every match and star for your Camp Workshop.',
-      'Beat all three hyenas with 25+ seconds left on the clock for the third star.',
+      'Beat all three hyenas fast with plenty of seconds left on the clock to score extra Challenge Stars!',
     ],
     icon: 'delapouite/coins-pile',
     demo: {
@@ -712,7 +712,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     kind: 'threat',
     title: 'Regeneration',
     tagline: 'The foe heals over time.',
-    body: ['Orbit-Vulture heals 1 health every 10 seconds. Keep up the pressure!', 'Out-damage the healing with blasts: set off 4 explosions for the third star.'],
+    body: ['Orbit-Vulture heals 1 health every 10 seconds. Keep up the pressure!', 'Out-damage the healing with blasts and explosions to crush its Challenge Stars!'],
     icon: 'lorc/vulture',
     demo: { type: 'icons', items: [{ icon: 'lorc/heart-bottle', label: '+1 HP / 10s' }] },
     coachMark: { on: 'regen', text: 'The foe is healing. Keep the pressure on!' },
@@ -735,7 +735,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     body: [
       'Each extra active card feature scales every hit by ×4 — multiplying every Synergy hook, active Evolution, Holo card (+4 & ×1.2), and primed multiplier.',
       'Build up base damage and Synergy stacks before the Surge, then unleash them when the extra feature turns on for a massive ×4 burst.',
-      'Land one match of 40+ damage for the third star.',
+      'Unleash a mega-surge burst to topple the boss and sweep its Optional Challenges!',
     ],
     fightTips: [
       { title: 'Save your burst', text: 'Hold a primed multiplier, Holo card, or Evolution burst until the surge bar turns pink, then fire your match for ×4 damage!', anchor: 'top' },
@@ -777,7 +777,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Links 3 Synapse cards & audits repeated match patterns — switch patterns to outsmart!',
     body: [
       'Every 20 seconds, All the Brains links 3 cards with Synapse Chains. Clear all 3 to trigger Brain-Melt Overload (×2.5 damage + 6s Stagger) before they jolt you for −1 ♥!',
-      'Repeating the same match pattern back-to-back dampens damage (×0.75); switching patterns scores ×1.25 Outsmart. Third star: land a 20+ damage hit.',
+      'Repeating the same match pattern back-to-back dampens damage (×0.75); switching patterns scores ×1.25 Outsmart.',
     ],
     icon: 'lorc/brain',
     demo: { type: 'icons', items: [{ icon: 'lorc/brain', label: 'Synapse ×2.5' }, { icon: 'delapouite/sparkles', label: 'Switch ×1.25' }] },
@@ -789,7 +789,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Three cosmic heads in sequence — shifting traits, 12s Nebula Bombs & 4-Trait Surge!',
     body: [
       'Head I shifts card traits & ticks 14s countdowns. Head II plants 12s Nebula Bombs with rapid 1-2-3 Parries. Head III ignites 4-Trait Shading Surge & All-Unique Hydra Apocalypse!',
-      'Defeat all 3 cosmic heads before the clock runs out. Third star: land a 20+ damage hit.',
+      'Defeat all 3 cosmic heads before the clock runs out — and check Briefing for legendary 5★ Overlord challenges!',
     ],
     icon: 'lorc/hydra',
     demo: { type: 'icons', items: [{ icon: 'lorc/hydra', label: '3 Cosmic Heads' }, { icon: 'lorc/time-bomb', label: '12s Bombs' }] },
@@ -801,7 +801,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     tagline: 'Swings between HYPER-ERA (1.6× clock, +50% dmg) & STASIS-ERA (frozen clock + Time-Shatter)!',
     body: [
       'Every 15s, Chrono-Architect Zero flips between HYPER-ERA (fast 1.6× clock, +50% match damage) and 8s STASIS-ERA (frozen clock, Temporal Ice & Time-Shatter charge).',
-      'Matches in Stasis thaw ice and charge a massive Time-Shatter burst on return to Hyper-Era — and every Chrono-Paradox Perfect Parry steals +8s! Third star: land a 20+ damage hit.',
+      'Matches in Stasis thaw ice and charge a massive Time-Shatter burst on return to Hyper-Era — and every Chrono-Paradox Perfect Parry steals +8s!',
     ],
     icon: 'lorc/hourglass',
     demo: { type: 'icons', items: [{ icon: 'lorc/hourglass', label: 'Hyper ↔ Stasis' }, { icon: 'lorc/stopwatch', label: '+8s Parry Steal' }] },
@@ -809,42 +809,42 @@ export const MECHANICS: Record<string, MechanicDef> = {
   polar: {
     id: 'polar', kind: 'threat', title: 'Cryo-Cortex',
     tagline: 'Hits hurt double. Lasers fizzle.',
-    body: ['Cryo-Cortex doubles damage both ways and weakens lasers by 40%.', 'Third star: win without losing a heart, and trigger at least one weapon effect.'],
+    body: ['Cryo-Cortex doubles damage both ways and weakens lasers by 40%.', 'Build around Burn, Holo, or clean Parries to conquer its Optional Challenges!'],
     icon: 'sparker/bear-face',
     demo: { type: 'icons', items: [{ icon: 'lorc/broken-heart', label: '×2 hurt' }, { icon: 'lorc/laser-warning', label: 'Lasers −40%' }] },
   },
   one_eyed: {
     id: 'one_eyed', kind: 'threat', title: 'The Glare',
     tagline: 'Gaze Drain countdowns, shifting traits, and weaker hint weapons.',
-    body: ['Oracle Cyclo-Vox marks a 10-second Gaze Drain countdown card every 16 seconds, shifts a card trait every 12 seconds, and weakens hint-weapon chances by 25%.', 'Manual hints still work when you need one. Land 3 All Unique Matches for the third star.'],
+    body: ['Oracle Cyclo-Vox marks a 10-second Gaze Drain countdown card every 16 seconds, shifts a card trait every 12 seconds, and weakens hint-weapon chances by 25%.', 'Manual hints still work when you need one — hunt All Unique Matches for extra Challenge Stars!'],
     icon: 'lorc/cyclops',
     demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: '10s Gaze Drain' }, { icon: 'darkzaitzev/chameleon-glyph', label: '12s Shifts' }] },
   },
   feral: {
     id: 'feral', kind: 'threat', title: 'Fang-Dominion',
     tagline: 'Duds, armor and a shrinking board.',
-    body: ['Fang-Dominion deals 10% duds, armors one card (3 hits to crack), and removes a card every 12 seconds.', 'Break the armored card before 5 cards are gone for the third star.'],
+    body: ['Fang-Dominion deals 10% duds, armors one card (3 hits to crack), and removes a card every 12 seconds.', 'Break the armored card fast and pack board-clearing tools for its Challenge Stars!'],
     icon: 'lorc/bestial-fangs',
     demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: '10% Duds' }, { icon: 'lorc/turtle-shell', label: 'Armor (3 hits)' }, { icon: 'caro-asercion/mole', label: '−1 card / 12s' }] },
   },
   kraken: {
     id: 'kraken', kind: 'threat', title: 'Tentacle Lock',
     tagline: 'Wraps one weapon type every 18s — match the locked card to snap it!',
-    body: ['Admiral Tentacortex wraps 1 random weapon type every 18s (halving its procs) and marks a 12-second countdown card, while shuffling the board every 32s.', 'Match the marked card to snap the tentacle for ×1.5 damage! Trigger 3 evolutions for the third star.'],
+    body: ['Admiral Tentacortex wraps 1 random weapon type every 18s (halving its procs) and marks a 12-second countdown card, while shuffling the board every 32s.', 'Match the marked card to snap the tentacle for ×1.5 damage and awaken your Evolutions!'],
     icon: 'delapouite/kraken-tentacle',
     demo: { type: 'icons', items: [{ icon: 'delapouite/kraken-tentacle', label: 'Tentacle Lock' }, { icon: 'lorc/cycle', label: '32s Shuffle' }, { icon: 'lorc/crystal-shine', label: 'Evolve ×3' }] },
   },
   world_eater: {
     id: 'world_eater', kind: 'threat', title: 'Void-Maw Omega',
     tagline: 'The board is being eaten.',
-    body: ['Void-Maw Omega swallows 2 extra cards per match (3 on a mistake) and removes another every 10 seconds, with a 50% faster clock and a 25-second Heavy Slam (−2 ♥).', 'Grow the board and play clean: win with 4+ cards remaining and 0 mistakes for the third star.'],
+    body: ['Void-Maw Omega swallows 2 extra cards per match (3 on a mistake) and removes another every 10 seconds, with a 50% faster clock and a 25-second Heavy Slam (−2 ♥).', 'Grow the board with Field Size weapons and stay sharp to survive the devouring!'],
     icon: 'lorc/daemon-skull',
     demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: '−2 cards / match' }, { icon: 'lorc/stopwatch', label: '+50% clock' }, { icon: 'lorc/broken-heart', label: '25s Slam −2 ♥' }] },
   },
   porcupine: {
     id: 'porcupine', kind: 'threat', title: 'Needles',
     tagline: 'One wrong match costs three cards.',
-    body: ['Viceroy Quill-Star removes 3 cards on every mistake, doubles damage dealt and taken, and lands a Heavy Slam (−2 ♥) if you go 35 seconds without a match.', 'Play clean and keep moving. No mistakes for the third star.'],
+    body: ['Viceroy Quill-Star removes 3 cards on every mistake, doubles damage dealt and taken, and lands a Heavy Slam (−2 ♥) if you go 35 seconds without a match.', 'Play clean, stack your Evolutions, and keep moving!'],
     icon: 'caro-asercion/porcupine',
     demo: { type: 'icons', items: [{ icon: 'lorc/cross-mark', label: 'Mistake: −3 cards' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }, { icon: 'lorc/stopwatch', label: '35s Slam −2 ♥' }] },
   },
@@ -881,7 +881,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
   bomb_swarm: {
     id: 'bomb_swarm', kind: 'threat', title: 'Bomb Swarm',
     tagline: 'Bombs keep coming.',
-    body: ['Elite foes sit on side paths. They are optional, much tougher, and guard better loot. Some lead to even harder elites.', 'Detonator Swarm-Pods wire a bomb into about one in four new cards, and plant an 8-second countdown card. Defuse five bombs for the third star.'],
+    body: ['Elite foes sit on side paths. They are optional, much tougher, and guard better loot. Some lead to even harder elites.', 'Detonator Swarm-Pods wire a bomb into about one in four new cards, and plant an 8-second countdown card. Defuse bombs fast for extra Stars!'],
     icon: 'delapouite/ant',
     demo: { type: 'icons', items: [{ icon: 'lorc/time-bomb', label: 'Many bombs' }, { icon: 'lorc/stopwatch', label: '8s countdown' }] },
   },
@@ -909,7 +909,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
   cobra: {
     id: 'cobra', kind: 'threat', title: 'Viper Pit',
     tagline: 'Shifting traits, fused cards and snares.',
-    body: ['Fang-Circuit shifts traits every 15 seconds and wires bomb timers onto random cards.', 'Snares cover the board too. Defuse 4 traps for the third star.'],
+    body: ['Fang-Circuit shifts traits every 15 seconds and wires bomb timers onto random cards.', 'Snares cover the board too — defuse them fast for bonus damage and Challenge Stars!'],
     icon: 'skoll/cobra',
     demo: { type: 'icons', items: [{ icon: 'darkzaitzev/chameleon-glyph', label: 'Shifts' }, { icon: 'lorc/time-bomb', label: 'Bombs' }, { icon: 'lorc/wolf-trap', label: 'Snares' }] },
   },
@@ -923,7 +923,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
   abyss: {
     id: 'abyss', kind: 'threat', title: 'Ink Grotto',
     tagline: 'Hidden cards, shuffles and a short fuse.',
-    body: ['Octo-Oracle hides 30% of new cards, shuffles every 40 seconds, and plants a 10-second countdown card.', 'Match 5 face-down cards once they flip for the third star.'],
+    body: ['Octo-Oracle hides 30% of new cards, shuffles every 40 seconds, and plants a 10-second countdown card.', 'Match face-down cards as they flip to rack up Challenge Stars!'],
     icon: 'lorc/octopus',
     demo: { type: 'icons', items: [{ icon: 'caro-asercion/barn-owl', label: 'Hidden' }, { icon: 'lorc/cycle', label: 'Shuffle' }, { icon: 'lorc/stopwatch', label: '10s countdown' }] },
   },
@@ -973,7 +973,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       'Hot Streak: every 3 Combo steps arms your next manual match for +10 base damage and ×1.35 (Echo Matches never steal it).',
     ],
     fightTips: [
-      { title: 'Reach Combo 2', text: 'Make 2 matches within 6 seconds of each other. The wolf hates it. Hit Combo 2 for the third star.', anchor: 'top' },
+      { title: 'Reach Combo 2', text: 'Make 2 matches within 6 seconds of each other. The wolf hates it — hit Combo 2 for an extra Star!', anchor: 'top' },
     ],
     icon: 'caro-asercion/fox',
     demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Match under 6s' }, { icon: 'lorc/lightning-branches', label: '+3 Combo (up to +9)' }, { icon: 'lorc/fireball', label: 'Every 3: +10 ×1.35' }] },
@@ -987,7 +987,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       'Thick Hide: start each wave with 1 Overshield (blocks any 1 heart loss and feeds Grudge).',
     ],
     fightTips: [
-      { title: 'Soak & unleash', text: 'Build Grudge by blocking hits with Overshield or losing hearts, then unleash one match of 18+ for the third star.', anchor: 'top' },
+      { title: 'Soak & unleash', text: 'Build Grudge by blocking hits with Overshield or losing hearts, then unleash one massive counter-match for Challenge Stars!', anchor: 'top' },
     ],
     icon: 'delapouite/panda',
     demo: { type: 'icons', items: [{ icon: 'lorc/turtle-shell', label: '1 Shield / wave' }, { icon: 'lorc/fist', label: '+6 per Grudge' }, { icon: 'lorc/crossed-swords', label: 'Big Counter Match' }] },
@@ -1001,7 +1001,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       'Deep Freeze: every Rainbow Match (all 3 colors) freezes the clock and foe for 1.5 seconds — letting you line up Patience Rainbows.',
     ],
     fightTips: [
-      { title: 'Hunt Rainbows', text: 'The hawk speeds up the clock, and every Rainbow Match freezes it. Land 4 Rainbow Matches for the third star.', anchor: 'top' },
+      { title: 'Hunt Rainbows', text: 'The hawk speeds up the clock, and every Rainbow Match freezes it. Land 4 Rainbow Matches for Challenge Stars!', anchor: 'top' },
     ],
     icon: 'delapouite/penguin',
     demo: { type: 'icons', items: [{ icon: 'lorc/hourglass', label: '5s+ Match: +5' }, { icon: 'lorc/rainbow-star', label: 'Rainbow Match' }, { icon: 'lorc/snowflake-1', label: 'Freeze 1.5s' }] },
@@ -1015,7 +1015,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       'Fetch: matching a Power (+5), Gold, or Holo card brings a new one onto the board.',
     ],
     fightTips: [
-      { title: 'Keep fetching', text: 'Every Power, Gold, or Holo card you match brings another. Match 8 for the third star.', anchor: 'bottom' },
+      { title: 'Keep fetching', text: 'Every Power, Gold, or Holo card you match brings another. Match 8 for Challenge Stars!', anchor: 'bottom' },
     ],
     icon: 'delapouite/sitting-dog',
     demo: { type: 'icons', items: [{ icon: 'delapouite/jumping-dog', label: '5th Match: Zoomies' }, { icon: 'lorc/fist', label: '2 Power Cards (+5)' }, { icon: 'delapouite/sitting-dog', label: 'Fetch another' }] },
@@ -1029,7 +1029,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       'Tidal Counter: +35% Perfect Parry window; every Parry deals +8 splash damage and surges Big Scoop 2 matches closer.',
     ],
     fightTips: [
-      { title: 'Ride the tide', text: 'Parry Hydro-Pinch to surge Big Scoop right into Stagger. Knock out Hydro-Pinch with 18 seconds left for the third star.', anchor: 'top' },
+      { title: 'Ride the tide', text: 'Parry Hydro-Pinch to surge Big Scoop right into Stagger and beat the clock for Challenge Stars!', anchor: 'top' },
     ],
     icon: 'caro-asercion/axolotl',
     demo: { type: 'icons', items: [{ icon: 'lorc/big-wave', label: '+35% Parry' }, { icon: 'caro-asercion/axolotl', label: 'Surge Scoop' }, { icon: 'lorc/echo-ripples', label: 'Echo Match' }] },

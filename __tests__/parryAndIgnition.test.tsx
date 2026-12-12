@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { act, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import type { Card } from '@/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { evolutionsForWeapon } from '@/adventure/data/evolutions';
@@ -446,6 +446,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
         onShowMechanic={() => {}}
       />
     );
+    fireEvent.press(getByTestId('preview-tab-enemy'));
     expect(getByTestId('preview-parry')).toBeTruthy();
     expect(getByText(/COUNTER: 2 TRAITS SAME/)).toBeTruthy();
   });

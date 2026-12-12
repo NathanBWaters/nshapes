@@ -5,7 +5,8 @@ import { isLegacyFighterName } from '@/utils/fighterMigration';
 import { isValidWardrobeAssetKey, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { isFinaleBossSlug } from '@/utils/alienRoster';
 import type { AdventureSave, FinaleBossSlug } from './types';
-import { FINALE_LEVEL_ID_BY_SLUG, MAIN_LEVELS } from './data/levels';
+import { FINALE_LEVEL_ID_BY_SLUG, LEVELS, MAIN_LEVELS } from './data/levels';
+import { levelChallengesOf, levelMaxStars } from './data/levelChallenges';
 import { getBounty, LEGACY_BOUNTY_ID_MAP } from './data/bounties';
 import { LEGACY_EVOLUTION_ID_MAP, normalizeLegacyEvolutionId } from './data/evolutions';
 import { UPGRADES } from './data/upgrades';
@@ -334,14 +335,47 @@ const UPGRADE_MAX_TIER: Readonly<Record<string, number>> = Object.fromEntries(
 const sanitizeNonNegInt = (v: unknown): number =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 
+const LEVEL_MAX_STARS_MAP: Readonly<Record<string, number>> = Object.fromEntries(
+  LEVELS.map(l => [l.id, levelMaxStars(l)])
+);
+
+const LEVEL_CHALLENGE_IDS_MAP: Readonly<Record<string, ReadonlySet<string>>> = Object.fromEntries(
+  LEVELS.map(l => [l.id, new Set(levelChallengesOf(l).map(c => c.id))])
+);
+
+const LEVEL_TOGGLE_IDS_MAP: Readonly<Record<string, ReadonlySet<string>>> = Object.fromEntries(
+  LEVELS.map(l => [l.id, new Set(levelChallengesOf(l).filter(c => c.mode === 'toggle').map(c => c.id))])
+);
+
 const sanitizeStarsRecord = (raw: unknown): Record<string, number> => {
   if (!isRecord(raw)) return {};
   const out: Record<string, number> = {};
   for (const [levelId, val] of Object.entries(raw)) {
     if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
-      const clamped = Math.min(3, Math.floor(val));
+      const cap = LEVEL_MAX_STARS_MAP[levelId] ?? 25;
+      const clamped = Math.min(cap, Math.floor(val));
       if (clamped > 0) out[levelId] = clamped;
     }
+  }
+  return out;
+};
+
+const sanitizeChallengeMap = (
+  raw: unknown,
+  allowedByLevel: Readonly<Record<string, ReadonlySet<string>>>
+): Record<string, string[]> => {
+  if (!isRecord(raw)) return {};
+  const out: Record<string, string[]> = {};
+  for (const [levelId, val] of Object.entries(raw)) {
+    if (!Array.isArray(val)) continue;
+    const allowed = allowedByLevel[levelId];
+    const kept: string[] = [];
+    for (const item of val) {
+      if (typeof item === 'string' && item.length > 0 && (!allowed || allowed.has(item)) && !kept.includes(item)) {
+        kept.push(item);
+      }
+    }
+    if (kept.length > 0) out[levelId] = kept;
   }
   return out;
 };
@@ -406,6 +440,13 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   }
   // Pre-sanitize core numeric & list fields so corrupted entries never poison reconcileUnlocks
   if ('stars' in normalized) normalized.stars = sanitizeStarsRecord(normalized.stars);
+  if ('clearedLevels' in normalized) normalized.clearedLevels = sanitizeStringList(normalized.clearedLevels);
+  if ('completedChallenges' in normalized) {
+    normalized.completedChallenges = sanitizeChallengeMap(normalized.completedChallenges, LEVEL_CHALLENGE_IDS_MAP);
+  }
+  if ('activeChallengeToggles' in normalized) {
+    normalized.activeChallengeToggles = sanitizeChallengeMap(normalized.activeChallengeToggles, LEVEL_TOGGLE_IDS_MAP);
+  }
   if ('plays' in normalized) normalized.plays = sanitizeNonNegIntRecord(normalized.plays);
   if ('coins' in normalized) normalized.coins = sanitizeNonNegInt(normalized.coins);
   if ('lifetimeCoins' in normalized) normalized.lifetimeCoins = sanitizeNonNegInt(normalized.lifetimeCoins);
@@ -461,6 +502,9 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
     coins: sanitizeNonNegInt(save.coins) + refundCoins,
     lifetimeCoins: sanitizeNonNegInt(save.lifetimeCoins),
     stars: sanitizeStarsRecord(save.stars),
+    clearedLevels: sanitizeStringList(save.clearedLevels),
+    completedChallenges: sanitizeChallengeMap(save.completedChallenges, LEVEL_CHALLENGE_IDS_MAP),
+    activeChallengeToggles: sanitizeChallengeMap(save.activeChallengeToggles, LEVEL_TOGGLE_IDS_MAP),
     plays: sanitizeNonNegIntRecord(save.plays),
     upgrades: sanitizeUpgradesRecord(save.upgrades),
     legacyWeaponTiers: sanitizeNonNegIntRecord(save.legacyWeaponTiers, MAX_WEAPON_LEVEL - 1),

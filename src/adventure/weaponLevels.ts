@@ -29,18 +29,26 @@ import {
 /** Campaign finale stage that grants the final Lv 5 step for Bounty-Exclusive weapons. */
 export const BOUNTY_EXCLUSIVE_CAPSTONE_LEVEL = '5-5';
 
-/** How many earned rewards (stars and completed bounties) name this weapon. */
+/** True when `save` has cleared `levelId` (Main Objective completed or legacy `stars >= 1`). */
+const hasCleared = (save: AdventureSave, levelId: string): boolean =>
+  Boolean(save.clearedLevels?.includes(levelId) || (save.stars[levelId] ?? 0) >= 1);
+
+/** How many earned rewards (stage clears, challenge bonuses, and completed bounties) name this weapon. */
 const rewardsEarned = (save: AdventureSave, id: string): number =>
   unlockSources({ kind: 'weapon', id }).filter(s =>
-    s.via === 'star'
-      ? (save.stars[s.level.id] ?? 0) >= s.star
-      : s.via === 'bounty' && save.completedBounties.includes(s.bounty.id)
+    s.via === 'clear'
+      ? hasCleared(save, s.level.id)
+      : s.via === 'challenge'
+        ? (save.stars[s.level.id] ?? 0) >= 1
+        : s.via === 'star'
+          ? (save.stars[s.level.id] ?? 0) >= s.star
+          : s.via === 'bounty' && save.completedBounties.includes(s.bounty.id)
   ).length;
 
 /** Level-ups above Lv 1 earned for one of the 16 Bounty-Exclusive weapons. */
 const bountyExclusiveLevelSteps = (save: AdventureSave, id: string): number => {
   const ownCompleted = getWeaponBounties(id).filter(b => save.completedBounties.includes(b.id)).length;
-  const capstone = FINALE_LEVEL_IDS.some(lvlId => (save.stars[lvlId] ?? 0) >= 1) ? 1 : 0;
+  const capstone = FINALE_LEVEL_IDS.some(lvlId => hasCleared(save, lvlId)) ? 1 : 0;
   const extraCopies = Math.max(0, rewardsEarned(save, id) - 1);
   return ownCompleted + capstone + extraCopies;
 };

@@ -538,9 +538,10 @@ export function formatWardrobeUnlockShortHint(source: WardrobeUnlockSource): str
     case 'starter':
       return 'FREE';
     case 'adventure_star':
-      return source.isBoss && source.star === 1
-        ? `${source.levelId} Boss`
-        : `${source.levelId} ${'★'.repeat(source.star)}`;
+      if (source.star <= 2) {
+        return source.isBoss ? `${source.levelId} Boss` : `${source.levelId} Clear`;
+      }
+      return `${source.levelId} ★`;
     case 'adventure_bounty_count':
       return source.count === 1 ? '1 Bounty' : `${source.count} Bounties`;
     case 'spire_act1_boss':
@@ -562,13 +563,16 @@ export function formatWardrobeUnlockHint(source: WardrobeUnlockSource): string {
     case 'adventure_star':
       if (source.bossSlug) {
         const bossName = FINALE_BOSS_LABEL[source.bossSlug];
-        return source.star === 1
+        return source.star <= 2
           ? `Defeat ${bossName} on ${source.levelId} ${source.levelName} in Adventure`
-          : `Earn ${'★'.repeat(source.star)} vs ${bossName} on ${source.levelId} ${source.levelName} in Adventure`;
+          : `Complete a Challenge vs ${bossName} on ${source.levelId} ${source.levelName} in Adventure`;
       }
-      return source.isBoss && source.star === 1
-        ? `Defeat Boss ${source.levelId} ${source.levelName} in Adventure`
-        : `Earn ${'★'.repeat(source.star)} on ${source.levelId} ${source.levelName} in Adventure`;
+      if (source.star <= 2) {
+        return source.isBoss
+          ? `Defeat Boss ${source.levelId} ${source.levelName} in Adventure`
+          : `Clear ${source.levelId} ${source.levelName} in Adventure`;
+      }
+      return `Complete a Challenge on ${source.levelId} ${source.levelName} in Adventure`;
     case 'adventure_bounty_count':
       return source.count === 1
         ? 'Complete your first Bounty in Adventure Mode'

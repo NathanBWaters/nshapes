@@ -247,8 +247,10 @@ describe('Alien Invasion 91 New Cosmetics & 59-Battle Unlock Distribution', () =
       const slots = levelCosmetics.map((k) => COSMETICS_BY_ID[k.slice('cosmetic:'.length)].slot);
       expect(new Set(slots).size).toBe(slots.length);
 
-      // Check star-by-star distribution matches manifest AND flows through Adventure `starRewards(level)`
+      // Check distribution matches manifest AND flows through Adventure `starRewards(level)` ([clearReward, challengeBonusReward?])
       const rewards = starRewards(level);
+      const clearBucket = rewards[0]?.cosmetics ?? [];
+      const bonusBucket = rewards[1]?.cosmetics ?? [];
       for (const star of [1, 2, 3] as const) {
         const expectedStarCosmetics = manifestEntry.cosmetics
           .filter((c) => c.star === star)
@@ -256,8 +258,9 @@ describe('Alien Invasion 91 New Cosmetics & 59-Battle Unlock Distribution', () =
         const actualStarAssets = cosmeticsForAdventureStar(level.id, star);
         const actualStarCosmetics = actualStarAssets.filter((k) => k.startsWith('cosmetic:'));
         expect(actualStarCosmetics).toEqual(expectedStarCosmetics);
+        const targetBucket = star <= 2 ? clearBucket : bonusBucket;
         for (const key of expectedStarCosmetics) {
-          expect(rewards[star - 1].cosmetics ?? []).toContain(key);
+          expect(targetBucket).toContain(key);
           expect(seenAdventureCosmetics.has(key)).toBe(false);
           seenAdventureCosmetics.add(key);
         }

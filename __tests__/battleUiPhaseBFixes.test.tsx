@@ -287,18 +287,18 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
 
     const star2Row = view.getByTestId('run-challenge-star2');
     const star3Row = view.getByTestId('run-challenge-star3');
-    expect(within(star2Row).getByText('★★')).toBeTruthy();
+    expect(within(star2Row).getByText('+1★')).toBeTruthy();
     expect(within(star2Row).getByText(/Make 2 all-orange matches/i)).toBeTruthy();
-    expect(within(star3Row).getByText('★★★')).toBeTruthy();
+    expect(within(star3Row).getByText('+1★')).toBeTruthy();
     expect(within(star3Row).getByText(/Make 4 matches in a row without a mistake/i)).toBeTruthy();
 
-    // Tapping goal strip opens HudInspector with distinct ★★ and ★★★ rows
+    // Tapping goal strip opens HudInspector with distinct Optional Challenge rows
     fireEvent.press(view.getByTestId('run-challenge'));
     expect(view.getByTestId('hud-inspector-modal')).toBeTruthy();
-    const inspStar2 = view.getByTestId('inspector-goal-star2');
-    const inspStar3 = view.getByTestId('inspector-goal-star3');
-    expect(within(inspStar2).getByText(/Make 2 all-orange matches/i)).toBeTruthy();
-    expect(within(inspStar3).getByText(/Make 4 matches in a row without a mistake/i)).toBeTruthy();
+    const inspCh0 = view.getByTestId('inspector-challenge-0');
+    const inspCh1 = view.getByTestId('inspector-challenge-1');
+    expect(within(inspCh0).getByText(/Make 2 all-orange matches/i)).toBeTruthy();
+    expect(within(inspCh1).getByText(/Make 4 matches in a row without a mistake/i)).toBeTruthy();
     view.unmount();
   });
 
@@ -502,7 +502,7 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
       seenMechanics: ['set_rule'],
     };
     const run = { ...createRun(level12, save12, { seed: 9 }), waveShields: 1 };
-    const ch = evaluateChallenge(run, level12.starRule!.kind === 'goals' ? level12.starRule!.star3 : level12.challenge);
+    const ch = evaluateChallenge(run, level12.challenge);
 
     // Shields on 1-2: zero traps, bombs, thorns, Hot Potato, Graces, or foe strikes!
     const shieldView = render(

@@ -24,7 +24,14 @@ import type { AdventureSave, PassiveId, RunState } from '../types';
 import { getFighter } from '../data/fighters';
 import { foeDisplay } from '../data/foes';
 import { describePassive, getPassive } from '../data/passives';
-import { evaluateChallenge, starGoals, type ChallengeProgress } from '../engine/challenges';
+import { describeMainObjective, levelChallengesOf } from '../data/levelChallenges';
+import {
+  evaluateChallenge,
+  evaluateLevelChallenges,
+  starGoals,
+  type ChallengeProgress,
+} from '../engine/challenges';
+import { isLevelCleared } from '../progress';
 import { passiveTuningOf } from '../engine/run';
 import { EVOLUTION_CHASSIS } from '../engine/sources';
 import { buildAllLiveEvolutions, isLiveEvoPermanent, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
@@ -127,20 +134,20 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
   const hasBonusCardsUnlocked =
     isSpire ||
     run.features.has('power') ||
-    Boolean(save && (save.seenMechanics.includes('power') || (save.stars['2-4'] ?? 0) >= 1));
+    Boolean(save && (save.seenMechanics.includes('power') || isLevelCleared(save, '2-4')));
   const hasParryUnlocked =
     isSpire ||
     Boolean(run.parry) ||
-    Boolean(save && (save.seenMechanics.includes('parry') || (save.stars['1-5'] ?? 0) >= 1));
+    Boolean(save && (save.seenMechanics.includes('parry') || isLevelCleared(save, '1-5')));
   const hasHazardsUnlocked =
     isSpire ||
     Boolean(hazards) ||
-    Boolean(save && (save.seenMechanics.includes('hazards') || save.seenMechanics.includes('time_bomb') || (save.stars['2-2'] ?? 0) >= 1));
+    Boolean(save && (save.seenMechanics.includes('hazards') || save.seenMechanics.includes('time_bomb') || isLevelCleared(save, '2-2')));
   const hasGracesUnlocked =
     isSpire ||
     run.features.has('graces') ||
     (run.stats.graces ?? 0) > 0 ||
-    Boolean(save && (save.seenMechanics.includes('graces') || (save.stars['2-7'] ?? 0) >= 1));
+    Boolean(save && (save.seenMechanics.includes('graces') || isLevelCleared(save, '2-7')));
 
   const renderBody = () => {
     switch (target.kind) {
@@ -209,6 +216,67 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
       }
 
       case 'challenge': {
+        const levelChallenges = levelChallengesOf(run.level);
+        if (levelChallenges.length > 0) {
+          const evaluated = evaluateLevelChallenges(run);
+          return (
+            <>
+              <Eyebrow text="Main Objective & Challenges" />
+              <Text style={titleStyle}>{run.level.id} · {run.level.name}</Text>
+              <View style={st.goalRow} testID="inspector-main-objective">
+                <View style={st.goalObjPill}>
+                  <Text style={st.goalObjPillText}>GOAL</Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={cardTextStyle}>{describeMainObjective(run.level, run.foeName)}</Text>
+                  <Text style={metaStyle}>Required to clear the stage &amp; advance.</Text>
+                </View>
+              </View>
+              {evaluated.map((ev, idx) => {
+                const { challenge: ch, active, met, failed, progressText } = ev;
+                const isToggle = ch.mode === 'toggle';
+                const inactiveToggle = isToggle && !active;
+                return (
+                  <View
+                    key={ch.id}
+                    testID={`inspector-challenge-${idx}`}
+                    style={[
+                      st.goalRow,
+                      !inactiveToggle && met && st.goalMet,
+                      !inactiveToggle && failed && st.goalMissed,
+                      inactiveToggle && { opacity: 0.58 },
+                    ]}
+                  >
+                    <Text style={st.goalStars}>+{ch.stars}★</Text>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={cardTextStyle}>
+                        <Text style={st.bold}>{ch.title}: </Text>
+                        {formatChallengeText(progressText, colorblind)}
+                      </Text>
+                      <Text
+                        style={[
+                          metaStyle,
+                          !inactiveToggle && met && { color: TONE.upside },
+                          !inactiveToggle && failed && { color: '#B91C1C' },
+                        ]}
+                      >
+                        {inactiveToggle
+                          ? 'Turn ON in Briefing before fighting to earn these Stars.'
+                          : isToggle
+                            ? `Active modifier — defeat the foe to earn +${ch.stars}★!`
+                            : met
+                              ? `✓ Met! Defeat the foe to earn +${ch.stars}★.`
+                              : failed
+                                ? 'Missed this run — Main Objective is still clearable!'
+                                : `In progress (+${ch.stars}★ on clear).`}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </>
+          );
+        }
         const goals = starGoals(run.level, run.foeName);
         const starRule = run.level.starRule;
         if (starRule?.kind === 'goals') {
@@ -725,7 +793,24 @@ const st = StyleSheet.create({
   goalRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: COLORS.paperBeige, borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: TONE.spentEdge, padding: 8 },
   goalMet: { backgroundColor: '#D4F4EE', borderColor: COLORS.tealSurface },
   goalMissed: { backgroundColor: '#FFF1F0', borderColor: COLORS.redSurface },
-  goalStars: { width: 34, fontSize: 12, fontWeight: '900', color: '#E0A800' },
+  goalStars: { width: 38, fontSize: 12, fontWeight: '900', color: '#B45309', fontVariant: ['tabular-nums'] },
+  goalObjPill: {
+    width: 38,
+    paddingVertical: 2,
+    borderRadius: 5,
+    backgroundColor: '#D6EFE7',
+    borderWidth: 1,
+    borderColor: PAPER.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goalObjPillText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9,
+    fontWeight: '900',
+    color: PAPER.tealDark,
+    letterSpacing: 0.4,
+  },
   primedHeadRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 6, minWidth: 0 },
   primedHint: { flexShrink: 1, fontSize: 10.5, fontWeight: '700', color: INK, opacity: 0.62 },
   guardTip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FEF3C7', borderRadius: INNER_CARD_RADIUS, borderWidth: 1.5, borderColor: '#D97706', paddingHorizontal: 10, paddingVertical: 6 },

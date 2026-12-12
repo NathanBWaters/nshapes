@@ -1,61 +1,57 @@
 import { LEVELS, PRACTICE_LEVELS, getLevel } from '@/adventure/data/levels';
+import { levelChallengesOf } from '@/adventure/data/levelChallenges';
+import { clearRewardOf } from '@/adventure/data/rewards';
 import { UPGRADES } from '@/adventure/data/upgrades';
 import { TUNING_COSTS } from '@/adventure/data/weaponStats';
 import { applyLevelResult, createNewSave } from '@/adventure/progress';
 
-describe('Steep Star-Scaled Coin Payouts & Proportional Workshop Economy', () => {
-  it('gates coins & Workshop until 1-3 clear and pays 1★=100, 2★=250, 3★=600 cumulative on World 1 base levels', () => {
+describe('Clear Reward + Optional Challenge Coin Payouts & Proportional Workshop Economy', () => {
+  it('gates coins & Workshop until 1-3 clear and pays unified Clear Reward + one-time Optional Challenge coin bonuses', () => {
     const fresh = createNewSave();
     expect(fresh.coinsUnlocked).toBe(false);
     expect(fresh.workshopUnlocked).toBe(false);
 
     const lvl1 = getLevel('1-1');
-    expect(lvl1.rewards.star1.coins).toBe(100);
-    expect(lvl1.rewards.star2.coins).toBe(150);
-    expect(lvl1.rewards.star3.coins).toBe(350);
+    const clear1 = clearRewardOf(lvl1).coins;
+    const ch1 = levelChallengesOf(lvl1)[0];
+    expect(clear1).toBe(250);
+    expect(ch1.coins).toBe(70);
 
-    // 1★ first clear → 100¢
-    const r1 = applyLevelResult(fresh, lvl1, 1, 0);
-    expect(r1.starCoins).toBe(100);
-    expect(r1.save.coins).toBe(100);
-    expect(r1.save.coinsUnlocked).toBe(false);
+    // Main Objective clear only (0 challenge stars) → unified Clear Reward (250¢)
+    const r0 = applyLevelResult(fresh, lvl1, 0, 0, undefined, { cleared: true });
+    expect(r0.starCoins).toBe(250);
+    expect(r0.save.coins).toBe(250);
+    expect(r0.save.coinsUnlocked).toBe(false);
 
-    // Improving to 2★ → +150¢ (250¢ cumulative)
-    const r2 = applyLevelResult(r1.save, lvl1, 2, 0);
-    expect(r2.starCoins).toBe(150);
-    expect(r2.save.coins).toBe(250);
+    // Completing 1-1's 1★ Optional Challenge → +70¢ (320¢ cumulative)
+    const r1 = applyLevelResult(r0.save, lvl1, 1, 0);
+    expect(r1.starCoins).toBe(70);
+    expect(r1.save.coins).toBe(320);
 
-    // Improving to 3★ → +350¢ (600¢ cumulative)
-    const r3 = applyLevelResult(r2.save, lvl1, 3, 0);
-    expect(r3.starCoins).toBe(350);
-    expect(r3.save.coins).toBe(600);
-
-    // Replaying an already 3★ level pays 0 repeat star coins (first-time-per-star only!)
-    const replay = applyLevelResult(r3.save, lvl1, 3, 0);
+    // Replaying an already-mastered level pays 0 repeat clear/challenge coins!
+    const replay = applyLevelResult(r1.save, lvl1, 1, 0);
     expect(replay.starCoins).toBe(0);
-    expect(replay.save.coins).toBe(600);
+    expect(replay.save.coins).toBe(320);
 
     // Clearing 1-3 unlocks Coins AND Workshop together
-    const after12 = applyLevelResult(r1.save, getLevel('1-2'), 1, 0).save;
-    const after13 = applyLevelResult(after12, getLevel('1-3'), 1, 0).save;
+    const after12 = applyLevelResult(r1.save, getLevel('1-2'), 0, 0, undefined, { cleared: true }).save;
+    const after13 = applyLevelResult(after12, getLevel('1-3'), 0, 0, undefined, { cleared: true }).save;
     expect(after13.coinsUnlocked).toBe(true);
     expect(after13.workshopUnlocked).toBe(true);
-    // Even with minimal 1★ clears across 1-1..1-3 (300¢), at least 2 Tier-1 Workshop upgrades are affordable!
-    expect(after13.coins).toBeGreaterThanOrEqual(300);
+    // Clear rewards across 1-1..1-3 fund early Tier-1 Workshop upgrades cleanly
+    expect(after13.coins).toBeGreaterThanOrEqual(750);
   });
 
-  it('enforces strictly ascending star payouts across all campaign levels and 0¢ on practice levels', () => {
+  it('pays positive Clear + Optional Challenge coins across all campaign levels and 0¢ on practice levels', () => {
     for (const lvl of LEVELS) {
-      const { star1, star2, star3 } = lvl.rewards;
-      expect(star1.coins).toBeGreaterThanOrEqual(100);
-      expect(star2.coins).toBeGreaterThan(star1.coins);
-      expect(star3.coins).toBeGreaterThan(star2.coins);
-      expect(star1.coins + star2.coins + star3.coins).toBeGreaterThanOrEqual(600);
+      const clearCoins = clearRewardOf(lvl).coins;
+      const challengeCoins = levelChallengesOf(lvl).reduce((s, c) => s + (c.coins ?? 0), 0);
+      expect(clearCoins).toBeGreaterThanOrEqual(250);
+      expect(challengeCoins).toBeGreaterThan(0);
     }
     for (const p of PRACTICE_LEVELS) {
-      expect(p.rewards.star1.coins).toBe(0);
-      expect(p.rewards.star2.coins).toBe(0);
-      expect(p.rewards.star3.coins).toBe(0);
+      expect(clearRewardOf(p).coins).toBe(0);
+      expect(levelChallengesOf(p)).toEqual([]);
     }
   });
 

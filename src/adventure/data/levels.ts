@@ -29,56 +29,106 @@
  */
 import type { AttributeName, CharacterName } from '@/types';
 import { FINALE_BOSS_PROFILES, FINALE_BOSS_SLUGS, resolveCanonicalEnemyName } from '@/utils/alienRoster';
-import type { AdventureSave, FinaleBossSlug, LevelDef, RewardDef, StarRule } from '../types';
+import type { AdventureSave, FinaleBossSlug, LevelChallengeDef, LevelDef, MainObjectiveDef, RewardDef } from '../types';
 import { FINALE_BOSS_DIMENSIONS, HYDRA_HEAD_DIMENSIONS, LEVEL_DIMENSIONS, canReach4D } from './dimensions';
+import { LEVEL_CHALLENGES } from './levelChallenges';
 import { FINALE_BOSS_PARRIES, resolveParrySpec } from './parry';
 
 const A2: AttributeName[] = ['shape', 'color'];
 const A3: AttributeName[] = ['shape', 'color', 'number'];
 // Worlds 3-5 play on A3 too: shading only switches on during a Shading Surge (rules.shadingSurge)
 
-/**
- * Level 1-2 custom 3-goal star rule:
- *   ★1 = Defeat Prickle
- *   ★2 = Make 2 All Orange matches
- *   ★3 = Make 4 matches in a row without a mistake (pairs with Hearts + Snowball!)
- */
-const LEVEL_1_2_STAR_RULE: StarRule = {
-  kind: 'goals',
-  star2: { kind: 'colorSets', color: 'red', n: 2 },
-  star3: { kind: 'streak', n: 4 },
+/** Merge weapon arrays preserving order and removing duplicates. */
+const mergeUnique = (a?: readonly string[], b?: readonly string[]): string[] | undefined => {
+  const out: string[] = [];
+  for (const id of [...(a ?? []), ...(b ?? [])]) {
+    if (!out.includes(id)) out.push(id);
+  }
+  return out.length > 0 ? out : undefined;
 };
 
-/** Authoring shape: coins may be omitted on a star and are filled in by `normalizeRewards`. */
+/** Authoring shape: coins & structured Objective/Challenges are normalized by `build`. */
 type RewardInput = Partial<RewardDef>;
-type LevelInput = Omit<LevelDef, 'rewards'> & {
+type LevelInput = Omit<LevelDef, 'rewards' | 'challenges' | 'clearReward' | 'challengeBonusReward' | 'mainObjective'> & {
+  mainObjective?: MainObjectiveDef;
+  challenges?: readonly LevelChallengeDef[];
   rewards: { star1: RewardInput; star2: RewardInput; star3: RewardInput };
 };
 
 const round10 = (n: number) => Math.max(10, Math.round(n / 10) * 10);
 
 /**
- * Steep star-scaled coin payouts starting from Level 1-1:
- *   World 1 baseline (`coinMultiplier = 1`): 1★ = +100¢, 2★ = +150¢ (250¢ total), 3★ = +350¢ (600¢ total).
- *   Scales smoothly per world via `coinMultiplier` while keeping `c1 < c2 < c3`.
- *   Practice/sandbox levels stay at 0¢.
+ * Unified Objective + Optional Challenge reward normalizer:
+ *  - `clearReward`: ONE clean stage-clear payout merging primary unlocks (`star1` + `star2`)
+ *    plus world-scaled clear coins (`200 * coinMultiplier`).
+ *  - `challengeBonusReward`: optional mastery bonus unlock (`star3` weapon copy / cosmetic)
+ *    granted on completing your first Optional Challenge on the stage.
+ *  - Each Optional Challenge pays `stars * 70 * coinMultiplier` coins on first completion.
+ *  - Practice/sandbox levels stay at 0¢.
  */
-const normalizeRewards = (l: LevelInput): LevelDef['rewards'] => {
-  if (l.rules.sandbox) {
-    return {
-      star1: { ...l.rewards.star1, coins: 0 },
-      star2: { ...l.rewards.star2, coins: 0 },
-      star3: { ...l.rewards.star3, coins: 0 },
-    };
-  }
+const normalizeLevel = (l: LevelInput): LevelDef => {
+  const isSandbox = Boolean(l.rules.sandbox);
   const m = Math.max(1, l.coinMultiplier);
-  const c1 = round10(100 * m);
-  const c2 = round10(150 * m);
-  const c3 = round10(350 * m);
+
+  const normalizedRewards: LevelDef['rewards'] = isSandbox
+    ? {
+        star1: { ...l.rewards.star1, coins: 0 },
+        star2: { ...l.rewards.star2, coins: 0 },
+        star3: { ...l.rewards.star3, coins: 0 },
+      }
+    : {
+        star1: { ...l.rewards.star1, coins: round10(100 * m) },
+        star2: { ...l.rewards.star2, coins: round10(150 * m) },
+        star3: { ...l.rewards.star3, coins: round10(350 * m) },
+      };
+
+  const clearWeapons = mergeUnique(l.rewards.star1.weapons, l.rewards.star2.weapons);
+  const clearReward: RewardDef = {
+    coins: isSandbox ? 0 : round10(250 * m),
+    ...(clearWeapons ? { weapons: clearWeapons } : {}),
+    ...(l.rewards.star1.character || l.rewards.star2.character
+      ? { character: l.rewards.star1.character ?? l.rewards.star2.character }
+      : {}),
+    ...(l.rewards.star1.evolution || l.rewards.star2.evolution
+      ? { evolution: l.rewards.star1.evolution ?? l.rewards.star2.evolution }
+      : {}),
+    ...(l.rewards.star1.unlockFeature || l.rewards.star2.unlockFeature
+      ? { unlockFeature: l.rewards.star1.unlockFeature ?? l.rewards.star2.unlockFeature }
+      : {}),
+  };
+
+  const bonusWeapons = l.rewards.star3.weapons?.length ? [...l.rewards.star3.weapons] : undefined;
+  const hasBonusUnlock = Boolean(
+    bonusWeapons || l.rewards.star3.character || l.rewards.star3.evolution || l.rewards.star3.unlockFeature
+  );
+  const challengeBonusReward: RewardDef | undefined = hasBonusUnlock
+    ? {
+        coins: 0,
+        ...(bonusWeapons ? { weapons: bonusWeapons } : {}),
+        ...(l.rewards.star3.character ? { character: l.rewards.star3.character } : {}),
+        ...(l.rewards.star3.evolution ? { evolution: l.rewards.star3.evolution } : {}),
+        ...(l.rewards.star3.unlockFeature ? { unlockFeature: l.rewards.star3.unlockFeature } : {}),
+      }
+    : undefined;
+
+  const rawChallenges = isSandbox ? [] : (l.challenges ?? LEVEL_CHALLENGES[l.id] ?? []);
+  const challenges: LevelChallengeDef[] = rawChallenges.map(ch => ({
+    ...ch,
+    coins: isSandbox ? 0 : (ch.coins ?? round10(ch.stars * 70 * m)),
+  }));
+
+  const primaryAlwaysOn = challenges.find(ch => ch.mode === 'always_on' && ch.condition);
+  const mainObjective: MainObjectiveDef =
+    l.mainObjective ?? (l.id === '1-1' ? { kind: 'guided_intro' } : { kind: 'defeat' });
+
   return {
-    star1: { ...l.rewards.star1, coins: c1 },
-    star2: { ...l.rewards.star2, coins: c2 },
-    star3: { ...l.rewards.star3, coins: c3 },
+    ...l,
+    mainObjective,
+    challenges,
+    clearReward,
+    ...(challengeBonusReward ? { challengeBonusReward } : {}),
+    challenge: primaryAlwaysOn?.condition ?? l.challenge,
+    rewards: normalizedRewards,
   };
 };
 
@@ -106,7 +156,6 @@ const RAW_LEVELS: LevelInput[] = [
     rules: { attributes: A2, boardSize: 9, moves: 9, hearts: 3 },
     foes: [{ name: 'Poko-Spike', alienSlug: 'poko-spike', icon: 'caro-asercion/hedgehog', hp: 430, taunt: 'Careful! My laser-quills only respect All-Orange matches!' }],
     challenge: { kind: 'colorSets', color: 'red', n: 2 },
-    starRule: LEVEL_1_2_STAR_RULE,
     coinMultiplier: 1, difficulty: 1,
     rewards: { star1: { coins: 10 }, star2: { coins: 20, weapons: ['magnet'] }, star3: { coins: 35 } },
     recommended: ['Orange Tabby'],
@@ -260,7 +309,7 @@ const RAW_LEVELS: LevelInput[] = [
     // Duds clog the board: Flint Spark (★) burns Duds & teaches permanent Board-Slot Power right after 2-5 Card Power!
     // War Drum (★★) brings speed-beat Card Power; Blast Powder (★★★) levels up to clear Duds faster.
     rules: { attributes: A3, timer: 64, hearts: 3, startingHints: 1 },
-    foes: [{ enemy: 'Junk-Worm', alienSlug: 'junk-worm', hp: 5800, taunt: 'One Earthling’s kitchen junk is MY unstoppable space deck!' }],
+    foes: [{ enemy: 'Junk-Worm', alienSlug: 'junk-worm', hp: 4900, taunt: 'One Earthling’s kitchen junk is MY unstoppable space deck!' }],
     challenge: { kind: 'explosions', n: 3 }, coinMultiplier: 1.7, difficulty: 3,
     rewards: { star1: { coins: 40, weapons: ['flint-spark'] }, star2: { weapons: ['war-drum'] }, star3: { coins: 90, weapons: ['blast-powder'] } },
     recommended: ['Corgi'],
@@ -319,7 +368,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '3-2', biome: 'canyon', name: 'Sabotage!', introduces: 'charm_slots',
     // Puzzle: the goblin halves three weapon kinds. Tightrope (★) builds on Mirror Shard with a -30% off-rope risk!
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 88, hearts: 3, startingHints: 2, startingGraces: 1 },
-    foes: [{ enemy: 'Jammer-Zix', alienSlug: 'jammer-zix', hp: 35945, taunt: 'Nice weapon belt! Shame if my sick 80s bassline jammed HALF of it!' }],
+    foes: [{ enemy: 'Jammer-Zix', alienSlug: 'jammer-zix', hp: 20000, taunt: 'Nice weapon belt! Shame if my sick 80s bassline jammed HALF of it!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.3, difficulty: 3,
     rewards: { star1: { coins: 65, weapons: ['tightrope'] }, star2: { weapons: ['fortunes-favor'] }, star3: { coins: 230 } },
   },
@@ -656,10 +705,10 @@ const RAW_LEVELS: LevelInput[] = [
 ];
 
 // ════════════════════ SIDE BRANCHES — fighter trials & elites ════════════════════
-// Secret until they open: ★★ on the level they hang off (a main level or, in
-// Worlds 3–4, another branch). Fighter trials hang off the level that recruits
-// the fighter, so you always own the fighter they teach.
-export const BRANCH_STAR_REQUIREMENT = 2;
+// Secret until they open: Practice & Fighter Trials open on clearing their parent
+// (plus owning the trial fighter); Elite side branches open on clearing their
+// parent AND completing at least 1 Optional Challenge star on it (`BRANCH_STAR_REQUIREMENT`).
+export const BRANCH_STAR_REQUIREMENT = 1;
 
 const BRANCHES: LevelInput[] = [
   // World 1
@@ -836,7 +885,7 @@ const withDimensions = (l: LevelInput): LevelInput => {
 };
 
 const build = (levels: LevelInput[]): LevelDef[] =>
-  levels.map(withRoundLength).map(withDimensions).map(l => ({ ...l, rewards: normalizeRewards(l) }));
+  levels.map(withRoundLength).map(withDimensions).map(normalizeLevel);
 
 /** The campaign: every level that earns stars (the main path and its side branches). */
 export const LEVELS: LevelDef[] = build([...RAW_LEVELS, ...BRANCHES]);
@@ -855,8 +904,11 @@ export const SIDE_PATHS: LevelDef[] = EVERY_LEVEL.filter(l => l.branchOf);
 /** Side paths hanging directly off this level (a main level or another branch). */
 export const branchesOf = (levelId: string): LevelDef[] => SIDE_PATHS.filter(l => l.branchOf === levelId);
 
-/** Stars on its parent that open (and reveal) a side path. */
-export const branchStars = (level: LevelDef): number => level.opensAt ?? BRANCH_STAR_REQUIREMENT;
+/** Challenge stars on its parent that open an Elite side path (0 for practice & fighter trials, which open on clear). */
+export const branchStars = (level: LevelDef): number => {
+  if (level.rules.sandbox || FIGHTER_TRIAL_OWNER[level.id]) return 0;
+  return level.opensAt ?? BRANCH_STAR_REQUIREMENT;
+};
 
 /** Fighter required to unlock each Fighter Trial side branch (prevents teaching an unrescued fighter). */
 const FIGHTER_TRIAL_OWNER: Readonly<Record<string, CharacterName>> = {
@@ -871,13 +923,21 @@ const FIGHTER_TRIAL_OWNER: Readonly<Record<string, CharacterName>> = {
 export const trialFighterOwner = (level: LevelDef): CharacterName | undefined =>
   FIGHTER_TRIAL_OWNER[level.id];
 
+/** True when a save has cleared `levelId` (via `clearedLevels` or legacy `stars >= 1`). */
+const hasClearedParent = (
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'clearedLevels'>>,
+  levelId: string
+): boolean => Boolean(save.clearedLevels?.includes(levelId) || (save.stars[levelId] ?? 0) >= 1);
+
 /** A side path the player has not opened yet: it is not on the map, and nothing should name it. */
 export const isPathHidden = (
   level: LevelDef,
-  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'unlockedFighters'>>
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'unlockedFighters' | 'clearedLevels'>>
 ): boolean => {
   if (!level.branchOf) return false;
-  if ((save.stars[level.branchOf] ?? 0) < branchStars(level)) return true;
+  if (!hasClearedParent(save, level.branchOf)) return true;
+  const needStars = branchStars(level);
+  if (needStars > 0 && (save.stars[level.branchOf] ?? 0) < needStars) return true;
   const requiredFighter = FIGHTER_TRIAL_OWNER[level.id];
   if (requiredFighter && save.unlockedFighters && !save.unlockedFighters.includes(requiredFighter)) {
     return true;

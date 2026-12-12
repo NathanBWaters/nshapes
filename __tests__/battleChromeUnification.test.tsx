@@ -148,11 +148,15 @@ describe('Before-Battle & Post-Battle Chrome Unification', () => {
     expect(advView.getByTestId('preview-enemy-hp')).toBeTruthy();
     expect(advView.getByTestId('preview-tabs')).toBeTruthy();
     expect(advView.getByTestId('preview-tab-briefing')).toBeTruthy();
+    expect(advView.getByTestId('preview-tab-enemy')).toBeTruthy();
     expect(advView.getByTestId('preview-tab-loadout')).toBeTruthy();
-    expect(advView.getByTestId('preview-loadout-summary')).toBeTruthy();
+    expect(advView.getByTestId('preview-main-objective')).toBeTruthy();
     expect(advView.getByTestId('preview-play')).toBeTruthy();
 
-    fireEvent.press(advView.getByTestId('preview-open-loadout'));
+    fireEvent.press(advView.getByTestId('preview-tab-enemy'));
+    expect(advView.getByTestId('preview-enemy-pane')).toBeTruthy();
+
+    fireEvent.press(advView.getByTestId('preview-tab-loadout'));
     expect(advView.getByTestId('preview-loadout-pane')).toBeTruthy();
 
     let spireRun = createSpireRun('Orange Tabby', 0, 7701);

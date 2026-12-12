@@ -76,7 +76,14 @@ import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import { evalEvoFormula } from '../data/evoScaling';
 import { PASSIVES } from '../data/passives';
 import { PARRY_RULES } from '../data/parry';
-import { challengeProgress, evaluateChallenge } from './challenges';
+import {
+  challengeProgress,
+  computeRunCompletedChallengeIds,
+  computeRunEarnedStars,
+  evaluateChallenge,
+  evaluateLevelChallenges,
+} from './challenges';
+import { levelChallengesOf } from '../data/levelChallenges';
 import { applyUnparriedStrike, initParryState, resolveParryOnSet, tickParry } from './parry';
 import {
   addCoins, addConnection, addGraces, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
@@ -304,10 +311,15 @@ const resolve = (d: Draft, allowCoopTimeout = false) => {
     if (brokenOnWin > 0) d.roundStats.tripleCardsCleared += brokenOnWin;
     d.status = 'won';
     d.endReason = 'defeated';
+    const completedIds = computeRunCompletedChallengeIds(d);
+    const activeChallengeCount = evaluateLevelChallenges(d).filter(e => e.active).length;
+    d.completedChallengeIds = completedIds;
     d.challengeMet =
-      d.level.starRule?.kind === 'goals'
-        ? evaluateChallenge(d, d.level.starRule.star2).met && evaluateChallenge(d, d.level.starRule.star3).met
-        : challengeProgress(d).met;
+      levelChallengesOf(d.level).length > 0
+        ? activeChallengeCount > 0 && completedIds.length >= activeChallengeCount
+        : d.level.starRule?.kind === 'goals'
+          ? evaluateChallenge(d, d.level.starRule.star2).met && evaluateChallenge(d, d.level.starRule.star3).met
+          : challengeProgress(d).met;
     emit(d, 'foe_defeated');
     return;
   }
@@ -335,14 +347,19 @@ const resolve = (d: Draft, allowCoopTimeout = false) => {
       return;
     }
   }
-  const mustDefeatForGoal = d.level.starRule?.kind === 'goals';
+  // Under the Main Objective system, campaign stages require defeating the enemy to clear.
+  // Synthetic test levels without `mainObjective`/`challenges` preserve legacy survival behavior.
+  const mustDefeatToWin =
+    d.level.mainObjective?.kind === 'defeat' ||
+    levelChallengesOf(d.level).length > 0 ||
+    d.level.starRule?.kind === 'goals';
   if (d.movesLeft !== null && d.movesLeft <= 0) {
     if (d.isCoop) {
       // Co-Op Adventure move exhaustion puts the local player in spectate until allies finish or server forces defeat
       return;
     }
     onFoeOrStageEndPassives(d);
-    d.status = mustDefeatForGoal ? 'lost' : 'won';
+    d.status = mustDefeatToWin ? 'lost' : 'won';
     d.endReason = 'survived';
     emit(d, 'moves_out');
     return;
@@ -354,7 +371,7 @@ const resolve = (d: Draft, allowCoopTimeout = false) => {
       return;
     }
     onFoeOrStageEndPassives(d);
-    d.status = mustDefeatForGoal ? 'lost' : 'won';
+    d.status = mustDefeatToWin ? 'lost' : 'won';
     d.endReason = 'survived';
     emit(d, 'time_up');
     return;
@@ -2587,24 +2604,89 @@ export interface CreateRunOptions {
   trackRuleFirings?: boolean;
 }
 
-export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunOptions): RunState => {
+export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateRunOptions): RunState => {
   const fighter = save.selectedFighter;
   const rng = createRng(opts.seed);
   const foeRng = createRng((opts.seed ^ 0x2545f491) >>> 0);
   const ov = opts.overrides;
   const relief = opts.relief;
   const forceTut = Boolean(ov?.forceOpeningTutorial);
-  const loadout = startingLoadout(level, save, forceTut ? new Set() : opts.features, () => rng.next(), ov);
+  const chMod = relief?.tailwindActive ? undefined : relief?.challengeModifier;
+  const activeChallengeIds =
+    !relief?.tailwindActive && relief?.activeChallengeIds && relief.activeChallengeIds.length > 0
+      ? [...relief.activeChallengeIds]
+      : undefined;
+
+  // Apply board-level Toggleable Challenge modifiers (extra hazards / Shading Surge) onto effective run level
+  const level: LevelDef =
+    chMod && (chMod.timeBombs || chMod.snares || chMod.shadingSurge)
+      ? {
+          ...rawLevel,
+          rules: {
+            ...rawLevel.rules,
+            ...(chMod.shadingSurge ? { shadingSurge: true } : {}),
+            ...(chMod.timeBombs || chMod.snares
+              ? {
+                  hazards: {
+                    ...rawLevel.rules.hazards,
+                    ...(chMod.timeBombs
+                      ? {
+                          timeBombs: rawLevel.rules.hazards?.timeBombs
+                            ? {
+                                every: Math.min(rawLevel.rules.hazards.timeBombs.every, chMod.timeBombs.every),
+                                seconds: Math.min(rawLevel.rules.hazards.timeBombs.seconds, chMod.timeBombs.seconds),
+                              }
+                            : chMod.timeBombs,
+                        }
+                      : {}),
+                    ...(chMod.snares
+                      ? {
+                          snares: rawLevel.rules.hazards?.snares
+                            ? { every: Math.min(rawLevel.rules.hazards.snares.every, chMod.snares.every) }
+                            : chMod.snares,
+                        }
+                      : {}),
+                  },
+                }
+              : {}),
+          },
+        }
+      : rawLevel;
+
+  // Compact Belt modifier (`maxWeapons`): cleanly restricts equipped weapons to the first N belt slots
+  const effectiveSave: AdventureSave =
+    chMod?.maxWeapons !== undefined && save.charms.length > chMod.maxWeapons
+      ? { ...save, charms: save.charms.slice(0, chMod.maxWeapons) }
+      : save;
+
+  const loadout = startingLoadout(level, effectiveSave, forceTut ? new Set() : opts.features, () => rng.next(), ov);
   const features = loadout.features;
   const gear = forceTut ? false : features.has('gear');
-  const { stats, weapons, maxHearts: rawMaxHearts, timer: rawTimer, bonusDamagePerMatch, coinBonusPercent } = loadout;
+  const { stats: rawStats, weapons, maxHearts: rawMaxHearts, timer: rawTimer, bonusDamagePerMatch, coinBonusPercent } = loadout;
+  const stats =
+    chMod?.noHints || chMod?.noGraces
+      ? {
+          ...rawStats,
+          ...(chMod.noHints ? { hints: 0 } : {}),
+          ...(chMod.noGraces ? { graces: 0 } : {}),
+        }
+      : rawStats;
   const lockOneHp = gear && (loadout.modifiers.passiveTuning?.['glass.lockOneHp'] ?? 0) > 0;
-  const maxHearts =
+  let computedMaxHearts =
     rawMaxHearts !== null
       ? lockOneHp
         ? 1
         : Math.max(1, rawMaxHearts + (relief?.extraHearts ?? 0))
       : null;
+  if (computedMaxHearts !== null && !lockOneHp && chMod) {
+    if (chMod.heartsPenalty && chMod.heartsPenalty > 0) {
+      computedMaxHearts = Math.max(2, computedMaxHearts - chMod.heartsPenalty);
+    }
+    if (chMod.heartsCap !== undefined) {
+      computedMaxHearts = Math.min(computedMaxHearts, Math.max(2, chMod.heartsCap));
+    }
+  }
+  const maxHearts = computedMaxHearts;
   const timer =
     rawTimer !== null && relief?.timerScale && relief.timerScale !== 1
       ? Math.max(10, Math.round(rawTimer * relief.timerScale))
@@ -2629,10 +2711,14 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
   const boardOverflow = Math.max(0, desiredBoardSize - MAX_BOARD);
   const first = createFoe(level.foes[0], foeRng.next);
   const baseMoves = level.rules.moves !== undefined ? level.rules.moves : null;
-  const startingMoves =
+  const scaledMoves =
     baseMoves !== null && rawTimer === null && relief?.timerScale && relief.timerScale !== 1
       ? Math.max(3, Math.round(baseMoves * relief.timerScale))
       : baseMoves;
+  const startingMoves =
+    scaledMoves !== null && chMod?.movesPenalty && chMod.movesPenalty > 0
+      ? Math.max(3, scaledMoves - chMod.movesPenalty)
+      : scaledMoves;
   const reliefHpScale = relief?.foeHpScale ?? 1;
   const firstFoeHp = scaledFoeHp(level.foes[0].hp, reliefHpScale);
   const totalFoeHp = level.foes.reduce((sum, f) => sum + scaledFoeHp(f.hp, reliefHpScale), 0);
@@ -2723,6 +2809,8 @@ export const createRun = (level: LevelDef, save: AdventureSave, opts: CreateRunO
     ...(relief?.cauldronWager
       ? { cauldronWager: typeof relief.cauldronWager === 'number' ? relief.cauldronWager : 1 }
       : {}),
+    ...(activeChallengeIds ? { activeChallengeIds } : {}),
+    ...(chMod && Object.keys(chMod).length > 0 ? { activeChallengeModifier: chMod } : {}),
     growthMemo: { lastSetColor: null, lastHintAtMs: null },
     elapsedMs: 0,
     lastMatchAtMs: 0,
@@ -4347,11 +4435,18 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
   const lastLogDamage = d.log.length > 0 ? d.log[d.log.length - 1].damage : 0;
   const prevBiggest = d.biggestHit;
   syncBiggestHit(d, Math.max(d.totalDamage - actionStartDamage, lastLogDamage));
-  if (d.status === 'won' && d.biggestHit > prevBiggest) {
-    d.challengeMet =
-      d.level.starRule?.kind === 'goals'
-        ? evaluateChallenge(d, d.level.starRule.star2).met && evaluateChallenge(d, d.level.starRule.star3).met
-        : challengeProgress(d).met;
+  if (d.status === 'won') {
+    const completedIds = computeRunCompletedChallengeIds(d);
+    const activeChallengeCount = evaluateLevelChallenges(d).filter(e => e.active).length;
+    d.completedChallengeIds = completedIds;
+    if (d.biggestHit > prevBiggest || levelChallengesOf(d.level).length > 0) {
+      d.challengeMet =
+        levelChallengesOf(d.level).length > 0
+          ? activeChallengeCount > 0 && completedIds.length >= activeChallengeCount
+          : d.level.starRule?.kind === 'goals'
+            ? evaluateChallenge(d, d.level.starRule.star2).met && evaluateChallenge(d, d.level.starRule.star3).met
+            : challengeProgress(d).met;
+    }
   }
   return finish(d, state);
 };
@@ -4511,9 +4606,17 @@ const tickClock = (d: Draft, ms: number) => {
   }
 };
 
-/** ★ = survived, ★★ = every foe defeated, ★★★ = defeated + challenge (capped by relief.starCap when Tailwind is active). */
+/**
+ * Compute total stars earned in this victorious run:
+ *  - For campaign levels with Optional Challenges (`1–5★` each): returns the sum of
+ *    earned challenge stars (`0` when lost or when Friendly Tailwind relief is ON).
+ *  - For synthetic test levels without `challenges`: preserves legacy `starRule` scoring.
+ */
 export const computeStars = (s: RunState): number => {
   if (s.status !== 'won') return 0;
+  if (levelChallengesOf(s.level).length > 0) {
+    return computeRunEarnedStars(s);
+  }
   const rule = s.level.starRule;
   const raw =
     rule?.kind === 'accuracy'

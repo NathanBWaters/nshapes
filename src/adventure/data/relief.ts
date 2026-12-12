@@ -7,6 +7,7 @@
  */
 import type { AdventureSave, LevelDef, RunReliefOptions } from '../types';
 import { worldNumber } from './biomes';
+import { composeChallengeModifiers, levelChallengesOf } from './levelChallenges';
 
 /** Upward difficulty wager tier on LevelPreview (World 2+). */
 export type CauldronWagerTier = 0 | 1 | 2;
@@ -16,10 +17,11 @@ export type { RunReliefOptions };
 // ─── Friendly Tailwind (Loss-Streak Relief) ──────────────────────────────────
 
 /**
- * Maximum stars earnable with Friendly Tailwind ON (`1` protects ★★/★★★ prestige
- * while guaranteeing road progress; tunable 1-line constant to `3` if desired).
+ * Maximum Optional Challenge stars earnable with Friendly Tailwind ON (`0` lets
+ * Tailwind clear the Main Objective & unlock the road ahead while keeping
+ * Optional Challenge stars full-strength).
  */
-export const TAILWIND_STAR_CAP: 1 | 3 = 1;
+export const TAILWIND_STAR_CAP: 0 | 1 | 3 = 0;
 
 /** Consecutive defeats on a level before Friendly Tailwind becomes available. */
 export const TAILWIND_LOSS_THRESHOLD = 2;
@@ -165,8 +167,15 @@ export const shouldEnableLossStreakNudge = (
  */
 export const resolveRunReliefOptions = (
   level: LevelDef,
-  save: Pick<AdventureSave, 'coins' | 'coinsUnlocked' | 'consecutiveLosses' | 'cauldronWager' | 'tailwindActive'>,
-  overrides?: { tailwindActive?: boolean; cauldronWager?: CauldronWagerTier }
+  save: Pick<
+    AdventureSave,
+    'coins' | 'coinsUnlocked' | 'consecutiveLosses' | 'cauldronWager' | 'tailwindActive' | 'activeChallengeToggles'
+  >,
+  overrides?: {
+    tailwindActive?: boolean;
+    cauldronWager?: CauldronWagerTier;
+    activeChallengeIds?: readonly string[];
+  }
 ): RunReliefOptions => {
   const tailwindRequested = overrides?.tailwindActive ?? Boolean(save.tailwindActive);
   const tailwindActive = tailwindRequested && isTailwindOffered(level, save);
@@ -180,8 +189,15 @@ export const resolveRunReliefOptions = (
       foeHpScale: 1,
       coinMultiplier: 1,
       starCap: FRIENDLY_TAILWIND.starCap,
+      activeChallengeIds: [],
     };
   }
+
+  const levelChallenges = levelChallengesOf(level);
+  const validToggleIds = new Set(levelChallenges.filter(c => c.mode === 'toggle').map(c => c.id));
+  const rawActiveIds = overrides?.activeChallengeIds ?? save.activeChallengeToggles?.[level.id] ?? [];
+  const activeChallengeIds = rawActiveIds.filter(id => validToggleIds.has(id));
+  const challengeModifier = composeChallengeModifiers(levelChallenges, activeChallengeIds);
 
   const requestedTier = overrides?.cauldronWager ?? save.cauldronWager ?? 0;
   const wagerTier: CauldronWagerTier =
@@ -191,50 +207,53 @@ export const resolveRunReliefOptions = (
       ? requestedTier
       : 0;
   const wager = getCauldronWager(wagerTier);
+  const hpBonus = challengeModifier.foeHpBonusPct ?? 0;
+  const parrySpeedBonus = challengeModifier.parrySpeedBonusPct ?? 0;
+  const clockPenalty = challengeModifier.clockPenaltyPct ?? 0;
+
   return {
     tailwindActive: false,
     cauldronWager: wager.tier,
     extraHearts: 0,
-    timerScale: 1,
-    parryWindupScale: wager.parryWindupScale,
-    foeHpScale: wager.foeHpScale,
+    timerScale: clockPenalty > 0 ? Math.max(0.5, 1 - clockPenalty) : 1,
+    parryWindupScale: Math.max(0.55, wager.parryWindupScale * (1 - parrySpeedBonus)),
+    foeHpScale: Math.round(wager.foeHpScale * (1 + hpBonus) * 1000) / 1000,
     coinMultiplier: wager.coinMultiplier,
+    ...(activeChallengeIds.length > 0 ? { activeChallengeIds, challengeModifier } : {}),
   };
 };
 
 /**
  * Compute Cauldron wager coin settlement after a fight ends:
- * - KO (`stars >= 2`): wins `stakeCoins` profit (player keeps stake + gains +stake; net delta `+stakeCoins` if stake wasn't deducted upfront, or `+2 * stakeCoins` if deducted upfront).
- *   We use net settlement in `applyLevelResult`:
- *   - On KO (`stars >= 2`): net `+stakeCoins` bonus (equivalent to staking upfront and winning `2×` back) + coin multiplier on fight coins!
- *   - On survival (`stars === 1`): stake returned (`0` net stake loss, standard coins).
- *   - On defeat (`stars === 0`): loses staked coins (`-Math.min(save.coins, stakeCoins)`).
+ * - Cleared (`won === true`): net `+stakeCoins` bonus + coin multiplier on fight coins!
+ * - Defeat (`won === false`): loses staked coins (`-Math.min(save.coins, stakeCoins)`).
  */
 export const settleCauldronWager = (
   tier: CauldronWagerTier,
-  stars: number,
+  wonOrStars: boolean | number,
   runCoins: number,
   availableCoins: number
 ): {
-  /** Adjusted run coins after wager multiplier (only multiplied on KO) */
+  /** Adjusted run coins after wager multiplier (only multiplied on KO / victory) */
   adjustedRunCoins: number;
-  /** Net stake gain/loss (+stake on KO, 0 on 1★ survival, -stake on 0★ defeat) */
+  /** Net stake gain/loss (+stake on KO, -stake on defeat) */
   stakeDelta: number;
 } => {
   const safeRunCoins = Number.isFinite(runCoins) ? Math.max(0, Math.floor(runCoins)) : 0;
   const safeAvailCoins = Number.isFinite(availableCoins) ? Math.max(0, Math.floor(availableCoins)) : 0;
-  const safeStars = Number.isFinite(stars) ? Math.max(0, Math.min(3, Math.floor(stars))) : 0;
+  const won = typeof wonOrStars === 'boolean' ? wonOrStars : Number.isFinite(wonOrStars) && wonOrStars >= 2;
+  const survivedLegacy = typeof wonOrStars === 'number' && wonOrStars === 1;
   const wager = getCauldronWager(tier);
   if (wager.tier === 0) {
     return { adjustedRunCoins: safeRunCoins, stakeDelta: 0 };
   }
-  if (safeStars >= 2) {
+  if (won) {
     return {
       adjustedRunCoins: Math.round(safeRunCoins * wager.coinMultiplier),
       stakeDelta: wager.stakeCoins,
     };
   }
-  if (safeStars === 1) {
+  if (survivedLegacy) {
     return { adjustedRunCoins: safeRunCoins, stakeDelta: 0 };
   }
   const loss = Math.min(safeAvailCoins, wager.stakeCoins);
@@ -251,8 +270,8 @@ export const computeRetreatCoins = (matchesMade: number, earnedRunCoins: number,
   return Math.floor(earnedRunCoins * RETREAT_COIN_RETENTION);
 };
 
-/** Apply Friendly Tailwind star cap cleanly without lowering an already-earned higher star rating. */
+/** Apply Friendly Tailwind star cap cleanly (returns 0 challenge stars while Tailwind relief is ON). */
 export const applyTailwindStarCap = (rawStars: number, tailwindActive: boolean): number => {
-  const clamped = Number.isFinite(rawStars) ? Math.max(0, Math.min(3, Math.floor(rawStars))) : 0;
+  const clamped = Number.isFinite(rawStars) ? Math.max(0, Math.floor(rawStars)) : 0;
   return tailwindActive ? Math.min(clamped, TAILWIND_STAR_CAP) : clamped;
 };

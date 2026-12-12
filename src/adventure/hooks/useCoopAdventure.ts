@@ -29,6 +29,7 @@ import { foeDisplay } from '@/adventure/data/foes';
 import { resolveParrySpec } from '@/adventure/data/parry';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
 import { computeStars } from '@/adventure/engine/run';
+import { levelChallengesOf } from '@/adventure/data/levelChallenges';
 import { decodeCoopVfxLabel, encodeCoopVfxLabel } from '@/adventure/fx/coopAllyVolley';
 import { normalizeCoopRoomCode } from '@/adventure/dailySeed';
 import type {
@@ -331,9 +332,9 @@ export const buildAdventureStartFightPayload = (
 };
 
 /**
- * Compute earned stars for an Adventure Mode fight, ensuring that untimed
- * move-limited World 1 Co-Op fights ending via `out_of_moves` award 1★ cleanly
- * whenever the player survived with `hearts > 0` (not caged).
+ * Compute earned Optional Challenge stars for an Adventure Mode fight.
+ * On legacy synthetic levels without structured `challenges`, untimed Co-Op
+ * survival still grants 1★ cleanly when hearts remain.
  */
 export const computeAdventureCoopStars = (
   run: RunState,
@@ -342,6 +343,9 @@ export const computeAdventureCoopStars = (
 ): number => {
   if (run.status === 'won') {
     return computeStars(run);
+  }
+  if (levelChallengesOf(level).length > 0 || level.mainObjective?.kind === 'defeat') {
+    return 0;
   }
   const survivedMoveLimit =
     isCoop &&

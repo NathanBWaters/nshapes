@@ -25,7 +25,7 @@ export const BIOMES: BiomeDef[] = [
     id: 'woods',
     name: 'Crash-Site Woods',
     subtitle: 'Earth · Climb to the Boarding Saucer',
-    starGate: 10,
+    starGate: 8,
     colors: {
       sky: '#DCEBDD',
       skyTop: '#C9DFCE',
@@ -45,7 +45,7 @@ export const BIOMES: BiomeDef[] = [
     id: 'canyon',
     name: 'S.S. Galaxy Noggin',
     subtitle: 'Aboard the Alien Spaceship',
-    starGate: 24,
+    starGate: 25,
     colors: {
       sky: '#DCEBF2',
       skyTop: '#C5DDE8',
@@ -65,7 +65,7 @@ export const BIOMES: BiomeDef[] = [
     id: 'peaks',
     name: 'Planet Noggin-9',
     subtitle: 'The Alien Motherworld',
-    starGate: 46,
+    starGate: 58,
     colors: {
       sky: '#EBE3FA',
       skyTop: '#DDD0F5',
@@ -85,7 +85,7 @@ export const BIOMES: BiomeDef[] = [
     id: 'summit',
     name: 'Overlord’s Citadel',
     subtitle: 'The Alien Boss Castle',
-    starGate: 76,
+    starGate: 105,
     colors: {
       sky: '#E6DCF7',
       skyTop: '#CEC0E8',

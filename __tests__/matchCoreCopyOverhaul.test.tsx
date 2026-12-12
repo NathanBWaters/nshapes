@@ -237,8 +237,8 @@ describe('Coin card gating, 3-goal StarRule, Pinatas challenge, COOP_SYNC_TIME, 
     });
     expect(describeChallengeDef({ kind: 'pinatas', n: 2 })).toBe('Match 2 Piñatas');
     expect(starGoals(level, 'Bramble Boar')).toEqual([
-      'Beat Bramble Boar',
-      'Make 2 all-orange matches',
+      'Defeat Bramble Boar',
+      'Match 2 Piñatas',
       'Match 2 Piñatas',
     ]);
 

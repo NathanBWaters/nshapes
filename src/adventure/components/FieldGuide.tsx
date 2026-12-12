@@ -144,14 +144,14 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
       ? {
           m: MECHANICS.set_parry,
           where: '1-6',
-          known: isMechanicKnown(save, 'set_parry') || (save.plays['1-6'] ?? 0) > 0 || (save.stars['1-6'] ?? 0) > 0,
+          known: isMechanicKnown(save, 'set_parry') || (save.plays['1-6'] ?? 0) > 0 || Boolean(save.clearedLevels?.includes('1-6')) || (save.stars['1-6'] ?? 0) > 0,
         }
       : null,
     MECHANICS.counter_parry
       ? {
           m: MECHANICS.counter_parry,
           where: '2-4',
-          known: isMechanicKnown(save, 'counter_parry') || (save.plays['2-4'] ?? 0) > 0 || (save.stars['2-4'] ?? 0) > 0,
+          known: isMechanicKnown(save, 'counter_parry') || (save.plays['2-4'] ?? 0) > 0 || Boolean(save.clearedLevels?.includes('2-4')) || (save.stars['2-4'] ?? 0) > 0,
         }
       : null,
   ];
@@ -437,9 +437,9 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
             >
               <PaperRibbon tone="teal" size="xs" notches="right" stitched icon="lorc/crossed-swords" label="Combat & Belt Rules" />
               {(() => {
-                const woodsOpen = isBiomeOpen(save, 'woods') || (save.stars['1-10'] ?? 0) >= 1;
-                const parryKnown = isMechanicKnown(save, 'set_parry') || (save.stars['1-6'] ?? 0) >= 1;
-                const sacrificeUnlocked = (save.stars['2-5'] ?? 0) >= 1 || (save.stars['2-6'] ?? 0) >= 1;
+                const woodsOpen = isBiomeOpen(save, 'woods') || Boolean(save.clearedLevels?.includes('1-10')) || (save.stars['1-10'] ?? 0) >= 1;
+                const parryKnown = isMechanicKnown(save, 'set_parry') || Boolean(save.clearedLevels?.includes('1-6')) || (save.stars['1-6'] ?? 0) >= 1;
+                const sacrificeUnlocked = Boolean(save.clearedLevels?.includes('2-5')) || Boolean(save.clearedLevels?.includes('2-6')) || (save.stars['2-5'] ?? 0) >= 1 || (save.stars['2-6'] ?? 0) >= 1;
                 const hasUnderstudy = save.armory.includes('understudy');
                 const tips: string[] = [
                   woodsOpen

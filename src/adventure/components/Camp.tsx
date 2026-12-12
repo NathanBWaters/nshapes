@@ -882,7 +882,8 @@ const Camp: React.FC<Props> = ({
   }
 
   const section = SECTIONS.find(x => x.id === tab);
-  const practiceUnlocked = (save.stars['1-4'] ?? 0) >= 1 || save.seenMechanics.includes('practice');
+  const practiceUnlocked =
+    Boolean(save.clearedLevels?.includes('1-4')) || (save.stars['1-4'] ?? 0) >= 1 || save.seenMechanics.includes('practice');
   const showTestLoadoutBtn = Boolean(onTestLoadout) && practiceUnlocked && (tab === null || LOADOUT_TABS.has(tab));
   const sectionRows = SECTIONS.map(x => ({ ...x, status: statusOf(x.id) }));
   const activeTourId =
@@ -1990,7 +1991,7 @@ const Camp: React.FC<Props> = ({
               </View>
             )}
 
-            {save.armory.length === 0 && <Text style={st.blurb}>Nothing here yet. Some stars unlock a weapon.</Text>}
+            {save.armory.length === 0 && <Text style={st.blurb}>Nothing here yet. Clear battles to unlock new weapons.</Text>}
 
             {save.armory.length > 0 && filteredArmory.length === 0 && (
               <View style={st.emptyFilterWrap} testID="camp-armory-empty-filter">

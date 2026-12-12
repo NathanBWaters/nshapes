@@ -8,6 +8,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Pressable, useWindowDimension
 import Svg, { Line, Path, Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import {
+  CraftIcon,
   PaperRibbon,
   PaperSurface,
   StitchedButton,
@@ -41,7 +42,7 @@ import BattleDamageStory from './BattleDamageStory';
 import FightReplay, { DamageSplitBar, REPLAY_SERIES, barPath, niceMax, splitLogDamage } from './FightReplay';
 import WeaponExplainer from './WeaponExplainer';
 import { beltSynergyAttrSet } from '../ui/synergyMeta';
-import { INK, PopIn, StarRow } from './ui';
+import { INK, PopIn } from './ui';
 import { STAGGER, staggerDelay } from '@/utils/motion';
 
 /** Battles shown at first, and added by each "show older" */
@@ -328,8 +329,16 @@ const BattleHistory: React.FC<Props> = ({ history, save, now, onRateBattle }) =>
                             label={badge.label}
                             textStyle={st.ribbonBadgeText}
                           />
+                        ) : b.stars > 0 ? (
+                          <View style={st.historyStarPill} accessibilityLabel={`${b.stars} ${b.stars === 1 ? 'star' : 'stars'}`}>
+                            <CraftIcon name="star" size={13} />
+                            <Text style={st.historyStarText}>+{b.stars} ★</Text>
+                          </View>
                         ) : (
-                          <StarRow stars={b.stars} size={14} />
+                          <View style={st.historyClearPill} accessibilityLabel="Stage cleared">
+                            <CraftIcon name="check-badge" size={13} />
+                            <Text style={st.historyClearText}>CLEARED</Text>
+                          </View>
                         )}
                         {b.funRating && (
                           <View
@@ -650,6 +659,42 @@ const st = StyleSheet.create({
   factButton: { borderWidth: 1.5, borderColor: PAPER.kraftRim },
   factValue: { fontFamily: MONO_FONT, fontWeight: '900', fontSize: 13.5, color: INK, fontVariant: ['tabular-nums'] },
   factLabel: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '700', color: PAPER.inkMuted },
+  historyStarPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FCE8A6',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+  },
+  historyStarText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: INK,
+    fontVariant: ['tabular-nums'],
+  },
+  historyClearPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#D6EFE7',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: PAPER.teal,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+  },
+  historyClearText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    color: PAPER.tealDark,
+    letterSpacing: 0.4,
+  },
 });
 
 export default BattleHistory;

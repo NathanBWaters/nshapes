@@ -471,6 +471,8 @@ export const BattleBriefingHeader: React.FC<BattleBriefingHeaderProps> = ({
 export interface BriefingTabItem<T extends string> {
   id: T;
   label: string;
+  /** Optional compact badge displayed beside the tab label (e.g. belt count `3/4`). */
+  badge?: string | number;
   /** Optional cel-shaded CraftIcon (preferred over monochrome `icon`). */
   craftIcon?: CraftIconName;
   /** Optional size override for `craftIcon`. */
@@ -498,6 +500,7 @@ export function BattleBriefingTabs<T extends string>({
   const manilaItems: ManilaTabItem[] = tabs.map(t => ({
     key: t.id,
     label: t.label,
+    badge: t.badge,
     craftIcon: t.craftIcon,
     craftIconSize: t.craftIconSize,
     icon: t.icon,

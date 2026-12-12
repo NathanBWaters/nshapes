@@ -146,10 +146,10 @@ const formatBatchSourceLabel = (stars: readonly number[]): string => {
   const positive = stars.filter(s => s > 0).sort((a, b) => a - b);
   const hasBounty = stars.includes(0);
   if (positive.length === 0) return 'Bounty reward';
-  const minS = positive[0];
-  const maxS = positive[positive.length - 1];
-  const starStr = minS === maxS ? `${'★'.repeat(minS)}` : `${'★'.repeat(minS)}–${'★'.repeat(maxS)}`;
-  return hasBounty ? `${starStr} & Bounty rewards` : `${starStr} reward`;
+  const hasClear = positive.includes(1);
+  const hasBonus = positive.some(s => s >= 2);
+  const label = hasClear && hasBonus ? 'Clear & Challenge' : hasBonus ? 'Challenge' : 'Clear';
+  return hasBounty ? `${label} & Bounty rewards` : `${label} reward`;
 };
 
 const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -664,13 +664,14 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
       if (positive.length === 0) {
         return { minStars: 1, maxStars: 1, range: false, suffix: 'BOUNTY REWARD' };
       }
-      const minS = positive[0];
-      const maxS = positive[positive.length - 1];
+      const hasClear = positive.includes(1);
+      const hasBonus = positive.some(s => s >= 2);
+      const kindLabel = hasClear && hasBonus ? 'CLEAR & CHALLENGE' : hasBonus ? 'CHALLENGE' : 'CLEAR';
       return {
-        minStars: minS,
-        maxStars: maxS,
-        range: minS !== maxS,
-        suffix: hasBounty ? '& BOUNTY REWARDS' : 'REWARD',
+        minStars: 1,
+        maxStars: 1,
+        range: false,
+        suffix: hasBounty ? `${kindLabel} & BOUNTY REWARDS` : `${kindLabel} REWARD`,
       };
     };
     if (levelUpStep) return resolveBatch(levelUpStep.stars);
@@ -688,7 +689,12 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     if (starCount <= 0) {
       return { minStars: 1, maxStars: 1, range: false, suffix: 'BOUNTY REWARD' };
     }
-    return { minStars: starCount, maxStars: starCount, range: false, suffix: 'REWARD' };
+    return {
+      minStars: 1,
+      maxStars: 1,
+      range: false,
+      suffix: starCount >= 2 ? 'CHALLENGE REWARD' : 'CLEAR REWARD',
+    };
   })();
 
   const stepHeadline = levelUpStep

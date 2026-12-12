@@ -1215,9 +1215,9 @@ export const measureCampaignSuspense = (runs = 20): CampaignSuspenseSuite => {
     let heartShares = 0;
     for (let i = 0; i < runs; i++) {
       const { state, stars } = simulateRun(level, save, BOTS.average, seedOf(i), plan);
-      if (stars >= 1) star1++;
-      if (stars >= 2) wins++;
-      if (stars >= 3) star3++;
+      if (state.status === 'won') star1++;
+      if (state.status === 'won' && state.endReason === 'defeated') wins++;
+      if (state.status === 'won' && stars > 0) star3++;
       const tShare =
         level.rules.timer && state.timeLeft !== null
           ? Math.max(0, state.timeLeft) / level.rules.timer

@@ -376,7 +376,7 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
       expect(view.getByTestId('options-backup-success')).toBeTruthy();
       expect(onSaveRestored).toHaveBeenCalledTimes(1);
       expect(loadAdventureSave().coins).toBe(321);
-      expect(loadAdventureSave().stars['1-1']).toBe(3);
+      expect(loadAdventureSave().stars['1-1']).toBe(1);
     });
 
     it('renders <PauseAudioPills> with 1-tap Music, SFX, Haptics toggles and All Settings launcher', () => {

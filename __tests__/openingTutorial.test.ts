@@ -209,11 +209,11 @@ describe('Guided 4-phase World 1-1 opening tutorial', () => {
     expect(run.status).toBe('won');
     expect(run.matches).toBeGreaterThanOrEqual(16);
     expect(run.matches).toBeLessThanOrEqual(26);
-    expect(computeStars(run)).toBe(3);
+    expect(computeStars(run)).toBe(1);
 
     // Blast Powder is kept in save & equipped, while UnlockReveal celebrates ONLY Snowball!
     const res = applyLevelResult(createNewSave(), lvl11, computeStars(run), run.coins, run);
-    expect(res.save.stars['1-1']).toBe(3);
+    expect(res.save.stars['1-1']).toBe(1);
     expect(res.save.armory).toEqual(['blast-powder', 'snowball']);
     expect(equippedCharms(res.save)).toEqual(['blast-powder', 'snowball']);
     expect(res.unlocks.filter(u => u.kind === 'weapon').map(u => u.id)).toEqual(['snowball']);
@@ -269,17 +269,17 @@ describe('Guided 4-phase World 1-1 opening tutorial', () => {
     for (const seed of [1, 7, 42, 99]) {
       const out = simulateRun(lvl11, createNewSave(), BOTS.average, seed);
       expect(out.state.status).toBe('won');
-      expect(out.stars).toBe(3);
+      expect(out.stars).toBe(1);
       expect(out.state.matches).toBeGreaterThanOrEqual(16);
       expect(out.state.matches).toBeLessThanOrEqual(25);
     }
   });
 
-  it('always awards 3★ on 1-1 even if a beginner makes mistakes while learning', () => {
+  it('always awards 1-1’s 1★ Optional Challenge even if a beginner makes mistakes while learning', () => {
     const lvl11 = getLevel('1-1');
     const run = createRun(lvl11, createNewSave(), { seed: 5 });
     const wonWithMistakes: RunState = { ...run, status: 'won', endReason: 'defeated', mistakes: 6 };
-    expect(computeStars(wonWithMistakes)).toBe(3);
+    expect(computeStars(wonWithMistakes)).toBe(1);
     expect(tutorialMissingPattern(run.openingTutorial)).toBe('diff');
   });
 });

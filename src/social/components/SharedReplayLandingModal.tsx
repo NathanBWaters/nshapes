@@ -157,7 +157,7 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
   const safeBiggestHit =
     typeof stats.biggestHit === 'number' && Number.isFinite(stats.biggestHit) ? stats.biggestHit : 0;
   const safeClearMs = typeof stats.clearMs === 'number' && Number.isFinite(stats.clearMs) ? stats.clearMs : 0;
-  const clampedStars = Math.max(0, Math.min(3, Math.round(Number(stats.stars) || 0)));
+  const clampedStars = Math.max(0, Math.min(20, Math.round(Number(stats.stars) || 0)));
   const safeName = safeDisplayNameForViewer(replay.displayName);
   const friendCodeLabel =
     typeof replay.friendCode === 'string' && replay.friendCode.trim().length > 0
@@ -239,8 +239,12 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
                   {build.foeName ? ` · vs ${build.foeName}` : ''}
                 </Text>
               </View>
-              {replay.mode === 'adventure' && (
-                <StarRow stars={clampedStars} max={3} size={18} />
+              {replay.mode === 'adventure' && clampedStars > 0 && (
+                <StarRow
+                  stars={Math.min(5, clampedStars)}
+                  max={Math.min(5, Math.max(1, clampedStars))}
+                  size={18}
+                />
               )}
             </View>
           </View>

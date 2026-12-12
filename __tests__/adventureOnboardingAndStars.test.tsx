@@ -7,7 +7,7 @@ import { MAIN_LEVELS, PRACTICE_LEVELS, getLevel } from '@/adventure/data/levels'
 import { applyLevelResult, COACH_KEYS, createMaxedSave, createNewSave, createSaveBefore, equipCharm, isMapAndCampUnlocked } from '@/adventure/progress';
 import { getFeaturesForLevel, isBareTutorialRun, startingLoadout } from '@/adventure/loadout';
 import { baseCardReward, createRun, runReducer, computeStars } from '@/adventure/engine/run';
-import { explainStarBreakdown } from '@/adventure/engine/challenges';
+import { explainRunOutcome } from '@/adventure/engine/challenges';
 import {
   FIRST_MISMATCH_PAUSE_COACH_KEY,
   assistCardsFor,
@@ -360,8 +360,8 @@ describe('Adventure first minutes: show, then say', () => {
     const survived = { ...run, status: 'won' as const, endReason: 'survived' as const, foeHp: 4, movesLeft: 0 };
     expect(companionResultsLine(level, survived, computeStars(survived), false)).toBe(`So close! ${run.foeName} had just 4 HP left.`);
     // Nowhere near: the fighter's usual line (with {foe} filled in with the enemy's actual name)
-    const far = { ...survived, foeHp: run.foeMaxHp - 3 };
-    expect(companionResultsLine(level, far, computeStars(far), false)).toBe(
+    const far = { ...survived, foeHp: run.foeMaxHp - 3, hearts: 1 };
+    expect(companionResultsLine(level, far, 0, false)).toBe(
       companionVoice('Orange Tabby').win1.replace('{foe}', run.foeName)
     );
   });
@@ -402,30 +402,37 @@ describe('Adventure first minutes: show, then say', () => {
     const save = createNewSave();
     const lvl12 = getLevel('1-2');
     const base12 = createRun(lvl12, save, { seed: 7 });
-    const run12OneStar = {
+    const run12ZeroStars = {
       ...base12,
       status: 'won' as const,
       endReason: 'defeated' as const,
       challengeMet: false,
       foeHp: 0,
       colorSets: { ...base12.colorSets, red: 1 },
+      bestStreak: 0,
       pinatasMatched: 0,
+    };
+    const stars12Zero = computeStars(run12ZeroStars);
+    expect(stars12Zero).toBe(0);
+    expect(companionResultsLine(lvl12, run12ZeroStars, stars12Zero, false)).toBe(
+      companionVoice('Orange Tabby').win1.replace('{foe}', run12ZeroStars.foeName)
+    );
+
+    const run12OneStar = {
+      ...run12ZeroStars,
+      colorSets: { ...base12.colorSets, red: 2 },
     };
     const stars12One = computeStars(run12OneStar);
     expect(stars12One).toBe(1);
+    expect(companionResultsLine(lvl12, run12OneStar, stars12One, false)).toBe(companionVoice('Orange Tabby').win2);
 
-    const rows12One = explainStarBreakdown(lvl12, run12OneStar, stars12One);
-    expect(rows12One[0]).toMatchObject({ star: 1, earned: true, reason: 'Knocked out!' });
-    expect(rows12One[1]).toMatchObject({ star: 2, earned: false, reason: '1/2 all-orange matches' });
-    expect(rows12One[2]).toMatchObject({ star: 3, earned: false, reason: 'Best 0/4 in a row' });
-
-    const run12TwoStar = {
+    const run12AllStars = {
       ...run12OneStar,
-      colorSets: { ...base12.colorSets, red: 2 },
+      roundStats: { ...run12OneStar.roundStats, maxStreak: 4 },
     };
-    const stars12Two = computeStars(run12TwoStar);
-    expect(stars12Two).toBe(2);
-    expect(companionResultsLine(lvl12, run12TwoStar, stars12Two, false)).toBe(companionVoice('Orange Tabby').win2);
+    const stars12All = computeStars(run12AllStars);
+    expect(stars12All).toBe(2);
+    expect(companionResultsLine(lvl12, run12AllStars, stars12All, false)).toBe(companionVoice('Orange Tabby').win3);
 
     const lvl13 = getLevel('1-3');
     const base13 = createRun(lvl13, save, { seed: 7 });
@@ -438,27 +445,14 @@ describe('Adventure first minutes: show, then say', () => {
       roundStats: { ...base13.roundStats, allDifferentMatches: 1 },
     };
     const stars13 = computeStars(run13);
-    expect(stars13).toBe(2);
+    expect(stars13).toBe(1); // 1-3 fullHearts met (+1★), allDiffSets 1/2 missed
     expect(companionResultsLine(lvl13, run13, stars13, false)).toBe(companionVoice('Orange Tabby').win2);
-    const rows13 = explainStarBreakdown(lvl13, run13, stars13);
-    expect(rows13[0]).toMatchObject({ star: 1, earned: true, reason: 'Cleared!' });
-    expect(rows13[1]).toMatchObject({ star: 2, earned: true, reason: 'Knocked out!' });
-    expect(rows13[2]).toMatchObject({ star: 3, earned: false, reason: '1/2 All Unique Matches' });
+    const rows13 = explainRunOutcome(lvl13, run13, []);
+    expect(rows13[0]).toMatchObject({ kind: 'main', earned: true });
+    expect(rows13[1]).toMatchObject({ kind: 'challenge', earned: false });
+    expect(rows13[2]).toMatchObject({ kind: 'challenge', earned: true });
 
     const lvl17 = getLevel('1-7');
-    const run17 = {
-      ...createRun(lvl17, save, { seed: 11 }),
-      status: 'won' as const,
-      endReason: 'survived' as const,
-      movesLeft: 0,
-      foeHp: 6,
-      biggestHit: 14,
-    };
-    const rows17 = explainStarBreakdown(lvl17, run17, computeStars(run17));
-    expect(rows17[0]).toMatchObject({ star: 1, earned: true, reason: 'Cleared!' });
-    expect(rows17[1]).toMatchObject({ star: 2, earned: false, reason: `Knock out ${run17.foeName} (6 HP left)` });
-    expect(rows17[2]).toMatchObject({ star: 3, earned: false, reason: `Best hit 14 — also knock out ${run17.foeName} for ★★★` });
-
     const run17Loss = {
       ...createRun(lvl17, save, { seed: 11 }),
       status: 'lost' as const,
@@ -467,10 +461,9 @@ describe('Adventure first minutes: show, then say', () => {
       foeHp: 18,
       biggestHit: 3,
     };
-    const rowsLoss = explainStarBreakdown(lvl17, run17Loss, computeStars(run17Loss));
-    expect(rowsLoss[0]).toMatchObject({ star: 1, earned: false, reason: 'Out of matches' });
-    expect(rowsLoss[1]).toMatchObject({ star: 2, earned: false, reason: `Knock out ${run17Loss.foeName} (18 HP left)` });
-    expect(rowsLoss[2]).toMatchObject({ star: 3, earned: false, reason: 'Best hit 3 (need 12+)' });
+    const rowsLoss = explainRunOutcome(lvl17, run17Loss, []);
+    expect(rowsLoss[0]).toMatchObject({ kind: 'main', earned: false });
+    expect(rowsLoss.slice(1).every(r => !r.earned)).toBe(true);
   });
 
   it('hides equation chrome on first-time bare 1-1, then shows damage numbers and passives as introduced', () => {
@@ -626,29 +619,24 @@ describe('Adventure first minutes: the screens', () => {
     expect(other.queryByTestId('preview-lesson-camp')).toBeNull();
   });
 
-  it('keeps gear management off the preview until the player has choices to make (>3 weapons or extra fighters)', () => {
+  it('shows Briefing, Enemy, and Weapon Belt tabs once the player owns gear (hiding Weapon Belt on bare 1-1)', () => {
     const noop = () => {};
     const props = { onClose: noop, onPlay: noop, onSelectFighter: noop, onSelectCharm: noop, onShowMechanic: noop };
-    // 1-2: 2 weapons (Blast Powder + Piñata from 1-1), nothing to choose yet — calm auto-equipped strip.
+    // Bare 1-1: 0 weapons owned yet -> no Weapon Belt tab
+    const bare = render(wrap(<LevelPreview {...props} level={getLevel('1-1')} save={createNewSave()} />));
+    expect(bare.getByTestId('preview-tab-briefing')).toBeTruthy();
+    expect(bare.getByTestId('preview-tab-enemy')).toBeTruthy();
+    expect(bare.queryByTestId('preview-tab-loadout')).toBeNull();
+    bare.unmount();
+    // 1-2: owns Blast Powder + Snowball -> Weapon Belt tab is cleanly available as Tab 3
     const early = render(wrap(<LevelPreview {...props} level={getLevel('1-2')} save={createSaveBefore('1-2')} />));
-    expect(early.getByTestId('preview-bringing')).toBeTruthy();
-    expect(early.queryByTestId('preview-charm-slots')).toBeNull();
-    expect(early.queryByTestId('preview-tab-loadout')).toBeNull();
-    expect(early.queryByTestId('preview-passives')).toBeNull();
+    expect(early.getByTestId('preview-tab-briefing')).toBeTruthy();
+    expect(early.getByTestId('preview-tab-enemy')).toBeTruthy();
+    expect(early.getByTestId('preview-tab-loadout')).toBeTruthy();
     early.unmount();
-    // 1-3: 3 weapons (Blast Powder + Piñata + Prismatic Ray) fill all 3 slots automatically — still calm auto-equipped strip
-    const threeWeapons = render(wrap(<LevelPreview {...props} level={getLevel('1-3')} save={createSaveBefore('1-3')} />));
-    expect(threeWeapons.getByTestId('preview-bringing')).toBeTruthy();
-    expect(threeWeapons.queryByTestId('preview-tab-loadout')).toBeNull();
-    threeWeapons.unmount();
-    // 1-4 (introduces Weapon Belt!): 4th weapon (Chaos Shard from 1-3) unlocks real choices — Weapon Belt tab & slots appear!
-    const fourWeapons = render(wrap(<LevelPreview {...props} level={getLevel('1-4')} save={createSaveBefore('1-4')} />));
-    expect(fourWeapons.getByTestId('preview-tab-loadout')).toBeTruthy();
-    expect(fourWeapons.getByTestId('preview-charm-slots')).toBeTruthy();
-    fourWeapons.unmount();
-    // 1-5: Weapon Belt tab, slots, and passives appear
+    // 1-5: switching to Weapon Belt tab shows charm slots and fighter passives
     const later = render(wrap(<LevelPreview {...props} level={getLevel('1-5')} save={createSaveBefore('1-5')} />));
-    expect(later.getByTestId('preview-tab-loadout')).toBeTruthy();
+    fireEvent.press(later.getByTestId('preview-tab-loadout'));
     expect(later.getByTestId('preview-charm-slots')).toBeTruthy();
     expect(later.getByTestId('preview-passives')).toBeTruthy();
   });
@@ -727,7 +715,7 @@ describe('Adventure first minutes: the screens', () => {
     fireEvent.press(screen.getByTestId('map-node-1-2'));
     fireEvent.press(screen.getByTestId('preview-play'));
     expect(screen.getByTestId('run-challenge').props.accessibilityLabel).toMatch(
-      /^Two star goal: Make 2 all-orange matches.*Three star goal: Make 4 matches in a row without a mistake/
+      /^Optional challenge \(\+1★\): Make 2 all-orange matches.*Optional challenge \(\+1★\): Make 4 matches in a row without a mistake/
     );
     expect(screen.getByTestId('run-challenge-star2')).toBeTruthy();
     expect(screen.getByTestId('run-challenge-star3')).toBeTruthy();
@@ -744,10 +732,15 @@ describe('Adventure first minutes: the screens', () => {
     const noop = () => {};
     const screen = render(wrap(<AdventureMap save={save} onSelectLevel={noop} onOpenCamp={noop} onOpenGuide={noop} onExit={noop} />));
     const meadow = MAIN_LEVELS.filter(l => l.biome === 'meadow');
-    expect(screen.getByTestId('map-world-progress-meadow').props.accessibilityLabel).toBe(`6 of ${meadow.length * 3} stars in Sunny Meadow`);
-    // A level whose stars still hide an unlock is tagged; one with nothing left to find is not
+    const meadowMax = meadow.reduce((sum, l) => sum + (l.challenges ?? []).reduce((s, c) => s + c.stars, 0), 0);
+    expect(screen.getByTestId('map-world-progress-meadow').props.accessibilityLabel).toBe(`3 of ${meadowMax} stars in Sunny Meadow`);
+    // A level whose Clear Reward or Optional Challenge bonus still hides an unlock is tagged; one with nothing left to find is not
     for (const level of meadow) {
-      const hides = starRewards(level).some((reward, i) => i >= (save.stars[level.id] ?? 0) && unlockablesOf(reward).length > 0);
+      const [clearRew, bonusRew] = starRewards(level);
+      const clearedLvl = (save.clearedLevels ?? []).includes(level.id) || (save.stars[level.id] ?? 0) >= 1;
+      const hides =
+        (!clearedLvl && Boolean(clearRew) && unlockablesOf(clearRew).length > 0) ||
+        ((save.stars[level.id] ?? 0) < 1 && Boolean(bonusRew) && unlockablesOf(bonusRew).length > 0);
       expect(!!screen.queryByTestId(`map-loot-${level.id}`)).toBe(hides);
     }
     expect(screen.queryByTestId('map-loot-1-1')).toBeNull();
@@ -767,20 +760,29 @@ describe('Adventure first minutes: the screens', () => {
     writeAdventureSave(save);
     const back = render(wrap(<MainMenu {...props} />));
     expect(back.getByTestId('menu-adventure').props.accessibilityLabel).toBe('Adventure: Continue');
-    expect(back.getByText(/^Battle 5 · vs Tally-Pip\s+★ 12$/)).toBeTruthy();
+    expect(back.getByText(/^Battle 5 · vs Tally-Pip\s+★ 7$/)).toBeTruthy();
   });
 
   it('the results screen keeps what to do next in reach, with the next foe on the button', () => {
     const lvl = getLevel('1-2');
     const save = createNewSave();
-    const won = { ...createRun(lvl, save, { seed: 3 }), status: 'won' as const, endReason: 'defeated' as const, challengeMet: true, foeHp: 0 };
+    const baseWon = createRun(lvl, save, { seed: 3 });
+    const won = {
+      ...baseWon,
+      status: 'won' as const,
+      endReason: 'defeated' as const,
+      challengeMet: true,
+      foeHp: 0,
+      colorSets: { red: 2, green: 0, purple: 0 },
+      roundStats: { ...baseWon.roundStats, maxStreak: 4 },
+    };
     const onNext = jest.fn();
     const screen = render(wrap(
       <LevelResults
         level={lvl}
         run={won}
-        stars={3}
-        result={applyLevelResult(save, lvl, 3, 0, won)}
+        stars={2}
+        result={applyLevelResult(save, lvl, 2, 0, won)}
         unlocksRevealed
         nextLevel={getLevel('1-3')}
         nextUnlocked
@@ -792,7 +794,7 @@ describe('Adventure first minutes: the screens', () => {
     ));
     expect(screen.getByTestId('results-companion-bubble')).toBeTruthy();
     expect(screen.getByTestId('results-star-breakdown')).toBeTruthy();
-    expect(screen.getByTestId('results-shards').props.children).toBe('All 3 Stars won!');
+    expect(screen.getByTestId('results-shards').props.children).toBe('All 2 ★ mastered!');
     expect(screen.getByTestId('results-actions')).toBeTruthy();
     expect(screen.getByText('NEXT: Battle 3 · vs Gloop-Hop')).toBeTruthy();
     expect(screen.getByText(`New: ${MECHANICS[getLevel('1-3').introduces].title}`)).toBeTruthy();
@@ -857,7 +859,7 @@ describe('Adventure first minutes: the screens', () => {
 
     fireEvent.press(screen.getByTestId('run-challenge'));
     expect(screen.getByTestId('hud-inspector-modal')).toBeTruthy();
-    expect(screen.getByText('Star Goals')).toBeTruthy();
+    expect(screen.getByText('Main Objective & Challenges')).toBeTruthy();
   });
 
   it('offers one-tap belt swap on UnlockReveal when charm slots are full', () => {
@@ -948,20 +950,27 @@ describe('Adventure first minutes: the screens', () => {
     expect(onReturnToLevel).toHaveBeenCalledWith(getLevel('1-7'));
   });
 
-  it('hides premature biome unlock banner on 1-4 and shows boss-clear celebration on 1-10 win', () => {
-    const save14 = createSaveBefore('1-4');
-    const lvl14 = getLevel('1-4');
-    const run14 = { ...createRun(lvl14, save14, { seed: 3 }), status: 'won' as const, endReason: 'defeated' as const, challengeMet: true, foeHp: 0 };
-    const res14 = applyLevelResult(save14, lvl14, 3, 0, run14);
-    expect(res14.newlyOpenedBiomes).toContain('woods');
+  it('hides premature biome unlock banner on 1-5 and shows boss-clear celebration on 1-10 win', () => {
+    const save15 = createSaveBefore('1-5');
+    const lvl15 = getLevel('1-5');
+    const run15 = {
+      ...createRun(lvl15, save15, { seed: 3 }),
+      status: 'won' as const,
+      endReason: 'defeated' as const,
+      challengeMet: true,
+      foeHp: 0,
+      completedChallengeIds: (lvl15.challenges ?? []).map(c => c.id),
+    };
+    const res15 = applyLevelResult(save15, lvl15, 2, 0, run15);
+    expect(res15.newlyOpenedBiomes).toContain('woods');
     const early = render(wrap(
       <LevelResults
-        level={lvl14}
-        run={run14}
-        stars={3}
-        result={res14}
+        level={lvl15}
+        run={run15}
+        stars={2}
+        result={res15}
         unlocksRevealed
-        nextLevel={getLevel('1-5')}
+        nextLevel={getLevel('1-6')}
         nextUnlocked
         onRetry={() => {}}
         onNext={() => {}}

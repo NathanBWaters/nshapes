@@ -89,7 +89,7 @@ export const resolveKillCamMode = (opts: {
   if (opts.isBoss || opts.isElite) return 'full';
   const prev = opts.previousBestStars ?? 0;
   if (prev === 0) return 'full';
-  if (opts.stars === 3 && prev < 3) return 'full';
+  if ((opts.stars ?? 0) > prev) return 'full';
   return 'brisk';
 };
 
@@ -97,8 +97,10 @@ interface Props {
   ignition: SetIgnition | null;
   /** True once the fight ends in a victory */
   victory?: boolean;
-  /** Earned stars (1–3) in Adventure Mode, or null in starless modes like Starfall Summit */
+  /** Earned stars (0–5+) in Adventure Mode, or null in starless modes like Starfall Summit */
   stars?: number | null;
+  /** True when every Optional Challenge on this stage was mastered in this run */
+  allChallengesMastered?: boolean;
   /** How the fight ended ('defeated' knockout vs 'survived' timer/moves out) */
   endReason?: RunState['endReason'];
   /** Total health lost during this fight (0 = untouched) */
@@ -277,6 +279,7 @@ const KillCamOverlayActive: React.FC<Props> = ({
   ignition,
   victory = false,
   stars = null,
+  allChallengesMastered = false,
   endReason = 'defeated',
   damageReceived,
   mistakes,
@@ -450,7 +453,9 @@ const KillCamOverlayActive: React.FC<Props> = ({
     const resolvedDamageReceived = damageReceived ?? (flawless ? 0 : 1);
     const resolvedMistakes = mistakes ?? (flawless ? 0 : 1);
     const callout = resolveVictoryCallout({
+      won: Boolean(victory),
       stars,
+      allChallengesMastered,
       endReason,
       damageReceived: resolvedDamageReceived,
       mistakes: resolvedMistakes,

@@ -10,7 +10,7 @@
  */
 import React from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { render } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import AdventureRun from '@/adventure/components/AdventureRun';
 import { SurgeBar } from '@/adventure/components/BoardOverlays';
@@ -593,6 +593,7 @@ describe('AdventureRun, LevelPreview & SpireEncounterPreview integration', () =>
         />
       )
     );
+    fireEvent.press(preview.getByTestId('preview-tab-enemy'));
     expect(preview.getByTestId('preview-dimensions')).toBeTruthy();
     expect(preview.getByTestId('dimension-ladder-gate-0')).toHaveTextContent(/Light 2 cards on fire/);
     expect(preview.getAllByTestId('preview-shading-surge')).toHaveLength(1);

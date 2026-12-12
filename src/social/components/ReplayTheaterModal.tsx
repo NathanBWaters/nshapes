@@ -1650,8 +1650,12 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
                                   koTagText: 'K.O.!',
                                 }}
                               >
-                                {effectivePlan.mode === 'adventure' && (
-                                  <StarRow stars={effectivePlan.stars} max={3} size={18} />
+                                {effectivePlan.mode === 'adventure' && effectivePlan.stars > 0 && (
+                                  <StarRow
+                                    stars={Math.min(5, effectivePlan.stars)}
+                                    max={Math.min(5, Math.max(1, effectivePlan.stars))}
+                                    size={18}
+                                  />
                                 )}
                                 <BattleResultsScoreStrip
                                   tiles={scoreTiles}

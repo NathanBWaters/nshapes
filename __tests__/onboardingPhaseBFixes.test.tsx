@@ -278,11 +278,13 @@ describe('Phase-B Onboarding: LevelPreview 1-4 callout, Golden Key pill, Loadout
       )
     );
     expect(view.getByTestId('preview-lesson')).toBeTruthy();
-    expect(view.getByTestId('preview-gecko-callout')).toBeTruthy();
     expect(view.getByTestId('preview-key-reward-pill')).toBeTruthy();
     // Weapon Belt NEW RULE is deferred when armory.length < 4
     expect(view.queryByText('NEW RULE')).toBeNull();
-    // Loadout tab IS visible because armory.length (3) > charms.length (2) && charms.length < slots (3)
+    // Enemy tab holds Gecko Face-Down callout
+    fireEvent.press(view.getByTestId('preview-tab-enemy'));
+    expect(view.getByTestId('preview-gecko-callout')).toBeTruthy();
+    // Weapon Belt tab IS visible
     expect(view.getByTestId('preview-tab-loadout')).toBeTruthy();
     view.unmount();
   });
@@ -447,6 +449,7 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
     expect(view411.queryByText(/Foe Passive:/i)).toBeNull();
     expect(view411.queryByTestId('parry-new-badge')).toBeNull();
     expect(view411.queryByText(/Higher stars earn all rewards/i)).toBeNull();
+    fireEvent.press(view411.getByTestId('preview-tab-enemy'));
     expect(view411.getByTestId('preview-shading-surge')).toBeTruthy();
     expect(view411.queryByText(/Card shading \(solid, striped, or open\)/i)).toBeNull();
     view411.unmount();
@@ -468,9 +471,10 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
     expect(view31.queryByTestId('parry-new-badge')).toBeNull();
     view31.unmount();
 
-    // 4. 5-5B Nebula Tri-Hydra renders dedicated Mothership Overlord banner (no single-node selector) and suppresses duplicate Foe Passive boxes
+    // 4. 5-5B Nebula Tri-Hydra renders dedicated Mothership Overlord banner on Enemy tab (no single-node selector) and suppresses duplicate Foe Passive boxes
     const view55 = render(wrap(<LevelPreview {...baseProps} level={getFinaleBossLevel('nebula-tri-hydra')} save={createSaveBefore('5-5')} />));
     expect(view55.queryByTestId('finale-boss-selector')).toBeNull();
+    fireEvent.press(view55.getByTestId('preview-tab-enemy'));
     expect(view55.getByTestId('finale-overlord-banner')).toBeTruthy();
     expect(view55.getByTestId('finale-overlords-progress')).toBeTruthy();
     expect(view55.queryByText(/Head I —/)).toBeNull();
@@ -479,12 +483,13 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
     expect(view55.queryByTestId('parry-new-badge')).toBeNull();
     view55.unmount();
 
-    // 5. 2-4 debuts Counter-Parry with NEW badge (clean non-doubled "Make an All Orange Match" copy)
+    // 5. 2-4 debuts Counter-Parry with NEW badge on Enemy tab (clean non-doubled "Make an All Orange Match" copy)
     //    + starting 2-4 in AdventureMode marks set_parry & counter_parry seen
     mockKvStore.clear();
     const save24 = createSaveBefore('2-4');
     const view24 = render(wrap(<AdventureMode initialSave={save24} coldOpen={false} onExit={jest.fn()} />));
     fireEvent.press(view24.getByTestId('map-node-2-4'));
+    fireEvent.press(view24.getByTestId('preview-tab-enemy'));
     expect(view24.getByTestId('parry-new-badge')).toBeTruthy();
     expect(view24.getByText(/Make an All Orange Match during wind-up to Parry/i)).toBeTruthy();
     expect(view24.queryByText(/Match All Orange Match/i)).toBeNull();

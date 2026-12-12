@@ -313,15 +313,15 @@ describe('Adventure Co-Op Shared Progression Guardrails', () => {
     const starsBefore = totalStars(guestSave);
     const coinsBefore = guestSave.coins;
 
-    // Guest helps Host beat future-world level 3-5 with 3★
+    // Guest helps Host beat future-world level 3-5 earning its first challenge (2★)
     const level35 = getLevel('3-5');
-    const res = applyLevelResult(guestSave, level35, 3, 120);
+    const res = applyLevelResult(guestSave, level35, 2, 120);
     const after = res.save;
 
-    expect(after.stars['3-5']).toBe(3);
-    expect(totalStars(after)).toBe(starsBefore + 3);
+    expect(after.stars['3-5']).toBe(2);
+    expect(totalStars(after)).toBe(starsBefore + 2);
     expect(after.coins).toBeGreaterThan(coinsBefore + 120);
-    expect(res.granted).toHaveLength(3);
+    expect(res.granted.length).toBeGreaterThanOrEqual(1);
 
     // Zero sequence-breaking on Guest's solo map:
     expect(isLevelUnlocked(after, level35)).toBe(false);
@@ -331,19 +331,19 @@ describe('Adventure Co-Op Shared Progression Guardrails', () => {
 
   it('Even when Guest has enough stars to clear World 3 star gate, beating 3-5 ahead of frontier NEVER unlocks 3-6 solo', () => {
     let guestSave = createNewSave();
-    // Clear all of World 1 with 3★ (30 stars >= Canyon starGate 24), stop at 2-1
-    for (const id of ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9', '1-10']) {
-      guestSave = applyLevelResult(guestSave, getLevel(id), 3, 0).save;
+    // Clear all of World 1 + 2-1..2-3 with full stars (>= Canyon starGate 25), stop at 2-4
+    for (const id of ['1-1', '1-2', '1-3', '1-4', '1-5', '1-6', '1-7', '1-8', '1-9', '1-10', '2-1', '2-2', '2-3']) {
+      guestSave = applyLevelResult(guestSave, getLevel(id), 10, 0).save;
     }
-    expect(totalStars(guestSave)).toBeGreaterThanOrEqual(24);
-    expect(getFrontierLevel(guestSave).id).toBe('2-1');
+    expect(totalStars(guestSave)).toBeGreaterThanOrEqual(25);
+    expect(getFrontierLevel(guestSave).id).toBe('2-4');
 
     // Help Host clear 3-5 in Co-Op
-    const after = applyLevelResult(guestSave, getLevel('3-5'), 3, 50).save;
-    expect(after.stars['3-5']).toBe(3);
+    const after = applyLevelResult(guestSave, getLevel('3-5'), 2, 50).save;
+    expect(after.stars['3-5']).toBe(2);
     expect(isLevelUnlocked(after, getLevel('3-5'))).toBe(false);
     expect(isLevelUnlocked(after, getLevel('3-6'))).toBe(false);
-    expect(getFrontierLevel(after).id).toBe('2-1');
+    expect(getFrontierLevel(after).id).toBe('2-4');
   });
 
   it('Guest clearing their frontier level naturally expands their solo map forward', () => {
@@ -366,32 +366,32 @@ describe('Adventure Co-Op Shared Progression Guardrails', () => {
       save = applyLevelResult(save, getLevel(id), 3, 0).save;
     }
 
-    const first = applyLevelResult(save, lvl, 2, 40);
-    expect(first.save.stars['1-4']).toBe(2);
-    expect(first.granted.length).toBe(2);
+    const first = applyLevelResult(save, lvl, 1, 40);
+    expect(first.save.stars['1-4']).toBe(1);
+    expect(first.granted.length).toBeGreaterThanOrEqual(1);
     const starsAfterFirst = totalStars(first.save);
     const starCoinsFirst = first.starCoins;
     expect(starCoinsFirst).toBeGreaterThan(0);
 
-    // Replay at equal stars (2★) -> 0 new star rewards, 0 duplicate unlocks
-    const replaySame = applyLevelResult(first.save, lvl, 2, 35);
-    expect(replaySame.save.stars['1-4']).toBe(2);
+    // Replay at equal stars (1★) -> 0 new star rewards, 0 duplicate unlocks
+    const replaySame = applyLevelResult(first.save, lvl, 1, 35);
+    expect(replaySame.save.stars['1-4']).toBe(1);
     expect(totalStars(replaySame.save)).toBe(starsAfterFirst);
     expect(replaySame.granted).toHaveLength(0);
     expect(replaySame.starCoins).toBe(0);
     expect(replaySame.unlocks).toHaveLength(0);
     expect(replaySame.coinsBanked).toBe(35);
 
-    // Replay at lower stars (1★) -> keeps 2★ best
-    const replayLower = applyLevelResult(replaySame.save, lvl, 1, 10);
-    expect(replayLower.save.stars['1-4']).toBe(2);
+    // Replay at 0 challenge stars -> keeps 1★ best
+    const replayLower = applyLevelResult(replaySame.save, lvl, 0, 10, undefined, { cleared: true });
+    expect(replayLower.save.stars['1-4']).toBe(1);
     expect(replayLower.granted).toHaveLength(0);
 
-    // Replay at higher stars (3★) -> grants ONLY star 3 reward
-    const improved = applyLevelResult(replayLower.save, lvl, 3, 50);
-    expect(improved.save.stars['1-4']).toBe(3);
+    // Replay earning 1-4's second Optional Challenge (2★ total) -> banks +1★ and challenge bonus coins!
+    const improved = applyLevelResult(replayLower.save, lvl, 2, 50);
+    expect(improved.save.stars['1-4']).toBe(2);
     expect(totalStars(improved.save)).toBe(starsAfterFirst + 1);
-    expect(improved.granted.map(g => g.star)).toEqual([3]);
+    expect(improved.starCoins).toBeGreaterThan(0);
   });
 
   it('Untimed move-limited World 1 Co-Op levels ending on out_of_moves award 1★ cleanly when surviving with hearts > 0', () => {

@@ -139,10 +139,10 @@ describe('Grandma-Friendly UX & Clarity Overhaul invariants', () => {
       expect(getLevel(id).rules.hearts).toBe(3);
     }
     expect(starRewards(getLevel('1-1'))[0]).toMatchObject({ weapons: ['blast-powder', 'snowball'] });
-    expect(starRewards(getLevel('1-2'))[1]).toMatchObject({ weapons: ['magnet'] });
-    expect(starRewards(getLevel('1-3'))[1]).toMatchObject({ weapons: ['life-vessel'] });
-    expect(starRewards(getLevel('1-4'))[1]).toMatchObject({ weapons: ['prismatic-ray'] });
-    expect(starRewards(getLevel('1-7'))[1]).toMatchObject({ weapons: ['bounty-poster'] });
+    expect(starRewards(getLevel('1-2'))[0]).toMatchObject({ weapons: ['magnet'] });
+    expect(starRewards(getLevel('1-3'))[0]).toMatchObject({ weapons: ['life-vessel'] });
+    expect(starRewards(getLevel('1-4'))[0]).toMatchObject({ weapons: ['prismatic-ray'] });
+    expect(starRewards(getLevel('1-7'))[0]).toMatchObject({ weapons: ['bounty-poster'] });
     expect(getLevel('1-4').challenge).toMatchObject({ kind: 'shapeSets', shape: 'squiggle', n: 1 });
     expect(getLevel('1-5').challenge).toMatchObject({ kind: 'diffNumberSets', n: 2 });
 

@@ -1,6 +1,14 @@
-/** ★★★ challenge descriptions, live progress, and checks. */
-import type { ChallengeDef, LevelDef, RunState } from '../types';
+/**
+ * Main Objective & Optional Challenge (1–5★) descriptions, live progress,
+ * evaluation, and post-battle breakdown.
+ *
+ * Shared cleanly across Adventure Mode (`LevelPreview`, `AdventureRun`,
+ * `HudInspector`, `LevelResults`, `engine/run.ts`, `engine/bot.ts`) and
+ * Starfall Summit (`src/spire/engine/challenges.ts`).
+ */
+import type { ChallengeDef, LevelChallengeDef, LevelDef, RunState } from '../types';
 import { levelDefeatCondition } from '../data/foes';
+import { describeMainObjective, levelChallengesOf } from '../data/levelChallenges';
 import { formatColorName, formatShapeName } from '@/utils/cardVisuals';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 
@@ -17,16 +25,18 @@ export const describeChallengeDef = (c: ChallengeDef, level?: LevelDef): string 
     case 'streak': return `Make ${c.n} matches in a row without a mistake`;
     case 'noGrace': return 'Win without using a Grace';
     case 'hintsLeft': return `Win with ${c.n}+ hints unused`;
+    case 'gracesLeft': return `Win with ${c.n}+ Graces unused`;
     case 'enemy': return (level ? levelDefeatCondition(level) : undefined) ?? 'Defeat the enemy';
     case 'useHints': return `Use ${plural(c.n, 'hint')}`;
     case 'graceSaves': return `Get saved by ${plural(c.n, 'Grace')}`;
-    case 'evolutions': return c.n === 1 ? 'Trigger an Evolution' : `Trigger ${c.n} Evolutions`;
+    case 'evolutions': return c.n === 1 ? 'Trigger a Weapon Evolution' : `Trigger ${c.n} Weapon Evolutions`;
+    case 'distinctEvolutions': return `Ignite ${c.n} different Weapon Evolutions`;
     case 'defuseTraps': return `Defuse ${plural(c.n, 'trap')}`;
     case 'comboReach': return `Chain a ${c.n}-match combo`;
-    case 'bonusCards': return `Match ${plural(c.n, 'power or gold card')}`;
-    case 'explosions': return `Trigger ${plural(c.n, 'explosion')}`;
+    case 'bonusCards': return `Match ${plural(c.n, 'Power or Gold card')}`;
+    case 'explosions': return `Trigger ${plural(c.n, 'Blast or Explosion', 'Blasts or Explosions')}`;
     case 'purityChain': return `Climb a ${c.n}-step Purity chain`;
-    case 'bigHit': return `Deal ${c.n}+ damage in one match`;
+    case 'bigHit': return `Deal ${c.n.toLocaleString('en-US')}+ damage in one match`;
     case 'surgeSets': return c.n === 1 ? 'Make a match during a Shading Surge' : `Make ${c.n} matches during Shading Surges`;
     case 'colorSets': {
       const colorName = formatColorName(c.color).toLowerCase();
@@ -42,6 +52,24 @@ export const describeChallengeDef = (c: ChallengeDef, level?: LevelDef): string 
     case 'diffNumberSets': return `Make ${plural(c.n, 'Ascending Match (1-2-3)', 'Ascending Matches (1-2-3)')}`;
     case 'allDiffSets': return `Make ${plural(c.n, 'All Unique Match', 'All Unique Matches')}`;
     case 'pinatas': return `Match ${plural(c.n, 'Piñata')}`;
+    case 'parries': return `Land ${plural(c.n, 'Parry', 'Parries')}`;
+    case 'perfectParries': return `Land ${plural(c.n, 'Perfect Parry', 'Perfect Parries')}`;
+    case 'cardsBurned': return `Burn ${plural(c.n, 'card')}`;
+    case 'lasers': return `Trigger ${plural(c.n, 'Laser')}`;
+    case 'ricochets': return `Trigger ${plural(c.n, 'Ricochet')}`;
+    case 'echoes': return `Trigger ${plural(c.n, 'Echo Set')}`;
+    case 'linksDestroyed': return `Break ${plural(c.n, 'Linked card')}`;
+    case 'slotPowerAdded': return `Add +${c.n} Board-Slot Power`;
+    case 'holoCards': return `Match ${plural(c.n, 'Holo card')}`;
+    case 'goldCards': return `Match ${plural(c.n, 'Gold card')}`;
+    case 'stickyBroken': return `Break ${plural(c.n, 'Sticky or Piñata card')}`;
+    case 'doubledTriggers': return `Double ${plural(c.n, 'weapon trigger')}`;
+    case 'timeGained': return `Gain ${c.n}+ seconds of bonus time`;
+    case 'boardSizeReach': return `Expand the board to ${c.n}+ cards`;
+    case 'oneDiffSets': return `Make ${plural(c.n, '1-trait-different match', '1-trait-different matches')}`;
+    case 'sameNumberSets': return `Make ${plural(c.n, 'Same-Number match', 'Same-Number matches')}`;
+    case 'sameShapeSets': return `Make ${plural(c.n, 'Same-Shape match', 'Same-Shape matches')}`;
+    case 'quickSets': return `Make ${plural(c.n, 'quick match', 'quick matches')}`;
   }
 };
 
@@ -58,25 +86,45 @@ export interface ChallengeProgress {
 /** Live count toward a "do this n times" challenge, or null for pass/fail ones. */
 export const challengeCount = (run: RunState, c: ChallengeDef): number | null => {
   const s = run.roundStats;
+  const fm = run.fightMetrics;
   switch (c.kind) {
-    case 'rainbows': return run.fightMetrics?.rainbows ?? s.allDifferentMatches;
+    case 'rainbows': return fm?.rainbows ?? s.allDifferentMatches;
     case 'streak': return s.maxStreak;
     case 'useHints': return s.hintsUsed;
     case 'graceSaves': return s.gracesUsed;
     case 'evolutions': return run.evolutionsTriggered;
+    case 'distinctEvolutions': return fm?.distinctWeaponsEvolved ?? 0;
     case 'defuseTraps': return run.trapsDefused;
     case 'comboReach': return run.maxCombo;
     case 'bonusCards': return run.bonusCardsMatched;
-    case 'explosions': return run.explosionsTriggered;
+    case 'explosions': return Math.max(run.explosionsTriggered, fm?.blasts ?? 0);
     case 'purityChain': return run.maxPurityChain;
     case 'bigHit': return run.biggestHit;
     case 'surgeSets': return run.surge?.sets ?? 0;
     case 'colorSets': return run.colorSets[c.color];
     case 'shapeSets': return c.consecutive ? (run.maxShapeSetStreak?.[c.shape] ?? 0) : (run.shapeSets?.[c.shape] ?? 0);
     case 'sameColorSets': return s.allSameColorMatches;
-    case 'diffNumberSets': return run.fightMetrics?.numberTriadSets ?? 0;
+    case 'diffNumberSets': return fm?.numberTriadSets ?? 0;
     case 'allDiffSets': return s.allDifferentMatches;
-    case 'pinatas': return Math.max(run.pinatasMatched ?? 0, run.fightMetrics?.pinatasBroken ?? 0);
+    case 'pinatas': return Math.max(run.pinatasMatched ?? 0, fm?.pinatasBroken ?? 0);
+    case 'parries': return Math.max(run.parriesLanded ?? 0, fm?.parries ?? 0);
+    case 'perfectParries': return Math.max(run.perfectParriesLanded ?? 0, fm?.perfectParries ?? 0);
+    case 'cardsBurned': return Math.max(fm?.cardsBurned ?? 0, fm?.burns ?? 0);
+    case 'lasers': return fm?.lasers ?? 0;
+    case 'ricochets': return fm?.ricochets ?? 0;
+    case 'echoes': return fm?.echoes ?? 0;
+    case 'linksDestroyed': return fm?.linksDestroyed ?? 0;
+    case 'slotPowerAdded': return Math.round(fm?.slotPowerAdded ?? 0);
+    case 'holoCards': return fm?.holoCards ?? 0;
+    case 'goldCards': return fm?.goldCards ?? 0;
+    case 'stickyBroken': return Math.max(fm?.stickyBroken ?? 0, (fm?.pinatasBroken ?? 0) + (fm?.stickyBroken ?? 0));
+    case 'doubledTriggers': return fm?.doubledTriggers ?? 0;
+    case 'timeGained': return Math.floor(fm?.timeGainedSec ?? 0);
+    case 'boardSizeReach': return Math.max(fm?.maxBoardSize ?? 0, run.board.length);
+    case 'oneDiffSets': return fm?.oneDiffSets ?? 0;
+    case 'sameNumberSets': return fm?.synergy?.number_same ?? 0;
+    case 'sameShapeSets': return fm?.sameShapeSets ?? 0;
+    case 'quickSets': return fm?.quickSets ?? 0;
     default: return null;
   }
 };
@@ -92,9 +140,10 @@ export const evaluateChallenge = (run: RunState, c: ChallengeDef): ChallengeProg
     case 'timeLeft': return { text, met: (run.timeLeft ?? 0) >= c.n, failed: (run.timeLeft ?? 0) < c.n };
     case 'noGrace': return { text, met: s.gracesUsed === 0, failed: s.gracesUsed > 0 };
     case 'hintsLeft': return { text, met: run.stats.hints >= c.n, failed: run.stats.hints < c.n };
+    case 'gracesLeft': return { text, met: run.stats.graces >= c.n, failed: run.stats.graces < c.n };
     case 'enemy': return { text, met: run.foe.checkDefeatCondition(s), failed: false };
     case 'streak': return { text: `${text} (best ${s.maxStreak}/${c.n})`, met: s.maxStreak >= c.n, failed: false };
-    case 'bigHit': return { text: `${text} (best ${run.biggestHit})`, met: run.biggestHit >= c.n, failed: false };
+    case 'bigHit': return { text: `${text} (best ${Math.round(run.biggestHit)})`, met: run.biggestHit >= c.n, failed: false };
     default: {
       const count = challengeCount(run, c) ?? 0;
       return { text: `${text} (${Math.min(count, c.n)}/${c.n})`, met: count >= c.n, failed: false };
@@ -105,230 +154,345 @@ export const evaluateChallenge = (run: RunState, c: ChallengeDef): ChallengeProg
 export const challengeProgress = (run: RunState): ChallengeProgress =>
   evaluateChallenge(run, run.level.challenge);
 
-/** The three star goals for a level, in plain words (preview + results). */
-export const starGoals = (level: LevelDef, foeName: string): [string, string, string] => {
-  const rule = level.starRule;
-  if (rule?.kind === 'accuracy') {
-    if (rule.alwaysThreeStars) {
-      return [
-        'Match by Color & Shape',
-        'Combine Color & Shape',
-        `Knock out ${foeName} with Blast Powder`,
-      ];
+// ─── Structured Level Optional Challenges (1–5★) ─────────────────────────────
+
+export interface EvaluatedLevelChallenge {
+  challenge: LevelChallengeDef;
+  /** True when active in this run (all `always_on` + any toggled-ON `toggle` challenges) */
+  active: boolean;
+  /** True when the challenge criteria are satisfied (note: winning the Main Objective is also required to claim stars) */
+  met: boolean;
+  /** True when the challenge can no longer be completed in this run */
+  failed: boolean;
+  /** Compact progress text (e.g. `"3/8"`, `"Best 142/300"`, `"ACTIVE"`, `"OFF"`) */
+  statusText: string;
+  /** Full progress description for HUD & Inspector */
+  progressText: string;
+}
+
+/** Evaluate a single structured Optional Challenge (`always_on` or `toggle`) on a live or finished run. */
+export const evaluateLevelChallenge = (
+  run: RunState,
+  ch: LevelChallengeDef
+): EvaluatedLevelChallenge => {
+  const isGuidedIntro = run.level.mainObjective?.kind === 'guided_intro' || run.level.id === '1-1';
+  if (ch.mode === 'toggle') {
+    const active = !run.tailwindActive && Boolean(run.activeChallengeIds?.includes(ch.id));
+    if (!active) {
+      return {
+        challenge: ch,
+        active: false,
+        met: false,
+        failed: false,
+        statusText: 'OFF',
+        progressText: `${ch.title} — Off (turn on in Briefing for +${ch.stars}★)`,
+      };
     }
-    const mistakes = (n: number) => plural(n, 'mistake');
-    return [
-      `Beat ${foeName}`,
-      `At most ${mistakes(rule.twoStarMax)}`,
-      rule.threeStarMax === 0 ? 'Zero mistakes' : `At most ${mistakes(rule.threeStarMax)}`,
-    ];
+    if (ch.condition) {
+      const evalCond = evaluateChallenge(run, ch.condition);
+      const count = challengeCount(run, ch.condition);
+      const frac = count !== null && 'n' in ch.condition ? `${Math.min(count, ch.condition.n)}/${ch.condition.n}` : '';
+      return {
+        challenge: ch,
+        active: true,
+        met: evalCond.met,
+        failed: evalCond.failed,
+        statusText: evalCond.met ? 'READY' : evalCond.failed ? 'MISSED' : frac || 'ACTIVE',
+        progressText: evalCond.text,
+      };
+    }
+    // Pure difficulty modifier: met as soon as the player wins the fight!
+    return {
+      challenge: ch,
+      active: true,
+      met: true,
+      failed: false,
+      statusText: run.status === 'won' ? 'DONE' : 'ACTIVE',
+      progressText: `${ch.title} active — defeat the enemy for +${ch.stars}★`,
+    };
   }
-  const target = level.foes.length > 1 ? `all ${level.foes.length} waves` : foeName;
-  if (rule?.kind === 'goals') {
-    return [
-      `Beat ${target}`,
-      describeChallengeDef(rule.star2, level),
-      describeChallengeDef(rule.star3, level),
-    ];
+
+  // Always-on challenge
+  if (isGuidedIntro && run.status === 'won') {
+    return {
+      challenge: ch,
+      active: true,
+      met: true,
+      failed: false,
+      statusText: 'DONE',
+      progressText: ch.description,
+    };
   }
-  const survive = level.rules.timer
-    ? `Survive ${level.rules.timer}s`
-    : level.rules.moves
-      ? `Finish all ${level.rules.moves} matches`
-      : level.rules.sandbox
-        ? 'Free practice'
-        : `Beat ${target}`;
-  return [survive, `Knock out ${target}`, `${describeChallenge(level)}`];
+  if (!ch.condition) {
+    return {
+      challenge: ch,
+      active: true,
+      met: run.status === 'won',
+      failed: false,
+      statusText: run.status === 'won' ? 'DONE' : 'ACTIVE',
+      progressText: ch.description,
+    };
+  }
+
+  const evalCond = evaluateChallenge(run, ch.condition);
+  const count = challengeCount(run, ch.condition);
+  let statusText = '';
+  if (evalCond.met) {
+    statusText = 'DONE';
+  } else if (evalCond.failed) {
+    statusText = 'MISSED';
+  } else if (ch.condition.kind === 'bigHit') {
+    statusText = `${Math.round(run.biggestHit)}/${ch.condition.n}`;
+  } else if (count !== null && 'n' in ch.condition) {
+    statusText = `${Math.min(count, ch.condition.n)}/${ch.condition.n}`;
+  } else if (ch.condition.kind === 'timeLeft' && run.timeLeft !== null) {
+    statusText = `${Math.max(0, Math.floor(run.timeLeft))}s / ${ch.condition.n}s`;
+  }
+
+  return {
+    challenge: ch,
+    active: true,
+    met: evalCond.met,
+    failed: evalCond.failed,
+    statusText,
+    progressText: evalCond.text,
+  };
+};
+
+/** Evaluate every Optional Challenge defined on `run.level`. */
+export const evaluateLevelChallenges = (run: RunState): EvaluatedLevelChallenge[] =>
+  levelChallengesOf(run.level).map(ch => evaluateLevelChallenge(run, ch));
+
+/** IDs of Optional Challenges earned on victory (empty on defeat or while Friendly Tailwind is ON). */
+export const computeRunCompletedChallengeIds = (run: RunState): string[] => {
+  if (run.status !== 'won') return [];
+  if (run.tailwindActive || run.relief?.starCap === 0) return [];
+  const list = evaluateLevelChallenges(run);
+  return list.filter(e => e.active && e.met).map(e => e.challenge.id);
+};
+
+/** Total stars earned from Optional Challenges in this specific run. */
+export const computeRunEarnedStars = (run: RunState): number => {
+  if (run.status !== 'won') return 0;
+  if (run.tailwindActive || run.relief?.starCap === 0) return 0;
+  const completedIds = new Set(run.completedChallengeIds ?? computeRunCompletedChallengeIds(run));
+  let total = 0;
+  for (const ch of levelChallengesOf(run.level)) {
+    if (completedIds.has(ch.id)) total += ch.stars;
+  }
+  return total;
+};
+
+/** Backwards-compatible summary strings for a level's objectives (Main Objective + first two challenges). */
+export const starGoals = (level: LevelDef, foeName: string): [string, string, string] => {
+  const main = describeMainObjective(level, foeName);
+  const challenges = levelChallengesOf(level);
+  return [
+    main,
+    challenges[0]?.description ?? describeChallenge(level),
+    challenges[1]?.description ?? challenges[0]?.description ?? describeChallenge(level),
+  ];
+};
+
+export interface OutcomeChallengeRow {
+  key: string;
+  kind: 'main' | 'challenge';
+  /** Star reward (`0` for Main Objective, `1..5` for Optional Challenges) */
+  stars: number;
+  mode?: LevelChallengeDef['mode'];
+  title: string;
+  description: string;
+  /** True when completed in THIS run (or previously completed when `alreadyEarned` is true) */
+  earned: boolean;
+  /** True when earned for the FIRST time in this run */
+  newlyEarned: boolean;
+  /** True when previously earned before this run */
+  alreadyEarned: boolean;
+  /** True when a toggleable challenge was left OFF this run */
+  turnedOff: boolean;
+  /** Short status / progress text (e.g. `"3/8"`, `"OFF"`, `"CLEARED!"`) */
+  reason: string;
+}
+
+/**
+ * Full post-battle breakdown:
+ *  - Row 0: Main Objective (`Defeat [Enemy]`)
+ *  - Following rows: Every Optional Challenge (Always-On & Toggleable, 1–5★ each)
+ */
+export const explainRunOutcome = (
+  level: LevelDef,
+  run: RunState,
+  previouslyCompletedIds: readonly string[] = []
+): OutcomeChallengeRow[] => {
+  const won = run.status === 'won';
+  const lostHearts = run.hearts !== null && run.hearts <= 0;
+  const hpLeft = Math.max(1, Math.ceil(run.foeHp));
+  const prevSet = new Set(previouslyCompletedIds);
+
+  const mainReason = won
+    ? 'Cleared!'
+    : lostHearts
+      ? 'Ran out of Hearts'
+      : run.timeLeft !== null && run.timeLeft <= 0
+        ? `Time up (${hpLeft.toLocaleString('en-US')} HP left)`
+        : run.movesLeft !== null && run.movesLeft <= 0
+          ? `Out of matches (${hpLeft.toLocaleString('en-US')} HP left)`
+          : `${hpLeft.toLocaleString('en-US')} HP left`;
+
+  const rows: OutcomeChallengeRow[] = [
+    {
+      key: 'main-objective',
+      kind: 'main',
+      stars: 0,
+      title: 'Main Objective',
+      description: describeMainObjective(level, run.foeName),
+      earned: won,
+      newlyEarned: won,
+      alreadyEarned: false,
+      turnedOff: false,
+      reason: mainReason,
+    },
+  ];
+
+  const evals = evaluateLevelChallenges(run);
+  const tailwindBlocked = Boolean(run.tailwindActive || run.relief?.starCap === 0);
+
+  for (const ev of evals) {
+    const { challenge: ch } = ev;
+    const alreadyEarned = prevSet.has(ch.id);
+    const turnedOff = ch.mode === 'toggle' && !ev.active;
+    const earnedNow = won && !tailwindBlocked && ev.active && ev.met;
+    const newlyEarned = earnedNow && !alreadyEarned;
+
+    let reason = '';
+    if (earnedNow) {
+      reason = newlyEarned ? `+${ch.stars}★` : 'Done';
+    } else if (alreadyEarned) {
+      reason = 'Already won';
+    } else if (tailwindBlocked) {
+      reason = 'Tailwind ON';
+    } else if (turnedOff) {
+      reason = 'Turn on in Briefing';
+    } else if (!won && ev.met) {
+      reason = `Met — also defeat ${run.foeName}`;
+    } else if (ev.statusText && ev.statusText !== 'ACTIVE') {
+      reason = ev.statusText;
+    } else if (ch.condition?.kind === 'timeLeft' && run.timeLeft !== null) {
+      reason = `${formatRemainingTimeLeft(run.timeLeft)}`;
+    } else {
+      reason = 'Missed';
+    }
+
+    rows.push({
+      key: ch.id,
+      kind: 'challenge',
+      stars: ch.stars,
+      mode: ch.mode,
+      title: ch.title,
+      description: ch.description,
+      earned: earnedNow || alreadyEarned,
+      newlyEarned,
+      alreadyEarned,
+      turnedOff,
+      reason,
+    });
+  }
+
+  return rows;
 };
 
 export interface StarCheckRow {
   star: 1 | 2 | 3;
   earned: boolean;
   goal: string;
-  /** Plain-English reason why the player hit or missed this star */
+  /** Plain-English reason why the player hit or missed this goal */
   reason: string;
 }
 
-/** Post-battle checklist explaining why each star (★, ★★, ★★★) was or was not earned. */
-export const explainStarBreakdown = (level: LevelDef, run: RunState, stars: number): [StarCheckRow, StarCheckRow, StarCheckRow] => {
+/** Legacy 3-row adapter preserved for tests/callers expecting StarCheckRow tuple. */
+export const explainStarBreakdown = (
+  level: LevelDef,
+  run: RunState,
+  stars: number
+): [StarCheckRow, StarCheckRow, StarCheckRow] => {
   const goals = starGoals(level, run.foeName);
-  const rule = level.starRule;
-  if (rule?.kind === 'accuracy') {
-    if (rule.alwaysThreeStars) {
-      return [
-        { star: 1, earned: stars >= 1, goal: goals[0], reason: stars >= 1 ? `${run.matches} matches!` : 'Stopped early' },
-        { star: 2, earned: stars >= 2, goal: goals[1], reason: stars >= 2 ? 'Mastered!' : 'Stopped early' },
-        { star: 3, earned: stars >= 3, goal: goals[2], reason: stars >= 3 ? 'Boom!' : 'Stopped early' },
-      ];
+  const won = run.status === 'won';
+  const knockedOut = won && run.endReason === 'defeated';
+  const hpLeft = Math.max(1, Math.ceil(run.foeHp));
+
+  const explainDef = (c: ChallengeDef, met: boolean): string => {
+    if (c.kind === 'bigHit') {
+      const best = Math.round(run.biggestHit);
+      return met ? `Best hit ${best}!` : `Best hit ${best} (needed ${c.n}+)`;
     }
-    const m = run.mistakes;
-    const mText = `${m} mistake${m === 1 ? '' : 's'}`;
+    if (c.kind === 'timeLeft') {
+      const left = Math.max(0, Math.ceil(run.timeLeft ?? 0));
+      return met ? `${left}s left!` : `${left}s left (needed ${c.n}s+)`;
+    }
+    if (c.kind === 'movesLeft') {
+      const left = Math.max(0, run.movesLeft ?? 0);
+      return met ? `${left} matches left!` : `${left} left (needed ${c.n}+)`;
+    }
+    if (c.kind === 'noMistakes') {
+      return met ? 'Zero mistakes!' : `${run.mistakes} mistake${run.mistakes === 1 ? '' : 's'}`;
+    }
+    if (c.kind === 'fullHearts') {
+      return met ? 'Full Hearts!' : `${run.hearts ?? 0}/${run.maxHearts ?? 0} Hearts left`;
+    }
+    const cnt = challengeCount(run, c);
+    if (cnt !== null && 'n' in c) {
+      return met ? `${cnt}/${c.n}!` : `${cnt}/${c.n}`;
+    }
+    return met ? 'Done!' : 'Missed';
+  };
+
+  if (level.starRule?.kind === 'goals') {
+    const s2 = evaluateChallenge(run, level.starRule.star2);
+    const s3 = evaluateChallenge(run, level.starRule.star3);
     return [
       {
         star: 1,
-        earned: stars >= 1,
-        goal: goals[0],
-        reason: stars >= 1 ? `${run.matches} matches!` : 'Stopped early',
+        earned: stars >= 1 || knockedOut,
+        goal: describeMainObjective(level, run.foeName),
+        reason: knockedOut ? 'Cleared!' : `${hpLeft} HP left`,
       },
       {
         star: 2,
-        earned: stars >= 2,
-        goal: goals[1],
-        reason: stars >= 2 ? mText : `${mText} (max ${rule.twoStarMax})`,
+        earned: s2.met && (stars >= 2 || knockedOut),
+        goal: describeChallengeDef(level.starRule.star2),
+        reason: explainDef(level.starRule.star2, s2.met),
       },
       {
         star: 3,
-        earned: stars >= 3,
-        goal: goals[2],
-        reason: stars >= 3 ? (m === 0 ? 'Flawless!' : mText) : `${mText} (max ${rule.threeStarMax})`,
+        earned: s3.met && (stars >= 3 || knockedOut),
+        goal: describeChallengeDef(level.starRule.star3),
+        reason: explainDef(level.starRule.star3, s3.met),
       },
     ];
   }
 
-  const shortGoalKindOf = (ch: ChallengeDef): string => {
-    switch (ch.kind) {
-      case 'allDiffSets': return 'All Unique Matches';
-      case 'colorSets': return `all-${formatColorName(ch.color).toLowerCase()} matches`;
-      case 'shapeSets': return `all-${formatShapeName(ch.shape).toLowerCase()} matches`;
-      case 'sameColorSets': return 'single-color matches';
-      case 'diffNumberSets': return 'Ascending Matches';
-      case 'rainbows': return 'Rainbow Matches';
-      case 'pinatas': return 'Piñatas';
-      default: return 'done';
-    }
-  };
-
-  const explainGoalStatus = (ch: ChallengeDef, met: boolean, defeated: boolean): string => {
-    const s = run.roundStats;
-    const count = challengeCount(run, ch);
-    if (met && defeated) {
-      if (ch.kind === 'bigHit') return `Best hit ${run.biggestHit}!`;
-      if (count !== null && 'n' in ch) return `${count}/${ch.n} done!`;
-      if (ch.kind === 'noMistakes') return '0 mistakes!';
-      if (ch.kind === 'fullHearts') return 'No Hearts lost!';
-      if (ch.kind === 'timeLeft' && run.timeLeft !== null) return `${formatRemainingTimeLeft(run.timeLeft)}!`;
-      return 'Complete!';
-    }
-    if (met && !defeated) {
-      return `Goal met — also knock out ${run.foeName}`;
-    }
-    switch (ch.kind) {
-      case 'noMistakes': return `${run.mistakes} mistake${run.mistakes === 1 ? '' : 's'} (need 0)`;
-      case 'fullHearts': return 'Lost a Heart';
-      case 'movesLeft': return `${run.movesLeft ?? 0} left (need ${ch.n}+)`;
-      case 'timeLeft': return `${Math.max(0, Math.floor(run.timeLeft ?? 0))}s left (need ${ch.n}s+)`;
-      case 'noGrace': return `Used ${s.gracesUsed} Grace${s.gracesUsed === 1 ? '' : 's'}`;
-      case 'hintsLeft': return `${run.stats.hints} unused (need ${ch.n}+)`;
-      case 'bigHit': return `Best hit ${run.biggestHit} (need ${ch.n}+)`;
-      case 'streak': return `Best ${s.maxStreak}/${ch.n} in a row`;
-      case 'enemy': return 'Bonus goal missed';
-      default: {
-        const n = 'n' in ch ? ch.n : 0;
-        return `${count ?? 0}/${n} ${shortGoalKindOf(ch)}`;
-      }
-    }
-  };
-
-  if (rule?.kind === 'goals') {
-    const lostHearts = run.hearts !== null && run.hearts <= 0;
-    const defeated = run.status === 'won' && run.endReason === 'defeated';
-    const hpLeft = Math.max(1, Math.ceil(run.foeHp));
-    const eval2 = evaluateChallenge(run, rule.star2);
-    const eval3 = evaluateChallenge(run, rule.star3);
-    const star1Reason = defeated
-      ? 'Knocked out!'
-      : lostHearts
-        ? 'Ran out of Hearts'
-        : `Knock out ${run.foeName} (${hpLeft} HP left)`;
-    return [
-      { star: 1, earned: defeated && stars >= 1, goal: goals[0], reason: star1Reason },
-      { star: 2, earned: defeated && eval2.met, goal: goals[1], reason: explainGoalStatus(rule.star2, eval2.met, defeated) },
-      { star: 3, earned: defeated && eval3.met, goal: goals[2], reason: explainGoalStatus(rule.star3, eval3.met, defeated) },
-    ];
-  }
-
-  const s = run.roundStats;
-  const c = level.challenge;
-  const prog = challengeProgress(run);
-  const count = challengeCount(run, c);
-  const hpLeft = Math.max(1, Math.ceil(run.foeHp));
-
-  const lostHearts = run.hearts !== null && run.hearts <= 0;
-  const star1Reason =
-    stars >= 1
-      ? 'Cleared!'
-      : lostHearts
-        ? 'Ran out of Hearts'
-        : run.movesLeft !== null && run.movesLeft <= 0
-          ? 'Out of matches'
-          : 'Not cleared';
-  const star2Reason =
-    stars >= 2
-      ? 'Knocked out!'
-      : lostHearts
-        ? 'Ran out of Hearts'
-        : `Knock out ${run.foeName} (${hpLeft} HP left)`;
-
-  const shortGoalKind = (): string => shortGoalKindOf(c);
-
-  let star3Reason = 'Complete!';
-  if (stars >= 3) {
-    if (c.kind === 'bigHit') star3Reason = `Best hit ${run.biggestHit}!`;
-    else if (count !== null && 'n' in c) star3Reason = `${count}/${c.n} done!`;
-    else if (c.kind === 'noMistakes') star3Reason = '0 mistakes!';
-    else if (c.kind === 'fullHearts') star3Reason = 'No Hearts lost!';
-    else if (c.kind === 'timeLeft' && run.timeLeft !== null) star3Reason = `${formatRemainingTimeLeft(run.timeLeft)}!`;
-    else if (c.kind === 'enemy') star3Reason = 'Bonus goal met!';
-  } else if (prog.met && stars < 2) {
-    if (stars === 0) {
-      star3Reason = 'Goal met, but ran out of Hearts';
-    } else if (c.kind === 'bigHit') {
-      star3Reason = `Best hit ${run.biggestHit} — also knock out ${run.foeName} for ★★★`;
-    } else if (count !== null && 'n' in c) {
-      star3Reason = `${Math.min(count, c.n)}/${c.n} ${shortGoalKind()} — also knock out ${run.foeName} for ★★★`;
-    } else {
-      star3Reason = `Goal met — also knock out ${run.foeName} for ★★★`;
-    }
-  } else {
-    switch (c.kind) {
-      case 'noMistakes':
-        star3Reason = `${run.mistakes} mistake${run.mistakes === 1 ? '' : 's'} (need 0)`;
-        break;
-      case 'fullHearts':
-        star3Reason = 'Lost a Heart';
-        break;
-      case 'movesLeft':
-        star3Reason = `${run.movesLeft ?? 0} left (need ${c.n}+)`;
-        break;
-      case 'timeLeft':
-        star3Reason = `${Math.max(0, Math.floor(run.timeLeft ?? 0))}s left (need ${c.n}s+)`;
-        break;
-      case 'noGrace':
-        star3Reason = `Used ${s.gracesUsed} Grace${s.gracesUsed === 1 ? '' : 's'}`;
-        break;
-      case 'hintsLeft':
-        star3Reason = `${run.stats.hints} unused (need ${c.n}+)`;
-        break;
-      case 'bigHit':
-        star3Reason = `Best hit ${run.biggestHit} (need ${c.n}+)`;
-        break;
-      case 'streak':
-        star3Reason = `Best ${s.maxStreak}/${c.n} in a row`;
-        break;
-      case 'enemy':
-        star3Reason = 'Bonus goal missed';
-        break;
-      default: {
-        const n = 'n' in c ? c.n : 0;
-        star3Reason = `${count ?? 0}/${n} ${shortGoalKind()}`;
-        break;
-      }
-    }
-  }
-
+  const chEval = evaluateChallenge(run, level.challenge);
+  const star1Earned = stars >= 1 || won;
+  const star2Earned = stars >= 2 || knockedOut;
+  const star3Earned = stars >= 3 || (knockedOut && chEval.met);
   return [
-    { star: 1, earned: stars >= 1, goal: goals[0], reason: star1Reason },
-    { star: 2, earned: stars >= 2, goal: goals[1], reason: star2Reason },
-    { star: 3, earned: stars >= 3, goal: `${goals[2]} + Knock Out`, reason: star3Reason },
+    {
+      star: 1,
+      earned: star1Earned,
+      goal: goals[0],
+      reason: star1Earned ? 'Cleared!' : `${hpLeft} HP left`,
+    },
+    {
+      star: 2,
+      earned: star2Earned,
+      goal: `Defeat ${run.foeName}`,
+      reason: star2Earned ? 'Knocked out!' : `${hpLeft} HP left`,
+    },
+    {
+      star: 3,
+      earned: star3Earned,
+      goal: describeChallengeDef(level.challenge),
+      reason: explainDef(level.challenge, chEval.met),
+    },
   ];
 };

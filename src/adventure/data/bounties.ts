@@ -23,6 +23,7 @@ import type {
 } from '../types';
 import type { TrickKind } from '../rules/types';
 import { LEVELS } from './levels';
+import { levelMaxStars } from './levelChallenges';
 
 /** 13 Layer-1 Bounty-Exclusive Armory weapons unlocked by Layer-0 Campaign weapons. */
 export const BOUNTY_EXCLUSIVE_L1: readonly string[] = [
@@ -70,13 +71,16 @@ export const LEGACY_BOUNTY_ID_MAP: Readonly<Record<string, string>> = {
 };
 
 const eliteClears = (save: AdventureSave): number =>
-  LEVELS.filter(l => l.branchOf && (save.stars[l.id] ?? 0) >= 2).length;
+  LEVELS.filter(l => l.branchOf && (save.clearedLevels?.includes(l.id) || (save.stars[l.id] ?? 0) >= 1)).length;
 
 const uniqueFighterWins = (save: AdventureSave): number =>
   Object.values(save.bountyStats?.fighterWins ?? {}).filter(n => (n ?? 0) >= 1).length;
 
 const perfectCount = (save: AdventureSave): number =>
-  Object.values(save.stars).filter(s => s >= 3).length;
+  LEVELS.filter(l => {
+    const max = levelMaxStars(l);
+    return max > 0 && (save.stars[l.id] ?? 0) >= max;
+  }).length;
 
 /** Deterministic reader for save-wide lifetime / progression bounty metrics. */
 export const readSaveMetric = (save: AdventureSave, metric: BountyMetricKey): number => {
@@ -350,7 +354,7 @@ const RAW_BOUNTIES: readonly RawBounty[] = [
   { id: "bounty_echo_chamber_2", category: "weapon_feat", requiresWeapon: "echo-chamber", tier: 2, name: "Clockwork Web", description: "Gain 18+ seconds in a single fight with Echo Chamber.", icon: "lorc/satellite", scope: "single_fight", metric: "timeGainedSec", target: 18, reward: { coins: 170, evolution: "long-fuse:playing-with-fire" } },
   { id: "bounty_echo_chamber_3", category: "weapon_mastery", requiresWeapon: "echo-chamber", tier: 3, name: "Resonant Hivemind", description: "Make 6+ Ascending Matches (1-2-3) in one fight with Echo Chamber.", icon: "lorc/psychic-waves", scope: "single_fight", metric: "numberTriadSets", target: 6, reward: { coins: 235, evolution: "neural-network:hivemind-singularity" } },
   { id: "bounty_gen_evo_alchemist", category: "chaos", tier: 0, name: "Evolution Alchemist", description: "Trigger 5 Weapon Evolutions across Adventure fights.", icon: "lorc/crystal-wand", scope: "cumulative", metric: "evolutionsForged", target: 5, reward: { coins: 220 } },
-  { id: "bounty_gen_stars_perfect", category: "explorer", tier: 0, name: "Star Collector", description: "Earn ★★★ on 8 different Adventure stages.", icon: "lorc/flat-star", scope: "save", metric: "perfectStages", target: 8, reward: { coins: 160, weapons: ["rainbow-charm"] } },
+  { id: "bounty_gen_stars_perfect", category: "explorer", tier: 0, name: "Star Collector", description: "Complete all Optional Challenges on 8 different Adventure stages.", icon: "lorc/flat-star", scope: "save", metric: "perfectStages", target: 8, reward: { coins: 160, weapons: ["rainbow-charm"] } },
   { id: "bounty_gen_elites", category: "explorer", tier: 0, name: "Giant Slayer", description: "Knock out 3 optional side-branch foes (★★+).", icon: "lorc/daemon-skull", scope: "save", metric: "eliteClears", target: 3, reward: { coins: 200, weapons: ["understudy"] } },
   { id: "bounty_gen_coins", category: "explorer", tier: 0, name: "Treasure Hoard", description: "Accumulate 1,500 lifetime coins across Adventure runs.", icon: "lorc/crown-coin", scope: "save", metric: "lifetimeCoins", target: 1500, reward: { coins: 220, weapons: ["fortunes-favor"] } },
   { id: "bounty_gen_parries", category: "mastery", tier: 0, name: "Counter Virtuoso", description: "Land 15 Parries across Adventure fights.", icon: "lorc/sword-clash", scope: "cumulative", metric: "parriesLanded", target: 15, reward: { coins: 160, weapons: ["rally-horn"] } },

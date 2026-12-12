@@ -3,7 +3,7 @@
  * boss-unlocked weapon slots (3 -> 4 -> 5 + optional 6th Workshop Charm Belt),
  * per-weapon evolutions, Workshop tuning, rewards, and bounties.
  */
-import { LEVELS, MAIN_LEVELS, getLevel } from '@/adventure/data/levels';
+import { LEVELS, MAIN_LEVELS, branchStars, getLevel } from '@/adventure/data/levels';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { BOUNTIES, BOUNTY_EXCLUSIVE_WEAPON_IDS, isBountyExclusiveWeapon } from '@/adventure/data/bounties';
 import { BIOMES } from '@/adventure/data/biomes';
@@ -177,7 +177,7 @@ describe('Stars & biome gates', () => {
   it('counts earned stars accurately and opens biomes at their star gates', () => {
     const save = withStars(createNewSave(), 30);
     expect(totalStarsEarned(save)).toBe(30);
-    expect(maxStars()).toBe(LEVELS.length * 3);
+    expect(maxStars()).toBe(LEVELS.reduce((sum, l) => sum + (l.challenges ?? []).reduce((s, c) => s + c.stars, 0), 0));
     for (const b of BIOMES.filter(x => x.starGate <= 30)) expect(isBiomeOpen(save, b.id)).toBe(true);
     for (const b of BIOMES.filter(x => x.starGate > 30)) expect(isBiomeOpen(save, b.id)).toBe(false);
   });
@@ -299,8 +299,10 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
   const sourcesOf = (id: string) =>
     MAIN_LEVELS.flatMap(l => starRewards(l).flatMap((r, i) => ((r.weapons ?? []).includes(id) ? [{ level: l, star: i + 1 }] : [])));
 
-  const earn = (save: AdventureSave, levelId: string, star: number) =>
-    applyLevelResult({ ...save, stars: { ...save.stars, [levelId]: star - 1 } }, getLevel(levelId), star, 0);
+  const earn = (save: AdventureSave, levelId: string, bucket: number) =>
+    bucket <= 1
+      ? applyLevelResult(save, getLevel(levelId), 0, 0, undefined, { cleared: true })
+      : applyLevelResult(save, getLevel(levelId), 1, 0, undefined, { cleared: true });
 
   it('no reward names a merged copy, a Mastery weapon or a bundle; Campaign weapons have 2–5 copies and Bounty-Exclusives unlock cleanly', () => {
     const named = [...LEVELS.flatMap(l => starRewards(l)), ...BOUNTIES.map(b => b.reward)].flatMap(r => r.weapons ?? []);
@@ -334,7 +336,7 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
     const b = earn(a.save, second.level.id, second.star);
     expect(b.save.armory.filter(id => id === 'blast-powder')).toHaveLength(1);
     expect(weaponLevel(b.save, 'blast-powder')).toBe(2);
-    expect(b.unlocks.find(u => u.kind === 'weapon')).toMatchObject({ id: 'blast-powder', level: 2 });
+    expect(b.unlocks.find(u => u.kind === 'weapon' && u.id === 'blast-powder')).toMatchObject({ id: 'blast-powder', level: 2 });
     const bpTuning = ADVENTURE_TUNING['blast-powder'];
     const lv2Chance = bpTuning.byLevel!.explosionChance![1];
     expect(lv2Chance % 5).toBe(0);
@@ -454,19 +456,31 @@ describe('Rewards & unlocks', () => {
     expect(evolutions.size).toBe(WEAPON_EVOLUTIONS.length);
   });
 
-  it('branches open at ★★ on their parent (and Fighter Trials also require owning their fighter)', () => {
+  it('branches open on clear (trials) or at 1 challenge star (elites), and Fighter Trials also require owning their fighter', () => {
     const branches = LEVELS.filter(l => l.branchOf);
     expect(branches.length).toBeGreaterThan(0);
     const allFighters = FIGHTERS.map(f => f.name);
     for (const b of branches) {
       const parentId = b.branchOf!;
-      const save: AdventureSave = { ...createNewSave(), stars: { ...ALL_MAIN_STARS }, unlockedFighters: allFighters };
-      expect(getLockReason({ ...save, stars: { ...save.stars, [parentId]: 1 } }, b)).toEqual(expect.objectContaining({ kind: 'branch', parentId }));
-      expect(getLockReason({ ...save, stars: { ...save.stars, [parentId]: 2 } }, b)).toBeNull();
+      const baseSave: AdventureSave = { ...createNewSave(), stars: { ...ALL_MAIN_STARS }, unlockedFighters: allFighters };
+      const withoutParentStars = { ...baseSave.stars };
+      delete withoutParentStars[parentId];
+      const clearOnlySave: AdventureSave = {
+        ...baseSave,
+        stars: withoutParentStars,
+        clearedLevels: [...LEVELS.map(l => l.id)],
+      };
+      const unlockedNeed = branchStars(b);
+      if (unlockedNeed > 0) {
+        expect(getLockReason(clearOnlySave, b)).toEqual(expect.objectContaining({ kind: 'branch', parentId }));
+      } else {
+        expect(getLockReason(clearOnlySave, b)).toBeNull();
+      }
+      expect(getLockReason({ ...baseSave, stars: { ...baseSave.stars, [parentId]: 1 } }, b)).toBeNull();
     }
-    // Fighter Trials stay locked at ★★ if their fighter has not been rescued yet
+    // Fighter Trials stay locked even when parent is cleared if their fighter has not been rescued yet
     const foxTrial = getLevel('1-5F');
-    const withoutFox: AdventureSave = { ...createNewSave(), stars: { ...ALL_MAIN_STARS, [foxTrial.branchOf!]: 2 } };
+    const withoutFox: AdventureSave = { ...createNewSave(), stars: { ...ALL_MAIN_STARS, [foxTrial.branchOf!]: 1 } };
     expect(getLockReason(withoutFox, foxTrial)).toEqual(expect.objectContaining({ kind: 'branch', parentId: foxTrial.branchOf! }));
   });
 
@@ -476,7 +490,7 @@ describe('Rewards & unlocks', () => {
     expect(maxed.armory).toHaveLength(60);
     expect(maxed.unlockedWeaponEvolutions).toHaveLength(WEAPON_EVOLUTIONS.length);
     expect(maxed.completedBounties).toHaveLength(BOUNTIES.length);
-    expect(totalStarsEarned(maxed)).toBe(LEVELS.length * 3);
+    expect(totalStarsEarned(maxed)).toBe(maxStars());
     expect(charmSlots(maxed)).toBe(MAX_CHARM_SLOTS);
     expect(equippedCharms(maxed)).toHaveLength(Math.min(MAX_CHARM_SLOTS, maxed.armory.length));
     for (const u of UPGRADES) expect(upgradeTier(maxed, u.id)).toBe(u.costs.length);

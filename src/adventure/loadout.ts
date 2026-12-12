@@ -43,16 +43,26 @@ export const MAX_CHARM_SLOTS = 6;
 export const SLOT_4_UNLOCK_LEVEL = SLOT_4_UNLOCK_LEVEL_ID;
 export const SLOT_5_UNLOCK_LEVEL = SLOT_5_UNLOCK_LEVEL_ID;
 
+/** True when a save has cleared `levelId` (via `clearedLevels` or legacy `stars >= 1`). */
+const hasClearedLevel = (
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'clearedLevels'>>,
+  levelId: string
+): boolean => Boolean(save.clearedLevels?.includes(levelId) || (save.stars[levelId] ?? 0) >= 1);
+
 /** Extra weapon belt slots earned from clearing World 1 Boss (1-10 -> 4th) and World 2 Boss (2-10 -> 5th). */
-export const bossUnlockedCharmSlots = (save: Pick<AdventureSave, 'stars'>): number =>
-  ((save.stars[SLOT_4_UNLOCK_LEVEL] ?? 0) >= 1 ? 1 : 0) +
-  ((save.stars[SLOT_5_UNLOCK_LEVEL] ?? 0) >= 1 ? 1 : 0);
+export const bossUnlockedCharmSlots = (
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'clearedLevels'>>
+): number =>
+  (hasClearedLevel(save, SLOT_4_UNLOCK_LEVEL) ? 1 : 0) +
+  (hasClearedLevel(save, SLOT_5_UNLOCK_LEVEL) ? 1 : 0);
 
 /**
  * Total equipped weapon belt slots:
  *   3 base + W1 Boss (1-10 -> 4th) + W2 Boss (2-10 -> 5th) + 1 optional Workshop Charm Belt (6th).
  */
-export const charmSlotsOf = (save: Pick<AdventureSave, 'stars' | 'upgrades'>): number => {
+export const charmSlotsOf = (
+  save: Pick<AdventureSave, 'stars' | 'upgrades'> & Partial<Pick<AdventureSave, 'clearedLevels'>>
+): number => {
   const bossSlots = bossUnlockedCharmSlots(save);
   const workshopBelt = Math.min(1, Math.max(0, Math.floor(save.upgrades?.charm_belt ?? 0)));
   return Math.min(MAX_CHARM_SLOTS, BASE_CHARM_SLOTS + bossSlots + workshopBelt);
@@ -78,8 +88,8 @@ export const totalAdventureStars = (save: Pick<AdventureSave, 'stars'>): number 
  */
 export const isBareTutorialRun = (
   level: Pick<LevelDef, 'id' | 'rules'>,
-  save: Pick<AdventureSave, 'stars'>
-): boolean => Boolean(level.rules.noGear) && (save.stars[level.id] ?? 0) === 0;
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'clearedLevels'>>
+): boolean => Boolean(level.rules.noGear) && !hasClearedLevel(save, level.id);
 
 /**
  * Features accumulate: every `feature` mechanic introduced at or before this level is on, plus save unlocks.
@@ -88,7 +98,7 @@ export const isBareTutorialRun = (
 export const getFeaturesForLevel = (level: LevelDef, save: AdventureSave): Set<FeatureFlag> => {
   const set = new Set<FeatureFlag>();
   const pos = mainIndexOf(level);
-  const learned = (l: LevelDef) => save.seenMechanics.includes(l.introduces) || (save.stars[l.id] ?? 0) >= 1;
+  const learned = (l: LevelDef) => save.seenMechanics.includes(l.introduces) || hasClearedLevel(save, l.id);
   MAIN_LEVELS.forEach((l, i) => {
     if (i > pos && !(level.rules.sandbox && learned(l))) return;
     const m = MECHANICS[l.introduces];
@@ -105,7 +115,7 @@ export const getFeaturesForLevel = (level: LevelDef, save: AdventureSave): Set<F
   // Per-weapon timed evolutions switch on once the player has any unlocked evolution (or cleared 1-10)
   const hasUnlockedEvos =
     (save.unlockedWeaponEvolutions?.length ?? 0) > 0 ||
-    (save.stars[SLOT_4_UNLOCK_LEVEL] ?? 0) >= 1;
+    hasClearedLevel(save, SLOT_4_UNLOCK_LEVEL);
   if (!bare && hasUnlockedEvos) set.add('evolutions');
   return set;
 };

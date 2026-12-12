@@ -572,8 +572,12 @@ export interface RunReliefOptions {
   foeHpScale?: number;
   /** Run coin payout multiplier (e.g. 1.5 / 2.0 for Starfall Cauldron wager) */
   coinMultiplier?: number;
-  /** Optional star cap (e.g. 1 for Friendly Tailwind) */
+  /** Optional star cap (e.g. 0 when Friendly Tailwind is active so Optional Challenges stay full strength) */
   starCap?: number;
+  /** IDs of Toggleable Optional Challenges turned ON for this run */
+  activeChallengeIds?: readonly string[];
+  /** Composed combat difficulty modifier from toggled-ON Optional Challenges */
+  challengeModifier?: ChallengeModifierSpec;
 }
 
 /** Live Set-Parry state for the current wave's foe. */
@@ -765,7 +769,106 @@ export type ChallengeDef =
   /** Matches where every active trait is all-different across the three cards (All Unique Match) */
   | { kind: 'allDiffSets'; n: number }
   /** Match N Piñata cards during the fight (excludes Cairn Turtle stacks) */
-  | { kind: 'pinatas'; n: number };
+  | { kind: 'pinatas'; n: number }
+  // ── Build & Synergy Optional Challenges (Worlds 1–5) ──
+  /** Land N Parries (regular or Perfect) */
+  | { kind: 'parries'; n: number }
+  /** Land N Perfect Parries */
+  | { kind: 'perfectParries'; n: number }
+  /** Burn N cards via Fire / Burn weapons */
+  | { kind: 'cardsBurned'; n: number }
+  /** Trigger N Lasers */
+  | { kind: 'lasers'; n: number }
+  /** Trigger N Ricochets */
+  | { kind: 'ricochets'; n: number }
+  /** Trigger N Echo Sets */
+  | { kind: 'echoes'; n: number }
+  /** Break/destroy N Linked cards */
+  | { kind: 'linksDestroyed'; n: number }
+  /** Add +N total Permanent Board-Slot Power */
+  | { kind: 'slotPowerAdded'; n: number }
+  /** Match N Holo cards */
+  | { kind: 'holoCards'; n: number }
+  /** Match N Gold cards */
+  | { kind: 'goldCards'; n: number }
+  /** Break N Sticky or Piñata cards */
+  | { kind: 'stickyBroken'; n: number }
+  /** Ignite N distinct Weapon Evolutions in one fight */
+  | { kind: 'distinctEvolutions'; n: number }
+  /** Double N weapon triggers */
+  | { kind: 'doubledTriggers'; n: number }
+  /** Gain N+ seconds of bonus time */
+  | { kind: 'timeGained'; n: number }
+  /** Expand the board to N+ cards */
+  | { kind: 'boardSizeReach'; n: number }
+  /** Make N 1-trait-different matches */
+  | { kind: 'oneDiffSets'; n: number }
+  /** Make N same-number matches */
+  | { kind: 'sameNumberSets'; n: number }
+  /** Make N same-shape matches */
+  | { kind: 'sameShapeSets'; n: number }
+  /** Make N quick matches (under 4s each) */
+  | { kind: 'quickSets'; n: number }
+  /** Win with N+ Graces still in reserve */
+  | { kind: 'gracesLeft'; n: number };
+
+/** What MUST be done to clear the stage, claim Clear Rewards, and unlock the road ahead. */
+export type MainObjectiveDef =
+  | { kind: 'defeat'; label?: string }
+  | { kind: 'guided_intro'; label?: string };
+
+/** Combat difficulty modifier applied when a Toggleable Optional Challenge is turned ON. */
+export interface ChallengeModifierSpec {
+  /** Fraction added to foe HP (e.g. 0.25 = +25% foe HP) */
+  foeHpBonusPct?: number;
+  /** Fraction faster Parry wind-ups & cooldowns (e.g. 0.2 = 20% faster) */
+  parrySpeedBonusPct?: number;
+  /** Clock / move-budget reduction fraction (e.g. 0.15 = -15% time or moves) */
+  clockPenaltyPct?: number;
+  /** Flat move reduction on move-limited stages (e.g. 2 = -2 moves) */
+  movesPenalty?: number;
+  /** Cap starting/max hearts for this fight (e.g. 2 = max 2 Hearts) */
+  heartsCap?: number;
+  /** Reduce starting/max hearts by N (clamped to min 2) */
+  heartsPenalty?: number;
+  /** Limit active weapons brought into the fight to the first N belt slots (e.g. 3) */
+  maxWeapons?: number;
+  /** Start with 0 Hints */
+  noHints?: boolean;
+  /** Start with 0 Graces */
+  noGraces?: boolean;
+  /** Add or intensify board Time Bombs */
+  timeBombs?: { every: number; seconds: number };
+  /** Add board Snares */
+  snares?: { every: number };
+  /** Enable Shading Surges on stages without them */
+  shadingSurge?: boolean;
+}
+
+/** `'always_on'` = passive feat tracked automatically; `'toggle'` = opt-in hard mode modifier (debuts 1-8). */
+export type ChallengeMode = 'always_on' | 'toggle';
+
+/** One Optional Extra Challenge on a campaign level, awarding 1–5★ (and bonus coins). */
+export interface LevelChallengeDef {
+  /** Stable unique ID across the campaign (e.g. `'1-8:sturdy-shell'`) */
+  id: string;
+  /** Short punchy title (e.g. `'Sturdy Shell'`, `'Pyro Wheel'`) */
+  title: string;
+  /** Plain-English 1-line description shown on Briefing, HUD, and Results */
+  description: string;
+  /** Star reward: 1★ (World 1 easy) up to 5★ (World 5 Overlord pinnacle) */
+  stars: 1 | 2 | 3 | 4 | 5;
+  /** Whether this challenge is automatically tracked (`'always_on'`) or must be switched ON (`'toggle'`) */
+  mode: ChallengeMode;
+  /** Optional synergy/build tag so Tab 3 (Weapon Belt) can offer 1-tap build filtering */
+  synergyHint?: SynergyAttrId;
+  /** Feat condition evaluated during/at end of fight (required for `'always_on'`, optional for `'toggle'`) */
+  condition?: ChallengeDef;
+  /** Difficulty modifier applied when switched ON (required for `'toggle'`) */
+  modifier?: ChallengeModifierSpec;
+  /** Bonus coin payout on first completion (auto-filled by `normalizeRewards` if omitted) */
+  coins?: number;
+}
 
 /** Board traps placed by the level itself (any foe). `every` = refilled cards per new trap. */
 export interface LevelHazards {
@@ -891,6 +994,14 @@ export interface LevelDef {
   rules: LevelRules;
   /** One or more foes. More than one = waves. */
   foes: FoeDef[];
+  /** What MUST be done to succeed, earn the Clear Reward, and unlock the next stage */
+  mainObjective?: MainObjectiveDef;
+  /** Optional Extra Challenges awarding 1–5★ each (`always_on` feats + `toggle` difficulty modifiers from 1-8+) */
+  challenges?: readonly LevelChallengeDef[];
+  /** Unified primary reward granted on first completion of the Main Objective */
+  clearReward?: RewardDef;
+  /** Optional bonus mastery unlock (weapon level-up copy / cosmetic) granted on first Optional Challenge completed here */
+  challengeBonusReward?: RewardDef;
   challenge: ChallengeDef;
   starRule?: StarRule;
   /** Coin multiplier — harder levels pay more */
@@ -1146,7 +1257,13 @@ export interface AdventureSave {
   version: 1;
   coins: number;
   lifetimeCoins: number;
-  stars: Record<string, number>;     // levelId -> best stars (0-3)
+  stars: Record<string, number>;     // levelId -> total earned challenge stars (0..levelMaxStars)
+  /** Level IDs whose Main Objective has been cleared (unlocks next stage & Clear Reward even with 0 challenge stars) */
+  clearedLevels?: string[];
+  /** Permanently completed Optional Challenge IDs per level (`levelId -> challengeId[]`) */
+  completedChallenges?: Record<string, string[]>;
+  /** Currently switched-ON Toggleable Optional Challenge IDs per level (`levelId -> challengeId[]`) */
+  activeChallengeToggles?: Record<string, string[]>;
   plays: Record<string, number>;     // levelId -> attempts
   /** @deprecated v1 field; refunded and cleared on load */
   fighterLevels: Record<string, number>;
@@ -1927,11 +2044,17 @@ export interface RunState {
   sacrificeUsedThisWave?: boolean;
   /** True once a mistake reward fired since the last valid Set (caps repeatable mistake-reward farming) */
   mistakeRewardUsedThisSet?: boolean;
-  /** Optional relief / wager options active for this run */
+  /** Optional relief / wager / active challenge options for this run */
   relief?: RunReliefOptions;
   /** Convenience flags mirrored from `relief` for telemetry & results */
   tailwindActive?: boolean;
   cauldronWager?: 0 | 1 | 2;
+  /** Toggleable Optional Challenge IDs switched ON for this run */
+  activeChallengeIds?: string[];
+  /** Composed difficulty modifier active for this run (from toggled-ON challenges) */
+  activeChallengeModifier?: ChallengeModifierSpec;
+  /** All Optional Challenge IDs earned upon winning this run */
+  completedChallengeIds?: string[];
   /** Dev/sandbox-only manual clock freeze toggled from FightDebugDrawer */
   devClockFrozen?: boolean;
   /** True when running inside a 2P Co-Op fight (enables Golden Cage & co-op reducer actions; undefined in solo) */

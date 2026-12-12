@@ -110,11 +110,11 @@ export const ResultsCard: React.FC<{
     y.value = withTiming(0, { duration: MS.panel, easing: EASE.enterSoft });
     o.value = withTiming(1, { duration: MS.feedback, easing: EASE.ui });
 
-    const count = Math.max(0, Math.min(3, stampStars));
+    const count = Math.max(0, Math.min(5, stampStars));
     if (count > 0) {
       // Build one clean sequential timeline of physical thumps on each star's exact landing frame
-      const amps = [4, 6.5, 9.5];
-      const scales = [0.996, 0.993, 0.988];
+      const amps = [3.5, 5, 6.5, 8, 9.5];
+      const scales = [0.997, 0.995, 0.993, 0.99, 0.987];
       const ySteps: number[] = [];
       const sSteps: number[] = [];
       let cursor = 0;
@@ -333,9 +333,11 @@ interface StarFlight {
 }
 
 const STAR_FLIGHTS: readonly StarFlight[] = [
-  { fromX: -82, fromY: -78, fromRot: -34, restRot: -10, startScale: 1.85 },
-  { fromX: -10, fromY: -98, fromRot: 24, restRot: 0, startScale: 1.95 },
-  { fromX: 84, fromY: -92, fromRot: 36, restRot: 10, startScale: 2.05 },
+  { fromX: -90, fromY: -76, fromRot: -34, restRot: -10, startScale: 1.82 },
+  { fromX: -42, fromY: -92, fromRot: -18, restRot: -5, startScale: 1.88 },
+  { fromX: 0, fromY: -100, fromRot: 22, restRot: 0, startScale: 1.96 },
+  { fromX: 44, fromY: -92, fromRot: 26, restRot: 5, startScale: 1.98 },
+  { fromX: 90, fromY: -84, fromRot: 36, restRot: 10, startScale: 2.04 },
 ];
 
 /**
@@ -520,14 +522,35 @@ export const ResultStars: React.FC<{
   reduced: boolean;
   max?: number;
   darkSocket?: boolean;
-}> = ({ stars, size = 66, reduced, max = 3, darkSocket = true }) => {
-  const showBurst = stars > 0 && !reduced;
-  const climaxAt = stars > 0 ? starLandMs(Math.min(stars, max) - 1) : 0;
-  const activeFlecks = showBurst ? VICTORY_FLECKS.filter(f => f.minStars <= stars) : [];
+  /** True when the stage's Main Objective was cleared (shows a celebratory Clear badge even on 0★ runs). */
+  won?: boolean;
+}> = ({ stars, size = 66, reduced, max = 3, darkSocket = true, won = false }) => {
+  const displayMax = Math.max(1, Math.min(5, max));
+  const filledCount = Math.max(0, Math.min(displayMax, stars));
+  const showBurst = filledCount > 0 && !reduced;
+  const climaxAt = filledCount > 0 ? starLandMs(filledCount - 1) : 0;
+  const activeFlecks = showBurst ? VICTORY_FLECKS.filter(f => f.minStars <= Math.min(3, stars)) : [];
+  const resolvedSize =
+    displayMax >= 5
+      ? Math.min(size, 38)
+      : displayMax === 4
+        ? Math.min(size, 42)
+        : size;
+  const centerIdx = displayMax % 2 === 1 ? Math.floor(displayMax / 2) : -1;
+
+  if (won && stars === 0) {
+    return (
+      <View style={st.starsStage} testID="results-stars">
+        <View style={st.clearOnlyPill}>
+          <Text style={st.clearOnlyPillText}>MAIN OBJECTIVE CLEARED ✓</Text>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={st.starsStage} testID="results-stars">
-      {/* Tactile papercraft confetti ribbons & anidoodle star burst scaled across 1★, 2★, and 3★ */}
+      {/* Tactile papercraft confetti ribbons & anidoodle star burst scaled across earned stars */}
       {showBurst && activeFlecks.length > 0 && (
         <View style={st.fleckOrigin} pointerEvents="none">
           {activeFlecks.map((f, idx) => (
@@ -537,22 +560,28 @@ export const ResultStars: React.FC<{
       )}
 
       <View style={st.starsRow}>
-        {Array.from({ length: max }).map((_, i) => {
-          const starSize = max === 3 && i === 1 ? Math.round(size * 1.2) : size;
+        {Array.from({ length: displayMax }).map((_, i) => {
+          const starSize = i === centerIdx && displayMax >= 3 ? Math.round(resolvedSize * 1.15) : resolvedSize;
           return (
             <BigStar
               key={i}
               index={i}
-              filled={i < stars}
+              filled={i < filledCount}
               size={starSize}
-              delay={i < stars ? starPopDelayMs(i) : -1}
-              big={stars >= max && i === max - 1}
+              delay={i < filledCount ? starPopDelayMs(i) : -1}
+              big={filledCount >= displayMax && i === displayMax - 1}
               reduced={reduced}
               darkSocket={darkSocket}
             />
           );
         })}
       </View>
+
+      {stars > displayMax && (
+        <View style={st.extraStarsBadge} testID="results-stars-overflow">
+          <Text style={st.extraStarsBadgeText}>+{stars} ★ EARNED THIS RUN!</Text>
+        </View>
+      )}
     </View>
   );
 };
@@ -597,7 +626,7 @@ export const VictorySunburst: React.FC<{ stars: number; reduced: boolean }> = ({
         cancelAnimation(sheenOp);
       };
     }
-    const last = starLandMs(stars - 1);
+    const last = starLandMs(Math.min(5, stars) - 1);
     op.value = withDelay(
       last,
       withSequence(
@@ -1439,5 +1468,34 @@ const st = StyleSheet.create({
     color: '#FFE033',
     letterSpacing: 0.4,
     fontVariant: ['tabular-nums'],
+  },
+  clearOnlyPill: {
+    backgroundColor: 'rgba(22, 170, 152, 0.22)',
+    borderWidth: 1.5,
+    borderColor: '#5EEAD4',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  clearOnlyPillText: {
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 0.9,
+    color: '#CCFBF1',
+  },
+  extraStarsBadge: {
+    marginTop: 6,
+    backgroundColor: '#FFE033',
+    borderWidth: 1.5,
+    borderColor: INK,
+    borderRadius: 999,
+    paddingHorizontal: 11,
+    paddingVertical: 3,
+  },
+  extraStarsBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: INK,
   },
 });

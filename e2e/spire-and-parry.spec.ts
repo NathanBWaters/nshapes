@@ -193,9 +193,15 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
 
     await expect(page.getByTestId('preview-leaderboard-btn')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('preview-leaderboard-card')).toHaveCount(0);
+    await expect(page.getByTestId('preview-main-objective')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('preview-challenges')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'Adventure 2-4 Briefing Tab (375x667)');
+
+    await page.getByTestId('preview-tab-enemy').click();
     await expect(page.getByTestId('preview-parry')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(350);
-    await assertAllTextVisible(page, 'Adventure 2-4 Preview with Clean Header Trophy & ParryPreviewCard (375x667)');
+    await assertAllTextVisible(page, 'Adventure 2-4 Enemy Tab with Clean Header Trophy & ParryPreviewCard (375x667)');
     await maybeShot(page, '03-adventure-parry-preview-375');
 
     // Open focused per-level Leaderboard modal straight from level intro (NO generic mode/level switchers!)

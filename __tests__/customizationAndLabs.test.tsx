@@ -349,9 +349,12 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
       )
     );
 
-    // Default Briefing tab shows compact loadout summary + TEST LOADOUT button
+    // Default Briefing tab shows Main Objective + Optional Challenges + TEST LOADOUT button; Enemy & Weapon Belt have dedicated tabs
     expect(view.getByTestId('preview-tabs')).toBeTruthy();
-    expect(view.getByTestId('preview-loadout-summary')).toBeTruthy();
+    expect(view.getByTestId('preview-tab-briefing')).toBeTruthy();
+    expect(view.getByTestId('preview-tab-enemy')).toBeTruthy();
+    expect(view.getByTestId('preview-tab-loadout')).toBeTruthy();
+    expect(view.getByTestId('preview-main-objective')).toBeTruthy();
     expect(view.queryByTestId('preview-loadout-pane')).toBeNull();
 
     fireEvent.press(view.getByTestId('preview-test-loadout'));

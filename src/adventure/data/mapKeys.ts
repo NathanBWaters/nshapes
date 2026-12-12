@@ -60,9 +60,11 @@ export const mapKeyOnLevel = mapKeyAfter;
 export const mapKeyBetween = (afterLevelId: string, beforeLevelId: string): MapKeyDef | undefined =>
   MAP_KEYS.find(k => k.afterLevel === afterLevelId && k.beforeLevel === beforeLevelId);
 
-/** True once the player has cleared (≥1★) the level immediately before this key. */
-export const isMapKeyReached = (save: Pick<AdventureSave, 'stars'>, key: MapKeyDef): boolean =>
-  (save.stars[key.afterLevel] ?? 0) >= 1;
+/** True once the player has cleared the level immediately before this key. */
+export const isMapKeyReached = (
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'clearedLevels'>>,
+  key: MapKeyDef
+): boolean => Boolean(save.clearedLevels?.includes(key.afterLevel) || (save.stars[key.afterLevel] ?? 0) >= 1);
 
 /** True once this key has already been redeemed to rescue a friend. */
 export const isMapKeyClaimed = (save: Partial<Pick<AdventureSave, 'claimedMapKeys'>>, key: MapKeyDef): boolean =>
@@ -79,7 +81,7 @@ export const RESCUABLE_FIGHTERS: readonly FighterDef[] = FIGHTERS.filter(
 
 /** Every Golden Key that has been reached, not yet claimed, and still has a caged friend to free. */
 export const readyMapKeys = (
-  save: Pick<AdventureSave, 'stars' | 'unlockedFighters'> & Partial<Pick<AdventureSave, 'claimedMapKeys'>>
+  save: Pick<AdventureSave, 'stars' | 'unlockedFighters'> & Partial<Pick<AdventureSave, 'claimedMapKeys' | 'clearedLevels'>>
 ): MapKeyDef[] => {
   if (lockedFighters(save).length === 0) return [];
   return MAP_KEYS.filter(k => isMapKeyReached(save, k) && !isMapKeyClaimed(save, k));

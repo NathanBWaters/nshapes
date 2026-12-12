@@ -23,6 +23,7 @@ import {
 import { allSets, canMatchLockedCurse, countDifferentAttributes, isAllUniqueMatch, isCardSelectable, isRainbowMatch, isSelectable } from './sets';
 import { matchesTutorialPattern, tutorialMissingPattern } from './openingTutorial';
 import { albumPageOf } from './gear';
+import { levelChallengesOf } from '../data/levelChallenges';
 import type { Modifiers } from '../rules/types';
 import { growthModifiers } from '../data/weaponGrowth';
 import { setAdvancesChargingEvo } from './evolutions';
@@ -80,6 +81,15 @@ const ENEMY_GOALS: [RegExp, Goal][] = [
 ];
 
 const activeChallengesOf = (s: RunState): ChallengeDef[] => {
+  const chs = levelChallengesOf(s.level);
+  if (chs.length > 0) {
+    const out: ChallengeDef[] = [];
+    for (const c of chs) {
+      if (c.mode === 'always_on' && c.condition) out.push(c.condition);
+      else if (c.mode === 'toggle' && c.condition && s.activeChallengeIds?.includes(c.id)) out.push(c.condition);
+    }
+    if (out.length > 0) return out;
+  }
   const rule = s.level.starRule;
   if (rule?.kind === 'goals') return [rule.star2, rule.star3];
   return [s.level.challenge];
@@ -799,7 +809,10 @@ export const starDistribution = (level: LevelDef, save: AdventureSave, bot: BotP
   let coins = 0;
   for (let i = 0; i < runs; i++) {
     const r = simulateRun(level, save, bot, 1000 + i * 7919, plan);
-    dist[r.stars] += 1;
+    const won = r.state.status === 'won';
+    const ko = won && r.state.endReason === 'defeated';
+    const bucket = !won ? 0 : !ko ? 1 : r.stars > 0 ? 3 : 2;
+    dist[bucket] += 1;
     coins += r.coins;
   }
   return { dist: dist.map(n => n / runs), avgCoins: coins / runs };

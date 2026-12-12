@@ -33,7 +33,14 @@ import { band, sfx } from '@/audio';
 import type { WardrobeLoadout } from '@/rig/types';
 import type { AdventureSave, LevelDef, RunState } from '../types';
 import type { FightRecording } from '../engine/replay';
-import { isLevelUnlocked, type ResultApplication } from '../progress';
+import {
+  isLevelCleared,
+  isLevelMastered,
+  isLevelUnlocked,
+  levelStarsEarned,
+  type ResultApplication,
+} from '../progress';
+import { levelMaxStars } from '../data/levelChallenges';
 import { damagePerMinute } from '../history';
 import { getArmoryWeapon } from '../data/armory';
 import { getBiome } from '../data/biomes';
@@ -45,7 +52,7 @@ import { MAIN_LEVELS, isFinaleLevel, mainIndexOf, getLevel } from '../data/level
 import { STORY_BOSS_CALLBACKS } from '../data/story';
 import { shouldShowDamageNumbers, companionResultsLine, diagnoseResultTip } from '../coach';
 import CompanionBubble from './CompanionBubble';
-import { explainStarBreakdown } from '../engine/challenges';
+import { explainRunOutcome } from '../engine/challenges';
 import { INK, starLandMs, starPopDelayMs, TONE } from './ui';
 import {
   BATTLE_RESULTS_BODY_STYLE,
@@ -247,7 +254,12 @@ const LevelResults: React.FC<Props> = ({
   const biome = getBiome(level.biome);
   /** A practice fight has no result: the player simply left */
   const practice = !!level.rules.sandbox;
-  const won = stars > 0 || practice;
+  const won = Boolean(result.cleared) || run.status === 'won' || stars > 0 || practice;
+  const stageMaxStars = levelMaxStars(level);
+  const stageEarnedStars = levelStarsEarned(result.save, level);
+  const stageMastered = isLevelMastered(result.save, level);
+  const runMasteredAll = won && stageMaxStars > 0 && stars >= stageMaxStars;
+  const animStars = Math.max(0, Math.min(5, stars));
   const knockedOut = run.endReason === 'defeated';
   const hasHearts = run.hearts !== null && run.maxHearts !== null && run.maxHearts > 0;
   const newlyReachableBiome =
@@ -259,7 +271,9 @@ const LevelResults: React.FC<Props> = ({
   const dpm = damagePerMinute(run);
   const newBest = bestDpm !== null && dpm > bestDpm;
   const callout = resolveVictoryCallout({
+    won,
     stars: practice ? null : stars,
+    allChallengesMastered: runMasteredAll,
     endReason: run.endReason,
     damageReceived: run.roundStats.damageReceived,
     mistakes: run.mistakes,
@@ -299,23 +313,23 @@ const LevelResults: React.FC<Props> = ({
   useEffect(() => {
     if (reduced) {
       // On initial OS reduced-motion mount, play one crisp star cue; on tap-to-skip, simply cancel lingering timers.
-      if (!skipAnim && !starAudioSettledRef.current && stars > 0) {
+      if (!skipAnim && !starAudioSettledRef.current && animStars > 0) {
         starAudioSettledRef.current = true;
-        band.cue('star', { amount: stars });
-        void triggerStarStampHaptic(stars - 1);
+        band.cue('star', { amount: Math.min(3, animStars) });
+        void triggerStarStampHaptic(Math.min(2, animStars - 1));
       } else {
         starAudioSettledRef.current = true;
       }
       return;
     }
     const ts: ReturnType<typeof setTimeout>[] = [];
-    for (let i = 1; i <= stars; i++) {
-      ts.push(setTimeout(() => band.cue('starSwoosh', { amount: i }), starPopDelayMs(i - 1)));
+    for (let i = 1; i <= animStars; i++) {
+      ts.push(setTimeout(() => band.cue('starSwoosh', { amount: Math.min(3, i) }), starPopDelayMs(i - 1)));
       ts.push(
         setTimeout(() => {
-          band.cue('star', { amount: i });
-          void triggerStarStampHaptic(i - 1);
-          if (i === stars) starAudioSettledRef.current = true;
+          band.cue('star', { amount: Math.min(3, i) });
+          void triggerStarStampHaptic(Math.min(2, i - 1));
+          if (i === animStars) starAudioSettledRef.current = true;
         }, starLandMs(i - 1))
       );
     }
@@ -324,19 +338,19 @@ const LevelResults: React.FC<Props> = ({
         setTimeout(() => {
           band.cue('rankSeal');
           void triggerRankSealHaptic();
-        }, sealLandMs(stars))
+        }, sealLandMs(animStars))
       );
     }
     return () => ts.forEach(clearTimeout);
-  }, [stars, reduced, skipAnim]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [animStars, reduced, skipAnim]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const isFirstTimeNoGear = Boolean(level.rules.noGear) && (startSave?.stars[level.id] ?? 0) === 0;
+  const isFirstTimeNoGear = Boolean(level.rules.noGear) && (!startSave || !isLevelCleared(startSave, level.id));
   const totalCoins = result.starCoins + result.coinsBanked + result.bountyCoins;
   // Strictly gate Coins vault on coinsUnlocked so Coins never appear before unlocked!
   const showBank = Boolean(result.save.coinsUnlocked) && totalCoins > 0 && !isFirstTimeNoGear;
   const showHeroScoreStrip = !isFirstTimeNoGear;
   const [showFirstSub3RetryNudge, setShowFirstSub3RetryNudge] = useState(
-    () => won && !practice && level.id !== '1-1' && stars > 0 && stars < 3 && !isRetryNudgeSeen()
+    () => won && !practice && level.id !== '1-1' && stageMaxStars > 0 && !stageMastered && !isRetryNudgeSeen()
   );
   const dismissRetryNudge = useCallback(() => {
     if (showFirstSub3RetryNudge) {
@@ -378,10 +392,10 @@ const LevelResults: React.FC<Props> = ({
   const scoreRevealDelayMs = useMemo(() => {
     if (reduced || practice) return 0;
     const base = showBank
-      ? coinStartMs(stars) + coinRollTicks(rollAmount) * COIN_TICK_MS + 90
-      : (stars > 0 ? starLandMs(stars - 1) : 0) + 180;
+      ? coinStartMs(animStars) + coinRollTicks(rollAmount) * COIN_TICK_MS + 90
+      : (animStars > 0 ? starLandMs(animStars - 1) : 0) + 180;
     return Math.min(1800, base);
-  }, [reduced, practice, showBank, stars, rollAmount]);
+  }, [reduced, practice, showBank, animStars, rollAmount]);
 
   const handleShareRun = useCallback(async () => {
     sfx('click');
@@ -424,16 +438,16 @@ const LevelResults: React.FC<Props> = ({
       recording,
       replayId: socialResult?.replayId ?? null,
       stars,
-      won: run.status === 'won' && stars > 0,
+      won,
       stats: submitReq.stats,
       build: submitReq.build,
       unlockedEvolutionIds: result.save.unlockedWeaponEvolutions,
     });
     setHighlightReelAutoRecord(canCaptureVideo);
     setHighlightReelPlan(plan);
-  }, [level, run, startSave, result.save, recording, stars, selfProfile?.displayName, socialResult?.replayId, canCaptureVideo]);
+  }, [level, run, startSave, result.save, recording, stars, won, selfProfile?.displayName, socialResult?.replayId, canCaptureVideo]);
 
-  const [cheer, setCheer] = useState(reduced || stars === 0);
+  const [cheer, setCheer] = useState(reduced || animStars === 0);
   useEffect(() => {
     if (cheer) return;
     if (reduced) {
@@ -445,7 +459,7 @@ const LevelResults: React.FC<Props> = ({
       if (won && typeof band?.fighterCall === 'function') {
         band.fighterCall(run.fighter, 'cheer', { bypassCooldown: true });
       }
-    }, starLandMs(stars - 1) + FIGHTER_CHEER_LAG_MS);
+    }, starLandMs(animStars - 1) + FIGHTER_CHEER_LAG_MS);
     return () => clearTimeout(t);
   }, [reduced, cheer]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -454,7 +468,7 @@ const LevelResults: React.FC<Props> = ({
     if (!showBank || practice || reduced) return;
     const t = setTimeout(() => {
       band.cue('coinRoll', { amount: rollAmount });
-    }, coinStartMs(stars));
+    }, coinStartMs(animStars));
     return () => clearTimeout(t);
   }, [reduced, showBank, practice]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -528,8 +542,8 @@ const LevelResults: React.FC<Props> = ({
     (showNumbers || practice || run.weapons.length > 0 || damageStory.sources.length >= 2);
   const storyStartDelayMs =
     showBank && !practice
-      ? coinStartMs(stars) + rollTicks * COIN_TICK_MS + 260
-      : (stars > 0 ? starLandMs(stars - 1) : 0) + 380;
+      ? coinStartMs(animStars) + rollTicks * COIN_TICK_MS + 260
+      : (animStars > 0 ? starLandMs(animStars - 1) : 0) + 380;
   const canGoOn = won && !!nextLevel && nextUnlocked;
   const nextFoe = canGoOn && nextLevel ? levelFoe(nextLevel) : null;
   const nextIsNew = !!nextLevel && !result.save.seenMechanics.includes(nextLevel.introduces);
@@ -581,43 +595,72 @@ const LevelResults: React.FC<Props> = ({
     [showBank, totalCoins, dpm, newBest, bestDpm, clearMs, run.timeLeft, run.biggestHit]
   );
 
-  const starBreakdownRows = useMemo(
-    () =>
-      practice
-        ? []
-        : explainStarBreakdown(level, run, stars).map(row => {
-            const starLandAt = starLandMs(row.star - 1);
-            const lands = row.earned && row.star <= stars ? starLandAt : missesShownMs(stars);
-            // Earned rows use crisp checkmark circles (zero "✓ Cleared!" / "✓ Knocked out!" noise);
-            // missed rows show only a concise progress fraction (e.g. "0/1") or crisp ✕ icon so goal text never truncates.
-            const missedFrac = !row.earned ? (row.reason.match(/\b(\d+\/\d+)\b/)?.[1] ?? '') : '';
-            return {
-              key: String(row.star),
-              testID: `results-star-row-${row.star}`,
-              completed: row.earned,
-              leading: (
-                <View
-                  style={st.breakdownStarsWrap}
-                  accessibilityLabel={`${row.star} ${row.star === 1 ? 'star' : 'stars'}`}
-                >
-                  {Array.from({ length: row.star }, (_, idx) => (
-                    <CraftIcon
-                      key={idx}
-                      name={row.earned ? 'star' : 'star-empty'}
-                      size={15}
-                    />
-                  ))}
-                </View>
-              ),
-              text: row.goal,
-              badgeText: missedFrac,
-              badgeAnimateAtMs: lands,
-              checkTestID: `results-star-check-${row.star}`,
-              checkDelayMs: row.star <= stars ? starLandAt : missesShownMs(stars),
-            };
-          }),
-    [practice, level, run, stars]
-  );
+  const starBreakdownRows = useMemo(() => {
+    if (practice) return [];
+    const outcomeRows = explainRunOutcome(level, run, result.previousCompletedChallengeIds);
+    let starSlotIdx = 0;
+    return outcomeRows.map((row, idx) => {
+      const rowNum = idx + 1;
+      if (row.kind === 'main') {
+        const lands = row.earned ? (animStars > 0 ? starLandMs(0) : 160) : missesShownMs(animStars);
+        return {
+          key: row.key,
+          testID: `results-star-row-${rowNum}`,
+          completed: row.earned,
+          leading: (
+            <View style={st.breakdownObjectiveBadge} accessibilityLabel="Main Objective">
+              <CraftIcon name={row.earned ? 'check-badge' : 'target'} size={16} />
+              <Text style={st.breakdownObjectiveTag}>GOAL</Text>
+            </View>
+          ),
+          text: row.description,
+          badgeText: row.earned ? 'CLEARED' : '',
+          badgeAnimateAtMs: lands,
+          checkTestID: `results-star-check-${rowNum}`,
+          checkDelayMs: lands,
+        };
+      }
+      const isComplete = row.earned || row.alreadyEarned;
+      const landIdx = Math.min(Math.max(0, animStars - 1), starSlotIdx);
+      if (row.newlyEarned || (row.earned && !row.alreadyEarned)) starSlotIdx += 1;
+      const lands = row.earned && animStars > 0 ? starLandMs(landIdx) : missesShownMs(animStars);
+      const missedFrac = !isComplete ? (row.reason.match(/\b(\d+\/\d+)\b/)?.[1] ?? '') : '';
+      const badgeText = row.newlyEarned
+        ? `NEW +${row.stars}★`
+        : row.earned
+          ? row.alreadyEarned
+            ? 'SAVED'
+            : 'WON'
+          : row.turnedOff
+            ? 'OFF'
+            : missedFrac;
+      return {
+        key: row.key,
+        testID: `results-star-row-${rowNum}`,
+        completed: isComplete,
+        leading: (
+          <View
+            style={[st.breakdownStarPill, isComplete && st.breakdownStarPillDone]}
+            accessibilityLabel={`${row.stars} ${row.stars === 1 ? 'star' : 'stars'}`}
+          >
+            <CraftIcon name={isComplete ? 'star' : 'star-empty'} size={13} />
+            <Text style={[st.breakdownStarPillText, !isComplete && st.breakdownStarPillTextDim]}>
+              +{row.stars}
+            </Text>
+          </View>
+        ),
+        text: row.title ? `${row.title} — ${row.description}` : row.description,
+        subtext:
+          row.turnedOff && !isComplete
+            ? 'Turn ON in Briefing to earn these Stars'
+            : undefined,
+        badgeText,
+        badgeAnimateAtMs: lands,
+        checkTestID: `results-star-check-${rowNum}`,
+        checkDelayMs: lands,
+      };
+    });
+  }, [practice, level, run, result.previousCompletedChallengeIds, animStars]);
 
   const inCoopParty = Boolean(coopRoomCode);
   const inspectedCoopPlayer = useMemo(() => {
@@ -765,7 +808,7 @@ const LevelResults: React.FC<Props> = ({
             variant="cream"
             size="sm"
             fullWidth
-            label={stars >= 3 ? 'Replay' : 'Try Again'}
+            label={stageMastered ? 'Replay' : 'Try Again'}
             icon="lorc/cycle"
             onPress={handleRetryPress}
             style={{ flex: 1 }}
@@ -808,7 +851,7 @@ const LevelResults: React.FC<Props> = ({
       backgroundColor={biome.colors.sky}
       cardMaxWidth={440}
       reduced={reduced || modalOverlayOpen}
-      stampStars={won && !practice ? stars : 0}
+      stampStars={won && !practice ? animStars : 0}
       onScrollBeginDrag={onUserInspecting}
       footer={footerNode}
       footerTestID="results-actions"
@@ -848,7 +891,7 @@ const LevelResults: React.FC<Props> = ({
       {/* Ceremonial Dark-Onyx Victory Stage Header (tap anywhere to skip animation) */}
       <BattleResultsHeroBand
         won={won}
-        sunburstStars={won && !practice ? stars : 0}
+        sunburstStars={won && !practice ? Math.max(1, animStars) : 0}
         reduced={reduced || modalOverlayOpen}
         bannerText={
           practice
@@ -862,14 +905,14 @@ const LevelResults: React.FC<Props> = ({
           maxHealth: resultFighterMaxHealth,
           won,
           cheer: won && cheer,
-          stars,
+          stars: Math.max(won ? 1 : 0, animStars),
           loadoutOverride: heroLoadoutOverride,
           foe: { name: run.foeName, icon: run.foeIcon, tier: run.foe.tier },
           foeHp: run.foeHp,
           foeMaxHp: run.foeMaxHp,
           foeKnockedOut: knockedOut && !practice,
           foeMood: practice ? 'idle' : won && knockedOut ? 'cornered' : won ? 'idle' : 'victory',
-          seal: rankSeal ? { label: rankSeal.label, accent: rankSeal.accent, at: sealLandMs(stars) } : null,
+          seal: rankSeal ? { label: rankSeal.label, accent: rankSeal.accent, at: sealLandMs(animStars) } : null,
           introSettled: cheer || reduced,
         }}
         title={title}
@@ -879,12 +922,25 @@ const LevelResults: React.FC<Props> = ({
           if (!skipAnim) setSkipAnim(true);
         }}
       >
-        {!practice && <ResultStars stars={stars} size={48} reduced={reduced} darkSocket />}
+        {!practice && (
+          <ResultStars
+            stars={stars}
+            max={Math.min(5, Math.max(1, stageMaxStars))}
+            won={won}
+            size={48}
+            reduced={reduced}
+            darkSocket
+          />
+        )}
 
-        {!practice && stars >= 3 && (
-          <FadeAt at={missesShownMs(stars)} reduced={reduced}>
+        {!practice && won && stageMaxStars > 0 && (
+          <FadeAt at={missesShownMs(animStars)} reduced={reduced}>
             <Text style={st.shards} testID="results-shards">
-              All 3 Stars won!
+              {stageMastered
+                ? `All ${stageMaxStars} ★ mastered!`
+                : (result.newStarsEarned ?? 0) > 0
+                  ? `+${result.newStarsEarned} new ★ banked · Stage ${stageEarnedStars}/${stageMaxStars} ★`
+                  : `Stage Stars: ${stageEarnedStars}/${stageMaxStars} ★`}
             </Text>
           </FadeAt>
         )}
@@ -998,7 +1054,7 @@ const LevelResults: React.FC<Props> = ({
             testID="results-companion-bubble"
             character={run.fighter}
             mood={won ? 'victory' : 'anticipation'}
-            tone={stars >= 3 ? 'cheer' : !won ? 'warn' : 'warm'}
+            tone={stageMastered || stars >= 3 ? 'cheer' : !won ? 'warn' : 'warm'}
             avatarSize={34}
             text={companionText}
             style={{ alignSelf: 'stretch' }}
@@ -1050,9 +1106,9 @@ const LevelResults: React.FC<Props> = ({
               <View style={st.retryNudgeTop}>
                 <CraftIcon name="star" size={22} sticker />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={st.retryNudgeTitle}>Want all 3 Stars? You can retry anytime!</Text>
+                  <Text style={st.retryNudgeTitle}>Want more Stars? You can retry anytime!</Text>
                   <Text style={st.retryNudgeBody}>
-                    Retries are free and your best stars are always kept. Try again to grab the missing goal!
+                    Retries are free and every Challenge Star you earn is kept forever!
                   </Text>
                 </View>
               </View>
@@ -1062,8 +1118,8 @@ const LevelResults: React.FC<Props> = ({
                 size="sm"
                 fullWidth
                 icon="lorc/cycle"
-                label="Try Again for 3 ★"
-                accessibilityLabel="Try again for 3 stars"
+                label="Try Again for Extra ★"
+                accessibilityLabel="Try again for extra stars"
                 onPress={() => {
                   sfx('confirm');
                   handleRetryPress();
@@ -1143,10 +1199,9 @@ const LevelResults: React.FC<Props> = ({
                   face={shown => (
                     <>
                       <View pointerEvents="none" style={st.darkCardStitch} />
-                      <View style={st.unlockStarRow} accessibilityLabel={`${star} ${star === 1 ? 'star' : 'stars'}`}>
-                        {Array.from({ length: star }, (_, idx) => (
-                          <CraftIcon key={idx} name="star" size={14} />
-                        ))}
+                      <View style={st.unlockSourceTag} accessibilityLabel={star <= 1 ? 'Clear reward' : 'Challenge bonus'}>
+                        <CraftIcon name={star <= 1 ? 'check-badge' : 'star'} size={13} />
+                        <Text style={st.unlockSourceTagText}>{star <= 1 ? 'CLEAR' : 'BONUS'}</Text>
                       </View>
                       {shown ? (
                         <UnlockableAvatar display={unlock} size={24} fighterMood="victory" iconSize={22} iconColor={PAPER.goldLight} interactive />
@@ -1381,11 +1436,79 @@ const st = StyleSheet.create({
     gap: 1.5,
     flexShrink: 0,
   },
+  breakdownObjectiveBadge: {
+    minWidth: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    backgroundColor: '#E8F3EE',
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#8FBFAF',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    flexShrink: 0,
+  },
+  breakdownObjectiveTag: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: PAPER.tealDark,
+    letterSpacing: 0.4,
+  },
+  breakdownStarPill: {
+    minWidth: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2.5,
+    backgroundColor: '#EFE6D5',
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#CBB89A',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    flexShrink: 0,
+  },
+  breakdownStarPillDone: {
+    backgroundColor: '#FCE8A6',
+    borderColor: PAPER.goldEdge,
+  },
+  breakdownStarPillText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: PAPER.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  breakdownStarPillTextDim: {
+    color: PAPER.inkMuted,
+  },
   unlockStarRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 1.5,
     flexShrink: 0,
+  },
+  unlockSourceTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(255, 240, 178, 0.16)',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 102, 0.4)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    flexShrink: 0,
+  },
+  unlockSourceTagText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: PAPER.goldLight,
   },
   bountyCoinRow: {
     flexDirection: 'row',

@@ -471,7 +471,8 @@ describe('[TP-18] save backup codes, version > 1 fallback & transactional evolut
     const adv = {
       ...createMaxedSave(),
       coins: 1234,
-      stars: { '1-1': 3, '1-2': 3, '2-4': 2 },
+      stars: { '1-1': 1, '1-2': 2, '2-4': 2 },
+      completedChallenges: {},
       discoveredEvolutions: ['phoenix-pyre', 'sunbeam-burst'],
       selectedFighter: 'Sly Fox' as const,
     };
@@ -553,7 +554,7 @@ describe('[TP-18] save backup codes, version > 1 fallback & transactional evolut
     // Best-effort hydration keeps all known progress!
     expect(loaded.version).toBe(1);
     expect(loaded.coins).toBe(888);
-    expect(loaded.stars['1-1']).toBe(3);
+    expect(loaded.stars['1-1']).toBe(1);
     expect(loaded.stars['1-2']).toBe(2);
     expect(loaded.selectedFighter).toBe('Panda');
     // Untouched raw backup saved in BACKUP_KEY
@@ -583,7 +584,7 @@ describe('[TP-18] save backup codes, version > 1 fallback & transactional evolut
     syncSpireDiscoveriesToAdventure([evoA, evoB, evoB]);
     const after = loadAdventureSave();
     expect(after.coins).toBe(555);
-    expect(after.stars['1-1']).toBe(3);
+    expect(after.stars['1-1']).toBe(1);
     expect(after.discoveredEvolutions).toEqual([evoA, evoB]);
 
     // Re-syncing already-known IDs is a no-op (does not rewrite storage)

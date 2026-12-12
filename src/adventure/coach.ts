@@ -44,7 +44,8 @@ import { MECHANICS } from './data/mechanics';
 import { ASSIST_RULES, SURGE_RULES } from './data/rules';
 import { getArmoryWeapon } from './data/armory';
 import { evolutionConditionShort, getWeaponEvolution } from './data/evolutions';
-import { COACH_KEYS } from './progress';
+import { COACH_KEYS, isLevelCleared } from './progress';
+import { levelMaxStars } from './data/levelChallenges';
 
 /** Canonical coach key for the 1-time paused mismatch breakdown modal. */
 export const FIRST_MISMATCH_PAUSE_COACH_KEY = COACH_KEYS.firstMismatchPause;
@@ -96,9 +97,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Meow!',
     cheer: 'Purr-fect!',
     petName: 'pal',
-    win3: 'Purr-fect! All 3 stars are ours.',
-    win2: 'Knocked out! One more star to win.',
-    win1: 'We made it through! {foe} is still standing, though.',
+    win3: 'Purr-fect! Every challenge star is ours!',
+    win2: 'Clean knockout, pal! Extra challenge stars await!',
+    win1: 'Stage cleared, pal! Ready to chase extra challenge stars?',
     loss: 'Shake it off, pal. We go again.',
     halfway: 'Halfway there — claws out!',
     wobble: '{foe} is wobbling — pounce!',
@@ -109,9 +110,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Yip-yip!',
     cheer: 'Sharp paws!',
     petName: 'partner',
-    win3: 'Clean sweep, partner. All 3 stars!',
-    win2: 'Slick knockout! One star still hiding.',
-    win1: 'We slipped through! {foe} is still standing — next time!',
+    win3: 'Clean sweep, partner. Every challenge star bagged!',
+    win2: 'Slick knockout! More challenge stars waiting on the board.',
+    win1: 'Stage cleared, partner! Flip a challenge on next time!',
     loss: 'Sneaky board. We will get them next run.',
     halfway: 'Halfway down — keep the heat on!',
     wobble: '{foe} is cornered — finish it!',
@@ -122,9 +123,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Waddle on!',
     cheer: 'Brr-illiant!',
     petName: 'friend',
-    win3: 'Brr-illiant! Cool, steady, all 3 stars.',
-    win2: 'A cool knockout, friend. One star to go.',
-    win1: 'Steady flippers! {foe} is still standing, though.',
+    win3: 'Brr-illiant! Cool, steady, total stage mastery.',
+    win2: 'A cool knockout, friend. More challenge stars ahead.',
+    win1: 'Steady flippers! Chase extra stars anytime.',
     loss: 'Deep breath, friend. No rush next time.',
     halfway: 'Halfway — cool and steady!',
     wobble: '{foe} is slipping — stay crisp!',
@@ -135,9 +136,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Roll on!',
     cheer: 'Big tumble!',
     petName: 'champ',
-    win3: 'Boom! All 3 stars, champ — snack time.',
-    win2: 'Plush knockout! One star left to roll out.',
-    win1: 'We tumbled through! Next time {foe} goes down.',
+    win3: 'Boom! Total star sweep, champ — snack time.',
+    win2: 'Plush knockout! Extra challenge stars left to roll out.',
+    win1: 'Rolled right through, champ! Extra challenges wait.',
     loss: 'No sweat, champ. Plush hides, remember?',
     halfway: 'Halfway rolled — dig into that bamboo!',
     wobble: '{foe} is wobbling — big belly slam!',
@@ -148,9 +149,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Woof!',
     cheer: 'Tail-wagging good!',
     petName: 'bestie',
-    win3: 'WOOF! All 3 stars fetched!',
-    win2: 'Big knockout! One more star to fetch.',
-    win1: 'Good fetch, bestie! {foe} is still standing, though.',
+    win3: 'WOOF! Every single challenge star fetched!',
+    win2: 'Big knockout! More challenge stars to fetch.',
+    win1: 'Good clear, bestie! Ready to fetch extra stars?',
     loss: 'Aww, ruff bounce. Again?',
     halfway: 'Tail wagging — halfway there!',
     wobble: '{foe} is wobbling — finish it!',
@@ -161,9 +162,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Bloop!',
     cheer: 'Glowing!',
     petName: 'pal',
-    win3: 'Bloop! All 3 stars, easy as floating.',
-    win2: 'Dreamy knockout, pal. One star drifting by.',
-    win1: 'Calm waters! {foe} is still standing, though.',
+    win3: 'Bloop! Every star mastered, easy as floating.',
+    win2: 'Dreamy knockout, pal. Extra challenge stars drifting by.',
+    win1: 'Calm waters! Objective cleared — chase stars anytime.',
     loss: 'Float it off, pal. The next current is ours.',
     halfway: 'Halfway across — riding the gentle current!',
     wobble: '{foe} is bobbing — scoop it up!',
@@ -174,9 +175,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Steady stone!',
     cheer: 'Rock solid!',
     petName: 'mason',
-    win3: 'Carved in granite! All 3 stars stand tall.',
-    win2: 'Solid shatter, mason! One star left to chisel.',
-    win1: 'Shell held firm! {foe} is still standing, though.',
+    win3: 'Carved in granite! Every challenge star stands tall.',
+    win2: 'Solid shatter, mason! More challenge stars left to chisel.',
+    win1: 'Shell held firm! Carve extra stars anytime.',
     loss: 'Dust off the gravel, mason. We rebuild stronger.',
     halfway: 'Halfway sculpted — keep chiseling!',
     wobble: '{foe} is cracking — shatter the Cairn!',
@@ -187,9 +188,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Roar up!',
     cheer: 'White-hot!',
     petName: 'stoker',
-    win3: 'Blazing perfection! All 3 stars forged in fire.',
-    win2: 'Scorching knockout, stoker! One star still smolders.',
-    win1: 'Coals held out! {foe} is still standing, though.',
+    win3: 'Blazing perfection! Every challenge star forged in fire.',
+    win2: 'Scorching knockout, stoker! More stars still smolder.',
+    win1: 'Victory forged! Crank up the heat for extra challenge stars.',
     loss: 'Rekindle the embers, stoker. Next roar is ours.',
     halfway: 'Halfway melted — feed the furnace!',
     wobble: '{foe} is roasting — devour the White-Hot!',
@@ -200,9 +201,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Oink!',
     cheer: 'In tune!',
     petName: 'maestro',
-    win3: 'Pure symphony! All 3 stars in perfect harmony.',
-    win2: 'Crisp trot, maestro! One more note for 3 stars.',
-    win1: 'Nice roll! {foe} is still standing, though.',
+    win3: 'Pure symphony! Every challenge star in perfect harmony.',
+    win2: 'Crisp trot, maestro! Extra challenge notes still wait.',
+    win1: 'Nice clear, maestro! Replay for bonus stars anytime.',
     loss: 'Shake off the flat note, maestro. Climb again!',
     halfway: 'Halfway up the scale — keep ascending!',
     wobble: '{foe} is off-key — hit the Rainbow Apex!',
@@ -213,9 +214,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Psst — heist time!',
     cheer: 'Smooth steal!',
     petName: 'boss',
-    win3: 'Clean getaway, boss! All 3 stars in the bag.',
-    win2: 'Slick score! One last star left in the vault.',
-    win1: 'We slipped out! {foe} is still standing, though.',
+    win3: 'Clean getaway, boss! Every single star in the bag.',
+    win2: 'Slick score! Extra challenge stars still in the vault.',
+    win1: 'Vault cleared, boss! Grab extra stars anytime.',
     loss: 'Busted this time, boss. Reload the stamp!',
     halfway: 'Halfway cracked — stamp a 1-off heist!',
     wobble: '{foe} is cornered — drop the Contraband!',
@@ -226,9 +227,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Pick a shell!',
     cheer: 'Presto!',
     petName: 'partner',
-    win3: 'Standing ovation! All 3 stars conjured clean.',
-    win2: 'Slick trick, partner! One magic star left.',
-    win1: 'Curtain held! {foe} is still standing, though.',
+    win3: 'Standing ovation! Every challenge star conjured clean.',
+    win2: 'Slick trick, partner! More magic stars await.',
+    win1: 'Curtain call! Objective cleared — try a challenge next!',
     loss: 'Reset the shells, partner. Keep that blind chain rolling!',
     halfway: 'Halfway through the act — keep matching face-down cards!',
     wobble: '{foe} is fooled — sweep those face-down shells!',
@@ -239,9 +240,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Stay chill… zap!',
     cheer: 'Easy voltage!',
     petName: 'spark',
-    win3: 'Cataclysm clear! All 3 stars charged bright.',
-    win2: 'Shocking knockout, spark! One star to strike.',
-    win1: 'Current held! {foe} is still standing, though.',
+    win3: 'Cataclysm clear! Every challenge star charged bright.',
+    win2: 'Shocking knockout, spark! More stars ready to strike.',
+    win1: 'Smooth clear, spark! Extra challenge stars await.',
     loss: 'Ground the surge, spark. Call the Bolts again!',
     halfway: 'Halfway charged — hunt All-Bolt matches!',
     wobble: '{foe} is shorting out — unleash Tier 2 Storm!',
@@ -252,9 +253,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Yaaawn… steady…',
     cheer: 'Sudden snap!',
     petName: 'hunter',
-    win3: 'Dreamy sweep! All 3 stars in one ambush.',
-    win2: 'Sharp strike, hunter! One star slipped away.',
-    win1: 'Claws held! {foe} is still standing, though.',
+    win3: 'Dreamy sweep! Every challenge star in one ambush.',
+    win2: 'Sharp strike, hunter! More challenge stars still lurk.',
+    win1: 'Clean clear, hunter! Hunt extra stars anytime.',
     loss: 'Recoil bit back, hunter. Pre-read Match 2 first!',
     halfway: 'Halfway down — nap-charge, then strike twice!',
     wobble: '{foe} is exposed — triple-claw finish!',
@@ -265,9 +266,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'And-a-one, two!',
     cheer: 'Right on beat!',
     petName: 'conductor',
-    win3: 'Bravo! All 3 stars locked in the 4/4 pocket.',
-    win2: 'Snappy tempo, conductor! One encore star left.',
-    win1: 'Kept the beat! {foe} is still standing, though.',
+    win3: 'Bravo! Every challenge star locked in the 4/4 pocket.',
+    win2: 'Snappy tempo, conductor! Encore stars still waiting.',
+    win1: 'Clean bar, conductor! Return for encore stars anytime.',
     loss: 'Off-tempo bar, conductor. Count it back in!',
     halfway: 'Halfway through the score — hold the pocket!',
     wobble: '{foe} is off-beat — crescendo finish!',
@@ -278,9 +279,9 @@ export const COMPANION_VOICES: Record<CharacterName, CompanionVoice> = {
     hello: 'Ooh-ooh! Save the best for last!',
     cheer: 'Triple crown!',
     petName: 'pal',
-    win3: 'Crown jewel! All 3 stars swung straight from the canopy.',
-    win2: 'Big 3rd-card swing, pal! One star still up top.',
-    win1: 'Good climb! {foe} is still standing, though.',
+    win3: 'Crown jewel! Every challenge star swung straight from the canopy.',
+    win2: 'Big 3rd-card swing, pal! More stars up in the branches.',
+    win1: 'Nice climb, pal! Swing back for bonus stars anytime.',
     loss: 'Tangled vine, pal. Save your biggest card for 3rd!',
     halfway: 'Halfway swung — line up that 3rd card!',
     wobble: '{foe} is dizzy — finish on a 3× crown!',
@@ -1254,7 +1255,7 @@ export const fightRemarks = (run: RunState, challengeMet: boolean): { key: strin
       out.push({ key: 'snowball-streak-1-2', text: `${voice.cheer} Snowball is rolling! Keep that clean streak alive!` });
     }
   }
-  if (challengeMet && run.level.challenge.kind !== 'enemy') out.push({ key: 'goal', text: `${voice.cheer} Three-star goal: done!` });
+  if (challengeMet && run.level.challenge.kind !== 'enemy') out.push({ key: 'goal', text: `${voice.cheer} Bonus challenge: done!` });
   const share = run.foeMaxHp > 0 ? run.foeHp / run.foeMaxHp : 1;
   if (run.foeHp > BASE_SET_DAMAGE && share <= 0.25) {
     const wobbleText = voice.wobble.replace('{foe}', run.foeName);
@@ -1388,7 +1389,7 @@ export const diagnoseResultTip = (
   colorblind = false
 ): ResultDiagnostic | null => {
   if (level.rules.sandbox) return null;
-  const won = stars > 0;
+  const won = run.status === 'won' || stars > 0;
   const accuracy = level.starRule?.kind === 'accuracy';
 
   if (!won) {
@@ -1494,9 +1495,9 @@ export const diagnoseResultTip = (
  */
 export const resolvePracticeLevel = (level: LevelDef, save: AdventureSave): LevelDef => {
   if (!level.rules.sandbox || level.id !== '1-4D') return level;
-  const hasNumber = (save.stars['1-5'] ?? 0) >= 1 || save.seenMechanics.includes('attr_number');
-  const hasHints = (save.stars['2-4'] ?? 0) >= 1 || save.seenMechanics.includes('hints');
-  const hasGraces = (save.stars['2-8'] ?? 0) >= 1 || save.seenMechanics.includes('graces');
+  const hasNumber = isLevelCleared(save, '1-5') || save.seenMechanics.includes('attr_number');
+  const hasHints = isLevelCleared(save, '2-4') || save.seenMechanics.includes('hints');
+  const hasGraces = isLevelCleared(save, '2-8') || save.seenMechanics.includes('graces');
   return {
     ...level,
     rules: {
@@ -1513,12 +1514,12 @@ export const resolvePracticeLevel = (level: LevelDef, save: AdventureSave): Leve
 export const resolvePracticeFeatures = (level: LevelDef, save: AdventureSave): Set<FeatureFlag> | undefined => {
   if (!level.rules.sandbox || level.id !== '1-4D') return undefined;
   const flags = new Set<FeatureFlag>(['hearts', 'gear']);
-  if ((save.stars['1-6'] ?? 0) >= 1 || save.seenMechanics.includes('rainbow')) flags.add('rainbow');
+  if (isLevelCleared(save, '1-6') || save.seenMechanics.includes('rainbow')) flags.add('rainbow');
   if (save.coinsUnlocked) flags.add('coins');
-  if ((save.stars['2-4'] ?? 0) >= 1 || save.seenMechanics.includes('hints')) flags.add('hints');
-  if ((save.stars['2-8'] ?? 0) >= 1 || save.seenMechanics.includes('graces')) flags.add('graces');
+  if (isLevelCleared(save, '2-4') || save.seenMechanics.includes('hints')) flags.add('hints');
+  if (isLevelCleared(save, '2-8') || save.seenMechanics.includes('graces')) flags.add('graces');
   if ((save.unlockedWeaponEvolutions?.length ?? 0) > 0 || save.seenMechanics.includes('evolutions')) flags.add('evolutions');
-  if ((save.stars['2-5'] ?? 0) >= 1 || save.seenMechanics.includes('power_cards')) flags.add('power');
+  if (isLevelCleared(save, '2-5') || save.seenMechanics.includes('power_cards')) flags.add('power');
   return flags;
 };
 
@@ -1558,13 +1559,16 @@ export const companionResultsLine = (
 ): string => {
   const voice = companionVoice(run.fighter);
   if (level.rules.sandbox) return `${voice.cheer} The dummy is always here when we want to try a build.`;
-  if (stars >= 3) return voice.win3;
-  if (stars === 2) return voice.win2;
-  // The foe is still standing: if it was close, say how close (a near miss is the best reason to try again)
+  const won = run.status === 'won';
   const hpLeft = Math.max(1, Math.ceil(run.foeHp));
   const close = run.foeHp > 0 && run.foeMaxHp > 0 && run.foeHp / run.foeMaxHp <= 0.25;
-  if (close) return `So close! ${run.foeName} had just ${hpLeft} HP left.`;
-  if (stars === 1) return voice.win1.replace('{foe}', run.foeName);
+  if ((!won || run.endReason === 'survived') && close) {
+    return `So close! ${run.foeName} had just ${hpLeft} HP left.`;
+  }
+  const maxForLevel = levelMaxStars(level);
+  if (won && maxForLevel > 0 && stars >= maxForLevel) return voice.win3;
+  if (won && stars > 0) return voice.win2;
+  if (won) return voice.win1.replace('{foe}', run.foeName);
   if (run.coins > 0 && coinsUnlocked) return `${voice.loss} (We keep the coins we scooped up.)`;
   return voice.loss;
 };
@@ -1584,7 +1588,7 @@ const indexAtLeast = (level: LevelDef, targetId: string): boolean => {
  * so beginners focus purely on learning how to match before seeing damage math.
  */
 export const shouldShowDamageNumbers = (level: LevelDef, save: AdventureSave): boolean =>
-  !level.rules.noGear || (save.stars[level.id] ?? 0) > 0;
+  !level.rules.noGear || isLevelCleared(save, level.id);
 
 /**
  * Mid-fight Damage Breakdown modal unlocks starting at World 1-5 (once the player
@@ -1593,7 +1597,7 @@ export const shouldShowDamageNumbers = (level: LevelDef, save: AdventureSave): b
  * beginners are never pulled into a busy breakdown modal.
  */
 export const shouldAllowDamageBarInspect = (level: LevelDef, save: AdventureSave): boolean =>
-  Boolean(level.rules.sandbox) || indexAtLeast(level, '1-5') || (save.stars['1-4'] ?? 0) > 0;
+  Boolean(level.rules.sandbox) || indexAtLeast(level, '1-5') || isLevelCleared(save, '1-4');
 
 /** Fighter passives appear once the player reaches 1-5 (a second fighter) or owns two fighters. */
 export const shouldShowPassiveHud = (level: LevelDef, save: AdventureSave): boolean =>

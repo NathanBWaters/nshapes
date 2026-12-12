@@ -146,9 +146,9 @@ describe('Shading Surge in the campaign', () => {
     }
   });
 
-  it('3-1 introduces it and asks for a Set during the surge', () => {
+  it('3-1 introduces it and asks for Sets during the surge', () => {
     const l = getLevel('3-1');
     expect(l.introduces).toBe('attr_shading');
-    expect(l.challenge).toEqual({ kind: 'surgeSets', n: 1 });
+    expect(l.challenge).toEqual({ kind: 'surgeSets', n: 2 });
   });
 });

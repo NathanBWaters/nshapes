@@ -57,7 +57,7 @@ describe('SettingsSheet — Reset Game & Start Over', () => {
 
     fireEvent.press(view.getByTestId('options-reset-game'));
     expect(view.getByTestId('options-reset-confirm-box')).toBeTruthy();
-    expect(loadAdventureSave().stars).toEqual({ '1-1': 3, '1-2': 2 });
+    expect(loadAdventureSave().stars).toEqual({ '1-1': 1, '1-2': 2 });
 
     fireEvent.press(view.getByTestId('options-reset-cancel'));
     expect(view.queryByTestId('options-reset-confirm-box')).toBeNull();

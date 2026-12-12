@@ -238,6 +238,7 @@ describe('Level preview loadout', () => {
     const props = { level, onClose: () => {}, onPlay: () => {}, onSelectFighter: () => {}, onSelectCharm: onCharm, onShowMechanic: () => {} };
     const view = render(wrap(<LevelPreview {...props} save={save} />));
 
+    fireEvent.press(view.getByTestId('preview-tab-loadout'));
     expect(view.getByTestId('preview-charm-slots')).toBeTruthy();
     expect(view.getByTestId('preview-slot-2')).toBeTruthy();
     expect(view.queryByTestId('preview-slot-3')).toBeNull();
@@ -245,7 +246,6 @@ describe('Level preview loadout', () => {
     expect(view.queryByTestId('preview-slot-locked-4')).toBeNull();
     expect(view.getByTestId('preview-passives')).toBeTruthy();
 
-    fireEvent.press(view.getByTestId('preview-tab-loadout'));
     // Single-tap inspects without immediately equipping; Equip button above the card equips it
     fireEvent.press(view.getByTestId(`charm-${armory[0]}`));
     expect(onCharm).not.toHaveBeenCalled();
@@ -272,6 +272,7 @@ describe('Level preview loadout', () => {
     const view = render(wrap(
       <LevelPreview level={level} save={createNewSave()} onClose={() => {}} onPlay={() => {}} onSelectFighter={() => {}} onSelectCharm={() => {}} onShowMechanic={() => {}} />
     ));
+    fireEvent.press(view.getByTestId('preview-tab-enemy'));
     expect(view.getByTestId('preview-hazards')).toBeTruthy();
   });
 });

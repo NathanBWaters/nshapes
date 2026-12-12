@@ -217,16 +217,19 @@ const evaluateCrnTuples = (
 
   for (const t of tuples) {
     const r = simulateRun(level, t.gearedSave, bot, t.seed, undefined, simOpts);
-    dist[r.stars as 0 | 1 | 2 | 3] += 1;
     const st = r.state;
+    const won = st.status === 'won';
+    const knockedOut = won && st.endReason === 'defeated';
+    const bucket: 0 | 1 | 2 | 3 = !won ? 0 : !knockedOut ? 1 : r.stars > 0 ? 3 : 2;
+    dist[bucket] += 1;
     setsSum += st.matches;
     if (st.endReason === 'hearts') heartLoss += 1;
-    else if (st.endReason === 'survived') timeout += 1;
-    if (r.stars >= 2) {
+    else if (st.endReason === 'survived' || !won) timeout += 1;
+    if (knockedOut) {
       koCount += 1;
       winSetsSum += st.matches;
       if (st.matches < minWinSets) minWinSets = st.matches;
-      if (st.challengeMet) challengeOnKo += 1;
+      if (r.stars > 0 || st.challengeMet) challengeOnKo += 1;
     }
     const remainingCurrent =
       st.status === 'won' && st.endReason === 'defeated' ? 0 : Math.max(0, st.foeHp);
@@ -304,14 +307,16 @@ export const evaluateFighterSpread = (
     for (const t of tuples) {
       const r = simulateRun(level, t.gearedSave, spec.bot, t.seed);
       const st = r.state;
+      const won = st.status === 'won';
+      const knockedOut = won && st.endReason === 'defeated';
       damages.push(st.totalDamage);
-      if (r.stars >= 1) clear += 1;
-      if (r.stars >= 2) {
+      if (won) clear += 1;
+      if (knockedOut) {
         ko += 1;
         winSetsSum += st.matches;
       }
       if (st.endReason === 'hearts') heartLoss += 1;
-      else if (st.endReason === 'survived') timeout += 1;
+      else if (st.endReason === 'survived' || !won) timeout += 1;
       const tShare =
         level.rules.timer && st.timeLeft !== null
           ? Math.max(0, st.timeLeft) / level.rules.timer

@@ -354,6 +354,19 @@ describe('Post-Battle Linear Flow, Guiding Reward Ordering & Mandatory Golden Ke
     fireEvent.press(view.getByTestId('rescue-use-fighter'));
     act(() => { jest.advanceTimersByTime(500); });
 
+    // Step through any trailing destination reveal (e.g. secret path unlocked alongside key-2)
+    let afterGuard = 0;
+    while (view.queryByTestId('unlock-modal') && afterGuard++ < 6) {
+      if (view.queryByTestId('unlock-reveal')) {
+        fireEvent.press(view.getByTestId('unlock-reveal'));
+        act(() => { jest.advanceTimersByTime(1100); });
+      }
+      if (view.queryByTestId('unlock-primary')) {
+        fireEvent.press(view.getByTestId('unlock-primary'));
+        act(() => { jest.advanceTimersByTime(500); });
+      }
+    }
+
     // Lands directly on the Adventure Map (never back on Results!)
     expect(view.queryByTestId('friend-rescue-modal')).toBeNull();
     expect(view.queryByTestId('results-title')).toBeNull();

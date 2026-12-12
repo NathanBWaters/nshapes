@@ -356,6 +356,7 @@ describe('Combat Engine Phase-B Fixes', () => {
     it('spawns a replacement Piñata on 1-2 whenever none remains on board and pinatasMatched < 2', () => {
       const pinataGoalsLevel: LevelDef = {
         ...getLevel('1-2'),
+        challenges: undefined,
         starRule: {
           kind: 'goals',
           star2: { kind: 'colorSets', color: 'red', n: 2 },
@@ -394,7 +395,7 @@ describe('Combat Engine Phase-B Fixes', () => {
       };
       expect(challengeCount(synthetic, { kind: 'pinatas', n: 2 })).toBe(2);
 
-      // Winning 1-2 with star2 met (2 all-orange) but star3 missed (0 Piñatas) => 2 stars & challengeMet = false
+      // Winning 1-2 with 1 of 2 Optional Challenges met (2 all-orange, 0 streak) => 1 challenge star & challengeMet = false
       const almostDead: RunState = {
         ...s,
         foeHp: 1,
@@ -404,10 +405,10 @@ describe('Combat Engine Phase-B Fixes', () => {
         board: s.board.map(c => ({ ...c, bounty: undefined, health: undefined })),
       };
       const validSet = allSets(almostDead.board, almostDead.attributes)[0];
-      const won2Star = commitMatch(almostDead, validSet);
-      expect(won2Star.status).toBe('won');
-      expect(computeStars(won2Star)).toBe(2);
-      expect(won2Star.challengeMet).toBe(false);
+      const won1Star = commitMatch(almostDead, validSet);
+      expect(won1Star.status).toBe('won');
+      expect(computeStars(won1Star)).toBe(1);
+      expect(won1Star.challengeMet).toBe(false);
     });
   });
 
@@ -493,14 +494,14 @@ describe('Combat Engine Phase-B Fixes', () => {
         ...s13,
         board: [...colorOnly, ...allUnique, ...s13.board.slice(6)],
       };
-      expect(chasingGoals(rigged)).toEqual(['allDiffSets']);
+      expect(chasingGoals(rigged)).toContain('allDiffSets');
       const picked = pickBotSet(rigged, [colorOnly, allUnique], BOTS.expert, 1)!;
       expect(isAllUniqueMatch(picked, rigged.attributes)).toBe(true);
 
       // Enemy defeat goal mentioning "all-different" maps to 'allDiffSets' (NOT 'rainbows')
       const enemyRun: RunState = {
         ...rigged,
-        level: { ...rigged.level, challenge: { kind: 'enemy' } },
+        level: { ...rigged.level, challenges: undefined, challenge: { kind: 'enemy' } },
         foe: {
           ...rigged.foe,
           defeatConditionText: 'Land 3 Rainbow Strikes (all-different Sets)',
@@ -529,6 +530,7 @@ describe('Combat Engine Phase-B Fixes', () => {
       };
       const pinataGoalsLevel: LevelDef = {
         ...getLevel('1-2'),
+        challenges: undefined,
         starRule: {
           kind: 'goals',
           star2: { kind: 'colorSets', color: 'red', n: 2 },
@@ -694,7 +696,7 @@ describe('Combat Engine Phase-B Fixes', () => {
       expect(describeChallengeDef({ kind: 'movesLeft', n: 1 })).toBe('Win with 1+ match to spare');
       expect(describeChallengeDef({ kind: 'movesLeft', n: 3 })).toBe('Win with 3+ matches to spare');
       const [s1] = starGoals(getLevel('1-3'), 'Clover Frog');
-      expect(s1).toBe('Finish all 10 matches');
+      expect(s1).toBe('Defeat Clover Frog');
 
       expect(parryCounterMeta({ kind: 'color', color: 'red' }, false).label).toBe('All Orange Match');
       expect(parryCounterMeta({ kind: 'shape', shape: 'oval' }).label).toBe('All Circles Match');

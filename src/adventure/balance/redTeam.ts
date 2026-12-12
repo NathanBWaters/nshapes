@@ -1024,7 +1024,7 @@ export const runRedTeamShell = (
       wins += 1;
       if (s.matches < minWinSets) minWinSets = s.matches;
     }
-    if (res.stars >= 3) star3s += 1;
+    if (won && res.stars > 0) star3s += 1;
     if (s.matches < minAllSets) minAllSets = s.matches;
 
     setsSum += s.matches;

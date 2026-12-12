@@ -85,19 +85,23 @@ import { BIOMES } from '../data/biomes';
 import { BOUNTIES, isBountyUnlocked } from '../data/bounties';
 import { levelFoe } from '../data/foes';
 import { getFighter } from '../data/fighters';
-import { starRewards, unlockablesOf } from '../data/rewards';
+import { challengeBonusRewardOf, clearRewardOf, unlockablesOf } from '../data/rewards';
+import { levelMaxStars } from '../data/levelChallenges';
 import {
   freshPaths,
   getFrontierLevel,
   getLockReason,
   highestClearedMainLevelId,
+  isBiomeOpen,
+  isLevelCleared,
+  isLevelMastered,
   isMapAndCampUnlocked,
+  levelStarsEarned,
   maxStars,
   openPaths,
   pendingMapHealingLevelIds,
   refundableCoins,
   totalStars,
-  isBiomeOpen,
 } from '../progress';
 import { companionMapGreeting } from '../coach';
 import { BiomeScenery } from './BiomeScenery';
@@ -264,28 +268,43 @@ const SwallowtailNumberFlag: React.FC<{ label: string; locked?: boolean }> = mem
   }
 );
 
-/** Plump 3-star Nano Banana 3 cut-paper row perched along the front lip of each map pedestal. */
-const MapCraftStarRow: React.FC<{ stars: number; size?: number }> = memo(
-  function MapCraftStarRow({ stars, size = 20 }) {
-    return (
-      <View style={s.craftStarRow} pointerEvents="none">
-        {[0, 1, 2].map(i => {
-          const starSize = i === 1 ? size + 2 : size;
-          return (
-            <View key={i} style={i === 1 ? s.craftStarCenter : s.craftStarSide}>
-              <Image
-                source={i < stars ? NB3_ASSETS.mapIconStar : NB3_ASSETS.mapIconStarEmpty}
-                resizeMode="contain"
-                accessibilityIgnoresInvertColors
-                style={{ width: starSize, height: starSize }}
-              />
-            </View>
-          );
-        })}
-      </View>
-    );
-  }
-);
+/** Crisp cut-paper star & clear progress pill perched along the front lip of each map pedestal. */
+const MapCraftStarRow: React.FC<{
+  stars: number;
+  maxStageStars: number;
+  cleared: boolean;
+  size?: number;
+}> = memo(function MapCraftStarRow({ stars, maxStageStars, cleared, size = 18 }) {
+  const mastered = maxStageStars > 0 && stars >= maxStageStars;
+  return (
+    <View
+      style={[
+        s.stageStarPill,
+        cleared && s.stageStarPillCleared,
+        mastered && s.stageStarPillMastered,
+      ]}
+      pointerEvents="none"
+    >
+      {cleared && <Text style={s.stageClearedCheck}>✓</Text>}
+      <Image
+        source={stars > 0 ? NB3_ASSETS.mapIconStar : NB3_ASSETS.mapIconStarEmpty}
+        resizeMode="contain"
+        accessibilityIgnoresInvertColors
+        style={{ width: size, height: size }}
+      />
+      <Text
+        style={[
+          s.stageStarPillText,
+          { flexShrink: 1 },
+          mastered && s.stageStarPillTextMastered,
+        ]}
+        numberOfLines={1}
+      >
+        {stars}/{maxStageStars}
+      </Text>
+    </View>
+  );
+});
 
 /** A side path is drawn as dashes this far apart (the SVG trail and the arriving one share it) */
 const DASH_STEP = 12;
@@ -1117,7 +1136,10 @@ const AdventureMap: React.FC<Props> = ({
   const firstReadyKey = readyKeys[0] ?? null;
   const hasLockedFriends = lockedFighters(save).length > 0;
   const walkingKey = walkingKeyId ? mapKeys.find(k => k.keyDef.id === walkingKeyId) ?? null : null;
-  const completedLevelCount = Object.keys(save.stars).length;
+  const completedLevelCount = Math.max(
+    save.clearedLevels?.length ?? 0,
+    Object.keys(save.stars).length
+  );
   const isReturningCampaign = completedLevelCount > 4;
   const showGuideBanner = !isReturningCampaign || firstReadyKey !== null;
   const guideMessage = companionMapGreeting(save, frontier, stars);
@@ -1728,8 +1750,8 @@ const AdventureMap: React.FC<Props> = ({
             const biome = BIOMES[b.biomeIndex];
             const open = isBiomeOpen(save, biome.id);
             const here = MAIN_LEVELS.filter(l => l.biome === biome.id);
-            const earned = here.reduce((sum, l) => sum + (save.stars[l.id] ?? 0), 0);
-            const totalBiomeStars = Math.max(1, here.length * 3);
+            const earned = here.reduce((sum, l) => sum + levelStarsEarned(save, l), 0);
+            const totalBiomeStars = Math.max(1, here.reduce((sum, l) => sum + levelMaxStars(l), 0));
             return (
               <View
                 key={`title-${biome.id}`}
@@ -1755,12 +1777,12 @@ const AdventureMap: React.FC<Props> = ({
                     <View
                       style={s.worldProgress}
                       testID={`map-world-progress-${biome.id}`}
-                      accessibilityLabel={`${earned} of ${here.length * 3} stars in ${biome.name}`}
+                      accessibilityLabel={`${earned} of ${totalBiomeStars} stars in ${biome.name}`}
                     >
                       <WorldProgressBar ratio={earned / totalBiomeStars} reduced={reducedMotion} />
                       <CraftIcon name="star" size={14} />
                       <Text style={[s.worldCount, { color: biome.colors.ink }]}>
-                        {earned}/{here.length * 3}
+                        {earned}/{totalBiomeStars}
                       </Text>
                     </View>
                   ) : (
@@ -1814,11 +1836,16 @@ const AdventureMap: React.FC<Props> = ({
           {branches.map(n => {
             const lock = getLockReason(save, n.level);
             const locked = lock !== null;
-            const nodeStars = save.stars[n.level.id] ?? 0;
+            const nodeCleared = isLevelCleared(save, n.level.id);
+            const nodeStars = levelStarsEarned(save, n.level);
+            const nodeMaxStars = levelMaxStars(n.level);
+            const nodeMastered = isLevelMastered(save, n.level);
             const practice = !!n.level.rules.sandbox;
+            const bonus = challengeBonusRewardOf(n.level);
             const hidesLoot =
               !practice &&
-              starRewards(n.level).some((reward, i) => i >= nodeStars && unlockablesOf(reward).length > 0);
+              ((!nodeCleared && unlockablesOf(clearRewardOf(n.level)).length > 0) ||
+                (nodeStars === 0 && Boolean(bonus && unlockablesOf(bonus).length > 0)));
             const isSelected = !locked && n.level.id === activePlayLevel.id;
             const isCameraInspect = locked && n.level.id === cameraFocusId;
             return (
@@ -1827,6 +1854,9 @@ const AdventureMap: React.FC<Props> = ({
                 node={n}
                 mapWidth={width}
                 stars={nodeStars}
+                maxStageStars={nodeMaxStars}
+                cleared={nodeCleared}
+                mastered={nodeMastered}
                 locked={locked}
                 comingUp={lock?.kind === 'previous'}
                 isNew={!locked && !save.seenMechanics.includes(n.level.introduces)}
@@ -1853,11 +1883,16 @@ const AdventureMap: React.FC<Props> = ({
           {nodes.map(n => {
             const lock = getLockReason(save, n.level);
             const locked = lock !== null;
-            const nodeStars = save.stars[n.level.id] ?? 0;
+            const nodeCleared = isLevelCleared(save, n.level.id);
+            const nodeStars = levelStarsEarned(save, n.level);
+            const nodeMaxStars = levelMaxStars(n.level);
+            const nodeMastered = isLevelMastered(save, n.level);
             const practice = !!n.level.rules.sandbox;
+            const bonus = challengeBonusRewardOf(n.level);
             const hidesLoot =
               !practice &&
-              starRewards(n.level).some((reward, i) => i >= nodeStars && unlockablesOf(reward).length > 0);
+              ((!nodeCleared && unlockablesOf(clearRewardOf(n.level)).length > 0) ||
+                (nodeStars === 0 && Boolean(bonus && unlockablesOf(bonus).length > 0)));
             const keyOnNode = mapKeyAfter(n.level.id);
             const keyActiveOnNode = Boolean(keyOnNode && !isMapKeyClaimed(save, keyOnNode));
             const isSelected = !locked && n.level.id === activePlayLevel.id;
@@ -1868,6 +1903,9 @@ const AdventureMap: React.FC<Props> = ({
                 node={n}
                 mapWidth={width}
                 stars={nodeStars}
+                maxStageStars={nodeMaxStars}
+                cleared={nodeCleared}
+                mastered={nodeMastered}
                 locked={locked}
                 comingUp={lock?.kind === 'previous'}
                 isNew={!locked && !save.seenMechanics.includes(n.level.introduces)}
@@ -2779,6 +2817,9 @@ const MapNode: React.FC<{
   node: NodePos;
   mapWidth: number;
   stars: number;
+  maxStageStars: number;
+  cleared: boolean;
+  mastered: boolean;
   locked: boolean;
   comingUp: boolean;
   isNew: boolean;
@@ -2809,6 +2850,9 @@ const MapNode: React.FC<{
   node,
   mapWidth,
   stars,
+  maxStageStars,
+  cleared,
+  mastered,
   locked,
   comingUp,
   isNew,
@@ -2875,7 +2919,7 @@ const MapNode: React.FC<{
       ? '#FAF0CC'
       : elite
         ? '#F6E2E6'
-        : stars === 3
+        : mastered
           ? '#FFF6D4'
           : isHeroStage || isFrontier
             ? '#FFF9E2'
@@ -2889,7 +2933,7 @@ const MapNode: React.FC<{
         ? ELITE
         : isHeroStage || isFrontier || hasKey
           ? PAPER.gold
-          : stars === 3
+          : mastered
             ? '#DFB53A'
             : PAPER.kraft;
 
@@ -3070,9 +3114,16 @@ const MapNode: React.FC<{
         nodeButton
       )}
 
-      {/* Plump CraftIcon stars perched on the front pedestal lip + cream swallowtail number flag */}
+      {/* Cut-paper stage star & clear pill perched on the front pedestal lip + cream swallowtail number flag */}
       <View style={[s.nodeMeta, isHeroStage && s.nodeMetaHero]} pointerEvents="none">
-        {!locked && !practice && <MapCraftStarRow stars={stars} size={isHeroStage ? 23 : 19} />}
+        {!locked && !practice && maxStageStars > 0 && (
+          <MapCraftStarRow
+            stars={stars}
+            maxStageStars={maxStageStars}
+            cleared={cleared}
+            size={isHeroStage ? 18 : 15}
+          />
+        )}
         <SwallowtailNumberFlag label={formatNodeBadge(level.id)} locked={locked} />
         {level.finaleBossSlug && (
           <View
@@ -3519,6 +3570,45 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     gap: 1.5,
     marginBottom: 1,
+  },
+  stageStarPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    backgroundColor: PAPER.cream,
+    borderRadius: 999,
+    borderWidth: 1.35,
+    borderBottomWidth: 2.25,
+    borderColor: '#C5AF8B',
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    marginBottom: 1,
+    ...PAPER_SHADOW.sm,
+  },
+  stageStarPillCleared: {
+    borderColor: PAPER.teal,
+    backgroundColor: '#F3FAF6',
+  },
+  stageStarPillMastered: {
+    borderColor: PAPER.goldEdge,
+    backgroundColor: '#FFF3C7',
+  },
+  stageClearedCheck: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: PAPER.tealDark,
+  },
+  stageStarPillText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: PAPER.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  stageStarPillTextMastered: {
+    color: '#7C4B08',
   },
   craftStarSide: {
     marginTop: 1.5,

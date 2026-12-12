@@ -1,8 +1,12 @@
 import type { RunState } from './types';
 
 export interface VictoryCalloutInput {
-  /** Earned stars (1–3) in Adventure Mode, or `null` in starless modes (Starfall Summit) */
+  /** Earned challenge stars in Adventure Mode (0+ on victory, 0 on defeat), or `null` in starless modes (Starfall Summit) */
   stars: number | null;
+  /** Explicit cleared flag in Adventure Mode (distinguishes a 0-challenge-star victory from defeat) */
+  won?: boolean;
+  /** True when all Optional Challenges on the stage have now been mastered */
+  allChallengesMastered?: boolean;
   /** How the fight ended */
   endReason: RunState['endReason'];
   /** Total health lost during this fight (`run.roundStats.damageReceived`) */
@@ -52,6 +56,8 @@ export interface VictoryCallout {
  */
 export const resolveVictoryCallout = ({
   stars,
+  won,
+  allChallengesMastered = false,
   endReason,
   damageReceived,
   mistakes,
@@ -78,8 +84,13 @@ export const resolveVictoryCallout = ({
   const dmg = Math.round(finalBlowDmg);
   const blowEyebrow = dmg > 0 ? `FINAL HIT · ${dmg} DAMAGE` : 'FOE DEFEATED';
 
+  const isAdventureDefeat =
+    endReason === 'hearts' ||
+    (won === false) ||
+    (won === undefined && stars === 0);
+
   // Defeat
-  if (stars === 0 || endReason === 'hearts') {
+  if (isAdventureDefeat) {
     return {
       headline: 'DEFEATED',
       eyebrow: 'BATTLE OVER',
@@ -87,28 +98,74 @@ export const resolveVictoryCallout = ({
     };
   }
 
-  // ── Adventure Mode (1–3 Stars) ────────────────────────────────────────────
+  // ── Adventure Mode (Main Objective + 1–5★ Optional Challenges) ────────────
   if (stars !== null) {
-    if (stars <= 1) {
-      return {
-        headline: 'NICE JOB!',
-        eyebrow: knockedOut ? '★☆☆ · BATTLE CLEAR' : '★☆☆ · BATTLE SURVIVED',
-        rankSeal: newBest
+    const starTag = stars > 0 ? `+${stars} ★` : 'CLEAR';
+
+    if (allChallengesMastered || stars >= 3) {
+      if (noHealthLost) {
+        const eyebrow = isPerfectParryKo && knockedOut
+          ? `${starTag} · UNTOUCHED BLOCK KNOCK OUT`
+          : isBoss && knockedOut
+            ? `${starTag} · UNTOUCHED BOSS VICTORY`
+            : hasHearts && mistakes === 0
+              ? `${starTag} · NO HEARTS LOST · ZERO MISTAKES`
+              : hasHearts
+                ? `${starTag} · NOT A SCRATCH`
+                : allChallengesMastered
+                  ? `${starTag} · STAGE MASTERED`
+                  : `${starTag} · ${blowEyebrow}`;
+        const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
+          ? { label: 'BOSS DEFEATED', accent: 'gold' }
+          : newBest
+            ? { label: 'NEW RECORD', accent: 'coral' }
+            : allChallengesMastered
+              ? { label: 'MASTERED', accent: 'gold' }
+              : hasHearts
+                ? { label: 'NO HEARTS LOST', accent: 'teal' }
+                : { label: 'FLAWLESS', accent: 'gold' };
+        return { headline: 'FLAWLESS VICTORY!', eyebrow, rankSeal };
+      }
+
+      if (downToOneHeart) {
+        const eyebrow = isBoss && knockedOut
+          ? `${starTag} · BOSS DEFEATED · 1 HEART LEFT`
+          : isPerfectParryKo && knockedOut
+            ? `${starTag} · LAST-HEART BLOCK KNOCK OUT`
+            : `${starTag} · LAST HEART STANDING`;
+        const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
+          ? { label: 'BOSS DEFEATED', accent: 'gold' }
+          : newBest
+            ? { label: 'NEW RECORD', accent: 'coral' }
+            : { label: 'CLUTCH WIN', accent: 'coral' };
+        return { headline: 'CLUTCH VICTORY!', eyebrow, rankSeal };
+      }
+
+      const eyebrow = isPerfectParryKo && knockedOut
+        ? `${starTag} · BLOCK KNOCK OUT`
+        : isBoss && knockedOut
+          ? `${starTag} · BOSS DEFEATED`
+          : allChallengesMastered
+            ? `${starTag} · ALL CHALLENGES COMPLETE`
+            : `${starTag} · ${blowEyebrow}`;
+      const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
+        ? { label: 'BOSS DEFEATED', accent: 'gold' }
+        : newBest
           ? { label: 'NEW RECORD', accent: 'coral' }
-          : knockedOut
-            ? { label: 'BATTLE CLEAR', accent: 'gold' }
-            : { label: 'SURVIVED', accent: 'gold' },
-      };
+          : allChallengesMastered
+            ? { label: 'MASTERED', accent: 'gold' }
+            : { label: 'CHALLENGE WIN', accent: 'gold' };
+      return { headline: 'HEROIC VICTORY!', eyebrow, rankSeal };
     }
 
-    if (stars === 2) {
+    if (stars >= 2) {
       const eyebrow = isPerfectParryKo && knockedOut
-        ? '★★☆ · PERFECT BLOCK KNOCK OUT'
+        ? `${starTag} · PERFECT BLOCK KNOCK OUT`
         : isBoss && knockedOut
-          ? '★★☆ · BOSS DEFEATED'
+          ? `${starTag} · BOSS DEFEATED`
           : knockedOut
-            ? `★★☆ · ${blowEyebrow}`
-            : '★★☆ · BATTLE CLEAR';
+            ? `${starTag} · ${blowEyebrow}`
+            : `${starTag} · BATTLE CLEAR`;
       const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
         ? { label: 'BOSS DEFEATED', accent: 'gold' }
         : newBest
@@ -119,56 +176,32 @@ export const resolveVictoryCallout = ({
       return { headline: 'GREAT WORK!', eyebrow, rankSeal };
     }
 
-    // 3 Stars — distinguish untouched (Flawless) vs. lost health (Clutch / Heroic)
-    if (noHealthLost) {
+    if (stars === 1) {
       const eyebrow = isPerfectParryKo && knockedOut
-        ? '★★★ · UNTOUCHED BLOCK KNOCK OUT'
+        ? `${starTag} · PERFECT BLOCK KNOCK OUT`
         : isBoss && knockedOut
-          ? '★★★ · UNTOUCHED BOSS VICTORY'
-          : hasHearts && mistakes === 0
-            ? '★★★ · NO HEARTS LOST · ZERO MISTAKES'
-            : hasHearts
-              ? '★★★ · NOT A SCRATCH'
-              : mistakes === 0
-                ? '★★★ · ZERO MISTAKES'
-                : '★★★ · ALL 3 STARS';
+          ? `${starTag} · BOSS DEFEATED`
+          : knockedOut
+            ? `${starTag} · ${blowEyebrow}`
+            : `${starTag} · BATTLE CLEAR`;
       const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
         ? { label: 'BOSS DEFEATED', accent: 'gold' }
         : newBest
           ? { label: 'NEW RECORD', accent: 'coral' }
-          : hasHearts
-            ? { label: 'NO HEARTS LOST', accent: 'teal' }
-            : mistakes === 0
-              ? { label: 'ZERO MISTAKES', accent: 'teal' }
-              : { label: '3★ MASTER', accent: 'gold' };
-      return { headline: 'FLAWLESS VICTORY!', eyebrow, rankSeal };
+          : { label: 'NICE JOB', accent: 'teal' };
+      return { headline: 'NICE JOB!', eyebrow, rankSeal };
     }
 
-    if (downToOneHeart) {
-      const eyebrow = isBoss && knockedOut
-        ? '★★★ · BOSS DEFEATED · 1 HEART LEFT'
-        : isPerfectParryKo && knockedOut
-          ? '★★★ · LAST-HEART BLOCK KNOCK OUT'
-          : '★★★ · LAST HEART STANDING';
-      const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
+    // Cleared Main Objective (0 new optional challenge stars this run)
+    return {
+      headline: isBoss ? 'BOSS DEFEATED!' : 'STAGE CLEARED!',
+      eyebrow: knockedOut ? `OBJECTIVE COMPLETE · ${blowEyebrow}` : 'OBJECTIVE COMPLETE',
+      rankSeal: isBoss && knockedOut
         ? { label: 'BOSS DEFEATED', accent: 'gold' }
         : newBest
           ? { label: 'NEW RECORD', accent: 'coral' }
-          : { label: 'CLUTCH 3★', accent: 'coral' };
-      return { headline: 'CLUTCH VICTORY!', eyebrow, rankSeal };
-    }
-
-    const eyebrow = isPerfectParryKo && knockedOut
-      ? '★★★ · BLOCK KNOCK OUT'
-      : isBoss && knockedOut
-        ? '★★★ · BOSS DEFEATED'
-        : '★★★ · ALL 3 STARS';
-    const rankSeal: VictoryCallout['rankSeal'] = isBoss && knockedOut
-      ? { label: 'BOSS DEFEATED', accent: 'gold' }
-      : newBest
-        ? { label: 'NEW RECORD', accent: 'coral' }
-        : { label: '3★ VICTORY', accent: 'gold' };
-    return { headline: 'HEROIC VICTORY!', eyebrow, rankSeal };
+          : { label: 'CLEARED', accent: 'gold' },
+    };
   }
 
   // ── Starfall Summit (Starless Knockout Mode) ──────────────────────────────

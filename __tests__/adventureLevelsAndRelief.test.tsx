@@ -313,13 +313,13 @@ describe('[GP-16] World 1 Early Foe Flair & Hydra 3-Head Phases', () => {
 });
 
 describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse, Retreat Coins & Starfall Cauldron', () => {
-  it('softens biome star gates to 0 / 10 / 24 / 46 / 76', () => {
-    expect(BIOMES.map(b => b.starGate)).toEqual([0, 10, 24, 46, 76]);
+  it('sets Optional Challenge biome star gates to 0 / 8 / 25 / 58 / 105', () => {
+    expect(BIOMES.map(b => b.starGate)).toEqual([0, 8, 25, 58, 105]);
   });
 
-  it('tracks consecutive losses, offers Friendly Tailwind at >=2 losses, caps Tailwind wins at 1 star, and triggers W3-5 stuck nudge at >=3 losses', () => {
+  it('tracks consecutive losses, offers Friendly Tailwind at >=2 losses, clears Main Objective with 0 Optional Challenge stars, and triggers W3-5 stuck nudge at >=3 losses', () => {
     expect(TAILWIND_LOSS_THRESHOLD).toBe(2);
-    expect(TAILWIND_STAR_CAP).toBe(1);
+    expect(TAILWIND_STAR_CAP).toBe(0);
     expect(STUCK_NUDGE_LOSS_THRESHOLD).toBe(3);
     expect(LOSS_STREAK_ASSIST_STEPS).toEqual([25]);
 
@@ -353,13 +353,15 @@ describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse, Retreat 
     expect(relief.timerScale).toBe(FRIENDLY_TAILWIND.timerScale);
     expect(relief.parryWindupScale).toBe(FRIENDLY_TAILWIND.parryWindupScale);
     expect(relief.starCap).toBe(TAILWIND_STAR_CAP);
-    expect(applyTailwindStarCap(3, true)).toBe(1);
+    expect(applyTailwindStarCap(3, true)).toBe(0);
     expect(applyTailwindStarCap(3, false)).toBe(3);
 
-    // Winning with Tailwind caps awarded stars at 1, resets consecutiveLosses, and clears tailwindActive
-    const winRes = applyLevelResult(save, level32, 3, 20, undefined, { tailwindActive: true });
+    // Winning with Tailwind clears the Main Objective (unlocking next stage) with 0 Optional Challenge stars, resets consecutiveLosses, and clears tailwindActive
+    const winRes = applyLevelResult(save, level32, 3, 20, undefined, { tailwindActive: true, cleared: true });
     expect(winRes.tailwindActive).toBe(true);
-    expect(winRes.save.stars['3-2']).toBe(1);
+    expect(winRes.cleared).toBe(true);
+    expect(winRes.save.clearedLevels).toContain('3-2');
+    expect(winRes.save.stars['3-2'] ?? 0).toBe(0);
     expect(consecutiveLossesFor(winRes.save, '3-2')).toBe(0);
     expect(winRes.save.tailwindActive).toBe(false);
   });

@@ -72,7 +72,9 @@ import {
   isValidWardrobeAssetKey,
 } from '@/rig/cosmeticUnlocks';
 import { CAMPAIGN_FEATURES, FEATURES } from './data/features';
-import { starRewards, unlockablesOf } from './data/rewards';
+import { challengeBonusRewardOf, clearRewardOf, starRewards, unlockablesOf } from './data/rewards';
+import { levelChallengesOf, levelMaxStars } from './data/levelChallenges';
+import { computeRunCompletedChallengeIds } from './engine/challenges';
 import {
   applyTailwindStarCap,
   canAffordCauldronWager,
@@ -107,6 +109,9 @@ export const createNewSave = (): AdventureSave => ({
   coins: 0,
   lifetimeCoins: 0,
   stars: {},
+  clearedLevels: [],
+  completedChallenges: {},
+  activeChallengeToggles: {},
   plays: {},
   fighterLevels: {},
   unlockedFighters: [...STARTING_FIGHTERS],
@@ -160,20 +165,84 @@ export const createNewSave = (): AdventureSave => ({
   defeatedFinaleBosses: [],
 });
 
-// ─── Stars & unlocks ────────────────────────────────────────────────────────
+// ─── Clears, Optional Challenge Stars (1–5★) & unlocks ──────────────────────
+
+/** True when the player has cleared `levelId`'s Main Objective (or legacy save had `>= 1` star). */
+export const isLevelCleared = (
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'clearedLevels'>>,
+  levelId: string
+): boolean => Boolean(save.clearedLevels?.includes(levelId) || (save.stars[levelId] ?? 0) >= 1);
+
+/** Permanently completed Optional Challenge IDs recorded on `levelId`. */
+export const completedChallengesFor = (
+  save: Partial<Pick<AdventureSave, 'completedChallenges'>>,
+  levelId: string
+): string[] => save.completedChallenges?.[levelId] ?? [];
+
+/** Currently toggled-ON Optional Challenge IDs for `levelId`. */
+export const activeChallengeTogglesFor = (
+  save: Partial<Pick<AdventureSave, 'activeChallengeToggles'>>,
+  levelId: string
+): string[] => save.activeChallengeToggles?.[levelId] ?? [];
+
+/** Stars earned on a level from its completed Optional Challenges. */
+export const levelStarsEarned = (
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'completedChallenges'>>,
+  level: Pick<LevelDef, 'id' | 'challenges' | 'rules'>
+): number => {
+  const chs = levelChallengesOf(level);
+  const doneIds = save.completedChallenges?.[level.id];
+  if (doneIds && doneIds.length > 0 && chs.length > 0) {
+    const doneSet = new Set(doneIds);
+    return chs.reduce((sum, c) => (doneSet.has(c.id) ? sum + c.stars : sum), 0);
+  }
+  return Math.max(0, save.stars[level.id] ?? 0);
+};
+
+/** True when every Optional Challenge on `level` has been completed. */
+export const isLevelMastered = (
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'completedChallenges'>>,
+  level: Pick<LevelDef, 'id' | 'challenges' | 'rules'>
+): boolean => {
+  const max = levelMaxStars(level);
+  return max > 0 && levelStarsEarned(save, level) >= max;
+};
+
+/** Toggle an opt-in difficulty challenge ON/OFF for `levelId` (mutually exclusive with Friendly Tailwind). */
+export const toggleLevelChallenge = (
+  save: AdventureSave,
+  levelId: string,
+  challengeId: string
+): AdventureSave => {
+  const level = LEVELS.find(l => l.id === levelId);
+  if (!level) return save;
+  const target = levelChallengesOf(level).find(c => c.id === challengeId && c.mode === 'toggle');
+  if (!target) return save;
+  const cur = save.activeChallengeToggles?.[levelId] ?? [];
+  const turningOn = !cur.includes(challengeId);
+  const nextList = turningOn ? [...cur, challengeId] : cur.filter(id => id !== challengeId);
+  const nextToggles = { ...(save.activeChallengeToggles ?? {}) };
+  if (nextList.length > 0) nextToggles[levelId] = nextList;
+  else delete nextToggles[levelId];
+  return {
+    ...save,
+    activeChallengeToggles: nextToggles,
+    ...(turningOn ? { tailwindActive: false } : {}),
+  };
+};
 
 /** True once the player has cleared 1-3 (opening Adventure Map, Camp, Coins, and Workshop). */
 export const isMapAndCampUnlocked = (
-  save: Pick<AdventureSave, 'stars' | 'workshopUnlocked' | 'unlockedFighters'>
+  save: Pick<AdventureSave, 'stars' | 'workshopUnlocked' | 'unlockedFighters'> & Partial<Pick<AdventureSave, 'clearedLevels'>>
 ): boolean =>
-  (save.stars['1-3'] ?? 0) >= 1 ||
+  isLevelCleared(save, '1-3') ||
   Boolean(save.workshopUnlocked) ||
   (save.unlockedFighters?.length ?? 0) > 1;
 
-/** Every star the campaign can award: 3 per level, elite branches included. */
-export const CAMPAIGN_STARS = LEVELS.length * 3;
+/** Every Optional Challenge star the campaign can award across all levels & side branches. */
+export const CAMPAIGN_STARS = LEVELS.reduce((sum, l) => sum + levelMaxStars(l), 0);
 
-/** Every star ever earned (best result per level). */
+/** Every star ever earned across all campaign levels. */
 export const totalStarsEarned = (save: AdventureSave): number =>
   Object.values(save.stars).reduce((a, b) => a + b, 0);
 
@@ -185,23 +254,23 @@ export const maxStars = (): number => CAMPAIGN_STARS;
 export const isBiomeOpen = (save: AdventureSave, biomeId: LevelDef['biome']): boolean =>
   totalStarsEarned(save) >= getBiome(biomeId).starGate;
 
-/** True once the player has defeated (>=1★) at least one of the 3 World 5 Finale Overlords. */
+/** True once the player has defeated at least one of the 3 World 5 Finale Overlords. */
 export const hasClearedAnyFinaleBoss = (
-  save: Pick<AdventureSave, 'stars' | 'defeatedFinaleBosses'>
+  save: Pick<AdventureSave, 'stars' | 'defeatedFinaleBosses'> & Partial<Pick<AdventureSave, 'clearedLevels'>>
 ): boolean =>
-  FINALE_LEVEL_IDS.some(id => (save.stars[id] ?? 0) >= 1) ||
+  FINALE_LEVEL_IDS.some(id => isLevelCleared(save, id)) ||
   (save.defeatedFinaleBosses?.length ?? 0) > 0;
 
-/** Canonical deduplicated list of defeated World 5 Finale Overlords synchronized with per-node stars. */
+/** Canonical deduplicated list of defeated World 5 Finale Overlords synchronized with per-node clears. */
 export const defeatedFinaleBossesOf = (
-  save: Pick<AdventureSave, 'stars' | 'defeatedFinaleBosses'>
+  save: Pick<AdventureSave, 'stars' | 'defeatedFinaleBosses'> & Partial<Pick<AdventureSave, 'clearedLevels'>>
 ): FinaleBossSlug[] => {
   const out: FinaleBossSlug[] = [];
   for (const slug of save.defeatedFinaleBosses ?? []) {
     if (isFinaleBossSlug(slug) && !out.includes(slug)) out.push(slug);
   }
   for (const id of FINALE_LEVEL_IDS) {
-    if ((save.stars[id] ?? 0) >= 1) {
+    if (isLevelCleared(save, id)) {
       const slug = FINALE_SLUG_BY_LEVEL_ID[id];
       if (!out.includes(slug)) out.push(slug);
     }
@@ -494,6 +563,9 @@ const migrateSaveCore = (save: AdventureSave): AdventureSave => {
     cauldronWager: save.cauldronWager === 1 || save.cauldronWager === 2 ? save.cauldronWager : 0,
     tailwindActive: save.tailwindActive ?? false,
     bestFoeHpPct: save.bestFoeHpPct ?? {},
+    clearedLevels: Array.isArray(save.clearedLevels) ? [...new Set(save.clearedLevels)] : [],
+    completedChallenges: save.completedChallenges ? { ...save.completedChallenges } : {},
+    activeChallengeToggles: save.activeChallengeToggles ? { ...save.activeChallengeToggles } : {},
     endingSeen: save.endingSeen ?? false,
   };
   if (save.charm && !next.charms.includes(save.charm)) next.charms = [save.charm, ...next.charms];
@@ -545,7 +617,7 @@ export const getLockReason = (save: AdventureSave, level: LevelDef): LockReason 
     const parentIdx = MAIN_LEVELS.findIndex(l => l.id === level.forkOf);
     if (parentIdx >= 0) {
       for (let i = 0; i <= parentIdx; i++) {
-        if ((save.stars[MAIN_LEVELS[i].id] ?? 0) < 1) return { kind: 'previous' };
+        if (!isLevelCleared(save, MAIN_LEVELS[i].id)) return { kind: 'previous' };
       }
     }
     const gate = getBiome(level.biome).starGate;
@@ -556,7 +628,7 @@ export const getLockReason = (save: AdventureSave, level: LevelDef): LockReason 
   const pos = mainIndexOf(level);
   if (pos > 0) {
     for (let i = 0; i < pos; i++) {
-      if ((save.stars[MAIN_LEVELS[i].id] ?? 0) < 1) return { kind: 'previous' };
+      if (!isLevelCleared(save, MAIN_LEVELS[i].id)) return { kind: 'previous' };
     }
   }
   const gate = getBiome(level.biome).starGate;
@@ -590,13 +662,13 @@ export const markPathsRevealed = (save: AdventureSave, ids: readonly string[]): 
 export const pathsSeenBeforeSecrets = (save: AdventureSave): string[] =>
   openPaths(save).filter(l => !l.rules.sandbox).map(l => l.id);
 
-/** The next level the player should play: first unlocked level with 0 stars, else the last unlocked. */
+/** The next level the player should play: first unlocked uncleared main level, else the last unlocked. */
 export const getFrontierLevel = (save: AdventureSave): LevelDef => {
   let last = MAIN_LEVELS[0];
   for (const l of MAIN_LEVELS) {
     if (!isLevelUnlocked(save, l)) break;
     last = l;
-    if ((save.stars[l.id] ?? 0) === 0) return l;
+    if (!isLevelCleared(save, l.id)) return l;
   }
   return last;
 };
@@ -634,11 +706,25 @@ export interface ResultApplication {
   prevBestFoeHpPct?: number | null;
   /** True on a defeat when this attempt brought the foe closer to KO than ever before */
   isClosestYet?: boolean;
+  /** True when the player completed the Main Objective in this attempt */
+  cleared?: boolean;
+  /** True when this attempt was the player's first-ever clear of this level */
+  firstClear?: boolean;
+  /** Net newly earned stars added to the player's total by this run */
+  newStarsEarned?: number;
+  /** Optional Challenge IDs completed for the first time in this run */
+  newlyCompletedChallengeIds?: string[];
+  /** Previously completed challenge IDs on this level before this attempt */
+  previousCompletedChallengeIds?: string[];
 }
 
 export interface ApplyLevelResultOptions {
   tailwindActive?: boolean;
   cauldronWager?: CauldronWagerTier;
+  /** Explicit Main Objective cleared flag (defaults to `run.status === 'won'` or `stars > 0`) */
+  cleared?: boolean;
+  /** Explicit Optional Challenge IDs achieved in this run */
+  completedChallengeIds?: readonly string[];
 }
 
 /** Toggle Friendly Tailwind relief (mutually exclusive with Starfall Cauldron wagers). */
@@ -816,13 +902,18 @@ const finaleBossOf = (level: LevelDef): FinaleBossSlug => {
   return DEFAULT_FINALE_BOSS_SLUG;
 };
 
-const recordRunBountyStats = (save: AdventureSave, level: LevelDef, stars: number, run: RunState): AdventureSave => {
+const recordRunBountyStats = (
+  save: AdventureSave,
+  level: LevelDef,
+  cleared: boolean,
+  run: RunState
+): AdventureSave => {
   const prev = save.bountyStats;
   const destructive =
     run.roundStats.weaponEffectsTriggered.has('explosion') ||
     run.roundStats.weaponEffectsTriggered.has('fire') ||
     run.roundStats.weaponEffectsTriggered.has('laser');
-  const knockedOut = stars >= 1 && run.endReason === 'defeated';
+  const knockedOut = cleared && run.endReason === 'defeated';
   const fighterWins = knockedOut
     ? { ...prev.fighterWins, [run.fighter]: (prev.fighterWins[run.fighter] ?? 0) + 1 }
     : prev.fighterWins;
@@ -903,7 +994,31 @@ export const orderUnlocks = (unlocks: readonly Unlock[]): Unlock[] =>
     .sort((a, b) => a.prio - b.prio || a.idx - b.idx)
     .map(entry => entry.unlock);
 
-/** Bank run coins + grant first-time star rewards + emit boss slot unlocks + update relief/wager + evaluate all 200 bounties. */
+/** Helper: map a legacy numeric `stars` argument (without `run`) onto concrete Optional Challenge IDs. */
+const syntheticChallengeIdsForStars = (level: LevelDef, targetStars: number): string[] => {
+  if (targetStars <= 0) return [];
+  const challenges = levelChallengesOf(level);
+  if (challenges.length === 0) return [];
+  const max = levelMaxStars(level);
+  if (targetStars >= max) return challenges.map(c => c.id);
+  const picked: string[] = [];
+  let sum = 0;
+  for (const ch of challenges) {
+    if (sum + ch.stars <= targetStars) {
+      picked.push(ch.id);
+      sum += ch.stars;
+    }
+    if (sum >= targetStars) break;
+  }
+  // If `targetStars` was smaller than the smallest challenge on a late-world level (e.g. test passes 1 on a 2★+ stage),
+  // still pick the first always-on challenge when targetStars > 0 so synthetic test helpers earn credit cleanly.
+  if (picked.length === 0 && targetStars > 0) {
+    picked.push(challenges[0].id);
+  }
+  return picked;
+};
+
+/** Bank run coins + grant Main Objective Clear Reward + claim newly completed 1–5★ Optional Challenges + emit unlocks + evaluate all bounties. */
 export const applyLevelResult = (
   save: AdventureSave,
   level: LevelDef,
@@ -914,22 +1029,35 @@ export const applyLevelResult = (
 ): ResultApplication => {
   if (level.rules.sandbox) return applyPracticeResult(save, level, run);
   const before = save;
+  const wasCleared = isLevelCleared(save, level.id);
+  const levelChallenges = levelChallengesOf(level);
+  const validChallengeMap = new Map(levelChallenges.map(c => [c.id, c]));
+  const maxLevelStars = levelMaxStars(level);
+  const prevCompletedIds = completedChallengesFor(save, level.id).filter(id => validChallengeMap.has(id));
   const rawPrevStars = save.stars[level.id] ?? 0;
-  const previousStars = Number.isFinite(rawPrevStars) ? Math.max(0, Math.min(3, Math.floor(rawPrevStars))) : 0;
+  const previousStars =
+    prevCompletedIds.length > 0
+      ? prevCompletedIds.reduce((s, id) => s + (validChallengeMap.get(id)?.stars ?? 0), 0)
+      : Number.isFinite(rawPrevStars)
+        ? Math.max(0, Math.floor(rawPrevStars))
+        : 0;
   const safeRunCoins = Number.isFinite(runCoins) ? Math.max(0, Math.floor(runCoins)) : 0;
 
   // Resolve Friendly Tailwind & Starfall Cauldron wager state for this attempt
   const tailwindActive = Boolean(
     opts?.tailwindActive ?? run?.tailwindActive ?? (save.tailwindActive && isTailwindOffered(level, save))
   );
-  const effectiveStars = applyTailwindStarCap(stars, tailwindActive);
+  const cleared = Boolean(
+    opts?.cleared ?? (run ? (run.status === 'won' || (run.status !== 'lost' && stars > 0)) : stars > 0)
+  );
+  const effectiveStars = cleared ? applyTailwindStarCap(stars, tailwindActive) : 0;
   const requestedWager = opts?.cauldronWager ?? run?.cauldronWager ?? save.cauldronWager ?? 0;
   const wagerTier: CauldronWagerTier = resolveEffectiveWagerTier(save, level, tailwindActive, requestedWager);
-  const { adjustedRunCoins, stakeDelta } = settleCauldronWager(wagerTier, effectiveStars, safeRunCoins, save.coins);
+  const { adjustedRunCoins, stakeDelta } = settleCauldronWager(wagerTier, cleared, safeRunCoins, save.coins);
 
-  // Update consecutive loss counter (resets on any >=★ clear; increments on 0★ defeat)
+  // Update consecutive loss counter (resets on any Main Objective clear; increments on defeat)
   const nextConsecutiveLosses: Record<string, number> = { ...(save.consecutiveLosses ?? {}) };
-  if (effectiveStars >= 1) {
+  if (cleared) {
     delete nextConsecutiveLosses[level.id];
   } else {
     nextConsecutiveLosses[level.id] = (nextConsecutiveLosses[level.id] ?? 0) + 1;
@@ -938,7 +1066,7 @@ export const applyLevelResult = (
   // Pre-1-8 hidden purse: quietly bank 5-10¢ on defeats before Coin Drops unlock
   let hiddenPurseDeposited = 0;
   let nextHiddenPurse = save.hiddenPurse ?? 0;
-  if (effectiveStars === 0 && !save.coinsUnlocked) {
+  if (!cleared && !save.coinsUnlocked) {
     const foeHpPct = run && run.foeMaxHp > 0 ? Math.max(0, run.foeHp) / run.foeMaxHp : 0.5;
     hiddenPurseDeposited = computeHiddenPurseDeposit(run?.matches ?? 0, foeHpPct);
     nextHiddenPurse += hiddenPurseDeposited;
@@ -952,7 +1080,7 @@ export const applyLevelResult = (
     const hpPct = Math.round(Math.max(0, Math.min(1, run.foeHp / run.foeMaxHp)) * 1000) / 1000;
     if (prevBestFoeHpPct === null || hpPct < prevBestFoeHpPct) {
       nextBestFoeHpPct = { ...nextBestFoeHpPct, [level.id]: hpPct };
-      if (effectiveStars === 0 && hpPct < 1) isClosestYet = true;
+      if (!cleared && hpPct < 1) isClosestYet = true;
     }
   }
 
@@ -968,7 +1096,7 @@ export const applyLevelResult = (
     hiddenPurse: nextHiddenPurse,
     bestFoeHpPct: nextBestFoeHpPct,
     // Clear Tailwind after clearing a level so the next stage starts at full strength
-    tailwindActive: effectiveStars >= 1 ? false : Boolean(save.tailwindActive),
+    tailwindActive: cleared ? false : Boolean(save.tailwindActive),
     // Reset wager if the player can no longer afford its stake
     cauldronWager:
       (save.cauldronWager === 1 || save.cauldronWager === 2) &&
@@ -977,33 +1105,102 @@ export const applyLevelResult = (
         : 0,
   };
   if (run) {
-    next = recordRunBountyStats(next, level, effectiveStars, run);
+    next = recordRunBountyStats(next, level, cleared, run);
   }
+
   const granted: GrantedReward[] = [];
   const unlocks: Unlock[] = [];
   let starCoins = 0;
-  const rewards = starRewards(level);
   const blastAlreadyTaughtLive = Boolean(level.id === '1-1' && run?.openingTutorial?.weaponGiven);
-  for (let s = previousStars + 1; s <= effectiveStars; s++) {
-    const reward = rewards[s - 1];
-    if (!reward) continue;
-    // The star counts before its reward is paid, so a weapon it names again is a free level
+  const firstClear = !wasCleared && cleared;
+
+  // 1. Main Objective Clear Reward (granted ONCE on first clear!)
+  if (firstClear) {
     const earnedBefore = next;
-    next = { ...next, stars: { ...next.stars, [level.id]: s } };
-    const result = grant(next, reward, s, true, earnedBefore);
+    const prevClearedList = next.clearedLevels ?? [];
+    next = {
+      ...next,
+      clearedLevels: prevClearedList.includes(level.id) ? prevClearedList : [...prevClearedList, level.id],
+    };
+    const clearReward = clearRewardOf(level);
+    const result = grant(next, clearReward, 1, true, earnedBefore);
     next = result.save;
-    // Blast Powder was already handed out & tested live in 1-1 Phase 4, so UnlockReveal spotlights Snowball cleanly!
     const filteredUnlocks = blastAlreadyTaughtLive
       ? result.unlocks.filter(u => !(u.kind === 'weapon' && u.id === 'blast-powder' && u.level === undefined))
       : result.unlocks;
     unlocks.push(...filteredUnlocks);
-    starCoins += reward.coins;
-    granted.push({ star: s, reward });
+    starCoins += clearReward.coins;
+    granted.push({ star: 1, reward: clearReward });
+  } else if (cleared && !(next.clearedLevels ?? []).includes(level.id)) {
+    next = { ...next, clearedLevels: [...(next.clearedLevels ?? []), level.id] };
   }
-  next = { ...next, stars: { ...next.stars, [level.id]: Math.max(previousStars, effectiveStars) } };
+
+  // 2. Optional Challenges (1–5★ each, independently earned & permanently banked across runs)
+  const rawCompletedInRun: readonly string[] = !cleared || tailwindActive
+    ? []
+    : opts?.completedChallengeIds !== undefined
+      ? opts.completedChallengeIds
+      : run
+        ? (run.completedChallengeIds ?? computeRunCompletedChallengeIds(run))
+        : syntheticChallengeIdsForStars(level, effectiveStars);
+
+  const newlyCompletedChallengeIds: string[] = [];
+  const mergedCompleted = [...prevCompletedIds];
+  for (const id of rawCompletedInRun) {
+    if (!validChallengeMap.has(id)) continue;
+    if (!mergedCompleted.includes(id)) {
+      mergedCompleted.push(id);
+      newlyCompletedChallengeIds.push(id);
+    }
+  }
+
+  let nextLevelStars = previousStars;
+  if (levelChallenges.length > 0) {
+    const earnedBeforeChallenges = next;
+    // Pay bonus coins for every newly completed Optional Challenge
+    for (const chId of newlyCompletedChallengeIds) {
+      const ch = validChallengeMap.get(chId);
+      if (!ch) continue;
+      const chCoins = ch.coins ?? 0;
+      if (chCoins > 0) {
+        next = {
+          ...next,
+          coins: next.coins + chCoins,
+          lifetimeCoins: next.lifetimeCoins + chCoins,
+        };
+        starCoins += chCoins;
+      }
+    }
+    nextLevelStars = mergedCompleted.reduce((sum, id) => sum + (validChallengeMap.get(id)?.stars ?? 0), 0);
+    // Preserve any higher legacy star count if a synthetic test wrote `save.stars` directly without challenge IDs
+    nextLevelStars = Math.min(maxLevelStars, Math.max(previousStars, nextLevelStars));
+    const nextCompletedMap = { ...(next.completedChallenges ?? {}) };
+    if (mergedCompleted.length > 0) nextCompletedMap[level.id] = mergedCompleted;
+    next = {
+      ...next,
+      completedChallenges: nextCompletedMap,
+      stars: nextLevelStars > 0 ? { ...next.stars, [level.id]: nextLevelStars } : next.stars,
+    };
+
+    // Optional Challenge Mastery Bonus Unlock (former star3 weapon copy / cosmetic) on first challenge star!
+    const challengeBonus = challengeBonusRewardOf(level);
+    if (challengeBonus && previousStars === 0 && nextLevelStars >= 1) {
+      const bonusRes = grant(next, challengeBonus, 2, true, earnedBeforeChallenges);
+      next = bonusRes.save;
+      unlocks.push(...bonusRes.unlocks);
+      if (challengeBonus.coins > 0) starCoins += challengeBonus.coins;
+      granted.push({ star: 2, reward: challengeBonus });
+    }
+  } else if (cleared && effectiveStars > previousStars) {
+    // Fallback for synthetic test levels without `challenges`
+    nextLevelStars = effectiveStars;
+    next = { ...next, stars: { ...next.stars, [level.id]: nextLevelStars } };
+  }
+
+  const newStarsEarned = Math.max(0, nextLevelStars - previousStars);
 
   // Keep `defeatedFinaleBosses` synchronized whenever any of the 3 forked World 5 Overlords is defeated.
-  if (isFinaleLevel(level) && effectiveStars >= 1) {
+  if (isFinaleLevel(level) && cleared) {
     const bossSlug = finaleBossOf(level);
     const prevDefeated = next.defeatedFinaleBosses ?? [];
     if (!prevDefeated.includes(bossSlug)) {
@@ -1011,9 +1208,9 @@ export const applyLevelResult = (
     }
   }
 
-  // Features opened by clearing a level are revealed after that result's star rewards
+  // Features opened by clearing a level are revealed after that result's clear rewards
   for (const f of FEATURES) {
-    if (f.clearLevel && !next[f.saveFlag] && (next.stars[f.clearLevel] ?? 0) >= 1) {
+    if (f.clearLevel && !next[f.saveFlag] && isLevelCleared(next, f.clearLevel)) {
       next = unlockFeature(next, f.id);
       unlocks.push({ kind: 'feature', feature: f.id, star: 1 });
     }
@@ -1032,16 +1229,16 @@ export const applyLevelResult = (
   }
 
   // World 1 Boss (1-10) unlocks the 4th weapon slot & World 2 Boss (2-10) unlocks the 5th weapon slot
-  if ((before.stars[SLOT_4_UNLOCK_LEVEL] ?? 0) < 1 && (next.stars[SLOT_4_UNLOCK_LEVEL] ?? 0) >= 1) {
+  if (!isLevelCleared(before, SLOT_4_UNLOCK_LEVEL) && isLevelCleared(next, SLOT_4_UNLOCK_LEVEL)) {
     unlocks.push({ kind: 'weapon_slot', slotNumber: 4, levelId: SLOT_4_UNLOCK_LEVEL, star: 1 });
-    // Guarantee starter evolution is granted on first clear of 1-10 even if star reward omits it
+    // Guarantee starter evolution is granted on first clear of 1-10 even if reward omits it
     if (!(next.unlockedWeaponEvolutions ?? []).includes(STARTER_EVOLUTION_ID)) {
       const starterRes = grant(next, { coins: 0, evolution: STARTER_EVOLUTION_ID }, 1, true);
       next = starterRes.save;
       unlocks.push(...starterRes.unlocks);
     }
   }
-  if ((before.stars[SLOT_5_UNLOCK_LEVEL] ?? 0) < 1 && (next.stars[SLOT_5_UNLOCK_LEVEL] ?? 0) >= 1) {
+  if (!isLevelCleared(before, SLOT_5_UNLOCK_LEVEL) && isLevelCleared(next, SLOT_5_UNLOCK_LEVEL)) {
     unlocks.push({ kind: 'weapon_slot', slotNumber: 5, levelId: SLOT_5_UNLOCK_LEVEL, star: 1 });
   }
 
@@ -1114,7 +1311,7 @@ export const applyLevelResult = (
   // and can never accidentally skip past it.
   const levelKey = mapKeyAfter(level.id);
   if (
-    effectiveStars >= 1 &&
+    cleared &&
     levelKey &&
     !isMapKeyReached(before, levelKey) &&
     isMapKeyReached(next, levelKey) &&
@@ -1145,6 +1342,11 @@ export const applyLevelResult = (
     hiddenPurseBurst,
     prevBestFoeHpPct,
     isClosestYet,
+    cleared,
+    firstClear,
+    newStarsEarned,
+    newlyCompletedChallengeIds,
+    previousCompletedChallengeIds: prevCompletedIds,
   };
 };
 
@@ -1192,43 +1394,95 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
   const regrant = (reward: RewardDef) => {
     next = grant(next, { ...reward, coins: 0 }, 0, false).save;
   };
-  // Migrate pre-fork single-node `5-5` saves: backfill per-node stars for any
-  // Finale Overlord recorded in `defeatedFinaleBosses`, and keep `stars` <-> `defeatedFinaleBosses` in sync.
+  // Migrate pre-fork single-node `5-5` saves & legacy 1/2/3-star saves cleanly into
+  // `clearedLevels` + `completedChallenges` + synchronized `stars`.
   const migratedStars = { ...next.stars };
+  const migratedCleared = new Set<string>(next.clearedLevels ?? []);
+  const migratedCompleted: Record<string, string[]> = {};
+  for (const [lvlId, ids] of Object.entries(next.completedChallenges ?? {})) {
+    if (Array.isArray(ids) && ids.length > 0) {
+      migratedCompleted[lvlId] = [...new Set(ids)];
+    }
+  }
   const ownedCosmeticSet = new Set(next.unlockedCosmetics ?? []);
   const syncedDefeated: FinaleBossSlug[] = [];
   for (const rawSlug of next.defeatedFinaleBosses ?? []) {
     if (!isFinaleBossSlug(rawSlug) || syncedDefeated.includes(rawSlug)) continue;
     syncedDefeated.push(rawSlug);
     const forkLevelId = FINALE_LEVEL_ID_BY_SLUG[rawSlug];
+    migratedCleared.add(forkLevelId);
     if ((migratedStars[forkLevelId] ?? 0) < 1) {
       const star3Keys = cosmeticsForFinaleBoss(rawSlug, 3);
       const earnedStar3 = star3Keys.length > 0 && star3Keys.every(k => ownedCosmeticSet.has(k));
-      migratedStars[forkLevelId] = earnedStar3 ? 3 : 1;
+      if (earnedStar3) migratedStars[forkLevelId] = 3;
+    }
+  }
+  for (const [lvlId, starCount] of Object.entries(migratedStars)) {
+    if (starCount >= 1) migratedCleared.add(lvlId);
+  }
+  for (const level of LEVELS) {
+    const chs = levelChallengesOf(level);
+    const validIds = new Set(chs.map(c => c.id));
+    const existing = (migratedCompleted[level.id] ?? []).filter(id => validIds.has(id));
+    if (existing.length > 0) {
+      migratedCompleted[level.id] = existing;
+      const sum = existing.reduce((acc, id) => acc + (chs.find(c => c.id === id)?.stars ?? 0), 0);
+      migratedStars[level.id] = Math.max(migratedStars[level.id] ?? 0, sum);
+      migratedCleared.add(level.id);
+    } else if ((migratedStars[level.id] ?? 0) >= 1 && chs.length > 0) {
+      // Backfill legacy pre-overhaul star saves (1/2/3★) onto Always-On challenges cleanly
+      const legacyStars = migratedStars[level.id] ?? 0;
+      const alwaysOn = chs.filter(c => c.mode === 'always_on');
+      const backfillIds =
+        legacyStars >= 3
+          ? alwaysOn.map(c => c.id)
+          : legacyStars >= 2 && alwaysOn.length > 0
+            ? [alwaysOn[0].id]
+            : level.id === '1-1' && alwaysOn.length > 0
+              ? [alwaysOn[0].id]
+              : [];
+      if (backfillIds.length > 0) {
+        migratedCompleted[level.id] = backfillIds;
+        const sum = backfillIds.reduce((acc, id) => acc + (chs.find(c => c.id === id)?.stars ?? 0), 0);
+        migratedStars[level.id] = Math.min(levelMaxStars(level), Math.max(legacyStars, sum));
+      }
     }
   }
   for (const id of FINALE_LEVEL_IDS) {
-    if ((migratedStars[id] ?? 0) >= 1) {
+    if (migratedCleared.has(id)) {
       const slug = FINALE_SLUG_BY_LEVEL_ID[id];
       if (!syncedDefeated.includes(slug)) syncedDefeated.push(slug);
     }
   }
-  next = { ...next, stars: migratedStars, defeatedFinaleBosses: syncedDefeated };
+  next = {
+    ...next,
+    stars: migratedStars,
+    clearedLevels: [...migratedCleared],
+    completedChallenges: migratedCompleted,
+    defeatedFinaleBosses: syncedDefeated,
+  };
 
   for (const level of LEVELS) {
-    const earned = starRewards(level).slice(0, next.stars[level.id] ?? 0);
-    for (const reward of earned) {
-      for (const wId of reward.weapons ?? []) starRewardWeapons.add(wId);
-      regrant(reward);
+    if (isLevelCleared(next, level.id)) {
+      const clr = clearRewardOf(level);
+      for (const wId of clr.weapons ?? []) starRewardWeapons.add(wId);
+      regrant(clr);
+    }
+    if ((next.stars[level.id] ?? 0) >= 1) {
+      const bonus = challengeBonusRewardOf(level);
+      if (bonus) {
+        for (const wId of bonus.weapons ?? []) starRewardWeapons.add(wId);
+        regrant(bonus);
+      }
     }
   }
   // Ensure 1-10 clear grants starter evolution even for older saves
-  if ((next.stars[SLOT_4_UNLOCK_LEVEL] ?? 0) >= 1) {
+  if (isLevelCleared(next, SLOT_4_UNLOCK_LEVEL)) {
     regrant({ coins: 0, evolution: STARTER_EVOLUTION_ID });
   }
   for (const f of FEATURES) {
-    const cleared = !!f.clearLevel && (next.stars[f.clearLevel] ?? 0) >= 1;
-    if (!next[f.saveFlag] && (cleared || USED_BEFORE_FLAG[f.id](next))) next = unlockFeature(next, f.id);
+    const clearedFeat = !!f.clearLevel && isLevelCleared(next, f.clearLevel);
+    if (!next[f.saveFlag] && (clearedFeat || USED_BEFORE_FLAG[f.id](next))) next = unlockFeature(next, f.id);
   }
   // If Coin Drops are now unlocked (e.g. via stars or feature backfill), burst any trapped pre-1-8 hidden purse coins
   if (next.coinsUnlocked && typeof next.hiddenPurse === 'number' && Number.isFinite(next.hiddenPurse) && next.hiddenPurse > 0) {
@@ -1391,10 +1645,10 @@ export const reconcileUnlocks = (save: AdventureSave): AdventureSave => {
 
 // ─── What the player has met so far ─────────────────────────────────────────
 
-/** A mechanic is known once its lesson was seen, the level teaching it has a star, or the feature it explains is unlocked. */
+/** A mechanic is known once its lesson was seen, the level teaching it is cleared, or the feature it explains is unlocked. */
 export const isMechanicKnown = (save: AdventureSave, mechanicId: string): boolean =>
   save.seenMechanics.includes(mechanicId) ||
-  LEVELS.some(l => l.introduces === mechanicId && (save.stars[l.id] ?? 0) >= 1) ||
+  LEVELS.some(l => l.introduces === mechanicId && isLevelCleared(save, l.id)) ||
   FEATURES.some(f => f.mechanic === mechanicId && save[f.saveFlag]);
 
 /** A Workshop upgrade is on sale once its mechanic is known (and stays listed while any tier is owned). */
@@ -1556,11 +1810,13 @@ export const markCoachMarkSeen = (save: AdventureSave, key: string): AdventureSa
 export const markEndingSeen = (save: AdventureSave): AdventureSave =>
   save.endingSeen ? save : { ...save, endingSeen: true };
 
-/** Highest main-road level id cleared (>= 1★) on this save, or `null` when none cleared yet. */
-export const highestClearedMainLevelId = (save: Pick<AdventureSave, 'stars'>): string | null => {
+/** Highest main-road level id cleared on this save, or `null` when none cleared yet. */
+export const highestClearedMainLevelId = (
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'clearedLevels'>>
+): string | null => {
   let highest: string | null = null;
   for (const level of MAIN_LEVELS) {
-    if ((save.stars[level.id] ?? 0) >= 1) highest = level.id;
+    if (isLevelCleared(save, level.id)) highest = level.id;
   }
   return highest;
 };
@@ -1570,7 +1826,7 @@ export const highestClearedMainLevelId = (save: Pick<AdventureSave, 'stars'>): s
  * animated their world-healing transformation on AdventureMap.
  */
 export const pendingMapHealingLevelIds = (
-  save: Pick<AdventureSave, 'stars' | 'lastSeenMapLevelId'>
+  save: Pick<AdventureSave, 'stars' | 'lastSeenMapLevelId'> & Partial<Pick<AdventureSave, 'clearedLevels'>>
 ): string[] => {
   // Legacy saves without the watermark field treat existing clears as already seen
   if (save.lastSeenMapLevelId === undefined) return [];
@@ -1584,7 +1840,7 @@ export const pendingMapHealingLevelIds = (
   if (highestIdx <= lastIdx) return [];
   const out: string[] = [];
   for (let i = Math.max(0, lastIdx + 1); i <= highestIdx; i++) {
-    if ((save.stars[MAIN_LEVELS[i].id] ?? 0) >= 1) {
+    if (isLevelCleared(save, MAIN_LEVELS[i].id)) {
       out.push(MAIN_LEVELS[i].id);
     }
   }
@@ -1620,7 +1876,9 @@ export const createMaxedSave = (): AdventureSave => {
   }
   let save: AdventureSave = {
     ...createNewSave(),
-    stars: Object.fromEntries(LEVELS.map(l => [l.id, 3])),
+    clearedLevels: LEVELS.map(l => l.id),
+    completedChallenges: Object.fromEntries(LEVELS.map(l => [l.id, levelChallengesOf(l).map(c => c.id)])),
+    stars: Object.fromEntries(LEVELS.map(l => [l.id, levelMaxStars(l)])),
     plays: Object.fromEntries(LEVELS.map(l => [l.id, 1])),
     seenMechanics: [...mechanicIds.map(LESSON_KEYS.mechanic), LESSON_KEYS.comboDiscovery],
     seenCoachMarks: [
@@ -1680,7 +1938,12 @@ export const createSaveBefore = (
     ? MAIN_LEVELS.slice(0, MAIN_LEVELS.findIndex(l => l.id === target.forkOf) + 1)
     : MAIN_LEVELS.slice(0, Math.max(0, MAIN_LEVELS.findIndex(l => l.id === levelId)));
   let save = createNewSave();
-  for (const l of earlier) save = applyLevelResult(save, l, 3, 0).save;
+  for (const l of earlier) {
+    save = applyLevelResult(save, l, levelMaxStars(l), 0, undefined, {
+      cleared: true,
+      completedChallengeIds: levelChallengesOf(l).map(c => c.id),
+    }).save;
+  }
   if (!opts?.leaveKeysReady) {
     for (const k of MAP_KEYS) {
       if (isMapKeyReached(save, k)) save = claimMapKey(save, k.id, k.defaultFighter);

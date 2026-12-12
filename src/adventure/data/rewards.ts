@@ -33,25 +33,60 @@ export const unlockablesOf = (reward: RewardDef): Unlockable[] => [
   ...(reward.cosmetics ?? []).map(id => ({ kind: 'cosmetic', id }) as const),
 ];
 
-const withDistributedCosmetics = (level: LevelDef, star: 1 | 2 | 3, reward: RewardDef): RewardDef => {
-  if (level.rules.sandbox) return reward;
-  const distributed = cosmeticsForAdventureStar(level.id, star);
-  if (distributed.length === 0) return reward;
+const mergeCosmetics = (reward: RewardDef, extra: readonly WardrobeAssetKey[]): RewardDef => {
+  if (extra.length === 0) return reward;
   const existing = reward.cosmetics ?? [];
-  const merged = [...existing, ...distributed.filter(k => !existing.includes(k))];
+  const merged = [...existing, ...extra.filter(k => !existing.includes(k))];
   return merged.length > existing.length ? { ...reward, cosmetics: merged } : reward;
 };
 
-export const starRewards = (level: LevelDef): RewardDef[] => [
-  withDistributedCosmetics(level, 1, level.rewards.star1),
-  withDistributedCosmetics(level, 2, level.rewards.star2),
-  withDistributedCosmetics(level, 3, level.rewards.star3),
-];
+/** Unified primary reward granted when the player completes the stage's Main Objective. */
+export const clearRewardOf = (level: LevelDef): RewardDef => {
+  const base: RewardDef = level.clearReward ?? {
+    coins: level.rewards.star1.coins + level.rewards.star2.coins,
+    weapons: [...new Set([...(level.rewards.star1.weapons ?? []), ...(level.rewards.star2.weapons ?? [])])],
+    character: level.rewards.star1.character ?? level.rewards.star2.character,
+    evolution: level.rewards.star1.evolution ?? level.rewards.star2.evolution,
+    unlockFeature: level.rewards.star1.unlockFeature ?? level.rewards.star2.unlockFeature,
+  };
+  if (level.rules.sandbox) return base;
+  const clearCosmetics = [
+    ...cosmeticsForAdventureStar(level.id, 1),
+    ...cosmeticsForAdventureStar(level.id, 2),
+  ];
+  return mergeCosmetics(base, clearCosmetics);
+};
+
+/** Optional mastery bonus unlock granted upon completing any Optional Challenge on this stage. */
+export const challengeBonusRewardOf = (level: LevelDef): RewardDef | null => {
+  if (level.rules.sandbox) return null;
+  const base: RewardDef = level.challengeBonusReward ?? {
+    coins: 0,
+    ...(level.rewards.star3.weapons?.length ? { weapons: level.rewards.star3.weapons } : {}),
+    ...(level.rewards.star3.character ? { character: level.rewards.star3.character } : {}),
+    ...(level.rewards.star3.evolution ? { evolution: level.rewards.star3.evolution } : {}),
+    ...(level.rewards.star3.unlockFeature ? { unlockFeature: level.rewards.star3.unlockFeature } : {}),
+  };
+  const merged = mergeCosmetics(base, cosmeticsForAdventureStar(level.id, 3));
+  return unlockablesOf(merged).length > 0 ? merged : null;
+};
+
+/**
+ * Ordered reward buckets for a level: `[clearReward, challengeBonusReward?]`
+ * (used by Armory discovery, unlock sources, and weapon level-up derivation).
+ */
+export const starRewards = (level: LevelDef): RewardDef[] => {
+  const bonus = challengeBonusRewardOf(level);
+  return bonus ? [clearRewardOf(level), bonus] : [clearRewardOf(level)];
+};
 
 export type UnlockSource =
-  | { via: 'star'; level: LevelDef; star: number }
-  /** The first star on a level, outside its star rewards (CampaignFeatureDef.clearLevel) */
+  /** Granted upon clearing the level's Main Objective (or clearLevel feature) */
   | { via: 'clear'; level: LevelDef }
+  /** Granted upon completing any Optional Challenge (≥1★) on this level */
+  | { via: 'challenge'; level: LevelDef }
+  /** Legacy alias kept for compatibility with external callers */
+  | { via: 'star'; level: LevelDef; star: number }
   | { via: 'bounty'; bounty: BountyDef };
 
 const keyOf = (u: Unlockable) => `${u.kind}:${u.id}`;
@@ -63,9 +98,15 @@ const addSource = (u: Unlockable, source: UnlockSource) => {
   else SOURCES.set(keyOf(u), [source]);
 };
 for (const level of LEVELS) {
-  starRewards(level).forEach((reward, i) => {
-    for (const u of unlockablesOf(reward)) addSource(u, { via: 'star', level, star: i + 1 });
-  });
+  for (const u of unlockablesOf(clearRewardOf(level))) {
+    addSource(u, { via: 'clear', level });
+  }
+  const bonus = challengeBonusRewardOf(level);
+  if (bonus) {
+    for (const u of unlockablesOf(bonus)) {
+      addSource(u, { via: 'challenge', level });
+    }
+  }
 }
 for (const f of FEATURES) {
   if (f.clearLevel) addSource({ kind: 'feature', id: f.id }, { via: 'clear', level: getLevel(f.clearLevel) });
@@ -80,7 +121,7 @@ export const unlockSources = (u: Unlockable): UnlockSource[] => SOURCES.get(keyO
 export const unlockSource = (u: Unlockable): UnlockSource | null => unlockSources(u)[0] ?? null;
 
 type HintSaveContext = Pick<AdventureSave, 'stars'> &
-  Partial<Pick<AdventureSave, 'claimedMapKeys' | 'unlockedFighters' | 'armory'>>;
+  Partial<Pick<AdventureSave, 'claimedMapKeys' | 'unlockedFighters' | 'armory' | 'clearedLevels'>>;
 
 export const describeSource = (s: UnlockSource, save?: HintSaveContext): string => {
   if (s.via === 'bounty') {
@@ -98,7 +139,15 @@ export const describeSource = (s: UnlockSource, save?: HintSaveContext): string 
   // A side path that has not opened yet stays a secret
   if (save && isPathHidden(level, save)) return `Hidden on a secret path in World ${worldNumber(level.biome)}`;
   const elite = level.branchOf ? ` (World ${worldNumber(level.biome)} ${isFighterTrial(level) ? 'trial' : 'Elite'})` : '';
-  return `Earn ${'★'.repeat(s.via === 'star' ? s.star : 1)} on ${level.id} ${level.name}${elite}`;
+  if (s.via === 'challenge') {
+    return `Complete a Challenge on ${level.id} ${level.name}${elite}`;
+  }
+  if (s.via === 'star') {
+    return s.star <= 1
+      ? `Clear ${level.id} ${level.name}${elite}`
+      : `Complete a Challenge on ${level.id} ${level.name}${elite}`;
+  }
+  return `Clear ${level.id} ${level.name}${elite}`;
 };
 
 /** Plain-English milestone hint for the 4th, 5th, and optional 6th weapon belt slots. */

@@ -698,7 +698,7 @@ describe('Camp', () => {
     expect(view.getByTestId('camp-tab-workshop').props.accessibilityState.disabled).toBe(true);
     expect(view.getByTestId('camp-tab-bounties').props.accessibilityState.disabled).toBe(true);
     expect(view.getByTestId('camp-tab-fighters').props.accessibilityState.disabled).toBe(false);
-    expect(view.getAllByText(/Earn ★.* to open/).length).toBe(2);
+    expect(view.getAllByText(/Clear .* to open/).length).toBe(2);
     expect(view.getByText('No battles yet')).toBeTruthy();
     // Nothing of a section is on the menu itself
     expect(view.queryByTestId('camp-fighter-Orange Tabby')).toBeNull();
@@ -966,7 +966,7 @@ describe('the map', () => {
     const save = { ...applyLevelResult(createNewSave(), MAIN_LEVELS[0], 3, 20).save, bountiesUnlocked: true };
     const view = render(wrap(<AdventureMap save={save} onSelectLevel={noop} onOpenCamp={noop} onOpenGuide={noop} onExit={noop} />));
     expect(view.getByLabelText('Back to menu')).toBeTruthy();
-    expect(view.getByTestId('map-stars').props.accessibilityLabel).toBe(`3 of ${maxStars()} stars`);
+    expect(view.getByTestId('map-stars').props.accessibilityLabel).toBe(`1 of ${maxStars()} stars`);
     // Sound and Bounties moved to Camp
     expect(view.queryByLabelText('Mute sound')).toBeNull();
     expect(view.queryByLabelText('Turn sound on')).toBeNull();

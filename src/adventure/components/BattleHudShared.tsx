@@ -235,12 +235,16 @@ export const ChallengeStrip: React.FC<{
   text: string;
   met: boolean;
   failed: boolean;
-  /** Optional ★★ goal shown alongside ★★★ on dual-goal levels (e.g. 1-2) */
+  /** Optional star payout label shown in front of the live challenge (e.g. `+2★`) */
+  starLabel?: string;
+  /** Optional secondary goal shown alongside primary */
   secondaryGoal?: ChallengeProgress;
+  /** Optional star payout label for the secondary goal (e.g. `+1★`) */
+  secondaryStarLabel?: string;
   guardPress?: boolean;
   noBottomBleed?: boolean;
   onPress?: () => void;
-}> = ({ text, met, failed, secondaryGoal, guardPress = false, noBottomBleed = false, onPress }) => {
+}> = ({ text, met, failed, starLabel, secondaryGoal, secondaryStarLabel, guardPress = false, noBottomBleed = false, onPress }) => {
   const reducedMotion = useReducedMotion();
   const textScale = useTextScale();
   const pop = useSharedValue(1);
@@ -282,9 +286,13 @@ export const ChallengeStrip: React.FC<{
   }, [text, met, failed, secText, secMet, secFailed, secondaryGoal, reducedMotion, pop]);
 
   const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const secTag = secondaryStarLabel ? `${secondaryStarLabel}★` : '★★';
+  const priTag = starLabel ? `${starLabel}★` : '★★★';
   const a11yLabel = secondaryGoal
-    ? `Two star goal: ${secText}${secMet ? ', done' : ''}. Three star goal: ${text}${met ? ', done' : ''}`
-    : `Three star goal: ${text}${met ? ', done' : ''}`;
+    ? `Optional challenge (${secTag}): ${secText}${secMet ? ', done' : ''}. Optional challenge (${priTag}): ${text}${met ? ', done' : ''}`
+    : starLabel
+      ? `Optional challenge (${priTag}): ${text}${met ? ', done' : ''}`
+      : `Optional challenge: ${text}${met ? ', done' : ''}`;
 
   if (secondaryGoal) {
     return (
@@ -302,7 +310,7 @@ export const ChallengeStrip: React.FC<{
         <Animated.View style={[battleHudStyles.dualChallengeWrap, style]}>
           <View testID="run-challenge-star2" style={[battleHudStyles.challenge, secMet && battleHudStyles.challengeMet, secFailed && { opacity: 0.55 }]}>
             <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={6} />
-            <Text style={battleHudStyles.challengeStar}>★★</Text>
+            <Text style={battleHudStyles.challengeStar}>{secTag}</Text>
             <Text style={[battleHudStyles.challengeText, { fontSize: scaleText(11, textScale) }, secFailed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
               {secText}
             </Text>
@@ -310,7 +318,7 @@ export const ChallengeStrip: React.FC<{
           </View>
           <View testID="run-challenge-star3" style={[battleHudStyles.challenge, met && battleHudStyles.challengeMet, failed && { opacity: 0.55 }]}>
             <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={6} />
-            <Text style={battleHudStyles.challengeStar}>★★★</Text>
+            <Text style={battleHudStyles.challengeStar}>{priTag}</Text>
             <Text style={[battleHudStyles.challengeText, { fontSize: scaleText(11, textScale) }, failed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>
               {text}
             </Text>
@@ -336,6 +344,7 @@ export const ChallengeStrip: React.FC<{
       <Animated.View style={[battleHudStyles.challenge, met && battleHudStyles.challengeMet, failed && { opacity: 0.55 }, style]}>
         <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={6} />
         <CraftIcon name={failed ? 'star-empty' : 'star'} size={13} />
+        {starLabel ? <Text style={battleHudStyles.challengeStar}>{starLabel}</Text> : null}
         <Text style={[battleHudStyles.challengeText, { fontSize: scaleText(11, textScale) }, failed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>{text}</Text>
         {met && <CraftIcon name="check-badge" size={14} />}
       </Animated.View>
@@ -421,11 +430,13 @@ export const CompactChallengePill: React.FC<{
   text: string;
   met: boolean;
   failed: boolean;
+  /** Optional live star payout badge (e.g. `+2★` or `★ 1/3`) */
+  starLabel?: string;
   guardPress?: boolean;
   noBottomBleed?: boolean;
   tall?: boolean;
   onPress?: () => void;
-}> = ({ text, met, failed, guardPress = false, noBottomBleed = false, tall = false, onPress }) => {
+}> = ({ text, met, failed, starLabel, guardPress = false, noBottomBleed = false, tall = false, onPress }) => {
   const reducedMotion = useReducedMotion();
   const pop = useSharedValue(1);
   const first = useRef(true);
@@ -488,16 +499,17 @@ export const CompactChallengePill: React.FC<{
           <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={tall ? 8 : 999} />
         )}
         <View style={battleHudStyles.compactChallengeStars}>
-          {[0, 1, 2].map(idx => (
-            <View key={idx} style={tall ? battleHudStyles.nb3StarTall : battleHudStyles.nb3StarSmall}>
-              <Image
-                source={failed ? NB3_ASSETS.mapIconStarEmpty : NB3_ASSETS.mapIconStar}
-                resizeMode="contain"
-                accessibilityIgnoresInvertColors
-                style={battleHudStyles.nb3FullImg}
-              />
-            </View>
-          ))}
+          <View style={tall ? battleHudStyles.nb3StarTall : battleHudStyles.nb3StarSmall}>
+            <Image
+              source={failed ? NB3_ASSETS.mapIconStarEmpty : NB3_ASSETS.mapIconStar}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+              style={battleHudStyles.nb3FullImg}
+            />
+          </View>
+          {starLabel ? (
+            <Text style={battleHudStyles.challengeStar}>{starLabel}</Text>
+          ) : null}
         </View>
         <Text
           style={[

@@ -434,11 +434,14 @@ export interface BeltSlotDescriptor {
  * (using plain "Boss 1" / "Boss 2" / "Workshop" labels instead of cryptic "W1"/"W2").
  */
 export const buildBeltSlotDescriptors = (
-  save: Pick<AdventureSave, 'stars' | 'upgrades' | 'workshopUnlocked'> & { armory?: readonly string[] }
+  save: Pick<AdventureSave, 'stars' | 'upgrades' | 'workshopUnlocked'> &
+    Partial<Pick<AdventureSave, 'clearedLevels'>> & {
+      armory?: readonly string[];
+    }
 ): BeltSlotDescriptor[] => {
   const unlockedCount = charmSlotsOf(save);
-  const w1Cleared = (save.stars[SLOT_4_UNLOCK_LEVEL_ID] ?? 0) >= 1;
-  const w2Cleared = (save.stars[SLOT_5_UNLOCK_LEVEL_ID] ?? 0) >= 1;
+  const w1Cleared = Boolean(save.clearedLevels?.includes(SLOT_4_UNLOCK_LEVEL_ID)) || (save.stars[SLOT_4_UNLOCK_LEVEL_ID] ?? 0) >= 1;
+  const w2Cleared = Boolean(save.clearedLevels?.includes(SLOT_5_UNLOCK_LEVEL_ID)) || (save.stars[SLOT_5_UNLOCK_LEVEL_ID] ?? 0) >= 1;
   const shopOwned = (save.upgrades?.charm_belt ?? 0) >= 1;
   const armoryCount = save.armory?.length;
   // Show next locked milestone only once the player has enough weapons to fill (or exceed) their current belt

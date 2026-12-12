@@ -130,21 +130,24 @@ const noop = () => {};
 describe('the practice level', () => {
   it('hangs off 1-4, opens on any clear of it, and is not part of the campaign', () => {
     expect(DUMMY.branchOf).toBe('1-4');
-    expect(branchStars(DUMMY)).toBe(1);
+    expect(branchStars(DUMMY)).toBe(0);
     expect(DUMMY.rules.sandbox).toBe(true);
     expect(DUMMY.rules.timer).toBeUndefined();
     expect(DUMMY.rules.moves).toBeUndefined();
     expect(LEVELS).not.toContain(DUMMY);
-    expect(maxStars()).toBe(LEVELS.length * 3);
+    expect(maxStars()).toBe(LEVELS.reduce((sum, l) => sum + (l.challenges ?? []).reduce((s, c) => s + c.stars, 0), 0));
     expect(starRewards(DUMMY).every(r => r.coins === 0 && unlockablesOf(r).length === 0)).toBe(true);
     expect(MECHANICS[DUMMY.introduces]).toBeDefined();
     expect(getLevel(DUMMY.id)).toBe(DUMMY);
   });
 
-  it('every side path hangs off a level that exists, and campaign branches open at ★★', () => {
+  it('every side path hangs off a level that exists, and Elite branches open at 1 challenge star while trials/practice open on clear', () => {
     for (const path of SIDE_PATHS) {
       expect(() => getLevel(path.branchOf!)).not.toThrow();
-      if (!path.rules.sandbox) expect(branchStars(path)).toBe(BRANCH_STAR_REQUIREMENT);
+      if (!path.rules.sandbox) {
+        const expected = MECHANICS[path.introduces]?.kind === 'fighter' ? 0 : BRANCH_STAR_REQUIREMENT;
+        expect(branchStars(path)).toBe(expected);
+      }
     }
   });
 });
@@ -251,13 +254,13 @@ describe('a practice fight', () => {
 });
 
 describe('side paths are secret until they open', () => {
-  it('a new save has none open, and the dummy opens with the first star on 1-4', () => {
+  it('a new save has none open, and the dummy opens with clearing 1-4', () => {
     expect(openPaths(createNewSave())).toEqual([]);
     const before = clearedThrough(MAIN_LEVELS[MAIN_LEVELS.indexOf(PARENT) - 1].id);
     expect(isPathHidden(DUMMY, before)).toBe(true);
-    expect(getLockReason(before, DUMMY)).toEqual({ kind: 'branch', parentId: PARENT.id, need: 1 });
+    expect(getLockReason(before, DUMMY)).toEqual({ kind: 'branch', parentId: PARENT.id, need: 0 });
     const result = applyLevelResult(before, PARENT, 1, 0);
-    expect(result.unlocks.filter(u => u.kind === 'path')).toEqual([{ kind: 'path', levelId: DUMMY.id, star: 1 }]);
+    expect(result.unlocks.filter(u => u.kind === 'path')).toEqual([{ kind: 'path', levelId: DUMMY.id, star: 0 }]);
     // Revealed after everything the stars themselves unlocked
     expect(result.unlocks[result.unlocks.length - 1].kind).toBe('path');
     expect(getLockReason(result.save, DUMMY)).toBeNull();
@@ -265,34 +268,46 @@ describe('side paths are secret until they open', () => {
     expect(applyLevelResult(result.save, PARENT, 3, 0).unlocks.some(u => u.kind === 'path' && u.levelId === DUMMY.id)).toBe(false);
   });
 
-  it('a campaign branch stays hidden at ★ (and without its fighter) and is revealed at ★★ once its fighter is owned', () => {
-    const trial = LEVELS.find(l => l.branchOf && MAIN_LEVELS.some(m => m.id === l.branchOf))!;
+  it('a fighter trial stays hidden without its fighter and opens on clear once owned; elite branches open at 1 challenge star', () => {
+    const trial = LEVELS.find(l => l.branchOf && MECHANICS[l.introduces]?.kind === 'fighter')!;
     const parent = getLevel(trial.branchOf!);
     const beforeWithoutFighter = clearedThrough(MAIN_LEVELS[MAIN_LEVELS.indexOf(parent) - 1].id);
-    // Without owning the required Fighter Trial owner (Sly Fox for 1-5F), even ★★ keeps the trial hidden
-    const twoWithoutFighter = applyLevelResult(beforeWithoutFighter, parent, 2, 0);
-    expect(isPathHidden(trial, twoWithoutFighter.save)).toBe(true);
+    // Without owning the required Fighter Trial owner (Sly Fox for 1-5F), clearing keeps the trial hidden
+    const clearedWithoutFighter = applyLevelResult(beforeWithoutFighter, parent, 1, 0);
+    expect(isPathHidden(trial, clearedWithoutFighter.save)).toBe(true);
 
-    // Once Sly Fox is owned, 1★ keeps it hidden and ★★ reveals the branch
+    // Once Sly Fox is owned, clearing its parent reveals the Fighter Trial
     const before = {
       ...beforeWithoutFighter,
       unlockedFighters: [...beforeWithoutFighter.unlockedFighters, 'Sly Fox' as const],
     };
-    const one = applyLevelResult(before, parent, 1, 0);
-    expect(one.unlocks.some(u => u.kind === 'path')).toBe(false);
-    expect(isPathHidden(trial, one.save)).toBe(true);
-    const two = applyLevelResult(one.save, parent, 2, 0);
-    const kinds = two.unlocks.map(u => u.kind);
-    expect(two.unlocks).toContainEqual({ kind: 'path', levelId: trial.id, star: 2 });
-    if (kinds.includes('fighter')) expect(kinds.indexOf('fighter')).toBeLessThan(kinds.indexOf('path'));
-    expect(isPathHidden(trial, two.save)).toBe(false);
+    const cleared = applyLevelResult(before, parent, 0, 0, undefined, { cleared: true });
+    expect(cleared.unlocks).toContainEqual({ kind: 'path', levelId: trial.id, star: 0 });
+    expect(isPathHidden(trial, cleared.save)).toBe(false);
+
+    // Elite branch stays hidden on a 0-star Main Objective clear and opens on earning 1 Optional Challenge star
+    const elite = LEVELS.find(l => l.branchOf && MECHANICS[l.introduces]?.kind !== 'fighter' && MAIN_LEVELS.some(m => m.id === l.branchOf))!;
+    const eliteParent = getLevel(elite.branchOf!);
+    const beforeElite = clearedThrough(MAIN_LEVELS[MAIN_LEVELS.indexOf(eliteParent) - 1].id);
+    const clearOnly = applyLevelResult(beforeElite, eliteParent, 0, 0, undefined, { cleared: true });
+    expect(isPathHidden(elite, clearOnly.save)).toBe(true);
+    const withStar = applyLevelResult(clearOnly.save, eliteParent, 1, 0);
+    expect(withStar.unlocks).toContainEqual({ kind: 'path', levelId: elite.id, star: 1 });
+    expect(isPathHidden(elite, withStar.save)).toBe(false);
   });
 
-  it('a branch off a branch stays hidden until the branch before it has ★★', () => {
+  it('a branch off a branch stays hidden until the branch before it has earned a challenge star', () => {
     const chained = LEVELS.find(l => l.branchOf && getLevel(l.branchOf).branchOf)!;
     const first = getLevel(chained.branchOf!);
     let save = createMaxedSave();
-    save = { ...save, stars: { ...save.stars, [first.id]: 1 } };
+    const { [first.id]: _removed, ...restStars } = save.stars;
+    const { [first.id]: _removedCh, ...restCompleted } = save.completedChallenges ?? {};
+    save = {
+      ...save,
+      stars: restStars,
+      completedChallenges: restCompleted,
+      clearedLevels: [...(save.clearedLevels ?? []), first.id],
+    };
     expect(isPathHidden(first, save)).toBe(false);
     expect(isPathHidden(chained, save)).toBe(true);
     expect(openPaths(save)).not.toContain(chained);
@@ -429,15 +444,16 @@ describe('the screens around it', () => {
       <LevelPreview level={DUMMY} save={clearedThrough(PARENT.id)} onClose={noop} onPlay={noop} onSelectFighter={noop} onSelectCharm={noop} onShowMechanic={noop} />
     ));
     expect(view.getByTestId('preview-practice')).toBeTruthy();
-    expect(view.queryByText('STAR GOALS')).toBeNull();
+    expect(view.queryByText('OPTIONAL CHALLENGES')).toBeNull();
     expect(view.getByText('NO STARS · NO CLOCK · NO PRESSURE')).toBeTruthy();
     expect(view.getByText('No clock')).toBeTruthy();
     expect(view.getByText('Practice')).toBeTruthy();
-    // A campaign level still shows its three goals
+    // A campaign level still shows its Main Objective and Optional Challenges
     view.rerender(wrap(
       <LevelPreview level={PARENT} save={clearedThrough(PARENT.id)} onClose={noop} onPlay={noop} onSelectFighter={noop} onSelectCharm={noop} onShowMechanic={noop} />
     ));
-    expect(view.getByText('STAR GOALS')).toBeTruthy();
+    expect(view.getByText('MAIN OBJECTIVE')).toBeTruthy();
+    expect(view.getByText('OPTIONAL CHALLENGES')).toBeTruthy();
     expect(view.queryByTestId('preview-practice')).toBeNull();
   });
 

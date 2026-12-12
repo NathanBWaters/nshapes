@@ -1,14 +1,19 @@
 /**
  * Level preview sheet — "what am I up against?"
  *
- * Clean 2-tab segmented switcher (`Briefing` | `Loadout`) above the
- * persistent sticky `Fight!` / `Test Loadout` footer:
- *   - Briefing (default): Foe header, Lesson, Rules, Foe Ability + Parry + Hazards,
- *     Rewards, Friendly Tailwind / Starfall Cauldron, plus a compact 1-row Loadout
- *     summary bar ("Tap Loadout to swap").
- *   - Loadout: Fighter picker + Passives, reorderable Weapon Belt (`Understudy`
- *     helper), Filter/Sort (`Fuses First` default) + 1-tap `Auto-Equip for Foe`
- *     + 3 saved Loadout Presets, single focused `WeaponExplainer`, and Evolutions.
+ * Clean 3-tab folder switcher (`Briefing` | `Enemy` | `Weapon Belt`) above the
+ * persistent sticky `FIGHT!` / `Practice` footer:
+ *   - Briefing (default): Main Objective (required to advance & claim the Clear
+ *     Reward), Optional Challenges (1–5★ Always-On feats & Toggleable Difficulty
+ *     Challenges introduced at 1-8), battle rules, Lesson card, Friendly Tailwind,
+ *     and Starfall Cauldron.
+ *   - Enemy: Complete enemy dossier — portrait, taunt, live HP (with toggle
+ *     modifier delta), multi-wave roster, Overlord profile, enemy tricks,
+ *     Parry counter preview, board hazards, card dimensions / Shading Surge,
+ *     active challenge effects, and recommended fighters.
+ *   - Weapon Belt: Fighter picker + Passives, reorderable Weapon Belt (with
+ *     Compact Belt slot cap highlight when active), challenge synergy tip,
+ *     Armory carousel + filters, single focused `WeaponExplainer`, and Evolutions.
  */
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
@@ -21,6 +26,7 @@ import { band, sfx } from '@/audio';
 import { BTN_PRESS, EASE, MS, STAYS, exitMs } from '@/utils/motion';
 import { Circle, Path, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
+import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar, WeaponArtwork } from '@/components/weapons';
 import {
@@ -41,7 +47,14 @@ import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
-import type { AdventureSave, LevelDef, MechanicDef, PassiveId, SynergyAttrId } from '../types';
+import type {
+  AdventureSave,
+  LevelChallengeDef,
+  LevelDef,
+  MechanicDef,
+  PassiveId,
+  SynergyAttrId,
+} from '../types';
 import { FINALE_BOSS_PROFILES } from '@/utils/alienRoster';
 import { prefetchAlienEnemyAssets } from '@/components/enemies/alienEnemyRegistry';
 import { prefetchBiomeBackdrop } from './StageBackdrop';
@@ -59,7 +72,6 @@ import { resolveParrySpec } from '../data/parry';
 import {
   CAULDRON_WAGERS,
   FRIENDLY_TAILWIND,
-  TAILWIND_STAR_CAP,
   canAffordCauldronWager,
   consecutiveLossesFor,
   getCauldronWager,
@@ -68,7 +80,19 @@ import {
   shouldEnableLossStreakNudge,
   type CauldronWagerTier,
 } from '../data/relief';
-import { isFighterTrial, starRewards } from '../data/rewards';
+import {
+  challengeBonusRewardOf,
+  clearRewardOf,
+  isFighterTrial,
+} from '../data/rewards';
+import {
+  TOGGLE_CHALLENGES_DEBUT_LEVEL,
+  composeChallengeModifiers,
+  describeMainObjective,
+  describeModifierEffect,
+  levelChallengesOf,
+  levelMaxStars,
+} from '../data/levelChallenges';
 import ParryPreviewCard from './ParryPreviewCard';
 import { DimensionLadderCard, type WaveDimensionSummary } from './DimensionLadderCard';
 import {
@@ -78,15 +102,18 @@ import {
   SynergySummaryChips,
   WeaponEvolutionChip,
 } from './SharedCards';
-import { starGoals } from '../engine/challenges';
 import {
-  equipWeaponEvolution,
+  activeChallengeTogglesFor,
   charmSlots,
+  completedChallengesFor,
   defeatedFinaleBossesOf,
+  equipWeaponEvolution,
   equippedCharms,
   equippedEvolutionOf,
   getLockReason,
+  isLevelCleared,
   isMapAndCampUnlocked,
+  levelStarsEarned,
   weaponBuilds,
 } from '../progress';
 import type { WeaponBuilds } from '../data/weaponStats';
@@ -108,6 +135,7 @@ import {
 } from '../loadout';
 import { useColorblind } from '@/utils/cardColors';
 import {
+  SYNERGY_ATTR_META,
   SYNERGY_FILTER_GROUPS,
   expandFilterGroups,
   type SynergyFilterGroupId,
@@ -127,8 +155,8 @@ import {
   BattleBriefingTabs,
   BattleGoalCard,
   BattleGoalsHeader,
-  BattleLoadoutSummaryCard,
   BattleRulesStrip,
+  type BriefingTabItem,
 } from './BattleBriefingChrome';
 import { UnlockableAvatar, describeRewardUnlocks } from './rewards';
 import { formatBattleShort, formatVsFoe } from '../battleLabels';
@@ -152,7 +180,7 @@ import {
   type AdventureCoopPreviewBarProps,
 } from './AdventureCoopPreviewBar';
 
-type PreviewTab = 'briefing' | 'loadout';
+type PreviewTab = 'briefing' | 'enemy' | 'loadout';
 
 interface Props {
   level: LevelDef | null;
@@ -169,6 +197,8 @@ interface Props {
   onShowMechanic: (id: string) => void;
   /** Leave for Camp (a lesson that is used there, like skill trees, offers it) */
   onOpenCamp?: (tab: NonNullable<MechanicDef['camp']>['tab']) => void;
+  /** Toggle an opt-in Difficulty Challenge on/off for this stage */
+  onToggleChallenge?: (levelId: string, challengeId: string) => void;
   /** Toggle Friendly Tailwind loss-streak relief on/off */
   onToggleTailwind?: (active: boolean) => void;
   /** Choose a Starfall Cauldron upward coin wager tier (0 | 1 | 2) */
@@ -583,6 +613,7 @@ const LoadoutArmoryCarousel: React.FC<{
 const LoadoutBeltSection: React.FC<{
   charms: readonly string[];
   slots: number;
+  activeSlotCap?: number;
   beltSlots: readonly BeltSlotDescriptor[];
   builds: WeaponBuilds;
   evolutionsOn: boolean;
@@ -602,6 +633,7 @@ const LoadoutBeltSection: React.FC<{
 }> = React.memo(function LoadoutBeltSection({
   charms,
   slots,
+  activeSlotCap,
   beltSlots,
   builds,
   evolutionsOn,
@@ -623,7 +655,12 @@ const LoadoutBeltSection: React.FC<{
     <>
       <View style={st.beltHeaderRow}>
         <Text style={[st.section, { marginTop: 0 }]}>
-          WEAPON BELT <Text style={st.sectionHint}>{charms.length}/{slots}</Text>
+          WEAPON BELT{' '}
+          <Text style={st.sectionHint}>
+            {activeSlotCap !== undefined && activeSlotCap < slots
+              ? `${Math.min(charms.length, activeSlotCap)}/${activeSlotCap} active`
+              : `${charms.length}/${slots}`}
+          </Text>
         </Text>
       </View>
 
@@ -655,6 +692,7 @@ const LoadoutBeltSection: React.FC<{
           const w = id ? getArmoryWeapon(id, builds) : undefined;
           const hasEvo = Boolean(id && evolutionsOn && equippedEvoByWeapon.get(id));
           const isInspected = Boolean(id && (singleFocusedId === id || selectedSlot === i));
+          const isBenchedByChallenge = activeSlotCap !== undefined && i >= activeSlotCap;
           return (
             <DraggableBeltSlot
               key={i}
@@ -677,8 +715,9 @@ const LoadoutBeltSection: React.FC<{
                     st.slot,
                     st.slotEquippedBase,
                     isInspected && st.slotSelected,
+                    isBenchedByChallenge && st.slotBenched,
                   ]}
-                  accessibilityLabel={`${w.name}, equipped. Tap to inspect${canDragReorder ? ', or drag sideways to reorder' : ''}`}
+                  accessibilityLabel={`${w.name}, equipped${isBenchedByChallenge ? ', paused by Compact Belt challenge' : ''}. Tap to inspect${canDragReorder ? ', or drag sideways to reorder' : ''}`}
                 >
                   <NineSlicePlate
                     source={NB3_BATTLE_UI_ASSETS.briefingWeaponCard}
@@ -687,14 +726,21 @@ const LoadoutBeltSection: React.FC<{
                     style={st.slotNb3Plate}
                   />
                   <StaticWeaponEmblem weapon={w} size={36} />
-                  {hasEvo && (
+                  {hasEvo && !isBenchedByChallenge && (
                     <View style={st.slotEvoDot}>
                       <CraftIcon name="sparkles" size={11} />
                     </View>
                   )}
+                  {isBenchedByChallenge && (
+                    <View style={st.slotBenchedBadge} pointerEvents="none">
+                      <Text style={st.slotBenchedBadgeText}>OFF</Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
               ) : (
-                <View testID={`preview-slot-${i}`} style={st.slot}><Text style={st.slotEmpty}>+</Text></View>
+                <View testID={`preview-slot-${i}`} style={[st.slot, isBenchedByChallenge && st.slotBenched]}>
+                  <Text style={st.slotEmpty}>{isBenchedByChallenge ? '—' : '+'}</Text>
+                </View>
               )}
             </DraggableBeltSlot>
           );
@@ -1097,6 +1143,7 @@ const SheetContent: React.FC<
   onJumpToBounty,
   onShowMechanic,
   onOpenCamp,
+  onToggleChallenge,
   onToggleTailwind,
   onSelectWager,
   onApplyLoadout,
@@ -1111,6 +1158,8 @@ const SheetContent: React.FC<
   isShortLandscape,
   winH,
 }) => {
+  const { width: winW } = useWindowDimensions();
+  const isNarrowTabBar = winW > 0 && winW < 410;
   const textScale = useTextScale();
   const colorblind = useColorblind();
   const reduced = useReducedMotion();
@@ -1123,6 +1172,9 @@ const SheetContent: React.FC<
   const [lockedSlotTip, setLockedSlotTip] = useState<BeltSlotDescriptor | null>(null);
   const [localTailwind, setLocalTailwind] = useState<boolean>(Boolean(save.tailwindActive));
   const [localWager, setLocalWager] = useState<CauldronWagerTier>(save.cauldronWager ?? 0);
+  const [localToggles, setLocalToggles] = useState<string[]>(() =>
+    activeChallengeTogglesFor(save, level.id)
+  );
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
   const [synergyMatchMode, setSynergyMatchMode] = useState<SynergyMatchMode>('all');
@@ -1144,6 +1196,10 @@ const SheetContent: React.FC<
   useEffect(() => {
     setLocalWager(save.cauldronWager ?? 0);
   }, [save.cauldronWager, level.id]);
+  const savedTogglesForLevel = save.activeChallengeToggles?.[level.id];
+  useEffect(() => {
+    setLocalToggles(savedTogglesForLevel ? [...savedTogglesForLevel] : []);
+  }, [savedTogglesForLevel, level.id]);
 
   const tailwindOffered = isTailwindOffered(level, save);
   const tailwindOn = tailwindOffered && localTailwind;
@@ -1174,44 +1230,124 @@ const SheetContent: React.FC<
     onSelectWager?.(tier);
   };
 
+  const handleToggleChallenge = useCallback(
+    (challengeId: string) => {
+      sfx('click');
+      let turningOn = false;
+      setLocalToggles(prev => {
+        const exists = prev.includes(challengeId);
+        turningOn = !exists;
+        return exists ? prev.filter(id => id !== challengeId) : [...prev, challengeId];
+      });
+      if (turningOn && localTailwind) {
+        setLocalTailwind(false);
+        onToggleTailwind?.(false);
+      }
+      onToggleChallenge?.(level.id, challengeId);
+    },
+    [level.id, localTailwind, onToggleChallenge, onToggleTailwind]
+  );
+
   const biome = getBiome(level.biome);
   const foe = useMemo(() => levelFoe(level), [level]);
   const mech = getMechanic(level.introduces);
   const lock = getLockReason(save, level);
   // Guests in a Co-Op party can preview & fight any Host-chosen level (even ahead of their solo frontier).
   const effectiveLock = coopBar && !coopBar.isHost ? null : lock;
-  const best = save.stars[level.id] ?? 0;
+  const cleared = isLevelCleared(save, level.id);
+  const earnedStars = levelStarsEarned(save, level);
+  const maxStars = levelMaxStars(level);
+  const levelChallenges = useMemo(() => levelChallengesOf(level), [level]);
+  const alwaysOnChallenges = useMemo(
+    () => levelChallenges.filter(c => c.mode === 'always_on'),
+    [levelChallenges]
+  );
+  const toggleChallenges = useMemo(
+    () => levelChallenges.filter(c => c.mode === 'toggle'),
+    [levelChallenges]
+  );
+  const completedChallengeSet = useMemo(
+    () => new Set(completedChallengesFor(save, level.id)),
+    [save, level.id]
+  );
+  const effectiveActiveToggles = tailwindOn ? EMPTY_STRINGS : localToggles;
+  const activeToggleSet = useMemo(() => new Set(effectiveActiveToggles), [effectiveActiveToggles]);
+  const activeToggleChallenges = useMemo(
+    () => toggleChallenges.filter(c => activeToggleSet.has(c.id)),
+    [toggleChallenges, activeToggleSet]
+  );
+  const activeToggleStars = useMemo(
+    () => activeToggleChallenges.reduce((sum, c) => sum + c.stars, 0),
+    [activeToggleChallenges]
+  );
+  const activeChallengeModifier = useMemo(
+    () => composeChallengeModifiers(levelChallenges, effectiveActiveToggles),
+    [levelChallenges, effectiveActiveToggles]
+  );
+  const clearReward = useMemo(() => clearRewardOf(level), [level]);
+  const bonusReward = useMemo(() => challengeBonusRewardOf(level), [level]);
   const timed = !!level.rules.timer;
   const accuracy = level.starRule?.kind === 'accuracy';
+  const activeModifierTags = useMemo(
+    () => describeModifierEffect(activeChallengeModifier, timed),
+    [activeChallengeModifier, timed]
+  );
   const deferCharmLesson = level.introduces === 'charm' && save.armory.length < 4;
   const isNew = !deferCharmLesson && !save.seenMechanics.includes(level.introduces);
   const mapAndCampOpen = isMapAndCampUnlocked(save);
-  const parrySpec = resolveParrySpec(level, level.foes[level.foes.length - 1]);
+  const baseParrySpec = resolveParrySpec(level, level.foes[level.foes.length - 1]);
+  const parryWindupScale =
+    (tailwindOn ? FRIENDLY_TAILWIND.parryWindupScale : 1) *
+    Math.max(0.6, 1 - (activeChallengeModifier.parrySpeedBonusPct ?? 0));
+  const parrySpec = useMemo(
+    () =>
+      baseParrySpec
+        ? {
+            ...baseParrySpec,
+            windupMs: Math.round(baseParrySpec.windupMs * parryWindupScale),
+          }
+        : null,
+    [baseParrySpec, parryWindupScale]
+  );
   const gearOn = !isBareTutorialRun(level, save);
   const battleKey = mapKeyOnLevel(level.id);
   const battleKeyUnclaimed = Boolean(battleKey && !isMapKeyClaimed(save, battleKey));
   const coopHpScale = coopBar ? Math.max(1, coopBar.hpMultiplier) : 1;
+  const challengeHpScale = 1 + (activeChallengeModifier.foeHpBonusPct ?? 0);
   const baseTotalHp = level.foes.reduce((a, f) => a + f.hp, 0);
-  const totalHp = Math.round(baseTotalHp * activeWager.foeHpScale * coopHpScale);
+  const totalHp = Math.round(baseTotalHp * activeWager.foeHpScale * challengeHpScale * coopHpScale);
   const displayHearts =
-    level.rules.hearts === 0 ? 0 : level.rules.hearts + (tailwindOn ? FRIENDLY_TAILWIND.extraHearts : 0);
+    level.rules.hearts === 0
+      ? 0
+      : Math.max(
+          1,
+          Math.min(
+            activeChallengeModifier.heartsCap ?? 99,
+            level.rules.hearts +
+              (tailwindOn ? FRIENDLY_TAILWIND.extraHearts : 0) -
+              (activeChallengeModifier.heartsPenalty ?? 0)
+          )
+        );
+  const timerScale =
+    (tailwindOn ? FRIENDLY_TAILWIND.timerScale : 1) *
+    (1 - (activeChallengeModifier.clockPenaltyPct ?? 0));
   const displayTimer = level.rules.timer
-    ? Math.round(level.rules.timer * (tailwindOn ? FRIENDLY_TAILWIND.timerScale : 1))
+    ? Math.max(20, Math.round(level.rules.timer * timerScale))
     : undefined;
+  const moveScale =
+    (tailwindOn ? FRIENDLY_TAILWIND.moveScale : 1) *
+    (1 - (activeChallengeModifier.clockPenaltyPct ?? 0));
   const displayMoves = level.rules.moves
-    ? Math.round(level.rules.moves * (tailwindOn ? FRIENDLY_TAILWIND.moveScale : 1))
+    ? Math.max(4, Math.round(level.rules.moves * moveScale) - (activeChallengeModifier.movesPenalty ?? 0))
     : undefined;
-  const displayLevel = tailwindOn
-    ? { ...level, rules: { ...level.rules, timer: displayTimer, moves: displayMoves } }
-    : level;
-  const texts = starGoals(displayLevel, foe.name);
-  const goals = starRewards(level).map((reward, i) => ({ star: i + 1, text: texts[i], reward }));
+  const compactBeltCap = activeChallengeModifier.maxWeapons;
+  const mainObjectiveText = describeMainObjective(level, foe.name);
 
   // Memoize armory, belt, builds, and evolution selectors strictly on their own `save.*`
   // slices so switching `save.selectedFighter` does ZERO weapon/belt/explainer recomputation.
   const slots = useMemo(
-    () => charmSlots({ stars: save.stars, upgrades: save.upgrades } as AdventureSave),
-    [save.stars, save.upgrades]
+    () => charmSlots({ stars: save.stars, clearedLevels: save.clearedLevels, upgrades: save.upgrades } as AdventureSave),
+    [save.stars, save.clearedLevels, save.upgrades]
   );
   const charms = useMemo(
     () =>
@@ -1219,9 +1355,10 @@ const SheetContent: React.FC<
         charms: save.charms,
         armory: save.armory,
         stars: save.stars,
+        clearedLevels: save.clearedLevels,
         upgrades: save.upgrades,
       } as AdventureSave),
-    [save.charms, save.armory, save.stars, save.upgrades]
+    [save.charms, save.armory, save.stars, save.clearedLevels, save.upgrades]
   );
   const equippedCharmSet = useMemo(() => new Set(charms), [charms]);
   const builds = useMemo(
@@ -1229,21 +1366,23 @@ const SheetContent: React.FC<
       weaponBuilds({
         armory: save.armory,
         stars: save.stars,
+        clearedLevels: save.clearedLevels,
         completedBounties: save.completedBounties,
         legacyWeaponTiers: save.legacyWeaponTiers,
         weaponTuning: save.weaponTuning,
       } as AdventureSave),
-    [save.armory, save.stars, save.completedBounties, save.legacyWeaponTiers, save.weaponTuning]
+    [save.armory, save.stars, save.clearedLevels, save.completedBounties, save.legacyWeaponTiers, save.weaponTuning]
   );
   const beltSlots = useMemo(
     () =>
       buildBeltSlotDescriptors({
         stars: save.stars,
+        clearedLevels: save.clearedLevels,
         upgrades: save.upgrades,
         workshopUnlocked: save.workshopUnlocked,
         armory: save.armory,
       }),
-    [save.stars, save.upgrades, save.workshopUnlocked, save.armory]
+    [save.stars, save.clearedLevels, save.upgrades, save.workshopUnlocked, save.armory]
   );
   const beltSynergyLinks = useMemo(() => summarizeBeltSynergiesWithOrder(charms), [charms]);
   const evolutionsOn = useMemo(
@@ -1252,10 +1391,11 @@ const SheetContent: React.FC<
       getFeaturesForLevel(level, {
         seenMechanics: save.seenMechanics,
         stars: save.stars,
+        clearedLevels: save.clearedLevels,
         coinsUnlocked: save.coinsUnlocked,
         unlockedWeaponEvolutions: save.unlockedWeaponEvolutions,
       } as AdventureSave).has('evolutions'),
-    [gearOn, level, save.seenMechanics, save.stars, save.coinsUnlocked, save.unlockedWeaponEvolutions]
+    [gearOn, level, save.seenMechanics, save.stars, save.clearedLevels, save.coinsUnlocked, save.unlockedWeaponEvolutions]
   );
   const evolutionLabTier = save.upgrades.evolution_lab ?? 0;
 
@@ -1392,15 +1532,17 @@ const SheetContent: React.FC<
     }
   }, [triggerTour, seenIds, closing, lock, practice, totalEarnedStars, deferCharmLesson, cauldronAvailable, tailwindOn, save.coins, save.selectedFighter]);
   const trialFighter = isFighterTrial(level) ? FIGHTERS.find(f => f.signature === level.introduces) : undefined;
-  const hasWeaponChoices =
-    save.armory.length > slots ||
-    (save.armory.length > charms.length && charms.length < slots);
   const showPassives = gearOn && shouldShowPassiveHud(level, save);
-  // Progressive disclosure: hide Weapon Belt tab completely until player actually has choices to make (or an unequipped weapon with a free slot)
-  const hasLoadoutTab =
-    gearOn &&
-    (hasWeaponChoices || save.unlockedFighters.length > 1);
-  const effectiveTab: PreviewTab = hasLoadoutTab ? activeTab : 'briefing';
+  const hasEnemyTab = !practice;
+  // Show Weapon Belt tab whenever the player has at least one weapon or multiple fighters
+  const hasLoadoutTab = gearOn && (save.armory.length > 0 || save.unlockedFighters.length > 1);
+  const effectiveTab: PreviewTab =
+    activeTab === 'loadout' && !hasLoadoutTab
+      ? 'briefing'
+      : activeTab === 'enemy' && !hasEnemyTab
+        ? 'briefing'
+        : activeTab;
+  const hasTabs = hasEnemyTab || hasLoadoutTab;
 
   const armoryWeapons = useMemo(
     () =>
@@ -1638,9 +1780,11 @@ const SheetContent: React.FC<
   );
 
   const isLoadoutTab = effectiveTab === 'loadout';
+  const isEnemyTab = effectiveTab === 'enemy';
+  const isCompactHeaderTab = isLoadoutTab || isEnemyTab;
 
   const foeTaunt = level.foes[level.foes.length - 1].taunt;
-  const useCompactScoresMedal = isLoadoutTab || isShortLandscape;
+  const useCompactScoresMedal = isCompactHeaderTab || isShortLandscape;
   const hasLeaderboardBtn = Boolean(!practice && mapAndCampOpen && onOpenLeaderboard);
   const headerRight = useMemo(
     () => (
@@ -1706,52 +1850,82 @@ const SheetContent: React.FC<
     [hasLeaderboardBtn, isShortLandscape, level.id, localBestDpm, stableClose, stableOpenLeaderboard, useCompactScoresMedal]
   );
 
-  const previewTabs = useMemo(
-    () => [
-      { id: 'briefing' as const, label: 'Briefing', craftIcon: 'book' as const, testID: 'preview-tab-briefing' },
-      { id: 'loadout' as const, label: `Weapon Belt (${charms.length}/${slots})`, craftIcon: 'briefcase' as const, testID: 'preview-tab-loadout' },
-    ],
-    [charms.length, slots]
+  const previewTabs = useMemo<BriefingTabItem<PreviewTab>[]>(() => {
+    const list: BriefingTabItem<PreviewTab>[] = [
+      {
+        id: 'briefing',
+        label: 'Briefing',
+        craftIcon: 'book',
+        testID: 'preview-tab-briefing',
+      },
+    ];
+    if (hasEnemyTab) {
+      list.push({
+        id: 'enemy',
+        label: 'Enemy',
+        craftIcon: 'skull',
+        badge:
+          level.foes.length > 1
+            ? `${level.foes.length}W`
+            : activeToggleChallenges.length > 0
+              ? `+${activeToggleChallenges.length}`
+              : undefined,
+        testID: 'preview-tab-enemy',
+      });
+    }
+    if (hasLoadoutTab) {
+      list.push({
+        id: 'loadout',
+        label: isNarrowTabBar ? 'Belt' : 'Weapon Belt',
+        badge:
+          compactBeltCap !== undefined && compactBeltCap < slots
+            ? `${Math.min(charms.length, compactBeltCap)}/${compactBeltCap}`
+            : `${charms.length}/${slots}`,
+        craftIcon: 'briefcase',
+        testID: 'preview-tab-loadout',
+      });
+    }
+    return list;
+  }, [
+    hasEnemyTab,
+    hasLoadoutTab,
+    isNarrowTabBar,
+    level.foes.length,
+    activeToggleChallenges.length,
+    compactBeltCap,
+    charms.length,
+    slots,
+  ]);
+
+  // Enemy tab is the single complete source of truth for enemy tricks, hazards, parry & dimensions.
+  const allFoePassives = useMemo(
+    () =>
+      level.foes
+        .map((f, i) => ({ key: i, fd: foeDisplay(f) }))
+        .filter(({ fd }) => Boolean(fd.ability)),
+    [level.foes]
   );
 
-  // Deduplication: when LessonCard explains the battle's signature threat, hazard, or Shading Surge,
-  // suppress redundant copies below so the player reads each rule strictly once.
-  const showsLessonCard = level.id !== '1-1' && !practice && !deferCharmLesson;
-  const visibleFoePassives =
-    level.id === '1-4'
-      ? []
-      : level.foes
-          .map((f, i) => ({ key: i, fd: foeDisplay(f) }))
-          .filter(({ fd }) => {
-            if (!fd.ability) return false;
-            if (showsLessonCard && mech.kind === 'threat') {
-              if (level.foes.length === 1) return false;
-              if (fd.name === foe.name || fd.name === mech.title) return false;
-            }
-            return true;
-          });
+  const effectiveHazards = useMemo(() => {
+    const raw = level.rules.hazards;
+    const tb = activeChallengeModifier.timeBombs
+      ? raw?.timeBombs
+        ? {
+            every: Math.min(raw.timeBombs.every, activeChallengeModifier.timeBombs.every),
+            seconds: Math.min(raw.timeBombs.seconds, activeChallengeModifier.timeBombs.seconds),
+          }
+        : activeChallengeModifier.timeBombs
+      : raw?.timeBombs;
+    const sn = activeChallengeModifier.snares
+      ? raw?.snares
+        ? { every: Math.min(raw.snares.every, activeChallengeModifier.snares.every) }
+        : activeChallengeModifier.snares
+      : raw?.snares;
+    if (!tb && !sn) return undefined;
+    return { ...(tb ? { timeBombs: tb } : {}), ...(sn ? { snares: sn } : {}) };
+  }, [level.rules.hazards, activeChallengeModifier.timeBombs, activeChallengeModifier.snares]);
 
-  const rawHazards = level.rules.hazards;
-  const visibleHazards = rawHazards
-    ? {
-        ...(rawHazards.timeBombs && !(showsLessonCard && level.introduces === 'time_bombs')
-          ? { timeBombs: rawHazards.timeBombs }
-          : {}),
-        ...(rawHazards.snares && !(showsLessonCard && level.introduces === 'snares')
-          ? { snares: rawHazards.snares }
-          : {}),
-      }
-    : undefined;
-  const hasVisibleHazards = Boolean(visibleHazards?.timeBombs || visibleHazards?.snares);
-  const hazardsMergedIntoLesson = Boolean(
-    rawHazards && (rawHazards.timeBombs || rawHazards.snares) && !hasVisibleHazards
-  );
-  const mergedHazardBadge = hazardsMergedIntoLesson
-    ? rawHazards?.timeBombs
-      ? `${rawHazards.timeBombs.seconds}s fuse · −1♥`
-      : null
-    : null;
-  const suppressShadingSurgeNotice = showsLessonCard && level.introduces === 'attr_shading';
+  const effectiveShadingSurge = Boolean(level.rules.shadingSurge || activeChallengeModifier.shadingSurge);
   const levelDimensionProfile = level.foes[0]?.dimensions ?? level.rules.dimensions ?? null;
   const hasPerWaveDimensions = level.foes.length > 1 && level.foes.some(f => Boolean(f.dimensions));
   const waveDimensionSummaries: WaveDimensionSummary[] | undefined = hasPerWaveDimensions
@@ -1763,6 +1937,24 @@ const SheetContent: React.FC<
         .filter((x): x is WaveDimensionSummary => Boolean(x))
     : undefined;
 
+  // Build challenge tip for Weapon Belt tab (first incomplete always-on challenge with a synergyHint)
+  const buildChallengeTip = useMemo(
+    () =>
+      alwaysOnChallenges.find(
+        c => Boolean(c.synergyHint) && !completedChallengeSet.has(c.id)
+      ) ?? null,
+    [alwaysOnChallenges, completedChallengeSet]
+  );
+
+  const handleJumpToSynergyBelt = useCallback(
+    (attr: SynergyAttrId) => {
+      sfx('click');
+      setSelectedSynergies([attr]);
+      if (hasLoadoutTab) setActiveTab('loadout');
+    },
+    [hasLoadoutTab]
+  );
+
   // Veteran-aware Parry NEW badge: debuts cleanly on 1-6 (Timing) and 2-4 (Counter-Parry),
   // and immediately recognizes veteran saves so World 3–5 bosses never stick on NEW.
   const isParryNew = parrySpec
@@ -1770,16 +1962,32 @@ const SheetContent: React.FC<
       ? !save.seenMechanics.includes('set_parry') &&
         !save.seenCoachMarks.includes('parry_first_windup') &&
         (save.plays['1-6'] ?? 0) === 0 &&
-        (save.stars['1-6'] ?? 0) === 0 &&
-        (level.id === '1-6' || totalEarnedStars < 18)
+        !isLevelCleared(save, '1-6') &&
+        (level.id === '1-6' || totalEarnedStars < 12)
       : !save.seenMechanics.includes('counter_parry') &&
         !save.seenCoachMarks.includes('counter_parry_first') &&
         (save.plays['2-4'] ?? 0) === 0 &&
-        (save.stars['2-4'] ?? 0) === 0 &&
-        (level.id === '2-4' || totalEarnedStars < 45)
+        !isLevelCleared(save, '2-4') &&
+        (level.id === '2-4' || totalEarnedStars < 30)
     : false;
 
-  const floatCompactHeader = isLoadoutTab && !isShortLandscape;
+  const floatCompactHeader = isCompactHeaderTab && !isShortLandscape;
+  const showToggleDebutBanner =
+    level.id === TOGGLE_CHALLENGES_DEBUT_LEVEL &&
+    toggleChallenges.length > 0 &&
+    !toggleChallenges.some(c => completedChallengeSet.has(c.id));
+  const clearUnlocks = useMemo(() => describeRewardUnlocks(clearReward, save), [clearReward, save]);
+  const bonusUnlocks = useMemo(
+    () => (bonusReward ? describeRewardUnlocks(bonusReward, save) : []),
+    [bonusReward, save]
+  );
+  const hasAnyChallengeWon = completedChallengeSet.size > 0 || earnedStars > 0;
+  const bossSlotMilestoneLabel =
+    level.id === '1-10' && !cleared
+      ? '+1 Weapon Slot (4th!)'
+      : level.id === '2-10' && !cleared
+        ? '+1 Weapon Slot (5th!)'
+        : null;
 
   const headerEl = (
     <MemoBattleBriefingHeader
@@ -1791,23 +1999,33 @@ const SheetContent: React.FC<
       foeTone={level.isBoss ? 'boss' : level.branchOf && !practice ? 'elite' : practice ? 'practice' : 'normal'}
       foeMood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'}
       foeCue={foeCue}
-      foeLightweight={isLoadoutTab}
+      foeLightweight={isCompactHeaderTab}
       hpBadgeText={
         !practice && !accuracy
           ? `${totalHp.toLocaleString('en-US')} HP${coopBar && coopBar.hpMultiplier >= 2 ? ` (${coopBar.hpMultiplier}×)` : ''}`
           : null
       }
+      metaExtra={
+        !practice && challengeHpScale > 1 ? (
+          <View style={st.headerModPill} testID="preview-hp-modifier-pill">
+            <CraftIcon name="flame" size={12} />
+            <Text style={st.headerModPillText}>
+              +{Math.round((challengeHpScale - 1) * 100)}%
+            </Text>
+          </View>
+        ) : undefined
+      }
       subtitleTag={practice ? 'NO STARS · NO CLOCK · NO PRESSURE' : accuracy ? biome.name : null}
       subtitleStyle={practice ? 'practice' : 'muted'}
-      taunt={isShortLandscape || isLoadoutTab ? null : foeTaunt}
+      taunt={isShortLandscape || isCompactHeaderTab ? null : foeTaunt}
       headerRight={headerRight}
-      compact={isLoadoutTab}
+      compact={isCompactHeaderTab}
       floating={floatCompactHeader}
       compactLandscape={isShortLandscape}
     />
   );
 
-  const tabsEl = hasLoadoutTab ? (
+  const tabsEl = hasTabs ? (
     <MemoBattleBriefingTabs
       tabs={previewTabs}
       activeTab={effectiveTab}
@@ -1817,8 +2035,141 @@ const SheetContent: React.FC<
     />
   ) : null;
 
+  const renderChallengeCard = (ch: LevelChallengeDef) => {
+    const done = completedChallengeSet.has(ch.id);
+    const isToggle = ch.mode === 'toggle';
+    const isOn = isToggle && activeToggleSet.has(ch.id);
+    const modTags = isToggle ? describeModifierEffect(ch.modifier, timed) : EMPTY_STRINGS;
+    const synergyMeta = ch.synergyHint ? SYNERGY_ATTR_META[ch.synergyHint] : undefined;
+
+    if (isToggle) {
+      return (
+        <TouchableOpacity
+          key={ch.id}
+          testID={`preview-challenge-toggle-${ch.id}`}
+          onPress={() => handleToggleChallenge(ch.id)}
+          activeOpacity={0.85}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: isOn }}
+          accessibilityLabel={`${ch.title}, ${ch.stars} ${ch.stars === 1 ? 'star' : 'stars'} difficulty challenge, ${isOn ? 'on' : 'off'}. ${ch.description}`}
+          style={[
+            st.challengeCard,
+            st.toggleCard,
+            isOn && st.toggleCardOn,
+            done && !isOn && st.challengeCardDone,
+          ]}
+        >
+          <View style={st.challengeTopRow}>
+            <View style={[st.starValuePill, isOn && st.starValuePillHot, done && !isOn && st.starValuePillDone]}>
+              <CraftIcon name="star" size={14} style={done && !isOn ? st.craftIconDim : undefined} />
+              <Text style={[st.starValueText, isOn && st.starValueTextHot]}>+{ch.stars}</Text>
+            </View>
+            <View style={st.challengeBody}>
+              <View style={st.challengeTitleRow}>
+                <Text style={[st.challengeTitle, done && !isOn && st.challengeTitleDone]} numberOfLines={1}>
+                  {ch.title}
+                </Text>
+                {done && (
+                  <View style={st.wonChip}>
+                    <Text style={st.wonChipText}>✓ WON</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={st.challengeDesc}>{ch.description}</Text>
+            </View>
+            <View style={[st.toggleSwitchPill, isOn && st.toggleSwitchPillOn]}>
+              {isOn && <CraftIcon name="flame" size={13} />}
+              <Text style={[st.toggleSwitchText, isOn && st.toggleSwitchTextOn]}>
+                {isOn ? 'ON' : 'OFF'}
+              </Text>
+            </View>
+          </View>
+          {(modTags.length > 0 || (save.coinsUnlocked && (ch.coins ?? 0) > 0)) && (
+            <View style={st.challengeMetaRow}>
+              {modTags.map(tag => (
+                <View key={tag} style={[st.modifierTag, isOn && st.modifierTagOn]}>
+                  <Text style={[st.modifierTagText, isOn && st.modifierTagTextOn]}>{tag}</Text>
+                </View>
+              ))}
+              {save.coinsUnlocked && (ch.coins ?? 0) > 0 && (
+                <View style={[st.coinChip, done && st.chipDone]}>
+                  <CraftIcon name="coin" size={14} style={done ? st.craftIconDim : undefined} />
+                  <Text style={[st.coinChipText, done && { color: TONE.spent }]}>+{ch.coins}</Text>
+                </View>
+              )}
+            </View>
+          )}
+        </TouchableOpacity>
+      );
+    }
+
+    return (
+      <View
+        key={ch.id}
+        testID={`preview-challenge-${ch.id}`}
+        style={[st.challengeCard, done && st.challengeCardDone]}
+      >
+        <View style={st.challengeTopRow}>
+          <View style={[st.starValuePill, done && st.starValuePillDone]}>
+            <CraftIcon name="star" size={14} style={done ? st.craftIconDim : undefined} />
+            <Text style={st.starValueText}>+{ch.stars}</Text>
+          </View>
+          <View style={st.challengeBody}>
+            <View style={st.challengeTitleRow}>
+              <Text style={[st.challengeTitle, done && st.challengeTitleDone]} numberOfLines={1}>
+                {ch.title}
+              </Text>
+              <View style={st.autoPill}>
+                <Text style={st.autoPillText}>AUTO</Text>
+              </View>
+            </View>
+            <Text style={[st.challengeDesc, done && st.challengeDescDone]}>{ch.description}</Text>
+          </View>
+          {done ? (
+            <Text style={st.doneMark} accessibilityLabel="Completed">✓</Text>
+          ) : save.coinsUnlocked && (ch.coins ?? 0) > 0 ? (
+            <View style={st.coinChip}>
+              <CraftIcon name="coin" size={14} />
+              <Text style={st.coinChipText}>+{ch.coins}</Text>
+            </View>
+          ) : null}
+        </View>
+        {!done && synergyMeta && hasLoadoutTab && save.armory.length >= 6 && ch.synergyHint && (
+          <View style={st.challengeMetaRow}>
+            <TouchableOpacity
+              testID={`preview-challenge-synergy-${ch.id}`}
+              onPress={() => handleJumpToSynergyBelt(ch.synergyHint!)}
+              activeOpacity={0.8}
+              style={[st.synergyTipChip, { backgroundColor: synergyMeta.paleBg, borderColor: synergyMeta.color }]}
+              accessibilityRole="button"
+              accessibilityLabel={`Filter Weapon Belt for ${synergyMeta.label} synergy`}
+            >
+              <Icon name={synergyMeta.icon} size={12} color={synergyMeta.color} noShadow />
+              <Text style={[st.synergyTipText, { color: synergyMeta.color }]}>
+                {synergyMeta.label} Build · Open Belt ›
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const footerStatusBanner =
+    !effectiveLock && !practice && activeToggleChallenges.length > 0 ? (
+      <View style={st.footerModBanner} testID="preview-active-challenges-banner">
+        <CraftIcon name="flame" size={15} />
+        <Text style={st.footerModBannerText} numberOfLines={1}>
+          {activeToggleChallenges.length === 1
+            ? `${activeToggleChallenges[0].title} ON (+${activeToggleStars} ★)`
+            : `${activeToggleChallenges.length} Challenges ON (+${activeToggleStars} ★)`}
+          {activeModifierTags.length > 0 ? ` · ${activeModifierTags.slice(0, 2).join(', ')}` : ''}
+        </Text>
+      </View>
+    ) : undefined;
+
   const bodyAndFooterEl = (
-      <View style={[st.sheetBodyCard, !hasLoadoutTab && st.sheetBodyCardSolo]}>
+      <View style={[st.sheetBodyCard, !hasTabs && st.sheetBodyCardSolo]}>
         <NineSlicePlate
           source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
           slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
@@ -1834,86 +2185,40 @@ const SheetContent: React.FC<
         ]}
         bounces={false}
       >
-        {/* ═══════════════════════ BRIEFING TAB ═══════════════════════ */}
+        {/* ═══════════════════════ TAB 1: BRIEFING ═══════════════════════ */}
         {effectiveTab === 'briefing' && (
           <>
             {coopBar && <AdventureCoopPreviewBar {...coopBar} />}
-            {finaleProfile && (
-              <PaperSurface
-                testID="finale-overlord-banner"
-                tone="cream"
-                stitched
-                elevation="sm"
-                radius={14}
-                style={st.finaleSelectorCard}
-                contentStyle={st.finaleSelectorContent}
-              >
-                <View style={st.finaleSelectorHeader}>
-                  <Text style={st.finaleSelectorEyebrow}>
-                    MOTHERSHIP OVERLORD · {finaleProfile.title.toUpperCase()}
-                  </Text>
-                  <Text testID="finale-overlords-progress" style={st.finaleSelectorCount}>
-                    Overlords Defeated: {defeatedFinaleBosses.length}/3
-                  </Text>
-                </View>
-                <Text style={st.finaleBossPrepHint}>{finaleProfile.prepHint}</Text>
-                <Text style={st.finaleBossForkNote}>
-                  {defeatedFinaleBosses.includes(finaleProfile.slug)
-                    ? defeatedFinaleBosses.length >= 3
-                      ? '★ All 3 Mothership Overlords defeated — full Summit Mastery achieved!'
-                      : '★ Overlord defeated — topple all 3 forked World 5 Overlords for full Mastery!'
-                    : 'One of 3 forked World 5 Finale Overlords — defeat any Overlord to free your crew, or conquer all 3!'}
-                </Text>
-              </PaperSurface>
-            )}
             {isShortLandscape && foeTaunt && (
               <View style={[BATTLE_BRIEFING_STYLES.bubble, BATTLE_BRIEFING_STYLES.bubbleInline]}>
                 <Text style={[BATTLE_BRIEFING_STYLES.bubbleText, { fontSize: scaleText(12.5, textScale) }]}>“{foeTaunt}”</Text>
               </View>
             )}
             {level.id === '1-1' ? (
-              best === 0 ? (
+              !cleared ? (
                 <CompanionBubble
                   testID="preview-coach"
                   character={fighter.name}
                   mood="victory"
-                  text={`${companionVoice(fighter.name).hello} ${foe.name} has a Star. I’ll show you how to win it back!`}
+                  text={`${companionVoice(fighter.name).hello} Let’s defeat ${foe.name} — I’ll show you how to match!`}
                 />
               ) : null
             ) : practice ? null : deferCharmLesson ? (
-              level.id === '1-4' ? (
-                <SpotlightTarget id="preview:lesson" enabled={!deferCharmLesson} scrollRef={previewScrollRef}>
-                  <TornBanner tone="sky" tape="stripe" testID="preview-lesson" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
-                    <View style={st.geckoCalloutInner} testID="preview-gecko-callout">
-                      <CraftIcon name="owl" size={44} sticker style={st.owlStickerWrap} />
-                      <Text style={st.geckoCalloutText}>
-                        Watch out! Flip-Blink flips 1 card face-down every 3 matches — make any match to flip it back!
-                      </Text>
-                    </View>
-                  </TornBanner>
-                </SpotlightTarget>
-              ) : null
+              <LessonCard
+                mech={mech}
+                isNew={false}
+                onMore={() => onShowMechanic(level.introduces)}
+                onOpenCamp={onOpenCamp}
+              />
             ) : (
-              <>
-                <SpotlightTarget id="preview:lesson" scrollRef={previewScrollRef}>
-                  <LessonCard
-                    mech={mech}
-                    isNew={isNew}
-                    onMore={() => onShowMechanic(level.introduces)}
-                    onOpenCamp={onOpenCamp}
-                    mergedHazardBadge={mergedHazardBadge}
-                    hazardsMergedTestID={hazardsMergedIntoLesson ? 'preview-hazards' : undefined}
-                  />
-                </SpotlightTarget>
-                {level.id === '1-4' && (
-                  <TornBanner tone="sky" tape="stripe" testID="preview-gecko-callout" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
-                    <CraftIcon name="owl" size={44} sticker style={st.owlStickerWrap} />
-                    <Text style={st.geckoCalloutText}>
-                      Watch out! Flip-Blink flips 1 card face-down every 3 matches — make any match to flip it back!
-                    </Text>
-                  </TornBanner>
-                )}
-              </>
+              <SpotlightTarget id="preview:lesson" scrollRef={previewScrollRef}>
+                <LessonCard
+                  mech={mech}
+                  isNew={isNew}
+                  onMore={() => onShowMechanic(level.introduces)}
+                  onOpenCamp={onOpenCamp}
+                />
+              </SpotlightTarget>
             )}
 
             {trialFighter && save.unlockedFighters.includes(trialFighter.name) && save.selectedFighter !== trialFighter.name && (
@@ -1947,39 +2252,10 @@ const SheetContent: React.FC<
               attributes={effectiveAttributes}
             />
 
-            {visibleFoePassives.map(({ key, fd }) => (
-              <TornBanner key={key} tone="sky" tape="stripe" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
-                <CraftIcon name="owl" size={44} sticker style={st.owlStickerWrap} />
-                <Text style={st.foePassiveText}>
-                  <Text style={st.foePassiveLabel}>
-                    {level.foes.length > 1 ? `${fd.name}: ` : 'Foe Trick: '}
-                  </Text>
-                  {fd.ability}
-                </Text>
-              </TornBanner>
-            ))}
-
-            {parrySpec ? (
-              <ParryPreviewCard spec={parrySpec} isNew={isParryNew} testID="preview-parry" />
-            ) : null}
-
-            {hasVisibleHazards && visibleHazards && <HazardNotices hazards={visibleHazards} />}
-            {level.id !== '1-1' &&
-              (levelDimensionProfile || (level.rules.shadingSurge && !suppressShadingSurgeNotice)) && (
-                <DimensionLadderCard
-                  profile={levelDimensionProfile}
-                  waveProfiles={waveDimensionSummaries}
-                  hasShadingSurge={Boolean(level.rules.shadingSurge)}
-                  suppressSurgeBadge={suppressShadingSurgeNotice}
-                  testID="preview-dimensions"
-                  surgeTestID="preview-shading-surge"
-                />
-              )}
-
             {battleKeyUnclaimed && (
               <TornBanner tone="gold" testID="preview-key-stakes" contentStyle={st.keyStakesContent}>
                 <CraftIcon name="key" tone="gold" size={32} sticker />
-                <Text style={st.keyStakesText}>Win this battle to claim a Golden Key and free a new friend!</Text>
+                <Text style={st.keyStakesText}>Clear this battle to claim a Golden Key and free a new friend!</Text>
               </TornBanner>
             )}
 
@@ -1992,65 +2268,131 @@ const SheetContent: React.FC<
               </View>
             )}
 
-            {/* Star goals: clear, scannable checklist with zero filler hints */}
-            {!practice && <BattleGoalsHeader title="STAR GOALS" />}
-            <View style={{ gap: 4 }}>
-              {!practice && goals.map(g => {
-                const done = best >= g.star;
-                const unlocks = describeRewardUnlocks(g.reward, save);
-                const showKeyPill = battleKeyUnclaimed && g.star === 1;
-                const showBonusRow = save.coinsUnlocked || unlocks.length > 0 || showKeyPill;
-                return (
-                  <BattleGoalCard
-                    key={g.star}
-                    done={done}
-                    leading={
-                      <View
-                        style={st.goalStarRow}
-                        accessibilityLabel={`${g.star} ${g.star === 1 ? 'star' : 'stars'}`}
-                      >
-                        {Array.from({ length: g.star }, (_, idx) => (
-                          <CraftIcon key={idx} name="star" size={18} />
-                        ))}
-                      </View>
-                    }
-                    text={g.text}
-                    trailing={done ? <Text style={st.doneMark}>✓</Text> : undefined}
-                    footer={
-                      showBonusRow ? (
-                        <>
-                          {showKeyPill && (
-                            <View style={st.keyRewardPill} testID="preview-key-reward-pill">
-                              <CraftIcon name="key" tone="gold" size={16} />
-                              <Text style={st.keyRewardPillText}>Golden Key (Free a Friend!)</Text>
+            {/* ── MAIN OBJECTIVE (Required to advance + Clear Reward) ── */}
+            {!practice && (
+              <View style={{ gap: 4 }} testID="preview-main-objective">
+                <View style={st.objectiveHeaderRow}>
+                  <Text style={BATTLE_BRIEFING_STYLES.section}>MAIN OBJECTIVE</Text>
+                  <View style={[st.objectiveStatusPill, cleared && st.objectiveStatusPillDone]}>
+                    <Text style={[st.objectiveStatusText, cleared && st.objectiveStatusTextDone]}>
+                      {cleared ? 'CLEARED ✓' : 'TO ADVANCE'}
+                    </Text>
+                  </View>
+                </View>
+                <BattleGoalCard
+                  done={cleared}
+                  leading={
+                    <CraftIcon name={cleared ? 'check-badge' : 'target'} size={22} />
+                  }
+                  text={mainObjectiveText}
+                  subtext={
+                    cleared
+                      ? 'Stage cleared — replay anytime for extra Stars!'
+                      : 'Complete to unlock the next battle & claim the Clear Reward'
+                  }
+                  trailing={cleared ? <Text style={st.doneMark}>✓</Text> : undefined}
+                  footer={
+                    battleKeyUnclaimed ||
+                    bossSlotMilestoneLabel ||
+                    (save.coinsUnlocked && clearReward.coins > 0) ||
+                    clearUnlocks.length > 0 ? (
+                      <>
+                        {battleKeyUnclaimed && (
+                          <View style={st.keyRewardPill} testID="preview-key-reward-pill">
+                            <CraftIcon name="key" tone="gold" size={16} />
+                            <Text style={st.keyRewardPillText}>Golden Key (Free a Friend!)</Text>
+                          </View>
+                        )}
+                        {bossSlotMilestoneLabel && (
+                          <View style={st.slotMilestonePill}>
+                            <CraftIcon name="briefcase" size={14} />
+                            <Text style={st.slotMilestonePillText}>{bossSlotMilestoneLabel}</Text>
+                          </View>
+                        )}
+                        {save.coinsUnlocked && clearReward.coins > 0 && (
+                          <View style={[st.coinChip, cleared && st.chipDone]}>
+                            <CraftIcon name="coin" size={15} style={cleared ? st.craftIconDim : undefined} />
+                            <Text style={[st.coinChipText, cleared && { color: TONE.spent }]}>
+                              {clearReward.coins}
+                            </Text>
+                          </View>
+                        )}
+                        {clearUnlocks.map((unlock, k) =>
+                          cleared ? (
+                            <View key={k} style={[st.unlockChip, st.chipDone]}>
+                              <UnlockableAvatar display={unlock} size={20} fighterMood="idle" iconSize={16} iconColor={TONE.spent} interactive />
+                              <Text style={[st.unlockText, { color: TONE.spent }]} numberOfLines={1}>{unlock.revealed}</Text>
                             </View>
-                          )}
-                          {save.coinsUnlocked && (
-                            <View style={[st.coinChip, done && st.chipDone]}>
-                              <CraftIcon name="coin" size={16} style={done ? st.craftIconDim : undefined} />
-                              <Text style={[st.coinChipText, done && { color: TONE.spent }]}>{g.reward.coins}</Text>
+                          ) : (
+                            <View key={k} style={st.unlockChip}>
+                              <MysteryQuestionBadge />
+                              <Text style={st.unlockText}>{unlock.secret}</Text>
                             </View>
-                          )}
-                          {unlocks.map((unlock, k) =>
-                            done ? (
-                              <View key={k} style={[st.unlockChip, st.chipDone]}>
-                                <UnlockableAvatar display={unlock} size={20} fighterMood="idle" iconSize={16} iconColor={TONE.spent} interactive />
-                                <Text style={[st.unlockText, { color: TONE.spent }]} numberOfLines={1}>{unlock.revealed}</Text>
-                              </View>
-                            ) : (
-                              <View key={k} style={st.unlockChip}>
-                                <MysteryQuestionBadge />
-                                <Text style={st.unlockText}>{unlock.secret}</Text>
-                              </View>
-                            )
-                          )}
-                        </>
-                      ) : undefined
-                    }
-                  />
-                );
-              })}
-            </View>
+                          )
+                        )}
+                      </>
+                    ) : undefined
+                  }
+                />
+              </View>
+            )}
+
+            {/* ── OPTIONAL CHALLENGES (1–5★ Always-On & Toggleable Modifiers) ── */}
+            {!practice && levelChallenges.length > 0 && (
+              <View style={{ gap: 5, marginTop: 4 }} testID="preview-challenges">
+                <BattleGoalsHeader
+                  title="OPTIONAL CHALLENGES"
+                  hint={`★ ${earnedStars}/${maxStars}`}
+                />
+
+                {bonusUnlocks.length > 0 && (
+                  <View
+                    style={[st.bonusUnlockStrip, hasAnyChallengeWon && st.bonusUnlockStripDone]}
+                    testID="preview-challenge-bonus"
+                  >
+                    <CraftIcon name="sparkles" size={15} />
+                    <Text style={st.bonusUnlockLabel}>
+                      {hasAnyChallengeWon ? 'Challenge Bonus:' : 'Any Challenge unlocks:'}
+                    </Text>
+                    <View style={st.bonusUnlockChips}>
+                      {bonusUnlocks.map((unlock, idx) =>
+                        hasAnyChallengeWon ? (
+                          <View key={idx} style={[st.unlockChip, st.chipDone]}>
+                            <UnlockableAvatar display={unlock} size={18} fighterMood="idle" iconSize={14} iconColor={TONE.spent} interactive />
+                            <Text style={[st.unlockText, { color: TONE.spent }]} numberOfLines={1}>{unlock.revealed}</Text>
+                          </View>
+                        ) : (
+                          <View key={idx} style={st.unlockChip}>
+                            <MysteryQuestionBadge />
+                            <Text style={st.unlockText}>{unlock.secret}</Text>
+                          </View>
+                        )
+                      )}
+                    </View>
+                  </View>
+                )}
+
+                {alwaysOnChallenges.map(renderChallengeCard)}
+
+                {showToggleDebutBanner && (
+                  <TornBanner tone="gold" tape="stripe" testID="preview-toggle-intro" contentStyle={st.toggleIntroContent}>
+                    <CraftIcon name="flame" size={26} sticker />
+                    <Text style={st.toggleIntroText}>
+                      NEW: Challenge Toggles! Switch one ON below to spice up the fight and earn extra Stars.
+                    </Text>
+                  </TornBanner>
+                )}
+
+                {toggleChallenges.length > 0 && (
+                  <View style={{ gap: 4 }}>
+                    <Text style={st.toggleSubheader}>
+                      TURN ON FOR EXTRA STARS (MAKES BATTLE HARDER)
+                    </Text>
+                    {toggleChallenges.map(renderChallengeCard)}
+                  </View>
+                )}
+              </View>
+            )}
 
             {/* Friendly Tailwind — warm, zero-shame relief after 2+ consecutive losses */}
             {tailwindOffered && (
@@ -2079,10 +2421,8 @@ const SheetContent: React.FC<
                 </View>
                 <Text style={st.reliefDesc}>
                   +{FRIENDLY_TAILWIND.extraHearts} ♥ · +20% {timed ? 'clock' : 'matches'}
-                  {parrySpec ? ' · 25% slower Parries' : ''}.{' '}
-                  {TAILWIND_STAR_CAP === 1
-                    ? 'Earns ★ to open the road ahead (★★ & ★★★ stay full strength).'
-                    : 'Full stars eligible.'}
+                  {baseParrySpec ? ' · 25% slower Parries' : ''}.{' '}
+                  Clears the Main Objective & opens the road ahead (Optional Challenge ★ stay full strength).
                 </Text>
                 {stuckNudgeActive && (
                   <Text style={st.reliefNudge} testID="preview-stuck-nudge">
@@ -2135,69 +2475,299 @@ const SheetContent: React.FC<
               </View>
               </SpotlightTarget>
             )}
-
-            {/* While player has <=3 weapons (no swap choices yet): calm static auto-equipped weapons strip */}
-            {gearOn && save.armory.length > 0 && !hasLoadoutTab && (
-              <View style={st.bringingCard} testID="preview-bringing">
-                <Text style={st.bringingLabel}>YOUR WEAPONS (AUTO-EQUIPPED)</Text>
-                <View style={st.bringing}>
-                  {charms.map(id => {
-                    const w = getArmoryWeapon(id, builds);
-                    return w ? (
-                      <View key={id} style={st.bringingItem}>
-                        <StaticWeaponEmblem weapon={w} size={24} />
-                        <Text style={st.bringingName} numberOfLines={1}>{w.name}</Text>
-                      </View>
-                    ) : null;
-                  })}
-                </View>
-                <Text style={st.bringingHint}>Weapons trigger automatically when you match.</Text>
-              </View>
-            )}
-
-            {/* Compact 1-row Weapon Belt summary card on Briefing (sits cleanly below the fold when Star Goals fill the sheet) */}
-            {hasLoadoutTab && (
-              <View style={st.belowFoldSummaryWrap}>
-                <BattleLoadoutSummaryCard
-                  fighter={fighter.name}
-                  showPassives={showPassives}
-                  onOpenLoadout={() => setActiveTab('loadout')}
-                  slots={
-                    save.armory.length > 0
-                      ? beltSlots
-                          .filter(desc => desc.unlocked)
-                          .map(desc => {
-                            const i = desc.index;
-                            const id = charms[i];
-                            const w = id ? getArmoryWeapon(id, builds) : undefined;
-                            return {
-                              key: i,
-                              testID: `preview-slot-${i}`,
-                              weapon: w,
-                              onPress: w
-                                ? () => {
-                                    sfx('click');
-                                    setFocusCharm(id);
-                                    setSelectedSlot(i);
-                                    setActiveTab('loadout');
-                                  }
-                                : () => setActiveTab('loadout'),
-                            };
-                          })
-                      : []
-                  }
-                  synergies={beltSynergyLinks}
-                  showEvolutionStatus={evolutionsOn && (beltSynergyLinks.length > 0 || armedWeaponEvos.length > 0)}
-                  armedEvoCount={armedWeaponEvos.length}
-                />
-              </View>
-            )}
           </>
         )}
 
-        {/* ═══════════════════════ WEAPON BELT TAB ═══════════════════════ */}
+        {/* ═══════════════════════ TAB 2: ENEMY DOSSIER ═══════════════════════ */}
+        {effectiveTab === 'enemy' && hasEnemyTab && (
+          <View style={{ gap: 7 }} testID="preview-enemy-pane">
+            {/* Hero Scouting Card */}
+            <PaperSurface
+              tone="cream"
+              stitched
+              stitchInset={3.5}
+              radius={12}
+              elevation="sm"
+              borderColor="#CEBC9E"
+              contentStyle={st.enemyHeroCard}
+            >
+              <View style={st.enemyHeroTop}>
+                <View style={st.enemyHeroAvatarWrap}>
+                  <EnemyAvatar
+                    enemy={foe}
+                    size={82}
+                    mood={level.isBoss ? 'enraged' : 'menacing'}
+                    variant="closeup"
+                    showStandeeBase={false}
+                    interactive
+                  />
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                  <View style={st.enemyBadgeRow}>
+                    <PaperRibbon
+                      tone={level.isBoss ? 'crimson' : level.branchOf ? 'purple' : 'sage'}
+                      notches="right"
+                      size="xs"
+                      label={
+                        level.isBoss
+                          ? 'BOSS'
+                          : level.branchOf
+                            ? isFighterTrial(level)
+                              ? 'TRIAL FOE'
+                              : 'ELITE'
+                            : biome.name.toUpperCase()
+                      }
+                    />
+                    {level.foes.length > 1 && (
+                      <View style={st.waveCountPill}>
+                        <Text style={st.waveCountPillText}>{level.foes.length} WAVES</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={st.enemyHeroName} numberOfLines={2}>
+                    {foe.name}
+                  </Text>
+                  {!accuracy && (
+                    <View style={st.enemyHpRow}>
+                      <CraftIcon name="swords" size={14} />
+                      <Text style={st.enemyHpValue}>
+                        {totalHp.toLocaleString('en-US')} HP
+                      </Text>
+                      {totalHp !== baseTotalHp && (
+                        <Text style={st.enemyHpDelta}>
+                          (Base {baseTotalHp.toLocaleString('en-US')})
+                        </Text>
+                      )}
+                    </View>
+                  )}
+                  {foeTaunt ? (
+                    <Text style={st.enemyHeroTaunt}>“{foeTaunt}”</Text>
+                  ) : null}
+                </View>
+              </View>
+            </PaperSurface>
+
+            {/* Mothership Overlord Profile (5-5 / 5-5B / 5-5C) */}
+            {finaleProfile && (
+              <PaperSurface
+                testID="finale-overlord-banner"
+                tone="cream"
+                stitched
+                elevation="sm"
+                radius={14}
+                style={st.finaleSelectorCard}
+                contentStyle={st.finaleSelectorContent}
+              >
+                <View style={st.finaleSelectorHeader}>
+                  <Text style={st.finaleSelectorEyebrow}>
+                    MOTHERSHIP OVERLORD · {finaleProfile.title.toUpperCase()}
+                  </Text>
+                  <Text testID="finale-overlords-progress" style={st.finaleSelectorCount}>
+                    Overlords Defeated: {defeatedFinaleBosses.length}/3
+                  </Text>
+                </View>
+                <Text style={st.finaleBossPrepHint}>{finaleProfile.prepHint}</Text>
+                <Text style={st.finaleBossForkNote}>
+                  {defeatedFinaleBosses.includes(finaleProfile.slug)
+                    ? defeatedFinaleBosses.length >= 3
+                      ? '★ All 3 Mothership Overlords defeated — full Summit Mastery achieved!'
+                      : '★ Overlord defeated — topple all 3 forked World 5 Overlords for full Mastery!'
+                    : 'One of 3 forked World 5 Finale Overlords — defeat any Overlord to free your crew, or conquer all 3!'}
+                </Text>
+              </PaperSurface>
+            )}
+
+            {/* Multi-Wave Roster */}
+            {level.foes.length > 1 && (
+              <View style={{ gap: 4 }} testID="preview-enemy-waves">
+                <Text style={BATTLE_BRIEFING_STYLES.section}>WAVE ROSTER</Text>
+                {level.foes.map((waveFoe, idx) => {
+                  const fd = foeDisplay(waveFoe);
+                  const waveHp = Math.round(
+                    waveFoe.hp * activeWager.foeHpScale * challengeHpScale * coopHpScale
+                  );
+                  return (
+                    <View key={idx} style={st.waveRow}>
+                      <View style={st.waveIndexBadge}>
+                        <Text style={st.waveIndexText}>{idx + 1}</Text>
+                      </View>
+                      <EnemyAvatar
+                        enemy={fd}
+                        size={36}
+                        mood={idx === level.foes.length - 1 && level.isBoss ? 'enraged' : 'idle'}
+                        variant="closeup"
+                        lightweight
+                        showStandeeBase={false}
+                      />
+                      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                        <Text style={st.waveName} numberOfLines={1}>{fd.name}</Text>
+                        {fd.ability ? (
+                          <Text style={st.waveAbility} numberOfLines={2}>{fd.ability}</Text>
+                        ) : (
+                          <Text style={st.waveAbilityMuted}>No board tricks</Text>
+                        )}
+                      </View>
+                      <Text style={st.waveHp}>{waveHp.toLocaleString('en-US')} HP</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* Enemy Tricks & Abilities */}
+            <View style={{ gap: 5 }} testID="preview-enemy-abilities">
+              <Text style={BATTLE_BRIEFING_STYLES.section}>ENEMY ABILITIES & TRICKS</Text>
+              {level.id === '1-4' ? (
+                <TornBanner tone="sky" tape="stripe" testID="preview-gecko-callout" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
+                  <View style={st.geckoCalloutInner}>
+                    <CraftIcon name="owl" size={44} sticker style={st.owlStickerWrap} />
+                    <Text style={st.geckoCalloutText}>
+                      Watch out! Flip-Blink flips 1 card face-down every 3 matches — make any match to flip it back!
+                    </Text>
+                  </View>
+                </TornBanner>
+              ) : allFoePassives.length > 0 ? (
+                allFoePassives.map(({ key, fd }) => (
+                  <TornBanner key={key} tone="sky" tape="stripe" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
+                    <CraftIcon name="owl" size={40} sticker style={st.owlStickerWrap} />
+                    <Text style={st.foePassiveText}>
+                      <Text style={st.foePassiveLabel}>
+                        {level.foes.length > 1 ? `${fd.name}: ` : `${fd.name}: `}
+                      </Text>
+                      {fd.ability}
+                    </Text>
+                  </TornBanner>
+                ))
+              ) : (
+                <View style={st.enemyCalmNote}>
+                  <CraftIcon name="shield" size={16} />
+                  <Text style={st.enemyCalmNoteText}>
+                    Straight-up fight — no special board tricks from this enemy.
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* Telegraphed Attacks & Parry Window */}
+            {parrySpec ? (
+              <ParryPreviewCard spec={parrySpec} isNew={isParryNew} testID="preview-parry" />
+            ) : null}
+
+            {/* Board Hazards (Stage + Active Toggle Modifiers) */}
+            {effectiveHazards && <HazardNotices hazards={effectiveHazards} />}
+
+            {/* Card Dimensions & Shading Surge */}
+            {level.id !== '1-1' &&
+              (levelDimensionProfile || effectiveShadingSurge) && (
+                <DimensionLadderCard
+                  profile={levelDimensionProfile}
+                  waveProfiles={waveDimensionSummaries}
+                  hasShadingSurge={effectiveShadingSurge}
+                  testID="preview-dimensions"
+                  surgeTestID="preview-shading-surge"
+                />
+              )}
+
+            {/* Active Challenge Modifiers affecting the Enemy */}
+            {activeModifierTags.length > 0 && (
+              <View style={st.enemyActiveModsCard} testID="preview-enemy-modifiers">
+                <View style={st.enemyActiveModsHeader}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <CraftIcon name="flame" size={15} />
+                    <Text style={st.enemyActiveModsTitle}>ACTIVE CHALLENGE EFFECTS</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => {
+                      sfx('click');
+                      setActiveTab('briefing');
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={st.enemyActiveModsEdit}>Edit in Briefing ›</Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={st.challengeMetaRow}>
+                  {activeModifierTags.map(tag => (
+                    <View key={tag} style={[st.modifierTag, st.modifierTagOn]}>
+                      <Text style={[st.modifierTagText, st.modifierTagTextOn]}>{tag}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* Recommended Fighters */}
+            {level.recommended && level.recommended.length > 0 && hasLoadoutTab && (
+              <View style={{ gap: 4 }}>
+                <Text style={BATTLE_BRIEFING_STYLES.section}>STRONG MATCHUPS</Text>
+                <View style={st.recommendedRow}>
+                  {level.recommended
+                    .filter(name => save.unlockedFighters.includes(name))
+                    .map(name => {
+                      const isPicked = save.selectedFighter === name;
+                      return (
+                        <TouchableOpacity
+                          key={name}
+                          onPress={() => {
+                            sfx('click');
+                            stableSelectFighter(name);
+                            setActiveTab('loadout');
+                          }}
+                          activeOpacity={0.82}
+                          style={[st.recommendedChip, isPicked && st.recommendedChipActive]}
+                        >
+                          <FighterAvatar character={name} size={28} mood="idle" animate={false} lightweight />
+                          <Text style={st.recommendedChipText}>{name}</Text>
+                          {isPicked && <Text style={st.recommendedPickedTag}>ACTIVE</Text>}
+                        </TouchableOpacity>
+                      );
+                    })}
+                </View>
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* ═══════════════════════ TAB 3: WEAPON BELT ═══════════════════════ */}
         {effectiveTab === 'loadout' && gearOn && (
           <View style={{ gap: 6 }} testID="preview-loadout-pane">
+            {compactBeltCap !== undefined && compactBeltCap < slots && (
+              <View style={st.compactBeltNotice} testID="preview-compact-belt-notice">
+                <CraftIcon name="flame" size={16} />
+                <Text style={st.compactBeltNoticeText}>
+                  Compact Belt ON — only your first {compactBeltCap} weapon slot{compactBeltCap === 1 ? '' : 's'} will fire this fight! Drag your best weapons left.
+                </Text>
+              </View>
+            )}
+
+            {buildChallengeTip && buildChallengeTip.synergyHint && save.armory.length >= 6 && (() => {
+              const meta = SYNERGY_ATTR_META[buildChallengeTip.synergyHint!];
+              if (!meta) return null;
+              const isFiltering = selectedSynergies.includes(buildChallengeTip.synergyHint!);
+              return (
+                <TouchableOpacity
+                  testID="preview-belt-challenge-tip"
+                  onPress={() => {
+                    sfx('click');
+                    setSelectedSynergies(isFiltering ? [] : [buildChallengeTip.synergyHint!]);
+                  }}
+                  activeOpacity={0.82}
+                  style={[st.beltChallengeTip, isFiltering && st.beltChallengeTipActive]}
+                >
+                  <CraftIcon name="star" size={15} />
+                  <Text style={st.beltChallengeTipText} numberOfLines={2}>
+                    <Text style={st.beltChallengeTipTitle}>{buildChallengeTip.title} (+{buildChallengeTip.stars}★): </Text>
+                    {buildChallengeTip.description}
+                  </Text>
+                  <View style={[st.beltChallengeTipPill, { backgroundColor: isFiltering ? PAPER.teal : meta.color }]}>
+                    <Text style={st.beltChallengeTipPillText}>
+                      {isFiltering ? 'Showing ✓' : `Filter ${meta.label}`}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })()}
+
             {save.unlockedFighters.length > 1 && (
               <LoadoutFighterStrip
                 unlockedFighters={unlockedFightersList}
@@ -2219,6 +2789,7 @@ const SheetContent: React.FC<
                 <LoadoutBeltSection
                   charms={charms}
                   slots={slots}
+                  activeSlotCap={compactBeltCap}
                   beltSlots={beltSlots}
                   builds={builds}
                   evolutionsOn={evolutionsOn}
@@ -2336,15 +2907,17 @@ const SheetContent: React.FC<
         )}
       </ScrollView>
 
-      <BattleBriefingFooter compactLandscape={isShortLandscape}>
+      <BattleBriefingFooter statusBanner={footerStatusBanner} compactLandscape={isShortLandscape}>
         {effectiveLock ? (
           <View style={[st.locked, { flex: 1 }]}>
             <CraftIcon name="lock" size={18} />
             <Text style={st.lockedText}>
               {effectiveLock.kind === 'previous'
-                ? 'Earn a Star on the previous battle to unlock.'
+                ? 'Clear the previous battle to unlock.'
                 : effectiveLock.kind === 'branch'
-                  ? `${isFighterTrial(level) ? 'Bonus battle' : 'Secret path'}. Earn ${'★'.repeat(effectiveLock.need)} on ${formatBattleShort(effectiveLock.parentId)} to open it.`
+                  ? effectiveLock.need > 0
+                    ? `${isFighterTrial(level) ? 'Bonus battle' : 'Secret path'}. Clear ${formatBattleShort(effectiveLock.parentId)} & earn ${effectiveLock.need} ★ there to open it.`
+                    : `${isFighterTrial(level) ? 'Bonus battle' : 'Secret path'}. Clear ${formatBattleShort(effectiveLock.parentId)} to open it.`
                   : `Need ${effectiveLock.need} ★ total to enter ${biome.name} (you have ${effectiveLock.have}).`}
             </Text>
           </View>
@@ -2395,7 +2968,7 @@ const SheetContent: React.FC<
               />
             )}
             <SpotlightTarget id="preview:play-btn" style={{ flex: 2.3 }}>
-              {!isLoadoutTab && !onTestLoadout && !isShortLandscape ? (
+              {!isCompactHeaderTab && !onTestLoadout && !isShortLandscape ? (
                 <View style={[st.fightCtaWrap, st.fightCtaBriefingWrap]}>
                   <BriefingFightPlaque
                     testID="preview-play"
@@ -2405,7 +2978,7 @@ const SheetContent: React.FC<
                         ? 'PARTY FIGHT!'
                         : practice
                           ? 'Practice'
-                          : best > 0
+                          : cleared
                             ? 'Play again'
                             : 'FIGHT!'
                     }
@@ -2427,7 +3000,7 @@ const SheetContent: React.FC<
                           ? 'PARTY FIGHT!'
                           : practice
                             ? 'Practice'
-                            : best > 0
+                            : cleared
                               ? 'Play again'
                               : 'FIGHT!'
                       }
@@ -3497,6 +4070,630 @@ const st = StyleSheet.create({
     lineHeight: 14.5,
     fontWeight: '700',
     color: PAPER.inkMuted,
+  },
+  // ── Header HP modifier badge ──
+  headerModPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: '#FFF0D6',
+    borderRadius: 999,
+    borderWidth: 1.25,
+    borderColor: '#C2410C',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  headerModPillText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#9A3412',
+    fontVariant: ['tabular-nums'],
+  },
+  // ── Main Objective & Optional Challenges ──
+  objectiveHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  objectiveStatusPill: {
+    backgroundColor: '#FDE8B0',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 8,
+    paddingVertical: 1.5,
+  },
+  objectiveStatusPillDone: {
+    backgroundColor: '#D6EFE7',
+    borderColor: PAPER.teal,
+  },
+  objectiveStatusText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: '#7C4B08',
+  },
+  objectiveStatusTextDone: {
+    color: PAPER.tealDark,
+  },
+  slotMilestonePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#E5F4E8',
+    borderRadius: 999,
+    borderWidth: 1.25,
+    borderColor: '#2E854E',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  slotMilestonePillText: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#1E5A35',
+  },
+  bonusUnlockStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    backgroundColor: '#F7EFE0',
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderStyle: 'dashed',
+    borderColor: '#C9B18A',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  bonusUnlockStripDone: {
+    backgroundColor: '#EFE6D5',
+    borderColor: '#C5B59B',
+    borderStyle: 'solid',
+  },
+  bonusUnlockLabel: {
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: PAPER.ink,
+  },
+  bonusUnlockChips: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  toggleIntroContent: {
+    paddingVertical: 3,
+    paddingHorizontal: 10,
+    gap: 8,
+  },
+  toggleIntroText: {
+    flex: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: PAPER.ink,
+    lineHeight: 15.5,
+  },
+  toggleSubheader: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    color: PAPER.crimsonDark,
+    marginTop: 2,
+  },
+  challengeCard: {
+    backgroundColor: PAPER.cream,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#D4C2A5',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
+    ...PAPER_SHADOW.sm,
+  },
+  challengeCardDone: {
+    backgroundColor: PAPER.creamDeep,
+    borderColor: '#D8CAB4',
+    borderBottomWidth: 1.5,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  toggleCard: {
+    borderStyle: 'dashed',
+    borderColor: '#C98A7A',
+    backgroundColor: '#FDF6EC',
+  },
+  toggleCardOn: {
+    borderStyle: 'solid',
+    borderColor: '#C2410C',
+    borderBottomColor: '#9A3412',
+    borderWidth: 1.75,
+    borderBottomWidth: 3,
+    backgroundColor: '#FFF1DE',
+  },
+  challengeTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  starValuePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FCE8A6',
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    minWidth: 46,
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  starValuePillHot: {
+    backgroundColor: '#FDE047',
+    borderColor: '#B45309',
+  },
+  starValuePillDone: {
+    backgroundColor: '#E7DEC9',
+    borderColor: '#C5B59B',
+  },
+  starValueText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: PAPER.ink,
+    fontVariant: ['tabular-nums'],
+  },
+  starValueTextHot: {
+    color: '#7C2D12',
+  },
+  challengeBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1.5,
+  },
+  challengeTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  challengeTitle: {
+    flexShrink: 1,
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13,
+    fontWeight: '900',
+    color: PAPER.ink,
+  },
+  challengeTitleDone: {
+    opacity: 0.62,
+  },
+  challengeDesc: {
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    lineHeight: 15.5,
+    fontWeight: '600',
+    color: PAPER.inkMuted,
+  },
+  challengeDescDone: {
+    opacity: 0.68,
+  },
+  autoPill: {
+    backgroundColor: '#E7F3EE',
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#8FBFAF',
+    paddingHorizontal: 5,
+    paddingVertical: 0.5,
+  },
+  autoPillText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    color: PAPER.tealDark,
+  },
+  wonChip: {
+    backgroundColor: '#D6EFE7',
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: PAPER.teal,
+    paddingHorizontal: 5,
+    paddingVertical: 0.5,
+  },
+  wonChipText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9,
+    fontWeight: '900',
+    color: PAPER.tealDark,
+  },
+  toggleSwitchPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    minWidth: 52,
+    minHeight: 34,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: '#C5B096',
+    backgroundColor: PAPER.cream,
+    flexShrink: 0,
+  },
+  toggleSwitchPillOn: {
+    backgroundColor: '#DC2626',
+    borderColor: '#991B1B',
+  },
+  toggleSwitchText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.6,
+    color: PAPER.inkMuted,
+  },
+  toggleSwitchTextOn: {
+    color: '#FFFFFF',
+  },
+  challengeMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  modifierTag: {
+    backgroundColor: '#F3E6D8',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D4B6A2',
+    paddingHorizontal: 6.5,
+    paddingVertical: 2,
+  },
+  modifierTagOn: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#DC2626',
+  },
+  modifierTagText: {
+    fontFamily: BODY_FONT,
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#6B3D2A',
+  },
+  modifierTagTextOn: {
+    color: '#991B1B',
+  },
+  synergyTipChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+  },
+  synergyTipText: {
+    fontFamily: BODY_FONT,
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  // ── Enemy Tab Dossier ──
+  enemyHeroCard: {
+    padding: 11,
+    gap: 8,
+  },
+  enemyHeroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  enemyHeroAvatarWrap: {
+    width: 86,
+    height: 86,
+    borderRadius: 14,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.5,
+    borderColor: '#D6C4A8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'visible',
+    flexShrink: 0,
+  },
+  enemyBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  waveCountPill: {
+    backgroundColor: '#EDE1CE',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#C9B493',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  waveCountPillText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: PAPER.ink,
+    letterSpacing: 0.4,
+  },
+  enemyHeroName: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 17,
+    fontWeight: '900',
+    color: PAPER.ink,
+  },
+  enemyHpRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 5,
+  },
+  enemyHpValue: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: PAPER.crimsonDark,
+    fontVariant: ['tabular-nums'],
+  },
+  enemyHpDelta: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '700',
+    color: PAPER.inkMuted,
+    fontVariant: ['tabular-nums'],
+  },
+  enemyHeroTaunt: {
+    fontFamily: BODY_FONT,
+    fontStyle: 'italic',
+    fontSize: 11.5,
+    lineHeight: 15.5,
+    color: PAPER.inkMuted,
+  },
+  waveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: PAPER.cream,
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderColor: '#D6C4A8',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  waveIndexBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: PAPER.creamDeep,
+    borderWidth: 1.25,
+    borderColor: '#C5B090',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  waveIndexText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    color: PAPER.ink,
+  },
+  waveName: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 12.5,
+    fontWeight: '900',
+    color: PAPER.ink,
+  },
+  waveAbility: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    lineHeight: 14.5,
+    color: PAPER.inkMuted,
+  },
+  waveAbilityMuted: {
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontStyle: 'italic',
+    color: PAPER.inkMuted,
+    opacity: 0.72,
+  },
+  waveHp: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: PAPER.crimsonDark,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0,
+  },
+  enemyCalmNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderColor: '#D8CAB4',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  enemyCalmNoteText: {
+    flex: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 12,
+    fontWeight: '700',
+    color: PAPER.inkMuted,
+  },
+  enemyActiveModsCard: {
+    backgroundColor: '#FFF1DE',
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#C2410C',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
+  },
+  enemyActiveModsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  enemyActiveModsTitle: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.7,
+    color: '#9A3412',
+  },
+  enemyActiveModsEdit: {
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: PAPER.teal,
+  },
+  recommendedRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  recommendedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: PAPER.cream,
+    borderRadius: 999,
+    borderWidth: 1.25,
+    borderColor: '#CEBC9E',
+    paddingLeft: 5,
+    paddingRight: 10,
+    paddingVertical: 3.5,
+  },
+  recommendedChipActive: {
+    backgroundColor: '#FFF3C7',
+    borderColor: PAPER.goldEdge,
+  },
+  recommendedChipText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: PAPER.ink,
+  },
+  recommendedPickedTag: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 9,
+    fontWeight: '900',
+    color: PAPER.tealDark,
+  },
+  // ── Weapon Belt Compact Belt & Challenge Tip ──
+  compactBeltNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#FFF1DE',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#C2410C',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  compactBeltNoticeText: {
+    flex: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#9A3412',
+    lineHeight: 15.5,
+  },
+  slotBenched: {
+    opacity: 0.48,
+    borderColor: '#C2410C',
+    borderStyle: 'dashed',
+  },
+  slotBenchedBadge: {
+    position: 'absolute',
+    bottom: -4,
+    paddingHorizontal: 4,
+    paddingVertical: 0.5,
+    borderRadius: 4,
+    backgroundColor: '#9A3412',
+    zIndex: 4,
+  },
+  slotBenchedBadgeText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 8.5,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+  },
+  beltChallengeTip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#FCF3D6',
+    borderRadius: 10,
+    borderWidth: 1.25,
+    borderColor: PAPER.goldEdge,
+    paddingHorizontal: 9,
+    paddingVertical: 6.5,
+  },
+  beltChallengeTipActive: {
+    backgroundColor: '#E7F5EF',
+    borderColor: PAPER.teal,
+  },
+  beltChallengeTipTitle: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    color: PAPER.ink,
+  },
+  beltChallengeTipText: {
+    flex: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: PAPER.ink,
+  },
+  beltChallengeTipPill: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    flexShrink: 0,
+  },
+  beltChallengeTipPillText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  // ── Footer Active Challenge Banner ──
+  footerModBanner: {
+    position: 'relative',
+    zIndex: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#FFF1DE',
+    borderRadius: 8,
+    borderWidth: 1.25,
+    borderColor: '#C2410C',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  footerModBannerText: {
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#9A3412',
   },
 });
 

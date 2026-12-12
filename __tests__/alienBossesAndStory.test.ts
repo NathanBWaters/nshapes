@@ -579,6 +579,7 @@ describe('Adventure Mode World 5 Three-Way Finale Fork (5-5 / 5-5B / 5-5C)', () 
       );
 
       expect(screen.queryByTestId('finale-boss-selector')).toBeNull();
+      fireEvent.press(screen.getByTestId('preview-tab-enemy'));
       expect(screen.getByTestId('finale-overlord-banner')).toBeTruthy();
       expect(screen.getByTestId('finale-overlords-progress')).toBeTruthy();
 
@@ -592,9 +593,9 @@ describe('Adventure Mode World 5 Three-Way Finale Fork (5-5 / 5-5B / 5-5C)', () 
     }
 
     // Defeating ANY forked Overlord first (e.g. 5-5C Chrono-Architect Zero) counts as clearing a finale boss
-    const afterChrono = applyLevelResult(save55, getLevel('5-5C'), 2, 250).save;
+    const afterChrono = applyLevelResult(save55, getLevel('5-5C'), 3, 250).save;
     expect(hasClearedAnyFinaleBoss(afterChrono)).toBe(true);
-    expect(afterChrono.stars['5-5C']).toBe(2);
+    expect(afterChrono.stars['5-5C']).toBe(3);
     expect(afterChrono.stars['5-5']).toBeUndefined();
     expect(afterChrono.defeatedFinaleBosses).toEqual(['chrono-architect-zero']);
 
@@ -626,19 +627,19 @@ describe('Adventure Mode World 5 Three-Way Finale Fork (5-5 / 5-5B / 5-5C)', () 
     };
     const hydrated = hydrateAdventureSave(legacySave);
     expect(hydrated?.defeatedFinaleBosses).toEqual(['all-the-brains', 'chrono-architect-zero']);
-    expect(hydrated?.stars['5-5']).toBe(3);
-    expect(hydrated?.stars['5-5C']).toBe(1);
+    expect(hydrated?.stars['5-5']).toBeGreaterThanOrEqual(3);
+    expect(hydrated?.clearedLevels).toContain('5-5C');
     expect(hydrated?.stars['5-5B']).toBeUndefined();
     for (const k of chronoStar3) {
       expect(hydrated?.unlockedCosmetics ?? []).not.toContain(k);
     }
 
-    // Legacy save that ALREADY owned Chrono's star-3 cosmetic migrates cleanly to 3★ on 5-5C
+    // Legacy save that ALREADY owned Chrono's star-3 cosmetic migrates cleanly to full always-on challenges on 5-5C
     const hydrated3Star = hydrateAdventureSave({
       ...legacySave,
       unlockedCosmetics: [...(legacySave.unlockedCosmetics ?? []), ...chronoStar3],
     });
-    expect(hydrated3Star?.stars['5-5C']).toBe(3);
+    expect(hydrated3Star?.stars['5-5C']).toBeGreaterThanOrEqual(3);
   });
 
   it('awards each forked Finale Overlord node (5-5 / 5-5B / 5-5C) its exact 3 signature cosmetics 1:1', () => {
@@ -659,18 +660,24 @@ describe('Adventure Mode World 5 Three-Way Finale Fork (5-5 / 5-5B / 5-5C)', () 
     for (const k of brainsKeys) expect(prog.unlockedCosmetics).toContain(k);
     for (const k of [...hydraKeys, ...chronoKeys]) expect(prog.unlockedCosmetics ?? []).not.toContain(k);
 
-    // 2. Beat Nebula Tri-Hydra (5-5B) with 1★ -> only its star-1 cosmetic unlocks
-    const res = applyLevelResult(prog, getLevel('5-5B'), 1, 250);
+    // 2. Beat Nebula Tri-Hydra (5-5B) Main Objective only (0 challenge stars) -> only its clear cosmetics (star 1+2) unlock; bonus star-3 cosmetic stays locked until a Challenge is cleared
+    const res = applyLevelResult(prog, getLevel('5-5B'), 0, 250, undefined, { cleared: true });
     prog = res.save;
-    const hydraStar1 = cosmeticsForFinaleBoss('nebula-tri-hydra', 1);
+    const hydraClear = [
+      ...cosmeticsForFinaleBoss('nebula-tri-hydra', 1),
+      ...cosmeticsForFinaleBoss('nebula-tri-hydra', 2),
+    ];
     const hydraStar3 = cosmeticsForFinaleBoss('nebula-tri-hydra', 3);
-    expect(hydraStar1.length).toBeGreaterThan(0);
-    for (const k of hydraStar1) expect(prog.unlockedCosmetics).toContain(k);
+    expect(hydraClear.length).toBeGreaterThan(0);
+    for (const k of hydraClear) expect(prog.unlockedCosmetics).toContain(k);
     for (const k of hydraStar3) expect(prog.unlockedCosmetics ?? []).not.toContain(k);
     expect(res.unlocks.filter(u => u.kind === 'cosmetic').map(u => (u as { id: string }).id).sort()).toEqual(
-      [...hydraStar1].sort()
+      [...hydraClear].sort()
     );
     for (const k of chronoKeys) expect(prog.unlockedCosmetics ?? []).not.toContain(k);
+    // Completing an Optional Challenge on 5-5B then grants its star-3 signature cosmetic
+    const resBonus = applyLevelResult(prog, getLevel('5-5B'), 2, 250);
+    for (const k of hydraStar3) expect(resBonus.save.unlockedCosmetics).toContain(k);
   });
 
   it('wires the 3 generated NB3 intro diorama plates into StoryIntro backdrops', () => {

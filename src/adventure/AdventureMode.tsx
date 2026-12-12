@@ -50,6 +50,7 @@ import {
   equippedCharms,
   equipWeaponEvolution,
   getFrontierLevel,
+  isLevelCleared,
   isLevelUnlocked,
   isMapAndCampUnlocked,
   LESSON_KEYS,
@@ -63,10 +64,12 @@ import {
   setTailwindActive,
   swapCharm,
   toggleCharm,
+  toggleLevelChallenge,
   weaponLevel,
   type ResultApplication,
   type Unlock,
 } from './progress';
+import { TOGGLE_CHALLENGES_DEBUT_LEVEL } from './data/levelChallenges';
 import { resolveRunReliefOptions } from './data/relief';
 import { isFirstVisit, lessonsDueBefore, taughtOnPreview, type LessonPlan } from './lessons';
 import { loadAdventureSave, loadBattleHistory, recordBattle, saveBattleFeedback, writeAdventureSave } from './save';
@@ -724,7 +727,7 @@ const AdventureMode: React.FC<Props> = ({
     const baseUnlocks = [...result.unlocks];
     // Safety net: if this cleared node still has an unclaimed reached Golden Rescue Key,
     // always include it in the post-battle rewards flow so the player can never miss it.
-    if (stars >= 1) {
+    if (result.cleared || stars >= 1) {
       const key = mapKeyAfter(level.id);
       if (
         key &&
@@ -907,7 +910,7 @@ const AdventureMode: React.FC<Props> = ({
     });
     remember(record);
     stageAdventureFight(canonicalLevel, run, record, tape, { fightId, afterSave: result.save });
-    const triggerEnding = isFinaleLevel(canonicalLevel) && stars >= 1 && !before.endingSeen;
+    const triggerEnding = isFinaleLevel(canonicalLevel) && (result.cleared || stars >= 1) && !before.endingSeen;
     showResults(canonicalLevel, run, stars, result, bestDpm, fightId, at, {
       triggerEnding,
       recording: tape.recording,
@@ -1104,7 +1107,7 @@ const AdventureMode: React.FC<Props> = ({
       cancelPendingUnlockReveal();
       const lvl = getLevel(screen.levelId);
       const nxt = nextLevelAfter(lvl);
-      const canNext = screen.stars > 0 && Boolean(nxt && isLevelUnlocked(save, nxt));
+      const canNext = (screen.result.cleared || screen.stars > 0) && Boolean(nxt && isLevelUnlocked(save, nxt));
       if (canNext && nxt) {
         commitAdventureFight('results_next');
         if (coop.isCoop && coop.isHost) {
@@ -1126,7 +1129,9 @@ const AdventureMode: React.FC<Props> = ({
           setSave(s => markMechanicSeen(s, LESSON_KEYS.mechanic(nxt.introduces)));
           startRun(nxt);
         } else {
-          const nextIsNew = !save.seenMechanics.includes(nxt.introduces);
+          const nextIsNew =
+            !save.seenMechanics.includes(nxt.introduces) ||
+            (nxt.id === TOGGLE_CHALLENGES_DEBUT_LEVEL && !isLevelCleared(save, nxt.id));
           if (!nextIsNew && !nxt.isBoss) {
             startRun(nxt);
           } else {
@@ -1239,7 +1244,7 @@ const AdventureMode: React.FC<Props> = ({
     const rawLevel = getLevel(screen.levelId);
     // Keep Practice Arena (`1-4D`) on 2-feature (Shape & Color) cards until the player reaches Battle 5 (`attr_number`)
     const baseLevel: LevelDef =
-      rawLevel.rules.sandbox && !save.seenMechanics.includes('attr_number') && (save.stars['1-5'] ?? 0) === 0
+      rawLevel.rules.sandbox && !save.seenMechanics.includes('attr_number') && !isLevelCleared(save, '1-5')
         ? { ...rawLevel, rules: { ...rawLevel.rules, attributes: ['shape', 'color'], boardSize: 9 } }
         : rawLevel;
     const isCoopFight = Boolean(coop.isCoop && !baseLevel.rules.sandbox && !coop.spectatingFight);
@@ -1425,8 +1430,10 @@ const AdventureMode: React.FC<Props> = ({
               setSave(s => markMechanicSeen(s, LESSON_KEYS.mechanic(next.introduces)));
               startRun(next);
             } else {
-              // Keep LevelPreview for NEW mechanics or bosses; fast-launch already-seen repeat levels!
-              const nextIsNew = !save.seenMechanics.includes(next.introduces);
+              // Keep LevelPreview for NEW mechanics, bosses, or the 1-8 toggle-challenge debut; fast-launch repeat levels!
+              const nextIsNew =
+                !save.seenMechanics.includes(next.introduces) ||
+                (next.id === TOGGLE_CHALLENGES_DEBUT_LEVEL && !isLevelCleared(save, next.id));
               if (!nextIsNew && !next.isBoss) {
                 startRun(next);
               } else {
@@ -1488,7 +1495,7 @@ const AdventureMode: React.FC<Props> = ({
           onChange={setSave}
           onRateBattle={handleCampRateBattle}
           onTestLoadout={
-            (save.stars['1-4'] ?? 0) >= 1
+            isLevelCleared(save, '1-4')
               ? activeTab => {
                   setScreen({
                     kind: 'run',
@@ -1570,11 +1577,12 @@ const AdventureMode: React.FC<Props> = ({
             setPreviewExit('cut');
             setScreen({ kind: 'camp', tab: 'bounties', returnLevelId, highlightBountyId: bountyId });
           }}
+          onToggleChallenge={(levelId, challengeId) => { sfx('click'); setSave(s => toggleLevelChallenge(s, levelId, challengeId)); }}
           onToggleTailwind={active => { sfx('click'); setSave(s => setTailwindActive(s, active)); }}
           onSelectWager={tier => { sfx('click'); setSave(s => setCauldronWager(s, tier)); }}
           onApplyLoadout={nextSave => setSave(nextSave)}
           onTestLoadout={
-            previewLevel && !previewLevel.rules.sandbox && (save.stars['1-4'] ?? 0) >= 1
+            previewLevel && !previewLevel.rules.sandbox && isLevelCleared(save, '1-4')
               ? () => {
                   sfx('confirm');
                   const lvlId = previewLevel.id;

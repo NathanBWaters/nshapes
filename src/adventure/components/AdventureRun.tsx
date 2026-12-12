@@ -84,7 +84,8 @@ import { matchesTutorialPattern, tutorialMissingPattern } from '../engine/openin
 import { PARRY_RULES } from '../data/parry';
 import { randomSeed } from '../engine/rng';
 import { FightRecorder, type FightTape } from '../engine/replay';
-import { challengeProgress, evaluateChallenge } from '../engine/challenges';
+import { challengeProgress, evaluateChallenge, evaluateLevelChallenges } from '../engine/challenges';
+import { isLevelCleared } from '../progress';
 import { GearChips, gearModifiers, hasTrickGearChips } from './GearChips';
 import { growthStacks } from '../data/weaponGrowth';
 import { MECHANICS } from '../data/mechanics';
@@ -1745,18 +1746,83 @@ const AdventureRun: React.FC<Props> = ({
   }));
   // Damage still in the air has not come off the bar yet (nor has that of events the stage is about to be handed)
   const incoming = effects ? run.events.reduce((sum, e) => (e.id > lastEventId.current && EVENT_FX[e.type]?.damage ? sum + (e.amount ?? 0) : sum), 0) : 0;
+  const levelChallengeEvals = evaluateLevelChallenges(run);
+  const activeChallengeEvals = levelChallengeEvals.filter(ev => ev.active);
   const starRule = run.level.starRule;
-  const dualGoals = starRule?.kind === 'goals'
+  const dualActiveChallenges =
+    activeChallengeEvals.length === 2 && !run.parry && !run.surge
+      ? activeChallengeEvals
+      : null;
+  const dualGoals = dualActiveChallenges
     ? {
-        star2: evaluateChallenge(run, starRule.star2),
-        star3: evaluateChallenge(run, starRule.star3),
+        star2: {
+          text: dualActiveChallenges[0].progressText,
+          met: dualActiveChallenges[0].met,
+          failed: dualActiveChallenges[0].failed,
+        },
+        star3: {
+          text: dualActiveChallenges[1].progressText,
+          met: dualActiveChallenges[1].met,
+          failed: dualActiveChallenges[1].failed,
+        },
+        star2Label: `+${dualActiveChallenges[0].challenge.stars}`,
+        star3Label: `+${dualActiveChallenges[1].challenge.stars}`,
       }
-    : null;
-  const challenge = dualGoals ? dualGoals.star3 : challengeProgress(run);
-  const allGoalsMet = dualGoals ? dualGoals.star2.met && dualGoals.star3.met : challenge.met;
-  const allGoalsSettled = dualGoals
-    ? (dualGoals.star2.met || dualGoals.star2.failed) && (dualGoals.star3.met || dualGoals.star3.failed)
-    : challenge.met || challenge.failed;
+    : activeChallengeEvals.length === 0 && starRule?.kind === 'goals'
+      ? {
+          star2: evaluateChallenge(run, starRule.star2),
+          star3: evaluateChallenge(run, starRule.star3),
+          star2Label: undefined,
+          star3Label: undefined,
+        }
+      : null;
+  const primaryActiveEval =
+    activeChallengeEvals.find(ev => !ev.met && !ev.failed && ev.challenge.mode === 'always_on') ??
+    activeChallengeEvals.find(ev => !ev.met && !ev.failed) ??
+    activeChallengeEvals.find(ev => ev.met) ??
+    activeChallengeEvals[0] ??
+    null;
+  const liveMetChallengeCount = activeChallengeEvals.filter(ev => ev.met).length;
+  const liveEarnedStarsNow = activeChallengeEvals.reduce(
+    (sum, ev) => sum + (ev.met ? ev.challenge.stars : 0),
+    0
+  );
+  const challenge = dualActiveChallenges
+    ? dualGoals!.star3
+    : primaryActiveEval
+      ? activeChallengeEvals.length > 1 && liveMetChallengeCount === activeChallengeEvals.length
+        ? {
+            text: `All ${activeChallengeEvals.length} Challenges met (+${liveEarnedStarsNow}★)`,
+            met: true,
+            failed: false,
+          }
+        : {
+            text: primaryActiveEval.progressText,
+            met: primaryActiveEval.met,
+            failed: primaryActiveEval.failed,
+          }
+      : dualGoals
+        ? dualGoals.star3
+        : challengeProgress(run);
+  const challengeStarLabel = dualActiveChallenges
+    ? dualGoals!.star3Label
+    : primaryActiveEval
+      ? activeChallengeEvals.length > 1 && liveMetChallengeCount === activeChallengeEvals.length
+        ? `+${liveEarnedStarsNow}`
+        : `+${primaryActiveEval.challenge.stars}`
+      : undefined;
+  const allGoalsMet =
+    activeChallengeEvals.length > 0
+      ? liveMetChallengeCount === activeChallengeEvals.length
+      : dualGoals
+        ? dualGoals.star2.met && dualGoals.star3.met
+        : challenge.met;
+  const allGoalsSettled =
+    activeChallengeEvals.length > 0
+      ? activeChallengeEvals.every(ev => ev.met || ev.failed)
+      : dualGoals
+        ? (dualGoals.star2.met || dualGoals.star2.failed) && (dualGoals.star3.met || dualGoals.star3.failed)
+        : challenge.met || challenge.failed;
   const gearMods = useMemo(
     () => gearModifiers(run),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1934,7 +2000,7 @@ const AdventureRun: React.FC<Props> = ({
   const movesChip = run.movesLeft !== null && (
     <MovesLeftBadge movesLeft={run.movesLeft} effects={effects} />
   );
-  const isFirstTimeTutorialNoGear = Boolean(level.rules.noGear) && (startSave.stars[level.id] ?? 0) === 0;
+  const isFirstTimeTutorialNoGear = Boolean(level.rules.noGear) && !isLevelCleared(startSave, level.id);
   const showDamageHud = chrome?.alwaysShowHudStats
     ? true
     : (!isFirstTimeTutorialNoGear && shouldShowDamageNumbers(level, startSave)) ||
@@ -3013,6 +3079,7 @@ const AdventureRun: React.FC<Props> = ({
                           text={formatChallengeText(challenge.text, colorblind)}
                           met={challenge.met}
                           failed={challenge.failed}
+                          starLabel={challengeStarLabel}
                           guardPress={thumbZoneGuarded}
                           noBottomBleed={false}
                           onPress={() => openHudInspect({ kind: 'challenge' })}
@@ -3026,13 +3093,13 @@ const AdventureRun: React.FC<Props> = ({
                           hitSlop={hitSlopFor(44, 22)}
                           style={[st.collapsedChallengePill, allGoalsMet && st.challengeMet, !allGoalsMet && challenge.failed && { opacity: 0.6 }]}
                           accessibilityRole="button"
-                          accessibilityLabel={
-                            dualGoals
-                              ? `Two star goal: ${formatChallengeText(dualGoals.star2.text, colorblind)}${dualGoals.star2.met ? ', met' : ''}. Three star goal: ${formatChallengeText(dualGoals.star3.text, colorblind)}${dualGoals.star3.met ? ', met' : ''}`
-                              : `Three star goal: ${formatChallengeText(challenge.text, colorblind)}${challenge.met ? ', met' : ', missed'}`
-                          }
+                          accessibilityLabel={`Challenge goal: ${formatChallengeText(challenge.text, colorblind)}${allGoalsMet ? ', met' : ''}`}
                         >
-                          <Text style={st.challengeStar}>★★★</Text>
+                          <Text style={st.challengeStar}>
+                            {activeChallengeEvals.length > 0
+                              ? `★ ${liveMetChallengeCount}/${activeChallengeEvals.length}`
+                              : '★'}
+                          </Text>
                           {allGoalsMet && <CraftIcon name="check-badge" size={13} />}
                         </TouchableOpacity>
                       </SpotlightTarget>
@@ -3861,6 +3928,7 @@ const AdventureRun: React.FC<Props> = ({
                     text={formatChallengeText(challenge.text, colorblind)}
                     met={challenge.met}
                     failed={challenge.failed}
+                    starLabel={challengeStarLabel}
                     guardPress={thumbZoneGuarded}
                     noBottomBleed
                     tall
@@ -3876,6 +3944,7 @@ const AdventureRun: React.FC<Props> = ({
                       text={formatChallengeText(challenge.text, colorblind)}
                       met={challenge.met}
                       failed={challenge.failed}
+                      starLabel={challengeStarLabel}
                       secondaryGoal={
                         dualGoals
                           ? {
@@ -3885,6 +3954,7 @@ const AdventureRun: React.FC<Props> = ({
                             }
                           : undefined
                       }
+                      secondaryStarLabel={dualGoals?.star2Label}
                       guardPress={thumbZoneGuarded}
                       noBottomBleed
                       onPress={() => openHudInspect({ kind: 'challenge' })}
@@ -4147,6 +4217,7 @@ const AdventureRun: React.FC<Props> = ({
               text={formatChallengeText(challenge.text, colorblind)}
               met={challenge.met}
               failed={challenge.failed}
+              starLabel={challengeStarLabel}
               secondaryGoal={
                 dualGoals
                   ? {
@@ -4156,6 +4227,7 @@ const AdventureRun: React.FC<Props> = ({
                     }
                   : undefined
               }
+              secondaryStarLabel={dualGoals?.star2Label}
               guardPress={thumbZoneGuarded}
               noBottomBleed={false}
               onPress={() => openHudInspect({ kind: 'challenge' })}
@@ -4460,6 +4532,11 @@ const AdventureRun: React.FC<Props> = ({
         ignition={run.lastSetIgnition}
         victory={fightVictory && !practice}
         stars={victoryStars}
+        allChallengesMastered={
+          victoryStars !== null &&
+          levelChallengeEvals.length > 0 &&
+          levelChallengeEvals.every(ev => ev.active && ev.met)
+        }
         endReason={run.endReason}
         damageReceived={run.roundStats.damageReceived}
         mistakes={run.mistakes}

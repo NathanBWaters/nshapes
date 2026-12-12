@@ -123,8 +123,8 @@ describe('resolveVictoryCallout', () => {
       finalBlowDmg: 42,
     });
     expect(survived.headline).toBe('NICE JOB!');
-    expect(survived.eyebrow).toBe('★☆☆ · BATTLE SURVIVED');
-    expect(survived.rankSeal).toEqual({ label: 'SURVIVED', accent: 'gold' });
+    expect(survived.eyebrow).toBe('+1 ★ · BATTLE CLEAR');
+    expect(survived.rankSeal).toEqual({ label: 'NICE JOB', accent: 'teal' });
 
     const accuracyClear = resolveVictoryCallout({
       stars: 1,
@@ -135,8 +135,8 @@ describe('resolveVictoryCallout', () => {
       heartsLeft: null,
     });
     expect(accuracyClear.headline).toBe('NICE JOB!');
-    expect(accuracyClear.eyebrow).toBe('★☆☆ · BATTLE CLEAR');
-    expect(accuracyClear.rankSeal).toEqual({ label: 'BATTLE CLEAR', accent: 'gold' });
+    expect(accuracyClear.eyebrow).toBe('+1 ★ · FOE DEFEATED');
+    expect(accuracyClear.rankSeal).toEqual({ label: 'NICE JOB', accent: 'teal' });
   });
 
   it('calls 2-star victories "GREAT WORK!" even with 0 mistakes and 0 health lost', () => {
@@ -150,7 +150,7 @@ describe('resolveVictoryCallout', () => {
       finalBlowDmg: 88,
     });
     expect(twoStar.headline).toBe('GREAT WORK!');
-    expect(twoStar.eyebrow).toBe('★★☆ · FINAL HIT · 88 DAMAGE');
+    expect(twoStar.eyebrow).toBe('+2 ★ · FINAL HIT · 88 DAMAGE');
     expect(twoStar.rankSeal).toEqual({ label: 'NO HEARTS LOST', accent: 'teal' });
 
     const twoStarBoss = resolveVictoryCallout({
@@ -163,7 +163,7 @@ describe('resolveVictoryCallout', () => {
       isBoss: true,
     });
     expect(twoStarBoss.headline).toBe('GREAT WORK!');
-    expect(twoStarBoss.eyebrow).toBe('★★☆ · BOSS DEFEATED');
+    expect(twoStarBoss.eyebrow).toBe('+2 ★ · BOSS DEFEATED');
     expect(twoStarBoss.rankSeal).toEqual({ label: 'BOSS DEFEATED', accent: 'gold' });
   });
 
@@ -177,7 +177,7 @@ describe('resolveVictoryCallout', () => {
       heartsLeft: 5,
     });
     expect(untouched.headline).toBe('FLAWLESS VICTORY!');
-    expect(untouched.eyebrow).toBe('★★★ · NO HEARTS LOST · ZERO MISTAKES');
+    expect(untouched.eyebrow).toBe('+3 ★ · NO HEARTS LOST · ZERO MISTAKES');
     expect(untouched.rankSeal).toEqual({ label: 'NO HEARTS LOST', accent: 'teal' });
 
     const battered = resolveVictoryCallout({
@@ -189,8 +189,8 @@ describe('resolveVictoryCallout', () => {
       heartsLeft: 3,
     });
     expect(battered.headline).toBe('HEROIC VICTORY!');
-    expect(battered.eyebrow).toBe('★★★ · ALL 3 STARS');
-    expect(battered.rankSeal).toEqual({ label: '3★ VICTORY', accent: 'gold' });
+    expect(battered.eyebrow).toBe('+3 ★ · FOE DEFEATED');
+    expect(battered.rankSeal).toEqual({ label: 'CHALLENGE WIN', accent: 'gold' });
 
     const clutch = resolveVictoryCallout({
       stars: 3,
@@ -201,8 +201,8 @@ describe('resolveVictoryCallout', () => {
       heartsLeft: 1,
     });
     expect(clutch.headline).toBe('CLUTCH VICTORY!');
-    expect(clutch.eyebrow).toBe('★★★ · LAST HEART STANDING');
-    expect(clutch.rankSeal).toEqual({ label: 'CLUTCH 3★', accent: 'coral' });
+    expect(clutch.eyebrow).toBe('+3 ★ · LAST HEART STANDING');
+    expect(clutch.rankSeal).toEqual({ label: 'CLUTCH WIN', accent: 'coral' });
   });
 
   it('supports Starfall Summit starless knockouts cleanly', () => {
@@ -313,15 +313,15 @@ describe('KillCamOverlay & LevelResults stay aligned across star tiers', () => {
 
   for (const tc of cases) {
     it(`matches KillCamOverlay and LevelResults on ${tc.name}`, () => {
-      const level = getLevel('1-4');
-      const run = buildRun('1-4', {
+      const level = getLevel('2-1');
+      const run = buildRun('2-1', {
         endReason: tc.endReason,
         foeHp: tc.endReason === 'defeated' ? 0 : 40,
         hearts: tc.heartsLeft,
         maxHearts: 5,
         mistakes: 0,
         challengeMet: tc.stars === 3,
-        roundStats: { ...buildRun('1-4').roundStats, damageReceived: tc.damageReceived },
+        roundStats: { ...buildRun('2-1').roundStats, damageReceived: tc.damageReceived },
       });
 
       const killCam = render(
