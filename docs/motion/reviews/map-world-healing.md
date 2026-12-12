@@ -85,3 +85,14 @@ CHECK     first change <= f1 · camera tracks 1-1 → 1-4 smoothly · seamless g
   - Visual check (`r3/contact.png`): 100% seamless velvety alien gloom wash flowing cleanly into the scalloped golden-coral paper-magic crest; every crater folds into vibrant papercraft blooms; bottom-left Skip pill completely unobstructed.
   - Battery budget verified (`__tests__/performanceLifecycle.test.tsx`: `<= 6` active frame loops on 60-node map, `0` when inactive).
 - **Final Scores:** `9/10/9/10/9/10/9`
+
+### Round 4 (`r4–r5` + `map-single-mission-heal/r2` & `map-alien-cutesify-heal/r2` — single-win & visual magic overhaul)
+- **Playtest Findings Fixed:**
+  1. **Started backward on `X - 1`:** `startId` previously initialized to `lastSeenMapLevelId` (`X - 1`) instead of `queue[0]` (`X`), causing the hero to step back 1 stage before hopping twice forward. Fixed so single-mission and multi-stage ceremonies ALWAYS start cleanly on `queue[0]` (`X`), heal `X` in place (hero `mood="victory"`, defeated foe `mood="defeat"`), and hop ONCE forward `X → X + 1`.
+  2. **Effect cleanup killing mid-flight timers & Golden Key swallowing healing:** Moved layout/callback lookups into refs so `useEffect` only triggers on `[active, pendingHealSignature, reducedMotion, hasWalkingKey]`, moved `setFighterTravel` out of `setSelectionEpoch` updater, paused `adv_map_intro` spotlight during healing, and deferred healing cleanly while `walkingKeyId` is active so Golden Key wins (`1-4`, `1-6`, etc.) play their full healing wave right after the Rescue Modal closes.
+  3. **Dramatic Paper Mario & Disney world evolution:** Upgraded `AlienGloomCurtain` to a deep stormy alien smog veil (`rgba(22, 16, 38, 0.56)`) with floating cut-paper storm smoke wisps & purple alien static sparks (zero `backdropFilter` readback — 100% Mobile Safari safe!) flush with a glowing golden-coral sunrise crest, doubled per-stage diorama density to 4 staggered Paper Mario crafts (larger hero stickers + die-cut paper daisies/butterflies on Earth and pastel washi-tape bunting garlands + coral ribbon bows in Alien Worlds), dual shockwave rings + 8 confetti petals, and a 10-bead GPU-composited golden craft-paper road painting itself along the Bézier curve from `X → X + 1` led by a magic comet orb (`zIndex: 4`).
+- **Frame Verdict (`map-single-mission-heal/r2`, `map-alien-cutesify-heal/r2`, `map-world-healing/r5`, `--reduced`):**
+  - `f4→f9`: Opens dead-center on Mission `X` (`1-5` on Earth / `3-3` aboard `S.S. Galaxy Noggin`), zero backward step, stark bleak-grayscale-above vs vibrant-color-below contrast.
+  - `f14→f54`: Golden-coral wave sweeps smoothly upward into vivid color, 4 Paper Mario crafts squash craters/wreckage and spring-pop up, golden/pastel road beads paint `X → X + 1`.
+  - `f59→f84`: One clean parabolic hop `X → X + 1` as camera glides up to frame `X + 1` ready to battle; `--reduced` settles immediately on `X + 1` with zero motion.
+- **Final Scores:** `10/10/10/10/10/10/10`

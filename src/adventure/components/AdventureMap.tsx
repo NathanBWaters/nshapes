@@ -108,6 +108,7 @@ import { BiomeScenery } from './BiomeScenery';
 import { MapTiltShiftLens } from './MapTiltShiftLens';
 import {
   AlienGloomCurtain,
+  AnimatedRoadSparkleTip,
   StageHealShockwave,
   WorldDioramaPropsLayer,
   computeWorldPropSpots,
@@ -702,21 +703,42 @@ const AdventureMap: React.FC<Props> = ({
   const pendingHealIds = useMemo(() => pendingMapHealingLevelIds(save), [save]);
   const pendingHealSignature = pendingHealIds.join(',');
   const startHealedIndex = useMemo(() => {
-    if (pendingHealIds.length === 0 || reducedMotion || Boolean(walkingKeyId)) {
+    if (pendingHealIds.length === 0 || reducedMotion) {
       return actualHealedIndex;
     }
     return typeof save.lastSeenMapLevelId === 'string'
       ? MAIN_LEVELS.findIndex(l => l.id === save.lastSeenMapLevelId)
       : -1;
-  }, [pendingHealIds.length, reducedMotion, walkingKeyId, actualHealedIndex, save.lastSeenMapLevelId]);
+  }, [pendingHealIds.length, reducedMotion, actualHealedIndex, save.lastSeenMapLevelId]);
 
   const [displayedHealedIndex, setDisplayedHealedIndex] = useState<number>(startHealedIndex);
+  const [roadGoldThroughIndex, setRoadGoldThroughIndex] = useState<number>(() =>
+    pendingHealIds.length > 0 && !reducedMotion
+      ? Math.max(0, startHealedIndex + 1)
+      : actualHealedIndex >= 0
+        ? actualHealedIndex + 1
+        : -1
+  );
   const [poppingLevelIds, setPoppingLevelIds] = useState<Set<string>>(() => new Set());
   const [shockwaveLevelId, setShockwaveLevelId] = useState<string | null>(null);
-  const [catchUpStatus, setCatchUpStatus] = useState<{ step: number; total: number; stageId: string } | null>(() => {
+  const [unfurlingRoad, setUnfurlingRoad] = useState<{
+    key: number;
+    from: Point;
+    to: Point;
+    alienWorld: boolean;
+    durationMs: number;
+  } | null>(null);
+  // Always start on `pendingHealIds[0]` (Mission X — the exact stage you just cleared / last left off on),
+  // NEVER backward on `X - 1`!
+  const [catchUpStatus, setCatchUpStatus] = useState<{
+    step: number;
+    total: number;
+    stageId: string;
+    celebrating: boolean;
+  } | null>(() => {
     if (pendingHealIds.length === 0 || reducedMotion || Boolean(walkingKeyId)) return null;
-    const startId = (startHealedIndex >= 0 ? MAIN_LEVELS[startHealedIndex]?.id : MAIN_LEVELS[0]?.id) ?? frontier.id;
-    return { step: 0, total: pendingHealIds.length, stageId: startId };
+    const startId = pendingHealIds[0] ?? frontier.id;
+    return { step: 0, total: pendingHealIds.length, stageId: startId, celebrating: false };
   });
   const [activeTransitRide, setActiveTransitRide] = useState<{
     key: number;
@@ -725,6 +747,8 @@ const AdventureMap: React.FC<Props> = ({
   } | null>(null);
   const catchUpTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const transitRideKeyRef = useRef(0);
+  const unfurlKeyRef = useRef(0);
+  const selectionEpochRef = useRef(0);
   const onMapProgressSeenRef = useRef(onMapProgressSeen);
   onMapProgressSeenRef.current = onMapProgressSeen;
 
@@ -732,6 +756,9 @@ const AdventureMap: React.FC<Props> = ({
     catchUpTimersRef.current.forEach(clearTimeout);
     catchUpTimersRef.current = [];
   }, []);
+
+  // Ensure timers always clean up strictly on unmount (never mid-ceremony when unrelated refs update)
+  useEffect(() => () => clearCatchUpTimers(), [clearCatchUpTimers]);
 
   // Interactive diorama focus state:
   // - `selectedLevelId`: the unlocked stage your fighter currently stands on (enlarged golden stage + enlarged enemy + bottom Play CTA)
@@ -810,6 +837,18 @@ const AdventureMap: React.FC<Props> = ({
   reducedMotionRef.current = reducedMotion;
   const catchUpStatusRef = useRef(catchUpStatus);
   catchUpStatusRef.current = catchUpStatus;
+  const nodeByIdRef = useRef(nodeById);
+  nodeByIdRef.current = nodeById;
+  const fighterDeckPointRef = useRef(fighterDeckPoint);
+  fighterDeckPointRef.current = fighterDeckPoint;
+  const transitByAfterLevelRef = useRef(transitByAfterLevel);
+  transitByAfterLevelRef.current = transitByAfterLevel;
+  const frontierIdRef = useRef(frontier.id);
+  frontierIdRef.current = frontier.id;
+  const highestClearedIdRef = useRef(highestClearedId);
+  highestClearedIdRef.current = highestClearedId;
+  const actualHealedIndexRef = useRef(actualHealedIndex);
+  actualHealedIndexRef.current = actualHealedIndex;
 
   /** Immediately finish any in-progress catch-up wave and commit the watermark without overwriting selection. */
   const settleCatchUpSilently = useCallback(() => {
@@ -818,11 +857,13 @@ const AdventureMap: React.FC<Props> = ({
     setCatchUpStatus(null);
     setActiveTransitRide(null);
     setFighterTravel(null);
+    setUnfurlingRoad(null);
     setPoppingLevelIds(new Set());
     setShockwaveLevelId(null);
-    setDisplayedHealedIndex(actualHealedIndex);
-    if (highestClearedId) onMapProgressSeenRef.current?.(highestClearedId);
-  }, [clearCatchUpTimers, actualHealedIndex, highestClearedId]);
+    setDisplayedHealedIndex(actualHealedIndexRef.current);
+    setRoadGoldThroughIndex(actualHealedIndexRef.current >= 0 ? actualHealedIndexRef.current + 1 : -1);
+    if (highestClearedIdRef.current) onMapProgressSeenRef.current?.(highestClearedIdRef.current);
+  }, [clearCatchUpTimers]);
 
   const handleSelectNode = useCallback(
     (level: LevelDef) => {
@@ -850,29 +891,28 @@ const AdventureMap: React.FC<Props> = ({
       // Focus camera on tapped character, hop fighter onto the stage, and enlarge stage & opponent!
       sfx('click');
       const prevId = activePlayLevelIdRef.current;
-      const fromPt = fighterDeckPoint(prevId);
-      const toPt = fighterDeckPoint(level.id);
+      const fromPt = fighterDeckPointRef.current(prevId);
+      const toPt = fighterDeckPointRef.current(level.id);
       setCameraFocusId(level.id);
       setSelectedLevelId(level.id);
-      setSelectionEpoch(e => {
-        const nextEpoch = e + 1;
-        if (!reducedMotionRef.current && prevId !== level.id && fromPt && toPt) {
-          const dist = Math.hypot(toPt.x - fromPt.x, toPt.y - fromPt.y);
-          const durationMs = Math.min(360, Math.max(MS.quick, travelMs(MS.move, dist)));
-          setFighterTravel({
-            key: nextEpoch,
-            from: fromPt,
-            to: toPt,
-            toLevelId: level.id,
-            durationMs,
-          });
-        } else {
-          setFighterTravel(null);
-        }
-        return nextEpoch;
-      });
+      selectionEpochRef.current += 1;
+      const nextEpoch = selectionEpochRef.current;
+      setSelectionEpoch(nextEpoch);
+      if (!reducedMotionRef.current && prevId !== level.id && fromPt && toPt) {
+        const dist = Math.hypot(toPt.x - fromPt.x, toPt.y - fromPt.y);
+        const durationMs = Math.min(360, Math.max(MS.quick, travelMs(MS.move, dist)));
+        setFighterTravel({
+          key: nextEpoch,
+          from: fromPt,
+          to: toPt,
+          toLevelId: level.id,
+          durationMs,
+        });
+      } else {
+        setFighterTravel(null);
+      }
     },
-    [fighterDeckPoint, settleCatchUpSilently]
+    [settleCatchUpSilently]
   );
 
   const onOpenMapKeyRef = useRef(onOpenMapKey);
@@ -888,44 +928,58 @@ const AdventureMap: React.FC<Props> = ({
     setCatchUpStatus(null);
     setActiveTransitRide(null);
     setFighterTravel(null);
+    setUnfurlingRoad(null);
     setPoppingLevelIds(new Set());
     setShockwaveLevelId(null);
-    setDisplayedHealedIndex(actualHealedIndex);
-    const targetId = highlightLevelId ?? frontier.id;
-    const candidate = nodeById.get(targetId)?.level;
-    const unlockedId = candidate && getLockReason(saveRef.current, candidate) === null ? candidate.id : frontier.id;
+    setDisplayedHealedIndex(actualHealedIndexRef.current);
+    setRoadGoldThroughIndex(actualHealedIndexRef.current >= 0 ? actualHealedIndexRef.current + 1 : -1);
+    const targetId = frontierIdRef.current;
+    const candidate = nodeByIdRef.current.get(targetId)?.level;
+    const unlockedId = candidate && getLockReason(saveRef.current, candidate) === null ? candidate.id : targetId;
     setSelectedLevelId(unlockedId);
     setCameraFocusId(targetId);
-    if (highestClearedId) onMapProgressSeenRef.current?.(highestClearedId);
-  }, [clearCatchUpTimers, actualHealedIndex, highlightLevelId, frontier.id, nodeById, highestClearedId]);
+    if (highestClearedIdRef.current) onMapProgressSeenRef.current?.(highestClearedIdRef.current);
+  }, [clearCatchUpTimers]);
 
-  // Choreographed Disney + Paper Mario catch-up journey when returning to the map after 1+ new clears!
+  // Choreographed Disney + Paper Mario post-battle world healing & catch-up journey!
+  //
+  // Single win (`queue = [X]`):
+  //   - Starts right on Mission X (NEVER back at X - 1!).
+  //   - Beat 1 (~220ms): Hero cheers on X -> dual shockwave + confetti erupts -> alien gloom & desaturation
+  //     curtain sweeps smoothly UPWARD past X -> 4 Paper Mario props pop up into blooms/bows/bunting ->
+  //     golden stitched road visibly UNROLLS forward from X -> X + 1 with sparkling comet tip!
+  //   - Beat 2 (~980ms): Hero rides the Inter-World Transit Machine (if X is a World Boss) OR leaps in
+  //     ONE clean forward parabolic arc X -> X + 1 as camera glides up to frame X + 1 ready to battle!
+  //
+  // Multi-battle catch-up (`queue = [X, X+1, ...]`):
+  //   - Starts on `X` (where you last saw the map), heals `X` in place, then walks forward stage-by-stage
+  //     healing each cleared stage, unfurling each golden road, riding any crossed Transit Machine, and
+  //     landing cleanly on the new frontier!
   const lastStartedHealSigRef = useRef<string>('');
+  const hasWalkingKey = Boolean(walkingKeyId);
   useEffect(() => {
     if (!active) return;
     if (!pendingHealSignature) {
-      setDisplayedHealedIndex(actualHealedIndex);
+      setDisplayedHealedIndex(actualHealedIndexRef.current);
+      setRoadGoldThroughIndex(actualHealedIndexRef.current >= 0 ? actualHealedIndexRef.current + 1 : -1);
       return;
     }
+    // Golden Key walk active (e.g., 1-4, 1-6): pause healing without swallowing the watermark so the
+    // player gets their full magical healing wave the instant the Friend Rescue modal closes!
+    if (hasWalkingKey) return;
+
     if (lastStartedHealSigRef.current === pendingHealSignature) return;
     lastStartedHealSigRef.current = pendingHealSignature;
 
     const queue = pendingHealSignature.split(',').filter(Boolean);
     if (queue.length === 0) return;
 
-    // Reduced motion or concurrent Golden Key walk: heal immediately (with non-blocking pop during key walk!)
-    if (reducedMotion || Boolean(walkingKeyId)) {
-      setDisplayedHealedIndex(actualHealedIndex);
-      if (!reducedMotion) {
-        setPoppingLevelIds(new Set(queue));
-        setShockwaveLevelId(queue[queue.length - 1]);
-        const cleanT = setTimeout(() => {
-          setPoppingLevelIds(new Set());
-          setShockwaveLevelId(null);
-        }, 720);
-        catchUpTimersRef.current.push(cleanT);
-      }
-      if (highestClearedId) onMapProgressSeenRef.current?.(highestClearedId);
+    // Reduced motion: snap immediately to healed frontier and commit watermark cleanly.
+    if (reducedMotion) {
+      setDisplayedHealedIndex(actualHealedIndexRef.current);
+      setRoadGoldThroughIndex(actualHealedIndexRef.current >= 0 ? actualHealedIndexRef.current + 1 : -1);
+      setCatchUpStatus(null);
+      if (highestClearedIdRef.current) onMapProgressSeenRef.current?.(highestClearedIdRef.current);
       return;
     }
 
@@ -935,68 +989,110 @@ const AdventureMap: React.FC<Props> = ({
       typeof saveRef.current.lastSeenMapLevelId === 'string'
         ? MAIN_LEVELS.findIndex(l => l.id === saveRef.current.lastSeenMapLevelId)
         : -1;
-    const startId = baseIdx >= 0 ? MAIN_LEVELS[baseIdx].id : MAIN_LEVELS[0].id;
+    const startId = queue[0];
     setDisplayedHealedIndex(baseIdx);
-    setCatchUpStatus({ step: 0, total, stageId: startId });
+    setRoadGoldThroughIndex(Math.max(0, baseIdx + 1));
+    setCatchUpStatus({ step: 0, total, stageId: startId, celebrating: false });
 
-    const initialPauseMs = total === 1 ? 300 : total <= 4 ? 280 : 240;
-    const stepMs = total === 1 ? 780 : total <= 4 ? 620 : Math.max(360, Math.floor(3200 / total));
+    const initialPauseMs = total === 1 ? 220 : 200;
+    const roadUnfurlMs = total === 1 ? 540 : total <= 4 ? 380 : 260;
+    const healHoldMs = total === 1 ? 740 : total <= 4 ? 520 : Math.max(340, Math.floor(2600 / total));
+    const interHopMs = total <= 4 ? 300 : 220;
 
     let cursorMs = initialPauseMs;
-    let prevStageId = startId;
+    let currentStageId = startId;
 
     queue.forEach((levelId, qIdx) => {
       const mainIdx = MAIN_LEVELS.findIndex(l => l.id === levelId);
-      const fromId = prevStageId;
-      prevStageId = levelId;
-      const hopMs = Math.min(320, Math.max(180, Math.round(stepMs * 0.44)));
+      const isFirstStage = qIdx === 0;
 
-      // Beat A: Camera pans & Fighter arcs onto newly cleared stage
-      const hopTimer = setTimeout(() => {
-        setCatchUpStatus({ step: qIdx + 1, total, stageId: levelId });
-        const fromPt = fighterDeckPoint(fromId);
-        const toPt = fighterDeckPoint(levelId);
-        setSelectionEpoch(e => {
-          const nextEpoch = e + 1;
-          if (fromId !== levelId && fromPt && toPt) {
-            setFighterTravel({
-              key: nextEpoch,
-              from: fromPt,
-              to: toPt,
-              toLevelId: levelId,
-              durationMs: hopMs,
-            });
+      // For subsequent cleared stages (`qIdx >= 1`), hop forward ONE clean step onto `levelId`
+      // unless a World Border Transit Ride just dropped the hero right onto `levelId`.
+      if (!isFirstStage && currentStageId !== levelId) {
+        const fromId = currentStageId;
+        const hopStartMs = cursorMs;
+        catchUpTimersRef.current.push(
+          setTimeout(() => {
+            setUnfurlingRoad(null);
+            setRoadGoldThroughIndex(prev => Math.max(prev, mainIdx));
+            setCatchUpStatus({ step: qIdx, total, stageId: levelId, celebrating: false });
+            const fromPt = fighterDeckPointRef.current(fromId);
+            const toPt = fighterDeckPointRef.current(levelId);
+            selectionEpochRef.current += 1;
+            const nextEpoch = selectionEpochRef.current;
+            setSelectionEpoch(nextEpoch);
+            if (fromPt && toPt) {
+              setFighterTravel({
+                key: nextEpoch,
+                from: fromPt,
+                to: toPt,
+                toLevelId: levelId,
+                durationMs: interHopMs,
+              });
+            }
+          }, hopStartMs)
+        );
+        cursorMs += Math.round(interHopMs * 0.78);
+      }
+
+      currentStageId = levelId;
+
+      // Beat A: World-Healing Eruption right on `levelId`!
+      // Hero cheers in place, alien gloom & desaturation veil sweeps smoothly UPWARD past `levelId`,
+      // 4 Paper Mario props pop up into blooms/bows/bunting, and the golden road visibly unrolls forward!
+      const healAtMs = cursorMs;
+      const transitPos = transitByAfterLevelRef.current.get(levelId);
+      const nextMainLevel = MAIN_LEVELS[mainIdx + 1];
+      const sameBiomeNext =
+        !transitPos && nextMainLevel && !nextMainLevel.forkOf && nextMainLevel.biome === MAIN_LEVELS[mainIdx]?.biome
+          ? nextMainLevel
+          : null;
+
+      catchUpTimersRef.current.push(
+        setTimeout(() => {
+          setCatchUpStatus({ step: qIdx + 1, total, stageId: levelId, celebrating: true });
+          setDisplayedHealedIndex(prev => Math.max(prev, mainIdx));
+          setRoadGoldThroughIndex(prev => Math.max(prev, mainIdx));
+          setPoppingLevelIds(prev => {
+            const next = new Set(prev);
+            next.add(levelId);
+            return next;
+          });
+          setShockwaveLevelId(levelId);
+
+          if (sameBiomeNext) {
+            const fromNode = nodeByIdRef.current.get(levelId);
+            const toNode = nodeByIdRef.current.get(sameBiomeNext.id);
+            if (fromNode && toNode) {
+              unfurlKeyRef.current += 1;
+              const alienWorld =
+                fromNode.level.biome === 'canyon' ||
+                fromNode.level.biome === 'peaks' ||
+                fromNode.level.biome === 'summit';
+              setUnfurlingRoad({
+                key: unfurlKeyRef.current,
+                from: { x: fromNode.x, y: fromNode.y },
+                to: { x: toNode.x, y: toNode.y },
+                alienWorld,
+                durationMs: roadUnfurlMs,
+              });
+            }
           }
-          return nextEpoch;
-        });
-      }, cursorMs);
-      catchUpTimersRef.current.push(hopTimer);
 
-      // Beat B: Paper Mario 3D pop-up world healing wave sweeps past this stage!
-      const healAtMs = cursorMs + Math.round(hopMs * 0.65);
-      const healTimer = setTimeout(() => {
-        setDisplayedHealedIndex(prev => Math.max(prev, mainIdx));
-        setPoppingLevelIds(prev => {
-          const next = new Set(prev);
-          next.add(levelId);
-          return next;
-        });
-        setShockwaveLevelId(levelId);
-        const isWorldBoss = Boolean(getTransitSpecAfterLevel(levelId));
-        sfx(isWorldBoss || qIdx === total - 1 ? 'unlock' : 'match');
-      }, healAtMs);
-      catchUpTimersRef.current.push(healTimer);
+          const isWorldBoss = Boolean(getTransitSpecAfterLevel(levelId));
+          sfx(isWorldBoss || qIdx === total - 1 ? 'unlock' : 'match');
+        }, healAtMs)
+      );
 
-      cursorMs += stepMs;
+      cursorMs += healHoldMs;
 
-      // Beat C: Crossing a World Border? Fire the badass Inter-World Transit Machine!
-      const transitPos = transitByAfterLevel.get(levelId);
-      const destLevel = transitPos ? nodeById.get(transitPos.spec.toLevel)?.level : undefined;
+      // Beat B: Crossing a World Border? Fire the badass Inter-World Transit Machine!
+      const destLevel = transitPos ? nodeByIdRef.current.get(transitPos.spec.toLevel)?.level : undefined;
       const canRideTransit = Boolean(
         transitPos && destLevel && getLockReason(saveRef.current, destLevel) === null
       );
       if (transitPos && canRideTransit) {
-        const rideStartMs = cursorMs + 140;
+        const rideStartMs = cursorMs + 80;
         const rideMidMs = rideStartMs + Math.round(transitPos.spec.durationMs * 0.45);
         const rideEndMs = rideStartMs + transitPos.spec.durationMs + 120;
 
@@ -1005,6 +1101,7 @@ const AdventureMap: React.FC<Props> = ({
             transitRideKeyRef.current += 1;
             const rk = transitRideKeyRef.current;
             setFighterTravel(null);
+            setUnfurlingRoad(null);
             setActiveTransitRide({ key: rk, transit: transitPos, focusY: transitPos.y });
             band.cue('keyFound');
           }, rideStartMs)
@@ -1019,60 +1116,71 @@ const AdventureMap: React.FC<Props> = ({
         catchUpTimersRef.current.push(
           setTimeout(() => {
             setActiveTransitRide(null);
-            setCatchUpStatus(curr => (curr ? { ...curr, stageId: transitPos.spec.toLevel } : null));
+            setCatchUpStatus(curr =>
+              curr ? { ...curr, stageId: transitPos.spec.toLevel, celebrating: false } : null
+            );
             sfx('unlock');
           }, rideEndMs)
         );
-        prevStageId = transitPos.spec.toLevel;
-        cursorMs = rideEndMs + 180;
+        currentStageId = transitPos.spec.toLevel;
+        cursorMs = rideEndMs + 160;
       }
     });
 
-    // Finale: Hop Fighter triumphantly onto current frontier & persist watermark!
-    const finalTimer = setTimeout(() => {
-      const targetId = highlightLevelId ?? frontier.id;
-      const fromPt = fighterDeckPoint(prevStageId);
-      const toPt = fighterDeckPoint(targetId);
-      setCameraFocusId(targetId);
-      const candidate = nodeById.get(targetId)?.level;
-      if (candidate && getLockReason(saveRef.current, candidate) === null) {
-        setSelectedLevelId(targetId);
-        if (prevStageId !== targetId && fromPt && toPt) {
-          setSelectionEpoch(e => {
-            const nextEpoch = e + 1;
-            setFighterTravel({
-              key: nextEpoch,
-              from: fromPt,
-              to: toPt,
-              toLevelId: targetId,
-              durationMs: 280,
-            });
-            return nextEpoch;
-          });
-        }
-      }
-      setCatchUpStatus(null);
-      setPoppingLevelIds(new Set());
-      setShockwaveLevelId(null);
-      if (highestClearedId) onMapProgressSeenRef.current?.(highestClearedId);
-    }, cursorMs + 160);
-    catchUpTimersRef.current.push(finalTimer);
+    // Finale: Hop Fighter forward ONE clean step onto the next frontier stage (`X -> X + 1`),
+    // then hand off seamlessly & persist the watermark with ZERO flicker!
+    const finalHopMs = 340;
+    const hopStartMs = cursorMs;
+    const targetId = frontierIdRef.current;
+    const needsFinalHop = currentStageId !== targetId;
 
-    return () => clearCatchUpTimers();
-  }, [
-    active,
-    pendingHealSignature,
-    actualHealedIndex,
-    reducedMotion,
-    walkingKeyId,
-    highestClearedId,
-    clearCatchUpTimers,
-    fighterDeckPoint,
-    transitByAfterLevel,
-    nodeById,
-    highlightLevelId,
-    frontier.id,
-  ]);
+    if (needsFinalHop) {
+      const fromId = currentStageId;
+      catchUpTimersRef.current.push(
+        setTimeout(() => {
+          const fromPt = fighterDeckPointRef.current(fromId);
+          const toPt = fighterDeckPointRef.current(targetId);
+          const candidate = nodeByIdRef.current.get(targetId)?.level;
+          const nextGoldIdx = actualHealedIndexRef.current >= 0 ? actualHealedIndexRef.current + 1 : -1;
+          setRoadGoldThroughIndex(nextGoldIdx);
+          setCameraFocusId(targetId);
+          if (candidate && getLockReason(saveRef.current, candidate) === null) {
+            setSelectedLevelId(targetId);
+            setCatchUpStatus({ step: total, total, stageId: targetId, celebrating: false });
+            selectionEpochRef.current += 1;
+            const nextEpoch = selectionEpochRef.current;
+            setSelectionEpoch(nextEpoch);
+            if (fromPt && toPt) {
+              setFighterTravel({
+                key: nextEpoch,
+                from: fromPt,
+                to: toPt,
+                toLevelId: targetId,
+                durationMs: finalHopMs,
+              });
+            }
+          }
+        }, hopStartMs)
+      );
+    }
+
+    const settleMs = needsFinalHop ? hopStartMs + finalHopMs + 40 : hopStartMs + 60;
+    catchUpTimersRef.current.push(
+      setTimeout(() => {
+        setCameraFocusId(targetId);
+        const candidate = nodeByIdRef.current.get(targetId)?.level;
+        if (candidate && getLockReason(saveRef.current, candidate) === null) {
+          setSelectedLevelId(targetId);
+        }
+        setRoadGoldThroughIndex(actualHealedIndexRef.current >= 0 ? actualHealedIndexRef.current + 1 : -1);
+        setUnfurlingRoad(null);
+        setCatchUpStatus(null);
+        setPoppingLevelIds(new Set());
+        setShockwaveLevelId(null);
+        if (highestClearedIdRef.current) onMapProgressSeenRef.current?.(highestClearedIdRef.current);
+      }, settleMs)
+    );
+  }, [active, pendingHealSignature, reducedMotion, hasWalkingKey, clearCatchUpTimers]);
 
   /** Interactive tap on any unlocked Inter-World Transit Station replays its badass ride anytime! */
   const handlePressTransit = useCallback(
@@ -1311,6 +1419,7 @@ const AdventureMap: React.FC<Props> = ({
     }
     if (canvasH > 0 && !didLayoutScrollRef.current) {
       didLayoutScrollRef.current = true;
+      lastFocusKeyRef.current = focusTargetKey;
       panCameraTo(scrollYFor(targetY), false);
       return;
     }
@@ -1338,7 +1447,7 @@ const AdventureMap: React.FC<Props> = ({
   // while preserving the 3-way World 5 Overlord Finale fork (`5-4 -> 5-5 / 5-5B / 5-5C`).
   const roadSegmentsByBiome = useMemo(() => {
     const segs: { biome: BiomeId; all: NodePos[]; healed: NodePos[]; unlockedForks: NodePos[] }[] = [];
-    const healedLimit = displayedHealedIndex >= 0 ? Math.min(nodes.length, displayedHealedIndex + (catchUpStatus ? 1 : 2)) : 0;
+    const goldLimit = roadGoldThroughIndex >= 0 ? Math.min(nodes.length, roadGoldThroughIndex + 1) : 0;
     nodes.forEach((n, idx) => {
       let cur = segs[segs.length - 1];
       if (!cur || cur.biome !== n.level.biome) {
@@ -1350,12 +1459,12 @@ const AdventureMap: React.FC<Props> = ({
         const forkUnlocked = getLockReason(save, n.level) === null;
         const forkHealed = (save.stars[n.level.id] ?? 0) > 0 || (forkUnlocked && !catchUpStatus);
         if (forkHealed) cur.unlockedForks.push(n);
-      } else if (idx < healedLimit) {
+      } else if (idx < goldLimit) {
         cur.healed.push(n);
       }
     });
     return segs;
-  }, [nodes, displayedHealedIndex, catchUpStatus, save]);
+  }, [nodes, roadGoldThroughIndex, catchUpStatus, save]);
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
   const seenSpotlightIds = spotlight?.persisted.seenIds;
@@ -1365,14 +1474,15 @@ const AdventureMap: React.FC<Props> = ({
   const isShortLandscape = winH > 0 && winH < 500;
 
   // Smart-gated post-1-3 Adventure Map spotlight (`adv_map_intro` calmly covers Stars + Camp in one tour)
+  // Pauses cleanly until any world-healing celebration finishes so the tour never interrupts the magic!
   useEffect(() => {
-    if (!triggerTour || !seenSpotlightIds || spotlightActive || !active || !appActive || stars < 1 || walkingKey || !campUnlocked) return;
+    if (!triggerTour || !seenSpotlightIds || spotlightActive || !active || !appActive || stars < 1 || walkingKey || catchUpStatus || !campUnlocked) return;
     if (seenSpotlightIds.includes('adv_map_intro')) return;
     const t = setTimeout(() => {
       triggerTour('adv_map_intro', { speaker: fighter.name });
     }, 340);
     return () => clearTimeout(t);
-  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, stars, walkingKey, campUnlocked, fighter.name]);
+  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, stars, walkingKey, catchUpStatus, campUnlocked, fighter.name]);
 
   return (
     <View style={[s.root, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -1817,6 +1927,18 @@ const AdventureMap: React.FC<Props> = ({
             );
           })}
 
+          {/* Sparkling magic comet tip riding the leading edge of the unrolling golden road */}
+          {unfurlingRoad && !reducedMotion && (
+            <AnimatedRoadSparkleTip
+              key={`road-tip-${unfurlingRoad.key}`}
+              from={unfurlingRoad.from}
+              to={unfurlingRoad.to}
+              alienWorld={unfurlingRoad.alienWorld}
+              durationMs={unfurlingRoad.durationMs}
+              still={reducedMotion}
+            />
+          )}
+
           {/* One-shot Paper Mario healing shockwave & confetti burst on the stage currently healing */}
           {shockwaveNode && !reducedMotion && (
             <StageHealShockwave
@@ -1864,6 +1986,7 @@ const AdventureMap: React.FC<Props> = ({
                 isFrontier={n.level.id === frontier.id}
                 isSelected={isSelected}
                 isVisualHero={!locked && n.level.id === visualStageId}
+                celebrating={Boolean(catchUpStatus?.celebrating && catchUpStatus.stageId === n.level.id)}
                 isCameraInspect={isCameraInspect}
                 selectionEpoch={n.level.id === visualStageId ? selectionEpoch : 0}
                 fighterArriving={fighterTravel?.toLevelId === n.level.id}
@@ -1914,6 +2037,7 @@ const AdventureMap: React.FC<Props> = ({
                 isFrontier={n.level.id === frontier.id}
                 isSelected={isSelected}
                 isVisualHero={!locked && n.level.id === visualStageId}
+                celebrating={Boolean(catchUpStatus?.celebrating && catchUpStatus.stageId === n.level.id)}
                 isCameraInspect={isCameraInspect}
                 selectionEpoch={n.level.id === visualStageId ? selectionEpoch : 0}
                 fighterArriving={fighterTravel?.toLevelId === n.level.id}
@@ -2830,6 +2954,8 @@ const MapNode: React.FC<{
   isSelected: boolean;
   /** True when the enlarged golden hero podium & fighter standee should visually render here (tracks catch-up wave) */
   isVisualHero?: boolean;
+  /** True while the hero is actively cheering on this stage as the world heals around them */
+  celebrating?: boolean;
   /** True when the player tapped this locked node to inspect it in camera focus */
   isCameraInspect?: boolean;
   /** Increments on interactive selection to trigger stage & opponent grow springs */
@@ -2861,6 +2987,7 @@ const MapNode: React.FC<{
   isFrontier,
   isSelected,
   isVisualHero,
+  celebrating = false,
   isCameraInspect = false,
   selectionEpoch = 0,
   fighterArriving = false,
@@ -2971,7 +3098,7 @@ const MapNode: React.FC<{
                   <FighterAvatar
                     character={fighterName}
                     size={fighterSize}
-                    mood="anticipation"
+                    mood={celebrating ? 'victory' : 'anticipation'}
                     animate={isLive && !hideAvatar}
                     lightweight
                     paperCutout
@@ -2985,7 +3112,7 @@ const MapNode: React.FC<{
                   <EnemyAvatar
                     enemy={foe}
                     size={enemySize}
-                    mood="menacing"
+                    mood={celebrating ? 'defeat' : 'menacing'}
                     lightweight={!isLive}
                     animate={isLive && !fighterArriving}
                     paperCutout
