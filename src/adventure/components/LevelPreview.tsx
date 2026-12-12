@@ -41,7 +41,6 @@ import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
 import type { AdventureSave, LevelDef, MechanicDef, PassiveId, SynergyAttrId } from '../types';
-import { prefetchEnemyAtlas } from '@/components/enemies/enemySpriteRegistry';
 import { prefetchBiomeBackdrop } from './StageBackdrop';
 import { getBiome } from '../data/biomes';
 import { foeDisplay, levelFoe } from '../data/foes';
@@ -960,12 +959,10 @@ const LevelPreview: React.FC<Props> = props => {
     setClosing(false);
   }, [clearExitSafetyTimer]);
 
-  // Pre-warm the selected battle's NB3 stage backdrop + full enemy sprite atlas before Fight!
+  // Pre-warm the selected battle's NB3 stage backdrop before Fight!
   useEffect(() => {
     if (!level) return;
-    const foe = levelFoe(level);
     void prefetchBiomeBackdrop(level.biome);
-    void prefetchEnemyAtlas(foe.name);
   }, [level]);
 
   useEffect(() => {

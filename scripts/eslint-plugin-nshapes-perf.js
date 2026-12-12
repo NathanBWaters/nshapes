@@ -901,8 +901,7 @@ const noPerFrameCanvasAllocRule = {
     const filename = normalizePath(context.filename);
     const isCanvasHotFile =
       filename.includes('/src/adventure/fx/') ||
-      filename.startsWith('src/adventure/fx/') ||
-      endsWithRepoPath(filename, 'src/components/enemies/EnemySpriteRig.tsx');
+      filename.startsWith('src/adventure/fx/');
     const rafCallbacks = new WeakSet();
     let hotDepth = 0;
     const enteredHotFns = new WeakSet();

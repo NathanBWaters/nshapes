@@ -114,13 +114,6 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
     blurb: 'Step-by-step interactive walkthrough comparing original Google Doc art, Pose0, Gemini Omni 1.2 Flash video studies, and live 60fps 100% programmatic SVG.',
   },
   {
-    id: '3d-sandbox',
-    title: '3D Toon Cel Sandbox (Phase 1)',
-    route: '/dev/3d-sandbox',
-    icon: 'lorc/cubes',
-    blurb: 'Interactive 360° Three.js 2D-cel Axolotl (Track A: Blender 5.3 + Dream Loop 8.2/10 PASS) side-by-side with Omni 1.2 Flash clips, CheekPuff morph & 6 cosmetic sockets.',
-  },
-  {
     id: 'results',
     title: 'Results & Reveal Studio',
     route: '/dev/results',

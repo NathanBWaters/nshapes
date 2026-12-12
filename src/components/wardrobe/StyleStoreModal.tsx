@@ -12,7 +12,7 @@
  *  - Strict guardrails: registered IconName keys only, zero PostHog calls,
  *    zero raw OS emojis, zero active frame loops when closed.
  */
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image,
   Platform,
@@ -37,7 +37,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Circle, Defs, Ellipse, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
+import { Circle, Path, Polygon, Rect, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
 import {
@@ -86,7 +86,7 @@ import {
   type RigReactionEvent,
   type RigReactionType,
 } from '@/rig';
-import { EYE_STYLES, EYE_STYLES_BY_ID, resolveEyeStyle } from '@/rig/emotions';
+import { EYE_STYLES, EYE_STYLES_BY_ID } from '@/rig/emotions';
 import {
   COSMETIC_SLOTS,
   type CharacterAppearanceDef,
@@ -119,16 +119,6 @@ import {
   resolveLoadoutForRenderer,
 } from '@/rig/wardrobeStore';
 import { CosmeticThumb } from './CosmeticThumb';
-import {
-  ALL_THREE_D_CLIPS,
-  isThreeDEmoteClipId,
-  Style3DAxolotlPreview,
-  THREE_D_CLIPS,
-  THREE_D_EMOTE_CLIPS,
-  THREE_D_TRACKS,
-  type AxolotlClipId,
-  type ThreeDTrackId,
-} from './Style3DAxolotlPreview';
 
 export type StoreTabId = CosmeticSlot | 'eyes' | 'emotes' | 'emotions';
 
@@ -189,47 +179,6 @@ const TAP_REACTIONS: readonly { type: RigReactionType; label: string }[] = [
   { type: 'cool', label: 'Too Cool!' },
   { type: 'dizzy_joy', label: '5x Zoomie Spin!' },
 ];
-
-const THREE_D_ANGLES: readonly { label: string; yaw: number }[] = [
-  { label: '0°', yaw: 0 },
-  { label: '3/4', yaw: 30 },
-  { label: 'Side', yaw: 90 },
-  { label: 'Back', yaw: 180 },
-];
-
-const THREE_D_TAP_CYCLE: readonly AxolotlClipId[] = [
-  'cheer',
-  'bouncy_vibe',
-  'cool_shades_flex',
-  'hurt',
-  'happy_zoomies_spin',
-  'victory_boogie',
-  'hero_bow',
-  'muscle_flex',
-  'dramatic_oops',
-  'counter_stance',
-  'attack',
-  'sleepy',
-];
-
-const THREE_D_PRIMARY_POSE_IDS: readonly {
-  id: AxolotlClipId;
-  label: string;
-}[] = [
-  { id: 'idle', label: 'Idle' },
-  { id: 'cheer', label: 'Happy' },
-  { id: 'hurt', label: 'Hit' },
-  { id: 'victory_boogie', label: 'Win' },
-];
-
-const THREE_D_PRIMARY_CLIP_SET = new Set<AxolotlClipId>(
-  THREE_D_PRIMARY_POSE_IDS.map((p) => p.id)
-);
-
-const THREE_D_SECONDARY_CLIPS = THREE_D_CLIPS.filter((c) => !THREE_D_PRIMARY_CLIP_SET.has(c.id));
-const THREE_D_SECONDARY_EMOTES = THREE_D_EMOTE_CLIPS.filter(
-  (c) => !THREE_D_PRIMARY_CLIP_SET.has(c.id)
-);
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const INK = PAPER.ink;
@@ -483,9 +432,6 @@ function isSvgComp(comp: unknown): boolean {
 const HAS_DIORAMA_SVG =
   isSvgComp(Svg) && isSvgComp(Path) && isSvgComp(Polygon) && isSvgComp(Rect);
 const HAS_DIORAMA_CIRCLE = isSvgComp(Circle);
-const HAS_DIORAMA_ELLIPSE = isSvgComp(Ellipse);
-const HAS_DIORAMA_GRAD =
-  isSvgComp(Defs) && isSvgComp(LinearGradient) && isSvgComp(RadialGradient) && isSvgComp(Stop);
 
 /** Compact overhanging NB3 crimson swallowtail bookmark ribbon for `NEW` cosmetic tiles (Ref 10). */
 const NewBookmarkRibbon: React.FC = React.memo(function NewBookmarkRibbon() {
@@ -610,120 +556,6 @@ const LockedHintLabel: React.FC<{ hint: string }> = React.memo(function LockedHi
           <MutedTaupeStar key={idx} size={9.5} />
         ))}
       </View>
-    </View>
-  );
-});
-
-/**
- * Tactile 3D tabletop studio turntable plinth rendered inside the recessed
- * shadowbox when 3D mode is active (Plate 14b), giving the 3D figurine a
- * layered wooden/cardboard pedestal, warm studio vignette, and ground shadow.
- */
-const ThreeDTurntablePlinth: React.FC = React.memo(function ThreeDTurntablePlinth() {
-  const rawId = useId();
-  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!HAS_DIORAMA_SVG) return null;
-  return (
-    <View pointerEvents="none" style={st.scenerySvgWrap}>
-      <Svg width="100%" height="100%" viewBox="0 0 180 120" preserveAspectRatio="xMidYMid slice">
-        {HAS_DIORAMA_GRAD && (
-          <Defs>
-            <LinearGradient id={`tt-sky-${safeId}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#DCEEF8" />
-              <Stop offset="0.62" stopColor="#EAF2E6" />
-              <Stop offset="1" stopColor="#DFD0B5" />
-            </LinearGradient>
-            <RadialGradient id={`tt-vig-${safeId}`} cx="50%" cy="46%" r="68%">
-              <Stop offset="0" stopColor="#FFF8E8" stopOpacity={0.18} />
-              <Stop offset="0.65" stopColor="#D6C09E" stopOpacity={0.12} />
-              <Stop offset="1" stopColor="#947855" stopOpacity={0.34} />
-            </RadialGradient>
-            <LinearGradient id={`tt-rim-${safeId}`} x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor="#7A562E" />
-              <Stop offset="0.25" stopColor="#C4965C" />
-              <Stop offset="0.52" stopColor="#E2B980" />
-              <Stop offset="0.82" stopColor="#9E7340" />
-              <Stop offset="1" stopColor="#6D4B26" />
-            </LinearGradient>
-            <LinearGradient id={`tt-top-${safeId}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#F5E5C6" />
-              <Stop offset="1" stopColor="#D7B47F" />
-            </LinearGradient>
-          </Defs>
-        )}
-        {/* Soft Paper Mario pastel-sky + sage hill diorama backdrop behind turntable */}
-        <Rect
-          x={0}
-          y={0}
-          width={180}
-          height={120}
-          fill={HAS_DIORAMA_GRAD ? `url(#tt-sky-${safeId})` : '#DCEEF7'}
-        />
-        {/* Puffy distant cut-paper studio clouds */}
-        <Path
-          d="M 16 26 Q 16 18 25 18 Q 30 12 40 15 Q 48 15 51 21 Q 58 21 58 26 Z"
-          fill="#FAF8F2"
-          fillOpacity={0.86}
-        />
-        <Path
-          d="M 124 24 Q 124 17 132 17 Q 137 12 146 14 Q 154 14 157 20 Q 164 20 164 24 Z"
-          fill="#FAF8F2"
-          fillOpacity={0.82}
-        />
-        {/* Soft layered sage paper hills behind studio shelf */}
-        <Path d="M -8 78 Q 48 52 106 72 Q 148 56 188 74 L 188 94 L -8 94 Z" fill="#B5CFA0" />
-        <Path d="M -8 86 Q 62 68 128 84 Q 158 76 188 86 L 188 102 L -8 102 Z" fill="#9BBD86" />
-        {/* Warm tabletop studio floor shelf */}
-        <Rect x={0} y={84} width={180} height={36} fill="#DECAA9" />
-        <Path d="M 0 84 H 180" stroke="#B79E79" strokeOpacity={0.65} strokeWidth={1.1} />
-        {/* Soft studio vignette frame */}
-        {HAS_DIORAMA_GRAD && <Rect x={0} y={0} width={180} height={120} fill={`url(#tt-vig-${safeId})`} />}
-        {/* Deep floor shadow under turntable */}
-        {HAS_DIORAMA_ELLIPSE && (
-          <Ellipse cx={90} cy={104} rx={64} ry={12} fill="#362413" fillOpacity={0.34} />
-        )}
-        {/* Cylindrical layered cardboard/wood turntable wall */}
-        <Path
-          d="M 32 90 L 32 100 A 58 11 0 0 0 148 100 L 148 90 Z"
-          fill={HAS_DIORAMA_GRAD ? `url(#tt-rim-${safeId})` : '#A87D49'}
-          stroke="#5C3D1E"
-          strokeWidth={1.3}
-        />
-        {/* Subtle 360-degree turntable rim tick notches */}
-        <Path
-          d="M 52 94 V 100 M 70 97 V 103 M 90 98 V 104 M 110 97 V 103 M 128 94 V 100"
-          stroke="#5C3D1E"
-          strokeOpacity={0.42}
-          strokeWidth={1.2}
-          strokeLinecap="round"
-        />
-        {/* Wooden/cardboard turntable top deck + stitched rim + figurine ground contact shadow */}
-        {HAS_DIORAMA_ELLIPSE && (
-          <>
-            <Ellipse
-              cx={90}
-              cy={90}
-              rx={58}
-              ry={11}
-              fill={HAS_DIORAMA_GRAD ? `url(#tt-top-${safeId})` : '#E5C694'}
-              stroke="#6E4B24"
-              strokeWidth={1.3}
-            />
-            <Ellipse
-              cx={90}
-              cy={90}
-              rx={50}
-              ry={8.2}
-              fill="none"
-              stroke="#8E6638"
-              strokeOpacity={0.55}
-              strokeWidth={1}
-              strokeDasharray="4 3"
-            />
-            <Ellipse cx={90} cy={90.5} rx={30} ry={5.6} fill="#3B2612" fillOpacity={0.32} />
-          </>
-        )}
-      </Svg>
     </View>
   );
 });
@@ -1472,15 +1304,6 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
     };
   }, [activeTab]);
 
-  // Style-menu-only 2D / 3D playground state (isolated strictly to StyleStoreModal; never persisted to gameplay)
-  const [renderMode, setRenderMode] = useState<'2d' | '3d'>('2d');
-  const [threeDTrack, setThreeDTrack] = useState<ThreeDTrackId>('track_a');
-  const [threeDClip, setThreeDClip] = useState<AxolotlClipId>('idle');
-  const [threeDYaw, setThreeDYaw] = useState<number>(0);
-  const [threeDPitch, setThreeDPitch] = useState<number>(0);
-  const [threeDAutoSpin, setThreeDAutoSpin] = useState<boolean>(false);
-  const [threeDShowSockets, setThreeDShowSockets] = useState<boolean>(false);
-
   const reactionSeqRef = useRef(0);
   const tapCountRef = useRef(0);
   const captionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1497,8 +1320,6 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
   const isMobilePortrait = !isWide && !isCompactLandscape;
   const mobileContentW = Math.max(272, Math.min(560, viewportW - padLeft - padRight) - 24);
   const mobileTabW = Math.floor((mobileContentW - 15) / 4);
-  const mobileStageInnerW = Math.max(240, mobileContentW - 19);
-  const mobilePoseChipW = Math.floor((mobileStageInnerW - 20) / 5);
   const compactHeroW = Math.min(316, Math.max(244, Math.round((viewportW - insets.left - insets.right - 28) * 0.42)));
 
   const charPillStride = isWide ? 112 : isMobilePortrait ? mobileTabW + 5 : 96;
@@ -1776,8 +1597,6 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
   activeEyeStyleRef.current = activeEyeStyle;
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
-  const renderModeRef = useRef(renderMode);
-  renderModeRef.current = renderMode;
   const rescuedFighterIdsRef = useRef(rescuedFighterIds);
   rescuedFighterIdsRef.current = rescuedFighterIds;
   const selectedEmotionRef = useRef(selectedEmotion);
@@ -1792,9 +1611,6 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
       setActiveEmote(null);
       setSelectedEmotion(null);
       setPreviewBare(false);
-      if (renderModeRef.current === '3d') {
-        setThreeDClip('idle');
-      }
       if (activeTabRef.current === 'eyes') {
         setReaction(null);
         setPreferNeutralEyes(true);
@@ -1803,9 +1619,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
         triggerReaction('entrance');
       }
       const target = CHARACTERS_BY_ID[charId];
-      if (renderModeRef.current === '3d') {
-        flashCaption(target ? `3D ${target.name}` : '3D Preview');
-      } else if (target && !rescuedFighterIdsRef.current.has(charId)) {
+      if (target && !rescuedFighterIdsRef.current.has(charId)) {
         flashCaption(`Previewing ${target.name} · Rescue in Adventure Mode`);
       } else {
         setStageCaption('');
@@ -1818,7 +1632,6 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
     (slot: CosmeticSlot, item: CosmeticItemDef | null) => {
       const charId = activeCharIdRef.current;
       const curLoadout = activeLoadoutRef.current;
-      const curRenderMode = renderModeRef.current;
       triggerHaptic('light');
       setPreferNeutralEyes(false);
       setPreviewBare(false);
@@ -1853,11 +1666,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
         setSelectedEmotion(null);
       }
       triggerReaction(slot === 'eyewear' ? 'cool' : 'powerup');
-      if (curRenderMode === '3d') {
-        flashCaption(`Equipped ${item.name} — 3D LIVE!`);
-      } else {
-        flashCaption(`Equipped ${item.name}`);
-      }
+      flashCaption(`Equipped ${item.name}`);
     },
     [equipCosmetic, isCosmeticUnlocked, pulseStagePop, triggerReaction, flashCaption]
   );
@@ -1877,7 +1686,6 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
     (selection: EyeStyleSelection, eyeDef?: EyeStyleDef) => {
       const charId = activeCharIdRef.current;
       const charDef = activeCharacterRef.current;
-      const curRenderMode = renderModeRef.current;
       triggerHaptic('light');
       setActiveEmote(null);
       setSelectedEmotion(null);
@@ -1888,13 +1696,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
         setLastEquippedPeelKey('eyes:default');
         setEyeStyle(charId, 'default');
         pulseStagePop();
-        if (curRenderMode === '3d') {
-          const defaultEyeLabel = EYE_STYLES_BY_ID[charDef.defaultEyeStyle]?.name ?? 'Signature';
-          setThreeDClip('neutral');
-          flashCaption(`3D Eyes: ${defaultEyeLabel}`);
-        } else {
-          flashCaption(`Signature eyes for ${charDef.name}`);
-        }
+        flashCaption(`Signature eyes for ${charDef.name}`);
         return;
       }
       if (!isEyeStyleUnlocked(selection)) {
@@ -1907,20 +1709,14 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
       setLastEquippedPeelKey(`eyes:${selection}`);
       setEyeStyle(charId, selection);
       pulseStagePop();
-      if (curRenderMode === '3d') {
-        setThreeDClip('neutral');
-        flashCaption(`3D Eyes: ${eyeDef?.name ?? selection}`);
-      } else {
-        flashCaption(`Eyes: ${eyeDef?.name ?? selection}`);
-      }
+      flashCaption(`Eyes: ${eyeDef?.name ?? selection}`);
     },
     [isEyeStyleUnlocked, setEyeStyle, pulseStagePop, flashCaption]
   );
 
   const handlePlayEmote = useCallback(
     (emote: EmoteDef) => {
-      const curRenderMode = renderModeRef.current;
-      if (curRenderMode !== '3d' && !isEmoteUnlocked(emote.id)) {
+      if (!isEmoteUnlocked(emote.id)) {
         sfx('click');
         const hint = formatWardrobeUnlockHint(getWardrobeUnlockSource(emoteAssetKey(emote.id)));
         flashCaption(`Locked · ${hint}`);
@@ -1928,20 +1724,12 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
       }
       sfx('rainbow');
       triggerHaptic('light');
-      if (isEmoteUnlocked(emote.id)) {
-        markAssetSeen(emoteAssetKey(emote.id));
-      }
+      markAssetSeen(emoteAssetKey(emote.id));
       setPreferNeutralEyes(false);
       setSelectedEmotion(null);
       setActiveEmote(emote);
       setEmotePlayId((n) => n + 1);
-      if (curRenderMode === '3d') {
-        const clipId: AxolotlClipId = isThreeDEmoteClipId(emote.id) ? emote.id : 'cheer';
-        setThreeDClip(clipId);
-        flashCaption(`3D Emote: ${emote.name}`);
-      } else {
-        flashCaption(`Emote: ${emote.name}`);
-      }
+      flashCaption(`Emote: ${emote.name}`);
     },
     [isEmoteUnlocked, markAssetSeen, flashCaption]
   );
@@ -1949,9 +1737,6 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
   const handleStopEmote = useCallback(() => {
     sfx('deselect');
     setActiveEmote(null);
-    if (renderModeRef.current === '3d') {
-      setThreeDClip('idle');
-    }
     flashCaption('Emote stopped');
   }, [flashCaption]);
 
@@ -1990,14 +1775,9 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
       setPreferNeutralEyes(false);
       setActiveEmote(null);
       const isOn = selectedEmotionRef.current === meta.id;
-      const nextEmotion = isOn ? null : meta.id;
-      setSelectedEmotion(nextEmotion);
-      if (renderModeRef.current === '3d') {
-        setThreeDClip('idle');
-        flashCaption(nextEmotion ? `3D Face: ${meta.label}` : '3D Auto Expression');
-      }
+      setSelectedEmotion(isOn ? null : meta.id);
     },
-    [flashCaption]
+    []
   );
 
   const handleHeroTap = useCallback(() => {
@@ -2012,55 +1792,6 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
     pulseStagePop();
     flashCaption(next.label);
   }, [triggerReaction, pulseStagePop, flashCaption]);
-
-  const supports3DPreview = Platform.OS === 'web';
-
-  const handleSetRenderMode = useCallback(
-    (nextMode: '2d' | '3d') => {
-      if (nextMode === '3d' && !supports3DPreview) return;
-      if (nextMode === renderMode) return;
-      sfx('click');
-      triggerHaptic('light');
-      setRenderMode(nextMode);
-      if (nextMode === '3d') {
-        setThreeDYaw(0);
-        setThreeDPitch(0);
-        setThreeDAutoSpin(false);
-        setStageCaption('');
-      } else {
-        // Clear any locked 3D-preview emote when returning to 2D so locked emotes never leak into 2D mode
-        setActiveEmote((prev) => (prev && !isEmoteUnlocked(prev.id) ? null : prev));
-        setStageCaption('');
-      }
-    },
-    [supports3DPreview, renderMode, isEmoteUnlocked]
-  );
-
-  const handleSelect3DClip = useCallback(
-    (clipId: AxolotlClipId) => {
-      sfx('click');
-      triggerHaptic('light');
-      setSelectedEmotion(null);
-      setThreeDClip(clipId);
-      const matchingEmote = EMOTES.find((e) => e.id === clipId) ?? null;
-      setActiveEmote(matchingEmote);
-      const meta = ALL_THREE_D_CLIPS.find((c) => c.id === clipId);
-      if (meta) flashCaption(meta.caption);
-    },
-    [flashCaption]
-  );
-
-  const handle3DTap = useCallback(() => {
-    const idx = THREE_D_TAP_CYCLE.indexOf(threeDClip);
-    const next = THREE_D_TAP_CYCLE[(idx + 1) % THREE_D_TAP_CYCLE.length];
-    handleSelect3DClip(next);
-  }, [threeDClip, handleSelect3DClip]);
-
-  const handle3DOrbitChange = useCallback((nextYaw: number, nextPitch: number) => {
-    setThreeDAutoSpin(false);
-    setThreeDYaw(nextYaw);
-    setThreeDPitch(nextPitch);
-  }, []);
 
   const handleSurpriseMe = useCallback(() => {
     sfx('unlock');
@@ -2087,15 +1818,8 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
     if (rolledEmote) {
       setActiveEmote(rolledEmote);
       setEmotePlayId((n) => n + 1);
-      if (renderMode === '3d') {
-        const clipId: AxolotlClipId = isThreeDEmoteClipId(rolledEmote.id) ? rolledEmote.id : 'cheer';
-        setThreeDClip(clipId);
-      }
     } else {
       setActiveEmote(null);
-      if (renderMode === '3d') {
-        setThreeDClip('idle');
-      }
     }
     triggerReaction('ecstatic');
     pulseStagePop();
@@ -2103,7 +1827,6 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
   }, [
     activeCharId,
     activeCharacter.name,
-    renderMode,
     isCosmeticUnlocked,
     isEmoteUnlocked,
     isEyeStyleUnlocked,
@@ -2121,12 +1844,9 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
     resetCharacter(activeCharId);
     setActiveEmote(null);
     setSelectedEmotion(null);
-    if (renderMode === '3d') {
-      setThreeDClip('idle');
-    }
     triggerReaction('relief');
     flashCaption(`Reset ${activeCharacter.name} to natural look`);
-  }, [activeCharId, activeCharacter.name, renderMode, resetCharacter, triggerReaction, flashCaption]);
+  }, [activeCharId, activeCharacter.name, resetCharacter, triggerReaction, flashCaption]);
 
   const heroSize = isWide ? 192 : isCompactLandscape ? 66 : isUltraNarrow ? 64 : 74;
   const thumbSize =
@@ -2138,8 +1858,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
   const gridCardWidth = isWide ? '31.5%' : isUltraNarrow ? '47.5%' : '31.1%';
   const charPortraitSize = isWide ? 34 : isUltraNarrow ? 18 : 22;
   const totalSlots = COSMETIC_SLOTS.length;
-  const is3DMode = supports3DPreview && renderMode === '3d';
-  const resetDisabled = !hasCustomStyle && !activeEmote && !selectedEmotion && !(is3DMode && threeDClip !== 'idle');
+  const resetDisabled = !hasCustomStyle && !activeEmote && !selectedEmotion;
   const signatureEyeName = EYE_STYLES_BY_ID[activeCharacter.defaultEyeStyle]?.name ?? 'Signature';
   const stageBiome: BiomeId = FIGHTER_STAGE_BIOME[activeCharId] ?? 'meadow';
   const stageBackdropSky = BIOME_BACKDROP_SKY[stageBiome];
@@ -2157,163 +1876,11 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
       ? 'cozy_dots'
       : activeEyeStyle;
   const showQuickEmotionBar =
-    is3DMode || activeTab === 'emotions' || (viewportW >= 600 && !isCompactLandscape);
-  const active3DTrackMeta = THREE_D_TRACKS.find((t) => t.id === threeDTrack) ?? THREE_D_TRACKS[0];
-  const threeDViewportSize = isWide ? 210 : isCompactLandscape ? 82 : isUltraNarrow ? 82 : 100;
+    activeTab === 'emotions' || (viewportW >= 600 && !isCompactLandscape);
   const mobileStageHeight = isCompactLandscape ? 92 : isUltraNarrow ? 98 : 114;
 
-  const modeTogglePill = supports3DPreview ? (
-    <View style={st.modeToggle} testID="style-store-render-mode-toggle">
-      <TouchableOpacity
-        testID="style-store-mode-2d"
-        onPress={() => handleSetRenderMode('2d')}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityState={{ selected: !is3DMode }}
-        accessibilityLabel="2D mode"
-        style={[st.modeToggleBtn, !is3DMode && st.modeToggleBtnActive]}
-      >
-        <Text style={[st.modeToggleText, !is3DMode && st.modeToggleTextActive]}>2D</Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        testID="style-store-mode-3d"
-        onPress={() => handleSetRenderMode('3d')}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-        accessibilityState={{ selected: is3DMode }}
-        accessibilityLabel="3D Toon preview mode"
-        style={[st.modeToggleBtn, is3DMode && st.modeToggleBtn3DActive]}
-      >
-        <Text style={[st.modeToggleText, is3DMode && st.modeToggleText3DActive]}>3D</Text>
-      </TouchableOpacity>
-    </View>
-  ) : null;
-
-  const threeDAnimationStrip =
-    showQuickEmotionBar && is3DMode ? (
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={st.quickEmotionScroll}
-        contentContainerStyle={st.threeDPoseRow}
-        testID="style-store-3d-anim-bar"
-      >
-        {THREE_D_PRIMARY_POSE_IDS.map((p) => {
-          const isOn = threeDClip === p.id && !selectedEmotion;
-          return (
-            <TouchableOpacity
-              key={p.id}
-              testID={`style-store-3d-clip-${p.id}`}
-              onPress={() => handleSelect3DClip(p.id)}
-              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-              style={[
-                st.threeDPoseChip,
-                isMobilePortrait && { width: mobilePoseChipW },
-                isOn && st.threeDClipChipActive,
-              ]}
-            >
-              <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
-                {p.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-        <TouchableOpacity
-          testID="style-store-3d-spin"
-          onPress={() => {
-            sfx('click');
-            setThreeDAutoSpin((v) => !v);
-          }}
-          hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-          style={[
-            st.threeDPoseChip,
-            isMobilePortrait && { width: mobilePoseChipW },
-            threeDAutoSpin && st.threeDClipChipActive,
-          ]}
-        >
-          <Text
-            style={[st.threeDPoseText, threeDAutoSpin && st.threeDPoseTextActive]}
-            numberOfLines={1}
-          >
-            {threeDAutoSpin ? 'Spinning' : 'Spin'}
-          </Text>
-        </TouchableOpacity>
-        {THREE_D_SECONDARY_CLIPS.map((c) => {
-          const isOn = threeDClip === c.id && !selectedEmotion;
-          return (
-            <TouchableOpacity
-              key={c.id}
-              testID={`style-store-3d-clip-${c.id}`}
-              onPress={() => handleSelect3DClip(c.id)}
-              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-              style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
-            >
-              <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
-                {c.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-        {THREE_D_SECONDARY_EMOTES.map((c) => {
-          const isOn = threeDClip === c.id;
-          return (
-            <TouchableOpacity
-              key={c.id}
-              testID={`style-store-3d-clip-${c.id}`}
-              onPress={() => handleSelect3DClip(c.id)}
-              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-              style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
-            >
-              <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
-                {c.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-        {THREE_D_ANGLES.map((ang) => {
-          const isOn = !threeDAutoSpin && threeDYaw === ang.yaw && threeDPitch === 0;
-          return (
-            <TouchableOpacity
-              key={ang.label}
-              testID={`style-store-3d-angle-${ang.yaw}`}
-              onPress={() => {
-                sfx('click');
-                setThreeDAutoSpin(false);
-                setThreeDYaw(ang.yaw);
-                setThreeDPitch(0);
-              }}
-              hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-              style={[st.threeDPoseChip, isOn && st.threeDClipChipActive]}
-            >
-              <Text style={[st.threeDPoseText, isOn && st.threeDPoseTextActive]} numberOfLines={1}>
-                {ang.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-        {__DEV__ && (
-          <TouchableOpacity
-            testID="style-store-3d-sockets"
-            onPress={() => {
-              sfx('click');
-              setThreeDShowSockets((v) => !v);
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-            style={[st.threeDPoseChip, threeDShowSockets && st.threeDClipChipActive]}
-          >
-            <Text
-              style={[st.threeDPoseText, threeDShowSockets && st.threeDPoseTextActive]}
-              numberOfLines={1}
-            >
-              Sockets
-            </Text>
-          </TouchableOpacity>
-        )}
-      </ScrollView>
-    ) : null;
-
   const quickEmotionChips =
-    showQuickEmotionBar && !is3DMode ? (
+    showQuickEmotionBar ? (
       <>
         <TouchableOpacity
           testID="style-store-emotion-auto"
@@ -2375,7 +1942,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
     ) : null;
 
   const quickEmotionStrip =
-    showQuickEmotionBar && !is3DMode ? (
+    showQuickEmotionBar ? (
       isWide ? (
         <View style={st.quickEmotionWrapGrid} testID="style-store-quick-emotions">
           {quickEmotionChips}
@@ -2471,15 +2038,10 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
                 {activeCharacter.name}
               </Text>
               <Text style={st.stageCharTag} numberOfLines={1}>
-                {is3DMode
-                  ? __DEV__
-                    ? `${active3DTrackMeta.label} · 14 clips · 23 faces · 10 eyes`
-                    : '3D Preview · 14 clips · 23 faces · 10 eyes'
-                  : activeCharacter.tagline}
+                {activeCharacter.tagline}
               </Text>
             </View>
             <View style={st.stageHeaderRight}>
-              {modeTogglePill}
               <View style={st.stageWornPill}>
                 <Text style={st.stageWornText}>
                   {equippedCount}/{totalSlots} WORN
@@ -2494,7 +2056,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
             style={[
               st.shadowboxOuter,
               st.nb3ShadowboxHost,
-              { backgroundColor: is3DMode ? '#DCEEF7' : stageBackdropSky },
+              { backgroundColor: stageBackdropSky },
               isWide
                 ? st.shadowboxWide
                 : isCompactLandscape
@@ -2506,9 +2068,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
             ]}
           >
             {/* Layer 0: NB3 Arctic Ice-Floe (Emperor Penguin / Ref 10) or Cozy Boutique Dressing-Room Diorama (ZERO baked character!) */}
-            {is3DMode ? (
-              <ThreeDTurntablePlinth />
-            ) : isArcticStage ? (
+            {isArcticStage ? (
               <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
                 <Image
                   source={NB3_HUB_ASSETS.wardrobeStageArctic}
@@ -2528,82 +2088,39 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
               </View>
             )}
 
-            {/* Layer 1: Live Animated Fighter Standee or 3D Turntable Figurine */}
-            {is3DMode ? (
-              <View testID="style-store-hero-3d-stage" style={[st.stageInnerFill, st.stage3DPerch]}>
-                <Style3DAxolotlPreview
-                  characterId={activeCharId}
-                  equipped={previewBare ? undefined : equipped}
-                  colorOverrides={previewBare ? undefined : colorOverrides}
-                  clip={threeDClip}
-                  emotion={selectedEmotion}
-                  eyeStyle={resolveEyeStyle(activeCharacter, stageEyeStyle)}
-                  track={threeDTrack}
-                  active={visible && appActive}
-                  yawDeg={threeDYaw}
-                  pitchDeg={threeDPitch}
-                  autoSpin={threeDAutoSpin}
-                  showSockets={threeDShowSockets}
-                  size={threeDViewportSize}
-                  onOrbitChange={handle3DOrbitChange}
-                  onTap={handle3DTap}
-                  onFallbackTo2D={() => setRenderMode('2d')}
-                  testID="style-store-3d-axolotl"
-                />
-                {isWide && (
-                  <TouchableOpacity
-                    testID="style-store-3d-reset-orbit"
-                    onPress={() => {
-                      sfx('click');
-                      setThreeDAutoSpin(false);
-                      setThreeDYaw(0);
-                      setThreeDPitch(0);
-                    }}
-                    activeOpacity={0.85}
-                    style={st.orbitCornerPill}
-                  >
-                    <Text style={st.orbitCornerText}>
-                      {threeDYaw === 0 && threeDPitch === 0 && !threeDAutoSpin
-                        ? 'Drag 360° · Tap to animate'
-                        : `Yaw ${threeDYaw}° · Tap to reset`}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            ) : (
-              <Pressable
-                testID="style-store-hero-tap"
-                onPress={handleHeroTap}
-                accessibilityRole="button"
-                accessibilityLabel={`Tap ${activeCharacter.name} to react`}
-                style={[st.stageInnerFill, st.stageStandeeLift, WEB_POINTER]}
-              >
-                <Animated.View style={stagePopStyle}>
-                  <PaperStandee
+            {/* Layer 1: Live Animated Fighter Standee */}
+            <Pressable
+              testID="style-store-hero-tap"
+              onPress={handleHeroTap}
+              accessibilityRole="button"
+              accessibilityLabel={`Tap ${activeCharacter.name} to react`}
+              style={[st.stageInnerFill, st.stageStandeeLift, WEB_POINTER]}
+            >
+              <Animated.View style={stagePopStyle}>
+                <PaperStandee
+                  size={heroSize}
+                  borderPx={2.6}
+                  showStandeeBase
+                  baseOffsetY={isWide ? -4 : -2}
+                >
+                  <SkeletalRigRenderer
+                    character={activeCharacter}
+                    equipped={previewBare ? undefined : equipped}
+                    colorOverrides={previewBare ? undefined : colorOverrides}
+                    eyeStyle={stageEyeStyle}
                     size={heroSize}
-                    borderPx={2.6}
-                    showStandeeBase
-                    baseOffsetY={isWide ? -4 : -2}
-                  >
-                    <SkeletalRigRenderer
-                      character={activeCharacter}
-                      equipped={previewBare ? undefined : equipped}
-                      colorOverrides={previewBare ? undefined : colorOverrides}
-                      eyeStyle={stageEyeStyle}
-                      size={heroSize}
-                      emotion={heroEmotion}
-                      mood="idle"
-                      reaction={reaction}
-                      emote={activeEmote}
-                      emotePlayId={emotePlayId}
-                      animate={visible && appActive}
-                      showShadow={false}
-                      testID="style-store-hero-rig"
-                    />
-                  </PaperStandee>
-                </Animated.View>
-              </Pressable>
-            )}
+                    emotion={heroEmotion}
+                    mood="idle"
+                    reaction={reaction}
+                    emote={activeEmote}
+                    emotePlayId={emotePlayId}
+                    animate={visible && appActive}
+                    showShadow={false}
+                    testID="style-store-hero-rig"
+                  />
+                </PaperStandee>
+              </Animated.View>
+            </Pressable>
 
             {/* Layer 2: NB3 3D Stepped Recessed Cardboard Shadowbox Frame Overlay */}
             <View pointerEvents="none" style={st.shadowboxFrameOverlay}>
@@ -2632,23 +2149,22 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
                     {`${equippedCount}/${totalSlots} WORN`}
                   </Text>
                 </View>
-                {modeTogglePill}
               </View>
             )}
 
-            {((!is3DMode && selectedEmotion) || stageCaption.length > 0 || (isWide && !is3DMode && activeEmote)) && (
+            {(selectedEmotion || stageCaption.length > 0 || (isWide && activeEmote)) && (
               <View style={st.captionRow}>
-                {((!is3DMode && selectedEmotion) || stageCaption.length > 0) && (
+                {(selectedEmotion || stageCaption.length > 0) && (
                   <Text
                     style={isWide ? st.captionText : st.captionTextCompact}
                     numberOfLines={2}
                   >
-                    {!is3DMode && selectedEmotion
+                    {selectedEmotion
                       ? `Face: ${EMOTION_META[selectedEmotion].label}`
                       : stageCaption}
                   </Text>
                 )}
-                {isWide && !is3DMode && activeEmote && (
+                {isWide && activeEmote && (
                   <TouchableOpacity
                     testID="style-store-stop-emote"
                     onPress={handleStopEmote}
@@ -2720,40 +2236,10 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({
           <View style={isWide ? st.quickEmotionWrap : st.quickEmotionWrapCompact}>
             {isWide && (
               <View style={st.stripLabelRow}>
-                <Text style={st.quickEmotionLabel}>
-                  {is3DMode
-                    ? __DEV__
-                      ? `3D ANIMATIONS · ${active3DTrackMeta.label.toUpperCase()}`
-                      : '3D ANIMATIONS'
-                    : 'LIVE EMOTIONS'}
-                </Text>
-                {__DEV__ && is3DMode && THREE_D_TRACKS.length > 1 && (
-                  <View style={st.trackSwitchRow}>
-                    {THREE_D_TRACKS.map((tr) => (
-                      <TouchableOpacity
-                        key={tr.id}
-                        testID={`style-store-3d-track-${tr.id}`}
-                        onPress={() => {
-                          sfx('click');
-                          setThreeDTrack(tr.id);
-                        }}
-                        style={[st.trackMiniChip, threeDTrack === tr.id && st.trackMiniChipActive]}
-                      >
-                        <Text
-                          style={[
-                            st.trackMiniText,
-                            threeDTrack === tr.id && st.trackMiniTextActive,
-                          ]}
-                        >
-                          {tr.shortLabel}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
+                <Text style={st.quickEmotionLabel}>LIVE EMOTIONS</Text>
               </View>
             )}
-            {is3DMode ? threeDAnimationStrip : quickEmotionStrip}
+            {quickEmotionStrip}
           </View>
         )}
       </View>
@@ -3826,16 +3312,10 @@ const st = StyleSheet.create({
   shadowboxUltraNarrow: {
     width: 102,
   },
-  scenerySvgWrap: {
-    ...StyleSheet.absoluteFillObject,
-  },
   stageInnerFill: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  stage3DPerch: {
-    paddingTop: 10,
   },
   captionRow: {
     flexDirection: 'row',
@@ -4533,120 +4013,11 @@ const st = StyleSheet.create({
     gap: 6,
     flexShrink: 0,
   },
-  modeToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#E5D8BF',
-    borderRadius: 999,
-    borderWidth: 1.25,
-    borderColor: '#C2AC8A',
-    padding: 2,
-    flexShrink: 0,
-  },
-  modeToggleBtn: {
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 999,
-  },
-  modeToggleBtnActive: {
-    backgroundColor: '#FFFDF8',
-    borderWidth: 1,
-    borderColor: '#C9B493',
-    ...PAPER_SHADOW.sm,
-  },
-  modeToggleBtn3DActive: {
-    backgroundColor: '#FFFDF8',
-    borderWidth: 1,
-    borderColor: '#C9B493',
-    ...PAPER_SHADOW.sm,
-  },
-  modeToggleText: {
-    fontSize: 10.5,
-    fontWeight: '900',
-    fontFamily: MONO_FONT,
-    color: '#85725C',
-  },
-  modeToggleTextActive: {
-    color: PAPER.ink,
-  },
-  modeToggleText3DActive: {
-    color: PAPER.ink,
-  },
-  orbitCornerPill: {
-    position: 'absolute',
-    bottom: 6,
-    right: 6,
-    backgroundColor: 'rgba(35, 26, 22, 0.78)',
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  orbitCornerText: {
-    fontFamily: MONO_FONT,
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: COLORS.ivoryCard,
-  },
   stripLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
-  },
-  trackSwitchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  trackMiniChip: {
-    backgroundColor: COLORS.paperBeige,
-    borderRadius: 999,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  trackMiniChipActive: {
-    backgroundColor: COLORS.tealSurface,
-  },
-  trackMiniText: {
-    fontSize: 9.5,
-    fontWeight: '900',
-    color: INK,
-  },
-  trackMiniTextActive: {
-    color: COLORS.canvasWhite,
-  },
-  threeDPoseRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingVertical: 1,
-    paddingRight: 4,
-  },
-  threeDPoseChip: {
-    height: 26,
-    paddingHorizontal: 8,
-    borderRadius: 13,
-    backgroundColor: '#EFE4CE',
-    borderWidth: 1,
-    borderBottomWidth: 2,
-    borderColor: '#C9B594',
-    borderBottomColor: '#B19975',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  threeDClipChipActive: {
-    backgroundColor: '#3A2B20',
-    borderColor: '#241911',
-    borderBottomColor: '#19110B',
-  },
-  threeDPoseText: {
-    fontFamily: BODY_FONT,
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#3A2B20',
-  },
-  threeDPoseTextActive: {
-    color: '#FAF2E1',
   },
 });
 

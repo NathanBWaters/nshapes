@@ -330,16 +330,6 @@ function buildScenes(fixtures) {
         ...baseStorage,
         'nshapes-storage\\adventure_v2_save': JSON.stringify(fixtures.richSave),
       },
-      setup: async (page) => {
-        // Native iOS/Android hides the WebGL-only 2D|3D toggle (Apple Guideline 2.3.3 accuracy)
-        await page.evaluate(() => {
-          const toggle = document.querySelector('[data-testid="style-store-render-mode-toggle"]');
-          if (toggle instanceof HTMLElement) {
-            toggle.style.display = 'none';
-          }
-        });
-        await page.waitForTimeout(150);
-      },
     },
   ];
 }

@@ -62,7 +62,6 @@ import Icon, { IconName } from './Icon';
 import { FighterAvatar } from './fighters';
 import type { FighterReactionEvent } from '@/utils/fighterAnimations';
 import { EnemyAvatar } from './enemies';
-import { prefetchEnemyAtlas, prefetchEnemyThumbSheet } from './enemies/enemySpriteRegistry';
 import { prefetchBiomeBackdrop } from '@/adventure/components/StageBackdrop';
 import { scheduleIdlePrefetch } from '@/utils/imagePreload';
 import { CHARACTERS } from '@/utils/gameDefinitions';
@@ -645,33 +644,24 @@ const MainMenu: React.FC<MainMenuProps> = ({
     }
   }, [adventureSave]);
 
-  // Eagerly decode the tiny 80.6 KB shared Pose0 enemy thumb sheet on mount so the frontier
-  // foe renders immediately with zero pop-in, then defer heavier offscreen backdrop + full
-  // fight atlas pre-warming until well after Home's visible media settles (never starve 4G boot!).
+  // Defer heavier offscreen backdrop pre-warming until after Home's visible media settles (never starve 4G boot!).
   const frontierBiome = adventure.frontierLevel.biome;
-  const frontierFoeName = adventure.frontierFoe.name;
   useEffect(() => {
     let cancelled = false;
-    let timerId: ReturnType<typeof setTimeout> | null = null;
     let cancelIdle: (() => void) | null = null;
-
-    void prefetchEnemyThumbSheet().finally(() => {
+    const timerId = setTimeout(() => {
       if (cancelled) return;
-      timerId = setTimeout(() => {
-        if (cancelled) return;
-        cancelIdle = scheduleIdlePrefetch(() => {
-          void prefetchBiomeBackdrop(frontierBiome);
-          void prefetchEnemyAtlas(frontierFoeName);
-        }, 600);
-      }, 2200);
-    });
+      cancelIdle = scheduleIdlePrefetch(() => {
+        void prefetchBiomeBackdrop(frontierBiome);
+      }, 600);
+    }, 2200);
 
     return () => {
       cancelled = true;
-      if (timerId !== null) clearTimeout(timerId);
+      clearTimeout(timerId);
       cancelIdle?.();
     };
-  }, [frontierBiome, frontierFoeName]);
+  }, [frontierBiome]);
 
   const spire = useMemo(() => {
     try {

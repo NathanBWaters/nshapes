@@ -2,19 +2,16 @@
  * Asset, Caching & Bundle Performance Budget Validator (`scripts/validate-assets.ts`).
  *
  * Prevents iPhone 14 Mobile Safari & iOS asset/texture/bundle regressions:
- *  1. `assets/enemies/enemy-thumbs-pose0.webp` exists, covers every enemy slug
- *     registered in `src/components/enemies/enemySpriteRegistry.ts`, stays
- *     `<= 150 KB` and `<= 1024×1024`.
- *  2. Every individual `assets/enemies/*.webp` sprite atlas stays `<= 400 KB`
- *     and `<= 1280×1280` (zero raw PNG regressions).
- *  3. All `assets/backdrops/*` are optimized WebP (`<= 120 KB` each, zero PNGs).
- *  4. All `assets/papercraft/**` are optimized WebP (zero PNGs, `<= 120 KB` each,
+ *  1. Any enemy assets under `assets/enemies/**` are optimized WebP (`<= 400 KB`,
+ *     `<= 1280×1280`, zero raw PNG regressions).
+ *  2. All `assets/backdrops/*` are optimized WebP (`<= 120 KB` each, zero PNGs).
+ *  3. All `assets/papercraft/**` are optimized WebP (zero PNGs, `<= 120 KB` each,
  *     `<= 1400 px` max edge, `<= 1.0 MP` each, total `<= 3.5 MB`).
- *  5. All `assets/textures/*` are optimized WebP (zero PNGs, `<= 256×256` each,
+ *  4. All `assets/textures/*` are optimized WebP (zero PNGs, `<= 256×256` each,
  *     total `<= 100 KB`).
- *  6. `public/_headers` configures `immutable` `Cache-Control` for both
+ *  5. `public/_headers` configures `immutable` `Cache-Control` for both
  *     `/_expo/static/*` and `/assets/*`.
- *  7. `babel.config.js` retains `omitNativeOnlyData` on `react-native-worklets/plugin`
+ *  6. `babel.config.js` retains `omitNativeOnlyData` on `react-native-worklets/plugin`
  *     for Web builds so dead worklet source strings stay stripped.
  */
 import * as fs from 'fs';
@@ -26,10 +23,8 @@ const KB = 1024;
 const MB = 1024 * 1024;
 
 const BUDGETS = {
-  enemyThumbMaxBytes: 150 * KB,
-  enemyThumbMaxDim: 1024,
-  enemyAtlasMaxBytes: 400 * KB,
-  enemyAtlasMaxDim: 1280,
+  enemyAssetMaxBytes: 400 * KB,
+  enemyAssetMaxDim: 1280,
   backdropMaxBytes: 120 * KB,
   backdropMaxW: 1280,
   backdropMaxH: 720,
@@ -95,45 +90,6 @@ function fmtKb(bytes: number): string {
   return `${(bytes / KB).toFixed(1)} KB`;
 }
 
-function parseEnemyRegistrySlugs(src: string): {
-  atlasSlugs: string[];
-  thumbSlotSlugs: Map<string, number>;
-  cols: number;
-  rows: number;
-} {
-  const colsMatch = src.match(/export\s+const\s+ENEMY_THUMB_SHEET_COLS\s*=\s*(\d+)/);
-  const rowsMatch = src.match(/export\s+const\s+ENEMY_THUMB_SHEET_ROWS\s*=\s*(\d+)/);
-  const cols = colsMatch ? Number(colsMatch[1]) : 0;
-  const rows = rowsMatch ? Number(rowsMatch[1]) : 0;
-
-  const sourcesMatch = src.match(/const\s+ENEMY_ATLAS_SOURCES\s*=\s*\{([\s\S]*?)\}\s*as\s+const/);
-  const atlasSlugs: string[] = [];
-  if (sourcesMatch) {
-    const body = sourcesMatch[1];
-    const lineRe = /assets\/enemies\/([a-z0-9-]+)\.webp/g;
-    let m: RegExpExecArray | null;
-    while ((m = lineRe.exec(body)) !== null) {
-      atlasSlugs.push(m[1]);
-    }
-  }
-
-  const slotsMatch = src.match(
-    /const\s+ENEMY_THUMB_SLOTS\s*:[\s\S]*?=\s*\{([\s\S]*?)\};/
-  );
-  const thumbSlotSlugs = new Map<string, number>();
-  if (slotsMatch) {
-    const body = slotsMatch[1];
-    const slotRe = /(?:'([a-z0-9-]+)'|"([a-z0-9-]+)"|([a-z0-9-]+))\s*:\s*(\d+)/g;
-    let m: RegExpExecArray | null;
-    while ((m = slotRe.exec(body)) !== null) {
-      const slug = m[1] || m[2] || m[3];
-      thumbSlotSlugs.set(slug, Number(m[4]));
-    }
-  }
-
-  return { atlasSlugs, thumbSlotSlugs, cols, rows };
-}
-
 function checkHeadersFile(errors: string[]): void {
   const headersPath = path.join(ROOT, 'public', '_headers');
   if (!fs.existsSync(headersPath)) {
@@ -193,85 +149,32 @@ function checkBabelWorkletsConfig(errors: string[]): void {
 function main(): void {
   const errors: string[] = [];
 
-  // 1. Enemy Pose0 Thumbnail Sheet + Enemy Sprite Atlases
-  const registryPath = path.join(ROOT, 'src', 'components', 'enemies', 'enemySpriteRegistry.ts');
-  const registrySrc = fs.readFileSync(registryPath, 'utf8');
-  const { atlasSlugs, thumbSlotSlugs, cols, rows } = parseEnemyRegistrySlugs(registrySrc);
-
-  if (atlasSlugs.length === 0) {
-    errors.push('Failed to parse enemy atlas slugs from enemySpriteRegistry.ts.');
-  }
-
-  const thumbPath = path.join(ROOT, 'assets', 'enemies', 'enemy-thumbs-pose0.webp');
-  let thumbBytes = 0;
-  let thumbDims: ImageDims | null = null;
-  if (!fs.existsSync(thumbPath)) {
-    errors.push('Missing combined Pose0 enemy thumbnail sheet `assets/enemies/enemy-thumbs-pose0.webp`.');
-  } else {
-    const buf = fs.readFileSync(thumbPath);
-    thumbBytes = buf.length;
-    thumbDims = readWebpDims(buf);
-    if (!thumbDims) {
-      errors.push(`${rel(thumbPath)} is not a valid WebP image.`);
-    } else {
-      if (thumbBytes > BUDGETS.enemyThumbMaxBytes) {
-        errors.push(
-          `${rel(thumbPath)} is ${fmtKb(thumbBytes)} (budget <= ${fmtKb(BUDGETS.enemyThumbMaxBytes)}).`
-        );
-      }
-      if (thumbDims.w > BUDGETS.enemyThumbMaxDim || thumbDims.h > BUDGETS.enemyThumbMaxDim) {
-        errors.push(
-          `${rel(thumbPath)} is ${thumbDims.w}x${thumbDims.h} (budget <= ${BUDGETS.enemyThumbMaxDim}x${BUDGETS.enemyThumbMaxDim}).`
-        );
-      }
-    }
-  }
-
-  const maxSlots = cols * rows;
-  for (const slug of atlasSlugs) {
-    const slot = thumbSlotSlugs.get(slug);
-    if (slot === undefined) {
-      errors.push(
-        `Enemy slug "${slug}" in ENEMY_ATLAS_SOURCES is missing a slot in ENEMY_THUMB_SLOTS (enemy-thumbs-pose0.webp coverage).`
-      );
-    } else if (maxSlots > 0 && (slot < 0 || slot >= maxSlots)) {
-      errors.push(
-        `Enemy slug "${slug}" thumb slot ${slot} exceeds ${cols}x${rows} Pose0 sheet capacity (${maxSlots}).`
-      );
-    }
-    const atlasFile = path.join(ROOT, 'assets', 'enemies', `${slug}.webp`);
-    if (!fs.existsSync(atlasFile)) {
-      errors.push(`Registered enemy atlas missing on disk: ${rel(atlasFile)}.`);
-    }
-  }
-
+  // 1. Enemy assets under assets/enemies/ (when present: optimized WebP only, <= 400 KB, <= 1280x1280)
   const enemyFiles = walkFiles(path.join(ROOT, 'assets', 'enemies'));
-  let enemyAtlasCount = 0;
-  let enemyAtlasMaxBytes = 0;
+  let enemyAssetCount = 0;
+  let enemyAssetMaxBytes = 0;
   for (const file of enemyFiles) {
-    const base = path.basename(file);
     const ext = path.extname(file).toLowerCase();
     if (ext !== '.webp') {
       errors.push(`Non-WebP asset in assets/enemies/: ${rel(file)} (must be optimized .webp).`);
       continue;
     }
-    if (base === 'enemy-thumbs-pose0.webp') continue;
-    enemyAtlasCount++;
+    enemyAssetCount++;
     const buf = fs.readFileSync(file);
-    if (buf.length > enemyAtlasMaxBytes) enemyAtlasMaxBytes = buf.length;
+    if (buf.length > enemyAssetMaxBytes) enemyAssetMaxBytes = buf.length;
     const dims = readWebpDims(buf);
     if (!dims) {
       errors.push(`${rel(file)} is not a valid WebP image.`);
       continue;
     }
-    if (buf.length > BUDGETS.enemyAtlasMaxBytes) {
+    if (buf.length > BUDGETS.enemyAssetMaxBytes) {
       errors.push(
-        `${rel(file)} is ${fmtKb(buf.length)} (budget <= ${fmtKb(BUDGETS.enemyAtlasMaxBytes)}).`
+        `${rel(file)} is ${fmtKb(buf.length)} (budget <= ${fmtKb(BUDGETS.enemyAssetMaxBytes)}).`
       );
     }
-    if (dims.w > BUDGETS.enemyAtlasMaxDim || dims.h > BUDGETS.enemyAtlasMaxDim) {
+    if (dims.w > BUDGETS.enemyAssetMaxDim || dims.h > BUDGETS.enemyAssetMaxDim) {
       errors.push(
-        `${rel(file)} is ${dims.w}x${dims.h} (budget <= ${BUDGETS.enemyAtlasMaxDim}x${BUDGETS.enemyAtlasMaxDim}).`
+        `${rel(file)} is ${dims.w}x${dims.h} (budget <= ${BUDGETS.enemyAssetMaxDim}x${BUDGETS.enemyAssetMaxDim}).`
       );
     }
   }
@@ -389,8 +292,7 @@ function main(): void {
 
   console.log(
     `✓ Asset & bundle budgets validated: ` +
-      `Pose0 thumbs (${fmtKb(thumbBytes)}, ${thumbDims?.w}x${thumbDims?.h}, ${atlasSlugs.length}/${atlasSlugs.length} slugs), ` +
-      `${enemyAtlasCount} enemy atlases (max ${fmtKb(enemyAtlasMaxBytes)}), ` +
+      `${enemyAssetCount} enemy WebP assets${enemyAssetCount > 0 ? ` (max ${fmtKb(enemyAssetMaxBytes)})` : ''}, ` +
       `${backdropFiles.length} WebP backdrops (max ${fmtKb(backdropMaxBytes)}), ` +
       `${papercraftFiles.length} WebP papercraft (${(papercraftTotalBytes / MB).toFixed(2)} MB, max ${fmtKb(papercraftMaxBytes)}), ` +
       `${textureFiles.length} WebP textures (${fmtKb(texturesTotalBytes)}), ` +

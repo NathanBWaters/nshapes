@@ -552,7 +552,7 @@ function resolveRelativeAssetKey(rawUrl: string): string | null {
 /**
  * Pre-warm `assetCache` for every `<img>` and CSS `background-image: url(...)`
  * currently mounted inside `root` (including React Native Web `<Image>` sprites
- * like `EnemySpriteRig` `.webp` assets and `StageBackdrop` diorama PNGs).
+ * like enemy standee `.webp` assets and `StageBackdrop` diorama plates).
  */
 export async function warmDomAssetCache(
   root: HTMLElement,

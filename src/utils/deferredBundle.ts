@@ -9,8 +9,7 @@
  * cards, replay theater, feedback decks, summit studio) completely out of
  * cold-boot `/` JS while letting idle prefetch warm everything in one request.
  *
- * Truly isolated leaf chunks (`StyleStoreModal`, `AudioStudio`,
- * `threeRenderersBundle`) stay in their own separate async chunks.
+ * Truly isolated leaf chunks (`StyleStoreModal`, `AudioStudio`) stay in their own separate async chunks.
  */
 export { default as AdventureMode } from '@/adventure/AdventureMode';
 export { default as AdventureRun } from '@/adventure/components/AdventureRun';

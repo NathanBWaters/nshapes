@@ -26,7 +26,6 @@ import {
   Svg,
 } from 'react-native-svg';
 import { EnemyAvatar } from '@/components/enemies';
-import { prefetchEnemyAtlases, prefetchEnemyThumbSheet } from '@/components/enemies/enemySpriteRegistry';
 import { FighterAvatar } from '@/components/fighters';
 import { prefetchBiomeBackdrop } from '@/adventure/components/StageBackdrop';
 import { scheduleIdlePrefetch } from '@/utils/imagePreload';
@@ -363,22 +362,12 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
   );
   const palette = MAP_BIOME_PALETTES[map.biome] ?? MAP_BIOME_PALETTES.woods;
 
-  // Proactively pre-warm Pose0 thumbs, biome stage backdrop, Act boss & reachable enemy atlases
-  const bossFoeName = bossFoe?.name;
+  // Proactively pre-warm biome stage backdrop during idle time
   useEffect(() => {
-    void prefetchEnemyThumbSheet();
     return scheduleIdlePrefetch(() => {
       void prefetchBiomeBackdrop(map.biome);
-      const names: string[] = [];
-      if (bossFoeName) names.push(bossFoeName);
-      for (const n of map.nodes) {
-        if (!reachable.has(n.id)) continue;
-        const f = n.encounter?.foes[0];
-        if (f) names.push(foeDisplay(f).name);
-      }
-      void prefetchEnemyAtlases(names);
     });
-  }, [map.biome, map.nodes, reachable, bossFoeName]);
+  }, [map.biome]);
 
   // Precompute exact geometric X-crossings between adjacent-row diagonal edges for dainty leaf accents
   const trailCrossings = useMemo(() => {
