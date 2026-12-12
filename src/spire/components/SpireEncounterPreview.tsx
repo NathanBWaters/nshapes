@@ -700,7 +700,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                     !isLightCanopy && st.forestTauntDark,
                     { fontSize: scaleText(11.5, textScale) },
                   ]}
-                  numberOfLines={1}
+                  numberOfLines={2}
                 >
                   “{foeTaunt}”
                 </Text>

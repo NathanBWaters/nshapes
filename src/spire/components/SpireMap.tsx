@@ -489,7 +489,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                       <EnemyAvatar enemy={bossFoe} size={isNarrow ? 28 : 34} mood="enraged" variant="closeup" animate={false} lightweight />
                     </PaperSticker>
                   </View>
-                  <Text style={[st.bossPreviewText, isNarrow && st.bossPreviewTextNarrow]} numberOfLines={1}>
+                  <Text style={[st.bossPreviewText, isNarrow && st.bossPreviewTextNarrow]} numberOfLines={2}>
                     {bossFoe.name}
                   </Text>
                   {!isNarrow && (
@@ -560,7 +560,7 @@ const SpireMap: React.FC<Props> = ({ run, onSelectNode, onReorderWeapon, onSelec
                 accessibilityLabel={`Peak Boss ${bossFoe.name}: ${map.bossArchetype ?? ''}. Tap to inspect build strategy.`}
                 style={st.bossForecastPill}
               >
-                <Text style={st.bossForecastTitle} numberOfLines={1}>
+                <Text style={st.bossForecastTitle} numberOfLines={2}>
                   PEAK OVERLORD · {bossFoe.name.toUpperCase()}
                   {map.bossArchetype ? ` (${map.bossArchetype})` : ''}
                 </Text>
@@ -1279,12 +1279,14 @@ const st = StyleSheet.create({
   bossPreviewText: {
     flexShrink: 1,
     fontFamily: DISPLAY_FONT,
-    fontSize: 11.5,
+    fontSize: 11,
+    lineHeight: 12.5,
     fontWeight: '900',
     color: PAPER.ink,
   },
   bossPreviewTextNarrow: {
-    fontSize: 10.5,
+    fontSize: 9.5,
+    lineHeight: 11,
   },
   scrollContent: {
     paddingHorizontal: 14,
@@ -1529,12 +1531,14 @@ const st = StyleSheet.create({
     backgroundColor: PAPER.creamDeep,
   },
   promptStack: {
+    width: '100%',
     alignItems: 'center',
     gap: 6,
     marginBottom: 4,
     paddingHorizontal: 10,
   },
   bossForecastPill: {
+    width: '100%',
     maxWidth: 340,
     backgroundColor: 'rgba(251, 246, 234, 0.94)',
     borderWidth: 1.5,
