@@ -42,6 +42,8 @@ export {
   hasAlienEnemyAssets,
   prefetchAlienEnemyAssets,
   registerAlienAssets,
+  registerAlienLegacyAliases,
+  registerAlienManifest,
   registerAlienProfiles,
   toAlienSlug,
 } from './alienEnemyRegistry';

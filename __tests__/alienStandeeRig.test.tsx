@@ -22,6 +22,7 @@ import {
   normalizeAlienCodeMotionEffect,
   normalizeAlienCodeMotionLayers,
   registerAlienAssets,
+  registerAlienManifest,
   registerAlienProfiles,
   resolveAlienPoseSource,
   resolvePlaneEffects,
@@ -207,22 +208,52 @@ describe('Alien Enemy Types, Thresholds, and Registry Contracts', () => {
     registerAlienAssets('mind-throne-oracle', MOCK_ALIEN_ASSETS);
     expect(hasAlienEnemyAssets('Ancient Dragon')).toBe(true);
     expect(getAlienPoseAssets('Ancient Dragon')).toBe(MOCK_ALIEN_ASSETS);
+
+    // Manifest loader supports both enemies[] and legacyAliases (matching docs/alien-roster-manifest.json)
+    registerAlienManifest({
+      enemies: [
+        {
+          slug: 'scout-bloop',
+          legacyKey: 'Dozy Bunny',
+          legacyName: 'Dozy Bunny',
+          alienName: 'Scout Bloop',
+          brainTier: 1,
+          accentColor: '#9EE0C5',
+          secondaryColor: '#3B261D',
+          hover: false,
+          codeMotionLayers: ['standee_pedestal', 'rotating_eye', 'dizzy_stars'],
+        },
+      ],
+      legacyAliases: { Rabbit: 'scout-bloop' },
+    });
+    expect(toAlienSlug('Rabbit')).toBe('scout-bloop');
+    expect(getAlienVisualProfile('Rabbit').slug).toBe('scout-bloop');
   });
 
-  it('splits back/front code motion effects properly, injects dizzy_stars on defeat, and keeps closeup clean', () => {
-    const effects = ['ufo_hover_beam', 'orbiting_cards', 'rotating_eye', 'lightning_halo'] as const;
+  it('splits back/front code motion effects properly, gates dizzy_stars strictly on defeat, and keeps closeup clean', () => {
+    const effects = [
+      'ufo_hover_beam',
+      'orbiting_cards',
+      'rotating_eye',
+      'lightning_halo',
+      'dizzy_stars',
+    ] as const;
     expect(resolvePlaneEffects(effects, 'back', false, false)).toEqual([
       'ufo_hover_beam',
       'orbiting_cards',
       'lightning_halo',
     ]);
+    // Alive enemies do NOT show dizzy_stars even when listed in manifest codeMotionLayers
     expect(resolvePlaneEffects(effects, 'front', false, false)).toEqual([
       'orbiting_cards',
       'rotating_eye',
       'lightning_halo',
     ]);
-    // Defeat automatically injects dizzy_stars on front plane
+    // Defeat automatically shows dizzy_stars on front plane (whether listed or not)
     expect(resolvePlaneEffects(['brain_pulse'], 'front', true, false)).toEqual(['dizzy_stars']);
+    expect(resolvePlaneEffects(['standee_pedestal', 'dizzy_stars'], 'front', true, false)).toEqual([
+      'dizzy_stars',
+    ]);
     // Closeup suppresses full-body arena overlays while alive
     expect(resolvePlaneEffects(effects, 'back', false, true)).toEqual([]);
     expect(resolvePlaneEffects(effects, 'front', false, true)).toEqual([]);

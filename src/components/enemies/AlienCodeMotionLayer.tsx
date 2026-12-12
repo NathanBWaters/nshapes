@@ -77,6 +77,9 @@ export function resolvePlaneEffects(
   if (!closeup) {
     for (let i = 0; i < effects.length; i++) {
       const fx = effects[i];
+      // `dizzy_stars` is declared in manifest `codeMotionLayers` for every alien's KO state:
+      // only render orbiting cartoon stars when the alien is actually defeated!
+      if (fx === 'dizzy_stars' && !defeated) continue;
       if (allowed.has(fx) && !out.includes(fx)) {
         out.push(fx);
       }

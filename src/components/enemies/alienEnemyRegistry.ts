@@ -68,6 +68,35 @@ export function registerAlienProfiles(entries: readonly AlienManifestEntryLike[]
 }
 
 /**
+ * Registers `legacyAliases` map from `docs/alien-roster-manifest.json`
+ * (e.g. `{ 'Rabbit': 'scout-bloop', 'Bramble Frog': 'gloop-hop' }`).
+ */
+export function registerAlienLegacyAliases(aliases: Readonly<Record<string, string>>): void {
+  const keys = Object.keys(aliases);
+  for (let i = 0; i < keys.length; i++) {
+    const alias = keys[i];
+    const targetSlug = aliases[alias];
+    if (alias && targetSlug) {
+      SLUG_BY_ALIAS.set(alias.trim().toLowerCase(), targetSlug.trim().toLowerCase());
+    }
+  }
+}
+
+/**
+ * Convenience loader for `docs/alien-roster-manifest.json` registering both
+ * `enemies` visual profiles and `legacyAliases` in a single call.
+ */
+export function registerAlienManifest(manifest: {
+  enemies: readonly AlienManifestEntryLike[];
+  legacyAliases?: Readonly<Record<string, string>>;
+}): void {
+  registerAlienProfiles(manifest.enemies);
+  if (manifest.legacyAliases) {
+    registerAlienLegacyAliases(manifest.legacyAliases);
+  }
+}
+
+/**
  * Registers runtime pose asset overrides (useful for dynamic pilots, storybook previews,
  * and unit tests without mutating the auto-generated `alienEnemyAssets.ts` module).
  */
