@@ -115,8 +115,8 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all 43 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
-      expect(SPOTLIGHT_CATALOG).toHaveLength(43);
+    it('covers all 44 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(44);
       const ids = new Set<string>(SPOTLIGHT_CATALOG.map(t => t.id));
       expect(ids.has('combat_midfight_shop')).toBe(false);
       expect(ids.has('combat_midfight_levelup')).toBe(false);
@@ -135,6 +135,7 @@ describe('Spotlight Coach System', () => {
         'combat_snare_card',
         'combat_weapon_belt',
         'combat_score_equation',
+        'combat_score_modal',
         'combat_evolution_charging',
         'combat_evolution_ignited',
         'combat_shading_surge',
@@ -362,6 +363,9 @@ describe('Spotlight Coach System', () => {
       expect(pickRelevantCombatTour({ parryPhase: 'calm', isFirstLevel: true })).toBe('combat_first_battle');
       // Non-1-1 levels NEVER fall back to combat_first_battle
       expect(pickRelevantCombatTour({ parryPhase: 'calm', isFirstLevel: false })).toBe('combat_score_equation');
+      expect(
+        pickRelevantCombatTour({ parryPhase: 'calm', isFirstLevel: false, showDamageHud: true, canInspectScoreBar: true })
+      ).toBe('combat_score_modal');
       expect(pickRelevantCombatTour({ parryPhase: 'calm', isFirstLevel: false, hasHearts: true })).toBe(
         'combat_hearts_and_goals'
       );
@@ -1120,9 +1124,71 @@ describe('Spotlight Coach System', () => {
         expect(api.isActive).toBe(false);
       });
       expect(SpotlightStorage.hasSeen('combat_score_equation')).toBe(false);
+      expect(SpotlightStorage.hasSeen('combat_score_modal')).toBe(false);
       expect(SpotlightStorage.hasSeen('combat_gold_card')).toBe(false);
       expect(SpotlightStorage.hasSeen('combat_hints')).toBe(false);
       uHud.unmount();
+
+      // 7. On 1-5 (when more weapons are equipped & canInspectScoreBar unlocks): combat_score_modal introduces the Damage Breakdown modal!
+      SpotlightStorage.resetAll();
+      SpotlightStorage.markSeen('combat_hearts_and_goals');
+      SpotlightStorage.markSeen('combat_weapon_belt');
+      SpotlightStorage.markSeen('combat_score_equation');
+      const lvl15 = getLevel('1-5');
+      const save15 = {
+        ...createNewSave(),
+        stars: { '1-1': 3, '1-2': 3, '1-3': 3, '1-4': 3 },
+        charms: ['blast-powder', 'pinata', 'prismatic-ray', 'snowball'],
+        unlockedWeapons: ['blast-powder', 'pinata', 'prismatic-ray', 'snowball'],
+      };
+      const run15Base = createRun(lvl15, save15, { seed: 7 });
+      const run15: RunState = {
+        ...run15Base,
+        matches: 1,
+        board: run15Base.board.map(stripSpecials),
+        lastSetIgnition: run11.lastSetIgnition,
+      };
+      const ModalProbe: React.FC<{ onApi: (c: SpotlightContextValue) => void }> = ({ onApi }) => {
+        const ctx = useSpotlight();
+        useEffect(() => {
+          onApi(ctx);
+        }, [ctx, onApi]);
+        const scoreRef = useSpotlightTarget('combat:score-bar', {
+          measure: async () => ({ x: 10, y: 120, width: 320, height: 28 }),
+        });
+        useCombatSpotlights({
+          run: run15,
+          level: lvl15,
+          anchors: mockAnchors,
+          stageOriginRef,
+          isCoop: false,
+          practice: false,
+          ended: false,
+          opening: false,
+          fxBusy: false,
+          blockedByModal: false,
+          showPassivesHud: false,
+          showDamageHud: true,
+          canInspectScoreBar: true,
+        });
+        return <View ref={scoreRef} />;
+      };
+      const uModal = render(
+        <SafeAreaProvider initialMetrics={SAFE_METRICS}>
+          <SpotlightAppProvider>
+            <ModalProbe onApi={c => { api = c; }} />
+          </SpotlightAppProvider>
+        </SafeAreaProvider>
+      );
+      await waitFor(() => {
+        expect(api.session?.tour.id).toBe('combat_score_modal');
+      });
+      uModal.unmount();
+
+      // And combat_score_equation uses non-interactive `pause` (just tells new players what the bar does)
+      const eqTour = SPOTLIGHT_CATALOG.find(t => t.id === 'combat_score_equation');
+      expect(eqTour?.steps[0].interaction).toBe('pause');
+      expect(eqTour?.steps[0].body).not.toMatch(/tap this damage bar/i);
     });
 
     it('useAutoSpotlight keeps its delay timer stable when speaker changes and scopes dismissTransient by tourId', async () => {

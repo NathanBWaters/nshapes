@@ -86,6 +86,7 @@ const HighlightStageModal: React.FC<Props> = ({
         fighter: snapshot.fighter,
         speed: activeSpeed,
         resetFirst: true,
+        turnDamage: snapshot.ignition?.turnDamage,
       });
       setPlayNonce(n => n + 1);
     },

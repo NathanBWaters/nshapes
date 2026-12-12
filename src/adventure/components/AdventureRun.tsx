@@ -113,6 +113,7 @@ import {
   parryOnboardingCallout,
   resolvePracticeFeatures,
   resolvePracticeLevel,
+  shouldAllowDamageBarInspect,
   shouldShowDamageNumbers,
   shouldShowPassiveHud,
   showsTraitChecks,
@@ -1007,6 +1008,9 @@ const AdventureRun: React.FC<Props> = ({
     const isFinishingBlow = run.status === 'won' && (!chrome?.requireKnockoutToWin || run.endReason === 'defeated');
     // Repeat awakenings use non-blocking EvolutionBanner (first awakening plays full Cut-In)
     const bannerOnlyEvolutions = new Set(seenCutInEvosRef.current);
+    const stagedHasLead = staged.some(
+      e => !e.text && (e.type === 'hit' || e.type === 'rainbow' || e.type === 'surge_hit')
+    );
     const nextScript = scriptFor(staged, {
       weapons: run.weapons,
       gridMs: band.gridMs,
@@ -1016,6 +1020,7 @@ const AdventureRun: React.FC<Props> = ({
       bannerOnlyRecipes: bannerOnlyEvolutions,
       forceBanner: isCoop,
       isFinishingBlow,
+      turnDamage: stagedHasLead ? run.lastSetIgnition?.turnDamage : undefined,
     });
     const addedDamage = nextScript.segments.reduce(
       (sum, seg) => sum + (seg.kind === 'beats' ? seg.beats.reduce((d, b) => d + b.damage, 0) : 0),
@@ -1917,6 +1922,9 @@ const AdventureRun: React.FC<Props> = ({
     ? true
     : (!isFirstTimeTutorialNoGear && shouldShowDamageNumbers(level, startSave)) ||
       Boolean(run.openingTutorial?.damageBarUnlocked);
+  const canInspectScoreBar =
+    !run.openingTutorial &&
+    (chrome?.alwaysShowHudStats ? true : shouldAllowDamageBarInspect(level, startSave));
   const showCoinsHud =
     run.features.has('coins') &&
     (Boolean(chrome?.alwaysShowHudStats) || Boolean(startSave.coinsUnlocked)) &&
@@ -1953,6 +1961,7 @@ const AdventureRun: React.FC<Props> = ({
     evolutionCutInActive: Boolean(fx.cutIn),
     showPassivesHud,
     showDamageHud,
+    canInspectScoreBar,
     sacrificeUnlocked: isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null,
     showInactivityBar: Boolean(ui.showInactivityBar),
   });
@@ -2675,6 +2684,7 @@ const AdventureRun: React.FC<Props> = ({
     () => openHudInspect({ kind: 'score' }),
     [openHudInspect]
   );
+  const scoreBarPress = canInspectScoreBar ? openScoreInspect : undefined;
   const closeHudInspect = useCallback(() => setHudInspect(null), []);
   const handleSelectedCount = useCallback(
     (c: number) => {
@@ -3768,7 +3778,7 @@ const AdventureRun: React.FC<Props> = ({
                       landSeq={leadLandSeq}
                       impactMs={leadImpactMs}
                       guardPress={thumbZoneGuarded}
-                      onPress={openScoreInspect}
+                      onPress={scoreBarPress}
                     />
                   </SpotlightTarget>
                 )}
@@ -3786,7 +3796,7 @@ const AdventureRun: React.FC<Props> = ({
                     landSeq={leadLandSeq}
                     impactMs={leadImpactMs}
                     guardPress={thumbZoneGuarded}
-                    onPress={openScoreInspect}
+                    onPress={scoreBarPress}
                   />
                 </SpotlightTarget>
                 {parryBarNode}
@@ -3803,7 +3813,7 @@ const AdventureRun: React.FC<Props> = ({
                     landSeq={leadLandSeq}
                     impactMs={leadImpactMs}
                     guardPress={thumbZoneGuarded}
-                    onPress={openScoreInspect}
+                    onPress={scoreBarPress}
                   />
                 </SpotlightTarget>
                 <SpotlightTarget id="combat:surge-bar" style={{ flex: 0.92, minWidth: 0 }}>
@@ -3822,7 +3832,7 @@ const AdventureRun: React.FC<Props> = ({
                     landSeq={leadLandSeq}
                     impactMs={leadImpactMs}
                     guardPress={thumbZoneGuarded}
-                    onPress={openScoreInspect}
+                    onPress={scoreBarPress}
                   />
                 </SpotlightTarget>
                 <SpotlightTarget id="combat:goal-chip" style={{ flexShrink: 0 }}>
@@ -3871,7 +3881,7 @@ const AdventureRun: React.FC<Props> = ({
                       landSeq={leadLandSeq}
                       impactMs={leadImpactMs}
                       guardPress={thumbZoneGuarded}
-                      onPress={openScoreInspect}
+                      onPress={scoreBarPress}
                     />
                   </SpotlightTarget>
                 )}
@@ -4161,7 +4171,7 @@ const AdventureRun: React.FC<Props> = ({
               landSeq={leadLandSeq}
               impactMs={leadImpactMs}
               guardPress={thumbZoneGuarded}
-              onPress={openScoreInspect}
+              onPress={scoreBarPress}
             />
           </SpotlightTarget>
         )}

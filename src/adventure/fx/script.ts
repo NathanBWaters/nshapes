@@ -76,6 +76,8 @@ export interface ScriptContext {
   forceBanner?: boolean;
   /** True when this cascade delivers a battle-winning finishing blow (simulates 2× VFX damage weight). */
   isFinishingBlow?: boolean;
+  /** Total damage dealt across the entire match turn (primary hit + all after-effects), matching the Damage Bar. */
+  turnDamage?: number;
 }
 
 /** The per-weapon evolution an event refers to (resolved from `source: evo:<id>` or `text` id/name). */
@@ -136,10 +138,14 @@ export const sourceOfEvent = (e: RunEvent, ctx: ScriptContext): BeatSource | nul
 const isContribution = (e: RunEvent): boolean =>
   e.type !== 'rule' || ((e.amount ?? 0) > 0 && Number.isFinite(e.amount) && !e.slots && !(e.text ?? '').includes('×'));
 
-/** The Set that leads a cascade: a plain hit, or a Rainbow */
-const isLead = (e: RunEvent): boolean => isSetHit(e) || e.type === 'rainbow';
+/** The player's primary Set hit that leads a cascade (plain hit, Rainbow, or Trait Surge — never a named follow-up/Echo/ally hit). */
+const isLead = (e: RunEvent): boolean => !e.text && (e.type === 'hit' || e.type === 'rainbow' || e.type === 'surge_hit');
 
-const beatsOf = (events: RunEvent[], ctx: ScriptContext): Segment => {
+/** Format a follow-up damage sticker inside a Set cascade as a clear contribution (`BLAST 12 DMG` -> `BLAST +12`). */
+const followUpContributionLabel = (label: string): string =>
+  label.replace(/\s+(\d[\d.,KMB]*)\s+DMG$/i, ' +$1');
+
+const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: number, batchHasLead = false): Segment => {
   const held = ctx.weapons.map(w => w.id);
   const setHit = events.some(isSetHit);
   const steps = events.filter(e => takesChainSlot(e, held, setHit)).length;
@@ -216,10 +222,21 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext): Segment => {
     const flies = !!row.orb && !sour && isContribution(e) && !echoesHit(e);
     const slots = e.slots ?? [];
     const damage = row.damage ? Math.max(0, e.amount ?? 0) : 0;
-    const tier = hitTier(damage);
-    const bigTier = bigHitTier(damage);
-    const text = echoesHit(e) ? null : row.label?.(e) ?? null;
-    const prefix = text ? bigHitCalloutPrefix(damage) : null;
+    const isLeadBeat = e === lead;
+    // The big lead number over the enemy displays the full move total (primary + after-effects)
+    // so it matches the Damage Bar 1:1, while `beat.damage` stays per-event so HP-bar drain never double-counts.
+    const displayDamage =
+      isLeadBeat && leadTotalDamage !== undefined && leadTotalDamage > 0 ? leadTotalDamage : damage;
+    const tier = hitTier(displayDamage);
+    const bigTier = bigHitTier(displayDamage);
+    const rawText = echoesHit(e)
+      ? null
+      : row.label?.(isLeadBeat && displayDamage !== damage ? { ...e, amount: displayDamage } : e) ?? null;
+    const text =
+      rawText && !isLeadBeat && batchHasLead && row.damage && damage > 0
+        ? followUpContributionLabel(rawText)
+        : rawText;
+    const prefix = text ? bigHitCalloutPrefix(displayDamage) : null;
     const label = text && prefix ? `${prefix} ${text}` : text;
     const laneKey = flies && row.to ? row.to : slots.length ? `slot:${slots[0]}` : row.from ?? 'board';
     const lane = lanes.get(laneKey) ?? 0;
@@ -271,6 +288,16 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext): Segment => {
 };
 
 export const scriptFor = (events: readonly RunEvent[], ctx: ScriptContext): Script => {
+  const hasLead = events.some(isLead);
+  const batchTotalDamage = events.reduce((sum, e) => {
+    const row = EVENT_FX[e.type];
+    return row?.damage ? sum + Math.max(0, e.amount ?? 0) : sum;
+  }, 0);
+  const leadTotalDamage = hasLead
+    ? typeof ctx.turnDamage === 'number' && Number.isFinite(ctx.turnDamage) && ctx.turnDamage > 0
+      ? Math.round(ctx.turnDamage)
+      : Math.round(batchTotalDamage)
+    : undefined;
   const segments: Segment[] = [];
   let chunk: RunEvent[] = [];
   let pendingBanners: string[] = [];
@@ -280,7 +307,7 @@ export const scriptFor = (events: readonly RunEvent[], ctx: ScriptContext): Scri
       pendingBanners = [];
     }
     if (chunk.length) {
-      segments.push(beatsOf(chunk, ctx));
+      segments.push(beatsOf(chunk, ctx, leadTotalDamage, hasLead));
       chunk = [];
     }
   };

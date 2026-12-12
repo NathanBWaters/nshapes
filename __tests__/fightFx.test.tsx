@@ -339,7 +339,7 @@ describe('the script: one move as a cascade', () => {
   it("a rule's callout and the hit it dealt are named once, on the hit", () => {
     const source = 'w0:blast-powder#0';
     const beats = beatsOf([ev('hit', { amount: 5, slots: [0, 1, 2] }), ev('rule', { text: 'Overheal!', source }), ev('hit', { amount: 7, text: 'Overheal!', source })]);
-    expect(beats.map(b => b.label)).toEqual(['5 DMG', null, 'Overheal! 7 DMG']);
+    expect(beats.map(b => b.label)).toEqual(['12 DMG', null, 'Overheal! +7']);
     expect(beats[1].flies).toBe(false);
     // a callout with no hit of its own still speaks
     expect(beatsOf([ev('rule', { text: 'Mirror!', amount: 4 })])[0].label).toBe('Mirror! +4');
@@ -424,7 +424,7 @@ describe('the script: one move as a cascade', () => {
     expect(scriptHoldMs(script)).toBe(0);
     const beats = script.segments.flatMap(s => (s.kind === 'beats' ? s.beats : []));
     expect(beats.every(b => b.quiet && b.at === 0 && b.land === 0)).toBe(true);
-    expect(beats.map(b => b.label)).toEqual(['5 DMG', 'BLAST 2 DMG']);
+    expect(beats.map(b => b.label)).toEqual(['7 DMG', 'BLAST +2']);
   });
 
   it('a nonsense tempo falls back to the default step', () => {
@@ -1080,6 +1080,37 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
       for (const poly of burstPolygons) {
         expect(RED_HEXES.has(String(poly.props.fill ?? '').toUpperCase())).toBe(false);
       }
+    });
+
+    it('matches the lead enemy damage stamp to the full Damage Bar turnDamage (including after-effects) without double-counting HP drain', () => {
+      const cascade = scriptFor(
+        [
+          ev('hit', { amount: 14, slots: [0, 1, 2] }),
+          ev('blast', { amount: 18, text: '2', slots: [3, 4] }),
+          ev('laser', { amount: 12, text: '3', slots: [5, 6, 7] }),
+          ev('ricochet', { amount: 9, text: '2', slots: [8] }),
+        ],
+        { weapons: WEAPONS }
+      );
+      const beats = cascade.segments.flatMap(s => (s.kind === 'beats' ? s.beats : []));
+      // Lead enemy stamp displays full 53 DMG total matching Damage Bar; side stickers show +contributions
+      expect(beats.map(b => b.label)).toEqual(['MEGA 53 DMG', 'BLAST +18', 'LASER +12', 'RICOCHET +9']);
+      // Per-beat damage remains exact so pendingDamage / HP drain never double-counts
+      expect(beats.map(b => b.damage)).toEqual([14, 18, 12, 9]);
+      expect(scriptDamage(cascade)).toBe(53);
+
+      // Explicit turnDamage from run.lastSetIgnition keeps lead label locked 1:1 with Damage Bar
+      const withTurnDamage = scriptFor(
+        [ev('hit', { amount: 6.4, slots: [0, 1, 2] }), ev('blast', { amount: 12.4, text: '2', slots: [3, 4] })],
+        { weapons: WEAPONS, turnDamage: 19 }
+      );
+      const tdBeats = withTurnDamage.segments.flatMap(s => (s.kind === 'beats' ? s.beats : []));
+      expect(tdBeats[0].label).toBe('19 DMG');
+      expect(tdBeats[1].label).toBe('BLAST +12.4');
+
+      // Standalone blast without a lead Set hit keeps full `DMG` suffix
+      const standalone = beatsOf([ev('blast', { amount: 12, text: '2', slots: [3, 4] })]);
+      expect(standalone[0].label).toBe('BLAST 12 DMG');
     });
   });
 });

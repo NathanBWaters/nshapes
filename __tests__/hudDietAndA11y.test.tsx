@@ -17,7 +17,7 @@ import { createRun } from '@/adventure/engine/run';
 import { GearBelt } from '@/adventure/fx/GearBelt';
 import MultiplierIgnition from '@/adventure/fx/MultiplierIgnition';
 import { buildAllLiveEvolutions } from '@/adventure/ui/evolutionViewModel';
-import { createMaxedSave, createSaveBefore } from '@/adventure/progress';
+import { createMaxedSave, createNewSave, createSaveBefore } from '@/adventure/progress';
 import {
   MIN_READABLE_FONT_PX,
   TextSizeStorage,
@@ -349,6 +349,56 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
     expect(view.getByTestId('weapon-inspect-modal')).toBeTruthy();
     fireEvent.press(view.getByTestId('inspect-backdrop'));
     expect(view.queryByTestId('weapon-inspect-modal')).toBeNull();
+  });
+
+  it('keeps the Damage Bar non-selectable during early levels (1-2) and unlocks inspection at 1-5+', () => {
+    const freshSave = {
+      ...createNewSave(),
+      stars: { '1-1': 3 },
+      charms: ['blast-powder', 'pinata'],
+      unlockedWeapons: ['blast-powder', 'pinata'],
+    };
+    const earlyView = render(
+      wrap(
+        <AdventureRun
+          level={getLevel('1-2')}
+          save={freshSave}
+          seed={7}
+          effects={false}
+          onFinish={() => {}}
+          onQuit={() => {}}
+          onRestart={() => {}}
+          onCoachMarkSeen={() => {}}
+        />
+      )
+    );
+    expect(earlyView.getByTestId('multiplier-ignition')).toBeTruthy();
+    expect(earlyView.queryByTestId('score-info-dot')).toBeNull();
+    fireEvent.press(earlyView.getByTestId('multiplier-ignition'));
+    expect(earlyView.queryByTestId('hud-inspector-modal')).toBeNull();
+    earlyView.unmount();
+
+    const midView = render(
+      wrap(
+        <AdventureRun
+          level={getLevel('1-5')}
+          save={{
+            ...freshSave,
+            stars: { '1-1': 3, '1-2': 3, '1-3': 3, '1-4': 3 },
+            charms: ['blast-powder', 'pinata', 'prismatic-ray', 'snowball'],
+          }}
+          seed={7}
+          effects={false}
+          onFinish={() => {}}
+          onQuit={() => {}}
+          onRestart={() => {}}
+          onCoachMarkSeen={() => {}}
+        />
+      )
+    );
+    expect(midView.getByTestId('score-info-dot')).toBeTruthy();
+    fireEvent.press(midView.getByTestId('score-info-dot'));
+    expect(midView.getByTestId('hud-inspector-modal')).toBeTruthy();
   });
 
   it('[UI-17] ensures >=44x44px effective touch targets via hitSlop and keeps bottom slop 0 on portrait lower rail', () => {

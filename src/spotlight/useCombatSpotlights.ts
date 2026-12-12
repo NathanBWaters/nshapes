@@ -171,6 +171,8 @@ export interface RelevantCombatTourContext {
   specialKind?: SpecialBonusCardKind | null;
   hasWeapons?: boolean;
   showDamageHud?: boolean;
+  /** True from 1-5 onward (and Summit/Sandbox) once tapping the Damage Bar opens the breakdown modal. */
+  canInspectScoreBar?: boolean;
   hasHearts?: boolean;
   /** True only on Adventure 1-1; non-1-1 fights never fall back to `combat_first_battle`. */
   isFirstLevel?: boolean;
@@ -198,7 +200,7 @@ export const pickRelevantCombatTour = (ctx: RelevantCombatTourContext): string =
   }
   if (ctx.hasWeapons) return 'combat_weapon_belt';
   if (ctx.isFirstLevel === false) {
-    if (ctx.showDamageHud) return 'combat_score_equation';
+    if (ctx.showDamageHud) return ctx.canInspectScoreBar ? 'combat_score_modal' : 'combat_score_equation';
     if (ctx.hasHearts) return 'combat_hearts_and_goals';
     return 'combat_score_equation';
   }
@@ -246,6 +248,8 @@ export interface UseCombatSpotlightsParams {
   evoCutInShown?: boolean;
   showPassivesHud: boolean;
   showDamageHud?: boolean;
+  /** True starting at 1-5 (and Summit/Sandbox) when tapping the Damage Bar opens the detail modal. */
+  canInspectScoreBar?: boolean;
   sacrificeUnlocked?: boolean;
   showInactivityBar?: boolean;
 }
@@ -269,6 +273,7 @@ export function useCombatSpotlights({
   evoCutInShown = false,
   showPassivesHud,
   showDamageHud = false,
+  canInspectScoreBar = false,
   sacrificeUnlocked = false,
   showInactivityBar = false,
 }: UseCombatSpotlightsParams) {
@@ -601,7 +606,7 @@ export function useCombatSpotlights({
       if (fireUrgent('combat_first_battle')) return;
     }
 
-    // 8b. Guided 1-1 Phase 4: Blast Powder arrives mid-fight, then forced explosion spotlights Damage Bar breakdown!
+    // 8b. Guided 1-1 Phase 4: Blast Powder arrives mid-fight, then forced explosion explains what the Damage Bar shows (no busy modal!)
     const tut = run.openingTutorial;
     if (tut && tut.phase === 'weapon') {
       if (tut.weaponGiven && !tut.firstBlastLanded && run.weapons.length > 0 && !seen('combat_weapon_belt')) {
@@ -609,7 +614,6 @@ export function useCombatSpotlights({
       }
       if (
         tut.firstBlastLanded &&
-        !tut.breakdownInspected &&
         showDamageHud &&
         Boolean(run.lastSetIgnition) &&
         !seen('combat_score_equation')
@@ -641,9 +645,18 @@ export function useCombatSpotlights({
       if (fireHudIntro('combat_weapon_belt')) return;
     }
 
-    // 11. Score Equation Bar (skip on 1-1 & 1-2 / bare noGear tutorial so early fights stay crisp!)
+    // 11. Damage Bar explanation (1-3..1-4 display-only fallback) & Damage Breakdown modal tour (1-5+ with more weapons!)
     const skipEarlyBonuses = isFirstLevel || !run.features.has('gear');
     if (
+      canInspectScoreBar &&
+      showDamageHud &&
+      run.matches >= 1 &&
+      Boolean(run.lastSetIgnition) &&
+      !seen('combat_score_modal')
+    ) {
+      if (fireHudIntro('combat_score_modal')) return;
+    } else if (
+      !canInspectScoreBar &&
       !skipEarlyBonuses &&
       !isSecondLevel &&
       showDamageHud &&
@@ -706,6 +719,7 @@ export function useCombatSpotlights({
     run.lastSetIgnition,
     run.openingTutorial,
     showDamageHud,
+    canInspectScoreBar,
     sacrificeUnlocked,
     showInactivityBar,
     evolvedWeaponId,
@@ -739,6 +753,7 @@ export function useCombatSpotlights({
       specialKind: activeSpecialKind,
       hasWeapons: run.weapons.length > 0,
       showDamageHud,
+      canInspectScoreBar,
       hasHearts: run.hearts !== null,
       isFirstLevel,
     });
@@ -764,6 +779,7 @@ export function useCombatSpotlights({
     specialSlotIdx,
     activeSpecialKind,
     showDamageHud,
+    canInspectScoreBar,
   ]);
 
   return {

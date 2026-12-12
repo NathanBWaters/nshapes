@@ -31,3 +31,8 @@ Playtesters reported that big damage numbers appearing over the enemy in red wit
 - `set-throw-lands`: `9/9/8/9/9/9/9` → `9/10/9/10/9/10/9`
 - `cascade-labels`: `10/9/9/9/10/9/10` → `10/10/9/10/10/10/10`
 - `effects-off-cascade`: `—` → `9/10/9/9/9/9/9`
+
+## Follow-up Update — Full-Turn Enemy Damage Match & 1-5 Damage Bar Modal Gate
+- **Exact enemy stamp ↔ Damage Bar parity (`src/adventure/fx/script.ts`, `AdventureRun.tsx`, `HighlightStageModal.tsx`):** The big lead stamp over the enemy now displays the full move total (`turnDamage` = primary match + all after-effects such as Blast Powder, Laser, Ricochet, Piñata, Burn, Echo), while `beat.damage` stays per-event so HP-bar drain never double-counts. Follow-up side stickers format cleanly as `+N` contributions (`BLAST +18`, `LASER +12`, `RICOCHET +9`) and sit 18px further left (`r.x - 104`) to clear Tier-3 `MEGA` bursts.
+- **Verified `fx-cascade` (`r1 → r2` + `--reduced`):** `f034` renders `MEGA / 53 / DMG` (matching `14 + 18 + 12 + 9 = 53`) cleanly beside `BLAST +18`, `LASER +12`, and `RICOCHET +9` with zero spike overlap.
+- **Early Damage Bar ergonomics (`MultiplierIgnition.tsx`, `coach.ts`, `useCombatSpotlights.ts`):** Damage Bar stays non-selectable (no `?` dot, no empty right spacer) on 1-1 through 1-4; 1-1's `combat_score_equation` explains what the bar does via `pause`, and `combat_score_modal` introduces tapping the bar for the full breakdown starting at 1-5 when 4+ weapons are active.

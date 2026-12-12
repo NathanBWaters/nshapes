@@ -1,6 +1,6 @@
 {
   "name": "nshapes",
-  "version": "0.1.359",
+  "version": "0.1.360",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {

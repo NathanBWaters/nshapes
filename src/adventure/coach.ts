@@ -858,7 +858,7 @@ export const computeLiveGuidance = (
                 ? 'Same color, all different shapes — both pass!'
                 : 'Great match!';
       } else if (t.phase === 'weapon') {
-        if (t.firstBlastLanded && !t.breakdownInspected && run.lastSetIgnition) {
+        if (t.firstBlastLanded && run.lastSetIgnition) {
           cheerMsg = `BOOM! ${run.lastSetIgnition.turnDamage} damage instead of 6!`;
         } else {
           cheerMsg = `${voice.cheer}`;
@@ -1053,16 +1053,6 @@ export const computeLiveGuidance = (
         dimIds: [],
         dimOpacity: 1,
         message: 'Blast Powder! Every match did 6 damage — match now to boom!',
-        mood: 'victory',
-        kind: 'lesson',
-      };
-    }
-    if (t.firstBlastLanded && !t.breakdownInspected) {
-      return {
-        glowIds: [],
-        dimIds: [],
-        dimOpacity: 1,
-        message: 'Tap the damage bar above to see what caused that hit!',
         mood: 'victory',
         kind: 'lesson',
       };
@@ -1598,6 +1588,15 @@ const indexAtLeast = (level: LevelDef, targetId: string): boolean => {
  */
 export const shouldShowDamageNumbers = (level: LevelDef, save: AdventureSave): boolean =>
   !level.rules.noGear || (save.stars[level.id] ?? 0) > 0;
+
+/**
+ * Mid-fight Damage Breakdown modal unlocks starting at World 1-5 (once the player
+ * carries 4+ weapons) or after clearing 1-4, plus Sandbox/Training Lab.
+ * On 1-1 through 1-4 for new players, the Damage Bar stays non-selectable so
+ * beginners are never pulled into a busy breakdown modal.
+ */
+export const shouldAllowDamageBarInspect = (level: LevelDef, save: AdventureSave): boolean =>
+  Boolean(level.rules.sandbox) || indexAtLeast(level, '1-5') || (save.stars['1-4'] ?? 0) > 0;
 
 /** Fighter passives appear once the player reaches 1-5 (a second fighter) or owns two fighters. */
 export const shouldShowPassiveHud = (level: LevelDef, save: AdventureSave): boolean =>

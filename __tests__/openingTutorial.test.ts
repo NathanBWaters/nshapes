@@ -192,13 +192,14 @@ describe('Guided 4-phase World 1-1 opening tutorial', () => {
     expect(run.explosionsTriggered).toBeGreaterThanOrEqual(1);
     expect(run.lastSetIgnition?.turnDamage).toBeGreaterThan(6);
     expect(run.lastSetIgnition?.followUps?.some(f => f.sourceRef === 'weapon:blast-powder')).toBe(true);
-    expect(run.status).toBe('playing'); // Dozy Bunny survives so player inspects Damage Bar & plays more!
-    expect(computeLiveGuidance(run)!.message).toMatch(/Tap the damage bar/i);
+    expect(run.status).toBe('playing'); // Dozy Bunny survives so player sees Damage Bar & plays more!
+    // Never asks beginners to tap the Damage Bar or open the busy breakdown modal during 1-1!
+    expect(computeLiveGuidance(run)!.message).not.toMatch(/Tap the damage bar/i);
+    expect(computeLiveGuidance(run)!.message).toMatch(/knock out Dozy Bunny/i);
 
-    // Player taps Damage Bar to open breakdown
+    // Back-compat reducer action still works cleanly if dispatched
     run = runReducer(run, { type: 'TUTORIAL_MARK_INSPECTED' });
     expect(run.openingTutorial?.breakdownInspected).toBe(true);
-    expect(computeLiveGuidance(run)!.message).toMatch(/knock out Dozy Bunny/i);
 
     // Finish off Dozy Bunny in a handful of matches!
     let guard = 0;

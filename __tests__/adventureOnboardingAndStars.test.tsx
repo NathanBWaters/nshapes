@@ -22,6 +22,7 @@ import {
   evaluateTripleTraits,
   explainInvalidPick,
   predictThirdCard,
+  shouldAllowDamageBarInspect,
   shouldShowDamageNumbers,
   shouldShowPassiveHud,
 } from '@/adventure/coach';
@@ -484,6 +485,15 @@ describe('Adventure first minutes: show, then say', () => {
     expect(shouldShowPassiveHud(getLevel('1-1'), save)).toBe(false);
     expect(shouldShowPassiveHud(getLevel('1-2'), save)).toBe(false);
     expect(shouldShowPassiveHud(getLevel('1-5'), save)).toBe(true);
+
+    // Damage Bar detail modal stays non-selectable on 1-1 through 1-4 for new players and unlocks at 1-5+
+    expect(shouldAllowDamageBarInspect(getLevel('1-1'), save)).toBe(false);
+    expect(shouldAllowDamageBarInspect(getLevel('1-2'), save)).toBe(false);
+    expect(shouldAllowDamageBarInspect(getLevel('1-3'), save)).toBe(false);
+    expect(shouldAllowDamageBarInspect(getLevel('1-4'), save)).toBe(false);
+    expect(shouldAllowDamageBarInspect(getLevel('1-5'), save)).toBe(true);
+    expect(shouldAllowDamageBarInspect(getLevel('1-6'), save)).toBe(true);
+    expect(shouldAllowDamageBarInspect(getLevel('1-2'), { ...save, stars: { '1-4': 1 } })).toBe(true);
   });
 
   it('tells the story in two crisp plain-English beats and greets the map in one line', () => {

@@ -101,6 +101,7 @@ export type SpotlightTourId =
   | 'combat_graces'
   | 'combat_sacrifice_redraw'
   | 'combat_score_equation'
+  | 'combat_score_modal'
   | 'combat_inactivity_bar'
   | 'combat_passives_hud'
   | 'adv_map_intro'

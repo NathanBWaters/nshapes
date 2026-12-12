@@ -2073,9 +2073,10 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
         </Animated.View>
       </View>
 
-      {/* Reserved slot for the `?` dot: the real button floats over it as a SIBLING of the bar button
+      {/* Reserved slot for the `?` dot (only when the bar is selectable/inspectable):
+          the real button floats over it as a SIBLING of the bar button
           (a button inside a button is invalid HTML and React-DOM errors on it) */}
-      <View style={[st.infoSpacer, isCompactBonus && st.infoSpacerCompactBonus]} />
+      {onPress && <View style={[st.infoSpacer, isCompactBonus && st.infoSpacerCompactBonus]} />}
     </View>
   );
 
@@ -2143,7 +2144,11 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
 
   return (
     <View style={st.outerWrap}>
-      <View testID="multiplier-ignition" style={st.wrap}>
+      <View
+        testID="multiplier-ignition"
+        accessibilityLabel={`${showingSet ? (ignition?.math.matchType ? `Last hit (${ignition.math.matchType})` : 'Last hit') : 'Next hit'}: ${fmt(shownTotal)} damage (Base ${fmt(shownBase)} times ${fmt(shownMult)}).`}
+        style={st.wrap}
+      >
         {inner}
       </View>
     </View>

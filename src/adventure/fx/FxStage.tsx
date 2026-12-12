@@ -93,10 +93,10 @@ const labelPoint = (to: AnchorName, r: Rect, lane: number, lead: boolean, maxX =
     const x = maxX > 0 ? Math.min(maxX - 48, rawX) : rawX;
     return { x, y: r.y + r.h * 0.38 };
   }
-  // Non-lead foe labels stack cleanly in one vertical column to the left of the foe so longer
-  // positive labels (`BLAST 18 DMG`, `LASER 12 DMG`, `RICOCHET 9 DMG`) never collide horizontally.
+  // Non-lead foe labels stack cleanly in one vertical column to the left of the foe so follow-up
+  // pills (`BLAST +18`, `LASER +12`, `RICOCHET +9`) stay clear of even Tier-3 MEGA starbursts.
   const n = Math.max(0, lane - 1);
-  return { x: Math.max(82, r.x - 86), y: r.y + 18 + (n % 4) * 24 };
+  return { x: Math.max(82, r.x - 104), y: r.y + 18 + (n % 4) * 24 };
 };
 
 /**

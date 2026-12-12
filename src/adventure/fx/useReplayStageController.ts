@@ -62,6 +62,8 @@ export interface PlayReplayEventsOptions {
   speed?: number;
   /** Reset prior beats/ghosts before playing this script (default `false`). */
   resetFirst?: boolean;
+  /** Total damage dealt across the turn so the lead enemy stamp matches the Damage Bar. */
+  turnDamage?: number;
 }
 
 export function useReplayStageController(options: ReplayStageControllerOptions) {
@@ -308,6 +310,7 @@ export function useReplayStageController(options: ReplayStageControllerOptions) 
       const script = scriptFor(events, {
         weapons: [...playOpts.weapons],
         reduced: reducedRef.current,
+        turnDamage: playOpts.turnDamage,
       });
       playFx(script);
     },
