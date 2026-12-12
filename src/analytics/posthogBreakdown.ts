@@ -13,7 +13,7 @@ import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
 import { resolveParrySpec } from '@/adventure/data/parry';
 import { ownerOfEvent } from '@/adventure/data/weaponGuide';
-import { resolveDamageSourceMeta } from '@/adventure/engine/damageStory';
+import { isBoardTraitMultItem, resolveDamageSourceMeta } from '@/adventure/engine/damageStory';
 import { inflateAction, replayFight, type FightRecording } from '@/adventure/engine/replay';
 import { createRun, runReducer, type RunAction } from '@/adventure/engine/run';
 import type {
@@ -1546,15 +1546,44 @@ export const attributeRunLog = (
       }
 
       const preMult = Math.max(0, (m.cards + collateralSum) * preSurge + Math.max(0, m.flatBonus));
-      const mult = Math.max(1, m.multiplier);
-      const multLift = preMult * (mult - 1);
+
+      // Distribute the global active-trait board multiplier (`×4^(traits-1)`) across the match's real
+      // damage contributors so board trait count never drowns out weapons, passives, or evolutions.
+      const allMultItems = (m.multItems ?? []).filter(it => Number.isFinite(it.amount) && it.amount > 0);
+      const traitMultFromItems = allMultItems
+        .filter(it => isBoardTraitMultItem(it) && it.amount > 1)
+        .reduce((prod, it) => prod * it.amount, 1);
+      const traitMult = Math.max(
+        1,
+        Number.isFinite(m.dimensionMultiplier) && (m.dimensionMultiplier ?? 1) > 1
+          ? m.dimensionMultiplier!
+          : traitMultFromItems
+      );
+      const nonTraitMultItems = allMultItems.filter(it => !isBoardTraitMultItem(it));
+      const nonTraitPosMults = nonTraitMultItems.filter(it => it.amount > 1);
+      const negMultProd = nonTraitMultItems
+        .filter(it => it.amount < 1)
+        .reduce((prod, it) => prod * it.amount, 1);
+
+      const baseScale = traitMult * negMultProd;
+      if (baseScale !== 1) {
+        for (const k of Object.keys(setCats) as AttributionCategoryKey[]) {
+          if (setCats[k] !== undefined) setCats[k] = setCats[k]! * baseScale;
+        }
+        for (const sr of setSources) sr.amt *= baseScale;
+        for (const mb of setMults) mb.amt *= baseScale;
+      }
+
+      const rawMult = Number.isFinite(m.multiplier) && m.multiplier > 0 ? m.multiplier : 1;
+      const impliedPosMult = (rawMult / traitMult) / Math.max(0.01, negMultProd);
+      const scaledBase = preMult * baseScale;
+      const multLift = impliedPosMult > 1.005 ? scaledBase * (impliedPosMult - 1) : 0;
       if (multLift > 0.05) {
-        addSetCat('multipliers', multLift);
-        const posMults = (m.multItems ?? []).filter(it => it.amount > 1);
-        if (posMults.length > 0) {
-          const weightSum = posMults.reduce((s, it) => s + Math.log(it.amount), 0) || posMults.length;
-          for (const it of posMults) {
-            const share = weightSum > 0 ? Math.log(it.amount) / weightSum : 1 / posMults.length;
+        if (nonTraitPosMults.length > 0) {
+          addSetCat('multipliers', multLift);
+          const weightSum = nonTraitPosMults.reduce((s, it) => s + Math.log(it.amount), 0) || nonTraitPosMults.length;
+          for (const it of nonTraitPosMults) {
+            const share = weightSum > 0 ? Math.log(it.amount) / weightSum : 1 / nonTraitPosMults.length;
             const partAmt = multLift * share;
             const bucket = classifyMultBucket(it.label, it.sourceRef, it.note);
             setMults.push({ bucket, amt: partAmt });
@@ -1582,7 +1611,8 @@ export const attributeRunLog = (
               amt: partAmt,
             });
           }
-        } else {
+        } else if (impliedPosMult > 1.01) {
+          addSetCat('multipliers', multLift);
           const bucket = m.rainbow ? 'Rainbow Multiplier' : 'Other Multipliers';
           const isRainbowWeapon = m.rainbow && heldWeapons.includes('rainbow-charm');
           setMults.push({ bucket, amt: multLift });

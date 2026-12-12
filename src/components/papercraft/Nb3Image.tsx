@@ -18,6 +18,10 @@ export interface Nb3ImageProps {
   accessibilityLabel?: string;
   accessible?: boolean;
   accessibilityIgnoresInvertColors?: boolean;
+  /** Optional Web fetch priority hint (`'high'` for hero reveals; omit for normal priority). */
+  fetchPriority?: 'high' | 'low';
+  /** Optional resolution tier label exposed as `data-art-tier` on Web `<img>` elements. */
+  dataArtTier?: string;
 }
 
 const OBJECT_FIT_MAP: Record<ImageResizeMode, 'contain' | 'cover' | 'fill' | 'none'> = {
@@ -105,6 +109,8 @@ export const Nb3Image: React.FC<Nb3ImageProps> = memo(function Nb3Image({
   accessibilityLabel,
   accessible,
   accessibilityIgnoresInvertColors = true,
+  fetchPriority,
+  dataArtTier,
 }) {
   if (Platform.OS === 'web') {
     const uri = resolvePaperTextureUri(source);
@@ -117,6 +123,8 @@ export const Nb3Image: React.FC<Nb3ImageProps> = memo(function Nb3Image({
         alt: accessibilityLabel ?? '',
         'aria-hidden': hasLabel ? undefined : true,
         'data-testid': testID,
+        ...(dataArtTier ? { 'data-art-tier': dataArtTier } : {}),
+        ...(fetchPriority ? { fetchPriority } : {}),
         draggable: false,
         decoding: 'async',
         loading: 'eager',

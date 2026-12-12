@@ -307,7 +307,7 @@ const RAW_LEVELS: LevelInput[] = [
 
   // ════════════════════ 3 · EMBER CANYON — shading, charms, waves (5 slots!) ════════════════════
   {
-    id: '3-1', biome: 'canyon', name: 'Fourth Dimension', introduces: 'attr_shading',
+    id: '3-1', biome: 'canyon', name: 'Fourth Trait', introduces: 'attr_shading',
     // Puzzle: shading switches on for 15s and every Set gets +12 base & ×1.8. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 3, startingHints: 2, startingGraces: 1 },
     foes: [{ name: 'Cinder-Dish', alienSlug: 'cinder-dish', icon: 'delapouite/mammoth', hp: 21168, taunt: 'Solid! Striped! Open! Ride my 4D Shading Surge or get flattened!' }],

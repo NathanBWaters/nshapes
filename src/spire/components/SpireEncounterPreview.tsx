@@ -177,8 +177,8 @@ const SummitMetaRibbon: React.FC<{
   const peakDim = dimensions ? Math.min(5, startDim + dimensions.steps.length) : SUMMIT_ATTRIBUTES.length;
   const tagText = dimensions
     ? peakDim > startDim
-      ? `${startDim}D → ${peakDim}D`
-      : `${startDim}D board`
+      ? `${startDim} → ${peakDim} traits`
+      : `${startDim} ${startDim === 1 ? 'trait' : 'traits'}`
     : `${SUMMIT_ATTRIBUTES.length} traits`;
   return (
   <View

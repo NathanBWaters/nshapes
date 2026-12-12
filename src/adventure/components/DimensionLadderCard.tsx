@@ -40,6 +40,7 @@ import {
   dimensionMultiplierFor,
   SURGE_TRAIT_PRIORITY,
   TRAIT_DISPLAY_NAME,
+  traitCountLabel,
 } from '../engine/dimensions';
 import type { DimensionProfile, DimensionStep, TraitLocks } from '../types';
 import { INK, TONE } from './ui';
@@ -202,9 +203,10 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
     colorblind
   );
 
+  const startCountLabel = traitCountLabel(startDim);
   const openingLine = lockedLook
-    ? `Starts ${startDim}D · ${startTraitNames} (${lockedLook}) · ${formatMult(startDim)}`
-    : `Starts ${startDim}D · ${startTraitNames} · ${formatMult(startDim)}`;
+    ? `Starts ${startCountLabel} · ${startTraitNames} (${lockedLook}) · ${formatMult(startDim)}`
+    : `Starts ${startCountLabel} · ${startTraitNames} · ${formatMult(startDim)}`;
 
   const gateSteps = steps
     .map((step, index) => ({ step, targetDim: Math.min(5, startDim + index + 1) }))
@@ -223,7 +225,7 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
     <View
       testID={testID}
       style={st.card}
-      accessibilityLabel={`${openingLine}${steps.length > 0 ? `. Escalates to ${peakStepDim}D ${formatMult(peakStepDim)}.` : ''}`}
+      accessibilityLabel={`${openingLine}${steps.length > 0 ? `. Escalates to ${traitCountLabel(peakStepDim)} ${formatMult(peakStepDim)}.` : ''}`}
     >
       <PaperTextureLayer tone="cream" opacity={0.38} borderRadius={10} />
 
@@ -232,14 +234,14 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
         <View style={st.headerLeft}>
           <Icon name="lorc/cubes" size={14} color={INK} noShadow />
           <Text style={[st.headerTitle, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>
-            BOARD DIMENSIONS
+            BOARD TRAITS
           </Text>
         </View>
         <View style={st.rangePill} testID="dimension-ladder-range">
           <Text style={[st.rangePillText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
             {peakWithSurgeDim > startDim
               ? `${formatMult(startDim)} → ${formatMult(peakWithSurgeDim)}`
-              : `${startDim}D · ${formatMult(startDim)}`}
+              : `${startCountLabel} · ${formatMult(startDim)}`}
           </Text>
         </View>
       </View>
@@ -257,7 +259,7 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
         <View style={st.stepsRow} testID="dimension-ladder-steps">
           <View style={[st.stepChip, st.stepChipStart]} testID="dimension-step-start">
             <Text style={[st.stepChipMain, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
-              {`${startDim}D (${formatMult(startDim)})`}
+              {`${startCountLabel} (${formatMult(startDim)})`}
             </Text>
           </View>
 
@@ -286,7 +288,7 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
                       ]}
                       numberOfLines={1}
                     >
-                      {`${targetDim}D +${TRAIT_DISPLAY_NAME[step.addTrait]} (${formatMult(targetDim)})`}
+                      {`${traitCountLabel(targetDim)} +${TRAIT_DISPLAY_NAME[step.addTrait]} (${formatMult(targetDim)})`}
                     </Text>
                   </View>
                   {timing && (
@@ -320,7 +322,7 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
             <Icon name="lorc/power-lightning" size={14} color="#B45309" noShadow />
             <Text style={[st.gateCalloutText, { fontSize: scaleText(11.5, textScale) }]}>
               <Text style={st.gateCalloutLabel}>Fast-Track: </Text>
-              {`${step.gate.label} → ${targetDim}D (+${TRAIT_DISPLAY_NAME[step.addTrait]}) early`}
+              {`${step.gate.label} → ${traitCountLabel(targetDim)} (+${TRAIT_DISPLAY_NAME[step.addTrait]}) early`}
               {fallback ? ` (${fallback})` : ''}
             </Text>
           </View>
@@ -351,7 +353,7 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
                 style={[st.waveLine, { fontSize: scaleText(11, textScale) }]}
                 numberOfLines={1}
               >
-                {`Wave ${idx + 2} (${w.foeName}): ${wStart}D${wPeak > wStart ? ` → ${wPeak}D (${adds})` : ` (${formatMult(wStart)})`}`}
+                {`Wave ${idx + 2} (${w.foeName}): ${traitCountLabel(wStart)}${wPeak > wStart ? ` → ${traitCountLabel(wPeak)} (${adds})` : ` (${formatMult(wStart)})`}`}
               </Text>
             );
           })}

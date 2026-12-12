@@ -730,9 +730,9 @@ const buildEquationSteps = (params: {
       });
     }
 
-    // Board Dimension step (`3D Board ×16`, `4D Surge ×64`, `5D Storm ×256`)
+    // Active Board Traits step (`3 Traits ×16`, `4 Traits Surge ×64`, `5 Traits Storm ×256`)
     const dimIdx = multItems.findIndex(
-      it => it.sourceRef === 'bonus:dimension' || /^\d+d\b/i.test(it.label),
+      it => it.sourceRef === 'bonus:dimension' || /^\d+(?:d|\s+traits?)\b/i.test(it.label),
     );
     if (dimIdx >= 0) {
       consumed.add(dimIdx);

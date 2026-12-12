@@ -80,7 +80,7 @@ describe('Dynamic Enemy Dimensions Engine', () => {
         const dimItem = s1.lastSetIgnition?.math.multItems?.find(it => it.sourceRef === 'bonus:dimension');
         expect(dimItem).toBeDefined();
         expect(dimItem!.amount).toBe(expectedMult);
-        expect(dimItem!.label).toBe(`${dim}D Board`);
+        expect(dimItem!.label).toBe(`${dim} Traits`);
       }
     });
 
@@ -236,7 +236,7 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       expect(sStorm.attributes).toContain('background');
       expect(effectiveDimensions(sStorm)).toBe(5);
       expect(dimensionMultiplier(sStorm)).toBe(256);
-      expect(dimensionLabel(sStorm)).toBe('5D Storm');
+      expect(dimensionLabel(sStorm)).toBe('5 Traits Storm');
 
       // Replace and score a Set during 5D Storm: pure 6 * 256 = 1,536 (zero redundant +12 or ×1.6 double-dip!)
       let sStormBoard = stripCardBonuses(runReducer(sStorm, { type: 'REPLACE', ids: boltTriple.map(c => c.id) }));
@@ -402,7 +402,7 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       expect(s.attributes).toEqual(['shading', 'color', 'number']);
       expect(effectiveDimensions(s)).toBe(3);
       expect(dimensionMultiplier(s)).toBe(16);
-      expect(dimensionLabel(s)).toBe('3D Surge');
+      expect(dimensionLabel(s)).toBe('3 Traits Surge');
       expect(new Set(s.board.map(c => c.number)).size).toBeGreaterThanOrEqual(2);
       expect(hasAnySet(s.board, s.attributes)).toBe(true);
       expect(s.events.some(e => e.type === 'surge_start' && e.text === 'Number')).toBe(true);
@@ -620,7 +620,7 @@ describe('Dynamic Enemy Dimensions Engine', () => {
   describe('10. FX, Audio, MultiplierIgnition & Primed Equation integration', () => {
     it('wires dimension_up in FX/Dopamine/Audio catalogs and displays dimension multiplier in MultiplierIgnition', () => {
       expect(EVENT_FX.dimension_up).not.toBeNull();
-      expect(EVENT_FX.dimension_up!.label!({ id: 1, type: 'dimension_up', amount: 3, text: 'number' })).toBe('3D UNLOCKED! +NUMBER');
+      expect(EVENT_FX.dimension_up!.label!({ id: 1, type: 'dimension_up', amount: 3, text: 'number' })).toBe('3 TRAITS! +NUMBER');
       expect(EVENT_DOPAMINE_PROFILES.dimension_up).toBeDefined();
       expect(EVENT_CUE.dimension_up).toBe('charged');
 
@@ -631,13 +631,13 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       const s0 = stripCardBonuses(startFight({ level: level3D, features: plainFeatures, seed: 42 }));
       const primed = computePrimedEquation(s0);
       expect(primed.mult).toBe(16);
-      expect(primed.items.some(it => it.label === '3D Board' && it.value === '×16')).toBe(true);
+      expect(primed.items.some(it => it.label === '3 Traits' && it.value === '×16')).toBe(true);
 
       const set = findSet(s0)!;
       const s1 = runReducer(s0, { type: 'MATCH', cards: set, rewards: plainRewards(set) });
       const ignition = s1.lastSetIgnition!;
       const plan = buildIgnitionPlan(ignition);
-      expect(plan.steps.some(st => st.label === '3D BOARD' && st.value === '×16')).toBe(true);
+      expect(plan.steps.some(st => st.label === '3 TRAITS' && st.value === '×16')).toBe(true);
       const breakdown = buildBalatroBreakdown(ignition);
       expect(breakdown.finalMult).toBe(16);
       expect(breakdown.finalTotal).toBe(160);

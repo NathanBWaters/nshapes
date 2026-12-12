@@ -1,6 +1,9 @@
 import React, { memo } from 'react';
 import {
   Image,
+  PixelRatio,
+  Platform,
+  StyleSheet,
   type ImageSourcePropType,
   type ImageStyle,
   type StyleProp,
@@ -8,6 +11,27 @@ import {
 import Icon, { type IconName } from '@/components/Icon';
 import { COLORS } from '@/utils/colors';
 import { Nb3Image } from './Nb3Image';
+import { preloadNb3Source } from './nb3Preload';
+
+export type WeaponArtTier = 'sm' | 'hd';
+
+/**
+ * Resolution-tier major-axis pixel budgets for Nano Banana 3 weapon stickers.
+ *
+ * - `sm` (`assets/papercraft/weapons/*.webp`, `160px` major axis, ~9 KB / ~100 KB RGBA):
+ *   Serves every list, belt, chip, shop, bounty, fighter-picker, and `WeaponExplainer`
+ *   surface up to `53pt` @3× / `80pt` @2× / `160pt` @1× with zero upscaling.
+ * - `hd` (`assets/papercraft/weapons-hd/*.webp`, `411–480px` major axis, ~33 KB):
+ *   Automatically selected whenever `effectiveLogicalSize * devicePixelRatio > 160px`
+ *   (e.g., `UnlockReveal` hero weapon & evolution showcases) so large displays stay
+ *   tack-sharp while list screens never pay HD download or VRAM costs.
+ *
+ * Enforced statically against every `<WeaponArtIcon>` callsite and on-disk WebP file
+ * by `scripts/validate-assets.ts` (`npm run validate:assets`).
+ */
+export const WEAPON_ART_SM_MAX_PX = 160;
+export const WEAPON_ART_HD_MAX_PX = 480;
+export const WEAPON_ART_HD_MIN_PX = 400;
 
 /**
  * Nano Banana 3 (`gemini-nano-banana-3`) die-cut papercraft WebP sticker icons
@@ -78,6 +102,74 @@ export const NB3_WEAPON_ICONS: Readonly<Record<string, ImageSourcePropType>> = {
   'war-drum': require('../../../assets/papercraft/weapons/war-drum.webp') as ImageSourcePropType,
   'web-weaver': require('../../../assets/papercraft/weapons/web-weaver.webp') as ImageSourcePropType,
   'wild-card': require('../../../assets/papercraft/weapons/wild-card.webp') as ImageSourcePropType,
+};
+
+/**
+ * High-resolution hero-tier (`411–480px` major axis) Nano Banana 3 weapon stickers.
+ * Never eagerly preloaded at startup; fetched/decoded on demand only when `<WeaponArtIcon>`
+ * (or `preloadWeaponArt`) requires `> WEAPON_ART_SM_MAX_PX` physical pixels.
+ */
+export const NB3_WEAPON_ICONS_HD: Readonly<Record<string, ImageSourcePropType>> = {
+  'amplifier-coil': require('../../../assets/papercraft/weapons-hd/amplifier-coil.webp') as ImageSourcePropType,
+  'blast-powder': require('../../../assets/papercraft/weapons-hd/blast-powder.webp') as ImageSourcePropType,
+  'bounty-poster': require('../../../assets/papercraft/weapons-hd/bounty-poster.webp') as ImageSourcePropType,
+  'cascade-core': require('../../../assets/papercraft/weapons-hd/cascade-core.webp') as ImageSourcePropType,
+  'catalyst-prism': require('../../../assets/papercraft/weapons-hd/catalyst-prism.webp') as ImageSourcePropType,
+  'chain-gang': require('../../../assets/papercraft/weapons-hd/chain-gang.webp') as ImageSourcePropType,
+  'chain-reaction': require('../../../assets/papercraft/weapons-hd/chain-reaction.webp') as ImageSourcePropType,
+  'chaos-conduit': require('../../../assets/papercraft/weapons-hd/chaos-conduit.webp') as ImageSourcePropType,
+  'chaos-shard': require('../../../assets/papercraft/weapons-hd/chaos-shard.webp') as ImageSourcePropType,
+  'chrono-shard': require('../../../assets/papercraft/weapons-hd/chrono-shard.webp') as ImageSourcePropType,
+  'clarity-lens': require('../../../assets/papercraft/weapons-hd/clarity-lens.webp') as ImageSourcePropType,
+  'collectors-album': require('../../../assets/papercraft/weapons-hd/collectors-album.webp') as ImageSourcePropType,
+  connector: require('../../../assets/papercraft/weapons-hd/connector.webp') as ImageSourcePropType,
+  'crystal-orb': require('../../../assets/papercraft/weapons-hd/crystal-orb.webp') as ImageSourcePropType,
+  'cursed-idol': require('../../../assets/papercraft/weapons-hd/cursed-idol.webp') as ImageSourcePropType,
+  decoy: require('../../../assets/papercraft/weapons-hd/decoy.webp') as ImageSourcePropType,
+  'devils-bargain': require('../../../assets/papercraft/weapons-hd/devils-bargain.webp') as ImageSourcePropType,
+  'echo-chamber': require('../../../assets/papercraft/weapons-hd/echo-chamber.webp') as ImageSourcePropType,
+  'echo-stone': require('../../../assets/papercraft/weapons-hd/echo-stone.webp') as ImageSourcePropType,
+  'encore-mask': require('../../../assets/papercraft/weapons-hd/encore-mask.webp') as ImageSourcePropType,
+  'field-stone': require('../../../assets/papercraft/weapons-hd/field-stone.webp') as ImageSourcePropType,
+  'flint-spark': require('../../../assets/papercraft/weapons-hd/flint-spark.webp') as ImageSourcePropType,
+  'fog-lantern': require('../../../assets/papercraft/weapons-hd/fog-lantern.webp') as ImageSourcePropType,
+  'fortune-token': require('../../../assets/papercraft/weapons-hd/fortune-token.webp') as ImageSourcePropType,
+  'fortunes-blessing': require('../../../assets/papercraft/weapons-hd/fortunes-blessing.webp') as ImageSourcePropType,
+  'fortunes-favor': require('../../../assets/papercraft/weapons-hd/fortunes-favor.webp') as ImageSourcePropType,
+  'glass-sword': require('../../../assets/papercraft/weapons-hd/glass-sword.webp') as ImageSourcePropType,
+  'grace-conduit': require('../../../assets/papercraft/weapons-hd/grace-conduit.webp') as ImageSourcePropType,
+  'greedy-chest': require('../../../assets/papercraft/weapons-hd/greedy-chest.webp') as ImageSourcePropType,
+  'growth-seed': require('../../../assets/papercraft/weapons-hd/growth-seed.webp') as ImageSourcePropType,
+  'hot-potato': require('../../../assets/papercraft/weapons-hd/hot-potato.webp') as ImageSourcePropType,
+  'ice-block': require('../../../assets/papercraft/weapons-hd/ice-block.webp') as ImageSourcePropType,
+  'life-link': require('../../../assets/papercraft/weapons-hd/life-link.webp') as ImageSourcePropType,
+  'life-vessel': require('../../../assets/papercraft/weapons-hd/life-vessel.webp') as ImageSourcePropType,
+  'long-fuse': require('../../../assets/papercraft/weapons-hd/long-fuse.webp') as ImageSourcePropType,
+  magnet: require('../../../assets/papercraft/weapons-hd/magnet.webp') as ImageSourcePropType,
+  'mending-charm': require('../../../assets/papercraft/weapons-hd/mending-charm.webp') as ImageSourcePropType,
+  'mirror-shard': require('../../../assets/papercraft/weapons-hd/mirror-shard.webp') as ImageSourcePropType,
+  'neural-network': require('../../../assets/papercraft/weapons-hd/neural-network.webp') as ImageSourcePropType,
+  'odd-one-out': require('../../../assets/papercraft/weapons-hd/odd-one-out.webp') as ImageSourcePropType,
+  pinata: require('../../../assets/papercraft/weapons-hd/pinata.webp') as ImageSourcePropType,
+  'prismatic-ray': require('../../../assets/papercraft/weapons-hd/prismatic-ray.webp') as ImageSourcePropType,
+  'rainbow-charm': require('../../../assets/papercraft/weapons-hd/rainbow-charm.webp') as ImageSourcePropType,
+  'rally-horn': require('../../../assets/papercraft/weapons-hd/rally-horn.webp') as ImageSourcePropType,
+  'revenge-linker': require('../../../assets/papercraft/weapons-hd/revenge-linker.webp') as ImageSourcePropType,
+  rust: require('../../../assets/papercraft/weapons-hd/rust.webp') as ImageSourcePropType,
+  'second-chance': require('../../../assets/papercraft/weapons-hd/second-chance.webp') as ImageSourcePropType,
+  'seeker-lens': require('../../../assets/papercraft/weapons-hd/seeker-lens.webp') as ImageSourcePropType,
+  snowball: require('../../../assets/papercraft/weapons-hd/snowball.webp') as ImageSourcePropType,
+  'soul-harvest': require('../../../assets/papercraft/weapons-hd/soul-harvest.webp') as ImageSourcePropType,
+  'tar-pit': require('../../../assets/papercraft/weapons-hd/tar-pit.webp') as ImageSourcePropType,
+  'temporal-rift': require('../../../assets/papercraft/weapons-hd/temporal-rift.webp') as ImageSourcePropType,
+  'thorn-bush': require('../../../assets/papercraft/weapons-hd/thorn-bush.webp') as ImageSourcePropType,
+  tightrope: require('../../../assets/papercraft/weapons-hd/tightrope.webp') as ImageSourcePropType,
+  'time-drop': require('../../../assets/papercraft/weapons-hd/time-drop.webp') as ImageSourcePropType,
+  'twin-seed': require('../../../assets/papercraft/weapons-hd/twin-seed.webp') as ImageSourcePropType,
+  understudy: require('../../../assets/papercraft/weapons-hd/understudy.webp') as ImageSourcePropType,
+  'war-drum': require('../../../assets/papercraft/weapons-hd/war-drum.webp') as ImageSourcePropType,
+  'web-weaver': require('../../../assets/papercraft/weapons-hd/web-weaver.webp') as ImageSourcePropType,
+  'wild-card': require('../../../assets/papercraft/weapons-hd/wild-card.webp') as ImageSourcePropType,
 };
 
 export const NB3_PASSIVE_ICONS: Readonly<Record<string, ImageSourcePropType>> = {
@@ -156,12 +248,116 @@ const HAS_RN_IMAGE =
   typeof Image === 'function' ||
   (typeof Image === 'object' && Image !== null);
 
+/** Reads the live display pixel ratio (Web `window.devicePixelRatio` or RN `PixelRatio.get()`). */
+export function getDisplayPixelRatio(): number {
+  let dpr = 1;
+  if (
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    typeof window.devicePixelRatio === 'number' &&
+    Number.isFinite(window.devicePixelRatio) &&
+    window.devicePixelRatio > 0
+  ) {
+    dpr = window.devicePixelRatio;
+  } else if (typeof PixelRatio?.get === 'function') {
+    const nativeDpr = PixelRatio.get();
+    if (Number.isFinite(nativeDpr) && nativeDpr > 0) {
+      dpr = nativeDpr;
+    }
+  }
+  return Math.max(1, Math.min(4, dpr));
+}
+
+/**
+ * Selects the optimal weapon art resolution tier for a logical render size and DPR.
+ * Promotes from `'sm'` (`160px`) to `'hd'` (`480px`) whenever physical pixel demand
+ * exceeds `WEAPON_ART_SM_MAX_PX`, preventing both accidental upscaling and wasted VRAM.
+ */
+export function selectWeaponArtTier(
+  logicalSize: number,
+  dpr: number = getDisplayPixelRatio(),
+  tier: 'auto' | WeaponArtTier = 'auto'
+): WeaponArtTier {
+  if (tier === 'sm' || tier === 'hd') return tier;
+  const safeSize = Number.isFinite(logicalSize) && logicalSize > 0 ? logicalSize : 32;
+  const safeDpr = Number.isFinite(dpr) && dpr > 0 ? Math.max(1, Math.min(4, dpr)) : 1;
+  return safeSize * safeDpr > WEAPON_ART_SM_MAX_PX ? 'hd' : 'sm';
+}
+
+function resolveEffectiveLogicalSize(
+  size: number,
+  style?: StyleProp<ImageStyle>,
+  scale = 1
+): number {
+  let maxSide = Number.isFinite(size) && size > 0 ? size : 32;
+  if (style) {
+    const flat = StyleSheet.flatten(style) as Record<string, unknown> | undefined;
+    if (flat) {
+      if (typeof flat.width === 'number' && Number.isFinite(flat.width) && flat.width > maxSide) {
+        maxSide = flat.width;
+      }
+      if (typeof flat.height === 'number' && Number.isFinite(flat.height) && flat.height > maxSide) {
+        maxSide = flat.height;
+      }
+    }
+  }
+  const safeScale = Number.isFinite(scale) && scale > 1 ? scale : 1;
+  return maxSide * safeScale;
+}
+
+/** Resolves the exact tier and static Metro `ImageSourcePropType` for a weapon at `size`. */
+export function resolveWeaponArtSource(
+  weaponId: string,
+  size = 32,
+  opts?: { dpr?: number; tier?: 'auto' | WeaponArtTier; scale?: number }
+): { source: ImageSourcePropType | undefined; tier: WeaponArtTier } {
+  const safeScale = opts?.scale && Number.isFinite(opts.scale) && opts.scale > 1 ? opts.scale : 1;
+  const tier = selectWeaponArtTier(size * safeScale, opts?.dpr, opts?.tier);
+  const hdSource = Object.prototype.hasOwnProperty.call(NB3_WEAPON_ICONS_HD, weaponId)
+    ? NB3_WEAPON_ICONS_HD[weaponId]
+    : undefined;
+  const smSource = Object.prototype.hasOwnProperty.call(NB3_WEAPON_ICONS, weaponId)
+    ? NB3_WEAPON_ICONS[weaponId]
+    : undefined;
+  if (tier === 'hd' && hdSource) {
+    return { source: hdSource, tier: 'hd' };
+  }
+  return { source: smSource, tier: 'sm' };
+}
+
+/**
+ * Preloads the exact resolution-tier WebP that `<WeaponArtIcon>` will mount for a given
+ * weapon and logical size (e.g., warming a single hero weapon's HD WebP behind a closed
+ * unlock mystery box so reveal paints with zero pop-in).
+ */
+export function preloadWeaponArt(
+  weaponId: string,
+  size = 32,
+  opts?: { dpr?: number; tier?: 'auto' | WeaponArtTier; scale?: number }
+): WeaponArtTier | null {
+  const { source, tier } = resolveWeaponArtSource(weaponId, size, opts);
+  if (!source) return null;
+  preloadNb3Source(source);
+  return tier;
+}
+
 export interface WeaponArtIconProps {
   weaponId: string;
   /** Registered SVG IconName fallback when `weaponId` is absent or Image is mocked out. */
   fallbackIcon?: IconName;
   /** Explicit numeric logical width & height (RN Web safe). Defaults to `32`. */
   size?: number;
+  /**
+   * Optional peak visual scale factor (e.g. `1.2` if a parent scales the icon up during a
+   * reveal pop) included in automatic resolution-tier selection. Defaults to `1`.
+   */
+  scale?: number;
+  /**
+   * Resolution tier selection mode. Defaults to `'auto'`, which uses the compact `160px`
+   * UI tier for small/medium icons and automatically promotes to `480px` HD whenever
+   * `effectiveSize * devicePixelRatio > 160px`.
+   */
+  tier?: 'auto' | WeaponArtTier;
   /** Fallback SVG icon color. */
   color?: string;
   style?: StyleProp<ImageStyle>;
@@ -184,21 +380,23 @@ function getCachedIconBoxStyle(size: number): ImageStyle {
 
 /**
  * Renders the Nano Banana 3 die-cut papercraft sticker for an Armory weapon with
+ * automatic DPR-aware resolution tiering (`160px` UI icon vs `480px` HD hero),
  * explicit numeric width/height (RN Web safe, direct `<img>` on Web with zero
- * frame-1 `IDLE` flash) and a crisp SVG `<Icon>` fallback.
+ * frame-1 `IDLE` flash), and a crisp SVG `<Icon>` fallback.
  */
 export const WeaponArtIcon: React.FC<WeaponArtIconProps> = memo(function WeaponArtIcon({
   weaponId,
   fallbackIcon = 'lorc/crossed-swords',
   size = 32,
+  scale = 1,
+  tier = 'auto',
   color = COLORS.slateCharcoal,
   style,
   testID,
   accessibilityLabel,
 }) {
-  const source = Object.prototype.hasOwnProperty.call(NB3_WEAPON_ICONS, weaponId)
-    ? NB3_WEAPON_ICONS[weaponId]
-    : undefined;
+  const effectiveSize = resolveEffectiveLogicalSize(size, style, scale);
+  const { source, tier: resolvedTier } = resolveWeaponArtSource(weaponId, effectiveSize, { tier });
 
   if (source && HAS_RN_IMAGE) {
     const boxStyle = getCachedIconBoxStyle(size);
@@ -208,6 +406,8 @@ export const WeaponArtIcon: React.FC<WeaponArtIconProps> = memo(function WeaponA
       testID,
       accessibilityLabel,
       accessible: Boolean(accessibilityLabel),
+      dataArtTier: resolvedTier,
+      fetchPriority: resolvedTier === 'hd' ? 'high' : undefined,
       style: style ? [boxStyle, style] : boxStyle,
     });
   }

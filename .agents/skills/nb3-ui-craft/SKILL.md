@@ -34,7 +34,7 @@ Hand-coding hundreds of `<Svg>` `<Path>`/`<LinearGradient>` approximations by ey
 |---|---|---|
 | World maps, battle stage backdrops, menu/hub dioramas | **NB3 WebP RGBA** | `assets/papercraft/map-*.webp`, `stage-*.webp`, `home-*.webp` → `nb3EnvAssets.ts`, `nb3Assets.ts` |
 | 3D frames, shadowboxes, clipboards, theater curtains, pedestals, scalable cards/buttons | **NB3 WebP RGBA** (+ 9-slice or aspect-lock) | `NineSlicePlate.tsx`, `nb3BattleUiAssets.ts`, `nb3SummitAssets.ts`, `nb3HubAssets.ts` |
-| Weapons, passives, room & UI die-cut stickers | **NB3 `4×3` 2K RGBA Sticker Grids** → sliced WebP | `assets/papercraft/weapons/*.webp`, `passives/*.webp` → `nb3IconAssets.ts` (`<WeaponArtIcon>`, `<PassiveArtIcon>` with `ICON_REGISTRY` SVG fallback) |
+| Weapons, passives, room & UI die-cut stickers | **NB3 `4×3` 2K RGBA Sticker Grids** → dual-tier sliced WebP | `assets/papercraft/weapons/*.webp` (`160px` UI) + `weapons-hd/*.webp` (`480px` hero), `passives/*.webp` → `nb3IconAssets.ts` (`<WeaponArtIcon>` auto-selects `sm` vs `hd` by `size × DPR`, `<PassiveArtIcon>` with `ICON_REGISTRY` SVG fallback) |
 | Set playing card shapes, shading & colorblind badges | **Crisp SVG / Code** | Exact geometric clarity & instant pattern recognition at any DPI |
 | Dynamic winding map roads, secret dashed branches, Spire graphs, Skill Web edges | **Crisp SVG / Code** | Adapts cleanly to unlocked branches, procedural seeds, and scroll height |
 | Playable fighters & enemies | **Do NOT replace with static NB3 plates** | `FighterAvatar` (16-bone Mashimaro rig) & `EnemyAvatar` (`8×8` Gemini Omni atlas) |
@@ -61,7 +61,7 @@ Run [scripts/nb3_pack.py](./scripts/nb3_pack.py) on extracted PNGs before touchi
 1. **Alpha Cleanup (`alpha < 16 -> 0`)**: Strips faint near-transparent fringe so WebP cards never show subtle rectangular boxes.
 2. **Tight Alpha Trim & Asymmetric Margin Check**: Trim standalone icons/plates (`pad = 4`), then inspect `thr=8` vs `thr=220` bounding boxes. Trim asymmetric transparent drop-shadow margins on cards/buttons so sibling cards align pixel-flush.
 3. **Dark-Checkerboard Contact-Sheet Gate**: Generate a contact sheet (`--sheet`) and inspect EVERY asset with `read_file` before wiring. Reject any stray text, clipped bevel, halo, or off-model icon immediately.
-4. **Retina Resize + WebP Pack**: Target `136–160px` for stickers, `780px` wide for scrolling mobile maps, and `840–960px` wide for hero plates; compress with `cwebp -quiet -q 86 -alpha_q 95 -m 6`.
+4. **Retina Resize + Dual-Tier WebP Pack**: Pack Armory weapons in **two matching tiers** from the same ~512px sliced PNGs via `nb3_pack.py slice --hd-out-dir` or `nb3_pack.py pack-tiers`: `160px` (`q=86`) in `assets/papercraft/weapons/` for chips/lists/cards (`<= 53pt @3x`) and `480px` (`q=82`) in `assets/papercraft/weapons-hd/` for hero unlock showcases (`> 160px` physical, e.g. `UnlockReveal`). `<WeaponArtIcon>` selects the right tier automatically from `size × devicePixelRatio` — never index `NB3_WEAPON_ICONS` directly outside `src/components/papercraft/`. Target `96–160px` for passive/UI stickers, `600–780px` wide for scrolling mobile maps, and `720–780px` wide for hero plates; compress with `cwebp -quiet -q 86 -alpha_q 95 -m 6 -sharp_yuv`. Enforced by `npm run validate:assets`.
 
 ---
 

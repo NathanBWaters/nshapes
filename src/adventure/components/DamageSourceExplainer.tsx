@@ -372,24 +372,24 @@ export const resolveDamageSourceCopy = (opts: {
 
   if (sourceId === 'bonus:dimension') {
     return {
-      title: name ?? 'Dimension Bonus',
+      title: name ?? 'Active Traits Bonus',
       icon: icon ?? 'lorc/cubes',
-      categoryLabel: 'DIMENSIONS',
+      categoryLabel: 'TRAITS',
       categoryColor: CATEGORY_COLORS.dimension,
-      subtitle: subtitle ?? '×4 Per Active Feature',
-      what: 'Every active card feature multiplies ALL your damage by ×4 — 1D = ×1, 2D = ×4, 3D = ×16, 4D = ×64, and 5D = ×256.',
+      subtitle: subtitle ?? '×4 Per Active Trait',
+      what: 'Every active card trait multiplies ALL your damage by ×4 — 1 Trait = ×1, 2 Traits = ×4, 3 Traits = ×16, 4 Traits = ×64, and 5 Traits = ×256.',
       details: [
         {
           icon: 'delapouite/upgrade',
           title: 'Escalation',
           color: CATEGORY_COLORS.dimension,
-          text: 'Enemies begin with fewer active features and unlock more over time, after enough moves, or early when you clear a Fast-Track goal.',
+          text: 'Enemies begin with fewer active traits and unlock more over time, after enough moves, or early when you clear a Fast-Track goal.',
         },
         {
           icon: 'lorc/spectacle-lenses',
           title: 'Clarity, Surge & Storm',
           color: CATEGORY_COLORS.surge,
-          text: 'Clarity Lens simplifies a feature (÷4 damage for easier matching), while Trait Surge and Voltaic Storm add an extra feature for an instant ×4 jump.',
+          text: 'Clarity Lens simplifies a trait (÷4 damage for easier matching), while Trait Surge and Voltaic Storm add an extra trait for an instant ×4 jump.',
         },
       ],
     };
@@ -405,7 +405,7 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'SURGE',
       categoryColor: CATEGORY_COLORS.surge,
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: `Every ${calmSec} seconds, Trait Surge temporarily unlocks an extra card feature (such as Shading, Number, Shape, or Color) for ${surgeSec} seconds — adding +1 Dimension for a pure ×4 damage boost on every match.`,
+      what: `Every ${calmSec} seconds, Trait Surge temporarily unlocks an extra card trait (such as Shading, Number, Shape, or Color) for ${surgeSec} seconds — adding +1 Trait for a pure ×4 damage boost on every match.`,
       details: [
         {
           icon: 'lorc/light-bulb',

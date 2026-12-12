@@ -160,6 +160,11 @@ const round1 = (n: number): number => Math.round(n * 10) / 10;
 const isMultRuleLine = (l: FightLogLine): boolean =>
   l.type === 'rule' && Boolean(l.text?.includes('×'));
 
+/** True when a `multItems` entry represents the global active-trait board multiplier (never credited as its own breakdown source). */
+export const isBoardTraitMultItem = (item: { sourceRef?: string; label?: string }): boolean =>
+  item.sourceRef === 'bonus:dimension' ||
+  (typeof item.label === 'string' && /^\d+(?:d|\s*traits?)\b/i.test(item.label.trim()));
+
 /** Resolve any ref/label/event line into canonical metadata (name, kind, weaponId, icon). */
 export const resolveDamageSourceMeta = (
   opts: { sourceRef?: string; label?: string; line?: FightLogLine; held?: readonly string[] }
@@ -280,6 +285,7 @@ export const resolveDamageSourceMeta = (
 
   if (rawRef?.startsWith('bonus:')) {
     const CANONICAL_BONUS_META: Record<string, { name: string; icon: IconName }> = {
+      'bonus:dimension': { name: 'Active Traits Bonus', icon: 'lorc/cubes' },
       'bonus:holo': { name: 'Holo Shine', icon: 'delapouite/sparkles' },
       'bonus:marks': { name: 'Mark Amplification', icon: 'lorc/archery-target' },
       'bonus:all_unique': { name: 'All Unique Match', icon: 'lorc/rainbow-star' },
@@ -641,17 +647,43 @@ const attributeEntry = (
 
     const preMult = Math.max(0, (cardsPts + collateralSum) * preSurge + Math.max(0, flatBonus));
 
-    const mult = Math.max(1, Number.isFinite(m.multiplier) ? m.multiplier : 1);
-    const multLift = preMult * (mult - 1);
+    // Distribute the global active-trait multiplier (`×4^(traits-1)`) across the match's real
+    // damage contributors instead of crediting a standalone board-trait row on results screens.
+    const allMultItems = (m.multItems ?? []).filter(it => Number.isFinite(it.amount) && it.amount > 0);
+    const traitMultFromItems = allMultItems
+      .filter(it => isBoardTraitMultItem(it) && it.amount > 1)
+      .reduce((prod, it) => prod * it.amount, 1);
+    const traitMult = Math.max(
+      1,
+      Number.isFinite(m.dimensionMultiplier) && (m.dimensionMultiplier ?? 1) > 1
+        ? m.dimensionMultiplier!
+        : traitMultFromItems
+    );
+    const nonTraitMultItems = allMultItems.filter(it => !isBoardTraitMultItem(it));
+    const nonTraitPosMults = nonTraitMultItems.filter(it => it.amount > 1);
+    const negMultProd = nonTraitMultItems
+      .filter(it => it.amount < 1)
+      .reduce((prod, it) => prod * it.amount, 1);
+
+    const baseScale = traitMult * negMultProd;
+    if (baseScale !== 1) {
+      for (const id of Object.keys(setPart)) {
+        setPart[id] *= baseScale;
+      }
+    }
+
+    const rawMult = Number.isFinite(m.multiplier) && m.multiplier > 0 ? m.multiplier : 1;
+    const impliedPosMult = (rawMult / traitMult) / Math.max(0.01, negMultProd);
+    const scaledBase = preMult * baseScale;
+    const multLift = impliedPosMult > 1.005 ? scaledBase * (impliedPosMult - 1) : 0;
     if (multLift > 0.05) {
-      const posMults = (m.multItems ?? []).filter(it => Number.isFinite(it.amount) && it.amount > 1);
-      if (posMults.length > 0) {
-        const weightSum = posMults.reduce((s, it) => s + Math.log(it.amount), 0) || posMults.length;
-        for (const it of posMults) {
-          const share = weightSum > 0 ? Math.log(it.amount) / weightSum : 1 / posMults.length;
+      if (nonTraitPosMults.length > 0) {
+        const weightSum = nonTraitPosMults.reduce((s, it) => s + Math.log(it.amount), 0) || nonTraitPosMults.length;
+        for (const it of nonTraitPosMults) {
+          const share = weightSum > 0 ? Math.log(it.amount) / weightSum : 1 / nonTraitPosMults.length;
           addSet(resolveDamageSourceMeta({ sourceRef: it.sourceRef, label: it.label, held }), multLift * share);
         }
-      } else {
+      } else if (impliedPosMult > 1.01) {
         addSet(
           m.rainbow
             ? { id: 'bonus:rainbow', name: 'Rainbow Match', kind: 'bonus', icon: 'lorc/rainbow-star' }
@@ -1026,9 +1058,67 @@ export const buildSpireRunDamageStory = (
   sourceDamage: Record<string, SpireSourceDamageEntry> | undefined,
   floorLedger: readonly SpireFloorDamageSnapshot[] | undefined
 ): DamageStory | null => {
-  const entries = Object.values(sourceDamage ?? {}).filter(e => e.damage >= 0.05);
-  const floors = floorLedger ?? [];
-  if (entries.length === 0 || floors.length === 0) return null;
+  const rawEntries = Object.values(sourceDamage ?? {}).filter(e => e.damage >= 0.05);
+  const rawFloors = floorLedger ?? [];
+  if (rawEntries.length === 0 || rawFloors.length === 0) return null;
+
+  // Migrate any legacy in-flight Summit ledger that recorded `bonus:dimension` by redistributing
+  // its share proportionally across each floor's real damage sources (exact total conserved).
+  const hasLegacyTraitSource =
+    rawEntries.some(e => e.id === 'bonus:dimension') ||
+    rawFloors.some(fl => (fl.bySource['bonus:dimension'] ?? 0) > 0);
+  let entries = rawEntries;
+  let floors = rawFloors;
+  if (hasLegacyTraitSource) {
+    const redistributedFloors: SpireFloorDamageSnapshot[] = [];
+    const mergedById = new Map<string, SpireSourceDamageEntry>();
+    for (const e of rawEntries) {
+      if (e.id === 'bonus:dimension') continue;
+      mergedById.set(e.id, { ...e, damage: 0 });
+    }
+    for (const fl of rawFloors) {
+      const nextBySource: Record<string, number> = {};
+      const dimAmt = Number.isFinite(fl.bySource['bonus:dimension']) ? Math.max(0, fl.bySource['bonus:dimension']) : 0;
+      let otherSum = 0;
+      for (const [id, amt] of Object.entries(fl.bySource)) {
+        if (id === 'bonus:dimension' || !Number.isFinite(amt) || amt <= 0) continue;
+        nextBySource[id] = amt;
+        otherSum += amt;
+      }
+      if (dimAmt > 0) {
+        if (otherSum > 0) {
+          const factor = (otherSum + dimAmt) / otherSum;
+          for (const id of Object.keys(nextBySource)) {
+            nextBySource[id] = round1(nextBySource[id] * factor);
+          }
+        } else {
+          nextBySource['set:cards'] = round1((nextBySource['set:cards'] ?? 0) + dimAmt);
+          if (!mergedById.has('set:cards')) {
+            mergedById.set('set:cards', {
+              id: 'set:cards',
+              name: 'Matches',
+              kind: 'set',
+              icon: 'lorc/crossed-swords',
+              damage: 0,
+              hits: 1,
+              biggestHit: dimAmt,
+            });
+          }
+        }
+      }
+      for (const [id, amt] of Object.entries(nextBySource)) {
+        const cur = mergedById.get(id);
+        if (cur) {
+          cur.damage = round1(cur.damage + amt);
+          cur.biggestHit = Math.max(cur.biggestHit, amt);
+        }
+      }
+      redistributedFloors.push({ ...fl, bySource: nextBySource });
+    }
+    floors = redistributedFloors;
+    entries = [...mergedById.values()].filter(e => e.damage >= 0.05);
+    if (entries.length === 0) return null;
+  }
 
   const sorted = [...entries].sort((a, b) => b.damage - a.damage);
   const points: DamageTimelinePoint[] = [

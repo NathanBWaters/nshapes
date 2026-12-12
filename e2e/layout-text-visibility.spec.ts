@@ -557,4 +557,158 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
       await assertZeroMapNodeOverlap(`maxed all-60 (${vp.width}x${vp.height})`);
     }
   });
+
+  test('WeaponArtIcon serves HD hero assets on UnlockReveal and compact sm thumbnails on Armory/Guide lists at 3x Retina DPR', async ({ browser }) => {
+    test.setTimeout(90_000);
+
+    // 1. Hero weapon unlock on 3x iPhone 14 Pro Retina -> MUST use HD tier (>= 400px) with crisp pixel density
+    const unlockCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 3,
+    });
+    const unlockPage = await unlockCtx.newPage();
+    try {
+      await unlockPage.goto('/dev/results?case=first');
+      await expect(unlockPage.getByTestId('results-claim-rewards')).toBeVisible({ timeout: 25000 });
+      await unlockPage.getByTestId('results-claim-rewards').click();
+      await expect(unlockPage.getByTestId('unlock-modal')).toBeVisible({ timeout: 10000 });
+
+      // Tap through until a weapon unlock hero appears on the theater pedestal
+      let foundWeapon = false;
+      for (let guard = 0; guard < 12; guard++) {
+        const revealedWeapon = unlockPage.getByTestId('unlock-revealed-weapon');
+        if (await revealedWeapon.isVisible().catch(() => false)) {
+          foundWeapon = true;
+          break;
+        }
+        const revealBtn = unlockPage.getByRole('button', { name: 'Reveal reward' });
+        if (await revealBtn.isVisible().catch(() => false)) {
+          await revealBtn.click();
+          await unlockPage.waitForTimeout(700);
+          continue;
+        }
+        const primaryBtn = unlockPage.getByTestId('unlock-primary');
+        if (await primaryBtn.isVisible().catch(() => false)) {
+          await primaryBtn.click();
+          await unlockPage.waitForTimeout(700);
+          continue;
+        }
+        await unlockPage.waitForTimeout(400);
+      }
+      expect(foundWeapon, 'Expected a weapon unlock reveal on /dev/results?case=first').toBe(true);
+
+      const heroMetrics = await unlockPage.evaluate(async () => {
+        const img = document.querySelector<HTMLImageElement>('[data-testid="unlock-revealed-weapon"]');
+        if (!img) return null;
+        if (!img.complete) {
+          await new Promise<void>((resolve) => {
+            img.addEventListener('load', () => resolve(), { once: true });
+            img.addEventListener('error', () => resolve(), { once: true });
+            setTimeout(resolve, 4000);
+          });
+        }
+        const rect = img.getBoundingClientRect();
+        const natMax = Math.max(img.naturalWidth, img.naturalHeight);
+        const physMax = Math.max(rect.width, rect.height) * window.devicePixelRatio;
+        return {
+          src: img.currentSrc || img.src,
+          tier: img.getAttribute('data-art-tier'),
+          fetchPriority: img.getAttribute('fetchpriority'),
+          naturalWidth: img.naturalWidth,
+          naturalHeight: img.naturalHeight,
+          natMax,
+          physMax,
+          upscaleRatio: natMax > 0 ? physMax / natMax : 999,
+        };
+      });
+
+      expect(heroMetrics).not.toBeNull();
+      expect(heroMetrics!.tier).toBe('hd');
+      expect(heroMetrics!.fetchPriority).toBe('high');
+      expect(heroMetrics!.src).toContain('weapons-hd');
+      expect(heroMetrics!.natMax).toBeGreaterThanOrEqual(400);
+      expect(heroMetrics!.upscaleRatio).toBeLessThanOrEqual(1.25);
+    } finally {
+      await unlockCtx.close();
+    }
+
+    // 2. Camp Armory & Field Guide lists at 3x DPR -> MUST stay on compact 160px sm tier with ZERO weapons-hd requests
+    const listCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 3,
+    });
+    const listPage = await listCtx.newPage();
+    const hdRequests: string[] = [];
+    listPage.on('request', (req) => {
+      if (req.url().includes('weapons-hd')) {
+        hdRequests.push(req.url());
+      }
+    });
+    try {
+      await listPage.goto('/dev/adventure?save=maxed&intro=false');
+      await expect(listPage.getByTestId('map-dock-camp')).toBeVisible({ timeout: 25000 });
+      await listPage.getByTestId('map-dock-camp').click();
+      await expect(listPage.getByTestId('camp-tab-armory')).toBeVisible({ timeout: 10000 });
+      await listPage.getByTestId('camp-tab-armory').click();
+      await expect(listPage.getByTestId('camp-armory-blast-powder')).toBeVisible({ timeout: 10000 });
+      await listPage.getByTestId('camp-armory-blast-powder').click();
+      await expect(listPage.getByTestId('weapon-explainer-art-blast-powder')).toBeVisible({ timeout: 10000 });
+      await listPage.waitForTimeout(300);
+
+      const assertAllVisibleSmAndCrisp = async (label: string, minCount: number) => {
+        const visible = await listPage.evaluate(async () => {
+          const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('img[data-art-tier]'));
+          await Promise.all(
+            imgs.map((img) =>
+              img.complete
+                ? Promise.resolve()
+                : new Promise<void>((resolve) => {
+                    img.addEventListener('load', () => resolve(), { once: true });
+                    img.addEventListener('error', () => resolve(), { once: true });
+                    setTimeout(resolve, 4000);
+                  })
+            )
+          );
+          return imgs
+            .map((img) => {
+              const rect = img.getBoundingClientRect();
+              const natMax = Math.max(img.naturalWidth, img.naturalHeight);
+              const physMax = Math.max(rect.width, rect.height) * window.devicePixelRatio;
+              return {
+                tier: img.getAttribute('data-art-tier'),
+                src: img.currentSrc || img.src,
+                natMax,
+                physMax,
+                upscaleRatio: natMax > 0 ? physMax / natMax : 999,
+                visible: rect.width > 1 && rect.height > 1,
+              };
+            })
+            .filter((item) => item.visible);
+        });
+
+        expect(visible.length, `[${label}] expected visible WeaponArtIcon imgs`).toBeGreaterThanOrEqual(minCount);
+        for (const item of visible) {
+          expect(item.tier, `[${label}] expected sm tier`).toBe('sm');
+          expect(item.natMax, `[${label}] expected 160px sm major edge`).toBe(160);
+          expect(item.upscaleRatio, `[${label}] unexpected upscaling`).toBeLessThanOrEqual(1.05);
+        }
+      };
+
+      await assertAllVisibleSmAndCrisp('Camp Armory WeaponExplainer (50pt @3x)', 1);
+
+      // Also verify Field Guide Evolutions multi-weapon list stays 100% on sm with zero HD downloads
+      await listPage.goto('/dev/adventure?save=maxed&intro=false');
+      await expect(listPage.getByTestId('map-dock-guide')).toBeVisible({ timeout: 25000 });
+      await listPage.getByTestId('map-dock-guide').click();
+      await expect(listPage.getByTestId('guide-tab-evolutions')).toBeVisible({ timeout: 10000 });
+      await listPage.getByTestId('guide-tab-evolutions').click();
+      await expect(listPage.locator('img[data-art-tier]').first()).toBeVisible({ timeout: 10000 });
+      await listPage.waitForTimeout(300);
+
+      await assertAllVisibleSmAndCrisp('Field Guide Weapons List (34pt @3x)', 4);
+      expect(hdRequests, 'Armory/Field Guide lists should never download HD hero weapon textures').toEqual([]);
+    } finally {
+      await listCtx.close();
+    }
+  });
 });

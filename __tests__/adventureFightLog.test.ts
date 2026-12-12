@@ -109,10 +109,10 @@ describe('fight log', () => {
     expect(surgeEntry.set?.hit).toBe(surgeEntry.setDamage);
     expect(surgeEntry.set?.hit).toBe(Math.round((6 + SURGE_RULES.flatBonus) * 64 * SURGE_RULES.multiplier));
     const surgeRows = setMathRows(surgeEntry.set!);
-    const surgeMultMatches = surgeRows.filter(r => r.label === '4D Surge' && r.value.startsWith('×'));
+    const surgeMultMatches = surgeRows.filter(r => r.label === '4 Traits Surge' && r.value.startsWith('×'));
     expect(surgeMultMatches).toHaveLength(1);
     expect(surgeMultMatches[0].value).toBe('×64');
-    expect(entrySummary(surgeEntry)).toContain('4D ×64');
+    expect(entrySummary(surgeEntry)).toContain('4 Traits ×64');
     for (const l of describeLines(surgeEntry.lines)) expect(l.label).toBeTruthy();
 
     // Unified add-first math: flat bonuses (+4 Heavy Hitter) sum with 6 base cards BEFORE ×64 4D Surge!
@@ -126,7 +126,7 @@ describe('fight log', () => {
     const flatSurgeEntry = surgedFlat.log[surgedFlat.log.length - 1];
     const flatSurgeRows = setMathRows(flatSurgeEntry.set!);
     const subtotalRow = flatSurgeRows.find(r => r.subtotal);
-    const surgeRowIdx = flatSurgeRows.findIndex(r => r.label === '4D Surge' && r.value.startsWith('×'));
+    const surgeRowIdx = flatSurgeRows.findIndex(r => r.label === '4 Traits Surge' && r.value.startsWith('×'));
     const subtotalIdx = flatSurgeRows.findIndex(r => r.subtotal);
     expect(subtotalRow?.value).toBe(String(6 + 4 + SURGE_RULES.flatBonus)); // 6 base + 4 Heavy Hitter = 10
     expect(surgeRowIdx).toBeGreaterThan(subtotalIdx);

@@ -2,7 +2,7 @@
 import { ownerOfEvent } from '../data/weaponGuide';
 import { BASE_RULES, SURGE_RULES } from '../data/rules';
 import { PARRY_RULES } from '../data/parry';
-import { DIMENSION_MULTIPLIER_BASE, dimensionMultiplierFor } from '../engine/dimensions';
+import { DIMENSION_MULTIPLIER_BASE, dimensionMultiplierFor, traitCountLabel } from '../engine/dimensions';
 import type { FightLogCard, FightLogEntry, FightLogLine, FightLogSetMath, RunEventType } from '../types';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 
@@ -21,7 +21,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
     if (SURGE_RULES.flatBonus > 0 || SURGE_RULES.multiplier > 1) {
       return `${trait} +${SURGE_RULES.flatBonus} & ×${SURGE_RULES.multiplier}`;
     }
-    return `${trait} +1D (×${DIMENSION_MULTIPLIER_BASE})`;
+    return `${trait} +1 Trait (×${DIMENSION_MULTIPLIER_BASE})`;
   },
   surge_end: l => (l.text ? `${l.text} Surge ended` : 'Trait Surge ended'),
   surge_warn: () => null,
@@ -29,9 +29,9 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
     const trait = l.text ? `${l.text.charAt(0).toUpperCase()}${l.text.slice(1)}` : null;
     if (l.amount && trait) {
       const mult = dimensionMultiplierFor(l.amount).toLocaleString();
-      return `${l.amount}D Unlocked! +${trait} (×${mult})`;
+      return `${traitCountLabel(l.amount)} Unlocked! +${trait} (×${mult})`;
     }
-    return trait ? `Dimension Up! +${trait}` : 'Dimension Up!';
+    return trait ? `New Trait! +${trait}` : 'New Trait!';
   },
   blast: l => `Explosion · ${plural(Number(l.text), 'card')}`,
   laser: l => `Laser · ${plural(Number(l.text), 'card')}`,
@@ -531,7 +531,7 @@ export const entrySummary = (e: FightLogEntry, held: readonly string[] = []): st
   if (e.kind === 'set' && e.set) {
     const bits = [e.set.matchType ?? (e.set.rainbow ? 'Rainbow Match' : `${e.set.diffTraits} feature${e.set.diffTraits === 1 ? '' : 's'} differ`)];
     if (e.set.dimensionMultiplier && e.set.dimensionMultiplier > 1) {
-      const dimTag = e.set.effectiveDimensions ? `${e.set.effectiveDimensions}D ` : '';
+      const dimTag = e.set.effectiveDimensions ? `${traitCountLabel(e.set.effectiveDimensions)} ` : '';
       bits.push(`${dimTag}×${e.set.dimensionMultiplier.toLocaleString()}`);
     } else if (e.set.surgeMultiplier && e.set.surgeMultiplier > 1) {
       bits.push(`Surge ×${fmt(e.set.surgeMultiplier)}`);

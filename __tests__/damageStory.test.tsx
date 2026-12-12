@@ -492,9 +492,9 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId('damage-source-more-bonus:parry')).toHaveTextContent(/Perfect Parry.*Stagger/);
     expect(view.getByTestId('damage-source-more-bonus:parry')).not.toHaveTextContent(/Evolution progress tick/i);
 
-    // 4. Trait Surge (+1 Dimension · ×4)
+    // 4. Trait Surge (+1 Trait · ×4)
     fireEvent.press(view.getByTestId('battle-damage-story-row-3'));
-    expect(view.getByTestId('damage-source-what-bonus:surge')).toHaveTextContent(/45 seconds.*15 seconds.*\+1 Dimension.*×4/);
+    expect(view.getByTestId('damage-source-what-bonus:surge')).toHaveTextContent(/45 seconds.*15 seconds.*\+1 Trait.*×4/);
 
     // 5. Rainbow Strike
     fireEvent.press(view.getByTestId('battle-damage-story-row-4'));
@@ -630,5 +630,176 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(encoreSrc).toBeDefined();
     expect(encoreSrc!.totalDamage).toBeCloseTo(32, 4);
     expect(story.sources.some(s => s.id === 'fx:triggered')).toBe(false);
+  });
+
+  it('never attributes damage to board trait count (bonus:dimension) and scales real weapon/match/multiplier shares proportionally', () => {
+    const base = createRun(
+      getLevel('3-1'),
+      { ...createNewSave(), armory: ['war-drum', 'rainbow-charm'], charms: ['war-drum', 'rainbow-charm'] },
+      { seed: 77 }
+    );
+
+    // Case A: 3 Traits (×16) with flat base only (Matches 6 + War Drum 10 = 16 -> 256 total)
+    const storyFlatOnly = buildDamageStory({
+      ...base,
+      totalDamage: 256,
+      elapsedMs: 4000,
+      log: [
+        {
+          t: 4000,
+          wave: 0,
+          kind: 'set',
+          damage: 256,
+          setDamage: 256,
+          coins: 0,
+          hearts: 5,
+          heartsDelta: 0,
+          foeHp: 1000,
+          foeMaxHp: 1256,
+          set: {
+            cards: 6,
+            cardCount: 3,
+            baseCards: 6,
+            collateral: {},
+            flatBonus: 10,
+            flatItems: [{ label: 'War Drum', amount: 10, sourceRef: 'weapon:war-drum' }],
+            dimensionMultiplier: 16,
+            effectiveDimensions: 3,
+            multiplier: 16,
+            multItems: [{ label: '3 Traits', amount: 16, sourceRef: 'bonus:dimension' }],
+            rainbow: false,
+            extra: 0,
+            hit: 256,
+            diffTraits: 2,
+            graceUsed: false,
+            sinceLastMs: 2000,
+            combo: 1,
+          },
+          lines: [{ type: 'hit', amount: 256 }],
+        },
+      ],
+    });
+
+    expect(storyFlatOnly.sources.some(s => s.id === 'bonus:dimension')).toBe(false);
+    expect(storyFlatOnly.sources.find(s => s.id === 'weapon:war-drum')?.totalDamage).toBeCloseTo(160, 1);
+    expect(storyFlatOnly.sources.find(s => s.id === 'set:cards')?.totalDamage).toBeCloseTo(96, 1);
+    expect(storyFlatOnly.headline).toContain('War Drum');
+
+    // Case B: 4 Traits Surge (×64) with flat weapon (+10) AND multiplier weapon (Rainbow Charm ×2) -> 16 * 2 * 64 = 2048
+    const storyWithMult = buildDamageStory({
+      ...base,
+      totalDamage: 2048,
+      elapsedMs: 8000,
+      log: [
+        {
+          t: 8000,
+          wave: 0,
+          kind: 'set',
+          damage: 2048,
+          setDamage: 2048,
+          coins: 0,
+          hearts: 5,
+          heartsDelta: 0,
+          foeHp: 1000,
+          foeMaxHp: 3048,
+          set: {
+            cards: 6,
+            cardCount: 3,
+            baseCards: 6,
+            collateral: {},
+            flatBonus: 10,
+            flatItems: [{ label: 'War Drum', amount: 10, sourceRef: 'weapon:war-drum' }],
+            dimensionMultiplier: 64,
+            effectiveDimensions: 4,
+            multiplier: 128,
+            multItems: [
+              { label: '4 Traits Surge', amount: 64, sourceRef: 'bonus:dimension' },
+              { label: 'Rainbow Charm', amount: 2, sourceRef: 'weapon:rainbow-charm' },
+            ],
+            rainbow: true,
+            extra: 0,
+            hit: 2048,
+            diffTraits: 3,
+            graceUsed: false,
+            sinceLastMs: 2000,
+            combo: 2,
+          },
+          lines: [{ type: 'surge_hit', amount: 2048 }],
+        },
+      ],
+    });
+
+    expect(storyWithMult.sources.some(s => s.id === 'bonus:dimension')).toBe(false);
+    // Exact trait-scaled shares: Matches 6*64=384, War Drum 10*64=640, Rainbow Charm (16*64)*(2-1)=1024
+    expect(storyWithMult.sources.find(s => s.id === 'weapon:rainbow-charm')?.totalDamage).toBeCloseTo(1024, 1);
+    expect(storyWithMult.sources.find(s => s.id === 'weapon:war-drum')?.totalDamage).toBeCloseTo(640, 1);
+    expect(storyWithMult.sources.find(s => s.id === 'set:cards')?.totalDamage).toBeCloseTo(384, 1);
+
+    // Case C: Penalty (<1) + positive multiplier (Holo ×1.4) on 3 Traits (×16): 10 * 0.45 * 1.4 * 16 = 100.8
+    const storyPenalty = buildDamageStory({
+      ...base,
+      totalDamage: 100.8,
+      elapsedMs: 9000,
+      log: [
+        {
+          t: 9000,
+          wave: 0,
+          kind: 'set',
+          damage: 100.8,
+          setDamage: 100.8,
+          coins: 0,
+          hearts: 5,
+          heartsDelta: 0,
+          foeHp: 900,
+          foeMaxHp: 1000,
+          set: {
+            cards: 6,
+            cardCount: 3,
+            baseCards: 6,
+            collateral: {},
+            flatBonus: 4,
+            flatItems: [{ label: 'War Drum', amount: 4, sourceRef: 'weapon:war-drum' }],
+            dimensionMultiplier: 16,
+            effectiveDimensions: 3,
+            multiplier: 10.08,
+            multItems: [
+              { label: '3D Board', amount: 16, sourceRef: 'bonus:dimension' },
+              { label: 'Holo Card', amount: 1.4, sourceRef: 'bonus:holo' },
+              { label: 'Calm Damper', amount: 0.45 },
+            ],
+            rainbow: false,
+            extra: 0,
+            hit: 100.8,
+            diffTraits: 2,
+            graceUsed: false,
+            sinceLastMs: 2000,
+            combo: 1,
+          },
+          lines: [{ type: 'hit', amount: 100.8 }],
+        },
+      ],
+    });
+
+    expect(storyPenalty.sources.some(s => s.id === 'bonus:dimension')).toBe(false);
+    expect(storyPenalty.sources.find(s => s.id === 'set:cards')?.totalDamage).toBeCloseTo(43.2, 1);
+    expect(storyPenalty.sources.find(s => s.id === 'weapon:war-drum')?.totalDamage).toBeCloseTo(28.8, 1);
+    expect(storyPenalty.sources.find(s => s.id === 'bonus:holo')?.totalDamage).toBeCloseTo(28.8, 1);
+
+    // Case D: Legacy persisted Summit ledger containing `bonus:dimension` redistributes proportionally
+    const legacyClimb = buildSpireRunDamageStory(
+      {
+        'bonus:dimension': { id: 'bonus:dimension', name: '3D Board', kind: 'bonus', icon: 'lorc/cubes', damage: 900, hits: 5, biggestHit: 300 },
+        'weapon:war-drum': { id: 'weapon:war-drum', name: 'War Drum', kind: 'weapon', weaponId: 'war-drum', icon: 'delapouite/drum', damage: 60, hits: 5, biggestHit: 20 },
+        'set:cards': { id: 'set:cards', name: 'Matches', kind: 'set', icon: 'lorc/crossed-swords', damage: 40, hits: 5, biggestHit: 10 },
+      },
+      [
+        { floor: 1, foeName: 'Guard', totalDamage: 1000, bySource: { 'bonus:dimension': 900, 'weapon:war-drum': 60, 'set:cards': 40 } },
+      ]
+    );
+    expect(legacyClimb).not.toBeNull();
+    expect(legacyClimb!.sources.some(s => s.id === 'bonus:dimension')).toBe(false);
+    expect(legacyClimb!.totalDamage).toBeCloseTo(1000, 1);
+    expect(legacyClimb!.sources.find(s => s.id === 'weapon:war-drum')?.totalDamage).toBeCloseTo(600, 1);
+    expect(legacyClimb!.sources.find(s => s.id === 'set:cards')?.totalDamage).toBeCloseTo(400, 1);
   });
 });

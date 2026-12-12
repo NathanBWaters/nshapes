@@ -19,7 +19,12 @@ import { DimensionHud } from '@/adventure/components/DimensionHud';
 import { DimensionLadderCard, formatLockedLookSummary } from '@/adventure/components/DimensionLadderCard';
 import LevelPreview from '@/adventure/components/LevelPreview';
 import ParryIntentBar from '@/adventure/components/ParryIntentBar';
-import { getLevel } from '@/adventure/data/levels';
+import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory';
+import { getLevel, LEVELS } from '@/adventure/data/levels';
+import { MECHANICS } from '@/adventure/data/mechanics';
+import { WEAPON_GUIDE } from '@/adventure/data/weaponGuide';
+import { EVENT_FX } from '@/adventure/fx/catalog';
+import { describeLines } from '@/adventure/components/fightReplayText';
 import { activeLocksOf, adaptParryRequirement } from '@/adventure/engine/dimensions';
 import { createRun } from '@/adventure/engine/run';
 import { createMaxedSave, createSaveBefore } from '@/adventure/progress';
@@ -202,14 +207,15 @@ describe('DimensionHud', () => {
     const save = createMaxedSave();
     const run1d = createRun(makeProfileLevel(BLUE_BOLTS_PROFILE, { timer: undefined, moves: 10 }), save, { seed: 7 });
     const v1 = render(<DimensionHud run={run1d} effects={false} />);
-    expect(v1.getByTestId('dimension-hud-mult')).toHaveTextContent('1D · ×1');
+    expect(v1.getByTestId('dimension-hud-mult')).toHaveTextContent('1 Trait · ×1');
     expect(v1.getByTestId('dimension-trait-number')).toBeTruthy();
-    expect(v1.getByTestId('dimension-hud-next')).toHaveTextContent('2D +Color in 4 moves');
+    expect(v1.getByTestId('dimension-hud-next')).toHaveTextContent('+Color (2 Traits) in 4 moves');
     assertMinFontFloor(v1);
     expect(collectAllText(v1.toJSON())).not.toMatch(/[⚡✨🔥⚔]/);
+    expect(collectAllText(v1.toJSON())).not.toMatch(/\bdimensions?\b|\b[1-5]D\b/i);
     v1.unmount();
 
-    // 2D with timed escalation countdown
+    // 2 traits with timed escalation countdown
     const timedProfile: DimensionProfile = {
       start: ['number', 'color'],
       steps: [{ addTrait: 'shape', atSec: 30 }],
@@ -220,36 +226,36 @@ describe('DimensionHud', () => {
       dimension: { ...run2dBase.dimension!, waveElapsedMs: 16_000 },
     };
     const v2 = render(<DimensionHud run={run2d} effects={false} />);
-    expect(v2.getByTestId('dimension-hud-mult')).toHaveTextContent('2D · ×4');
+    expect(v2.getByTestId('dimension-hud-mult')).toHaveTextContent('2 Traits · ×4');
     expect(v2.getByTestId('dimension-trait-number')).toBeTruthy();
     expect(v2.getByTestId('dimension-trait-color')).toBeTruthy();
-    expect(v2.getByTestId('dimension-hud-next')).toHaveTextContent('3D +Shape in 14s');
+    expect(v2.getByTestId('dimension-hud-next')).toHaveTextContent('+Shape (3 Traits) in 14s');
     v2.unmount();
 
-    // 3D peak
+    // 3 traits peak
     const run3dBase = createRun(
       makeProfileLevel({ start: ['shape', 'color', 'number'], steps: [] }),
       save,
       { seed: 7 }
     );
     const v3 = render(<DimensionHud run={run3dBase} effects={false} />);
-    expect(v3.getByTestId('dimension-hud-mult')).toHaveTextContent('3D · ×16');
-    expect(v3.getByTestId('dimension-hud-next')).toHaveTextContent('MAX 3D · ×16');
+    expect(v3.getByTestId('dimension-hud-mult')).toHaveTextContent('3 Traits · ×16');
+    expect(v3.getByTestId('dimension-hud-next')).toHaveTextContent('MAX 3 TRAITS · ×16');
     v3.unmount();
 
-    // 4D peak
+    // 4 traits peak
     const run4dBase = createRun(
       makeProfileLevel({ start: ['shape', 'color', 'number', 'shading'], steps: [] }, { boardSize: 15 }),
       save,
       { seed: 7 }
     );
     const v4 = render(<DimensionHud run={run4dBase} effects={false} />);
-    expect(v4.getByTestId('dimension-hud-mult')).toHaveTextContent('4D · ×64');
-    expect(v4.getByTestId('dimension-hud-next')).toHaveTextContent('MAX 4D · ×64');
+    expect(v4.getByTestId('dimension-hud-mult')).toHaveTextContent('4 Traits · ×64');
+    expect(v4.getByTestId('dimension-hud-next')).toHaveTextContent('MAX 4 TRAITS · ×64');
     v4.unmount();
   });
 
-  it('displays Clarity Lens −1D/÷4, Voltaic Storm +1D/×4 (5D), and Trait Surge +Trait badges', () => {
+  it('displays Clarity Lens −1 Trait/÷4, Voltaic Storm +1 Trait/×4 (5 Traits), and Trait Surge +Trait badges', () => {
     const save = createMaxedSave();
     const base3d = createRun(
       makeProfileLevel({ start: ['shape', 'color', 'number'], steps: [] }),
@@ -257,36 +263,36 @@ describe('DimensionHud', () => {
       { seed: 9 }
     );
 
-    // Clarity Lens −1D drops 3D → 2D · ×4 and renders CLARITY −1D · ÷4
+    // Clarity Lens −1 Trait drops 3 Traits → 2 Traits · ×4 and renders CLARITY −1 TRAIT · ÷4
     const clarityRun: RunState = {
       ...base3d,
       simplified: { attribute: 'color', value: 'red', remainingMs: 10_000 },
     };
     const vClarity = render(<DimensionHud run={clarityRun} effects={false} />);
-    expect(vClarity.getByTestId('dimension-hud-mult')).toHaveTextContent('2D · ×4');
-    expect(vClarity.getByTestId('dimension-mod-clarity')).toHaveTextContent('CLARITY −1D · ÷4');
+    expect(vClarity.getByTestId('dimension-hud-mult')).toHaveTextContent('2 Traits · ×4');
+    expect(vClarity.getByTestId('dimension-mod-clarity')).toHaveTextContent('CLARITY −1 TRAIT · ÷4');
     assertMinFontFloor(vClarity);
     vClarity.unmount();
 
-    // Voltaic Storm on 4D pushes to 5D · ×256 with STORM +1D · ×4
+    // Voltaic Storm on 4 traits pushes to 5 Traits · ×256 with STORM +1 TRAIT · ×4
     const stormRun: RunState = {
       ...base3d,
       attributes: ['shape', 'color', 'number', 'shading', 'background'],
       passive: { ...base3d.passive, stormTier: 1, stormAddedAttrs: ['background'] },
     };
     const vStorm = render(<DimensionHud run={stormRun} effects={false} />);
-    expect(vStorm.getByTestId('dimension-hud-mult')).toHaveTextContent('5D · ×256');
-    expect(vStorm.getByTestId('dimension-mod-storm')).toHaveTextContent('STORM +1D · ×4');
+    expect(vStorm.getByTestId('dimension-hud-mult')).toHaveTextContent('5 Traits · ×256');
+    expect(vStorm.getByTestId('dimension-mod-storm')).toHaveTextContent('STORM +1 TRAIT · ×4');
     vStorm.unmount();
 
-    // Generalized Trait Surge (+Shading on 3D → 4D · ×64)
+    // Generalized Trait Surge (+Shading on 3 traits → 4 Traits · ×64)
     const surgeRun: RunState = {
       ...base3d,
       attributes: ['shape', 'color', 'number', 'shading'],
       surge: { active: true, msLeft: 12_000, count: 1, sets: 0, surgeTrait: 'shading', calmMs: 45_000, surgeMs: 15_000 },
     };
     const vSurge = render(<DimensionHud run={surgeRun} effects={false} />);
-    expect(vSurge.getByTestId('dimension-hud-mult')).toHaveTextContent('4D · ×64');
+    expect(vSurge.getByTestId('dimension-hud-mult')).toHaveTextContent('4 Traits · ×64');
     expect(vSurge.getByTestId('dimension-mod-surge')).toHaveTextContent('SURGE +Shading · ×4');
     expect(vSurge.getByTestId('dimension-hud-next')).toHaveTextContent('SURGE +Shading · 12s');
     vSurge.unmount();
@@ -304,9 +310,9 @@ describe('DimensionHud', () => {
       },
     };
     const view = render(<DimensionHud run={midGate} compact effects={false} />);
-    expect(view.getByTestId('dimension-hud-mult')).toHaveTextContent('1D · ×1');
+    expect(view.getByTestId('dimension-hud-mult')).toHaveTextContent('1 Trait · ×1');
     expect(view.getByTestId('dimension-hud-gate')).toHaveTextContent(
-      'Light 2 cards on fire (1/2) → 2D · or 28s'
+      'Light 2 cards on fire (1/2) → 2 Traits · or 28s'
     );
     assertMinFontFloor(view);
     view.unmount();
@@ -352,26 +358,29 @@ describe('DimensionLadderCard', () => {
   it('renders starting locked look, horizontal steps, experimental fast-track gate, and Trait Surge', () => {
     const view1 = render(<DimensionLadderCard profile={BLUE_BOLTS_PROFILE} />);
     expect(view1.getByTestId('dimension-ladder-start')).toHaveTextContent(
-      'Starts 1D · Number (All Blue Bolts) · ×1'
+      'Starts 1 Trait · Number (All Blue Bolts) · ×1'
     );
     expect(view1.getByTestId('dimension-ladder-range')).toHaveTextContent('×1 → ×16');
-    expect(view1.getByTestId('dimension-step-1')).toHaveTextContent(/2D \+Color \(×4\)/);
+    expect(view1.getByTestId('dimension-step-1')).toHaveTextContent(/2 Traits \+Color \(×4\)/);
     expect(view1.getByTestId('dimension-step-1')).toHaveTextContent(/4 moves/);
-    expect(view1.getByTestId('dimension-step-2')).toHaveTextContent(/3D \+Shape \(×16\)/);
+    expect(view1.getByTestId('dimension-step-2')).toHaveTextContent(/3 Traits \+Shape \(×16\)/);
     assertMinFontFloor(view1);
-    expect(collectAllText(view1.toJSON())).not.toMatch(/[⚡✨🔥⚔]/);
+    const ladderText = collectAllText(view1.toJSON());
+    expect(ladderText).not.toMatch(/[⚡✨🔥⚔]/);
+    expect(ladderText).not.toMatch(/\bdimensions?\b|\b[1-5]D\b/i);
+    expect(ladderText).toContain('BOARD TRAITS');
     view1.unmount();
 
     const viewGate = render(<DimensionLadderCard profile={FIRE_GATE_PROFILE} />);
     expect(viewGate.getByTestId('dimension-ladder-gate-0')).toHaveTextContent(
-      'Fast-Track: Light 2 cards on fire → 2D (+Color) early (or 38s)'
+      'Fast-Track: Light 2 cards on fire → 2 Traits (+Color) early (or 38s)'
     );
     assertMinFontFloor(viewGate);
     viewGate.unmount();
 
     const viewSurge = render(<DimensionLadderCard profile={SHADING_SURGE_PROFILE} />);
     expect(viewSurge.getByTestId('dimension-ladder-start')).toHaveTextContent(
-      'Starts 1D · Shading (All 1 Orange Circle) · ×1'
+      'Starts 1 Trait · Shading (All 1 Orange Circle) · ×1'
     );
     expect(viewSurge.getByTestId('preview-shading-surge')).toHaveTextContent(
       'Trait Surge: +Number (×4 burst · 15s every 45s)'
@@ -393,7 +402,7 @@ describe('DimensionLadderCard', () => {
       />
     );
     expect(view.getByTestId('dimension-ladder-waves')).toHaveTextContent(
-      'Wave 2 (Hydra Head II): 3D → 4D (+Shape)'
+      'Wave 2 (Hydra Head II): 3 Traits → 4 Traits (+Shape)'
     );
     view.unmount();
   });
@@ -453,7 +462,7 @@ describe('Adapted ParryIntentBar, Generalized SurgeBar & DamageSourceExplainer',
     v2d.unmount();
   });
 
-  it('renders generalized Trait Surge (+1D · ×4) in SurgeBar for Shading, Number, and Color', () => {
+  it('renders generalized Trait Surge (+1 Trait · ×4) in SurgeBar for Shading, Number, and Color', () => {
     const vShading = render(
       <SurgeBar
         surge={{ active: true, msLeft: 11_200, count: 1, sets: 0, surgeTrait: 'shading', calmMs: 45_000, surgeMs: 15_000 }}
@@ -461,7 +470,7 @@ describe('Adapted ParryIntentBar, Generalized SurgeBar & DamageSourceExplainer',
         effects={false}
       />
     );
-    expect(vShading.getByTestId('run-surge-bar')).toHaveTextContent('TRAIT SURGE · +SHADING (+1D · ×4) · 12s');
+    expect(vShading.getByTestId('run-surge-bar')).toHaveTextContent('TRAIT SURGE · +SHADING (+1 TRAIT · ×4) · 12s');
     vShading.unmount();
 
     const vNumberCompact = render(
@@ -487,21 +496,25 @@ describe('Adapted ParryIntentBar, Generalized SurgeBar & DamageSourceExplainer',
     vImminent.unmount();
   });
 
-  it('explains bonus:dimension and generalized bonus:surge in DamageSourceExplainer', () => {
+  it('explains bonus:dimension and generalized bonus:surge in DamageSourceExplainer using trait wording (zero dimension jargon)', () => {
     const dimCopy = resolveDamageSourceCopy({ sourceId: 'bonus:dimension' });
-    expect(dimCopy.title).toBe('Dimension Bonus');
+    expect(dimCopy.title).toBe('Active Traits Bonus');
+    expect(dimCopy.categoryLabel).toBe('TRAITS');
     expect(dimCopy.what).toContain('×4');
     expect(dimCopy.what).toContain('×64');
+    expect(dimCopy.what).not.toMatch(/\bdimensions?\b|\b[1-5]D\b/i);
 
     const surgeCopy = resolveDamageSourceCopy({ sourceId: 'bonus:surge' });
     expect(surgeCopy.title).toBe('Trait Surge');
-    expect(surgeCopy.what).toContain('+1 Dimension');
+    expect(surgeCopy.what).toContain('+1 Trait');
     expect(surgeCopy.what).toContain('×4');
     expect(surgeCopy.what).not.toContain('×1.8');
     expect(surgeCopy.what).not.toContain('+12');
+    expect(surgeCopy.what).not.toMatch(/\bdimensions?\b|\b[1-5]D\b/i);
 
     const vDim = render(<DamageSourceExplainer sourceId="bonus:dimension" defaultOpen />);
     expect(vDim.getByTestId('damage-source-what-bonus:dimension')).toHaveTextContent(/×256/);
+    expect(collectAllText(vDim.toJSON())).not.toMatch(/\bdimensions?\b|\b[1-5]D\b/i);
     vDim.unmount();
   });
 });
@@ -555,7 +568,7 @@ describe('AdventureRun, LevelPreview & SpireEncounterPreview integration', () =>
       )
     );
     expect(view.getByTestId('dimension-hud')).toBeTruthy();
-    expect(view.getByTestId('dimension-hud-mult')).toHaveTextContent('1D · ×1');
+    expect(view.getByTestId('dimension-hud-mult')).toHaveTextContent('1 Trait · ×1');
     expect(view.getByTestId('coop-moves-exhausted-banner')).toHaveTextContent(
       'Out of Moves — Cheering teammates on!'
     );
@@ -638,9 +651,48 @@ describe('AdventureRun, LevelPreview & SpireEncounterPreview integration', () =>
     );
     expect(spireView.getByTestId('spire-preview-dimensions')).toBeTruthy();
     expect(spireView.getByTestId('dimension-ladder-start')).toHaveTextContent(
-      'Starts 1D · Shading (All 1 Orange Circle) · ×1'
+      'Starts 1 Trait · Shading (All 1 Orange Circle) · ×1'
     );
     expect(spireView.getAllByTestId('preview-shading-surge')).toHaveLength(1);
     spireView.unmount();
+  });
+
+  it('enforces "dimension" as a banned player-facing word across levels, mechanics, weapons, guides, FX, and replay text', () => {
+    const BANNED_DIM_RE = /\bdimensions?\b|\bdimensional\b|\/dim\b/i;
+    const violations: string[] = [];
+    const check = (label: string, text?: string | null) => {
+      if (text && BANNED_DIM_RE.test(text)) violations.push(`${label}: ${text}`);
+    };
+
+    for (const lvl of LEVELS) check(`level:${lvl.id}.name`, lvl.name);
+    for (const [id, mech] of Object.entries(MECHANICS)) {
+      check(`mechanic:${id}.title`, mech.title);
+      check(`mechanic:${id}.tagline`, mech.tagline);
+      for (const b of mech.body ?? []) check(`mechanic:${id}.body`, b);
+      for (const tip of mech.fightTips ?? []) {
+        check(`mechanic:${id}.tip.title`, tip.title);
+        check(`mechanic:${id}.tip.text`, tip.text);
+      }
+      check(`mechanic:${id}.coachMark`, mech.coachMark?.text);
+    }
+    for (const wid of ALL_ARMORY_WEAPON_IDS) {
+      const w = getArmoryWeapon(wid, { [wid]: { level: 3, tuning: {} } });
+      check(`weapon:${wid}.description`, w?.description);
+      check(`weapon:${wid}.shortDescription`, w?.shortDescription);
+      check(`guide:${wid}.tip`, WEAPON_GUIDE[wid]?.tip);
+    }
+    check('fx:dimension_up(3)', EVENT_FX.dimension_up?.label?.({ id: 1, type: 'dimension_up', amount: 3, text: 'number' }));
+    check('fx:dimension_up(0)', EVENT_FX.dimension_up?.label?.({ id: 1, type: 'dimension_up', text: 'shading' }));
+    const replayLines = describeLines([
+      { type: 'dimension_up', amount: 3, text: 'number' },
+      { type: 'dimension_up', text: 'shading' },
+      { type: 'surge_start', text: 'Shading' },
+    ]);
+    expect(replayLines).toHaveLength(3);
+    for (const r of replayLines) {
+      check(`replay:${r.label}`, r.label);
+    }
+
+    expect(violations).toEqual([]);
   });
 });

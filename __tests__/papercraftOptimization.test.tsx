@@ -17,6 +17,7 @@ import {
   NB3_SUMMIT_ASSETS,
   NB3_SUMMIT_SLICES,
   NB3_WEAPON_ICONS,
+  NB3_WEAPON_ICONS_HD,
   Nb3Image,
   NineSlicePlate,
   PAPER_MULTIPLY_GRAIN_ASSETS,
@@ -117,13 +118,14 @@ describe('Papercraft & Texture Performance Optimizations', () => {
       expect(slice.top + slice.bottom).toBeLessThan(h - 4);
     }
 
-    // Verify all 262 NB3 registry entries are defined
+    // Verify all 322 NB3 registry entries are defined (including 60 dual-tier HD hero weapons)
     expect(Object.keys(NB3_ASSETS)).toHaveLength(37);
     expect(Object.keys(NB3_BATTLE_UI_ASSETS)).toHaveLength(22);
     expect(Object.keys(NB3_ENV_ASSETS)).toHaveLength(19);
     expect(Object.keys(NB3_HUB_ASSETS)).toHaveLength(24);
     expect(Object.keys(NB3_SUMMIT_ASSETS)).toHaveLength(34);
     expect(Object.keys(NB3_WEAPON_ICONS)).toHaveLength(60);
+    expect(Object.keys(NB3_WEAPON_ICONS_HD)).toHaveLength(60);
     expect(Object.keys(NB3_PASSIVE_ICONS)).toHaveLength(66);
   });
 

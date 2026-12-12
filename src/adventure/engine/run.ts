@@ -1412,12 +1412,12 @@ const applyMatch = (
     const dimLbl = dimensionLabel(d);
     const simpCount = activeSimplifiedTraits(d).length;
     const dimNote = d.surge?.active
-      ? 'Trait Surge +1 dimension (×4/dim)'
+      ? 'Trait Surge +1 trait (×4 per trait)'
       : d.passive.stormTier > 0 && d.passive.stormAddedAttrs.length > 0
-        ? 'Voltaic Storm extra dimension (×4/dim)'
+        ? 'Voltaic Storm extra trait (×4 per trait)'
         : simpCount > 0
-          ? `Clarity simplified −${simpCount}D (×4/dim)`
-          : `${effDim} active board features (×4/dim)`;
+          ? `Clarity simplified −${simpCount} ${simpCount === 1 ? 'trait' : 'traits'} (×4 per trait)`
+          : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×4 per trait)`;
     multItems.unshift({
       label: dimLbl,
       amount: dimMult,

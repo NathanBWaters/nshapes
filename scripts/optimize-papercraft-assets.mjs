@@ -420,10 +420,15 @@ for (const tf of SUMMIT_TILE_FILES) {
 function getTargetDims(relPath, w, h) {
   const bn = path.basename(relPath);
 
-  if (relPath.startsWith('assets/papercraft/weapons/')) {
-    const maxSide = 108;
+  if (relPath.startsWith('assets/papercraft/weapons-hd/')) {
+    const maxSide = 480;
     const scale = Math.min(1, maxSide / Math.max(w, h));
-    return { w: Math.round(w * scale), h: Math.round(h * scale), q: 90 };
+    return { w: Math.round(w * scale), h: Math.round(h * scale), q: 82 };
+  }
+  if (relPath.startsWith('assets/papercraft/weapons/')) {
+    const maxSide = 160;
+    const scale = Math.min(1, maxSide / Math.max(w, h));
+    return { w: Math.round(w * scale), h: Math.round(h * scale), q: 86 };
   }
   if (relPath.startsWith('assets/papercraft/passives/')) {
     const maxSide = 96;

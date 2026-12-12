@@ -53,6 +53,7 @@ import {
   dimensionLabel,
   dimensionMultiplier,
   effectiveDimensions,
+  traitCountLabel,
 } from '../engine/dimensions';
 import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '../data/passives';
 import type { Condition, Scale, Trigger } from '../rules/types';
@@ -147,7 +148,7 @@ export const heatTierFor = (total: number): HeatTier =>
 
 /** Compact label helper so receipts read cleanly at 320px/375px phone widths. */
 const shortLabel = (label: string): string => {
-  if (/^\d+D\b/i.test(label)) return label;
+  if (/^\d+(?:D|\s+Traits?)\b/i.test(label)) return label;
   const lower = label.toLowerCase();
   if (lower === 'rainbow strike') return 'Rainbow';
   if (lower.includes('perfect parry')) return 'Perfect Parry';
@@ -211,7 +212,7 @@ export const buildIgnitionPlan = (ignition: SetIgnition): IgnitionPlan => {
     let short = item.label.toUpperCase();
     let bg = '#EA580C';
     let color = '#FFFFFF';
-    if (item.sourceRef === 'bonus:dimension' || /^\d+d\b/i.test(lower)) {
+    if (item.sourceRef === 'bonus:dimension' || /^\d+(?:d|\s+traits?)\b/i.test(lower)) {
       short = item.label.toUpperCase();
       bg = lower.includes('surge') ? '#DB2777' : '#4F46E5';
     }
@@ -1406,12 +1407,14 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       value: `×${fmt(dimMult)}`,
       kind: 'mult',
       note: run.surge?.active
-        ? 'Trait Surge +1 dimension (×4/dim)'
-        : simpCount > 0
-          ? `Clarity simplified −${simpCount}D (×4/dim)`
-          : `${effDim} active board features (×4/dim)`,
+        ? 'Trait Surge +1 trait (×4 per trait)'
+        : (run.passive?.stormTier ?? 0) > 0 && (run.passive?.stormAddedAttrs?.length ?? 0) > 0
+          ? 'Voltaic Storm extra trait (×4 per trait)'
+          : simpCount > 0
+            ? `Clarity simplified −${simpCount} ${simpCount === 1 ? 'trait' : 'traits'} (×4 per trait)`
+            : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×4 per trait)`,
       sourceRef: 'bonus:dimension',
-      explain: `Every active board feature multiplies all damage by ×4 (${effDim}D = ×${dimMult.toLocaleString()}).`,
+      explain: `Every active board trait multiplies all damage by ×4 (${traitCountLabel(effDim)} = ×${dimMult.toLocaleString()}).`,
     });
   }
   const holoMultBonus =

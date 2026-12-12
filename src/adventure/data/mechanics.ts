@@ -589,14 +589,14 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'attr_shading',
     kind: 'rule',
     title: 'Shading & Surges',
-    tagline: 'Each extra card feature scales every hit by ×4 — and Surges add one more!',
+    tagline: 'Each extra card trait scales every hit by ×4 — and Surges add one more!',
     body: [
-      'Shading introduces solid, striped, and open fills — and foes across Ember Canyon onward can mix any combination of features from 1D up to 4D.',
-      'When a Surge hits, an extra feature switches on for 15 seconds: every match and weapon hit during it leaps by ×4!',
+      'Shading introduces solid, striped, and open fills — and foes across Ember Canyon onward can mix any combination from 1 to 4 traits.',
+      'When a Surge hits, an extra trait switches on for 15 seconds: every match and weapon hit during it leaps by ×4!',
       'Watch the surge bar above the board. Line up a big base-damage match, Evolution, or Holo card and unleash it during the Surge.',
     ],
     fightTips: [
-      { title: 'The surge bar', text: 'The pink bar above the board fills up toward the next Surge. When it starts, an extra feature counts and every hit jumps ×4 for 15 seconds!', anchor: 'top' },
+      { title: 'The surge bar', text: 'The pink bar above the board fills up toward the next Surge. When it starts, an extra trait counts and every hit jumps ×4 for 15 seconds!', anchor: 'top' },
     ],
     icon: 'lorc/stone-block',
     demo: {
@@ -627,7 +627,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
         explain: 'Shape, number and shading are all the same, and color is all different. Every trait passes.',
       },
     ],
-    coachMark: { on: 'surge_start', text: 'TRAIT SURGE! +1 Feature active — every hit deals ×4! Find one fast!' },
+    coachMark: { on: 'surge_start', text: 'TRAIT SURGE! +1 Trait active — every hit deals ×4! Find one fast!' },
   },
   charm_slots: {
     id: 'charm_slots',
@@ -741,7 +741,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       { title: 'Save your burst', text: 'Hold a primed multiplier, Holo card, or Evolution burst until the surge bar turns pink, then fire your match for ×4 damage!', anchor: 'top' },
     ],
     icon: 'lorc/big-wave',
-    demo: { type: 'icons', items: [{ icon: 'lorc/fist', label: 'Stack Base' }, { icon: 'lorc/stone-block', label: '+1D · ×4' }, { icon: 'lorc/big-wave', label: 'Big Surge!' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/fist', label: 'Stack Base' }, { icon: 'lorc/stone-block', label: '+1 Trait · ×4' }, { icon: 'lorc/big-wave', label: 'Big Surge!' }] },
   },
   fast_timer: {
     id: 'fast_timer',
