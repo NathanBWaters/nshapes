@@ -273,10 +273,10 @@ export const WARDROBE_UNLOCK_RULES: readonly WardrobeUnlockRule[] = [
   { key: 'emote:happy_zoomies_spin', source: { kind: 'adventure_star', levelId: '2-10', levelName: 'The Web', star: 3, isBoss: true } },
 
   // ── World 3: Amber Canyon (Main 3-1..3-10 + Side Paths 3-3E, 3-3E2, 3-5P, 3-8E) ──
-  // 3-1 Fourth Dimension (Cinder-Dish)
-  { key: 'cosmetic:dish_antennae_band', source: { kind: 'adventure_star', levelId: '3-1', levelName: 'Fourth Dimension', star: 1 } },
-  { key: 'cosmetic:bounty_wanted_poncho', source: { kind: 'adventure_star', levelId: '3-1', levelName: 'Fourth Dimension', star: 2 } },
-  { key: 'cosmetic:lava_lamp_pack', source: { kind: 'adventure_star', levelId: '3-1', levelName: 'Fourth Dimension', star: 3 } },
+  // 3-1 Fourth Trait (Cinder-Dish)
+  { key: 'cosmetic:dish_antennae_band', source: { kind: 'adventure_star', levelId: '3-1', levelName: 'Fourth Trait', star: 1 } },
+  { key: 'cosmetic:bounty_wanted_poncho', source: { kind: 'adventure_star', levelId: '3-1', levelName: 'Fourth Trait', star: 2 } },
+  { key: 'cosmetic:lava_lamp_pack', source: { kind: 'adventure_star', levelId: '3-1', levelName: 'Fourth Trait', star: 3 } },
   // 3-2 Sabotage! (Jammer-Zix)
   { key: 'cosmetic:retro_boombox_prop', source: { kind: 'adventure_star', levelId: '3-2', levelName: 'Sabotage!', star: 1 } },
   { key: 'cosmetic:cassette_tape_chain', source: { kind: 'adventure_star', levelId: '3-2', levelName: 'Sabotage!', star: 2 } },
