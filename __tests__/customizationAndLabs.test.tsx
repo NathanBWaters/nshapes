@@ -787,7 +787,7 @@ describe('[TP-14] CritterGallery, FieldGuide Critters tab & /dev/fighters', () =
     expect(foes.length).toBeGreaterThan(20);
     expect(foes.some(f => f.defeated)).toBe(true);
     expect(foes.some(f => !f.defeated)).toBe(true);
-    expect(LEVELS.length).toBe(59);
+    expect(LEVELS.length).toBe(61);
 
     const guide = render(wrap(<FieldGuide save={save} onClose={() => {}} />));
     fireEvent.press(guide.getByTestId('guide-tab-critters'));

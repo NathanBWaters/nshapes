@@ -698,9 +698,9 @@ describe('Starfall Summit — Programmatic Uniqueness & No-Duplicate Invariants'
       }
     }
 
-    expect(totalEntries).toBe(59);
-    expect(allLevelIds.size).toBe(59);
-    expect(allEnemyNames.size).toBe(59);
+    expect(totalEntries).toBe(61);
+    expect(allLevelIds.size).toBe(61);
+    expect(allEnemyNames.size).toBe(61);
   });
 
   it('enforces ZERO duplicate enemies & ZERO duplicate events on any Act map and across Acts 1–3 (60 seeds + ambushes + Endless)', () => {

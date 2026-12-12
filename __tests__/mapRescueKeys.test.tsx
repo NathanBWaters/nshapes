@@ -246,11 +246,18 @@ describe('Golden Rescue Keys — data & progression', () => {
     const after16 = createSaveBefore('1-7');
     expect(after16.unlockedFighters).toHaveLength(3);
 
-    // Bottom-to-top map layout: 1-1 sits at the bottom (largest Y) and climbs strictly upward to 5-5 at the peak!
+    // Bottom-to-top map layout: 1-1 sits at the bottom (largest Y), spine climbs strictly upward,
+    // and the 3 forked finale Overlord nodes sit above 5-4 with 5-5 at the apex peak!
     const lay = computeMapLayout(390, () => false);
-    for (let i = 1; i < lay.nodes.length; i++) {
-      expect(lay.nodes[i].y).toBeLessThan(lay.nodes[i - 1].y);
+    const spine = lay.nodes.filter(n => !n.level.forkOf);
+    for (let i = 1; i < spine.length; i++) {
+      expect(spine[i].y).toBeLessThan(spine[i - 1].y);
     }
+    const byIdForPeak = new Map(lay.nodes.map(n => [n.level.id, n]));
+    expect(byIdForPeak.get('5-5B')!.y).toBeLessThan(byIdForPeak.get('5-4')!.y);
+    expect(byIdForPeak.get('5-5C')!.y).toBeLessThan(byIdForPeak.get('5-4')!.y);
+    expect(byIdForPeak.get('5-5')!.y).toBeLessThan(byIdForPeak.get('5-5B')!.y);
+    expect(byIdForPeak.get('5-5')!.y).toBeLessThan(byIdForPeak.get('5-5C')!.y);
     // Upright biome bands partition [0, height] with World 5 at top (y = 0) and World 1 at bottom
     expect(lay.banners[lay.banners.length - 1].y).toBe(0);
     const firstBand = lay.banners[0];

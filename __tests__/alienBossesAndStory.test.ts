@@ -48,6 +48,7 @@ import {
 import { createFoe, foeDisplay } from '@/adventure/data/foes';
 import {
   ADVENTURE_FINALE_BOSS_SLUGS,
+  FINALE_LEVEL_IDS,
   LEVELS,
   PRACTICE_LEVELS,
   getFinaleBossLevel,
@@ -67,7 +68,13 @@ import { createRun, runReducer } from '@/adventure/engine/run';
 import { perfectWindowBounds } from '@/adventure/engine/parry';
 import { allSets, isSelectable } from '@/adventure/engine/sets';
 import { BOTS } from '@/adventure/engine/bot';
-import { applyLevelResult, createMaxedSave, createSaveBefore } from '@/adventure/progress';
+import {
+  applyLevelResult,
+  createMaxedSave,
+  createSaveBefore,
+  getLockReason,
+  hasClearedAnyFinaleBoss,
+} from '@/adventure/progress';
 import { hydrateAdventureSave } from '@/adventure/save';
 import LevelPreview from '@/adventure/components/LevelPreview';
 import StoryIntro from '@/adventure/components/StoryIntro';
@@ -532,78 +539,128 @@ describe('Finale Overlord 3: Chrono-Architect Zero', () => {
   });
 });
 
-// ─── 3. Adventure 5-5 Mothership Throne-Deck ─────────────────────────────────
+// ─── 3. Adventure World 5 Three-Way Finale Fork (5-5 / 5-5B / 5-5C) ──────────
 
-describe('Adventure Mode 5-5 Mothership Throne-Deck', () => {
-  it('lets players choose all 3 Finale Overlords on 5-5 LevelPreview and persists defeatedFinaleBosses', () => {
-    const save55 = createSaveBefore('5-5');
-    const onPlay = jest.fn();
-
-    const screen = render(
-      wrap(
-        React.createElement(LevelPreview, {
-          level: getLevel('5-5'),
-          save: save55,
-          onClose: jest.fn(),
-          onPlay,
-          onSelectFighter: jest.fn(),
-          onSelectCharm: jest.fn(),
-          onShowMechanic: jest.fn(),
-        })
-      )
-    );
-
-    expect(screen.getByTestId('finale-boss-selector')).toBeTruthy();
-    for (const slug of ADVENTURE_FINALE_BOSS_SLUGS) {
-      expect(screen.getByTestId(`finale-boss-option-${slug}`)).toBeTruthy();
+describe('Adventure Mode World 5 Three-Way Finale Fork (5-5 / 5-5B / 5-5C)', () => {
+  it('unlocks all 3 forked Finale Overlord nodes simultaneously after 5-4, renders dedicated briefings, and persists/migrates defeatedFinaleBosses', () => {
+    // Locked before 5-4 is cleared
+    const before54 = createSaveBefore('5-4');
+    for (const id of FINALE_LEVEL_IDS) {
+      expect(getLockReason(before54, getLevel(id))).not.toBeNull();
     }
 
-    // Switch to Chrono-Architect Zero and tap FIGHT!
-    fireEvent.press(screen.getByTestId('finale-boss-option-chrono-architect-zero'));
-    fireEvent.press(screen.getByTestId('preview-play'));
-    expect(onPlay).toHaveBeenCalledTimes(1);
-    const launchedLevel = onPlay.mock.calls[0][0];
-    expect(launchedLevel.id).toBe('5-5');
-    expect(launchedLevel.finaleBossSlug).toBe('chrono-architect-zero');
-    expect(launchedLevel.foes[0].enemy).toBe('Chrono-Architect Zero');
-    screen.unmount();
+    // All 3 forked Overlord nodes unlock simultaneously once 5-4 is cleared
+    const save55 = createSaveBefore('5-5');
+    for (const id of FINALE_LEVEL_IDS) {
+      expect(getLockReason(save55, getLevel(id))).toBeNull();
+    }
+    expect(hasClearedAnyFinaleBoss(save55)).toBe(false);
 
-    // Persistence: defeating each Overlord adds its slug to `defeatedFinaleBosses` (sanitized in hydrateAdventureSave)
+    // Each forked node opens its own dedicated Overlord briefing (no legacy single-node 3-boss switcher)
+    const expectedByNode: [string, FinaleBossSlug, string][] = [
+      ['5-5', 'all-the-brains', 'All the Brains'],
+      ['5-5B', 'nebula-tri-hydra', 'Nebula Tri-Hydra'],
+      ['5-5C', 'chrono-architect-zero', 'Chrono-Architect Zero'],
+    ];
+    for (const [levelId, slug, enemyName] of expectedByNode) {
+      const onPlay = jest.fn();
+      const screen = render(
+        wrap(
+          React.createElement(LevelPreview, {
+            level: getLevel(levelId),
+            save: save55,
+            onClose: jest.fn(),
+            onPlay,
+            onSelectFighter: jest.fn(),
+            onSelectCharm: jest.fn(),
+            onShowMechanic: jest.fn(),
+          })
+        )
+      );
+
+      expect(screen.queryByTestId('finale-boss-selector')).toBeNull();
+      expect(screen.getByTestId('finale-overlord-banner')).toBeTruthy();
+      expect(screen.getByTestId('finale-overlords-progress')).toBeTruthy();
+
+      fireEvent.press(screen.getByTestId('preview-play'));
+      expect(onPlay).toHaveBeenCalledTimes(1);
+      const launchedLevel = onPlay.mock.calls[0][0];
+      expect(launchedLevel.id).toBe(levelId);
+      expect(launchedLevel.finaleBossSlug).toBe(slug);
+      expect(launchedLevel.foes[0].enemy).toBe(enemyName);
+      screen.unmount();
+    }
+
+    // Defeating ANY forked Overlord first (e.g. 5-5C Chrono-Architect Zero) counts as clearing a finale boss
+    const afterChrono = applyLevelResult(save55, getLevel('5-5C'), 2, 250).save;
+    expect(hasClearedAnyFinaleBoss(afterChrono)).toBe(true);
+    expect(afterChrono.stars['5-5C']).toBe(2);
+    expect(afterChrono.stars['5-5']).toBeUndefined();
+    expect(afterChrono.defeatedFinaleBosses).toEqual(['chrono-architect-zero']);
+
+    // Clearing all 3 Overlords tracks all 3 slugs & all 3 node star counts
     let prog = save55;
-    for (const slug of FINALE_BOSS_SLUGS) {
+    for (const slug of ADVENTURE_FINALE_BOSS_SLUGS) {
       const bossLvl = resolveAdventureFinaleLevel(getLevel('5-5'), slug);
       const res = applyLevelResult(prog, bossLvl, 3, 250);
       prog = res.save;
     }
     expect(prog.defeatedFinaleBosses).toEqual([...FINALE_BOSS_SLUGS]);
+    expect(prog.stars['5-5']).toBe(3);
+    expect(prog.stars['5-5B']).toBe(3);
+    expect(prog.stars['5-5C']).toBe(3);
 
-    const hydrated = hydrateAdventureSave({
-      ...prog,
+    // Pre-fork save migration: legacy save with 5-5 cleared + chrono-architect-zero in defeatedFinaleBosses
+    // strips bogus slugs, deduplicates, and backfills stars['5-5C'] = 1 without leaking star-3 cosmetics
+    const { cosmeticsForAdventureStar } = jest.requireActual('@/rig/cosmeticUnlocks') as typeof import('@/rig/cosmeticUnlocks');
+    const chronoStar3 = cosmeticsForAdventureStar('5-5C', 3);
+    const legacySave = {
+      ...save55,
+      stars: { ...save55.stars, '5-5': 3 },
       defeatedFinaleBosses: [
         'all-the-brains',
         'bogus-slug' as unknown as 'all-the-brains',
         'chrono-architect-zero',
         'all-the-brains',
       ],
-    });
+    };
+    const hydrated = hydrateAdventureSave(legacySave);
     expect(hydrated?.defeatedFinaleBosses).toEqual(['all-the-brains', 'chrono-architect-zero']);
+    expect(hydrated?.stars['5-5']).toBe(3);
+    expect(hydrated?.stars['5-5C']).toBe(1);
+    expect(hydrated?.stars['5-5B']).toBeUndefined();
+    for (const k of chronoStar3) {
+      expect(hydrated?.unlockedCosmetics ?? []).not.toContain(k);
+    }
+
+    // Legacy save that ALREADY owned Chrono's star-3 cosmetic migrates cleanly to 3★ on 5-5C
+    const hydrated3Star = hydrateAdventureSave({
+      ...legacySave,
+      unlockedCosmetics: [...(legacySave.unlockedCosmetics ?? []), ...chronoStar3],
+    });
+    expect(hydrated3Star?.stars['5-5C']).toBe(3);
   });
 
-  it('awards each Finale Overlord only its own 3 signature cosmetics, even after 5-5 stars were already earned', () => {
-    const { cosmeticsForFinaleBoss } = jest.requireActual('@/rig/cosmeticUnlocks') as typeof import('@/rig/cosmeticUnlocks');
+  it('awards each forked Finale Overlord node (5-5 / 5-5B / 5-5C) its exact 3 signature cosmetics 1:1', () => {
+    const { cosmeticsForAdventureLevel, cosmeticsForFinaleBoss } = jest.requireActual(
+      '@/rig/cosmeticUnlocks'
+    ) as typeof import('@/rig/cosmeticUnlocks');
     const brainsKeys = cosmeticsForFinaleBoss('all-the-brains');
     const hydraKeys = cosmeticsForFinaleBoss('nebula-tri-hydra');
     const chronoKeys = cosmeticsForFinaleBoss('chrono-architect-zero');
     expect(brainsKeys).toHaveLength(3);
+    expect(cosmeticsForAdventureLevel('5-5')).toEqual(brainsKeys);
+    expect(cosmeticsForAdventureLevel('5-5B')).toEqual(hydraKeys);
+    expect(cosmeticsForAdventureLevel('5-5C')).toEqual(chronoKeys);
 
-    // 1. Beat All the Brains with 3★ -> only All the Brains' cosmetics are unlocked
+    // 1. Beat All the Brains (5-5) with 3★ -> only All the Brains' cosmetics are unlocked
     let prog = createSaveBefore('5-5');
-    prog = applyLevelResult(prog, getFinaleBossLevel('all-the-brains'), 3, 250).save;
+    prog = applyLevelResult(prog, getLevel('5-5'), 3, 250).save;
     for (const k of brainsKeys) expect(prog.unlockedCosmetics).toContain(k);
     for (const k of [...hydraKeys, ...chronoKeys]) expect(prog.unlockedCosmetics ?? []).not.toContain(k);
 
-    // 2. Beat Nebula Tri-Hydra with only 1★ later -> its star-1 cosmetics unlock (despite 5-5 already at 3★)
-    const res = applyLevelResult(prog, getFinaleBossLevel('nebula-tri-hydra'), 1, 250);
+    // 2. Beat Nebula Tri-Hydra (5-5B) with 1★ -> only its star-1 cosmetic unlocks
+    const res = applyLevelResult(prog, getLevel('5-5B'), 1, 250);
     prog = res.save;
     const hydraStar1 = cosmeticsForFinaleBoss('nebula-tri-hydra', 1);
     const hydraStar3 = cosmeticsForFinaleBoss('nebula-tri-hydra', 3);

@@ -6,10 +6,11 @@
  * is 100% free to earn through gameplay — never paywalled:
  *   - 10 Starter Wardrobe items (1 per wearable slot + 2 eyes + 2 emotes) are
  *     unlocked from Day 1 so Style Store and "Surprise Me!" are immediately fun.
- *   - 100% of all 59 campaign Adventure battles (46 main levels + 13 side
- *     branches) grant 1–3 unique, non-colliding wearable cosmetics visibly worn
- *     by that battle's alien (127 Adventure cosmetic drops total, including 3
- *     signature drops per each of the 3 Finale Overlords on `5-5 Starfall`) + 8
+ *   - 100% of all 61 campaign Adventure battles (48 main levels including the
+ *     3-way forked World 5 Finale + 13 side branches) grant 1–3 unique,
+ *     non-colliding wearable cosmetics visibly worn by that battle's alien
+ *     (127 Adventure cosmetic drops total, 3 signature drops per Overlord on
+ *     `5-5 Starfall`, `5-5B Nebula Vortex`, and `5-5C Chrono Spire`) + 8
  *     Adventure eye/emote drops!
  *   - Bonus Critter Fan-Souvenirs & Starfall Summit trophies are distributed
  *     across Adventure Bounty milestones (8 assets) and Starfall Summit climbs /
@@ -183,8 +184,8 @@ const FINALE_BOSS_LABEL: Readonly<Record<FinaleBossSlug, string>> = {
 
 /**
  * Complete unlock distribution for the remaining 157 wardrobe assets across:
- *   - Adventure Mode: 127 wearable cosmetics across all 59 campaign battles
- *     (matching `docs/alien-roster-manifest.json` 1:1) + 5 eyes + 3 emotes = 135
+ *   - Adventure Mode: 127 wearable cosmetics across all 61 campaign battles
+ *     (1–3 per battle, 1:1 with each Overlord's forked finale node) + 5 eyes + 3 emotes = 135
  *   - Adventure Bounty Milestones: 7 Bonus Critter Fan-Souvenirs + 1 eye = 8
  *   - Starfall Summit Milestones: 9 cosmetics + 2 eyes + 3 emotes = 14
  */
@@ -368,7 +369,7 @@ export const WARDROBE_UNLOCK_RULES: readonly WardrobeUnlockRule[] = [
   { key: 'cosmetic:wizard_robe', source: { kind: 'adventure_star', levelId: '4-11', levelName: "Dragon's Roost", star: 1, isBoss: true } },
   { key: 'cosmetic:magic_wand', source: { kind: 'adventure_star', levelId: '4-11', levelName: "Dragon's Roost", star: 3, isBoss: true } },
 
-  // ── World 5: Starfall Summit Campaign (5-1..5-5 & Three Finale Overlords) ──
+  // ── World 5: Starfall Summit Campaign (5-1..5-4 + 3-Way Forked Finale 5-5 / 5-5B / 5-5C) ──
   // 5-1 Drowned Gear (Admiral Tentacortex)
   { key: 'cosmetic:tentacle_scarf', source: { kind: 'adventure_star', levelId: '5-1', levelName: 'Drowned Gear', star: 1 } },
   { key: 'cosmetic:starburst_shades', source: { kind: 'adventure_star', levelId: '5-1', levelName: 'Drowned Gear', star: 3 } },
@@ -382,16 +383,18 @@ export const WARDROBE_UNLOCK_RULES: readonly WardrobeUnlockRule[] = [
   { key: 'cosmetic:mothership_admiral_coat', source: { kind: 'adventure_star', levelId: '5-4', levelName: 'Needle Ridge', star: 1 } },
   { key: 'cosmetic:album_stamp_visor', source: { kind: 'adventure_star', levelId: '5-4', levelName: 'Needle Ridge', star: 3 } },
   { key: 'eye:diamond_gleam', source: { kind: 'adventure_star', levelId: '5-4', levelName: 'Needle Ridge', star: 3 } },
-  // 5-5 Starfall Finale — Three Supreme Overlords (3 unique signature relics each!)
+  // 5-5 Starfall — Finale Overlord I: All the Brains (Center Peak)
   { key: 'cosmetic:all_brains_dome', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 1, isBoss: true, bossSlug: 'all-the-brains' } },
   { key: 'cosmetic:orbiting_mind_cards', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 1, isBoss: true, bossSlug: 'all-the-brains' } },
   { key: 'cosmetic:scepter_of_nshapes', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 3, isBoss: true, bossSlug: 'all-the-brains' } },
-  { key: 'cosmetic:tri_lightning_halo', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 1, isBoss: true, bossSlug: 'nebula-tri-hydra' } },
-  { key: 'cosmetic:galaxy_portal_cape', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 1, isBoss: true, bossSlug: 'nebula-tri-hydra' } },
-  { key: 'cosmetic:prism_collar_crest', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 3, isBoss: true, bossSlug: 'nebula-tri-hydra' } },
-  { key: 'cosmetic:hourglass_brain_helm', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 1, isBoss: true, bossSlug: 'chrono-architect-zero' } },
-  { key: 'cosmetic:astrolabe_time_rings', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 1, isBoss: true, bossSlug: 'chrono-architect-zero' } },
-  { key: 'cosmetic:retro_alarm_staff', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 3, isBoss: true, bossSlug: 'chrono-architect-zero' } },
+  // 5-5B Nebula Vortex — Finale Overlord II: Nebula Tri-Hydra (Left Peak)
+  { key: 'cosmetic:tri_lightning_halo', source: { kind: 'adventure_star', levelId: '5-5B', levelName: 'Nebula Vortex', star: 1, isBoss: true, bossSlug: 'nebula-tri-hydra' } },
+  { key: 'cosmetic:galaxy_portal_cape', source: { kind: 'adventure_star', levelId: '5-5B', levelName: 'Nebula Vortex', star: 1, isBoss: true, bossSlug: 'nebula-tri-hydra' } },
+  { key: 'cosmetic:prism_collar_crest', source: { kind: 'adventure_star', levelId: '5-5B', levelName: 'Nebula Vortex', star: 3, isBoss: true, bossSlug: 'nebula-tri-hydra' } },
+  // 5-5C Chrono Spire — Finale Overlord III: Chrono-Architect Zero (Right Peak)
+  { key: 'cosmetic:hourglass_brain_helm', source: { kind: 'adventure_star', levelId: '5-5C', levelName: 'Chrono Spire', star: 1, isBoss: true, bossSlug: 'chrono-architect-zero' } },
+  { key: 'cosmetic:astrolabe_time_rings', source: { kind: 'adventure_star', levelId: '5-5C', levelName: 'Chrono Spire', star: 1, isBoss: true, bossSlug: 'chrono-architect-zero' } },
+  { key: 'cosmetic:retro_alarm_staff', source: { kind: 'adventure_star', levelId: '5-5C', levelName: 'Chrono Spire', star: 3, isBoss: true, bossSlug: 'chrono-architect-zero' } },
 
   // ── Adventure Bounties Milestones (Bonus Critter Fan-Souvenirs + Plus Cross Eyes = 8 assets) ──
   { key: 'eye:plus_cross', source: { kind: 'adventure_bounty_count', count: 1 } },

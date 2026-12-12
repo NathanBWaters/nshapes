@@ -158,11 +158,14 @@ describe('Seam D: Boss refactors, dynamic TentacleLock sync, Hydra 3-head phases
     expect(s.lastSetIgnition?.math.multItems?.some(m => Math.abs(m.amount - 1.5) < 0.01)).toBe(true);
   });
 
-  it('5-5 Nebula Tri-Hydra progresses cleanly through all 3 Head phases with distinct abilities and Parry specs', () => {
+  it('5-5B Nebula Tri-Hydra progresses cleanly through all 3 Head phases with distinct abilities and Parry specs', () => {
     const lvl55 = getFinaleBossLevel('nebula-tri-hydra');
+    expect(lvl55.id).toBe('5-5B');
     expect(lvl55.foes).toHaveLength(3);
     expect(lvl55.foes.map(f => f.hydraPhase)).toEqual([1, 2, 3]);
     expect(getParryArchetype('5-5')).toBe('boss_enrage');
+    expect(getParryArchetype('5-5B')).toBe('boss_enrage');
+    expect(getParryArchetype('5-5C')).toBe('boss_enrage');
 
     let s = createRun(
       lvl55,

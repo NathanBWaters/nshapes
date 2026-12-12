@@ -320,7 +320,13 @@ const branchChain = (level: LevelDef, isOpen: (l: LevelDef) => boolean): LevelDe
 const MEADOW_OPENING_X_FRAC = [0.48, 0.72, 0.75, 0.5, 0.27] as const;
 
 export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean) => {
-  const rawNodes: { level: LevelDef; x: number; climb: number; keySide: 1 | -1 | null }[] = [];
+  const rawNodes: {
+    level: LevelDef;
+    x: number;
+    climb: number;
+    keySide: 1 | -1 | null;
+    parent?: { x: number; climb: number };
+  }[] = [];
   const rawBranches: { level: LevelDef; x: number; climb: number; parent: { x: number; climb: number } }[] = [];
   const rawBands: { biomeIndex: number; startClimb: number }[] = [];
   const placed: PlacedNodeEnvelope[] = [];
@@ -331,7 +337,16 @@ export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean
   const mainEdgePad = Math.min(Math.floor(width / 2), Math.max(72, Math.round(width * 0.21)));
   const branchEdgePad = Math.min(Math.floor(width / 2), Math.max(58, Math.round(width * 0.165)));
 
-  MAIN_LEVELS.forEach((level, i) => {
+  const spineLevels = MAIN_LEVELS.filter(l => !l.forkOf);
+  const forksByParent = new Map<string, LevelDef[]>();
+  for (const l of MAIN_LEVELS) {
+    if (!l.forkOf) continue;
+    const list = forksByParent.get(l.forkOf);
+    if (list) list.push(l);
+    else forksByParent.set(l.forkOf, [l]);
+  }
+
+  spineLevels.forEach((level, i) => {
     if (level.biome !== lastBiome) {
       const bi = BIOMES.findIndex(b => b.id === level.biome);
       if (rawBands.length === 0) {
@@ -345,8 +360,10 @@ export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean
       lastBiome = level.biome;
     }
 
-    const rawX =
-      level.biome === 'meadow' && i < MEADOW_OPENING_X_FRAC.length
+    const forkChildren = forksByParent.get(level.id);
+    const rawX = forkChildren
+      ? Math.round(width / 2)
+      : level.biome === 'meadow' && i < MEADOW_OPENING_X_FRAC.length
         ? Math.round(width * MEADOW_OPENING_X_FRAC[i])
         : width / 2 + Math.sin(i * 1.28 - 0.62) * amp;
     const x = Math.round(Math.max(mainEdgePad, Math.min(width - mainEdgePad, rawX)));
@@ -390,8 +407,76 @@ export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean
       });
     });
 
+    // Visible 3-way forked World 5 Finale Peak:
+    // Left flank (`5-5B` Nebula Tri-Hydra) + Right flank (`5-5C` Chrono-Architect Zero) +
+    // Center Crown apex (`5-5` All the Brains), all branching directly from `5-4`!
+    if (forkChildren && forkChildren.length > 0) {
+      const bossVisHalfW = getMapNodeMetrics(forkChildren[0], width, false).visualHalfW;
+      const forkEdgePad = Math.min(Math.floor(width / 2), bossVisHalfW + 5);
+      const leftX = Math.round(Math.max(forkEdgePad, width * 0.195));
+      const rightX = Math.round(Math.min(width - forkEdgePad, width * 0.805));
+      const centerX = Math.round(width / 2);
+
+      const leftFork = forkChildren.find(f => f.finaleBossSlug === 'nebula-tri-hydra') ?? forkChildren[1] ?? forkChildren[0];
+      const rightFork = forkChildren.find(f => f.finaleBossSlug === 'chrono-architect-zero') ?? forkChildren[2] ?? forkChildren[forkChildren.length - 1];
+      const centerFork = forkChildren.find(f => f.finaleBossSlug === 'all-the-brains') ?? forkChildren[0];
+
+      // Place Left & Right flanking peaks first at the same symmetric elevation (auto-staggered on <375px),
+      // then crown the Center Peak (`All the Brains`) above them to complete the 3-pronged summit trident.
+      const flankDesiredClimb = Math.max(cyClimb, maxBranchClimb) + MAP_ROW_SPACING;
+      const placedForks = new Set<string>();
+      const forkSpecs: { lvl: LevelDef; fx: number; desired: number }[] = [];
+
+      let flankClimb = flankDesiredClimb;
+      if (leftFork && !placedForks.has(leftFork.id)) {
+        placedForks.add(leftFork.id);
+        const env = buildPlacedNodeEnvelope(leftFork, leftX, flankDesiredClimb, width, null);
+        const c = resolveMinClearClimb(flankDesiredClimb, env, placed);
+        env.climb = c;
+        placed.push(env);
+        flankClimb = c;
+        maxPlacedClimb = Math.max(maxPlacedClimb, c);
+        maxBranchClimb = Math.max(maxBranchClimb, c);
+        rawNodes.push({ level: leftFork, x: leftX, climb: c, keySide: null, parent: { x, climb: cyClimb } });
+      }
+      if (rightFork && !placedForks.has(rightFork.id)) {
+        placedForks.add(rightFork.id);
+        const env = buildPlacedNodeEnvelope(rightFork, rightX, flankClimb, width, null);
+        const c = resolveMinClearClimb(flankClimb, env, placed);
+        env.climb = c;
+        placed.push(env);
+        maxPlacedClimb = Math.max(maxPlacedClimb, c);
+        maxBranchClimb = Math.max(maxBranchClimb, c);
+        rawNodes.push({ level: rightFork, x: rightX, climb: c, keySide: null, parent: { x, climb: cyClimb } });
+      }
+      if (centerFork && !placedForks.has(centerFork.id)) {
+        placedForks.add(centerFork.id);
+        const centerDesired = maxBranchClimb + MAP_ROW_SPACING;
+        const env = buildPlacedNodeEnvelope(centerFork, centerX, centerDesired, width, null);
+        const c = resolveMinClearClimb(centerDesired, env, placed);
+        env.climb = c;
+        placed.push(env);
+        maxPlacedClimb = Math.max(maxPlacedClimb, c);
+        maxBranchClimb = Math.max(maxBranchClimb, c);
+        rawNodes.push({ level: centerFork, x: centerX, climb: c, keySide: null, parent: { x, climb: cyClimb } });
+      }
+      for (const extra of forkChildren) {
+        if (placedForks.has(extra.id)) continue;
+        forkSpecs.push({ lvl: extra, fx: centerX, desired: maxBranchClimb + MAP_ROW_SPACING });
+      }
+      for (const spec of forkSpecs) {
+        const env = buildPlacedNodeEnvelope(spec.lvl, spec.fx, spec.desired, width, null);
+        const c = resolveMinClearClimb(spec.desired, env, placed);
+        env.climb = c;
+        placed.push(env);
+        maxPlacedClimb = Math.max(maxPlacedClimb, c);
+        maxBranchClimb = Math.max(maxBranchClimb, c);
+        rawNodes.push({ level: spec.lvl, x: spec.fx, climb: c, keySide: null, parent: { x, climb: cyClimb } });
+      }
+    }
+
     climb =
-      openBranches.length > 0
+      openBranches.length > 0 || (forkChildren && forkChildren.length > 0)
         ? Math.max(
             cyClimb + MAP_ROW_SPACING / 2,
             maxBranchClimb + MAP_BRANCH_AFTER_DY - MAP_ROW_SPACING / 2
@@ -402,7 +487,12 @@ export const computeMapLayout = (width: number, isOpen: (l: LevelDef) => boolean
   const height = Math.max(climb, maxPlacedClimb + MAP_ROW_SPACING / 2) + MAP_PEAK_PAD;
   const toY = (c: number) => height - c;
 
-  const nodes: NodePos[] = rawNodes.map(n => ({ level: n.level, x: n.x, y: toY(n.climb) }));
+  const nodes: NodePos[] = rawNodes.map(n => ({
+    level: n.level,
+    x: n.x,
+    y: toY(n.climb),
+    ...(n.parent ? { parent: { x: n.parent.x, y: toY(n.parent.climb) } } : {}),
+  }));
   const branches: NodePos[] = rawBranches.map(b => ({
     level: b.level,
     x: b.x,
@@ -450,6 +540,24 @@ const pathFor = (nodes: NodePos[]): string => {
     d += ` C ${a.x} ${my}, ${b.x} ${my}, ${b.x} ${b.y}`;
   }
   return d;
+};
+
+/** Smooth vertical-tangent cubic Bézier road curve from a fork junction (`5-4`) to one Finale Overlord peak. */
+const forkCurveFor = (from: Point, to: Point): string => {
+  const my = (from.y + to.y) / 2;
+  return `M ${from.x} ${from.y} C ${from.x} ${my}, ${to.x} ${my}, ${to.x} ${to.y}`;
+};
+
+/** Complete main road path: continuous spine (`1-1`..`5-4`) plus all 3 forked World 5 Finale boss branches. */
+const mainRoadPathFor = (nodes: NodePos[]): string => {
+  const spine = nodes.filter(n => !n.level.forkOf);
+  const forks = nodes.filter(n => Boolean(n.level.forkOf && n.parent));
+  const parts: string[] = [];
+  if (spine.length > 0) parts.push(pathFor(spine));
+  for (const f of forks) {
+    parts.push(forkCurveFor(f.parent!, f));
+  }
+  return parts.join(' ');
 };
 
 interface Props {
@@ -840,8 +948,20 @@ const AdventureMap: React.FC<Props> = ({
         }
   );
 
-  const unlockedNodes = nodes.filter(n => getLockReason(save, n.level) === null);
-  const lastUnlocked = unlockedNodes[unlockedNodes.length - 1];
+  const mainRoadD = useMemo(() => mainRoadPathFor(nodes), [nodes]);
+  const unlockedRoadD = useMemo(() => {
+    const unlockedSpine = nodes.filter(n => !n.level.forkOf && getLockReason(save, n.level) === null);
+    const unlockedForks = nodes.filter(
+      n => Boolean(n.level.forkOf && n.parent) && getLockReason(save, n.level) === null
+    );
+    const parts: string[] = [];
+    if (unlockedSpine.length > 1) parts.push(pathFor(unlockedSpine));
+    for (const f of unlockedForks) {
+      parts.push(forkCurveFor(f.parent!, f));
+    }
+    return parts.join(' ');
+  }, [nodes, save]);
+  const hasUnlockedRoad = unlockedRoadD.length > 0;
   const spotlight = useSpotlightOptional();
   const triggerTour = spotlight?.triggerTour;
   const seenSpotlightIds = spotlight?.persisted.seenIds;
@@ -1089,12 +1209,12 @@ const AdventureMap: React.FC<Props> = ({
             );
           })}
 
-          {/* Winding stitched warm kraft dirt-paper & honey-gold unlocked trail (scaled for zoomed diorama) */}
+          {/* Winding stitched warm kraft dirt-paper & honey-gold unlocked trail (including 3-way World 5 finale fork) */}
           {HAS_SVG_ROAD && (
           <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
             {/* Soft ground cast shadow beneath cut-paper road */}
             <Path
-              d={pathFor(nodes)}
+              d={mainRoadD}
               stroke="#2C351B"
               strokeWidth={32}
               fill="none"
@@ -1104,7 +1224,7 @@ const AdventureMap: React.FC<Props> = ({
             />
             {/* Warm kraft outer road border */}
             <Path
-              d={pathFor(nodes)}
+              d={mainRoadD}
               stroke="#A98C62"
               strokeWidth={28}
               fill="none"
@@ -1112,7 +1232,7 @@ const AdventureMap: React.FC<Props> = ({
             />
             {/* Crisp die-cut sunlit cream paper road rim */}
             <Path
-              d={pathFor(nodes)}
+              d={mainRoadD}
               stroke={PAPER.cream}
               strokeWidth={26}
               fill="none"
@@ -1120,17 +1240,17 @@ const AdventureMap: React.FC<Props> = ({
             />
             {/* Soft warm cream-tan inner path tread */}
             <Path
-              d={pathFor(nodes)}
+              d={mainRoadD}
               stroke="#E9DAC0"
               strokeWidth={20}
               fill="none"
               strokeLinecap="round"
             />
             {/* Unlocked sunny-gold craft paper path overlay with subtle honey rim */}
-            {lastUnlocked && (
+            {hasUnlockedRoad && (
               <>
                 <Path
-                  d={pathFor(unlockedNodes)}
+                  d={unlockedRoadD}
                   stroke={PAPER.goldDark}
                   strokeWidth={22.5}
                   fill="none"
@@ -1138,7 +1258,7 @@ const AdventureMap: React.FC<Props> = ({
                   opacity={0.55}
                 />
                 <Path
-                  d={pathFor(unlockedNodes)}
+                  d={unlockedRoadD}
                   stroke={PAPER.gold}
                   strokeWidth={20}
                   fill="none"
@@ -1148,7 +1268,7 @@ const AdventureMap: React.FC<Props> = ({
             )}
             {/* Center dashed saddle-stitched thread along entire road */}
             <Path
-              d={pathFor(nodes)}
+              d={mainRoadD}
               stroke="#91734B"
               strokeWidth={2.3}
               fill="none"
@@ -1157,9 +1277,9 @@ const AdventureMap: React.FC<Props> = ({
               opacity={0.62}
             />
             {/* Crisp white-cream stitch along unlocked sunny-gold segment */}
-            {lastUnlocked && (
+            {hasUnlockedRoad && (
               <Path
-                d={pathFor(unlockedNodes)}
+                d={unlockedRoadD}
                 stroke="#FFFDF5"
                 strokeWidth={2.6}
                 fill="none"
@@ -2458,6 +2578,28 @@ const MapNode: React.FC<{
       <View style={[s.nodeMeta, isHeroStage && s.nodeMetaHero]} pointerEvents="none">
         {!locked && !practice && <MapCraftStarRow stars={stars} size={isHeroStage ? 23 : 19} />}
         <SwallowtailNumberFlag label={formatNodeBadge(level.id)} locked={locked} />
+        {level.finaleBossSlug && (
+          <View
+            testID={`map-finale-title-${level.id}`}
+            style={[
+              s.finaleTitlePlaque,
+              { maxWidth: metrics.finaleTitleMaxW },
+              isHeroStage && s.finaleTitlePlaqueHero,
+              locked && s.finaleTitlePlaqueLocked,
+            ]}
+          >
+            <Text
+              style={[
+                s.finaleTitleText,
+                mapWidth < 380 && s.finaleTitleTextNarrow,
+                locked && s.finaleTitleTextLocked,
+              ]}
+              numberOfLines={2}
+            >
+              {foe.name}
+            </Text>
+          </View>
+        )}
       </View>
     </>
   );
@@ -2914,6 +3056,47 @@ const s = StyleSheet.create({
     letterSpacing: 0.5,
     fontVariant: ['tabular-nums'],
     zIndex: 2,
+  },
+  finaleTitlePlaque: {
+    marginTop: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 8,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1.4,
+    borderBottomWidth: 2.5,
+    borderColor: '#C59A38',
+    borderBottomColor: '#98721E',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PAPER_SHADOW.sm,
+  },
+  finaleTitlePlaqueHero: {
+    backgroundColor: '#FFF9E2',
+    borderColor: PAPER.goldDark,
+    borderBottomColor: '#8B6214',
+  },
+  finaleTitlePlaqueLocked: {
+    backgroundColor: PAPER.creamMuted,
+    borderColor: '#A8947A',
+    borderBottomColor: '#8A765D',
+    opacity: 0.92,
+  },
+  finaleTitleText: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    fontSize: 10.5,
+    lineHeight: 12.5,
+    color: PAPER.ink,
+    textAlign: 'center',
+    letterSpacing: 0.2,
+  },
+  finaleTitleTextNarrow: {
+    fontSize: 9.5,
+    lineHeight: 11.5,
+  },
+  finaleTitleTextLocked: {
+    color: PAPER.inkSoft,
   },
   newRibbonWrap: {
     position: 'absolute',

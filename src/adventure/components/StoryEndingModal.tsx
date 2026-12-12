@@ -54,8 +54,9 @@ import { band, sfx } from '@/audio';
 import { prefetchImageSource } from '@/utils/imagePreload';
 import type { CharacterName } from '@/types';
 import type { AdventureSave } from '../types';
+import { LEVELS } from '../data/levels';
 import { STORY_ENDING_BEATS } from '../data/story';
-import { maxStars, totalStarsEarned } from '../progress';
+import { defeatedFinaleBossesOf, maxStars, totalStarsEarned } from '../progress';
 import { LivingBreath } from './CompanionBubble';
 import { DARK } from './ui';
 
@@ -143,6 +144,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
 
   const earnedStars = useMemo(() => totalStarsEarned(save), [save]);
   const totalPossibleStars = useMemo(() => maxStars(), []);
+  const defeatedOverlords = useMemo(() => defeatedFinaleBossesOf(save).length, [save]);
   const favoriteFighter = useMemo(() => favoriteFighterOf(save), [save]);
   const rescuedCrew = save.unlockedFighters.length > 0 ? save.unlockedFighters : [save.selectedFighter];
   const rescuedCount = rescuedCrew.length;
@@ -388,7 +390,7 @@ const StoryEndingModal: React.FC<Props> = ({ visible, save, onDone, onOpenSummit
               >
                 <Text style={st.creditsTitle}>NSHAPES · THE ALIEN INVASION</Text>
                 <Text style={st.creditsLine}>
-                  59 Campaign Battles · 3 Supreme Overlords · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}
+                  {LEVELS.length} Campaign Battles · {defeatedOverlords}/3 Supreme Overlords · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}
                 </Text>
                 <Text style={st.creditsNote}>S.S. Galaxy Noggin unplugged! Built with joy for fast eyes, bold builds, and clever Matches.</Text>
               </PaperSurface>

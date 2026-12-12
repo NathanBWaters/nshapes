@@ -13,6 +13,7 @@
  * Pure: no storage I/O.
  */
 import type { AdventureSave } from './types';
+import { FINALE_LEVEL_IDS } from './data/levels';
 import { getWeaponBounties, isBountyExclusiveWeapon } from './data/bounties';
 import { unlockSources } from './data/rewards';
 import { getArmoryWeapon } from './data/armory';
@@ -39,7 +40,7 @@ const rewardsEarned = (save: AdventureSave, id: string): number =>
 /** Level-ups above Lv 1 earned for one of the 16 Bounty-Exclusive weapons. */
 const bountyExclusiveLevelSteps = (save: AdventureSave, id: string): number => {
   const ownCompleted = getWeaponBounties(id).filter(b => save.completedBounties.includes(b.id)).length;
-  const capstone = (save.stars[BOUNTY_EXCLUSIVE_CAPSTONE_LEVEL] ?? 0) >= 1 ? 1 : 0;
+  const capstone = FINALE_LEVEL_IDS.some(lvlId => (save.stars[lvlId] ?? 0) >= 1) ? 1 : 0;
   const extraCopies = Math.max(0, rewardsEarned(save, id) - 1);
   return ownCompleted + capstone + extraCopies;
 };

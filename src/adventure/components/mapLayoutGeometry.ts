@@ -76,9 +76,11 @@ export interface MapNodeMetrics {
   /** Conservative full visual envelope relative to `node.y` (includes NEW ribbon/crown & stars/flag) */
   visualRelTop: number;
   visualRelBottom: number;
+  /** Max width for an Overlord title plaque on World 5 forked finale nodes (bounded inside visualHalfW*2) */
+  finaleTitleMaxW: number;
 }
 
-export type MapNodeLevelShape = Pick<LevelDef, 'isBoss' | 'branchOf' | 'rules'>;
+export type MapNodeLevelShape = Pick<LevelDef, 'isBoss' | 'branchOf' | 'forkOf' | 'finaleBossSlug' | 'rules'>;
 
 /** Baseline vertical spacing between consecutive main stages (~3 stages framed cleanly on phones). */
 export const MAP_ROW_SPACING = 180;
@@ -107,6 +109,8 @@ export const MAP_MIN_VISUAL_GAP = 8;
 export const MAP_VISUAL_TOP_EXTRA = 14;
 /** Extra footroom below `TouchableOpacity` bottom for the 3-star row + swallowtail number flag (`nodeMeta`). */
 export const MAP_VISUAL_BOTTOM_EXTRA = 24;
+/** Extra footroom below `nodeMeta` for the 2-line Overlord title plaque on forked World 5 Finale Boss nodes. */
+export const MAP_FINALE_TITLE_EXTRA = 36;
 
 /** Ready Golden Rescue Key interactive circle button (`50×50`) and pill dimensions relative to `kp.y`. */
 export const MAP_KEY_HIT_HALF_W = 25;
@@ -185,8 +189,10 @@ export function getMapNodeMetrics(
   const worstHitRelBottom = isHeroStage ? goldRelBottom : Math.max(creamRelBottom, goldRelBottom);
 
   const visualHalfW = Math.ceil(pedImgW / 2);
+  const finaleTitleExtra = level.finaleBossSlug ? MAP_FINALE_TITLE_EXTRA : 0;
   const visualRelTop = worstHitRelTop - MAP_VISUAL_TOP_EXTRA;
-  const visualRelBottom = worstHitRelBottom + MAP_VISUAL_BOTTOM_EXTRA;
+  const visualRelBottom = worstHitRelBottom + MAP_VISUAL_BOTTOM_EXTRA + finaleTitleExtra;
+  const finaleTitleMaxW = Math.min(132, Math.max(96, pedImgW));
 
   return {
     basePedW,
@@ -210,6 +216,7 @@ export function getMapNodeMetrics(
     visualHalfW,
     visualRelTop,
     visualRelBottom,
+    finaleTitleMaxW,
   };
 }
 

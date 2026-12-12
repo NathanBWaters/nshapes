@@ -17,7 +17,7 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { LEVELS, MAIN_LEVELS, PRACTICE_LEVELS } from '@/adventure/data/levels';
+import { LEVELS, MAIN_LEVELS, PRACTICE_LEVELS, SIDE_PATHS } from '@/adventure/data/levels';
 import { createMaxedSave, createSaveBefore } from '@/adventure/progress';
 import AdventureMap, {
   MAP_MIN_HIT_GAP,
@@ -99,7 +99,7 @@ function scaleRectAroundCenter(r: MapRect, factor: number): MapRect {
 
 describe('AdventureMap mathematical non-overlap invariants', () => {
   it.each(WIDTHS)(
-    'guarantees zero hit-box and visual-footprint overlap across ALL 60 map nodes & all 3 selection states at width=%dpx',
+    'guarantees zero hit-box and visual-footprint overlap across ALL 62 map nodes & all 3 selection states at width=%dpx',
     width => {
       for (const allBranchesOpen of [false, true]) {
         const lay = computeMapLayout(width, () => allBranchesOpen);
@@ -110,9 +110,24 @@ describe('AdventureMap mathematical non-overlap invariants', () => {
           expect(allNodes).toHaveLength(MAIN_LEVELS.length);
         }
 
-        // 1. Main road climbs strictly upward
-        for (let i = 1; i < lay.nodes.length; i++) {
-          expect(lay.nodes[i].y).toBeLessThan(lay.nodes[i - 1].y);
+        // 1. Main road spine climbs strictly upward; forked World 5 finale nodes sit above 5-4 with 5-5 at the apex
+        const spine = lay.nodes.filter(n => !n.level.forkOf);
+        for (let i = 1; i < spine.length; i++) {
+          expect(spine[i].y).toBeLessThan(spine[i - 1].y);
+        }
+        const byMainId = new Map(lay.nodes.map(n => [n.level.id, n]));
+        const n54 = byMainId.get('5-4')!;
+        const n55 = byMainId.get('5-5')!;
+        const n55B = byMainId.get('5-5B')!;
+        const n55C = byMainId.get('5-5C')!;
+        expect(n55B.y).toBeLessThan(n54.y);
+        expect(n55C.y).toBeLessThan(n54.y);
+        expect(n55.y).toBeLessThan(n55B.y);
+        expect(n55.y).toBeLessThan(n55C.y);
+        if (width >= 375) {
+          expect(n55B.x).toBeLessThan(n54.x);
+          expect(n55C.x).toBeGreaterThan(n54.x);
+          expect(Math.abs(n55.x - width / 2)).toBeLessThan(2);
         }
 
         // 2. Every node stays strictly within horizontal & vertical canvas bounds (unselected & Hero)
@@ -316,5 +331,46 @@ describe('AdventureMap interactive branch selection (1-4D Training Dummy ↔ 1-4
     fireEvent.press(view.getByTestId('map-node-3-3'));
     expect(view.getByTestId('map-node-3-3').props.accessibilityState?.selected).toBe(true);
     expect(view.getByTestId('map-node-3-3E2').props.accessibilityState?.selected).toBe(false);
+  });
+
+  it('unlocks all 3 forked World 5 Overlord nodes simultaneously after 5-4 and launches each dedicated finale battle', () => {
+    const base = createSaveBefore('5-5');
+    const save = { ...base, revealedPaths: SIDE_PATHS.map(l => l.id) };
+    const onSelectLevel = jest.fn();
+
+    const view = render(
+      wrap(
+        <AdventureMap
+          save={save}
+          onSelectLevel={onSelectLevel}
+          onOpenCamp={() => {}}
+          onOpenGuide={() => {}}
+          onExit={() => {}}
+        />
+      )
+    );
+
+    // All 3 forked finale Overlord nodes + titles render directly on World 5
+    expect(view.getByTestId('map-node-5-5')).toBeTruthy();
+    expect(view.getByTestId('map-node-5-5B')).toBeTruthy();
+    expect(view.getByTestId('map-node-5-5C')).toBeTruthy();
+    expect(view.getByTestId('map-finale-title-5-5')).toBeTruthy();
+    expect(view.getByTestId('map-finale-title-5-5B')).toBeTruthy();
+    expect(view.getByTestId('map-finale-title-5-5C')).toBeTruthy();
+
+    // Tap 5-5B (Nebula Tri-Hydra) to select, then tap again to open its briefing
+    fireEvent.press(view.getByTestId('map-node-5-5B'));
+    expect(view.getByTestId('map-node-5-5B').props.accessibilityState?.selected).toBe(true);
+    fireEvent.press(view.getByTestId('map-node-5-5B'));
+    expect(onSelectLevel).toHaveBeenCalledTimes(1);
+    expect(onSelectLevel.mock.calls[0][0].id).toBe('5-5B');
+
+    // Switch to 5-5C (Chrono-Architect Zero) and open its briefing
+    fireEvent.press(view.getByTestId('map-node-5-5C'));
+    expect(view.getByTestId('map-node-5-5C').props.accessibilityState?.selected).toBe(true);
+    expect(view.getByTestId('map-node-5-5B').props.accessibilityState?.selected).toBe(false);
+    fireEvent.press(view.getByTestId('map-node-5-5C'));
+    expect(onSelectLevel).toHaveBeenCalledTimes(2);
+    expect(onSelectLevel.mock.calls[1][0].id).toBe('5-5C');
   });
 });

@@ -17,6 +17,7 @@ import { BIOMES } from '@/adventure/data/biomes';
 import { FIGHTERS, FIGHTER_RESCUE_BADGES, ORANGE_TABBY_BASELINE } from '@/adventure/data/fighters';
 import { createFoe, foeDisplay } from '@/adventure/data/foes';
 import {
+  FINALE_LEVEL_IDS,
   LEVELS,
   LONG_ROUNDS,
   MAX_EXTERNAL_PRESSURES,
@@ -24,6 +25,7 @@ import {
   externalPressuresOf,
   getFinaleBossLevel,
   getLevel,
+  isFinaleLevel,
 } from '@/adventure/data/levels';
 import { MAP_KEYS } from '@/adventure/data/mapKeys';
 import {
@@ -160,17 +162,19 @@ describe('[GP-07] 5 Foe Parry Archetypes & v0.1.173 Colorblind Preservation', ()
 });
 
 describe('[GP-09] & [GP-17] Campaign Preservation, Pressure Cap, LONG_ROUNDS & HP Curve', () => {
-  it('preserves all 59 campaign levels + 1-4D practice and enforces <= 2 external pressures (3 only on 5-5)', () => {
-    expect(LEVELS).toHaveLength(59);
+  it('preserves all 61 campaign levels + 1-4D practice and enforces <= 2 external pressures (3 only on forked finale Overlords)', () => {
+    expect(LEVELS).toHaveLength(61);
     expect(PRACTICE_LEVELS.map(l => l.id)).toEqual(['1-4D']);
     expect(MAX_EXTERNAL_PRESSURES).toBe(2);
 
     for (const level of LEVELS) {
       const pressures = externalPressuresOf(level);
-      const cap = level.id === '5-5' ? 3 : MAX_EXTERNAL_PRESSURES;
+      const cap = isFinaleLevel(level) ? 3 : MAX_EXTERNAL_PRESSURES;
       expect(pressures.length).toBeLessThanOrEqual(cap);
     }
-    expect(externalPressuresOf(getLevel('5-5')).length).toBe(3);
+    for (const finaleId of FINALE_LEVEL_IDS) {
+      expect(externalPressuresOf(getLevel(finaleId)).length).toBe(3);
+    }
   });
 
   it('tightens LONG_ROUNDS to 1.25x, keeps timers crisp, and maintains a monotonic campaign HP curve', () => {
@@ -185,9 +189,11 @@ describe('[GP-09] & [GP-17] Campaign Preservation, Pressure Cap, LONG_ROUNDS & H
     expect(getLevel('3-10').foes.reduce((s, f) => s + f.hp, 0)).toBeLessThanOrEqual(300_000);
     expect(getLevel('4-11').rules.timer).toBeGreaterThanOrEqual(150);
     expect(getLevel('4-11').rules.timer).toBeLessThanOrEqual(200);
-    expect(getLevel('5-5').rules.timer).toBeGreaterThanOrEqual(160);
-    expect(getLevel('5-5').rules.timer).toBeLessThanOrEqual(220);
-    expect(getLevel('5-5').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(700_000);
+    for (const finaleId of FINALE_LEVEL_IDS) {
+      expect(getLevel(finaleId).rules.timer).toBeGreaterThanOrEqual(160);
+      expect(getLevel(finaleId).rules.timer).toBeLessThanOrEqual(220);
+      expect(getLevel(finaleId).foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(700_000);
+    }
 
     // Non-boss W2-5 timers stay crisp ([80s, 115s] main, [80s, 180s] elites with fast-clock/time-steal)
     for (const l of LEVELS) {

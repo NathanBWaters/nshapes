@@ -29,7 +29,7 @@
  */
 import type { AttributeName, CharacterName } from '@/types';
 import { FINALE_BOSS_PROFILES, FINALE_BOSS_SLUGS, resolveCanonicalEnemyName } from '@/utils/alienRoster';
-import type { AdventureSave, FinaleBossSlug, FoeDef, LevelDef, RewardDef, StarRule } from '../types';
+import type { AdventureSave, FinaleBossSlug, LevelDef, RewardDef, StarRule } from '../types';
 import { FINALE_BOSS_DIMENSIONS, HYDRA_HEAD_DIMENSIONS, LEVEL_DIMENSIONS, canReach4D } from './dimensions';
 import { FINALE_BOSS_PARRIES, resolveParrySpec } from './parry';
 
@@ -557,13 +557,11 @@ const RAW_LEVELS: LevelInput[] = [
     recommended: ['Emperor Penguin', 'Axolotl'],
   },
   {
-    id: '5-5', biome: 'summit', name: 'Starfall', introduces: 'final_boss', isBoss: true, finaleBossSlug: 'all-the-brains',
-    // The Mothership Throne-Deck Finale (946K pre-LONG_ROUNDS HP under v0.1.362 4×/trait scaling,
-    // matching the Nebula Tri-Hydra's 169K + 259K + 518K head total; 144s -> 180s scaled clock):
-    //   Headlined by Supreme Mastermind **All the Brains** (`all-the-brains`), with the Throne-Deck
-    //   Boss Selector also opening **Nebula Tri-Hydra** (3-Head Galaxy Vortex) and **Chrono-Architect Zero**
-    //   (Temporal Pendulum Titan) right on `5-5` via `resolveAdventureFinaleLevel`!
-    // Only stage allowed 3 external pressures (Surge + Counter-Parry + Finale Overlord mechanics).
+    id: '5-5', forkOf: '5-4', biome: 'summit', name: 'Starfall', introduces: 'final_boss', isBoss: true, finaleBossSlug: 'all-the-brains',
+    // World 5 Three-Way Forked Finale — Center Crown Peak: Supreme Mastermind **All the Brains** (`all-the-brains`).
+    // Unlocks simultaneously with `5-5B` (Nebula Tri-Hydra) and `5-5C` (Chrono-Architect Zero) on clearing `5-4`!
+    // 946K pre-LONG_ROUNDS HP -> 1,182,500 scaled; 144s -> 180s scaled clock.
+    // Finale bosses are the only stages allowed 3 external pressures (Surge + Counter-Parry + Finale Overlord mechanics).
     rules: {
       attributes: A3, shadingSurge: true, boardSize: 15, timer: 144, hearts: 14, startingHints: 5, startingGraces: 3,
     },
@@ -581,6 +579,79 @@ const RAW_LEVELS: LevelInput[] = [
     challenge: { kind: 'bigHit', n: 20 }, coinMultiplier: 8, difficulty: 5,
     rewards: { star1: { coins: 400, weapons: ['glass-sword', 'rust'] }, star2: { weapons: ['ice-block', 'decoy'] }, star3: { coins: 1500, weapons: ['catalyst-prism'] } },
     recommended: ['Emperor Penguin', 'Orange Tabby', 'Sly Fox'],
+  },
+  {
+    id: '5-5B', forkOf: '5-4', biome: 'summit', name: 'Nebula Vortex', introduces: 'final_boss_hydra', isBoss: true, finaleBossSlug: 'nebula-tri-hydra',
+    // World 5 Three-Way Forked Finale — Left Peak: 3-Head Galaxy Vortex **Nebula Tri-Hydra** (`nebula-tri-hydra`).
+    // 169K + 259K + 518K = 946K pre-LONG_ROUNDS HP -> 1,182,500 scaled; 144s -> 180s scaled clock.
+    rules: {
+      attributes: A3, shadingSurge: true, boardSize: 15, timer: 144, hearts: 14, startingHints: 5, startingGraces: 3,
+    },
+    foes: [
+      {
+        enemy: 'Nebula Tri-Hydra',
+        alienSlug: 'nebula-tri-hydra',
+        hydraPhase: 1,
+        name: 'Nebula Tri-Hydra',
+        hp: 169000,
+        dimensions: HYDRA_HEAD_DIMENSIONS[1],
+        taunt: 'Head I (Blue Cortex) rises — shifting traits and ticking cosmic countdowns!',
+      },
+      {
+        enemy: 'Nebula Tri-Hydra',
+        alienSlug: 'nebula-tri-hydra',
+        hydraPhase: 2,
+        name: 'Nebula Tri-Hydra',
+        hp: 259000,
+        dimensions: HYDRA_HEAD_DIMENSIONS[2],
+        parry: {
+          attackName: 'Hydra Snap',
+          icon: 'lorc/hydra',
+          counter: { kind: 'diff_number' },
+          cooldownMs: 9500,
+          windupMs: 12000,
+          perfectWindowMs: 2800,
+          penalty: 'time',
+          penaltyAmount: 4,
+        },
+        taunt: 'Head II (Pink Cortex) strikes — Nebula Bombs and rapid 1-2-3 parries!',
+      },
+      {
+        enemy: 'Nebula Tri-Hydra',
+        alienSlug: 'nebula-tri-hydra',
+        hydraPhase: 3,
+        name: 'Nebula Tri-Hydra',
+        hp: 518000,
+        dimensions: HYDRA_HEAD_DIMENSIONS[3],
+        parry: FINALE_BOSS_PARRIES['nebula-tri-hydra'],
+        taunt: FINALE_BOSS_PROFILES['nebula-tri-hydra'].taunt,
+      },
+    ],
+    challenge: { kind: 'bigHit', n: 20 }, coinMultiplier: 8, difficulty: 5,
+    rewards: { star1: { coins: 400 }, star2: { coins: 600 }, star3: { coins: 1500 } },
+    recommended: ['Corgi', 'Panda', 'Emperor Penguin'],
+  },
+  {
+    id: '5-5C', forkOf: '5-4', biome: 'summit', name: 'Chrono Spire', introduces: 'final_boss_chrono', isBoss: true, finaleBossSlug: 'chrono-architect-zero',
+    // World 5 Three-Way Forked Finale — Right Peak: Temporal Pendulum Titan **Chrono-Architect Zero** (`chrono-architect-zero`).
+    // 946K pre-LONG_ROUNDS HP -> 1,182,500 scaled; 144s -> 180s scaled clock.
+    rules: {
+      attributes: A3, shadingSurge: true, boardSize: 15, timer: 144, hearts: 14, startingHints: 5, startingGraces: 3,
+    },
+    foes: [
+      {
+        enemy: 'Chrono-Architect Zero',
+        alienSlug: 'chrono-architect-zero',
+        name: 'Chrono-Architect Zero',
+        hp: 946000,
+        dimensions: FINALE_BOSS_DIMENSIONS['chrono-architect-zero'],
+        parry: FINALE_BOSS_PARRIES['chrono-architect-zero'],
+        taunt: FINALE_BOSS_PROFILES['chrono-architect-zero'].taunt,
+      },
+    ],
+    challenge: { kind: 'bigHit', n: 20 }, coinMultiplier: 8, difficulty: 5,
+    rewards: { star1: { coins: 400 }, star2: { coins: 600 }, star3: { coins: 1500 } },
+    recommended: ['Sly Fox', 'Axolotl', 'March Hare'],
   },
 ];
 
@@ -820,109 +891,50 @@ export const getLevel = (id: string): LevelDef => {
   return l;
 };
 
-/** Default canonical Story Finale Overlord headlining Adventure Mode `5-5 Starfall`. */
+/** Default canonical Story Finale Overlord headlining the Center Crown Peak (`5-5 Starfall`). */
 export const DEFAULT_FINALE_BOSS_SLUG: FinaleBossSlug = 'all-the-brains';
 
-/** All three Mothership Throne-Deck Finale Overlords selectable on Adventure Mode `5-5`. */
+/** All three Mothership Throne-Deck Finale Overlords at the forked summit of World 5. */
 export const ADVENTURE_FINALE_BOSS_SLUGS: readonly FinaleBossSlug[] = FINALE_BOSS_SLUGS;
 
-const scaleFinaleHp = (baseHp: number): number => Math.round(baseHp * LONG_ROUNDS.foeHp);
+/** Canonical forked World 5 Finale Boss level IDs (Center `5-5`, Left `5-5B`, Right `5-5C`). */
+export const FINALE_LEVEL_IDS = ['5-5', '5-5B', '5-5C'] as const;
+export type FinaleLevelId = (typeof FINALE_LEVEL_IDS)[number];
 
-const buildFinaleBossFoes = (bossSlug: FinaleBossSlug): FoeDef[] => {
-  if (bossSlug === 'nebula-tri-hydra') {
-    return [
-      {
-        enemy: 'Nebula Tri-Hydra',
-        alienSlug: 'nebula-tri-hydra',
-        hydraPhase: 1,
-        name: 'Nebula Tri-Hydra',
-        hp: scaleFinaleHp(169000),
-        dimensions: HYDRA_HEAD_DIMENSIONS[1],
-        taunt: 'Head I (Blue Cortex) rises — shifting traits and ticking cosmic countdowns!',
-      },
-      {
-        enemy: 'Nebula Tri-Hydra',
-        alienSlug: 'nebula-tri-hydra',
-        hydraPhase: 2,
-        name: 'Nebula Tri-Hydra',
-        hp: scaleFinaleHp(259000),
-        dimensions: HYDRA_HEAD_DIMENSIONS[2],
-        parry: {
-          attackName: 'Hydra Snap',
-          icon: 'lorc/hydra',
-          counter: { kind: 'diff_number' },
-          cooldownMs: 9500,
-          windupMs: 12000,
-          perfectWindowMs: 2800,
-          penalty: 'time',
-          penaltyAmount: 4,
-        },
-        taunt: 'Head II (Pink Cortex) strikes — Nebula Bombs and rapid 1-2-3 parries!',
-      },
-      {
-        enemy: 'Nebula Tri-Hydra',
-        alienSlug: 'nebula-tri-hydra',
-        hydraPhase: 3,
-        name: 'Nebula Tri-Hydra',
-        hp: scaleFinaleHp(518000),
-        dimensions: HYDRA_HEAD_DIMENSIONS[3],
-        parry: FINALE_BOSS_PARRIES['nebula-tri-hydra'],
-        taunt: FINALE_BOSS_PROFILES['nebula-tri-hydra'].taunt,
-      },
-    ];
-  }
-  if (bossSlug === 'chrono-architect-zero') {
-    return [
-      {
-        enemy: 'Chrono-Architect Zero',
-        alienSlug: 'chrono-architect-zero',
-        name: 'Chrono-Architect Zero',
-        hp: scaleFinaleHp(946000),
-        dimensions: FINALE_BOSS_DIMENSIONS['chrono-architect-zero'],
-        parry: FINALE_BOSS_PARRIES['chrono-architect-zero'],
-        taunt: FINALE_BOSS_PROFILES['chrono-architect-zero'].taunt,
-      },
-    ];
-  }
-  return [
-    {
-      enemy: 'All the Brains',
-      alienSlug: 'all-the-brains',
-      name: 'All the Brains',
-      hp: scaleFinaleHp(946000),
-      dimensions: FINALE_BOSS_DIMENSIONS['all-the-brains'],
-      parry: FINALE_BOSS_PARRIES['all-the-brains'],
-      taunt: FINALE_BOSS_PROFILES['all-the-brains'].taunt,
-    },
-  ];
+/** 1:1 mapping from Finale Overlord slug to its dedicated forked Adventure Map node ID. */
+export const FINALE_LEVEL_ID_BY_SLUG: Readonly<Record<FinaleBossSlug, FinaleLevelId>> = {
+  'all-the-brains': '5-5',
+  'nebula-tri-hydra': '5-5B',
+  'chrono-architect-zero': '5-5C',
 };
 
+/** 1:1 mapping from forked World 5 Finale node ID to its canonical Overlord slug. */
+export const FINALE_SLUG_BY_LEVEL_ID: Readonly<Record<FinaleLevelId, FinaleBossSlug>> = {
+  '5-5': 'all-the-brains',
+  '5-5B': 'nebula-tri-hydra',
+  '5-5C': 'chrono-architect-zero',
+};
+
+/** True when `id` is one of the 3 forked World 5 Finale Overlord nodes (`5-5`, `5-5B`, `5-5C`). */
+export const isFinaleLevelId = (id: string): id is FinaleLevelId =>
+  id === '5-5' || id === '5-5B' || id === '5-5C';
+
+/** True when `level` is one of the 3 forked World 5 Finale Overlord stages. */
+export const isFinaleLevel = (level: Pick<LevelDef, 'id' | 'finaleBossSlug'>): boolean =>
+  isFinaleLevelId(level.id) || Boolean(level.finaleBossSlug);
+
+/** Convenience accessor returning the dedicated forked `LevelDef` (`5-5`, `5-5B`, or `5-5C`) for any Finale Overlord. */
+export const getFinaleBossLevel = (bossSlug: FinaleBossSlug = DEFAULT_FINALE_BOSS_SLUG): LevelDef =>
+  getLevel(FINALE_LEVEL_ID_BY_SLUG[bossSlug]);
+
 /**
- * Resolve Adventure Mode `5-5 Starfall` for a specific Mothership Throne-Deck Overlord
- * (`all-the-brains`, `nebula-tri-hydra`, or `chrono-architect-zero`) while keeping
- * level ID `'5-5'`, star rewards, and Ending Ceremony wiring 100% unified.
+ * Resolve any Finale Overlord slug to its canonical forked Adventure `LevelDef`
+ * (`5-5` All the Brains, `5-5B` Nebula Tri-Hydra, `5-5C` Chrono-Architect Zero).
  */
 export const resolveAdventureFinaleLevel = (
   baseLevel: LevelDef,
   bossSlug: FinaleBossSlug = DEFAULT_FINALE_BOSS_SLUG
-): LevelDef => {
-  if (baseLevel.id !== '5-5') return baseLevel;
-  const foes = buildFinaleBossFoes(bossSlug);
-  const leadDim = foes[0].dimensions ?? FINALE_BOSS_DIMENSIONS[bossSlug];
-  return {
-    ...baseLevel,
-    finaleBossSlug: bossSlug,
-    rules: {
-      ...baseLevel.rules,
-      dimensions: leadDim,
-    },
-    foes,
-  };
-};
-
-/** Convenience accessor to build the `5-5` `LevelDef` for any of the 3 Finale Overlords. */
-export const getFinaleBossLevel = (bossSlug: FinaleBossSlug = DEFAULT_FINALE_BOSS_SLUG): LevelDef =>
-  resolveAdventureFinaleLevel(getLevel('5-5'), bossSlug);
+): LevelDef => (isFinaleLevel(baseLevel) ? getFinaleBossLevel(bossSlug) : baseLevel);
 
 /** The main-path level a branch (or a branch of a branch) ultimately hangs off; a main level is its own root. */
 export const branchRoot = (level: LevelDef): LevelDef => {

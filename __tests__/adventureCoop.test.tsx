@@ -519,22 +519,22 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
     expect(latest.hpMultiplier).toBe(3);
     expect(latest.canStartFight).toBe(true);
 
-    // Host selects 5-5 Hydra
+    // Host selects 5-5B Hydra
     act(() => {
-      latest.selectLevel('5-5', true);
+      latest.selectLevel('5-5B', true);
     });
-    expect(mockClient.selectAdventureLevel).toHaveBeenCalledWith('5-5', { openPreview: true });
+    expect(mockClient.selectAdventureLevel).toHaveBeenCalledWith('5-5B', { openPreview: true });
 
     act(() => {
       mockClient.emitMessage({
         type: 'ADVENTURE_LEVEL_SELECTED',
-        levelId: '5-5',
+        levelId: '5-5B',
         phase: 'preview',
         seq: 2,
       });
     });
-    expect(onHostSelectedLevel).toHaveBeenCalledWith('5-5', true);
-    expect(latest.selectedLevelId).toBe('5-5');
+    expect(onHostSelectedLevel).toHaveBeenCalledWith('5-5B', true);
+    expect(latest.selectedLevelId).toBe('5-5B');
 
     // Host launches party fight -> strictly 3× HP across all 3 waves
     act(() => {
@@ -542,7 +542,7 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
     });
     expect(mockClient.startFight).toHaveBeenCalledWith(
       expect.objectContaining({
-        levelId: '5-5',
+        levelId: '5-5B',
         totalWaves: 3,
         waveMaxHps: hydra.foes.map(f => f.hp * 3),
       }),
@@ -550,8 +550,8 @@ describe('useCoopAdventure Hook Lifecycle (Create/Join/Preview/Fight/Spectate/Wa
 
     const fightSnap: CoopFightSnapshot = {
       fightId: 'fight-hydra-3p',
-      nodeId: '5-5',
-      levelId: '5-5',
+      nodeId: '5-5B',
+      levelId: '5-5B',
       foeName: 'Hydra Head I',
       bossHp: hydra.foes[0].hp * 3,
       bossMaxHp: hydra.foes[0].hp * 3,

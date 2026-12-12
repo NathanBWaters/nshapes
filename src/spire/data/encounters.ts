@@ -231,9 +231,9 @@ export const actThemeFor = (act: number): ActTheme => {
 /**
  * Canonical Adventure `LEVELS` IDs drawn for each Act & encounter tier.
  * Strictly non-overlapping across tiers within each Act AND across Acts 1–3
- * (59 unique levels / 59 unique canonical enemies). Every enemy name, taunt,
- * board hazard, and Set-Parry Counter comes directly from Adventure's shared
- * `LEVELS` + `resolveParrySpec` — zero custom copies.
+ * (61 unique levels / 61 unique canonical enemies, including all 3 forked World 5
+ * Finale Overlords). Every enemy name, taunt, board hazard, and Set-Parry Counter
+ * comes directly from Adventure's shared `LEVELS` + `resolveParrySpec` — zero custom copies.
  */
 export const ACT_LEVEL_POOLS: Record<1 | 2 | 3, Record<'skirmish' | 'elite' | 'boss', readonly string[]>> = {
   1: {
@@ -269,7 +269,7 @@ export const ACT_LEVEL_POOLS: Record<1 | 2 | 3, Record<'skirmish' | 'elite' | 'b
   3: {
     skirmish: ['4-1', '4-2', '4-3', '4-4', '4-5', '4-6', '4-7', '4-9', '4-10', '5-4'],
     elite: ['4-2E', '4-2E2', '4-7E', '4-7E2', '5-3'],
-    boss: ['4-11', '5-1', '5-2', '5-5'],
+    boss: ['4-11', '5-1', '5-2', '5-5', '5-5B', '5-5C'],
   },
 };
 

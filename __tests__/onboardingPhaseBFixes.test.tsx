@@ -468,12 +468,11 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
     expect(view31.queryByTestId('parry-new-badge')).toBeNull();
     view31.unmount();
 
-    // 4. 5-5 Mothership Throne-Deck renders 3-Overlord selector and suppresses duplicate Nebula Tri-Hydra Foe Passive boxes
+    // 4. 5-5B Nebula Tri-Hydra renders dedicated Mothership Overlord banner (no single-node selector) and suppresses duplicate Foe Passive boxes
     const view55 = render(wrap(<LevelPreview {...baseProps} level={getFinaleBossLevel('nebula-tri-hydra')} save={createSaveBefore('5-5')} />));
-    expect(view55.getByTestId('finale-boss-selector')).toBeTruthy();
-    expect(view55.getByTestId('finale-boss-option-all-the-brains')).toBeTruthy();
-    expect(view55.getByTestId('finale-boss-option-nebula-tri-hydra')).toBeTruthy();
-    expect(view55.getByTestId('finale-boss-option-chrono-architect-zero')).toBeTruthy();
+    expect(view55.queryByTestId('finale-boss-selector')).toBeNull();
+    expect(view55.getByTestId('finale-overlord-banner')).toBeTruthy();
+    expect(view55.getByTestId('finale-overlords-progress')).toBeTruthy();
     expect(view55.queryByText(/Head I —/)).toBeNull();
     expect(view55.queryByText(/Head II —/)).toBeNull();
     expect(view55.queryByText(/Head III —/)).toBeNull();

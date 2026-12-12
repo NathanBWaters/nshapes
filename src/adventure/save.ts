@@ -5,6 +5,7 @@ import { isLegacyFighterName } from '@/utils/fighterMigration';
 import { isValidWardrobeAssetKey, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { isFinaleBossSlug } from '@/utils/alienRoster';
 import type { AdventureSave, FinaleBossSlug } from './types';
+import { FINALE_LEVEL_ID_BY_SLUG } from './data/levels';
 import { getBounty, LEGACY_BOUNTY_ID_MAP } from './data/bounties';
 import { LEGACY_EVOLUTION_ID_MAP, normalizeLegacyEvolutionId } from './data/evolutions';
 import { UPGRADES } from './data/upgrades';
@@ -165,12 +166,25 @@ const hasLegacyFighterData = (stored: Record<string, unknown>): boolean => {
   return false;
 };
 
+/** True when a pre-fork save has `defeatedFinaleBosses` entries not yet backfilled into forked node stars. */
+const hasUnmigratedFinaleBosses = (stored: Record<string, unknown>): boolean => {
+  if (!Array.isArray(stored.defeatedFinaleBosses) || stored.defeatedFinaleBosses.length === 0) return false;
+  const stars = isRecord(stored.stars) ? stored.stars : {};
+  for (const slug of stored.defeatedFinaleBosses) {
+    if (typeof slug === 'string' && isFinaleBossSlug(slug)) {
+      const forkId = FINALE_LEVEL_ID_BY_SLUG[slug];
+      if (typeof stars[forkId] !== 'number' || (stars[forkId] as number) < 1) return true;
+    }
+  }
+  return false;
+};
+
 /**
  * A stored save in an older shape: fighter levels, single charm, removed
  * `tarot_deck` upgrade or legacy modifier keys, merged weapon ids, Workshop
  * weapon levels or removed tuning keys, legacy `charm_belt` tiers 2-3, legacy
  * completed bounty ids, legacy fighter names (`Badger`/`Pelican`), or
- * unmigrated legacy pair/alias evolution or synergy data.
+ * unmigrated legacy pair/alias evolution, synergy, or pre-fork finale data.
  */
 const needsMigration = (stored: Record<string, unknown>): boolean =>
   (isRecord(stored.fighterLevels) && Object.keys(stored.fighterLevels).length > 0) ||
@@ -193,6 +207,7 @@ const needsMigration = (stored: Record<string, unknown>): boolean =>
     )) ||
   hasLegacyFighterData(stored) ||
   hasLegacyEvolutionOrSynergyData(stored) ||
+  hasUnmigratedFinaleBosses(stored) ||
   (!stored.legacyEvoMigrated &&
     (hasLegacyPairEvo(stored.unlockedEvolutions) || hasLegacyPairEvo(stored.discoveredEvolutions)));
 

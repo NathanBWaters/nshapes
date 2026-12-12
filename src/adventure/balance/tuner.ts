@@ -99,7 +99,7 @@ export const recommendedMinTimer = (level: LevelDef): number | null => {
   const board = level.rules.boardSize ?? 12;
 
   if (level.id === '4-11') return Math.max(cur, 160);
-  if (level.id === '5-5') return Math.max(cur, 180);
+  if (level.id === '5-5' || level.id === '5-5B' || level.id === '5-5C') return Math.max(cur, 180);
   if (level.id === '4-10') return Math.max(cur, 105);
   if (level.id === '5-2') return Math.max(cur, 100);
 
@@ -902,7 +902,8 @@ export const validateCampaignHpCurve = (
     const worldMain = levels.filter(
       l => worldOf(l) === w && !l.branchOf && l.starRule?.kind !== 'accuracy'
     );
-    const boss = worldMain.find(l => l.isBoss);
+    const bosses = worldMain.filter(l => l.isBoss);
+    const boss = bosses[0];
     const nonBoss = worldMain.filter(l => !l.isBoss);
     if (!boss || nonBoss.length === 0) continue;
 
@@ -915,23 +916,26 @@ export const validateCampaignHpCurve = (
     const maxNonBoss = Math.max(...nonBossEffs);
     const minNonBoss = Math.min(...nonBossEffs);
 
-    // 1. World Boss Floor vs World Median & Max Non-Boss
-    if (bEff < 1.15 * med) {
-      violations.push(
-        `World ${w} Boss ${boss.id} effHp (${Math.round(bEff)}) < 1.15× world median (${Math.round(med)}, min ${Math.round(1.15 * med)})`
-      );
-    }
-    if (bEff < 0.85 * maxNonBoss) {
-      const topLevel = nonBoss.find(l => effById.get(l.id) === maxNonBoss)!;
-      violations.push(
-        `World ${w} Boss ${boss.id} effHp (${Math.round(bEff)}) < 0.85× max non-boss ${topLevel.id} (${Math.round(maxNonBoss)}, min ${Math.round(0.85 * maxNonBoss)})`
-      );
-    }
-    // 2. Strictly rising Boss progression World 1 -> 5
-    if (w > 1 && bossEffHp[w - 1] && bEff <= bossEffHp[w - 1].effHp) {
-      violations.push(
-        `World ${w} Boss ${boss.id} effHp (${Math.round(bEff)}) <= World ${w - 1} Boss ${bossEffHp[w - 1].id} (${Math.round(bossEffHp[w - 1].effHp)})`
-      );
+    // 1. World Boss Floor vs World Median & Max Non-Boss (checked across all World 5 forked finale bosses too)
+    for (const worldBoss of bosses) {
+      const wbEff = effById.get(worldBoss.id)!;
+      if (wbEff < 1.15 * med) {
+        violations.push(
+          `World ${w} Boss ${worldBoss.id} effHp (${Math.round(wbEff)}) < 1.15× world median (${Math.round(med)}, min ${Math.round(1.15 * med)})`
+        );
+      }
+      if (wbEff < 0.85 * maxNonBoss) {
+        const topLevel = nonBoss.find(l => effById.get(l.id) === maxNonBoss)!;
+        violations.push(
+          `World ${w} Boss ${worldBoss.id} effHp (${Math.round(wbEff)}) < 0.85× max non-boss ${topLevel.id} (${Math.round(maxNonBoss)}, min ${Math.round(0.85 * maxNonBoss)})`
+        );
+      }
+      // 2. Strictly rising Boss progression World 1 -> 5
+      if (w > 1 && bossEffHp[w - 1] && wbEff <= bossEffHp[w - 1].effHp) {
+        violations.push(
+          `World ${w} Boss ${worldBoss.id} effHp (${Math.round(wbEff)}) <= World ${w - 1} Boss ${bossEffHp[w - 1].id} (${Math.round(bossEffHp[w - 1].effHp)})`
+        );
+      }
     }
     // 3. Intra-World Outlier Clamp (Worlds 2-5 main non-bosses, and World 1's 3-trait stretch 1-5..1-9)
     const clampPool = w === 1 ? nonBoss.filter(l => l.rules.attributes.length >= 3) : nonBoss;

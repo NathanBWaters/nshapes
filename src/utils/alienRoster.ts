@@ -1516,7 +1516,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
     "isBoss": true,
     "isFinaleBoss": true,
     "levelIds": [
-      "5-5"
+      "5-5B"
     ],
     "modeScope": "finale_boss",
     "taunt": "Short-circuit one cortex and TWO more rise! Everything you learned—ALL AT ONCE!",
@@ -1539,7 +1539,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
     "isBoss": true,
     "isFinaleBoss": true,
     "levelIds": [
-      "5-5"
+      "5-5C"
     ],
     "modeScope": "finale_boss",
     "taunt": "HYPER-ERA! STASIS-ERA! Ride my cosmic pendulum or get frozen between seconds!",

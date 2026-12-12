@@ -448,7 +448,7 @@ describe('Wave 3B: [OB-09] & [OB-12] 2-2 taughtOnPreview, MechanicIntro Skip & u
 
 describe('Wave 3B: [OB-10] & [OB-11] Parry onboarding, dynamic 1-4D & 3-1 Shading Surge safety net', () => {
   it('moves Timing Parry debut to 1-6, keeps 1-10 ANY timing, and introduces Counter-Parry on 2-4', () => {
-    expect(LEVELS).toHaveLength(59);
+    expect(LEVELS).toHaveLength(61);
     expect(PRACTICE_LEVELS.map(l => l.id)).toEqual(['1-4D']);
 
     expect(resolveParrySpec(getLevel('1-5'))).toBeNull();

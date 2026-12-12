@@ -14,6 +14,7 @@ import {
   peakPermanentDimensions,
 } from '@/adventure/data/dimensions';
 import {
+  FINALE_LEVEL_IDS,
   LEVELS,
   MAIN_LEVELS,
   MAX_EXTERNAL_PRESSURES,
@@ -21,6 +22,7 @@ import {
   externalPressuresOf,
   getFinaleBossLevel,
   getLevel,
+  isFinaleLevel,
 } from '@/adventure/data/levels';
 import { validateCampaignHpCurve } from '@/adventure/balance/tuner';
 import { resolvePracticeLevel } from '@/adventure/coach';
@@ -52,9 +54,9 @@ const allProfileTraits = (p: DimensionProfile): DimensionTrait[] => {
 };
 
 describe('Adventure Campaign — Dynamic Enemy Dimensions Content Invariants', () => {
-  it('assigns a valid, duplicate-free DimensionProfile to every single one of the 59 campaign levels', () => {
-    expect(LEVELS).toHaveLength(59);
-    expect(MAIN_LEVELS).toHaveLength(46);
+  it('assigns a valid, duplicate-free DimensionProfile to every single one of the 61 campaign levels', () => {
+    expect(LEVELS).toHaveLength(61);
+    expect(MAIN_LEVELS).toHaveLength(48);
     const branches = LEVELS.filter(l => Boolean(l.branchOf));
     expect(branches).toHaveLength(13);
 
@@ -238,10 +240,12 @@ describe('Adventure Campaign — Dynamic Enemy Dimensions Content Invariants', (
       } else if (peakDimensionsOf(p) === 3) {
         expect(level.rules.boardSize).toBeGreaterThanOrEqual(12);
       }
-      const cap = level.id === '5-5' ? 3 : MAX_EXTERNAL_PRESSURES;
+      const cap = isFinaleLevel(level) ? 3 : MAX_EXTERNAL_PRESSURES;
       expect(externalPressuresOf(level).length).toBeLessThanOrEqual(cap);
     }
-    expect(externalPressuresOf(getLevel('5-5')).length).toBe(3);
+    for (const finaleId of FINALE_LEVEL_IDS) {
+      expect(externalPressuresOf(getLevel(finaleId)).length).toBe(3);
+    }
 
     // Practice 1-4D stays dynamically driven by resolvePracticeLevel without breaking pre/post 1-5 traits
     expect(PRACTICE_LEVELS.map(l => l.id)).toEqual(['1-4D']);

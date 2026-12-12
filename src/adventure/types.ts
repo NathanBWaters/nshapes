@@ -908,6 +908,12 @@ export interface LevelDef {
    * `opensAt` stars are earned there, and never blocks the main path.
    */
   branchOf?: string;
+  /**
+   * Visible main-road fork parent (e.g. `'5-4'` -> `'5-5'`, `'5-5B'`, `'5-5C'`).
+   * Forked levels are always shown on the main road, unlock simultaneously once
+   * `forkOf` has >=1★, and do not block each other.
+   */
+  forkOf?: string;
   /** Stars on `branchOf` that reveal this path (default ★★, BRANCH_STAR_REQUIREMENT) */
   opensAt?: 1 | 2 | 3;
   /** Fighters that are especially good here (shown on preview) */

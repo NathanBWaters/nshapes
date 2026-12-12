@@ -492,6 +492,8 @@ export const LEVEL_DIMENSIONS: Readonly<Record<string, DimensionProfile>> = {
     steps: [{ addTrait: 'shape', atSec: 20 }],
   },
   '5-5': FINALE_BOSS_DIMENSIONS['all-the-brains'],
+  '5-5B': HYDRA_HEAD_DIMENSIONS[1],
+  '5-5C': FINALE_BOSS_DIMENSIONS['chrono-architect-zero'],
 
   // ═══ SIDE BRANCHES (13 TOTAL): 7 EXPERIMENTAL CONDITIONAL GATES + 6 TIMED/MOVE LADDERS ═══
   // 1/7 Conditional Gate — Combo Gate (move-limited W1)

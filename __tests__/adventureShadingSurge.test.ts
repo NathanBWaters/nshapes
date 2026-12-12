@@ -1,4 +1,4 @@
-import { LEVELS, externalPressuresOf, getLevel } from '@/adventure/data/levels';
+import { LEVELS, externalPressuresOf, getLevel, isFinaleLevel } from '@/adventure/data/levels';
 import { BASE_RULES, SURGE_RULES } from '@/adventure/data/rules';
 import { challengeProgress } from '@/adventure/engine/challenges';
 import { buildDamageStory } from '@/adventure/engine/damageStory';
@@ -141,7 +141,7 @@ describe('Shading Surge in the campaign', () => {
       if (world(l.id) < 3) {
         expect(!!l.rules.shadingSurge).toBe(false);
       }
-      const cap = l.id === '5-5' ? 3 : 2;
+      const cap = isFinaleLevel(l) ? 3 : 2;
       expect(externalPressuresOf(l).length).toBeLessThanOrEqual(cap);
     }
   });

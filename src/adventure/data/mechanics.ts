@@ -773,14 +773,38 @@ export const MECHANICS: Record<string, MechanicDef> = {
   final_boss: {
     id: 'final_boss',
     kind: 'threat',
-    title: 'Mothership Throne-Deck',
-    tagline: 'Three Supreme Overlords: All the Brains, Nebula Tri-Hydra & Chrono-Architect Zero.',
+    title: 'All the Brains',
+    tagline: 'Links 3 Synapse cards & audits repeated match patterns — switch patterns to outsmart!',
     body: [
-      'All the Brains links 3 Synapse cards every 20s (clear all 3 for ×2.5 Overload + 6s Stagger) and audits repeated match patterns — switch patterns for ×1.25!',
-      'Swap Overlords right on the 5-5 Throne-Deck to also challenge the 3-Head Nebula Tri-Hydra and time-bending Chrono-Architect Zero. Third star: land a 20+ damage hit.',
+      'Every 20 seconds, All the Brains links 3 cards with Synapse Chains. Clear all 3 to trigger Brain-Melt Overload (×2.5 damage + 6s Stagger) before they jolt you for −1 ♥!',
+      'Repeating the same match pattern back-to-back dampens damage (×0.75); switching patterns scores ×1.25 Outsmart. Third star: land a 20+ damage hit.',
     ],
     icon: 'lorc/brain',
-    demo: { type: 'icons', items: [{ icon: 'lorc/brain', label: 'All the Brains' }, { icon: 'lorc/hydra', label: 'Tri-Hydra' }, { icon: 'lorc/hourglass', label: 'Chrono Zero' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/brain', label: 'Synapse ×2.5' }, { icon: 'delapouite/sparkles', label: 'Switch ×1.25' }] },
+  },
+  final_boss_hydra: {
+    id: 'final_boss_hydra',
+    kind: 'threat',
+    title: 'Nebula Tri-Hydra',
+    tagline: 'Three cosmic heads in sequence — shifting traits, 12s Nebula Bombs & 4D Surge!',
+    body: [
+      'Head I shifts card traits & ticks 14s countdowns. Head II plants 12s Nebula Bombs with rapid 1-2-3 Parries. Head III ignites 4D Shading Surge & All-Unique Hydra Apocalypse!',
+      'Defeat all 3 cosmic heads before the clock runs out. Third star: land a 20+ damage hit.',
+    ],
+    icon: 'lorc/hydra',
+    demo: { type: 'icons', items: [{ icon: 'lorc/hydra', label: '3 Cosmic Heads' }, { icon: 'lorc/time-bomb', label: '12s Bombs' }] },
+  },
+  final_boss_chrono: {
+    id: 'final_boss_chrono',
+    kind: 'threat',
+    title: 'Chrono-Architect Zero',
+    tagline: 'Swings between HYPER-ERA (1.6× clock, +50% dmg) & STASIS-ERA (frozen clock + Time-Shatter)!',
+    body: [
+      'Every 15s, Chrono-Architect Zero flips between HYPER-ERA (fast 1.6× clock, +50% match damage) and 8s STASIS-ERA (frozen clock, Temporal Ice & Time-Shatter charge).',
+      'Matches in Stasis thaw ice and charge a massive Time-Shatter burst on return to Hyper-Era — and every Chrono-Paradox Perfect Parry steals +8s! Third star: land a 20+ damage hit.',
+    ],
+    icon: 'lorc/hourglass',
+    demo: { type: 'icons', items: [{ icon: 'lorc/hourglass', label: 'Hyper ↔ Stasis' }, { icon: 'lorc/stopwatch', label: '+8s Parry Steal' }] },
   },
   polar: {
     id: 'polar', kind: 'threat', title: 'Cryo-Cortex',

@@ -130,9 +130,11 @@ export const STORY_BOSS_CALLBACKS: Readonly<Record<string, string>> = {
   '3-10': 'The canyon turntable stalled! Super-cooled psychic signals beam down from Frozen Peaks.',
   '4-11': 'The Cryo-Observatory bows! One final beam leads aboard the Mothership at Starfall Summit.',
   '5-5': 'Brain-melt achieved! The S.S. Galaxy Noggin hits the party-brakes and pops every Abduction Pod wide open!',
+  '5-5B': 'All three cosmic heads dizzy! The Nebula Vortex collapses in confetti and every Abduction Pod pops open!',
+  '5-5C': 'Temporal pendulum halted! Chrono-Architect Zero tips its hourglass and pops every Abduction Pod wide open!',
 };
 
-/** Three-beat campaign finale after defeating the Supreme Overlords on 5-5 Starfall. */
+/** Three-beat campaign finale after defeating any of the three Supreme Overlords at the World 5 fork. */
 export type EndingScene = 'star_restored' | 'reunion' | 'credits';
 
 export interface EndingBeat {
@@ -159,6 +161,6 @@ export const STORY_ENDING_BEATS: readonly EndingBeat[] = [
     scene: 'credits',
     eyebrow: 'THANK YOU FOR PLAYING',
     title: 'The rematch never ends!',
-    body: 'Chase ★★★ across all 59 battles, collect every Style Store relic, or challenge all THREE Supreme Overlords atop Starfall Summit!',
+    body: 'Chase ★★★ across all 61 battles, topple all THREE World 5 Supreme Overlords, collect every Style Store relic, or climb Starfall Summit!',
   },
 ] as const;

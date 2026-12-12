@@ -41,7 +41,7 @@ import { getWeaponEvolution } from '../data/evolutions';
 import { levelFoe } from '../data/foes';
 import { getMechanic } from '../data/mechanics';
 import { BOUNTIES, getWeaponBounties, isBountyUnlocked } from '../data/bounties';
-import { MAIN_LEVELS, mainIndexOf, getLevel } from '../data/levels';
+import { MAIN_LEVELS, isFinaleLevel, mainIndexOf, getLevel } from '../data/levels';
 import { STORY_BOSS_CALLBACKS } from '../data/story';
 import { shouldShowDamageNumbers, companionResultsLine, diagnoseResultTip } from '../coach';
 import CompanionBubble from './CompanionBubble';
@@ -1325,7 +1325,7 @@ const LevelResults: React.FC<Props> = ({
                 <Text style={st.bossClearSub}>
                   {STORY_BOSS_CALLBACKS[level.id] ?? (nextLevel && nextUnlocked ? `The road to ${getBiome(nextLevel.biome).name} is open!` : 'Region complete!')}
                 </Text>
-                {level.id === '5-5' && onWatchEnding && !hasPendingRewards && (
+                {isFinaleLevel(level) && onWatchEnding && !hasPendingRewards && (
                   <TouchableOpacity
                     testID="results-watch-ending"
                     onPress={() => { sfx('confirm'); onWatchEnding(); }}

@@ -227,8 +227,8 @@ describe('Wave 1 Classic Purge & Mode Gating', () => {
       expect(adv.getByTestId('run-stage')).toBeTruthy();
     });
 
-    it('preserves all 59 campaign levels (+ practice) and all 60 Armory weapons while purging dead Classic files', () => {
-      expect(LEVELS).toHaveLength(59);
+    it('preserves all 61 campaign levels (+ practice) and all 60 Armory weapons while purging dead Classic files', () => {
+      expect(LEVELS).toHaveLength(61);
       expect(PRACTICE_LEVELS.length).toBeGreaterThanOrEqual(1);
       expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
 

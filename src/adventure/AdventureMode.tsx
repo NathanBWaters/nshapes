@@ -37,7 +37,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import type { AdventureSave, FeatureDestination, LevelDef, MechanicDef, RunState } from './types';
-import { LEVELS, MAIN_LEVELS, getLevel, mainIndexOf, resolveAdventureFinaleLevel } from './data/levels';
+import { LEVELS, MAIN_LEVELS, getLevel, isFinaleLevel, mainIndexOf } from './data/levels';
 import { getMapKey, isMapKeyClaimed, isMapKeyReached, lockedFighters, mapKeyAfter } from './data/mapKeys';
 import { CAMPAIGN_FEATURES } from './data/features';
 import { MECHANICS } from './data/mechanics';
@@ -203,7 +203,7 @@ type ActiveOverlay =
   | { kind: 'reference'; mechanic: MechanicDef; returnPreviewLevel?: LevelDef }
   | { kind: 'unlocks'; unlocks: Unlock[]; rewardSession?: RewardSession }
   | { kind: 'rescue'; keyId: string; rewardSession?: RewardSession }
-  | { kind: 'ending'; returnToMapOnDone?: boolean }
+  | { kind: 'ending'; returnToMapOnDone?: boolean; levelId?: string }
   | { kind: 'settings' };
 
 /**
@@ -423,10 +423,11 @@ const AdventureMode: React.FC<Props> = ({
     }
     if (overlay.kind === 'ending') {
       const returnToMap = Boolean(overlay.returnToMapOnDone);
+      const returnLevelId = overlay.levelId ?? '5-5';
       setSave(markEndingSeen);
       if (returnToMap) {
         commitAdventureFight('results_map');
-        setScreen({ kind: 'map', highlight: '5-5' });
+        setScreen({ kind: 'map', highlight: returnLevelId });
       } else {
         setOverlay({ kind: 'none' });
       }
@@ -698,9 +699,9 @@ const AdventureMode: React.FC<Props> = ({
     });
   }, []);
 
-  /** Next stop on the main path (an elite branch leads back to the map). */
+  /** Next stop on the main path (side branches and forked World 5 final bosses lead back to the map). */
   const nextLevelAfter = useCallback((level: LevelDef): LevelDef | null =>
-    level.branchOf ? null : MAIN_LEVELS[mainIndexOf(level) + 1] ?? null, []);
+    level.branchOf || isFinaleLevel(level) ? null : MAIN_LEVELS[mainIndexOf(level) + 1] ?? null, []);
 
   /**
    * Show Battle Results cleanly with ZERO auto-pop interruption:
@@ -806,7 +807,7 @@ const AdventureMode: React.FC<Props> = ({
     const remaining = session.remainingUnlocks;
     if (remaining.length === 0) {
       if (session.pendingEnding) {
-        setOverlay({ kind: 'ending', returnToMapOnDone: true });
+        setOverlay({ kind: 'ending', returnToMapOnDone: true, levelId: session.levelId });
         return;
       }
       finishRewardsToDestination(session.levelId);
@@ -883,11 +884,7 @@ const AdventureMode: React.FC<Props> = ({
   }, [overlay, advanceRewardSession]);
 
   const handleFinish = (level: LevelDef, run: RunState, tape: FightTape) => {
-    const baseCanonical = getLevel(level.id);
-    const canonicalLevel =
-      level.id === '5-5' && level.finaleBossSlug
-        ? resolveAdventureFinaleLevel(baseCanonical, level.finaleBossSlug)
-        : baseCanonical;
+    const canonicalLevel = getLevel(level.id);
     const before = saveRef.current;
     const stars = computeAdventureCoopStars(run, canonicalLevel, coop.isCoop);
     const result = applyLevelResult(before, canonicalLevel, stars, run.coins, run);
@@ -909,7 +906,7 @@ const AdventureMode: React.FC<Props> = ({
     });
     remember(record);
     stageAdventureFight(canonicalLevel, run, record, tape, { fightId, afterSave: result.save });
-    const triggerEnding = canonicalLevel.id === '5-5' && stars >= 1 && !before.endingSeen;
+    const triggerEnding = isFinaleLevel(canonicalLevel) && stars >= 1 && !before.endingSeen;
     showResults(canonicalLevel, run, stars, result, bestDpm, fightId, at, {
       triggerEnding,
       recording: tape.recording,
@@ -1402,7 +1399,7 @@ const AdventureMode: React.FC<Props> = ({
           }
           startRun(level, { isRetry: true });
         }}
-        onWatchEnding={level.id === '5-5' ? () => setOverlay({ kind: 'ending' }) : undefined}
+        onWatchEnding={isFinaleLevel(level) ? () => setOverlay({ kind: 'ending', levelId: level.id }) : undefined}
         onNext={() => {
           cancelPendingUnlockReveal();
           commitAdventureFight('results_next');
@@ -1754,9 +1751,10 @@ const AdventureMode: React.FC<Props> = ({
             save={save}
             onDone={() => {
               const returnToMap = overlay.kind === 'ending' && Boolean(overlay.returnToMapOnDone);
+              const returnLevelId = overlay.kind === 'ending' && overlay.levelId ? overlay.levelId : '5-5';
               setSave(markEndingSeen);
               if (returnToMap) {
-                finishRewardsToDestination('5-5');
+                finishRewardsToDestination(returnLevelId);
               } else {
                 setOverlay({ kind: 'none' });
               }

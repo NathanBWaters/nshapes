@@ -373,6 +373,8 @@ const LEVEL_PARRIES: Record<string, { archetype: ParryArchetype; spec: ParrySpec
   '5-3': { archetype: 'stalker', spec: stalkerSpec('Soul Scythe', 'lorc/grim-reaper', { kind: 'shape', shape: 'diamond' }, 'time') },
   '5-4': { archetype: 'swarm', spec: swarmSpec('Quill Tempest', 'caro-asercion/porcupine', { kind: 'same_number' }, 9000, 11000, 'time', 4) },
   '5-5': { archetype: 'boss_enrage', spec: FINALE_BOSS_PARRIES['all-the-brains'] },
+  '5-5B': { archetype: 'boss_enrage', spec: FINALE_BOSS_PARRIES['nebula-tri-hydra'] },
+  '5-5C': { archetype: 'boss_enrage', spec: FINALE_BOSS_PARRIES['chrono-architect-zero'] },
 };
 
 /** Archetype label for a campaign level's foe parry profile (null on no-parry levels). */
