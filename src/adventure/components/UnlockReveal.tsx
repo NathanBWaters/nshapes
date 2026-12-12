@@ -49,6 +49,7 @@ import {
   equippedCharms,
   equippedEvolutionOf,
   isMapAndCampUnlocked,
+  orderUnlocks,
   weaponBuilds,
   type Unlock,
 } from '../progress';
@@ -94,11 +95,12 @@ export type RevealStep =
  *    combined into ONE live-equip dress-up screen.
  */
 export const groupUnlockSteps = (unlocks: readonly Unlock[]): RevealStep[] => {
+  const ordered = orderUnlocks(unlocks);
   const steps: RevealStep[] = [];
   let levelUpStep: Extract<RevealStep, { kind: 'weapon_level_ups' }> | null = null;
   let cosmeticStep: Extract<RevealStep, { kind: 'cosmetics' }> | null = null;
 
-  for (const u of unlocks) {
+  for (const u of ordered) {
     if (u.kind === 'weapon' && u.level !== undefined) {
       if (!levelUpStep) {
         levelUpStep = { kind: 'weapon_level_ups', items: [], stars: [] };
@@ -288,7 +290,20 @@ export interface UnlockRevealProps {
   onOpenFeature?: (feature: UnlockableFeature) => void;
   /** Go and look at a secret path on the map (offered on the last reveal only) */
   onShowPath?: (levelId: string) => void;
-  onDone: () => void;
+  /**
+   * Optional override when the player taps "Claim All" (e.g., to advance
+   * straight to a queued Golden Rescue Key without ever skipping it).
+   */
+  onClaimAll?: () => void;
+  /** Steps already completed earlier in the same post-battle rewards flow (for "X OF Y"). */
+  stepOffset?: number;
+  /** Total steps across the full post-battle rewards flow (including any Golden Keys). */
+  totalSteps?: number;
+  /** Label on the final exit button once all rewards finish (e.g. "Go to Map" or "Next: Battle 2"). */
+  finalExitLabel?: string;
+  /** Keep backdrop opaque while finishing so the underlying Results screen never flashes before navigation. */
+  navigatesOnDone?: boolean;
+  onDone: (info?: { navigated?: boolean }) => void;
 }
 
 const UnlockReveal: React.FC<UnlockRevealProps> = ({
@@ -301,6 +316,11 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   onOpenArmory,
   onOpenFeature,
   onShowPath,
+  onClaimAll,
+  stepOffset = 0,
+  totalSteps,
+  finalExitLabel,
+  navigatesOnDone = false,
   onDone,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
@@ -415,11 +435,14 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const slotUnlock = u && u.kind === 'weapon_slot' ? u : null;
   const feature = u && u.kind === 'feature' ? CAMPAIGN_FEATURES[u.feature] : null;
   const path = u && u.kind === 'path' ? getLevel(u.levelId) : null;
-  const last = i + 1 >= steps.length;
+  const displayStep = stepOffset + i;
+  const effectiveTotalSteps = Math.max(stepOffset + steps.length, totalSteps ?? steps.length);
+  const isFinalStep = displayStep + 1 >= effectiveTotalSteps;
   const mapAndCampOpen = isMapAndCampUnlocked(save);
+  const resolvedFinalLabel = finalExitLabel ?? (mapAndCampOpen ? 'Go to Map' : 'Continue');
   const isFirstBattleReveal = unlocks.some(u => u.kind === 'weapon' && u.firstWeapon);
   const showClaimAll = steps.length > 1 && !exiting && !isFirstBattleReveal;
-  const openFeature = feature?.open && last && onOpenFeature ? feature.open : null;
+  const openFeature = feature?.open && isFinalStep && onOpenFeature ? feature.open : null;
   const featureCtaLabel =
     feature?.id === 'workshop' ? 'Explore the Map' : openFeature?.label;
   const mysteryTease =
@@ -510,17 +533,17 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     later(ACT_MS, () => setActing(true));
   };
 
-  const finishDone = () => {
+  const finishDone = (info?: { navigated?: boolean }) => {
     if (doneFired.current) return;
     doneFired.current = true;
     clearTimers();
-    onDone();
+    onDone(info);
   };
 
   const finishAndNavigate = (action: () => void) => {
     if (doneFired.current || exiting) return;
     setExiting(true);
-    finishDone();
+    finishDone({ navigated: true });
     action();
   };
 
@@ -548,6 +571,13 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     revealing.current = true;
     setExiting(true);
     sfx('unlock');
+    if (onClaimAll) {
+      if (!doneFired.current) {
+        doneFired.current = true;
+        onClaimAll();
+      }
+      return;
+    }
     finishDone();
   };
   const advance = () => {
@@ -557,6 +587,18 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
       revealing.current = true;
       setExiting(true);
       closing.value = 1;
+      if (navigatesOnDone) {
+        // Keep backdrop opaque while the card content softens out so LevelResults never flashes before Map arrives.
+        leave.value = withTiming(
+          0,
+          { duration: LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP },
+          f => {
+            if (f) runOnJS(finishDone)();
+          },
+        );
+        timers.current.push(setTimeout(() => finishDone(), LEAVE_MS + 40));
+        return;
+      }
       leave.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP });
       if (!reduced) {
         press.value = withTiming(0.6, { duration: REVEAL_EXIT_MS, easing: EASE.exitSoft });
@@ -570,7 +612,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         KEEP,
       );
       // Idempotent safety fallback in case orientation change or interruption cancels the Reanimated exit callback.
-      timers.current.push(setTimeout(finishDone, REVEAL_EXIT_MS + 80));
+      timers.current.push(setTimeout(() => finishDone(), REVEAL_EXIT_MS + 80));
       return;
     }
     if (revealing.current) return;
@@ -673,7 +715,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
       advance();
       return;
     }
-    if (slotUnlock && last && onOpenArmory) {
+    if (slotUnlock && isFinalStep && onOpenArmory) {
       finishAndNavigate(onOpenArmory);
       return;
     }
@@ -681,7 +723,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
       finishAndNavigate(() => onOpenFeature?.(feature.id));
       return;
     }
-    if (path && last && onShowPath) {
+    if (path && isFinalStep && onShowPath) {
       finishAndNavigate(() => onShowPath(path.id));
       return;
     }
@@ -778,7 +820,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                   ) : null}
                 </View>
                 <Text style={st.eyebrow} numberOfLines={1}>
-                  {sourceStarsMeta.suffix}{steps.length > 1 ? `  ·  ${i + 1} OF ${steps.length}` : ''}
+                  {sourceStarsMeta.suffix}{effectiveTotalSteps > 1 ? `  ·  ${displayStep + 1} OF ${effectiveTotalSteps}` : ''}
                 </Text>
               </View>
             </PaperRibbon>
@@ -1241,7 +1283,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               <CraftIcon name="sparkles" size={16} />
             </View>
             <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>{last ? 'Awesome!' : 'Continue'}</Text>
+              <Text style={st.ctaText}>{isFinalStep ? resolvedFinalLabel : 'Continue'}</Text>
             </StitchedButton>
             <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleRight]}>
               <CraftIcon name="sparkles" size={16} />
@@ -1263,7 +1305,15 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             <>
               {!charmEquipped && <Text style={st.note}>Your weapon belt is full. Swap weapons on the level preview or at Camp.</Text>}
               <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-                <Text style={st.ctaText}>{charmEquipped ? 'Equipped ✓  Continue' : 'Continue'}</Text>
+                <Text style={st.ctaText}>
+                  {isFinalStep
+                    ? charmEquipped
+                      ? `Equipped ✓  ${resolvedFinalLabel}`
+                      : resolvedFinalLabel
+                    : charmEquipped
+                      ? 'Equipped ✓  Continue'
+                      : 'Continue'}
+                </Text>
               </StitchedButton>
             </>
           ) : (
@@ -1322,12 +1372,20 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             </>
           ) : (
             <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>{evoAlreadyEquipped ? 'Equipped ✓  Continue' : last ? 'Awesome!' : 'Continue'}</Text>
+              <Text style={st.ctaText}>
+                {evoAlreadyEquipped
+                  ? isFinalStep
+                    ? `Equipped ✓  ${resolvedFinalLabel}`
+                    : 'Equipped ✓  Continue'
+                  : isFinalStep
+                    ? resolvedFinalLabel
+                    : 'Continue'}
+              </Text>
             </StitchedButton>
           )
         )}
         {slotUnlock && (
-          last && onOpenArmory ? (
+          isFinalStep && onOpenArmory ? (
             <>
               <StitchedButton
                 testID="unlock-primary"
@@ -1342,12 +1400,12 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 <Text style={st.ctaText}>Equip a {slotUnlock.slotNumber === 4 ? '4th' : '5th'} Weapon</Text>
               </StitchedButton>
               <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>Back to Results</Text>
+                <Text style={st.secondaryText}>{resolvedFinalLabel}</Text>
               </TouchableOpacity>
             </>
           ) : (
             <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>{last ? 'Awesome!' : 'Continue'}</Text>
+              <Text style={st.ctaText}>{isFinalStep ? resolvedFinalLabel : 'Continue'}</Text>
             </StitchedButton>
           )
         )}
@@ -1366,35 +1424,32 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
               >
                 <Text style={st.ctaText}>{featureCtaLabel}</Text>
               </StitchedButton>
-              <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>Stay on results</Text>
-              </TouchableOpacity>
+              {feature.id !== 'workshop' && (
+                <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
+                  <Text style={st.secondaryText}>{resolvedFinalLabel}</Text>
+                </TouchableOpacity>
+              )}
             </>
           ) : (
             <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>{last ? 'Awesome!' : 'Continue'}</Text>
+              <Text style={st.ctaText}>{isFinalStep ? resolvedFinalLabel : 'Continue'}</Text>
             </StitchedButton>
           )
         )}
         {path && (
-          last && onShowPath ? (
-            <>
-              <StitchedButton
-                testID="unlock-primary"
-                onPress={() => { sfx('confirm'); finishAndNavigate(() => onShowPath(path.id)); }}
-                variant="gold"
-                size={isShortLandscape ? 'md' : 'lg'}
-                fullWidth
-              >
-                <Text style={st.ctaText}>Show me on the map</Text>
-              </StitchedButton>
-              <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>Back to Results</Text>
-              </TouchableOpacity>
-            </>
+          isFinalStep && onShowPath ? (
+            <StitchedButton
+              testID="unlock-primary"
+              onPress={() => { sfx('confirm'); finishAndNavigate(() => onShowPath(path.id)); }}
+              variant="gold"
+              size={isShortLandscape ? 'md' : 'lg'}
+              fullWidth
+            >
+              <Text style={st.ctaText}>Show me on the map</Text>
+            </StitchedButton>
           ) : (
             <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>Continue</Text>
+              <Text style={st.ctaText}>{isFinalStep ? resolvedFinalLabel : 'Continue'}</Text>
             </StitchedButton>
           )
         )}

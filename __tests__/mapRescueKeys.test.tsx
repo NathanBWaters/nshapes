@@ -329,7 +329,7 @@ describe('Golden Rescue Keys — UI flow & Save Your Friends story', () => {
     expect(freedKey.props.accessibilityLabel).toContain('Corgi');
   });
 
-  it('walking over key-1 automatically triggers after clearing 1-4 on both NEXT and MAP from LevelResults', () => {
+  it('includes key-1 as a mandatory, unskippable step inside post-battle rewards after clearing 1-4 before guiding to the map', () => {
     const level14 = getLevel('1-4');
     const before14 = createSaveBefore('1-4');
     const wonRun = {
@@ -340,8 +340,8 @@ describe('Golden Rescue Keys — UI flow & Save Your Friends story', () => {
       matches: 6,
     };
 
-    // Path 1: Tapping NEXT on 1-4 results walks onto key-1 between 1-4 and 1-5!
-    const screenNext = render(
+    // Path 1: Normal step-through on 1-4 ★★ -> Results -> See Rewards -> loot -> mandatory Golden Key -> Secret Path -> Map
+    const screenNormal = render(
       wrap(
         <AdventureMode
           initialSave={before14}
@@ -351,48 +351,78 @@ describe('Golden Rescue Keys — UI flow & Save Your Friends story', () => {
         />
       )
     );
-    // Advance past stars & dismiss 1-4D dummy unlock if any
-    act(() => { jest.advanceTimersByTime(3000); });
-    if (screenNext.queryByTestId('unlock-reveal')) {
-      fireEvent.press(screenNext.getByTestId('unlock-reveal'));
-      act(() => { jest.advanceTimersByTime(1100); });
-      if (screenNext.queryByTestId('unlock-later')) fireEvent.press(screenNext.getByTestId('unlock-later'));
-      else if (screenNext.queryByTestId('unlock-primary')) fireEvent.press(screenNext.getByTestId('unlock-primary'));
-      act(() => { jest.advanceTimersByTime(600); });
+    // Stays cleanly on Results without auto-yanking; bottom CTA is See Rewards (no Map/Next bypass!)
+    act(() => { jest.advanceTimersByTime(4000); });
+    expect(screenNormal.queryByTestId('unlock-modal')).toBeNull();
+    expect(screenNormal.queryByTestId('friend-rescue-modal')).toBeNull();
+    expect(screenNormal.queryByTestId('results-map')).toBeNull();
+    expect(screenNormal.queryByTestId('results-next')).toBeNull();
+    expect(screenNormal.getByTestId('results-unlocked-key-0')).toBeTruthy();
+
+    fireEvent.press(screenNormal.getByTestId('results-claim-rewards'));
+    // Step through non-key loot reveals until FriendRescueModal opens automatically
+    let guard = 0;
+    while (!screenNormal.queryByTestId('friend-rescue-modal') && guard++ < 10) {
+      if (screenNormal.queryByTestId('unlock-reveal')) {
+        fireEvent.press(screenNormal.getByTestId('unlock-reveal'));
+        act(() => { jest.advanceTimersByTime(1100); });
+      }
+      if (screenNormal.queryByTestId('unlock-primary')) {
+        fireEvent.press(screenNormal.getByTestId('unlock-primary'));
+        act(() => { jest.advanceTimersByTime(600); });
+      }
     }
 
-    fireEvent.press(screenNext.getByTestId('results-next'));
-    // Fighter bubble walks onto key-1, then opens FriendRescueModal automatically!
-    expect(screenNext.getByTestId('map-key-walker')).toBeTruthy();
-    act(() => { jest.advanceTimersByTime(600); });
-    expect(screenNext.getByTestId('friend-rescue-modal')).toBeTruthy();
+    // Golden Rescue Key opens inside rewards and CANNOT be skipped ("Save key for later" is hidden!)
+    expect(screenNormal.getByTestId('friend-rescue-modal')).toBeTruthy();
+    expect(screenNormal.queryByTestId('rescue-later-btn')).toBeNull();
 
-    // Free Sly Fox FIRST on key-1 (compatible with 3-fighter simplest-first curated Rescue Modal!)
-    fireEvent.press(screenNext.getByTestId('rescue-option-Sly Fox'));
-    fireEvent.press(screenNext.getByTestId('rescue-confirm-btn'));
+    // Free Sly Fox on key-1
+    fireEvent.press(screenNormal.getByTestId('rescue-option-Sly Fox'));
+    fireEvent.press(screenNormal.getByTestId('rescue-confirm-btn'));
     act(() => { jest.advanceTimersByTime(800); });
-    fireEvent.press(screenNext.getByTestId('rescue-use-fighter'));
-    expect(screenNext.queryByTestId('friend-rescue-modal')).toBeNull();
-    expect(screenNext.getByTestId('map-key-key-1').props.accessibilityLabel).toContain('Sly Fox');
-    screenNext.unmount();
+    fireEvent.press(screenNormal.getByTestId('rescue-use-fighter'));
+    act(() => { jest.advanceTimersByTime(400); });
+    expect(screenNormal.queryByTestId('friend-rescue-modal')).toBeNull();
 
-    // Path 2: Tapping MAP on 1-4 results also walks onto key-1 automatically!
-    const screenMap = render(
+    // Trailing guiding reward (Secret Path 1-4D) comes LAST and leads straight onto the Adventure Map!
+    expect(screenNormal.getByTestId('unlock-modal')).toBeTruthy();
+    fireEvent.press(screenNormal.getByTestId('unlock-reveal'));
+    act(() => { jest.advanceTimersByTime(1100); });
+    expect(screenNormal.getByText('Show me on the map')).toBeTruthy();
+    expect(screenNormal.queryByTestId('unlock-later')).toBeNull();
+    fireEvent.press(screenNormal.getByTestId('unlock-primary'));
+    act(() => { jest.advanceTimersByTime(600); });
+
+    // Arrives straight on the Adventure Map with Sly Fox already rescued on key-1 (never back on Results!)
+    expect(screenNormal.queryByTestId('results-title')).toBeNull();
+    expect(screenNormal.getByTestId('map-key-key-1').props.accessibilityLabel).toContain('Sly Fox');
+    screenNormal.unmount();
+
+    // Path 2: Even tapping Claim All during loot reveals NEVER skips key-1!
+    const screenClaimAll = render(
       wrap(
         <AdventureMode
           initialSave={before14}
           coldOpen={false}
-          devResult={{ levelId: '1-4', run: wonRun, stars: 1 }}
+          devResult={{ levelId: '1-4', run: wonRun, stars: 2 }}
           onExit={() => {}}
         />
       )
     );
-    act(() => { jest.advanceTimersByTime(2200); });
-    fireEvent.press(screenMap.getByTestId('results-map'));
-    expect(screenMap.getByTestId('map-key-walker')).toBeTruthy();
+    fireEvent.press(screenClaimAll.getByTestId('results-claim-rewards'));
+    expect(screenClaimAll.getByTestId('unlock-claim-all')).toBeTruthy();
+    fireEvent.press(screenClaimAll.getByTestId('unlock-claim-all'));
+    act(() => { jest.advanceTimersByTime(400); });
+    expect(screenClaimAll.getByTestId('friend-rescue-modal')).toBeTruthy();
+    expect(screenClaimAll.queryByTestId('rescue-later-btn')).toBeNull();
+    fireEvent.press(screenClaimAll.getByTestId('rescue-option-Corgi'));
+    fireEvent.press(screenClaimAll.getByTestId('rescue-confirm-btn'));
+    act(() => { jest.advanceTimersByTime(800); });
+    fireEvent.press(screenClaimAll.getByTestId('rescue-keep-fighter'));
     act(() => { jest.advanceTimersByTime(600); });
-    expect(screenMap.getByTestId('friend-rescue-modal')).toBeTruthy();
-    screenMap.unmount();
+    expect(screenClaimAll.getByTestId('map-key-key-1').props.accessibilityLabel).toContain('Corgi');
+    screenClaimAll.unmount();
   }, 30_000);
 
   it('StoryIntro plays both "Save Your Friends" beats and supports Skip', () => {

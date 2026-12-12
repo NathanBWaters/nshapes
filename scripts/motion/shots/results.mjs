@@ -14,11 +14,32 @@ const revealCount = page =>
     return m ? [Number(m[1]), Number(m[2])] : [1, 1];
   });
 
+/** Tap the bottom See Rewards CTA on LevelResults if rewards are waiting. */
+const openRewardsFromResults = async h => {
+  await h.until('results-claim-rewards');
+  await h.advance(350);
+  await h.tap('results-claim-rewards');
+};
+
 /** Tap through every reveal up to the last one, and reveal that one: whatever the result unlocked */
 const toLastReveal = async (page, h) => {
+  if (await h.present('results-claim-rewards')) {
+    await openRewardsFromResults(h);
+  }
   for (let guard = 0; guard < 24; guard++) {
-    await h.until(async () => (await h.present('unlock-reveal')) || (await h.present('unlock-primary')));
+    await h.until(async () =>
+      (await h.present('unlock-reveal')) ||
+      (await h.present('unlock-primary')) ||
+      (await h.present('rescue-confirm-btn'))
+    );
     await h.advance(900);
+    if (await h.present('rescue-confirm-btn')) {
+      await h.tap('rescue-confirm-btn');
+      await h.until('rescue-keep-fighter');
+      await h.advance(900);
+      await h.tap('rescue-keep-fighter');
+      continue;
+    }
     const [at, of] = await revealCount(page);
     if (await h.present('unlock-reveal')) await h.tap('unlock-reveal');
     else if (at >= of) return;
@@ -96,13 +117,24 @@ export default {
     trigger: (page, h) => h.tap('results-hero-spotlight-btn'),
     frames: 64,
   },
-  'unlock-open': fromMount('unlock-open', 'fighter', 'A first ★★★ on 1-5: the stars land, then the unlock reveal opens over the results', { frames: 150 }),
+  'unlock-open': {
+    id: 'unlock-open',
+    about: 'A first ★★★ on 2-1: player taps See Rewards at the bottom of Results and UnlockReveal opens cleanly',
+    path: resultsPath('fighter'),
+    ready: (page, h) => h.until('results-claim-rewards'),
+    prepare: async (page, h) => {
+      await h.advance(1600);
+    },
+    trigger: (page, h) => h.tap('results-claim-rewards'),
+    frames: 100,
+  },
   'unlock-reveal': {
     id: 'unlock-reveal',
-    about: 'The tap on Reveal: the silhouette becomes the new fighter (Sly Fox, first ★★★ on 1-5)',
+    about: 'The tap on Reveal: the silhouette becomes the reward (first ★★★ on 2-1)',
     path: resultsPath('fighter'),
-    ready: (page, h) => h.until('results-actions'),
+    ready: (page, h) => h.until('results-claim-rewards'),
     prepare: async (page, h) => {
+      await openRewardsFromResults(h);
       await h.until('unlock-reveal');
       await h.advance(600);
     },
@@ -111,10 +143,11 @@ export default {
   },
   'unlock-advance': {
     id: 'unlock-advance',
-    about: 'The next unlock in a row: Sly Fox revealed, tap the primary button, the secret path comes up (1-5)',
+    about: 'The next unlock in a row: first reward revealed, tap the primary button, the next reward comes up (2-1)',
     path: resultsPath('fighter'),
-    ready: (page, h) => h.until('results-actions'),
+    ready: (page, h) => h.until('results-claim-rewards'),
     prepare: async (page, h) => {
+      await openRewardsFromResults(h);
       await tapThrough(h, ['unlock-reveal']);
       await h.until('unlock-primary');
       await h.advance(1200);
@@ -124,14 +157,13 @@ export default {
   },
   'unlock-return': {
     id: 'unlock-return',
-    about: 'The last reveal closes and the results show what was won (first ★★★ on 2-5: seven unlocks with its bounties; the last is the secret path, "Later")',
+    about: 'The last reveal closes and transitions straight onto the Adventure Map (first ★★★ on 2-5)',
     path: resultsPath('first'),
-    ready: (page, h) => h.until('results-actions'),
+    ready: (page, h) => h.until('results-claim-rewards'),
     prepare: async (page, h) => {
       await toLastReveal(page, h);
       await h.advance(1200);
     },
-    // The last reveal's way back to the results: "Later" on a path, the primary button on anything else
     trigger: async (page, h) => h.tap((await h.present('unlock-later')) ? 'unlock-later' : 'unlock-primary'),
     frames: 150,
   },
@@ -139,9 +171,10 @@ export default {
     id: 'unlock-slot-expand',
     about: 'World 1 Boss (1-10) 3->4 Weapon Slot UnlockReveal expansion strip beat (/dev/results?level=1-10&stars=1&save=before)',
     path: '/dev/results?level=1-10&stars=1&save=before&seed=10',
-    ready: (page, h) => h.until('results-actions'),
+    ready: (page, h) => h.until('results-claim-rewards'),
     prepare: async (page, h) => {
-      // Advance past preceding reveals (e.g. starter evolution Cluster Charge) until the 4th Weapon Slot silhouette appears
+      await openRewardsFromResults(h);
+      // Advance past preceding reveals until the 4th Weapon Slot silhouette appears at the end
       for (let guard = 0; guard < 12; guard++) {
         await h.until(async () => (await h.present('unlock-reveal')) || (await h.present('unlock-primary')));
         await h.advance(550);

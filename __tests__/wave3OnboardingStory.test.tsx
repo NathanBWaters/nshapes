@@ -690,9 +690,9 @@ describe('Wave 3B: [OB-15], [OB-16], [OB-19], [OB-20] & [TP-17] Voiced quips, au
     expect(markEndingSeen({ ...save, endingSeen: false }).endingSeen).toBe(true);
   });
 
-  it('[TP-17] cancels pending UnlockReveal timer on rapid Results → Map tap and triggers 5-5 ending on Results', () => {
-    // 1. Rapid tap Results → Map while UnlockReveal timer is armed never pops unlock-modal onto Map!
-    // Use 1-4 (after 1-3 unlocked Map & Camp) so Map button stays visible post-gate too.
+  it('[TP-17] never auto-pops UnlockReveal over Results, gates Map behind See Rewards, and triggers 5-5 ending on Results', () => {
+    // 1. Landing on Results with pending unlocks keeps the player undisturbed on Results (zero auto-pop!),
+    //    replaces Map/Next with the bottom See Rewards CTA, and only opens UnlockReveal when tapped.
     const save14 = createSaveBefore('1-4');
     const lvl14 = getLevel('1-4');
     const won14: RunState = {
@@ -710,11 +710,15 @@ describe('Wave 3B: [OB-15], [OB-16], [OB-19], [OB-20] & [TP-17] Voiced quips, au
       />
     ));
 
-    // Immediately tap Map before starsLandedMs(3) = 1320ms elapses!
-    fireEvent.press(screen.getByTestId('results-map'));
-    act(() => { jest.advanceTimersByTime(3000); });
+    // Even after waiting 5 full seconds, UnlockReveal never auto-yanks the player off LevelResults
+    act(() => { jest.advanceTimersByTime(5000); });
     expect(screen.queryByTestId('unlock-modal')).toBeNull();
-    expect(screen.getByTestId('map-guide-banner')).toBeTruthy();
+    expect(screen.queryByTestId('results-map')).toBeNull();
+    expect(screen.getByTestId('results-claim-rewards')).toBeTruthy();
+
+    // Tapping the bottom See Rewards CTA opens UnlockReveal cleanly
+    fireEvent.press(screen.getByTestId('results-claim-rewards'));
+    expect(screen.getByTestId('unlock-modal')).toBeTruthy();
     screen.unmount();
 
     // 2. LevelResults 5-5 boss clear displays Hydra story callback + Watch Ending Ceremony button

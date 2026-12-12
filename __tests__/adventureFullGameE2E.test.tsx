@@ -278,7 +278,12 @@ function tapSet(set: Slot[]) {
 }
 
 const atResults = (screen: Screen) =>
-  Boolean(screen.queryByTestId('results-map') || screen.queryByTestId('results-next') || screen.queryByTestId('results-retry'));
+  Boolean(
+    screen.queryByTestId('results-claim-rewards') ||
+    screen.queryByTestId('results-map') ||
+    screen.queryByTestId('results-next') ||
+    screen.queryByTestId('results-retry')
+  );
 
 /** Step through lesson pages and "Is this a Set?" checks, answering correctly. Returns the text seen. */
 function completeLessons(screen: Screen, attrs: AttributeName[]): string[] {
@@ -480,23 +485,71 @@ function playFight(screen: Screen, attrs: AttributeName[], opts: { maxSteps?: nu
   return log;
 }
 
-/** Tap through every queued unlock reveal; returns the text of each revealed card. */
-function stepThroughReveals(screen: Screen, opts: { stayOnResults?: boolean } = {}): string[] {
-  advanceMs(4500);
+/**
+ * Tap the bottom "See Rewards" CTA on LevelResults (if rewards wait) and step
+ * through every queued UnlockReveal, mandatory Golden Rescue Key, and 5-5 Ending
+ * until the flow lands cleanly on its post-rewards destination (Map / next fight / preview).
+ */
+function stepThroughReveals(
+  screen: Screen,
+  opts: {
+    preferMapOverCamp?: boolean;
+    rescueFighter?: string;
+    onBeforeOpenRewards?: () => void;
+  } = {}
+): string[] {
+  advanceMs(1500);
+  // Assert zero auto-pop while still on Results with pending rewards
+  if (screen.queryByTestId('results-claim-rewards')) {
+    expect(screen.queryByTestId('unlock-modal')).toBeNull();
+    opts.onBeforeOpenRewards?.();
+    fireEvent.press(screen.getByTestId('results-claim-rewards'));
+    advanceMs(250);
+  } else {
+    opts.onBeforeOpenRewards?.();
+  }
   const texts: string[] = [];
   let guard = 0;
-  while ((screen.queryByTestId('unlock-reveal') || screen.queryByTestId('unlock-primary') || screen.queryByTestId('unlock-later')) && guard++ < 20) {
+  while (
+    (screen.queryByTestId('unlock-reveal') ||
+      screen.queryByTestId('unlock-primary') ||
+      screen.queryByTestId('unlock-later') ||
+      screen.queryByTestId('friend-rescue-modal') ||
+      screen.queryByTestId('story-ending-done')) &&
+    guard++ < 30
+  ) {
+    if (screen.queryByTestId('friend-rescue-modal')) {
+      // Golden Rescue Key opened inside rewards must NOT be deferrable!
+      expect(screen.queryByTestId('rescue-later-btn')).toBeNull();
+      if (opts.rescueFighter && screen.queryByTestId(`rescue-option-${opts.rescueFighter}`)) {
+        fireEvent.press(screen.getByTestId(`rescue-option-${opts.rescueFighter}`));
+      }
+      fireEvent.press(screen.getByTestId('rescue-confirm-btn'));
+      advanceMs(800);
+      fireEvent.press(screen.getByTestId('rescue-keep-fighter'));
+      advanceMs(400);
+      continue;
+    }
+    if (screen.queryByTestId('story-ending-done')) {
+      fireEvent.press(screen.getByTestId('story-ending-done'));
+      advanceMs(400);
+      continue;
+    }
     if (screen.queryByTestId('unlock-reveal')) {
       fireEvent.press(screen.getByTestId('unlock-reveal'));
       advanceMs(1100);
     }
     const modal = screen.queryByTestId('unlock-modal');
     texts.push(modal ? collectTreeText(modal) : '');
-    if (opts.stayOnResults && screen.queryByText('Stay on results')) fireEvent.press(screen.getByText('Stay on results'));
-    // A secret path's reveal offers the map; these walk-throughs go on from the results screen
-    else if (screen.queryByTestId('unlock-later')) fireEvent.press(screen.getByTestId('unlock-later'));
-    else if (screen.queryByTestId('unlock-primary')) fireEvent.press(screen.getByTestId('unlock-primary'));
-    else break;
+    if (opts.preferMapOverCamp && screen.queryByTestId('unlock-later')) {
+      fireEvent.press(screen.getByTestId('unlock-later'));
+    } else if (screen.queryByTestId('unlock-primary')) {
+      fireEvent.press(screen.getByTestId('unlock-primary'));
+    } else if (screen.queryByTestId('unlock-later')) {
+      fireEvent.press(screen.getByTestId('unlock-later'));
+    } else {
+      break;
+    }
     advanceMs(600);
   }
   return texts;
@@ -511,13 +564,21 @@ function openNodePreview(screen: Screen, levelId: string) {
   }
 }
 
-/** Open a level from the map, sit through its lessons and play it (retrying a loss). Ends on results. */
-function playLevelFromMap(screen: Screen, level: LevelDef, opts: { stayOnResults?: boolean } = {}) {
+/** Open a level from the map, sit through its lessons and play it (retrying a loss). */
+function playLevelFromMap(
+  screen: Screen,
+  level: LevelDef,
+  opts: { preferMapOverCamp?: boolean; rescueFighter?: string; onBeforeOpenRewards?: () => void } = {}
+) {
   openNodePreview(screen, level.id);
   return playOpenPreview(screen, level, opts);
 }
 
-function playOpenPreview(screen: Screen, level: LevelDef, opts: { stayOnResults?: boolean } = {}) {
+function playOpenPreview(
+  screen: Screen,
+  level: LevelDef,
+  opts: { preferMapOverCamp?: boolean; rescueFighter?: string; onBeforeOpenRewards?: () => void } = {}
+) {
   fireEvent.press(screen.getByTestId('preview-play'));
   const lessons = completeLessons(screen, level.rules.attributes);
   let fight = playFight(screen, level.rules.attributes);
@@ -532,7 +593,12 @@ function playOpenPreview(screen: Screen, level: LevelDef, opts: { stayOnResults?
   return { lessons, fight, reveals };
 }
 
-const backToMap = (screen: Screen) => fireEvent.press(screen.getByTestId('results-map'));
+const backToMap = (screen: Screen) => {
+  if (screen.queryByTestId('results-map')) {
+    fireEvent.press(screen.getByTestId('results-map'));
+    advanceMs(300);
+  }
+};
 
 /** From anywhere in Camp back to the map: a section's back button leads to the Camp menu first. */
 const leaveCamp = (screen: Screen) => {
@@ -608,9 +674,11 @@ describe('Adventure Mode full-game E2E', () => {
     expect(screen.getByTestId('results-star-row-2')).toBeTruthy();
     expect(screen.getByTestId('results-star-row-3')).toBeTruthy();
     expect(screen.getByTestId('results-total-damage')).toBeTruthy();
-    // No Replay button cluttering 1-1 victory results
+    // No Replay button cluttering 1-1 victory results; bottom CTA is See Rewards
     expect(screen.queryByTestId('results-retry')).toBeNull();
+    expect(screen.getByTestId('results-claim-rewards')).toBeTruthy();
     // Option A: Blast Powder was already handed out live in Phase 4, so UnlockReveal spotlights Piñata!
+    // Finishing 1-1 rewards flows directly onto the live 1-2 board (zero whiplash back to 1-1 results!).
     const reveal1Texts = stepThroughReveals(screen);
     expect(reveal1Texts.some(t => /Piñata/i.test(t))).toBe(true);
     expect(reveal1Texts.every(t => !/Blast Powder/i.test(t))).toBe(true);
@@ -624,27 +692,27 @@ describe('Adventure Mode full-game E2E', () => {
     expect(save.coinsUnlocked).toBe(false);
     expect(save.workshopUnlocked).toBe(false);
 
-    // ── Level 1-2 launches seamlessly from 1-1 Results (zero preview detour!), then 1-3 via preview ──
+    // ── Level 1-2 launched seamlessly right after 1-1 rewards (zero preview detour!), then 1-3 via preview ──
     const level12 = world1[1];
-    fireEvent.press(screen.getByTestId('results-next'));
     expect(screen.queryByTestId('preview-play')).toBeNull();
     playFight(screen, level12.rules.attributes);
-    stepThroughReveals(screen, { stayOnResults: true });
+    // Finishing 1-2 rewards opens 1-3's LevelPreview directly!
+    stepThroughReveals(screen);
 
     const level13 = world1[2];
-    fireEvent.press(screen.getByTestId('results-next'));
     save = loadAdventureSave();
     expect(screen.getByTestId('preview-bringing')).toBeTruthy();
     expect(screen.queryByTestId('preview-charm-slots')).toBeNull();
     expect(screen.getByTestId('preview-lesson')).toBeTruthy();
-    const { lessons: lessons13 } = playOpenPreview(screen, level13, { stayOnResults: true });
+    const { lessons: lessons13, reveals: reveals13 } = playOpenPreview(screen, level13);
     expect(lessons13.every(txt => /Weapon Belt/i.test(txt))).toBe(true);
+    // Guiding destination unlock (Workshop -> Explore the Map) comes LAST in 1-3's rewards!
+    expect(reveals13[reveals13.length - 1]).toMatch(/Workshop/i);
 
-    // Beating 1-3 unlocks Adventure Map, Camp, Coins, and the Workshop!
+    // Beating 1-3 unlocks Adventure Map, Camp, Coins, and the Workshop, and Explore the Map lands directly on Map!
     save = loadAdventureSave();
     expect(save.coinsUnlocked).toBe(true);
     expect(save.workshopUnlocked).toBe(true);
-    fireEvent.press(screen.getByTestId('results-next'));
     expect(screen.getByTestId('map-dock-camp').props.accessibilityState?.disabled).toBe(false);
 
     // ── Camp: verify Fighters passives/Style & test Workshop tuning refund ──
@@ -678,7 +746,7 @@ describe('Adventure Mode full-game E2E', () => {
     // ── The rest of World 1 (1-4 through 1-10) ──────────────────────────
     let sawBombs = false;
     for (const level of world1.slice(3)) {
-      fireEvent.press(screen.getByTestId(`map-node-${level.id}`));
+      openNodePreview(screen, level.id);
       save = loadAdventureSave();
       // Preview: while player has <=3 weapons (no swap choices yet), calm auto-equipped weapons strip;
       // once >3 weapons or >1 fighter arrive, Weapon Belt slots and fighter passives appear.
@@ -703,11 +771,29 @@ describe('Adventure Mode full-game E2E', () => {
       const hiddenBefore = SIDE_PATHS.filter(path => path.branchOf === level.id && isPathHidden(path, save));
       for (const path of hiddenBefore) expect(screen.queryByTestId(`map-node-${path.id}`)).toBeNull();
 
-      const { lessons, fight, reveals } = playOpenPreview(screen, level, { stayOnResults: true });
+      let sawSecretPathOnResults = false;
+      let saw17StatsOnResults = false;
+      let sawEvosOnResults = false;
+      const rescueFighter =
+        level.id === '1-4' ? 'Sly Fox' : level.id === '1-6' ? 'Emperor Penguin' : undefined;
+      const { lessons, fight, reveals } = playOpenPreview(screen, level, {
+        preferMapOverCamp: true,
+        rescueFighter,
+        onBeforeOpenRewards: () => {
+          if (screen.queryByTestId('results-secret-path')) sawSecretPathOnResults = true;
+          if (level.id === '1-7') {
+            expect(screen.getByTestId('results-total-damage')).toBeTruthy();
+            expect(screen.getByTestId('results-biggest-hit')).toBeTruthy();
+            expect(screen.getByTestId('results-dpm')).toBeTruthy();
+            saw17StatsOnResults = true;
+          }
+          if (screen.queryByTestId('results-evolutions')) sawEvosOnResults = true;
+        },
+      });
       const opened = hiddenBefore.filter(path => !isPathHidden(path, loadAdventureSave()));
       if (opened.length > 0) {
         expect(reveals.some(t => t.includes('You found a secret path!'))).toBe(true);
-        expect(screen.getByTestId('results-secret-path')).toBeTruthy();
+        expect(sawSecretPathOnResults).toBe(true);
       }
       // World 1 teaches on the preview sheet; only the deferred Weapon Belt ('charm') lesson may appear once armory hits 4+ weapons
       expect(lessons.every(txt => /Weapon Belt/i.test(txt))).toBe(true);
@@ -721,45 +807,19 @@ describe('Adventure Mode full-game E2E', () => {
         // [UI-13] Total damage moved out of active play into Pause/Results; MultiplierIgnition is the live damage HUD
         expect(fight.sawTotalDamage).toBe(false);
         expect(fight.sawDamageEquation).toBe(true);
-        expect(screen.getByTestId('results-total-damage')).toBeTruthy();
-        expect(screen.getByTestId('results-biggest-hit')).toBeTruthy();
-        expect(screen.getByTestId('results-dpm')).toBeTruthy();
+        expect(saw17StatsOnResults).toBe(true);
       }
       sawBombs ||= fight.sawBomb;
-      if (fight.sawEvolutionBanner || fight.sawBeltEvoActive) expect(screen.getByTestId('results-evolutions')).toBeTruthy();
+      if (fight.sawEvolutionBanner || fight.sawBeltEvoActive) expect(sawEvosOnResults).toBe(true);
 
-      save = loadAdventureSave();
-      // The Workshop opens partway through the world: buy and refund a weapon tuning at 100%
-      if (save.workshopUnlocked && !(Object.keys(save.weaponTuning[save.armory[0]] ?? {}).length > 0) && save.coins >= 80 && level.id === LEVELS.find(l => starRewards(l).some(r => r.unlockFeature === 'workshop'))?.id) {
-        fireEvent.press(screen.getByTestId('results-camp'));
-        openCampSection(screen, 'workshop');
-        const coins = loadAdventureSave().coins;
-        fireEvent.press(screen.getAllByTestId(new RegExp(`^camp-tune-${save.armory[0]}-`))[0]);
-        expect(loadAdventureSave().coins).toBeLessThan(coins);
-        fireEvent.press(screen.getByTestId(`camp-refund-weapon-${save.armory[0]}`));
-        expect(loadAdventureSave().coins).toBe(coins);
-        leaveCamp(screen);
-      } else {
-        backToMap(screen);
-      }
+      // If a level had 0 unlocks and stayed on Results, return to Map; otherwise rewards already landed on Map!
+      backToMap(screen);
 
-      // Angry Birds 2 walk-over: clearing 1-4 walks onto Golden Rescue Key key-1, and 1-6 walks onto key-2! ([GP-14])
+      // Golden Rescue Keys on 1-4 and 1-6 were automatically redeemed INSIDE the post-battle rewards flow!
       if (level.id === '1-4') {
-        advanceMs(650);
-        expect(screen.getByTestId('friend-rescue-modal')).toBeTruthy();
-        fireEvent.press(screen.getByTestId('rescue-option-Sly Fox'));
-        fireEvent.press(screen.getByTestId('rescue-confirm-btn'));
-        advanceMs(800);
-        fireEvent.press(screen.getByTestId('rescue-keep-fighter'));
         expect(loadAdventureSave().unlockedFighters).toContain('Sly Fox');
         expect(loadAdventureSave().claimedMapKeys['key-1']).toBe('Sly Fox');
       } else if (level.id === '1-6') {
-        advanceMs(650);
-        expect(screen.getByTestId('friend-rescue-modal')).toBeTruthy();
-        fireEvent.press(screen.getByTestId('rescue-option-Emperor Penguin'));
-        fireEvent.press(screen.getByTestId('rescue-confirm-btn'));
-        advanceMs(800);
-        fireEvent.press(screen.getByTestId('rescue-keep-fighter'));
         expect(loadAdventureSave().unlockedFighters).toContain('Emperor Penguin');
         expect(loadAdventureSave().claimedMapKeys['key-2']).toBe('Emperor Penguin');
       }
@@ -832,7 +892,7 @@ describe('Adventure Mode full-game E2E', () => {
     if (branch && (save.stars[branch.branchOf!] ?? 0) < 2) expect(screen.queryByTestId(`map-node-${branch.id}`)).toBeNull();
     if (branch && (save.stars[branch.branchOf!] ?? 0) >= 2) {
       const before = save.unlockedFighters.length;
-      playLevelFromMap(screen, branch, { stayOnResults: true });
+      playLevelFromMap(screen, branch, { preferMapOverCamp: true });
       backToMap(screen);
       const reward = starRewards(branch).some(r => r.character);
       if (reward) expect(loadAdventureSave().unlockedFighters.length).toBeGreaterThan(before);
@@ -859,9 +919,9 @@ describe('Adventure Mode full-game E2E', () => {
     const evoLevel = MAIN_LEVELS.find(l => l.introduces === 'evolutions')!;
     mockKvStore.clear();
     const evoScreen = render(wrap(<AdventureMode initialSave={saveBefore(evoLevel, { charms: ['blast-powder', 'mending-charm', 'flint-spark'] })} onExit={() => {}} />));
-    fireEvent.press(evoScreen.getByTestId(`map-node-${evoLevel.id}`));
+    openNodePreview(evoScreen, evoLevel.id);
     expect(evoScreen.getByTestId('preview-charm-slots')).toBeTruthy();
-    const evoRun = playOpenPreview(evoScreen, evoLevel, { stayOnResults: true });
+    const evoRun = playOpenPreview(evoScreen, evoLevel, { preferMapOverCamp: true });
     expect(evoRun.fight.sawEvolutionBanner || evoRun.fight.sawBeltEvoActive || loadAdventureSave().discoveredEvolutions.length >= 0).toBe(true);
     backToMap(evoScreen);
     fireEvent.press(evoScreen.getByTestId('map-dock-guide'));

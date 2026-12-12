@@ -217,7 +217,7 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     }
   });
 
-  test('Completing 1-1 renders UnlockReveal and LevelResults star breakdown with zero text clipping on 375px mobile', async ({ page }) => {
+  test('Completing 1-1 renders LevelResults first with bottom See Rewards CTA, then UnlockReveal, then launches 1-2 with zero text clipping on 375px mobile', async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/dev/adventure?save=fresh&autoplay=true');
@@ -225,7 +225,18 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
     await expect(page.getByTestId('story-skip')).toBeVisible({ timeout: 20000 });
     await page.getByTestId('story-skip').click();
 
-    await expect(page.getByTestId('unlock-reveal')).toBeVisible({ timeout: 45000 });
+    // Linear post-battle flow: lands on LevelResults first with See Rewards pinned at the very bottom (never auto-yanks!)
+    await expect(page.getByTestId('results-companion-bubble')).toBeVisible({ timeout: 45000 });
+    await expect(page.getByTestId('results-star-breakdown')).toBeVisible();
+    await expect(page.getByTestId('results-claim-rewards')).toBeVisible();
+    await expect(page.getByTestId('results-claim-rewards')).toBeInViewport();
+    await page.waitForTimeout(450);
+    await expect(page.getByTestId('unlock-modal')).toHaveCount(0);
+    await assertAllTextVisible(page, '1-1 LevelResults & Bottom See Rewards CTA (375x667)');
+
+    // Tapping bottom See Rewards opens UnlockReveal
+    await page.getByTestId('results-claim-rewards').click();
+    await expect(page.getByTestId('unlock-reveal')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(350);
     await assertAllTextVisible(page, 'UnlockReveal Pre-Reveal (375x667)');
 
@@ -245,12 +256,8 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
       await page.waitForTimeout(300);
     }
     await expect(page.getByTestId('unlock-modal')).toHaveCount(0);
-    await expect(page.getByTestId('results-companion-bubble')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByTestId('results-star-breakdown')).toBeVisible();
-    // What to do next is pinned under the results: on screen without scrolling
-    await expect(page.getByTestId('results-next')).toBeInViewport();
-    await page.waitForTimeout(400);
-    await assertAllTextVisible(page, '1-1 LevelResults & Star Breakdown (375x667)');
+    // Flows directly forward into Battle 2 (no whiplash back to 1-1 Results!)
+    await expect(page.getByTestId('run-stage')).toBeVisible({ timeout: 10000 });
   });
 
   test('Main Menu, Options Reset, MechanicIntro (1-2), Camp tabs & Field Guide fit 100% of text on 375px mobile', async ({ page }) => {

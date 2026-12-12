@@ -29,7 +29,7 @@ import { LEVELS, MAIN_LEVELS, SIDE_PATHS, branchStars, getLevel, isPathHidden, m
 import { BIOMES, getBiome } from './data/biomes';
 import { MECHANICS } from './data/mechanics';
 import { FIGHTERS, STARTING_FIGHTERS } from './data/fighters';
-import { MAP_KEYS, getMapKey, isMapKeyClaimed, isMapKeyReached } from './data/mapKeys';
+import { MAP_KEYS, getMapKey, isMapKeyClaimed, isMapKeyReached, lockedFighters, mapKeyAfter } from './data/mapKeys';
 import { UPGRADES, getUpgrade, LEGACY_WEAPON_LEVEL_COSTS } from './data/upgrades';
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_COSTS } from './data/weaponStats';
@@ -806,6 +806,41 @@ const applyPracticeResult = (save: AdventureSave, level: LevelDef, run?: RunStat
   };
 };
 
+/**
+ * Reveal priority bucket so standard loot comes first, Golden Rescue Keys can
+ * never be skipped before a destination jump, passive system intros flow right
+ * into their guiding feature (e.g. Coin Drops -> Workshop), and rewards that
+ * guide the player to another screen (Workshop, Bounties, 4th/5th Weapon Slot,
+ * Secret Paths) ALWAYS appear at the end of the reward sequence:
+ *   0 = standard loot (new weapons, evolutions, weapon level-ups, fighters, cosmetics)
+ *   1 = Golden Rescue Key (opens Friend Rescue picker inside rewards flow)
+ *   2 = passive campaign system intro without destination CTA (e.g. Coin Drops)
+ *   3 = guiding feature with destination CTA (Workshop, Bounties)
+ *   4 = belt expansion guiding to Armory (4th / 5th Weapon Slot)
+ *   5 = secret path guiding to the Map
+ */
+export const unlockRevealPriority = (u: Unlock): number => {
+  switch (u.kind) {
+    case 'map_key':
+      return 1;
+    case 'feature':
+      return CAMPAIGN_FEATURES[u.feature].open ? 3 : 2;
+    case 'weapon_slot':
+      return 4;
+    case 'path':
+      return 5;
+    default:
+      return 0;
+  }
+};
+
+/** Stably sort an unlock queue so guiding-destination rewards always land last. */
+export const orderUnlocks = (unlocks: readonly Unlock[]): Unlock[] =>
+  unlocks
+    .map((unlock, idx) => ({ unlock, idx, prio: unlockRevealPriority(unlock) }))
+    .sort((a, b) => a.prio - b.prio || a.idx - b.idx)
+    .map(entry => entry.unlock);
+
 /** Bank run coins + grant first-time star rewards + emit boss slot unlocks + update relief/wager + evaluate all 200 bounties. */
 export const applyLevelResult = (
   save: AdventureSave,
@@ -1003,6 +1038,21 @@ export const applyLevelResult = (
 
   const newlyOpenedBiomes = BIOMES.filter(b => b.starGate > 0 && !isBiomeOpen(before, b.id) && isBiomeOpen(next, b.id)).map(b => b.id);
 
+  // Golden Rescue Key anchored on this battle node: include as a first-class reward
+  // on first clear so the player opens it directly in the post-battle rewards flow
+  // and can never accidentally skip past it.
+  const levelKey = mapKeyAfter(level.id);
+  if (
+    effectiveStars >= 1 &&
+    levelKey &&
+    !isMapKeyReached(before, levelKey) &&
+    isMapKeyReached(next, levelKey) &&
+    !isMapKeyClaimed(next, levelKey) &&
+    lockedFighters(next).length > 0
+  ) {
+    unlocks.push({ kind: 'map_key', keyId: levelKey.id, star: 1 });
+  }
+
   // Secret paths this result opened are revealed last: the map is where they lead
   for (const path of SIDE_PATHS) {
     if (isPathHidden(path, before) && !isPathHidden(path, next)) unlocks.push({ kind: 'path', levelId: path.id, star: branchStars(path) });
@@ -1015,7 +1065,7 @@ export const applyLevelResult = (
     starCoins,
     bountyCoins,
     completedBounties,
-    unlocks,
+    unlocks: orderUnlocks(unlocks),
     newlyOpenedBiomes,
     tailwindActive,
     cauldronWager: wagerTier,

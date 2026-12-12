@@ -208,10 +208,11 @@ describe('Battle UX, Parry, Recap, Highlights & History improvements', () => {
 
     // Coins vault strictly gated on coinsUnlocked
     expect(view.queryByTestId('results-bank')).toBeNull();
-    // Map & Camp footer buttons cleanly gated when mapUnlocked/campUnlocked are false
+    // Pending rewards replace Map / Next / Camp / Retry in the pinned bottom footer so rewards can never be skipped
     expect(view.queryByTestId('results-map')).toBeNull();
     expect(view.queryByTestId('results-camp')).toBeNull();
-    // Non-intrusive Claim Rewards pill present when auto-open is deferred
+    expect(view.queryByTestId('results-next')).toBeNull();
+    expect(view.queryByTestId('results-retry-nudge')).toBeNull();
     fireEvent.press(view.getByTestId('results-claim-rewards'));
     expect(onOpenUnlocks).toHaveBeenCalledTimes(1);
     // Damage Breakdown is expanded immediately by default and notifies onUserInspecting
@@ -221,7 +222,32 @@ describe('Battle UX, Parry, Recap, Highlights & History improvements', () => {
     // Renamed "Detailed Game View" button
     expect(view.getByText('Detailed Game View')).toBeTruthy();
     expect(view.queryByText(/What happened/i)).toBeNull();
-    // First-time <3-star Retry nudge card appears and triggers onRetry
+
+    // Once no rewards are pending, the first-time <3-star Retry nudge card appears and triggers onRetry
+    view.rerender(
+      wrap(
+        <LevelResults
+          level={level}
+          run={wonRun}
+          stars={2}
+          result={{ ...res, save: { ...res.save, coinsUnlocked: false } }}
+          startSave={save}
+          unlocksRevealed
+          onUserInspecting={onUserInspecting}
+          pendingUnlocksCount={0}
+          mapUnlocked={false}
+          campUnlocked={false}
+          nextLevel={getLevel('1-5')}
+          nextUnlocked
+          onRetry={onRetry}
+          onNext={noop}
+          onMap={noop}
+          onCamp={noop}
+        />
+      )
+    );
+    expect(view.queryByTestId('results-map')).toBeNull();
+    expect(view.queryByTestId('results-camp')).toBeNull();
     expect(view.getByTestId('results-retry-nudge')).toBeTruthy();
     fireEvent.press(view.getByTestId('results-retry-nudge-btn'));
     expect(onRetry).toHaveBeenCalledTimes(1);
@@ -368,7 +394,7 @@ describe('Battle UX, Parry, Recap, Highlights & History improvements', () => {
         />
       )
     );
-    const subtitle = view.getByText(/Tap whenever you’re ready to open/);
+    const subtitle = view.getByText(/2 new rewards waiting/);
     expect(subtitle.props.numberOfLines).toBeUndefined();
   });
 });

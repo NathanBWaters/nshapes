@@ -823,6 +823,8 @@ export type UnlockReveal =
   | { kind: 'evolution'; id: string; weaponId?: string; star: number; firstEvolution: boolean }
   /** One unlocked wardrobe asset (cosmetic, eye style, or emote) — batched into a single live-equip reveal screen */
   | { kind: 'cosmetic'; id: WardrobeAssetKey; star: number }
+  /** Golden Rescue Key earned from clearing a key battle node — opens Friend Rescue picker inside rewards */
+  | { kind: 'map_key'; keyId: string; star: number }
   /** World 1 Boss (4th slot) or World 2 Boss (5th slot) weapon belt expansion */
   | { kind: 'weapon_slot'; slotNumber: 4 | 5; levelId: string; star: number }
   | { kind: 'feature'; feature: UnlockableFeature; star: number }

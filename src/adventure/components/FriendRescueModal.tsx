@@ -102,9 +102,25 @@ interface Props {
   onUseFighter: (fighter: CharacterName) => void;
   /** Close modal (either after rescuing or after tapping "Save key for later"). */
   onClose: (deferred: boolean) => void;
+  /**
+   * When false (post-battle rewards flow), hides "Save key for later" and blocks
+   * Esc/Back dismissal before picking a friend so the player can never miss their key.
+   * Defaults to true when opened directly by tapping a key on the map.
+   */
+  allowDefer?: boolean;
+  /** Optional step progress label (e.g. "3 OF 4") when shown inside the post-battle rewards flow. */
+  rewardStepLabel?: string;
 }
 
-const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFighter, onClose }) => {
+const FriendRescueModal: React.FC<Props> = ({
+  keyDef,
+  save,
+  onRescue,
+  onUseFighter,
+  onClose,
+  allowDefer = true,
+  rewardStepLabel,
+}) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const reduced = useReducedMotion();
 
@@ -174,7 +190,15 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
   };
 
   return (
-    <MotionModal visible={rendered} interactive={!closing} transparent onRequestClose={() => handleCloseOnce(!rescued)}>
+    <MotionModal
+      visible={rendered}
+      interactive={!closing}
+      transparent
+      onRequestClose={() => {
+        if (!rescued && !allowDefer) return;
+        handleCloseOnce(!rescued);
+      }}
+    >
       <View
         testID="friend-rescue-modal"
         pointerEvents={closing ? 'none' : 'auto'}
@@ -219,6 +243,8 @@ const FriendRescueModal: React.FC<Props> = ({ keyDef, save, onRescue, onUseFight
                   totalLockedCount={totalLockedCount}
                   selected={chosenFighter?.name ?? null}
                   reduced={reduced}
+                  allowDefer={allowDefer}
+                  rewardStepLabel={rewardStepLabel}
                   onSelect={name => {
                     sfx('click');
                     setSelected(name);
@@ -361,20 +387,22 @@ const RescuePicker: React.FC<{
   totalLockedCount: number;
   selected: CharacterName | null;
   reduced: boolean;
+  allowDefer: boolean;
+  rewardStepLabel?: string;
   onSelect: (name: CharacterName) => void;
   onConfirm: () => void;
   onLater: () => void;
-}> = ({ keyDef, caged, totalLockedCount, selected, reduced, onSelect, onConfirm, onLater }) => {
+}> = ({ keyDef, caged, totalLockedCount, selected, reduced, allowDefer, rewardStepLabel, onSelect, onConfirm, onLater }) => {
   const { height: winH } = useWindowDimensions();
   const listMaxH = Math.max(140, Math.min(390, Math.round(winH * 0.44)));
   const chosen = caged.find(f => f.name === selected) ?? caged[0];
 
-  // Web keyboard controls for Friend Rescue picker (Arrow cycle, Enter/Space confirm, Esc defer)
+  // Web keyboard controls for Friend Rescue picker (Arrow cycle, Enter/Space confirm; Esc only when deferrable)
   useKeyboardNav({
     enabled: caged.length > 0,
     priority: KEY_PRIORITY.OVERLAY,
     onConfirm,
-    onCancel: onLater,
+    onCancel: allowDefer ? onLater : undefined,
     onNavigate: dir => {
       if (caged.length <= 1) return;
       const curIdx = Math.max(0, caged.findIndex(f => f.name === chosen?.name));
@@ -403,7 +431,11 @@ const RescuePicker: React.FC<{
           tone="gold"
           size="xs"
           stitched
-          label={`GOLDEN KEY · ${keyDef.location.toUpperCase()}`}
+          label={
+            rewardStepLabel
+              ? `GOLDEN KEY · ${rewardStepLabel}`
+              : `GOLDEN KEY · ${keyDef.location.toUpperCase()}`
+          }
           style={st.headerRibbon}
           textStyle={st.headerRibbonText}
         />
@@ -459,15 +491,17 @@ const RescuePicker: React.FC<{
             {chosen ? `FREE ${chosen.name.toUpperCase()}!` : 'FREE FRIEND!'}
           </Text>
         </StitchedButton>
-        <TouchableOpacity
-          testID="rescue-later-btn"
-          onPress={onLater}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          style={st.laterBtn}
-        >
-          <Text style={st.laterBtnText}>Save key for later</Text>
-        </TouchableOpacity>
+        {allowDefer && (
+          <TouchableOpacity
+            testID="rescue-later-btn"
+            onPress={onLater}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            style={st.laterBtn}
+          >
+            <Text style={st.laterBtnText}>Save key for later</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );

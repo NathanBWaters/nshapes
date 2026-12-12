@@ -6,6 +6,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Icon, { IconName } from '@/components/Icon';
+import { CraftIcon } from '@/components/papercraft';
 import { FighterAvatar } from '@/components/fighters';
 import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
 import { WeaponAvatar } from '@/components/weapons';
@@ -21,12 +22,13 @@ import { getWeaponEvolution } from '../data/evolutions';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { CAMPAIGN_FEATURES } from '../data/features';
 import { getLevel } from '../data/levels';
+import { getMapKey } from '../data/mapKeys';
 import { getMechanic } from '../data/mechanics';
 import { isFighterTrial, unlockablesOf, type Unlockable } from '../data/rewards';
 import { DARK } from './ui';
 
 export interface UnlockableDisplay {
-  kind: Unlockable['kind'] | 'path' | 'weapon_slot';
+  kind: Unlockable['kind'] | 'path' | 'weapon_slot' | 'map_key';
   /** Its name on the unlock reveal */
   name: string;
   /** Its label in a reward row once earned */
@@ -174,9 +176,27 @@ const describeWeaponSlot = (slotNumber: 4 | 5): UnlockableDisplay => {
   };
 };
 
+const describeMapKey = (keyId: string): UnlockableDisplay => {
+  const key = getMapKey(keyId);
+  const loc = key?.location ?? 'Adventure Trail';
+  return {
+    kind: 'map_key',
+    name: 'Golden Rescue Key',
+    revealed: `Golden Key · ${loc}`,
+    secret: 'Golden Rescue Key',
+    bountySecret: 'Golden Rescue Key',
+    icon: 'lorc/padlock',
+    headline: 'Golden Rescue Key!',
+    tease: 'Unlock a cage and rescue a friend!',
+    badge: `GOLDEN KEY · ${loc.toUpperCase()}`,
+    accent: DARK.gold,
+  };
+};
+
 export const describeUnlock = (u: Unlock): UnlockableDisplay => {
   if (u.kind === 'path') return describePath(u.levelId);
   if (u.kind === 'weapon_slot') return describeWeaponSlot(u.slotNumber);
+  if (u.kind === 'map_key') return describeMapKey(u.keyId);
   if (u.kind === 'weapon' && u.level !== undefined) {
     const d = describeUnlockable(u);
     return {
@@ -219,6 +239,9 @@ export const UnlockableAvatar: React.FC<{
   }
   if (display.cosmeticItem) {
     return <CosmeticThumb item={display.cosmeticItem} size={size} />;
+  }
+  if (display.kind === 'map_key') {
+    return <CraftIcon name="key" size={size} />;
   }
   return <Icon name={display.icon} size={iconSize} color={iconColor} />;
 };

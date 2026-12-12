@@ -57,7 +57,7 @@ import {
   BattleStatTile,
   BattleStatsRow,
 } from './BattleResultsChrome';
-import { COIN_TICK_MS, coinRollAmount, coinRollTicks, coinStartMs, FadeAt, FIGHTER_CHEER_LAG_MS, missesShownMs, ResultStars, revealPayoutMs, rowTurnMs, sealLandMs, TurnOver } from './ResultsMotion';
+import { COIN_TICK_MS, coinRollAmount, coinRollTicks, coinStartMs, FadeAt, FIGHTER_CHEER_LAG_MS, missesShownMs, ResultStars, rowTurnMs, sealLandMs, TurnOver } from './ResultsMotion';
 import { buildAdventureShareUrl } from '../dailySeed';
 import { useSocialProfile } from '@/social/profile';
 import { buildAdventureSubmitRequest, extractPaceTrace } from '@/social/pace';
@@ -151,9 +151,13 @@ interface Props {
   unlocksRevealed: boolean;
   /** Called when the player interacts with Damage Breakdown / Detailed View / scrolling so tutorials/unlocks never yank them away */
   onUserInspecting?: () => void;
-  /** Number of newly earned unlocks waiting to be opened on the player's own schedule */
+  /** Number of newly earned unlocks waiting to be opened from the bottom Rewards CTA */
   pendingUnlocksCount?: number;
-  /** Open the pending unlocks modal when the player taps the non-intrusive Claim Rewards pill */
+  /** True when the pending post-battle rewards include a Golden Rescue Key */
+  pendingHasMapKey?: boolean;
+  /** True when the 5-5 Hydra ending ceremony is queued after rewards */
+  pendingEnding?: boolean;
+  /** Open the pending rewards flow when the player taps the bottom See Rewards CTA */
   onOpenUnlocks?: () => void;
   /** Optional campaign onboarding gates for Map & Camp footer buttons (default true) */
   mapUnlocked?: boolean;
@@ -203,6 +207,8 @@ const LevelResults: React.FC<Props> = ({
   unlocksRevealed,
   onUserInspecting,
   pendingUnlocksCount = 0,
+  pendingHasMapKey = false,
+  pendingEnding = false,
   onOpenUnlocks,
   mapUnlocked = true,
   campUnlocked = true,
@@ -428,32 +434,29 @@ const LevelResults: React.FC<Props> = ({
   }, [level, run, startSave, result.save, recording, stars, selfProfile?.displayName, socialResult?.replayId, canCaptureVideo]);
 
   const [cheer, setCheer] = useState(reduced || stars === 0);
-  const firstRevealed = React.useRef(unlocksRevealed);
   useEffect(() => {
     if (cheer) return;
     if (reduced) {
       setCheer(true);
       return;
     }
-    if (!unlocksRevealed) return;
     const t = setTimeout(() => {
       setCheer(true);
       if (won && typeof band?.fighterCall === 'function') {
         band.fighterCall(run.fighter, 'cheer', { bypassCooldown: true });
       }
-    }, firstRevealed.current ? starLandMs(stars - 1) + FIGHTER_CHEER_LAG_MS : revealPayoutMs(handoffRows));
+    }, starLandMs(stars - 1) + FIGHTER_CHEER_LAG_MS);
     return () => clearTimeout(t);
-  }, [unlocksRevealed, reduced, cheer]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reduced, cheer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rollTicks = coinRollTicks(rollAmount);
-  const revealedAtStart = React.useRef(unlocksRevealed);
   useEffect(() => {
-    if (!showBank || !unlocksRevealed || practice || reduced) return;
+    if (!showBank || practice || reduced) return;
     const t = setTimeout(() => {
       band.cue('coinRoll', { amount: rollAmount });
-    }, revealedAtStart.current ? coinStartMs(stars) : revealPayoutMs(handoffRows));
+    }, coinStartMs(stars));
     return () => clearTimeout(t);
-  }, [unlocksRevealed, reduced, showBank, practice]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [reduced, showBank, practice]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const diagnostic = useMemo(
     () => (practice ? null : diagnoseResultTip(level, run, stars, result.save, colorblind)),
@@ -472,7 +475,10 @@ const LevelResults: React.FC<Props> = ({
     })
   );
   const newPaths = result.unlocks.filter(u => u.kind === 'path').map(describeUnlock);
+  const mapKeyUnlocks = result.unlocks.filter(u => u.kind === 'map_key').map(describeUnlock);
   const slotUnlocks = result.unlocks.filter(u => u.kind === 'weapon_slot');
+  const hasPendingRewards = Boolean(onOpenUnlocks && (pendingUnlocksCount > 0 || pendingEnding));
+  const effectivePendingHasMapKey = pendingHasMapKey || mapKeyUnlocks.length > 0;
   const newlyUnlockedWeapons = useMemo(
     () =>
       result.unlocks
@@ -520,11 +526,10 @@ const LevelResults: React.FC<Props> = ({
     (!isFirstTimeNoGear || Boolean(run.openingTutorial?.damageBarUnlocked)) &&
     damageStory.totalDamage > 0 &&
     (showNumbers || practice || run.weapons.length > 0 || damageStory.sources.length >= 2);
-  const storyStartDelayMs = revealedAtStart.current
-    ? showBank && !practice
+  const storyStartDelayMs =
+    showBank && !practice
       ? coinStartMs(stars) + rollTicks * COIN_TICK_MS + 260
-      : (stars > 0 ? starLandMs(stars - 1) : 0) + 380
-    : revealPayoutMs(handoffRows) + (showBank && !practice ? rollTicks * COIN_TICK_MS + 260 : 320);
+      : (stars > 0 ? starLandMs(stars - 1) : 0) + 380;
   const canGoOn = won && !!nextLevel && nextUnlocked;
   const nextFoe = canGoOn && nextLevel ? levelFoe(nextLevel) : null;
   const nextIsNew = !!nextLevel && !result.save.seenMechanics.includes(nextLevel.introduces);
@@ -625,7 +630,70 @@ const LevelResults: React.FC<Props> = ({
     return bd ? coopBreakdownToDamageStory(bd) : null;
   }, [inspectedCoopPlayer, coopBreakdowns]);
 
-  const footerNode = (
+  const rewardsCtaTitle =
+    pendingUnlocksCount === 0 && pendingEnding
+      ? 'WATCH ENDING'
+      : pendingUnlocksCount === 1
+        ? effectivePendingHasMapKey
+          ? 'OPEN GOLDEN KEY!'
+          : 'SEE YOUR REWARD'
+        : `SEE REWARDS (${pendingUnlocksCount})`;
+  const rewardsCtaSub =
+    pendingUnlocksCount === 0 && pendingEnding
+      ? 'Celebrate the end of the campaign!'
+      : effectivePendingHasMapKey
+        ? pendingUnlocksCount === 1
+          ? 'Free a caged friend right now!'
+          : 'Includes a Golden Rescue Key!'
+        : pendingUnlocksCount === 1
+          ? '1 new reward waiting'
+          : `${pendingUnlocksCount} new rewards waiting`;
+
+  const footerNode = hasPendingRewards ? (
+    <>
+      {inCoopParty && (
+        <View style={st.coopSyncBar} testID="results-coop-sync-bar">
+          <Icon
+            name={coopIsHost ? 'lorc/crown' : 'lorc/two-shadows'}
+            size={12}
+            color={coopIsHost ? '#6D460A' : PAPER.tealDark}
+            noShadow
+          />
+          <Text style={st.coopSyncText} numberOfLines={2}>
+            {`Party ${coopRoomCode} (${Math.max(1, coopPartySize)}P) · Open your rewards first, then head to the map!`}
+          </Text>
+        </View>
+      )}
+      <TouchableOpacity
+        testID="results-claim-rewards"
+        onPress={() => {
+          sfx('confirm');
+          onOpenUnlocks?.();
+        }}
+        activeOpacity={0.85}
+        style={st.nextBtn}
+        accessibilityRole="button"
+        accessibilityLabel={`${rewardsCtaTitle}. ${rewardsCtaSub}`}
+      >
+        <NineSlicePlate
+          source={NB3_BATTLE_UI_ASSETS.briefingFightStapled}
+          slice={NB3_BATTLE_UI_SLICES.briefingFightStapled.slice}
+          edgeWidth={NB3_BATTLE_UI_SLICES.briefingFightStapled.edgeWidth}
+          style={st.nextBtnPlate}
+        />
+        <View style={st.rewardsIconBadge}>
+          <CraftIcon name={effectivePendingHasMapKey ? 'key' : 'chest'} size={24} sticker />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, zIndex: 2 }}>
+          <Text style={st.nextLabel}>{rewardsCtaTitle}</Text>
+          <Text style={st.rewardsCtaSub}>{rewardsCtaSub}</Text>
+        </View>
+        <View style={{ zIndex: 2 }}>
+          <CraftIcon name="sparkles" size={20} />
+        </View>
+      </TouchableOpacity>
+    </>
+  ) : (
     <>
       {inCoopParty && (
         <View style={st.coopSyncBar} testID="results-coop-sync-bar">
@@ -935,7 +1003,7 @@ const LevelResults: React.FC<Props> = ({
             text={companionText}
             style={{ alignSelf: 'stretch' }}
           />
-          {diagnostic?.quickAction && (
+          {diagnostic?.quickAction && !hasPendingRewards && (
             <StitchedButton
               testID="results-quick-action"
               size="sm"
@@ -958,36 +1026,6 @@ const LevelResults: React.FC<Props> = ({
             />
           )}
 
-          {/* Non-intrusive Claim Rewards pill when unlock auto-open was paused so the player can inspect recap in peace */}
-          {pendingUnlocksCount > 0 && onOpenUnlocks && (
-            <TouchableOpacity
-              testID="results-claim-rewards"
-              onPress={() => {
-                sfx('confirm');
-                onOpenUnlocks();
-              }}
-              style={st.claimRewardsBanner}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={`Open ${pendingUnlocksCount} new ${pendingUnlocksCount === 1 ? 'reward' : 'rewards'}`}
-            >
-              <View pointerEvents="none" style={st.ctaTopRim} />
-              <View pointerEvents="none" style={st.ctaStitchGold} />
-              <Icon name="delapouite/party-popper" size={18} color={INK} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={st.claimRewardsTitle}>
-                  {pendingUnlocksCount} NEW {pendingUnlocksCount === 1 ? 'REWARD' : 'REWARDS'} READY!
-                </Text>
-                <Text style={st.claimRewardsSub}>
-                  Tap whenever you’re ready to open — take your time reading your recap!
-                </Text>
-              </View>
-              <View style={st.claimRewardsBtn}>
-                <Text style={st.claimRewardsBtnText}>Open</Text>
-              </View>
-            </TouchableOpacity>
-          )}
-
           {!practice && (
             <BattleOutcomeChecklist
               rows={starBreakdownRows}
@@ -997,7 +1035,7 @@ const LevelResults: React.FC<Props> = ({
           )}
 
           {/* First-time <3-star friendly Retry nudge so new players immediately know retries are free */}
-          {showFirstSub3RetryNudge && (
+          {showFirstSub3RetryNudge && !hasPendingRewards && (
             <PaperSurface
               tone="creamDeep"
               stitched
@@ -1067,7 +1105,7 @@ const LevelResults: React.FC<Props> = ({
 
           {/* Hero Coin Vault is now prominently showcased above the fold inside the Hero Band */}
 
-          {slotUnlocks.map(su => (
+          {unlocksRevealed && slotUnlocks.map(su => (
             <View key={su.slotNumber} style={st.slotBanner} testID={`results-slot-unlock-${su.slotNumber}`}>
               <View pointerEvents="none" style={st.ctaTopRim} />
               <View pointerEvents="none" style={st.ctaStitchGold} />
@@ -1091,7 +1129,7 @@ const LevelResults: React.FC<Props> = ({
             </View>
           ))}
 
-          {starUnlocks.length > 0 && (
+          {(starUnlocks.length > 0 || mapKeyUnlocks.length > 0) && (
             <View style={{ gap: 6, alignSelf: 'stretch' }}>
               <PaperRibbon label="UNLOCKED" tone="gold" size="xs" notches="right" stitched />
               {starUnlocks.map(({ star, unlock }, k) => (
@@ -1119,6 +1157,15 @@ const LevelResults: React.FC<Props> = ({
                     </>
                   )}
                 />
+              ))}
+              {mapKeyUnlocks.map((keyDisplay, k) => (
+                <View key={`key-${k}`} style={st.reward} testID={`results-unlocked-key-${k}`}>
+                  <View pointerEvents="none" style={st.darkCardStitch} />
+                  <CraftIcon name="key" size={22} />
+                  <Text style={st.rewardText} numberOfLines={1}>
+                    {keyDisplay.secret} · Free a friend!
+                  </Text>
+                </View>
               ))}
             </View>
           )}
@@ -1217,7 +1264,7 @@ const LevelResults: React.FC<Props> = ({
             </View>
           )}
 
-          {result.save.bountiesUnlocked && newlyOpenedBountyTotal > 0 && !practice && (
+          {unlocksRevealed && result.save.bountiesUnlocked && newlyOpenedBountyTotal > 0 && !practice && (
             <TouchableOpacity
               testID="results-new-bounties-banner"
               onPress={() => { sfx('click'); onCamp('bounties'); }}
@@ -1278,7 +1325,7 @@ const LevelResults: React.FC<Props> = ({
                 <Text style={st.bossClearSub}>
                   {STORY_BOSS_CALLBACKS[level.id] ?? (nextLevel && nextUnlocked ? `The road to ${getBiome(nextLevel.biome).name} is open!` : 'Region complete!')}
                 </Text>
-                {level.id === '5-5' && onWatchEnding && (
+                {level.id === '5-5' && onWatchEnding && !hasPendingRewards && (
                   <TouchableOpacity
                     testID="results-watch-ending"
                     onPress={() => { sfx('confirm'); onWatchEnding(); }}
@@ -1407,52 +1454,6 @@ const st = StyleSheet.create({
     color: PAPER.inkMuted,
     lineHeight: 16,
     marginTop: 1,
-  },
-  claimRewardsBanner: {
-    position: 'relative',
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: PAPER.gold,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    borderBottomWidth: 4,
-    borderColor: PAPER.goldEdge,
-    borderBottomColor: '#9B7012',
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-    overflow: 'hidden',
-    ...PAPER_SHADOW.sm,
-  },
-  claimRewardsTitle: {
-    fontFamily: DISPLAY_FONT,
-    fontWeight: '900',
-    fontSize: 12,
-    letterSpacing: 0.6,
-    color: INK,
-  },
-  claimRewardsSub: {
-    fontFamily: BODY_FONT,
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: '700',
-    color: INK,
-    opacity: 0.86,
-  },
-  claimRewardsBtn: {
-    backgroundColor: PAPER.walnut,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: PAPER.ink,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  claimRewardsBtnText: {
-    fontFamily: DISPLAY_FONT,
-    color: PAPER.goldLight,
-    fontSize: 11.5,
-    fontWeight: '900',
   },
   slotBanner: {
     position: 'relative',
@@ -1691,8 +1692,22 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
+  rewardsIconBadge: {
+    position: 'relative',
+    zIndex: 2,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: PAPER.goldEdge,
+    backgroundColor: PAPER.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
   nextLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, letterSpacing: 0.4, color: INK, textTransform: 'uppercase' },
   nextSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: INK, opacity: 0.85 },
+  rewardsCtaSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15, fontWeight: '700', color: INK, opacity: 0.88 },
   coopSyncBar: {
     flexDirection: 'row',
     alignItems: 'center',

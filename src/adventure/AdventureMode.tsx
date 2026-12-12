@@ -57,6 +57,7 @@ import {
   markEndingSeen,
   markMechanicSeen,
   markPathsRevealed,
+  orderUnlocks,
   setCauldronWager,
   setTailwindActive,
   swapCharm,
@@ -99,7 +100,7 @@ import {
 } from './hooks/useCoopAdventure';
 import type { CoopFightSnapshot } from '@/coop/protocol';
 import { useSocialProfile } from '@/social/profile';
-import { starsLandedMs } from './components/ui';
+import { formatBattleShort } from './battleLabels';
 import { useSpotlightOptional } from '@/spotlight';
 import { submitSocialRun } from '@/social/client';
 import { LocalSocialOverlay, useLocalSocialFallback } from '@/social/components/LocalSocialOverlay';
@@ -173,6 +174,24 @@ interface Teaching {
   level: LevelDef;
 }
 
+/** Active post-battle reward sequence stepped through after tapping "See Rewards" on LevelResults. */
+interface RewardSession {
+  levelId: string;
+  remainingUnlocks: Unlock[];
+  completedSteps: number;
+  totalSteps: number;
+  pendingEnding?: boolean;
+}
+
+/** Pending rewards waiting on LevelResults until the player taps the bottom "See Rewards" CTA. */
+interface PendingResultRewards {
+  levelId: string;
+  unlocks: Unlock[];
+  totalSteps: number;
+  hasMapKey: boolean;
+  pendingEnding?: boolean;
+}
+
 /**
  * Single discriminated-union overlay mutex: concurrent overlapping
  * modals (preview + lesson + unlocks + rescue + ending) are impossible by construction.
@@ -182,9 +201,9 @@ type ActiveOverlay =
   | { kind: 'preview'; level: LevelDef }
   | { kind: 'teaching'; teaching: Teaching }
   | { kind: 'reference'; mechanic: MechanicDef; returnPreviewLevel?: LevelDef }
-  | { kind: 'unlocks'; unlocks: Unlock[]; pendingEnding?: boolean }
-  | { kind: 'rescue'; keyId: string }
-  | { kind: 'ending' }
+  | { kind: 'unlocks'; unlocks: Unlock[]; rewardSession?: RewardSession }
+  | { kind: 'rescue'; keyId: string; rewardSession?: RewardSession }
+  | { kind: 'ending'; returnToMapOnDone?: boolean }
   | { kind: 'settings' };
 
 /**
@@ -307,13 +326,10 @@ const AdventureMode: React.FC<Props> = ({
   /** Put away by hand, the sheet slides down; leaving with its screen (Fight!, Camp), it fades with it */
   const [previewExit, setPreviewExit] = useState<'slide' | 'screen' | 'cut'>('slide');
   const [unlocksRevealed, setUnlocksRevealed] = useState(true);
-  const [pendingResultUnlocks, setPendingResultUnlocks] = useState<{ unlocks: Unlock[]; pendingEnding?: boolean } | null>(null);
+  const [pendingResultRewards, setPendingResultRewards] = useState<PendingResultRewards | null>(null);
   const [walkingKeyId, setWalkingKeyId] = useState<string | null>(null);
   const deferredKeyIds = useRef<Set<string>>(new Set());
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const unlockRevealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const resultsTapGuardRef = useRef(false);
-  const resultsTapGuardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navEpochRef = useRef(0);
   const spotlight = useSpotlightOptional();
   const setSpotlightSpeaker = spotlight?.setSpeaker;
@@ -340,29 +356,11 @@ const AdventureMode: React.FC<Props> = ({
   const clearPendingTimers = useCallback(() => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
-    if (unlockRevealTimerRef.current !== null) {
-      clearTimeout(unlockRevealTimerRef.current);
-      unlockRevealTimerRef.current = null;
-    }
-    if (resultsTapGuardTimerRef.current !== null) {
-      clearTimeout(resultsTapGuardTimerRef.current);
-      resultsTapGuardTimerRef.current = null;
-    }
-    resultsTapGuardRef.current = false;
   }, []);
 
-  /** Immediately cancel any pending UnlockReveal auto-open so leaving Results or opening Preview can never be hijacked. */
+  /** Clear any pending post-battle rewards state when leaving Results via an external transition (e.g. Co-Op host). */
   const cancelPendingUnlockReveal = useCallback(() => {
-    if (unlockRevealTimerRef.current !== null) {
-      clearTimeout(unlockRevealTimerRef.current);
-      unlockRevealTimerRef.current = null;
-    }
-    if (resultsTapGuardTimerRef.current !== null) {
-      clearTimeout(resultsTapGuardTimerRef.current);
-      resultsTapGuardTimerRef.current = null;
-    }
-    resultsTapGuardRef.current = false;
-    setPendingResultUnlocks(null);
+    setPendingResultRewards(null);
     setUnlocksRevealed(true);
   }, []);
 
@@ -380,7 +378,7 @@ const AdventureMode: React.FC<Props> = ({
   const setScreen = useCallback((next: Screen, also?: () => void) => {
     navEpochRef.current += 1;
     clearPendingTimers();
-    setPendingResultUnlocks(null);
+    setPendingResultRewards(null);
     dismissSpotlight?.();
     const shouldCushion = next.kind === 'map' || next.kind === 'camp' || next.kind === 'guide';
     if (shouldCushion && typeof band?.cushion === 'function') band.cushion(2.2);
@@ -424,11 +422,17 @@ const AdventureMode: React.FC<Props> = ({
       return true;
     }
     if (overlay.kind === 'ending') {
+      const returnToMap = Boolean(overlay.returnToMapOnDone);
       setSave(markEndingSeen);
-      setOverlay({ kind: 'none' });
+      if (returnToMap) {
+        commitAdventureFight('results_map');
+        setScreen({ kind: 'map', highlight: '5-5' });
+      } else {
+        setOverlay({ kind: 'none' });
+      }
       return true;
     }
-    if (overlay.kind === 'teaching' || overlay.kind === 'rescue' || overlay.kind === 'unlocks' || !unlocksRevealed) {
+    if (overlay.kind === 'teaching' || overlay.kind === 'rescue' || overlay.kind === 'unlocks' || pendingResultRewards !== null) {
       return true;
     }
     if (
@@ -694,7 +698,16 @@ const AdventureMode: React.FC<Props> = ({
     });
   }, []);
 
-  /** The results screen, then (once the stars have landed) epoch-guarded UnlockReveal and/or 5-5 Ending Ceremony */
+  /** Next stop on the main path (an elite branch leads back to the map). */
+  const nextLevelAfter = useCallback((level: LevelDef): LevelDef | null =>
+    level.branchOf ? null : MAIN_LEVELS[mainIndexOf(level) + 1] ?? null, []);
+
+  /**
+   * Show Battle Results cleanly with ZERO auto-pop interruption:
+   * - If the fight earned rewards (unlocks, Golden Rescue Key, or 5-5 Ending),
+   *   keep the player on LevelResults until they tap the bottom "See Rewards" CTA.
+   * - Otherwise show normal Map / Next / Replay footer buttons directly.
+   */
   const showResults = useCallback((
     level: LevelDef,
     run: RunState,
@@ -706,6 +719,25 @@ const AdventureMode: React.FC<Props> = ({
     opts?: { triggerEnding?: boolean; recording?: FightTape['recording'] | null; startSave?: AdventureSave | null }
   ) => {
     const triggerEnding = Boolean(opts?.triggerEnding);
+    const baseUnlocks = [...result.unlocks];
+    // Safety net: if this cleared node still has an unclaimed reached Golden Rescue Key,
+    // always include it in the post-battle rewards flow so the player can never miss it.
+    if (stars >= 1) {
+      const key = mapKeyAfter(level.id);
+      if (
+        key &&
+        isMapKeyReached(result.save, key) &&
+        !isMapKeyClaimed(result.save, key) &&
+        lockedFighters(result.save).length > 0 &&
+        !baseUnlocks.some(u => u.kind === 'map_key' && u.keyId === key.id)
+      ) {
+        baseUnlocks.push({ kind: 'map_key', keyId: key.id, star: 1 });
+      }
+    }
+    const orderedUnlocks = orderUnlocks(baseUnlocks);
+    const totalSteps = countUnlockSteps(orderedUnlocks);
+    const hasMapKey = orderedUnlocks.some(u => u.kind === 'map_key');
+
     setScreen({
       kind: 'results',
       levelId: level.id,
@@ -721,68 +753,134 @@ const AdventureMode: React.FC<Props> = ({
       recording: opts?.recording ?? null,
       startSave: opts?.startSave ?? null,
     }, () => {
-      const epoch = navEpochRef.current;
-      if (result.unlocks.length > 0) {
-        // Let the stars and breakdown land, then hold ~1.5s so players see their results before rewards open.
-        // Guard accidental bottom-card tap-through for 450ms during the victory transition so mobile players
-        // never blow past Recap / UnlockReveal by accident.
-        const pending = { unlocks: result.unlocks, pendingEnding: triggerEnding };
-        setPendingResultUnlocks(pending);
+      if (orderedUnlocks.length > 0 || triggerEnding) {
+        setPendingResultRewards({
+          levelId: level.id,
+          unlocks: orderedUnlocks,
+          totalSteps,
+          hasMapKey,
+          pendingEnding: triggerEnding,
+        });
         setUnlocksRevealed(false);
-        if (!devResult) {
-          resultsTapGuardRef.current = true;
-          if (resultsTapGuardTimerRef.current !== null) clearTimeout(resultsTapGuardTimerRef.current);
-          resultsTapGuardTimerRef.current = setTimeout(() => {
-            resultsTapGuardTimerRef.current = null;
-            resultsTapGuardRef.current = false;
-          }, 450);
-        }
-        const t = setTimeout(() => {
-          unlockRevealTimerRef.current = null;
-          if (navEpochRef.current !== epoch) return;
-          resultsTapGuardRef.current = false;
-          setPendingResultUnlocks(null);
-          setOverlay({ kind: 'unlocks', unlocks: pending.unlocks, pendingEnding: pending.pendingEnding });
-        }, starsLandedMs(stars) + 1450);
-        unlockRevealTimerRef.current = t;
-        timers.current.push(t);
       } else {
-        setPendingResultUnlocks(null);
+        setPendingResultRewards(null);
         setUnlocksRevealed(true);
-        if (triggerEnding) {
-          const t = setTimeout(() => {
-            unlockRevealTimerRef.current = null;
-            if (navEpochRef.current !== epoch) return;
-            setOverlay({ kind: 'ending' });
-          }, starsLandedMs(stars) + 1200);
-          unlockRevealTimerRef.current = t;
-          timers.current.push(t);
-        }
       }
     });
-  }, [setScreen, devResult]);
+  }, [setScreen]);
 
-  /** Cancel auto-opening UnlockReveal when the player interacts with Damage Breakdown / recap. */
-  const handleResultsUserInspecting = useCallback(() => {
-    if (unlockRevealTimerRef.current !== null) {
-      clearTimeout(unlockRevealTimerRef.current);
-      unlockRevealTimerRef.current = null;
-    }
+  /** Navigate straight to the Adventure Map (or next onboarding battle pre-1-3) once all post-battle rewards finish. */
+  const finishRewardsToDestination = useCallback((levelId: string) => {
+    const currentSave = saveRef.current;
+    const lvl = getLevel(levelId);
+    const nxt = nextLevelAfter(lvl);
+    setPendingResultRewards(null);
     setUnlocksRevealed(true);
-  }, []);
 
-  /** Manually open deferred UnlockReveal when the player taps the non-intrusive Claim Rewards pill. */
-  const handleOpenPendingUnlocks = useCallback(() => {
-    if (unlockRevealTimerRef.current !== null) {
-      clearTimeout(unlockRevealTimerRef.current);
-      unlockRevealTimerRef.current = null;
+    // Before 1-3 clears, Adventure Map & Camp are still locked: advance smoothly to the next onboarding fight.
+    if (!isMapAndCampUnlocked(currentSave)) {
+      if (nxt && isLevelUnlocked(currentSave, nxt)) {
+        commitAdventureFight('results_next');
+        if (lvl.id === '1-1' && nxt.id === '1-2') {
+          setSave(s => markMechanicSeen(s, LESSON_KEYS.mechanic(nxt.introduces)));
+          startRun(nxt);
+          return;
+        }
+        setOverlay({ kind: 'preview', level: nxt });
+        return;
+      }
+      setOverlay({ kind: 'none' });
+      return;
     }
-    if (!pendingResultUnlocks) return;
-    const pending = pendingResultUnlocks;
-    setPendingResultUnlocks(null);
-    setUnlocksRevealed(false);
-    setOverlay({ kind: 'unlocks', unlocks: pending.unlocks, pendingEnding: pending.pendingEnding });
-  }, [pendingResultUnlocks]);
+
+    commitAdventureFight('results_map');
+    if (coop.isCoop && coop.isHost) {
+      coop.returnToMap();
+    }
+    const highlight = nxt && isLevelUnlocked(currentSave, nxt) ? nxt.id : lvl.id;
+    setScreen({ kind: 'map', highlight });
+  }, [coop, nextLevelAfter, setSave, setScreen, startRun]);
+
+  /** Step forward through the ordered post-battle reward session (UnlockReveal slices + mandatory FriendRescueModal keys + 5-5 ending -> Map). */
+  const advanceRewardSession = useCallback((session: RewardSession) => {
+    const remaining = session.remainingUnlocks;
+    if (remaining.length === 0) {
+      if (session.pendingEnding) {
+        setOverlay({ kind: 'ending', returnToMapOnDone: true });
+        return;
+      }
+      finishRewardsToDestination(session.levelId);
+      return;
+    }
+
+    const first = remaining[0];
+    if (first.kind === 'map_key') {
+      const rest = remaining.slice(1);
+      const key = getMapKey(first.keyId);
+      const curSave = saveRef.current;
+      if (key && isMapKeyReached(curSave, key) && !isMapKeyClaimed(curSave, key) && lockedFighters(curSave).length > 0) {
+        deferredKeyIds.current.delete(key.id);
+        setOverlay({
+          kind: 'rescue',
+          keyId: key.id,
+          rewardSession: {
+            ...session,
+            remainingUnlocks: rest,
+          },
+        });
+        return;
+      }
+      advanceRewardSession({
+        ...session,
+        remainingUnlocks: rest,
+        completedSteps: session.completedSteps + 1,
+      });
+      return;
+    }
+
+    const nextKeyIdx = remaining.findIndex(u => u.kind === 'map_key');
+    const batch = nextKeyIdx === -1 ? remaining : remaining.slice(0, nextKeyIdx);
+    const afterBatch = nextKeyIdx === -1 ? [] : remaining.slice(nextKeyIdx);
+    setOverlay({
+      kind: 'unlocks',
+      unlocks: batch,
+      rewardSession: {
+        ...session,
+        remainingUnlocks: afterBatch,
+      },
+    });
+  }, [finishRewardsToDestination]);
+
+  /** Open the post-battle rewards flow when the player taps the bottom "See Rewards" CTA on LevelResults. */
+  const handleOpenPendingRewards = useCallback(() => {
+    if (!pendingResultRewards) return;
+    const pending = pendingResultRewards;
+    setPendingResultRewards(null);
+    advanceRewardSession({
+      levelId: pending.levelId,
+      remainingUnlocks: pending.unlocks,
+      completedSteps: 0,
+      totalSteps: pending.totalSteps,
+      pendingEnding: pending.pendingEnding,
+    });
+  }, [pendingResultRewards, advanceRewardSession]);
+
+  /** Claim All skips remaining non-key loot reveals but ALWAYS stops to open any queued Golden Rescue Key. */
+  const handleClaimAllUnlocks = useCallback(() => {
+    if (overlay.kind !== 'unlocks') return;
+    const session = overlay.rewardSession;
+    if (!session) {
+      setUnlocksRevealed(true);
+      setOverlay({ kind: 'none' });
+      return;
+    }
+    const remainingKeys = session.remainingUnlocks.filter(u => u.kind === 'map_key');
+    advanceRewardSession({
+      ...session,
+      remainingUnlocks: remainingKeys,
+      completedSteps: Math.max(0, session.totalSteps - remainingKeys.length),
+    });
+  }, [overlay, advanceRewardSession]);
 
   const handleFinish = (level: LevelDef, run: RunState, tape: FightTape) => {
     const canonicalLevel = getLevel(level.id);
@@ -915,10 +1013,6 @@ const AdventureMode: React.FC<Props> = ({
     );
   };
 
-  /** Next stop on the main path (an elite branch leads back to the map). */
-  const nextLevelAfter = (level: LevelDef): LevelDef | null =>
-    level.branchOf ? null : MAIN_LEVELS[mainIndexOf(level) + 1] ?? null;
-
   /** Unclaimed, reached Golden Rescue Key sitting right after `levelId` (Angry Birds 2 walk-over). */
   const readyKeyAfter = (levelId: string) => {
     const key = mapKeyAfter(levelId);
@@ -995,11 +1089,15 @@ const AdventureMode: React.FC<Props> = ({
   });
 
   useKeyboardNav({
-    enabled: screen.kind === 'results' && overlay.kind === 'none' && unlocksRevealed && !coopModalOpen,
+    enabled: screen.kind === 'results' && overlay.kind === 'none' && !coopModalOpen,
     priority: KEY_PRIORITY.SCREEN,
     onConfirm: () => {
       if (screen.kind !== 'results') return;
-      if (resultsTapGuardRef.current && pendingResultUnlocks) return;
+      if (pendingResultRewards !== null) {
+        sfx('confirm');
+        handleOpenPendingRewards();
+        return;
+      }
       if (coop.isCoop && !coop.isHost) return;
       cancelPendingUnlockReveal();
       const lvl = getLevel(screen.levelId);
@@ -1044,6 +1142,7 @@ const AdventureMode: React.FC<Props> = ({
     },
     onRetry: () => {
       if (screen.kind !== 'results') return;
+      if (pendingResultRewards !== null) return;
       if (coop.isCoop && !coop.isHost) return;
       cancelPendingUnlockReveal();
       const lvl = getLevel(screen.levelId);
@@ -1056,6 +1155,7 @@ const AdventureMode: React.FC<Props> = ({
     },
     onCancel: () => {
       if (screen.kind !== 'results') return;
+      if (pendingResultRewards !== null) return;
       if (!isMapAndCampUnlocked(save)) return;
       cancelPendingUnlockReveal();
       const lvl = getLevel(screen.levelId);
@@ -1255,16 +1355,16 @@ const AdventureMode: React.FC<Props> = ({
         unlocksRevealed={unlocksRevealed}
         mapUnlocked={mapAndCampOpen}
         campUnlocked={mapAndCampOpen}
-        onUserInspecting={handleResultsUserInspecting}
-        pendingUnlocksCount={pendingResultUnlocks ? countUnlockSteps(pendingResultUnlocks.unlocks) : 0}
-        onOpenUnlocks={pendingResultUnlocks ? handleOpenPendingUnlocks : undefined}
+        pendingUnlocksCount={pendingResultRewards?.totalSteps ?? 0}
+        pendingHasMapKey={pendingResultRewards?.hasMapKey ?? false}
+        pendingEnding={pendingResultRewards?.pendingEnding ?? false}
+        onOpenUnlocks={pendingResultRewards ? handleOpenPendingRewards : undefined}
         nextLevel={next}
         nextUnlocked={!!next && isLevelUnlocked(save, next)}
         funRating={screen.funRating}
         funTags={screen.funTags}
         onRateFun={handleResultsRateFun}
         onReplayOpened={() => {
-          handleResultsUserInspecting();
           markReplayOpened(screen.fightId);
         }}
         socialResult={screen.socialResult ?? null}
@@ -1300,7 +1400,6 @@ const AdventureMode: React.FC<Props> = ({
         }}
         onWatchEnding={level.id === '5-5' ? () => setOverlay({ kind: 'ending' }) : undefined}
         onNext={() => {
-          if (resultsTapGuardRef.current && pendingResultUnlocks) return;
           cancelPendingUnlockReveal();
           commitAdventureFight('results_next');
           if (coop.isCoop && coop.isHost && next) {
@@ -1533,11 +1632,25 @@ const AdventureMode: React.FC<Props> = ({
           }
         />
       )}
-      {activeUnlocks.length > 0 && (
+      {activeUnlocks.length > 0 && (() => {
+        const rewardSession = overlay.kind === 'unlocks' ? overlay.rewardSession : undefined;
+        const unlockFinalExitLabel = (() => {
+          if (!rewardSession) return undefined;
+          if (isMapAndCampUnlocked(save)) return 'Go to Map';
+          const nxt = nextLevelAfter(getLevel(rewardSession.levelId));
+          if (nxt && isLevelUnlocked(save, nxt)) return `Next: ${formatBattleShort(nxt.id)}`;
+          return 'Continue';
+        })();
+        return (
         <LazyModalBoundary>
           <LazyUnlockReveal
             unlocks={activeUnlocks}
             save={save}
+            stepOffset={rewardSession?.completedSteps ?? 0}
+            totalSteps={rewardSession?.totalSteps}
+            finalExitLabel={unlockFinalExitLabel}
+            navigatesOnDone={Boolean(rewardSession)}
+            onClaimAll={rewardSession ? handleClaimAllUnlocks : undefined}
             onUseFighter={name => setSave(s => ({ ...s, selectedFighter: name }))}
             onEquipCharm={id => setSave(s => equipCharm(s, id))}
             onSwapCharm={(replaceId, withId) => { sfx('confirm'); setSave(s => swapCharm(s, replaceId, withId)); }}
@@ -1548,10 +1661,11 @@ const AdventureMode: React.FC<Props> = ({
             onOpenArmory={() => {
               commitAdventureFight('unlock_armory');
               let returnLevelId: string | undefined;
-              if (screen.kind === 'results') {
-                const lvl = getLevel(screen.levelId);
+              const srcLevelId = rewardSession?.levelId ?? (screen.kind === 'results' ? screen.levelId : undefined);
+              if (srcLevelId) {
+                const lvl = getLevel(srcLevelId);
                 const nxt = nextLevelAfter(lvl);
-                returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : screen.levelId;
+                returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : srcLevelId;
               }
               setScreen({ kind: 'camp', tab: 'armory', returnLevelId });
             }}
@@ -1559,6 +1673,7 @@ const AdventureMode: React.FC<Props> = ({
               if (feature === 'workshop') {
                 // On 1-3 victory, land on AdventureMap first so adv_map_intro -> adv_camp_nudge guides the player into Camp & Workshop!
                 commitAdventureFight('unlock_feature');
+                if (coop.isCoop && coop.isHost) coop.returnToMap();
                 const lvl = getLevel('1-3');
                 const nxt = MAIN_LEVELS[mainIndexOf(lvl) + 1] ?? null;
                 setScreen({ kind: 'map', highlight: nxt?.id ?? '1-4' });
@@ -1568,36 +1683,62 @@ const AdventureMode: React.FC<Props> = ({
               if (open) {
                 commitAdventureFight('unlock_feature');
                 let returnLevelId: string | undefined;
-                if (screen.kind === 'results') {
-                  const lvl = getLevel(screen.levelId);
+                const srcLevelId = rewardSession?.levelId ?? (screen.kind === 'results' ? screen.levelId : undefined);
+                if (srcLevelId) {
+                  const lvl = getLevel(srcLevelId);
                   const nxt = nextLevelAfter(lvl);
-                  returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : screen.levelId;
+                  returnLevelId = nxt && isLevelUnlocked(save, nxt) ? nxt.id : srcLevelId;
                 }
                 setScreen(screenFor(open.destination, returnLevelId));
               }
             }}
             onShowPath={id => {
               commitAdventureFight('unlock_path');
+              if (coop.isCoop && coop.isHost) coop.returnToMap();
               setScreen({ kind: 'map', highlight: id });
             }}
-            onDone={() => {
-              const openEndingNext = overlay.kind === 'unlocks' && Boolean(overlay.pendingEnding);
-              resultsTapGuardRef.current = false;
+            onDone={info => {
+              if (info?.navigated) {
+                setUnlocksRevealed(true);
+                return;
+              }
+              if (rewardSession) {
+                advanceRewardSession({
+                  ...rewardSession,
+                  completedSteps: rewardSession.completedSteps + countUnlockSteps(activeUnlocks),
+                });
+                return;
+              }
               setUnlocksRevealed(true);
-              setOverlay(openEndingNext ? { kind: 'ending' } : { kind: 'none' });
+              setOverlay({ kind: 'none' });
             }}
           />
         </LazyModalBoundary>
-      )}
+        );
+      })()}
       <FriendRescueModal
         keyDef={activeRescueKeyId ? getMapKey(activeRescueKeyId) ?? null : null}
         save={save}
+        allowDefer={overlay.kind === 'rescue' ? !overlay.rewardSession : true}
+        rewardStepLabel={
+          overlay.kind === 'rescue' && overlay.rewardSession && overlay.rewardSession.totalSteps > 1
+            ? `${overlay.rewardSession.completedSteps + 1} OF ${overlay.rewardSession.totalSteps}`
+            : undefined
+        }
         onRescue={(keyId, fighterName) => {
           deferredKeyIds.current.delete(keyId);
           setSave(s => claimMapKey(s, keyId, fighterName));
         }}
         onUseFighter={fighterName => setSave(s => ({ ...s, selectedFighter: fighterName }))}
         onClose={deferred => {
+          const session = overlay.kind === 'rescue' ? overlay.rewardSession : undefined;
+          if (session) {
+            advanceRewardSession({
+              ...session,
+              completedSteps: session.completedSteps + 1,
+            });
+            return;
+          }
           if (deferred && activeRescueKeyId) deferredKeyIds.current.add(activeRescueKeyId);
           setOverlay({ kind: 'none' });
         }}
@@ -1608,8 +1749,13 @@ const AdventureMode: React.FC<Props> = ({
             visible={overlay.kind === 'ending'}
             save={save}
             onDone={() => {
+              const returnToMap = overlay.kind === 'ending' && Boolean(overlay.returnToMapOnDone);
               setSave(markEndingSeen);
-              setOverlay({ kind: 'none' });
+              if (returnToMap) {
+                finishRewardsToDestination('5-5');
+              } else {
+                setOverlay({ kind: 'none' });
+              }
             }}
             onOpenSummit={onOpenSummit ? () => {
               commitAdventureFight('ending_summit');
