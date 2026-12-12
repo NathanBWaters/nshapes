@@ -122,9 +122,9 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
     WardrobeStorage.resetAll();
   });
 
-  describe('1. Complete 76/76 Wardrobe Asset Distribution & Storage Persistence', () => {
-    it('accounts for 100% of cosmetics (58), eye styles (10), and emotes (8) with zero duplicates or orphans', () => {
-      expect(ALL_WARDROBE_ASSET_KEYS.length).toBe(76);
+  describe('1. Complete 167/167 Wardrobe Asset Distribution & Storage Persistence', () => {
+    it('accounts for 100% of cosmetics (149), eye styles (10), and emotes (8) with zero duplicates or orphans', () => {
+      expect(ALL_WARDROBE_ASSET_KEYS.length).toBe(167);
       const seen = new Set<string>();
       const levelById = new Map(LEVELS.map(l => [l.id, l]));
 
@@ -150,33 +150,47 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       }
     });
 
-    it('awards 5 enemy-inspired same-slot pairs across Levels 1-1 through 1-5 on ★1 and never duplicates on replay', () => {
+    it('awards 5 early-campaign alien cosmetic sets across Levels 1-1 through 1-5 with zero slot collisions and never duplicates on replay', () => {
       expect(EARLY_CAMPAIGN_COSMETIC_PAIRS).toHaveLength(5);
-      const seenSlots = new Set<string>();
-      for (const pair of EARLY_CAMPAIGN_COSMETIC_PAIRS) {
-        expect(pair.cosmeticIds).toHaveLength(2);
-        const [a, b] = pair.cosmeticIds.map(id => COSMETICS_BY_ID[id]);
-        expect(a).toBeDefined();
-        expect(b).toBeDefined();
-        expect(a.slot).toBe(pair.slot);
-        expect(b.slot).toBe(pair.slot);
-        seenSlots.add(pair.slot);
-        expect(cosmeticsForAdventureStar(pair.levelId, 1)).toEqual(pair.assetKeys);
+      for (const drop of EARLY_CAMPAIGN_COSMETIC_PAIRS) {
+        expect(drop.cosmeticIds.length).toBeGreaterThanOrEqual(2);
+        const defs = drop.cosmeticIds.map(id => COSMETICS_BY_ID[id]);
+        for (let i = 0; i < defs.length; i++) {
+          expect(defs[i]).toBeDefined();
+          expect(defs[i].slot).toBe(drop.slots[i]);
+        }
+        expect(new Set(drop.slots).size).toBe(drop.slots.length);
+        const allLevelCosmetics = [
+          ...cosmeticsForAdventureStar(drop.levelId, 1),
+          ...cosmeticsForAdventureStar(drop.levelId, 2),
+          ...cosmeticsForAdventureStar(drop.levelId, 3),
+        ].filter(k => k.startsWith('cosmetic:'));
+        expect(allLevelCosmetics).toEqual(drop.assetKeys);
       }
-      // 5 distinct wearable slots covered across 1-1..1-5
-      expect(seenSlots.size).toBe(5);
 
       const fresh = createNewSave();
       const res11 = applyLevelResult(fresh, getLevel('1-1'), 3, 20);
       const cos11 = res11.unlocks.filter(u => u.kind === 'cosmetic').map(u => u.id);
-      expect(cos11).toEqual(['cosmetic:bunny_ears_headband', 'cosmetic:sleepy_nightcap']);
+      expect(cos11).toEqual([
+        'cosmetic:antennae_bobble_band',
+        'cosmetic:wooden_spoon_scepter',
+        'cosmetic:pajama_cape_blanket',
+      ]);
       expect(res11.unlocks.some(u => u.kind === 'weapon' && u.id === 'blast-powder')).toBe(true);
 
       const res12 = applyLevelResult(res11.save, getLevel('1-2'), 3, 20);
       const cos12 = res12.unlocks.filter(u => u.kind === 'cosmetic').map(u => u.id);
-      expect(cos12).toEqual(['cosmetic:clover_leaf_collar', 'cosmetic:prickle_quill_scarf', 'eye:cozy_dots']);
+      expect(cos12).toEqual([
+        'cosmetic:blast_powder_belt',
+        'cosmetic:pinata_confetti_pack',
+        'eye:cozy_dots',
+      ]);
       expect(res12.save.unlockedCosmetics).toEqual(
-        expect.arrayContaining(['cosmetic:clover_leaf_collar', 'cosmetic:prickle_quill_scarf', 'eye:cozy_dots'])
+        expect.arrayContaining([
+          'cosmetic:blast_powder_belt',
+          'cosmetic:pinata_confetti_pack',
+          'eye:cozy_dots',
+        ])
       );
 
       // Replaying 1-2 does not re-unlock already earned cosmetics
@@ -214,15 +228,15 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
     it('gates locked cosmetics in StyleStoreModal with clear unlock hints and restricts Surprise Me! to unlocked items', () => {
       const view = render(wrap(<StyleStoreModal visible onClose={() => {}} initialCharacter="orange_tabby" />));
 
-      // Header shows unlock progress (10/76 starter items)
+      // Header shows unlock progress (10/167 starter items)
       expect(view.getByTestId('style-store-unlock-count')).toBeTruthy();
-      expect(view.getByText('10/76')).toBeTruthy();
+      expect(view.getByText('10/167')).toBeTruthy();
 
       // Locked Royal Crown displays lock badge and cannot be equipped
       expect(view.getByTestId('style-store-locked-royal_crown')).toBeTruthy();
       fireEvent.press(view.getByTestId('style-store-item-royal_crown'));
       expect(WardrobeStorage.get('orange_tabby').hat).toBeNull();
-      expect(view.getByText(/Locked · Defeat Boss 5-5 Starfall/)).toBeTruthy();
+      expect(view.getByText(/Locked · Win a Starfall Summit climb/)).toBeTruthy();
 
       // Surprise Me! only picks from unlocked starter cosmetics
       fireEvent.press(view.getByTestId('style-store-surprise'));

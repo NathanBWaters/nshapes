@@ -1,3 +1,4 @@
+import { ALIEN_EYEWEAR } from './alienEyewear';
 import { computeEyewearFit, EyewearFitMetrics, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import { CosmeticItemDef, RigShapeSpec } from '../types';
 
@@ -1048,6 +1049,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
       return buildLensGlintLayer(fit, MOCHI_HIGHLIGHT);
     },
   },
+  ...ALIEN_EYEWEAR,
 ];
 
 export const EYEWEAR_BY_ID: Readonly<Record<string, CosmeticItemDef>> = Object.fromEntries(

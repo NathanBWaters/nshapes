@@ -1,3 +1,4 @@
+import { ALIEN_CAPES } from './alienCapes';
 import { computeCapeFit, computeNeckFit, MOCHI_HIGHLIGHT, MOCHI_INK, MOCHI_STROKE } from '../mannequin';
 import {
   CharacterSockets,
@@ -808,6 +809,7 @@ export const CAPES: readonly CosmeticItemDef[] = [
       ]);
     },
   },
+  ...ALIEN_CAPES,
 ];
 
 export const CAPES_BY_ID: Readonly<Record<string, CosmeticItemDef>> = Object.fromEntries(
