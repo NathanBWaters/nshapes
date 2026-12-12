@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FighterAvatarReactionEvent } from '@/components/fighters/FighterAvatar';
 import { COOP_REVIVE_HEARTS } from '@/coop/protocol';
+import { useAppActive } from '@/hooks/useAppActive';
 import { triggerHealHaptic } from '@/utils/haptics';
 import type { HitKind } from '@/utils/motion';
+import { registerInterval } from '@/utils/perfWatchdog';
 import { sfx } from '@/audio';
 import {
   ALLY_VOLLEY_LEAD_FLIGHT_MS,
@@ -139,7 +141,10 @@ export const useCoopFightSync = ({
   const lastReportedHeartRef = useRef<{ hearts: number; maxHearts: number; caged: boolean } | null>(null);
   const lastReportedCounterRef = useRef<boolean | null>(null);
   const movesExhaustedReportedRef = useRef(false);
+  const timeoutReportedRef = useRef(false);
+  const prevConnectedRef = useRef<boolean | undefined>(coopSession?.state.connected);
   const coopOutcomeReportedRef = useRef(false);
+  const appActive = useAppActive();
 
   const coopSessionRef = useRef(coopSession);
   coopSessionRef.current = coopSession;
@@ -270,7 +275,7 @@ export const useCoopFightSync = ({
     }
   }, [coopSession, coopOutboundTick]);
 
-  // Outbound: local hearts & Golden Cage state transitions
+  // Outbound: local hearts & Golden Cage state transitions (including initial mismatch sync with server)
   useEffect(() => {
     if (!coopSession || run.hearts === null || run.maxHearts === null) return;
     const cur = {
@@ -283,7 +288,15 @@ export const useCoopFightSync = ({
       return;
     }
     lastReportedHeartRef.current = cur;
-    if (prev !== null) {
+    const cs = coopSession.state;
+    const initialMismatch =
+      prev === null &&
+      (cur.caged ||
+        cur.hearts <= 0 ||
+        (cs.serverLocalHearts !== undefined &&
+          (cs.serverLocalHearts !== cur.hearts ||
+            (cs.serverLocalMaxHearts !== undefined && cs.serverLocalMaxHearts !== cur.maxHearts))));
+    if (prev !== null || initialMismatch) {
       coopSession.callbacks.onHeartStateChange(cur);
     }
   }, [coopSession, run.hearts, run.maxHearts, run.caged]);
@@ -321,6 +334,132 @@ export const useCoopFightSync = ({
     coopSession.callbacks.onMovesExhausted?.(run.manualMatches);
     showCoopCallout('Out of moves! Waiting for teammates…');
   }, [coopSession, ended, run.movesLeft, run.manualMatches, showCoopCallout]);
+
+  // Outbound: timed Co-Op clock expiry (ask server to authoritatively settle FIGHT_ENDED or TIME_SYNC)
+  useEffect(() => {
+    if (!coopSession) return;
+    if (run.timeLeft !== null && run.timeLeft > 0) {
+      timeoutReportedRef.current = false;
+      return;
+    }
+    if (
+      ended ||
+      coopSession.state.sharedOutcome !== 'playing' ||
+      run.timeLeft === null ||
+      run.timeLeft > 0 ||
+      timeoutReportedRef.current
+    ) {
+      return;
+    }
+    timeoutReportedRef.current = true;
+    coopSession.callbacks.onReportTimeout?.();
+  }, [coopSession, ended, run.timeLeft]);
+
+  // Reconciliation: retry unacked terminal local states (caged/0♥, 0 moves, 0s clock) on reconnect
+  // and on a guarded 2s watchdog so a brief socket blip or 15s grace expiry can NEVER strand a fight.
+  const reconcileTerminalState = useCallback(() => {
+    const session = coopSessionRef.current;
+    if (!session || endedRef.current || session.state.sharedOutcome !== 'playing') return;
+    if (session.state.connected === false) return;
+    const cs = session.state;
+    const r = runRef.current;
+    let reSentTerminal = false;
+
+    if (r.hearts !== null && r.maxHearts !== null) {
+      const localZeroHearts = Boolean(r.caged || r.hearts <= 0);
+      if (localZeroHearts && !cs.localCaged) {
+        session.callbacks.onHeartStateChange({
+          hearts: Math.max(0, r.hearts),
+          maxHearts: r.maxHearts,
+          caged: true,
+        });
+        reSentTerminal = true;
+      } else if (
+        cs.serverLocalHearts !== undefined &&
+        (cs.serverLocalHearts !== r.hearts ||
+          (cs.serverLocalMaxHearts !== undefined && cs.serverLocalMaxHearts !== r.maxHearts))
+      ) {
+        session.callbacks.onHeartStateChange({
+          hearts: Math.max(0, r.hearts),
+          maxHearts: r.maxHearts,
+          caged: Boolean(r.caged),
+        });
+      }
+    }
+
+    if (r.movesLeft !== null && r.movesLeft <= 0 && cs.serverLocalMovesExhausted === false) {
+      session.callbacks.onMovesExhausted?.(r.manualMatches);
+      reSentTerminal = true;
+    }
+
+    if (r.timeLeft !== null && r.timeLeft <= 0) {
+      session.callbacks.onReportTimeout?.();
+      reSentTerminal = true;
+    }
+
+    const localDone =
+      Boolean(r.caged) ||
+      (r.hearts !== null && r.hearts <= 0) ||
+      (r.movesLeft !== null && r.movesLeft <= 0);
+    if (localDone && !reSentTerminal) {
+      const alliesDone =
+        cs.allies && cs.allies.length > 0
+          ? cs.allies.filter(a => a.connected).every(a => a.caged || Boolean(a.movesExhausted))
+          : !cs.allyConnected || cs.allyCaged || Boolean(cs.allyMovesExhausted);
+      if (alliesDone) {
+        session.callbacks.onRequestSnapshot?.();
+      }
+    }
+  }, [runRef]);
+
+  useEffect(() => {
+    const connected = coopSession?.state.connected;
+    const prev = prevConnectedRef.current;
+    prevConnectedRef.current = connected;
+    if (connected === true && prev === false) {
+      reconcileTerminalState();
+    }
+  }, [coopSession?.state.connected, reconcileTerminalState]);
+
+  const csState = coopSession?.state;
+  const localZeroHearts = Boolean(run.caged || (run.hearts !== null && run.hearts <= 0));
+  const localZeroMoves = Boolean(run.movesLeft !== null && run.movesLeft <= 0);
+  const localZeroTime = Boolean(run.timeLeft !== null && run.timeLeft <= 0);
+  const heartUnacked = Boolean(
+    csState &&
+      ((localZeroHearts && !csState.localCaged) ||
+        (csState.serverLocalHearts !== undefined &&
+          run.hearts !== null &&
+          (csState.serverLocalHearts !== run.hearts ||
+            (csState.serverLocalMaxHearts !== undefined &&
+              run.maxHearts !== null &&
+              csState.serverLocalMaxHearts !== run.maxHearts))))
+  );
+  const movesUnacked = Boolean(csState && localZeroMoves && csState.serverLocalMovesExhausted === false);
+  const allConnectedDoneLocally = Boolean(
+    csState &&
+      (localZeroHearts || localZeroMoves) &&
+      (csState.allies && csState.allies.length > 0
+        ? csState.allies.filter(a => a.connected).every(a => a.caged || Boolean(a.movesExhausted))
+        : !csState.allyConnected || csState.allyCaged || Boolean(csState.allyMovesExhausted))
+  );
+  const needsTerminalReconcile = Boolean(
+    coopSession &&
+      !ended &&
+      csState?.sharedOutcome === 'playing' &&
+      csState.connected !== false &&
+      (heartUnacked || movesUnacked || localZeroTime || allConnectedDoneLocally)
+  );
+
+  useEffect(() => {
+    if (!needsTerminalReconcile || !appActive) return;
+    const unregister = registerInterval('useCoopFightSync.reconcile');
+    const id = setInterval(reconcileTerminalState, 2000);
+    return () => {
+      clearInterval(id);
+      unregister();
+    };
+  }, [needsTerminalReconcile, appActive, reconcileTerminalState]);
 
   // Outbound: notify co-op session once when fight settles (flush any trailing lethal damage first!)
   useEffect(() => {
@@ -599,15 +738,21 @@ export const useCoopFightSync = ({
             lastSyncedTimeSeqRef.current = cs.sharedTimeSyncSeq;
           }
           lastDispatchedTimeSyncRef.current = { targetSec: roundedTarget, atMs: nowMs };
-          const timeCap =
-            targetTimeLeft > (runRef.current.timeCap ?? 0)
-              ? Math.ceil(targetTimeLeft)
-              : undefined;
-          dispatchRef.current({
-            type: 'COOP_SYNC_TIME',
-            timeLeft: targetTimeLeft,
-            ...(timeCap !== undefined ? { timeCap } : {}),
-          });
+          // While the server still considers the Co-Op fight 'playing', never locally force timeLeft=0
+          // via client wall-clock extrapolation; report timeout to the server and wait for FIGHT_ENDED.
+          if (targetTimeLeft <= 0 && cs.sharedOutcome === 'playing') {
+            coopSession?.callbacks.onReportTimeout?.();
+          } else {
+            const timeCap =
+              targetTimeLeft > (runRef.current.timeCap ?? 0)
+                ? Math.ceil(targetTimeLeft)
+                : undefined;
+            dispatchRef.current({
+              type: 'COOP_SYNC_TIME',
+              timeLeft: targetTimeLeft,
+              ...(timeCap !== undefined ? { timeCap } : {}),
+            });
+          }
         }
       }
     }

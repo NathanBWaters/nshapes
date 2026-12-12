@@ -411,6 +411,8 @@ export interface Draft extends RunState {
   _ascendedThisAction: Set<string>;
   /** Currently ascending evolution ID (skips self-charging while executing `onAscend`) */
   _ascendingEvoId: string | null;
+  /** Face-down card IDs flipped back up during this action; emitted post-drain as `card_revealed` */
+  _revealedCardIds: Set<string>;
 }
 
 export const recordRuleFiring = (d: Draft, key: string) => {
@@ -553,9 +555,41 @@ export const begin = (s: RunState, hooks: FightHooks): Draft => ({
   _deferredEvoEvents: null,
   _ascendedThisAction: new Set(),
   _ascendingEvoId: null,
+  _revealedCardIds: new Set(),
 });
 
+/**
+ * Emit a single post-cascade `card_revealed` event for any face-down board cards
+ * that flipped back up during this action and survived all explosions/refills.
+ * Runs after `drain(d)` & `resolve(d)` so the FX stage always sequences the flip
+ * reveal strictly AFTER Blast Powder / Laser / Ricochet / Fire effects.
+ */
+export const flushRevealedCards = (d: Draft) => {
+  if (d._revealedCardIds.size === 0) return;
+  if (d.status !== 'playing') {
+    d._revealedCardIds.clear();
+    return;
+  }
+  const revealedSlots: number[] = [];
+  const revealedCards: Card[] = [];
+  for (let i = 0; i < d.board.length; i++) {
+    const c = d.board[i];
+    if (d._revealedCardIds.has(c.id) && !c.isFaceDown && !d.replacing.includes(c.id)) {
+      revealedSlots.push(i);
+      revealedCards.push({ ...c, isFaceDown: true });
+    }
+  }
+  d._revealedCardIds.clear();
+  if (revealedSlots.length > 0) {
+    emit(d, 'card_revealed', revealedSlots.length, undefined, {
+      slots: revealedSlots,
+      cards: revealedCards,
+    });
+  }
+};
+
 export const finish = (d: Draft, prev?: RunState): RunState => {
+  flushRevealedCards(d);
   const {
     _rng, _foeRng, _weaponRng, _queue, _chain, _firings, _overheals, _mods, _rules,
     _setCtx, _setMultiplier, _setFold, _turnCardsDestroyed, _turnCardsBurned, _burnsThisAction,
@@ -565,7 +599,7 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
     _pendingStrikeSpec, _noRiftRetrigger,
     _turnTricksPaid, _hooks, _clock,
     _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, _lastEndedStormTier, _growthProcDepth,
-    _drainBudget, _deferredEvoEvents, _ascendedThisAction, _ascendingEvoId, ...rest
+    _drainBudget, _deferredEvoEvents, _ascendedThisAction, _ascendingEvoId, _revealedCardIds, ...rest
   } = d;
   const connections =
     prev &&

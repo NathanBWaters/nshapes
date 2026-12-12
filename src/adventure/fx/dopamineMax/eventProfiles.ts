@@ -1017,6 +1017,33 @@ export const EVENT_DOPAMINE_PROFILES: Record<RunEventType, WeaponVfxProfile> = {
     },
   }),
 
+  card_revealed: {
+    primaryColor: '#F5B800',
+    secondaryColor: '#FFE46B',
+    coreColor: '#FFFDF5',
+    inkColor: '#4A2C08',
+    destruction: 'coin-mint',
+    signature: 'sacred-halo',
+    tether: 'ribbon',
+    particles: {
+      primary: 'star4',
+      secondary: 'spark',
+      count: 20,
+      pattern: 'ring',
+      speedMin: 120,
+      speedMax: 270,
+      gravity: -40,
+      drag: 0.93,
+      sizeMin: 5,
+      sizeMax: 12,
+      ttlMs: 460,
+      spinSpeed: 5.5,
+      palette: ['#F5B800', '#FFE46B', '#F97316', '#FFFDF5'],
+    },
+    icon: 'lorc/sun',
+    intensity: 0.95,
+  },
+
   countdown: makeFoeProfile({
     primaryColor: '#B91C1C',
     secondaryColor: '#291215',

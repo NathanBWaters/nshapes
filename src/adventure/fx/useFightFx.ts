@@ -89,9 +89,9 @@ export interface FightFx {
   banner: { recipes: string[]; key: number } | null;
 }
 
-/** How the cards a beat removes leave: the Set's own are thrown at the foe, a beam vaporises, the rest shatter. */
+/** How a beat's covering card transitions: Set cards fly, beams vaporise, face-down reveals flip up, the rest shatter. */
 export const ghostBreakOf = (beat: Pick<Beat, 'lead' | 'row'>): GhostBreak =>
-  beat.lead ? 'throw' : beat.row.board === 'beam' ? 'vaporise' : 'shatter';
+  beat.lead ? 'throw' : beat.row.board === 'flip' ? 'flip' : beat.row.board === 'beam' ? 'vaporise' : 'shatter';
 
 export const useFightFx = (options: FightFxOptions): FightFx => {
   const opts = useRef(options);
@@ -203,11 +203,13 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
         const how = ghostBreakOf(b);
         const slot = b.slots[i];
         if (card) {
-          // Whichever interacting effect deals the MOST damage on this slot takes visual charge of the card!
-          const dominant = dominantBeatForSlot(all, slot) ?? b;
+          // Whichever interacting effect deals the MOST damage on this slot takes visual charge of the card,
+          // except in-place face-down flip reveals which always play cleanly on their surviving slot.
+          const dominant = how === 'flip' ? b : (dominantBeatForSlot(all, slot) ?? b);
           const dominantProfile = dominant.key === b.key ? dopamineProfile : profileForBeat(dominant);
-          const dominantArtwork = resolveBeatWeaponArtwork(dominant);
+          const dominantArtwork = how === 'flip' ? null : resolveBeatWeaponArtwork(dominant);
           const dominantOverride =
+            how !== 'flip' &&
             b.lead &&
             dominant.key !== b.key &&
             !dominant.lead &&

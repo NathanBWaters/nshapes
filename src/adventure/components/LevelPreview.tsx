@@ -399,7 +399,6 @@ const LoadoutPassivesCard: React.FC<{
   }, [levelId]);
 
   const fighter = getFighter(fighterName);
-  const passiveSummary = fighter.passives.map(id => getPassive(id).name).join(' · ');
 
   return (
     <View style={st.abilitiesWrap} testID="preview-passives">
@@ -412,15 +411,15 @@ const LoadoutPassivesCard: React.FC<{
         activeOpacity={0.75}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={`${fighter.name} abilities: ${passiveSummary}`}
+        accessibilityLabel={`${fighter.name}: ${fighter.summary}`}
         style={st.abilitiesSummaryRow}
       >
         <View style={st.abilitiesSummaryLeft}>
           {fighter.passives.map(id => (
             <PassiveCraftIcon key={id} icon={getPassive(id).icon} size={13} color={INK} />
           ))}
-          <Text style={st.abilitiesSummaryText} numberOfLines={1}>
-            {passiveSummary}
+          <Text style={st.abilitiesSummaryText} numberOfLines={2}>
+            {fighter.summary}
           </Text>
         </View>
         <Text style={st.abilitiesSummaryCaret}>
@@ -2824,7 +2823,7 @@ const st = StyleSheet.create({
     minHeight: 36,
   },
   abilitiesSummaryLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  abilitiesSummaryText: { flexShrink: 1, fontSize: 12, fontWeight: '800', color: PAPER.ink },
+  abilitiesSummaryText: { flex: 1, flexShrink: 1, fontSize: 12, fontWeight: '700', lineHeight: 16, color: PAPER.ink },
   abilitiesSummaryCaret: { fontSize: 11.5, fontWeight: '800', color: PAPER.teal, flexShrink: 0 },
   keyStakesContent: { paddingVertical: 2, paddingHorizontal: 10, gap: 9 },
   keyStakesText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.ink, lineHeight: 16 },

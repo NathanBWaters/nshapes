@@ -1708,6 +1708,8 @@ const AdventureRun: React.FC<Props> = ({
     if (
       runRef.current.status !== 'playing' ||
       runRef.current.caged ||
+      (runRef.current.isCoop && runRef.current.movesLeft !== null && runRef.current.movesLeft <= 0) ||
+      Boolean(coopSession?.state.localMovesExhausted) ||
       runRef.current.hintUsedThisSet ||
       runRef.current.manualHintCardIds.length > 0 ||
       runRef.current.stats.hints <= 0 ||
@@ -1718,7 +1720,7 @@ const AdventureRun: React.FC<Props> = ({
     triggerHint();
     dispatch({ type: 'USE_HINT' });
     band.cue('hint');
-  }, [dispatch, triggerHint]);
+  }, [dispatch, triggerHint, coopSession?.state.localMovesExhausted]);
 
   const screenStyle = useAnimatedStyle(() => ({
     transform: [
@@ -1822,6 +1824,8 @@ const AdventureRun: React.FC<Props> = ({
     run.passives.includes('three_shell_finale') &&
     run.status === 'playing' &&
     !run.caged &&
+    !(isCoop && run.movesLeft !== null && run.movesLeft <= 0) &&
+    !coopSession?.state.localMovesExhausted &&
     !halted &&
     !fx.cutIn;
   const hasMonkeyCrown = run.passives.includes('third_card_crown');
@@ -3472,6 +3476,7 @@ const AdventureRun: React.FC<Props> = ({
                   allyHearts={coopSession.state.allyHearts}
                   allyMaxHearts={coopSession.state.allyMaxHearts}
                   allyCaged={coopSession.state.allyCaged}
+                  allyMovesExhausted={coopSession.state.allyMovesExhausted}
                   allyRescueProgress={coopSession.state.allyRescueProgress}
                   allyRescueNeeded={coopSession.state.allyRescueNeeded}
                   allyConnected={coopSession.state.allyConnected}
@@ -4622,13 +4627,31 @@ const AdventureRun: React.FC<Props> = ({
         );
       })()}
 
-      {/* In-place Defeat Overlay for `<250ms` instant retry without ScreenTransition */}
+      {/* In-place Defeat Overlay for `<250ms` instant retry without ScreenTransition (host-coordinated in Co-Op) */}
       {defeatOverlay && (
         <DefeatOverlay
           level={effectiveLevel}
           run={defeatOverlay.run}
           result={defeatOverlay.recorded.result}
-          onRetry={() => handleInstantRetry()}
+          retryLabel={
+            isCoop
+              ? coopSession?.state.isHost === false
+                ? 'WAITING FOR HOST…'
+                : 'RETRY WITH PARTY'
+              : undefined
+          }
+          retryDisabled={Boolean(isCoop && coopSession?.state.isHost === false)}
+          onRetry={() => {
+            if (isCoop) {
+              if (coopSession?.state.isHost !== false) {
+                const cur = defeatOverlay;
+                setDefeatOverlay(null);
+                onRestart(cur.run, recordingOf());
+              }
+              return;
+            }
+            handleInstantRetry();
+          }}
           onFullBreakdown={() => {
             const cur = defeatOverlay;
             setDefeatOverlay(null);

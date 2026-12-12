@@ -28,7 +28,7 @@ export type CueName =
   | 'trapSet' | 'trapDefused' | 'trapSprung' | 'burn' | 'overkill'
   | 'streakLost' | 'sour' | 'reelStop' | 'register' | 'reelSpin' | 'star' | 'starSwoosh' | 'rankSeal' | 'coinRoll' | 'weaponGet' | 'tap' | 'back'
   | 'parryWarn' | 'parry' | 'perfectParry' | 'foeStrike' | 'multStep' | 'multSlam' | 'killCamRiser' | 'killCamShatter' | 'slowMoDefeat' | 'storyClimax'
-  | 'keyFound' | 'friendRescued';
+  | 'keyFound' | 'friendRescued' | 'cardReveal';
 
 export type Duty = 0.125 | 0.25 | 0.5 | 0.75;
 export type Voice = 'pulse1' | 'pulse2' | 'wave' | 'noise';

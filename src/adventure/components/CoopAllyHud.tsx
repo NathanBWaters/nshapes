@@ -41,6 +41,7 @@ export interface CoopAllyHudProps {
   allyHearts: number;
   allyMaxHearts: number;
   allyCaged: boolean;
+  allyMovesExhausted?: boolean;
   allyRescueProgress?: number;
   allyRescueNeeded?: number;
   allyConnected: boolean;
@@ -76,6 +77,7 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   allyHearts,
   allyMaxHearts,
   allyCaged,
+  allyMovesExhausted = false,
   allyConnected,
   allyCombo,
   allyWardrobe = null,
@@ -290,6 +292,15 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
                           {isLargeSquad ? 'KO' : 'KO · 0♥'}
                         </Text>
                       </Animated.View>
+                    ) : a.movesExhausted ? (
+                      <View
+                        testID={idx === 0 ? 'coop-ally-moves-done-badge' : `coop-ally-moves-done-badge-${idx}`}
+                        style={[st.movesDonePill, st.squadRescuePill]}
+                      >
+                        <Text style={[st.movesDoneText, isLargeSquad && st.squadRescueTextTight]} numberOfLines={1}>
+                          {isLargeSquad ? '0M' : '0 moves'}
+                        </Text>
+                      </View>
                     ) : (
                       <View
                         testID={idx === 0 ? 'coop-ally-hearts' : `coop-ally-hearts-${idx}`}
@@ -451,6 +462,13 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
               {compact ? 'KO · 0♥' : 'KO · Win to revive!'}
             </Text>
           </Animated.View>
+        ) : allyMovesExhausted ? (
+          <View testID="coop-ally-moves-done-badge" style={st.movesDonePill}>
+            <Icon name="delapouite/party-popper" size={10} color={PAPER.tealDark} noShadow />
+            <Text style={st.movesDoneText} numberOfLines={1}>
+              {compact ? '0 moves' : '0 moves · Cheering!'}
+            </Text>
+          </View>
         ) : giftReady ? (
           <View style={st.giftRow}>
             <TouchableOpacity
@@ -678,6 +696,23 @@ const st = StyleSheet.create({
     fontWeight: '900',
     color: INK,
     fontVariant: ['tabular-nums'],
+  },
+  movesDonePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#CCFBF1',
+    borderRadius: 999,
+    borderWidth: 1.4,
+    borderColor: PAPER.teal,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+  },
+  movesDoneText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: PAPER.tealDark,
+    flexShrink: 1,
   },
   rescuePill: {
     flexDirection: 'row',

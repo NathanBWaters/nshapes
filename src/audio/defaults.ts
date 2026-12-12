@@ -573,7 +573,7 @@ export const DEFAULT_CUE_TIERS: Record<CueName, SfxTier> = {
   slowMoDefeat: 'S', foeDefeated: 'S', perfectParry: 'S', hurt: 'S', foeStrike: 'S',
   parryWarn: 'S', killCamRiser: 'S', killCamShatter: 'S',
   parry: 'A', evoAlmost: 'A', blast: 'A', mistake: 'A', levelUp: 'A', star: 'A',
-  rankSeal: 'A', friendRescued: 'A', bigHit: 'A', wave: 'A', toll: 'A', trapSprung: 'A', storyClimax: 'A',
+  rankSeal: 'A', friendRescued: 'A', bigHit: 'A', wave: 'A', toll: 'A', trapSprung: 'A', storyClimax: 'A', cardReveal: 'A',
   heal: 'B', graceSave: 'B', coins: 'B', foeRegen: 'B', foeMove: 'B', foeDud: 'B', foeHide: 'B',
   foeFuse: 'B', foeShuffle: 'B', foeSteal: 'B', foeGrowl: 'B', fire: 'B', hint: 'B', timeGain: 'B',
   nineLives: 'B', hotStreak: 'B', grudge: 'B', shield: 'B', patience: 'B', freeze: 'B', redeal: 'B',
@@ -593,7 +593,7 @@ export const DEFAULT_IMMEDIATE_CUE_SET: ReadonlySet<CueName> = new Set<CueName>(
 ]);
 
 /**
- * ITU-R BS.1770-4 stereo K-weighted LUFS calibrated per-cue gains across all 82 combat & UI cues
+ * ITU-R BS.1770-4 stereo K-weighted LUFS calibrated per-cue gains across all 83 combat & UI cues
  * (strict monotonic tier hierarchy: Tier S -13.0 > Tier A -16.5 > Tier B -22.5 > Tier C -29.5 LUFS).
  */
 export const CUE_CALIBRATED_GAINS: Readonly<Record<CueName, number>> = {
@@ -602,7 +602,7 @@ export const CUE_CALIBRATED_GAINS: Readonly<Record<CueName, number>> = {
   parryWarn: 1.95, killCamRiser: 0.35, killCamShatter: 0.52,
   // Tier A (-16.5 LUFS)
   parry: 1.01, evoAlmost: 1.95, blast: 1.02, mistake: 1.63, levelUp: 1.63, star: 0.45,
-  rankSeal: 0.67, friendRescued: 0.83, bigHit: 0.46, wave: 0.42, toll: 1.54, trapSprung: 1.27, storyClimax: 0.9,
+  rankSeal: 0.67, friendRescued: 0.83, bigHit: 0.46, wave: 0.42, toll: 1.54, trapSprung: 1.27, storyClimax: 0.9, cardReveal: 0.92,
   // Tier B (-22.5 LUFS)
   heal: 1.37, graceSave: 1.41, coins: 1.95, foeRegen: 1.21, foeMove: 1.59, foeDud: 0.53, foeHide: 1.56,
   foeFuse: 1.38, foeShuffle: 1.51, foeSteal: 1.22, foeGrowl: 1.77, fire: 1.95, hint: 1.68, timeGain: 1.18,

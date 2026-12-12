@@ -275,6 +275,7 @@ const Camp: React.FC<Props> = ({
   const [lockedSlotTip, setLockedSlotTip] = useState<BeltSlotDescriptor | null>(null);
   /** Global SettingsSheet (Music, SFX, Haptics, visuals, Text Size, keys, backup…) */
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [expandedFighterDetails, setExpandedFighterDetails] = useState<Partial<Record<CharacterName, boolean>>>({});
   const [reactions, setReactions] = useState<Partial<Record<CharacterName, FighterReactionEvent>>>({});
   const [slotsFullNote, setSlotsFullNote] = useState<'charms' | null>(null);
   const [slotsFullSeq, setSlotsFullSeq] = useState(0);
@@ -1322,19 +1323,46 @@ const Camp: React.FC<Props> = ({
                       {unlocked && (
                         <>
                           <View style={st.dossierDivider} />
-                          <FighterPassivesList
-                            fighter={f.name}
-                            itemTestIdPrefix="camp-passive"
-                            frameless
-                          />
+                          <Text
+                            testID={`camp-fighter-summary-${f.name}`}
+                            style={st.fighterSummary}
+                          >
+                            {f.summary}
+                          </Text>
+                          {Boolean(expandedFighterDetails[f.name]) && (
+                            <FighterPassivesList
+                              fighter={f.name}
+                              itemTestIdPrefix="camp-passive"
+                              frameless
+                            />
+                          )}
                           <View style={st.fighterActionRow}>
+                            <TouchableOpacity
+                              testID={`camp-fighter-details-${f.name}`}
+                              onPress={() => {
+                                sfx('click');
+                                setExpandedFighterDetails(prev => ({
+                                  ...prev,
+                                  [f.name]: !prev[f.name],
+                                }));
+                              }}
+                              activeOpacity={0.78}
+                              accessibilityRole="button"
+                              accessibilityState={{ expanded: Boolean(expandedFighterDetails[f.name]) }}
+                              accessibilityLabel={`${expandedFighterDetails[f.name] ? 'Hide' : 'Show'} details for ${f.name}`}
+                              style={st.fighterDetailsBtn}
+                            >
+                              <Text style={st.fighterDetailsBtnText}>
+                                {expandedFighterDetails[f.name] ? 'Hide details ▴' : 'Details ▾'}
+                              </Text>
+                            </TouchableOpacity>
                             <StitchedButton
                               testID={`camp-style-${f.name}`}
                               variant="cream"
                               size="md"
-                              fullWidth
                               onPress={() => { sfx('click'); openStyleStore(f.name); }}
                               accessibilityLabel={`Open Style Store for ${f.name}`}
+                              style={{ flex: 1 }}
                             >
                               <CraftIcon name="jester" size={18} />
                               <Text numberOfLines={1} style={st.styleBtnText}>Style</Text>
@@ -2997,6 +3025,23 @@ const st = StyleSheet.create({
   fighterName: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 16, color: INK, fontVariant: ['tabular-nums'], flexShrink: 1 },
   fighterTag: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.teal, flexShrink: 1 },
   fighterBlurb: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16 },
+  fighterSummary: { fontFamily: BODY_FONT, fontSize: 13, fontWeight: '700', color: PAPER.ink, lineHeight: 18 },
+  fighterDetailsBtn: {
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#D6C4A8',
+    paddingHorizontal: 12,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fighterDetailsBtnText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 12,
+    fontWeight: '800',
+    color: PAPER.teal,
+  },
   usingTag: { backgroundColor: PAPER.teal, borderRadius: 7, borderWidth: 1.25, borderColor: PAPER.tealDark, paddingHorizontal: 8, paddingVertical: 3 },
   usingText: { fontFamily: DISPLAY_FONT, color: '#FFFFFF', fontWeight: '900', fontSize: 10.5, letterSpacing: 0.8 },
   fighterActionRow: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },

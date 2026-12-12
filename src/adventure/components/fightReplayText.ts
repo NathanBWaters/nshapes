@@ -92,6 +92,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   overkill: l => `Overkill ${l.amount}`,
   dud: () => 'Foe made a card a dud',
   face_down: () => 'Cards turned face-down',
+  card_revealed: l => `${plural(l.amount ?? 1, 'hidden card')} flipped face-up`,
   countdown: () => 'Countdown card',
   bomb: () => 'Bomb on the board',
   triple: () => 'Armored cards',

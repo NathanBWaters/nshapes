@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { SELF, runInDurableObject } from 'cloudflare:test';
+import { SELF, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import {
   COOP_MAX_PLAYERS,
@@ -821,6 +821,127 @@ describe('Adventure Mode Multi-Wave Bosses, Move-Limited Levels, 4D/5D Hits & Ma
     );
     expect(toMap.type).toBe('PHASE_ADVANCED');
     expect((await getSnap(stub))?.phase).toBe('map');
+
+    p1.close();
+    p2.close();
+  });
+
+  it('ends 2P Adventure Co-Op automatically in BOTH orders (out-of-moves -> out-of-hearts AND out-of-hearts -> out-of-moves) and resolves 15s disconnect grace via DO alarm', async () => {
+    const { code } = await createAdventureRoom();
+    const stub = env.COOP_ROOM.getByName(code);
+
+    const p1 = await connectClient(code, 'p1', 'Nathan', { fighter: 'Sly Fox' });
+    await p1.nextMessage('SNAPSHOT');
+    const p2 = await connectClient(code, 'p2', 'Mom', { fighter: 'Orange Tabby' });
+    await p2.nextMessage('SNAPSHOT');
+
+    p1.send({ type: 'SELECT_ADVENTURE_LEVEL', levelId: '1-4' });
+    await p2.waitFor(m => m.type === 'ADVENTURE_LEVEL_SELECTED' && m.levelId === '1-4');
+
+    // Fight 1: Exact user repro — P1 exhausts moves, then P2 loses final heart -> MUST end automatically!
+    p1.send({
+      type: 'START_FIGHT',
+      fightId: 'repro-moves-then-hearts',
+      nodeId: '1-4',
+      levelId: '1-4',
+      foeName: 'Sunny Gecko',
+      bossMaxHp: 3300,
+      moveLimit: 11,
+    });
+    await p2.waitFor(m => m.type === 'FIGHT_STARTED' && m.fight.fightId === 'repro-moves-then-hearts');
+
+    p1.send({ type: 'PLAYER_MOVES_EXHAUSTED', movesUsed: 11 });
+    await p2.waitFor(
+      m => m.type === 'PLAYER_MOVES_EXHAUSTED_SYNC' && m.movesExhaustedByPlayer.p1 === true,
+    );
+    expect((await getSnap(stub))?.phase).toBe('fight');
+
+    p2.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 3 });
+    const ended1 = await p1.waitFor(
+      m =>
+        m.type === 'FIGHT_ENDED' &&
+        m.outcome === 'defeat' &&
+        m.reason === 'out_of_moves' &&
+        m.fight.fightId === 'repro-moves-then-hearts',
+    );
+    expect(ended1.type).toBe('FIGHT_ENDED');
+    expect((await getSnap(stub))?.phase).toBe('defeat');
+
+    // Fight 2: Reverse order — P2 loses final heart first, then P1 exhausts moves -> MUST end automatically!
+    p1.send({
+      type: 'START_FIGHT',
+      fightId: 'repro-hearts-then-moves',
+      nodeId: '1-4',
+      levelId: '1-4',
+      foeName: 'Sunny Gecko',
+      bossMaxHp: 3300,
+      moveLimit: 11,
+    });
+    await p2.waitFor(m => m.type === 'FIGHT_STARTED' && m.fight.fightId === 'repro-hearts-then-moves');
+
+    p2.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 3 });
+    await p1.waitFor(m => m.type === 'PLAYER_CAGED' && m.playerId === 'p2');
+    expect((await getSnap(stub))?.phase).toBe('fight');
+
+    p1.send({ type: 'PLAYER_MOVES_EXHAUSTED', movesUsed: 11 });
+    const ended2 = await p2.waitFor(
+      m =>
+        m.type === 'FIGHT_ENDED' &&
+        m.outcome === 'defeat' &&
+        m.reason === 'out_of_moves' &&
+        m.fight.fightId === 'repro-hearts-then-moves',
+    );
+    expect(ended2.type).toBe('FIGHT_ENDED');
+    expect((await getSnap(stub))?.phase).toBe('defeat');
+
+    // Fight 3: 15s disconnect grace deadlock fix — P3 disconnects (< 15s grace), P1 exhausts moves,
+    // P2 hits 0 hearts -> deferred during grace, THEN DO alarm ends fight automatically once grace expires!
+    const p3 = await connectClient(code, 'p3', 'Corgi', { fighter: 'Corgi' });
+    await p3.nextMessage('SNAPSHOT');
+    p1.send({
+      type: 'START_FIGHT',
+      fightId: 'repro-grace-alarm',
+      nodeId: '1-4',
+      levelId: '1-4',
+      foeName: 'Sunny Gecko',
+      bossMaxHp: 4950,
+      moveLimit: 11,
+    });
+    await p3.waitFor(m => m.type === 'FIGHT_STARTED' && m.fight.fightId === 'repro-grace-alarm');
+
+    p3.close();
+    await p1.waitFor(
+      m => m.type === 'PLAYER_PRESENCE' && m.player.playerId === 'p3' && m.event === 'disconnected',
+    );
+    p1.send({ type: 'PLAYER_MOVES_EXHAUSTED', movesUsed: 11 });
+    await p2.waitFor(
+      m => m.type === 'PLAYER_MOVES_EXHAUSTED_SYNC' && m.movesExhaustedByPlayer.p1 === true,
+    );
+    p2.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 3 });
+    await p1.waitFor(m => m.type === 'PLAYER_CAGED' && m.playerId === 'p2');
+    // Still inside 15s reconnect grace window
+    expect((await getSnap(stub))?.phase).toBe('fight');
+
+    // Age P3's last_seen_at beyond the 15s active-fight grace window and run the scheduled DO alarm
+    await runInDurableObject(stub, async (_instance, state) => {
+      const alarm = await state.storage.getAlarm();
+      expect(alarm).not.toBeNull();
+      state.storage.sql.exec(
+        `UPDATE players SET last_seen_at = ? WHERE player_id = 'p3'`,
+        Date.now() - 20_000,
+      );
+    });
+    await runDurableObjectAlarm(stub);
+
+    const endedByAlarm = await p1.waitFor(
+      m =>
+        m.type === 'FIGHT_ENDED' &&
+        m.outcome === 'defeat' &&
+        m.reason === 'out_of_moves' &&
+        m.fight.fightId === 'repro-grace-alarm',
+    );
+    expect(endedByAlarm.type).toBe('FIGHT_ENDED');
+    expect((await getSnap(stub))?.phase).toBe('defeat');
 
     p1.close();
     p2.close();

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E56",
-  "currentAppVersion": "0.1.354",
+  "currentEraId": "E57",
+  "currentAppVersion": "0.1.361",
   "eras": [
     {
       "id": "E0",
@@ -1144,13 +1144,34 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E57",
+      "minVersion": "0.1.361",
+      "date": "2026-12-12",
+      "commit": "9af3d187",
+      "summary": "Harden Co-Op end-of-fight rules and emit post-explosion card_revealed event",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "fad334dbb01a66cd",
-      "src/adventure/engine/run.ts": "e752cb194b9a31fb",
-      "src/adventure/engine/fight.ts": "ebae02f077f8d894",
+      "src/adventure/engine/run.ts": "02d24bf3144cf02d",
+      "src/adventure/engine/fight.ts": "3d6b7c1a24f0d6c3",
       "src/adventure/engine/gear.ts": "50c646ebb774a1e3",
       "src/adventure/engine/evolutions.ts": "daed30d6178a886d",
       "src/adventure/engine/growth.ts": "90074cad01b02533",

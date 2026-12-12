@@ -724,6 +724,8 @@ describe('Adventure Mode full-game E2E', () => {
     fireEvent.press(screen.getByLabelText('Back to camp'));
     const tabby = getFighter(save.selectedFighter);
     openCampSection(screen, 'fighters');
+    expect(screen.getByTestId(`camp-fighter-summary-${tabby.name}`)).toBeTruthy();
+    fireEvent.press(screen.getByTestId(`camp-fighter-details-${tabby.name}`));
     for (const pid of tabby.passives) {
       expect(screen.getByTestId(`camp-passive-${pid}`)).toBeTruthy();
     }

@@ -277,10 +277,73 @@ describe('Fighter & Passive Copy Clarity (zero "set"/"sets" + concrete explanati
   it('uses "match"/"matches" everywhere instead of "set"/"sets" across fighters and core passives', () => {
     for (const f of FIGHTERS) {
       expect(f.blurb).not.toMatch(SET_WORD_RE);
+      expect(f.summary).not.toMatch(SET_WORD_RE);
     }
     for (const p of Object.values(PASSIVES)) {
       expect(p.text).not.toMatch(SET_WORD_RE);
     }
+  });
+
+  it('gives every fighter a 1-sentence, zero-number plain-English summary and gates full passive text behind Details toggles', () => {
+    expect(getFighter('Sly Fox').summary).toBe('Speed Demon: powers up when you make matches quickly.');
+    expect(getPassive('combo').text).toMatch(/^Keep matches within 6s to build Combo/i);
+
+    for (const f of FIGHTERS) {
+      // Zero digits, zero math operators, strictly one sentence
+      expect({ fighter: f.name, summary: f.summary, hasDigits: /\d/.test(f.summary) }).toEqual({
+        fighter: f.name,
+        summary: f.summary,
+        hasDigits: false,
+      });
+      expect({ fighter: f.name, hasMath: /[+×%]/.test(f.summary) }).toEqual({
+        fighter: f.name,
+        hasMath: false,
+      });
+      const sentenceEnds = f.summary.trim().match(/[.!?]/g) ?? [];
+      expect({ fighter: f.name, sentenceEnds: sentenceEnds.length }).toEqual({
+        fighter: f.name,
+        sentenceEnds: 1,
+      });
+    }
+
+    // FriendRescueModal shows the simple summary by default and hides passives until Details is tapped
+    const key1 = MAP_KEYS[0];
+    const save1 = createSaveBefore('1-5', { leaveKeysReady: true });
+    const rescue = render(
+      wrap(
+        <FriendRescueModal
+          keyDef={key1}
+          save={save1}
+          onRescue={() => {}}
+          onUseFighter={() => {}}
+          onClose={() => {}}
+        />
+      )
+    );
+    expect(rescue.getByTestId('rescue-summary-Sly Fox')).toHaveTextContent(
+      'Speed Demon: powers up when you make matches quickly.'
+    );
+    expect(rescue.queryByTestId('rescue-passive-combo')).toBeNull();
+    fireEvent.press(rescue.getByTestId('rescue-details-toggle-Sly Fox'));
+    expect(rescue.getByTestId('rescue-passive-combo')).toBeTruthy();
+    expect(rescue.getByText(/Keep matches within 6s to build Combo/i)).toBeTruthy();
+    fireEvent.press(rescue.getByTestId('rescue-details-toggle-Sly Fox'));
+    expect(rescue.queryByTestId('rescue-passive-combo')).toBeNull();
+    rescue.unmount();
+
+    // Camp Fighters tab shows simple summary by default and expands details on tap
+    const campSave: AdventureSave = {
+      ...createNewSave(),
+      unlockedFighters: ['Orange Tabby', 'Sly Fox'],
+    };
+    const camp = render(wrap(<Camp save={campSave} onChange={() => {}} onClose={() => {}} initialTab="fighters" />));
+    expect(camp.getByTestId('camp-fighter-summary-Sly Fox')).toHaveTextContent(
+      'Speed Demon: powers up when you make matches quickly.'
+    );
+    expect(camp.queryByTestId('camp-passive-combo')).toBeNull();
+    fireEvent.press(camp.getByTestId('camp-fighter-details-Sly Fox'));
+    expect(camp.getByTestId('camp-passive-combo')).toBeTruthy();
+    camp.unmount();
   });
 
   it('includes concrete inline explanations for Corgi, Sleepy Sloth, Axolotl, Crafty Platypus, Chill Capybara, and March Hare', () => {

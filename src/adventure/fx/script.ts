@@ -31,10 +31,18 @@ export const hitTier = (amount: number): HitTier =>
  *  - Every non-cutIn match cascade must land and release the clock by `maxCascadeMs` (650 ms),
  *    compressing long multi-weapon chains into a crisp rapid-fire burst without blocking combos.
  */
+/**
+ * Milliseconds from the start of a `card_revealed` beat until the flipping card reaches 90°
+ * edge-on and snaps open face-up (70 ms lift/anticipation + 70 ms spin-to-edge).
+ * Golden rings, sparkles, "FLIPPED!" sticker, and the ascending `cardReveal` "da-da-da!" chime
+ * all fire at this exact midpoint.
+ */
+export const CARD_FLIP_MIDPOINT_MS = 140;
+
 export const FX_BUDGET = {
   maxBoardSettleMs: 450,
   maxCascadeMs: 650,
-  ghostBreakMs: { shatter: 160, vaporise: 160, throw: 240 },
+  ghostBreakMs: { shatter: 160, vaporise: 160, throw: 240, flip: 320 },
   ghostSlackMs: 20,
 } as const;
 
@@ -180,13 +188,13 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
       if (!row || slotIdx <= 0) continue;
       const sour = isSour(e);
       const flies = !!row.orb && !sour && isContribution(e) && !echoesHit(e);
-      const dur = flies ? flight : FX_TIMING.strikeMs;
+      const dur = row.board === 'flip' ? CARD_FLIP_MIDPOINT_MS : flies ? flight : FX_TIMING.strikeMs;
       if (!row.ambient && !e.clock) {
         const capCascade = (FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - dur) / slotIdx;
         if (capCascade < maxStepMs) maxStepMs = Math.max(0, capCascade);
       }
       const quiet = takes && index >= FX_TIMING.maxSteps;
-      if (!quiet && e !== lead && e.cards?.some(Boolean)) {
+      if (!quiet && e !== lead && row.board !== 'flip' && e.cards?.some(Boolean)) {
         const breakClearMs =
           (row.board === 'beam' ? FX_BUDGET.ghostBreakMs.vaporise : FX_BUDGET.ghostBreakMs.shatter) +
           FX_BUDGET.ghostSlackMs;
@@ -203,11 +211,13 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
   const timedEvents: TimedEvent[] = [];
   let slot = setHit ? CHAIN_LEAD : 0;
   let taken = 0;
+  let leadEndMs = 0;
+  let lastDestructEndMs = 0;
 
   for (const e of events) {
     const takes = takesChainSlot(e, held, setHit);
     const index = taken;
-    const at = ctx.reduced || e === lead ? 0 : Math.min(slot, maxSlotCap) * step;
+    const slotAt = ctx.reduced || e === lead ? 0 : Math.min(slot, maxSlotCap) * step;
     if (takes) {
       slot += 1;
       taken += 1;
@@ -216,6 +226,17 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
     if (!row) {
       timedEvents.push(e);
       continue;
+    }
+
+    const isFlipReveal = row.board === 'flip';
+    let at = slotAt;
+    if (isFlipReveal && !ctx.reduced) {
+      // Wait for any weapon explosions/beams/zaps (or Set throw) to finish so the flip-up
+      // reads as its own clear celebratory beat after the smoke clears, while staying <= maxCascadeMs.
+      const afterActionMs =
+        lastDestructEndMs > 0 ? lastDestructEndMs + 20 : leadEndMs > 0 ? leadEndMs + 30 : 0;
+      const maxFlipAt = Math.max(0, FX_BUDGET.maxCascadeMs - FX_TIMING.settleMs - CARD_FLIP_MIDPOINT_MS);
+      at = Math.min(maxFlipAt, Math.max(slotAt, afterActionMs));
     }
 
     const sour = isSour(e);
@@ -241,15 +262,26 @@ const beatsOf = (events: RunEvent[], ctx: ScriptContext, leadTotalDamage?: numbe
     const laneKey = flies && row.to ? row.to : slots.length ? `slot:${slots[0]}` : row.from ?? 'board';
     const lane = lanes.get(laneKey) ?? 0;
     if (label) lanes.set(laneKey, lane + 1);
-    const land = ctx.reduced ? 0 : at + (flies ? flight : FX_TIMING.strikeMs);
+    const land = ctx.reduced
+      ? 0
+      : at + (isFlipReveal ? CARD_FLIP_MIDPOINT_MS : flies ? flight : FX_TIMING.strikeMs);
     // Its sound is heard on its picture: when what it throws arrives (the Set's cards at the foe, a coin at the
-    // counter), unless it happens on the board itself (a blast on a card): then as that starts, on its step.
+    // counter), at the reveal midpoint for a face-down card flip-up, or on its step for an immediate board blast.
     const onBoard = !!row.board && (slots.length > 0 || (!!row.from && row.from !== 'set')) && row.to !== 'board';
-    const cue = ctx.reduced ? 0 : flies && (e === lead || !onBoard) ? land : at;
+    const cue = ctx.reduced ? 0 : isFlipReveal || (flies && (e === lead || !onBoard)) ? land : at;
+    if (!ctx.reduced) {
+      if (isLeadBeat) leadEndMs = Math.max(leadEndMs, land);
+      if (row.board === 'burst' || row.board === 'beam' || row.board === 'zap' || row.board === 'flame') {
+        const destructMs = row.board === 'beam' ? FX_BUDGET.ghostBreakMs.vaporise : FX_BUDGET.ghostBreakMs.shatter;
+        lastDestructEndMs = Math.max(lastDestructEndMs, at + destructMs);
+      }
+    }
     const source = sourceOfEvent(e, ctx);
     const named = !!source && !namedSources.has(source.ref);
-    // The band reads when to sound it from the event itself (src/audio/fightAudio.ts `soundsFor`)
-    const timed: TimedEvent = cue > at ? { ...e, heardAfterMs: cue - at } : e;
+    // The band schedules each slot at `slotAt = slot * step`, then adds `heardAfterMs`:
+    // using `cue - slotAt` keeps audio 100% frame-locked to `beat.cue` even when `at > slotAt`.
+    const heardAfterMs = cue > slotAt ? cue - slotAt : 0;
+    const timed: TimedEvent = heardAfterMs > 0 ? { ...e, heardAfterMs } : e;
     timedEvents.push(timed);
     if (source) namedSources.add(source.ref);
 

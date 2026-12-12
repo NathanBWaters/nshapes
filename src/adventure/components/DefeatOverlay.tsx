@@ -41,6 +41,8 @@ export interface DefeatOverlayProps {
   run: RunState;
   result: ResultApplication;
   onRetry: () => void;
+  retryLabel?: string;
+  retryDisabled?: boolean;
   onFullBreakdown: () => void;
   onCamp: (tab?: 'fighters' | 'workshop' | 'armory' | 'bounties') => void;
   onMap: () => void;
@@ -59,6 +61,8 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
   run,
   result,
   onRetry,
+  retryLabel = 'RETRY',
+  retryDisabled = false,
   onFullBreakdown,
   onCamp,
   onMap,
@@ -96,9 +100,10 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
   }, [reduced, backdropO, op, y, s, barFill]);
 
   const handleKeyboardRetry = useCallback(() => {
+    if (retryDisabled) return;
     sfx('confirm');
     onRetry();
-  }, [onRetry]);
+  }, [onRetry, retryDisabled]);
 
   const mapAndCampOpen = isMapAndCampUnlocked(result.save);
 
@@ -307,13 +312,15 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
               size="lg"
               fullWidth
               staples
+              disabled={retryDisabled}
               icon="lorc/return-arrow"
-              label="RETRY"
+              label={retryLabel}
               onPress={() => {
+                if (retryDisabled) return;
                 sfx('confirm');
                 onRetry();
               }}
-              accessibilityLabel="Retry level immediately"
+              accessibilityLabel={retryDisabled ? retryLabel : 'Retry level immediately'}
             />
 
             <View style={st.secondaryRow}>

@@ -99,11 +99,16 @@ const renderCamp = (initial: AdventureSave, tab: React.ComponentProps<typeof Cam
 };
 
 describe('Camp', () => {
-  it('Fighters tab shows core innate passives and Style button without Skill Trees', () => {
+  it('Fighters tab shows simple 1-sentence summary by default, reveals passives via Details toggle, and keeps Style button without Skill Trees', () => {
     const fighter = 'Orange Tabby';
     const def = getFighter(fighter);
     const camp = renderCamp({ ...createNewSave(), coinsUnlocked: true, stars: starred(4) }, 'fighters');
 
+    expect(camp.getByTestId(`camp-fighter-summary-${fighter}`)).toHaveTextContent(def.summary);
+    for (const id of def.passives) {
+      expect(camp.queryByTestId(`camp-passive-${id}`)).toBeNull();
+    }
+    fireEvent.press(camp.getByTestId(`camp-fighter-details-${fighter}`));
     for (const id of def.passives) {
       expect(camp.getByTestId(`camp-passive-${id}`)).toBeTruthy();
       expect(camp.getByText(getPassive(id).name)).toBeTruthy();

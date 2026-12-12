@@ -77,8 +77,80 @@ const lethalFinisher = () => {
   };
 };
 
+const findFaceUpSet = page =>
+  page.evaluate(() => {
+    const run = window.__nshapesRun;
+    if (!run || !run.board) return null;
+    const { board, attributes } = run;
+    const isSet = (a, b, c) => attributes.every(k => new Set([a[k], b[k], c[k]]).size !== 2);
+    for (let i = 0; i < board.length; i++)
+      for (let j = i + 1; j < board.length; j++)
+        for (let k = j + 1; k < board.length; k++) {
+          const a = board[i], b = board[j], c = board[k];
+          if (!a || !b || !c || a.isFaceDown || b.isFaceDown || c.isFaceDown) continue;
+          if (isSet(a, b, c)) return [i, j, k];
+        }
+    return null;
+  });
+
+const sunnyGeckoFlipReveal = () => {
+  let third = null;
+  return {
+    id: 'fight-flip-reveal',
+    about: 'World 1-4 Sunny Gecko: valid match triggers Blast Powder & flips a face-down card back up with celebratory reveal + da-da-da chime',
+    path: '/dev/adventure?save=before:1-5&level=1-4&weapons=blast-powder&seed=4242&intro=false',
+    ready: (page, h) => h.until('run-foe-hp'),
+    prepare: async (page, h) => {
+      await h.until(async () => !(await h.present('run-opening')));
+      await h.advance(1200);
+      while (await h.present('tip-ok')) {
+        await h.tap('tip-ok');
+        await h.advance(200);
+      }
+      // Play 3 valid matches so Sunny Gecko hops onto a card and flips it face-down
+      for (let round = 0; round < 3; round++) {
+        const cards = await findFaceUpSet(page);
+        if (!cards) throw new Error(`No face-up Set on round ${round + 1} of 1-4`);
+        await h.tap(slotOf(cards[0]));
+        await h.advance(140);
+        await h.tap(slotOf(cards[1]));
+        await h.advance(140);
+        await h.tap(slotOf(cards[2]));
+        await h.advance(1000);
+        while (await h.present('tip-ok')) {
+          await h.tap('tip-ok');
+          await h.advance(200);
+        }
+      }
+      // Wait for Sunny Gecko's tick to flip 1 card face-down
+      for (let step = 0; step < 16; step++) {
+        const hasHidden = await page.evaluate(() => Boolean(window.__nshapesRun?.board?.some(c => c.isFaceDown)));
+        if (hasHidden) break;
+        await h.advance(200);
+      }
+      while (await h.present('tip-ok')) {
+        await h.tap('tip-ok');
+        await h.advance(200);
+      }
+      await h.advance(600);
+      const hiddenCount = await page.evaluate(() => (window.__nshapesRun?.board ?? []).filter(c => c.isFaceDown).length);
+      if (hiddenCount < 1) throw new Error('Expected Sunny Gecko to flip at least 1 card face-down on 1-4');
+      const revealSet = await findFaceUpSet(page);
+      if (!revealSet) throw new Error('No face-up Set to trigger flip-back-up on 1-4');
+      await h.tap(slotOf(revealSet[0]));
+      await h.advance(200);
+      await h.tap(slotOf(revealSet[1]));
+      await h.advance(200);
+      third = slotOf(revealSet[2]);
+    },
+    trigger: (page, h) => h.tap(third),
+    maxFrames: 120,
+  };
+};
+
 export default {
   'fight-set': thirdCard('fight-set', 'A real Set in a real fight (1-5): the third tap, the throw, the hit, the bar, the new cards', true),
+  'fight-flip-reveal': sunnyGeckoFlipReveal(),
   'fight-ignition': gearedSet(),
   'fight-ko': lethalFinisher(),
   'fight-miss': thirdCard('fight-miss', 'A wrong third card in a real fight (1-5): what a mistake looks like', false),

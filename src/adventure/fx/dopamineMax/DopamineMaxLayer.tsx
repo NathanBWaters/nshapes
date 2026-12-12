@@ -164,7 +164,7 @@ export const dominantBeatForSlot = (beats: readonly Beat[], slot: number): Beat 
 
   for (let i = 0; i < beats.length; i++) {
     const beat = beats[i];
-    if (beat.quiet || beat.row.ambient) continue;
+    if (beat.quiet || beat.row.ambient || beat.event.type === 'card_revealed') continue;
 
     const explicitSlots = beat.slots.length > 0 ? beat.slots : beat.launch;
     if (beat.lead && explicitSlots.length > 0) {
@@ -360,7 +360,7 @@ export const resolveSlotDominantBeats = (
 
   for (let i = 0; i < beats.length; i++) {
     const beat = beats[i];
-    if (beat.quiet || beat.row.ambient) continue;
+    if (beat.quiet || beat.row.ambient || beat.event.type === 'card_revealed') continue;
 
     const resolved = resolveBeatSlots(beat, anchors, leadRects, boardRect);
     if (beat.lead && resolved.launchSlots.length > 0) {
@@ -406,7 +406,7 @@ export const weaponStampBeatsOf = (
 
   for (let i = 0; i < beats.length; i++) {
     const beat = beats[i];
-    if (beat.quiet || beat.row.ambient) continue;
+    if (beat.quiet || beat.row.ambient || beat.event.type === 'card_revealed') continue;
 
     const resolved = resolveBeatSlots(beat, anchors, leadRects, boardRect);
     if (beat.lead && resolved.launchSlots.length > 0) {
@@ -512,7 +512,7 @@ export const buildDopamineBursts = (
 
   for (let i = 0; i < beats.length; i++) {
     const beat = beats[i];
-    if (beat.quiet || beat.row.ambient) continue;
+    if (beat.quiet || beat.row.ambient || beat.event.type === 'card_revealed') continue;
 
     const profile = profileForBeat(beat);
     const resolved = resolveBeatSlots(beat, anchors, leadRects, boardRect);

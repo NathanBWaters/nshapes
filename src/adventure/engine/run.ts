@@ -81,7 +81,7 @@ import { applyUnparriedStrike, initParryState, resolveParryOnSet, tickParry } fr
 import {
   addCoins, addConnection, addGraces, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
   chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, dealDamage, destroyCards, drawCard, emit,
-  empowerBoard, enqueue, ensureBoardHasSet, ensureSlotBonus, ensureSlotBonusBySource, finish, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
+  empowerBoard, enqueue, ensureBoardHasSet, ensureSlotBonus, ensureSlotBonusBySource, finish, flushRevealedCards, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
   igniteCardSlots, isCardEmber, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyBridgeTriggered, notifyEvoEvent,
   passiveTuningOf, pruneSimplifiedAttributes, recordDestroyedLink, recycle, refill, reflashVeiledShells, refreshSources, removeBoardSlots, returnToDeck, rollBridges, setSynergy,
   syncEnemyCounters, syncLiveSynergy, syncTraps, toDeckCard, totalShields, touchable, updateCards,
@@ -276,8 +276,11 @@ const syncStats = (d: Draft) => {
   s.currentScore = d.totalDamage;
 };
 
+const isCoopMovesExhausted = (d: Draft): boolean =>
+  Boolean(d.isCoop && d.movesLeft !== null && d.movesLeft <= 0);
+
 /** Decide what happens next after any state change. Order matters. */
-const resolve = (d: Draft) => {
+const resolve = (d: Draft, allowCoopTimeout = false) => {
   if (d.status === 'won' || d.status === 'lost') return;
   syncStats(d);
   if (d.status !== 'playing') return;
@@ -345,6 +348,11 @@ const resolve = (d: Draft) => {
     return;
   }
   if (d.timeLeft !== null && d.timeLeft <= 0) {
+    if (d.isCoop && !allowCoopTimeout) {
+      // Local TICK expiry in timed Co-Op waits for authoritative server FIGHT_ENDED / COOP_SYNC_TIME instead of ending on clock skew
+      d.timeLeft = 0;
+      return;
+    }
     onFoeOrStageEndPassives(d);
     d.status = mustDefeatForGoal ? 'lost' : 'won';
     d.endReason = 'survived';
@@ -1837,7 +1845,13 @@ const applyMatch = (
   // Enemy board effects
   if (enemyResult.cardsToFlip.length) {
     const flip = new Set(enemyResult.cardsToFlip);
-    d.board = d.board.map(c => (flip.has(c.id) ? { ...c, isFaceDown: false, wasOriginallyFaceDown: true } : c));
+    d.board = d.board.map(c => {
+      if (!flip.has(c.id)) return c;
+      if (c.isFaceDown && !d.replacing.includes(c.id)) {
+        d._revealedCardIds.add(c.id);
+      }
+      return { ...c, isFaceDown: false, wasOriginallyFaceDown: true };
+    });
   }
   if (enemyResult.cardsToRemove.length) {
     const rm = new Set(enemyResult.cardsToRemove);
@@ -3491,7 +3505,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     }
 
     case 'INVALID': {
-      if (d.status !== 'playing' || d.caged) return state;
+      if (d.status !== 'playing' || d.caged || isCoopMovesExhausted(d)) return state;
       // Bandit Raccoon: exact 1-trait near-miss with Forgery Stamp or Grace executes as a full Contraband Set!
       if (
         d.passives.includes('counterfeit_stamp') &&
@@ -3710,14 +3724,14 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     }
 
     case 'PEEK_SHELL': {
-      if (d.status !== 'playing' || d.caged) return state;
+      if (d.status !== 'playing' || d.caged || isCoopMovesExhausted(d)) return state;
       if (!peekVeiledShell(d, action.cardId)) return state;
       drain(d);
       break;
     }
 
     case 'USE_HINT': {
-      if (d.status !== 'playing' || d.caged) return state;
+      if (d.status !== 'playing' || d.caged || isCoopMovesExhausted(d)) return state;
       if (d.hintUsedThisSet || (d.hintCooldownMs ?? 0) > 0) return state;
       d.hintUsedThisSet = true;
       d.hintCooldownMs = HINT_COOLDOWN_MS;
@@ -4304,7 +4318,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     }
   }
   syncBiggestHit(d, d.totalDamage - actionStartDamage);
-  resolve(d);
+  resolve(d, action.type === 'COOP_SYNC_TIME');
+  flushRevealedCards(d);
   recordLog(d, state, loggedAction);
   const lastLogDamage = d.log.length > 0 ? d.log[d.log.length - 1].damage : 0;
   const prevBiggest = d.biggestHit;
@@ -4331,7 +4346,7 @@ const tickClock = (d: Draft, ms: number) => {
     d.simplified = remainingMs > 0 ? { ...d.simplified, remainingMs } : null;
     if (!d.simplified) emit(d, 'simplify_end');
   }
-  if (d.caged) return;
+  if (d.caged || isCoopMovesExhausted(d)) return;
   tickTimeBombs(d, ms);
   tickParry(d, ms * speed);
 
@@ -4416,7 +4431,13 @@ const tickClock = (d: Draft, ms: number) => {
   }
   if (tick.cardsToFlip.length) {
     const flip = new Set(tick.cardsToFlip);
-    d.board = d.board.map(c => (flip.has(c.id) ? { ...c, isFaceDown: false } : c));
+    d.board = d.board.map(c => {
+      if (!flip.has(c.id)) return c;
+      if (c.isFaceDown && !d.replacing.includes(c.id)) {
+        d._revealedCardIds.add(c.id);
+      }
+      return { ...c, isFaceDown: false };
+    });
   }
   if (tick.events.some(e => e.type === 'positions_shuffled')) {
     const prevBoard = d.board;

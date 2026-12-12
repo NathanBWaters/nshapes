@@ -450,7 +450,8 @@ describe('fight events → sounds', () => {
 
   it('every event has a row, catalyst_spawn is removed, and every row names a real cue', () => {
     for (const cue of Object.values(EVENT_CUE)) if (cue) expect(CUE_NAMES).toContain(cue);
-    expect(Object.keys(EVENT_CUE).length).toBe(123);
+    expect(Object.keys(EVENT_CUE).length).toBe(124);
+    expect(EVENT_CUE.card_revealed).toBe('cardReveal');
     expect(EVENT_CUE.evo_counter).toBeNull();
     expect('dimension_up' in EVENT_CUE).toBe(true);
     expect(EVENT_CUE.monkey_crown).toBe('ricochet');

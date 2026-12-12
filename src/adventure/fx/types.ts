@@ -38,7 +38,9 @@ export type BoardFx =
   /** A dark puff: the foe did something to the card */
   | 'puff'
   /** A ring that grows out of the card */
-  | 'ring';
+  | 'ring'
+  /** A face-down card flips face-up in place with lift, 3D turn, golden sparkles & chime */
+  | 'flip';
 
 /** What flies from where it happened to the part of the HUD it pays into */
 export type OrbKind = 'damage' | 'rainbow' | 'coin' | 'heart' | 'time' | 'hint' | 'grace' | 'dark' | 'spark';

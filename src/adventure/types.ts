@@ -912,7 +912,9 @@ export interface FighterDef {
   icon: IconName;
   /** Mechanic this fighter introduces when unlocked */
   signature: string; // mechanic id
-  /** One line on the playstyle */
+  /** Simple 1-sentence, zero-number description shown by default in character pickers */
+  summary: string;
+  /** Detailed playstyle summary with concrete numbers */
   blurb: string;
   /** The fighter's passive(s): 2 for original dual-branch fighters, 1 Brotato +/- core passive for newer fighters */
   passives: readonly [PassiveId] | readonly [PassiveId, PassiveId];
@@ -1204,7 +1206,7 @@ export type RunStatus = 'playing' | 'intermission' | 'won' | 'lost';
 export type RunEventType =
   /** Damage to the foe. A Set's own hit has no text; other sources name themselves in `text`. */
   | 'hit' | 'rainbow' | 'heal' | 'hurt' | 'grace' | 'coins'
-  | 'foe_defeated' | 'wave' | 'regen' | 'dud' | 'face_down' | 'countdown'
+  | 'foe_defeated' | 'wave' | 'regen' | 'dud' | 'face_down' | 'card_revealed' | 'countdown'
   | 'bomb' | 'triple' | 'shuffle' | 'attr_shift' | 'card_removed' | 'time_stolen'
   | 'inactivity' | 'fire' | 'hint' | 'mistake' | 'time_up' | 'moves_out'
   /** Seconds added to the clock */
@@ -1979,6 +1981,8 @@ export interface CoopAllyStatus {
   hearts: number;
   maxHearts: number;
   caged: boolean;
+  /** True when this ally ran out of moves in a move-limited Co-Op Adventure fight */
+  movesExhausted?: boolean;
   rescueProgress: number;
   rescueNeeded: number;
   connected: boolean;
@@ -1992,6 +1996,8 @@ export interface CoopCombatState {
   allyHearts: number;
   allyMaxHearts: number;
   allyCaged: boolean;
+  /** True when the featured ally ran out of moves in a move-limited Co-Op Adventure fight */
+  allyMovesExhausted?: boolean;
   allyRescueProgress?: number;
   allyRescueNeeded?: number;
   allyConnected: boolean;
@@ -2007,6 +2013,15 @@ export interface CoopCombatState {
   localCaged: boolean;
   /** True when local player ran out of moves in a move-limited Co-Op Adventure fight (spectating allies) */
   localMovesExhausted?: boolean;
+  /** Authoritative server confirmation of local moves-exhausted state (distinct from optimistic UI latch) */
+  serverLocalMovesExhausted?: boolean;
+  /** Authoritative server heart counts for local player (for lost-packet reconciliation) */
+  serverLocalHearts?: number;
+  serverLocalMaxHearts?: number;
+  /** True while the Co-Op WebSocket is actively connected */
+  connected?: boolean;
+  /** True when the local player is the Co-Op party host */
+  isHost?: boolean;
   rescueProgress: number;
   rescueNeeded: number;
 
@@ -2054,6 +2069,8 @@ export interface CoopCombatCallbacks {
   onSendEmote?: (emote: string) => void;
   onTimeDelta?: (deltaSec: number) => void;
   onMovesExhausted?: (movesUsed: number) => void;
+  onReportTimeout?: () => void;
+  onRequestSnapshot?: () => void;
   onCoopFightOutcome?: (outcome: 'won' | 'lost', run: RunState) => void;
 }
 

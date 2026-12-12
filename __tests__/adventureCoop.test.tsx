@@ -1236,4 +1236,163 @@ describe('Adventure Co-Op UI Components & URL Routing', () => {
     expect(view.getByTestId('adv-coop-results-damage-card')).toBeTruthy();
     expect(view.getByTestId('coop-damage-player-local')).toBeTruthy();
   });
+
+  it('reconciles dropped PLAYER_MOVES_EXHAUSTED & PLAYER_HEART_UPDATE(0) on reconnect and 2s watchdog, and requests snapshot when all fighters appear done', () => {
+    jest.useFakeTimers();
+    try {
+      const level = getLevel('1-4');
+      const save = createNewSave();
+      const baseRun = createRun(level, save, { seed: 91, overrides: { isCoop: true } });
+      const onMovesExhausted = jest.fn();
+      const onHeartStateChange = jest.fn();
+      const onRequestSnapshot = jest.fn();
+      const onReportTimeout = jest.fn();
+
+      const makeSession = (overrides: Partial<CoopCombatSession['state']> = {}): CoopCombatSession => ({
+        state: {
+          allyFighter: 'Orange Tabby',
+          allyName: 'Mom',
+          allyHearts: 0,
+          allyMaxHearts: 3,
+          allyCaged: true,
+          allyConnected: true,
+          allyCombo: 0,
+          allies: [
+            {
+              playerId: 'p_mom',
+              fighter: 'Orange Tabby',
+              name: 'Mom',
+              hearts: 0,
+              maxHearts: 3,
+              caged: true,
+              rescueProgress: 0,
+              rescueNeeded: 3,
+              connected: true,
+              combo: 0,
+            },
+          ],
+          localCaged: false,
+          localMovesExhausted: true,
+          serverLocalMovesExhausted: false,
+          serverLocalHearts: 3,
+          serverLocalMaxHearts: 3,
+          connected: false,
+          rescueProgress: 0,
+          rescueNeeded: 3,
+          sharedBossHp: 1200,
+          sharedBossMaxHp: 3300,
+          sharedOutcome: 'playing',
+          inboundEvents: [],
+          ...overrides,
+        },
+        callbacks: {
+          onDealDamage: jest.fn(),
+          onParryLanded: jest.fn(),
+          onSynergyDelta: jest.fn(),
+          onHeartStateChange,
+          onBoardCounterStatus: jest.fn(),
+          onSendGift: jest.fn(),
+          onMovesExhausted,
+          onReportTimeout,
+          onRequestSnapshot,
+        },
+      });
+
+      const Harness: React.FC<{ run: RunState; session: CoopCombatSession }> = ({ run, session }) => {
+        const runRef = useRef(run);
+        runRef.current = run;
+        useCoopFightSync({
+          coopSession: session,
+          run,
+          runRef,
+          ended: false,
+          isVictory: false,
+          inParryWindup: false,
+          parryCounterAvailable: false,
+          dispatch: jest.fn(),
+          later: jest.fn(),
+          onClearTaunting: jest.fn(),
+          conductor: { triggerHeal: jest.fn(), triggerPowerup: jest.fn() },
+        });
+        return null;
+      };
+
+      // Player 1 runs out of moves while disconnected (dropped packet): serverLocalMovesExhausted stays false
+      const exhaustedRun: RunState = { ...baseRun, movesLeft: 0, manualMatches: 11 };
+      const view = render(<Harness run={exhaustedRun} session={makeSession({ connected: false })} />);
+      expect(onMovesExhausted).toHaveBeenCalledTimes(1);
+
+      // Reconnecting automatically retries PLAYER_MOVES_EXHAUSTED because server has not ACKed!
+      onMovesExhausted.mockClear();
+      view.rerender(<Harness run={exhaustedRun} session={makeSession({ connected: true })} />);
+      expect(onMovesExhausted).toHaveBeenCalledTimes(1);
+
+      // Watchdog retries every 2s while still unacked
+      act(() => {
+        jest.advanceTimersByTime(2100);
+      });
+      expect(onMovesExhausted).toHaveBeenCalledTimes(2);
+
+      // Once server ACKs movesExhausted, watchdog sees local done + ally caged while still playing -> calls onRequestSnapshot!
+      view.rerender(
+        <Harness
+          run={exhaustedRun}
+          session={makeSession({ connected: true, serverLocalMovesExhausted: true })}
+        />,
+      );
+      act(() => {
+        jest.advanceTimersByTime(2100);
+      });
+      expect(onRequestSnapshot).toHaveBeenCalledTimes(1);
+
+      // Same resilience for dropped PLAYER_HEART_UPDATE(0) on a caged player!
+      onHeartStateChange.mockClear();
+      const cagedRun: RunState = { ...baseRun, hearts: 0, caged: true };
+      view.rerender(
+        <Harness
+          run={cagedRun}
+          session={makeSession({ connected: true, localCaged: false, serverLocalHearts: 1, serverLocalMovesExhausted: true })}
+        />,
+      );
+      expect(onHeartStateChange).toHaveBeenCalledWith({ hearts: 0, maxHearts: cagedRun.maxHearts, caged: true });
+      act(() => {
+        jest.advanceTimersByTime(2100);
+      });
+      expect(onHeartStateChange.mock.calls.length).toBeGreaterThanOrEqual(2);
+
+      view.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('shields out-of-moves Co-Op players from tickClock/INVALID/USE_HINT and prevents timed Adventure Co-Op timeout from killing the boss', () => {
+    // 1. Out-of-moves Co-Op player is shielded from tickClock bombs/enemy attacks and INVALID/USE_HINT
+    const w1Level = getLevel('1-9'); // has timeBombs hazard + moves limit
+    const save = createNewSave();
+    const baseW1 = createRun(w1Level, save, { seed: 404, overrides: { isCoop: true } });
+    const exhaustedW1: RunState = {
+      ...baseW1,
+      movesLeft: 0,
+      hearts: 2,
+      board: baseW1.board.map((c, idx) =>
+        idx === 0 ? { ...c, hasCountdown: true, countdownTimer: 0.2 } : c,
+      ),
+      timeBombIds: [baseW1.board[0].id],
+    };
+    const afterTick = runReducer(exhaustedW1, { type: 'TICK', ms: 1000 });
+    expect(afterTick.hearts).toBe(2);
+    expect(afterTick.caged).toBeFalsy();
+    expect(runReducer(exhaustedW1, { type: 'INVALID', cards: exhaustedW1.board.slice(0, 3) })).toBe(exhaustedW1);
+    expect(runReducer(exhaustedW1, { type: 'USE_HINT' })).toBe(exhaustedW1);
+
+    // 2. Timed Adventure Co-Op fight hitting timeLeft <= 0 waits for server instead of ending locally as 'won'/'survived'
+    const timedLevel = getLevel('2-1');
+    const baseW2 = createRun(timedLevel, save, { seed: 505, overrides: { isCoop: true } });
+    const nearTimeout: RunState = { ...baseW2, timeLeft: 0.2 };
+    const atTimeout = runReducer(nearTimeout, { type: 'TICK', ms: 500 });
+    expect(atTimeout.timeLeft).toBe(0);
+    expect(atTimeout.status).toBe('playing');
+    expect(atTimeout.endReason).toBeNull();
+  });
 });

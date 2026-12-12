@@ -15,7 +15,7 @@ import { act, fireEvent, render, renderHook } from '@testing-library/react-nativ
 import { EVENT_CUE, soundsFor, takesChainSlot } from '@/audio/fightAudio';
 import { PASSIVES } from '@/adventure/data/passives';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
-import { runReducer } from '@/adventure/engine/run';
+import { createRun, runReducer } from '@/adventure/engine/run';
 import {
   Anchor,
   AnchorsProvider,
@@ -33,7 +33,10 @@ import {
 import { shouldSkipAnchorJump } from '@/adventure/fx/anchors';
 import { combatShakeKindOf, FX_COLOR, hitKindOf } from '@/adventure/fx/catalog';
 import { impactEdgeOf, leadParts, leadStarburstSize } from '@/adventure/fx/FxStage';
-import { catalogAnchors, flightFor, scriptDamage, sourceOfEvent } from '@/adventure/fx/script';
+import { CARD_FLIP_MIDPOINT_MS, catalogAnchors, flightFor, scriptDamage, sourceOfEvent } from '@/adventure/fx/script';
+import { getLevel } from '@/adventure/data/levels';
+import { findSet as findBoardSet } from '@/utils/matchResolution';
+import { createSaveBefore } from '@/adventure/progress';
 import {
   BEAM_TIMING,
   Explosion,
@@ -1111,6 +1114,73 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
       // Standalone blast without a lead Set hit keeps full `DMG` suffix
       const standalone = beatsOf([ev('blast', { amount: 12, text: '2', slots: [3, 4] })]);
       expect(standalone[0].label).toBe('BLAST 12 DMG');
+    });
+
+    it('sequences card_revealed strictly after Blast Powder explosions, locks cardReveal audio to reveal midpoint, and obeys FX_BUDGET', () => {
+      const sampleCard = { id: 'fd-1', shape: 'oval', color: 'red', number: 2, shading: 'solid', selected: false, isFaceDown: true } as Card;
+      const tempos = [40, 53.6, 62.5, 75, 100, 120];
+      for (const gridMs of tempos) {
+        const events: RunEvent[] = [
+          ev('hit', { amount: 10, slots: [0, 1, 2], cards: [sampleCard, sampleCard, sampleCard] }),
+          ev('blast', { amount: 8, text: '2', slots: [3, 4], cards: [sampleCard, sampleCard] }),
+          ev('card_revealed', { amount: 1, slots: [2], cards: [sampleCard] }),
+        ];
+        const script = scriptFor(events, { weapons: WEAPONS, gridMs });
+        expect(scriptHoldMs(script)).toBeLessThanOrEqual(FX_BUDGET.maxCascadeMs);
+        const seg = script.segments[0] as Extract<Segment, { kind: 'beats' }>;
+        const blast = seg.beats.find(b => b.event.type === 'blast')!;
+        const reveal = seg.beats.find(b => b.event.type === 'card_revealed')!;
+        expect(reveal).toBeDefined();
+        expect(reveal.label).toBe('FLIPPED!');
+        // Flip starts strictly after Blast Powder finishes shattering
+        expect(reveal.at).toBeGreaterThanOrEqual(blast.at + FX_BUDGET.ghostBreakMs.shatter);
+        // Reveal sound lands on the exact 90-degree flip midpoint
+        expect(reveal.land).toBe(reveal.at + CARD_FLIP_MIDPOINT_MS);
+        expect(reveal.cue).toBe(reveal.land);
+        // Audio scheduler (`slot * step + after`) resolves to the exact `reveal.cue` ms!
+        const sounds = soundsFor(seg.events, { weapons: WEAPONS.map(w => w.id), combo: 1 });
+        const revealSound = sounds.find(s => s.kind === 'cue' && s.name === 'cardReveal');
+        expect(revealSound).toBeDefined();
+        const step = seg.stride * gridMs;
+        if (revealSound && revealSound.kind === 'cue') {
+          expect(revealSound.slot * step + (revealSound.after ?? 0)).toBeCloseTo(reveal.cue, 5);
+        }
+      }
+    });
+
+    it('emits card_revealed after explosions on Sunny Gecko 1-4 when a valid match flips a surviving face-down card', () => {
+      const baseSave = createSaveBefore('1-5');
+      const save = { ...baseSave, armory: [...new Set([...baseSave.armory, 'blast-powder'])], equipped: ['blast-powder'] };
+      const level = getLevel('1-4')!;
+      let run = createRun(level, save, { seed: 4242 });
+      // Advance matches until Sunny Gecko flips a card face-down, then make one more match
+      let revealedEvent: RunEvent | undefined;
+      let hitIndex = -1;
+      let blastIndex = -1;
+      let revealIndex = -1;
+      for (let step = 0; step < 8 && run.status === 'playing'; step++) {
+        run = runReducer(run, { type: 'TICK', ms: 100 });
+        const hadFaceDown = run.board.some(c => c.isFaceDown);
+        const set = findBoardSet(run.board.filter(c => !c.isFaceDown && !c.isDud), run.attributes);
+        if (!set) break;
+        const prevEventCount = run.events.length;
+        run = runReducer(run, { type: 'MATCH', cards: set });
+        if (hadFaceDown) {
+          const fresh = run.events.slice(prevEventCount);
+          revealedEvent = fresh.find(e => e.type === 'card_revealed');
+          hitIndex = fresh.findIndex(e => e.type === 'hit' || e.type === 'rainbow' || e.type === 'surge_hit');
+          blastIndex = fresh.findIndex(e => e.type === 'blast');
+          revealIndex = fresh.findIndex(e => e.type === 'card_revealed');
+          if (revealedEvent) break;
+        }
+      }
+      expect(revealedEvent).toBeDefined();
+      expect(revealIndex).toBeGreaterThan(hitIndex);
+      if (blastIndex >= 0) expect(revealIndex).toBeGreaterThan(blastIndex);
+      expect(revealedEvent!.slots?.length).toBeGreaterThanOrEqual(1);
+      expect(revealedEvent!.cards?.[0]?.isFaceDown).toBe(true);
+      const revealedSlot = revealedEvent!.slots![0];
+      expect(run.board[revealedSlot]?.isFaceDown).toBe(false);
     });
   });
 });

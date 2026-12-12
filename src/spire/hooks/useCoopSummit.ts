@@ -2691,6 +2691,9 @@ export const useCoopSummit = ({
       giftCharge,
       giftChargeMax: GIFT_CHARGE_MAX,
       localCaged: Boolean(localRaw?.caged),
+      ...(localRaw ? { serverLocalHearts: localRaw.hearts, serverLocalMaxHearts: localRaw.maxHearts } : {}),
+      connected: connectionState === 'connected',
+      isHost,
       rescueProgress: localRaw?.rescueProgress ?? 0,
       rescueNeeded: localRaw?.rescueNeeded ?? 3,
       sharedBossHp,
@@ -2747,10 +2750,16 @@ export const useCoopSummit = ({
       onSendEmote: emote => {
         clientRef.current?.sendEmote(toEmoteKind(emote), emote);
       },
+      onReportTimeout: () => {
+        clientRef.current?.reportFightTimeout?.();
+      },
+      onRequestSnapshot: () => {
+        clientRef.current?.requestSnapshot?.();
+      },
       onCoopFightOutcome: (outcome, fightRun) => {
         const liveSnap = snapshotRef.current;
         const liveFight = liveSnap?.fight;
-        if (outcome === 'won') {
+        if (outcome === 'won' && fightRun.endReason === 'defeated') {
           if (liveFight && liveFight.outcome === 'active' && liveFight.bossHp > 0) {
             clientRef.current?.dealDamage({
               amount: liveFight.bossHp,
@@ -2779,6 +2788,8 @@ export const useCoopSummit = ({
     alliesRaw,
     localRaw,
     giftCharge,
+    connectionState,
+    isHost,
     inboundEvents,
     nameOf,
     sharedTimerSync,

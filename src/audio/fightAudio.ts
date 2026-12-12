@@ -35,6 +35,7 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   regen: 'foeRegen',
   dud: 'foeDud',
   face_down: 'foeHide',
+  card_revealed: 'cardReveal',
   countdown: 'foeFuse',
   bomb: 'foeFuse',
   triple: 'foeMove',

@@ -36,6 +36,9 @@ export interface Env {
   COOP_ROOM: DurableObjectNamespace<CoopRoom>;
 }
 
+/** Reconnect grace window while evaluating mid-fight defeat on heart/move updates (re-checked via DO alarm upon expiry). */
+const ACTIVE_FIGHT_DISCONNECT_GRACE_MS = 15_000;
+
 interface SocketAttachment {
   playerId: string;
   sessionToken: string;
@@ -689,13 +692,27 @@ export class CoopRoom extends DurableObject<Env> {
   // -------------------------------------------------------------------------
 
   async alarm(): Promise<void> {
+    const now = Date.now();
+    const room = this.getRoomRow();
+    if (room) {
+      if (this.getRoomMode(room) === 'adventure') {
+        this.reapExpiredAdventurePlayers(now);
+      }
+      const freshRoom = this.getRoomRow();
+      if (freshRoom && freshRoom.phase === 'fight') {
+        this.checkActiveFightDefeatAfterRosterChange(freshRoom, now, {
+          respectReconnectGrace: true,
+        });
+      }
+    }
+
     const activeSockets = this.ctx
       .getWebSockets()
       .filter(ws => !this.ctx.getTags(ws).includes('rejected'));
 
     if (activeSockets.length > 0) {
-      // Room still has active sockets; defer cleanup by another idle window.
-      await this.scheduleIdleCleanup(Date.now());
+      // Room still has active sockets; defer cleanup (preserving any active-fight grace alarm).
+      await this.scheduleIdleCleanup(now);
       return;
     }
 
@@ -780,12 +797,19 @@ export class CoopRoom extends DurableObject<Env> {
       case 'SET_PHASE':
         this.onSetPhase(ws, room, sender, msg, now);
         return;
-      case 'REQUEST_SNAPSHOT':
+      case 'REQUEST_SNAPSHOT': {
         if (this.getRoomMode(room) === 'adventure') {
           this.reapExpiredAdventurePlayers(now);
         }
+        const refreshedRoom = this.getRoomRow();
+        if (refreshedRoom && refreshedRoom.phase === 'fight') {
+          this.checkActiveFightDefeatAfterRosterChange(refreshedRoom, now, {
+            respectReconnectGrace: true,
+          });
+        }
         this.sendSnapshotTo(ws, this.getPlayerRow(sender.player_id) ?? sender);
         return;
+      }
       case 'SELECT_ADVENTURE_LEVEL':
         this.onSelectAdventureLevel(ws, room, sender, msg, now);
         return;
@@ -933,6 +957,15 @@ export class CoopRoom extends DurableObject<Env> {
       players: snapshot.players,
       seq,
     });
+
+    if (room.phase === 'fight') {
+      const refreshedRoom = this.getRoomRow();
+      if (refreshedRoom) {
+        this.checkActiveFightDefeatAfterRosterChange(refreshedRoom, now, {
+          respectReconnectGrace: true,
+        });
+      }
+    }
   }
 
   private onUpdateLobby(
@@ -1432,17 +1465,18 @@ export class CoopRoom extends DurableObject<Env> {
     };
 
     const roomMode = this.getRoomMode(room);
-    const participants = this.getActiveFightParticipants(roomMode, fight, this.getPlayerRows());
-    const connectedParticipants = participants.filter(p => p.connected === 1);
-    const allDone =
-      connectedParticipants.length > 0 &&
-      connectedParticipants.every(
-        p => p.caged === 1 || Boolean(fight.movesExhaustedByPlayer?.[p.player_id]),
-      );
+    const defeatEval = this.evaluateActiveFightDefeat(
+      roomMode,
+      fight,
+      this.getPlayerRows(),
+      now,
+      true,
+    );
 
-    if (allDone) {
+    if (defeatEval.defeated) {
+      const defeatReason = defeatEval.reason;
       fight.outcome = 'defeat';
-      fight.defeatReason = 'out_of_moves';
+      fight.defeatReason = defeatReason;
       fight.endedAt = now;
       fight.timerRemainingMs = this.computeLiveFightTimerMs(fight, now);
       fight.timerUpdatedAt = now;
@@ -1465,7 +1499,7 @@ export class CoopRoom extends DurableObject<Env> {
       this.broadcast({
         type: 'FIGHT_ENDED',
         outcome: 'defeat',
-        reason: 'out_of_moves',
+        reason: defeatReason,
         fight,
         nextPhase: 'defeat',
         seq,
@@ -1482,6 +1516,9 @@ export class CoopRoom extends DurableObject<Env> {
       movesExhaustedByPlayer: fight.movesExhaustedByPlayer,
       seq,
     });
+    if (defeatEval.nextGraceExpiryAt !== undefined) {
+      void this.scheduleGraceAlarmIfEarlier(now, defeatEval.nextGraceExpiryAt + 100);
+    }
   }
 
   private onStartFight(
@@ -2075,8 +2112,12 @@ export class CoopRoom extends DurableObject<Env> {
     const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
     const inActiveFight = room.phase === 'fight' && fight !== null && fight.outcome === 'active';
 
-    // Spectators who joined mid-fight do not take fight heart damage or trigger caging.
-    if (inActiveFight && sender.spectating_fight === 1) {
+    // Spectators and non-participating players do not take fight heart damage or trigger caging.
+    if (
+      inActiveFight &&
+      (sender.spectating_fight === 1 ||
+        (fight.activeFighterIds && !fight.activeFighterIds.includes(sender.player_id)))
+    ) {
       return;
     }
 
@@ -2118,22 +2159,12 @@ export class CoopRoom extends DurableObject<Env> {
 
     const roomMode = this.getRoomMode(room);
     const playersAfter = this.getPlayerRows();
-    const participants =
-      fight !== null
-        ? this.getActiveFightParticipants(roomMode, fight, playersAfter)
-        : playersAfter;
-    const activeOrFresh = participants.filter(
-      p => p.connected === 1 || now - p.last_seen_at < 15_000,
-    );
-    const allFightersDone =
-      inActiveFight &&
-      fight !== null &&
-      activeOrFresh.length > 0 &&
-      activeOrFresh.every(
-        p => p.caged === 1 || Boolean(fight.movesExhaustedByPlayer?.[p.player_id]),
-      );
-    const defeatReason: 'both_caged' | 'out_of_moves' =
-      activeOrFresh.every(p => p.caged === 1) ? 'both_caged' : 'out_of_moves';
+    const defeatEval =
+      inActiveFight && fight !== null
+        ? this.evaluateActiveFightDefeat(roomMode, fight, playersAfter, now, true)
+        : { defeated: false as const, reason: 'both_caged' as const };
+    const allFightersDone = defeatEval.defeated;
+    const defeatReason: 'both_caged' | 'out_of_moves' = defeatEval.reason;
 
     if (allFightersDone && fight) {
       fight.outcome = 'defeat';
@@ -2148,6 +2179,8 @@ export class CoopRoom extends DurableObject<Env> {
         now,
       );
       this.ctx.storage.sql.exec(`UPDATE players SET phase_ready = 0, spectating_fight = 0`);
+    } else if (defeatEval.nextGraceExpiryAt !== undefined) {
+      void this.scheduleGraceAlarmIfEarlier(now, defeatEval.nextGraceExpiryAt + 100);
     }
 
     const seq = this.bumpRoomSeq(now);
@@ -2573,23 +2606,73 @@ export class CoopRoom extends DurableObject<Env> {
     );
   }
 
-  private checkActiveFightDefeatAfterRosterChange(room: RoomStateRow, now: number): void {
+  private evaluateActiveFightDefeat(
+    roomMode: CoopRoomMode,
+    fight: CoopFightSnapshot,
+    players: PlayerRow[],
+    now: number,
+    respectReconnectGrace: boolean,
+  ): {
+    defeated: boolean;
+    reason: 'both_caged' | 'out_of_moves';
+    nextGraceExpiryAt?: number;
+  } {
+    const participants = this.getActiveFightParticipants(roomMode, fight, players);
+    const isDone = (p: PlayerRow) =>
+      p.caged === 1 || Boolean(fight.movesExhaustedByPlayer?.[p.player_id]);
+    const connectedParticipants = participants.filter(p => p.connected === 1);
+    const freshDisconnected = respectReconnectGrace
+      ? participants.filter(
+          p => p.connected === 0 && now - p.last_seen_at < ACTIVE_FIGHT_DISCONNECT_GRACE_MS,
+        )
+      : [];
+    const considered = [...connectedParticipants, ...freshDisconnected];
+    if (considered.length === 0) {
+      return { defeated: false, reason: 'both_caged' };
+    }
+    if (considered.every(isDone)) {
+      const reason: 'both_caged' | 'out_of_moves' = considered.every(p => p.caged === 1)
+        ? 'both_caged'
+        : 'out_of_moves';
+      return { defeated: true, reason };
+    }
+    // If every connected participant is done and defeat is only deferred by a disconnected
+    // teammate within the 15s grace window, compute the earliest expiry so DO alarm re-checks it!
+    if (
+      respectReconnectGrace &&
+      connectedParticipants.length > 0 &&
+      connectedParticipants.every(isDone) &&
+      freshDisconnected.length > 0
+    ) {
+      const activeFresh = freshDisconnected.filter(p => !isDone(p));
+      if (activeFresh.length > 0) {
+        const nextGraceExpiryAt = Math.min(
+          ...activeFresh.map(p => p.last_seen_at + ACTIVE_FIGHT_DISCONNECT_GRACE_MS),
+        );
+        return { defeated: false, reason: 'both_caged', nextGraceExpiryAt };
+      }
+    }
+    return { defeated: false, reason: 'both_caged' };
+  }
+
+  private checkActiveFightDefeatAfterRosterChange(
+    room: RoomStateRow,
+    now: number,
+    opts?: { respectReconnectGrace?: boolean },
+  ): void {
     const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
     if (!fight || fight.outcome !== 'active') return;
     const roomMode = this.getRoomMode(room);
-    const participants = this.getActiveFightParticipants(roomMode, fight, this.getPlayerRows());
-    const remainingConnected = participants.filter(p => p.connected === 1);
-    if (
-      remainingConnected.length > 0 &&
-      remainingConnected.every(
-        p => p.caged === 1 || Boolean(fight.movesExhaustedByPlayer?.[p.player_id]),
-      )
-    ) {
-      const defeatReason: 'both_caged' | 'out_of_moves' = remainingConnected.every(
-        p => p.caged === 1,
-      )
-        ? 'both_caged'
-        : 'out_of_moves';
+    const respectGrace = Boolean(opts?.respectReconnectGrace);
+    const defeatEval = this.evaluateActiveFightDefeat(
+      roomMode,
+      fight,
+      this.getPlayerRows(),
+      now,
+      respectGrace,
+    );
+    if (defeatEval.defeated) {
+      const defeatReason = defeatEval.reason;
       fight.outcome = 'defeat';
       fight.defeatReason = defeatReason;
       fight.endedAt = now;
@@ -2613,6 +2696,8 @@ export class CoopRoom extends DurableObject<Env> {
         seq: defeatSeq,
       });
       this.broadcastSnapshots(defeatSnap);
+    } else if (defeatEval.nextGraceExpiryAt !== undefined) {
+      void this.scheduleGraceAlarmIfEarlier(now, defeatEval.nextGraceExpiryAt + 100);
     }
   }
 
@@ -2664,6 +2749,10 @@ export class CoopRoom extends DurableObject<Env> {
     }
     if (remaining.length > 0) {
       this.broadcastSnapshots(snapshot);
+    }
+    const room = this.getRoomRow();
+    if (room && room.phase === 'fight') {
+      this.checkActiveFightDefeatAfterRosterChange(room, now, { respectReconnectGrace: true });
     }
     return true;
   }
@@ -2916,7 +3005,32 @@ export class CoopRoom extends DurableObject<Env> {
     }
   }
 
+  private async scheduleGraceAlarmIfEarlier(now: number, wakeAt: number): Promise<void> {
+    const clampedWake = Math.max(now + 100, Math.min(wakeAt, now + COOP_ROOM_IDLE_TTL_MS));
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || current > clampedWake) {
+      await this.ctx.storage.setAlarm(clampedWake);
+    }
+  }
+
   private async scheduleIdleCleanup(now: number): Promise<void> {
-    await this.ctx.storage.setAlarm(now + COOP_ROOM_IDLE_TTL_MS);
+    let target = now + COOP_ROOM_IDLE_TTL_MS;
+    const room = this.getRoomRow();
+    if (room && room.phase === 'fight') {
+      const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
+      if (fight && fight.outcome === 'active') {
+        const defeatEval = this.evaluateActiveFightDefeat(
+          this.getRoomMode(room),
+          fight,
+          this.getPlayerRows(),
+          now,
+          true,
+        );
+        if (defeatEval.nextGraceExpiryAt !== undefined) {
+          target = Math.max(now + 100, Math.min(target, defeatEval.nextGraceExpiryAt + 100));
+        }
+      }
+    }
+    await this.ctx.storage.setAlarm(target);
   }
 }

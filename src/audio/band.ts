@@ -3120,6 +3120,26 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     duckS(c, 0.37, 0.65);
   },
 
+  cardReveal: c => {
+    // Crisp card-flip snap followed by a joyful ascending 3-note "da — da — DAAA!" chime
+    whoosh(c, true, 0.08, 0.24, 'dry');
+    D(c, 'woodblock', 0, 0.34, undefined, 'dry');
+    const steps: readonly [number, number, number, number][] = [
+      [2, 0.0, 0.14, 0.78],
+      [4, 0.082, 0.14, 0.86],
+      [7, 0.168, 0.38, 0.96],
+    ];
+    steps.forEach(([d, at, dur, vol], i) => {
+      const deg = c.pack ? chordVoicingDegree(c, d) : d;
+      const pan = i === 0 ? -0.22 : i === 1 ? 0.12 : 0.28;
+      noteC(c, 'marimba', fq(c, deg, 5), dtS(c, at), dur, { vol, space: 'sfxRoom', pan });
+      noteC(c, 'celesta', fq(c, deg, 6), dtS(c, at), dur * 1.15, { vol: vol * 0.72, space: 'sfxRoom', pan: -pan });
+    });
+    const topDeg = c.pack ? chordVoicingDegree(c, 7) : 7;
+    noteC(c, 'bell', fq(c, topDeg, 6), dtS(c, 0.168), 0.44, { vol: 0.68, space: 'sfxRoom' });
+    D(c, 'tamb', dtS(c, 0.172), 0.36);
+  },
+
   // Menus (Tier C, dry, low-level UI feedback)
   tap: c => {
     const deg = c.pack ? chordVoicingDegree(c, 4) : 4;

@@ -172,6 +172,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   // ── The foe's moves: something dark flies from the foe ───────────────────
   dud: { color: C.foe, board: 'puff', orb: 'dark', from: 'foe', to: 'board', enemy: 'attack', label: () => 'DUD' },
   face_down: { color: C.foe, board: 'puff', orb: 'dark', from: 'foe', to: 'board', enemy: 'attack', label: () => 'HIDDEN' },
+  card_revealed: { color: C.coin, labelColor: '#92400E', board: 'flip', fighter: 'ecstatic', label: () => 'FLIPPED!' },
   // The foe's fuse warns again and again as it burns down: a pulse on the card, nothing more
   countdown: { color: C.sour, board: 'ring', ambient: true },
   bomb: { color: C.foe, board: 'puff', orb: 'dark', from: 'foe', to: 'board', enemy: 'attack', label: () => 'BOMB' },

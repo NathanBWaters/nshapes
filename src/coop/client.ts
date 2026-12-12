@@ -760,11 +760,28 @@ export class CoopClient {
           Number.isFinite(msg.fight.bossMaxHp) &&
           msg.fight.bossMaxHp > 0
         ) {
+          const activeIds =
+            Array.isArray(msg.fight.activeFighterIds) && msg.fight.activeFighterIds.length > 0
+              ? new Set(msg.fight.activeFighterIds)
+              : null;
+          const isAdventureMode = cur.mode === 'adventure';
           this.applySnapshot({
             ...cur,
             phase: 'fight',
             ...(msg.fight.levelId ? { adventureLevelId: msg.fight.levelId } : {}),
             fight: msg.fight,
+            players: cur.players.map(p => {
+              const spectating = activeIds ? !activeIds.has(p.playerId) : false;
+              return {
+                ...p,
+                phaseReady: false,
+                votedNodeId: null,
+                caged: false,
+                rescueProgress: 0,
+                combo: 0,
+                ...(isAdventureMode ? { hearts: p.maxHearts, spectatingFight: spectating } : {}),
+              };
+            }),
             seq: this.nextSeq(cur.seq, msg.seq),
           });
         }

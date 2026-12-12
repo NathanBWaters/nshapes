@@ -691,16 +691,29 @@ export const useCoopAdventure = ({
           } else {
             setSharedTimerSync(null);
           }
-          setSnapshot(prev =>
-            prev
-              ? {
-                  ...prev,
-                  phase: 'fight',
-                  ...(msg.fight.levelId ? { adventureLevelId: msg.fight.levelId } : {}),
-                  fight: msg.fight,
-                }
-              : prev,
-          );
+          setSnapshot(prev => {
+            if (!prev) return prev;
+            const activeIds =
+              Array.isArray(msg.fight.activeFighterIds) && msg.fight.activeFighterIds.length > 0
+                ? new Set(msg.fight.activeFighterIds)
+                : null;
+            return {
+              ...prev,
+              phase: 'fight',
+              ...(msg.fight.levelId ? { adventureLevelId: msg.fight.levelId } : {}),
+              fight: msg.fight,
+              players: prev.players.map(p => ({
+                ...p,
+                phaseReady: false,
+                votedNodeId: null,
+                caged: false,
+                rescueProgress: 0,
+                combo: 0,
+                hearts: p.maxHearts,
+                spectatingFight: activeIds ? !activeIds.has(p.playerId) : false,
+              })),
+            };
+          });
           const localInfo = snap?.players.find(p => p.playerId === localPid);
           const isLocalActive =
             !localInfo?.spectatingFight &&
@@ -1565,6 +1578,7 @@ export const useCoopAdventure = ({
         hearts: a.hearts,
         maxHearts: a.maxHearts,
         caged: Boolean(a.caged),
+        movesExhausted: Boolean(fight?.movesExhaustedByPlayer?.[a.playerId]),
         rescueProgress: a.rescueProgress,
         rescueNeeded: a.rescueNeeded,
         connected: Boolean(a.connected),
@@ -1592,6 +1606,7 @@ export const useCoopAdventure = ({
       allyHearts: featuredAlly?.hearts ?? 5,
       allyMaxHearts: featuredAlly?.maxHearts ?? 5,
       allyCaged: Boolean(featuredAlly?.caged),
+      allyMovesExhausted: Boolean(featuredAlly?.movesExhausted),
       allyRescueProgress: featuredAlly?.rescueProgress ?? 0,
       allyRescueNeeded: featuredAlly?.rescueNeeded ?? 3,
       allyConnected: alliesList.some(a => a.connected),
@@ -1601,6 +1616,10 @@ export const useCoopAdventure = ({
       giftChargeMax: GIFT_CHARGE_MAX,
       localCaged: Boolean(localRaw?.caged),
       localMovesExhausted,
+      serverLocalMovesExhausted: Boolean(localPid && fight?.movesExhaustedByPlayer?.[localPid]),
+      ...(localRaw ? { serverLocalHearts: localRaw.hearts, serverLocalMaxHearts: localRaw.maxHearts } : {}),
+      connected: connectionState === 'connected',
+      isHost,
       rescueProgress: localRaw?.rescueProgress ?? 0,
       rescueNeeded: localRaw?.rescueNeeded ?? 3,
       sharedBossHp,
@@ -1669,10 +1688,16 @@ export const useCoopAdventure = ({
         setOptimisticMovesExhausted(true);
         clientRef.current?.reportMovesExhausted?.(movesUsed);
       },
+      onReportTimeout: () => {
+        clientRef.current?.reportFightTimeout?.();
+      },
+      onRequestSnapshot: () => {
+        clientRef.current?.requestSnapshot?.();
+      },
       onCoopFightOutcome: (outcome, fightRun) => {
         const liveSnap = snapshotRef.current;
         const liveFight = liveSnap?.fight;
-        if (outcome === 'won') {
+        if (outcome === 'won' && fightRun.endReason === 'defeated') {
           if (
             liveFight &&
             liveFight.outcome === 'active' &&
@@ -1716,6 +1741,8 @@ export const useCoopAdventure = ({
     displayNameMap,
     giftCharge,
     localMovesExhausted,
+    connectionState,
+    isHost,
     sharedTimerSync,
     inboundEvents,
   ]);

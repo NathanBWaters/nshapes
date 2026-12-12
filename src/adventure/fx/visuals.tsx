@@ -32,7 +32,7 @@ import type { SynergyAttrId } from '../types';
 import { CardMorphGlyph, SYNERGY_CARD_MORPHS } from './cardMorphs';
 import { fxMs } from './clock';
 import { DopamineCardDestruction, type WeaponVfxProfile } from './dopamineMax';
-import { FX_BUDGET } from './script';
+import { CARD_FLIP_MIDPOINT_MS, FX_BUDGET } from './script';
 import type { BigHitTier, HitTier, Point, Rect, SweepKind } from './types';
 
 const INK = COLORS.slateCharcoal;
@@ -924,6 +924,24 @@ export const Sparkles: React.FC<{ rect: Rect; delay?: number; color: string; tes
   );
 };
 
+/** Four perimeter golden stars around a freshly flipped card so its newly revealed center shapes stay 100% clear. */
+export const FlipSparkles: React.FC<{ rect: Rect; delay?: number; color: string; testID?: string }> = ({
+  rect,
+  delay = 0,
+  color,
+  testID = 'fx-flip-sparkle',
+}) => {
+  const s = Math.max(16, unitOf(rect) * 0.34);
+  return (
+    <>
+      <Twinkle at={{ x: rect.x + rect.w * 0.08, y: rect.y + rect.h * 0.16 }} delay={delay} size={s * 1.1} color={color} testID={testID} />
+      <Twinkle at={{ x: rect.x + rect.w * 0.94, y: rect.y + rect.h * 0.24 }} delay={delay + 28} size={s * 1.25} color={color} testID={testID} />
+      <Twinkle at={{ x: rect.x + rect.w * 0.14, y: rect.y + rect.h * 0.88 }} delay={delay + 56} size={s * 0.95} color={color} testID={testID} />
+      <Twinkle at={{ x: rect.x + rect.w * 0.88, y: rect.y + rect.h * 0.84 }} delay={delay + 84} size={s * 1.05} color={color} testID={testID} />
+    </>
+  );
+};
+
 const Cloud: React.FC<{ at: Point; delay: number; size: number; color: string; dx: number; dy: number }> = ({ at, delay, size, color, dx, dy }) => {
   const p = useProgress(380, delay, EASE.ui);
   const style = useAnimatedStyle(() => ({
@@ -1393,8 +1411,8 @@ export const Tag: React.FC<{ at: Point; text: string; maxX: number }> = ({ at, t
 
 // ─── A card that is no longer there ───────────────────────────────
 
-/** How a card leaves: 'throw' is the Set's own cards, flung at whatever the Set hits */
-export type GhostBreak = 'shatter' | 'vaporise' | 'throw';
+/** How a card leaves or transforms: 'throw' flies to foe, 'flip' lifts and flips a hidden card face-up in place */
+export type GhostBreak = 'shatter' | 'vaporise' | 'throw' | 'flip';
 
 /** Exaggerated throw physics for Set cards (velocity stretch, bolder pullback/bank & wobble). */
 export const THROW_PHYSICS = {
@@ -1634,6 +1652,169 @@ export const CardMorphPop: React.FC<{
 };
 
 /**
+ * Dedicated celebratory 3D flip-up reveal for a previously face-down card (`how === 'flip'`).
+ *
+ * Holds the face-down `?` cardstock steadily over the slot while Set cards fly and explosions
+ * detonate (`broken === false`), then plays a clear lift -> 90° edge-on spin -> bright face-up
+ * unfold + sunlit golden sheen -> tactile settle back onto the identical live card underneath.
+ * An opaque warm-parchment board recess (`PAPER.creamDeep`) hides the already-flipped live card
+ * underneath during the 3D spin so the front face never peeks through prematurely.
+ */
+const CardFlipGhost: React.FC<{
+  rect: Rect;
+  card: CardType;
+  broken: boolean;
+  ms: number;
+  reduced: boolean;
+}> = memo(function CardFlipGhost({ rect, card, broken, ms, reduced }) {
+  const p = useSharedValue(0);
+  const revealedCard = React.useMemo<CardType>(() => ({ ...card, isFaceDown: false }), [card]);
+  const mid = ms > 0 ? Math.min(0.65, Math.max(0.25, CARD_FLIP_MIDPOINT_MS / ms)) : 0.4375;
+
+  useEffect(() => {
+    if (broken) {
+      p.value = withTiming(
+        1,
+        reduced
+          ? { duration: fxMs(ACCESSIBLE.fadeMs * 2), easing: EASE.ui, ...STAYS }
+          : { duration: fxMs(ms), easing: EASE.linear }
+      );
+    }
+    return () => cancelAnimation(p);
+  }, [broken, ms, reduced, p]);
+
+  // Opaque sunlit cream-parchment board recess masks the live face-up card & drop shadow underneath
+  // until the flipping card lands completely flat on top (`t >= 0.96`), avoiding double-card bleed or fade-only edges.
+  const recessStyle = useAnimatedStyle(() => {
+    if (!broken) return { opacity: 1 };
+    const t = p.value;
+    if (reduced) return { opacity: t < 0.92 ? 1 : 0 };
+    return { opacity: t < 0.96 ? 1 : 0 };
+  });
+
+  // Soft cast shadow oval directly underneath the rising card for crisp 3D height feel
+  const shadowStyle = useAnimatedStyle(() => {
+    if (!broken || reduced) return { opacity: 0, transform: [{ scaleX: 0.9 }, { scaleY: 0.9 }] };
+    const t = p.value;
+    return {
+      opacity: seg(t, [0, 0.14, mid, 0.78, 1], [0, 0.34, 0.68, 0.26, 0]),
+      transform: [
+        { scaleX: seg(t, [0, 0.14, mid, 0.78, 1], [0.92, 0.98, 0.72, 1.02, 0.94]) },
+        { scaleY: seg(t, [0, 0.14, mid, 0.78, 1], [0.85, 0.95, 1.15, 0.9, 0.85]) },
+      ],
+    };
+  });
+
+  // Card anticipation crouch -> energetic lift -> pop at reveal -> tactile landing settle
+  const bodyStyle = useAnimatedStyle(() => {
+    if (!broken || reduced) return { transform: [{ translateY: 0 }, { scale: 1 }, { rotate: '0deg' }] };
+    const t = p.value;
+    return {
+      transform: [
+        { translateY: seg(t, [0, 0.1, 0.26, mid, 0.68, 0.86, 1], [0, 2.5, -13, -15, -4, 2.5, 0]) },
+        { scale: seg(t, [0, 0.1, 0.26, mid, 0.58, 0.86, 1], [1, 0.96, 1.13, 1.16, 1.2, 0.97, 1]) },
+        { rotate: `${seg(t, [0, 0.12, mid, 0.6, 0.86, 1], [0, -2.5, -4.5, 3.5, -1, 0])}deg` },
+      ],
+    };
+  });
+
+  // Back face (`?` cardstock): lifts first, then spins smoothly 0° -> 90° right into the midpoint
+  const backFaceStyle = useAnimatedStyle(() => {
+    if (!broken) return { opacity: 1, transform: [{ perspective: 720 }, { rotateY: '0deg' }] };
+    const t = p.value;
+    if (reduced) {
+      return { opacity: seg(t, [0, 0.5, 1], [1, 0, 0]) };
+    }
+    return {
+      opacity: t < mid ? 1 : 0,
+      transform: [
+        { perspective: 720 },
+        { rotateY: `${seg(t, [0, 0.18, mid], [0, 8, 90])}deg` },
+      ],
+    };
+  });
+
+  // Revealed front face: snaps open -90° -> +6° -> -2° -> 0° starting on the exact reveal midpoint
+  const frontFaceStyle = useAnimatedStyle(() => {
+    if (!broken) return { opacity: 0, transform: [{ perspective: 720 }, { rotateY: '-90deg' }] };
+    const t = p.value;
+    if (reduced) {
+      return { opacity: seg(t, [0, 0.45, 1], [0, 1, 1]) };
+    }
+    return {
+      opacity: t >= mid ? 1 : 0,
+      transform: [
+        { perspective: 720 },
+        { rotateY: `${seg(t, [mid, 0.72, 0.88, 1], [-90, 6, -2, 0])}deg` },
+      ],
+    };
+  });
+
+  // Sunlit golden highlight wash on the newly revealed face peaking at the snap-open midpoint
+  const sheenStyle = useAnimatedStyle(() => {
+    if (!broken) return { opacity: 0 };
+    const t = p.value;
+    if (reduced) {
+      return { opacity: seg(t, [0, 0.45, 0.7, 1], [0, 0.34, 0.18, 0]) };
+    }
+    return {
+      opacity: seg(t, [0, mid - 0.01, mid + 0.04, 0.7, 1], [0, 0, 0.44, 0.14, 0]),
+    };
+  });
+
+  const shadowW = rect.w * 0.82;
+  const shadowH = Math.max(12, rect.h * 0.16);
+
+  return (
+    <View
+      pointerEvents={broken ? 'none' : 'auto'}
+      style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, zIndex: 18 }]}
+      testID="fx-card-flip-ghost"
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          st.abs,
+          { left: -2, top: -2, right: -2, bottom: -4, borderRadius: 12, backgroundColor: '#EFE6D5' },
+          recessStyle,
+        ]}
+      />
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          st.abs,
+          {
+            left: (rect.w - shadowW) / 2,
+            top: rect.h - shadowH * 0.65,
+            width: shadowW,
+            height: shadowH,
+            borderRadius: 999,
+            backgroundColor: 'rgba(54, 41, 32, 0.28)',
+          },
+          shadowStyle,
+        ]}
+      />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, bodyStyle]}>
+        <Animated.View style={[StyleSheet.absoluteFill, backFaceStyle]}>
+          <StaticCardFace card={card} />
+        </Animated.View>
+        <Animated.View style={[StyleSheet.absoluteFill, frontFaceStyle]}>
+          <StaticCardFace card={revealedCard} />
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { borderRadius: 12, backgroundColor: '#FFE875' },
+              sheenStyle,
+            ]}
+          />
+        </Animated.View>
+      </Animated.View>
+    </View>
+  );
+});
+
+/**
  * The card that was in a slot before something removed it. The engine swaps
  * in the next card at once; an unbroken covering ghost sits on top until its
  * beat arrives, while flying thrown cards and breaking ghosts use
@@ -1832,6 +2013,19 @@ export const Ghost: React.FC<{
       ],
     };
   });
+
+  // Face-down card flip-up reveal: dedicated 3D lift, turn, sunlit sheen & tactile settle
+  if (how === 'flip') {
+    return (
+      <CardFlipGhost
+        rect={rect}
+        card={card}
+        broken={broken}
+        ms={flightDuration}
+        reduced={Boolean(reduced)}
+      />
+    );
+  }
 
   // Dopamine Max physical card destruction: bespoke break for weapon/collateral cards AND
   // when a higher-damage weapon takes visual charge of a lead Set card (`dominantOverride`)

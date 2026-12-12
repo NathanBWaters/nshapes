@@ -274,6 +274,7 @@ const RescuePickerCard: React.FC<{
   reduced: boolean;
   onSelect: (name: CharacterName) => void;
 }> = ({ fighter: f, index, count, isSelected, reduced, onSelect }) => {
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const pressed = useSharedValue(0);
   const lean = useSharedValue(isSelected ? 1 : 0);
 
@@ -318,7 +319,7 @@ const RescuePickerCard: React.FC<{
         }}
         accessibilityRole="button"
         accessibilityState={{ selected: isSelected }}
-        accessibilityLabel={`Select ${f.name} to rescue: ${f.blurb}`}
+        accessibilityLabel={`Select ${f.name} to rescue: ${f.summary}`}
         style={cardAnimStyle}
       >
         <View style={[st.nb3PickerCard, isSelected && st.cardSelectedSurface]}>
@@ -363,17 +364,40 @@ const RescuePickerCard: React.FC<{
                     </View>
                   )}
                 </View>
-                <Text style={st.cardBlurb}>{f.blurb}</Text>
+                <Text style={st.cardBlurb} testID={`rescue-summary-${f.name}`}>{f.summary}</Text>
               </View>
             </View>
 
-            {/* Reuse shared passives card (zero duplicate markup) */}
-            <FighterPassivesList
-              fighter={f.name}
-              compact
-              itemTestIdPrefix="rescue-passive"
-              style={st.passivesInset}
-            />
+            {/* Expandable details toggle: keeps the first read to 1 simple sentence */}
+            <View style={st.detailsBar}>
+              <TouchableOpacity
+                testID={`rescue-details-toggle-${f.name}`}
+                onPress={e => {
+                  e?.stopPropagation?.();
+                  sfx('click');
+                  setDetailsOpen(v => !v);
+                }}
+                activeOpacity={0.78}
+                hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: detailsOpen }}
+                accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} details for ${f.name}`}
+                style={st.detailsToggleBtn}
+              >
+                <Text style={st.detailsToggleText}>
+                  {detailsOpen ? 'Hide details ▴' : 'Details ▾'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {detailsOpen && (
+              <FighterPassivesList
+                fighter={f.name}
+                compact
+                itemTestIdPrefix="rescue-passive"
+                style={st.passivesInset}
+              />
+            )}
           </View>
         </View>
       </AnimatedPressable>
@@ -524,6 +548,7 @@ const RescueCelebration: React.FC<{
   const def = getFighter(fighter);
   const voice = companionVoice(fighter);
   const [freed, setFreed] = useState(reduced);
+  const [celDetailsOpen, setCelDetailsOpen] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   // Web keyboard controls on celebration screen (Enter/Space play as rescued friend, Esc keep current)
@@ -804,13 +829,13 @@ const RescueCelebration: React.FC<{
           <Animated.View pointerEvents="none" style={[st.unlockingOverlay, unlockingStyle]}>
             <Text style={st.celEyebrow}>UNLOCKING CAGE…</Text>
             <Text style={st.celName}>{def.name}</Text>
-            <Text style={st.celBlurb}>{def.blurb}</Text>
+            <Text style={st.celBlurb}>{def.summary}</Text>
           </Animated.View>
         )}
         <Animated.View style={[st.celHead, d0Style]}>
           <Text style={st.celEyebrow}>RESCUED!</Text>
           <Text style={st.celName}>{def.name}</Text>
-          <Text style={st.celBlurb}>{def.blurb}</Text>
+          <Text style={st.celBlurb}>{def.summary}</Text>
         </Animated.View>
       </View>
 
@@ -822,7 +847,23 @@ const RescueCelebration: React.FC<{
           animate={!reduced}
           avatarSize={34}
         />
-        <FighterPassivesList fighter={fighter} style={st.celPassives} />
+        <TouchableOpacity
+          testID="rescue-cel-details-toggle"
+          onPress={() => {
+            sfx('click');
+            setCelDetailsOpen(v => !v);
+          }}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: celDetailsOpen }}
+          accessibilityLabel={`${celDetailsOpen ? 'Hide' : 'Show'} ability details for ${def.name}`}
+          style={st.celDetailsToggleBtn}
+        >
+          <Text style={st.celDetailsToggleText}>
+            {celDetailsOpen ? 'Hide ability details ▴' : 'Ability details ▾'}
+          </Text>
+        </TouchableOpacity>
+        {celDetailsOpen && <FighterPassivesList fighter={fighter} style={st.celPassives} />}
       </Animated.View>
 
       <Animated.View style={[st.celActions, d2Style]}>
@@ -1053,6 +1094,42 @@ const st = StyleSheet.create({
   },
   passivesInset: {
     marginTop: 0,
+  },
+  detailsBar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: -2,
+  },
+  detailsToggleBtn: {
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 999,
+    borderWidth: 1.25,
+    borderColor: '#D6C4A8',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    minHeight: 28,
+    justifyContent: 'center',
+  },
+  detailsToggleText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: PAPER.teal,
+  },
+  celDetailsToggleBtn: {
+    alignSelf: 'center',
+    backgroundColor: 'rgba(255, 250, 238, 0.12)',
+    borderRadius: 999,
+    borderWidth: 1.25,
+    borderColor: DARK.goldEdge(0.45),
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  celDetailsToggleText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: PAPER.goldLight,
   },
   footer: {
     padding: 12,

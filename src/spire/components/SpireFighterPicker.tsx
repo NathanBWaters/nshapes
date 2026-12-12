@@ -6,8 +6,9 @@
  * base stats (Hearts, Coins, Hints, Graces), signature passives, and
  * Lv 2 starter weapons always appear identically across modes.
  */
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { sfx } from '@/audio';
 import { FighterAvatar } from '@/components/fighters';
 import {
   CraftIcon,
@@ -156,6 +157,10 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.mem
 }) {
   const kit = STARTER_KITS[fighter];
   const fighterDef = getFighter(fighter);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  useEffect(() => {
+    setDetailsOpen(false);
+  }, [fighter]);
   const w1 = useMemo(
     () => getArmoryWeapon(kit.starterWeapon, { [kit.starterWeapon]: { level: 2, tuning: {} } }),
     [kit.starterWeapon]
@@ -218,32 +223,57 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.mem
               </View>
             </View>
 
-            {/* Dashed-stitched warm cream passive callout boxes with NB3 die-cut passive stickers */}
-            <View style={st.passivesStack}>
-              {fighterDef.passives.map(pid => {
-                const passive = getPassive(pid);
-                return (
-                  <View key={pid} style={st.passiveCard}>
-                    <NineSlicePlate
-                      source={NB3_HUB_ASSETS.cardCream}
-                      slice={NB3_HUB_SLICES.cardCream.slice}
-                      edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }}
-                    />
-                    <View style={st.passiveHeadRow}>
-                      <PassiveArtIcon
-                        passiveId={pid}
-                        fallbackIcon={passive.icon}
-                        size={24}
-                        color={PAPER.walnut}
-                        testID={`spire-passive-art-${pid}`}
-                      />
-                      <Text style={st.passiveName}>{passive.name}</Text>
-                    </View>
-                    <Text style={st.passiveText}>{passive.text}</Text>
-                  </View>
-                );
-              })}
+            {/* Simple 1-sentence, zero-number playstyle summary + expandable ability details */}
+            <View style={st.summaryRow}>
+              <Text style={st.summaryText} testID="spire-fighter-summary">
+                {fighterDef.summary}
+              </Text>
+              <Pressable
+                testID="spire-fighter-details-toggle"
+                onPress={() => {
+                  sfx('click');
+                  setDetailsOpen(v => !v);
+                }}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: detailsOpen }}
+                accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} ability details for ${fighter}`}
+                style={({ pressed }) => [st.detailsBtn, pressed && { opacity: 0.78 }]}
+              >
+                <Text style={st.detailsBtnText}>
+                  {detailsOpen ? 'Hide details ▴' : 'Details ▾'}
+                </Text>
+              </Pressable>
             </View>
+
+            {/* Dashed-stitched warm cream passive callout boxes (expanded on demand) */}
+            {detailsOpen && (
+              <View style={st.passivesStack}>
+                {fighterDef.passives.map(pid => {
+                  const passive = getPassive(pid);
+                  return (
+                    <View key={pid} style={st.passiveCard}>
+                      <NineSlicePlate
+                        source={NB3_HUB_ASSETS.cardCream}
+                        slice={NB3_HUB_SLICES.cardCream.slice}
+                        edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }}
+                      />
+                      <View style={st.passiveHeadRow}>
+                        <PassiveArtIcon
+                          passiveId={pid}
+                          fallbackIcon={passive.icon}
+                          size={24}
+                          color={PAPER.walnut}
+                          testID={`spire-passive-art-${pid}`}
+                        />
+                        <Text style={st.passiveName}>{passive.name}</Text>
+                      </View>
+                      <Text style={st.passiveText}>{passive.text}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
 
             {/* Integrated STARTER WEAPON well: flush top cream ribbon tab overlapping warm kraft tray */}
             <View style={st.starterSection}>
@@ -670,6 +700,42 @@ const st = StyleSheet.create({
   },
   passivesStack: {
     gap: 6,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: PAPER.creamDeep,
+    borderRadius: 9,
+    borderWidth: 1.25,
+    borderColor: '#D6C4A8',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  summaryText: {
+    flex: 1,
+    flexShrink: 1,
+    fontFamily: BODY_FONT,
+    fontSize: 12.5,
+    fontWeight: '700',
+    lineHeight: 17,
+    color: PAPER.ink,
+  },
+  detailsBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: PAPER.cream,
+    borderWidth: 1,
+    borderColor: '#CBB89A',
+    flexShrink: 0,
+  },
+  detailsBtnText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 11,
+    fontWeight: '800',
+    color: PAPER.teal,
   },
   passiveCard: {
     position: 'relative',

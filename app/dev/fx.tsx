@@ -144,6 +144,7 @@ const SAMPLE: Partial<Record<RunEventType, Partial<RunEvent>>> = {
   trap_sprung: { amount: 1, text: 'bomb', slots: [6] },
   dud: { slots: [1] },
   face_down: { slots: [10] },
+  card_revealed: { amount: 1, slots: [10], cards: [{ ...BOARD[10], isFaceDown: true }] },
   bomb: { slots: [8] },
   countdown: { slots: [8] },
   attr_shift: { slots: [3, 4] },

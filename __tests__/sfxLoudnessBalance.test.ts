@@ -96,14 +96,14 @@ const makeMockAudioContext = (sampleRate = 44100): BaseAudioContext => {
   } as unknown as BaseAudioContext;
 };
 
-describe('SFX Loudness Balance Guardrails (82 Cues, 60 Weapons, 6 Soundtracks)', () => {
+describe('SFX Loudness Balance Guardrails (83 Cues, 60 Weapons, 6 Soundtracks)', () => {
   afterEach(() => {
     jest.restoreAllMocks();
     resetAudioConfigForTests();
   });
 
-  it('calibrates every single one of the 82 DEFAULT_CUES within safe bounds [0.25, 1.95] with zero NaNs or uncalibrated flat-1 regression', () => {
-    expect(CUE_NAMES).toHaveLength(82);
+  it('calibrates every single one of the 83 DEFAULT_CUES within safe bounds [0.25, 1.95] with zero NaNs or uncalibrated flat-1 regression', () => {
+    expect(CUE_NAMES).toHaveLength(83);
     expect(Object.keys(CUE_CALIBRATED_GAINS).sort()).toEqual([...CUE_NAMES].sort());
     expect(Object.keys(FACTORY_AUDIO_CONFIG.cues).sort()).toEqual([...CUE_NAMES].sort());
 

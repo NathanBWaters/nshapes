@@ -10,12 +10,13 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useDopamineMaxEnabled, useEdgeBounceEnabled } from '@/utils/fxSettingsStorage';
-import { MS } from '@/utils/motion';
+import { ACCESSIBLE, MS } from '@/utils/motion';
 import type { Anchors } from './anchors';
 import { BIG_HIT_ACCENT, FX_COLOR } from './catalog';
 import { buildCoopAllyStagePayload, type CoopAllyVolley } from './coopAllyVolley';
 import { CoopAllyVolleyOverlay } from './CoopAllyVolleyOverlay';
 import { DopamineMaxLayer, isFoeOrSourBeat, type StageAllyVolleyPayload } from './dopamineMax';
+import { CARD_FLIP_MIDPOINT_MS } from './script';
 import type { AnchorName, Beat, HitTier, Point, Rect } from './types';
 import type { FightFx } from './useFightFx';
 import {
@@ -29,6 +30,7 @@ import {
   explosionSlotBudgets,
   Flames,
   Flash,
+  FlipSparkles,
   Ghost,
   ghostBendOf,
   Puff,
@@ -133,6 +135,33 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
   const labelColor = beat.sour ? FX_COLOR.sour : row.labelColor ?? row.color;
 
   if (beat.quiet) {
+    if (row.board === 'flip') {
+      const flippedRects = rectsOf(beat.slots);
+      const first = flippedRects[0];
+      const at = first
+        ? { x: first.x + first.w / 2, y: Math.max(18, first.y + 8) }
+        : { x: middle.x + 20, y: middle.y + beat.lane * 20 };
+      return (
+        <>
+          {flippedRects.map((r, i) => (
+            <Flash key={`${beat.key}-rf-${i}`} rect={r} color="#FFE875" ms={ACCESSIBLE.fadeMs * 2} />
+          ))}
+          {beat.label && (
+            <Stamp
+              at={at}
+              text={beat.label}
+              color={labelColor}
+              tier={beat.tier}
+              bigTier={bigTier}
+              sticker
+              lead={false}
+              sour={false}
+              maxX={size.w}
+            />
+          )}
+        </>
+      );
+    }
     const foe = anchors.rect('foe');
     const at = foe ? labelPoint('foe', foe, beat.lane, beat.lead, size.w) : { x: middle.x + 20, y: middle.y + beat.lane * 20 };
     if (!beat.label) return null;
@@ -196,6 +225,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
   const sticker = !beat.lead;
   let labelAt: Point;
   if (end && targetRect && row.to && !inbound) labelAt = labelPoint(row.to, targetRect, beat.lane, beat.lead, size.w);
+  else if (boardFx === 'flip' && places.length) labelAt = { x: places[0].x + places[0].w / 2, y: Math.max(18, places[0].y + 8) };
   else if (places.length) labelAt = { x: places[0].x + places[0].w / 2, y: places[0].y + places[0].h * 0.34 + (beat.lane % 3) * 20 };
   else if (row.sweep && board) labelAt = { x: board.x + board.w / 2, y: board.y + board.h * 0.3 + (beat.lane % 3) * 30 };
   // (the fighter stands at the left of the battle stage: their words start beside them)
@@ -207,7 +237,7 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
   }
   // What lands on a HUD target is drawn when its beat lands (`landed`), on the same commit as the HP bar and the HUD
   const lands = !!end && !inbound;
-  const labelDelay = lands ? 0 : inbound ? flight + 60 : 70;
+  const labelDelay = boardFx === 'flip' ? CARD_FLIP_MIDPOINT_MS : lands ? 0 : inbound ? flight + 60 : 70;
   const besideFighter = !(end && targetRect && row.to && !inbound) && !places.length && !(row.sweep && board) && !!row.aura && !!fighter;
 
   // Lines: a laser along a row or column, or from whoever fired to each card; a bolt from card to card
@@ -289,6 +319,18 @@ const BeatView: React.FC<{ beat: Beat; anchors: Anchors; size: Size; hideWeaponN
           default:
             return null;
         }
+      })}
+
+      {boardFx === 'flip' && places.map((r, i) => {
+        const revealDelay = CARD_FLIP_MIDPOINT_MS + i * 32;
+        const key = `${beat.key}-flip-${i}`;
+        return (
+          <React.Fragment key={key}>
+            <Ring at={centerOf(r)} size={unitOf(r) * 1.28} color="#F5B800" delay={revealDelay} width={4} ms={340} />
+            <Ring at={centerOf(r)} size={unitOf(r) * 1.72} color="#FFE46B" delay={revealDelay + 55} width={3} ms={380} />
+            <FlipSparkles rect={r} color="#FFDE00" delay={revealDelay} testID="fx-flip-sparkle" />
+          </React.Fragment>
+        );
       })}
 
       {!dopamineActive && lines.map((l, i) => (

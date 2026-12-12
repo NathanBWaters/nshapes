@@ -149,7 +149,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
       : `+${perHeart} damage per missing heart on every match.`;
   },
   combo: t =>
-    `Make manual matches within ${secs(t['combo.windowMs'])} to chain Combo (a little longer with 4 or 5 features): +${t['combo.perStep']} damage per step, up to +${t['combo.max'] * t['combo.perStep']}. A mistake breaks it.`,
+    `Keep matches within ${secs(t['combo.windowMs'])} to build Combo and deal more damage (+${t['combo.perStep']} per step, up to +${t['combo.max'] * t['combo.perStep']}; a little longer with 4 or 5 features). A mistake breaks it.`,
   hot_streak: t => {
     const dmg = t['hotStreak.damage'] ?? 0;
     const mult = Math.round((t['hotStreak.multiplier'] ?? 1.35) * 100) / 100;
