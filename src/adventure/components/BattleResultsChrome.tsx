@@ -383,6 +383,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                     hp={matchup.foeHp}
                     maxHp={matchup.foeMaxHp}
                     mood={matchup.foeMood ?? (matchup.foeKnockedOut ? 'cornered' : 'idle')}
+                    variant={matchup.foeKnockedOut ? 'full' : 'closeup'}
                     reaction={null}
                     framed={false}
                     animate={!reduced}
@@ -508,6 +509,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                   hp={matchup.foeHp}
                   maxHp={matchup.foeMaxHp}
                   mood={matchup.foeMood ?? (won && matchup.foeKnockedOut ? 'cornered' : won ? 'idle' : 'victory')}
+                  variant={won && matchup.foeKnockedOut ? 'full' : 'closeup'}
                   reaction={!won ? { type: 'taunt', id: 1 } : null}
                   framed
                   animate={!reduced}

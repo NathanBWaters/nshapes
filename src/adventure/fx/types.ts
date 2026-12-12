@@ -132,6 +132,8 @@ export interface Beat {
   bigTier?: BigHitTier;
   /** HP it takes off the foe's bar as it lands */
   damage: number;
+  /** Full displayed turn damage on lead beats (per-event damage on follow-ups), driving 3-tier hit poses */
+  displayDamage?: number;
   /** Something flies from where it happened to the row's target */
   flies: boolean;
   /** Bad news from your own gear: the label shakes, nothing flies */

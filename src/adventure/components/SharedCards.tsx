@@ -290,7 +290,7 @@ export const FoeAbilityCard: React.FC<{
       contentStyle={st.abilityBannerContent}
     >
       {showAvatar ? (
-        <EnemyAvatar enemy={foe} size={30} mood="menacing" showStandeeBase={false} animate={false} lightweight />
+        <EnemyAvatar enemy={foe} size={30} mood="menacing" variant="closeup" showStandeeBase={false} animate={false} lightweight />
       ) : (
         <CraftIcon name="swords" size={18} />
       )}

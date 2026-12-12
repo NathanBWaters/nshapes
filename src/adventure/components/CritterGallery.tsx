@@ -1761,6 +1761,7 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
                         enemy={{ name: foe.name, icon: foe.icon, tier: foe.tier }}
                         size={60}
                         mood="menacing"
+                        variant="closeup"
                         framed
                         animate={false}
                         lightweight

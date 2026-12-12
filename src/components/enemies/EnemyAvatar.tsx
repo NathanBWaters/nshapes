@@ -70,6 +70,13 @@ import {
   getEnemySpriteMoodTempo,
 } from './EnemySpriteRig';
 import { hasEnemySpriteAtlas } from './enemySpriteRegistry';
+import { AlienStandeeRig } from './AlienStandeeRig';
+import { hasAlienEnemyAssets, toAlienSlug } from './alienEnemyRegistry';
+import type {
+  AlienStandeeVariant,
+  AlienVisualProfile,
+  PartialAlienPoseAssets,
+} from './alienEnemyTypes';
 import {
   EnemyCreatureRig,
   getEnemyDefaultTier,
@@ -89,6 +96,10 @@ export interface EnemyAvatarReactionEvent extends EnemyReactionEvent {
   hitStyle?: HitKind;
   /** Optional move kind for per-move hitstop multiplier */
   moveKind?: string;
+  /** Actual numeric player damage dealt on this beat (drives 1–50 / 51–199 / 200+ alien hit poses). */
+  damage?: number;
+  /** True on the primary lead beat of a match cascade (false on smaller after-effect beats). */
+  isLeadBeat?: boolean;
 }
 
 export interface EnemyAvatarProps {
@@ -102,12 +113,30 @@ export interface EnemyAvatarProps {
   maxHp?: number;
   /** Continuous ambient mood */
   mood?: EnemyAmbientMood;
-  /** Discrete one-shot reaction event ({ type, id, tier?, hitKind?, moveKind? }) */
+  /** Discrete one-shot reaction event ({ type, id, tier?, hitKind?, moveKind?, damage? }) */
   reaction?: EnemyAvatarReactionEvent | null;
+  /** Actual numeric damage dealt by the latest player attack (1–50 light, 51–199 medium, 200+ heavy). */
+  lastHitDamage?: number | null;
+  /** Monotonic hit-reaction counter for direct 3-tier hit flashes on `AlienStandeeRig`. */
+  hitReactionNonce?: number;
   /** Optional damage tier (`0..3`) scaling hitstop duration & impact depth */
   hitTier?: HitTier;
   /** Optional damage-pose silhouette variant (`'throw' | 'blast' | 'zap'`) */
   hitKind?: HitKind;
+  /**
+   * Presentation variant:
+   * - `'full'` (default): full paper-standee rig + code-animated overlays for live battle arenas.
+   * - `'closeup'`: expressive tight face/brain-dome close-up portrait for briefings, badges & VS intros.
+   */
+  variant?: AlienStandeeVariant;
+  /** Optional explicit canonical alien slug override (defaults to normalized `enemy.name`). */
+  alienSlug?: string;
+  /** Optional explicit alien visual/motion profile override. */
+  alienProfile?: AlienVisualProfile | null;
+  /** Optional explicit alien 6-pose WebP bundle override (enables `AlienStandeeRig` immediately). */
+  alienAssets?: PartialAlienPoseAssets | null;
+  /** Force routing through `AlienStandeeRig` even before WebP art is generated for this slug. */
+  useAlienStandee?: boolean;
   /** Suppress built-in pain/crit impact stars when FxStage renders edge sparks */
   hideImpactStars?: boolean;
   /**
@@ -1210,6 +1239,11 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
   hp,
   maxHp = 3,
   mood = 'idle',
+  variant = 'full',
+  alienSlug,
+  alienProfile,
+  alienAssets,
+  useAlienStandee = false,
   animate = true,
   quiet = false,
   framed = false,
@@ -1227,7 +1261,11 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
     typeof enemy === 'string'
       ? enemy
       : enemy?.name ?? 'Sparring Foe';
-  const usesSpriteAtlas = hasEnemySpriteAtlas(enemyName);
+  const resolvedAlienSlug = alienSlug ?? toAlienSlug(enemyName);
+  const usesAlienStandee = Boolean(
+    useAlienStandee || alienAssets || hasAlienEnemyAssets(resolvedAlienSlug)
+  );
+  const usesSpriteAtlas = !usesAlienStandee && hasEnemySpriteAtlas(enemyName);
   const explicitTier = typeof enemy === 'object' && enemy && enemy.tier ? enemy.tier : undefined;
   const rawTier = explicitTier ?? getEnemyDefaultTier(enemyName);
   const resolvedTier = Math.max(1, Math.min(4, rawTier)) as EnemyTier;
@@ -1262,7 +1300,7 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
       : 'front');
 
   const shouldLightweightBreathe =
-    animate && !reducedMotion && appActive && !quiet && !usesSpriteAtlas;
+    animate && !reducedMotion && appActive && !quiet && !usesSpriteAtlas && !usesAlienStandee;
 
   const expression = useMemo(
     () =>
@@ -1283,7 +1321,27 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
       overheadLighting={false}
       scaleTier={resolvedScaleTier}
     >
-      {usesSpriteAtlas ? (
+      {usesAlienStandee ? (
+        <AlienStandeeRig
+          slug={resolvedAlienSlug}
+          enemyName={enemyName}
+          size={size}
+          variant={variant}
+          assets={alienAssets}
+          profile={alienProfile}
+          hp={hp}
+          maxHp={maxHp}
+          healthState={healthState}
+          mood={effectiveMood}
+          massClass={massClass}
+          tier={resolvedTier}
+          isBoss={resolvedScaleTier === 'boss'}
+          animate={animate}
+          lightweight
+          quiet={quiet}
+          silhouette={silhouette}
+        />
+      ) : usesSpriteAtlas ? (
         <EnemySpriteRig
           enemyName={enemyName}
           size={size}
@@ -1323,7 +1381,9 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
 
   const resolvedPaperCutout = paperCutout && !silhouette;
   const resolvedStandeeBase =
-    resolvedPaperCutout && (showStandeeBase ?? (!framed && size >= 36));
+    resolvedPaperCutout &&
+    variant !== 'closeup' &&
+    (showStandeeBase ?? (!framed && size >= 36));
 
   if (shouldLightweightBreathe) {
     return (
@@ -1366,7 +1426,7 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
       showStandeeBase={resolvedStandeeBase}
       silhouetteMode={silhouette}
       animatedCutout={animate}
-      disableWebCutoutFilter={usesSpriteAtlas}
+      disableWebCutoutFilter={usesSpriteAtlas || usesAlienStandee}
       rigRootStyle={undefined}
       rig={rig}
     />
@@ -1378,7 +1438,7 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
  * SpireMap badges, CritterGallery grid, SharedCards, LevelResults, DefeatOverlay, StoryIntro):
  * allocates 0 Reanimated shared values, 0 `useAnimatedStyle`, 0 `useAppActive`/`useReducedMotion`
  * subscriptions, 0 `willChange` GPU layers, preserves die-cut `PaperStandee` cutout/base,
- * and routes Wave 1 foes to the single 5×4 Pose0 thumb sheet!
+ * and routes alien foes to zero-hook `AlienStandeeRig` (or Wave 1 foes to the 5×4 thumb sheet).
  */
 const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
   function StaticLightweightEnemyAvatar({
@@ -1387,6 +1447,11 @@ const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
     hp,
     maxHp = 3,
     mood = 'idle',
+    variant = 'full',
+    alienSlug,
+    alienProfile,
+    alienAssets,
+    useAlienStandee = false,
     quiet = false,
     framed = false,
     scaleTier,
@@ -1400,7 +1465,11 @@ const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
       typeof enemy === 'string'
         ? enemy
         : enemy?.name ?? 'Sparring Foe';
-    const usesSpriteAtlas = hasEnemySpriteAtlas(enemyName);
+    const resolvedAlienSlug = alienSlug ?? toAlienSlug(enemyName);
+    const usesAlienStandee = Boolean(
+      useAlienStandee || alienAssets || hasAlienEnemyAssets(resolvedAlienSlug)
+    );
+    const usesSpriteAtlas = !usesAlienStandee && hasEnemySpriteAtlas(enemyName);
     const explicitTier = typeof enemy === 'object' && enemy && enemy.tier ? enemy.tier : undefined;
     const rawTier = explicitTier ?? getEnemyDefaultTier(enemyName);
     const resolvedTier = Math.max(1, Math.min(4, rawTier)) as EnemyTier;
@@ -1442,7 +1511,9 @@ const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
     const webContain = Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : undefined;
     const resolvedPaperCutout = paperCutout && !silhouette;
     const resolvedStandeeBase =
-      resolvedPaperCutout && (showStandeeBase ?? (!framed && size >= 36));
+      resolvedPaperCutout &&
+      variant !== 'closeup' &&
+      (showStandeeBase ?? (!framed && size >= 36));
     const borderPx = size >= 96 ? 2.9 : size >= 64 ? 2.5 : size >= 44 ? 2.1 : 1.5;
 
     const rig = (
@@ -1452,7 +1523,27 @@ const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
         overheadLighting={false}
         scaleTier={resolvedScaleTier}
       >
-        {usesSpriteAtlas ? (
+        {usesAlienStandee ? (
+          <AlienStandeeRig
+            slug={resolvedAlienSlug}
+            enemyName={enemyName}
+            size={size}
+            variant={variant}
+            assets={alienAssets}
+            profile={alienProfile}
+            hp={hp}
+            maxHp={maxHp}
+            healthState={healthState}
+            mood={effectiveMood}
+            massClass={getEnemyMassClass(enemyName, resolvedScaleTier)}
+            tier={resolvedTier}
+            isBoss={resolvedScaleTier === 'boss'}
+            animate={false}
+            lightweight
+            quiet={quiet}
+            silhouette={silhouette}
+          />
+        ) : usesSpriteAtlas ? (
           <EnemySpriteRig
             enemyName={enemyName}
             size={size}
@@ -1520,7 +1611,7 @@ const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
               baseOffsetY={1}
               borderPx={borderPx}
               silhouetteMode={silhouette}
-              disableWebFilter={usesSpriteAtlas}
+              disableWebFilter={usesSpriteAtlas || usesAlienStandee}
               fill
             >
               {rig}
@@ -1550,7 +1641,8 @@ const staticStageStyles = StyleSheet.create({
 });
 
 export const EnemyAvatar: React.FC<EnemyAvatarProps> = memo(function EnemyAvatar(props) {
-  if (props.lightweight && !props.interactive && !props.reaction) {
+  const hasDirectHit = Boolean(props.hitReactionNonce && props.hitReactionNonce > 0);
+  if (props.lightweight && !props.interactive && !props.reaction && !hasDirectHit) {
     if (props.animate === false) {
       return <StaticLightweightEnemyAvatar {...props} />;
     }
@@ -1566,8 +1658,15 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
   maxHp = 3,
   mood = 'idle',
   reaction = null,
+  lastHitDamage,
+  hitReactionNonce,
   hitTier,
   hitKind,
+  variant = 'full',
+  alienSlug,
+  alienProfile,
+  alienAssets,
+  useAlienStandee = false,
   hideImpactStars = false,
   lightweight = false,
   animate = true,
@@ -1589,10 +1688,14 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
     typeof enemy === 'string'
       ? enemy
       : enemy?.name ?? 'Sparring Foe';
-  const usesSpriteAtlas = hasEnemySpriteAtlas(enemyName);
+  const resolvedAlienSlug = alienSlug ?? toAlienSlug(enemyName);
+  const usesAlienStandee = Boolean(
+    useAlienStandee || alienAssets || hasAlienEnemyAssets(resolvedAlienSlug)
+  );
+  const usesSpriteAtlas = !usesAlienStandee && hasEnemySpriteAtlas(enemyName);
   const shouldAnimate = animate && !lightweight && !reducedMotion && appActive;
   const shouldLightweightBreathe =
-    animate && lightweight && !reducedMotion && appActive && !quiet && !usesSpriteAtlas;
+    animate && lightweight && !reducedMotion && appActive && !quiet && !usesSpriteAtlas && !usesAlienStandee;
   const explicitTier = typeof enemy === 'object' && enemy && enemy.tier ? enemy.tier : undefined;
   const rawTier = explicitTier ?? getEnemyDefaultTier(enemyName);
   const resolvedTier = Math.max(1, Math.min(4, rawTier)) as EnemyTier;
@@ -1648,7 +1751,7 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
     healthState,
     personality,
     pivots,
-    atlasBakedIdle: usesSpriteAtlas,
+    atlasBakedIdle: usesSpriteAtlas || usesAlienStandee,
     spriteTempo,
     reaction,
     hitTier,
@@ -1790,7 +1893,14 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
   const entranceDropMs = Math.round(CREATURE_FX.entranceDropMs * MASS_CLASS[massClass].timeMult);
   const resolvedPaperCutout = paperCutout && !silhouette;
   const resolvedStandeeBase =
-    resolvedPaperCutout && (showStandeeBase ?? (!framed && size >= 36));
+    resolvedPaperCutout &&
+    variant !== 'closeup' &&
+    (showStandeeBase ?? (!framed && size >= 36));
+  const resolvedHitDamage = lastHitDamage ?? reaction?.damage ?? null;
+  const resolvedHitNonce =
+    hitReactionNonce ??
+    (reaction && (reaction.type === 'pain' || reaction.type === 'crit_pain') ? reaction.id : 0);
+  const isFollowUpHit = reaction?.isLeadBeat === false;
 
   return (
     <CreatureStage
@@ -1812,9 +1922,9 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
       showStandeeBase={resolvedStandeeBase}
       silhouetteMode={silhouette}
       animatedCutout={animate}
-      disableWebCutoutFilter={usesSpriteAtlas}
+      disableWebCutoutFilter={usesSpriteAtlas || usesAlienStandee}
       shadow={
-        lightweight || silhouette
+        lightweight || silhouette || variant === 'closeup'
           ? undefined
           : {
               testID: 'enemy-ground-shadow',
@@ -1824,16 +1934,55 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
               penumbraStyle: motion.groundPenumbraStyle,
             }
       }
-      rigRootStyle={lightweight ? lightweightRigStyle : motion.rigRootStyle}
+      rigRootStyle={
+        usesAlienStandee
+          ? undefined
+          : lightweight
+            ? lightweightRigStyle
+            : motion.rigRootStyle
+      }
       rig={
-        <Animated.View style={[StyleSheet.absoluteFill, massClass === 'boss' ? bossKoStyle : undefined]}>
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            !usesAlienStandee && massClass === 'boss' ? bossKoStyle : undefined,
+          ]}
+        >
           <RigVisualProvider
             silhouette={silhouette}
             facing={resolvedFacing}
             overheadLighting={!lightweight}
             scaleTier={resolvedScaleTier}
           >
-            {usesSpriteAtlas ? (
+            {usesAlienStandee ? (
+              <AlienStandeeRig
+                slug={resolvedAlienSlug}
+                enemyName={enemyName}
+                size={size}
+                variant={variant}
+                assets={alienAssets}
+                profile={alienProfile}
+                hp={hp}
+                maxHp={maxHp}
+                healthState={healthState}
+                mood={effectiveMood}
+                activeReaction={motion.activeReaction}
+                reactionKey={motion.reactionKey}
+                lastHitDamage={resolvedHitDamage}
+                hitReactionNonce={resolvedHitNonce}
+                isFollowUpHit={isFollowUpHit}
+                hitTier={reaction?.hitTier ?? reaction?.tier ?? hitTier}
+                hitKind={resolvedHitKind}
+                massClass={massClass}
+                tier={resolvedTier}
+                isBoss={resolvedScaleTier === 'boss'}
+                animate={animate}
+                lightweight={lightweight}
+                quiet={quiet}
+                silhouette={silhouette}
+                externalClockSec={shouldAnimate ? motion.spriteIdleSec : undefined}
+              />
+            ) : usesSpriteAtlas ? (
               <EnemySpriteRig
                 enemyName={enemyName}
                 size={size}
@@ -1871,10 +2020,10 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
                 />
               </EnemyBlinkProvider>
             )}
-            {!lightweight && !silhouette && (
+            {!lightweight && !silhouette && variant !== 'closeup' && (
               <CreatureDamageOverlay
                 healthState={healthState}
-                headStyle={usesSpriteAtlas ? undefined : motion.headStyle}
+                headStyle={usesSpriteAtlas || usesAlienStandee ? undefined : motion.headStyle}
                 animate={shouldAnimate}
                 suppressBandages
                 testID="enemy-damage-overlay"

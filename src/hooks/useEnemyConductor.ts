@@ -12,6 +12,10 @@ export interface EnemyConductorReactionMeta {
   hitTier?: HitTier;
   hitKind?: HitKind;
   moveKind?: string;
+  /** Actual numeric player damage dealt on this hit (drives 1–50 / 51–199 / 200+ alien hit poses). */
+  damage?: number;
+  /** True on the primary lead beat of a match cascade (false on smaller after-effect follow-ups). */
+  isLeadBeat?: boolean;
 }
 
 export interface EnemyConductorReactionEvent extends EnemyReactionEvent, EnemyConductorReactionMeta {}
@@ -28,6 +32,10 @@ interface UseEnemyConductorOptions {
 interface EnemyConductorState {
   mood: EnemyAmbientMood;
   reaction: EnemyConductorReactionEvent | null;
+  /** Numeric damage dealt on the latest `pain` / `crit_pain` reaction (or `null` before first hit). */
+  lastHitDamage: number | null;
+  /** Monotonic counter incremented on every `pain` / `crit_pain` reaction for reliable hit re-triggers. */
+  hitReactionNonce: number;
   triggerReaction: (type: EnemyReactionType, meta?: EnemyConductorReactionMeta) => void;
 }
 
@@ -46,13 +54,23 @@ export function useEnemyConductor(options: UseEnemyConductorOptions): EnemyCondu
   } = options;
 
   const [reaction, setReaction] = useState<EnemyConductorReactionEvent | null>(null);
+  const [lastHitDamage, setLastHitDamage] = useState<number | null>(null);
+  const [hitReactionNonce, setHitReactionNonce] = useState(0);
   const reactionCounterRef = useRef(0);
+  const hitNonceRef = useRef(0);
 
   const naturallySleepy = isNaturallySleepyEnemy(enemyName);
 
   const emitReaction = useCallback((type: EnemyReactionType, meta?: EnemyConductorReactionMeta) => {
     reactionCounterRef.current += 1;
     setReaction(meta ? { type, id: reactionCounterRef.current, ...meta } : { type, id: reactionCounterRef.current });
+    if (type === 'pain' || type === 'crit_pain') {
+      hitNonceRef.current += 1;
+      setHitReactionNonce(hitNonceRef.current);
+      if (typeof meta?.damage === 'number' && Number.isFinite(meta.damage) && meta.damage > 0) {
+        setLastHitDamage(meta.damage);
+      }
+    }
   }, []);
 
   const mood = useMemo(
@@ -72,8 +90,10 @@ export function useEnemyConductor(options: UseEnemyConductorOptions): EnemyCondu
     () => ({
       mood,
       reaction,
+      lastHitDamage,
+      hitReactionNonce,
       triggerReaction: emitReaction,
     }),
-    [mood, reaction, emitReaction]
+    [mood, reaction, lastHitDamage, hitReactionNonce, emitReaction]
   );
 }

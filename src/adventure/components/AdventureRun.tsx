@@ -898,12 +898,25 @@ const AdventureRun: React.FC<Props> = ({
         case 'entrance': triggerEntrance(); break;
       }
     }
+    const hitDamage = beat.displayDamage ?? beat.damage;
     switch (row.enemy) {
       case 'criticalHit':
-        triggerEnemyReaction('crit_pain', { hitTier: tier, hitKind: hitKindOf(evType), moveKind: evType });
+        triggerEnemyReaction('crit_pain', {
+          hitTier: tier,
+          hitKind: hitKindOf(evType),
+          moveKind: evType,
+          damage: hitDamage,
+          isLeadBeat: beat.lead,
+        });
         break;
       case 'hit':
-        triggerEnemyReaction('pain', { hitTier: tier, hitKind: hitKindOf(evType), moveKind: evType });
+        triggerEnemyReaction('pain', {
+          hitTier: tier,
+          hitKind: hitKindOf(evType),
+          moveKind: evType,
+          damage: hitDamage,
+          isLeadBeat: beat.lead,
+        });
         break;
       case 'gloat': triggerEnemyReaction('taunt'); break;
       case 'attack': triggerEnemyReaction('attack'); break;
@@ -1988,9 +2001,9 @@ const AdventureRun: React.FC<Props> = ({
   const inParryWindup = run.parry?.phase === 'windup';
   const clearTaunting = useCallback(() => setTaunting(false), []);
   const handleAllyImpact = useCallback(
-    (hitKind: HitKind) => {
+    (hitKind: HitKind, damage?: number) => {
       if (runRef.current.status !== 'playing') return;
-      triggerEnemyReaction('pain', { hitTier: 0, hitKind, moveKind: 'hit' });
+      triggerEnemyReaction('pain', { hitTier: 0, hitKind, moveKind: 'hit', damage, isLeadBeat: true });
     },
     [triggerEnemyReaction]
   );
@@ -3546,7 +3559,10 @@ const AdventureRun: React.FC<Props> = ({
                   hp={run.foeHp}
                   maxHp={run.foeMaxHp}
                   mood={enemyMood}
+                  variant="full"
                   reaction={enemyConductor.reaction}
+                  lastHitDamage={enemyConductor.lastHitDamage}
+                  hitReactionNonce={enemyConductor.hitReactionNonce}
                   hitTier={enemyConductor.reaction?.hitTier}
                   hitKind={enemyConductor.reaction?.hitKind}
                   hideImpactStars={true}

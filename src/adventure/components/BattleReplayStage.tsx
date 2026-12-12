@@ -649,7 +649,14 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
                   hp={Math.max(0, foeHpAfter)}
                   maxHp={safeMaxHp}
                   mood={isKo ? 'cornered' : 'idle'}
+                  variant="full"
                   reaction={enemyReaction}
+                  lastHitDamage={enemyReaction?.damage ?? null}
+                  hitReactionNonce={
+                    enemyReaction && (enemyReaction.type === 'pain' || enemyReaction.type === 'crit_pain')
+                      ? enemyReaction.id
+                      : 0
+                  }
                   hitTier={enemyReaction?.hitTier}
                   hitKind={enemyReaction?.hitKind}
                   facing="left"

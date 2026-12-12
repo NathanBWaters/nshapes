@@ -185,12 +185,15 @@ export function useReplayStageController(options: ReplayStageControllerOptions) 
       }
 
       // Mirror AdventureRun's unified enemy reaction mapping
+      const hitDamage = beat.displayDamage ?? beat.damage;
       switch (row.enemy) {
         case 'criticalHit':
           pushEnemyReaction('crit_pain', {
             hitTier: tier,
             hitKind: hitKindOf(evType),
             moveKind: evType,
+            damage: hitDamage,
+            isLeadBeat: beat.lead,
           });
           break;
         case 'hit':
@@ -198,6 +201,8 @@ export function useReplayStageController(options: ReplayStageControllerOptions) 
             hitTier: tier,
             hitKind: hitKindOf(evType),
             moveKind: evType,
+            damage: hitDamage,
+            isLeadBeat: beat.lead,
           });
           break;
         case 'gloat':

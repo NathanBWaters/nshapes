@@ -72,7 +72,7 @@ export interface UseCoopFightSyncOptions {
   /** System Reduced Motion preference (when true, ally volleys show a stationary contact pulse). */
   reducedMotion?: boolean;
   /** Called on the exact frame an ally particle volley hits the enemy (subtle enemy flinch only). */
-  onAllyImpact?: (hitKind: HitKind) => void;
+  onAllyImpact?: (hitKind: HitKind, damage?: number) => void;
   conductor: {
     triggerHeal: () => void;
     triggerPowerup: () => void;
@@ -598,7 +598,7 @@ export const useCoopFightSync = ({
               setAllyPendingDamage(p => Math.max(0, p - visualDropForEvent));
             }
             if (!endedRef.current) {
-              onAllyImpactRef.current?.(hitKind);
+              onAllyImpactRef.current?.(hitKind, dmg);
             }
           }, ALLY_VOLLEY_LEAD_FLIGHT_MS);
         }

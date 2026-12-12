@@ -42,6 +42,7 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
 import type { AdventureSave, LevelDef, MechanicDef, PassiveId, SynergyAttrId } from '../types';
 import { prefetchEnemyAtlas } from '@/components/enemies/enemySpriteRegistry';
+import { prefetchAlienEnemyAssets } from '@/components/enemies/alienEnemyRegistry';
 import { prefetchBiomeBackdrop } from './StageBackdrop';
 import { getBiome } from '../data/biomes';
 import { foeDisplay, levelFoe } from '../data/foes';
@@ -966,6 +967,7 @@ const LevelPreview: React.FC<Props> = props => {
     const foe = levelFoe(level);
     void prefetchBiomeBackdrop(level.biome);
     void prefetchEnemyAtlas(foe.name);
+    void prefetchAlienEnemyAssets(foe.name);
   }, [level]);
 
   useEffect(() => {
