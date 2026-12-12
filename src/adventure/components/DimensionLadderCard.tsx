@@ -1,43 +1,50 @@
 /**
- * Pre-Fight Dynamic Enemy Dimensions Ladder Card (`DimensionLadderCard`).
+ * Pre-Fight Visual Board Traits Ladder Card (`DimensionLadderCard`).
  *
  * Shown on both **Adventure Level Preview** (`LevelPreview.tsx`) and
  * **Starfall Summit Encounter Preview** (`SpireEncounterPreview.tsx`).
  *
- * Plain-English, scannable papercraft cardstock panel showing:
- *  - Starting Board & Locked Visual Look (e.g. `Starts 1D · Number (All Blue Bolts) · ×1`)
- *    so players can pick fighters & weapons that exploit the locked visual signature.
- *  - Horizontal Escalation Ladder chips (`1D (×1) → 2D +Color (×4) → 3D +Shape (×16)`)
- *    with crisp time/move triggers.
- *  - Highlighted Amber Experimental Fast-Track Gate callout(s) with slow fallback
- *    (e.g. `Fast-Track: Light 2 cards on fire → 2D (+Color) early (or 38s)`).
- *  - Generalized Trait Surge badge (`Trait Surge: +Shading (+1D · ×4 burst)`).
- *  - Optional multi-wave summary for multi-head bosses (e.g. 5-5 The Hydra).
+ * Visually demonstrates how the board's active traits evolve during a fight by
+ * showing a 3-card all-different trio for each stage — locked traits stay
+ * identical across all 3 cards while every active trait spans all 3 values:
+ *  - Stage 1 (Start): e.g. 1 Trait · Color → [2 Orange Bolts] [2 Blue Bolts] [2 Pink Bolts]
+ *  - Stage 2 (+Number): 2 Traits · +Number → [1 Orange Bolt] [2 Blue Bolts] [3 Pink Bolts]
+ *  - Stage 3 (+Shape): 3 Traits · +Shape → [1 Orange Circle] [2 Blue Triangles] [3 Pink Bolts]
+ *  - Optional Surge stage (rose-tinted) when Trait Surge introduces another trait
+ *    temporarily (or a compact Surge callout when that trait is already a permanent step).
+ *  - Optional multi-wave summary for multi-head bosses (e.g. Nebula Tri-Hydra).
+ *
+ * Intentionally omits internal progression triggers (timers, move counts, fast-track
+ * gates) and raw damage multipliers (`×4`, `×16`) so players immediately grasp what
+ * the cards evolve into without math or rule clutter.
  *
  * Guardrails:
  *  - Flat non-interactive cardstock info surface (Clarity Principle 2: zero button chrome).
- *  - Plain English, zero raw OS emojis, ONLY registered `ICON_REGISTRY` icons.
- *  - All text >= 11px (`MIN_READABLE_FONT_PX`) with `MONO_FONT` + `tabular-nums`.
+ *  - Plain English, zero raw OS emojis, zero banned `dimension`/`1D-5D` wording,
+ *    ONLY registered `ICON_REGISTRY` icons.
+ *  - All `<Text>` >= 11px (`MIN_READABLE_FONT_PX`) with `MONO_FONT` + `tabular-nums`.
  */
-import React from 'react';
+import React, { memo, useId } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Circle, Defs, G, Pattern, Polygon, Rect, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { PaperTextureLayer } from '@/components/papercraft';
-import type { AttributeName, Color, Shape, Shading } from '@/types';
+import type { AttributeName, Background, Color, Shading, Shape } from '@/types';
 import { useColorblind } from '@/utils/cardColors';
 import {
+  CARD_SHAPE_GEOMETRY,
+  CARD_STOCK_BORDER,
   COLOR_BADGE_LETTER,
   formatColorName,
   formatShapeName,
+  getCardShapeColor,
+  getCardStockBackground,
 } from '@/utils/cardVisuals';
 import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { SURGE_RULES } from '../data/rules';
 import {
   defaultLockedValue,
-  DIMENSION_MULTIPLIER_BASE,
-  dimensionMultiplierFor,
   SURGE_TRAIT_PRIORITY,
   TRAIT_DISPLAY_NAME,
   traitCountLabel,
@@ -64,9 +71,29 @@ export interface DimensionLadderCardProps {
   surgeTestID?: string;
 }
 
-const formatMult = (dim: number): string => `×${dimensionMultiplierFor(dim).toLocaleString()}`;
+export interface TraitSampleCard {
+  shape: Shape;
+  color: Color;
+  number: 1 | 2 | 3;
+  shading: Shading;
+  background: Background;
+}
 
-const formatMoves = (n: number): string => (n === 1 ? '1 move' : `${n} moves`);
+export interface TraitEvolutionStage {
+  key: string;
+  kind: 'start' | 'step' | 'surge';
+  activeTraits: readonly AttributeName[];
+  addedTrait: AttributeName | null;
+  cards: readonly [TraitSampleCard, TraitSampleCard, TraitSampleCard];
+}
+
+// Canonical ordered 3-value palettes so every locked value stays naturally
+// anchored in its column while the other two columns branch out on evolution.
+const STAGE_COLOR_ORDER: readonly [Color, Color, Color] = ['red', 'green', 'purple'];
+const STAGE_SHAPE_ORDER: readonly [Shape, Shape, Shape] = ['oval', 'diamond', 'squiggle'];
+const STAGE_NUMBER_ORDER: readonly [1, 2, 3] = [1, 2, 3];
+const STAGE_SHADING_ORDER: readonly [Shading, Shading, Shading] = ['solid', 'striped', 'open'];
+const STAGE_BG_ORDER: readonly [Background, Background, Background] = ['white', 'beige', 'charcoal'];
 
 const formatShadingWord = (shading: Shading): string => {
   switch (shading) {
@@ -81,8 +108,9 @@ const formatShadingWord = (shading: Shading): string => {
 };
 
 /**
- * Formats the starting board's locked visual look in natural grandma-friendly English
+ * Formats the starting board's locked visual look in natural plain English
  * (e.g. `"All Blue Bolts"`, `"All 1 Orange Circle"`, `"All Striped Triangles"`, `"All Circles"`).
+ * Used for accessibility labels and exported for diagnostics/tests.
  */
 export const formatLockedLookSummary = (
   start: readonly AttributeName[],
@@ -139,23 +167,31 @@ export const formatLockedLookSummary = (
   return `All ${parts.join(' ')}`;
 };
 
-const formatStepTiming = (step: DimensionStep): string | null => {
-  if (step.gate) {
-    if (step.gate.fallbackSec !== undefined) return `or ${step.gate.fallbackSec}s`;
-    if (step.gate.fallbackMoves !== undefined) return `or ${formatMoves(step.gate.fallbackMoves)}`;
-    return 'Fast-Track';
-  }
-  if (step.atSec !== undefined) return `${step.atSec}s`;
-  if (step.atMoves !== undefined) return formatMoves(step.atMoves);
-  return null;
-};
+/**
+ * Builds the 3 representative sample cards for a board stage:
+ * every active trait spans all 3 distinct values (forming a valid all-different
+ * match), while every inactive trait stays locked to the stage's fixed value.
+ */
+export const buildStageSampleCards = (
+  activeTraits: readonly AttributeName[],
+  locks?: TraitLocks | null
+): readonly [TraitSampleCard, TraitSampleCard, TraitSampleCard] => {
+  const active = new Set<AttributeName>(activeTraits);
+  const lockedColor = defaultLockedValue('color', locks) as Color;
+  const lockedShape = defaultLockedValue('shape', locks) as Shape;
+  const lockedNumber = defaultLockedValue('number', locks) as 1 | 2 | 3;
+  const lockedShading = defaultLockedValue('shading', locks) as Shading;
+  const lockedBg = defaultLockedValue('background', locks) as Background;
 
-const formatGateFallback = (step: DimensionStep): string | null => {
-  const g = step.gate;
-  if (!g) return null;
-  if (g.fallbackSec !== undefined) return `or ${g.fallbackSec}s`;
-  if (g.fallbackMoves !== undefined) return `or ${formatMoves(g.fallbackMoves)}`;
-  return null;
+  const makeCard = (idx: 0 | 1 | 2): TraitSampleCard => ({
+    color: active.has('color') ? STAGE_COLOR_ORDER[idx] : lockedColor,
+    shape: active.has('shape') ? STAGE_SHAPE_ORDER[idx] : lockedShape,
+    number: active.has('number') ? STAGE_NUMBER_ORDER[idx] : lockedNumber,
+    shading: active.has('shading') ? STAGE_SHADING_ORDER[idx] : lockedShading,
+    background: active.has('background') ? STAGE_BG_ORDER[idx] : lockedBg,
+  });
+
+  return [makeCard(0), makeCard(1), makeCard(2)];
 };
 
 const resolveSurgeTrait = (profile: DimensionProfile | null | undefined): AttributeName => {
@@ -167,6 +203,221 @@ const resolveSurgeTrait = (profile: DimensionProfile | null | undefined): Attrib
   return SURGE_TRAIT_PRIORITY.find(t => !finalTraits.has(t)) ?? 'shading';
 };
 
+/** Builds the ordered visual stages (start, permanent steps, and optional surge stage). */
+export const buildEvolutionStages = (
+  startTraits: readonly AttributeName[],
+  steps: readonly DimensionStep[],
+  locks: TraitLocks | undefined,
+  includeSurgeStage: boolean,
+  surgeTrait: AttributeName
+): {
+  stages: TraitEvolutionStage[];
+  surgeAddsNewTrait: boolean;
+} => {
+  const stages: TraitEvolutionStage[] = [];
+  const running: AttributeName[] = [];
+
+  for (const trait of startTraits) {
+    if (!running.includes(trait)) running.push(trait);
+  }
+  const initialActive = [...running];
+  stages.push({
+    key: 'start',
+    kind: 'start',
+    activeTraits: initialActive,
+    addedTrait: null,
+    cards: buildStageSampleCards(initialActive, locks),
+  });
+
+  steps.forEach((step, idx) => {
+    if (!running.includes(step.addTrait)) running.push(step.addTrait);
+    const snapshot = [...running];
+    stages.push({
+      key: `step-${idx + 1}-${step.addTrait}`,
+      kind: 'step',
+      activeTraits: snapshot,
+      addedTrait: step.addTrait,
+      cards: buildStageSampleCards(snapshot, locks),
+    });
+  });
+
+  const surgeAddsNewTrait = !running.includes(surgeTrait);
+  if (includeSurgeStage && surgeAddsNewTrait) {
+    const surgeActive = [...running, surgeTrait];
+    stages.push({
+      key: `surge-${surgeTrait}`,
+      kind: 'surge',
+      activeTraits: surgeActive,
+      addedTrait: surgeTrait,
+      cards: buildStageSampleCards(surgeActive, locks),
+    });
+  }
+
+  return { stages, surgeAddsNewTrait };
+};
+
+// ─── Crisp Miniature Papercraft Card Renderer ────────────────────────────────
+
+const MINI_CELL_W = 24.9;
+const MINI_CELL_H = 31.3;
+const MINI_SINGLE_VIEWBOX = `0.1 0.1 ${MINI_CELL_W} ${MINI_CELL_H}`;
+const MINI_MULTI_VIEWBOX_W = 78;
+const MINI_MULTI_VIEWBOX = `0.1 0.1 ${MINI_MULTI_VIEWBOX_W} ${MINI_CELL_H}`;
+const MINI_SLOT_X: Record<1 | 2 | 3, readonly number[]> = {
+  1: [26.55],
+  2: [12.4, 40.7],
+  3: [1.1, 26.55, 52.0],
+};
+// Wider hatch pitch + bold outline stroke so Solid / Striped / Open read cleanly at thumbnail size
+const MINI_STRIPE_PITCH = 5.2;
+const MINI_OUTLINE_STROKE = 2.5;
+const MINI_SOLID_STROKE = 0.9;
+
+const MiniTraitCard: React.FC<{
+  card: TraitSampleCard;
+  singleCell: boolean;
+  colorblind: boolean;
+  patternUid: string;
+  testID?: string;
+}> = memo(function MiniTraitCard({ card, singleCell, colorblind, patternUid, testID }) {
+  const strokeColor = getCardShapeColor(card.color, card.background);
+  const bgColor = getCardStockBackground(card.background);
+  const isCharcoal = card.background === 'charcoal';
+  const isMist = card.background === 'beige';
+  const borderColor = isCharcoal
+    ? '#57534E'
+    : isMist
+      ? (CARD_STOCK_BORDER.beige ?? '#6489B8')
+      : '#CFC1A7';
+  const borderBottomColor = isCharcoal ? '#292524' : isMist ? '#486894' : '#B39F7D';
+
+  const isSolid = card.shading === 'solid';
+  const isStriped = card.shading === 'striped';
+  const patternId = `mini-stripe-${patternUid}`;
+  const fill = isSolid ? strokeColor : isStriped ? `url(#${patternId})` : 'transparent';
+  const shadowFill = isCharcoal ? 'rgba(0, 0, 0, 0.42)' : 'rgba(54, 36, 18, 0.18)';
+
+  const slots = singleCell ? [0] : MINI_SLOT_X[card.number];
+  const { cx, cy, r } = CARD_SHAPE_GEOMETRY.circle;
+  const solidR = r + 0.7;
+
+  return (
+    <View style={st.miniCardCol} testID={testID}>
+      <View
+        style={[
+          st.miniCardFace,
+          {
+            backgroundColor: bgColor,
+            borderColor,
+            borderBottomColor,
+          },
+        ]}
+      >
+        <Svg
+          width="100%"
+          height={singleCell ? '92%' : '86%'}
+          viewBox={singleCell ? MINI_SINGLE_VIEWBOX : MINI_MULTI_VIEWBOX}
+          preserveAspectRatio="xMidYMid meet"
+        >
+          {isStriped && (
+            <Defs>
+              <Pattern
+                id={patternId}
+                patternUnits="userSpaceOnUse"
+                width={MINI_STRIPE_PITCH}
+                height={MINI_STRIPE_PITCH}
+                patternTransform="rotate(45)"
+              >
+                <Rect
+                  x="0"
+                  y="0"
+                  width={MINI_STRIPE_PITCH}
+                  height={MINI_STRIPE_PITCH * 0.46}
+                  fill={strokeColor}
+                />
+              </Pattern>
+            </Defs>
+          )}
+
+          {card.shape === 'oval'
+            ? slots.map((dx, i) => (
+                <G key={i} transform={dx ? `translate(${dx}, 0)` : undefined}>
+                  {isSolid && (
+                    <Circle cx={cx + 0.7} cy={cy + 1.15} r={solidR} fill={shadowFill} />
+                  )}
+                  <Circle
+                    cx={cx}
+                    cy={cy}
+                    r={isSolid ? solidR : r}
+                    fill={fill}
+                    stroke={isSolid ? 'none' : strokeColor}
+                    strokeWidth={isSolid ? 0 : MINI_OUTLINE_STROKE}
+                  />
+                </G>
+              ))
+            : card.shape === 'diamond'
+              ? slots.map((dx, i) => (
+                  <G key={i} transform={dx ? `translate(${dx}, 0)` : undefined}>
+                    {isSolid && (
+                      <Polygon
+                        points={CARD_SHAPE_GEOMETRY.trianglePoints}
+                        transform="translate(0.7, 1.15)"
+                        fill={shadowFill}
+                        stroke={shadowFill}
+                        strokeWidth={MINI_SOLID_STROKE}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+                    )}
+                    <Polygon
+                      points={CARD_SHAPE_GEOMETRY.trianglePoints}
+                      fill={fill}
+                      stroke={strokeColor}
+                      strokeWidth={isSolid ? MINI_SOLID_STROKE : MINI_OUTLINE_STROKE}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    />
+                  </G>
+                ))
+              : slots.map((dx, i) => (
+                  <G key={i} transform={dx ? `translate(${dx}, 0)` : undefined}>
+                    {isSolid && (
+                      <Polygon
+                        points={CARD_SHAPE_GEOMETRY.boltPoints}
+                        transform="translate(0.7, 1.15)"
+                        fill={shadowFill}
+                        stroke={shadowFill}
+                        strokeWidth={MINI_SOLID_STROKE}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+                    )}
+                    <Polygon
+                      points={CARD_SHAPE_GEOMETRY.boltPoints}
+                      fill={fill}
+                      stroke={strokeColor}
+                      strokeWidth={isSolid ? MINI_SOLID_STROKE : MINI_OUTLINE_STROKE}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    />
+                  </G>
+                ))}
+        </Svg>
+      </View>
+
+      {colorblind && (
+        <Text
+          style={[st.cbLetter, { color: strokeColor }]}
+          numberOfLines={1}
+          importantForAccessibility="no"
+        >
+          {COLOR_BADGE_LETTER[card.color]}
+        </Text>
+      )}
+    </View>
+  );
+});
+
 export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
   profile,
   waveProfiles,
@@ -176,6 +427,8 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
   testID = 'dimension-ladder-card',
   surgeTestID = 'preview-shading-surge',
 }) => {
+  const rawUid = useId();
+  const uid = rawUid.replace(/[^a-zA-Z0-9_-]/g, '');
   const contextColorblind = useColorblind();
   const colorblind = colorblindProp ?? contextColorblind;
   const textScale = useTextScale();
@@ -189,9 +442,26 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
     ? primary.start
     : ['shape', 'color', 'number'];
   const steps = primary?.steps ?? [];
-  const startDim = Math.max(1, startTraits.length);
-  const peakStepDim = Math.min(5, startDim + steps.length);
-  const peakWithSurgeDim = hasSurge && peakStepDim < 4 ? peakStepDim + 1 : peakStepDim;
+  const surgeTrait = resolveSurgeTrait(primary);
+  const showSurge = hasSurge && !suppressSurgeBadge;
+
+  const { stages, surgeAddsNewTrait } = buildEvolutionStages(
+    startTraits,
+    steps,
+    primary?.locks,
+    showSurge,
+    surgeTrait
+  );
+
+  const startDim = stages[0].activeTraits.length;
+  const peakDim = stages[stages.length - 1].activeTraits.length;
+  const rangeText =
+    peakDim > startDim ? `${startDim} → ${peakDim} Traits` : traitCountLabel(startDim);
+
+  // Use a big centered single shape ONLY when count stays locked at 1 for the entire ladder
+  const numberEverActive = stages.some(s => s.activeTraits.includes('number'));
+  const lockedNumber = defaultLockedValue('number', primary?.locks) as 1 | 2 | 3;
+  const useSingleCell = !numberEverActive && lockedNumber === 1;
 
   const startTraitNames = startTraits.map(t => TRAIT_DISPLAY_NAME[t]).join(', ');
   const lockedLook = formatLockedLookSummary(
@@ -203,30 +473,29 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
     colorblind
   );
 
-  const startCountLabel = traitCountLabel(startDim);
-  const openingLine = lockedLook
-    ? `Starts ${startCountLabel} · ${startTraitNames} (${lockedLook}) · ${formatMult(startDim)}`
-    : `Starts ${startCountLabel} · ${startTraitNames} · ${formatMult(startDim)}`;
-
-  const gateSteps = steps
-    .map((step, index) => ({ step, targetDim: Math.min(5, startDim + index + 1) }))
-    .filter((entry): entry is { step: DimensionStep & { gate: NonNullable<DimensionStep['gate']> }; targetDim: number } =>
-      Boolean(entry.step.gate)
-    );
-
-  const surgeTrait = resolveSurgeTrait(primary);
-  const surgeTraitName = TRAIT_DISPLAY_NAME[surgeTrait];
-  const surgeSec = Math.round((primary?.surge?.surgeMs ?? SURGE_RULES.surgeMs) / 1000);
-  const calmSec = Math.round((primary?.surge?.calmMs ?? SURGE_RULES.calmMs) / 1000);
-
   const extraWaves = (waveProfiles ?? []).slice(1);
+  const labelColWidth = Math.round(92 * Math.min(textScale, 1.18));
+
+  const a11ySteps = stages
+    .slice(1)
+    .map(stage => {
+      const added = stage.addedTrait ? TRAIT_DISPLAY_NAME[stage.addedTrait] : '';
+      return stage.kind === 'surge'
+        ? `Trait Surge adds ${added}`
+        : `${traitCountLabel(stage.activeTraits.length)} adds ${added}`;
+    })
+    .join(', then ');
+
+  const accessibilitySummary = [
+    `Board traits start with ${traitCountLabel(startDim)}: ${startTraitNames}${lockedLook ? ` (${lockedLook})` : ''}`,
+    a11ySteps ? `Evolves: ${a11ySteps}` : '',
+    showSurge && !surgeAddsNewTrait ? `Trait Surge bursts ${TRAIT_DISPLAY_NAME[surgeTrait]} early` : '',
+  ]
+    .filter(Boolean)
+    .join('. ');
 
   return (
-    <View
-      testID={testID}
-      style={st.card}
-      accessibilityLabel={`${openingLine}${steps.length > 0 ? `. Escalates to ${traitCountLabel(peakStepDim)} ${formatMult(peakStepDim)}.` : ''}`}
-    >
+    <View testID={testID} style={st.card} accessibilityLabel={accessibilitySummary}>
       <PaperTextureLayer tone="cream" opacity={0.38} borderRadius={10} />
 
       {/* Header row */}
@@ -239,103 +508,102 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
         </View>
         <View style={st.rangePill} testID="dimension-ladder-range">
           <Text style={[st.rangePillText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
-            {peakWithSurgeDim > startDim
-              ? `${formatMult(startDim)} → ${formatMult(peakWithSurgeDim)}`
-              : `${startCountLabel} · ${formatMult(startDim)}`}
+            {rangeText}
           </Text>
         </View>
       </View>
 
-      {/* Starting Board & Locked Visual Signature */}
-      <View style={st.startRow} testID="dimension-ladder-start">
-        {lockedLook && <Icon name="lorc/padlock" size={12} color={PAPER.inkMuted} noShadow />}
-        <Text style={[st.startText, { fontSize: scaleText(12, textScale) }]}>
-          {openingLine}
-        </Text>
-      </View>
+      {/* Visual Evolution Stages — column-aligned 3-card trios */}
+      <View style={st.stagesList} testID="dimension-ladder-steps">
+        {stages.map((stage, stageIdx) => {
+          const isStart = stage.kind === 'start';
+          const isSurgeRow = stage.kind === 'surge';
+          const rowTestID = isStart
+            ? 'dimension-ladder-start'
+            : isSurgeRow
+              ? surgeTestID
+              : `dimension-step-${stageIdx}`;
+          const countLabel = isSurgeRow ? 'Surge' : traitCountLabel(stage.activeTraits.length);
+          const traitLabel = isStart
+            ? startTraitNames
+            : `+ ${stage.addedTrait ? TRAIT_DISPLAY_NAME[stage.addedTrait] : ''}`;
 
-      {/* Horizontal Escalation Steps */}
-      {steps.length > 0 && (
-        <View style={st.stepsRow} testID="dimension-ladder-steps">
-          <View style={[st.stepChip, st.stepChipStart]} testID="dimension-step-start">
-            <Text style={[st.stepChipMain, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
-              {`${startCountLabel} (${formatMult(startDim)})`}
-            </Text>
-          </View>
+          return (
+            <React.Fragment key={stage.key}>
+              {stageIdx > 0 && (
+                <View style={st.connectorRow} importantForAccessibility="no">
+                  <View style={{ width: labelColWidth }} />
+                  <View style={st.connectorTrack}>
+                    <View style={st.connectorCardsSpan}>
+                      <Text style={[st.connectorArrow, isSurgeRow && st.connectorArrowSurge]}>
+                        ↓
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              )}
 
-          {steps.map((step, idx) => {
-            const targetDim = Math.min(5, startDim + idx + 1);
-            const timing = formatStepTiming(step);
-            const isGate = Boolean(step.gate);
-            return (
-              <React.Fragment key={`${step.addTrait}-${idx}`}>
-                <Text style={st.stepArrow} importantForAccessibility="no">
-                  →
-                </Text>
-                <View
-                  testID={`dimension-step-${idx + 1}`}
-                  style={[st.stepChip, isGate && st.stepChipGate]}
-                >
-                  <View style={st.stepChipHead}>
-                    {isGate && (
-                      <Icon name="lorc/power-lightning" size={11} color="#B45309" noShadow />
+              <View
+                testID={rowTestID}
+                style={[
+                  st.stageRow,
+                  isStart && st.stageRowStart,
+                  isSurgeRow && st.stageRowSurge,
+                ]}
+              >
+                <View style={[st.stageMeta, { width: labelColWidth }]}>
+                  <View style={st.stageCountRow}>
+                    {isSurgeRow && (
+                      <Icon name="delapouite/sparkles" size={11} color={TONE.surge} noShadow />
                     )}
                     <Text
                       style={[
-                        st.stepChipMain,
-                        isGate && st.stepChipMainGate,
+                        st.stageCount,
+                        isSurgeRow && st.stageCountSurge,
                         { fontSize: scaleText(11, textScale) },
                       ]}
                       numberOfLines={1}
                     >
-                      {`${traitCountLabel(targetDim)} +${TRAIT_DISPLAY_NAME[step.addTrait]} (${formatMult(targetDim)})`}
+                      {countLabel}
                     </Text>
                   </View>
-                  {timing && (
-                    <Text
-                      style={[
-                        st.stepChipSub,
-                        isGate && st.stepChipSubGate,
-                        { fontSize: scaleText(11, textScale) },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {timing}
-                    </Text>
-                  )}
+                  <Text
+                    style={[
+                      st.stageTrait,
+                      !isStart && !isSurgeRow && st.stageTraitAdded,
+                      isSurgeRow && st.stageTraitSurge,
+                      { fontSize: scaleText(startTraits.length >= 3 && isStart ? 11 : 12, textScale) },
+                    ]}
+                  >
+                    {traitLabel}
+                  </Text>
                 </View>
-              </React.Fragment>
-            );
-          })}
-        </View>
-      )}
 
-      {/* Experimental Fast-Track Conditional Gate Callouts */}
-      {gateSteps.map(({ step, targetDim }, idx) => {
-        const fallback = formatGateFallback(step);
-        return (
-          <View
-            key={`gate-${step.addTrait}-${idx}`}
-            testID={`dimension-ladder-gate-${idx}`}
-            style={st.gateCallout}
-          >
-            <Icon name="lorc/power-lightning" size={14} color="#B45309" noShadow />
-            <Text style={[st.gateCalloutText, { fontSize: scaleText(11.5, textScale) }]}>
-              <Text style={st.gateCalloutLabel}>Fast-Track: </Text>
-              {`${step.gate.label} → ${traitCountLabel(targetDim)} (+${TRAIT_DISPLAY_NAME[step.addTrait]}) early`}
-              {fallback ? ` (${fallback})` : ''}
-            </Text>
-          </View>
-        );
-      })}
+                <View style={st.cardsStrip}>
+                  {stage.cards.map((card, cardIdx) => (
+                    <MiniTraitCard
+                      key={`${stage.key}-c${cardIdx}`}
+                      card={card}
+                      singleCell={useSingleCell}
+                      colorblind={colorblind}
+                      patternUid={`${uid}-${stageIdx}-${cardIdx}`}
+                      testID={`dimension-stage-${stageIdx}-card-${cardIdx}`}
+                    />
+                  ))}
+                </View>
+              </View>
+            </React.Fragment>
+          );
+        })}
+      </View>
 
-      {/* Generalized Trait Surge Badge */}
-      {hasSurge && !suppressSurgeBadge && (
-        <View testID={surgeTestID} style={st.surgeBanner}>
-          <Icon name="delapouite/sparkles" size={14} color={TONE.surge} noShadow />
-          <Text style={[st.surgeBannerText, { fontSize: scaleText(11.5, textScale) }]}>
-            <Text style={st.surgeBannerLabel}>Trait Surge: </Text>
-            {`+${surgeTraitName} (×${DIMENSION_MULTIPLIER_BASE} burst · ${surgeSec}s every ${calmSec}s)`}
+      {/* Compact Surge callout when Surge bursts a trait already shown as a permanent stage */}
+      {showSurge && !surgeAddsNewTrait && (
+        <View testID={surgeTestID} style={st.surgeStrip}>
+          <Icon name="delapouite/sparkles" size={13} color={TONE.surge} noShadow />
+          <Text style={[st.surgeStripText, { fontSize: scaleText(11.5, textScale) }]}>
+            <Text style={st.surgeStripLabel}>Trait Surge: </Text>
+            {`+${TRAIT_DISPLAY_NAME[surgeTrait]} bursts in early`}
           </Text>
         </View>
       )}
@@ -353,7 +621,7 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
                 style={[st.waveLine, { fontSize: scaleText(11, textScale) }]}
                 numberOfLines={1}
               >
-                {`Wave ${idx + 2} (${w.foeName}): ${traitCountLabel(wStart)}${wPeak > wStart ? ` → ${traitCountLabel(wPeak)} (${adds})` : ` (${formatMult(wStart)})`}`}
+                {`Wave ${idx + 2} (${w.foeName}): ${traitCountLabel(wStart)}${wPeak > wStart ? ` → ${traitCountLabel(wPeak)} (${adds})` : ''}`}
               </Text>
             );
           })}
@@ -369,9 +637,9 @@ const st = StyleSheet.create({
     borderWidth: 1.25,
     borderColor: '#CEBC9E',
     backgroundColor: PAPER.creamDeep,
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 9,
-    gap: 6,
+    gap: 7,
     overflow: 'hidden',
   },
   headerRow: {
@@ -411,97 +679,122 @@ const st = StyleSheet.create({
     color: INK,
     fontVariant: ['tabular-nums'],
   },
-  startRow: {
+  stagesList: {
+    gap: 0,
+  },
+  connectorRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 8,
+    paddingHorizontal: 8,
+    height: 13,
   },
-  startText: {
+  connectorTrack: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  connectorCardsSpan: {
+    flex: 1,
+    maxWidth: 208,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  connectorArrow: {
     fontFamily: BODY_FONT,
-    fontSize: 12,
-    fontWeight: '700',
-    color: INK,
-    flexShrink: 1,
-    lineHeight: 17,
+    fontSize: 11,
+    lineHeight: 12,
+    fontWeight: '900',
+    color: PAPER.inkSoft,
   },
-  stepsRow: {
+  connectorArrowSurge: {
+    color: TONE.surge,
+  },
+  stageRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 4,
-  },
-  stepChip: {
+    gap: 8,
     backgroundColor: PAPER.cream,
-    borderRadius: 7,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: PAPER.kraftDark,
-    paddingHorizontal: 7,
-    paddingVertical: 3.5,
-    gap: 1,
+    borderColor: '#D6C4A6',
+    paddingHorizontal: 8,
+    paddingVertical: 5.5,
   },
-  stepChipStart: {
-    backgroundColor: '#F6EEDF',
+  stageRowStart: {
+    backgroundColor: '#FAF4E8',
   },
-  stepChipGate: {
-    backgroundColor: '#FEF3C7',
-    borderColor: '#D97706',
+  stageRowSurge: {
+    backgroundColor: PAPER.roseBanner,
+    borderColor: TONE.surge,
   },
-  stepChipHead: {
+  stageMeta: {
+    flexShrink: 0,
+    justifyContent: 'center',
+    gap: 1.5,
+  },
+  stageCountRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
   },
-  stepChipMain: {
+  stageCount: {
     fontFamily: MONO_FONT,
     fontSize: 11,
     fontWeight: '800',
-    color: INK,
+    color: PAPER.inkMuted,
     fontVariant: ['tabular-nums'],
     flexShrink: 1,
   },
-  stepChipMainGate: {
-    color: '#78350F',
+  stageCountSurge: {
+    color: '#9D174D',
   },
-  stepChipSub: {
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    fontWeight: '700',
-    color: PAPER.inkMuted,
-    fontVariant: ['tabular-nums'],
-  },
-  stepChipSubGate: {
-    color: '#92400E',
-  },
-  stepArrow: {
+  stageTrait: {
     fontFamily: BODY_FONT,
     fontSize: 12,
     fontWeight: '900',
-    color: PAPER.inkSoft,
+    color: INK,
+    lineHeight: 15,
   },
-  gateCallout: {
+  stageTraitAdded: {
+    color: '#9A3412',
+  },
+  stageTraitSurge: {
+    color: '#831843',
+  },
+  cardsStrip: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#FEF3C7',
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: '#D97706',
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    justifyContent: 'flex-end',
+    gap: 5,
+    minWidth: 0,
   },
-  gateCalloutText: {
-    fontFamily: BODY_FONT,
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#78350F',
-    flexShrink: 1,
-    lineHeight: 16,
+  miniCardCol: {
+    flex: 1,
+    maxWidth: 66,
+    alignItems: 'center',
+    gap: 1.5,
   },
-  gateCalloutLabel: {
+  miniCardFace: {
+    width: '100%',
+    aspectRatio: 1.46,
+    borderRadius: 6,
+    borderWidth: 1.25,
+    borderBottomWidth: 2.25,
+    paddingHorizontal: 3,
+    paddingVertical: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cbLetter: {
+    fontFamily: MONO_FONT,
+    fontSize: 11,
+    lineHeight: 12,
     fontWeight: '900',
-    color: '#92400E',
   },
-  surgeBanner: {
+  surgeStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -512,7 +805,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 5,
   },
-  surgeBannerText: {
+  surgeStripText: {
     fontFamily: BODY_FONT,
     fontSize: 11.5,
     fontWeight: '600',
@@ -520,7 +813,7 @@ const st = StyleSheet.create({
     flexShrink: 1,
     lineHeight: 16,
   },
-  surgeBannerLabel: {
+  surgeStripLabel: {
     fontWeight: '900',
     color: '#831843',
   },

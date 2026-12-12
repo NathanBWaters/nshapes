@@ -16,7 +16,12 @@ import AdventureRun from '@/adventure/components/AdventureRun';
 import { SurgeBar } from '@/adventure/components/BoardOverlays';
 import DamageSourceExplainer, { resolveDamageSourceCopy } from '@/adventure/components/DamageSourceExplainer';
 import { DimensionHud } from '@/adventure/components/DimensionHud';
-import { DimensionLadderCard, formatLockedLookSummary } from '@/adventure/components/DimensionLadderCard';
+import {
+  buildEvolutionStages,
+  buildStageSampleCards,
+  DimensionLadderCard,
+  formatLockedLookSummary,
+} from '@/adventure/components/DimensionLadderCard';
 import LevelPreview from '@/adventure/components/LevelPreview';
 import ParryIntentBar from '@/adventure/components/ParryIntentBar';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory';
@@ -355,38 +360,120 @@ describe('DimensionLadderCard', () => {
     ).toBe('All 1 Orange Circle');
   });
 
-  it('renders starting locked look, horizontal steps, experimental fast-track gate, and Trait Surge', () => {
+  it('builds all-different 3-card trios per stage with locked traits held constant across every campaign level', () => {
+    const level24 = getLevel('2-4').rules.dimensions!;
+    const { stages } = buildEvolutionStages(level24.start, level24.steps, level24.locks, false, 'shading');
+    expect(stages).toHaveLength(3);
+
+    // Stage 1: 1 Trait · Color — all 2 Solid Bolts across Orange / Blue / Pink
+    expect(stages[0].cards).toEqual([
+      { color: 'red', shape: 'squiggle', number: 2, shading: 'solid', background: 'white' },
+      { color: 'green', shape: 'squiggle', number: 2, shading: 'solid', background: 'white' },
+      { color: 'purple', shape: 'squiggle', number: 2, shading: 'solid', background: 'white' },
+    ]);
+    // Stage 2: 2 Traits · +Number — 1 / 2 / 3 Bolts across Orange / Blue / Pink
+    expect(stages[1].cards).toEqual([
+      { color: 'red', shape: 'squiggle', number: 1, shading: 'solid', background: 'white' },
+      { color: 'green', shape: 'squiggle', number: 2, shading: 'solid', background: 'white' },
+      { color: 'purple', shape: 'squiggle', number: 3, shading: 'solid', background: 'white' },
+    ]);
+    // Stage 3: 3 Traits · +Shape — 1 Orange Circle, 2 Blue Triangles, 3 Pink Bolts
+    expect(stages[2].cards).toEqual([
+      { color: 'red', shape: 'oval', number: 1, shading: 'solid', background: 'white' },
+      { color: 'green', shape: 'diamond', number: 2, shading: 'solid', background: 'white' },
+      { color: 'purple', shape: 'squiggle', number: 3, shading: 'solid', background: 'white' },
+    ]);
+
+    // Exhaustive invariant across every campaign level: every active trait spans 3 distinct values,
+    // every inactive trait stays identical across the 3 preview cards.
+    const ALL_ATTRS = ['shape', 'color', 'number', 'shading', 'background'] as const;
+    for (const lvl of LEVELS) {
+      const prof = lvl.rules.dimensions;
+      if (!prof) continue;
+      const { stages: lvlStages } = buildEvolutionStages(
+        prof.start,
+        prof.steps,
+        prof.locks,
+        Boolean(prof.surge || lvl.rules.shadingSurge),
+        prof.surge?.trait ?? 'shading'
+      );
+      for (const stage of lvlStages) {
+        const cards = buildStageSampleCards(stage.activeTraits, prof.locks);
+        for (const attr of ALL_ATTRS) {
+          const unique = new Set(cards.map(c => c[attr])).size;
+          expect(unique).toBe(stage.activeTraits.includes(attr) ? 3 : 1);
+        }
+      }
+    }
+  });
+
+  it('renders visual 3-card evolution rows without opaque multipliers or timers, plus visual Trait Surge and colorblind codes', () => {
     const view1 = render(<DimensionLadderCard profile={BLUE_BOLTS_PROFILE} />);
-    expect(view1.getByTestId('dimension-ladder-start')).toHaveTextContent(
-      'Starts 1 Trait · Number (All Blue Bolts) · ×1'
-    );
-    expect(view1.getByTestId('dimension-ladder-range')).toHaveTextContent('×1 → ×16');
-    expect(view1.getByTestId('dimension-step-1')).toHaveTextContent(/2 Traits \+Color \(×4\)/);
-    expect(view1.getByTestId('dimension-step-1')).toHaveTextContent(/4 moves/);
-    expect(view1.getByTestId('dimension-step-2')).toHaveTextContent(/3 Traits \+Shape \(×16\)/);
+    expect(view1.getByTestId('dimension-ladder-range')).toHaveTextContent('1 → 3 Traits');
+    expect(view1.getByTestId('dimension-ladder-start')).toHaveTextContent(/1 Trait/);
+    expect(view1.getByTestId('dimension-ladder-start')).toHaveTextContent(/Number/);
+    expect(view1.getByTestId('dimension-step-1')).toHaveTextContent(/2 Traits/);
+    expect(view1.getByTestId('dimension-step-1')).toHaveTextContent(/\+ Color/);
+    expect(view1.getByTestId('dimension-step-2')).toHaveTextContent(/3 Traits/);
+    expect(view1.getByTestId('dimension-step-2')).toHaveTextContent(/\+ Shape/);
+    // Every stage renders 3 mini cards
+    for (let s = 0; s < 3; s++) {
+      for (let c = 0; c < 3; c++) {
+        expect(view1.getByTestId(`dimension-stage-${s}-card-${c}`)).toBeTruthy();
+      }
+    }
     assertMinFontFloor(view1);
     const ladderText = collectAllText(view1.toJSON());
     expect(ladderText).not.toMatch(/[⚡✨🔥⚔]/);
     expect(ladderText).not.toMatch(/\bdimensions?\b|\b[1-5]D\b/i);
+    // No opaque damage multipliers (×1/×4/×16) or timing triggers (moves / seconds)
+    expect(ladderText).not.toMatch(/×\d+/);
+    expect(ladderText).not.toMatch(/\b\d+s\b|\bmoves?\b/i);
     expect(ladderText).toContain('BOARD TRAITS');
     view1.unmount();
 
+    // Fast-track gate profiles keep triggers internal and show only visual evolutions
     const viewGate = render(<DimensionLadderCard profile={FIRE_GATE_PROFILE} />);
-    expect(viewGate.getByTestId('dimension-ladder-gate-0')).toHaveTextContent(
-      'Fast-Track: Light 2 cards on fire → 2 Traits (+Color) early (or 38s)'
-    );
+    const gateText = collectAllText(viewGate.toJSON());
+    expect(viewGate.getByTestId('dimension-ladder-range')).toHaveTextContent('1 → 3 Traits');
+    expect(viewGate.getByTestId('dimension-step-1')).toHaveTextContent(/\+ Color/);
+    expect(viewGate.getByTestId('dimension-step-2')).toHaveTextContent(/\+ Shape/);
+    expect(gateText).not.toMatch(/Fast-Track|38s|60s|×\d+/i);
     assertMinFontFloor(viewGate);
     viewGate.unmount();
 
+    // Surge Case A (surge trait is beyond permanent steps): renders visual Surge stage row with 3 mini cards
     const viewSurge = render(<DimensionLadderCard profile={SHADING_SURGE_PROFILE} />);
-    expect(viewSurge.getByTestId('dimension-ladder-start')).toHaveTextContent(
-      'Starts 1 Trait · Shading (All 1 Orange Circle) · ×1'
-    );
-    expect(viewSurge.getByTestId('preview-shading-surge')).toHaveTextContent(
-      'Trait Surge: +Number (×4 burst · 15s every 45s)'
-    );
+    expect(viewSurge.getByTestId('dimension-ladder-range')).toHaveTextContent('1 → 4 Traits');
+    expect(viewSurge.getByTestId('dimension-ladder-start')).toHaveTextContent(/1 Trait/);
+    expect(viewSurge.getByTestId('dimension-ladder-start')).toHaveTextContent(/Shading/);
+    expect(viewSurge.getByTestId('preview-shading-surge')).toHaveTextContent(/Surge/);
+    expect(viewSurge.getByTestId('preview-shading-surge')).toHaveTextContent(/\+ Number/);
+    expect(viewSurge.getByTestId('dimension-stage-3-card-2')).toBeTruthy();
+    const surgeText = collectAllText(viewSurge.toJSON());
+    expect(surgeText).not.toMatch(/×\d+|\b\d+s\b/);
     assertMinFontFloor(viewSurge);
     viewSurge.unmount();
+
+    // Surge Case B (surge trait is already the final permanent step, e.g. 4-11): compact Surge strip without duplicate row
+    const dragonProfile = getLevel('4-11').rules.dimensions!;
+    const viewDragon = render(<DimensionLadderCard profile={dragonProfile} hasShadingSurge />);
+    expect(viewDragon.getByTestId('dimension-ladder-range')).toHaveTextContent('3 → 4 Traits');
+    expect(viewDragon.getByTestId('preview-shading-surge')).toHaveTextContent(
+      /Trait Surge: \+Shading bursts in early/
+    );
+    expect(viewDragon.queryByTestId('dimension-stage-2-card-0')).toBeNull();
+    assertMinFontFloor(viewDragon);
+    viewDragon.unmount();
+
+    // Colorblind mode displays O / B / P badges cleanly at readable font floor
+    const viewCb = render(<DimensionLadderCard profile={BLUE_BOLTS_PROFILE} colorblind />);
+    const cbText = collectAllText(viewCb.toJSON());
+    expect(cbText).toContain('O');
+    expect(cbText).toContain('B');
+    expect(cbText).toContain('P');
+    assertMinFontFloor(viewCb);
+    viewCb.unmount();
   });
 
   it('renders multi-wave summaries for multi-head bosses', () => {
@@ -595,7 +682,8 @@ describe('AdventureRun, LevelPreview & SpireEncounterPreview integration', () =>
     );
     fireEvent.press(preview.getByTestId('preview-tab-enemy'));
     expect(preview.getByTestId('preview-dimensions')).toBeTruthy();
-    expect(preview.getByTestId('dimension-ladder-gate-0')).toHaveTextContent(/Light 2 cards on fire/);
+    expect(preview.getByTestId('dimension-stage-0-card-0')).toBeTruthy();
+    expect(preview.getByTestId('dimension-step-1')).toHaveTextContent(/\+ Color/);
     expect(preview.getAllByTestId('preview-shading-surge')).toHaveLength(1);
     preview.unmount();
 
@@ -651,9 +739,9 @@ describe('AdventureRun, LevelPreview & SpireEncounterPreview integration', () =>
       )
     );
     expect(spireView.getByTestId('spire-preview-dimensions')).toBeTruthy();
-    expect(spireView.getByTestId('dimension-ladder-start')).toHaveTextContent(
-      'Starts 1 Trait · Shading (All 1 Orange Circle) · ×1'
-    );
+    expect(spireView.getByTestId('dimension-ladder-start')).toHaveTextContent(/1 Trait/);
+    expect(spireView.getByTestId('dimension-ladder-start')).toHaveTextContent(/Shading/);
+    expect(spireView.getByTestId('dimension-stage-0-card-2')).toBeTruthy();
     expect(spireView.getAllByTestId('preview-shading-surge')).toHaveLength(1);
     spireView.unmount();
   });
