@@ -3,6 +3,7 @@ import { fireEvent, render, renderHook, act } from '@testing-library/react-nativ
 import { LEVELS } from '@/adventure/data/levels';
 import { foeDisplay } from '@/adventure/data/foes';
 import { EnemyAvatar } from '@/components/enemies';
+import { hasAlienEnemyAssets, toAlienSlug } from '@/components/enemies/alienEnemyRegistry';
 import { ALL_CUSTOM_ENEMY_RIG_NAMES, hasEnemyCreature } from '@/components/enemies/enemyRegistry';
 import { ADVENTURE_WEAPONS } from '@/adventure/data/adventureWeapons';
 import { WeaponAvatar, ALL_CUSTOM_WEAPON_NAMES, getWeaponTapStyle } from '@/components/weapons';
@@ -18,37 +19,33 @@ import { getEnemyNames } from '@/utils/enemyFactory';
 import { WEAPONS } from '@/utils/gameDefinitions';
 
 describe('Custom Enemy Rigs & Procedural Animation Engine', () => {
-  it('explicitly covers every registered Tier 1-4 enemy in ALL_CUSTOM_ENEMY_RIG_NAMES', () => {
+  const alienArtFor = (name: string) => hasAlienEnemyAssets(toAlienSlug(name));
+
+  it('renders every registered Tier 1-4 enemy as a generated NB3 papercraft alien standee', () => {
     const registeredNames = getEnemyNames();
     expect(registeredNames.length).toBeGreaterThanOrEqual(50);
 
-    const rigSet = new Set(ALL_CUSTOM_ENEMY_RIG_NAMES);
-    const missing = registeredNames.filter((name) => !rigSet.has(name));
+    const missing = registeredNames.filter((name) => !alienArtFor(name));
     expect(missing).toEqual([]);
   });
 
-  it('explicitly covers every Adventure Mode foe across all 37 levels', () => {
-    const rigSet = new Set(ALL_CUSTOM_ENEMY_RIG_NAMES);
+  it('renders every Adventure Mode foe across all campaign levels as a generated NB3 alien standee', () => {
     const adventureFoeNames = new Set<string>();
 
     for (const level of LEVELS) {
       for (const foeSpec of level.foes) {
-        adventureFoeNames.add(foeDisplay(foeSpec).name);
+        const display = foeDisplay(foeSpec);
+        adventureFoeNames.add(display.alienSlug ?? display.name);
       }
     }
 
-    const missing = Array.from(adventureFoeNames).filter((name) => !rigSet.has(name));
+    const missing = Array.from(adventureFoeNames).filter((name) => !alienArtFor(name));
     expect(missing).toEqual([]);
   });
 
-  it('resolves every registered enemy and adventure foe to a registry creature (none fall back to the crest)', () => {
-    const names = new Set<string>(getEnemyNames());
-    for (const level of LEVELS) {
-      for (const foeSpec of level.foes) names.add(foeDisplay(foeSpec).name);
-    }
-    const usingFallbackCrest: string[] = [];
-    const unresolved = Array.from(names).filter(
-      (name) => !hasEnemyCreature(name) && !usingFallbackCrest.includes(name)
+  it('keeps the legacy animal rig names resolving to alien standees (none fall back to the crest)', () => {
+    const unresolved = ALL_CUSTOM_ENEMY_RIG_NAMES.filter(
+      (name) => !alienArtFor(name) && !hasEnemyCreature(name)
     );
     expect(unresolved).toEqual([]);
   });

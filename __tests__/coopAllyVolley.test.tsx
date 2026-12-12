@@ -437,7 +437,8 @@ describe('useCoopFightSync board-free ally hits', () => {
       impactTimers[0].fn();
     });
     expect(result.current.allyPendingDamage).toBe(0);
-    expect(onAllyImpact).toHaveBeenCalledWith('zap');
+    // Ally volley damage is forwarded so the alien standee picks its 1–50 / 51–199 / 200+ hit pose
+    expect(onAllyImpact).toHaveBeenCalledWith('zap', 42);
 
     // Fire the cleanup timer (ALLY_VOLLEY_LIFE_MS)
     const cleanupTimers = scheduled.filter(t => t.ms === ALLY_VOLLEY_LIFE_MS);

@@ -1265,8 +1265,9 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
       ? 'left'
       : 'front');
 
+  // Lightweight alien standees render static NB3 art, so this gentle GPU-only breath is their only idle life
   const shouldLightweightBreathe =
-    animate && !reducedMotion && appActive && !quiet && !usesAlienStandee;
+    animate && !reducedMotion && appActive && !quiet;
 
   const expression = useMemo(
     () =>

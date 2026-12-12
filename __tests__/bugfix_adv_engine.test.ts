@@ -7,7 +7,7 @@
 import type { Card } from '@/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { getWeaponEvolution } from '@/adventure/data/evolutions';
-import { getFinaleBossLevel, getLevel } from '@/adventure/data/levels';
+import { getFinaleBossLevel } from '@/adventure/data/levels';
 import { computeClearScore } from '@/adventure/balance/gauntlet';
 import { chooseSet } from '@/adventure/engine/bot';
 import { BOTS } from '@/adventure/engine/botProfiles';

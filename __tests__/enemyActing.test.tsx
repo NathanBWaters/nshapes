@@ -429,7 +429,7 @@ describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, specie
       }
     );
 
-    it('renders non-boss foes with gradients, 3/4 left lean, and solid #121212 silhouette through EnemyAvatar', () => {
+    it('renders non-boss foes as NB3 papercraft alien standees through EnemyAvatar', () => {
       const foe = render(
         <EnemyAvatar
           enemy={{ name: 'Charging Boar', tier: 2 }}
@@ -439,13 +439,8 @@ describe('Lane 2: Loop seams, 3-step blinks, mass-scaled boss kinematics, specie
           animate={false}
         />
       );
-      const nodes = collectNodes(foe.toJSON());
-      expect(nodes.filter(n => n.type === 'LinearGradient').length).toBeGreaterThanOrEqual(1);
-      expect(
-        nodes.filter(
-          n => typeof n.props?.transform === 'string' && n.props.transform.includes('translate(-')
-        ).length
-      ).toBeGreaterThanOrEqual(1);
+      expect(foe.getByTestId('alien-standee-rig')).toBeTruthy();
+      expect(foe.getByTestId('alien-standee-image')).toBeTruthy();
       foe.unmount();
     });
   });
