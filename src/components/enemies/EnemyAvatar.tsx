@@ -1921,7 +1921,7 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
                 lightweight={lightweight}
                 quiet={quiet}
                 silhouette={silhouette}
-                externalClockSec={shouldAnimate ? motion.spriteIdleSec : undefined}
+                externalClockSec={motion.spriteIdleSec}
               />
             ) : (
               <EnemyBlinkProvider blinkStage={motion.blinkStage}>

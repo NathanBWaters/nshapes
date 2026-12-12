@@ -521,6 +521,27 @@ const StaticAlienStandeeArt: React.FC<{
 });
 
 /* -------------------------------------------------------------------------- */
+/* Standalone Clock Driver (mounted only when live & not borrowing a clock)   */
+/* -------------------------------------------------------------------------- */
+
+const AlienStandeeClockDriver: React.FC<{
+  clockSec: SharedValue<number>;
+  active: boolean;
+}> = memo(function AlienStandeeClockDriver({ clockSec, active }) {
+  useGuardedFrameCallback(
+    (frameInfo) => {
+      'worklet';
+      const rawDt = frameInfo.timeSincePreviousFrame;
+      const dtSec = rawDt && rawDt > 0 ? (rawDt > 50 ? 0.05 : rawDt * 0.001) : 0.016;
+      clockSec.value += dtSec;
+    },
+    active,
+    'AlienStandeeRig'
+  );
+  return null;
+});
+
+/* -------------------------------------------------------------------------- */
 /* Live Physical Paper-Standee Rig (3-tier hit state machine + spring body)   */
 /* -------------------------------------------------------------------------- */
 
@@ -605,17 +626,6 @@ const LiveAlienStandeeRig: React.FC<{
 
   const ownsClock = externalClockSec === undefined;
   const shouldRunClockLoop = ownsClock && shouldAnimate && !lightweight;
-
-  useGuardedFrameCallback(
-    (frameInfo) => {
-      'worklet';
-      const rawDt = frameInfo.timeSincePreviousFrame;
-      const dtSec = rawDt && rawDt > 0 ? (rawDt > 50 ? 0.05 : rawDt * 0.001) : 0.016;
-      localClockSec.value += dtSec;
-    },
-    shouldRunClockLoop,
-    'AlienStandeeRig'
-  );
 
   const clockSec = externalClockSec ?? localClockSec;
 
@@ -999,6 +1009,9 @@ const LiveAlienStandeeRig: React.FC<{
         variant === 'closeup' && styles.closeupCrop,
       ]}
     >
+      {ownsClock && !lightweight ? (
+        <AlienStandeeClockDriver clockSec={localClockSec} active={shouldRunClockLoop} />
+      ) : null}
       <AlienCodeMotionLayer
         layer="back"
         effects={layers}
@@ -1098,9 +1111,8 @@ export const AlienStandeeRig: React.FC<AlienStandeeRigProps> = memo(function Ali
   const layers = codeMotionLayers ?? profile.codeMotionLayers;
   const isDefeated = isAlienDefeatedState({ hp, healthState, mood, activeReaction });
 
-  // True zero-hook fast path for static map nodes, gallery thumbnails, and disabled-animation portraits
+  // True zero-hook fast path for lightweight map nodes, gallery thumbnails, and static portraits
   if (
-    !animate &&
     lightweight &&
     !activeReaction &&
     hitReactionNonce === 0 &&

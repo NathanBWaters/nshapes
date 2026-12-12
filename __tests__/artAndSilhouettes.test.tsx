@@ -264,18 +264,11 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       const bossWidth = bossShadowStyle.find((s) => s && typeof s.width === 'number')?.width as number;
       expect(bossWidth).toBeGreaterThan(stdWidth);
 
-      // Standee shell keeps 2-tone LinearGradient lighting & 3/4 left facing
-      let svgGradients = 0;
-      let leftFacingTransforms = 0;
-      walkJson(stdView.toJSON() as JsonNode, (node) => {
-        if (node.type === 'LinearGradient') svgGradients += 1;
-        const tr = node.props?.transform;
-        if (typeof tr === 'string' && tr.includes('translate(-')) {
-          leftFacingTransforms += 1;
-        }
-      });
-      expect(svgGradients).toBeGreaterThanOrEqual(1);
-      expect(leftFacingTransforms).toBeGreaterThanOrEqual(1);
+      // Enemies now render NB3 die-cut papercraft alien standees via AlienStandeeRig
+      expect(stdView.getByTestId('alien-standee-rig')).toBeTruthy();
+      expect(stdView.getByTestId('alien-standee-image')).toBeTruthy();
+      expect(bossView.getByTestId('alien-standee-rig')).toBeTruthy();
+      expect(bossView.getByTestId('alien-standee-image')).toBeTruthy();
 
       const silFoe = render(
         <EnemyAvatar

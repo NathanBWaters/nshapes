@@ -930,6 +930,23 @@ const StaticAlienCodeMotionLayer: React.FC<{
 /* Live UI-Thread Animated Layer (single guarded frame loop if standalone)    */
 /* -------------------------------------------------------------------------- */
 
+const CodeMotionClockDriver: React.FC<{
+  clockSec: SharedValue<number>;
+  active: boolean;
+}> = memo(function CodeMotionClockDriver({ clockSec, active }) {
+  useGuardedFrameCallback(
+    (frameInfo) => {
+      'worklet';
+      const rawDt = frameInfo.timeSincePreviousFrame;
+      const dtSec = rawDt && rawDt > 0 ? (rawDt > 50 ? 0.05 : rawDt * 0.001) : 0.016;
+      clockSec.value += dtSec;
+    },
+    active,
+    'AlienCodeMotionLayer'
+  );
+  return null;
+});
+
 const LiveAlienCodeMotionLayer: React.FC<{
   layer: 'back' | 'front';
   activeEffects: readonly AlienCodeMotionEffect[];
@@ -954,17 +971,6 @@ const LiveAlienCodeMotionLayer: React.FC<{
   const ownsClock = externalClockSec === undefined;
   const shouldRunOwnLoop = ownsClock && appActive && activeEffects.length > 0;
 
-  useGuardedFrameCallback(
-    (frameInfo) => {
-      'worklet';
-      const rawDt = frameInfo.timeSincePreviousFrame;
-      const dtSec = rawDt && rawDt > 0 ? (rawDt > 50 ? 0.05 : rawDt * 0.001) : 0.016;
-      localClockSec.value += dtSec;
-    },
-    shouldRunOwnLoop,
-    'AlienCodeMotionLayer'
-  );
-
   const clockSec = externalClockSec ?? localClockSec;
   const has = (fx: AlienCodeMotionEffect) => activeEffects.includes(fx);
 
@@ -974,6 +980,7 @@ const LiveAlienCodeMotionLayer: React.FC<{
       testID={testID ?? `alien-code-motion-${layer}`}
       style={[StyleSheet.absoluteFill, styles.layerRoot]}
     >
+      {ownsClock ? <CodeMotionClockDriver clockSec={localClockSec} active={shouldRunOwnLoop} /> : null}
       {layer === 'back' && has('standee_pedestal') && (
         <StandeePedestalNode size={size} phaseOffset={phaseOffset} clockSec={clockSec} />
       )}
