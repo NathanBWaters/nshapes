@@ -1193,6 +1193,12 @@ export interface AdventureSave {
   effectsOn: boolean;
   /** Secret side paths whose arrival has played on the map (ids) */
   revealedPaths: string[];
+  /**
+   * Highest main-road level id whose world-healing transformation the player has
+   * already witnessed on AdventureMap (`null` = none seen yet; `undefined` on legacy
+   * saves hydrates to current highest cleared main level).
+   */
+  lastSeenMapLevelId?: string | null;
   /** Golden Rescue Keys already redeemed along the map: mapKeyId -> rescued friend name */
   claimedMapKeys: Record<string, CharacterName>;
   /** Consecutive losses per level id (resets on any >=1★ clear; drives Friendly Tailwind relief) */

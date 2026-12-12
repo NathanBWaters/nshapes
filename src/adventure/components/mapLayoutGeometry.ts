@@ -93,6 +93,13 @@ export const MAP_BRANCH_AFTER_DY = 156;
 export const MAP_BANNER_HEIGHT = 148;
 /** Cushion above a biome's top-most node (including Boss Hero crown) before the next biome banner begins. */
 export const MAP_BIOME_TOP_CLEARANCE = 148;
+/** Vertical clearance from the previous world's highest Boss center to the inter-world Transit Device center. */
+export const MAP_TRANSIT_BELOW_CLEARANCE = 224;
+/** Vertical distance from the Transit Device center up to the next biome band's bottom seam. */
+export const MAP_TRANSIT_TO_BANNER_SEAM = 68;
+/** Interactive bounding size of an inter-world Transit Device button (`width × height`). */
+export const MAP_TRANSIT_WIDTH = 132;
+export const MAP_TRANSIT_HEIGHT = 114;
 export const MAP_BOTTOM_PAD = 188;
 export const MAP_PEAK_PAD = 310;
 

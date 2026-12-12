@@ -89,6 +89,30 @@ export default {
     trigger: (page, h) => h.tap('map-node-1-3'),
     frames: 48,
   },
+  'map-world-healing': {
+    id: 'map-world-healing',
+    about: 'AdventureMap catch-up world-healing wave sweeping from 1-1 through 1-4 (craters pop into Paper Mario origami blooms & gloom veil recedes)',
+    path: mapPath('before:1-5', '&replayFrom=1-1&revealed=true'),
+    ready: (page, h) => h.until('map-alien-gloom-curtain'),
+    prepare: async () => {},
+    trigger: async () => {},
+    preroll: 2,
+    settleMs: 0,
+    ambient: 0,
+    frames: 112,
+  },
+  'map-ufo-transit': {
+    id: 'map-ufo-transit',
+    about: 'Tapping the Boarding UFO Saucer between Earth (Crash-Site Woods) and S.S. Galaxy Noggin launches the fighter aboard the saucer into World 3',
+    path: mapPath('before:3-2', '&revealed=true'),
+    ready: (page, h) => h.until('map-transit-woods-to-canyon'),
+    prepare: async (page, h) => {
+      await page.getByTestId('map-transit-woods-to-canyon').scrollIntoViewIfNeeded();
+      await h.advance(450);
+    },
+    trigger: (page, h) => h.tap('map-transit-woods-to-canyon'),
+    frames: 80,
+  },
   'camp-open': {
     id: 'camp-open',
     about: 'Camp hub opens and drills into Workshop section with smooth menu ↔ section transition & card stagger',

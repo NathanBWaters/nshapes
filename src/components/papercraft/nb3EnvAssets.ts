@@ -11,27 +11,33 @@ import type { BiomeId } from '@/adventure/types';
  * iOS, Android, and Jest with zero external URLs and zero runtime network fetches.
  */
 export const NB3_ENV_ASSETS = {
-  // World 2: Whispering Woods Adventure Map (780×1387 exact 9:16)
+  // World 2: Crash-Site Woods Adventure Map (600×1067 exact 9:16)
   mapWoodsBg: require('../../../assets/papercraft/map-woods-bg.webp') as ImageSourcePropType,
   mapWoodsFgLeft: require('../../../assets/papercraft/map-woods-fg-left.webp') as ImageSourcePropType,
   mapWoodsFgRight: require('../../../assets/papercraft/map-woods-fg-right.webp') as ImageSourcePropType,
 
-  // World 3: Ember Canyon Adventure Map (780×1387 exact 9:16)
+  // World 3: S.S. Galaxy Noggin (Alien Spaceship) Adventure Map (600×1067 exact 9:16)
   mapCanyonBg: require('../../../assets/papercraft/map-canyon-bg.webp') as ImageSourcePropType,
-  mapCanyonFgLeft: require('../../../assets/papercraft/map-canyon-fg-left.webp') as ImageSourcePropType,
-  mapCanyonFgRight: require('../../../assets/papercraft/map-canyon-fg-right.webp') as ImageSourcePropType,
 
-  // World 4: Frozen Peaks Adventure Map (780×1387 exact 9:16)
+  // World 4: Planet Noggin-9 (Alien Motherworld) Adventure Map (600×1067 exact 9:16)
   mapPeaksBg: require('../../../assets/papercraft/map-peaks-bg.webp') as ImageSourcePropType,
-  mapPeaksFgLeft: require('../../../assets/papercraft/map-peaks-fg-left.webp') as ImageSourcePropType,
-  mapPeaksFgRight: require('../../../assets/papercraft/map-peaks-fg-right.webp') as ImageSourcePropType,
 
-  // World 5: Starfall Summit Adventure Map (780×1387 exact 9:16)
+  // World 5: Overlord's Citadel (Alien Boss Castle) Adventure Map (600×1067 exact 9:16)
   mapSummitBg: require('../../../assets/papercraft/map-summit-bg.webp') as ImageSourcePropType,
-  mapSummitFgLeft: require('../../../assets/papercraft/map-summit-fg-left.webp') as ImageSourcePropType,
-  mapSummitFgRight: require('../../../assets/papercraft/map-summit-fg-right.webp') as ImageSourcePropType,
 
-  // All 5 Battle Arena Tabletop Diorama Stage Backdrops (960×412 exact 21:9, zero baked bottom lip)
+  // Inter-world Papercraft Transit Machines (transparent RGBA die-cut stickers)
+  mapTransitLaunchpad: require('../../../assets/papercraft/map-transit-launchpad.webp') as ImageSourcePropType,
+  mapTransitSaucer: require('../../../assets/papercraft/map-transit-saucer.webp') as ImageSourcePropType,
+  mapTransitTeleporter: require('../../../assets/papercraft/map-transit-teleporter.webp') as ImageSourcePropType,
+  mapTransitCitadelGate: require('../../../assets/papercraft/map-transit-citadel-gate.webp') as ImageSourcePropType,
+
+  // World Destruction vs. Healing & Overcutesification Pop-Up Diorama Props (transparent RGBA)
+  mapPropCrater: require('../../../assets/papercraft/map-prop-crater.webp') as ImageSourcePropType,
+  mapPropWreckage: require('../../../assets/papercraft/map-prop-wreckage.webp') as ImageSourcePropType,
+  mapPropBloom: require('../../../assets/papercraft/map-prop-bloom.webp') as ImageSourcePropType,
+  mapPropCutesify: require('../../../assets/papercraft/map-prop-cutesify.webp') as ImageSourcePropType,
+
+  // All 5 Battle Arena Tabletop Diorama Stage Backdrops (780×335 exact 21:9, zero baked bottom lip)
   stageMeadow: require('../../../assets/papercraft/stage-meadow.webp') as ImageSourcePropType,
   stageWoods: require('../../../assets/papercraft/stage-woods.webp') as ImageSourcePropType,
   stageCanyon: require('../../../assets/papercraft/stage-canyon.webp') as ImageSourcePropType,
@@ -47,8 +53,8 @@ export type Nb3EnvAssetKey = keyof typeof NB3_ENV_ASSETS;
 
 export interface Nb3BiomeMapBundle {
   readonly bg: ImageSourcePropType;
-  readonly fgLeft: ImageSourcePropType;
-  readonly fgRight: ImageSourcePropType;
+  readonly fgLeft?: ImageSourcePropType;
+  readonly fgRight?: ImageSourcePropType;
   readonly baseColor: string;
 }
 
@@ -62,21 +68,15 @@ export const NB3_BIOME_MAP_LAYERS: Readonly<Record<Exclude<BiomeId, 'meadow'>, N
   },
   canyon: {
     bg: NB3_ENV_ASSETS.mapCanyonBg,
-    fgLeft: NB3_ENV_ASSETS.mapCanyonFgLeft,
-    fgRight: NB3_ENV_ASSETS.mapCanyonFgRight,
-    baseColor: '#D59C6B',
+    baseColor: '#7D9DA8',
   },
   peaks: {
     bg: NB3_ENV_ASSETS.mapPeaksBg,
-    fgLeft: NB3_ENV_ASSETS.mapPeaksFgLeft,
-    fgRight: NB3_ENV_ASSETS.mapPeaksFgRight,
-    baseColor: '#A9C7E1',
+    baseColor: '#AEA2C8',
   },
   summit: {
     bg: NB3_ENV_ASSETS.mapSummitBg,
-    fgLeft: NB3_ENV_ASSETS.mapSummitFgLeft,
-    fgRight: NB3_ENV_ASSETS.mapSummitFgRight,
-    baseColor: '#9E8EC9',
+    baseColor: '#5B456F',
   },
 };
 

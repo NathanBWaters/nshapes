@@ -123,13 +123,13 @@ export const STORY_RAIDER_TAUNTS: Readonly<Record<string, string>> = {
   '2-4': 'Hands off those Pod Keys! No free hint-peeks in my salvage woods!',
 };
 
-/** Boss-defeat narrative callbacks as you climb toward the S.S. Galaxy Noggin at Starfall Summit. */
+/** Boss-defeat narrative callbacks along the Earth → Spaceship → Motherworld → Citadel takeover. */
 export const STORY_BOSS_CALLBACKS: Readonly<Record<string, string>> = {
-  '1-10': 'Clank-Dome’s shell cracked! The Armada’s salvage trail leads deeper into Whispering Woods.',
-  '2-10': 'The scrapyard web is unplugged! Boombox shockwaves rumble ahead in Ember Canyon.',
-  '3-10': 'The canyon turntable stalled! Super-cooled psychic signals beam down from Frozen Peaks.',
-  '4-11': 'The Cryo-Observatory bows! One final beam leads aboard the Mothership at Starfall Summit.',
-  '5-5': 'Brain-melt achieved! The S.S. Galaxy Noggin hits the party-brakes and pops every Abduction Pod wide open!',
+  '1-10': 'Clank-Dome’s shell cracked! Sunny Meadow is healing—ride the Launchpad into Crash-Site Woods!',
+  '2-10': 'Earth’s forest is blooming again! Board the UFO Saucer and fly straight aboard the S.S. Galaxy Noggin!',
+  '3-10': 'The spaceship is decked out in cute papercraft! Step through the Hyper-Teleporter to Planet Noggin-9!',
+  '4-11': 'Their motherworld is bursting with origami blooms! Launch through the Citadel Gate into the Overlord’s Castle!',
+  '5-5': 'Brain-melt achieved! The S.S. Galaxy Noggin and Overlord’s Citadel hit the party-brakes and pop every Abduction Pod wide open!',
   '5-5B': 'All three cosmic heads dizzy! The Nebula Vortex collapses in confetti and every Abduction Pod pops open!',
   '5-5C': 'Temporal pendulum halted! Chrono-Architect Zero tips its hourglass and pops every Abduction Pod wide open!',
 };

@@ -5,12 +5,12 @@ import { isLegacyFighterName } from '@/utils/fighterMigration';
 import { isValidWardrobeAssetKey, type WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { isFinaleBossSlug } from '@/utils/alienRoster';
 import type { AdventureSave, FinaleBossSlug } from './types';
-import { FINALE_LEVEL_ID_BY_SLUG } from './data/levels';
+import { FINALE_LEVEL_ID_BY_SLUG, MAIN_LEVELS } from './data/levels';
 import { getBounty, LEGACY_BOUNTY_ID_MAP } from './data/bounties';
 import { LEGACY_EVOLUTION_ID_MAP, normalizeLegacyEvolutionId } from './data/evolutions';
 import { UPGRADES } from './data/upgrades';
 import { getWeaponEvolution, isWeaponEvolutionId } from './data/weaponEvolutions';
-import { createNewSave, pathsSeenBeforeSecrets, reconcileUnlocks } from './progress';
+import { createNewSave, highestClearedMainLevelId, pathsSeenBeforeSecrets, reconcileUnlocks } from './progress';
 import type { CauldronWagerTier } from './data/relief';
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_COSTS, weaponStatLines } from './data/weaponStats';
@@ -439,6 +439,14 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   // & charm_belt refunded, single charm into slots, merged weapon ids, veteran evolution goodwill credit)
   let save = reconcileUnlocks(withDefaults(createNewSave(), normalized) as AdventureSave);
   if (!Array.isArray(parsed.revealedPaths)) save = { ...save, revealedPaths: pathsSeenBeforeSecrets(save) };
+  // Legacy saves without `lastSeenMapLevelId` treat already-cleared stages as seen so they don't replay past history
+  const hasExplicitSeenWatermark = Object.prototype.hasOwnProperty.call(parsed, 'lastSeenMapLevelId');
+  const rawSeenId = hasExplicitSeenWatermark ? parsed.lastSeenMapLevelId : undefined;
+  const resolvedLastSeenMapLevelId: string | null = !hasExplicitSeenWatermark
+    ? highestClearedMainLevelId(save)
+    : typeof rawSeenId === 'string' && MAIN_LEVELS.some(l => l.id === rawSeenId)
+      ? rawSeenId
+      : null;
   // Prune any Workshop tuning keys removed in weapon reworks (and unowned weapons) and refund removed-key coins
   const { weaponTuning, refundCoins } = pruneRemovedWeaponTuning(save.weaponTuning, new Set(save.armory));
   // Sanitize persisted numeric, evolution, bounty, and relief/wager fields defensively
@@ -483,6 +491,7 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
     tailwindActive: Boolean(save.tailwindActive),
     bestFoeHpPct: sanitizeBestFoeHpPct(save.bestFoeHpPct),
     endingSeen: Boolean(save.endingSeen),
+    lastSeenMapLevelId: resolvedLastSeenMapLevelId,
     defeatedFinaleBosses: Array.isArray(save.defeatedFinaleBosses)
       ? [...new Set(save.defeatedFinaleBosses.filter((x): x is FinaleBossSlug => typeof x === 'string' && isFinaleBossSlug(x)))]
       : [],

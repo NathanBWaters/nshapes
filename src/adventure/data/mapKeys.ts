@@ -34,19 +34,19 @@ export interface MapKeyDef {
  */
 export const MAP_KEYS: readonly MapKeyDef[] = [
   { id: 'key-1', afterLevel: '1-4', beforeLevel: '1-5', defaultFighter: 'Sly Fox', location: 'Sunny Meadow Glade' },
-  { id: 'key-2', afterLevel: '1-6', beforeLevel: '1-7', defaultFighter: 'Corgi', location: 'Prism Glade' },
-  { id: 'key-3', afterLevel: '2-5', beforeLevel: '2-6', defaultFighter: 'Panda', location: 'Whispering Woods' },
-  { id: 'key-4', afterLevel: '2-9', beforeLevel: '2-10', defaultFighter: 'Emperor Penguin', location: 'Deep Thicket' },
-  { id: 'key-5', afterLevel: '3-5', beforeLevel: '3-6', defaultFighter: 'Axolotl', location: 'Ember Canyon' },
-  { id: 'key-6', afterLevel: '3-7', beforeLevel: '3-8', defaultFighter: 'Cairn Turtle', location: 'Canyon Quarry' },
-  { id: 'key-7', afterLevel: '3-9', beforeLevel: '3-10', defaultFighter: 'Ember Tiger', location: 'Volcanic Rim' },
-  { id: 'key-8', afterLevel: '4-2', beforeLevel: '4-3', defaultFighter: 'Plump Pig', location: 'Crystal Ridge' },
-  { id: 'key-9', afterLevel: '4-5', beforeLevel: '4-6', defaultFighter: 'Bandit Raccoon', location: 'Frostbite Pass' },
-  { id: 'key-10', afterLevel: '4-8', beforeLevel: '4-9', defaultFighter: 'Crafty Platypus', location: 'Glacier Hollow' },
-  { id: 'key-11', afterLevel: '4-10', beforeLevel: '4-11', defaultFighter: 'Chill Capybara', location: "Dragon's Approach" },
-  { id: 'key-12', afterLevel: '5-1', beforeLevel: '5-2', defaultFighter: 'Sleepy Sloth', location: 'Starfall Outpost' },
-  { id: 'key-14', afterLevel: '5-2', beforeLevel: '5-3', defaultFighter: 'Monkey', location: 'Summit Canopy' },
-  { id: 'key-13', afterLevel: '5-3', beforeLevel: '5-4', defaultFighter: 'March Hare', location: 'Starlight Ridge' },
+  { id: 'key-2', afterLevel: '1-6', beforeLevel: '1-7', defaultFighter: 'Corgi', location: 'Bloom Hill' },
+  { id: 'key-3', afterLevel: '2-5', beforeLevel: '2-6', defaultFighter: 'Panda', location: 'Crash-Site Woods' },
+  { id: 'key-4', afterLevel: '2-9', beforeLevel: '2-10', defaultFighter: 'Emperor Penguin', location: 'Saucer Launchpad' },
+  { id: 'key-5', afterLevel: '3-5', beforeLevel: '3-6', defaultFighter: 'Axolotl', location: 'S.S. Galaxy Noggin' },
+  { id: 'key-6', afterLevel: '3-7', beforeLevel: '3-8', defaultFighter: 'Cairn Turtle', location: 'Starship Hull Bay' },
+  { id: 'key-7', afterLevel: '3-9', beforeLevel: '3-10', defaultFighter: 'Ember Tiger', location: 'Warp Bridge Deck' },
+  { id: 'key-8', afterLevel: '4-2', beforeLevel: '4-3', defaultFighter: 'Plump Pig', location: 'Planet Noggin-9' },
+  { id: 'key-9', afterLevel: '4-5', beforeLevel: '4-6', defaultFighter: 'Bandit Raccoon', location: 'Crystal Crater' },
+  { id: 'key-10', afterLevel: '4-8', beforeLevel: '4-9', defaultFighter: 'Crafty Platypus', location: 'Alien Plaza' },
+  { id: 'key-11', afterLevel: '4-10', beforeLevel: '4-11', defaultFighter: 'Chill Capybara', location: 'Citadel Approach' },
+  { id: 'key-12', afterLevel: '5-1', beforeLevel: '5-2', defaultFighter: 'Sleepy Sloth', location: 'Citadel Courtyard' },
+  { id: 'key-14', afterLevel: '5-2', beforeLevel: '5-3', defaultFighter: 'Monkey', location: 'Royal Gallery' },
+  { id: 'key-13', afterLevel: '5-3', beforeLevel: '5-4', defaultFighter: 'March Hare', location: 'Overlord Hall' },
 ];
 
 export const getMapKey = (id: string): MapKeyDef | undefined => MAP_KEYS.find(k => k.id === id);

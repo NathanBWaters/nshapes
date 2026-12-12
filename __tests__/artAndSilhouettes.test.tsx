@@ -131,12 +131,16 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
       for (const biome of BIOMES) {
         const view = render(<BiomeScenery biome={biome} width={420} height={520} />);
         expect(view.getByTestId(`biome-scenery-${biome.id}`)).toBeTruthy();
+        expect(view.getByTestId(`biome-ambient-${biome.id}`)).toBeTruthy();
 
         let imageCount = 0;
         walkJson(view.toJSON() as JsonNode, (node) => {
           if (node.type === 'Image') imageCount += 1;
         });
-        expect(imageCount).toBeGreaterThanOrEqual(3);
+        // Earth worlds (meadow, woods) layer bg + fgLeft + fgRight; alien story worlds (Spaceship / Motherworld / Citadel)
+        // pair bespoke architectural/planetary NB3 bg tiles with dynamic WorldDioramaPropsLayer wreckage/cutesify pop-ups.
+        const minImages = biome.id === 'meadow' || biome.id === 'woods' ? 3 : 1;
+        expect(imageCount).toBeGreaterThanOrEqual(minImages);
         view.unmount();
       }
     });

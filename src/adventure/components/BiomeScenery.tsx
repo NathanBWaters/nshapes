@@ -74,32 +74,35 @@ const BiomeMapAtmosphereSvg: React.FC<{ biomeId: BiomeId }> = memo(function Biom
     );
   }
   if (biomeId === 'canyon') {
+    // S.S. Galaxy Noggin (Alien Spaceship): gentle holographic deck pings & starry window motes
     return (
       <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
-        <Circle cx={58} cy={132} r={2.5} fill="#FDE08D" fillOpacity={0.78} />
-        <Circle cx={304} cy={246} r={2.2} fill="#FB923C" fillOpacity={0.74} />
-        <Path d={mapStarPath(72, 356, 4)} fill="#FCD34D" fillOpacity={0.74} />
-        <Circle cx={288} cy={458} r={2.4} fill="#FDBA74" fillOpacity={0.78} />
+        <Path d={mapStarPath(52, 128, 4.4)} fill="#A5F3FC" fillOpacity={0.82} />
+        <Circle cx={306} cy={238} r={2.6} fill="#FDE68A" fillOpacity={0.78} />
+        <Path d={mapStarPath(64, 356, 4.2)} fill="#67E8F9" fillOpacity={0.78} />
+        <Circle cx={294} cy={458} r={2.4} fill="#FCD34D" fillOpacity={0.8} />
       </Svg>
     );
   }
   if (biomeId === 'peaks') {
+    // Planet Noggin-9 (Alien Motherworld): floating cosmic crystal sparkles & pastel moon dust
     return (
       <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
-        <Path d={mapStarPath(62, 118, 4.5)} fill="#FFFFFF" fillOpacity={0.84} />
-        <Circle cx={296} cy={226} r={2.6} fill="#F0F9FF" fillOpacity={0.82} />
-        <Path d={mapStarPath(76, 344, 4.2)} fill="#E0F2FE" fillOpacity={0.84} />
-        <Circle cx={286} cy={462} r={2.4} fill="#FFFFFF" fillOpacity={0.82} />
+        <Path d={mapStarPath(58, 118, 4.8)} fill="#99F6E4" fillOpacity={0.86} />
+        <Circle cx={300} cy={226} r={2.8} fill="#F5D0FE" fillOpacity={0.84} />
+        <Path d={mapStarPath(72, 344, 4.4)} fill="#E9D5FF" fillOpacity={0.86} />
+        <Circle cx={288} cy={462} r={2.6} fill="#A7F3D0" fillOpacity={0.84} />
       </Svg>
     );
   }
   if (biomeId === 'summit') {
+    // Overlord's Citadel (Alien Boss Castle): radiant royal starfall sparks & golden confetti glints
     return (
       <Svg width="100%" height="100%" viewBox="0 0 360 540" preserveAspectRatio="none">
-        <Path d={mapStarPath(54, 108, 5)} fill="#FDE68A" fillOpacity={0.88} />
-        <Path d={mapStarPath(302, 224, 4.6)} fill="#FFF7D6" fillOpacity={0.86} />
-        <Path d={mapStarPath(66, 352, 4.8)} fill="#FEF08A" fillOpacity={0.88} />
-        <Circle cx={308} cy={456} r={2.2} fill="#FFFBEB" fillOpacity={0.84} />
+        <Path d={mapStarPath(54, 108, 5.2)} fill="#FDE68A" fillOpacity={0.9} />
+        <Path d={mapStarPath(302, 224, 4.8)} fill="#FBCFE8" fillOpacity={0.86} />
+        <Path d={mapStarPath(66, 352, 5)} fill="#FEF08A" fillOpacity={0.88} />
+        <Circle cx={308} cy={456} r={2.4} fill="#FFFBEB" fillOpacity={0.86} />
       </Svg>
     );
   }
@@ -433,49 +436,53 @@ const WorldNb3Scenery: React.FC<{
         );
       })}
 
-      {/* Transform #1 of 3: Evenly spaced Left Foreground Props */}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dioramaStyles.fgGroup, leftSwayStyle]}>
-        <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: fgBaseBottom }]}>
-          <Image
-            source={bundle.fgLeft}
-            resizeMode="stretch"
-            accessibilityIgnoresInvertColors
-            style={dioramaStyles.imgFill}
-          />
-        </View>
-        {showUpperFg && (
-          <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: upperFgBottom }]}>
-            <Image
-              source={bundle.fgRight}
-              resizeMode="stretch"
-              accessibilityIgnoresInvertColors
-              style={[dioramaStyles.imgFill, dioramaStyles.mirrored]}
-            />
-          </View>
-        )}
-      </Animated.View>
-
-      {/* Transform #2 of 3: Evenly spaced staggered Right Foreground Props */}
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dioramaStyles.fgGroup, rightSwayStyle]}>
-        <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: fgBaseBottom }]}>
-          <Image
-            source={bundle.fgRight}
-            resizeMode="stretch"
-            accessibilityIgnoresInvertColors
-            style={dioramaStyles.imgFill}
-          />
-        </View>
-        {showUpperFg && (
-          <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: upperFgBottom }]}>
+      {/* Transform #1 of 3: Evenly spaced Left Foreground Props (Earth Woods only; Worlds 3–5 use architectural walls + healing pop-ups) */}
+      {bundle.fgLeft && (
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dioramaStyles.fgGroup, leftSwayStyle]}>
+          <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: fgBaseBottom }]}>
             <Image
               source={bundle.fgLeft}
               resizeMode="stretch"
               accessibilityIgnoresInvertColors
-              style={[dioramaStyles.imgFill, dioramaStyles.mirrored]}
+              style={dioramaStyles.imgFill}
             />
           </View>
-        )}
-      </Animated.View>
+          {showUpperFg && bundle.fgRight && (
+            <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: upperFgBottom }]}>
+              <Image
+                source={bundle.fgRight}
+                resizeMode="stretch"
+                accessibilityIgnoresInvertColors
+                style={[dioramaStyles.imgFill, dioramaStyles.mirrored]}
+              />
+            </View>
+          )}
+        </Animated.View>
+      )}
+
+      {/* Transform #2 of 3: Evenly spaced staggered Right Foreground Props */}
+      {bundle.fgRight && (
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dioramaStyles.fgGroup, rightSwayStyle]}>
+          <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: fgBaseBottom }]}>
+            <Image
+              source={bundle.fgRight}
+              resizeMode="stretch"
+              accessibilityIgnoresInvertColors
+              style={dioramaStyles.imgFill}
+            />
+          </View>
+          {showUpperFg && bundle.fgLeft && (
+            <View pointerEvents="none" style={[dioramaStyles.fgLayer, { width, height: fgTileH, bottom: upperFgBottom }]}>
+              <Image
+                source={bundle.fgLeft}
+                resizeMode="stretch"
+                accessibilityIgnoresInvertColors
+                style={[dioramaStyles.imgFill, dioramaStyles.mirrored]}
+              />
+            </View>
+          )}
+        </Animated.View>
+      )}
 
       {/* Transform #3 of 3: Calm biome-specific atmospheric life overlay */}
       <Animated.View

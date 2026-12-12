@@ -149,6 +149,7 @@ export const createNewSave = (): AdventureSave => ({
   musicOn: true,
   effectsOn: true,
   revealedPaths: [],
+  lastSeenMapLevelId: null,
   claimedMapKeys: {},
   consecutiveLosses: {},
   hiddenPurse: 0,
@@ -1555,6 +1556,54 @@ export const markCoachMarkSeen = (save: AdventureSave, key: string): AdventureSa
 export const markEndingSeen = (save: AdventureSave): AdventureSave =>
   save.endingSeen ? save : { ...save, endingSeen: true };
 
+/** Highest main-road level id cleared (>= 1★) on this save, or `null` when none cleared yet. */
+export const highestClearedMainLevelId = (save: Pick<AdventureSave, 'stars'>): string | null => {
+  let highest: string | null = null;
+  for (const level of MAIN_LEVELS) {
+    if ((save.stars[level.id] ?? 0) >= 1) highest = level.id;
+  }
+  return highest;
+};
+
+/**
+ * Main-road level ids cleared beyond `save.lastSeenMapLevelId` that have not yet
+ * animated their world-healing transformation on AdventureMap.
+ */
+export const pendingMapHealingLevelIds = (
+  save: Pick<AdventureSave, 'stars' | 'lastSeenMapLevelId'>
+): string[] => {
+  // Legacy saves without the watermark field treat existing clears as already seen
+  if (save.lastSeenMapLevelId === undefined) return [];
+  const lastIdx =
+    save.lastSeenMapLevelId === null
+      ? -1
+      : MAIN_LEVELS.findIndex(l => l.id === save.lastSeenMapLevelId);
+  const highestId = highestClearedMainLevelId(save);
+  if (!highestId) return [];
+  const highestIdx = MAIN_LEVELS.findIndex(l => l.id === highestId);
+  if (highestIdx <= lastIdx) return [];
+  const out: string[] = [];
+  for (let i = Math.max(0, lastIdx + 1); i <= highestIdx; i++) {
+    if ((save.stars[MAIN_LEVELS[i].id] ?? 0) >= 1) {
+      out.push(MAIN_LEVELS[i].id);
+    }
+  }
+  return out;
+};
+
+/** Advance the persisted map world-healing watermark to `levelId` (monotonic forward-only). */
+export const markMapProgressSeen = (save: AdventureSave, levelId: string | null): AdventureSave => {
+  if (!levelId) return save;
+  const nextIdx = MAIN_LEVELS.findIndex(l => l.id === levelId);
+  if (nextIdx < 0) return save;
+  const curIdx =
+    typeof save.lastSeenMapLevelId === 'string'
+      ? MAIN_LEVELS.findIndex(l => l.id === save.lastSeenMapLevelId)
+      : -1;
+  if (curIdx >= nextIdx) return save;
+  return { ...save, lastSeenMapLevelId: levelId };
+};
+
 /**
  * Dev helper: every star, unlock, all 192 per-weapon evolutions, all 200
  * bounties, and all Workshop items. Skill trees are left empty so stars can be
@@ -1606,6 +1655,7 @@ export const createMaxedSave = (): AdventureSave => {
     bountyProgress: {},
     legacyEvoMigrated: true,
     revealedPaths: SIDE_PATHS.map(l => l.id),
+    lastSeenMapLevelId: MAIN_LEVELS[MAIN_LEVELS.length - 1]?.id ?? null,
   };
   for (const f of FEATURES) save = unlockFeature(save, f.id);
   for (const l of LEVELS) {
@@ -1621,7 +1671,10 @@ export const createMaxedSave = (): AdventureSave => {
  * seen, so this level is the next to play (side paths are left to be found).
  * Pass `{ leaveKeysReady: true }` to leave reached Golden Rescue Keys unclaimed.
  */
-export const createSaveBefore = (levelId: string, opts?: { leaveKeysReady?: boolean }): AdventureSave => {
+export const createSaveBefore = (
+  levelId: string,
+  opts?: { leaveKeysReady?: boolean; lastSeenMapLevelId?: string | null }
+): AdventureSave => {
   const target = getLevel(levelId);
   const earlier = target.forkOf
     ? MAIN_LEVELS.slice(0, MAIN_LEVELS.findIndex(l => l.id === target.forkOf) + 1)
@@ -1633,5 +1686,10 @@ export const createSaveBefore = (levelId: string, opts?: { leaveKeysReady?: bool
       if (isMapKeyReached(save, k)) save = claimMapKey(save, k.id, k.defaultFighter);
     }
   }
-  return { ...save, seenMechanics: [...new Set([...save.seenMechanics, ...earlier.map(l => LESSON_KEYS.mechanic(l.introduces))])] };
+  const defaultSeen = earlier.length > 0 ? earlier[earlier.length - 1].id : null;
+  return {
+    ...save,
+    seenMechanics: [...new Set([...save.seenMechanics, ...earlier.map(l => LESSON_KEYS.mechanic(l.introduces))])],
+    lastSeenMapLevelId: opts && 'lastSeenMapLevelId' in opts ? opts.lastSeenMapLevelId : defaultSeen,
+  };
 };
