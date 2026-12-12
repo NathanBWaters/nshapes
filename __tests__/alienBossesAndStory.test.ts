@@ -755,11 +755,36 @@ describe('Alien Invasion Cold-Open (StoryIntro) & Campaign Ending (StoryEndingMo
     expect(STORY.welcome).toHaveLength(3);
     expect(STORY_ENDING_BEATS).toHaveLength(3);
 
-    // Optional NB3 diorama plate registry hooks cleanly
+    // Optional NB3 diorama plate registry hooks cleanly (the 3 generated plates ship by default)
+    const plateKeys = ['intro-abduction', 'intro-keys', 'intro-hero'] as const;
+    const shippedPlates = plateKeys.map(k => getStoryIntroBackdrop(k));
+    for (const plate of shippedPlates) expect(plate).toBeTruthy();
     const mockPlate = { uri: 'intro-abduction.webp' };
     registerStoryIntroBackdrop('intro-abduction', mockPlate);
     expect(getStoryIntroBackdrop('intro-abduction')).toBe(mockPlate);
 
+    // With plates: each beat plays its plate alone — zero duplicated saucers, pods, aliens or heroes on top
+    const plated = render(
+      wrap(React.createElement(StoryIntro, { fighter: 'Orange Tabby', onDone: jest.fn() }))
+    );
+    const avatarCount = () =>
+      plated.queryAllByLabelText(/^(enemy|fighter)-avatar-/).length;
+    expect(plated.getByTestId('story-plate-abduction')).toBeTruthy();
+    expect(plated.queryByTestId('story-ufo-0')).toBeNull();
+    expect(plated.queryByTestId(`story-captive-${STORY_CAPTIVE_FRIENDS[0]}`)).toBeNull();
+    expect(avatarCount()).toBe(0);
+    fireEvent.press(plated.getByTestId('story-next'));
+    expect(plated.getByTestId('story-plate-keys')).toBeTruthy();
+    expect(plated.queryByTestId('story-brain-melt-cards')).toBeNull();
+    expect(avatarCount()).toBe(0);
+    fireEvent.press(plated.getByTestId('story-next'));
+    expect(plated.getByTestId('story-plate-hero')).toBeTruthy();
+    expect(plated.queryByTestId('story-scout-bloop')).toBeNull();
+    expect(avatarCount()).toBe(0);
+    plated.unmount();
+
+    // Without plates: the hand-built fallback actor scenes play instead
+    for (const k of plateKeys) registerStoryIntroBackdrop(k, null);
     const onDone = jest.fn();
     const intro = render(
       wrap(React.createElement(StoryIntro, { fighter: 'Orange Tabby', onDone }))
@@ -786,6 +811,7 @@ describe('Alien Invasion Cold-Open (StoryIntro) & Campaign Ending (StoryEndingMo
     fireEvent.press(intro.getByTestId('story-next'));
     expect(onDone).toHaveBeenCalledTimes(1);
     intro.unmount();
+    plateKeys.forEach((k, i) => registerStoryIntroBackdrop(k, shippedPlates[i]));
 
     // Campaign Ending Modal features All the Brains & alien victory celebration
     const ending = render(

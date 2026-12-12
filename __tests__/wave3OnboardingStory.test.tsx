@@ -26,7 +26,14 @@ import LevelResults from '@/adventure/components/LevelResults';
 import AdventureRun from '@/adventure/components/AdventureRun';
 import { EvolutionCutIn, scriptFor, useAnchors, useFightFx } from '@/adventure/fx';
 import { starsLandedMs } from '@/adventure/components/ui';
-import { STORY, STORY_BOSS_CALLBACKS, STORY_CAPTIVE_FRIENDS, STORY_RAIDER_TAUNTS } from '@/adventure/data/story';
+import {
+  STORY,
+  STORY_BOSS_CALLBACKS,
+  STORY_CAPTIVE_FRIENDS,
+  STORY_RAIDER_TAUNTS,
+  getStoryIntroBackdrop,
+  registerStoryIntroBackdrop,
+} from '@/adventure/data/story';
 import { MECHANICS } from '@/adventure/data/mechanics';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '@/adventure/data/evolutions';
 import { BOUNTIES } from '@/adventure/data/bounties';
@@ -161,6 +168,15 @@ const INSETS = {
 const wrap = (node: React.ReactElement) => <SafeAreaProvider initialMetrics={INSETS}>{node}</SafeAreaProvider>;
 
 describe('Wave 3B: [OB-05] & [OB-19] StoryIntro interactive Beat-3, snap-to-settled, Pause & 5 caged friends', () => {
+  // These cover the hand-built actor scenes, which play whenever no NB3 intro plate is registered
+  const PLATE_KEYS = ['intro-abduction', 'intro-keys', 'intro-hero'] as const;
+  const shippedPlates = PLATE_KEYS.map(k => getStoryIntroBackdrop(k));
+  beforeAll(() => {
+    for (const k of PLATE_KEYS) registerStoryIntroBackdrop(k, null);
+  });
+  afterAll(() => {
+    PLATE_KEYS.forEach((k, i) => registerStoryIntroBackdrop(k, shippedPlates[i]));
+  });
   beforeEach(() => {
     jest.useFakeTimers();
     mockSfx.mockClear();

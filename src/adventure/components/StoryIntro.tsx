@@ -449,6 +449,19 @@ const Scene: React.FC<SceneSize & { beat: StoryBeat; fighter: CharacterName }> =
   clockSec,
 }) => {
   const nb3Backdrop = getStoryIntroBackdrop(beat.nb3SceneKey);
+  // A bespoke NB3 diorama plate already paints this beat's whole cast (saucers, pods, keys, hero &
+  // aliens), so it plays on its own with a slow GPU drift instead of stacking duplicate actors on top.
+  if (nb3Backdrop) {
+    return (
+      <IntroPlateStage
+        source={nb3Backdrop}
+        scene={beat.scene}
+        settled={settled}
+        paused={paused}
+        clockSec={clockSec}
+      />
+    );
+  }
   switch (beat.scene) {
     case 'abduction':
       return (
@@ -486,6 +499,62 @@ const Scene: React.FC<SceneSize & { beat: StoryBeat; fighter: CharacterName }> =
         />
       );
   }
+};
+
+/** Sound beats each plate keeps from its hand-built fallback scene (ms after the beat starts). */
+const PLATE_CUES: Record<StoryBeat['scene'], readonly { cue: 'foeDud' | 'keyFound'; atMs: number }[]> = {
+  abduction: [
+    { cue: 'foeDud', atMs: POD_FIRST_MS + POD_GAP_MS + POD_DROP_MS },
+    { cue: 'keyFound', atMs: KEY_SCATTER_FIRST_MS + 120 },
+  ],
+  keys: [{ cue: 'keyFound', atMs: MS.move }],
+  hero: [],
+};
+
+/**
+ * Full-bleed NB3 intro diorama plate with a slow transform-only Ken Burns drift on the shared
+ * story clock (0 extra frame loops; still under reduced motion or once the beat is settled).
+ */
+const IntroPlateStage: React.FC<{
+  source: NonNullable<ReturnType<typeof getStoryIntroBackdrop>>;
+  scene: StoryBeat['scene'];
+  settled: boolean;
+  paused: boolean;
+  clockSec: SceneSize['clockSec'];
+}> = ({ source, scene, settled, paused, clockSec }) => {
+  const reduced = useReducedMotion();
+  const still = reduced ? 1 : 0;
+
+  useEffect(() => {
+    if (settled || paused) return;
+    const timers = PLATE_CUES[scene].map(({ cue, atMs }) => setTimeout(() => band.cue(cue), atMs));
+    return () => timers.forEach(clearTimeout);
+  }, [scene, settled, paused]);
+
+  const driftStyle = useAnimatedStyle(() => {
+    if (still === 1) return { transform: [{ scale: 1.02 }] };
+    const t = clockSec.value;
+    return {
+      transform: [
+        { translateX: Math.sin(t * 0.35) * 6 },
+        { translateY: Math.sin(t * 0.27 + 1.1) * 3 },
+        { scale: 1.045 + Math.sin(t * 0.22) * 0.012 },
+      ],
+    };
+  });
+
+  return (
+    <View testID={`story-plate-${scene}`} pointerEvents="none" style={st.plateStage}>
+      <Animated.View style={[StyleSheet.absoluteFillObject, driftStyle]}>
+        <Image
+          source={source}
+          resizeMode="cover"
+          accessibilityIgnoresInvertColors
+          style={{ width: '100%', height: '100%' }}
+        />
+      </Animated.View>
+    </View>
+  );
 };
 
 const Sky: React.FC<{ width: number; height: number }> = ({ width, height }) => (
@@ -1222,6 +1291,10 @@ const Rise: React.FC<{ delay: number; settled: boolean; children: React.ReactNod
 };
 
 const st = StyleSheet.create({
+  plateStage: {
+    ...StyleSheet.absoluteFillObject,
+    overflow: 'hidden',
+  },
   root: { flex: 1, backgroundColor: NIGHT, alignItems: 'center', position: 'relative' },
   topRow: {
     alignSelf: 'stretch',

@@ -76,11 +76,13 @@ const STORY_INTRO_NB3_ASSETS: Partial<Record<StoryIntroNb3AssetKey, ImageSourceP
   ...(ALIEN_INTRO_SCENE_ASSETS.hero ? { 'intro-hero': ALIEN_INTRO_SCENE_ASSETS.hero } : {}),
 };
 
+/** Override (or with `null`, remove) an intro plate; without a plate the beat plays its hand-built actor scene. */
 export const registerStoryIntroBackdrop = (
   key: StoryIntroNb3AssetKey,
-  source: ImageSourcePropType
+  source: ImageSourcePropType | null
 ): void => {
-  STORY_INTRO_NB3_ASSETS[key] = source;
+  if (source) STORY_INTRO_NB3_ASSETS[key] = source;
+  else delete STORY_INTRO_NB3_ASSETS[key];
 };
 
 export const getStoryIntroBackdrop = (
