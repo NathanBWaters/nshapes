@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import React from 'react';
 import { act, render, renderHook } from '@testing-library/react-native';
 import { FX_BUDGET, scriptFor } from '@/adventure/fx/script';
@@ -7,7 +9,10 @@ import {
   ALIEN_DAMAGE_THRESHOLDS,
   ALIEN_HIT_HOLD_MS,
   ALIEN_HIT_IMPULSE,
+  ALIEN_MANIFEST_LEGACY_ALIASES,
+  ALIEN_MANIFEST_PROFILES,
   ALIEN_POSE_KEYS,
+  ALL_ALIEN_MANIFEST_SLUGS,
   AlienCodeMotionLayer,
   AlienStandeeRig,
   EnemyAvatar,
@@ -273,6 +278,56 @@ describe('Alien Enemy Types, Thresholds, and Registry Contracts', () => {
       source: null,
       usedFallbackIdle: false,
     });
+  });
+
+  it('auto-populates all 78 aliens + legacyAliases with 1:1 parity against docs/alien-roster-manifest.json', () => {
+    const manifestPath = path.resolve(__dirname, '../docs/alien-roster-manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+      enemies: {
+        slug: string;
+        legacyKey?: string;
+        legacyName?: string;
+        alienName?: string;
+        brainTier: number;
+        accentColor?: string;
+        secondaryColor?: string;
+        hover?: boolean;
+        codeMotionLayers: string[];
+      }[];
+      legacyAliases: Record<string, string>;
+    };
+
+    expect(ALL_ALIEN_MANIFEST_SLUGS).toHaveLength(manifest.enemies.length);
+    expect(ALIEN_MANIFEST_PROFILES).toHaveLength(78);
+    expect(ALIEN_MANIFEST_LEGACY_ALIASES).toEqual(manifest.legacyAliases);
+
+    // Every single manifest enemy resolves by slug, legacyKey, legacyName, AND alienName with matching visual profile
+    for (const entry of manifest.enemies) {
+      expect(toAlienSlug(entry.slug)).toBe(entry.slug);
+      if (entry.alienName) expect(toAlienSlug(entry.alienName)).toBe(entry.slug);
+      if (entry.legacyKey) expect(toAlienSlug(entry.legacyKey)).toBe(entry.slug);
+      if (entry.legacyName) expect(toAlienSlug(entry.legacyName)).toBe(entry.slug);
+
+      const profile = getAlienVisualProfile(entry.slug);
+      expect(profile.slug).toBe(entry.slug);
+      expect(profile.brainTier).toBe(entry.brainTier);
+      expect(profile.accentColor).toBe(entry.accentColor);
+      expect(profile.secondaryColor).toBe(entry.secondaryColor);
+      expect(profile.hover).toBe(Boolean(entry.hover));
+      expect(profile.codeMotionLayers).toEqual(entry.codeMotionLayers);
+    }
+
+    // Every legacyAlias resolves to its canonical alien slug
+    for (const [alias, expectedSlug] of Object.entries(manifest.legacyAliases)) {
+      expect(toAlienSlug(alias)).toBe(expectedSlug);
+      expect(getAlienVisualProfile(alias).slug).toBe(expectedSlug);
+    }
+
+    // Spot-check all 3 Slay-the-Spire Finale Overlords
+    expect(getAlienVisualProfile('all-the-brains').brainTier).toBe(5);
+    expect(getAlienVisualProfile('The Hydra').slug).toBe('nebula-tri-hydra');
+    expect(getAlienVisualProfile('nebula-tri-hydra').brainTier).toBe(5);
+    expect(getAlienVisualProfile('chrono-architect-zero').brainTier).toBe(5);
   });
 });
 
@@ -605,7 +660,22 @@ describe('EnemyAvatar Integration, Battle Damage Plumb-Through, and Battery Guar
       />
     );
     expect(arenaView.getByTestId('alien-pose-hit_heavy')).toBeTruthy();
-    arenaView.unmount();
+    // EnemyAvatar also respects `enemy.alienSlug` directly even when display name differs (for EnemyInstance / FoeDef integration)
+    registerAlienAssets('all-the-brains', MOCK_ALIEN_ASSETS);
+    const bossViaProp = render(
+      <EnemyAvatar
+        enemy={{ name: 'Mystery Overlord', icon: 'lorc/brain', tier: 4, alienSlug: 'all-the-brains' }}
+        size={96}
+        variant="closeup"
+        lightweight
+        animate={false}
+        testID="finale-boss-closeup"
+      />
+    );
+    expect(bossViaProp.getByTestId('finale-boss-closeup')).toBeTruthy();
+    expect(bossViaProp.getByTestId('alien-pose-closeup')).toBeTruthy();
+    expect(bossViaProp.getByTestId('alien-standee-image').props.source).toEqual(MOCK_ALIEN_ASSETS.closeup);
+    bossViaProp.unmount();
   });
 
   it('plumbs beat.displayDamage through scriptFor and useEnemyConductor into lastHitDamage / hitReactionNonce', () => {

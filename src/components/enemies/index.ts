@@ -36,6 +36,11 @@ export type {
   PartialAlienPoseAssets,
 } from './alienEnemyTypes';
 export {
+  ALIEN_MANIFEST_LEGACY_ALIASES,
+  ALIEN_MANIFEST_PROFILES,
+} from './alienEnemyProfiles';
+export {
+  ALL_ALIEN_MANIFEST_SLUGS,
   clearRuntimeAlienRegistryForTest,
   getAlienPoseAssets,
   getAlienVisualProfile,

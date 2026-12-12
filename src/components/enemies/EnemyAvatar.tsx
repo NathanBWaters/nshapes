@@ -104,7 +104,7 @@ export interface EnemyAvatarReactionEvent extends EnemyReactionEvent {
 
 export interface EnemyAvatarProps {
   /** EnemyInstance, FoeDisplay-like object, or enemy name string */
-  enemy?: EnemyInstance | { name: string; icon?: IconName; tier?: number } | string | null;
+  enemy?: EnemyInstance | { name: string; icon?: IconName; tier?: number; alienSlug?: string } | string | null;
   /** Pixel width & height (default 56) */
   size?: number;
   /** Current enemy HP (defaults to maxHp = pristine) */
@@ -1261,7 +1261,11 @@ const LightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function Lightwe
     typeof enemy === 'string'
       ? enemy
       : enemy?.name ?? 'Sparring Foe';
-  const resolvedAlienSlug = alienSlug ?? toAlienSlug(enemyName);
+  const enemyAlienSlug =
+    typeof enemy === 'object' && enemy && 'alienSlug' in enemy && typeof enemy.alienSlug === 'string'
+      ? enemy.alienSlug
+      : undefined;
+  const resolvedAlienSlug = alienSlug ?? enemyAlienSlug ?? toAlienSlug(enemyName);
   const usesAlienStandee = Boolean(
     useAlienStandee || alienAssets || hasAlienEnemyAssets(resolvedAlienSlug)
   );
@@ -1465,7 +1469,11 @@ const StaticLightweightEnemyAvatar: React.FC<EnemyAvatarProps> = memo(
       typeof enemy === 'string'
         ? enemy
         : enemy?.name ?? 'Sparring Foe';
-    const resolvedAlienSlug = alienSlug ?? toAlienSlug(enemyName);
+    const enemyAlienSlug =
+      typeof enemy === 'object' && enemy && 'alienSlug' in enemy && typeof enemy.alienSlug === 'string'
+        ? enemy.alienSlug
+        : undefined;
+    const resolvedAlienSlug = alienSlug ?? enemyAlienSlug ?? toAlienSlug(enemyName);
     const usesAlienStandee = Boolean(
       useAlienStandee || alienAssets || hasAlienEnemyAssets(resolvedAlienSlug)
     );
@@ -1688,7 +1696,11 @@ const FullEnemyAvatar: React.FC<EnemyAvatarProps> = memo(function FullEnemyAvata
     typeof enemy === 'string'
       ? enemy
       : enemy?.name ?? 'Sparring Foe';
-  const resolvedAlienSlug = alienSlug ?? toAlienSlug(enemyName);
+  const enemyAlienSlug =
+    typeof enemy === 'object' && enemy && 'alienSlug' in enemy && typeof enemy.alienSlug === 'string'
+      ? enemy.alienSlug
+      : undefined;
+  const resolvedAlienSlug = alienSlug ?? enemyAlienSlug ?? toAlienSlug(enemyName);
   const usesAlienStandee = Boolean(
     useAlienStandee || alienAssets || hasAlienEnemyAssets(resolvedAlienSlug)
   );

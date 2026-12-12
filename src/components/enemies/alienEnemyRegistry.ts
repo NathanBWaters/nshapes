@@ -1,6 +1,10 @@
 import { prefetchImageSources } from '@/utils/imagePreload';
 import { ALIEN_ENEMY_ASSETS } from './alienEnemyAssets';
 import {
+  ALIEN_MANIFEST_LEGACY_ALIASES,
+  ALIEN_MANIFEST_PROFILES,
+} from './alienEnemyProfiles';
+import {
   ALIEN_POSE_KEYS,
   type AlienBrainTier,
   type AlienCodeMotionEffect,
@@ -96,6 +100,16 @@ export function registerAlienManifest(manifest: {
   }
 }
 
+/** Canonical list of all 78 alien slugs loaded from the manifest. */
+export const ALL_ALIEN_MANIFEST_SLUGS: readonly string[] = ALIEN_MANIFEST_PROFILES.map(
+  (entry) => entry.slug
+);
+
+function hydrateBuiltInAlienManifest(): void {
+  registerAlienProfiles(ALIEN_MANIFEST_PROFILES);
+  registerAlienLegacyAliases(ALIEN_MANIFEST_LEGACY_ALIASES);
+}
+
 /**
  * Registers runtime pose asset overrides (useful for dynamic pilots, storybook previews,
  * and unit tests without mutating the auto-generated `alienEnemyAssets.ts` module).
@@ -108,12 +122,16 @@ export function registerAlienAssets(
   RUNTIME_ASSET_OVERRIDES.set(slug, assets);
 }
 
-/** Clears runtime-only overrides (intended for unit test cleanup). */
+/** Clears runtime-only overrides and restores the built-in 78-alien manifest profiles (for tests). */
 export function clearRuntimeAlienRegistryForTest(): void {
   RUNTIME_ASSET_OVERRIDES.clear();
   PROFILE_BY_SLUG.clear();
   SLUG_BY_ALIAS.clear();
+  hydrateBuiltInAlienManifest();
 }
+
+// Auto-populate all 78 aliens + legacyAliases from `docs/alien-roster-manifest.json` at load time.
+hydrateBuiltInAlienManifest();
 
 /** Resolves the static or runtime pose bundle for an alien enemy slug or name (`null` if not yet generated). */
 export function getAlienPoseAssets(
