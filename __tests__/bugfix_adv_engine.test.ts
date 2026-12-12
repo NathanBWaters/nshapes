@@ -130,9 +130,9 @@ describe('BUG-ENG-02: fightScaling.snowballStepBonus is not double-counted', () 
 
     const hpBefore = s.foeHp;
     const after = playSet(s);
-    // (Base cards (6) + Snowball (4 stacks * (2 base + 3 scaling) = 20)) × 100 (3D) = 2600
+    // (Base cards (6) + Snowball (4 stacks * (2 base + 3 scaling) = 20)) × 16 (3D) = 416
     // Before fix: snowballStepBonus was added in BOTH run.ts (+12) and gear.ts (+20 total -> +12 extra) = 38!
-    expect(hpBefore - after.foeHp).toBe(2600);
+    expect(hpBefore - after.foeHp).toBe(26 * 16);
   });
 });
 
@@ -364,9 +364,9 @@ describe('BUG-ENG-07: Matching 2+ Greedy Chests in one Set pays out EVERY chest'
     const hpBefore = s.foeHp;
     const coinsBefore = s.coins;
     const after = playSet(s, set);
-    // (Base (6) + Chest 1 (15) + Chest 2 (20)) × 100 (3D) = 4100
+    // (Base (6) + Chest 1 (15) + Chest 2 (20)) × 16 (3D) = 656
     // Before fix: only the first chest (15) paid out -> 21!
-    expect(hpBefore - after.foeHp).toBe(4100);
+    expect(hpBefore - after.foeHp).toBe(41 * 16);
     // Coins: 3 base card money + chest 1 (2 + 1 grown = 3) + chest 2 (2 + 2 grown = 4) = 10
     expect(after.coins - coinsBefore).toBe(10);
   });
@@ -630,8 +630,8 @@ describe('BUG-ENG-15: runWeaponEffect does not emit fake weapon triggers or burn
     );
     const hpBefore = s.foeHp;
     const after = playSet(s);
-    // Only base Set damage (6 × 100 on 3D = 600) should be dealt; neither weapon(heal) nor weapon(fire) listener may fire!
-    expect(hpBefore - after.foeHp).toBe(600);
+    // Only base Set damage (6 × 16 on 3D = 96) should be dealt; neither weapon(heal) nor weapon(fire) listener may fire!
+    expect(hpBefore - after.foeHp).toBe(96);
   });
 });
 
@@ -654,8 +654,8 @@ describe('BUG-ENG-16: damage effect honors evoCounterKey and thenEffects propaga
     s = { ...s, evoCounters: { supernova123: 4 } };
     const hpBefore = s.foeHp;
     const after = playSet(s);
-    // (6 base + (5 * 4 = 20)) × 100 (3D) = 2600
-    expect(hpBefore - after.foeHp).toBe(2600);
+    // (6 base + (5 * 4 = 20)) × 16 (3D) = 416
+    expect(hpBefore - after.foeHp).toBe(26 * 16);
   });
 
   it('stamps folded damage from thenEffects onto the parent rule callout event', () => {

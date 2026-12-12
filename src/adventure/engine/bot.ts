@@ -473,7 +473,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       }
     }
 
-    // Dynamic Dimension Gate prioritization: fast-tracking +1D = ×10 damage jump!
+    // Dynamic Dimension Gate prioritization: fast-tracking +1D = ×4 damage jump!
     if (setAdvancesDimensionGate(s, set, slots, linkedSlots, { bombs, defusers })) {
       score += 42;
     }

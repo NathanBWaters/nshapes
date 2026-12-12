@@ -1,6 +1,6 @@
 /**
  * Comprehensive unit tests for the Dynamic Enemy Dimensions Engine
- * (1D -> 2D -> 3D -> 4D -> 5D, unified ×10 per effective dimension).
+ * (1D -> 2D -> 3D -> 4D -> 5D, unified ×4 per effective dimension).
  */
 import type { AttributeName, Card } from '@/types';
 import { createDeck } from '@/utils/gameUtils';
@@ -47,13 +47,13 @@ const stripCardBonuses = (s: RunState): RunState => ({
 });
 
 describe('Dynamic Enemy Dimensions Engine', () => {
-  describe('1. Unified ×10 multiplier per effective dimension (1D..5D, ZERO double-dip)', () => {
+  describe('1. Unified ×4 multiplier per effective dimension (1D..5D, ZERO double-dip)', () => {
     const cases: [number, AttributeName[], number][] = [
       [1, ['color'], 1],
-      [2, ['shape', 'color'], 10],
-      [3, ['shape', 'color', 'number'], 100],
-      [4, ['shape', 'color', 'number', 'shading'], 1_000],
-      [5, ['shape', 'color', 'number', 'shading', 'background'], 10_000],
+      [2, ['shape', 'color'], 4],
+      [3, ['shape', 'color', 'number'], 16],
+      [4, ['shape', 'color', 'number', 'shading'], 64],
+      [5, ['shape', 'color', 'number', 'shading', 'background'], 256],
     ];
 
     it.each(cases)('%iD board (%j) applies exact ×%i multiplier to Sets without double-dipping', (dim, attrs, expectedMult) => {
@@ -84,19 +84,19 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       }
     });
 
-    it('applies exact ×10/dim ONCE to standalone dealDamage (rule procs, collateral blasts, fire burns, Sacrifice)', () => {
-      // 3D board = ×100; test rule damage, collateral explosion, fire burn, and Sacrifice
+    it('applies exact ×4/dim ONCE to standalone dealDamage (rule procs, collateral blasts, fire burns, Sacrifice)', () => {
+      // 3D board = ×16; test rule damage, collateral explosion, fire burn, and Sacrifice
       const level = testLevel({
         foes: [{ name: 'Colossus', hp: 10_000_000 }],
         rules: { attributes: ['shape', 'color', 'number'], boardSize: 12, hearts: 5 },
       });
 
-      // (a) Standalone Sacrifice shockwave = 18 * 100 = 1,800
+      // (a) Standalone Sacrifice shockwave = 18 * 16 = 288
       const sac0 = stripCardBonuses(startFight({ level, features: plainFeatures, seed: 7 }));
       const sac1 = runReducer(sac0, { type: 'SACRIFICE', cardIds: sac0.board.slice(0, 3).map(c => c.id) });
-      expect(sac1.totalDamage).toBe(SACRIFICE_BASE_DAMAGE * 100);
+      expect(sac1.totalDamage).toBe(SACRIFICE_BASE_DAMAGE * 16);
 
-      // (b) Standalone rule damage + explosion + fire burn via relic on 2D (×10)
+      // (b) Standalone rule damage + explosion + fire burn via relic on 2D (×4)
       const level2D = testLevel({
         foes: [{ name: 'Colossus', hp: 10_000_000 }],
         rules: { attributes: ['shape', 'color'], boardSize: 12, hearts: 5 },
@@ -108,10 +108,10 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       const withRelic = withWeapons(base0, r);
       const set = findSet(withRelic)!;
       const afterRelic = runReducer(withRelic, { type: 'MATCH', cards: set, rewards: plainRewards(set) });
-      // Base 10 (6 cards + 4 Scrappy) + 10 folded rule = 20, ×10 (2D) = 200 (NOT 2000!)
-      expect(afterRelic.totalDamage).toBe(20 * 10);
+      // Base 10 (6 cards + 4 Scrappy) + 10 folded rule = 20, ×4 (2D) = 80 (NOT 320!)
+      expect(afterRelic.totalDamage).toBe(20 * 4);
 
-      // (c) Collateral explosion via weapon effects on 2D (×10)
+      // (c) Collateral explosion via weapon effects on 2D (×4)
       const exp0 = stripCardBonuses(startFight({ level: level2D, features: plainFeatures, seed: 13 }));
       const expSet = findSet(exp0)!;
       const extraCard = exp0.board.find(c => !expSet.some(m => m.id === c.id))!;
@@ -139,33 +139,33 @@ describe('Dynamic Enemy Dimensions Engine', () => {
           timeGainTriggered: false,
         },
       });
-      // Set = 10 * 10 = 100; 1 exploded plain card (raw 2) = 2 * 10 = 20 -> total 120 (zero double-dip!)
-      expect(afterExp.totalDamage).toBe((10 + 2) * 10);
+      // Set = 10 * 4 = 40; 1 exploded plain card (raw 2) = 2 * 4 = 8 -> total 48 (zero double-dip!)
+      expect(afterExp.totalDamage).toBe((10 + 2) * 4);
 
-      // (d) Synchronous Fire burn on 2D (×10): ignite 1 card via relic -> burns synchronously for 2 * 10 = 20
+      // (d) Synchronous Fire burn on 2D (×4): ignite 1 card via relic -> burns synchronously for 2 * 4 = 8
       const fireRelic = relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 1 }] }]);
       const fire0 = withWeapons(stripCardBonuses(startFight({ level: level2D, features: plainFeatures, seed: 19 })), fireRelic);
       const fireSet = findSet(fire0)!;
       const afterFire = runReducer(fire0, { type: 'MATCH', cards: fireSet, rewards: plainRewards(fireSet) });
       // Zero cards left burning (synchronous Fire invariant preserved)
       expect(afterFire.board.some(c => c.onFire)).toBe(false);
-      // Set 100 + Burn (2 * 10 = 20) = 120 (or more if fire spread; strictly a clean multiple of 10, never ×100!)
-      expect(afterFire.totalDamage).toBeGreaterThanOrEqual(100 + 20);
-      expect(afterFire.totalDamage).toBeLessThan(1000);
-      expect(afterFire.totalDamage % 10).toBe(0);
+      // Set 40 + Burn (2 * 4 = 8) = 48 (or more if fire spread; strictly a clean multiple of 4, never ×16!)
+      expect(afterFire.totalDamage).toBeGreaterThanOrEqual(40 + 8);
+      expect(afterFire.totalDamage).toBeLessThan(160);
+      expect(afterFire.totalDamage % 4).toBe(0);
     });
   });
 
-  describe('2. Clarity Lens (-1D / ÷10 tradeoff)', () => {
-    it('drops 3D (×100) to 2D (×10) while simplified, and 1D stays floored at ×1', () => {
+  describe('2. Clarity Lens (-1D / ÷4 tradeoff)', () => {
+    it('drops 3D (×16) to 2D (×4) while simplified, and 1D stays floored at ×1', () => {
       const level3D = testLevel({
         foes: [{ name: 'Colossus', hp: 10_000_000 }],
         rules: { attributes: ['shape', 'color', 'number'], boardSize: 12, hearts: 5 },
       });
       const s0 = stripCardBonuses(startFight({ level: level3D, features: plainFeatures, seed: 3 }));
-      expect(dimensionMultiplier(s0)).toBe(100);
+      expect(dimensionMultiplier(s0)).toBe(16);
 
-      // Single simplify: 3D -> 2D (×10)
+      // Single simplify: 3D -> 2D (×4)
       const simplified1: RunState = {
         ...s0,
         simplified: { attribute: 'number', value: 1, remainingMs: 10_000 },
@@ -173,11 +173,11 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       };
       expect(activeSimplifiedTraits(simplified1)).toEqual(['number']);
       expect(effectiveDimensions(simplified1)).toBe(2);
-      expect(dimensionMultiplier(simplified1)).toBe(10);
+      expect(dimensionMultiplier(simplified1)).toBe(4);
 
       const set1 = findSet(simplified1)!;
       const after1 = runReducer(simplified1, { type: 'MATCH', cards: set1, rewards: plainRewards(set1) });
-      expect(after1.totalDamage).toBe(10 * 10);
+      expect(after1.totalDamage).toBe(10 * 4);
 
       // Double Clarity simplify: 3D -> 1D (×1)
       const simplified2: RunState = {
@@ -196,21 +196,21 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       const after2 = runReducer(simplified2, { type: 'MATCH', cards: set2, rewards: plainRewards(set2) });
       expect(after2.totalDamage).toBe(10);
 
-      // Clarity Lens weapon copy explains the ÷10 tradeoff clearly
+      // Clarity Lens weapon copy explains the ÷4 tradeoff clearly
       const lens = getArmoryWeapon('clarity-lens');
-      expect(lens?.description).toMatch(/÷10/);
+      expect(lens?.description).toMatch(/÷4/);
     });
   });
 
-  describe('3. Chill Capybara (Voltaic Storm +1D ×10 / +2D ×100, 4D -> 5D = ×10,000)', () => {
-    it('delivers pure ×10 / ×100 dimension jump with zero redundant base flat/mult double-dip', () => {
+  describe('3. Chill Capybara (Voltaic Storm +1D ×4 / +2D ×16, 4D -> 5D = ×256)', () => {
+    it('delivers pure ×4 / ×16 dimension jump with zero redundant base flat/mult double-dip', () => {
       expect(PASSIVE_TUNING.voltaic_storm['storm.tier1Flat']).toBe(0);
       expect(PASSIVE_TUNING.voltaic_storm['storm.tier1Mult']).toBe(1);
       expect(PASSIVE_TUNING.voltaic_storm['storm.tier2Flat']).toBe(0);
       expect(PASSIVE_TUNING.voltaic_storm['storm.tier2Mult']).toBe(1);
-      expect(PASSIVES.voltaic_storm.text).toMatch(/×10/);
+      expect(PASSIVES.voltaic_storm.text).toMatch(/×4/);
 
-      // Start on 4D board (×1,000); matching All-Bolts starts Storm T1 -> adds 'background' -> 5D (×10,000)!
+      // Start on 4D board (×64); matching All-Bolts starts Storm T1 -> adds 'background' -> 5D (×256)!
       const level4D = testLevel({
         foes: [{ name: 'Titan', hp: 100_000_000 }],
         rules: { attributes: ['shape', 'color', 'number', 'shading'], boardSize: 15, hearts: 5 },
@@ -219,7 +219,7 @@ describe('Dynamic Enemy Dimensions Engine', () => {
         startFight({ level: level4D, features: plainFeatures, seed: 5, save: { selectedFighter: 'Chill Capybara' } })
       );
       expect(effectiveDimensions(s)).toBe(4);
-      expect(dimensionMultiplier(s)).toBe(1_000);
+      expect(dimensionMultiplier(s)).toBe(64);
 
       // Force an All-Bolt Set on the board
       const boltTriple: Card[] = [
@@ -229,22 +229,22 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       ];
       s = { ...s, board: [...boltTriple, ...s.board.slice(3)] };
 
-      // All-Bolt Set while Calm: base 6 * 1,000 = 6,000 (exempt from Calm Damper), triggers Storm T1 (+background -> 5D!)
+      // All-Bolt Set while Calm: base 6 * 64 = 384 (exempt from Calm Damper), triggers Storm T1 (+background -> 5D!)
       const sStorm = runReducer(s, { type: 'MATCH', cards: boltTriple, rewards: plainRewards(boltTriple) });
-      expect(sStorm.totalDamage).toBe(6 * 1_000);
+      expect(sStorm.totalDamage).toBe(6 * 64);
       expect(sStorm.passive.stormTier).toBe(1);
       expect(sStorm.attributes).toContain('background');
       expect(effectiveDimensions(sStorm)).toBe(5);
-      expect(dimensionMultiplier(sStorm)).toBe(10_000);
+      expect(dimensionMultiplier(sStorm)).toBe(256);
       expect(dimensionLabel(sStorm)).toBe('5D Storm');
 
-      // Replace and score a Set during 5D Storm: pure 6 * 10,000 = 60,000 (zero redundant +12 or ×1.6 double-dip!)
+      // Replace and score a Set during 5D Storm: pure 6 * 256 = 1,536 (zero redundant +12 or ×1.6 double-dip!)
       let sStormBoard = stripCardBonuses(runReducer(sStorm, { type: 'REPLACE', ids: boltTriple.map(c => c.id) }));
       const nextSet = findSet(sStormBoard)!;
       expect(nextSet).toBeDefined();
       const beforeDmg = sStormBoard.totalDamage;
       const sHit5D = runReducer(sStormBoard, { type: 'MATCH', cards: nextSet, rewards: plainRewards(nextSet) });
-      expect(sHit5D.totalDamage - beforeDmg).toBe(6 * 10_000);
+      expect(sHit5D.totalDamage - beforeDmg).toBe(6 * 256);
       expect(sHit5D.passive.stormSatisfied).toBe(true);
 
       // Letting Storm expire cleanly removes 'background' back to 4D without backlash (satisfied!)
@@ -375,8 +375,8 @@ describe('Dynamic Enemy Dimensions Engine', () => {
     });
   });
 
-  describe('6. Generalized Trait Surge (+1D ×10, zero double-dip, clean revert)', () => {
-    it('surges +number on a 2D [shading, color] board -> 3D ×100, then reverts cleanly to locked number', () => {
+  describe('6. Generalized Trait Surge (+1D ×4, zero double-dip, clean revert)', () => {
+    it('surges +number on a 2D [shading, color] board -> 3D ×16, then reverts cleanly to locked number', () => {
       expect(SURGE_RULES.multiplier).toBe(1);
       expect(SURGE_RULES.flatBonus).toBe(0);
 
@@ -393,24 +393,24 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       let s = stripCardBonuses(startFight({ level, features: plainFeatures, seed: 31 }));
       expect(pickSurgeTrait(s)).toBe('number');
       expect(s.board.every(c => c.number === 3)).toBe(true);
-      expect(dimensionMultiplier(s)).toBe(10);
+      expect(dimensionMultiplier(s)).toBe(4);
 
-      // Tick 5s -> Number Surge starts! (2D -> 3D, ×10 -> ×100)
+      // Tick 5s -> Number Surge starts! (2D -> 3D, ×4 -> ×16)
       s = tick(s, 5_000);
       expect(s.surge?.active).toBe(true);
       expect(s.surge?.surgeTrait).toBe('number');
       expect(s.attributes).toEqual(['shading', 'color', 'number']);
       expect(effectiveDimensions(s)).toBe(3);
-      expect(dimensionMultiplier(s)).toBe(100);
+      expect(dimensionMultiplier(s)).toBe(16);
       expect(dimensionLabel(s)).toBe('3D Surge');
       expect(new Set(s.board.map(c => c.number)).size).toBeGreaterThanOrEqual(2);
       expect(hasAnySet(s.board, s.attributes)).toBe(true);
       expect(s.events.some(e => e.type === 'surge_start' && e.text === 'Number')).toBe(true);
 
-      // Score a Set during Number Surge: pure 10 * 100 = 1,000 (no +12 or ×1.8 double-dip!), emits surge_hit & counts surge.sets
+      // Score a Set during Number Surge: pure 10 * 16 = 160 (no +12 or ×1.8 double-dip!), emits surge_hit & counts surge.sets
       const set = findSet(s)!;
       const sHit = runReducer(s, { type: 'MATCH', cards: set, rewards: plainRewards(set) });
-      expect(sHit.totalDamage).toBe(10 * 100);
+      expect(sHit.totalDamage).toBe(10 * 16);
       expect(sHit.surge?.sets).toBe(1);
       expect(sHit.fightMetrics.surgeSets).toBe(1);
       expect(sHit.events.some(e => e.type === 'surge_hit')).toBe(true);
@@ -422,7 +422,7 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       expect(sCalm.surge?.surgeTrait).toBeNull();
       expect(sCalm.attributes).toEqual(['shading', 'color']);
       expect(sCalm.board.every(c => c.number === 3)).toBe(true);
-      expect(dimensionMultiplier(sCalm)).toBe(10);
+      expect(dimensionMultiplier(sCalm)).toBe(4);
     });
   });
 
@@ -445,7 +445,7 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       };
       const level = testLevel({
         foes: [
-          { name: 'Hydra Head 1', hp: 50, dimensions: wave1Dim },
+          { name: 'Hydra Head 1', hp: 20, dimensions: wave1Dim },
           { name: 'Hydra Head 2', hp: 100_000, dimensions: wave2Dim },
         ],
         rules: { attributes: ['color', 'shape'], boardSize: 12, hearts: 5 },
@@ -630,17 +630,17 @@ describe('Dynamic Enemy Dimensions Engine', () => {
       });
       const s0 = stripCardBonuses(startFight({ level: level3D, features: plainFeatures, seed: 42 }));
       const primed = computePrimedEquation(s0);
-      expect(primed.mult).toBe(100);
-      expect(primed.items.some(it => it.label === '3D Board' && it.value === '×100')).toBe(true);
+      expect(primed.mult).toBe(16);
+      expect(primed.items.some(it => it.label === '3D Board' && it.value === '×16')).toBe(true);
 
       const set = findSet(s0)!;
       const s1 = runReducer(s0, { type: 'MATCH', cards: set, rewards: plainRewards(set) });
       const ignition = s1.lastSetIgnition!;
       const plan = buildIgnitionPlan(ignition);
-      expect(plan.steps.some(st => st.label === '3D BOARD' && st.value === '×100')).toBe(true);
+      expect(plan.steps.some(st => st.label === '3D BOARD' && st.value === '×16')).toBe(true);
       const breakdown = buildBalatroBreakdown(ignition);
-      expect(breakdown.finalMult).toBe(100);
-      expect(breakdown.finalTotal).toBe(1000);
+      expect(breakdown.finalMult).toBe(16);
+      expect(breakdown.finalTotal).toBe(160);
     });
   });
 

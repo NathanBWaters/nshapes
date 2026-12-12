@@ -202,7 +202,7 @@ describe('weapons grow during a fight', () => {
     const chance = s.stats.hintGainChance;
     const hints = s.stats.hints;
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    expect(s.totalDamage - plain.totalDamage).toBe(Math.round(hints * SEEKER_DAMAGE_PER_HINT) * 100);
+    expect(s.totalDamage - plain.totalDamage).toBe(Math.round(hints * SEEKER_DAMAGE_PER_HINT) * 16);
     expect(s.stats.hintGainChance).toBe(chance);
     // Hinted Sets do not advance unhintedHoard progress
     s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);

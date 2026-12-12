@@ -376,8 +376,8 @@ export const resolveDamageSourceCopy = (opts: {
       icon: icon ?? 'lorc/cubes',
       categoryLabel: 'DIMENSIONS',
       categoryColor: CATEGORY_COLORS.dimension,
-      subtitle: subtitle ?? '×10 Per Active Feature',
-      what: 'Every active card feature multiplies ALL your damage by ×10 — 1D = ×1, 2D = ×10, 3D = ×100, 4D = ×1,000, and 5D = ×10,000.',
+      subtitle: subtitle ?? '×4 Per Active Feature',
+      what: 'Every active card feature multiplies ALL your damage by ×4 — 1D = ×1, 2D = ×4, 3D = ×16, 4D = ×64, and 5D = ×256.',
       details: [
         {
           icon: 'delapouite/upgrade',
@@ -389,7 +389,7 @@ export const resolveDamageSourceCopy = (opts: {
           icon: 'lorc/spectacle-lenses',
           title: 'Clarity, Surge & Storm',
           color: CATEGORY_COLORS.surge,
-          text: 'Clarity Lens simplifies a feature (÷10 damage for easier matching), while Trait Surge and Voltaic Storm add an extra feature for an instant ×10 jump.',
+          text: 'Clarity Lens simplifies a feature (÷4 damage for easier matching), while Trait Surge and Voltaic Storm add an extra feature for an instant ×4 jump.',
         },
       ],
     };
@@ -405,13 +405,13 @@ export const resolveDamageSourceCopy = (opts: {
       categoryLabel: 'SURGE',
       categoryColor: CATEGORY_COLORS.surge,
       subtitle: subtitle ?? 'Combat Mechanic',
-      what: `Every ${calmSec} seconds, Trait Surge temporarily unlocks an extra card feature (such as Shading, Number, Shape, or Color) for ${surgeSec} seconds — adding +1 Dimension for a pure ×10 damage boost on every match.`,
+      what: `Every ${calmSec} seconds, Trait Surge temporarily unlocks an extra card feature (such as Shading, Number, Shape, or Color) for ${surgeSec} seconds — adding +1 Dimension for a pure ×4 damage boost on every match.`,
       details: [
         {
           icon: 'lorc/light-bulb',
           title: 'How to play it',
           color: CATEGORY_COLORS.surge,
-          text: `Watch for the ${warnSec}-second heads-up warning. Stack a Rainbow Match, Holo card, Parry, or active Weapon Evolution inside Trait Surge to multiply that ×10 burst even further.`,
+          text: `Watch for the ${warnSec}-second heads-up warning. Stack a Rainbow Match, Holo card, Parry, or active Weapon Evolution inside Trait Surge to multiply that ×4 burst even further.`,
         },
       ],
     };

@@ -222,13 +222,33 @@ export const actThemeFor = (act: number): ActTheme => {
 /**
  * Canonical Adventure `LEVELS` IDs drawn for each Act & encounter tier.
  * Strictly non-overlapping across tiers within each Act AND across Acts 1–3
- * (53 unique levels / 53 unique canonical enemies). Every enemy name, taunt,
+ * (59 unique levels / 59 unique canonical enemies). Every enemy name, taunt,
  * board hazard, and Set-Parry Counter comes directly from Adventure's shared
  * `LEVELS` + `resolveParrySpec` — zero custom copies.
  */
 export const ACT_LEVEL_POOLS: Record<1 | 2 | 3, Record<'skirmish' | 'elite' | 'boss', readonly string[]>> = {
   1: {
-    skirmish: ['1-7', '1-8', '1-9', '1-5F', '2-1', '2-2', '2-3', '2-4', '2-5', '2-6', '2-7', '2-8', '2-9'],
+    skirmish: [
+      '1-1',
+      '1-2',
+      '1-3',
+      '1-4',
+      '1-5',
+      '1-6',
+      '1-7',
+      '1-8',
+      '1-9',
+      '1-5F',
+      '2-1',
+      '2-2',
+      '2-3',
+      '2-4',
+      '2-5',
+      '2-6',
+      '2-7',
+      '2-8',
+      '2-9',
+    ],
     elite: ['2-5C', '2-8B', '2-9P', '3-7'],
     boss: ['1-10', '2-10'],
   },
@@ -243,6 +263,25 @@ export const ACT_LEVEL_POOLS: Record<1 | 2 | 3, Record<'skirmish' | 'elite' | 'b
     boss: ['4-11', '5-1', '5-2', '5-5'],
   },
 };
+
+/**
+ * Iconic early Adventure 1D→2D and 1D→2D→3D characters reserved for Summit Act 1
+ * Battle 1 (Row 0), matching Battle 1's snappy 1-weapon 1D→2D (late 3D) pacing.
+ */
+export const ACT1_ROW0_OPENER_POOL: readonly string[] = [
+  '1-1',
+  '1-2',
+  '1-3',
+  '1-4',
+  '1-5',
+  '1-6',
+  '1-7',
+  '1-5F',
+  '2-1',
+  '2-2',
+  '2-3',
+  '2-4',
+];
 
 const ALL_POOL_LEVEL_IDS: readonly string[] = [
   ...ACT_LEVEL_POOLS[1].skirmish,
@@ -273,21 +312,29 @@ export interface SpireActCurve {
 }
 
 /**
+ * Act 1 skirmish & elite timer ramp by row (0..6):
+ *  - Row 0 (Battle 1, 1 weapon): ~half timer (`85s`) for a brisk opener into Weapon #2.
+ *  - Rows 1–4: ramp smoothly as the belt grows from 2 -> 4 weapons.
+ *  - Rows 5–6 & Boss: full meaty length (`170–205s`) so 5–6 weapon builds & Evolutions shine.
+ */
+const ACT1_SKIRMISH_TIMER_BY_ROW: readonly number[] = [85, 115, 140, 150, 160, 170, 175];
+const ACT1_ELITE_TIMER_BY_ROW: readonly number[] = [150, 155, 165, 175, 185, 190, 195];
+
+/**
  * Exponential Starfall Summit HP curve per Act (9-row standard Summit: rows 0..6 = combat,
  * row 7 = Pre-Boss Prep, row 8 = Final Summit Boss).
  * Externalized as a single tunable table (Sakurai Ep. #162) shared verbatim by
  * encounter generation and `posthogBreakdown.ts` analytics.
  *
- * Calibrated empirically via headless simulation under unified ×10/dim scaling (1D=×1,
- * 2D=×10, 3D=×100, 4D=×1,000) for meatier ~13–19 match battles where Evolutions,
- * dimension ladders, and scaling tracks shine:
- *  - Act 1 (Standard Summit): F1 (`18,000`, 1D→2D→3D) → R6 (`850,000`, 2D→3D→4D) → Final Boss (`4,000,000`, 3D→4D)
- *  - Endless Act 2 & Act 3 scale smoothly into 3D→4D builds past Victory.
+ * Calibrated empirically via headless simulation under unified ×4/dim scaling (1D=×1,
+ * 2D=×4, 3D=×16, 4D=×64) with a brisk 1-weapon Battle 1 opener (~half HP & ~half clock)
+ * ramping into meatier ~14–19 match mid/late battles where Evolutions, dimension ladders,
+ * and scaling tracks shine.
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
-  1: { start: 18000, end: 850000, eliteMult: 1.25, boss: 4000000, timer: 185, skirmishTimer: 165 },
-  2: { start: 5500000, end: 36000000, eliteMult: 1.3, boss: 95000000, timer: 175, skirmishTimer: 160 },
-  3: { start: 120000000, end: 700000000, eliteMult: 1.35, boss: 1800000000, timer: 170, skirmishTimer: 155 },
+  1: { start: 650, end: 110000, eliteMult: 1.25, boss: 420000, timer: 185, skirmishTimer: 165 },
+  2: { start: 540000, end: 3700000, eliteMult: 1.3, boss: 10500000, timer: 175, skirmishTimer: 160 },
+  3: { start: 13000000, end: 75000000, eliteMult: 1.35, boss: 195000000, timer: 170, skirmishTimer: 155 },
 };
 
 export const SUMMIT_ENDLESS_ACT_SCALE = 5.0;
@@ -363,13 +410,18 @@ export const expectedSpireEncounterBudget = (opts: {
     Math.max(1, Math.round(hp * asc.foeHpScale * (opts.kind === 'skirmish' ? 1 : asc.bossHpScale)))
   );
 
+  const clampedRow = Math.max(0, Math.min(6, Math.round(opts.row)));
   const timerBase =
     opts.kind === 'boss'
       ? curve.timer + 20
       : opts.kind === 'elite'
-        ? curve.timer + 10
-        : curve.skirmishTimer + (act === 1 ? opts.row * 2 : 0);
-  const timer = Math.max(90, Math.round(timerBase * asc.timerScale));
+        ? act === 1
+          ? ACT1_ELITE_TIMER_BY_ROW[clampedRow]
+          : curve.timer + 10
+        : act === 1
+          ? ACT1_SKIRMISH_TIMER_BY_ROW[clampedRow]
+          : curve.skirmishTimer;
+  const timer = Math.max(55, Math.round(timerBase * asc.timerScale));
   return { hp, timer };
 };
 
@@ -407,7 +459,9 @@ export const generateSpireEncounter = (o: {
   const primaryPool =
     act <= 1 && kind === 'boss'
       ? [...ACT_LEVEL_POOLS[1].boss, ...ACT_LEVEL_POOLS[2].boss, ...ACT_LEVEL_POOLS[3].boss]
-      : ACT_LEVEL_POOLS[actBucket][kind];
+      : act <= 1 && kind === 'skirmish' && row === 0
+        ? ACT1_ROW0_OPENER_POOL
+        : ACT_LEVEL_POOLS[actBucket][kind];
   const notExcluded = (pool: readonly string[], excluded?: ReadonlySet<string>) =>
     excluded && excluded.size > 0
       ? pool.filter(lvlId => !excluded.has(canonicalLevelEnemyName(lvlId)))
@@ -428,7 +482,7 @@ export const generateSpireEncounter = (o: {
     candidates = notExcluded(ALL_POOL_LEVEL_IDS, excludeEnemies);
   }
   if (candidates.length === 0 && mustExcludeEnemies && mustExcludeEnemies.size > 0) {
-    // Fallback 3 (ultra-deep Endless after all 53 unique enemies seen): still keep the current Act map duplicate-free
+    // Fallback 3 (ultra-deep Endless after all 59 unique enemies seen): still keep the current Act map duplicate-free
     candidates = notExcluded(primaryPool, mustExcludeEnemies);
     if (candidates.length === 0) {
       candidates = notExcluded(ALL_POOL_LEVEL_IDS, mustExcludeEnemies);

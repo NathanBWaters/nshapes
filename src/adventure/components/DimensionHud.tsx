@@ -2,17 +2,17 @@
  * Live In-Fight Dynamic Enemy Dimensions HUD (`DimensionHud`).
  *
  * Compact, high-contrast warm NB3 papercraft strip showing:
- *  - Effective Dimension & unified ×10 multiplier badge (`1D · ×1` .. `5D · ×10,000`)
+ *  - Effective Dimension & unified ×4 multiplier badge (`1D · ×1` .. `5D · ×256`)
  *    with a crisp GPU scale pop when the effective dimension changes (respecting `useReducedMotion`).
  *  - Active card feature mini-pills (`Number`, `Color`, `Shape`, `Shading`) using plain words
  *    and registered `ICON_REGISTRY` icons.
- *  - Clear modifier badges whenever **Clarity Lens** simplifies (`CLARITY −1D · ÷10`),
- *    **Voltaic Storm** boosts (`STORM +1D · ×10`), or **Trait Surge** pulses (`SURGE +Shading · ×10`).
+ *  - Clear modifier badges whenever **Clarity Lens** simplifies (`CLARITY −1D · ÷4`),
+ *    **Voltaic Storm** boosts (`STORM +1D · ×4`), or **Trait Surge** pulses (`SURGE +Shading · ×4`).
  *  - Next escalation progress:
  *    - Time/move ladder: compact GPU `scaleX` progress bar + `2D +Color in 14s` / `in 3 moves`.
  *    - Experimental Conditional Gate: highlighted amber fast-track chip
  *      `Light 2 cards on fire (1/2) → 2D · or 28s` showing both goal progress and slow fallback.
- *    - Peak state: `MAX 4D · ×1,000` (or `SURGE READY` / active Trait Surge countdown).
+ *    - Peak state: `MAX 4D · ×64` (or `SURGE READY` / active Trait Surge countdown).
  *
  * Performance & battery guardrails:
  *  - Wrapped in `React.memo` with narrow primitive-derived visual state so 4Hz ticks stay light.
@@ -41,6 +41,7 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import {
   activeSimplifiedTraits,
   currentDimensionStep,
+  DIMENSION_MULTIPLIER_BASE,
   dimensionMultiplier,
   effectiveDimensions,
   pickSurgeTrait,
@@ -210,8 +211,8 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
 
   const palette = DIM_BADGE_PALETTE[Math.min(5, Math.max(1, effDim))] ?? DIM_BADGE_PALETTE[1];
   const hasModifiers = simplifiedCount > 0 || stormCount > 0 || (surgeActive && Boolean(surgeTraitName));
-  const clarityDivisor = Math.pow(10, simplifiedCount);
-  const stormMult = Math.pow(10, stormCount);
+  const clarityDivisor = Math.pow(DIMENSION_MULTIPLIER_BASE, simplifiedCount);
+  const stormMult = Math.pow(DIMENSION_MULTIPLIER_BASE, stormCount);
 
   const a11yParts = [
     `${effDim}D board, ${multText} damage`,
@@ -219,7 +220,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
   ];
   if (simplifiedCount > 0) a11yParts.push(`Clarity Lens minus ${simplifiedCount}D, divided by ${clarityDivisor}`);
   if (stormCount > 0) a11yParts.push(`Voltaic Storm plus ${stormCount}D, times ${stormMult}`);
-  if (surgeActive && surgeTraitName) a11yParts.push(`Trait Surge plus ${surgeTraitName}, times 10`);
+  if (surgeActive && surgeTraitName) a11yParts.push(`Trait Surge plus ${surgeTraitName}, times ${DIMENSION_MULTIPLIER_BASE}`);
   a11yParts.push(gateFallbackText ? `${escalationText} ${gateFallbackText}` : escalationText);
 
   return (
@@ -365,7 +366,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
             <View testID="dimension-mod-surge" style={[st.modBadge, st.modSurge]}>
               <Icon name="delapouite/sparkles" size={11} color={TONE.surge} noShadow />
               <Text style={[st.modText, st.modSurgeText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>
-                {`SURGE +${surgeTraitName} · ×10`}
+                {`SURGE +${surgeTraitName} · ×${DIMENSION_MULTIPLIER_BASE}`}
               </Text>
             </View>
           )}

@@ -175,18 +175,18 @@ describe('[GP-09] & [GP-17] Campaign Preservation, Pressure Cap, LONG_ROUNDS & H
   it('tightens LONG_ROUNDS to 1.25x, keeps timers crisp, and maintains a monotonic campaign HP curve', () => {
     expect(LONG_ROUNDS).toEqual({ fromWorldAfter: 'meadow', foeHp: 1.25, timer: 1.25 });
 
-    // Dynamic-dimension (10^(dim-1)) calibrated monotonic boss HP anchor points (W1 -> W5)
-    expect(getLevel('1-10').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(15_000);
-    expect(getLevel('1-10').foes.reduce((s, f) => s + f.hp, 0)).toBeLessThanOrEqual(40_000);
-    expect(getLevel('2-10').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(100_000);
-    expect(getLevel('2-10').foes.reduce((s, f) => s + f.hp, 0)).toBeLessThanOrEqual(300_000);
-    expect(getLevel('3-10').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(2_500_000);
-    expect(getLevel('3-10').foes.reduce((s, f) => s + f.hp, 0)).toBeLessThanOrEqual(8_000_000);
+    // Dynamic-dimension (4^(dim-1)) calibrated monotonic boss HP anchor points (W1 -> W5)
+    expect(getLevel('1-10').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(2_000);
+    expect(getLevel('1-10').foes.reduce((s, f) => s + f.hp, 0)).toBeLessThanOrEqual(8_000);
+    expect(getLevel('2-10').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(10_000);
+    expect(getLevel('2-10').foes.reduce((s, f) => s + f.hp, 0)).toBeLessThanOrEqual(40_000);
+    expect(getLevel('3-10').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(80_000);
+    expect(getLevel('3-10').foes.reduce((s, f) => s + f.hp, 0)).toBeLessThanOrEqual(300_000);
     expect(getLevel('4-11').rules.timer).toBeGreaterThanOrEqual(150);
     expect(getLevel('4-11').rules.timer).toBeLessThanOrEqual(200);
     expect(getLevel('5-5').rules.timer).toBeGreaterThanOrEqual(160);
     expect(getLevel('5-5').rules.timer).toBeLessThanOrEqual(220);
-    expect(getLevel('5-5').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(20_000_000);
+    expect(getLevel('5-5').foes.reduce((s, f) => s + f.hp, 0)).toBeGreaterThanOrEqual(700_000);
 
     // Non-boss W2-5 timers stay crisp ([80s, 115s] main, [80s, 180s] elites with fast-clock/time-steal)
     for (const l of LEVELS) {

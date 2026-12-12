@@ -1406,12 +1406,12 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       value: `×${fmt(dimMult)}`,
       kind: 'mult',
       note: run.surge?.active
-        ? 'Trait Surge +1 dimension (×10/dim)'
+        ? 'Trait Surge +1 dimension (×4/dim)'
         : simpCount > 0
-          ? `Clarity simplified −${simpCount}D (×10/dim)`
-          : `${effDim} active board features (×10/dim)`,
+          ? `Clarity simplified −${simpCount}D (×4/dim)`
+          : `${effDim} active board features (×4/dim)`,
       sourceRef: 'bonus:dimension',
-      explain: `Every active board feature multiplies all damage by ×10 (${effDim}D = ×${dimMult.toLocaleString()}).`,
+      explain: `Every active board feature multiplies all damage by ×4 (${effDim}D = ×${dimMult.toLocaleString()}).`,
     });
   }
   const holoMultBonus =

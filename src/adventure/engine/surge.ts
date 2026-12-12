@@ -4,7 +4,7 @@
  * During a Surge window, an extra inactive trait (`DimensionProfile.surge.trait`,
  * defaulting to `'shading'` if inactive else next inactive trait in
  * `['shading', 'number', 'shape', 'color']`) temporarily switches ON across live
- * board cards (guaranteeing >= 1 Set) for `surgeMs`, delivering the pure ×10
+ * board cards (guaranteeing >= 1 Set) for `surgeMs`, delivering the pure ×4
  * dimension jump via `dimensionMultiplier` with zero double-dipping, then reverts
  * cleanly to its locked value on `endSurge`.
  */
@@ -34,7 +34,7 @@ export const initialSurge = (spec?: DimensionSurgeSpec): SurgeState => ({
   ...(spec?.surgeMs !== undefined ? { surgeMs: spec.surgeMs } : {}),
 });
 
-/** Extra Set multiplier on top of the pure +1D ×10 jump (`SURGE_RULES.multiplier = 1`). */
+/** Extra Set multiplier on top of the pure +1D ×4 jump (`SURGE_RULES.multiplier = 1`). */
 export const surgeMultiplier = (d: Draft): number => (d.surge?.active ? SURGE_RULES.multiplier : 1);
 
 /** Extra flat base damage during a surge (`SURGE_RULES.flatBonus = 0`). */

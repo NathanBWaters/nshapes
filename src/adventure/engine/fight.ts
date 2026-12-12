@@ -2009,7 +2009,7 @@ export const touchable = (d: Draft, i: number): boolean => {
 export const foeMultiplier = (d: Draft) => d.foe.getStatModifiers().pointsMultiplier || 1;
 
 export interface DealDamageOptions {
-  /** Bypass unified ×10/dim scaling (only for explicitly raw damage). */
+  /** Bypass unified ×4/dim scaling (only for explicitly raw damage). */
   raw?: boolean;
   /** Caller already applied `dimensionMultiplier(d)` (e.g. primary Set hit in `applyMatch`). */
   alreadyDimensionScaled?: boolean;

@@ -461,11 +461,11 @@ describe('the engine says where things happened', () => {
     const cards = [...set, ...collateral];
     const next = runReducer(s, { type: 'MATCH', cards, rewards: cards.map(c => ({ cardId: c.id, points: 1 })), effects: noFx({ explosiveCards: collateral }) });
     const [blast] = eventsOf(next, 'blast');
-    // 3D test board scales all damage by ×100: 2 collateral cards (base 4) deal 400
-    expect(blast.amount).toBe(400);
+    // 3D test board scales all damage by ×16: 2 collateral cards (base 4) deal 64
+    expect(blast.amount).toBe(64);
     expect(blast.slots).toEqual(collateral.map(c => s.board.findIndex(b => b.id === c.id)));
     expect(blast.cards).toEqual(collateral);
-    // nothing is dealt twice: the foe lost exactly Set hit (600) + blast damage (400) = 1000
+    // nothing is dealt twice: the foe lost exactly Set hit (96) + blast damage (64) = 160
     expect(s.foeHp - next.foeHp).toBe((eventsOf(next, 'hit')[0].amount ?? 0) + (blast.amount ?? 0));
   });
 

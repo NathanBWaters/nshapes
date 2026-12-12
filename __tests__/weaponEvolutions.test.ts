@@ -285,12 +285,12 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
     expect(s.evolutionsTriggered).toBe(1);
     expect(s.forgedEvolutions).toContain(evoA.id);
 
-    // 1 active evo (with blankEvolutionRules): pure 6 base × 100 (3D) = 600 (zero stat-stick padding)
+    // 1 active evo (with blankEvolutionRules): pure 6 base × 16 (3D) = 96 (zero stat-stick padding)
     const hp1 = s.foeHp;
     const set1 = findSet(s)!;
     s = runReducer(s, { type: 'MATCH', cards: set1, rewards: plainRewards(set1) });
     s = runReducer(s, { type: 'REPLACE', ids: set1.map(c => c.id) });
-    expect(hp1 - s.foeHp).toBe(6 * 100);
+    expect(hp1 - s.foeHp).toBe(6 * 16);
 
     // Ignite 2nd evo simultaneously -> still zero global chassis padding
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'flint-spark' });
@@ -300,7 +300,7 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
     const set2 = findSet(s)!;
     s = runReducer(s, { type: 'MATCH', cards: set2, rewards: plainRewards(set2) });
     s = runReducer(s, { type: 'REPLACE', ids: set2.map(c => c.id) });
-    expect(hp2 - s.foeHp).toBe(6 * 100);
+    expect(hp2 - s.foeHp).toBe(6 * 16);
 
     // Permanent evolutions stay active indefinitely past durationMs (zero 20s timeout drop-off)
     const remA = trackerOf(s, 'blast-powder').activeRemainingMs;

@@ -561,7 +561,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     expect(after.lastSetIgnition?.beltBadges).toBeDefined();
   });
 
-  it('never duplicates Trait Surge (+1D ×10 via 4D Surge) in unified add-then-multiply math (plan, breakdown, and primed equation)', () => {
+  it('never duplicates Trait Surge (+1D ×4 via 4D Surge) in unified add-then-multiply math (plan, breakdown, and primed equation)', () => {
     const unifiedIgnition = {
       id: 99,
       math: {
@@ -576,20 +576,20 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
           { label: 'Purity chain', amount: 3, note: '3-Set Purity streak' },
           { label: 'Traps cleared', amount: 4, note: 'cleared hazard cards in this Set' },
         ],
-        multiplier: 1600,
+        multiplier: 102.4,
         multItems: [
-          { label: '4D Surge', amount: 1000, note: 'Trait Surge +1 dimension (×10/dim)', sourceRef: 'bonus:dimension' },
+          { label: '4D Surge', amount: 64, note: 'Trait Surge +1 dimension (×4/dim)', sourceRef: 'bonus:dimension' },
           { label: 'Rainbow Strike', amount: 1.6, note: 'all traits different' },
         ],
         rainbow: true,
         extra: 0,
-        hit: 30400,
+        hit: 1946,
         diffTraits: 4,
         graceUsed: false,
         sinceLastMs: 1800,
         combo: 2,
       },
-      turnDamage: 30400,
+      turnDamage: 1946,
       lethal: false,
       isBossOrElite: false,
       foeName: 'Shadow Beast',
@@ -599,17 +599,17 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     const surgeSteps = plan.steps.filter(st => st.label === '4D SURGE');
     expect(surgeSteps).toHaveLength(1);
     expect(plan.steps[0].value).toBe('19'); // 6 cards + 6 Piñata + 3 Purity + 4 Traps added FIRST
-    expect(plan.total).toBe(30400);
+    expect(plan.total).toBe(1946);
 
     const bd = buildBalatroBreakdown(unifiedIgnition);
     expect(bd.finalBase).toBe(19);
-    expect(bd.finalMult).toBe(1600); // 1000 (4D Surge) × 1.6 Rainbow
-    expect(bd.finalTotal).toBe(30400);
+    expect(bd.finalMult).toBe(102.4); // 64 (4D Surge) × 1.6 Rainbow
+    expect(bd.finalTotal).toBe(1946);
     expect(bd.receiptLine).toContain('+6 Piñata');
-    expect(bd.receiptLine).toContain('×1K 4D Surge');
+    expect(bd.receiptLine).toContain('×64 4D Surge');
     expect(bd.receiptLine).toContain('×1.6 Rainbow');
 
-    // Primed equation during active Trait Surge delivers pure +1D (4D Surge ×1,000) in MULT with zero double-dip
+    // Primed equation during active Trait Surge delivers pure +1D (4D Surge ×64) in MULT with zero double-dip
     const surgeLevel: LevelDef = {
       id: 'surge-primed-test',
       biome: 'canyon',
@@ -629,8 +629,8 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     const primed = computePrimedEquation(run);
     const expectedBase = 3 * BASE_RULES.cardBasePoints + run.bonusDamagePerMatch;
     expect(primed.base).toBe(expectedBase);
-    expect(primed.mult).toBe(1000);
-    expect(primed.total).toBe(Math.round(expectedBase * 1000));
+    expect(primed.mult).toBe(64);
+    expect(primed.total).toBe(Math.round(expectedBase * 64));
     expect(primed.items.filter(it => it.sourceRef === 'bonus:dimension' && it.kind === 'mult')).toHaveLength(1);
     expect(primed.items.find(it => it.sourceRef === 'bonus:dimension')?.label).toBe('4D Surge');
   });
@@ -780,8 +780,8 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     s = playSet(s);
     const bd = buildBalatroBreakdown(s.lastSetIgnition!);
     const plain3 = 3 * BASE_RULES.cardBasePoints;
-    const dimMult = 100; // 3D board ×100
-    // Primary Set #1 gets plain3 + 5 Rally! BASE (×100); Free Set (Echo: (plain3 + 7 Second!) × 100) stays in followUps (ManualSecond! did NOT fire)!
+    const dimMult = 16; // 3D board ×16
+    // Primary Set #1 gets plain3 + 5 Rally! BASE (×16); Free Set (Echo: (plain3 + 7 Second!) × 16) stays in followUps (ManualSecond! did NOT fire)!
     expect(bd.finalBase).toBe(plain3 + 5);
     expect(bd.finalMult).toBe(dimMult);
     expect(bd.finalBonus).toBe((plain3 + 7) * dimMult);

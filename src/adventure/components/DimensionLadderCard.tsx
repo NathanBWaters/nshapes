@@ -7,11 +7,11 @@
  * Plain-English, scannable papercraft cardstock panel showing:
  *  - Starting Board & Locked Visual Look (e.g. `Starts 1D · Number (All Blue Bolts) · ×1`)
  *    so players can pick fighters & weapons that exploit the locked visual signature.
- *  - Horizontal Escalation Ladder chips (`1D (×1) → 2D +Color (×10) → 3D +Shape (×100)`)
+ *  - Horizontal Escalation Ladder chips (`1D (×1) → 2D +Color (×4) → 3D +Shape (×16)`)
  *    with crisp time/move triggers.
  *  - Highlighted Amber Experimental Fast-Track Gate callout(s) with slow fallback
  *    (e.g. `Fast-Track: Light 2 cards on fire → 2D (+Color) early (or 38s)`).
- *  - Generalized Trait Surge badge (`Trait Surge: +Shading (+1D · ×10 burst)`).
+ *  - Generalized Trait Surge badge (`Trait Surge: +Shading (+1D · ×4 burst)`).
  *  - Optional multi-wave summary for multi-head bosses (e.g. 5-5 The Hydra).
  *
  * Guardrails:
@@ -36,6 +36,8 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { SURGE_RULES } from '../data/rules';
 import {
   defaultLockedValue,
+  DIMENSION_MULTIPLIER_BASE,
+  dimensionMultiplierFor,
   SURGE_TRAIT_PRIORITY,
   TRAIT_DISPLAY_NAME,
 } from '../engine/dimensions';
@@ -61,7 +63,7 @@ export interface DimensionLadderCardProps {
   surgeTestID?: string;
 }
 
-const formatMult = (dim: number): string => `×${Math.pow(10, Math.max(0, dim - 1)).toLocaleString()}`;
+const formatMult = (dim: number): string => `×${dimensionMultiplierFor(dim).toLocaleString()}`;
 
 const formatMoves = (n: number): string => (n === 1 ? '1 move' : `${n} moves`);
 
@@ -331,7 +333,7 @@ export const DimensionLadderCard: React.FC<DimensionLadderCardProps> = ({
           <Icon name="delapouite/sparkles" size={14} color={TONE.surge} noShadow />
           <Text style={[st.surgeBannerText, { fontSize: scaleText(11.5, textScale) }]}>
             <Text style={st.surgeBannerLabel}>Trait Surge: </Text>
-            {`+${surgeTraitName} (×10 burst · ${surgeSec}s every ${calmSec}s)`}
+            {`+${surgeTraitName} (×${DIMENSION_MULTIPLIER_BASE} burst · ${surgeSec}s every ${calmSec}s)`}
           </Text>
         </View>
       )}

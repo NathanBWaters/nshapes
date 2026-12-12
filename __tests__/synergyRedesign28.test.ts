@@ -143,10 +143,10 @@ describe('1. Zero universal evolution stat-stick chassis', () => {
     expect(copy.what).toContain(evo.tagline);
     expect(copy.what).not.toMatch(/\+0 opening burst|\+0 flat base|\+0% Set multiplier/);
 
-    // Blank-rules Set deals pure base card damage (3 × cardBasePoints × 100 for 3D)
+    // Blank-rules Set deals pure base card damage (3 × cardBasePoints × 16 for 3D)
     const hp1 = s.foeHp;
     s = playSet(s);
-    expect(hp1 - s.foeHp).toBe(BASE_RULES.cardBasePoints * 3 * 100);
+    expect(hp1 - s.foeHp).toBe(BASE_RULES.cardBasePoints * 3 * 16);
   });
 });
 
@@ -217,7 +217,7 @@ describe('2. Permanent Board-Slot Power (slotBonus) vs. temporary Card Power (ca
     );
     const lastEntry = s.log[s.log.length - 1];
     expect(lastEntry.set?.slotBonus).toBe(9);
-    expect(hpBefore - s.foeHp).toBe((BASE_RULES.cardBasePoints * 3 + 9) * 100);
+    expect(hpBefore - s.foeHp).toBe((BASE_RULES.cardBasePoints * 3 + 9) * 16);
     expect(s.slotBonus?.[0]).toBe(3);
     expect(s.slotBonus?.[1]).toBe(3);
     expect(s.slotBonus?.[2]).toBe(3);
@@ -336,7 +336,7 @@ describe('4. Field Shrink down to MIN_BOARD = 6 (2×3) with guaranteed valid Set
     expect(s.board).toHaveLength(MIN_BOARD);
     expect(hasAnySet(s.board, s.attributes)).toBe(true);
     expect(s.fightMetrics.minBoardSize).toBe(MIN_BOARD);
-    expect(hp0 - s.foeHp).toBeGreaterThanOrEqual((6 + 6 * 10) * 100);
+    expect(hp0 - s.foeHp).toBeGreaterThanOrEqual((6 + 6 * 10) * 16);
     shrankFired = eventsOf(s, 'shrink').length >= 1;
     expect(shrankFired).toBe(true);
 
@@ -345,7 +345,7 @@ describe('4. Field Shrink down to MIN_BOARD = 6 (2×3) with guaranteed valid Set
     s = playSet(s);
     expect(s.board).toHaveLength(MIN_BOARD);
     expect(hasAnySet(s.board, s.attributes)).toBe(true);
-    expect(hp1 - s.foeHp).toBeGreaterThanOrEqual((6 + 60) * 100);
+    expect(hp1 - s.foeHp).toBeGreaterThanOrEqual((6 + 60) * 16);
     expect(eventsOf(s, 'shrink').some(e => e.text === 'Compact!')).toBe(true);
   });
 });
@@ -544,7 +544,7 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
       ],
       { slots: [0, 1, 2] }
     );
-    expect(hp0 - s.foeHp).toBe((BASE_RULES.cardBasePoints * 3 + rallyBase) * 100);
+    expect(hp0 - s.foeHp).toBe((BASE_RULES.cardBasePoints * 3 + rallyBase) * 16);
     expect(s.fightScaling?.rallyDamageBonus).toBe(8);
 
     // Sets #2 & #3 (plain non-Rally)
@@ -593,8 +593,8 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
       ],
       { slots: [0, 1, 2] }
     );
-    // Includes Rally Horn's all-Bolt ×1.20 compounding mult from Set #1 plus Counter Fanfare's doubled Rally base (×2) × 100 (3D)
-    expect(hpBeforeDoubled - s.foeHp).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + (rallyBase + 8) * 2) * 1.2 * 100));
+    // Includes Rally Horn's all-Bolt ×1.20 compounding mult from Set #1 plus Counter Fanfare's doubled Rally base (×2) × 16 (3D)
+    expect(hpBeforeDoubled - s.foeHp).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + (rallyBase + 8) * 2) * 1.2 * 16));
   });
 });
 

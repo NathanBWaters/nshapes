@@ -49,17 +49,17 @@ describe('Shading Surge', () => {
     expect(s.board.map(c => [c.id, c.shape, c.color, c.number])).toEqual(before);
   });
 
-  it('a Set during the surge jumps from 3D (×100) to 4D (×1,000), counting for the challenge', () => {
+  it('a Set during the surge jumps from 3D (×16) to 4D (×64), counting for the challenge', () => {
     const plainBase = BASE_RULES.cardBasePoints * 3;
     let s = fight();
     s = playSet(s);
-    expect(s.foeHp).toBe(999_000 - plainBase * 100);
+    expect(s.foeHp).toBe(999_000 - plainBase * 16);
     expect(challengeProgress(s).met).toBe(false);
 
     s = tick(s, SURGE_RULES.calmMs);
     const hp = s.foeHp;
     s = playSet(s);
-    const expected = Math.round((plainBase + SURGE_RULES.flatBonus) * 1000 * SURGE_RULES.multiplier);
+    const expected = Math.round((plainBase + SURGE_RULES.flatBonus) * 64 * SURGE_RULES.multiplier);
     expect(hp - s.foeHp).toBe(expected);
     expect(eventsOf(s, 'surge_hit')).toHaveLength(1);
     expect(s.surge?.sets).toBe(1);
@@ -73,7 +73,7 @@ describe('Shading Surge', () => {
     s = { ...s, nextSetMultiplier: 2 };
     const hp = s.foeHp;
     s = playSet(s);
-    const expected = Math.round((plainBase + SURGE_RULES.flatBonus) * 2 * 1000 * SURGE_RULES.multiplier);
+    const expected = Math.round((plainBase + SURGE_RULES.flatBonus) * 2 * 64 * SURGE_RULES.multiplier);
     expect(hp - s.foeHp).toBe(expected);
   });
 
@@ -84,13 +84,13 @@ describe('Shading Surge', () => {
     s = { ...s, bonusDamagePerMatch: 2 };
     const hp = s.foeHp;
     s = playSet(s);
-    const expected = Math.round((plainBase + 2 + SURGE_RULES.flatBonus) * 1000 * SURGE_RULES.multiplier);
+    const expected = Math.round((plainBase + 2 + SURGE_RULES.flatBonus) * 64 * SURGE_RULES.multiplier);
     expect(hp - s.foeHp).toBe(expected);
     const entry = s.log[s.log.length - 1];
     expect(entry.set?.multItems).toContainEqual(
-      expect.objectContaining({ label: '4D Surge', amount: 1000, sourceRef: 'bonus:dimension' })
+      expect.objectContaining({ label: '4D Surge', amount: 64, sourceRef: 'bonus:dimension' })
     );
-    expect(entry.set?.multiplier).toBe(1000 * SURGE_RULES.multiplier);
+    expect(entry.set?.multiplier).toBe(64 * SURGE_RULES.multiplier);
 
     const story = buildDamageStory(s);
     expect(Math.round(story.totalDamage)).toBe(expected);

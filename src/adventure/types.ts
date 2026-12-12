@@ -618,7 +618,7 @@ export interface SetIgnition {
   math: FightLogSetMath;
   /** Effective board dimensions on this Set (1D..5D) */
   effectiveDimensions?: number;
-  /** Unified ×10/dim multiplier applied on this Set (1, 10, 100, 1000, 10000) */
+  /** Unified ×4/dim multiplier applied on this Set (1, 4, 16, 64, 256) */
   dimensionMultiplier?: number;
   /** Follow-up weapon/rule damage lines triggered during this same Set turn */
   followUps?: SetFollowUpItem[];
@@ -634,7 +634,7 @@ export interface SetIgnition {
 }
 
 // ---------------------------------------------------------------------------
-// Dynamic Enemy Dimensions (1D -> 2D -> 3D -> 4D -> 5D, ×10 per dimension)
+// Dynamic Enemy Dimensions (1D -> 2D -> 3D -> 4D -> 5D, ×4 per dimension)
 // ---------------------------------------------------------------------------
 
 /** Visual trait values locked onto inactive board traits (e.g. Blue Bolts on a 1D enemy). */
@@ -861,7 +861,7 @@ export interface LevelRules {
   extraEvolutionChargeBonus?: number;
   /**
    * Shading / Trait Surge: the board plays on active traits, then for a short
-   * window an extra trait turns on (+1D = ×10 damage jump).
+   * window an extra trait turns on (+1D = ×4 damage jump).
    */
   shadingSurge?: boolean;
   /** Dynamic Enemy Dimensions profile (1D -> 2D -> 3D -> 4D progression, locks, gates, and surges). */
@@ -1374,11 +1374,11 @@ export interface FightLogSetMath {
   baseDamageBeforeMult?: number;
   /** Total Synergy Graph hook damage contributed on this Set */
   synergyBonus?: number;
-  /** Unified ×10/dim multiplier applied on this Set (1, 10, 100, 1000, 10000) */
+  /** Unified ×4/dim multiplier applied on this Set (1, 4, 16, 64, 256) */
   dimensionMultiplier?: number;
   /** Effective board dimensions on this Set after Clarity Lens simplification (1..5) */
   effectiveDimensions?: number;
-  /** Shading Surge multiplier applied to matched cards when active (legacy; now pure +1D ×10) */
+  /** Shading Surge multiplier applied to matched cards when active (legacy; now pure +1D ×4) */
   surgeMultiplier?: number;
   /** Holo additive multiplier applied when Holo cards were matched (1.2 / 1.4 / 1.6) */
   holoMultiplier?: number;
@@ -1586,7 +1586,7 @@ export interface FightScalingState {
   onceGuards?: Record<string, boolean>;
 }
 
-/** Trait Surge clock: calm and surge (+1 temporary board trait = ×10 dimension jump) alternate. */
+/** Trait Surge clock: calm and surge (+1 temporary board trait = ×4 dimension jump) alternate. */
 export interface SurgeState {
   active: boolean;
   /** Time left in the current phase (fight-clock ms) */

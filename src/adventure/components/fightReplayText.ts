@@ -2,6 +2,7 @@
 import { ownerOfEvent } from '../data/weaponGuide';
 import { BASE_RULES, SURGE_RULES } from '../data/rules';
 import { PARRY_RULES } from '../data/parry';
+import { DIMENSION_MULTIPLIER_BASE, dimensionMultiplierFor } from '../engine/dimensions';
 import type { FightLogCard, FightLogEntry, FightLogLine, FightLogSetMath, RunEventType } from '../types';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 
@@ -20,14 +21,14 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
     if (SURGE_RULES.flatBonus > 0 || SURGE_RULES.multiplier > 1) {
       return `${trait} +${SURGE_RULES.flatBonus} & ×${SURGE_RULES.multiplier}`;
     }
-    return `${trait} +1D (×10)`;
+    return `${trait} +1D (×${DIMENSION_MULTIPLIER_BASE})`;
   },
   surge_end: l => (l.text ? `${l.text} Surge ended` : 'Trait Surge ended'),
   surge_warn: () => null,
   dimension_up: l => {
     const trait = l.text ? `${l.text.charAt(0).toUpperCase()}${l.text.slice(1)}` : null;
     if (l.amount && trait) {
-      const mult = Math.pow(10, Math.max(0, l.amount - 1)).toLocaleString();
+      const mult = dimensionMultiplierFor(l.amount).toLocaleString();
       return `${l.amount}D Unlocked! +${trait} (×${mult})`;
     }
     return trait ? `Dimension Up! +${trait}` : 'Dimension Up!';

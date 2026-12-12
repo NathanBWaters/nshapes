@@ -3756,7 +3756,7 @@ const AdventureRun: React.FC<Props> = ({
               </SpotlightTarget>
             )}
 
-            {/* Live Dynamic Enemy Dimensions strip (1D..5D ×10/dim, active features, escalation / gate progress) */}
+            {/* Live Dynamic Enemy Dimensions strip (1D..5D ×4/dim, active features, escalation / gate progress) */}
             {showDimensionHud && (
               <DimensionHud run={run} compact effects={effects} />
             )}

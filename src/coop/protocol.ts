@@ -50,7 +50,7 @@ export const COOP_CAGE_RESCUE_SETS = 3;
 /** Hearts restored when a KO'd climber survives via teammate victory (Brotato survive-to-revive). */
 export const COOP_REVIVE_HEARTS = 1;
 
-/** Sanity clamp for any single reported Set damage hit (supports 4D/5D ×1,000–×10,000 & Act 3/Endless scaling). */
+/** Sanity clamp for any single reported Set damage hit (supports 4D/5D ×64–×256 & Act 3/Endless scaling). */
 export const COOP_MAX_SINGLE_HIT_DAMAGE = 1_000_000_000_000;
 
 /** Sanity clamp for authoritative shared Co-Op Boss Max HP (supports 2P–8P Act 3 & deep Endless scaling up to Act 20 × Asc 20 × 8P). */

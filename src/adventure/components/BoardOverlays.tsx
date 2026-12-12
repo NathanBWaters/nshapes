@@ -18,7 +18,7 @@ import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, SPRING, STAYS } from '@/utils/motion';
 import { SURGE_RULES } from '../data/rules';
 import { isCardSticky } from '../engine/cardPredicates';
-import { TRAIT_DISPLAY_NAME } from '../engine/dimensions';
+import { DIMENSION_MULTIPLIER_BASE, TRAIT_DISPLAY_NAME } from '../engine/dimensions';
 import type { RunState } from '../types';
 import { INK, TONE } from './ui';
 
@@ -197,7 +197,7 @@ export const EvolutionGlow: React.FC<{ active: boolean; effects?: boolean }> = (
   return <Animated.View testID="evolution-glow" pointerEvents="none" style={[st.glow, style]} />;
 };
 
-/** Generalized Trait Surge countdown bar (+1D · ×10) with 60fps GPU `scaleX` fill & border rim pulse. */
+/** Generalized Trait Surge countdown bar (+1D · ×4) with 60fps GPU `scaleX` fill & border rim pulse. */
 export const SurgeBar: React.FC<{
   surge: NonNullable<RunState['surge']>;
   active: boolean;
@@ -269,13 +269,13 @@ export const SurgeBar: React.FC<{
   const surgeTrait = surge.surgeTrait ?? nextTrait ?? 'shading';
   const traitName = TRAIT_DISPLAY_NAME[surgeTrait];
   const fullLabel = surge.active
-    ? `TRAIT SURGE · +${traitName.toUpperCase()} (+1D · ×10) · ${secs}s`
+    ? `TRAIT SURGE · +${traitName.toUpperCase()} (+1D · ×${DIMENSION_MULTIPLIER_BASE}) · ${secs}s`
     : imminent
       ? `SURGE +${traitName.toUpperCase()} IN ${secs}s · GET READY`
       : `Trait Surge (+${traitName}) in ${secs}s`;
   const label = compact
     ? surge.active
-      ? `+${traitName} ×10 · ${secs}s`
+      ? `+${traitName} ×${DIMENSION_MULTIPLIER_BASE} · ${secs}s`
       : imminent
         ? `+${traitName} ${secs}s!`
         : `Surge ${secs}s`

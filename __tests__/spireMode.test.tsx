@@ -678,7 +678,7 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
 });
 
 describe('Starfall Summit — Programmatic Uniqueness & No-Duplicate Invariants', () => {
-  it('ACT_LEVEL_POOLS has 53 strictly non-overlapping levels & canonical enemies across tiers and Acts 1–3', () => {
+  it('ACT_LEVEL_POOLS has 59 strictly non-overlapping levels & canonical enemies across tiers and Acts 1–3', () => {
     const allLevelIds = new Set<string>();
     const allEnemyNames = new Set<string>();
     let totalEntries = 0;
@@ -698,9 +698,9 @@ describe('Starfall Summit — Programmatic Uniqueness & No-Duplicate Invariants'
       }
     }
 
-    expect(totalEntries).toBe(53);
-    expect(allLevelIds.size).toBe(53);
-    expect(allEnemyNames.size).toBe(53);
+    expect(totalEntries).toBe(59);
+    expect(allLevelIds.size).toBe(59);
+    expect(allEnemyNames.size).toBe(59);
   });
 
   it('enforces ZERO duplicate enemies & ZERO duplicate events on any Act map and across Acts 1–3 (60 seeds + ambushes + Endless)', () => {
@@ -809,7 +809,7 @@ describe('Starfall Summit — Programmatic Uniqueness & No-Duplicate Invariants'
     expect(swapped.event?.eventId).toBeDefined();
     expect(swapped.event?.eventId).not.toBe(alreadySeenId);
 
-    // Deep Endless fallback: even after all 12 events & all 53 enemies are seen, an Act map STILL has zero duplicates
+    // Deep Endless fallback: even after all 12 events & all 59 enemies are seen, an Act map STILL has zero duplicates
     const allEvents = SPIRE_EVENTS.map(e => e.id);
     const allEnemies = [1, 2, 3].flatMap(a =>
       (['skirmish', 'elite', 'boss'] as const).flatMap(k =>

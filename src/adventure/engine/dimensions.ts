@@ -1,8 +1,8 @@
 /**
- * Dynamic Enemy Dimensions Engine (1D → 2D → 3D → 4D → 5D, ×10 per dimension).
+ * Dynamic Enemy Dimensions Engine (1D → 2D → 3D → 4D → 5D, ×4 per dimension).
  *
  * Pure, deterministic combat math & mid-fight dimension escalation:
- *  - Unified ×10^((effectiveDim) - 1) multiplier with ZERO exceptions.
+ *  - Unified ×4^((effectiveDim) - 1) multiplier with ZERO exceptions.
  *  - Locked visual traits (`TraitLocks`) for inactive board features (e.g. Blue Bolts 1D).
  *  - Fixed-board-size in-place escalation preserving all card flags/power/links/traps
  *    while guaranteeing >= 1 selectable Set.
@@ -71,12 +71,22 @@ export const effectiveDimensions = (s: Pick<RunState, 'attributes' | 'simplified
   return Math.max(1, s.attributes.filter(a => !simplified.includes(a)).length);
 };
 
+/** Multiplicative damage factor gained for each active card feature beyond 1D. */
+export const DIMENSION_MULTIPLIER_BASE = 4;
+
 /**
- * Unified ×10 multiplier per effective dimension (ZERO exceptions):
- * 1D = 1×, 2D = 10×, 3D = 100×, 4D = 1,000×, 5D = 10,000×.
+ * Unified ×4 multiplier for a given effective dimension count (ZERO exceptions):
+ * 1D = 1×, 2D = 4×, 3D = 16×, 4D = 64×, 5D = 256×.
+ */
+export const dimensionMultiplierFor = (dim: number): number =>
+  Math.pow(DIMENSION_MULTIPLIER_BASE, Math.max(0, Math.floor(dim) - 1));
+
+/**
+ * Unified ×4 multiplier per effective dimension (ZERO exceptions):
+ * 1D = 1×, 2D = 4×, 3D = 16×, 4D = 64×, 5D = 256×.
  */
 export const dimensionMultiplier = (s: Pick<RunState, 'attributes' | 'simplified'>): number =>
-  Math.pow(10, effectiveDimensions(s) - 1);
+  dimensionMultiplierFor(effectiveDimensions(s));
 
 /** Short player-facing label for the active dimension multiplier (e.g. "3D Board", "4D Surge", "5D Storm"). */
 export const dimensionLabel = (

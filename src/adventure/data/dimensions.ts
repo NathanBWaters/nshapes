@@ -690,7 +690,23 @@ export const buildSpireDimensionProfile = (opts: {
     const locks = srcProfile.locks ? { ...srcProfile.locks } : undefined;
     const baseFallback = srcGateStep.gate.fallbackSec ?? (srcGateStep.gate.fallbackMoves ? srcGateStep.gate.fallbackMoves * 5 : 32);
 
-    // Act 1 Rows 0–2 Skirmish (e.g. 1-5F): keep accessible 1D -> 2D (gate) -> 3D
+    // Act 1 Row 0 Battle 1 Skirmish (e.g. 1-5F): brisk 1D -> 2D (gate), 3D only near the end
+    if (act <= 1 && kind === 'skirmish' && row === 0) {
+      const start = srcProfile.start.slice(0, 1);
+      const rest = remainingTraitsOf(start);
+      const t1 = srcGateStep.addTrait;
+      const t2 = rest.find(t => t !== t1 && t !== 'shading') ?? rest.find(t => t !== t1) ?? rest[0];
+      return {
+        start,
+        ...(locks ? { locks } : {}),
+        steps: [
+          { addTrait: t1, gate: toTimedGate(srcGateStep.gate, Math.min(18, baseFallback)) },
+          { addTrait: t2, atSec: 52, atMoves: 10 },
+        ],
+      };
+    }
+
+    // Act 1 Rows 1–2 Skirmish: accessible 1D -> 2D (gate) -> 3D
     if (act <= 1 && kind === 'skirmish' && row <= 2) {
       const start = srcProfile.start.slice(0, 1);
       const rest = remainingTraitsOf(start);
@@ -700,8 +716,8 @@ export const buildSpireDimensionProfile = (opts: {
         start,
         ...(locks ? { locks } : {}),
         steps: [
-          { addTrait: t1, gate: toTimedGate(srcGateStep.gate, Math.min(26, baseFallback)) },
-          { addTrait: t2, atSec: 44 },
+          { addTrait: t1, gate: toTimedGate(srcGateStep.gate, Math.min(24, baseFallback)) },
+          { addTrait: t2, atSec: 40, atMoves: 11 },
         ],
       };
     }
@@ -771,15 +787,45 @@ export const buildSpireDimensionProfile = (opts: {
   // Standard varied interchangeable Summit presets by (act, row, kind):
   // Note: Summit timed steps also carry a generous `atMoves` safety ceiling so clock-freezing
   // fighters (e.g. Emperor Penguin Deep Freeze) never get trapped in 1D/2D indefinitely!
-  // 1. Act 1 Rows 0–2 Skirmishes: Easy 1D -> 2D -> 3D
+  // 1a. Act 1 Row 0 (Battle 1, 1 weapon): snappy 1D -> 2D opener with 3D only near the end!
+  // Preserves the canonical 1D starter trait & locked look of early Adventure 1D->2D / 1D->2D->3D foes.
+  if (act <= 1 && kind === 'skirmish' && row === 0) {
+    if (srcProfile && srcProfile.start.length === 1) {
+      const start = [srcProfile.start[0]];
+      const t1 = srcProfile.steps[0]?.addTrait ?? remainingTraitsOf(start)[0];
+      const t2 =
+        srcProfile.steps[1]?.addTrait ??
+        remainingTraitsOf([...start, t1]).find(t => t !== 'shading') ??
+        remainingTraitsOf([...start, t1])[0];
+      return {
+        start,
+        ...(srcProfile.locks ? { locks: { ...srcProfile.locks } } : {}),
+        steps: [
+          { addTrait: t1, atSec: 14, atMoves: 4 },
+          { addTrait: t2, atSec: 52, atMoves: 10 },
+        ],
+      };
+    }
+    const preset = SUMMIT_1D_PRESETS[seed % SUMMIT_1D_PRESETS.length];
+    return {
+      start: [preset.start],
+      locks: { ...preset.locks },
+      steps: [
+        { addTrait: preset.next[0], atSec: 14, atMoves: 4 },
+        { addTrait: preset.next[1], atSec: 52, atMoves: 10 },
+      ],
+    };
+  }
+
+  // 1b. Act 1 Rows 1–2 Skirmishes: Easy 1D -> 2D -> 3D (varied across all 4 traits)
   if (act <= 1 && kind === 'skirmish' && row <= 2) {
     const preset = SUMMIT_1D_PRESETS[seed % SUMMIT_1D_PRESETS.length];
     return {
       start: [preset.start],
       locks: { ...preset.locks },
       steps: [
-        { addTrait: preset.next[0], atSec: 16, atMoves: 6 },
-        { addTrait: preset.next[1], atSec: 36, atMoves: 12 },
+        { addTrait: preset.next[0], atSec: 16, atMoves: 5 },
+        { addTrait: preset.next[1], atSec: 36, atMoves: 11 },
       ],
     };
   }

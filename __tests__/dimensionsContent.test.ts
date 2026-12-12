@@ -29,9 +29,11 @@ import { createNewSave, createSaveBefore } from '@/adventure/progress';
 import { COOP_MAX_BOSS_HP } from '@/coop/protocol';
 import { MAX_ASCENSION } from '@/spire/data/ascensions';
 import {
+  ACT1_ROW0_OPENER_POOL,
   MAX_SAFE_ENDLESS_HP,
   SUMMIT_ENDLESS_ACT_SCALE,
   SUMMIT_HP_CURVE,
+  canonicalLevelEnemyName,
   expectedSpireEncounterBudget,
   generateSpireEncounter,
 } from '@/spire/data/encounters';
@@ -330,6 +332,17 @@ describe('Starfall Summit — Dynamic Dimensions & HP Curve Invariants', () => {
     expect(seen2DStarts.size).toBeGreaterThanOrEqual(4);
     expect(seen3DStarts.size).toBe(4);
     expect(sawConditionalEliteGate).toBe(true);
+
+    // Row 0 Battle 1 uses early 1D→2D / 1D→2D→3D Adventure characters, ~half timer (85s), and 1D→2D with late 3D near the end
+    const openerNames = new Set(ACT1_ROW0_OPENER_POOL.map(canonicalLevelEnemyName));
+    for (let seed = 1; seed <= 20; seed++) {
+      const b1 = generateSpireEncounter({ act: 1, row: 0, kind: 'skirmish', ascension: 0, rng: createRng(seed * 313), id: `b1-open-${seed}` });
+      expect(openerNames.has(b1.name)).toBe(true);
+      expect(b1.timer).toBeLessThanOrEqual(90);
+      expect(b1.dimensions!.start).toHaveLength(1);
+      expect(b1.dimensions!.steps).toHaveLength(2);
+      expect(b1.dimensions!.steps[1].atSec).toBeGreaterThanOrEqual(45);
+    }
 
     // Bridge forwards `encounter.dimensions` into `LevelDef.rules.dimensions` cleanly
     const run = createSpireRun('Orange Tabby', 0, 777);

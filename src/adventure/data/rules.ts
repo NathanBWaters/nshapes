@@ -44,7 +44,7 @@ export const BASE_RULES = {
  * Temporarily unlocks an extra inactive board trait (`DimensionProfile.surge.trait`,
  * defaulting to `'shading'` when inactive else the next inactive trait) for a short
  * high-stakes window. Adding +1 effective dimension automatically delivers the pure
- * ×10 jump via `dimensionMultiplier` — `multiplier` stays `1` and `flatBonus` stays `0`
+ * ×4 jump via `dimensionMultiplier` — `multiplier` stays `1` and `flatBonus` stays `0`
  * so there is ZERO double-dipping!
  */
 export const SURGE_RULES = {
@@ -52,7 +52,7 @@ export const SURGE_RULES = {
   calmMs: 45000,
   /** Active surge phase duration (ms) */
   surgeMs: 15000,
-  /** Extra multiplier on top of the pure +1D ×10 dimension jump (1 = no double-dip) */
+  /** Extra multiplier on top of the pure +1D ×4 dimension jump (1 = no double-dip) */
   multiplier: 1,
   /** Extra flat base damage during a surge (0 = no double-dip) */
   flatBonus: 0,

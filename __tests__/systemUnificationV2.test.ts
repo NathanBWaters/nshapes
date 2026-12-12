@@ -473,10 +473,10 @@ describe('D4 — Canonical Echo Set Contract & Mark/Sticky Loose Ends', () => {
     // Tightrope fires on Echo Set (non-zero bonus on 1-diff Echo Set!)
     expect(after1.fightMetrics.echoes).toBeGreaterThanOrEqual(1);
     expect(after1.events.filter(e => e.text === 'Tightrope').length).toBeGreaterThanOrEqual(2);
-    // T.echoSet (+9) folded directly into Echo followUp ((6 base + Tightrope + 9 echoSet) × 100 for 3D, NOT multiplied by parent Set's ×2 × 1.35!)
+    // T.echoSet (+9) folded directly into Echo followUp ((6 base + Tightrope + 9 echoSet) × 16 for 3D, NOT multiplied by parent Set's ×2 × 1.35!)
     const bd = buildBalatroBreakdown(after1.lastSetIgnition!);
-    expect(bd.finalBonus).toBeGreaterThanOrEqual(23 * 100);
-    expect(bd.finalBonus).toBeLessThan(40 * 100); // Definitely NOT multiplied by parent's ×2.7!
+    expect(bd.finalBonus).toBeGreaterThanOrEqual(23 * 16);
+    expect(bd.finalBonus).toBeLessThan(40 * 16); // Definitely NOT multiplied by parent's ×2.7!
     // Now verify priming nextSetMultiplier during Set #1 is NOT stolen by an Echo triggered on Set #1!
     let primeTest = startV2Fight([], {}, { fighter: 'Sly Fox', seed: 31 });
     primeTest = withWeapons(

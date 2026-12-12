@@ -28,10 +28,10 @@ describe('features accumulate along the map', () => {
 });
 
 describe('run reducer', () => {
-  it('a Set deals its elevated base points (6 × 100 on 3D) and counts as a match', () => {
-    let s = startFight({ level: testLevel({ foes: [{ name: 'Dummy', hp: 1800 }] }), features: ['hearts'] });
+  it('a Set deals its elevated base points (6 × 16 on 3D) and counts as a match', () => {
+    let s = startFight({ level: testLevel({ foes: [{ name: 'Dummy', hp: 18 * 16 }] }), features: ['hearts'] });
     s = playSet(s);
-    expect(s.foeHp).toBe(1200);
+    expect(s.foeHp).toBe(12 * 16);
     expect(s.matches).toBe(1);
     while (s.status === 'playing') s = playSet(s);
     expect(s.status).toBe('won');
@@ -114,8 +114,8 @@ describe('run reducer', () => {
   it('tracks the biggest hit and total damage', () => {
     let s = startFight({ features: ['hearts'] });
     s = playSet(s);
-    expect(s.biggestHit).toBe(600);
-    expect(s.totalDamage).toBe(600);
+    expect(s.biggestHit).toBe(6 * 16);
+    expect(s.totalDamage).toBe(6 * 16);
   });
 });
 
@@ -235,15 +235,15 @@ describe('fighter passives', () => {
     let s = fight('Orange Tabby', { features: ['hearts', 'gear'] });
     const fullBefore = s.foeHp;
     s = playSet(s);
-    // At full hearts: (6 card base + 4 Scrappy base) × 100 (3D) = 1000
-    expect(fullBefore - s.foeHp).toBe(1000);
+    // At full hearts: (6 card base + 4 Scrappy base) × 16 (3D) = 160
+    expect(fullBefore - s.foeHp).toBe(10 * 16);
     // Consume Wave-1 Pounce Shield, then lose 2 real hearts
     s = miss(miss(miss(s)));
     expect(s.hearts).toBe(s.maxHearts! - 2);
     const before = s.foeHp;
     s = playSet(s);
-    // Scrappy: (6 base + 4 base claw + 2 * 3 missing hearts) × 100 (3D) = 1600
-    expect(before - s.foeHp).toBe((6 + 4 + 6) * 100);
+    // Scrappy: (6 base + 4 base claw + 2 * 3 missing hearts) × 16 (3D) = 256
+    expect(before - s.foeHp).toBe((6 + 4 + 6) * 16);
   });
 
   it('Sly Fox — quick Sets chain a combo (+3/step), a mistake breaks it, max combo (3 steps) arms Hot Streak (+10 & ×1.35)', () => {
@@ -255,16 +255,16 @@ describe('fighter passives', () => {
     };
     let r = hit(s);
     expect(r.next.combo).toBe(1);
-    expect(r.dmg).toBe(600);
+    expect(r.dmg).toBe(6 * 16);
     r = hit(r.next);
     expect(r.next.combo).toBe(2);
-    expect(r.dmg).toBe(900);
+    expect(r.dmg).toBe(9 * 16);
     r = hit(hit(r.next).next); // combo 4 = 3 steps = max
     expect(r.next.combo).toBe(4);
     expect(r.next.passive.hotStreak).toBe(true);
     r = hit(r.next);
-    // (6 base + 9 combo + 10 hotStreak flat) × 1.35 × 100 (3D) = 3375
-    expect(r.dmg).toBe(Math.round((6 + 9 + 10) * 1.35 * 100));
+    // (6 base + 9 combo + 10 hotStreak flat) × 1.35 × 16 (3D) = 540
+    expect(r.dmg).toBe(Math.round((6 + 9 + 10) * 1.35 * 16));
     s = miss(r.next);
     expect(s.combo).toBe(0);
     expect(s.passive.hotStreak).toBe(false);
@@ -293,7 +293,7 @@ describe('fighter passives', () => {
     expect(s.passive.grudge).toBe(2);
     const before = s.foeHp;
     s = playSet(s);
-    expect(before - s.foeHp).toBe((6 + 12) * 100);
+    expect(before - s.foeHp).toBe((6 + 12) * 16);
     expect(s.passive.grudge).toBe(0);
   });
 
@@ -302,10 +302,10 @@ describe('fighter passives', () => {
     s = tick(s, 2000 * s.attributes.length, 500);
     let before = s.foeHp;
     s = playSet(s);
-    expect(before - s.foeHp).toBe((6 + 5) * 100);
+    expect(before - s.foeHp).toBe((6 + 5) * 16);
     before = s.foeHp;
     s = playSet(tick(s, 1000));
-    expect(before - s.foeHp).toBe(600);
+    expect(before - s.foeHp).toBe(6 * 16);
 
     let r = fight('Emperor Penguin', { level: testLevel({ rules: { timer: 120 } }), features: ['hearts', 'gear', 'rainbow'], seed: 3 });
     for (let i = 0; i < 40 && !findSet(r, set => isRainbow(set, r.attributes)); i++) r = playSet(r);

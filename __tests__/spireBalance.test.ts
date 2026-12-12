@@ -146,8 +146,11 @@ describe('Starfall Summit — invariants, economy & dead-item gates', () => {
     const a4Boss = expectedSpireEncounterBudget({ act: 4, row: 8, kind: 'boss', ascension: 0 });
 
     expect(f1.hp).toBe(SUMMIT_HP_CURVE[1].start);
-    expect(f1.hp).toBeGreaterThanOrEqual(12_000);
-    expect(f1.hp).toBeLessThanOrEqual(30_000);
+    expect(f1.hp).toBeGreaterThanOrEqual(400);
+    expect(f1.hp).toBeLessThanOrEqual(1_200);
+    // Battle 1 uses a brisk ~half timer compared to late Act 1 skirmishes / Boss
+    const r6Sk = expectedSpireEncounterBudget({ act: 1, row: 6, kind: 'skirmish', ascension: 0 });
+    expect(f1.timer).toBeLessThanOrEqual(Math.round(r6Sk.timer * 0.55));
     expect(a1Boss.hp).toBe(SUMMIT_HP_CURVE[1].boss);
     expect(a2Boss.hp).toBe(SUMMIT_HP_CURVE[2].boss);
     expect(a3Boss.hp).toBe(SUMMIT_HP_CURVE[3].boss);
@@ -265,6 +268,10 @@ describe('Starfall Summit — full climb balance', () => {
     let sumEvos = 0;
     let sumMatchesPerFight = 0;
     let totalBattleSamples = 0;
+    let sumF1Matches = 0;
+    let f1Samples = 0;
+    let sumLateMatches = 0;
+    let lateSamples = 0;
     let totalSpent = 0;
     let totalAvailable = 0;
     let runsCount = 0;
@@ -294,6 +301,13 @@ describe('Starfall Summit — full climb balance', () => {
         if (b.won) {
           sumMatchesPerFight += b.matches;
           totalBattleSamples += 1;
+          if (b.floor === 1) {
+            sumF1Matches += b.matches;
+            f1Samples += 1;
+          } else if (b.floor >= 5) {
+            sumLateMatches += b.matches;
+            lateSamples += 1;
+          }
         }
       }
       totalSpent += avg.run.stats.coinsSpent;
@@ -314,6 +328,8 @@ describe('Starfall Summit — full climb balance', () => {
     const setShare = totalAllDmg > 0 ? totalSetDmg / totalAllDmg : 0;
     const spendRatio = totalAvailable > 0 ? totalSpent / totalAvailable : 0;
     const avgMatchesPerWin = totalBattleSamples > 0 ? sumMatchesPerFight / totalBattleSamples : 0;
+    const avgF1Matches = f1Samples > 0 ? sumF1Matches / f1Samples : 0;
+    const avgLateMatches = lateSamples > 0 ? sumLateMatches / lateSamples : 0;
 
     if (REPORT) {
       const fighterLines = Object.entries(byFighter)
@@ -333,9 +349,12 @@ describe('Starfall Summit — full climb balance', () => {
     }
 
     // Pure item-driven Summit: real build items/synergies carry the majority of damage,
-    // and battles last meatier ~12-24 matches (giving Evolutions & scaling time to shine!)
+    // Battle 1 stays brisk (~6–11 matches with 1 weapon) while mid/late battles stay meaty!
     expect(buildShare).toBeGreaterThanOrEqual(0.55);
     expect(spendRatio).toBeGreaterThanOrEqual(0.5);
+    expect(avgF1Matches).toBeGreaterThanOrEqual(5);
+    expect(avgF1Matches).toBeLessThanOrEqual(11);
+    expect(avgLateMatches).toBeGreaterThanOrEqual(11.5);
     expect(avgMatchesPerWin).toBeGreaterThanOrEqual(11);
     expect(avgMatchesPerWin).toBeLessThanOrEqual(26);
 

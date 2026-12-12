@@ -90,7 +90,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Board ─────────────────────────────────────────────────────────────────
   'field-stone': { kind: 'always', tip: 'More cards on the board from the first second means more matches to spot, bigger lasers, and stronger big-board builds.' },
   'growth-seed': { kind: 'luck', tip: 'Chain 3 all-Circle matches in a row to boost its board-growth chance by +10% (up to +30%); every growth also adds +2 Card Power to every card on the board.', events: ['grow'], calls: ['Bloom'] },
-  'clarity-lens': { kind: 'rhythm', tip: 'Makes one card feature (and up to two at level 3+) match across every card so matches jump right off the screen, while temporarily dropping the board’s dimension bonus by ÷10 per simplified feature.', events: ['simplified'] },
+  'clarity-lens': { kind: 'rhythm', tip: 'Makes one card feature (and up to two at level 3+) match across every card so matches jump right off the screen, while temporarily dropping the board’s dimension bonus by ÷4 per simplified feature.', events: ['simplified'] },
   'wild-card': { kind: 'hunt', tip: 'A Wild Card makes a match with ANY two other cards, arrives Holo, and adds +2 temporary Card Power to every card on the board when matched.', look: { icon: 'delapouite/card-joker', color: '#7C3AED', text: 'A joker in place of the shapes.' } },
 
   // ── Hearts, Overshields & Graces ──────────────────────────────────────────

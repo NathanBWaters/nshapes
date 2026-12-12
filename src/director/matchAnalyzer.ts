@@ -730,7 +730,7 @@ const buildEquationSteps = (params: {
       });
     }
 
-    // Board Dimension step (`3D Board ×100`, `4D Surge ×1K`, `5D Storm ×10K`)
+    // Board Dimension step (`3D Board ×16`, `4D Surge ×64`, `5D Storm ×256`)
     const dimIdx = multItems.findIndex(
       it => it.sourceRef === 'bonus:dimension' || /^\d+d\b/i.test(it.label),
     );

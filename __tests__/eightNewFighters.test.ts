@@ -736,8 +736,8 @@ describe('5. Crafty Platypus (three_shell_finale — Shell Game)', () => {
     expect(echoRun.fightMetrics.echoes).toBe(1);
     expect(eventsOf(echoRun, 'shell_match')).toHaveLength(0);
     expect(echoRun.passive.platypusBlindChain).toBe(0);
-    // Manual Set (600) + neutral Echo Set (600) = 1200 on 3D (zero 1.30× Shell Game mult on Echo!)
-    expect(hpBeforeEcho - echoRun.foeHp).toBe(1200);
+    // Manual Set (96) + neutral Echo Set (96) = 192 on 3D (zero 1.30× Shell Game mult on Echo!)
+    expect(hpBeforeEcho - echoRun.foeHp).toBe(192);
   });
 });
 
@@ -790,13 +790,13 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
     expect(eventsOf(s, 'storm_start')).toHaveLength(1);
 
     // Branch A: Hinted Set during Tier 1 does NOT satisfy the Storm → expiring after 7s loses 1♥!
-    // Tier 1 delivers its pure 4D ×1,000 jump (×10 over 3D ×100) via the dimension multiplier without flat/mult double-dip.
+    // Tier 1 delivers its pure 4D ×64 jump (×4 over 3D ×16) via the dimension multiplier without flat/mult double-dip.
     let hintedBranch = clearEvents(s);
     const t1Set = allSets(hintedBranch.board, hintedBranch.attributes)[0];
     expect(t1Set).toBeDefined();
     hintedBranch = matchAndReplace(hintedBranch, t1Set, { hinted: true });
     expect(hintedBranch.passive.stormSatisfied).toBe(false);
-    expect(lastSetEntry(hintedBranch)!.set?.dimensionMultiplier).toBe(1000);
+    expect(lastSetEntry(hintedBranch)!.set?.dimensionMultiplier).toBe(64);
     expect(lastSetEntry(hintedBranch)!.set?.effectiveDimensions).toBe(4);
 
     const heartsBeforeBacklash = hintedBranch.hearts!;
@@ -826,13 +826,13 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
     expect(escalateBranch.passive.stormMsLeft).toBe(12000); // 5s + 7s extension (<= 14s cap)
     expect(eventsOf(escalateBranch, 'storm_escalate')).toHaveLength(1);
 
-    // Unhinted Set during Tier 2 delivers pure 5D ×10,000 jump, satisfies storm, and expires with 0 heart loss
+    // Unhinted Set during Tier 2 delivers pure 5D ×256 jump, satisfies storm, and expires with 0 heart loss
     const t2Set = allSets(escalateBranch.board, escalateBranch.attributes)[0];
     expect(t2Set).toBeDefined();
     escalateBranch = clearEvents(escalateBranch);
     escalateBranch = matchAndReplace(escalateBranch, t2Set);
     expect(escalateBranch.passive.stormSatisfied).toBe(true);
-    expect(lastSetEntry(escalateBranch)!.set?.dimensionMultiplier).toBe(10000);
+    expect(lastSetEntry(escalateBranch)!.set?.dimensionMultiplier).toBe(256);
     expect(lastSetEntry(escalateBranch)!.set?.effectiveDimensions).toBe(5);
 
     const heartsSafe = escalateBranch.hearts!;
@@ -1044,38 +1044,38 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     expect(T['monkey.earlyMult']).toBe(0.5);
     expect(T['monkey.thirdMult']).toBe(3);
 
-    // 1) Plain [2, 2, 2] -> (1 + 1 + 6) × 100 (3D) = 800 (baseline 6, earlyDelta -2, thirdDelta +4)
+    // 1) Plain [2, 2, 2] -> (1 + 1 + 6) × 16 (3D) = 128 (baseline 6, earlyDelta -2, thirdDelta +4)
     const plainBase = clearEvents({ ...startMonkey(), board: makeStructuredBoard() });
     const afterPlain = matchAndReplace(plainBase, [plainBase.board[0], plainBase.board[1], plainBase.board[2]]);
-    expect(plainBase.foeHp - afterPlain.foeHp).toBe(800);
+    expect(plainBase.foeHp - afterPlain.foeHp).toBe(8 * 16);
     expect(lastSetEntry(afterPlain)!.set?.flatItems?.some(f => f.label === '1st & 2nd Card (×0.5)' && f.amount === -2)).toBe(true);
     expect(lastSetEntry(afterPlain)!.set?.flatItems?.some(f => f.label === 'Third-Card Crown (×3)' && f.amount === 4)).toBe(true);
 
-    // 2) Smart order [2, 2, 8] (+6 Power on 3rd) -> (1 + 1 + 24) × 100 (3D) = 2600
+    // 2) Smart order [2, 2, 8] (+6 Power on 3rd) -> (1 + 1 + 24) × 16 (3D) = 416
     const smartBase = clearEvents({
       ...startMonkey(),
       board: makeStructuredBoard({ 2: { bonusPoints: 6 } }),
     });
     const afterSmart = matchAndReplace(smartBase, [smartBase.board[0], smartBase.board[1], smartBase.board[2]]);
-    expect(smartBase.foeHp - afterSmart.foeHp).toBe(2600);
+    expect(smartBase.foeHp - afterSmart.foeHp).toBe(26 * 16);
     expect(eventsOf(afterSmart, 'monkey_crown')).toHaveLength(1);
 
-    // 3) Bad order [8, 8, 2] (+6 Power on 1st & 2nd) -> (4 + 4 + 6) × 100 (3D) = 1400
+    // 3) Bad order [8, 8, 2] (+6 Power on 1st & 2nd) -> (4 + 4 + 6) × 16 (3D) = 224
     const badBase = clearEvents({
       ...startMonkey(),
       board: makeStructuredBoard({ 0: { bonusPoints: 6 }, 1: { bonusPoints: 6 } }),
     });
     const afterBad = matchAndReplace(badBase, [badBase.board[0], badBase.board[1], badBase.board[2]]);
-    expect(badBase.foeHp - afterBad.foeHp).toBe(1400);
+    expect(badBase.foeHp - afterBad.foeHp).toBe(14 * 16);
 
-    // 4) Permanent Slot Power is weighted too! slotBonus[2] = 4 -> 3rd card val = 6 -> (1 + 1 + 18) × 100 = 2000
+    // 4) Permanent Slot Power is weighted too! slotBonus[2] = 4 -> 3rd card val = 6 -> (1 + 1 + 18) × 16 = 320
     const slotBase = clearEvents({
       ...startMonkey(),
       board: makeStructuredBoard(),
       slotBonus: [0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     });
     const afterSlot = matchAndReplace(slotBase, [slotBase.board[0], slotBase.board[1], slotBase.board[2]]);
-    expect(slotBase.foeHp - afterSlot.foeHp).toBe(2000);
+    expect(slotBase.foeHp - afterSlot.foeHp).toBe(20 * 16);
 
     // 5) Holo multiplier 0.5× / 0.5× / 3×: 1st Holo = 1.10× & flat 2+4=6 -> 3; 3rd Holo = 1.60× & flat 6 -> 18
     const holoBase = clearEvents({
@@ -1084,10 +1084,10 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     });
     const holoFirst = matchAndReplace(holoBase, [holoBase.board[0], holoBase.board[1], holoBase.board[2]]);
     const holoThird = matchAndReplace(holoBase, [holoBase.board[1], holoBase.board[2], holoBase.board[0]]);
-    // 1st Holo: base (3 + 1 + 6 = 10) × 1.10 × 100 (3D) = 1100
-    expect(holoBase.foeHp - holoFirst.foeHp).toBe(1100);
-    // 3rd Holo: base (1 + 1 + 18 = 20) × 1.60 × 100 (3D) = 3200
-    expect(holoBase.foeHp - holoThird.foeHp).toBe(3200);
+    // 1st Holo: base (3 + 1 + 6 = 10) × 1.10 × 16 (3D) = 176
+    expect(holoBase.foeHp - holoFirst.foeHp).toBe(Math.round(10 * 1.1 * 16));
+    // 3rd Holo: base (1 + 1 + 18 = 20) × 1.60 × 16 (3D) = 512
+    expect(holoBase.foeHp - holoThird.foeHp).toBe(Math.round(20 * 1.6 * 16));
 
     // 6) Gold card coin weighting 0.5× / 0.5× / 3× (3 base coins + bonusMoney 4 -> +2 when 1st [5] vs +12 when 3rd [15]!)
     const goldBase = clearEvents({
@@ -1118,8 +1118,8 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     echoRun = matchAndReplace(echoRun, [echoRun.board[0], echoRun.board[1], echoRun.board[2]]);
     expect(echoRun.fightMetrics.echoes).toBe(1);
     expect(eventsOf(echoRun, 'monkey_crown')).toHaveLength(0);
-    // Manual plain Set [2,2,2] = 800 + neutral plain Echo Set [2,2,2] = 600 -> exact total 1400 on 3D (NOT 800 + 800 = 1600!)
-    expect(hpBeforeEcho - echoRun.foeHp).toBe(1400);
+    // Manual plain Set [2,2,2] = 128 + neutral plain Echo Set [2,2,2] = 96 -> exact total 224 on 3D (NOT 128 + 128 = 256!)
+    expect(hpBeforeEcho - echoRun.foeHp).toBe(14 * 16);
   });
 });
 
