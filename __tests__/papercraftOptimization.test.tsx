@@ -16,6 +16,7 @@ import {
   NB3_SLICES,
   NB3_SUMMIT_ASSETS,
   NB3_SUMMIT_SLICES,
+  NB3_UNLOCK_ICONS,
   NB3_WEAPON_ICONS,
   NB3_WEAPON_ICONS_HD,
   Nb3Image,
@@ -127,6 +128,31 @@ describe('Papercraft & Texture Performance Optimizations', () => {
     expect(Object.keys(NB3_WEAPON_ICONS)).toHaveLength(60);
     expect(Object.keys(NB3_WEAPON_ICONS_HD)).toHaveLength(60);
     expect(Object.keys(NB3_PASSIVE_ICONS)).toHaveLength(66);
+    expect(Object.keys(NB3_UNLOCK_ICONS)).toHaveLength(6);
+  });
+
+  it('backs every gameplay/UI ICON_REGISTRY entry with papercraft WebP stickers (zero legacy monochrome game-icon SVGs)', () => {
+    const iconFilePath = path.resolve(__dirname, '..', 'src', 'components', 'Icon.tsx');
+    const src = fs.readFileSync(iconFilePath, 'utf-8');
+
+    // Only the tiny Discord brand mark remains as an SVG; zero monochrome lorc/delapouite/etc. SVGs.
+    const svgPaths = [...src.matchAll(/assets\/icons\/[^'"]+\.svg/g)].map((m) => m[0]);
+    expect(svgPaths).toEqual(['assets/icons/discord-symbol.svg']);
+
+    const registryMatch = src.match(/const ICON_REGISTRY\s*=\s*\{([\s\S]*?)\}\s*as\s*const/);
+    expect(registryMatch).not.toBeNull();
+    const keys = [...registryMatch![1].matchAll(/^\s*'([^']+)':/gm)].map((m) => m[1]);
+    expect(keys.length).toBeGreaterThanOrEqual(376);
+
+    // Every WebP require in Icon.tsx must exist on disk
+    const webpReqs = [...src.matchAll(/require\(['"](\.\.\/\.\.\/assets\/papercraft\/[^'"]+\.webp)['"]\)/g)].map(
+      (m) => m[1]
+    );
+    expect(webpReqs.length).toBeGreaterThanOrEqual(84);
+    for (const rel of webpReqs) {
+      const abs = path.resolve(path.dirname(iconFilePath), rel);
+      expect(fs.existsSync(abs)).toBe(true);
+    }
   });
 
   it('renders memoized papercraft primitives cleanly with preserved testIDs', () => {

@@ -939,7 +939,7 @@ const Camp: React.FC<Props> = ({
                   accessibilityRole="button"
                   accessibilityLabel="Practice in Training Arena"
                 >
-                  <CraftIcon name="target" size={15} />
+                  <Icon name="lorc/archery-target" size={18} noShadow />
                   <Text style={st.testLoadoutText} numberOfLines={1}>Practice</Text>
                 </TouchableOpacity>
               )}
@@ -2355,9 +2355,7 @@ const CampUpgradeCard: React.FC<{
       >
         <View testID={`camp-upgrade-${u.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
           <View style={st.upgradeIconBox}>
-            <PaperSticker borderPx={1.4} showShadow={false}>
-              <Icon name={u.icon} size={23} color={INK} noShadow />
-            </PaperSticker>
+            <Icon name={u.icon} size={32} color={INK} noShadow />
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <Text style={st.fighterName} numberOfLines={1}>{u.id === 'charm_belt' ? 'Weapon Belt' : u.name}</Text>

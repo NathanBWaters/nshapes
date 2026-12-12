@@ -29,6 +29,7 @@ import {
   NB3_ASSETS,
   PaperRibbon,
   PaperSurface,
+  PassiveArtIcon,
   StitchedButton,
   TornBanner,
 } from '@/components/papercraft';
@@ -341,7 +342,9 @@ const FighterPickerTile: React.FC<{
       />
       <Text style={st.fighterName} numberOfLines={1}>{name}</Text>
       <View style={st.passiveIcons}>
-        {passives.map(id => <PassiveCraftIcon key={id} icon={getPassive(id).icon} size={12} color={INK} />)}
+        {passives.map(id => (
+          <PassiveArtIcon key={id} passiveId={id} fallbackIcon={getPassive(id).icon} size={16} color={INK} />
+        ))}
       </View>
       {recommended && <View style={st.rec}><Text style={st.recText}>STRONG</Text></View>}
     </TouchableOpacity>
@@ -419,7 +422,7 @@ const LoadoutPassivesCard: React.FC<{
       >
         <View style={st.abilitiesSummaryLeft}>
           {fighter.passives.map(id => (
-            <PassiveCraftIcon key={id} icon={getPassive(id).icon} size={13} color={INK} />
+            <PassiveArtIcon key={id} passiveId={id} fallbackIcon={getPassive(id).icon} size={17} color={INK} />
           ))}
           <Text style={st.abilitiesSummaryText} numberOfLines={2}>
             {fighter.summary}

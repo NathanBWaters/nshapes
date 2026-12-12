@@ -24,6 +24,7 @@ import { FighterAvatar } from '@/components/fighters';
 import Icon, { type IconName } from '@/components/Icon';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
+import { PassiveArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { WeaponAvatar } from '@/components/weapons';
 import { sfx } from '@/audio';
 import { useWardrobe } from '@/context/WardrobeContext';
@@ -891,7 +892,7 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({
                 const p = getPassive(pid);
                 return (
                   <View key={pid} style={styles.metaRow}>
-                    <Icon name={p.icon} size={14} color={INK} />
+                    <PassiveArtIcon passiveId={pid} fallbackIcon={p.icon} size={20} color={INK} />
                     <Text style={styles.metaText}>
                       <Text style={{ fontWeight: '900' }}>{p.name}: </Text>
                       {p.text}

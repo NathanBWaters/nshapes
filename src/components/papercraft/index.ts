@@ -108,6 +108,7 @@ export {
 
 export {
   NB3_PASSIVE_ICONS,
+  NB3_UNLOCK_ICONS,
   NB3_WEAPON_ICONS,
   NB3_WEAPON_ICONS_HD,
   PassiveArtIcon,
@@ -119,6 +120,7 @@ export {
   preloadWeaponArt,
   resolveWeaponArtSource,
   selectWeaponArtTier,
+  type Nb3UnlockIconKey,
   type PassiveArtIconProps,
   type WeaponArtIconProps,
   type WeaponArtTier,

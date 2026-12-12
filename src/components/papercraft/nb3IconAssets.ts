@@ -244,6 +244,17 @@ export const NB3_PASSIVE_ICONS: Readonly<Record<string, ImageSourcePropType>> = 
   zoomies: require('../../../assets/papercraft/passives/zoomies.webp') as ImageSourcePropType,
 };
 
+export const NB3_UNLOCK_ICONS = {
+  mystery: require('../../../assets/papercraft/icons/unlock-mystery-parcel.webp') as ImageSourcePropType,
+  workshop: require('../../../assets/papercraft/icons/unlock-workshop.webp') as ImageSourcePropType,
+  coins: require('../../../assets/papercraft/icons/unlock-coin-purse.webp') as ImageSourcePropType,
+  bounties: require('../../../assets/papercraft/icons/unlock-bounties.webp') as ImageSourcePropType,
+  weapon_slot: require('../../../assets/papercraft/icons/unlock-weapon-belt.webp') as ImageSourcePropType,
+  path: require('../../../assets/papercraft/icons/unlock-secret-path.webp') as ImageSourcePropType,
+} as const satisfies Record<string, ImageSourcePropType>;
+
+export type Nb3UnlockIconKey = keyof typeof NB3_UNLOCK_ICONS;
+
 const HAS_RN_IMAGE =
   typeof Image === 'function' ||
   (typeof Image === 'object' && Image !== null);

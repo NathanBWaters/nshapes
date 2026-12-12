@@ -45,7 +45,8 @@ import type { FoeDisplay } from '../data/foes';
 import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
 import type { SynergyBeltLink } from '../ui/synergyMeta';
-import { PassiveCraftIcon, SynergySummaryChips } from './SharedCards';
+import { PassiveArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { SynergySummaryChips } from './SharedCards';
 import { INK, TONE } from './ui';
 
 function isSvgEl(comp: unknown): boolean {
@@ -747,7 +748,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
             const p = getPassive(id);
             return (
               <View key={id} style={st.summaryPassiveChip}>
-                <PassiveCraftIcon icon={p.icon} size={13} color={PAPER.ink} />
+                <PassiveArtIcon passiveId={id} fallbackIcon={p.icon} size={17} color={PAPER.ink} />
                 <Text style={st.summaryPassiveText} numberOfLines={1}>
                   {p.name}
                 </Text>

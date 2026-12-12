@@ -22,6 +22,8 @@ import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
 import {
   CraftIcon,
+  Nb3Image,
+  NB3_UNLOCK_ICONS,
   PaperRibbon,
   PaperTextureLayer,
   PaperTitle,
@@ -960,15 +962,9 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                 {revealed ? (
                   <Animated.View
                     style={[
-                      fighter || w || evo || path ? st.heroStandee : st.heroFeatureSticker,
-                      isCompactPortrait &&
-                        (fighter || w || evo || path
-                          ? st.heroStandeeCompactPortrait
-                          : st.heroCompactPortrait),
-                      isShortLandscape &&
-                        (fighter || w || evo || path
-                          ? st.heroStandeeCompact
-                          : st.heroCompact),
+                      st.heroStandee,
+                      isCompactPortrait && st.heroStandeeCompactPortrait,
+                      isShortLandscape && st.heroStandeeCompact,
                       heroStyle,
                     ]}
                   >
@@ -1002,7 +998,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         <View style={[st.evoMedallion, { borderColor: accent }]}>
                           <Icon
                             name={evo.icon}
-                            size={isShortLandscape ? 18 : 24}
+                            size={isShortLandscape ? 22 : 28}
                             color={COLORS.actionYellow}
                           />
                         </View>
@@ -1016,35 +1012,56 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         reaction={acting ? { type: 'entrance', id: i + 1 } : null}
                         interactive
                       />
-                    ) : (
-                      <Icon
-                        name={icon}
-                        size={isShortLandscape ? 52 : isCompactPortrait ? 66 : 84}
-                        color={INK}
-                      />
-                    )}
+                    ) : (() => {
+                      const stickerSize = isShortLandscape ? 98 : isCompactPortrait ? 132 : 164;
+                      const dedicatedSource = slotUnlock
+                        ? NB3_UNLOCK_ICONS.weapon_slot
+                        : feature
+                          ? NB3_UNLOCK_ICONS[feature.id]
+                          : undefined;
+                      if (dedicatedSource) {
+                        return (
+                          <Nb3Image
+                            testID="unlock-revealed-feature"
+                            source={dedicatedSource}
+                            resizeMode="contain"
+                            style={{ width: stickerSize, height: stickerSize }}
+                          />
+                        );
+                      }
+                      return (
+                        <Icon
+                          name={icon}
+                          size={stickerSize}
+                          color={INK}
+                          noShadow
+                        />
+                      );
+                    })()}
                   </Animated.View>
                 ) : (
                   <Pressable
                     onPress={reveal}
                     accessibilityRole="button"
                     accessibilityLabel="Reveal reward"
+                    testID="unlock-mystery-parcel"
                   >
                     <Animated.View
                       style={[
-                        st.hero,
-                        isCompactPortrait && st.heroCompactPortrait,
-                        isShortLandscape && st.heroCompact,
-                        { borderColor: PAPER.gold, backgroundColor: PAPER.navySurface },
+                        st.heroStandee,
+                        isCompactPortrait && st.heroStandeeCompactPortrait,
+                        isShortLandscape && st.heroStandeeCompact,
                         heroStyle,
                       ]}
                     >
-                      <Icon
-                        name={icon}
-                        size={isShortLandscape ? 56 : isCompactPortrait ? 72 : 92}
-                        color="#121C26"
+                      <Nb3Image
+                        source={NB3_UNLOCK_ICONS.mystery}
+                        resizeMode="contain"
+                        style={{
+                          width: isShortLandscape ? 104 : isCompactPortrait ? 136 : 168,
+                          height: isShortLandscape ? 104 : isCompactPortrait ? 136 : 168,
+                        }}
                       />
-                      <Text style={st.heroQ}>?</Text>
                     </Animated.View>
                   </Pressable>
                 )}
@@ -1534,17 +1551,6 @@ const st = StyleSheet.create({
   pedestalStageSlot: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
   rays: { position: 'absolute', width: 240, height: 240, alignItems: 'center', justifyContent: 'center', top: 0 },
   ray: { position: 'absolute', width: 5, height: 240, opacity: 0.14, borderRadius: 3 },
-  hero: { width: 140, height: 140, borderRadius: 70, borderWidth: 4, alignItems: 'center', justifyContent: 'center' },
-  heroFeatureSticker: {
-    width: 122,
-    height: 122,
-    borderRadius: 61,
-    borderWidth: 3.5,
-    borderColor: PAPER.stickerWhite,
-    backgroundColor: PAPER.cream,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   heroStandee: {
     alignItems: 'center',
     justifyContent: 'flex-end',
@@ -1565,9 +1571,6 @@ const st = StyleSheet.create({
   },
   heroStandeeCompactPortrait: { alignItems: 'center', justifyContent: 'flex-end' },
   heroStandeeCompact: { alignItems: 'center', justifyContent: 'flex-end' },
-  heroCompactPortrait: { width: 112, height: 112, borderRadius: 56 },
-  heroCompact: { width: 80, height: 80, borderRadius: 40 },
-  heroQ: { position: 'absolute', color: PAPER.gold, fontSize: 64, fontWeight: '900' },
   evoHeroWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   evoMedallion: {
     position: 'absolute',

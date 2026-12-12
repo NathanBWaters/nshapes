@@ -2,8 +2,12 @@
 /**
  * Icon Validation Script
  *
- * This script validates that all icons registered in Icon.tsx exist as SVG files.
- * Run this as part of the build process to catch missing icon files early.
+ * Validates that:
+ *  1. Every key registered in `ICON_REGISTRY` inside `src/components/Icon.tsx`
+ *     resolves to a declared asset binding whose target file exists on disk.
+ *  2. Zero legacy monochrome game-icons SVG files (`assets/icons/<author>/*.svg`)
+ *     are imported in `src/components/Icon.tsx` (only `discord-symbol.svg` is permitted
+ *     as an SVG; all gameplay/UI icons use papercraft WebP stickers).
  *
  * Usage:
  *   npx tsx scripts/validate-icons.ts
@@ -14,72 +18,100 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const ICON_FILE = path.join(__dirname, '../src/components/Icon.tsx');
-const ICONS_DIR = path.join(__dirname, '../assets/icons');
+const ICON_DIR = path.dirname(ICON_FILE);
 
-// Extract icon paths from the ICON_REGISTRY in Icon.tsx
-function extractIconPaths(): string[] {
+interface RegistryEntry {
+  key: string;
+  symbol: string;
+}
+
+function parseIconFile(): {
+  bindings: Map<string, string>;
+  entries: RegistryEntry[];
+  legacySvgImports: string[];
+} {
   const content = fs.readFileSync(ICON_FILE, 'utf-8');
+  const bindings = new Map<string, string>();
+  const legacySvgImports: string[] = [];
 
-  // Find the ICON_REGISTRY object
+  // Static ES imports (e.g. `import DiscordSymbol from '../../assets/icons/discord-symbol.svg';`)
+  const importRe = /^\s*import\s+(\w+)\s+from\s+['"]([^'"]+)['"]\s*;/gm;
+  let m: RegExpExecArray | null;
+  while ((m = importRe.exec(content)) !== null) {
+    const [, sym, rel] = m;
+    if (rel.startsWith('.')) {
+      bindings.set(sym, rel);
+      if (rel.includes('assets/icons/') && !rel.endsWith('discord-symbol.svg')) {
+        legacySvgImports.push(rel);
+      }
+    }
+  }
+
+  // Static require bindings (e.g. `const ART_FOO = require('../../assets/papercraft/...') as ...;`)
+  const reqRe = /^\s*const\s+(\w+)\s*=\s*require\(['"]([^'"]+)['"]\)/gm;
+  while ((m = reqRe.exec(content)) !== null) {
+    const [, sym, rel] = m;
+    bindings.set(sym, rel);
+    if (rel.includes('assets/icons/') && !rel.endsWith('discord-symbol.svg')) {
+      legacySvgImports.push(rel);
+    }
+  }
+
   const registryMatch = content.match(/const ICON_REGISTRY\s*=\s*\{([\s\S]*?)\}\s*as\s*const/);
   if (!registryMatch) {
-    console.error('Could not find ICON_REGISTRY in Icon.tsx');
+    console.error('Could not find ICON_REGISTRY in src/components/Icon.tsx');
     process.exit(1);
   }
 
-  const registryContent = registryMatch[1];
-
-  // Extract all icon paths (strings in quotes before the colon)
-  const iconPaths: string[] = [];
-  const pathRegex = /'([^']+)':/g;
-  let match;
-  while ((match = pathRegex.exec(registryContent)) !== null) {
-    iconPaths.push(match[1]);
+  const entries: RegistryEntry[] = [];
+  const entryRe = /^\s*'([^']+)':\s*(\w+)\s*,?\s*$/gm;
+  while ((m = entryRe.exec(registryMatch[1])) !== null) {
+    entries.push({ key: m[1], symbol: m[2] });
   }
 
-  return iconPaths;
+  return { bindings, entries, legacySvgImports };
 }
 
-// Validate that each icon path exists as an SVG file
-function validateIconPaths(iconPaths: string[]): { valid: string[]; missing: string[] } {
-  const valid: string[] = [];
-  const missing: string[] = [];
-
-  for (const iconPath of iconPaths) {
-    const svgPath = path.join(ICONS_DIR, `${iconPath}.svg`);
-    if (fs.existsSync(svgPath)) {
-      valid.push(iconPath);
-    } else {
-      missing.push(iconPath);
-    }
-  }
-
-  return { valid, missing };
-}
-
-// Main
 function main() {
-  console.log('Validating icon registry...\n');
+  console.log('Validating papercraft icon registry...\n');
 
-  const iconPaths = extractIconPaths();
-  console.log(`Found ${iconPaths.length} icons in ICON_REGISTRY\n`);
+  const { bindings, entries, legacySvgImports } = parseIconFile();
+  console.log(`Found ${entries.length} icons in ICON_REGISTRY (${bindings.size} asset bindings)\n`);
 
-  const { valid, missing } = validateIconPaths(iconPaths);
+  const errors: string[] = [];
 
-  if (missing.length === 0) {
-    console.log(`✓ All ${valid.length} icons validated successfully!`);
-    console.log('\nAll icon paths in ICON_REGISTRY have corresponding SVG files.');
-    process.exit(0);
-  } else {
-    console.error(`✗ ${missing.length} icon(s) missing:\n`);
-    for (const iconPath of missing) {
-      const expectedPath = path.join(ICONS_DIR, `${iconPath}.svg`);
-      console.error(`  - ${iconPath}`);
-      console.error(`    Expected: ${expectedPath}`);
+  if (legacySvgImports.length > 0) {
+    for (const rel of legacySvgImports) {
+      errors.push(`Legacy monochrome SVG import disallowed: ${rel}`);
     }
-    console.error('\nPlease ensure the SVG files exist or remove the icons from ICON_REGISTRY.');
-    process.exit(1);
   }
+
+  const uniqueAssets = new Set<string>();
+  for (const { key, symbol } of entries) {
+    const rel = bindings.get(symbol);
+    if (!rel) {
+      errors.push(`Unresolved binding "${symbol}" for key "${key}"`);
+      continue;
+    }
+    const absPath = path.resolve(ICON_DIR, rel);
+    if (!fs.existsSync(absPath)) {
+      errors.push(`Missing asset for "${key}" (${symbol}): ${absPath}`);
+      continue;
+    }
+    uniqueAssets.add(absPath);
+  }
+
+  if (errors.length === 0) {
+    console.log(`✓ All ${entries.length} icons validated cleanly across ${uniqueAssets.size} on-disk assets!`);
+    console.log('✓ Zero legacy monochrome game-icons SVG imports found.');
+    process.exit(0);
+  }
+
+  console.error(`✗ ${errors.length} icon validation error(s):\n`);
+  for (const err of errors) {
+    console.error(`  - ${err}`);
+  }
+  process.exit(1);
 }
 
 main();

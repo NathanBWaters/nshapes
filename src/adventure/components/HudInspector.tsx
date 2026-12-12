@@ -9,7 +9,7 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { EvoHudPill } from '@/components/EvoBadge';
 import { MotionModal } from '@/components/MotionModal';
-import { CorrugatedFrame, PaperTextureLayer, StitchedButton } from '@/components/papercraft';
+import { CorrugatedFrame, PaperTextureLayer, PassiveArtIcon, StitchedButton } from '@/components/papercraft';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { WeaponAvatar } from '@/components/weapons';
@@ -193,7 +193,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
               return (
                 <View key={pid} style={[st.passiveCard, focused && st.passiveFocus]}>
                   <View style={st.rowCenter}>
-                    <Icon name={p.icon} size={18} color={INK} />
+                    <PassiveArtIcon passiveId={pid} fallbackIcon={p.icon} size={24} color={INK} />
                     <Text style={[st.cardTitle, { fontSize: scaleText(14, textScale) }]}>{p.name}</Text>
                     <Text style={st.tag}>ALWAYS ON</Text>
                   </View>

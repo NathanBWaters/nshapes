@@ -59,18 +59,14 @@ export const ICON_TO_CRAFT_ICON: Readonly<Partial<Record<IconName, CraftIconName
   'delapouite/sound-on': 'speaker',
 };
 
-/** Renders a cel-shaded CraftIcon when available for `icon`, falling back to clean `noShadow` Icon. */
+/** Renders the die-cut papercraft NB3 icon sticker cleanly (no monochrome SVGs). */
 export const PassiveCraftIcon: React.FC<{
   icon: IconName;
   size: number;
   color?: string;
-}> = ({ icon, size, color = INK }) => {
-  const craftName = ICON_TO_CRAFT_ICON[icon];
-  if (craftName) {
-    return <CraftIcon name={craftName} size={Math.round(size + 2)} />;
-  }
-  return <Icon name={icon} size={size} color={color} noShadow />;
-};
+}> = ({ icon, size, color = INK }) => (
+  <Icon name={icon} size={Math.round(size + 2)} color={color} noShadow />
+);
 
 const evoLifecycleSubLabel = (evolution: WeaponEvolutionDef, labTier = 0): string => {
   const lc = resolveEvolutionLifecycle(evolution);
@@ -105,7 +101,7 @@ export const FighterPassivesList: React.FC<{
         const p = getPassive(pid);
         return (
           <View key={pid} testID={itemTestIdPrefix ? `${itemTestIdPrefix}-${pid}` : undefined} style={st.passiveLine}>
-            <PassiveArtIcon passiveId={pid} fallbackIcon={p.icon} size={compact ? 20 : 22} color={INK} />
+            <PassiveArtIcon passiveId={pid} fallbackIcon={p.icon} size={compact ? 26 : 34} color={INK} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={st.passiveName}>{p.name}</Text>
               <Text style={st.passiveText}>{p.text}</Text>
@@ -668,7 +664,7 @@ const st = StyleSheet.create({
     paddingTop: 6,
     gap: 5,
   },
-  passiveLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  passiveLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   passiveName: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: PAPER.ink },
   passiveText: { fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16.5, color: PAPER.inkMuted },
 

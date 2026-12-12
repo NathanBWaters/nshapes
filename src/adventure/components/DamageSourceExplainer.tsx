@@ -14,7 +14,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
-import { PaperSurface } from '@/components/papercraft';
+import { PaperSurface, PassiveArtIcon } from '@/components/papercraft';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { getArmoryWeapon } from '../data/armory';
@@ -42,6 +42,7 @@ export interface DamageSourceDetailRow {
 export interface ResolvedDamageSourceCopy {
   title: string;
   icon: IconName;
+  passiveId?: string;
   categoryLabel: string;
   categoryColor: string;
   subtitle: string;
@@ -239,6 +240,7 @@ export const resolveDamageSourceCopy = (opts: {
     return {
       title: passive?.name ?? name ?? rawId,
       icon: (passive?.icon as IconName | undefined) ?? icon ?? 'lorc/spark-spirit',
+      passiveId: rawId,
       categoryLabel: 'PASSIVE',
       categoryColor: CATEGORY_COLORS.passive,
       subtitle: subtitle ?? (owner ? `${owner.name} Passive` : 'Fighter Passive'),
@@ -899,7 +901,11 @@ const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
               },
             ]}
           >
-            <Icon name={info.icon} size={24} color={info.categoryColor} />
+            {info.passiveId ? (
+              <PassiveArtIcon passiveId={info.passiveId} fallbackIcon={info.icon} size={30} color={info.categoryColor} />
+            ) : (
+              <Icon name={info.icon} size={28} color={info.categoryColor} />
+            )}
           </View>
           <View style={st.titleBlock}>
             <View style={st.nameRow}>

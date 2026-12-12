@@ -4,9 +4,9 @@
  * here, so a new kind of reward is described once.
  */
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import Icon, { IconName } from '@/components/Icon';
-import { CraftIcon } from '@/components/papercraft';
+import { CraftIcon, Nb3Image, NB3_UNLOCK_ICONS } from '@/components/papercraft';
 import { FighterAvatar } from '@/components/fighters';
 import { CosmeticThumb } from '@/components/wardrobe/CosmeticThumb';
 import { WeaponAvatar } from '@/components/weapons';
@@ -14,7 +14,7 @@ import { describeWardrobeAsset, type WardrobeAssetKey } from '@/rig/cosmeticUnlo
 import type { CosmeticItemDef } from '@/rig/types';
 import { COLORS } from '@/utils/colors';
 import type { CharacterName, Weapon } from '@/types';
-import type { AdventureSave, RewardDef } from '../types';
+import type { AdventureSave, RewardDef, UnlockableFeature } from '../types';
 import type { Unlock } from '../progress';
 import { getFighter } from '../data/fighters';
 import { getArmoryWeapon } from '../data/armory';
@@ -54,6 +54,8 @@ export interface UnlockableDisplay {
   cosmeticAssetKey?: WardrobeAssetKey;
   /** For weapon_slot unlocks: the new belt slot count (4 or 5) */
   slotNumber?: 4 | 5;
+  /** For campaign feature unlocks (coins, workshop, bounties) */
+  featureId?: UnlockableFeature;
 }
 
 export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
@@ -63,6 +65,7 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
       return {
         kind: u.kind, name: f.name, revealed: f.name, secret: f.secret, bountySecret: f.secret,
         icon: getMechanic(f.mechanic).icon, headline: f.headline, tease: f.tease, badge: f.badge, accent: f.accent ?? DARK.gold,
+        featureId: u.id,
       };
     }
     case 'fighter':
@@ -243,20 +246,53 @@ export const UnlockableAvatar: React.FC<{
   if (display.kind === 'map_key') {
     return <CraftIcon name="key" size={size} />;
   }
+  const unlockSticker = display.featureId
+    ? NB3_UNLOCK_ICONS[display.featureId]
+    : display.kind === 'weapon_slot'
+      ? NB3_UNLOCK_ICONS.weapon_slot
+      : display.kind === 'path'
+        ? NB3_UNLOCK_ICONS.path
+        : undefined;
+  if (unlockSticker) {
+    const dim = Math.max(size, iconSize);
+    return (
+      <Nb3Image
+        source={unlockSticker}
+        resizeMode="contain"
+        style={{ width: dim, height: dim }}
+      />
+    );
+  }
   return <Icon name={display.icon} size={iconSize} color={iconColor} />;
 };
 
-/** A dark cut-out of an icon with a question mark — used wherever a reward is still secret. */
-export const Silhouette: React.FC<{ icon: IconName; size?: number; light?: boolean }> = ({ icon, size = 28, light }) => (
-  <View style={[sil.wrap, { width: size * 1.5, height: size * 1.5, borderRadius: size * 0.75, backgroundColor: light ? '#E6DFD5' : DARK.stage }]}>
-    <Icon name={icon} size={size} color={light ? '#3A3632' : '#0B0B0B'} />
-    <Text style={[sil.q, { fontSize: size * 0.6, color: light ? COLORS.canvasWhite : DARK.gold }]}>?</Text>
-  </View>
-);
+/** A warm papercraft mystery parcel sticker — used wherever a reward or critter is still secret. */
+export const Silhouette: React.FC<{ icon: IconName; size?: number; light?: boolean }> = ({ size = 28, light }) => {
+  const box = Math.round(size * 1.4);
+  const stickerSize = Math.round(size * 1.25);
+  return (
+    <View
+      style={[
+        sil.wrap,
+        {
+          width: box,
+          height: box,
+          borderRadius: box / 2,
+          backgroundColor: light ? '#F3ECE0' : 'rgba(247, 236, 212, 0.16)',
+        },
+      ]}
+    >
+      <Nb3Image
+        source={NB3_UNLOCK_ICONS.mystery}
+        resizeMode="contain"
+        style={{ width: stickerSize, height: stickerSize }}
+      />
+    </View>
+  );
+};
 
 const sil = StyleSheet.create({
   wrap: { alignItems: 'center', justifyContent: 'center' },
-  q: { position: 'absolute', fontWeight: '900' },
   evoWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
   evoDot: {
     position: 'absolute',
