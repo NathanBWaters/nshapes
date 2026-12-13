@@ -517,7 +517,6 @@ describe('PBT 2.0 — Campaign Levels, Enemies, Bosses, Parry & Multi-Wave Laws'
                   explosionChance: 30,
                   laserChance: 30,
                   hintGainChance: 30,
-                  graceGainChance: 30,
                   timeGainChance: 30,
                   healingChance: 30,
                 } as Parameters<typeof applyEnemyStatModifiers>[0],

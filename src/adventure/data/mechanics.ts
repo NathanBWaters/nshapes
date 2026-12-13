@@ -485,31 +485,29 @@ export const MECHANICS: Record<string, MechanicDef> = {
     },
     coachMark: { on: 'face_down', text: 'Hidden card! Make any match to flip it back over.' },
   },
-  graces: {
-    id: 'graces',
+  overshields: {
+    id: 'overshields',
     kind: 'feature',
-    enables: 'graces',
-    title: 'Graces',
-    tagline: 'Off by one trait? A Grace saves your heart and refreshes those 3 cards.',
-    coach: 'Off by 1 trait? A Grace saves your heart & refreshes the cards!',
+    title: 'Overshields',
+    tagline: 'Block any heart loss — mistakes, bombs, traps, or enemy hits.',
+    coach: 'Overshields block any heart loss — heal full to stack!',
     body: [
-      'A Grace forgives a 1-trait near-miss, saves your heart, and refreshes those 3 cards (no match damage unless a Grace weapon strikes back).',
-      'Two or more wrong traits still cost a heart.',
-      'Equip counter-punch weapons like Second Chance or Grace Conduit to keep Graces stocked and retaliate on near-misses.',
+      'An Overshield absorbs any 1 heart loss from mistakes, bombs, thorns, or unparried foe strikes.',
+      'Healing weapons like Mending Charm grant an Overshield whenever they trigger while your hearts are already full.',
+      'Equip Life Vessel, Mending Charm, or Panda to build thick Overshield protection and punish every hit.',
     ],
     fightTips: [
-      { title: 'Graces', text: 'The clover shows your Graces. A Grace forgives a 1-trait near-miss, saves your heart, and refreshes those 3 cards (no match damage unless a Grace weapon strikes back).', anchor: 'top' },
+      { title: 'Overshields', text: 'The blue shield beside your hearts absorbs any 1 heart loss — mistakes, traps, or enemy hits.', anchor: 'top' },
     ],
-    icon: 'lorc/clover',
+    icon: 'lorc/checked-shield',
     demo: {
-      type: 'set', attributes: ['shape', 'color', 'number'], valid: false, caption: 'Only number is wrong → Grace saves your heart & cycles those 3 cards',
-      cards: [
-        { shape: 'oval', color: 'red', number: 1, shading: 'solid' },
-        { shape: 'diamond', color: 'red', number: 1, shading: 'solid' },
-        { shape: 'squiggle', color: 'red', number: 2, shading: 'solid' },
+      type: 'icons',
+      items: [
+        { icon: 'lorc/shining-heart', label: 'Heal at full ♥' },
+        { icon: 'lorc/checked-shield', label: '+1 Overshield' },
+        { icon: 'lorc/turtle-shell', label: 'Blocks next hit' },
       ],
     },
-    coachMark: { on: 'grace', text: 'Grace save! Heart spared and those 3 cards refreshed.' },
   },
   dam_breaker: {
     id: 'dam_breaker',
@@ -530,16 +528,16 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'high_stakes',
     kind: 'threat',
     title: 'Double or Nothing',
-    tagline: 'Every hit doubles both ways — and grace & time gear weaken.',
+    tagline: 'Every hit doubles both ways — and time gear weakens.',
     body: [
       'Gamble-Imp Krax doubles every hit — your matches hit twice as hard, and mistakes cost 2 hearts.',
-      'Grace and time weapons work 55% less often here. Stack Evolutions, Shading Surge, and Synergy to unleash massive single-match hits!',
+      'Time weapons work 55% less often here. Stack Evolutions, Shading Surge, and Synergy to unleash massive single-match hits!',
     ],
     fightTips: [
       { title: 'One huge match', text: 'Gamble-Imp Krax doubles every hit, both ways. Stack your belt to unleash a huge hit for Challenge Stars!', anchor: 'top' },
     ],
     icon: 'lorc/imp',
-    demo: { type: 'icons', items: [{ icon: 'lorc/crossed-swords', label: '×2 hit' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }, { icon: 'lorc/hourglass', label: 'Time & Grace −55%' }] },
+    demo: { type: 'icons', items: [{ icon: 'lorc/crossed-swords', label: '×2 hit' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }, { icon: 'lorc/hourglass', label: 'Time −55%' }] },
   },
   countdown: {
     id: 'countdown',
@@ -901,8 +899,8 @@ export const MECHANICS: Record<string, MechanicDef> = {
   },
   no_mercy: {
     id: 'no_mercy', kind: 'threat', title: 'No Mercy',
-    tagline: 'No hints, weak graces, double damage.',
-    body: ['Chrono-Reaper Nyx switches off hints, weakens grace and time weapons, and heals quickly.', 'Mistakes cost 2 hearts. Play clean or not at all.'],
+    tagline: 'No hints, weak time gear, double damage.',
+    body: ['Chrono-Reaper Nyx switches off hints, weakens time weapons, and heals quickly.', 'Mistakes cost 2 hearts. Play clean or not at all.'],
     icon: 'lorc/grim-reaper',
     demo: { type: 'icons', items: [{ icon: 'lorc/light-bulb', label: 'No hints' }, { icon: 'lorc/broken-heart', label: '×2 hurt' }] },
   },
@@ -979,8 +977,8 @@ export const MECHANICS: Record<string, MechanicDef> = {
     demo: { type: 'icons', items: [{ icon: 'lorc/stopwatch', label: 'Match under 6s' }, { icon: 'lorc/lightning-branches', label: '+3 Combo (up to +9)' }, { icon: 'lorc/fireball', label: 'Every 3: +10 ×1.35' }] },
     coachMark: { on: 'combo', text: 'Combo! Keep matching within 6 seconds. Every 3 steps arms your next manual match for +10 & ×1.35.' },
   },
-  fighter_grace: {
-    id: 'fighter_grace', kind: 'fighter', title: 'Panda: Grudge & Thick Hide',
+  fighter_grudge: {
+    id: 'fighter_grudge', kind: 'fighter', title: 'Panda: Grudge & Thick Hide',
     tagline: 'Soak hits with Shield, unleash massive Grudge.',
     body: [
       'Grudge: losing a heart or blocking a hit with Shield stores 1 Grudge (up to 4). Your next match unleashes +6 base damage per Grudge.',
@@ -1072,11 +1070,11 @@ export const MECHANICS: Record<string, MechanicDef> = {
     id: 'fighter_raccoon', kind: 'fighter', title: 'Bandit Raccoon: Counterfeit Stamp',
     tagline: 'Turn exact 1-trait near-misses into explosive Contraband Matches.',
     body: [
-      '+ Start with 2 Graces and a Forgery Stamp (recharges every 4 honest matches). Any 1-trait-off near-miss fires as a full +6 & ×1.15 Contraband Match with all card & Grace procs!',
-      '− Honest matches deal 20% less damage (×0.80), and sloppy 2+-trait misses trigger a Felony Bust (−2♥ & lose 1 Grace).',
+      '+ Start with a Forgery Stamp (recharges every 3 honest matches). While stamped, any 1-trait-off near-miss fires as a full +6 & ×1.15 Contraband Match!',
+      '− Honest matches deal 20% less damage (×0.80), and sloppy 2+-trait misses trigger a Felony Bust (−2♥).',
     ],
     icon: 'delapouite/raccoon-head',
-    demo: { type: 'icons', items: [{ icon: 'delapouite/post-stamp', label: 'Every 4: Stamp' }, { icon: 'lorc/clover', label: '+6 & ×1.15' }, { icon: 'lorc/broken-heart', label: '2+-Off = −2♥' }] },
+    demo: { type: 'icons', items: [{ icon: 'delapouite/post-stamp', label: 'Every 3: Stamp' }, { icon: 'lorc/spark-spirit', label: '+6 & ×1.15' }, { icon: 'lorc/broken-heart', label: '2+-Off = −2♥' }] },
     coachMark: { on: 'contraband', text: 'Contraband Match! Exact 1-trait near-misses hit for full +6 & ×1.15 while keeping your streaks alive.' },
   },
   fighter_octopus: {
@@ -1250,7 +1248,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
     title: 'Bounty Board',
     tagline: 'Every Armory weapon opens its own Bounties — unlock Evolutions & new gear!',
     body: [
-      'Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 188 Bounties total across the campaign.',
+      'Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 176 Bounties total across the campaign.',
       'Try different weapons to complete single-fight feats that unlock cross-weapon Evolutions, brand-new Armory weapons, and coins!',
     ],
     icon: 'lorc/trophy',
@@ -1258,7 +1256,7 @@ export const MECHANICS: Record<string, MechanicDef> = {
       type: 'icons',
       items: [
         { icon: 'lorc/gems', label: 'Try Weapons' },
-        { icon: 'lorc/trophy', label: '188 Bounties' },
+        { icon: 'lorc/trophy', label: '176 Bounties' },
         { icon: 'lorc/crystal-shine', label: 'Win Evos & Gear' },
       ],
     },

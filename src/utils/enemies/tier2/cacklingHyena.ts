@@ -1,8 +1,8 @@
 /**
  * Cackling Hyena - Tier 2 Enemy
  *
- * Effects: Thieving Raven (-3s) + Sneaky Mouse (-35% grace)
- * Defeat Condition: Match 6 times with no grace used
+ * Effects: Thieving Raven (-3s) + Sneaky Mouse (-35% healing)
+ * Defeat Condition: Match 6 times with 0 mistakes
  */
 
 import type { EnemyInstance, RoundStats } from '@/types/enemy';
@@ -16,13 +16,13 @@ export function createCacklingHyena(): EnemyInstance {
       legacyName: 'Cackling Hyena',
       icon: 'caro-asercion/hyena-head',
       tier: 2,
-      description: '-3s per match, grace gain -35%',
-      defeatConditionText: 'Match 6 times with no grace used',
+      description: '-3s per match, healing -35%',
+      defeatConditionText: 'Match 6 times with 0 mistakes',
     },
     [
       { behavior: TimeStealEffect, config: { amount: 3 } },
-      { behavior: WeaponCounterEffect, config: { type: 'grace', reduction: 35 } },
+      { behavior: WeaponCounterEffect, config: { type: 'healing', reduction: 35 } },
     ],
-    (stats: RoundStats) => stats.totalMatches >= 6 && stats.gracesUsed === 0
+    (stats: RoundStats) => stats.totalMatches >= 6 && stats.invalidMatches === 0
   );
 }

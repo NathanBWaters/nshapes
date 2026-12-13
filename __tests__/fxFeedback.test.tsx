@@ -168,8 +168,8 @@ describe('Visual FX & Sound FX Feedback Catalog', () => {
     expect(getFxFeedbackCatalog()).toHaveLength(weaponFx.length + boardFx.length);
     expect(getSfxFeedbackCatalog()).toHaveLength(weaponSfx.length + boardSfx.length);
 
-    // Existing 276-item catalog (60 weapons + 180 evolutions + 15 fighters + 21 innate passives) stays cleanly separated while lookup resolves all 8 types
-    expect(getFeedbackCatalog()).toHaveLength(276);
+    // Existing 260-item catalog (56 weapons + 168 evolutions + 15 fighters + 21 innate passives) stays cleanly separated while lookup resolves all 8 types
+    expect(getFeedbackCatalog()).toHaveLength(260);
     expect(getFeedbackCatalogByType('weapon_sfx')).toHaveLength(ALL_ARMORY_WEAPON_IDS.length);
     expect(getFeedbackCatalogByType('board_sfx')).toHaveLength(boardSfx.length);
 

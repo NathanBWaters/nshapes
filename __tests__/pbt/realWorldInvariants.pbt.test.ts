@@ -7,7 +7,7 @@
  *
  *  1. Action-Agnostic `biggestHit` & `maxSingleHit` Accounting (PostHog Bug #1):
  *     Every combat action (`MATCH`, `USE_HINT`, `TICK`, `REPLACE`, `SACRIFICE`,
- *     `GRACE_SAVE`, `INVALID`, `BURN`, `NEXT_WAVE`) keeps `biggestHit === maxSingleHit`,
+ *     `INVALID`, `BURN`, `NEXT_WAVE`) keeps `biggestHit === maxSingleHit`,
  *     `biggestHit >= max(log.damage)`, `totalDamage <= biggestHit * positiveLogCount`,
  *     and `biggestHit <= totalDamage`.
  *  2. UI-Gate vs. Reducer-Gate Hint Contract (PostHog Bug #2):
@@ -221,7 +221,6 @@ type MixedActionOp =
   | { kind: 'hint' }
   | { kind: 'tick'; ms: number }
   | { kind: 'sacrifice'; preferHinted: boolean; idx: number }
-  | { kind: 'grace'; preferHinted: boolean; idx: number }
   | { kind: 'invalid'; nearMiss: boolean; idx: number }
   | { kind: 'burn'; idx: number }
   | { kind: 'triggerEvo'; weaponIdx: number }
@@ -255,14 +254,6 @@ const arbMixedActionOp: fc.Arbitrary<MixedActionOp> = fc.oneof(
   {
     weight: 2,
     arbitrary: fc.record({
-      kind: fc.constant<'grace'>('grace'),
-      preferHinted: fc.boolean(),
-      idx: fc.integer({ min: 0, max: 11 }),
-    }),
-  },
-  {
-    weight: 2,
-    arbitrary: fc.record({
       kind: fc.constant<'invalid'>('invalid'),
       nearMiss: fc.boolean(),
       idx: fc.integer({ min: 0, max: 11 }),
@@ -285,7 +276,7 @@ const arbMixedActionOp: fc.Arbitrary<MixedActionOp> = fc.oneof(
   { weight: 1, arbitrary: fc.constant<MixedActionOp>({ kind: 'replace' }) }
 );
 
-const pickGraceOrInvalidCards = (
+const pickInvalidCards = (
   state: RunState,
   opts: { preferHinted: boolean; nearMiss: boolean; idx: number }
 ): Card[] | null => {
@@ -367,20 +358,6 @@ const applyMixedOp = (
       return stepAndCheck(cur, { type: 'SACRIFICE', cardIds: pickedIds }, ctx, extra);
     }
 
-    case 'grace': {
-      const cards = pickGraceOrInvalidCards(cur, {
-        preferHinted: op.preferHinted,
-        nearMiss: true,
-        idx: op.idx,
-      });
-      if (!cards) return cur;
-      cur = stepAndCheck(cur, { type: 'GRACE_SAVE', cards }, ctx, extra);
-      if (cur.status === 'playing' && cur.replacing.length > 0) {
-        cur = stepAndCheck(cur, { type: 'REPLACE', ids: [...cur.replacing] }, ctx, extra);
-      }
-      return cur;
-    }
-
     case 'invalid': {
       const cards = findInvalidTriple(cur, { nearMiss: op.nearMiss, index: op.idx });
       if (!cards) return cur;
@@ -439,7 +416,6 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
             weapons: weaponIds.map((id, i) => ({ id, level: ((seed + i) % 5) + 1 })),
             equippedEvolutions,
             startingHints: 6,
-            startingGraces: 4,
             hearts: 10,
             foeHp: levelId === SANDBOX_LEVEL_ID ? undefined : 50000,
             timed: levelId === '2-1' || levelId === '3-1' || levelId === '4-11' ? true : undefined,
@@ -463,9 +439,9 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
     expect(observedNonMatchDamage).toBeGreaterThan(0);
   });
 
-  it('records massive non-MATCH killing blows & procs (USE_HINT, SACRIFICE, GRACE_SAVE, TICK, INVALID, REPLACE) identically in biggestHit and maxSingleHit', () => {
+  it('records massive non-MATCH killing blows & procs (USE_HINT, SACRIFICE, TICK, INVALID, REPLACE) identically in biggestHit and maxSingleHit', () => {
     let hintDmgHits = 0;
-    let sacrificeOrGraceDmgHits = 0;
+    let sacrificeOrInvalidDmgHits = 0;
     let evoOrTickDmgHits = 0;
 
     fc.assert(
@@ -481,7 +457,7 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
             { id: 'echo-stone', level: 4 },
             { id: 'cascade-core', level: 4 },
             { id: 'thorn-bush', level: 4 },
-            { id: 'grace-conduit', level: 4 },
+            { id: 'blast-powder', level: 4 },
           ];
           let s = startPbtFight({
             seed,
@@ -492,7 +468,6 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
             foeHp: lowFoeHp ? 150 : 250000,
             hearts: 10,
             startingHints: 8,
-            startingGraces: 5,
             weapons,
             equippedEvolutions: {
               'seeker-lens': 'seeker-lens:seeker-swarm',
@@ -516,7 +491,7 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
             }
           }
 
-          // Drive a chain of non-MATCH damaging actions: USE_HINT (3x with cooldown ticks to trigger Ascension/Encore), SACRIFICE, GRACE_SAVE, INVALID, TICK
+          // Drive a chain of non-MATCH damaging actions: USE_HINT (3x with cooldown ticks to trigger Ascension/Encore), SACRIFICE, INVALID, TICK
           for (let h = 0; h < 3 && s.status === 'playing'; h++) {
             if ((s.hintCooldownMs ?? 0) > 0) {
               s = stepAndCheck(s, { type: 'TICK', ms: s.hintCooldownMs! }, `hintCdTick-${h}`, (p, n) => {
@@ -531,7 +506,7 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
                 { type: 'SACRIFICE', cardIds: [s.manualHintCardIds[0]] },
                 `sacHint-${h}`,
                 (p, n) => {
-                  if (n.totalDamage > p.totalDamage) sacrificeOrGraceDmgHits += 1;
+                  if (n.totalDamage > p.totalDamage) sacrificeOrInvalidDmgHits += 1;
                 }
               );
               if (s.status !== 'playing') break;
@@ -544,15 +519,15 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
             }
           }
 
-          // Exercise GRACE_SAVE and INVALID if still playing
+          // Exercise Contraband near-miss via INVALID (Bandit Raccoon Forgery Stamp) and regular INVALID if still playing
           if (s.status === 'playing') {
-            const graceCards = pickGraceOrInvalidCards(s, { preferHinted: true, nearMiss: true, idx: seed });
-            if (graceCards && s.stats.graces > 0) {
-              s = stepAndCheck(s, { type: 'GRACE_SAVE', cards: graceCards }, 'graceSave', (p, n) => {
-                if (n.totalDamage > p.totalDamage) sacrificeOrGraceDmgHits += 1;
+            const nearMissCards = pickInvalidCards(s, { preferHinted: true, nearMiss: true, idx: seed });
+            if (nearMissCards) {
+              s = stepAndCheck(s, { type: 'INVALID', cards: nearMissCards }, 'invalidNearMiss', (p, n) => {
+                if (n.totalDamage > p.totalDamage) sacrificeOrInvalidDmgHits += 1;
               });
               if (s.status === 'playing' && s.replacing.length > 0) {
-                s = stepAndCheck(s, { type: 'REPLACE', ids: [...s.replacing] }, 'graceReplace');
+                s = stepAndCheck(s, { type: 'REPLACE', ids: [...s.replacing] }, 'contrabandReplace');
               }
             }
           }
@@ -575,7 +550,7 @@ describe('PBT 3.0 — 1. Action-Agnostic biggestHit & maxSingleHit Accounting', 
     );
 
     expect(hintDmgHits).toBeGreaterThan(0);
-    expect(evoOrTickDmgHits + sacrificeOrGraceDmgHits).toBeGreaterThan(0);
+    expect(evoOrTickDmgHits + sacrificeOrInvalidDmgHits).toBeGreaterThan(0);
   });
 
   it('DEV_RESET_DUMMY resets both biggestHit and fightMetrics.maxSingleHit cleanly to 0', () => {
@@ -644,7 +619,6 @@ describe('PBT 3.0 — 2. UI-Gate vs. Reducer-Gate Hint Contract', () => {
             foeHp: 250000,
             hearts: 10,
             startingHints: 10,
-            startingGraces: 5,
             weapons,
             equippedEvolutions,
           });
@@ -768,7 +742,6 @@ describe('PBT 3.0 — 3. Starfall Summit Telemetry -> Replay Round-Trip & comput
         awakenedEvoCount: fc.integer({ min: 0, max: 6 }),
         starforgeStacks: fc.integer({ min: 0, max: 4 }),
         startingHints: fc.integer({ min: 1, max: 6 }),
-        startingGraces: fc.integer({ min: 1, max: 4 }),
         extraEvolutionDurationMs: fc.constantFrom(0, 2000, 5000),
         extraEvolutionChargeBonus: fc.constantFrom(0, 1, 2),
         heavyHitterTier: fc.integer({ min: 0, max: 3 }),
@@ -818,7 +791,6 @@ describe('PBT 3.0 — 3. Starfall Summit Telemetry -> Replay Round-Trip & comput
           floor: (cfg.act - 1) * 9 + cfg.row + 1,
           hearts: startingHearts,
           startingHints: cfg.startingHints,
-          startingGraces: cfg.startingGraces,
           extraEvolutionDurationMs: cfg.extraEvolutionDurationMs,
           extraEvolutionChargeBonus: cfg.extraEvolutionChargeBonus,
           weapons: weaponIds,
@@ -889,7 +861,6 @@ describe('PBT 3.0 — 3. Starfall Summit Telemetry -> Replay Round-Trip & comput
           startingHearts: spireRun.hearts,
           baseMaxHearts: spireRun.maxHearts,
           startingHints: spireRun.startingHints,
-          startingGraces: spireRun.startingGraces,
           boardSize: encounter.boardSize,
           timerSec: Math.max(45, encounter.timer),
           shadingSurge: encounter.shadingSurge,
@@ -921,7 +892,6 @@ describe('PBT 3.0 — 3. Starfall Summit Telemetry -> Replay Round-Trip & comput
           summitScaling: (wire.spire_summit_scaling as SummitRunScaling | null) ?? undefined,
           startingHearts: (wire.spire_starting_hearts as number | null) ?? null,
           startingHints: (wire.spire_starting_hints as number | null) ?? null,
-          startingGraces: (wire.spire_starting_graces as number | null) ?? null,
           boardSize: (wire.spire_board_size as number | null) ?? null,
           shadingSurge: (wire.spire_shading_surge as boolean | null) ?? null,
           dimensions: (wire.spire_dimensions as import('@/adventure/types').DimensionProfile | null) ?? null,
@@ -1514,7 +1484,6 @@ describe('PBT 3.0 — 6. Historical Gap #1: Summit & Adventure Challenge Feasibi
       'fullHearts',
       'noMistakes',
       'timeLeft',
-      'noGrace',
       'streak',
       'hintsLeft',
     ] as const;
@@ -1617,10 +1586,8 @@ describe('PBT 3.0 — 6. Historical Gap #1: Summit & Adventure Challenge Feasibi
       { kind: 'timeLeft', n: 20 },
       { kind: 'rainbows', n: 2 },
       { kind: 'streak', n: 4 },
-      { kind: 'noGrace' },
       { kind: 'hintsLeft', n: 1 },
       { kind: 'useHints', n: 2 },
-      { kind: 'graceSaves', n: 1 },
       { kind: 'evolutions', n: 1 },
       { kind: 'defuseTraps', n: 2 },
       { kind: 'comboReach', n: 3 },

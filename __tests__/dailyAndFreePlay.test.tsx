@@ -211,7 +211,8 @@ describe('[TP-19] Daily Seeds, Starfall Summit Daily Mutators, Share Cards & URL
           const mutMod = dailyMutatorModifiers(mut.id);
           const plainRun = createSpireRun('Orange Tabby', 0, 7777);
           expect(mutMod.favoredRole).toBe('gambles');
-          expect(run.startingGraces).toBe(plainRun.startingGraces + mutMod.startingGracesDelta);
+          expect(run.coins).toBe(plainRun.coins + mutMod.startingCoinsDelta);
+          expect(run.startingHints).toBe(plainRun.startingHints + mutMod.startingHintsDelta);
           // Gamble Mastery subtly boosts Board Gamble offer rates over a standard run
           const rngGamble = createRng(9191);
           const rngPlain = createRng(9191);

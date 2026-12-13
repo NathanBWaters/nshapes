@@ -174,8 +174,8 @@ describe('Starfall Summit — Map DAG, Events & Shared Engine Bridge', () => {
   });
 
   it('every fighter has a valid single Level 2 damaging starter kit starting with 0 evolutions until Elite drafts unlock them across the 180-evolution pool', () => {
-    expect(ALL_EVOLUTION_IDS).toHaveLength(180);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
+    expect(ALL_EVOLUTION_IDS).toHaveLength(168);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
     for (const f of FIGHTERS) {
       const kit = STARTER_KITS[f.name];
       expect(kit).toBeDefined();
@@ -1829,8 +1829,8 @@ describe('[GP-25] & [TP-19] Parry Ramp, Brotato Draft Weighting, Amber Clash Pil
   });
 
   it('uses invisible Brotato-style mostly-even weighting with subtle belt synergy & fighter-tag lift across all 60 Summit weapons', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
-    expect(SPIRE_WEAPON_POOL).toHaveLength(60);
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
+    expect(SPIRE_WEAPON_POOL).toHaveLength(56);
 
     // Every fighter has canonical invisible wanted tags (5% Brotato rule)
     for (const fighter of FIGHTERS) {

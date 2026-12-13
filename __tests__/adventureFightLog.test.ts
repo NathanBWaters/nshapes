@@ -210,7 +210,6 @@ describe('fight log', () => {
       extra: 0,
       hit: 39,
       diffTraits: 2,
-      graceUsed: false,
       sinceLastMs: 5800,
       combo: 2,
     };

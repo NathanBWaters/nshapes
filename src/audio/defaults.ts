@@ -124,7 +124,7 @@ export interface SoundtrackConfig {
 export const AUDIO_CONFIG_SCHEMA_VERSION = 1 as const;
 
 export type LegacySfxName =
-  | 'click' | 'deselect' | 'match' | 'invalid' | 'grace' | 'heart' | 'hint' | 'graceGain' | 'coin'
+  | 'click' | 'deselect' | 'match' | 'invalid' | 'heart' | 'hint' | 'coin'
   | 'explosion' | 'laser' | 'ricochet' | 'deal' | 'confirm' | 'back' | 'gameOver'
   | 'hit' | 'rainbow' | 'hurt' | 'levelup' | 'star1' | 'star2' | 'star3' | 'unlock'
   | 'foeDefeated' | 'wave' | 'tick' | 'victory' | 'whoosh' | 'freeze';
@@ -495,16 +495,12 @@ const WEAPON_SEED_ROWS: Record<string, WeaponSeedRow> = {
   'growth-seed': ['kalimba', 5, '0.2.4.7.9.......', 'A kalimba growing up the chord like a shoot.'],
   'clarity-lens': ['bell', 5, '0.......4.......', 'Two clear bells and a lot of space.'],
   'wild-card': ['accordion', 4, '0.4.2.7.1.5.3.9.', 'A circus accordion that goes anywhere it likes.'],
-  // Hearts & graces
+  // Hearts
   'mending-charm': ['harp', 4, '0.2.4.7.4.2.....', 'A harp rolling the chord: the sound of a heart coming back.'],
   'life-vessel': ['strings', 4, '2---------------', 'One warm held note. More hearts, more warmth.'],
   'life-link': ['choir', 4, '4-------2-------', 'A choir that answers when you are hurt.'],
   'soul-harvest': ['theremin', 3, '0---4---7---4---', 'A ghostly theremin collecting what is left.'],
   'revenge-linker': ['brass', 3, '....0.0.....0.4.', 'Angry brass stabs on the off-beat.'],
-  'second-chance': ['vibes', 4, '4.....2.....0...', 'A close call, falling gently back home.'],
-  'fortune-token': ['musicbox', 6, '7...4...9...7...', 'A lucky charm on a music box.'],
-  'grace-conduit': ['harp', 5, '7.4.2.0.........', 'A harp falling like a held breath let go.'],
-  'chaos-conduit': ['steel', 4, '0..2..4..9..7...', 'Steel drums stumbling into a blast.'],
   // Hints & coins
   'seeker-lens': ['pluck', 4, '0...4...0...7...', 'A plucked question: is it here? Or here?'],
   'crystal-orb': ['glass', 5, '4-----------7---', 'A crystal bowl ringing.'],
@@ -541,7 +537,6 @@ export const WEAPON_CALIBRATED_GAINS: Readonly<Record<string, number>> = {
   'hot-potato': 1.05, 'twin-seed': 1.19, 'fog-lantern': 0.92, 'field-stone': 1.95,
   'growth-seed': 1.16, 'clarity-lens': 1.41, 'wild-card': 0.77, 'mending-charm': 1.35,
   'life-vessel': 1.95, 'life-link': 1.29, 'soul-harvest': 0.79, 'revenge-linker': 1.54,
-  'second-chance': 1.44, 'fortune-token': 1.5, 'grace-conduit': 1.24, 'chaos-conduit': 1.41,
   'seeker-lens': 1.55, 'crystal-orb': 1.17, 'fortunes-favor': 1.27, 'fortunes-blessing': 1.3,
   'chrono-shard': 1.15, 'time-drop': 1.25, 'temporal-rift': 1.9, 'catalyst-prism': 1.33,
   'encore-mask': 1.6, 'echo-stone': 1.44, 'chain-reaction': 1.93, 'cascade-core': 1.12,
@@ -574,7 +569,7 @@ export const DEFAULT_CUE_TIERS: Record<CueName, SfxTier> = {
   parryWarn: 'S', killCamRiser: 'S', killCamShatter: 'S',
   parry: 'A', evoAlmost: 'A', blast: 'A', mistake: 'A', levelUp: 'A', star: 'A',
   rankSeal: 'A', friendRescued: 'A', bigHit: 'A', wave: 'A', toll: 'A', trapSprung: 'A', storyClimax: 'A', cardReveal: 'A',
-  heal: 'B', graceSave: 'B', coins: 'B', foeRegen: 'B', foeMove: 'B', foeDud: 'B', foeHide: 'B',
+  heal: 'B', coins: 'B', foeRegen: 'B', foeMove: 'B', foeDud: 'B', foeHide: 'B',
   foeFuse: 'B', foeShuffle: 'B', foeSteal: 'B', foeGrowl: 'B', fire: 'B', hint: 'B', timeGain: 'B',
   nineLives: 'B', hotStreak: 'B', grudge: 'B', shield: 'B', patience: 'B', freeze: 'B', redeal: 'B',
   scoop: 'B', fetch: 'B', phew: 'B', ding: 'B', laser: 'B', ricochet: 'B', doubled: 'B', charged: 'B',
@@ -604,7 +599,7 @@ export const CUE_CALIBRATED_GAINS: Readonly<Record<CueName, number>> = {
   parry: 1.01, evoAlmost: 1.95, blast: 1.02, mistake: 1.63, levelUp: 1.63, star: 0.45,
   rankSeal: 0.67, friendRescued: 0.83, bigHit: 0.46, wave: 0.42, toll: 1.54, trapSprung: 1.27, storyClimax: 0.9, cardReveal: 0.92,
   // Tier B (-22.5 LUFS)
-  heal: 1.37, graceSave: 1.41, coins: 1.95, foeRegen: 1.21, foeMove: 1.59, foeDud: 0.53, foeHide: 1.56,
+  heal: 1.37, coins: 1.95, foeRegen: 1.21, foeMove: 1.59, foeDud: 0.53, foeHide: 1.56,
   foeFuse: 1.38, foeShuffle: 1.51, foeSteal: 1.22, foeGrowl: 1.77, fire: 1.95, hint: 1.68, timeGain: 1.18,
   nineLives: 0.75, hotStreak: 1.87, grudge: 1.92, shield: 0.44, patience: 1.38, freeze: 1.42, redeal: 1.11,
   scoop: 0.71, fetch: 1.63, phew: 1.02, ding: 1.95, laser: 1.69, ricochet: 1.64, doubled: 1.1, charged: 1.76,
@@ -634,7 +629,7 @@ const DEFAULT_CUES = Object.fromEntries(
 ) as Record<CueName, CueConfig>;
 
 export const LEGACY_SFX_NAMES: readonly LegacySfxName[] = [
-  'click', 'deselect', 'match', 'invalid', 'grace', 'heart', 'hint', 'graceGain', 'coin',
+  'click', 'deselect', 'match', 'invalid', 'heart', 'hint', 'coin',
   'explosion', 'laser', 'ricochet', 'deal', 'confirm', 'back', 'gameOver',
   'hit', 'rainbow', 'hurt', 'levelup', 'star1', 'star2', 'star3', 'unlock',
   'foeDefeated', 'wave', 'tick', 'victory', 'whoosh', 'freeze',

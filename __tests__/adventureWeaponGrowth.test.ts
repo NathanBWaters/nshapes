@@ -33,7 +33,6 @@ const makeFx = (over: Partial<WeaponEffectResult>): WeaponEffectResult => ({
   bonusPoints: 0,
   bonusMoney: 0,
   bonusTime: 0,
-  bonusGraces: 0,
   bonusHealing: 0,
   bonusHints: 0,
   bonusCoins: 0,
@@ -97,34 +96,20 @@ describe('the growth table', () => {
       expect(WEAPON_GROWTH[id]).toBeUndefined();
       expect(NO_GROWTH[id]).toBeTruthy();
     }
-    // 6 Tier 1 pure-utility + 14 Tier 2 tactical + 14 Tier 3 hard/high-risk = 34 growth weapons (26 in NO_GROWTH)
-    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(34);
-    expect(Object.keys(NO_GROWTH)).toHaveLength(26);
+    // 5 Tier 1 pure-utility + 14 Tier 2 tactical + 14 Tier 3 hard/high-risk = 33 growth weapons (23 in NO_GROWTH)
+    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(33);
+    expect(Object.keys(NO_GROWTH)).toHaveLength(23);
     for (const id of Object.keys(WEAPON_GROWTH)) {
       expect(NO_GROWTH[id]).toBeUndefined();
     }
     expect(WEAPON_GROWTH['chrono-shard']).toHaveLength(1);
-    expect(WEAPON_GROWTH['fortune-token']).toHaveLength(1);
     expect(WEAPON_GROWTH['growth-seed']).toHaveLength(1);
     expect(WEAPON_GROWTH['pinata']).toHaveLength(1);
     expect(WEAPON_GROWTH['pinata'][0].max).toBeUndefined();
     expect(WEAPON_GROWTH['pinata'][0].compoundingMult).toBe(1.1);
   });
 
-  it('Fortune Token & Growth Seed grow +10% chance on unbroken 3-Set color/Circle streaks', () => {
-    let ft = held(['fortune-token']);
-    const startGracePct = ft.stats.graceGainChance;
-    // 2 all-different-color Sets, then 1 same-color breaks streak, then 3 in a row grants +10%
-    ft = matchAt(ft, [0, 1, 2], RAINBOW);
-    ft = matchAt(ft, [0, 1, 2], RAINBOW);
-    ft = matchAt(ft, [0, 1, 2], RED);
-    expect(stacksOf(ft, 'fortune-token')).toBe(0);
-    ft = matchAt(ft, [0, 1, 2], RAINBOW);
-    ft = matchAt(ft, [0, 1, 2], RAINBOW);
-    ft = matchAt(ft, [0, 1, 2], RAINBOW);
-    expect(stacksOf(ft, 'fortune-token')).toBe(1);
-    expect(ft.stats.graceGainChance).toBe(startGracePct + 10);
-
+  it('Growth Seed grows +10% chance on unbroken 3-Set Circle streaks', () => {
     let gs = held(['growth-seed']);
     const startGrowPct = gs.stats.boardGrowthChance;
     // RED uses shape: 'oval' (Circle); SAME_NUMBER has mixed shapes so it breaks the streak
@@ -212,14 +197,6 @@ describe('weapons grow during a fight', () => {
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s, 'seeker-lens')).toBe(1);
     expect(s.fightScaling?.fightMults?.['growth:seeker-lens:0']?.value).toBeCloseTo(1.1, 4);
-  });
-
-  it('Second Chance: passive luck growth pruned (in NO_GROWTH); starting Graces still grant cushion', () => {
-    expect(WEAPON_GROWTH['second-chance']).toBeUndefined();
-    expect(NO_GROWTH['second-chance']).toBeTruthy();
-    const s = held(['second-chance']);
-    expect(s.stats.graces).toBeGreaterThanOrEqual(2);
-    expect(stacksOf(s, 'second-chance')).toBe(0);
   });
 
   it('Marker: leaves more random Marks once grown and scales off total Marks matched', () => {
@@ -373,10 +350,7 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(next.gear.bounty!.left).toBe(5);
   });
 
-  it('Crystal Orb: every 3 hints used grants +1 max hint slot and +1 hint (Grace Conduit passive growth pruned)', () => {
-    expect(WEAPON_GROWTH['grace-conduit']).toBeUndefined();
-    expect(NO_GROWTH['grace-conduit']).toBeTruthy();
-
+  it('Crystal Orb: every 3 hints used grants +1 max hint slot and +1 hint', () => {
     let s = held(['crystal-orb'], {
       level: testLevel({ rules: { startingHints: 4 } }),
       features: ['hearts', 'gear', 'hints'],
@@ -546,7 +520,7 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
 });
 
 describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines', () => {
-  const TIER_1_UTILITY = ['chrono-shard', 'crystal-orb', 'life-vessel', 'wild-card', 'fortune-token', 'growth-seed'];
+  const TIER_1_UTILITY = ['chrono-shard', 'crystal-orb', 'life-vessel', 'wild-card', 'growth-seed'];
   const TIER_2 = [
     'war-drum', 'pinata', 'magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out',
     'snowball', 'twin-seed', 'tar-pit', 'revenge-linker', 'seeker-lens', 'temporal-rift',
@@ -558,7 +532,7 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     'greedy-chest', 'chain-gang', 'fog-lantern',
   ];
 
-  it('enforces Difficulty-vs-Scaling monotonicity across all 60 weapons with clean 0.05 compounding steps', () => {
+  it('enforces Difficulty-vs-Scaling monotonicity across all 56 weapons with clean 0.05 compounding steps', () => {
     for (const id of TIER_1_UTILITY) {
       expect(WEAPON_GROWTH[id][0].compoundingMult).toBeUndefined();
     }
@@ -703,21 +677,6 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     expect(s.slotBonus?.[4]).toBeGreaterThanOrEqual(2);
     expect(s.slotBonus?.[5]).toBeGreaterThanOrEqual(2);
     expect(s.fightScaling?.fightMults?.['growth:collectors-album:0']?.value).toBeCloseTo(1.2, 4);
-  });
-
-  it('Second Chance grants +2 starting Graces and +2 Set damage per Grace held (hoard vs spend tradeoff)', () => {
-    const lv1 = getArmoryWeapon('second-chance', { 'second-chance': { level: 1, tuning: {} } }) as AdventureWeapon;
-    expect(lv1.effects.graces).toBe(2);
-    expect(lv1.modifiers?.graceHeldDamage).toBe(2);
-    let s = held(['second-chance'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
-    expect(s.stats.graces).toBe(2); // +2 starting Graces from Lv 1 Second Chance
-    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    const receiptWith2 = s.log[s.log.length - 1].set!;
-    expect(receiptWith2.flatItems).toContainEqual(expect.objectContaining({ label: 'Second Chance', note: '2 Graces held', amount: 4 }));
-    // Spend down to 1 Grace -> flat bonus shrinks from +4 to +2
-    s = matchAt({ ...s, stats: { ...s.stats, graces: 1 } }, [0, 1, 2], SAME_NUMBER);
-    const receiptWith1 = s.log[s.log.length - 1].set!;
-    expect(receiptWith1.flatItems).toContainEqual(expect.objectContaining({ label: 'Second Chance', note: '1 Grace held', amount: 2 }));
   });
 
   it('Life Vessel uses clean 10%..20% healingChance across Lv 1–5 instead of guaranteed wave-start heal', () => {

@@ -1,8 +1,8 @@
 /**
  * Sneaky Mouse - Tier 1 Enemy
  *
- * Effect: Grace effects divided by 3
- * Defeat Condition: Never use a grace (must have at least 1 match)
+ * Effect: Healing effects reduced by 15%
+ * Defeat Condition: Make zero mistakes (must have at least 1 match)
  */
 
 import type { EnemyInstance, RoundStats } from '@/types/enemy';
@@ -16,17 +16,17 @@ export function createSneakyMouse(): EnemyInstance {
       legacyName: 'Sneaky Mouse',
       icon: 'lorc/mouse',
       tier: 1,
-      description: 'Grace effects divided by 3',
-      defeatConditionText: 'Never use a grace',
+      description: 'Healing effects −15%',
+      defeatConditionText: 'Win with 0 mistakes',
     },
     [
       {
         behavior: WeaponCounterEffect,
-        config: { type: 'grace', reduction: 15 },
+        config: { type: 'healing', reduction: 15 },
       },
     ],
     (stats: RoundStats) => {
-      return stats.gracesUsed === 0 && stats.totalMatches >= 1;
+      return stats.invalidMatches === 0 && stats.totalMatches >= 1;
     }
   );
 }

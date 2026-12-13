@@ -228,8 +228,8 @@ const ARCHETYPE_DEFAULTS: Record<WeaponDemoArchetype, WeaponDemoSpec> = {
     archetype: 'sustain',
     accent: '#0F766E',
     badge: 'SHIELD ♥',
-    caption: 'Protects hearts and Graces, turning steady survival into retaliation.',
-    schematicNote: 'Restores ♥ / Graces and shields mistakes while striking back',
+    caption: 'Protects hearts and Overshields, turning steady survival into retaliation.',
+    schematicNote: 'Restores ♥ / Overshields and blocks hits while striking back',
     icon: 'lorc/shining-heart',
     matchSlots: [3, 4, 5],
     effectSlots: [4],
@@ -287,16 +287,12 @@ export const WEAPON_DEMO_ARCHETYPE: Record<string, WeaponDemoArchetype> = {
   'growth-seed': 'board',
   'clarity-lens': 'board',
   'wild-card': 'board',
-  // Hearts & graces (9)
+  // Hearts & shields (5)
   'mending-charm': 'sustain',
   'life-vessel': 'sustain',
   'life-link': 'blast',
   'soul-harvest': 'sustain',
   'revenge-linker': 'link',
-  'second-chance': 'sustain',
-  'fortune-token': 'sustain',
-  'grace-conduit': 'laser',
-  'chaos-conduit': 'blast',
   // Hints & coins (4)
   'seeker-lens': 'insight',
   'crystal-orb': 'insight',

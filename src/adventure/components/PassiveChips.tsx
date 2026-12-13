@@ -592,14 +592,13 @@ export const PassiveChip: React.FC<{
     case 'counterfeit_stamp': {
       alwaysExpanded = true;
       const every = Math.max(1, Math.round(passiveTuningOf(run, 'contraband.stampEvery') || 3));
-      const graces = run.stats.graces;
       if (p.stampReady) {
-        label = `STAMP READY · ${graces}G`;
+        label = 'STAMP READY';
         lit = true;
         tone = 'safe';
       } else {
-        label = `Stamp ${p.stampProgress}/${every} · ${graces}G`;
-        lit = graces > 0 || p.stampProgress > 0;
+        label = `Stamp ${p.stampProgress}/${every}`;
+        lit = p.stampProgress > 0;
         tone = lit ? 'lit' : 'default';
       }
       break;

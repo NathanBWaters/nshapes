@@ -138,7 +138,6 @@ export interface ValidatedFightRecord {
   mistakes: number;
   helpedSets: number;
   hintsUsed: number;
-  gracesUsed: number;
   medianFindMs: number | null;
   maxDroughtMs: number;
   evolutionsCount: number;
@@ -441,7 +440,6 @@ export const filterFightEvents = (
       mistakes: asNum(p.mistakes, 0),
       helpedSets: asNum(p.helped_sets ?? p.helpedSets, 0),
       hintsUsed: asNum(p.hints_used ?? p.hintsUsed, 0),
-      gracesUsed: asNum(p.graces_used ?? p.gracesUsed, 0),
       medianFindMs: asOptNum(p.median_find_ms ?? p.medianFindMs),
       maxDroughtMs: asNum(p.max_drought_ms ?? p.maxDroughtMs, 0),
       evolutionsCount,

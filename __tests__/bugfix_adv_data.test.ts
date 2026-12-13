@@ -602,8 +602,8 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
     expect(prismBlob).not.toContain('diffCount');
     expect(prismBlob).toContain('+3/×1.12');
     expect(prismBlob).toContain('+12/×1.40');
-    // Bandit Raccoon: every 4, +6 & ×1.15, ×0.80
-    expect(MECHANICS.fighter_raccoon.body.join(' ')).toContain('every 4 honest matches');
+    // Bandit Raccoon: every 3, +6 & ×1.15, ×0.80
+    expect(MECHANICS.fighter_raccoon.body.join(' ')).toContain('every 3 honest matches');
     expect(MECHANICS.fighter_raccoon.body.join(' ')).toContain('+6 & ×1.15');
     expect(MECHANICS.fighter_raccoon.body.join(' ')).toContain('×0.80');
     // Crafty Platypus (Shell Game): 2.5s preview, ×1.30 blind start, +30% consecutive chain

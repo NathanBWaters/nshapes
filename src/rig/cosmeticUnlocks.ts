@@ -255,10 +255,10 @@ export const WARDROBE_UNLOCK_RULES: readonly WardrobeUnlockRule[] = [
   // 2-7 Lights Out (Hoot-Beam)
   { key: 'cosmetic:hover_saucer_ring', source: { kind: 'adventure_star', levelId: '2-7', levelName: 'Lights Out', star: 1 } },
   { key: 'cosmetic:void_lantern_prop', source: { kind: 'adventure_star', levelId: '2-7', levelName: 'Lights Out', star: 3 } },
-  // 2-8 Near Miss (Feint-Pip)
-  { key: 'cosmetic:grace_feather_badge', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Near Miss', star: 1 } },
-  { key: 'cosmetic:ribbed_knit_beanie', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Near Miss', star: 3 } },
-  { key: 'eye:sleepy_lids', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Near Miss', star: 3 } },
+  // 2-8 Shield Wall (Feint-Pip)
+  { key: 'cosmetic:clover_feather_badge', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Shield Wall', star: 1 } },
+  { key: 'cosmetic:ribbed_knit_beanie', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Shield Wall', star: 3 } },
+  { key: 'eye:sleepy_lids', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Shield Wall', star: 3 } },
   // 2-8B Panda's Grove (Ram-Grudge)
   { key: 'cosmetic:rubber_boot_hat', source: { kind: 'adventure_star', levelId: '2-8B', levelName: "Panda's Grove", star: 1 } },
   { key: 'cosmetic:explorer_neckerchief', source: { kind: 'adventure_star', levelId: '2-8B', levelName: "Panda's Grove", star: 3 } },

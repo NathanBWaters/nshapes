@@ -46,7 +46,7 @@ interface CandidateChallenge {
 /**
  * True iff `w` can proactively trigger board explosions during normal Sets
  * (never non-explosive Destruction weapons like Twin Seed, Prismatic Ray,
- * Chaos Shard, Soul Harvest, Grace Conduit, hurt-only Revenge Linker, or
+ * Chaos Shard, Soul Harvest, hurt-only Revenge Linker, or
  * full-heart-gated Life Link whose own `+maxHealth` makes climbers start below full HP).
  */
 export const weaponCanTriggerExplosions = (w: Weapon): boolean => {
@@ -57,7 +57,6 @@ export const weaponCanTriggerExplosions = (w: Weapon): boolean => {
     (source.rules ?? []).some(
       r =>
         r.trigger.on !== 'hurt' &&
-        r.trigger.on !== 'graceUsed' &&
         !(r.when ?? []).some(cond => cond.kind === 'heartsFull') &&
         r.effects.some(e => e.do === 'explode')
     )
@@ -221,7 +220,6 @@ export const generateSpireChallenges = (
       challenge: { kind: 'timeLeft', n: Math.max(15, Math.round(encounter.timer * 0.2)) },
       inspiredBy: 'Speed Clear',
     },
-    { challenge: { kind: 'noGrace' }, inspiredBy: 'Pure Mastery' },
     { challenge: { kind: 'streak', n: run.act >= 2 ? 5 : 4 }, inspiredBy: 'Hot Streak' },
     ...(canUseHintsLeft
       ? [{ challenge: { kind: 'hintsLeft', n: 1 } as ChallengeDef, inspiredBy: 'Sharp Eyes' }]

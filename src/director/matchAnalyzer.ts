@@ -645,7 +645,7 @@ const buildCascadeBeats = (params: {
 // ─── Equation Waterfall Builder ──────────────────────────────────────────────
 
 const buildEquationSteps = (params: {
-  actionType: 'MATCH' | 'GRACE_SAVE';
+  actionType: 'MATCH';
   setLog: FightLogEntry | undefined;
   rawDamage: number;
   scaledDamage: number;
@@ -657,7 +657,6 @@ const buildEquationSteps = (params: {
   isFinishingBlow: boolean;
 }): EquationStep[] => {
   const {
-    actionType,
     setLog,
     rawDamage,
     scaledDamage,
@@ -668,13 +667,6 @@ const buildEquationSteps = (params: {
     echoCount,
     isFinishingBlow,
   } = params;
-
-  if (actionType === 'GRACE_SAVE' && rawDamage <= 0) {
-    return [
-      { label: 'Grace Save', valueText: 'Near-Miss Forgiven', kind: 'bonus', accent: 'teal' },
-      { label: 'Total Damage', valueText: '0', kind: 'total', accent: 'gold' },
-    ];
-  }
 
   const steps: EquationStep[] = [];
   const math = setLog?.set;
@@ -885,7 +877,7 @@ const evaluateMoveCounterfactuals = (params: {
   chosenCards: readonly Card[];
   chosenSlots: readonly number[];
   actualRawDamage: number;
-  actionType: 'MATCH' | 'GRACE_SAVE';
+  actionType: 'MATCH';
   hinted: boolean;
   maxCandidates: number;
 }): StockfishResult => {
@@ -955,11 +947,7 @@ const evaluateMoveCounterfactuals = (params: {
   // Stratified selection with exact population weights: preserve chosen + top high-value
   // lines (weight 1 each -> exact best) AND evenly sampled remaining lines (weight = rest/tail
   // -> statistically unbiased weighted median across ALL legalSetCount Sets on the board!).
-  const effectiveCap =
-    actionType === 'GRACE_SAVE' && actualRawDamage <= 0
-      ? Math.min(4, maxCandidates)
-      : maxCandidates;
-  const cap = Math.max(1, Math.min(16, effectiveCap));
+  const cap = Math.max(1, Math.min(16, maxCandidates));
   const selected: { cards: Card[]; key: string; slots: number[]; weight: number }[] = [];
   if (scored.length <= cap) {
     for (const s of scored) selected.push({ cards: s.cards, key: s.key, slots: s.slots, weight: 1 });
@@ -1012,7 +1000,7 @@ const evaluateMoveCounterfactuals = (params: {
     });
   }
 
-  // Always include the actual chosen move (covers GRACE_SAVE & historical-era RNG drift)
+  // Always include the actual chosen move (covers Contraband & historical-era RNG drift)
   if (!chosenIncluded) {
     evaluations.push({
       key: chosenKey,
@@ -1503,7 +1491,7 @@ interface RawCapturedMove {
   moveIndex: number;
   setNumber: number;
   atMs: number;
-  actionType: 'MATCH' | 'GRACE_SAVE';
+  actionType: 'MATCH';
   hinted: boolean;
   stateBefore: RunState;
   stateAfter: RunState;
@@ -1787,7 +1775,7 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
       if (stateAfter.replacing.length === 0) pendingReplaceMove = null;
     }
 
-    if (inflated.type === 'MATCH' || inflated.type === 'GRACE_SAVE') {
+    if (inflated.type === 'MATCH') {
       manualMatchActions += 1;
       const moveIndex = rawMoves.length;
       const setNumber = moveIndex + 1;
@@ -2064,7 +2052,6 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
     const isLowHeartClutch =
       heartsBefore <= 1 &&
       (rm.isParry ||
-        rm.actionType === 'GRACE_SAVE' ||
         rm.events.some(
           ev =>
             ev.type === 'heal' ||

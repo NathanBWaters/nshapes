@@ -46,7 +46,7 @@ const mulberry32 = (seed: number) => {
   };
 };
 
-describe('[TP-10] Canonical 64-Weapon Parameter Registry & zero shadowing', () => {
+describe('[TP-10] Canonical 56-Weapon Parameter Registry & zero shadowing', () => {
   it('has zero duplicate IDs across SHARED_WEAPONS, FREE_PLAY_ONLY_DEFINITIONS, and ADVENTURE_WEAPONS', () => {
     const sharedIds = SHARED_WEAPONS.map(w => w.id);
     const freePlayOnlyIds = FREE_PLAY_ONLY_DEFINITIONS.map(w => w.id);
@@ -66,10 +66,10 @@ describe('[TP-10] Canonical 64-Weapon Parameter Registry & zero shadowing', () =
     expect(FREE_PLAY_ONLY_WEAPONS).toContain('sympathetic-flames');
   });
 
-  it('preserves all 60 Armory weapons in WEAPON_CATALOG with 100% Lv 1–5 equivalence', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
-    expect(WEAPON_CATALOG_LIST).toHaveLength(60);
-    expect(Object.keys(WEAPON_CATALOG)).toHaveLength(60);
+  it('preserves all 56 Armory weapons in WEAPON_CATALOG with 100% Lv 1–5 equivalence', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
+    expect(WEAPON_CATALOG_LIST).toHaveLength(56);
+    expect(Object.keys(WEAPON_CATALOG)).toHaveLength(56);
 
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       const entry = getWeaponCatalogEntry(id);
@@ -93,11 +93,11 @@ describe('[TP-10] Canonical 64-Weapon Parameter Registry & zero shadowing', () =
     }
   });
 
-  it('exports a non-empty flat parameter spreadsheet table with all 60 weapons represented', () => {
+  it('exports a non-empty flat parameter spreadsheet table with all 56 weapons represented', () => {
     const rows = exportWeaponParameterTable();
-    expect(rows.length).toBeGreaterThanOrEqual(60);
+    expect(rows.length).toBeGreaterThanOrEqual(56);
     const coveredIds = new Set(rows.map(r => r.id));
-    expect(coveredIds.size).toBe(60);
+    expect(coveredIds.size).toBe(56);
     for (const row of rows) {
       expect(row.bracketLabel).toMatch(/^\[.+\]$/);
       expect(Number.isFinite(row.lv1)).toBe(true);
@@ -109,7 +109,7 @@ describe('[TP-10] Canonical 64-Weapon Parameter Registry & zero shadowing', () =
 });
 
 describe('[GP-19] Clean integer WHOLE_STATS & deterministic damped entropy PRNG', () => {
-  it('resolves every WHOLE_STATS field as a clean integer across all 64 weapons × Lv 1–5 × T0–T4', () => {
+  it('resolves every WHOLE_STATS field as a clean integer across all 56 weapons × Lv 1–5 × T0–T4', () => {
     const wholeSet = new Set<string>(WHOLE_STATS);
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       const base = armoryBaseWeapon(id)!;
@@ -140,18 +140,18 @@ describe('[GP-19] Clean integer WHOLE_STATS & deterministic damped entropy PRNG'
               expect(formatted).not.toMatch(/\d+-\d+/);
             }
           }
-          expect(built.description).not.toMatch(/\b\d+-\d+\s+(extra\s+)?(cards?|hints?|graces?|hearts?|links?)\b/i);
+          expect(built.description).not.toMatch(/\b\d+-\d+\s+(extra\s+)?(cards?|hints?|hearts?|links?)\b/i);
         }
       }
     }
   });
 
   it('resolveWholeStats is 100% deterministic regardless of rand input', () => {
-    const sample = { maxHealth: 4.6, hints: 2.2, maxHints: 3.8, graces: 1.5, extraCards: 2, startingLinks: 2 };
+    const sample = { maxHealth: 4.6, hints: 2.2, maxHints: 3.8, fieldSize: 1.5, startingConnections: 2 };
     const a = resolveWholeStats(sample, () => 0.0001);
     const b = resolveWholeStats(sample, () => 0.9999);
     expect(a).toEqual(b);
-    expect(a).toEqual({ maxHealth: 5, hints: 2, maxHints: 4, graces: 2, extraCards: 2, startingLinks: 2 });
+    expect(a).toEqual({ maxHealth: 5, hints: 2, maxHints: 4, fieldSize: 2, startingConnections: 2 });
   });
 
   it('rollEntropyProc maintains unbiased expectation and enforces bounded dry streaks', () => {
@@ -216,7 +216,6 @@ describe('[GP-11] Role sharpening & utility purity', () => {
     'field-stone',
     'fortunes-favor',
     'crystal-orb',
-    'fortune-token',
     'fortunes-blessing',
   ] as const;
 
@@ -276,7 +275,7 @@ describe('[weapon-craft] Mom-readable weapon, growth & Evolution Lab copy guardr
   const BANNED_JARGON =
     /\bcompound(?:s|ing)?\b|\bperm\b|\bmult\b|\bdmg\b|\bevos?\b|diff-shape|\boverheal(?:s|ing)?\b|\btrio\b|charged card|\bHP\b|timed evolutions?|Ascend(?:s|ing|ed)?|\bdimensions?\b|\bdimensional\b|\/dim\b/i;
 
-  it('keeps all 60 base weapons, 32 growth tracks, 60 guide tips, and Evolution Lab free of banned jargon and stale timed-evo copy', () => {
+  it('keeps all 56 base weapons, growth tracks, 56 guide tips, and Evolution Lab free of banned jargon and stale timed-evo copy', () => {
     const violations: string[] = [];
 
     for (const id of ALL_ARMORY_WEAPON_IDS) {

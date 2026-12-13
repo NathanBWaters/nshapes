@@ -82,7 +82,6 @@ const WEAPON_ROLE_MAP: Readonly<Record<string, WeaponRoleFamily>> = {
   'catalyst-prism': 'shimmer',
   'fortunes-favor': 'shimmer',
   'fortunes-blessing': 'shimmer',
-  'fortune-token': 'shimmer',
   'chrono-shard': 'shimmer',
   'collectors-album': 'shimmer',
 
@@ -93,7 +92,6 @@ const WEAPON_ROLE_MAP: Readonly<Record<string, WeaponRoleFamily>> = {
   'flint-spark': 'funk',
   'hot-potato': 'funk',
   'chaos-shard': 'funk',
-  'chaos-conduit': 'funk',
   'thorn-bush': 'funk',
   connector: 'funk',
   pinata: 'funk',
@@ -104,8 +102,6 @@ const WEAPON_ROLE_MAP: Readonly<Record<string, WeaponRoleFamily>> = {
   'life-link': 'pad',
   'cursed-idol': 'pad',
   'mending-charm': 'pad',
-  'grace-conduit': 'pad',
-  'second-chance': 'pad',
   'echo-chamber': 'pad',
   'soul-harvest': 'pad',
 

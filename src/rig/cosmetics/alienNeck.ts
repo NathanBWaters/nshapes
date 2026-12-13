@@ -227,27 +227,27 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
     },
   },
 
-  /* 4. SECOND-CHANCE CLOVER TIE (2-8 Feint-Pip) ---------------------------- */
+  /* 4. LUCKY CLOVER TIE (2-8 Feint-Pip) ---------------------------------- */
   {
-    id: 'grace_feather_badge',
-    name: 'Second-Chance Clover Tie',
+    id: 'clover_feather_badge',
+    name: 'Lucky Clover Tie',
     slot: 'neck',
-    tagline: 'Glowing emerald four-leaf Grace emblem clasped on a cream ribbon.',
+    tagline: 'Glowing emerald four-leaf clover emblem clasped on a cream ribbon.',
     category: 'NShapes Game',
     icon: 'lorc/clover',
     free: true,
     physics: 'flowing',
-    previewEmotion: 'grace_relief',
+    previewEmotion: 'phew_relief',
     defaultColors: {
-      primary: '#3E9B76', // Radiant Grace emerald crystal
+      primary: '#3E9B76', // Radiant emerald clover crystal
       secondary: '#F8EFE0', // Crisp cream ribbon tie
       accent: '#276B50', // Deep emerald facet shade
       stroke: INK,
     },
     swatches: [
       {
-        id: 'grace_emerald',
-        name: 'Grace Emerald',
+        id: 'clover_emerald',
+        name: 'Clover Emerald',
         colors: { primary: '#3E9B76', secondary: '#F8EFE0', accent: '#276B50', stroke: INK },
       },
       {
@@ -287,7 +287,7 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
           stroke: ink,
           strokeWidth: 1.65,
         },
-        // Four-leaf crystal Grace brooch dead center!
+        // Four-leaf emerald clover brooch dead center!
         { kind: 'ellipse', cx: -2.6, cy: 2.2, rx: 2.8, ry: 2.2, transform: 'rotate(-36 -2.6 2.2)', gradient: makeTone(colors.primary, 0.26, 0.2), stroke: ink, strokeWidth: 1.5 },
         { kind: 'ellipse', cx: 2.6, cy: 2.2, rx: 2.8, ry: 2.2, transform: 'rotate(36 2.6 2.2)', gradient: makeTone(colors.primary, 0.26, 0.2), stroke: ink, strokeWidth: 1.5 },
         { kind: 'ellipse', cx: -2.6, cy: 6.2, rx: 2.8, ry: 2.2, transform: 'rotate(36 -2.6 6.2)', gradient: makeTone(colors.primary, 0.18, 0.24), stroke: ink, strokeWidth: 1.5 },

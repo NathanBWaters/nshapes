@@ -372,7 +372,6 @@ export interface BreakdownFightRow {
   mistakes: number;
   helpedSets: number;
   hintsUsed: number;
-  gracesUsed: number;
   medianFindMs: number | null;
   maxDroughtMs: number;
   damage: number;
@@ -2103,7 +2102,6 @@ export interface ReplaySpireFightParams {
   summitScaling?: SummitRunScaling;
   startingHearts?: number | null;
   startingHints?: number | null;
-  startingGraces?: number | null;
   boardSize?: number | null;
   shadingSurge?: boolean | null;
   dimensions?: DimensionProfile | null;
@@ -2202,7 +2200,6 @@ export const replaySpireFight = (params: ReplaySpireFightParams): RunState => {
       timer: resolvedTimer,
       hearts: resolvedBaseHearts,
       ...(params.startingHints != null ? { startingHints: params.startingHints } : {}),
-      ...(params.startingGraces != null ? { startingGraces: params.startingGraces } : {}),
       shadingSurge: resolvedShadingSurge,
       ...(params.dimensions ? { dimensions: params.dimensions } : {}),
       ...(resolvedHazards ? { hazards: resolvedHazards } : {}),
@@ -2319,7 +2316,6 @@ export const spireReplayParamsFromEvent = (
     summitScaling: parseSummitScaling(flat.spire_summit_scaling),
     startingHearts: asOptNum(flat.spire_starting_hearts),
     startingHints: asOptNum(flat.spire_starting_hints),
-    startingGraces: asOptNum(flat.spire_starting_graces),
     boardSize: asOptNum(flat.spire_board_size),
     shadingSurge: spireShadingSurge,
     dimensions: spireDimensions,
@@ -2358,7 +2354,6 @@ export const replayAndAttributeFight = (params: {
   summitScaling?: SummitRunScaling;
   startingHearts?: number | null;
   startingHints?: number | null;
-  startingGraces?: number | null;
   boardSize?: number | null;
   shadingSurge?: boolean | null;
   dimensions?: DimensionProfile | null;
@@ -2418,7 +2413,6 @@ export const replayAndAttributeFight = (params: {
         summitScaling: params.summitScaling,
         startingHearts: params.startingHearts,
         startingHints: params.startingHints,
-        startingGraces: params.startingGraces,
         boardSize: params.boardSize,
         shadingSurge: params.shadingSurge,
         dimensions: params.dimensions,
@@ -3385,7 +3379,6 @@ export const buildPostHogBalanceBreakdown = (
           summitScaling,
           startingHearts: asOptNum(flat.spire_starting_hearts),
           startingHints: asOptNum(flat.spire_starting_hints),
-          startingGraces: asOptNum(flat.spire_starting_graces),
           boardSize: asOptNum(flat.spire_board_size),
           shadingSurge: spireShadingSurge,
           dimensions: spireDimensions,
@@ -3462,7 +3455,6 @@ export const buildPostHogBalanceBreakdown = (
       mistakes: asNum(flat.mistakes, 0),
       helpedSets: asNum(flat.helped_sets, 0),
       hintsUsed: asNum(flat.hints_used, 0),
-      gracesUsed: asNum(flat.graces_used, 0),
       medianFindMs: asOptNum(flat.median_find_ms),
       maxDroughtMs: asNum(flat.max_drought_ms, 0),
       damage,

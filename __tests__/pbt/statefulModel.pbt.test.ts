@@ -147,7 +147,7 @@ class RunShadowModel {
   wave: number;
   readonly totalWaves: number;
   canHint: boolean;
-  canGrace: boolean;
+  canStamp: boolean;
   canSacrifice: boolean;
   hasVeiled: boolean;
   hasEvos: boolean;
@@ -164,7 +164,7 @@ class RunShadowModel {
     this.wave = initial.wave;
     this.totalWaves = initial.level.foes.length;
     this.canHint = false;
-    this.canGrace = false;
+    this.canStamp = false;
     this.canSacrifice = false;
     this.hasVeiled = false;
     this.hasEvos = false;
@@ -339,7 +339,7 @@ class RunShadowModel {
       !state.hintUsedThisSet &&
       (state.hintCooldownMs ?? 0) <= 0;
     const canStamp = state.passives.includes('counterfeit_stamp') && state.passive.stampReady;
-    this.canGrace = playing && (state.stats.graces > 0 || canStamp);
+    this.canStamp = playing && canStamp;
     const isTimed = state.timeLeft !== null;
     this.canSacrifice =
       playing &&
@@ -561,32 +561,29 @@ class UseHintCommand implements Command<RunShadowModel, RealRunSystem> {
   }
 }
 
-class GraceSaveCommand implements Command<RunShadowModel, RealRunSystem> {
+class ContrabandStampCommand implements Command<RunShadowModel, RealRunSystem> {
   constructor(readonly pickIndex: number) {}
 
   check(m: RunShadowModel): boolean {
-    return m.canGrace;
+    return m.canStamp;
   }
 
   run(m: RunShadowModel, r: RealRunSystem): void {
-    const cards =
-      findInvalidTriple(r.state, { nearMiss: true, index: this.pickIndex }) ??
-      findValidSets(r.state)[0] ??
-      null;
+    const cards = findInvalidTriple(r.state, { nearMiss: true, index: this.pickIndex });
     if (!cards) return;
 
-    const { next: afterGrace } = r.step(
+    const { next: afterStamp } = r.step(
       m,
-      { type: 'GRACE_SAVE', cards },
+      { type: 'MATCH', cards, contraband: true },
       { allowNoSet: true }
     );
-    if (afterGrace.replacing.length > 0) {
-      r.step(m, { type: 'REPLACE', ids: [...afterGrace.replacing] });
+    if (afterStamp.replacing.length > 0) {
+      r.step(m, { type: 'REPLACE', ids: [...afterStamp.replacing] });
     }
   }
 
   toString(): string {
-    return `GraceSave(idx=${this.pickIndex})`;
+    return `ContrabandStamp(idx=${this.pickIndex})`;
   }
 }
 
@@ -711,7 +708,7 @@ const buildModelCommandsArb = (opts?: { maxCommands?: number; includeDevEvo?: bo
         .tuple(fc.boolean(), fc.integer({ min: 0, max: 11 }))
         .map(([nearMiss, idx]) => new MistakeCommand(nearMiss, idx)),
       fc.constant(new UseHintCommand()),
-      fc.integer({ min: 0, max: 11 }).map(idx => new GraceSaveCommand(idx)),
+      fc.integer({ min: 0, max: 11 }).map(idx => new ContrabandStampCommand(idx)),
       fc.integer({ min: 0, max: 11 }).map(idx => new SacrificeCommand(idx)),
       fc.constant(new PeekShellCommand()),
       fc.constant(new NextWaveCommand()),
@@ -954,7 +951,6 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
             heavyHitterTier: spec.heavyHitterTier,
             levelId: spec.levelId,
             startingHints: 3,
-            startingGraces: 2,
           };
           const initial = startPbtFight(config);
 
@@ -992,7 +988,6 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
           levelId: '3-3',
           foeHp: 45,
           startingHints: 3,
-          startingGraces: 2,
           evolutionLabTier: 3,
           weapons: [
             { id: 'echo-stone', level: 5 },
@@ -1021,7 +1016,6 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
           foeHp: 140,
           hearts: 5,
           startingHints: 3,
-          startingGraces: 2,
           evolutionLabTier: 3,
           weapons: [
             { id: 'crystal-orb', level: 5 },
@@ -1051,7 +1045,6 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
           foeHp: 950,
           hearts: 6,
           startingHints: 3,
-          startingGraces: 2,
           evolutionLabTier: 3,
           weapons: [
             { id: 'growth-seed', level: 5 },
@@ -1083,7 +1076,6 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
           boardSize: 15,
           hearts: 6,
           startingHints: 3,
-          startingGraces: 2,
           evolutionLabTier: 2,
           weapons: [{ id: 'connector', level: 3 }],
           equippedEvolutions: {},
@@ -1103,7 +1095,6 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
           foeHp: 1500,
           hearts: 8,
           startingHints: 3,
-          startingGraces: 2,
           evolutionLabTier: 3,
           weapons: [
             { id: 'field-stone', level: 5 },
@@ -1146,7 +1137,7 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
         tickArb,
         fc.tuple(fc.boolean(), fc.integer({ min: 0, max: 5 })).map(([nm, i]) => new MistakeCommand(nm, i)),
         fc.constant(new UseHintCommand()),
-        fc.integer({ min: 0, max: 5 }).map(i => new GraceSaveCommand(i)),
+        fc.integer({ min: 0, max: 5 }).map(i => new ContrabandStampCommand(i)),
         fc.integer({ min: 0, max: 5 }).map(i => new SacrificeCommand(i)),
         peekArb,
         nextWaveArb,
@@ -1200,7 +1191,6 @@ describe('PBT 2.0 — Stateful Model-Based Testing (fc.commands + deepFreeze)', 
       'staggers',
       'mistakes',
       'hints',
-      'graces',
       'boardShrunk',
       'boardGrown',
       'trapsDefused',
@@ -1230,7 +1220,6 @@ describe('PBT 2.0 — Pure Determinism & Zero-Wall-Clock Law', () => {
             heavyHitterTier: spec.heavyHitterTier,
             levelId: spec.levelId,
             startingHints: 3,
-            startingGraces: 2,
           };
 
           const runOnce = (fakeNow: number, fakeRandomVal: number): { final: RunState; randomCalls: number } => {
@@ -1318,7 +1307,7 @@ describe('PBT 2.0 — Replay & JSON Serialization Round-Trip Laws', () => {
     {
       weight: 1,
       arbitrary: fc.record({
-        kind: fc.constant<'grace'>('grace'),
+        kind: fc.constant<'contraband'>('contraband'),
         idx: fc.integer({ min: 0, max: 7 }),
       }),
     },
@@ -1338,7 +1327,7 @@ describe('PBT 2.0 — Replay & JSON Serialization Round-Trip Laws', () => {
     | { kind: 'tick'; ms: number }
     | { kind: 'mistake'; nearMiss: boolean; idx: number }
     | { kind: 'hint' }
-    | { kind: 'grace'; idx: number }
+    | { kind: 'contraband'; idx: number }
     | { kind: 'sacrifice'; idx: number }
     | { kind: 'peekShell' }
     | { kind: 'nextWave' };
@@ -1390,19 +1379,16 @@ describe('PBT 2.0 — Replay & JSON Serialization Round-Trip Laws', () => {
           (cur.hintCooldownMs ?? 0) <= 0;
         return canHint ? dispatch({ type: 'USE_HINT' }) : cur;
       }
-      case 'grace': {
+      case 'contraband': {
         const canStamp = cur.passives.includes('counterfeit_stamp') && cur.passive.stampReady;
-        if (cur.stats.graces <= 0 && !canStamp) return cur;
-        const cards =
-          findInvalidTriple(cur, { nearMiss: true, index: step.idx }) ??
-          findValidSets(cur)[0] ??
-          null;
+        if (!canStamp) return cur;
+        const cards = findInvalidTriple(cur, { nearMiss: true, index: step.idx });
         if (!cards) return cur;
-        const afterGrace = dispatch({ type: 'GRACE_SAVE', cards });
-        if (afterGrace.replacing.length > 0) {
-          return dispatch({ type: 'REPLACE', ids: [...afterGrace.replacing] });
+        const afterStamp = dispatch({ type: 'MATCH', cards, contraband: true });
+        if (afterStamp.replacing.length > 0) {
+          return dispatch({ type: 'REPLACE', ids: [...afterStamp.replacing] });
         }
-        return afterGrace;
+        return afterStamp;
       }
       case 'sacrifice': {
         const isTimed = cur.timeLeft !== null;
@@ -1535,7 +1521,6 @@ describe('PBT 2.0 — Replay & JSON Serialization Round-Trip Laws', () => {
             heavyHitterTier: spec.heavyHitterTier,
             levelId: spec.levelId,
             startingHints: 3,
-            startingGraces: 2,
           };
 
           // Two independent runs from the exact same seed so each holds its own `foe` closure state

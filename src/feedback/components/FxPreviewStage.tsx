@@ -1204,7 +1204,6 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
               extra: 0,
               hit: finisherCinema.dmg * finisherMult,
               diffTraits: 3,
-              graceUsed: false,
               sinceLastMs: 900,
               combo: 4,
             },

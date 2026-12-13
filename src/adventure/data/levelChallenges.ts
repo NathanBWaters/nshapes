@@ -18,7 +18,7 @@
  *      • World 4 (2–4★, boss 5★): Deep synergy-engine builds + spicy stacked modifiers.
  *      • World 5 (3–5★): Apex build feats + legendary 5★ Overlord modifiers!
  *  - Anti-annoying rule: ZERO "zero mistakes on 3-minute chaos boss", ZERO
- *    "intentionally fail to trigger a Grace", ZERO "1 HP instant-wipe on random hazards".
+ *    "1 HP instant-wipe on random hazards".
  */
 import type {
   ChallengeModifierSpec,
@@ -447,21 +447,21 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
       condition: { kind: 'streak', n: 5 },
     },
     {
-      id: '2-8:untouched-grace',
-      title: 'Graceful Win',
-      description: 'Win with 2+ Graces still in reserve',
+      id: '2-8:shield-wall',
+      title: 'Unscathed',
+      description: 'Win without losing a single heart',
       stars: 2,
       mode: 'always_on',
-      synergyHint: 'graces',
-      condition: { kind: 'gracesLeft', n: 2 },
+      synergyHint: 'shields',
+      condition: { kind: 'fullHearts' },
     },
     {
       id: '2-8:no-safety-net',
       title: 'No Safety Net',
-      description: 'Start with 0 Graces & +25% Foe HP',
+      description: 'No Hints & +25% Foe HP',
       stars: 2,
       mode: 'toggle',
-      modifier: { noGraces: true, foeHpBonusPct: 0.25 },
+      modifier: { noHints: true, foeHpBonusPct: 0.25 },
     },
   ],
   '2-9': [
@@ -1067,10 +1067,10 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     {
       id: '4-5:iron-court',
       title: 'Strict Court',
-      description: 'No Graces & +45% Foe HP',
+      description: 'No Hints & +45% Foe HP',
       stars: 4,
       mode: 'toggle',
-      modifier: { noGraces: true, foeHpBonusPct: 0.45 },
+      modifier: { noHints: true, foeHpBonusPct: 0.45 },
     },
   ],
   '4-6': [
@@ -1441,10 +1441,10 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     {
       id: '5-4:throne-gauntlet',
       title: 'Throne Gauntlet',
-      description: 'Viceroy Quill-Star has +60% HP & No Graces',
+      description: 'Viceroy Quill-Star has +60% HP & No Hints',
       stars: 5,
       mode: 'toggle',
-      modifier: { foeHpBonusPct: 0.6, noGraces: true },
+      modifier: { foeHpBonusPct: 0.6, noHints: true },
     },
   ],
   '5-5': [
@@ -1598,7 +1598,6 @@ export const composeChallengeModifiers = (
       out.maxWeapons = out.maxWeapons !== undefined ? Math.min(out.maxWeapons, m.maxWeapons) : m.maxWeapons;
     }
     if (m.noHints) out.noHints = true;
-    if (m.noGraces) out.noGraces = true;
     if (m.shadingSurge) out.shadingSurge = true;
     if (m.timeBombs) {
       out.timeBombs = out.timeBombs
@@ -1645,7 +1644,6 @@ export const describeModifierEffect = (
     tags.push(`≤${mod.maxWeapons} Weapons`);
   }
   if (mod.noHints) tags.push('No Hints');
-  if (mod.noGraces) tags.push('No Graces');
   if (mod.shadingSurge) tags.push('Shading Surge ON');
   if (mod.timeBombs) tags.push(`Time Bombs (${mod.timeBombs.seconds}s)`);
   if (mod.snares) tags.push('Live Snares');

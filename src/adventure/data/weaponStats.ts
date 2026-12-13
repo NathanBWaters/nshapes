@@ -42,7 +42,7 @@ export interface StatLine extends WeaponStatDef {
 }
 
 /** Whole-unit stats that always resolve to clean integers (zero fractional gambling). */
-export const WHOLE_STATS = ['fieldSize', 'graces', 'maxHealth', 'health', 'maxHints', 'hints', 'startingConnections'] as const;
+export const WHOLE_STATS = ['fieldSize', 'maxHealth', 'health', 'maxHints', 'hints', 'startingConnections'] as const;
 const WHOLE_STAT_SET = new Set<string>(WHOLE_STATS);
 
 /** Guaranteed integer bonus granted by Workshop tiers on tunable whole-unit stats (+1 at T2, +2 at T4). */
@@ -61,14 +61,12 @@ const STAT_META: Partial<Record<keyof PlayerStats | 'bridgeChance', { label: str
   echoChance: { label: 'Echo chance', unit: '%' },
   chainReactionChance: { label: 'Double-echo chance', unit: '%' },
   healingChance: { label: 'Heal chance', unit: '%' },
-  graceGainChance: { label: 'Grace chance', unit: '%' },
   hintGainChance: { label: 'Hint chance', unit: '%' },
   coinGainChance: { label: 'Coin chance', unit: '%' },
   timeGainChance: { label: 'Time chance', unit: '%' },
   startingTime: { label: 'Extra seconds', unit: 's' },
   boardGrowthChance: { label: 'Growth chance', unit: '%' },
   fieldSize: { label: 'Extra board cards', unit: 'count' },
-  graces: { label: 'Starting graces', unit: 'count' },
   maxHealth: { label: 'Extra hearts', unit: 'count' },
   timeGainAmount: { label: 'Seconds per time gain', unit: 's' },
   maxHints: { label: 'Extra hint slots', unit: 'count' },
@@ -178,14 +176,6 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     description: `${pct(v.fireSpreadChance)} chance per match to start chain fire (${num(2 + v.burnDamage)} damage per card, boosted by match multipliers) and leave +${count(v.scorch)} permanent Board-Slot Power on matched spots.`,
     shortDescription: `${pct(v.fireSpreadChance)} chain fire (${num(2 + v.burnDamage)} damage) & +${count(v.scorch)} Board-Slot Power`,
   }),
-  'second-chance': v => ({
-    description: `Start every fight with +${count(v.graces)} extra ${plural(v.graces, 'Grace')}. Every Grace you hold adds +${num(v.perGrace)} damage to every match.`,
-    shortDescription: `+${count(v.graces)} ${plural(v.graces, 'Grace')}; +${num(v.perGrace)} damage per Grace held`,
-  }),
-  'fortune-token': v => ({
-    description: `${pct(v.graceGainChance)} chance per match to gain a Grace, plus +1 Grace at the start of every wave.`,
-    shortDescription: `${pct(v.graceGainChance)} Grace on matches & +1 Grace each wave`,
-  }),
   'life-vessel': v => ({
     description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')}, with a ${pct(v.healingChance)} chance per match to heal 1 heart.`,
     shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')}, ${pct(v.healingChance)} heal chance per match`,
@@ -246,10 +236,6 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     description: `${pct(v.connectionChance)} chance per match to link two spots, with a ${pct(v.bonusConnectionChance)} chance to branch into a 3rd card. Every broken link deals +${num(v.strike)} damage.`,
     shortDescription: `${pct(v.connectionChance)} link (${pct(v.bonusConnectionChance)} branch), +${num(v.strike)} damage per break`,
   }),
-  'chaos-conduit': v => ({
-    description: `${pct(v.explosionChance)} blast chance per match, and blasts have a ${pct(v.bridgeChance)} chance to grant a Grace. Whenever a Grace saves you, it blasts a 2×2 block.`,
-    shortDescription: `${pct(v.explosionChance)} blast; blasts ${pct(v.bridgeChance)} Grace; Grace saves blast 2×2`,
-  }),
   'temporal-rift': v => ({
     description: `${pct(v.timeGainChance)} chance per match to add +${num(v.timeGainAmount)}s to the clock. Every time gain has a ${pct(v.bridgeChance)} chance to trigger an Echo Match.`,
     shortDescription: `${pct(v.timeGainChance)} for +${num(v.timeGainAmount)}s; time gains ${pct(v.bridgeChance)} Echo Match`,
@@ -265,10 +251,6 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
   'fortunes-blessing': v => ({
     description: `Turns 1 card Gold each wave and every 4th match, and matching any Gold, Power, or Holo card pays +${count(v.extraCoins)} extra coins. Whenever you earn coins, there is a ${pct(v.bridgeChance)} chance to gain a hint.`,
     shortDescription: `Gold card each wave & 4th match (+${count(v.extraCoins)} bonus coins); coins ${pct(v.bridgeChance)} hint`,
-  }),
-  'grace-conduit': v => ({
-    description: `Start every fight with +${count(v.graces)} extra ${plural(v.graces, 'Grace')}. Every 3rd match while holding a Grace fires a row laser (${num(4 + v.laserDamage)} damage per card), and Grace saves have a ${pct(v.bridgeChance)} chance to fire a laser too.`,
-    shortDescription: `+${count(v.graces)} ${plural(v.graces, 'Grace')}; 3rd match with Grace fires laser; saves ${pct(v.bridgeChance)} laser`,
   }),
   'life-link': v => ({
     description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')} and a free Overshield every wave. Every ${LIFE_LINK_PULSE_EVERY}th match at full hearts blasts 2 cards for +${num(v.strike)} damage, and losing a heart has a ${pct(v.bridgeChance)} chance to blast 4 cards back.`,

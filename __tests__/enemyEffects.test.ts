@@ -272,11 +272,6 @@ describe('WeaponCounterEffect', () => {
     expect(modifiers.hintGainChanceReduction).toBe(15);
   });
 
-  it('returns correct stat reduction for graces', () => {
-    const modifiers = WeaponCounterEffect.getStatModifiers!({ type: 'grace', reduction: 15 });
-    expect(modifiers.graceGainChanceReduction).toBe(15);
-  });
-
   it('returns correct stat reduction for time', () => {
     const modifiers = WeaponCounterEffect.getStatModifiers!({ type: 'time', reduction: 20 });
     expect(modifiers.timeGainChanceReduction).toBe(20);

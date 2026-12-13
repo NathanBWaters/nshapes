@@ -221,7 +221,6 @@ describe('Thieving Raven', () => {
         currentStreak: 100,
         maxStreak: 100,
         hintsUsed: 50,
-        gracesUsed: 50,
       });
 
       expect(enemy.checkDefeatCondition(stats)).toBe(false);

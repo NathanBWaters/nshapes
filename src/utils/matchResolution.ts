@@ -80,8 +80,6 @@ export interface ResolveMatchParams {
   activeAttributes: AttributeName[];
   connections: BoardConnection[];
   timeGainContext?: { triggersThisRound: number; effectiveCap: number };
-  /** The selection was one attribute off and a grace turned it into a match */
-  graceUsed: boolean;
   /** Optional deterministic RNG stream (falls back to Math.random when omitted) */
   rng?: () => number;
   /** Optional Adventure damped-entropy pity-bag accumulator for low-proc (<= 35%) weapon channels */
@@ -95,7 +93,7 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
 
   const selectedRewards = selected.map(c => selectedCardReward(c, rng));
   const weaponEffects = processWeaponEffects(
-    board, selected, playerStats, weapons, activeAttributes, false, input.timeGainContext, input.graceUsed, rng, procAccum, Boolean(skipEchoRoll)
+    board, selected, playerStats, weapons, activeAttributes, false, input.timeGainContext, rng, procAccum, Boolean(skipEchoRoll)
   );
   let curProcAccum = weaponEffects.nextProcAccum;
 
@@ -179,7 +177,6 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
       activeAttributes,
       true,
       echoTimeGainContext,
-      false,
       rng,
       curProcAccum,
       Boolean(skipEchoRoll)
@@ -212,7 +209,6 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
     weaponEffects.bonusHealing += echoEffects.bonusHealing;
     weaponEffects.bonusHints += echoEffects.bonusHints;
     weaponEffects.bonusTime += echoEffects.bonusTime;
-    weaponEffects.bonusGraces += echoEffects.bonusGraces;
     weaponEffects.bonusPoints += echoEffects.bonusPoints;
     weaponEffects.bonusMoney += echoEffects.bonusMoney;
     weaponEffects.bonusCoins += echoEffects.bonusCoins;
@@ -242,9 +238,6 @@ export const resolveMatch = (input: ResolveMatchParams): MatchResolution => {
   if (procAccum !== undefined && curProcAccum !== undefined) {
     weaponEffects.nextProcAccum = curProcAccum;
   }
-
-  // Game and the adventure engine read this marker to spend the grace
-  if (input.graceUsed && selectedRewards.length > 0) rewards[0] = { ...rewards[0], effectType: 'grace' };
 
   return { cards, rewards, weaponEffects, connectedCards };
 };

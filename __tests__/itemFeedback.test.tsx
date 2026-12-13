@@ -1,6 +1,6 @@
 /**
  * End-to-end tests for the public Item Feedback system:
- * - Complete item catalog (60 weapons, 180 evolutions, 21 innate fighter passives, 15 fighters)
+ * - Complete item catalog (56 weapons, 168 evolutions, 21 innate fighter passives, 15 fighters)
  * - Offline-first MMKV store, pending sync queue, remote flush & agent resolution merge
  * - Full mobile FeedbackDeckScreen (all 4 tabs, filters, search, Deck Save & Next, List jump)
  * - Global FeedbackProvider + GearBelt long-press Quick Modal + SettingsSheet public entry
@@ -70,7 +70,7 @@ beforeEach(() => {
 });
 
 describe('Item Feedback Catalog', () => {
-  it('includes all 60 weapons, 180 evolutions, innate fighter passives, and 15 fighters with non-empty copy snapshots', () => {
+  it('includes all 56 weapons, 168 evolutions, innate fighter passives, and 15 fighters with non-empty copy snapshots', () => {
     const weapons = getFeedbackCatalogByType('weapon');
     const evos = getFeedbackCatalogByType('evolution');
     const passives = getFeedbackCatalogByType('passive');
@@ -264,7 +264,7 @@ describe('FeedbackDeckScreen & In-Game Entry Points', () => {
   it('displays the Change Ledger for addressed feedback and lets the user submit fresh follow-up notes without losing old rounds', async () => {
     const initialSaved = saveItemFeedback({
       targetType: 'weapon',
-      targetId: 'fortune-token',
+      targetId: 'greedy-chest',
       verdict: 'needs_work',
       tags: ['too_weak'],
       note: '5% is too low, needs scaling!',
@@ -316,8 +316,8 @@ describe('FeedbackDeckScreen & In-Game Entry Points', () => {
     await flushPendingFeedback({ fetchImpl: mockFetch as unknown as typeof fetch });
     await syncMyFeedbackFromServer({ fetchImpl: mockFetch as unknown as typeof fetch });
 
-    const view = render(wrap(<FeedbackDeckScreen initialType="weapon" initialItemId="fortune-token" />));
-    const baseComposer = view.getByTestId('feedback-composer-weapon-fortune-token');
+    const view = render(wrap(<FeedbackDeckScreen initialType="weapon" initialItemId="greedy-chest" />));
+    const baseComposer = view.getByTestId('feedback-composer-weapon-greedy-chest');
 
     // Change Ledger shows Round 1 old feedback + AI change note!
     expect(within(baseComposer).getByTestId('feedback-change-ledger')).toBeTruthy();
@@ -332,7 +332,7 @@ describe('FeedbackDeckScreen & In-Game Entry Points', () => {
     fireEvent.changeText(within(baseComposer).getByTestId('feedback-note-input'), '15% + streak feels great now!');
     fireEvent.press(within(baseComposer).getByTestId('feedback-save-btn'));
 
-    const updated = getFeedbackSnapshot().entriesByKey['weapon:fortune-token'];
+    const updated = getFeedbackSnapshot().entriesByKey['weapon:greedy-chest'];
     expect(updated.status).toBe('open');
     expect(updated.verdict).toBe('love');
     expect(updated.note).toBe('15% + streak feels great now!');

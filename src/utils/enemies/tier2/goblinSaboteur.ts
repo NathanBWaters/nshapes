@@ -9,7 +9,7 @@ import type { EnemyInstance, RoundStats } from '@/types/enemy';
 import { WeaponCounterEffect, composeEffects, shuffleWithRng } from '../../enemyEffects';
 
 // All possible weapon types for countering
-const WEAPON_TYPES = ['fire', 'explosion', 'laser', 'hint', 'grace', 'time', 'healing'] as const;
+const WEAPON_TYPES = ['fire', 'explosion', 'laser', 'hint', 'time', 'healing'] as const;
 
 /**
  * Creates a fresh Goblin Saboteur enemy instance.

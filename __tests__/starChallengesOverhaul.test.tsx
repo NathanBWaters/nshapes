@@ -59,7 +59,7 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
   describe('1. Campaign data integrity & progression curve', () => {
     it('defines valid Main Objective and 1–5★ Optional Challenges on all 61 campaign levels', () => {
       expect(LEVELS).toHaveLength(61);
-      const bannedKinds = new Set(['useHints', 'graceSaves', 'noGrace']);
+      const bannedKinds = new Set(['useHints']);
 
       let totalStars = 0;
       let toggleLevelCount = 0;

@@ -2,7 +2,7 @@
  * PBT 4.0 — Layer 3: Economy, Progression, Battle History & Social Invariant Suite.
  *
  * High-ROI randomized fast-check properties fencing off all 3 Layer 3 domains:
- *  1. Adventure Progression, 188-Bounty DAG, 1:1 Golden Rescue Map Keys, Workshop
+ *  1. Adventure Progression, 176-Bounty DAG, 1:1 Golden Rescue Map Keys, Workshop
  *     Coin Conservation (`fc.commands`), Relief/Cauldron Wager/Retreat Laws, and
  *     Hostile Hydration (`reconcileUnlocks` / `hydrateAdventureSave`).
  *  2. Battle History retention, `REPLAY_LIMIT`, finite non-negative `damagePerMinute` /
@@ -193,7 +193,7 @@ describe('PBT 4.0 Layer 3 — Module 1: Adventure Progression, Bounties, Map Key
     );
   });
 
-  it('proves the 188-bounty DAG reaches 60/60 weapons, 180/180 evolutions & 188/188 bounties regardless of evaluation order', () => {
+  it('proves the 176-bounty DAG reaches 56/56 weapons, 168/168 evolutions & 176/176 bounties regardless of evaluation order', () => {
     const campaignWeapons = new Set<string>(
       LEVELS.flatMap(l => starRewards(l).flatMap(r => r.weapons ?? []))
     );
@@ -1141,7 +1141,6 @@ describe('PBT 4.0 Layer 3 — Module 3: Social Moderation, Pace Trace & Highligh
               extra: 0,
               hit: 10,
               diffTraits: 2,
-              graceUsed: false,
               sinceLastMs: 1000,
               combo: dmg,
               surgeMultiplier: setDmg,

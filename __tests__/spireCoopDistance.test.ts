@@ -866,7 +866,6 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
     expect(screen.getByText(`${tigerKit.maxHearts} HP`)).toBeTruthy();
     expect(screen.getByText(`${tigerKit.startingCoins}¢`)).toBeTruthy();
     expect(screen.getByText(`${tigerKit.startingHints} Hints`)).toBeTruthy();
-    expect(screen.getByText(`${tigerKit.startingGraces} Graces`)).toBeTruthy();
     expect(screen.getByText('Flint Spark')).toBeTruthy();
   });
 

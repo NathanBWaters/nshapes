@@ -57,17 +57,6 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       gives: 'raise board-growth chance by +10%',
     },
   ],
-  'fortune-token': [
-    {
-      watch: { on: 'set', test: 'allDiffColor' },
-      every: 3,
-      unbroken: true,
-      max: 4,
-      stat: { graceGainChance: 10 },
-      look: 'Rainbow Matches in a row',
-      gives: 'raise Grace chance by +10%',
-    },
-  ],
 
   // ── Tier 2 Tactical / Conditional / Engine-Builders (14 scaling engines) ─
   'war-drum': [
@@ -385,9 +374,6 @@ export const NO_GROWTH: Record<string, string> = {
   'mending-charm': 'Pure heal & Overshield survival — evolutions carry its scaling.',
   'life-link': 'Wave Overshields, full-heart blasts, and hurt payback — evolutions carry its scaling.',
   'soul-harvest': 'Destruction heals scale with every blast on the belt.',
-  'second-chance': 'Hoarding Graces directly fuels match damage — spend them to survive or stack them for power.',
-  'grace-conduit': 'Grace-to-laser retaliation — evolutions carry its scaling.',
-  'chaos-conduit': 'Blast-to-Grace bridge — evolutions carry its scaling.',
   'fortunes-favor': 'Pure Gold card & coin economy — fuels coin-scaling builds & evolutions.',
   'fortunes-blessing': 'Wave Gold cards and Coins-to-Hints economy — evolutions carry its scaling.',
   'time-drop': 'Reliable clock & evolution charge refills — evolutions carry its scaling.',

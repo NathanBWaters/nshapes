@@ -136,8 +136,7 @@ describe('Seam D: Boss refactors, dynamic TentacleLock sync, Hydra 3-head phases
       s.stats.fireSpreadChance < initialStats.fireSpreadChance ||
       s.stats.healingChance < initialStats.healingChance ||
       s.stats.timeGainChance < initialStats.timeGainChance ||
-      s.stats.hintGainChance < initialStats.hintGainChance ||
-      s.stats.graceGainChance < initialStats.graceGainChance;
+      s.stats.hintGainChance < initialStats.hintGainChance;
     expect(reducedSomeStat).toBe(true);
 
     // Force a valid Set containing the tentacle card and snap it!

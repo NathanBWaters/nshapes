@@ -441,60 +441,6 @@ export const MYSTIC_NATURE_CHRONO_WEAPON_RELICS: Record<string, WeaponRelic> = {
     ),
   },
 
-  'Second Chance': {
-    tapStyle: 'vitality',
-    art: (trim) => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Path
-        d="M 50 54 C 51 70, 59 81, 69 87"
-        fill="none"
-        stroke={STROKE}
-        strokeWidth={6.5}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M 50 54 C 51 70, 59 81, 69 87"
-        fill="none"
-        stroke="#10B981"
-        strokeWidth={3}
-        strokeLinecap="round"
-      />
-      {/* 4 lush heart-shaped emerald clover leaves */}
-      <Path
-        d="M 50 47 C 39 32, 32 15, 43 13 C 48 12, 50 17, 50 19 C 50 17, 52 12, 57 13 C 68 15, 61 32, 50 47 Z"
-        fill="#10B981"
-        stroke={STROKE}
-        strokeWidth={3.1}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 50 47 C 39 62, 32 79, 43 81 C 48 82, 50 77, 50 75 C 50 77, 52 82, 57 81 C 68 79, 61 62, 50 47 Z"
-        fill="#059669"
-        stroke={STROKE}
-        strokeWidth={3.1}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 50 47 C 35 36, 18 29, 16 40 C 15 45, 20 47, 22 47 C 20 47, 15 49, 16 54 C 18 65, 35 58, 50 47 Z"
-        fill="#10B981"
-        stroke={STROKE}
-        strokeWidth={3.1}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 50 47 C 65 36, 82 29, 84 40 C 85 45, 80 47, 78 47 C 80 47, 85 49, 84 54 C 82 65, 65 58, 50 47 Z"
-        fill="#34D399"
-        stroke={STROKE}
-        strokeWidth={3.1}
-        strokeLinejoin="round"
-      />
-      {/* Center rarity pin & dewdrop glint */}
-      <Circle cx={50} cy={47} r={5} fill={trim.gem} stroke={STROKE} strokeWidth={2.4} />
-      <Circle cx={69} cy={41} r={3.2} fill="#E0F2FE" stroke={STROKE} strokeWidth={1.6} />
-    </Svg>
-    ),
-  },
-
   "Fortune's Shield": {
     tapStyle: 'vitality',
     art: (trim) => (
@@ -516,28 +462,6 @@ export const MYSTIC_NATURE_CHRONO_WEAPON_RELICS: Record<string, WeaponRelic> = {
         <Circle cx={62} cy={50} r={8} />
       </G>
       <Circle cx={50} cy={50} r={5} fill={trim.gem} stroke={STROKE} strokeWidth={2.2} />
-    </Svg>
-    ),
-  },
-
-  'Fortune Token': {
-    tapStyle: 'vitality',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Outer gold coin bezel */}
-      <Circle cx={50} cy={50} r={38} fill="#F59E0B" stroke={STROKE} strokeWidth={3.4} />
-      <Circle cx={50} cy={50} r={30} fill="#10B981" stroke={STROKE} strokeWidth={3} />
-      {/* Golden yin-yang swirl half */}
-      <Path
-        d="M 50 20 A 30 30 0 0 1 50 80 A 15 15 0 0 1 50 50 A 15 15 0 0 0 50 20 Z"
-        fill={COLORS.actionYellow}
-        stroke={STROKE}
-        strokeWidth={2.8}
-        strokeLinejoin="round"
-      />
-      <Circle cx={50} cy={35} r={5} fill="#10B981" stroke={STROKE} strokeWidth={2.4} />
-      <Circle cx={50} cy={65} r={5} fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.4} />
-      <Path d="M 24 34 C 28 25, 36 20, 44 19" fill="none" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" />
     </Svg>
     ),
   },

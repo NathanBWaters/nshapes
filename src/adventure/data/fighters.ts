@@ -91,7 +91,7 @@ export const FIGHTERS: FighterDef[] = [
     name: 'Panda',
     shortName: 'Panda',
     icon: 'delapouite/panda',
-    signature: 'fighter_grace',
+    signature: 'fighter_grudge',
     summary: 'Shield Bruiser: blocks hits with a shield and strikes back stronger.',
     blurb: 'Shield bruiser: starts each wave with 1 Overshield; losing a heart or blocking a hit with Shield builds Grudge for a huge counter-match.',
     passives: ['grudge', 'thick_hide'],
@@ -156,7 +156,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'delapouite/raccoon-head',
     signature: 'fighter_raccoon',
     summary: 'Masked Forger: turns close near-misses into bonus matches with a special stamp.',
-    blurb: 'Masked forger: starts with 2 Graces and a Stamp that turns 1-feature near-misses into bonus Contraband matches (+6 and ×1.15), but honest matches deal 20% less and bigger mistakes cost 2 hearts.',
+    blurb: 'Masked forger: starts with a Stamp (recharges every 3 matches) that turns 1-feature near-misses into bonus Contraband matches (+6 and ×1.15), but honest matches deal 20% less and bigger mistakes cost 2 hearts.',
     passives: ['counterfeit_stamp'],
   },
   {

@@ -1,11 +1,11 @@
 /**
  * Property-Based Testing (PBT) Suite — Bucket 2: UI & Explanations Honesty
  *
- * Exhaustively verifies every playable weapon (60), weapon evolution (180),
+ * Exhaustively verifies every playable weapon (56), weapon evolution (168),
  * fighter (15), core passive (21), Workshop upgrade, synergy node, and live UI explanation surface:
  *  0. Exhaustive `ICON_REGISTRY` verification across all data registries & rendered icons
  *  1. Exhaustive `WeaponExplainer` + `evolutionViewModel` + `weaponUpgradeDiff` +
- *     `weaponGuide` + `weaponRoles` sweep across all 60 weapons × Lv 1–5 × 180 evolutions
+ *     `weaponGuide` + `weaponRoles` sweep across all 56 weapons × Lv 1–5 × 168 evolutions
  *     (including live combat states, permanent evolution no-stale-countdown invariant,
  *     and spoiler-free locked evolution invariant)
  *  2. Exhaustive `DamageSourceExplainer` (`resolveDamageSourceCopy` + component render)
@@ -444,7 +444,7 @@ const arbWeaponWithBuild = arbWeaponId.chain(weaponId => {
 // ─── 0. Exhaustive ICON_REGISTRY Data Sweep ─────────────────────────────────
 
 describe('Bucket 2 PBT — 0. ICON_REGISTRY Exhaustive Data Integrity', () => {
-  it('validates every icon across all 60 weapons, 180 evolutions, fighters, core passives, upgrades, synergy attrs, and weapon guides', () => {
+  it('validates every icon across all 56 weapons, 168 evolutions, fighters, core passives, upgrades, synergy attrs, and weapon guides', () => {
     expect(VALID_ICON_NAMES.size).toBeGreaterThan(50);
 
     const missing: string[] = [];
@@ -454,10 +454,10 @@ describe('Bucket 2 PBT — 0. ICON_REGISTRY Exhaustive Data Integrity', () => {
       }
     };
 
-    expect(ALL_ARMORY_WEAPONS).toHaveLength(60);
+    expect(ALL_ARMORY_WEAPONS).toHaveLength(56);
     for (const w of ALL_ARMORY_WEAPONS) check(`weapon:${w.id}`, w.icon);
 
-    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
     for (const evo of WEAPON_EVOLUTIONS) check(`evo:${evo.id}`, evo.icon);
 
     expect(FIGHTERS.length).toBeGreaterThanOrEqual(15);
@@ -485,7 +485,7 @@ describe('Bucket 2 PBT — 1. WeaponExplainer, Evolution ViewModels & Upgrade Di
     mockRenderedIconNames.clear();
   });
 
-  it('exhaustive catalog sweep: all 60 weapons × Lv 1–5 × all 180 evolutions × Lab tiers 0–3 × colorblind', () => {
+  it('exhaustive catalog sweep: all 56 weapons × Lv 1–5 × all 168 evolutions × Lab tiers 0–3 × colorblind', () => {
     const validSynergySet = new Set<string>(SYNERGY_ATTR_IDS);
 
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
@@ -594,7 +594,7 @@ describe('Bucket 2 PBT — 1. WeaponExplainer, Evolution ViewModels & Upgrade Di
     }
   });
 
-  it('mounts <WeaponExplainer> across all 60 Armory weapons cleanly with zero stale countdown badges on permanent evolutions', () => {
+  it('mounts <WeaponExplainer> across all 56 Armory weapons cleanly with zero stale countdown badges on permanent evolutions', () => {
     ALL_ARMORY_WEAPON_IDS.forEach((weaponId, idx) => {
       const lv = (idx % 5) + 1;
       const weapon = getArmoryWeapon(weaponId, { [weaponId]: { level: lv, tuning: {} } })!;
@@ -862,7 +862,7 @@ describe('Bucket 2 PBT — 2. DamageSourceExplainer Exhaustive & Fight-Emitted S
     }
   };
 
-  it('resolves all 60 weapon:<id> refs to WeaponExplainer routing via resolveDamageSourceMeta & resolveBreakdownSource', () => {
+  it('resolves all 56 weapon:<id> refs to WeaponExplainer routing via resolveDamageSourceMeta & resolveBreakdownSource', () => {
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
       const ref = `weapon:${weaponId}`;
       const meta = resolveDamageSourceMeta({ sourceRef: ref, held: [weaponId] });
@@ -877,7 +877,7 @@ describe('Bucket 2 PBT — 2. DamageSourceExplainer Exhaustive & Fight-Emitted S
     }
   });
 
-  it('exhaustive sweep: all 180 evo:*, core passive:*, all upgrade:*, synergy:*, set:*, fx:*, and standard bonus:* resolve cleanly without fallback', () => {
+  it('exhaustive sweep: all 168 evo:*, core passive:*, all upgrade:*, synergy:*, set:*, fx:*, and standard bonus:* resolve cleanly without fallback', () => {
     const standardSources: string[] = [
       ...ALL_EVOLUTION_IDS.map(id => `evo:${id}`),
       ...ALL_PASSIVE_IDS.map(id => `passive:${id}`),
@@ -1195,7 +1195,6 @@ describe('Bucket 2 PBT — 3. MatchBreakdownReceipt & BattleDamageStory UI Rende
             hit: Math.round(totalCards * 1.2),
             rainbow: false,
             diffTraits: 3,
-            graceUsed: false,
             sinceLastMs: 1000,
             combo: 1,
           },
@@ -1270,7 +1269,6 @@ describe('Bucket 2 PBT — 3. MatchBreakdownReceipt & BattleDamageStory UI Rende
               hit: 6 + flatBonus,
               rainbow: false,
               diffTraits: 2,
-              graceUsed: false,
               sinceLastMs: 1200,
               combo: 1,
             },
@@ -1378,7 +1376,6 @@ describe('Bucket 2 PBT — 3. MatchBreakdownReceipt & BattleDamageStory UI Rende
               hit: trueHit,
               rainbow: mult > 1,
               diffTraits: 3,
-              graceUsed: false,
               sinceLastMs: 1000,
               combo: 1,
             },
@@ -1791,8 +1788,8 @@ describe('Bucket 2 PBT — 4. PassiveChips, GearChips & HudInspector HUD Honesty
     );
   });
 
-  it('PBT: <HudInspector> renders all 6 target kinds (including all 6 buff variants) cleanly on randomized live fights', () => {
-    const buffVariants = ['purity', 'double', 'charged', 'simplified', 'graces', 'shields'] as const;
+  it('PBT: <HudInspector> renders all 6 target kinds (including all 5 buff variants) cleanly on randomized live fights', () => {
+    const buffVariants = ['purity', 'double', 'charged', 'simplified', 'shields'] as const;
 
     fc.assert(
       fc.property(
@@ -1911,7 +1908,6 @@ const makeStageAnchors = (): Anchors => ({
     if (name === 'coins') return { x: 280, y: 170, w: 68, h: 22 };
     if (name === 'clock') return { x: 170, y: 16, w: 54, h: 22 };
     if (name === 'hint') return { x: 318, y: 170, w: 50, h: 24 };
-    if (name === 'graces') return { x: 128, y: 170, w: 42, h: 22 };
     if (name === 'combo') return { x: 164, y: 92, w: 56, h: 24 };
     if (name.startsWith('slot:')) {
       const idx = Number(name.slice(5)) || 0;

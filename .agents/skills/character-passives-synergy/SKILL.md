@@ -93,7 +93,7 @@ Every fighter passive, skill node, HUD tooltip, and replay string MUST obey NSha
 | **Sticky** | `isCardSticky(c)` (`health >= 2` / `wasSticky`). Stays in slot when matched/blasted; shattered & paid out cleanly by full Board Wipes (`wipeBoard` / `cleanseBoard`). | Never use retired `card.stay`. |
 | **Mark** | `isCardMarked(c)` & `primaryMarkFlavor(c)`. Shares the single crimson Mark chip slot and fires all Mark synergies + `purgeMarks`. | Never invent parallel target-card flags that bypass `isCardMarked`. |
 | **Echo Set** | Single `autoSet(d, opts)` funnel. Fires full `on: 'set'` & `echoSet` rules while reserving primed `nextSetMultiplier` & `"Every Nth Set"` counters for **manual Sets**. | Never say `"free Set"` or `"scooped Set"`; never let Echo Sets break manual passive streaks or self-loop (`_echoDepth < 2`). |
-| **Overshield (`Shield`)** vs. **Grace** | **Overshield** (`d.shields` / `d.waveShields`, wave shields consumed first) blocks **ANY 1 heart loss** (mistakes, foe hits, passive recoil, hazards), emits `shieldBlocked`. **Grace** (`d.stats.graces`) = **1-trait near-miss save** only. | Never blur Grace with Overshield or invent bespoke "mistake shields". |
+| **Overshield (`Shield`)** | **Overshield** (`d.shields` / `d.waveShields`, wave shields consumed first) blocks **ANY 1 heart loss** (mistakes, foe hits, passive recoil, hazards), emits `shieldBlocked`. | Never invent bespoke "mistake shields" or reintroduce removed Grace mechanics. |
 | **Stagger / Staggered** | Parry stagger window on foes. | Never say `"Stunned"`. |
 | **Clean `5%` intervals** | Every probability uses multiples of `5%` (`25%`, `30%`, `35%`, `40%`, `50%`, `75%`, `100%`). | Never use jagged odds like `17%` or `33%`. |
 | **Synchronous Fire (`onFire`)** | **HARD CI GUARDRAIL (`FX_BUDGET` & `adventureRules.test.ts`):** `afterMatch.board.some(c => c.onFire)` MUST be **`false`** after every `MATCH` and `INVALID`! | **NEVER leave `card.onFire = true` across turns.** For lingering flame/ember puzzles, use a dedicated card field (`emberUntil` / `emberSetsLeft`) while emitting canonical `burn` synergy! |
@@ -104,7 +104,7 @@ Every fighter passive, skill node, HUD tooltip, and replay string MUST obey NSha
 Pick **5–6 DIFFERENT nodes** across a fighter's radial skill-web branches:
 
 - **20 Core Mechanic Nodes:**
-  `destruction`, `board_wipe`, `field_size`, `board_power`, `sticky`, `marks`, `burn`, `links`, `holo`, `echoes`, `parries`, `streaks`, `time`, `hazards`, `coins`, `graces`, `shields`, `hints`, `vitality`, `max_hearts`
+  `destruction`, `board_wipe`, `field_size`, `board_power`, `sticky`, `marks`, `burn`, `links`, `holo`, `echoes`, `parries`, `streaks`, `time`, `hazards`, `coins`, `shields`, `hints`, `vitality`, `max_hearts`, `evolutions`
 - **10 Card-Trait Nodes** *(note exact code ↔ UI mapping!)*:
   - `prism` (all-different Rainbow)
   - `color_orange` (`card.color === 'red'`), `color_blue` (`'green'`), `color_pink` (`'purple'`)
@@ -129,7 +129,7 @@ Update `chooseSet()`, `submit()`, and `simulateRun()` in `src/adventure/engine/b
 - **Board-object fighters:** Prefer Sets containing priority cards (Cairns, White-Hot Embers, Marked/Sticky targets) and respect chisel/shatter thresholds.
 - **Tap-order / memory fighters:** Reorder `trio[0..2]` so the highest-bonus card (Holo, Veiled Shell, Power, Gold, Mark) lands at index `2` (3rd tap).
 - **Sequence / trait fighters:** Prefer ascending `diffCount` (avoiding repeat penalty), trigger All-Bolt Storm intentionally when healthy, and prioritize fast unhinted Sets during active Storm timers.
-- **Near-miss fighters:** Intentionally submit exact 1-trait-off near-misses when Stamp or Graces are available, while avoiding sloppy 2+-trait misses.
+- **Near-miss fighters:** Intentionally submit exact 1-trait-off near-misses when Forgery Stamp is ready, while avoiding sloppy 2+-trait misses.
 - **Timing / cadence fighters:** Wait to ramp Coil before firing 2–3 pre-read Sets inside the 3s chain window; delay or pace submissions to hit Beat Pocket windows cleanly.
 - **Capstone plans (`botBuilds.ts`):** Naming capstones `cap-*` lets `botBuilds.ts` build representative active `ACTIVE_TREE_CAP` plans automatically.
 
@@ -138,7 +138,7 @@ Update `chooseSet()`, `submit()`, and `simulateRun()` in `src/adventure/engine/b
 | File | Symbol | Purpose |
 |---|---|---|
 | `src/adventure/balance/redTeam.ts` | `FIGHTER_SIGNATURE_SYNERGIES` | 3 signature `SynergyAttrId` tags driving automated synergy belt search. |
-| `src/spire/data/encounters.ts` | `STARTER_KITS` | 2 starter Armory weapons, `maxHearts`, `startingCoins`, `startingHints`, `startingGraces`, and `tagline` for Starfall Summit runs. |
+| `src/spire/data/encounters.ts` | `STARTER_KITS` | 2 starter Armory weapons, `maxHearts`, `startingCoins`, `startingHints`, and `tagline` for Starfall Summit runs. |
 | `src/spire/engine/runState.ts` | `FIGHTER_WANTED_TAGS` | 2–3 `SynergyAttrId` affinity tags powering Brotato's invisible 5% `wanted_tags` draft weighting. |
 
 ### 4.4 Balancing Loop & Balance Era Recording
@@ -163,7 +163,7 @@ npm run balance:power -- --compare "<New Fighter>","Orange Tabby"
 
 **Tuning target & Sakurai Ep. #245 check:**
 - Compare dummy `composite` (`F7`) against **real-enemy `gauntletHuman`** (captures Lognormal Set-find droughts & survival!) and **`gauntletSpire`** (Starfall Summit Act 2/3).
-- Aim for healthy win-rate & composite parity across the full roster (no fighter wildly dominant or unviable) **WITHOUT erasing the fighter's bold `+` peak or `−` drawback**—tune via `PASSIVE_TUNING` levers (windows, flat/mult coefficients, caps, starting Shields/Graces, `STARTER_KITS` HP/coins).
+- Aim for healthy win-rate & composite parity across the full roster (no fighter wildly dominant or unviable) **WITHOUT erasing the fighter's bold `+` peak or `−` drawback**—tune via `PASSIVE_TUNING` levers (windows, flat/mult coefficients, caps, starting Shields, `STARTER_KITS` HP/coins).
 - Watch for `HUMAN_DROUGHT_GAP` alerts: if a timed passive collapses under realistic human Set-find droughts (`calibrated_human`), widen the forgiveness window or add an untimed/drought valve rather than nerfing the payoff!
 
 **Record the Balance Era before pushing (MANDATORY):**

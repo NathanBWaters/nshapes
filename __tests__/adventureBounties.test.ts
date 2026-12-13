@@ -40,15 +40,15 @@ const ICON_SRC = fs.readFileSync(path.resolve(__dirname, '../src/components/Icon
 const ICON_REGISTRY_BLOCK = ICON_SRC.slice(ICON_SRC.indexOf('const ICON_REGISTRY'));
 const VALID_ICONS = new Set([...ICON_REGISTRY_BLOCK.matchAll(/^\s*'([^']+)':/gm)].map(m => m[1]));
 
-describe('200-Bounty Progression Web — Catalog & Bijection Integrity', () => {
-  it('contains exactly 188 unique bounties (180 weapon-linked [60 × 3] + 8 general) with valid icons & targets', () => {
-    expect(BOUNTIES).toHaveLength(188);
-    expect(BOUNTY_BY_ID.size).toBe(188);
-    expect(WEAPON_BOUNTIES).toHaveLength(180);
+describe('176-Bounty Progression Web — Catalog & Bijection Integrity', () => {
+  it('contains exactly 176 unique bounties (168 weapon-linked [56 × 3] + 8 general) with valid icons & targets', () => {
+    expect(BOUNTIES).toHaveLength(176);
+    expect(BOUNTY_BY_ID.size).toBe(176);
+    expect(WEAPON_BOUNTIES).toHaveLength(168);
     expect(GENERAL_BOUNTIES).toHaveLength(8);
-    expect(BOUNTY_EXCLUSIVE_L1).toHaveLength(13);
+    expect(BOUNTY_EXCLUSIVE_L1).toHaveLength(11);
     expect(BOUNTY_EXCLUSIVE_L2).toHaveLength(2);
-    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(15);
+    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(13);
 
     const ids = new Set<string>();
     const names = new Set<string>();
@@ -83,7 +83,7 @@ describe('200-Bounty Progression Web — Catalog & Bijection Integrity', () => {
     }
   });
 
-  it('forms an exact 192/192 bijection across the 1-10 ★1 starter evolution + 191 bounty evolution rewards', () => {
+  it('forms an exact 168/168 bijection across the 1-10 ★1 starter evolution + 167 bounty evolution rewards', () => {
     const unlockedEvos = new Map<string, string>();
     // 1-10 ★1 grants STARTER_EVOLUTION_ID
     const w1Boss = getLevel('1-10');
@@ -100,19 +100,19 @@ describe('200-Bounty Progression Web — Catalog & Bijection Integrity', () => {
       expect(bountyForEvolution(b.reward.evolution)?.id).toBe(b.id);
     }
 
-    expect(bountyEvoCount).toBe(179);
-    expect(unlockedEvos.size).toBe(180);
+    expect(bountyEvoCount).toBe(167);
+    expect(unlockedEvos.size).toBe(168);
     for (const evo of WEAPON_EVOLUTIONS) {
       expect(unlockedEvos.has(evo.id)).toBe(true);
     }
   });
 
-  it('proves via formal BFS DAG reachability that 64/64 weapons, 192/192 evos & 200/200 bounties are reachable with 0 cycles & 0 deadlocks', () => {
-    // Layer 0: All weapons granted by Campaign star rewards (45) + starter evolution on 1-10
+  it('proves via formal BFS DAG reachability that 56/56 weapons, 168/168 evos & 176/176 bounties are reachable with 0 cycles & 0 deadlocks', () => {
+    // Layer 0: All weapons granted by Campaign star rewards (43) + starter evolution on 1-10
     const campaignWeapons = new Set<string>(
       LEVELS.flatMap(l => starRewards(l).flatMap(r => r.weapons ?? []))
     );
-    expect(campaignWeapons.size).toBe(45);
+    expect(campaignWeapons.size).toBe(43);
 
     // Every Bounty-Exclusive weapon must NOT appear in campaign star rewards
     for (const exId of BOUNTY_EXCLUSIVE_WEAPON_IDS) {
@@ -152,11 +152,11 @@ describe('200-Bounty Progression Web — Catalog & Bijection Integrity', () => {
       expect(wave).toBeLessThanOrEqual(5); // Bounded DAG depth, never infinite
     }
 
-    // 100% reachability: 60/60 weapons, 180/180 evolutions, 188/188 bounties!
-    expect(ownedWeapons.size).toBe(60);
+    // 100% reachability: 56/56 weapons, 168/168 evolutions, 176/176 bounties!
+    expect(ownedWeapons.size).toBe(56);
     for (const id of ALL_ARMORY_WEAPON_IDS) expect(ownedWeapons.has(id)).toBe(true);
-    expect(ownedEvos.size).toBe(180);
-    expect(completed.size).toBe(188);
+    expect(ownedEvos.size).toBe(168);
+    expect(completed.size).toBe(176);
 
     // Strict layered DAG verification: L1 exclusives at layer 1, L2 capstones at layer 2 (0 cycles!)
     for (const wId of BOUNTY_EXCLUSIVE_L1) {
@@ -379,8 +379,6 @@ describe('Adventure Weapon Progression & Zero-Premature-Leak Guardrails', () => 
     atLeast(['long-fuse'], '2-6');
     // Face-Down Cards (2-7)
     atLeast(['fog-lantern'], '2-7');
-    // Graces (2-8) — zero bounty leaks before 2-8!
-    atLeast(['fortune-token', 'second-chance', 'chaos-conduit', 'grace-conduit'], '2-8');
     // Purity Chain (2-9)
     atLeast(['odd-one-out', 'collectors-album'], '2-9');
     // Multi-Wave Fights (3-3)

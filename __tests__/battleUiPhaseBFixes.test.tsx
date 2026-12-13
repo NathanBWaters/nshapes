@@ -504,7 +504,7 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
     const run = { ...createRun(level12, save12, { seed: 9 }), waveShields: 1 };
     const ch = evaluateChallenge(run, level12.challenge);
 
-    // Shields on 1-2: zero traps, bombs, thorns, Hot Potato, Graces, or foe strikes!
+    // Shields on 1-2: zero traps, bombs, thorns, Hot Potato, or foe strikes!
     const shieldView = render(
       wrap(
         <HudInspector
@@ -520,7 +520,6 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
     const shieldText = String(shieldView.getByTestId('hud-shields-desc').props.children);
     expect(shieldText).toMatch(/wrong match/i);
     expect(shieldText).not.toMatch(/traps|bombs|thorns|Hot Potato|foe strikes|\bSet\b/i);
-    expect(shieldView.queryByText(/Graces/i)).toBeNull();
     shieldView.unmount();
 
     // Score bar on 1-2: NEXT MATCH PRIMED + spoiler-free footer (no Holo, Board Slot Power, Evolutions, or Set)

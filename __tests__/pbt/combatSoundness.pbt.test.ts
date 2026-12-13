@@ -7,7 +7,7 @@
  *  3. Weapon Resolution Disjointness, Laser Cap & Entropy `< 100` / `NaN` Bounds
  *  4. `d.replacing` Isolation, Fire Bookkeeping & Surge/Reset Cleanliness
  *  5. Enemy Effects & Multi-Wave Board Integrity (active-trait confinement, `positions_shuffled`, `NEXT_WAVE`, `BombEffect`)
- *  6. Understudy × All-59-Weapon Matrix (`understudy_mirror`, `refireLeftWeapon` caps, Tight Stage right-copy parity)
+ *  6. Understudy × All-55-Weapon Matrix (`understudy_mirror`, `refireLeftWeapon` caps, Tight Stage right-copy parity)
  */
 import * as fc from 'fast-check';
 import type {
@@ -493,18 +493,18 @@ describe('PBT Layer 1 — Suite 3: Weapon Resolution Disjointness, Laser Cap & E
     return out;
   };
 
-  it('processWeaponEffects and resolveMatch NEVER duplicate card IDs even under graceUsed + Ricochet + Grace->Laser bridge + Echo + Links', () => {
-    const graceLaserBridge: Weapon = {
-      id: 'grace-conduit',
-      name: 'Grace Conduit',
+  it('processWeaponEffects and resolveMatch NEVER duplicate card IDs even under Explosion + Ricochet + Bridge->Laser + Echo + Links', () => {
+    const explosionLaserBridge: Weapon = {
+      id: 'explosion-laser-bridge',
+      name: 'Blast Conduit',
       rarity: 'rare',
       level: 5,
-      description: 'Grace triggers laser',
-      shortDescription: 'Grace triggers laser',
+      description: 'Explosion triggers laser',
+      shortDescription: 'Explosion triggers laser',
       price: 30,
-      effects: { graces: 2, laserDamage: 5 },
+      effects: { explosionChance: 25, laserDamage: 5 },
       specialEffect: 'bridge',
-      bridgeEffect: { trigger: 'onGraceUse', chance: 100, effect: 'triggerLaser' },
+      bridgeEffect: { trigger: 'onExplosion', chance: 100, effect: 'triggerLaser' },
     };
     const rayWeapon: Weapon = {
       id: 'prismatic-ray',
@@ -521,12 +521,11 @@ describe('PBT Layer 1 — Suite 3: Weapon Resolution Disjointness, Laser Cap & E
     fc.assert(
       fc.property(
         arbSeed,
-        fc.boolean(),
         fc.integer({ min: 0, max: 100 }),
         fc.integer({ min: 0, max: 100 }),
         fc.integer({ min: 0, max: 100 }),
         fc.integer({ min: 0, max: 100 }),
-        (seed, graceUsed, expPct, laserPct, ricoPct, echoPct) => {
+        (seed, expPct, laserPct, ricoPct, echoPct) => {
           const rng = createRng(seed);
           const board = makeFullBoard12();
           const selected = [board[0], board[4], board[8]];
@@ -551,7 +550,7 @@ describe('PBT Layer 1 — Suite 3: Weapon Resolution Disjointness, Laser Cap & E
             mkConn(0, 1, 0),
             mkConn(2, 5, 1),
           ];
-          const weapons = [rayWeapon, graceLaserBridge];
+          const weapons = [rayWeapon, explosionLaserBridge];
           const res = resolveMatch({
             board,
             selected,
@@ -559,7 +558,6 @@ describe('PBT Layer 1 — Suite 3: Weapon Resolution Disjointness, Laser Cap & E
             weapons,
             activeAttributes: ['shape', 'color', 'number'],
             connections,
-            graceUsed,
             rng: rng.next,
           });
 
@@ -626,7 +624,6 @@ describe('PBT Layer 1 — Suite 3: Weapon Resolution Disjointness, Laser Cap & E
             ['shape', 'color', 'number'],
             false,
             undefined,
-            false,
             () => 0
           );
           expect(zeroRes.laserCount).toBe(0);
@@ -646,7 +643,6 @@ describe('PBT Layer 1 — Suite 3: Weapon Resolution Disjointness, Laser Cap & E
             ['shape', 'color', 'number'],
             false,
             undefined,
-            false,
             () => 0
           );
           expect(zeroCapRes.laserCount).toBe(0);
@@ -666,7 +662,6 @@ describe('PBT Layer 1 — Suite 3: Weapon Resolution Disjointness, Laser Cap & E
             ['shape', 'color', 'number'],
             false,
             undefined,
-            false,
             () => justAboveCap
           );
           expect(cappedRes.laserCount).toBe(0);
@@ -817,7 +812,6 @@ describe('PBT Layer 1 — Suite 4: d.replacing Isolation, Fire Bookkeeping & Sur
           board: midState.board.map((c, idx) =>
             idx === 3 ? nonSet[0] : idx === 4 ? nonSet[1] : idx === 5 ? nonSet[2] : c
           ),
-          stats: { ...midState.stats, graces: 0 },
         };
         const afterInvalid = runReducer(invState, { type: 'INVALID', cards: nonSet });
         expect(afterInvalid.hearts).toBe(4); // Exactly -1 (base mistake), zero Hot Potato extra hurt!
@@ -1190,14 +1184,14 @@ describe('PBT Layer 1 — Suite 5: Enemy Effects & Multi-Wave Board Integrity', 
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// SUITE 6: Understudy × All-59-Weapon Matrix
+// SUITE 6: Understudy × All-55-Weapon Matrix
 // ═════════════════════════════════════════════════════════════════════════════
 
-describe('PBT Layer 1 — Suite 6: Understudy × All-59-Weapon Matrix', () => {
+describe('PBT Layer 1 — Suite 6: Understudy × All-55-Weapon Matrix', () => {
   const NON_UNDERSTUDY_IDS = ALL_ARMORY_WEAPON_IDS.filter(id => id !== UNDERSTUDY_ID);
 
-  it('ALL 59 non-Understudy Armory weapons charge understudy_mirror on real combat contribution and NEVER ignite vacuously on Turn 0', () => {
-    expect(NON_UNDERSTUDY_IDS.length).toBe(59);
+  it('ALL 55 non-Understudy Armory weapons charge understudy_mirror on real combat contribution and NEVER ignite vacuously on Turn 0', () => {
+    expect(NON_UNDERSTUDY_IDS.length).toBe(55);
 
     const uncharged: string[] = [];
     for (let idx = 0; idx < NON_UNDERSTUDY_IDS.length; idx++) {
@@ -1251,7 +1245,6 @@ describe('PBT Layer 1 — Suite 6: Understudy × All-59-Weapon Matrix', () => {
           ...(s.baseChances.coinGainChance ? { coinGainChance: 100 } : {}),
           ...(s.baseChances.timeGainChance ? { timeGainChance: 100 } : {}),
           ...(s.baseChances.hintGainChance ? { hintGainChance: 100 } : {}),
-          ...(s.baseChances.graceGainChance ? { graceGainChance: 100 } : {}),
           ...(s.baseChances.boardGrowthChance ? { boardGrowthChance: 100 } : {}),
           ...(s.baseChances.connectionChance ? { connectionChance: 100 } : {}),
         },
@@ -1266,7 +1259,6 @@ describe('PBT Layer 1 — Suite 6: Understudy × All-59-Weapon Matrix', () => {
           ...(s.stats.coinGainChance ? { coinGainChance: 100 } : {}),
           ...(s.stats.timeGainChance ? { timeGainChance: 100 } : {}),
           ...(s.stats.hintGainChance ? { hintGainChance: 100 } : {}),
-          ...(s.stats.graceGainChance ? { graceGainChance: 100 } : {}),
           ...(s.stats.boardGrowthChance ? { boardGrowthChance: 100 } : {}),
           ...(s.stats.connectionChance ? { connectionChance: 100 } : {}),
           effectCaps: {
@@ -1280,7 +1272,6 @@ describe('PBT Layer 1 — Suite 6: Understudy × All-59-Weapon Matrix', () => {
             coinGain: 100,
             timeGain: 100,
             hint: 100,
-            graceGain: 100,
             boardGrowth: 100,
           },
         },

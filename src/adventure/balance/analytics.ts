@@ -70,7 +70,7 @@ let pressureCached: Bench | null = null;
 /**
  * Real World 4–5 pressure bench: 3 base traits + Shading Surge (45s calm → 15s 4-trait ×1.8 +12 base surge)
  * + active level hazards (time bombs & snares) + explicit representative Set-Parry + 8 hearts + 150s timer
- * on an unkillable foe. Captures survival, grace, heal, hazard-clearing, parry, and surge-window burst value
+ * on an unkillable foe. Captures survival, shield, heal, hazard-clearing, parry, and surge-window burst value
  * that a calm 5-trait dummy bench cannot see.
  */
 export const pressureBench = (): Bench => {
@@ -1086,7 +1086,6 @@ export const measureCoveringArrayShapley = (passesPerSlot = 15, runsPerBuild = 3
         tough_hide: 3,
         hourglass: 3,
         sharp_eyes: 3,
-        second_wind: 3,
         charm_belt: 1,
         evolution_lab: 2,
       },

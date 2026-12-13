@@ -78,7 +78,6 @@ const UTILITY_EVENT_TYPES: ReadonlySet<string> = new Set([
   'heal',
   'time_gain',
   'hint',
-  'grace',
   'power_up',
   'double_ready',
   'charged',

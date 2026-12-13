@@ -1,8 +1,7 @@
 /**
  * How a card moves in its slot: it is dealt in, it lifts when picked, it
- * keeps hopping while it is being pointed out ("tap me"), and when a Grace
- * forgives a 1-trait near-miss an emerald shimmer + centered
- * ink-outlined clover badge pops directly on the forgiven card.
+ * keeps hopping while it is being pointed out ("tap me"), and invalid picks
+ * shake with a crimson X before stepping out.
  *
  * Only transforms and opacity move; the hop stops when the app is in the
  * background, and reduced motion or Effects off switches movement off while
@@ -32,7 +31,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Line } from 'react-native-svg';
-import Icon from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import {
@@ -46,7 +44,7 @@ import {
   geometricShakeKeyframes,
   volumeScale,
 } from '@/utils/motion';
-import { PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { PAPER, RADIUS } from '@/utils/colors';
 
 const MISS_SHAKE_PX = geometricShakeKeyframes(12, 3, SHAKE.decay, -1);
 
@@ -94,70 +92,7 @@ export const CARD_MOTION = {
   missReturnAtMs: 700,
   /** GameBoard keeps a card marked as missed this long (past its return) */
   missHoldMs: 900,
-  /** Emerald clover shimmer on the forgiven 3rd card during a Grace save */
-  graceWashColor: '#16A34A',
-  graceWashOpacity: 0.28,
-  graceFadeMs: MS.feedback,
-  graceHoldMs: 260,
-  graceBadgeHoldMs: 180,
 } as const;
-
-/**
- * Crisp emerald shimmer wash + centered ink-outlined `lorc/clover` badge
- * rendered directly over the forgiven 3rd card during a Grace save (zero card border).
- */
-export const GraceSaveOverlay: React.FC<{ effects?: boolean }> = ({ effects = true }) => {
-  const reduced = useReducedMotion();
-  const allowMotion = effects && !reduced;
-  const washOp = useSharedValue(0);
-  const badgeOp = useSharedValue(0);
-  const badgeScale = useSharedValue(allowMotion ? 1.35 : 1);
-
-  useEffect(() => {
-    washOp.value = withSequence(
-      withTiming(CARD_MOTION.graceWashOpacity, { duration: CARD_MOTION.graceFadeMs, easing: EASE.ui, ...STAYS }),
-      withDelay(
-        CARD_MOTION.graceBadgeHoldMs - CARD_MOTION.graceFadeMs,
-        withTiming(0, { duration: exitMs(CARD_MOTION.graceFadeMs), easing: EASE.exitSoft, ...STAYS }),
-        STAYS.reduceMotion
-      )
-    );
-    badgeOp.value = withSequence(
-      withTiming(1, { duration: 48, easing: EASE.ui, ...STAYS }),
-      withDelay(
-        CARD_MOTION.graceBadgeHoldMs,
-        withTiming(0, { duration: exitMs(CARD_MOTION.graceFadeMs), easing: EASE.exitSoft, ...STAYS }),
-        STAYS.reduceMotion
-      )
-    );
-    if (allowMotion) {
-      badgeScale.value = 1.35;
-      badgeScale.value = withTiming(1, { duration: CARD_MOTION.graceFadeMs, easing: EASE.pop });
-    } else {
-      badgeScale.value = 1;
-    }
-    return () => {
-      cancelAnimation(washOp);
-      cancelAnimation(badgeOp);
-      cancelAnimation(badgeScale);
-    };
-  }, [allowMotion, washOp, badgeOp, badgeScale]);
-
-  const washStyle = useAnimatedStyle(() => ({ opacity: washOp.value }));
-  const badgeStyle = useAnimatedStyle(() => ({
-    opacity: badgeOp.value,
-    transform: [{ scale: badgeScale.value }],
-  }));
-
-  return (
-    <View testID="card-grace-clover" pointerEvents="none" style={st.graceWrap}>
-      <Animated.View style={[st.graceWash, washStyle]} />
-      <Animated.View style={[st.graceDisc, badgeStyle]}>
-        <Icon name="lorc/clover" size={22} color="#16A34A" noShadow />
-      </Animated.View>
-    </View>
-  );
-};
 
 /**
  * Bold comic-inked crimson `X` token taking up ~78% of the card face whenever a player
@@ -241,8 +176,6 @@ interface Props {
   missed?: boolean;
   /** Keep the card visible while showing the X & shake (e.g. FX preview or non-replacing boards). */
   keepVisibleOnMiss?: boolean;
-  /** This card was forgiven by a Grace save: pop emerald clover shimmer directly on it */
-  graceSaved?: boolean;
   /** Adventure's Effects switch: off keeps the colour and the fades, drops the shake and the scale */
   effects?: boolean;
   children: React.ReactNode;
@@ -254,7 +187,6 @@ const CardMotion: React.FC<Props> = memo(function CardMotion({
   dealDelayMs,
   missed = false,
   keepVisibleOnMiss = false,
-  graceSaved = false,
   effects = true,
   children,
 }) {
@@ -443,7 +375,6 @@ const CardMotion: React.FC<Props> = memo(function CardMotion({
           holdMs={keepVisibleOnMiss ? 540 : CARD_MOTION.missXHoldMs}
         />
       )}
-      {graceSaved && <GraceSaveOverlay effects={effects} />}
     </Animated.View>
   );
 });
@@ -454,14 +385,13 @@ const CardMotion: React.FC<Props> = memo(function CardMotion({
  * waits for that copy to cover it, then is gone, so the slot never blinks.
  */
 export const CardLeaving: React.FC<{
-  graceSaved?: boolean;
   effects?: boolean;
   children: React.ReactNode;
-}> = memo(function CardLeaving({ graceSaved = false, effects = true, children }) {
+}> = memo(function CardLeaving({ children }) {
   const shown = useSharedValue(1);
   useEffect(() => {
     shown.value = withDelay(
-      graceSaved ? Math.max(CARD_MOTION.leaveAfterMs, CARD_MOTION.graceBadgeHoldMs) : CARD_MOTION.leaveAfterMs,
+      CARD_MOTION.leaveAfterMs,
       withTiming(0, { duration: 1, ...STAYS }),
       STAYS.reduceMotion
     );
@@ -473,7 +403,6 @@ export const CardLeaving: React.FC<{
   return (
     <Animated.View pointerEvents="none" style={[st.fill, style]}>
       {children}
-      {graceSaved && <GraceSaveOverlay effects={effects} />}
     </Animated.View>
   );
 });
@@ -492,29 +421,6 @@ const st = StyleSheet.create({
     height: '80%',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  graceWrap: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 20,
-  },
-  graceWash: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: RADIUS.module,
-    backgroundColor: CARD_MOTION.graceWashColor,
-  },
-  graceDisc: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#DFF4E8',
-    borderWidth: 2,
-    borderBottomWidth: 3,
-    borderColor: PAPER.teal,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...PAPER_SHADOW.sm,
   },
 });
 

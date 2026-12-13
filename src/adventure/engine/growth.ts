@@ -43,7 +43,6 @@ export type GrowthEvent =
         | 'overheal'
         | 'hurt'
         | 'hintUsed'
-        | 'graceUsed'
         | 'cardBurned'
         | 'linkDestroyed'
         | 'cardBroken'
@@ -266,23 +265,14 @@ export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
 export const isHintedSet = (d: Draft, flagged: boolean | undefined): boolean =>
   !!flagged || (d.growthMemo.lastHintAtMs !== null && d.elapsedMs - d.growthMemo.lastHintAtMs <= HINTED_SET_MS);
 
-/** Graces a fight starts with count toward what watches graces being gained (Fortune Token). */
-export const seedGrowth = (d: Draft) => {
-  d.weapons.forEach(w => {
-    (WEAPON_GROWTH[w.id] ?? []).forEach((def, index) => {
-      if (def.watch.on !== 'weapon' || def.watch.kind !== 'grace' || !def.every) return;
-      const start = Math.min(def.every - 1, d.stats.graces);
-      if (start > 0) d.growth = { ...d.growth, [growthKey(w.id, index)]: { stacks: 0, progress: start } };
-    });
-  });
-};
+/** Initial fight-start growth seeding (no-op hook retained for future fight-start growth tracks). */
+export const seedGrowth = (_d: Draft) => {};
 
 const SIMPLE: Partial<Record<FightEventKind, GrowthEvent['on']>> = {
   healed: 'healed',
   overheal: 'overheal',
   hurt: 'hurt',
   hintUsed: 'hintUsed',
-  graceUsed: 'graceUsed',
   cardBurned: 'cardBurned',
   linkDestroyed: 'linkDestroyed',
   stickyBroken: 'cardBroken',

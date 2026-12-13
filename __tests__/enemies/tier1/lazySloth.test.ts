@@ -83,12 +83,6 @@ describe('Lazy Sloth', () => {
         expect(modifiers.hintGainChanceReduction).toBeUndefined();
       });
 
-      it('does not affect grace gain chance', () => {
-        const enemy = createLazySloth();
-        const modifiers = enemy.getStatModifiers();
-        expect(modifiers.graceGainChanceReduction).toBeUndefined();
-      });
-
       it('does not affect healing chance', () => {
         const enemy = createLazySloth();
         const modifiers = enemy.getStatModifiers();

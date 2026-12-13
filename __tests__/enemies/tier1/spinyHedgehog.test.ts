@@ -152,12 +152,6 @@ describe('Spiny Hedgehog', () => {
         expect(modifiers.hintGainChanceReduction).toBeUndefined();
       });
 
-      it('does not modify graceGainChanceReduction', () => {
-        const enemy = createSpinyHedgehog();
-        const modifiers = enemy.getStatModifiers();
-        expect(modifiers.graceGainChanceReduction).toBeUndefined();
-      });
-
       it('does not modify timeGainChanceReduction', () => {
         const enemy = createSpinyHedgehog();
         const modifiers = enemy.getStatModifiers();

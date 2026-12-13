@@ -3,8 +3,8 @@
  *
  * Cackling Hyena is a Tier 2 enemy with:
  * - Effect 1: TimeStealEffect - steals 3 seconds per valid match
- * - Effect 2: WeaponCounterEffect - reduces grace gain by 35%
- * - Defeat Condition: Match 6 times with no grace used
+ * - Effect 2: WeaponCounterEffect - reduces healing by 35%
+ * - Defeat Condition: Match 6 times with 0 mistakes
  */
 
 import { createCacklingHyena } from '@/utils/enemies/tier2/cacklingHyena';
@@ -128,20 +128,20 @@ describe('Cackling Hyena', () => {
   });
 
   // ==========================================================================
-  // GRACE COUNTER EFFECT TESTS
+  // HEALING COUNTER EFFECT TESTS
   // ==========================================================================
-  describe('grace counter effect', () => {
-    it('reduces grace gain by exactly 35%', () => {
+  describe('healing counter effect', () => {
+    it('reduces healing by exactly 35%', () => {
       const enemy = createCacklingHyena();
       const statMods = enemy.getStatModifiers();
-      expect(statMods.graceGainChanceReduction).toBe(35);
+      expect(statMods.healingChanceReduction).toBe(35);
     });
 
-    it('shows weapon counter in UI with type grace', () => {
+    it('shows weapon counter in UI with type healing', () => {
       const enemy = createCacklingHyena();
       const uiMods = enemy.getUIModifiers();
       expect(uiMods.weaponCounters).toBeDefined();
-      expect(uiMods.weaponCounters).toContainEqual({ type: 'grace', reduction: 35 });
+      expect(uiMods.weaponCounters).toContainEqual({ type: 'healing', reduction: 35 });
     });
 
     it('does not reduce fire spread chance', () => {
@@ -174,12 +174,6 @@ describe('Cackling Hyena', () => {
       expect(statMods.timeGainChanceReduction).toBeUndefined();
     });
 
-    it('does not reduce healing chance', () => {
-      const enemy = createCacklingHyena();
-      const statMods = enemy.getStatModifiers();
-      expect(statMods.healingChanceReduction).toBeUndefined();
-    });
-
     it('does not modify damage multiplier', () => {
       const enemy = createCacklingHyena();
       const statMods = enemy.getStatModifiers();
@@ -195,8 +189,8 @@ describe('Cackling Hyena', () => {
     it('weapon counter has correct reduction value', () => {
       const enemy = createCacklingHyena();
       const uiMods = enemy.getUIModifiers();
-      const graceCounter = uiMods.weaponCounters?.find((c) => c.type === 'grace');
-      expect(graceCounter?.reduction).toBe(35);
+      const healingCounter = uiMods.weaponCounters?.find((c) => c.type === 'healing');
+      expect(healingCounter?.reduction).toBe(35);
     });
 
     it('has exactly one weapon counter', () => {
@@ -280,149 +274,138 @@ describe('Cackling Hyena', () => {
     describe('match count requirements', () => {
       it('returns false when totalMatches is 0', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 0, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 0, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
       it('returns false when totalMatches is 1', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 1, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 1, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
       it('returns false when totalMatches is 2', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 2, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 2, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
       it('returns false when totalMatches is 3', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 3, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 3, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
       it('returns false when totalMatches is 4', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 4, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 4, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
       it('returns false when totalMatches is 5 (threshold - 1)', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 5, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 5, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
       it('returns true when totalMatches is exactly 6 (threshold)', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 6, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 6, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
       it('returns true when totalMatches is 7 (above threshold)', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 7, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 7, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
       it('returns true when totalMatches is 10 (well above threshold)', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 10, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 10, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
       it('returns true when totalMatches is 100 (extreme case)', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 100, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 100, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
     });
 
-    describe('grace requirement', () => {
-      it('returns false when grace was used once with 6 matches', () => {
+    describe('zero mistakes requirement', () => {
+      it('returns false when 1 invalid match occurred with 6 matches', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 6, gracesUsed: 1 });
+        const stats = createRoundStats({ totalMatches: 6, invalidMatches: 1 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns false when multiple graces were used with 6 matches', () => {
+      it('returns false when multiple invalid matches occurred with 6 matches', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 6, gracesUsed: 2 });
+        const stats = createRoundStats({ totalMatches: 6, invalidMatches: 2 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns false when many graces were used with many matches', () => {
+      it('returns false when many invalid matches occurred with many matches', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 20, gracesUsed: 5 });
+        const stats = createRoundStats({ totalMatches: 20, invalidMatches: 5 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns false when grace was used with 100 matches', () => {
+      it('returns false when an invalid match occurred with 100 matches', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 100, gracesUsed: 1 });
+        const stats = createRoundStats({ totalMatches: 100, invalidMatches: 1 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns true with 0 graces used and exactly 6 matches', () => {
+      it('returns true with 0 invalid matches and exactly 6 matches', () => {
         const enemy = createCacklingHyena();
-        const stats = createRoundStats({ totalMatches: 6, gracesUsed: 0 });
+        const stats = createRoundStats({ totalMatches: 6, invalidMatches: 0 });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
     });
 
     describe('combined conditions', () => {
-      it('requires both conditions: 6+ matches AND 0 graces used', () => {
+      it('requires both conditions: 6+ matches AND 0 invalid matches', () => {
         const enemy = createCacklingHyena();
 
-        // Case 1: 6 matches, 0 graces - should pass
-        const stats1 = createRoundStats({ totalMatches: 6, gracesUsed: 0 });
+        // Case 1: 6 matches, 0 mistakes - should pass
+        const stats1 = createRoundStats({ totalMatches: 6, invalidMatches: 0 });
         expect(enemy.checkDefeatCondition(stats1)).toBe(true);
 
-        // Case 2: 6 matches, 1 grace - should fail
-        const stats2 = createRoundStats({ totalMatches: 6, gracesUsed: 1 });
+        // Case 2: 6 matches, 1 mistake - should fail
+        const stats2 = createRoundStats({ totalMatches: 6, invalidMatches: 1 });
         expect(enemy.checkDefeatCondition(stats2)).toBe(false);
 
-        // Case 3: 5 matches, 0 graces - should fail
-        const stats3 = createRoundStats({ totalMatches: 5, gracesUsed: 0 });
+        // Case 3: 5 matches, 0 mistakes - should fail
+        const stats3 = createRoundStats({ totalMatches: 5, invalidMatches: 0 });
         expect(enemy.checkDefeatCondition(stats3)).toBe(false);
 
-        // Case 4: 5 matches, 1 grace - should fail
-        const stats4 = createRoundStats({ totalMatches: 5, gracesUsed: 1 });
+        // Case 4: 5 matches, 1 mistake - should fail
+        const stats4 = createRoundStats({ totalMatches: 5, invalidMatches: 1 });
         expect(enemy.checkDefeatCondition(stats4)).toBe(false);
-      });
-
-      it('ignores invalidMatches count for defeat condition', () => {
-        const enemy = createCacklingHyena();
-        const stats = createRoundStats({
-          totalMatches: 6,
-          gracesUsed: 0,
-          invalidMatches: 10,
-        });
-
-        expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
       it('ignores hintsUsed for defeat condition', () => {
         const enemy = createCacklingHyena();
         const stats = createRoundStats({
           totalMatches: 6,
-          gracesUsed: 0,
+          invalidMatches: 0,
           hintsUsed: 50,
         });
 
@@ -433,7 +416,7 @@ describe('Cackling Hyena', () => {
         const enemy = createCacklingHyena();
         const stats = createRoundStats({
           totalMatches: 6,
-          gracesUsed: 0,
+          invalidMatches: 0,
           currentStreak: 100,
           maxStreak: 100,
         });
@@ -445,30 +428,8 @@ describe('Cackling Hyena', () => {
         const enemy = createCacklingHyena();
         const stats = createRoundStats({
           totalMatches: 6,
-          gracesUsed: 0,
+          invalidMatches: 0,
           damageReceived: 10,
-        });
-
-        expect(enemy.checkDefeatCondition(stats)).toBe(true);
-      });
-
-      it('gracesRemaining does not affect defeat condition', () => {
-        const enemy = createCacklingHyena();
-        const stats = createRoundStats({
-          totalMatches: 6,
-          gracesUsed: 0,
-          gracesRemaining: 0,
-        });
-
-        expect(enemy.checkDefeatCondition(stats)).toBe(true);
-      });
-
-      it('high gracesRemaining does not affect defeat condition', () => {
-        const enemy = createCacklingHyena();
-        const stats = createRoundStats({
-          totalMatches: 6,
-          gracesUsed: 0,
-          gracesRemaining: 10,
         });
 
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
@@ -828,15 +789,15 @@ describe('Cackling Hyena', () => {
       expect(modifiers.showBombCards).toBeUndefined();
     });
 
-    it('weapon counters array contains grace counter', () => {
+    it('weapon counters array contains healing counter', () => {
       const enemy = createCacklingHyena();
 
       const modifiers = enemy.getUIModifiers();
-      const graceCounter = modifiers.weaponCounters?.find((c) => c.type === 'grace');
+      const healingCounter = modifiers.weaponCounters?.find((c) => c.type === 'healing');
 
-      expect(graceCounter).toBeDefined();
-      expect(graceCounter?.type).toBe('grace');
-      expect(graceCounter?.reduction).toBe(35);
+      expect(healingCounter).toBeDefined();
+      expect(healingCounter?.type).toBe('healing');
+      expect(healingCounter?.reduction).toBe(35);
     });
 
     it('weapon counters does not contain fire counter', () => {
@@ -862,12 +823,12 @@ describe('Cackling Hyena', () => {
   // STAT MODIFIERS TESTS
   // ==========================================================================
   describe('stat modifiers', () => {
-    it('returns graceGainChanceReduction of 35', () => {
+    it('returns healingChanceReduction of 35', () => {
       const enemy = createCacklingHyena();
 
       const modifiers = enemy.getStatModifiers();
 
-      expect(modifiers.graceGainChanceReduction).toBe(35);
+      expect(modifiers.healingChanceReduction).toBe(35);
     });
 
     it('does not modify fire spread chance', () => {
@@ -910,14 +871,6 @@ describe('Cackling Hyena', () => {
       expect(modifiers.timeGainChanceReduction).toBeUndefined();
     });
 
-    it('does not modify healing chance', () => {
-      const enemy = createCacklingHyena();
-
-      const modifiers = enemy.getStatModifiers();
-
-      expect(modifiers.healingChanceReduction).toBeUndefined();
-    });
-
     it('does not set damage multiplier', () => {
       const enemy = createCacklingHyena();
 
@@ -941,8 +894,8 @@ describe('Cackling Hyena', () => {
       const modifiers2 = enemy.getStatModifiers();
       const modifiers3 = enemy.getStatModifiers();
 
-      expect(modifiers1.graceGainChanceReduction).toBe(modifiers2.graceGainChanceReduction);
-      expect(modifiers2.graceGainChanceReduction).toBe(modifiers3.graceGainChanceReduction);
+      expect(modifiers1.healingChanceReduction).toBe(modifiers2.healingChanceReduction);
+      expect(modifiers2.healingChanceReduction).toBe(modifiers3.healingChanceReduction);
     });
   });
 
@@ -1139,7 +1092,7 @@ describe('Cackling Hyena', () => {
   // COMBINED EFFECT INTEGRATION TESTS
   // ==========================================================================
   describe('combined effects integration', () => {
-    it('both time steal and grace reduction work simultaneously', () => {
+    it('both time steal and healing reduction work simultaneously', () => {
       const enemy = createCacklingHyena();
       const board = createTestBoard(12);
       const matchedCards = [board[0], board[1], board[2]];
@@ -1148,13 +1101,13 @@ describe('Cackling Hyena', () => {
       const matchResult = enemy.onValidMatch(matchedCards, board);
       expect(matchResult.timeDelta).toBe(-3);
 
-      // Check grace reduction
+      // Check healing reduction
       const statMods = enemy.getStatModifiers();
-      expect(statMods.graceGainChanceReduction).toBe(35);
+      expect(statMods.healingChanceReduction).toBe(35);
 
       // Check UI shows the counter
       const uiMods = enemy.getUIModifiers();
-      expect(uiMods.weaponCounters).toContainEqual({ type: 'grace', reduction: 35 });
+      expect(uiMods.weaponCounters).toContainEqual({ type: 'healing', reduction: 35 });
     });
 
     it('effects remain stable after round reset', () => {
@@ -1174,18 +1127,17 @@ describe('Cackling Hyena', () => {
       const statMods = enemy.getStatModifiers();
 
       expect(matchResult.timeDelta).toBe(-3);
-      expect(statMods.graceGainChanceReduction).toBe(35);
+      expect(statMods.healingChanceReduction).toBe(35);
     });
 
-    it('defeat condition considers gracesUsed not graceGainChanceReduction', () => {
+    it('defeat condition considers invalidMatches not healingChanceReduction', () => {
       const enemy = createCacklingHyena();
 
-      // Grace reduction is applied (35%), but gracesUsed is 0
+      // Healing reduction is applied (35%), but invalidMatches is 0
       // This should still allow defeat
       const stats = createRoundStats({
         totalMatches: 6,
-        gracesUsed: 0,
-        gracesRemaining: 5, // Player has graces but didn't use any
+        invalidMatches: 0,
       });
 
       expect(enemy.checkDefeatCondition(stats)).toBe(true);

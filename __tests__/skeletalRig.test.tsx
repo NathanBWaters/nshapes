@@ -711,7 +711,7 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
       expect(legacyExpressionToEmotion('happy')).toBe('ecstatic_joy');
       expect(legacyExpressionToEmotion('starry')).toBe('powerup_hype');
       expect(legacyExpressionToEmotion('wince')).toBe('pain_wince');
-      expect(legacyExpressionToEmotion('relieved')).toBe('grace_relief');
+      expect(legacyExpressionToEmotion('relieved')).toBe('phew_relief');
       expect(legacyExpressionToEmotion('eager')).toBe('focused');
       expect(legacyExpressionToEmotion('panic')).toBe('urgent_sweat');
       expect(legacyExpressionToEmotion('sleepy')).toBe('sleepy_doze');
@@ -732,7 +732,7 @@ describe('2D Vector Skeletal Rig System (Phase 2 Mochi Plush)', () => {
         ['block', 'shield_block'],
         ['throw', 'attack_fierce'],
         ['pain', 'pain_wince'],
-        ['relief', 'grace_relief'],
+        ['relief', 'phew_relief'],
         ['heal', 'heal_bliss'],
         ['powerup', 'powerup_hype'],
         ['hint', 'aha_hint'],

@@ -97,23 +97,6 @@ export const initPassives = (d: Draft) => {
       : 0;
   const waveShields = thickHideWave1 + tabbyWave1;
   d.waveShields = waveShields;
-
-  // Bandit Raccoon: always enables Graces and grants +startGraces at fight start
-  if (has('counterfeit_stamp')) {
-    if (!d.features.has('graces')) {
-      d.features = new Set([...d.features, 'graces']);
-    }
-    const extraGraces = Math.max(0, Math.round(tuning(d, 'contraband.startGraces')));
-    if (extraGraces > 0) {
-      const nextGraces = d.stats.graces + extraGraces;
-      d.stats = { ...d.stats, graces: nextGraces, maxGraces: Math.max(d.stats.maxGraces, nextGraces) };
-      d.synergy.graces = nextGraces;
-      if (nextGraces > d.synergyPeak.graces) d.synergyPeak.graces = nextGraces;
-      d.fightMetrics.synergy.graces = nextGraces;
-      if (nextGraces > d.fightMetrics.synergyPeak.graces) d.fightMetrics.synergyPeak.graces = nextGraces;
-      d.roundStats.gracesRemaining = nextGraces;
-    }
-  }
 };
 
 /** Called right after the opening board or wave board is dealt & foe start has run. */
@@ -810,7 +793,6 @@ export interface PassiveSetEvalInput {
   slots: number[];
   diffCount: number;
   rainbow: boolean;
-  graceUsed: boolean;
   auto: boolean;
   contraband: boolean;
   hinted: boolean;
@@ -1141,7 +1123,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
 
   // ── 3. Prism Frog (`chromatic_ladder`) ──
   if (hasPassive(d, 'chromatic_ladder')) {
-    if (!inp.auto && !inp.graceUsed && inp.diffCount > 0) {
+    if (!inp.auto && inp.diffCount > 0) {
       const prev = d.passive.prismPrevDiff;
       const diff = inp.diffCount;
       const vaultSkip = tuning(d, 'ladder.vaultSkip') > 0;
@@ -1240,10 +1222,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
       addFlat('Contraband Match', contraFlat, '1-feature near-miss forged!');
       addMult('Counterfeit Stamp', contraMult, 'Contraband heist');
       postTasks.push(() => {
-        bumpSynergy(d, 'graces', 1);
         emit(d, 'contraband', contraFlat, 'CONTRABAND!');
-        emit(d, 'grace');
-        enqueue(d, 'graceUsed');
         enqueue(d, 'contrabandSet');
       });
     } else if (!inp.auto) {
@@ -1426,7 +1405,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
 
   // ── 6. Storm Jellyfish (`voltaic_storm`) ──
   if (hasPassive(d, 'voltaic_storm')) {
-    const isAllBolt = !inp.graceUsed && inp.sameShape && inp.setShape === 'squiggle';
+    const isAllBolt = inp.sameShape && inp.setShape === 'squiggle';
     const curTier = d.passive.stormTier;
     const durationMs = Math.max(4000, tuning(d, 'storm.durationMs') || 7000);
     const maxTimerMs = Math.max(durationMs, tuning(d, 'storm.maxTimerMs') || 14000);

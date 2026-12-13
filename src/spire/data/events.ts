@@ -113,7 +113,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'coin',
         label: 'Toss a Lucky Coin',
-        detail: 'Gain +1 Starting Grace & +1 Starting Hint for the rest of the run.',
+        detail: 'Gain +2 Starting Hints & +20¢ for the rest of the run.',
         tone: 'neutral',
       },
     ],
@@ -244,7 +244,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'patch',
         label: 'Share Bandages',
-        detail: 'Heal +2 ♥ & gain +1 Starting Grace.',
+        detail: 'Heal +3 ♥.',
         tone: 'safe',
       },
       {
@@ -273,7 +273,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'haggle',
         label: 'Trade for Trail Supplies',
-        detail: 'Free +1 Starting Hint, +1 Starting Grace & +25¢.',
+        detail: 'Free +1 Starting Hint & +35¢.',
         tone: 'safe',
       },
     ],
@@ -355,7 +355,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'listen',
         label: 'Listen to the Acoustics',
-        detail: 'Gain +1 Starting Grace & +2 Starting Hints for the rest of this climb.',
+        detail: 'Gain +2 Starting Hints & +25¢ for the rest of this climb.',
         tone: 'safe',
       },
       {

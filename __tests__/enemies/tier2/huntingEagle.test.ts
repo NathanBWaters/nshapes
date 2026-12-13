@@ -225,12 +225,6 @@ describe('Hunting Eagle', () => {
         expect(statMods.hintGainChanceReduction).toBeUndefined();
       });
 
-      it('does not reduce grace gain', () => {
-        const enemy = createHuntingEagle();
-        const statMods = enemy.getStatModifiers();
-        expect(statMods.graceGainChanceReduction).toBeUndefined();
-      });
-
       it('does not reduce healing chance', () => {
         const enemy = createHuntingEagle();
         const statMods = enemy.getStatModifiers();

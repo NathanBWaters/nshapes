@@ -378,7 +378,6 @@ export interface ParryResolution {
 export const resolveParryOnSet = (
   d: Draft,
   matched: readonly Card[],
-  graceUsed: boolean,
   auto: boolean
 ): ParryResolution => {
   const p = d.parry;
@@ -391,7 +390,7 @@ export const resolveParryOnSet = (
 
   const locks = activeLocksOf(d);
   const effectiveReq = adaptParryRequirement(p.spec.counter, d.attributes, locks);
-  const counterHit = !graceUsed && setMatchesCounter(matched, d.attributes, effectiveReq);
+  const counterHit = setMatchesCounter(matched, d.attributes, effectiveReq);
   if (!counterHit) {
     if (
       effectiveReq.kind !== 'any' &&

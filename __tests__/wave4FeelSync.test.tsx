@@ -8,7 +8,6 @@
  *   - [FX-16] Legacy hardcoded (150, 200) useParticles & useScreenShake deleted from GameBoard
  *   - [FX-20] Frame-1 finger-down Pressable onPressIn tactile squish + immediate selection haptic
  *   - [FX-21] 80ms 4th-tap race flush in GameBoard + split REPLACE delays in AdventureRun
- *   - [FX-22] Emerald clover shimmer badge directly on the forgiven 3rd card on Grace save
  *   - [FX-23] band.stretch() 64th-note subdivision capping slip <= 32ms + MultiplierIgnition & KillCam onLand sync
  *   - [FX-24] ParryIntentBar, SurgeBar, HpBar 60fps GPU scaleX fills (zero layout width)
  *   - [FX-25] useBurnTimer pause-aware one-shot timeout + Reanimated SharedValue opacity (0 setIntervals)
@@ -20,7 +19,6 @@ import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
 import Card from '@/components/Card';
-import CardMotion, { CARD_MOTION } from '@/components/CardMotion';
 import GameBoard from '@/components/GameBoard';
 import { FIRE_BURN_DURATION, useBurnTimer } from '@/hooks/useBurnTimer';
 import AdventureRun from '@/adventure/components/AdventureRun';
@@ -130,7 +128,6 @@ const makeIgnition = (over: Partial<SetIgnition> = {}): SetIgnition => ({
     extra: 0,
     hit: 18,
     diffTraits: 3,
-    graceUsed: false,
     sinceLastMs: 1200,
     combo: 2,
   },
@@ -192,7 +189,7 @@ describe('Wave 4C [FX-20]: Frame-1 Pressable onPressIn tactile press & immediate
   });
 });
 
-describe('Wave 4C [FX-21] & [FX-22]: 80ms 4th-tap flush & Grace-save emerald clover badge', () => {
+describe('Wave 4C [FX-21]: 80ms 4th-tap flush', () => {
   it('immediately commits pending valid 3-card Set and selects card 4 as card 1 of next Set when tapped inside 80ms', () => {
     jest.useFakeTimers();
     const cards: CardType[] = [
@@ -284,53 +281,6 @@ describe('Wave 4C [FX-21] & [FX-22]: 80ms 4th-tap flush & Grace-save emerald clo
       jest.advanceTimersByTime(200);
     });
     expect(onMatch).toHaveBeenCalledTimes(0);
-  });
-
-  it('[FX-22] renders emerald clover shimmer badge directly on the forgiven 3rd card during Grace save', () => {
-    jest.useFakeTimers();
-    const cards: CardType[] = [
-      mkCard('g1', 'oval', 'red', 1),
-      mkCard('g2', 'oval', 'green', 1),
-      mkCard('g3', 'oval', 'red', 2), // 1 trait off (color: red, green, red; number: 1,1,2 -> wait, make 1 trait off!)
-    ];
-    // Make exactly 1 attribute invalid (color: red, green, red; shape: all oval; number: all 1)
-    cards[2] = mkCard('g3', 'oval', 'red', 1);
-
-    const onGraceSave = jest.fn();
-    const view = render(
-      <GameBoard
-        cards={cards}
-        onMatch={jest.fn()}
-        onGraceSave={onGraceSave}
-        onInvalidSelection={jest.fn()}
-        playerStats={{ ...DEFAULT_PLAYER_STATS, graces: 1 }}
-        isPlayerTurn
-        activeAttributes={['shape', 'color', 'number']}
-        quietRewards
-      />
-    );
-
-    // Two red cards + one green card (1 attribute off: color) -> Grace saves on 3rd card
-    const redCards = view.getAllByTestId('card-oval-red-1-solid');
-    fireEvent.press(redCards[0]);
-    fireEvent.press(view.getByTestId('card-oval-green-1-solid'));
-    fireEvent.press(redCards[1]);
-
-    act(() => {
-      jest.advanceTimersByTime(CARD_MOTION.confirmMs + 10);
-    });
-
-    expect(onGraceSave).toHaveBeenCalledTimes(1);
-    expect(view.getByTestId('card-grace-clover')).toBeTruthy();
-    expect(view.getByTestId('icon-lorc/clover')).toBeTruthy();
-
-    // Also verifies standalone CardMotion renders graceSaved overlay cleanly under effects={false}
-    const motionView = render(
-      <CardMotion selected={false} pointedOut={false} dealDelayMs={0} graceSaved effects={false}>
-        <Card card={cards[2]} onClick={jest.fn()} effects={false} />
-      </CardMotion>
-    );
-    expect(motionView.getByTestId('card-grace-clover')).toBeTruthy();
   });
 });
 

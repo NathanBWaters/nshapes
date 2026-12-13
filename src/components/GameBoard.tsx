@@ -32,9 +32,9 @@ interface GameBoardProps {
     weaponEffects?: WeaponEffectResult,
     info?: { hinted: boolean; pickOffsetsMs?: [number, number, number] },
   ) => void;
-  /** Defensive Grace Save: skips offensive resolveMatch rolls and hands the 3 cards to the parent */
-  onGraceSave?: (cards: CardType[], info?: { pickOffsetsMs?: [number, number, number] }) => void;
-  /** Bandit Raccoon Forgery Stamp: allows 1-trait near-misses to route to `onGraceSave` even when `graces === 0` */
+  /** Bandit Raccoon Forgery Stamp: skips offensive resolveMatch rolls and hands the 3 forged cards to the parent */
+  onContrabandMatch?: (cards: CardType[], info?: { pickOffsetsMs?: [number, number, number] }) => void;
+  /** Bandit Raccoon Forgery Stamp: allows 1-trait near-misses to route to `onContrabandMatch` */
   canForgeNearMiss?: boolean;
   /** Allow selecting clogged cards (dud, locked, face-down) to target them for Sacrifice */
   allowSelectClogged?: boolean;
@@ -103,7 +103,7 @@ interface GameBoardProps {
 const GameBoard: React.FC<GameBoardProps> = ({
   cards,
   onMatch,
-  onGraceSave,
+  onContrabandMatch,
   canForgeNearMiss = false,
   allowSelectClogged = false,
   onMatchStart,
@@ -230,18 +230,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
       missTimerRef.current = null;
       setMissedCardIds(prev => (prev === ids ? [] : prev));
     }, CARD_MOTION.missHoldMs);
-  }, []);
-
-  // Track the 3rd (forgiven) card on a Grace save so CardMotion renders the emerald clover badge
-  const [graceCardId, setGraceCardId] = useState<string | null>(null);
-  const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const markGraceSaved = useCallback((cardId: string) => {
-    setGraceCardId(cardId);
-    if (graceTimerRef.current) clearTimeout(graceTimerRef.current);
-    graceTimerRef.current = setTimeout(() => {
-      graceTimerRef.current = null;
-      setGraceCardId(cur => (cur === cardId ? null : cur));
-    }, CARD_MOTION.graceHoldMs);
   }, []);
 
   // Pending 80 ms Set-confirmation timer handle so a rapid 4th tap flushes cleanly instead of colliding
@@ -385,9 +373,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
       const next = prev.filter(id => liveById.has(id));
       return next.length === prev.length ? prev : next;
     });
-    if (graceCardId && !liveById.has(graceCardId)) {
-      setGraceCardId(null);
-    }
     // Preserve active hints across in-place board ticks (e.g. bomb timers); clear once any hinted card leaves or becomes unselectable
     if (hintCardsRef.current.length > 0 && !hintCardsRef.current.every(id => canConfirmCard(id))) {
       hintCardsRef.current = [];
@@ -435,10 +420,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
       if (missTimerRef.current) {
         clearTimeout(missTimerRef.current);
         missTimerRef.current = null;
-      }
-      if (graceTimerRef.current) {
-        clearTimeout(graceTimerRef.current);
-        graceTimerRef.current = null;
       }
       invalidTimers.forEach(clearTimeout);
       invalidTimers.clear();
@@ -570,35 +551,35 @@ const GameBoard: React.FC<GameBoardProps> = ({
     const trioIds = new Set(trio.map(c => c.id));
     const pickOffsetsMs = computePickOffsetsMs(trio);
     trio.forEach(c => selectedAtMsRef.current.delete(c.id));
-    // A selection that is exactly one attribute off still counts if a grace (or Bandit Raccoon's Forgery Stamp) can cover it
+    // Bandit Raccoon's Forgery Stamp turns an exact 1-trait near-miss into a Contraband Match
     const validation = isValidCombination(trio, activeAttributes);
-    const graceUsed =
+    const contrabandUsed =
       !validation.isValid &&
       validation.invalidAttributes.length === 1 &&
-      (playerStats.graces > 0 || Boolean(canForgeNearMiss));
+      Boolean(canForgeNearMiss) &&
+      Boolean(onContrabandMatch);
 
-    if (validation.isValid || graceUsed) {
-      if (graceUsed && trio[2]) {
-        // Pop emerald clover shimmer directly on the forgiven 3rd card
-        markGraceSaved(trio[2].id);
+    if (contrabandUsed && onContrabandMatch) {
+      onMatchStart?.();
+      if (!quietRewards) {
+        triggerHaptic('success');
       }
-      if (graceUsed && onGraceSave) {
-        onMatchStart?.();
-        triggerHaptic('warning');
-        playSound('graceUsed');
-        const removedIds = trio.filter(c => !isCardSticky(c)).map(c => c.id);
-        setMatchedCardIdsSync(prev => [...prev, ...removedIds]);
-        setSelectedCardsSync(prev => prev.filter(c => !trioIds.has(c.id)));
-        onGraceSave(trio, { pickOffsetsMs });
-        return { valid: true, consumedIds: new Set(removedIds) };
-      }
+      playSound('matchValid');
+      const removedIds = trio.filter(c => !isCardSticky(c)).map(c => c.id);
+      setMatchedCardIdsSync(prev => [...prev, ...removedIds]);
+      setSelectedCardsSync(prev => prev.filter(c => !trioIds.has(c.id)));
+      onContrabandMatch(trio, { pickOffsetsMs });
+      return { valid: true, consumedIds: new Set(removedIds) };
+    }
+
+    if (validation.isValid) {
       onMatchStart?.();
       // No board flash: the Set's cards themselves are the answer (thrown in Adventure, revealed elsewhere)
       // In Adventure/Summit (`quietRewards`), impact haptics fire on `onLand(beat)` instead of 80ms early
-      if (!quietRewards || graceUsed) {
-        triggerHaptic(graceUsed ? 'warning' : 'success');
+      if (!quietRewards) {
+        triggerHaptic('success');
       }
-      playSound(graceUsed ? 'graceUsed' : 'matchValid');
+      playSound('matchValid');
 
       const matchId = ++matchCounterRef.current;
       const { cards: affectedCards, rewards, weaponEffects, connectedCards } = resolveMatch({
@@ -608,18 +589,14 @@ const GameBoard: React.FC<GameBoardProps> = ({
         weapons,
         activeAttributes,
         connections,
-        graceUsed,
         rng: nextRand,
         procAccum,
         skipEchoRoll,
       });
 
-      // A grace save is announced by its own sound, so the weapon sounds stay quiet
-      if (!graceUsed) {
-        if (weaponEffects.explosiveCards.length > 0) playSound('explosion');
-        if (weaponEffects.laserCount > 0) playSound('laser');
-        if (weaponEffects.ricochetCards.length > 0) playSound('ricochet');
-      }
+      if (weaponEffects.explosiveCards.length > 0) playSound('explosion');
+      if (weaponEffects.laserCount > 0) playSound('laser');
+      if (weaponEffects.ricochetCards.length > 0) playSound('ricochet');
       if (connectedCards.length > 0) playSound('ricochet');
 
       // Sticky cards (health > 1 or stay) remain on the board instead of prematurely animating out
@@ -810,7 +787,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
     cards,
     activeAttributes,
     matchedCardIds,
-    graces: playerStats.graces ?? 0,
     preferredCardIds: autoPlayerPreferredCardIds,
     onSelectCard: stableHandleCardClick,
   });
@@ -846,7 +822,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
                 );
 
                 const isMissed = missedCardIds.includes(card.id);
-                const isGraceSaved = card.id === graceCardId;
 
                 return (
                   <View
@@ -865,7 +840,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
                       isMatched={isMatched}
                       isHint={isHint}
                       isMissed={isMissed}
-                      isGraceSaved={isGraceSaved}
                       isConnected={isConnected}
                       reward={reward}
                       quietRewards={quietRewards}
@@ -901,7 +875,6 @@ interface BoardSlotContentProps {
   isMatched: boolean;
   isHint: boolean;
   isMissed: boolean;
-  isGraceSaved: boolean;
   isConnected: boolean;
   reward?: CardReward;
   quietRewards: boolean;
@@ -924,7 +897,6 @@ const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlo
   isMatched,
   isHint,
   isMissed,
-  isGraceSaved,
   isConnected,
   reward,
   quietRewards,
@@ -942,7 +914,7 @@ const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlo
     if (quietRewards) {
       return (
         <View key={card.id} testID="card-slot-emptied" style={styles.emptiedSlot}>
-          <CardLeaving graceSaved={isGraceSaved} effects={effects}>
+          <CardLeaving effects={effects}>
             <Card
               card={card}
               selected={isSelected}
@@ -967,7 +939,6 @@ const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlo
       pointedOut={isHint}
       dealDelayMs={dealDelayMs}
       missed={isMissed}
-      graceSaved={isGraceSaved}
       effects={effects}
     >
       <Card

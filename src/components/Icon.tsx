@@ -130,7 +130,6 @@ const ART_WEAPONS_ENCORE_MASK = require('../../assets/papercraft/weapons/encore-
 const ART_WEAPONS_FIELD_STONE = require('../../assets/papercraft/weapons/field-stone.webp') as ImageSourcePropType;
 const ART_WEAPONS_FLINT_SPARK = require('../../assets/papercraft/weapons/flint-spark.webp') as ImageSourcePropType;
 const ART_WEAPONS_FOG_LANTERN = require('../../assets/papercraft/weapons/fog-lantern.webp') as ImageSourcePropType;
-const ART_WEAPONS_FORTUNE_TOKEN = require('../../assets/papercraft/weapons/fortune-token.webp') as ImageSourcePropType;
 const ART_WEAPONS_FORTUNES_BLESSING = require('../../assets/papercraft/weapons/fortunes-blessing.webp') as ImageSourcePropType;
 const ART_WEAPONS_GLASS_SWORD = require('../../assets/papercraft/weapons/glass-sword.webp') as ImageSourcePropType;
 const ART_WEAPONS_GREEDY_CHEST = require('../../assets/papercraft/weapons/greedy-chest.webp') as ImageSourcePropType;
@@ -237,7 +236,6 @@ const ICON_REGISTRY = {
   'lorc/light-bulb': ART_ICONS_UPGRADE_SHARP_EYES,
   'lorc/clover': ART_ICONS_UPGRADE_SECOND_WIND,
   'lorc/snowflake-1': ART_ICONS_UI_SNOWFLAKE,
-  'delapouite/token': ART_WEAPONS_FORTUNE_TOKEN,
   'lorc/archery-target': ART_ICONS_SYN_BULLSEYE,
   'lorc/target-dummy': ART_ICONS_UI_TARGET_DUMMY,
   'delapouite/speedometer': ART_ICONS_UI_STOPWATCH,
@@ -557,7 +555,7 @@ function getCachedBoxStyle(size: number): ImageStyle {
 }
 
 interface IconProps {
-  /** Icon path like "delapouite/token" or "lorc/cat" */
+  /** Icon path like "lorc/crown-coin" or "lorc/cat" */
   name: IconName;
   /** Icon size in pixels (default: 24) */
   size?: number;

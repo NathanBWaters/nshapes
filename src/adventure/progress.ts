@@ -378,6 +378,9 @@ export const LEGACY_CHARM_BELT_EXTRA_COSTS = [900, 2000] as const;
 /** Coins spent on the removed Workshop `tarot_deck` upgrade refunded once on migration. */
 export const LEGACY_TAROT_DECK_COSTS = [800, 2400] as const;
 
+/** Coins spent on the removed Workshop `second_wind` upgrade refunded once on migration. */
+export const LEGACY_SECOND_WIND_COSTS = [1000, 2800, 6400] as const;
+
 /** Coins refunded when clamping legacy `charm_belt` tiers 2-3 down to the 1-tier optional 6th slot. */
 export const legacyCharmBeltRefund = (beltTier: number | undefined): number => {
   const tier = Math.max(0, Math.min(3, Math.floor(Number(beltTier) || 0)));
@@ -389,6 +392,12 @@ export const legacyCharmBeltRefund = (beltTier: number | undefined): number => {
 export const legacyTarotDeckRefund = (deckTier: number | undefined): number => {
   const tier = Math.max(0, Math.min(LEGACY_TAROT_DECK_COSTS.length, Math.floor(Number(deckTier) || 0)));
   return LEGACY_TAROT_DECK_COSTS.slice(0, tier).reduce((a, b) => a + b, 0);
+};
+
+/** Coins refunded when removing legacy `second_wind` (Grace) tiers from older saves. */
+export const legacySecondWindRefund = (secondWindTier: number | undefined): number => {
+  const tier = Math.max(0, Math.min(LEGACY_SECOND_WIND_COSTS.length, Math.floor(Number(secondWindTier) || 0)));
+  return LEGACY_SECOND_WIND_COSTS.slice(0, tier).reduce((a, b) => a + b, 0);
 };
 
 /** Coins a v1 save spent levelling fighters. */
@@ -524,9 +533,11 @@ const pruneWeaponTuningToArmory = (
 const migrateSaveCore = (save: AdventureSave): AdventureSave => {
   const beltRefund = legacyCharmBeltRefund(save.upgrades?.charm_belt);
   const deckRefund = legacyTarotDeckRefund(save.upgrades?.tarot_deck);
+  const secondWindRefund = legacySecondWindRefund(save.upgrades?.second_wind);
   const upgrades: Record<string, number> = { ...(save.upgrades ?? {}) };
   if (beltRefund > 0) upgrades.charm_belt = 1;
   delete upgrades.tarot_deck;
+  delete upgrades.second_wind;
 
   const {
     unlockedArcana: _dropUnlockedArcana,
@@ -539,19 +550,33 @@ const migrateSaveCore = (save: AdventureSave): AdventureSave => {
     equippedArcana?: unknown;
   };
 
+  const unlockedWeaponEvolutions = (save.unlockedWeaponEvolutions ?? []).filter(id => isWeaponEvolutionId(id));
+  const equippedEvolutions: Record<string, string> = {};
+  for (const [wId, evoId] of Object.entries(save.equippedEvolutions ?? {})) {
+    if (isWeaponEvolutionId(evoId) && weaponIdOfEvolution(evoId) === wId) {
+      equippedEvolutions[wId] = evoId;
+    }
+  }
+  const seenMechanics = [...new Set(
+    (save.seenMechanics ?? [])
+      .filter(m => m !== 'graces')
+      .map(m => (m === 'fighter_grace' ? 'fighter_grudge' : m))
+  )];
+
   const unlockedFighters = migrateFighterList(save.unlockedFighters);
   const next: AdventureSave = {
     ...rest,
-    coins: save.coins + legacyFighterRefund(save.fighterLevels) + beltRefund + deckRefund,
+    coins: save.coins + legacyFighterRefund(save.fighterLevels) + beltRefund + deckRefund + secondWindRefund,
     upgrades,
+    seenMechanics,
     fighterLevels: {},
     selectedFighter: migrateCharacterName(save.selectedFighter),
     unlockedFighters: unlockedFighters.length > 0 ? unlockedFighters : [...STARTING_FIGHTERS],
     claimedMapKeys: migrateClaimedMapKeys(save.claimedMapKeys),
     seenCoachMarks: normalizeCoachMarks(save.seenCoachMarks),
     charms: save.charms ?? [],
-    equippedEvolutions: save.equippedEvolutions ?? {},
-    unlockedWeaponEvolutions: save.unlockedWeaponEvolutions ?? [],
+    equippedEvolutions,
+    unlockedWeaponEvolutions,
     completedBounties: migrateCompletedBounties(save.completedBounties),
     bountyProgress: save.bountyProgress ?? {},
     bountyStats: {

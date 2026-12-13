@@ -162,7 +162,6 @@ describe('[TP-15] deterministic RNG injection & source guardrails', () => {
       weapons: WEAPONS.slice(0, 12),
       activeAttributes: run.attributes,
       connections: [],
-      graceUsed: false,
       rng: createRng(77).next,
     });
     const res2 = resolveMatch({
@@ -172,14 +171,13 @@ describe('[TP-15] deterministic RNG injection & source guardrails', () => {
       weapons: WEAPONS.slice(0, 12),
       activeAttributes: run.attributes,
       connections: [],
-      graceUsed: false,
       rng: createRng(77).next,
     });
     expect(res1.cards.map(c => c.id)).toEqual(res2.cards.map(c => c.id));
     expect(res1.weaponEffects.notifications).toEqual(res2.weaponEffects.notifications);
 
     // Direct processWeaponEffects & rollBridgeEffects with injected RNG
-    processWeaponEffects(run.board, set, { ...DEFAULT_PLAYER_STATS, healingChance: 50, coinGainChance: 150 }, WEAPONS, run.attributes, false, undefined, false, createRng(55).next);
+    processWeaponEffects(run.board, set, { ...DEFAULT_PLAYER_STATS, healingChance: 50, coinGainChance: 150 }, WEAPONS, run.attributes, false, undefined, createRng(55).next);
     rollBridgeEffects('onDestruction', WEAPONS, createRng(55).next);
 
     expect(randomSpy).not.toHaveBeenCalled();
@@ -656,8 +654,27 @@ describe('[TP-18] save backup codes, version > 1 fallback & transactional evolut
     expect(charmSlots({ ...s0, stars: { [SLOT_4_UNLOCK_LEVEL]: 1, [SLOT_5_UNLOCK_LEVEL]: 1 } })).toBe(5);
     expect(charmSlots({ ...s0, stars: { [SLOT_4_UNLOCK_LEVEL]: 1, [SLOT_5_UNLOCK_LEVEL]: 1 }, upgrades: { charm_belt: 1 } })).toBe(6);
 
+    // 1b. Legacy second_wind tiers refund [1000, 2800, 6400] once and prune removed Grace weapons/evolutions
+    const legacyGraceSave = {
+      ...createNewSave(),
+      coins: 50,
+      armory: ['blast-powder', 'second-chance', 'fortune-token', 'grace-conduit', 'chaos-conduit'],
+      charms: ['blast-powder', 'second-chance'],
+      upgrades: { second_wind: 3 },
+      unlockedWeaponEvolutions: ['blast-powder:cluster-charge', 'second-chance:iron-will'],
+      equippedEvolutions: { 'blast-powder': 'blast-powder:cluster-charge', 'second-chance': 'second-chance:iron-will' },
+    };
+    const mGrace = migrateSave(legacyGraceSave);
+    expect(mGrace.coins).toBe(50 + 1000 + 2800 + 6400);
+    expect(mGrace.upgrades.second_wind).toBeUndefined();
+    expect(mGrace.armory).toEqual(['blast-powder']);
+    expect(mGrace.charms).toEqual(['blast-powder']);
+    expect(mGrace.unlockedWeaponEvolutions).toEqual(['blast-powder:cluster-charge']);
+    expect(mGrace.equippedEvolutions['second-chance']).toBeUndefined();
+    expect(migrateSave(mGrace).coins).toBe(mGrace.coins);
+
     // 4. Bounty-Exclusive Lv 1 -> 5 progression (own 3 bounties + 5-5 clear)
-    const exId = 'chaos-conduit';
+    const exId = 'soul-harvest';
     const exBounties = getWeaponBounties(exId).map(b => b.id);
     expect(exBounties).toHaveLength(3);
     let exSave = { ...createNewSave(), armory: [exId], completedBounties: ['bounty_blast_powder_1'] };

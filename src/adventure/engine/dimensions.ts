@@ -421,7 +421,6 @@ export const tickDimension = (d: Draft, activeMs: number): boolean => {
 
 export interface DimensionMatchContext {
   matched: readonly Card[];
-  graceUsed: boolean;
   auto: boolean;
   allUnique: boolean;
   rainbow: boolean;
@@ -437,7 +436,6 @@ export interface DimensionMatchContext {
 }
 
 const hasActiveSameTrait = (d: Pick<RunState, 'attributes' | 'simplified'>, ctx: DimensionMatchContext): boolean => {
-  if (ctx.graceUsed) return false;
   const simp = activeSimplifiedTraits(d);
   const active = d.attributes.filter(a => !simp.includes(a));
   const concrete = ctx.matched.filter(c => !c.isWild);
@@ -464,7 +462,7 @@ const gateDeltaForMatch = (
     case 'ignite_cards':
       return { mode: 'add', value: Math.max(0, ctx.ignitedDelta) };
     case 'all_unique_sets':
-      return { mode: 'add', value: !ctx.graceUsed && ctx.allUnique ? 1 : 0 };
+      return { mode: 'add', value: ctx.allUnique ? 1 : 0 };
     case 'combo_reach':
       return { mode: 'max', value: ctx.combo };
     case 'parry_landed':
@@ -476,7 +474,7 @@ const gateDeltaForMatch = (
     case 'same_trait_sets':
       return { mode: 'add', value: hasActiveSameTrait(d, ctx) ? 1 : 0 };
     case 'rainbow_sets':
-      return { mode: 'add', value: !ctx.graceUsed && ctx.rainbow ? 1 : 0 };
+      return { mode: 'add', value: ctx.rainbow ? 1 : 0 };
     case 'bonus_cards':
       return { mode: 'add', value: Math.max(0, ctx.bonusCardsMatchedDelta) };
   }

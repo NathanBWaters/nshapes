@@ -23,12 +23,9 @@ export const describeChallengeDef = (c: ChallengeDef, level?: LevelDef): string 
     case 'timeLeft': return `Win with ${c.n}+ seconds left`;
     case 'rainbows': return `Land ${plural(c.n, 'Rainbow Match', 'Rainbow Matches')}`;
     case 'streak': return `Make ${c.n} matches in a row without a mistake`;
-    case 'noGrace': return 'Win without using a Grace';
     case 'hintsLeft': return `Win with ${c.n}+ hints unused`;
-    case 'gracesLeft': return `Win with ${c.n}+ Graces unused`;
     case 'enemy': return (level ? levelDefeatCondition(level) : undefined) ?? 'Defeat the enemy';
     case 'useHints': return `Use ${plural(c.n, 'hint')}`;
-    case 'graceSaves': return `Get saved by ${plural(c.n, 'Grace')}`;
     case 'evolutions': return c.n === 1 ? 'Trigger a Weapon Evolution' : `Trigger ${c.n} Weapon Evolutions`;
     case 'distinctEvolutions': return `Ignite ${c.n} different Weapon Evolutions`;
     case 'defuseTraps': return `Defuse ${plural(c.n, 'trap')}`;
@@ -91,7 +88,6 @@ export const challengeCount = (run: RunState, c: ChallengeDef): number | null =>
     case 'rainbows': return fm?.rainbows ?? s.allDifferentMatches;
     case 'streak': return s.maxStreak;
     case 'useHints': return s.hintsUsed;
-    case 'graceSaves': return s.gracesUsed;
     case 'evolutions': return run.evolutionsTriggered;
     case 'distinctEvolutions': return fm?.distinctWeaponsEvolved ?? 0;
     case 'defuseTraps': return run.trapsDefused;
@@ -138,9 +134,7 @@ export const evaluateChallenge = (run: RunState, c: ChallengeDef): ChallengeProg
     case 'fullHearts': return { text, met: s.damageReceived === 0, failed: s.damageReceived > 0 };
     case 'movesLeft': return { text, met: (run.movesLeft ?? 0) >= c.n, failed: (run.movesLeft ?? 0) < c.n };
     case 'timeLeft': return { text, met: (run.timeLeft ?? 0) >= c.n, failed: (run.timeLeft ?? 0) < c.n };
-    case 'noGrace': return { text, met: s.gracesUsed === 0, failed: s.gracesUsed > 0 };
     case 'hintsLeft': return { text, met: run.stats.hints >= c.n, failed: run.stats.hints < c.n };
-    case 'gracesLeft': return { text, met: run.stats.graces >= c.n, failed: run.stats.graces < c.n };
     case 'enemy': return { text, met: run.foe.checkDefeatCondition(s), failed: false };
     case 'streak': return { text: `${text} (best ${s.maxStreak}/${c.n})`, met: s.maxStreak >= c.n, failed: false };
     case 'bigHit': return { text: `${text} (best ${Math.round(run.biggestHit)})`, met: run.biggestHit >= c.n, failed: false };

@@ -121,7 +121,7 @@ export const getFeaturesForLevel = (level: LevelDef, save: AdventureSave): Set<F
 };
 
 /**
- * Whole-number stats (hearts, graces, board cards, hints, links) use clean
+ * Whole-number stats (hearts, board cards, hints, links) use clean
  * integer Lv 1-5 breakpoints and whole-unit Workshop tiers. This
  * helper guarantees clean integer values deterministically with zero random
  * fight-start rounding (`_rand` is retained for call-site compatibility).
@@ -215,7 +215,7 @@ export const startingLoadout = (
   });
 
   // Time gains are exactly the seconds the weapons say (Free Play adds them to a 10s base)
-  let stats: PlayerStats = { ...DEFAULT_PLAYER_STATS, hints: 0, graces: 0, timeGainAmount: 0, effectCaps: { ...DEFAULT_PLAYER_STATS.effectCaps! } };
+  let stats: PlayerStats = { ...DEFAULT_PLAYER_STATS, hints: 0, timeGainAmount: 0, effectCaps: { ...DEFAULT_PLAYER_STATS.effectCaps! } };
   for (const w of weapons) stats = applyWeaponToStats(stats, w);
   stats = resolveWholeStats(stats, rand);
   let bonusDamagePerMatch = 0;
@@ -227,13 +227,10 @@ export const startingLoadout = (
     bonusDamagePerMatch += u.bonusDamage?.(tier) ?? 0;
     coinBonusPercent += u.coinBonusPercent?.(tier) ?? 0;
   }
-  // Features gate whole systems: no hints/graces before they're taught
+  // Features gate whole systems: no hints before they're taught
   stats.hints = features.has('hints') ? stats.hints + (level.rules.startingHints ?? 0) : 0;
   stats.maxHints = Math.max(stats.maxHints, stats.hints);
-  stats.graces = features.has('graces') ? stats.graces + (level.rules.startingGraces ?? 0) : 0;
-  if (!features.has('graces')) stats.graceGainChance = 0;
   if (!features.has('hints')) stats.hintGainChance = 0;
-  stats.maxGraces = Math.max(stats.maxGraces, stats.graces);
 
   const heartBonus = stats.maxHealth - DEFAULT_PLAYER_STATS.maxHealth + (modifiers.maxHearts ?? 0);
   const maxHearts = features.has('hearts') ? Math.max(1, level.rules.hearts + heartBonus) : null;
@@ -418,7 +415,7 @@ const clashesWithSelected = (selected: readonly string[], candidate: string): bo
 // Untimed levels convert Time gains into evolution extension + bonus damage (D8), so Time weapons only take a gentle tiebreaker.
 const TIME_FOCUSED_WEAPONS = new Set(['chrono-shard', 'time-drop', 'temporal-rift']);
 const BLAST_CLEAR_WEAPONS = new Set(['blast-powder', 'prismatic-ray', 'flint-spark', 'chaos-shard', 'echo-stone']);
-const SURVIVAL_WEAPONS = new Set(['mending-charm', 'life-vessel', 'life-link', 'second-chance', 'fortune-token']);
+const SURVIVAL_WEAPONS = new Set(['mending-charm', 'life-vessel', 'life-link']);
 
 export interface AutoBuildResult {
   save: AdventureSave;

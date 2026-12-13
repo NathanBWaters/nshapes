@@ -272,7 +272,7 @@ export default function SynergyGraphStudio({ onBack }: Props) {
                       );
                     })}
 
-                    {/* 31 Nodes */}
+                    {/* 30 Nodes */}
                     {SYNERGY_ATTR_IDS.map((id, idx) => {
                       const meta = SYNERGY_ATTR_META[id];
                       const pos = nodePositions[id];
@@ -584,7 +584,7 @@ export default function SynergyGraphStudio({ onBack }: Props) {
                 <TextInput
                   value={search}
                   onChangeText={setSearch}
-                  placeholder="Search 60 weapons or 180 evolutions..."
+                  placeholder="Search 56 weapons or 168 evolutions..."
                   placeholderTextColor="#7A7265"
                   style={st.searchInput}
                 />

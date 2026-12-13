@@ -139,7 +139,7 @@ The mistake was trying to achieve exponential scaling by **gluing `+0.10×` / `+
 |---|---|---|---|---|
 | **Tier 1: Easy / Auto-Pilot / Utility** | Zero extra planning; fires automatically on normal matching or gives passive safety/space. | *Blast Powder, Field Stone, Mending Charm, Chrono Shard, Life Vessel, Flint Spark, Chaos Shard, Field utility* | **Flat / Modest / Pure Utility.** Zero compounding base-weapon multipliers! | Keep these ultra-clean, welcoming floors and combo enablers. Easy weapons should NEVER outscale planning weapons. |
 | **Tier 2: Tactical Hunt / Rhythm / Board Shaping** | Makes you scan for specific cards, spots, colors, shapes, or rhythm beats. | *Piñata, Magnet, War Drum, Mirror Shard, Bounty Poster, Rally Horn, Odd One Out, Link Stone, Echo Stone* | **Strong Steady Scaling** via **ONE** clean escalating lever tied to its own feat. | Every feat you hit visibly upgrades that weapon's own number or adds one clean scaling step for the rest of the fight. |
-| **Tier 3: High-Skill / Multi-Turn Planning / Bold Risk** | Demands waiting, holding cards, risky parries, sacrificing hearts/slots/graces, strict sequences, or juggling hazards. | *Counter Fanfare, Powder Keg, Greedy Chest, Long Fuse, Cursed Idol, Decoy, Glass Sword, Horizon Monolith, Sanctuary Pulse, Storm/Viper/Cairn passives* | **DRAMATIC EXPONENTIAL SCALING ("Big Number Go Up!")** — doubling, huge stacking multipliers, or permanent board-wide transformation! | Earn the right to go nuclear! Deliver exponential power through **ONE bold, unmistakable lever** — never 4 tiny stacked multipliers. |
+| **Tier 3: High-Skill / Multi-Turn Planning / Bold Risk** | Demands waiting, holding cards, risky parries, sacrificing hearts/slots/shields, strict sequences, or juggling hazards. | *Counter Fanfare, Powder Keg, Greedy Chest, Long Fuse, Cursed Idol, Decoy, Glass Sword, Horizon Monolith, Sanctuary Pulse, Storm/Viper/Cairn passives* | **DRAMATIC EXPONENTIAL SCALING ("Big Number Go Up!")** — doubling, huge stacking multipliers, or permanent board-wide transformation! | Earn the right to go nuclear! Deliver exponential power through **ONE bold, unmistakable lever** — never 4 tiny stacked multipliers. |
 
 ### 4.2 Five Clean Exponential Patterns (Zero Math Soup!)
 Use these 5 proven patterns to make hard evolutions & passives scale exponentially in **one mom-readable sentence**:
@@ -171,7 +171,7 @@ Nathan repeatedly highlighted this as his favorite part of roguelike build-craft
 - **Great drawbacks are active levers, not boring stat taxes:**
   - Shrinking the board toward `6` cards (`Immortal Bloom`) → enables Compact Board payoffs!
   - Making the entire board **Sticky** (`Horizon Monolith`) or a row Sticky (`Phoenix Pyre`) → obstacle alone, nuclear combo with **Board Wipe** or Sticky-shatter payoffs!
-  - Spending **1 heart** (`Sanctuary Pulse`), **1 Max Heart** (`Devil's Bargain` / `Nine Scars`), **Graces**, **Overshields**, or **Clock Time** → feeds low-HP / `Scrappy` / `Grudge` / anti-stat builds!
+  - Spending **1 heart** (`Sanctuary Pulse`), **1 Max Heart** (`Devil's Bargain` / `Nine Scars`), **Overshields**, or **Clock Time** → feeds low-HP / `Scrappy` / `Grudge` / anti-stat builds!
   - Turning **Shading ON** manually → harder 4-trait scanning, massive damage multiplier!
 - **Late-Term Scaling Passives (3 per fighter, pick 1 mid/late run):**
   - Discovered mid-run (Act 2 Boss in Summit; mutually exclusive skill-tree picks in Adventure — **never** forced up-front as a confusing "Scaling Stance").
@@ -189,8 +189,8 @@ Always plug into NShapes' unified mechanics (`docs/build-and-evolution-philosoph
 - **Echo Set:** Every auto-matched Set (`Echo Stone`, `Chain Reaction`, Axolotl's `Big Scoop`, etc.). Counts as a full Set for on-Set rules; primed `nextSetMultiplier` & `"every Nth Set"` reserve themselves for manual Sets.
 - **Sticky:** Multi-hit cards (`health >= 2`). Normal blasts chip 1 hit; full **Board Wipes** shatter all Sticky cards immediately.
 - **Card Power vs. Board-Slot Power:** **Card Power** = temporary bonus on a card (gone when matched/destroyed). **Board-Slot Power** = permanent bonus on a board spot (stays on every new card dealt there).
-- **Grace vs. Overshield:** **Grace** = forgives a 1-feature near-miss mistake. **Overshield** (`Shield`) = blocks **any 1 heart loss**.
-- **Retired mechanics (NEVER reintroduce):** Auto-hints on weapons/passives, XP, Arcana, universal evolution stat chassis, jagged non-5% odds.
+- **Overshield (`Shield`):** Blocks **any 1 heart loss**.
+- **Retired mechanics (NEVER reintroduce):** Graces (removed completely), Auto-hints on weapons/passives, XP, Arcana, universal evolution stat chassis, jagged non-5% odds.
 - **CI Synergy Graph Floor (`npm run validate:synergies`):** Every one of the **30 granular nodes** must keep `≥ 8` bridging weapons/evolutions, `≥ 6` distinct base weapons, `≥ 4` enablers, `≥ 4` payoffs, and `≥ 2` anti/tradeoff edges — and every declared synergy tag must truthfully match live runtime rules (`synergyAudit.ts`). **When simplifying a cluttered evolution, preserve its core synergy bridge(s) while cutting the noise!**
 
 ---
@@ -318,7 +318,7 @@ Run every single weapon, evolution, growth track, scaling passive, and fighter p
 - [ ] **4. Effort Matches Exponential Payoff:** Easy auto-pilot items stay simple & modest; high-thought / planning / risky items get **ONE bold, unmistakable exponential scaling lever** (never 4 tiny `+0.10×` sprinkles).
 - [ ] **5. Real Tradeoffs & Build Inspiration:** After reading it, can you immediately imagine at least one fun combo with another weapon or fighter? Are drawbacks meaningful and convertible into builds?
 - [ ] **6. Sakurai Sharpness & Honesty:** Fits in one sharp sentence (`tagline <= 155` chars, target `55–115`; `shortVerb <= 58` chars), percentages are clean `5%` intervals, and copy matches actual engine math 100%.
-- [ ] **7. Canonical Keywords & 30-Node Synergy Integrity:** Uses only canonical keywords (`Mark`, `Echo Set`, `Sticky`, `Card Power`, `Board-Slot Power`, `Grace`, `Overshield`, `Board Wipe`, `Parry`, `Stagger`, `Shading`, `Links`, `Holo`), and `npm run validate:synergies` passes all 30 node floors (`≥ 8` bridges, `≥ 6` base weapons, `≥ 4` enablers, `≥ 4` payoffs, `≥ 2` anti, `≤ 10` workhorses).
+- [ ] **7. Canonical Keywords & 30-Node Synergy Integrity:** Uses only canonical keywords (`Mark`, `Echo Set`, `Sticky`, `Card Power`, `Board-Slot Power`, `Overshield`, `Board Wipe`, `Parry`, `Stagger`, `Shading`, `Links`, `Holo`), and `npm run validate:synergies` passes all 30 node floors (`≥ 8` bridges, `≥ 6` base weapons, `≥ 4` enablers, `≥ 4` payoffs, `≥ 2` anti, `≤ 10` workhorses).
 - [ ] **8. Balance Era & Verification Gates:** Any mechanical weapon/evolution/passive rewrite records a Balance Era (`npm run balance:era:record`), runs the balance loop (`balance:report`, `balance:gauntlet`, `balance:power`), and passes `npm run verify:guardrails && npm run test:fast`.
 
 ---
@@ -347,5 +347,7 @@ Players (and Nathan on his phone via **Settings → Feedback** or by **long-pres
   - *Loves:* Bold single-lever exponential payoffs tied to planning/skill (*Sanctuary Pulse*, *Counter Fanfare*, *Row by Row*, *Horizon Monolith*, *Candy Barrage*, *Buddy Gem*, *Marked Column*); tactile Brotato `+/-` tradeoffs that create real build tension; instant 1st-read clarity.
   - *Dislikes / Cut Triggers:* 4–5 clause kitchen sinks stacking unrelated micro-bonuses (`+0.10×/card over 12 & +0.15×/Overheal ...`); fake duration clocks (`26s`/`28s`) on permanent evolutions; math-soup shorthand (`compound`, `perm`, `mult`, `dmg`, `diffCount`, `(Ascend: ...)`); flat stat-stick passives with no build story.
 - **2026-12-05 (Feedback Sweep #1 — 7 base weapon notes):**
-  - *Loves:* Ultra-clean 1-line utility cards (*Field Stone* `+3 starting board size`); crisp instant-burst identity (*Blast Powder*); Brotato resource-hoard-vs-spend tradeoffs (*Second Chance* starting with `+2` Graces and adding `+2` Set damage per held Grace); and earned pattern-streak proc scaling on utility weapons (*Fortune Token* `3` all-different-color Sets in a row → `+10%` Grace chance up to `50%`; *Growth Seed* `3` all-Circle Sets in a row → `+10%` board-growth chance).
+  - *Loves:* Ultra-clean 1-line utility cards (*Field Stone* `+3 starting board size`); crisp instant-burst identity (*Blast Powder*); Brotato resource-hoard-vs-spend tradeoffs; and earned pattern-streak proc scaling on utility weapons (*Growth Seed* `3` all-Circle Sets in a row → `+10%` board-growth chance).
   - *Dislikes / Cut Triggers:* Identical damage/coin stats across two offensive base weapons (*Flint Spark* must feel mechanically distinct from *Blast Powder* via spreading chain fire + permanent scorched Board-Slot Power); guaranteed wave healing over percent-chance healing (`10%` is the right baseline for powerful heal effects like *Life Vessel*); tiny flat `5%` proc rates with no way to scale them up during a short fight.
+- **2026-12-12 (Grace mechanic cut):**
+  - *Dislikes / Cut Triggers:* Grace (1-trait near-miss forgiveness) felt unfun and redundant with Overshields — cut entirely along with its 4 dedicated Armory weapons and synergy node. Never reintroduce Grace.

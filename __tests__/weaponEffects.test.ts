@@ -18,7 +18,6 @@ import { createRng } from '@/adventure/engine/rng';
 const UNCAPPED_EFFECT_CAPS: EffectCaps = {
   echo: 100,
   laser: 100,
-  graceGain: 100,
   explosion: 100,
   hint: 100,
   timeGain: 100,
@@ -631,16 +630,6 @@ describe('processWeaponEffects', () => {
     const result = processWeaponEffects(board, matchedCards, stats);
     expect(result.bonusTime).toBe(15);
     expect(result.notifications).toContain('+15s');
-  });
-
-  it('should process grace gain chance', () => {
-    const board = createTestBoard();
-    const matchedCards = [board[0], board[1], board[2]];
-    const stats: PlayerStats = { ...DEFAULT_PLAYER_STATS, graceGainChance: 100, effectCaps: UNCAPPED_EFFECT_CAPS };
-
-    const result = processWeaponEffects(board, matchedCards, stats);
-    expect(result.bonusGraces).toBe(1);
-    expect(result.notifications).toContain('+1 Grace');
   });
 
   it('should process board growth chance', () => {
@@ -1486,7 +1475,6 @@ describe('Prismatic Ray scaling, geometric aiming, Soul Harvest per-card rolls &
       weapons: [],
       activeAttributes: ['shape', 'color', 'number'],
       connections,
-      graceUsed: false,
     });
     expect(res.weaponEffects.autoMatchedSets.length).toBe(1);
     expect(res.weaponEffects.fireCards.length).toBeGreaterThan(0);

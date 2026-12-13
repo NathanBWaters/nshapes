@@ -13,13 +13,13 @@ import { createRng } from '@/adventure/engine/rng';
 
 describe('Weapon Definitions', () => {
   describe('WEAPONS array', () => {
-    it('should have exactly 29 weapons (28 shared + 1 Free-Play-only; duplicate revenge-linker lives in ADVENTURE_WEAPONS)', () => {
-      expect(WEAPONS.length).toBe(29);
+    it('should have exactly 25 weapons (24 shared + 1 Free-Play-only; duplicate revenge-linker lives in ADVENTURE_WEAPONS)', () => {
+      expect(WEAPONS.length).toBe(25);
     });
 
-    it('should have 19 common weapons', () => {
+    it('should have 17 common weapons', () => {
       const commons = WEAPONS.filter(w => w.rarity === 'common');
-      expect(commons.length).toBe(19);
+      expect(commons.length).toBe(17);
     });
 
     it('should have 1 rare weapon (Sympathetic Flames, Free Play only)', () => {
@@ -32,9 +32,9 @@ describe('Weapon Definitions', () => {
       expect(epics.length).toBe(0);
     });
 
-    it('should have 9 legendary weapons (bridges, connector specials, Chain Reaction)', () => {
+    it('should have 7 legendary weapons (bridges, connector specials, Chain Reaction)', () => {
       const legendaries = WEAPONS.filter(w => w.rarity === 'legendary');
-      expect(legendaries.length).toBe(9);
+      expect(legendaries.length).toBe(7);
     });
 
     it('has unique ids and no cap-increase (Mastery) weapons', () => {
@@ -49,8 +49,6 @@ describe('Weapon Definitions', () => {
         'Field Stone',
         'Growth Seed',
         'Flint Spark',
-        'Second Chance',
-        'Fortune Token',
         'Life Vessel',
         'Mending Charm',
         'Crystal Orb',
@@ -146,14 +144,6 @@ describe('Weapon Definitions', () => {
       });
     });
 
-    it('Second Chance should have graces effect', () => {
-      const secondChances = WEAPONS.filter(w => w.name === 'Second Chance');
-      secondChances.forEach(weapon => {
-        expect(weapon.effects).toHaveProperty('graces');
-        expect(weapon.effects.graces).toBeGreaterThan(0);
-      });
-    });
-
     it('Chrono Shard should have startingTime effect', () => {
       const chronoShards = WEAPONS.filter(w => w.name === 'Chrono Shard');
       chronoShards.forEach(weapon => {
@@ -172,7 +162,7 @@ describe('Weapon Definitions', () => {
 
     it('every number a weapon has grows by a flat amount per level (perLevel)', () => {
       const levelled = WEAPONS.filter(w => w.perLevel);
-      expect(levelled.length).toBeGreaterThanOrEqual(28);
+      expect(levelled.length).toBeGreaterThanOrEqual(24);
       for (const w of levelled) {
         for (const [key, gain] of Object.entries(w.perLevel!)) {
           expect(gain).toBeGreaterThan(0);
@@ -372,25 +362,25 @@ describe('Stats Calculation', () => {
     it('should combine effects from different weapon types', () => {
       const player = initializePlayer('test', 'Test Player', 'Orange Tabby');
 
-      // Add Life Vessel (+1 maxHealth) and Second Chance (+1 grace)
+      // Add Life Vessel (+1 maxHealth) and Crystal Orb (+1 maxHints)
       // Orange Tabby starts with Life Vessel (+1) and Mending Charm (+5 healing)
       const lifeVessel = WEAPONS.find(
         w => w.name === 'Life Vessel' && w.rarity === 'common'
       )!;
-      const secondChance = WEAPONS.find(
-        w => w.name === 'Second Chance' && w.rarity === 'common'
+      const crystalOrb = WEAPONS.find(
+        w => w.name === 'Crystal Orb' && w.rarity === 'common'
       )!;
 
       player.weapons.push(lifeVessel);
-      player.weapons.push(secondChance);
+      player.weapons.push(crystalOrb);
 
       const baseStats = initializePlayer('test2', 'Test Player 2', 'Orange Tabby');
       const totalStats = calculatePlayerTotalStats(player);
 
       // +2 = +1 from starting Life Vessel + 1 from added
       expect(totalStats.maxHealth).toBe(baseStats.stats.maxHealth + 2);
-      // +1 from added Second Chance (Orange Tabby doesn't start with any graces)
-      expect(totalStats.graces).toBe(baseStats.stats.graces + 1);
+      // +1 from added Crystal Orb (Orange Tabby doesn't start with Crystal Orb)
+      expect(totalStats.maxHints).toBe(baseStats.stats.maxHints + 1);
     });
 
     it('should correctly calculate explosionChance from Blast Powder', () => {

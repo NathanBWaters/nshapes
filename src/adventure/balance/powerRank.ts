@@ -34,6 +34,8 @@ import type {
   PostHogAuditLedger,
   PostHogBalanceSignals,
 } from '../../analytics/posthogRules';
+import { ALL_ARMORY_WEAPON_IDS } from '../data/armory';
+import { WEAPON_EVOLUTIONS } from '../data/evolutions';
 import { roleLabel, WEAPON_ROLES, type WeaponRole } from '../data/weaponRoles';
 import type { FullBalanceAtlasData, WeaponExtendedRow } from './analytics';
 import type { GauntletMover, GauntletReport } from './gauntlet';
@@ -804,12 +806,17 @@ const buildCategoryRanking = (
 
 // ─── Category Builders ───────────────────────────────────────────────────────
 
+const ACTIVE_ARMORY_SET: ReadonlySet<string> = new Set(ALL_ARMORY_WEAPON_IDS);
+const ACTIVE_EVO_SET: ReadonlySet<string> = new Set(WEAPON_EVOLUTIONS.map(e => e.id));
+
 const buildWeaponItems = (
   snapshot: Snapshot,
   analytics: FullBalanceAtlasData,
   gauntlet?: GauntletReport | null
 ): RawCategoryItem[] => {
-  const weapons: readonly WeaponExtendedRow[] = analytics.weaponsSuite.weapons;
+  const weapons: readonly WeaponExtendedRow[] = analytics.weaponsSuite.weapons.filter(w =>
+    ACTIVE_ARMORY_SET.has(w.id)
+  );
   const shapById = new Map(analytics.coveringSuite.weaponShapley.map(s => [s.id, s.shapleyMult]));
   const gauntletById = new Map((gauntlet?.weapons ?? []).map(w => [w.id, w]));
 
@@ -967,7 +974,7 @@ const buildEvolutionItems = (
   const legacyPairSuite = analytics.pairSuite as FullBalanceAtlasData['pairSuite'] & {
     recipes?: LegacyRecipeRow[];
   };
-  const evoRows = analytics.pairSuite.evolutions ?? [];
+  const evoRows = (analytics.pairSuite.evolutions ?? []).filter(e => ACTIVE_EVO_SET.has(e.id));
   const schema: 'per_weapon_192' | 'legacy_recipes' = evoRows.length > 0 ? 'per_weapon_192' : 'legacy_recipes';
 
   interface NormalizedEvoInput {

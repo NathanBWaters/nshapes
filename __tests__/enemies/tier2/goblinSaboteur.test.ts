@@ -19,10 +19,8 @@ const createEmptyStats = (): RoundStats => ({
   allDifferentMatches: 0,
   allSameColorMatches: 0,
   squiggleMatches: 0,
-  gracesUsed: 0,
   hintsUsed: 0,
   hintsRemaining: 3,
-  gracesRemaining: 2,
   damageReceived: 0,
   weaponEffectsTriggered: new Set(),
   currentScore: 0,
@@ -38,10 +36,12 @@ const createEmptyStats = (): RoundStats => ({
 describe('Goblin Saboteur', () => {
   describe('weapon counters', () => {
     it('counters 3 weapon types at 50%', () => {
+      const validTypes = ['fire', 'explosion', 'laser', 'hint', 'time', 'healing'];
       const enemy = createGoblinSaboteur();
       const uiMods = enemy.getUIModifiers();
       expect(uiMods.weaponCounters?.length).toBe(3);
       uiMods.weaponCounters?.forEach((counter) => {
+        expect(validTypes).toContain(counter.type);
         expect(counter.reduction).toBe(50);
       });
     });

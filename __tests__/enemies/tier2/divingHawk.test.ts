@@ -206,15 +206,6 @@ describe('Diving Hawk', () => {
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('ignores graces remaining', () => {
-        const enemy = createDivingHawk();
-        const stats = createRoundStats({
-          gracesRemaining: 10,
-          allDifferentMatches: 2,
-        });
-        expect(enemy.checkDefeatCondition(stats)).toBe(false);
-      });
-
       it('ignores hints remaining', () => {
         const enemy = createDivingHawk();
         const stats = createRoundStats({
@@ -765,12 +756,6 @@ describe('Diving Hawk', () => {
       const enemy = createDivingHawk();
       const statMods = enemy.getStatModifiers();
       expect(statMods.hintGainChanceReduction).toBeUndefined();
-    });
-
-    it('does not reduce grace gain chance', () => {
-      const enemy = createDivingHawk();
-      const statMods = enemy.getStatModifiers();
-      expect(statMods.graceGainChanceReduction).toBeUndefined();
     });
 
     it('does not reduce time gain chance', () => {

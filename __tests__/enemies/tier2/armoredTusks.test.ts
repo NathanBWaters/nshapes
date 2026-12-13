@@ -108,12 +108,6 @@ describe('Armored Tusks', () => {
         expect(statMods.hintGainChanceReduction).toBeUndefined();
       });
 
-      it('does not modify grace gain chance', () => {
-        const enemy = createArmoredTusks();
-        const statMods = enemy.getStatModifiers();
-        expect(statMods.graceGainChanceReduction).toBeUndefined();
-      });
-
       it('does not modify time gain chance', () => {
         const enemy = createArmoredTusks();
         const statMods = enemy.getStatModifiers();
@@ -314,14 +308,6 @@ describe('Armored Tusks', () => {
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns false with fire and grace', () => {
-        const enemy = createArmoredTusks();
-        const stats = createRoundStats({
-          weaponEffectsTriggered: new Set(['fire', 'grace']),
-        });
-        expect(enemy.checkDefeatCondition(stats)).toBe(false);
-      });
-
       it('returns false with fire and time', () => {
         const enemy = createArmoredTusks();
         const stats = createRoundStats({
@@ -346,10 +332,10 @@ describe('Armored Tusks', () => {
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns false with explosion and grace', () => {
+      it('returns false with explosion and time', () => {
         const enemy = createArmoredTusks();
         const stats = createRoundStats({
-          weaponEffectsTriggered: new Set(['explosion', 'grace']),
+          weaponEffectsTriggered: new Set(['explosion', 'time']),
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
@@ -365,7 +351,7 @@ describe('Armored Tusks', () => {
       it('returns false with only non-destruction effects', () => {
         const enemy = createArmoredTusks();
         const stats = createRoundStats({
-          weaponEffectsTriggered: new Set(['hint', 'grace', 'time', 'healing']),
+          weaponEffectsTriggered: new Set(['hint', 'time', 'healing']),
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
@@ -380,10 +366,10 @@ describe('Armored Tusks', () => {
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
-      it('returns true with fire, laser, and grace', () => {
+      it('returns true with fire, laser, and healing', () => {
         const enemy = createArmoredTusks();
         const stats = createRoundStats({
-          weaponEffectsTriggered: new Set(['fire', 'laser', 'grace']),
+          weaponEffectsTriggered: new Set(['fire', 'laser', 'healing']),
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
@@ -404,7 +390,6 @@ describe('Armored Tusks', () => {
             'explosion',
             'laser',
             'hint',
-            'grace',
             'time',
             'healing',
           ]),
@@ -415,7 +400,7 @@ describe('Armored Tusks', () => {
       it('returns false with one destruction effect plus many non-destruction', () => {
         const enemy = createArmoredTusks();
         const stats = createRoundStats({
-          weaponEffectsTriggered: new Set(['fire', 'hint', 'grace', 'time', 'healing', 'holographic']),
+          weaponEffectsTriggered: new Set(['fire', 'hint', 'time', 'healing', 'holographic']),
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });

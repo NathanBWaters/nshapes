@@ -14,8 +14,6 @@ export const DEFAULT_PLAYER_STATS: PlayerStats = {
   freeRerolls: STARTING_STATS.freeRerolls,
   explosion: 0,
   damage: 1,
-  graces: STARTING_STATS.graces,
-  maxGraces: STARTING_STATS.maxGraces,
   bombTimer: 20,
   hints: STARTING_STATS.hints,
   maxHints: STARTING_STATS.maxHints,
@@ -29,7 +27,6 @@ export const DEFAULT_PLAYER_STATS: PlayerStats = {
   boardGrowthChance: STARTING_STATS.boardGrowthChance,
   boardGrowthAmount: STARTING_STATS.boardGrowthAmount,
   fireSpreadChance: STARTING_STATS.fireSpreadChance,
-  graceGainChance: STARTING_STATS.graceGainChance,
   healingChance: STARTING_STATS.healingChance,
   hintGainChance: STARTING_STATS.hintGainChance,
   coinGainChance: STARTING_STATS.coinGainChance,
@@ -94,7 +91,7 @@ export const CHARACTERS: Character[] = [
   {
     name: 'Panda',
     description: 'Plush, chill, and way too stubborn to quit - turns every slip into payback',
-    startingWeapons: ['Second Chance', 'Fortune Token'],
+    startingWeapons: ['Life Vessel', 'Mending Charm'],
     icon: 'delapouite/panda',
     baseStats: {}
   },
@@ -122,7 +119,7 @@ export const CHARACTERS: Character[] = [
   {
     name: 'Bandit Raccoon',
     description: 'Masked forger who turns exact 1-trait near-misses into explosive Contraband heists',
-    startingWeapons: ['Second Chance', "Fortune's Favor"],
+    startingWeapons: ["Fortune's Favor", 'Mending Charm'],
     icon: 'delapouite/raccoon-head',
     baseStats: {}
   },
@@ -230,38 +227,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     perLevel: { fireSpreadChance: 5, burnDamage: 0.25 }
   },
 
-  // 6. SECOND CHANCE - Starting graces
-  {
-    id: 'second-chance',
-    name: 'Second Chance',
-    rarity: 'common',
-    level: 1,
-    price: 5,
-    description: '+1 starting grace.',
-    shortDescription: 'Extra starting grace',
-    flavorText: 'Graces are consumed when they protect you from a near-miss. Once used, they\'re gone!',
-    icon: 'lorc/clover',
-    effects: { graces: 1 },
-    perLevel: { graces: 1 }
-  },
-
-  // 7. FORTUNE TOKEN - Grace gain on match
-  {
-    id: 'fortune-token',
-    name: 'Fortune Token',
-    rarity: 'common',
-    level: 1,
-    price: 6,
-    description: '5% chance to gain grace on match.',
-    shortDescription: 'Gain graces on match',
-    flavorText: 'After a valid match, has a chance to grant +1 grace. Graces protect you from near-miss invalid matches.',
-    icon: 'lorc/cycle',
-    specialEffect: 'graceGain',
-    effects: { graceGainChance: 5 },
-    perLevel: { graceGainChance: 5 }
-  },
-
-  // 8. LIFE VESSEL - Max health
+  // 6. LIFE VESSEL - Max health
   {
     id: 'life-vessel',
     name: 'Life Vessel',
@@ -270,7 +236,7 @@ export const SHARED_WEAPONS: Weapon[] = [
     price: 6,
     description: '+1 max health and heals you by 1.',
     shortDescription: 'Increased max health + heal',
-    flavorText: 'Increases your maximum health pool and restores some health. You lose 1 health when picking an invalid set without a grace to protect you.',
+    flavorText: 'Increases your maximum health pool and restores some health. You lose 1 health when picking an invalid set.',
     icon: 'lorc/heart-inside',
     effects: { maxHealth: 1, health: 1 },
     perLevel: { maxHealth: 0.5, health: 0.5 }
@@ -435,24 +401,6 @@ export const SHARED_WEAPONS: Weapon[] = [
     maxCount: 1  // Unique - only one can be owned
   },
 
-  // Chaos Conduit: On explosion → grace
-  {
-    id: 'chaos-conduit',
-    name: 'Chaos Conduit',
-    rarity: 'legendary',
-    level: 1,
-    price: 11,
-    description: 'On explosion: 20% chance to gain +1 grace.',
-    shortDescription: 'Explosions give grace',
-    flavorText: 'Channel the destruction into divine protection.',
-    icon: 'lorc/lightning-helix',
-    specialEffect: 'bridge',
-    effects: {},
-    perLevel: { bridgeChance: 5 },
-    bridgeEffect: { trigger: 'onExplosion', chance: 20, effect: 'gainGrace', amount: 1 },
-    maxCount: 3,
-  },
-
   // Temporal Rift: On time gain → echo
   {
     id: 'temporal-rift',
@@ -523,24 +471,6 @@ export const SHARED_WEAPONS: Weapon[] = [
     perLevel: { bridgeChance: 5 },
     bridgeEffect: { trigger: 'onCoinGain', chance: 20, effect: 'gainHint', amount: 1 },
     maxCount: 3,
-  },
-
-  // Grace Conduit: On grace use → laser
-  {
-    id: 'grace-conduit',
-    name: 'Grace Conduit',
-    rarity: 'legendary',
-    level: 1,
-    price: 12,
-    description: 'On grace use: 30% chance to fire a laser.',
-    shortDescription: 'Grace fires laser',
-    flavorText: 'Divine mercy becomes divine wrath.',
-    icon: 'lorc/angel-outfit',
-    specialEffect: 'bridge',
-    effects: {},
-    perLevel: { bridgeChance: 10 },
-    bridgeEffect: { trigger: 'onGraceUse', chance: 30, effect: 'triggerLaser' },
-    maxCount: 2,
   },
 
   // Life Link: On health loss → explosion
@@ -667,9 +597,10 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
   'flint-spark-common': { id: 'flint-spark', tier: 0 },
   'flint-spark-rare': { id: 'flint-spark', tier: 2 },
   'ember-heart': { id: 'flint-spark', tier: 2 },
-  'fortune-token-common': { id: 'fortune-token', tier: 0 },
-  'fortune-token-rare': { id: 'fortune-token', tier: 2 },
-  'lucky-charm': { id: 'fortune-token', tier: 3 },
+  'fortune-token': null,
+  'fortune-token-common': null,
+  'fortune-token-rare': null,
+  'lucky-charm': null,
   'mending-charm-common': { id: 'mending-charm', tier: 0 },
   'mending-charm-rare': { id: 'mending-charm', tier: 2 },
   'restoration-aura': { id: 'mending-charm', tier: 3 },
@@ -683,8 +614,11 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
   'field-stone-rare': { id: 'field-stone', tier: 2 },
   'growth-seed-common': { id: 'growth-seed', tier: 0 },
   'growth-seed-rare': { id: 'growth-seed', tier: 2 },
-  'second-chance-common': { id: 'second-chance', tier: 0 },
-  'second-chance-rare': { id: 'second-chance', tier: 2 },
+  'second-chance': null,
+  'second-chance-common': null,
+  'second-chance-rare': null,
+  'grace-conduit': null,
+  'chaos-conduit': null,
   'life-vessel-common': { id: 'life-vessel', tier: 0 },
   'life-vessel-rare': { id: 'life-vessel', tier: 2 },
   'crystal-orb-common': { id: 'crystal-orb', tier: 0 },
@@ -730,7 +664,7 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
   'mystic-sight-legendary': null,
   'chain-reaction-legendary': { id: 'chain-reaction', tier: 0 },
   'terra-foundation': { id: 'field-stone', tier: 2 },
-  'fortunes-shield': { id: 'second-chance', tier: 3 },
+  'fortunes-shield': null,
   'clairvoyant-sphere': { id: 'crystal-orb', tier: 3 },
   'arcane-codex': null,
   'temporal-core': { id: 'chrono-shard', tier: 3 },
@@ -749,6 +683,7 @@ export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: numb
 /** What an old weapon's rarity was, so a refund of its Workshop tiers uses the price it was bought at. */
 export const LEGACY_WEAPON_RARITY: Readonly<Record<string, WeaponRarity>> = {
   'revenge-linker': 'legendary',
+  'second-chance': 'common', 'fortune-token': 'common', 'grace-conduit': 'legendary', 'chaos-conduit': 'legendary',
   'scholars-tome': 'common', 'wisdom-chain': 'legendary', 'oracle-eye': 'common', 'mystic-sight': 'legendary',
   'inferno-charge': 'epic', 'ember-heart': 'epic', 'lucky-charm': 'epic', 'restoration-aura': 'epic',
   'spectrum-annihilator': 'epic', 'resonance-crystal': 'epic', 'golden-touch': 'epic',

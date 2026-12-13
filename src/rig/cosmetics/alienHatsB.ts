@@ -468,7 +468,7 @@ export const ALIEN_HATS_B: readonly CosmeticItemDef[] = [
     icon: 'delapouite/moon-orbit',
     free: true,
     physics: 'floating',
-    previewEmotion: 'grace_relief',
+    previewEmotion: 'phew_relief',
     defaultColors: {
       primary: '#6ECFC2', // Hovering mint anti-gravity ring
       secondary: '#EBC654', // Golden orbital highlight band

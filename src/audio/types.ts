@@ -19,7 +19,7 @@ export type AmbienceBiome =
 export type AmbienceKind = 'meadowAir' | 'woodlandBreeze' | 'campfire' | 'mountainWind';
 
 export type CueName =
-  | 'heal' | 'hurt' | 'mistake' | 'graceSave' | 'coins' | 'levelUp' | 'foeDefeated' | 'wave' | 'foeRegen'
+  | 'heal' | 'hurt' | 'mistake' | 'coins' | 'levelUp' | 'foeDefeated' | 'wave' | 'foeRegen'
   | 'foeMove' | 'foeDud' | 'foeHide' | 'foeFuse' | 'foeShuffle' | 'foeSteal' | 'foeGrowl'
   | 'fire' | 'hint' | 'toll' | 'timeGain' | 'nineLives' | 'hotStreak' | 'bigHit' | 'grudge' | 'shield' | 'patience'
   | 'freeze' | 'redeal' | 'scoop' | 'twinkle' | 'fetch' | 'phew' | 'ding' | 'blast' | 'laser' | 'ricochet'

@@ -731,12 +731,6 @@ describe('Lurking Shark', () => {
       const modifiers = enemy.getStatModifiers();
       expect(modifiers.fireSpreadChanceReduction).toBeUndefined();
     });
-
-    it('does not have graceGainChanceReduction (no grace counter)', () => {
-      const enemy = createLurkingShark();
-      const modifiers = enemy.getStatModifiers();
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
-    });
   });
 
   // ==========================================================================

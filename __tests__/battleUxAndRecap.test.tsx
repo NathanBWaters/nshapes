@@ -345,7 +345,6 @@ describe('Battle UX, Parry, Recap, Highlights & History improvements', () => {
         combo: 0,
         sinceLastMs: 1200,
         diffTraits: 3,
-        graceUsed: false,
         hit: 24,
         multiplier: 1.2,
       },

@@ -48,7 +48,6 @@ const makeFight = (overrides: Record<string, unknown> = {}) => ({
     mistakes: 1,
     helped_sets: 0,
     hints_used: 1,
-    graces_used: 1,
     parries: 4,
     perfect_parries: 0,
     duration_ms: 48_000,
@@ -89,7 +88,6 @@ describe('botCalibrator (PostHog -> calibrated_human BotProfile)', () => {
           level_id: '1-3', // canonical 2-trait level
           sets: 7,
           mistakes: 0,
-          graces_used: 0,
           parries: 0,
           perfect_parries: 0,
           median_find_ms: 2600,
@@ -112,7 +110,6 @@ describe('botCalibrator (PostHog -> calibrated_human BotProfile)', () => {
           level_id: i < 5 ? 'spire-2-14-enc-a2-r6-c1' : '2-5',
           sets: 7,
           mistakes: i % 3 === 0 ? 1 : 0,
-          graces_used: i < 5 ? 1 : 0,
           hints_used: i < 5 ? 1 : 0,
           parries: 3,
           perfect_parries: i === 0 ? 1 : 0,
@@ -193,7 +190,6 @@ describe('botCalibrator (PostHog -> calibrated_human BotProfile)', () => {
         median_find_ms: 3500,
         max_drought_ms: 12_500,
         mistakes: 1,
-        graces_used: 0,
       })
     );
 

@@ -32,7 +32,7 @@ import { liveSources } from '@/adventure/engine/sources';
 import { bigHitTier, formatBigNumber, formatMultiplier } from '@/utils/bigNumber';
 
 const ALL_FEATURES = new Set<FeatureFlag>([
-  'hearts', 'gear', 'hints', 'graces', 'coins', 'rainbow', 'purity', 'evolutions',
+  'hearts', 'gear', 'hints', 'coins', 'rainbow', 'purity', 'evolutions',
 ]);
 
 const dummyLevel = (foeHp = 5000, foeEnemy?: string): LevelDef => {
@@ -54,7 +54,6 @@ const dummyLevel = (foeHp = 5000, foeEnemy?: string): LevelDef => {
       timer: undefined,
       moves: undefined,
       startingHints: 3,
-      startingGraces: 2,
       sandbox: false,
     },
   };

@@ -297,7 +297,7 @@ describe('Set-Parry live combat loop (Timing, Perfect Parry, Stagger ×1.35 + +8
     });
     let s = createRun(level, { ...baseSave(), selectedFighter: 'Corgi' }, {
       seed: 88,
-      features: new Set(['hearts', 'gear', 'coins', 'hints', 'graces']),
+      features: new Set(['hearts', 'gear', 'coins', 'hints']),
     });
     const heartsBefore = s.hearts!;
     expect(heartsBefore).toBeGreaterThan(0);
@@ -401,7 +401,6 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
         extra: 18,
         hit: 210,
         diffTraits: 3,
-        graceUsed: false,
         sinceLastMs: 2500,
         combo: 3,
       },
@@ -494,7 +493,6 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
         extra: 0,
         hit: 42,
         diffTraits: 2,
-        graceUsed: false,
         sinceLastMs: 1200,
         combo: 2,
       },
@@ -587,7 +585,6 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
         extra: 0,
         hit: 1946,
         diffTraits: 4,
-        graceUsed: false,
         sinceLastMs: 1800,
         combo: 2,
       },
@@ -911,7 +908,6 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
           extra: 0,
           hit: 3,
           diffTraits: 2,
-          graceUsed: false,
           sinceLastMs: 1500,
           combo: 1,
         },

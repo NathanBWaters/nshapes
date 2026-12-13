@@ -11,7 +11,7 @@ import { createRun, runReducer } from '@/adventure/engine/run';
 import { matchesTutorialPattern, tutorialMissingPattern } from '@/adventure/engine/openingTutorial';
 import { allSets } from '@/adventure/engine/sets';
 
-export const ALL_FEATURES: FeatureFlag[] = ['hearts', 'gear', 'power', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'evolutions'];
+export const ALL_FEATURES: FeatureFlag[] = ['hearts', 'gear', 'power', 'rainbow', 'purity', 'coins', 'hints', 'evolutions'];
 
 export const testLevel = (over: Partial<Omit<LevelDef, 'rules'>> & { rules?: Partial<LevelRules> } = {}): LevelDef => {
   const { rules, ...rest } = over;

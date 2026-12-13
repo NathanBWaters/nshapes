@@ -55,15 +55,6 @@ export const UPGRADES: UpgradeDef[] = [
     apply: (s, t) => ({ ...s, hints: s.hints + t, maxHints: s.maxHints + t }),
     mechanic: 'hints',
   },
-  {
-    id: 'second_wind',
-    name: 'Second Wind',
-    icon: 'lorc/clover',
-    description: t => `+${t} starting grace${t === 1 ? '' : 's'}`,
-    costs: [1000, 2800, 6400],
-    apply: (s, t) => ({ ...s, graces: s.graces + t }),
-    mechanic: 'graces',
-  },
 
   // ── Loadout size: nothing to stats; the engine and Camp read save.upgrades[id] ──
   {

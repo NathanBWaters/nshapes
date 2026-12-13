@@ -505,7 +505,6 @@ describe('Burrowing Mole', () => {
       expect(modifiers.explosionChanceReduction).toBeUndefined();
       expect(modifiers.laserChanceReduction).toBeUndefined();
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
       expect(modifiers.timeGainChanceReduction).toBeUndefined();
       expect(modifiers.healingChanceReduction).toBeUndefined();
       expect(modifiers.damageMultiplier).toBeUndefined();

@@ -93,16 +93,12 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'clarity-lens': { kind: 'rhythm', tip: 'Makes one card trait (and up to two at level 3+) match across every card so matches jump right off the screen, while temporarily dropping the board’s trait bonus by ÷4 per simplified trait.', events: ['simplified'] },
   'wild-card': { kind: 'hunt', tip: 'A Wild Card makes a match with ANY two other cards, arrives Holo, and adds +2 temporary Card Power to every card on the board when matched.', look: { icon: 'delapouite/card-joker', color: '#7C3AED', text: 'A joker in place of the shapes.' } },
 
-  // ── Hearts, Overshields & Graces ──────────────────────────────────────────
+  // ── Hearts & Overshields ──────────────────────────────────────────────────
   'mending-charm': { kind: 'luck', tip: 'Triggers automatically when you match: heals a lost heart, or grants an Overshield (blocks your next heart loss) when your hearts are already full.', events: ['heal'] },
   'life-vessel': { kind: 'luck', tip: 'Adds extra max hearts and has a steady chance per match to heal 1 heart — stay at full hearts to grow even more max hearts.', events: ['heal'] },
   'life-link': { kind: 'rhythm', tip: 'Adds max hearts and a free Overshield every wave. Stay at full hearts to blast 2 cards every 4th match, or let a lost heart blast 4 cards right back.' },
   'soul-harvest': { kind: 'luck', tip: 'Destroying extra cards (blasts, fire, lasers, ricochets) can heal you, and every heal hits the foe back — even when your hearts are full.' },
   'revenge-linker': { kind: 'rhythm', tip: 'Links 2 cards and hits every 4th match or whenever you defuse a trap. If you lose a heart, it blasts a card (and its links) and links 2 more cards.', look: LINK },
-  'second-chance': { kind: 'always', tip: 'Gives extra starting Graces and turns every Grace you hold into extra match damage — spend Graces to save slips, or hoard them for big hits.', events: ['grace'] },
-  'fortune-token': { kind: 'luck', tip: 'Chain 3 Rainbow Matches (all different colors) in a row to boost its Grace chance by +10% (up to +40%), plus +1 Grace at the start of every wave.' },
-  'grace-conduit': { kind: 'reaction', tip: 'Fires a row laser every 3rd match while you hold a Grace, and turns near-miss Grace saves into laser counter-punches.' },
-  'chaos-conduit': { kind: 'luck', tip: 'Blasts can earn you fresh Graces, and whenever a Grace saves you it triggers a 2×2 blast right back.' },
 
   // ── Hints & coins ─────────────────────────────────────────────────────────
   'seeker-lens': { kind: 'luck', tip: 'Hoard your unspent hints! Every hint you keep in reserve adds flat match damage before multipliers.', events: ['hint'] },

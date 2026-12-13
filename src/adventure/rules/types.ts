@@ -33,7 +33,6 @@ export type SynergyFilterGroupId =
   | 'time'
   | 'hazards'
   | 'coins'
-  | 'graces'
   | 'shields'
   | 'hints'
   | 'vitality'
@@ -47,7 +46,7 @@ export type SynergyFilterGroupId =
 /** Weapon effects the board can produce. Rules can listen for them or cause them. */
 export type WeaponTriggerKind =
   | 'explosion' | 'laser' | 'fire' | 'ricochet' | 'echo'
-  | 'heal' | 'coin' | 'time' | 'hint' | 'grace' | 'growth';
+  | 'heal' | 'coin' | 'time' | 'hint' | 'growth';
 
 /** Payouts of the trick weapons (engine/gear.ts) that rules can react to. */
 export type TrickKind =
@@ -204,12 +203,6 @@ export type Trigger =
   | { on: 'hintUsed' }
   /** The player gained a hint */
   | { on: 'hintGained' }
-  /** A grace turned a near-miss into a Set or saved a heart */
-  | { on: 'graceUsed' }
-  /** The player gained a grace */
-  | { on: 'graceGained' }
-  /** The player forfeited or burned a grace via rule/evolution */
-  | { on: 'graceForfeited' }
   /** A burning card burned out */
   | { on: 'cardBurned' }
   /** A new board Link was created */
@@ -310,10 +303,10 @@ export type Condition =
   | { kind: 'boardAtLeast'; n: number }
   /** Compact-board threshold (`d.board.length <= n`) */
   | { kind: 'boardAtMost'; n: number }
-  /** Player currently holds 0 Graces or 0 Hints */
-  | { kind: 'holdingZero'; resource: 'graces' | 'hints' }
-  /** Player currently holds at least `n` Graces, Hints, or battle Coins */
-  | { kind: 'holdingAtLeast'; resource: 'graces' | 'hints' | 'coins'; n: number }
+  /** Player currently holds 0 Hints */
+  | { kind: 'holdingZero'; resource: 'hints' }
+  /** Player currently holds at least `n` Hints or battle Coins */
+  | { kind: 'holdingAtLeast'; resource: 'hints' | 'coins'; n: number }
   /** All 3 matched cards lie in the same horizontal row */
   | { kind: 'setInSingleRow' }
   /** All 3 matched cards lie inside the Sticky Tar Pit row */
@@ -390,7 +383,6 @@ export type Condition =
 
 /** What a scaling effect counts (damage/coins `per` one of these). */
 export type Scale =
-  | 'grace'
   | 'grudgeReleased'
   | 'missingHeart'
   | 'shields'
@@ -486,7 +478,6 @@ export type Effect =
   | { do: 'coins'; amount: number; per?: Scale; cap?: number }
   | { do: 'time'; seconds: number; noRiftRetrigger?: boolean }
   | { do: 'hint'; amount: number }
-  | { do: 'grace'; amount: number }
   /** Add cards to the board (capped at MAX_BOARD = 21) */
   | { do: 'growBoard'; count: number }
   /** Shrink the board down to MIN_BOARD = 6 (2×3); optional `damagePerPruned` deals burst per removed card */
@@ -531,8 +522,6 @@ export type Effect =
     }
   /** Spend battle coins mid-fight (gated on holding >= `amount` when `requireHeld` is true) to run `thenEffects` */
   | { do: 'spendCoins'; amount: number; requireHeld?: boolean; thenEffects?: Effect[] }
-  /** Forfeit 1 or all Graces (optionally requiring `minRequired`) to run `thenEffects` */
-  | { do: 'forfeitGrace'; count: number | 'all'; minRequired?: number; thenEffects?: Effect[] }
   /** Forfeit Hints (optionally capped at `maxSpent` and/or firing 1 Echo per spent) to run `thenEffects` */
   | { do: 'forfeitHints'; count: number | 'all'; minRequired?: number; maxSpent?: number; echoPerSpent?: boolean; thenEffects?: Effect[] }
   /** Permanently reduce Max Hearts (requires `maxHearts >= (minRemaining ?? 1) + amount`) for Brotato glass-cannon payoffs */
@@ -809,12 +798,11 @@ export interface Modifiers {
   suppressFire?: boolean;
   /** Prismatic Ray Dull the Beam: lasers mark + empower cards instead of destroying them */
   dullLasers?: { markCards: boolean; cardPowerBonus: number };
-  /** Anti-Blast protection & conversion behavior (Blast-Proof Gold, Seraph Halo, Oracle Ward, Silent Chamber, Blast Shielding) */
+  /** Anti-Blast protection & conversion behavior (Blast-Proof Gold, Oracle Ward, Silent Chamber) */
   blastShieldSpec?: {
     protect: 'rusting' | 'marked_and_holo' | 'holos' | 'linked' | 'all';
     ageRustSteps?: number;
     slotBonus?: number;
-    graceEveryNth?: number;
     secondsOncePerSet?: number;
   };
   /** Chaos Shard Circle Pinball: ricochets hitting Circles gain bonus rebounce & refill Circles */
@@ -848,7 +836,7 @@ export interface Modifiers {
   /** Understudy Shaded Double: left weapon fires twice on manual Sets during Shading */
   understudyDoubleLeftInShading?: boolean;
   /** Cursed Idol Blood Curse: allow matching still-locked Cursed cards by spending 1 heart */
-  matchLockedCursesWithHeart?: { damageMult: number; graceOnce: boolean };
+  matchLockedCursesWithHeart?: { damageMult: number; shieldOnce: boolean };
   /** Cursed Idol Pink Hex: cursed cards flip Pink on unlock */
   curseFlipPink?: boolean;
   /** Wild Card Joker's Shading: matching a Wild card counts as a Rainbow Set */
@@ -883,8 +871,6 @@ export interface Modifiers {
   clockSlowPct?: number;
   /** Set damage per hint held */
   hintHeldDamage?: number;
-  /** Set damage per Grace held (Second Chance hoard-vs-spend tradeoff) */
-  graceHeldDamage?: number;
   /** % chance a simplify unifies a second trait as well */
   doubleClarityChance?: number;
   /** Magnet: extra marked cards on the board */

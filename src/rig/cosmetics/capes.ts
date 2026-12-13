@@ -401,7 +401,7 @@ export const CAPES: readonly CosmeticItemDef[] = [
     icon: 'lorc/angel-wings',
     free: true,
     physics: 'floating',
-    previewEmotion: 'grace_relief',
+    previewEmotion: 'phew_relief',
     defaultColors: {
       primary: '#FBF5E8', // Warm ivory celestial feathers
       secondary: '#DFD4C2', // Soft cel-shadow feathers

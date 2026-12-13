@@ -10,7 +10,7 @@
  * (`AdventureRun.tsx` + `BattleHudShared.tsx`):
  *   - Band 1: Foe Name / Boss / Wave / Clock / Goal + real `HpBar`
  *   - Band 2: Painted diorama `run-stage` (`StageBackdrop`) + unframed `FighterAvatar`
- *     with `FighterBuildAura`, `Hearts`, `PassiveChip`s, Graces/Shields + center
+ *     with `FighterBuildAura`, `Hearts`, `PassiveChip`s, Shields + center
  *     `Combo` pill + unboxed `EnemyAvatar` with Boss shadow halo & scale differential
  *   - Band 3: Crisp white-backed `GearBelt` (growth stacks, evolutions, ignition
  *     trigger badges, counters) + Coins + `GearChips` / Synergy row
@@ -316,7 +316,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
   const fighterHealth = hasHearts ? previewRun!.hearts! : 3;
   const fighterMaxHealth = hasHearts ? previewRun!.maxHearts! : 3;
   const totalOvershields = (previewRun?.shields ?? 0) + (previewRun?.waveShields ?? 0);
-  const hasShieldBuffer = (previewRun?.stats.graces ?? 0) > 0 || totalOvershields > 0;
+  const hasShieldBuffer = totalOvershields > 0;
   const isParryWindup = previewRun?.parry?.phase === 'windup';
 
   const stageH = compactBoardRows ? 48 : rowCount === 4 ? 58 : 74;
@@ -534,7 +534,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
             />
           </View>
           <View style={battleHudStyles.stageFloor}>
-            {/* Hero side: unframed FighterAvatar + FighterBuildAura + Hearts + Passives/Graces/Shields */}
+            {/* Hero side: unframed FighterAvatar + FighterBuildAura + Hearts + Passives/Shields */}
             <View style={[battleHudStyles.stageSide, battleHudStyles.stageSideCompact]}>
               <Anchor name="fighter">
                 <View style={{ position: 'relative', width: fighterSize, height: fighterSize }}>
@@ -562,7 +562,6 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
 
               {(hasHearts ||
                 stageHeroPassives.length > 0 ||
-                Boolean(previewRun?.features.has('graces')) ||
                 totalOvershields > 0) && (
                 <View style={battleHudStyles.heroStageMeta}>
                   {hasHearts && (
@@ -577,7 +576,6 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
                     </Anchor>
                   )}
                   {(stageHeroPassives.length > 0 ||
-                    Boolean(previewRun?.features.has('graces')) ||
                     totalOvershields > 0) && (
                     <View style={battleHudStyles.heroStageChips}>
                       {stageHeroPassives.map(id => (
@@ -592,14 +590,6 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
                           />
                         </Anchor>
                       ))}
-                      {previewRun?.features.has('graces') && (
-                        <Anchor name="graces">
-                          <View style={battleHudStyles.stageMicroChip}>
-                            <Icon name="lorc/clover" size={12} color={COLORS.tealSurface} />
-                            <Text style={battleHudStyles.statText}>{previewRun.stats.graces}</Text>
-                          </View>
-                        </Anchor>
-                      )}
                       {totalOvershields > 0 && (
                         <View style={[battleHudStyles.stageMicroChip, battleHudStyles.shieldChip]}>
                           <Icon name="lorc/checked-shield" size={12} color="#1D4ED8" />

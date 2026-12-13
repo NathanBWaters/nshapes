@@ -6,7 +6,7 @@ describe('Effect Cap System', () => {
   describe('EFFECT_CAPS configuration', () => {
     it('should have all required effect types', () => {
       const expectedEffects: EffectCapType[] = [
-        'echo', 'laser', 'graceGain', 'explosion', 'hint', 'timeGain',
+        'echo', 'laser', 'explosion', 'hint', 'timeGain',
         'healing', 'fire', 'ricochet', 'boardGrowth', 'coinGain'
       ];
 

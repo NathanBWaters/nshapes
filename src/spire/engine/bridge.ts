@@ -68,7 +68,6 @@ export const SPIRE_FIGHT_FEATURES: ReadonlySet<FeatureFlag> = new Set<FeatureFla
   'purity',
   'coins',
   'hints',
-  'graces',
   'evolutions',
 ]);
 
@@ -230,7 +229,6 @@ export const spireEncounterToLevel = (
       timer: Math.max(45, encounter.timer),
       hearts: run.maxHearts,
       startingHints: run.startingHints,
-      startingGraces: run.startingGraces,
       shadingSurge: encounter.shadingSurge,
       ...(encounter.dimensions ? { dimensions: encounter.dimensions } : {}),
       ...(encounter.hazards ? { hazards: encounter.hazards } : {}),

@@ -23,7 +23,7 @@
 | **Board sculpting (trait feeders)** | Weapons/evolutions that rewrite dealt card colors, shapes, numbers, or shading so *other* weapons go nuclear. | **Overvolt Arc** (refill with all-**Bolts** → feeds **Rally Horn**), **Red Rum** (Echoes refill all-**Orange** → feeds **Immortal Bloom** / burn), **Banish** evolutions (deal zero Orange/Blue/Pink/Circles/Triangles/Bolts). |
 | **High-focus 1-shot finishers** | Clair Obscur-style peak tension: pull off one exact play, collect an absurd payoff, and end the evolution immediately. | **Counter Fanfare** (Perfect Parry on Rally → double Rally damage permanently & end evo), **Harmonic Overload** (`3×` next Set & end evo), **Circuit Breaker** (snap every Link at once → Board Wipe if 4+). |
 | **Card Power vs. Permanent Board-Slot Power** | Crystal-clear mechanical and wording separation between buffs on *cards* vs. buffs on *board positions*. | **Card Power (`card.bonusPoints`)**: `+10 temporary Card Power to current board cards` (lost when matched or destroyed; `card.charge` retired). **Board-Slot Power (`RunState.slotBonus[pos]`)**: `+1 permanent damage to board slots` (persists under refills, stamped by base **Mirror Shard** and slot-power evolutions). |
-| **Grace vs. Overshield** | Two cleanly separated forgiveness layers — both first-class Synergy Graph nodes. | **Grace (`graces`)**: 1-trait near-miss save (cycles 3 cards safely). **Overshield (`shields`)**: blocks **ANY 1 heart loss** (mistakes, traps, bombs, thorns, Hot Potato, or unparried foe strikes; wave-expiring `waveShields` consume before persistent `shields`, and Shield-blocked mistakes skip `onMistakeGear`). |
+| **Overshield (`shields`)** | Unified heart-loss protection as a first-class Synergy Graph node. | **Overshield (`shields`)**: blocks **ANY 1 heart loss** (mistakes, traps, bombs, thorns, Hot Potato, or unparried foe strikes; wave-expiring `waveShields` consume before persistent `shields`, and Shield-blocked mistakes skip `onMistakeGear`). |
 | **Echo Parity & Manual Priming** | Auto-matched Echo Sets are first-class Sets while primed burst multipliers stay safe. | Every "on Set" weapon, evolution, and scaling rule fires on Echo Sets as if matched manually — while primed `nextSetMultiplier` bursts and `"Every Nth Set"` counters reserve themselves for **manual Sets** so Echoes never steal a primed `2×`/`3×` hit or self-loop. |
 | **Clean 5% intervals** | Crisp, memorable odds with zero jagged math. | Every percentage uses multiples of `5%` (`5%, 10%, 15%, …, 35%, 50%`), including per-level increments. |
 
@@ -32,18 +32,18 @@
 ## 3. What to Avoid (Hard Anti-Patterns)
 
 - **Never add universal stat-stick bonuses to evolutions.** Zero global `+18 burst / +8 base / +0.2×` chassis. An evolution's twist *is* its reward.
-- **Keep straightforward stat evolutions rare (≤ 10 of 180 across the 60 Armory weapons).** A few clean workhorses like *Fertile Expanse* or *Vanguard Blast* are welcome for players who want straightforward reliability; the other ~95% must bend rules, sculpt the board, scale permanently, or bridge synergies.
+- **Keep straightforward stat evolutions rare (≤ 10 of 168 across the 56 Armory weapons).** A few clean workhorses like *Fertile Expanse* or *Vanguard Blast* are welcome for players who want straightforward reliability; the other ~95% must bend rules, sculpt the board, scale permanently, or bridge synergies.
 - **Never write multi-sentence evolution paragraphs.** Strict **1-sentence limit (≤ 155 characters)** — if a player can't grasp the idea in 2 seconds and immediately imagine a combo, cut a clause.
 - **Never ship isolated, one-way, or dishonestly tagged synergy nodes.** Every node must be a thriving two-way hub with real anti-stat tradeoff builds, and every declared `enables` / `payoffs` / `anti` tag must match live runtime behavior 1:1.
-- **Never blend Card Power and Board-Slot Power copy, or Grace and Overshield copy.** Always distinguish temporary **Card Power** vs. permanent **Board-Slot Power**, and **Grace** (1-trait near-miss) vs. **Overshield** (blocks any 1 heart loss).
+- **Never blend Card Power and Board-Slot Power copy.** Always distinguish temporary **Card Power** vs. permanent **Board-Slot Power**.
 
 ---
 
 ## 4. The 30-Node Honest Synergy Graph & Built-In Lint Law
 
 ### Two-Tier Model: 30 Granular Nodes, 25 Compact Armory Filters
-- **Under the hood (30 granular nodes across 60 Armory weapons × 3 = 180 evolutions):**
-  - **20 Core Mechanic Nodes:** `Blast`, `Board Wipe`, `Field Size`, `Board Power`, `Sticky`, `Marks`, `Burn`, `Links`, `Holo`, `Echoes`, `Parries`, `Speed & Combo`, `Time / Clock`, `Hazards`, `Coins`, `Graces`, `Overshield`, `Hints`, `Healing`, `Max Hearts`.
+- **Under the hood (30 granular nodes across 56 Armory weapons × 3 = 168 evolutions):**
+  - **20 Core Mechanic Nodes:** `Blast`, `Board Wipe`, `Field Size`, `Board Power`, `Sticky`, `Marks`, `Burn`, `Links`, `Holo`, `Echoes`, `Parries`, `Speed & Combo`, `Time / Clock`, `Hazards`, `Coins`, `Overshield`, `Hints`, `Healing`, `Max Hearts`, `Evolutions`.
   - **10 Card Trait Nodes:** `Prism (All-Diff)`, `Orange`, `Blue`, `Pink`, `Circles`, `Triangles`, `Bolts`, `1-2-3 Numbers`, `Same Number`, `Shading`.
 - **In the Armory UI (25 compact filter groups):**
   - Replaces the old broad Role filter strip (`Damage`, `Tricks`, `Board gambles`, ...) with **multi-select Synergy buttons** (20 Core chips + 5 Trait chips).
@@ -60,8 +60,8 @@ Every single one of the **30 granular Synergy nodes** MUST satisfy all five auto
 5. **≥ 2 anti / tradeoff edges** (directly decrease, spend, sacrifice, banish, quench, snap, shatter Shield, spend Time, or invert this node — enabling real anti-stat builds!).
 
 Plus global copy & craft checks:
-- **60 Armory weapons / 180 evolutions** (3 per weapon, 0 duplicate IDs or names).
-- **≤ 10 straightforward workhorse evolutions** across all 180 evolutions.
+- **56 Armory weapons / 168 evolutions** (3 per weapon, 0 duplicate IDs or names).
+- **≤ 10 straightforward workhorse evolutions** across all 168 evolutions.
 - **1-sentence clarity cap** (`≤ 155` characters per evolution tagline).
 - **100% clean 5% intervals** on all evolution & weapon percentages.
 
@@ -88,4 +88,4 @@ Every recurring card state, match trigger, or combat status MUST belong to ONE c
 | **Sticky** | `isCardSticky(c)` & `isCardCrackedSticky(c)` | Every card that stays on the board when hit or matched: **Piñata**, **Tar Pit** rows, **Horizon Monolith**, **Stacked Deck** Wilds, **Phoenix Pyre**, enemy Armor, and **Chain Gang** single-matched stays (unified onto `health >= 2` + `wasSticky`; `card.stay` retired). | Every Sticky card shares the unified Sticky dashed rim + `sticky-boot` badge. Normal blasts/lasers chip 1 hit; full Board Wipes shatter all Sticky cards and pay bounties. |
 | **Hazard & Board Wipe Cleanse** | `isCardHazard(c)`, `cleanseHazardCard(c)`, `cleanseBoard(d)` | Negative board obstacles: `dud`, enemy face-down, `locked`, `hasBomb`/`hasCountdown` (unified seconds), `snare`, `thorn`, `fuse`, `fuseDud`, `cursed`, `frozen`. Friendly `fogFlipAt` is excluded from `isCardHazard` so single-hazard cleanse never sabotages Fog Lantern. | Keep **Defuse** (player matches a trap) distinct from **Cleanse** (`cleanseBoard` = full Board Wipe via `wipeBoard` that clears every card cleanly and credits `trapDefused` for swept bombs/snares). |
 | **Card Power vs. Board-Slot Power** | `card.bonusPoints` *(cards)* vs. `RunState.slotBonus` *(board slots)* | **Card Power / Power Card** = temporary `+N` on current cards (lost when matched/destroyed; `card.charge` retired). **Board-Slot Power / Slot Power** = permanent `+N` on board sockets (persists under refills). | Retire `"Charged Card"` in all player-facing copy; always say **Card Power / Power Card** vs. **Board-Slot Power / Slot Power**. |
-| **Grace vs. Overshield (`Shield`)** | `d.stats.graces` vs. `d.shields` / `d.waveShields` | **Grace** = 1-trait near-miss save. **Overshield (`Shield`)** = blocks ANY 1 heart loss (`waveShields` consumed before persistent `shields`, emits `shieldBlocked`, skips `onMistakeGear`). **Stagger / Staggered** for parry stagger windows. | Never write `"Stunned"` for Stagger windows, and never mix **Grace** (1-trait near-miss) with **Overshield** (universal 1-heart-loss block). |
+| **Overshield (`Shield`) & Stagger** | `d.shields` / `d.waveShields` | **Overshield (`Shield`)** = blocks ANY 1 heart loss (`waveShields` consumed before persistent `shields`, emits `shieldBlocked`, skips `onMistakeGear`). **Stagger / Staggered** for parry stagger windows. | Never write `"Stunned"` for Stagger windows, and never invent bespoke "mistake shields". |

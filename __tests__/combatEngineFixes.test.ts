@@ -209,7 +209,6 @@ describe('Combat Engine Phase-B Fixes', () => {
             multiplier: 1,
             rainbow: false,
             diffTraits: 1,
-            graceUsed: false,
             sinceLastMs: 3000,
             combo: 1,
             collateral: { explosion: 8 },
@@ -294,7 +293,6 @@ describe('Combat Engine Phase-B Fixes', () => {
           bonusPoints: 0,
           bonusMoney: 0,
           bonusTime: 0,
-          bonusGraces: 0,
           bonusHealing: 0,
           bonusHints: 0,
           bonusCoins: 0,
@@ -337,7 +335,6 @@ describe('Combat Engine Phase-B Fixes', () => {
           bonusPoints: 0,
           bonusMoney: 0,
           bonusTime: 0,
-          bonusGraces: 0,
           bonusHealing: 0,
           bonusHints: 0,
           bonusCoins: 0,
@@ -644,14 +641,14 @@ describe('Combat Engine Phase-B Fixes', () => {
     });
   });
 
-  describe('8. growth.ts Wild Rainbow (allDiffColor) and setWouldGrow preview', () => {
-    it('advances fortune-token allDiffColor streak with Wild cards and exposes allDiffColor & allCircle in setWouldGrow', () => {
+  describe('8. growth.ts Wild Rainbow (rainbow) & allCircle and setWouldGrow preview', () => {
+    it('advances catalyst-prism rainbow and growth-seed unbroken allCircle streak with Wild cards and exposes them in setWouldGrow', () => {
       let s = startFight({
         save: {
-          armory: ['fortune-token', 'growth-seed'],
-          charms: ['fortune-token', 'growth-seed'],
+          armory: ['catalyst-prism', 'growth-seed'],
+          charms: ['catalyst-prism', 'growth-seed'],
         },
-        features: ['hearts', 'gear'],
+        features: ['hearts', 'gear', 'rainbow'],
       });
       // Wild card whose dummy color is 'red' paired with 'red' + 'green' => completing color is 'purple' => Rainbow!
       const wildRainbow = [
@@ -671,23 +668,30 @@ describe('Combat Engine Phase-B Fixes', () => {
         makeCard('ci2', 'oval', 'green', 1, 'solid'),
         makeCard('ci3', 'diamond', 'purple', 1, 'solid', { isWild: true }),
       ];
+      // Non-Circle set to reset growth-seed's unbroken streak
+      const nonCircleSet = [
+        makeCard('nc1', 'diamond', 'red', 1, 'solid'),
+        makeCard('nc2', 'diamond', 'red', 2, 'solid'),
+        makeCard('nc3', 'diamond', 'red', 3, 'solid'),
+      ];
 
       expect(setWouldGrow(s, wildRainbow, s.attributes)).toBe(true);
       expect(setWouldGrow(s, circleSet, s.attributes)).toBe(true);
-      // With only fortune-token equipped, wildSameColor must NOT report setWouldGrow
-      const tokenOnly = { ...s, weapons: s.weapons.filter(w => w.id === 'fortune-token') };
-      expect(setWouldGrow(tokenOnly, wildSameColor, tokenOnly.attributes)).toBe(false);
-      expect(setWouldGrow(tokenOnly, wildRainbow, tokenOnly.attributes)).toBe(true);
+      // With only catalyst-prism equipped, wildSameColor must NOT report setWouldGrow
+      const prismOnly = { ...s, weapons: s.weapons.filter(w => w.id === 'catalyst-prism') };
+      expect(setWouldGrow(prismOnly, wildSameColor, prismOnly.attributes)).toBe(false);
+      expect(setWouldGrow(prismOnly, wildRainbow, prismOnly.attributes)).toBe(true);
 
-      // Playing wildRainbow actually increments fortune-token's unbroken progress from 0 -> 1
+      // Playing wildRainbow grows catalyst-prism (0 -> 1 stack) and increments growth-seed's allCircle progress (0 -> 1)
       s = { ...s, board: [...wildRainbow, ...s.board.slice(3)] };
       s = commitMatch(s, wildRainbow);
-      expect(s.growth[growthKey('fortune-token', 0)]?.progress).toBe(1);
+      expect(s.growth[growthKey('catalyst-prism', 0)]?.stacks).toBe(1);
+      expect(s.growth[growthKey('growth-seed', 0)]?.progress).toBe(1);
 
-      // Playing wildSameColor resets the unbroken progress back to 0
-      s = { ...s, board: [...wildSameColor, ...s.board.slice(3)] };
-      s = commitMatch(s, wildSameColor);
-      expect(s.growth[growthKey('fortune-token', 0)]?.progress).toBe(0);
+      // Playing nonCircleSet resets growth-seed's unbroken progress back to 0
+      s = { ...s, board: [...nonCircleSet, ...s.board.slice(3)] };
+      s = commitMatch(s, nonCircleSet);
+      expect(s.growth[growthKey('growth-seed', 0)]?.progress).toBe(0);
     });
   });
 

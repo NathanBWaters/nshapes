@@ -79,7 +79,6 @@ const playForcedSet = (
     slots?: [number, number, number];
     hinted?: boolean;
     resolveWeapons?: boolean;
-    graceUsed?: boolean;
     useBaseRewards?: boolean;
   }
 ): RunState => {
@@ -96,7 +95,6 @@ const playForcedSet = (
     rewards,
     hinted: opts?.hinted,
     resolveWeapons: opts?.resolveWeapons,
-    graceUsed: opts?.graceUsed,
   });
   next = runReducer(next, { type: 'REPLACE', ids: cards.map(c => c.id) });
   return next;
@@ -129,9 +127,9 @@ const startEvoFight = (
     },
     level: testLevel({
       foes: opts?.foeParry ?? [{ name: 'Evo Dummy', hp: 500_000 }],
-      rules: { timer: 300, boardSize: 12, hearts: 5, startingHints: 4, startingGraces: 3, ...opts?.rules },
+      rules: { timer: 300, boardSize: 12, hearts: 5, startingHints: 4, ...opts?.rules },
     }),
-    features: opts?.features ?? ['hearts', 'gear', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'evolutions'],
+    features: opts?.features ?? ['hearts', 'gear', 'rainbow', 'purity', 'coins', 'hints', 'evolutions'],
   });
 };
 
@@ -150,13 +148,13 @@ const findEvoByKind = <K extends EvolutionCondition['kind']>(
   return found;
 };
 
-describe('Per-Weapon Timed Evolutions — Catalog Integrity (60 × 3 = 180)', () => {
-  it('defines exactly 180 unique evolutions (3 per each of the 60 Armory weapons) with valid icons, durations & copy', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
-    expect(EVOLUTION_WEAPON_COUNT).toBe(60);
-    expect(EVOLUTION_COUNT).toBe(180);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
-    expect(WEAPON_EVOLUTION_MAP.size).toBe(180);
+describe('Per-Weapon Timed Evolutions — Catalog Integrity (56 × 3 = 168)', () => {
+  it('defines exactly 168 unique evolutions (3 per each of the 56 Armory weapons) with valid icons, durations & copy', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
+    expect(EVOLUTION_WEAPON_COUNT).toBe(56);
+    expect(EVOLUTION_COUNT).toBe(168);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
+    expect(WEAPON_EVOLUTION_MAP.size).toBe(168);
 
     const ids = new Set<string>();
     const names = new Set<string>();
@@ -998,22 +996,6 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     }
     expect(trackerOf(sMag, 'magnet').phase).toBe('active');
 
-    // second-chance:iron-will (No Safety Net): 3 clean Sets
-    let sIron = startEvoFight(['second-chance'], { 'second-chance': 'second-chance:iron-will' });
-    for (let k = 0; k < 3; k++) sIron = playSet(sIron);
-    expect(trackerOf(sIron, 'second-chance').phase).toBe('active');
-
-    // grace-conduit:judgement-beam (Judgement Beam): 3 Triangle Sets
-    let sJudge = startEvoFight(['grace-conduit'], { 'grace-conduit': 'grace-conduit:judgement-beam' });
-    for (let k = 0; k < 3; k++) {
-      sJudge = playForcedSet(sJudge, [
-        mkCard(`jb${k}a`, 'diamond', 'red', 1),
-        mkCard(`jb${k}b`, 'diamond', 'green', 2),
-        mkCard(`jb${k}c`, 'diamond', 'purple', 3),
-      ]);
-    }
-    expect(trackerOf(sJudge, 'grace-conduit').phase).toBe('active');
-
     // temporal-rift:rewind-ward (Parry Rewind): 3 Parries
     let sRewind = startEvoFight(['temporal-rift'], { 'temporal-rift': 'temporal-rift:rewind-ward' }, {
       foeParry: [{
@@ -1048,9 +1030,9 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     expect(trackerOf(sMartyr, 'life-link').phase).toBe('active');
   });
 
-  it('createMaxedSave equips a valid Slot-0 evolution for every one of the 60 Armory weapons', () => {
+  it('createMaxedSave equips a valid Slot-0 evolution for every one of the 56 Armory weapons', () => {
     const maxed = createMaxedSave();
-    expect(maxed.unlockedWeaponEvolutions).toHaveLength(180);
+    expect(maxed.unlockedWeaponEvolutions).toHaveLength(168);
     for (const wId of ALL_ARMORY_WEAPON_IDS) {
       const equipped = maxed.equippedEvolutions[wId];
       expect(equipped).toBeDefined();
@@ -1060,7 +1042,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
 });
 
 describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Tier Guardrails', () => {
-  it('enforces Difficulty-to-Trigger metadata, lifecycle, ascensionTargetStep, onAscend & compact shortVerb (<=58) on all 180 evos', () => {
+  it('enforces Difficulty-to-Trigger metadata, lifecycle, ascensionTargetStep, onAscend & compact shortVerb (<=58) on all 168 evos', () => {
     let tier1 = 0;
     let tier2 = 0;
     let tier3 = 0;
@@ -1094,7 +1076,7 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     expect(tier1).toBeGreaterThanOrEqual(10);
     expect(tier2).toBeGreaterThanOrEqual(60);
     expect(tier3).toBeGreaterThanOrEqual(50);
-    expect(permCount + oneShotCount).toBe(180);
+    expect(permCount + oneShotCount).toBe(168);
     expect(oneShotCount).toBeGreaterThanOrEqual(15);
   });
 
@@ -1149,7 +1131,6 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
       'life-link:crimson-superpulse',
       'pinata:powder-keg',
       'collectors-album:foil-edition',
-      'grace-conduit:judgement-beam',
       'time-drop:second-spring',
     ]) {
       expect(getWeaponEvolution(id)!.ascensionTargetStep).toBe(1);
@@ -1162,7 +1143,6 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     }
     // Bridge-loop rules carry maxPerTurn: 1 guardrails
     expect(getWeaponEvolution('fortunes-blessing:gilded-oracle')!.source.rules?.[0]?.maxPerTurn).toBe(1);
-    expect(getWeaponEvolution('fortune-token:lucky-coin')!.source.rules?.[0]?.maxPerTurn).toBe(1);
     // Zero legacy `extendEvolutions` calls remain in any evolution definition
     for (const e of WEAPON_EVOLUTIONS) {
       expect(JSON.stringify({ r: e.source.rules, o: e.openingEffects, a: e.onAscend })).not.toContain('extendEvolutions');

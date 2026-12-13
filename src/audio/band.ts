@@ -2542,12 +2542,6 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
     duckM(c, 0.3, 0.4);
     duckS(c, 0.37, 0.28);
   },
-  // The near miss: a note that starts a semitone flat and is pulled up into the chord
-  graceSave: c => {
-    X(c, 'vibes', 2, 5, -1, 0, 0.14, 0.8);
-    N(c, 'vibes', 2, 5, c.g * 2, 0.45, 0.88);
-    D(c, 'tamb', c.g * 2, 0.38);
-  },
   phew: c => {
     N(c, 'whistle', 4, 5, 0, c.g * 2, 0.65);
     N(c, 'whistle', 2, 5, c.g * 2, c.g * 3, 0.65);

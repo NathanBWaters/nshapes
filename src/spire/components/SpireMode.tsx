@@ -548,7 +548,6 @@ const SpireMode: React.FC<Props> = ({
       startingHearts: spireRun.hearts,
       baseMaxHearts: spireRun.maxHearts,
       startingHints: spireRun.startingHints,
-      startingGraces: spireRun.startingGraces,
       boardSize: enc?.boardSize,
       timerSec: enc ? Math.max(45, enc.timer) : undefined,
       shadingSurge: enc?.shadingSurge,

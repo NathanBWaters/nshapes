@@ -447,12 +447,6 @@ describe('Junk Rat', () => {
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
     });
 
-    it('does not reduce grace gain chance', () => {
-      const enemy = createJunkRat();
-      const modifiers = enemy.getStatModifiers();
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
-    });
-
     it('does not reduce time gain chance', () => {
       const enemy = createJunkRat();
       const modifiers = enemy.getStatModifiers();

@@ -20,10 +20,8 @@ const createEmptyStats = (): RoundStats => ({
   allDifferentMatches: 0,
   allSameColorMatches: 0,
   squiggleMatches: 0,
-  gracesUsed: 0,
   hintsUsed: 0,
   hintsRemaining: 3,
-  gracesRemaining: 2,
   damageReceived: 0,
   weaponEffectsTriggered: new Set(),
   currentScore: 0,
@@ -73,6 +71,7 @@ describe("Kraken's Grasp", () => {
       const lockTick = enemy.onTick(18000, board);
       const counters = enemy.getUIModifiers().weaponCounters ?? [];
       expect(counters).toHaveLength(1);
+      expect(['fire', 'explosion', 'laser', 'hint', 'time', 'healing']).toContain(counters[0].type);
       expect(counters[0].reduction).toBe(50);
 
       const tentacleMod = lockTick.cardModifications.find(m => m.changes.hasCountdown);

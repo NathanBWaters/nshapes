@@ -36,7 +36,7 @@ import { WEAPON_GROWTH } from './weaponGrowth';
 import { buildWeapon, MAX_WEAPON_LEVEL } from './weaponStats';
 
 export const SYNERGY_LINT_LIMITS = {
-  expectedNodes: 31,
+  expectedNodes: 30,
   minBridges: 8,
   minDistinctWeapons: 6,
   minEnablers: 4,
@@ -79,9 +79,6 @@ const addWeaponTriggerKind = (out: Set<SynergyAttrId>, kind: WeaponTriggerKind) 
       break;
     case 'hint':
       out.add('hints');
-      break;
-    case 'grace':
-      out.add('graces');
       break;
     case 'growth':
       out.add('field_size');
@@ -163,9 +160,6 @@ const addTrickKind = (out: Set<SynergyAttrId>, trick: TrickKind) => {
 
 const addScale = (out: Set<SynergyAttrId>, scale: Scale) => {
   switch (scale) {
-    case 'grace':
-      out.add('graces');
-      break;
     case 'missingHeart':
       out.add('vitality');
       out.add('max_hearts');
@@ -380,11 +374,6 @@ const addTrigger = (out: Set<SynergyAttrId>, t: Trigger) => {
     case 'hintGained':
       out.add('hints');
       break;
-    case 'graceUsed':
-    case 'graceGained':
-    case 'graceForfeited':
-      out.add('graces');
-      break;
     case 'cardBurned':
       out.add('burn');
       break;
@@ -426,7 +415,6 @@ const addTrigger = (out: Set<SynergyAttrId>, t: Trigger) => {
       out.add('prism');
       break;
     case 'contrabandSet':
-      out.add('graces');
       break;
     case 'blindShellMatched':
       out.add('holo');
@@ -507,7 +495,7 @@ const addCondition = (out: Set<SynergyAttrId>, c: Condition) => {
       break;
     case 'holdingZero':
     case 'holdingAtLeast':
-      out.add(c.resource === 'graces' ? 'graces' : c.resource === 'hints' ? 'hints' : 'coins');
+      out.add(c.resource === 'hints' ? 'hints' : 'coins');
       break;
     case 'setInTarRow':
       out.add('sticky');
@@ -588,7 +576,6 @@ const addCondition = (out: Set<SynergyAttrId>, c: Condition) => {
       out.add('prism');
       break;
     case 'contrabandSet':
-      out.add('graces');
       break;
     case 'focalCardTagged':
       if (c.tag === 'holo') out.add('holo');
@@ -704,9 +691,6 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
     case 'hint':
       out.add('hints');
       break;
-    case 'grace':
-      out.add('graces');
-      break;
     case 'growBoard':
     case 'shrinkBoard':
       out.add('field_size');
@@ -757,10 +741,6 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
       break;
     case 'spendCoins':
       out.add('coins');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
-      break;
-    case 'forfeitGrace':
-      out.add('graces');
       for (const sub of e.thenEffects ?? []) addEffect(out, sub);
       break;
     case 'forfeitHints':
@@ -1092,7 +1072,6 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
       out.add('time');
       break;
     case 'rechargeStamp':
-      out.add('graces');
       break;
     case 'advanceScoop':
     case 'nextSetMultiplier':
@@ -1177,7 +1156,6 @@ const addModifiers = (out: Set<SynergyAttrId>, m?: Modifiers) => {
     } else if (m.blastShieldSpec.protect === 'holos') out.add('holo');
     else if (m.blastShieldSpec.protect === 'linked') out.add('links');
     if (m.blastShieldSpec.slotBonus) out.add('board_power');
-    if (m.blastShieldSpec.graceEveryNth) out.add('graces');
     if (m.blastShieldSpec.secondsOncePerSet) out.add('time');
   }
   if (m.ricochetCircleBonus) {
@@ -1247,7 +1225,7 @@ const addModifiers = (out: Set<SynergyAttrId>, m?: Modifiers) => {
     out.add('hazards');
     out.add('marks');
     out.add('vitality');
-    if (m.matchLockedCursesWithHeart.graceOnce) out.add('graces');
+    if (m.matchLockedCursesWithHeart.shieldOnce) out.add('shields');
   }
   if (m.curseFlipPink) {
     out.add('hazards');
@@ -1413,9 +1391,6 @@ const addEvoCondition = (out: Set<SynergyAttrId>, cond: EvolutionCondition) => {
         case 'non_marked_set':
           out.add('marks');
           break;
-        case 'grace_gained':
-          out.add('graces');
-          break;
         case 'shield_gained':
         case 'shield_blocked':
           out.add('shields');
@@ -1472,7 +1447,6 @@ const addEvoCondition = (out: Set<SynergyAttrId>, cond: EvolutionCondition) => {
       break;
     case 'board_state':
       if (cond.check === 'board_at_least' || cond.check === 'board_at_most') out.add('field_size');
-      else if (cond.check === 'graces_held_at_least') out.add('graces');
       else if (cond.check === 'hearts_full') out.add('vitality');
       else if (cond.check === 'has_shield') out.add('shields');
       break;
@@ -1527,7 +1501,6 @@ export const inferBaseWeaponMechanicalNodes = (weaponId: string): Set<SynergyAtt
     if (eff.coinGainChance) out.add('coins');
     if (eff.timeGainChance || eff.timeGainAmount || eff.startingTime || eff.echoTimeBonusPerLink) out.add('time');
     if (eff.hintGainChance || eff.hints || eff.maxHints) out.add('hints');
-    if (eff.graceGainChance || eff.graces || eff.maxGraces) out.add('graces');
     if (eff.boardGrowthChance || eff.fieldSize) out.add('field_size');
     if (eff.startingConnections || eff.connectionChance || eff.echoTimeBonusPerLink) out.add('links');
 
@@ -1543,9 +1516,6 @@ export const inferBaseWeaponMechanicalNodes = (weaponId: string): Set<SynergyAtt
       case 'fire':
       case 'sympatheticFlames':
         out.add('burn');
-        break;
-      case 'graceGain':
-        out.add('graces');
         break;
       case 'healing':
         out.add('vitality');
@@ -1590,9 +1560,6 @@ export const inferBaseWeaponMechanicalNodes = (weaponId: string): Set<SynergyAtt
       case 'onEcho':
         out.add('echoes');
         break;
-      case 'onGraceUse':
-        out.add('graces');
-        break;
       case 'onTimeGain':
         out.add('time');
         break;
@@ -1614,9 +1581,6 @@ export const inferBaseWeaponMechanicalNodes = (weaponId: string): Set<SynergyAtt
       case 'explosion':
       case 'triggerLaser':
         out.add('destruction');
-        break;
-      case 'gainGrace':
-        out.add('graces');
         break;
       case 'gainHint':
         out.add('hints');

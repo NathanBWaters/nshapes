@@ -1070,7 +1070,6 @@ describe('Core App Bugfix Regressions', () => {
         activeAttributes: ['shape', 'color', 'number'],
         connections: [{ id: 'c1', positionA: 3, positionB: 6, createdAt: 0 }],
         timeGainContext: { triggersThisRound: 1, effectiveCap: 1 },
-        graceUsed: false,
         rng: () => 0.1,
       });
 
@@ -1117,7 +1116,6 @@ describe('Core App Bugfix Regressions', () => {
         ['shape', 'color', 'number'],
         false,
         undefined,
-        false,
         () => 0.01
       );
       expect(res.notifications).not.toContain('Phoenix Echo: Fire!');
@@ -1268,7 +1266,6 @@ describe('Core App Bugfix Regressions', () => {
           cards,
           activeAttributes: ['shape', 'color', 'number'],
           matchedCardIds: [],
-          graces: 0,
           onSelectCard,
         })
       );

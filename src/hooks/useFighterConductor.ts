@@ -16,7 +16,7 @@ interface UseFighterConductorOptions {
   isActiveRound?: boolean;
   /** True while the enemy is winding up an attack that can be counter-parried */
   isParryWindow?: boolean;
-  /** True when the fighter currently has a Grace / shield protection active */
+  /** True when the fighter currently has an Overshield protection active */
   hasShield?: boolean;
 }
 
@@ -31,8 +31,6 @@ export interface FighterConductorReactionEvent {
 }
 
 interface TriggerMatchOptions {
-  /** Match used a Grace to forgive 1 mismatched attribute */
-  isGraceMatch?: boolean;
   /** Match triggered explosion, laser, ricochet, echo, or big multi-card clear */
   isMegaMatch?: boolean;
   /** Match also healed the fighter */
@@ -47,8 +45,6 @@ interface TriggerMatchOptions {
 }
 
 interface TriggerMistakeOptions {
-  /** Mistake damage was prevented by a Grace / Second Chance */
-  savedByGrace?: boolean;
   /** True when triggered by an invalid Set tap (shows `mistake_oops` while keeping `'pain'` FX) */
   isInvalidSet?: boolean;
 }
@@ -135,9 +131,6 @@ export function useFighterConductor({
         fireReaction('parry', { emotion: 'counter_parry', releaseMs: opts.releaseMs });
       } else if (opts.didHeal) {
         fireReaction('heal', { emotion: 'heal_bliss' });
-      } else if (opts.isGraceMatch) {
-        // Near-miss saved by Grace!
-        fireReaction('relief', { emotion: 'grace_relief' });
       } else if (opts.useThrow && !opts.isMegaMatch && nextStreak < 3) {
         // Dedicated directional Set-launch throw lunge on normal Sets;
         // streaks >= 3 & mega-matches celebrate with an impact-synced cheer hop.
@@ -160,9 +153,7 @@ export function useFighterConductor({
       setStreak(0);
       setIsBoardIdle(false);
 
-      if (opts.savedByGrace) {
-        fireReaction('relief', { emotion: 'grace_relief' });
-      } else if (opts.isInvalidSet === false) {
+      if (opts.isInvalidSet === false) {
         fireReaction('pain', { emotion: 'pain_wince' });
       } else {
         // Preserve `'pain'` reaction type & FX overlay for backward compatibility while

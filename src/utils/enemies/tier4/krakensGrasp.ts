@@ -22,7 +22,7 @@ import {
   composeEffects,
 } from '../../enemyEffects';
 
-const LOCKABLE_WEAPONS = ['fire', 'explosion', 'laser', 'hint', 'grace', 'time', 'healing'] as const;
+const LOCKABLE_WEAPONS = ['fire', 'explosion', 'laser', 'hint', 'time', 'healing'] as const;
 type LockableWeaponType = (typeof LOCKABLE_WEAPONS)[number];
 
 const TENTACLE_INTERVAL_MS = 18000;

@@ -33,7 +33,6 @@ export interface DailyMutatorModifiers {
   extraEvolutionChargeBonus: number;
   evolutionLabBonus: number;
   startingCoinsDelta: number;
-  startingGracesDelta: number;
   startingHintsDelta: number;
   maxHeartsDelta: number;
   heavyHitterBonus: number;
@@ -50,7 +49,6 @@ const DEFAULT_MODS: DailyMutatorModifiers = {
   extraEvolutionChargeBonus: 0,
   evolutionLabBonus: 0,
   startingCoinsDelta: 0,
-  startingGracesDelta: 0,
   startingHintsDelta: 0,
   maxHeartsDelta: 0,
   heavyHitterBonus: 0,
@@ -75,7 +73,7 @@ export const dailyMutatorModifiers = (id?: SummitDailyMutatorId | null): DailyMu
       return {
         ...DEFAULT_MODS,
         startingCoinsDelta: 45,
-        startingGracesDelta: 1,
+        startingHintsDelta: 1,
         favoredRole: 'gambles',
       };
     case 'hyper_parries':

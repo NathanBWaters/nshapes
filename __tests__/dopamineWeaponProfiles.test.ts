@@ -57,9 +57,9 @@ const assertValidProfile = (label: string, profile: WeaponVfxProfile) => {
   }
 };
 
-describe('Dopamine Max 60-weapon VFX profiles', () => {
+describe('Dopamine Max 56-weapon VFX profiles', () => {
   it('provides a handcrafted profile for every single Armory weapon in ALL_ARMORY_WEAPON_IDS', () => {
-    expect(ALL_ARMORY_WEAPON_IDS.length).toBeGreaterThanOrEqual(60);
+    expect(ALL_ARMORY_WEAPON_IDS.length).toBeGreaterThanOrEqual(56);
 
     const missing = ALL_ARMORY_WEAPON_IDS.filter(id => !(id in WEAPON_DOPAMINE_PROFILES));
     expect(missing).toEqual([]);

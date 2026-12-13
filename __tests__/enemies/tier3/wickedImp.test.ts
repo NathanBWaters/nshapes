@@ -20,10 +20,8 @@ const createEmptyStats = (): RoundStats => ({
   allDifferentMatches: 0,
   allSameColorMatches: 0,
   squiggleMatches: 0,
-  gracesUsed: 0,
   hintsUsed: 0,
   hintsRemaining: 3,
-  gracesRemaining: 2,
   damageReceived: 0,
   weaponEffectsTriggered: new Set(),
   currentScore: 0,
@@ -65,10 +63,9 @@ describe('Wicked Imp', () => {
   });
 
   describe('weapon counters', () => {
-    it('reduces grace and time by 55%', () => {
+    it('reduces time by 55%', () => {
       const enemy = createWickedImp();
       const statMods = enemy.getStatModifiers();
-      expect(statMods.graceGainChanceReduction).toBe(55);
       expect(statMods.timeGainChanceReduction).toBe(55);
     });
   });
@@ -78,23 +75,23 @@ describe('Wicked Imp', () => {
       const enemy = createWickedImp();
       const stats = createEmptyStats();
       stats.totalMatches = 0;
-      stats.gracesRemaining = 3;
+      stats.damageReceived = 0;
       expect(enemy.checkDefeatCondition(stats)).toBe(false);
     });
 
-    it('returns false with fewer than 3 graces remaining', () => {
+    it('returns false when damage was received', () => {
       const enemy = createWickedImp();
       const stats = createEmptyStats();
       stats.totalMatches = 3;
-      stats.gracesRemaining = 2;
+      stats.damageReceived = 1;
       expect(enemy.checkDefeatCondition(stats)).toBe(false);
     });
 
-    it('returns true with matches and 3+ graces', () => {
+    it('returns true with matches and 0 damage received', () => {
       const enemy = createWickedImp();
       const stats = createEmptyStats();
       stats.totalMatches = 3;
-      stats.gracesRemaining = 3;
+      stats.damageReceived = 0;
       expect(enemy.checkDefeatCondition(stats)).toBe(true);
     });
   });

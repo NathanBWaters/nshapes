@@ -282,82 +282,13 @@ describe('Match Rewards Display', () => {
   });
 });
 
-describe('Grace Match Rewards Display', () => {
+describe('GameBoard Hint Guard', () => {
   beforeEach(() => {
     jest.useFakeTimers();
   });
 
   afterEach(() => {
     jest.useRealTimers();
-  });
-
-  it('should show grace effect type when grace saves a near-miss', () => {
-    // Create cards that are almost a valid SET (1 attribute wrong)
-    const cards: CardType[] = [
-      {
-        id: 'card-1',
-        shape: 'diamond',
-        color: 'red',
-        number: 1,
-        shading: 'solid',
-        background: 'white',
-        selected: false,
-      },
-      {
-        id: 'card-2',
-        shape: 'diamond',
-        color: 'green',
-        number: 1,
-        shading: 'solid',
-        background: 'white',
-        selected: false,
-      },
-      {
-        id: 'card-3',
-        shape: 'diamond',
-        color: 'red', // Same as card-1, making color invalid (not all same, not all different)
-        number: 1,
-        shading: 'solid',
-        background: 'white',
-        selected: false,
-      },
-      ...createFillerCards(),
-    ];
-
-    const playerStatsWithGrace: PlayerStats = {
-      ...defaultPlayerStats,
-      graces: 1,
-    };
-
-    const onMatch = jest.fn();
-
-    const { getByTestId } = render(
-      <GameBoard
-        cards={cards}
-        onMatch={onMatch}
-        onInvalidSelection={jest.fn()}
-        playerStats={playerStatsWithGrace}
-        isPlayerTurn={true}
-        activeAttributes={['shape', 'color', 'number']}
-      />
-    );
-
-    // Select the near-miss cards
-    fireEvent.press(getByTestId('card-card-1'));
-    fireEvent.press(getByTestId('card-card-2'));
-    fireEvent.press(getByTestId('card-card-3'));
-
-    // Advance past the selection delay (CARD_MOTION.confirmMs)
-    act(() => {
-      jest.advanceTimersByTime(250);
-    });
-
-    // onMatch should be called (grace saves the match)
-    expect(onMatch).toHaveBeenCalledTimes(1);
-
-    // First reward should have grace effectType
-    const [, rewards] = onMatch.mock.calls[0];
-    expect(rewards[0].effectType).toBe('grace');
   });
 
   it('blocks spamming Hint while hintCards are already highlighted on the board', () => {

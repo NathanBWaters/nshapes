@@ -510,16 +510,16 @@ describe('4. Bandit Raccoon (counterfeit_stamp)', () => {
       features: ['hearts', 'gear'],
     });
 
-  it('starts with Graces + Stamp, forges 1-trait Contraband via Stamp (at 0 Graces) & via Grace preserving streaks, taxes Honest Sets, and busts 2+-trait misses for −2♥', () => {
+  it('starts with Stamp ready, forges 1-trait Contraband preserving streaks, recharges Stamp every 3 Honest Sets, taxes Honest Sets, and busts 2+-trait misses for −2♥', () => {
     const contraFlat: number = T['contraband.flat'];
     const contraMult: number = T['contraband.mult'];
     const honestTax: number = T['contraband.honestFlatTax'];
     const honestMult: number = T['contraband.honestMult'];
+    const stampEvery: number = T['contraband.stampEvery'];
 
     let s: RunState = clearEvents({ ...startRaccoon(), board: makeStructuredBoard() });
-    expect(s.features.has('graces')).toBe(true);
-    expect(s.stats.graces).toBeGreaterThanOrEqual(T['contraband.startGraces']);
     expect(s.passive.stampReady).toBe(true);
+    expect(stampEvery).toBe(3);
 
     // 1) Honest legal Set pays Honest Tax and builds combo=1, cleanStreak=1
     s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
@@ -533,7 +533,7 @@ describe('4. Bandit Raccoon (counterfeit_stamp)', () => {
     expect(s.combo).toBe(1);
     expect(s.cleanStreak).toBe(1);
 
-    // 2) Exact 1-trait-off Contraband Set via Forgery Stamp EVEN AT 0 GRACES!
+    // 2) Exact 1-trait-off Contraband Set via Forgery Stamp (INVALID auto-routed when stampReady)
     const oneOffStampBoard = makeStructuredBoard({
       0: { shape: 'oval', color: 'red', number: 1 },
       1: { shape: 'diamond', color: 'red', number: 1 },
@@ -542,7 +542,6 @@ describe('4. Bandit Raccoon (counterfeit_stamp)', () => {
     s = clearEvents({
       ...s,
       board: oneOffStampBoard,
-      stats: { ...s.stats, graces: 0 },
       passive: { ...s.passive, stampReady: true },
     });
     const hpBeforeStamp = s.foeHp;
@@ -550,7 +549,6 @@ describe('4. Bandit Raccoon (counterfeit_stamp)', () => {
     s = runReducer(s, { type: 'REPLACE', ids: ['c0', 'c1', 'c2'] });
 
     expect(s.passive.stampReady).toBe(false);
-    expect(s.stats.graces).toBe(0);
     expect(s.combo).toBe(2); // Streaks preserved & advanced!
     expect(s.cleanStreak).toBe(2);
     expect(s.mistakes).toBe(0);
@@ -565,37 +563,38 @@ describe('4. Bandit Raccoon (counterfeit_stamp)', () => {
       )
     ).toBe(true);
 
-    // 3) Exact 1-trait-off Contraband Set via Grace when Stamp is spent (consumes 1 Grace, preserves streaks!)
-    const oneOffGraceBoard = makeStructuredBoard({
+    // 3) 3 Honest Sets recharge Forgery Stamp (`stampReady: true`), then explicit `{ type: 'MATCH', contraband: true }` forges cleanly!
+    for (let i = 0; i < stampEvery; i++) {
+      s = clearEvents({ ...s, board: makeStructuredBoard() });
+      s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
+    }
+    expect(s.passive.stampReady).toBe(true);
+    expect(eventsOf(s, 'stamp_ready')).toHaveLength(1);
+
+    const oneOffMatchBoard = makeStructuredBoard({
       0: { shape: 'oval', color: 'green', number: 2 },
       1: { shape: 'oval', color: 'green', number: 2 },
       2: { shape: 'oval', color: 'purple', number: 2 }, // only color invalid!
     });
-    s = clearEvents({
-      ...s,
-      board: oneOffGraceBoard,
-      stats: { ...s.stats, graces: 2 },
-      passive: { ...s.passive, stampReady: false },
-    });
-    s = runReducer(s, { type: 'INVALID', cards: [s.board[0], s.board[1], s.board[2]] });
+    s = clearEvents({ ...s, board: oneOffMatchBoard });
+    s = runReducer(s, { type: 'MATCH', cards: [s.board[0], s.board[1], s.board[2]], contraband: true });
     s = runReducer(s, { type: 'REPLACE', ids: ['c0', 'c1', 'c2'] });
 
-    expect(s.stats.graces).toBe(1);
-    expect(s.combo).toBe(3);
-    expect(s.cleanStreak).toBe(3);
+    expect(s.passive.stampReady).toBe(false);
+    expect(s.combo).toBe(2 + stampEvery + 1);
+    expect(s.cleanStreak).toBe(2 + stampEvery + 1);
     expect(eventsOf(s, 'contraband')).toHaveLength(1);
 
-    // 4) 2+-trait Felony Bust: fails both shape AND color -> −2♥ & confiscates 1 Grace, breaks streaks!
+    // 4) 2+-trait Felony Bust: fails both shape AND color -> −2♥, breaks streaks!
     const twoOffBoard = makeStructuredBoard({
       0: { shape: 'oval', color: 'red', number: 1 },
       1: { shape: 'oval', color: 'red', number: 1 },
       2: { shape: 'diamond', color: 'green', number: 1 }, // shape AND color invalid!
     });
-    s = clearEvents({ ...s, board: twoOffBoard, hearts: 5, stats: { ...s.stats, graces: 2 } });
+    s = clearEvents({ ...s, board: twoOffBoard, hearts: 5 });
     s = runReducer(s, { type: 'INVALID', cards: [s.board[0], s.board[1], s.board[2]] });
 
     expect(s.hearts).toBe(3); // −2♥ Felony Bust
-    expect(s.stats.graces).toBe(1); // Confiscated 1 Grace
     expect(s.combo).toBe(0);
     expect(s.cleanStreak).toBe(0);
     expect(eventsOf(s, 'felony_bust')).toHaveLength(1);
@@ -1227,11 +1226,11 @@ describe('10. 15-Fighter Cross-System Integrity (Map Keys, Migration, Co-Op, Rig
     }
   });
 
-  it('passes the 31-node SYNERGY_ATTR_IDS graph integrity & honesty audit', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(31);
+  it('passes the 30-node SYNERGY_ATTR_IDS graph integrity & honesty audit', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
     const audit = auditSynergyGraph();
-    expect(audit.passingNodes).toBe(31);
-    expect(audit.totalNodes).toBe(31);
+    expect(audit.passingNodes).toBe(30);
+    expect(audit.totalNodes).toBe(30);
     expect(audit.honestyIssues).toEqual([]);
   });
 });

@@ -165,7 +165,7 @@ describe('weapon voices', () => {
   const armory = createMaxedSave().armory;
 
   it('every Armory weapon has a hand-written voice', () => {
-    expect(armory.length).toBeGreaterThanOrEqual(60);
+    expect(armory.length).toBeGreaterThanOrEqual(56);
     for (const id of armory) expect({ id, voiced: hasWeaponVoice(id) }).toEqual({ id, voiced: true });
   });
 
@@ -251,8 +251,8 @@ describe('weapon voices', () => {
 
 describe('evolution themes', () => {
   it('every one of the 180 per-weapon evolutions has a theme anchored to its owning weapon voice', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
-    expect(EVOLUTION_IDS).toHaveLength(180);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
+    expect(EVOLUTION_IDS).toHaveLength(168);
     expect(EVOLUTION_IDS.length).toBeGreaterThan(0);
     for (const evo of WEAPON_EVOLUTIONS) {
       const t = themeOf(evo.id);
@@ -450,7 +450,7 @@ describe('fight events → sounds', () => {
 
   it('every event has a row, catalyst_spawn is removed, and every row names a real cue', () => {
     for (const cue of Object.values(EVENT_CUE)) if (cue) expect(CUE_NAMES).toContain(cue);
-    expect(Object.keys(EVENT_CUE).length).toBe(124);
+    expect(Object.keys(EVENT_CUE).length).toBe(123);
     expect(EVENT_CUE.card_revealed).toBe('cardReveal');
     expect(EVENT_CUE.evo_counter).toBeNull();
     expect('dimension_up' in EVENT_CUE).toBe(true);

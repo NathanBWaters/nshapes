@@ -1,13 +1,13 @@
 /**
- * Property-Based Testing (PBT) suite for all 60 Armory weapons in NShapes.
+ * Property-Based Testing (PBT) suite for all 56 Armory weapons in NShapes.
  *
  * Covers:
- *  1. Exhaustive 60-weapon registry, Level 1..5 & Workshop tuning monotonicity,
+ *  1. Exhaustive 56-weapon registry, Level 1..5 & Workshop tuning monotonicity,
  *     caps, integer WHOLE_STATS, and Understudy placement/copying laws.
- *  2. Exhaustive 60-weapon solo + randomized 2..6 weapon combat simulations across
+ *  2. Exhaustive 56-weapon solo + randomized 2..6 weapon combat simulations across
  *     timed/untimed/hazard/surge levels, verifying core invariants, board/index sync,
  *     zero-deadlock under heavy-lock trick belts, and trick-state honesty.
- *  3. In-fight growth & soft-cap invariants across all 34 `WEAPON_GROWTH` weapons
+ *  3. In-fight growth & soft-cap invariants across all 33 `WEAPON_GROWTH` weapons
  *     plus trick cap ceilings and Understudy growth isolation.
  *  4. Timed vs. Untimed weapon parity (`timeBank`, `timeCap`, untimed `Clock Slow`
  *     conversion `<= 50%`, and untimed time-gain safety).
@@ -254,13 +254,13 @@ const assertBoardTrickAndGrowthInvariants = (state: RunState, opts?: { hasMultiC
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
-// 1. Exhaustive 60-Weapon Registry, Level/Tuning Monotonicity & Understudy
+// 1. Exhaustive 56-Weapon Registry, Level/Tuning Monotonicity & Understudy
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe('PBT Weapons — 1. Registry, Level 1..5 & Tuning Monotonicity, Understudy', () => {
-  it('enforces exact 60-weapon catalog integrity, shared tuning/text, growth XOR partition, and 3 evos per weapon', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
-    expect(new Set(ALL_ARMORY_WEAPON_IDS).size).toBe(60);
+  it('enforces exact 56-weapon catalog integrity, shared tuning/text, growth XOR partition, and 3 evos per weapon', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
+    expect(new Set(ALL_ARMORY_WEAPON_IDS).size).toBe(56);
 
     for (const sw of SHARED_WEAPONS) {
       expect(ALL_ARMORY_WEAPON_IDS).toContain(sw.id);
@@ -281,11 +281,11 @@ describe('PBT Weapons — 1. Registry, Level 1..5 & Tuning Monotonicity, Underst
       expect(evos).toHaveLength(3);
       expect(evos.map(e => e.slotIndex)).toEqual([0, 1, 2]);
     }
-    expect(growthCount).toBe(34);
-    expect(noGrowthCount).toBe(26);
+    expect(growthCount).toBe(33);
+    expect(noGrowthCount).toBe(23);
   });
 
-  it('exhaustive 60 weapons × Levels 1..5 × Tiers 0..4: pure, finite, non-negative, integer WHOLE_STATS, capped, monotonic', () => {
+  it('exhaustive 56 weapons × Levels 1..5 × Tiers 0..4: pure, finite, non-negative, integer WHOLE_STATS, capped, monotonic', () => {
     const wholeSet = new Set<string>(WHOLE_STATS);
 
     for (const id of ALL_ARMORY_WEAPON_IDS) {
@@ -454,11 +454,11 @@ describe('PBT Weapons — 1. Registry, Level 1..5 & Tuning Monotonicity, Underst
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// 2. Exhaustive 60-Weapon Combat Simulation Sweep & Board/Trick Laws
+// 2. Exhaustive 56-Weapon Combat Simulation Sweep & Board/Trick Laws
 // ═══════════════════════════════════════════════════════════════════════════
 
-describe('PBT Weapons — 2. Exhaustive 60-Weapon Combat Sweep & Trick Invariants', () => {
-  it('exhaustive sweep: all 60 Armory weapons survive timed + untimed combat sequences with zero core/board/trick violations', () => {
+describe('PBT Weapons — 2. Exhaustive 56-Weapon Combat Sweep & Trick Invariants', () => {
+  it('exhaustive sweep: all 56 Armory weapons survive timed + untimed combat sequences with zero core/board/trick violations', () => {
     const steps: PbtStep[] = [
       { kind: 'match', setIndex: 0 },
       { kind: 'tick', ms: 1500 },
@@ -690,7 +690,7 @@ describe('PBT Weapons — 2. Exhaustive 60-Weapon Combat Sweep & Trick Invariant
 
 describe('PBT Weapons — 3. In-Fight Growth & Soft-Cap Invariants (All 34 Growth Weapons)', () => {
   it('verifies structural & soft-cap math across all 34 WEAPON_GROWTH weapons', () => {
-    expect(GROWTH_WEAPON_IDS).toHaveLength(34);
+    expect(GROWTH_WEAPON_IDS).toHaveLength(33);
 
     for (const wId of GROWTH_WEAPON_IDS) {
       const defs = WEAPON_GROWTH[wId];
@@ -740,7 +740,6 @@ describe('PBT Weapons — 3. In-Fight Growth & Soft-Cap Invariants (All 34 Growt
         weapons: [{ id: wId, level: (idx % 5) + 1 }],
         levelId: SANDBOX_LEVEL_ID,
         startingHints: 4,
-        startingGraces: 3,
         hearts: 5,
         seed: 500 + idx * 19,
       });
@@ -769,28 +768,22 @@ describe('PBT Weapons — 3. In-Fight Growth & Soft-Cap Invariants (All 34 Growt
         expect(chronoTrack?.stacks).toBe(3);
         expect(Math.min(CLOCK_SLOW_CAP_PCT, liveMods(chrono).clockSlowPct ?? 0)).toBeLessThanOrEqual(CLOCK_SLOW_CAP_PCT);
 
-        // 2. Unbroken track (`fortune-token`: `allDiffColor`, `every: 3`, `unbroken: true`, `max: 4`)
-        //    resets `progress` to 0 when a non-rainbow Set is matched
-        let ft = startPbtFight({
+        // 2. Unbroken track (`growth-seed`: `allCircle`, `every: 3`, `unbroken: true`, `max: 3`)
+        //    resets `progress` to 0 when a non-all-Circle Set is matched
+        let gs = startPbtFight({
           seed,
           fighter: 'Axolotl',
-          weapons: [{ id: 'fortune-token', level: 1 }],
+          weapons: [{ id: 'growth-seed', level: 1 }],
           levelId: SANDBOX_LEVEL_ID,
         });
-        const rainbowSet = findValidSets(ft, set => {
-          const concrete = set.filter(c => !c.isWild);
-          return new Set(concrete.map(c => c.color)).size === concrete.length;
-        })[0];
-        if (rainbowSet) {
-          ft = playValidMatch(ft, 0, { cards: rainbowSet });
-          expect(ft.growth[growthKey('fortune-token', 0)]?.progress).toBe(1);
-          const nonRainbowSet = findValidSets(ft, set => {
-            const concrete = set.filter(c => !c.isWild);
-            return concrete.length >= 2 && new Set(concrete.map(c => c.color)).size < concrete.length;
-          })[0];
-          if (nonRainbowSet) {
-            ft = playValidMatch(ft, 0, { cards: nonRainbowSet });
-            expect(ft.growth[growthKey('fortune-token', 0)]?.progress).toBe(0);
+        const allCircleSet = findValidSets(gs, set => set.every(c => c.isWild || c.shape === 'oval'))[0];
+        if (allCircleSet) {
+          gs = playValidMatch(gs, 0, { cards: allCircleSet });
+          expect(gs.growth[growthKey('growth-seed', 0)]?.progress).toBe(1);
+          const nonCircleSet = findValidSets(gs, set => set.some(c => !c.isWild && c.shape !== 'oval'))[0];
+          if (nonCircleSet) {
+            gs = playValidMatch(gs, 0, { cards: nonCircleSet });
+            expect(gs.growth[growthKey('growth-seed', 0)]?.progress).toBe(0);
           }
         }
 

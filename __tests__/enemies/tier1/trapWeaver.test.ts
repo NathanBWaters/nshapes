@@ -968,14 +968,6 @@ describe('Trap Weaver - Stat Modifiers', () => {
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
     });
 
-    it('does not reduce grace gain chance', () => {
-      const enemy = createTrapWeaver();
-
-      const modifiers = enemy.getStatModifiers();
-
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
-    });
-
     it('does not reduce time gain chance', () => {
       const enemy = createTrapWeaver();
 

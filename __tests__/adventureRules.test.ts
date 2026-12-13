@@ -95,7 +95,7 @@ describe('rule interpreter', () => {
   it('weapons GameBoard rolled on a Set queue their triggers; a waiting double replays one', () => {
     const fx = (cards: Card[]): WeaponEffectResult => ({
       explosiveCards: cards, laserCards: [], laserCount: 0, fireCards: [], ricochetCards: [], ricochetCount: 0, autoMatchedSets: [],
-      bonusPoints: 0, bonusMoney: 0, bonusTime: 0, bonusGraces: 0, bonusHealing: 0, bonusHints: 0, bonusCoins: 0,
+      bonusPoints: 0, bonusMoney: 0, bonusTime: 0, bonusHealing: 0, bonusHints: 0, bonusCoins: 0,
       boardGrowth: 0, notifications: [], timeGainTriggered: false,
     });
     const s = withWeapons(base(), relic([{ trigger: { on: 'weapon', kind: 'explosion' }, effects: [{ do: 'damage', amount: 5 }] }]));
@@ -476,23 +476,18 @@ describe('challenges', () => {
     expect(challengeProgress({ ...s, ...counters }).met).toBe(true);
   });
 
-  it('useHints and graceSaves read the round stats', () => {
+  it('useHints reads the round stats', () => {
     let s = startFight({ level: testLevel({ challenge: { kind: 'useHints', n: 1 }, rules: { startingHints: 2 } }) });
     expect(challengeProgress(s).text).toContain('0/1');
     s = runReducer(s, { type: 'USE_HINT' });
     expect(challengeProgress(s).met).toBe(true);
-    const g = startFight({ level: testLevel({ challenge: { kind: 'graceSaves', n: 1 }, rules: { startingGraces: 1 } }) });
-    const set = findSet(g)!;
-    const saved = runReducer(g, { type: 'MATCH', cards: set, rewards: set.map(c => ({ cardId: c.id, points: 2, effectType: 'grace' as const })) });
-    expect(challengeProgress(saved).met).toBe(true);
   });
 
-  it('the hintUsed and graceUsed triggers fire', () => {
+  it('the hintUsed trigger fires', () => {
     const s = withWeapons(
-      startFight({ level: testLevel({ rules: { startingHints: 1, startingGraces: 1 } }) }),
+      startFight({ level: testLevel({ rules: { startingHints: 1 } }) }),
       relic([
         { trigger: { on: 'hintUsed' }, effects: [{ do: 'damage', amount: 2 }] },
-        { trigger: { on: 'graceUsed' }, effects: [{ do: 'damage', amount: 5 }] },
       ] as Rule[])
     );
     const hinted = runReducer(s, { type: 'USE_HINT' });
@@ -870,42 +865,6 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(hpBefore - after.foeHp).toBe(96);
   });
 
-  it('[GP-04] GRACE_SAVE cycles 3 cards with 0 base damage, resets chains, spares hearts, and fires defensive graceUsed rules', () => {
-    const s = withWeapons(
-      startFight({
-        save: { selectedFighter: 'Sly Fox' },
-        level: dummyLevel({ rules: { startingGraces: 2, timer: 120, boardSize: 12 } }),
-        features: ['hearts', 'gear', 'graces', 'purity'],
-      }),
-      relic([{ trigger: { on: 'graceUsed' }, effects: [{ do: 'damage', amount: 8 }, { do: 'shield', count: 1 }] }])
-    );
-    const primed: RunState = {
-      ...s,
-      combo: 4,
-      purityChain: 2,
-      lastDiffCount: 2,
-      passive: { ...s.passive, hotStreak: true },
-    };
-    const picked = primed.board.slice(0, 3);
-    const heartsBefore = primed.hearts!;
-    const hpBefore = primed.foeHp;
-    const saved = runReducer(primed, { type: 'GRACE_SAVE', cards: picked });
-
-    expect(saved.hearts).toBe(heartsBefore);
-    expect(saved.stats.graces).toBe(1);
-    expect(saved.roundStats.gracesUsed).toBe(1);
-    expect(saved.combo).toBe(0);
-    expect(saved.purityChain).toBe(0);
-    expect(saved.passive.hotStreak).toBe(false);
-    expect(saved.matches).toBe(0);
-    expect(hpBefore - saved.foeHp).toBe(128);
-    expect(saved.shields).toBe(1);
-    expect(eventsOf(saved, 'grace')).toHaveLength(1);
-    const legacy = runReducer(primed, { type: 'MATCH', cards: picked, graceUsed: true, resolveWeapons: true });
-    expect(hpBefore - legacy.foeHp).toBe(128);
-    expect(legacy.stats.graces).toBe(1);
-  });
-
   it('[GP-05] SACRIFICE costs 1♥ bypassing shields, deals 18 shockwave, clears clogged cards, respects cooldown & 1♥ guard', () => {
     expect(SACRIFICE_BASE_DAMAGE).toBe(18);
     expect(isSacrificeUnlocked(getLevel('1-1'))).toBe(false);
@@ -916,8 +875,8 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     let s = withWeapons(
       startFight({
         save: { selectedFighter: 'Panda' },
-        level: dummyLevel({ rules: { hearts: 4, startingGraces: 2, timer: 120, boardSize: 12 } }),
-        features: ['hearts', 'gear', 'graces'],
+        level: dummyLevel({ rules: { hearts: 4, timer: 120, boardSize: 12 } }),
+        features: ['hearts', 'gear'],
       }),
       relic([{ trigger: { on: 'hurt' }, effects: [{ do: 'damage', amount: 5 }] }])
     );
@@ -935,7 +894,6 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
 
     const after = runReducer(s, { type: 'SACRIFICE', cardIds: [dudId, lockedId] });
     expect(after.hearts).toBe(3);
-    expect(after.stats.graces).toBe(2);
     expect(after.shields).toBe(2);
     expect(after.waveShields).toBe(1);
     expect(hpBefore - after.foeHp).toBe((SACRIFICE_BASE_DAMAGE + 5) * 16);
@@ -1104,7 +1062,7 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(computeStars({ ...run, status: 'won', endReason: 'defeated', challengeMet: true })).toBe(1);
   });
 
-  it('tracks biggestHit and fightMetrics.maxSingleHit across USE_HINT, TICK, SACRIFICE, GRACE_SAVE, INVALID, REPLACE folds, and DEV_RESET_DUMMY', () => {
+  it('tracks biggestHit and fightMetrics.maxSingleHit across USE_HINT, TICK, SACRIFICE, INVALID, REPLACE folds, and DEV_RESET_DUMMY', () => {
     // 1. USE_HINT killing blow updates biggestHit, fightMetrics.maxSingleHit, and bigHit challenge
     let sHint = withWeapons(
       startFight({
@@ -1124,20 +1082,19 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(sHint.fightMetrics.maxSingleHit).toBe(250 * 16);
     expect(sHint.challengeMet).toBe(true);
 
-    // 2. TICK (idle rule), SACRIFICE, GRACE_SAVE, INVALID, and REPLACE fold all sync biggestHit === maxSingleHit >= max(log.damage)
+    // 2. TICK (idle rule), SACRIFICE, INVALID, and REPLACE fold all sync biggestHit === maxSingleHit >= max(log.damage)
     let sOps = withWeapons(
       startFight({
         save: { selectedFighter: 'Axolotl' },
         level: testLevel({
           foes: [{ name: 'Tank', hp: 500_000 }],
-          rules: { hearts: 5, startingGraces: 2, startingHints: 2 },
+          rules: { hearts: 5, startingHints: 2 },
         }),
-        features: ['hearts', 'gear', 'hints', 'graces'],
+        features: ['hearts', 'gear', 'hints'],
       }),
       relic([
         { trigger: { on: 'idle', ms: 1000 }, effects: [{ do: 'damage', amount: 45 }] },
         { trigger: { on: 'mistake' }, effects: [{ do: 'damage', amount: 60 }] },
-        { trigger: { on: 'graceUsed' }, effects: [{ do: 'damage', amount: 85 }] },
       ])
     );
     // TICK idle hit -> 45 × 16 (3D) = 720
@@ -1149,15 +1106,6 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     sOps = miss(sOps);
     expect(sOps.biggestHit).toBe(60 * 16);
     expect(sOps.fightMetrics.maxSingleHit).toBe(60 * 16);
-
-    // GRACE_SAVE hit -> 85 × 16 (3D) = 1360
-    const gSet = findSet(sOps)!;
-    sOps = runReducer(sOps, { type: 'GRACE_SAVE', cards: gSet });
-    expect(sOps.biggestHit).toBe(85 * 16);
-    expect(sOps.fightMetrics.maxSingleHit).toBe(85 * 16);
-    if (sOps.replacing.length > 0) {
-      sOps = runReducer(sOps, { type: 'REPLACE', ids: [...sOps.replacing] });
-    }
 
     // SACRIFICE hit -> updates both
     sOps = runReducer(sOps, { type: 'SACRIFICE', cardIds: sOps.board.slice(0, 3).map(c => c.id) });

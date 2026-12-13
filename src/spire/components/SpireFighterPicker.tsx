@@ -3,7 +3,7 @@
  *
  * Single source of truth reused by BOTH Solo (`SpireSetup.tsx`) and
  * 2P Co-Op Duo (`SpireCoopLobby.tsx`) so all 14 playable fighters, their
- * base stats (Hearts, Coins, Hints, Graces), signature passives, and
+ * base stats (Hearts, Coins, Hints), signature passives, and
  * Lv 2 starter weapons always appear identically across modes.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -149,7 +149,7 @@ export interface SpireFighterKitCardProps {
   showSummitBonus?: boolean;
 }
 
-/** Starter Kit, Base Stats (HP, Coins, Hints, Graces), Passives & Lv 2 Weapons card. */
+/** Starter Kit, Base Stats (HP, Coins, Hints), Passives & Lv 2 Weapons card. */
 export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.memo(function SpireFighterKitCard({
   fighter,
   testID = 'spire-starter-kit',
@@ -214,11 +214,6 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.mem
                 <View style={st.statItem} accessibilityLabel={`${kit.startingHints} Starting Hints`}>
                   <CraftIcon name="lightbulb" size={15} />
                   <Text style={st.kitStatText}>{kit.startingHints} Hints</Text>
-                </View>
-                <Text style={st.statDot}>·</Text>
-                <View style={st.statItem} accessibilityLabel={`${kit.startingGraces} Starting Graces`}>
-                  <CraftIcon name="butterfly" size={16} />
-                  <Text style={st.kitStatText}>{kit.startingGraces} Graces</Text>
                 </View>
               </View>
             </View>

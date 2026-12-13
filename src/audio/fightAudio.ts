@@ -28,7 +28,6 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   rainbow: 'rainbow',
   heal: 'heal',
   hurt: 'hurt',
-  grace: 'graceSave',
   coins: 'coins',
   foe_defeated: 'foeDefeated',
   wave: 'wave',

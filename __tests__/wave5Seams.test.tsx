@@ -150,7 +150,7 @@ const readySave = (): AdventureSave => {
     seenCoachMarks: [COACH_KEYS.fightStart(practice.introduces), COACH_KEYS.passives('Orange Tabby')],
   };
 };
-const FEATURES: FeatureFlag[] = ['hearts', 'hints', 'graces'];
+const FEATURES: FeatureFlag[] = ['hearts', 'hints'];
 const renderRun = () =>
   render(
     wrap(

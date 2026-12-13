@@ -46,17 +46,15 @@ const RewardReveal: React.FC<RewardRevealProps> = ({ reward }) => {
   const isExplosion = reward.effectType === 'explosion';
   const isLaser = reward.effectType === 'laser';
   const isFire = reward.effectType === 'fire';
-  const isGrace = reward.effectType === 'grace';
   const isRicochet = reward.effectType === 'ricochet';
   const isConnected = reward.effectType === 'connected';
-  const isSpecialEffect = isExplosion || isLaser || isFire || isGrace || isRicochet || isConnected;
+  const isSpecialEffect = isExplosion || isLaser || isFire || isRicochet || isConnected;
 
   // Get warm matte construction-paper background color based on effect type
   const getBackgroundColor = () => {
     if (isExplosion) return PAPER.terracotta;
     if (isLaser) return '#1E73B8';
     if (isFire) return PAPER.crimson;
-    if (isGrace) return PAPER.teal;
     if (isRicochet) return PAPER.gold;
     if (isConnected) return '#6F4E9E';
     return PAPER.cream;
@@ -82,12 +80,6 @@ const RewardReveal: React.FC<RewardRevealProps> = ({ reward }) => {
     rewardItems.push({
       iconName: 'lorc/fireball',
       value: 'BURN!',
-      color: '#FFFFFF',
-    });
-  } else if (isGrace) {
-    rewardItems.push({
-      iconName: 'lorc/clover',
-      value: 'GRACE!',
       color: '#FFFFFF',
     });
   } else if (isRicochet) {

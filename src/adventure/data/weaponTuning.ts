@@ -5,7 +5,7 @@
  * Design principles:
  *  1. Role purity: pure utility, survival, board, hint, and economy weapons
  *     amplify their real utility instead of bolting on homogenizing raw DPS riders.
- *  2. Crisp differentiation: every overlapping cluster (2 Hints, 4 Graces,
+ *  2. Crisp differentiation: every overlapping cluster (2 Hints,
  *     2 Economy, 5 Links, 3 Echoes, 3 Time) has a non-overlapping one-sentence job.
  *  3. Clean integer whole stats: every `WHOLE_STATS` field uses explicit Lv 1–5
  *     integer breakpoints (`byLevel`), with zero fight-start fractional coin flips.
@@ -158,50 +158,6 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
           when: [{ kind: 'heartsFull' }],
           effects: [{ do: 'damage', amount: v.strike }, { do: 'explode', area: { shape: 'random', count: 2 } }],
           callout: 'Life Pulse!',
-        },
-      ],
-    }),
-  },
-
-  // ── Graces (Survival) ─────────────────────────────────────────────────────
-  // Grace Hoarder: clean +2..+5 starting Graces + +2..+6 Set damage per Grace held (spend to survive, or hoard for power!)
-  'second-chance': {
-    effects: { graces: 2 },
-    perLevel: { graces: 1 },
-    byLevel: { graces: [2, 3, 3, 4, 5] },
-    extra: { perGrace: dmg('Set damage per Grace held', 2, 1) },
-    rider: v => ({ modifiers: { graceHeldDamage: v.perGrace } }),
-  },
-  // Grace Generator: 10%..20% base Grace chance (grows +10% per 3 all-different-color Sets in a row, up to +40%) + 1 Grace each wave
-  'fortune-token': {
-    effects: { graceGainChance: 10 },
-    perLevel: { graceGainChance: 2.5 },
-    byLevel: { graceGainChance: [10, 10, 15, 15, 20] },
-    rider: () => ({
-      rules: [{ trigger: { on: 'waveStart' }, effects: [{ do: 'grace', amount: 1 }], callout: 'Lucky Wave!' }],
-    }),
-  },
-  // Blast-to-Grace Bridge: blasts generate Graces; spent Graces trigger a 2×2 blast
-  'chaos-conduit': {
-    effects: { explosionChance: 10, bridgeChance: 30 },
-    perLevel: { explosionChance: 5, bridgeChance: 5 },
-    rider: () => ({
-      rules: [{ trigger: { on: 'graceUsed' }, effects: [{ do: 'explode', area: { shape: 'block', cols: 2, rows: 2 } }], callout: 'Chaos Blast!' }],
-    }),
-  },
-  // Defensive Retaliator: clean integer graces [1,1,2,2,3], proactive row laser every 3rd Set while holding Grace, 50%→90% laser retaliation on Grace save
-  'grace-conduit': {
-    effects: { graces: 1, laserDamage: 2, bridgeChance: 50 },
-    perLevel: { graces: 0.5, laserDamage: 1, bridgeChance: 10 },
-    byLevel: { graces: [1, 1, 2, 2, 3] },
-    untunable: ['graces', 'bridgeChance'],
-    rider: () => ({
-      rules: [
-        {
-          trigger: { on: 'everyNthSet', n: 3 },
-          when: [{ kind: 'holdingAtLeast', resource: 'graces', n: 1 }],
-          effects: [{ do: 'laser', area: { shape: 'row', at: 'matched' } }],
-          callout: 'Grace Beam!',
         },
       ],
     }),

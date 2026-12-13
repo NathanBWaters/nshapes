@@ -9,7 +9,7 @@ import {
 
 describe('roundStats', () => {
   it('initializes default counters, sets, and resource counts', () => {
-    const stats = createInitialRoundStats(100, 3, 2);
+    const stats = createInitialRoundStats(100, 3);
 
     expect(stats.totalMatches).toBe(0);
     expect(stats.currentStreak).toBe(0);
@@ -20,7 +20,6 @@ describe('roundStats', () => {
     expect(stats.timeRemaining).toBe(60);
     expect(stats.cardsRemaining).toBe(12);
     expect(stats.hintsRemaining).toBe(3);
-    expect(stats.gracesRemaining).toBe(2);
     expect(stats.matchTimes).toEqual([]);
     expect(stats.shapesMatched).toBeInstanceOf(Set);
     expect(stats.colorsMatched).toBeInstanceOf(Set);

@@ -44,7 +44,6 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   mistake: () => null,
   heal: l => `+${plural(l.amount, 'heart')}`,
   hurt: l => `−${plural(l.amount, 'heart')}`,
-  grace: () => 'Grace saved a heart',
   foe_defeated: () => 'Foe knocked out',
   wave: l => `Wave ${l.amount}`,
   regen: l => `Foe healed ${l.amount}`,
@@ -124,7 +123,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   ladder_repeat: l => `Repeat Note (${l.text ?? '×0.75'})`,
   contraband: l => `Contraband Match (+${l.amount ?? 0} forged heist)`,
   stamp_ready: () => 'Forgery Stamp recharged',
-  felony_bust: l => (l.text ? `Felony Bust (${l.text})` : 'Felony Bust (−2 hearts, −1 Grace)'),
+  felony_bust: l => (l.text ? `Felony Bust (${l.text})` : 'Felony Bust (−2 hearts)'),
   shell_veil: () => 'Shell flipped face-down',
   shell_match: l => (l.text ? `Shell Game blind chain (${l.text})` : 'Shell Game blind match'),
   shell_peek: l =>
@@ -223,7 +222,7 @@ export const describeLines = (
 };
 
 const COLLATERAL_LABEL: Record<string, string> = {
-  explosion: 'Explosion cards', laser: 'Laser cards', ricochet: 'Ricochet cards', fire: 'Burned cards', connected: 'Linked cards', grace: 'Grace',
+  explosion: 'Explosion cards', laser: 'Laser cards', ricochet: 'Ricochet cards', fire: 'Burned cards', connected: 'Linked cards',
 };
 
 export interface MathRow {
@@ -539,7 +538,6 @@ export const entrySummary = (e: FightLogEntry, held: readonly string[] = []): st
       bits.push(`Surge ×${fmt(e.set.surgeMultiplier)}`);
     }
     if (e.set.holoMultiplier && e.set.holoMultiplier > 1) bits.push(`Holo ×${fmt(e.set.holoMultiplier)}`);
-    if (e.set.graceUsed) bits.push('grace');
     const evosStarted = e.lines.filter(l => l.type === 'evolution_start').map(l => l.text).filter(Boolean);
     if (evosStarted.length > 0) bits.push(`✦ ${evosStarted[0]}`);
     const triggers = describeLines(e.lines, held, { excludeSetMathRules: true }).filter(l => l.damage).map(l => l.source ?? l.label);

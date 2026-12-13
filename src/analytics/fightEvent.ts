@@ -101,7 +101,6 @@ export interface SpireFightMeta {
   startingHearts?: number;
   baseMaxHearts?: number;
   startingHints?: number;
-  startingGraces?: number;
   boardSize?: number;
   timerSec?: number;
   shadingSurge?: boolean;
@@ -230,7 +229,6 @@ export const fightEventProps = (
           spire_starting_hearts: spire.startingHearts ?? run.log[0]?.hearts ?? null,
           spire_base_max_hearts: spire.baseMaxHearts ?? level.rules.hearts ?? null,
           spire_starting_hints: spire.startingHints ?? level.rules.startingHints ?? null,
-          spire_starting_graces: spire.startingGraces ?? level.rules.startingGraces ?? null,
           spire_board_size: spire.boardSize ?? level.rules.boardSize ?? null,
           spire_timer_sec: spire.timerSec ?? level.rules.timer ?? null,
           spire_shading_surge:
@@ -282,7 +280,6 @@ export const fightEventProps = (
     died_with_hints: diedWithHints,
     helped_sets: helpedSets,
     hints_used: run.roundStats?.hintsUsed ?? 0,
-    graces_used: run.roundStats?.gracesUsed ?? 0,
     coins: record.coins,
     evolutions: record.evolutions,
     evolutions_forged: run.forgedEvolutions ?? [],

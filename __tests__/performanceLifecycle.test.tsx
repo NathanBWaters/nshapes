@@ -744,7 +744,6 @@ describe('Performance, Battery, and Background Lifecycle', () => {
           cards,
           activeAttributes: ['shape', 'color', 'number', 'shading'],
           matchedCardIds: [],
-          graces: 0,
           onSelectCard,
         });
         return <FighterAvatar character="Orange Tabby" />;

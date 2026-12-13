@@ -254,7 +254,6 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
           extra: 0,
           hit: 12,
           diffTraits: 3,
-          graceUsed: false,
           sinceLastMs: 1200,
           combo: 1,
         },
@@ -629,7 +628,6 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
               extra: 0,
               hit: 6,
               diffTraits: 2,
-              graceUsed: false,
               sinceLastMs: 1000,
               combo: 1,
             },
@@ -671,7 +669,7 @@ describe('Wave 5 Lane B: HUD Diet, Thumb-Zone Safety, Typography, Tap Targets & 
     assertMinFontFloor(
       render(
         <HudInspector
-          target={{ kind: 'buff', which: 'graces' }}
+          target={{ kind: 'buff', which: 'shields' }}
           run={run}
           shownHp={run.foeHp}
           challenge={challengeProgress(run)}

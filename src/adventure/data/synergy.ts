@@ -219,17 +219,6 @@ export const SYNERGY_ATTR_META: Readonly<Record<SynergyAttrId, SynergyAttrDef>> 
     description: 'Battle coins and Gold cards earned mid-fight.',
     antiDescription: 'Spend/burn battle coins mid-fight to buy massive damage, wipes, or heals.',
   },
-  graces: {
-    id: 'graces',
-    label: 'Graces',
-    filterGroup: 'graces',
-    filterLabel: 'Graces',
-    icon: 'lorc/clover',
-    color: '#047857',
-    paleBg: '#D1FAE5',
-    description: 'Grace 1-trait near-miss forgiveness saves (distinct from Overshield).',
-    antiDescription: 'Burn/forfeit Graces (or fight at 0 Graces) for huge risk-reward power.',
-  },
   shields: {
     id: 'shields',
     label: 'Overshield',
@@ -434,7 +423,6 @@ export const SYNERGY_FILTER_GROUPS: readonly SynergyFilterGroupDef[] = [
   coreGroup('time'),
   coreGroup('hazards'),
   coreGroup('coins'),
-  coreGroup('graces'),
   coreGroup('shields'),
   coreGroup('hints'),
   coreGroup('vitality'),
@@ -519,7 +507,6 @@ export const createInitialFightMetrics = (boardSize = 12): FightMetrics => ({
   surgeSets: 0,
   hintedSets: 0,
   hintsUsed: 0,
-  gracesSaved: 0,
   heals: 0,
   overheals: 0,
   heartsLost: 0,
@@ -629,16 +616,12 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'clarity-lens': profile('clarity-lens', ['prism'], ['prism']),
   'wild-card': profile('wild-card', ['holo', 'prism', 'board_power'], ['holo', 'prism']),
 
-  // ── 5. Survival: Hearts, Overshields & Graces (9) ──
+  // ── 5. Survival: Hearts & Overshields (5) ──
   'mending-charm': profile('mending-charm', ['vitality', 'shields'], ['vitality', 'shields']),
   'life-vessel': profile('life-vessel', ['max_hearts', 'vitality'], ['max_hearts']),
   'life-link': profile('life-link', ['max_hearts', 'shields', 'destruction'], ['vitality', 'shields'], ['vitality']),
   'soul-harvest': profile('soul-harvest', ['vitality', 'destruction'], ['destruction', 'vitality']),
   'revenge-linker': profile('revenge-linker', ['links', 'destruction'], ['hazards', 'vitality'], ['vitality']),
-  'second-chance': profile('second-chance', ['graces'], ['graces']),
-  'fortune-token': profile('fortune-token', ['graces'], ['graces', 'prism']),
-  'grace-conduit': profile('grace-conduit', ['graces', 'destruction'], ['graces']),
-  'chaos-conduit': profile('chaos-conduit', ['destruction', 'graces'], ['destruction', 'graces']),
 
   // ── 6. Insight: Hints & Coins (4) ──
   'seeker-lens': profile('seeker-lens', ['hints'], ['hints']),

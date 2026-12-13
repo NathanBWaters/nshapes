@@ -51,7 +51,6 @@ const playSet = (
                   bonusCoins: 0,
                   bonusTime: 0,
                   bonusHints: 0,
-                  bonusGraces: 0,
                   boardGrowth: 0,
                   notifications: [],
                   timeGainTriggered: false,

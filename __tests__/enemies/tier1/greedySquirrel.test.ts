@@ -803,12 +803,6 @@ describe('Greedy Squirrel - Stat Modifiers', () => {
     expect(modifiers.hintGainChanceReduction).toBeUndefined();
   });
 
-  it('should not reduce grace gain chance', () => {
-    const enemy = createGreedySquirrel();
-    const modifiers = enemy.getStatModifiers();
-    expect(modifiers.graceGainChanceReduction).toBeUndefined();
-  });
-
   it('should not reduce time gain chance', () => {
     const enemy = createGreedySquirrel();
     const modifiers = enemy.getStatModifiers();

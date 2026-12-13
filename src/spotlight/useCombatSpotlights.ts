@@ -6,7 +6,7 @@
  *
  * Responsibilities:
  * - Registers anchor-backed dynamic combat targets (`combat:board`, `combat:hearts`,
- *   `combat:hint-btn`, `combat:grace-badge`, `combat:passives-strip`, `combat:weapon-first`,
+ *   `combat:hint-btn`, `combat:passives-strip`, `combat:weapon-first`,
  *   `combat:weapon-evolving`, `combat:weapon-evolved`, and live board card targets
  *   `combat:card-marked`, `combat:card-snare`, `combat:card-special`, `combat:card-hazard`).
  * - Watches live `RunState` and freezes the fight the moment an unseen mechanic hits
@@ -444,10 +444,6 @@ export function useCombatSpotlights({
     enabled: run.features.has('hints'),
     measure: () => measureAnchor('hint'),
   });
-  useSpotlightTarget('combat:grace-badge', {
-    enabled: run.features.has('graces') && run.stats.graces > 0,
-    measure: () => measureAnchor('graces'),
-  });
   useSpotlightTarget('combat:weapon-first', {
     enabled: Boolean(firstWeaponId),
     measure: () => (firstWeaponId ? measureAnchor(`weapon:${firstWeaponId}`) : Promise.resolve(null)),
@@ -698,12 +694,7 @@ export function useCombatSpotlights({
       if (fireHudIntro('combat_hints')) return;
     }
 
-    // 15. Grace Shields available (2-8+, deferred off Summit Floor 1)
-    if (!isSpireFirstFloor && run.features.has('graces') && run.stats.graces > 0 && !seen('combat_graces')) {
-      if (fireHudIntro('combat_graces')) return;
-    }
-
-    // 16. Tactical Sacrifice / Redraw button unlocked (2-6+)
+    // 15. Tactical Sacrifice / Redraw button unlocked (2-6+)
     if (sacrificeUnlocked && (run.hearts ?? 0) > 1 && !seen('combat_sacrifice_redraw')) {
       if (fireHudIntro('combat_sacrifice_redraw')) return;
     }
@@ -728,7 +719,6 @@ export function useCombatSpotlights({
     run.weapons,
     run.features,
     run.stats.hints,
-    run.stats.graces,
     run.lastSetIgnition,
     run.openingTutorial,
     showDamageHud,

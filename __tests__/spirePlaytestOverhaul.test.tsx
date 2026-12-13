@@ -537,7 +537,7 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     // Other non-explosive Destruction weapons must also never trigger explosions challenges
     const nonExplosiveDestruction = {
       ...corgiPreview,
-      weapons: ['twin-seed', 'prismatic-ray', 'chaos-shard', 'soul-harvest', 'grace-conduit', 'revenge-linker'],
+      weapons: ['twin-seed', 'prismatic-ray', 'chaos-shard', 'soul-harvest', 'revenge-linker'],
     };
     for (let seed = 1; seed <= 30; seed++) {
       const rolled = generateSpireChallenges(nonExplosiveDestruction, enc, createRng(seed));

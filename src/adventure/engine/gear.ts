@@ -39,7 +39,7 @@ import type { Area, TrickKind } from '../rules/types';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import {
-  addCoins, addConnection, addGraces, addHints, areaIndices, bumpSynergy, clearCardLocks, dealDamage, destroyCards,
+  addCoins, addConnection, addHints, addShields, areaIndices, bumpSynergy, clearCardLocks, dealDamage, destroyCards,
   emit, empowerBoard, empowerSlotsByIndices, enqueue, foeMultiplier, GRID_COLS, heal, hurt,
   igniteCards, liftFogSlots, markCards, mods, notifyEvoEvent, recycle, signalGrowth, syncLiveSynergy, touchable, updateCards,
   wipeBoard, type Draft,
@@ -175,7 +175,6 @@ export interface GearSet {
   /** Board slots of the matched cards */
   slots: number[];
   diffCount: number;
-  graceUsed: boolean;
   /** Scored for the player (echo, Big Scoop): tricks that ask for skill don't count it */
   auto: boolean;
 }
@@ -284,9 +283,9 @@ export const gearSetBonus = (
       scalingTier: 'base',
     });
     if (d.hearts !== null && d.hearts >= 2) hurt(d, 1, { bypassShield: true });
-    if (m.matchLockedCursesWithHeart.graceOnce && !d.ruleState.__bloodCurseGrace?.fired) {
-      d.ruleState.__bloodCurseGrace = { fired: true };
-      addGraces(d, 1);
+    if (m.matchLockedCursesWithHeart.shieldOnce && !d.ruleState.__bloodCurseShield?.fired) {
+      d.ruleState.__bloodCurseShield = { fired: true };
+      addShields(d, 1, 'wave');
     }
     bumpSynergy(d, 'hazards', 1);
     notifyEvoEvent(d, { on: 'hazard', hazardKind: 'curse' });
@@ -500,7 +499,7 @@ export const gearSetBonus = (
   } else {
     d._lastReusedSlots = set.slots.filter(i => g.lastSetSlots.includes(i));
   }
-  if (on(m.oddOneOutDamage) && !set.graceUsed) {
+  if (on(m.oddOneOutDamage)) {
     const n = d.attributes.length;
     if (set.diffCount === 1 || (n >= 4 && set.diffCount === n - 1)) {
       bumpSynergy(d, 'prism', 1);
@@ -521,7 +520,7 @@ export const gearSetBonus = (
   }
   if (on(m.albumDamage)) {
     const pages = albumPagesFor(d);
-    const page = set.graceUsed ? null : albumPageOf(set.matched, d.attributes, g.album, pages);
+    const page = albumPageOf(set.matched, d.attributes, g.album, pages);
     if (page) {
       bumpSynergy(d, 'prism', 1);
       g.album = [...g.album, page];
@@ -749,7 +748,7 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
   if (on(m.glassDamage) && g.glassBroken) {
     if (d._setCtx?.rainbow) {
       repairGlass(d);
-    } else if (!set.graceUsed) {
+    } else {
       g.glassReforgeStreak = (g.glassReforgeStreak ?? 0) + 1;
       if (g.glassReforgeStreak >= 3) repairGlass(d);
     }

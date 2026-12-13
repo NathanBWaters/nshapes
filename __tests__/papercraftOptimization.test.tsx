@@ -126,8 +126,8 @@ describe('Papercraft & Texture Performance Optimizations', () => {
     expect(Object.keys(NB3_ENV_ASSETS)).toHaveLength(21);
     expect(Object.keys(NB3_HUB_ASSETS)).toHaveLength(24);
     expect(Object.keys(NB3_SUMMIT_ASSETS)).toHaveLength(34);
-    expect(Object.keys(NB3_WEAPON_ICONS)).toHaveLength(60);
-    expect(Object.keys(NB3_WEAPON_ICONS_HD)).toHaveLength(60);
+    expect(Object.keys(NB3_WEAPON_ICONS)).toHaveLength(56);
+    expect(Object.keys(NB3_WEAPON_ICONS_HD)).toHaveLength(56);
     expect(Object.keys(NB3_PASSIVE_ICONS)).toHaveLength(66);
     expect(Object.keys(NB3_UNLOCK_ICONS)).toHaveLength(6);
   });
@@ -143,7 +143,7 @@ describe('Papercraft & Texture Performance Optimizations', () => {
     const registryMatch = src.match(/const ICON_REGISTRY\s*=\s*\{([\s\S]*?)\}\s*as\s*const/);
     expect(registryMatch).not.toBeNull();
     const keys = [...registryMatch![1].matchAll(/^\s*'([^']+)':/gm)].map((m) => m[1]);
-    expect(keys.length).toBeGreaterThanOrEqual(376);
+    expect(keys.length).toBeGreaterThanOrEqual(375);
 
     // Every WebP require in Icon.tsx must exist on disk
     const webpReqs = [...src.matchAll(/require\(['"](\.\.\/\.\.\/assets\/papercraft\/[^'"]+\.webp)['"]\)/g)].map(

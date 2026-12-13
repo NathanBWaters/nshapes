@@ -7,8 +7,8 @@
  *  - Lognormal search-time volatility (`findTimeSigma`) for real human Set droughts,
  *    computed directly from `recording.actions` when available or inferred via
  *    extreme-value order statistics `ln(maxDrought/medFind) / Phi^-1(1 - 0.5/sets)`
- *  - Unforgiven mistake rate, total slip rate (including grace-forgiven near-misses),
- *    empirical near-miss share, hint eagerness, and Perfect Parry wait share
+ *  - Unforgiven mistake rate, total slip rate,
+ *    hint eagerness, and Perfect Parry wait share
  *  - Empirical-Bayes shrunk (`m = 10` fights toward `1.00`) per-weapon and per-role
  *    cognitive load multipliers, stratified by `mode x traitBucket`
  *
@@ -151,8 +151,6 @@ export interface CalibrationResult {
     unforgivenMistakeRate: number;
     totalSlipRate: number;
     nearMissRate: number;
-    graceFightsSlips: number;
-    graceSaves: number;
     hintsPerSet: number;
     parries: number;
     perfectParries: number;
@@ -172,7 +170,6 @@ export interface ExtractedRecordingStats {
   matchCount: number;
   invalidCount: number;
   hintCount: number;
-  graceMatches: number;
 }
 
 // ─── Internal Helpers & Math ─────────────────────────────────────────────────
@@ -328,7 +325,7 @@ const parseRecordingObj = (raw: unknown): { actions?: RecordedAction[] } | null 
 
 /**
  * Extracts exact inter-Set find times (in ms) from a compact `FightRecording` action stream.
- * Distinguishes unhinted vs hinted matches and detects grace-forgiven matches.
+ * Distinguishes unhinted vs hinted matches.
  */
 export const extractRecordingFindTimes = (rawRecording: unknown): ExtractedRecordingStats | null => {
   const rec = parseRecordingObj(rawRecording);
@@ -339,7 +336,6 @@ export const extractRecordingFindTimes = (rawRecording: unknown): ExtractedRecor
   let matchCount = 0;
   let invalidCount = 0;
   let hintCount = 0;
-  let graceMatches = 0;
   let lastSetAt = 0;
 
   for (const item of rec.actions) {
@@ -353,11 +349,6 @@ export const extractRecordingFindTimes = (rawRecording: unknown): ExtractedRecor
     if (type === 'MATCH') {
       matchCount += 1;
       const hinted = a.hinted === true;
-      const effects = a.effects && typeof a.effects === 'object' ? (a.effects as Record<string, unknown>) : null;
-      const rewards = a.rewards && typeof a.rewards === 'object' ? (a.rewards as Record<string, unknown>) : null;
-      if (a.graceUsed === true || effects?.graceUsed === true || rewards?.graceUsed === true) {
-        graceMatches += 1;
-      }
       if (at !== null) {
         const dt = at - lastSetAt;
         lastSetAt = at;
@@ -381,7 +372,6 @@ export const extractRecordingFindTimes = (rawRecording: unknown): ExtractedRecor
     matchCount,
     invalidCount,
     hintCount,
-    graceMatches,
   };
 };
 
@@ -397,7 +387,6 @@ interface NormalizedCalibrationFight {
   mistakes: number;
   helpedSets: number;
   hintsUsed: number;
-  gracesUsed: number;
   parries: number;
   perfectParries: number;
   durationMs: number;
@@ -469,13 +458,11 @@ const summarizeCohort = (
   const allUnhintedSecs: number[] = [];
   let totalSets = 0;
   let totalMistakes = 0;
-  let totalGraces = 0;
   let totalHints = 0;
 
   for (const f of fights) {
     totalSets += f.sets;
     totalMistakes += f.mistakes;
-    totalGraces += f.gracesUsed;
     totalHints += f.hintsUsed;
 
     const cleanIntervals = f.unhintedInterSetMs.filter(ms => ms >= 250 && ms <= maxInterSetMs);
@@ -512,7 +499,7 @@ const summarizeCohort = (
     lognormalMu: roundN(mu, 4),
     lognormalSigma: roundN(sigma, 4),
     unforgivenMistakeRate: roundN(totalMistakes / attempts, 4),
-    totalSlipRate: roundN((totalMistakes + totalGraces) / attempts, 4),
+    totalSlipRate: roundN(totalMistakes / attempts, 4),
     hintsPerSet: roundN(totalHints / Math.max(1, totalSets), 4),
   };
 };
@@ -680,7 +667,6 @@ export const calibrateBotFromPostHog = (
     audit.unhintedSetsExtracted += cleanIntervals.length;
 
     const hintsUsed = Math.max(0, Math.round(asNum(p.hints_used) ?? recStats?.hintCount ?? 0));
-    const gracesUsed = Math.max(0, Math.round(asNum(p.graces_used) ?? recStats?.graceMatches ?? 0));
     const parries = Math.max(0, Math.round(asNum(p.parries) ?? 0));
     const perfectParries = Math.max(0, Math.round(asNum(p.perfect_parries) ?? 0));
     const diedWithHints = asBool(p.died_with_hints);
@@ -697,7 +683,6 @@ export const calibrateBotFromPostHog = (
       mistakes,
       helpedSets,
       hintsUsed,
-      gracesUsed,
       parries,
       perfectParries,
       durationMs,
@@ -850,22 +835,14 @@ export const calibrateBotFromPostHog = (
     }
   }
 
-  // 5. Mistakes, total slip rate, near-miss share, hint eagerness, parries
+  // 5. Mistakes, total slip rate, hint eagerness, parries
   const poolSets = pacePool.reduce((s, f) => s + f.sets, 0);
   const poolMistakes = pacePool.reduce((s, f) => s + f.mistakes, 0);
-  const poolGraces = pacePool.reduce((s, f) => s + f.gracesUsed, 0);
   const poolAttempts = Math.max(1, poolSets + poolMistakes);
 
   const unforgivenMistakeRate = keptFights.length > 0 ? poolMistakes / poolAttempts : BOTS.expert.mistakeRate;
-  const totalSlipRate = keptFights.length > 0 ? (poolMistakes + poolGraces) / poolAttempts : BOTS.expert.mistakeRate;
-
-  // Estimate nearMissRate from fights where graces were active (spire or gracesUsed > 0)
-  const graceFights = keptFights.filter(f => f.mode === 'spire' || f.gracesUsed > 0);
-  const graceSaves = graceFights.reduce((s, f) => s + f.gracesUsed, 0);
-  const graceFightsMistakes = graceFights.reduce((s, f) => s + f.mistakes, 0);
-  const graceFightsSlips = graceSaves + graceFightsMistakes;
-  const nearMissRate =
-    graceFightsSlips >= 5 ? clamp(graceSaves / graceFightsSlips, 0.5, 0.92) : 0.78;
+  const totalSlipRate = unforgivenMistakeRate;
+  const nearMissRate = 0.78;
 
   // Hint eagerness on fights where hints are actually relevant (timed fights or any hint interaction)
   const hintPool = pacePool.filter(f => f.timed || f.hintsUsed > 0 || f.diedWithHints);
@@ -1067,8 +1044,6 @@ export const calibrateBotFromPostHog = (
       unforgivenMistakeRate: roundN(unforgivenMistakeRate, 4),
       totalSlipRate: roundN(totalSlipRate, 4),
       nearMissRate: roundN(nearMissRate, 3),
-      graceFightsSlips,
-      graceSaves,
       hintsPerSet: roundN(hintsPerSet, 4),
       parries: totalParries,
       perfectParries: totalPerfectParries,

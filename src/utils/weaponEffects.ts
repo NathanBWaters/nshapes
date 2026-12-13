@@ -310,7 +310,6 @@ export interface WeaponEffectResult {
   bonusPoints: number;
   bonusMoney: number;
   bonusTime: number;
-  bonusGraces: number;
   bonusHealing: number;
   bonusHints: number;
   bonusCoins: number;
@@ -342,7 +341,6 @@ export const processWeaponEffects = (
     triggersThisRound: number;
     effectiveCap: number;
   },
-  isGraceMatch: boolean = false,
   rng?: () => number,
   procAccum?: ProcAccumulatorState,
   skipEchoRoll: boolean = false
@@ -358,7 +356,6 @@ export const processWeaponEffects = (
     bonusPoints: 0,
     bonusMoney: 0,
     bonusTime: 0,
-    bonusGraces: 0,
     bonusHealing: 0,
     bonusHints: 0,
     bonusCoins: 0,
@@ -591,12 +588,6 @@ export const processWeaponEffects = (
     // If over cap, the roll happened but no time awarded
   }
 
-  // Grace gain chance
-  if (capped.graceGain > 0 && nextRandom(rng) * 100 < capped.graceGain) {
-    result.bonusGraces = 1;
-    result.notifications.push('+1 Grace');
-  }
-
   // Coin gain chance - handles stacking above 100%
   if (capped.coinGain > 0) {
     const totalChance = capped.coinGain;
@@ -624,37 +615,6 @@ export const processWeaponEffects = (
 
   // Bridge weapon cross-system triggers (non-cascading, player matches only)
   if (!isEchoMatch && weapons && weapons.some(w => w.specialEffect === 'bridge')) {
-    if (isGraceMatch) {
-      for (const b of rollBridgeEffects('onGraceUse', weapons, rng)) {
-        if (b.effect === 'triggerLaser') {
-          const bridgeLaserCards = getLaserCards(board, matchedCards, rng).filter(
-            lc =>
-              !result.explosiveCards.some(ec => ec.id === lc.id) &&
-              !result.laserCards.some(existing => existing.id === lc.id) &&
-              !result.ricochetCards.some(rc => rc.id === lc.id) &&
-              !echoCardIds.has(lc.id)
-          );
-          result.laserCount += 1;
-          if (bridgeLaserCards.length > 0) {
-            result.laserCards.push(...bridgeLaserCards);
-            result.bonusPoints += bridgeLaserCards.length * 2;
-            result.bonusMoney += bridgeLaserCards.length;
-            result.notifications.push(`${b.weaponName}: Laser! +${bridgeLaserCards.length * 2}`);
-          }
-        }
-      }
-    }
-
-    if (!skipEchoRoll && result.explosiveCards.length > 0) {
-      for (const b of rollBridgeEffects('onExplosion', weapons, rng)) {
-        if (b.effect === 'gainGrace') {
-          const amt = b.amount ?? 1;
-          result.bonusGraces += amt;
-          result.notifications.push(`${b.weaponName}: +${amt} Grace`);
-        }
-      }
-    }
-
     if (!skipEchoRoll && result.timeGainTriggered && activeAttributes) {
       for (const b of rollBridgeEffects('onTimeGain', weapons, rng)) {
         if (b.effect === 'triggerEcho') {

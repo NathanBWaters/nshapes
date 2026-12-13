@@ -126,7 +126,7 @@ export const SUMMIT_DAILY_MUTATORS: readonly SummitDailyMutator[] = [
     id: 'gamble_mastery',
     name: 'Gamble Mastery',
     tagline: 'High-stakes board tricks take center stage.',
-    description: 'Start with +45¢, +1 Grace, and boosted Board Gamble offers.',
+    description: 'Start with +45¢, +1 Hint, and boosted Board Gamble offers.',
     icon: 'delapouite/rolling-dices',
     accentColor: '#D97706',
   },

@@ -7,8 +7,7 @@ import type { RoundStats, WeaponImpact } from '@/types/enemy';
 
 export function createInitialRoundStats(
   targetScore: number = 0,
-  hintsRemaining: number = 0,
-  gracesRemaining: number = 0
+  hintsRemaining: number = 0
 ): RoundStats {
   return {
     // Match tracking
@@ -37,10 +36,8 @@ export function createInitialRoundStats(
     squiggleMatches: 0,
 
     // Resource tracking
-    gracesUsed: 0,
     hintsUsed: 0,
     hintsRemaining,
-    gracesRemaining,
     damageReceived: 0,
     weaponEffectsTriggered: new Set<string>(),
 
@@ -70,7 +67,6 @@ const IMPACT_FIELDS = [
   'moneyEarned',
   'heartsEarned',
   'timeGained',
-  'gracesEarned',
   'hintsEarned',
 ] as const satisfies readonly (keyof WeaponImpactDelta)[];
 
@@ -96,7 +92,6 @@ export function addWeaponImpact(
       moneyEarned: 0,
       heartsEarned: 0,
       timeGained: 0,
-      gracesEarned: 0,
       hintsEarned: 0,
     };
     stats.weaponImpacts.set(weaponId, entry);
@@ -112,7 +107,6 @@ const impactValue = (i: WeaponImpact): number =>
   i.moneyEarned +
   i.heartsEarned * 10 +
   i.timeGained +
-  i.gracesEarned * 5 +
   i.hintsEarned * 3;
 
 /** Weapon impacts for the round, most valuable first. */

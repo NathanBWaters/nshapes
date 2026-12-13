@@ -266,12 +266,12 @@ export const EMOTION_META: Readonly<Record<RigEmotionId, RigEmotionMeta>> = {
       foreRRotDeg: 24,
     },
   },
-  grace_relief: {
-    id: 'grace_relief',
-    label: 'Phew! Grace Save',
+  phew_relief: {
+    id: 'phew_relief',
+    label: 'Phew! Close Call',
     shortLabel: 'Phew',
     category: 'feedback',
-    gameplayTrigger: 'Near-miss forgiven by a Grace clover',
+    gameplayTrigger: 'Close call blocked by an Overshield or narrow escape',
     accentColor: '#4A8E86',
     blinkable: false,
     poseBias: { headTiltDeg: 7, torsoTiltDeg: -2, earTiltDeg: 4, squashY: 0.98 },
@@ -478,7 +478,7 @@ export function legacyExpressionToEmotion(expression: FighterExpression): RigEmo
     case 'wince':
       return 'pain_wince';
     case 'relieved':
-      return 'grace_relief';
+      return 'phew_relief';
     case 'eager':
       return 'focused';
     case 'panic':
@@ -537,7 +537,7 @@ export function resolveRigEmotion(input: ResolveRigEmotionInput): RigEmotionId {
       case 'pain':
         return 'pain_wince';
       case 'relief':
-        return 'grace_relief';
+        return 'phew_relief';
       case 'heal':
         return 'heal_bliss';
       case 'powerup':

@@ -54,7 +54,7 @@ export type HudInspectTarget =
   | { kind: 'challenge' }
   | { kind: 'evolutions' }
   | { kind: 'score' }
-  | { kind: 'buff'; which: 'purity' | 'double' | 'charged' | 'simplified' | 'graces' | 'shields' };
+  | { kind: 'buff'; which: 'purity' | 'double' | 'charged' | 'simplified' | 'shields' };
 
 interface Props {
   target: HudInspectTarget | null;
@@ -143,11 +143,6 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
     isSpire ||
     Boolean(hazards) ||
     Boolean(save && (save.seenMechanics.includes('hazards') || save.seenMechanics.includes('time_bomb') || isLevelCleared(save, '2-2')));
-  const hasGracesUnlocked =
-    isSpire ||
-    run.features.has('graces') ||
-    (run.stats.graces ?? 0) > 0 ||
-    Boolean(save && (save.seenMechanics.includes('graces') || isLevelCleared(save, '2-7')));
 
   const renderBody = () => {
     switch (target.kind) {
@@ -586,21 +581,6 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
             </>
           );
         }
-        if (target.which === 'graces') {
-          return (
-            <>
-              <View style={st.headerRow}>
-                <View style={st.iconBadge}><Icon name="lorc/clover" size={26} color={COLORS.tealSurface} /></View>
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Eyebrow text="Near-Miss Protection" color="#CCFBF1" />
-                  <Text style={titleStyle}>Graces ({run.stats.graces} left)</Text>
-                </View>
-              </View>
-              <Text style={bodyStyle}>Off by 1 trait (shape, color, or number)? A Grace forgives a 1-trait near-miss, spares your heart, and refreshes those 3 cards (no Match damage unless a Grace weapon strikes back).</Text>
-              <Text style={noteStyle}>Distinct from Overshield, which blocks ANY 1 heart loss (wrong match mistakes, traps, bombs, thorns, or foe strikes).</Text>
-            </>
-          );
-        }
         if (target.which === 'shields') {
           const totalShields = (run.shields ?? 0) + (run.waveShields ?? 0);
           const breakdown: string[] = [];
@@ -628,11 +608,6 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
               <Text style={bodyStyle} testID="hud-shields-desc">
                 {shieldDesc}
               </Text>
-              {hasGracesUnlocked && (
-                <Text style={noteStyle}>
-                  Distinct from Graces, which forgive a 1-trait near-miss and cycle those 3 cards.
-                </Text>
-              )}
             </>
           );
         }

@@ -125,7 +125,7 @@ export const FIGHTER_WANTED_TAGS: Readonly<Record<CharacterName, readonly Synerg
   'Cairn Turtle': ['sticky', 'marks'],
   'Ember Tiger': ['burn', 'destruction'],
   'Plump Pig': ['prism', 'holo'],
-  'Bandit Raccoon': ['graces', 'coins'],
+  'Bandit Raccoon': ['coins', 'marks'],
   'Crafty Platypus': ['holo', 'marks'],
   'Chill Capybara': ['shape_bolt', 'shading'],
   'Sleepy Sloth': ['streaks', 'time'],
@@ -543,7 +543,6 @@ export const SPIRE_SHOP_UPGRADE_IDS: readonly SpireShopUpgradeKind[] = [
   'lucky_purse',
   'hourglass',
   'sharp_eyes',
-  'second_wind',
   'evolution_lab',
 ];
 
@@ -748,7 +747,6 @@ export const createSpireRun = (
     maxHearts,
     coins,
     startingHints: kit.startingHints + dailyMod.startingHintsDelta,
-    startingGraces: kit.startingGraces + dailyMod.startingGracesDelta,
     upgrades,
     extraEvolutionDurationMs: dailyMod.extraEvolutionDurationMs,
     extraEvolutionChargeBonus: dailyMod.extraEvolutionChargeBonus,
@@ -1877,8 +1875,8 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         outcomeText = `Crystal water restores you to full health (${next.hearts}/${next.maxHearts} ♥)!`;
         break;
       case 'mirror_pond:coin':
-        next = { ...next, startingGraces: next.startingGraces + 1, startingHints: next.startingHints + 1 };
-        outcomeText = 'Ripples bless your journey: +1 Starting Grace and +1 Starting Hint!';
+        next = { ...next, startingHints: next.startingHints + 2, coins: next.coins + 20 };
+        outcomeText = 'Ripples bless your journey: +2 Starting Hints and +20¢!';
         break;
 
       case 'wandering_alchemist:elixir':
@@ -2024,10 +2022,9 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       case 'bounty_camp:patch':
         next = {
           ...next,
-          hearts: Math.min(next.maxHearts, next.hearts + 2),
-          startingGraces: next.startingGraces + 1,
+          hearts: Math.min(next.maxHearts, next.hearts + 3),
         };
-        outcomeText = `Patched up (+2 ♥) and gifted +1 Starting Grace!`;
+        outcomeText = `Patched up (+3 ♥)!`;
         break;
       case 'bounty_camp:spar':
         next = bumpUpgrade(next, 'heavy_hitter', 2);
@@ -2073,8 +2070,8 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       }
       case 'shady_peddler:haggle':
-        next = { ...next, startingHints: next.startingHints + 1, startingGraces: next.startingGraces + 1, coins: next.coins + 25 };
-        outcomeText = 'Smart haggle! Gained +1 Hint, +1 Grace, and +25¢.';
+        next = { ...next, startingHints: next.startingHints + 1, coins: next.coins + 35 };
+        outcomeText = 'Smart haggle! Gained +1 Hint and +35¢.';
         break;
 
       case 'prism_obelisk:attune': {
@@ -2153,10 +2150,10 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       case 'echoing_cavern:listen':
         next = {
           ...next,
-          startingGraces: next.startingGraces + 1,
           startingHints: next.startingHints + 2,
+          coins: next.coins + 25,
         };
-        outcomeText = 'Crystal acoustics sharpen your senses (+1 Starting Grace & +2 Starting Hints)!';
+        outcomeText = 'Crystal acoustics sharpen your senses (+2 Starting Hints & +25¢)!';
         break;
       case 'echoing_cavern:strike':
         next = bumpUpgrade(next, 'heavy_hitter', 1);

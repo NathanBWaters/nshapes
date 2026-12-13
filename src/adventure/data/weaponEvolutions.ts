@@ -97,9 +97,6 @@ const T = {
   stickyBurned: { on: 'stickyBurned' } as Trigger,
   hintUsed: { on: 'hintUsed' } as Trigger,
   hintGained: { on: 'hintGained' } as Trigger,
-  graceUsed: { on: 'graceUsed' } as Trigger,
-  graceGained: { on: 'graceGained' } as Trigger,
-  graceForfeited: { on: 'graceForfeited' } as Trigger,
   burned: { on: 'cardBurned' } as Trigger,
   linkCreated: { on: 'linkCreated' } as Trigger,
   linkGone: { on: 'linkDestroyed' } as Trigger,
@@ -137,8 +134,8 @@ const C = {
   slow: (ms: number): Condition => ({ kind: 'timeSinceLastSetAtLeast', ms }),
   diff: (n: number): Condition => ({ kind: 'diffCount', n }),
   hinted: { kind: 'hintedSet' } as Condition,
-  holdingZero: (resource: 'graces' | 'hints'): Condition => ({ kind: 'holdingZero', resource }),
-  holdingAtLeast: (resource: 'graces' | 'hints' | 'coins', n: number): Condition => ({ kind: 'holdingAtLeast', resource, n }),
+  holdingZero: (resource: 'hints'): Condition => ({ kind: 'holdingZero', resource }),
+  holdingAtLeast: (resource: 'hints' | 'coins', n: number): Condition => ({ kind: 'holdingAtLeast', resource, n }),
   cardInSet: (tag: CardInSetTag, exclude?: boolean): Condition => (exclude ? { kind: 'cardInSet', tag, exclude: true } : { kind: 'cardInSet', tag }),
   shadingActive: { kind: 'shadingActive' } as Condition,
   manualOnly: { kind: 'manualSetOnly' } as Condition,
@@ -179,7 +176,6 @@ const E = {
   time: (seconds: number, noRiftRetrigger?: boolean): Effect =>
     noRiftRetrigger ? { do: 'time', seconds, noRiftRetrigger: true } : { do: 'time', seconds },
   hint: (amount: number): Effect => ({ do: 'hint', amount }),
-  grace: (amount: number): Effect => ({ do: 'grace', amount }),
   grow: (count: number): Effect => ({ do: 'growBoard', count }),
   shrink: (count: number, damagePerPruned?: number): Effect =>
     damagePerPruned !== undefined ? { do: 'shrinkBoard', count, damagePerPruned } : { do: 'shrinkBoard', count },
@@ -292,7 +288,6 @@ const procTriggerText = (procKind: WeaponTriggerKind | 'own', target: number): s
     case 'coin': return `Gain coins ${target} times`;
     case 'time': return `Gain bonus time ${target} times`;
     case 'hint': return `Gain Hints ${target} times`;
-    case 'grace': return `Gain Graces ${target} times`;
     case 'growth': return `Grow the board ${target} times`;
     case 'own': return `Trigger this weapon ${target} times`;
   }
@@ -309,7 +304,6 @@ const procTriggerShort = (procKind: WeaponTriggerKind, target: number): string =
     case 'coin': return `${target} coin gains`;
     case 'time': return `${target} time gains`;
     case 'hint': return `${target} Hint gains`;
-    case 'grace': return `${target} Grace gains`;
     case 'growth': return `${target} board grows`;
   }
 };
@@ -427,7 +421,6 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
         case 'board_at_least': return `Score ${n} matches on a ${cond.threshold}+ card board`;
         case 'board_at_most': return `Score ${n} matches on ${cond.threshold} or fewer cards`;
         case 'hearts_full': return `Make ${n} matches at full hearts`;
-        case 'graces_held_at_least': return `Make ${n} matches while holding ${cond.threshold}+ Grace`;
         case 'has_shield': return `Make ${n} matches while Shielded`;
       }
       return `Score ${n} matches meeting board state`;
@@ -446,7 +439,6 @@ export const formatEvolutionConditionText = (cond: EvolutionCondition, colorblin
         case 'unhinted_set': return `Make ${cond.target} unhinted matches`;
         case 'hinted_set': return `Make ${cond.target} Hinted matches`;
         case 'non_marked_set': return `Make ${cond.target} matches without Marks`;
-        case 'grace_gained': return `Gain ${cond.target} Graces`;
         case 'shield_gained': return `Gain ${cond.target} Overshields`;
         case 'shield_blocked': return `Block ${cond.target} hits with Overshields`;
         case 'heart_lost_or_spent': return `Lose or spend ${cond.target} hearts`;
@@ -2388,13 +2380,13 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     conditionShort: '3 Curse cards',
     durationSec: 20,
     difficultyTier: 3,
-    enables: ['graces'],
+    enables: ['shields'],
     payoffs: ['hazards', 'vitality'],
     anti: ['vitality', 'hazards'],
-    tagline: 'Spend 1 heart to match locked Curses for 3× damage and +1 Grace; every heart you lose boosts all future matches by ×1.3.',
+    tagline: 'Spend 1 heart to match locked Curses for 3× damage and 1 wave Shield; every heart you lose boosts all future matches by ×1.3.',
 
-    shortVerb: 'Spend 1 heart on locked Curses (3×, Grace); loss ×1.3',
-    modifiers: { matchLockedCursesWithHeart: { damageMult: 3, graceOnce: true } },
+    shortVerb: 'Spend 1 heart on locked Curses (3×, Shield); loss ×1.3',
+    modifiers: { matchLockedCursesWithHeart: { damageMult: 3, shieldOnce: true } },
     rules: [on(T.hurt, [E.multX(1.3)], undefined, 'Blood ×1.3!')],
     onAscend: [E.multX(1.3)],
   }),
@@ -3184,22 +3176,22 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
 
     durationSec: 20,
     difficultyTier: 2,
-    enables: ['graces', 'vitality'],
+    enables: ['shields', 'vitality'],
     payoffs: ['color_blue', 'burn', 'marks'],
     anti: ['burn'],
-    tagline: 'Matching a Blue Hot Potato puts out fire to heal 1 heart, grant 1 Grace, and boost all future matches by ×1.4.',
+    tagline: 'Matching a Blue Hot Potato puts out fire to heal 1 heart, grant 1 wave Shield, and boost all future matches by ×1.4.',
 
-    shortVerb: 'Blue Potato puts out fires, heals 1, +1 Grace & ×1.4',
+    shortVerb: 'Blue Potato puts out fires, heals 1, +1 Shield & ×1.4',
 
     rules: [
       on(
         T.trick('potato'),
-        [{ do: 'quenchFires', thenEffects: [E.heal(1), E.grace(1), E.multX(1.4)] }],
+        [{ do: 'quenchFires', thenEffects: [E.heal(1), E.shield(1, 'wave'), E.multX(1.4)] }],
         [C.trait({ color: 'green' })],
         { callout: 'Cooled Off!', maxPerWave: 2 },
       ),
     ],
-    onAscend: [E.grace(1), E.multX(1.2)],
+    onAscend: [E.shield(1, 'wave'), E.multX(1.2)],
   }),
 
   // ══ 30. TWIN SEED ════════════════════════════════════════════════════════
@@ -4146,370 +4138,6 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
         'Vendetta 2×!',
       ),
     ],
-  }),
-
-  // ══ 41. SECOND CHANCE ════════════════════════════════════════════════════
-  evo({
-    id: 'second-chance:steady-hands',
-    weaponId: 'second-chance',
-    slotIndex: 0,
-    name: 'Lucky Circles',
-    icon: 'lorc/meditation',
-    condition: { kind: 'shape_set', shape: 'oval', target: 3 },
-    conditionText: 'Make 3 Circle matches',
-
-    conditionShort: '3 Circle matches',
-
-    durationSec: 20,
-    difficultyTier: 2,
-    enables: ['graces', 'parries'],
-    payoffs: ['shape_circle', 'graces'],
-    tagline: 'Each Grace you hold adds +15% match damage; Circle matches widen your next Parry by 50%, grant +1 Grace, and boost future matches by ×1.15.',
-
-    shortVerb: '+15%/Grace; Circles +50% Parry, +1 Grace & ×1.15 hits',
-
-    modifiers: { setMultPerScale: [{ scale: 'grace', perUnit: 0.15 }] },
-    rules: [
-      on(
-        T.set,
-        [{ do: 'widenParryWindow', pct: 50, uses: 1 }, E.grace(1), E.multX(1.15)],
-        [C.trait({ shape: 'oval' })],
-        'Lucky Circle ×1.15!',
-      ),
-    ],
-    onAscend: [E.grace(1), E.multX(1.2)],
-  }),
-  evo({
-    id: 'second-chance:iron-will',
-    weaponId: 'second-chance',
-    slotIndex: 1,
-    name: 'No Safety Net',
-    icon: 'delapouite/stone-wall',
-    condition: { kind: 'clean_streak', target: 3 },
-    conditionText: 'Make 3 clean matches',
-
-    conditionShort: '3 clean matches',
-
-    durationSec: 22,
-    difficultyTier: 3,
-    ascensionTargetStep: 2,
-    enables: ['vitality'],
-    payoffs: ['graces', 'parries', 'shields'],
-    anti: ['graces', 'shields'],
-    tagline: 'Give up all Graces and 1 Overshield; while at 0 Graces, Parries heal 1 heart and every 3rd match boosts future matches by ×1.25.',
-
-    shortVerb: 'Give up Graces & Shield; at 0 Graces 3rd match ×1.25',
-
-    openingEffects: [{ do: 'forfeitGrace', count: 'all' }, E.forfeitShield(1)],
-    rules: [
-      on(T.parry(), [E.heal(1)], [C.holdingZero('graces')], 'Iron Heal!'),
-      on(T.set, [E.multX(1.25)], [C.holdingZero('graces')], { callout: 'Iron Will ×1.25!', everyNth: 3 }),
-    ],
-    onAscend: [E.multX(1.25)],
-  }),
-  evo({
-    id: 'second-chance:clover-miracle',
-    weaponId: 'second-chance',
-    slotIndex: 2,
-    name: 'Three-Leaf Miracle',
-    icon: 'lorc/clover',
-    condition: { kind: 'parry_feat', mode: 'any', target: 3 },
-    conditionText: 'Land 3 Parries',
-    conditionShort: 'Land 3 Parries',
-    durationSec: 20,
-    oneShot: true,
-    difficultyTier: 3,
-    enables: ['board_wipe'],
-    payoffs: ['graces', 'parries'],
-    anti: ['graces'],
-    tagline: 'Parrying with 3+ Graces spends them all to wipe the board and add +35% future match damage per Grace spent, then this evolution ends.',
-
-    shortVerb: '1-shot: Parry spends 3+ Graces for Wipe & +35% each',
-    rules: [
-      on(
-        T.parry(),
-        [
-          E.multAdd(0.35, { per: 'grace' }),
-          { do: 'forfeitGrace', count: 'all', minRequired: 3, thenEffects: [E.wipe(), E.endEvo] },
-        ],
-        [C.holdingAtLeast('graces', 3)],
-        'Clover Wipe!',
-      ),
-    ],
-  }),
-
-  // ══ 42. FORTUNE TOKEN ════════════════════════════════════════════════════
-  evo({
-    id: 'fortune-token:lucky-coin',
-    weaponId: 'fortune-token',
-    slotIndex: 0,
-    name: 'Grace Mint',
-    icon: 'delapouite/token',
-    condition: { kind: 'resource_action', action: 'grace_gained', target: 3 },
-    conditionText: 'Gain 3 Graces',
-    conditionShort: 'Gain 3 Graces',
-    durationSec: 20,
-    difficultyTier: 2,
-    enables: ['coins', 'color_pink'],
-    payoffs: ['graces'],
-    tagline: 'Once per match when you gain a Grace, drop 15 coins, turn 1 card Pink, and boost all future matches by ×1.15.',
-
-    shortVerb: 'Gaining Grace drops 15 coins, turns 1 Pink & ×1.15',
-    rules: [
-      on(
-        T.graceGained,
-        [
-          E.coins(15),
-          { do: 'transformBoardCards', target: 'random', count: 1, toColor: 'purple' },
-          E.multX(1.15),
-        ],
-        undefined,
-        { callout: 'Grace Mint ×1.15!', maxPerTurn: 1 },
-      ),
-    ],
-    onAscend: [E.grace(1), E.coins(15)],
-  }),
-  evo({
-    id: 'fortune-token:clover-field',
-    weaponId: 'fortune-token',
-    slotIndex: 1,
-    name: 'Clover Expansion',
-    icon: 'delapouite/flower-emblem',
-    condition: { kind: 'resource_action', action: 'grace_gained', target: 3 },
-    conditionText: 'Gain 3 Graces',
-    conditionShort: 'Gain 3 Graces',
-    durationSec: 20,
-    difficultyTier: 2,
-    enables: ['field_size', 'board_power'],
-    payoffs: ['graces', 'field_size'],
-    anti: ['graces'],
-    tagline: 'Every 2nd match spends 1 Grace to add 3 cards to the board and give the bottom row +3 permanent Board-Slot Power.',
-
-    shortVerb: '2nd match spends 1 Grace for +3 cards & +3 bottom slots',
-
-    rules: [
-      on(
-        T.set,
-        [{ do: 'forfeitGrace', count: 1, minRequired: 1, thenEffects: [E.grow(3), E.empowerSlots(3, 'bottom_row')] }],
-        [C.holdingAtLeast('graces', 1)],
-        { callout: 'Clover Field +3!', everyNth: 2 },
-      ),
-    ],
-    onAscend: [E.grace(1), E.scaleSlots(1.3, 'all', { minAdd: 2 })],
-  }),
-  evo({
-    id: 'fortune-token:wishing-well',
-    weaponId: 'fortune-token',
-    slotIndex: 2,
-    name: 'Wishing Well',
-    icon: 'delapouite/well',
-    condition: { kind: 'synergy_delta', attr: 'coins', target: 25 },
-    conditionText: 'Earn 25 battle coins',
-    conditionShort: 'Earn 25 coins',
-    durationSec: 20,
-    difficultyTier: 2,
-    ascensionTargetStep: 15,
-    enables: ['graces', 'echoes'],
-    payoffs: ['coins'],
-    anti: ['coins'],
-    tagline: 'Every 3rd match spends 10 coins to gain +1 Grace, double your next weapon trigger, and boost future matches by ×1.2.',
-
-    shortVerb: '3rd match spends 10 coins: +1 Grace, 2× trigger & ×1.2',
-
-    rules: [
-      on(
-        T.set,
-        [
-          {
-            do: 'spendCoins',
-            amount: 10,
-            requireHeld: true,
-            thenEffects: [E.grace(1), E.doubleNext, E.multX(1.2)],
-          },
-        ],
-        [C.holdingAtLeast('coins', 10)],
-        { callout: 'Wish ×1.2!', everyNth: 3 },
-      ),
-    ],
-    onAscend: [E.grace(1), E.coins(10), E.multX(1.2)],
-  }),
-
-  // ══ 43. GRACE CONDUIT ════════════════════════════════════════════════════
-  evo({
-    id: 'grace-conduit:judgement-beam',
-    weaponId: 'grace-conduit',
-    slotIndex: 0,
-    name: 'Judgement Beam',
-    icon: 'lorc/angel-outfit',
-    condition: { kind: 'shape_set', shape: 'diamond', target: 3 },
-    conditionText: 'Make 3 Triangle matches',
-
-    conditionShort: '3 Triangle matches',
-
-    durationSec: 20,
-    difficultyTier: 3,
-    ascensionTargetStep: 1,
-    enables: ['destruction'],
-    payoffs: ['graces', 'shape_triangle'],
-    anti: ['graces'],
-    tagline: 'Triangle matches spend 1 Grace to fire a cross laser and boost all future matches by ×1.35.',
-
-    shortVerb: 'Triangles spend 1 Grace for cross laser & ×1.35 matches',
-
-    rules: [
-      on(
-        T.set,
-        [
-          {
-            do: 'forfeitGrace',
-            count: 1,
-            minRequired: 1,
-            thenEffects: [E.laser(A.cross), E.multX(1.35)],
-          },
-        ],
-        [C.trait({ shape: 'diamond' }), C.holdingAtLeast('graces', 1)],
-        'Judgement ×1.35!',
-      ),
-    ],
-    onAscend: [E.grace(1), E.multX(1.25)],
-  }),
-  evo({
-    id: 'grace-conduit:hymn-of-light',
-    weaponId: 'grace-conduit',
-    slotIndex: 1,
-    name: 'Shaded Grace',
-    icon: 'delapouite/church',
-    condition: { kind: 'board_state', check: 'graces_held_at_least', threshold: 1, setsRequired: 4 },
-    conditionText: 'Make 4 matches while holding 1+ Grace',
-
-    conditionShort: '4 matches with Grace',
-
-    durationSec: 20,
-    difficultyTier: 3,
-    ascensionTargetStep: 1,
-    enables: ['shading', 'destruction'],
-    payoffs: ['graces', 'shading'],
-    anti: ['shading', 'graces'],
-    tagline: 'Turns Shading ON for 20 seconds; spending a Grace clears Shading to fire a row laser and boost all future matches by ×1.4.',
-
-    shortVerb: 'Shading ON 20s; spend Grace for row laser & ×1.4 matches',
-
-    openingEffects: [E.shading(20000)],
-    rules: [
-      on(
-        T.graceUsed,
-        [{ do: 'quenchShading', thenEffects: [E.laser(A.row), E.multX(1.4)] }],
-        [C.shadingActive],
-        'Shaded Grace ×1.4!',
-      ),
-      on(
-        T.graceForfeited,
-        [{ do: 'quenchShading', thenEffects: [E.laser(A.row), E.multX(1.4)] }],
-        [C.shadingActive],
-        'Shaded Grace ×1.4!',
-      ),
-    ],
-    onAscend: [E.shading(20000), E.multX(1.2)],
-  }),
-  evo({
-    id: 'grace-conduit:seraph-halo',
-    weaponId: 'grace-conduit',
-    slotIndex: 2,
-    name: 'Seraph Halo',
-    icon: 'lorc/spiked-halo',
-    condition: { kind: 'parry_feat', mode: 'any', target: 3 },
-    conditionText: 'Land 3 Parries',
-    conditionShort: 'Land 3 Parries',
-    durationSec: 20,
-    difficultyTier: 3,
-    enables: ['graces', 'shields', 'board_power'],
-    payoffs: ['parries', 'destruction'],
-    anti: ['destruction'],
-    tagline: 'Blasts spare Marked and Holo cards (+2 Board-Slot Power); Parries grant +1 Grace, a wave Overshield, and ×1.3 future matches.',
-
-    shortVerb: 'Blasts spare Marks & Holos (+2); Parries +Grace & ×1.3',
-    modifiers: {
-      blastShieldSpec: { protect: 'marked_and_holo', slotBonus: 2 },
-    },
-    rules: [on(T.parry(), [E.grace(1), E.shield(1, 'wave'), E.multX(1.3)], undefined, 'Seraph ×1.3!')],
-    onAscend: [E.grace(1), E.scaleSlots(1.25, 'all', { minAdd: 1 })],
-  }),
-
-  // ══ 44. CHAOS CONDUIT ════════════════════════════════════════════════════
-  evo({
-    id: 'chaos-conduit:short-fuse-mercy',
-    weaponId: 'chaos-conduit',
-    slotIndex: 0,
-    name: 'Blast Shielding',
-    icon: 'delapouite/dynamite',
-    condition: { kind: 'weapon_proc', procKind: 'explosion', target: 3 },
-    conditionText: 'Trigger 3 explosions',
-    conditionShort: '3 explosions',
-    durationSec: 20,
-    difficultyTier: 1,
-    enables: ['graces', 'board_power'],
-    payoffs: ['destruction'],
-    anti: ['destruction'],
-    tagline: 'Blasts spare cards (+2 Board-Slot Power) and grant +1 Grace every 2nd blast; each Grace you hold adds +15% match damage.',
-
-    shortVerb: 'Blasts spare cards (+2 slots, +Grace); +15% per Grace',
-    modifiers: {
-      blastShieldSpec: { protect: 'all', slotBonus: 2, graceEveryNth: 2 },
-      setMultPerScale: [{ scale: 'grace', perUnit: 0.15 }],
-    },
-    onAscend: [E.grace(1), E.multAdd(0.1)],
-  }),
-  evo({
-    id: 'chaos-conduit:static-discharge',
-    weaponId: 'chaos-conduit',
-    slotIndex: 1,
-    name: 'Bolt Conduit',
-    icon: 'sbed/electric',
-    condition: { kind: 'shape_set', shape: 'squiggle', target: 3 },
-    conditionText: 'Make 3 Bolt matches',
-
-    conditionShort: '3 Bolt matches',
-
-    durationSec: 20,
-    difficultyTier: 2,
-    enables: ['shape_bolt'],
-    payoffs: ['graces', 'shape_bolt'],
-    tagline: 'Whenever you gain or spend a Grace (once per match), your refills arrive all Bolts and add +20% to all future match damage.',
-
-    shortVerb: 'Gain or spend Grace: refill Bolts & +20% match damage',
-
-    rules: [
-      on(T.graceUsed, [E.bias({ forceShape: 'squiggle' }, 'matched_slots'), E.multAdd(0.2)], undefined, { callout: 'Bolt Surge +20%!', maxPerTurn: 1 }),
-      on(T.graceGained, [E.bias({ forceShape: 'squiggle' }, 'matched_slots'), E.multAdd(0.2)], undefined, { callout: 'Bolt Surge +20%!', maxPerTurn: 1 }),
-      on(T.graceForfeited, [E.bias({ forceShape: 'squiggle' }, 'matched_slots'), E.multAdd(0.2)], undefined, { callout: 'Bolt Surge +20%!', maxPerTurn: 1 }),
-    ],
-    onAscend: [E.grace(1), E.multX(1.2)],
-  }),
-  evo({
-    id: 'chaos-conduit:stormglass-core',
-    weaponId: 'chaos-conduit',
-    slotIndex: 2,
-    name: 'Stormglass Echo',
-    icon: 'lorc/glass-heart',
-    condition: { kind: 'weapon_proc', procKind: 'explosion', target: 3 },
-    conditionText: 'Trigger 3 explosions',
-    conditionShort: '3 explosions',
-    durationSec: 20,
-    difficultyTier: 2,
-    enables: ['echoes', 'holo'],
-    payoffs: ['graces', 'destruction'],
-    tagline: 'While holding 3+ Graces, explosions have a 50% chance to fire an Echo Match, turn 1 refill Holo, and boost Echo damage by ×1.25.',
-
-    shortVerb: '3+ Graces: blasts 50% Echo, Holo 1 & ×1.25 Echo damage',
-    rules: [
-      on(
-        T.w('explosion'),
-        [E.echo, E.bias({ makeHolo: true, count: 1 }, 'next_refill'), E.scale('echoDamageMult', { multiply: 1.25 })],
-        [C.holdingAtLeast('graces', 3), C.manualOnly, C.chance(50)],
-        { callout: 'Stormglass Echo!', maxPerTurn: 1 },
-      ),
-    ],
-    onAscend: [E.grace(1), E.scale('echoDamageMult', { multiply: 1.2 })],
   }),
 
   // ══ 45. SEEKER LENS ══════════════════════════════════════════════════════

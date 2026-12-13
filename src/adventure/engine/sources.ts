@@ -269,7 +269,7 @@ export const combineModifiers = (list: (Modifiers | undefined)[]): Modifiers => 
         const cur = out.matchLockedCursesWithHeart;
         const inc = v as NonNullable<Modifiers['matchLockedCursesWithHeart']>;
         out.matchLockedCursesWithHeart = cur
-          ? { damageMult: Math.max(cur.damageMult, inc.damageMult), graceOnce: cur.graceOnce || inc.graceOnce }
+          ? { damageMult: Math.max(cur.damageMult, inc.damageMult), shieldOnce: cur.shieldOnce || inc.shieldOnce }
           : { ...inc };
       } else if (k === 'chainSameNumberLock') {
         const cur = out.chainSameNumberLock;

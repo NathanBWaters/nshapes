@@ -28,12 +28,12 @@ const dummyLevel = testLevel({
 });
 
 describe('per-weapon evolution roster', () => {
-  it('has 3 bespoke evolutions for each of the 60 Armory weapons (180 total), all with unique IDs/names and live effects', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
-    expect(EVOLUTION_COUNT).toBe(180);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
-    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.id)).size).toBe(180);
-    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.name)).size).toBe(180);
+  it('has 3 bespoke evolutions for each of the 56 Armory weapons (168 total), all with unique IDs/names and live effects', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
+    expect(EVOLUTION_COUNT).toBe(168);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
+    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.id)).size).toBe(168);
+    expect(new Set(WEAPON_EVOLUTIONS.map(e => e.name)).size).toBe(168);
 
     for (const wId of ALL_ARMORY_WEAPON_IDS) {
       const evos = evolutionsForWeapon(wId);
@@ -70,7 +70,7 @@ describe('every one of the 192 per-weapon evolutions executes cleanly from ignit
           unlockedWeaponEvolutions: Object.values(equippedEvolutions),
           equippedEvolutions,
         },
-        features: ['hearts', 'gear', 'hints', 'graces', 'coins', 'rainbow', 'purity', 'evolutions'],
+        features: ['hearts', 'gear', 'hints', 'coins', 'rainbow', 'purity', 'evolutions'],
       });
       expect(s.weaponEvolutions.some(t => t.evoId === evo.id)).toBe(true);
 
@@ -291,7 +291,7 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     }
   });
 
-  it('never auto-progresses or auto-ignites evolutions at Turn 0 from opening links, board growth, or graces', () => {
+  it('never auto-progresses or auto-ignites evolutions at Turn 0 from opening links or board growth', () => {
     // 1. Web Weaver Lv 5 (`startingConnections`) + link synergy_delta evolution
     const webRun = startFight({
       level: dummyLevel,
@@ -327,23 +327,6 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     const orbEvo = boardRun.weaponEvolutions.find(e => e.weaponId === 'crystal-orb')!;
     expect(orbEvo.phase).toBe('charging');
     expect(orbEvo.progress).toBe(0);
-
-    // 3. Bandit Raccoon (`counterfeit_stamp` opening graces) + graces synergy_delta evolution
-    const graceRun = startFight({
-      level: dummyLevel,
-      save: {
-        selectedFighter: 'Bandit Raccoon',
-        armory: ['fortune-token'],
-        charms: ['fortune-token'],
-        unlockedWeaponEvolutions: ['fortune-token:lucky-coin'],
-        equippedEvolutions: { 'fortune-token': 'fortune-token:lucky-coin' },
-      },
-      features: ['hearts', 'gear', 'graces', 'evolutions'],
-    });
-    expect(graceRun.stats.graces).toBeGreaterThanOrEqual(2);
-    expect(graceRun.evolutionsTriggered).toBe(0);
-    expect(graceRun.weaponEvolutions[0].phase).toBe('charging');
-    expect(graceRun.weaponEvolutions[0].progress).toBe(0);
   });
 
   it('Kintsugi Blade (glass-sword:tempered-edge) scales permanent Glass damage and spawns Holo when Glass Sword reforges', () => {

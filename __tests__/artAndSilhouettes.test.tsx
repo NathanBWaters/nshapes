@@ -116,7 +116,7 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
     });
 
     it('renders RewardReveal special weapon effects cleanly with registered vector icons', () => {
-      const effects = ['explosion', 'laser', 'fire', 'grace', 'ricochet', 'connected'] as const;
+      const effects = ['explosion', 'laser', 'fire', 'ricochet', 'connected'] as const;
       for (const effectType of effects) {
         const view = render(<RewardReveal reward={{ cardId: `card-${effectType}`, points: 10, effectType }} />);
         const serialized = JSON.stringify(view.toJSON());

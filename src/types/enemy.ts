@@ -198,7 +198,6 @@ export interface EnemyStatModifiers {
   explosionChanceReduction?: number;
   laserChanceReduction?: number;
   hintGainChanceReduction?: number;
-  graceGainChanceReduction?: number;
   timeGainChanceReduction?: number;
   healingChanceReduction?: number;
 
@@ -245,7 +244,6 @@ export interface WeaponImpact {
   moneyEarned: number;
   heartsEarned: number;
   timeGained: number;
-  gracesEarned: number;
   hintsEarned: number;
 }
 
@@ -281,10 +279,8 @@ export interface RoundStats {
   squiggleMatches: number;
 
   // Resource tracking
-  gracesUsed: number;
   hintsUsed: number;
   hintsRemaining: number;
-  gracesRemaining: number;
   damageReceived: number;
   weaponEffectsTriggered: Set<string>;
 

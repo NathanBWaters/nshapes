@@ -645,7 +645,6 @@ describe('3. Balatro Breakdown & Follow-Up Conservation', () => {
             extra: 0,
             hit,
             diffTraits: 2,
-            graceUsed: false,
             sinceLastMs: 1500,
             combo: 1,
           },
@@ -695,7 +694,6 @@ describe('3. Balatro Breakdown & Follow-Up Conservation', () => {
             extra: 0,
             hit: baseDamageBeforeMult,
             diffTraits: 2,
-            graceUsed: false,
             sinceLastMs: 1500,
             combo: 1,
           },
@@ -748,7 +746,6 @@ describe('3. Balatro Breakdown & Follow-Up Conservation', () => {
             extra: s.extra,
             hit,
             diffTraits: 2,
-            graceUsed: false,
             sinceLastMs: 1500,
             combo: 1,
           },
@@ -833,9 +830,8 @@ describe('4. computePrimedEquation(run) Live Preview Parity', () => {
     );
   });
 
-  it('matches actual scored plain Set math across standing modifiers, graceHeldDamage, untimed Clock Slow, devils-bargain, and fightScaling', () => {
+  it('matches actual scored plain Set math across standing modifiers, untimed Clock Slow, devils-bargain, and fightScaling', () => {
     type Scenario =
-      | 'grace_held'
       | 'untimed_clock_slow'
       | 'devils_bargain'
       | 'fight_scaling_stats'
@@ -845,7 +841,6 @@ describe('4. computePrimedEquation(run) Live Preview Parity', () => {
       fc.property(
         arbSeed,
         fc.constantFrom<Scenario>(
-          'grace_held',
           'untimed_clock_slow',
           'devils_bargain',
           'fight_scaling_stats',
@@ -856,16 +851,6 @@ describe('4. computePrimedEquation(run) Live Preview Parity', () => {
         (seed, scenario, level, heavyHitterTier) => {
           let run: RunState;
           switch (scenario) {
-            case 'grace_held':
-              run = startPbtFight({
-                seed,
-                fighter: 'Axolotl',
-                levelId: SANDBOX_LEVEL_ID,
-                features: FEATURES_NO_PURITY,
-                weapons: [{ id: 'second-chance', level }],
-                heavyHitterTier,
-              });
-              break;
             case 'untimed_clock_slow':
               run = startPbtFight({
                 seed,
@@ -1609,7 +1594,6 @@ describe('5. buildDamageStory, fightReplayText & fightLog Tag Honesty', () => {
               ...(extraItems.length > 0 ? { extraItems } : {}),
               hit,
               diffTraits: spec.rainbowMult > 1 ? 3 : 2,
-              graceUsed: false,
               sinceLastMs: 1500,
               combo: 1,
             },

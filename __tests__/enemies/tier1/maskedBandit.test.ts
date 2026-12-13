@@ -466,7 +466,6 @@ describe('Masked Bandit', () => {
       expect(modifiers.explosionChanceReduction).toBeFalsy();
       expect(modifiers.laserChanceReduction).toBeFalsy();
       expect(modifiers.hintGainChanceReduction).toBeFalsy();
-      expect(modifiers.graceGainChanceReduction).toBeFalsy();
       expect(modifiers.timeGainChanceReduction).toBeFalsy();
       expect(modifiers.healingChanceReduction).toBeFalsy();
     });

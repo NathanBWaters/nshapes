@@ -338,40 +338,6 @@ export const TOMES_COINS_LINKS_RELICS_WEAPON_RELICS: Record<string, WeaponRelic>
     ),
   },
 
-  'Grace Conduit': {
-    tapStyle: 'vitality',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Seraphic white-and-gold angel wing crest */}
-      <Path
-        d="M 42 50 L 9 25 C 8 42, 15 53, 27 56 C 16 61, 21 74, 40 67 Z"
-        fill="#FFFFFF"
-        stroke={STROKE}
-        strokeWidth={3.2}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 58 50 L 91 25 C 92 42, 85 53, 73 56 C 84 61, 79 74, 60 67 Z"
-        fill="#FFFFFF"
-        stroke={STROKE}
-        strokeWidth={3.2}
-        strokeLinejoin="round"
-      />
-      {/* Bright cyan laser lance channeled vertically */}
-      <Polygon
-        points="50,6 57,24 54,92 46,92 43,24"
-        fill="#22D3EE"
-        stroke={STROKE}
-        strokeWidth={3}
-        strokeLinejoin="round"
-      />
-      <Line x1={50} y1={14} x2={50} y2={88} stroke="#FFFFFF" strokeWidth={2.8} strokeLinecap="round" />
-      <Circle cx={50} cy={52} r={12} fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={3.1} />
-      <Circle cx={50} cy={52} r={5.5} fill="#FFFFFF" stroke={STROKE} strokeWidth={2.2} />
-    </Svg>
-    ),
-  },
-
   'Life Link': {
     tapStyle: 'vitality',
     art: () => (

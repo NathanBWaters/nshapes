@@ -131,7 +131,6 @@ function recordSyntheticSummitFight(): DirectorRenderRequest {
       timer: 120,
       hearts: 3,
       startingHints: 3,
-      startingGraces: 2,
       shadingSurge: true,
     },
     foes: [{ enemy: 'Raging Bear', hp: 500000, taunt: 'Test taunt.' }],
@@ -403,7 +402,7 @@ describe('directorAnalyzer (Match Intelligence & Counterfactual Stockfish)', () 
       expect(dossier.totalDamage).toBe(71433833521742);
       expect(dossier.biggestHit).toBe(5283000000000);
       expect(dossier.totalSets).toBe(108);
-      expect(dossier.manualMatchActions).toBe(31);
+      expect(dossier.manualMatchActions).toBe(29);
       expect(dossier.hintActions).toBe(32);
       expect(dossier.parries).toBeGreaterThanOrEqual(1);
       expect(dossier.perfectParries).toBeGreaterThanOrEqual(1);
@@ -440,7 +439,7 @@ describe('directorAnalyzer (Match Intelligence & Counterfactual Stockfish)', () 
       expect(parryMove!.damageRatioVsMedian).toBeGreaterThan(1);
       expect(parryMove!.cascadeBeats.some(b => b.kind === 'parry')).toBe(true);
 
-      // Final Clincher (idx 30): K.O. drives boss HP cleanly to 0
+      // Final Clincher (idx 28): K.O. drives boss HP cleanly to 0
       const clincher = dossier.signatureMoves.find(
         m => m.moveIndex === dossier.clincherMoveIndex,
       );

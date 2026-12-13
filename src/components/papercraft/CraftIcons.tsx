@@ -1422,7 +1422,7 @@ function renderIconArtwork(name: CraftIconName, tone: 'gold' | 'silver' = 'gold'
         </>
       );
 
-    /* 31. Adorable cel-shaded sky-blue papercraft butterfly (Ref 04 2 Graces!) */
+    /* 31. Adorable cel-shaded sky-blue papercraft butterfly */
     case 'butterfly':
       return (
         <>

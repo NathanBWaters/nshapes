@@ -84,12 +84,6 @@ describe('Shadow Bat', () => {
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
     });
 
-    it('does not affect grace gain chance', () => {
-      const enemy = createShadowBat();
-      const modifiers = enemy.getStatModifiers();
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
-    });
-
     it('does not affect time gain chance', () => {
       const enemy = createShadowBat();
       const modifiers = enemy.getStatModifiers();
@@ -329,12 +323,6 @@ describe('Shadow Bat', () => {
       it('ignores tripleCardsCleared', () => {
         const enemy = createShadowBat();
         const stats = createRoundStats({ allDifferentMatches: 0, tripleCardsCleared: 3 });
-        expect(enemy.checkDefeatCondition(stats)).toBe(false);
-      });
-
-      it('ignores gracesUsed', () => {
-        const enemy = createShadowBat();
-        const stats = createRoundStats({ allDifferentMatches: 0, gracesUsed: 5 });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 

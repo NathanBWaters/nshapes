@@ -384,7 +384,7 @@ export type { BattlePhase, FighterCallKind, FighterVoiceId, SongId, SongMetadata
 // ─── SFX ───────────────────────────────────────────────────────────────────
 
 export type SfxName =
-  | 'click' | 'deselect' | 'match' | 'invalid' | 'grace' | 'heart' | 'hint' | 'graceGain' | 'coin'
+  | 'click' | 'deselect' | 'match' | 'invalid' | 'heart' | 'hint' | 'coin'
   | 'explosion' | 'laser' | 'ricochet' | 'deal' | 'confirm' | 'back' | 'gameOver'
   | 'hit' | 'rainbow' | 'hurt' | 'levelup' | 'star1' | 'star2' | 'star3' | 'unlock'
   | 'foeDefeated' | 'wave' | 'tick' | 'victory' | 'whoosh' | 'freeze';
@@ -475,10 +475,6 @@ export const sfx = (name: SfxName) => {
         S(pal.tapInst, hc.root, 3, 0.09, 0.16, 0.52, { tier: 'A', space: 'dry', lpHz: Math.round(pal.tapLpHz * 0.8), slideTo: sf(hc.root - 2, 3) });
         drum(pal.tapDrum, t, 0.28 * gainScale, 'sfx', undefined, false, 'A', 'dry');
         return;
-      case 'grace':
-        S(pal.bellInst, hc.root + v2, pal.chimeOctave, 0, 0.11, 0.52, { lpHz: pal.cueLpHz });
-        S(pal.bellInst, hc.root + v0, pal.chimeOctave, 0.06, 0.16, 0.48, { lpHz: pal.cueLpHz });
-        return;
       case 'heart':
         [v0, v1, v2, v0 + 7].forEach((d, i) =>
           S(pal.chordInst, hc.root + d, 4, i * 0.048, 0.44, 0.7, { lpHz: pal.matchLpHz, pan: i % 2 ? 0.32 : -0.32 })
@@ -487,10 +483,6 @@ export const sfx = (name: SfxName) => {
       case 'hint':
         S(pal.sparkleInst, hc.root + v2, pal.chimeOctave, 0, 0.24, 0.68, { lpHz: pal.cueLpHz, pan: -0.25 });
         S(pal.sparkleInst, hc.root + v0 + 7, pal.chimeOctave, 0.07, 0.36, 0.7, { lpHz: pal.cueLpHz, pan: 0.25 });
-        return;
-      case 'graceGain':
-        S(pal.sparkleInst, hc.root + v2, pal.chimeOctave, 0, 0.09, 0.52);
-        S(pal.sparkleInst, hc.root + v0 + 7, pal.chimeOctave, 0.055, 0.14, 0.56);
         return;
       case 'coin':
         S(pal.sparkleInst, hc.root + v2, pal.chimeOctave, 0, 0.17, 0.58, { pan: -0.2 });
@@ -578,10 +570,8 @@ export const sfx = (name: SfxName) => {
     case 'deal': N({ at: t, dur: 0.05, vol: 0.18, short: false, filter: 5000, bus: 'sfx', tier: 'C', space: 'dry' }); break;
     case 'match': ['C5', 'E5', 'G5', 'C6'].forEach((n, i) => I('harp', n, i * 0.04, 0.38, 0.72, 'A')); I('bell', 'C6', 0, 0.5, 0.78, 'A'); break;
     case 'invalid': T(220, t, 0.12, { duty: 0.5, slideTo: 140, tier: 'A', space: 'dry' }); T(233, t + 0.1, 0.16, { duty: 0.5, slideTo: 110, tier: 'A', space: 'dry' }); break;
-    case 'grace': T(noteToFreq('E6'), t, 0.06, { duty: 0.5 }); T(noteToFreq('B5'), t + 0.06, 0.12, { duty: 0.5 }); break;
     case 'heart': ['C5', 'E5', 'G5', 'C6'].forEach((n, i) => I('harp', n, i * 0.05, 0.45, 0.8)); break;
     case 'hint': I('celesta', 'G5', 0, 0.25, 0.8); I('celesta', 'C6', 0.07, 0.4, 0.8); break;
-    case 'graceGain': T(noteToFreq('G5'), t, 0.05); T(noteToFreq('D6'), t + 0.05, 0.1); break;
     case 'coin': I('glock', 'G6', 0, 0.18, 0.65); I('glock', 'C7', 0.06, 0.28, 0.65); break;
     case 'explosion': N({ at: t, dur: 0.32, vol: 0.78, filter: 1600, sweepTo: 140, bus: 'sfx', tier: 'A', space: 'sfxRoom' }); break;
     case 'laser': T(2200, t, 0.18, { duty: 0.125, slideTo: 300 }); break;

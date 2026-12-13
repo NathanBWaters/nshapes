@@ -50,8 +50,7 @@ export const PASSIVE_TUNING = {
     'ladder.reverseOctave': 0,
   },
   counterfeit_stamp: {
-    'contraband.startGraces': 2,
-    'contraband.stampEvery': 4,
+    'contraband.stampEvery': 3,
     'contraband.flat': 6,
     'contraband.mult': 1.15,
     'contraband.honestFlatTax': 0,
@@ -225,7 +224,6 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     return `+ Make matches with more differing features in a row (1, then 2, then 3+) to climb for +${f2} (×${m2}) and +${f3} (×${m3}) plus +${ticks} evolution charge at step 3+. − Repeating the same number of differences twice in a row deals ${lessPct}% less and resets.`;
   },
   counterfeit_stamp: t => {
-    const graces = Math.max(1, Math.round(t['contraband.startGraces']));
     const every = Math.max(1, Math.round(t['contraband.stampEvery']));
     const flat = Math.round(t['contraband.flat']);
     const mult = Math.round(t['contraband.mult'] * 100) / 100;
@@ -233,7 +231,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const lessPct = Math.round((1 - Math.min(1, t['contraband.honestMult'])) * 100);
     const felony = Math.max(1, Math.round(t['contraband.felonyHearts']));
     const taxPart = tax < 0 ? `${tax} damage and ${lessPct}% less` : `${lessPct}% less`;
-    return `+ Start with ${graces} Graces and a Stamp (recharges every ${every} matches) so 1-feature near-misses count as full matches (+${flat} damage and ×${mult}). − Honest matches deal ${taxPart}, and mistakes off by 2+ features cost ${felony} hearts and 1 Grace.`;
+    return `+ Start with a Forgery Stamp (recharges every ${every} matches) so 1-feature near-misses count as full matches (+${flat} damage and ×${mult}). − Honest matches deal ${taxPart}, and mistakes off by 2+ features cost ${felony} hearts.`;
   },
   three_shell_finale: t => {
     const flash = secs(t['mimic.shellFlashMs'] ?? 2500);

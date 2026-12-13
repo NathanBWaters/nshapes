@@ -225,7 +225,6 @@ function buildSpireLevelFromPostHogProps(
   const extraEvoDur = Math.max(0, Math.round(asFiniteNumber(p.spire_extra_evo_duration_ms) ?? 0));
   const extraEvoCharge = Math.max(0, Math.round(asFiniteNumber(p.spire_extra_evo_charge_bonus) ?? 0));
   const startingHints = asFiniteNumber(p.spire_starting_hints);
-  const startingGraces = asFiniteNumber(p.spire_starting_graces);
 
   return {
     id: levelId,
@@ -238,7 +237,6 @@ function buildSpireLevelFromPostHogProps(
       timer: resolvedTimer,
       hearts: resolvedHearts,
       ...(startingHints !== null ? { startingHints: Math.round(startingHints) } : {}),
-      ...(startingGraces !== null ? { startingGraces: Math.round(startingGraces) } : {}),
       shadingSurge: resolvedShadingSurge,
       ...(parsedHazards ? { hazards: parsedHazards } : {}),
       ...(extraEvoDur > 0 ? { extraEvolutionDurationMs: extraEvoDur } : {}),

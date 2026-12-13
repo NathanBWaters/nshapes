@@ -124,7 +124,6 @@ const makeIgnition = (overrides: Partial<SetIgnition> = {}): SetIgnition => ({
     extra: 0,
     hit: 160,
     diffTraits: 4,
-    graceUsed: false,
     sinceLastMs: 1200,
     combo: 4,
   },

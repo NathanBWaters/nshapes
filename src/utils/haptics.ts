@@ -183,9 +183,6 @@ export const triggerStarStampHaptic = async (starIndex: number): Promise<void> =
   await triggerHaptic('medium');
 };
 
-/** Grace near-miss save haptic ('warning'). */
-export const triggerGraceHaptic = (): Promise<void> => triggerHaptic('warning');
-
 /** Heal / recovery pulse ('light'). */
 export const triggerHealHaptic = (): Promise<void> => triggerHaptic('light');
 

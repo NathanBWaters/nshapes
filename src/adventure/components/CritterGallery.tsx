@@ -70,7 +70,7 @@ const FIGHTER_REACTION_LABELS: Record<FighterReactionType, string> = {
   joy: 'Match Joy',
   ecstatic: 'Mega / 3x Streak',
   pain: 'Mistake Pain',
-  relief: 'Grace Phew!',
+  relief: 'Shield Phew!',
   heal: 'Heal +♥',
   powerup: 'Level Up!',
   hint: 'Hint Aha!',

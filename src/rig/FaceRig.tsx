@@ -235,7 +235,7 @@ function buildFaceRigGeometry({
   const isClosedArcEmotion =
     emotion === 'ecstatic_joy' ||
     emotion === 'victory_proud' ||
-    emotion === 'grace_relief' ||
+    emotion === 'phew_relief' ||
     emotion === 'heal_bliss' ||
     emotion === 'pet_blush' ||
     emotion === 'pain_wince' ||
@@ -734,7 +734,7 @@ function renderFaceVisualParts(g: FaceRigGeom) {
           pupil: <Circle cx={cx + radius * 0.12} cy={eyeY - radius * 0.06} r={radius * 0.4} fill={ink} />,
           catchlight: null,
         };
-      case 'grace_relief':
+      case 'phew_relief':
         // Symmetrical peaceful downward-curved closed sigh eyelids (`◡ ◡`) — clean relief expression & natural blink-bridge into `pet_blush`!
         return {
           base: (
@@ -1228,7 +1228,7 @@ function renderFaceVisualParts(g: FaceRigGeom) {
             <Line x1={mx + 0.5 * s} y1={my + 1.7} x2={mx + 0.5 * s} y2={my + 5.0 * s} stroke={ink} strokeWidth={1.2} strokeLinecap="round" />
           </G>
         );
-      case 'grace_relief':
+      case 'phew_relief':
       case 'heal_bliss':
       case 'pet_blush':
         return (
@@ -1313,7 +1313,7 @@ function renderFaceVisualParts(g: FaceRigGeom) {
     emotion === 'pain_wince' ||
     emotion === 'ecstatic_joy' ||
     emotion === 'heal_bliss' ||
-    emotion === 'grace_relief' ||
+    emotion === 'phew_relief' ||
     emotion === 'victory_proud' ||
     emotion === 'powerup_hype' ||
     emotion === 'silly_blep';

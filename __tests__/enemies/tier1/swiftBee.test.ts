@@ -272,7 +272,6 @@ describe('Swift Bee', () => {
         currentStreak: 99,
         invalidMatches: 20,
         hintsUsed: 10,
-        gracesUsed: 5,
         damageReceived: 10,
         currentScore: 9999,
         maxStreak: 4,
@@ -852,14 +851,6 @@ describe('Swift Bee', () => {
       const modifiers = enemy.getStatModifiers();
 
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
-    });
-
-    it('does not reduce grace gain chance', () => {
-      const enemy = createSwiftBee();
-
-      const modifiers = enemy.getStatModifiers();
-
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
     });
 
     it('does not reduce time gain chance', () => {

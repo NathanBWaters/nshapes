@@ -840,33 +840,6 @@ export const EVENT_DOPAMINE_PROFILES: Record<RunEventType, WeaponVfxProfile> = {
     intensity: 1.05,
   },
 
-  grace: {
-    primaryColor: '#16A34A',
-    secondaryColor: '#FACC15',
-    coreColor: '#F0FDF4',
-    inkColor: '#0E2616',
-    destruction: 'botanical-bloom',
-    signature: 'sacred-halo',
-    tether: 'ribbon',
-    particles: {
-      primary: 'clover',
-      secondary: 'feather',
-      count: 20,
-      pattern: 'fountain',
-      speedMin: 105,
-      speedMax: 245,
-      gravity: -65,
-      drag: 0.95,
-      sizeMin: 6,
-      sizeMax: 13,
-      ttlMs: 660,
-      spinSpeed: 3.5,
-      palette: ['#16A34A', '#4ADE80', '#FACC15', '#FFFFFF'],
-    },
-    icon: 'lorc/clover',
-    intensity: 1.15,
-  },
-
   grow: WEAPON_DOPAMINE_PROFILES['growth-seed'],
 
   // ── Damage Taken & Saves ─────────────────────────────────────────────────

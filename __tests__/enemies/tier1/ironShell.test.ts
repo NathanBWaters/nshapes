@@ -811,12 +811,6 @@ describe('Iron Shell', () => {
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
     });
 
-    it('does not reduce grace gain chance', () => {
-      const enemy = createIronShell();
-      const modifiers = enemy.getStatModifiers();
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
-    });
-
     it('does not reduce time gain chance', () => {
       const enemy = createIronShell();
       const modifiers = enemy.getStatModifiers();

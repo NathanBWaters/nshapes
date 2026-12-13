@@ -92,7 +92,6 @@ describe('coopAllyVolley pure helpers', () => {
       extra: 0,
       hit: 10,
       diffTraits: 2,
-      graceUsed: false,
       sinceLastMs: 1200,
       combo: 1,
     };

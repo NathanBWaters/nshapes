@@ -558,9 +558,9 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
       "2-8"
     ],
     "modeScope": "adventure",
-    "taunt": "Almost a match! Good thing you packed a lucky Grace… heh-heh!",
+    "taunt": "Careful now! Slip up without an Overshield and I’ll nibble your hearts right away!",
     "cosmeticDropIds": [
-      "grace_feather_badge",
+      "clover_feather_badge",
       "ribbed_knit_beanie"
     ]
   },
@@ -1452,7 +1452,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
       "5-3"
     ],
     "modeScope": "adventure",
-    "taunt": "No hints! Halved Graces! Everyone runs out of time aboard the Noggin!",
+    "taunt": "No hints! Weakened time gear! Everyone runs out of time aboard the Noggin!",
     "cosmeticDropIds": [
       "starlight_hood_veil",
       "jet_pack"
@@ -1592,7 +1592,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
     "legacyKey": "Sneaky Mouse",
     "legacyName": "Sneaky Mouse",
     "alienName": "Squeak-Nibbler",
-    "title": "Grace-Nibbling Cadet",
+    "title": "Heart-Nibbling Cadet",
     "world": 1,
     "biome": "meadow",
     "brainTier": 1,
@@ -1601,7 +1601,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
     "isFinaleBoss": false,
     "levelIds": [],
     "modeScope": "freeplay_only",
-    "taunt": "Squeak! Better not slip—my propeller hat blows your lucky Graces away!",
+    "taunt": "Squeak! Better not slip—my propeller hat blows your healing vibes away!",
     "cosmeticDropIds": [
       "propeller_beanie"
     ]
@@ -1658,7 +1658,7 @@ export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
     "isFinaleBoss": false,
     "levelIds": [],
     "modeScope": "freeplay_only",
-    "taunt": "Hzzt-HAHA! Minus three seconds per match AND goodbye Graces!",
+    "taunt": "Hzzt-HAHA! Minus three seconds per match AND weak healing!",
     "cosmeticDropIds": [
       "cool_shades"
     ]

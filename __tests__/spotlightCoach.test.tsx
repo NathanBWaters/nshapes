@@ -117,8 +117,8 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all 44 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
-      expect(SPOTLIGHT_CATALOG).toHaveLength(44);
+    it('covers all 43 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(43);
       const ids = new Set<string>(SPOTLIGHT_CATALOG.map(t => t.id));
       expect(ids.has('combat_midfight_shop')).toBe(false);
       expect(ids.has('combat_midfight_levelup')).toBe(false);
@@ -147,7 +147,6 @@ describe('Spotlight Coach System', () => {
         'combat_hazard_dud',
         'combat_inactivity_bar',
         'combat_hints',
-        'combat_graces',
         'combat_sacrifice_redraw',
         'combat_passives_hud',
         'adv_map_intro',
@@ -886,7 +885,6 @@ describe('Spotlight Coach System', () => {
             extra: 0,
             hit: 6,
             diffTraits: 1,
-            graceUsed: false,
             sinceLastMs: 1000,
             combo: 0,
           },

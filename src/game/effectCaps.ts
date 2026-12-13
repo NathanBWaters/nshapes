@@ -18,7 +18,6 @@ interface EffectCapConfig {
 export const EFFECT_CAPS = {
   echo: { defaultCap: 45, stats: ['echoChance'] }, // Echo Stone
   laser: { defaultCap: 30, stats: ['laserChance'] }, // Prismatic Ray
-  graceGain: { defaultCap: 70, stats: ['graceGainChance'] }, // Fortune Token
   explosion: { defaultCap: 55, stats: ['explosionChance'] }, // Blast Powder
   hint: { defaultCap: 70, stats: ['hintGainChance'] }, // Seeker Lens
   timeGain: { defaultCap: 40, stats: ['timeGainChance'] }, // Time Drop

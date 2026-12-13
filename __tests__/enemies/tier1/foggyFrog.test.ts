@@ -78,12 +78,6 @@ describe('Foggy Frog', () => {
       expect(modifiers.laserChanceReduction).toBeUndefined();
     });
 
-    it('does not affect grace gain chance', () => {
-      const enemy = createFoggyFrog();
-      const modifiers = enemy.getStatModifiers();
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
-    });
-
     it('does not affect time gain chance', () => {
       const enemy = createFoggyFrog();
       const modifiers = enemy.getStatModifiers();
@@ -348,17 +342,6 @@ describe('Foggy Frog', () => {
           targetScore: 100,
           hintsRemaining: 2,
           invalidMatches: 50,
-        });
-        expect(enemy.checkDefeatCondition(stats)).toBe(true);
-      });
-
-      it('ignores gracesUsed', () => {
-        const enemy = createFoggyFrog();
-        const stats = createRoundStats({
-          currentScore: 100,
-          targetScore: 100,
-          hintsRemaining: 2,
-          gracesUsed: 10,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });

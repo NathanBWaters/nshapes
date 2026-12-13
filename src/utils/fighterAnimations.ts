@@ -35,7 +35,7 @@ export const FIGHTER_REACTION_TYPES = [
   'joy',        // Valid SET match! Squash -> joyful leap -> creature cheer
   'ecstatic',   // 3+ match streak OR explosive/laser/echo mega-match! Big flip/spin + stars
   'pain',       // Invalid match (lost HP) or enemy tick/bomb damage! Recoil shake + wince
-  'relief',     // Near-miss saved by Grace! Startled flinch -> "Phew!" sweat-wipe + clover
+  'relief',     // Close call blocked by an Overshield! Startled flinch -> "Phew!" sweat-wipe
   'heal',       // Gained HP! Warm float + blissful smile + rising emerald hearts/crosses
   'powerup',    // Level up or weapon acquired! Heroic surge + golden shockwave ring
   'hint',       // Manual or auto-hint spotted a pattern! Curious tilt + lightbulb gleam

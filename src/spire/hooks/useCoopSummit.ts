@@ -312,7 +312,6 @@ export const serializeSpireBuildForCoop = (
     maxHearts: run.maxHearts,
     coins: run.coins,
     startingHints: run.startingHints,
-    startingGraces: run.startingGraces,
     weapons: [...run.weapons],
     weaponLevels: { ...run.weaponLevels },
     ...(run.weaponStarforge ? { weaponStarforge: { ...run.weaponStarforge } } : {}),
@@ -483,7 +482,6 @@ export const reconstructCoopRunFromSnapshot = (
       maxHearts: Math.max(1, build.maxHearts),
       coins: Math.max(0, build.coins),
       startingHints: build.startingHints ?? next.startingHints,
-      startingGraces: build.startingGraces ?? next.startingGraces,
       weapons: build.weapons.length > 0 ? [...build.weapons] : next.weapons,
       weaponLevels:
         Object.keys(build.weaponLevels).length > 0 ? { ...build.weaponLevels } : next.weaponLevels,

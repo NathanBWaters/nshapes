@@ -679,7 +679,6 @@ const scaleCountForState = (run: RunState, per: Scale, ownerWeaponId?: string): 
     case 'missingHeart': return run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0;
     case 'maxHearts': return run.maxHearts ?? 0;
     case 'shields': return (run.shields ?? 0) + (run.waveShields ?? 0);
-    case 'grace': return run.stats.graces;
     case 'grudgeReleased': return run.passive.grudge;
     case 'tightropeStreak': return run.tightropeStreak ?? 0;
     case 'cardsAbove12': return Math.max(0, run.board.length - 12);
@@ -997,21 +996,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         explain: `${lbl} adds +${fmt(hh)} base damage from holding ${run.stats.hints} hint${run.stats.hints === 1 ? '' : 's'}.`,
       });
     }
-    const gh = (source.modifiers?.graceHeldDamage ?? 0) * run.stats.graces;
-    if (gh !== 0) {
-      base += gh;
-      const lbl = primedRuleLabel(run, key);
-      const ref = primedRuleSourceRef(run, key);
-      const val = signedFmt(gh);
-      items.push({
-        label: lbl,
-        value: val,
-        kind: 'base',
-        note: `${run.stats.graces} Grace${run.stats.graces === 1 ? '' : 's'} held`,
-        ...(ref ? { sourceRef: ref } : {}),
-        explain: `${lbl} adjusts base damage by ${val} from holding ${run.stats.graces} Grace${run.stats.graces === 1 ? '' : 's'}.`,
-      });
-    }
     const ownerWeaponId = ownerWeaponIdForPrimedKey(run, key);
     for (const cd of source.modifiers?.conditionalDamage ?? []) {
       if (primedConditionsHold(run, cd.when, patienceWinMs, ownerWeaponId) && cd.amount !== 0) {
@@ -1099,19 +1083,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
         note: `${run.stats.hints} hint${run.stats.hints === 1 ? '' : 's'} held`,
         sourceRef: `weapon:${wId}`,
         explain: `${wName} adds +${fmt(hh)} base damage from held hints.`,
-      });
-    }
-    const gh = (def.mods.graceHeldDamage ?? 0) * track.stacks * run.stats.graces;
-    if (gh !== 0) {
-      base += gh;
-      const val = signedFmt(gh);
-      items.push({
-        label: wName,
-        value: val,
-        kind: 'base',
-        note: `${run.stats.graces} Grace${run.stats.graces === 1 ? '' : 's'} held`,
-        sourceRef: `weapon:${wId}`,
-        explain: `${wName} adjusts base damage by ${val} from held Graces.`,
       });
     }
   }

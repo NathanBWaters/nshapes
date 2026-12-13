@@ -1366,10 +1366,10 @@ export const EMOTES: readonly EmoteDef[] = [
         face: { blink: 0.72, gazeX: -0.08, gazeY: -0.02, pupilScale: 0.92, mouthOpen: 0.08 },
       },
       {
-        // Beat 3a (969ms -> f24): Crisp relief sigh (`grace_relief` peaceful `◡ ◡` + `:3`) with L arm continuing smooth inward settle (`26/8 -> -4`)!
+        // Beat 3a (969ms -> f24): Crisp relief sigh (`phew_relief` peaceful `◡ ◡` + `:3`) with L arm continuing smooth inward settle (`26/8 -> -4`)!
         t: 0.51,
         easing: 'linear',
-        emotion: 'grace_relief',
+        emotion: 'phew_relief',
         pawL: 'clap',
         pawR: 'clap',
         pinFootL: true,
@@ -1393,7 +1393,7 @@ export const EMOTES: readonly EmoteDef[] = [
         // Beat 3b (1064ms -> f27): Asymmetric cozy relief exhale — L finishes settling while body already sways playfully right (ZERO mirrored belly-tuck hold!)
         t: 0.56,
         easing: 'easeInOut',
-        emotion: 'grace_relief',
+        emotion: 'phew_relief',
         pawL: 'clap',
         pawR: 'clap',
         pinFootL: true,

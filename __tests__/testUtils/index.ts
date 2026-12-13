@@ -67,10 +67,8 @@ export function createRoundStats(overrides: Partial<RoundStats> = {}): RoundStat
     squiggleMatches: 0,
 
     // Resource tracking
-    gracesUsed: 0,
     hintsUsed: 0,
     hintsRemaining: 3,
-    gracesRemaining: 2,
     damageReceived: 0,
     weaponEffectsTriggered: new Set<string>(),
 

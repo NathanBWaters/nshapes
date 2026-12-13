@@ -30,7 +30,7 @@ import { hasAnySet, isSelectable } from '../engine/sets';
 import { BASE_RULES } from '../data/rules';
 import { evalEvoFormula } from '../data/evoScaling';
 import {
-  addCardPower, addCoins, addConnection, addGraces, addHints, addRandomConnections, addShields, addTime,
+  addCardPower, addCoins, addConnection, addHints, addRandomConnections, addShields, addTime,
   applyFightMult, areaIndices, bumpEvoCounter, bumpSynergy, clearCardLocks, consumeEvoCounter, currentEvoInChain, currentProvenanceSource,
   dealDamage, destroyCards, effectiveBanishedColors, effectiveScalingRate, emit, empowerBoard,
   empowerSlots, empowerSlotsByIndices, enqueue, ensureBoardHasSet, foeMultiplier, foldSetRuleDamage,
@@ -98,7 +98,6 @@ const DIRECT_SET_TRIGGERS = new Set<Trigger['on']>([
   'bonusCardMatched',
   'markedMatched',
   'parry',
-  'graceUsed',
   'trapDefused',
   'trick',
   'rally',
@@ -182,11 +181,9 @@ const describeRuleSource = (
                     ? 'Parry counter'
                     : trigger.on === 'trapDefused'
                       ? 'trap defused'
-                      : trigger.on === 'graceUsed'
-                        ? 'Grace match bonus'
-                        : trigger.on === 'trick'
-                          ? cleanCallout || 'trick payout'
-                          : trigger.on === 'grudgeRelease'
+                      : trigger.on === 'trick'
+                        ? cleanCallout || 'trick payout'
+                        : trigger.on === 'grudgeRelease'
                             ? 'Grudge release'
                             : trigger.on === 'cairnChiseled'
                               ? 'Cairn chiseled'
@@ -328,13 +325,9 @@ const holds = (d: Draft, c: Condition, ownerWeaponId?: string): boolean => {
     case 'boardAtLeast': return d.board.length >= c.n;
     case 'boardAtMost': return d.board.length <= c.n;
     case 'holdingZero':
-      return c.resource === 'graces' ? d.stats.graces <= 0 : d.stats.hints <= 0;
+      return d.stats.hints <= 0;
     case 'holdingAtLeast':
-      return c.resource === 'graces'
-        ? d.stats.graces >= c.n
-        : c.resource === 'hints'
-          ? d.stats.hints >= c.n
-          : d.coins >= c.n;
+      return c.resource === 'hints' ? d.stats.hints >= c.n : d.coins >= c.n;
     case 'setInSingleRow': return Boolean(d._setCtx?.inSingleRow);
     case 'setInTarRow': return Boolean(d._setCtx?.allInTarRow);
     case 'cardInSet': {
@@ -739,7 +732,6 @@ export const scaleCount = (d: Draft, per: Scale, ownerWeaponId?: string): number
     case 'orangeOnBoard': return d.board.filter((c, i) => touchableIdx(d, i) && c.color === 'red').length;
     case 'banishedColors': return effectiveBanishedColors(d).length;
     case 'tightropeStreak': return d.tightropeStreak ?? 0;
-    case 'grace': return d.stats.graces;
     case 'grudgeReleased': return d._setCtx?.grudgeReleased ?? 0;
     case 'cairnTier': {
       const inSet = d._setCtx?.cairnMaxTierInSet ?? 0;
@@ -884,7 +876,6 @@ const WEAPON_KIND: Partial<Record<Effect['do'], WeaponTriggerKind>> = {
   coins: 'coin',
   time: 'time',
   hint: 'hint',
-  grace: 'grace',
   growBoard: 'growth',
 };
 
@@ -939,11 +930,6 @@ export const runWeaponEffect = (d: Draft, e: Effect, ruleKey?: string): boolean 
       const before = d.stats.hints;
       addHints(d, e.amount);
       return d.stats.hints > before;
-    }
-    case 'grace': {
-      const before = d.stats.graces;
-      addGraces(d, e.amount);
-      return d.stats.graces > before;
     }
     case 'growBoard': return growBoard(d, e.count) > 0;
     default: return true;
@@ -1112,8 +1098,7 @@ const runEffect = (
             kind !== 'coin' &&
             kind !== 'fire' &&
             kind !== 'time' &&
-            kind !== 'hint' &&
-            kind !== 'grace') ||
+            kind !== 'hint') ||
           didTrigger
         ) {
           enqueue(d, 'weapon', kind, undefined, noRift ? { noRiftRetrigger: true } : undefined);
@@ -1519,17 +1504,6 @@ const runEffect = (
         folded += runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey).foldedBase;
       }
       return { didWork: true, foldedBase: folded };
-    }
-    case 'forfeitGrace': {
-      const held = d.stats.graces;
-      const needed = e.minRequired ?? (e.count === 'all' ? 1 : e.count);
-      if (held < needed) return { didWork: false, foldedBase: 0 };
-      const spent = e.count === 'all' ? held : Math.min(held, e.count);
-      if (spent <= 0) return { didWork: false, foldedBase: 0 };
-      d.stats = { ...d.stats, graces: held - spent };
-      enqueue(d, 'graceForfeited');
-      for (const inner of e.thenEffects ?? []) runEffect(d, inner, label, foldMeta, ownerWeaponId, isHighFreq, ruleKey);
-      return { didWork: true, foldedBase: 0 };
     }
     case 'forfeitHints': {
       const held = d.stats.hints;

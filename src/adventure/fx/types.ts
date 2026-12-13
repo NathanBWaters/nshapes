@@ -16,7 +16,7 @@ export type { BigHitTier, HitTier };
 /** A place on the fight screen the effects can aim at. HUD parts register under these names. */
 export type AnchorName =
   | 'foe' | 'fighter' | 'ally' | `ally:${string}`
-  | 'hearts' | 'clock' | 'coins' | 'hint' | 'graces' | 'combo' | 'board'
+  | 'hearts' | 'clock' | 'coins' | 'hint' | 'combo' | 'board'
   | `weapon:${string}` | `passive:${string}` | `evo:${string}` | `slot:${number}`;
 
 /** In the stage's own coordinates (its top-left corner is 0,0) */
@@ -43,7 +43,7 @@ export type BoardFx =
   | 'flip';
 
 /** What flies from where it happened to the part of the HUD it pays into */
-export type OrbKind = 'damage' | 'rainbow' | 'coin' | 'heart' | 'time' | 'hint' | 'grace' | 'dark' | 'spark';
+export type OrbKind = 'damage' | 'rainbow' | 'coin' | 'heart' | 'time' | 'hint' | 'dark' | 'spark';
 
 /** A wash across the whole board */
 export type SweepKind = 'frost' | 'gold' | 'teal' | 'whirl' | 'dark' | 'rainbow' | 'surge';

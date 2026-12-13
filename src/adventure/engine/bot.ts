@@ -553,14 +553,14 @@ const inactivityLimit = (s: RunState): number | null => {
 const submit = (s: RunState, picked: Card[], hinted = false): RunState => {
   const v = isValidCombination(picked, s.attributes);
   const canStampForge = s.passives.includes('counterfeit_stamp') && s.passive.stampReady;
-  const graceUsed = !v.isValid && v.invalidAttributes.length === 1 && (s.stats.graces > 0 || canStampForge);
+  const contraband = !v.isValid && v.invalidAttributes.length === 1 && canStampForge;
   let next: RunState;
   if (v.isValid) {
-    next = runReducer(s, { type: 'MATCH', cards: picked, graceUsed: false, hinted, resolveWeapons: true });
+    next = runReducer(s, { type: 'MATCH', cards: picked, hinted, resolveWeapons: true });
     const ids = next.replacing.length > 0 ? next.replacing : picked.map(c => c.id);
     next = runReducer(next, { type: 'REPLACE', ids });
-  } else if (graceUsed) {
-    next = runReducer(s, { type: 'GRACE_SAVE', cards: picked });
+  } else if (contraband) {
+    next = runReducer(s, { type: 'MATCH', cards: picked, contraband: true, resolveWeapons: true });
     const ids = next.replacing.length > 0 ? next.replacing : picked.map(c => c.id);
     next = runReducer(next, { type: 'REPLACE', ids });
   } else {
@@ -668,13 +668,12 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       s = runReducer(s, { type: 'USE_HINT' });
       think *= 0.5;
     }
-    const graces = s.features.has('graces') ? s.stats.graces : 0;
     const canContraband =
-      s.passives.includes('counterfeit_stamp') && (s.passive.stampReady || graces > 0);
+      s.passives.includes('counterfeit_stamp') && s.passive.stampReady;
     const forgeContraband =
       !hinted && canContraband && rng.next() < (bot.name === 'novice' ? 0.5 : 0.75);
-    const bold = forgeContraband || (!hinted && graces > 0 && goals.includes('graceSaves') && pace > 0.8);
-    if (bold) think *= forgeContraband ? 0.78 : 0.5;
+    const bold = forgeContraband;
+    if (bold) think *= 0.78;
     let rushed = false;
     const limit = inactivityLimit(s);
     if (limit !== null) {

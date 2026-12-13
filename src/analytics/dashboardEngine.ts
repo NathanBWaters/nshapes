@@ -109,7 +109,6 @@ export interface NormalizedFightRow {
   mistakes: number;
   helpedSets?: number;
   hintsUsed?: number;
-  gracesUsed?: number;
   biggestHitShare?: number;
   triggeredDamageShare: number;
   medianFindMs: number | null;
@@ -358,7 +357,6 @@ export const normalizeBattleRecord = (
     mistakes: b.mistakes,
     helpedSets: 0,
     hintsUsed: 0,
-    gracesUsed: 0,
     biggestHitShare: b.damage > 0 ? Math.round((b.biggestHit / b.damage) * 1000) / 1000 : 0,
     triggeredDamageShare: 0,
     medianFindMs: null,
@@ -468,7 +466,6 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
     mistakes: num(p.mistakes, 0),
     helpedSets: num(p.helped_sets ?? p.helpedSets, 0),
     hintsUsed: num(p.hints_used ?? p.hintsUsed, 0),
-    gracesUsed: num(p.graces_used ?? p.gracesUsed, 0),
     biggestHitShare: num(p.biggest_hit_share ?? p.biggestHitShare, 0),
     triggeredDamageShare: num(p.triggered_damage_share, 0),
     medianFindMs: optNum(p.median_find_ms),
@@ -1267,7 +1264,7 @@ export const generateSimulatedCohort = (
   const startEpoch = Date.UTC(2026, 9, 25, 16, 0, 0);
   const fighterNames = FIGHTERS.map(f => f.name);
   const earlyWeapons = ['blast-powder', 'flint-spark', 'mending-charm', 'fortunes-favor', 'seeker-lens', 'chrono-shard'];
-  const lateWeapons = ['chain-reaction', 'chaos-shard', 'soul-harvest', 'prismatic-ray', 'grace-conduit', 'echo-stone'];
+  const lateWeapons = ['chain-reaction', 'chaos-shard', 'soul-harvest', 'prismatic-ray', 'life-link', 'echo-stone'];
   const simWeaponEvos = new Map<string, string[]>(
     [...earlyWeapons, ...lateWeapons].map(wId => [wId, evolutionsForWeapon(wId).map(e => e.id)])
   );

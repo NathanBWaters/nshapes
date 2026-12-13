@@ -150,7 +150,7 @@ export interface CardReward {
   timeBonus?: number; // Seconds to add to timer
   boardGrowth?: number; // Cards to add to board
   // Weapon effect types for visual distinction
-  effectType?: 'explosion' | 'laser' | 'fire' | 'grace' | 'ricochet' | 'connected';
+  effectType?: 'explosion' | 'laser' | 'fire' | 'ricochet' | 'connected';
 }
 
 export type CharacterName = CanonicalFighterName;
@@ -164,12 +164,10 @@ export type BridgeTriggerType =
   | 'onDestruction'    // When any card is destroyed (fire, laser, explosion)
   | 'onEcho'           // When echo triggers
   | 'onCoinGain'       // When coins are gained
-  | 'onGraceUse'       // When grace prevents health loss
   | 'onHealthLoss';    // When player loses health
 
 // Bridge effect result types - what happens when triggered
 export type BridgeEffectType =
-  | 'gainGrace'        // Gain grace
   | 'triggerEcho'      // Trigger echo match
   | 'heal'             // Heal HP
   | 'fireCard'         // Set random card on fire
@@ -195,7 +193,7 @@ export interface Weapon {
   flavorText?: string; // Longer fun description for weapon guide
   price: number;
   effects: Partial<PlayerStats>;
-  specialEffect?: 'explosive' | 'boardGrowth' | 'fire' | 'graceGain' | 'healing' | 'hintGain' | 'coinGain' | 'timeGain' | 'laser' | 'ricochet' | 'echo' | 'chainReaction' | 'bridge' | 'challengeLegendary' | 'connector' | 'revengeLinker' | 'webWeaver' | 'echoChamber' | 'sympatheticFlames' | 'neuralNetwork';
+  specialEffect?: 'explosive' | 'boardGrowth' | 'fire' | 'healing' | 'hintGain' | 'coinGain' | 'timeGain' | 'laser' | 'ricochet' | 'echo' | 'chainReaction' | 'bridge' | 'challengeLegendary' | 'connector' | 'revengeLinker' | 'webWeaver' | 'echoChamber' | 'sympatheticFlames' | 'neuralNetwork';
   /**
    * Flat gain per level above 1 for each number in `effects` (Adventure: levels
    * are found as star and bounty rewards). `bridgeChance` raises
@@ -226,8 +224,6 @@ export interface PlayerStats {
   freeRerolls: number;
   explosion: number;
   damage: number;
-  graces: number;
-  maxGraces: number; // Maximum graces player can hold
   bombTimer: number;
   hints: number; // Number of hints available for finding valid sets
   maxHints: number; // Maximum hints player can hold
@@ -242,7 +238,6 @@ export interface PlayerStats {
   boardGrowthChance: number;    // % for board to grow on match
   boardGrowthAmount: number;    // how many cards to add when board grows
   fireSpreadChance: number;     // % for fire to start on adjacent cards
-  graceGainChance: number;      // % to gain grace on match
   healingChance: number;        // % to heal on match
   hintGainChance: number;       // % to gain hint on match
   coinGainChance: number;       // % to gain +1 coin on match

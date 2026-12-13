@@ -2,8 +2,8 @@
  * Comprehensive Unit Tests for Sneaky Mouse Enemy
  *
  * Sneaky Mouse is a Tier 1 enemy with:
- * - Effect: Grace gain reduced by 15% (WeaponCounterEffect)
- * - Defeat Condition: Never use a grace (must have at least 1 match)
+ * - Effect: Healing effects reduced by 15% (WeaponCounterEffect)
+ * - Defeat Condition: Make zero mistakes (must have at least 1 match)
  */
 
 import { createSneakyMouse } from '@/utils/enemies/tier1/sneakyMouse';
@@ -44,17 +44,17 @@ describe('Sneaky Mouse', () => {
   // WEAPON COUNTER EFFECT TESTS
   // ==========================================================================
   describe('weapon counter effect', () => {
-    it('returns grace gain chance reduction of 15 in stat modifiers', () => {
+    it('returns healing chance reduction of 15 in stat modifiers', () => {
       const enemy = createSneakyMouse();
       const modifiers = enemy.getStatModifiers();
-      expect(modifiers.graceGainChanceReduction).toBe(15);
+      expect(modifiers.healingChanceReduction).toBe(15);
     });
 
     it('shows weapon counter in UI modifiers', () => {
       const enemy = createSneakyMouse();
       const modifiers = enemy.getUIModifiers();
       expect(modifiers.weaponCounters).toContainEqual({
-        type: 'grace',
+        type: 'healing',
         reduction: 15,
       });
     });
@@ -68,7 +68,7 @@ describe('Sneaky Mouse', () => {
     it('weapon counter has correct type', () => {
       const enemy = createSneakyMouse();
       const modifiers = enemy.getUIModifiers();
-      expect(modifiers.weaponCounters?.[0].type).toBe('grace');
+      expect(modifiers.weaponCounters?.[0].type).toBe('healing');
     });
 
     it('weapon counter has correct reduction value', () => {
@@ -85,8 +85,8 @@ describe('Sneaky Mouse', () => {
       enemy.onRoundStart(board);
       const modifiersAfter = enemy.getStatModifiers();
 
-      expect(modifiersBefore.graceGainChanceReduction).toBe(
-        modifiersAfter.graceGainChanceReduction
+      expect(modifiersBefore.healingChanceReduction).toBe(
+        modifiersAfter.healingChanceReduction
       );
     });
 
@@ -99,8 +99,8 @@ describe('Sneaky Mouse', () => {
       enemy.onValidMatch([board[0], board[1], board[2]], board);
       const modifiersAfter = enemy.getStatModifiers();
 
-      expect(modifiersBefore.graceGainChanceReduction).toBe(
-        modifiersAfter.graceGainChanceReduction
+      expect(modifiersBefore.healingChanceReduction).toBe(
+        modifiersAfter.healingChanceReduction
       );
     });
 
@@ -113,8 +113,8 @@ describe('Sneaky Mouse', () => {
       enemy.onInvalidMatch([board[0], board[1], board[2]], board);
       const modifiersAfter = enemy.getStatModifiers();
 
-      expect(modifiersBefore.graceGainChanceReduction).toBe(
-        modifiersAfter.graceGainChanceReduction
+      expect(modifiersBefore.healingChanceReduction).toBe(
+        modifiersAfter.healingChanceReduction
       );
     });
 
@@ -129,8 +129,8 @@ describe('Sneaky Mouse', () => {
       }
       const modifiersAfter = enemy.getStatModifiers();
 
-      expect(modifiersBefore.graceGainChanceReduction).toBe(
-        modifiersAfter.graceGainChanceReduction
+      expect(modifiersBefore.healingChanceReduction).toBe(
+        modifiersAfter.healingChanceReduction
       );
     });
 
@@ -143,7 +143,6 @@ describe('Sneaky Mouse', () => {
       expect(modifiers.laserChanceReduction).toBeUndefined();
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
       expect(modifiers.timeGainChanceReduction).toBeUndefined();
-      expect(modifiers.healingChanceReduction).toBeUndefined();
     });
 
     it('does not modify damage multiplier', () => {
@@ -170,131 +169,121 @@ describe('Sneaky Mouse', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 0,
-          gracesUsed: 0,
+          invalidMatches: 0,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns true when exactly 1 match and no graces used', () => {
+      it('returns true when exactly 1 match and no mistakes', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 1,
-          gracesUsed: 0,
+          invalidMatches: 0,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
-      it('returns false when exactly 1 match and 1 grace used', () => {
+      it('returns false when exactly 1 match and 1 mistake', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 1,
-          gracesUsed: 1,
+          invalidMatches: 1,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
     });
 
-    describe('graces used edge cases', () => {
-      it('returns false when gracesUsed is exactly 1', () => {
+    describe('invalid matches edge cases', () => {
+      it('returns false when invalidMatches is exactly 1', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 5,
-          gracesUsed: 1,
+          invalidMatches: 1,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns false when gracesUsed is 2', () => {
+      it('returns false when invalidMatches is 2', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 5,
-          gracesUsed: 2,
+          invalidMatches: 2,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns false when multiple graces have been used', () => {
+      it('returns false when multiple invalid matches occurred', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 10,
-          gracesUsed: 3,
+          invalidMatches: 3,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns false with many graces used', () => {
+      it('returns false with many invalid matches', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 20,
-          gracesUsed: 15,
+          invalidMatches: 15,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
-      it('returns false even with extreme grace usage', () => {
+      it('returns false even with extreme invalid match count', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 100,
-          gracesUsed: 99,
+          invalidMatches: 99,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
     });
 
     describe('matches count edge cases', () => {
-      it('returns true when totalMatches is 2 and no graces used', () => {
+      it('returns true when totalMatches is 2 and no mistakes', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 2,
-          gracesUsed: 0,
+          invalidMatches: 0,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
-      it('returns true when totalMatches is 5 and no graces used', () => {
+      it('returns true when totalMatches is 5 and no mistakes', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 5,
-          gracesUsed: 0,
+          invalidMatches: 0,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
-      it('returns true when many matches and no graces used', () => {
+      it('returns true when many matches and no mistakes', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 10,
-          gracesUsed: 0,
+          invalidMatches: 0,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
-      it('returns true with extreme match count and no graces', () => {
+      it('returns true with extreme match count and no mistakes', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 100,
-          gracesUsed: 0,
+          invalidMatches: 0,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
     });
 
     describe('ignores other stats', () => {
-      it('ignores invalidMatches count', () => {
-        const enemy = createSneakyMouse();
-        const stats = createRoundStats({
-          totalMatches: 3,
-          gracesUsed: 0,
-          invalidMatches: 50,
-        });
-        expect(enemy.checkDefeatCondition(stats)).toBe(true);
-      });
-
       it('ignores streak count', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 3,
-          gracesUsed: 0,
+          invalidMatches: 0,
           currentStreak: 100,
           maxStreak: 100,
         });
@@ -305,7 +294,7 @@ describe('Sneaky Mouse', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 3,
-          gracesUsed: 0,
+          invalidMatches: 0,
           hintsUsed: 50,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
@@ -315,7 +304,7 @@ describe('Sneaky Mouse', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 3,
-          gracesUsed: 0,
+          invalidMatches: 0,
           damageReceived: 10,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
@@ -325,7 +314,7 @@ describe('Sneaky Mouse', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 3,
-          gracesUsed: 0,
+          invalidMatches: 0,
           currentScore: 500,
           targetScore: 100,
         });
@@ -336,18 +325,8 @@ describe('Sneaky Mouse', () => {
         const enemy = createSneakyMouse();
         const stats = createRoundStats({
           totalMatches: 3,
-          gracesUsed: 0,
+          invalidMatches: 0,
           timeRemaining: 5,
-        });
-        expect(enemy.checkDefeatCondition(stats)).toBe(true);
-      });
-
-      it('ignores graces remaining', () => {
-        const enemy = createSneakyMouse();
-        const stats = createRoundStats({
-          totalMatches: 3,
-          gracesUsed: 0,
-          gracesRemaining: 10,
         });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
@@ -915,18 +894,18 @@ describe('Sneaky Mouse', () => {
   // STAT MODIFIERS TESTS
   // ==========================================================================
   describe('stat modifiers', () => {
-    it('returns graceGainChanceReduction', () => {
+    it('returns healingChanceReduction', () => {
       const enemy = createSneakyMouse();
       const modifiers = enemy.getStatModifiers();
 
-      expect(modifiers.graceGainChanceReduction).toBeDefined();
+      expect(modifiers.healingChanceReduction).toBeDefined();
     });
 
-    it('graceGainChanceReduction is exactly 15', () => {
+    it('healingChanceReduction is exactly 15', () => {
       const enemy = createSneakyMouse();
       const modifiers = enemy.getStatModifiers();
 
-      expect(modifiers.graceGainChanceReduction).toBe(15);
+      expect(modifiers.healingChanceReduction).toBe(15);
     });
 
     it('does not reduce fire spread chance', () => {
@@ -962,13 +941,6 @@ describe('Sneaky Mouse', () => {
       const modifiers = enemy.getStatModifiers();
 
       expect(modifiers.timeGainChanceReduction).toBeUndefined();
-    });
-
-    it('does not reduce healing chance', () => {
-      const enemy = createSneakyMouse();
-      const modifiers = enemy.getStatModifiers();
-
-      expect(modifiers.healingChanceReduction).toBeUndefined();
     });
   });
 
@@ -1062,39 +1034,39 @@ describe('Sneaky Mouse', () => {
   // GAMEPLAY SCENARIO TESTS
   // ==========================================================================
   describe('gameplay scenarios', () => {
-    it('defeat condition met: player completes round without using grace', () => {
+    it('defeat condition met: player completes round with zero mistakes', () => {
       const enemy = createSneakyMouse();
       const board = createTestBoard(12);
 
       enemy.onRoundStart(board);
 
-      // Simulate multiple valid matches without using graces
+      // Simulate multiple valid matches with no mistakes
       for (let i = 0; i < 5; i++) {
         enemy.onValidMatch([board[0], board[1], board[2]], board);
       }
 
       const stats = createRoundStats({
         totalMatches: 5,
-        gracesUsed: 0,
+        invalidMatches: 0,
       });
 
       expect(enemy.checkDefeatCondition(stats)).toBe(true);
     });
 
-    it('defeat condition not met: player uses a grace', () => {
+    it('defeat condition not met: player makes a mistake', () => {
       const enemy = createSneakyMouse();
       const board = createTestBoard(12);
 
       enemy.onRoundStart(board);
 
-      // Simulate matches including one that used a grace
+      // Simulate matches including one invalid match
       for (let i = 0; i < 5; i++) {
         enemy.onValidMatch([board[0], board[1], board[2]], board);
       }
 
       const stats = createRoundStats({
         totalMatches: 5,
-        gracesUsed: 1, // Used one grace
+        invalidMatches: 1, // Made one mistake
       });
 
       expect(enemy.checkDefeatCondition(stats)).toBe(false);
@@ -1106,10 +1078,10 @@ describe('Sneaky Mouse', () => {
 
       enemy.onRoundStart(board);
 
-      // No matches, no graces - should still be false
+      // No matches, no mistakes - should still be false
       const stats = createRoundStats({
         totalMatches: 0,
-        gracesUsed: 0,
+        invalidMatches: 0,
       });
 
       expect(enemy.checkDefeatCondition(stats)).toBe(false);
@@ -1125,7 +1097,7 @@ describe('Sneaky Mouse', () => {
 
       // Verify weapon counter is active
       const statMods = enemy.getStatModifiers();
-      expect(statMods.graceGainChanceReduction).toBe(15);
+      expect(statMods.healingChanceReduction).toBe(15);
 
       // Multiple matches
       for (let i = 0; i < 10; i++) {
@@ -1135,7 +1107,7 @@ describe('Sneaky Mouse', () => {
 
       // Weapon counter should still be active
       const statModsAfter = enemy.getStatModifiers();
-      expect(statModsAfter.graceGainChanceReduction).toBe(15);
+      expect(statModsAfter.healingChanceReduction).toBe(15);
 
       // Round end
       expect(() => enemy.onRoundEnd()).not.toThrow();

@@ -98,7 +98,6 @@ export type SpotlightTourId =
   | 'combat_evolution_charging'
   | 'combat_evolution_ignited'
   | 'combat_hints'
-  | 'combat_graces'
   | 'combat_sacrifice_redraw'
   | 'combat_score_equation'
   | 'combat_score_modal'

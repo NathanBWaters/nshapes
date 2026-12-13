@@ -238,7 +238,7 @@ export default function ClipRenderScreen() {
       plan.clips.forEach((clip, idx) => {
         const action = clip.snapshot.action;
         const slotCount =
-          action && (action.type === 'MATCH' || action.type === 'GRACE_SAVE')
+          action && action.type === 'MATCH'
             ? Math.min(3, action.cards.length)
             : 3;
         const schedule = resolveClipPickSchedule(clip, slotCount);
@@ -382,7 +382,7 @@ export default function ClipRenderScreen() {
     const action = activeClip.snapshot.action;
     const boardBefore = activeClip.snapshot.stateBefore.board;
     const actionSlots =
-      action && (action.type === 'MATCH' || action.type === 'GRACE_SAVE')
+      action && action.type === 'MATCH'
         ? action.cards
             .slice(0, 3)
             .map(c => boardBefore.findIndex(bc => bc.id === c.id))

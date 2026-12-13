@@ -129,7 +129,7 @@ export interface FighterAvatarProps {
   streak?: number;
   /** True while the foe is winding up a parryable attack */
   isParryWindow?: boolean;
-  /** True when the fighter has active shield/Grace protection */
+  /** True when the fighter has active Overshield protection */
   hasShield?: boolean;
   /** Optional explicit cosmetic loadout override (e.g. Co-op ally sync or Dev Studio) */
   loadoutOverride?: WardrobeLoadout | null;

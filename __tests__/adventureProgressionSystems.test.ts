@@ -320,7 +320,7 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
         expect(n).toBeLessThanOrEqual(5);
       }
     }
-    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(15);
+    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(13);
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       expect(counts.get(id)).toBeGreaterThanOrEqual(1);
     }
@@ -484,10 +484,10 @@ describe('Rewards & unlocks', () => {
     expect(getLockReason(withoutFox, foxTrial)).toEqual(expect.objectContaining({ kind: 'branch', parentId: foxTrial.branchOf! }));
   });
 
-  it('createMaxedSave unlocks everything (60 weapons, 180 evos, all bounties), maxes the Workshop and earns all campaign stars', () => {
+  it('createMaxedSave unlocks everything (56 weapons, 168 evos, all bounties), maxes the Workshop and earns all campaign stars', () => {
     const maxed = createMaxedSave();
     expect(maxed.unlockedFighters).toHaveLength(FIGHTERS.length);
-    expect(maxed.armory).toHaveLength(60);
+    expect(maxed.armory).toHaveLength(56);
     expect(maxed.unlockedWeaponEvolutions).toHaveLength(WEAPON_EVOLUTIONS.length);
     expect(maxed.completedBounties).toHaveLength(BOUNTIES.length);
     expect(totalStarsEarned(maxed)).toBe(maxStars());

@@ -2,7 +2,7 @@
  * Shared Property-Based Testing (PBT) harness for NShapes.
  *
  * Provides:
- *  1. Canonical full registries (all 60 Armory weapons, all 180 weapon evolutions,
+ *  1. Canonical full registries (all 56 Armory weapons, all 168 weapon evolutions,
  *     all fighters, all core passives, and representative timed / untimed / sandbox levels).
  *  2. Deterministic `fast-check` arbitraries for seeds, weapon loadouts, evolutions,
  *     fighters, Workshop tiers, levels, and action scripts.
@@ -109,14 +109,14 @@ export {
 };
 export type { Rng, RunOverrides, WeaponBuild, WeaponBuilds, PassiveDef };
 
-/** All 60 Armory weapon base definitions (level 1, untuned). */
+/** All 56 Armory weapon base definitions (level 1, untuned). */
 export const ALL_ARMORY_WEAPONS: readonly Weapon[] = ALL_ARMORY_WEAPON_IDS.map(id => {
   const w = armoryBaseWeapon(id);
   if (!w) throw new Error(`Missing Armory base weapon definition for "${id}"`);
   return w;
 });
 
-/** All 180 weapon evolution IDs (`<weaponId>:<slug>`). */
+/** All 168 weapon evolution IDs (`<weaponId>:<slug>`). */
 export const ALL_EVOLUTION_IDS: readonly string[] = WEAPON_EVOLUTIONS.map(e => e.id);
 
 /** Per-weapon lookup map of all 3 authored evolutions (`weaponId -> WeaponEvolutionDef[]`). */
@@ -188,7 +188,6 @@ export const ALL_FEATURES: readonly FeatureFlag[] = [
   'purity',
   'coins',
   'hints',
-  'graces',
   'evolutions',
 ];
 
@@ -223,7 +222,7 @@ export interface WeaponLoadoutItem {
 /** Deterministic positive 32-bit PRNG seed arbitrary. */
 export const arbSeed: fc.Arbitrary<number> = fc.integer({ min: 1, max: 0x7fffffff });
 
-/** Any of the 60 canonical Armory weapon IDs. */
+/** Any of the 56 canonical Armory weapon IDs. */
 export const arbWeaponId: fc.Arbitrary<string> = fc.constantFrom(
   ...(ALL_ARMORY_WEAPON_IDS as [string, ...string[]])
 );
@@ -248,7 +247,7 @@ export const arbWeaponLoadout = (min = 1, max = 6): fc.Arbitrary<WeaponLoadoutIt
     });
 };
 
-/** Any of the 180 canonical weapon evolution IDs. */
+/** Any of the 168 canonical weapon evolution IDs. */
 export const arbEvoId: fc.Arbitrary<string> = fc.constantFrom(
   ...(ALL_EVOLUTION_IDS as [string, ...string[]])
 );
@@ -364,8 +363,6 @@ export interface PbtFightConfig {
   hearts?: number;
   /** Override level starting hints (`rules.startingHints`). */
   startingHints?: number;
-  /** Override level starting graces (`rules.startingGraces`). */
-  startingGraces?: number;
   /** Workshop Evolution Lab tier `0..3` (default: `0`). */
   evolutionLabTier?: number;
   /** Workshop Heavy Hitter tier `0..3` (default: `0`). */
@@ -384,7 +381,7 @@ export interface PbtFightConfig {
   trackRuleFirings?: boolean;
 }
 
-/** Canonical set of all 60 Armory weapon IDs for O(1) validation. */
+/** Canonical set of all 56 Armory weapon IDs for O(1) validation. */
 const VALID_ARMORY_WEAPON_ID_SET: ReadonlySet<string> = new Set(ALL_ARMORY_WEAPON_IDS);
 
 const normalizeWeaponSpecs = (specs: readonly WeaponSpec[] | undefined): WeaponLoadoutItem[] => {
@@ -493,7 +490,6 @@ export const resolvePbtLevel = (config: PbtFightConfig = {}): LevelDef => {
     if (!config.attributes) rules.attributes = ['shape', 'color', 'number'];
     if (config.boardSize === undefined) rules.boardSize = 12;
     if (config.startingHints === undefined) rules.startingHints = base.rules.startingHints ?? 3;
-    if (config.startingGraces === undefined) rules.startingGraces = base.rules.startingGraces ?? 2;
   }
 
   if (config.timed === true || config.timed === 'timed') {
@@ -515,7 +511,6 @@ export const resolvePbtLevel = (config: PbtFightConfig = {}): LevelDef => {
   if (config.boardSize !== undefined) rules.boardSize = config.boardSize;
   if (config.hearts !== undefined) rules.hearts = config.hearts;
   if (config.startingHints !== undefined) rules.startingHints = config.startingHints;
-  if (config.startingGraces !== undefined) rules.startingGraces = config.startingGraces;
 
   const foes =
     config.foeHp !== undefined
@@ -632,8 +627,6 @@ const pickBySelector = <T>(items: readonly T[], selector?: SetSelector): T => {
 export interface PlayValidMatchOptions {
   /** Hint flag passed to `MATCH` (default: `false`). */
   hinted?: boolean;
-  /** Grace flag passed to `MATCH` (default: `false`). */
-  graceUsed?: boolean;
   /** Run engine weapon resolution via `resolveMatch` (default: `true`). */
   resolveWeapons?: boolean;
   /** Optional filter preferring matching Sets (falls back to any legal Set unless `strictPredicate: true`). */
@@ -688,7 +681,6 @@ export const playValidMatchDetailed = (
     cards: picked,
     resolveWeapons: opts?.resolveWeapons ?? true,
     hinted: opts?.hinted ?? false,
-    graceUsed: opts?.graceUsed ?? false,
   };
   actions.push(matchAction);
   const afterMatch = runReducer(state, matchAction);
@@ -726,7 +718,6 @@ export type PbtStep =
       kind: 'match';
       setIndex?: number;
       hinted?: boolean;
-      graceUsed?: boolean;
       resolveWeapons?: boolean;
       predicate?: (set: Card[], state: RunState) => boolean;
     }
@@ -744,10 +735,6 @@ export type PbtStep =
       index?: number;
     }
   | { kind: 'hint' }
-  | {
-      kind: 'grace';
-      index?: number;
-    }
   | {
       kind: 'sacrifice';
       index?: number;
@@ -795,7 +782,7 @@ export interface PbtSequenceResult {
 
 /**
  * Execute a mixed sequence of combat actions (`match`, `tick`, `mistake`, `hint`,
- * `grace`, `sacrifice`, `peekShell`, `triggerEvo`, `parry`, `nextWave`) and return
+ * `sacrifice`, `peekShell`, `triggerEvo`, `parry`, `nextWave`) and return
  * every step-by-step state snapshot and dispatched `RunAction[]`.
  */
 export const playFightSequence = (
@@ -835,7 +822,6 @@ export const playFightSequence = (
         case 'match': {
           const res = playValidMatchDetailed(cur, step.setIndex ?? 0, {
             hinted: step.hinted,
-            graceUsed: step.graceUsed,
             resolveWeapons: step.resolveWeapons ?? true,
             predicate: step.predicate,
           });
@@ -900,33 +886,6 @@ export const playFightSequence = (
           const act: RunAction = { type: 'USE_HINT' };
           actions.push(act);
           cur = runReducer(cur, act);
-          break;
-        }
-
-        case 'grace': {
-          const canStamp = cur.passives.includes('counterfeit_stamp') && cur.passive.stampReady;
-          if (cur.status !== 'playing' || cur.caged || (cur.stats.graces <= 0 && !canStamp)) {
-            skipped = true;
-            break;
-          }
-          const cards =
-            findInvalidTriple(cur, { nearMiss: true, index: step.index }) ??
-            findValidSets(cur)[0] ??
-            null;
-          if (!cards) {
-            skipped = true;
-            break;
-          }
-          const graceAct: RunAction = { type: 'GRACE_SAVE', cards };
-          actions.push(graceAct);
-          const afterGrace = runReducer(cur, graceAct);
-          if (afterGrace.replacing.length > 0) {
-            const repAct: RunAction = { type: 'REPLACE', ids: [...afterGrace.replacing] };
-            actions.push(repAct);
-            cur = runReducer(afterGrace, repAct);
-          } else {
-            cur = afterGrace;
-          }
           break;
         }
 
@@ -1078,13 +1037,6 @@ export const arbPbtStep: fc.Arbitrary<PbtStep> = fc.oneof(
     }),
   },
   { weight: 1, arbitrary: fc.constant<PbtStep>({ kind: 'hint' }) },
-  {
-    weight: 1,
-    arbitrary: fc.record({
-      kind: fc.constant<'grace'>('grace'),
-      index: fc.integer({ min: 0, max: 15 }),
-    }),
-  },
   {
     weight: 1,
     arbitrary: fc.record({
@@ -1774,7 +1726,6 @@ export interface PbtCoverageCounts {
   boardGrown: number;
   waveTransitions: number;
   mistakes: number;
-  graces: number;
   hints: number;
   holoCards: number;
   marks: number;
@@ -1805,7 +1756,6 @@ const emptyCoverageCounts = (): PbtCoverageCounts => ({
   boardGrown: 0,
   waveTransitions: 0,
   mistakes: 0,
-  graces: 0,
   hints: 0,
   holoCards: 0,
   marks: 0,
@@ -1915,7 +1865,6 @@ export class PbtCoverageTracker {
     }
 
     this.counts.mistakes += Math.max(0, next.mistakes - prev.mistakes);
-    this.counts.graces += Math.max(0, next.fightMetrics.gracesSaved - prev.fightMetrics.gracesSaved);
     this.counts.hints += Math.max(0, next.fightMetrics.hintsUsed - prev.fightMetrics.hintsUsed);
 
     const deltaHolo = Math.max(0, next.fightMetrics.holoCards - prev.fightMetrics.holoCards);

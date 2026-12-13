@@ -103,7 +103,7 @@ describe('SFX Loudness Balance Guardrails (83 Cues, 60 Weapons, 6 Soundtracks)',
   });
 
   it('calibrates every single one of the 83 DEFAULT_CUES within safe bounds [0.25, 1.95] with zero NaNs or uncalibrated flat-1 regression', () => {
-    expect(CUE_NAMES).toHaveLength(83);
+    expect(CUE_NAMES).toHaveLength(82);
     expect(Object.keys(CUE_CALIBRATED_GAINS).sort()).toEqual([...CUE_NAMES].sort());
     expect(Object.keys(FACTORY_AUDIO_CONFIG.cues).sort()).toEqual([...CUE_NAMES].sort());
 
@@ -142,7 +142,7 @@ describe('SFX Loudness Balance Guardrails (83 Cues, 60 Weapons, 6 Soundtracks)',
   it('calibrates all 60 Armory weapons within [0.30, 1.95] with <= 4 rail-clamped weapons and 100% voices.ts consistency', () => {
     const armory = createMaxedSave().armory;
     const voiceIds = Object.keys(WEAPON_VOICES);
-    expect(voiceIds).toHaveLength(60);
+    expect(voiceIds).toHaveLength(56);
     expect(Object.keys(WEAPON_CALIBRATED_GAINS).sort()).toEqual([...voiceIds].sort());
     expect(Object.keys(FACTORY_AUDIO_CONFIG.weapons).sort()).toEqual([...voiceIds].sort());
 

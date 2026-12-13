@@ -69,16 +69,12 @@ const ROWS: Record<string, Row> = {
   'clarity-lens': ['bell', 5, '0.......4.......', 'Two clear bells and a lot of space.'],
   'wild-card': ['accordion', 4, '0.4.2.7.1.5.3.9.', 'A circus accordion that goes anywhere it likes.'],
 
-  // ── Hearts & graces: the warm instruments ─────────────────────────────────
+  // ── Hearts: the warm instruments ──────────────────────────────────────────
   'mending-charm': ['harp', 4, '0.2.4.7.4.2.....', 'A harp rolling the chord: the sound of a heart coming back.'],
   'life-vessel': ['strings', 4, '2---------------', 'One warm held note. More hearts, more warmth.'],
   'life-link': ['choir', 4, '4-------2-------', 'A choir that answers when you are hurt.'],
   'soul-harvest': ['theremin', 3, '0---4---7---4---', 'A ghostly theremin collecting what is left.'],
   'revenge-linker': ['brass', 3, '....0.0.....0.4.', 'Angry brass stabs on the off-beat.'],
-  'second-chance': ['vibes', 4, '4.....2.....0...', 'A close call, falling gently back home.'],
-  'fortune-token': ['musicbox', 6, '7...4...9...7...', 'A lucky charm on a music box.'],
-  'grace-conduit': ['harp', 5, '7.4.2.0.........', 'A harp falling like a held breath let go.'],
-  'chaos-conduit': ['steel', 4, '0..2..4..9..7...', 'Steel drums stumbling into a blast.'],
 
   // ── Hints & coins: glass and coins ────────────────────────────────────────
   'seeker-lens': ['pluck', 4, '0...4...0...7...', 'A plucked question: is it here? Or here?'],

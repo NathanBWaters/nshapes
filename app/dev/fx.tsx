@@ -716,7 +716,6 @@ export default function FxStudio() {
               extra: 0,
               hit: 323,
               diffTraits: 4,
-              graceUsed: false,
               sinceLastMs: 1100,
               combo: 6,
             },
@@ -826,7 +825,6 @@ export default function FxStudio() {
                   <Text style={st.statText}>{fx.busy ? 'held' : '60s'}</Text>
                 </View>
               </Anchor>
-              <Anchor name="graces"><View style={st.stat}><Icon name="lorc/clover" size={14} color={COLORS.logicTeal} /><Text style={st.statText}>2</Text></View></Anchor>
               <View style={{ flex: 1 }} />
               <Anchor name="coins"><View style={st.stat}><Icon name="lorc/crown-coin" size={14} color="#E0A800" /><Text style={st.statText}>120</Text></View></Anchor>
               <Anchor name="hint"><View style={[st.stat, { backgroundColor: COLORS.actionYellow }]}><Icon name="lorc/light-bulb" size={14} color={INK} /><Text style={st.statText}>3</Text></View></Anchor>

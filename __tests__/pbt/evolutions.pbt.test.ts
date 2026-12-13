@@ -1,9 +1,9 @@
 /**
- * Property-Based Testing (PBT) suite for NShapes' 180 Per-Weapon Evolutions
+ * Property-Based Testing (PBT) suite for NShapes' 168 Per-Weapon Evolutions
  * (`WEAPON_EVOLUTIONS` — 158 permanent/ascending + 22 `one_shot`).
  *
  * Covers:
- *  1. Exhaustive 180-evolution structural integrity, Turn-0 clean slate, natural & dev
+ *  1. Exhaustive 168-evolution structural integrity, Turn-0 clean slate, natural & dev
  *     lifecycle sweeps (all 158 permanent + all 22 `one_shot` including `endEvolution`),
  *     and fuzzed multi-evolution combat state machine + `setAdvancesChargingEvo` parity.
  *  2. Timed vs. Untimed Ascension parity, `extendEvolutions` sub-3s pacing, and
@@ -225,19 +225,19 @@ const hasEndEvolutionEffect = (def: WeaponEvolutionDef): boolean => {
   return false;
 };
 
-// ─── 1. Exhaustive 180-Evolution Structural & Lifecycle Sweep ───────────────
+// ─── 1. Exhaustive 168-Evolution Structural & Lifecycle Sweep ───────────────
 
-describe('1. Exhaustive 180-evolution structural & lifecycle sweep', () => {
-  it('enforces static registry, slot, condition target, and lifecycle invariants across all 180 evolutions', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
-    expect(EVOLUTION_COUNT).toBe(180);
-    expect(EVOLUTION_WEAPON_COUNT).toBe(60);
-    expect(ALL_EVOLUTION_IDS).toHaveLength(180);
-    expect(new Set(ALL_EVOLUTION_IDS).size).toBe(180);
-    expect(WEAPON_EVOLUTION_MAP.size).toBe(180);
+describe('1. Exhaustive 168-evolution structural & lifecycle sweep', () => {
+  it('enforces static registry, slot, condition target, and lifecycle invariants across all 168 evolutions', () => {
+    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
+    expect(EVOLUTION_COUNT).toBe(168);
+    expect(EVOLUTION_WEAPON_COUNT).toBe(56);
+    expect(ALL_EVOLUTION_IDS).toHaveLength(168);
+    expect(new Set(ALL_EVOLUTION_IDS).size).toBe(168);
+    expect(WEAPON_EVOLUTION_MAP.size).toBe(168);
 
-    expect(PERMANENT_EVOLUTIONS).toHaveLength(158);
-    expect(ONE_SHOT_EVOLUTIONS).toHaveLength(22);
+    expect(PERMANENT_EVOLUTIONS).toHaveLength(147);
+    expect(ONE_SHOT_EVOLUTIONS).toHaveLength(21);
 
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
       const evos = EVOLUTIONS_BY_WEAPON[weaponId];
@@ -269,7 +269,7 @@ describe('1. Exhaustive 180-evolution structural & lifecycle sweep', () => {
   });
 
   it('guarantees Turn-0 clean slate across randomized evolutions, Lab tiers, and Turn-0 proc weapons', () => {
-    const turnZeroWeapons = ['web-weaver', 'field-stone', 'fortune-token', 'second-chance', 'life-vessel'];
+    const turnZeroWeapons = ['web-weaver', 'field-stone', 'life-vessel'];
 
     fc.assert(
       fc.property(
@@ -618,7 +618,6 @@ describe('1. Exhaustive 180-evolution structural & lifecycle sweep', () => {
 
           const res = playValidMatchDetailed(s0, 0, {
             cards: predictedSet,
-            graceUsed: false,
             resolveWeapons: true,
           });
           const after = res.afterMatch.weaponEvolutions.find(e => e.evoId === def.id)!;
@@ -1474,7 +1473,6 @@ describe('5. Condition & rule isolation laws', () => {
         sinceLastRealMs: 1000,
         combo: 1,
         cleanStreak: 1,
-        graceUsed: false,
         hinted: false,
         parryKind: null,
         tricksPaid: new Set(),
@@ -1484,7 +1482,6 @@ describe('5. Condition & rule isolation laws', () => {
         hearts: state.hearts,
         maxHearts: state.maxHearts,
         shields: state.shields,
-        graces: state.stats.graces,
         bounty: null,
       };
 

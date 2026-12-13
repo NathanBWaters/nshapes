@@ -423,7 +423,6 @@ describe('Punishing Ermine', () => {
           currentStreak: 100,
           maxStreak: 100,
           hintsUsed: 50,
-          gracesUsed: 50,
           damageReceived: 10,
         });
 
@@ -841,14 +840,6 @@ describe('Punishing Ermine', () => {
       const modifiers = enemy.getStatModifiers();
 
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
-    });
-
-    it('does not reduce grace gain chance', () => {
-      const enemy = createPunishingErmine();
-
-      const modifiers = enemy.getStatModifiers();
-
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
     });
 
     it('does not reduce time gain chance', () => {

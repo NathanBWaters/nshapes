@@ -2,7 +2,7 @@
  * Comprehensive verification & regression suite for the NShapes Full-Game
  * Unification V2 Sweep (D1–D10):
  *  - D1: Card Power (`bonusPoints`, no `charge`) vs. Permanent Board Slot Power (`slotBonus`) + Mirror Shard
- *  - D2: Grace vs. Unified Overshield (`shields` + `waveShields`), consumption order, mistake forgiveness,
+ *  - D2: Unified Overshield (`shields` + `waveShields`), consumption order, mistake forgiveness,
  *        `shieldBlocked`, `forfeitShield`, and Tabby `Nine Lives` (`nineLives` + `vitality`)
  *  - D3: Manual Hint Ownership (`manualHintCardIds`, clearing `lastHintAtMs`) & Cosmetic `tutorialGlowCardIds`
  *  - D4: Canonical Echo Set Contract (`nextSetMultiplier`/Hot Streak manual-only, `T.echoSet` fold,
@@ -14,7 +14,7 @@
  *  - D9: Panda `Grudge` (Heart loss OR Shield block), Panda `0-9/1-9` & `0-10/1-10` independent topology,
  *        Tabby `missingHearts` / no double-dips / `Hot-Blooded`, Fox `Hot Streak` non-infinite cycle,
  *        Corgi `Zoomies` redeal-before-Fetch & selectable-only `grantBonusCards`
- *  - D10: Key P0 Bugfixes (`Grace Conduit`, routed `destroyCards` procs, single-fire Anti-Wipe,
+ *  - D10: Key P0 Bugfixes (routed `destroyCards` procs, single-fire Anti-Wipe,
  *         `Wild Card` Holo/Card Power/`jokers-rainbow`, `Hot Potato`/`Long Fuse` fire + `volcanic-toss`,
  *         `Greedy Chest` coins, `Blood Curse` & `Pink Hex`, `Tight Stage`, `reused_slots`/`linked_slots`/
  *         `_lastMatchedNumber`, `whiteout-mirage`, `hellfire-corona`, `prism-refraction`, `mint-completion`,
@@ -234,10 +234,10 @@ describe('D1 — Card Power vs. Permanent Board Slot Power', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// D2: Grace vs. Unified Overshield (`shields` + `waveShields`) & Nine Lives
+// D2: Unified Overshield (`shields` + `waveShields`) & Nine Lives
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('D2 — Grace vs. Unified Overshield & Nine Lives', () => {
+describe('D2 — Unified Overshield & Nine Lives', () => {
   it('consumes waveShields before persistent shields, blocks ANY heart loss (mistake, trap, thorns, Hot Potato, unparried strike), emits shieldBlocked & bumps shields', () => {
     let s = startV2Fight([], {}, {
       fighter: 'Axolotl',
@@ -324,7 +324,7 @@ describe('D2 — Grace vs. Unified Overshield & Nine Lives', () => {
     expect(after.events.some(e => e.text?.includes('Hot Potato'))).toBe(false);
   });
 
-  it('forfeitShield spends Shield to execute thenEffects; Nine Lives emits nineLives & bumps vitality; Grace remains 1-trait near-miss forgiveness', () => {
+  it('forfeitShield spends Shield to execute thenEffects and Nine Lives emits nineLives & bumps vitality', () => {
     // forfeitShield
     let s = startV2Fight([], {}, { fighter: 'Axolotl' });
     s = withWeapons(
@@ -356,28 +356,6 @@ describe('D2 — Grace vs. Unified Overshield & Nine Lives', () => {
     expect(tabby.events.some(e => e.type === 'nine_lives')).toBe(true);
     expect(tabby.events.some(e => e.text === 'CatSaved!')).toBe(true);
     expect(tabby.synergy.vitality).toBeGreaterThan(vitBefore);
-
-    // Grace remains strictly 1-trait near-miss forgiveness (no HP loss, no onMistakeGear, consumes 1 grace)
-    let gRun = startV2Fight(['glass-sword'], {}, { fighter: 'Axolotl' });
-    gRun = {
-      ...gRun,
-      board: cleanBoard(),
-      hearts: 4,
-      maxHearts: 4,
-      shields: 0,
-      waveShields: 0,
-      stats: { ...gRun.stats, graces: 2 },
-    };
-    // 1-trait near-miss: c0 (oval red 1), c1 (oval red 2), c9 (oval green 1) -> color fails (red,red,green) & number fails?
-    // Make exact 1-trait near-miss: same shape oval, same color red, numbers 1, 1, 2!
-    const nearMissBoard = cleanBoard();
-    nearMissBoard[2] = mkCard('nm2', 'oval', 'red', 1); // c0(oval red 1), c1(oval red 2), nm2(oval red 1) -> ONLY number fails!
-    gRun = { ...gRun, board: nearMissBoard };
-    const afterGrace = runReducer(gRun, { type: 'GRACE_SAVE', cards: [gRun.board[0], gRun.board[1], gRun.board[2]] });
-    expect(afterGrace.hearts).toBe(4);
-    expect(afterGrace.stats.graces).toBe(1);
-    expect(afterGrace.gear.glassBroken).toBe(false);
-    expect(eventsOf(afterGrace, 'grace').length).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -676,14 +654,14 @@ describe('D7 — Chain Gang Real Links', () => {
 // D8: 30-Node Honest Synergy Graph, Untimed Fallback & Understudy Mirror
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('D8 — 31-Node Synergy Graph, Untimed addTime Fallback & Understudy Mirror', () => {
-  it('has 31/31 valid Synergy nodes (including time, shields & evolutions) passing all density invariants', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(31);
+describe('D8 — 30-Node Synergy Graph, Untimed addTime Fallback & Understudy Mirror', () => {
+  it('has 30/30 valid Synergy nodes (including time, shields & evolutions) passing all density invariants', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
     expect(SYNERGY_ATTR_IDS).toContain('time');
     expect(SYNERGY_ATTR_IDS).toContain('shields');
     expect(SYNERGY_ATTR_IDS).toContain('evolutions');
-    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(31);
-    expect(SYNERGY_FILTER_GROUPS).toHaveLength(25);
+    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(30);
+    expect(SYNERGY_FILTER_GROUPS).toHaveLength(24);
 
     const counts = new Map<SynergyAttrId, { bridges: number; weapons: Set<string>; en: number; pa: number; an: number }>();
     for (const id of SYNERGY_ATTR_IDS) counts.set(id, { bridges: 0, weapons: new Set(), en: 0, pa: 0, an: 0 });
@@ -820,27 +798,6 @@ describe('D9 — Panda Grudge, Fox Hot Streak & Corgi Zoomies', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('D10 — Key P0 Bugfixes', () => {
-  it('Grace Conduit onGraceUse → triggerLaser fires in Adventure', () => {
-    let s = startV2Fight(['grace-conduit'], {}, { fighter: 'Axolotl', seed: 7 });
-    s = {
-      ...s,
-      board: (() => {
-        const b = cleanBoard();
-        b[2] = mkCard('gc-nm', 'oval', 'red', 1);
-        return b;
-      })(),
-      stats: { ...s.stats, graces: 2 },
-      weapons: s.weapons.map(w =>
-        w.id === 'grace-conduit'
-          ? { ...w, bridgeEffect: { trigger: 'onGraceUse' as const, effect: 'triggerLaser' as const, chance: 100 } }
-          : w
-      ),
-    };
-    const after = runReducer(s, { type: 'GRACE_SAVE', cards: [s.board[0], s.board[1], s.board[2]] });
-    expect(eventsOf(after, 'laser').length).toBeGreaterThanOrEqual(1);
-    expect(after.fightMetrics.lasers).toBeGreaterThanOrEqual(1);
-  });
-
   it('applyMatch routes base blast/laser/ricochet through destroyCards so dullLasers, pinball-frenzy, butterfly-effect, and blastShieldSpec fire on base weapon procs', () => {
     // 1. dullLasers on base Prismatic Ray laser proc -> marks & empowers crossed cards instead of destroying them!
     let sLaser = startV2Fight(
@@ -897,28 +854,25 @@ describe('D10 — Key P0 Bugfixes', () => {
     const afterCage = matchAndReplace(sCage, [sCage.board[0], sCage.board[1], sCage.board[2]]);
     expect(afterCage.board.length).toBeLessThan(12);
 
-    // 4. blastShieldSpec (second-chance / rust / neural-network / chaos-conduit) protects cards on base Blast Powder proc!
+    // 4. blastShieldSpec (echo-chamber:acoustic-vault protects linked cards & stamps +2 slotBonus) fires on base Blast Powder proc!
     let sShield = startV2Fight(
-      ['blast-powder', 'second-chance'],
-      { 'second-chance': 'second-chance:last-stand' },
+      ['blast-powder', 'echo-chamber'],
+      { 'echo-chamber': 'echo-chamber:acoustic-vault' },
       { fighter: 'Axolotl', seed: 15 }
     );
-    // Find an evo with blastShieldSpec protecting marked_and_holo or all
-    const shieldEvo = WEAPON_EVOLUTIONS.find(e => e.source.modifiers?.blastShieldSpec?.protect === 'all')!;
-    sShield = startV2Fight(
-      ['blast-powder', shieldEvo.weaponId],
-      { [shieldEvo.weaponId]: shieldEvo.id },
-      { fighter: 'Axolotl', seed: 15 }
-    );
-    sShield = runReducer(sShield, { type: 'DEV_TRIGGER_EVO', weaponId: shieldEvo.weaponId });
+    sShield = runReducer(sShield, { type: 'DEV_TRIGGER_EVO', weaponId: 'echo-chamber' });
     sShield = {
       ...sShield,
       board: cleanBoard(),
+      connections: [
+        { id: 'bs-1', positionA: 3, positionB: 4, createdAt: 0 },
+        { id: 'bs-2', positionA: 5, positionB: 6, createdAt: 0 },
+      ],
       baseChances: { ...sShield.baseChances, explosionChance: 100 },
       stats: { ...sShield.stats, explosionChance: 100 },
     };
     const afterShield = matchAndReplace(sShield, [sShield.board[0], sShield.board[1], sShield.board[2]]);
-    expect(afterShield.slotBonus?.some(v => v >= 1)).toBe(true);
+    expect(afterShield.slotBonus?.some(v => v >= 2)).toBe(true);
   });
 
   it('Anti-Wipe evolutions fire ONCE per intercepted Board Wipe (never 2×–3×)', () => {
@@ -983,10 +937,10 @@ describe('D10 — Key P0 Bugfixes', () => {
     const blueBoard = cleanBoard();
     // Slots 3,4,5 are all color 'green' (Blue in NShapes UI!)
     blueBoard[3] = { ...blueBoard[3], hot: true };
-    hpCool = { ...hpCool, board: blueBoard, hearts: 2, maxHearts: 4, stats: { ...hpCool.stats, graces: 0 } };
+    hpCool = { ...hpCool, board: blueBoard, hearts: 2, maxHearts: 4, waveShields: 0 };
     const afterCool = matchAndReplace(hpCool, [hpCool.board[3], hpCool.board[4], hpCool.board[5]]);
     expect(afterCool.hearts).toBe(3);
-    expect(afterCool.stats.graces).toBe(1);
+    expect(afterCool.waveShields).toBe(1);
     expect(afterCool.events.some(e => e.text === 'Cooled Off!')).toBe(true);
 
     // Long Fuse base weapon ignites fire on hot-fuse match

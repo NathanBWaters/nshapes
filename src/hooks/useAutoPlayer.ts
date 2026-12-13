@@ -10,7 +10,6 @@ interface UseAutoPlayerOptions {
   cards: Card[];
   activeAttributes: AttributeName[];
   matchedCardIds: string[];
-  graces: number;
   /** Optional preferred valid Set card IDs (e.g. guided 1-1 missing pattern) */
   preferredCardIds?: string[];
   onSelectCard: (card: Card) => void;
@@ -31,7 +30,6 @@ export function useAutoPlayer({
   cards,
   activeAttributes,
   matchedCardIds,
-  graces,
   preferredCardIds,
   onSelectCard,
 }: UseAutoPlayerOptions): void {
@@ -39,10 +37,6 @@ export function useAutoPlayer({
   // Use ref for callback to avoid stale closures
   const onSelectCardRef = useRef(onSelectCard);
   onSelectCardRef.current = onSelectCard;
-
-  // Use ref for graces to avoid stale closures
-  const gracesRef = useRef(graces);
-  gracesRef.current = graces;
 
   // Track if currently in the process of selecting cards
   const isSelectingRef = useRef(false);
@@ -78,9 +72,7 @@ export function useAutoPlayer({
           : undefined;
       targetSet = preferredMatch ?? validSets[0];
     } else {
-      // No valid set available - pick 3 random cards
-      // This will either use a grace (if available and only 1 attribute wrong)
-      // or lose health, but either way refreshes the board
+      // No valid set available - pick 3 random cards to refresh the board
       const shuffled = [...availableCards].sort(() => Math.random() - 0.5);
       targetSet = shuffled.slice(0, 3);
     }

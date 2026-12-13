@@ -20,10 +20,8 @@ const createEmptyStats = (): RoundStats => ({
   allDifferentMatches: 0,
   allSameColorMatches: 0,
   squiggleMatches: 0,
-  gracesUsed: 0,
   hintsUsed: 0,
   hintsRemaining: 3,
-  gracesRemaining: 2,
   damageReceived: 0,
   weaponEffectsTriggered: new Set(),
   currentScore: 0,
@@ -50,12 +48,6 @@ const createTestBoard = (): Card[] =>
 
 describe('The Reaper', () => {
   describe('weapon counters', () => {
-    it('reduces grace by 60%', () => {
-      const enemy = createTheReaper();
-      const statMods = enemy.getStatModifiers();
-      expect(statMods.graceGainChanceReduction).toBe(60);
-    });
-
     it('reduces time by 60%', () => {
       const enemy = createTheReaper();
       const statMods = enemy.getStatModifiers();

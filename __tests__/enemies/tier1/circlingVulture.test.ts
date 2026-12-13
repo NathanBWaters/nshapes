@@ -678,12 +678,6 @@ describe('Circling Vulture', () => {
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
     });
 
-    it('does not have graceGainChanceReduction', () => {
-      const enemy = createCirclingVulture();
-      const modifiers = enemy.getStatModifiers();
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
-    });
-
     it('does not have timeGainChanceReduction', () => {
       const enemy = createCirclingVulture();
       const modifiers = enemy.getStatModifiers();

@@ -42,7 +42,7 @@ const startEvoFight = (opts: {
       foes: [{ name: 'Evo Dummy', hp: opts.hp ?? 1_000_000 }],
       rules: { attributes: ['color', 'shape', 'number'], boardSize: 12, timer: 180, hearts: 5 },
     }),
-    features: ['hearts', 'gear', 'coins', 'hints', 'graces', 'rainbow', 'purity', 'evolutions'],
+    features: ['hearts', 'gear', 'coins', 'hints', 'rainbow', 'purity', 'evolutions'],
   });
   return opts.isCoop ? { ...base, isCoop: true } : base;
 };
@@ -88,14 +88,14 @@ describe('Shared Evolution Counter (`EVO`) System', () => {
     });
   });
 
-  describe('Synergy Graph Node #31 & 30/50/20 evolution craft', () => {
-    it('adds Node #31 (evolutions) without adding a 26th Armory filter chip and maintains clean 30/50/20 split with zero ^ symbols', () => {
+  describe('Synergy Graph Node #30 (evolutions) & 30/50/20 evolution craft', () => {
+    it('adds Node #30 (evolutions) without adding a 25th Armory filter chip and maintains clean 30/50/20 split with zero ^ symbols', () => {
       expect(SYNERGY_ATTR_IDS).toContain('evolutions');
-      expect(SYNERGY_ATTR_IDS).toHaveLength(31);
-      expect(SYNERGY_FILTER_GROUPS).toHaveLength(25);
+      expect(SYNERGY_ATTR_IDS).toHaveLength(30);
+      expect(SYNERGY_FILTER_GROUPS).toHaveLength(24);
 
       const audit = auditSynergyGraph();
-      expect(audit.passingNodes).toBe(31);
+      expect(audit.passingNodes).toBe(30);
       expect(audit.scorecards.evolutions.pass).toBe(true);
       expect(audit.scorecards.evolutions.enablers).toBeGreaterThanOrEqual(4);
       expect(audit.scorecards.evolutions.payoffs).toBeGreaterThanOrEqual(4);

@@ -200,7 +200,6 @@ export const REALISTIC_WS_PRIORITY = [
   'evolution_lab',
   'sharp_eyes',
   'lucky_purse',
-  'second_wind',
 ] as const;
 
 const spendWorkshopBudget = (

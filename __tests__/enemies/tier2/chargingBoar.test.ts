@@ -609,7 +609,6 @@ describe('Charging Boar', () => {
       expect(statMods.explosionChanceReduction).toBeUndefined();
       expect(statMods.laserChanceReduction).toBeUndefined();
       expect(statMods.hintGainChanceReduction).toBeUndefined();
-      expect(statMods.graceGainChanceReduction).toBeUndefined();
       expect(statMods.timeGainChanceReduction).toBeUndefined();
       expect(statMods.healingChanceReduction).toBeUndefined();
     });

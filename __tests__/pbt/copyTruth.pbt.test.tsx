@@ -4,11 +4,11 @@
  * Ruthlessly audits that every player-facing string and rendered UI number in NShapes
  * tells the exact truth about actual runtime engine mechanics and math:
  *
- *  1. All 60 Armory Weapons — Description / Stat-Line / Guide / Growth / Runtime Truth
- *     - Exhaustive 60 weapons × Lv 1..5 × tuning tiers 0..4 (`buildWeapon` & `weaponStatLines`)
+ *  1. All 56 Armory Weapons — Description / Stat-Line / Guide / Growth / Runtime Truth
+ *     - Exhaustive 56 weapons × Lv 1..5 × tuning tiers 0..4 (`buildWeapon` & `weaponStatLines`)
  *     - `<WeaponExplainer>` rendered stat-tile & description DOM truth
  *     - `weaponGuide.ts`, `weaponRoles.ts`, and `WEAPON_GROWTH` vs `NO_GROWTH` honesty
- *  2. All 180 Evolutions — Condition / Lifecycle / Multiplier & % / Clarity / ViewModel Truth
+ *  2. All 168 Evolutions — Condition / Lifecycle / Multiplier & % / Clarity / ViewModel Truth
  *     - Condition target/threshold/window/consecutive/exclude parity vs `conditionText` & `conditionShort`
  *     - Lifecycle honesty (`one_shot` vs `permanent`, zero stale countdowns, `onAscend` coverage)
  *     - Bidirectional multiplier/percentage/duration/cadence/flat-value truth (`tagline` & `shortVerb` ↔ rules/mods/opening/onAscend)
@@ -394,11 +394,11 @@ const arbWeaponWithBuild = arbWeaponId.chain(weaponId => {
   });
 });
 
-// ─── 1. ALL 60 WEAPONS — DESCRIPTION / STAT-LINE / RUNTIME / GUIDE TRUTH ───
+// ─── 1. ALL 56 WEAPONS — DESCRIPTION / STAT-LINE / RUNTIME / GUIDE TRUTH ───
 
-describe('PBT 2.0 Copy Truth — 1. All 60 Armory Weapons', () => {
-  it('all 60 weapons × Lv 1–5 × tuning tiers 0–4: clean copy and exact stat-line, description, and runtime parity', () => {
-    expect(ALL_ARMORY_WEAPONS).toHaveLength(60);
+describe('PBT 2.0 Copy Truth — 1. All 56 Armory Weapons', () => {
+  it('all 56 weapons × Lv 1–5 × tuning tiers 0–4: clean copy and exact stat-line, description, and runtime parity', () => {
+    expect(ALL_ARMORY_WEAPONS).toHaveLength(56);
     const violations: string[] = [];
 
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
@@ -487,7 +487,7 @@ describe('PBT 2.0 Copy Truth — 1. All 60 Armory Weapons', () => {
     expect(violations).toEqual([]);
   });
 
-  it('audits weaponGuide.ts, weaponRoles.ts, and WEAPON_GROWTH vs NO_GROWTH honesty across all 60 weapons', () => {
+  it('audits weaponGuide.ts, weaponRoles.ts, and WEAPON_GROWTH vs NO_GROWTH honesty across all 56 weapons', () => {
     const validSynergySet = new Set<string>(SYNERGY_ATTR_IDS);
     const violations: string[] = [];
 
@@ -628,7 +628,7 @@ describe('PBT 2.0 Copy Truth — 1. All 60 Armory Weapons', () => {
   });
 });
 
-// ─── 2. ALL 180 EVOLUTIONS — CONDITION / LIFECYCLE / MULT & % / CLARITY ────
+// ─── 2. ALL 168 EVOLUTIONS — CONDITION / LIFECYCLE / MULT & % / CLARITY ────
 
 const collectEvolutionRuntimeProfile = (evo: WeaponEvolutionDef) => {
   const mults = new Set<number>();
@@ -765,7 +765,6 @@ const collectEvolutionRuntimeProfile = (evo: WeaponEvolutionDef) => {
       case 'forfeitShield':
       case 'quenchFires':
       case 'spendCoins':
-      case 'forfeitGrace':
       case 'forfeitHints':
       case 'cutMaxHearts':
       case 'sacrificeHeart':
@@ -890,9 +889,9 @@ const collectEvolutionRuntimeProfile = (evo: WeaponEvolutionDef) => {
   return { mults, pcts, flats, hasDoubleTrigger, hasEndEvolution };
 };
 
-describe('PBT 2.0 Copy Truth — 2. All 180 Weapon Evolutions', () => {
-  it('condition number, consecutive, and exclude truth across all 180 evolutions (default & colorblind)', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
+describe('PBT 2.0 Copy Truth — 2. All 168 Weapon Evolutions', () => {
+  it('condition number, consecutive, and exclude truth across all 168 evolutions (default & colorblind)', () => {
+    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
     const violations: string[] = [];
 
     for (const evo of WEAPON_EVOLUTIONS) {
@@ -957,8 +956,7 @@ describe('PBT 2.0 Copy Truth — 2. All 180 Weapon Evolutions', () => {
         allowedNums.add(c.threshold);
         if (
           (c.check === 'board_at_least' ||
-            c.check === 'board_at_most' ||
-            c.check === 'graces_held_at_least') &&
+            c.check === 'board_at_most') &&
           !approxIn(numsT, c.threshold)
         ) {
           violations.push(`[${evo.id}] conditionText "${ct}" missing threshold=${c.threshold}`);
@@ -1035,7 +1033,7 @@ describe('PBT 2.0 Copy Truth — 2. All 180 Weapon Evolutions', () => {
     expect(violations).toEqual([]);
   });
 
-  it('lifecycle copy, runtime termination, and onAscend truth across all 180 evolutions', () => {
+  it('lifecycle copy, runtime termination, and onAscend truth across all 168 evolutions', () => {
     const violations: string[] = [];
 
     for (const evo of WEAPON_EVOLUTIONS) {
@@ -1096,7 +1094,7 @@ describe('PBT 2.0 Copy Truth — 2. All 180 Weapon Evolutions', () => {
     expect(violations).toEqual([]);
   });
 
-  it('bidirectionally verifies multipliers, percentages, durations, cadences, and flat values across all 180 evolutions', () => {
+  it('bidirectionally verifies multipliers, percentages, durations, cadences, and flat values across all 168 evolutions', () => {
     const violations: string[] = [];
 
     for (const evo of WEAPON_EVOLUTIONS) {
@@ -1279,7 +1277,6 @@ describe('PBT 2.0 Copy Truth — 2. All 180 Weapon Evolutions', () => {
             break;
           case 'forfeitShield':
           case 'quenchFires':
-          case 'forfeitGrace':
           case 'forfeitHints':
           case 'cutMaxHearts':
           case 'sacrificeHeart':
@@ -1356,7 +1353,7 @@ describe('PBT 2.0 Copy Truth — 2. All 180 Weapon Evolutions', () => {
     expect(violations).toEqual([]);
   });
 
-  it('enforces clean 5% intervals, 1-sentence <=155 char clarity, <=58 char shortVerb, and evolutionViewModel fidelity across all 180 evolutions', () => {
+  it('enforces clean 5% intervals, 1-sentence <=155 char clarity, <=58 char shortVerb, and evolutionViewModel fidelity across all 168 evolutions', () => {
     const violations: string[] = [];
 
     for (const evo of WEAPON_EVOLUTIONS) {

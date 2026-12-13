@@ -38,8 +38,8 @@ const armory = save.armory;
 
 describe('the weapon guide covers every weapon', () => {
   it('every Armory weapon has a guide row, a role, a voice, 28-node synergy edges, 3 evolutions, and clean description (zero Catalyst/Power leaks)', () => {
-    expect(armory).toHaveLength(60);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
+    expect(armory).toHaveLength(56);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
     for (const id of armory) {
       const w = getArmoryWeapon(id, weaponBuilds(save));
       const profile = getWeaponSynergyProfile(id);

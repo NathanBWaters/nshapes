@@ -14,7 +14,6 @@
  *   coins          → Spinning Gold Coin
  *   links          → Glowing Linked Chain Rings
  *   holo           → Prismatic Holographic Diamond Sparkle
- *   graces         → Emerald 4-Leaf Lucky Clover
  *   shields        → Radiant Sky-Blue Overshield Crest
  *   hints          → Radiant Glowing Lightbulb
  *   vitality       → Glossy Beating Heart
@@ -72,7 +71,6 @@ export const SYNERGY_CARD_MORPHS: Readonly<Record<SynergyAttrId, CardMorphSpec>>
   coins: { id: 'coins', label: 'Gold Coin', icon: 'lorc/crown-coin', accent: '#D97706', bgTint: '#FEF3C7' },
   links: { id: 'links', label: 'Chain Link', icon: 'lorc/linked-rings', accent: '#0F766E', bgTint: '#CCFBF1' },
   holo: { id: 'holo', label: 'Holo Prism', icon: 'delapouite/sparkles', accent: '#7C3AED', bgTint: '#F3E8FF' },
-  graces: { id: 'graces', label: 'Lucky Clover', icon: 'lorc/clover', accent: '#059669', bgTint: '#D1FAE5' },
   hints: { id: 'hints', label: 'Insight Bulb', icon: 'lorc/light-bulb', accent: '#CA8A04', bgTint: '#FEF9C3' },
   vitality: { id: 'vitality', label: 'Heart', icon: 'lorc/shining-heart', accent: '#BE123C', bgTint: '#FFE4E6' },
   max_hearts: { id: 'max_hearts', label: 'Max Heart', icon: 'zeromancer/heart-plus', accent: '#9F1239', bgTint: '#FFE4E6' },
@@ -115,7 +113,6 @@ const EVENT_TYPE_MORPH: Partial<Record<RunEvent['type'], SynergyAttrId>> = {
   link_burst: 'links',
   links_snapped: 'links',
   holo_drained: 'holo',
-  grace: 'graces',
   shield_gained: 'shields',
   shield_blocked: 'shields',
   hint: 'hints',
@@ -195,7 +192,6 @@ export function resolveCardExitMorph(
   if (text.includes('coin') || text.includes('gold')) return 'coins';
   if (text.includes('link') || text.includes('chain')) return 'links';
   if (text.includes('holo')) return 'holo';
-  if (text.includes('grace')) return 'graces';
   if (text.includes('shield') || text.includes('overshield')) return 'shields';
   if (text.includes('time') || text.includes('clock') || text.includes('freeze') || text.includes('patience')) return 'time';
   if (text.includes('hint')) return 'hints';
@@ -332,19 +328,6 @@ export const CardMorphGlyph: React.FC<{
           />
           <Polygon points="40,16 46,34 64,40 46,46 40,64 34,46 16,40 34,34" fill="#38BDF8" opacity={0.85} />
           <Circle cx="40" cy="40" r="7" fill="#FFFDF5" />
-        </Svg>
-      );
-
-    case 'graces':
-      // Emerald 4-Leaf Lucky Clover
-      return (
-        <Svg width={size} height={size} viewBox="0 0 80 80">
-          <Circle cx="30" cy="28" r="14" fill="#10B981" stroke={INK} strokeWidth="4" />
-          <Circle cx="50" cy="28" r="14" fill="#34D399" stroke={INK} strokeWidth="4" />
-          <Circle cx="30" cy="48" r="14" fill="#34D399" stroke={INK} strokeWidth="4" />
-          <Circle cx="50" cy="48" r="14" fill="#10B981" stroke={INK} strokeWidth="4" />
-          <Path d="M40 52 C40 62 46 68 52 72" fill="none" stroke={INK} strokeWidth="5.5" strokeLinecap="round" />
-          <Circle cx="40" cy="38" r="6" fill="#D1FAE5" />
         </Svg>
       );
 

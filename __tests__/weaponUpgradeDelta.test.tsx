@@ -170,11 +170,6 @@ describe('weaponLevelDiff & formatStatDelta', () => {
     expect(lv12.nextBreakpoint?.level).toBe(3);
     expect(lv12.nextBreakpoint?.changes.some(c => c.key === 'maxHealth' && c.from === 1 && c.to === 2)).toBe(true);
 
-    const ft = armoryBaseWeapon('fortune-token')!;
-    const ft12 = weaponLevelDiff(ft, 1, 2);
-    expect(ft12.changes).toEqual([]);
-    expect(ft12.nextBreakpoint?.level).toBe(3);
-
     const mc = armoryBaseWeapon('mending-charm')!;
     const mc23 = weaponLevelDiff(mc, 2, 3);
     expect(mc23.changes).toEqual([]);
@@ -182,7 +177,7 @@ describe('weaponLevelDiff & formatStatDelta', () => {
   });
 
   it('produces valid diffs (changes or nextBreakpoint) for every Armory weapon 1→5', () => {
-    expect(ALL_ARMORY_WEAPON_IDS.length).toBeGreaterThanOrEqual(60);
+    expect(ALL_ARMORY_WEAPON_IDS.length).toBeGreaterThanOrEqual(56);
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       const w = armoryBaseWeapon(id)!;
       for (let lv = 1; lv < MAX_WEAPON_LEVEL; lv++) {

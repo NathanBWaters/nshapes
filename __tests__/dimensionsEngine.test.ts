@@ -130,7 +130,6 @@ describe('Dynamic Enemy Dimensions Engine', () => {
           bonusHealing: 0,
           bonusHints: 0,
           bonusTime: 0,
-          bonusGraces: 0,
           bonusCoins: 0,
           bonusMoney: 0,
           boardGrowth: 0,

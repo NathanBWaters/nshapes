@@ -5,7 +5,7 @@
  * challenge realizability, Endless scaling, Daily/Share URL, and Recap invariant:
  *
  *  1. No-Arbitrage Shop & Co-Op Gifting Conservation Law:
- *     - `standaloneWeaponShopPrice > spireWeaponSellValue` across all 60 weapons,
+ *     - `standaloneWeaponShopPrice > spireWeaponSellValue` across all 56 weapons,
  *       Lv 1–5, all Acts, all Ascensions 0–20, all Daily Mutators (incl. golden_bazaar),
  *       and onSale true/false.
  *     - Co-Op Shop Weapon Gifting (`applyCoopShopGiftWeapon` + `applyCoopReceivedWeaponGift`
@@ -198,7 +198,7 @@ const partyBeltSellValue = (run: SpireRun): number =>
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('PBT 4.0 L2 — 1. No-Arbitrage Shop & Co-Op Gifting Conservation Law', () => {
-  it('enforces standaloneWeaponShopPrice > spireWeaponSellValue across all 60 weapons × Lv 1–5 × Mutators × onSale', () => {
+  it('enforces standaloneWeaponShopPrice > spireWeaponSellValue across all 56 weapons × Lv 1–5 × Mutators × onSale', () => {
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
       for (let level = 1; level <= MAX_WEAPON_LEVEL; level++) {
         const sell = spireWeaponSellValue(weaponId, level);
@@ -795,7 +795,6 @@ describe('PBT 4.0 L2 — 4. Endless Scaling, actThemeFor, Daily Matrix, Share UR
           expect(run.hearts).toBe(run.maxHearts);
           expect(run.coins).toBeGreaterThanOrEqual(20);
           expect(run.startingHints).toBeGreaterThanOrEqual(1);
-          expect(run.startingGraces).toBeGreaterThanOrEqual(1);
           expect(run.weapons).toHaveLength(1);
           expect(run.map.rows).toBe(9);
           expect(run.map.nodes.some(n => n.kind === 'boss')).toBe(true);

@@ -628,8 +628,7 @@ const shortWhy = (cards: readonly Card[], attributes: readonly AttributeName[], 
 };
 
 /**
- * The trait checks of the Set just made, when every one passes (a near miss
- * that a grace saved is not shown as a Set); otherwise nothing to show.
+ * The trait checks of the Set just made, when every one passes; otherwise nothing to show.
  */
 export const checksOfSet = (
   cards: readonly Card[] | null | undefined,
@@ -1491,13 +1490,12 @@ export const diagnoseResultTip = (
 /**
  * Resolve `1-4D` (The Back Field) so it only exposes traits and features the
  * player has actually unlocked in `save` (A2 + 9 cards until `1-5` / `attr_number`,
- * Hints/Graces/Evolutions only once unlocked).
+ * Hints/Evolutions only once unlocked).
  */
 export const resolvePracticeLevel = (level: LevelDef, save: AdventureSave): LevelDef => {
   if (!level.rules.sandbox || level.id !== '1-4D') return level;
   const hasNumber = isLevelCleared(save, '1-5') || save.seenMechanics.includes('attr_number');
   const hasHints = isLevelCleared(save, '2-4') || save.seenMechanics.includes('hints');
-  const hasGraces = isLevelCleared(save, '2-8') || save.seenMechanics.includes('graces');
   return {
     ...level,
     rules: {
@@ -1505,19 +1503,17 @@ export const resolvePracticeLevel = (level: LevelDef, save: AdventureSave): Leve
       attributes: hasNumber ? ['shape', 'color', 'number'] : ['shape', 'color'],
       boardSize: hasNumber ? 12 : 9,
       startingHints: hasHints ? (level.rules.startingHints ?? 3) : 0,
-      startingGraces: hasGraces ? (level.rules.startingGraces ?? 2) : 0,
     },
   };
 };
 
-/** Matching feature flags for `1-4D` so locked HUD buttons (Hints/Graces/Evolutions) never leak prematurely. */
+/** Matching feature flags for `1-4D` so locked HUD buttons (Hints/Evolutions) never leak prematurely. */
 export const resolvePracticeFeatures = (level: LevelDef, save: AdventureSave): Set<FeatureFlag> | undefined => {
   if (!level.rules.sandbox || level.id !== '1-4D') return undefined;
   const flags = new Set<FeatureFlag>(['hearts', 'gear']);
   if (isLevelCleared(save, '1-6') || save.seenMechanics.includes('rainbow')) flags.add('rainbow');
   if (save.coinsUnlocked) flags.add('coins');
   if (isLevelCleared(save, '2-4') || save.seenMechanics.includes('hints')) flags.add('hints');
-  if (isLevelCleared(save, '2-8') || save.seenMechanics.includes('graces')) flags.add('graces');
   if ((save.unlockedWeaponEvolutions?.length ?? 0) > 0 || save.seenMechanics.includes('evolutions')) flags.add('evolutions');
   if (isLevelCleared(save, '2-5') || save.seenMechanics.includes('power_cards')) flags.add('power');
   return flags;

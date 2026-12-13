@@ -28,8 +28,6 @@ const createBaseStats = (overrides: Partial<PlayerStats> = {}): PlayerStats => (
   freeRerolls: 0,
   explosion: 0,
   damage: 0,
-  graces: 2,
-  maxGraces: 3,
   bombTimer: 0,
   hints: 3,
   maxHints: 5,
@@ -41,7 +39,6 @@ const createBaseStats = (overrides: Partial<PlayerStats> = {}): PlayerStats => (
   boardGrowthChance: 0,
   boardGrowthAmount: 0,
   fireSpreadChance: 0,
-  graceGainChance: 0,
   healingChance: 0,
   hintGainChance: 0,
   coinGainChance: 0,
@@ -103,16 +100,6 @@ describe('applyEnemyStatModifiers', () => {
 
       // 60 / 3 = 20
       expect(result.hintGainChance).toBe(20);
-    });
-
-    it('divides grace gain chance by 3 when enemy has grace reduction', () => {
-      const baseStats = createBaseStats({ graceGainChance: 30 });
-      const enemy = createMockEnemyWithModifiers({ graceGainChanceReduction: 20 });
-
-      const result = applyEnemyStatModifiers(baseStats, enemy);
-
-      // 30 / 3 = 10
-      expect(result.graceGainChance).toBe(10);
     });
 
     it('divides time gain chance by 3 when enemy has time reduction', () => {

@@ -48,7 +48,6 @@ export interface FighterStarterKit {
   maxHearts: number;
   startingCoins: number;
   startingHints: number;
-  startingGraces: number;
   tagline: string;
 }
 
@@ -59,7 +58,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 10,
     startingCoins: 215,
     startingHints: 3,
-    startingGraces: 2,
     tagline: 'Blast & Burn brawler — detonates clusters with Blast Powder and shrugs off hits.',
   },
   'Sly Fox': {
@@ -68,7 +66,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 5,
     startingCoins: 55,
     startingHints: 2,
-    startingGraces: 2,
     tagline: 'Blistering Streaks engine — fast clean matches ramp Snowball stacks into huge bursts.',
   },
   Corgi: {
@@ -77,7 +74,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 9,
     startingCoins: 175,
     startingHints: 2,
-    startingGraces: 2,
     tagline: 'Wide-board Destruction — grows the field with Fetch Power cards & Twin Seed blooms.',
   },
   Panda: {
@@ -86,7 +82,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 9,
     startingCoins: 175,
     startingHints: 2,
-    startingGraces: 2,
     tagline: 'Grudge & Vitality tank — deep Heart pool turns every hit into compounding Thorn Bush bursts.',
   },
   'Emperor Penguin': {
@@ -95,7 +90,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 4,
     startingCoins: 40,
     startingHints: 2,
-    startingGraces: 1,
     tagline: 'Prism & Holo virtuoso — Rainbow Charm bursts, Deep Freeze locks & extended Evolutions.',
   },
   Axolotl: {
@@ -104,7 +98,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 7,
     startingCoins: 115,
     startingHints: 3,
-    startingGraces: 2,
     tagline: 'Echo & Tidal Counter — wider Perfect Parries and Big Scoop Echo Stone chains.',
   },
   'Cairn Turtle': {
@@ -113,7 +106,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 7,
     startingCoins: 110,
     startingHints: 2,
-    startingGraces: 2,
     tagline: 'Sticky Cairn architect — chisels living monoliths into shattering Piñata cascades.',
   },
   'Ember Tiger': {
@@ -122,7 +114,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 9,
     startingCoins: 205,
     startingHints: 2,
-    startingGraces: 2,
     tagline: 'White-Hot Crucible engine — sparks scorching Flint Spark chain fire & Board-Slot Power.',
   },
   'Plump Pig': {
@@ -131,17 +122,15 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 7,
     startingCoins: 115,
     startingHints: 2,
-    startingGraces: 2,
     tagline: 'Chromatic Ladder virtuoso — pairs Odd One Out strikes with escalating trait-count multipliers.',
   },
   'Bandit Raccoon': {
     fighter: 'Bandit Raccoon',
-    starterWeapon: 'grace-conduit',
+    starterWeapon: 'greedy-chest',
     maxHearts: 11,
     startingCoins: 250,
     startingHints: 2,
-    startingGraces: 4,
-    tagline: 'Contraband Grace hustler — fires Grace Conduit lasers and turns near-misses into heist matches.',
+    tagline: 'Contraband Stamp hustler — turns 1-feature near-misses into heist matches while fattening Greedy Chests.',
   },
   'Crafty Platypus': {
     fighter: 'Crafty Platypus',
@@ -149,7 +138,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 6,
     startingCoins: 100,
     startingHints: 2,
-    startingGraces: 2,
     tagline: 'Shell-game memory trickster — pairs stacked Marker Marks with rising face-down blind chains.',
   },
   'Chill Capybara': {
@@ -158,7 +146,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 10,
     startingCoins: 235,
     startingHints: 3,
-    startingGraces: 2,
     tagline: 'Voltaic Stormcaller — All-Bolt matches ignite Rally Horn storms & extra board traits.',
   },
   'Sleepy Sloth': {
@@ -167,7 +154,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 6,
     startingCoins: 90,
     startingHints: 2,
-    startingGraces: 2,
     tagline: 'Coiled ambush napper — charges patient strikes then chains rapid War Drum follow-ups.',
   },
   'March Hare': {
@@ -176,7 +162,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 5,
     startingCoins: 55,
     startingHints: 2,
-    startingGraces: 2,
     tagline: '4/4 Beat Pocket conductor — builds on-beat Harmony stacks to empower razor-sharp Glass Sword hits.',
   },
   Monkey: {
@@ -185,7 +170,6 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 7,
     startingCoins: 115,
     startingHints: 2,
-    startingGraces: 2,
     tagline: 'Start with Bounty Poster — tap two plain cards first, then finish on a Wanted Mark for 3× damage!',
   },
 };

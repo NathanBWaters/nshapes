@@ -53,11 +53,11 @@ const mkCard = (
   ...extra,
 });
 
-describe('31-Node Synergy Graph & 60-Weapon Profiles', () => {
-  it('defines all 31 granular Synergy nodes with verified icons, distinct labels, 25 Armory filter groups, and dense enabler/payoff/anti edges', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(31);
-    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(31);
-    expect(SYNERGY_FILTER_GROUPS).toHaveLength(25);
+describe('30-Node Synergy Graph & 56-Weapon Profiles', () => {
+  it('defines all 30 granular Synergy nodes with verified icons, distinct labels, 24 Armory filter groups, and dense enabler/payoff/anti edges', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
+    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(30);
+    expect(SYNERGY_FILTER_GROUPS).toHaveLength(24);
 
     const labels = new Set<string>();
     for (const id of SYNERGY_ATTR_IDS) {
@@ -86,7 +86,7 @@ describe('31-Node Synergy Graph & 60-Weapon Profiles', () => {
       antis.set(id, 0);
     }
 
-    expect(Object.keys(WEAPON_SYNERGY_PROFILES)).toHaveLength(60);
+    expect(Object.keys(WEAPON_SYNERGY_PROFILES)).toHaveLength(56);
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
       const profile = getWeaponSynergyProfile(weaponId);
       expect(profile.weaponId).toBe(weaponId);
@@ -114,21 +114,21 @@ describe('31-Node Synergy Graph & 60-Weapon Profiles', () => {
     expect(overlap).toContain('destruction');
   });
 
-  it('shares the exact 31-node registry identically between Solo combat and Co-Op wire protocol', () => {
+  it('shares the exact 30-node registry identically between Solo combat and Co-Op wire protocol', () => {
     expect(COOP_SYNERGY_ATTR_IDS).toBe(SYNERGY_ATTR_IDS);
-    expect(COOP_SYNERGY_ATTR_IDS).toHaveLength(31);
+    expect(COOP_SYNERGY_ATTR_IDS).toHaveLength(30);
     const soloInit = createInitialSynergyCounters(12);
     const coopInit = createCoopEmptySynergy();
     expect(Object.keys(coopInit).sort()).toEqual(Object.keys(soloInit).sort());
     expect(coopInit).toEqual(soloInit);
   });
 
-  it('passes mechanical-honesty audit with 0 unbacked synergy tags across all 60 weapons and 180 evolutions', () => {
+  it('passes mechanical-honesty audit with 0 unbacked synergy tags across all 56 weapons and 168 evolutions', () => {
     const audit = auditSynergyGraph();
-    expect(audit.passingNodes).toBe(31);
-    expect(audit.totalNodes).toBe(31);
-    expect(audit.totalWeapons).toBe(60);
-    expect(audit.totalEvolutions).toBe(180);
+    expect(audit.passingNodes).toBe(30);
+    expect(audit.totalNodes).toBe(30);
+    expect(audit.totalWeapons).toBe(56);
+    expect(audit.totalEvolutions).toBe(168);
     expect(audit.honestyIssues).toEqual([]);
   });
 
@@ -141,7 +141,7 @@ describe('31-Node Synergy Graph & 60-Weapon Profiles', () => {
         charms: ['blast-powder', 'understudy', 'field-stone'],
       },
       level: testLevel({ foes: [{ name: 'Synergy Dummy', hp: 2000 }], rules: { boardSize: 12, timer: 120 } }),
-      features: ['hearts', 'gear', 'coins', 'hints', 'graces', 'rainbow', 'purity'],
+      features: ['hearts', 'gear', 'coins', 'hints', 'rainbow', 'purity'],
     });
     expect(s.board.length).toBe(12 + fieldStoneLv1);
     expect(s.synergy.field_size).toBe(fieldStoneLv1);

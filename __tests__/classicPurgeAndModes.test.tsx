@@ -230,7 +230,7 @@ describe('Wave 1 Classic Purge & Mode Gating', () => {
     it('preserves all 61 campaign levels (+ practice) and all 60 Armory weapons while purging dead Classic files', () => {
       expect(LEVELS).toHaveLength(61);
       expect(PRACTICE_LEVELS.length).toBeGreaterThanOrEqual(1);
-      expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
+      expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
 
       const repoRoot = path.resolve(__dirname, '..');
       const deletedPaths = [

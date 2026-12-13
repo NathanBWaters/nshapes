@@ -392,7 +392,7 @@ describe('Act 1 -> Act 2 -> Act 3 Dopamine Max Enemy Homing & Impact Bursts', ()
   });
 
   it('triggers Act 3 weapon-specific homing volleys + enemy impact bursts for ALL Armory weapons', () => {
-    expect(ALL_ARMORY_WEAPON_IDS.length).toBeGreaterThanOrEqual(60);
+    expect(ALL_ARMORY_WEAPON_IDS.length).toBeGreaterThanOrEqual(56);
     const anchors = makeAnchors();
 
     for (let i = 0; i < ALL_ARMORY_WEAPON_IDS.length; i++) {

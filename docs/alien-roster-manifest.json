@@ -662,12 +662,12 @@
       "sourceEnemySlug": "hoot-beam"
     },
     {
-      "id": "grace_feather_badge",
-      "name": "Second-Chance Clover Tie",
+      "id": "clover_feather_badge",
+      "name": "Lucky Clover Tie",
       "slot": "neck",
       "origin": "game",
-      "tagline": "Glowing emerald four-leaf Grace emblem clasped on a cream ribbon.",
-      "visualDesc": "a crisp cream neckerchief clasped with a radiant emerald four-leaf Second-Chance Grace crystal brooch",
+      "tagline": "Glowing emerald four-leaf clover emblem clasped on a cream ribbon.",
+      "visualDesc": "a crisp cream neckerchief clasped with a radiant emerald four-leaf lucky clover crystal brooch",
       "defaultColors": {
         "primary": "#10B981",
         "secondary": "#FEF3C7",
@@ -2069,14 +2069,14 @@
       ]
     },
     "2-8": {
-      "levelName": "Near Miss",
+      "levelName": "Shield Wall",
       "biome": "woods",
       "isBranch": false,
       "isBoss": false,
       "cosmetics": [
         {
-          "id": "grace_feather_badge",
-          "name": "Second-Chance Clover Tie",
+          "id": "clover_feather_badge",
+          "name": "Lucky Clover Tie",
           "slot": "neck",
           "isNew": true,
           "origin": "game",
@@ -4590,24 +4590,24 @@
       "secondaryColor": "#047857",
       "hover": false,
       "isBoss": false,
-      "taunt": "Almost a match! Good thing you packed a lucky Grace… heh-heh!",
+      "taunt": "Careful now! Slip up without an Overshield and I’ll nibble your hearts right away!",
       "parrySummary": "Trickster Feint ({\"kind\":\"same_number\"})",
-      "mechanicVisualCue": "juggling three identical-count cards (three 2-shape cards!) beside a glowing emerald Second-Chance Grace clover (telegraphing 2-8 Near Miss + Trickster Feint Same-Number counter)",
-      "primaryWeaponId": "second-chance",
+      "mechanicVisualCue": "juggling three identical-count cards (three 2-shape cards!) beside a glowing emerald lucky clover (telegraphing 2-8 Shield Wall + Trickster Feint Same-Number counter)",
+      "primaryWeaponId": "mending-charm",
       "weaponIds": [
-        "second-chance"
+        "mending-charm"
       ],
-      "weaponShowcase": "Second Chance (second-chance): a luminous emerald four-leaf Second-Chance Grace medallion glowing right at its collar",
+      "weaponShowcase": "Mending Charm (mending-charm): a luminous emerald four-leaf lucky medallion glowing right at its collar",
       "cardElements": "fanning three playful NShapes cards all displaying the exact Same Number (2 shapes each: 2 Orange Circles, 2 Blue Triangles, 2 Pink Bolts)",
       "cosmeticDrops": [
         {
-          "id": "grace_feather_badge",
-          "name": "Second-Chance Clover Tie",
+          "id": "clover_feather_badge",
+          "name": "Lucky Clover Tie",
           "slot": "neck",
           "isNew": true,
           "origin": "game",
           "star": 1,
-          "visualDesc": "a crisp cream neckerchief clasped with a radiant emerald four-leaf Second-Chance Grace crystal brooch"
+          "visualDesc": "a crisp cream neckerchief clasped with a radiant emerald four-leaf lucky clover crystal brooch"
         },
         {
           "id": "ribbed_knit_beanie",
@@ -5691,7 +5691,7 @@
       "hover": true,
       "isBoss": false,
       "taunt": "Double or nothing, hero! Every hit’s 2×—bring an All-Unique hand!",
-      "legacyMechanicSummary": "2× damage dealt & taken, grace -55%, time -55%",
+      "legacyMechanicSummary": "2× damage dealt & taken, time -55%",
       "parrySummary": "Arcane Flare ({\"kind\":\"all_different\"})",
       "mechanicVisualCue": "spinning a glowing ×2 Double-or-Nothing roulette wheel while juggling 3 completely different cards (telegraphing 2× damage dealt & taken + All-Unique counter)",
       "primaryWeaponId": "catalyst-prism",
@@ -7345,8 +7345,8 @@
       "secondaryColor": "#C084FC",
       "hover": true,
       "isBoss": false,
-      "taunt": "No hints! Halved Graces! Everyone runs out of time aboard the Noggin!",
-      "legacyMechanicSummary": "Grace -60%, time -60%, 2× damage dealt & taken, heals 1 HP every 3s, no hints",
+      "taunt": "No hints! Weakened time gear! Everyone runs out of time aboard the Noggin!",
+      "legacyMechanicSummary": "Time -60%, 2× damage dealt & taken, heals 1 HP every 3s, no hints",
       "parrySummary": "Soul Scythe ({\"kind\":\"shape\",\"shape\":\"diamond\"})",
       "mechanicVisualCue": "sweeping a shimmering crescent hourglass scythe radiating Electric Blue (#007ED9) Triangle waves while dampening tiny hint/grace icons (telegraphing The Reaper’s no hints + grace/time −60% + 2× dmg + regen + Soul Scythe All-Triangles counter)",
       "primaryWeaponId": "prismatic-ray",
@@ -7831,7 +7831,7 @@
       "levelIds": [],
       "modeScope": "freeplay_only",
       "alienName": "Squeak-Nibbler",
-      "title": "Grace-Nibbling Cadet",
+      "title": "Heart-Nibbling Cadet",
       "world": 1,
       "biome": "meadow",
       "brainTier": 1,
@@ -7840,14 +7840,14 @@
       "secondaryColor": "#DF5A00",
       "hover": false,
       "isBoss": false,
-      "taunt": "Squeak! Better not slip—my propeller hat blows your lucky Graces away!",
-      "legacyMechanicSummary": "Grace effects divided by 3",
-      "mechanicVisualCue": "playfully puffing away tiny glowing emerald Grace clover icons with cheerful cartoon puffs (telegraphing Grace effects ÷ 3)",
-      "primaryWeaponId": "second-chance",
+      "taunt": "Squeak! Better not slip—my propeller hat blows your healing vibes away!",
+      "legacyMechanicSummary": "Healing chance -15%",
+      "mechanicVisualCue": "playfully puffing away tiny glowing healing heart icons with cheerful cartoon puffs (telegraphing Healing −15%)",
+      "primaryWeaponId": "mending-charm",
       "weaponIds": [
-        "second-chance"
+        "mending-charm"
       ],
-      "weaponShowcase": "Second Chance (second-chance): clutching a tiny flickering emerald Second Chance clover token behind its back",
+      "weaponShowcase": "Mending Charm (mending-charm): clutching a tiny flickering emerald charm behind its back",
       "cardElements": "three miniature pastel NShapes cards fanning out beside its spinning beanie propeller",
       "cosmeticDrops": [
         {
@@ -8000,9 +8000,9 @@
       "secondaryColor": "#940E65",
       "hover": false,
       "isBoss": false,
-      "taunt": "Hzzt-HAHA! Minus three seconds per match AND goodbye Graces!",
-      "legacyMechanicSummary": "-3s per match, grace gain -35%",
-      "mechanicVisualCue": "nibbling glowing clock chips and fuzzing emerald Grace clovers with static lightning zaps (telegraphing timer steal & Grace −35%)",
+      "taunt": "Hzzt-HAHA! Minus three seconds per match AND weak healing!",
+      "legacyMechanicSummary": "-3s per match, healing chance -35%",
+      "mechanicVisualCue": "nibbling glowing clock chips and fuzzing healing charms with static lightning zaps (telegraphing timer steal & Healing −35%)",
       "primaryWeaponId": "chrono-shard",
       "weaponIds": [
         "chrono-shard"

@@ -834,14 +834,6 @@ const CUE_BUILDERS: Record<string, () => StereoBuf> = {
     renderDrum(b, 'rim', 0, 0.8);
     return b;
   },
-  'grace-save': () => {
-    const b = createBuf(0.7);
-    const f = degreeToFreq('ionian', 0, 2, 5);
-    renderPatch(b, INSTRUMENTS.vibes, { freq: f * Math.pow(2, -1 / 12), at: 0, dur: 0.14, vol: 0.85 });
-    renderPatch(b, INSTRUMENTS.vibes, { freq: f, at: 0.1, dur: 0.52, vol: 1 });
-    renderDrum(b, 'tamb', 0.1, 0.45);
-    return b;
-  },
   sour: () => {
     const b = createBuf(0.4);
     const f = degreeToFreq('ionian', 0, 2, 4);

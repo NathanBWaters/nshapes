@@ -179,7 +179,7 @@ beforeEach(() => {
 
 describe('[GP-20] WeaponDemoClip inside WeaponExplainer', () => {
   it('maps every single one of the 60 Armory weapons to an explicit visual demo archetype', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       expect(WEAPON_DEMO_ARCHETYPE[id]).toBeDefined();
       const spec = getWeaponDemoSpec(id);
@@ -600,9 +600,9 @@ describe('[TP-11] devOverrides, FightDebugDrawer & /dev Studio Hub', () => {
     const onBack = jest.fn();
     const view = render(wrap(<SynergyGraphStudio onBack={onBack} />));
     expect(view.getByTestId('dev-synergy-studio')).toBeTruthy();
-    expect(view.getByText('31/31 Nodes PASS')).toBeTruthy();
+    expect(view.getByText('30/30 Nodes PASS')).toBeTruthy();
     expect(view.getByText('Honesty: 100% Verified')).toBeTruthy();
-    expect(view.getByText('Solo / Co-Op: 31/31')).toBeTruthy();
+    expect(view.getByText('Solo / Co-Op: 30/30')).toBeTruthy();
     fireEvent.press(view.getByTestId('synergy-tab-scorecard'));
     fireEvent.press(view.getByTestId('synergy-tab-armory'));
     fireEvent.press(view.getByTestId('dev-synergy-back'));

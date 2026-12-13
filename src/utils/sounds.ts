@@ -19,10 +19,8 @@ export type SoundCategory =
   | 'ricochet'
   | 'matchValid'
   | 'matchInvalid'
-  | 'graceUsed'
   | 'gainHeart'
   | 'gainHint'
-  | 'gainGrace'
   | 'gainMoney'
   | 'click'
   | 'confirm'
@@ -36,10 +34,8 @@ const CHIP_SFX: Record<SoundCategory, SfxName> = {
   ricochet: 'ricochet',
   matchValid: 'match',
   matchInvalid: 'invalid',
-  graceUsed: 'grace',
   gainHeart: 'heart',
   gainHint: 'hint',
-  gainGrace: 'graceGain',
   gainMoney: 'coin',
   click: 'click',
   confirm: 'confirm',
@@ -50,7 +46,6 @@ const CHIP_SFX: Record<SoundCategory, SfxName> = {
 const BAND_OWNED: ReadonlySet<SoundCategory> = new Set<SoundCategory>([
   'matchValid',
   'matchInvalid',
-  'graceUsed',
   'explosion',
   'laser',
   'ricochet',

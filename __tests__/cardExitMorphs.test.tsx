@@ -39,9 +39,9 @@ const BASE_CARD: Card = {
   selected: false,
 };
 
-describe('Disney-style 31-node Synergy Card Exit Morphs', () => {
-  it('defines metadata and renders a valid comic-ink SVG glyph for all 31 SYNERGY_ATTR_IDS', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(31);
+describe('Disney-style 30-node Synergy Card Exit Morphs', () => {
+  it('defines metadata and renders a valid comic-ink SVG glyph for all 30 SYNERGY_ATTR_IDS', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
     for (const id of SYNERGY_ATTR_IDS) {
       const spec = SYNERGY_CARD_MORPHS[id];
       expect(spec).toBeDefined();
@@ -63,7 +63,6 @@ describe('Disney-style 31-node Synergy Card Exit Morphs', () => {
     expect(resolveCardExitMorph({ type: 'pinata_break' })).toBe('marks');
     expect(resolveCardExitMorph({ type: 'coins' })).toBe('coins');
     expect(resolveCardExitMorph({ type: 'link_burst' })).toBe('links');
-    expect(resolveCardExitMorph({ type: 'grace' })).toBe('graces');
     expect(resolveCardExitMorph({ type: 'hint' })).toBe('hints');
     expect(resolveCardExitMorph({ type: 'heal' })).toBe('vitality');
     expect(resolveCardExitMorph({ type: 'hot_streak_hit' })).toBe('streaks');

@@ -81,7 +81,7 @@ export const leadStarburstSize = (targetRect: Rect, tier: HitTier): number =>
  */
 const labelPoint = (to: AnchorName, r: Rect, lane: number, lead: boolean, maxX = 0): Point => {
   // Keep hero / hearts / shield stamps cleanly ABOVE the stage chips so they NEVER collide into the weapon belt!
-  if (to === 'hearts' || to === 'fighter' || to === 'graces') {
+  if (to === 'hearts' || to === 'fighter') {
     return { x: r.x + r.w * 0.5 + 10, y: Math.max(12, r.y - 18 - (lane % 2) * 18) };
   }
   // Float coin gain stamps (`+3¢` / `+1¢`) cleanly LEFT of the coin pill along the open corrugated apron (never overlapping TraitChecks!)

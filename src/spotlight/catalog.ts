@@ -502,30 +502,6 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
   },
 
   {
-    id: 'combat_graces',
-    category: 'combat',
-    modes: ['adventure', 'spire'],
-    label: 'Grace Shields',
-    summary: 'Explains the clover Grace shield badge that forgives a 1-trait near-miss.',
-    speakerPosition: 'combat-top-left',
-    priority: 81,
-    steps: [
-      {
-        stepId: 'grace-badge',
-        targetId: 'combat:grace-badge',
-        badge: 'GRACE SHIELDS',
-        icon: 'lorc/clover',
-        title: 'Clover Graces Save Near-Misses!',
-        body: 'Off by just ONE trait? A lucky Grace saves your Heart automatically and deals 3 fresh cards!',
-        mood: 'victory',
-        interaction: 'pause',
-        ctaLabel: 'Awesome!',
-        cutout: { shape: 'pill', padding: 6 },
-      },
-    ],
-  },
-
-  {
     id: 'combat_sacrifice_redraw',
     category: 'combat',
     modes: ['adventure', 'spire'],

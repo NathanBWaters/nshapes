@@ -462,12 +462,6 @@ describe('Prowling Direwolf', () => {
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
-      it('ignores gracesUsed', () => {
-        const enemy = createProwlingDirewolf();
-        const stats = createRoundStats({ maxStreak: 5, gracesUsed: 99 });
-        expect(enemy.checkDefeatCondition(stats)).toBe(false);
-      });
-
       it('ignores hintsUsed', () => {
         const enemy = createProwlingDirewolf();
         const stats = createRoundStats({ maxStreak: 6, hintsUsed: 99 });
@@ -632,7 +626,6 @@ describe('Prowling Direwolf', () => {
         expect(statMods.explosionChanceReduction).toBeUndefined();
         expect(statMods.laserChanceReduction).toBeUndefined();
         expect(statMods.hintGainChanceReduction).toBeUndefined();
-        expect(statMods.graceGainChanceReduction).toBeUndefined();
         expect(statMods.timeGainChanceReduction).toBeUndefined();
         expect(statMods.healingChanceReduction).toBeUndefined();
       });

@@ -189,7 +189,6 @@ export type EvolutionCondition =
       check:
         | 'board_at_least'
         | 'board_at_most'
-        | 'graces_held_at_least'
         | 'hearts_full'
         | 'has_shield';
       threshold: number;
@@ -205,7 +204,6 @@ export type EvolutionCondition =
         | 'hinted_set'
         | 'unhinted_set'
         | 'non_marked_set'
-        | 'grace_gained'
         | 'shield_gained'
         | 'shield_blocked'
         | 'healed'
@@ -345,7 +343,6 @@ export interface FightMetrics {
   surgeSets: number;
   hintedSets: number;
   hintsUsed: number;
-  gracesSaved: number;
   heals: number;
   overheals: number;
   heartsLost: number;
@@ -413,7 +410,6 @@ export type FeatureFlag =
   | 'purity'      // escalating attribute-diversity combos (1-diff -> 2-diff -> Rainbow)
   | 'coins'       // coins drop & bank to your purse
   | 'hints'       // hint button
-  | 'graces'      // near-miss forgiveness
   | 'evolutions'; // per-weapon timed evolutions triggered by micro-objectives
 
 export interface MechanicDef {
@@ -742,12 +738,10 @@ export type ChallengeDef =
   | { kind: 'timeLeft'; n: number }
   | { kind: 'rainbows'; n: number }
   | { kind: 'streak'; n: number }
-  | { kind: 'noGrace' }
   | { kind: 'hintsLeft'; n: number }
   | { kind: 'enemy' }   // use the registered enemy's own defeat condition
   // "Use the new thing" challenges for the level that introduces it
   | { kind: 'useHints'; n: number }
-  | { kind: 'graceSaves'; n: number }
   | { kind: 'evolutions'; n: number }
   | { kind: 'defuseTraps'; n: number }
   | { kind: 'comboReach'; n: number }
@@ -808,9 +802,7 @@ export type ChallengeDef =
   /** Make N same-shape matches */
   | { kind: 'sameShapeSets'; n: number }
   /** Make N quick matches (under 4s each) */
-  | { kind: 'quickSets'; n: number }
-  /** Win with N+ Graces still in reserve */
-  | { kind: 'gracesLeft'; n: number };
+  | { kind: 'quickSets'; n: number };
 
 /** What MUST be done to clear the stage, claim Clear Rewards, and unlock the road ahead. */
 export type MainObjectiveDef =
@@ -835,8 +827,6 @@ export interface ChallengeModifierSpec {
   maxWeapons?: number;
   /** Start with 0 Hints */
   noHints?: boolean;
-  /** Start with 0 Graces */
-  noGraces?: boolean;
   /** Add or intensify board Time Bombs */
   timeBombs?: { every: number; seconds: number };
   /** Add board Snares */
@@ -962,7 +952,6 @@ export interface LevelRules {
   timer?: number;
   hearts: number;
   startingHints?: number;
-  startingGraces?: number;
   /** Bare level: no passives, charms or evolutions (the very first level) */
   noGear?: boolean;
   hazards?: LevelHazards;
@@ -1075,7 +1064,6 @@ export type WeaponGrowthWatch =
         | 'overheal'
         | 'hurt'
         | 'hintUsed'
-        | 'graceUsed'
         | 'cardBurned'
         | 'linkDestroyed'
         | 'cardBroken'
@@ -1211,7 +1199,7 @@ export type BountyMetricKey =
   | 'maxBaseDamage' | 'maxSingleHit' | 'maxOverkill' | 'maxBoardSize'
   | 'maxCardsDestroyedInSet' | 'maxCleanStreak' | 'maxCombo'
   | 'quickSets' | 'patientSets' | 'surgeSets' | 'hintedSets' | 'hintsUsed'
-  | 'gracesSaved' | 'heals' | 'overheals' | 'heartsLost' | 'mistakes'
+  | 'heals' | 'overheals' | 'heartsLost' | 'mistakes'
   | 'blasts' | 'lasers' | 'burns' | 'cardsBurned' | 'ricochets' | 'maxRicochetChain'
   | 'echoes' | 'doubleEchoes' | 'linksCreated' | 'linksDestroyed'
   | 'powerCards' | 'goldCards' | 'holoCards' | 'bonusCardsMatched' | 'pinatasBroken'
@@ -1346,7 +1334,7 @@ export type RunStatus = 'playing' | 'intermission' | 'won' | 'lost';
  */
 export type RunEventType =
   /** Damage to the foe. A Set's own hit has no text; other sources name themselves in `text`. */
-  | 'hit' | 'rainbow' | 'heal' | 'hurt' | 'grace' | 'coins'
+  | 'hit' | 'rainbow' | 'heal' | 'hurt' | 'coins'
   | 'foe_defeated' | 'wave' | 'regen' | 'dud' | 'face_down' | 'card_revealed' | 'countdown'
   | 'bomb' | 'triple' | 'shuffle' | 'attr_shift' | 'card_removed' | 'time_stolen'
   | 'inactivity' | 'fire' | 'hint' | 'mistake' | 'time_up' | 'moves_out'
@@ -1546,7 +1534,6 @@ export interface FightLogSetMath {
   hit: number;
   /** How many traits were all different */
   diffTraits: number;
-  graceUsed: boolean;
   /** Time since the previous Set */
   sinceLastMs: number;
   /** Combo count after this Set */
@@ -2236,11 +2223,9 @@ export type RunAction =
       rewards?: CardReward[];
       effects?: WeaponEffectResult;
       hinted?: boolean;
-      graceUsed?: boolean;
+      contraband?: boolean;
       resolveWeapons?: boolean;
     }
-  /** Consumes 1 Grace, spares heart, resets chains, cycles 3 cards, 0 base damage */
-  | { type: 'GRACE_SAVE'; cards: Card[] }
   /** Tactical Sacrifice / Redraw: costs 1 heart, sweeps up to 3 cards, deals 18 shockwave */
   | { type: 'SACRIFICE'; cardIds: string[] }
   | { type: 'INVALID'; cards: Card[] }

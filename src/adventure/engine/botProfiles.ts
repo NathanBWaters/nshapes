@@ -15,9 +15,9 @@ export interface BotProfile {
   huntsRainbows: boolean;
   /** Chance to press the hint bulb when a search is running slow */
   hintEagerness: number;
-  /** Share of mistakes that are near misses (one trait off): what graces forgive */
+  /** Share of mistakes that are near misses (one trait off): relevant for Bandit Raccoon's Stamp */
   nearMissRate: number;
-  /** Chance to guess boldly on a slow search while a grace would cover a near miss */
+  /** Chance to guess boldly on a slow search */
   boldness: number;
   findTimeSigma?: number;
   maxPaceMultiplier?: number;

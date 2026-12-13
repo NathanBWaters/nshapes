@@ -104,11 +104,10 @@ const startRedesignFight = (
         boardSize: 12,
         hearts: 5,
         startingHints: 3,
-        startingGraces: 2,
         ...opts?.rules,
       },
     }),
-    features: opts?.features ?? ['hearts', 'gear', 'rainbow', 'purity', 'coins', 'hints', 'graces', 'evolutions'],
+    features: opts?.features ?? ['hearts', 'gear', 'rainbow', 'purity', 'coins', 'hints', 'evolutions'],
   });
 
 const trackerOf = (s: RunState, weaponId: string) =>
@@ -810,12 +809,12 @@ describe('11. 28-Node Synergy Graph & Evolution Craft Invariants', () => {
     return /[.!?]\s+\S/.test(masked);
   };
 
-  it('enforces all 5 density invariants on EVERY ONE of the 31 Synergy nodes (>=8 bridges, >=6 weapons, >=4 enablers, >=4 payoffs, >=2 anti)', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(31);
-    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(31);
-    expect(SYNERGY_FILTER_GROUPS).toHaveLength(25);
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(60);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(180);
+  it('enforces all 5 density invariants on EVERY ONE of the 30 Synergy nodes (>=8 bridges, >=6 weapons, >=4 enablers, >=4 payoffs, >=2 anti)', () => {
+    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
+    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(30);
+    expect(SYNERGY_FILTER_GROUPS).toHaveLength(24);
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
 
     const scores = new Map<
       SynergyAttrId,

@@ -21,12 +21,9 @@ NShapes combines the classic SET card matching game with roguelike progression m
 **The SET Rule:** A valid match requires 3 cards where **each active attribute** is either **all the same** OR **all different** across the three cards.
 
 **Invalid Match Mechanic:** When a player selects 3 cards that do NOT form a valid SET:
-* If player has graces AND exactly 1 attribute is wrong: Auto-use grace (saves 1 health)
-* If 2+ attributes are wrong OR no graces: The player loses 1 health (heart)
+* The player loses 1 health (heart) (unless an Overshield blocks the hit, or Bandit Raccoon's Forgery Stamp converts an exact 1-trait near-miss into a Contraband Match)
 * The 3 selected cards are **removed** from the board and replaced with new cards
 * This creates a strategic "sacrifice" option—stuck players can spend health to cycle in new cards
-
-**Grace System:** Graces are a "near-miss" protection. When only 1 attribute breaks the SET rule, a grace is consumed instead of losing health. If 2+ attributes are wrong, it's a full miss and health is lost regardless of graces.
 
 ### Game Modes
 
@@ -47,7 +44,7 @@ NShapes combines the classic SET card matching game with roguelike progression m
 * **Fighters** (`data/fighters.ts`, `data/passives.ts`): no starting gear; each has two passives that change how you play (e.g. Sly Fox: Combo + Hot Streak; Badger: Grudge + Thick Hide).
 * **Skill trees** (`data/skillTrees.ts`): Clair Obscur–style webs, 23–24 nodes per fighter in a unique shape (paw, lightning tail, burrows, snowflake, bone, braided waves). Buy any node linked to one you own (or to a passive) with stars; every fighter spends every star earned (no shared pool), and a full tree costs `TREE_BUDGET` = campaign stars − 8 (160 of 168), derived from the level list so adding levels scales costs; branches fork and rejoin; one capstone per fighter is sealed until 56★ earned. Refunds are free (single nodes when nothing hangs off them, or the whole fighter).
 * **Weapon Belt (Charms):** charms are your whole weapon loadout, 3 slots (up to 6 with World 1/2 bosses + the Workshop's Charm Belt).
-* **Evolutions** (`data/evolutions.ts`, `data/evolutionPairs.ts`): **4 per Armory weapon (156)**. 9 signature recipes arm from two weapon families and are taught by stars (the first at 1-3); the other 147 each arm from one exact pair of weapons and are discovered by forging them (once any recipe is known, every recipe arms from its weapons). Each has its own twist (finales, cashing in hints/graces, gold/power conversion, free mistakes, board cleanses, scaling damage), not just "A also does B". Refills may spawn the Catalyst card (chance = evolution likelihood, raised by Evolution Lab and Catalyst Prism); matching it starts a 30 s power state. Up to 3 per fight; different recipes can overlap, but no Catalyst appears unless some armed recipe is idle, so an evolution is never re-triggered while it runs. `__tests__/adventureEvolutions.test.ts` keeps the roster honest.
+* **Evolutions** (`data/weaponEvolutions.ts`): **3 per Armory weapon (168 across 56 weapons)**. Each has its own twist (finales, cashing in hints/shields, gold/power conversion, free mistakes, board cleanses, scaling damage), not just "A also does B". Refills may spawn the Catalyst card (chance = evolution likelihood, raised by Evolution Lab and Catalyst Prism); matching it starts a power state. `__tests__/adventureEvolutions.test.ts` keeps the roster honest.
 * **Long rounds from World 2:** foes have double HP and clocks double time (`LONG_ROUNDS` in `data/levels.ts`), so builds have time to snowball.
 * **Hazards** (`LevelRules.hazards`): Time Bombs (match before the fuse runs out) from 1-7, Snares (matching it hurts; matching the card its arrow points at defuses it) from 2-2.
 * **Coins** drop from matches, bank even on a loss (not on retreat), and are spent at **Camp** (Workshop upgrades and weapon tuning).

@@ -189,7 +189,6 @@ describe('Wild Goose', () => {
         totalMatches: 2,
         invalidMatches: 10,
         currentStreak: 0,
-        gracesUsed: 5,
         damageReceived: 3,
       });
       expect(enemy.checkDefeatCondition(stats)).toBe(true);
@@ -437,12 +436,6 @@ describe('Wild Goose', () => {
       const enemy = createWildGoose();
       const modifiers = enemy.getStatModifiers();
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
-    });
-
-    it('does not reduce grace gain chance', () => {
-      const enemy = createWildGoose();
-      const modifiers = enemy.getStatModifiers();
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
     });
 
     it('does not reduce time gain chance', () => {

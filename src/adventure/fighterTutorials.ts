@@ -113,7 +113,7 @@ export const FIGHTER_TUTORIALS: Record<CharacterName, FighterTutorialMeta> = {
   'Bandit Raccoon': {
     fighter: 'Bandit Raccoon',
     shortPitch: "Use Bandit Raccoon's Counterfeit Stamp to turn a 1-feature near-miss into a boosted Contraband hit.",
-    takeaway: 'With your Stamp ready (or Graces held), play 1-feature near-misses for boosted Contraband hits — avoid 2+ misses!',
+    takeaway: 'With your Stamp ready, play 1-feature near-misses for boosted Contraband hits — avoid 2+ misses!',
     estimatedSeconds: 15,
     stepTitles: ['Forge Contraband', 'Recharge Stamp'],
     showsTraitChecks: true,
@@ -1420,7 +1420,6 @@ export const featuresForFighterTutorial = (fighter: CharacterName): Set<FeatureF
     flags.add('power');
     flags.add('coins');
   }
-  if (fighter === 'Bandit Raccoon') flags.add('graces');
   return flags;
 };
 
@@ -1515,7 +1514,6 @@ export const buildFighterTutorialConfig = (
     rules: {
       ...resolved.rules,
       startingHints: 0,
-      startingGraces: fighter === 'Bandit Raccoon' ? 0 : 0, // Bandit's initPassives grants 2 Graces cleanly
     },
   };
   const seed = pickFighterTutorialSeed(fighter, level, tutorialSave, features);

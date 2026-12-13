@@ -181,7 +181,6 @@ export type SpireShopUpgradeKind =
   | 'lucky_purse'
   | 'hourglass'
   | 'sharp_eyes'
-  | 'second_wind'
   | 'evolution_lab';
 
 export interface SpireShopWeaponOffer {
@@ -354,8 +353,7 @@ export interface SpireRun {
   maxHearts: number;
   coins: number;
   startingHints: number;
-  startingGraces: number;
-  /** Shared Adventure Workshop upgrade tiers (heavy_hitter, hourglass, sharp_eyes, second_wind, lucky_purse, evolution_lab, tough_hide). */
+  /** Shared Adventure Workshop upgrade tiers (heavy_hitter, hourglass, sharp_eyes, lucky_purse, evolution_lab, tough_hide). */
   upgrades: Record<string, number>;
   /** Extra active evolution duration (ms) accumulated from Daily Mutators & Summit events */
   extraEvolutionDurationMs: number;

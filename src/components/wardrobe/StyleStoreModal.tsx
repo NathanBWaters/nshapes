@@ -157,7 +157,7 @@ const QUICK_EMOTION_IDS: readonly RigEmotionId[] = [
   'silly_blep',
   'pet_blush',
   'pain_wince',
-  'grace_relief',
+  'phew_relief',
   'heal_bliss',
   'victory_proud',
   'sleepy_doze',

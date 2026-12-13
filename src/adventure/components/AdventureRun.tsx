@@ -303,7 +303,7 @@ const EMPTY_REPLAY_WARDROBE: WardrobeLoadout = createEmptyLoadout();
 export interface AdventureRunReplayDriver {
   /** Authentic pre-match `RunState` positioned right before the highlighted move. */
   initialState: RunState;
-  /** Exact recorded `RunAction` (`MATCH`, `GRACE_SAVE`, etc.) to fire bit-for-bit deterministically. */
+  /** Exact recorded `RunAction` (`MATCH`, etc.) to fire bit-for-bit deterministically. */
   action?: RunAction;
   /** Board slot indices (`0..17`) of the matched Set cards to visibly tap/highlight before firing. */
   selectedSlots?: readonly number[];
@@ -855,7 +855,7 @@ const AdventureRun: React.FC<Props> = ({
   const fighterMaxHealth = hasHearts ? run.maxHearts! : 3;
   const isParryWindup = run.parry?.phase === 'windup';
   const totalOvershields = (run.shields ?? 0) + (run.waveShields ?? 0);
-  const hasShieldBuffer = run.stats.graces > 0 || totalOvershields > 0;
+  const hasShieldBuffer = totalOvershields > 0;
   const conductor = useFighterConductor({
     health: fighterHealth,
     maxHealth: fighterMaxHealth,
@@ -1572,7 +1572,6 @@ const AdventureRun: React.FC<Props> = ({
         setAssistsUsed(c => c + 1);
       }
       if (runRef.current.surge?.active) markSurgeGuidedProgress();
-      const graceUsed = rewards.some(r => r.effectType === 'grace');
       const isMegaMatch =
         Boolean(effects?.explosiveCards.length) ||
         Boolean(effects?.laserCards.length) ||
@@ -1580,10 +1579,9 @@ const AdventureRun: React.FC<Props> = ({
         cards.length > 3;
       const didHeal = rewards.some(r => (r.healing ?? 0) > 0) || Boolean(effects?.bonusHealing);
       triggerMatch({
-        isGraceMatch: graceUsed,
         isMegaMatch,
         didHeal,
-        useThrow: !graceUsed && !didHeal && !isMegaMatch,
+        useThrow: !didHeal && !isMegaMatch,
       });
       dispatch(
         { type: 'MATCH', cards, rewards, effects, hinted: info?.hinted },
@@ -1603,8 +1601,8 @@ const AdventureRun: React.FC<Props> = ({
     [dispatch, triggerMatch, later, markSurgeGuidedProgress],
   );
 
-  // Defensive Grace Save: consumes 1 Grace, spares heart, cycles 3 cards, 0 base Set damage
-  const handleGraceSave = useCallback(
+  // Bandit Raccoon Forgery Stamp: exact 1-trait near-miss executes as a full Contraband Match
+  const handleContrabandMatch = useCallback(
     (cards: Card[], info?: { pickOffsetsMs?: [number, number, number] }) => {
       setMistakeNote(null);
       setMistakeCards(null);
@@ -1613,15 +1611,24 @@ const AdventureRun: React.FC<Props> = ({
         assistShownThisMatchRef.current = false;
         setAssistsUsed(c => c + 1);
       }
-      triggerMatch({ isGraceMatch: true, isMegaMatch: false, didHeal: false });
+      if (runRef.current.surge?.active) markSurgeGuidedProgress();
+      triggerMatch({ isMegaMatch: false, didHeal: false, useThrow: true });
       dispatch(
-        { type: 'GRACE_SAVE', cards },
+        { type: 'MATCH', cards, contraband: true },
         info?.pickOffsetsMs ? { pickOffsetsMs: info.pickOffsetsMs } : undefined,
       );
-      const ids = cards.map(c => c.id);
-      later(() => dispatch({ type: 'REPLACE', ids }), REPLACE_DELAY_MS);
+      const picked = cards.slice(0, 3);
+      const pickedIds = picked.map(c => c.id);
+      const pickedIdSet = new Set(pickedIds);
+      const collateralIds = runRef.current.replacing.filter(id => !pickedIdSet.has(id));
+      later(() => dispatch({ type: 'REPLACE', ids: pickedIds }), REPLACE_DELAY_MS);
+      if (collateralIds.length > 0) {
+        later(() => dispatch({ type: 'REPLACE', ids: collateralIds }), REPLACE_COLLATERAL_DELAY_MS);
+      }
+      setLastSet(picked);
+      later(() => setLastSet(cur => (cur === picked ? null : cur)), fxMs(LAST_SET_MS));
     },
-    [dispatch, triggerMatch, later],
+    [dispatch, triggerMatch, later, markSurgeGuidedProgress],
   );
 
   // Deterministic highlight replay driver:
@@ -1629,7 +1636,7 @@ const AdventureRun: React.FC<Props> = ({
   //   2. Taps Card 1 → Card 2 → Card 3 at the player's ACTUAL recorded cadence through GameBoard's
   //      real selection spring, yellow highlight/checkmark, and 1-2-3 ascending chimes.
   //   3. After the 80 ms 3-card confirmation peak, fires the bit-exact recorded RunAction through
-  //      `handleMatch` / `handleGraceSave` / `dispatch`.
+  //      `handleMatch` / `handleContrabandMatch` / `dispatch`.
   const replayFiredRef = useRef(false);
   useEffect(() => {
     if (!replayDriver || replayFiredRef.current) return;
@@ -1684,14 +1691,16 @@ const AdventureRun: React.FC<Props> = ({
         setClearSelectionTrigger(c => c + 1);
         const action = replayDriver.action;
         if (action?.type === 'MATCH') {
-          handleMatch(
-            action.cards,
-            action.rewards ?? [],
-            action.effects,
-            action.hinted !== undefined ? { hinted: action.hinted } : undefined,
-          );
-        } else if (action?.type === 'GRACE_SAVE') {
-          handleGraceSave(action.cards);
+          if (action.contraband) {
+            handleContrabandMatch(action.cards);
+          } else {
+            handleMatch(
+              action.cards,
+              action.rewards ?? [],
+              action.effects,
+              action.hinted !== undefined ? { hinted: action.hinted } : undefined,
+            );
+          }
         } else if (action) {
           dispatch(action);
         }
@@ -1702,7 +1711,7 @@ const AdventureRun: React.FC<Props> = ({
       localTimers.forEach(clearTimeout);
       fxClock.slow = prevSlow;
     };
-  }, [replayDriver, anchors, handleMatch, handleGraceSave, dispatch]);
+  }, [replayDriver, anchors, handleMatch, handleContrabandMatch, dispatch]);
 
   const handleInvalid = useCallback((cards: Card[]) => {
     const prevRun = runRef.current;
@@ -1718,7 +1727,7 @@ const AdventureRun: React.FC<Props> = ({
       setMistakeNote(null);
       setMistakeCards(null);
       setEventBannerNote(null);
-      triggerMatch({ isGraceMatch: true, isMegaMatch: false, didHeal: false });
+      triggerMatch({ isMegaMatch: false, didHeal: false, useThrow: true });
       const picked = cards.slice(0, 3);
       const pickedIds = picked.map(c => c.id);
       const pickedIdSet = new Set(pickedIds);
@@ -2720,7 +2729,6 @@ const AdventureRun: React.FC<Props> = ({
       : (foeBubbleNode ?? fighterBubbleNode);
   const hasRichResources =
     (showPassivesHud && run.passives.length > 0) ||
-    run.features.has('graces') ||
     totalOvershields > 0 ||
     run.features.has('coins') ||
     run.features.has('hints') ||
@@ -2845,7 +2853,7 @@ const AdventureRun: React.FC<Props> = ({
   const showPortraitOverflowRow =
     usePortrait4Band &&
     (overflowPassives.length > 0 ||
-      (Boolean(coopSession) && (run.features.has('graces') || totalOvershields > 0)) ||
+      (Boolean(coopSession) && totalOvershields > 0) ||
       hasAnySynergyItems);
 
   const beltReservedRightPx = usePortrait4Band
@@ -3574,7 +3582,6 @@ const AdventureRun: React.FC<Props> = ({
                 {usePortrait4Band && !coopSession ? (
                   (run.hearts !== null && run.maxHearts !== null) ||
                   stageHeroPassives.length > 0 ||
-                  run.features.has('graces') ||
                   totalOvershields > 0 ? (
                     <View style={st.heroStageMeta}>
                       {run.hearts !== null && run.maxHearts !== null && (
@@ -3588,7 +3595,7 @@ const AdventureRun: React.FC<Props> = ({
                           />
                         </Anchor>
                       )}
-                      {(stageHeroPassives.length > 0 || run.features.has('graces') || totalOvershields > 0) && (
+                      {(stageHeroPassives.length > 0 || totalOvershields > 0) && (
                         <View style={st.heroStageChips}>
                           {stageHeroPassives.map(id => (
                             <Anchor key={id} name={`passive:${id}`}>
@@ -3604,24 +3611,6 @@ const AdventureRun: React.FC<Props> = ({
                               />
                             </Anchor>
                           ))}
-                          {run.features.has('graces') && (
-                            <Anchor name="graces">
-                              <TouchableOpacity
-                                testID="run-graces-chip"
-                                style={st.stageMicroChip}
-                                onPress={thumbZoneGuarded ? NOOP : () => openHudInspect({ kind: 'buff', which: 'graces' })}
-                                onLongPress={thumbZoneGuarded ? () => openHudInspect({ kind: 'buff', which: 'graces' }) : undefined}
-                                delayLongPress={250}
-                                hitSlop={hitSlopFor(34, 22, true)}
-                                activeOpacity={thumbZoneGuarded ? 1 : 0.75}
-                                accessibilityRole="button"
-                                accessibilityLabel={`${run.stats.graces} Graces (forgive off-by-1 trait)`}
-                              >
-                                <CraftIcon name="butterfly" size={14} />
-                                <Text style={st.statText}>{run.stats.graces}</Text>
-                              </TouchableOpacity>
-                            </Anchor>
-                          )}
                           {totalOvershields > 0 && (
                             <TouchableOpacity
                               testID="run-shields-chip"
@@ -3898,24 +3887,6 @@ const AdventureRun: React.FC<Props> = ({
                     />
                   </Anchor>
                 ))}
-                {coopSession && run.features.has('graces') && (
-                  <Anchor name="graces">
-                    <TouchableOpacity
-                      testID="run-graces-chip"
-                      style={st.stat}
-                      onPress={thumbZoneGuarded ? NOOP : () => openHudInspect({ kind: 'buff', which: 'graces' })}
-                      onLongPress={thumbZoneGuarded ? () => openHudInspect({ kind: 'buff', which: 'graces' }) : undefined}
-                      delayLongPress={250}
-                      hitSlop={hitSlopFor(38, 24, true)}
-                      activeOpacity={thumbZoneGuarded ? 1 : 0.75}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${run.stats.graces} Graces (forgive off-by-1 trait)`}
-                    >
-                      <CraftIcon name="butterfly" size={14} />
-                      <Text style={st.statText}>{run.stats.graces}</Text>
-                    </TouchableOpacity>
-                  </Anchor>
-                )}
                 {coopSession && totalOvershields > 0 && (
                   <TouchableOpacity
                     testID="run-shields-chip"
@@ -4190,24 +4161,6 @@ const AdventureRun: React.FC<Props> = ({
                       />
                     </Anchor>
                   ))}
-                  {run.features.has('graces') && (
-                    <Anchor name="graces">
-                      <TouchableOpacity
-                        testID="run-graces-chip"
-                        style={st.stat}
-                        onPress={thumbZoneGuarded ? NOOP : () => openHudInspect({ kind: 'buff', which: 'graces' })}
-                        onLongPress={thumbZoneGuarded ? () => openHudInspect({ kind: 'buff', which: 'graces' }) : undefined}
-                        delayLongPress={250}
-                        hitSlop={hitSlopFor(38, 24, false)}
-                        activeOpacity={thumbZoneGuarded ? 1 : 0.75}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${run.stats.graces} Graces (forgive off-by-1 trait)`}
-                      >
-                        <Icon name="lorc/clover" size={13} color={COLORS.tealSurface} />
-                        <Text style={st.statText}>{run.stats.graces}</Text>
-                      </TouchableOpacity>
-                    </Anchor>
-                  )}
                   {totalOvershields > 0 && (
                     <TouchableOpacity
                       testID="run-shields-chip"
@@ -4578,7 +4531,8 @@ const AdventureRun: React.FC<Props> = ({
               cards={run.board}
               connections={run.connections}
               onMatch={handleMatch}
-              onGraceSave={handleGraceSave}
+              onContrabandMatch={handleContrabandMatch}
+              canForgeNearMiss={run.passives.includes('counterfeit_stamp') && run.passive.stampReady}
               allowSelectClogged={canSacrifice}
               allowLockedCurseMatch={allowLockedCurseMatch}
               onInvalidSelection={handleInvalid}

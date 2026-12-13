@@ -182,7 +182,6 @@ describe('Creeping Shadow', () => {
         expect(statMods.fireSpreadChanceReduction).toBeUndefined();
         expect(statMods.explosionChanceReduction).toBeUndefined();
         expect(statMods.laserChanceReduction).toBeUndefined();
-        expect(statMods.graceGainChanceReduction).toBeUndefined();
         expect(statMods.timeGainChanceReduction).toBeUndefined();
         expect(statMods.healingChanceReduction).toBeUndefined();
         expect(statMods.damageMultiplier).toBeUndefined();
@@ -903,11 +902,6 @@ describe('Creeping Shadow', () => {
     it('does not have laser chance reduction', () => {
       const statMods = enemy.getStatModifiers();
       expect(statMods.laserChanceReduction).toBeUndefined();
-    });
-
-    it('does not have grace gain chance reduction', () => {
-      const statMods = enemy.getStatModifiers();
-      expect(statMods.graceGainChanceReduction).toBeUndefined();
     });
 
     it('does not have time gain chance reduction', () => {

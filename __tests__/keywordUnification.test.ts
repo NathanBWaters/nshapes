@@ -213,7 +213,6 @@ const startEvoFight = (
         boardSize: 12,
         hearts: 5,
         startingHints: 3,
-        startingGraces: 2,
         ...opts?.rules,
       },
     }),
@@ -380,12 +379,12 @@ describe('1. Unified Marks across all 7 Mark flavors', () => {
     }
   );
 
-  it('Seraph Halo shields all 7 Mark flavors from blasts and adds +1 permanent slotBonus', () => {
+  it('blastShieldSpec (marked_and_holo) shields all 7 Mark flavors from blasts and adds +1 permanent slotBonus', () => {
     for (const mc of ALL_SEVEN_MARK_CASES) {
-      let s = startEvoFight(['grace-conduit'], { 'grace-conduit': 'grace-conduit:seraph-halo' });
-      s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'grace-conduit' });
+      let s = startEvoFight([], {});
       s = withWeapons(
         s,
+        relic([], { blastShieldSpec: { protect: 'marked_and_holo', slotBonus: 1 } }, 'marked-blast-shield'),
         relic([{ trigger: { on: 'set' }, effects: [{ do: 'explode', area: { shape: 'matched_column' } }] }], undefined, 'col-blast')
       );
 
@@ -526,7 +525,6 @@ describe('2. Unified Echo Sets (live/headless parity, triggers, attribution & an
       weapons: baseA.weapons,
       activeAttributes: baseA.attributes,
       connections: baseA.connections,
-      graceUsed: false,
       rng: () => 0.5,
       procAccum: baseA.procAccum ?? {},
       skipEchoRoll: true,
@@ -983,7 +981,6 @@ describe('5. Wave-1 Shield HUD (waveShields > 0)', () => {
     const tabbySave = testSave({ selectedFighter: 'Orange Tabby', charms: [], armory: [] });
     const tabbyRun = createRun(level, tabbySave, { seed: 5 });
     expect(tabbyRun.waveShields).toBe(1);
-    expect(tabbyRun.stats.graces).toBe(0);
     expect(tabbyRun.shields).toBe(0);
 
     const view = render(
@@ -1007,7 +1004,7 @@ describe('5. Wave-1 Shield HUD (waveShields > 0)', () => {
     expect(view.getByTestId('run-passive-nine_lives')).toHaveTextContent(/shield/i);
     view.unmount();
 
-    // Contrast: Sly Fox starts with 0 graces, 0 shields, 0 waveShields → hasShield=false
+    // Contrast: Sly Fox starts with 0 shields, 0 waveShields → hasShield=false
     const foxSave = testSave({ selectedFighter: 'Sly Fox', charms: [], armory: [] });
     const foxRun = createRun(level, foxSave, { seed: 5 });
     expect(foxRun.waveShields).toBe(0);

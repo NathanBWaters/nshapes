@@ -323,7 +323,7 @@ describe('Fighter Animation System', () => {
       expect(queryByTestId('fighter-damage-knocked_out')).toBeTruthy();
     });
 
-    it('renders match joy, mistake pain, grace relief, and streak badge overlays', () => {
+    it('renders match joy, mistake pain, phew relief, and streak badge overlays', () => {
       const { getByTestId, rerender } = render(
         <FighterAvatar
           character="Sly Fox"
@@ -435,12 +435,6 @@ describe('Fighter Animation System', () => {
       });
       expect(getByTestId('reaction').props.children).toBe('pain');
       expect(getByTestId('streak').props.children).toBe('0');
-
-      // Mistake saved by Grace triggers relief
-      act(() => {
-        latest.triggerMistake({ savedByGrace: true });
-      });
-      expect(getByTestId('reaction').props.children).toBe('relief');
     });
 
     it('automatically triggers pain on external HP loss and heal on HP gain', () => {

@@ -393,7 +393,7 @@ describe('Wave 3B: [OB-09] & [OB-12] 2-2 taughtOnPreview, MechanicIntro Skip & u
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('documents per-weapon permanent/one-shot evolutions, W1/W2 4th & 5th weapon slots, 188 weapon-linked bounties, and waves pause copy', () => {
+  it('documents per-weapon permanent/one-shot evolutions, W1/W2 4th & 5th weapon slots, 176 weapon-linked bounties, and waves pause copy', () => {
     const evoDemo = MECHANICS.evolutions.demo;
     expect(evoDemo?.type).toBe('icons');
     if (evoDemo?.type === 'icons') {
@@ -413,9 +413,9 @@ describe('Wave 3B: [OB-09] & [OB-12] 2-2 taughtOnPreview, MechanicIntro Skip & u
     expect(charmSlotsOf({ ...freshSave, stars: { '1-10': 1, '2-10': 1 } })).toBe(5);
     expect(charmSlotsOf({ ...freshSave, stars: { '1-10': 1, '2-10': 1 }, upgrades: { charm_belt: 1 } })).toBe(6);
 
-    // 188 weapon-linked bounties copy & waves pause copy
-    expect(BOUNTIES).toHaveLength(188);
-    expect(MECHANICS.bounty_board.body.join(' ')).toContain('188 Bounties');
+    // 176 bounties (168 weapon-linked + 8 general) & waves pause copy
+    expect(BOUNTIES).toHaveLength(176);
+    expect(MECHANICS.bounty_board.body.join(' ')).toMatch(/\b\d+ Bounties\b/);
     expect(MECHANICS.bounty_board.body.join(' ')).not.toContain('Bounty Board on the map');
     expect(MECHANICS.waves.fightTips?.[0]?.text).toContain('clock pauses briefly');
     expect(MECHANICS.waves.fightTips?.[0]?.text).not.toContain('clock keeps running');
@@ -495,7 +495,6 @@ describe('Wave 3B: [OB-10] & [OB-11] Parry onboarding, dynamic 1-4D & 3-1 Shadin
     expect(resolvedEarly.rules.attributes).toEqual(['shape', 'color']);
     expect(resolvedEarly.rules.boardSize).toBe(9);
     expect(resolvedEarly.rules.startingHints).toBe(0);
-    expect(resolvedEarly.rules.startingGraces).toBe(0);
     expect(resolvePracticeFeatures(practice, after14)?.has('hints')).toBe(false);
     expect(resolvePracticeFeatures(practice, after14)?.has('evolutions')).toBe(false);
 
@@ -504,7 +503,6 @@ describe('Wave 3B: [OB-10] & [OB-11] Parry onboarding, dynamic 1-4D & 3-1 Shadin
     expect(resolvedLate.rules.attributes).toEqual(['shape', 'color', 'number']);
     expect(resolvedLate.rules.boardSize).toBe(12);
     expect(resolvedLate.rules.startingHints).toBe(3);
-    expect(resolvedLate.rules.startingGraces).toBe(2);
     expect(resolvePracticeFeatures(practice, after28)?.has('evolutions')).toBe(true);
 
     // Equation bar is hidden on first-time bare 1-1 (noGear) so beginners learn matching first, then shown on 1-2+ and replays

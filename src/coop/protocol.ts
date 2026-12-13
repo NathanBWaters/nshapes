@@ -87,7 +87,7 @@ export const COOP_THEME_PACK_IDS = [
   'board_gambles',
   'tempo_clarity',
   'tricks_bounty',
-  'grace_bastion',
+  'shield_bastion',
 ] as const;
 
 export type CoopThemePackId = (typeof COOP_THEME_PACK_IDS)[number];
@@ -218,7 +218,6 @@ export interface CoopPlayerBuildState {
   maxHearts: number;
   coins: number;
   startingHints?: number;
-  startingGraces?: number;
   weapons: string[];
   weaponLevels: Record<string, number>;
   weaponStarforge?: Record<string, number>;
@@ -1088,7 +1087,6 @@ function parsePlayerBuildState(raw: unknown): CoopPlayerBuildState | null {
   if (isFiniteNumber(raw.act)) build.act = Math.max(1, Math.min(99, Math.round(raw.act)));
   if (isFiniteNumber(raw.floor)) build.floor = Math.max(0, Math.min(999, Math.round(raw.floor)));
   if (isFiniteNumber(raw.startingHints)) build.startingHints = Math.max(0, Math.min(50, Math.round(raw.startingHints)));
-  if (isFiniteNumber(raw.startingGraces)) build.startingGraces = Math.max(0, Math.min(50, Math.round(raw.startingGraces)));
   const weaponStarforge = parseNumberRecord(raw.weaponStarforge, 12, 0, 99);
   if (weaponStarforge) build.weaponStarforge = weaponStarforge;
   const equippedEvolutions = parseStringRecord(raw.equippedEvolutions, 12, 80);

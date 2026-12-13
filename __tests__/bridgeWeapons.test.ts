@@ -6,8 +6,8 @@ describe('Bridge Weapons', () => {
   const bridgeWeapons = WEAPONS.filter(w => w.specialEffect === 'bridge');
 
   describe('Weapon Definitions', () => {
-    it('should have 7 bridge weapons', () => {
-      expect(bridgeWeapons.length).toBe(7);
+    it('should have 5 bridge weapons', () => {
+      expect(bridgeWeapons.length).toBe(5);
     });
 
     it('all bridge weapons should be legendary rarity', () => {
@@ -49,12 +49,10 @@ describe('Bridge Weapons', () => {
 
   describe('Trigger Coverage', () => {
     const expectedTriggers: BridgeTriggerType[] = [
-      'onExplosion',
       'onTimeGain',
       'onDestruction',
       'onEcho',
       'onCoinGain',
-      'onGraceUse',
       'onHealthLoss'
     ];
 
@@ -68,10 +66,6 @@ describe('Bridge Weapons', () => {
 
   describe('Effect Coverage', () => {
     const usedEffects = bridgeWeapons.map(w => w.bridgeEffect?.effect);
-
-    it('should have grace effects', () => {
-      expect(usedEffects).toContain('gainGrace');
-    });
 
     it('should have echo effects', () => {
       expect(usedEffects).toContain('triggerEcho');
@@ -87,10 +81,6 @@ describe('Bridge Weapons', () => {
 
     it('should have hint effects', () => {
       expect(usedEffects).toContain('gainHint');
-    });
-
-    it('should have laser effects', () => {
-      expect(usedEffects).toContain('triggerLaser');
     });
 
     it('should have explosion effects', () => {
@@ -116,23 +106,16 @@ describe('Bridge Weapons', () => {
       });
     };
 
-    testBridgeWeapon('Chaos Conduit', 'onExplosion', 'gainGrace', 20, 3);
     testBridgeWeapon('Temporal Rift', 'onTimeGain', 'triggerEcho', 25, 2);
     testBridgeWeapon('Soul Harvest', 'onDestruction', 'heal', 10, 3);
     testBridgeWeapon('Cascade Core', 'onEcho', 'fireCard', 20, 2);
     testBridgeWeapon("Fortune's Blessing", 'onCoinGain', 'gainHint', 20, 3);
-    testBridgeWeapon('Grace Conduit', 'onGraceUse', 'triggerLaser', 30, 2);
     testBridgeWeapon('Life Link', 'onHealthLoss', 'explosion', 30, 2);
   });
 
   describe('Bridge Effect Amounts', () => {
     it('Soul Harvest should heal 1 HP', () => {
       const weapon = WEAPONS.find(w => w.name === 'Soul Harvest');
-      expect(weapon?.bridgeEffect?.amount).toBe(1);
-    });
-
-    it('Chaos Conduit should give 1 grace', () => {
-      const weapon = WEAPONS.find(w => w.name === 'Chaos Conduit');
       expect(weapon?.bridgeEffect?.amount).toBe(1);
     });
 
@@ -150,7 +133,7 @@ describe('Bridge Weapons', () => {
   describe('Bridge Resolution Functions', () => {
     // Create test weapons for resolution testing
     const soulHarvest = WEAPONS.find(w => w.name === 'Soul Harvest')!;
-    const chaosConduit = WEAPONS.find(w => w.name === 'Chaos Conduit')!;
+    const lifeLink = WEAPONS.find(w => w.name === 'Life Link')!;
 
     describe('getBridgeWeaponsForTrigger', () => {
       it('should return empty array when no bridge weapons', () => {
@@ -160,7 +143,7 @@ describe('Bridge Weapons', () => {
       });
 
       it('should return matching bridge weapons for trigger', () => {
-        const testWeapons = [soulHarvest, chaosConduit];
+        const testWeapons = [soulHarvest, lifeLink];
         const result = getBridgeWeaponsForTrigger('onDestruction', testWeapons);
         expect(result.length).toBe(1);
         expect(result[0].name).toBe('Soul Harvest');
@@ -168,14 +151,14 @@ describe('Bridge Weapons', () => {
 
       it('should return all matching weapons when multiple exist', () => {
         const soulHarvestCopy = { ...soulHarvest, id: 'soul-harvest-2' };
-        const testWeapons = [soulHarvest, soulHarvestCopy, chaosConduit];
+        const testWeapons = [soulHarvest, soulHarvestCopy, lifeLink];
         const result = getBridgeWeaponsForTrigger('onDestruction', testWeapons);
         expect(result.length).toBe(2);
       });
 
       it('should return empty array when trigger type does not match', () => {
         const testWeapons = [soulHarvest];
-        const result = getBridgeWeaponsForTrigger('onExplosion', testWeapons);
+        const result = getBridgeWeaponsForTrigger('onTimeGain', testWeapons);
         expect(result).toEqual([]);
       });
     });
@@ -183,7 +166,7 @@ describe('Bridge Weapons', () => {
     describe('hasBridgeWeaponsForTrigger', () => {
       it('should return false when no matching bridge weapons', () => {
         const testWeapons = [soulHarvest];
-        expect(hasBridgeWeaponsForTrigger('onExplosion', testWeapons)).toBe(false);
+        expect(hasBridgeWeaponsForTrigger('onTimeGain', testWeapons)).toBe(false);
       });
 
       it('should return true when matching bridge weapons exist', () => {
@@ -195,7 +178,7 @@ describe('Bridge Weapons', () => {
     describe('rollBridgeEffects', () => {
       it('should return empty array when no matching bridge weapons', () => {
         const testWeapons = [soulHarvest];
-        const result = rollBridgeEffects('onExplosion', testWeapons);
+        const result = rollBridgeEffects('onTimeGain', testWeapons);
         expect(result).toEqual([]);
       });
 

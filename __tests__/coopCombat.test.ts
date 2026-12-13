@@ -29,7 +29,6 @@ const COOP_TEST_FEATURES = new Set<FeatureFlag>([
   'purity',
   'coins',
   'hints',
-  'graces',
   'evolutions',
 ]);
 

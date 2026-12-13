@@ -93,7 +93,6 @@ const WEAPON_SPECIAL_TO_PROC: Partial<Record<NonNullable<Weapon['specialEffect']
   coinGain: 'coin',
   timeGain: 'time',
   hintGain: 'hint',
-  graceGain: 'grace',
   boardGrowth: 'growth',
 };
 
@@ -111,7 +110,6 @@ const weaponMatchesProcKind = (weapon: Weapon, kind: WeaponTriggerKind): boolean
     case 'coin': return (eff.coinGainChance ?? 0) > 0;
     case 'time': return (eff.timeGainChance ?? 0) > 0;
     case 'hint': return (eff.hintGainChance ?? 0) > 0;
-    case 'grace': return (eff.graceGainChance ?? 0) > 0;
     case 'growth': return (eff.boardGrowthChance ?? 0) > 0;
   }
 };
@@ -370,7 +368,7 @@ const resetEvoScopedRuleCounters = (d: Draft, evoId: string) => {
   delete d.ruleState[`__wipeIntercepted:evo:${evoId}`];
   delete d.ruleState[`__evoHeal:${evoId}`];
   if (getWeaponEvolution(evoId)?.source.modifiers?.matchLockedCursesWithHeart) {
-    delete d.ruleState.__bloodCurseGrace;
+    delete d.ruleState.__bloodCurseShield;
   }
 };
 
@@ -782,7 +780,6 @@ export interface SetEvalTelemetry {
   sinceLastRealMs: number;
   combo: number;
   cleanStreak: number;
-  graceUsed: boolean;
   hinted: boolean;
   parryKind: 'parry' | 'perfect' | 'stalled' | null;
   tricksPaid: ReadonlySet<TrickKind>;
@@ -793,7 +790,6 @@ export interface SetEvalTelemetry {
   hearts: number | null;
   maxHearts: number | null;
   shields: number;
-  graces: number;
   /** Bounty Poster snapshot captured before gear rotation on this match */
   bounty?: BountyState | null;
 }
@@ -823,7 +819,6 @@ const boardStateHolds = (
   switch (cond.check) {
     case 'board_at_least': return tel.boardLength >= cond.threshold;
     case 'board_at_most': return tel.boardLength <= cond.threshold;
-    case 'graces_held_at_least': return tel.graces >= cond.threshold;
     case 'hearts_full': return tel.hearts !== null && tel.maxHearts !== null && tel.hearts >= tel.maxHearts;
     case 'has_shield': return tel.shields > 0;
   }
@@ -957,8 +952,8 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
     switch (cond.kind) {
       case 'color_set': {
         const hit = cond.exclude && cond.color !== 'any_same'
-          ? !tel.graceUsed && tel.matched.every(c => c.isWild || c.color !== cond.color)
-          : !tel.graceUsed && tel.sameColor && (cond.color === 'any_same' || tel.color === cond.color);
+          ? tel.matched.every(c => c.isWild || c.color !== cond.color)
+          : tel.sameColor && (cond.color === 'any_same' || tel.color === cond.color);
         if (hit) updateTrackerProgress(d, i, curProg + step, def);
         else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
@@ -966,10 +961,10 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
       case 'shape_set': {
         const hit =
           cond.exclude && cond.shape !== 'any_same' && cond.shape !== 'all_diff'
-            ? !tel.graceUsed && tel.matched.every(c => c.isWild || c.shape !== cond.shape)
+            ? tel.matched.every(c => c.isWild || c.shape !== cond.shape)
             : cond.shape === 'all_diff'
-              ? !tel.graceUsed && allDiffShape
-              : !tel.graceUsed && tel.sameShape && (cond.shape === 'any_same' || tel.shape === cond.shape);
+              ? allDiffShape
+              : tel.sameShape && (cond.shape === 'any_same' || tel.shape === cond.shape);
         if (hit) updateTrackerProgress(d, i, curProg + step, def);
         else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
@@ -977,10 +972,9 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
       case 'number_set': {
         if (!d.attributes.includes('number')) break;
         const hit =
-          !tel.graceUsed &&
-          (cond.mode === 'same'
+          cond.mode === 'same'
             ? tel.numberMode === 'same' && (cond.value === undefined || tel.numberValue === cond.value)
-            : tel.numberMode === 'diff');
+            : tel.numberMode === 'diff';
         if (hit) updateTrackerProgress(d, i, curProg + step, def);
         else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
@@ -993,7 +987,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         ) {
           break;
         }
-        let hit = !tel.graceUsed && tel.diffCount === cond.diffCount;
+        let hit = tel.diffCount === cond.diffCount;
         if (hit && cond.onlyDiffAttr) {
           hit = tel.differingAttrs.length === 1 && tel.differingAttrs[0] === cond.onlyDiffAttr;
         }
@@ -1006,7 +1000,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         break;
       }
       case 'rainbow_set': {
-        const hit = !tel.graceUsed && tel.rainbow;
+        const hit = tel.rainbow;
         if (hit) updateTrackerProgress(d, i, curProg + step, def);
         else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
@@ -1018,7 +1012,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         break;
       }
       case 'trait_cycle': {
-        if (tel.graceUsed || !d.attributes.includes(cond.attr)) break;
+        if (!d.attributes.includes(cond.attr)) break;
         let val: string | number | null = null;
         if (cond.attr === 'color' && tel.sameColor) val = tel.color;
         else if (cond.attr === 'shape' && tel.sameShape) val = tel.shape;
@@ -1037,19 +1031,18 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         break;
       }
       case 'quick_sets': {
-        const hit = !tel.graceUsed && tel.sinceLastMs <= cond.withinMs;
+        const hit = tel.sinceLastMs <= cond.withinMs;
         if (hit) updateTrackerProgress(d, i, curProg + step, def);
         else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
       }
       case 'clean_streak': {
-        if (!tel.graceUsed) updateTrackerProgress(d, i, curProg + step, def);
-        else if (curProg > 0) updateTrackerProgress(d, i, 0, def);
+        updateTrackerProgress(d, i, curProg + step, def);
         break;
       }
       case 'patient_sets': {
         const windowMs = Math.min(cond.minGapMs, patientWindowMs(d));
-        const hit = !tel.graceUsed && tel.sinceLastRealMs >= windowMs;
+        const hit = tel.sinceLastRealMs >= windowMs;
         if (hit) updateTrackerProgress(d, i, curProg + step, def);
         else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
@@ -1121,7 +1114,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         const hit =
           (cond.mode === 'any' && isParry) ||
           (cond.mode === 'full_hearts' && isParry && isFullHearts) ||
-          (cond.mode === 'parry_or_rainbow' && (isParry || (!tel.graceUsed && tel.rainbow)));
+          (cond.mode === 'parry_or_rainbow' && (isParry || tel.rainbow));
         if (hit) updateTrackerProgress(d, i, curProg + step, def);
         break;
       }
@@ -1151,9 +1144,8 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           d.level.rules.boardSize ?? getBoardSizeForAttributes(d.level.rules.attributes.length);
         const setContributed =
           (left.id === 'field-stone' && d.board.length > baseBoardSize) ||
-          (left.id === 'second-chance' && (d.stats.graces > 0 || tel.graceUsed)) ||
           (left.id === 'chrono-shard' && (d.timeLeft !== null || tel.sinceLastMs <= 5000)) ||
-          (left.id === 'rainbow-charm' && !tel.graceUsed && tel.rainbow) ||
+          (left.id === 'rainbow-charm' && tel.rainbow) ||
           (left.id === 'snowball' && d.gear.snowball > 0) ||
           (left.id === 'glass-sword' && !d.gear.glassBroken) ||
           (left.id === 'devils-bargain' &&

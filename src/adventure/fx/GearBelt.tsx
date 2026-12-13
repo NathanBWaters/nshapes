@@ -57,7 +57,6 @@ const SPECIAL_EFFECT_COUNTER: Partial<Record<NonNullable<Weapon['specialEffect']
   explosive: 'explosion',
   laser: 'laser',
   hintGain: 'hint',
-  graceGain: 'grace',
   timeGain: 'time',
   healing: 'healing',
 };

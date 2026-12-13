@@ -113,7 +113,7 @@ export type FightEventKind =
   | 'bonusCardMatched' | 'markedMatched'
   | 'parry' | 'parrySkipped'
   | 'stickyBroken' | 'stickyBurned'
-  | 'hintUsed' | 'hintGained' | 'graceUsed' | 'graceGained' | 'graceForfeited'
+  | 'hintUsed' | 'hintGained'
   | 'cardBurned' | 'linkCreated' | 'linkDestroyed' | 'trick'
   | 'boardWipe' | 'fieldGrew'
   | 'coinsEarnedMilestone'
@@ -159,7 +159,6 @@ export type EvoHookEvent =
       on: 'resource';
       action:
         | 'hint_used_or_gained'
-        | 'grace_gained'
         | 'healed'
         | 'hurt'
         | 'heart_lost_or_spent'
@@ -944,8 +943,6 @@ export const enqueue = (
     notifyEvoEvent(d, { on: 'resource', action: 'shield_blocked' });
   } else if (on === 'hintUsed' || on === 'hintGained') {
     notifyEvoEvent(d, { on: 'resource', action: 'hint_used_or_gained' });
-  } else if (on === 'graceGained') {
-    notifyEvoEvent(d, { on: 'resource', action: 'grace_gained' });
   } else if (on === 'linkCreated') {
     notifyEvoEvent(d, { on: 'resource', action: 'link_created' });
     notifyEvoEvent(d, { on: 'resource', action: 'link_created_or_destroyed' });
@@ -1111,7 +1108,6 @@ const CHANCE_STATS: Record<WeaponTriggerKind, keyof PlayerStats> = {
   coin: 'coinGainChance',
   time: 'timeGainChance',
   hint: 'hintGainChance',
-  grace: 'graceGainChance',
   growth: 'boardGrowthChance',
 };
 
@@ -2395,16 +2391,6 @@ export const addHints = (d: Draft, n: number) => {
   enqueue(d, 'hintGained');
 };
 
-export const addGraces = (d: Draft, n: number) => {
-  if (!d.features.has('graces') || n <= 0) return;
-  const added = Math.round(n);
-  if (added <= 0) return;
-  const graces = d.stats.graces + added;
-  d.stats = { ...d.stats, graces, maxGraces: Math.max(d.stats.maxGraces, graces) };
-  bumpSynergy(d, 'graces', added);
-  for (let k = 0; k < added; k++) enqueue(d, 'graceGained');
-};
-
 /**
  * Shared Fog Lantern lift helper (`tickGear`, `advanceTricks`, `redeal`, `smoke-bomb`):
  * reveals face-down Fog cards while preserving `fogBonus`, `fogHolo`, and `fogFlipBlue`,
@@ -2657,12 +2643,6 @@ export const destroyCards = (
             const adj = [...new Set(targets.flatMap(i => getAdjacentIndices(i, d.board.length)))];
             if (adj.length > 0) empowerSlotsByIndices(d, adj, spec.slotBonus);
           }
-          if (spec.graceEveryNth && spec.graceEveryNth > 0) {
-            const prev = d.ruleState.__blastShieldCount?.matchCount ?? 0;
-            const next = prev + 1;
-            d.ruleState.__blastShieldCount = { ...d.ruleState.__blastShieldCount, matchCount: next };
-            if (next % spec.graceEveryNth === 0) addGraces(d, 1);
-          }
         } else if (spec.protect === 'rusting') {
           const rustHit = targets.filter(i => {
             const c = d.board[i];
@@ -2898,15 +2878,6 @@ export const destroyCards = (
     d._lastDrainedHoloSlots = laserHoloSlots;
     d._laserHitHoloSlots = laserHoloSlots;
     enqueue(d, 'laserHitHolo');
-  }
-  if (kind === 'explosion' && gone.length > 0 && d.features.has('graces')) {
-    for (const bw of rollBridges(d, 'onExplosion')) {
-      if (bw.bridgeEffect?.effect === 'gainGrace') {
-        addGraces(d, bw.bridgeEffect.amount ?? 1);
-        enqueue(d, 'weapon', 'grace');
-        notifyBridgeTriggered(d, bw);
-      }
-    }
   }
   for (let k = 0; k < gone.length; k++) {
     for (const bw of rollBridges(d, 'onDestruction')) {

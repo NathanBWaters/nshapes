@@ -564,22 +564,25 @@ describe('BUG-ENG-12: Removing board slots remaps surviving connections and upda
   });
 });
 
-describe('BUG-ENG-13: MATCH with graceUsed=true is rejected when 0 graces and no Stamp remain', () => {
-  it('blocks free Grace Save triggers when stats.graces === 0', () => {
-    const s = withWeapons(
-      startFight({
-        save: { selectedFighter: 'Sly Fox' },
-        level: testLevel({ rules: { startingGraces: 0 }, foes: [{ name: 'Dummy', hp: 500 }] }),
-        features: ['hearts', 'gear', 'graces'],
-      }),
-      relic([{ trigger: { on: 'graceUsed' }, effects: [{ do: 'damage', amount: 15 }] }])
-    );
-    expect(s.stats.graces).toBe(0);
-    const picked = s.board.slice(0, 3);
-    const next = runReducer(s, { type: 'MATCH', cards: picked, graceUsed: true });
-    expect(next).toBe(s);
+describe('BUG-ENG-13: MATCH with contraband=true is rejected when no Forgery Stamp is ready', () => {
+  it('blocks contraband forged matches when fighter lacks counterfeit_stamp or stampReady is false', () => {
+    const fox = startFight({
+      save: { selectedFighter: 'Sly Fox' },
+      level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+      features: ['hearts', 'gear'],
+    });
+    const picked = fox.board.slice(0, 3);
+    expect(runReducer(fox, { type: 'MATCH', cards: picked, contraband: true })).toBe(fox);
+
+    const unreadyRaccoon = startFight({
+      save: { selectedFighter: 'Bandit Raccoon' },
+      level: testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
+      features: ['hearts', 'gear'],
+    });
+    const spent = { ...unreadyRaccoon, passive: { ...unreadyRaccoon.passive, stampReady: false } };
+    const next = runReducer(spent, { type: 'MATCH', cards: spent.board.slice(0, 3), contraband: true });
+    expect(next).toBe(spent);
     expect(next.foeHp).toBe(500);
-    expect(next.roundStats.gracesUsed).toBe(0);
   });
 });
 
@@ -784,7 +787,7 @@ describe('BUG-ENG-17: Parry active-windup widening, glancing non-lethality, and 
 });
 
 describe('BUG-ENG-18: Growth Set tests & lastSetColor recognize Wild cards', () => {
-  it('grants growth stacks for allCircle & allDiffColor with Wild cards and records Wild same-color lastSetColor', () => {
+  it('grants growth stacks for allCircle & rainbow with Wild cards and records Wild same-color lastSetColor', () => {
     const { WEAPON_GROWTH, growthKey } = require('@/adventure/data/weaponGrowth') as typeof import('@/adventure/data/weaponGrowth');
     const findWeaponWithTest = (testName: string) =>
       Object.entries(WEAPON_GROWTH).find(([, tracks]) =>
@@ -812,14 +815,14 @@ describe('BUG-ENG-18: Growth Set tests & lastSetColor recognize Wild cards', () 
     // 2 red + 1 Wild must record lastSetColor = 'red' (not null!)
     expect(afterCircle.growthMemo.lastSetColor).toBe('red');
 
-    const diffColorWid = findWeaponWithTest('allDiffColor');
-    expect(diffColorWid).toBeDefined();
+    const rainbowWid = findWeaponWithTest('rainbow');
+    expect(rainbowWid).toBeDefined();
     let s2 = createRun(
       testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
-      testSave({ selectedFighter: 'Axolotl', armory: [diffColorWid!], charms: [diffColorWid!] }),
-      { seed: 1, features: new Set(['hearts', 'gear']) }
+      testSave({ selectedFighter: 'Axolotl', armory: [rainbowWid!], charms: [rainbowWid!] }),
+      { seed: 1, features: new Set(['hearts', 'gear', 'rainbow']) }
     );
-    // 1 red + 1 green + 1 Wild card with underlying duplicate color='red' -> concrete colors {red, green} are all distinct!
+    // 1 red + 1 green + 1 Wild card with underlying duplicate color='red' -> concrete colors {red, green} are all distinct -> Rainbow!
     const diffTrio: [Card, Card, Card] = [
       mkCard('wd0', 'oval', 'red', 1),
       mkCard('wd1', 'oval', 'green', 2),
@@ -827,8 +830,8 @@ describe('BUG-ENG-18: Growth Set tests & lastSetColor recognize Wild cards', () 
     ];
     s2 = { ...s2, board: [diffTrio[0], diffTrio[1], diffTrio[2], ...s2.board.slice(3)] };
     const afterDiff = playSet(s2, diffTrio);
-    const diffTrackIdx = WEAPON_GROWTH[diffColorWid!].findIndex(t => t.watch.on === 'set' && t.watch.test === 'allDiffColor');
-    const dTr = afterDiff.growth[growthKey(diffColorWid!, diffTrackIdx)];
+    const rainbowTrackIdx = WEAPON_GROWTH[rainbowWid!].findIndex(t => t.watch.on === 'set' && t.watch.test === 'rainbow');
+    const dTr = afterDiff.growth[growthKey(rainbowWid!, rainbowTrackIdx)];
     expect((dTr?.progress ?? 0) + (dTr?.stacks ?? 0)).toBeGreaterThan(0);
   });
 });
@@ -1025,7 +1028,6 @@ describe('BUG-ENG-24: damageStory does not count non-damage fire ignition events
           extra: 0,
           hit: 6,
           diffTraits: 1,
-          graceUsed: false,
           sinceLastMs: 2000,
           combo: 1,
         },
@@ -1148,8 +1150,8 @@ describe('BUG-ENG-27: simplify() Double Clarity extension reflashes Crafty Platy
   });
 });
 
-describe('BUG-ENG-28: setWouldGrow recognizes allCircle and allDiffColor (and Wild cards) (reported by @adv-data #12)', () => {
-  it('returns true for allCircle and allDiffColor growth weapons', () => {
+describe('BUG-ENG-28: setWouldGrow recognizes allCircle and rainbow (and Wild cards) (reported by @adv-data #12)', () => {
+  it('returns true for allCircle and rainbow growth weapons', () => {
     const { WEAPON_GROWTH } = require('@/adventure/data/weaponGrowth') as typeof import('@/adventure/data/weaponGrowth');
     const findWeaponWithTest = (testName: string) =>
       Object.entries(WEAPON_GROWTH).find(([, tracks]) =>
@@ -1170,12 +1172,12 @@ describe('BUG-ENG-28: setWouldGrow recognizes allCircle and allDiffColor (and Wi
     ];
     expect(setWouldGrow(sCircle, circleSet, sCircle.attributes)).toBe(true);
 
-    const diffColorWid = findWeaponWithTest('allDiffColor');
-    expect(diffColorWid).toBeDefined();
+    const rainbowWid = findWeaponWithTest('rainbow');
+    expect(rainbowWid).toBeDefined();
     const sDiff = createRun(
       testLevel({ foes: [{ name: 'Dummy', hp: 500 }] }),
-      testSave({ selectedFighter: 'Axolotl', armory: [diffColorWid!], charms: [diffColorWid!] }),
-      { seed: 1, features: new Set(['hearts', 'gear']) }
+      testSave({ selectedFighter: 'Axolotl', armory: [rainbowWid!], charms: [rainbowWid!] }),
+      { seed: 1, features: new Set(['hearts', 'gear', 'rainbow']) }
     );
     const diffColorSet = [
       mkCard('d0', 'oval', 'red', 1),

@@ -86,7 +86,7 @@ import {
 import { levelChallengesOf } from '../data/levelChallenges';
 import { applyUnparriedStrike, initParryState, resolveParryOnSet, tickParry } from './parry';
 import {
-  addCoins, addConnection, addGraces, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
+  addCoins, addConnection, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
   chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, dealDamage, destroyCards, drawCard, emit,
   empowerBoard, enqueue, ensureBoardHasSet, ensureSlotBonus, ensureSlotBonusBySource, finish, flushRevealedCards, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
   igniteCardSlots, isCardEmber, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyBridgeTriggered, notifyEvoEvent,
@@ -190,7 +190,7 @@ const normalizeAdventureRewards = (
   const holoBonus = BASE_RULES.holoCardBonus ?? 4;
   const cardPowerMult = Math.max(0.1, d.fightScaling?.cardPowerMult ?? 1);
   return rewards.map(r => {
-    if (!r.effectType || r.effectType === 'grace') {
+    if (!r.effectType) {
       const live = byId.get(r.cardId);
       if (!live) return { ...r, points: Math.max(cardBase, r.points ?? cardBase) };
       const scaledBonus = Math.round((live.bonusPoints ?? 0) * cardPowerMult * 10) / 10;
@@ -280,7 +280,6 @@ const syncStats = (d: Draft) => {
   s.timeRemaining = Math.ceil(d.timeLeft ?? 0);
   s.cardsRemaining = d.board.length;
   s.hintsRemaining = d.stats.hints;
-  s.gracesRemaining = d.stats.graces;
   s.currentScore = d.totalDamage;
 };
 
@@ -384,9 +383,9 @@ const resolve = (d: Draft, allowCoopTimeout = false) => {
 const PURITY_DAMAGE = [0, 0, 3, 7, 12, 18];
 
 /** Escalating Purity: returns the bonus damage, coins, and chain step reached for this Set. */
-const advancePurity = (d: Draft, diffCount: number, graceUsed: boolean): { damage: number; coins: number; chain: number } => {
+const advancePurity = (d: Draft, diffCount: number): { damage: number; coins: number; chain: number } => {
   if (!d.features.has('purity')) return { damage: 0, coins: 0, chain: 0 };
-  if (graceUsed || diffCount === 0) {
+  if (diffCount === 0) {
     d.purityChain = 0;
     d.lastDiffCount = 0;
     return { damage: 0, coins: 0, chain: 0 };
@@ -449,7 +448,6 @@ const fireBoardWeapons = (
     [fx.bonusCoins > 0, 'coin', { do: 'coins', amount: fx.bonusCoins }],
     [fx.bonusTime > 0, 'time', { do: 'time', seconds: fx.bonusTime }],
     [fx.bonusHints > 0, 'hint', { do: 'hint', amount: fx.bonusHints }],
-    [fx.bonusGraces > 0, 'grace', { do: 'grace', amount: fx.bonusGraces }],
     [fx.boardGrowth > 0, 'growth', { do: 'growBoard', count: fx.boardGrowth }],
   ];
   for (const [on, kind, replay] of fired) if (on) weaponFired(d, kind, replay);
@@ -469,7 +467,7 @@ interface MatchOptions {
   echoSource?: string;
   /** One of the picked cards was being pointed out */
   hinted?: boolean;
-  /** Bandit Raccoon Contraband Set (1-trait near-miss forged via Forgery Stamp or Grace) */
+  /** Bandit Raccoon Contraband Set (1-trait near-miss forged via Forgery Stamp) */
   contraband?: boolean;
 }
 
@@ -504,7 +502,6 @@ const applyMatch = (
   const slotBonusSnap = d.slotBonus ? [...d.slotBonus] : [];
   const heartsSnap = d.hearts;
   const maxHeartsSnap = d.maxHearts;
-  const gracesSnap = d.stats.graces;
   const shieldsSnap = totalShields(d);
 
   const prevCtx = d._setCtx;
@@ -513,7 +510,6 @@ const applyMatch = (
   if (opts.auto && d._setFold) d._setFold.inAutoSet = true;
   const hadEmbersBeforeSet = d.board.some(c => isCardEmber(c) && !d.replacing.includes(c.id));
   const prismFreeNoteBeforeSet = d.passive.prismFreeNote;
-  const graceUsed = !opts.contraband && rewards.some(r => r.effectType === 'grace');
 
   // D3: Check manual-hint membership BEFORE clearing manualHintCardIds / isHint
   const matchedManualHint = matched.some(c => c.isHint || d.manualHintCardIds.includes(c.id));
@@ -535,29 +531,27 @@ const applyMatch = (
   const simplifiedAttrs = d.simplified
     ? [d.simplified.attribute, ...(d.simplified.also ? [d.simplified.also.attribute] : [])]
     : undefined;
-  const diffAttrs = !graceUsed ? differingAttributes(matched, d.attributes) : [];
-  const diffCount = !graceUsed ? countDifferentAttributes(matched, d.attributes) : 0;
+  const diffAttrs = differingAttributes(matched, d.attributes);
+  const diffCount = countDifferentAttributes(matched, d.attributes);
   const rainbow =
-    !graceUsed &&
-    (isRainbowMatch(matched, d.attributes, simplifiedAttrs) ||
-      (Boolean(mods(d).wildCountsAsRainbow) && matched.some(c => c.isWild)));
-  const allUnique = !graceUsed && isAllUniqueMatch(matched, d.attributes, simplifiedAttrs);
-  const geoMatch = !graceUsed && isGeoMatch(matched, d.attributes, simplifiedAttrs);
-  const ascendingMatch = !graceUsed && isAscendingMatch(matched, d.attributes, simplifiedAttrs);
-  const matchType = !graceUsed ? (primaryMatchLabel(matched, d.attributes, simplifiedAttrs) ?? undefined) : undefined;
+    isRainbowMatch(matched, d.attributes, simplifiedAttrs) ||
+    (Boolean(mods(d).wildCountsAsRainbow) && matched.some(c => c.isWild));
+  const allUnique = isAllUniqueMatch(matched, d.attributes, simplifiedAttrs);
+  const geoMatch = isGeoMatch(matched, d.attributes, simplifiedAttrs);
+  const ascendingMatch = isAscendingMatch(matched, d.attributes, simplifiedAttrs);
+  const matchType = primaryMatchLabel(matched, d.attributes, simplifiedAttrs) ?? undefined;
   const sinceLastMs = d.elapsedMs - d.lastMatchAtMs;
   const sinceLastRealMs = d.realElapsedMs - d.lastMatchRealMs;
 
   const concrete = matched.filter(c => !c.isWild);
-  const sameColor = !graceUsed && (concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color));
+  const sameColor = concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color);
   const setColor: Color | null = sameColor && concrete.length > 0 ? concrete[0].color : null;
-  const sameShape = !graceUsed && (concrete.length <= 1 || concrete.every(c => c.shape === concrete[0].shape));
+  const sameShape = concrete.length <= 1 || concrete.every(c => c.shape === concrete[0].shape);
   const setShape: Shape | null = sameShape && concrete.length > 0 ? concrete[0].shape : null;
-  const allDiffShape = !graceUsed && (concrete.length <= 1 || new Set(concrete.map(c => c.shape)).size === concrete.length);
+  const allDiffShape = concrete.length <= 1 || new Set(concrete.map(c => c.shape)).size === concrete.length;
   const numberVals = concrete.map(c => c.number);
-  const numberMode: 'same' | 'diff' | 'none' = graceUsed
-    ? 'none'
-    : concrete.length <= 1 || numberVals.every(v => v === numberVals[0])
+  const numberMode: 'same' | 'diff' | 'none' =
+    concrete.length <= 1 || numberVals.every(v => v === numberVals[0])
       ? 'same'
       : new Set(numberVals).size === concrete.length
         ? 'diff'
@@ -567,7 +561,6 @@ const applyMatch = (
 
   const shadingActive = isShadingActiveNow(d);
   const allDiffShading =
-    !graceUsed &&
     shadingActive &&
     (concrete.length <= 1 || new Set(concrete.map(c => c.shading)).size === concrete.length);
   const inSingleRow =
@@ -649,19 +642,15 @@ const applyMatch = (
 
   // Update clean streak & live 30-node Synergy counters before Synergy hooks evaluate
   if (!opts.auto) {
-    if (!graceUsed) {
-      d.cleanStreak += 1;
-      if (d.cleanStreak > d.maxCleanStreak) d.maxCleanStreak = d.cleanStreak;
-      if (d.cleanStreak > d.fightMetrics.maxCleanStreak) d.fightMetrics.maxCleanStreak = d.cleanStreak;
-    } else {
-      d.cleanStreak = 0;
-    }
+    d.cleanStreak += 1;
+    if (d.cleanStreak > d.maxCleanStreak) d.maxCleanStreak = d.cleanStreak;
+    if (d.cleanStreak > d.fightMetrics.maxCleanStreak) d.fightMetrics.maxCleanStreak = d.cleanStreak;
   }
   if (holoInSet > 0) d.fightMetrics.holoCards += holoInSet;
   syncLiveSynergy(d);
   if (markedInSet > 0) bumpSynergy(d, 'marks', markedInSet);
   if (allUnique) bumpSynergy(d, 'prism', 2);
-  else if (rainbow || (!graceUsed && diffCount >= 4)) bumpSynergy(d, 'prism', 1);
+  else if (rainbow || diffCount >= 4) bumpSynergy(d, 'prism', 1);
   if (hinted) bumpSynergy(d, 'hints', 1);
   // 10 Granular Card Trait Synergy Nodes
   if (sameColor && setColor === 'red') bumpSynergy(d, 'color_orange', 1);
@@ -670,7 +659,7 @@ const applyMatch = (
   if (sameShape && setShape === 'oval') bumpSynergy(d, 'shape_circle', 1);
   else if (sameShape && setShape === 'diamond') bumpSynergy(d, 'shape_triangle', 1);
   else if (sameShape && setShape === 'squiggle') bumpSynergy(d, 'shape_bolt', 1);
-  if (!graceUsed && d.attributes.includes('number')) {
+  if (d.attributes.includes('number')) {
     if (numberMode === 'diff') bumpSynergy(d, 'number_diff', 1);
     else if (numberMode === 'same') bumpSynergy(d, 'number_same', 1);
   }
@@ -706,10 +695,10 @@ const applyMatch = (
     };
   }
 
-  const purity = opts.auto ? { damage: 0, coins: 0, chain: d.purityChain } : advancePurity(d, diffCount, graceUsed);
+  const purity = opts.auto ? { damage: 0, coins: 0, chain: d.purityChain } : advancePurity(d, diffCount);
 
   // Unified Balatro-style damage pipeline: SUM(all additions) × PRODUCT(tight multipliers)
-  const parryRes = resolveParryOnSet(d, matched, graceUsed, !!opts.auto);
+  const parryRes = resolveParryOnSet(d, matched, !!opts.auto);
   if (parryRes.wasStaggered && !opts.auto) bumpSynergy(d, 'parries', 1);
   // D4: Hot Streak & Speed Combo belong to manual Sets so Echoes never steal primed bursts
   const hotStreak = opts.auto ? { mult: 1, flat: 0 } : consumeHotStreak(d);
@@ -732,7 +721,6 @@ const applyMatch = (
     slots: matchedSlots,
     diffCount,
     rainbow,
-    graceUsed,
     auto: !!opts.auto,
     contraband: !!opts.contraband,
     hinted,
@@ -1020,7 +1008,7 @@ const applyMatch = (
       });
     }
   }
-  if (!graceUsed && numberMode === 'same' && (d.fightScaling?.sameNumberDamageBonus ?? 0) > 0) {
+  if (numberMode === 'same' && (d.fightScaling?.sameNumberDamageBonus ?? 0) > 0) {
     const amt = d.fightScaling!.sameNumberDamageBonus!;
     fightScalingSetFlat += amt;
     flatItems.push({ label: 'Number Lock', amount: amt, note: 'permanent Same-Number bonus', scalingTier: 'scaling' });
@@ -1085,12 +1073,11 @@ const applyMatch = (
     matched,
     slots: matchedSlots,
     diffCount,
-    graceUsed,
     auto: !!opts.auto,
   };
   const tricks = gearSetBonus(d, gearSet);
   const passives = passiveSetDamageBreakdown(d, sinceLastRealMs, { auto: !!opts.auto });
-  const growthDamage = (m.hintHeldDamage ?? 0) * d.stats.hints + (m.graceHeldDamage ?? 0) * d.stats.graces;
+  const growthDamage = (m.hintHeldDamage ?? 0) * d.stats.hints;
   for (const { key, source } of sources) {
     if (key === 'growth') continue;
     const hh = (source.modifiers?.hintHeldDamage ?? 0) * d.stats.hints;
@@ -1106,19 +1093,6 @@ const applyMatch = (
         ...(srcEvoId ? { causedByEvoId: srcEvoId } : {}),
       });
     }
-    const gh = (source.modifiers?.graceHeldDamage ?? 0) * d.stats.graces;
-    if (gh !== 0) {
-      const info = describeSource(key);
-      const srcEvoId = key.startsWith('evo:') ? key.slice(4) : undefined;
-      flatItems.push({
-        label: info.label,
-        amount: gh,
-        note: `${d.stats.graces} Grace${d.stats.graces === 1 ? '' : 's'} held`,
-        ...(info.sourceRef ? { sourceRef: info.sourceRef } : {}),
-        scalingTier: key.startsWith('scaling_passive:') ? 'scaling' : 'base',
-        ...(srcEvoId ? { causedByEvoId: srcEvoId } : {}),
-      });
-    }
   }
   for (const g of growthEntries) {
     const hh = (g.mods.hintHeldDamage ?? 0) * g.stacks * d.stats.hints;
@@ -1127,16 +1101,6 @@ const applyMatch = (
         label: g.wName,
         amount: hh,
         note: `${d.stats.hints} hint${d.stats.hints === 1 ? '' : 's'} held`,
-        sourceRef: `weapon:${g.wId}`,
-        scalingTier: 'scaling',
-      });
-    }
-    const gh = (g.mods.graceHeldDamage ?? 0) * g.stacks * d.stats.graces;
-    if (gh !== 0) {
-      flatItems.push({
-        label: g.wName,
-        amount: gh,
-        note: `${d.stats.graces} Grace${d.stats.graces === 1 ? '' : 's'} held`,
         sourceRef: `weapon:${g.wId}`,
         scalingTier: 'scaling',
       });
@@ -1660,7 +1624,6 @@ const applyMatch = (
       extra: 0,
       hit,
       diffTraits: diffCount,
-      graceUsed,
       sinceLastMs,
       combo: d.combo,
     };
@@ -1702,10 +1665,10 @@ const applyMatch = (
     s.colorsMatched.add(c.color);
     s.colorMatchCounts.set(c.color, (s.colorMatchCounts.get(c.color) ?? 0) + 1);
   }
-  if (!graceUsed && allUnique) {
+  if (allUnique) {
     s.allDifferentMatches += 1;
   }
-  if (!graceUsed && rainbow) {
+  if (rainbow) {
     d.fightMetrics.rainbows += 1;
   }
   if (pinatasInSet > 0) {
@@ -1719,7 +1682,7 @@ const applyMatch = (
   }
   if (sameShape) {
     d.fightMetrics.sameShapeSets += 1;
-    if (!graceUsed && setShape) {
+    if (setShape) {
       const prevCounts = d.shapeSets ?? { diamond: 0, oval: 0, squiggle: 0 };
       d.shapeSets = { ...prevCounts, [setShape]: prevCounts[setShape] + 1 };
     }
@@ -1728,7 +1691,7 @@ const applyMatch = (
     const prevStreak = d.shapeSetStreak ?? { diamond: 0, oval: 0, squiggle: 0 };
     const prevMax = d.maxShapeSetStreak ?? { diamond: 0, oval: 0, squiggle: 0 };
     const nextStreak: Record<Shape, number> = { diamond: 0, oval: 0, squiggle: 0 };
-    if (!graceUsed && sameShape && setShape) {
+    if (sameShape && setShape) {
       nextStreak[setShape] = prevStreak[setShape] + 1;
     }
     d.shapeSetStreak = nextStreak;
@@ -1738,15 +1701,15 @@ const applyMatch = (
       squiggle: Math.max(prevMax.squiggle, nextStreak.squiggle),
     };
   }
-  if (!graceUsed && diffCount === 1) {
+  if (diffCount === 1) {
     d.fightMetrics.oneDiffSets += 1;
     if (diffAttrs.length === 1 && diffAttrs[0] === 'number') d.fightMetrics.numberOnlyDiffSets += 1;
   }
-  if (!graceUsed && numberMode === 'diff' && d.attributes.includes('number')) {
+  if (numberMode === 'diff' && d.attributes.includes('number')) {
     d.fightMetrics.numberTriadSets += 1;
   }
-  if (!opts.auto && !graceUsed && sinceLastMs <= 4500) d.fightMetrics.quickSets += 1;
-  if (!opts.auto && !graceUsed && sinceLastRealMs >= patientWindowMs(d)) d.fightMetrics.patientSets += 1;
+  if (!opts.auto && sinceLastMs <= 4500) d.fightMetrics.quickSets += 1;
+  if (!opts.auto && sinceLastRealMs >= patientWindowMs(d)) d.fightMetrics.patientSets += 1;
   if (hinted) d.fightMetrics.hintedSets += 1;
   if (matched.some(c => c.shape === 'squiggle')) s.squiggleMatches += 1;
 
@@ -1767,13 +1730,6 @@ const applyMatch = (
   d.fightMetrics.goldCards += goldCards;
   d.fightMetrics.bonusCardsMatched += bonusCards;
   if (powerCards > 0) bumpSynergy(d, 'board_power', powerCards);
-
-  if (graceUsed) {
-    d.stats = { ...d.stats, graces: Math.max(0, d.stats.graces - 1) };
-    s.gracesUsed += 1;
-    d.fightMetrics.gracesSaved += 1;
-    emit(d, 'grace');
-  }
 
   // Destruction synergy & Soul Harvest bridge for direct connected cards (weapon blasts/lasers/ricochets go via destroyCards)
   const directCollateralCount = Math.max(0, primaryCards.length - matched.length);
@@ -1800,7 +1756,6 @@ const applyMatch = (
   heal(d, rewards.reduce((sum, r) => sum + (r.healing ?? 0), 0) + (fx?.bonusHealing ?? 0));
   const baseHints = rewards.reduce((sum, r) => sum + (r.hint ?? 0), 0) + (fx?.bonusHints ?? 0);
   if (baseHints > 0) addHints(d, baseHints);
-  if (fx?.bonusGraces) addGraces(d, fx.bonusGraces);
 
   const connected = rewards.filter(r => r.effectType === 'connected').length;
   if (connected > 0) {
@@ -1866,7 +1821,7 @@ const applyMatch = (
       routedRicHit = destroyCards(d, slotsOf(d, fx.ricochetCards.map(c => c.id)), 'ricochet');
     }
     const support: [number, string][] = [
-      [fx.bonusHealing, 'heal'], [fx.bonusHints, 'hint'], [fx.bonusTime, 'time'], [fx.bonusGraces, 'grace'],
+      [fx.bonusHealing, 'heal'], [fx.bonusHints, 'hint'], [fx.bonusTime, 'time'],
       [fx.bonusCoins, 'coin'], [fx.boardGrowth, 'growth'], [fx.autoMatchedSets.length, 'echo'],
     ];
     for (const [amount, kind] of support) if (amount > 0) s.weaponEffectsTriggered.add(kind);
@@ -1879,7 +1834,7 @@ const applyMatch = (
       routedFireHit = igniteCardSlots(d, slotsOf(d, fx.fireCards.map(c => c.id)), d._setMultiplier);
     }
   }
-  if (!opts.auto && !graceUsed && d.openingTutorial) {
+  if (!opts.auto && d.openingTutorial) {
     d.openingTutorial = recordOpeningTutorialMatch(d.openingTutorial, matched, d.attributes);
   }
 
@@ -1957,22 +1912,10 @@ const applyMatch = (
   if (rainbow) enqueue(d, 'rainbow');
   if (bonusCards > 0) enqueue(d, 'bonusCardMatched');
   if (markedInSet > 0) enqueue(d, 'markedMatched');
-  if (graceUsed) enqueue(d, 'graceUsed');
   for (let i = 0; i < connected; i++) enqueue(d, 'linkDestroyed');
   resetIdleRules(d);
 
   newPassives.postRun();
-  if (opts.contraband) {
-    for (const bw of rollBridges(d, 'onGraceUse')) {
-      if (bw.bridgeEffect?.effect === 'triggerLaser') {
-        const lHit = destroyCards(d, areaIndices(d, { shape: 'row' }), 'laser');
-        if (lHit > 0) {
-          enqueue(d, 'weapon', 'laser');
-          notifyBridgeTriggered(d, bw);
-        }
-      }
-    }
-  }
   afterSetPassives(d, matched, rainbow, !!opts.auto, parryRes.kind === 'parry' || parryRes.kind === 'perfect');
   d._setCtx = prevCtx;
   if (opts.auto) {
@@ -1998,7 +1941,6 @@ const applyMatch = (
     sinceLastRealMs,
     combo: d.combo,
     cleanStreak: d.cleanStreak,
-    graceUsed,
     hinted,
     parryKind: parryRes.kind,
     tricksPaid: d._turnTricksPaid,
@@ -2008,7 +1950,6 @@ const applyMatch = (
     hearts: heartsSnap,
     maxHearts: maxHeartsSnap,
     shields: shieldsSnap,
-    graces: gracesSnap,
     bounty: bountyBeforeMatch,
   };
 };
@@ -2107,7 +2048,6 @@ const WEAPON_TRIGGER: Partial<Record<NonNullable<Weapon['specialEffect']>, Weapo
   coinGain: 'coin',
   timeGain: 'time',
   hintGain: 'hint',
-  graceGain: 'grace',
   boardGrowth: 'growth',
 };
 
@@ -2171,7 +2111,6 @@ const triggerEffectFor = (kind: WeaponTriggerKind): Effect => {
     case 'coin': return { do: 'coins', amount: 2 };
     case 'time': return { do: 'time', seconds: 3 };
     case 'hint': return { do: 'hint', amount: 1 };
-    case 'grace': return { do: 'grace', amount: 1 };
     case 'growth': return { do: 'growBoard', count: 1 };
   }
 };
@@ -2283,7 +2222,6 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
       weapons: combatLoadout.weapons,
       activeAttributes: d.attributes,
       connections: d.connections,
-      graceUsed: false,
       rng: d._weaponRng.next,
       procAccum: d.procAccum ?? {},
       skipEchoRoll: true,
@@ -2664,14 +2602,7 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
   const features = loadout.features;
   const gear = forceTut ? false : features.has('gear');
   const { stats: rawStats, weapons, maxHearts: rawMaxHearts, timer: rawTimer, bonusDamagePerMatch, coinBonusPercent } = loadout;
-  const stats =
-    chMod?.noHints || chMod?.noGraces
-      ? {
-          ...rawStats,
-          ...(chMod.noHints ? { hints: 0 } : {}),
-          ...(chMod.noGraces ? { graces: 0 } : {}),
-        }
-      : rawStats;
+  const stats = chMod?.noHints ? { ...rawStats, hints: 0 } : rawStats;
   const lockOneHp = gear && (loadout.modifiers.passiveTuning?.['glass.lockOneHp'] ?? 0) > 0;
   let computedMaxHearts =
     rawMaxHearts !== null
@@ -2725,7 +2656,6 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
   const totalFoeHp = level.foes.reduce((sum, f) => sum + scaledFoeHp(f.hp, reliefHpScale), 0);
   const initialSynergy = createInitialSynergyCounters(boardSize);
   initialSynergy.hints = features.has('hints') ? stats.hints : 0;
-  initialSynergy.graces = features.has('graces') ? stats.graces : 0;
   const startingExtraHearts = features.has('hearts') && maxHearts !== null ? Math.max(0, maxHearts - 3) : 0;
   initialSynergy.vitality = startingExtraHearts;
   initialSynergy.max_hearts = startingExtraHearts;
@@ -2828,7 +2758,7 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
     status: 'playing',
     endReason: null,
     challengeMet: false,
-    roundStats: createInitialRoundStats(totalFoeHp, stats.hints, stats.graces),
+    roundStats: createInitialRoundStats(totalFoeHp, stats.hints),
     events: [],
     eventSeq: 0,
     log: [],
@@ -2925,7 +2855,7 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
   enqueue(d, 'waveStart');
   drain(d);
   // Sync opening gear & live synergy BEFORE initializing per-weapon evolution trackers
-  // so Turn-0 starting links (e.g. Chain Gang shackle), board growth, or graces never auto-progress
+  // so Turn-0 starting links (e.g. Chain Gang shackle) or board growth never auto-progress
   // evolutions and `synergy_delta` baselines reflect the settled Turn-0 board.
   syncGear(d);
   syncLiveSynergy(d);
@@ -3103,42 +3033,6 @@ const finalizeTurnIgnition = (d: Draft, beforeDamage: number) => {
   };
 };
 
-/** Defensive Grace Save. */
-const applyGraceSave = (d: Draft, cards: Card[]) => {
-  const picked = cards.slice(0, 3).map(c => d.board.find(b => b.id === c.id) ?? c);
-  d.replacing = [...new Set([...d.replacing, ...picked.map(c => c.id)])];
-  d.purityChain = 0;
-  d.lastDiffCount = 0;
-  d.combo = 0;
-  d.bonusCombo = 0;
-  d.cleanStreak = 0;
-  d.shapeSetStreak = { diamond: 0, oval: 0, squiggle: 0 };
-  d.passive.hotStreak = false;
-  d.hintUsedThisSet = false;
-  if (d.manualHintCardIds.length > 0) d.manualHintCardIds = [];
-  if (d.board.some(c => c.isHint)) {
-    d.board = d.board.map(c => (c.isHint ? { ...c, isHint: false } : c));
-  }
-  d.roundStats.currentStreak = 0;
-  d.stats = { ...d.stats, graces: Math.max(0, d.stats.graces - 1) };
-  d.roundStats.gracesUsed += 1;
-  d.fightMetrics.gracesSaved += 1;
-  bumpSynergy(d, 'graces', 1);
-  syncLiveSynergy(d);
-  emit(d, 'grace');
-  enqueue(d, 'graceUsed');
-  // D10: Grace Conduit (`onGraceUse → triggerLaser`) canonical Adventure bridge!
-  for (const bw of rollBridges(d, 'onGraceUse')) {
-    if (bw.bridgeEffect?.effect === 'triggerLaser') {
-      const hit = destroyCards(d, areaIndices(d, { shape: 'row' }), 'laser');
-      if (hit > 0) {
-        enqueue(d, 'weapon', 'laser');
-        notifyBridgeTriggered(d, bw);
-      }
-    }
-  }
-};
-
 const pinataGoalTarget = (d: Draft): number => {
   const rule = d.level.starRule;
   if (rule?.kind !== 'goals') return 0;
@@ -3292,12 +3186,13 @@ const runManualMatchPipeline = (
       .slice(beforeLinesLen)
       .reduce((sum, l) => sum + (l.type === 'fire' || l.type === 'ember_kindle' ? (l.amount ?? 1) : 0), 0);
     const ignitedDelta = Math.max(d.fightMetrics.cardsBurned - beforeCardsBurned, ignitedFromEvents);
-    const allUniqueThisSet =
-      !setTel.graceUsed &&
-      isAllUniqueMatch([...setTel.matched], attrsBeforeMatch, simpBeforeMatch.length > 0 ? simpBeforeMatch : undefined);
+    const allUniqueThisSet = isAllUniqueMatch(
+      [...setTel.matched],
+      attrsBeforeMatch,
+      simpBeforeMatch.length > 0 ? simpBeforeMatch : undefined
+    );
     advanceDimensionOnMatch(d, {
       matched: setTel.matched,
-      graceUsed: setTel.graceUsed,
       auto: false,
       allUnique: allUniqueThisSet,
       rainbow: setTel.rainbow,
@@ -3332,17 +3227,10 @@ const runManualMatchPipeline = (
   syncBiggestHit(d, d.totalDamage - before);
 };
 
-/** Bandit Raccoon: execute a 1-trait near-miss as a full Contraband Set (consumes Stamp first, else 1 Grace). */
+/** Bandit Raccoon: execute a 1-trait near-miss as a full Contraband Set (consumes Forgery Stamp). */
 const executeContrabandMatch = (d: Draft, cards: Card[], before: number) => {
-  if (d.passive.stampReady) {
-    d.passive.stampReady = false;
-    d.passive.stampProgress = 0;
-    d.fightMetrics.gracesSaved += 1;
-  } else {
-    d.stats = { ...d.stats, graces: Math.max(0, d.stats.graces - 1) };
-    d.roundStats.gracesUsed += 1;
-    d.fightMetrics.gracesSaved += 1;
-  }
+  d.passive.stampReady = false;
+  d.passive.stampProgress = 0;
   const combatLoadout = effectiveCombatLoadout(d);
   const resolved = resolveMatch({
     board: d.board,
@@ -3351,7 +3239,6 @@ const executeContrabandMatch = (d: Draft, cards: Card[], before: number) => {
     weapons: combatLoadout.weapons,
     activeAttributes: d.attributes,
     connections: d.connections,
-    graceUsed: false,
     rng: d._weaponRng.next,
     procAccum: d.procAccum ?? {},
     skipEchoRoll: true,
@@ -3469,20 +3356,10 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
     case 'MATCH': {
       if (d.status !== 'playing' || d.caged || (d.isCoop && d.movesLeft !== null && d.movesLeft <= 0)) return state;
       const before = d.totalDamage;
-      const isGraceSave =
-        Boolean(action.graceUsed) || Boolean(action.rewards?.some(r => r.effectType === 'grace'));
-      if (isGraceSave) {
-        const canStamp = d.passives.includes('counterfeit_stamp') && d.passive.stampReady;
-        if (d.stats.graces <= 0 && !canStamp) return state;
-        if (d.passives.includes('counterfeit_stamp')) {
-          loggedAction = { type: 'MATCH', cards: action.cards };
-          executeContrabandMatch(d, action.cards, before);
-        } else {
-          loggedAction = { type: 'GRACE_SAVE', cards: action.cards };
-          applyGraceSave(d, action.cards);
-          drain(d);
-          syncBiggestHit(d, d.totalDamage - before);
-        }
+      if (action.contraband) {
+        if (!d.passives.includes('counterfeit_stamp') || !d.passive.stampReady) return state;
+        loggedAction = { type: 'MATCH', cards: action.cards, contraband: true };
+        executeContrabandMatch(d, action.cards, before);
         break;
       }
       let matchCards = action.cards;
@@ -3499,7 +3376,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           weapons: combatLoadout.weapons,
           activeAttributes: d.attributes,
           connections: d.connections,
-          graceUsed: false,
           rng: d._weaponRng.next,
           procAccum: d.procAccum ?? {},
           skipEchoRoll: true,
@@ -3509,21 +3385,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         matchEffects = resolved.weaponEffects;
       }
       runManualMatchPipeline(d, matchCards, matchRewards, matchEffects, before, { hinted: action.hinted });
-      break;
-    }
-
-    case 'GRACE_SAVE': {
-      const canStamp = d.passives.includes('counterfeit_stamp') && d.passive.stampReady;
-      if (d.status !== 'playing' || d.caged || (d.isCoop && d.movesLeft !== null && d.movesLeft <= 0) || (d.stats.graces <= 0 && !canStamp)) return state;
-      const before = d.totalDamage;
-      if (d.passives.includes('counterfeit_stamp')) {
-        loggedAction = { type: 'MATCH', cards: action.cards };
-        executeContrabandMatch(d, action.cards, before);
-      } else {
-        applyGraceSave(d, action.cards);
-        drain(d);
-        syncBiggestHit(d, d.totalDamage - before);
-      }
       break;
     }
 
@@ -3618,17 +3479,17 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 
     case 'INVALID': {
       if (d.status !== 'playing' || d.caged || isCoopMovesExhausted(d)) return state;
-      // Bandit Raccoon: exact 1-trait near-miss with Forgery Stamp or Grace executes as a full Contraband Set!
+      // Bandit Raccoon: exact 1-trait near-miss with Forgery Stamp executes as a full Contraband Set!
       if (
         d.passives.includes('counterfeit_stamp') &&
         action.cards.length === 3 &&
-        (d.passive.stampReady || d.stats.graces > 0)
+        d.passive.stampReady
       ) {
         const liveCards = action.cards.map(c => d.board.find(b => b.id === c.id) ?? c);
         const check = isValidCombination(liveCards, d.attributes);
         if (!check.isValid && check.invalidAttributes.length === 1) {
           const before = d.totalDamage;
-          loggedAction = { type: 'MATCH', cards: liveCards };
+          loggedAction = { type: 'MATCH', cards: liveCards, contraband: true };
           executeContrabandMatch(d, liveCards, before);
           break;
         }
@@ -3649,7 +3510,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       onMistakePassives(d);
 
       if (d.passives.includes('counterfeit_stamp')) {
-        // Felony Bust (2+-trait miss or broke 1-trait miss): check Bail Bond first, else −2♥ & lose 1 Grace
+        // Felony Bust (2+-trait miss or un-stamped 1-trait miss): check Bail Bond first, else −2♥
         const bailCoins = Math.round(passiveTuningOf(d, 'contraband.bailBondCoins'));
         const bailUsed = (d.ruleState.__bailBondUsed?.fightFirings ?? 0) > 0;
         if (bailCoins > 0 && !bailUsed && d.coins >= bailCoins) {
@@ -3663,9 +3524,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           const felonyDmg = Math.max(1, Math.floor(felonyHearts * (d.foe.getStatModifiers().damageMultiplier || 1)));
           const heartsBefore = d.hearts ?? 0;
           hurt(d, felonyDmg);
-          if (d.stats.graces > 0) {
-            d.stats = { ...d.stats, graces: Math.max(0, d.stats.graces - 1) };
-          }
           emit(d, 'felony_bust', felonyDmg, `FELONY BUST! −${felonyDmg}♥`);
           if ((d.hearts ?? 0) < heartsBefore) onMistakeGear(d);
         }
@@ -4007,7 +3865,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         let stats = {
           ...DEFAULT_PLAYER_STATS,
           hints: d.stats.hints,
-          graces: d.stats.graces,
         };
         for (const id of ids) {
           const raw = getArmoryWeapon(id, d.weaponBuilds);
@@ -4021,7 +3878,6 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           stats = applyWeaponToStats(stats, resolved);
         }
         stats.hints = Math.min(stats.maxHints, Math.max(0, stats.hints));
-        stats.graces = Math.min(stats.maxGraces, Math.max(0, stats.graces));
         d.weapons = nextWeapons;
         d.stats = stats;
         d.baseChances = chanceStatsOf(stats);

@@ -280,7 +280,6 @@ export const WEAPON_COUNTERS = {
   explosion: { modifier: 'explosionChanceReduction', stat: 'explosionChance', label: 'Explosion' },
   laser: { modifier: 'laserChanceReduction', stat: 'laserChance', label: 'Laser' },
   hint: { modifier: 'hintGainChanceReduction', stat: 'hintGainChance', label: 'Hint Gain' },
-  grace: { modifier: 'graceGainChanceReduction', stat: 'graceGainChance', label: 'Grace Gain' },
   time: { modifier: 'timeGainChanceReduction', stat: 'timeGainChance', label: 'Time Gain' },
   healing: { modifier: 'healingChanceReduction', stat: 'healingChance', label: 'Healing' },
 } as const satisfies Record<string, { modifier: keyof EnemyStatModifiers; stat: keyof PlayerStats; label: string }>;

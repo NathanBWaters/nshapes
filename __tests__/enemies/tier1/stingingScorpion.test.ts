@@ -291,16 +291,6 @@ describe('Stinging Scorpion', () => {
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
       });
 
-      it('returns true regardless of gracesUsed', () => {
-        const enemy = createStingingScorpion();
-        const stats = createRoundStats({
-          totalMatches: 2,
-          invalidMatches: 0,
-          gracesUsed: 3,
-        });
-        expect(enemy.checkDefeatCondition(stats)).toBe(true);
-      });
-
       it('returns true regardless of hintsUsed', () => {
         const enemy = createStingingScorpion();
         const stats = createRoundStats({
@@ -816,12 +806,6 @@ describe('Stinging Scorpion', () => {
       const enemy = createStingingScorpion();
       const modifiers = enemy.getStatModifiers();
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
-    });
-
-    it('does not have grace gain chance reduction', () => {
-      const enemy = createStingingScorpion();
-      const modifiers = enemy.getStatModifiers();
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
     });
 
     it('does not have time gain chance reduction', () => {

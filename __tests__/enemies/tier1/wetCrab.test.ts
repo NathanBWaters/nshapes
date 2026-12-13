@@ -60,12 +60,6 @@ describe('Wet Crab', () => {
       expect(modifiers.hintGainChanceReduction).toBeUndefined();
     });
 
-    it('does not return graceGainChanceReduction', () => {
-      const enemy = createWetCrab();
-      const modifiers = enemy.getStatModifiers();
-      expect(modifiers.graceGainChanceReduction).toBeUndefined();
-    });
-
     it('does not return timeGainChanceReduction', () => {
       const enemy = createWetCrab();
       const modifiers = enemy.getStatModifiers();
@@ -262,12 +256,6 @@ describe('Wet Crab', () => {
         const enemy = createWetCrab();
         const stats = createRoundStats({ allSameColorMatches: 2, timeRemaining: 0 });
         expect(enemy.checkDefeatCondition(stats)).toBe(true);
-      });
-
-      it('is not affected by gracesUsed', () => {
-        const enemy = createWetCrab();
-        const stats = createRoundStats({ allSameColorMatches: 1, gracesUsed: 5 });
-        expect(enemy.checkDefeatCondition(stats)).toBe(false);
       });
 
       it('is not affected by hintsUsed', () => {

@@ -131,7 +131,7 @@ export const RIG_EMOTION_IDS = [
   'counter_parry',
   'shield_block',
   'mistake_oops',
-  'grace_relief',
+  'phew_relief',
   'pain_wince',
   'battered_grit',
   'dizzy_ko',
@@ -216,7 +216,7 @@ export interface ResolveRigEmotionInput {
   streak?: number;
   /** True while the foe is in a Parry windup / Golden Parry window */
   isParryWindow?: boolean;
-  /** True when the fighter currently has an active Grace / shield buffer */
+  /** True when the fighter currently has an active Overshield buffer */
   hasShield?: boolean;
 }
 
