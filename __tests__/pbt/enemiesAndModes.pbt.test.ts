@@ -822,13 +822,8 @@ describe('PBT 2.0 — Campaign Levels, Enemies, Bosses, Parry & Multi-Wave Laws'
 
               // Persistent shields strictly preserved across wave transition
               expect(nextWave.shields).toBeGreaterThanOrEqual(persistentBefore);
-              // Previous wave's extra waveShields MUST NOT carry over (only fighter's wave-start passive if any)
-              const hasWaveShieldPassive = nextWave.passives.includes('thick_hide');
-              if (!hasWaveShieldPassive) {
-                expect(nextWave.waveShields).toBe(0);
-              } else {
-                expect(nextWave.waveShields).toBeLessThan(afterKill.waveShields);
-              }
+              // Previous wave's extra waveShields MUST NOT carry over across waves
+              expect(nextWave.waveShields).toBe(0);
 
               // Board must remain playable with >= 1 valid Set
               expect(hasAnySet(nextWave.board, nextWave.attributes, canMatchLockedCurse(nextWave))).toBe(true);

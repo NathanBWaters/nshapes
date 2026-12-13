@@ -5,7 +5,7 @@
  *  1. Exhaustive 15-fighter + 21 core passive sweep & passive state bounds.
  *  2. Echo Isolation Metamorphic Laws (Plump Pig `chromatic_ladder`, March Hare `four_four_pocket`,
  *     Monkey `third_card_crown`, Crafty Platypus `three_shell_finale`, Sleepy Sloth `coiled_ambush`,
- *     Panda `grudge`, Tightrope streak, Purity chain, and universal ALL-fighter Echo safety).
+ *     Panda `last_stand`, Tightrope streak, Purity chain, and universal ALL-fighter Echo safety).
  *  3. `DEV_SWAP_LOADOUT` & Rule Cap Laws (`maxPerFight`, `maxPerWave`, `maxPerTurn`).
  */
 import * as fc from 'fast-check';
@@ -192,13 +192,13 @@ const catalogSweepParams = (defaultOuterRuns = 1): fc.Parameters<unknown> => {
 const firingDelta = (before: RunState, after: RunState, ruleKey: string): number =>
   (after.ruleFirings?.[ruleKey] ?? 0) - (before.ruleFirings?.[ruleKey] ?? 0);
 
-// ─── 1. Exhaustive 15-Fighter & 21 Core Passive Sweep ───────────────────────
+// ─── 1. Exhaustive 15-Fighter & 20 Core Passive Sweep ───────────────────────
 
-describe('1. Exhaustive 15-fighter & 21 core passive sweep', () => {
-  it('validates canonical counts & integrity: 15 fighters and 21 core innate passives', () => {
+describe('1. Exhaustive 15-fighter & 20 core passive sweep', () => {
+  it('validates canonical counts & integrity: 15 fighters and 20 core innate passives', () => {
     expect(FIGHTERS.length).toBeGreaterThanOrEqual(15);
     expect(ALL_FIGHTER_NAMES).toHaveLength(FIGHTERS.length);
-    expect(ALL_PASSIVE_IDS.length).toBeGreaterThanOrEqual(21);
+    expect(ALL_PASSIVE_IDS.length).toBeGreaterThanOrEqual(20);
 
     const seenCorePassives = new Set<string>();
 
@@ -677,22 +677,27 @@ describe('2. Echo Isolation Metamorphic Laws (all fighters)', () => {
     );
   });
 
-  it('Panda (grudge): Echo Match never steals or zeroes primed Grudge in passiveSetDamageBreakdown', () => {
+  it('Panda (last_stand): deals exact 2× damage on Echo Matches at 1 heart (and 1× above 1 heart) without double-dipping', () => {
     fc.assert(
-      fc.property(arbSeed, fc.integer({ min: 1, max: 4 }), (seed, grudgeStacks) => {
+      fc.property(arbSeed, fc.integer({ min: 2, max: 5 }), (seed, safeHearts) => {
         const ignited = startIsolatedEchoHarness({
           seed,
           fighter: 'Panda',
         });
-        const twinZero: RunState = { ...ignited, passive: { ...ignited.passive, grudge: 0 } };
-        const twinPrimed: RunState = { ...ignited, passive: { ...ignited.passive, grudge: grudgeStacks } };
+        const twinSafe: RunState = { ...ignited, hearts: safeHearts, maxHearts: Math.max(safeHearts, ignited.maxHearts ?? safeHearts) };
+        const twinOne: RunState = { ...ignited, hearts: 1, maxHearts: Math.max(safeHearts, ignited.maxHearts ?? safeHearts) };
 
-        const afterZero = fireIsolatedEcho(twinZero);
-        const afterPrimed = fireIsolatedEcho(twinPrimed);
+        const afterSafe = fireIsolatedEcho(twinSafe);
+        const afterOne = fireIsolatedEcho(twinOne);
 
-        // Echo Match must NOT steal primed Grudge stacks or unleash Grudge damage
-        expect(afterPrimed.passive.grudge).toBe(grudgeStacks);
-        expect(afterPrimed.totalDamage).toBe(afterZero.totalDamage);
+        // Standing 1-heart Last Stand applies clean 2× damage on Echo Matches without altering hearts
+        expect(afterOne.hearts).toBe(1);
+        expect(afterSafe.hearts).toBe(safeHearts);
+        const echoDeltaSafe = afterSafe.totalDamage - ignited.totalDamage;
+        const echoDeltaOne = afterOne.totalDamage - ignited.totalDamage;
+        expect(echoDeltaSafe).toBeGreaterThan(0);
+        // Allow ±2 integer rounding tolerance across fractional base/Encore hits (`Math.round(2x)` vs `2 * Math.round(x)`)
+        expect(Math.abs(echoDeltaOne - echoDeltaSafe * 2)).toBeLessThanOrEqual(2);
       }),
       pbtParams({ numRuns: 15 })
     );

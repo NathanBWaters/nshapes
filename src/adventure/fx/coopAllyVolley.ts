@@ -83,7 +83,7 @@ export const pickOutboundCoopVfxSource = (run: Pick<RunState, 'lastSetIgnition' 
 };
 
 const FIGHTER_PRIMARY_PASSIVE_PREF: Readonly<Partial<Record<CharacterName, string>>> = {
-  'Orange Tabby': 'scrappy', 'Sly Fox': 'hot_streak', Panda: 'grudge', 'Emperor Penguin': 'deep_freeze',
+  'Orange Tabby': 'scrappy', 'Sly Fox': 'hot_streak', Panda: 'last_stand', 'Emperor Penguin': 'deep_freeze',
   Corgi: 'fetch', Axolotl: 'tidal_counter', 'Cairn Turtle': 'living_monument', 'Ember Tiger': 'crucible_blaze',
   'Plump Pig': 'chromatic_ladder', 'Bandit Raccoon': 'counterfeit_stamp', 'Crafty Platypus': 'three_shell_finale',
   'Chill Capybara': 'voltaic_storm', 'Sleepy Sloth': 'coiled_ambush', 'March Hare': 'four_four_pocket', Monkey: 'third_card_crown',

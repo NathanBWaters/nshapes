@@ -273,7 +273,7 @@ const emptyAttribution = (recordedDamage: number, replayError?: string): FightAt
 const hasAny = (s: string, terms: readonly string[]): boolean => terms.some(t => s.includes(t));
 
 const FIGHTER_PASSIVE_PREFIXES = [
-  'scrappy', 'combo', 'hot streak', 'grudge', 'patience', 'big scoop', 'tidal counter', 'zoomies', 'nine lives',
+  'scrappy', 'combo', 'hot streak', 'last stand', 'grudge', 'patience', 'big scoop', 'tidal counter', 'zoomies', 'nine lives',
   'fetch', 'monolith crash', 'cairn shatter', 'unanchored', 'white-hot ember', 'ember devour', 'crucible blaze',
   'cold-bite', 'chromatic rung', 'prism apex', 'quadra apex', 'chromatic ladder', 'grand symphony', 'repeat note',
   'contraband set', 'counterfeit stamp', 'honest tax', '3rd-tap finale', 'blind 3rd finale', 'blind shell',

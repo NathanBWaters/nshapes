@@ -215,7 +215,7 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["overshields", "feature", "Overshields", "lorc/checked-shield",
     "Block any heart loss — mistakes, bombs, traps, or enemy hits.",
-    ["An Overshield absorbs any 1 heart loss from mistakes, bombs, thorns, or unparried foe strikes.", "Healing weapons like Mending Charm grant an Overshield whenever they trigger while your hearts are already full.", "Equip Life Vessel, Mending Charm, or Panda to build thick Overshield protection and punish every hit."],
+    ["An Overshield absorbs any 1 heart loss from mistakes, bombs, thorns, or unparried foe strikes.", "Healing weapons like Mending Charm grant an Overshield whenever they trigger while your hearts are already full.", "Equip Life Vessel or Mending Charm to build thick Overshield protection and stay safe even at 1 heart."],
     {
       fightTips: [
       { title: "Overshields", text: "The blue shield beside your hearts absorbs any 1 heart loss — mistakes, traps, or enemy hits.", anchor: "top" },
@@ -506,15 +506,15 @@ const MECH_ROWS: readonly MechRow[] = [
       demo: { type: "icons", items: [{ icon: "lorc/stopwatch", label: "Match under 6s" }, { icon: "lorc/lightning-branches", label: "+3 Combo (up to +9)" }, { icon: "lorc/fireball", label: "Every 3: +10 ×1.35" }] },
       coachMark: { on: "combo", text: "Combo! Keep matching within 6 seconds. Every 3 steps arms your next manual match for +10 & ×1.35." },
     }],
-  ["fighter_grudge", "fighter", "Panda: Grudge & Thick Hide", "delapouite/panda",
-    "Soak hits with Shield, unleash massive Grudge.",
-    ["Grudge: losing a heart or blocking a hit with Shield stores 1 Grudge (up to 4). Your next match unleashes +6 base damage per Grudge.", "Thick Hide: start each wave with 1 Overshield (blocks any 1 heart loss and feeds Grudge)."],
+  ["fighter_grudge", "fighter", "Panda: Last Stand", "delapouite/panda",
+    "Live on the edge: 2× damage at 1 heart.",
+    ["Last Stand: while at 1 heart, you deal 2× damage.", "Drop down to 1 heart early for huge double-damage hits, or pair with Overshields to stay safe on the edge."],
     {
       fightTips: [
-      { title: "Soak & unleash", text: "Build Grudge by blocking hits with Overshield or losing hearts, then unleash one massive counter-match for Challenge Stars!", anchor: "top" },
+      { title: "Play on the edge", text: "Drop to 1 heart to activate Last Stand for 2× damage — big double-damage matches clear Challenge Stars fast!", anchor: "top" },
     ],
-      demo: { type: "icons", items: [{ icon: "lorc/turtle-shell", label: "1 Shield / wave" }, { icon: "lorc/fist", label: "+6 per Grudge" }, { icon: "lorc/crossed-swords", label: "Big Counter Match" }] },
-      coachMark: { on: "grudge", text: "Grudge stored! Your next match unleashes bonus damage." },
+      demo: { type: "icons", items: [{ icon: "lorc/broken-heart", label: "Drop to 1 Heart" }, { icon: "lorc/fist", label: "Last Stand" }, { icon: "lorc/crossed-swords", label: "2× All Damage" }] },
+      coachMark: { on: "last_stand", text: "Last Stand! At 1 heart, Panda deals 2× damage." },
     }],
   ["fighter_foresight", "fighter", "Emperor Penguin: Patience & Deep Freeze", "delapouite/penguin",
     "Slow, deliberate, deadly.",

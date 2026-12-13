@@ -197,17 +197,26 @@ describe('fighter passives', () => {
     expect(tick(s, 7000).combo).toBe(0);
   });
 
-  it('Panda — Grudge stores heart losses & Shield-blocked hits (+6 each) for the next Set; Thick Hide grants a Wave Shield', () => {
+  it('Panda — Last Stand deals 2× damage while at 1 heart (and 1× above 1 heart)', () => {
     let s = fight('Panda', { features: ['hearts', 'gear'] });
-    const hearts = s.hearts!;
-    expect(s.waveShields).toBe(1);
-    s = miss(s);
-    expect([s.hearts, s.waveShields, eventsOf(s, 'shield_blocked').length]).toEqual([hearts, 0, 1]);
-    s = miss(s);
-    expect([s.hearts, s.passive.grudge]).toEqual([hearts - 1, 2]);
-    const before = s.foeHp;
+    expect(s.waveShields).toBe(0);
+    // Above 1 heart: normal 1× damage (6 * 16 = 96)
+    let before = s.foeHp;
     s = playSet(s);
-    expect([before - s.foeHp, s.passive.grudge]).toEqual([18 * 16, 0]);
+    expect(before - s.foeHp).toBe(6 * 16);
+    // Drop down to 1 heart via misses
+    while (s.hearts! > 1) s = miss(s);
+    expect(s.hearts).toBe(1);
+    // At 1 heart: exact 2× damage (6 * 2 * 16 = 192)
+    before = s.foeHp;
+    s = playSet(s);
+    expect(before - s.foeHp).toBe(12 * 16);
+    expect(eventsOf(s, 'last_stand').length).toBeGreaterThanOrEqual(1);
+    // Healing above 1 heart turns Last Stand back off (1× damage)
+    s = { ...s, hearts: 2 };
+    before = s.foeHp;
+    s = playSet(s);
+    expect(before - s.foeHp).toBe(6 * 16);
   });
 
   it('Emperor Penguin — Patience rewards slow Sets (+5); Deep Freeze stops the clock on Rainbows', () => {

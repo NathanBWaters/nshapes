@@ -695,33 +695,31 @@ describe('Wave 2 core engine ([GP-02], [GP-03], [GP-04], [GP-05], [GP-06], [GP-0
     expect(runReducer(oneHeart, { type: 'SACRIFICE', cardIds: [] })).toBe(oneHeart);
   });
 
-  it('[GP-06] grudgeRelease rules stay dormant on mistakes while firstMistakeSinceSet setup rules cap at once per Set', () => {
+  it('[GP-06] firstMistakeSinceSet setup rules cap at once per Set and Panda Last Stand doubles standalone & Set damage at 1 heart', () => {
     let s = withWeapons(
-      startFight({ save: { selectedFighter: 'Panda' }, level: dummyLevel({ rules: { hearts: 5, startingHints: 0, timer: 120, boardSize: 12 } }), features: ['hearts', 'gear', 'coins', 'hints'] }),
+      startFight({ save: { selectedFighter: 'Panda' }, level: dummyLevel({ rules: { hearts: 3, startingHints: 0, timer: 120, boardSize: 12 } }), features: ['hearts', 'gear', 'coins', 'hints'] }),
       relic([
         { trigger: { on: 'mistake' }, when: [{ kind: 'firstMistakeSinceSet' }], effects: [{ do: 'damage', amount: 8 }, { do: 'hint', amount: 1 }, { do: 'coins', amount: 2 }, { do: 'nextSetMultiplier', times: 1.3 }] },
-        { trigger: { on: 'grudgeRelease' }, effects: [{ do: 'damage', amount: 20 }] },
       ]),
     );
     const hp0 = s.foeHp;
-    s = miss(s);
+    s = miss(s); // 3 -> 2 hearts (not at 1 heart: 1× damage = 8 * 16 = 128)
     expect(hp0 - s.foeHp).toBe(128);
-    expect(s.passive.grudge).toBe(1);
+    expect(s.hearts).toBe(2);
     expect(s.stats.hints).toBe(1);
     expect(s.coins).toBe(2);
     expect(s.nextSetMultiplier).toBeGreaterThan(1);
     expect(s.mistakeRewardUsedThisSet).toBe(true);
     const [mult1, hp1] = [s.nextSetMultiplier, s.foeHp];
-    s = miss(s);
+    s = miss(s); // 2 -> 1 heart (firstMistakeSinceSet already spent, so zero extra proc)
     expect(s.foeHp).toBe(hp1);
-    expect(s.passive.grudge).toBe(2);
+    expect(s.hearts).toBe(1);
     expect(s.stats.hints).toBe(1);
     expect(s.coins).toBe(2);
     expect(s.nextSetMultiplier).toBe(mult1);
-    const afterSet = playSet(s);
-    expect(afterSet.passive.grudge).toBe(0);
+    const afterSet = playSet(s); // at 1 heart: 6 base * 1.3 * 2 (Last Stand) * 16 = 250
     expect(afterSet.mistakeRewardUsedThisSet).toBe(false);
-    expect(s.foeHp - afterSet.foeHp).toBeGreaterThanOrEqual(40 * 16);
+    expect(s.foeHp - afterSet.foeHp).toBe(Math.round(6 * 1.3 * 2 * 16));
   });
 
   it('[GP-08] Time Bomb defusal throws bomb at foe with fuse-proximity bonus (+8 / +14 / +24, zero Power)', () => {

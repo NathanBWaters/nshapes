@@ -463,7 +463,7 @@ describe('Bucket 2 PBT — 0. ICON_REGISTRY Exhaustive Data Integrity', () => {
     expect(FIGHTERS.length).toBeGreaterThanOrEqual(15);
     for (const f of FIGHTERS) check(`fighter:${f.name}`, f.icon);
 
-    expect(ALL_PASSIVE_IDS.length).toBeGreaterThanOrEqual(21);
+    expect(ALL_PASSIVE_IDS.length).toBeGreaterThanOrEqual(20);
     for (const pid of ALL_PASSIVE_IDS) check(`passive:${pid}`, PASSIVES[pid].icon);
 
     for (const u of UPGRADES) check(`upgrade:${u.id}`, u.icon);

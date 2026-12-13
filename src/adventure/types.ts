@@ -248,7 +248,7 @@ export interface WeaponGrowthDef {
 }
 export interface SummitRunScaling { scalingRateMult?: number; resonanceMult?: number; startingSlotPower?: number; weaponStarforge?: Readonly<Record<string, number>>; evoMasteryMult?: number; }
 export type PassiveId =
-  | 'nine_lives' | 'scrappy' | 'combo' | 'hot_streak' | 'grudge' | 'thick_hide' | 'patience' | 'deep_freeze'
+  | 'nine_lives' | 'scrappy' | 'combo' | 'hot_streak' | 'last_stand' | 'patience' | 'deep_freeze'
   | 'zoomies' | 'fetch' | 'big_scoop' | 'tidal_counter' | 'living_monument' | 'crucible_blaze'
   | 'chromatic_ladder' | 'counterfeit_stamp' | 'three_shell_finale' | 'voltaic_storm' | 'coiled_ambush'
   | 'four_four_pocket' | 'third_card_crown';
@@ -313,7 +313,7 @@ export type RunEventType =
   | 'face_down' | 'card_revealed' | 'countdown' | 'bomb' | 'triple' | 'shuffle' | 'attr_shift'
   | 'card_removed' | 'time_stolen' | 'inactivity' | 'fire' | 'hint' | 'mistake' | 'time_up'
   | 'moves_out' | 'time_gain' | 'nine_lives' | 'combo' | 'hot_streak' | 'hot_streak_hit' | 'grudge'
-  | 'grudge_release' | 'thick_hide' | 'patience' | 'freeze' | 'redeal' | 'scoop' | 'tidal_counter'
+  | 'grudge_release' | 'thick_hide' | 'last_stand' | 'patience' | 'freeze' | 'redeal' | 'scoop' | 'tidal_counter'
   | 'fetch' | 'cairn_petrify' | 'cairn_chisel' | 'cairn_shatter' | 'cairn_crumble' | 'ember_kindle'
   | 'ember_devour' | 'ember_ash' | 'ladder_climb' | 'ladder_repeat' | 'contraband' | 'stamp_ready'
   | 'felony_bust' | 'shell_veil' | 'shell_match' | 'shell_peek' | 'shell_snap' | 'storm_start'
@@ -354,7 +354,7 @@ export interface FightLogEntry {
 }
 
 export interface PassiveState {
-  nineLivesLeft: number; hotStreak: boolean; grudge: number; zoomiesIn: number; scoopIn: number;
+  nineLivesLeft: number; hotStreak: boolean; zoomiesIn: number; scoopIn: number;
   tidalCounters: number; cairnShatteredCount: number; prismPrevDiff: number; prismRung: number; prismFreeNote: boolean;
   stampReady: boolean; stampProgress: number; stormTier: 0 | 1 | 2; stormMsLeft: number; stormSatisfied: boolean;
   stormAddedAttrs: AttributeName[]; stormSetsLeft: number; viperCoilMult: number; viperFlurryStep: 0 | 1 | 2 | 3;

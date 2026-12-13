@@ -415,6 +415,19 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     expect(foxBd.finalBonus).toBe(0);
     expect(fox.lastSetIgnition?.followUps).toBeUndefined();
     expect(foxBd.finalTotal).toBe(Math.round(foxBd.finalBase * foxBd.finalMult));
+
+    // Panda Last Stand: primed equation lights up ×2 strictly at 1 heart, and match receipt matches exact 2× total
+    const pandaSafe = startFight({ level: dummyLevel, save: { selectedFighter: 'Panda' }, features: ['hearts', 'gear'] });
+    const primedSafe = computePrimedEquation({ ...pandaSafe, hearts: 3, maxHearts: 3 });
+    expect(primedSafe.items.some(i => i.sourceRef === 'passive:last_stand')).toBe(false);
+    const pandaOne = { ...pandaSafe, hearts: 1, maxHearts: 3 };
+    const primedOne = computePrimedEquation(pandaOne);
+    expect(primedOne.items.some(i => i.sourceRef === 'passive:last_stand' && i.value === '×2')).toBe(true);
+    expect(primedOne.mult).toBeCloseTo(primedSafe.mult * 2, 4);
+    const afterPandaOne = playSet(pandaOne);
+    const pandaBd = buildBalatroBreakdown(afterPandaOne.lastSetIgnition!);
+    expect(pandaBd.finalTotal).toBe(Math.round(pandaBd.finalBase * pandaBd.finalMult));
+    expect(pandaBd.steps.some(st => st.sourceRef === 'passive:last_stand')).toBe(true);
   });
 
   it('[FX-24] ParryIntentBar renders a 60fps GPU scaleX fill with zero layout width percentage', () => {

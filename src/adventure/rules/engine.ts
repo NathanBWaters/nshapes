@@ -35,7 +35,7 @@ import {
   dealDamage, destroyCards, effectiveBanishedColors, effectiveScalingRate, emit, empowerBoard,
   empowerSlots, empowerSlotsByIndices, enqueue, ensureBoardHasSet, foeMultiplier, foldSetRuleDamage,
   forfeitShields, GRID_COLS, growBoard, heal, hurt, igniteCards, isCardEmber, isShadingActiveNow,
-  kindleEmberSlots, liftFogSlots, liveRulesBundleOf, liveRulesOf, markCards, MAX_BURNS_PER_ACTION, multiplyCardPower,
+  kindleEmberSlots, lastStandMultiplier, liftFogSlots, liveRulesBundleOf, liveRulesOf, markCards, MAX_BURNS_PER_ACTION, multiplyCardPower,
   newLinkSlots, notifyEvoEvent, powerCardBonusFor, recordDestroyedLink, recordFmOwnTrigger,
   recordRuleFiring, recordRuleZeroOp, redeal, scaleSlotPower, shrinkBoard, simplify, stampCardHolo,
   stampCardMarked, syncLiveSynergy, totalCompoundingFightMult, totalShields, touchable as touchableIdx,
@@ -104,7 +104,6 @@ const DIRECT_SET_TRIGGERS = new Set<Trigger['on']>([
   'offRopeSet',
   'singleChainedMatched',
   'chestUnopenedSet',
-  'grudgeRelease',
   'cairnChiseled',
   'cairnShattered',
   'emberDevoured',
@@ -183,9 +182,7 @@ const describeRuleSource = (
                       ? 'trap defused'
                       : trigger.on === 'trick'
                         ? cleanCallout || 'trick payout'
-                        : trigger.on === 'grudgeRelease'
-                            ? 'Grudge release'
-                            : trigger.on === 'cairnChiseled'
+                        : trigger.on === 'cairnChiseled'
                               ? 'Cairn chiseled'
                               : trigger.on === 'cairnShattered'
                                 ? 'Cairn shattered'
@@ -778,7 +775,6 @@ export const scaleCount = (d: Draft, per: Scale, ownerWeaponId?: string): number
     case 'orangeOnBoard': return d.board.filter((c, i) => touchableIdx(d, i) && c.color === 'red').length;
     case 'banishedColors': return effectiveBanishedColors(d).length;
     case 'tightropeStreak': return d.tightropeStreak ?? 0;
-    case 'grudgeReleased': return d._setCtx?.grudgeReleased ?? 0;
     case 'cairnTier': {
       const inSet = d._setCtx?.cairnMaxTierInSet ?? 0;
       if (inSet > 0) return inSet;
@@ -1132,30 +1128,38 @@ const runEffect = (
     const times = takeDouble(d) ? 2 : 1;
     let ran = false;
     const noRift = e.do === 'time' ? Boolean(e.noRiftRetrigger) : false;
-    for (let i = 0; i < times; i++) {
-      const didTrigger = runWeaponEffect(d, e, ruleKey);
-      // Canonical `autoSet` (via `applyMatch`) already enqueues `weapon('echo')` + Echo metrics only when a Set fires.
-      if (kind === 'echo') {
-        if (didTrigger) ran = true;
-      } else {
-        if (
-          (kind !== 'growth' &&
-            kind !== 'heal' &&
-            kind !== 'coin' &&
-            kind !== 'fire' &&
-            kind !== 'time' &&
-            kind !== 'hint') ||
-          didTrigger
-        ) {
-          enqueue(d, 'weapon', kind, undefined, noRift ? { noRiftRetrigger: true } : undefined);
+    const standaloneMult = !d._setCtx && kind !== 'echo' ? lastStandMultiplier(d) : 1;
+    const prevSetMult = d._setMultiplier;
+    if (standaloneMult > 1) d._setMultiplier = prevSetMult * standaloneMult;
+    try {
+      for (let i = 0; i < times; i++) {
+        const didTrigger = runWeaponEffect(d, e, ruleKey);
+        // Canonical `autoSet` (via `applyMatch`) already enqueues `weapon('echo')` + Echo metrics only when a Set fires.
+        if (kind === 'echo') {
+          if (didTrigger) ran = true;
+        } else {
+          if (
+            (kind !== 'growth' &&
+              kind !== 'heal' &&
+              kind !== 'coin' &&
+              kind !== 'fire' &&
+              kind !== 'time' &&
+              kind !== 'hint') ||
+            didTrigger
+          ) {
+            enqueue(d, 'weapon', kind, undefined, noRift ? { noRiftRetrigger: true } : undefined);
+          }
+          if (didTrigger) ran = true;
         }
-        if (didTrigger) ran = true;
       }
+    } finally {
+      if (standaloneMult > 1) d._setMultiplier = prevSetMult;
     }
     return { didWork: ran, foldedBase: 0 };
   }
 
-  const setMult = d._setCtx?.nonFoeMult ?? d._setMultiplier;
+  const standaloneMult = !d._setCtx ? lastStandMultiplier(d) : 1;
+  const setMult = (d._setCtx?.nonFoeMult ?? d._setMultiplier) * standaloneMult;
   const activeFold = d._setCtx?.fold ?? (d._setFold && !d._setFold.inAutoSet && d._setCtx === d._setFold.setCtx ? d._setFold : null);
 
   switch (e.do) {

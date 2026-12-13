@@ -733,7 +733,7 @@ const BRANCHES: LevelInput[] = [
   },
   {
     id: '2-8B', branchOf: '2-8', biome: 'woods', name: 'Panda\'s Grove', introduces: 'fighter_grudge',
-    // Fighter trial: soak hits with Overshields, stack grudges, release one massive Set. Mending Charm (★★) keeps you standing.
+    // Fighter trial: risk dropping to 1 heart to activate Panda's 2× Last Stand damage for huge hits. Mending Charm (★★) gives an escape hatch.
     rules: { attributes: A3, timer: 68, hearts: 4, startingHints: 1 },
     foes: [{ name: 'Ram-Grudge', alienSlug: 'ram-grudge', icon: 'caro-asercion/boar', hp: 4640, taunt: 'Go on, Panda! Miss a match on purpose—I dare ya!' }],
     challenge: { kind: 'bigHit', n: 18 }, coinMultiplier: 2.1, difficulty: 3,

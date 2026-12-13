@@ -29,7 +29,7 @@ const makeFoeProfile = (
   particles: { ...FOE_BASE.particles, ...overrides.particles },
 });
 
-// ═══ FIGHTER PASSIVE PROFILES (all 21 core PassiveIds) ═════════════════════
+// ═══ FIGHTER PASSIVE PROFILES (all 20 core PassiveIds + legacy aliases) ═══
 export const PASSIVE_DOPAMINE_PROFILES: Record<PassiveId, WeaponVfxProfile> & Record<string, WeaponVfxProfile> = {
   nine_lives: vfx(['#16AA98', '#FACC15', '#FFFDF5', '#0E2421'], ['botanical-bloom', 'sacred-halo', 'ribbon'],
     ['heart', 'star4', 24, 'fountain', 120, 280, -85, 0.94, 6, 13, 680, 3.5, ['#16AA98', '#FACC15', '#FB7185', '#FFFFFF']], 'lorc/cat', 1.3),
@@ -39,6 +39,8 @@ export const PASSIVE_DOPAMINE_PROFILES: Record<PassiveId, WeaponVfxProfile> & Re
     ['spark', 'star4', 18, 'slash', 180, 365, 20, 0.9, 5, 11, 460, 7, ['#F97316', '#FACC15', '#EF4444', '#FFFFFF']], 'lorc/lightning-branches', 1.15, { slashAngleDeg: -16 }),
   hot_streak: vfx(['#EF4444', '#F97316', '#FEF08A', '#260E09'], ['inferno-char', 'inferno-wave', 'ribbon'],
     ['ember', 'star4', 26, 'fountain', 140, 330, -160, 0.93, 5, 13, 620, 5, ['#EF4444', '#F97316', '#FEF08A', '#FFFFFF']], 'lorc/fireball', 1.3),
+  last_stand: vfx(['#EA580C', '#F59E0B', '#FEF3C7', '#1F0F08'], ['sonic-bass', 'blast-crater', 'pulse'],
+    ['shard', 'ember', 26, 'radial', 170, 360, 210, 0.91, 6, 14, 600, 6.5, ['#EA580C', '#F59E0B', '#DC2626', '#FEF08A']], 'lorc/fist', 1.3),
   grudge: vfx(['#9A3412', '#F59E0B', '#FEF3C7', '#1F0F08'], ['sonic-bass', 'blast-crater', 'pulse'],
     ['shard', 'ember', 24, 'radial', 165, 350, 220, 0.91, 6, 14, 580, 6, ['#9A3412', '#F59E0B', '#DC2626', '#292524']], 'lorc/fist', 1.25),
   thick_hide: vfx(['#0F766E', '#5EEAD4', '#F0FDFA', '#0C2422'], ['botanical-bloom', 'sacred-halo', 'pulse'],
@@ -153,6 +155,8 @@ export const EVENT_DOPAMINE_PROFILES: Record<RunEventType, WeaponVfxProfile> = {
     ['shard', 'ember', 24, 'radial', 165, 350, 220, 0.91, 6, 14, 580, 6, ['#9A3412', '#F59E0B', '#DC2626', '#292524']], 'lorc/fist', 1.25),
   grudge_release: vfx(['#9A3412', '#F59E0B', '#FEF3C7', '#1F0F08'], ['sonic-bass', 'blast-crater', 'pulse'],
     ['shard', 'ember', 28, 'radial', 165, 350, 220, 0.91, 6, 14, 620, 6, ['#9A3412', '#F59E0B', '#DC2626', '#292524']], 'lorc/fist', 1.35),
+  last_stand: vfx(['#EA580C', '#F59E0B', '#FEF3C7', '#1F0F08'], ['sonic-bass', 'blast-crater', 'pulse'],
+    ['shard', 'ember', 28, 'radial', 170, 360, 210, 0.91, 6, 14, 620, 6.5, ['#EA580C', '#F59E0B', '#DC2626', '#FEF08A']], 'lorc/fist', 1.35),
   patience: vfx(['#1D4ED8', '#38BDF8', '#EFF6FF', '#0E1930'], ['chrono-rewind', 'clock-warp', 'beam'],
     ['sand', 'snowflake', 20, 'swirl', 110, 255, 40, 0.94, 5, 12, 600, -5, ['#1D4ED8', '#38BDF8', '#93C5FD', '#FFFFFF']], 'lorc/hourglass', 1.15),
   freeze: vfx(['#0284C7', '#A5F3FC', '#FFFFFF', '#0B1E30'], ['frost-shatter', 'frost-nova', 'beam'],

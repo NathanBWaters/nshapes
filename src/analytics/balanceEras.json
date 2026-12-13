@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E66",
-  "currentAppVersion": "0.1.386",
+  "currentEraId": "E67",
+  "currentAppVersion": "0.1.389",
   "eras": [
     {
       "id": "E0",
@@ -1346,24 +1346,45 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E67",
+      "minVersion": "0.1.389",
+      "date": "2026-12-13",
+      "commit": "31d533ac",
+      "summary": "Simplify Panda passive to Last Stand (2x damage at 1 heart)",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "0aaf1656be57b08b",
-      "src/adventure/engine/run.ts": "559e7e996bc47b89",
-      "src/adventure/engine/fight.ts": "db2a444b6a3a0550",
+      "src/adventure/engine/run.ts": "9edd0ea836867db0",
+      "src/adventure/engine/fight.ts": "98b2efdb347da826",
       "src/adventure/engine/gear.ts": "b33e7d6cb2863af7",
-      "src/adventure/engine/evolutions.ts": "001cd894aaf696ae",
+      "src/adventure/engine/evolutions.ts": "b3ef79c99ed0a155",
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
       "src/adventure/engine/parry.ts": "0da921ecde91194c",
-      "src/adventure/engine/passives.ts": "523ca0aaaedd218d",
+      "src/adventure/engine/passives.ts": "2a284499dead3ab0",
       "src/adventure/engine/sets.ts": "d5a03d22927598eb",
       "src/adventure/engine/sources.ts": "c37b60e419596503",
       "src/adventure/engine/dealer.ts": "0142302cc0d028ee",
       "src/adventure/engine/surge.ts": "6d0fece810ef00fc",
-      "src/adventure/rules/engine.ts": "9f046a7d62d3eb58",
+      "src/adventure/rules/engine.ts": "866447e672f4f41a",
       "src/adventure/loadout.ts": "b6925a1016e8aef1",
       "src/adventure/weaponLevels.ts": "c4f6d631b0c99917",
       "src/adventure/data/rules.ts": "1a7ea280cc4d0a55",
@@ -1378,7 +1399,7 @@
       "src/utils/enemyEffects.ts": "be5db0e52d75b7c5",
       "src/utils/enemyFactory.ts": "d697188a72afd4c8",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "efc18abf44a3b0d2",
+      "src/spire/data/encounters.ts": "24a8228958cbbe93",
       "src/spire/data/events.ts": "508ba88ce19154b1",
       "src/spire/engine/bridge.ts": "93f35435707b9d78",
       "src/spire/engine/runState.ts": "0fb00319b509a37e",
@@ -1625,7 +1646,7 @@
         "March Hare": "a556a1dec1a1e430",
         "Monkey": "e51a0e9a8afd8175",
         "Orange Tabby": "cc99d1910fce01bf",
-        "Panda": "79aef5f27187505a",
+        "Panda": "bbb486068335f661",
         "Plump Pig": "27f1e5bc6150a401",
         "Sleepy Sloth": "68709b693888eaeb",
         "Sly Fox": "73245ac1032f8576"

@@ -310,9 +310,9 @@ describe('fight events → sounds', () => {
 
   it('every event has a row, catalyst_spawn is removed, and every row names a real cue', () => {
     for (const cue of Object.values(EVENT_CUE)) if (cue) expect(CUE_NAMES).toContain(cue);
-    expect([Object.keys(EVENT_CUE).length, 'dimension_up' in EVENT_CUE, 'catalyst_spawn' in EVENT_CUE]).toEqual([123, true, false]);
+    expect([Object.keys(EVENT_CUE).length, 'dimension_up' in EVENT_CUE, 'catalyst_spawn' in EVENT_CUE]).toEqual([124, true, false]);
     expect(EVENT_CUE).toMatchObject({
-      card_revealed: 'cardReveal', evo_counter: null, monkey_crown: 'ricochet', evolution_ascend: 'evoCharge',
+      card_revealed: 'cardReveal', evo_counter: null, monkey_crown: 'ricochet', last_stand: 'bigHit', evolution_ascend: 'evoCharge',
       shield_gained: 'shield', shield_blocked: 'shield', evo_almost: 'evoAlmost', evo_progress: 'evoProgress',
       evo_charge: 'evoCharge', holo_spawn: 'twinkle', marked: 'armed',
     });

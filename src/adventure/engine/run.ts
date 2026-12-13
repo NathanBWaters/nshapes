@@ -89,7 +89,7 @@ import {
   addCoins, addConnection, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
   chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, dealDamage, destroyCards, drawCard, emit,
   empowerBoard, enqueue, ensureBoardHasSet, ensureMutableDeck, ensureMutableRoundStatsMatch, ensureSlotBonus, ensureSlotBonusBySource, finish, flushRevealedCards, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
-  igniteCardSlots, isCardEmber, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyBridgeTriggered, notifyEvoEvent,
+  igniteCardSlots, isCardEmber, isShadingActiveNow, lastStandMultiplier, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyBridgeTriggered, notifyEvoEvent,
   passiveTuningOf, pruneSimplifiedAttributes, recordDestroyedLink, recordFmColorSet, recordWeaponEffectTriggered, recycle, refill, reflashVeiledShells, refreshSources, removeBoardSlots, returnToDeck, rollBridges, setSynergy,
   syncEnemyCounters, syncLiveSynergy, syncTraps, toDeckCard, totalShields, touchable, updateCards,
   MAX_BOARD, MAX_BURNS_PER_ACTION, type AutoSetOptions, type Draft, type FightHooks, type SetDamageFold, TIME_HEADROOM,
@@ -3448,7 +3448,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       hurt(d, 1, { bypassShield: true });
 
       const sweptCards = chosenIndices.map(i => d.board[i]);
-      const shockDmg = dealDamage(d, SACRIFICE_BASE_DAMAGE * foeMultiplier(d));
+      const shockDmg = dealDamage(d, SACRIFICE_BASE_DAMAGE * lastStandMultiplier(d) * foeMultiplier(d));
       emit(d, 'hit', shockDmg, 'Sacrifice!', { slots: chosenIndices, cards: sweptCards });
       bumpSynergy(d, 'destruction', sweptCards.length);
       for (let k = 0; k < sweptCards.length; k++) {

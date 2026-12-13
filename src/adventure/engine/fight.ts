@@ -119,7 +119,6 @@ export type FightEventKind =
   | 'coinsEarnedMilestone'
   | 'rally' | 'clarity' | 'glassReforged' | 'fogFlipped' | 'albumComplete' | 'laserHitHolo'
   | 'offRopeSet' | 'singleChainedMatched' | 'chestUnopenedSet' | 'comboStep'
-  | 'grudgeRelease'
   | 'cairnChiseled' | 'cairnShattered'
   | 'emberDevoured'
   | 'ladderClimb'
@@ -202,8 +201,6 @@ export interface SetContext {
   hinted?: boolean;
   /** Number of Holo cards matched in this Set */
   holoInSet?: number;
-  /** Panda Grudge stacks released by this Set (for `grudgeRelease` skill nodes) */
-  grudgeReleased?: number;
   /** True when this Set was scored by an Echo / autoSet */
   isEcho?: boolean;
   /** True when Rift should not retrigger on time gain from this Set */
@@ -2636,20 +2633,16 @@ export const rollBridges = (d: Draft, trigger: BridgeTriggerType): Weapon[] => {
   });
 };
 
-// ─── Unified Overshield (D2) & Panda Grudge (D9) ────────────────────────────
+// ─── Unified Overshield (D2) & Panda Last Stand ─────────────────────────────
 
 export const totalShields = (d: Pick<RunState, 'shields' | 'waveShields'>): number =>
   Math.max(0, d.shields ?? 0) + Math.max(0, d.waveShields ?? 0);
 
-/** Panda Grudge: build 1 Grudge stack on any actual Heart loss OR Shield-blocked hit (up to `grudge.max`). */
-export const chargeGrudge = (d: Draft) => {
-  if (!hasPassive(d, 'grudge')) return;
-  const max = Math.max(1, tuning(d, 'grudge.max'));
-  if (d.passive.grudge < max) {
-    d.passive.grudge += 1;
-    emit(d, 'grudge', d.passive.grudge);
-  }
-};
+/** Panda (`last_stand`): standing 2× damage multiplier while at exactly 1 heart. */
+export const lastStandMultiplier = (d: Draft): number =>
+  hasPassive(d, 'last_stand') && d.hearts === 1
+    ? Math.max(1, tuning(d, 'lastStand.multiplier') || 2)
+    : 1;
 
 /** Grant persistent (`fight`, capped at MAX_SHIELDS = 5) or wave-expiring (`wave`) Overshield(s). */
 export const addShields = (d: Draft, amount: number, scope: 'fight' | 'wave' = 'fight'): number => {
@@ -2709,7 +2702,6 @@ export const consumeShieldHit = (d: Draft): boolean => {
   bumpSynergy(d, 'shields', 1);
   emit(d, 'shield_blocked', totalShields(d));
   enqueue(d, 'shieldBlocked');
-  chargeGrudge(d);
   if (hasPassive(d, 'coiled_ambush') && tuning(d, 'viper.shieldFullCoil') > 0) {
     d.passive.viperCoilMult = Math.max(1.1, tuning(d, 'viper.coilMaxMult'));
   }
@@ -2726,14 +2718,11 @@ export const hurt = (d: Draft, amount: number, opts?: { bypassShield?: boolean }
     }
   }
   if (remaining <= 0) return;
-  const prevHearts = d.hearts;
   d.hearts = Math.max(0, d.hearts - remaining);
-  const lost = Math.max(0, prevHearts - d.hearts);
   d.roundStats.damageReceived += remaining;
   d.fightMetrics.heartsLost += remaining;
   emit(d, 'hurt', remaining);
   enqueue(d, 'hurt');
-  for (let k = 0; k < Math.max(1, lost); k++) chargeGrudge(d);
   if (d.hearts === 0 && d.passive.nineLivesLeft > 0) {
     d.passive.nineLivesLeft -= 1;
     d.hearts = 1;
@@ -2743,14 +2732,21 @@ export const hurt = (d: Draft, amount: number, opts?: { bypassShield?: boolean }
   }
   if (d.hearts === 1) signalGrowth(d, { on: 'feat', name: 'lastHeart' });
   if (d.hearts > 0) {
-    for (const w of rollBridges(d, 'onHealthLoss')) {
-      if (w.bridgeEffect?.effect === 'explosion') {
-        const hit = destroyCards(d, areaIndices(d, { shape: 'random', count: 4 }), 'explosion');
-        if (hit > 0) {
-          enqueue(d, 'weapon', 'explosion');
-          notifyBridgeTriggered(d, w);
+    const standaloneMult = !d._setCtx ? lastStandMultiplier(d) : 1;
+    const prevSetMult = d._setMultiplier;
+    if (standaloneMult > 1) d._setMultiplier = prevSetMult * standaloneMult;
+    try {
+      for (const w of rollBridges(d, 'onHealthLoss')) {
+        if (w.bridgeEffect?.effect === 'explosion') {
+          const hit = destroyCards(d, areaIndices(d, { shape: 'random', count: 4 }), 'explosion');
+          if (hit > 0) {
+            enqueue(d, 'weapon', 'explosion');
+            notifyBridgeTriggered(d, w);
+          }
         }
       }
+    } finally {
+      if (standaloneMult > 1) d._setMultiplier = prevSetMult;
     }
   }
 };

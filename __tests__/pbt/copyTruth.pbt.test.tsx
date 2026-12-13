@@ -1394,9 +1394,9 @@ describe('PBT 2.0 Copy Truth — 2. All 168 Weapon Evolutions', () => {
 // ─── 3. ALL FIGHTERS × CORE PASSIVES ───────────────────────────────────────
 
 describe('PBT 2.0 Copy Truth — 3. Fighters & Core Passives', () => {
-  it('verifies all 15 fighters, 21 core passives, and DamageSourceExplainer copy honesty', () => {
+  it('verifies all 15 fighters, 20 core passives, and DamageSourceExplainer copy honesty', () => {
     expect(FIGHTERS.length).toBeGreaterThanOrEqual(15);
-    expect(ALL_PASSIVE_IDS.length).toBeGreaterThanOrEqual(21);
+    expect(ALL_PASSIVE_IDS.length).toBeGreaterThanOrEqual(20);
     const violations: string[] = [];
 
     // 1. All core passives match `describePassive(id, PASSIVE_TUNING[id])`

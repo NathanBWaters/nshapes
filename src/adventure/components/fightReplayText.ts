@@ -59,6 +59,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   hot_streak_hit: l => `Hot Streak ×${l.amount}`,
   grudge: l => `Grudge stored (${l.amount})`,
   grudge_release: l => `Grudge released (+${l.amount} to the match)`,
+  last_stand: l => (l.text ? `Last Stand: ${l.text}` : 'Last Stand (2× damage at 1 heart)'),
   power_up: l => `Weapon scaled up: ${l.text ?? 'stronger'}`,
   patience: l => `Patience (+${l.amount} to the match)`,
   freeze: l => `Frozen ${Math.round((l.amount ?? 0) / 100) / 10}s`,

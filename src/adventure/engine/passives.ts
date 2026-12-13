@@ -29,6 +29,7 @@ import {
   hurt,
   isCardEmber,
   kindleEmberSlots,
+  lastStandMultiplier,
   mods,
   passiveTuningOf,
   powerCardBonusFor,
@@ -48,7 +49,6 @@ import { allSets, countDifferentAttributes, hasAnySet, isSelectable } from './se
 export const restingPassiveState = (): PassiveState => ({
   nineLivesLeft: 0,
   hotStreak: false,
-  grudge: 0,
   zoomiesIn: 0,
   scoopIn: 0,
   tidalCounters: 0,
@@ -85,18 +85,14 @@ export const initPassives = (d: Draft) => {
     viperCoilMult: 1,
     hareFermataShield: has('four_four_pocket') && tuning(d, 'beat.waveStartFermata') > 0,
   };
-  // Wave-expiring Overshields (Panda Thick Hide per-wave Shield + Tabby Wave-1 Shield)
+  // Wave-expiring Overshield (Orange Tabby Wave-1 Shield)
   // Level 1-2 (`Red Clover`, Hearts intro): gate Orange Tabby's Wave-1 Shield OFF so a mistake
   // genuinely costs a Heart as taught without an unexplained blue Shield chip before Passives/Shields exist.
-  const thickHideWave1 = has('thick_hide')
-    ? Math.max(0, tuning(d, 'thickHide.perWave'))
-    : 0;
   const tabbyWave1 =
     has('nine_lives') && d.level.id !== '1-2'
       ? Math.max(0, tuning(d, 'nineLives.waveShield'))
       : 0;
-  const waveShields = thickHideWave1 + tabbyWave1;
-  d.waveShields = waveShields;
+  d.waveShields = tabbyWave1;
 };
 
 /** Called right after the opening board or wave board is dealt & foe start has run. */
@@ -136,7 +132,7 @@ export const onBoardReadyPassives = (d: Draft) => {
 
 /** Cleanly restore any wave-scoped passive timers/traits on NEXT_WAVE. */
 export const onWaveStartPassives = (d: Draft) => {
-  d.waveShields = hasPassive(d, 'thick_hide') ? Math.max(0, tuning(d, 'thickHide.perWave')) : 0;
+  d.waveShields = 0;
 
   if (d.passive.stormTier > 0 || d.passive.stormAddedAttrs.length > 0) {
     endStorm(d, { backlash: false, silent: true });
@@ -290,11 +286,11 @@ export const patientWindowMsForMods = (
  */
 export const patientWindowMs = (d: Draft): number => patientWindowMsForMods(mods(d).passiveTuning, d.attributes.length);
 
-/** Flat damage the original passives add to the Set being scored (Scrappy, Combo, Grudge, Patience). */
+/** Flat damage the original passives add to the Set being scored (Scrappy, Combo, Patience). */
 export const passiveSetDamageBreakdown = (
   d: Draft,
   sinceLastMs: number,
-  opts?: { auto?: boolean }
+  _opts?: { auto?: boolean }
 ): { bonus: number; items: FightLogMathItem[] } => {
   let bonus = 0;
   const items: FightLogMathItem[] = [];
@@ -327,18 +323,6 @@ export const passiveSetDamageBreakdown = (
     if (steps > 0) {
       bonus += steps;
       items.push({ label: 'Combo', amount: steps, note: `${steps} bonus Combo step${steps === 1 ? '' : 's'}`, scalingTier: 'base' });
-    }
-  }
-  if (!opts?.auto && !d._setCtx?.isEcho && hasPassive(d, 'grudge') && d.passive.grudge > 0) {
-    const count = d.passive.grudge;
-    const release = count * tuning(d, 'grudge.damage');
-    emit(d, 'grudge_release', release);
-    d.passive.grudge = 0;
-    if (d._setCtx) d._setCtx.grudgeReleased = count;
-    enqueue(d, 'grudgeRelease');
-    bonus += release;
-    if (release !== 0) {
-      items.push({ label: 'Grudge release', amount: release, note: `${count} stored mistake${count === 1 ? '' : 's'}`, scalingTier: 'base' });
     }
   }
   if (hasPassive(d, 'patience') && sinceLastMs >= patientWindowMs(d)) {
@@ -884,6 +868,21 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
           recycle(d, toRecycle, { skipFoeDrawEffects: true, quiet: true });
         }
       });
+    }
+  }
+
+  // ── 0. Panda (`last_stand` — Last Stand: 2× damage while at 1 heart) ──
+  // Standing health-state multiplier: applies to ALL matches (including Echo Matches) while at 1 heart.
+  if (hasPassive(d, 'last_stand') && d.hearts === 1) {
+    const multVal = lastStandMultiplier(d);
+    if (multVal > 1) {
+      addMult('Last Stand', multVal, 'at 1 heart', 'passive:last_stand');
+      if (!inp.auto) {
+        const disp = Math.round(multVal * 100) / 100;
+        postTasks.push(() => {
+          emit(d, 'last_stand', undefined, `${disp}× LAST STAND!`);
+        });
+      }
     }
   }
 

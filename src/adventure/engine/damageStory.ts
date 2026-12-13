@@ -356,8 +356,11 @@ export const resolveDamageSourceMeta = (
       return { id: 'passive:hot_streak', name: p.name, kind: 'passive', icon: p.icon };
     }
     if (opts.line.type === 'grudge_release') {
-      const p = PASSIVES.grudge;
-      return { id: 'passive:grudge', name: p.name, kind: 'passive', icon: p.icon };
+      return { id: 'passive:grudge', name: 'Grudge', kind: 'passive', icon: 'lorc/fist' };
+    }
+    if (opts.line.type === 'last_stand') {
+      const p = PASSIVES.last_stand;
+      return { id: 'passive:last_stand', name: p.name, kind: 'passive', icon: p.icon };
     }
     if (opts.line.type === 'patience') {
       const p = PASSIVES.patience;
@@ -407,7 +410,8 @@ export const resolveDamageSourceMeta = (
   }
   if (low.includes('hot streak')) return { id: 'passive:hot_streak', name: PASSIVES.hot_streak.name, kind: 'passive', icon: PASSIVES.hot_streak.icon };
   if (low.includes('scrappy')) return { id: 'passive:scrappy', name: PASSIVES.scrappy.name, kind: 'passive', icon: PASSIVES.scrappy.icon };
-  if (low.includes('grudge')) return { id: 'passive:grudge', name: PASSIVES.grudge.name, kind: 'passive', icon: PASSIVES.grudge.icon };
+  if (low.includes('last stand')) return { id: 'passive:last_stand', name: PASSIVES.last_stand.name, kind: 'passive', icon: PASSIVES.last_stand.icon };
+  if (low.includes('grudge')) return { id: 'passive:grudge', name: 'Grudge', kind: 'passive', icon: 'lorc/fist' };
   if (low.includes('patience')) return { id: 'passive:patience', name: PASSIVES.patience.name, kind: 'passive', icon: PASSIVES.patience.icon };
   if (low.includes('combo')) return { id: 'passive:combo', name: PASSIVES.combo.name, kind: 'passive', icon: PASSIVES.combo.icon };
   if (low.includes('big scoop')) return { id: 'passive:big_scoop', name: PASSIVES.big_scoop.name, kind: 'passive', icon: PASSIVES.big_scoop.icon };

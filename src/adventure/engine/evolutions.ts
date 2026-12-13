@@ -30,6 +30,7 @@ import {
   ensureMutableWeaponEvolutions,
   foeMultiplier,
   GRID_COLS,
+  lastStandMultiplier,
   mods,
   notifyEvoEvent,
   recordFmWeaponEvo,
@@ -471,7 +472,7 @@ const triggerEncoreFinale = (
   const prevChain = d._chain;
   d._chain = ['weapon:encore-mask'];
   try {
-    emit(d, 'hit', dealDamage(d, encoreDamage * foeMultiplier(d)), 'Encore!');
+    emit(d, 'hit', dealDamage(d, encoreDamage * lastStandMultiplier(d) * foeMultiplier(d)), 'Encore!');
     if (encoreCoins > 0) addCoins(d, encoreCoins);
   } finally {
     d._chain = prevChain;

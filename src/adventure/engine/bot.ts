@@ -668,10 +668,66 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     };
     return m;
   };
+  // Panda (`last_stand`): decide once per fight whether to open with the risky 1-heart 2× gambit.
+  // In Adventure Mode hearts reset every fight, so players often drop to 1 heart right at fight start.
+  // In Starfall Summit hearts persist across all 9 floors, so players only intentionally drop to 1 heart
+  // when already close (<= 2 hearts, or <= 4 on a Boss) rather than burning 8 persistent hearts on Floor 1.
+  const isSummitRun = s.level.id.startsWith('spire-') || s.level.biome === 'summit';
+  const pandaGambitChance =
+    bot.name === 'expert' ? 0.85 : bot.name === 'novice' ? 0.2 : bot.mistakeRate <= 0.08 ? 0.75 : 0.65;
+  const pandaSummitDropBudget = s.level.isBoss ? 4 : 2;
+  const pandaWantsLastStand =
+    s.passives.includes('last_stand') &&
+    s.hearts !== null &&
+    !s.level.rules.sandbox &&
+    (!isSummitRun || s.hearts <= pandaSummitDropBudget) &&
+    rng.next() < pandaGambitChance;
   while ((s.status === 'playing' || s.status === 'intermission') && guard++ < 2000) {
     if (s.status === 'intermission') {
       s = runReducer(s, { type: 'NEXT_WAVE' });
       continue;
+    }
+    // Panda opening gambit: rapidly drop down to 1 heart at fight start to unlock 2× Last Stand damage
+    if (
+      pandaWantsLastStand &&
+      s.matches === 0 &&
+      s.hearts !== null &&
+      s.hearts > 1 &&
+      (s.shields ?? 0) + (s.waveShields ?? 0) === 0 &&
+      (!s.parry || s.parry.phase !== 'windup') &&
+      (s.timeLeft === null || s.timeLeft > 20) &&
+      (s.movesLeft === null || s.movesLeft > s.hearts + 4) &&
+      !s.weapons.some(w => w.id === 'glass-sword' && !s.gear.glassBroken)
+    ) {
+      const dropGoals = chasing(s);
+      const safeToDrop =
+        !dropGoals.includes('fullHearts') && !dropGoals.includes('noMistakes') && !dropGoals.includes('safe');
+      const hotCost = s.board.some(c => c.hot) ? 2 : 1;
+      const foeDmgMult = s.foe.getStatModifiers().damageMultiplier || 1;
+      const estLoss = Math.max(1, Math.floor(hotCost * foeDmgMult));
+      if (safeToDrop && s.hearts - estLoss >= 1) {
+        s = runReducer(s, { type: 'TICK', ms: 500 });
+        if (s.status !== 'playing') continue;
+        const allowCurseDrop = canMatchLockedCurse(s);
+        const selDrop = s.board.filter(c => isCardSelectable(c, allowCurseDrop));
+        if (selDrop.length >= 3) {
+          let badTriple = nearMiss(selDrop, s.attributes, rng);
+          if (!badTriple) {
+            for (let a = 0; a < selDrop.length - 2 && !badTriple; a++) {
+              for (let b = a + 1; b < selDrop.length - 1 && !badTriple; b++) {
+                for (let c = b + 1; c < selDrop.length && !badTriple; c++) {
+                  const cand = [selDrop[a], selDrop[b], selDrop[c]];
+                  if (!isValidCombination(cand, s.attributes).isValid) badTriple = cand;
+                }
+              }
+            }
+          }
+          if (badTriple) {
+            s = submit(s, badTriple);
+            continue;
+          }
+        }
+      }
     }
     const fullBoard = s.level.rules.boardSize ?? getBoardSizeForAttributes(s.attributes.length);
     let selectableCount = 0;
@@ -831,6 +887,9 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         think = Math.max(think, (s.parry.msLeft - 2500) / 1000);
       }
     }
+    // Panda at 1 heart: real players verify cards slightly more carefully to protect their final heart
+    const pandaAtOneHeart = s.passives.includes('last_stand') && s.hearts === 1;
+    if (pandaAtOneHeart) think *= 1.12;
     const ticks = Math.max(1, Math.round(think));
     for (let i = 0; i < ticks && s.status === 'playing'; i++) s = runReducer(s, { type: 'TICK', ms: 1000 });
     if (s.status !== 'playing') continue;
@@ -856,7 +915,8 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         }
       }
     }
-    const slip = rng.next() < bot.mistakeRate * (hinted ? 0.5 : 1) * (rushed ? 2 : 1);
+    const slip =
+      rng.next() < bot.mistakeRate * (hinted ? 0.5 : 1) * (rushed ? 2 : 1) * (pandaAtOneHeart ? 0.45 : 1);
     if (bold || !sets.length || slip) {
       const near = bold || rng.next() < bot.nearMissRate ? nearMiss(selectableCards, s.attributes, rng) : null;
       s = submit(s, near ?? rng.shuffle(selectableCards).slice(0, 3));

@@ -94,7 +94,7 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
     [['field-stone', 'fertile-expanse'], ['growth-seed', 'overgrowth-bloom'], ['wild-card', 'jokers-rainbow'], ['twin-seed', 'sprouting-doubles']], ['field_size', 'holo', 'destruction']),
   mkShell('fox-speed-fire', 'Fox Speed Burn-Echo', 'Sly Fox', 'Speed Combo / Burn / Echo Cascade',
     [['war-drum', 'thunder-anthem'], ['flint-spark', 'cinder-trail'], ['echo-stone', 'resonance-wave'], ['amplifier-coil', 'overvolt-arc']], ['streaks', 'burn', 'echoes']),
-  mkShell('panda-grudge-blast', 'Panda Grudge Blast', 'Panda', 'Shield / Grudge / Explosion Shell',
+  mkShell('panda-grudge-blast', 'Panda Last Stand Blast', 'Panda', 'Last Stand (1♥ 2×) / Shield / Explosion Shell',
     [['blast-powder', 'cluster-charge'], ['life-link', 'heartblast-ward'], ['mending-charm', 'sanctuary-pulse'], ['flint-spark', 'cinder-trail']], ['shields', 'destruction', 'burn']),
   mkShell('axolotl-tidal-counter', 'Axolotl Tidal Counter', 'Axolotl', 'Parry / Stagger / Big Scoop Echo',
     [['echo-stone', 'resonance-wave'], ['glass-sword', 'knife-edge-parry'], ['temporal-rift', 'rewind-ward'], ['crystal-orb', 'astral-archive']], ['parries', 'echoes', 'shields']),

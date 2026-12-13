@@ -17,7 +17,7 @@ export const EVENT_CUE: Record<RunEventType, CueName | null> = {
   time_stolen: 'foeSteal', inactivity: 'foeGrowl', fire: 'fire', hint: 'hint', mistake: 'mistake',
   time_up: 'toll', moves_out: 'toll', time_gain: 'timeGain', nine_lives: 'nineLives',
   combo: null, hot_streak: 'hotStreak', hot_streak_hit: 'bigHit', grudge: 'grudge',
-  grudge_release: 'bigHit', thick_hide: 'shield', patience: 'patience', freeze: 'freeze',
+  grudge_release: 'bigHit', thick_hide: 'shield', last_stand: 'bigHit', patience: 'patience', freeze: 'freeze',
   redeal: 'redeal', scoop: 'scoop', tidal_counter: 'scoop', fetch: 'fetch', free_mistake: 'phew',
   rule: 'ding', blast: 'blast', laser: 'laser', ricochet: 'ricochet', doubled: 'doubled',
   double_ready: 'armed', charged: 'charged', empowered: 'warDrum', simplified: 'clarity',
@@ -170,7 +170,7 @@ export const moodOf = (run: RunState, o: { arrangement: string; paused: boolean;
 
   const p = run.passive;
   const passives = ([
-    [Boolean(p.hotStreak), 'hotStreak'], [p.grudge > 0, 'grudge'], [run.shields > 0 || run.waveShields > 0, 'thickHide'],
+    [Boolean(p.hotStreak), 'hotStreak'], [run.passives.includes('last_stand') && run.hearts === 1, 'grudge'], [run.shields > 0 || run.waveShields > 0, 'thickHide'],
     [run.passives.includes('patience') && run.lastMatchAtMs > 0, 'patience'], [p.stormTier > 0, 'voltaicStorm'],
     [p.hareHarmony >= 2, 'hareHarmony'], [p.prismRung >= 2, 'chromaticLadder'],
     [p.viperCoilMult > 1.05 || p.viperFlurryStep > 0, 'coiledAmbush'], [Boolean(p.stampReady), 'counterfeitStamp'],

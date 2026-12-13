@@ -82,7 +82,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 9,
     startingCoins: 175,
     startingHints: 2,
-    tagline: 'Grudge & Vitality tank — deep Heart pool turns every hit into compounding Thorn Bush bursts.',
+    tagline: 'Last Stand brawler — drop down to 1 heart to double all damage, backed by Thorn Bush.',
   },
   'Emperor Penguin': {
     fighter: 'Emperor Penguin',

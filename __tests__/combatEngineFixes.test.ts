@@ -43,7 +43,7 @@ describe('Combat Engine Phase-B Fixes', () => {
       expect(eventsOf(afterMiss, 'shield_blocked')).toHaveLength(0);
     });
 
-    it('preserves Orange Tabby Wave-1 Overshield on 1-3+ and preserves Panda Thick Hide on 1-2', () => {
+    it('preserves Orange Tabby Wave-1 Overshield on 1-3+ while Panda uses Last Stand (no wave shield)', () => {
       const run13 = createRun(getLevel('1-3'), tabbySave(), { seed: 7 });
       expect(run13.waveShields).toBe(1);
       const afterMiss13 = miss(run13);
@@ -51,7 +51,8 @@ describe('Combat Engine Phase-B Fixes', () => {
       expect(eventsOf(afterMiss13, 'shield_blocked')).toHaveLength(1);
 
       const panda12 = createRun(getLevel('1-2'), { ...createNewSave(), selectedFighter: 'Panda' as const, unlockedFighters: ['Orange Tabby', 'Panda'] as ('Orange Tabby' | 'Panda')[] }, { seed: 7 });
-      expect(panda12.waveShields).toBe(1);
+      expect(panda12.waveShields).toBe(0);
+      expect(panda12.passives).toEqual(['last_stand']);
     });
   });
 

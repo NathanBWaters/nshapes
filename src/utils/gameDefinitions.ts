@@ -18,7 +18,7 @@ export const CHARACTERS: Character[] = [
   mkChar('Emperor Penguin', 'Wise ruler with oracle-like vision from the frozen throne', ['Crystal Orb', 'Seeker Lens'], 'delapouite/penguin'),
   mkChar('Corgi', 'Needs more space to zoom around. Much more space.', ['Field Stone', 'Growth Seed'], 'delapouite/sitting-dog'),
   mkChar('Axolotl', 'Slippery tide-rider who scoops Echo Sets and turns every Parry into a splash', ['Echo Stone', 'Time Drop'], 'caro-asercion/axolotl'),
-  mkChar('Panda', 'Plush, chill, and way too stubborn to quit - turns every slip into payback', ['Life Vessel', 'Mending Charm'], 'delapouite/panda'),
+  mkChar('Panda', 'Plush, chill, and fearless on the edge - deals double damage at 1 heart', ['Life Vessel', 'Mending Charm'], 'delapouite/panda'),
   mkChar('Cairn Turtle', 'Granite sculptor who petrifies and chisels living Cairns into colossal shatters', ['Link Stone', 'Blast Powder'], 'lorc/turtle'),
   mkChar('Ember Tiger', 'Ember-stoking tiger who devours live White-Hot flames right before they ash', ['Flint Spark', 'Echo Stone'], 'delapouite/tiger-head'),
   mkChar('Plump Pig', 'Chromatic virtuoso climbing ascending differing-trait rungs without ever repeating', ['Crystal Orb', 'Chrono Shard'], 'lorc/pig-face'),

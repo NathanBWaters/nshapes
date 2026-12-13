@@ -276,8 +276,20 @@ export const PassiveChip: React.FC<{
       lit = p.hotStreak;
       break;
     }
-    case 'grudge': label = p.grudge > 0 ? `+${p.grudge * passiveTuningOf(run, 'grudge.damage')}` : 'calm'; lit = p.grudge > 0; break;
-    case 'thick_hide': { const sh = (run.waveShields ?? 0) + (run.shields ?? 0); label = sh > 0 ? `${sh} shield` : 'spent'; lit = sh > 0; break; }
+    case 'last_stand': {
+      alwaysExpanded = true;
+      const multVal = Math.round(Math.max(1, passiveTuningOf(run, 'lastStand.multiplier') || 2) * 100) / 100;
+      if (run.hearts === 1) {
+        label = `${multVal}× ACTIVE!`;
+        lit = true;
+        tone = 'hot';
+      } else {
+        label = `at 1♥: ${multVal}×`;
+        lit = false;
+        tone = 'default';
+      }
+      break;
+    }
     case 'patience': { const wait = patientWindowMsOf(run) - sinceRealSet; label = wait <= 0 ? 'ready' : `${Math.ceil(wait / 1000)}s`; lit = wait <= 2000; break; }
     case 'deep_freeze': label = run.frozenMs > 0 ? `${Math.ceil(run.frozenMs / 1000)}s` : 'rainbow'; lit = run.frozenMs > 0; break;
     case 'zoomies': label = `in ${p.zoomiesIn}`; lit = p.zoomiesIn <= 2; break;

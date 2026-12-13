@@ -72,7 +72,7 @@ export type Trigger =
   | { on: 'coinsEarnedMilestone'; every: number } | { on: 'rally' } | { on: 'clarity' }
   | { on: 'glassReforged' } | { on: 'fogFlipped' } | { on: 'albumComplete' } | { on: 'laserHitHolo' }
   | { on: 'offRopeSet' } | { on: 'singleChainedMatched' } | { on: 'chestUnopenedSet' }
-  | { on: 'comboStep' } | { on: 'grudgeRelease' } | { on: 'cairnChiseled' } | { on: 'cairnShattered' }
+  | { on: 'comboStep' } | { on: 'cairnChiseled' } | { on: 'cairnShattered' }
   | { on: 'emberDevoured'; whiteHotOnly?: boolean } | { on: 'ladderClimb'; minRung?: 2 | 3 | 4 }
   | { on: 'contrabandSet' } | { on: 'blindShellMatched'; focalOnly?: boolean; minVeiled?: number }
   | { on: 'stormChanged'; phase: 'start' | 'escalate' | 'satisfied' | 'end' }
@@ -113,7 +113,7 @@ export type Condition =
   | { kind: 'activeEvosAtLeast'; n: number } | { kind: 'evoCounterAtLeast'; n: number } | { kind: 'evoCounterAtMost'; n: number };
 
 export type Scale =
-  | 'grudgeReleased' | 'missingHeart' | 'shields' | 'cardsAbove12' | 'slotsBelow12' | 'maxHearts'
+  | 'missingHeart' | 'shields' | 'cardsAbove12' | 'slotsBelow12' | 'maxHearts'
   | 'coinsDiv5' | 'coinsDiv10' | 'orangeOnBoard' | 'banishedColors' | 'tightropeStreak' | 'cairnTier'
   | 'harmony' | 'heldHints' | 'setsPlayed' | 'manualSets' | 'cleanStreak' | 'activeEvos' | 'totalEvoTiers'
   | 'totalSlotPower' | 'totalGrowthStacks' | 'holoOnBoard' | 'activeLinks' | 'markedOnBoard' | 'stickyOnBoard'

@@ -187,6 +187,7 @@ export const NB3_PASSIVE_ICONS: Readonly<Record<string, ImageSourcePropType>> = 
   four_four_pocket: require('../../../assets/papercraft/passives/four_four_pocket.webp') as Img,
   grudge: require('../../../assets/papercraft/passives/grudge.webp') as Img,
   hot_streak: require('../../../assets/papercraft/passives/hot_streak.webp') as Img,
+  last_stand: require('../../../assets/papercraft/passives/grudge.webp') as Img,
   living_monument: require('../../../assets/papercraft/passives/living_monument.webp') as Img,
   nine_lives: require('../../../assets/papercraft/passives/nine_lives.webp') as Img,
   patience: require('../../../assets/papercraft/passives/patience.webp') as Img,

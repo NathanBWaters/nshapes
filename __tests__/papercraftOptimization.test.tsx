@@ -128,7 +128,7 @@ describe('Papercraft & Texture Performance Optimizations', () => {
     expect(Object.keys(NB3_SUMMIT_ASSETS)).toHaveLength(34);
     expect(Object.keys(NB3_WEAPON_ICONS)).toHaveLength(56);
     expect(Object.keys(NB3_WEAPON_ICONS_HD)).toHaveLength(56);
-    expect(Object.keys(NB3_PASSIVE_ICONS)).toHaveLength(66);
+    expect(Object.keys(NB3_PASSIVE_ICONS)).toHaveLength(67);
     expect(Object.keys(NB3_UNLOCK_ICONS)).toHaveLength(6);
   });
 

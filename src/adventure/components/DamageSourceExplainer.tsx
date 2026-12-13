@@ -239,15 +239,22 @@ export const resolveDamageSourceCopy = (opts: {
   if (prefix === 'passive') {
     const pid = rawId as PassiveId;
     const passive = PASSIVES[pid];
-    const owner = FIGHTERS.find(f => f.passives.includes(pid));
+    const owner = passive ? FIGHTERS.find(f => f.passives.includes(pid)) : undefined;
+    const legacyName = rawId === 'grudge' ? 'Grudge' : rawId === 'thick_hide' ? 'Thick Hide' : undefined;
+    const legacyWhat =
+      rawId === 'grudge'
+        ? 'Legacy Panda passive from a previous fight replay.'
+        : rawId === 'thick_hide'
+          ? 'Legacy Panda Overshield passive from a previous fight replay.'
+          : undefined;
     return {
-      title: passive?.name ?? name ?? rawId,
+      title: passive?.name ?? legacyName ?? name ?? rawId,
       icon: (passive?.icon as IconName | undefined) ?? icon ?? 'lorc/spark-spirit',
       passiveId: rawId,
       categoryLabel: 'PASSIVE',
       categoryColor: C.passive,
       subtitle: subtitle ?? (owner ? `${owner.name} Passive` : 'Fighter Passive'),
-      what: passive?.text ?? description ?? 'Signature passive ability always active for this fighter.',
+      what: passive?.text ?? legacyWhat ?? description ?? 'Signature passive ability always active for this fighter.',
       details: owner ? [tip(C.passive, owner.blurb, owner.name, owner.icon)] : [],
     };
   }

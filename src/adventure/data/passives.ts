@@ -10,8 +10,7 @@ export const PASSIVE_TUNING = {
   scrappy: { 'scrappy.base': 4, 'scrappy.perHeart': 3 },
   combo: { 'combo.windowMs': 6000, 'combo.max': 3, 'combo.perStep': 3 },
   hot_streak: { 'hotStreak.multiplier': 1.35, 'hotStreak.damage': 10 },
-  grudge: { 'grudge.max': 4, 'grudge.damage': 6 },
-  thick_hide: { 'thickHide.perWave': 1 },
+  last_stand: { 'lastStand.multiplier': 2 },
   patience: { 'patience.windowMs': 5000, 'patience.damage': 5 },
   deep_freeze: { 'deepFreeze.ms': 1500 },
   zoomies: { 'zoomies.every': 5, 'zoomies.powerCards': 2, 'zoomies.empower': 0, 'zoomies.shield': 1 },
@@ -156,13 +155,9 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
       ? `Every 3 Combo steps powers up your next manual match for +${dmg} damage and ×${mult}.`
       : `Every 3 Combo steps powers up your next manual match for ×${mult}.`;
   },
-  grudge: t =>
-    `Losing a heart or blocking a hit with Shield stores 1 Grudge (max ${t['grudge.max']}). Your next match unleashes +${t['grudge.damage']} damage per Grudge.`,
-  thick_hide: t => {
-    const n = t['thickHide.perWave'];
-    return n === 1
-      ? 'Start each wave with 1 Overshield (blocks any 1 heart loss and feeds Grudge).'
-      : `Start each wave with ${n} Overshields (each blocks any 1 heart loss and feeds Grudge).`;
+  last_stand: t => {
+    const mult = Math.round((t['lastStand.multiplier'] ?? 2) * 100) / 100;
+    return `While at 1 heart, you deal ${mult}× damage.`;
   },
   patience: t => {
     const ms = Math.max(2500, t['patience.windowMs'] ?? 5000);
@@ -288,8 +283,7 @@ const META: Record<PassiveId, Pick<PassiveDef, 'name' | 'icon'>> = {
   scrappy: { name: 'Scrappy', icon: 'lorc/fist' },
   combo: { name: 'Combo', icon: 'lorc/lightning-branches' },
   hot_streak: { name: 'Hot Streak', icon: 'lorc/fireball' },
-  grudge: { name: 'Grudge', icon: 'lorc/fist' },
-  thick_hide: { name: 'Thick Hide', icon: 'lorc/turtle-shell' },
+  last_stand: { name: 'Last Stand', icon: 'lorc/fist' },
   patience: { name: 'Patience', icon: 'lorc/hourglass' },
   deep_freeze: { name: 'Deep Freeze', icon: 'lorc/snowflake-1' },
   zoomies: { name: 'Zoomies', icon: 'delapouite/jumping-dog' },

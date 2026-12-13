@@ -136,7 +136,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["tough-tug", "Heavy Tug", "Napper-Tug has +35% HP", undefined, { stars: 2, mode: "toggle", modifier: { foeHpBonusPct: 0.35 } }],
   ],
   "2-8B": [
-    ["heavy-slam", "Grudge Haymaker", "Deal 24+ damage in one match", { kind: "bigHit", n: 24 }, { stars: 2 }],
+    ["heavy-slam", "Last Stand Haymaker", "Deal 24+ damage in one match", { kind: "bigHit", n: 24 }, { stars: 2 }],
     ["hard-shell", "Thick Fur", "Ram-Grudge has +35% HP", undefined, { stars: 2, mode: "toggle", modifier: { foeHpBonusPct: 0.35 } }],
   ],
   "2-9P": [

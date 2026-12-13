@@ -354,14 +354,16 @@ describe('D8 — 30-Node Synergy Graph, Untimed addTime Fallback & Understudy Mi
   });
 });
 
-describe('D9 — Panda Grudge, Fox Hot Streak & Corgi Zoomies', () => {
-  it('Panda Grudge charges on Heart loss OR Shield block', () => {
-    let p: RunState = { ...startV2Fight([], {}, { fighter: 'Panda' }), board: cleanBoard(), hearts: 4, maxHearts: 4, waveShields: 1, shields: 0 };
-    expect(p.passive.grudge).toBe(0);
-    p = miss038(p);
-    expect([p.hearts, p.waveShields, p.passive.grudge]).toEqual([4, 0, 1]);
-    p = miss038(p);
-    expect([p.hearts, p.passive.grudge]).toEqual([3, 2]);
+describe('D9 — Panda Last Stand, Fox Hot Streak & Corgi Zoomies', () => {
+  it('Panda Last Stand deals 2× damage while at 1 heart (and 1× above 1 heart)', () => {
+    const base: RunState = { ...startV2Fight([], {}, { fighter: 'Panda' }), board: cleanBoard(), hearts: 4, maxHearts: 4, waveShields: 0, shields: 0 };
+    const afterFull = matchAndReplace(base, base.board.slice(0, 3));
+    const dmgFull = base.foeHp - afterFull.foeHp;
+
+    const atOne: RunState = { ...base, hearts: 1 };
+    const afterOne = matchAndReplace(atOne, atOne.board.slice(0, 3));
+    const dmgOne = atOne.foeHp - afterOne.foeHp;
+    expect(dmgOne).toBe(dmgFull * 2);
   });
 
   it('Fox Hot Streak is non-infinite, and Corgi Zoomies runs redeal before Fetch & filters selectable cards', () => {

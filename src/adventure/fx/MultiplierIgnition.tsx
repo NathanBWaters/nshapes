@@ -308,7 +308,6 @@ const scaleCountForState = (run: RunState, per: Scale, ownerWeaponId?: string): 
     missingHeart: () => (run.hearts !== null && run.maxHearts !== null ? Math.max(0, run.maxHearts - run.hearts) : 0),
     maxHearts: () => run.maxHearts ?? 0,
     shields: () => (run.shields ?? 0) + (run.waveShields ?? 0),
-    grudgeReleased: () => run.passive.grudge,
     tightropeStreak: () => run.tightropeStreak ?? 0,
     cardsAbove12: () => Math.max(0, run.board.length - 12),
     slotsBelow12: () => Math.max(0, 12 - run.board.length),
@@ -391,7 +390,6 @@ const primedTriggerNote = (run: RunState, key: string, t: Trigger, ownerWeaponId
     return n > 0 && nextManual % n === 0 ? `Match #${nextManual} (every ${ordinal(n)} match) primed` : null;
   }
   if (t.on === 'setsWithin') return (run.ruleState[key]?.times ?? []).filter(x => run.elapsedMs - x <= t.withinMs).length >= t.count - 1 ? `${t.count} fast matches primed` : null;
-  if (t.on === 'grudgeRelease') return run.passives.includes('grudge') && run.passive.grudge > 0 ? `${run.passive.grudge} Grudge primed` : null;
   return t.on === 'set' || t.on === 'manualSet' ? 'Triggers on next match' : null;
 };
 
@@ -563,10 +561,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     const hotFlat = Math.max(0, tunedPassive('hot_streak', 'hotStreak.damage'));
     if (hotFlat > 0) addBase(hotFlat, 'Hot Streak', 'Max Combo flat bonus', `Hot Streak is lit at max Combo, adding +${fmt(hotFlat)} base damage before multipliers.`, 'passive:hot_streak');
   }
-  if (run.passives.includes('grudge') && run.passive.grudge > 0) {
-    const dmg = run.passive.grudge * tunedPassive('grudge', 'grudge.damage');
-    if (dmg > 0) addBase(dmg, 'Grudge', plural(run.passive.grudge, 'stored stack'), `Unleashing ${plural(run.passive.grudge, 'stored Grudge stack')} adds +${fmt(dmg)} base damage to your next match.`, 'passive:grudge');
-  }
   if (run.passives.includes('patience') && (run.realElapsedMs ?? run.elapsedMs ?? 0) - (run.lastMatchRealMs ?? run.lastMatchAtMs ?? 0) >= patienceWinMs) {
     const dmg = Math.max(0, tunedPassive('patience', 'patience.damage'));
     if (dmg > 0) addBase(dmg, 'Patience', 'Slow careful match bonus', `Patience is charged and ready to add +${fmt(dmg)} base damage to your next match.`, 'passive:patience');
@@ -633,6 +627,12 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     const hot = run.passive.hotStreak;
     addMult(combinedNextSet, hot ? 'Hot Streak' : 'Next Match', hot ? 'Sly Fox streak ready' : 'Charged for next match', hot ? `Hot Streak is ready to multiply your next match by ×${fmt(combinedNextSet)}.` : `A stored Next-Match multiplier is ready to amplify your next match by ×${fmt(combinedNextSet)}.`, hot ? 'passive:hot_streak' : 'bonus:next_set_boost', hot ? 'Hot Streak' : 'Next-Match Boost');
   }
+  if (run.passives.includes('last_stand') && run.hearts === 1) {
+    const lsMult = Math.max(1, tunedPassive('last_stand', 'lastStand.multiplier') || 2);
+    if (lsMult > 1) {
+      addMult(lsMult, 'Last Stand', 'at 1 heart', `At 1 heart, Last Stand multiplies all your damage by ×${fmt(lsMult)}.`, 'passive:last_stand');
+    }
+  }
   if (run.parry?.phase === 'staggered') addMult(PARRY_RULES.staggerDamageMult, 'Staggered', 'Foe staggered by Parry', `Because your foe is Staggered, every match hits for ×${fmt(PARRY_RULES.staggerDamageMult)} damage.`, 'bonus:parry', 'Parry Counter');
 
   mult = Math.round(clampMult(mult) * 1000) / 1000;
@@ -672,7 +672,7 @@ const primedRunSignature = (run: RunState | undefined): string => {
     run.shields ?? 0, run.waveShields ?? 0, run.nextSetMultiplier, run.nextSetBonusDamage ?? 0, run.board.length,
     run.parry?.phase ?? 'n', run.surge?.active ? 1 : 0, run.attributes.join(','),
     run.simplified ? `${run.simplified.attribute}:${run.simplified.also?.attribute ?? ''}` : '',
-    run.passive.stormTier, run.passive.hotStreak ? 1 : 0, run.passive.grudge, run.gear.snowball,
+    run.passive.stormTier, run.passive.hotStreak ? 1 : 0, run.gear.snowball,
     run.gear.glassBroken ? 1 : 0, run.stats.hints, run.blankEvolutionRules ? 1 : 0, run.timeLeft === null ? 0 : 1, pBucket, cBucket,
   ].join('|');
 };

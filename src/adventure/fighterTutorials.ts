@@ -18,7 +18,7 @@ type TutorialRow = readonly [CharacterName, string, string, number, readonly str
 const TUTORIAL_ROWS: readonly TutorialRow[] = [
   ['Orange Tabby', "Try Orange Tabby's +4 claw bonus, Wave-1 Shield, and comeback power in a quick practice drill.", 'Tabby adds +4 claws on every match (+3 per missing heart), starts Wave 1 with a Shield, and survives one knockout!', 15, ['Claw Bonus', 'One More']],
   ['Sly Fox', "Practice Sly Fox's fast 6-second Combo chain and +10 / ×1.35 Hot Streak finisher.", 'Match within 6s to build Combo (+3 each), and unleash Hot Streak (+10 & ×1.35) every 3 steps!', 20, ['Start Fast', 'Build Combo', 'Hot Streak!']],
-  ['Panda', "Test Panda's Wave Overshield blocking a hit to charge Grudge (+6), then unleash it.", 'Thick Hide starts every wave with a Shield — blocking a hit or losing a heart fuels Grudge (+6) on your next match!', 15, ['Block & Charge', 'Unleash Grudge']],
+  ['Panda', "Drop down to 1 heart to activate Panda's Last Stand, then smash for 2× damage.", 'Last Stand doubles all of Panda’s damage (2×) whenever you are at 1 heart — risk dropping low early for huge hits!', 15, ['Drop to 1 Heart', 'Deal 2× Damage']],
   ['Emperor Penguin', "Feel Emperor Penguin's 5-second Patience bonus and Rainbow Match Deep Freeze.", 'Wait 5s+ for +5 Patience hits, and match all 3 colors (Rainbow) to Freeze timers while Patience keeps charging!', 20, ['Wait for Patience', 'Deep Freeze'], { showsTraitChecks: true }],
   ['Corgi', "Practice Fetching fresh bonus cards and triggering Corgi's 5th-match Zoomies board refresh.", 'Match glowing bonus cards to Fetch more, and every 5th match unleashes Zoomies (fresh board, 2 Power cards & Shield)!', 20, ['Fetch Bonus', 'Zoomies!']],
   ['Axolotl', "Practice Axolotl's wider golden Perfect Parry window and Big Scoop free Echo Matches.", 'Parry enemy attacks (wider gold sweet spot!) for +8 splash damage and +2 speed toward Big Scoop Echo Matches!', 20, ['Tidal Counter', 'Big Scoop Echo'], { usesParry: true }],
@@ -68,7 +68,7 @@ export const advanceFighterTutorialTracker = (prev: FighterTutorialTracker, run:
       case 'Orange Tabby':
       case 'Monkey': at(run.matches >= 1, 1); finish(run.matches >= 2); break;
       case 'Sly Fox': at(run.matches >= 1, 1); at(run.passive.hotStreak || c('hot_streak') >= 1 || c('hot_streak_hit') >= 1, 2); finish(c('hot_streak_hit') >= 1); break;
-      case 'Panda': at(run.passive.grudge > 0 || c('shield_blocked') >= 1 || c('grudge') >= 1 || c('grudge_release') >= 1, 1); finish(c('grudge_release') >= 1); break;
+      case 'Panda': at(run.hearts === 1 || c('last_stand') >= 1, 1); finish(c('last_stand') >= 1, 1); break;
       case 'Emperor Penguin': at(c('patience') >= 1 || run.fightMetrics.patientSets >= 1, 1); finish(stepIndex >= 1 && (c('freeze') >= 1 || run.fightMetrics.freezes >= 1)); break;
       case 'Corgi': at(c('fetch') >= 1, 1); finish(c('redeal') >= 1, 1); break;
       case 'Axolotl': at(run.passive.tidalCounters >= 1 || c('tidal_counter') >= 1, 1); finish(c('scoop') >= 1, 1); break;
@@ -184,7 +184,9 @@ export const computeFighterTutorialGuidance = (
   }
   if (run.replacing.length > 0 && run.matches > 0) return build(`${voice.cheer} Nice hit!`, stepTitle, { kind: 'cheer', useCue: false });
 
-  const intentionalNonMatchStep = (tracker.fighter === 'Panda' || tracker.fighter === 'Bandit Raccoon') && clampedStep === 0;
+  const intentionalNonMatchStep =
+    (tracker.fighter === 'Panda' && (clampedStep === 0 || (run.hearts !== null && run.hearts > 1))) ||
+    (tracker.fighter === 'Bandit Raccoon' && clampedStep === 0);
   if (opts.mistakeNote && selectedCount === 0 && !intentionalNonMatchStep && sets.length > 0) {
     const hasTriple = opts.mistakeCards?.length === 3;
     const explain = hasTriple ? explainInvalidPick(opts.mistakeCards!, run.attributes, run.fighter, colorblind) : opts.mistakeNote;
@@ -217,13 +219,13 @@ export const computeFighterTutorialGuidance = (
       return build('HOT STREAK READY! Tap these 3 for +10 dmg & ×1.35!', 'Unleash Hot Streak (+10 damage & ×1.35)!', { target: anyTarget, dimOpacity: 0.45, fallbackMsg: 'HOT STREAK READY! Make a match for +10 dmg & ×1.35!' });
 
     case 'Panda':
-      if (clampedStep === 0) {
+      if (clampedStep === 0 || (run.hearts !== null && run.hearts > 1)) {
         const mismatch = findMismatchTriple(available, run.attributes, 2) ?? findMismatchTriple(available, run.attributes, 1);
-        return build(`${voice.hello} Shield blocks hits & charges Grudge! Tap these 3 non-matching cards!`, 'Tap the 3 glowing non-matching cards so your Shield blocks it & charges Grudge', {
-          target: mismatch, dimOpacity: 0.42, mood: 'curious', fallbackMsg: `${voice.hello} Tap 3 non-matching cards to test Thick Hide Shield & Grudge!`,
+        return build(`${voice.hello} At 1 heart, Panda deals 2× damage! Tap these 3 non-matching cards to drop to 1 heart!`, 'Tap the 3 glowing non-matching cards to drop to 1 heart and activate Last Stand (2×)', {
+          target: mismatch, dimOpacity: 0.42, mood: 'curious', fallbackMsg: `${voice.hello} Tap 3 non-matching cards to drop to 1 heart for 2× damage!`,
         });
       }
-      return build('Shield blocked it — Grudge (+6) is charged! Tap these 3 to smash!', 'Match these 3 cards to unleash your stored Grudge (+6)!', { target: anyTarget, dimOpacity: 0.42, fallbackMsg: 'Grudge (+6) is charged! Make a match to unleash it!' });
+      return build('1 heart left — 2× LAST STAND ACTIVE! Tap these 3 to smash for double damage!', 'Match these 3 cards at 1 heart to unleash 2× Last Stand damage!', { target: anyTarget, dimOpacity: 0.42, fallbackMsg: '1 heart left — Last Stand (2×) is active! Make a match!' });
 
     case 'Emperor Penguin': {
       if (clampedStep === 0) {
@@ -473,6 +475,13 @@ export const buildFighterTutorialConfig = (fighter: CharacterName, save: Adventu
   const tutorialSave = buildFighterTutorialSave(fighter, save);
   const resolved = resolvePracticeLevel(getLevel('1-4D'), save);
   const features = featuresForFighterTutorial(fighter);
-  const level: LevelDef = { ...resolved, rules: { ...resolved.rules, startingHints: 0 } };
+  const level: LevelDef = {
+    ...resolved,
+    rules: {
+      ...resolved.rules,
+      startingHints: 0,
+      ...(fighter === 'Panda' ? { hearts: 2 } : {}),
+    },
+  };
   return { level, tutorialSave, features, seed: pickFighterTutorialSeed(fighter, level, tutorialSave, features) };
 };

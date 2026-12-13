@@ -110,7 +110,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   nine_lives: { color: C.shield, aura: true, bump: ['passive:nine_lives', 'hearts'], fighter: 'heal', label: txt('NINE LIVES!') },
   power_up: { color: C.buff, aura: true, fighter: 'powerup', label: txt('POWER UP') },
   breather: { color: C.heal, aura: true, orb: 'heart', from: 'fighter', to: 'hearts', fighter: 'heal', label: txt('HEARTS REFILLED') },
-  thick_hide: { color: C.shield, aura: true, bump: ['passive:thick_hide'], fighter: 'heal', label: txt('THICK HIDE!') },
+  thick_hide: { color: C.shield, aura: true, bump: ['hearts'], fighter: 'heal', label: txt('THICK HIDE!') },
   free_mistake: { color: C.shield, aura: true, label: txt('NO HARM') },
 
   // ── Foe moves ────────────────────────────────────────────────────────────
@@ -140,8 +140,9 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   combo: { color: C.combo, bump: ['passive:combo', 'combo'], fighter: 'ecstatic', label: e => `COMBO ×${n(e)}` },
   hot_streak: { color: C.combo, aura: true, bump: ['passive:hot_streak'], fighter: 'powerup', label: txt('HOT STREAK READY') },
   hot_streak_hit: { color: C.combo, orb: 'spark', from: 'passive:hot_streak', to: 'foe', fighter: 'ecstatic', enemy: 'criticalHit', label: e => `HOT STREAK ${fmtMult(n(e))}` },
-  grudge: { color: '#7A3E00', aura: true, bump: ['passive:grudge'], label: e => `GRUDGE ${n(e) || ''}`.trim() },
-  grudge_release: { color: '#7A3E00', orb: 'spark', from: 'passive:grudge', to: 'foe', fighter: 'ecstatic', enemy: 'criticalHit', label: e => `GRUDGE +${fmt(n(e))}` },
+  grudge: { color: '#7A3E00', aura: true, bump: ['fighter'], label: e => `GRUDGE ${n(e) || ''}`.trim() },
+  grudge_release: { color: '#7A3E00', orb: 'spark', from: 'fighter', to: 'foe', fighter: 'ecstatic', enemy: 'criticalHit', label: e => `GRUDGE +${fmt(n(e))}` },
+  last_stand: passiveSpark('#EA580C', 'passive:last_stand', e => (e.text ?? '2× LAST STAND!').toUpperCase(), { board: 'burst', enemy: 'criticalHit' }),
   patience: { color: C.frost, orb: 'spark', from: 'passive:patience', to: 'foe', enemy: 'hit', label: e => `PATIENCE +${fmt(n(e))}` },
   freeze: { color: C.frost, sweep: 'frost', bump: ['passive:deep_freeze', 'clock'], fighter: 'ecstatic', label: txt('FROZEN!') },
   redeal: { color: C.combo, sweep: 'whirl', bump: ['passive:zoomies'], fighter: 'ecstatic', label: txt('ZOOMIES!') },

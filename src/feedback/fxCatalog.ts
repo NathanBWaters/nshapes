@@ -45,7 +45,7 @@ const EVENT_CUE_MAP: Partial<Record<RunEventType, CueName | 'payout' | 'evoCutIn
   dud: 'foeDud', shuffle: 'foeShuffle', nine_lives: 'nineLives', hot_streak_hit: 'bigHit',
   freeze: 'freeze', redeal: 'redeal', storm_escalate: 'rainbow', viper_strike: 'hotStreak',
   cairn_shatter: 'pinataBreak', ladder_climb: 'purity', beat_hit: 'ding', monkey_crown: 'ricochet',
-  empowered: 'warDrum',
+  last_stand: 'bigHit', empowered: 'warDrum',
 };
 
 export interface WeaponEvolutionAudioRef { id: string; slotLabel: 'A' | 'B' | 'C'; name: string }
@@ -182,6 +182,7 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDef[] = [
   ...fxGroup('Fighter Passives', [
     ['nine_lives', 'Nine Lives Save', 'lorc/cat', [4], 'Orange Tabby death-defy: sacred teal & gold halo, rising hearts, and heal pulse.', { passiveId: 'nine_lives' }],
     ['hot_streak_hit', 'Hot Streak Ignition', 'lorc/fireball', [0, 4, 8], 'Fiery streak payoff: inferno wave, rising embers, and crit spark into foe.', { passiveId: 'hot_streak', amount: 1.5 }],
+    ['last_stand', 'Last Stand (2× at 1♥)', 'lorc/fist', [0, 4, 8], 'Panda 1-heart overdrive: heavy fiery shockwave doubling all damage while on your final heart.', { passiveId: 'last_stand', eventText: '2× LAST STAND!' }],
     ['freeze', 'Deep Freeze Nova', 'lorc/snowflake-1', [2, 5, 8], 'Ice-blue frost sweep + crystalline snowflakes locking the fight timer.', { passiveId: 'deep_freeze' }],
     ['redeal', 'Zoomies Board Whirl', 'delapouite/jumping-dog', [0, 4, 8], 'Golden whirl sweep + swirling star4 & confetti particles on Corgi redeal.', { passiveId: 'zoomies' }],
     ['storm_escalate', 'Voltaic Storm Surge', 'lorc/power-lightning', [1, 4, 7], 'Electric sky-lightning bolts + surge sweep driving Storm escalation.', { passiveId: 'voltaic_storm', amount: 2, eventText: 'STORM T2! +10s' }],
