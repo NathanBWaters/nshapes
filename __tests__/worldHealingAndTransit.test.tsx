@@ -1,30 +1,19 @@
 /**
- * World-Healing Progression, Inter-World Transit Devices & Catch-Up Journey tests.
+ * 5-World Story Trajectory, Clean Sunlit Map & Inter-World Transit Station tests.
  *
  * Covers:
- *  1. 5-world Alien Invasion → Papercraft Takeover trajectory (`biomes.ts` + `WORLD_TRANSIT_SPECS`).
- *  2. Persisted `lastSeenMapLevelId` watermark helpers (`pendingMapHealingLevelIds`,
- *     `markMapProgressSeen`, legacy save hydration without replay shock).
- *  3. Mathematical non-overlap guarantee for all 4 Transit Stations against all 60 map nodes
+ *  1. 5-world Earth → Spaceship → Motherworld → Boss Castle arc (`biomes.ts` + `WORLD_TRANSIT_SPECS`).
+ *  2. Mathematical non-overlap guarantee for all 4 Transit Stations against all 60 map nodes
  *     across widths 240px–560px.
- *  4. Catch-up journey ceremony: starts at `lastSeenMapLevelId`, sweeps healing wave & Paper Mario
- *     prop pops upward stage-by-stage, supports Skip pill, and fires the Boarding UFO Saucer
- *     automatically when crossing World 2 → World 3!
- *  5. Direct tap-to-ride on unlocked Transit Stations (and locked wiggle no-op).
+ *  3. Clean AdventureMap rendering with zero dark gloom curtain, zero crater/butterfly/bloom diorama
+ *     props, zero road sparkle tip, zero healing shockwave, and zero catch-up skip pill.
+ *  4. Direct tap-to-ride on unlocked Transit Stations (UFO Saucer ride into World 3).
  */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BIOMES } from '@/adventure/data/biomes';
-import {
-  createMaxedSave,
-  createNewSave,
-  createSaveBefore,
-  highestClearedMainLevelId,
-  markMapProgressSeen,
-  pendingMapHealingLevelIds,
-} from '@/adventure/progress';
-import { hydrateAdventureSave } from '@/adventure/save';
+import { createMaxedSave, createSaveBefore } from '@/adventure/progress';
 import AdventureMap, {
   computeMapLayout,
   getMapNodeHitRect,
@@ -94,7 +83,7 @@ const wrap = (node: React.ReactElement) => (
   <SafeAreaProvider initialMetrics={INSETS}>{node}</SafeAreaProvider>
 );
 
-describe('5-World Story Trajectory & Watermark Logic', () => {
+describe('5-World Story Trajectory & Transit Geometry', () => {
   it('defines the Earth → Spaceship → Motherworld → Boss Castle arc with 4 inter-world transit machines', () => {
     expect(BIOMES.map(b => b.id)).toEqual(['meadow', 'woods', 'canyon', 'peaks', 'summit']);
     expect(BIOMES[0].name).toBe('Sunny Meadow');
@@ -108,41 +97,6 @@ describe('5-World Story Trajectory & Watermark Logic', () => {
       'canyon-to-peaks',
       'peaks-to-summit',
     ]);
-  });
-
-  it('tracks pendingMapHealingLevelIds accurately and preserves legacy saves without replay shock', () => {
-    const fresh = createNewSave();
-    expect(fresh.lastSeenMapLevelId).toBeNull();
-    expect(pendingMapHealingLevelIds(fresh)).toEqual([]);
-
-    // Player beats 1-1, 1-2, 1-3 before ever opening the map
-    const after3 = {
-      ...fresh,
-      stars: { '1-1': 3, '1-2': 2, '1-3': 3 },
-    };
-    expect(highestClearedMainLevelId(after3)).toBe('1-3');
-    expect(pendingMapHealingLevelIds(after3)).toEqual(['1-1', '1-2', '1-3']);
-
-    // Once witnessed on map, watermark advances monotonically
-    const witnessed = markMapProgressSeen(after3, '1-3');
-    expect(witnessed.lastSeenMapLevelId).toBe('1-3');
-    expect(pendingMapHealingLevelIds(witnessed)).toEqual([]);
-    // Attempting to move watermark backward is a no-op
-    expect(markMapProgressSeen(witnessed, '1-1')).toBe(witnessed);
-
-    // Beating 1-4 and 1-5 queues only the new clears
-    const after5 = { ...witnessed, stars: { ...witnessed.stars, '1-4': 2, '1-5': 1 } };
-    expect(pendingMapHealingLevelIds(after5)).toEqual(['1-4', '1-5']);
-
-    // Legacy save JSON missing `lastSeenMapLevelId` hydrates to highest cleared main level
-    const legacyRaw = {
-      version: 1,
-      stars: { '1-1': 3, '1-2': 3, '1-3': 3, '1-4': 3 },
-      unlockedFighters: ['Orange Tabby'],
-    };
-    const hydrated = hydrateAdventureSave(legacyRaw);
-    expect(hydrated?.lastSeenMapLevelId).toBe('1-4');
-    expect(pendingMapHealingLevelIds(hydrated!)).toEqual([]);
   });
 
   it.each([240, 320, 390, 560])(
@@ -175,7 +129,7 @@ describe('5-World Story Trajectory & Watermark Logic', () => {
   );
 });
 
-describe('AdventureMap Catch-Up World Healing Ceremony & Interactive Transit Rides', () => {
+describe('AdventureMap Clean Diorama & Interactive Transit Rides', () => {
   beforeEach(() => {
     jest.useFakeTimers();
   });
@@ -185,16 +139,13 @@ describe('AdventureMap Catch-Up World Healing Ceremony & Interactive Transit Rid
     jest.useRealTimers();
   });
 
-  it('animates multi-stage catch-up healing from lastSeenMapLevelId up to the frontier and calls onMapProgressSeen', () => {
-    const save = createSaveBefore('1-5', { lastSeenMapLevelId: '1-1' });
-    const onMapProgressSeen = jest.fn();
-
+  it('renders cleanly without dark gloom curtain, crater/butterfly diorama props, or catch-up skip UI', () => {
+    const save = createSaveBefore('1-5');
     const view = render(
       wrap(
         <AdventureMap
           save={save}
           onSelectLevel={() => {}}
-          onMapProgressSeen={onMapProgressSeen}
           onOpenCamp={() => {}}
           onOpenGuide={() => {}}
           onExit={() => {}}
@@ -202,178 +153,12 @@ describe('AdventureMap Catch-Up World Healing Ceremony & Interactive Transit Rid
       )
     );
 
-    // Initially mounted at lastSeenMapLevelId ('1-1'): 1-1 is healed, 1-4 is still alien-wrecked!
-    expect(view.getByTestId('map-alien-gloom-curtain')).toBeTruthy();
-    expect(view.getByTestId('map-catchup-skip')).toBeTruthy();
-    expect(view.getByTestId('map-prop-1-1-p1-healed')).toBeTruthy();
-    expect(view.getByTestId('map-prop-1-4-p1-wrecked')).toBeTruthy();
-
-    // Advance timers through all 3 pending stages (1-2 -> 1-3 -> 1-4) + finale settle
-    act(() => {
-      jest.advanceTimersByTime(3600);
-    });
-
-    expect(onMapProgressSeen).toHaveBeenCalledWith('1-4');
+    expect(view.queryByTestId('map-alien-gloom-curtain')).toBeNull();
+    expect(view.queryByTestId('map-world-props-layer')).toBeNull();
     expect(view.queryByTestId('map-catchup-skip')).toBeNull();
-    expect(view.getByTestId('map-prop-1-4-p1-healed')).toBeTruthy();
-    expect(view.getByTestId('map-node-1-5').props.accessibilityState?.selected).toBe(true);
-  });
-
-  it('lets the player skip a multi-stage catch-up journey immediately via the Skip pill', () => {
-    const save = createSaveBefore('1-6', { lastSeenMapLevelId: '1-1' });
-    const onMapProgressSeen = jest.fn();
-
-    const view = render(
-      wrap(
-        <AdventureMap
-          save={save}
-          onSelectLevel={() => {}}
-          onMapProgressSeen={onMapProgressSeen}
-          onOpenCamp={() => {}}
-          onOpenGuide={() => {}}
-          onExit={() => {}}
-        />
-      )
-    );
-
-    fireEvent.press(view.getByTestId('map-catchup-skip'));
-    expect(onMapProgressSeen).toHaveBeenCalledWith('1-5');
-    expect(view.queryByTestId('map-catchup-skip')).toBeNull();
-    expect(view.getByTestId('map-node-1-6').props.accessibilityState?.selected).toBe(true);
-  });
-
-  it('automatically boards the UFO Saucer during catch-up when crossing World 2 Boss (2-10) into S.S. Galaxy Noggin (3-1)', () => {
-    const save = createSaveBefore('3-2', { lastSeenMapLevelId: '2-9' });
-    const onMapProgressSeen = jest.fn();
-
-    const view = render(
-      wrap(
-        <AdventureMap
-          save={save}
-          onSelectLevel={() => {}}
-          onMapProgressSeen={onMapProgressSeen}
-          onOpenCamp={() => {}}
-          onOpenGuide={() => {}}
-          onExit={() => {}}
-        />
-      )
-    );
-
-    // Advance past 2-10 heal beat into the UFO Saucer boarding ride!
-    act(() => {
-      jest.advanceTimersByTime(1050);
-    });
-    expect(view.getByTestId('map-transit-rider')).toBeTruthy();
-    expect(view.getByTestId('map-transit-flying-saucer')).toBeTruthy();
-
-    // Advance through saucer arrival + 3-1 heal + settle on 3-2
-    act(() => {
-      jest.advanceTimersByTime(3200);
-    });
-    expect(onMapProgressSeen).toHaveBeenCalledWith('3-1');
-    expect(view.queryByTestId('map-transit-rider')).toBeNull();
-    expect(view.getByTestId('map-node-3-2').props.accessibilityState?.selected).toBe(true);
-  });
-
-  it('single-mission win (X = 1-5) heals IN PLACE on 1-5 with unfurling golden road and hops ONCE forward 1-5 -> 1-6 (never X - 1)', () => {
-    const save = createSaveBefore('1-6', { lastSeenMapLevelId: '1-4' });
-    const onMapProgressSeen = jest.fn();
-
-    const view = render(
-      wrap(
-        <AdventureMap
-          save={save}
-          highlightLevelId="1-6"
-          onSelectLevel={() => {}}
-          onMapProgressSeen={onMapProgressSeen}
-          onOpenCamp={() => {}}
-          onOpenGuide={() => {}}
-          onExit={() => {}}
-        />
-      )
-    );
-
-    // Frame 0: starts RIGHT on Mission X (1-5) — NEVER back on X - 1 (1-4), zero traveler hop yet!
-    expect(view.queryByTestId('map-fighter-traveler')).toBeNull();
-    expect(view.getByTestId('map-prop-1-4-p1-healed')).toBeTruthy();
-    expect(view.getByTestId('map-prop-1-5-p1-wrecked')).toBeTruthy();
-
-    // Beat 1 (~240ms): 1-5 heals in place — shockwave erupts, 4 diorama props pop up, golden road unfurls 1-5 -> 1-6!
-    act(() => {
-      jest.advanceTimersByTime(260);
-    });
-    expect(view.queryByTestId('map-fighter-traveler')).toBeNull();
-    expect(view.getByTestId('map-heal-shockwave')).toBeTruthy();
-    expect(view.getByTestId('map-road-sparkle-tip')).toBeTruthy();
-    expect(view.getByTestId('map-prop-1-5-p1-popping')).toBeTruthy();
-
-    // Beat 2 (~980ms): Hero hops ONCE forward 1-5 -> 1-6 along the freshly gilded road!
-    act(() => {
-      jest.advanceTimersByTime(760);
-    });
-    expect(view.getByTestId('map-fighter-traveler')).toBeTruthy();
-
-    // Settle (~1450ms): landed cleanly on 1-6, watermark committed to 1-5, props healed statically
-    act(() => {
-      jest.advanceTimersByTime(500);
-    });
-    expect(onMapProgressSeen).toHaveBeenCalledWith('1-5');
-    expect(view.queryByTestId('map-fighter-traveler')).toBeNull();
+    expect(view.queryByTestId('map-heal-shockwave')).toBeNull();
     expect(view.queryByTestId('map-road-sparkle-tip')).toBeNull();
-    expect(view.getByTestId('map-prop-1-5-p1-healed')).toBeTruthy();
-    expect(view.getByTestId('map-node-1-6').props.accessibilityState?.selected).toBe(true);
-  });
-
-  it('defers healing while a Golden Key walk is active and plays the full healing wave once rescue completes', () => {
-    const save = createSaveBefore('1-5', { leaveKeysReady: true, lastSeenMapLevelId: '1-3' });
-    const onMapProgressSeen = jest.fn();
-
-    const view = render(
-      wrap(
-        <AdventureMap
-          save={save}
-          walkingKeyId="key-1"
-          onSelectLevel={() => {}}
-          onMapProgressSeen={onMapProgressSeen}
-          onOpenCamp={() => {}}
-          onOpenGuide={() => {}}
-          onExit={() => {}}
-        />
-      )
-    );
-
-    // While walkingKeyId is active, healing waits (never swallows watermark behind the Rescue modal!)
-    act(() => {
-      jest.advanceTimersByTime(800);
-    });
-    expect(onMapProgressSeen).not.toHaveBeenCalled();
-    expect(view.getByTestId('map-prop-1-4-p1-wrecked')).toBeTruthy();
-
-    // Once rescue completes (walkingKeyId clears to null), the full healing wave fires cleanly on 1-4!
-    view.rerender(
-      wrap(
-        <AdventureMap
-          save={save}
-          walkingKeyId={null}
-          onSelectLevel={() => {}}
-          onMapProgressSeen={onMapProgressSeen}
-          onOpenCamp={() => {}}
-          onOpenGuide={() => {}}
-          onExit={() => {}}
-        />
-      )
-    );
-    act(() => {
-      jest.advanceTimersByTime(260);
-    });
-    expect(view.getByTestId('map-heal-shockwave')).toBeTruthy();
-    expect(view.getByTestId('map-road-sparkle-tip')).toBeTruthy();
-
-    act(() => {
-      jest.advanceTimersByTime(1400);
-    });
-    expect(onMapProgressSeen).toHaveBeenCalledWith('1-4');
-    expect(view.getByTestId('map-prop-1-4-p1-healed')).toBeTruthy();
+    expect(view.getByTestId('map-node-1-5').props.accessibilityState?.selected).toBe(true);
   });
 
   it('replays an unlocked Transit Station ride when tapped directly on the map', () => {

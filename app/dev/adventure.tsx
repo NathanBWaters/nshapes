@@ -24,7 +24,7 @@ import { normalizeFighterName } from '@/utils/fighterMigration';
  * - ?fighter=Sly+Fox — pick starting fighter
  * - ?seed=4242   — deterministic fight seed (with ?level=...)
  * - ?keys=ready  — with save=before:X-Y, leave reached Golden Rescue Keys unclaimed on the map
- * - ?replayFrom=1-1 — rewind `lastSeenMapLevelId` to replay the world-healing catch-up journey (`none` = from start)
+ * - ?revealed=true — mark already-unlocked side paths as revealed (clean static map framing)
  * - ?rescue=key-1 — open the Friend Rescue modal directly for that Golden Key
  * - ?tutorial=Sly+Fox — jump straight into a fighter's Practice Mode mechanics tutorial
  * - ?tutorialPrompt=Sly+Fox — open the optional Fighter Tutorial prompt modal directly
@@ -39,7 +39,6 @@ export default function DevAdventure() {
     fighter?: string;
     seed?: string;
     keys?: string;
-    replayFrom?: string;
     revealed?: string;
     rescue?: string;
     tutorial?: string;
@@ -81,16 +80,11 @@ export default function DevAdventure() {
   };
   const devFighterTutorial = resolveFighterParam(params.tutorial);
   const devTutorialPrompt = resolveFighterParam(params.tutorialPrompt);
-  if (initialSave && (params.replayFrom !== undefined || params.revealed === 'true' || params.revealed === '1')) {
-    const next: AdventureSave = { ...initialSave };
-    if (params.replayFrom !== undefined) {
-      const rf = params.replayFrom.trim();
-      next.lastSeenMapLevelId = rf === '' || rf === 'none' || rf === '0' ? null : rf;
-    }
-    if (params.revealed === 'true' || params.revealed === '1') {
-      next.revealedPaths = [...new Set([...next.revealedPaths, ...openPaths(next).map(l => l.id)])];
-    }
-    initialSave = next;
+  if (initialSave && (params.revealed === 'true' || params.revealed === '1')) {
+    initialSave = {
+      ...initialSave,
+      revealedPaths: [...new Set([...initialSave.revealedPaths, ...openPaths(initialSave).map(l => l.id)])],
+    };
   }
   const devSeed =
     params.seed !== undefined && params.seed.trim() !== '' && Number.isFinite(Number(params.seed))

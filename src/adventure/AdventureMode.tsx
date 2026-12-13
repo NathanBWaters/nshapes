@@ -59,7 +59,6 @@ import {
   LESSON_KEYS,
   markCoachMarkSeen,
   markEndingSeen,
-  markMapProgressSeen,
   markMechanicSeen,
   markPathsRevealed,
   orderUnlocks,
@@ -1271,7 +1270,6 @@ const AdventureMode: React.FC<Props> = ({
         onOpenMapKey={keyId => { setWalkingKeyId(null); setOverlay({ kind: 'rescue', keyId }); }}
         onWalkKeyArrived={keyId => { setWalkingKeyId(null); setOverlay({ kind: 'rescue', keyId }); }}
         onPathsRevealed={ids => setSave(s => markPathsRevealed(s, ids))}
-        onMapProgressSeen={levelId => setSave(s => markMapProgressSeen(s, levelId))}
         onSelectLevel={l => {
           setWalkingKeyId(null);
           sfx('click');

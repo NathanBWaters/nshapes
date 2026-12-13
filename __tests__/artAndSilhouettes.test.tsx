@@ -137,8 +137,8 @@ describe('[UI-01..UI-07] Visual Cohesion, Typography, Lighting & Silhouettes', (
         walkJson(view.toJSON() as JsonNode, (node) => {
           if (node.type === 'Image') imageCount += 1;
         });
-        // Earth worlds (meadow, woods) layer bg + fgLeft + fgRight; alien story worlds (Spaceship / Motherworld / Citadel)
-        // pair bespoke architectural/planetary NB3 bg tiles with dynamic WorldDioramaPropsLayer wreckage/cutesify pop-ups.
+        // Earth worlds (meadow, woods) layer bg + fgLeft + fgRight; outer story worlds (Spaceship / Motherworld / Citadel)
+        // render bespoke architectural/planetary NB3 papercraft bg tiles.
         const minImages = biome.id === 'meadow' || biome.id === 'woods' ? 3 : 1;
         expect(imageCount).toBeGreaterThanOrEqual(minImages);
         view.unmount();

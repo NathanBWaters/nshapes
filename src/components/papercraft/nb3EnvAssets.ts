@@ -31,12 +31,6 @@ export const NB3_ENV_ASSETS = {
   mapTransitTeleporter: require('../../../assets/papercraft/map-transit-teleporter.webp') as ImageSourcePropType,
   mapTransitCitadelGate: require('../../../assets/papercraft/map-transit-citadel-gate.webp') as ImageSourcePropType,
 
-  // World Destruction vs. Healing & Overcutesification Pop-Up Diorama Props (transparent RGBA)
-  mapPropCrater: require('../../../assets/papercraft/map-prop-crater.webp') as ImageSourcePropType,
-  mapPropWreckage: require('../../../assets/papercraft/map-prop-wreckage.webp') as ImageSourcePropType,
-  mapPropBloom: require('../../../assets/papercraft/map-prop-bloom.webp') as ImageSourcePropType,
-  mapPropCutesify: require('../../../assets/papercraft/map-prop-cutesify.webp') as ImageSourcePropType,
-
   // All 5 Battle Arena Tabletop Diorama Stage Backdrops (780×335 exact 21:9, zero baked bottom lip)
   stageMeadow: require('../../../assets/papercraft/stage-meadow.webp') as ImageSourcePropType,
   stageWoods: require('../../../assets/papercraft/stage-woods.webp') as ImageSourcePropType,

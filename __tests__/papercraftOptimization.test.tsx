@@ -120,10 +120,10 @@ describe('Papercraft & Texture Performance Optimizations', () => {
       expect(slice.top + slice.bottom).toBeLessThan(h - 4);
     }
 
-    // Verify all 324 NB3 registry entries are defined (including 60 dual-tier HD hero weapons + 8 world transit/healing stickers)
+    // Verify all NB3 registry entries are defined (including 56 dual-tier HD hero weapons + 4 world transit stickers)
     expect(Object.keys(NB3_ASSETS)).toHaveLength(37);
     expect(Object.keys(NB3_BATTLE_UI_ASSETS)).toHaveLength(22);
-    expect(Object.keys(NB3_ENV_ASSETS)).toHaveLength(21);
+    expect(Object.keys(NB3_ENV_ASSETS)).toHaveLength(17);
     expect(Object.keys(NB3_HUB_ASSETS)).toHaveLength(24);
     expect(Object.keys(NB3_SUMMIT_ASSETS)).toHaveLength(34);
     expect(Object.keys(NB3_WEAPON_ICONS)).toHaveLength(56);

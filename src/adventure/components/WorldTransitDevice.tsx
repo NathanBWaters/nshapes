@@ -5,8 +5,7 @@
  *   3. `canyon → peaks`  : Hyper-Teleport Stargate (Spaceship → Planet Noggin-9 Motherworld!)
  *   4. `peaks  → summit` : Royal Citadel Warp-Cannon (Motherworld → Overlord's Boss Castle!)
  *
- * Plays automatically whenever your progress crosses a world border (during catch-up
- * ceremonies) AND can be tapped anytime once unlocked to replay the ride!
+ * Can be tapped anytime once unlocked to ride between worlds!
  *
  * All motion uses finite one-shot GPU transforms & opacities (`cancelAnimation` on
  * unmount) with zero idle infinite loops so the 60-node map stays well within the
