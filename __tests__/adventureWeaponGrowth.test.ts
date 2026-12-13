@@ -179,7 +179,7 @@ describe('weapons grow during a fight', () => {
     expect(drain(s)).toBeLessThanOrEqual(8.5);
   });
 
-  it('Seeker Lens: every unspent hint held adds +3 dmg and every 3 unhinted Sets holding 3+ hints grows perHint & ×1.10 compounding', () => {
+  it('Seeker Lens: every unspent hint held adds +2 dmg and every 4 unhinted Sets holding 3+ hints grows perHint & ×1.10 compounding', () => {
     expect(WEAPON_GROWTH['seeker-lens']).toHaveLength(1);
     const level = testLevel({ rules: { startingHints: 3 }, foes: [{ name: 'Dummy', hp: 999_000 }] });
     const plain = matchAt(startFight({ level }), [0, 1, 2], SAME_NUMBER);
@@ -192,7 +192,8 @@ describe('weapons grow during a fight', () => {
     // Hinted Sets do not advance unhintedHoard progress
     s = matchAt(s, [0, 1, 2], SAME_NUMBER, true);
     expect(stacksOf(s, 'seeker-lens')).toBe(0);
-    // 2 more unhinted Sets while holding 3+ hints complete 1 growth stack
+    // 3 more unhinted Sets while holding 3+ hints complete 1 growth stack (4 total)
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s, 'seeker-lens')).toBe(1);
@@ -212,15 +213,15 @@ describe('weapons grow during a fight', () => {
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(countMarks(s)).toBe(3);
 
-    // Matching a single card with 3 stacked Marks triggers a full growth stack (every 3 Marks matched!)
+    // Matching a single card with 5 stacked Marks triggers a full growth stack (every 5 Marks matched!)
     let s2 = held(['magnet']);
     s2 = {
       ...s2,
-      board: s2.board.map((c, i) => (i === 0 ? { ...c, marked: true, marks: 3 } : { ...c, marked: false, marks: undefined, magnet: false })),
+      board: s2.board.map((c, i) => (i === 0 ? { ...c, marked: true, marks: 5 } : { ...c, marked: false, marks: undefined, magnet: false })),
     };
     s2 = matchAt(s2, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s2, 'magnet')).toBe(1);
-    expect(s2.fightScaling?.fightMults?.['growth:magnet:0']?.value).toBeCloseTo(1.15, 4);
+    expect(s2.fightScaling?.fightMults?.['growth:magnet:0']?.value).toBeCloseTo(1.1, 4);
   });
 
   it('Rally Horn: all-Bolt Rally permanently adds +8 Rally damage and ×1.20 compounding fight mult', () => {
@@ -272,7 +273,7 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(plain.board.filter(c => c.isWild)).toHaveLength(1);
   });
 
-  it('Greedy Chest: opening a Fat Chest (3+ Sets grown) raises floor +4 and scales all Sets by ×1.20 (uncapped); 0-risk opens do not scale', () => {
+  it('Greedy Chest: opening a Fat Chest (3+ Sets grown) raises floor +5 and scales all Sets by ×1.20 (uncapped); 0-risk opens do not scale', () => {
     let s = tick(held(['greedy-chest'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 999_000 }] }) }), 1000);
     const floor = weapon(s, 'greedy-chest').modifiers!.chestStart!;
     const baseGrowth = weapon(s, 'greedy-chest').modifiers!.chestGrowth!;
@@ -295,16 +296,16 @@ describe('every trick weapon changes its own game as it grows', () => {
     const fatOthers = [0, 1, 2, 3].filter(i => i !== fatAt).slice(0, 2);
     s = tick(matchAt(s, [fatAt, ...fatOthers], SAME_NUMBER), 1000);
     expect(stacksOf(s, 'greedy-chest')).toBe(1);
-    expect(s.board[chestSlot()].chest).toBe(floor + 4);
+    expect(s.board[chestSlot()].chest).toBe(floor + 5);
     expect(s.fightScaling?.fightMults?.['growth:greedy-chest:0']?.value).toBeCloseTo(1.2, 4);
 
     // Mistakes never drop the chest below its raised floor
     const away = [0, 1, 2, 3, 4].filter(i => i !== chestSlot()).slice(0, 3);
     s = matchAt(s, away, SAME_NUMBER);
-    expect(s.board[chestSlot()].chest).toBe(floor + 4 + baseGrowth);
+    expect(s.board[chestSlot()].chest).toBe(floor + 5 + baseGrowth);
     const cards = away.map(i => s.board[i]);
     s = runReducer({ ...s, waveShields: 0, shields: 0 }, { type: 'INVALID', cards });
-    expect(s.board[chestSlot()].chest).toBe(floor + 4);
+    expect(s.board[chestSlot()].chest).toBe(floor + 5);
   });
 
   it('Tar Pit: the pit spreads to more rows', () => {
@@ -322,26 +323,27 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(s.gear.glassBroken).toBe(true);
   });
 
-  it('Snowball: scales infinitely and raises step damage by +0.25 every 5 clean stacks', () => {
+  it('Snowball: scales infinitely and raises step damage by +0.5 every 5 clean stacks', () => {
     let s = held(['snowball']);
     const baseStep = weapon(s, 'snowball').modifiers!.snowballStep!;
     expect(weapon(s, 'snowball').modifiers!.snowballMax).toBeUndefined();
     for (let i = 0; i < 5; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(s.gear.snowball).toBe(5);
     expect(stacksOf(s, 'snowball')).toBe(1);
-    expect(weapon(s, 'snowball').modifiers!.snowballStep).toBeCloseTo(baseStep + 0.25, 4);
+    expect(weapon(s, 'snowball').modifiers!.snowballStep).toBeCloseTo(baseStep + 0.5, 4);
   });
 
-  it('Mirror Shard: reusing two spots boosts future Board-Slot Power stamped on reused spots', () => {
+  it('Mirror Shard: reusing two spots twice boosts future Board-Slot Power stamped on reused spots', () => {
     let s = held(['mirror-shard']);
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     s = matchAt(s, [0, 1, 5], SAME_NUMBER);
+    s = matchAt(s, [0, 1, 6], SAME_NUMBER);
     expect(stacksOf(s, 'mirror-shard')).toBe(1);
-    expect(s.slotBonus?.[0]).toBe(1);
+    expect(s.slotBonus?.[0]).toBe(2);
     s = runReducer(s, { type: 'CLEAR_EVENTS', upTo: s.eventSeq });
     s = matchAt(s, [0, 7, 8], SAME_NUMBER);
     expect(eventsOf(s, 'rule').some(e => e.text === 'Mirror!')).toBe(true);
-    expect(s.slotBonus?.[0]).toBe(3);
+    expect(s.slotBonus?.[0]).toBe(4);
   });
 
   it('Bounty Poster: finished posters get bigger', () => {
@@ -404,14 +406,16 @@ describe('growth and per-weapon evolutions', () => {
     // Encore Mask base +4000ms extends duration and grows on evolutionStart
     expect(bpActive.durationMs).toBeGreaterThan(bpEvo.durationMs);
     expect(stacksOf(s, 'encore-mask')).toBe(1);
-    expect(s.fightScaling?.fightMults?.['growth:encore-mask:0']?.value).toBeCloseTo(1.15, 4);
+    expect(s.fightScaling?.fightMults?.['growth:encore-mask:0']?.value).toBeCloseTo(1.1, 4);
 
-    // Rainbow Set grows Catalyst Prism (+5 strike, +0.05× Holo shine, ×1.15 compounding) and advances permanent evo Overcharge
+    // Every 3 Rainbow Sets grow Catalyst Prism (+5 strike, ×1.10 compounding) and advance permanent evo Overcharge
     const overchargeBefore = bpActive.overchargeProgress ?? 0;
     s = matchAt(s, [0, 1, 2], RAINBOW);
-    expect(stacksOf(s, 'catalyst-prism')).toBe(1);
-    expect(s.fightScaling?.fightMults?.['growth:catalyst-prism:0']?.value).toBeCloseTo(1.15, 4);
     expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.overchargeProgress ?? 0).toBeGreaterThan(overchargeBefore);
+    s = matchAt(s, [0, 1, 2], RAINBOW);
+    s = matchAt(s, [0, 1, 2], RAINBOW);
+    expect(stacksOf(s, 'catalyst-prism')).toBe(1);
+    expect(s.fightScaling?.fightMults?.['growth:catalyst-prism:0']?.value).toBeCloseTo(1.1, 4);
   });
 });
 
@@ -540,6 +544,7 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     for (const id of [...TIER_2, ...TIER_3]) {
       const def = WEAPON_GROWTH[id][0];
       expect(def.max).toBeUndefined();
+      expect(def.softCap).toBeUndefined();
       expect(def.compoundingMult).toBeGreaterThanOrEqual(1.1);
       // Clean 0.05 multiplier increments (×1.10, ×1.15, ×1.20, ×1.25, ×1.30)
       expect(Math.round(def.compoundingMult! * 100) % 5).toBe(0);
@@ -551,30 +556,32 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     expect(mean(TIER_2)).toBeGreaterThan(1.0);
   });
 
-  it('Mirror Shard: reusing 2+ spots grants second-order Board-Slot Power scaling (+1 -> +2 per reuse) & ×1.15 compounding', () => {
+  it('Mirror Shard: reusing 2+ spots twice grants second-order Board-Slot Power scaling (+1 -> +2 per reuse) & ×1.10 compounding', () => {
     let s = held(['mirror-shard'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
-    // Reuse 2 spots (0, 1): stamps +1 base slot power onto 0 & 1 AND earns 1 growth stack (mirrorSlotBonus = +1, ×1.15)
+    // Reuse 2 spots twice (every: 2) -> earns 1 growth stack (mirrorSlotBonus = +1, ×1.10)
     s = matchAt(s, [0, 1, 5], SAME_NUMBER);
+    expect(stacksOf(s, 'mirror-shard')).toBe(0);
+    s = matchAt(s, [0, 1, 6], SAME_NUMBER);
     expect(stacksOf(s, 'mirror-shard')).toBe(1);
-    expect(s.slotBonus?.[0]).toBe(1);
-    expect(s.fightScaling?.fightMults?.['growth:mirror-shard:0']?.value).toBeCloseTo(1.15, 4);
+    expect(s.slotBonus?.[0]).toBe(2);
+    expect(s.fightScaling?.fightMults?.['growth:mirror-shard:0']?.value).toBeCloseTo(1.1, 4);
     // Next reuse of slot 0 stamps +2 permanent Board-Slot Power (1 base + 1 mirrorSlotBonus)!
     s = matchAt(s, [0, 6, 7], SAME_NUMBER);
-    expect(s.slotBonus?.[0]).toBe(3);
+    expect(s.slotBonus?.[0]).toBe(4);
   });
 
-  it('Tightrope: 3 unbroken on-rope Sets grant +4 dmg & ×1.20 compounding; stepping off resets streak and keeps ×0.7', () => {
+  it('Tightrope: every two 3-match on-rope streaks grant +4 dmg & ×1.15 compounding; stepping off resets streak and keeps ×0.7', () => {
     let s = held(['tightrope'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 9999 }] }) });
     s = matchAt(s, [0, 1, 2], SAME_NUMBER); // streak 1
     s = matchAt(s, [0, 3, 4], SAME_NUMBER); // streak 2 (adjacent)
+    s = matchAt(s, [3, 6, 7], SAME_NUMBER); // streak 3 -> 1st streak feat (every: 2)
     expect(stacksOf(s, 'tightrope')).toBe(0);
-    s = matchAt(s, [3, 6, 7], SAME_NUMBER); // streak 3 -> growth stack!
+    s = matchAt(s, [0, 3, 4], SAME_NUMBER); // streak 4
+    s = matchAt(s, [3, 6, 7], SAME_NUMBER); // streak 5
+    s = matchAt(s, [0, 1, 2], SAME_NUMBER); // streak 6 -> 2nd streak feat -> growth stack!
     expect(stacksOf(s, 'tightrope')).toBe(1);
     expect(s.fightScaling?.fightMults?.['growth:tightrope:0']?.value).toBeCloseTo(1.15, 4);
-    // Stepping off the rope (slots 1, 2 do not touch 3, 6, 7? 1 touches 4/0, 2 touches 5/1 -> use 2, 5? Wait: 3 touches 0,4,6; 6 touches 3,7,9; 7 touches 4,6,8,10. Slots 2 & 11 don't touch!)
-    // Use slots [2, 11, 8]? 8 touches 7! Use [0,1,2] -> next [9,10,11] is guaranteed off-rope!
-    s = matchAt(s, [0, 1, 2], SAME_NUMBER); // touches 3 via 0 -> streak 4
     s = matchAt(s, [9, 10, 11], SAME_NUMBER); // guaranteed off-rope from [0,1,2]!
     expect(s.tightropeStreak ?? 0).toBe(0);
     expect(s.log[s.log.length - 1].set?.multItems).toContainEqual(
@@ -597,35 +604,36 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     expect(s.gear.glassBroken).toBe(true);
   });
 
-  it("Devil's Bargain: scales every 3 Sets at half Hearts or fewer (including high-HP fighters)", () => {
+  it("Devil's Bargain: scales every 4 Sets at half Hearts or fewer (including high-HP fighters)", () => {
     let s = held(['devils-bargain'], {
       level: testLevel({ rules: { hearts: 7 }, foes: [{ name: 'Dummy', hp: 999_000 }] }),
       features: ['hearts', 'gear', 'rainbow'],
     });
-    // Devil's Bargain cuts maxHearts 7 -> 6; at 6/6 hearts (> half=3), 3 Sets give 0 stacks
+    // Devil's Bargain cuts maxHearts 7 -> 6; at 6/6 hearts (> half=3), 4 Sets give 0 stacks
     expect(s.maxHearts).toBe(6);
-    for (let i = 0; i < 3; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    for (let i = 0; i < 4; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s, 'devils-bargain')).toBe(0);
-    // Drop to 3/6 hearts (exact half!) -> 3 Sets grant +2/missing heart & ×1.20 compounding
+    // Drop to 3/6 hearts (exact half!) -> 4 Sets grant +3/missing heart & ×1.15 compounding
     s = { ...s, hearts: 3 };
-    for (let i = 0; i < 3; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    for (let i = 0; i < 4; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(stacksOf(s, 'devils-bargain')).toBe(1);
     expect(s.fightScaling?.fightMults?.['growth:devils-bargain:0']?.value).toBeCloseTo(1.15, 4);
   });
 
-  it('Fog Lantern: matching a Fog-lifted card grows +4 Fog bonus & ×1.15 compounding without double-counting', () => {
+  it('Fog Lantern: matching 3 Fog-lifted cards grows +4 Fog bonus & ×1.15 compounding without double-counting', () => {
     let s = held(['fog-lantern'], { level: testLevel({ foes: [{ name: 'Dummy', hp: 999_000 }] }) });
-    // Place a face-down fog card at slot 0 and tick past its lift time
-    const fogBoard = s.board.map((c, i) => (i === 0 ? { ...c, fogFlipAt: s.elapsedMs + 500, isFaceDown: true } : c));
-    s = tick({ ...s, board: fogBoard }, 1000, 500);
-    expect(s.board[0].isFaceDown).toBeFalsy();
-    // Matching slot 0 (which just lifted from fog) triggers 1 fogMatched stack
-    s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    for (let k = 0; k < 3; k++) {
+      // Place a face-down fog card at slot 0 and tick past its lift time
+      const fogBoard = s.board.map((c, i) => (i === 0 ? { ...c, fogFlipAt: s.elapsedMs + 500, isFaceDown: true } : c));
+      s = tick({ ...s, board: fogBoard }, 1000, 500);
+      expect(s.board[0].isFaceDown).toBeFalsy();
+      s = matchAt(s, [0, 1, 2], SAME_NUMBER);
+    }
     expect(stacksOf(s, 'fog-lantern')).toBe(1);
     expect(s.fightScaling?.fightMults?.['growth:fog-lantern:0']?.value).toBeCloseTo(1.15, 4);
   });
 
-  it('Snowball: starts at 0, scales infinitely, triggers growth every 5 stacks (+0.25 step & fight-long ×1.15 compounding), and resets on mistake', () => {
+  it('Snowball: starts at 0, scales infinitely, triggers growth every 5 stacks (+0.5 step & fight-long ×1.10 compounding), and resets on mistake', () => {
     let s = held(['snowball'], {
       level: testLevel({ foes: [{ name: 'Wave1', hp: 999_000 }, { name: 'Wave2', hp: 999_000 }], rules: { hearts: 10 } }),
     });
@@ -634,18 +642,18 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     for (let i = 0; i < 5; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(s.gear.snowball).toBe(5);
     expect(stacksOf(s, 'snowball')).toBe(1);
-    expect(weapon(s, 'snowball').modifiers!.snowballStep).toBeCloseTo(baseStep + 0.25, 4);
-    expect(s.fightScaling?.fightMults?.['growth:snowball:0']?.value).toBeCloseTo(1.15, 4);
+    expect(weapon(s, 'snowball').modifiers!.snowballStep).toBeCloseTo(baseStep + 0.5, 4);
+    expect(s.fightScaling?.fightMults?.['growth:snowball:0']?.value).toBeCloseTo(1.1, 4);
     // Matches 6..9 continue climbing uncapped without firing a stack until 10
     for (let i = 0; i < 4; i++) s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(s.gear.snowball).toBe(9);
     expect(stacksOf(s, 'snowball')).toBe(1);
-    // 10th clean match triggers stack #2 (+0.5 total step, compounding 1.15^2 = 1.3225!)
+    // 10th clean match triggers stack #2 (+1.0 total step, compounding 1.10^2 = 1.21!)
     s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     expect(s.gear.snowball).toBe(10);
     expect(stacksOf(s, 'snowball')).toBe(2);
-    expect(weapon(s, 'snowball').modifiers!.snowballStep).toBeCloseTo(baseStep + 0.5, 4);
-    expect(s.fightScaling?.fightMults?.['growth:snowball:0']?.value).toBeCloseTo(1.3225, 3);
+    expect(weapon(s, 'snowball').modifiers!.snowballStep).toBeCloseTo(baseStep + 1.0, 4);
+    expect(s.fightScaling?.fightMults?.['growth:snowball:0']?.value).toBeCloseTo(1.21, 3);
     // Unshielded mistake resets Snowball to 0
     s = missWith({ ...s, waveShields: 0, shields: 0 }, [RED[0], RED[0], GREEN[1]]);
     expect(s.gear.snowball).toBe(0);

@@ -169,18 +169,18 @@ describe('loadout', () => {
         hit?.do === 'damage' ? hit.amount : NaN,
       ];
     };
-    // Elevated base damage tuning: window 14-16s, board power 2-4, drumbeat slam 10-22
+    // Elevated base damage tuning: window 14-16s, board power 2-6, drumbeat slam 14-34
     expect([1, 2, 3, 4, 5].map(l => drum(l))).toEqual([
-      [14000, 2, 10],
-      [14500, 2.5, 13],
-      [15000, 3, 16],
-      [15500, 3.5, 19],
-      [16000, 4, 22],
+      [14000, 2, 14],
+      [14500, 3, 19],
+      [15000, 4, 24],
+      [15500, 5, 29],
+      [16000, 6, 34],
     ]);
-    // ×1.5 on tunable slam at level 5 (22 * 1.5 = 33)
-    expect(drum(5, { slam: 4 })).toEqual([16000, 4, 33]);
+    // ×1.5 on tunable slam at level 5 (34 * 1.5 = 51)
+    expect(drum(5, { slam: 4 })).toEqual([16000, 6, 51]);
     expect(getArmoryWeapon('war-drum', { 'war-drum': { level: 3, tuning: {} } })!.shortDescription)
-      .toBe('3 matches in 15s: +16 damage & +3 Card Power');
+      .toBe('3 matches in 15s: +24 damage & +4 Card Power');
   });
 
   it('every adventure weapon has numbers that grow with level and wording built from them', () => {

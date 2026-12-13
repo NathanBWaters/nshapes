@@ -29,9 +29,6 @@ export type GrowthDef = WeaponGrowthDef;
 
 const trickOn = (kind: TrickKind): GrowthWatch => ({ on: 'trick', kind });
 
-const GROWTH_SOFT_CAP = { at: 3, slope: 0.25 } as const;
-const FAST_GROWTH_SOFT_CAP = { at: 2, slope: 0.2 } as const;
-
 export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   // ── Tier 1 Pure-Utility Growth (6 weapons — ZERO damage compounding) ──────
   'chrono-shard': [
@@ -58,86 +55,81 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
     },
   ],
 
-  // ── Tier 2 Tactical / Conditional / Engine-Builders (14 scaling engines) ─
+  // ── Tier 2 Tactical / Conditional / Engine-Builders (14 uncapped scaling engines, ZERO soft caps) ─
   'war-drum': [
     {
       watch: { on: 'own' },
-      stat: { slam: 3 },
+      every: 3,
+      stat: { slam: 4 },
       compoundingMult: 1.1,
-      softCap: GROWTH_SOFT_CAP,
-      look: 'War Drum beat you hit',
-      gives: 'future War Drum hits deal +3 more damage and all matches hit 10% harder',
+      look: 'War Drum beats you hit',
+      gives: 'future War Drum hits deal +4 more damage and all matches hit 10% harder',
     },
   ],
   pinata: [
     {
       watch: { on: 'cardBroken' },
+      every: 2,
       stat: { bounty: 6 },
       compoundingMult: 1.1,
-      softCap: GROWTH_SOFT_CAP,
-      look: 'Piñata you crack',
+      look: 'Piñatas you crack',
       gives: 'future Piñatas pay +6 more damage and all matches hit 10% harder',
     },
   ],
   magnet: [
     {
       watch: { on: 'feat', name: 'markMatched' },
-      every: 3,
+      every: 5,
       mods: { magnetMarks: 1 },
-      compoundingMult: 1.15,
-      softCap: GROWTH_SOFT_CAP,
+      compoundingMult: 1.1,
       look: 'Marks you match',
-      gives: 'leave +1 extra random Mark after each match (up to 4) and all matches hit 15% harder',
+      gives: 'leave +1 extra random Mark after each match (up to 4) and all matches hit 10% harder',
     },
   ],
   'bounty-poster': [
     {
       watch: { on: 'feat', name: 'posterDone' },
       mods: { bountyCards: 1 },
-      compoundingMult: 1.15,
-      softCap: GROWTH_SOFT_CAP,
+      compoundingMult: 1.1,
       look: 'Wanted poster you finish',
-      gives: 'next posters hold +1 extra Wanted match (up to 5) and all matches hit 15% harder',
+      gives: 'next posters hold +1 extra Wanted match (up to 5) and all matches hit 10% harder',
     },
   ],
   'mirror-shard': [
     {
       watch: { on: 'feat', name: 'doubleMirror' },
+      every: 2,
       mods: { mirrorSlotBonus: 1 },
-      compoundingMult: 1.15,
-      softCap: GROWTH_SOFT_CAP,
-      look: 'match reusing 2+ spots',
-      gives: 'reused spots gain +1 extra Board-Slot Power and all matches hit 15% harder',
+      compoundingMult: 1.1,
+      look: 'matches reusing 2+ spots',
+      gives: 'reused spots gain +1 extra Board-Slot Power and all matches hit 10% harder',
     },
   ],
   'odd-one-out': [
     {
       watch: trickOn('odd'),
-      every: 2,
-      stat: { damage: 3 },
+      every: 3,
+      stat: { damage: 4 },
       compoundingMult: 1.1,
-      softCap: GROWTH_SOFT_CAP,
       look: 'Odd-One-Out matches',
-      gives: 'Odd-One-Out hits deal +3 more damage and all matches hit 10% harder',
+      gives: 'Odd-One-Out hits deal +4 more damage and all matches hit 10% harder',
     },
   ],
   snowball: [
     {
       watch: { on: 'feat', name: 'snowballRoll5' },
-      stat: { step: 0.25 },
-      compoundingMult: 1.15,
-      softCap: GROWTH_SOFT_CAP,
+      stat: { step: 0.5 },
+      compoundingMult: 1.1,
       look: '5 Snowball stacks you reach',
-      gives: 'Snowball gains +0.25 more damage per stack and all matches hit 15% harder',
+      gives: 'Snowball gains +0.5 more damage per stack and all matches hit 10% harder',
     },
   ],
   'twin-seed': [
     {
       watch: trickOn('twin'),
-      every: 2,
+      every: 3,
       stat: { damage: 5 },
       compoundingMult: 1.1,
-      softCap: GROWTH_SOFT_CAP,
       look: 'Twins you pop',
       gives: 'Twin pops deal +5 more damage and all matches hit 10% harder',
     },
@@ -148,7 +140,6 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       every: 3,
       mods: { tarRows: 1 },
       compoundingMult: 1.1,
-      softCap: GROWTH_SOFT_CAP,
       look: 'Tar Pit matches',
       gives: 'turn 1 more row Sticky (up to 3) and all matches hit 10% harder',
     },
@@ -157,20 +148,18 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
     {
       watch: { on: 'trapDefused' },
       alsoWatch: [{ on: 'hurt' }],
-      stat: { strike: 4 },
+      stat: { strike: 5 },
       compoundingMult: 1.15,
-      softCap: GROWTH_SOFT_CAP,
       look: 'trap defused or heart lost',
-      gives: 'Tripwire and Revenge deal +4 more damage and all matches hit 15% harder',
+      gives: 'Tripwire and Revenge deal +5 more damage and all matches hit 15% harder',
     },
   ],
   'seeker-lens': [
     {
       watch: { on: 'set', test: 'unhintedHoard' },
-      every: 3,
+      every: 4,
       stat: { perHint: 1 },
       compoundingMult: 1.1,
-      softCap: FAST_GROWTH_SOFT_CAP,
       look: 'unhinted matches holding 3+ hints',
       gives: 'each unspent hint adds +1 more damage and all matches hit 10% harder',
     },
@@ -178,10 +167,9 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'temporal-rift': [
     {
       watch: { on: 'weapon', kind: 'time' },
-      every: 2,
+      every: 3,
       stat: { timeGainAmount: 1 },
       compoundingMult: 1.1,
-      softCap: GROWTH_SOFT_CAP,
       look: 'time gains',
       gives: 'time gains add +1s more and all matches hit 10% harder',
     },
@@ -189,11 +177,11 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'catalyst-prism': [
     {
       watch: { on: 'set', test: 'rainbow' },
+      every: 3,
       stat: { strike: 5 },
-      compoundingMult: 1.15,
-      softCap: FAST_GROWTH_SOFT_CAP,
-      look: 'Rainbow Match',
-      gives: 'Rainbow Match hits deal +5 more damage and all matches hit 15% harder',
+      compoundingMult: 1.1,
+      look: 'Rainbow Matches',
+      gives: 'Rainbow Match hits deal +5 more damage and all matches hit 10% harder',
     },
   ],
   'encore-mask': [
@@ -201,20 +189,18 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: { on: 'evolutionStart' },
       alsoWatch: [{ on: 'evolutionAscend' }],
       stat: { damage: 4 },
-      compoundingMult: 1.15,
-      softCap: FAST_GROWTH_SOFT_CAP,
+      compoundingMult: 1.1,
       look: 'evolution you trigger or power up',
-      gives: 'Encore blasts deal +4 more damage and all matches hit 15% harder',
+      gives: 'Encore blasts deal +4 more damage and all matches hit 10% harder',
     },
   ],
 
-  // ── Tier 3 High-Skill / High-Risk / Sacrifice Mastery Engines (14 scaling) ─
+  // ── Tier 3 High-Skill / High-Risk / Sacrifice Mastery Engines (14 uncapped scaling engines, ZERO soft caps) ─
   decoy: [
     {
       watch: trickOn('decoy'),
       stat: { damage: 12 },
       compoundingMult: 1.2,
-      softCap: GROWTH_SOFT_CAP,
       look: 'Decoy pair you catch',
       gives: 'Decoy pairs deal +12 more damage and all matches hit 20% harder',
     },
@@ -222,50 +208,50 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'long-fuse': [
     {
       watch: trickOn('fuse'),
+      every: 2,
       stat: { damage: 6 },
       compoundingMult: 1.15,
-      softCap: FAST_GROWTH_SOFT_CAP,
-      look: 'hot Fuse matched',
+      look: 'hot Fuses matched',
       gives: 'hot Fuses deal +6 more damage and all matches hit 15% harder',
     },
   ],
   'cursed-idol': [
     {
       watch: trickOn('curse'),
+      every: 2,
       stat: { damage: 6 },
       compoundingMult: 1.15,
-      softCap: FAST_GROWTH_SOFT_CAP,
-      look: 'lifted Curse matched',
+      look: 'lifted Curses matched',
       gives: 'lifted Curses deal +6 more damage and all matches hit 15% harder',
     },
   ],
   'thorn-bush': [
     {
       watch: trickOn('thorn'),
-      stat: { damage: 5 },
+      every: 2,
+      stat: { damage: 6 },
       compoundingMult: 1.15,
-      softCap: GROWTH_SOFT_CAP,
-      look: 'Thorn cleared in time',
-      gives: 'Thorn clears deal +5 more damage and all matches hit 15% harder',
+      look: 'Thorns cleared in time',
+      gives: 'Thorn clears deal +6 more damage and all matches hit 15% harder',
     },
   ],
   'hot-potato': [
     {
       watch: trickOn('potato'),
+      every: 3,
       stat: { damage: 6 },
       compoundingMult: 1.15,
-      softCap: GROWTH_SOFT_CAP,
-      look: 'Hot Potato matched',
+      look: 'Hot Potatoes matched',
       gives: 'Hot Potato hits deal +6 more damage and all matches hit 15% harder',
     },
   ],
   tightrope: [
     {
       watch: { on: 'feat', name: 'tightropeStreak3' },
+      every: 2,
       stat: { damage: 4 },
       compoundingMult: 1.15,
-      softCap: FAST_GROWTH_SOFT_CAP,
-      look: '3 Tightrope matches in a row',
+      look: '3-match Tightrope streaks',
       gives: 'Tightrope matches deal +4 more damage and all matches hit 15% harder',
     },
   ],
@@ -275,7 +261,6 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       every: 3,
       mods: { glassSpares: 1 },
       compoundingMult: 1.15,
-      softCap: GROWTH_SOFT_CAP,
       look: 'matches while Glass Sword is intact',
       gives: 'survive 1 shatter without breaking (up to 2) and all matches hit 15% harder',
     },
@@ -283,12 +268,11 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'devils-bargain': [
     {
       watch: { on: 'set', test: 'lowHearts' },
-      every: 3,
-      stat: { damage: 2 },
+      every: 4,
+      stat: { damage: 3 },
       compoundingMult: 1.15,
-      softCap: GROWTH_SOFT_CAP,
       look: 'matches at half hearts or fewer',
-      gives: 'each missing heart adds +2 more damage and all matches hit 15% harder',
+      gives: 'each missing heart adds +3 more damage and all matches hit 15% harder',
     },
   ],
   'collectors-album': [
@@ -296,7 +280,6 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: { on: 'feat', name: 'albumDone' },
       now: { do: 'empowerSlots', amount: 2, target: 'matched' },
       compoundingMult: 1.2,
-      softCap: GROWTH_SOFT_CAP,
       look: 'Album you finish',
       gives: 'matched spots gain +2 permanent Board-Slot Power and all matches hit 20% harder',
     },
@@ -304,50 +287,49 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'ice-block': [
     {
       watch: trickOn('ice'),
+      every: 2,
       now: { do: 'freeze', ms: 2000 },
-      compoundingMult: 1.2,
-      softCap: GROWTH_SOFT_CAP,
-      look: 'thawed Ice card matched',
-      gives: 'freeze the clock and enemy for 2s and all matches hit 20% harder',
+      compoundingMult: 1.15,
+      look: 'thawed Ice cards matched',
+      gives: 'freeze the clock and enemy for 2s and all matches hit 15% harder',
     },
   ],
   rust: [
     {
       watch: trickOn('rust'),
+      every: 2,
       mods: { rustSetsLess: 1 },
       compoundingMult: 1.15,
-      softCap: FAST_GROWTH_SOFT_CAP,
-      look: 'Golden card matched',
+      look: 'Golden cards matched',
       gives: 'cards turn golden 1 match sooner (down to 3 matches) and all matches hit 15% harder',
     },
   ],
   'greedy-chest': [
     {
       watch: { on: 'feat', name: 'fatChest' },
-      stat: { start: 4 },
+      stat: { start: 5 },
       compoundingMult: 1.2,
-      softCap: GROWTH_SOFT_CAP,
       look: 'Chest opened after growing 3+ matches',
-      gives: 'raise the Chest starting damage by +4 and all matches hit 20% harder',
+      gives: 'raise the Chest starting damage by +5 and all matches hit 20% harder',
     },
   ],
   'chain-gang': [
     {
       watch: trickOn('chain'),
-      stat: { damage: 5 },
+      every: 4,
+      stat: { damage: 6 },
       compoundingMult: 1.15,
-      softCap: FAST_GROWTH_SOFT_CAP,
-      look: 'Chained pair matched together',
-      gives: 'Chain Gang hits deal +5 more damage and all matches hit 15% harder',
+      look: 'Chained pairs matched together',
+      gives: 'Chain Gang hits deal +6 more damage and all matches hit 15% harder',
     },
   ],
   'fog-lantern': [
     {
       watch: { on: 'feat', name: 'fogMatched' },
+      every: 3,
       stat: { bonus: 4 },
       compoundingMult: 1.15,
-      softCap: FAST_GROWTH_SOFT_CAP,
-      look: 'Fog card matched after flipping',
+      look: 'Fog cards matched after flipping',
       gives: 'flipped Fog cards deal +4 more damage and all matches hit 15% harder',
     },
   ],

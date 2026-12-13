@@ -525,6 +525,10 @@ const addCondition = (out: Set<SynergyAttrId>, c: Condition) => {
         out.add('hazards');
         out.add('streaks');
         out.add('time');
+      } else if (c.tag === 'wild' || c.tag === 'holo') {
+        out.add('holo');
+      } else if (c.tag === 'linked') {
+        out.add('links');
       }
       break;
     case 'shadingActive':

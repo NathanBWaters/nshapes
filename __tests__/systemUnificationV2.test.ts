@@ -854,7 +854,7 @@ describe('D10 — Key P0 Bugfixes', () => {
     const afterCage = matchAndReplace(sCage, [sCage.board[0], sCage.board[1], sCage.board[2]]);
     expect(afterCage.board.length).toBeLessThan(12);
 
-    // 4. blastShieldSpec (echo-chamber:acoustic-vault protects linked cards & stamps +2 slotBonus) fires on base Blast Powder proc!
+    // 4. blastShieldSpec (echo-chamber:acoustic-vault protects linked cards & stamps +1 slotBonus) fires on base Blast Powder proc!
     let sShield = startV2Fight(
       ['blast-powder', 'echo-chamber'],
       { 'echo-chamber': 'echo-chamber:acoustic-vault' },
@@ -872,7 +872,7 @@ describe('D10 — Key P0 Bugfixes', () => {
       stats: { ...sShield.stats, explosionChance: 100 },
     };
     const afterShield = matchAndReplace(sShield, [sShield.board[0], sShield.board[1], sShield.board[2]]);
-    expect(afterShield.slotBonus?.some(v => v >= 2)).toBe(true);
+    expect(afterShield.slotBonus?.some(v => v >= 1)).toBe(true);
   });
 
   it('Anti-Wipe evolutions fire ONCE per intercepted Board Wipe (never 2×–3×)', () => {

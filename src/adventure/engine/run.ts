@@ -564,7 +564,9 @@ const applyMatch = (
     shadingActive &&
     (concrete.length <= 1 || new Set(concrete.map(c => c.shading)).size === concrete.length);
   const inSingleRow =
-    matchedSlots.length === 3 && new Set(matchedSlots.map(s => Math.floor(s / GRID_COLS))).size === 1;
+    matchedSlots.length === 3 &&
+    (new Set(matchedSlots.map(s => Math.floor(s / GRID_COLS))).size === 1 ||
+      new Set(matchedSlots.map(s => s % GRID_COLS)).size === 1);
   const currentTarRows = tarRows(d);
   const allInTarRow =
     currentTarRows.length > 0 &&
@@ -2178,8 +2180,12 @@ const autoSet = (d: Draft, sourceOrOpts?: string | AutoSetOptions): boolean => {
   const m = mods(d);
   // Unified Echo suppression / banking (Ice Block Frozen Echo Bank, Temporal Rift Echo Bank)
   if (!opts.bypassBank) {
-    if (m.suppressEchoesWhileFrozen && d.board.some((c, i) => touchable(d, i) && (c.frozen ?? 0) > 0)) {
-      const nextBank = Math.min(m.suppressEchoesWhileFrozen.maxBank, (d.bankedEchoes ?? 0) + 1);
+    if (
+      m.suppressEchoesWhileFrozen &&
+      (d.bankedEchoes ?? 0) < m.suppressEchoesWhileFrozen.maxBank &&
+      d.board.some((c, i) => touchable(d, i) && (c.frozen ?? 0) > 0)
+    ) {
+      const nextBank = (d.bankedEchoes ?? 0) + 1;
       d.bankedEchoes = nextBank;
       d.evoCounters = { ...(d.evoCounters ?? {}), bankedEchoes: nextBank };
       emit(d, 'rule', nextBank, 'Echo Frozen!');

@@ -910,7 +910,11 @@ export const setAdvancesChargingEvo = (
       return v !== null && !seen.includes(v);
     }
     case 'board_geometry':
-      return slots.length === 3 && new Set(slots.map(sl => Math.floor(sl / GRID_COLS))).size === 1;
+      return (
+        slots.length === 3 &&
+        (new Set(slots.map(sl => Math.floor(sl / GRID_COLS))).size === 1 ||
+          new Set(slots.map(sl => sl % GRID_COLS)).size === 1)
+      );
     case 'special_cards_matched': {
       const count = set.filter((c, idx) =>
         cardHasEvoTag(c, slots[idx] ?? -1, cond.cardTag, linkedSlots, s.slotBonus, s.gear.bounty)
@@ -1006,7 +1010,10 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
         break;
       }
       case 'board_geometry': {
-        const hit = tel.slots.length === 3 && new Set(tel.slots.map(s => Math.floor(s / GRID_COLS))).size === 1;
+        const hit =
+          tel.slots.length === 3 &&
+          (new Set(tel.slots.map(s => Math.floor(s / GRID_COLS))).size === 1 ||
+            new Set(tel.slots.map(s => s % GRID_COLS)).size === 1);
         if (hit) updateTrackerProgress(d, i, curProg + step, def);
         else if (cond.consecutive && curProg > 0) updateTrackerProgress(d, i, 0, def);
         break;
@@ -1341,6 +1348,20 @@ export const tickEvolutions = (d: Draft, ms: number) => {
     refreshSources(d);
     if (!mods(d).evoLocalEchoChancePerStack && d.evoCounters?.feedbackEchoes) {
       d.evoCounters = { ...d.evoCounters, feedbackEchoes: 0 };
+    }
+    // Never swallow banked Echoes when an Echo-banking evolution expires before reaching full bank
+    if (
+      (d.bankedEchoes ?? 0) > 0 &&
+      !mods(d).suppressEchoBankCount &&
+      !mods(d).suppressEchoesWhileFrozen
+    ) {
+      const releaseCount = d.bankedEchoes ?? 0;
+      d.bankedEchoes = 0;
+      d.evoCounters = { ...(d.evoCounters ?? {}), bankedEchoes: 0 };
+      const bankEvo = expired.find(ex => ex.def?.source.modifiers?.suppressEchoBankCount);
+      for (let k = 0; k < releaseCount; k++) {
+        d._hooks.autoSet(d, { bypassBank: true, source: bankEvo ? `evo:${bankEvo.evoId}` : 'bonus:echo_bank' });
+      }
     }
   }
 

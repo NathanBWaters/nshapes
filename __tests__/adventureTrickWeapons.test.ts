@@ -129,7 +129,9 @@ describe('Marker (formerly Magnet)', () => {
     const after = playSet(s, set);
     const markerDmg = (getArmoryWeapon('magnet') as AdventureWeapon).modifiers!.magnetDamage!;
     expect(after.log.at(-1)!.lines).toContainEqual({ type: 'rule', amount: markerDmg * 3, text: 'Marker!' });
-    expect(after.growth['magnet#0']?.stacks ?? 0).toBeGreaterThanOrEqual(1);
+    // Marker grows every 5 Marks matched (3 Wanted Marks -> progress 3, or 1+ stacks if extra Marks matched)
+    const mg = after.growth['magnet#0'];
+    expect((mg?.stacks ?? 0) * 5 + (mg?.progress ?? 0)).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -434,7 +436,7 @@ describe('Thorn Bush', () => {
     const paid = playSet(s, findSet(s, set => set.some(c => c.thornAt !== undefined)));
     expect(lastLines(paid).some(l => l.text === 'Thorns' && (l.amount ?? 0) >= 6)).toBe(true);
     const hearts = s.hearts!;
-    s = tick(s, 16000 + 5000 * Math.max(0, s.attributes.length - 3), 1000);
+    s = tick(s, 31000 + 6000 * Math.max(0, s.attributes.length - 3), 1000);
     expect(s.hearts).toBeLessThan(hearts);
     expect(s.board.some(c => thorny.some(t => t.id === c.id) && c.thornAt !== undefined)).toBe(false);
   });
@@ -511,29 +513,29 @@ describe('Decoy', () => {
 });
 
 describe('Long Fuse', () => {
-  it('fused cards pay in their last 5 seconds and burn out as duds, without ever leaving the board Set-less', () => {
+  it('fused cards pay in their last 8 seconds and burn out as duds, without ever leaving the board Set-less', () => {
     let s = withTrick({ fuseChance: 100, fuseDamage: 6 });
     s = playSet(s);
     expect(s.board.some(c => c.fuseAt !== undefined)).toBe(true);
-    s = tick(s, 16000, 1000);
+    s = tick(s, 10000, 1000);
     expect(s.board.some(c => c.fuseHot)).toBe(true);
     const hot = findSet(s, set => set.some(c => c.fuseHot));
     if (hot) expect(lastLines(playSet(s, hot)).some(l => l.text === 'Short fuse' && (l.amount ?? 0) >= 6)).toBe(true);
-    s = tick(s, 6000, 1000);
-    expect(s.board.filter(c => c.fuseDud).length).toBeLessThanOrEqual(3);
+    s = tick(s, 9000, 1000);
+    expect(s.board.filter(c => c.fuseDud).length).toBeLessThanOrEqual(2);
     for (let i = 0; i < 20; i++) {
       expect(findSet(s)).toBeDefined();
-      s = tick(playSet(s), 21000, 1000);
+      s = tick(playSet(s), 18000, 1000);
     }
   });
 });
 
 describe('Ice Block', () => {
-  it('one card is frozen out of play, thaws after 5 Sets worth +25, then another freezes', () => {
+  it('one card is frozen out of play, thaws after 4 Sets worth +25, then another freezes', () => {
     let s = tick(withTrick({ frozenDamage: 25 }), 1000);
     const ice = s.board.find(c => (c.frozen ?? 0) > 0)!;
-    expect(ice).toMatchObject({ frozen: 5, locked: true });
-    for (let i = 0; i < 5; i++) s = playSet(s, findSet(s, set => !set.some(c => c.id === ice.id)));
+    expect(ice).toMatchObject({ frozen: 4, locked: true });
+    for (let i = 0; i < 4; i++) s = playSet(s, findSet(s, set => !set.some(c => c.id === ice.id)));
     const thawed = s.board.find(c => c.id === ice.id);
     expect(thawed).toBeDefined();
     if (!thawed) throw new Error('missing thawed card');
@@ -587,11 +589,11 @@ describe('Tightrope', () => {
 });
 
 describe('Hot Potato', () => {
-  it('one hot card that jumps every 10s, pays when matched, and makes mistakes cost more', () => {
+  it('one hot card that jumps every 16s, pays when matched, and makes mistakes cost more', () => {
     let s = tick(withTrick({ potatoDamage: 8 }, startFight({ features: ['hearts', 'gear'] })), 1000);
     const hot = s.board.find(c => c.hot)!;
     expect(s.board.filter(c => c.hot)).toHaveLength(1);
-    const moved = tick(s, 11000, 1000);
+    const moved = tick(s, 17000, 1000);
     expect(moved.board.filter(c => c.hot)).toHaveLength(1);
     expect(moved.board.find(c => c.hot)!.id).not.toBe(hot.id);
     const set = findSet(s, cards => cards.some(c => c.hot));

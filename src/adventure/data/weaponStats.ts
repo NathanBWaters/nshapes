@@ -169,8 +169,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `+${count(v.fieldSize)} extra starting ${plural(v.fieldSize, 'card')}`,
   }),
   'growth-seed': v => ({
-    description: `${pct(v.boardGrowthChance)} chance per match to add a card to the board and give every card currently on the board +2 temporary Card Power.`,
-    shortDescription: `${pct(v.boardGrowthChance)} chance to grow board & +2 Card Power to current cards`,
+    description: `${pct(v.boardGrowthChance)} chance per match to add a card to the board and give every card currently on the board +4 temporary Card Power.`,
+    shortDescription: `${pct(v.boardGrowthChance)} chance to grow board & +4 Card Power to current cards`,
   }),
   'flint-spark': v => ({
     description: `${pct(v.fireSpreadChance)} chance per match to start chain fire (${num(2 + v.burnDamage)} damage per card, boosted by match multipliers) and leave +${count(v.scorch)} permanent Board-Slot Power on matched spots.`,
@@ -225,8 +225,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `${pct(v.connectionChance)} chance to link 2 spots${v.persist > 0 ? ' (kept across waves)' : ''}`,
   }),
   'web-weaver': v => ({
-    description: `Start every wave with ${count(v.startingConnections)} pre-wired ${plural(v.startingConnections, 'link')}. Linked cards are destroyed together.`,
-    shortDescription: `Start each wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}`,
+    description: `Start every wave with ${count(v.startingConnections)} pre-wired ${plural(v.startingConnections, 'link')}. Linked cards are destroyed together, and every broken link hits the foe for +${num(v.strike)} damage.`,
+    shortDescription: `Start each wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}; +${num(v.strike)} damage per break`,
   }),
   'echo-chamber': v => ({
     description: `Start every wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}. Every linked card you destroy adds +${num(v.echoTimeBonusPerLink)}s to the clock.`,
@@ -253,8 +253,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `Gold card each wave & 4th match (+${count(v.extraCoins)} bonus coins); coins ${pct(v.bridgeChance)} hint`,
   }),
   'life-link': v => ({
-    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')} and a free Overshield every wave. Every ${LIFE_LINK_PULSE_EVERY}th match at full hearts blasts 2 cards for +${num(v.strike)} damage, and losing a heart has a ${pct(v.bridgeChance)} chance to blast 4 cards back.`,
-    shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')} & wave Overshield; full-heart blast +${num(v.strike)}, or ${pct(v.bridgeChance)} blast if hurt`,
+    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')} and a free Overshield every wave. Every ${LIFE_LINK_PULSE_EVERY}th match at full hearts blasts 2 cards (+${num(v.strike)} damage) and Links 2 pairs, and losing a heart has a ${pct(v.bridgeChance)} chance to blast 4 cards back.`,
+    shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')} & wave Overshield; full-heart blast +${num(v.strike)} & 2 Links, or ${pct(v.bridgeChance)} blast if hurt`,
   }),
 };
 

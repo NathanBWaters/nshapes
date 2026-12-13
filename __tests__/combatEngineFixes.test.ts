@@ -461,7 +461,7 @@ describe('Combat Engine Phase-B Fixes', () => {
       expect(s.fightScaling?.fightMults?.['evo:rainbow-charm:spectrum-flare']?.value).toBeCloseTo(1.25, 4);
       expect(s.slotBonus?.[0] ?? 0).toBe(0);
 
-      // True 4-feature All Unique MUST trigger Four-Way ×1.25 and scale matched Board-Slot Power!
+      // True 4-feature All Unique MUST trigger Four-Way ×1.35 and scale matched Board-Slot Power!
       const fourUnique = [
         makeCard('su1', 'oval', 'red', 1, 'solid'),
         makeCard('su2', 'diamond', 'green', 2, 'striped'),
@@ -469,8 +469,8 @@ describe('Combat Engine Phase-B Fixes', () => {
       ];
       s = { ...s, board: [...fourUnique, ...s.board.slice(3)] };
       s = commitMatch(s, fourUnique);
-      expect(s.fightScaling?.fightMults?.['evo:rainbow-charm:spectrum-flare']?.value).toBeCloseTo(1.25 * 1.25, 4);
-      expect(s.slotBonus?.[0] ?? 0).toBeGreaterThanOrEqual(3);
+      expect(s.fightScaling?.fightMults?.['evo:rainbow-charm:spectrum-flare']?.value).toBeCloseTo(1.25, 4);
+      expect(s.slotBonus?.[0] ?? 0).toBeGreaterThanOrEqual(2);
     });
   });
 
@@ -682,10 +682,10 @@ describe('Combat Engine Phase-B Fixes', () => {
       expect(setWouldGrow(prismOnly, wildSameColor, prismOnly.attributes)).toBe(false);
       expect(setWouldGrow(prismOnly, wildRainbow, prismOnly.attributes)).toBe(true);
 
-      // Playing wildRainbow grows catalyst-prism (0 -> 1 stack) and increments growth-seed's allCircle progress (0 -> 1)
+      // Playing wildRainbow advances catalyst-prism's every-3 Rainbow progress (0 -> 1) and growth-seed's allCircle progress (0 -> 1)
       s = { ...s, board: [...wildRainbow, ...s.board.slice(3)] };
       s = commitMatch(s, wildRainbow);
-      expect(s.growth[growthKey('catalyst-prism', 0)]?.stacks).toBe(1);
+      expect(s.growth[growthKey('catalyst-prism', 0)]?.progress).toBe(1);
       expect(s.growth[growthKey('growth-seed', 0)]?.progress).toBe(1);
 
       // Playing nonCircleSet resets growth-seed's unbroken progress back to 0

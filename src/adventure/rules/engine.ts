@@ -288,6 +288,17 @@ const cardInSetCount = (d: Draft, tag: CardInSetTag): number => {
       return matched.filter(c => c.thornAt !== undefined && c.thornAt - d.elapsedMs <= 3000 && c.thornAt >= d.elapsedMs).length;
     case 'fog_within_4s':
       return ctx.fogWithin4s ? 1 : 0;
+    case 'wild':
+      return matched.filter(c => Boolean(c.isWild)).length;
+    case 'holo':
+      return matched.filter(c => Boolean(c.holo)).length;
+    case 'linked': {
+      const linked = ctx.linkedSlotSet ?? new Set<number>(d.connections.flatMap(x => [x.positionA, x.positionB]));
+      return matched.filter((_, idx) => {
+        const sl = slots[idx];
+        return sl !== undefined && linked.has(sl);
+      }).length;
+    }
   }
 };
 

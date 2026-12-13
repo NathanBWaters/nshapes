@@ -6,10 +6,11 @@ How Adventure Mode is measured and tuned. The feel we are aiming at is in
 Everything is simulated: headless bots play real fights through the real
 reducer on fixed seeds, so every number is exact and repeatable.
 
-## The nine tools
+## The ten tools
 
 | Tool | Command | What it answers | Where it lives |
 |---|---|---|---|
+| **Comprehensive multi-lens balance pipeline** | `npm run balance:comprehensive -- [--mode quick\|standard\|deep] [--write] [--live] [--baseline <path>]` | **Run whenever weapons or evolutions change non-trivially:** parallel multi-core sweep across all 60 weapons, 180 evolutions (incl. shared `{evo}` counter & Oracle bot-blindness separation), 15 fighters, 6-tier Human Gauntlet, Red-Team 15 shells + 3 Overlords + Summit A18 KO-vs-survival, Combo Hunter, Synergy Epistasis, Endless `1×–6×` sweep, and 0–100 Health Score with Before/After Movers. | `src/adventure/balance/comprehensive.ts`, `scripts/balance-comprehensive.ts`, `docs/balance-comprehensive-report.md` |
 | **Fast CI balance canary** (always on in `test:fast`) | `npx jest __tests__/balanceCanary.test.ts` | ~4s CI gate catching DPS collapses, 1★ timeout walls, unwinnable `Wager +2`, Workshop/coin/tree legality bugs, and runaway 6-fighter spread across 6 landmark checkpoints (`1-5`, `2-6`, `3-2`, `3-3`, `4-6`, `5-5`). | `__tests__/balanceCanary.test.ts` |
 | **The lab** (always on) | `npx jest __tests__/adventureBalanceLab.test.ts` | Is any weapon overpowered, underpowered, a passenger, or not worth a slot? | `src/adventure/balance/lab.ts`, `targets.ts`, `report.ts` |
 | **The report** | `npm run balance:report` | The same, plus every evolution, written to [balance-report.md](./balance-report.md) with a list of what moved since last time | `docs/balance-report.md`, `docs/balance-snapshot.json` |
@@ -24,9 +25,10 @@ reducer on fixed seeds, so every number is exact and repeatable.
 recipe pairing or random endgame build runs away from the field, and every
 evolution adds damage over its two weapons.
 
-**The workflow after changing a weapon, evolution, fighter, skill node, or combat rule:**
+**The workflow after changing a weapon, evolution, fighter, or combat rule:**
 
-1. `npx jest __tests__/adventureBalanceLab.test.ts` (about two minutes). Fix what it flags.
+1. For any non-trivial weapon/evolution/stat change, run `npm run balance:comprehensive -- --write --live` (or `--mode quick` between tuning waves and `--mode standard --write --live --baseline <before.json>` at the end) — zero artificial weapon/evo soft caps; balance via trigger cadence, escalation steps, and honest `5%` intervals.
+2. `npx jest __tests__/adventureBalanceLab.test.ts` (about two minutes). Fix what it flags.
 2. `npm run balance:report` and read the Movers table: did anything move that you did not mean to move?
 3. `npm run balance:levels`. If levels drifted, `npm run balance:tune`, then run it again.
 4. `npm run balance:era:record -- --summary "What changed"` (verified automatically by `npm run validate:balance-eras` in guardrails and CI so stale pre-change PostHog telemetry is excluded automatically from live rankings and dashboards).

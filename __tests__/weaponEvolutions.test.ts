@@ -375,28 +375,29 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
       { 'blast-powder': evo.id, 'catalyst-prism': catEvo.id }
     );
     s2 = runReducer(s2, { type: 'DEV_TRIGGER_EVO', weaponId: 'catalyst-prism' });
-    // Place a Holo card on slot 5 (outside matched slots [0,1,2]) so Holo Siphon triggers on a non-Rainbow Set
-    const board2Charging = s2.board.map((c, idx) => (idx === 5 ? { ...c, holo: true } : { ...c, holo: false }));
-    s2 = { ...s2, board: board2Charging };
-    // While blast-powder is CHARGING (progress 0/3), Holo Siphon charges it to 1/3 (and never advances self!)
-    s2 = playForcedSet(s2, [
-      mkCard('hs0a', 'oval', 'green', 1),
-      mkCard('hs0b', 'oval', 'green', 2),
-      mkCard('hs0c', 'oval', 'green', 3),
-    ]);
+    // While blast-powder is CHARGING (progress 0/3), every 2nd Holo Siphon charges it to 1/3 (and never advances self!)
+    for (let k = 0; k < 2; k++) {
+      s2 = { ...s2, board: s2.board.map((c, idx) => (idx === 5 ? { ...c, holo: true } : { ...c, holo: false })) };
+      s2 = playForcedSet(s2, [
+        mkCard(`hs0${k}a`, 'oval', 'green', 1),
+        mkCard(`hs0${k}b`, 'oval', 'green', 2),
+        mkCard(`hs0${k}c`, 'oval', 'green', 3),
+      ]);
+    }
     expect(trackerOf(s2, 'blast-powder').phase).toBe('charging');
     expect(trackerOf(s2, 'blast-powder').progress).toBe(1);
     expect(trackerOf(s2, 'catalyst-prism').overchargeProgress).toBe(0);
 
-    // Once blast-powder is ACTIVE (permanent), Holo Siphon advances its Overcharge progress without advancing self
+    // Once blast-powder is ACTIVE (permanent), every 2nd Holo Siphon advances its Overcharge progress without advancing self
     s2 = runReducer(s2, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
-    const board2Active = s2.board.map((c, idx) => (idx === 5 ? { ...c, holo: true } : { ...c, holo: false }));
-    s2 = { ...s2, board: board2Active };
-    s2 = playForcedSet(s2, [
-      mkCard('hs1', 'oval', 'green', 1),
-      mkCard('hs2', 'oval', 'green', 2),
-      mkCard('hs3', 'oval', 'green', 3),
-    ]);
+    for (let k = 0; k < 2; k++) {
+      s2 = { ...s2, board: s2.board.map((c, idx) => (idx === 5 ? { ...c, holo: true } : { ...c, holo: false })) };
+      s2 = playForcedSet(s2, [
+        mkCard(`hs1${k}a`, 'oval', 'green', 1),
+        mkCard(`hs1${k}b`, 'oval', 'green', 2),
+        mkCard(`hs1${k}c`, 'oval', 'green', 3),
+      ]);
+    }
     expect(trackerOf(s2, 'blast-powder').overchargeProgress).toBe(1);
     expect(trackerOf(s2, 'catalyst-prism').overchargeProgress).toBe(0);
 
@@ -540,9 +541,9 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');
   });
 
-  it('4. exact_diff_traits: 3 matches where only 1 feature differs (odd-one-out:spot-the-difference)', () => {
+  it('4. exact_diff_traits: 4 matches where only 1 feature differs (odd-one-out:spot-the-difference)', () => {
     const evo = getWeaponEvolution('odd-one-out:spot-the-difference')!;
-    expect(evo.condition).toEqual({ kind: 'exact_diff_traits', diffCount: 1, target: 3 });
+    expect(evo.condition).toEqual({ kind: 'exact_diff_traits', diffCount: 1, target: 4 });
     let s = startEvoFight(['odd-one-out'], { 'odd-one-out': evo.id });
 
     // A 3-diff Rainbow Set must NOT advance diffCount: 1
@@ -553,8 +554,8 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     ]);
     expect(trackerOf(s, 'odd-one-out').progress).toBe(0);
 
-    // 3 Sets where ONLY 1 trait differs -> ignites!
-    for (let k = 0; k < 3; k++) {
+    // 4 Sets where ONLY 1 trait differs -> ignites!
+    for (let k = 0; k < 4; k++) {
       s = playForcedSet(s, [
         mkCard(`no${k}a`, 'oval', 'red', 1),
         mkCard(`no${k}b`, 'oval', 'red', 2),
@@ -564,9 +565,9 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     expect(trackerOf(s, 'odd-one-out').phase).toBe('active');
   });
 
-  it('5. rainbow_set: 3 all-different matches ignite rainbow-charm:spectrum-flare', () => {
+  it('5. rainbow_set: 6 all-different matches ignite rainbow-charm:spectrum-flare', () => {
     const evo = getWeaponEvolution('rainbow-charm:spectrum-flare')!;
-    expect(evo.condition).toEqual({ kind: 'rainbow_set', target: 3 });
+    expect(evo.condition).toEqual({ kind: 'rainbow_set', target: 6 });
     let s = startEvoFight(['rainbow-charm'], { 'rainbow-charm': evo.id });
 
     // Non-Rainbow does not advance
@@ -577,8 +578,8 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     ]);
     expect(trackerOf(s, 'rainbow-charm').progress).toBe(0);
 
-    // 3 Rainbows -> ignites!
-    for (let k = 0; k < 3; k++) {
+    // 6 Rainbows -> ignites!
+    for (let k = 0; k < 6; k++) {
       s = playForcedSet(s, [
         mkCard(`rb${k}a`, 'oval', 'red', 1),
         mkCard(`rb${k}b`, 'diamond', 'green', 2),
@@ -697,7 +698,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     expect(trackerOf(s, evo.weaponId).progress).toBeGreaterThanOrEqual(1);
     s = miss(s);
     expect(trackerOf(s, evo.weaponId).progress).toBe(0);
-    for (let k = 0; k < evo.condition.target; k++) {
+    for (let k = 0; k < evo.condition.target && trackerOf(s, evo.weaponId).phase === 'charging'; k++) {
       s = playSet(s);
     }
     expect(trackerOf(s, evo.weaponId).phase).toBe('active');

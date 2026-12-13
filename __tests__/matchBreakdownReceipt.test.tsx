@@ -235,14 +235,14 @@ describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-scre
 
     const setEntries = run.log.filter(e => e.kind === 'set');
     expect(setEntries.length).toBe(5);
-    // Inspect move #3 (the 3rd Thorn clear: +23 Thorns base, +10 Thorns growth, ×1.5 Thorn Bush mult)
+    // Inspect move #3 (the 3rd Thorn clear after 1 growth stack at every: 2: +38 Thorns base, +6 Thorns growth, ×1.15 Thorn Bush mult)
     const move3 = setEntries[2];
     const reconstructed = ignitionFromLogEntry(move3, run.weapons.map(w => w.id), run.foeName)!;
     const bd = buildBalatroBreakdown(reconstructed);
     const multIdx = bd.steps.findIndex(s => s.kind === 'mult' && s.sourceRef === 'weapon:thorn-bush');
     expect(multIdx).toBeGreaterThanOrEqual(0);
-    expect(bd.steps.some(s => s.label === 'Thorns' && s.value === '+23')).toBe(true);
-    expect(bd.steps.some(s => s.label === 'Thorns (growth)' && s.value === '+10')).toBe(true);
+    expect(bd.steps.some(s => s.label === 'Thorns' && s.value === '+38')).toBe(true);
+    expect(bd.steps.some(s => s.label === 'Thorns (growth)' && s.value === '+6')).toBe(true);
 
     const view = render(
       wrap(
@@ -264,18 +264,18 @@ describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-scre
     const detail = view.getByTestId(`replay-math-detail-${multIdx}`);
     expect(detail).toBeTruthy();
 
-    // All visible Thorn Bush explainers (inline dropdown + gear card) show +23 base damage, NEVER +48
+    // All visible Thorn Bush explainers (inline dropdown + gear card) show +38 base damage, NEVER +50
     const whatNodes = view.getAllByTestId('weapon-explainer-what-thorn-bush');
     expect(whatNodes.length).toBeGreaterThanOrEqual(2);
     for (const node of whatNodes) {
-      expect(String(node.props.children)).toContain('+23 base damage');
-      expect(String(node.props.children)).not.toContain('+48 base damage');
+      expect(String(node.props.children)).toContain('+38 base damage');
+      expect(String(node.props.children)).not.toContain('+50 base damage');
     }
 
     // IN-FIGHT GROWTH rule & End-of-fight stacks are immediately visible without a second click
     expect(view.getAllByTestId('weapon-explainer-scaling-thorn-bush').length).toBeGreaterThanOrEqual(2);
-    expect(view.getAllByText(/Every Thorn cleared in time: Thorn clears deal \+5 more damage and all matches hit 15% harder/i).length).toBeGreaterThanOrEqual(2);
-    expect(view.getAllByText('End of fight: 5 times (+25 Thorn damage · Matches hit 1.64× harder)').length).toBeGreaterThanOrEqual(2);
+    expect(view.getAllByText(/Every 2 Thorns cleared in time: Thorn clears deal \+6 more damage and all matches hit 15% harder/i).length).toBeGreaterThanOrEqual(2);
+    expect(view.getAllByText('End of fight: 2 times (+12 Thorn damage · Matches hit 1.32× harder)').length).toBeGreaterThanOrEqual(2);
     expect(view.getByText('THIS MATCH')).toBeTruthy();
   });
 });

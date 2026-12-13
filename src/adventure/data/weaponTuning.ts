@@ -51,9 +51,9 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     byLevel: { explosionChance: [20, 25, 25, 30, 35] },
   },
   'flint-spark': {
-    effects: { fireSpreadChance: 15, burnDamage: 1 },
+    effects: { fireSpreadChance: 10, burnDamage: 1 },
     perLevel: { fireSpreadChance: 5, burnDamage: 0.5 },
-    byLevel: { fireSpreadChance: [15, 15, 20, 20, 25] },
+    byLevel: { fireSpreadChance: [10, 15, 20, 20, 25] },
     extra: {
       scorch: { label: 'Board-Slot Power per fire', unit: 'dmg', base: 1, perLevel: 0.5, byLevel: [1, 1, 2, 2, 3], tunable: false },
     },
@@ -68,13 +68,13 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     }),
   },
   'prismatic-ray': {
-    effects: { laserChance: 15, laserDamage: 3 },
-    perLevel: { laserChance: 5, laserDamage: 1.5 },
-    byLevel: { laserChance: [15, 15, 20, 20, 20], laserDamage: [3, 4, 6, 7, 9] },
+    effects: { laserChance: 15, laserDamage: 5 },
+    perLevel: { laserChance: 5, laserDamage: 2 },
+    byLevel: { laserChance: [15, 15, 20, 20, 20], laserDamage: [5, 7, 9, 11, 13] },
   },
   'chaos-shard': {
-    effects: { ricochetChance: 20, ricochetChainChance: 20, ricochetDamage: 1 },
-    perLevel: { ricochetChance: 5, ricochetChainChance: 5, ricochetDamage: 0.7 },
+    effects: { ricochetChance: 20, ricochetChainChance: 20, ricochetDamage: 3 },
+    perLevel: { ricochetChance: 5, ricochetChainChance: 5, ricochetDamage: 1 },
   },
   // Reliable single echo (Echo Sets fire all on-match weapon & evolution rules identically to manual Sets)
   'echo-stone': {
@@ -93,11 +93,13 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     },
     rider: v => (v.persist > 0 ? { modifiers: { keepLinks: 1 } } : {}),
   },
-  // Opening Web: starts every wave with 2..6 pre-wired links (clean integers)
+  // Opening Web: starts every wave with 2..6 pre-wired links + link snap damage
   'web-weaver': {
     effects: { startingConnections: 2 },
     perLevel: { startingConnections: 1 },
     byLevel: { startingConnections: [2, 3, 4, 5, 6] },
+    extra: { strike: dmg('Broken link damage', 3, 2.5) },
+    rider: v => ({ rules: [strike({ on: 'linkDestroyed' }, v.strike, 'Web Snap!')] }),
   },
 
   // ── Board ─────────────────────────────────────────────────────────────────
@@ -105,7 +107,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     effects: { boardGrowthChance: 15 },
     perLevel: { boardGrowthChance: 2.5 },
     byLevel: { boardGrowthChance: [15, 15, 20, 20, 25] },
-    rider: () => ({ rules: [{ trigger: { on: 'weapon', kind: 'growth' }, effects: [{ do: 'empowerBoard', amount: 2 }], callout: 'Bloom!' }] }),
+    rider: () => ({ rules: [{ trigger: { on: 'weapon', kind: 'growth' }, effects: [{ do: 'empowerBoard', amount: 4 }], callout: 'Bloom!' }] }),
   },
   // Pure board expansion: clean integer +3..+7 starting field size
   'field-stone': {
@@ -117,9 +119,9 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // ── Hearts & Overshields (Survival) ───────────────────────────────────────
   // Pure survival: clean 5% heal steps; at full hearts grants +1 persistent Overshield (blocks any 1 heart loss)
   'mending-charm': {
-    effects: { healingChance: 15 },
+    effects: { healingChance: 10 },
     perLevel: { healingChance: 5 },
-    byLevel: { healingChance: [15, 20, 20, 25, 30] },
+    byLevel: { healingChance: [10, 15, 15, 20, 25] },
     rider: () => ({
       rules: [
         {
@@ -149,14 +151,14 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     perLevel: { maxHealth: 0.5, health: 0.5, bridgeChance: 5 },
     byLevel: { maxHealth: [1, 1, 2, 2, 3], health: [1, 1, 2, 2, 3] },
     untunable: ['maxHealth'],
-    extra: { strike: dmg('Full-heart blast damage', 10, 4) },
+    extra: { strike: dmg('Full-heart blast damage', 8, 3) },
     rider: v => ({
       rules: [
         { trigger: { on: 'waveStart' }, effects: [{ do: 'shield', amount: 1, scope: 'wave' }], callout: 'Life Ward!' },
         {
           trigger: { on: 'everyNthSet', n: LIFE_LINK_PULSE_EVERY },
           when: [{ kind: 'heartsFull' }],
-          effects: [{ do: 'damage', amount: v.strike }, { do: 'explode', area: { shape: 'random', count: 2 } }],
+          effects: [{ do: 'damage', amount: v.strike }, { do: 'explode', area: { shape: 'random', count: 2 } }, { do: 'link', count: 2 }],
           callout: 'Life Pulse!',
         },
       ],
@@ -187,9 +189,9 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   // ── Economy (Insight) ─────────────────────────────────────────────────────
   // Coin economy: 20%→40% coin procs + +20%→+40% all coins + Gold Card every 3rd Set (zero raw DPS)
   'fortunes-favor': {
-    effects: { coinGainChance: 20 },
+    effects: { coinGainChance: 25 },
     perLevel: { coinGainChance: 5 },
-    extra: { coinBonus: { label: 'All coin gains', unit: '%', base: 20, perLevel: 5 } },
+    extra: { coinBonus: { label: 'All coin gains', unit: '%', base: 25, perLevel: 5 } },
     rider: v => ({
       modifiers: { coinPercent: v.coinBonus },
       rules: [{ trigger: { on: 'everyNthSet', n: 3 }, effects: [{ do: 'convert', to: 'gold', count: 1 }], callout: 'Windfall!' }],
@@ -197,10 +199,10 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   },
   // Gold Cards -> Coins & Hints bridge: wave + 4th-Set Gold card, extra bonus-card coins, coins grant hints (zero raw DPS)
   'fortunes-blessing': {
-    effects: { bridgeChance: 40 },
+    effects: { bridgeChance: 30 },
     perLevel: { bridgeChance: 5 },
     extra: {
-      extraCoins: { label: 'Extra coins per bonus card', unit: 'count', base: 3, perLevel: 1, byLevel: [3, 4, 5, 6, 7], whole: true, tunable: false },
+      extraCoins: { label: 'Extra coins per bonus card', unit: 'count', base: 2, perLevel: 1, byLevel: [2, 3, 4, 5, 6], whole: true, tunable: false },
     },
     rider: v => ({
       rules: [

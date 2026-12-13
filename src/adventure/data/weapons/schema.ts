@@ -32,7 +32,7 @@ export const WEAPON_CADENCE = {
   /** Encore Mask: Lv-1 milliseconds added to every active evolution */
   ENCORE_EXTRA_MS: 4000,
   /** Seeker Lens: base Level-1 Set damage per unspent hint held */
-  SEEKER_DAMAGE_PER_HINT: 3,
+  SEEKER_DAMAGE_PER_HINT: 2,
   /** Life Link: every Nth Set at full hearts unleashes a Life Pulse */
   LIFE_LINK_PULSE_EVERY: 4,
 } as const;

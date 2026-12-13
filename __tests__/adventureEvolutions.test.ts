@@ -345,12 +345,12 @@ describe('evolution system invariants & cross-weapon synergy', () => {
     s = { ...s, gear: { ...s.gear, glassBroken: true } };
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'glass-sword' });
     expect(s.weaponEvolutions.find(t => t.weaponId === 'glass-sword')!.phase).toBe('active');
-    // Match clean Sets until Glass Sword reforges -> Kintsugi Blade turns 2 cards Holo, widens next Parry by 50%, and boosts Sets ×1.4
+    // Match clean Sets until Glass Sword reforges -> Kintsugi Blade turns 2 cards Holo, widens next Parry by 50%, and boosts Sets ×1.25
     for (let i = 0; i < 4 && s.gear.glassBroken; i++) {
       s = playSet(s);
     }
     expect(s.gear.glassBroken).toBe(false);
-    expect(s.fightScaling?.fightMults?.['evo:glass-sword:tempered-edge']?.value ?? 1).toBeCloseTo(1.4, 3);
+    expect(s.fightScaling?.fightMults?.['evo:glass-sword:tempered-edge']?.value ?? 1).toBeCloseTo(1.25, 3);
     expect(eventsOf(s, 'holo_spawn').length).toBeGreaterThanOrEqual(1);
   });
 });

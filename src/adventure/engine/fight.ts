@@ -734,21 +734,30 @@ export const stampCardMarked = (
   };
 };
 
+/** Summit-only component of the scaling rate multiplier (separated from in-battle `scalingGainMult`). */
+const summitScalingRateFactor = (
+  d: Pick<RunState, 'summitScaling'>,
+  opts?: { weaponId?: string; isEvo?: boolean }
+): number => {
+  const ss = d.summitScaling;
+  if (!ss) return 1;
+  let factor = 1;
+  if (ss.scalingRateMult && ss.scalingRateMult > 1) factor *= ss.scalingRateMult;
+  if (opts?.isEvo && ss.evoMasteryMult && ss.evoMasteryMult > 1) factor *= ss.evoMasteryMult;
+  if (opts?.weaponId && ss.weaponStarforge) {
+    const stacks = ss.weaponStarforge[opts.weaponId] ?? 0;
+    if (stacks > 0) factor *= Math.pow(1.25, stacks);
+  }
+  return Math.max(1, factor);
+};
+
 /** Effective in-battle scaling rate multiplier (combines `scalingGainMult`, `summitScaling.scalingRateMult`, `evoMasteryMult`, and `weaponStarforge`). */
 export const effectiveScalingRate = (
   d: Pick<RunState, 'fightScaling' | 'summitScaling'>,
   opts?: { weaponId?: string; isEvo?: boolean }
 ): number => {
-  let rate = Math.min(BASE_RULES.maxScalingGainMult, Math.max(1, d.fightScaling?.scalingGainMult ?? 1));
-  const ss = d.summitScaling;
-  if (ss) {
-    if (ss.scalingRateMult && ss.scalingRateMult > 1) rate *= ss.scalingRateMult;
-    if (opts?.isEvo && ss.evoMasteryMult && ss.evoMasteryMult > 1) rate *= ss.evoMasteryMult;
-    if (opts?.weaponId && ss.weaponStarforge) {
-      const stacks = ss.weaponStarforge[opts.weaponId] ?? 0;
-      if (stacks > 0) rate *= Math.pow(1.25, stacks);
-    }
-  }
+  const inFight = Math.min(BASE_RULES.maxScalingGainMult, Math.max(1, d.fightScaling?.scalingGainMult ?? 1));
+  const rate = inFight * summitScalingRateFactor(d, opts);
   return Math.max(1, Math.min(64, rate));
 };
 
@@ -827,8 +836,12 @@ export const applyFightMult = (d: Draft, opts: ApplyFightMultOptions): number =>
     nextVal = curVal + delta;
     nextStacks += times;
   } else {
-    // mode === 'multiply': amplify ONLY the excess above 1 for positive buffs so debuffs stay exact
-    const effFactor = opts.amount > 1 ? 1 + (opts.amount - 1) * rate : opts.amount;
+    // mode === 'multiply': amplify ONLY the excess above 1 for positive buffs so debuffs stay exact.
+    // Smooth Summit-only rate via sqrt inside compounding exponents so Endless A4/A6 stay explosive without 10^12 blowups (zero caps).
+    const inFightRate = Math.min(BASE_RULES.maxScalingGainMult, Math.max(1, d.fightScaling?.scalingGainMult ?? 1));
+    const summitPart = summitScalingRateFactor(d, { weaponId, isEvo });
+    const multRate = opts.ignoreScalingRate ? 1 : Math.min(64, inFightRate * Math.sqrt(summitPart));
+    const effFactor = opts.amount > 1 ? 1 + (opts.amount - 1) * multRate : opts.amount;
     nextVal = curVal * Math.pow(Math.max(0.01, effFactor), times);
     nextStacks += times;
   }

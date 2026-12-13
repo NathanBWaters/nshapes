@@ -222,9 +222,9 @@ describe('the explainer card', () => {
 
   it('keeps base description clean (never baking in-fight growth into base damage) and surfaces IN-FIGHT GROWTH even when collapsed', () => {
     const build = { level: 3, tuning: {} };
-    // Simulate an end-of-fight grown Thorn Bush (5 clears = +25 grown Thorn damage baked onto weapon.description)
-    const grownThornBush = getArmoryWeapon('thorn-bush', { 'thorn-bush': build }, { damage: 25 })!;
-    expect(grownThornBush.description).toContain('+48 base damage');
+    // Simulate an end-of-fight grown Thorn Bush (5 stacks = +30 grown Thorn damage baked onto weapon.description)
+    const grownThornBush = getArmoryWeapon('thorn-bush', { 'thorn-bush': build }, { damage: 30 })!;
+    expect(grownThornBush.description).toContain('+68 base damage');
 
     const replayView = render(
       <WeaponExplainer
@@ -238,29 +238,29 @@ describe('the explainer card', () => {
     );
 
     const desc = String(replayView.getByTestId('weapon-explainer-what-thorn-bush').props.children);
-    expect(desc).toContain('+23 base damage');
-    expect(desc).not.toContain('+48 base damage');
+    expect(desc).toContain('+38 base damage');
+    expect(desc).not.toContain('+68 base damage');
     expect(replayView.getByTestId('weapon-explainer-scaling-thorn-bush')).toBeTruthy();
-    expect(replayView.getByText(/Every Thorn cleared in time: Thorn clears deal \+5 more damage and all matches hit 15% harder/i)).toBeTruthy();
+    expect(replayView.getByText(/Every 2 Thorns cleared in time: Thorn clears deal \+6 more damage and all matches hit 15% harder/i)).toBeTruthy();
     expect(replayView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children).toBe(
-      'End of fight: 5 times (+25 Thorn damage · Matches hit 1.64× harder)'
+      'End of fight: 5 times (+30 Thorn damage · Matches hit 2.01× harder)'
     );
     expect(replayView.getByText('THIS MATCH')).toBeTruthy();
     expect(replayView.queryByText('THIS FIGHT')).toBeNull();
     replayView.unmount();
 
-    // Mid-fight 3 stacks (at soft-cap threshold, before diminishing returns)
+    // Mid-fight 3 stacks (uncapped pure 1.15^3 = 1.52×)
     const liveView = render(
       <WeaponExplainer
-        weapon={getArmoryWeapon('thorn-bush', { 'thorn-bush': build }, { damage: 15 })!}
+        weapon={getArmoryWeapon('thorn-bush', { 'thorn-bush': build }, { damage: 18 })!}
         build={build}
         growth={{ 'thorn-bush#0': { stacks: 3, progress: 0 } }}
         defaultOpen={false}
       />
     );
-    expect(String(liveView.getByTestId('weapon-explainer-what-thorn-bush').props.children)).toContain('+23 base damage');
+    expect(String(liveView.getByTestId('weapon-explainer-what-thorn-bush').props.children)).toContain('+38 base damage');
     expect(liveView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children).toBe(
-      'Now: 3 times (+15 Thorn damage · Matches hit 1.52× harder)'
+      'Now: 3 times (+18 Thorn damage · Matches hit 1.52× harder)'
     );
     liveView.unmount();
   });

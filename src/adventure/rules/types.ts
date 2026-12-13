@@ -264,7 +264,10 @@ export type CardInSetTag =
   | 'link_triangle'
   | 'hot_fuse_final_2s'
   | 'thorn_final_3s'
-  | 'fog_within_4s';
+  | 'fog_within_4s'
+  | 'wild'
+  | 'holo'
+  | 'linked';
 
 export type Condition =
   | {

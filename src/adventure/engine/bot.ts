@@ -132,7 +132,7 @@ const currentModifiers = (s: RunState): Modifiers =>
     blankEvolutionRules: s.blankEvolutionRules,
   });
 
-/** Count how many currently charging weapon evolutions a candidate Set actively advances. */
+/** Count how many charging or active-permanent weapon evolutions a candidate Set actively advances. */
 const countChargingEvosAdvanced = (
   s: RunState,
   set: readonly Card[],
@@ -142,9 +142,14 @@ const countChargingEvosAdvanced = (
   if (s.weaponEvolutions.length === 0) return 0;
   let hits = 0;
   for (const t of s.weaponEvolutions) {
-    if (t.phase !== 'charging') continue;
-    if (setAdvancesChargingEvo(s, set, slots, linkedSlots, t)) {
-      hits += t.almostReady ? 2 : 1;
+    if (t.phase === 'charging') {
+      if (setAdvancesChargingEvo(s, set, slots, linkedSlots, t)) {
+        hits += t.almostReady ? 2 : 1;
+      }
+    } else if (t.phase === 'active' && t.permanent) {
+      if (setAdvancesChargingEvo(s, set, slots, linkedSlots, t)) {
+        hits += t.almostReady ? 1.5 : 0.75;
+      }
     }
   }
   return hits;

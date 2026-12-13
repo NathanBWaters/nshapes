@@ -1942,14 +1942,22 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
 
   let peakMoveIndex = rawMoves.length > 0 ? 0 : -1;
   let peakMoveDamage = -1;
-  const clincherMoveIndex = rawMoves.length > 0 ? rawMoves.length - 1 : -1;
+  // Pick the actual finishing move (last move that dealt damage or produced events,
+  // avoiding empty post-victory no-ops when a historical replay finishes early across balance eras).
+  let clincherMoveIndex = rawMoves.length > 0 ? rawMoves.length - 1 : -1;
+  for (let i = rawMoves.length - 1; i >= 0; i--) {
+    if (rawMoves[i].rawDamage > 0 || rawMoves[i].events.length > 0) {
+      clincherMoveIndex = i;
+      break;
+    }
+  }
 
   for (let i = 0; i < rawMoves.length; i++) {
     const rm = rawMoves[i];
     if (rm.isValidSet) validMoveSet.add(rm.moveIndex);
 
     const isLastMove = i === rawMoves.length - 1;
-    const isClincher = isLastMove && (won || rm.stateAfter.foeHp <= 0);
+    const isClincher = i === clincherMoveIndex && (won || rm.stateAfter.foeHp <= 0);
 
     const sf = evaluateMoveCounterfactuals({
       stateBefore: rm.stateBefore,
@@ -2040,7 +2048,7 @@ export function analyzeMatchForDirector(request: DirectorRenderRequest): MatchAn
       foeHpBefore = Math.max(0, Math.round(foeMaxHp - runningScaledWaveDmg));
       runningScaledWaveDmg += chosenDamage;
       foeHpAfter =
-        isLastMove && won && isSingleWave
+        (isLastMove || i === clincherMoveIndex) && won && isSingleWave
           ? 0
           : Math.max(0, Math.round(foeMaxHp - runningScaledWaveDmg));
     }

@@ -374,7 +374,14 @@ describe('1. Unified Marks across all 7 Mark flavors', () => {
         mkCard('u1', 'oval', 'purple', 2),
         mkCard('u2', 'oval', 'purple', 3),
       ];
-      const afterUnmarkedRepel = placeAndMatchSet(sRepel, unmarkedTriple, { slots: [0, 1, 2] });
+      const unmarkedTriple2: [CardType, CardType, CardType] = [
+        mkCard('u3', 'oval', 'purple', 1),
+        mkCard('u4', 'oval', 'purple', 2),
+        mkCard('u5', 'oval', 'purple', 3),
+      ];
+      // Repel Field fires every 2nd unmarked match
+      const afterUnmarkedRepel1 = placeAndMatchSet(sRepel, unmarkedTriple, { slots: [0, 1, 2] });
+      const afterUnmarkedRepel = placeAndMatchSet(afterUnmarkedRepel1, unmarkedTriple2, { slots: [0, 1, 2] });
       expect(afterUnmarkedRepel.events.some(e => e.text === 'Repel Beam!')).toBe(true);
     }
   );

@@ -18,8 +18,9 @@ NEVER GUESS RANKINGS FROM CODE. NEVER MIX INVALIDATED ERAS, DEV BUILDS, OR MODES
 ```
 
 1. **Compute, don't eyeball.** Run `npm run balance:power` (reads `docs/balance-snapshot.json` and `docs/balance-analytics.json` offline in <1s).
-2. **Enforce Balance Eras & hygiene.** Every PostHog query or blend must go through `src/analytics/balanceEras.ts` and `src/analytics/posthogRules.ts` (numeric semver era floor, `env = 'prod'`, isolated mode, clean hygiene, and `PostHogAuditLedger` reported).
-3. **Record mechanical changes immediately.** Any edit to combat rules, weapons, evolutions, fighters, campaign levels, or Starfall Summit scaling must update `src/analytics/balanceEras.json` via `npm run balance:era:record` and pass `npm run validate:balance-eras`.
+2. **Run the Comprehensive Pipeline after non-trivial weapon/evolution changes.** Whenever weapons, evolutions, or combat scaling math change non-trivially, run `npm run balance:comprehensive -- --write --live` (`--mode quick` for fast waves, `--mode standard` default, `--mode deep` for full multi-seed lock-in; `--baseline <json>` for Before/After Movers). **Never add artificial soft caps or weapon/evolution caps** — balance via trigger cadence, `ascensionTargetStep` escalation, real-feat conditions, and clean `5%` intervals.
+3. **Enforce Balance Eras & hygiene.** Every PostHog query or blend must go through `src/analytics/balanceEras.ts` and `src/analytics/posthogRules.ts` (numeric semver era floor, `env = 'prod'`, isolated mode, clean hygiene, and `PostHogAuditLedger` reported).
+4. **Record mechanical changes immediately.** Any edit to combat rules, weapons, evolutions, fighters, campaign levels, or Starfall Summit scaling must update `src/analytics/balanceEras.json` via `npm run balance:era:record` and pass `npm run validate:balance-eras`.
 
 ---
 

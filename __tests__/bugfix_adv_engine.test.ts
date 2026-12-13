@@ -219,9 +219,9 @@ describe('BUG-ENG-04: Holo Refraction (laserHitHolo -> drainHolo) fires perpendi
     };
 
     const after = playSet(primed, set);
-    // Primary laser + refracted perpendicular laser = 2 lasers fired, and blastMult scaled to 1.35!
+    // Primary laser + refracted perpendicular laser = 2 lasers fired, and blastMult scaled to 1.20!
     expect(after.fightMetrics.lasers).toBeGreaterThanOrEqual(2);
-    expect(after.fightScaling?.blastMult).toBeCloseTo(1.35, 2);
+    expect(after.fightScaling?.blastMult).toBeCloseTo(1.2, 2);
     expect(eventsOf(after, 'holo_drained').length).toBeGreaterThanOrEqual(1);
   });
 });

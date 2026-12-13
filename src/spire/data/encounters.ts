@@ -63,7 +63,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Sly Fox': {
     fighter: 'Sly Fox',
     starterWeapon: 'snowball',
-    maxHearts: 5,
+    maxHearts: 7,
     startingCoins: 55,
     startingHints: 2,
     tagline: 'Blistering Streaks engine — fast clean matches ramp Snowball stacks into huge bursts.',
@@ -87,7 +87,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Emperor Penguin': {
     fighter: 'Emperor Penguin',
     starterWeapon: 'rainbow-charm',
-    maxHearts: 4,
+    maxHearts: 6,
     startingCoins: 40,
     startingHints: 2,
     tagline: 'Prism & Holo virtuoso — Rainbow Charm bursts, Deep Freeze locks & extended Evolutions.',
@@ -95,7 +95,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   Axolotl: {
     fighter: 'Axolotl',
     starterWeapon: 'echo-stone',
-    maxHearts: 7,
+    maxHearts: 8,
     startingCoins: 115,
     startingHints: 3,
     tagline: 'Echo & Tidal Counter — wider Perfect Parries and Big Scoop Echo Stone chains.',
@@ -103,7 +103,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Cairn Turtle': {
     fighter: 'Cairn Turtle',
     starterWeapon: 'pinata',
-    maxHearts: 7,
+    maxHearts: 8,
     startingCoins: 110,
     startingHints: 2,
     tagline: 'Sticky Cairn architect — chisels living monoliths into shattering Piñata cascades.',
@@ -135,7 +135,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Crafty Platypus': {
     fighter: 'Crafty Platypus',
     starterWeapon: 'magnet',
-    maxHearts: 6,
+    maxHearts: 8,
     startingCoins: 100,
     startingHints: 2,
     tagline: 'Shell-game memory trickster — pairs stacked Marker Marks with rising face-down blind chains.',
@@ -151,7 +151,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'Sleepy Sloth': {
     fighter: 'Sleepy Sloth',
     starterWeapon: 'war-drum',
-    maxHearts: 6,
+    maxHearts: 8,
     startingCoins: 90,
     startingHints: 2,
     tagline: 'Coiled ambush napper — charges patient strikes then chains rapid War Drum follow-ups.',
@@ -159,7 +159,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   'March Hare': {
     fighter: 'March Hare',
     starterWeapon: 'glass-sword',
-    maxHearts: 5,
+    maxHearts: 7,
     startingCoins: 55,
     startingHints: 2,
     tagline: '4/4 Beat Pocket conductor — builds on-beat Harmony stacks to empower razor-sharp Glass Sword hits.',
@@ -310,8 +310,8 @@ export interface SpireActCurve {
  *  - Rows 1–4: ramp smoothly as the belt grows from 2 -> 4 weapons.
  *  - Rows 5–6 & Boss: full meaty length (`170–205s`) so 5–6 weapon builds & Evolutions shine.
  */
-const ACT1_SKIRMISH_TIMER_BY_ROW: readonly number[] = [85, 115, 140, 150, 160, 170, 175];
-const ACT1_ELITE_TIMER_BY_ROW: readonly number[] = [150, 155, 165, 175, 185, 190, 195];
+const ACT1_SKIRMISH_TIMER_BY_ROW: readonly number[] = [85, 115, 145, 155, 165, 175, 180];
+const ACT1_ELITE_TIMER_BY_ROW: readonly number[] = [150, 155, 170, 180, 190, 195, 200];
 
 /**
  * Exponential Starfall Summit HP curve per Act (9-row standard Summit: rows 0..6 = combat,
@@ -325,7 +325,7 @@ const ACT1_ELITE_TIMER_BY_ROW: readonly number[] = [150, 155, 165, 175, 185, 190
  * and scaling tracks shine.
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
-  1: { start: 650, end: 110000, eliteMult: 1.25, boss: 420000, timer: 185, skirmishTimer: 165 },
+  1: { start: 650, end: 90000, eliteMult: 1.25, boss: 275000, timer: 190, skirmishTimer: 170 },
   2: { start: 540000, end: 3700000, eliteMult: 1.3, boss: 10500000, timer: 175, skirmishTimer: 160 },
   3: { start: 13000000, end: 75000000, eliteMult: 1.35, boss: 195000000, timer: 170, skirmishTimer: 155 },
 };
