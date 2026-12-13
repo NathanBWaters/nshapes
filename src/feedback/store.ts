@@ -1,11 +1,6 @@
 /**
  * Offline-First MMKV Store & Sync Queue for Item Feedback.
- *
- * - Saving or clearing a note updates local state immediately (0ms UI latency).
- * - Unsynced mutations persist in MMKV and flush automatically to SocialHub
- *   whenever online or when the app foregrounds (via `subscribeAppActive`).
- * - Server merges bring back cross-device edits and `addressed` agent replies
- *   without clobbering locally queued offline changes.
+ * Saves/clears update local state immediately and flush to SocialHub asynchronously.
  */
 import { useEffect, useState } from 'react';
 import { CURRENT_BALANCE_ERA_ID } from '@/analytics/balanceEras';
@@ -16,23 +11,12 @@ import { subscribeAppActive } from '@/utils/appLifecycle';
 import { storage } from '@/utils/storage';
 import { version as APP_VERSION } from '../../package.json';
 import { lookupFeedbackItem } from './catalog';
+import { deleteMyFeedbackRemote, fetchMyFeedbackRemote, submitItemFeedbackRemote } from './client';
 import {
-  deleteMyFeedbackRemote,
-  fetchMyFeedbackRemote,
-  submitItemFeedbackRemote,
-} from './client';
-import {
-  feedbackItemKey,
-  sanitizeFeedbackAuthorName,
-  sanitizeFeedbackTags,
-  sanitizeFeedbackText,
-  FEEDBACK_MAX_NOTE_LENGTH,
-  type FeedbackFightContext,
-  type FeedbackTagId,
-  type FeedbackTargetType,
-  type FeedbackVerdict,
-  type ItemFeedbackEntry,
-  type SubmitItemFeedbackRequest,
+  FEEDBACK_MAX_NOTE_LENGTH, feedbackItemKey, sanitizeFeedbackAuthorName,
+  sanitizeFeedbackTags, sanitizeFeedbackText,
+  type FeedbackFightContext, type FeedbackLedgerEntry, type FeedbackTagId,
+  type FeedbackTargetType, type FeedbackVerdict, type ItemFeedbackEntry, type SubmitItemFeedbackRequest,
 } from './protocol';
 
 const KEYS = {
@@ -53,181 +37,6 @@ export interface FeedbackStoreSnapshot {
   lastSyncedAt: number | null;
 }
 
-type Listener = () => void;
-
-let entriesMap: Record<string, ItemFeedbackEntry> = {};
-let pendingMap: Record<string, PendingMutation> = {};
-let customAuthorName = '';
-let syncing = false;
-let lastSyncedAt: number | null = null;
-let loaded = false;
-let lifecycleUnsub: (() => void) | null = null;
-let cachedSnapshot: FeedbackStoreSnapshot | null = null;
-let mutationSeq = 0;
-let inFlightFlush: Promise<number> | null = null;
-let reflushRequested = false;
-let reflushOpts: SocialClientOptions | undefined;
-const listeners = new Set<Listener>();
-
-function emit(): void {
-  cachedSnapshot = null;
-  listeners.forEach(fn => {
-    try {
-      fn();
-    } catch {
-      // keep store notifications resilient
-    }
-  });
-}
-
-function ensureLoaded(): void {
-  if (loaded) return;
-  loaded = true;
-  try {
-    const rawEntries = storage.getString(KEYS.entries);
-    if (rawEntries) {
-      const parsed = JSON.parse(rawEntries) as unknown;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const clean: Record<string, ItemFeedbackEntry> = {};
-        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-          if (
-            v &&
-            typeof v === 'object' &&
-            !Array.isArray(v) &&
-            typeof (v as ItemFeedbackEntry).targetType === 'string' &&
-            typeof (v as ItemFeedbackEntry).targetId === 'string' &&
-            typeof (v as ItemFeedbackEntry).verdict === 'string' &&
-            typeof (v as ItemFeedbackEntry).status === 'string'
-          ) {
-            const entry = v as ItemFeedbackEntry;
-            clean[k] = {
-              ...entry,
-              tags: Array.isArray(entry.tags) ? entry.tags : [],
-              note: typeof entry.note === 'string' ? entry.note : '',
-            };
-          }
-        }
-        entriesMap = clean;
-      }
-    }
-  } catch {
-    entriesMap = {};
-  }
-  try {
-    const rawPending = storage.getString(KEYS.pending);
-    if (rawPending) {
-      const parsed = JSON.parse(rawPending) as unknown;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const clean: Record<string, PendingMutation> = {};
-        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-          if (
-            v &&
-            typeof v === 'object' &&
-            !Array.isArray(v) &&
-            ((v as PendingMutation).kind === 'upsert' || (v as PendingMutation).kind === 'delete') &&
-            typeof (v as PendingMutation).key === 'string' &&
-            typeof (v as PendingMutation).queuedAt === 'number' &&
-            Number.isFinite((v as PendingMutation).queuedAt)
-          ) {
-            clean[k] = v as PendingMutation;
-          }
-        }
-        pendingMap = clean;
-      }
-    }
-  } catch {
-    pendingMap = {};
-  }
-  try {
-    const rawAuthor = storage.getString(KEYS.authorName);
-    if (typeof rawAuthor === 'string') customAuthorName = rawAuthor;
-  } catch {
-    customAuthorName = '';
-  }
-}
-
-function persistEntries(): void {
-  try {
-    storage.set(KEYS.entries, JSON.stringify(entriesMap));
-  } catch {
-    // non-fatal
-  }
-}
-
-function persistPending(): void {
-  try {
-    storage.set(KEYS.pending, JSON.stringify(pendingMap));
-  } catch {
-    // non-fatal
-  }
-}
-
-export function resolveFeedbackAuthorName(): string {
-  ensureLoaded();
-  if (customAuthorName.trim()) return customAuthorName.trim();
-  const profile = SocialProfileStorage.load();
-  if (profile?.displayName?.trim()) return profile.displayName.trim();
-  return playerCode();
-}
-
-export function setFeedbackAuthorName(name: string): string {
-  ensureLoaded();
-  const cleaned = sanitizeFeedbackAuthorName(name, '');
-  customAuthorName = cleaned;
-  try {
-    storage.set(KEYS.authorName, cleaned);
-  } catch {
-    // non-fatal
-  }
-  emit();
-  return resolveFeedbackAuthorName();
-}
-
-export function getFeedbackSnapshot(): FeedbackStoreSnapshot {
-  ensureLoaded();
-  if (!cachedSnapshot) {
-    cachedSnapshot = {
-      entriesByKey: { ...entriesMap },
-      pendingCount: Object.keys(pendingMap).length,
-      authorName: resolveFeedbackAuthorName(),
-      syncing,
-      lastSyncedAt,
-    };
-  }
-  return cachedSnapshot;
-}
-
-export function getFeedbackForItem(
-  targetType: FeedbackTargetType,
-  targetId: string,
-): ItemFeedbackEntry | undefined {
-  ensureLoaded();
-  return entriesMap[feedbackItemKey(targetType, targetId)];
-}
-
-export function subscribeFeedbackStore(listener: Listener): () => void {
-  ensureLoaded();
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export function startFeedbackSyncLifecycle(opts?: SocialClientOptions): () => void {
-  ensureLoaded();
-  if (!lifecycleUnsub) {
-    lifecycleUnsub = subscribeAppActive(active => {
-      if (active && Object.keys(pendingMap).length > 0) {
-        void flushPendingFeedback(opts);
-      }
-    });
-  }
-  return () => {
-    lifecycleUnsub?.();
-    lifecycleUnsub = null;
-  };
-}
-
 export interface SaveLocalFeedbackInput {
   targetType: FeedbackTargetType;
   targetId: string;
@@ -237,224 +46,278 @@ export interface SaveLocalFeedbackInput {
   fightContext?: FeedbackFightContext;
 }
 
-export function saveItemFeedback(
-  input: SaveLocalFeedbackInput,
-  opts?: SocialClientOptions,
-): ItemFeedbackEntry {
+const createState = () => ({
+  entries: {} as Record<string, ItemFeedbackEntry>,
+  pending: {} as Record<string, PendingMutation>,
+  customAuthor: '',
+  syncing: false,
+  lastSyncedAt: null as number | null,
+  loaded: false,
+  cachedSnapshot: null as FeedbackStoreSnapshot | null,
+  mutationSeq: 0,
+  inFlightFlush: null as Promise<number> | null,
+  reflushRequested: false,
+  reflushOpts: undefined as SocialClientOptions | undefined,
+});
+
+let st = createState();
+let lifecycleUnsub: (() => void) | null = null;
+const listeners = new Set<() => void>();
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+
+function loadRecord<T>(storageKey: string, mapEntry: (v: Record<string, unknown>) => T | null): Record<string, T> {
+  try {
+    const raw = storage.getString(storageKey);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!isPlainObject(parsed)) return {};
+    const clean: Record<string, T> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const mapped = isPlainObject(v) ? mapEntry(v) : null;
+      if (mapped !== null) clean[k] = mapped;
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+const persistVal = (key: string, val: unknown) => {
+  try { storage.set(key, typeof val === 'string' ? val : JSON.stringify(val)); } catch { /* non-fatal */ }
+};
+
+function emit(): void {
+  st.cachedSnapshot = null;
+  listeners.forEach(fn => { try { fn(); } catch { /* resilient */ } });
+}
+
+function persistAndEmit(includePending = true): void {
+  persistVal(KEYS.entries, st.entries);
+  if (includePending) persistVal(KEYS.pending, st.pending);
+  emit();
+}
+
+function ensureLoaded(): void {
+  if (st.loaded) return;
+  st.loaded = true;
+  st.entries = loadRecord<ItemFeedbackEntry>(KEYS.entries, v => {
+    if (typeof v.targetType !== 'string' || typeof v.targetId !== 'string' || typeof v.verdict !== 'string' || typeof v.status !== 'string') {
+      return null;
+    }
+    const e = v as unknown as ItemFeedbackEntry;
+    return { ...e, tags: Array.isArray(e.tags) ? e.tags : [], note: typeof e.note === 'string' ? e.note : '' };
+  });
+  st.pending = loadRecord<PendingMutation>(KEYS.pending, v =>
+    (v.kind === 'upsert' || v.kind === 'delete') && typeof v.key === 'string' && typeof v.queuedAt === 'number' && Number.isFinite(v.queuedAt)
+      ? (v as unknown as PendingMutation)
+      : null,
+  );
+  try {
+    const raw = storage.getString(KEYS.authorName);
+    st.customAuthor = typeof raw === 'string' ? raw : '';
+  } catch {
+    st.customAuthor = '';
+  }
+}
+
+export function buildFallbackLedgerEntry(entry: ItemFeedbackEntry, id: string): FeedbackLedgerEntry {
+  return {
+    id, round: 1, verdict: entry.verdict, tags: entry.tags, note: entry.note,
+    copySnapshot: entry.copySnapshot, appVersion: entry.appVersion, balanceEra: entry.balanceEra,
+    submittedAt: entry.updatedAt, agentReply: entry.agentReply ?? '',
+    resolvedInVersion: entry.resolvedInVersion ?? '', resolvedAt: entry.updatedAt,
+  };
+}
+
+export function resolveFeedbackAuthorName(): string {
+  ensureLoaded();
+  if (st.customAuthor.trim()) return st.customAuthor.trim();
+  const profile = SocialProfileStorage.load();
+  return profile?.displayName?.trim() || playerCode();
+}
+
+export function setFeedbackAuthorName(name: string): string {
+  ensureLoaded();
+  st.customAuthor = sanitizeFeedbackAuthorName(name, '');
+  persistVal(KEYS.authorName, st.customAuthor);
+  emit();
+  return resolveFeedbackAuthorName();
+}
+
+export function getFeedbackSnapshot(): FeedbackStoreSnapshot {
+  ensureLoaded();
+  st.cachedSnapshot ??= {
+    entriesByKey: { ...st.entries },
+    pendingCount: Object.keys(st.pending).length,
+    authorName: resolveFeedbackAuthorName(),
+    syncing: st.syncing,
+    lastSyncedAt: st.lastSyncedAt,
+  };
+  return st.cachedSnapshot;
+}
+
+export const getFeedbackForItem = (targetType: FeedbackTargetType, targetId: string): ItemFeedbackEntry | undefined => {
+  ensureLoaded();
+  return st.entries[feedbackItemKey(targetType, targetId)];
+};
+
+export function subscribeFeedbackStore(listener: () => void): () => void {
+  ensureLoaded();
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function startFeedbackSyncLifecycle(opts?: SocialClientOptions): () => void {
+  ensureLoaded();
+  lifecycleUnsub ??= subscribeAppActive(active => {
+    if (active && Object.keys(st.pending).length > 0) void flushPendingFeedback(opts);
+  });
+  return () => { lifecycleUnsub?.(); lifecycleUnsub = null; };
+}
+
+export function saveItemFeedback(input: SaveLocalFeedbackInput, opts?: SocialClientOptions): ItemFeedbackEntry {
   ensureLoaded();
   const key = feedbackItemKey(input.targetType, input.targetId);
-  const existing = entriesMap[key];
+  const existing = st.entries[key];
   const catalogItem = lookupFeedbackItem(input.targetType, input.targetId);
   const now = Date.now();
   const code = playerCode();
-  const authorName = resolveFeedbackAuthorName();
-  const cleanTags = sanitizeFeedbackTags(input.tags);
-  const cleanNote = sanitizeFeedbackText(input.note, FEEDBACK_MAX_NOTE_LENGTH);
-  const copySnapshot = catalogItem?.copySnapshot ?? existing?.copySnapshot ?? '';
-
-  const payload: SubmitItemFeedbackRequest = {
+  const shared = {
     targetType: input.targetType,
     targetId: input.targetId,
     targetName: catalogItem?.name ?? existing?.targetName ?? input.targetId,
     ...(catalogItem?.parentId ? { parentId: catalogItem.parentId } : {}),
     playerCode: code,
-    authorName,
+    authorName: resolveFeedbackAuthorName(),
     verdict: input.verdict,
-    tags: cleanTags,
-    note: cleanNote,
-    copySnapshot,
+    tags: sanitizeFeedbackTags(input.tags),
+    note: sanitizeFeedbackText(input.note, FEEDBACK_MAX_NOTE_LENGTH),
+    copySnapshot: catalogItem?.copySnapshot ?? existing?.copySnapshot ?? '',
     appVersion: APP_VERSION,
     balanceEra: CURRENT_BALANCE_ERA_ID,
-    ...(input.fightContext ? { fightContext: input.fightContext } : {}),
   };
-
-  // Carry forward the Change Ledger permanently when submitting follow-up feedback on an addressed item
-  let carriedHistory = existing?.history ? [...existing.history] : [];
-  if (existing?.status === 'addressed' && carriedHistory.length === 0) {
-    carriedHistory = [
-      {
-        id: `local-hist:${existing.id}:1`,
-        round: 1,
-        verdict: existing.verdict,
-        tags: existing.tags,
-        note: existing.note,
-        copySnapshot: existing.copySnapshot,
-        appVersion: existing.appVersion,
-        balanceEra: existing.balanceEra,
-        submittedAt: existing.updatedAt,
-        agentReply: existing.agentReply ?? '',
-        resolvedInVersion: existing.resolvedInVersion ?? '',
-        resolvedAt: existing.updatedAt,
-      },
-    ];
-  }
+  const payload: SubmitItemFeedbackRequest = { ...shared, ...(input.fightContext ? { fightContext: input.fightContext } : {}) };
+  const carriedHistory = existing?.history?.length
+    ? [...existing.history]
+    : existing?.status === 'addressed' ? [buildFallbackLedgerEntry(existing, `local-hist:${existing.id}:1`)] : [];
+  const fightContext = input.fightContext ?? existing?.fightContext;
 
   const localEntry: ItemFeedbackEntry = {
+    ...shared,
     id: existing?.id ?? `local:${key}`,
-    targetType: input.targetType,
-    targetId: input.targetId,
-    targetName: payload.targetName ?? input.targetId,
-    ...(payload.parentId ? { parentId: payload.parentId } : {}),
     playerId: existing?.playerId ?? `code:${code}`,
-    playerCode: code,
-    authorName,
-    verdict: input.verdict,
-    tags: cleanTags,
-    note: cleanNote,
-    copySnapshot,
-    appVersion: APP_VERSION,
-    balanceEra: CURRENT_BALANCE_ERA_ID,
-    ...(input.fightContext ? { fightContext: input.fightContext } : existing?.fightContext ? { fightContext: existing.fightContext } : {}),
+    ...(fightContext ? { fightContext } : {}),
     status: 'open',
     ...(carriedHistory.length > 0 ? { history: carriedHistory } : {}),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
 
-  entriesMap = { ...entriesMap, [key]: localEntry };
-  pendingMap = { ...pendingMap, [key]: { kind: 'upsert', key, payload, queuedAt: now, seq: ++mutationSeq } };
-  persistEntries();
-  persistPending();
-  emit();
-
+  st.entries = { ...st.entries, [key]: localEntry };
+  st.pending = { ...st.pending, [key]: { kind: 'upsert', key, payload, queuedAt: now, seq: ++st.mutationSeq } };
+  persistAndEmit();
   void flushPendingFeedback(opts);
   return localEntry;
 }
 
-export function clearItemFeedback(
-  targetType: FeedbackTargetType,
-  targetId: string,
-  opts?: SocialClientOptions,
-): void {
+export function clearItemFeedback(targetType: FeedbackTargetType, targetId: string, opts?: SocialClientOptions): void {
   ensureLoaded();
   const key = feedbackItemKey(targetType, targetId);
-  const nextEntries = { ...entriesMap };
+  const nextEntries = { ...st.entries };
   delete nextEntries[key];
-  entriesMap = nextEntries;
-  pendingMap = {
-    ...pendingMap,
-    [key]: { kind: 'delete', key, targetType, targetId, queuedAt: Date.now(), seq: ++mutationSeq },
-  };
-  persistEntries();
-  persistPending();
-  emit();
-
+  st.entries = nextEntries;
+  st.pending = { ...st.pending, [key]: { kind: 'delete', key, targetType, targetId, queuedAt: Date.now(), seq: ++st.mutationSeq } };
+  persistAndEmit();
   void flushPendingFeedback(opts);
 }
 
-function isSamePendingMutation(current: PendingMutation | undefined, target: PendingMutation): boolean {
-  if (!current) return false;
-  return current.kind === target.kind && current.queuedAt === target.queuedAt && current.seq === target.seq;
+const isSameMut = (cur: PendingMutation | undefined, target: PendingMutation): boolean =>
+  Boolean(cur && cur.kind === target.kind && cur.queuedAt === target.queuedAt && cur.seq === target.seq);
+
+function settlePending(mut: PendingMutation, serverEntry?: ItemFeedbackEntry): void {
+  if (!isSameMut(st.pending[mut.key], mut)) return;
+  const nextPending = { ...st.pending };
+  delete nextPending[mut.key];
+  st.pending = nextPending;
+  if (serverEntry) st.entries = { ...st.entries, [mut.key]: serverEntry };
 }
 
 async function runFlushPass(opts?: SocialClientOptions): Promise<number> {
-  const items = Object.values(pendingMap);
+  const items = Object.values(st.pending);
   if (items.length === 0) return 0;
-
   let flushed = 0;
   for (const mut of items) {
-    // Skip if overwritten by a newer local mutation while in flight
-    if (!isSamePendingMutation(pendingMap[mut.key], mut)) continue;
-
+    if (!isSameMut(st.pending[mut.key], mut)) continue;
     if (mut.kind === 'upsert') {
       const res = await submitItemFeedbackRemote(mut.payload, opts);
-      if (res?.entry) {
-        flushed += 1;
-        if (isSamePendingMutation(pendingMap[mut.key], mut)) {
-          const nextPending = { ...pendingMap };
-          delete nextPending[mut.key];
-          pendingMap = nextPending;
-          entriesMap = { ...entriesMap, [mut.key]: res.entry };
-        }
-      }
-    } else {
-      const ok = await deleteMyFeedbackRemote(mut.targetType, mut.targetId, opts);
-      if (ok) {
-        flushed += 1;
-        if (isSamePendingMutation(pendingMap[mut.key], mut)) {
-          const nextPending = { ...pendingMap };
-          delete nextPending[mut.key];
-          pendingMap = nextPending;
-        }
-      }
+      if (res?.entry) { flushed += 1; settlePending(mut, res.entry); }
+    } else if (await deleteMyFeedbackRemote(mut.targetType, mut.targetId, opts)) {
+      flushed += 1;
+      settlePending(mut);
     }
   }
-
   if (flushed > 0) {
-    lastSyncedAt = Date.now();
-    persistEntries();
-    persistPending();
-    emit();
+    st.lastSyncedAt = Date.now();
+    persistAndEmit();
   }
   return flushed;
 }
 
 export async function flushPendingFeedback(opts?: SocialClientOptions): Promise<number> {
   ensureLoaded();
-  if (inFlightFlush) {
-    reflushRequested = true;
-    if (opts) reflushOpts = opts;
-    return inFlightFlush;
+  if (st.inFlightFlush) {
+    st.reflushRequested = true;
+    if (opts) st.reflushOpts = opts;
+    return st.inFlightFlush;
   }
-
   const run = (async () => {
-    let totalFlushed = 0;
+    let total = 0;
     let currentOpts = opts;
     try {
       while (true) {
-        reflushRequested = false;
-        const count = await runFlushPass(currentOpts);
-        totalFlushed += count;
-        if (!reflushRequested) break;
-        currentOpts = reflushOpts ?? currentOpts;
-        reflushOpts = undefined;
+        st.reflushRequested = false;
+        total += await runFlushPass(currentOpts);
+        if (!st.reflushRequested) break;
+        currentOpts = st.reflushOpts ?? currentOpts;
+        st.reflushOpts = undefined;
       }
-      return totalFlushed;
+      return total;
     } finally {
-      inFlightFlush = null;
-      reflushRequested = false;
-      reflushOpts = undefined;
+      st.inFlightFlush = null;
+      st.reflushRequested = false;
+      st.reflushOpts = undefined;
     }
   })();
-
-  inFlightFlush = run;
+  st.inFlightFlush = run;
   return run;
 }
 
 export async function syncMyFeedbackFromServer(opts?: SocialClientOptions): Promise<boolean> {
   ensureLoaded();
-  if (syncing) return false;
-  syncing = true;
+  if (st.syncing) return false;
+  st.syncing = true;
   emit();
-
   try {
     await flushPendingFeedback(opts);
     const remote = await fetchMyFeedbackRemote(opts);
     if (!remote) return false;
-
-    const merged: Record<string, ItemFeedbackEntry> = { ...entriesMap };
+    const merged = { ...st.entries };
     const remoteKeys = new Set<string>();
     for (const entry of remote.entries) {
       const key = feedbackItemKey(entry.targetType, entry.targetId);
       remoteKeys.add(key);
-      // Never clobber an unsynced local mutation
-      if (pendingMap[key]) continue;
-      merged[key] = entry;
+      if (!st.pending[key]) merged[key] = entry;
     }
-
-    // Remove stale local-only synced entries that were deleted remotely on another device
     for (const [key, entry] of Object.entries(merged)) {
-      if (!pendingMap[key] && !entry.id.startsWith('local:') && !remoteKeys.has(key)) {
-        delete merged[key];
-      }
+      if (!st.pending[key] && !entry.id.startsWith('local:') && !remoteKeys.has(key)) delete merged[key];
     }
-
-    entriesMap = merged;
-    lastSyncedAt = Date.now();
-    persistEntries();
+    st.entries = merged;
+    st.lastSyncedAt = Date.now();
+    persistVal(KEYS.entries, st.entries);
     return true;
   } finally {
-    syncing = false;
+    st.syncing = false;
     emit();
   }
 }
@@ -470,15 +333,5 @@ export function useFeedbackStore(): FeedbackStoreSnapshot {
 
 /** Test-only helper to reset in-memory store state between Jest cases. */
 export function __resetFeedbackStoreForTests(): void {
-  entriesMap = {};
-  pendingMap = {};
-  customAuthorName = '';
-  syncing = false;
-  lastSyncedAt = null;
-  loaded = false;
-  cachedSnapshot = null;
-  mutationSeq = 0;
-  inFlightFlush = null;
-  reflushRequested = false;
-  reflushOpts = undefined;
+  st = createState();
 }

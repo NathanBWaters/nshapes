@@ -137,8 +137,14 @@ const sourceRef = (d: RunState, key: string): string => {
 };
 
 const takeLines = (d: Draft): FightLogLine[] => {
-  const lines = d._lines.map(l => (l.source ? { ...l, source: sourceName(d, l.source), sourceRef: sourceRef(d, l.source) } : l));
-  d._lines = [];
+  const raw = d._lines;
+  if (raw.length === 0) return [];
+  const lines = new Array<FightLogLine>(raw.length);
+  for (let i = 0; i < raw.length; i++) {
+    const l = raw[i];
+    lines[i] = l.source ? { ...l, source: sourceName(d, l.source), sourceRef: sourceRef(d, l.source) } : l;
+  }
+  raw.length = 0;
   return lines;
 };
 
@@ -168,6 +174,17 @@ export const recordFightStart = (d: Draft) => {
 
 /** Turn one reducer action into a log entry (or fold it into the last one). */
 export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
+  const kind = KIND[action.type];
+  if (
+    !kind &&
+    d._lines.length === 0 &&
+    d.totalDamage === prev.totalDamage &&
+    d.coins === prev.coins &&
+    (d.hearts ?? 0) === (prev.hearts ?? 0)
+  ) {
+    d._logSet = null;
+    return;
+  }
   const lines = takeLines(d);
   const delta = {
     damage: d.totalDamage - prev.totalDamage,
@@ -178,7 +195,6 @@ export const recordLog = (d: Draft, prev: RunState, action: RunAction) => {
   const setMath = d._logSet;
   d._logSet = null;
 
-  const kind = KIND[action.type];
   if (kind) {
     const paidPinataIds = action.type === 'MATCH' ? new Set(d.paidPinataIds ?? []) : new Set<string>();
     const prevMods =

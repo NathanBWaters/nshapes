@@ -1,11 +1,7 @@
 /**
  * Shared 30-Node Synergy Graph Analytics & Mechanical-Honesty Auditor.
- *
- * Pure module consumed by:
- *  - CI guardrail CLI (`scripts/validate-synergies.ts`)
- *  - Live `/dev/synergy` Studio (`app/dev/synergy.tsx`)
- *  - Standalone HTML generator (`scripts/generate-synergy-explorer.ts`)
- *  - Unit tests (`__tests__/adventureSynergy.test.ts`)
+ * Pure module consumed by `scripts/validate-synergies.ts`, `/dev/synergy`,
+ * `scripts/generate-synergy-explorer.ts`, and `__tests__/adventureSynergy.test.ts`.
  */
 import type { Color, Shape } from '@/types';
 import type {
@@ -47,7 +43,17 @@ export const SYNERGY_LINT_LIMITS = {
   minConditionTarget: 3,
 } as const;
 
-// ─── Exhaustive Engine-Primitive -> SynergyAttrId Extractor ─────────────────
+// ─── Exhaustive Engine-Primitive -> SynergyAttrId Lookup Tables ─────────────
+
+type Tags = readonly SynergyAttrId[];
+const add = (out: Set<SynergyAttrId>, ...tags: SynergyAttrId[]) => {
+  for (const t of tags) out.add(t);
+};
+const addMapped = (out: Set<SynergyAttrId>, map: Readonly<Record<string, Tags>>, key?: string) => {
+  if (!key) return;
+  const tags = map[key];
+  if (tags) for (const t of tags) out.add(t);
+};
 
 const colorNode = (c: Color): SynergyAttrId =>
   c === 'red' ? 'color_orange' : c === 'green' ? 'color_blue' : 'color_pink';
@@ -55,216 +61,480 @@ const colorNode = (c: Color): SynergyAttrId =>
 const shapeNode = (s: Shape): SynergyAttrId =>
   s === 'oval' ? 'shape_circle' : s === 'diamond' ? 'shape_triangle' : 'shape_bolt';
 
-const addWeaponTriggerKind = (out: Set<SynergyAttrId>, kind: WeaponTriggerKind) => {
-  switch (kind) {
-    case 'explosion':
-    case 'laser':
-    case 'ricochet':
-      out.add('destruction');
-      break;
-    case 'fire':
-      out.add('burn');
-      break;
-    case 'echo':
-      out.add('echoes');
-      break;
-    case 'heal':
-      out.add('vitality');
-      break;
-    case 'coin':
-      out.add('coins');
-      break;
-    case 'time':
-      out.add('time');
-      break;
-    case 'hint':
-      out.add('hints');
-      break;
-    case 'growth':
-      out.add('field_size');
-      break;
-  }
+const WEAPON_TRIGGER_MAP: Record<WeaponTriggerKind, Tags> = {
+  explosion: ['destruction'],
+  laser: ['destruction'],
+  ricochet: ['destruction'],
+  fire: ['burn'],
+  echo: ['echoes'],
+  heal: ['vitality'],
+  coin: ['coins'],
+  time: ['time'],
+  hint: ['hints'],
+  growth: ['field_size'],
 };
 
-const addTrickKind = (out: Set<SynergyAttrId>, trick: TrickKind) => {
-  switch (trick) {
-    case 'magnet':
-    case 'bounty':
-      out.add('marks');
-      break;
-    case 'mirror':
-      out.add('board_power');
-      break;
-    case 'odd':
-    case 'album':
-    case 'decoy':
-      out.add('prism');
-      break;
-    case 'wild':
-      out.add('prism');
-      out.add('holo');
-      out.add('board_power');
-      break;
-    case 'twin':
-      out.add('destruction');
-      break;
-    case 'fog':
-      out.add('hazards');
-      out.add('board_power');
-      out.add('holo');
-      break;
-    case 'curse':
-      out.add('hazards');
-      out.add('marks');
-      break;
-    case 'chain':
-      out.add('sticky');
-      out.add('links');
-      break;
-    case 'thorn':
-      out.add('hazards');
-      out.add('vitality');
-      break;
-    case 'rust':
-      out.add('coins');
-      out.add('hazards');
-      out.add('board_power');
-      break;
-    case 'tar':
-      out.add('sticky');
-      out.add('hazards');
-      break;
-    case 'fuse':
-      out.add('burn');
-      out.add('hazards');
-      break;
-    case 'ice':
-      out.add('holo');
-      out.add('hazards');
-      out.add('board_power');
-      out.add('time');
-      break;
-    case 'chest':
-      out.add('marks');
-      out.add('coins');
-      break;
-    case 'tightrope':
-      out.add('streaks');
-      break;
-    case 'potato':
-      out.add('marks');
-      out.add('burn');
-      break;
-  }
+const TRICK_KIND_MAP: Record<TrickKind, Tags> = {
+  magnet: ['marks'],
+  bounty: ['marks'],
+  mirror: ['board_power'],
+  odd: ['prism'],
+  album: ['prism'],
+  decoy: ['prism'],
+  wild: ['prism', 'holo', 'board_power'],
+  twin: ['destruction'],
+  fog: ['hazards', 'board_power', 'holo'],
+  curse: ['hazards', 'marks'],
+  chain: ['sticky', 'links'],
+  thorn: ['hazards', 'vitality'],
+  rust: ['coins', 'hazards', 'board_power'],
+  tar: ['sticky', 'hazards'],
+  fuse: ['burn', 'hazards'],
+  ice: ['holo', 'hazards', 'board_power', 'time'],
+  chest: ['marks', 'coins'],
+  tightrope: ['streaks'],
+  potato: ['marks', 'burn'],
 };
 
-const addScale = (out: Set<SynergyAttrId>, scale: Scale) => {
-  switch (scale) {
-    case 'missingHeart':
-      out.add('vitality');
-      out.add('max_hearts');
-      break;
-    case 'shields':
-      out.add('shields');
-      break;
-    case 'cardsAbove12':
-    case 'slotsBelow12':
-      out.add('field_size');
-      break;
-    case 'maxHearts':
-      out.add('max_hearts');
-      break;
-    case 'coinsDiv5':
-    case 'coinsDiv10':
-      out.add('coins');
-      break;
-    case 'orangeOnBoard':
-      out.add('color_orange');
-      break;
-    case 'banishedColors':
-      out.add('prism');
-      out.add('color_orange');
-      out.add('color_blue');
-      out.add('color_pink');
-      break;
-    case 'tightropeStreak':
-      out.add('streaks');
-      break;
-    case 'grudgeReleased':
-      out.add('vitality');
-      out.add('shields');
-      break;
-    case 'cairnTier':
-      out.add('sticky');
-      out.add('marks');
-      break;
-    case 'harmony':
-      out.add('streaks');
-      break;
-    case 'heldHints':
-      out.add('hints');
-      break;
-    case 'cleanStreak':
-      out.add('streaks');
-      break;
-    case 'activeEvos':
-    case 'totalEvoTiers':
-    case 'ownEvoTier':
-      out.add('time');
-      out.add('evolutions');
-      break;
-    case 'evoCounter':
-    case 'evoCounterSq':
-    case 'evoCounterCube':
-    case 'evoCounterPow2':
-    case 'evoCounterPow3':
-      out.add('evolutions');
-      break;
-    case 'totalSlotPower':
-      out.add('board_power');
-      break;
-    case 'holoOnBoard':
-      out.add('holo');
-      break;
-    case 'activeLinks':
-      out.add('links');
-      break;
-    case 'markedOnBoard':
-      out.add('marks');
-      break;
-    case 'stickyOnBoard':
-      out.add('sticky');
-      break;
-    case 'hazardsOnBoard':
-    case 'trapsDefused':
-      out.add('hazards');
-      break;
-    case 'parriesLanded':
-      out.add('parries');
-      break;
-    case 'boardWipes':
-      out.add('board_wipe');
-      break;
-    case 'cardsBurned':
-      out.add('burn');
-      break;
-    case 'echoesFired':
-      out.add('echoes');
-      break;
-    case 'totalBlasts':
-      out.add('destruction');
-      break;
-    case 'overheals':
-      out.add('vitality');
-      break;
-    case 'coinsEarned':
-      out.add('coins');
-      break;
-    case 'setsPlayed':
-    case 'manualSets':
-    case 'totalGrowthStacks':
-      break;
-  }
+const SCALE_MAP: Record<Scale, Tags> = {
+  missingHeart: ['vitality', 'max_hearts'],
+  shields: ['shields'],
+  cardsAbove12: ['field_size'],
+  slotsBelow12: ['field_size'],
+  maxHearts: ['max_hearts'],
+  coinsDiv5: ['coins'],
+  coinsDiv10: ['coins'],
+  orangeOnBoard: ['color_orange'],
+  banishedColors: ['prism', 'color_orange', 'color_blue', 'color_pink'],
+  tightropeStreak: ['streaks'],
+  grudgeReleased: ['vitality', 'shields'],
+  cairnTier: ['sticky', 'marks'],
+  harmony: ['streaks'],
+  heldHints: ['hints'],
+  cleanStreak: ['streaks'],
+  activeEvos: ['time', 'evolutions'],
+  totalEvoTiers: ['time', 'evolutions'],
+  ownEvoTier: ['time', 'evolutions'],
+  evoCounter: ['evolutions'],
+  evoCounterSq: ['evolutions'],
+  evoCounterCube: ['evolutions'],
+  evoCounterPow2: ['evolutions'],
+  evoCounterPow3: ['evolutions'],
+  totalSlotPower: ['board_power'],
+  holoOnBoard: ['holo'],
+  activeLinks: ['links'],
+  markedOnBoard: ['marks'],
+  stickyOnBoard: ['sticky'],
+  hazardsOnBoard: ['hazards'],
+  trapsDefused: ['hazards'],
+  parriesLanded: ['parries'],
+  boardWipes: ['board_wipe'],
+  cardsBurned: ['burn'],
+  echoesFired: ['echoes'],
+  totalBlasts: ['destruction'],
+  overheals: ['vitality'],
+  coinsEarned: ['coins'],
+  setsPlayed: [],
+  manualSets: [],
+  totalGrowthStacks: [],
+};
+
+const EVO_COUNTER_KEY_MAP: Record<string, Tags> = {
+  supernova123: ['number_diff'],
+  feedbackEchoes: ['echoes'],
+  bankedEchoes: ['echoes'],
+  bankedSouls: ['vitality'],
+  suppressedEchoIgnitions: ['echoes', 'burn'],
+  tightropeStreak: ['streaks'],
+};
+
+const TRIGGER_MAP: Record<string, Tags> = {
+  echoSet: ['echoes'],
+  firstSetOfWave: ['streaks'],
+  everyNthSet: ['streaks'],
+  setsWithin: ['streaks'],
+  comboStep: ['streaks'],
+  offRopeSet: ['streaks'],
+  glassReforged: ['streaks'],
+  viperStrike: ['streaks'],
+  rally: ['streaks', 'shape_bolt'],
+  rainbow: ['prism'],
+  clarity: ['prism'],
+  albumComplete: ['prism'],
+  ladderClimb: ['prism'],
+  healed: ['vitality'],
+  overheal: ['vitality'],
+  healBlocked: ['vitality'],
+  hurt: ['vitality'],
+  nineLives: ['vitality'],
+  shieldBlocked: ['shields'],
+  shieldGained: ['shields'],
+  idle: ['time'],
+  trapDefused: ['hazards'],
+  fogFlipped: ['hazards'],
+  bonusCardMatched: ['board_power', 'coins', 'holo'],
+  markedMatched: ['marks'],
+  parry: ['parries'],
+  parrySkipped: ['parries'],
+  stickyBurned: ['sticky', 'burn'],
+  hintUsed: ['hints'],
+  hintGained: ['hints'],
+  cardBurned: ['burn'],
+  emberDevoured: ['burn'],
+  linkCreated: ['links'],
+  linkDestroyed: ['links'],
+  boardWipe: ['board_wipe'],
+  fieldGrew: ['field_size'],
+  coinsEarnedMilestone: ['coins'],
+  chestUnopenedSet: ['coins'],
+  laserHitHolo: ['destruction', 'holo'],
+  singleChainedMatched: ['sticky', 'links'],
+  grudgeRelease: ['vitality', 'shields'],
+  cairnChiseled: ['sticky', 'marks'],
+  cairnShattered: ['sticky', 'marks'],
+  blindShellMatched: ['holo', 'board_power'],
+  stormChanged: ['shape_bolt', 'shading'],
+  onBeat: ['streaks', 'time'],
+  evolutionStart: ['time', 'evolutions'],
+  evolutionAscend: ['time', 'evolutions'],
+  evolutionEnd: ['time', 'evolutions'],
+};
+
+const CONDITION_MAP: Record<string, Tags> = {
+  rainbowSet: ['prism'],
+  diffCount: ['prism'],
+  ladderRungAtLeast: ['prism'],
+  pureColorOrShapeSet: ['prism'],
+  comboAtLeast: ['streaks'],
+  snowballAtLeast: ['streaks'],
+  tightropeStreakAtLeast: ['streaks'],
+  onRallyTrigger: ['streaks'],
+  blindChainAtLeast: ['streaks'],
+  viperCoilAtLeast: ['streaks'],
+  viperStep: ['streaks'],
+  cleanStreakAtLeast: ['streaks'],
+  heartsAtMost: ['vitality'],
+  heartsAtLeast: ['vitality'],
+  heartsAbove: ['vitality'],
+  missingHeartsAtLeast: ['vitality'],
+  heartsFull: ['vitality'],
+  hasShield: ['shields'],
+  fullHpAndShield: ['vitality', 'shields'],
+  frozen: ['time'],
+  timeSinceLastSetAtLeast: ['time'],
+  patient: ['time', 'streaks'],
+  timeSinceLastSetAtMost: ['time', 'streaks'],
+  harmonyAtLeast: ['streaks', 'time'],
+  foeStaggered: ['parries'],
+  boardAtLeast: ['field_size'],
+  boardAtMost: ['field_size'],
+  setInTarRow: ['sticky', 'hazards'],
+  shadingActive: ['shading'],
+  linksAtLeast: ['links'],
+  slotPowerAtLeast: ['board_power'],
+  holoOnBoardAtLeast: ['holo'],
+  hotFusesOnBoardAtLeast: ['burn', 'hazards'],
+  frozenIceOnBoard: ['hazards', 'holo'],
+  bankedEchoesAtLeast: ['echoes'],
+  hintedSet: ['hints'],
+  evolutionActive: ['time', 'evolutions'],
+  evoAscensionAtLeast: ['time', 'evolutions'],
+  activeEvosAtLeast: ['time', 'evolutions'],
+  evoCounterAtLeast: ['evolutions'],
+  evoCounterAtMost: ['evolutions'],
+  cairnInSet: ['sticky', 'marks'],
+  emberInSet: ['burn'],
+  veiledInSetAtLeast: ['board_power', 'streaks'],
+  stormTierAtLeast: ['shape_bolt', 'shading'],
+};
+
+const CARD_IN_SET_TAG_MAP: Record<string, Tags> = {
+  marked: ['marks'],
+  wanted: ['marks'],
+  pinata: ['sticky', 'marks'],
+  tar_orange: ['sticky', 'hazards', 'color_orange'],
+  link_triangle: ['links', 'shape_triangle'],
+  hot_fuse_final_2s: ['burn', 'hazards', 'time'],
+  thorn_final_3s: ['hazards', 'vitality', 'time'],
+  fog_within_4s: ['hazards', 'streaks', 'time'],
+  wild: ['holo'],
+  holo: ['holo'],
+  linked: ['links'],
+};
+
+const FIGHT_SCALING_MAP: Record<string, Tags> = {
+  rallyDamage: ['streaks', 'shape_bolt'],
+  echoChance: ['echoes'],
+  cascadeEchoDamage: ['echoes'],
+  echoDamageMult: ['echoes'],
+  burnDamage: ['burn'],
+  burnMult: ['burn'],
+  laserDamage: ['destruction'],
+  blastDamage: ['destruction'],
+  blastMult: ['destruction'],
+  ricochetDamage: ['destruction'],
+  magnetDamage: ['marks'],
+  markMult: ['marks'],
+  sameNumberDamage: ['number_same'],
+  glassDamage: ['streaks'],
+  comboStepDamage: ['streaks'],
+  snowballStepBonus: ['streaks'],
+  bargainDamage: ['vitality', 'max_hearts'],
+  thornDamage: ['hazards', 'vitality'],
+  decoyDamage: ['prism'],
+  wildChance: ['prism'],
+  fuseDamage: ['burn', 'hazards'],
+  iceDamage: ['holo', 'hazards'],
+  linkDamageMult: ['links'],
+  maxHints: ['hints'],
+  hintBridgeChance: ['hints'],
+  holoMultBonus: ['holo'],
+  slotPowerGainBonus: ['board_power'],
+  slotPaintScale: ['board_power'],
+  slotPowerMult: ['board_power'],
+  cardPowerBonus: ['board_power'],
+  refillCardPowerBonus: ['board_power'],
+  cardPowerMult: ['board_power'],
+};
+
+const EFFECT_BASE_MAP: Record<string, Tags> = {
+  markCard: ['marks'],
+  purgeMarks: ['marks'],
+  shield: ['shields'],
+  forfeitShield: ['shields'],
+  spendTime: ['time'],
+  cleanse: ['board_wipe', 'hazards'],
+  explode: ['destruction'],
+  laser: ['destruction'],
+  ricochet: ['destruction'],
+  ignite: ['burn'],
+  igniteEmbers: ['burn'],
+  freezeEmbers: ['burn', 'time'],
+  heal: ['vitality'],
+  coins: ['coins'],
+  time: ['time'],
+  freeze: ['time'],
+  extendEvolutions: ['time', 'evolutions'],
+  ascendEvolution: ['time', 'evolutions'],
+  endEvolution: ['time', 'evolutions'],
+  chargeEvolutions: ['time', 'evolutions'],
+  damageEvo: ['evolutions'],
+  bumpEvoCounter: ['evolutions'],
+  spendEvoCounter: ['evolutions'],
+  suppressEvolution: ['evolutions'],
+  hint: ['hints'],
+  growBoard: ['field_size'],
+  shrinkBoard: ['field_size'],
+  empowerBoard: ['board_power'],
+  empowerSlots: ['board_power'],
+  drainSlotPower: ['board_power'],
+  scaleSlotPower: ['board_power'],
+  multiplyCardPower: ['board_power'],
+  wipeBoard: ['board_wipe', 'destruction'],
+  makeSticky: ['sticky'],
+  stripSticky: ['sticky'],
+  quenchFires: ['burn'],
+  snapAllLinks: ['links'],
+  drainHolo: ['holo'],
+  spendCoins: ['coins'],
+  forfeitHints: ['hints'],
+  cutMaxHearts: ['max_hearts'],
+  sacrificeHeart: ['vitality'],
+  triggerShading: ['shading'],
+  quenchShading: ['shading'],
+  upgradeParryToPerfect: ['parries'],
+  widenParryWindow: ['parries'],
+  extendStagger: ['parries'],
+  releaseBankedEchoes: ['echoes'],
+  resetCombo: ['streaks'],
+  resetSnowball: ['streaks'],
+  addSnowball: ['streaks'],
+  comboStep: ['streaks'],
+  shatterGlass: ['streaks'],
+  shatterColor: ['destruction'],
+  shatterRusted: ['coins', 'hazards'],
+  detonateFuses: ['burn', 'hazards'],
+  defuseFuses: ['burn', 'hazards'],
+  unlockAllCurses: ['hazards', 'marks'],
+  sproutThorns: ['hazards', 'vitality'],
+  duplicateCards: ['destruction'],
+  spawnChests: ['marks', 'coins'],
+  passHotPotato: ['marks', 'burn'],
+  cleanseOneHazard: ['hazards'],
+  rewindLink: ['links'],
+  link: ['links'],
+  linkMatchedSlots: ['links'],
+  sacrificeDecoy: ['prism'],
+  goldenBlastAdjacent: ['coins', 'destruction'],
+  bankSoul: ['vitality'],
+  doubleNext: ['echoes'],
+  refireLeftWeapon: ['echoes'],
+  autoSet: ['echoes'],
+  resetAlbum: ['prism'],
+  simplify: ['prism'],
+  redeal: ['board_wipe'],
+  emptyHeart: ['max_hearts'],
+  advanceTricks: ['time', 'hazards'],
+  chiselCairns: ['sticky', 'marks'],
+  revealShells: ['hints', 'board_power'],
+  extendStorm: ['shape_bolt', 'time'],
+  extendViperChain: ['streaks', 'time'],
+  addHarmony: ['streaks', 'time'],
+};
+
+const MODIFIER_FLAG_MAP: readonly (readonly [keyof Modifiers, Tags])[] = [
+  ['evoGainBonus', ['evolutions']],
+  ['suppressOtherEvos', ['evolutions']],
+  ['holoMultBonus', ['holo']],
+  ['holoChance', ['holo']],
+  ['fogHolo', ['holo']],
+  ['slotPowerGainBonus', ['board_power']],
+  ['mirrorSlotBonus', ['board_power']],
+  ['mirrorDepth', ['board_power']],
+  ['mirrorDamage', ['board_power']],
+  ['fogBonus', ['board_power', 'hazards']],
+  ['evoChargeSpeedBonus', ['time', 'evolutions']],
+  ['overchargeTargetReduction', ['time', 'evolutions']],
+  ['blastMult', ['destruction']],
+  ['twinChance', ['destruction']],
+  ['twinDamage', ['destruction']],
+  ['burnMult', ['burn']],
+  ['suppressFire', ['burn']],
+  ['echoDamageMult', ['echoes']],
+  ['suppressEchoBankCount', ['echoes']],
+  ['evoLocalEchoChancePerStack', ['echoes']],
+  ['encoreDamage', ['echoes', 'evolutions']],
+  ['rainbowMultiplierBonus', ['prism']],
+  ['doubleClarityChance', ['prism']],
+  ['oddOneOutDamage', ['prism']],
+  ['albumDamage', ['prism']],
+  ['decoyChance', ['prism']],
+  ['decoyDamage', ['prism']],
+  ['wildChance', ['prism', 'holo', 'board_power']],
+  ['wildMax', ['prism', 'holo', 'board_power']],
+  ['evolutionDurationMs', ['time']],
+  ['otherEvoDurationScale', ['time']],
+  ['clockSlowPct', ['time']],
+  ['encoreFinaleCoins', ['coins']],
+  ['coinPercent', ['coins']],
+  ['markedCardBonusCoins', ['coins', 'marks']],
+  ['maxHearts', ['max_hearts']],
+  ['startingShields', ['shields']],
+  ['freeMistakes', ['shields']],
+  ['unbreakableGlass', ['streaks']],
+  ['rallyEveryN', ['streaks']],
+  ['snowballStep', ['streaks']],
+  ['snowballMax', ['streaks']],
+  ['glassDamage', ['streaks']],
+  ['glassWindowMs', ['streaks']],
+  ['glassSpares', ['streaks']],
+  ['tightropeDamage', ['streaks']],
+  ['offRopeBonus', ['streaks']],
+  ['ricochetCircleBonus', ['destruction', 'shape_circle']],
+  ['ricochetCompactRebounce', ['destruction', 'field_size']],
+  ['suppressEchoesWhileFrozen', ['echoes', 'hazards', 'holo']],
+  ['mirrorSymmetricAxis', ['board_power', 'holo']],
+  ['stickyProtectsSnowball', ['sticky', 'streaks']],
+  ['upgradeParryToPerfect', ['parries']],
+  ['blockHealing', ['vitality']],
+  ['missingHeartDamage', ['vitality', 'max_hearts']],
+  ['understudyCopyBothWhenCompact', ['echoes', 'field_size']],
+  ['understudyDoubleLeftInShading', ['echoes', 'shading']],
+  ['curseFlipPink', ['hazards', 'marks', 'color_pink']],
+  ['wildCountsAsRainbow', ['prism', 'holo']],
+  ['chainSameNumberLock', ['sticky', 'links', 'number_same']],
+  ['clarityLockSameNumber', ['prism', 'number_same', 'number_diff']],
+  ['wildsArriveSticky', ['prism', 'sticky', 'coins']],
+  ['chestCompactMode', ['marks', 'coins', 'field_size', 'vitality']],
+  ['chestWipeDoubleAndRespawn', ['marks', 'coins', 'board_wipe']],
+  ['twinAutoLink', ['destruction', 'links']],
+  ['fogFlipBlue', ['hazards', 'color_blue']],
+  ['linkedRefillStickyMarked', ['links', 'sticky', 'marks']],
+  ['banishStampedAlbumColors', ['prism', 'color_orange', 'color_blue', 'color_pink']],
+  ['hintHeldDamage', ['hints']],
+  ['magnetMarks', ['marks']],
+  ['magnetDamage', ['marks']],
+  ['bountyCards', ['marks']],
+  ['bountyDamage', ['marks']],
+  ['chestStart', ['marks', 'coins']],
+  ['chestGrowth', ['marks', 'coins']],
+  ['potatoDamage', ['marks', 'burn']],
+  ['potatoFasterMs', ['marks', 'burn']],
+  ['keepLinks', ['links']],
+  ['chainDamage', ['links', 'sticky']],
+  ['fuseChance', ['burn', 'hazards']],
+  ['fuseDamage', ['burn', 'hazards']],
+  ['fuseHotMs', ['burn']],
+  ['iceSetsLess', ['holo', 'hazards', 'board_power', 'time']],
+  ['frozenDamage', ['holo', 'hazards', 'board_power', 'time']],
+  ['curseChance', ['hazards', 'marks']],
+  ['curseMultiplierBonus', ['hazards', 'marks']],
+  ['curseFlatDamage', ['hazards', 'marks']],
+  ['rustSetsLess', ['coins', 'hazards', 'board_power']],
+  ['rustGold', ['coins', 'hazards', 'board_power']],
+  ['tarRows', ['sticky', 'hazards']],
+  ['tarDamage', ['sticky', 'hazards']],
+  ['fogChance', ['hazards']],
+  ['thornChance', ['hazards', 'vitality']],
+  ['thornDamage', ['hazards', 'vitality']],
+];
+
+const RESOURCE_ACTION_MAP: Record<string, Tags> = {
+  hint_used_or_gained: ['hints'],
+  hinted_set: ['hints'],
+  unhinted_set: ['hints'],
+  non_marked_set: ['marks'],
+  shield_gained: ['shields'],
+  shield_blocked: ['shields'],
+  healed: ['vitality'],
+  hurt: ['vitality'],
+  heart_lost_or_spent: ['vitality'],
+  any_evolution_started: ['time', 'evolutions'],
+  link_created: ['links'],
+  link_destroyed: ['links'],
+  link_created_or_destroyed: ['links'],
+  sticky_broken: ['sticky'],
+  pinata_broken: ['sticky', 'marks'],
+  double_triggered: ['echoes'],
+};
+
+const SPECIAL_EFFECT_MAP: Record<string, Tags> = {
+  explosive: ['destruction'],
+  laser: ['destruction'],
+  ricochet: ['destruction'],
+  boardGrowth: ['field_size'],
+  fire: ['burn'],
+  sympatheticFlames: ['burn'],
+  healing: ['vitality'],
+  hintGain: ['hints'],
+  coinGain: ['coins'],
+  timeGain: ['time'],
+  echo: ['echoes'],
+  chainReaction: ['echoes'],
+  connector: ['links'],
+  webWeaver: ['links'],
+  neuralNetwork: ['links'],
+  revengeLinker: ['links', 'destruction', 'hazards', 'vitality'],
+  echoChamber: ['links', 'time'],
+};
+
+const BRIDGE_TRIGGER_MAP: Record<string, Tags> = {
+  onExplosion: ['destruction'],
+  onDestruction: ['destruction'],
+  onEcho: ['echoes'],
+  onTimeGain: ['time'],
+  onCoinGain: ['coins'],
+  onHealthLoss: ['vitality'],
+};
+
+const BRIDGE_EFFECT_MAP: Record<string, Tags> = {
+  heal: ['vitality'],
+  fireCard: ['burn'],
+  explosion: ['destruction'],
+  triggerLaser: ['destruction'],
+  gainHint: ['hints'],
+  gainCoin: ['coins'],
+  triggerEcho: ['echoes'],
 };
 
 const addRefillBias = (out: Set<SynergyAttrId>, bias?: RefillBiasSpec) => {
@@ -273,24 +543,11 @@ const addRefillBias = (out: Set<SynergyAttrId>, bias?: RefillBiasSpec) => {
   if (bias.forceShape) out.add(shapeNode(bias.forceShape));
   if (bias.forceNumber !== undefined) out.add('number_same');
   if (bias.balanced123) out.add('number_diff');
-  if (bias.triColorHolo) {
-    out.add('prism');
-    out.add('holo');
-    out.add('color_orange');
-    out.add('color_blue');
-    out.add('color_pink');
-  }
+  if (bias.triColorHolo) add(out, 'prism', 'holo', 'color_orange', 'color_blue', 'color_pink');
   if (bias.makeHolo) out.add('holo');
   for (const c of bias.banishColors ?? []) out.add(colorNode(c));
   for (const s of bias.banishShapes ?? []) out.add(shapeNode(s));
-  if (bias.forbid123) {
-    out.add('number_diff');
-    out.add('number_same');
-  }
-  if (bias.forbidSameNumber) {
-    out.add('number_same');
-    out.add('number_diff');
-  }
+  if (bias.forbid123 || bias.forbidSameNumber) add(out, 'number_diff', 'number_same');
 };
 
 const addTraitPredicate = (out: Set<SynergyAttrId>, p: TraitPredicate) => {
@@ -298,421 +555,79 @@ const addTraitPredicate = (out: Set<SynergyAttrId>, p: TraitPredicate) => {
   else if ('noColor' in p) out.add(colorNode(p.noColor));
   else if ('shape' in p) out.add(shapeNode(p.shape));
   else if ('noShape' in p) out.add(shapeNode(p.noShape));
-  else if ('allDiffShape' in p) out.add('prism');
   else if ('number' in p) out.add(p.number === 'same' ? 'number_same' : 'number_diff');
-  else if ('sameColor' in p) out.add('prism');
-  else if ('fourFeatureRainbow' in p) out.add('prism');
+  else if ('allDiffShape' in p || 'sameColor' in p || 'fourFeatureRainbow' in p) out.add('prism');
 };
 
 const addTrigger = (out: Set<SynergyAttrId>, t: Trigger) => {
-  switch (t.on) {
-    case 'echoSet':
-      out.add('echoes');
-      break;
-    case 'firstSetOfWave':
-    case 'everyNthSet':
-    case 'setsWithin':
-    case 'comboStep':
-    case 'offRopeSet':
-    case 'glassReforged':
-      out.add('streaks');
-      break;
-    case 'rally':
-      out.add('streaks');
-      out.add('shape_bolt');
-      break;
-    case 'rainbow':
-    case 'clarity':
-    case 'albumComplete':
-      out.add('prism');
-      break;
-    case 'healed':
-    case 'overheal':
-    case 'healBlocked':
-    case 'hurt':
-    case 'nineLives':
-      out.add('vitality');
-      break;
-    case 'shieldBlocked':
-    case 'shieldGained':
-      out.add('shields');
-      break;
-    case 'weapon':
-      addWeaponTriggerKind(out, t.kind);
-      break;
-    case 'trick':
-      addTrickKind(out, t.kind);
-      break;
-    case 'idle':
-      out.add('time');
-      break;
-    case 'trapDefused':
-    case 'fogFlipped':
-      out.add('hazards');
-      break;
-    case 'bonusCardMatched':
-      out.add('board_power');
-      out.add('coins');
-      out.add('holo');
-      break;
-    case 'markedMatched':
-      out.add('marks');
-      break;
-    case 'parry':
-    case 'parrySkipped':
-      out.add('parries');
-      break;
-    case 'stickyBroken':
-      out.add('sticky');
-      if (t.bountyOnly) out.add('marks');
-      break;
-    case 'stickyBurned':
-      out.add('sticky');
-      out.add('burn');
-      break;
-    case 'hintUsed':
-    case 'hintGained':
-      out.add('hints');
-      break;
-    case 'cardBurned':
-      out.add('burn');
-      break;
-    case 'linkCreated':
-    case 'linkDestroyed':
-      out.add('links');
-      break;
-    case 'boardWipe':
-      out.add('board_wipe');
-      break;
-    case 'fieldGrew':
-      out.add('field_size');
-      break;
-    case 'coinsEarnedMilestone':
-    case 'chestUnopenedSet':
-      out.add('coins');
-      break;
-    case 'laserHitHolo':
-      out.add('destruction');
-      out.add('holo');
-      break;
-    case 'singleChainedMatched':
-      out.add('sticky');
-      out.add('links');
-      break;
-    case 'grudgeRelease':
-      out.add('vitality');
-      out.add('shields');
-      break;
-    case 'cairnChiseled':
-    case 'cairnShattered':
-      out.add('sticky');
-      out.add('marks');
-      break;
-    case 'emberDevoured':
-      out.add('burn');
-      break;
-    case 'ladderClimb':
-      out.add('prism');
-      break;
-    case 'contrabandSet':
-      break;
-    case 'blindShellMatched':
-      out.add('holo');
-      out.add('board_power');
-      break;
-    case 'stormChanged':
-      out.add('shape_bolt');
-      out.add('shading');
-      break;
-    case 'viperStrike':
-      out.add('streaks');
-      break;
-    case 'onBeat':
-      out.add('streaks');
-      out.add('time');
-      break;
-    case 'evolutionStart':
-    case 'evolutionAscend':
-    case 'evolutionEnd':
-      out.add('time');
-      out.add('evolutions');
-      break;
-    case 'set':
-    case 'manualSet':
-    case 'mistake':
-    case 'fightStart':
-    case 'waveStart':
-      break;
+  addMapped(out, TRIGGER_MAP, t.on);
+  if (t.on === 'weapon') addMapped(out, WEAPON_TRIGGER_MAP, t.kind);
+  else if (t.on === 'trick') addMapped(out, TRICK_KIND_MAP, t.kind);
+  else if (t.on === 'stickyBroken') {
+    out.add('sticky');
+    if (t.bountyOnly) out.add('marks');
   }
 };
 
 const addCondition = (out: Set<SynergyAttrId>, c: Condition) => {
+  addMapped(out, CONDITION_MAP, c.kind);
   switch (c.kind) {
     case 'chance':
-      if (c.bonusPerStack?.counter === 'supernova123') out.add('number_diff');
-      else if (c.bonusPerStack?.counter === 'feedbackEchoes' || c.bonusPerStack?.counter === 'bankedEchoes') {
-        out.add('echoes');
-      } else if (c.bonusPerStack?.counter === 'bankedSouls') out.add('vitality');
-      else if (c.bonusPerStack?.counter === 'tightropeStreak') out.add('streaks');
-      break;
-    case 'rainbowSet':
-    case 'diffCount':
-      out.add('prism');
-      break;
-    case 'comboAtLeast':
-    case 'snowballAtLeast':
-    case 'tightropeStreakAtLeast':
-    case 'onRallyTrigger':
-      out.add('streaks');
-      break;
-    case 'heartsAtMost':
-    case 'heartsAtLeast':
-    case 'heartsAbove':
-    case 'missingHeartsAtLeast':
-    case 'heartsFull':
-      out.add('vitality');
-      break;
-    case 'hasShield':
-      out.add('shields');
-      break;
-    case 'fullHpAndShield':
-      out.add('vitality');
-      out.add('shields');
-      break;
-    case 'frozen':
-    case 'timeSinceLastSetAtLeast':
-    case 'patient':
-    case 'timeSinceLastSetAtMost':
-      out.add('time');
-      if (c.kind === 'patient' || c.kind === 'timeSinceLastSetAtMost') out.add('streaks');
-      break;
-    case 'foeStaggered':
-      out.add('parries');
-      break;
-    case 'boardAtLeast':
-    case 'boardAtMost':
-      out.add('field_size');
+      addMapped(out, EVO_COUNTER_KEY_MAP, c.bonusPerStack?.counter);
       break;
     case 'holdingZero':
     case 'holdingAtLeast':
       out.add(c.resource === 'hints' ? 'hints' : 'coins');
       break;
-    case 'setInTarRow':
-      out.add('sticky');
-      out.add('hazards');
-      break;
     case 'cardInSet':
-      if (c.tag === 'marked' || c.tag === 'wanted') out.add('marks');
-      else if (c.tag === 'pinata') {
-        out.add('sticky');
-        out.add('marks');
-      } else if (c.tag === 'tar_orange') {
-        out.add('sticky');
-        out.add('hazards');
-        out.add('color_orange');
-      } else if (c.tag === 'link_triangle') {
-        out.add('links');
-        out.add('shape_triangle');
-      } else if (c.tag === 'hot_fuse_final_2s') {
-        out.add('burn');
-        out.add('hazards');
-        out.add('time');
-      } else if (c.tag === 'thorn_final_3s') {
-        out.add('hazards');
-        out.add('vitality');
-        out.add('time');
-      } else if (c.tag === 'fog_within_4s') {
-        out.add('hazards');
-        out.add('streaks');
-        out.add('time');
-      } else if (c.tag === 'wild' || c.tag === 'holo') {
-        out.add('holo');
-      } else if (c.tag === 'linked') {
-        out.add('links');
-      }
-      break;
-    case 'shadingActive':
-      out.add('shading');
-      break;
-    case 'linksAtLeast':
-      out.add('links');
-      break;
-    case 'slotPowerAtLeast':
-      out.add('board_power');
-      break;
-    case 'holoOnBoardAtLeast':
-      out.add('holo');
+      addMapped(out, CARD_IN_SET_TAG_MAP, c.tag);
       break;
     case 'traitOnBoardAtLeast':
       if (c.color) out.add(colorNode(c.color));
       if (c.shape) out.add(shapeNode(c.shape));
       break;
-    case 'hotFusesOnBoardAtLeast':
-      out.add('burn');
-      out.add('hazards');
-      break;
-    case 'frozenIceOnBoard':
-      out.add('hazards');
-      out.add('holo');
-      break;
-    case 'bankedEchoesAtLeast':
-      out.add('echoes');
-      break;
     case 'traitMatch':
       addTraitPredicate(out, c.match);
       break;
-    case 'hintedSet':
-      out.add('hints');
-      break;
-    case 'evolutionActive':
-      out.add('time');
-      out.add('evolutions');
-      break;
-    case 'cairnInSet':
-      out.add('sticky');
-      out.add('marks');
-      break;
-    case 'emberInSet':
-      out.add('burn');
-      break;
-    case 'ladderRungAtLeast':
-    case 'pureColorOrShapeSet':
-      out.add('prism');
-      break;
-    case 'contrabandSet':
-      break;
     case 'focalCardTagged':
-      if (c.tag === 'holo') out.add('holo');
-      else if (c.tag === 'marked') out.add('marks');
-      else if (c.tag === 'sticky') out.add('sticky');
-      else if (c.tag === 'hazard') out.add('hazards');
-      else out.add('board_power');
-      break;
-    case 'blindChainAtLeast':
-      out.add('streaks');
-      break;
-    case 'veiledInSetAtLeast':
-      out.add('board_power');
-      out.add('streaks');
-      break;
-    case 'stormTierAtLeast':
-      out.add('shape_bolt');
-      out.add('shading');
-      break;
-    case 'viperCoilAtLeast':
-    case 'viperStep':
-      out.add('streaks');
-      break;
-    case 'harmonyAtLeast':
-      out.add('streaks');
-      out.add('time');
+      out.add(
+        c.tag === 'holo' ? 'holo' : c.tag === 'marked' ? 'marks' : c.tag === 'sticky' ? 'sticky' : c.tag === 'hazard' ? 'hazards' : 'board_power'
+      );
       break;
     case 'synergyAtLeast':
       out.add(c.attr);
-      break;
-    case 'cleanStreakAtLeast':
-      out.add('streaks');
-      break;
-    case 'evoAscensionAtLeast':
-    case 'activeEvosAtLeast':
-      out.add('time');
-      out.add('evolutions');
-      break;
-    case 'evoCounterAtLeast':
-    case 'evoCounterAtMost':
-      out.add('evolutions');
-      break;
-    case 'setsPlayedAtLeast':
-    case 'fightMultAtLeast':
-    case 'firstMistakeSinceSet':
-    case 'setInSingleRow':
-    case 'manualSetOnly':
-    case 'weaponTriggeredThisSet':
       break;
   }
 };
 
 const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
+  addMapped(out, EFFECT_BASE_MAP, e.do);
+  if ('thenEffects' in e && e.thenEffects) {
+    for (const sub of e.thenEffects) addEffect(out, sub);
+  }
   switch (e.do) {
     case 'damage':
-      if (e.per) addScale(out, e.per);
-      if (e.evoCounterKey === 'supernova123') out.add('number_diff');
-      else if (e.evoCounterKey === 'feedbackEchoes' || e.evoCounterKey === 'bankedEchoes') out.add('echoes');
-      else if (e.evoCounterKey === 'bankedSouls') out.add('vitality');
-      else if (e.evoCounterKey === 'suppressedEchoIgnitions') {
-        out.add('echoes');
-        out.add('burn');
-      } else if (e.evoCounterKey === 'tightropeStreak') out.add('streaks');
+      if (e.per) addMapped(out, SCALE_MAP, e.per);
+      addMapped(out, EVO_COUNTER_KEY_MAP, e.evoCounterKey);
       break;
     case 'convert':
       out.add(e.to === 'power' ? 'board_power' : e.to === 'gold' ? 'coins' : 'holo');
       break;
-    case 'markCard':
-      out.add('marks');
-      break;
     case 'purgeMarks':
-      out.add('marks');
       if (e.claimWanted) out.add('coins');
       break;
-    case 'shield':
-      out.add('shields');
-      break;
-    case 'forfeitShield':
-      out.add('shields');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
-      break;
-    case 'spendTime':
-      out.add('time');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
-      break;
-    case 'cleanse':
-      out.add('board_wipe');
-      out.add('hazards');
-      break;
-    case 'explode':
-    case 'laser':
-    case 'ricochet':
-      out.add('destruction');
-      break;
-    case 'ignite':
-      out.add('burn');
-      break;
-    case 'heal':
-      out.add('vitality');
-      break;
     case 'coins':
-      out.add('coins');
-      if (e.per) addScale(out, e.per);
+      if (e.per) addMapped(out, SCALE_MAP, e.per);
       break;
-    case 'time':
-    case 'freeze':
-      out.add('time');
-      break;
-    case 'extendEvolutions':
-      out.add('time');
-      out.add('evolutions');
-      break;
-    case 'hint':
-      out.add('hints');
-      break;
-    case 'growBoard':
-    case 'shrinkBoard':
-      out.add('field_size');
-      break;
-    case 'empowerBoard':
-    case 'empowerSlots':
     case 'drainSlotPower':
-      out.add('board_power');
-      if (e.do === 'drainSlotPower' && e.coinMult) out.add('coins');
-      if (e.do === 'empowerSlots' && e.target === 'tar_row') out.add('sticky');
-      if (e.do === 'empowerSlots' && (e.target === 'linked' || e.target === 'single_linked')) out.add('links');
+      if (e.coinMult) out.add('coins');
       break;
-    case 'wipeBoard':
-      out.add('board_wipe');
-      out.add('destruction');
+    case 'empowerSlots':
+    case 'scaleSlotPower':
+      if (e.target === 'tar_row') out.add('sticky');
+      if (e.target === 'linked' || e.target === 'single_linked') out.add('links');
       break;
     case 'makeSticky':
-      out.add('sticky');
       if (e.bounty || e.asPinata || e.alsoMark) out.add('marks');
       if (e.holoOnCrack) out.add('holo');
       if (e.target === 'hinted') out.add('hints');
@@ -720,53 +635,24 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
       if (e.target === 'chained_partner') out.add('links');
       break;
     case 'stripSticky':
-      out.add('sticky');
-      if (e.igniteRow) {
-        out.add('burn');
-        out.add('destruction');
-      }
+      if (e.igniteRow) add(out, 'burn', 'destruction');
       if (e.target === 'linked') out.add('links');
       if (e.target === 'tar_row') out.add('hazards');
       if (e.target === 'burned') out.add('burn');
       break;
-    case 'quenchFires':
-      out.add('burn');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
-      break;
     case 'snapAllLinks':
-      out.add('links');
+    case 'releaseBankedEchoes':
       if (e.wipeAtCount) out.add('board_wipe');
       break;
     case 'drainHolo':
-      out.add('holo');
       if (e.slotBonusEach) out.add('board_power');
       if (e.firePerpLaser) out.add('destruction');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
-      break;
-    case 'spendCoins':
-      out.add('coins');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
       break;
     case 'forfeitHints':
-      out.add('hints');
       if (e.echoPerSpent) out.add('echoes');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
       break;
     case 'cutMaxHearts':
-      out.add('max_hearts');
       if (e.healToFull) out.add('vitality');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
-      break;
-    case 'sacrificeHeart':
-      out.add('vitality');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
-      break;
-    case 'triggerShading':
-      out.add('shading');
-      break;
-    case 'quenchShading':
-      out.add('shading');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
       break;
     case 'setRefillBias':
       addRefillBias(out, e.bias);
@@ -779,237 +665,64 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
       if (e.toShape) out.add(shapeNode(e.toShape));
       if (e.toColor) out.add(colorNode(e.toColor));
       if (e.makeHolo) out.add('holo');
-      if (e.makeWild) out.add('prism');
-      if (e.makeMarked) out.add('marks');
+      if (e.makeWild || e.target === 'decoy_pairs') out.add('prism');
+      if (e.makeMarked || e.target === 'new_magnet') out.add('marks');
       if (e.echoPerDischarged) out.add('echoes');
       if (e.bonusSeconds) out.add('time');
       if (e.target === 'flipped_fog') out.add('hazards');
-      if (e.target === 'decoy_pairs') out.add('prism');
-      if (e.target === 'new_magnet') out.add('marks');
-      break;
-    case 'upgradeParryToPerfect':
-    case 'widenParryWindow':
-    case 'extendStagger':
-      out.add('parries');
-      break;
-    case 'releaseBankedEchoes':
-      out.add('echoes');
-      if (e.wipeAtCount) out.add('board_wipe');
       break;
     case 'addFightScaling':
-      switch (e.stat) {
-        case 'rallyDamage':
-          out.add('streaks');
-          out.add('shape_bolt');
-          break;
-        case 'echoChance':
-        case 'cascadeEchoDamage':
-          out.add('echoes');
-          break;
-        case 'burnDamage':
-          out.add('burn');
-          break;
-        case 'laserDamage':
-        case 'blastDamage':
-          out.add('destruction');
-          break;
-        case 'magnetDamage':
-          out.add('marks');
-          break;
-        case 'sameNumberDamage':
-          out.add('number_same');
-          break;
-        case 'glassDamage':
-          out.add('streaks');
-          break;
-        case 'bargainDamage':
-          out.add('vitality');
-          out.add('max_hearts');
-          break;
-        case 'thornDamage':
-          out.add('hazards');
-          out.add('vitality');
-          break;
-        case 'decoyDamage':
-        case 'wildChance':
-          out.add('prism');
-          break;
-        case 'fuseDamage':
-          out.add('burn');
-          out.add('hazards');
-          break;
-        case 'iceDamage':
-          out.add('holo');
-          out.add('hazards');
-          break;
-        case 'linkDamageMult':
-          out.add('links');
-          break;
-        case 'maxHints':
-        case 'hintBridgeChance':
-          out.add('hints');
-          break;
-        case 'holoMultBonus':
-          out.add('holo');
-          break;
-        case 'slotPowerGainBonus':
-        case 'slotPaintScale':
-        case 'slotPowerMult':
-        case 'cardPowerBonus':
-        case 'refillCardPowerBonus':
-        case 'cardPowerMult':
-          out.add('board_power');
-          break;
-        case 'burnMult':
-          out.add('burn');
-          break;
-        case 'blastMult':
-        case 'ricochetDamage':
-          out.add('destruction');
-          break;
-        case 'echoDamageMult':
-          out.add('echoes');
-          break;
-        case 'markMult':
-          out.add('marks');
-          break;
-        case 'comboStepDamage':
-        case 'snowballStepBonus':
-          out.add('streaks');
-          break;
-        case 'baseDamage':
-        case 'scalingGainMult':
-          break;
-      }
+      addMapped(out, FIGHT_SCALING_MAP, e.stat);
       break;
     case 'addFightMult':
-      if (e.per) addScale(out, e.per);
+      if (e.per) addMapped(out, SCALE_MAP, e.per);
       if (e.synergy) out.add(e.synergy);
-      if (e.evoCounterKey === 'supernova123') out.add('number_diff');
-      else if (e.evoCounterKey === 'feedbackEchoes' || e.evoCounterKey === 'bankedEchoes') out.add('echoes');
-      else if (e.evoCounterKey === 'bankedSouls') out.add('vitality');
-      else if (e.evoCounterKey === 'suppressedEchoIgnitions') {
-        out.add('echoes');
-        out.add('burn');
-      } else if (e.evoCounterKey === 'tightropeStreak') out.add('streaks');
-      break;
-    case 'scaleSlotPower':
-      out.add('board_power');
-      if (e.target === 'tar_row') out.add('sticky');
-      if (e.target === 'linked' || e.target === 'single_linked') out.add('links');
+      addMapped(out, EVO_COUNTER_KEY_MAP, e.evoCounterKey);
       break;
     case 'multiplyCardPower':
-      out.add('board_power');
-      if (e.target === 'holo') out.add('holo');
+      if (e.target === 'holo' || e.target === 'sticky') out.add(e.target);
       else if (e.target === 'marked') out.add('marks');
-      else if (e.target === 'sticky') out.add('sticky');
-      break;
-    case 'ascendEvolution':
-      out.add('time');
-      out.add('evolutions');
-      break;
-    case 'damageEvo':
-    case 'bumpEvoCounter':
-      out.add('evolutions');
       break;
     case 'spendEvoCounter':
-      out.add('evolutions');
       if (e.perSpent?.slotPowerEach) out.add('board_power');
       if (e.perSpent?.coinsEach) out.add('coins');
       if (e.perSpent?.holoEach) out.add('holo');
       if (e.perSpent?.shieldEvery) out.add('shields');
       if (e.perSpent?.healEvery) out.add('vitality');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
-      break;
-    case 'suppressEvolution':
-      out.add('evolutions');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
-      break;
-    case 'resetCombo':
-      out.add('streaks');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
       break;
     case 'resetSnowball':
-      out.add('streaks');
+    case 'shatterRusted':
+    case 'detonateFuses':
       if (e.triggerWipe) out.add('board_wipe');
       break;
-    case 'addSnowball':
-    case 'comboStep':
-      out.add('streaks');
-      break;
     case 'shatterGlass':
-      out.add('streaks');
       if (e.blastArea) out.add('destruction');
       break;
     case 'shatterColor':
-      out.add('destruction');
       if (e.wipeThreshold) out.add('board_wipe');
       break;
-    case 'shatterRusted':
-      out.add('coins');
-      out.add('hazards');
-      if (e.triggerWipe) out.add('board_wipe');
-      break;
-    case 'detonateFuses':
-      out.add('burn');
-      out.add('hazards');
-      if (e.triggerWipe) out.add('board_wipe');
-      break;
     case 'defuseFuses':
-      out.add('burn');
-      out.add('hazards');
       if (e.healIfAny) out.add('vitality');
       if (e.hintIfAny) out.add('hints');
       break;
-    case 'unlockAllCurses':
-      out.add('hazards');
-      out.add('marks');
-      break;
-    case 'sproutThorns':
-      out.add('hazards');
-      out.add('vitality');
-      break;
     case 'duplicateCards':
-      out.add('destruction');
       if (e.makeSticky) out.add('sticky');
       if (e.bounty) out.add('marks');
       break;
-    case 'spawnChests':
-      out.add('marks');
-      out.add('coins');
-      break;
     case 'passHotPotato':
-      out.add('marks');
-      out.add('burn');
       if (e.empowerSlot) out.add('board_power');
       break;
     case 'cleanseOneHazard':
-      out.add('hazards');
-      if (e.empowerLinkedSlot) {
-        out.add('links');
-        out.add('board_power');
-      }
+      if (e.empowerLinkedSlot) add(out, 'links', 'board_power');
       if (e.fallbackLinks) out.add('links');
       break;
-    case 'rewindLink':
-    case 'link':
-      out.add('links');
-      break;
     case 'linkMatchedSlots':
-      out.add('links');
       if (e.oldToNewMagnet) out.add('marks');
       break;
     case 'sacrificeDecoy':
-      out.add('prism');
       if (e.blastRowDamage) out.add('destruction');
-      for (const sub of e.thenEffects ?? []) addEffect(out, sub);
-      break;
-    case 'goldenBlastAdjacent':
-      out.add('coins');
-      out.add('destruction');
       break;
     case 'bankSoul':
-      out.add('vitality');
       if (e.maxHeartOnce) out.add('max_hearts');
       break;
     case 'addEvoCounter':
@@ -1017,68 +730,12 @@ const addEffect = (out: Set<SynergyAttrId>, e: Effect) => {
       if (e.key === 'feedbackEchoes' || e.key === 'bankedEchoes') out.add('echoes');
       if (e.key === 'bankedSouls') out.add('vitality');
       break;
-    case 'doubleNext':
-    case 'refireLeftWeapon':
     case 'autoSet':
-      out.add('echoes');
-      if (e.do === 'autoSet' && e.priority === 'same_number') out.add('number_same');
-      if (e.do === 'autoSet' && e.priority === 'hazards_marks_holo') {
-        out.add('hazards');
-        out.add('marks');
-        out.add('holo');
-      }
-      break;
-    case 'resetAlbum':
-    case 'simplify':
-      out.add('prism');
-      break;
-    case 'redeal':
-      out.add('board_wipe');
+      if (e.priority === 'same_number') out.add('number_same');
+      if (e.priority === 'hazards_marks_holo') add(out, 'hazards', 'marks', 'holo');
       break;
     case 'emptyHeart':
-      out.add('max_hearts');
       if (e.fill) out.add('vitality');
-      break;
-    case 'advanceTricks':
-      out.add('time');
-      out.add('hazards');
-      break;
-    case 'endEvolution':
-    case 'chargeEvolutions':
-      out.add('time');
-      out.add('evolutions');
-      break;
-    case 'chiselCairns':
-      out.add('sticky');
-      out.add('marks');
-      break;
-    case 'igniteEmbers':
-      out.add('burn');
-      break;
-    case 'freezeEmbers':
-      out.add('burn');
-      out.add('time');
-      break;
-    case 'revealShells':
-      out.add('hints');
-      out.add('board_power');
-      break;
-    case 'extendStorm':
-      out.add('shape_bolt');
-      out.add('time');
-      break;
-    case 'extendViperChain':
-      out.add('streaks');
-      out.add('time');
-      break;
-    case 'addHarmony':
-      out.add('streaks');
-      out.add('time');
-      break;
-    case 'rechargeStamp':
-      break;
-    case 'advanceScoop':
-    case 'nextSetMultiplier':
       break;
   }
 };
@@ -1091,18 +748,14 @@ const addRule = (out: Set<SynergyAttrId>, r: Rule) => {
 
 const addModifiers = (out: Set<SynergyAttrId>, m?: Modifiers) => {
   if (!m) return;
-  for (const cd of m.conditionalDamage ?? []) {
-    for (const c of cd.when) addCondition(out, c);
-  }
-  for (const cm of m.conditionalMultiplier ?? []) {
-    for (const c of cm.when) addCondition(out, c);
-  }
+  for (const cd of m.conditionalDamage ?? []) for (const c of cd.when) addCondition(out, c);
+  for (const cm of m.conditionalMultiplier ?? []) for (const c of cm.when) addCondition(out, c);
   for (const sds of m.setDamagePerScale ?? []) {
-    addScale(out, sds.scale);
+    addMapped(out, SCALE_MAP, sds.scale);
     for (const c of sds.when ?? []) addCondition(out, c);
   }
   for (const sms of m.setMultPerScale ?? []) {
-    addScale(out, sms.scale);
+    addMapped(out, SCALE_MAP, sms.scale);
     for (const c of sms.when ?? []) addCondition(out, c);
   }
   for (const ed of m.evoDamage ?? []) {
@@ -1113,37 +766,9 @@ const addModifiers = (out: Set<SynergyAttrId>, m?: Modifiers) => {
     out.add('evolutions');
     for (const c of em.when ?? []) addCondition(out, c);
   }
-  if (m.evoGainBonus || m.suppressOtherEvos) out.add('evolutions');
-  if (m.holoMultBonus) out.add('holo');
-  if (m.slotPowerGainBonus || m.mirrorSlotBonus) out.add('board_power');
-  if (m.evoChargeSpeedBonus || m.overchargeTargetReduction) {
-    out.add('time');
-    out.add('evolutions');
+  for (const [key, tags] of MODIFIER_FLAG_MAP) {
+    if (m[key]) for (const t of tags) out.add(t);
   }
-  if (m.blastMult) out.add('destruction');
-  if (m.burnMult) out.add('burn');
-  if (m.echoDamageMult) out.add('echoes');
-  if (m.rainbowMultiplierBonus) out.add('prism');
-  if (m.holoChance) out.add('holo');
-  if (m.evolutionDurationMs || m.otherEvoDurationScale || m.clockSlowPct) out.add('time');
-  if (m.encoreFinaleCoins || m.coinPercent || m.markedCardBonusCoins) out.add('coins');
-  if (m.markedCardBonusCoins) out.add('marks');
-  if (m.maxHearts) out.add('max_hearts');
-  if (m.startingShields || m.freeMistakes) out.add('shields');
-  if (
-    m.unbreakableGlass ||
-    m.rallyEveryN ||
-    m.snowballStep ||
-    m.snowballMax ||
-    m.glassDamage ||
-    m.glassWindowMs ||
-    m.glassSpares ||
-    m.tightropeDamage ||
-    m.offRopeBonus
-  ) {
-    out.add('streaks');
-  }
-  if (m.suppressFire) out.add('burn');
   if (m.dullLasers) {
     out.add('destruction');
     if (m.dullLasers.markCards) out.add('marks');
@@ -1151,35 +776,21 @@ const addModifiers = (out: Set<SynergyAttrId>, m?: Modifiers) => {
   }
   if (m.blastShieldSpec) {
     out.add('destruction');
-    if (m.blastShieldSpec.protect === 'rusting') {
-      out.add('coins');
-      out.add('hazards');
-    } else if (m.blastShieldSpec.protect === 'marked_and_holo') {
-      out.add('marks');
-      out.add('holo');
-    } else if (m.blastShieldSpec.protect === 'holos') out.add('holo');
-    else if (m.blastShieldSpec.protect === 'linked') out.add('links');
+    const p = m.blastShieldSpec.protect;
+    if (p === 'rusting') add(out, 'coins', 'hazards');
+    else if (p === 'marked_and_holo') add(out, 'marks', 'holo');
+    else if (p === 'holos') out.add('holo');
+    else if (p === 'linked') out.add('links');
     if (m.blastShieldSpec.slotBonus) out.add('board_power');
     if (m.blastShieldSpec.secondsOncePerSet) out.add('time');
   }
-  if (m.ricochetCircleBonus) {
-    out.add('destruction');
-    out.add('shape_circle');
-  }
-  if (m.ricochetCompactRebounce) {
-    out.add('destruction');
-    out.add('field_size');
-  }
   if (m.interceptBoardWipe) {
     out.add('board_wipe');
-    if (m.interceptBoardWipe.mode === 'ricochet_storm') {
-      out.add('destruction');
-      out.add('board_power');
-    } else if (m.interceptBoardWipe.mode === 'anchor_links') {
-      out.add('links');
-      out.add('board_power');
-    } else if (m.interceptBoardWipe.mode === 'wild_anchor') out.add('prism');
-    else if (m.interceptBoardWipe.mode === 'time_anchor') out.add('time');
+    const mode = m.interceptBoardWipe.mode;
+    if (mode === 'ricochet_storm') add(out, 'destruction', 'board_power');
+    else if (mode === 'anchor_links') add(out, 'links', 'board_power');
+    else if (mode === 'wild_anchor') out.add('prism');
+    else if (mode === 'time_anchor') out.add('time');
   }
   addRefillBias(out, m.refillBias);
   if (m.echoRefillBias) {
@@ -1189,184 +800,29 @@ const addModifiers = (out: Set<SynergyAttrId>, m?: Modifiers) => {
   if (m.echoPriority) {
     out.add('echoes');
     if (m.echoPriority === 'same_number') out.add('number_same');
-    if (m.echoPriority === 'hazards_marks_holo') {
-      out.add('hazards');
-      out.add('marks');
-      out.add('holo');
-    }
+    if (m.echoPriority === 'hazards_marks_holo') add(out, 'hazards', 'marks', 'holo');
   }
-  if (m.suppressEchoesWhileFrozen) {
-    out.add('echoes');
-    out.add('hazards');
-    out.add('holo');
-  }
-  if (m.suppressEchoBankCount) out.add('echoes');
   if (m.cancelEchoIgnitions) {
-    out.add('echoes');
-    out.add('burn');
+    add(out, 'echoes', 'burn');
     if (m.cancelEchoIgnitions.healAmount) out.add('vitality');
   }
-  if (m.mirrorSymmetricAxis) {
-    out.add('board_power');
-    out.add('holo');
-  }
-  if (m.stickyProtectsSnowball) {
-    out.add('sticky');
-    out.add('streaks');
-  }
-  if (m.upgradeParryToPerfect) out.add('parries');
-  if (m.blockHealing || m.missingHeartDamage) out.add('vitality');
-  if (m.missingHeartDamage) out.add('max_hearts');
-  if (m.understudyCopyBothWhenCompact) {
-    out.add('echoes');
-    out.add('field_size');
-  }
-  if (m.understudyDoubleLeftInShading) {
-    out.add('echoes');
-    out.add('shading');
-  }
   if (m.matchLockedCursesWithHeart) {
-    out.add('hazards');
-    out.add('marks');
-    out.add('vitality');
+    add(out, 'hazards', 'marks', 'vitality');
     if (m.matchLockedCursesWithHeart.shieldOnce) out.add('shields');
   }
-  if (m.curseFlipPink) {
-    out.add('hazards');
-    out.add('marks');
-    out.add('color_pink');
-  }
-  if (m.wildCountsAsRainbow) {
-    out.add('prism');
-    out.add('holo');
-  }
-  if (m.chainSameNumberLock) {
-    out.add('sticky');
-    out.add('links');
-    out.add('number_same');
-  }
-  if (m.clarityLockSameNumber) {
-    out.add('prism');
-    out.add('number_same');
-    out.add('number_diff');
-  }
-  if (m.wildsArriveSticky) {
-    out.add('prism');
-    out.add('sticky');
-    out.add('coins');
-  }
-  if (m.chestCompactMode) {
-    out.add('marks');
-    out.add('coins');
-    out.add('field_size');
-    out.add('vitality');
-  }
-  if (m.chestWipeDoubleAndRespawn) {
-    out.add('marks');
-    out.add('coins');
-    out.add('board_wipe');
-  }
-  if (m.twinAutoLink) {
-    out.add('destruction');
-    out.add('links');
-  }
-  if (m.fogFlipBlue) {
-    out.add('hazards');
-    out.add('color_blue');
-  }
-  if (m.linkedRefillStickyMarked) {
-    out.add('links');
-    out.add('sticky');
-    out.add('marks');
-  }
   if (m.linkedRefillSameNumber) {
-    out.add('links');
-    out.add('number_same');
+    add(out, 'links', 'number_same');
     if (m.linkedRefillSameNumber.slotBonus) out.add('board_power');
   }
-  if (m.banishStampedAlbumColors) {
-    out.add('prism');
-    out.add('color_orange');
-    out.add('color_blue');
-    out.add('color_pink');
-  }
-  if (m.evoLocalEchoChancePerStack || m.encoreDamage) out.add('echoes');
-  if (m.encoreDamage) out.add('evolutions');
-  if (m.hintHeldDamage) out.add('hints');
-  if (
-    m.doubleClarityChance ||
-    m.oddOneOutDamage ||
-    m.albumDamage ||
-    m.wildChance ||
-    m.wildMax ||
-    m.decoyChance ||
-    m.decoyDamage
-  ) {
-    out.add('prism');
-  }
-  if (m.wildChance || m.wildMax) {
-    out.add('holo');
-    out.add('board_power');
-  }
-  if (
-    m.magnetMarks ||
-    m.magnetDamage ||
-    m.bountyCards ||
-    m.bountyDamage ||
-    m.chestStart ||
-    m.chestGrowth ||
-    m.potatoDamage ||
-    m.potatoFasterMs
-  ) {
-    out.add('marks');
-  }
-  if (m.keepLinks || m.chainDamage) out.add('links');
-  if (m.mirrorDepth || m.mirrorDamage) out.add('board_power');
-  if (m.potatoDamage || m.potatoFasterMs || m.fuseChance || m.fuseDamage || m.fuseHotMs) out.add('burn');
-  if (m.iceSetsLess || m.frozenDamage) {
-    out.add('holo');
-    out.add('hazards');
-    out.add('board_power');
-    out.add('time');
-  }
-  if (m.curseChance || m.curseMultiplierBonus || m.curseFlatDamage) {
-    out.add('hazards');
-    out.add('marks');
-  }
-  if (m.rustSetsLess || m.rustGold) {
-    out.add('coins');
-    out.add('hazards');
-    out.add('board_power');
-  }
-  if (m.tarRows || m.tarDamage || m.chainDamage) out.add('sticky');
-  if (
-    m.tarRows ||
-    m.tarDamage ||
-    m.fuseChance ||
-    m.fuseDamage ||
-    m.fogChance ||
-    m.fogBonus ||
-    m.thornChance ||
-    m.thornDamage
-  ) {
-    out.add('hazards');
-  }
-  if (m.fogBonus) out.add('board_power');
-  if (m.fogHolo) out.add('holo');
-  if (m.thornChance || m.thornDamage) out.add('vitality');
-  if (m.twinChance || m.twinDamage) out.add('destruction');
-  if (m.chestStart || m.chestGrowth) out.add('coins');
 };
 
 const addEvoCondition = (out: Set<SynergyAttrId>, cond: EvolutionCondition) => {
   switch (cond.kind) {
     case 'color_set':
-      if (cond.color !== 'any_same') out.add(colorNode(cond.color));
-      else out.add('prism');
+      out.add(cond.color !== 'any_same' ? colorNode(cond.color) : 'prism');
       break;
     case 'shape_set':
-      if (cond.shape === 'all_diff' || cond.shape === 'any_same') out.add('prism');
-      else out.add(shapeNode(cond.shape));
+      out.add(cond.shape === 'all_diff' || cond.shape === 'any_same' ? 'prism' : shapeNode(cond.shape));
       break;
     case 'number_set':
       out.add(cond.mode === 'same' ? 'number_same' : 'number_diff');
@@ -1380,50 +836,13 @@ const addEvoCondition = (out: Set<SynergyAttrId>, cond: EvolutionCondition) => {
       out.add(cond.attr);
       break;
     case 'weapon_proc':
-      if (cond.procKind !== 'own') addWeaponTriggerKind(out, cond.procKind);
+      if (cond.procKind !== 'own') addMapped(out, WEAPON_TRIGGER_MAP, cond.procKind);
       break;
     case 'trick_payout':
-      if (cond.trick !== 'any') addTrickKind(out, cond.trick);
+      if (cond.trick !== 'any') addMapped(out, TRICK_KIND_MAP, cond.trick);
       break;
     case 'resource_action':
-      switch (cond.action) {
-        case 'hint_used_or_gained':
-        case 'hinted_set':
-        case 'unhinted_set':
-          out.add('hints');
-          break;
-        case 'non_marked_set':
-          out.add('marks');
-          break;
-        case 'shield_gained':
-        case 'shield_blocked':
-          out.add('shields');
-          break;
-        case 'healed':
-        case 'hurt':
-        case 'heart_lost_or_spent':
-          out.add('vitality');
-          break;
-        case 'any_evolution_started':
-          out.add('time');
-          out.add('evolutions');
-          break;
-        case 'link_created':
-        case 'link_destroyed':
-        case 'link_created_or_destroyed':
-          out.add('links');
-          break;
-        case 'sticky_broken':
-          out.add('sticky');
-          break;
-        case 'pinata_broken':
-          out.add('sticky');
-          out.add('marks');
-          break;
-        case 'double_triggered':
-          out.add('echoes');
-          break;
-      }
+      addMapped(out, RESOURCE_ACTION_MAP, cond.action);
       break;
     case 'parry_feat':
       out.add('parries');
@@ -1441,8 +860,7 @@ const addEvoCondition = (out: Set<SynergyAttrId>, cond: EvolutionCondition) => {
       out.add('streaks');
       break;
     case 'patient_sets':
-      out.add('time');
-      out.add('streaks');
+      add(out, 'time', 'streaks');
       break;
     case 'board_geometry':
       if (cond.geometry === 'same_row') out.add('streaks');
@@ -1455,35 +873,26 @@ const addEvoCondition = (out: Set<SynergyAttrId>, cond: EvolutionCondition) => {
       else if (cond.check === 'has_shield') out.add('shields');
       break;
     case 'special_cards_matched':
-      if (cond.cardTag === 'boosted') {
-        out.add('board_power');
-        out.add('coins');
-      } else if (cond.cardTag === 'holo') out.add('holo');
+      if (cond.cardTag === 'boosted') add(out, 'board_power', 'coins');
+      else if (cond.cardTag === 'holo') out.add('holo');
       else if (cond.cardTag === 'marked') out.add('marks');
       else if (cond.cardTag === 'wild') out.add('prism');
-      else if (cond.cardTag === 'chained') {
-        out.add('sticky');
-        out.add('links');
-      }
+      else if (cond.cardTag === 'chained') add(out, 'sticky', 'links');
       break;
     case 'understudy_mirror':
       out.add('echoes');
       break;
     case 'sets_or_proc':
-      addWeaponTriggerKind(out, cond.procKind);
+      addMapped(out, WEAPON_TRIGGER_MAP, cond.procKind);
       break;
   }
 };
 
-/**
- * Minimal explicit list of truly imperative base-weapon mechanics wired in `engine/run.ts`
- * or `engine/parry.ts` rather than declarative `effects` / `modifiers` / `rules`.
- */
-const IMPERATIVE_WEAPON_MECHANICS: Readonly<Record<string, readonly SynergyAttrId[]>> = {
-  'glass-sword': ['parries', 'prism'], // reforges on Parry or Rainbow Set in run.ts / parry.ts
-  understudy: ['echoes'], // mirrors left neighbor weapon in sources.ts / loadout.ts
-  'encore-mask': ['time'], // fires finale on evolution expiration in evolutions.ts
-  'rally-horn': ['shape_bolt'], // permanent +8 Rally scaling on all-Bolt Sets in run.ts
+const IMPERATIVE_WEAPON_MECHANICS: Readonly<Record<string, Tags>> = {
+  'glass-sword': ['parries', 'prism'],
+  understudy: ['echoes'],
+  'encore-mask': ['time'],
+  'rally-horn': ['shape_bolt'],
 };
 
 /** Infer every SynergyAttrId mechanically backed by a base Armory weapon (Lv 1..Lv 5 + growth). */
@@ -1492,8 +901,7 @@ export const inferBaseWeaponMechanicalNodes = (weaponId: string): Set<SynergyAtt
   const base = armoryBaseWeapon(weaponId) as AdventureWeapon | undefined;
   if (!base) return out;
 
-  const variants = [base, buildWeapon(base, { level: MAX_WEAPON_LEVEL, tuning: {} }) as AdventureWeapon];
-  for (const w of variants) {
+  for (const w of [base, buildWeapon(base, { level: MAX_WEAPON_LEVEL, tuning: {} }) as AdventureWeapon]) {
     const eff = w.effects ?? {};
     if (eff.explosionChance || eff.laserChance || eff.ricochetChance || eff.explosionDamage || eff.laserDamage || eff.ricochetDamage) {
       out.add('destruction');
@@ -1508,94 +916,9 @@ export const inferBaseWeaponMechanicalNodes = (weaponId: string): Set<SynergyAtt
     if (eff.boardGrowthChance || eff.fieldSize) out.add('field_size');
     if (eff.startingConnections || eff.connectionChance || eff.echoTimeBonusPerLink) out.add('links');
 
-    switch (w.specialEffect) {
-      case 'explosive':
-      case 'laser':
-      case 'ricochet':
-        out.add('destruction');
-        break;
-      case 'boardGrowth':
-        out.add('field_size');
-        break;
-      case 'fire':
-      case 'sympatheticFlames':
-        out.add('burn');
-        break;
-      case 'healing':
-        out.add('vitality');
-        break;
-      case 'hintGain':
-        out.add('hints');
-        break;
-      case 'coinGain':
-        out.add('coins');
-        break;
-      case 'timeGain':
-        out.add('time');
-        break;
-      case 'echo':
-      case 'chainReaction':
-        out.add('echoes');
-        break;
-      case 'connector':
-      case 'webWeaver':
-      case 'neuralNetwork':
-        out.add('links');
-        break;
-      case 'revengeLinker':
-        out.add('links');
-        out.add('destruction');
-        out.add('hazards');
-        out.add('vitality');
-        break;
-      case 'echoChamber':
-        out.add('links');
-        out.add('time');
-        break;
-      default:
-        break;
-    }
-
-    switch (w.bridgeEffect?.trigger) {
-      case 'onExplosion':
-      case 'onDestruction':
-        out.add('destruction');
-        break;
-      case 'onEcho':
-        out.add('echoes');
-        break;
-      case 'onTimeGain':
-        out.add('time');
-        break;
-      case 'onCoinGain':
-        out.add('coins');
-        break;
-      case 'onHealthLoss':
-        out.add('vitality');
-        break;
-    }
-
-    switch (w.bridgeEffect?.effect) {
-      case 'heal':
-        out.add('vitality');
-        break;
-      case 'fireCard':
-        out.add('burn');
-        break;
-      case 'explosion':
-      case 'triggerLaser':
-        out.add('destruction');
-        break;
-      case 'gainHint':
-        out.add('hints');
-        break;
-      case 'gainCoin':
-        out.add('coins');
-        break;
-      case 'triggerEcho':
-        out.add('echoes');
-        break;
-    }
+    addMapped(out, SPECIAL_EFFECT_MAP, w.specialEffect);
+    addMapped(out, BRIDGE_TRIGGER_MAP, w.bridgeEffect?.trigger);
+    addMapped(out, BRIDGE_EFFECT_MAP, w.bridgeEffect?.effect);
 
     const src = weaponRuleSource(w);
     for (const r of src.rules ?? []) addRule(out, r);
@@ -1619,20 +942,14 @@ export const inferBaseWeaponMechanicalNodes = (weaponId: string): Set<SynergyAtt
 /** Infer every SynergyAttrId mechanically backed by an evolution (its own condition/rules/modifiers + parent weapon). */
 export const inferEvolutionMechanicalNodes = (
   evo: WeaponEvolutionDef
-): {
-  own: Set<SynergyAttrId>;
-  withParent: Set<SynergyAttrId>;
-} => {
+): { own: Set<SynergyAttrId>; withParent: Set<SynergyAttrId> } => {
   const own = new Set<SynergyAttrId>();
   addEvoCondition(own, evo.condition);
   for (const e of evo.openingEffects ?? []) addEffect(own, e);
   for (const e of evo.onAscend ?? []) addEffect(own, e);
   for (const r of evo.source.rules ?? []) addRule(own, r);
   addModifiers(own, evo.source.modifiers);
-
-  const parent = inferBaseWeaponMechanicalNodes(evo.weaponId);
-  const withParent = new Set<SynergyAttrId>([...own, ...parent]);
-  return { own, withParent };
+  return { own, withParent: new Set<SynergyAttrId>([...own, ...inferBaseWeaponMechanicalNodes(evo.weaponId)]) };
 };
 
 // ─── Graph Topology & Scorecard Computation ─────────────────────────────────
@@ -1690,29 +1007,27 @@ export interface SynergyGraphAuditResult {
   honestyIssues: MechanicalHonestyIssue[];
 }
 
+const makeRolesLookup = (
+  enables: readonly SynergyAttrId[],
+  payoffs: readonly SynergyAttrId[],
+  anti: readonly SynergyAttrId[]
+) => (node: SynergyAttrId): SynergyEdgeRole[] => {
+  const roles: SynergyEdgeRole[] = [];
+  if (enables.includes(node)) roles.push('enabler');
+  if (payoffs.includes(node)) roles.push('payoff');
+  if (anti.includes(node)) roles.push('anti');
+  return roles;
+};
+
 export const auditSynergyGraph = (): SynergyGraphAuditResult => {
   const scoreBuilders = new Map<
     SynergyAttrId,
-    {
-      bridges: number;
-      weapons: Set<string>;
-      enablers: number;
-      payoffs: number;
-      anti: number;
-      connected: Set<SynergyAttrId>;
-    }
+    { bridges: number; weapons: Set<string>; enablers: number; payoffs: number; anti: number; connected: Set<SynergyAttrId> }
   >();
   const itemsByNode = {} as Record<SynergyAttrId, GraphBridgeItem[]>;
 
   for (const id of SYNERGY_ATTR_IDS) {
-    scoreBuilders.set(id, {
-      bridges: 0,
-      weapons: new Set<string>(),
-      enablers: 0,
-      payoffs: 0,
-      anti: 0,
-      connected: new Set<SynergyAttrId>(),
-    });
+    scoreBuilders.set(id, { bridges: 0, weapons: new Set(), enablers: 0, payoffs: 0, anti: 0, connected: new Set() });
     itemsByNode[id] = [];
   }
 
@@ -1741,9 +1056,7 @@ export const auditSynergyGraph = (): SynergyGraphAuditResult => {
       if (touched.length >= 2) {
         s.bridges += 1;
         s.weapons.add(item.weaponId);
-        for (const other of touched) {
-          if (other !== tag) s.connected.add(other);
-        }
+        for (const other of touched) if (other !== tag) s.connected.add(other);
       }
       if (enSet.has(tag)) s.enablers += 1;
       if (paSet.has(tag)) s.payoffs += 1;
@@ -1769,75 +1082,56 @@ export const auditSynergyGraph = (): SynergyGraphAuditResult => {
     const p: WeaponSynergyProfile | undefined = WEAPON_SYNERGY_PROFILES[weaponId];
     if (!p) continue;
     const base = armoryBaseWeapon(weaponId);
-    const backed = inferBaseWeaponMechanicalNodes(weaponId);
-    const item: GraphBridgeItem = {
-      kind: 'weapon',
-      id: weaponId,
-      weaponId,
-      name: base?.name ?? weaponId,
-      tagline: base?.description,
-      enables: p.enables,
-      payoffs: p.payoffs,
-      anti: p.anti,
-      rolesForNode: (node: SynergyAttrId) => {
-        const roles: SynergyEdgeRole[] = [];
-        if (p.enables.includes(node)) roles.push('enabler');
-        if (p.payoffs.includes(node)) roles.push('payoff');
-        if (p.anti.includes(node)) roles.push('anti');
-        return roles;
+    registerItem(
+      {
+        kind: 'weapon',
+        id: weaponId,
+        weaponId,
+        name: base?.name ?? weaponId,
+        tagline: base?.description,
+        enables: p.enables,
+        payoffs: p.payoffs,
+        anti: p.anti,
+        rolesForNode: makeRolesLookup(p.enables, p.payoffs, p.anti),
       },
-    };
-    registerItem(item, backed);
+      inferBaseWeaponMechanicalNodes(weaponId)
+    );
   }
 
   let workhorseCount = 0;
   for (const evo of WEAPON_EVOLUTIONS) {
     if (evo.isWorkhorse) workhorseCount += 1;
-    const { withParent } = inferEvolutionMechanicalNodes(evo);
     const enables = evo.enables ?? [];
     const payoffs = evo.payoffs ?? [];
     const anti = evo.anti ?? [];
-    const item: GraphBridgeItem = {
-      kind: 'evolution',
-      id: evo.id,
-      weaponId: evo.weaponId,
-      name: evo.name,
-      tagline: evo.tagline,
-      slotIndex: evo.slotIndex,
-      enables,
-      payoffs,
-      anti,
-      rolesForNode: (node: SynergyAttrId) => {
-        const roles: SynergyEdgeRole[] = [];
-        if (enables.includes(node)) roles.push('enabler');
-        if (payoffs.includes(node)) roles.push('payoff');
-        if (anti.includes(node)) roles.push('anti');
-        return roles;
+    registerItem(
+      {
+        kind: 'evolution',
+        id: evo.id,
+        weaponId: evo.weaponId,
+        name: evo.name,
+        tagline: evo.tagline,
+        slotIndex: evo.slotIndex,
+        enables,
+        payoffs,
+        anti,
+        rolesForNode: makeRolesLookup(enables, payoffs, anti),
       },
-    };
-    registerItem(item, withParent);
+      inferEvolutionMechanicalNodes(evo).withParent
+    );
   }
 
   const scorecards = {} as Record<SynergyAttrId, NodeScorecard>;
   let passingNodes = 0;
+  const L = SYNERGY_LINT_LIMITS;
   for (const id of SYNERGY_ATTR_IDS) {
     const s = scoreBuilders.get(id)!;
     const failReasons: string[] = [];
-    if (s.bridges < SYNERGY_LINT_LIMITS.minBridges) {
-      failReasons.push(`bridges ${s.bridges}<${SYNERGY_LINT_LIMITS.minBridges}`);
-    }
-    if (s.weapons.size < SYNERGY_LINT_LIMITS.minDistinctWeapons) {
-      failReasons.push(`weapons ${s.weapons.size}<${SYNERGY_LINT_LIMITS.minDistinctWeapons}`);
-    }
-    if (s.enablers < SYNERGY_LINT_LIMITS.minEnablers) {
-      failReasons.push(`enablers ${s.enablers}<${SYNERGY_LINT_LIMITS.minEnablers}`);
-    }
-    if (s.payoffs < SYNERGY_LINT_LIMITS.minPayoffs) {
-      failReasons.push(`payoffs ${s.payoffs}<${SYNERGY_LINT_LIMITS.minPayoffs}`);
-    }
-    if (s.anti < SYNERGY_LINT_LIMITS.minAnti) {
-      failReasons.push(`anti ${s.anti}<${SYNERGY_LINT_LIMITS.minAnti}`);
-    }
+    if (s.bridges < L.minBridges) failReasons.push(`bridges ${s.bridges}<${L.minBridges}`);
+    if (s.weapons.size < L.minDistinctWeapons) failReasons.push(`weapons ${s.weapons.size}<${L.minDistinctWeapons}`);
+    if (s.enablers < L.minEnablers) failReasons.push(`enablers ${s.enablers}<${L.minEnablers}`);
+    if (s.payoffs < L.minPayoffs) failReasons.push(`payoffs ${s.payoffs}<${L.minPayoffs}`);
+    if (s.anti < L.minAnti) failReasons.push(`anti ${s.anti}<${L.minAnti}`);
     const pass = failReasons.length === 0;
     if (pass) passingNodes += 1;
     scorecards[id] = {
@@ -1854,8 +1148,6 @@ export const auditSynergyGraph = (): SynergyGraphAuditResult => {
     };
   }
 
-  const edges = [...edgeMap.values()].sort((x, y) => y.weight - x.weight || x.a.localeCompare(y.a));
-
   return {
     scorecards,
     passingNodes,
@@ -1863,7 +1155,7 @@ export const auditSynergyGraph = (): SynergyGraphAuditResult => {
     totalWeapons: ALL_ARMORY_WEAPON_IDS.length,
     totalEvolutions: WEAPON_EVOLUTIONS.length,
     workhorseCount,
-    edges,
+    edges: [...edgeMap.values()].sort((x, y) => y.weight - x.weight || x.a.localeCompare(y.a)),
     itemsByNode,
     honestyIssues,
   };

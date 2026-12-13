@@ -797,66 +797,100 @@ export const onWaveStartGear = (d: Draft) => {
 export const tickGear = (d: Draft) => {
   const m = mods(d);
   if (on(m.glassDamage) && !d.gear.glassBroken && d.elapsedMs - d.gear.glassSinceMs > glassWindowMsFor(d)) shatterGlass(d, 'too slow');
-  const due = d.board
-    .map((c, i) => (touchable(d, i) && c.fogFlipAt !== undefined && d.elapsedMs >= c.fogFlipAt ? i : -1))
-    .filter(i => i >= 0);
-  if (due.length) {
-    liftFogSlots(d, due);
+
+  // Single zero-allocation pre-scan of board timers (fog, curse, thorns, fuses)
+  const board = d.board;
+  const bLen = board.length;
+  const now = d.elapsedMs;
+  let dueFog: number[] | null = null;
+  let dueCurseIds: string[] | null = null;
+  let dueThorns: number[] | null = null;
+  let hasAnyFuse = false;
+
+  for (let i = 0; i < bLen; i++) {
+    const c = board[i];
+    if (c.fogFlipAt !== undefined && now >= c.fogFlipAt && touchable(d, i)) {
+      if (!dueFog) dueFog = [];
+      dueFog.push(i);
+    }
+    if (c.cursedUntil !== undefined && now >= c.cursedUntil && touchable(d, i)) {
+      if (!dueCurseIds) dueCurseIds = [];
+      dueCurseIds.push(c.id);
+    }
+    if (c.thornAt !== undefined && now >= c.thornAt && touchable(d, i)) {
+      if (!dueThorns) dueThorns = [];
+      dueThorns.push(i);
+    }
+    if (c.fuseAt !== undefined) {
+      hasAnyFuse = true;
+    }
+  }
+
+  if (dueFog) {
+    liftFogSlots(d, dueFog);
   }
 
   // Cursed Idol: a curse that runs out leaves a boosted doubler card, or moves to a neighbour
-  const pinkHexActive = Boolean(m.curseFlipPink);
-  for (const id of d.board
-    .filter((c, i) => c.cursedUntil !== undefined && d.elapsedMs >= c.cursedUntil && touchable(d, i))
-    .map(c => c.id)) {
-    const i = d.board.findIndex(c => c.id === id);
-    if (i < 0 || !touchable(d, i)) continue;
-    const next = getAdjacentIndices(i, d.board.length).filter(j => touchable(d, j) && isSelectable(d.board[j]) && !d.board[j].doubler);
-    const spreads = next.length > 0 && d._rng.next() < 0.5;
-    updateCards(d, [i], c => {
-      const { cursedUntil: _u, locked: _l, ...rest } = c;
-      return spreads ? rest : { ...rest, doubler: true, ...(pinkHexActive ? { color: 'purple' as const } : {}) };
-    });
-    if (spreads) updateCards(d, [d._rng.pick(next)], c => ({ ...c, locked: true, cursedUntil: d.elapsedMs + TRICK_RULES.curseMs }));
-    emit(d, 'rule', undefined, spreads ? 'The curse spreads' : `Curse lifted: ×${TRICK_RULES.curseMultiplier} card`, { slots: [i] });
+  if (dueCurseIds) {
+    const pinkHexActive = Boolean(m.curseFlipPink);
+    for (const id of dueCurseIds) {
+      const i = d.board.findIndex(c => c.id === id);
+      if (i < 0 || !touchable(d, i)) continue;
+      const next = getAdjacentIndices(i, d.board.length).filter(j => touchable(d, j) && isSelectable(d.board[j]) && !d.board[j].doubler);
+      const spreads = next.length > 0 && d._rng.next() < 0.5;
+      updateCards(d, [i], c => {
+        const { cursedUntil: _u, locked: _l, ...rest } = c;
+        return spreads ? rest : { ...rest, doubler: true, ...(pinkHexActive ? { color: 'purple' as const } : {}) };
+      });
+      if (spreads) updateCards(d, [d._rng.pick(next)], c => ({ ...c, locked: true, cursedUntil: d.elapsedMs + TRICK_RULES.curseMs }));
+      emit(d, 'rule', undefined, spreads ? 'The curse spreads' : `Curse lifted: ×${TRICK_RULES.curseMultiplier} card`, { slots: [i] });
+    }
   }
 
   // Thorn Bush: thorns left too long bite (skip cards already matched / leaving in d.replacing)
-  const thorns = d.board
-    .map((c, i) => (c.thornAt !== undefined && d.elapsedMs >= c.thornAt && touchable(d, i) ? i : -1))
-    .filter(i => i >= 0);
-  if (thorns.length) {
-    updateCards(d, thorns, c => {
+  if (dueThorns) {
+    updateCards(d, dueThorns, c => {
       const { thornAt: _t, ...rest } = c;
       return rest;
     });
-    emit(d, 'rule', thorns.length, 'Thorns bite', { slots: thorns });
-    hurt(d, thorns.length);
+    emit(d, 'rule', dueThorns.length, 'Thorns bite', { slots: dueThorns });
+    hurt(d, dueThorns.length);
   }
 
   // Long Fuse: hot in the last seconds (extra hot window capped at +2s), then a dud
-  const fused = d.board.map((c, i) => (c.fuseAt !== undefined ? i : -1)).filter(i => i >= 0);
-  const burnt = fused.filter(i => d.elapsedMs >= d.board[i].fuseAt! && touchable(d, i));
-  const hot = fused.filter(i => !burnt.includes(i) && !d.board[i].fuseHot && d.board[i].fuseAt! - d.elapsedMs <= TRICK_RULES.fuseHotMs + Math.min(2000, m.fuseHotMs ?? 0));
-  updateCards(d, hot, c => ({ ...c, fuseHot: true }));
-  if (burnt.length) {
-    const burntIds = new Set(burnt.map(i => d.board[i].id));
-    updateCards(d, burnt, c => {
-      const { fuseAt: _a, fuseHot: _h, shackle: _s, twinOf: _tw, ...rest } = c;
-      return { ...rest, isDud: true, fuseDud: true };
-    });
-    const orphanedPartners = d.board
-      .map((c, i) => ((c.shackle && burntIds.has(c.shackle)) || (c.twinOf && burntIds.has(c.twinOf)) ? i : -1))
-      .filter(i => i >= 0);
-    if (orphanedPartners.length) {
-      updateCards(d, orphanedPartners, c => {
-        const next = { ...c };
-        if (next.shackle && burntIds.has(next.shackle)) delete next.shackle;
-        if (next.twinOf && burntIds.has(next.twinOf)) delete next.twinOf;
-        return next;
-      });
+  if (hasAnyFuse) {
+    const fuseHotWindow = TRICK_RULES.fuseHotMs + Math.min(2000, m.fuseHotMs ?? 0);
+    const burnt: number[] = [];
+    const hot: number[] = [];
+    for (let i = 0; i < d.board.length; i++) {
+      const c = d.board[i];
+      if (c.fuseAt === undefined) continue;
+      if (d.elapsedMs >= c.fuseAt && touchable(d, i)) {
+        burnt.push(i);
+      } else if (!c.fuseHot && c.fuseAt - d.elapsedMs <= fuseHotWindow) {
+        hot.push(i);
+      }
     }
-    emit(d, 'rule', burnt.length, 'Fuse burnt out', { slots: burnt });
+    if (hot.length > 0) updateCards(d, hot, c => ({ ...c, fuseHot: true }));
+    if (burnt.length) {
+      const burntIds = new Set(burnt.map(i => d.board[i].id));
+      updateCards(d, burnt, c => {
+        const { fuseAt: _a, fuseHot: _h, shackle: _s, twinOf: _tw, ...rest } = c;
+        return { ...rest, isDud: true, fuseDud: true };
+      });
+      const orphanedPartners = d.board
+        .map((c, i) => ((c.shackle && burntIds.has(c.shackle)) || (c.twinOf && burntIds.has(c.twinOf)) ? i : -1))
+        .filter(i => i >= 0);
+      if (orphanedPartners.length) {
+        updateCards(d, orphanedPartners, c => {
+          const next = { ...c };
+          if (next.shackle && burntIds.has(next.shackle)) delete next.shackle;
+          if (next.twinOf && burntIds.has(next.twinOf)) delete next.twinOf;
+          return next;
+        });
+      }
+      emit(d, 'rule', burnt.length, 'Fuse burnt out', { slots: burnt });
+    }
   }
 
   // Hot Potato: jumps to a neighbour
@@ -872,16 +906,33 @@ export const tickGear = (d: Draft) => {
 };
 
 /** A random card a trick can sit on: matchable, not on its way out, not already carrying a trick's marker. */
-const freeSlots = (d: Draft): number[] =>
-  d.board
-    .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.isWild && !c.shackle && !c.hot && c.chest === undefined && !c.thawed && !c.doubler && !c.magnet ? i : -1))
-    .filter(i => i >= 0);
+const freeSlots = (d: Draft): number[] => {
+  const out: number[] = [];
+  const board = d.board;
+  for (let i = 0; i < board.length; i++) {
+    const c = board[i];
+    if (touchable(d, i) && isSelectable(c) && !c.isWild && !c.shackle && !c.hot && c.chest === undefined && !c.thawed && !c.doubler && !c.magnet) {
+      out.push(i);
+    }
+  }
+  return out;
+};
 
 /** One marker of a kind on the board while its trick is on, none while it is off. */
 const keepOne = (d: Draft, active: boolean, has: (c: Card) => boolean, place: (c: Card) => Card, clear: (c: Card) => Card) => {
-  const marked = d.board.map((c, i) => (has(c) ? i : -1)).filter(i => i >= 0);
-  if (!active) return updateCards(d, marked, clear);
-  if (marked.length === 0) {
+  const board = d.board;
+  let marked: number[] | null = null;
+  for (let i = 0; i < board.length; i++) {
+    if (has(board[i])) {
+      if (!marked) marked = [];
+      marked.push(i);
+    }
+  }
+  if (!active) {
+    if (marked) updateCards(d, marked, clear);
+    return;
+  }
+  if (!marked) {
     const free = freeSlots(d);
     if (free.length) updateCards(d, [d._rng.pick(free)], place);
   }
@@ -893,21 +944,43 @@ const keepOne = (d: Draft, active: boolean, has: (c: Card) => boolean, place: (c
  * curses, then re-deal a few plain cards.
  * Returns `true` if any card was recycled from the board.
  */
-const ensureSet = (d: Draft): boolean => {
+const ensureSet = (d: Draft, mayHaveFuseDud = true): boolean => {
   let recycled = false;
   const allowLockedCurse = canMatchLockedCurse(d);
-  const none = () =>
-    !hasAnySet(
-      d.board.filter(c => !d.replacing.includes(c.id)),
-      d.attributes,
-      allowLockedCurse
-    );
-  const duds = d.board.map((c, i) => (c.fuseDud && touchable(d, i) ? i : -1)).filter(i => i >= 0);
-  if (duds.length > TRICK_RULES.fuseDuds) {
-    recycle(d, duds.slice(0, duds.length - TRICK_RULES.fuseDuds), { quiet: true });
-    recycled = true;
+  if (mayHaveFuseDud) {
+    let duds: number[] | null = null;
+    for (let i = 0; i < d.board.length; i++) {
+      if (d.board[i].fuseDud && touchable(d, i)) {
+        if (!duds) duds = [];
+        duds.push(i);
+      }
+    }
+    if (duds && duds.length > TRICK_RULES.fuseDuds) {
+      recycle(d, duds.slice(0, duds.length - TRICK_RULES.fuseDuds), { quiet: true });
+      recycled = true;
+    }
   }
-  if (!none()) return recycled;
+  if (
+    !recycled &&
+    d.replacing.length === 0 &&
+    d._verifiedSetBoard === d.board &&
+    d._verifiedSetAttrs === d.attributes &&
+    d._verifiedSetAllowLocked === allowLockedCurse
+  ) {
+    return false;
+  }
+  const none = () => {
+    const live = d.replacing.length === 0 ? d.board : d.board.filter(c => !d.replacing.includes(c.id));
+    return !hasAnySet(live, d.attributes, allowLockedCurse);
+  };
+  if (!none()) {
+    if (d.replacing.length === 0) {
+      d._verifiedSetBoard = d.board;
+      d._verifiedSetAttrs = d.attributes;
+      d._verifiedSetAllowLocked = allowLockedCurse;
+    }
+    return recycled;
+  }
   const left = d.board.map((c, i) => (c.fuseDud && touchable(d, i) ? i : -1)).filter(i => i >= 0);
   if (left.length) {
     recycle(d, left, { quiet: true });
@@ -979,17 +1052,29 @@ const reconcileTwins = (d: Draft) => {
 };
 
 const reconcileChainGang = (d: Draft, m: ReturnType<typeof mods>) => {
-  const byId = new Map(d.board.map(c => [c.id, c]));
-  const chained = d.board.map((c, i) => (c.shackle ? i : -1)).filter(i => i >= 0);
+  const active = on(m.chainDamage);
+  let chained: number[] | null = null;
+  for (let i = 0; i < d.board.length; i++) {
+    if (d.board[i].shackle) {
+      if (!chained) chained = [];
+      chained.push(i);
+    }
+  }
+  if (!active && !chained) return;
+  const chainedList = chained ?? [];
+  const byId = chainedList.length === 2 ? new Map(d.board.map(c => [c.id, c])) : null;
   const paired =
-    chained.length === 2 &&
-    chained.every(i => !d.board[i].isDud && byId.get(d.board[i].shackle!)?.shackle === d.board[i].id);
-  if (!on(m.chainDamage) || !paired) {
-    updateCards(d, chained, c => {
-      const { shackle: _s, ...rest } = c;
-      return rest;
-    });
-    if (on(m.chainDamage)) {
+    chainedList.length === 2 &&
+    byId !== null &&
+    chainedList.every(i => !d.board[i].isDud && byId.get(d.board[i].shackle!)?.shackle === d.board[i].id);
+  if (!active || !paired) {
+    if (chainedList.length > 0) {
+      updateCards(d, chainedList, c => {
+        const { shackle: _s, ...rest } = c;
+        return rest;
+      });
+    }
+    if (active) {
       // Chain two cards of a Set that is on the board, so the pair can usually be matched together
       const free = new Set(freeSlots(d));
       const sets = allSets(d.board, d.attributes)
@@ -1009,7 +1094,7 @@ const reconcileChainGang = (d: Draft, m: ReturnType<typeof mods>) => {
       }
     }
   } else {
-    const [a, b] = chained;
+    const [a, b] = chainedList;
     if (!arePositionsConnected(d.connections, a, b)) {
       addConnection(d, a, b);
     }
@@ -1020,16 +1105,43 @@ const reconcileChainGang = (d: Draft, m: ReturnType<typeof mods>) => {
 };
 
 const reconcileTarRows = (d: Draft, m: ReturnType<typeof mods>) => {
-  if (on(m.tarDamage) && d.gear.tarRow === null) d.gear.tarRow = Math.floor(d._rng.next() * Math.ceil(d.board.length / GRID_COLS));
-  if (!on(m.tarDamage)) d.gear.tarRow = null;
+  const active = on(m.tarDamage);
+  if (!active) {
+    d.gear.tarRow = null;
+    let staleTar: number[] | null = null;
+    for (let i = 0; i < d.board.length; i++) {
+      if (d.board[i].tar) {
+        if (!staleTar) staleTar = [];
+        staleTar.push(i);
+      }
+    }
+    if (staleTar) {
+      updateCards(d, staleTar, (c): Card => {
+        const { tar: _t, ...rest } = c;
+        if ((rest.bounty ?? 0) > 0) return rest;
+        return { ...rest, health: undefined, wasSticky: false };
+      });
+    }
+    return;
+  }
+  if (d.gear.tarRow === null) d.gear.tarRow = Math.floor(d._rng.next() * Math.ceil(d.board.length / GRID_COLS));
   const sticky = tarRows(d);
-  const inTar = (i: number) => sticky.includes(Math.floor(i / GRID_COLS));
-  updateCards(d, d.board.map((c, i) => (inTar(i) !== !!c.tar ? i : -1)).filter(i => i >= 0), (c): Card => {
-    if (!c.tar) return { ...c, tar: 1, health: Math.max(c.health ?? 1, 2), wasSticky: undefined };
-    const { tar: _t, ...rest } = c;
-    if ((rest.bounty ?? 0) > 0) return rest;
-    return { ...rest, health: undefined, wasSticky: false };
-  });
+  let diff: number[] | null = null;
+  for (let i = 0; i < d.board.length; i++) {
+    const inTar = sticky.includes(Math.floor(i / GRID_COLS));
+    if (inTar !== !!d.board[i].tar) {
+      if (!diff) diff = [];
+      diff.push(i);
+    }
+  }
+  if (diff) {
+    updateCards(d, diff, (c): Card => {
+      if (!c.tar) return { ...c, tar: 1, health: Math.max(c.health ?? 1, 2), wasSticky: undefined };
+      const { tar: _t, ...rest } = c;
+      if ((rest.bounty ?? 0) > 0) return rest;
+      return { ...rest, health: undefined, wasSticky: false };
+    });
+  }
 };
 
 /** Keep the tricks' markers true after any change (a weapon picked up mid-fight, a marked card destroyed). */
@@ -1049,18 +1161,46 @@ export const syncGear = (d: Draft) => {
     d.gear.markerSeeded = true;
     placeMarkerMarks(d);
   }
+
+  // Single-pass board flag scan skips inactive trick reconcilers and avoids closure allocs on quiet ticks.
+  const board = d.board;
+  let flags = 0;
+  let wildCount = 0;
+  for (let i = 0; i < board.length; i++) {
+    const c = board[i];
+    if (c.twinOf) flags |= 1;
+    if (c.isWild) wildCount++;
+    if (c.shackle) flags |= 2;
+    if (c.tar) flags |= 4;
+    if ((c.frozen ?? 0) > 0 || c.thawed) flags |= 8;
+    if (c.chest !== undefined) flags |= 16;
+    if (c.hot) flags |= 32;
+    if (c.fuseDud) flags |= 64;
+  }
+
   // Twins point at each other, and a twin whose partner left is an ordinary card again
-  reconcileTwins(d);
+  if (flags & 1) reconcileTwins(d);
   // One wild card at a time
-  const wilds = d.board.map((c, i) => (c.isWild ? i : -1)).filter(i => i >= 0);
   const wildMax = 1 + Math.round(m.wildMax ?? 0);
-  if (wilds.length > wildMax) updateCards(d, wilds.slice(wildMax), c => ({ ...c, isWild: false }));
+  if (wildCount > wildMax) {
+    let seenWilds = 0;
+    const extraWilds: number[] = [];
+    for (let i = 0; i < d.board.length; i++) {
+      if (d.board[i].isWild) {
+        seenWilds++;
+        if (seenWilds > wildMax) extraWilds.push(i);
+      }
+    }
+    if (extraWilds.length > 0) updateCards(d, extraWilds, c => ({ ...c, isWild: false }));
+  }
 
   // Chain Gang: exactly two cards chained to each other
-  reconcileChainGang(d, m);
+  if (on(m.chainDamage) || (flags & 2)) {
+    reconcileChainGang(d, m);
+  }
 
   // Twin Links: ensure any live Twin pair on board is Linked
-  if (m.twinAutoLink && d.board.some(c => c.twinOf)) {
+  if (m.twinAutoLink && (flags & 1)) {
     const seenPairs = new Set<string>();
     d.board.forEach((c, i) => {
       if (!c.twinOf) return;
@@ -1076,20 +1216,30 @@ export const syncGear = (d: Draft) => {
   }
 
   // Tar Pit: one sticky row a wave; a card that lands in it is sticky, one that leaves it clears non-Piñata health
-  reconcileTarRows(d, m);
+  if (on(m.tarDamage) || (flags & 4)) {
+    reconcileTarRows(d, m);
+  } else if (d.gear.tarRow !== null) {
+    d.gear.tarRow = null;
+  }
 
   // One Ice Block (frozen, or thawed and waiting to be matched), one Greedy Chest, one Hot Potato
-  keepOne(d, on(m.frozenDamage), c => (c.frozen ?? 0) > 0 || !!c.thawed,
-    c => ({ ...c, frozen: Math.max(2, TRICK_RULES.iceSets - Math.round(m.iceSetsLess ?? 0)), locked: true }),
-    c => { const { frozen: _f, locked: _l, ...rest } = c; return (c.frozen ?? 0) > 0 ? rest : c; });
-  keepOne(d, on(m.chestStart), c => c.chest !== undefined,
-    c => ({ ...c, chest: chestFloor(d) }),
-    c => { const { chest: _c, ...rest } = c; return rest; });
-  const hadPotato = d.board.some(c => c.hot);
-  keepOne(d, on(m.potatoDamage), c => !!c.hot, c => ({ ...c, hot: true }), c => ({ ...c, hot: false }));
-  if (on(m.potatoDamage) && !hadPotato) d.gear.potatoAtMs = d.elapsedMs + potatoMs(d);
+  if (on(m.frozenDamage) || (flags & 8)) {
+    keepOne(d, on(m.frozenDamage), c => (c.frozen ?? 0) > 0 || !!c.thawed,
+      c => ({ ...c, frozen: Math.max(2, TRICK_RULES.iceSets - Math.round(m.iceSetsLess ?? 0)), locked: true }),
+      c => { const { frozen: _f, locked: _l, ...rest } = c; return (c.frozen ?? 0) > 0 ? rest : c; });
+  }
+  if (on(m.chestStart) || (flags & 16)) {
+    keepOne(d, on(m.chestStart), c => c.chest !== undefined,
+      c => ({ ...c, chest: chestFloor(d) }),
+      c => { const { chest: _c, ...rest } = c; return rest; });
+  }
+  if (on(m.potatoDamage) || (flags & 32)) {
+    const hadPotato = (flags & 32) !== 0;
+    keepOne(d, on(m.potatoDamage), c => !!c.hot, c => ({ ...c, hot: true }), c => ({ ...c, hot: false }));
+    if (on(m.potatoDamage) && !hadPotato) d.gear.potatoAtMs = d.elapsedMs + potatoMs(d);
+  }
 
-  if (ensureSet(d)) {
+  if (ensureSet(d, (flags & 64) !== 0)) {
     // Re-reconcile pair symmetry & Tar rows if `ensureSet` recycled any burnt dud or plain card
     reconcileTwins(d);
     reconcileChainGang(d, m);

@@ -38,12 +38,7 @@ import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import TraitChecks from '@/adventure/components/TraitChecks';
 import { ALL_FEATURES, relic, startFight, testLevel, withWeapons } from './testUtils/adventureFight';
 
-jest.mock('@/components/Icon', () => {
-  const { Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return <RNText>{name}</RNText>;
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconText());
 
 const baseCardReward = (c: Card): CardReward => ({
   cardId: c.id,

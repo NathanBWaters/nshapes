@@ -30,77 +30,19 @@ import { computeSpireRating, formatSpireShareCard } from '@/spire/engine/share';
 import { loadSpireMeta, recordSpireRunEnd, resetSpireStorage } from '@/spire/save';
 import { storage } from '@/utils/storage';
 
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  getItem: jest.fn(() => Promise.resolve(null)),
-  setItem: jest.fn(() => Promise.resolve()),
-  removeItem: jest.fn(() => Promise.resolve()),
-}));
+jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
 
-jest.mock('react-native-svg', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const makeSvgMock = (name: string) => {
-    const Comp = (props: any) => ReactActual.createElement(View, props, props?.children);
-    Comp.displayName = name;
-    return Comp;
-  };
-  const SvgRoot = makeSvgMock('Svg');
-  return new Proxy(
-    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, any>,
-    {
-      get(target, prop: string) {
-        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
-        return target[prop];
-      },
-    }
-  );
-});
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const MockIcon = ({ name }: { name: string }) =>
-    ReactActual.createElement(View, { accessibilityLabel: `icon-${name}` });
-  return { __esModule: true, default: MockIcon, Icon: MockIcon };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
 
-jest.mock('@/audio', () => {
-  const band = new Proxy({}, { get: (_t, key) => (key === 'inFight' ? false : () => undefined) });
-  return {
-    sfx: () => undefined,
-    music: band,
-    band,
-    setMusicEnabled: () => undefined,
-    setSfxOverride: () => undefined,
-  };
-});
+jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioProxy());
 
-jest.mock('@/components/fighters', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    FighterAvatar: ({ testID, character }: { testID?: string; character: string }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `fighter-avatar-${character}` }),
-  };
-});
+jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 
-jest.mock('@/components/enemies', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    EnemyAvatar: ({ testID, enemy }: { testID?: string; enemy?: { name?: string } }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `enemy-avatar-${enemy?.name ?? 'foe'}` }),
-  };
-});
+jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
 
-jest.mock('@/components/weapons', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    WeaponAvatar: ({ testID, weapon }: { testID?: string; weapon?: { name?: string } }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `weapon-avatar-${weapon?.name ?? 'weapon'}` }),
-  };
-});
+jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView());
 
 const SAFE_METRICS = {
   frame: { x: 0, y: 0, width: 375, height: 812 },

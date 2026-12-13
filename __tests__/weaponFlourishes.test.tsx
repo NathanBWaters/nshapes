@@ -15,12 +15,7 @@ import type { EvolutionLiveStateVM } from '@/adventure/ui/evolutionViewModel';
 import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
 import { SHAKE, geometricShakeKeyframes } from '@/utils/motion';
 
-jest.mock('@/components/Icon', () => {
-  const { Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return <RNText>{name}</RNText>;
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconText());
 
 const BeltHarness: React.FC<{ evolutions: EvolutionLiveStateVM[] }> = ({ evolutions }) => {
   const anchors = useAnchors();

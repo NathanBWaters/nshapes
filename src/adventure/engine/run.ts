@@ -88,9 +88,9 @@ import { applyUnparriedStrike, initParryState, resolveParryOnSet, tickParry } fr
 import {
   addCoins, addConnection, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
   chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, dealDamage, destroyCards, drawCard, emit,
-  empowerBoard, enqueue, ensureBoardHasSet, ensureSlotBonus, ensureSlotBonusBySource, finish, flushRevealedCards, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
+  empowerBoard, enqueue, ensureBoardHasSet, ensureMutableDeck, ensureMutableRoundStatsMatch, ensureSlotBonus, ensureSlotBonusBySource, finish, flushRevealedCards, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
   igniteCardSlots, isCardEmber, isShadingActiveNow, MAX_ECHOES_PER_ACTION, MAX_SHIELDS, mods, newLinkSlots, notifyBridgeTriggered, notifyEvoEvent,
-  passiveTuningOf, pruneSimplifiedAttributes, recordDestroyedLink, recycle, refill, reflashVeiledShells, refreshSources, removeBoardSlots, returnToDeck, rollBridges, setSynergy,
+  passiveTuningOf, pruneSimplifiedAttributes, recordDestroyedLink, recordFmColorSet, recordWeaponEffectTriggered, recycle, refill, reflashVeiledShells, refreshSources, removeBoardSlots, returnToDeck, rollBridges, setSynergy,
   syncEnemyCounters, syncLiveSynergy, syncTraps, toDeckCard, totalShields, touchable, updateCards,
   MAX_BOARD, MAX_BURNS_PER_ACTION, type AutoSetOptions, type Draft, type FightHooks, type SetDamageFold, TIME_HEADROOM,
   CLOCK_SLOW_CAP_PCT,
@@ -152,6 +152,20 @@ import {
 import { applyEffect, checkIdle, conditionsHold, drain, resetIdleRules, resetWaveRuleCaps, scaleCount, weaponFired } from '../rules/engine';
 
 export { passiveTuningOf, activeEnemyCounters, type ActiveWeaponCounter } from './fight';
+
+const COLL_ATTRIBUTION_TYPES: readonly (readonly [
+  'explosion' | 'laser' | 'ricochet' | 'connected',
+  RunEventType,
+])[] = [
+  ['explosion', 'blast'],
+  ['laser', 'laser'],
+  ['ricochet', 'ricochet'],
+  ['connected', 'link'],
+];
+
+const FOLLOW_UP_DMG_EVENTS = new Set<RunEventType>([
+  'hit', 'blast', 'laser', 'ricochet', 'pinata_break', 'board_wipe', 'links_snapped',
+]);
 
 const FREE_PLAY_COLLATERAL = { explosion: 1, laser: 2, ricochet: 1, connected: 1 } as const;
 
@@ -1654,6 +1668,7 @@ const applyMatch = (
   d.setsThisWave += 1;
   d.fightMetrics.sets += 1;
   if (d.movesLeft !== null && !opts.auto) d.movesLeft -= 1;
+  ensureMutableRoundStatsMatch(d);
   const s = d.roundStats;
   s.totalMatches += 1;
   s.currentStreak += 1;
@@ -1680,7 +1695,7 @@ const applyMatch = (
     s.allSameColorMatches += 1;
     d.colorSets[setColor] += 1;
     d.fightMetrics.sameColorSets += 1;
-    d.fightMetrics.colorSets[setColor] += 1;
+    recordFmColorSet(d, setColor);
   }
   if (sameShape) {
     d.fightMetrics.sameShapeSets += 1;
@@ -1822,11 +1837,12 @@ const applyMatch = (
     if (fx.ricochetCards.length > 0) {
       routedRicHit = destroyCards(d, slotsOf(d, fx.ricochetCards.map(c => c.id)), 'ricochet');
     }
-    const support: [number, string][] = [
-      [fx.bonusHealing, 'heal'], [fx.bonusHints, 'hint'], [fx.bonusTime, 'time'],
-      [fx.bonusCoins, 'coin'], [fx.boardGrowth, 'growth'], [fx.autoMatchedSets.length, 'echo'],
-    ];
-    for (const [amount, kind] of support) if (amount > 0) s.weaponEffectsTriggered.add(kind);
+    if (fx.bonusHealing > 0) recordWeaponEffectTriggered(d, 'heal');
+    if (fx.bonusHints > 0) recordWeaponEffectTriggered(d, 'hint');
+    if (fx.bonusTime > 0) recordWeaponEffectTriggered(d, 'time');
+    if (fx.bonusCoins > 0) recordWeaponEffectTriggered(d, 'coin');
+    if (fx.boardGrowth > 0) recordWeaponEffectTriggered(d, 'growth');
+    if (fx.autoMatchedSets.length > 0) recordWeaponEffectTriggered(d, 'echo');
     if (fx.autoMatchedSets.length > 0) {
       d.fightMetrics.echoes += fx.autoMatchedSets.length;
       if (fx.autoMatchedSets.length >= 2) d.fightMetrics.doubleEchoes += 1;
@@ -1899,7 +1915,7 @@ const applyMatch = (
   }
   enqueue(d, 'set');
   if (opts.isEcho) {
-    d.roundStats.weaponEffectsTriggered.add('echo');
+    recordWeaponEffectTriggered(d, 'echo');
     enqueue(d, 'echoSet');
     enqueue(d, 'weapon', 'echo');
     if (opts.echoSource?.startsWith('weapon:')) {
@@ -2833,8 +2849,10 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
   } else {
     const varied = deckCopies(level, attributes) > 1;
     for (let attempt = 0; attempt < 30; attempt++) {
-      d.deck.push(...d.board.map(toDeckCard));
-      d.deck = d._rng.shuffle(d.deck);
+      const deck = ensureMutableDeck(d);
+      for (let bi = 0; bi < d.board.length; bi++) deck.push(toDeckCard(d.board[bi]));
+      d.deck = d._rng.shuffle(deck);
+      d._deckCloned = true;
       const dealt: Card[] = [];
       for (let i = 0; i < boardSize; i++) dealt.push(drawCard(d));
       d.board = dealt;
@@ -2951,22 +2969,14 @@ const finalizeTurnIgnition = (d: Draft, beforeDamage: number) => {
       multByWeapon.set(id, (multByWeapon.get(id) ?? 1) * item.amount);
     }
   }
-  const collTypes: [keyof typeof math.collateral, RunEventType][] = [
-    ['explosion', 'blast'],
-    ['laser', 'laser'],
-    ['ricochet', 'ricochet'],
-    ['connected', 'link'],
-  ];
-  for (const [k, evType] of collTypes) {
+  for (let ci = 0; ci < COLL_ATTRIBUTION_TYPES.length; ci++) {
+    const [k, evType] = COLL_ATTRIBUTION_TYPES[ci];
     const amt = math.collateral[k] ?? 0;
     if (amt <= 0) continue;
     const owner = ownerOfEvent(evType, undefined, held);
     if (owner) dmgByWeapon.set(owner, (dmgByWeapon.get(owner) ?? 0) + amt);
   }
 
-  const FOLLOW_UP_DMG = new Set<RunEventType>([
-    'hit', 'blast', 'laser', 'ricochet', 'pinata_break', 'board_wipe', 'links_snapped',
-  ]);
   let skippedPrimarySetHit = false;
   for (const line of d._lines) {
     const isPrimary =
@@ -2982,7 +2992,7 @@ const finalizeTurnIgnition = (d: Draft, beforeDamage: number) => {
     const amt = line.amount ?? 0;
 
     const isFollowUpDmg =
-      FOLLOW_UP_DMG.has(line.type) ||
+      FOLLOW_UP_DMG_EVENTS.has(line.type) ||
       ((line.type === 'rainbow' || line.type === 'surge_hit') && line.text === 'Echo Match');
     if (isFollowUpDmg && amt > 0) {
       const label = src.label ?? line.text ?? (line.type === 'pinata_break' ? 'Piñata' : 'Bonus hit');
@@ -3123,7 +3133,7 @@ const runManualMatchPipeline = (
   }
   d._turnCardsDestroyed = 0;
   d._turnCardsBurned = 0;
-  d._turnTricksPaid = new Set();
+  d._turnTricksPaid.clear();
   const beforeCardsBurned = d.fightMetrics.cardsBurned;
   const beforeTrapsDefused = d.trapsDefused;
   const beforeLinksDestroyed = d.fightMetrics.linksDestroyed;
@@ -3354,6 +3364,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
   }
   const ended = state.status === 'won' || state.status === 'lost';
   if (ended && action.type !== 'REPLACE') return state;
+  if (action.type === 'TICK' && (state.status !== 'playing' || state.devClockFrozen)) return state;
 
   const d = begin(state, HOOKS);
   const actionStartDamage = d.totalDamage;
@@ -3590,8 +3601,8 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       const ids = new Set(action.ids.filter(id => replacingSet.has(id)));
       if (ids.size === 0) return state;
       // Carry same-turn Ascension locks from MATCH into its paired REPLACE so 1 manual turn can never ascend an evo twice
-      for (const [key, rs] of Object.entries(d.ruleState)) {
-        if (key.startsWith('__turnAscended:') && rs?.matchCount === d.manualMatches) {
+      for (const key in d.ruleState) {
+        if (key.startsWith('__turnAscended:') && d.ruleState[key]?.matchCount === d.manualMatches) {
           d._ascendedThisAction.add(key.slice('__turnAscended:'.length));
         }
       }
@@ -3655,7 +3666,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           d.ruleState[`__turnAscended:${evoId}`] = { matchCount: d.manualMatches };
         }
       } else {
-        for (const key of Object.keys(d.ruleState)) {
+        for (const key in d.ruleState) {
           if (key.startsWith('__turnAscended:')) delete d.ruleState[key];
         }
       }
@@ -4428,7 +4439,7 @@ const tickClock = (d: Draft, ms: number) => {
       return { ...c, isFaceDown: false };
     });
   }
-  if (tick.events.some(e => e.type === 'positions_shuffled')) {
+  if (tick.events.length > 0 && tick.events.some(e => e.type === 'positions_shuffled')) {
     const prevBoard = d.board;
     const shuffled = d._rng.shuffle(prevBoard);
     const idToNewIdx = new Map<string, number>();
@@ -4455,18 +4466,27 @@ const tickClock = (d: Draft, ms: number) => {
     syncLiveSynergy(d);
   }
   const allowLockedCurse = canMatchLockedCurse(d);
-  const liveBoard = d.board.filter(c => !d.replacing.includes(c.id));
-  if (!hasAnySet(liveBoard, d.attributes, allowLockedCurse) && liveBoard.length >= 3) {
-    const recyclable = d.board
-      .map((_, i) => i)
-      .filter(i => !isCardSticky(d.board[i]) && !d.replacing.includes(d.board[i].id));
-    const fallback = recyclable.length > 0
-      ? recyclable
-      : d.board.map((_, i) => i).filter(i => !d.replacing.includes(d.board[i].id));
-    const stuck = d._rng.shuffle(fallback.filter(i => !isSelectable(d.board[i])));
-    const open = d._rng.shuffle(fallback.filter(i => isSelectable(d.board[i])));
-    const count = open.length < 6 ? Math.max(3, stuck.length) : 3;
-    recycle(d, [...stuck, ...open].slice(0, count));
+  const liveBoard =
+    d.replacing.length === 0 ? d.board : d.board.filter(c => !d.replacing.includes(c.id));
+  if (liveBoard.length >= 3) {
+    if (hasAnySet(liveBoard, d.attributes, allowLockedCurse)) {
+      if (d.replacing.length === 0) {
+        d._verifiedSetBoard = d.board;
+        d._verifiedSetAttrs = d.attributes;
+        d._verifiedSetAllowLocked = allowLockedCurse;
+      }
+    } else {
+      const recyclable = d.board
+        .map((_, i) => i)
+        .filter(i => !isCardSticky(d.board[i]) && !d.replacing.includes(d.board[i].id));
+      const fallback = recyclable.length > 0
+        ? recyclable
+        : d.board.map((_, i) => i).filter(i => !d.replacing.includes(d.board[i].id));
+      const stuck = d._rng.shuffle(fallback.filter(i => !isSelectable(d.board[i])));
+      const open = d._rng.shuffle(fallback.filter(i => isSelectable(d.board[i])));
+      const count = open.length < 6 ? Math.max(3, stuck.length) : 3;
+      recycle(d, [...stuck, ...open].slice(0, count));
+    }
   }
 };
 

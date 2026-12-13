@@ -44,30 +44,9 @@ jest.mock('react-native-safe-area-context', () => {
   };
 });
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  Pattern: 'Pattern',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  getItem: jest.fn(() => Promise.resolve(null)),
-  setItem: jest.fn(() => Promise.resolve()),
-  removeItem: jest.fn(() => Promise.resolve()),
-}));
+jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
 
 jest.mock('expo-router', () => {
   const ReactActual = require('react');

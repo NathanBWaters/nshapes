@@ -1,542 +1,213 @@
 /**
- * Wave 4 Lane C (`w4-fx-board-sync`) verification suite covering all 9 assigned items:
- *   - [FX-01] Foe impact transform collision removed in AdventureRun
- *   - [FX-08] Viewport shake scale, 300ms DefeatFreezeOverlay + fatal source highlight,
- *             stakes-split KillCamOverlay (full vs 350ms brisk), Boss KO double-slash & 20 shards,
- *             250ms tap / Enter / Space skip + band.finale(true) + Wave 3 Riser/Shatter cues
- *   - [FX-14] quiet={!effects}, effects={effects}, & useReducedMotion() propagation
- *   - [FX-16] Legacy hardcoded (150, 200) useParticles & useScreenShake deleted from GameBoard
- *   - [FX-20] Frame-1 finger-down Pressable onPressIn tactile squish + immediate selection haptic
- *   - [FX-21] 80ms 4th-tap race flush in GameBoard + split REPLACE delays in AdventureRun
- *   - [FX-23] band.stretch() 64th-note subdivision capping slip <= 32ms + MultiplierIgnition & KillCam onLand sync
- *   - [FX-24] ParryIntentBar, SurgeBar, HpBar 60fps GPU scaleX fills (zero layout width)
- *   - [FX-25] useBurnTimer pause-aware one-shot timeout + Reanimated SharedValue opacity (0 setIntervals)
+ * Wave 4 Lane C (`w4-fx-board-sync`) verification suite:
+ * [FX-01, FX-08, FX-14, FX-16, FX-20, FX-21, FX-23, FX-24, FX-25].
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
 import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { act, fireEvent, render, renderHook } from '@testing-library/react-native';
 import Card from '@/components/Card';
 import GameBoard from '@/components/GameBoard';
 import { FIRE_BURN_DURATION, useBurnTimer } from '@/hooks/useBurnTimer';
 import AdventureRun from '@/adventure/components/AdventureRun';
-import DefeatFreezeOverlay, {
-  DEFEAT_FREEZE_MS,
-  DEFEAT_FREEZE_REDUCED_MS,
-  resolveFatalSource,
-} from '@/adventure/components/DefeatFreezeOverlay';
+import DefeatFreezeOverlay, { DEFEAT_FREEZE_MS, DEFEAT_FREEZE_REDUCED_MS, resolveFatalSource } from '@/adventure/components/DefeatFreezeOverlay';
 import ParryIntentBar from '@/adventure/components/ParryIntentBar';
-import KillCamOverlay, {
-  KILL_CAM_SHARD_COUNTS,
-  SLOWMO_BRISK_TOTAL_MS,
-  SLOWMO_SKIP_GUARD_MS,
-  SLOWMO_SKIP_HINT_MS,
-  resolveKillCamMode,
-} from '@/adventure/fx/KillCamOverlay';
+import KillCamOverlay, { KILL_CAM_SHARD_COUNTS, SLOWMO_BRISK_TOTAL_MS, SLOWMO_SKIP_GUARD_MS, SLOWMO_SKIP_HINT_MS, resolveKillCamMode } from '@/adventure/fx/KillCamOverlay';
 import { viewportShakeScale } from '@/utils/motion';
 import MultiplierIgnition from '@/adventure/fx/MultiplierIgnition';
 import { fxClock } from '@/adventure/fx/clock';
-import type { Anchors } from '@/adventure/fx/anchors';
 import { getLevel } from '@/adventure/data/levels';
 import { createRun } from '@/adventure/engine/run';
 import { createMaxedSave, createNewSave } from '@/adventure/progress';
 import { band } from '@/audio/band';
+import { chip } from '@/audio/chip';
 import { setSfxEnabled } from '@/audio';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
-import { __setHapticsModuleForTests, type HapticsModuleLike } from '@/utils/haptics';
+import { __setHapticsModuleForTests } from '@/utils/haptics';
 import { HapticsStorage } from '@/utils/hapticsStorage';
 import { DEFAULT_PLAYER_STATS } from '@/utils/gameDefinitions';
 import { getPerfSnapshot, resetPerfViolations } from '@/utils/perfWatchdog';
 import type { Card as CardType } from '@/types';
-import type { RunEvent, SetIgnition } from '@/adventure/types';
+import type { RunEvent } from '@/adventure/types';
+import { makeIgnition, makeMockHaptics, makeStubAnchors, mkCard } from './testUtils/audioFxTestHarness';
+import { wrapSafeArea } from './testUtils/mockPresets';
 
-const REPO_ROOT = path.resolve(__dirname, '..');
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconTestIdText());
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { Text: RNText } = require('react-native');
-  const MockIcon = ({ name }: { name: string }) =>
-    ReactActual.createElement(RNText, { testID: `icon-${name}` }, name);
-  return { __esModule: true, default: MockIcon, Icon: MockIcon };
-});
-
-jest.mock('react-native-svg', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const makeSvgMock = (name: string) => {
-    const Comp = (props: Record<string, unknown>) =>
-      ReactActual.createElement(View, props, props?.children as React.ReactNode);
-    Comp.displayName = name;
-    return Comp;
-  };
-  const SvgRoot = makeSvgMock('Svg');
-  return new Proxy(
-    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, unknown>,
-    {
-      get(target, prop: string) {
-        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
-        return target[prop];
-      },
-    }
-  );
-});
-
-const SAFE_METRICS = {
-  frame: { x: 0, y: 0, width: 390, height: 844 },
-  insets: { top: 0, left: 0, right: 0, bottom: 0 },
-};
-
-const mkCard = (
-  id: string,
-  shape: CardType['shape'],
-  color: CardType['color'],
-  number: CardType['number'],
-  extra: Partial<CardType> = {}
-): CardType => ({
-  id,
-  shape,
-  color,
-  number,
-  shading: 'solid',
-  background: 'white',
-  selected: false,
-  ...extra,
-});
-
-const makeStubAnchors = (rects: Record<string, { x: number; y: number; w: number; h: number }> = {}): Anchors => ({
-  rootRef: () => {},
-  ref: () => () => {},
-  measure: () => {},
-  rect: name => rects[name] ?? null,
-  bump: () => {},
-  onBump: () => () => {},
-});
-
-const makeIgnition = (over: Partial<SetIgnition> = {}): SetIgnition => ({
-  id: 77,
-  math: {
-    cards: 3,
-    baseCards: 3,
-    collateral: {},
-    flatBonus: 6,
-    flatItems: [{ label: 'Heavy Hitter', amount: 6 }],
-    multiplier: 2,
-    multItems: [{ label: 'Rainbow Strike', amount: 2 }],
-    rainbow: true,
-    extra: 0,
-    hit: 18,
-    diffTraits: 3,
-    sinceLastMs: 1200,
-    combo: 2,
-  },
-  turnDamage: 18,
-  lethal: true,
-  isBossOrElite: false,
-  foeName: 'Iron Shell',
-  ...over,
-});
+const advance = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
+const killCamEl = (over: Partial<React.ComponentProps<typeof KillCamOverlay>> = {}) => (
+  <KillCamOverlay ignition={makeIgnition()} victory stars={3} endReason="defeated" damageReceived={0} mistakes={0} isBoss={false} cinemaMode="full" triggerNow anchors={makeStubAnchors()} stageSize={{ w: 390, h: 844 }} enabled {...over} />
+);
 
 afterEach(() => {
-  fxClock.slow = 1;
-  __setAppActiveForTests(true);
-  __setHapticsModuleForTests(null);
-  resetPerfViolations();
-  jest.useRealTimers();
-  jest.restoreAllMocks();
+  fxClock.slow = 1; __setAppActiveForTests(true); __setHapticsModuleForTests(null);
+  resetPerfViolations(); jest.useRealTimers(); jest.restoreAllMocks();
 });
 
 describe('Wave 4C [FX-20]: Frame-1 Pressable onPressIn tactile press & immediate haptic', () => {
   it('fires selectionHaptic immediately on pressIn when enabled and skips when disabled', () => {
-    const origOs = Platform.OS;
-    const mockHaptics: HapticsModuleLike = {
-      ImpactFeedbackStyle: { Light: 'L', Medium: 'M', Heavy: 'H' },
-      NotificationFeedbackType: { Success: 'S', Error: 'E', Warning: 'W' },
-      impactAsync: jest.fn(async () => {}),
-      notificationAsync: jest.fn(async () => {}),
-      selectionAsync: jest.fn(async () => {}),
-    };
+    const [origOs, mockHaptics] = [Platform.OS, makeMockHaptics()];
     try {
-      Platform.OS = 'ios';
-      HapticsStorage.set(true);
-      __setHapticsModuleForTests(mockHaptics);
-
-      const onClick = jest.fn();
-      const card = mkCard('c1', 'oval', 'red', 1);
+      Platform.OS = 'ios'; HapticsStorage.set(true); __setHapticsModuleForTests(mockHaptics);
+      const [onClick, card] = [jest.fn(), mkCard('c1', 'oval', 'red', 1)];
       const view = render(<Card card={card} onClick={onClick} />);
       const pressable = view.getByTestId('card-oval-red-1-solid');
 
       fireEvent(pressable, 'pressIn');
-      expect(mockHaptics.selectionAsync).toHaveBeenCalledTimes(1);
-      // Finger-down selection registers immediately so rapid 3-card taps never drop
-      expect(onClick).toHaveBeenCalledTimes(1);
+      expect([mockHaptics.selectionAsync.mock.calls.length, onClick.mock.calls.length]).toEqual([1, 1]);
       expect(onClick).toHaveBeenCalledWith(card);
 
-      // Trailing pressOut + press from the same tap must NOT double-trigger onClick
       fireEvent(pressable, 'pressOut');
       fireEvent.press(pressable);
       expect(onClick).toHaveBeenCalledTimes(1);
 
-      // Disabled cards must NOT fire finger-down haptic
-      (mockHaptics.selectionAsync as jest.Mock).mockClear();
+      mockHaptics.selectionAsync.mockClear();
       view.rerender(<Card card={card} onClick={onClick} disabled />);
       fireEvent(view.getByTestId('card-oval-red-1-solid'), 'pressIn');
       expect(mockHaptics.selectionAsync).not.toHaveBeenCalled();
-    } finally {
-      Platform.OS = origOs;
-    }
+    } finally { Platform.OS = origOs; }
   });
 });
 
 describe('Wave 4C [FX-21]: 80ms 4th-tap flush', () => {
+  const sampleCards = (): CardType[] => [
+    mkCard('c1', 'oval', 'red', 1), mkCard('c2', 'oval', 'green', 1), mkCard('c3', 'oval', 'purple', 1),
+    mkCard('c4', 'diamond', 'red', 2), mkCard('c5', 'squiggle', 'green', 3), mkCard('c6', 'diamond', 'purple', 2),
+  ];
+  const tapSet = (view: ReturnType<typeof render>) => {
+    for (const id of ['card-oval-red-1-solid', 'card-oval-green-1-solid', 'card-oval-purple-1-solid']) fireEvent.press(view.getByTestId(id));
+  };
+
   it('immediately commits pending valid 3-card Set and selects card 4 as card 1 of next Set when tapped inside 80ms', () => {
     jest.useFakeTimers();
-    const cards: CardType[] = [
-      mkCard('c1', 'oval', 'red', 1),
-      mkCard('c2', 'oval', 'green', 1),
-      mkCard('c3', 'oval', 'purple', 1),
-      mkCard('c4', 'diamond', 'red', 2),
-      mkCard('c5', 'squiggle', 'green', 3),
-      mkCard('c6', 'diamond', 'purple', 2),
-    ];
-    const onMatch = jest.fn();
-    const onSelectedCardsChange = jest.fn();
-
-    const view = render(
-      <GameBoard
-        cards={cards}
-        onMatch={onMatch}
-        onInvalidSelection={jest.fn()}
-        onSelectedCardsChange={onSelectedCardsChange}
-        playerStats={DEFAULT_PLAYER_STATS}
-        isPlayerTurn
-        activeAttributes={['shape', 'color', 'number']}
-        quietRewards
-      />
-    );
-
-    const card1 = view.getByTestId('card-oval-red-1-solid');
-    const card2 = view.getByTestId('card-oval-green-1-solid');
-    const card3 = view.getByTestId('card-oval-purple-1-solid');
-    const card4 = view.getByTestId('card-diamond-red-2-solid');
-
-    // Tap valid Set c1, c2, c3
-    fireEvent.press(card1);
-    fireEvent.press(card2);
-    fireEvent.press(card3);
+    const [onMatch, onSelected] = [jest.fn(), jest.fn()];
+    const view = render(<GameBoard cards={sampleCards()} onMatch={onMatch} onInvalidSelection={jest.fn()} onSelectedCardsChange={onSelected} playerStats={DEFAULT_PLAYER_STATS} isPlayerTurn activeAttributes={['shape', 'color', 'number']} quietRewards />);
+    tapSet(view);
     expect(onMatch).toHaveBeenCalledTimes(0);
 
-    // Within the 80ms confirmMs window (30ms in), rapidly tap card 4!
-    act(() => {
-      jest.advanceTimersByTime(30);
-    });
-    fireEvent.press(card4);
-
-    // Valid Set [c1, c2, c3] commits IMMEDIATELY and card 4 becomes selection #1 of next Set!
-    expect(onMatch).toHaveBeenCalledTimes(1);
-    const [matchedCards] = onMatch.mock.calls[0];
-    expect(matchedCards.map((c: CardType) => c.id)).toEqual(['c1', 'c2', 'c3']);
-    const latestSelected = onSelectedCardsChange.mock.calls[onSelectedCardsChange.mock.calls.length - 1][0];
-    expect(latestSelected.map((c: CardType) => c.id)).toEqual(['c4']);
-
-    // Advancing past confirmMs does NOT double-commit or drop card 4
-    act(() => {
-      jest.advanceTimersByTime(200);
-    });
-    expect(onMatch).toHaveBeenCalledTimes(1);
-    const stillSelected = onSelectedCardsChange.mock.calls[onSelectedCardsChange.mock.calls.length - 1][0];
-    expect(stillSelected.map((c: CardType) => c.id)).toEqual(['c4']);
+    advance(30);
+    fireEvent.press(view.getByTestId('card-diamond-red-2-solid'));
+    const lastSel = () => onSelected.mock.calls[onSelected.mock.calls.length - 1][0].map((c: CardType) => c.id);
+    expect([onMatch.mock.calls.length, onMatch.mock.calls[0][0].map((c: CardType) => c.id), lastSel()]).toEqual([1, ['c1', 'c2', 'c3'], ['c4']]);
+    advance(200);
+    expect([onMatch.mock.calls.length, lastSel()]).toEqual([1, ['c4']]);
   });
 
   it('cancels pending confirmation cleanly when re-tapping one of the 3 pending cards inside 80ms', () => {
     jest.useFakeTimers();
-    const cards: CardType[] = [
-      mkCard('c1', 'oval', 'red', 1),
-      mkCard('c2', 'oval', 'green', 1),
-      mkCard('c3', 'oval', 'purple', 1),
-      mkCard('c4', 'diamond', 'red', 2),
-    ];
     const onMatch = jest.fn();
-    const view = render(
-      <GameBoard
-        cards={cards}
-        onMatch={onMatch}
-        onInvalidSelection={jest.fn()}
-        playerStats={DEFAULT_PLAYER_STATS}
-        isPlayerTurn
-        activeAttributes={['shape', 'color', 'number']}
-      />
-    );
-
-    fireEvent.press(view.getByTestId('card-oval-red-1-solid'));
-    fireEvent.press(view.getByTestId('card-oval-green-1-solid'));
+    const view = render(<GameBoard cards={sampleCards().slice(0, 4)} onMatch={onMatch} onInvalidSelection={jest.fn()} playerStats={DEFAULT_PLAYER_STATS} isPlayerTurn activeAttributes={['shape', 'color', 'number']} />);
+    tapSet(view);
+    advance(25);
     fireEvent.press(view.getByTestId('card-oval-purple-1-solid'));
-    act(() => {
-      jest.advanceTimersByTime(25);
-    });
-    // Deselect card 3 before confirmMs finishes
-    fireEvent.press(view.getByTestId('card-oval-purple-1-solid'));
-    act(() => {
-      jest.advanceTimersByTime(200);
-    });
+    advance(200);
     expect(onMatch).toHaveBeenCalledTimes(0);
   });
 });
 
 describe('Wave 4C [FX-08]: Stakes-split KillCamOverlay, Boss KO elevation, Tap/Key skip & DefeatFreezeOverlay', () => {
   it('splits KillCam cinema cleanly between full (Boss / Elite / First Clear / New 3★) and brisk (routine repeat)', () => {
-    expect(resolveKillCamMode({ isBoss: true, previousBestStars: 3, stars: 2 })).toBe('full');
-    expect(resolveKillCamMode({ isElite: true, previousBestStars: 3, stars: 2 })).toBe('full');
-    expect(resolveKillCamMode({ isBoss: false, isElite: false, previousBestStars: 0, stars: 1 })).toBe('full');
-    expect(resolveKillCamMode({ isBoss: false, isElite: false, previousBestStars: 2, stars: 3 })).toBe('full');
-    expect(resolveKillCamMode({ isBoss: false, isElite: false, previousBestStars: 2, stars: 2 })).toBe('brisk');
-    expect(resolveKillCamMode({ isBoss: false, isElite: false, previousBestStars: 3, stars: 3 })).toBe('brisk');
-    expect(SLOWMO_BRISK_TOTAL_MS).toBe(350);
-    expect(KILL_CAM_SHARD_COUNTS.boss).toBe(20);
-    expect(KILL_CAM_SHARD_COUNTS.boss).toBeLessThanOrEqual(24);
-    expect(viewportShakeScale(200)).toBe(0.75);
-    expect(viewportShakeScale(375)).toBe(1);
-    expect(viewportShakeScale(1200)).toBe(1.5);
+    expect([
+      resolveKillCamMode({ isBoss: true, previousBestStars: 3, stars: 2 }),
+      resolveKillCamMode({ isElite: true, previousBestStars: 3, stars: 2 }),
+      resolveKillCamMode({ isBoss: false, isElite: false, previousBestStars: 0, stars: 1 }),
+      resolveKillCamMode({ isBoss: false, isElite: false, previousBestStars: 2, stars: 3 }),
+      resolveKillCamMode({ isBoss: false, isElite: false, previousBestStars: 2, stars: 2 }),
+      resolveKillCamMode({ isBoss: false, isElite: false, previousBestStars: 3, stars: 3 }),
+      SLOWMO_BRISK_TOTAL_MS, KILL_CAM_SHARD_COUNTS.boss, KILL_CAM_SHARD_COUNTS.boss <= 24,
+      viewportShakeScale(200), viewportShakeScale(375), viewportShakeScale(1200),
+    ]).toEqual(['full', 'full', 'full', 'full', 'brisk', 'brisk', 350, 20, true, 0.75, 1, 1.5]);
   });
 
   it('triggers KillCam on lethal onLand (triggerNow), plays Riser & Shatter, shows Boss double-slash, and unlocks tap skip after 250ms', () => {
     jest.useFakeTimers();
-    const riserSpy = jest.spyOn(band, 'playKillCamRiser').mockImplementation(() => {});
-    const shatterSpy = jest.spyOn(band, 'playKillCamShatter').mockImplementation(() => {});
-    const slowMoSpy = jest.spyOn(band, 'slowMoDefeat').mockImplementation(() => {});
-    const finaleSpy = jest.spyOn(band, 'finale').mockImplementation(() => {});
-    const onSkip = jest.fn();
+    const [riserSpy, shatterSpy, slowMoSpy, finaleSpy] = [
+      jest.spyOn(band, 'playKillCamRiser').mockImplementation(() => {}), jest.spyOn(band, 'playKillCamShatter').mockImplementation(() => {}),
+      jest.spyOn(band, 'slowMoDefeat').mockImplementation(() => {}), jest.spyOn(band, 'finale').mockImplementation(() => {}),
+    ];
+    const [onSkip, ignition, anchors] = [jest.fn(), makeIgnition({ lethal: true, isBossOrElite: true }), makeStubAnchors({ foe: { x: 260, y: 100, w: 72, h: 72 } })];
 
-    const ignition = makeIgnition({ lethal: true, isBossOrElite: true });
-    const anchors = makeStubAnchors({ foe: { x: 260, y: 100, w: 72, h: 72 } });
+    const view = render(killCamEl({ ignition, isBoss: true, triggerNow: false, onSkip, anchors }));
+    expect([riserSpy.mock.calls.length, view.queryByTestId('kill-cam-overlay')]).toEqual([1, null]);
 
-    const view = render(
-      <KillCamOverlay
-        ignition={ignition}
-        victory
-        stars={3}
-        endReason="defeated"
-        damageReceived={0}
-        mistakes={0}
-        isBoss
-        cinemaMode="full"
-        triggerNow={false}
-        onSkip={onSkip}
-        anchors={anchors}
-        stageSize={{ w: 390, h: 844 }}
-        enabled
-      />
-    );
-
-    // Waiting for lethal beat onLand: riser fires during flight, overlay not yet active
-    expect(riserSpy).toHaveBeenCalledTimes(1);
-    expect(view.queryByTestId('kill-cam-overlay')).toBeNull();
-
-    // Lethal beat lands -> KillCam engages immediately with Boss double-slash & shatter(+48)
-    view.rerender(
-      <KillCamOverlay
-        ignition={ignition}
-        victory
-        stars={3}
-        endReason="defeated"
-        damageReceived={0}
-        mistakes={0}
-        isBoss
-        cinemaMode="full"
-        triggerNow={true}
-        onSkip={onSkip}
-        anchors={anchors}
-        stageSize={{ w: 390, h: 844 }}
-        enabled
-      />
-    );
-
+    view.rerender(killCamEl({ ignition, isBoss: true, triggerNow: true, onSkip, anchors }));
     const overlay = view.getByTestId('kill-cam-overlay');
-    expect(overlay.props.pointerEvents).toBe('none');
-    expect(view.getByTestId('kill-cam-slash-1')).toBeTruthy();
-    expect(view.getByTestId('kill-cam-boss-slash-2')).toBeTruthy();
-    expect(slowMoSpy).toHaveBeenCalledTimes(1);
+    expect([overlay.props.pointerEvents, Boolean(view.getByTestId('kill-cam-slash-1')), Boolean(view.getByTestId('kill-cam-boss-slash-2')), slowMoSpy.mock.calls.length]).toEqual(['none', true, true, 1]);
     expect(shatterSpy).toHaveBeenCalledWith(48);
 
-    // Tapping before 250 ms guard does NOT skip
     fireEvent.press(overlay);
     expect(onSkip).not.toHaveBeenCalled();
-
-    // At 250 ms guard clears -> pointerEvents flips to 'auto'
-    act(() => {
-      jest.advanceTimersByTime(SLOWMO_SKIP_GUARD_MS + 5);
-    });
+    advance(SLOWMO_SKIP_GUARD_MS + 5);
     expect(view.getByTestId('kill-cam-overlay').props.pointerEvents).toBe('auto');
-
-    // At 350 ms subtle "Tap to continue" whisper appears
-    act(() => {
-      jest.advanceTimersByTime(SLOWMO_SKIP_HINT_MS - SLOWMO_SKIP_GUARD_MS);
-    });
+    advance(SLOWMO_SKIP_HINT_MS - SLOWMO_SKIP_GUARD_MS);
     expect(view.getByTestId('kill-cam-skip-hint')).toBeTruthy();
 
-    // Tap to skip fires band.finale(true) and hands off immediately via onSkip
     fireEvent.press(view.getByTestId('kill-cam-overlay'));
     expect(finaleSpy).toHaveBeenCalledWith(true);
-    expect(onSkip).toHaveBeenCalledTimes(1);
-    expect(view.queryByTestId('kill-cam-overlay')).toBeNull();
+    expect([onSkip.mock.calls.length, view.queryByTestId('kill-cam-overlay')]).toEqual([1, null]);
   });
 
   it('plays brisk 350ms routine clear slash without slowMoDefeat drag', () => {
     jest.useFakeTimers();
     const slowMoSpy = jest.spyOn(band, 'slowMoDefeat').mockImplementation(() => {});
-    const view = render(
-      <KillCamOverlay
-        ignition={makeIgnition({ lethal: true, isBossOrElite: false })}
-        victory
-        stars={2}
-        endReason="defeated"
-        isBoss={false}
-        cinemaMode="brisk"
-        triggerNow={true}
-        anchors={makeStubAnchors()}
-        stageSize={{ w: 390, h: 844 }}
-        enabled
-      />
-    );
-    expect(view.getByTestId('kill-cam-overlay')).toBeTruthy();
-    expect(view.getByTestId('kill-cam-slash-1')).toBeTruthy();
-    expect(view.queryByTestId('kill-cam-boss-slash-2')).toBeNull();
-    expect(slowMoSpy).not.toHaveBeenCalled();
-
-    act(() => {
-      jest.advanceTimersByTime(SLOWMO_BRISK_TOTAL_MS + 10);
-    });
+    const view = render(killCamEl({ stars: 2, cinemaMode: 'brisk' }));
+    expect([Boolean(view.getByTestId('kill-cam-overlay')), Boolean(view.getByTestId('kill-cam-slash-1')), view.queryByTestId('kill-cam-boss-slash-2'), slowMoSpy.mock.calls.length]).toEqual([true, true, null, 0]);
+    advance(SLOWMO_BRISK_TOTAL_MS + 10);
     expect(view.queryByTestId('kill-cam-overlay')).toBeNull();
   });
 
   it('derives fatal source accurately from run.events and holds DefeatFreezeOverlay for 300ms (180ms reduced)', () => {
     jest.useFakeTimers();
     const baseRun = createRun(getLevel('2-3'), createNewSave(), { seed: 9 });
-    const withEvent = (ev: Partial<RunEvent>) => ({
-      ...baseRun,
-      status: 'lost' as const,
-      events: [{ id: 1, type: 'bomb', slots: [4], ...ev } as RunEvent],
-    });
+    const withEvent = (ev: Partial<RunEvent>) => ({ ...baseRun, status: 'lost' as const, events: [{ id: 1, type: 'bomb', slots: [4], ...ev } as RunEvent] });
+    expect([
+      resolveFatalSource(withEvent({ type: 'bomb', slots: [4] })),
+      resolveFatalSource(withEvent({ type: 'trap_sprung', slots: [2] })),
+      resolveFatalSource(withEvent({ type: 'foe_strike', slots: undefined })),
+      resolveFatalSource(withEvent({ type: 'time_up', slots: undefined })),
+    ]).toEqual([
+      { anchor: 'slot:4', tag: 'BOMB!', icon: 'lorc/time-bomb' }, { anchor: 'slot:2', tag: 'TRAPPED!', icon: 'lorc/wolf-trap' },
+      { anchor: 'foe', tag: 'FOE STRIKE!', icon: 'lorc/sword-clash' }, { anchor: 'clock', tag: "TIME'S UP!", icon: 'lorc/stopwatch' },
+    ]);
 
-    expect(resolveFatalSource(withEvent({ type: 'bomb', slots: [4] }))).toEqual({
-      anchor: 'slot:4',
-      tag: 'BOMB!',
-      icon: 'lorc/time-bomb',
-    });
-    expect(resolveFatalSource(withEvent({ type: 'trap_sprung', slots: [2] }))).toEqual({
-      anchor: 'slot:2',
-      tag: 'TRAPPED!',
-      icon: 'lorc/wolf-trap',
-    });
-    expect(resolveFatalSource(withEvent({ type: 'foe_strike', slots: undefined }))).toEqual({
-      anchor: 'foe',
-      tag: 'FOE STRIKE!',
-      icon: 'lorc/sword-clash',
-    });
-    expect(resolveFatalSource(withEvent({ type: 'time_up', slots: undefined }))).toEqual({
-      anchor: 'clock',
-      tag: "TIME'S UP!",
-      icon: 'lorc/stopwatch',
-    });
-
-    const onComplete = jest.fn();
+    const [onComplete, onReduced] = [jest.fn(), jest.fn()];
     const anchors = makeStubAnchors({ 'slot:4': { x: 120, y: 360, w: 96, h: 120 } });
-    const view = render(
-      <DefeatFreezeOverlay
-        active
-        fatal={{ anchor: 'slot:4', tag: 'BOMB!', icon: 'lorc/time-bomb' }}
-        anchors={anchors}
-        stageSize={{ w: 390, h: 844 }}
-        enabled
-        onComplete={onComplete}
-      />
-    );
-    expect(view.getByTestId('defeat-freeze-overlay')).toBeTruthy();
-    expect(view.getByTestId('defeat-freeze-ring')).toBeTruthy();
-    expect(view.getByText('BOMB!')).toBeTruthy();
+    const view = render(<DefeatFreezeOverlay active fatal={{ anchor: 'slot:4', tag: 'BOMB!', icon: 'lorc/time-bomb' }} anchors={anchors} stageSize={{ w: 390, h: 844 }} enabled onComplete={onComplete} />);
+    expect([Boolean(view.getByTestId('defeat-freeze-overlay')), Boolean(view.getByTestId('defeat-freeze-ring')), Boolean(view.getByText('BOMB!'))]).toEqual([true, true, true]);
+    advance(DEFEAT_FREEZE_MS - 10); expect(onComplete).not.toHaveBeenCalled();
+    advance(15); expect(onComplete).toHaveBeenCalledTimes(1);
 
-    act(() => {
-      jest.advanceTimersByTime(DEFEAT_FREEZE_MS - 10);
-    });
-    expect(onComplete).not.toHaveBeenCalled();
-
-    act(() => {
-      jest.advanceTimersByTime(15);
-    });
-    expect(onComplete).toHaveBeenCalledTimes(1);
-
-    // Reduced-motion mode finishes cleanly at 180ms
-    const onReducedComplete = jest.fn();
-    render(
-      <DefeatFreezeOverlay
-        active
-        fatal={{ anchor: 'clock', tag: "TIME'S UP!", icon: 'lorc/stopwatch' }}
-        anchors={anchors}
-        stageSize={{ w: 390, h: 844 }}
-        enabled
-        reduced
-        onComplete={onReducedComplete}
-      />
-    );
-    act(() => {
-      jest.advanceTimersByTime(DEFEAT_FREEZE_REDUCED_MS + 5);
-    });
-    expect(onReducedComplete).toHaveBeenCalledTimes(1);
+    render(<DefeatFreezeOverlay active fatal={{ anchor: 'clock', tag: "TIME'S UP!", icon: 'lorc/stopwatch' }} anchors={anchors} stageSize={{ w: 390, h: 844 }} enabled reduced onComplete={onReduced} />);
+    advance(DEFEAT_FREEZE_REDUCED_MS + 5);
+    expect(onReduced).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('Wave 4C [FX-23]: band.stretch() 64th-note slip cap (<= 32ms) & fxMs scaling', () => {
   it('caps band.stretch() slip t0 - now <= 32 ms across slow, medium, and fast tempos', () => {
     setSfxEnabled(true);
-    const b = band as unknown as {
-      bpm: number;
-      nextTime: number;
-      clockOverride: number | null;
-      stretch: (fn: () => void) => number | null;
-    };
-    const origBpm = b.bpm;
-    const origNext = b.nextTime;
-    const origClock = b.clockOverride;
-    const chipMod = require('@/audio/chip');
-    const ensureSpy = jest.spyOn(chipMod.chip, 'ensure').mockReturnValue(true);
-
+    const b = band as unknown as { bpm: number; nextTime: number; clockOverride: number | null; stretch: (fn: () => void) => number | null };
+    const [origBpm, origNext, origClock] = [b.bpm, b.nextTime, b.clockOverride];
+    const ensureSpy = jest.spyOn(chip, 'ensure').mockReturnValue(true);
     try {
       for (const bpm of [68, 90, 110, 120, 148]) {
         b.bpm = bpm;
         for (const offset of [0.001, 0.015, 0.04, 0.07]) {
-          b.clockOverride = 10.0;
-          b.nextTime = 10.0 + offset;
+          b.clockOverride = 10.0; b.nextTime = 10.0 + offset;
           const slipMs = b.stretch(() => {});
-          expect(slipMs).not.toBeNull();
-          expect(slipMs!).toBeGreaterThanOrEqual(11.9);
-          expect(slipMs!).toBeLessThanOrEqual(32.01);
+          expect(slipMs !== null && slipMs >= 11.9 && slipMs <= 32.01).toBe(true);
         }
       }
-    } finally {
-      ensureSpy.mockRestore();
-      b.bpm = origBpm;
-      b.nextTime = origNext;
-      b.clockOverride = origClock;
-    }
+    } finally { ensureSpy.mockRestore(); b.bpm = origBpm; b.nextTime = origNext; b.clockOverride = origClock; }
   });
 
   it('scales MultiplierIgnition timers by fxClock.slow (fxMs)', () => {
-    jest.useFakeTimers();
-    fxClock.slow = 4;
-    const ignition = makeIgnition({ id: 303 });
-    const view = render(<MultiplierIgnition ignition={ignition} enabled impactMs={240} />);
-    // At 300ms real time under slow=4 (only 75ms logical time), must STILL be HIT
-    act(() => {
-      jest.advanceTimersByTime(300);
-    });
-    expect(view.getByText('HIT')).toBeTruthy();
-
-    // Past 4 × 240 = 960ms real time, slams cleanly to LAST HIT
-    act(() => {
-      jest.advanceTimersByTime(700);
-    });
-    expect(view.getByText('LAST HIT')).toBeTruthy();
+    jest.useFakeTimers(); fxClock.slow = 4;
+    const view = render(<MultiplierIgnition ignition={makeIgnition({ id: 303 })} enabled impactMs={240} />);
+    advance(300); expect(view.getByText('HIT')).toBeTruthy();
+    advance(700); expect(view.getByText('LAST HIT')).toBeTruthy();
   });
 });
 
@@ -544,99 +215,32 @@ describe('Wave 4C [FX-25]: useBurnTimer one-shot timeout + SharedValue (0 setInt
   it('completes at 250ms with pause/resume preservation, zero setIntervals, and Reanimated SharedValue progress', () => {
     jest.useFakeTimers();
     const setIntervalSpy = jest.spyOn(global, 'setInterval');
-    setIntervalSpy.mockClear();
-    resetPerfViolations();
-
+    setIntervalSpy.mockClear(); resetPerfViolations();
     const onComplete = jest.fn();
-    const { result, rerender } = renderHook(
-      ({ isPaused }: { isPaused: boolean }) =>
-        useBurnTimer({
-          isOnFire: true,
-          fireStartTime: 1000,
-          isPaused,
-          onComplete,
-        }),
-      { initialProps: { isPaused: false } }
-    );
+    const { result, rerender } = renderHook(({ isPaused }: { isPaused: boolean }) => useBurnTimer({ isOnFire: true, fireStartTime: 1000, isPaused, onComplete }), { initialProps: { isPaused: false } });
+    expect([setIntervalSpy.mock.calls.length, getPerfSnapshot().activeIntervals, typeof result.current.value]).toEqual([0, 0, 'number']);
 
-    // Zero setInterval calls or perfWatchdog intervals registered
-    expect(setIntervalSpy).not.toHaveBeenCalled();
-    expect(getPerfSnapshot().activeIntervals).toBe(0);
-    expect(typeof result.current.value).toBe('number');
-
-    // Advance 120ms, then pause
-    act(() => {
-      jest.advanceTimersByTime(120);
-    });
-    expect(onComplete).not.toHaveBeenCalled();
-
-    rerender({ isPaused: true });
-    act(() => {
-      jest.advanceTimersByTime(1000);
-    });
-    expect(onComplete).not.toHaveBeenCalled();
-
-    // Resume -> needs remaining ~130ms to hit FIRE_BURN_DURATION (250ms)
-    rerender({ isPaused: false });
-    act(() => {
-      jest.advanceTimersByTime(110);
-    });
-    expect(onComplete).not.toHaveBeenCalled();
-
-    act(() => {
-      jest.advanceTimersByTime(30);
-    });
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(result.current.value).toBe(1);
-
-    // Never fires twice
-    act(() => {
-      jest.advanceTimersByTime(FIRE_BURN_DURATION * 2);
-    });
-    expect(onComplete).toHaveBeenCalledTimes(1);
+    advance(120); expect(onComplete).not.toHaveBeenCalled();
+    rerender({ isPaused: true }); advance(1000); expect(onComplete).not.toHaveBeenCalled();
+    rerender({ isPaused: false }); advance(110); expect(onComplete).not.toHaveBeenCalled();
+    advance(30); expect([onComplete.mock.calls.length, result.current.value]).toEqual([1, 1]);
+    advance(FIRE_BURN_DURATION * 2); expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('Wave 4C [FX-14] & [FX-24]: AdventureRun effects propagation & GPU scaleX bars', () => {
   it('renders HpBar and SurgeBar with GPU scaleX fills (zero percentage width) and wires quiet={!effects}', () => {
     const maxed = createMaxedSave();
-    const save = {
-      ...createNewSave(),
-      seenMechanics: maxed.seenMechanics,
-      seenCoachMarks: maxed.seenCoachMarks,
-    };
-    // Level 3-1 has Shading Surge + Parry so both Threat Rail bars + HpBar mount
-    const level = getLevel('3-1');
-    const view = render(
-      <SafeAreaProvider initialMetrics={SAFE_METRICS}>
-        <AdventureRun
-          level={level}
-          save={save}
-          seed={42}
-          effects={false}
-          onFinish={jest.fn()}
-          onQuit={jest.fn()}
-          onRestart={jest.fn()}
-          onCoachMarkSeen={jest.fn()}
-        />
-      </SafeAreaProvider>
-    );
-
-    const hpFillStyle = StyleSheet.flatten(view.getByTestId('run-foe-hp-fill').props.style);
-    const hpTrailStyle = StyleSheet.flatten(view.getByTestId('run-foe-hp-trail').props.style);
-    expect(hpFillStyle.width).toBeUndefined();
-    expect(hpTrailStyle.width).toBeUndefined();
-    expect(hpFillStyle.transformOrigin).toBe('left center');
-
+    const save = { ...createNewSave(), seenMechanics: maxed.seenMechanics, seenCoachMarks: maxed.seenCoachMarks };
+    const view = render(wrapSafeArea(<AdventureRun level={getLevel('3-1')} save={save} seed={42} effects={false} onFinish={jest.fn()} onQuit={jest.fn()} onRestart={jest.fn()} onCoachMarkSeen={jest.fn()} />));
+    const [hpFill, hpTrail] = [StyleSheet.flatten(view.getByTestId('run-foe-hp-fill').props.style), StyleSheet.flatten(view.getByTestId('run-foe-hp-trail').props.style)];
+    expect([hpFill.width, hpTrail.width, hpFill.transformOrigin]).toEqual([undefined, undefined, 'left center']);
     const surgeFill = view.queryByTestId('surge-bar-fill');
     if (surgeFill) {
-      const surgeStyle = StyleSheet.flatten(surgeFill.props.style);
-      expect(surgeStyle.width).toBeUndefined();
-      expect(surgeStyle.transformOrigin).toBe('left center');
+      const surge = StyleSheet.flatten(surgeFill.props.style);
+      expect([surge.width, surge.transformOrigin]).toEqual([undefined, 'left center']);
     }
-
-    // Verify source wiring of quiet={!effects} and effects={effects} in AdventureRun
-    const runSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/adventure/components/AdventureRun.tsx'), 'utf8');
+    const runSrc = fs.readFileSync(path.join(path.resolve(__dirname, '..'), 'src/adventure/components/AdventureRun.tsx'), 'utf8');
     expect(runSrc).toMatch(/quiet=\{!effects\}/);
     expect(runSrc).toMatch(/effects=\{effects\}/);
     expect(ParryIntentBar).toBeDefined();

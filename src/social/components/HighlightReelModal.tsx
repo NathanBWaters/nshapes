@@ -1,10 +1,5 @@
 /**
- * Backward-compatible thin wrapper over the unified `ReplayTheaterModal`
- * opening directly in `initialMode="highlights"` (9:16 Highlight Video tab).
- *
- * All real-React Act 1 / Act 2 highlight playback, live combat audio,
- * `buildPreviewRunState`, `captureDomVideo` / `getVideoCaptureCapability`, and
- * sharing live in `ReplayTheaterModal.tsx`.
+ * Thin wrapper over unified `ReplayTheaterModal` opening directly in Highlights mode.
  */
 import React, { useState } from 'react';
 import { LazyModalBoundary } from '@/utils/lazySplit';
@@ -18,7 +13,6 @@ export type { HighlightReelAct };
 export interface HighlightReelModalProps {
   visible: boolean;
   plan: HighlightReelPlan | null;
-  /** Automatically begin recording the live React stage to MP4/WebM on open. */
   autoRecord?: boolean;
   onClose: () => void;
   onVideoExported?: (result: HighlightVideoResult) => void;
@@ -26,31 +20,13 @@ export interface HighlightReelModalProps {
   testID?: string;
 }
 
-const HighlightReelModal: React.FC<HighlightReelModalProps> = ({
-  visible,
-  plan,
-  autoRecord = false,
-  onClose,
-  onVideoExported,
-  serverBaseUrl,
-  testID = 'highlight-reel-modal',
-}) => {
+const HighlightReelModal: React.FC<HighlightReelModalProps> = ({ visible, autoRecord = false, testID = 'highlight-reel-modal', ...rest }) => {
   const [hasOpened, setHasOpened] = useState(visible);
   if (visible && !hasOpened) setHasOpened(true);
   if (!hasOpened) return null;
   return (
     <LazyModalBoundary>
-      <LazyReplayTheaterModal
-        visible={visible}
-        plan={plan}
-        initialMode="highlights"
-        autoRecord={autoRecord}
-        onClose={onClose}
-        onVideoExported={onVideoExported}
-        serverBaseUrl={serverBaseUrl}
-        closeTestID="highlight-reel-close"
-        testID={testID}
-      />
+      <LazyReplayTheaterModal visible={visible} initialMode="highlights" autoRecord={autoRecord} closeTestID="highlight-reel-close" testID={testID} {...rest} />
     </LazyModalBoundary>
   );
 };

@@ -1,302 +1,125 @@
 /**
- * Comprehensive verification & regression suite for the NShapes Full-Game
- * Unification V2 Sweep (D1–D10):
- *  - D1: Card Power (`bonusPoints`, no `charge`) vs. Permanent Board Slot Power (`slotBonus`) + Mirror Shard
- *  - D2: Unified Overshield (`shields` + `waveShields`), consumption order, mistake forgiveness,
- *        `shieldBlocked`, `forfeitShield`, and Tabby `Nine Lives` (`nineLives` + `vitality`)
- *  - D3: Manual Hint Ownership (`manualHintCardIds`, clearing `lastHintAtMs`) & Cosmetic `tutorialGlowCardIds`
- *  - D4: Canonical Echo Set Contract (`nextSetMultiplier`/Hot Streak manual-only, `T.echoSet` fold,
- *        Tightrope on Echo, manual-only Nth/Big Scoop/Zoomies/Jackpot, `purgeMarks` all 7 flavors, Tar Pit cleanup)
- *  - D5: Unified Patience (`5000ms` base via `patientWindowMs`) & Real-Time `Deep Freeze`
- *  - D6: `cleanseBoard` = Full Board Wipe (`wipeBoard` + `trapDefused`) & Canonical Seconds `bombTimer`
- *  - D7: `Chain Gang` → Real `BoardConnection` Links (`synergy.links`, NOT `marks`)
- *  - D8: 30-Node Honest Synergy Graph, Untimed `addTime` Fallback, & `Understudy` Synergy Mirroring
- *  - D9: Panda `Grudge` (Heart loss OR Shield block), Panda `0-9/1-9` & `0-10/1-10` independent topology,
- *        Tabby `missingHearts` / no double-dips / `Hot-Blooded`, Fox `Hot Streak` non-infinite cycle,
- *        Corgi `Zoomies` redeal-before-Fetch & selectable-only `grantBonusCards`
- *  - D10: Key P0 Bugfixes (routed `destroyCards` procs, single-fire Anti-Wipe,
- *         `Wild Card` Holo/Card Power/`jokers-rainbow`, `Hot Potato`/`Long Fuse` fire + `volcanic-toss`,
- *         `Greedy Chest` coins, `Blood Curse` & `Pink Hex`, `Tight Stage`, `reused_slots`/`linked_slots`/
- *         `_lastMatchedNumber`, `whiteout-mirage`, `hellfire-corona`, `prism-refraction`, `mint-completion`,
- *         `red-herring`, `crown-of-thorns`, `demolition-clock`, `quenchShading` on 4-trait, `encore-mask:second-act`)
+ * Verification & regression suite for the NShapes Full-Game Unification V2 Sweep (D1–D10).
  */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import GameBoard from '@/components/GameBoard';
 import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
 import { WEAPON_EVOLUTIONS, getWeaponEvolution } from '@/adventure/data/evolutions';
-import {
-  SYNERGY_ATTR_IDS,
-  SYNERGY_ATTR_META,
-  SYNERGY_FILTER_GROUPS,
-  WEAPON_SYNERGY_PROFILES,
-} from '@/adventure/data/synergy';
+import { SYNERGY_ATTR_IDS, SYNERGY_ATTR_META, SYNERGY_FILTER_GROUPS, WEAPON_SYNERGY_PROFILES } from '@/adventure/data/synergy';
 import { isCardMarked, isCardSticky } from '@/adventure/engine/cardPredicates';
 import { buildBalatroBreakdown } from '@/adventure/fx/MultiplierIgnition';
 import { BASE_PATIENCE_MS, MIN_PATIENCE_MS, patientWindowMs } from '@/adventure/engine/passives';
 import { createRun, runReducer } from '@/adventure/engine/run';
 import { canSelectCard, isCardSelectable } from '@/adventure/engine/sets';
-import {
-  beltSynergyOverlapWithOrder,
-  effectiveWeaponSynergyAttrs,
-  understudyMirrorTargetId,
-} from '@/adventure/loadout';
+import { beltSynergyOverlapWithOrder, effectiveWeaponSynergyAttrs, understudyMirrorTargetId } from '@/adventure/loadout';
 import type { AdventureSave, FeatureFlag, FoeDef, LevelRules, RunState, SynergyAttrId } from '@/adventure/types';
 import { alertsOf } from '@/audio/fightAudio';
 import type { Card, Color, Shape } from '@/types';
 import { createTrapWeaver } from '@/utils/enemies/tier1/trapWeaver';
 import { createVenomousCobra } from '@/utils/enemies/tier2/venomousCobra';
-import {
-  ALL_FEATURES,
-  eventsOf,
-  relic,
-  testLevel,
-  testSave,
-  withWeapons,
-} from './testUtils/adventureFight';
+import { ALL_FEATURES, eventsOf, relic, testLevel, testSave, withWeapons } from './testUtils/adventureFight';
 
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  getItem: jest.fn(() => Promise.resolve(null)),
-  setItem: jest.fn(() => Promise.resolve()),
-  removeItem: jest.fn(() => Promise.resolve()),
-}));
-
-jest.mock('@/audio', () => {
-  const band = new Proxy({}, { get: (_t, key) => (key === 'inFight' ? false : () => undefined) });
-  return { sfx: () => undefined, music: band, band, setMusicEnabled: () => undefined, setSfxOverride: () => undefined };
-});
-
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  Pattern: 'Pattern',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-}));
-
+jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
+jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioProxy());
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 jest.mock('@/components/Icon', () => {
   const ReactActual = require('react');
   const { View } = require('react-native');
-  const MockIcon = ({ name }: { name: string }) =>
-    ReactActual.createElement(View, { testID: `mock-icon-${name}` });
+  const MockIcon = ({ name }: { name: string }) => ReactActual.createElement(View, { testID: `mock-icon-${name}` });
   return { __esModule: true, default: MockIcon, Icon: MockIcon };
 });
 
-const mkCard = (
-  id: string,
-  shape: Shape,
-  color: Color,
-  number: 1 | 2 | 3,
-  extra: Partial<Card> = {}
-): Card => ({
-  id,
-  shape,
-  color,
-  number,
-  shading: 'solid',
-  selected: false,
-  ...extra,
-});
+const mkCard = (id: string, shape: Shape, color: Color, number: 1 | 2 | 3, extra: Partial<Card> = {}): Card =>
+  ({ id, shape, color, number, shading: 'solid', selected: false, ...extra });
 
 const cleanBoard = (): Card[] => [
-  mkCard('c0', 'oval', 'red', 1),
-  mkCard('c1', 'oval', 'red', 2),
-  mkCard('c2', 'oval', 'red', 3),
-  mkCard('c3', 'diamond', 'green', 1),
-  mkCard('c4', 'diamond', 'green', 2),
-  mkCard('c5', 'diamond', 'green', 3),
-  mkCard('c6', 'squiggle', 'purple', 1),
-  mkCard('c7', 'squiggle', 'purple', 2),
-  mkCard('c8', 'squiggle', 'purple', 3),
-  mkCard('c9', 'oval', 'green', 1),
-  mkCard('c10', 'diamond', 'purple', 2),
-  mkCard('c11', 'squiggle', 'red', 3),
+  mkCard('c0', 'oval', 'red', 1), mkCard('c1', 'oval', 'red', 2), mkCard('c2', 'oval', 'red', 3),
+  mkCard('c3', 'diamond', 'green', 1), mkCard('c4', 'diamond', 'green', 2), mkCard('c5', 'diamond', 'green', 3),
+  mkCard('c6', 'squiggle', 'purple', 1), mkCard('c7', 'squiggle', 'purple', 2), mkCard('c8', 'squiggle', 'purple', 3),
+  mkCard('c9', 'oval', 'green', 1), mkCard('c10', 'diamond', 'purple', 2), mkCard('c11', 'squiggle', 'red', 3),
 ];
 
 const startV2Fight = (
-  charms: string[] = [],
-  equippedEvolutions: Record<string, string> = {},
-  opts?: {
-    fighter?: AdventureSave['selectedFighter'];
-    foes?: FoeDef[];
-    rules?: Partial<LevelRules>;
-    features?: FeatureFlag[];
-    seed?: number;
-    weaponLevel?: number;
-  }
+  charms: string[] = [], equippedEvolutions: Record<string, string> = {},
+  opts?: { fighter?: AdventureSave['selectedFighter']; foes?: FoeDef[]; rules?: Partial<LevelRules>; features?: FeatureFlag[]; seed?: number; weaponLevel?: number },
 ): RunState => {
   const level = testLevel({
-    id: '4-5',
-    foes: opts?.foes ?? [{ name: 'V2 Dummy', hp: 500_000 }],
-    rules: {
-      boardSize: 12,
-      timer: 180,
-      attributes: ['shape', 'color', 'number'],
-      ...(opts?.rules ?? {}),
-    },
+    id: '4-5', foes: opts?.foes ?? [{ name: 'V2 Dummy', hp: 500_000 }],
+    rules: { boardSize: 12, timer: 180, attributes: ['shape', 'color', 'number'], ...(opts?.rules ?? {}) },
   });
-  const weaponLevel = opts?.weaponLevel ?? 3;
-  const legacyWeaponTiers: Record<string, number> = {};
-  for (const w of charms) legacyWeaponTiers[w] = Math.max(0, weaponLevel - 1);
+  const legacyWeaponTiers = Object.fromEntries(charms.map(w => [w, Math.max(0, (opts?.weaponLevel ?? 3) - 1)]));
   const save = testSave({
-    selectedFighter: opts?.fighter ?? 'Axolotl',
-    stars: { '1-10': 3, '2-10': 3 }, // Unlock 5 charm slots so 4+ charm test loadouts never truncate
-    armory: charms,
-    charms,
-    legacyWeaponTiers,
-    unlockedWeaponEvolutions: Object.values(equippedEvolutions),
-    equippedEvolutions,
+    selectedFighter: opts?.fighter ?? 'Axolotl', stars: { '1-10': 3, '2-10': 3 },
+    armory: charms, charms, legacyWeaponTiers, unlockedWeaponEvolutions: Object.values(equippedEvolutions), equippedEvolutions,
   });
-  return createRun(level, save, {
-    features: new Set(opts?.features ?? ALL_FEATURES),
-    seed: opts?.seed ?? 17,
-  });
+  return createRun(level, save, { features: new Set(opts?.features ?? ALL_FEATURES), seed: opts?.seed ?? 17 });
 };
 
 const matchAndReplace = (s: RunState, cards: Card[], hinted?: boolean): RunState => {
-  let next = runReducer(s, { type: 'MATCH', cards, hinted });
-  if (next.status === 'playing' && next.replacing.length > 0) {
-    next = runReducer(next, { type: 'REPLACE', ids: [...next.replacing] });
-  }
-  return next;
+  const next = runReducer(s, { type: 'MATCH', cards, hinted });
+  return next.status === 'playing' && next.replacing.length > 0 ? runReducer(next, { type: 'REPLACE', ids: [...next.replacing] }) : next;
 };
-
-// ─────────────────────────────────────────────────────────────────────────────
-// D1: Card Power vs. Permanent Board Slot Power + Mirror Shard
-// ─────────────────────────────────────────────────────────────────────────────
+const triggerEvo = (s: RunState, weaponId: string) => runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId });
+const miss038 = (s: RunState) => runReducer(s, { type: 'INVALID', cards: [s.board[0], s.board[3], s.board[8]] });
 
 describe('D1 — Card Power vs. Permanent Board Slot Power', () => {
   it('empowerBoard writes canonical card.bonusPoints (no card.charge), triggers bonusCardMatched, bumps board_power, and fires Corgi Fetch', () => {
-    let s = startV2Fight([], {}, { fighter: 'Corgi', seed: 11 });
-    // Put a deterministic rule that calls empowerBoard(+3) on Set #1 and another listening to bonusCardMatched
-    s = withWeapons(
-      s,
-      relic([
-        { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'empowerBoard', amount: 3 }], callout: 'Empowered!' },
-        { trigger: { on: 'bonusCardMatched' }, effects: [{ do: 'damage', amount: 11 }], callout: 'PowerPaid!' },
-      ])
-    );
-    s = { ...s, board: cleanBoard() };
-    // Set #1 empowers remaining board cards via canonical bonusPoints
-    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    const poweredSlots = s.board
-      .map((c, i) => ({ c, i }))
-      .filter(({ c }) => (c.bonusPoints ?? 0) >= 3);
-    expect(poweredSlots.length).toBeGreaterThanOrEqual(6);
-    for (const { c } of poweredSlots) {
-      expect('charge' in c).toBe(false);
-      expect(c.bonusPoints).toBeGreaterThanOrEqual(3);
-    }
-
-    // Set #2 matches a Set containing empowered cards (slots 3,4,5 were untouched on Set #1)
-    const set2 = [s.board[3], s.board[4], s.board[5]];
+    let s = withWeapons(startV2Fight([], {}, { fighter: 'Corgi', seed: 11 }), relic([
+      { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'empowerBoard', amount: 3 }], callout: 'Empowered!' },
+      { trigger: { on: 'bonusCardMatched' }, effects: [{ do: 'damage', amount: 11 }], callout: 'PowerPaid!' },
+    ]));
+    s = matchAndReplace({ ...s, board: cleanBoard() }, cleanBoard().slice(0, 3));
+    const powered = s.board.filter(c => (c.bonusPoints ?? 0) >= 3);
+    expect(powered.length).toBeGreaterThanOrEqual(6);
+    for (const c of powered) { expect('charge' in c).toBe(false); expect(c.bonusPoints).toBeGreaterThanOrEqual(3); }
+    const set2 = s.board.slice(3, 6);
     expect(set2.every(c => (c.bonusPoints ?? 0) >= 3)).toBe(true);
-    const bpBefore = s.synergy.board_power;
     const after2 = matchAndReplace(s, set2);
-    expect(after2.synergy.board_power).toBeGreaterThan(bpBefore);
+    expect(after2.synergy.board_power).toBeGreaterThan(s.synergy.board_power);
     expect(after2.events.some(e => e.text === 'PowerPaid!')).toBe(true);
-    // Corgi Fetch must recognize card.bonusPoints as a Power card and emit fetch!
     expect(after2.events.some(e => e.type === 'fetch')).toBe(true);
   });
 
   it('base Mirror Shard stamps +1 permanent Board Slot Power (slotBonus) onto reused slots', () => {
-    let s = startV2Fight(['mirror-shard'], {}, { fighter: 'Axolotl', seed: 23 });
-    s = { ...s, board: cleanBoard(), slotBonus: Array(12).fill(0) };
-
-    // Match slots [0, 1, 2]
-    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    // Now place a valid Set back onto slots [0, 1, 2] (reusing all 3 slots!)
-    const board2 = [...s.board];
-    board2[0] = mkCard('re0', 'oval', 'red', 1);
-    board2[1] = mkCard('re1', 'oval', 'red', 2);
-    board2[2] = mkCard('re2', 'oval', 'red', 3);
-    s = { ...s, board: board2 };
-
-    const after = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    expect(after.slotBonus?.[0]).toBeGreaterThanOrEqual(1);
-    expect(after.slotBonus?.[1]).toBeGreaterThanOrEqual(1);
-    expect(after.slotBonus?.[2]).toBeGreaterThanOrEqual(1);
-    // Slot Power persists on the board socket even after cards are replaced
+    let s: RunState = { ...startV2Fight(['mirror-shard'], {}, { fighter: 'Axolotl', seed: 23 }), board: cleanBoard(), slotBonus: Array(12).fill(0) };
+    s = matchAndReplace(s, s.board.slice(0, 3));
+    const reused = [mkCard('re0', 'oval', 'red', 1), mkCard('re1', 'oval', 'red', 2), mkCard('re2', 'oval', 'red', 3)];
+    const after = matchAndReplace({ ...s, board: [...reused, ...s.board.slice(3)] }, reused);
+    expect([after.slotBonus?.[0], after.slotBonus?.[1], after.slotBonus?.[2]].every(v => (v ?? 0) >= 1)).toBe(true);
     expect(after.board[0].id).not.toBe('re0');
-    expect(after.slotBonus?.[0]).toBeGreaterThanOrEqual(1);
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// D2: Unified Overshield (`shields` + `waveShields`) & Nine Lives
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('D2 — Unified Overshield & Nine Lives', () => {
   it('consumes waveShields before persistent shields, blocks ANY heart loss (mistake, trap, thorns, Hot Potato, unparried strike), emits shieldBlocked & bumps shields', () => {
-    let s = startV2Fight([], {}, {
+    let s = withWeapons(startV2Fight([], {}, {
       fighter: 'Axolotl',
-      foes: [{
-        name: 'Parry Foe',
-        hp: 500_000,
-        parry: {
-          attackName: 'Slam',
-          icon: 'lorc/cat',
-          counter: { kind: 'any' },
-          cooldownMs: 8000,
-          windupMs: 5000,
-          perfectWindowMs: 1500,
-          penalty: 'heart',
-          staggerMs: 4000,
-        },
-      }],
-    });
-    s = withWeapons(
-      s,
-      relic([{ trigger: { on: 'shieldBlocked' }, effects: [{ do: 'damage', amount: 17 }], callout: 'ShieldBash!' }])
-    );
+      foes: [{ name: 'Parry Foe', hp: 500_000, parry: { attackName: 'Slam', icon: 'lorc/cat', counter: { kind: 'any' }, cooldownMs: 8000, windupMs: 5000, perfectWindowMs: 1500, penalty: 'heart', staggerMs: 4000 } }],
+    }), relic([{ trigger: { on: 'shieldBlocked' }, effects: [{ do: 'damage', amount: 17 }], callout: 'ShieldBash!' }]));
     s = { ...s, board: cleanBoard(), hearts: 4, maxHearts: 4, waveShields: 1, shields: 4 };
 
-    // 1. Mistake consumes waveShields FIRST (1 -> 0), persistent shields stay 4, hearts stay 4
-    s = runReducer(s, { type: 'INVALID', cards: [s.board[0], s.board[3], s.board[8]] });
-    expect(s.waveShields).toBe(0);
-    expect(s.shields).toBe(4);
-    expect(s.hearts).toBe(4);
+    s = miss038(s);
+    expect([s.waveShields, s.shields, s.hearts]).toEqual([0, 4, 4]);
     expect(eventsOf(s, 'shield_blocked').length).toBeGreaterThanOrEqual(1);
     expect(s.events.some(e => e.text === 'ShieldBash!')).toBe(true);
     expect(s.synergy.shields).toBeGreaterThanOrEqual(1);
 
-    // 2. Exploding Time Bomb blocked by persistent Shield (4 -> 3)
-    const bombBoard = [...s.board];
-    bombBoard[4] = { ...bombBoard[4], hasCountdown: true, countdownTimer: 0.4 };
-    s = { ...s, board: bombBoard, timeBombIds: [bombBoard[4].id] };
-    s = runReducer(s, { type: 'TICK', ms: 600 });
-    expect(s.shields).toBe(3);
-    expect(s.hearts).toBe(4);
+    const b1 = [...s.board];
+    b1[4] = { ...b1[4], hasCountdown: true, countdownTimer: 0.4 };
+    s = runReducer({ ...s, board: b1, timeBombIds: [b1[4].id] }, { type: 'TICK', ms: 600 });
+    expect([s.shields, s.hearts]).toEqual([3, 4]);
 
-    // 3. Thorn Bush expiry blocked by persistent Shield (3 -> 2)
-    const thornBoard = [...s.board];
-    thornBoard[5] = { ...thornBoard[5], thornAt: s.elapsedMs + 500 };
-    s = { ...s, board: thornBoard };
-    s = runReducer(s, { type: 'TICK', ms: 600 });
-    expect(s.shields).toBe(2);
-    expect(s.hearts).toBe(4);
+    const b2 = [...s.board];
+    b2[5] = { ...b2[5], thornAt: s.elapsedMs + 500 };
+    s = runReducer({ ...s, board: b2 }, { type: 'TICK', ms: 600 });
+    expect([s.shields, s.hearts]).toEqual([2, 4]);
 
-    // 4. Unparried foe strike blocked by persistent Shield (2 -> 1)
-    s = { ...s, parry: { ...s.parry!, phase: 'windup', msLeft: 400, durationMs: 5000, warned: true } };
-    s = runReducer(s, { type: 'TICK', ms: 500 });
-    expect(s.shields).toBe(1);
-    expect(s.hearts).toBe(4);
+    s = runReducer({ ...s, parry: { ...s.parry!, phase: 'windup', msLeft: 400, durationMs: 5000, warned: true } }, { type: 'TICK', ms: 500 });
+    expect([s.shields, s.hearts]).toEqual([1, 4]);
 
-    // 5. Final Shield blocks another mistake cleanly (1 -> 0)
-    s = runReducer(s, { type: 'INVALID', cards: [s.board[0], s.board[3], s.board[8]] });
-    expect(s.shields).toBe(0);
-    expect(s.hearts).toBe(4);
+    s = miss038(s);
+    expect([s.shields, s.hearts]).toEqual([0, 4]);
   });
 
   it('Shield-blocked mistakes cleanly skip onMistakeGear (no Glass Sword shatter, Snowball halve, Greedy Chest reset, or Hot Potato bite)', () => {
@@ -304,54 +127,25 @@ describe('D2 — Unified Overshield & Nine Lives', () => {
     const board = cleanBoard();
     board[7] = { ...board[7], hot: true };
     board[8] = { ...board[8], chest: 12 };
-    s = {
-      ...s,
-      board,
-      hearts: 4,
-      maxHearts: 4,
-      shields: 1,
-      waveShields: 0,
-      gear: { ...s.gear, glassBroken: false, snowball: 4, potatoAtMs: s.elapsedMs + 9000 },
-    };
-
-    const after = runReducer(s, { type: 'INVALID', cards: [s.board[0], s.board[3], s.board[8]] });
-    expect(after.shields).toBe(0);
-    expect(after.hearts).toBe(4);
-    expect(after.gear.glassBroken).toBe(false);
-    expect(after.gear.snowball).toBe(4);
-    expect(after.board[8].chest).toBe(12);
+    s = { ...s, board, hearts: 4, maxHearts: 4, shields: 1, waveShields: 0, gear: { ...s.gear, glassBroken: false, snowball: 4, potatoAtMs: s.elapsedMs + 9000 } };
+    const after = miss038(s);
+    expect([after.shields, after.hearts, after.gear.glassBroken, after.gear.snowball, after.board[8].chest]).toEqual([0, 4, false, 4, 12]);
     expect(after.board.some(c => c.hot)).toBe(true);
     expect(after.events.some(e => e.text?.includes('Hot Potato'))).toBe(false);
   });
 
   it('forfeitShield spends Shield to execute thenEffects and Nine Lives emits nineLives & bumps vitality', () => {
-    // forfeitShield
-    let s = startV2Fight([], {}, { fighter: 'Axolotl' });
-    s = withWeapons(
-      s,
-      relic([
-        {
-          trigger: { on: 'manualSet' },
-          effects: [{ do: 'forfeitShield', amount: 1, thenEffects: [{ do: 'damage', amount: 30 }] }],
-          callout: 'ShieldShatter!',
-        },
-      ])
-    );
+    let s = withWeapons(startV2Fight([], {}, { fighter: 'Axolotl' }), relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'forfeitShield', amount: 1, thenEffects: [{ do: 'damage', amount: 30 }] }], callout: 'ShieldShatter!' }]));
     s = { ...s, board: cleanBoard(), shields: 2, waveShields: 0 };
     const hpBefore = s.foeHp;
-    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
+    s = matchAndReplace(s, s.board.slice(0, 3));
     expect(s.shields).toBe(1);
     expect(hpBefore - s.foeHp).toBeGreaterThanOrEqual(36);
 
-    // Nine Lives emits nineLives trigger & bumps vitality
-    let tabby = startV2Fight([], {}, { fighter: 'Orange Tabby' });
-    tabby = withWeapons(
-      tabby,
-      relic([{ trigger: { on: 'nineLives' }, effects: [{ do: 'damage', amount: 22 }], callout: 'CatSaved!' }])
-    );
+    let tabby = withWeapons(startV2Fight([], {}, { fighter: 'Orange Tabby' }), relic([{ trigger: { on: 'nineLives' }, effects: [{ do: 'damage', amount: 22 }], callout: 'CatSaved!' }]));
     tabby = { ...tabby, board: cleanBoard(), hearts: 1, maxHearts: 4, shields: 0, waveShields: 0 };
     const vitBefore = tabby.synergy.vitality;
-    tabby = runReducer(tabby, { type: 'INVALID', cards: [tabby.board[0], tabby.board[3], tabby.board[8]] });
+    tabby = miss038(tabby);
     expect(tabby.hearts).toBeGreaterThanOrEqual(1);
     expect(tabby.events.some(e => e.type === 'nine_lives')).toBe(true);
     expect(tabby.events.some(e => e.text === 'CatSaved!')).toBe(true);
@@ -359,23 +153,15 @@ describe('D2 — Unified Overshield & Nine Lives', () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// D3: Manual Hint Ownership & Cosmetic Tutorial Glow
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('D3 — Manual Hint Ownership & Cosmetic Tutorial Glow', () => {
   it('USE_HINT populates manualHintCardIds, stamps isHint, and clears growthMemo.lastHintAtMs immediately on hinted match', () => {
     let s = startV2Fight([], {}, { fighter: 'Axolotl' });
-    s = { ...s, board: cleanBoard(), stats: { ...s.stats, hints: 2, maxHints: 2 } };
-
-    s = runReducer(s, { type: 'USE_HINT' });
+    s = runReducer({ ...s, board: cleanBoard(), stats: { ...s.stats, hints: 2, maxHints: 2 } }, { type: 'USE_HINT' });
     expect(s.manualHintCardIds).toHaveLength(3);
     const hintedCards = s.board.filter(c => s.manualHintCardIds.includes(c.id));
     expect(hintedCards).toHaveLength(3);
     expect(hintedCards.every(c => c.isHint)).toBe(true);
     expect(s.growthMemo.lastHintAtMs).not.toBeNull();
-
-    // Matching the hinted Set clears manualHintCardIds AND clears growthMemo.lastHintAtMs (no 12s sticky hint bug!)
     s = matchAndReplace(s, hintedCards, true);
     expect(s.manualHintCardIds).toEqual([]);
     expect(s.growthMemo.lastHintAtMs).toBeNull();
@@ -384,257 +170,128 @@ describe('D3 — Manual Hint Ownership & Cosmetic Tutorial Glow', () => {
   it('GameBoard tutorialGlowCardIds glows cosmetically without marking onMatch hinted=true', () => {
     jest.useFakeTimers();
     try {
-      const baseRun = startV2Fight();
       const board = cleanBoard();
       const onMatch = jest.fn();
-      const view = render(
-        React.createElement(GameBoard, {
-          cards: board,
-          playerStats: baseRun.stats,
-          weapons: [],
-          isPlayerTurn: true,
-          activeAttributes: ['shape', 'color', 'number'],
-          onMatch,
-          onInvalidSelection: jest.fn(),
-          tutorialGlowCardIds: [board[0].id, board[1].id, board[2].id],
-          manualHintCardIds: [],
-        })
-      );
-
-      fireEvent.press(view.getByTestId('card-oval-red-1-solid'));
-      fireEvent.press(view.getByTestId('card-oval-red-2-solid'));
-      fireEvent.press(view.getByTestId('card-oval-red-3-solid'));
-      act(() => {
-        jest.advanceTimersByTime(150);
-      });
-
+      const view = render(React.createElement(GameBoard, {
+        cards: board, playerStats: startV2Fight().stats, weapons: [], isPlayerTurn: true,
+        activeAttributes: ['shape', 'color', 'number'], onMatch, onInvalidSelection: jest.fn(),
+        tutorialGlowCardIds: [board[0].id, board[1].id, board[2].id], manualHintCardIds: [],
+      }));
+      for (const id of ['card-oval-red-1-solid', 'card-oval-red-2-solid', 'card-oval-red-3-solid']) fireEvent.press(view.getByTestId(id));
+      act(() => { jest.advanceTimersByTime(150); });
       expect(onMatch).toHaveBeenCalledTimes(1);
-      const callArgs = onMatch.mock.calls[0];
-      // Cosmetic tutorialGlowCardIds must NEVER leak isHint onto affectedCards OR hinted: true onto meta!
-      expect((callArgs[0] as Card[]).every(c => !c.isHint)).toBe(true);
-      const meta = callArgs[3];
-      expect(meta?.hinted).toBe(false);
-    } finally {
-      jest.useRealTimers();
-    }
+      expect((onMatch.mock.calls[0][0] as Card[]).every(c => !c.isHint)).toBe(true);
+      expect(onMatch.mock.calls[0][3]?.hinted).toBe(false);
+    } finally { jest.useRealTimers(); }
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// D4: Echo Set Contract & Mark/Sticky Loose Ends
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('D4 — Canonical Echo Set Contract & Mark/Sticky Loose Ends', () => {
   it('reserves nextSetMultiplier & Fox Hot Streak for manual Sets, folds T.echoSet directly into Echo damage, fires Tightrope on Echo, and keeps Nth/Big Scoop/Zoomies/Jackpot manual-only', () => {
-    // 1. nextSetMultiplier & Hot Streak NOT stolen by Echo; T.echoSet folded directly into Echo damage
-    let fox = startV2Fight(['tightrope'], {}, { fighter: 'Sly Fox', seed: 19 });
-    fox = withWeapons(
-      fox,
-      relic([
-        { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }], callout: 'EchoNow!' },
-        { trigger: { on: 'echoSet' }, effects: [{ do: 'damage', amount: 9 }], callout: 'EchoBoost!' },
-        { trigger: { on: 'everyNthSet', n: 2 }, effects: [{ do: 'damage', amount: 40 }], callout: 'ManualOnly2!' },
-      ])
-    );
-    // Start with nextSetMultiplier = 2 and Hot Streak armed; keep only 1-diff Echo Set on slots 3..5 so Tightrope boosts it cleanly
-    const echoBoard = cleanBoard();
-    for (let i = 6; i < 12; i++) echoBoard[i] = { ...echoBoard[i], isDud: true };
-    fox = {
-      ...fox,
-      board: echoBoard,
-      nextSetMultiplier: 2,
-      passive: { ...fox.passive, hotStreak: true },
-    };
-    const after1 = matchAndReplace(fox, [fox.board[0], fox.board[1], fox.board[2]]);
-    // Primary manual Set consumed nextSetMultiplier and Hot Streak; Echo Set did NOT trigger everyNthSet(2)
+    let fox = withWeapons(startV2Fight(['tightrope'], {}, { fighter: 'Sly Fox', seed: 19 }), relic([
+      { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }], callout: 'EchoNow!' },
+      { trigger: { on: 'echoSet' }, effects: [{ do: 'damage', amount: 9 }], callout: 'EchoBoost!' },
+      { trigger: { on: 'everyNthSet', n: 2 }, effects: [{ do: 'damage', amount: 40 }], callout: 'ManualOnly2!' },
+    ]));
+    const echoBoard = cleanBoard().map((c, i) => (i >= 6 ? { ...c, isDud: true } : c));
+    fox = { ...fox, board: echoBoard, nextSetMultiplier: 2, passive: { ...fox.passive, hotStreak: true } };
+    const after1 = matchAndReplace(fox, fox.board.slice(0, 3));
     expect(after1.events.some(e => e.text === 'ManualOnly2!')).toBe(false);
-    // Tightrope fires on Echo Set (non-zero bonus on 1-diff Echo Set!)
     expect(after1.fightMetrics.echoes).toBeGreaterThanOrEqual(1);
     expect(after1.events.filter(e => e.text === 'Tightrope').length).toBeGreaterThanOrEqual(2);
-    // T.echoSet (+9) folded directly into Echo followUp ((6 base + Tightrope + 9 echoSet) × 16 for 3D, NOT multiplied by parent Set's ×2 × 1.35!)
     const bd = buildBalatroBreakdown(after1.lastSetIgnition!);
     expect(bd.finalBonus).toBeGreaterThanOrEqual(23 * 16);
-    expect(bd.finalBonus).toBeLessThan(40 * 16); // Definitely NOT multiplied by parent's ×2.7!
-    // Now verify priming nextSetMultiplier during Set #1 is NOT stolen by an Echo triggered on Set #1!
-    let primeTest = startV2Fight([], {}, { fighter: 'Sly Fox', seed: 31 });
-    primeTest = withWeapons(
-      primeTest,
-      relic([
-        {
-          trigger: { on: 'firstSetOfWave' },
-          effects: [{ do: 'nextSetMultiplier', times: 2 }, { do: 'autoSet' }],
-          callout: 'PrimeThenEcho!',
-        },
-      ])
-    );
-    primeTest = { ...primeTest, board: cleanBoard() };
-    const afterPrime = matchAndReplace(primeTest, [primeTest.board[0], primeTest.board[1], primeTest.board[2]]);
-    expect(afterPrime.fightMetrics.echoes).toBe(1);
-    // Primed ×2 MUST survive the Echo Set so the player's NEXT manual Set receives it!
-    expect(afterPrime.nextSetMultiplier).toBe(2);
+    expect(bd.finalBonus).toBeLessThan(40 * 16);
 
-    // 2. Big Scoop, Zoomies, and Jackpot counters decrement on manual Sets only (NOT Echoes)
-    let ax = startV2Fight([], {}, { fighter: 'Axolotl', seed: 29 });
-    ax = withWeapons(ax, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }] }]));
-    ax = { ...ax, board: cleanBoard(), passive: { ...ax.passive, scoopIn: 4 } };
-    const axAfter = matchAndReplace(ax, [ax.board[0], ax.board[1], ax.board[2]]);
-    expect(axAfter.fightMetrics.echoes).toBe(1);
-    expect(axAfter.passive.scoopIn).toBe(3); // decremented ONCE for manual Set, NOT twice!
+    const prime = { ...withWeapons(startV2Fight([], {}, { fighter: 'Sly Fox', seed: 31 }), relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'nextSetMultiplier', times: 2 }, { do: 'autoSet' }], callout: 'PrimeThenEcho!' }])), board: cleanBoard() };
+    const afterPrime = matchAndReplace(prime, prime.board.slice(0, 3));
+    expect([afterPrime.fightMetrics.echoes, afterPrime.nextSetMultiplier]).toEqual([1, 2]);
 
-    let corgi = startV2Fight([], {}, { fighter: 'Corgi', seed: 33 });
-    corgi = withWeapons(corgi, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }] }]));
-    corgi = { ...corgi, board: cleanBoard(), passive: { ...corgi.passive, zoomiesIn: 4 } };
-    const corgiAfter = matchAndReplace(corgi, [corgi.board[0], corgi.board[1], corgi.board[2]]);
-    expect(corgiAfter.fightMetrics.echoes).toBe(1);
-    expect(corgiAfter.passive.zoomiesIn).toBe(3);
-
-    let panda = startV2Fight([], {}, { fighter: 'Panda', seed: 37 });
-    panda = withWeapons(panda, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }] }]));
-    panda = { ...panda, board: cleanBoard() };
-    const pandaAfter = matchAndReplace(panda, [panda.board[0], panda.board[1], panda.board[2]]);
-    expect(pandaAfter.manualMatches).toBe(1);
-    expect(pandaAfter.matches).toBe(2);
+    const autoEcho = (fighter: AdventureSave['selectedFighter'], seed: number, extraPassive?: Partial<RunState['passive']>) => {
+      let r = withWeapons(startV2Fight([], {}, { fighter, seed }), relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'autoSet' }] }]));
+      r = { ...r, board: cleanBoard(), passive: { ...r.passive, ...extraPassive } };
+      return matchAndReplace(r, r.board.slice(0, 3));
+    };
+    const axAfter = autoEcho('Axolotl', 29, { scoopIn: 4 });
+    expect([axAfter.fightMetrics.echoes, axAfter.passive.scoopIn]).toEqual([1, 3]);
+    const corgiAfter = autoEcho('Corgi', 33, { zoomiesIn: 4 });
+    expect([corgiAfter.fightMetrics.echoes, corgiAfter.passive.zoomiesIn]).toEqual([1, 3]);
+    const pandaAfter = autoEcho('Panda', 37);
+    expect([pandaAfter.manualMatches, pandaAfter.matches]).toEqual([1, 2]);
   });
 
   it('purgeMarks clears & cashes all 7 unified Mark flavors (including rotating Bounty Poster) and Tar Pit clears non-Piñata health on row change', () => {
-    let s = startV2Fight(['bounty-poster'], {}, { fighter: 'Axolotl', seed: 41 });
-    s = withWeapons(
-      s,
-      relic([
-        {
-          trigger: { on: 'firstSetOfWave' },
-          effects: [{ do: 'purgeMarks', damageEach: 5 }],
-          callout: 'PurgeAll!',
-        },
-      ])
-    );
+    let s = withWeapons(startV2Fight(['bounty-poster'], {}, { fighter: 'Axolotl', seed: 41 }), relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'purgeMarks', damageEach: 5 }], callout: 'PurgeAll!' }]));
     const board = cleanBoard();
-    // Place all 7 Mark flavors on slots 3..9 (outside matched Set 0..2):
-    // 1) generic marked, 2) magnet, 3) greedy chest, 4) hot potato, 5) doubler (unlocked cursed idol), 6) pinata (bounty), 7) Wanted (color='red')
     board[3] = { ...board[3], marked: true };
     board[4] = { ...board[4], magnet: true };
     board[5] = { ...board[5], chest: 10 };
     board[6] = { ...board[6], hot: true };
     board[7] = { ...board[7], doubler: true };
     board[8] = { ...board[8], bounty: 12, health: 2 };
-    board[9] = mkCard('wanted-red', 'oval', 'red', 1); // matches bounty.color = 'red'
-
-    s = { ...s, board, gear: { ...s.gear, bounty: { attribute: 'color', value: 'red', left: 3 } } };
-    const after = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    expect(after.board[3].marked).toBeFalsy();
-    expect(after.board[4].magnet).toBeFalsy();
-    expect(after.board[5].chest).toBeUndefined();
-    expect(after.board[6].hot).toBeFalsy();
-    expect(after.board[7].doubler).toBeFalsy();
-    expect(after.board[8].bounty).toBeUndefined();
-    // Bounty rotated after Wanted cards were purged!
+    board[9] = mkCard('wanted-red', 'oval', 'red', 1);
+    const after = matchAndReplace({ ...s, board, gear: { ...s.gear, bounty: { attribute: 'color', value: 'red', left: 3 } } }, board.slice(0, 3));
+    expect([after.board[3].marked, after.board[4].magnet, after.board[6].hot, after.board[7].doubler].every(v => !v)).toBe(true);
+    expect([after.board[5].chest, after.board[8].bounty]).toEqual([undefined, undefined]);
     expect(after.gear.bounty?.value).not.toBe('red');
     expect(after.board.slice(3, 9).every(c => !isCardMarked(c, null))).toBe(true);
 
-    // Tar Pit clears non-Piñata health: 2 when leaving tarRow (NEXT_WAVE)
-    let tar = startV2Fight(['tar-pit'], {}, {
-      fighter: 'Axolotl',
-      weaponLevel: 1,
-      foes: [{ name: 'W1', hp: 10 }, { name: 'W2', hp: 500 }],
-    });
-    const tarBoard = cleanBoard();
-    // Simulate previous wave's tarRow=0 (tar:1, health:2) including one Piñata (slot 2) and non-Piñata (slots 0, 1)
-    tarBoard[0] = { ...tarBoard[0], tar: 1, health: 2 };
-    tarBoard[1] = { ...tarBoard[1], tar: 1, health: 2 };
-    tarBoard[2] = { ...tarBoard[2], tar: 1, health: 2, bounty: 10 };
-    tar = { ...tar, board: tarBoard, gear: { ...tar.gear, tarRow: 0 }, foeHp: 0, status: 'intermission' };
-    const nextWave = runReducer(tar, { type: 'NEXT_WAVE' });
+    let tar = startV2Fight(['tar-pit'], {}, { fighter: 'Axolotl', weaponLevel: 1, foes: [{ name: 'W1', hp: 10 }, { name: 'W2', hp: 500 }] });
+    const tb = cleanBoard();
+    tb[0] = { ...tb[0], tar: 1, health: 2 };
+    tb[1] = { ...tb[1], tar: 1, health: 2 };
+    tb[2] = { ...tb[2], tar: 1, health: 2, bounty: 10 };
+    const nextWave = runReducer({ ...tar, board: tb, gear: { ...tar.gear, tarRow: 0 }, foeHp: 0, status: 'intermission' }, { type: 'NEXT_WAVE' });
     const newRow = nextWave.gear.tarRow ?? -1;
-    // Any non-Piñata card outside new tarRow has its stale health: 2 cleared, while Piñata keeps health: 2!
-    nextWave.board.forEach((c, idx) => {
-      const row = Math.floor(idx / 3);
-      if (row !== newRow && !(c.bounty && c.bounty > 0)) {
-        expect(isCardSticky(c)).toBe(false);
-      }
-    });
-    expect(nextWave.board[2].bounty).toBe(10);
-    expect(nextWave.board[2].health).toBe(2);
+    nextWave.board.forEach((c, idx) => { if (Math.floor(idx / 3) !== newRow && !(c.bounty && c.bounty > 0)) expect(isCardSticky(c)).toBe(false); });
+    expect([nextWave.board[2].bounty, nextWave.board[2].health]).toEqual([10, 2]);
   });
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
-// D5: Unified Patience (5000ms) & Real-Time Deep Freeze
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('D5 — Unified Patience (5s Base) & Real-Time Deep Freeze', () => {
   it('patientWindowMs defaults to 5000ms and realElapsedMs keeps advancing during Deep Freeze', () => {
     const baseRun = startV2Fight([], {}, { fighter: 'Emperor Penguin' });
-    expect(BASE_PATIENCE_MS).toBe(5000);
-    expect(MIN_PATIENCE_MS).toBe(2500);
-    expect(patientWindowMs(baseRun as never)).toBe(5000);
-
-    // Deep Freeze stalls elapsedMs/timeLeft, but realElapsedMs keeps advancing so Patience triggers!
-    let s: RunState = { ...baseRun, board: cleanBoard(), frozenMs: 8000, timeLeft: 100, elapsedMs: 1000, realElapsedMs: 1000, lastMatchRealMs: 1000 };
-    s = runReducer(s, { type: 'TICK', ms: 5500 });
-    expect(s.timeLeft).toBe(100); // Frozen clock did not tick down
-    expect(s.realElapsedMs).toBe(6500); // Real elapsed time advanced 5500ms (>= 5000ms Patience!)
-    const afterSet = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
+    expect([BASE_PATIENCE_MS, MIN_PATIENCE_MS, patientWindowMs(baseRun as never)]).toEqual([5000, 2500, 5000]);
+    const s = runReducer({ ...baseRun, board: cleanBoard(), frozenMs: 8000, timeLeft: 100, elapsedMs: 1000, realElapsedMs: 1000, lastMatchRealMs: 1000 }, { type: 'TICK', ms: 5500 });
+    expect([s.timeLeft, s.realElapsedMs]).toEqual([100, 6500]);
+    const afterSet = matchAndReplace(s, s.board.slice(0, 3));
     expect(eventsOf(afterSet, 'patience').length).toBeGreaterThanOrEqual(1);
     expect(afterSet.fightMetrics.patientSets).toBeGreaterThanOrEqual(1);
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// D6: `cleanseBoard` = Full Board Wipe & Enemy `bombTimer` in Seconds
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('D6 — cleanseBoard Full Board Wipe & Canonical Bomb Timer Seconds', () => {
   it('cleanseBoard destroys every card via wipeBoard, triggering board_wipe and trapDefused on swept bombs/snares', () => {
-    let s = startV2Fight([], {}, { fighter: 'Axolotl' });
-    s = withWeapons(
-      s,
-      relic([
-        { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'cleanse' }], callout: 'CleanseWipe!' },
-        { trigger: { on: 'trapDefused' }, effects: [{ do: 'damage', amount: 13 }], callout: 'DefusedPay!' },
-      ])
-    );
+    const s = withWeapons(startV2Fight([], {}, { fighter: 'Axolotl' }), relic([
+      { trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'cleanse' }], callout: 'CleanseWipe!' },
+      { trigger: { on: 'trapDefused' }, effects: [{ do: 'damage', amount: 13 }], callout: 'DefusedPay!' },
+    ]));
     const board = cleanBoard();
     board[5] = { ...board[5], hasBomb: true, bombTimer: 9 };
     board[6] = { ...board[6], snare: 'right' };
     const oldIds = new Set(board.map(c => c.id));
-    s = { ...s, board };
-
-    const after = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
+    const after = matchAndReplace({ ...s, board }, board.slice(0, 3));
     expect(eventsOf(after, 'board_wipe').length).toBeGreaterThanOrEqual(1);
     expect(after.synergy.board_wipe).toBeGreaterThanOrEqual(1);
     expect(after.events.some(e => e.text === 'DefusedPay!')).toBe(true);
-    // Every single pre-wipe card was destroyed & replaced fresh
     expect(after.board.every(c => !oldIds.has(c.id))).toBe(true);
   });
 
   it('enemy bombTimer uses canonical seconds (never 10000s) across Trap Weaver, Venomous Cobra, and alertsOf', () => {
-    const board = cleanBoard();
-    const weaver = createTrapWeaver();
-    const startRes = weaver.onRoundStart(board);
-    const bombChange = startRes.cardModifications[0]?.changes;
-    expect(bombChange?.hasBomb).toBe(true);
-    expect(bombChange?.bombTimer).toBe(10); // 10 seconds, NOT 10000!
-
-    const cobra = createVenomousCobra();
+    const startRes = createTrapWeaver().onRoundStart(cleanBoard());
+    expect(startRes.cardModifications[0]?.changes).toMatchObject({ hasBomb: true, bombTimer: 10 });
     const spy = jest.spyOn(Math, 'random').mockReturnValue(0.01);
-    const drawn = cobra.onCardDraw(mkCard('c-draw', 'oval', 'red', 1));
+    const drawn = createVenomousCobra().onCardDraw(mkCard('c-draw', 'oval', 'red', 1));
     spy.mockRestore();
-    expect(drawn.hasBomb).toBe(true);
-    expect(drawn.bombTimer).toBe(10);
-
-    // alertsOf detects bombSoon cleanly at <= 5 seconds
-    const runWithBomb = startV2Fight();
-    const alertBoard = cleanBoard();
-    alertBoard[0] = { ...alertBoard[0], hasBomb: true, bombTimer: 4 };
-    expect(alertsOf({ ...runWithBomb, board: alertBoard }).bombSoon).toBe(true);
-    alertBoard[0] = { ...alertBoard[0], hasBomb: true, bombTimer: 9 };
-    expect(alertsOf({ ...runWithBomb, board: alertBoard }).bombSoon).toBe(false);
+    expect([drawn.hasBomb, drawn.bombTimer]).toEqual([true, 10]);
+    const base = startV2Fight();
+    const b = cleanBoard();
+    b[0] = { ...b[0], hasBomb: true, bombTimer: 4 };
+    expect(alertsOf({ ...base, board: b }).bombSoon).toBe(true);
+    b[0] = { ...b[0], hasBomb: true, bombTimer: 9 };
+    expect(alertsOf({ ...base, board: b }).bombSoon).toBe(false);
   });
 });
-
-// ─────────────────────────────────────────────────────────────────────────────
-// D7: `Chain Gang` → Real `BoardConnection` Links
-// ─────────────────────────────────────────────────────────────────────────────
 
 describe('D7 — Chain Gang Real Links', () => {
   it('Chain Gang creates real BoardConnection Links and bumps synergy.links (NOT synergy.marks)', () => {
@@ -644,49 +301,28 @@ describe('D7 — Chain Gang Real Links', () => {
     expect(s.connections[0].positionB).toBeGreaterThanOrEqual(0);
     expect(s.synergy.links).toBeGreaterThanOrEqual(1);
     expect(s.synergy.marks).toBe(0);
-    // Synergy profile is honest: enables/payoffs links, NOT marks
     expect(WEAPON_SYNERGY_PROFILES['chain-gang'].enables).toContain('links');
     expect(WEAPON_SYNERGY_PROFILES['chain-gang'].enables).not.toContain('marks');
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// D8: 30-Node Honest Synergy Graph, Untimed Fallback & Understudy Mirror
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('D8 — 30-Node Synergy Graph, Untimed addTime Fallback & Understudy Mirror', () => {
   it('has 30/30 valid Synergy nodes (including time, shields & evolutions) passing all density invariants', () => {
-    expect(SYNERGY_ATTR_IDS).toHaveLength(30);
-    expect(SYNERGY_ATTR_IDS).toContain('time');
-    expect(SYNERGY_ATTR_IDS).toContain('shields');
-    expect(SYNERGY_ATTR_IDS).toContain('evolutions');
-    expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(30);
-    expect(SYNERGY_FILTER_GROUPS).toHaveLength(24);
-
-    const counts = new Map<SynergyAttrId, { bridges: number; weapons: Set<string>; en: number; pa: number; an: number }>();
-    for (const id of SYNERGY_ATTR_IDS) counts.set(id, { bridges: 0, weapons: new Set(), en: 0, pa: 0, an: 0 });
+    expect([SYNERGY_ATTR_IDS.length, Object.keys(SYNERGY_ATTR_META).length, SYNERGY_FILTER_GROUPS.length]).toEqual([30, 30, 24]);
+    for (const k of ['time', 'shields', 'evolutions'] as const) expect(SYNERGY_ATTR_IDS).toContain(k);
+    const counts = new Map<SynergyAttrId, { bridges: number; weapons: Set<string>; en: number; pa: number; an: number }>(
+      SYNERGY_ATTR_IDS.map(id => [id, { bridges: 0, weapons: new Set(), en: 0, pa: 0, an: 0 }]),
+    );
     const tally = (wId: string, en: readonly SynergyAttrId[], pa: readonly SynergyAttrId[], an: readonly SynergyAttrId[]) => {
-      const eS = new Set(en);
-      const pS = new Set(pa);
-      const aS = new Set(an);
+      const [eS, pS, aS] = [new Set(en), new Set(pa), new Set(an)];
       const all = new Set<SynergyAttrId>([...eS, ...pS, ...aS]);
       for (const a of eS) counts.get(a)!.en += 1;
       for (const a of pS) counts.get(a)!.pa += 1;
       for (const a of aS) counts.get(a)!.an += 1;
-      if (all.size >= 2) {
-        for (const a of all) {
-          counts.get(a)!.bridges += 1;
-          counts.get(a)!.weapons.add(wId);
-        }
-      }
+      if (all.size >= 2) for (const a of all) { counts.get(a)!.bridges += 1; counts.get(a)!.weapons.add(wId); }
     };
-    for (const wId of ALL_ARMORY_WEAPON_IDS) {
-      const p = WEAPON_SYNERGY_PROFILES[wId];
-      tally(wId, p.enables, p.payoffs, p.anti);
-    }
-    for (const evo of WEAPON_EVOLUTIONS) {
-      tally(evo.weaponId, evo.enables ?? [], evo.payoffs ?? [], evo.anti ?? []);
-    }
+    for (const wId of ALL_ARMORY_WEAPON_IDS) { const p = WEAPON_SYNERGY_PROFILES[wId]; tally(wId, p.enables, p.payoffs, p.anti); }
+    for (const evo of WEAPON_EVOLUTIONS) tally(evo.weaponId, evo.enables ?? [], evo.payoffs ?? [], evo.anti ?? []);
     for (const id of SYNERGY_ATTR_IDS) {
       const sc = counts.get(id)!;
       expect(sc.bridges).toBeGreaterThanOrEqual(8);
@@ -698,213 +334,94 @@ describe('D8 — 30-Node Synergy Graph, Untimed addTime Fallback & Understudy Mi
   });
 
   it('addTime on untimed levels (timeLeft === null) extends active evolutions and grants bonus damage', () => {
-    let s = startV2Fight(
-      ['blast-powder'],
-      { 'blast-powder': 'blast-powder:supernova-core' },
-      { rules: { timer: undefined, moves: 20 } }
-    );
+    let s = startV2Fight(['blast-powder'], { 'blast-powder': 'blast-powder:supernova-core' }, { rules: { timer: undefined, moves: 20 } });
     expect(s.timeLeft).toBeNull();
-    // Activate evolution and attach a rule that calls { do: 'time', seconds: 4 }
-    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
-    s = runReducer(s, { type: 'TICK', ms: 4000 });
+    s = runReducer(triggerEvo(s, 'blast-powder'), { type: 'TICK', ms: 4000 });
     const remBefore = s.weaponEvolutions.find(e => e.weaponId === 'blast-powder')!.activeRemainingMs;
-    s = withWeapons(
-      s,
-      relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'time', seconds: 4 }], callout: 'UntimedTime!' }])
-    );
-    s = { ...s, board: cleanBoard() };
-    const hpBefore = s.foeHp;
-    const after = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    const remAfter = after.weaponEvolutions.find(e => e.weaponId === 'blast-powder')!.activeRemainingMs;
-    expect(remAfter).toBeGreaterThan(remBefore); // Extended by +2000ms (4 * 500ms)
+    s = { ...withWeapons(s, relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'time', seconds: 4 }], callout: 'UntimedTime!' }])), board: cleanBoard() };
+    const after = matchAndReplace(s, s.board.slice(0, 3));
+    expect(after.weaponEvolutions.find(e => e.weaponId === 'blast-powder')!.activeRemainingMs).toBeGreaterThan(remBefore);
     expect(after.synergy.time).toBeGreaterThanOrEqual(4);
-    expect(hpBefore - after.foeHp).toBeGreaterThanOrEqual(14); // 6 base + 8 (4 * 2) Time Surge bonus!
+    expect(s.foeHp - after.foeHp).toBeGreaterThanOrEqual(14);
   });
 
   it('Understudy dynamically mirrors its immediate left neighbor Synergy attrs (and mirrors nothing in slot 0)', () => {
     expect(understudyMirrorTargetId(['flint-spark', 'understudy'])).toBe('flint-spark');
     expect(understudyMirrorTargetId(['understudy', 'flint-spark'])).toBeNull();
-    expect(effectiveWeaponSynergyAttrs('understudy', ['flint-spark', 'understudy'])).toEqual(
-      effectiveWeaponSynergyAttrs('flint-spark', ['flint-spark', 'understudy'])
-    );
+    expect(effectiveWeaponSynergyAttrs('understudy', ['flint-spark', 'understudy'])).toEqual(effectiveWeaponSynergyAttrs('flint-spark', ['flint-spark', 'understudy']));
     expect(effectiveWeaponSynergyAttrs('understudy', ['understudy', 'flint-spark'])).toEqual([]);
     expect(beltSynergyOverlapWithOrder('understudy', ['flint-spark'])).toContain('burn');
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// D9: Panda Grudge & Non-Axolotl Skill Tree Upgrades
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('D9 — Panda Grudge, Fox Hot Streak & Corgi Zoomies', () => {
   it('Panda Grudge charges on Heart loss OR Shield block', () => {
-    // Grudge charges on Shield block AND on Heart loss!
-    let p = startV2Fight([], {}, { fighter: 'Panda' });
-    p = { ...p, board: cleanBoard(), hearts: 4, maxHearts: 4, waveShields: 1, shields: 0 };
+    let p: RunState = { ...startV2Fight([], {}, { fighter: 'Panda' }), board: cleanBoard(), hearts: 4, maxHearts: 4, waveShields: 1, shields: 0 };
     expect(p.passive.grudge).toBe(0);
-    // Mistake 1 -> blocked by Panda's wave Shield -> still builds +1 Grudge!
-    p = runReducer(p, { type: 'INVALID', cards: [p.board[0], p.board[3], p.board[8]] });
-    expect(p.hearts).toBe(4);
-    expect(p.waveShields).toBe(0);
-    expect(p.passive.grudge).toBe(1);
-    // Mistake 2 -> loses 1 heart -> builds +1 Grudge (total 2)!
-    p = runReducer(p, { type: 'INVALID', cards: [p.board[0], p.board[3], p.board[8]] });
-    expect(p.hearts).toBe(3);
-    expect(p.passive.grudge).toBe(2);
+    p = miss038(p);
+    expect([p.hearts, p.waveShields, p.passive.grudge]).toEqual([4, 0, 1]);
+    p = miss038(p);
+    expect([p.hearts, p.passive.grudge]).toEqual([3, 2]);
   });
 
   it('Fox Hot Streak is non-infinite, and Corgi Zoomies runs redeal before Fetch & filters selectable cards', () => {
-    // 1. Sly Fox Hot Streak non-infinite cycle (at combo 5 / 4 steps where Hot Streak armed, next Set consumes it and stays false until next multiple!)
-    let fox = startV2Fight([], {}, { fighter: 'Sly Fox' });
-    fox = { ...fox, board: cleanBoard(), combo: 5, passive: { ...fox.passive, hotStreak: true } };
-    const foxAfter = matchAndReplace(fox, [fox.board[0], fox.board[1], fox.board[2]]);
-    expect(foxAfter.passive.hotStreak).toBe(false);
+    const fox = { ...startV2Fight([], {}, { fighter: 'Sly Fox' }), board: cleanBoard(), combo: 5, passive: { ...startV2Fight([], {}, { fighter: 'Sly Fox' }).passive, hotStreak: true } };
+    expect(matchAndReplace(fox, fox.board.slice(0, 3)).passive.hotStreak).toBe(false);
 
-    // 2. Corgi Zoomies runs redeal BEFORE Fetch (so Fetched Gold/Holo cards survive on the new board!)
     let corgi = startV2Fight([], {}, { fighter: 'Corgi', seed: 13 });
-    const board = cleanBoard();
-    board[0] = { ...board[0], bonusMoney: 5 }; // Gold card triggers Fetch
-    corgi = { ...corgi, board, passive: { ...corgi.passive, zoomiesIn: 1 } };
-    const afterZoom = matchAndReplace(corgi, [corgi.board[0], corgi.board[1], corgi.board[2]]);
-    const eventTypes = afterZoom.events.map(e => e.type);
-    const redealIdx = eventTypes.indexOf('redeal');
-    const fetchIdx = eventTypes.indexOf('fetch');
-    expect(redealIdx).toBeGreaterThanOrEqual(0);
-    expect(fetchIdx).toBeGreaterThan(redealIdx);
-    // The freshly Fetched Gold card survived on the newly redealt board!
+    const b = cleanBoard();
+    b[0] = { ...b[0], bonusMoney: 5 };
+    const afterZoom = matchAndReplace({ ...corgi, board: b, passive: { ...corgi.passive, zoomiesIn: 1 } }, b.slice(0, 3));
+    const types = afterZoom.events.map(e => e.type);
+    expect(types.indexOf('redeal')).toBeGreaterThanOrEqual(0);
+    expect(types.indexOf('fetch')).toBeGreaterThan(types.indexOf('redeal'));
     expect(afterZoom.board.some(c => (c.bonusMoney ?? 0) > 0)).toBe(true);
 
-    // Also verify grantBonusCards filters strictly to selectable non-snare cards (never empowers duds/locked/snared)
-    let corgiSel = startV2Fight([], {}, { fighter: 'Corgi', seed: 19 });
-    const selBoard = cleanBoard();
-    selBoard[0] = { ...selBoard[0], bonusPoints: 4 };
-    for (let i = 3; i < 11; i++) {
-      selBoard[i] = i % 3 === 0 ? { ...selBoard[i], isDud: true } : i % 3 === 1 ? { ...selBoard[i], locked: true, cursedUntil: corgiSel.elapsedMs + 9000 } : { ...selBoard[i], snare: 'right' };
-    }
-    corgiSel = { ...corgiSel, board: selBoard, passive: { ...corgiSel.passive, zoomiesIn: 5 } };
-    const afterSel = matchAndReplace(corgiSel, [corgiSel.board[0], corgiSel.board[1], corgiSel.board[2]]);
-    for (const c of afterSel.board) {
-      if (c.isDud || c.locked || c.snare) {
-        expect(c.bonusPoints ?? 0).toBe(0);
-      }
-    }
-    // Only selectable card (slot 11) received the Fetched Card Power!
+    const corgiSel = startV2Fight([], {}, { fighter: 'Corgi', seed: 19 });
+    const selBoard = cleanBoard().map((c, i) =>
+      i === 0 ? { ...c, bonusPoints: 4 }
+        : i >= 3 && i < 11 ? (i % 3 === 0 ? { ...c, isDud: true } : i % 3 === 1 ? { ...c, locked: true, cursedUntil: corgiSel.elapsedMs + 9000 } : { ...c, snare: 'right' as const }) : c,
+    );
+    const afterSel = matchAndReplace({ ...corgiSel, board: selBoard, passive: { ...corgiSel.passive, zoomiesIn: 5 } }, selBoard.slice(0, 3));
+    for (const c of afterSel.board) if (c.isDud || c.locked || c.snare) expect(c.bonusPoints ?? 0).toBe(0);
     expect(afterSel.board[11].bonusPoints).toBeGreaterThan(0);
   });
 });
 
-// ─────────────────────────────────────────────────────────────────────────────
-// D10: Key P0 Bugfixes Verification
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('D10 — Key P0 Bugfixes', () => {
   it('applyMatch routes base blast/laser/ricochet through destroyCards so dullLasers, pinball-frenzy, butterfly-effect, and blastShieldSpec fire on base weapon procs', () => {
-    // 1. dullLasers on base Prismatic Ray laser proc -> marks & empowers crossed cards instead of destroying them!
-    let sLaser = startV2Fight(
-      ['prismatic-ray'],
-      { 'prismatic-ray': 'prismatic-ray:orbital-lance' },
-      { fighter: 'Axolotl', seed: 3 }
-    );
-    sLaser = runReducer(sLaser, { type: 'DEV_TRIGGER_EVO', weaponId: 'prismatic-ray' });
-    sLaser = {
-      ...sLaser,
-      board: cleanBoard(),
-      baseChances: { ...sLaser.baseChances, laserChance: 100 },
-      stats: {
-        ...sLaser.stats,
-        laserChance: 100,
-        effectCaps: { ...sLaser.stats.effectCaps!, laser: 100 },
-      },
-    };
-    const afterLaser = matchAndReplace(sLaser, [sLaser.board[0], sLaser.board[1], sLaser.board[2]]);
-    const dulled = afterLaser.board.filter(c => c.marked && (c.bonusPoints ?? 0) >= 10);
-    expect(dulled.length).toBeGreaterThanOrEqual(1);
+    let sLaser = triggerEvo(startV2Fight(['prismatic-ray'], { 'prismatic-ray': 'prismatic-ray:orbital-lance' }, { seed: 3 }), 'prismatic-ray');
+    sLaser = { ...sLaser, board: cleanBoard(), baseChances: { ...sLaser.baseChances, laserChance: 100 }, stats: { ...sLaser.stats, laserChance: 100, effectCaps: { ...sLaser.stats.effectCaps!, laser: 100 } } };
+    expect(matchAndReplace(sLaser, sLaser.board.slice(0, 3)).board.filter(c => c.marked && (c.bonusPoints ?? 0) >= 10).length).toBeGreaterThanOrEqual(1);
 
-    // 2. pinball-frenzy (Circle Pinball) on base Chaos Shard ricochet -> refills hit slot with oval (Circle)
-    let sPin = startV2Fight(
-      ['chaos-shard'],
-      { 'chaos-shard': 'chaos-shard:pinball-frenzy' },
-      { fighter: 'Axolotl', seed: 9 }
-    );
-    sPin = runReducer(sPin, { type: 'DEV_TRIGGER_EVO', weaponId: 'chaos-shard' });
+    let sPin = triggerEvo(startV2Fight(['chaos-shard'], { 'chaos-shard': 'chaos-shard:pinball-frenzy' }, { seed: 9 }), 'chaos-shard');
     const pinBoard = cleanBoard();
     pinBoard[3] = mkCard('circle-hit', 'oval', 'green', 1);
-    sPin = {
-      ...sPin,
-      board: pinBoard,
-      baseChances: { ...sPin.baseChances, ricochetChance: 100 },
-      stats: { ...sPin.stats, ricochetChance: 100 },
-    };
-    const afterPin = matchAndReplace(sPin, [sPin.board[0], sPin.board[1], sPin.board[2]]);
-    expect(eventsOf(afterPin, 'ricochet').length).toBeGreaterThanOrEqual(1);
+    sPin = { ...sPin, board: pinBoard, baseChances: { ...sPin.baseChances, ricochetChance: 100 }, stats: { ...sPin.stats, ricochetChance: 100 } };
+    expect(eventsOf(matchAndReplace(sPin, sPin.board.slice(0, 3)), 'ricochet').length).toBeGreaterThanOrEqual(1);
 
-    // 3. butterfly-effect (Pinball Cage) on base Chaos Shard ricochet -> shrinks field below 12!
-    let sCage = startV2Fight(
-      ['chaos-shard'],
-      { 'chaos-shard': 'chaos-shard:butterfly-effect' },
-      { fighter: 'Axolotl', seed: 11 }
-    );
-    sCage = runReducer(sCage, { type: 'DEV_TRIGGER_EVO', weaponId: 'chaos-shard' });
-    sCage = {
-      ...sCage,
-      board: cleanBoard(),
-      baseChances: { ...sCage.baseChances, ricochetChance: 100 },
-      stats: { ...sCage.stats, ricochetChance: 100 },
-    };
-    const afterCage = matchAndReplace(sCage, [sCage.board[0], sCage.board[1], sCage.board[2]]);
-    expect(afterCage.board.length).toBeLessThan(12);
+    let sCage = triggerEvo(startV2Fight(['chaos-shard'], { 'chaos-shard': 'chaos-shard:butterfly-effect' }, { seed: 11 }), 'chaos-shard');
+    sCage = { ...sCage, board: cleanBoard(), baseChances: { ...sCage.baseChances, ricochetChance: 100 }, stats: { ...sCage.stats, ricochetChance: 100 } };
+    expect(matchAndReplace(sCage, sCage.board.slice(0, 3)).board.length).toBeLessThan(12);
 
-    // 4. blastShieldSpec (echo-chamber:acoustic-vault protects linked cards & stamps +1 slotBonus) fires on base Blast Powder proc!
-    let sShield = startV2Fight(
-      ['blast-powder', 'echo-chamber'],
-      { 'echo-chamber': 'echo-chamber:acoustic-vault' },
-      { fighter: 'Axolotl', seed: 15 }
-    );
-    sShield = runReducer(sShield, { type: 'DEV_TRIGGER_EVO', weaponId: 'echo-chamber' });
-    sShield = {
-      ...sShield,
-      board: cleanBoard(),
-      connections: [
-        { id: 'bs-1', positionA: 3, positionB: 4, createdAt: 0 },
-        { id: 'bs-2', positionA: 5, positionB: 6, createdAt: 0 },
-      ],
-      baseChances: { ...sShield.baseChances, explosionChance: 100 },
-      stats: { ...sShield.stats, explosionChance: 100 },
-    };
-    const afterShield = matchAndReplace(sShield, [sShield.board[0], sShield.board[1], sShield.board[2]]);
-    expect(afterShield.slotBonus?.some(v => v >= 1)).toBe(true);
+    let sShield = triggerEvo(startV2Fight(['blast-powder', 'echo-chamber'], { 'echo-chamber': 'echo-chamber:acoustic-vault' }, { seed: 15 }), 'echo-chamber');
+    sShield = { ...sShield, board: cleanBoard(), connections: [{ id: 'bs-1', positionA: 3, positionB: 4, createdAt: 0 }, { id: 'bs-2', positionA: 5, positionB: 6, createdAt: 0 }], baseChances: { ...sShield.baseChances, explosionChance: 100 }, stats: { ...sShield.stats, explosionChance: 100 } };
+    expect(matchAndReplace(sShield, sShield.board.slice(0, 3)).slotBonus?.some(v => v >= 1)).toBe(true);
   });
 
   it('Anti-Wipe evolutions fire ONCE per intercepted Board Wipe (never 2×–3×)', () => {
-    let s = startV2Fight(
-      ['chrono-shard'],
-      { 'chrono-shard': 'chrono-shard:time-sight' },
-      { fighter: 'Axolotl', seed: 19 }
-    );
-    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'chrono-shard' });
-    s = withWeapons(
-      s,
-      relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'wipeBoard' }], callout: 'TryWipe!' }])
-    );
-    s = { ...s, board: cleanBoard() };
-    const after = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    expect(eventsOf(after, 'wipe_cancelled')).toHaveLength(1);
-    expect(eventsOf(after, 'board_wipe')).toHaveLength(0);
+    let s = triggerEvo(startV2Fight(['chrono-shard'], { 'chrono-shard': 'chrono-shard:time-sight' }, { seed: 19 }), 'chrono-shard');
+    s = { ...withWeapons(s, relic([{ trigger: { on: 'firstSetOfWave' }, effects: [{ do: 'wipeBoard' }], callout: 'TryWipe!' }])), board: cleanBoard() };
+    const after = matchAndReplace(s, s.board.slice(0, 3));
+    expect([eventsOf(after, 'wipe_cancelled').length, eventsOf(after, 'board_wipe').length]).toEqual([1, 0]);
   });
 
   it('Wild Card arrives holo: true, adds Card Power on match, and jokers-rainbow counts as Rainbow + Shading ON', () => {
-    let s = startV2Fight(
-      ['wild-card'],
-      { 'wild-card': 'wild-card:jokers-rainbow' },
-      { fighter: 'Axolotl', seed: 21 }
-    );
-    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'wild-card' });
+    let s = triggerEvo(startV2Fight(['wild-card'], { 'wild-card': 'wild-card:jokers-rainbow' }, { seed: 21 }), 'wild-card');
     s = withWeapons(s, relic([{ trigger: { on: 'rainbow' }, effects: [{ do: 'damage', amount: 15 }], callout: 'WildRainbow!' }]));
-    const board = cleanBoard();
-    board[0] = { ...board[0], isWild: true, holo: true };
-    s = { ...s, board };
-    // Match non-Rainbow trio containing Wild Card (oval red 1 WILD + oval red 2 + oval red 3)
-    const after = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
+    const b = cleanBoard();
+    b[0] = { ...b[0], isWild: true, holo: true };
+    const after = matchAndReplace({ ...s, board: b }, b.slice(0, 3));
     expect(after.fightMetrics.rainbows).toBeGreaterThanOrEqual(1);
     expect(after.events.some(e => e.text === 'WildRainbow!')).toBe(true);
     expect(eventsOf(after, 'shading_on').length).toBeGreaterThanOrEqual(1);
@@ -912,255 +429,111 @@ describe('D10 — Key P0 Bugfixes', () => {
   });
 
   it('Hot Potato & Long Fuse base weapons ignite fire, hot-potato:volcanic-toss cancels fire in all-Blue Set, and Greedy Chest base weapon drops coins', () => {
-    // Greedy Chest base weapon drops coins (+2 + stacks)
-    let chestRun = startV2Fight(['greedy-chest'], {}, { fighter: 'Axolotl', seed: 25 });
-    const cBoard = cleanBoard();
-    cBoard[0] = { ...cBoard[0], chest: 10 };
-    chestRun = { ...chestRun, board: cBoard, coins: 0 };
-    const afterChest = matchAndReplace(chestRun, [chestRun.board[0], chestRun.board[1], chestRun.board[2]]);
-    expect(afterChest.coins).toBeGreaterThanOrEqual(5); // standard Set coins + Greedy Chest coin drop!
+    const cBoard = cleanBoard(); cBoard[0] = { ...cBoard[0], chest: 10 };
+    expect(matchAndReplace({ ...startV2Fight(['greedy-chest'], {}, { seed: 25 }), board: cBoard, coins: 0 }, cBoard.slice(0, 3)).coins).toBeGreaterThanOrEqual(5);
 
-    // Hot Potato base fire ignition + volcanic-toss cancels fire in all-Blue (color='green' = Blue in NShapes) Set!
-    let hpBase = startV2Fight(['hot-potato'], {}, { fighter: 'Axolotl', seed: 27 });
-    const hpBoard = cleanBoard();
-    hpBoard[0] = { ...hpBoard[0], hot: true };
-    hpBase = { ...hpBase, board: hpBoard };
-    const afterHpBase = matchAndReplace(hpBase, [hpBase.board[0], hpBase.board[1], hpBase.board[2]]);
-    expect(afterHpBase.fightMetrics.cardsBurned + eventsOf(afterHpBase, 'fire').length).toBeGreaterThanOrEqual(1);
+    const hpBoard = cleanBoard(); hpBoard[0] = { ...hpBoard[0], hot: true };
+    const afterHp = matchAndReplace({ ...startV2Fight(['hot-potato'], {}, { seed: 27 }), board: hpBoard }, hpBoard.slice(0, 3));
+    expect(afterHp.fightMetrics.cardsBurned + eventsOf(afterHp, 'fire').length).toBeGreaterThanOrEqual(1);
 
-    let hpCool = startV2Fight(
-      ['hot-potato'],
-      { 'hot-potato': 'hot-potato:volcanic-toss' },
-      { fighter: 'Axolotl', seed: 29 }
-    );
-    hpCool = runReducer(hpCool, { type: 'DEV_TRIGGER_EVO', weaponId: 'hot-potato' });
-    const blueBoard = cleanBoard();
-    // Slots 3,4,5 are all color 'green' (Blue in NShapes UI!)
-    blueBoard[3] = { ...blueBoard[3], hot: true };
-    hpCool = { ...hpCool, board: blueBoard, hearts: 2, maxHearts: 4, waveShields: 0 };
-    const afterCool = matchAndReplace(hpCool, [hpCool.board[3], hpCool.board[4], hpCool.board[5]]);
-    expect(afterCool.hearts).toBe(3);
-    expect(afterCool.waveShields).toBe(1);
+    let hpCool = triggerEvo(startV2Fight(['hot-potato'], { 'hot-potato': 'hot-potato:volcanic-toss' }, { seed: 29 }), 'hot-potato');
+    const blueBoard = cleanBoard(); blueBoard[3] = { ...blueBoard[3], hot: true };
+    const afterCool = matchAndReplace({ ...hpCool, board: blueBoard, hearts: 2, maxHearts: 4, waveShields: 0 }, blueBoard.slice(3, 6));
+    expect([afterCool.hearts, afterCool.waveShields]).toEqual([3, 1]);
     expect(afterCool.events.some(e => e.text === 'Cooled Off!')).toBe(true);
 
-    // Long Fuse base weapon ignites fire on hot-fuse match
-    let fuseRun = startV2Fight(['long-fuse'], {}, { fighter: 'Axolotl', seed: 31 });
-    const fBoard = cleanBoard();
-    fBoard[0] = { ...fBoard[0], fuseAt: fuseRun.elapsedMs + 2000, fuseHot: true };
-    fuseRun = { ...fuseRun, board: fBoard };
-    const afterFuse = matchAndReplace(fuseRun, [fuseRun.board[0], fuseRun.board[1], fuseRun.board[2]]);
+    const fuseRun = startV2Fight(['long-fuse'], {}, { seed: 31 });
+    const fBoard = cleanBoard(); fBoard[0] = { ...fBoard[0], fuseAt: fuseRun.elapsedMs + 2000, fuseHot: true };
+    const afterFuse = matchAndReplace({ ...fuseRun, board: fBoard }, fBoard.slice(0, 3));
     expect(afterFuse.fightMetrics.cardsBurned + eventsOf(afterFuse, 'fire').length).toBeGreaterThanOrEqual(1);
   });
 
   it('Blood Curse (canSelectCard/isCardSelectable) & Pink Hex (curseFlipPink) work cleanly', () => {
     const lockedCurse = mkCard('lc', 'oval', 'red', 1, { locked: true, cursedUntil: 15000 });
-    expect(isCardSelectable(lockedCurse, false)).toBe(false);
-    expect(isCardSelectable(lockedCurse, true)).toBe(true);
-
-    let s = startV2Fight(
-      ['cursed-idol'],
-      { 'cursed-idol': 'cursed-idol:hex-monolith' },
-      { fighter: 'Axolotl', seed: 33 }
-    );
+    expect([isCardSelectable(lockedCurse, false), isCardSelectable(lockedCurse, true)]).toEqual([false, true]);
+    let s = startV2Fight(['cursed-idol'], { 'cursed-idol': 'cursed-idol:hex-monolith' }, { seed: 33 });
     expect(canSelectCard(s, lockedCurse)).toBe(false);
-    s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'cursed-idol' });
-    expect(canSelectCard({ ...s, hearts: 2 }, lockedCurse)).toBe(true);
-    expect(canSelectCard({ ...s, hearts: 1 }, lockedCurse)).toBe(false);
+    s = triggerEvo(s, 'cursed-idol');
+    expect([canSelectCard({ ...s, hearts: 2 }, lockedCurse), canSelectCard({ ...s, hearts: 1 }, lockedCurse)]).toEqual([true, false]);
 
-    // Pink Hex (`curseFlipPink`): cursed card flips purple (Pink in UI) on unlock
-    let pinkRun = startV2Fight(
-      ['cursed-idol'],
-      { 'cursed-idol': 'cursed-idol:ancient-relic' },
-      { fighter: 'Axolotl', seed: 35 }
-    );
-    pinkRun = runReducer(pinkRun, { type: 'DEV_TRIGGER_EVO', weaponId: 'cursed-idol' });
-    const pBoard = cleanBoard();
-    // Make neighbors of slot 4 (slots 1,3,5,7) doublers so slot 4 deterministically lifts instead of spreading
-    for (const ni of [1, 3, 5, 7]) pBoard[ni] = { ...pBoard[ni], doubler: true };
-    pBoard[4] = { ...pBoard[4], color: 'red', locked: true, cursedUntil: pinkRun.elapsedMs + 500 };
-    pinkRun = { ...pinkRun, board: pBoard };
-    pinkRun = runReducer(pinkRun, { type: 'TICK', ms: 600 });
-    expect(pinkRun.board[4].locked).toBeFalsy();
-    expect(pinkRun.board[4].doubler).toBe(true);
-    expect(pinkRun.board[4].color).toBe('purple');
+    let pink = triggerEvo(startV2Fight(['cursed-idol'], { 'cursed-idol': 'cursed-idol:ancient-relic' }, { seed: 35 }), 'cursed-idol');
+    const pb = cleanBoard();
+    for (const ni of [1, 3, 5, 7]) pb[ni] = { ...pb[ni], doubler: true };
+    pb[4] = { ...pb[4], color: 'red', locked: true, cursedUntil: pink.elapsedMs + 500 };
+    pink = runReducer({ ...pink, board: pb }, { type: 'TICK', ms: 600 });
+    expect([pink.board[4].locked, pink.board[4].doubler, pink.board[4].color]).toEqual([undefined, true, 'purple']);
   });
 
   it('Tight Stage copies shared right weapon effects on compact board (<12), and reused_slots / linked_slots / _lastMatchedNumber persist across MATCH->REPLACE', () => {
-    // Tight Stage (`understudy:dress-rehearsal`): shrinks board by 3 (<12) and copies right weapon effects!
-    let ts = startV2Fight(
-      ['blast-powder', 'understudy', 'field-stone'],
-      { understudy: 'understudy:dress-rehearsal' },
-      { fighter: 'Axolotl', seed: 39 }
-    );
-    ts = { ...ts, board: cleanBoard() };
-    ts = runReducer(ts, { type: 'DEV_TRIGGER_EVO', weaponId: 'understudy' });
+    const ts = triggerEvo({ ...startV2Fight(['blast-powder', 'understudy', 'field-stone'], { understudy: 'understudy:dress-rehearsal' }, { seed: 39 }), board: cleanBoard() }, 'understudy');
     expect(ts.board.length).toBeLessThan(12);
     expect(getWeaponEvolution('understudy:dress-rehearsal')?.source.modifiers?.understudyCopyBothWhenCompact).toBe(true);
 
-    // _lastMatchedNumber persists from MATCH into REPLACE and powers reused_slots refill bias (`same_as_matched`)!
-    let numRun = startV2Fight([], {}, { fighter: 'Axolotl', seed: 43 });
-    numRun = withWeapons(
-      numRun,
-      relic([
-        {
-          trigger: { on: 'manualSet' },
-          effects: [{ do: 'setRefillBias', bias: { forceNumber: 'same_as_matched' }, scope: 'reused_slots' }],
-        },
-      ])
-    );
-    const nBoard = cleanBoard();
-    nBoard[0] = mkCard('n0', 'oval', 'red', 2);
-    nBoard[1] = mkCard('n1', 'diamond', 'green', 2);
-    nBoard[2] = mkCard('n2', 'squiggle', 'purple', 2);
-    numRun = { ...numRun, board: nBoard, gear: { ...numRun.gear, lastSetSlots: [0, 1, 2] } };
-    const afterMatch = runReducer(numRun, {
-      type: 'MATCH',
-      cards: [numRun.board[0], numRun.board[1], numRun.board[2]],
-    });
+    let numRun = withWeapons(startV2Fight([], {}, { seed: 43 }), relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'setRefillBias', bias: { forceNumber: 'same_as_matched' }, scope: 'reused_slots' }] }]));
+    const nb = [mkCard('n0', 'oval', 'red', 2), mkCard('n1', 'diamond', 'green', 2), mkCard('n2', 'squiggle', 'purple', 2), ...cleanBoard().slice(3)];
+    const afterMatch = runReducer({ ...numRun, board: nb, gear: { ...numRun.gear, lastSetSlots: [0, 1, 2] } }, { type: 'MATCH', cards: nb.slice(0, 3) });
     expect(afterMatch._lastMatchedNumber).toBe(2);
-    const afterReplace = runReducer(afterMatch, { type: 'REPLACE', ids: [...afterMatch.replacing] });
-    // Refilled reused slots [0,1,2] inherited number 2 from persisted _lastMatchedNumber!
-    expect([afterReplace.board[0].number, afterReplace.board[1].number, afterReplace.board[2].number]).toEqual([2, 2, 2]);
+    const afterRep = runReducer(afterMatch, { type: 'REPLACE', ids: [...afterMatch.replacing] });
+    expect([afterRep.board[0].number, afterRep.board[1].number, afterRep.board[2].number]).toEqual([2, 2, 2]);
   });
 
   it('verifies remaining D10 evolutions: whiteout-mirage, hellfire-corona, prism-refraction, mint-completion (+15), red-herring (+25), crown-of-thorns (1/turn), demolition-clock (2 hot fuses), quenchShading on 4-trait, and encore-mask:second-act', () => {
-    // 1. fog-lantern:whiteout-mirage -> flipping Fog switches Shading ON, turns flipped card Holo, +1 slot power
-    let fog = startV2Fight(['fog-lantern'], { 'fog-lantern': 'fog-lantern:whiteout-mirage' }, { seed: 51 });
-    fog = runReducer(fog, { type: 'DEV_TRIGGER_EVO', weaponId: 'fog-lantern' });
-    const fogBoard = cleanBoard();
-    fogBoard[4] = { ...fogBoard[4], isFaceDown: true, fogFlipAt: fog.elapsedMs + 400 };
-    fog = { ...fog, board: fogBoard, slotBonus: Array(12).fill(0) };
-    fog = runReducer(fog, { type: 'TICK', ms: 500 });
-    expect(fog.board[4].isFaceDown).toBe(false);
-    expect(fog.board[4].holo).toBe(true);
+    let fog = triggerEvo(startV2Fight(['fog-lantern'], { 'fog-lantern': 'fog-lantern:whiteout-mirage' }, { seed: 51 }), 'fog-lantern');
+    const fb = cleanBoard(); fb[4] = { ...fb[4], isFaceDown: true, fogFlipAt: fog.elapsedMs + 400 };
+    fog = runReducer({ ...fog, board: fb, slotBonus: Array(12).fill(0) }, { type: 'TICK', ms: 500 });
+    expect([fog.board[4].isFaceDown, fog.board[4].holo]).toEqual([false, true]);
     expect(fog.slotBonus?.[4]).toBeGreaterThanOrEqual(1);
     expect(eventsOf(fog, 'shading_on').length).toBeGreaterThanOrEqual(1);
 
-    // 2. flint-spark:hellfire-corona -> burning a Sticky card strips Sticky, ignites row, multiplies burnMult ×1.3
-    let hell = startV2Fight(['flint-spark'], { 'flint-spark': 'flint-spark:hellfire-corona' }, { seed: 53 });
-    hell = runReducer(hell, { type: 'DEV_TRIGGER_EVO', weaponId: 'flint-spark' });
-    const hBoard = cleanBoard();
-    hBoard[4] = { ...hBoard[4], health: 2, onFire: true };
-    hell = { ...hell, board: hBoard };
-    hell = runReducer(hell, { type: 'BURN', card: hBoard[4] });
-    expect(hell.fightScaling?.burnMult ?? 1).toBeCloseTo(1.3, 3);
+    let hell = triggerEvo(startV2Fight(['flint-spark'], { 'flint-spark': 'flint-spark:hellfire-corona' }, { seed: 53 }), 'flint-spark');
+    const hb = cleanBoard(); hb[4] = { ...hb[4], health: 2, onFire: true };
+    expect(runReducer({ ...hell, board: hb }, { type: 'BURN', card: hb[4] }).fightScaling?.burnMult ?? 1).toBeCloseTo(1.3, 3);
 
-    // 3. prismatic-ray:prism-refraction -> laser through Holo drains Holo, fires perpendicular laser, multiplies blastMult ×1.35
-    let refr = startV2Fight(['prismatic-ray'], { 'prismatic-ray': 'prismatic-ray:prism-refraction' }, { seed: 55 });
-    refr = runReducer(refr, { type: 'DEV_TRIGGER_EVO', weaponId: 'prismatic-ray' });
-    const rBoard = cleanBoard();
-    for (let i = 3; i < 12; i++) rBoard[i] = { ...rBoard[i], holo: true };
-    refr = {
-      ...refr,
-      board: rBoard,
-      baseChances: { ...refr.baseChances, laserChance: 100 },
-      stats: {
-        ...refr.stats,
-        laserChance: 100,
-        effectCaps: { ...refr.stats.effectCaps!, laser: 100 },
-      },
-    };
-    const afterRefr = matchAndReplace(refr, [refr.board[0], refr.board[1], refr.board[2]]);
+    let refr = triggerEvo(startV2Fight(['prismatic-ray'], { 'prismatic-ray': 'prismatic-ray:prism-refraction' }, { seed: 55 }), 'prismatic-ray');
+    const rb = cleanBoard().map((c, i) => (i >= 3 ? { ...c, holo: true } : c));
+    const afterRefr = matchAndReplace({ ...refr, board: rb, baseChances: { ...refr.baseChances, laserChance: 100 }, stats: { ...refr.stats, laserChance: 100, effectCaps: { ...refr.stats.effectCaps!, laser: 100 } } }, rb.slice(0, 3));
     expect(afterRefr.fightScaling?.blastMult ?? 1).toBeGreaterThanOrEqual(1.35);
     expect(afterRefr.fightMetrics.lasers).toBeGreaterThanOrEqual(2);
 
-    // 4. collectors-album:mint-completion -> +40% Set damage per banished color (cap 2)
-    const mintEvo = getWeaponEvolution('collectors-album:mint-completion')!;
-    expect(mintEvo.source.modifiers?.setMultPerScale?.[0]).toEqual({ scale: 'banishedColors', perUnit: 0.4, cap: 2 });
+    expect(getWeaponEvolution('collectors-album:mint-completion')!.source.modifiers?.setMultPerScale?.[0]).toEqual({ scale: 'banishedColors', perUnit: 0.4, cap: 2 });
 
-    // 5. decoy:red-herring -> skipping Parry sacrifices Decoy for wave Shield + blasts row (+25 dmg)
-    let decoy = startV2Fight(
-      ['decoy'],
-      { decoy: 'decoy:red-herring' },
-      {
-        foes: [{
-          name: 'Striker',
-          hp: 5000,
-          parry: {
-            attackName: 'Strike',
-            icon: 'lorc/cat',
-            counter: { kind: 'any' },
-            cooldownMs: 8000,
-            windupMs: 4000,
-            perfectWindowMs: 1200,
-            penalty: 'heart',
-            staggerMs: 3000,
-          },
-        }],
-        seed: 57,
-      }
-    );
-    decoy = runReducer(decoy, { type: 'DEV_TRIGGER_EVO', weaponId: 'decoy' });
-    const dBoard = cleanBoard();
-    dBoard[4] = { ...dBoard[4], decoyOf: dBoard[0].id };
-    decoy = {
-      ...decoy,
-      board: dBoard,
-      hearts: 4,
-      maxHearts: 4,
-      shields: 0,
-      waveShields: 0,
-      parry: { ...decoy.parry!, phase: 'windup', msLeft: 400, durationMs: 4000, warned: true },
-    };
+    let decoy = triggerEvo(startV2Fight(['decoy'], { decoy: 'decoy:red-herring' }, {
+      foes: [{ name: 'Striker', hp: 5000, parry: { attackName: 'Strike', icon: 'lorc/cat', counter: { kind: 'any' }, cooldownMs: 8000, windupMs: 4000, perfectWindowMs: 1200, penalty: 'heart', staggerMs: 3000 } }],
+      seed: 57,
+    }), 'decoy');
+    const db = cleanBoard(); db[4] = { ...db[4], decoyOf: db[0].id };
+    decoy = { ...decoy, board: db, hearts: 4, maxHearts: 4, shields: 0, waveShields: 0, parry: { ...decoy.parry!, phase: 'windup', msLeft: 400, durationMs: 4000, warned: true } };
     const hpBeforeDecoy = decoy.foeHp;
     decoy = runReducer(decoy, { type: 'TICK', ms: 500 });
-    expect(decoy.hearts).toBe(4); // wave Shield blocked the skipped-parry strike!
+    expect(decoy.hearts).toBe(4);
     expect(hpBeforeDecoy - decoy.foeHp).toBeGreaterThanOrEqual(25);
 
-    // 6. thorn-bush:crown-of-thorns -> fires ONCE (1/turn) on hurt or shieldBlocked (×1.4 Sets + row blast)
-    let crown = startV2Fight(['thorn-bush'], { 'thorn-bush': 'thorn-bush:crown-of-thorns' }, { seed: 59 });
-    crown = runReducer(crown, { type: 'DEV_TRIGGER_EVO', weaponId: 'thorn-bush' });
-    crown = { ...crown, board: cleanBoard(), hearts: 4, maxHearts: 4, shields: 1, waveShields: 0 };
-    crown = runReducer(crown, { type: 'INVALID', cards: [crown.board[0], crown.board[3], crown.board[8]] });
-    expect(crown.fightScaling?.fightMults?.['evo:thorn-bush:crown-of-thorns']?.value).toBeCloseTo(1.4, 3); // Single fire (×1.4), NOT double!
+    let crown = triggerEvo(startV2Fight(['thorn-bush'], { 'thorn-bush': 'thorn-bush:crown-of-thorns' }, { seed: 59 }), 'thorn-bush');
+    crown = miss038({ ...crown, board: cleanBoard(), hearts: 4, maxHearts: 4, shields: 1, waveShields: 0 });
+    expect(crown.fightScaling?.fightMults?.['evo:thorn-bush:crown-of-thorns']?.value).toBeCloseTo(1.4, 3);
 
-    // 7. long-fuse:demolition-clock -> 2 hot fuses on board + match one -> detonate all fuses + Board Wipe + ends evo
-    let demo = startV2Fight(['long-fuse'], { 'long-fuse': 'long-fuse:demolition-clock' }, { seed: 61 });
-    demo = runReducer(demo, { type: 'DEV_TRIGGER_EVO', weaponId: 'long-fuse' });
-    const demoBoard = cleanBoard();
-    demoBoard[0] = { ...demoBoard[0], fuseAt: demo.elapsedMs + 2000, fuseHot: true };
-    demoBoard[4] = { ...demoBoard[4], fuseAt: demo.elapsedMs + 2000, fuseHot: true };
-    demo = { ...demo, board: demoBoard };
-    const afterDemo = matchAndReplace(demo, [demo.board[0], demo.board[1], demo.board[2]]);
+    let demo = triggerEvo(startV2Fight(['long-fuse'], { 'long-fuse': 'long-fuse:demolition-clock' }, { seed: 61 }), 'long-fuse');
+    const dmoB = cleanBoard();
+    dmoB[0] = { ...dmoB[0], fuseAt: demo.elapsedMs + 2000, fuseHot: true };
+    dmoB[4] = { ...dmoB[4], fuseAt: demo.elapsedMs + 2000, fuseHot: true };
+    const afterDemo = matchAndReplace({ ...demo, board: dmoB }, dmoB.slice(0, 3));
     expect(eventsOf(afterDemo, 'board_wipe').length).toBeGreaterThanOrEqual(1);
     expect(afterDemo.weaponEvolutions.find(e => e.weaponId === 'long-fuse')?.phase).toBe('cooldown');
 
-    // 8. quenchShading works on native 4-trait boards (when non-Solid cards exist) and refuses double-farming when all Solid
-    let q4 = startV2Fight([], {}, { rules: { attributes: ['shape', 'color', 'number', 'shading'] }, seed: 63 });
-    q4 = withWeapons(
-      q4,
-      relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'quenchShading', thenEffects: [{ do: 'damage', amount: 35 }] }], callout: 'Quench4T!' }])
-    );
-    const q4Board = cleanBoard();
-    q4Board[5] = { ...q4Board[5], shading: 'striped' };
-    q4 = { ...q4, board: q4Board };
-    // Check immediately after MATCH (before REPLACE deals new 4-trait cards) that quenchShading flattened all board cards to solid!
-    const afterQ1Match = runReducer(q4, { type: 'MATCH', cards: [q4.board[0], q4.board[1], q4.board[2]] });
-    expect(eventsOf(afterQ1Match, 'shading_quenched').length).toBe(1);
+    const q4 = withWeapons(startV2Fight([], {}, { rules: { attributes: ['shape', 'color', 'number', 'shading'] }, seed: 63 }), relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'quenchShading', thenEffects: [{ do: 'damage', amount: 35 }] }], callout: 'Quench4T!' }]));
+    const q4b = cleanBoard(); q4b[5] = { ...q4b[5], shading: 'striped' };
+    const afterQ1Match = runReducer({ ...q4, board: q4b }, { type: 'MATCH', cards: q4b.slice(0, 3) });
+    expect(eventsOf(afterQ1Match, 'shading_quenched')).toHaveLength(1);
     expect(afterQ1Match.board.every(c => c.shading === 'solid')).toBe(true);
     const afterQ1 = runReducer(afterQ1Match, { type: 'REPLACE', ids: [...afterQ1Match.replacing] });
-    // Second match on already-solid board must NOT re-quench!
     const solidBoard = cleanBoard();
-    const afterQ2 = matchAndReplace({ ...afterQ1, board: solidBoard }, [solidBoard[0], solidBoard[1], solidBoard[2]]);
-    expect(afterQ2.fightMetrics.shadingQuenched).toBe(1); // Still 1 — refused to re-quench all-solid board!
+    expect(matchAndReplace({ ...afterQ1, board: solidBoard }, solidBoard.slice(0, 3)).fightMetrics.shadingQuenched).toBe(1);
 
-    // 9. encore-mask:second-act sets Pink refill bias BEFORE firing Echo Set
-    const secondAct = getWeaponEvolution('encore-mask:second-act')!;
-    const effs = secondAct.source.rules?.[0]?.effects ?? [];
-    expect(effs[0]?.do).toBe('setRefillBias');
-    expect(effs[1]?.do).toBe('autoSet');
-    let enc = startV2Fight(
-      ['blast-powder', 'encore-mask'],
-      { 'blast-powder': 'blast-powder:supernova-core', 'encore-mask': 'encore-mask:second-act' },
-      { seed: 65 }
-    );
-    enc = runReducer(enc, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
-    enc = runReducer(enc, { type: 'DEV_TRIGGER_EVO', weaponId: 'encore-mask' });
-    enc = { ...enc, board: cleanBoard() };
-    // Ascend blast-powder evolution (leaving encore-mask active) -> triggers second-act Echo + Pink refill!
-    const afterAscend = runReducer(enc, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
+    const effs = getWeaponEvolution('encore-mask:second-act')!.source.rules?.[0]?.effects ?? [];
+    expect([effs[0]?.do, effs[1]?.do]).toEqual(['setRefillBias', 'autoSet']);
+    let enc = triggerEvo(triggerEvo(startV2Fight(['blast-powder', 'encore-mask'], { 'blast-powder': 'blast-powder:supernova-core', 'encore-mask': 'encore-mask:second-act' }, { seed: 65 }), 'blast-powder'), 'encore-mask');
+    const afterAscend = triggerEvo({ ...enc, board: cleanBoard() }, 'blast-powder');
     expect(afterAscend.fightMetrics.echoes).toBeGreaterThanOrEqual(1);
-    const pinkCount = afterAscend.board.filter(c => c.color === 'purple').length;
-    expect(pinkCount).toBeGreaterThanOrEqual(2);
+    expect(afterAscend.board.filter(c => c.color === 'purple').length).toBeGreaterThanOrEqual(2);
   });
 });

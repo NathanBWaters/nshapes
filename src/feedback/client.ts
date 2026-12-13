@@ -1,119 +1,69 @@
 /**
- * HTTP Client for Item Feedback backed by the existing SocialHub Cloudflare Worker.
- *
- * Uses zero-login SocialProfile bearer auth when available and seamlessly falls
- * back to the device's `playerCode()` so anyone can submit & sync feedback even
- * before opening leaderboards or social features.
+ * HTTP Client for Item Feedback backed by the SocialHub Cloudflare Worker.
+ * Uses SocialProfile bearer auth when available and falls back to `playerCode()`.
  */
 import { playerCode } from '@/analytics/posthog';
 import { ensureSocialProfile, resolveSocialHttpBaseUrl, type SocialClientOptions } from '@/social/client';
 import { SocialProfileStorage } from '@/social/profile';
-import type {
-  FeedbackTargetType,
-  ItemFeedbackEntry,
-  ListMyFeedbackResponse,
-  SubmitItemFeedbackRequest,
-} from './protocol';
+import type { FeedbackTargetType, ItemFeedbackEntry, ListMyFeedbackResponse, SubmitItemFeedbackRequest } from './protocol';
 
-function getFetch(opts?: SocialClientOptions): typeof fetch | null {
-  if (opts?.fetchImpl) return opts.fetchImpl;
-  return typeof fetch === 'function' ? fetch : null;
-}
-
-async function resolveAuthContext(opts?: SocialClientOptions): Promise<{
-  token: string | null;
-  code: string;
-}> {
+async function resolveAuthContext(opts?: SocialClientOptions): Promise<{ token: string | null; code: string }> {
   const code = playerCode();
   const cached = SocialProfileStorage.load();
-  if (cached?.token) {
-    return { token: cached.token, code };
-  }
+  if (cached?.token) return { token: cached.token, code };
   try {
     const minted = await ensureSocialProfile(undefined, undefined, opts);
-    if (minted?.token) {
-      return { token: minted.token, code };
-    }
-  } catch {
-    // Graceful fallback to playerCode when offline or Worker unreachable
-  }
+    if (minted?.token) return { token: minted.token, code };
+  } catch { /* fallback to playerCode */ }
   return { token: null, code };
 }
 
-export async function submitItemFeedbackRemote(
-  payload: SubmitItemFeedbackRequest,
+async function feedbackFetch(
+  path: string,
+  req: { method?: string; jsonBody?: (code: string) => unknown; queryCode?: boolean },
   opts?: SocialClientOptions,
-): Promise<{ entry: ItemFeedbackEntry; created: boolean } | null> {
-  const fetchFn = getFetch(opts);
+): Promise<Response | null> {
+  const fetchFn = opts?.fetchImpl ?? (typeof fetch === 'function' ? fetch : null);
   if (!fetchFn) return null;
-
   const { token, code } = await resolveAuthContext(opts);
-  const baseUrl = resolveSocialHttpBaseUrl(opts?.serverBaseUrl);
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = {};
+  if (req.jsonBody) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
-
+  const qs = req.queryCode && code ? `?playerCode=${encodeURIComponent(code)}` : '';
   try {
-    const res = await fetchFn(`${baseUrl}/feedback`, {
-      method: 'POST',
+    const res = await fetchFn(`${resolveSocialHttpBaseUrl(opts?.serverBaseUrl)}${path}${qs}`, {
+      ...(req.method ? { method: req.method } : {}),
       headers,
-      body: JSON.stringify({
-        ...payload,
-        playerCode: payload.playerCode || code,
-      }),
+      ...(req.jsonBody ? { body: JSON.stringify(req.jsonBody(code)) } : {}),
     });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { entry?: ItemFeedbackEntry; created?: boolean };
-    if (!data?.entry) return null;
-    return { entry: data.entry, created: Boolean(data.created) };
+    return res.ok ? res : null;
   } catch {
     return null;
   }
 }
 
-export async function fetchMyFeedbackRemote(
-  opts?: SocialClientOptions,
-): Promise<ListMyFeedbackResponse | null> {
-  const fetchFn = getFetch(opts);
-  if (!fetchFn) return null;
+async function readJson<T>(res: Response | null): Promise<T | null> {
+  if (!res) return null;
+  try { return (await res.json()) as T; } catch { return null; }
+}
 
-  const { token, code } = await resolveAuthContext(opts);
-  const baseUrl = resolveSocialHttpBaseUrl(opts?.serverBaseUrl);
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
+export async function submitItemFeedbackRemote(
+  payload: SubmitItemFeedbackRequest, opts?: SocialClientOptions,
+): Promise<{ entry: ItemFeedbackEntry; created: boolean } | null> {
+  const data = await readJson<{ entry?: ItemFeedbackEntry; created?: boolean }>(
+    await feedbackFetch('/feedback', { method: 'POST', jsonBody: code => ({ ...payload, playerCode: payload.playerCode || code }) }, opts),
+  );
+  return data?.entry ? { entry: data.entry, created: Boolean(data.created) } : null;
+}
 
-  const qs = code ? `?playerCode=${encodeURIComponent(code)}` : '';
-  try {
-    const res = await fetchFn(`${baseUrl}/feedback/mine${qs}`, { headers });
-    if (!res.ok) return null;
-    const data = (await res.json()) as ListMyFeedbackResponse;
-    if (!data || !Array.isArray(data.entries)) return null;
-    return data;
-  } catch {
-    return null;
-  }
+export async function fetchMyFeedbackRemote(opts?: SocialClientOptions): Promise<ListMyFeedbackResponse | null> {
+  const data = await readJson<ListMyFeedbackResponse>(await feedbackFetch('/feedback/mine', { queryCode: true }, opts));
+  return data && Array.isArray(data.entries) ? data : null;
 }
 
 export async function deleteMyFeedbackRemote(
-  targetType: FeedbackTargetType,
-  targetId: string,
-  opts?: SocialClientOptions,
+  targetType: FeedbackTargetType, targetId: string, opts?: SocialClientOptions,
 ): Promise<boolean> {
-  const fetchFn = getFetch(opts);
-  if (!fetchFn) return false;
-
-  const { token, code } = await resolveAuthContext(opts);
-  const baseUrl = resolveSocialHttpBaseUrl(opts?.serverBaseUrl);
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const qs = code ? `?playerCode=${encodeURIComponent(code)}` : '';
-
-  try {
-    const res = await fetchFn(
-      `${baseUrl}/feedback/${encodeURIComponent(targetType)}/${encodeURIComponent(targetId)}${qs}`,
-      { method: 'DELETE', headers },
-    );
-    return res.ok;
-  } catch {
-    return false;
-  }
+  const path = `/feedback/${encodeURIComponent(targetType)}/${encodeURIComponent(targetId)}`;
+  return Boolean(await feedbackFetch(path, { method: 'DELETE', queryCode: true }, opts));
 }

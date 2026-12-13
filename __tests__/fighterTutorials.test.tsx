@@ -4,7 +4,6 @@
  */
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { CharacterName } from '@/types';
 import { isValidCombination } from '@/utils/gameUtils';
 import AdventureMode from '@/adventure/AdventureMode';
@@ -25,27 +24,7 @@ import {
 } from '@/adventure/progress';
 import type { AdventureSave } from '@/adventure/types';
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Text: 'Text',
-  TSpan: 'TSpan',
-  TextPath: 'TextPath',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-  ClipPath: 'ClipPath',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
 jest.mock('@/utils/storage', () => ({
   storage: { getString: jest.fn(() => undefined), set: jest.fn() },
@@ -58,30 +37,14 @@ jest.mock('@/audio', () => {
   return { sfx: jest.fn(), music: band, band, setMusicEnabled: jest.fn(), setSfxOverride: jest.fn() };
 });
 
-jest.mock('@/components/Icon', () => {
-  const { View: RNView, Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return (
-      <RNView testID={`fallback-icon-${name}`}>
-        <RNText>{name}</RNText>
-      </RNView>
-    );
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconFallbackView());
 
 jest.mock('@/adventure/components/Camp', () => {
   const actual = jest.requireActual('@/adventure/components/Camp');
   return actual;
 });
 
-const SAFE_AREA_METRICS = {
-  frame: { x: 0, y: 0, width: 390, height: 844 },
-  insets: { top: 0, left: 0, right: 0, bottom: 0 },
-};
-
-const wrap = (node: React.ReactElement) => (
-  <SafeAreaProvider initialMetrics={SAFE_AREA_METRICS}>{node}</SafeAreaProvider>
-);
+const wrap = (ui: React.ReactElement) => require('./testUtils/mockPresets').wrapSafeArea(ui);
 
 /**
  * Play a fighter's tutorial from Step 0 to completion strictly by following

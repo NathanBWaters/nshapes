@@ -12,39 +12,11 @@ import { EMPTY_FROZEN_WARDROBE, type FrozenAppearanceSnapshot } from '@/social/p
 import { fetchSocialLeaderboard, updateSocialUsername } from '@/social/client';
 import { SocialProfileStorage } from '@/social/profile';
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  Pattern: 'Pattern',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
-jest.mock('react-native-safe-area-context', () => {
-  const ReactActual = require('react');
-  return {
-    useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
-    SafeAreaInsetsContext: ReactActual.createContext({ top: 0, right: 0, bottom: 0, left: 0 }),
-  };
-});
+jest.mock('react-native-safe-area-context', () => require('./testUtils/mockPresets').mockSafeAreaContext());
 
-jest.mock('@/components/Icon', () => {
-  const { Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return <RNText>{name}</RNText>;
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconText());
 
 const capturedFighterAvatars: { character: string; loadoutOverride?: unknown }[] = [];
 

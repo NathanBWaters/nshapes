@@ -3,631 +3,237 @@ import * as path from 'path';
 import ts from 'typescript';
 
 const ROOT = path.resolve(__dirname, '..');
+const toRel = (absPath: string) => path.relative(ROOT, absPath).split(path.sep).join('/');
+const lineOf = (sf: ts.SourceFile, node: ts.Node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 
-function walkSourceFiles(
-  relDirs: readonly string[],
-  extensions: readonly string[] = ['.ts', '.tsx']
-): string[] {
+function walkSourceFiles(relDirs: readonly string[], extensions: readonly string[] = ['.ts', '.tsx']): string[] {
   const results: string[] = [];
-
   const visit = (absDir: string) => {
     if (!fs.existsSync(absDir)) return;
     for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
       const fullPath = path.join(absDir, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name === 'node_modules' || entry.name === '__tests__') continue;
-        visit(fullPath);
-      } else if (entry.isFile()) {
-        if (entry.name.endsWith('.d.ts')) continue;
-        if (/\.test\.[jt]sx?$/.test(entry.name)) continue;
-        if (extensions.some(ext => entry.name.endsWith(ext))) {
-          results.push(fullPath);
-        }
-      }
+      if (entry.isDirectory()) { if (entry.name !== 'node_modules' && entry.name !== '__tests__') visit(fullPath); }
+      else if (entry.isFile() && !entry.name.endsWith('.d.ts') && !/\.test\.[jt]sx?$/.test(entry.name) && extensions.some(ext => entry.name.endsWith(ext))) results.push(fullPath);
     }
   };
-
-  for (const rel of relDirs) {
-    visit(path.join(ROOT, rel));
-  }
-
+  for (const rel of relDirs) visit(path.join(ROOT, rel));
   return results.sort();
-}
-
-function toRel(absPath: string): string {
-  return path.relative(ROOT, absPath).split(path.sep).join('/');
 }
 
 function parseTsFile(absPath: string): { source: string; sf: ts.SourceFile } {
   const source = fs.readFileSync(absPath, 'utf8');
-  const scriptKind = absPath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const sf = ts.createSourceFile(absPath, source, ts.ScriptTarget.Latest, true, scriptKind);
-  return { source, sf };
+  return { source, sf: ts.createSourceFile(absPath, source, ts.ScriptTarget.Latest, true, absPath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS) };
 }
 
-function lineOf(sf: ts.SourceFile, node: ts.Node): number {
-  return sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+function walkAst(root: ts.Node, onNode: (node: ts.Node) => boolean | void): void {
+  const visit = (n: ts.Node) => { if (onNode(n) !== true) ts.forEachChild(n, visit); };
+  visit(root);
 }
 
-function getJsxPropStringValue(
-  attrs: ts.JsxAttributes,
-  propName: string
-): string | null {
+function unwrapJsxOpening(expr: ts.Expression): ts.JsxOpeningLikeElement | null {
+  let cur = expr;
+  while (ts.isParenthesizedExpression(cur)) cur = cur.expression;
+  return ts.isJsxElement(cur) ? cur.openingElement : ts.isJsxSelfClosingElement(cur) ? cur : null;
+}
+
+function getJsxPropStringValue(attrs: ts.JsxAttributes, propName: string): string | null {
   for (const prop of attrs.properties) {
-    if (!ts.isJsxAttribute(prop)) continue;
-    if (prop.name.getText() !== propName) continue;
-    if (!prop.initializer) return null;
-    if (ts.isStringLiteral(prop.initializer)) {
-      return prop.initializer.text;
-    }
-    if (
-      ts.isJsxExpression(prop.initializer) &&
-      prop.initializer.expression &&
-      ts.isStringLiteralLike(prop.initializer.expression)
-    ) {
-      return prop.initializer.expression.text;
-    }
+    if (!ts.isJsxAttribute(prop) || prop.name.getText() !== propName || !prop.initializer) continue;
+    if (ts.isStringLiteral(prop.initializer)) return prop.initializer.text;
+    if (ts.isJsxExpression(prop.initializer) && prop.initializer.expression && ts.isStringLiteralLike(prop.initializer.expression)) return prop.initializer.expression.text;
   }
   return null;
 }
 
-function stripCssComments(css: string): string {
-  return css.replace(/\/\*[\s\S]*?\*\//g, '');
+function unwrapFn(expr: ts.Expression, wrappers: ReadonlySet<string>): ts.ArrowFunction | ts.FunctionExpression | null {
+  let cur = expr;
+  while (ts.isParenthesizedExpression(cur) || ts.isAsExpression(cur)) cur = cur.expression;
+  if (ts.isArrowFunction(cur) || ts.isFunctionExpression(cur)) return cur;
+  if (ts.isCallExpression(cur) && cur.arguments.length > 0) {
+    const callee = ts.isIdentifier(cur.expression) ? cur.expression.text : ts.isPropertyAccessExpression(cur.expression) ? cur.expression.name.text : null;
+    if (callee && wrappers.has(callee)) return unwrapFn(cur.arguments[0], wrappers);
+  }
+  return null;
 }
+
+function hasCall(node: ts.Node, names: ReadonlySet<string>, allowMember = true): boolean {
+  let found = false;
+  walkAst(node, n => {
+    if (found) return true;
+    if (ts.isCallExpression(n)) {
+      const c = n.expression;
+      if ((ts.isIdentifier(c) && names.has(c.text)) || (allowMember && ts.isPropertyAccessExpression(c) && names.has(c.name.text))) { found = true; return true; }
+    }
+  });
+  return found;
+}
+
+const RUN_ON_JS = new Set(['runOnJS']);
 
 describe('Orientation & Viewport Architectural Guardrails', () => {
   it('bans raw Modal imports from react-native outside MotionModal gateway', () => {
-    const allowedGateways = new Set([
-      'src/components/MotionModal.tsx',
-      'src/components/MotionModal.web.tsx',
-    ]);
-    const files = walkSourceFiles(['src', 'app']);
+    const allowed = new Set(['src/components/MotionModal.tsx', 'src/components/MotionModal.web.tsx']);
     const violations: string[] = [];
-
-    for (const file of files) {
+    for (const file of walkSourceFiles(['src', 'app'])) {
       const rel = toRel(file);
-      if (allowedGateways.has(rel)) continue;
+      if (allowed.has(rel)) continue;
       const { sf } = parseTsFile(file);
-
-      const visit = (node: ts.Node) => {
-        if (
-          ts.isImportDeclaration(node) &&
-          ts.isStringLiteral(node.moduleSpecifier) &&
-          node.moduleSpecifier.text === 'react-native' &&
-          node.importClause &&
-          !node.importClause.isTypeOnly &&
-          node.importClause.namedBindings &&
-          ts.isNamedImports(node.importClause.namedBindings)
-        ) {
+      walkAst(sf, node => {
+        if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text === 'react-native' && node.importClause && !node.importClause.isTypeOnly && node.importClause.namedBindings && ts.isNamedImports(node.importClause.namedBindings)) {
           for (const spec of node.importClause.namedBindings.elements) {
-            if (spec.isTypeOnly) continue;
-            const importedName = spec.propertyName?.text ?? spec.name.text;
-            if (importedName === 'Modal') {
-              violations.push(
-                `${rel}:${lineOf(sf, spec)} imports raw Modal from 'react-native' — use MotionModal so supportedOrientations and safe web exit portal are enforced`
-              );
-            }
+            if (!spec.isTypeOnly && (spec.propertyName?.text ?? spec.name.text) === 'Modal') violations.push(`${rel}:${lineOf(sf, spec)} imports raw Modal`);
           }
         }
-        ts.forEachChild(node, visit);
-      };
-
-      visit(sf);
+      });
     }
-
     expect(violations).toEqual([]);
   });
 
   it('keeps full portrait + landscape supportedOrientations on MotionModal native gateway', () => {
-    const gatewayPath = path.join(ROOT, 'src/components/MotionModal.tsx');
-    const { sf } = parseTsFile(gatewayPath);
-
+    const { sf } = parseTsFile(path.join(ROOT, 'src/components/MotionModal.tsx'));
     let orientations: string[] | null = null;
-    const visit = (node: ts.Node) => {
-      if (
-        (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-        node.tagName.getText(sf) === 'Modal'
-      ) {
+    walkAst(sf, node => {
+      if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && node.tagName.getText(sf) === 'Modal') {
         for (const prop of node.attributes.properties) {
-          if (!ts.isJsxAttribute(prop) || prop.name.getText(sf) !== 'supportedOrientations') {
-            continue;
-          }
-          if (
-            prop.initializer &&
-            ts.isJsxExpression(prop.initializer) &&
-            prop.initializer.expression &&
-            ts.isArrayLiteralExpression(prop.initializer.expression)
-          ) {
-            orientations = prop.initializer.expression.elements
-              .filter(ts.isStringLiteralLike)
-              .map(el => el.text);
+          if (ts.isJsxAttribute(prop) && prop.name.getText(sf) === 'supportedOrientations' && prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression && ts.isArrayLiteralExpression(prop.initializer.expression)) {
+            orientations = prop.initializer.expression.elements.filter(ts.isStringLiteralLike).map(el => el.text);
           }
         }
       }
-      ts.forEachChild(node, visit);
-    };
-
-    visit(sf);
-
+    });
     expect(orientations).not.toBeNull();
-    expect(orientations).toEqual(
-      expect.arrayContaining(['portrait', 'landscape', 'landscape-left', 'landscape-right'])
-    );
+    expect(orientations).toEqual(expect.arrayContaining(['portrait', 'landscape', 'landscape-left', 'landscape-right']));
   });
 
   it('enforces Mobile WebKit/Safari viewport hygiene in global.css', () => {
-    const cssPath = path.join(ROOT, 'global.css');
-    const rawCss = fs.readFileSync(cssPath, 'utf8');
-    const css = stripCssComments(rawCss);
+    const css = fs.readFileSync(path.join(ROOT, 'global.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const violations: string[] = [];
+    if (/-webkit-fill-available/i.test(css)) violations.push('global.css contains -webkit-fill-available');
 
-    // 1. No -webkit-fill-available (causes stale height & coordinate drift across Safari rotation)
-    if (/-webkit-fill-available/i.test(css)) {
-      violations.push(
-        'global.css contains -webkit-fill-available — use height: 100%; height: 100dvh; instead'
-      );
-    }
-
-    // 2. No body { position: fixed } without explicit full-edge inset: 0
     const ruleRegex = /([^{}@]+)\{([^{}]+)\}/g;
     let match: RegExpExecArray | null;
     while ((match = ruleRegex.exec(css)) !== null) {
-      const selectorList = match[1]
-        .split(',')
-        .map(s => s.trim())
-        .filter(Boolean);
-      const bodyTargeted = selectorList.some(sel => /(?:^|[\s>+~])body(?=$|[\s.:#\[>+~])/i.test(sel));
-      if (!bodyTargeted) continue;
-
+      if (!match[1].split(',').some(sel => /(?:^|[\s>+~])body(?=$|[\s.:#\[>+~])/i.test(sel.trim())) || !/position\s*:\s*fixed\b/i.test(match[2])) continue;
       const decls = match[2];
-      const hasFixedPosition = /position\s*:\s*fixed\b/i.test(decls);
-      if (hasFixedPosition) {
-        const hasInsetZero = /inset\s*:\s*0(?:px)?(?:\s*;|\s*$)/i.test(decls);
-        const hasAllEdgesZero =
-          /top\s*:\s*0(?:px)?\b/i.test(decls) &&
-          /right\s*:\s*0(?:px)?\b/i.test(decls) &&
-          /bottom\s*:\s*0(?:px)?\b/i.test(decls) &&
-          /left\s*:\s*0(?:px)?\b/i.test(decls);
-        if (!hasInsetZero && !hasAllEdgesZero) {
-          violations.push(
-            `global.css sets position: fixed on "${match[1].trim()}" without inset: 0 (causes iOS Safari rotation viewport/hit-test drift)`
-          );
-        }
-      }
+      const hasInset = /inset\s*:\s*0(?:px)?(?:\s*;|\s*$)/i.test(decls);
+      const hasEdges = ['top', 'right', 'bottom', 'left'].every(e => new RegExp(`${e}\\s*:\\s*0(?:px)?\\b`, 'i').test(decls));
+      if (!hasInset && !hasEdges) violations.push(`global.css sets position: fixed on "${match[1].trim()}" without inset: 0`);
     }
-
-    // 3. Keeps 100dvh and overscroll-behavior: none
-    if (!/\b100dvh\b/i.test(css)) {
-      violations.push('global.css must declare 100dvh for dynamic mobile browser viewport sizing');
-    }
-    if (!/overscroll-behavior\s*:\s*none\b/i.test(css)) {
-      violations.push('global.css must keep overscroll-behavior: none');
-    }
-
+    if (!/\b100dvh\b/i.test(css)) violations.push('global.css must declare 100dvh');
+    if (!/overscroll-behavior\s*:\s*none\b/i.test(css)) violations.push('global.css must keep overscroll-behavior: none');
     expect(violations).toEqual([]);
   });
 
   it('bans direct Dimensions.get("window" | "screen") inside React UI component directories', () => {
-    const uiDirs = [
-      'src/components',
-      'src/adventure/components',
-      'src/adventure/fx',
-      'src/prism/components',
-      'src/spire/components',
-      'src/social/components',
-      'src/spotlight',
-      'app',
-    ];
-    const files = walkSourceFiles(uiDirs);
+    const uiDirs = ['src/components', 'src/adventure/components', 'src/adventure/fx', 'src/prism/components', 'src/spire/components', 'src/social/components', 'src/spotlight', 'app'];
     const violations: string[] = [];
-
-    for (const file of files) {
-      const rel = toRel(file);
-      const { sf } = parseTsFile(file);
-
-      const visit = (node: ts.Node) => {
-        if (
-          ts.isCallExpression(node) &&
-          ts.isPropertyAccessExpression(node.expression) &&
-          ts.isIdentifier(node.expression.expression) &&
-          node.expression.expression.text === 'Dimensions' &&
-          node.expression.name.text === 'get'
-        ) {
-          const firstArg = node.arguments[0];
-          const argLabel =
-            firstArg && ts.isStringLiteralLike(firstArg) ? firstArg.text : 'unknown';
-          if (argLabel === 'window' || argLabel === 'screen' || !firstArg) {
-            violations.push(
-              `${rel}:${lineOf(sf, node)} calls Dimensions.get('${argLabel}') — use reactive useWindowDimensions() so layouts update on orientation change`
-            );
-          }
+    for (const file of walkSourceFiles(uiDirs)) {
+      const [rel, { sf }] = [toRel(file), parseTsFile(file)];
+      walkAst(sf, node => {
+        if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === 'Dimensions' && node.expression.name.text === 'get') {
+          const arg = node.arguments[0];
+          const label = arg && ts.isStringLiteralLike(arg) ? arg.text : 'unknown';
+          if (label === 'window' || label === 'screen' || !arg) violations.push(`${rel}:${lineOf(sf, node)} calls Dimensions.get('${label}')`);
         }
-        ts.forEachChild(node, visit);
-      };
-
-      visit(sf);
+      });
     }
-
     expect(violations).toEqual([]);
   });
 
   it('requires Notification overlay container to set pointerEvents="none" so toasts never block cards', () => {
-    const filePath = path.join(ROOT, 'src/components/Notification.tsx');
-    const { sf } = parseTsFile(filePath);
-
-    let rootOverlayHasPointerEventsNone = false;
-    const visit = (node: ts.Node) => {
+    const { sf } = parseTsFile(path.join(ROOT, 'src/components/Notification.tsx'));
+    let hasNone = false;
+    walkAst(sf, node => {
       if (ts.isReturnStatement(node) && node.expression) {
-        let expr: ts.Expression = node.expression;
-        while (ts.isParenthesizedExpression(expr)) {
-          expr = expr.expression;
-        }
-        const opening = ts.isJsxElement(expr)
-          ? expr.openingElement
-          : ts.isJsxSelfClosingElement(expr)
-            ? expr
-            : null;
-        if (opening) {
-          const tag = opening.tagName.getText(sf);
-          if (tag === 'Animated.View' || tag === 'View') {
-            const pe = getJsxPropStringValue(opening.attributes, 'pointerEvents');
-            if (pe === 'none') {
-              rootOverlayHasPointerEventsNone = true;
-            }
-          }
-        }
+        const opening = unwrapJsxOpening(node.expression);
+        if (opening && ['Animated.View', 'View'].includes(opening.tagName.getText(sf)) && getJsxPropStringValue(opening.attributes, 'pointerEvents') === 'none') hasNone = true;
       }
-      ts.forEachChild(node, visit);
-    };
-
-    visit(sf);
-
-    expect(rootOverlayHasPointerEventsNone).toBe(true);
+    });
+    expect(hasNone).toBe(true);
   });
 
   it('requires transient FX visuals in visuals.tsx to pass through taps via pointerEvents="none"', () => {
-    const filePath = path.join(ROOT, 'src/adventure/fx/visuals.tsx');
-    const { sf } = parseTsFile(filePath);
-
-    // Every non-Ghost transient FX component must never leave a raw Animated.View/View with default pointerEvents="auto"
-    const transientVisualNames = new Set([
-      'Dot',
-      'Flash',
-      'Drop',
-      'Twinkle',
-      'Cloud',
-      'Stamp',
-      'Tag',
-    ]);
+    const { sf } = parseTsFile(path.join(ROOT, 'src/adventure/fx/visuals.tsx'));
+    const [transientNames, wrappers] = [new Set(['Dot', 'Flash', 'Drop', 'Twinkle', 'Cloud', 'Stamp', 'Tag']), new Set(['memo', 'forwardRef'])];
     const violations: string[] = [];
-
-    const checkReturnedJsx = (compName: string, bodyNode: ts.Node) => {
-      const visitReturn = (n: ts.Node) => {
-        if (ts.isReturnStatement(n) && n.expression) {
-          let expr: ts.Expression = n.expression;
-          while (ts.isParenthesizedExpression(expr)) expr = expr.expression;
-          const opening = ts.isJsxElement(expr)
-            ? expr.openingElement
-            : ts.isJsxSelfClosingElement(expr)
-              ? expr
-              : null;
-          if (opening) {
-            const pe = getJsxPropStringValue(opening.attributes, 'pointerEvents');
-            if (pe !== 'none') {
-              violations.push(
-                `src/adventure/fx/visuals.tsx:${lineOf(sf, opening)} <${opening.tagName.getText(sf)}> in ${compName} must set pointerEvents="none"`
-              );
-            }
-          }
-        }
-        ts.forEachChild(n, visitReturn);
-      };
-      visitReturn(bodyNode);
+    const checkExpr = (name: string, expr: ts.Expression) => {
+      const opening = unwrapJsxOpening(expr);
+      if (opening && getJsxPropStringValue(opening.attributes, 'pointerEvents') !== 'none') violations.push(`visuals.tsx:${lineOf(sf, opening)} ${name} missing pointerEvents="none"`);
     };
-
-    const unwrapFunctionExpr = (
-      expr: ts.Expression
-    ): ts.ArrowFunction | ts.FunctionExpression | null => {
-      let cur: ts.Expression = expr;
-      while (ts.isParenthesizedExpression(cur) || ts.isAsExpression(cur)) {
-        cur = cur.expression;
-      }
-      if (ts.isArrowFunction(cur) || ts.isFunctionExpression(cur)) return cur;
-      if (ts.isCallExpression(cur) && cur.arguments.length > 0) {
-        const calleeName = ts.isIdentifier(cur.expression)
-          ? cur.expression.text
-          : ts.isPropertyAccessExpression(cur.expression)
-            ? cur.expression.name.text
-            : null;
-        if (calleeName === 'memo' || calleeName === 'forwardRef') {
-          return unwrapFunctionExpr(cur.arguments[0]);
-        }
-      }
-      return null;
+    const checkBody = (name: string, body: ts.ConciseBody) => {
+      if (!ts.isBlock(body)) { checkExpr(name, body); return; }
+      walkAst(body, n => { if (ts.isReturnStatement(n) && n.expression) checkExpr(name, n.expression); });
     };
-
-    const visit = (node: ts.Node) => {
-      if (
-        ts.isFunctionDeclaration(node) &&
-        node.name &&
-        transientVisualNames.has(node.name.text) &&
-        node.body
-      ) {
-        checkReturnedJsx(node.name.text, node.body);
-      } else if (
-        ts.isVariableDeclaration(node) &&
-        ts.isIdentifier(node.name) &&
-        transientVisualNames.has(node.name.text) &&
-        node.initializer
-      ) {
-        const fn = unwrapFunctionExpr(node.initializer);
-        if (fn) {
-          if (ts.isBlock(fn.body)) {
-            checkReturnedJsx(node.name.text, fn.body);
-          } else {
-            let expr: ts.Expression = fn.body;
-            while (ts.isParenthesizedExpression(expr)) expr = expr.expression;
-            const opening = ts.isJsxElement(expr)
-              ? expr.openingElement
-              : ts.isJsxSelfClosingElement(expr)
-                ? expr
-                : null;
-            if (opening) {
-              const pe = getJsxPropStringValue(opening.attributes, 'pointerEvents');
-              if (pe !== 'none') {
-                violations.push(
-                  `src/adventure/fx/visuals.tsx:${lineOf(sf, opening)} <${opening.tagName.getText(sf)}> in ${node.name.text} must set pointerEvents="none"`
-                );
-              }
-            }
-          }
-        }
+    walkAst(sf, node => {
+      if (ts.isFunctionDeclaration(node) && node.name && transientNames.has(node.name.text) && node.body) checkBody(node.name.text, node.body);
+      else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && transientNames.has(node.name.text) && node.initializer) {
+        const fn = unwrapFn(node.initializer, wrappers);
+        if (fn) checkBody(node.name.text, fn.body);
       }
-      ts.forEachChild(node, visit);
-    };
-
-    visit(sf);
-
+    });
     expect(violations).toEqual([]);
   });
 
   it('requires exit-animation safety fallback timers alongside Reanimated runOnJS in UnlockReveal and LevelPreview', () => {
     const violations: string[] = [];
-
-    const hasTimerCall = (node: ts.Node, allowedFnNames: ReadonlySet<string>): boolean => {
+    const useCbWrappers = new Set(['useCallback']);
+    const hasStandaloneFallback = (sf: ts.SourceFile, guard: string, callbacks: readonly string[], timers: ReadonlySet<string>) => {
       let found = false;
-      const walk = (n: ts.Node) => {
-        if (found) return;
-        if (ts.isCallExpression(n)) {
-          const callee = n.expression;
-          if (ts.isIdentifier(callee) && allowedFnNames.has(callee.text)) {
-            found = true;
-            return;
-          }
-          if (
-            ts.isPropertyAccessExpression(callee) &&
-            allowedFnNames.has(callee.name.text)
-          ) {
-            found = true;
-            return;
-          }
+      walkAst(sf, n => {
+        if (found) return true;
+        if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'useEffect' && n.arguments.length > 0 && !hasCall(n.arguments[0], RUN_ON_JS, false)) {
+          const text = n.getText(sf);
+          if (text.includes(guard) && callbacks.some(cb => text.includes(cb)) && hasCall(n.arguments[0], timers)) { found = true; return true; }
         }
-        ts.forEachChild(n, walk);
-      };
-      walk(node);
+      });
       return found;
     };
 
-    const hasRunOnJsCall = (node: ts.Node): boolean => {
-      let found = false;
-      const walk = (n: ts.Node) => {
-        if (found) return;
-        if (
-          ts.isCallExpression(n) &&
-          ts.isIdentifier(n.expression) &&
-          n.expression.text === 'runOnJS'
-        ) {
-          found = true;
-          return;
-        }
-        ts.forEachChild(n, walk);
-      };
-      walk(node);
-      return found;
-    };
-
-    const unwrapCallback = (
-      expr: ts.Expression
-    ): ts.ArrowFunction | ts.FunctionExpression | null => {
-      let cur: ts.Expression = expr;
-      while (ts.isParenthesizedExpression(cur) || ts.isAsExpression(cur)) {
-        cur = cur.expression;
+    const { sf: unlockSf } = parseTsFile(path.join(ROOT, 'src/adventure/components/UnlockReveal.tsx'));
+    const unlockTimers = new Set(['setTimeout', 'later']);
+    const unlockFallback = hasStandaloneFallback(unlockSf, 'exiting', ['onDone', 'goNext'], unlockTimers);
+    let checkedAdvance = false;
+    walkAst(unlockSf, node => {
+      const body = ts.isFunctionDeclaration(node) && node.name?.text === 'advance' && node.body ? node.body
+        : ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'advance' && node.initializer ? unwrapFn(node.initializer, useCbWrappers)?.body ?? null : null;
+      if (body) {
+        checkedAdvance = true;
+        if (hasCall(body, RUN_ON_JS, false) && !hasCall(body, unlockTimers) && !unlockFallback) violations.push(`UnlockReveal.tsx:${lineOf(unlockSf, node)} advance() missing fallback timer`);
       }
-      if (ts.isArrowFunction(cur) || ts.isFunctionExpression(cur)) return cur;
-      if (ts.isCallExpression(cur) && cur.arguments.length > 0) {
-        const calleeName = ts.isIdentifier(cur.expression)
-          ? cur.expression.text
-          : ts.isPropertyAccessExpression(cur.expression)
-            ? cur.expression.name.text
-            : null;
-        if (calleeName === 'useCallback') {
-          return unwrapCallback(cur.arguments[0]);
+    });
+    if (!checkedAdvance) violations.push('UnlockReveal.tsx missing advance() handler');
+
+    const { sf: previewSf } = parseTsFile(path.join(ROOT, 'src/adventure/components/LevelPreview.tsx'));
+    const previewTimers = new Set(['setTimeout']);
+    const previewFallback = hasStandaloneFallback(previewSf, 'closing', ['finishExit', 'setShown(null)'], previewTimers);
+    let foundExitEffect = false;
+    walkAst(previewSf, node => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'useEffect' && node.arguments.length > 0) {
+        const fn = node.arguments[0];
+        if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && ts.isBlock(fn.body) && hasCall(fn.body, RUN_ON_JS, false)) {
+          foundExitEffect = true;
+          const stmts = fn.body.statements;
+          const exitIdx = stmts.findIndex(st => st.getText(previewSf).includes('setClosing(true)') || st.getText(previewSf).includes('onGone'));
+          if (!(exitIdx >= 0 ? stmts.slice(exitIdx) : stmts).some(st => hasCall(st, previewTimers)) && !previewFallback) violations.push(`LevelPreview.tsx:${lineOf(previewSf, node)} missing fallback timer`);
         }
       }
-      return null;
-    };
-
-    const hasStandaloneFallbackEffect = (
-      sf: ts.SourceFile,
-      stateGuardText: string,
-      callbackNames: readonly string[],
-      allowedFnNames: ReadonlySet<string>
-    ): boolean => {
-      let found = false;
-      const walk = (n: ts.Node) => {
-        if (found) return;
-        if (
-          ts.isCallExpression(n) &&
-          ts.isIdentifier(n.expression) &&
-          n.expression.text === 'useEffect' &&
-          n.arguments.length > 0 &&
-          !hasRunOnJsCall(n.arguments[0])
-        ) {
-          const effectText = n.getText(sf);
-          const callsCallback = callbackNames.some(cb => effectText.includes(cb));
-          if (
-            effectText.includes(stateGuardText) &&
-            callsCallback &&
-            hasTimerCall(n.arguments[0], allowedFnNames)
-          ) {
-            found = true;
-            return;
-          }
-        }
-        ts.forEachChild(n, walk);
-      };
-      walk(sf);
-      return found;
-    };
-
-    // 1. UnlockReveal.tsx: advance() drives modal/step exit via runOnJS(onDone) / runOnJS(goNext)
-    {
-      const filePath = path.join(ROOT, 'src/adventure/components/UnlockReveal.tsx');
-      const { sf } = parseTsFile(filePath);
-      let checkedAdvance = false;
-      const hasExitingEffectFallback = hasStandaloneFallbackEffect(
-        sf,
-        'exiting',
-        ['onDone', 'goNext'],
-        new Set(['setTimeout', 'later'])
-      );
-
-      const visit = (node: ts.Node) => {
-        const fnBody =
-          ts.isFunctionDeclaration(node) && node.name?.text === 'advance' && node.body
-            ? node.body
-            : ts.isVariableDeclaration(node) &&
-                ts.isIdentifier(node.name) &&
-                node.name.text === 'advance' &&
-                node.initializer
-              ? unwrapCallback(node.initializer)?.body ?? null
-              : null;
-
-        if (fnBody) {
-          checkedAdvance = true;
-          if (hasRunOnJsCall(fnBody)) {
-            const hasFallback =
-              hasTimerCall(fnBody, new Set(['setTimeout', 'later'])) || hasExitingEffectFallback;
-            if (!hasFallback) {
-              violations.push(
-                `src/adventure/components/UnlockReveal.tsx:${lineOf(sf, node)} advance() uses runOnJS exit callback without a setTimeout/later safety fallback timer`
-              );
-            }
-          }
-        }
-        ts.forEachChild(node, visit);
-      };
-
-      visit(sf);
-      if (!checkedAdvance) {
-        violations.push('src/adventure/components/UnlockReveal.tsx missing advance() handler');
-      }
-    }
-
-    // 2. LevelPreview.tsx: exit branch driving runOnJS(finishExit) must schedule a fallback setTimeout
-    {
-      const filePath = path.join(ROOT, 'src/adventure/components/LevelPreview.tsx');
-      const { sf } = parseTsFile(filePath);
-      let foundExitEffect = false;
-      const hasClosingEffectFallback = hasStandaloneFallbackEffect(
-        sf,
-        'closing',
-        ['finishExit', 'setShown(null)'],
-        new Set(['setTimeout'])
-      );
-
-      const visit = (node: ts.Node) => {
-        if (
-          ts.isCallExpression(node) &&
-          ts.isIdentifier(node.expression) &&
-          node.expression.text === 'useEffect' &&
-          node.arguments.length > 0
-        ) {
-          const effectFn = node.arguments[0];
-          if (
-            (ts.isArrowFunction(effectFn) || ts.isFunctionExpression(effectFn)) &&
-            ts.isBlock(effectFn.body) &&
-            hasRunOnJsCall(effectFn.body)
-          ) {
-            foundExitEffect = true;
-            // Inspect statements in the exit portion (after the `if (level) { ... }` open branch)
-            const stmts = effectFn.body.statements;
-            const exitStartIdx = stmts.findIndex(
-              st => st.getText(sf).includes('setClosing(true)') || st.getText(sf).includes('onGone')
-            );
-            const exitSlice = exitStartIdx >= 0 ? stmts.slice(exitStartIdx) : stmts;
-            const hasFallbackInExit =
-              exitSlice.some(st => hasTimerCall(st, new Set(['setTimeout']))) ||
-              hasClosingEffectFallback;
-            if (!hasFallbackInExit) {
-              violations.push(
-                `src/adventure/components/LevelPreview.tsx:${lineOf(sf, node)} exit animation effect drives dismissal via runOnJS without a setTimeout safety fallback timer`
-              );
-            }
-          }
-        }
-        ts.forEachChild(node, visit);
-      };
-
-      visit(sf);
-      if (!foundExitEffect) {
-        // Acceptable only if LevelPreview migrated off runOnJS completely (e.g., to useModalMotion)
-        const usesModalMotion = sf.getText().includes('useModalMotion');
-        if (!usesModalMotion) {
-          violations.push(
-            'src/adventure/components/LevelPreview.tsx expected exit animation safety timer or useModalMotion'
-          );
-        }
-      }
-    }
-
+    });
+    if (!foundExitEffect && !previewSf.getText().includes('useModalMotion')) violations.push('LevelPreview.tsx expected exit animation safety timer or useModalMotion');
     expect(violations).toEqual([]);
   });
 
   it('enforces real non-forced clicks and hit-testing in e2e/orientation-rotation.spec.ts', () => {
     const specPath = path.join(ROOT, 'e2e/orientation-rotation.spec.ts');
     expect(fs.existsSync(specPath)).toBe(true);
-
     const { source, sf } = parseTsFile(specPath);
     const violations: string[] = [];
-
-    const visit = (node: ts.Node) => {
-      if (
-        ts.isPropertyAssignment(node) &&
-        (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
-        node.name.text === 'force' &&
-        node.initializer.kind === ts.SyntaxKind.TrueKeyword
-      ) {
-        violations.push(
-          `e2e/orientation-rotation.spec.ts:${lineOf(sf, node)} uses force: true — orientation E2E tests must use real non-forced clicks so occlusion/offscreen bugs cannot hide`
-        );
+    walkAst(sf, node => {
+      if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) && node.name.text === 'force' && node.initializer.kind === ts.SyntaxKind.TrueKeyword) {
+        violations.push(`e2e/orientation-rotation.spec.ts:${lineOf(sf, node)} uses force: true`);
       }
-      ts.forEachChild(node, visit);
-    };
-
-    visit(sf);
-
-    if (!source.includes('elementFromPoint')) {
-      violations.push(
-        'e2e/orientation-rotation.spec.ts must verify click hit-targets using document.elementFromPoint'
-      );
-    }
-    if (!source.includes('orientationchange')) {
-      violations.push(
-        'e2e/orientation-rotation.spec.ts must dispatch orientationchange during viewport rotations'
-      );
-    }
-
+    });
+    if (!source.includes('elementFromPoint')) violations.push('missing document.elementFromPoint');
+    if (!source.includes('orientationchange')) violations.push('missing orientationchange');
     expect(violations).toEqual([]);
   });
 });

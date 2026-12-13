@@ -45,15 +45,7 @@ jest.mock('@/audio', () => {
   return { sfx: jest.fn(), music: band, band, setMusicEnabled: jest.fn(), setSfxOverride: jest.fn() };
 });
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    __esModule: true,
-    default: ({ name }: { name: string }) => ReactActual.createElement(View, { accessibilityLabel: `icon-${name}` }),
-    Icon: ({ name }: { name: string }) => ReactActual.createElement(View, { accessibilityLabel: `icon-${name}` }),
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
 
 jest.mock('@/components/weapons', () => {
   const ReactActual = require('react');

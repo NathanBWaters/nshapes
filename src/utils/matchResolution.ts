@@ -6,7 +6,7 @@ import type { AttributeName, BoardConnection, Card, CardReward, PlayerStats, Wea
 import type { ProcAccumulatorState } from '@/adventure/engine/entropy';
 import { MATCH_REWARDS } from './gameConfig';
 import { getLinkedDestructionPositions } from './connectionUtils';
-import { isValidCombination } from './gameUtils';
+import { findFirstSetFast } from './setMath';
 import { rollBridgeEffects } from './gameDefinitions';
 import { processWeaponEffects, type WeaponEffectResult } from './weaponEffects';
 
@@ -50,17 +50,8 @@ export const selectedCardReward = (card: Card, rng?: () => number): CardReward =
 };
 
 /** The first Set among `cards`, or null. */
-export const findSet = (cards: Card[], activeAttributes: AttributeName[]): Card[] | null => {
-  for (let i = 0; i < cards.length - 2; i++) {
-    for (let j = i + 1; j < cards.length - 1; j++) {
-      for (let k = j + 1; k < cards.length; k++) {
-        const candidate = [cards[i], cards[j], cards[k]];
-        if (isValidCombination(candidate, activeAttributes).isValid) return candidate;
-      }
-    }
-  }
-  return null;
-};
+export const findSet = (cards: Card[], activeAttributes: AttributeName[]): Card[] | null =>
+  findFirstSetFast(cards, activeAttributes);
 
 export interface MatchResolution {
   /** The selected cards first, then every other card the match destroys or damages */

@@ -1,89 +1,52 @@
-/**
- * MMKV-backed reactive preference stores for screen shake, screen flashes,
- * global fight effects, and Dopamine Max mode.
- */
+/** MMKV-backed reactive preference stores for screen shake, flashes, fight FX, and finisher tuning. */
 import { useSyncExternalStore } from 'react';
 import { storage } from '@/utils/storage';
 import { createBoolPref, createNumberPref } from '@/utils/storageHelpers';
 
+const usePref = <T,>(store: { subscribe: (fn: (v: T) => void) => () => void; get: () => T }): T =>
+  useSyncExternalStore(store.subscribe, store.get, store.get);
+
 export const SCREEN_SHAKE_STORAGE_KEY = 'screen_shake_enabled';
 export const SCREEN_FLASH_STORAGE_KEY = 'screen_flash_enabled';
 export const FIGHT_EFFECTS_STORAGE_KEY = 'fight_effects_enabled';
-
-/** Screen shake preference helper (default ON; gates `useCombatShake`). */
-export const ScreenShakeStorage = createBoolPref(storage, SCREEN_SHAKE_STORAGE_KEY, true);
-
-/** Screen flash preference helper (default ON; gates `ChiaroscuroFlash`). */
-export const ScreenFlashStorage = createBoolPref(storage, SCREEN_FLASH_STORAGE_KEY, true);
-
-/** Global Fight Effects MMKV store (default ON). */
-export const FightEffectsStorage = createBoolPref(storage, FIGHT_EFFECTS_STORAGE_KEY, true);
-
-/** Reactive hook for the Screen Shake user preference (single cached subscription, zero duplicate mount reads). */
-export const useScreenShakeEnabled = (): boolean =>
-  useSyncExternalStore(ScreenShakeStorage.subscribe, ScreenShakeStorage.get, ScreenShakeStorage.get);
-
-/** Reactive hook for the Screen Flash user preference. */
-export const useScreenFlashEnabled = (): boolean =>
-  useSyncExternalStore(ScreenFlashStorage.subscribe, ScreenFlashStorage.get, ScreenFlashStorage.get);
-
-// ─── Dopamine Max (removable mode preference) ───────────────────────────────
-
 export const DOPAMINE_MAX_STORAGE_KEY = 'dopamine_max_enabled';
 export const EDGE_BOUNCE_STORAGE_KEY = 'dopamine_edge_bounce_enabled';
 
-/** Dopamine Max visual overdrive preference helper (default ON; removable feature gate). */
+export const ScreenShakeStorage = createBoolPref(storage, SCREEN_SHAKE_STORAGE_KEY, true);
+export const ScreenFlashStorage = createBoolPref(storage, SCREEN_FLASH_STORAGE_KEY, true);
+export const FightEffectsStorage = createBoolPref(storage, FIGHT_EFFECTS_STORAGE_KEY, true);
 export const DopamineMaxStorage = createBoolPref(storage, DOPAMINE_MAX_STORAGE_KEY, true);
-
-/** Dopamine Max screen-edge bounce preference for particles & card remnants (default ON). */
 export const EdgeBounceStorage = createBoolPref(storage, EDGE_BOUNCE_STORAGE_KEY, true);
 
-/** Reactive hook for the Dopamine Max user preference (default ON). */
-export const useDopamineMaxEnabled = (): boolean =>
-  useSyncExternalStore(DopamineMaxStorage.subscribe, DopamineMaxStorage.get, DopamineMaxStorage.get);
+export const useScreenShakeEnabled = (): boolean => usePref(ScreenShakeStorage);
+export const useScreenFlashEnabled = (): boolean => usePref(ScreenFlashStorage);
+export const useDopamineMaxEnabled = (): boolean => usePref(DopamineMaxStorage);
+export const useEdgeBounceEnabled = (): boolean => usePref(EdgeBounceStorage);
 
-/** Reactive hook for Dopamine Max screen-edge particle & card-remnant bouncing (default ON). */
-export const useEdgeBounceEnabled = (): boolean =>
-  useSyncExternalStore(EdgeBounceStorage.subscribe, EdgeBounceStorage.get, EdgeBounceStorage.get);
-
-// ─── Finishing Blow Slow-Mo Feel Lab Parameters ─────────────────────────────
-
-/** Original baseline victory bullet-time hold before Feel Lab tuning. */
 export const FINISHER_SLOWMO_BASE_HOLD_MS = 1280;
-/** Default extra real-time slow-mo duration added over the original 1,280 ms baseline (+520 ms -> 1.80 s). */
 export const FINISHER_SLOWMO_DEFAULT_EXTRA_MS = 520;
-/** Default victory slow-mo hold in real time (1,800 ms = 1.80 s). */
-export const FINISHER_SLOWMO_DEFAULT_HOLD_MS =
-  FINISHER_SLOWMO_BASE_HOLD_MS + FINISHER_SLOWMO_DEFAULT_EXTRA_MS;
-/** Original baseline defeat bullet-time hold before Feel Lab tuning. */
+export const FINISHER_SLOWMO_DEFAULT_HOLD_MS = FINISHER_SLOWMO_BASE_HOLD_MS + FINISHER_SLOWMO_DEFAULT_EXTRA_MS;
 export const FINISHER_DEFEAT_BASE_HOLD_MS = 1050;
-/** Clamped tuning range for real-time slow-mo hold duration (0.6 s .. 10.0 s). */
 export const FINISHER_SLOWMO_HOLD_MIN_MS = 600;
 export const FINISHER_SLOWMO_HOLD_MAX_MS = 10000;
 
-/** Default Tarantino bullet-time playback speed (0.1× = 10× slower particle/VFX time). */
 export const FINISHER_DEFAULT_BULLET_SPEED = 0.1;
 export const FINISHER_BULLET_SPEED_MIN = 0.04;
 export const FINISHER_BULLET_SPEED_MAX = 0.5;
 
-/** Default simulated VFX damage multiplier on finishing blows (5×). */
 export const FINISHER_DEFAULT_DAMAGE_MULT = 5;
 export const FINISHER_DAMAGE_MULT_MIN = 1;
 export const FINISHER_DAMAGE_MULT_MAX = 10;
 
-/** Default full-speed 1× normal window AFTER particles pop before slow-mo begins (80 ms). */
 export const FINISHER_DEFAULT_NORMAL_LEAD_MS = 80;
 export const FINISHER_NORMAL_LEAD_MIN_MS = 0;
 export const FINISHER_NORMAL_LEAD_MAX_MS = 1500;
 
-/** Default smooth time-dilation ease duration from 1.0× down into bullet-time (380 ms; 0 = instant snap). */
 export const FINISHER_DEFAULT_EASE_MS = 380;
 export const FINISHER_EASE_MIN_MS = 0;
 export const FINISHER_EASE_MAX_MS = 1000;
 
-/** Sentinel value meaning "never cover the slow-mo chaos with a mid-screen banner". */
 export const FINISHER_BANNER_DELAY_OFF = -1;
-/** Default unobstructed slow-mo chaos duration before the victory screen/banner appears (1.8 s). */
 export const FINISHER_DEFAULT_BANNER_DELAY_MS = 1800;
 export const FINISHER_BANNER_DELAY_MIN_MS = -1;
 export const FINISHER_BANNER_DELAY_MAX_MS = 8000;
@@ -95,117 +58,47 @@ export const FINISHER_NORMAL_LEAD_MS_STORAGE_KEY = 'finisher_normal_lead_ms';
 export const FINISHER_EASE_MS_STORAGE_KEY = 'finisher_slowmo_ease_ms';
 export const FINISHER_BANNER_DELAY_MS_STORAGE_KEY = 'finisher_banner_delay_ms';
 
-/** Real-time finishing-blow slow-mo hold duration (ms, default 1,800 ms = 1.80 s). */
 export const FinisherSlowMoHoldMsStorage = createNumberPref(
-  storage,
-  FINISHER_SLOWMO_HOLD_MS_STORAGE_KEY,
-  FINISHER_SLOWMO_DEFAULT_HOLD_MS,
-  { min: FINISHER_SLOWMO_HOLD_MIN_MS, max: FINISHER_SLOWMO_HOLD_MAX_MS }
+  storage, FINISHER_SLOWMO_HOLD_MS_STORAGE_KEY, FINISHER_SLOWMO_DEFAULT_HOLD_MS,
+  { min: FINISHER_SLOWMO_HOLD_MIN_MS, max: FINISHER_SLOWMO_HOLD_MAX_MS },
 );
-
-/** Tarantino bullet-time playback speed during battle-end finishers (default 0.1×). */
 export const FinisherBulletSpeedStorage = createNumberPref(
-  storage,
-  FINISHER_BULLET_SPEED_STORAGE_KEY,
-  FINISHER_DEFAULT_BULLET_SPEED,
-  { min: FINISHER_BULLET_SPEED_MIN, max: FINISHER_BULLET_SPEED_MAX }
+  storage, FINISHER_BULLET_SPEED_STORAGE_KEY, FINISHER_DEFAULT_BULLET_SPEED,
+  { min: FINISHER_BULLET_SPEED_MIN, max: FINISHER_BULLET_SPEED_MAX },
 );
-
-/** Visual-only simulated damage multiplier on finishing blows (default 5×; zero gameplay impact). */
 export const FinisherDamageMultStorage = createNumberPref(
-  storage,
-  FINISHER_DAMAGE_MULT_STORAGE_KEY,
-  FINISHER_DEFAULT_DAMAGE_MULT,
-  { min: FINISHER_DAMAGE_MULT_MIN, max: FINISHER_DAMAGE_MULT_MAX }
+  storage, FINISHER_DAMAGE_MULT_STORAGE_KEY, FINISHER_DEFAULT_DAMAGE_MULT,
+  { min: FINISHER_DAMAGE_MULT_MIN, max: FINISHER_DAMAGE_MULT_MAX },
 );
-
-/** Real-time 1× normal speed window after match pop before slow-mo engages (default 80 ms). */
 export const FinisherNormalLeadMsStorage = createNumberPref(
-  storage,
-  FINISHER_NORMAL_LEAD_MS_STORAGE_KEY,
-  FINISHER_DEFAULT_NORMAL_LEAD_MS,
-  { min: FINISHER_NORMAL_LEAD_MIN_MS, max: FINISHER_NORMAL_LEAD_MAX_MS }
+  storage, FINISHER_NORMAL_LEAD_MS_STORAGE_KEY, FINISHER_DEFAULT_NORMAL_LEAD_MS,
+  { min: FINISHER_NORMAL_LEAD_MIN_MS, max: FINISHER_NORMAL_LEAD_MAX_MS },
 );
-
-/** Smooth deceleration ease duration from 1× into bullet-time slow-mo (default 380 ms; 0 = instant snap). */
 export const FinisherSlowMoEaseMsStorage = createNumberPref(
-  storage,
-  FINISHER_EASE_MS_STORAGE_KEY,
-  FINISHER_DEFAULT_EASE_MS,
-  { min: FINISHER_EASE_MIN_MS, max: FINISHER_EASE_MAX_MS }
+  storage, FINISHER_EASE_MS_STORAGE_KEY, FINISHER_DEFAULT_EASE_MS,
+  { min: FINISHER_EASE_MIN_MS, max: FINISHER_EASE_MAX_MS },
 );
-
-/** Delay (ms) into slow-mo before the victory banner appears, keeping slow-mo chaos unobstructed (default 1,800 ms; -1 = Off). */
 export const FinisherBannerDelayMsStorage = createNumberPref(
-  storage,
-  FINISHER_BANNER_DELAY_MS_STORAGE_KEY,
-  FINISHER_DEFAULT_BANNER_DELAY_MS,
-  { min: FINISHER_BANNER_DELAY_MIN_MS, max: FINISHER_BANNER_DELAY_MAX_MS }
+  storage, FINISHER_BANNER_DELAY_MS_STORAGE_KEY, FINISHER_DEFAULT_BANNER_DELAY_MS,
+  { min: FINISHER_BANNER_DELAY_MIN_MS, max: FINISHER_BANNER_DELAY_MAX_MS },
 );
 
-/** Derive the matching defeat bullet-time hold from the victory slow-mo hold (1,570 ms at default). */
-export const resolveDefeatBulletTimeMs = (winHoldMs: number = FinisherSlowMoHoldMsStorage.get()): number => {
-  const delta = winHoldMs - FINISHER_SLOWMO_BASE_HOLD_MS;
-  return Math.max(
+const FINISHER_STORES = [
+  FinisherSlowMoHoldMsStorage, FinisherBulletSpeedStorage, FinisherDamageMultStorage,
+  FinisherNormalLeadMsStorage, FinisherSlowMoEaseMsStorage, FinisherBannerDelayMsStorage,
+];
+
+export const resolveDefeatBulletTimeMs = (winHoldMs: number = FinisherSlowMoHoldMsStorage.get()): number =>
+  Math.max(
     FINISHER_SLOWMO_HOLD_MIN_MS,
-    Math.min(FINISHER_SLOWMO_HOLD_MAX_MS, Math.round(FINISHER_DEFEAT_BASE_HOLD_MS + delta))
-  );
-};
-
-/** Reset all Finishing Blow Feel Lab parameters back to shipped defaults. */
-export const resetFinisherTuningDefaults = (): void => {
-  FinisherSlowMoHoldMsStorage.reset();
-  FinisherBulletSpeedStorage.reset();
-  FinisherDamageMultStorage.reset();
-  FinisherNormalLeadMsStorage.reset();
-  FinisherSlowMoEaseMsStorage.reset();
-  FinisherBannerDelayMsStorage.reset();
-};
-
-/** Reactive hook for the real-time finishing-blow slow-mo hold duration (ms). */
-export const useFinisherSlowMoHoldMs = (): number =>
-  useSyncExternalStore(
-    FinisherSlowMoHoldMsStorage.subscribe,
-    FinisherSlowMoHoldMsStorage.get,
-    FinisherSlowMoHoldMsStorage.get,
+    Math.min(FINISHER_SLOWMO_HOLD_MAX_MS, Math.round(FINISHER_DEFEAT_BASE_HOLD_MS + (winHoldMs - FINISHER_SLOWMO_BASE_HOLD_MS))),
   );
 
-/** Reactive hook for the Tarantino bullet-time playback speed (e.g. 0.1 = 0.1×). */
-export const useFinisherBulletSpeed = (): number =>
-  useSyncExternalStore(
-    FinisherBulletSpeedStorage.subscribe,
-    FinisherBulletSpeedStorage.get,
-    FinisherBulletSpeedStorage.get,
-  );
+export const resetFinisherTuningDefaults = (): void => { FINISHER_STORES.forEach(s => s.reset()); };
 
-/** Reactive hook for the visual-only finishing-blow simulated damage multiplier (default 2×). */
-export const useFinisherDamageMult = (): number =>
-  useSyncExternalStore(
-    FinisherDamageMultStorage.subscribe,
-    FinisherDamageMultStorage.get,
-    FinisherDamageMultStorage.get,
-  );
-
-/** Reactive hook for the full-speed 1× normal lead-in duration before slow-mo begins (ms). */
-export const useFinisherNormalLeadMs = (): number =>
-  useSyncExternalStore(
-    FinisherNormalLeadMsStorage.subscribe,
-    FinisherNormalLeadMsStorage.get,
-    FinisherNormalLeadMsStorage.get,
-  );
-
-/** Reactive hook for the smooth time-dilation ease duration from 1× into bullet-time (ms). */
-export const useFinisherSlowMoEaseMs = (): number =>
-  useSyncExternalStore(
-    FinisherSlowMoEaseMsStorage.subscribe,
-    FinisherSlowMoEaseMsStorage.get,
-    FinisherSlowMoEaseMsStorage.get,
-  );
-
-/** Reactive hook for the unobstructed slow-mo delay before the victory banner appears (ms; -1 = Off). */
-export const useFinisherBannerDelayMs = (): number =>
-  useSyncExternalStore(
-    FinisherBannerDelayMsStorage.subscribe,
-    FinisherBannerDelayMsStorage.get,
-    FinisherBannerDelayMsStorage.get,
-  );
+export const useFinisherSlowMoHoldMs = (): number => usePref(FinisherSlowMoHoldMsStorage);
+export const useFinisherBulletSpeed = (): number => usePref(FinisherBulletSpeedStorage);
+export const useFinisherDamageMult = (): number => usePref(FinisherDamageMultStorage);
+export const useFinisherNormalLeadMs = (): number => usePref(FinisherNormalLeadMsStorage);
+export const useFinisherSlowMoEaseMs = (): number => usePref(FinisherSlowMoEaseMsStorage);
+export const useFinisherBannerDelayMs = (): number => usePref(FinisherBannerDelayMsStorage);

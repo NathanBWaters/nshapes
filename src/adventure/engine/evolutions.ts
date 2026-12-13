@@ -27,10 +27,12 @@ import {
   dealDamage,
   emit,
   enqueue,
+  ensureMutableWeaponEvolutions,
   foeMultiplier,
   GRID_COLS,
   mods,
   notifyEvoEvent,
+  recordFmWeaponEvo,
   refreshSources,
   type Draft,
   type EvoHookEvent,
@@ -320,7 +322,7 @@ const updateTrackerProgress = (
     const wasAlmost = t.almostReady;
     const nowAlmost = isAlmostReady(clamped, ocTarget);
     if (clamped !== prev || nowAlmost !== wasAlmost || t.overchargeTarget !== ocTarget) {
-      d.weaponEvolutions[index] = {
+      ensureMutableWeaponEvolutions(d)[index] = {
         ...t,
         overchargeProgress: clamped,
         overchargeTarget: ocTarget,
@@ -346,7 +348,7 @@ const updateTrackerProgress = (
   const wasAlmost = t.almostReady;
   const nowAlmost = isAlmostReady(clamped, t.target);
   if (clamped !== prev || nowAlmost !== wasAlmost) {
-    d.weaponEvolutions[index] = { ...t, progress: clamped, almostReady: nowAlmost };
+    ensureMutableWeaponEvolutions(d)[index] = { ...t, progress: clamped, almostReady: nowAlmost };
     if (clamped > prev) {
       const prevChain = d._chain;
       d._chain = [...prevChain, `weapon:${t.weaponId}`];
@@ -390,7 +392,7 @@ export const igniteWeaponEvolution = (
   const triggersCount = t.triggersCount + 1;
   const permanent = isPermanentEvolution(def);
   const ocTarget = overchargeTargetFor(d, def, 1);
-  d.weaponEvolutions[index] = {
+  ensureMutableWeaponEvolutions(d)[index] = {
     ...t,
     phase: 'active',
     progress: t.target,
@@ -428,8 +430,7 @@ export const igniteWeaponEvolution = (
 
   d.evolutionsTriggered += 1;
   d.fightMetrics.evolutionsTriggered += 1;
-  d.fightMetrics.weaponEvos[t.weaponId] = (d.fightMetrics.weaponEvos[t.weaponId] ?? 0) + 1;
-  d.fightMetrics.distinctWeaponsEvolved = Object.keys(d.fightMetrics.weaponEvos).length;
+  recordFmWeaponEvo(d, t.weaponId, true);
   const activeCount = activeWeaponEvolutions(d.weaponEvolutions).length;
   if (activeCount > d.fightMetrics.maxSimultaneousEvos) {
     d.fightMetrics.maxSimultaneousEvos = activeCount;
@@ -497,7 +498,7 @@ export const ascendWeaponEvolution = (d: Draft, index: number): boolean => {
   const nextTier = (t.ascensionTier ?? 1) + 1;
   const nextOcTarget = overchargeTargetFor(d, def, nextTier);
 
-  d.weaponEvolutions[index] = {
+  ensureMutableWeaponEvolutions(d)[index] = {
     ...t,
     ascensionTier: nextTier,
     triggersCount: t.triggersCount + 1,
@@ -514,7 +515,7 @@ export const ascendWeaponEvolution = (d: Draft, index: number): boolean => {
 
   d.evolutionsTriggered += 1;
   d.fightMetrics.evolutionsTriggered += 1;
-  d.fightMetrics.weaponEvos[t.weaponId] = (d.fightMetrics.weaponEvos[t.weaponId] ?? 0) + 1;
+  recordFmWeaponEvo(d, t.weaponId, false);
   refreshSources(d);
   const evoGain = 1 + Math.max(0, Math.round(mods(d).evoGainBonus ?? 0));
   bumpEvoCounter(d, evoGain);
@@ -617,7 +618,7 @@ export const suppressEvolution = (
   const idx = d.weaponEvolutions.findIndex(e => e.evoId === suppressible.evoId);
   if (idx < 0) return false;
   if (suppressible.phase === 'active') {
-    d.weaponEvolutions[idx] = {
+    ensureMutableWeaponEvolutions(d)[idx] = {
       ...suppressible,
       overchargeProgress: 0,
       almostReady: false,
@@ -626,7 +627,7 @@ export const suppressEvolution = (
       consumeEvoCounter(d, 1, 1);
     }
   } else {
-    d.weaponEvolutions[idx] = {
+    ensureMutableWeaponEvolutions(d)[idx] = {
       ...suppressible,
       progress: 0,
       almostReady: false,
@@ -719,7 +720,7 @@ export const ascendEvolutions = (
     advancedAny = true;
     if (def.condition.kind === 'synergy_delta') {
       const base = (t.synergyBaseline ?? d.synergy[def.condition.attr] ?? 0) - amount;
-      d.weaponEvolutions[i] = { ...t, synergyBaseline: base };
+      ensureMutableWeaponEvolutions(d)[i] = { ...t, synergyBaseline: base };
     }
     const prevChain = d._chain;
     d._chain = [...prevChain, `weapon:${t.weaponId}`];
@@ -749,7 +750,7 @@ export const chargeWeaponEvolutions = (
     chargedAny = true;
     if (def.condition.kind === 'synergy_delta') {
       const base = (t.synergyBaseline ?? d.synergy[def.condition.attr] ?? 0) - amount;
-      d.weaponEvolutions[i] = { ...t, synergyBaseline: base };
+      ensureMutableWeaponEvolutions(d)[i] = { ...t, synergyBaseline: base };
     }
     const prevChain = d._chain;
     d._chain = [...prevChain, `weapon:${t.weaponId}`];
@@ -824,6 +825,227 @@ const boardStateHolds = (
   }
 };
 
+const isSetAdvanceableCondition = (cond: EvolutionCondition): boolean => {
+  switch (cond.kind) {
+    case 'color_set':
+    case 'shape_set':
+    case 'number_set':
+    case 'exact_diff_traits':
+    case 'rainbow_set':
+    case 'trait_cycle':
+    case 'board_geometry':
+    case 'special_cards_matched':
+      return true;
+    case 'parry_feat':
+      return cond.mode === 'parry_or_rainbow';
+    case 'resource_action':
+      return cond.action === 'non_marked_set';
+    default:
+      return false;
+  }
+};
+
+export interface PreppedSetEvo {
+  tracker: WeaponEvolutionRuntime;
+  cond: EvolutionCondition;
+  weight: number;
+}
+
+/** Pre-resolve charging / permanent-active evolutions whose condition can be advanced by a Set. */
+export const prepSetAdvancingEvos = (
+  weaponEvolutions: readonly WeaponEvolutionRuntime[]
+): PreppedSetEvo[] | null => {
+  if (weaponEvolutions.length === 0) return null;
+  let out: PreppedSetEvo[] | null = null;
+  for (let i = 0; i < weaponEvolutions.length; i++) {
+    const t = weaponEvolutions[i];
+    let weight = 0;
+    if (t.phase === 'charging') {
+      weight = t.almostReady ? 2 : 1;
+    } else if (t.phase === 'active' && t.permanent) {
+      weight = t.almostReady ? 1.5 : 0.75;
+    } else {
+      continue;
+    }
+    const def = getWeaponEvolution(t.evoId);
+    if (!def || !isSetAdvanceableCondition(def.condition)) continue;
+    if (!out) out = [];
+    out.push({ tracker: t, cond: def.condition, weight });
+  }
+  return out;
+};
+
+const evalSetEvoCondition = (
+  s: Pick<RunState, 'attributes' | 'board' | 'gear' | 'slotBonus' | 'weapons' | 'weaponEvolutions'>,
+  set: readonly Card[],
+  slots: readonly number[],
+  linkedSlots: ReadonlySet<number>,
+  tracker: WeaponEvolutionRuntime,
+  cond: EvolutionCondition
+): boolean => {
+  switch (cond.kind) {
+    case 'color_set': {
+      if (cond.exclude && cond.color !== 'any_same') {
+        for (let i = 0; i < set.length; i++) {
+          const c = set[i];
+          if (!c.isWild && c.color === cond.color) return false;
+        }
+        return true;
+      }
+      let first: Color | null = null;
+      for (let i = 0; i < set.length; i++) {
+        const c = set[i];
+        if (c.isWild) continue;
+        if (first === null) first = c.color;
+        else if (c.color !== first) return false;
+      }
+      return cond.color === 'any_same' || first === cond.color;
+    }
+    case 'shape_set': {
+      if (cond.exclude && cond.shape !== 'any_same' && cond.shape !== 'all_diff') {
+        for (let i = 0; i < set.length; i++) {
+          const c = set[i];
+          if (!c.isWild && c.shape === cond.shape) return false;
+        }
+        return true;
+      }
+      if (cond.shape === 'all_diff') {
+        let s0: Shape | null = null;
+        let s1: Shape | null = null;
+        for (let i = 0; i < set.length; i++) {
+          const c = set[i];
+          if (c.isWild) continue;
+          if (s0 === null) s0 = c.shape;
+          else if (s1 === null) {
+            if (c.shape === s0) return false;
+            s1 = c.shape;
+          } else if (c.shape === s0 || c.shape === s1) return false;
+        }
+        return true;
+      }
+      let first: Shape | null = null;
+      for (let i = 0; i < set.length; i++) {
+        const c = set[i];
+        if (c.isWild) continue;
+        if (first === null) first = c.shape;
+        else if (c.shape !== first) return false;
+      }
+      return cond.shape === 'any_same' || first === cond.shape;
+    }
+    case 'number_set': {
+      if (!s.attributes.includes('number')) return false;
+      if (cond.mode === 'same') {
+        let first: 1 | 2 | 3 | null = null;
+        for (let i = 0; i < set.length; i++) {
+          const c = set[i];
+          if (c.isWild) continue;
+          if (first === null) first = c.number;
+          else if (c.number !== first) return false;
+        }
+        return cond.value === undefined || first === cond.value;
+      }
+      let n0 = 0;
+      let n1 = 0;
+      for (let i = 0; i < set.length; i++) {
+        const c = set[i];
+        if (c.isWild) continue;
+        if (n0 === 0) n0 = c.number;
+        else if (n1 === 0) {
+          if (c.number === n0) return false;
+          n1 = c.number;
+        } else if (c.number === n0 || c.number === n1) return false;
+      }
+      return true;
+    }
+    case 'exact_diff_traits': {
+      if (
+        (cond.onlyDiffAttr && !s.attributes.includes(cond.onlyDiffAttr)) ||
+        (cond.onlySameAttr && !s.attributes.includes(cond.onlySameAttr)) ||
+        cond.diffCount > s.attributes.length
+      ) {
+        return false;
+      }
+      const diffCount = countDifferentAttributes(set as Card[], s.attributes);
+      if (diffCount !== cond.diffCount) return false;
+      if (cond.onlyDiffAttr) {
+        const diffs = differingAttributes(set as Card[], s.attributes);
+        return diffs.length === 1 && diffs[0] === cond.onlyDiffAttr;
+      }
+      if (cond.onlySameAttr) {
+        const diffs = differingAttributes(set as Card[], s.attributes);
+        const sames = s.attributes.filter(a => !diffs.includes(a));
+        return sames.length === 1 && sames[0] === cond.onlySameAttr;
+      }
+      return true;
+    }
+    case 'rainbow_set':
+      return isRainbow(set as Card[], s.attributes);
+    case 'trait_cycle': {
+      if (!s.attributes.includes(cond.attr)) return false;
+      const seen = tracker.seenCycleValues;
+      let v: string | number | null = null;
+      for (let i = 0; i < set.length; i++) {
+        const c = set[i];
+        if (c.isWild) continue;
+        const val = cond.attr === 'color' ? c.color : cond.attr === 'shape' ? c.shape : c.number;
+        if (v === null) v = val;
+        else if (val !== v) return false;
+      }
+      return v !== null && (!seen || !seen.includes(v));
+    }
+    case 'board_geometry': {
+      if (slots.length !== 3) return false;
+      const s0 = slots[0];
+      const s1 = slots[1];
+      const s2 = slots[2];
+      const r0 = Math.floor(s0 / GRID_COLS);
+      if (r0 === Math.floor(s1 / GRID_COLS) && r0 === Math.floor(s2 / GRID_COLS)) return true;
+      const c0 = s0 % GRID_COLS;
+      return c0 === s1 % GRID_COLS && c0 === s2 % GRID_COLS;
+    }
+    case 'special_cards_matched': {
+      let count = 0;
+      for (let idx = 0; idx < set.length; idx++) {
+        if (cardHasEvoTag(set[idx], slots[idx] ?? -1, cond.cardTag, linkedSlots, s.slotBonus, s.gear.bounty)) {
+          count++;
+        }
+      }
+      if (cond.exclude) return count === 0;
+      return cond.inSingleSet ? count >= cond.target : count > 0;
+    }
+    case 'parry_feat':
+      return cond.mode === 'parry_or_rainbow' && isRainbow(set as Card[], s.attributes);
+    case 'resource_action':
+      if (cond.action === 'non_marked_set') {
+        for (let i = 0; i < set.length; i++) {
+          if (isCardMarked(set[i], s.gear.bounty)) return false;
+        }
+        return true;
+      }
+      return false;
+    default:
+      return false;
+  }
+};
+
+/** Score how many pre-resolved charging / permanent-active evolutions a Set advances (zero lookup overhead). */
+export const scorePreppedSetEvos = (
+  s: Pick<RunState, 'attributes' | 'board' | 'gear' | 'slotBonus' | 'weapons' | 'weaponEvolutions'>,
+  set: readonly Card[],
+  slots: readonly number[],
+  linkedSlots: ReadonlySet<number>,
+  prepped: readonly PreppedSetEvo[]
+): number => {
+  let hits = 0;
+  for (let i = 0; i < prepped.length; i++) {
+    const item = prepped[i];
+    if (evalSetEvoCondition(s, set, slots, linkedSlots, item.tracker, item.cond)) {
+      hits += item.weight;
+    }
+  }
+  return hits;
+};
+
 /**
  * Pure predictor: would matching `set` at `slots` advance `tracker`'s charging evolution condition?
  * Shared by Echo Stone Buddy Gem (`echoPriority: 'evo_charge'`) and the headless balance bot (`bot.ts`).
@@ -840,98 +1062,7 @@ export const setAdvancesChargingEvo = (
   if (tracker.phase !== 'charging' && !(tracker.phase === 'active' && (tracker.permanent ?? isPermanentEvolution(def)))) {
     return false;
   }
-  const cond = def.condition;
-  const concrete = set.filter(c => !c.isWild);
-  const sameColor = concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color);
-  const setColor = sameColor && concrete.length > 0 ? concrete[0].color : null;
-  const sameShape = concrete.length <= 1 || concrete.every(c => c.shape === concrete[0].shape);
-  const setShape = sameShape && concrete.length > 0 ? concrete[0].shape : null;
-  const allDiffShape = concrete.length <= 1 || new Set(concrete.map(c => c.shape)).size === concrete.length;
-  const numVals = concrete.map(c => c.number);
-  const sameNum = concrete.length <= 1 || numVals.every(v => v === numVals[0]);
-  const diffNum = new Set(numVals).size === concrete.length;
-  const diffCount = countDifferentAttributes(set as Card[], s.attributes);
-  const isRb = isRainbow(set as Card[], s.attributes);
-
-  switch (cond.kind) {
-    case 'color_set':
-      if (cond.exclude && cond.color !== 'any_same') {
-        return set.every(c => c.isWild || c.color !== cond.color);
-      }
-      return sameColor && (cond.color === 'any_same' || setColor === cond.color);
-    case 'shape_set':
-      if (cond.exclude && cond.shape !== 'any_same' && cond.shape !== 'all_diff') {
-        return set.every(c => c.isWild || c.shape !== cond.shape);
-      }
-      if (cond.shape === 'all_diff') return allDiffShape;
-      return sameShape && (cond.shape === 'any_same' || setShape === cond.shape);
-    case 'number_set':
-      if (!s.attributes.includes('number')) return false;
-      return cond.mode === 'same'
-        ? sameNum && (cond.value === undefined || concrete[0]?.number === cond.value)
-        : diffNum;
-    case 'exact_diff_traits': {
-      if (
-        (cond.onlyDiffAttr && !s.attributes.includes(cond.onlyDiffAttr)) ||
-        (cond.onlySameAttr && !s.attributes.includes(cond.onlySameAttr)) ||
-        cond.diffCount > s.attributes.length
-      ) {
-        return false;
-      }
-      if (diffCount !== cond.diffCount) return false;
-      if (cond.onlyDiffAttr) {
-        const diffs = differingAttributes(set as Card[], s.attributes);
-        return diffs.length === 1 && diffs[0] === cond.onlyDiffAttr;
-      }
-      if (cond.onlySameAttr) {
-        const diffs = differingAttributes(set as Card[], s.attributes);
-        const sames = s.attributes.filter(a => !diffs.includes(a));
-        return sames.length === 1 && sames[0] === cond.onlySameAttr;
-      }
-      return true;
-    }
-    case 'rainbow_set':
-      return isRb;
-    case 'trait_cycle': {
-      if (!s.attributes.includes(cond.attr)) return false;
-      const seen = tracker.seenCycleValues ?? [];
-      const v =
-        cond.attr === 'color'
-          ? sameColor
-            ? setColor
-            : null
-          : cond.attr === 'shape'
-            ? sameShape
-              ? setShape
-              : null
-            : sameNum
-              ? (concrete[0]?.number ?? null)
-              : null;
-      return v !== null && !seen.includes(v);
-    }
-    case 'board_geometry':
-      return (
-        slots.length === 3 &&
-        (new Set(slots.map(sl => Math.floor(sl / GRID_COLS))).size === 1 ||
-          new Set(slots.map(sl => sl % GRID_COLS)).size === 1)
-      );
-    case 'special_cards_matched': {
-      const count = set.filter((c, idx) =>
-        cardHasEvoTag(c, slots[idx] ?? -1, cond.cardTag, linkedSlots, s.slotBonus, s.gear.bounty)
-      ).length;
-      if (cond.exclude) return count === 0;
-      return cond.inSingleSet ? count >= cond.target : count > 0;
-    }
-    case 'parry_feat':
-      return cond.mode === 'parry_or_rainbow' && isRb;
-    case 'resource_action':
-      if (cond.action === 'non_marked_set') {
-        return !set.some(c => isCardMarked(c, s.gear.bounty));
-      }
-      return false;
-    default:
-      return false;
-  }
+  return evalSetEvoCondition(s, set, slots, linkedSlots, tracker, def.condition);
 };
 
 /** Evaluate every charging (or Overcharging permanent) per-weapon evolution after a Set (manual or Echo) finishes resolving. */
@@ -1031,7 +1162,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
             const nextProg = Math.max(curProg + step, seen.length);
             // If all 3 distinct trait values were seen before reaching `curTarget`, wrap `seen` so progress never stalls
             const wrappedSeen = seen.length >= 3 && nextProg < curTarget ? [] : seen;
-            d.weaponEvolutions[i] = { ...t, seenCycleValues: wrappedSeen };
+            ensureMutableWeaponEvolutions(d)[i] = { ...t, seenCycleValues: wrappedSeen };
             updateTrackerProgress(d, i, nextProg, def);
           }
         }
@@ -1077,7 +1208,7 @@ export const evaluateWeaponEvolutionsOnSet = (d: Draft, tel: SetEvalTelemetry) =
           else igniteWeaponEvolution(d, i);
         } else {
           const almost = isAlmostReady(curProg, curTarget) || isAlmostReady(nextAlt, altTarget);
-          d.weaponEvolutions[i] = { ...t, altSetsProgress: nextAlt, almostReady: almost };
+          ensureMutableWeaponEvolutions(d)[i] = { ...t, altSetsProgress: nextAlt, almostReady: almost };
         }
         break;
       }
@@ -1290,12 +1421,32 @@ export const evaluateWeaponEvolutionsOnEvent = (d: Draft, ev: EvoHookEvent) => {
 
 /** Advance timed/1-shot evolution timers and post-expiry recharge cooldowns (permanent evolutions never expire). */
 export const tickEvolutions = (d: Draft, ms: number) => {
-  if (d.weaponEvolutions.length === 0 || ms <= 0) return;
+  const evos = d.weaponEvolutions;
+  if (evos.length === 0 || ms <= 0) return;
+
+  // Fast pre-scan: skip array allocation when every evolution is charging or permanent-active
+  let needsTick = false;
+  for (let i = 0; i < evos.length; i++) {
+    const e = evos[i];
+    if (e.phase === 'cooldown') {
+      needsTick = true;
+      break;
+    }
+    if (e.phase === 'active') {
+      const def = getWeaponEvolution(e.evoId);
+      const isPerm = Boolean(e.permanent ?? (def ? isPermanentEvolution(def) : false));
+      if (!isPerm) {
+        needsTick = true;
+        break;
+      }
+    }
+  }
+  if (!needsTick) return;
 
   const expired: { index: number; weaponId: string; evoId: string; def: WeaponEvolutionDef | undefined }[] = [];
   let sourcesDirty = false;
 
-  const next = d.weaponEvolutions.map((e, index) => {
+  const next = evos.map((e, index) => {
     if (e.phase === 'active') {
       const def = getWeaponEvolution(e.evoId);
       const isPerm = Boolean(e.permanent ?? (def ? isPermanentEvolution(def) : false));

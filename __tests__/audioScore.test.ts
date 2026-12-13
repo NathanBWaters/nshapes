@@ -1,7 +1,5 @@
 /**
- * The adaptive score, without any audio: the theory it runs on, a voice for
- * every weapon and a theme for every evolution, the director (fight state →
- * mix) and the bridge from fight events to cues. docs/sound-design.md.
+ * The adaptive score: theory, weapon voices, evolution themes, director, fight events → cues, and Wave 3 Audio Mastery.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,17 +8,8 @@ import { EVENT_CUE, HIT_SIZES, JACKPOT_CHAIN, MAX_CHAIN, alertsOf, hitSize, mood
 import { ambience, biomeToAmbienceKind } from '@/audio/ambience';
 import { band, CUE_NAMES, CUE_TIER, IMMEDIATE_CUES, PAYOUT_TIER_GAIN } from '@/audio/band';
 import {
-  chip,
-  foldFreq,
-  makeSoftClipCurve,
-  MASTER_BUS,
-  MAX_OSC_FREQ_HZ,
-  MAX_VOICES,
-  REVERB_SECONDS,
-  resolveSpace,
-  SFX_BUS_GAIN,
-  SFX_TIER_GAINS,
-  SOFT_CLIP_CEILING,
+  chip, foldFreq, makeSoftClipCurve, MASTER_BUS, MAX_OSC_FREQ_HZ, MAX_VOICES,
+  REVERB_SECONDS, resolveSpace, SFX_BUS_GAIN, SFX_TIER_GAINS, SOFT_CLIP_CEILING,
 } from '@/audio/chip';
 import { DIRECTOR, NO_ALERTS, capAlerts, direct, resolveLeadMode, restingMix, worldTone, type FightMood } from '@/audio/director';
 import { FIGHTER_VOICE_IDS, FIGHTER_VOICE_META } from '@/audio/fighterVoices';
@@ -32,11 +21,12 @@ import * as songsMod from '@/audio/songs';
 import { ARRANGEMENTS, INTRO_PICKUP, THEME, THEME_B, THEME_BATTLE_B } from '@/audio/songs';
 import { EVOLUTION_IDS, themeOf } from '@/audio/themes';
 import {
-  BRIGHTNESS, MODES, PROGRESSIONS, chordRoot, degreeToMidi, degreeToSemis, hashOf, isMinor, ladderDegree, ladderRung, LADDER_TOP,
-  midiToFreq, nextGridTime, parseNote, shade, strum,
+  BRIGHTNESS, MODES, PROGRESSIONS, chordRoot, degreeToMidi, degreeToSemis, hashOf, isMinor,
+  ladderDegree, ladderRung, LADDER_TOP, midiToFreq, nextGridTime, parseNote, shade, strum,
 } from '@/audio/theory';
 import {
-  WEAPON_VOICES, evolutionIdOf, evolutionTheme, hasWeaponVoice, recipeIdOf, riffNotes, stingOf, themeSignature, voiceSignature, weaponIdOf, weaponVoice,
+  WEAPON_VOICES, evolutionIdOf, evolutionTheme, hasWeaponVoice, recipeIdOf, riffNotes,
+  stingOf, themeSignature, voiceSignature, weaponIdOf, weaponVoice,
 } from '@/audio/voices';
 import { WEAPON_EVOLUTIONS, evolutionsForWeapon } from '@/adventure/data/evolutions';
 import { ownerOfEvent } from '@/adventure/data/weaponGuide';
@@ -46,85 +36,61 @@ import { createMaxedSave } from '@/adventure/progress';
 import type { RunEvent, RunEventType } from '@/adventure/types';
 import { __setAppActiveForTests } from '@/utils/appLifecycle';
 import {
-  __setHapticsModuleForTests,
-  selectionHaptic,
-  triggerHaptic,
-  triggerHurtHaptic,
-  triggerImpactHaptic,
-  triggerKoHaptic,
-  triggerParryHaptic,
-  triggerStarStampHaptic,
+  __setHapticsModuleForTests, selectionHaptic, triggerHaptic, triggerHurtHaptic,
+  triggerImpactHaptic, triggerKoHaptic, triggerParryHaptic, triggerStarStampHaptic,
 } from '@/utils/haptics';
 import { HapticsStorage } from '@/utils/hapticsStorage';
 import { MusicStorage, SettingsStorage, SoundStorage, storage } from '@/utils/storage';
 import { playSet, startFight, testLevel, tick, withWeapons } from './testUtils/adventureFight';
+import { makeMockHaptics, makeMood, withAudioCtx } from './testUtils/audioFxTestHarness';
 
-const mood = (over: Partial<FightMood> = {}): FightMood => ({
-  arrangement: 'meadow', boss: false, status: 'playing', paused: false, hearts: 4, maxHearts: 4, timeLeft: 120, timeTotal: 120,
-  foeHp: 1, wave: 0, waves: 1, combo: 0, hotStreak: false, evolutions: [], evolutionEndsMs: Infinity, idleMs: 0, frozen: false,
-  weapons: [], alerts: NO_ALERTS, ...over,
-});
+const mood = (over: Partial<FightMood> = {}): FightMood => makeMood({ waves: 1, ...over });
+const dir = (over: Partial<FightMood> = {}, theme?: Parameters<typeof direct>[1]) => direct(mood(over), theme);
 
 describe('theory', () => {
   it('every mode is seven different notes inside one octave, starting on the tonic', () => {
     for (const mode of BRIGHTNESS) {
       const notes = MODES[mode];
-      expect(notes).toHaveLength(7);
-      expect(notes[0]).toBe(0);
+      expect([notes.length, notes[0], notes[6] < 12]).toEqual([7, 0, true]);
       expect([...notes].sort((a, b) => a - b)).toEqual(notes);
-      expect(notes[6]).toBeLessThan(12);
     }
   });
 
   it('modes are ordered brightest to darkest: each one lowers notes of the last, never raises one', () => {
     for (let i = 1; i < BRIGHTNESS.length; i++) {
-      const brighter = MODES[BRIGHTNESS[i - 1]];
-      const darker = MODES[BRIGHTNESS[i]];
-      expect(darker.every((n, d) => n <= brighter[d])).toBe(true);
-      expect(darker.some((n, d) => n < brighter[d])).toBe(true);
+      const [brighter, darker] = [MODES[BRIGHTNESS[i - 1]], MODES[BRIGHTNESS[i]]];
+      expect(darker.every((n, d) => n <= brighter[d]) && darker.some((n, d) => n < brighter[d])).toBe(true);
     }
   });
 
   it('shade walks the list and stops at the ends', () => {
-    expect(shade('ionian', 1)).toBe('mixolydian');
-    expect(shade('ionian', -1)).toBe('lydian');
-    expect(shade('lydian', -3)).toBe('lydian');
-    expect(shade('dorian', 5)).toBe('aeolian');
-    expect(isMinor('dorian')).toBe(true);
-    expect(isMinor('mixolydian')).toBe(false);
+    expect([shade('ionian', 1), shade('ionian', -1), shade('lydian', -3), shade('dorian', 5), isMinor('dorian'), isMinor('mixolydian')])
+      .toEqual(['mixolydian', 'lydian', 'lydian', 'aeolian', true, false]);
   });
 
   it('degrees wrap by octaves in both directions', () => {
-    expect(degreeToSemis('ionian', 0)).toBe(0);
-    expect(degreeToSemis('ionian', 7)).toBe(12);
-    expect(degreeToSemis('ionian', 9)).toBe(16);
-    expect(degreeToSemis('ionian', -1)).toBe(-1);
-    expect(degreeToSemis('aeolian', 2)).toBe(3);
-    expect(degreeToMidi('ionian', 0, 0, 4)).toBe(60);
+    expect([
+      degreeToSemis('ionian', 0), degreeToSemis('ionian', 7), degreeToSemis('ionian', 9),
+      degreeToSemis('ionian', -1), degreeToSemis('aeolian', 2), degreeToMidi('ionian', 0, 0, 4),
+    ]).toEqual([0, 12, 16, -1, 3, 60]);
     expect(midiToFreq(69)).toBeCloseTo(440);
   });
 
   it('no chord of any loop is diminished: every root has a perfect fifth above it in its mode', () => {
     for (const mode of BRIGHTNESS) {
-      expect(PROGRESSIONS[mode]).toHaveLength(4);
+      expect([PROGRESSIONS[mode].length, chordRoot(mode, 0), chordRoot(mode, 4)]).toEqual([4, 0, chordRoot(mode, 0)]);
       for (let bar = 0; bar < 4; bar++) {
         const root = chordRoot(mode, bar);
         expect({ mode, bar, fifth: degreeToSemis(mode, root + 4) - degreeToSemis(mode, root) }).toEqual({ mode, bar, fifth: 7 });
       }
-      expect(chordRoot(mode, 0)).toBe(0);
-      expect(chordRoot(mode, 4)).toBe(chordRoot(mode, 0));
     }
   });
 
   it('the tune is written in notes the theory can read', () => {
     for (const tok of [...INTRO_PICKUP, ...THEME, ...THEME_B, ...THEME_BATTLE_B]) {
-      if (tok === '-' || tok === '.') continue;
-      expect({ tok, parsed: parseNote(tok) !== null }).toEqual({ tok, parsed: true });
+      if (tok !== '-' && tok !== '.') expect({ tok, parsed: parseNote(tok) !== null }).toEqual({ tok, parsed: true });
     }
-    expect(INTRO_PICKUP).toHaveLength(16);
-    expect(THEME).toHaveLength(128);
-    expect(THEME_B).toHaveLength(128);
-    expect(THEME_BATTLE_B).toHaveLength(128);
+    expect([INTRO_PICKUP.length, THEME.length, THEME_B.length, THEME_BATTLE_B.length]).toEqual([16, 128, 128, 128]);
     expect(parseNote('E5')).toEqual({ degree: 2, octave: 5 });
   });
 
@@ -138,15 +104,10 @@ describe('theory', () => {
         last = semis;
       }
     }
-    expect(ladderRung(1)).toBe(0);
-    expect(ladderRung(4)).toBe(3);
-    expect(ladderRung(99)).toBe(LADDER_TOP);
-    expect(ladderRung(0)).toBe(0);
+    expect([ladderRung(1), ladderRung(4), ladderRung(99), ladderRung(0)]).toEqual([0, 3, LADDER_TOP, 0]);
   });
 
-  it('a strum is the chord: root, third, fifth, octave', () => {
-    expect(strum(3)).toEqual([3, 5, 7, 10]);
-  });
+  it('a strum is the chord: root, third, fifth, octave', () => { expect(strum(3)).toEqual([3, 5, 7, 10]); });
 
   it('cues wait for the next grid line, never an earlier one', () => {
     expect(nextGridTime(1.01, 1, 0.1)).toBeCloseTo(1.1);
@@ -163,7 +124,6 @@ describe('theory', () => {
 
 describe('weapon voices', () => {
   const armory = createMaxedSave().armory;
-
   it('every Armory weapon has a hand-written voice', () => {
     expect(armory.length).toBeGreaterThanOrEqual(56);
     for (const id of armory) expect({ id, voiced: hasWeaponVoice(id) }).toEqual({ id, voiced: true });
@@ -175,19 +135,9 @@ describe('weapon voices', () => {
 
   it('every riff is one bar of notes, holds and rests that starts with a sound somewhere', () => {
     for (const [id, v] of Object.entries(WEAPON_VOICES)) {
-      expect({ id, riff: v.riff, ok: /^[0-9.\-]{16}$/.test(v.riff) }).toEqual({ id, riff: v.riff, ok: true });
-      expect(v.riff[0]).not.toBe('-');
-      expect(riffNotes(v.riff).length).toBeGreaterThan(0);
-      expect(INSTRUMENTS[v.inst]).toBeDefined();
-      expect(v.octave).toBeGreaterThanOrEqual(2);
-      expect(v.octave).toBeLessThanOrEqual(6);
-      if (v.beat) {
-        expect({ id, beat: v.beat, ok: /^[xo.]{16}$/.test(v.beat) }).toEqual({ id, beat: v.beat, ok: true });
-        expect(v.drum).toBeDefined();
-        if (v.beat.includes('o')) expect(v.drum2).toBeDefined();
-      }
-      expect(Math.abs(v.pan)).toBeGreaterThan(0.2);
-      expect(v.why.length).toBeGreaterThan(10);
+      expect({ id, ok: /^[0-9.-]{16}$/.test(v.riff) && v.riff[0] !== '-' && riffNotes(v.riff).length > 0 }).toEqual({ id, ok: true });
+      expect(Boolean(INSTRUMENTS[v.inst]) && v.octave >= 2 && v.octave <= 6 && Math.abs(v.pan) > 0.2 && v.why.length > 10).toBe(true);
+      if (v.beat) expect(/^[xo.]{16}$/.test(v.beat) && Boolean(v.drum) && (!v.beat.includes('o') || Boolean(v.drum2))).toBe(true);
     }
   });
 
@@ -204,83 +154,55 @@ describe('weapon voices', () => {
     const chordTones = new Set([0, 2, 4, 7, 9]);
     for (const [id, v] of Object.entries(WEAPON_VOICES)) {
       const notes = riffNotes(v.riff);
-      const inChord = notes.filter(([step]) => chordTones.has(step)).length;
-      expect({ id, share: inChord / notes.length >= 0.5 }).toEqual({ id, share: true });
+      expect({ id, share: notes.filter(([s]) => chordTones.has(s)).length / notes.length >= 0.5 }).toEqual({ id, share: true });
     }
   });
 
   it('a sting is two to four notes from the riff', () => {
     for (const v of Object.values(WEAPON_VOICES)) {
       const sting = stingOf(v);
-      expect(sting.length).toBeGreaterThanOrEqual(2);
-      expect(sting.length).toBeLessThanOrEqual(4);
+      expect(sting.length >= 2 && sting.length <= 4).toBe(true);
     }
     expect(stingOf(WEAPON_VOICES['prismatic-ray'])).toEqual([0, 2, 4, 7]);
   });
 
   it('a weapon nobody wrote a voice for still gets a stable one', () => {
     const a = weaponVoice('some-future-weapon');
-    expect(a).toBe(weaponVoice('some-future-weapon'));
-    expect(/^[0-9.\-]{16}$/.test(a.riff)).toBe(true);
-    expect(riffNotes(a.riff).length).toBeGreaterThan(0);
+    expect(a === weaponVoice('some-future-weapon') && /^[0-9.-]{16}$/.test(a.riff) && riffNotes(a.riff).length > 0).toBe(true);
     expect(voiceSignature(a)).not.toBe(voiceSignature(weaponVoice('another-future-weapon')));
   });
 
   it('reads the weapon or evolution id out of a rule or anchor key', () => {
-    expect(weaponIdOf('w2:war-drum#0')).toBe('war-drum');
-    expect(weaponIdOf('w:pinata')).toBe('pinata');
-    expect(weaponIdOf('weapon:blast-powder')).toBe('blast-powder');
-    expect(weaponIdOf('evo:blast-powder:cluster-charge#0')).toBeNull();
-    expect(weaponIdOf('node:tabby-purr#0')).toBeNull();
-    expect(evolutionIdOf('evo:blast-powder:cluster-charge#0')).toBe('blast-powder:cluster-charge');
-    expect(recipeIdOf('evo:blast-powder:cluster-charge#0')).toBe('blast-powder:cluster-charge');
-    expect(recipeIdOf('evo:phoenix-pyre#1')).toBe('phoenix-pyre');
-    expect(recipeIdOf('w2:war-drum#0')).toBeNull();
+    expect([
+      weaponIdOf('w2:war-drum#0'), weaponIdOf('w:pinata'), weaponIdOf('weapon:blast-powder'),
+      weaponIdOf('evo:blast-powder:cluster-charge#0'), weaponIdOf('node:tabby-purr#0'),
+      evolutionIdOf('evo:blast-powder:cluster-charge#0'), recipeIdOf('evo:blast-powder:cluster-charge#0'),
+      recipeIdOf('evo:phoenix-pyre#1'), recipeIdOf('w2:war-drum#0'),
+    ]).toEqual(['war-drum', 'pinata', 'blast-powder', null, null, 'blast-powder:cluster-charge', 'blast-powder:cluster-charge', 'phoenix-pyre', null]);
   });
 
   it('events with no rule behind them find the held weapon that caused them', () => {
     const held = ['mending-charm', 'blast-powder', 'magnet', 'greedy-chest'];
-    expect(ownerOfEvent('blast', undefined, held)).toBe('blast-powder');
-    expect(ownerOfEvent('heal', undefined, held)).toBe('mending-charm');
-    expect(ownerOfEvent('rule', 'Magnet!', held)).toBe('magnet');
-    expect(ownerOfEvent('rule', 'Greedy Chest!', held)).toBe('greedy-chest');
-    expect(ownerOfEvent('laser', undefined, held)).toBeNull();
-    expect(ownerOfEvent('rule', 'Something else', held)).toBeNull();
+    expect([
+      ownerOfEvent('blast', undefined, held), ownerOfEvent('heal', undefined, held), ownerOfEvent('rule', 'Magnet!', held),
+      ownerOfEvent('rule', 'Greedy Chest!', held), ownerOfEvent('laser', undefined, held), ownerOfEvent('rule', 'Something else', held),
+    ]).toEqual(['blast-powder', 'mending-charm', 'magnet', 'greedy-chest', null, null]);
   });
 });
 
 describe('evolution themes', () => {
   it('every one of the 180 per-weapon evolutions has a theme anchored to its owning weapon voice', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
-    expect(EVOLUTION_IDS).toHaveLength(168);
-    expect(EVOLUTION_IDS.length).toBeGreaterThan(0);
+    expect([WEAPON_EVOLUTIONS.length, EVOLUTION_IDS.length]).toEqual([168, 168]);
     for (const evo of WEAPON_EVOLUTIONS) {
       const t = themeOf(evo.id);
-      expect(t.weaponId).toBe(evo.weaponId);
-      expect(t.variantIndex).toBe(evo.slotIndex);
-      expect(t.weapons).toEqual([evo.weaponId]);
-      expect({ evo: evo.id, id: t.weaponId, voiced: hasWeaponVoice(t.weaponId) }).toEqual({
-        evo: evo.id,
-        id: t.weaponId,
-        voiced: true,
-      });
-      expect(t.insts[0]).not.toBe(t.insts[1]);
-      expect(t.fanfare.length).toBeGreaterThanOrEqual(5);
-      expect(t.lift).toBeGreaterThanOrEqual(2);
-      expect(t.lift).toBeLessThanOrEqual(7);
-      expect(t.brighten).toBeGreaterThanOrEqual(1);
-      // The fanfare ends on its highest note
-      expect(t.fanfare[t.fanfare.length - 1]).toBeGreaterThanOrEqual(7);
-      expect(t.fanfare[t.fanfare.length - 1]).toBe(Math.max(...t.fanfare));
+      expect([t.weaponId, t.variantIndex, t.weapons, hasWeaponVoice(t.weaponId), t.insts[0] !== t.insts[1]])
+        .toEqual([evo.weaponId, evo.slotIndex, [evo.weaponId], true, true]);
+      const last = t.fanfare[t.fanfare.length - 1];
+      expect(t.fanfare.length >= 5 && t.lift >= 2 && t.lift <= 7 && t.brighten >= 1 && last >= 7 && last === Math.max(...t.fanfare)).toBe(true);
     }
-    // Every weapon's 3 variants (A/B/C) use distinct grooves & companions
     for (const weaponId of createMaxedSave().armory) {
       const variants = evolutionsForWeapon(weaponId);
-      expect(variants).toHaveLength(3);
-      const grooves = new Set(variants.map(v => themeOf(v.id).groove));
-      const companions = new Set(variants.map(v => themeOf(v.id).insts[1]));
-      expect(grooves.size).toBe(3);
-      expect(companions.size).toBe(3);
+      expect([variants.length, new Set(variants.map(v => themeOf(v.id).groove)).size, new Set(variants.map(v => themeOf(v.id).insts[1])).size]).toEqual([3, 3, 3]);
     }
   });
 
@@ -301,146 +223,84 @@ describe('evolution themes', () => {
 });
 
 describe('the director', () => {
-  afterEach(() => {
-    resetAudioConfigForTests();
-  });
+  afterEach(() => { resetAudioConfigForTests(); });
 
   it('every world and every arrangement has a home key and mode', () => {
-    for (const name of Object.keys(ARRANGEMENTS)) expect(worldTone(name).mode).toBeDefined();
+    for (const name of Object.keys(ARRANGEMENTS)) expect([Boolean(worldTone(name).mode), worldTone(name).key]).toEqual([true, worldTone('map').key]);
     for (const b of Object.values(BIOMES)) expect({ music: b.music, known: b.music in ARRANGEMENTS }).toEqual({ music: b.music, known: true });
     expect(restingMix('map').lead).toBe(true);
-    // Walking from the map into any fight never changes key
-    for (const name of Object.keys(ARRANGEMENTS)) expect({ name, key: worldTone(name).key }).toEqual({ name, key: worldTone('map').key });
   });
 
   it('losing hearts turns the tune darker, and the last heart adds a heartbeat and muffles the band', () => {
-    const full = direct(mood());
-    const half = direct(mood({ hearts: 2 }));
-    const last = direct(mood({ hearts: 1 }));
-    expect(full.mode).toBe('ionian');
-    expect(half.mode).toBe('mixolydian');
-    expect(last.mode).toBe('dorian');
-    expect(full.heartbeat).toBe(false);
-    expect(half.heartbeat).toBe(false);
-    expect(last.heartbeat).toBe(true);
-    expect(last.filterHz).toBeLessThan(full.filterHz);
+    const [full, half, last] = [dir(), dir({ hearts: 2 }), dir({ hearts: 1 })];
+    expect([full.mode, half.mode, last.mode, full.heartbeat, half.heartbeat, last.heartbeat, last.filterHz < full.filterHz])
+      .toEqual(['ionian', 'mixolydian', 'dorian', false, false, true, true]);
   });
 
   it('a level with no hearts, or a single heart from the start, never sounds like danger', () => {
-    expect(direct(mood({ hearts: null, maxHearts: null })).heartbeat).toBe(false);
-    expect(direct(mood({ hearts: null, maxHearts: null })).mode).toBe('ionian');
-    expect(direct(mood({ hearts: 1, maxHearts: 1 })).heartbeat).toBe(false);
+    const noHearts = dir({ hearts: null, maxHearts: null });
+    expect([noHearts.heartbeat, noHearts.mode, dir({ hearts: 1, maxHearts: 1 }).heartbeat]).toEqual([false, 'ionian', false]);
   });
 
   it('the clock ticks when time is short, races at the end, and speeds the band up', () => {
-    const plenty = direct(mood({ timeLeft: 100 }));
-    const short = direct(mood({ timeLeft: 18 }));
-    const racing = direct(mood({ timeLeft: 5 }));
-    expect([plenty.clock, short.clock, racing.clock]).toEqual([0, 1, 2]);
-    expect(short.tempo).toBeGreaterThan(plenty.tempo);
-    expect(racing.tempo).toBeGreaterThan(short.tempo);
-    expect(direct(mood({ timeLeft: null, timeTotal: null })).clock).toBe(0);
-    // A short level does not tick from the first second
-    expect(direct(mood({ timeLeft: 30, timeTotal: 30 })).clock).toBe(0);
+    const [plenty, short, racing] = [dir({ timeLeft: 100 }), dir({ timeLeft: 18 }), dir({ timeLeft: 5 })];
+    expect([plenty.clock, short.clock, racing.clock, short.tempo > plenty.tempo, racing.tempo > short.tempo]).toEqual([0, 1, 2, true, true]);
+    expect([dir({ timeLeft: null, timeTotal: null }).clock, dir({ timeLeft: 30, timeTotal: 30 }).clock]).toEqual([0, 0]);
   });
 
   it('the band fills in as the foe falls and the streak grows', () => {
-    const start = direct(mood({ weapons: ['magnet'] }));
-    const mid = direct(mood({ foeHp: 0.5, combo: 3, weapons: ['magnet'] }));
-    const end = direct(mood({ foeHp: 0.1, combo: 6, weapons: ['magnet'] }));
-    expect(mid.intensity).toBeGreaterThan(start.intensity);
-    expect(end.intensity).toBeGreaterThan(mid.intensity);
-    expect(end.drums).toBeGreaterThanOrEqual(mid.drums);
-    expect(mid.drums).toBeGreaterThanOrEqual(start.drums);
-    expect(end.counter).toBe(true);
-    expect(start.counter).toBe(false);
-    expect(end.finisher).toBe(true);
-    expect(mid.finisher).toBe(false);
-    expect(direct(mood({ foeHp: 0 })).finisher).toBe(false);
+    const [start, mid, end] = [dir({ weapons: ['magnet'] }), dir({ foeHp: 0.5, combo: 3, weapons: ['magnet'] }), dir({ foeHp: 0.1, combo: 6, weapons: ['magnet'] })];
+    expect(mid.intensity > start.intensity && end.intensity > mid.intensity && end.drums >= mid.drums && mid.drums >= start.drums).toBe(true);
+    expect([start.counter, end.counter, mid.finisher, end.finisher, dir({ foeHp: 0 }).finisher]).toEqual([false, true, false, true, false]);
   });
 
   it('a streak speeds the band up, up to a cap', () => {
-    expect(direct(mood({ combo: 3 })).tempo).toBeGreaterThan(direct(mood({ combo: 1 })).tempo);
-    expect(direct(mood({ combo: 50 })).tempo).toBeCloseTo(1 + DIRECTOR.comboTempoCap);
-    expect(direct(mood({ combo: 50, timeLeft: 3, hotStreak: true, evolutions: ['x'] })).tempo).toBeLessThanOrEqual(DIRECTOR.maxTempo);
+    expect(dir({ combo: 3 }).tempo).toBeGreaterThan(dir({ combo: 1 }).tempo);
+    expect(dir({ combo: 50 }).tempo).toBeCloseTo(1 + DIRECTOR.comboTempoCap);
+    expect(dir({ combo: 50, timeLeft: 3, hotStreak: true, evolutions: ['x'] }).tempo).toBeLessThanOrEqual(DIRECTOR.maxTempo);
   });
 
   it('the band thins out gradually when the player has not made a Set, flooring lead at 0.35 and filter at 9500 Hz ([AU-18])', () => {
-    const active = direct(mood({ foeHp: 0.6, weapons: ['magnet', 'rust'] }));
-    const early = direct(mood({ foeHp: 0.6, idleMs: DIRECTOR.idleStartMs + 2000, weapons: ['magnet', 'rust'] }));
-    const thin = direct(mood({ foeHp: 0.6, idleMs: DIRECTOR.idleThinMs, weapons: ['magnet', 'rust'] }));
-    const midFade = direct(mood({ foeHp: 0.6, idleMs: (DIRECTOR.idleThinMs + DIRECTOR.idleQuietMs) / 2, weapons: ['magnet', 'rust'] }));
-    const quiet = direct(mood({ foeHp: 0.6, idleMs: DIRECTOR.idleQuietMs, weapons: ['magnet', 'rust'] }));
-    // Continuous smooth monotonic descent without silencing melody dead or going underwater
-    expect(early.intensity).toBeLessThan(active.intensity);
-    expect(thin.intensity).toBeLessThan(early.intensity);
-    expect(midFade.intensity).toBeLessThan(thin.intensity);
-    expect(quiet.intensity).toBeLessThan(midFade.intensity);
-    expect(midFade.leadGain).toBeGreaterThan(DIRECTOR.idleLeadFloor);
-    expect(midFade.leadGain).toBeLessThan(thin.leadGain);
-    expect(quiet.leadGain).toBe(DIRECTOR.idleLeadFloor);
-    expect(midFade.filterHz).toBeLessThan(active.filterHz);
-    expect(quiet.filterHz).toBe(DIRECTOR.idleFilterFloorHz);
-    expect(quiet.level).toBeLessThan(active.level);
-    expect([active.lead, thin.lead, quiet.lead]).toEqual([true, true, true]);
-    expect(quiet.spotlights).toBe(1);
+    const atIdle = (idleMs: number) => dir({ foeHp: 0.6, idleMs, weapons: ['magnet', 'rust'] });
+    const [active, early, thin, midFade, quiet] = [
+      atIdle(0), atIdle(DIRECTOR.idleStartMs + 2000), atIdle(DIRECTOR.idleThinMs),
+      atIdle((DIRECTOR.idleThinMs + DIRECTOR.idleQuietMs) / 2), atIdle(DIRECTOR.idleQuietMs),
+    ];
+    expect(quiet.intensity < midFade.intensity && midFade.intensity < thin.intensity && thin.intensity < early.intensity && early.intensity < active.intensity).toBe(true);
+    expect(midFade.leadGain > DIRECTOR.idleLeadFloor && midFade.leadGain < thin.leadGain && midFade.filterHz < active.filterHz && quiet.level < active.level).toBe(true);
+    expect([quiet.leadGain, quiet.filterHz, active.lead, thin.lead, quiet.lead, quiet.spotlights])
+      .toEqual([DIRECTOR.idleLeadFloor, DIRECTOR.idleFilterFloorHz, true, true, true, 1]);
   });
 
   it('an evolution lifts the key by its theme, brightens the mode and drives the drums', () => {
     AudioConfigStore.setActiveSong('classic');
-    const before = direct(mood({ foeHp: 0.6 }), () => ({ lift: 4, brighten: 1 }));
-    const during = direct(mood({ foeHp: 0.6, evolutions: ['a'], evolutionEndsMs: 20000 }), () => ({ lift: 4, brighten: 1 }));
-    const two = direct(mood({ foeHp: 0.6, evolutions: ['a', 'b'], evolutionEndsMs: 20000 }), () => ({ lift: 4, brighten: 1 }));
-    expect(before.lift).toBe(0);
-    expect(during.lift).toBe(4);
-    expect(two.lift).toBe(5);
-    expect(during.mode).toBe('lydian');
-    expect(during.drums).toBe(3);
-    expect(during.tempo).toBeGreaterThan(before.tempo);
-    expect(during.evolutionFading).toBe(false);
-    expect(direct(mood({ evolutions: ['a'], evolutionEndsMs: 3000 })).evolutionFading).toBe(true);
-    // An evolution on your last heart is still brighter than no evolution on your last heart
-    const hurt = direct(mood({ hearts: 1 }));
-    const hurtEvolved = direct(mood({ hearts: 1, evolutions: ['a'], evolutionEndsMs: 20000 }));
-    expect(BRIGHTNESS.indexOf(hurtEvolved.mode)).toBeLessThan(BRIGHTNESS.indexOf(hurt.mode));
+    const theme = () => ({ lift: 4, brighten: 1 });
+    const [before, during, two] = [dir({ foeHp: 0.6 }, theme), dir({ foeHp: 0.6, evolutions: ['a'], evolutionEndsMs: 20000 }, theme), dir({ foeHp: 0.6, evolutions: ['a', 'b'], evolutionEndsMs: 20000 }, theme)];
+    expect([before.lift, during.lift, two.lift, during.mode, during.drums, during.evolutionFading, during.tempo > before.tempo]).toEqual([0, 4, 5, 'lydian', 3, false, true]);
+    expect(dir({ evolutions: ['a'], evolutionEndsMs: 3000 }).evolutionFading).toBe(true);
+    expect(BRIGHTNESS.indexOf(dir({ hearts: 1, evolutions: ['a'], evolutionEndsMs: 20000 }).mode)).toBeLessThan(BRIGHTNESS.indexOf(dir({ hearts: 1 }).mode));
   });
 
   it('each wave is a semitone higher, up to two', () => {
     AudioConfigStore.setActiveSong('classic');
-    expect(direct(mood({ wave: 1, waves: 4 })).lift).toBe(1);
-    expect(direct(mood({ wave: 3, waves: 4 })).lift).toBe(2);
+    expect([dir({ wave: 1, waves: 4 }).lift, dir({ wave: 3, waves: 4 }).lift]).toEqual([1, 2]);
   });
 
   it('intermissions and pause slow and muffle the music; the warnings stop', () => {
     const alerts = { ...NO_ALERTS, cursed: 2, potatoSoon: true };
-    const playing = direct(mood({ alerts, weapons: ['magnet'] }));
-    const intermission = direct(mood({ status: 'intermission', alerts, weapons: ['magnet'], timeLeft: 3, hearts: 1 }));
-    const paused = direct(mood({ paused: true, alerts, weapons: ['magnet'] }));
-    expect(playing.alerts.cursed).toBe(2);
-    expect(intermission.lounge).toBe(true);
-    expect(intermission.tempo).toBeLessThan(1);
-    expect(intermission.filterHz).toBeLessThan(playing.filterHz);
-    expect(intermission.clock).toBe(0);
-    expect(intermission.heartbeat).toBe(false);
-    expect(intermission.alerts).toEqual(NO_ALERTS);
-    expect(paused.filterHz).toBeLessThan(intermission.filterHz);
-    expect(paused.level).toBeLessThan(1);
-    expect(paused.drums).toBe(0);
+    const [playing, inter, paused] = [dir({ alerts, weapons: ['magnet'] }), dir({ status: 'intermission', alerts, weapons: ['magnet'], timeLeft: 3, hearts: 1 }), dir({ paused: true, alerts, weapons: ['magnet'] })];
+    expect([playing.alerts.cursed, inter.lounge, inter.clock, inter.heartbeat, paused.drums]).toEqual([2, true, 0, false, 0]);
+    expect(inter.tempo < 1 && inter.filterHz < playing.filterHz && paused.filterHz < inter.filterHz && paused.level < 1).toBe(true);
+    expect(inter.alerts).toEqual(NO_ALERTS);
   });
 
   it('Deep Freeze stops the drums and the tune and slows everything down', () => {
-    const frozen = direct(mood({ frozen: true }));
-    expect(frozen.frozen).toBe(true);
-    expect(frozen.drums).toBe(0);
-    expect(frozen.lead).toBe(false);
-    expect(frozen.pad).toBe(true);
-    expect(frozen.tempo).toBeLessThan(0.8);
+    const frozen = dir({ frozen: true });
+    expect([frozen.frozen, frozen.drums, frozen.lead, frozen.pad, frozen.tempo < 0.8]).toEqual([true, 0, false, true, true]);
   });
 
   it('weapon riffs take turns: nobody with no weapons, more of them as the fight heats up', () => {
-    expect(direct(mood()).spotlights).toBe(0);
-    expect(direct(mood({ weapons: ['magnet', 'rust', 'decoy'] })).spotlights).toBe(2);
-    expect(direct(mood({ weapons: ['magnet', 'rust', 'decoy'], foeHp: 0.1, combo: 5 })).spotlights).toBe(3);
+    expect([dir().spotlights, dir({ weapons: ['magnet', 'rust', 'decoy'] }).spotlights, dir({ weapons: ['magnet', 'rust', 'decoy'], foeHp: 0.1, combo: 5 }).spotlights]).toEqual([0, 2, 3]);
   });
 });
 
@@ -450,123 +310,61 @@ describe('fight events → sounds', () => {
 
   it('every event has a row, catalyst_spawn is removed, and every row names a real cue', () => {
     for (const cue of Object.values(EVENT_CUE)) if (cue) expect(CUE_NAMES).toContain(cue);
-    expect(Object.keys(EVENT_CUE).length).toBe(123);
-    expect(EVENT_CUE.card_revealed).toBe('cardReveal');
-    expect(EVENT_CUE.evo_counter).toBeNull();
-    expect('dimension_up' in EVENT_CUE).toBe(true);
-    expect(EVENT_CUE.monkey_crown).toBe('ricochet');
-    expect(EVENT_CUE.evolution_ascend).toBe('evoCharge');
-    expect('catalyst_spawn' in EVENT_CUE).toBe(false);
-    expect(EVENT_CUE.shield_gained).toBe('shield');
-    expect(EVENT_CUE.shield_blocked).toBe('shield');
-    expect(EVENT_CUE.evo_almost).toBe('evoAlmost');
-    expect(EVENT_CUE.evo_progress).toBe('evoProgress');
-    expect(EVENT_CUE.evo_charge).toBe('evoCharge');
-    expect(EVENT_CUE.holo_spawn).toBe('twinkle');
-    expect(EVENT_CUE.marked).toBe('armed');
-    // New 28-node redesign RunEventType cues
+    expect([Object.keys(EVENT_CUE).length, 'dimension_up' in EVENT_CUE, 'catalyst_spawn' in EVENT_CUE]).toEqual([123, true, false]);
+    expect(EVENT_CUE).toMatchObject({
+      card_revealed: 'cardReveal', evo_counter: null, monkey_crown: 'ricochet', evolution_ascend: 'evoCharge',
+      shield_gained: 'shield', shield_blocked: 'shield', evo_almost: 'evoAlmost', evo_progress: 'evoProgress',
+      evo_charge: 'evoCharge', holo_spawn: 'twinkle', marked: 'armed',
+    });
     for (const evType of [
-      'parry_skipped',
-      'board_wipe',
-      'wipe_cancelled',
-      'shrink',
-      'slot_empower',
-      'slot_drain',
-      'sticky_applied',
-      'sticky_stripped',
-      'links_snapped',
-      'holo_drained',
-      'coins_spent',
-      'shading_on',
-      'shading_quenched',
-      'evo_ended_early',
-    ] as const) {
-      expect(evType in EVENT_CUE).toBe(true);
-    }
+      'parry_skipped', 'board_wipe', 'wipe_cancelled', 'shrink', 'slot_empower', 'slot_drain',
+      'sticky_applied', 'sticky_stripped', 'links_snapped', 'holo_drained', 'coins_spent', 'shading_on', 'shading_quenched', 'evo_ended_early',
+    ] as const) expect(evType in EVENT_CUE).toBe(true);
   });
 
   it('rate-limits Tier C evo_progress to max 1 per Set, mutes it on evo_almost/evolution_start, and avoids stray weapon stings', () => {
     const multiTick = soundsFor(
-      [
-        ev('hit', 12),
-        ev('evo_progress', 0.33, '1/3', 'weapon:blast-powder'),
-        ev('evo_progress', 0.66, '2/3', 'weapon:war-drum'),
-        ev('evo_progress', 0.5, '2/4', 'weapon:flint-spark'),
-      ],
+      [ev('hit', 12), ev('evo_progress', 0.33, '1/3', 'weapon:blast-powder'), ev('evo_progress', 0.66, '2/3', 'weapon:war-drum'), ev('evo_progress', 0.5, '2/4', 'weapon:flint-spark')],
       { weapons: ['blast-powder', 'war-drum', 'flint-spark'], combo: 2 }
     );
     expect(names(multiTick)).toEqual(['payout:1', 'evoProgress']);
     expect(multiTick[1]).toMatchObject({ kind: 'cue', name: 'evoProgress', amount: 0.66 });
-
-    const withAlmost = soundsFor(
-      [
-        ev('hit', 12),
-        ev('evo_progress', 0.5, '1/2', 'weapon:blast-powder'),
-        ev('evo_almost', undefined, '1 LEFT!', 'weapon:war-drum'),
-      ],
-      { weapons: ['blast-powder', 'war-drum'], combo: 2 }
-    );
-    expect(names(withAlmost)).toEqual(['payout:1', 'evoAlmost']);
-
-    const withStart = soundsFor(
-      [
-        ev('evolution_start', undefined, WEAPON_EVOLUTIONS[0].id, 'weapon:blast-powder'),
-        ev('evo_progress', 0.5, '1/2', 'weapon:war-drum'),
-        ev('evolution_end', undefined, WEAPON_EVOLUTIONS[0].name, 'weapon:blast-powder'),
-      ],
-      { weapons: ['blast-powder', 'war-drum'], combo: 2 }
-    );
-    expect(withStart).toEqual([]);
-
-    const charged = soundsFor(
-      [ev('evo_charge', 1, 'Charge!', 'w0:catalyst-prism#0')],
-      { weapons: ['catalyst-prism'], combo: 1 }
-    );
-    expect(names(charged)).toEqual(['evoCharge', 'sting:catalyst-prism']);
+    expect(names(soundsFor([ev('hit', 12), ev('evo_progress', 0.5, '1/2', 'weapon:blast-powder'), ev('evo_almost', undefined, '1 LEFT!', 'weapon:war-drum')], { weapons: ['blast-powder', 'war-drum'], combo: 2 }))).toEqual(['payout:1', 'evoAlmost']);
+    expect(soundsFor([ev('evolution_start', undefined, WEAPON_EVOLUTIONS[0].id, 'weapon:blast-powder'), ev('evo_progress', 0.5, '1/2', 'weapon:war-drum'), ev('evolution_end', undefined, WEAPON_EVOLUTIONS[0].name, 'weapon:blast-powder')], { weapons: ['blast-powder', 'war-drum'], combo: 2 })).toEqual([]);
+    expect(names(soundsFor([ev('evo_charge', 1, 'Charge!', 'w0:catalyst-prism#0')], { weapons: ['catalyst-prism'], combo: 1 }))).toEqual(['evoCharge', 'sting:catalyst-prism']);
   });
 
   it("a Set's own hit is the payout, sized by everything the move dealt", () => {
     expect(names(soundsFor([ev('hit', 3)], { weapons: [], combo: 1 }))).toEqual(['payout:0']);
     expect(names(soundsFor([ev('hit', 6), ev('blast', 5)], { weapons: [], combo: 2 }))).toEqual(['payout:1', 'blast']);
-    expect(hitSize(HIT_SIZES[0] - 1)).toBe(0);
-    expect(hitSize(HIT_SIZES[1])).toBe(2);
-    expect(hitSize(HIT_SIZES[2] + 100)).toBe(3);
-    const big = soundsFor([ev('hit', 60)], { weapons: [], combo: 7 })[0];
-    expect(big).toEqual({ kind: 'payout', combo: 7, tier: 3, rainbow: false });
+    expect([hitSize(HIT_SIZES[0] - 1), hitSize(HIT_SIZES[1]), hitSize(HIT_SIZES[2] + 100)]).toEqual([0, 2, 3]);
+    expect(soundsFor([ev('hit', 60)], { weapons: [], combo: 7 })[0]).toEqual({ kind: 'payout', combo: 7, tier: 3, rainbow: false });
   });
 
   it('a Rainbow Set rings through the payout instead of twice', () => {
-    const sounds = soundsFor([ev('hit', 5), ev('rainbow', 12)], { weapons: [], combo: 1 });
-    expect(sounds).toEqual([{ kind: 'payout', combo: 1, tier: 1, rainbow: true }]);
+    expect(soundsFor([ev('hit', 5), ev('rainbow', 12)], { weapons: [], combo: 1 })).toEqual([{ kind: 'payout', combo: 1, tier: 1, rainbow: true }]);
   });
 
   it('what a move sets off plays as a chain: each effect one slot later', () => {
     const sounds = soundsFor([ev('hit', 4), ev('coins', 3), ev('blast', 4), ev('heal', 1)], { weapons: [], combo: 1 });
     expect(names(sounds)).toEqual(['payout:0', 'coins', 'blast', 'heal']);
-    const slots = sounds.filter(s => s.kind === 'cue').map(s => (s.kind === 'cue' ? s.slot : -1));
-    expect(slots).toEqual([2, 3, 4]);
+    expect(sounds.filter(s => s.kind === 'cue').map(s => (s.kind === 'cue' ? s.slot : -1))).toEqual([2, 3, 4]);
   });
 
   it('a weapon speaks for itself: a rule from a weapon plays its sting, once per move', () => {
-    const sounds = soundsFor(
-      [ev('hit', 4), ev('rule', 3, 'Rally!', 'w1:rally-horn#0'), ev('hit', 3, 'Echo', 'w1:rally-horn#0'), ev('rule', 5, 'Magnet!')],
-      { weapons: ['rally-horn', 'magnet'], combo: 1 }
-    );
+    const sounds = soundsFor([ev('hit', 4), ev('rule', 3, 'Rally!', 'w1:rally-horn#0'), ev('hit', 3, 'Echo', 'w1:rally-horn#0'), ev('rule', 5, 'Magnet!')], { weapons: ['rally-horn', 'magnet'], combo: 1 });
     expect(names(sounds)).toEqual(['payout:0', 'sting:rally-horn', 'sting:magnet']);
   });
 
   it('a blast with Blast Powder held is the boom and then the weapon', () => {
-    const sounds = soundsFor([ev('hit', 4), ev('blast', 6)], { weapons: ['blast-powder'], combo: 1 });
-    expect(names(sounds)).toEqual(['payout:1', 'blast', 'sting:blast-powder']);
+    expect(names(soundsFor([ev('hit', 4), ev('blast', 6)], { weapons: ['blast-powder'], combo: 1 }))).toEqual(['payout:1', 'blast', 'sting:blast-powder']);
   });
 
   it('a long chain ends on the cash register, and a huge one is capped', () => {
-    const chain = [ev('hit', 4), ...Array.from({ length: JACKPOT_CHAIN }, (_, i) => ev('rule', 1, `Thing ${i}`))];
-    expect(names(soundsFor(chain, { weapons: [], combo: 1 })).pop()).toBe('register');
-    const short = [ev('hit', 4), ...Array.from({ length: JACKPOT_CHAIN - 1 }, (_, i) => ev('rule', 1, `Thing ${i}`))];
-    expect(names(soundsFor(short, { weapons: [], combo: 1 }))).not.toContain('register');
-    const huge = [ev('hit', 4), ...Array.from({ length: 40 }, (_, i) => ev('rule', 1, `Thing ${i}`))];
-    expect(soundsFor(huge, { weapons: [], combo: 1 }).length).toBeLessThanOrEqual(MAX_CHAIN + 1);
+    const mk = (n: number) => [ev('hit', 4), ...Array.from({ length: n }, (_, i) => ev('rule', 1, `Thing ${i}`))];
+    expect(names(soundsFor(mk(JACKPOT_CHAIN), { weapons: [], combo: 1 })).pop()).toBe('register');
+    expect(names(soundsFor(mk(JACKPOT_CHAIN - 1), { weapons: [], combo: 1 }))).not.toContain('register');
+    expect(soundsFor(mk(40), { weapons: [], combo: 1 }).length).toBeLessThanOrEqual(MAX_CHAIN + 1);
   });
 
   it('a trick weapon going wrong sounds sour, not like a win, and its weapon stays quiet', () => {
@@ -587,28 +385,18 @@ describe('fight events → sounds', () => {
 describe('the fight the band hears', () => {
   it('reads the mood from a real fight', () => {
     const s = startFight();
-    const m = moodOf(s, { arrangement: 'woods', paused: false, timeTotal: s.timeLeft });
-    expect(m.arrangement).toBe('woods');
-    expect(m.status).toBe('playing');
-    expect(m.foeHp).toBe(1);
-    expect(m.combo).toBe(0);
-    expect(m.evolutions).toEqual([]);
-    expect(m.alerts).toEqual(NO_ALERTS);
-    expect(m.weapons).toEqual(s.weapons.map(w => w.id));
-
-    // Active per-weapon timed evolutions flow cleanly from run.weaponEvolutions into moodOf
-    const evoA = WEAPON_EVOLUTIONS[0];
-    const evoB = WEAPON_EVOLUTIONS[3];
-    const withActiveEvos = {
+    expect(moodOf(s, { arrangement: 'woods', paused: false, timeTotal: s.timeLeft })).toMatchObject({
+      arrangement: 'woods', status: 'playing', foeHp: 1, combo: 0, evolutions: [], alerts: NO_ALERTS, weapons: s.weapons.map(w => w.id),
+    });
+    const [evoA, evoB] = [WEAPON_EVOLUTIONS[0], WEAPON_EVOLUTIONS[3]];
+    const evolved = moodOf({
       ...s,
       weaponEvolutions: [
         { weaponId: evoA.weaponId, evoId: evoA.id, phase: 'charging' as const, progress: 2, target: 3, almostReady: true, activeRemainingMs: 0, durationMs: evoA.durationMs, cooldownRemainingMs: 0, triggersCount: 0 },
         { weaponId: evoB.weaponId, evoId: evoB.id, phase: 'active' as const, progress: 0, target: 3, almostReady: false, activeRemainingMs: 4200, durationMs: evoB.durationMs, cooldownRemainingMs: 0, triggersCount: 1 },
       ],
-    };
-    const evolvedMood = moodOf(withActiveEvos, { arrangement: 'woods', paused: false, timeTotal: s.timeLeft });
-    expect(evolvedMood.evolutions).toEqual([evoB.id]);
-    expect(evolvedMood.evolutionEndsMs).toBe(4200);
+    }, { arrangement: 'woods', paused: false, timeTotal: s.timeLeft });
+    expect([evolved.evolutions, evolved.evolutionEndsMs]).toEqual([[evoB.id], 4200]);
   });
 
   it('a Set raises the combo, lowers the foe and resets the idle clock', () => {
@@ -616,19 +404,14 @@ describe('the fight the band hears', () => {
     const before = moodOf(s, { arrangement: 'meadow', paused: false, timeTotal: s.timeLeft });
     s = playSet(s);
     const after = moodOf(s, { arrangement: 'meadow', paused: false, timeTotal: s.timeLeft });
-    expect(before.idleMs).toBeGreaterThan(4000);
-    expect(after.idleMs).toBeLessThan(before.idleMs);
-    expect(after.combo).toBeGreaterThan(before.combo);
-    expect(after.foeHp).toBeLessThan(before.foeHp);
+    expect(before.idleMs > 4000 && after.idleMs < before.idleMs && after.combo > before.combo && after.foeHp < before.foeHp).toBe(true);
   });
 
   it('events carry the rule that caused them, so the band can name the weapon', () => {
-    const drum = getArmoryWeapon('war-drum')!;
-    let s = withWeapons({ ...startFight(), foeHp: 500_000, foeMaxHp: 500_000 }, drum);
+    let s = withWeapons({ ...startFight(), foeHp: 500_000, foeMaxHp: 500_000 }, getArmoryWeapon('war-drum')!);
     for (let i = 0; i < 6; i++) s = playSet(s);
     const sourced = s.events.filter(e => e.source);
-    expect(sourced.length).toBeGreaterThan(0);
-    for (const e of sourced) expect(typeof e.source).toBe('string');
+    expect(sourced.length > 0 && sourced.every(e => typeof e.source === 'string')).toBe(true);
   });
 
   it('hears what is on the board', () => {
@@ -636,733 +419,251 @@ describe('the fight the band hears', () => {
     const board = s.board.map((c, i) =>
       i === 0 ? { ...c, cursedUntil: s.elapsedMs + 5000, locked: true } : i === 1 ? { ...c, fuseHot: true, fuseAt: s.elapsedMs + 2000 } : i === 2 ? { ...c, thornAt: s.elapsedMs + 3000 } : c
     );
-    const alerts = alertsOf({ ...s, board });
-    expect(alerts.cursed).toBe(1);
-    expect(alerts.fuseHot).toBe(1);
-    expect(alerts.thornSoon).toBe(true);
-    expect(alerts.potatoSoon).toBe(false);
+    expect(alertsOf({ ...s, board })).toMatchObject({ cursed: 1, fuseHot: 1, thornSoon: true, potatoSoon: false });
     expect(alertsOf({ ...s, board: s.board.map((c, i) => (i === 0 ? { ...c, thornAt: s.elapsedMs + 60000 } : c)) }).thornSoon).toBe(false);
   });
 
   it('registers slow-mo defeat, Angry Birds star stamp, and damage story crescendo cues safely without Web Audio', () => {
-    expect(CUE_NAMES).toContain('slowMoDefeat');
-    expect(CUE_NAMES).toContain('starSwoosh');
-    expect(CUE_NAMES).toContain('star');
-    expect(CUE_NAMES).toContain('rankSeal');
-    expect(CUE_NAMES).toContain('storyClimax');
-    expect(() => band.slowMoDefeat({ boss: true, perfectParry: true })).not.toThrow();
-    expect(() => band.storyBeat({ weaponId: 'war-drum', step: 0, totalSteps: 5 })).not.toThrow();
-    expect(() => band.storyBeat({ step: 4, totalSteps: 5 })).not.toThrow();
-    expect(() => band.finale(true)).not.toThrow();
+    for (const c of ['slowMoDefeat', 'starSwoosh', 'star', 'rankSeal', 'storyClimax']) expect(CUE_NAMES).toContain(c);
+    for (const fn of [
+      () => band.slowMoDefeat({ boss: true, perfectParry: true }),
+      () => band.storyBeat({ weaponId: 'war-drum', step: 0, totalSteps: 5 }),
+      () => band.storyBeat({ step: 4, totalSteps: 5 }),
+      () => band.finale(true),
+    ]) expect(fn).not.toThrow();
   });
 });
-
-// ─── [AU-01] .ogg -> .m4a Asset Migration & iOS Compatibility ───────────────
 
 describe('[AU-01] AAC .m4a sound assets (zero .ogg remaining)', () => {
-  const repoRoot = path.resolve(__dirname, '..');
-  const soundsDir = path.join(repoRoot, 'assets', 'sounds');
-
-  const walkFiles = (dir: string): string[] => {
-    const out: string[] = [];
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) out.push(...walkFiles(full));
-      else out.push(full);
-    }
-    return out;
-  };
+  const walkFiles = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(ent => {
+    const full = path.join(dir, ent.name);
+    return ent.isDirectory() ? walkFiles(full) : [full];
+  });
 
   it('contains zero .ogg or uncompressed .wav files anywhere under assets/sounds/', () => {
-    const all = walkFiles(soundsDir);
-    const oggs = all.filter(f => f.toLowerCase().endsWith('.ogg'));
-    const wavs = all.filter(f => f.toLowerCase().endsWith('.wav'));
+    const all = walkFiles(path.resolve(__dirname, '..', 'assets', 'sounds'));
+    expect(all.filter(f => /\.(ogg|wav)$/i.test(f))).toEqual([]);
     const m4as = all.filter(f => f.toLowerCase().endsWith('.m4a'));
-    expect(oggs).toEqual([]);
-    expect(wavs).toEqual([]);
     expect(m4as.length).toBeGreaterThanOrEqual(26);
-    for (const file of m4as) {
-      expect(fs.statSync(file).size).toBeGreaterThan(100);
-    }
+    for (const file of m4as) expect(fs.statSync(file).size).toBeGreaterThan(100);
   });
 });
 
-// ─── [AU-03] Native SOUND_ENABLED Default = true ───────────────────────────
-
 describe('[AU-03] native sound default true', () => {
-  afterEach(() => {
-    storage.clearAll();
-  });
-
+  afterEach(() => { storage.clearAll(); });
   it('defaults SoundStorage and MusicStorage to true on native iOS/Android and honors explicit opt-out', () => {
     const origOs = Platform.OS;
     try {
       for (const os of ['ios', 'android', 'web'] as const) {
         Platform.OS = os;
         storage.clearAll();
-        expect(SettingsStorage.getSoundEnabled()).toBe(true);
-        expect(SoundStorage.get()).toBe(true);
-        expect(MusicStorage.get()).toBe(true);
+        expect([SettingsStorage.getSoundEnabled(), SoundStorage.get(), MusicStorage.get()]).toEqual([true, true, true]);
       }
       Platform.OS = 'ios';
       SettingsStorage.setSoundEnabled(false);
-      expect(SettingsStorage.getSoundEnabled()).toBe(false);
-      expect(MusicStorage.get()).toBe(false);
-    } finally {
-      Platform.OS = origOs;
-    }
+      expect([SettingsStorage.getSoundEnabled(), MusicStorage.get()]).toEqual([false, false]);
+    } finally { Platform.OS = origOs; }
   });
 });
 
-// ─── [AU-14] Pitch Folding & FM Nyquist Guard + [AU-15] Phone Mastering ────
-
 describe('[AU-14] & [AU-15] pitch folding, FM Nyquist safety & phone-speaker master bus', () => {
-  interface RecordedOsc {
-    type: string;
-    freq: number;
-    targetIsParam: boolean;
-  }
-
-  const createInspectableContext = (sampleRate = 44100) => {
-    const oscs: RecordedOsc[] = [];
-    const filters: { type: string; frequency: { value: number }; Q: { value: number }; gain: { value: number } }[] = [];
-    const compressors: {
-      threshold: { value: number };
-      knee: { value: number };
-      ratio: { value: number };
-      attack: { value: number };
-      release: { value: number };
-    }[] = [];
-    const shapers: { curve: Float32Array | null; oversample: string }[] = [];
-    const gains: { gain: { value: number }; isModDepth?: boolean }[] = [];
-
-    const makeParam = (initial = 0) => {
-      const p = {
-        value: initial,
-        __isAudioParam: true,
-        setValueAtTime: jest.fn((v: number, _at?: number) => { p.value = v; }),
-        linearRampToValueAtTime: jest.fn(),
-        exponentialRampToValueAtTime: jest.fn(),
-        setTargetAtTime: jest.fn(),
-        cancelScheduledValues: jest.fn(),
-      };
-      return p;
-    };
-
-    const ctx: Record<string, any> = {
-      sampleRate,
-      currentTime: 0,
-      destination: { channelCount: 2, connect: jest.fn() },
-      createGain: jest.fn(() => {
-        const g: Record<string, any> = {
-          gain: makeParam(1),
-          connect: jest.fn((dest: any) => {
-            if (dest && dest.__isAudioParam) g.isModDepth = true;
-            return dest;
-          }),
-        };
-        gains.push(g as any);
-        return g;
-      }),
-      createBiquadFilter: jest.fn(() => {
-        const f = {
-          type: 'lowpass',
-          frequency: makeParam(350),
-          Q: makeParam(1),
-          gain: makeParam(0),
-          connect: jest.fn((dest: unknown) => dest),
-        };
-        filters.push(f);
-        return f;
-      }),
-      createDynamicsCompressor: jest.fn(() => {
-        const c = {
-          threshold: makeParam(-24),
-          knee: makeParam(30),
-          ratio: makeParam(12),
-          attack: makeParam(0.003),
-          release: makeParam(0.25),
-          connect: jest.fn((dest: unknown) => dest),
-        };
-        compressors.push(c);
-        return c;
-      }),
-      createWaveShaper: jest.fn(() => {
-        const s = {
-          curve: null as Float32Array | null,
-          oversample: 'none',
-          connect: jest.fn((dest: unknown) => dest),
-        };
-        shapers.push(s);
-        return s;
-      }),
-      createConvolver: jest.fn(() => ({ buffer: null, connect: jest.fn((d: unknown) => d) })),
-      createDelay: jest.fn(() => ({ delayTime: makeParam(0), connect: jest.fn((d: unknown) => d) })),
-      createStereoPanner: jest.fn(() => ({ pan: makeParam(0), connect: jest.fn((d: unknown) => d) })),
-      createPeriodicWave: jest.fn(() => ({})),
-      createBuffer: jest.fn((_ch: number, len: number) => ({ getChannelData: () => new Float32Array(len) })),
-      createBufferSource: jest.fn(() => ({ buffer: null, loop: false, start: jest.fn(), stop: jest.fn(), connect: jest.fn((d: unknown) => d) })),
-      createOscillator: jest.fn(() => {
-        const rec: RecordedOsc = { type: 'sine', freq: 440, targetIsParam: false };
-        const freqParam = makeParam(440);
-        const origSet = freqParam.setValueAtTime;
-        freqParam.setValueAtTime = jest.fn((v: number, at?: number) => {
-          rec.freq = v;
-          origSet(v, at);
-        });
-        const osc = {
-          get type() { return rec.type; },
-          set type(v: string) { rec.type = v; },
-          frequency: freqParam,
-          detune: makeParam(0),
-          setPeriodicWave: jest.fn(),
-          start: jest.fn(),
-          stop: jest.fn(),
-          connect: jest.fn((dest: any) => {
-            // Detect FM modulator / vibrato LFO wired into a GainNode that feeds carrier.frequency
-            const origDestConnect = dest?.connect;
-            if (typeof origDestConnect === 'function') {
-              dest.connect = jest.fn((next: any) => {
-                if (next && next.__isAudioParam) rec.targetIsParam = true;
-                return origDestConnect(next);
-              });
-            }
-            return dest;
-          }),
-        };
-        oscs.push(rec);
-        return osc;
-      }),
-    };
-
-    return { ctx: ctx as unknown as BaseAudioContext, oscs, filters, compressors, shapers, gains };
-  };
-
   it('octave-folds high frequencies cleanly without flat-clamping pitch class', () => {
-    expect(foldFreq(440, 2600)).toBe(440);
-    expect(foldFreq(2600, 2600)).toBe(2600);
-    // D8 (4698.64 Hz) folds cleanly to D7 (2349.32 Hz)
+    expect([foldFreq(440, 2600), foldFreq(2600, 2600)]).toEqual([440, 2600]);
     expect(foldFreq(4698.64, 2600)).toBeCloseTo(2349.32, 2);
-    // Extreme combo rung (18795 Hz) folds into (1300, 2600] preserving octave ratio
     const folded = foldFreq(18795, 2600);
-    expect(folded).toBeGreaterThan(1300);
-    expect(folded).toBeLessThanOrEqual(2600);
+    expect(folded > 1300 && folded <= 2600).toBe(true);
     expect(18795 / folded).toBeCloseTo(8, 5);
   });
 
   it('keeps all melodic/ladder notes <= 2,600 Hz and all FM modulators < 0.42 * sampleRate across combo 1..20 & all worlds', () => {
     AudioConfigStore.setActiveSong('classic');
     try {
-    for (const sampleRate of [44100, 22050]) {
-      const mock = createInspectableContext(sampleRate);
-      const restore = chip.useContext(mock.ctx);
-      try {
-        // Test every arrangement (including peaks with leadOctave: 12) at full intensity + all 3 evolution variants
-        const variantEvos = [0, 1, 2].map(slot => WEAPON_EVOLUTIONS.find(e => e.slotIndex === slot)!);
-        for (const [idx, arrangement] of Object.keys(ARRANGEMENTS).entries()) {
-          band.renderScript(
-            3,
-            [
-              {
-                at: 0,
-                mood: mood({
-                  arrangement,
-                  foeHp: 0.1,
-                  combo: 15,
-                  evolutions: [variantEvos[idx % 3].id],
-                  evolutionEndsMs: 20000,
-                  weapons: ['snowball', 'glass-sword', 'fortunes-favor', 'cascade-core'],
-                }),
-              },
-            ],
-            0.05
-          );
-        }
-
-        // Test payout across combos 1..20 + high-register & evolution cues
-        for (let combo = 1; combo <= 20; combo++) {
-          band.payout({ combo, tier: 3, rainbow: combo === 20 });
-        }
-        band.cue('coins', { amount: 12, slot: 8 });
-        band.cue('ding', { slot: 12 });
-        band.cue('killCamShatter');
-        band.cue('star', { amount: 3 });
-        band.cue('keyFound');
-        band.cue('friendRescued');
-        band.cue('boonGain');
-        band.cue('catalyst');
-        band.cue('evoAlmost');
-        band.cue('evoProgress', { amount: 0.9 });
-        band.cue('evoCharge');
-        band.cue('evoEnd');
-
-        // Separate audio-rate FM modulators from melodic carriers & partials
-        const modulators = mock.oscs.filter(o => o.targetIsParam && o.freq > 20);
-        const carriersAndPartials = mock.oscs.filter(o => !o.targetIsParam);
-        expect(carriersAndPartials.length).toBeGreaterThan(100);
-
-        // No FM modulator may ever reach or exceed 0.42 * sampleRate (fixes 49 kHz glock Nyquist aliasing)
-        for (const m of modulators) {
-          expect(m.freq).toBeLessThan(sampleRate * 0.42);
-        }
-
-        // Check melodic fundamentals directly via chip.play spy: peaks + combo 1..20 must stay <= 2,600 Hz
-        const playSpy = jest.spyOn(chip, 'play');
-        const toneSpy = jest.spyOn(chip, 'tone');
-        try {
-          band.renderScript(2, [{ at: 0, mood: mood({ arrangement: 'peaks', foeHp: 0.1, combo: 15 }) }], 0.05);
-          for (let combo = 1; combo <= 20; combo++) band.payout({ combo, tier: 3, rainbow: true });
-          for (const [, opts] of playSpy.mock.calls) {
-            expect(opts.freq).toBeLessThanOrEqual(2600);
+      for (const sampleRate of [44100, 22050]) {
+        withAudioCtx({ sampleRate, initialTime: 0 }, mock => {
+          const variantEvos = [0, 1, 2].map(slot => WEAPON_EVOLUTIONS.find(e => e.slotIndex === slot)!);
+          for (const [idx, arrangement] of Object.keys(ARRANGEMENTS).entries()) {
+            band.renderScript(3, [{ at: 0, mood: mood({ arrangement, foeHp: 0.1, combo: 15, evolutions: [variantEvos[idx % 3].id], evolutionEndsMs: 20000, weapons: ['snowball', 'glass-sword', 'fortunes-favor', 'cascade-core'] }) }], 0.05);
           }
-          for (const [opts] of toneSpy.mock.calls) {
-            expect(opts.freq).toBeLessThanOrEqual(2600);
-          }
-        } finally {
-          playSpy.mockRestore();
-          toneSpy.mockRestore();
-        }
-      } finally {
-        restore();
+          for (let combo = 1; combo <= 20; combo++) band.payout({ combo, tier: 3, rainbow: combo === 20 });
+          band.cue('coins', { amount: 12, slot: 8 });
+          band.cue('ding', { slot: 12 });
+          band.cue('star', { amount: 3 });
+          band.cue('evoProgress', { amount: 0.9 });
+          for (const c of ['killCamShatter', 'keyFound', 'friendRescued', 'boonGain', 'catalyst', 'evoAlmost', 'evoCharge', 'evoEnd'] as const) band.cue(c);
+
+          expect(mock.oscs.filter(o => !o.targetIsParam).length).toBeGreaterThan(100);
+          for (const m of mock.oscs.filter(o => o.targetIsParam && o.freq > 20)) expect(m.freq).toBeLessThan(sampleRate * 0.42);
+
+          const [playSpy, toneSpy] = [jest.spyOn(chip, 'play'), jest.spyOn(chip, 'tone')];
+          try {
+            band.renderScript(2, [{ at: 0, mood: mood({ arrangement: 'peaks', foeHp: 0.1, combo: 15 }) }], 0.05);
+            for (let combo = 1; combo <= 20; combo++) band.payout({ combo, tier: 3, rainbow: true });
+            for (const [, opts] of playSpy.mock.calls) expect(opts.freq).toBeLessThanOrEqual(2600);
+            for (const [opts] of toneSpy.mock.calls) expect(opts.freq).toBeLessThanOrEqual(2600);
+          } finally { playSpy.mockRestore(); toneSpy.mockRestore(); }
+        });
       }
-    }
-    } finally {
-      resetAudioConfigForTests();
-    }
+    } finally { resetAudioConfigForTests(); }
   });
 
   it('enforces the 4,200 Hz emergency clamp, retunes sleigh <= 4,200 Hz, and skips high-frequency FM modulators', () => {
-    const mock = createInspectableContext(44100);
-    const restore = chip.useContext(mock.ctx);
-    try {
+    withAudioCtx({ sampleRate: 44100, initialTime: 0 }, mock => {
       DRUMS.sleigh(0, 1, 'sfx');
-      const sleighFreqs = mock.oscs.map(o => o.freq);
-      expect(sleighFreqs).toEqual([3100, 3650, 4100]);
-      for (const f of sleighFreqs) expect(f).toBeLessThanOrEqual(MAX_OSC_FREQ_HZ);
-
+      expect(mock.oscs.map(o => o.freq)).toEqual([3100, 3650, 4100]);
+      expect(mock.oscs.every(o => o.freq <= MAX_OSC_FREQ_HZ)).toBe(true);
       mock.oscs.length = 0;
-      // 9,000 Hz glock: carrier clamped to 4,200 Hz, FM mod (4,200 * 7 = 29,400 Hz >= 0.42 * 44,100) skipped!
       chip.play(INSTRUMENTS.glock, { freq: 9000, at: 0, dur: 0.2, bus: 'sfx' });
-      expect(mock.oscs.some(o => o.freq === MAX_OSC_FREQ_HZ)).toBe(true);
-      expect(mock.oscs.filter(o => o.targetIsParam)).toHaveLength(0);
-    } finally {
-      restore();
-    }
+      expect([mock.oscs.some(o => o.freq === MAX_OSC_FREQ_HZ), mock.oscs.filter(o => o.targetIsParam).length]).toEqual([true, 0]);
+    });
   });
 
   it('wires the [AU-15] phone-speaker master chain (70 Hz HPF, 4 kHz -3 dB shelf, 10.5 kHz LPF, 20:1/1ms limiter, tanh soft-clipper)', () => {
-    const mock = createInspectableContext(44100);
-    const restore = chip.useContext(mock.ctx);
-    try {
+    withAudioCtx({ sampleRate: 44100, initialTime: 0 }, mock => {
       expect(chip.master?.gain.value).toBeCloseTo(MASTER_BUS.gain, 4);
       const hpf = mock.filters.find(f => f.type === 'highpass');
       const presence = mock.filters.find(f => f.type === 'peaking');
       const lpf = mock.filters.find(f => f.type === 'lowpass' && f.frequency.value === MASTER_BUS.lpfHz);
-      expect(hpf?.frequency.value).toBe(70);
+      expect([hpf?.frequency.value, presence?.frequency.value, presence?.gain.value, lpf?.frequency.value]).toEqual([70, 4000, -3, 10500]);
       expect(hpf?.Q.value).toBeCloseTo(0.707, 3);
-      expect(presence?.frequency.value).toBe(4000);
       expect(presence?.Q.value).toBeCloseTo(0.9, 3);
-      expect(presence?.gain.value).toBe(-3);
-      expect(lpf?.frequency.value).toBe(10500);
 
-      expect(mock.compressors).toHaveLength(1);
-      expect(mock.compressors[0].threshold.value).toBe(-6);
-      expect(mock.compressors[0].knee.value).toBe(2);
-      expect(mock.compressors[0].ratio.value).toBe(20);
-      expect(mock.compressors[0].attack.value).toBe(0.001);
-      expect(mock.compressors[0].release.value).toBe(0.09);
+      expect([mock.compressors.length, mock.shapers.length]).toEqual([1, 1]);
+      const comp = mock.compressors[0];
+      expect([comp.threshold.value, comp.knee.value, comp.ratio.value, comp.attack.value, comp.release.value]).toEqual([-6, 2, 20, 0.001, 0.09]);
 
-      expect(mock.shapers).toHaveLength(1);
       const curve = mock.shapers[0].curve!;
       expect(curve).toHaveLength(4096);
       expect(curve[0]).toBeCloseTo(-SOFT_CLIP_CEILING, 4);
       expect(curve[curve.length - 1]).toBeCloseTo(SOFT_CLIP_CEILING, 4);
       expect(Math.abs(curve[Math.floor(curve.length / 2)])).toBeLessThan(0.002);
-      // Verify curve matches makeSoftClipCurve and stays strictly bounded below 1.0
       const fresh = makeSoftClipCurve();
       expect(fresh[0]).toBeCloseTo(curve[0], 6);
       for (let i = 1; i < fresh.length; i++) {
-        expect(fresh[i]).toBeGreaterThanOrEqual(fresh[i - 1]);
-        expect(Math.abs(fresh[i])).toBeLessThanOrEqual(SOFT_CLIP_CEILING + 1e-6);
+        expect(fresh[i] >= fresh[i - 1] && Math.abs(fresh[i]) <= SOFT_CLIP_CEILING + 1e-6).toBe(true);
       }
-    } finally {
-      restore();
-    }
+    });
   });
 
   it('injects warm 2nd & 3rd bass harmonics on sub, kick, timpani, taiko, thud & subDrop and keeps mono fold-down pan safe', () => {
     expect(INSTRUMENTS.sub.partials).toEqual([[2, 0.32], [3, 0.14]]);
-    const mock = createInspectableContext(44100);
-    const restore = chip.useContext(mock.ctx);
-    try {
-      const checkWarm = (fn: () => void, fund: number) => {
+    withAudioCtx({ sampleRate: 44100, initialTime: 0 }, mock => {
+      for (const [fn, fund] of [
+        [() => DRUMS.kick(0, 1, 'music'), 155], [() => DRUMS.timpani(0, 1, 'sfx'), 98],
+        [() => DRUMS.taiko(0, 1, 'sfx'), 120], [() => DRUMS.thud(0, 1, 'sfx'), 90], [() => subDrop(0, 1, 'sfx'), 110],
+      ] as const) {
         mock.oscs.length = 0;
         fn();
-        const freqs = mock.oscs.map(o => o.freq);
-        expect(freqs).toContain(fund);
-        expect(freqs).toContain(fund * 2);
-        expect(freqs).toContain(fund * 3);
-      };
-      checkWarm(() => DRUMS.kick(0, 1, 'music'), 155);
-      checkWarm(() => DRUMS.timpani(0, 1, 'sfx'), 98);
-      checkWarm(() => DRUMS.taiko(0, 1, 'sfx'), 120);
-      checkWarm(() => DRUMS.thud(0, 1, 'sfx'), 90);
-      checkWarm(() => subDrop(0, 1, 'sfx'), 110);
-    } finally {
-      restore();
-    }
-
-    // Mono fold-down safety: every weapon pan sits strictly inside [-1, 1] with equal-power panning
-    for (const v of Object.values(WEAPON_VOICES)) {
-      expect(v.pan).toBeGreaterThanOrEqual(-1);
-      expect(v.pan).toBeLessThanOrEqual(1);
-    }
+        expect(mock.oscs.map(o => o.freq)).toEqual(expect.arrayContaining([fund, fund * 2, fund * 3]));
+      }
+    });
+    expect(Object.values(WEAPON_VOICES).every(v => v.pan >= -1 && v.pan <= 1)).toBe(true);
   });
 });
 
-// ─── Wave 3 Audio Mastery ([AU-04..AU-11, AU-13, AU-16..AU-21]) ────────────
-
 describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immediate cues, 16-bar music, ambience & haptics', () => {
-  const createAudioSpyCtx = (sampleRate = 44100) => {
-    const convolvers: { buffer: { length: number } | null }[] = [];
-    const delays: { delayTime: { value: number } }[] = [];
-    const filters: { type: string; frequency: { value: number }; Q: { value: number }; gain: { value: number } }[] = [];
-    const oscStarts: { startAt: number; stopAt: number; freq: number }[] = [];
-    const oscStopCalls: { stopAt?: number }[] = [];
-    const bufSources: { loop: boolean; start: jest.Mock; stop: jest.Mock }[] = [];
-
-    const makeParam = (initial = 0) => {
-      const p = {
-        value: initial,
-        setValueAtTime: jest.fn((v: number) => { p.value = v; }),
-        linearRampToValueAtTime: jest.fn(),
-        exponentialRampToValueAtTime: jest.fn(),
-        setTargetAtTime: jest.fn(),
-        cancelScheduledValues: jest.fn(),
-      };
-      return p;
-    };
-
-    const ctx: Record<string, any> = {
-      sampleRate,
-      currentTime: 1.0,
-      state: 'running',
-      destination: { channelCount: 2, connect: jest.fn() },
-      createGain: jest.fn(() => ({
-        gain: makeParam(1),
-        channelCount: 2,
-        channelCountMode: 'max',
-        channelInterpretation: 'speakers',
-        connect: jest.fn((d: unknown) => d),
-        disconnect: jest.fn(),
-      })),
-      createBiquadFilter: jest.fn(() => {
-        const f = {
-          type: 'lowpass',
-          frequency: makeParam(350),
-          Q: makeParam(1),
-          gain: makeParam(0),
-          connect: jest.fn((d: unknown) => d),
-          disconnect: jest.fn(),
-        };
-        filters.push(f);
-        return f;
-      }),
-      createDynamicsCompressor: jest.fn(() => ({
-        threshold: makeParam(-24),
-        knee: makeParam(30),
-        ratio: makeParam(12),
-        attack: makeParam(0.003),
-        release: makeParam(0.25),
-        connect: jest.fn((d: unknown) => d),
-      })),
-      createWaveShaper: jest.fn(() => ({ curve: null, oversample: 'none', connect: jest.fn((d: unknown) => d) })),
-      createConvolver: jest.fn(() => {
-        const c = { buffer: null as { length: number } | null, connect: jest.fn((d: unknown) => d) };
-        convolvers.push(c);
-        return c;
-      }),
-      createDelay: jest.fn(() => {
-        const d = { delayTime: makeParam(0), connect: jest.fn((dest: unknown) => dest) };
-        delays.push(d);
-        return d;
-      }),
-      createStereoPanner: jest.fn(() => ({ pan: makeParam(0), connect: jest.fn((d: unknown) => d) })),
-      createPeriodicWave: jest.fn(() => ({})),
-      createBuffer: jest.fn((_ch: number, len: number) => ({
-        length: len,
-        getChannelData: () => new Float32Array(len),
-      })),
-      createBufferSource: jest.fn(() => {
-        const s = {
-          buffer: null,
-          loop: false,
-          start: jest.fn(),
-          stop: jest.fn(),
-          connect: jest.fn((d: unknown) => d),
-          disconnect: jest.fn(),
-        };
-        bufSources.push(s);
-        return s;
-      }),
-      createOscillator: jest.fn(() => {
-        const entry = { startAt: 0, stopAt: 0, freq: 440 };
-        const freq = makeParam(440);
-        const origSet = freq.setValueAtTime;
-        freq.setValueAtTime = jest.fn((v: number) => {
-          entry.freq = v;
-          origSet(v);
-        });
-        return {
-          type: 'sine',
-          frequency: freq,
-          detune: makeParam(0),
-          setPeriodicWave: jest.fn(),
-          start: jest.fn((at = 0) => {
-            entry.startAt = at;
-            oscStarts.push(entry);
-          }),
-          stop: jest.fn((at?: number) => {
-            entry.stopAt = at ?? 0;
-            oscStopCalls.push({ stopAt: at });
-          }),
-          connect: jest.fn((d: unknown) => d),
-          disconnect: jest.fn(),
-        };
-      }),
-    };
-
-    return { ctx: ctx as unknown as BaseAudioContext, convolvers, delays, filters, oscStarts, oscStopCalls, bufSources };
-  };
-
   afterEach(() => {
-    ambience.stop();
-    band.stop();
-    chip.setMonitorMode('flat');
-    __setAppActiveForTests(true);
-    __setHapticsModuleForTests(null);
-    audioFlags.music = true;
-    audioFlags.sfx = true;
-    storage.clearAll();
+    ambience.stop(); band.stop(); chip.setMonitorMode('flat');
+    __setAppActiveForTests(true); __setHapticsModuleForTests(null);
+    audioFlags.music = true; audioFlags.sfx = true; storage.clearAll();
   });
 
   it('[AU-04] wires 4-tier SFX priority bus (S/A/B/C), SFX-to-SFX ducking, <=18 MEGA+Rainbow voices, and priority voice-stealing', () => {
-    const mock = createAudioSpyCtx(44100);
-    const restore = chip.useContext(mock.ctx);
-    try {
-      // Exact bus gain calibration
+    withAudioCtx({ sampleRate: 44100 }, () => {
       expect(chip.sfxBus?.gain.value).toBeCloseTo(SFX_BUS_GAIN, 4);
-      expect(chip.sfxTiers.S?.gain.value).toBeCloseTo(SFX_TIER_GAINS.S, 4);
-      expect(chip.sfxTiers.A?.gain.value).toBeCloseTo(SFX_TIER_GAINS.A, 4);
-      expect(chip.sfxTiers.B?.gain.value).toBeCloseTo(SFX_TIER_GAINS.B, 4);
-      expect(chip.sfxTiers.C?.gain.value).toBeCloseTo(SFX_TIER_GAINS.C, 4);
+      for (const tier of ['S', 'A', 'B', 'C'] as const) expect(chip.sfxTiers[tier]?.gain.value).toBeCloseTo(SFX_TIER_GAINS[tier], 4);
       expect(chip.sfxDuckGain).not.toBeNull();
-
-      // Every cue has an explicit priority tier (including evolution & boon cues) and monotonic payout gains
       for (const name of CUE_NAMES) expect(['S', 'A', 'B', 'C']).toContain(CUE_TIER[name]);
-      expect(CUE_TIER.evoAlmost).toBe('A');
-      expect(CUE_TIER.evoCharge).toBe('B');
-      expect(CUE_TIER.boonGain).toBe('B');
-      expect(CUE_TIER.catalyst).toBe('B');
-      expect(CUE_TIER.evoProgress).toBe('C');
-      expect(CUE_TIER.evoEnd).toBe('C');
-      expect(PAYOUT_TIER_GAIN[0]).toBeLessThan(PAYOUT_TIER_GAIN[1]);
-      expect(PAYOUT_TIER_GAIN[1]).toBeLessThan(PAYOUT_TIER_GAIN[2]);
-      expect(PAYOUT_TIER_GAIN[2]).toBeLessThan(PAYOUT_TIER_GAIN[3]);
+      expect(CUE_TIER).toMatchObject({ evoAlmost: 'A', evoCharge: 'B', boonGain: 'B', catalyst: 'B', evoProgress: 'C', evoEnd: 'C' });
+      expect(PAYOUT_TIER_GAIN[0] < PAYOUT_TIER_GAIN[1] && PAYOUT_TIER_GAIN[1] < PAYOUT_TIER_GAIN[2] && PAYOUT_TIER_GAIN[2] < PAYOUT_TIER_GAIN[3]).toBe(true);
 
-      // Tier S & A trigger music + SFX-to-SFX ducking
-      const duckSpy = jest.spyOn(chip, 'duck');
-      const duckSfxSpy = jest.spyOn(chip, 'duckSfx');
-      band.cue('parryWarn');
-      band.cue('parry');
-      band.cue('foeStrike');
-      band.cue('blast');
-      band.cue('levelUp');
-      expect(duckSpy.mock.calls.length).toBeGreaterThanOrEqual(5);
-      expect(duckSfxSpy.mock.calls.length).toBeGreaterThanOrEqual(5);
-      duckSpy.mockRestore();
-      duckSfxSpy.mockRestore();
+      const [duckSpy, duckSfxSpy] = [jest.spyOn(chip, 'duck'), jest.spyOn(chip, 'duckSfx')];
+      for (const c of ['parryWarn', 'parry', 'foeStrike', 'blast', 'levelUp'] as const) band.cue(c);
+      expect(duckSpy.mock.calls.length >= 5 && duckSfxSpy.mock.calls.length >= 5).toBe(true);
+      duckSpy.mockRestore(); duckSfxSpy.mockRestore();
 
-      // MEGA + Rainbow payout voice budget stays <= 18 voices (down from ~45)
       const beforeMega = chip.voiceCount;
       band.payout({ combo: 12, tier: 3, rainbow: true });
       const megaVoices = chip.voiceCount - beforeMega;
-      expect(megaVoices).toBeGreaterThan(6);
-      expect(megaVoices).toBeLessThanOrEqual(18);
+      expect(megaVoices > 6 && megaVoices <= 18).toBe(true);
 
-      // Redundant multSlam subDrop/crash suppressed within 120 ms of heavy T3 payout
       const beforeSuppressed = chip.voiceCount;
       band.cue('multSlam', { amount: 3 });
       const suppressedVoices = chip.voiceCount - beforeSuppressed;
       band.atTime(5.0, () => {
         const beforeFull = chip.voiceCount;
         band.cue('multSlam', { amount: 3 });
-        const fullVoices = chip.voiceCount - beforeFull;
-        expect(suppressedVoices).toBeLessThan(fullVoices);
+        expect(suppressedVoices).toBeLessThan(chip.voiceCount - beforeFull);
       });
 
-      // Voice-stealing: fill MAX_VOICES (56) with Tier C voices, then fire Tier S hurt — steals oldest Tier C instead of dropping!
-      const mockSteal = createAudioSpyCtx(44100);
-      const restoreSteal = chip.useContext(mockSteal.ctx);
-      try {
-        for (let i = 0; i < MAX_VOICES; i++) {
-          chip.play(INSTRUMENTS.kalimba, { freq: 440, at: 1.0 + i * 0.0001, dur: 2.0, bus: 'sfx', tier: 'C', space: 'dry' });
-        }
+      withAudioCtx({ sampleRate: 44100 }, () => {
+        for (let i = 0; i < MAX_VOICES; i++) chip.play(INSTRUMENTS.kalimba, { freq: 440, at: 1.0 + i * 0.0001, dur: 2.0, bus: 'sfx', tier: 'C', space: 'dry' });
         expect(chip.activeVoices).toBe(MAX_VOICES);
         const beforeS = chip.voiceCount;
         chip.play(INSTRUMENTS.brassStab, { freq: 220, at: 1.05, dur: 0.3, bus: 'sfx', tier: 'S' });
-        expect(chip.voiceCount).toBe(beforeS + 1);
-        expect(chip.stolenVoices).toBeGreaterThanOrEqual(1);
-      } finally {
-        restoreSteal();
-      }
-    } finally {
-      restore();
-    }
+        expect([chip.voiceCount, chip.stolenVoices >= 1]).toEqual([beforeS + 1, true]);
+      });
+    });
   });
 
   it('[AU-05] caps concurrent board alerts to top 2 threats (1 on lastHeart + racing clock) in lethality order', () => {
-    const allSix = {
-      cursed: 3,
-      potatoSoon: true,
-      fuseHot: 2,
-      thornSoon: true,
-      glassLow: true,
-      bombSoon: true,
-    };
-    const top2 = capAlerts(allSix, 2);
-    expect(top2).toEqual({
-      bombSoon: true,
-      fuseHot: 2,
-      potatoSoon: false,
-      thornSoon: false,
-      glassLow: false,
-      cursed: 0,
-    });
-
-    const withoutTop2 = capAlerts({ ...allSix, bombSoon: false, fuseHot: 0 }, 2);
-    expect(withoutTop2).toEqual({
-      bombSoon: false,
-      fuseHot: 0,
-      potatoSoon: true,
-      thornSoon: true,
-      glassLow: false,
-      cursed: 0,
-    });
-
-    const crisis = direct(mood({ hearts: 1, maxHearts: 4, timeLeft: 5, timeTotal: 120, alerts: allSix }));
-    expect(crisis.heartbeat).toBe(true);
-    expect(crisis.clock).toBe(2);
-    expect(crisis.alerts).toEqual({
-      bombSoon: true,
-      fuseHot: 0,
-      potatoSoon: false,
-      thornSoon: false,
-      glassLow: false,
-      cursed: 0,
-    });
+    const allSix = { cursed: 3, potatoSoon: true, fuseHot: 2, thornSoon: true, glassLow: true, bombSoon: true };
+    expect(capAlerts(allSix, 2)).toEqual({ bombSoon: true, fuseHot: 2, potatoSoon: false, thornSoon: false, glassLow: false, cursed: 0 });
+    expect(capAlerts({ ...allSix, bombSoon: false, fuseHot: 0 }, 2)).toEqual({ bombSoon: false, fuseHot: 0, potatoSoon: true, thornSoon: true, glassLow: false, cursed: 0 });
+    const crisis = dir({ hearts: 1, maxHearts: 4, timeLeft: 5, timeTotal: 120, alerts: allSix });
+    expect([crisis.heartbeat, crisis.clock, crisis.alerts]).toEqual([true, 2, { bombSoon: true, fuseHot: 0, potatoSoon: false, thornSoon: false, glassLow: false, cursed: 0 }]);
   });
 
   it('[AU-06] exposes Tier S immediate playKillCamRiser & playKillCamShatter with <=2600 Hz glock folding', () => {
-    expect(CUE_TIER.killCamRiser).toBe('S');
-    expect(CUE_TIER.killCamShatter).toBe('S');
-    expect(IMMEDIATE_CUES.has('killCamRiser')).toBe(true);
-    expect(IMMEDIATE_CUES.has('killCamShatter')).toBe(true);
-
-    const mock = createAudioSpyCtx(44100);
-    const restore = chip.useContext(mock.ctx);
-    try {
+    expect([CUE_TIER.killCamRiser, CUE_TIER.killCamShatter, IMMEDIATE_CUES.has('killCamRiser'), IMMEDIATE_CUES.has('killCamShatter')]).toEqual(['S', 'S', true, true]);
+    withAudioCtx({ sampleRate: 44100 }, () => {
       const playSpy = jest.spyOn(chip, 'play');
       band.playKillCamRiser();
       band.playKillCamShatter();
       expect(playSpy.mock.calls.length).toBeGreaterThan(5);
-      for (const [, opts] of playSpy.mock.calls) {
-        expect(opts.freq).toBeLessThanOrEqual(2600);
-        expect(opts.tier).toBe('S');
-      }
+      for (const [, opts] of playSpy.mock.calls) expect(opts.freq <= 2600 && opts.tier === 'S').toBe(true);
       playSpy.mockRestore();
-    } finally {
-      restore();
-    }
+    });
   });
 
   it('[AU-07] synthesizes 15 distinct scale-locked fighter voices <=2400 Hz with 1.8 s per-fighter cooldown', () => {
-    expect(FIGHTER_VOICE_IDS).toHaveLength(15);
-    const signatures = new Set(FIGHTER_VOICE_IDS.map(f => `${FIGHTER_VOICE_META[f].primaryInst}+${FIGHTER_VOICE_META[f].secondary}`));
-    expect(signatures.size).toBe(15);
-
-    const mock = createAudioSpyCtx(44100);
-    const restore = chip.useContext(mock.ctx);
-    try {
+    expect([FIGHTER_VOICE_IDS.length, new Set(FIGHTER_VOICE_IDS.map(f => `${FIGHTER_VOICE_META[f].primaryInst}+${FIGHTER_VOICE_META[f].secondary}`)).size]).toEqual([15, 15]);
+    withAudioCtx({ sampleRate: 44100 }, () => {
       const playSpy = jest.spyOn(chip, 'play');
       for (const fighter of FIGHTER_VOICE_IDS) {
-        expect(band.fighterCall(fighter, 'signature', { bypassCooldown: true })).toBe(true);
-        expect(band.fighterCall(fighter, 'cheer', { bypassCooldown: true })).toBe(true);
-        expect(band.fighterCall(fighter, 'hurt', { bypassCooldown: true })).toBe(true);
+        for (const call of ['signature', 'cheer', 'hurt'] as const) expect(band.fighterCall(fighter, call, { bypassCooldown: true })).toBe(true);
       }
-      for (const [, opts] of playSpy.mock.calls) {
-        expect(opts.freq).toBeLessThanOrEqual(2400);
-        expect(opts.tier).toBe('B');
-      }
+      expect(playSpy.mock.calls.every(([, opts]) => opts.freq <= 2400 && opts.tier === 'B')).toBe(true);
       playSpy.mockRestore();
 
-      // Cooldown blocks rapid duplicate calls for same fighter inside 1.8 s, allows another fighter immediately, then re-allows after 1.8 s
       band.atTime(10.0, () => {
-        expect(band.fighterCall('Orange Tabby', 'signature')).toBe(true);
-        expect(band.fighterCall('Orange Tabby', 'cheer')).toBe(false);
-        expect(band.fighterCall('Sly Fox', 'signature')).toBe(true);
+        expect([band.fighterCall('Orange Tabby', 'signature'), band.fighterCall('Orange Tabby', 'cheer'), band.fighterCall('Sly Fox', 'signature')]).toEqual([true, false, true]);
       });
-      band.atTime(12.0, () => {
-        expect(band.fighterCall('Orange Tabby', 'cheer')).toBe(true);
-      });
-    } finally {
-      restore();
-    }
+      band.atTime(12.0, () => { expect(band.fighterCall('Orange Tabby', 'cheer')).toBe(true); });
+    });
   });
 
   it('[AU-08] [AU-09] [AU-10] delivers dry hitstop transients, brassStab 5ms attack, plucked o.dur decay, 0.35s SFX room & zero SFX echo', () => {
-    expect(INSTRUMENTS.brassStab.a).toBe(0.005);
-    expect(INSTRUMENTS.brassStab.space).toBe('sfxRoom');
-    expect(typeof DRUMS.impactCrack).toBe('function');
-    expect(typeof DRUMS.impactPunch).toBe('function');
+    expect([INSTRUMENTS.brassStab.a, INSTRUMENTS.brassStab.space, typeof DRUMS.impactCrack, typeof DRUMS.impactPunch]).toEqual([0.005, 'sfxRoom', 'function', 'function']);
+    withAudioCtx({ sampleRate: 44100 }, mock => {
+      expect([mock.convolvers.length, mock.delays.length, chip.reverbConfig.sfxEchoEnabled]).toEqual([2, 1, false]);
+      expect(mock.convolvers.map(c => c.buffer?.length ?? 0).sort((a, b) => a - b))
+        .toEqual([Math.floor(44100 * REVERB_SECONDS.sfxRoom), Math.floor(44100 * REVERB_SECONDS.hall)]);
+      expect([
+        resolveSpace('sfx', undefined, 'hall', 'B'), resolveSpace('sfx', undefined, 'echo', 'B'),
+        resolveSpace('sfx', 'echo', 'echo', 'A'), resolveSpace('sfx', 'hall', 'hall', 'S'), resolveSpace('sfx', undefined, 'room', 'C'),
+      ]).toEqual(['sfxRoom', 'sfxRoom', 'sfxRoom', 'hall', 'dry']);
 
-    const mock = createAudioSpyCtx(44100);
-    const restore = chip.useContext(mock.ctx);
-    try {
-      // [AU-10]: Single 1.7s Hall convolver + dedicated 0.35s SFX Room convolver + ONLY 1 DelayNode (music echo only)
-      expect(mock.convolvers).toHaveLength(2);
-      const lengths = mock.convolvers.map(c => c.buffer?.length ?? 0).sort((a, b) => a - b);
-      expect(lengths[0]).toBe(Math.floor(44100 * REVERB_SECONDS.sfxRoom));
-      expect(lengths[1]).toBe(Math.floor(44100 * REVERB_SECONDS.hall));
-      expect(mock.delays).toHaveLength(1);
-      expect(chip.reverbConfig.sfxEchoEnabled).toBe(false);
-
-      // Space clamping rules
-      expect(resolveSpace('sfx', undefined, 'hall', 'B')).toBe('sfxRoom');
-      expect(resolveSpace('sfx', undefined, 'echo', 'B')).toBe('sfxRoom');
-      expect(resolveSpace('sfx', 'echo', 'echo', 'A')).toBe('sfxRoom');
-      expect(resolveSpace('sfx', 'hall', 'hall', 'S')).toBe('hall');
-      expect(resolveSpace('sfx', undefined, 'room', 'C')).toBe('dry');
-
-      // [AU-09]: Plucked (s === 0) bell (d: 1.1s) with o.dur = 0.15s ends crisply around 0.20s instead of 1.76s
-      mock.oscStarts.length = 0;
+      mock.oscs.length = 0;
       chip.play(INSTRUMENTS.bell, { freq: 880, at: 2.0, dur: 0.15, bus: 'sfx', tier: 'B' });
-      expect(mock.oscStarts.length).toBeGreaterThan(0);
-      for (const osc of mock.oscStarts) {
-        expect(osc.stopAt - osc.startAt).toBeLessThan(0.25);
-      }
+      const bellOscs = mock.oscs.filter(o => o.start.mock.calls.length > 0);
+      expect(bellOscs.length > 0 && bellOscs.every(o => o.stopAt - o.startAt < 0.25)).toBe(true);
 
-      // [AU-08]: Dry impactCrack & impactPunch finish inside hitstop (<85 ms total stop time)
-      mock.oscStarts.length = 0;
+      mock.oscs.length = 0;
       DRUMS.impactCrack(3.0, 1, 'sfx', undefined, false, 'A');
       DRUMS.impactPunch(3.0, 1, 'sfx', undefined, false, 'A');
-      expect(mock.oscStarts.length).toBeGreaterThanOrEqual(2);
-      for (const osc of mock.oscStarts) {
-        expect(osc.stopAt - osc.startAt).toBeLessThan(0.09);
-      }
-    } finally {
-      restore();
-    }
+      const hitOscs = mock.oscs.filter(o => o.start.mock.calls.length > 0);
+      expect(hitOscs.length >= 2 && hitOscs.every(o => o.stopAt - o.startAt < 0.09)).toBe(true);
+    });
   });
 
   it('[AU-11] & [AU-13] fires all 24 reactive cues immediately (4ms lookahead), preserves fast multStep tallies, and removes premature setMood evolve/reelStop', () => {
@@ -1374,232 +675,120 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
     for (const name of expectedImmediate) expect(IMMEDIATE_CUES.has(name)).toBe(true);
     expect(IMMEDIATE_CUES.size).toBe(24);
 
-    const mock = createAudioSpyCtx(44100);
-    const restore = chip.useContext(mock.ctx);
-    try {
-      // Immediate cues use 4 ms lookahead instead of snapping to a distant 32nd-note grid
-      const playSpy = jest.spyOn(chip, 'play');
-      band.atTime(2.0, () => {
-        band.cue('mistake');
-        expect(playSpy.mock.calls.length).toBeGreaterThan(0);
-        expect(playSpy.mock.calls[0][1].at).toBeCloseTo(2.004, 3);
-      });
+    withAudioCtx({ sampleRate: 44100 }, () => {
+      const [playSpy, evolveSpy, cueSpy] = [jest.spyOn(chip, 'play'), jest.spyOn(band, 'evolve'), jest.spyOn(band, 'cue')];
+      try {
+        band.atTime(2.0, () => { band.cue('mistake'); expect(playSpy.mock.calls.length).toBeGreaterThan(0); expect(playSpy.mock.calls[0][1].at).toBeCloseTo(2.004, 3); });
+        playSpy.mockClear();
+        for (let step = 1; step <= 6; step++) band.atTime(3.0 + step * 0.012, () => { band.cue('multStep', { slot: 0, amount: step }); });
+        expect(playSpy.mock.calls.length).toBeGreaterThanOrEqual(6);
 
-      // Rapid accelerating multStep calls (different amounts) are never silently dropped
-      playSpy.mockClear();
-      for (let step = 1; step <= 6; step++) {
-        band.atTime(3.0 + step * 0.012, () => {
-          band.cue('multStep', { slot: 0, amount: step });
-        });
-      }
-      expect(playSpy.mock.calls.length).toBeGreaterThanOrEqual(6);
+        band.setMood(mood());
+        band.setMood(mood({ evolutions: [WEAPON_EVOLUTIONS[0].id], status: 'intermission' }));
+        expect(evolveSpy).not.toHaveBeenCalled();
+        expect(cueSpy).not.toHaveBeenCalledWith('reelStop', expect.anything());
 
-      // [AU-13]: setMood() must NOT prematurely call evolve() or reelStop
-      const evolveSpy = jest.spyOn(band, 'evolve');
-      const cueSpy = jest.spyOn(band, 'cue');
-      band.setMood(mood());
-      band.setMood(mood({ evolutions: [WEAPON_EVOLUTIONS[0].id], status: 'intermission' }));
-      expect(evolveSpy).not.toHaveBeenCalled();
-      expect(cueSpy).not.toHaveBeenCalledWith('reelStop', expect.anything());
+        band.playCutInEvolve(WEAPON_EVOLUTIONS[0].id);
+        expect(evolveSpy).toHaveBeenCalledWith(WEAPON_EVOLUTIONS[0].id, { immediate: true, leadMs: 90 });
 
-      // Mount-synced APIs fire cleanly on demand
-      playSpy.mockClear();
-      band.playCutInEvolve(WEAPON_EVOLUTIONS[0].id);
-      expect(evolveSpy).toHaveBeenCalledWith(WEAPON_EVOLUTIONS[0].id, { immediate: true, leadMs: 90 });
-
-      cueSpy.mockClear();
-      band.playWeaponPickReelStop();
-      expect(cueSpy).toHaveBeenCalledTimes(3);
-      expect(cueSpy).toHaveBeenNthCalledWith(1, 'reelStop', { slot: 0, amount: 0, afterMs: 0 });
-      expect(cueSpy).toHaveBeenNthCalledWith(2, 'reelStop', { slot: 0, amount: 1, afterMs: 75 });
-      expect(cueSpy).toHaveBeenNthCalledWith(3, 'reelStop', { slot: 0, amount: 2, afterMs: 150 });
-
-      playSpy.mockRestore();
-      evolveSpy.mockRestore();
-      cueSpy.mockRestore();
-    } finally {
-      restore();
-    }
+        cueSpy.mockClear();
+        band.playWeaponPickReelStop();
+        expect(cueSpy.mock.calls).toEqual([
+          ['reelStop', { slot: 0, amount: 0, afterMs: 0 }],
+          ['reelStop', { slot: 0, amount: 1, afterMs: 75 }],
+          ['reelStop', { slot: 0, amount: 2, afterMs: 150 }],
+        ]);
+      } finally { playSpy.mockRestore(); evolveSpy.mockRestore(); cueSpy.mockRestore(); }
+    });
   });
 
   it('[AU-16] configures Phone Sim 300-5kHz Mono & Low Vol -12 dB monitor modes, reports live diagnostics & ships audition checklist', () => {
-    const mock = createAudioSpyCtx(44100);
-    const restore = chip.useContext(mock.ctx);
-    try {
+    withAudioCtx({ sampleRate: 44100 }, mock => {
       chip.setMonitorMode('phone');
       expect(chip.monitorMode).toBe('phone');
       expect(mock.filters.some(f => f.type === 'highpass' && f.frequency.value === 300)).toBe(true);
       expect(mock.filters.some(f => f.type === 'lowpass' && f.frequency.value === 5000)).toBe(true);
-
       chip.setMonitorMode('lowVol');
       expect(chip.monitorMode).toBe('lowVol');
-
       chip.setMonitorMode('flat');
       const diag = chip.getDiagnostics();
-      expect(diag.maxVoices).toBe(MAX_VOICES);
-      expect(diag.monitorMode).toBe('flat');
-      expect(diag.tiers.S.count).toBeGreaterThanOrEqual(0);
-    } finally {
-      restore();
-    }
+      expect([diag.maxVoices, diag.monitorMode, diag.tiers.S.count >= 0]).toEqual([MAX_VOICES, 'flat', true]);
+    });
   });
 
   it('[AU-17] [AU-18] [AU-19] [AU-20] cleans dead songs exports, ships 16-bar A-B + 136 BPM Summit + maxTempo 1.18 + Ionian hook + biome ambience', () => {
-    // [AU-17]: Dead CHORDS & JINGLES removed
-    expect('CHORDS' in songsMod).toBe(false);
-    expect('JINGLES' in songsMod).toBe(false);
+    expect(['CHORDS' in songsMod, 'JINGLES' in songsMod, DIRECTOR.maxTempo, ARRANGEMENTS.boss.bpm * DIRECTOR.maxTempo < 175, worldTone('summit').mode])
+      .toEqual([false, false, 1.18, true, 'mixolydian']);
+    expect(['meadow', 'woods', 'canyon', 'peaks', 'summit', 'boss'].map(k => ARRANGEMENTS[k].bpm)).toEqual([118, 122, 128, 124, 136, 148]);
+    for (const k of ['meadow', 'woods', 'canyon', 'peaks', 'summit', 'boss']) expect([ARRANGEMENTS[k].useB, ARRANGEMENTS[k].sectionB]).toEqual([true, 'battle']);
 
-    // Every battle arrangement uses 16-bar A-B battle form; smooth BPM progression
-    expect(ARRANGEMENTS.meadow.bpm).toBe(118);
-    expect(ARRANGEMENTS.woods.bpm).toBe(122);
-    expect(ARRANGEMENTS.canyon.bpm).toBe(128);
-    expect(ARRANGEMENTS.peaks.bpm).toBe(124);
-    expect(ARRANGEMENTS.summit.bpm).toBe(136);
-    expect(ARRANGEMENTS.boss.bpm).toBe(148);
-    for (const k of ['meadow', 'woods', 'canyon', 'peaks', 'summit', 'boss']) {
-      expect(ARRANGEMENTS[k].useB).toBe(true);
-      expect(ARRANGEMENTS[k].sectionB).toBe('battle');
-    }
-
-    // [AU-18]: maxTempo 1.18 caps peak boss <= 175 BPM and non-boss World 5 resolves to 'summit'
-    expect(DIRECTOR.maxTempo).toBe(1.18);
-    expect(ARRANGEMENTS.boss.bpm * DIRECTOR.maxTempo).toBeLessThan(175);
-    expect(worldTone('summit').mode).toBe('mixolydian');
     const summitRun = startFight({ level: testLevel({ id: '5-1', biome: 'summit', isBoss: false }) });
-    const summitMood = moodOf(summitRun, { arrangement: 'boss', paused: false, timeTotal: summitRun.timeLeft });
-    expect(summitMood.arrangement).toBe('summit');
-
-    // [AU-19]: Canonical Ionian THEME hook preserved on bright/neutral worlds; dark states flatten deliberately
+    expect(moodOf(summitRun, { arrangement: 'boss', paused: false, timeTotal: summitRun.timeLeft }).arrangement).toBe('summit');
     for (const bright of ['title', 'camp', 'map', 'meadow', 'canyon', 'peaks', 'summit']) {
-      expect(resolveLeadMode(bright, 'mixolydian', false)).toBe('ionian');
-      expect(resolveLeadMode(bright, 'lydian', false)).toBe('ionian');
-      expect(resolveLeadMode(bright, 'dorian', true)).toBe('dorian'); // lastHeart danger flattens!
+      expect([resolveLeadMode(bright, 'mixolydian', false), resolveLeadMode(bright, 'lydian', false), resolveLeadMode(bright, 'dorian', true)]).toEqual(['ionian', 'ionian', 'dorian']);
     }
-    expect(resolveLeadMode('woods', 'dorian', false)).toBe('dorian');
-    expect(resolveLeadMode('boss', 'aeolian', false)).toBe('aeolian');
-    expect(resolveLeadMode('story', 'aeolian', false)).toBe('aeolian');
+    expect([resolveLeadMode('woods', 'dorian', false), resolveLeadMode('boss', 'aeolian', false), resolveLeadMode('story', 'aeolian', false)]).toEqual(['dorian', 'aeolian', 'aeolian']);
+    expect([
+      ARRANGEMENTS.title.bpm, ARRANGEMENTS.story.bpm, ARRANGEMENTS.camp.bpm, restingMix('title').drums, restingMix('story').drums,
+      biomeToAmbienceKind('camp'), biomeToAmbienceKind('summit'), biomeToAmbienceKind('woods'), biomeToAmbienceKind('meadow'),
+    ]).toEqual([96, 88, 98, 0, 0, 'campfire', 'mountainWind', 'woodlandBreeze', 'meadowAir']);
 
-    // [AU-20]: Non-battle screen tracks + biome ambience lifecycle
-    expect(ARRANGEMENTS.title.bpm).toBe(96);
-    expect(ARRANGEMENTS.story.bpm).toBe(88);
-    expect(ARRANGEMENTS.camp.bpm).toBe(98);
-    expect(restingMix('title').drums).toBe(0);
-    expect(restingMix('story').drums).toBe(0);
-    expect(biomeToAmbienceKind('camp')).toBe('campfire');
-    expect(biomeToAmbienceKind('summit')).toBe('mountainWind');
-    expect(biomeToAmbienceKind('woods')).toBe('woodlandBreeze');
-    expect(biomeToAmbienceKind('meadow')).toBe('meadowAir');
-
-    const mock = createAudioSpyCtx(44100);
-    const restore = chip.useContext(mock.ctx);
-    AudioConfigStore.setActiveSong('classic');
-    try {
-      // [AU-17]: 16-bar battle passage plays both A-section (THEME) and B-section (THEME_BATTLE_B)
-      const beforePassage = chip.voiceCount;
-      band.renderPassage([{ arrangement: 'summit', bars: 16 }], 0.05);
-      expect(chip.voiceCount - beforePassage).toBeGreaterThan(80);
-
-      ambience.setBiome('camp');
-      expect(ambience.isPlaying).toBe(true);
-      expect(ambience.activeKind).toBe('campfire');
-
-      // Muting Music alone keeps biome ambience softly alive while SFX is ON
-      setMusicEnabled(false);
-      expect(ambience.isPlaying).toBe(true);
-
-      // Backgrounding immediately stops ambience
-      __setAppActiveForTests(false);
-      expect(ambience.isPlaying).toBe(false);
-      __setAppActiveForTests(true);
-      expect(ambience.isPlaying).toBe(true);
-
-      // Muting BOTH Music & SFX stops ambience completely
-      setSfxEnabled(false);
-      expect(ambience.isPlaying).toBe(false);
-    } finally {
-      resetAudioConfigForTests();
-      restore();
-    }
+    withAudioCtx({ sampleRate: 44100 }, () => {
+      AudioConfigStore.setActiveSong('classic');
+      try {
+        const before = chip.voiceCount;
+        band.renderPassage([{ arrangement: 'summit', bars: 16 }], 0.05);
+        expect(chip.voiceCount - before).toBeGreaterThan(80);
+        ambience.setBiome('camp');
+        expect([ambience.isPlaying, ambience.activeKind]).toEqual([true, 'campfire']);
+        setMusicEnabled(false); expect(ambience.isPlaying).toBe(true);
+        __setAppActiveForTests(false); expect(ambience.isPlaying).toBe(false);
+        __setAppActiveForTests(true); expect(ambience.isPlaying).toBe(true);
+        setSfxEnabled(false); expect(ambience.isPlaying).toBe(false);
+      } finally { resetAudioConfigForTests(); }
+    });
   });
 
   it('[AU-21] gates scaled impact, parry, hurt, KO & star-stamp haptics by MMKV HapticsStorage and routes RoundFunPrompt cleanly', async () => {
     jest.useFakeTimers();
-    const origOs = Platform.OS;
-    const impactAsync = jest.fn(async (_style: unknown) => undefined);
-    const notificationAsync = jest.fn(async (_type: unknown) => undefined);
-    const selectionAsync = jest.fn(async () => undefined);
-    const mockHaptics = {
-      ImpactFeedbackStyle: { Light: 'L', Medium: 'M', Heavy: 'H' },
-      NotificationFeedbackType: { Success: 'S', Error: 'E', Warning: 'W' },
-      impactAsync,
-      notificationAsync,
-      selectionAsync,
-    };
-
+    const [origOs, mockHaptics] = [Platform.OS, makeMockHaptics()];
     try {
       Platform.OS = 'ios';
       __setHapticsModuleForTests(mockHaptics);
       expect(HapticsStorage.get()).toBe(true);
-
       const seen: boolean[] = [];
       const unsub = HapticsStorage.subscribe(v => seen.push(v));
 
-      await triggerImpactHaptic(0);
-      await triggerImpactHaptic(1);
-      await triggerImpactHaptic(2);
-      await triggerImpactHaptic(3);
-      expect(impactAsync.mock.calls.map(c => c[0])).toEqual(['L', 'M', 'H', 'H']);
+      for (const tier of [0, 1, 2, 3] as const) await triggerImpactHaptic(tier);
+      expect(mockHaptics.impactAsync.mock.calls.map(c => c[0])).toEqual(['L', 'M', 'H', 'H']);
+      await triggerParryHaptic(false); await triggerParryHaptic(true); await triggerHurtHaptic();
+      expect(mockHaptics.impactAsync).toHaveBeenLastCalledWith('M');
+      expect(mockHaptics.notificationAsync.mock.calls.map(c => c[0])).toEqual(['S', 'E']);
 
-      await triggerParryHaptic(false);
-      await triggerParryHaptic(true);
-      await triggerHurtHaptic();
-      expect(impactAsync).toHaveBeenLastCalledWith('M');
-      expect(notificationAsync.mock.calls.map(c => c[0])).toEqual(['S', 'E']);
-
-      impactAsync.mockClear();
-      notificationAsync.mockClear();
+      mockHaptics.impactAsync.mockClear(); mockHaptics.notificationAsync.mockClear();
       await triggerKoHaptic(true);
-      expect(impactAsync).toHaveBeenCalledWith('H');
+      expect(mockHaptics.impactAsync).toHaveBeenCalledWith('H');
       jest.advanceTimersByTime(100);
-      expect(notificationAsync).toHaveBeenCalledWith('S');
+      expect(mockHaptics.notificationAsync).toHaveBeenCalledWith('S');
 
-      impactAsync.mockClear();
-      notificationAsync.mockClear();
-      await triggerStarStampHaptic(0);
-      await triggerStarStampHaptic(1);
-      await triggerStarStampHaptic(2);
+      mockHaptics.impactAsync.mockClear(); mockHaptics.notificationAsync.mockClear();
+      for (const star of [0, 1, 2] as const) await triggerStarStampHaptic(star);
       jest.advanceTimersByTime(80);
-      expect(impactAsync.mock.calls.map(c => c[0])).toEqual(['M', 'M', 'H']);
-      expect(notificationAsync).toHaveBeenCalledWith('S');
+      expect(mockHaptics.impactAsync.mock.calls.map(c => c[0])).toEqual(['M', 'M', 'H']);
+      expect(mockHaptics.notificationAsync).toHaveBeenCalledWith('S');
 
-      // Disabling HapticsStorage silences every haptic trigger
-      impactAsync.mockClear();
-      notificationAsync.mockClear();
-      selectionAsync.mockClear();
+      mockHaptics.impactAsync.mockClear(); mockHaptics.notificationAsync.mockClear(); mockHaptics.selectionAsync.mockClear();
       HapticsStorage.set(false);
-      expect(seen).toEqual([false]);
-      expect(HapticsStorage.get()).toBe(false);
-
-      await triggerHaptic('heavy');
-      await selectionHaptic();
-      await triggerImpactHaptic(3);
-      await triggerParryHaptic(true);
-      await triggerHurtHaptic();
-      await triggerKoHaptic(true);
-      await triggerStarStampHaptic(2);
+      expect([seen, HapticsStorage.get()]).toEqual([[false], false]);
+      await triggerHaptic('heavy'); await selectionHaptic(); await triggerImpactHaptic(3);
+      await triggerParryHaptic(true); await triggerHurtHaptic(); await triggerKoHaptic(true); await triggerStarStampHaptic(2);
       jest.advanceTimersByTime(200);
-      expect(impactAsync).not.toHaveBeenCalled();
-      expect(notificationAsync).not.toHaveBeenCalled();
-      expect(selectionAsync).not.toHaveBeenCalled();
+      expect([mockHaptics.impactAsync.mock.calls.length, mockHaptics.notificationAsync.mock.calls.length, mockHaptics.selectionAsync.mock.calls.length]).toEqual([0, 0, 0]);
       unsub();
 
-      // RoundFunPrompt must route through @/utils/haptics instead of importing expo-haptics directly
       const promptSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'components', 'RoundFunPrompt.tsx'), 'utf8');
       expect(promptSrc).not.toContain("from 'expo-haptics'");
       expect(promptSrc).toContain("from '@/utils/haptics'");
-    } finally {
-      Platform.OS = origOs;
-      jest.useRealTimers();
-    }
+    } finally { Platform.OS = origOs; jest.useRealTimers(); }
   });
 });

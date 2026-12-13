@@ -40,28 +40,7 @@ jest.mock('@/utils/storage', () => ({
 const fetchMock = jest.fn(async () => ({ ok: true, status: 200 }));
 (global as { fetch?: unknown }).fetch = fetchMock;
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Text: 'Text',
-  TSpan: 'TSpan',
-  TextPath: 'TextPath',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-  ClipPath: 'ClipPath',
-  Pattern: 'Pattern',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
 jest.mock('@/audio', () => {
   const band = new Proxy({}, { get: (_t, key) => (key === 'inFight' ? false : key === 'gridMs' ? 62.5 : () => undefined) });
@@ -70,43 +49,13 @@ jest.mock('@/audio', () => {
 
 jest.mock('@/hooks/useReducedMotion', () => ({ useReducedMotion: () => false }));
 
-jest.mock('@/components/fighters', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    FighterAvatar: ({ testID, character }: { testID?: string; character: string }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `fighter-avatar-${character}` }),
-  };
-});
+jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 
-jest.mock('@/components/enemies', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    EnemyAvatar: ({ testID, enemy }: { testID?: string; enemy: { name: string } }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `enemy-avatar-${enemy.name}` }),
-  };
-});
+jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
 
-jest.mock('@/components/weapons', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    WeaponAvatar: ({ testID, weapon }: { testID?: string; weapon: { id: string } }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `weapon-avatar-${weapon.id}` }),
-  };
-});
+jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView('id'));
 
-jest.mock('@/components/Icon', () => {
-  const { View: RNView, Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return (
-      <RNView testID={`fallback-icon-${name}`}>
-        <RNText>{name}</RNText>
-      </RNView>
-    );
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconFallbackView());
 
 const SAFE_METRICS = {
   frame: { x: 0, y: 0, width: 1024, height: 768 },

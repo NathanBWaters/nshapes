@@ -18,28 +18,7 @@ import { createNewSave } from '@/adventure/progress';
 
 let mockReducedMotion = false;
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Text: 'Text',
-  TSpan: 'TSpan',
-  TextPath: 'TextPath',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-  ClipPath: 'ClipPath',
-  Pattern: 'Pattern',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
 jest.mock('@/hooks/useReducedMotion', () => ({
   useReducedMotion: () => mockReducedMotion,
@@ -61,13 +40,7 @@ jest.mock('@/audio', () => {
   };
 });
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return ReactActual.createElement(RNText, { testID: `icon-${name}` }, name);
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconTestIdText());
 
 jest.mock('@/components/fighters', () => {
   const ReactActual = require('react');

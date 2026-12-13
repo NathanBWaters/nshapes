@@ -20,31 +20,9 @@ import {
 import type { Rect } from '@/adventure/fx/types';
 import type { Card } from '@/types';
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  Pattern: 'Pattern',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
-jest.mock('@/components/Icon', () => {
-  const { Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return <RNText>{name}</RNText>;
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconText());
 
 const EXPECTED_STYLES: readonly CardDestructionStyle[] = [
   'slice-diagonal',

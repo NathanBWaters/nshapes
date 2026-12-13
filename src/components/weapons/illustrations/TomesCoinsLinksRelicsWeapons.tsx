@@ -1,396 +1,110 @@
-import React from 'react';
-import { Svg, Circle, Ellipse, G, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { STROKE } from '@/components/illustration/primitives';
 import { COLORS } from '@/utils/colors';
-import { WeaponRelic } from '../types';
+import { WeaponRelic, relic } from '../types';
+
+const Y = COLORS.actionYellow;
+const T = COLORS.logicTeal;
+const W = '#FFFFFF';
+
+const NEURAL_EDGES: readonly (readonly [number, number, number, number])[] = [
+  [50, 50, 24, 28], [50, 50, 76, 28], [50, 50, 20, 64], [50, 50, 80, 64],
+  [50, 50, 50, 16], [50, 50, 50, 84], [24, 28, 50, 16], [76, 28, 50, 16],
+  [20, 64, 50, 84], [80, 64, 50, 84],
+];
 
 export const TOMES_COINS_LINKS_RELICS_WEAPON_RELICS: Record<string, WeaponRelic> = {
-  'Arcane Codex': {
-    tapStyle: 'tome',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Path
-        d="M 10 52 L 46 58 L 54 58 L 90 52 L 86 83 L 54 88 L 46 88 L 14 83 Z"
-        fill="#7E22CE"
-        stroke={STROKE}
-        strokeWidth={3.3}
-        strokeLinejoin="round"
-      />
-      <Polygon points="10,52 21,54 20,63 11,61" fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.2} />
-      <Polygon points="90,52 79,54 80,63 89,61" fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.2} />
-      <Path
-        d="M 16 47 C 28 43, 41 46, 50 53 C 59 46, 72 43, 84 47 L 81 76 C 70 72, 59 74, 50 81 C 41 74, 30 72, 19 76 Z"
-        fill="#FAF5FF"
-        stroke={STROKE}
-        strokeWidth={3}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 50 53 C 59 46, 72 43, 84 47 L 81 76 C 70 72, 59 74, 50 81 Z"
-        fill="#EDE9FE"
-      />
-      <Path
-        d="M 16 47 C 28 43, 41 46, 50 53 C 59 46, 72 43, 84 47 L 81 76 C 70 72, 59 74, 50 81 C 41 74, 30 72, 19 76 Z"
-        fill="none"
-        stroke={STROKE}
-        strokeWidth={3}
-        strokeLinejoin="round"
-      />
-      <Line x1={50} y1={53} x2={50} y2={81} stroke={STROKE} strokeWidth={2.6} />
-      {/* Levitating arcane star sigil above open pages */}
-      <Circle cx={50} cy={29} r={18} fill="none" stroke={STROKE} strokeWidth={5.5} />
-      <Circle cx={50} cy={29} r={18} fill="none" stroke="#C084FC" strokeWidth={2.6} />
-      <Polygon
-        points="50,11 55,24 68,29 55,34 50,47 45,34 32,29 45,24"
-        fill={COLORS.actionYellow}
-        stroke={STROKE}
-        strokeWidth={2.6}
-        strokeLinejoin="round"
-      />
-      <Circle cx={50} cy={29} r={4} fill="#FFFFFF" />
-    </Svg>
-    ),
-  },
+  'Arcane Codex': relic('tome', () => {
+    const pages = 'M 16 47 C 28 43, 41 46, 50 53 C 59 46, 72 43, 84 47 L 81 76 C 70 72, 59 74, 50 81 C 41 74, 30 72, 19 76 Z';
+    return [
+      ['p', 'M 10 52 L 46 58 L 54 58 L 90 52 L 86 83 L 54 88 L 46 88 L 14 83 Z', '#7E22CE', 3.3],
+      ['pg', '10,52 21,54 20,63 11,61', Y, 2.2], ['pg', '90,52 79,54 80,63 89,61', Y, 2.2],
+      ['p', pages, '#FAF5FF', 3],
+      ['p', 'M 50 53 C 59 46, 72 43, 84 47 L 81 76 C 70 72, 59 74, 50 81 Z', '#EDE9FE'],
+      ['p', pages, 'none', 3],
+      ['l', 50, 53, 50, 81, STROKE, 2.6, { strokeLinecap: 'butt' }],
+      ['oc', 50, 29, 18, '#C084FC', 5.5, 2.6],
+      ['pg', '50,11 55,24 68,29 55,34 50,47 45,34 32,29 45,24', Y, 2.6],
+      ['c', 50, 29, 4, W],
+    ];
+  }),
 
-  "Fortune's Favor": {
-    tapStyle: 'coin',
-    art: (trim) => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Gleaming beveled golden sovereign coin */}
-      <Circle cx={50} cy={52} r={35} fill="#F59E0B" stroke={STROKE} strokeWidth={3.4} />
-      <Circle cx={50} cy={52} r={27} fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.8} />
-      {/* Stamped 3-point royal crown */}
-      <Polygon
-        points="33,63 31,42 43,50 50,36 57,50 69,42 67,63"
-        fill="#F59E0B"
-        stroke={STROKE}
-        strokeWidth={2.9}
-        strokeLinejoin="round"
-      />
-      <Circle cx={50} cy={56} r={3} fill={trim.gem} stroke={STROKE} strokeWidth={1.8} />
-      {/* 4-point star sparkle */}
-      <Polygon
-        points="78,12 81,20 89,23 81,26 78,34 75,26 67,23 75,20"
-        fill="#FFFFFF"
-        stroke={STROKE}
-        strokeWidth={2.2}
-        strokeLinejoin="round"
-      />
-      <Path d="M 23 38 C 27 29, 34 23, 43 21" fill="none" stroke="#FFFFFF" strokeWidth={3.2} strokeLinecap="round" />
-    </Svg>
-    ),
-  },
+  "Fortune's Favor": relic('coin', (t) => [
+    ['c', 50, 52, 35, '#F59E0B', 3.4], ['c', 50, 52, 27, Y, 2.8],
+    ['pg', '33,63 31,42 43,50 50,36 57,50 69,42 67,63', '#F59E0B', 2.9],
+    ['c', 50, 56, 3, t.gem, 1.8],
+    ['pg', '78,12 81,20 89,23 81,26 78,34 75,26 67,23 75,20', W, 2.2],
+    ['p', 'M 23 38 C 27 29, 34 23, 43 21', 'none', 3.2, { stroke: W }],
+  ]),
 
-  "Fortune's Blessing": {
-    tapStyle: 'coin',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Ellipse cx={50} cy={17} rx={22} ry={6.5} fill="none" stroke={STROKE} strokeWidth={6.5} />
-      <Ellipse cx={50} cy={17} rx={22} ry={6.5} fill="none" stroke={COLORS.actionYellow} strokeWidth={3} />
-      <Path
-        d="M 30 50 L 7 32 C 7 46, 13 55, 22 57 C 13 61, 17 72, 31 67 Z"
-        fill="#FFFFFF"
-        stroke={STROKE}
-        strokeWidth={3.1}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 70 50 L 93 32 C 93 46, 87 55, 78 57 C 87 61, 83 72, 69 67 Z"
-        fill="#FFFFFF"
-        stroke={STROKE}
-        strokeWidth={3.1}
-        strokeLinejoin="round"
-      />
-      <Circle cx={50} cy={57} r={25} fill="#F59E0B" stroke={STROKE} strokeWidth={3.3} />
-      <Circle cx={50} cy={57} r={19} fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.6} />
-      <Polygon
-        points="50,42 54,53 65,57 54,61 50,72 46,61 35,57 46,53"
-        fill="#FFFFFF"
-        stroke={STROKE}
-        strokeWidth={2.2}
-        strokeLinejoin="round"
-      />
-    </Svg>
-    ),
-  },
+  "Fortune's Blessing": relic('coin', () => [
+    ['oe', 50, 17, 22, 6.5, Y, 6.5, 3],
+    ['p', 'M 30 50 L 7 32 C 7 46, 13 55, 22 57 C 13 61, 17 72, 31 67 Z', W, 3.1],
+    ['p', 'M 70 50 L 93 32 C 93 46, 87 55, 78 57 C 87 61, 83 72, 69 67 Z', W, 3.1],
+    ['c', 50, 57, 25, '#F59E0B', 3.3], ['c', 50, 57, 19, Y, 2.6],
+    ['pg', '50,42 54,53 65,57 54,61 50,72 46,61 35,57 46,53', W, 2.2],
+  ]),
 
-  'Link Stone': {
-    tapStyle: 'connector',
-    art: (trim) => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Path
-        d="M 50 86 C 28 72, 18 55, 20 40 C 22 27, 34 22, 44 29 L 50 35 L 56 29 C 66 22, 78 27, 80 40 C 82 55, 72 72, 50 86 Z"
-        fill="#FB7185"
-        stroke={STROKE}
-        strokeWidth={3.4}
-        strokeLinejoin="round"
-      />
-      <Path d="M 50 83 C 67 70, 76 55, 77 42 L 50 54 Z" fill="#E11D48" />
-      {/* Wrapped iron chain diagonal bands */}
-      <G stroke={STROKE} strokeWidth={9} strokeLinecap="round">
-        <Line x1={21} y1={43} x2={76} y2={63} />
-        <Line x1={79} y1={43} x2={24} y2={63} />
-      </G>
-      <G stroke="#94A3B8" strokeWidth={4} strokeLinecap="round" strokeDasharray="7 5">
-        <Line x1={21} y1={43} x2={76} y2={63} />
-        <Line x1={79} y1={43} x2={24} y2={63} />
-      </G>
-      <Circle cx={50} cy={53} r={6} fill={trim.metalHighlight} stroke={STROKE} strokeWidth={2.6} />
-    </Svg>
-    ),
-  },
+  'Link Stone': relic('connector', (t) => [
+    ['p', 'M 50 86 C 28 72, 18 55, 20 40 C 22 27, 34 22, 44 29 L 50 35 L 56 29 C 66 22, 78 27, 80 40 C 82 55, 72 72, 50 86 Z', '#FB7185', 3.4],
+    ['p', 'M 50 83 C 67 70, 76 55, 77 42 L 50 54 Z', '#E11D48'],
+    ['ol', 21, 43, 76, 63, '#94A3B8', 9, 4, { strokeDasharray: '7 5' }],
+    ['ol', 79, 43, 24, 63, '#94A3B8', 9, 4, { strokeDasharray: '7 5' }],
+    ['c', 50, 53, 6, t.metalHighlight, 2.6],
+  ]),
 
-  'Revenge Linker': {
-    tapStyle: 'connector',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Jagged split left crimson heart half */}
-      <Path
-        d="M 46 84 C 26 71, 16 55, 18 40 C 20 28, 31 23, 41 30 L 47 36 L 42 48 L 48 59 L 42 71 Z"
-        fill="#E11D48"
-        stroke={STROKE}
-        strokeWidth={3.3}
-        strokeLinejoin="round"
-      />
-      {/* Jagged split right crimson heart half */}
-      <Path
-        d="M 54 84 C 74 71, 84 55, 82 40 C 80 28, 69 23, 59 30 L 53 36 L 49 47 L 56 58 L 50 70 Z"
-        fill="#9F1239"
-        stroke={STROKE}
-        strokeWidth={3.3}
-        strokeLinejoin="round"
-      />
-      {/* Crackling violet lightning chains stitching halves */}
-      <G stroke={STROKE} strokeWidth={6.5} strokeLinecap="round">
-        <Line x1={33} y1={45} x2={67} y2={42} />
-        <Line x1={35} y1={60} x2={65} y2={63} />
-      </G>
-      <G stroke="#C084FC" strokeWidth={3.2} strokeLinecap="round">
-        <Line x1={33} y1={45} x2={67} y2={42} />
-        <Line x1={35} y1={60} x2={65} y2={63} />
-      </G>
-      <Polygon
-        points="50,18 45,35 53,35 47,53"
-        fill="none"
-        stroke={COLORS.actionYellow}
-        strokeWidth={3}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-    ),
-  },
+  'Revenge Linker': relic('connector', () => [
+    ['p', 'M 46 84 C 26 71, 16 55, 18 40 C 20 28, 31 23, 41 30 L 47 36 L 42 48 L 48 59 L 42 71 Z', '#E11D48', 3.3],
+    ['p', 'M 54 84 C 74 71, 84 55, 82 40 C 80 28, 69 23, 59 30 L 53 36 L 49 47 L 56 58 L 50 70 Z', '#9F1239', 3.3],
+    ['ol', 33, 45, 67, 42, '#C084FC', 6.5, 3.2],
+    ['ol', 35, 60, 65, 63, '#C084FC', 6.5, 3.2],
+    ['pg', '50,18 45,35 53,35 47,53', 'none', 3, { stroke: Y, strokeLinecap: 'round' }],
+  ]),
 
-  'Web Spinner': {
-    tapStyle: 'connector',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* 8 symmetric radial silk spokes */}
-      <G stroke={STROKE} strokeWidth={3.2} strokeLinecap="round">
-        <Line x1={50} y1={12} x2={50} y2={88} />
-        <Line x1={12} y1={50} x2={88} y2={50} />
-        <Line x1={23} y1={23} x2={77} y2={77} />
-        <Line x1={77} y1={23} x2={23} y2={77} />
-      </G>
-      {/* Outer & inner geometric octagonal web rings */}
-      <Polygon
-        points="50,16 74,26 84,50 74,74 50,84 26,74 16,50 26,26"
-        fill="#E0F2FE"
-        fillOpacity={0.35}
-        stroke={STROKE}
-        strokeWidth={2.9}
-        strokeLinejoin="round"
-      />
-      <Polygon
-        points="50,31 63,37 69,50 63,63 50,69 37,63 31,50 37,37"
-        fill="none"
-        stroke="#0284C7"
-        strokeWidth={2.6}
-        strokeLinejoin="round"
-      />
-      <Circle cx={50} cy={50} r={6} fill="#38BDF8" stroke={STROKE} strokeWidth={2.5} />
-      <Circle cx={74} cy={26} r={4} fill="#FFFFFF" stroke={STROKE} strokeWidth={2} />
-      <Circle cx={26} cy={74} r={3.8} fill="#BAE6FD" stroke={STROKE} strokeWidth={2} />
-    </Svg>
-    ),
-  },
+  'Web Spinner': relic('connector', () => [
+    ['g', { stroke: STROKE, strokeWidth: 3.2, strokeLinecap: 'round' }, [
+      ['l', 50, 12, 50, 88], ['l', 12, 50, 88, 50], ['l', 23, 23, 77, 77], ['l', 77, 23, 23, 77],
+    ]],
+    ['pg', '50,16 74,26 84,50 74,74 50,84 26,74 16,50 26,26', '#E0F2FE', 2.9, { fillOpacity: 0.35 }],
+    ['pg', '50,31 63,37 69,50 63,63 50,69 37,63 31,50 37,37', 'none', 2.6, { stroke: '#0284C7' }],
+    ['c', 50, 50, 6, '#38BDF8', 2.5], ['c', 74, 26, 4, W, 2], ['c', 26, 74, 3.8, '#BAE6FD', 2],
+  ]),
 
-  'Echo Chamber': {
-    tapStyle: 'connector',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Left brass metallic sonic ring */}
-      <Circle cx={39} cy={50} r={24} fill="none" stroke={STROKE} strokeWidth={11} />
-      <Circle cx={39} cy={50} r={24} fill="none" stroke="#F59E0B" strokeWidth={5.2} />
-      {/* Right teal metallic sonic ring */}
-      <Circle cx={61} cy={50} r={24} fill="none" stroke={STROKE} strokeWidth={11} />
-      <Circle cx={61} cy={50} r={24} fill="none" stroke={COLORS.logicTeal} strokeWidth={5.2} />
-      <Path d="M 50 29 A 24 24 0 0 1 63 50" fill="none" stroke={STROKE} strokeWidth={11} />
-      <Path d="M 50 29 A 24 24 0 0 1 63 50" fill="none" stroke="#F59E0B" strokeWidth={5.2} />
-      <Circle cx={50} cy={50} r={5} fill="#FFFFFF" stroke={STROKE} strokeWidth={2.4} />
-    </Svg>
-    ),
-  },
+  'Echo Chamber': relic('connector', () => [
+    ['oc', 39, 50, 24, '#F59E0B', 11, 5.2], ['oc', 61, 50, 24, T, 11, 5.2],
+    ['op', 'M 50 29 A 24 24 0 0 1 63 50', '#F59E0B', 11, 5.2, { strokeLinecap: 'butt' }],
+    ['c', 50, 50, 5, W, 2.4],
+  ]),
 
-  'Neural Network': {
-    tapStyle: 'connector',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <G stroke={STROKE} strokeWidth={6} strokeLinecap="round">
-        <Line x1={50} y1={50} x2={24} y2={28} />
-        <Line x1={50} y1={50} x2={76} y2={28} />
-        <Line x1={50} y1={50} x2={20} y2={64} />
-        <Line x1={50} y1={50} x2={80} y2={64} />
-        <Line x1={50} y1={50} x2={50} y2={16} />
-        <Line x1={50} y1={50} x2={50} y2={84} />
-        <Line x1={24} y1={28} x2={50} y2={16} />
-        <Line x1={76} y1={28} x2={50} y2={16} />
-        <Line x1={20} y1={64} x2={50} y2={84} />
-        <Line x1={80} y1={64} x2={50} y2={84} />
-      </G>
-      <G stroke="#22D3EE" strokeWidth={2.8} strokeLinecap="round">
-        <Line x1={50} y1={50} x2={24} y2={28} />
-        <Line x1={50} y1={50} x2={76} y2={28} />
-        <Line x1={50} y1={50} x2={20} y2={64} />
-        <Line x1={50} y1={50} x2={80} y2={64} />
-        <Line x1={50} y1={50} x2={50} y2={16} />
-        <Line x1={50} y1={50} x2={50} y2={84} />
-        <Line x1={24} y1={28} x2={50} y2={16} />
-        <Line x1={76} y1={28} x2={50} y2={16} />
-        <Line x1={20} y1={64} x2={50} y2={84} />
-        <Line x1={80} y1={64} x2={50} y2={84} />
-      </G>
-      {/* Glowing cyan & magenta synaptic nodes */}
-      <Circle cx={50} cy={16} r={7} fill="#EC4899" stroke={STROKE} strokeWidth={2.8} />
-      <Circle cx={24} cy={28} r={7} fill="#22D3EE" stroke={STROKE} strokeWidth={2.8} />
-      <Circle cx={76} cy={28} r={7} fill="#22D3EE" stroke={STROKE} strokeWidth={2.8} />
-      <Circle cx={20} cy={64} r={7} fill="#EC4899" stroke={STROKE} strokeWidth={2.8} />
-      <Circle cx={80} cy={64} r={7} fill="#EC4899" stroke={STROKE} strokeWidth={2.8} />
-      <Circle cx={50} cy={84} r={7} fill="#22D3EE" stroke={STROKE} strokeWidth={2.8} />
-      <Circle cx={50} cy={50} r={12} fill="#A855F7" stroke={STROKE} strokeWidth={3.2} />
-      <Circle cx={50} cy={50} r={5.5} fill="#FFFFFF" />
-    </Svg>
-    ),
-  },
+  'Neural Network': relic('connector', () => [
+    ['g', { stroke: STROKE, strokeWidth: 6, strokeLinecap: 'round' }, NEURAL_EDGES.map(([x1, y1, x2, y2]) => ['l', x1, y1, x2, y2] as const)],
+    ['g', { stroke: '#22D3EE', strokeWidth: 2.8, strokeLinecap: 'round' }, NEURAL_EDGES.map(([x1, y1, x2, y2]) => ['l', x1, y1, x2, y2] as const)],
+    ['c', 50, 16, 7, '#EC4899', 2.8], ['c', 24, 28, 7, '#22D3EE', 2.8], ['c', 76, 28, 7, '#22D3EE', 2.8],
+    ['c', 20, 64, 7, '#EC4899', 2.8], ['c', 80, 64, 7, '#EC4899', 2.8], ['c', 50, 84, 7, '#22D3EE', 2.8],
+    ['c', 50, 50, 12, '#A855F7', 3.2], ['c', 50, 50, 5.5, W],
+  ]),
 
-  'Desperate Measures': {
-    tapStyle: 'explosive',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      <Path
-        d="M 24 46 C 24 23, 36 14, 50 14 C 64 14, 76 23, 76 46 C 76 57, 70 63, 64 66 L 64 79 L 36 79 L 36 66 C 30 63, 24 57, 24 46 Z"
-        fill="#FFF7ED"
-        stroke={STROKE}
-        strokeWidth={3.4}
-        strokeLinejoin="round"
-      />
-      <Line x1={45} y1={70} x2={45} y2={79} stroke={STROKE} strokeWidth={2.6} />
-      <Line x1={55} y1={70} x2={55} y2={79} stroke={STROKE} strokeWidth={2.6} />
-      {/* Eye sockets (one glowing crimson!) & nasal cavity */}
-      <Circle cx={39} cy={47} r={7.5} fill={STROKE} />
-      <Circle cx={61} cy={47} r={7.5} fill={STROKE} />
-      <Circle cx={61} cy={47} r={4} fill="#EF4444" />
-      <Polygon points="50,53 46,62 54,62" fill={STROKE} strokeLinejoin="round" />
-      {/* Glowing crimson lightning-crack across cranium */}
-      <Path
-        d="M 55 15 L 49 28 L 57 32 L 51 42"
-        fill="none"
-        stroke="#EF4444"
-        strokeWidth={3.2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Golden time-sand leaking from socket & pooling */}
-      <Path d="M 39 54 L 39 85" stroke={COLORS.actionYellow} strokeWidth={3.4} strokeLinecap="round" />
-      <Path d="M 27 89 Q 39 79 51 89 Z" fill={COLORS.actionYellow} stroke={STROKE} strokeWidth={2.4} />
-    </Svg>
-    ),
-  },
+  'Desperate Measures': relic('explosive', () => [
+    ['p', 'M 24 46 C 24 23, 36 14, 50 14 C 64 14, 76 23, 76 46 C 76 57, 70 63, 64 66 L 64 79 L 36 79 L 36 66 C 30 63, 24 57, 24 46 Z', '#FFF7ED', 3.4],
+    ['l', 45, 70, 45, 79, STROKE, 2.6, { strokeLinecap: 'butt' }], ['l', 55, 70, 55, 79, STROKE, 2.6, { strokeLinecap: 'butt' }],
+    ['c', 39, 47, 7.5, STROKE], ['c', 61, 47, 7.5, STROKE], ['c', 61, 47, 4, '#EF4444'],
+    ['pg', '50,53 46,62 54,62', STROKE],
+    ['p', 'M 55 15 L 49 28 L 57 32 L 51 42', 'none', 3.2, { stroke: '#EF4444' }],
+    ['p', 'M 39 54 L 39 85', 'none', 3.4, { stroke: Y }],
+    ['p', 'M 27 89 Q 39 79 51 89 Z', Y, 2.4],
+  ]),
 
-  'Soul Harvest': {
-    tapStyle: 'laser',
-    art: (trim) => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Dark obsidian necromancer grimoire */}
-      <Rect
-        x={19}
-        y={14}
-        width={62}
-        height={72}
-        rx={6}
-        fill="#18181B"
-        stroke={STROKE}
-        strokeWidth={3.4}
-      />
-      <Rect x={19} y={14} width={11} height={72} rx={4} fill="#27272A" stroke={STROKE} strokeWidth={3} />
-      <Polygon points="81,14 69,14 81,26" fill={trim.metal} stroke={STROKE} strokeWidth={2.2} />
-      <Polygon points="81,86 69,86 81,74" fill={trim.metal} stroke={STROKE} strokeWidth={2.2} />
-      <Path
-        d="M 57 27 A 18 18 0 1 0 57 73 A 14 14 0 1 1 57 27 Z"
-        fill="#E2E8F0"
-        stroke={STROKE}
-        strokeWidth={2.6}
-        strokeLinejoin="round"
-      />
-      <Circle cx={57} cy={50} r={10} fill="#E11D48" stroke={STROKE} strokeWidth={2.8} />
-      <Circle cx={55} cy={47} r={3.5} fill="#FDA4AF" />
-    </Svg>
-    ),
-  },
+  'Soul Harvest': relic('laser', (t) => [
+    ['r', 19, 14, 62, 72, '#18181B', 3.4, 6], ['r', 19, 14, 11, 72, '#27272A', 3, 4],
+    ['pg', '81,14 69,14 81,26', t.metal, 2.2], ['pg', '81,86 69,86 81,74', t.metal, 2.2],
+    ['p', 'M 57 27 A 18 18 0 1 0 57 73 A 14 14 0 1 1 57 27 Z', '#E2E8F0', 2.6],
+    ['c', 57, 50, 10, '#E11D48', 2.8], ['c', 55, 47, 3.5, '#FDA4AF'],
+  ]),
 
-  'Life Link': {
-    tapStyle: 'vitality',
-    art: () => (
-    <Svg width="100%" height="100%" viewBox="0 0 100 100">
-      {/* Lit explosive fuse emerging from mended heart */}
-      <Path
-        d="M 50 34 C 53 20, 65 15, 74 20"
-        fill="none"
-        stroke={STROKE}
-        strokeWidth={5.5}
-        strokeLinecap="round"
-      />
-      <Path
-        d="M 50 34 C 53 20, 65 15, 74 20"
-        fill="none"
-        stroke="#F59E0B"
-        strokeWidth={2.6}
-        strokeDasharray="3 2.5"
-        strokeLinecap="round"
-      />
-      <Polygon
-        points="76,9 79,16 86,19 79,22 76,29 73,22 66,19 73,16"
-        fill={COLORS.actionYellow}
-        stroke={STROKE}
-        strokeWidth={2.2}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 50 88 C 28 74, 18 57, 20 42 C 22 29, 34 25, 44 32 L 50 38 L 56 32 C 66 25, 78 29, 80 42 C 82 57, 72 74, 50 88 Z"
-        fill="#E11D48"
-        stroke={STROKE}
-        strokeWidth={3.4}
-        strokeLinejoin="round"
-      />
-      {/* Glowing golden kintsugi seams */}
-      <Path
-        d="M 26 48 L 43 54 L 50 38 M 43 54 L 54 65 L 75 52 M 54 65 L 50 86"
-        fill="none"
-        stroke={STROKE}
-        strokeWidth={5.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M 26 48 L 43 54 L 50 38 M 43 54 L 54 65 L 75 52 M 54 65 L 50 86"
-        fill="none"
-        stroke={COLORS.actionYellow}
-        strokeWidth={2.8}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Circle cx={43} cy={54} r={3.5} fill="#FFFFFF" />
-    </Svg>
-    ),
-  },
+  'Life Link': relic('vitality', () => [
+    ['op', 'M 50 34 C 53 20, 65 15, 74 20', '#F59E0B', 5.5, 2.6, { strokeDasharray: '3 2.5' }],
+    ['pg', '76,9 79,16 86,19 79,22 76,29 73,22 66,19 73,16', Y, 2.2],
+    ['p', 'M 50 88 C 28 74, 18 57, 20 42 C 22 29, 34 25, 44 32 L 50 38 L 56 32 C 66 25, 78 29, 80 42 C 82 57, 72 74, 50 88 Z', '#E11D48', 3.4],
+    ['op', 'M 26 48 L 43 54 L 50 38 M 43 54 L 54 65 L 75 52 M 54 65 L 50 86', Y, 5.5, 2.8],
+    ['c', 43, 54, 3.5, W],
+  ]),
 };

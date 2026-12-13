@@ -126,10 +126,13 @@ const watchMatches = (d: Draft, w: WeaponGrowthWatch, weaponId: string, ev: Grow
 
 /** Does this event count for this track (checking primary `watch` + optional `alsoWatch`)? */
 const counts = (d: Draft, def: RuntimeGrowthDef, weaponId: string, ev: GrowthEvent): boolean | null => {
-  const watches: readonly WeaponGrowthWatch[] = def.alsoWatch?.length ? [def.watch, ...def.alsoWatch] : [def.watch];
-  let matchedAnyWatch = false;
-  for (const w of watches) {
-    const res = watchMatches(d, w, weaponId, ev);
+  const first = watchMatches(d, def.watch, weaponId, ev);
+  if (first === true) return true;
+  const also = def.alsoWatch;
+  if (!also || also.length === 0) return first;
+  let matchedAnyWatch = first === false;
+  for (let i = 0; i < also.length; i++) {
+    const res = watchMatches(d, also[i], weaponId, ev);
     if (res === true) return true;
     if (res === false) matchedAnyWatch = true;
   }
@@ -188,56 +191,91 @@ const gain = (d: Draft, weaponId: string, slot: number, index: number, def: Runt
   d._chain = prev;
 };
 
+const WEAPON_HAS_PROC: Record<string, boolean> = {};
+for (const [wId, defs] of Object.entries(WEAPON_GROWTH)) {
+  if (defs.some(def => Boolean((def as RuntimeGrowthDef).proc))) {
+    WEAPON_HAS_PROC[wId] = true;
+  }
+}
+
 /** Tell every held weapon that something happened. */
 export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
   if (d.status !== 'playing' && d.status !== 'intermission') return;
 
   // Per-weapon in-fight growth tracks (data/weaponGrowth.ts)
-  const seen = new Set<string>();
-  d.weapons.forEach((w, slot) => {
-    if (w.id === UNDERSTUDY_ID || seen.has(w.id)) return;
-    seen.add(w.id);
-    (WEAPON_GROWTH[w.id] ?? []).forEach((rawDef, index) => {
-      const def = rawDef as RuntimeGrowthDef;
-      const key = growthKey(w.id, index);
-      const track = d.growth[key] ?? { stacks: 0, progress: 0 };
-      if (track.stacks >= (def.max ?? Infinity)) return;
-      const ok = counts(d, def, w.id, ev);
-      if (ok === null) return;
+  const weapons = d.weapons;
+  const wLen = weapons.length;
+  let anyProcWeapon = false;
+  for (let slot = 0; slot < wLen; slot++) {
+    const wId = weapons[slot].id;
+    if (wId === UNDERSTUDY_ID) continue;
+    let dup = false;
+    for (let k = 0; k < slot; k++) {
+      if (weapons[k].id === wId) {
+        dup = true;
+        break;
+      }
+    }
+    if (dup) continue;
+    if (WEAPON_HAS_PROC[wId]) anyProcWeapon = true;
+    const defs = WEAPON_GROWTH[wId];
+    if (!defs || defs.length === 0) continue;
+    for (let index = 0; index < defs.length; index++) {
+      const def = defs[index] as RuntimeGrowthDef;
+      const key = growthKey(wId, index);
+      const track = d.growth[key];
+      const curStacks = track?.stacks ?? 0;
+      if (curStacks >= (def.max ?? Infinity)) continue;
+      const ok = counts(d, def, wId, ev);
+      if (ok === null) continue;
       if (!ok) {
-        if (def.unbroken && track.progress > 0) d.growth = { ...d.growth, [key]: { ...track, progress: 0 } };
-        return;
+        if (def.unbroken && track && track.progress > 0) {
+          d.growth = { ...d.growth, [key]: { stacks: curStacks, progress: 0 } };
+        }
+        continue;
       }
-      if (def.chance !== undefined && d._rng.next() * 100 >= def.chance) return;
-      const progress = track.progress + 1;
+      if (def.chance !== undefined && d._rng.next() * 100 >= def.chance) continue;
+      const progress = (track?.progress ?? 0) + 1;
       if (progress < (def.every ?? 1)) {
-        d.growth = { ...d.growth, [key]: { ...track, progress } };
-        return;
+        d.growth = { ...d.growth, [key]: { stacks: curStacks, progress } };
+        continue;
       }
-      gain(d, w.id, slot, index, def);
-    });
-  });
+      gain(d, wId, slot, index, def);
+    }
+  }
 
   // Stacks that make something more likely: each one adds its % that this event brings the effect too
-  if (d._growthProcDepth < 2) {
+  if (anyProcWeapon && d._growthProcDepth < 2) {
     d._growthProcDepth += 1;
     try {
-      const rolled = new Set<string>();
-      d.weapons.forEach((w, slot) => {
-        if (w.id === UNDERSTUDY_ID || rolled.has(w.id)) return;
-        rolled.add(w.id);
-        (WEAPON_GROWTH[w.id] ?? []).forEach((rawDef, index) => {
-          const def = rawDef as RuntimeGrowthDef;
-          const stacks = d.growth[growthKey(w.id, index)]?.stacks ?? 0;
-          if (!def.proc || stacks <= 0) return;
-          if (watchMatches(d, def.proc.on as WeaponGrowthWatch, w.id, ev) !== true) return;
-          if (d._rng.next() * 100 >= def.proc.pct * stacks) return;
+      const procWeapons = d.weapons;
+      const pLen = procWeapons.length;
+      for (let slot = 0; slot < pLen; slot++) {
+        const wId = procWeapons[slot].id;
+        if (wId === UNDERSTUDY_ID || !WEAPON_HAS_PROC[wId]) continue;
+        let dup = false;
+        for (let k = 0; k < slot; k++) {
+          if (procWeapons[k].id === wId) {
+            dup = true;
+            break;
+          }
+        }
+        if (dup) continue;
+        const defs = WEAPON_GROWTH[wId];
+        if (!defs) continue;
+        for (let index = 0; index < defs.length; index++) {
+          const def = defs[index] as RuntimeGrowthDef;
+          if (!def.proc) continue;
+          const stacks = d.growth[growthKey(wId, index)]?.stacks ?? 0;
+          if (stacks <= 0) continue;
+          if (watchMatches(d, def.proc.on as WeaponGrowthWatch, wId, ev) !== true) continue;
+          if (d._rng.next() * 100 >= def.proc.pct * stacks) continue;
           const prev = d._chain;
-          d._chain = [...prev, `w${slot}:${w.id}#grow`];
+          d._chain = [...prev, `w${slot}:${wId}#grow`];
           applyEffect(d, def.proc.effect);
           d._chain = prev;
-        });
-      });
+        }
+      }
     } finally {
       d._growthProcDepth -= 1;
     }
@@ -245,19 +283,26 @@ export const noteGrowth = (d: Draft, ev: GrowthEvent) => {
 
   if (ev.on === 'hintUsed') d.growthMemo = { ...d.growthMemo, lastHintAtMs: d.elapsedMs };
   if (ev.on === 'set') {
-    const concrete = ev.cards.filter(c => !c.isWild);
-    const color =
-      concrete.length === 0
-        ? d.growthMemo.lastSetColor
-        : concrete.every(c => c.color === concrete[0].color)
-          ? concrete[0].color
-          : null;
-    d.growthMemo = {
-      ...d.growthMemo,
-      lastSetColor: color,
-      // Clear sticky manual-hint timer immediately once a hinted Set is consumed
-      ...(ev.hinted ? { lastHintAtMs: null } : {}),
-    };
+    let firstColor: Card['color'] | null = null;
+    let sameColor = true;
+    for (let i = 0; i < ev.cards.length; i++) {
+      const c = ev.cards[i];
+      if (c.isWild) continue;
+      if (firstColor === null) firstColor = c.color;
+      else if (c.color !== firstColor) {
+        sameColor = false;
+        break;
+      }
+    }
+    const color = firstColor === null ? d.growthMemo.lastSetColor : sameColor ? firstColor : null;
+    if (color !== d.growthMemo.lastSetColor || (ev.hinted && d.growthMemo.lastHintAtMs !== null)) {
+      d.growthMemo = {
+        ...d.growthMemo,
+        lastSetColor: color,
+        // Clear sticky manual-hint timer immediately once a hinted Set is consumed
+        ...(ev.hinted ? { lastHintAtMs: null } : {}),
+      };
+    }
   }
 };
 
@@ -298,39 +343,146 @@ export const handleGrowthSignal = (d: Draft, ev: GrowthSignal) => {
   } else if (SIMPLE[ev.on]) noteGrowth(d, { on: SIMPLE[ev.on] } as GrowthEvent);
 };
 
+const GROWTH_MASK_CORNERS = 1;
+const GROWTH_MASK_ONE_TWO_THREE = 2;
+const GROWTH_MASK_SAME_COLOR_AGAIN = 4;
+const GROWTH_MASK_RAINBOW = 8;
+const GROWTH_MASK_ALL_DIFF_COLOR = 16;
+const GROWTH_MASK_ALL_CIRCLE = 32;
+
+/** Bitmask of uncapped Set-shape growth watches currently active on `s.weapons` (0 when none apply). */
+export const activeSetGrowthMask = (s: RunState): number => {
+  let mask = 0;
+  const weapons = s.weapons;
+  for (let wi = 0; wi < weapons.length; wi++) {
+    const wId = weapons[wi].id;
+    const defs = WEAPON_GROWTH[wId];
+    if (!defs) continue;
+    for (let i = 0; i < defs.length; i++) {
+      const def = defs[i];
+      if (def.watch.on !== 'set' || !def.watch.test) continue;
+      if (def.max !== undefined && (s.growth[growthKey(wId, i)]?.stacks ?? 0) >= def.max) continue;
+      switch (def.watch.test) {
+        case 'corners': mask |= GROWTH_MASK_CORNERS; break;
+        case 'oneTwoThree': mask |= GROWTH_MASK_ONE_TWO_THREE; break;
+        case 'sameColorAgain': mask |= GROWTH_MASK_SAME_COLOR_AGAIN; break;
+        case 'rainbow': mask |= GROWTH_MASK_RAINBOW; break;
+        case 'allDiffColor': mask |= GROWTH_MASK_ALL_DIFF_COLOR; break;
+        case 'allCircle': mask |= GROWTH_MASK_ALL_CIRCLE; break;
+      }
+    }
+  }
+  return mask;
+};
+
+/** Zero-allocation check whether `cards` (at precomputed `slots`) triggers any test bit in `mask`. */
+export const setMatchesGrowthMask = (
+  s: RunState,
+  cards: readonly Card[],
+  slots: readonly number[] | null,
+  attributes: readonly AttributeName[],
+  mask: number
+): boolean => {
+  if (mask === 0) return false;
+  const n = cards.length;
+  if (mask & GROWTH_MASK_CORNERS) {
+    const bLen = s.board.length;
+    if (bLen > 0) {
+      const topR = bLen - 1 < GRID_COLS - 1 ? bLen - 1 : GRID_COLS - 1;
+      const lastRow = Math.floor((bLen - 1) / GRID_COLS) * GRID_COLS;
+      const botR = bLen - 1;
+      let hits = 0;
+      for (let i = 0; i < n; i++) {
+        let sl: number;
+        if (slots) {
+          sl = slots[i];
+        } else {
+          sl = -1;
+          const id = cards[i].id;
+          for (let bi = 0; bi < bLen; bi++) {
+            if (s.board[bi].id === id) {
+              sl = bi;
+              break;
+            }
+          }
+        }
+        if (sl === 0 || sl === topR || sl === lastRow || sl === botR) {
+          hits++;
+          if (hits >= 2) return true;
+        }
+      }
+    }
+  }
+  if (mask & GROWTH_MASK_ONE_TWO_THREE) {
+    if (n >= 3 && attributes.includes('number')) {
+      let n0 = 0;
+      let n1 = 0;
+      let ok = true;
+      for (let i = 0; i < n; i++) {
+        const c = cards[i];
+        if (c.isWild) continue;
+        if (n0 === 0) n0 = c.number;
+        else if (n1 === 0) {
+          if (c.number === n0) { ok = false; break; }
+          n1 = c.number;
+        } else if (c.number === n0 || c.number === n1) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return true;
+    }
+  }
+  if (mask & GROWTH_MASK_SAME_COLOR_AGAIN) {
+    let first: Card['color'] | null = null;
+    let oneColor = true;
+    for (let i = 0; i < n; i++) {
+      const c = cards[i];
+      if (c.isWild) continue;
+      if (first === null) first = c.color;
+      else if (c.color !== first) { oneColor = false; break; }
+    }
+    if (oneColor && (s.growthMemo.lastSetColor === null || !first || s.growthMemo.lastSetColor === first)) {
+      return true;
+    }
+  }
+  if (mask & GROWTH_MASK_RAINBOW) {
+    if (isRainbowMatch(cards as Card[], attributes)) return true;
+  }
+  if (mask & GROWTH_MASK_ALL_DIFF_COLOR) {
+    if (n >= 3) {
+      let c0: Card['color'] | null = null;
+      let c1: Card['color'] | null = null;
+      let ok = true;
+      for (let i = 0; i < n; i++) {
+        const c = cards[i];
+        if (c.isWild) continue;
+        if (c0 === null) c0 = c.color;
+        else if (c1 === null) {
+          if (c.color === c0) { ok = false; break; }
+          c1 = c.color;
+        } else if (c.color === c0 || c.color === c1) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return true;
+    }
+  }
+  if (mask & GROWTH_MASK_ALL_CIRCLE) {
+    if (n === 3 && (cards[0].isWild || cards[0].shape === 'oval') && (cards[1].isWild || cards[1].shape === 'oval') && (cards[2].isWild || cards[2].shape === 'oval')) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /**
  * Would matching these cards grow a held weapon through the shape of the Set
  * itself (corners, colors, numbers, a Rainbow)? For the bots, which hunt for it
  * the way a player who read the weapon would.
  */
 export const setWouldGrow = (s: RunState, cards: readonly Card[], attributes: readonly AttributeName[]): boolean => {
-  const slots = cards.map(c => s.board.findIndex(b => b.id === c.id));
-  const corners = cornerSlots(s.board.length);
-  const concrete = cards.filter(c => !c.isWild);
-  const color = concrete[0]?.color;
-  const oneColor = concrete.length === 0 || concrete.every(c => c.color === color);
-  return s.weapons.some(w =>
-    (WEAPON_GROWTH[w.id] ?? []).some((def, i) => {
-      if (def.watch.on !== 'set' || !def.watch.test) return false;
-      const track = s.growth[growthKey(w.id, i)];
-      if (def.max !== undefined && (track?.stacks ?? 0) >= def.max) return false;
-      switch (def.watch.test) {
-        case 'corners': return slots.filter(x => corners.includes(x)).length >= 2;
-        case 'oneTwoThree':
-          return (
-            attributes.includes('number') &&
-            cards.length >= 3 &&
-            new Set(concrete.map(c => c.number)).size === concrete.length
-          );
-        case 'sameColorAgain':
-          return oneColor && (s.growthMemo.lastSetColor === null || !color || s.growthMemo.lastSetColor === color);
-        case 'rainbow': return isRainbowMatch(cards as Card[], attributes);
-        case 'allDiffColor':
-          return cards.length >= 3 && new Set(concrete.map(c => c.color)).size === concrete.length;
-        case 'allCircle':
-          return cards.length === 3 && cards.every(c => c.isWild || c.shape === 'oval');
-        default: return false;
-      }
-    })
-  );
+  const mask = activeSetGrowthMask(s);
+  return mask !== 0 && setMatchesGrowthMask(s, cards, null, attributes, mask);
 };

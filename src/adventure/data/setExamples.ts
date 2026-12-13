@@ -142,358 +142,164 @@ export const COMBINE_QUIZ_QUESTIONS: readonly SetQuizQuestion[] = [
   },
 ];
 
+const SH_C: Record<string, Shape> = { d: 'diamond', o: 'oval', s: 'squiggle' };
+const CL_C: Record<string, Color> = { r: 'red', g: 'green', p: 'purple' };
+const SD_C: Record<string, DemoCard['shading']> = { s: 'solid', t: 'striped', o: 'open' };
+const dc = (code: string): DemoCard => ({ shape: SH_C[code[0]], color: CL_C[code[1]], number: Number(code[2]) as 1 | 2 | 3, shading: SD_C[code[3]] });
+const tri = (a: string, b: string, c: string): DemoCardTriple => [dc(a), dc(b), dc(c)];
+
 export const SET_EXAMPLE_GUIDES: Readonly<Record<SetExampleGuideId, SetExampleGuideDef>> = {
   color: {
-    id: 'color',
-    attributes: ['color'],
-    ribbon: 'STEP 1 · COLORS ONLY',
-    title: 'How to Match Colors',
-    wrongRuleLabel: 'Only 2 of one color is WRONG',
-    speakerLine: 'Match 3 circles: all the same color, or all different — never 2 of one!',
-    ctaLabel: 'My Turn!',
-    introTooltip: {
-      badge: 'WORLD 1-1 · TUTORIAL',
-      title: 'Welcome to TrioEvo!',
-      body: 'TrioEvo is a game of brains. You have to make a match with three cards to defeat your opponent. Let me show you valid matches.',
-      ctaLabel: 'Next',
-    },
+    id: "color",
+    attributes: ["color"],
+    ribbon: "STEP 1 · COLORS ONLY",
+    title: "How to Match Colors",
+    wrongRuleLabel: "Only 2 of one color is WRONG",
+    speakerLine: "Match 3 circles: all the same color, or all different — never 2 of one!",
+    ctaLabel: "My Turn!",
+    introTooltip: { badge: "WORLD 1-1 · TUTORIAL", title: "Welcome to TrioEvo!", body: "TrioEvo is a game of brains. You have to make a match with three cards to defeat your opponent. Let me show you valid matches.", ctaLabel: "Next" },
     stepped: {
       validStep: {
-        ribbon: 'STEP 1 · COLOR',
-        title: 'Valid Color Matches',
-        ruleLead: 'Every trait (color):',
-        speakerLine:
-          'As long as every trait (in this case color) is all the same or all different, it’s a valid match! Want to see invalid matches?',
-        ctaLabel: 'See Invalid Matches',
+        ribbon: "STEP 1 · COLOR",
+        title: "Valid Color Matches",
+        ruleLead: "Every trait (color):",
+        speakerLine: "As long as every trait (in this case color) is all the same or all different, it’s a valid match! Want to see invalid matches?",
+        ctaLabel: "See Invalid Matches",
         rows: [
-          {
-            id: 'color-valid-same-rotating',
-            valid: true,
-            cards: [card('oval', 'red'), card('oval', 'red'), card('oval', 'red')],
-            variants: [
-              [card('oval', 'red'), card('oval', 'red'), card('oval', 'red')],
-              [card('oval', 'green'), card('oval', 'green'), card('oval', 'green')],
-              [card('oval', 'purple'), card('oval', 'purple'), card('oval', 'purple')],
-            ],
-          },
-          {
-            id: 'color-valid-all-diff',
-            valid: true,
-            cards: [card('oval', 'red'), card('oval', 'green'), card('oval', 'purple')],
-          },
+          { id: "color-valid-same-rotating", valid: true, cards: tri("or1s", "or1s", "or1s"), variants: [tri("or1s", "or1s", "or1s"), tri("og1s", "og1s", "og1s"), tri("op1s", "op1s", "op1s")] },
+          { id: "color-valid-all-diff", valid: true, cards: tri("or1s", "og1s", "op1s") },
         ],
       },
       invalidStep: {
-        ribbon: 'STEP 1 · COLOR',
-        title: 'Invalid Color Matches',
-        wrongRuleLabel: '2 of one color + 1 of another is INVALID',
-        speakerLine:
-          'If there’s two of a single trait, then you know it’s invalid! Remember, all same or all different. Now it’s your turn!',
-        ctaLabel: 'My Turn!',
+        ribbon: "STEP 1 · COLOR",
+        title: "Invalid Color Matches",
+        wrongRuleLabel: "2 of one color + 1 of another is INVALID",
+        speakerLine: "If there’s two of a single trait, then you know it’s invalid! Remember, all same or all different. Now it’s your turn!",
+        ctaLabel: "My Turn!",
         rows: [
-          {
-            id: 'color-invalid-two-rotating',
-            valid: false,
-            cards: [card('oval', 'red'), card('oval', 'red'), card('oval', 'green')],
-            variants: [
-              [card('oval', 'red'), card('oval', 'red'), card('oval', 'green')],
-              [card('oval', 'green'), card('oval', 'green'), card('oval', 'purple')],
-              [card('oval', 'purple'), card('oval', 'purple'), card('oval', 'red')],
-            ],
-          },
+          { id: "color-invalid-two-rotating", valid: false, cards: tri("or1s", "or1s", "og1s"), variants: [tri("or1s", "or1s", "og1s"), tri("og1s", "og1s", "op1s"), tri("op1s", "op1s", "or1s")] },
         ],
       },
     },
     rows: [
-      // 3 Valid Matches
-      {
-        id: 'color-valid-same-orange',
-        valid: true,
-        cards: [card('oval', 'red'), card('oval', 'red'), card('oval', 'red')],
-      },
-      {
-        id: 'color-valid-same-blue',
-        valid: true,
-        cards: [card('oval', 'green'), card('oval', 'green'), card('oval', 'green')],
-      },
-      {
-        id: 'color-valid-all-diff',
-        valid: true,
-        cards: [card('oval', 'red'), card('oval', 'green'), card('oval', 'purple')],
-      },
-      // 2 Invalid Picks (2 alike + 1 odd)
-      {
-        id: 'color-invalid-two-orange',
-        valid: false,
-        cards: [card('oval', 'red'), card('oval', 'red'), card('oval', 'green')],
-      },
-      {
-        id: 'color-invalid-two-pink',
-        valid: false,
-        cards: [card('oval', 'purple'), card('oval', 'purple'), card('oval', 'red')],
-      },
+      { id: "color-valid-same-orange", valid: true, cards: tri("or1s", "or1s", "or1s") },
+      { id: "color-valid-same-blue", valid: true, cards: tri("og1s", "og1s", "og1s") },
+      { id: "color-valid-all-diff", valid: true, cards: tri("or1s", "og1s", "op1s") },
+      { id: "color-invalid-two-orange", valid: false, cards: tri("or1s", "or1s", "og1s") },
+      { id: "color-invalid-two-pink", valid: false, cards: tri("op1s", "op1s", "or1s") },
     ],
   },
-
   shape: {
-    id: 'shape',
-    attributes: ['shape'],
-    ribbon: 'STEP 2 · SHAPES ONLY',
-    title: 'Now Match Shapes',
-    wrongRuleLabel: 'Only 2 of one shape is WRONG',
-    speakerLine: 'Exact same rule for shapes: all the same, or all different — never 2 of one!',
-    ctaLabel: 'My Turn!',
-    introTooltip: {
-      badge: 'COLORS MASTERED · NEXT UP',
-      title: 'Now It’s Off to Shapes!',
-      body: 'Nice work mastering every color match! Now it’s off to Shapes — the exact same rule applies: the trait (previous trait: color → new trait: shape) still has to be all the same or all different. Let me show you!',
-      ctaLabel: 'Next',
-    },
+    id: "shape",
+    attributes: ["shape"],
+    ribbon: "STEP 2 · SHAPES ONLY",
+    title: "Now Match Shapes",
+    wrongRuleLabel: "Only 2 of one shape is WRONG",
+    speakerLine: "Exact same rule for shapes: all the same, or all different — never 2 of one!",
+    ctaLabel: "My Turn!",
+    introTooltip: { badge: "COLORS MASTERED · NEXT UP", title: "Now It’s Off to Shapes!", body: "Nice work mastering every color match! Now it’s off to Shapes — the exact same rule applies: the trait (previous trait: color → new trait: shape) still has to be all the same or all different. Let me show you!", ctaLabel: "Next" },
     stepped: {
       validStep: {
-        ribbon: 'STEP 2 · NEW TRAIT: SHAPE',
-        title: 'Valid Shape Matches',
-        ruleLead: 'Trait (previous: color → new: shape):',
-        speakerLine:
-          'Exact same rule! As long as the trait (previous trait: color → new trait: shape) is all the same or all different, it’s valid! Want to see invalid matches?',
-        ctaLabel: 'See Invalid Matches',
+        ribbon: "STEP 2 · NEW TRAIT: SHAPE",
+        title: "Valid Shape Matches",
+        ruleLead: "Trait (previous: color → new: shape):",
+        speakerLine: "Exact same rule! As long as the trait (previous trait: color → new trait: shape) is all the same or all different, it’s valid! Want to see invalid matches?",
+        ctaLabel: "See Invalid Matches",
         rows: [
-          {
-            id: 'shape-valid-same-rotating',
-            valid: true,
-            cards: [card('oval', 'red'), card('oval', 'red'), card('oval', 'red')],
-            variants: [
-              [card('oval', 'red'), card('oval', 'red'), card('oval', 'red')],
-              [card('diamond', 'red'), card('diamond', 'red'), card('diamond', 'red')],
-              [card('squiggle', 'red'), card('squiggle', 'red'), card('squiggle', 'red')],
-            ],
-          },
-          {
-            id: 'shape-valid-all-diff',
-            valid: true,
-            cards: [card('diamond', 'red'), card('oval', 'red'), card('squiggle', 'red')],
-          },
+          { id: "shape-valid-same-rotating", valid: true, cards: tri("or1s", "or1s", "or1s"), variants: [tri("or1s", "or1s", "or1s"), tri("dr1s", "dr1s", "dr1s"), tri("sr1s", "sr1s", "sr1s")] },
+          { id: "shape-valid-all-diff", valid: true, cards: tri("dr1s", "or1s", "sr1s") },
         ],
       },
       invalidStep: {
-        ribbon: 'STEP 2 · NEW TRAIT: SHAPE',
-        title: 'Invalid Shape Matches',
-        wrongRuleLabel: '2 of one shape + 1 of another is INVALID',
-        speakerLine:
-          'If there’s two of a single trait (previous: color → now: shape), it’s invalid! Remember, all same or all different. Now it’s your turn!',
-        ctaLabel: 'My Turn!',
+        ribbon: "STEP 2 · NEW TRAIT: SHAPE",
+        title: "Invalid Shape Matches",
+        wrongRuleLabel: "2 of one shape + 1 of another is INVALID",
+        speakerLine: "If there’s two of a single trait (previous: color → now: shape), it’s invalid! Remember, all same or all different. Now it’s your turn!",
+        ctaLabel: "My Turn!",
         rows: [
-          {
-            id: 'shape-invalid-two-rotating',
-            valid: false,
-            cards: [card('oval', 'red'), card('oval', 'red'), card('diamond', 'red')],
-            variants: [
-              [card('oval', 'red'), card('oval', 'red'), card('diamond', 'red')],
-              [card('diamond', 'red'), card('diamond', 'red'), card('squiggle', 'red')],
-              [card('squiggle', 'red'), card('squiggle', 'red'), card('oval', 'red')],
-            ],
-          },
+          { id: "shape-invalid-two-rotating", valid: false, cards: tri("or1s", "or1s", "dr1s"), variants: [tri("or1s", "or1s", "dr1s"), tri("dr1s", "dr1s", "sr1s"), tri("sr1s", "sr1s", "or1s")] },
         ],
       },
     },
     rows: [
-      // 3 Valid Matches
-      {
-        id: 'shape-valid-same-triangle',
-        valid: true,
-        cards: [card('diamond', 'red'), card('diamond', 'red'), card('diamond', 'red')],
-      },
-      {
-        id: 'shape-valid-same-bolt',
-        valid: true,
-        cards: [card('squiggle', 'red'), card('squiggle', 'red'), card('squiggle', 'red')],
-      },
-      {
-        id: 'shape-valid-all-diff',
-        valid: true,
-        cards: [card('diamond', 'red'), card('oval', 'red'), card('squiggle', 'red')],
-      },
-      // 2 Invalid Picks (2 alike + 1 odd)
-      {
-        id: 'shape-invalid-two-circles',
-        valid: false,
-        cards: [card('oval', 'red'), card('oval', 'red'), card('diamond', 'red')],
-      },
-      {
-        id: 'shape-invalid-two-bolts',
-        valid: false,
-        cards: [card('squiggle', 'red'), card('squiggle', 'red'), card('oval', 'red')],
-      },
+      { id: "shape-valid-same-triangle", valid: true, cards: tri("dr1s", "dr1s", "dr1s") },
+      { id: "shape-valid-same-bolt", valid: true, cards: tri("sr1s", "sr1s", "sr1s") },
+      { id: "shape-valid-all-diff", valid: true, cards: tri("dr1s", "or1s", "sr1s") },
+      { id: "shape-invalid-two-circles", valid: false, cards: tri("or1s", "or1s", "dr1s") },
+      { id: "shape-invalid-two-bolts", valid: false, cards: tri("sr1s", "sr1s", "or1s") },
     ],
   },
-
   combine: {
-    id: 'combine',
-    attributes: ['shape', 'color'],
-    ribbon: 'STEP 3 · COLORS + SHAPES',
-    title: 'Put Both Together!',
-    wrongRuleLabel: 'Only 2 of ANY trait is WRONG',
-    speakerLine: 'Check Color AND Shape on their own — if either has 2 + 1, it’s not a match!',
-    ctaLabel: 'Let’s Give It a Shot!',
-    introTooltip: {
-      badge: 'SHAPES MASTERED · BOTH TRAITS',
-      title: 'Now Put Both Together!',
-      body: 'You nailed Color and Shape! Now both traits are active at once. Every trait (Color and Shape) still has to be all the same or all different. Let me show you the valid categories!',
-      ctaLabel: 'Next',
-    },
+    id: "combine",
+    attributes: ["shape", "color"],
+    ribbon: "STEP 3 · COLORS + SHAPES",
+    title: "Put Both Together!",
+    wrongRuleLabel: "Only 2 of ANY trait is WRONG",
+    speakerLine: "Check Color AND Shape on their own — if either has 2 + 1, it’s not a match!",
+    ctaLabel: "Let’s Give It a Shot!",
+    introTooltip: { badge: "SHAPES MASTERED · BOTH TRAITS", title: "Now Put Both Together!", body: "You nailed Color and Shape! Now both traits are active at once. Every trait (Color and Shape) still has to be all the same or all different. Let me show you the valid categories!", ctaLabel: "Next" },
     stepped: {
       validStep: {
-        ribbon: 'STEP 3 · COLOR + SHAPE',
-        title: 'Valid 2-Trait Categories',
-        ruleLead: 'Both traits (Color & Shape):',
-        speakerLine:
-          'Every valid match fits one of these 3 categories — watch them update in place! Each trait stays all the same or all different. Want to see invalid matches?',
-        ctaLabel: 'See Invalid Matches',
+        ribbon: "STEP 3 · COLOR + SHAPE",
+        title: "Valid 2-Trait Categories",
+        ruleLead: "Both traits (Color & Shape):",
+        speakerLine: "Every valid match fits one of these 3 categories — watch them update in place! Each trait stays all the same or all different. Want to see invalid matches?",
+        ctaLabel: "See Invalid Matches",
         rows: [
-          {
-            id: 'combine-valid-same-color',
-            valid: true,
-            categoryLabel: 'Category 1 · Same Color + All Different Shapes',
-            cards: [card('diamond', 'red'), card('oval', 'red'), card('squiggle', 'red')],
-            variants: [
-              [card('diamond', 'red'), card('oval', 'red'), card('squiggle', 'red')],
-              [card('diamond', 'green'), card('oval', 'green'), card('squiggle', 'green')],
-              [card('diamond', 'purple'), card('oval', 'purple'), card('squiggle', 'purple')],
-            ],
-          },
-          {
-            id: 'combine-valid-same-shape',
-            valid: true,
-            categoryLabel: 'Category 2 · All Different Colors + Same Shape',
-            cards: [card('oval', 'red'), card('oval', 'green'), card('oval', 'purple')],
-            variants: [
-              [card('oval', 'red'), card('oval', 'green'), card('oval', 'purple')],
-              [card('diamond', 'red'), card('diamond', 'green'), card('diamond', 'purple')],
-              [card('squiggle', 'red'), card('squiggle', 'green'), card('squiggle', 'purple')],
-            ],
-          },
-          {
-            id: 'combine-valid-all-diff',
-            valid: true,
-            categoryLabel: 'Category 3 · All Different Colors + Shapes',
-            cards: [card('diamond', 'red'), card('oval', 'green'), card('squiggle', 'purple')],
-            variants: [
-              [card('diamond', 'red'), card('oval', 'green'), card('squiggle', 'purple')],
-              [card('oval', 'red'), card('squiggle', 'green'), card('diamond', 'purple')],
-              [card('squiggle', 'red'), card('diamond', 'green'), card('oval', 'purple')],
-            ],
-          },
+          { id: "combine-valid-same-color", valid: true, categoryLabel: "Category 1 · Same Color + All Different Shapes", cards: tri("dr1s", "or1s", "sr1s"), variants: [tri("dr1s", "or1s", "sr1s"), tri("dg1s", "og1s", "sg1s"), tri("dp1s", "op1s", "sp1s")] },
+          { id: "combine-valid-same-shape", valid: true, categoryLabel: "Category 2 · All Different Colors + Same Shape", cards: tri("or1s", "og1s", "op1s"), variants: [tri("or1s", "og1s", "op1s"), tri("dr1s", "dg1s", "dp1s"), tri("sr1s", "sg1s", "sp1s")] },
+          { id: "combine-valid-all-diff", valid: true, categoryLabel: "Category 3 · All Different Colors + Shapes", cards: tri("dr1s", "og1s", "sp1s"), variants: [tri("dr1s", "og1s", "sp1s"), tri("or1s", "sg1s", "dp1s"), tri("sr1s", "dg1s", "op1s")] },
         ],
       },
       invalidStep: {
-        ribbon: 'STEP 3 · COLOR + SHAPE',
-        title: 'Invalid 2-Trait Matches',
-        wrongRuleLabel: '2 of ANY single trait breaks the match',
-        speakerLine:
-          'Watch out! Even if one trait passes, having two of the other trait makes it invalid. Ready for a quick 5-question check?',
-        ctaLabel: 'Start Quick Quiz',
+        ribbon: "STEP 3 · COLOR + SHAPE",
+        title: "Invalid 2-Trait Matches",
+        wrongRuleLabel: "2 of ANY single trait breaks the match",
+        speakerLine: "Watch out! Even if one trait passes, having two of the other trait makes it invalid. Ready for a quick 5-question check?",
+        ctaLabel: "Start Quick Quiz",
         rows: [
-          {
-            id: 'combine-invalid-two-colors',
-            valid: false,
-            categoryLabel: 'Color Breaks (2 + 1)',
-            cards: [card('diamond', 'red'), card('oval', 'red'), card('squiggle', 'green')],
-            variants: [
-              [card('diamond', 'red'), card('oval', 'red'), card('squiggle', 'green')],
-              [card('diamond', 'green'), card('oval', 'green'), card('squiggle', 'purple')],
-              [card('diamond', 'purple'), card('oval', 'purple'), card('squiggle', 'red')],
-            ],
-          },
-          {
-            id: 'combine-invalid-two-shapes',
-            valid: false,
-            categoryLabel: 'Shape Breaks (2 + 1)',
-            cards: [card('diamond', 'red'), card('diamond', 'green'), card('squiggle', 'purple')],
-            variants: [
-              [card('diamond', 'red'), card('diamond', 'green'), card('squiggle', 'purple')],
-              [card('oval', 'red'), card('oval', 'green'), card('diamond', 'purple')],
-              [card('squiggle', 'red'), card('squiggle', 'green'), card('oval', 'purple')],
-            ],
-          },
+          { id: "combine-invalid-two-colors", valid: false, categoryLabel: "Color Breaks (2 + 1)", cards: tri("dr1s", "or1s", "sg1s"), variants: [tri("dr1s", "or1s", "sg1s"), tri("dg1s", "og1s", "sp1s"), tri("dp1s", "op1s", "sr1s")] },
+          { id: "combine-invalid-two-shapes", valid: false, categoryLabel: "Shape Breaks (2 + 1)", cards: tri("dr1s", "dg1s", "sp1s"), variants: [tri("dr1s", "dg1s", "sp1s"), tri("or1s", "og1s", "dp1s"), tri("sr1s", "sg1s", "op1s")] },
         ],
       },
       quiz: {
-        ribbon: 'QUICK CHECK · 2 TRAITS',
-        title: 'Valid or Not?',
-        prompt: 'Do you think this one is valid?',
-        idleSpeakerLine: 'Check Color first, then Shape — is every trait all the same or all different?',
-        completeSpeakerLine: 'Okay, now let’s give it a shot on the board!',
-        completeCtaLabel: 'Let’s Give It a Shot!',
-        questions: COMBINE_QUIZ_QUESTIONS,
+        ribbon: "QUICK CHECK · 2 TRAITS",
+        title: "Valid or Not?",
+        prompt: "Do you think this one is valid?",
+        idleSpeakerLine: "Check Color first, then Shape — is every trait all the same or all different?",
+        completeSpeakerLine: "Okay, now let’s give it a shot on the board!",
+        completeCtaLabel: "Let’s Give It a Shot!",
+        questions: [
+          { id: "quiz-1-valid-same-color", valid: true, cards: tri("or1s", "dr1s", "sr1s") },
+          { id: "quiz-2-invalid-two-colors", valid: false, cards: tri("og1s", "dg1s", "sp1s") },
+          { id: "quiz-3-valid-all-diff", valid: true, cards: tri("dr1s", "og1s", "sp1s") },
+          { id: "quiz-4-invalid-two-shapes", valid: false, cards: tri("sr1s", "sg1s", "op1s") },
+          { id: "quiz-5-valid-same-shape", valid: true, cards: tri("dr1s", "dg1s", "dp1s") },
+        ],
       },
     },
     rows: [
-      // 3 Valid Matches (all 3 canonical 2-trait patterns!)
-      {
-        id: 'combine-valid-same-color',
-        valid: true,
-        cards: [card('diamond', 'red'), card('oval', 'red'), card('squiggle', 'red')],
-      },
-      {
-        id: 'combine-valid-same-shape',
-        valid: true,
-        cards: [card('oval', 'red'), card('oval', 'green'), card('oval', 'purple')],
-      },
-      {
-        id: 'combine-valid-all-diff',
-        valid: true,
-        cards: [card('diamond', 'red'), card('oval', 'green'), card('squiggle', 'purple')],
-      },
-      // 2 Invalid Picks (one trait passes, the other has 2 + 1!)
-      {
-        id: 'combine-invalid-two-colors',
-        valid: false,
-        cards: [card('diamond', 'red'), card('oval', 'red'), card('squiggle', 'green')],
-      },
-      {
-        id: 'combine-invalid-two-shapes',
-        valid: false,
-        cards: [card('diamond', 'red'), card('diamond', 'green'), card('squiggle', 'purple')],
-      },
+      { id: "combine-valid-same-color", valid: true, cards: tri("dr1s", "or1s", "sr1s") },
+      { id: "combine-valid-same-shape", valid: true, cards: tri("or1s", "og1s", "op1s") },
+      { id: "combine-valid-all-diff", valid: true, cards: tri("dr1s", "og1s", "sp1s") },
+      { id: "combine-invalid-two-colors", valid: false, cards: tri("dr1s", "or1s", "sg1s") },
+      { id: "combine-invalid-two-shapes", valid: false, cards: tri("dr1s", "dg1s", "sp1s") },
     ],
   },
-
   number: {
-    id: 'number',
-    attributes: ['shape', 'color', 'number'],
-    ribbon: 'NEW TRAIT · NUMBERS',
-    title: 'Now Add Numbers (1 · 2 · 3)',
-    wrongRuleLabel: 'Only 2 of ANY trait is WRONG',
-    speakerLine: 'Cards now show 1, 2, or 3 shapes! Check all 3 traits — never 2 of anything!',
-    ctaLabel: 'Got It — Let’s Play!',
+    id: "number",
+    attributes: ["shape", "color", "number"],
+    ribbon: "NEW TRAIT · NUMBERS",
+    title: "Now Add Numbers (1 · 2 · 3)",
+    wrongRuleLabel: "Only 2 of ANY trait is WRONG",
+    speakerLine: "Cards now show 1, 2, or 3 shapes! Check all 3 traits — never 2 of anything!",
+    ctaLabel: "Got It — Let’s Play!",
     rows: [
-      // 3 Valid Matches (1·2·3 same color/shape, all-same 2s, all-3-different!)
-      {
-        id: 'number-valid-123-same',
-        valid: true,
-        cards: [card('squiggle', 'purple', 1), card('squiggle', 'purple', 2), card('squiggle', 'purple', 3)],
-      },
-      {
-        id: 'number-valid-same-twos',
-        valid: true,
-        cards: [card('diamond', 'red', 2), card('oval', 'green', 2), card('squiggle', 'purple', 2)],
-      },
-      {
-        id: 'number-valid-all-diff',
-        valid: true,
-        cards: [card('diamond', 'red', 1), card('oval', 'green', 2), card('squiggle', 'purple', 3)],
-      },
-      // 2 Invalid Picks (2-of-a-number trap + 2-of-a-color trap on 1·2·3!)
-      {
-        id: 'number-invalid-two-twos',
-        valid: false,
-        cards: [card('diamond', 'red', 2), card('diamond', 'green', 2), card('diamond', 'purple', 3)],
-      },
-      {
-        id: 'number-invalid-two-orange-123',
-        valid: false,
-        cards: [card('oval', 'red', 1), card('oval', 'red', 2), card('oval', 'green', 3)],
-      },
+      { id: "number-valid-123-same", valid: true, cards: tri("sp1s", "sp2s", "sp3s") },
+      { id: "number-valid-same-twos", valid: true, cards: tri("dr2s", "og2s", "sp2s") },
+      { id: "number-valid-all-diff", valid: true, cards: tri("dr1s", "og2s", "sp3s") },
+      { id: "number-invalid-two-twos", valid: false, cards: tri("dr2s", "dg2s", "dp3s") },
+      { id: "number-invalid-two-orange-123", valid: false, cards: tri("or1s", "or2s", "og3s") },
     ],
   },
 };

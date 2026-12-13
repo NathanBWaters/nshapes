@@ -538,6 +538,7 @@ const makeSpireSubEncounter = (params: {
   });
   const refRun = createSpireRun(benchmarkFighter, ascension, 101);
   const sampleLevel = spireEncounterToLevel({ ...refRun, act, floor: act * 7 }, enc);
+  const baseRunByFighter = new Map<CharacterName, ReturnType<typeof createSpireRun>>();
 
   return {
     id,
@@ -547,7 +548,11 @@ const makeSpireSubEncounter = (params: {
     ascension,
     level: sampleLevel,
     buildRun: ({ fighter, weapons, unlockedWeaponEvolutions, equippedEvolutions, blankEvolutionRules, extraEvoBonus }) => {
-      const baseRun = createSpireRun(fighter, ascension, 101 + act * 7);
+      let baseRun = baseRunByFighter.get(fighter);
+      if (!baseRun) {
+        baseRun = createSpireRun(fighter, ascension, 101 + act * 7);
+        baseRunByFighter.set(fighter, baseRun);
+      }
       const run = {
         ...baseRun,
         act,

@@ -9,7 +9,6 @@
  */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getLevel } from '@/adventure/data/levels';
 import { levelFoe } from '@/adventure/data/foes';
 import { createRun } from '@/adventure/engine/run';
@@ -27,32 +26,9 @@ let mockFavoriteEmoteId: string | null = null;
 const capturedFighterProps: Record<string, any>[] = [];
 const capturedEnemyProps: Record<string, any>[] = [];
 
-jest.mock('react-native-svg', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const makeSvgMock = (name: string) => {
-    const Comp = (props: any) => ReactActual.createElement(View, props, props?.children);
-    Comp.displayName = name;
-    return Comp;
-  };
-  const SvgRoot = makeSvgMock('Svg');
-  return new Proxy(
-    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, any>,
-    {
-      get(target, prop: string) {
-        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
-        return target[prop];
-      },
-    }
-  );
-});
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 
-jest.mock('@/components/Icon', () => {
-  const { Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return <RNText>{name}</RNText>;
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconText());
 
 jest.mock('@/components/enemies', () => {
   const ReactActual = require('react');
@@ -80,14 +56,7 @@ jest.mock('@/components/fighters', () => {
   };
 });
 
-jest.mock('@/components/weapons', () => {
-  const ReactActual = require('react');
-  const { Text: RNText } = require('react-native');
-  return {
-    WeaponAvatar: ({ testID, weapon }: { testID?: string; weapon: { name: string } }) =>
-      ReactActual.createElement(RNText, { testID }, weapon.name),
-  };
-});
+jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView('text'));
 
 jest.mock('@/audio', () => ({
   sfx: Object.assign(jest.fn(), { play: jest.fn(), tap: jest.fn(), tick: jest.fn() }),
@@ -123,14 +92,7 @@ jest.mock('@/context/WardrobeContext', () => ({
   }),
 }));
 
-const SAFE_METRICS = {
-  frame: { x: 0, y: 0, width: 390, height: 844 },
-  insets: { top: 0, left: 0, right: 0, bottom: 0 },
-};
-
-const wrap = (node: React.ReactElement) => (
-  <SafeAreaProvider initialMetrics={SAFE_METRICS}>{node}</SafeAreaProvider>
-);
+const wrap = (ui: React.ReactElement) => require('./testUtils/mockPresets').wrapSafeArea(ui);
 
 const DOZY_BUNNY = levelFoe(getLevel('1-1'));
 

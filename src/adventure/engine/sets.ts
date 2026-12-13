@@ -1,25 +1,16 @@
 /**
- * Fast Set search: for every pair, the third card of a Set is fully
- * determined, so we look it up instead of trying every triple (O(n²)).
+ * Fast Set search: trit-packed integer card codes (0..242) with precomputed
+ * O(1) third-card lookup table and zero-allocation trait predicates.
  */
 import type { AttributeName, Card } from '@/types';
-import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
+import {
+  allSelectableSetsFast,
+  hasAnySelectableSetFast,
+} from '@/utils/setMath';
 import { getWeaponEvolution } from '../data/evolutions';
 import type { RunState } from '../types';
 
 const valueOf = (c: Card, a: AttributeName) => (a === 'background' ? c.background ?? 'white' : c[a]);
-
-const keyOf = (c: Card, attrs: AttributeName[]) => attrs.map(a => valueOf(c, a)).join('|');
-
-const thirdKey = (x: Card, y: Card, attrs: AttributeName[]) =>
-  attrs
-    .map(a => {
-      const vx = valueOf(x, a);
-      const vy = valueOf(y, a);
-      if (vx === vy) return vx;
-      return (ATTRIBUTE_VALUES[a] as readonly (string | number)[]).find(v => v !== vx && v !== vy);
-    })
-    .join('|');
 
 /**
  * Canonical card selectability predicate shared across engine, dealer, bot, and UI.
@@ -41,9 +32,14 @@ export const canMatchLockedCurse = (
 ): boolean => {
   if (s.blankEvolutionRules) return false;
   if (s.hearts !== null && s.hearts < 2) return false;
-  return s.weaponEvolutions.some(
-    e => e.phase === 'active' && Boolean(getWeaponEvolution(e.evoId)?.source.modifiers?.matchLockedCursesWithHeart)
-  );
+  const evos = s.weaponEvolutions;
+  for (let i = 0; i < evos.length; i++) {
+    const e = evos[i];
+    if (e.phase === 'active' && getWeaponEvolution(e.evoId)?.source.modifiers?.matchLockedCursesWithHeart) {
+      return true;
+    }
+  }
+  return false;
 };
 
 /** Live run-aware selectability check (matches engine & UI for `Blood Curse` locked-curse matching). */
@@ -52,51 +48,29 @@ export const canSelectCard = (
   c: Card
 ): boolean => isCardSelectable(c, canMatchLockedCurse(s));
 
-/**
- * Index triples [i, j, k] (i < j < k) of every Set among `cards`, found pair by
- * pair. A wild card (Wild Card weapon) makes a Set with any two other cards.
- */
-function* setTriples(cards: Card[], attrs: AttributeName[]): Generator<[number, number, number]> {
-  const index = new Map<string, number[]>();
-  const wilds: number[] = [];
-  cards.forEach((c, i) => {
-    if (c.isWild) {
-      wilds.push(i);
-      return;
-    }
-    const k = keyOf(c, attrs);
-    const list = index.get(k);
-    if (list) list.push(i);
-    else index.set(k, [i]);
-  });
-  for (let i = 0; i < cards.length; i++) {
-    if (cards[i].isWild) continue;
-    for (let j = i + 1; j < cards.length; j++) {
-      if (cards[j].isWild) continue;
-      const ks = index.get(thirdKey(cards[i], cards[j], attrs));
-      if (!ks) continue;
-      for (const k of ks) if (k > j) yield [i, j, k];
-    }
-  }
-  for (const w of wilds) {
-    for (let i = 0; i < cards.length; i++) {
-      if (i === w || (cards[i].isWild && i < w)) continue;
-      for (let j = i + 1; j < cards.length; j++) {
-        if (j === w || (cards[j].isWild && j < w)) continue;
-        yield [i, j, w].sort((x, y) => x - y) as [number, number, number];
-      }
-    }
-  }
-}
-
 /** Every distinct Set among the selectable cards. */
-export const allSets = (board: Card[], attrs: AttributeName[], allowLockedCurse = false): Card[][] => {
-  const cards = board.filter(c => isCardSelectable(c, allowLockedCurse));
-  return Array.from(setTriples(cards, attrs), ([i, j, k]) => [cards[i], cards[j], cards[k]]);
-};
+export const allSets = (board: Card[], attrs: AttributeName[], allowLockedCurse = false): Card[][] =>
+  allSelectableSetsFast(board, attrs, allowLockedCurse);
 
 export const hasAnySet = (board: Card[], attrs: AttributeName[], allowLockedCurse = false): boolean =>
-  !setTriples(board.filter(c => isCardSelectable(c, allowLockedCurse)), attrs).next().done;
+  hasAnySelectableSetFast(board, attrs, allowLockedCurse);
+
+const singleAttrAllDifferent = (c0: Card, c1: Card, c2: Card, a: AttributeName): boolean => {
+  const w0 = Boolean(c0.isWild);
+  const w1 = Boolean(c1.isWild);
+  const w2 = Boolean(c2.isWild);
+  const wildCount = (w0 ? 1 : 0) + (w1 ? 1 : 0) + (w2 ? 1 : 0);
+  if (wildCount >= 2) return true;
+  if (wildCount === 1) {
+    const p0 = w0 ? c1 : c0;
+    const p1 = w2 ? c1 : c2;
+    return valueOf(p0, a) !== valueOf(p1, a);
+  }
+  const v0 = valueOf(c0, a);
+  const v1 = valueOf(c1, a);
+  const v2 = valueOf(c2, a);
+  return v0 !== v1 && v1 !== v2 && v0 !== v2;
+};
 
 /**
  * How many of the active attributes are all-different across three cards. A
@@ -105,19 +79,62 @@ export const hasAnySet = (board: Card[], attrs: AttributeName[], allowLockedCurs
  */
 export const countDifferentAttributes = (cards: Card[], attrs: AttributeName[]): number => {
   if (cards.length !== 3) return 0;
-  const plain = cards.filter(c => !c.isWild);
-  if (plain.length === 2) return attrs.filter(a => valueOf(plain[0], a) !== valueOf(plain[1], a)).length;
-  if (plain.length < 2) return attrs.length;
-  return attrs.filter(a => new Set(cards.map(c => valueOf(c, a))).size === 3).length;
+  const c0 = cards[0];
+  const c1 = cards[1];
+  const c2 = cards[2];
+  const w0 = Boolean(c0.isWild);
+  const w1 = Boolean(c1.isWild);
+  const w2 = Boolean(c2.isWild);
+  const wildCount = (w0 ? 1 : 0) + (w1 ? 1 : 0) + (w2 ? 1 : 0);
+  if (wildCount >= 2) return attrs.length;
+  let diff = 0;
+  if (wildCount === 1) {
+    const p0 = w0 ? c1 : c0;
+    const p1 = w2 ? c1 : c2;
+    for (let i = 0; i < attrs.length; i++) {
+      if (valueOf(p0, attrs[i]) !== valueOf(p1, attrs[i])) diff++;
+    }
+    return diff;
+  }
+  for (let i = 0; i < attrs.length; i++) {
+    const a = attrs[i];
+    const v0 = valueOf(c0, a);
+    const v1 = valueOf(c1, a);
+    const v2 = valueOf(c2, a);
+    if (v0 !== v1 && v1 !== v2 && v0 !== v2) diff++;
+  }
+  return diff;
 };
 
 /** The attributes that are all-different across the three cards of a Set (wild cards as above). */
 export const differingAttributes = (cards: Card[], attrs: AttributeName[]): AttributeName[] => {
   if (cards.length !== 3) return [];
-  const plain = cards.filter(c => !c.isWild);
-  if (plain.length === 2) return attrs.filter(a => valueOf(plain[0], a) !== valueOf(plain[1], a));
-  if (plain.length < 2) return [...attrs];
-  return attrs.filter(a => new Set(cards.map(c => valueOf(c, a))).size === 3);
+  const c0 = cards[0];
+  const c1 = cards[1];
+  const c2 = cards[2];
+  const w0 = Boolean(c0.isWild);
+  const w1 = Boolean(c1.isWild);
+  const w2 = Boolean(c2.isWild);
+  const wildCount = (w0 ? 1 : 0) + (w1 ? 1 : 0) + (w2 ? 1 : 0);
+  if (wildCount >= 2) return [...attrs];
+  const out: AttributeName[] = [];
+  if (wildCount === 1) {
+    const p0 = w0 ? c1 : c0;
+    const p1 = w2 ? c1 : c2;
+    for (let i = 0; i < attrs.length; i++) {
+      const a = attrs[i];
+      if (valueOf(p0, a) !== valueOf(p1, a)) out.push(a);
+    }
+    return out;
+  }
+  for (let i = 0; i < attrs.length; i++) {
+    const a = attrs[i];
+    const v0 = valueOf(c0, a);
+    const v1 = valueOf(c1, a);
+    const v2 = valueOf(c2, a);
+    if (v0 !== v1 && v1 !== v2 && v0 !== v2) out.push(a);
+  }
+  return out;
 };
 
 /** Canonical named match types surfaced across HUD, challenges, replays, and guides. */
@@ -130,6 +147,12 @@ export const MATCH_TYPE_LABELS: Record<CanonicalMatchType, string> = {
   ascending: 'Ascending Match',
 };
 
+const listHas = (list: readonly AttributeName[] | undefined, attr: AttributeName): boolean => {
+  if (!list) return false;
+  for (let i = 0; i < list.length; i++) if (list[i] === attr) return true;
+  return false;
+};
+
 /**
  * Rainbow Match: three cards with all different colors (that's all!).
  * Matches player intuition and powers Rainbow Strike, Rainbow Charm, and Catalyst Prism.
@@ -140,9 +163,9 @@ export const isRainbowMatch = (
   simplified?: readonly AttributeName[]
 ): boolean => {
   if (cards.length !== 3) return false;
-  if (attrs && !attrs.includes('color')) return false;
-  if (simplified?.includes('color')) return false;
-  return countDifferentAttributes(cards, ['color']) === 1;
+  if (attrs && !listHas(attrs, 'color')) return false;
+  if (simplified && simplified.length > 0 && listHas(simplified, 'color')) return false;
+  return singleAttrAllDifferent(cards[0], cards[1], cards[2], 'color');
 };
 
 /**
@@ -161,8 +184,33 @@ export const isAllUniqueMatch = (
   attrs: readonly AttributeName[],
   simplified?: readonly AttributeName[]
 ): boolean => {
-  const effective = simplified?.length ? attrs.filter(a => !simplified.includes(a)) : [...attrs];
-  return cards.length === 3 && effective.length > 0 && countDifferentAttributes(cards, effective) === effective.length;
+  if (cards.length !== 3) return false;
+  const c0 = cards[0];
+  const c1 = cards[1];
+  const c2 = cards[2];
+  const w0 = Boolean(c0.isWild);
+  const w1 = Boolean(c1.isWild);
+  const w2 = Boolean(c2.isWild);
+  const wildCount = (w0 ? 1 : 0) + (w1 ? 1 : 0) + (w2 ? 1 : 0);
+  const hasSimp = Boolean(simplified && simplified.length > 0);
+  let effectiveCount = 0;
+  for (let i = 0; i < attrs.length; i++) {
+    const a = attrs[i];
+    if (hasSimp && listHas(simplified, a)) continue;
+    effectiveCount++;
+    if (wildCount >= 2) continue;
+    if (wildCount === 1) {
+      const p0 = w0 ? c1 : c0;
+      const p1 = w2 ? c1 : c2;
+      if (valueOf(p0, a) === valueOf(p1, a)) return false;
+    } else {
+      const v0 = valueOf(c0, a);
+      const v1 = valueOf(c1, a);
+      const v2 = valueOf(c2, a);
+      if (v0 === v1 || v1 === v2 || v0 === v2) return false;
+    }
+  }
+  return effectiveCount > 0;
 };
 
 /** Geo Match: three cards with all different shapes. */
@@ -172,9 +220,9 @@ export const isGeoMatch = (
   simplified?: readonly AttributeName[]
 ): boolean => {
   if (cards.length !== 3) return false;
-  if (attrs && !attrs.includes('shape')) return false;
-  if (simplified?.includes('shape')) return false;
-  return countDifferentAttributes(cards, ['shape']) === 1;
+  if (attrs && !listHas(attrs, 'shape')) return false;
+  if (simplified && simplified.length > 0 && listHas(simplified, 'shape')) return false;
+  return singleAttrAllDifferent(cards[0], cards[1], cards[2], 'shape');
 };
 
 /** Ascending Match: three cards with all different numbers (1-2-3). Only active when `'number'` is on the board. */
@@ -184,8 +232,8 @@ export const isAscendingMatch = (
   simplified?: readonly AttributeName[]
 ): boolean => {
   if (cards.length !== 3) return false;
-  if (!attrs.includes('number') || simplified?.includes('number')) return false;
-  return countDifferentAttributes(cards, ['number']) === 1;
+  if (!listHas(attrs, 'number') || (simplified && simplified.length > 0 && listHas(simplified, 'number'))) return false;
+  return singleAttrAllDifferent(cards[0], cards[1], cards[2], 'number');
 };
 
 /** Every canonical match type earned by these three cards, ordered from most specific to single-trait. */
@@ -195,12 +243,54 @@ export const matchTypesOf = (
   simplified?: readonly AttributeName[]
 ): CanonicalMatchType[] => {
   if (cards.length !== 3) return [];
-  const effective = simplified?.length ? attrs.filter(a => !simplified.includes(a)) : attrs;
+  const c0 = cards[0];
+  const c1 = cards[1];
+  const c2 = cards[2];
+  const w0 = Boolean(c0.isWild);
+  const w1 = Boolean(c1.isWild);
+  const w2 = Boolean(c2.isWild);
+  const wildCount = (w0 ? 1 : 0) + (w1 ? 1 : 0) + (w2 ? 1 : 0);
+  const p0 = wildCount === 1 ? (w0 ? c1 : c0) : c0;
+  const p1 = wildCount === 1 ? (w2 ? c1 : c2) : c1;
+  const hasSimp = Boolean(simplified && simplified.length > 0);
+
+  let effectiveCount = 0;
+  let allDiff = true;
+  let diffColor = false;
+  let diffShape = false;
+  let diffNumber = false;
+
+  for (let i = 0; i < attrs.length; i++) {
+    const a = attrs[i];
+    if (hasSimp && listHas(simplified, a)) continue;
+    effectiveCount++;
+    let isDiff: boolean;
+    if (wildCount >= 2) {
+      isDiff = true;
+    } else if (wildCount === 1) {
+      isDiff = valueOf(p0, a) !== valueOf(p1, a);
+    } else {
+      const v0 = valueOf(c0, a);
+      const v1 = valueOf(c1, a);
+      const v2 = valueOf(c2, a);
+      isDiff = v0 !== v1 && v1 !== v2 && v0 !== v2;
+    }
+    if (!isDiff) {
+      allDiff = false;
+    } else if (a === 'color') {
+      diffColor = true;
+    } else if (a === 'shape') {
+      diffShape = true;
+    } else if (a === 'number') {
+      diffNumber = true;
+    }
+  }
+
   const out: CanonicalMatchType[] = [];
-  if (effective.length >= 2 && isAllUniqueMatch(cards, attrs, simplified)) out.push('all_unique');
-  if (isRainbowMatch(cards, attrs, simplified)) out.push('rainbow');
-  if (isGeoMatch(cards, attrs, simplified)) out.push('geo');
-  if (isAscendingMatch(cards, attrs, simplified)) out.push('ascending');
+  if (effectiveCount >= 2 && allDiff) out.push('all_unique');
+  if (diffColor) out.push('rainbow');
+  if (diffShape) out.push('geo');
+  if (diffNumber) out.push('ascending');
   return out;
 };
 

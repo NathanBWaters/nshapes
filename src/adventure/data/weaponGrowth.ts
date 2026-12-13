@@ -386,16 +386,31 @@ export const growthStatBonus = (growth: GrowthState, weaponId: string): Record<s
   return out;
 };
 
-/** Standing modifiers from every stack held. */
+const EMPTY_GROWTH_MODIFIERS: Modifiers = Object.freeze({});
+const growthModifiersCache = new WeakMap<GrowthState, Modifiers>();
+
+/** Standing modifiers from every stack held (WeakMap-memoized per immutable GrowthState ref). */
 export const growthModifiers = (growth: GrowthState): Modifiers => {
-  const out: Record<string, number> = {};
-  for (const [key, track] of Object.entries(growth)) {
-    if (!track.stacks) continue;
-    const [id, index] = key.split('#');
-    const def = WEAPON_GROWTH[id]?.[Number(index)];
-    for (const [k, add] of Object.entries(def?.mods ?? {})) out[k] = (out[k] ?? 0) + (add as number) * track.stacks;
+  const cached = growthModifiersCache.get(growth);
+  if (cached) return cached;
+  let out: Record<string, number> | null = null;
+  for (const key in growth) {
+    const track = growth[key];
+    if (!track || !track.stacks) continue;
+    const hashIdx = key.indexOf('#');
+    const id = hashIdx >= 0 ? key.slice(0, hashIdx) : key;
+    const index = hashIdx >= 0 ? Number(key.slice(hashIdx + 1)) : 0;
+    const mods = WEAPON_GROWTH[id]?.[index]?.mods;
+    if (!mods) continue;
+    if (!out) out = {};
+    for (const k in mods) {
+      const add = mods[k as keyof typeof mods];
+      if (add !== undefined) out[k] = (out[k] ?? 0) + (add as number) * track.stacks;
+    }
   }
-  return out as Modifiers;
+  const result = out ? (out as Modifiers) : EMPTY_GROWTH_MODIFIERS;
+  growthModifiersCache.set(growth, result);
+  return result;
 };
 
 /** Stacks a weapon holds across all its tracks (the number on its belt badge). */

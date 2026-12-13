@@ -6,16 +6,8 @@ import { RigLayerStack } from '@/components/creatures/RigLayers';
 import type { PartStyle } from '@/components/creatures/useCreatureMotion';
 import { COLORS } from '@/utils/colors';
 
-interface FallbackFighterRigProps {
-  size: number;
-  icon?: IconName;
-  headStyle?: PartStyle;
-}
-
-export const FallbackFighterRig: React.FC<FallbackFighterRigProps> = ({
-  size,
-  icon = 'lorc/cat',
-  headStyle,
+export const FallbackFighterRig: React.FC<{ size: number; icon?: IconName; headStyle?: PartStyle }> = ({
+  size, icon = 'lorc/cat', headStyle,
 }) => (
   <RigLayerStack>
     <Animated.View style={[styles.center, headStyle]}>
@@ -25,9 +17,5 @@ export const FallbackFighterRig: React.FC<FallbackFighterRigProps> = ({
 );
 
 const styles = StyleSheet.create({
-  center: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
 });

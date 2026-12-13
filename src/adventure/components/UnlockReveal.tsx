@@ -1,41 +1,26 @@
 /**
- * Unlock reveal — every new fighter, weapon, per-weapon evolution, or boss
- * belt-slot expansion gets its own full-screen moment: a silhouette on a field
- * of light, a tap to reveal, then a card explaining how it works and a 1-tap
- * button to start using it immediately.
- *
- * Motion (review: docs/motion/reviews/unlock-reveal.md): the dark screen comes up,
- * then the medallion. The tap winds the medallion in (SCALE.windup), it turns edge-on
- * like a card and comes round showing the reward (the swap happens on the edge, never
- * in sight), lands with one accent ring and its sound; then the name, the companion and
- * the card rise in after it, and only then does the new fighter act. No flash.
- * Reduced motion: the faces cross-fade, nothing turns, rays stand still.
+ * Unlock reveal — full-screen milestone presentation for fighters, weapons,
+ * per-weapon evolutions, boss belt slots, batched weapon level-ups, and cosmetics.
  */
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import Animated, { useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence, withDelay, withSpring, Easing, cancelAnimation, runOnJS, ReduceMotion } from 'react-native-reanimated';
+import Animated, {
+  Easing, ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue,
+  withDelay, withRepeat, withSequence, withSpring, withTiming,
+} from 'react-native-reanimated';
 import { MotionModal } from '@/components/MotionModal';
-import { EASE, exitMs, MS, SCALE, SPRING, STAGGER } from '@/utils/motion';
+import { EASE, MS, SCALE, SPRING, STAGGER, exitMs } from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
 import {
-  CraftIcon,
-  Nb3Image,
-  NB3_UNLOCK_ICONS,
-  PaperRibbon,
-  PaperTextureLayer,
-  PaperTitle,
-  StitchedButton,
-  TheaterCurtain,
-  TheaterPedestal,
+  CraftIcon, NB3_UNLOCK_ICONS, Nb3Image, PaperRibbon, PaperTextureLayer, PaperTitle, StitchedButton, TheaterPedestal,
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
 import { PassiveArtIcon, WeaponArtIcon, preloadWeaponArt } from '@/components/papercraft/nb3IconAssets';
 import { EnemyAvatar } from '@/components/enemies';
-import { EvoRichText } from './EvoRichText';
 import { FighterAvatar } from '@/components/fighters';
 import { WardrobeUnlockView } from '@/components/wardrobe/WardrobeUnlockView';
 import type { WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
@@ -47,13 +32,7 @@ import { band, sfx } from '@/audio';
 import type { CharacterName } from '@/types';
 import type { AdventureSave, UnlockableFeature } from '../types';
 import {
-  charmSlots,
-  equippedCharms,
-  equippedEvolutionOf,
-  isMapAndCampUnlocked,
-  orderUnlocks,
-  weaponBuilds,
-  type Unlock,
+  charmSlots, equippedCharms, equippedEvolutionOf, isMapAndCampUnlocked, orderUnlocks, weaponBuilds, type Unlock,
 } from '../progress';
 import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
@@ -66,110 +45,63 @@ import { LEVELS, getLevel } from '../data/levels';
 import { levelFoe } from '../data/foes';
 import { isFighterTrial } from '../data/rewards';
 import { MECHANICS, getMechanic } from '../data/mechanics';
-import { INK } from './ui';
-import { describeUnlock } from './rewards';
 import { evolutionsMechanicId } from '../lessons';
 import { companionVoice } from '../coach';
 import CompanionBubble from './CompanionBubble';
+import { EvoRichText } from './EvoRichText';
 import { REVEAL_EXIT_MS } from './ResultsMotion';
 import { WeaponUpgradeCelebration } from './WeaponUpgradeDelta';
+import { describeUnlock } from './rewards';
+import { NO_INSETS, Rise, TheaterBackdrop, cancelAll, insetStitchStyle } from './storybookChrome';
+import { INK } from './ui';
 
-export interface BatchedWeaponLevelUp {
-  weaponId: string;
-  fromLevel: number;
-  toLevel: number;
-  stars: number[];
-}
-
+export interface BatchedWeaponLevelUp { weaponId: string; fromLevel: number; toLevel: number; stars: number[] }
 export type RevealStep =
   | { kind: 'single'; unlock: Unlock }
   | { kind: 'weapon_level_ups'; items: BatchedWeaponLevelUp[]; stars: number[] }
   | { kind: 'cosmetics'; assetKeys: WardrobeAssetKey[]; stars: number[] };
 
-/**
- * Groups an Adventure unlock queue into reveal screens:
- *  - New weapons, new evolutions, fighters, boss belt slots, campaign features,
- *    and secret paths each get their own dedicated milestone screen.
- *  - All weapon level-ups earned from the battle/bounties are merged into ONE
- *    summary screen (merging repeated copies of the same weapon into a single
- *    cumulative `fromLevel -> toLevel` upgrade).
- *  - All newly unlocked wardrobe assets (cosmetics, eye styles, emotes) are
- *    combined into ONE live-equip dress-up screen.
- */
 export const groupUnlockSteps = (unlocks: readonly Unlock[]): RevealStep[] => {
-  const ordered = orderUnlocks(unlocks);
   const steps: RevealStep[] = [];
   let levelUpStep: Extract<RevealStep, { kind: 'weapon_level_ups' }> | null = null;
   let cosmeticStep: Extract<RevealStep, { kind: 'cosmetics' }> | null = null;
-
-  for (const u of ordered) {
+  for (const u of orderUnlocks(unlocks)) {
     if (u.kind === 'weapon' && u.level !== undefined) {
-      if (!levelUpStep) {
-        levelUpStep = { kind: 'weapon_level_ups', items: [], stars: [] };
-        steps.push(levelUpStep);
-      }
+      if (!levelUpStep) steps.push((levelUpStep = { kind: 'weapon_level_ups', items: [], stars: [] }));
       if (!levelUpStep.stars.includes(u.star)) levelUpStep.stars.push(u.star);
-      const itemFrom = u.fromLevel ?? Math.max(1, u.level - 1);
+      const from = u.fromLevel ?? Math.max(1, u.level - 1);
       const existing = levelUpStep.items.find(it => it.weaponId === u.id);
       if (existing) {
-        existing.fromLevel = Math.min(existing.fromLevel, itemFrom);
+        existing.fromLevel = Math.min(existing.fromLevel, from);
         existing.toLevel = Math.max(existing.toLevel, u.level);
         if (!existing.stars.includes(u.star)) existing.stars.push(u.star);
       } else {
-        levelUpStep.items.push({
-          weaponId: u.id,
-          fromLevel: itemFrom,
-          toLevel: u.level,
-          stars: [u.star],
-        });
+        levelUpStep.items.push({ weaponId: u.id, fromLevel: from, toLevel: u.level, stars: [u.star] });
       }
-      continue;
-    }
-
-    if (u.kind === 'cosmetic') {
-      if (!cosmeticStep) {
-        cosmeticStep = { kind: 'cosmetics', assetKeys: [], stars: [] };
-        steps.push(cosmeticStep);
-      }
+    } else if (u.kind === 'cosmetic') {
+      if (!cosmeticStep) steps.push((cosmeticStep = { kind: 'cosmetics', assetKeys: [], stars: [] }));
       if (!cosmeticStep.assetKeys.includes(u.id)) cosmeticStep.assetKeys.push(u.id);
       if (!cosmeticStep.stars.includes(u.star)) cosmeticStep.stars.push(u.star);
-      continue;
+    } else {
+      steps.push({ kind: 'single', unlock: u });
     }
-
-    steps.push({ kind: 'single', unlock: u });
   }
-
   return steps;
 };
 
 const formatBatchSourceLabel = (stars: readonly number[]): string => {
   const positive = stars.filter(s => s > 0).sort((a, b) => a - b);
-  const hasBounty = stars.includes(0);
   if (positive.length === 0) return 'Bounty reward';
   const hasClear = positive.includes(1);
   const hasBonus = positive.some(s => s >= 2);
   const label = hasClear && hasBonus ? 'Clear & Challenge' : hasBonus ? 'Challenge' : 'Clear';
-  return hasBounty ? `${label} & Bounty rewards` : `${label} reward`;
+  return stars.includes(0) ? `${label} & Bounty rewards` : `${label} reward`;
 };
 
-const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+const UnlockRevealKeyHandler: React.FC<{ enabled: boolean; onConfirm: () => void; onCancel: () => void }> = ({
+  enabled, onConfirm, onCancel,
+}) => { useKeyboardNav({ enabled, priority: KEY_PRIORITY.OVERLAY, onConfirm, onCancel }); return null; };
 
-/** Dedicated keyboard controller mounted while UnlockReveal is active (React Compiler safe). */
-const UnlockRevealKeyHandler: React.FC<{
-  enabled: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}> = ({ enabled, onConfirm, onCancel }) => {
-  useKeyboardNav({
-    enabled,
-    priority: KEY_PRIORITY.OVERLAY,
-    onConfirm,
-    onCancel,
-  });
-  return null;
-};
-
-/** Weapon text was written for score-based modes. In Adventure a point is a point of damage. */
 const adventureText = (t: string) => t.replace(/\+(\d+) points?/g, '+$1 damage');
 
 const WINDUP_MS = MS.feedback;
@@ -184,29 +116,11 @@ const OPEN_TEXT_MS = MS.quick - 40;
 const OPEN_HERO_MS = OPEN_TEXT_MS + 80;
 const KEEP = ReduceMotion.Never;
 
-const Rise: React.FC<{ delay: number; reduced: boolean; style?: object; children: React.ReactNode }> = ({ delay, reduced, style, children }) => {
-  const o = useSharedValue(0);
-  const y = useSharedValue(reduced ? 0 : 14);
-  useEffect(() => {
-    o.value = withDelay(reduced ? Math.round(delay / 3) : delay, withTiming(1, { duration: MS.quick, easing: EASE.ui, reduceMotion: KEEP }), KEEP);
-    if (!reduced) y.value = withDelay(delay, withTiming(0, { duration: MS.move, easing: EASE.enter }));
-    return () => {
-      cancelAnimation(o);
-      cancelAnimation(y);
-    };
-  }, [delay, reduced, o, y]);
-  const a = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }] }));
-  return <Animated.View style={[a, style]}>{children}</Animated.View>;
-};
-
 const Rays: React.FC<{ color: string; still: boolean }> = ({ color, still }) => {
   const appActive = useAppActive();
   const rot = useSharedValue(0);
   useEffect(() => {
-    if (!appActive || still) {
-      cancelAnimation(rot);
-      return;
-    }
+    if (!appActive || still) { cancelAnimation(rot); return; }
     rot.value = 0;
     rot.value = withRepeat(withTiming(360, { duration: 26000, easing: Easing.linear }), -1);
     return () => cancelAnimation(rot);
@@ -214,49 +128,33 @@ const Rays: React.FC<{ color: string; still: boolean }> = ({ color, still }) => 
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${rot.value}deg` }] }));
   return (
     <Animated.View style={[st.rays, style]} pointerEvents="none">
-      {Array.from({ length: 12 }).map((_, i) => (
+      {Array.from({ length: 12 }, (_, i) => (
         <View key={i} style={[st.ray, { backgroundColor: color, transform: [{ rotate: `${i * 15}deg` }] }]} />
       ))}
     </Animated.View>
   );
 };
 
-/** Animated 3->4 or 4->5 weapon belt expansion strip (one-shot GPU spring on the newly opened slot). */
-const SlotExpansionStrip: React.FC<{
-  slotNumber: 4 | 5;
-  save: AdventureSave;
-  reduced: boolean;
-}> = ({ slotNumber, save, reduced }) => {
+const SlotExpansionStrip: React.FC<{ slotNumber: 4 | 5; save: AdventureSave; reduced: boolean }> = ({
+  slotNumber, save, reduced,
+}) => {
   const newSlotScale = useSharedValue(reduced ? 1 : 0.45);
   useEffect(() => {
-    if (reduced) {
-      newSlotScale.value = 1;
-      return;
-    }
+    if (reduced) { newSlotScale.value = 1; return; }
     newSlotScale.value = withDelay(
       MS.feedback,
-      withSequence(
-        withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.pop }),
-        withSpring(1, SPRING.lively)
-      )
+      withSequence(withTiming(SCALE.reward, { duration: MS.feedback, easing: EASE.pop }), withSpring(1, SPRING.lively))
     );
     return () => cancelAnimation(newSlotScale);
   }, [slotNumber, reduced, newSlotScale]);
 
-  const newSlotStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: newSlotScale.value }],
-  }));
-
+  const newSlotStyle = useAnimatedStyle(() => ({ transform: [{ scale: newSlotScale.value }] }));
   const charms = equippedCharms(save);
   const builds = weaponBuilds(save);
-
   return (
     <View style={st.slotStrip} testID={`unlock-slot-strip-${slotNumber}`}>
-      {Array.from({ length: slotNumber }).map((_, idx) => {
-        const isNew = idx === slotNumber - 1;
-        const wId = charms[idx];
-        const w = wId ? getArmoryWeapon(wId, builds) : undefined;
-        if (isNew) {
+      {Array.from({ length: slotNumber }, (_, idx) => {
+        if (idx === slotNumber - 1) {
           return (
             <Animated.View key={idx} style={[st.slotBox, st.slotBoxNew, newSlotStyle]}>
               <CraftIcon name="sparkles" size={16} />
@@ -264,13 +162,10 @@ const SlotExpansionStrip: React.FC<{
             </Animated.View>
           );
         }
+        const w = charms[idx] ? getArmoryWeapon(charms[idx], builds) : undefined;
         return (
           <View key={idx} style={st.slotBox}>
-            {w ? (
-              <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={30} />
-            ) : (
-              <Text style={st.slotIdxText}>{idx + 1}</Text>
-            )}
+            {w ? <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={30} /> : <Text style={st.slotIdxText}>{idx + 1}</Text>}
           </View>
         );
       })}
@@ -284,46 +179,22 @@ export interface UnlockRevealProps {
   onUseFighter: (name: CharacterName) => void;
   onEquipCharm: (id: string) => void;
   onSwapCharm?: (replaceId: string, withId: string) => void;
-  /** 1-tap equip a newly unlocked per-weapon evolution onto its weapon */
   onEquipEvolution?: (weaponId: string, evoId: string) => void;
-  /** Jump to Camp Armory (offered on the final reveal when a 4th/5th weapon slot opens) */
   onOpenArmory?: () => void;
-  /** Go to the screen a newly unlocked feature lives on (offered on the last reveal only) */
   onOpenFeature?: (feature: UnlockableFeature) => void;
-  /** Go and look at a secret path on the map (offered on the last reveal only) */
   onShowPath?: (levelId: string) => void;
-  /**
-   * Optional override when the player taps "Claim All" (e.g., to advance
-   * straight to a queued Golden Rescue Key without ever skipping it).
-   */
   onClaimAll?: () => void;
-  /** Steps already completed earlier in the same post-battle rewards flow (for "X OF Y"). */
   stepOffset?: number;
-  /** Total steps across the full post-battle rewards flow (including any Golden Keys). */
   totalSteps?: number;
-  /** Label on the final exit button once all rewards finish (e.g. "Go to Map" or "Next: Battle 2"). */
   finalExitLabel?: string;
-  /** Keep backdrop opaque while finishing so the underlying Results screen never flashes before navigation. */
   navigatesOnDone?: boolean;
   onDone: (info?: { navigated?: boolean }) => void;
 }
 
 const UnlockReveal: React.FC<UnlockRevealProps> = ({
-  unlocks,
-  save,
-  onUseFighter,
-  onEquipCharm,
-  onSwapCharm,
-  onEquipEvolution,
-  onOpenArmory,
-  onOpenFeature,
-  onShowPath,
-  onClaimAll,
-  stepOffset = 0,
-  totalSteps,
-  finalExitLabel,
-  navigatesOnDone = false,
-  onDone,
+  unlocks, save, onUseFighter, onEquipCharm, onSwapCharm, onEquipEvolution,
+  onOpenArmory, onOpenFeature, onShowPath, onClaimAll,
+  stepOffset = 0, totalSteps, finalExitLabel, navigatesOnDone = false, onDone,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
   const { width: winW, height: winH } = useWindowDimensions();
@@ -331,9 +202,12 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const isCompactPortrait = !isShortLandscape && winH > 0 && winH < 720;
   const reduced = useReducedMotion();
   const colorblind = useColorblind();
+
   const [i, setI] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [acting, setActing] = useState(false);
+  const [exiting, setExiting] = useState(false);
+
   const backdrop = useSharedValue(0);
   const opened = useSharedValue(0);
   const press = useSharedValue(1);
@@ -342,47 +216,26 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const leave = useSharedValue(1);
   const sink = useSharedValue(0);
   const closing = useSharedValue(0);
-  const [exiting, setExiting] = useState(false);
   const ring = useSharedValue(0);
+
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const revealing = useRef(false);
   const soundPlayed = useRef(false);
   const doneFired = useRef(false);
   const advancedTo = useRef<number | null>(null);
-  const clearTimers = () => {
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
-  };
+  const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = []; };
   const later = (ms: number, fn: () => void) => { timers.current.push(setTimeout(fn, ms)); };
+
   useEffect(() => () => {
     clearTimers();
-    cancelAnimation(backdrop);
-    cancelAnimation(opened);
-    cancelAnimation(press);
-    cancelAnimation(turn);
-    cancelAnimation(face);
-    cancelAnimation(leave);
-    cancelAnimation(sink);
-    cancelAnimation(closing);
-    cancelAnimation(ring);
+    cancelAll(backdrop, opened, press, turn, face, leave, sink, closing, ring);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     clearTimers();
-    setI(0);
-    setRevealed(false);
-    setActing(false);
-    setExiting(false);
-    sink.value = 0;
-    closing.value = 0;
-    press.value = 1;
-    turn.value = 1;
-    face.value = 1;
-    leave.value = 1;
-    revealing.current = false;
-    soundPlayed.current = false;
-    doneFired.current = false;
-    advancedTo.current = null;
+    setI(0); setRevealed(false); setActing(false); setExiting(false);
+    sink.value = 0; closing.value = 0; press.value = 1; turn.value = 1; face.value = 1; leave.value = 1;
+    revealing.current = false; soundPlayed.current = false; doneFired.current = false; advancedTo.current = null;
     backdrop.value = 0;
     backdrop.value = withTiming(1, { duration: MS.quick, easing: EASE.ui, reduceMotion: KEEP });
     opened.value = reduced ? 1 : 0;
@@ -391,37 +244,24 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
 
   const steps = useMemo(() => groupUnlockSteps(unlocks), [unlocks]);
   const currentStep = steps[i];
-  const isBatchedStep =
-    currentStep?.kind === 'weapon_level_ups' || currentStep?.kind === 'cosmetics';
+  const isBatchedStep = currentStep?.kind === 'weapon_level_ups' || currentStep?.kind === 'cosmetics';
   const weaponHeroSize = isShortLandscape ? 98 : isCompactPortrait ? 132 : 164;
   const evoHeroSize = isShortLandscape ? 84 : isCompactPortrait ? 110 : 138;
   const upcomingUnlock = currentStep?.kind === 'single' ? currentStep.unlock : null;
-  const upcomingHeroWeaponId =
-    upcomingUnlock?.kind === 'weapon'
-      ? upcomingUnlock.id
-      : upcomingUnlock?.kind === 'evolution'
-        ? (getWeaponEvolution(upcomingUnlock.id)?.weaponId ?? null)
-        : null;
-  const upcomingHeroWeaponSize =
-    upcomingUnlock?.kind === 'evolution' ? evoHeroSize : weaponHeroSize;
+  const upcomingHeroWeaponId = upcomingUnlock?.kind === 'weapon'
+    ? upcomingUnlock.id
+    : upcomingUnlock?.kind === 'evolution' ? (getWeaponEvolution(upcomingUnlock.id)?.weaponId ?? null) : null;
+  const upcomingHeroWeaponSize = upcomingUnlock?.kind === 'evolution' ? evoHeroSize : weaponHeroSize;
 
-  useEffect(() => {
-    if (!upcomingHeroWeaponId) return;
-    preloadWeaponArt(upcomingHeroWeaponId, upcomingHeroWeaponSize);
-  }, [upcomingHeroWeaponId, upcomingHeroWeaponSize]);
+  useEffect(() => { if (upcomingHeroWeaponId) preloadWeaponArt(upcomingHeroWeaponId, upcomingHeroWeaponSize); }, [upcomingHeroWeaponId, upcomingHeroWeaponSize]);
 
   useEffect(() => {
     if (!isBatchedStep) return;
-    setRevealed(true);
-    setActing(true);
+    setRevealed(true); setActing(true);
     if (!soundPlayed.current) {
       soundPlayed.current = true;
-      if (currentStep.kind === 'weapon_level_ups') {
-        if (typeof band?.cue === 'function') band.cue('levelUp');
-        else sfx('unlock');
-      } else {
-        sfx('unlock');
-      }
+      if (currentStep.kind === 'weapon_level_ups' && typeof band?.cue === 'function') band.cue('levelUp');
+      else sfx('unlock');
     }
   }, [i, isBatchedStep, currentStep?.kind]);
 
@@ -446,46 +286,29 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const icon = display?.icon ?? 'delapouite/upgrade';
   const accent = display?.accent ?? (cosmeticsStep ? '#EC4899' : '#10B981');
   const builds = weaponBuilds(save);
-  const fighter = u && u.kind === 'fighter' ? getFighter(u.name) : null;
-  const w = u && u.kind === 'weapon' ? getArmoryWeapon(u.id, builds) : null;
-  const weaponBountyCount = w && u && u.kind === 'weapon' && u.level === undefined ? getWeaponBounties(w.id).length : 0;
-  const evo = u && u.kind === 'evolution' ? getWeaponEvolution(u.id) ?? null : null;
+  const fighter = u?.kind === 'fighter' ? getFighter(u.name) : null;
+  const w = u?.kind === 'weapon' ? getArmoryWeapon(u.id, builds) : null;
+  const weaponBountyCount = w && u?.kind === 'weapon' && u.level === undefined ? getWeaponBounties(w.id).length : 0;
+  const evo = u?.kind === 'evolution' ? getWeaponEvolution(u.id) ?? null : null;
   const evoWeapon = evo ? getArmoryWeapon(evo.weaponId, builds) ?? null : null;
-  const slotUnlock = u && u.kind === 'weapon_slot' ? u : null;
-  const feature = u && u.kind === 'feature' ? CAMPAIGN_FEATURES[u.feature] : null;
-  const path = u && u.kind === 'path' ? getLevel(u.levelId) : null;
+  const slotUnlock = u?.kind === 'weapon_slot' ? u : null;
+  const feature = u?.kind === 'feature' ? CAMPAIGN_FEATURES[u.feature] : null;
+  const path = u?.kind === 'path' ? getLevel(u.levelId) : null;
+
   const displayStep = stepOffset + i;
   const effectiveTotalSteps = Math.max(stepOffset + steps.length, totalSteps ?? steps.length);
   const isFinalStep = displayStep + 1 >= effectiveTotalSteps;
   const mapAndCampOpen = isMapAndCampUnlocked(save);
   const resolvedFinalLabel = finalExitLabel ?? (mapAndCampOpen ? 'Go to Map' : 'Continue');
-  const isFirstBattleReveal = unlocks.some(u => u.kind === 'weapon' && u.firstWeapon);
+  const isFirstBattleReveal = unlocks.some(item => item.kind === 'weapon' && item.firstWeapon);
   const showClaimAll = steps.length > 1 && !exiting && !isFirstBattleReveal;
   const openFeature = feature?.open && isFinalStep && onOpenFeature ? feature.open : null;
-  const featureCtaLabel =
-    feature?.id === 'workshop' ? 'Explore the Map' : openFeature?.label;
-  const mysteryTease =
-    u?.kind === 'weapon' && !mapAndCampOpen
-      ? 'A new weapon for your belt!'
-      : display?.tease;
+  const featureCtaLabel = feature?.id === 'workshop' ? 'Explore the Map' : openFeature?.label;
+  const mysteryTease = u?.kind === 'weapon' && !mapAndCampOpen ? 'A new weapon for your belt!' : display?.tease;
   const evoLifecycle = evo ? resolveEvolutionLifecycle(evo) : null;
-  const evoLifecycleLabel =
-    evoLifecycle === 'permanent'
-      ? '∞ Permanent'
-      : evoLifecycle === 'one_shot'
-        ? 'One-Shot'
-        : evo
-          ? `${Math.round(evo.durationMs / 1000)}s active`
-          : '';
-  const evoLifecycleCraftIcon =
-    evoLifecycle === 'permanent'
-      ? 'sparkles'
-      : evoLifecycle === 'one_shot'
-        ? 'flame'
-        : 'stopwatch';
-  const trial = fighter && !save.seenMechanics.includes(fighter.signature)
-    ? LEVELS.find(l => l.branchOf && l.introduces === fighter.signature) ?? null
-    : null;
+  const evoLifecycleLabel = evoLifecycle === 'permanent' ? '∞ Permanent' : evoLifecycle === 'one_shot' ? 'One-Shot' : evo ? `${Math.round(evo.durationMs / 1000)}s active` : '';
+  const evoLifecycleCraftIcon = evoLifecycle === 'permanent' ? 'sparkles' : evoLifecycle === 'one_shot' ? 'flame' : 'stopwatch';
+  const trial = fighter && !save.seenMechanics.includes(fighter.signature) ? LEVELS.find(l => l.branchOf && l.introduces === fighter.signature) ?? null : null;
   const evoId = evolutionsMechanicId();
   const evoMechanic = evo && evoId ? MECHANICS[evoId] : null;
 
@@ -496,55 +319,31 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
     else if (u?.kind === 'evolution') band.auditionEvolution(u.id);
     else sfx('unlock');
   };
-
-  const onSwapVisible = () => {
-    setRevealed(true);
-    revealing.current = false;
-  };
-
-  const snapReveal = () => {
-    clearTimers();
-    cancelAnimation(press);
-    cancelAnimation(turn);
-    cancelAnimation(face);
-    press.value = 1;
-    turn.value = 1;
-    face.value = 1;
-    setRevealed(true);
-    setActing(true);
-    revealing.current = false;
-    playUnlockSound();
-  };
-
+  const onSwapVisible = () => { setRevealed(true); revealing.current = false; };
   const reveal = () => {
     if (revealed) return;
     if (revealing.current) {
-      snapReveal();
+      clearTimers(); cancelAll(press, turn, face);
+      press.value = 1; turn.value = 1; face.value = 1;
+      setRevealed(true); setActing(true); revealing.current = false; playUnlockSound();
       return;
     }
-    revealing.current = true;
-    soundPlayed.current = false;
+    revealing.current = true; soundPlayed.current = false;
     if (reduced) {
       face.value = withSequence(
         KEEP,
-        withTiming(0, { duration: MS.feedback, easing: EASE.ui, reduceMotion: KEEP }, finished => { if (finished) runOnJS(onSwapVisible)(); }),
+        withTiming(0, { duration: MS.feedback, easing: EASE.ui, reduceMotion: KEEP }, f => { if (f) runOnJS(onSwapVisible)(); }),
         withTiming(1, { duration: MS.quick, easing: EASE.ui, reduceMotion: KEEP })
       );
       later(MS.feedback + 16, () => { onSwapVisible(); playUnlockSound(); });
       later(MS.feedback + MS.quick, () => setActing(true));
       return;
     }
-    press.value = withSequence(
-      withTiming(SCALE.windup, { duration: WINDUP_MS, easing: EASE.ui }),
-      withDelay(TURN_MS + EDGE_HOLD_MS, withSpring(1, SPRING.lively))
-    );
-    turn.value = withDelay(
-      WINDUP_MS,
-      withSequence(
-        withTiming(0, { duration: TURN_MS, easing: EASE.impact }, finished => { if (finished) runOnJS(onSwapVisible)(); }),
-        withDelay(EDGE_HOLD_MS, withSpring(1, SPRING.lively))
-      )
-    );
+    press.value = withSequence(withTiming(SCALE.windup, { duration: WINDUP_MS, easing: EASE.ui }), withDelay(TURN_MS + EDGE_HOLD_MS, withSpring(1, SPRING.lively)));
+    turn.value = withDelay(WINDUP_MS, withSequence(
+      withTiming(0, { duration: TURN_MS, easing: EASE.impact }, f => { if (f) runOnJS(onSwapVisible)(); }),
+      withDelay(EDGE_HOLD_MS, withSpring(1, SPRING.lively))
+    ));
     ring.value = 0;
     ring.value = withDelay(LAND_MS, withTiming(1, { duration: MS.move, easing: EASE.enter }));
     later(SWAP_MS, onSwapVisible);
@@ -554,67 +353,38 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
 
   const finishDone = (info?: { navigated?: boolean }) => {
     if (doneFired.current) return;
-    doneFired.current = true;
-    clearTimers();
-    onDone(info);
+    doneFired.current = true; clearTimers(); onDone(info);
   };
-
   const finishAndNavigate = (action: () => void) => {
     if (doneFired.current || exiting) return;
-    setExiting(true);
-    finishDone({ navigated: true });
-    action();
+    setExiting(true); finishDone({ navigated: true }); action();
   };
-
   const goNext = (next: number) => {
     if (advancedTo.current === next) return;
-    advancedTo.current = next;
-    clearTimers();
-    setRevealed(false);
-    setActing(false);
-    setI(next);
+    advancedTo.current = next; clearTimers();
+    setRevealed(false); setActing(false); setI(next);
     leave.value = 1;
     if (!reduced) turn.value = withDelay(EDGE_HOLD_MS / 2, withSpring(1, SPRING.lively));
     face.value = withTiming(1, { duration: MS.quick, easing: EASE.ui, reduceMotion: KEEP });
-    revealing.current = false;
-    soundPlayed.current = false;
+    revealing.current = false; soundPlayed.current = false;
   };
   const claimAll = () => {
     if (exiting) return;
-    clearTimers();
-    cancelAnimation(press);
-    cancelAnimation(turn);
-    cancelAnimation(face);
-    cancelAnimation(leave);
-    cancelAnimation(backdrop);
-    revealing.current = true;
-    setExiting(true);
-    sfx('unlock');
-    if (onClaimAll) {
-      if (!doneFired.current) {
-        doneFired.current = true;
-        onClaimAll();
-      }
-      return;
-    }
+    clearTimers(); cancelAll(press, turn, face, leave, backdrop);
+    revealing.current = true; setExiting(true); sfx('unlock');
+    if (onClaimAll) { if (!doneFired.current) { doneFired.current = true; onClaimAll(); } return; }
     finishDone();
   };
+
+  // Preserves orientationGuardrails.test.ts contract: advance() with runOnJS + setTimeout fallback
   const advance = () => {
     clearTimers();
+    if (revealing.current) return;
+    revealing.current = true;
     if (i + 1 >= steps.length) {
-      if (revealing.current) return;
-      revealing.current = true;
-      setExiting(true);
-      closing.value = 1;
+      setExiting(true); closing.value = 1;
       if (navigatesOnDone) {
-        // Keep backdrop opaque while the card content softens out so LevelResults never flashes before Map arrives.
-        leave.value = withTiming(
-          0,
-          { duration: LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP },
-          f => {
-            if (f) runOnJS(finishDone)();
-          },
-        );
+        leave.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP }, f => { if (f) runOnJS(finishDone)(); });
         timers.current.push(setTimeout(() => finishDone(), LEAVE_MS + 40));
         return;
       }
@@ -623,300 +393,160 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
         press.value = withTiming(0.6, { duration: REVEAL_EXIT_MS, easing: EASE.exitSoft });
         sink.value = withTiming(1, { duration: REVEAL_EXIT_MS, easing: EASE.exitSoft });
       }
-      backdrop.value = withDelay(
-        LEAVE_MS,
-        withTiming(0, { duration: REVEAL_EXIT_MS - LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP }, f => {
-          if (f) runOnJS(finishDone)();
-        }),
-        KEEP,
-      );
-      // Idempotent safety fallback in case orientation change or interruption cancels the Reanimated exit callback.
+      backdrop.value = withDelay(LEAVE_MS, withTiming(0, { duration: REVEAL_EXIT_MS - LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP }, f => { if (f) runOnJS(finishDone)(); }), KEEP);
       timers.current.push(setTimeout(() => finishDone(), REVEAL_EXIT_MS + 80));
       return;
     }
-    if (revealing.current) return;
-    revealing.current = true;
     const next = i + 1;
     leave.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.exitSoft, reduceMotion: KEEP });
     if (reduced) {
-      face.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.ui, reduceMotion: KEEP }, finished => {
-        if (finished) runOnJS(goNext)(next);
-      });
+      face.value = withTiming(0, { duration: LEAVE_MS, easing: EASE.ui, reduceMotion: KEEP }, f => { if (f) runOnJS(goNext)(next); });
       timers.current.push(setTimeout(() => goNext(next), LEAVE_MS + 80));
       return;
     }
-    turn.value = withTiming(0, { duration: TURN_MS, easing: EASE.impact }, finished => {
-      if (finished) runOnJS(goNext)(next);
-    });
+    turn.value = withTiming(0, { duration: TURN_MS, easing: EASE.impact }, f => { if (f) runOnJS(goNext)(next); });
     timers.current.push(setTimeout(() => goNext(next), TURN_MS + 80));
   };
 
   const belt = equippedCharms(save);
-  const charmEquipped = Boolean(u && u.kind === 'weapon' && belt.includes(u.id));
+  const charmEquipped = Boolean(u?.kind === 'weapon' && belt.includes(u.id));
   const charmsFull = belt.length >= charmSlots(save);
   const evoWeaponOwned = Boolean(evoWeapon && save.armory.includes(evoWeapon.id));
   const evoWeaponOnBelt = Boolean(evoWeapon && belt.includes(evoWeapon.id));
   const evoAlreadyEquipped = Boolean(evo && evoWeapon && equippedEvolutionOf(save, evoWeapon.id) === evo.id);
-  const sourceStarsMeta = (() => {
-    const resolveBatch = (stars: readonly number[]) => {
-      const positive = stars.filter(s => s > 0).sort((a, b) => a - b);
-      const hasBounty = stars.includes(0);
-      if (positive.length === 0) {
-        return { minStars: 1, maxStars: 1, range: false, suffix: 'BOUNTY REWARD' };
-      }
-      const hasClear = positive.includes(1);
-      const hasBonus = positive.some(s => s >= 2);
-      const kindLabel = hasClear && hasBonus ? 'CLEAR & CHALLENGE' : hasBonus ? 'CHALLENGE' : 'CLEAR';
-      return {
-        minStars: 1,
-        maxStars: 1,
-        range: false,
-        suffix: hasBounty ? `${kindLabel} & BOUNTY REWARDS` : `${kindLabel} REWARD`,
-      };
-    };
-    if (levelUpStep) return resolveBatch(levelUpStep.stars);
-    if (cosmeticsStep) return resolveBatch(cosmeticsStep.stars);
-    if (path) return { minStars: 1, maxStars: 1, range: false, suffix: 'SECRET' };
-    if (slotUnlock) {
-      return {
-        minStars: 1,
-        maxStars: 1,
-        range: false,
-        suffix: `BOSS MILESTONE · ${slotUnlock.levelId}`,
-      };
-    }
-    const starCount = u?.star ?? 0;
-    if (starCount <= 0) {
-      return { minStars: 1, maxStars: 1, range: false, suffix: 'BOUNTY REWARD' };
-    }
-    return {
-      minStars: 1,
-      maxStars: 1,
-      range: false,
-      suffix: starCount >= 2 ? 'CHALLENGE REWARD' : 'CLEAR REWARD',
-    };
-  })();
+
+  const sourceSuffix = levelUpStep ? formatBatchSourceLabel(levelUpStep.stars).toUpperCase()
+    : cosmeticsStep ? formatBatchSourceLabel(cosmeticsStep.stars).toUpperCase()
+      : path ? 'SECRET'
+        : slotUnlock ? `BOSS MILESTONE · ${slotUnlock.levelId}`
+          : (u?.star ?? 0) <= 0 ? 'BOUNTY REWARD' : (u?.star ?? 0) >= 2 ? 'CHALLENGE REWARD' : 'CLEAR REWARD';
 
   const stepHeadline = levelUpStep
     ? levelUpStep.items.length === 1
       ? `${getArmoryWeapon(levelUpStep.items[0].weaponId, builds)?.name ?? 'Weapon'} Leveled Up!`
       : `${levelUpStep.items.length} Weapons Leveled Up!`
     : cosmeticsStep
-      ? cosmeticsStep.assetKeys.length === 1
-        ? 'New Look Unlocked!'
-        : `${cosmeticsStep.assetKeys.length} New Looks Unlocked!`
+      ? cosmeticsStep.assetKeys.length === 1 ? 'New Look Unlocked!' : `${cosmeticsStep.assetKeys.length} New Looks Unlocked!`
       : (display?.headline ?? 'Reward Unlocked!');
 
-  const handleEquipEvoAction = () => {
-    if (!evo || !evoWeapon) return;
-    if (evoWeaponOwned && !evoWeaponOnBelt && !charmsFull) {
-      onEquipCharm(evoWeapon.id);
-    }
-    if (evoWeaponOwned && !evoAlreadyEquipped) {
-      onEquipEvolution?.(evoWeapon.id, evo.id);
-    }
-  };
+  const continueLabel = isFinalStep ? resolvedFinalLabel : 'Continue';
+  const equippedContinue = isFinalStep ? `Equipped ✓  ${resolvedFinalLabel}` : 'Equipped ✓  Continue';
+  const confirmAdvance = (fn?: () => void) => () => { sfx('confirm'); fn?.(); advance(); };
+  const confirmNav = (fn: () => void) => () => { sfx('confirm'); finishAndNavigate(fn); };
 
-  const handlePrimaryConfirm = () => {
-    if (!revealed) {
-      reveal();
-      return;
-    }
-    sfx('confirm');
-    if (fighter) {
-      onUseFighter(fighter.name);
-      advance();
-      return;
-    }
-    if (w) {
-      if (!charmEquipped && !charmsFull) {
-        onEquipCharm(w.id);
-      }
-      advance();
-      return;
-    }
-    if (evo && evoWeapon && evoWeaponOwned && (!evoAlreadyEquipped || (!evoWeaponOnBelt && !charmsFull))) {
-      handleEquipEvoAction();
-      advance();
-      return;
-    }
-    if (slotUnlock && isFinalStep && onOpenArmory) {
-      finishAndNavigate(onOpenArmory);
-      return;
-    }
-    if (feature && openFeature) {
-      finishAndNavigate(() => onOpenFeature?.(feature.id));
-      return;
-    }
-    if (path && isFinalStep && onShowPath) {
-      finishAndNavigate(() => onShowPath(path.id));
-      return;
-    }
-    advance();
-  };
+  const footerAction: {
+    label: string; onPress: () => void; secondary?: { label: string; testID?: string }; note?: string; sparkles?: boolean;
+  } = isBatchedStep
+    ? { label: continueLabel, onPress: confirmAdvance(), sparkles: true }
+    : fighter
+      ? { label: `Fight as ${fighter.name}`, onPress: confirmAdvance(() => onUseFighter(fighter.name)), secondary: { label: `Keep ${save.selectedFighter} for now` } }
+      : w
+        ? charmEquipped || charmsFull
+          ? { label: charmEquipped ? equippedContinue : continueLabel, onPress: confirmAdvance(), note: !charmEquipped ? 'Your weapon belt is full. Swap weapons on the level preview or at Camp.' : undefined }
+          : { label: 'Equip on belt', onPress: confirmAdvance(() => onEquipCharm(w.id)), secondary: { label: mapAndCampOpen ? 'Leave it in the Armory' : 'Save for later' } }
+        : evo
+          ? evoWeapon && evoWeaponOwned && !evoAlreadyEquipped && onEquipEvolution
+            ? {
+                label: !evoWeaponOnBelt && !charmsFull ? `Equip ${evoWeapon.name} + ${evo.name}` : `Equip ${evo.name} on ${evoWeapon.name}`,
+                onPress: confirmAdvance(() => {
+                  if (!evoWeaponOnBelt && !charmsFull) onEquipCharm(evoWeapon.id);
+                  onEquipEvolution(evoWeapon.id, evo.id);
+                }),
+                secondary: { label: 'Keep current evolution' },
+              }
+            : evoWeapon && evoWeaponOwned && !evoWeaponOnBelt && !charmsFull
+              ? { label: `Equip ${evoWeapon.name} on belt`, onPress: confirmAdvance(() => onEquipCharm(evoWeapon.id)), secondary: { label: 'Leave in Armory' } }
+              : { label: evoAlreadyEquipped ? equippedContinue : continueLabel, onPress: confirmAdvance() }
+          : slotUnlock && isFinalStep && onOpenArmory
+            ? { label: `Equip a ${slotUnlock.slotNumber === 4 ? '4th' : '5th'} Weapon`, onPress: confirmNav(onOpenArmory), secondary: { label: resolvedFinalLabel, testID: 'unlock-later' } }
+            : feature && openFeature
+              ? { label: featureCtaLabel ?? continueLabel, onPress: confirmNav(() => onOpenFeature?.(feature.id)), secondary: feature.id !== 'workshop' ? { label: resolvedFinalLabel, testID: 'unlock-later' } : undefined }
+              : path && isFinalStep && onShowPath
+                ? { label: 'Show me on the map', onPress: confirmNav(() => onShowPath(path.id)) }
+                : { label: continueLabel, onPress: confirmAdvance() };
 
-  const handleCancelKey = () => {
-    if (!revealed) {
-      reveal();
-      return;
-    }
-    advance();
-  };
+  const quoteSpeaker = fighter ? fighter.name : save.selectedFighter;
+  const cheer = companionVoice(save.selectedFighter).cheer;
+  const quoteText = fighter ? `${companionVoice(fighter.name).hello} I’m ${fighter.name}. Pick me whenever you like!`
+    : slotUnlock ? `${cheer} ${slotUnlock.slotNumber === 4 ? '4th weapon slot unlocked — add a new Synergy partner!' : '5th weapon slot unlocked — unleash a full-belt engine!'}`
+      : evo && evoWeapon ? `${cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
+        : u?.kind === 'weapon' && u.firstWeapon ? `${cheer} Our first weapon! I clipped it on. It fires by itself.`
+          : `${cheer} Look what we won!`;
+
+  const stickerSize = isShortLandscape ? 98 : isCompactPortrait ? 132 : 164;
+  const mysterySize = isShortLandscape ? 104 : isCompactPortrait ? 136 : 168;
+  const dedicatedSource = slotUnlock ? NB3_UNLOCK_ICONS.weapon_slot : feature ? NB3_UNLOCK_ICONS[feature.id] : undefined;
 
   return (
-    <MotionModal visible interactive={!exiting} transparent onRequestClose={handleCancelKey}>
-      <UnlockRevealKeyHandler
-        enabled={!exiting}
-        onConfirm={handlePrimaryConfirm}
-        onCancel={handleCancelKey}
-      />
-      <View
-        testID="unlock-modal"
-        pointerEvents={exiting ? 'none' : 'auto'}
-        style={[
-          st.overlay,
-          {
-            paddingTop: insets.top,
-            paddingLeft: insets.left,
-            paddingRight: insets.right,
-          },
-        ]}
-      >
+    <MotionModal visible interactive={!exiting} transparent onRequestClose={() => (revealed ? advance() : reveal())}>
+      <UnlockRevealKeyHandler enabled={!exiting} onConfirm={() => (revealed ? footerAction.onPress() : reveal())} onCancel={() => (revealed ? advance() : reveal())} />
+      <View testID="unlock-modal" pointerEvents={exiting ? 'none' : 'auto'} style={[st.overlay, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}>
         <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]} pointerEvents="none">
-          <TheaterCurtain
-            showPedestal={false}
-            showSpotlight
-            showStars
-            curtainIntensity={isShortLandscape ? 'compact' : 'full'}
-            style={StyleSheet.absoluteFill}
-          />
+          <TheaterBackdrop curtainIntensity={isShortLandscape ? 'compact' : 'full'} showStars />
         </Animated.View>
         {showClaimAll && (
           <View style={[st.topActions, { top: Math.max(insets.top, 8) + 18, right: Math.max(insets.right, 14) }]}>
-            <TouchableOpacity
-              testID="unlock-claim-all"
-              onPress={claimAll}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              style={[st.claimAllBtn, PAPER_SHADOW.sm]}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel={`Claim all ${steps.length - i} remaining rewards`}
-            >
+            <TouchableOpacity testID="unlock-claim-all" onPress={claimAll} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={[st.claimAllBtn, PAPER_SHADOW.sm]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Claim all ${steps.length - i} remaining rewards`}>
               <PaperTextureLayer tone="cream" opacity={0.28} blendMode="multiply" borderRadius={10} />
               <View pointerEvents="none" style={st.claimAllStitch} />
               <Text style={st.claimAllText}>Claim All ({steps.length - i})</Text>
             </TouchableOpacity>
           </View>
         )}
+
         <ScrollView
           style={st.scrollView}
-          contentContainerStyle={[
-            st.scroll,
-            isBatchedStep && st.scrollBatched,
-            isCompactPortrait && st.scrollCompactPortrait,
-            isCompactPortrait && !showClaimAll && st.scrollCompactPortraitNoTopBtn,
-            isShortLandscape && st.scrollCompact,
-          ]}
-          showsVerticalScrollIndicator
-          bounces={false}
-          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[st.scroll, isBatchedStep && st.scrollBatched, isCompactPortrait && st.scrollCompactPortrait, isCompactPortrait && !showClaimAll && st.scrollCompactPortraitNoTopBtn, isShortLandscape && st.scrollCompact]}
+          showsVerticalScrollIndicator bounces={false} keyboardShouldPersistTaps="handled"
         >
           <Animated.View style={[leaveStyle, st.headsHost]}>
-          <Rise key={`heads-${i}`} delay={i === 0 ? OPEN_TEXT_MS : 0} reduced={reduced} style={st.heads}>
-            <PaperRibbon
-              tone="cream"
-              foldedTails
-              stitched
-              size="sm"
-              style={st.eyebrowRibbon}
-            >
-              <View style={st.eyebrowContentRow}>
-                <View style={st.eyebrowStarsGroup}>
-                  {Array.from({ length: sourceStarsMeta.minStars }).map((_, sIdx) => (
-                    <CraftIcon key={`smin-${sIdx}`} name="star" size={13} />
-                  ))}
-                  {sourceStarsMeta.range ? (
-                    <>
-                      <Text style={st.eyebrowDash}>–</Text>
-                      {Array.from({ length: sourceStarsMeta.maxStars }).map((_, sIdx) => (
-                        <CraftIcon key={`smax-${sIdx}`} name="star" size={13} />
-                      ))}
-                    </>
-                  ) : null}
+            <Rise key={`heads-${i}`} delay={i === 0 ? OPEN_TEXT_MS : 0} reduced={reduced} style={st.heads}>
+              <PaperRibbon tone="cream" foldedTails stitched size="sm" style={st.eyebrowRibbon}>
+                <View style={st.eyebrowContentRow}>
+                  <CraftIcon name="star" size={13} />
+                  <Text style={st.eyebrow} numberOfLines={1}>
+                    {sourceSuffix}{effectiveTotalSteps > 1 ? `  ·  ${displayStep + 1} OF ${effectiveTotalSteps}` : ''}
+                  </Text>
                 </View>
-                <Text style={st.eyebrow} numberOfLines={1}>
-                  {sourceStarsMeta.suffix}{effectiveTotalSteps > 1 ? `  ·  ${displayStep + 1} OF ${effectiveTotalSteps}` : ''}
-                </Text>
-              </View>
-            </PaperRibbon>
-            <PaperTitle
-              text={stepHeadline}
-              size={isShortLandscape ? 21 : isCompactPortrait ? 25.5 : winW >= 380 ? 30.5 : 27.5}
-              color="#FFF0C2"
-              outlineColor="#B54F22"
-              extrudeColor="#5C260C"
-              outlineWidth={isShortLandscape ? 2.4 : 3.6}
-              extrudeDepth={isShortLandscape ? 2.2 : 3.6}
-              textStyle={st.heroTitleText}
-              wrap
-            />
-          </Rise>
+              </PaperRibbon>
+              <PaperTitle
+                text={stepHeadline}
+                size={isShortLandscape ? 21 : isCompactPortrait ? 25.5 : winW >= 380 ? 30.5 : 27.5}
+                color="#FFF0C2" outlineColor="#B54F22" extrudeColor="#5C260C"
+                outlineWidth={isShortLandscape ? 2.4 : 3.6} extrudeDepth={isShortLandscape ? 2.2 : 3.6}
+                textStyle={st.heroTitleText} wrap
+              />
+            </Rise>
           </Animated.View>
 
           {levelUpStep ? (
             <Animated.View key={`levelups-${i}`} style={[st.batchContainer, leaveStyle]} testID="unlock-batched-level-ups">
-              <Rise delay={STAGGER.item} reduced={reduced} style={{ alignSelf: 'stretch' }}>
+              <Rise delay={STAGGER.item} reduced={reduced} style={st.stretch}>
                 <CompanionBubble
-                  character={save.selectedFighter}
-                  tone="dark"
-                  mood="victory"
-                  avatarSize={36}
-                  text={
-                    levelUpStep.items.length === 1
-                      ? `${companionVoice(save.selectedFighter).cheer} Your weapon leveled up — check out what improved!`
-                      : `${companionVoice(save.selectedFighter).cheer} ${levelUpStep.items.length} weapons leveled up at once — here’s every stat boost!`
-                  }
-                  style={{ alignSelf: 'stretch' }}
+                  character={save.selectedFighter} tone="dark" mood="victory" avatarSize={36} style={st.stretch}
+                  text={levelUpStep.items.length === 1
+                    ? `${cheer} Your weapon leveled up — check out what improved!`
+                    : `${cheer} ${levelUpStep.items.length} weapons leveled up at once — here’s every stat boost!`}
                 />
               </Rise>
-
-              <View style={st.batchList}>
+              <View style={st.batchContainer}>
                 {levelUpStep.items.map((item, idx) => {
                   const build = builds[item.weaponId];
-                  const upgraded = getArmoryWeapon(item.weaponId, {
-                    ...builds,
-                    [item.weaponId]: { level: item.toLevel, tuning: build?.tuning ?? {} },
-                  });
+                  const upgraded = getArmoryWeapon(item.weaponId, { ...builds, [item.weaponId]: { level: item.toLevel, tuning: build?.tuning ?? {} } });
                   if (!upgraded) return null;
                   const onBelt = belt.includes(item.weaponId);
-                  const starTag = formatBatchSourceLabel(item.stars).toUpperCase();
                   return (
-                    <Rise
-                      key={`${item.weaponId}-${item.toLevel}`}
-                      delay={Math.min(idx + 1, 5) * STAGGER.card}
-                      reduced={reduced}
-                      style={{ alignSelf: 'stretch', gap: 6 }}
-                    >
+                    <Rise key={`${item.weaponId}-${item.toLevel}`} delay={Math.min(idx + 1, 5) * STAGGER.card} reduced={reduced} style={st.batchItemWrap}>
                       <WeaponUpgradeCelebration
-                        weapon={upgraded}
-                        fromLevel={item.fromLevel}
-                        toLevel={item.toLevel}
-                        tuning={build?.tuning}
-                        sourceLabel={`${onBelt ? 'ON YOUR BELT' : 'ARMORY'} · ${starTag}`}
+                        weapon={upgraded} fromLevel={item.fromLevel} toLevel={item.toLevel} tuning={build?.tuning}
+                        sourceLabel={`${onBelt ? 'ON YOUR BELT' : 'ARMORY'} · ${formatBatchSourceLabel(item.stars).toUpperCase()}`}
                         testID={`unlock-levelup-card-${item.weaponId}`}
                       />
                       {!onBelt && !charmsFull && (
                         <TouchableOpacity
                           testID={`unlock-levelup-equip-${item.weaponId}`}
-                          onPress={() => {
-                            sfx('confirm');
-                            band.audition(item.weaponId);
-                            onEquipCharm(item.weaponId);
-                          }}
-                          style={st.batchEquipBtn}
-                          activeOpacity={0.85}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Equip ${upgraded.name} on belt`}
+                          onPress={() => { sfx('confirm'); band.audition(item.weaponId); onEquipCharm(item.weaponId); }}
+                          style={st.batchEquipBtn} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Equip ${upgraded.name} on belt`}
                         >
                           <CraftIcon name="briefcase" size={15} />
                           <Text style={st.batchEquipBtnText}>{`Equip ${upgraded.name} on Belt`}</Text>
@@ -929,571 +559,227 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             </Animated.View>
           ) : cosmeticsStep ? (
             <Animated.View key={`cosmetics-${i}`} style={[st.batchContainer, leaveStyle]}>
-              <WardrobeUnlockView
-                assetKeys={cosmeticsStep.assetKeys}
-                character={save.selectedFighter}
-                compact={isShortLandscape}
-                reduced={reduced}
-                testID="unlock-batched-cosmetics"
-              />
+              <WardrobeUnlockView assetKeys={cosmeticsStep.assetKeys} character={save.selectedFighter} compact={isShortLandscape} reduced={reduced} testID="unlock-batched-cosmetics" />
             </Animated.View>
           ) : (
-          <>
-          <Animated.View style={[st.heroStageWrap, openStyle]}>
-            <View
-              style={[
-                st.pedestalStageSlot,
-                {
-                  paddingTop: isShortLandscape
-                    ? 72
-                    : isCompactPortrait
-                      ? 124
-                      : 162,
-                },
-              ]}
-            >
-              {!revealed && <Rays color={accent} still={reduced} />}
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  st.revealRing,
-                  isCompactPortrait && st.revealRingCompactPortrait,
-                  { borderColor: accent },
-                  ringStyle,
-                ]}
-              />
-              <TheaterPedestal
-                width={isShortLandscape ? 168 : isCompactPortrait ? 214 : 256}
-              >
-                {revealed ? (
-                  <Animated.View
-                    style={[
-                      st.heroStandee,
-                      isCompactPortrait && st.heroStandeeCompactPortrait,
-                      isShortLandscape && st.heroStandeeCompact,
-                      heroStyle,
-                    ]}
-                  >
-                    {fighter ? (
-                      <View style={st.heroGroundedWrap}>
-                        <View pointerEvents="none" style={st.heroPawShadow} />
-                        <FighterAvatar
-                          testID="unlock-revealed-fighter"
-                          character={fighter.name}
-                          size={isShortLandscape ? 116 : isCompactPortrait ? 186 : 238}
-                          mood="victory"
-                          reaction={null}
-                          showStandeeBase={false}
-                          interactive
-                        />
-                      </View>
-                    ) : w ? (
-                      <WeaponArtIcon
-                        testID="unlock-revealed-weapon"
-                        weaponId={w.id}
-                        fallbackIcon={w.icon}
-                        size={weaponHeroSize}
-                      />
-                    ) : evo && evoWeapon ? (
-                      <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
-                        <WeaponArtIcon
-                          weaponId={evoWeapon.id}
-                          fallbackIcon={evoWeapon.icon}
-                          size={evoHeroSize}
-                        />
-                        <View style={[st.evoMedallion, { borderColor: accent }]}>
-                          <Icon
-                            name={evo.icon}
-                            size={isShortLandscape ? 22 : 28}
-                            color={COLORS.actionYellow}
-                          />
-                        </View>
-                      </View>
-                    ) : path ? (
-                      <EnemyAvatar
-                        testID="unlock-revealed-path"
-                        enemy={levelFoe(path)}
-                        size={isShortLandscape ? 98 : isCompactPortrait ? 140 : 180}
-                        mood="idle"
-                        reaction={acting ? { type: 'entrance', id: i + 1 } : null}
-                        interactive
-                      />
-                    ) : (() => {
-                      const stickerSize = isShortLandscape ? 98 : isCompactPortrait ? 132 : 164;
-                      const dedicatedSource = slotUnlock
-                        ? NB3_UNLOCK_ICONS.weapon_slot
-                        : feature
-                          ? NB3_UNLOCK_ICONS[feature.id]
-                          : undefined;
-                      if (dedicatedSource) {
-                        return (
-                          <Nb3Image
-                            testID="unlock-revealed-feature"
-                            source={dedicatedSource}
-                            resizeMode="contain"
-                            style={{ width: stickerSize, height: stickerSize }}
-                          />
-                        );
-                      }
-                      return (
-                        <Icon
-                          name={icon}
-                          size={stickerSize}
-                          color={INK}
-                          noShadow
-                        />
-                      );
-                    })()}
-                  </Animated.View>
-                ) : (
-                  <Pressable
-                    onPress={reveal}
-                    accessibilityRole="button"
-                    accessibilityLabel="Reveal reward"
-                    testID="unlock-mystery-parcel"
-                  >
-                    <Animated.View
-                      style={[
-                        st.heroStandee,
-                        isCompactPortrait && st.heroStandeeCompactPortrait,
-                        isShortLandscape && st.heroStandeeCompact,
-                        heroStyle,
-                      ]}
-                    >
-                      <Nb3Image
-                        source={NB3_UNLOCK_ICONS.mystery}
-                        resizeMode="contain"
-                        style={{
-                          width: isShortLandscape ? 104 : isCompactPortrait ? 136 : 168,
-                          height: isShortLandscape ? 104 : isCompactPortrait ? 136 : 168,
-                        }}
-                      />
-                    </Animated.View>
-                  </Pressable>
-                )}
-              </TheaterPedestal>
-            </View>
-          </Animated.View>
-
-          {!revealed ? (
-            <Rise key={`tease-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced}>
-              <Text style={st.tease}>{mysteryTease}</Text>
-            </Rise>
-          ) : (
-            <Animated.View key={`detail-${i}`} style={[{ alignSelf: 'stretch', gap: isCompactPortrait ? 8 : 10, alignItems: 'center' }, leaveStyle]}>
-              <Rise delay={detailAt(0, i > 0) - SWAP_MS} reduced={reduced} style={st.nameRibbonWrap}>
-                <PaperRibbon
-                  tone="cream"
-                  arched
-                  foldedTails
-                  size="md"
-                  style={st.nameRibbon}
-                >
-                  <View style={st.nameRibbonInner}>
-                    <Text style={[st.name, isCompactPortrait && st.nameCompactPortrait]} numberOfLines={1}>
-                      {display?.name}
-                    </Text>
-                    {display?.badge ? (
-                      <View style={st.rarityBadge}>
-                        <Text style={st.rarity}>{display.badge}</Text>
-                      </View>
-                    ) : null}
-                  </View>
-                </PaperRibbon>
-              </Rise>
-
-              <Rise delay={detailAt(1, i > 0) - SWAP_MS} reduced={reduced} style={{ alignSelf: 'stretch' }}>
-              <View style={[st.card, PAPER_SHADOW.lg]}>
-                <NineSlicePlate
-                  source={NB3_BATTLE_UI_ASSETS.briefingSheetCream}
-                  slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
-                  edgeWidth={{ top: 18, right: 18, bottom: 20, left: 18 }}
-                />
-
-                {/* Integrated character quote row inside the warm aged-cream theater program card */}
-                <View style={st.programQuoteRow}>
-                  <View style={st.programQuoteAvatar}>
-                    <FighterAvatar
-                      character={fighter ? fighter.name : save.selectedFighter}
-                      size={38}
-                      mood="victory"
-                      animate={false}
-                      lightweight
-                      showStandeeBase={false}
-                    />
-                  </View>
-                  <View style={st.programQuoteBody}>
-                    <Text style={st.programQuoteSpeaker} numberOfLines={1}>
-                      {(fighter ? fighter.name : save.selectedFighter).toUpperCase()}
-                    </Text>
-                    <Text style={st.programQuoteText}>
-                      {fighter
-                        ? `${companionVoice(fighter.name).hello} I’m ${fighter.name}. Pick me whenever you like!`
-                        : slotUnlock
-                          ? slotUnlock.slotNumber === 4
-                            ? `${companionVoice(save.selectedFighter).cheer} 4th weapon slot unlocked — add a new Synergy partner!`
-                            : `${companionVoice(save.selectedFighter).cheer} 5th weapon slot unlocked — unleash a full-belt engine!`
-                          : evo && evoWeapon
-                            ? `${companionVoice(save.selectedFighter).cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
-                            : u && u.kind === 'weapon' && u.firstWeapon
-                              ? `${companionVoice(save.selectedFighter).cheer} Our first weapon! I clipped it on. It fires by itself.`
-                              : `${companionVoice(save.selectedFighter).cheer} Look what we won!`}
-                    </Text>
-                  </View>
+            <>
+              <Animated.View style={[st.heroStageWrap, openStyle]}>
+                <View style={[st.pedestalStageSlot, { paddingTop: isShortLandscape ? 72 : isCompactPortrait ? 124 : 162 }]}>
+                  {!revealed && <Rays color={accent} still={reduced} />}
+                  <Animated.View pointerEvents="none" style={[st.revealRing, isCompactPortrait && st.revealRingCompactPortrait, { borderColor: accent }, ringStyle]} />
+                  <TheaterPedestal width={isShortLandscape ? 168 : isCompactPortrait ? 214 : 256}>
+                    {revealed ? (
+                      <Animated.View style={[st.heroStandee, heroStyle]}>
+                        {fighter ? (
+                          <View style={st.heroGroundedWrap}>
+                            <View pointerEvents="none" style={st.heroPawShadow} />
+                            <FighterAvatar testID="unlock-revealed-fighter" character={fighter.name} size={isShortLandscape ? 116 : isCompactPortrait ? 186 : 238} mood="victory" reaction={null} showStandeeBase={false} interactive />
+                          </View>
+                        ) : w ? (
+                          <WeaponArtIcon testID="unlock-revealed-weapon" weaponId={w.id} fallbackIcon={w.icon} size={weaponHeroSize} />
+                        ) : evo && evoWeapon ? (
+                          <View style={st.evoHeroWrap} testID="unlock-revealed-evolution">
+                            <WeaponArtIcon weaponId={evoWeapon.id} fallbackIcon={evoWeapon.icon} size={evoHeroSize} />
+                            <View style={[st.evoMedallion, { borderColor: accent }]}>
+                              <Icon name={evo.icon} size={isShortLandscape ? 22 : 28} color={COLORS.actionYellow} />
+                            </View>
+                          </View>
+                        ) : path ? (
+                          <EnemyAvatar testID="unlock-revealed-path" enemy={levelFoe(path)} size={isShortLandscape ? 98 : isCompactPortrait ? 140 : 180} mood="idle" reaction={acting ? { type: 'entrance', id: i + 1 } : null} interactive />
+                        ) : dedicatedSource ? (
+                          <Nb3Image testID="unlock-revealed-feature" source={dedicatedSource} resizeMode="contain" style={{ width: stickerSize, height: stickerSize }} />
+                        ) : (
+                          <Icon name={icon} size={stickerSize} color={INK} noShadow />
+                        )}
+                      </Animated.View>
+                    ) : (
+                      <Pressable onPress={reveal} accessibilityRole="button" accessibilityLabel="Reveal reward" testID="unlock-mystery-parcel">
+                        <Animated.View style={[st.heroStandee, heroStyle]}>
+                          <Nb3Image source={NB3_UNLOCK_ICONS.mystery} resizeMode="contain" style={{ width: mysterySize, height: mysterySize }} />
+                        </Animated.View>
+                      </Pressable>
+                    )}
+                  </TheaterPedestal>
                 </View>
+              </Animated.View>
 
-                <View style={st.programDivider} />
+              {!revealed ? (
+                <Rise key={`tease-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced}>
+                  <Text style={st.tease}>{mysteryTease}</Text>
+                </Rise>
+              ) : (
+                <Animated.View key={`detail-${i}`} style={[st.detailHost, { gap: isCompactPortrait ? 8 : 10 }, leaveStyle]}>
+                  <Rise delay={detailAt(0, i > 0) - SWAP_MS} reduced={reduced} style={st.nameRibbonWrap}>
+                    <PaperRibbon tone="cream" arched foldedTails size="md" style={st.nameRibbon}>
+                      <View style={st.nameRibbonInner}>
+                        <Text style={[st.name, isCompactPortrait && st.nameCompactPortrait]} numberOfLines={1}>{display?.name}</Text>
+                        {display?.badge ? <View style={st.rarityBadge}><Text style={st.rarity}>{display.badge}</Text></View> : null}
+                      </View>
+                    </PaperRibbon>
+                  </Rise>
 
-                <Text style={st.cardTitle}>
-                  {path ? 'What is it?' : slotUnlock ? 'Belt expansion' : 'How it works'}
-                </Text>
-                {path && (
-                  <>
-                    <Text style={st.rowBody}>
-                      {path.rules.sandbox
-                        ? getMechanic(path.introduces).body[0]
-                        : isFighterTrial(path)
-                          ? `A side level built around one fighter: ${getMechanic(path.introduces).title}. It is optional and has its own stars and rewards.`
-                          : `An optional fight against ${levelFoe(path).name}: tougher than the main path, with its own stars and better loot.`}
-                    </Text>
-                    {path.rules.sandbox && <Text style={st.rowBody}>{getMechanic(path.introduces).body[2]}</Text>}
-                    <Text style={st.note}>It was not on the map until now. Secret paths only show up once you earn them.</Text>
-                  </>
-                )}
-                {slotUnlock && (
-                  <>
-                    <SlotExpansionStrip slotNumber={slotUnlock.slotNumber} save={save} reduced={reduced} />
-                    <Text style={st.rowBody}>
-                      Carry {slotUnlock.slotNumber} weapons into every fight — chain more Synergy Graph hooks and ignite more Weapon Evolutions at once!
-                    </Text>
-                    <Text style={st.note}>
-                      {slotUnlock.slotNumber === 4
-                        ? 'Defeat the World 2 Boss (2-10) next to unlock your 5th weapon slot.'
-                        : 'An optional 6th weapon slot is also available in the Camp Workshop.'}
-                    </Text>
-                  </>
-                )}
-                {fighter && (trial ? (
-                  <>
-                    <Text style={st.rowBody}>
-                      {fighter.passives.length === 1
-                        ? `Plays by one passive: ${getPassive(fighter.passives[0]).name}.`
-                        : `Plays by two passives: ${fighter.passives.map(id => getPassive(id).name).join(' & ')}.`}
-                    </Text>
-                    <Text style={st.note}>
-                      Their trial, {trial.id} {trial.name}, now hangs off the map: it teaches {fighter.passives.length === 1 ? 'their passive' : 'both passives'}.
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    {fighter.passives.map(id => {
-                      const p = getPassive(id);
-                      return (
-                        <View key={id} style={st.row}>
-                          <View style={st.rowIcon}>
-                            <PassiveArtIcon passiveId={id} fallbackIcon={p.icon} size={28} color={INK} />
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Text style={st.rowTitle}>{p.name} <Text style={st.rowTag}>ALWAYS ON</Text></Text>
-                            <Text style={st.rowBody}>{p.text}</Text>
-                          </View>
+                  <Rise delay={detailAt(1, i > 0) - SWAP_MS} reduced={reduced} style={st.stretch}>
+                    <View style={[st.card, PAPER_SHADOW.lg]}>
+                      <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.briefingSheetCream} slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice} edgeWidth={{ top: 18, right: 18, bottom: 20, left: 18 }} />
+
+                      <View style={st.programQuoteRow}>
+                        <View style={st.programQuoteAvatar}>
+                          <FighterAvatar character={quoteSpeaker} size={38} mood="victory" animate={false} lightweight showStandeeBase={false} />
                         </View>
-                      );
-                    })}
-                    <Text style={st.note}>
-                      {fighter.name}’s {fighter.passives.length === 1 ? 'ability is' : 'abilities are'} always on from the start of every battle.
-                    </Text>
-                  </>
-                ))}
-                {w && u && (
-                  <>
-                    {u.kind === 'weapon' && u.level !== undefined && (
-                      <Text style={[st.rowBody, { color: PAPER.tealDark, fontWeight: '800' }]}>
-                        Level {u.level}: {w.shortDescription}
-                      </Text>
-                    )}
-                    <Text style={st.rowBody}>{adventureText(w.description)}</Text>
-                    {w.flavorText && !(u.kind === 'weapon' && u.firstWeapon) ? <Text style={st.note}>{adventureText(w.flavorText)}</Text> : null}
-                    {u.kind === 'weapon' && u.level === undefined && (
-                      <View style={st.charmBox} testID="unlock-weapon-keep-note">
-                        <Text style={st.rowTitle}>
-                          {u.firstWeapon ? 'Already on your Weapon Belt' : 'You keep this weapon!'}
-                        </Text>
-                        <Text style={st.rowBody}>
-                          You keep every weapon you unlock! It triggers automatically when you match.
-                        </Text>
+                        <View style={st.programQuoteBody}>
+                          <Text style={st.programQuoteSpeaker} numberOfLines={1}>{quoteSpeaker.toUpperCase()}</Text>
+                          <Text style={st.programQuoteText}>{quoteText}</Text>
+                        </View>
                       </View>
-                    )}
-                    {save.bountiesUnlocked && weaponBountyCount > 0 && (
-                      <View style={st.bountyInfoRow} testID="unlock-opens-bounties">
-                        <CraftIcon name="trophy" size={15} />
-                        <Text style={st.bountyInfoText}>
-                          Also unlocks {weaponBountyCount} new Bounties at Camp.
-                        </Text>
-                      </View>
-                    )}
-                    {charmsFull && !charmEquipped && onSwapCharm && (
-                      <View style={st.charmBox} testID="unlock-swap-box">
-                        <Text style={st.rowTitle}>Swap onto your belt now:</Text>
-                        <View style={st.swapRow}>
-                          {belt.map(equippedId => {
-                            const equippedWeapon = getArmoryWeapon(equippedId, builds);
-                            if (!equippedWeapon) return null;
+                      <View style={st.programDivider} />
+                      <Text style={st.cardTitle}>{path ? 'What is it?' : slotUnlock ? 'Belt expansion' : 'How it works'}</Text>
+
+                      {path && (
+                        <>
+                          <Text style={st.rowBody}>
+                            {path.rules.sandbox ? getMechanic(path.introduces).body[0]
+                              : isFighterTrial(path) ? `A side level built around one fighter: ${getMechanic(path.introduces).title}. It is optional and has its own stars and rewards.`
+                                : `An optional fight against ${levelFoe(path).name}: tougher than the main path, with its own stars and better loot.`}
+                          </Text>
+                          {path.rules.sandbox && <Text style={st.rowBody}>{getMechanic(path.introduces).body[2]}</Text>}
+                          <Text style={st.note}>It was not on the map until now. Secret paths only show up once you earn them.</Text>
+                        </>
+                      )}
+
+                      {slotUnlock && (
+                        <>
+                          <SlotExpansionStrip slotNumber={slotUnlock.slotNumber} save={save} reduced={reduced} />
+                          <Text style={st.rowBody}>Carry {slotUnlock.slotNumber} weapons into every fight — chain more Synergy Graph hooks and ignite more Weapon Evolutions at once!</Text>
+                          <Text style={st.note}>
+                            {slotUnlock.slotNumber === 4 ? 'Defeat the World 2 Boss (2-10) next to unlock your 5th weapon slot.' : 'An optional 6th weapon slot is also available in the Camp Workshop.'}
+                          </Text>
+                        </>
+                      )}
+
+                      {fighter && (trial ? (
+                        <>
+                          <Text style={st.rowBody}>
+                            {fighter.passives.length === 1
+                              ? `Plays by one passive: ${getPassive(fighter.passives[0]).name}.`
+                              : `Plays by two passives: ${fighter.passives.map(id => getPassive(id).name).join(' & ')}.`}
+                          </Text>
+                          <Text style={st.note}>Their trial, {trial.id} {trial.name}, now hangs off the map: it teaches {fighter.passives.length === 1 ? 'their passive' : 'both passives'}.</Text>
+                        </>
+                      ) : (
+                        <>
+                          {fighter.passives.map(id => {
+                            const p = getPassive(id);
                             return (
-                              <TouchableOpacity
-                                key={equippedId}
-                                testID={`unlock-swap-${equippedId}`}
-                                onPress={() => {
-                                  band.audition(w.id);
-                                  onSwapCharm(equippedId, w.id);
-                                }}
-                                style={st.swapBtn}
-                                activeOpacity={0.8}
-                                accessibilityRole="button"
-                                accessibilityLabel={`Swap ${equippedWeapon.name} out for ${w.name}`}
-                              >
-                                <WeaponArtIcon weaponId={equippedWeapon.id} fallbackIcon={equippedWeapon.icon} size={26} />
-                                <Text style={st.swapBtnText}>Swap {equippedWeapon.name}</Text>
-                              </TouchableOpacity>
+                              <View key={id} style={st.row}>
+                                <View style={st.rowIcon}><PassiveArtIcon passiveId={id} fallbackIcon={p.icon} size={28} color={INK} /></View>
+                                <View style={st.flex1}>
+                                  <Text style={st.rowTitle}>{p.name} <Text style={st.rowTag}>ALWAYS ON</Text></Text>
+                                  <Text style={st.rowBody}>{p.text}</Text>
+                                </View>
+                              </View>
                             );
                           })}
-                        </View>
-                      </View>
-                    )}
-                  </>
-                )}
-                {evo && (
-                  <>
-                    <View style={st.evoMetaRow}>
-                      <View style={st.evoPill}>
-                        <CraftIcon name="target" size={13} />
-                        <Text style={st.evoPillText} numberOfLines={1}>{evolutionConditionShort(evo, colorblind)}</Text>
-                      </View>
-                      <View style={st.evoPillGold} testID="unlock-evo-lifecycle">
-                        <CraftIcon name={evoLifecycleCraftIcon} size={13} />
-                        <Text style={st.evoPillGoldText}>{evoLifecycleLabel}</Text>
-                      </View>
+                          <Text style={st.note}>{fighter.name}’s {fighter.passives.length === 1 ? 'ability is' : 'abilities are'} always on from the start of every battle.</Text>
+                        </>
+                      ))}
+
+                      {w && u && (
+                        <>
+                          {u.kind === 'weapon' && u.level !== undefined && <Text style={[st.rowBody, st.tealStrong]}>Level {u.level}: {w.shortDescription}</Text>}
+                          <Text style={st.rowBody}>{adventureText(w.description)}</Text>
+                          {w.flavorText && !(u.kind === 'weapon' && u.firstWeapon) ? <Text style={st.note}>{adventureText(w.flavorText)}</Text> : null}
+                          {u.kind === 'weapon' && u.level === undefined && (
+                            <View style={st.charmBox} testID="unlock-weapon-keep-note">
+                              <Text style={st.rowTitle}>{u.firstWeapon ? 'Already on your Weapon Belt' : 'You keep this weapon!'}</Text>
+                              <Text style={st.rowBody}>You keep every weapon you unlock! It triggers automatically when you match.</Text>
+                            </View>
+                          )}
+                          {save.bountiesUnlocked && weaponBountyCount > 0 && (
+                            <View style={st.bountyInfoRow} testID="unlock-opens-bounties">
+                              <CraftIcon name="trophy" size={15} />
+                              <Text style={st.bountyInfoText}>Also unlocks {weaponBountyCount} new Bounties at Camp.</Text>
+                            </View>
+                          )}
+                          {charmsFull && !charmEquipped && onSwapCharm && (
+                            <View style={st.charmBox} testID="unlock-swap-box">
+                              <Text style={st.rowTitle}>Swap onto your belt now:</Text>
+                              <View style={st.swapRow}>
+                                {belt.map(equippedId => {
+                                  const ew = getArmoryWeapon(equippedId, builds);
+                                  if (!ew) return null;
+                                  return (
+                                    <TouchableOpacity key={equippedId} testID={`unlock-swap-${equippedId}`} onPress={() => { band.audition(w.id); onSwapCharm(equippedId, w.id); }} style={st.swapBtn} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Swap ${ew.name} out for ${w.name}`}>
+                                      <WeaponArtIcon weaponId={ew.id} fallbackIcon={ew.icon} size={26} />
+                                      <Text style={st.swapBtnText}>Swap {ew.name}</Text>
+                                    </TouchableOpacity>
+                                  );
+                                })}
+                              </View>
+                            </View>
+                          )}
+                        </>
+                      )}
+
+                      {evo && (
+                        <>
+                          <View style={st.evoMetaRow}>
+                            <View style={st.evoPill}>
+                              <CraftIcon name="target" size={13} />
+                              <Text style={st.evoPillText} numberOfLines={1}>{evolutionConditionShort(evo, colorblind)}</Text>
+                            </View>
+                            <View style={st.evoPillGold} testID="unlock-evo-lifecycle">
+                              <CraftIcon name={evoLifecycleCraftIcon} size={13} />
+                              <Text style={st.evoPillGoldText}>{evoLifecycleLabel}</Text>
+                            </View>
+                          </View>
+                          <Text style={[st.rowBody, st.tealStrong]}>Trigger: {evolutionConditionText(evo, colorblind)}</Text>
+                          <EvoRichText text={evo.tagline} evoScaling={evo.evoScaling} style={st.rowBody} />
+                          {!evoWeaponOwned && evoWeapon && <Text style={st.note}>Ready as soon as you unlock {evoWeapon.name} in your Armory!</Text>}
+                          {u?.kind === 'evolution' && u.firstEvolution && evoMechanic && (
+                            <View style={st.charmBox}>
+                              <Text style={st.rowTitle}>How Weapon Evolutions work</Text>
+                              {evoMechanic.body.map((p, k) => <Text key={k} style={st.rowBody}>{p}</Text>)}
+                            </View>
+                          )}
+                        </>
+                      )}
+
+                      {feature && getMechanic(feature.mechanic).body.map((p, k) => <Text key={k} style={st.rowBody}>{p}</Text>)}
+                      {feature?.id === 'coins' && (
+                        <Text style={[st.rowBody, { color: '#8C5D18', fontWeight: '800' }]}>Your purse already holds {save.coins.toLocaleString()}¢ from your Stars!</Text>
+                      )}
                     </View>
-                    <Text style={[st.rowBody, { color: PAPER.tealDark, fontWeight: '800' }]}>
-                      Trigger: {evolutionConditionText(evo, colorblind)}
-                    </Text>
-                    <EvoRichText text={evo.tagline} evoScaling={evo.evoScaling} style={st.rowBody} />
-                    {!evoWeaponOwned && evoWeapon && (
-                      <Text style={st.note}>
-                        Ready as soon as you unlock {evoWeapon.name} in your Armory!
-                      </Text>
-                    )}
-                    {u && u.kind === 'evolution' && u.firstEvolution && evoMechanic && (
-                      <View style={st.charmBox}>
-                        <Text style={st.rowTitle}>How Weapon Evolutions work</Text>
-                        {evoMechanic.body.map((p, k) => <Text key={k} style={st.rowBody}>{p}</Text>)}
-                      </View>
-                    )}
-                  </>
-                )}
-                {feature && getMechanic(feature.mechanic).body.map((p, k) => (
-                  <Text key={k} style={st.rowBody}>{p}</Text>
-                ))}
-                {feature?.id === 'coins' && (
-                  <Text style={[st.rowBody, { color: '#8C5D18', fontWeight: '800' }]}>
-                    Your purse already holds {save.coins.toLocaleString()}¢ from your Stars!
-                  </Text>
-                )}
-              </View>
-              </Rise>
-            </Animated.View>
-          )}
-          </>
+                  </Rise>
+                </Animated.View>
+              )}
+            </>
           )}
         </ScrollView>
 
         <View style={[st.footer, isShortLandscape && st.footerCompact, { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 10 : 18) }]}>
           {!revealed && !isBatchedStep ? (
             <Rise key={`reveal-${i}`} delay={i === 0 ? OPEN_HERO_MS + MS.feedback : MS.feedback} reduced={reduced} style={st.footerInner}>
-            <StitchedButton testID="unlock-reveal" onPress={reveal} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth accessibilityLabel="Reveal">
-              <Text style={st.ctaText}>Reveal</Text>
-            </StitchedButton>
+              <StitchedButton testID="unlock-reveal" onPress={reveal} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth accessibilityLabel="Reveal">
+                <Text style={st.ctaText}>Reveal</Text>
+              </StitchedButton>
             </Rise>
           ) : (
             <Animated.View style={[st.footerInner, leaveStyle]}>
-            <Rise key={`act-${i}`} delay={isBatchedStep ? STAGGER.item : detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={st.footerInner}>
-        {isBatchedStep && (
-          <View style={st.footerCtaWrap}>
-            <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleLeft]}>
-              <CraftIcon name="sparkles" size={16} />
-            </View>
-            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>{isFinalStep ? resolvedFinalLabel : 'Continue'}</Text>
-            </StitchedButton>
-            <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleRight]}>
-              <CraftIcon name="sparkles" size={16} />
-            </View>
-          </View>
-        )}
-        {fighter && (
-          <>
-            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); onUseFighter(fighter.name); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>Fight as {fighter.name}</Text>
-            </StitchedButton>
-            <TouchableOpacity onPress={advance} style={st.secondary}>
-              <Text style={st.secondaryText}>Keep {save.selectedFighter} for now</Text>
-            </TouchableOpacity>
-          </>
-        )}
-        {w && (
-          charmEquipped || charmsFull ? (
-            <>
-              {!charmEquipped && <Text style={st.note}>Your weapon belt is full. Swap weapons on the level preview or at Camp.</Text>}
-              <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-                <Text style={st.ctaText}>
-                  {isFinalStep
-                    ? charmEquipped
-                      ? `Equipped ✓  ${resolvedFinalLabel}`
-                      : resolvedFinalLabel
-                    : charmEquipped
-                      ? 'Equipped ✓  Continue'
-                      : 'Continue'}
-                </Text>
-              </StitchedButton>
-            </>
-          ) : (
-            <>
-              <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); onEquipCharm(w.id); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-                <Text style={st.ctaText}>Equip on belt</Text>
-              </StitchedButton>
-              <TouchableOpacity onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>{mapAndCampOpen ? 'Leave it in the Armory' : 'Save for later'}</Text>
-              </TouchableOpacity>
-            </>
-          )
-        )}
-        {evo && (
-          evoWeapon && evoWeaponOwned && !evoAlreadyEquipped && onEquipEvolution ? (
-            <>
-              <StitchedButton
-                testID="unlock-primary"
-                onPress={() => {
-                  sfx('confirm');
-                  handleEquipEvoAction();
-                  advance();
-                }}
-                variant="gold"
-                size={isShortLandscape ? 'md' : 'lg'}
-                fullWidth
-              >
-                <Text style={st.ctaText}>
-                  {!evoWeaponOnBelt && !charmsFull
-                    ? `Equip ${evoWeapon.name} + ${evo.name}`
-                    : `Equip ${evo.name} on ${evoWeapon.name}`}
-                </Text>
-              </StitchedButton>
-              <TouchableOpacity onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>Keep current evolution</Text>
-              </TouchableOpacity>
-            </>
-          ) : evoWeapon && evoWeaponOwned && !evoWeaponOnBelt && !charmsFull ? (
-            <>
-              <StitchedButton
-                testID="unlock-primary"
-                onPress={() => {
-                  sfx('confirm');
-                  onEquipCharm(evoWeapon.id);
-                  advance();
-                }}
-                variant="gold"
-                size={isShortLandscape ? 'md' : 'lg'}
-                fullWidth
-              >
-                <Text style={st.ctaText}>Equip {evoWeapon.name} on belt</Text>
-              </StitchedButton>
-              <TouchableOpacity onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>Leave in Armory</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>
-                {evoAlreadyEquipped
-                  ? isFinalStep
-                    ? `Equipped ✓  ${resolvedFinalLabel}`
-                    : 'Equipped ✓  Continue'
-                  : isFinalStep
-                    ? resolvedFinalLabel
-                    : 'Continue'}
-              </Text>
-            </StitchedButton>
-          )
-        )}
-        {slotUnlock && (
-          isFinalStep && onOpenArmory ? (
-            <>
-              <StitchedButton
-                testID="unlock-primary"
-                onPress={() => {
-                  sfx('confirm');
-                  finishAndNavigate(onOpenArmory);
-                }}
-                variant="gold"
-                size={isShortLandscape ? 'md' : 'lg'}
-                fullWidth
-              >
-                <Text style={st.ctaText}>Equip a {slotUnlock.slotNumber === 4 ? '4th' : '5th'} Weapon</Text>
-              </StitchedButton>
-              <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
-                <Text style={st.secondaryText}>{resolvedFinalLabel}</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>{isFinalStep ? resolvedFinalLabel : 'Continue'}</Text>
-            </StitchedButton>
-          )
-        )}
-        {feature && (
-          openFeature ? (
-            <>
-              <StitchedButton
-                testID="unlock-primary"
-                onPress={() => {
-                  sfx('confirm');
-                  finishAndNavigate(() => onOpenFeature?.(feature.id));
-                }}
-                variant="gold"
-                size={isShortLandscape ? 'md' : 'lg'}
-                fullWidth
-              >
-                <Text style={st.ctaText}>{featureCtaLabel}</Text>
-              </StitchedButton>
-              {feature.id !== 'workshop' && (
-                <TouchableOpacity testID="unlock-later" onPress={advance} style={st.secondary}>
-                  <Text style={st.secondaryText}>{resolvedFinalLabel}</Text>
-                </TouchableOpacity>
-              )}
-            </>
-          ) : (
-            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>{isFinalStep ? resolvedFinalLabel : 'Continue'}</Text>
-            </StitchedButton>
-          )
-        )}
-        {path && (
-          isFinalStep && onShowPath ? (
-            <StitchedButton
-              testID="unlock-primary"
-              onPress={() => { sfx('confirm'); finishAndNavigate(() => onShowPath(path.id)); }}
-              variant="gold"
-              size={isShortLandscape ? 'md' : 'lg'}
-              fullWidth
-            >
-              <Text style={st.ctaText}>Show me on the map</Text>
-            </StitchedButton>
-          ) : (
-            <StitchedButton testID="unlock-primary" onPress={() => { sfx('confirm'); advance(); }} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
-              <Text style={st.ctaText}>{isFinalStep ? resolvedFinalLabel : 'Continue'}</Text>
-            </StitchedButton>
-          )
-        )}
-            </Rise>
+              <Rise key={`act-${i}`} delay={isBatchedStep ? STAGGER.item : detailAt(2, i > 0) - SWAP_MS} reduced={reduced} style={st.footerInner}>
+                {footerAction.note && <Text style={st.note}>{footerAction.note}</Text>}
+                <View style={st.footerCtaWrap}>
+                  {footerAction.sparkles && <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleLeft]}><CraftIcon name="sparkles" size={16} /></View>}
+                  <StitchedButton testID="unlock-primary" onPress={footerAction.onPress} variant="gold" size={isShortLandscape ? 'md' : 'lg'} fullWidth>
+                    <Text style={st.ctaText}>{footerAction.label}</Text>
+                  </StitchedButton>
+                  {footerAction.sparkles && <View pointerEvents="none" style={[st.footerSparkle, st.footerSparkleRight]}><CraftIcon name="sparkles" size={16} /></View>}
+                </View>
+                {footerAction.secondary && (
+                  <TouchableOpacity testID={footerAction.secondary.testID} onPress={advance} style={st.secondary}>
+                    <Text style={st.secondaryText}>{footerAction.secondary.label}</Text>
+                  </TouchableOpacity>
+                )}
+              </Rise>
             </Animated.View>
           )}
         </View>
@@ -1504,32 +790,13 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
 
 const st = StyleSheet.create({
   overlay: { flex: 1 },
+  flex1: { flex: 1 },
+  stretch: { alignSelf: 'stretch' },
+  tealStrong: { color: PAPER.tealDark, fontWeight: '800' },
   scrollView: { flex: 1, minHeight: 0 },
   topActions: { position: 'absolute', right: 14, zIndex: 20 },
-  claimAllBtn: {
-    position: 'relative',
-    minHeight: 34,
-    paddingHorizontal: 13,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: PAPER.goldEdge,
-    backgroundColor: PAPER.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  claimAllStitch: {
-    position: 'absolute',
-    top: 3,
-    right: 3,
-    bottom: 3,
-    left: 3,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(116, 79, 14, 0.5)',
-  },
+  claimAllBtn: { position: 'relative', minHeight: 34, paddingHorizontal: 13, paddingVertical: 6, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.goldEdge, backgroundColor: PAPER.gold, alignItems: 'center', justifyContent: 'center' },
+  claimAllStitch: insetStitchStyle(3, 7, 'rgba(116, 79, 14, 0.5)'),
   claimAllText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 12.5, letterSpacing: 0.3 },
   scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 58, paddingBottom: 10, gap: 8, maxWidth: 460, width: '100%', alignSelf: 'center' },
   scrollBatched: { justifyContent: 'flex-start', gap: 6 },
@@ -1548,8 +815,6 @@ const st = StyleSheet.create({
   heroTitleText: { letterSpacing: 0.2 },
   eyebrowRibbon: { alignSelf: 'center', marginHorizontal: 16, maxWidth: '92%' },
   eyebrowContentRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, flexShrink: 1 },
-  eyebrowStarsGroup: { flexDirection: 'row', alignItems: 'center', gap: 1.5, flexShrink: 0 },
-  eyebrowDash: { fontFamily: DISPLAY_FONT, color: '#8C6220', fontWeight: '900', fontSize: 11, marginHorizontal: 1 },
   revealRing: { position: 'absolute', width: 170, height: 170, borderRadius: 85, borderWidth: 3.5, top: 24 },
   revealRingCompactPortrait: { width: 136, height: 136, borderRadius: 68 },
   eyebrow: { flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', letterSpacing: 1.1, fontSize: 11, textTransform: 'uppercase', textAlign: 'center' },
@@ -1557,120 +822,27 @@ const st = StyleSheet.create({
   pedestalStageSlot: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
   rays: { position: 'absolute', width: 240, height: 240, alignItems: 'center', justifyContent: 'center', top: 0 },
   ray: { position: 'absolute', width: 5, height: 240, opacity: 0.14, borderRadius: 3 },
-  heroStandee: {
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    backgroundColor: 'transparent',
-  },
-  heroGroundedWrap: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  heroPawShadow: {
-    position: 'absolute',
-    bottom: 6,
-    width: 108,
-    height: 15,
-    borderRadius: 54,
-    backgroundColor: 'rgba(84, 52, 8, 0.42)',
-  },
-  heroStandeeCompactPortrait: { alignItems: 'center', justifyContent: 'flex-end' },
-  heroStandeeCompact: { alignItems: 'center', justifyContent: 'flex-end' },
+  heroStandee: { alignItems: 'center', justifyContent: 'flex-end', backgroundColor: 'transparent' },
+  heroGroundedWrap: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
+  heroPawShadow: { position: 'absolute', bottom: 6, width: 108, height: 15, borderRadius: 54, backgroundColor: 'rgba(84, 52, 8, 0.42)' },
   evoHeroWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
-  evoMedallion: {
-    position: 'absolute',
-    right: -12,
-    bottom: -10,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#4C1D95',
-    borderWidth: 2.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  evoMedallion: { position: 'absolute', right: -12, bottom: -10, width: 40, height: 40, borderRadius: 20, backgroundColor: '#4C1D95', borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
   tease: { fontFamily: BODY_FONT, color: '#EFE4CE', fontSize: 15.5, fontWeight: '700', textAlign: 'center' },
+  detailHost: { alignSelf: 'stretch', alignItems: 'center' },
   nameRibbonWrap: { alignSelf: 'stretch', alignItems: 'center', marginTop: -8 },
   nameRibbon: { alignSelf: 'stretch', width: '100%', maxWidth: 370 },
   nameRibbonInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   name: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 18, textAlign: 'center', flexShrink: 1 },
   nameCompactPortrait: { fontSize: 16 },
-  rarityBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: PAPER.gold,
-    borderWidth: 1,
-    borderColor: PAPER.goldEdge,
-  },
+  rarityBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: PAPER.gold, borderWidth: 1, borderColor: PAPER.goldEdge },
   rarity: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', letterSpacing: 1.1, fontSize: 9.5, textAlign: 'center', textTransform: 'uppercase' },
-  card: {
-    position: 'relative',
-    alignSelf: 'stretch',
-    backgroundColor: PAPER.cream,
-    borderRadius: 15,
-    borderWidth: 1.5,
-    borderBottomWidth: 3.5,
-    borderColor: '#C5AD89',
-    borderBottomColor: '#9E7F56',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 8,
-    overflow: 'hidden',
-  },
-  cardStitch: {
-    position: 'absolute',
-    top: 4.5,
-    right: 4.5,
-    bottom: 4.5,
-    left: 4.5,
-    borderRadius: 10.5,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#BFA786',
-  },
-  programQuoteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  programQuoteAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: PAPER.creamDeep,
-    borderWidth: 1.5,
-    borderColor: '#C9B390',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  programQuoteBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 1,
-  },
-  programQuoteSpeaker: {
-    fontFamily: DISPLAY_FONT,
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 1,
-    color: '#8C5D18',
-  },
-  programQuoteText: {
-    fontFamily: BODY_FONT,
-    fontSize: 13.5,
-    lineHeight: 18,
-    fontWeight: '700',
-    color: PAPER.ink,
-    flexShrink: 1,
-  },
-  programDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#D2C0A2',
-    marginVertical: 1,
-  },
+  card: { position: 'relative', alignSelf: 'stretch', backgroundColor: PAPER.cream, borderRadius: 15, borderWidth: 1.5, borderBottomWidth: 3.5, borderColor: '#C5AD89', borderBottomColor: '#9E7F56', paddingHorizontal: 14, paddingVertical: 12, gap: 8, overflow: 'hidden' },
+  programQuoteRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  programQuoteAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderColor: '#C9B390', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  programQuoteBody: { flex: 1, minWidth: 0, gap: 1 },
+  programQuoteSpeaker: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 1, color: '#8C5D18' },
+  programQuoteText: { fontFamily: BODY_FONT, fontSize: 13.5, lineHeight: 18, fontWeight: '700', color: PAPER.ink, flexShrink: 1 },
+  programDivider: { height: StyleSheet.hairlineWidth, backgroundColor: '#D2C0A2', marginVertical: 1 },
   cardTitle: { fontFamily: DISPLAY_FONT, color: '#8C5D18', fontWeight: '900', letterSpacing: 1.4, fontSize: 10.5, textTransform: 'uppercase' },
   row: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   rowIcon: { width: 40, height: 40, borderRadius: 9, backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderColor: PAPER.kraftDark, alignItems: 'center', justifyContent: 'center' },
@@ -1678,65 +850,16 @@ const st = StyleSheet.create({
   rowTag: { color: '#8C5D18', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   rowBody: { fontFamily: BODY_FONT, color: PAPER.ink, fontSize: 13.5, lineHeight: 19, flexShrink: 1, fontWeight: '600' },
   note: { fontFamily: BODY_FONT, color: '#665240', fontSize: 12.5, lineHeight: 17, fontStyle: 'italic', flexShrink: 1 },
-  bountyInfoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    alignSelf: 'stretch',
-    borderTopWidth: 1,
-    borderTopColor: '#D8C7AB',
-    paddingTop: 7,
-  },
+  bountyInfoRow: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'stretch', borderTopWidth: 1, borderTopColor: '#D8C7AB', paddingTop: 7 },
   bountyInfoText: { flex: 1, flexShrink: 1, color: PAPER.ink, fontWeight: '700', fontSize: 12.5 },
   evoMetaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  evoPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: '#DCF0EC',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: '#7CBAB2',
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    maxWidth: '100%',
-  },
+  evoPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#DCF0EC', borderRadius: 999, borderWidth: 1, borderColor: '#7CBAB2', paddingHorizontal: 9, paddingVertical: 3, maxWidth: '100%' },
   evoPillText: { flexShrink: 1, color: PAPER.tealDark, fontSize: 12, fontWeight: '800' },
-  evoPillGold: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#F7E7BE',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: PAPER.goldDark,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-  },
+  evoPillGold: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F7E7BE', borderRadius: 999, borderWidth: 1, borderColor: PAPER.goldDark, paddingHorizontal: 9, paddingVertical: 3 },
   evoPillGoldText: { color: '#784E10', fontSize: 12, fontWeight: '800' },
-  slotStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 4,
-  },
-  slotBox: {
-    width: 46,
-    height: 46,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#C5AD89',
-    backgroundColor: PAPER.creamDeep,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  slotBoxNew: {
-    backgroundColor: PAPER.gold,
-    borderColor: PAPER.goldEdge,
-    borderWidth: 2.5,
-    gap: 1,
-  },
+  slotStrip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 4 },
+  slotBox: { width: 46, height: 46, borderRadius: 10, borderWidth: 2, borderColor: '#C5AD89', backgroundColor: PAPER.creamDeep, alignItems: 'center', justifyContent: 'center' },
+  slotBoxNew: { backgroundColor: PAPER.gold, borderColor: PAPER.goldEdge, borderWidth: 2.5, gap: 1 },
   slotIdxText: { color: '#7A644E', fontSize: 14, fontWeight: '900' },
   slotNewTag: { color: INK, fontSize: 8.5, fontWeight: '900', letterSpacing: 0.5 },
   charmBox: { borderTopWidth: 1, borderTopColor: '#D8C7AB', paddingTop: 8, gap: 5 },
@@ -1744,34 +867,11 @@ const st = StyleSheet.create({
   swapBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PAPER.creamDeep, borderWidth: 1.5, borderColor: PAPER.kraftDark, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, maxWidth: '100%' },
   swapBtnText: { color: PAPER.ink, fontWeight: '800', fontSize: 13, flexShrink: 1 },
   ctaText: { flexShrink: 1, fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '900', fontSize: 15.5, letterSpacing: 1.1, textTransform: 'uppercase', textAlign: 'center' },
-  secondary: {
-    minHeight: 36,
-    paddingHorizontal: 18,
-    paddingVertical: 7,
-    borderRadius: 11,
-    backgroundColor: '#EFE4CE',
-    borderWidth: 1.5,
-    borderBottomWidth: 2.5,
-    borderColor: '#C5AD89',
-    borderBottomColor: '#9E7F56',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  secondary: { minHeight: 36, paddingHorizontal: 18, paddingVertical: 7, borderRadius: 11, backgroundColor: '#EFE4CE', borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#C5AD89', borderBottomColor: '#9E7F56', alignItems: 'center', justifyContent: 'center' },
   secondaryText: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontWeight: '800', fontSize: 13, letterSpacing: 0.2 },
   batchContainer: { alignSelf: 'stretch', gap: 12 },
-  batchList: { alignSelf: 'stretch', gap: 12 },
-  batchEquipBtn: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: PAPER.gold,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: PAPER.goldEdge,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
+  batchItemWrap: { alignSelf: 'stretch', gap: 6 },
+  batchEquipBtn: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PAPER.gold, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.goldEdge, paddingHorizontal: 12, paddingVertical: 6 },
   batchEquipBtnText: { color: PAPER.ink, fontWeight: '900', fontSize: 12.5 },
 });
 

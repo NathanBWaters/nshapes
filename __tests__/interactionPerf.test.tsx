@@ -77,33 +77,9 @@ jest.mock('@/components/Card', () => {
   };
 });
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  Pattern: 'Pattern',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-  ClipPath: 'ClipPath',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
-jest.mock('@/components/Icon', () => {
-  const R = require('react');
-  const { Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return R.createElement(RNText, null, name);
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconSimpleText());
 
 const SAMPLE_CARD: CardModel = {
   id: 'perf-card-1',

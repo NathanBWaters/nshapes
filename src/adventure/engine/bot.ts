@@ -4,9 +4,10 @@
  * it is given, or with a BuildPlan gears up first like a player at the
  * preview (botBuilds.ts: skill nodes for the stars earned, charms, evolutions).
  */
-import { setWouldGrow } from './growth';
+import { activeSetGrowthMask, setMatchesGrowthMask } from './growth';
 import type { AttributeName, Card } from '@/types';
 import { isValidCombination } from '@/utils/gameUtils';
+import { attrsToMask, countInvalidTripleAttrs } from '@/utils/setMath';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { getBoardSizeForAttributes } from '@/utils/gameConfig';
 import type { AdventureSave, ChallengeDef, LevelDef, RunReliefOptions, RunState } from '../types';
@@ -26,7 +27,7 @@ import { albumPageOf } from './gear';
 import { levelChallengesOf } from '../data/levelChallenges';
 import type { Modifiers } from '../rules/types';
 import { growthModifiers } from '../data/weaponGrowth';
-import { setAdvancesChargingEvo } from './evolutions';
+import { prepSetAdvancingEvos, scorePreppedSetEvos } from './evolutions';
 import { challengeCount } from './challenges';
 import { isCardEmber, snareTarget } from './fight';
 import { cardExplicitMarks, isCardHazard, isCardMarked, isCardSticky } from './cardPredicates';
@@ -57,17 +58,36 @@ const sampleStandardNormal = (rng: Rng): number => {
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 };
 
+const EMPTY_STR_SET: ReadonlySet<string> = new Set();
+const EMPTY_NUM_SET: ReadonlySet<number> = new Set();
+
 const trapCards = (s: RunState) => {
-  const defusers = new Set<string>();
-  const snared = new Set<string>();
-  s.board.forEach((c, i) => {
-    if (!c.snare) return;
-    snared.add(c.id);
-    const t = snareTarget(i, c.snare, s.board.length);
-    if (t !== null) defusers.add(s.board[t].id);
-  });
-  const bombs = new Set([...s.timeBombIds, ...s.board.filter(c => c.hasBomb || c.hasCountdown).map(c => c.id)]);
-  return { defusers, snared, bombs };
+  let defusers: Set<string> | null = null;
+  let snared: Set<string> | null = null;
+  let bombs: Set<string> | null = s.timeBombIds.length > 0 ? new Set(s.timeBombIds) : null;
+  const board = s.board;
+  const len = board.length;
+  for (let i = 0; i < len; i++) {
+    const c = board[i];
+    if (c.snare) {
+      if (!snared) snared = new Set();
+      snared.add(c.id);
+      const t = snareTarget(i, c.snare, len);
+      if (t !== null) {
+        if (!defusers) defusers = new Set();
+        defusers.add(board[t].id);
+      }
+    }
+    if (c.hasBomb || c.hasCountdown) {
+      if (!bombs) bombs = new Set();
+      bombs.add(c.id);
+    }
+  }
+  return {
+    defusers: defusers ?? EMPTY_STR_SET,
+    snared: snared ?? EMPTY_STR_SET,
+    bombs: bombs ?? EMPTY_STR_SET,
+  };
 };
 
 type Goal = ChallengeDef['kind'] | 'triple' | 'faceDown' | 'safe';
@@ -132,29 +152,6 @@ const currentModifiers = (s: RunState): Modifiers =>
     blankEvolutionRules: s.blankEvolutionRules,
   });
 
-/** Count how many charging or active-permanent weapon evolutions a candidate Set actively advances. */
-const countChargingEvosAdvanced = (
-  s: RunState,
-  set: readonly Card[],
-  slots: readonly number[],
-  linkedSlots: ReadonlySet<number>,
-): number => {
-  if (s.weaponEvolutions.length === 0) return 0;
-  let hits = 0;
-  for (const t of s.weaponEvolutions) {
-    if (t.phase === 'charging') {
-      if (setAdvancesChargingEvo(s, set, slots, linkedSlots, t)) {
-        hits += t.almostReady ? 2 : 1;
-      }
-    } else if (t.phase === 'active' && t.permanent) {
-      if (setAdvancesChargingEvo(s, set, slots, linkedSlots, t)) {
-        hits += t.almostReady ? 1.5 : 0.75;
-      }
-    }
-  }
-  return hits;
-};
-
 /** Monkey: reorder `[c0, c1, c2]` ascending by value so the highest-value card lands at index 2 (3rd tap). */
 const orderSetForFighter = (s: RunState, set: Card[]): Card[] => {
   if (!s.passives.includes('third_card_crown') || set.length !== 3) return set;
@@ -203,10 +200,17 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   const care = bot.searchCare ?? (bot.huntsRainbows ? 0.6 : 0.3);
   const focus = bot.parryFocus ?? (bot.name === 'expert' ? 0.96 : bot.huntsRainbows ? 0.85 : 0.6);
   const { defusers, snared, bombs } = trapCards(s);
-  const has = (set: Card[], ids: Set<string>) => set.some(c => ids.has(c.id));
+  const has = (set: Card[], ids: ReadonlySet<string>) =>
+    ids.size > 0 && (ids.has(set[0].id) || ids.has(set[1].id) || ids.has(set[2].id));
   const prefer = (pred: (set: Card[]) => boolean, chance = care) => {
-    const hits = sets.filter(pred);
-    return hits.length && rng.next() < chance ? rng.pick(hits) : null;
+    let hits: Card[][] | null = null;
+    for (let i = 0; i < sets.length; i++) {
+      if (pred(sets[i])) {
+        if (!hits) hits = [];
+        hits.push(sets[i]);
+      }
+    }
+    return hits && rng.next() < chance ? rng.pick(hits) : null;
   };
   const simplifiedAttrs = s.simplified
     ? [s.simplified.attribute, ...(s.simplified.also ? [s.simplified.also.attribute] : [])]
@@ -220,20 +224,33 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     s.fighter === 'Emperor Penguin';
 
   const slotById = new Map<string, number>();
-  s.board.forEach((c, i) => slotById.set(c.id, i));
-  const linkedSlots = new Set<number>();
-  for (const conn of s.connections) {
-    linkedSlots.add(conn.positionA);
-    linkedSlots.add(conn.positionB);
+  for (let i = 0; i < s.board.length; i++) slotById.set(s.board[i].id, i);
+  let linkedSlots: ReadonlySet<number> = EMPTY_NUM_SET;
+  if (s.connections.length > 0) {
+    const ls = new Set<number>();
+    for (let i = 0; i < s.connections.length; i++) {
+      const conn = s.connections[i];
+      ls.add(conn.positionA);
+      ls.add(conn.positionB);
+    }
+    linkedSlots = ls;
   }
+
+  const preppedEvos = prepSetAdvancingEvos(s.weaponEvolutions);
+  const growthMask = activeSetGrowthMask(s);
+  const slotsBuf: [number, number, number] = [-1, -1, -1];
 
   const goalPick = (goal: Goal): Card[] | null => {
     switch (goal) {
       case 'evolutions':
-        return prefer(set => {
-          const slots = set.map(c => slotById.get(c.id) ?? -1);
-          return countChargingEvosAdvanced(s, set, slots, linkedSlots) > 0;
-        }, focus);
+        return preppedEvos
+          ? prefer(set => {
+              slotsBuf[0] = slotById.get(set[0].id) ?? -1;
+              slotsBuf[1] = slotById.get(set[1].id) ?? -1;
+              slotsBuf[2] = slotById.get(set[2].id) ?? -1;
+              return scorePreppedSetEvos(s, set, slotsBuf, linkedSlots, preppedEvos) > 0;
+            }, focus)
+          : null;
       case 'defuseTraps': return prefer(set => has(set, bombs) || has(set, defusers), focus);
       case 'fullHearts':
       case 'safe':
@@ -287,9 +304,14 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       picked = prefer(set => setMatchesCounter(set, s.attributes, effCounter), focus);
     }
   }
-  picked ??= prefer(set => set.some(c => c.thornAt !== undefined && c.thornAt - s.elapsedMs <= 8000), focus);
+  const hasAnyThorn = s.board.some(c => c.thornAt !== undefined && c.thornAt - s.elapsedMs <= 8000);
+  if (hasAnyThorn) {
+    picked ??= prefer(set => set.some(c => c.thornAt !== undefined && c.thornAt - s.elapsedMs <= 8000), focus);
+  }
   for (const goal of chasing(s)) picked ??= goalPick(goal);
-  picked ??= prefer(set => has(set, bombs) || has(set, defusers), focus);
+  if (bombs.size > 0 || defusers.size > 0) {
+    picked ??= prefer(set => has(set, bombs) || has(set, defusers), focus);
+  }
   if (picked) return orderSetForFighter(s, picked);
 
   const hasCairnPassive = s.passives.includes('living_monument');
@@ -304,22 +326,26 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   const hasStormPassive = s.passives.includes('voltaic_storm');
 
   const mirrorHeld = (m.mirrorDamage ?? 0) > 0;
-  const mirrorSlots = new Set<number>();
+  let mirrorSlots: ReadonlySet<number> = EMPTY_NUM_SET;
   if (mirrorHeld) {
-    for (const i of s.gear.lastSetSlots) mirrorSlots.add(i);
+    const ms = new Set<number>();
+    for (const i of s.gear.lastSetSlots) ms.add(i);
     const depth = Math.round(m.mirrorDepth ?? 0);
     for (let k = 0; k < Math.min(depth, s.gear.mirrorMemory.length); k++) {
-      for (const i of s.gear.mirrorMemory[k]) mirrorSlots.add(i);
+      for (const i of s.gear.mirrorMemory[k]) ms.add(i);
     }
+    mirrorSlots = ms;
   }
 
   const ropeHeld = (m.tightropeDamage ?? 0) > 0 && s.gear.lastSetSlots.length > 0;
-  const ropeSlots = new Set<number>();
+  let ropeSlots: ReadonlySet<number> = EMPTY_NUM_SET;
   if (ropeHeld) {
+    const rs = new Set<number>();
     for (const i of s.gear.lastSetSlots) {
-      ropeSlots.add(i);
-      for (const adj of getAdjacentIndices(i, s.board.length)) ropeSlots.add(adj);
+      rs.add(i);
+      for (const adj of getAdjacentIndices(i, s.board.length)) rs.add(adj);
     }
+    ropeSlots = rs;
   }
 
   const albumHeld = (m.albumDamage ?? 0) > 0;
@@ -340,16 +366,22 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
             ? 0.2
             : 0.05;
   const nAttrs = s.attributes.length;
+  const hasDimensionGate = Boolean(currentDimensionStep(s)?.gate);
+  const needRainbowScore = bot.huntsRainbows && hasRainbowPayoff;
+  const hasSnared = snared.size > 0;
+  const hasLinked = linkedSlots.size > 0;
+  const slotBonus = s.slotBonus;
 
   let bestScore = -Infinity;
   let bestSets: Card[][] = [];
 
-  for (const set of sets) {
+  for (let si = 0; si < sets.length; si++) {
+    const set = sets[si];
     let score = 0;
-    let diffCache: number | null = null;
-    const getDiff = () => (diffCache ??= countDifferentAttributes(set, s.attributes));
-    const slots = set.map(c => slotById.get(c.id) ?? -1);
-    const isRb = rainbow(set);
+    let diffCache = -1;
+    slotsBuf[0] = slotById.get(set[0].id) ?? -1;
+    slotsBuf[1] = slotById.get(set[1].id) ?? -1;
+    slotsBuf[2] = slotById.get(set[2].id) ?? -1;
     let wantedCount = 0;
     let bonusPtsCards = 0;
     let linkedCount = 0;
@@ -360,9 +392,9 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     let hasSoloShackle = false;
     let hasDecoyPair = false;
 
-    for (let i = 0; i < set.length; i++) {
+    for (let i = 0; i < 3; i++) {
       const c = set[i];
-      const slot = slots[i];
+      const slot = slotsBuf[i];
       if (c.holo) score += 12 * surgeMult;
       const explicitMarks = cardExplicitMarks(c);
       if (explicitMarks > 0) score += (markerHeld ? 10 : 8) * explicitMarks;
@@ -382,23 +414,27 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       if (c.hot) score += 11;
       if (c.twinOf) score += 9;
       if (c.shackle) {
-        if (set.some(o => o.id === c.shackle)) hasShacklePair = true;
+        const sh = c.shackle;
+        if (set[0].id === sh || set[1].id === sh || set[2].id === sh) hasShacklePair = true;
         else hasSoloShackle = true;
       }
-      if (c.decoyOf && set.some(o => o.id === c.decoyOf)) hasDecoyPair = true;
+      if (c.decoyOf) {
+        const dc = c.decoyOf;
+        if (set[0].id === dc || set[1].id === dc || set[2].id === dc) hasDecoyPair = true;
+      }
       if (bountyHeld && !c.isWild && cardAttrValue(c, s.gear.bounty!.attribute) === s.gear.bounty!.value) {
         wantedCount += 1;
       }
       if (tarHeld && c.tar !== undefined) hasTar = true;
       if ((c.bonusPoints ?? 0) >= 4) bonusPtsCards += 1;
       if (slot >= 0) {
-        const slotPow = s.slotBonus?.[slot] ?? 0;
+        const slotPow = slotBonus ? (slotBonus[slot] ?? 0) : 0;
         if (slotPow > 0) score += Math.min(18, slotPow * 1.5);
-        if (linkedSlots.has(slot)) linkedCount += 1;
+        if (hasLinked && linkedSlots.has(slot)) linkedCount += 1;
         if (ropeHeld && ropeSlots.has(slot)) touchesRope = true;
         if (mirrorHeld && mirrorSlots.has(slot)) touchesMirror = true;
       }
-      if (snared.has(c.id)) score -= 22;
+      if (hasSnared && snared.has(c.id)) score -= 22;
     }
 
     if (hasShacklePair) score += 14;
@@ -412,27 +448,40 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     if (mirrorHeld && touchesMirror) score += 7;
     if (albumHeld && albumPageOf(set, s.attributes, s.gear.album, s.gear.albumPages) !== null) score += 8;
     if (oddHeld) {
-      const d = getDiff();
-      if (d === 1 || (nAttrs >= 4 && d === nAttrs - 1)) score += 8;
+      if (diffCache < 0) diffCache = countDifferentAttributes(set, s.attributes);
+      if (diffCache === 1 || (nAttrs >= 4 && diffCache === nAttrs - 1)) score += 8;
     }
-    if (setWouldGrow(s, set, s.attributes)) score += 6;
-    const evoHits = countChargingEvosAdvanced(s, set, slots, linkedSlots);
-    if (evoHits > 0) score += evoHits * 9;
-    if (bot.huntsRainbows && hasRainbowPayoff && isRb) {
+    if (growthMask !== 0 && setMatchesGrowthMask(s, set, slotsBuf, s.attributes, growthMask)) score += 6;
+    if (preppedEvos) {
+      const evoHits = scorePreppedSetEvos(s, set, slotsBuf, linkedSlots, preppedEvos);
+      if (evoHits > 0) score += evoHits * 9;
+    }
+    if (needRainbowScore && rainbow(set)) {
       score += 11 * surgeMult;
     }
 
     // 8 Brotato fighters: passive-aware Set scoring
     if (hasCairnPassive) {
-      const cairns = set.filter(c => (c.cairnTier ?? 0) > 0);
-      if (cairns.length >= 2) score += 42;
-      else if (cairns.some(c => (c.cairnTier ?? 0) >= 3)) score += 36;
-      else if (cairns.length === 1) score += 24 + (cairns[0].cairnErosion === 1 ? 10 : 0);
+      let cairnCount = 0;
+      let hasTier3 = false;
+      let firstErosion = 0;
+      for (let i = 0; i < 3; i++) {
+        const ct = set[i].cairnTier ?? 0;
+        if (ct > 0) {
+          cairnCount++;
+          if (ct >= 3) hasTier3 = true;
+          if (cairnCount === 1) firstErosion = set[i].cairnErosion ?? 0;
+        }
+      }
+      if (cairnCount >= 2) score += 42;
+      else if (hasTier3) score += 36;
+      else if (cairnCount === 1) score += 24 + (firstErosion === 1 ? 10 : 0);
       else if (hasCairnOnBoard) score -= 10;
     }
     if (hasEmberPassive) {
       let emberHits = 0;
-      for (const c of set) {
+      for (let i = 0; i < 3; i++) {
+        const c = set[i];
         if (c.emberUntil !== undefined) {
           emberHits += 1;
           score += c.emberUntil - s.elapsedMs <= 2500 ? 30 : 18;
@@ -444,18 +493,18 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       if (emberHits === 0 && hasEmberOnBoard) score -= 12;
     }
     if (hasLadderPassive) {
-      const diff = getDiff();
+      if (diffCache < 0) diffCache = countDifferentAttributes(set, s.attributes);
       const prev = s.passive.prismPrevDiff;
-      if (prev > 0 && diff > prev) {
-        score += diff === prev + 1 ? 26 : 20;
-      } else if (prev > 0 && diff === prev && !s.passive.prismFreeNote) {
+      if (prev > 0 && diffCache > prev) {
+        score += diffCache === prev + 1 ? 26 : 20;
+      } else if (prev > 0 && diffCache === prev && !s.passive.prismFreeNote) {
         score -= 32;
-      } else if ((prev === 0 || prev >= nAttrs) && diff === 1) {
+      } else if ((prev === 0 || prev >= nAttrs) && diffCache === 1) {
         score += 14;
       }
     }
     if (hasMimicPassive) {
-      const veiledInSet = set.filter(c => Boolean(c.veiled)).length;
+      const veiledInSet = (set[0].veiled ? 1 : 0) + (set[1].veiled ? 1 : 0) + (set[2].veiled ? 1 : 0);
       const chain = s.passive.platypusBlindChain ?? 0;
       const multiWanted =
         veiledCountOnBoard >= 3 ||
@@ -470,27 +519,24 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       }
     }
     if (hasMonkeyPassive && set.length === 3) {
-      const vals = set
-        .map((c, idx) => {
-          const sl = slots[idx];
-          const slotPow = sl >= 0 ? (s.slotBonus?.[sl] ?? 0) : 0;
-          return 2 + (c.holo ? 6 : 0) + (c.bonusPoints ?? 0) + slotPow + (c.bonusMoney ?? 0) * 1.5;
-        })
-        .sort((a, b) => a - b);
+      const v0 = 2 + (set[0].holo ? 6 : 0) + (set[0].bonusPoints ?? 0) + (slotsBuf[0] >= 0 ? (slotBonus?.[slotsBuf[0]] ?? 0) : 0) + (set[0].bonusMoney ?? 0) * 1.5;
+      const v1 = 2 + (set[1].holo ? 6 : 0) + (set[1].bonusPoints ?? 0) + (slotsBuf[1] >= 0 ? (slotBonus?.[slotsBuf[1]] ?? 0) : 0) + (set[1].bonusMoney ?? 0) * 1.5;
+      const v2 = 2 + (set[2].holo ? 6 : 0) + (set[2].bonusPoints ?? 0) + (slotsBuf[2] >= 0 ? (slotBonus?.[slotsBuf[2]] ?? 0) : 0) + (set[2].bonusMoney ?? 0) * 1.5;
+      const maxV = v0 >= v1 ? (v0 >= v2 ? v0 : v2) : (v1 >= v2 ? v1 : v2);
+      const sumOthers = v0 + v1 + v2 - maxV;
       // Reward high-variance Sets where 1 strong 3rd card dwarfs 2 cheap early cards
-      const crownLift = vals[2] * 2 - (vals[0] + vals[1]) * 0.5;
+      const crownLift = maxV * 2 - sumOthers * 0.5;
       score += Math.max(0, crownLift * 1.4);
-      if (set.some(c => Boolean(c.holo))) score += 10;
+      if (set[0].holo || set[1].holo || set[2].holo) score += 10;
     }
     if (hasStormPassive) {
-      const isAllBolt = set.every(c => c.isWild || c.shape === 'squiggle');
-      if (isAllBolt) {
+      if ((set[0].isWild || set[0].shape === 'squiggle') && (set[1].isWild || set[1].shape === 'squiggle') && (set[2].isWild || set[2].shape === 'squiggle')) {
         score += s.passive.stormTier === 0 ? 32 : s.passive.stormTier === 1 ? 26 : 16;
       }
     }
 
     // Dynamic Dimension Gate prioritization: fast-tracking +1D = ×4 damage jump!
-    if (setAdvancesDimensionGate(s, set, slots, linkedSlots, { bombs, defusers })) {
+    if (hasDimensionGate && setAdvancesDimensionGate(s, set, slotsBuf, linkedSlots, { bombs, defusers })) {
       score += 42;
     }
     if (score > bestScore + 1) {
@@ -501,7 +547,6 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     }
   }
 
-  const hasDimensionGate = Boolean(currentDimensionStep(s)?.gate);
   const passiveAware =
     hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasMonkeyPassive || hasStormPassive || hasDimensionGate;
   const pickChance = ropeHeld
@@ -525,12 +570,17 @@ export const pickBotSet = (s: RunState, sets: Card[][], bot: BotProfile, seed = 
 
 const nearMiss = (cards: Card[], attrs: AttributeName[], rng: Rng): Card[] | null => {
   const pool = rng.shuffle(cards);
-  for (let i = 0; i < pool.length; i++)
-    for (let j = i + 1; j < pool.length; j++)
-      for (let k = j + 1; k < pool.length; k++) {
-        const v = isValidCombination([pool[i], pool[j], pool[k]], attrs);
-        if (!v.isValid && v.invalidAttributes.length === 1) return [pool[i], pool[j], pool[k]];
+  const mask = attrsToMask(attrs);
+  const len = pool.length;
+  for (let i = 0; i < len; i++) {
+    const a = pool[i];
+    for (let j = i + 1; j < len; j++) {
+      const b = pool[j];
+      for (let k = j + 1; k < len; k++) {
+        if (countInvalidTripleAttrs(a, b, pool[k], mask) === 1) return [a, b, pool[k]];
       }
+    }
+  }
   return null;
 };
 
@@ -624,7 +674,15 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       continue;
     }
     const fullBoard = s.level.rules.boardSize ?? getBoardSizeForAttributes(s.attributes.length);
-    const selectableCount = s.board.filter(isSelectable).length;
+    let selectableCount = 0;
+    let hasSelectableWild = false;
+    for (let bi = 0; bi < s.board.length; bi++) {
+      const c = s.board[bi];
+      if (isSelectable(c)) {
+        selectableCount++;
+        if (c.isWild) hasSelectableWild = true;
+      }
+    }
     const crowd = boardCrowdFactor(selectableCount, fullBoard);
     const sigma = bot.findTimeSigma && bot.findTimeSigma > 0 ? bot.findTimeSigma : 0;
     const pace =
@@ -632,7 +690,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         ? Math.min(bot.maxPaceMultiplier ?? 5.0, Math.max(0.3, Math.exp(sampleStandardNormal(rng) * sigma)))
         : 0.6 + rng.next() * 0.8;
     const traits = effectiveDimensions(s);
-    const wild = s.board.some(c => c.isWild && isSelectable(c)) ? 0.65 : 1;
+    const wild = hasSelectableWild ? 0.65 : 1;
     const traitScanSec =
       bot.highTraitSecondsPerAttribute !== undefined && traits > 3
         ? bot.secondsPerAttribute * 3 + bot.highTraitSecondsPerAttribute * (traits - 3)

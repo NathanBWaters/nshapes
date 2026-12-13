@@ -1,23 +1,17 @@
 /**
- * Lightweight PostHog HogQL balance & calibration event fetcher for Node CLI tools.
- *
- * Uses keyset pagination on `(timestamp, uuid)` (never `OFFSET`, which PostHog
- * rejects on personal API keys) and HogQL-safe cast functions (`toIntOrZero` /
- * `toIntOrNull`, never `toInt32OrZero` / `toInt32OrNull`).
- *
- * - `fetchBalanceEventsFromPostHog`: projects ONLY analytical & behavioral columns
- *   (excluding multi-hundred-KB `recording`/`save` blobs) for fast pagination.
- * - `fetchHumanCalibrationEventsFromPostHog`: pulls `prod` fight rows + compact
- *   `recording` blobs for exact per-Set find-time & drought calibration.
+ * Lightweight PostHog HogQL balance & calibration event fetcher + shared CLI helpers.
+ * Uses keyset pagination on `(timestamp, uuid)` and HogQL-safe casts (`toIntOrZero`/`toIntOrNull`).
  */
+import * as fs from 'fs';
+import * as path from 'path';
 import { POSTHOG_PROJECT_ID } from '../../src/analytics/config';
-import { getMinValidVersion, type FightModeFilter } from '../../src/analytics/balanceEras';
+import { CURRENT_BALANCE_ERA, getEraById, getMinValidVersion, type FightModeFilter } from '../../src/analytics/balanceEras';
 import { buildHogqlVersionClause } from '../../src/analytics/posthogRules';
 import { loadLocalEnv } from './loadEnv';
 
 export { loadLocalEnv } from './loadEnv';
 
-export interface FetchBalanceEventsOptions {
+interface BaseFetchOptions {
   apiKey?: string;
   minVersion?: string;
   includeDev?: boolean;
@@ -26,374 +20,206 @@ export interface FetchBalanceEventsOptions {
   apiHost?: string;
   projectId?: number;
   pageSize?: number;
-  /** Include raw `recording` payload alongside balance columns (default `false`). */
+}
+
+export interface FetchBalanceEventsOptions extends BaseFetchOptions {
   includeRecording?: boolean;
-  /** Include raw `save` payload alongside balance columns (default `false`). */
   includeSave?: boolean;
 }
-
-export interface FetchCalibrationEventsOptions {
-  apiKey?: string;
-  includeDev?: boolean;
-  mode?: FightModeFilter | 'all';
-  minVersion?: string;
-  maxRows?: number;
-  apiHost?: string;
-  projectId?: number;
-  pageSize?: number;
-}
+export type FetchCalibrationEventsOptions = BaseFetchOptions;
 
 const DEFAULT_API_HOST = 'https://us.posthog.com';
-const DEFAULT_MAX_ROWS = 10_000;
-const DEFAULT_PAGE_SIZE = 500;
+const strCol = (p: string, a = p) => `toString(properties.${p}) AS ${a}`;
+const castCol = (fn: string) => (p: string) => `${fn}(toString(properties.${p})) AS ${p}`;
+const boolCol = (p: string) => `lower(coalesce(toString(properties.${p}), 'false')) IN ('true', '1') AS ${p}`;
+const jsonCol = (fallback: '[]' | '{}') => (p: string) => `coalesce(toString(properties.${p}), '${fallback}') AS ${p}`;
 
-export const BALANCE_SELECT_COLUMNS = `
-  toString(uuid) AS uuid,
-  event,
-  distinct_id,
-  toString(timestamp) AS timestamp,
-  toString(properties.fight_id) AS fight_id,
-  toString(properties.app_version) AS app_version,
-  toString(properties.balance_era) AS balance_era,
-  toString(properties.env) AS env,
-  toString(properties.platform) AS platform,
-  toString(properties.player_code) AS player_code,
-  toString(properties.$session_id) AS session_id,
-  toString(properties.journey_stage) AS journey_stage,
-  coalesce(toString(properties.mode), 'adventure') AS mode,
-  toString(properties.level_id) AS level_id,
-  toString(properties.level_name) AS level_name,
-  toIntOrZero(toString(properties.level_order)) AS level_order,
-  toIntOrZero(toString(properties.world)) AS world,
-  lower(coalesce(toString(properties.boss), 'false')) IN ('true', '1') AS boss,
-  lower(coalesce(toString(properties.practice), 'false')) IN ('true', '1') AS practice,
-  toString(properties.difficulty) AS difficulty,
-  toIntOrNull(toString(properties.spire_act)) AS spire_act,
-  toIntOrNull(toString(properties.spire_floor)) AS spire_floor,
-  toIntOrNull(toString(properties.spire_ascension)) AS spire_ascension,
-  toString(properties.spire_node_kind) AS spire_node_kind,
-  coalesce(toString(properties.spire_weapon_levels), '{}') AS spire_weapon_levels,
-  coalesce(toString(properties.spire_summit_scaling), '{}') AS spire_summit_scaling,
-  toString(properties.spire_scaling_passive) AS spire_scaling_passive,
-  toIntOrNull(toString(properties.spire_starting_hearts)) AS spire_starting_hearts,
-  toIntOrNull(toString(properties.spire_starting_hints)) AS spire_starting_hints,
-  toIntOrNull(toString(properties.spire_board_size)) AS spire_board_size,
-  toIntOrNull(toString(properties.spire_timer_sec)) AS spire_timer_sec,
-  toIntOrZero(toString(properties.spire_extra_evo_duration_ms)) AS spire_extra_evo_duration_ms,
-  toIntOrZero(toString(properties.spire_extra_evo_charge_bonus)) AS spire_extra_evo_charge_bonus,
-  toIntOrNull(toString(properties.parries)) AS parries,
-  toIntOrNull(toString(properties.perfect_parries)) AS perfect_parries,
-  toString(properties.fighter) AS fighter,
-  toString(properties.foe) AS foe,
-  toString(properties.outcome) AS outcome,
-  toString(properties.end_reason) AS end_reason,
-  toIntOrZero(toString(properties.stars)) AS stars,
-  toFloat64OrZero(toString(properties.duration_ms)) AS duration_ms,
-  toFloat64OrZero(toString(properties.damage)) AS damage,
-  toFloat64OrZero(toString(properties.dpm)) AS dpm,
-  toFloat64OrZero(toString(properties.biggest_hit)) AS biggest_hit,
-  toFloat64OrNull(toString(properties.peak_base_damage)) AS peak_base_damage,
-  toFloat64OrNull(toString(properties.synergy_score_total)) AS synergy_score_total,
-  toFloat64OrZero(toString(properties.triggered_damage)) AS triggered_damage,
-  toIntOrZero(toString(properties.sets)) AS sets,
-  toIntOrZero(toString(properties.mistakes)) AS mistakes,
-  toIntOrZero(toString(properties.helped_sets)) AS helped_sets,
-  toIntOrZero(toString(properties.hints_used)) AS hints_used,
-  toIntOrNull(toString(properties.hearts_left)) AS hearts_left,
-  toIntOrNull(toString(properties.max_hearts)) AS max_hearts,
-  toFloat64OrNull(toString(properties.foe_hp_left)) AS foe_hp_left,
-  toFloat64OrNull(toString(properties.foe_max_hp)) AS foe_max_hp,
-  toFloat64OrNull(toString(properties.foe_hp_pct_left)) AS foe_hp_pct_left,
-  toFloat64OrZero(toString(properties.triggered_damage_share)) AS triggered_damage_share,
-  toFloat64OrZero(toString(properties.biggest_hit_share)) AS biggest_hit_share,
-  toFloat64OrNull(toString(properties.median_find_ms)) AS median_find_ms,
-  toFloat64OrZero(toString(properties.max_drought_ms)) AS max_drought_ms,
-  lower(coalesce(toString(properties.close_call), 'false')) IN ('true', '1') AS close_call,
-  lower(coalesce(toString(properties.died_with_hints), 'false')) IN ('true', '1') AS died_with_hints,
-  toIntOrZero(toString(properties.evolutions)) AS evolutions,
-  coalesce(toString(properties.weapons), '[]') AS weapons,
-  coalesce(toString(properties.weapons_offered), '[]') AS weapons_offered,
-  coalesce(toString(properties.weapons_picked), '[]') AS weapons_picked,
-  coalesce(toString(properties.weapons_bought), '[]') AS weapons_bought,
-  coalesce(toString(properties.evolutions_forged), '[]') AS evolutions_forged,
-  coalesce(toString(properties.equipped_evolutions), '{}') AS equipped_evolutions,
-  coalesce(toString(properties.weapon_evos_triggered), '{}') AS weapon_evos_triggered,
-  toIntOrZero(coalesce(toString(properties.cauldronWager), toString(properties.cauldron_wager), '0')) AS cauldronWager,
-  lower(coalesce(toString(properties.tailwindActive), toString(properties.tailwind_active), 'false')) IN ('true', '1') AS tailwindActive,
-  toString(properties.fun_rating) AS fun_rating,
-  coalesce(toString(properties.fun_tags), '[]') AS fun_tags
-`.trim();
+const STR_PROPS = [
+  'fight_id', 'app_version', 'balance_era', 'env', 'platform', 'player_code',
+  'journey_stage', 'level_id', 'level_name', 'difficulty', 'spire_node_kind',
+  'spire_scaling_passive', 'fighter', 'foe', 'outcome', 'end_reason', 'fun_rating',
+];
+const INT0_PROPS = ['level_order', 'world', 'spire_extra_evo_duration_ms', 'spire_extra_evo_charge_bonus', 'stars', 'sets', 'mistakes', 'helped_sets', 'hints_used', 'evolutions'];
+const INTN_PROPS = ['spire_act', 'spire_floor', 'spire_ascension', 'spire_starting_hearts', 'spire_starting_hints', 'spire_board_size', 'spire_timer_sec', 'parries', 'perfect_parries', 'hearts_left', 'max_hearts'];
+const FLT0_PROPS = ['duration_ms', 'damage', 'dpm', 'biggest_hit', 'triggered_damage', 'triggered_damage_share', 'biggest_hit_share', 'max_drought_ms'];
+const FLTN_PROPS = ['peak_base_damage', 'synergy_score_total', 'foe_hp_left', 'foe_max_hp', 'foe_hp_pct_left', 'median_find_ms'];
+const BOOL_PROPS = ['boss', 'practice', 'close_call', 'died_with_hints'];
+const ARRAY_PROPS = ['weapons', 'weapons_offered', 'weapons_picked', 'weapons_bought', 'evolutions_forged', 'fun_tags'];
+const OBJECT_PROPS = ['equipped_evolutions', 'weapon_evos_triggered', 'spire_weapon_levels', 'spire_summit_scaling'];
 
-const ARRAY_COLUMNS = new Set([
-  'weapons',
-  'weapons_offered',
-  'weapons_picked',
-  'weapons_bought',
-  'evolutions_forged',
-  'fun_tags',
-]);
+export const BALANCE_SELECT_COLUMNS = [
+  'toString(uuid) AS uuid', 'event', 'distinct_id', 'toString(timestamp) AS timestamp',
+  strCol('$session_id', 'session_id'),
+  `coalesce(toString(properties.mode), 'adventure') AS mode`,
+  ...STR_PROPS.map(p => strCol(p)),
+  ...INT0_PROPS.map(castCol('toIntOrZero')),
+  ...INTN_PROPS.map(castCol('toIntOrNull')),
+  ...FLT0_PROPS.map(castCol('toFloat64OrZero')),
+  ...FLTN_PROPS.map(castCol('toFloat64OrNull')),
+  ...BOOL_PROPS.map(boolCol),
+  ...ARRAY_PROPS.map(jsonCol('[]')),
+  ...OBJECT_PROPS.map(jsonCol('{}')),
+  `toIntOrZero(coalesce(toString(properties.cauldronWager), toString(properties.cauldron_wager), '0')) AS cauldronWager`,
+  `lower(coalesce(toString(properties.tailwindActive), toString(properties.tailwind_active), 'false')) IN ('true', '1') AS tailwindActive`,
+].join(',\n  ');
 
-const OBJECT_COLUMNS = new Set([
-  'equipped_evolutions',
-  'weapon_evos_triggered',
-  'spire_weapon_levels',
-  'spire_summit_scaling',
-]);
+const ARRAY_COLUMNS = new Set(ARRAY_PROPS);
+const OBJECT_COLUMNS = new Set(OBJECT_PROPS);
+const BOOLEAN_COLUMNS = new Set([...BOOL_PROPS, 'tailwindActive']);
+const NULLABLE_STRING_COLUMNS = new Set(['fun_rating', 'end_reason', 'difficulty', 'spire_node_kind', 'spire_scaling_passive']);
+const escapeSql = (s: string): string => s.replace(/\\/g, '\\\\').replace(/'/g, "''");
 
-const BOOLEAN_COLUMNS = new Set([
-  'boss',
-  'practice',
-  'close_call',
-  'died_with_hints',
-  'tailwindActive',
-]);
-
-const NULLABLE_STRING_COLUMNS = new Set([
-  'fun_rating',
-  'end_reason',
-  'difficulty',
-  'spire_node_kind',
-  'spire_scaling_passive',
-]);
-
-const escapeSqlLiteral = (s: string): string => s.replace(/\\/g, '\\\\').replace(/'/g, "''");
+const tryJson = (raw: string, fallback: unknown): unknown => {
+  try { return JSON.parse(raw); } catch { return fallback; }
+};
 
 export const parseRowToEvent = (columns: string[], row: unknown[]): Record<string, unknown> => {
   const flat: Record<string, unknown> = {};
   for (let i = 0; i < columns.length; i++) {
     const col = columns[i];
     let val = row[i];
-    if (ARRAY_COLUMNS.has(col) && typeof val === 'string') {
-      try {
-        val = JSON.parse(val);
-      } catch {
-        val = [];
-      }
-    } else if (OBJECT_COLUMNS.has(col)) {
-      if (typeof val === 'string') {
-        try {
-          const parsed = JSON.parse(val);
-          val = parsed && typeof parsed === 'object' ? parsed : {};
-        } catch {
-          val = {};
-        }
-      } else if (val == null || typeof val !== 'object') {
-        val = {};
-      }
+    if (ARRAY_COLUMNS.has(col) && typeof val === 'string') val = tryJson(val, []);
+    else if (OBJECT_COLUMNS.has(col)) {
+      const parsed = typeof val === 'string' ? tryJson(val, {}) : val;
+      val = parsed && typeof parsed === 'object' ? parsed : {};
     } else if (BOOLEAN_COLUMNS.has(col)) {
-      val =
-        val === true ||
-        val === 1 ||
-        (typeof val === 'string' && (val.toLowerCase() === 'true' || val === '1'));
+      val = val === true || val === 1 || (typeof val === 'string' && /^(?:true|1)$/i.test(val));
     } else if (col === 'recording' || col === 'save') {
-      if (typeof val === 'string' && val.trim().startsWith('{')) {
-        try {
-          val = JSON.parse(val);
-        } catch {
-          val = null;
-        }
-      } else if (val === '' || val === 'null') {
-        val = null;
-      }
-    } else if (NULLABLE_STRING_COLUMNS.has(col) && (val === '' || val === 'null')) {
-      val = null;
-    }
+      val = typeof val === 'string' && val.trim().startsWith('{') ? tryJson(val, null) : (val === '' || val === 'null' ? null : val);
+    } else if (NULLABLE_STRING_COLUMNS.has(col) && (val === '' || val === 'null')) val = null;
     flat[col] = val;
   }
-
   const { uuid, event, distinct_id, timestamp, session_id, ...rest } = flat;
-  return {
-    uuid,
-    event,
-    distinct_id,
-    timestamp,
-    properties: {
-      ...rest,
-      $session_id: session_id || undefined,
-    },
-  };
+  return { uuid, event, distinct_id, timestamp, properties: { ...rest, $session_id: session_id || undefined } };
 };
 
-async function runHogql(
-  apiHost: string,
-  projectId: number,
-  apiKey: string,
-  query: string
+export async function runHogql(
+  apiHost: string, projectId: number, apiKey: string, query: string, fetchImpl: typeof fetch = globalThis.fetch
 ): Promise<{ columns: string[]; results: unknown[][] }> {
-  const url = `${apiHost.replace(/\/$/, '')}/api/projects/${projectId}/query/`;
-  const res = await fetch(url, {
+  const res = await fetchImpl(`${apiHost.replace(/\/+$/, '')}/api/projects/${projectId}/query/`, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      query: {
-        kind: 'HogQLQuery',
-        query,
-      },
-    }),
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: { kind: 'HogQLQuery', query } }),
   });
   const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`PostHog HogQL query failed (${res.status}): ${text.slice(0, 400)}`);
-  }
+  if (!res.ok) throw new Error(`PostHog HogQL query failed (${res.status}): ${text.slice(0, 400)}`);
   const parsed = JSON.parse(text) as { columns?: string[]; results?: unknown[][] };
+  return { columns: parsed.columns ?? [], results: parsed.results ?? [] };
+}
+
+function resolvePostHogCtx(opts: BaseFetchOptions, defaultMax: number, defaultPage: number) {
+  loadLocalEnv();
+  const apiKey = opts.apiKey?.trim() || process.env.POSTHOG_PERSONAL_API_KEY?.trim() || '';
+  if (!apiKey) throw new Error('Missing POSTHOG_PERSONAL_API_KEY. Save a Personal API Key (phx_..., scope: query:read) in .env.local or pass via environment.');
+  const maxRows = Math.max(1, opts.maxRows ?? defaultMax);
   return {
-    columns: parsed.columns ?? [],
-    results: parsed.results ?? [],
+    apiKey,
+    apiHost: opts.apiHost || process.env.POSTHOG_API_HOST || DEFAULT_API_HOST,
+    projectId: opts.projectId ?? POSTHOG_PROJECT_ID,
+    maxRows,
+    pageSize: Math.max(1, Math.min(opts.pageSize ?? defaultPage, maxRows)),
+    mode: opts.mode ?? 'all',
   };
 }
 
 async function fetchPaginatedHogqlEvents(params: {
-  apiKey: string;
-  apiHost: string;
-  projectId: number;
-  selectColumns: string;
-  whereParts: string[];
-  maxRows: number;
-  pageSize: number;
+  apiKey: string; apiHost: string; projectId: number; selectColumns: string; whereParts: string[]; maxRows: number; pageSize: number;
 }): Promise<Record<string, unknown>[]> {
   const { apiKey, apiHost, projectId, selectColumns, whereParts, maxRows, pageSize } = params;
   const collected: Record<string, unknown>[] = [];
-  let cursorTs: string | null = null;
-  let cursorUuid: string | null = null;
+  let cursorTs: string | null = null, cursorUuid: string | null = null;
 
   while (collected.length < maxRows) {
     const limit = Math.min(pageSize, maxRows - collected.length);
-    const pageWhere = [...whereParts];
-    if (cursorTs && cursorUuid) {
-      const safeTs = escapeSqlLiteral(cursorTs);
-      const safeUuid = escapeSqlLiteral(cursorUuid);
-      pageWhere.push(
-        `(toString(timestamp) < '${safeTs}' OR (toString(timestamp) = '${safeTs}' AND toString(uuid) < '${safeUuid}'))`
-      );
-    }
-
-    const sql = `
-SELECT
-  ${selectColumns}
-FROM events
-WHERE ${pageWhere.join('\n  AND ')}
-ORDER BY timestamp DESC, uuid DESC
-LIMIT ${limit}`;
-
+    const pageWhere = cursorTs && cursorUuid
+      ? [...whereParts, `(toString(timestamp) < '${escapeSql(cursorTs)}' OR (toString(timestamp) = '${escapeSql(cursorTs)}' AND toString(uuid) < '${escapeSql(cursorUuid)}'))`]
+      : whereParts;
+    const sql = `SELECT\n  ${selectColumns}\nFROM events\nWHERE ${pageWhere.join('\n  AND ')}\nORDER BY timestamp DESC, uuid DESC\nLIMIT ${limit}`;
     const { columns, results } = await runHogql(apiHost, projectId, apiKey, sql);
-    if (results.length === 0) break;
+    if (!results.length) break;
 
-    const tsIdx = columns.indexOf('timestamp');
-    const uuidIdx = columns.indexOf('uuid');
-    for (const row of results) {
-      collected.push(parseRowToEvent(columns, row));
-    }
-
-    const lastRow = results[results.length - 1];
-    const nextTs = tsIdx >= 0 && lastRow[tsIdx] != null ? String(lastRow[tsIdx]) : null;
-    const nextUuid = uuidIdx >= 0 && lastRow[uuidIdx] != null ? String(lastRow[uuidIdx]) : null;
-    if (results.length < limit || !nextTs || !nextUuid) break;
-    if (nextTs === cursorTs && nextUuid === cursorUuid) break;
+    const tsIdx = columns.indexOf('timestamp'), uuidIdx = columns.indexOf('uuid');
+    for (const row of results) collected.push(parseRowToEvent(columns, row));
+    const last = results[results.length - 1];
+    const nextTs = tsIdx >= 0 && last[tsIdx] != null ? String(last[tsIdx]) : null;
+    const nextUuid = uuidIdx >= 0 && last[uuidIdx] != null ? String(last[uuidIdx]) : null;
+    if (results.length < limit || !nextTs || !nextUuid || (nextTs === cursorTs && nextUuid === cursorUuid)) break;
     cursorTs = nextTs;
     cursorUuid = nextUuid;
   }
-
   return collected;
 }
 
-const resolveApiKey = (explicitKey?: string): string => {
-  loadLocalEnv();
-  const key = explicitKey?.trim() || process.env.POSTHOG_PERSONAL_API_KEY?.trim() || '';
-  if (!key) {
-    throw new Error(
-      'Missing POSTHOG_PERSONAL_API_KEY. Save a Personal API Key (phx_..., scope: query:read) in .env.local or pass via environment.'
-    );
-  }
-  return key;
-};
-
-/**
- * Fetches lightweight `fight_ended` + retrospective `fight_rated` events from PostHog
- * using server-side numeric semver, environment filtering, and keyset pagination on
- * `(timestamp, uuid)`.
- */
-export async function fetchBalanceEventsFromPostHog(
-  opts: FetchBalanceEventsOptions = {}
-): Promise<Record<string, unknown>[]> {
-  const apiKey = resolveApiKey(opts.apiKey);
-  const apiHost = opts.apiHost || process.env.POSTHOG_API_HOST || DEFAULT_API_HOST;
-  const projectId = opts.projectId ?? POSTHOG_PROJECT_ID;
-  const maxRows = Math.max(1, opts.maxRows ?? DEFAULT_MAX_ROWS);
-  const heavyBlobs = Boolean(opts.includeRecording || opts.includeSave);
-  const defaultPageSize = heavyBlobs ? 35 : DEFAULT_PAGE_SIZE;
-  const requestedPageSize = opts.pageSize ?? defaultPageSize;
-  const pageSize = Math.max(1, Math.min(heavyBlobs ? Math.min(requestedPageSize, 35) : requestedPageSize, maxRows));
-  const mode = opts.mode ?? 'all';
-  const minVersion =
-    opts.minVersion ?? getMinValidVersion('all', undefined, mode === 'all' ? undefined : mode);
-
-  const whereParts: string[] = [
-    `event IN ('fight_ended', 'fight_rated')`,
-    buildHogqlVersionClause(minVersion),
-  ];
-  if (!opts.includeDev) {
-    whereParts.push(`coalesce(toString(properties.env), '') = 'prod'`);
-  }
-  if (mode !== 'all') {
-    whereParts.push(
-      `(event = 'fight_rated' OR coalesce(toString(properties.mode), 'adventure') = '${mode}')`
-    );
-  }
-
-  const extraCols: string[] = [];
-  if (opts.includeRecording) extraCols.push('toString(properties.recording) AS recording');
-  if (opts.includeSave) extraCols.push('toString(properties.save) AS save');
-  const selectColumns =
-    extraCols.length > 0 ? `${BALANCE_SELECT_COLUMNS},\n  ${extraCols.join(',\n  ')}` : BALANCE_SELECT_COLUMNS;
-
-  return fetchPaginatedHogqlEvents({
-    apiKey,
-    apiHost,
-    projectId,
-    selectColumns,
-    whereParts,
-    maxRows,
-    pageSize,
-  });
+export async function fetchBalanceEventsFromPostHog(opts: FetchBalanceEventsOptions = {}): Promise<Record<string, unknown>[]> {
+  const heavy = Boolean(opts.includeRecording || opts.includeSave);
+  const ctx = resolvePostHogCtx(opts, 10_000, heavy ? 35 : 500);
+  const pageSize = heavy ? Math.min(ctx.pageSize, 35) : ctx.pageSize;
+  const minVersion = opts.minVersion ?? getMinValidVersion('all', undefined, ctx.mode === 'all' ? undefined : ctx.mode);
+  const whereParts = [`event IN ('fight_ended', 'fight_rated')`, buildHogqlVersionClause(minVersion)];
+  if (!opts.includeDev) whereParts.push(`coalesce(toString(properties.env), '') = 'prod'`);
+  if (ctx.mode !== 'all') whereParts.push(`(event = 'fight_rated' OR coalesce(toString(properties.mode), 'adventure') = '${ctx.mode}')`);
+  const extra = [opts.includeRecording && 'toString(properties.recording) AS recording', opts.includeSave && 'toString(properties.save) AS save'].filter(Boolean) as string[];
+  const selectColumns = extra.length ? `${BALANCE_SELECT_COLUMNS},\n  ${extra.join(',\n  ')}` : BALANCE_SELECT_COLUMNS;
+  return fetchPaginatedHogqlEvents({ ...ctx, pageSize, selectColumns, whereParts });
 }
 
-/**
- * Fetches real human `fight_ended` rows (default: `env = 'prod'`, all balance eras)
- * together with `properties.recording` for exact per-Set find-time & drought calibration.
- */
-export async function fetchHumanCalibrationEventsFromPostHog(
-  opts: FetchCalibrationEventsOptions = {}
-): Promise<Record<string, unknown>[]> {
-  const apiKey = resolveApiKey(opts.apiKey);
-  const apiHost = opts.apiHost || process.env.POSTHOG_API_HOST || DEFAULT_API_HOST;
-  const projectId = opts.projectId ?? POSTHOG_PROJECT_ID;
-  const maxRows = Math.max(1, opts.maxRows ?? 500);
-  const pageSize = Math.max(1, Math.min(opts.pageSize ?? 200, maxRows));
-  const mode = opts.mode ?? 'all';
+export async function fetchHumanCalibrationEventsFromPostHog(opts: FetchCalibrationEventsOptions = {}): Promise<Record<string, unknown>[]> {
+  const ctx = resolvePostHogCtx(opts, 500, 200);
+  const whereParts = [`event = 'fight_ended'`];
+  if (!opts.includeDev) whereParts.push(`coalesce(toString(properties.env), '') = 'prod'`);
+  if (opts.minVersion) whereParts.push(buildHogqlVersionClause(opts.minVersion));
+  if (ctx.mode !== 'all') whereParts.push(`coalesce(toString(properties.mode), 'adventure') = '${ctx.mode}'`);
+  return fetchPaginatedHogqlEvents({ ...ctx, selectColumns: `${BALANCE_SELECT_COLUMNS},\n  toString(properties.recording) AS recording`, whereParts });
+}
 
-  const whereParts: string[] = [`event = 'fight_ended'`];
-  if (!opts.includeDev) {
-    whereParts.push(`coalesce(toString(properties.env), '') = 'prod'`);
-  }
-  if (opts.minVersion) {
-    whereParts.push(buildHogqlVersionClause(opts.minVersion));
-  }
-  if (mode !== 'all') {
-    whereParts.push(`coalesce(toString(properties.mode), 'adventure') = '${mode}'`);
-  }
+// ─── Shared CLI utilities for PostHog, Balance & Analytics scripts ──────────
 
-  const selectColumns = `${BALANCE_SELECT_COLUMNS},\n  toString(properties.recording) AS recording`;
+export function parseCliFlags(argv: readonly string[]): Record<string, string | boolean> {
+  const flags: Record<string, string | boolean> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '-h') { flags.help = true; continue; }
+    if (!arg.startsWith('--')) continue;
+    const key = arg.slice(2), eq = key.indexOf('=');
+    if (eq >= 0) { flags[key.slice(0, eq)] = key.slice(eq + 1); continue; }
+    const next = argv[i + 1];
+    if (next && !next.startsWith('-')) { flags[key] = next; i += 1; } else flags[key] = true;
+  }
+  return flags;
+}
 
-  return fetchPaginatedHogqlEvents({
-    apiKey,
-    apiHost,
-    projectId,
-    selectColumns,
-    whereParts,
-    maxRows,
-    pageSize,
-  });
+export function resolveEraMinVersion(era: string | undefined, mode?: FightModeFilter | 'all'): string {
+  if (era === 'all') return '0.1.119';
+  if (!era || era === 'current') return getMinValidVersion('all', undefined, mode === 'all' ? undefined : mode);
+  return getEraById(era)?.minVersion ?? CURRENT_BALANCE_ERA.minVersion;
+}
+
+/** Parses PostHog JSON arrays, `{ results|events|rows }`, HogQL `{ columns, results: [[...]] }`, or NDJSON. */
+export function parsePostHogFile(filePath: string): Record<string, unknown>[] {
+  const raw = fs.readFileSync(path.resolve(filePath), 'utf8').trim();
+  if (!raw) return [];
+  const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.filter(isObj);
+    if (isObj(parsed)) {
+      if (Array.isArray(parsed.columns) && Array.isArray(parsed.results) && Array.isArray(parsed.results[0])) {
+        const cols = parsed.columns as string[];
+        return (parsed.results as unknown[][]).map(row =>
+          Object.fromEntries(cols.map((c, i) => [c, typeof row[i] === 'string' && /^[[{]/.test(row[i] as string) ? tryJson(row[i] as string, row[i]) : row[i]])),
+        );
+      }
+      const list = parsed.results ?? parsed.events ?? parsed.rows;
+      return Array.isArray(list) ? list.filter(isObj) : [parsed];
+    }
+  } catch { /* fallback to NDJSON */ }
+  return raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => JSON.parse(l) as unknown).filter(isObj);
+}
+
+export function mdTable(headers: readonly string[], align: readonly ('l' | 'r')[], rows: readonly (readonly (string | number)[])[]): string[] {
+  return [
+    `| ${headers.join(' | ')} |`,
+    `|${align.map(a => (a === 'r' ? '---:' : '---')).join('|')}|`,
+    ...rows.map(r => `| ${r.join(' | ')} |`),
+  ];
 }

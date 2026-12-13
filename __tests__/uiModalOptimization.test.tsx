@@ -36,14 +36,7 @@ jest.mock('@/utils/haptics', () => ({
   triggerHaptic: jest.fn(),
 }));
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { Text: RNText } = require('react-native');
-  return {
-    __esModule: true,
-    default: ({ name }: { name: string }) => ReactActual.createElement(RNText, null, name),
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconSimpleText());
 
 jest.mock('@/components/fighters', () => {
   const ReactActual = require('react');

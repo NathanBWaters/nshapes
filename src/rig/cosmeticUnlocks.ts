@@ -1,72 +1,31 @@
 /**
  * Canonical Wardrobe Asset Distribution & Unlock Catalog for NShapes.
- *
- * Every wearable cosmetic (149 across 6 slots: 58 storybook classics + 91 Alien
- * Invasion game/alien/salvage items), swappable eye style (10), and emote (8)
- * is 100% free to earn through gameplay — never paywalled:
- *   - 10 Starter Wardrobe items (1 per wearable slot + 2 eyes + 2 emotes) are
- *     unlocked from Day 1 so Style Store and "Surprise Me!" are immediately fun.
- *   - 100% of all 61 campaign Adventure battles (48 main levels including the
- *     3-way forked World 5 Finale + 13 side branches) grant 1–3 unique,
- *     non-colliding wearable cosmetics visibly worn by that battle's alien
- *     (127 Adventure cosmetic drops total, 3 signature drops per Overlord on
- *     `5-5 Starfall`, `5-5B Nebula Vortex`, and `5-5C Chrono Spire`) + 8
- *     Adventure eye/emote drops!
- *   - Bonus Critter Fan-Souvenirs & Starfall Summit trophies are distributed
- *     across Adventure Bounty milestones (8 assets) and Starfall Summit climbs /
- *     bosses / Ascensions / Daily runs (14 assets).
- *
- * Single source of truth: Adventure `levels.ts`, `rewards.ts`, `progress.ts`, `SpireMode.tsx`,
- * `FreePlayMode.tsx`, `StyleStoreModal.tsx`, and `WardrobeUnlockView.tsx` all
- * derive drop triggers and lock hints directly from this file so hints can never
- * drift from actual gameplay rewards.
+ * Single source of truth for all 167 free unlockable wardrobe assets (149 cosmetics, 10 eyes, 8 emotes).
  */
 import type { IconName } from '@/components/Icon';
 import { COSMETICS, COSMETICS_BY_ID } from './cosmetics';
 import { EYE_STYLES, EYE_STYLES_BY_ID } from './emotions';
 import { EMOTES, getEmoteById } from './emotes';
-import type {
-  CosmeticItemDef,
-  CosmeticSlot,
-  EmoteDef,
-  EyeStyleDef,
-  EyeStyleId,
-} from './types';
+import type { CosmeticItemDef, CosmeticSlot, EmoteDef, EyeStyleDef, EyeStyleId } from './types';
 
 export type WardrobeAssetKind = 'cosmetic' | 'eye' | 'emote';
-
-/** Canonical string key identifying any unlockable wardrobe asset. */
 export type WardrobeAssetKey = `cosmetic:${string}` | `eye:${EyeStyleId}` | `emote:${string}`;
-
 export type FinaleBossSlug = 'all-the-brains' | 'nebula-tri-hydra' | 'chrono-architect-zero';
 
-export const cosmeticAssetKey = (cosmeticId: string): WardrobeAssetKey =>
-  `cosmetic:${cosmeticId}`;
-export const eyeAssetKey = (eyeStyleId: EyeStyleId): WardrobeAssetKey =>
-  `eye:${eyeStyleId}`;
-export const emoteAssetKey = (emoteId: string): WardrobeAssetKey =>
-  `emote:${emoteId}`;
+export const cosmeticAssetKey = (cosmeticId: string): WardrobeAssetKey => `cosmetic:${cosmeticId}`;
+export const eyeAssetKey = (eyeStyleId: EyeStyleId): WardrobeAssetKey => `eye:${eyeStyleId}`;
+export const emoteAssetKey = (emoteId: string): WardrobeAssetKey => `emote:${emoteId}`;
 
-export interface ParsedWardrobeAssetKey {
-  kind: WardrobeAssetKind;
-  id: string;
-}
+export interface ParsedWardrobeAssetKey { kind: WardrobeAssetKind; id: string; }
 
 export function parseWardrobeAssetKey(key: string): ParsedWardrobeAssetKey | null {
   const colon = key.indexOf(':');
   if (colon <= 0) return null;
-  const kind = key.slice(0, colon);
-  const id = key.slice(colon + 1);
+  const kind = key.slice(0, colon), id = key.slice(colon + 1);
   if (!id) return null;
-  if (kind === 'cosmetic' && COSMETICS_BY_ID[id]) {
-    return { kind: 'cosmetic', id };
-  }
-  if (kind === 'eye' && EYE_STYLES_BY_ID[id as EyeStyleId]) {
-    return { kind: 'eye', id };
-  }
-  if (kind === 'emote' && getEmoteById(id)) {
-    return { kind: 'emote', id };
-  }
+  if (kind === 'cosmetic' && COSMETICS_BY_ID[id]) return { kind: 'cosmetic', id };
+  if (kind === 'eye' && EYE_STYLES_BY_ID[id as EyeStyleId]) return { kind: 'eye', id };
+  if (kind === 'emote' && getEmoteById(id)) return { kind: 'emote', id };
   return null;
 }
 
@@ -74,43 +33,21 @@ export function isValidWardrobeAssetKey(key: unknown): key is WardrobeAssetKey {
   return typeof key === 'string' && parseWardrobeAssetKey(key) !== null;
 }
 
-/** Where a wardrobe asset is earned across the game. */
 export type WardrobeUnlockSource =
   | { kind: 'starter' }
-  | {
-      kind: 'adventure_star';
-      levelId: string;
-      levelName: string;
-      star: 1 | 2 | 3;
-      isBoss?: boolean;
-      bossSlug?: FinaleBossSlug;
-    }
+  | { kind: 'adventure_star'; levelId: string; levelName: string; star: 1 | 2 | 3; isBoss?: boolean; bossSlug?: FinaleBossSlug }
   | { kind: 'adventure_bounty_count'; count: number }
   | { kind: 'spire_act1_boss' }
   | { kind: 'spire_victory' }
   | { kind: 'spire_ascension'; minAscension: number }
   | { kind: 'spire_daily' };
 
-export interface WardrobeUnlockRule {
-  key: WardrobeAssetKey;
-  source: WardrobeUnlockSource;
-}
+export interface WardrobeUnlockRule { key: WardrobeAssetKey; source: WardrobeUnlockSource; }
 
-/**
- * 10 Starter Wardrobe assets unlocked immediately from Day 1 (1 per wearable
- * slot + 2 eye styles + 2 emotes) so Style Store & Surprise Me! work right away.
- */
 export const STARTER_WARDROBE_ASSET_KEYS: readonly WardrobeAssetKey[] = [
-  'cosmetic:propeller_beanie',
-  'cosmetic:cool_shades',
-  'cosmetic:star_bandana',
-  'cosmetic:explorer_vest',
-  'cosmetic:hero_cape',
-  'cosmetic:foam_finger',
-  'eye:happy_arcs',
-  'eye:spiral_swirl',
-  'emote:victory_boogie',
-  'emote:bouncy_vibe',
+  'cosmetic:propeller_beanie', 'cosmetic:cool_shades', 'cosmetic:star_bandana',
+  'cosmetic:explorer_vest', 'cosmetic:hero_cape', 'cosmetic:foam_finger',
+  'eye:happy_arcs', 'eye:spiral_swirl', 'emote:victory_boogie', 'emote:bouncy_vibe',
 ];
 
 export const STARTER_WARDROBE_ASSET_SET: ReadonlySet<string> = new Set(STARTER_WARDROBE_ASSET_KEYS);
@@ -124,56 +61,17 @@ export interface EarlyCampaignCosmeticDrop {
   assetKeys: readonly WardrobeAssetKey[];
 }
 
-/**
- * Levels 1-1 through 1-5 early campaign alien cosmetic sets.
- * Every alien wears non-colliding cosmetics across distinct slots so players can
- * equip all of an early alien's loot together without slot conflicts.
- */
+const earlyPair = (
+  levelId: EarlyCampaignCosmeticDrop['levelId'], levelName: string, enemyName: string,
+  slots: readonly CosmeticSlot[], cosmeticIds: readonly string[]
+): EarlyCampaignCosmeticDrop => ({ levelId, levelName, enemyName, slots, cosmeticIds, assetKeys: cosmeticIds.map(cosmeticAssetKey) });
+
 export const EARLY_CAMPAIGN_COSMETIC_PAIRS: readonly EarlyCampaignCosmeticDrop[] = [
-  {
-    levelId: '1-1',
-    levelName: 'First Light',
-    enemyName: 'Scout Bloop',
-    slots: ['hat', 'prop', 'cape'],
-    cosmeticIds: ['antennae_bobble_band', 'wooden_spoon_scepter', 'pajama_cape_blanket'],
-    assetKeys: [
-      'cosmetic:antennae_bobble_band',
-      'cosmetic:wooden_spoon_scepter',
-      'cosmetic:pajama_cape_blanket',
-    ],
-  },
-  {
-    levelId: '1-2',
-    levelName: 'Red Clover',
-    enemyName: 'Poko-Spike',
-    slots: ['outfit', 'cape'],
-    cosmeticIds: ['blast_powder_belt', 'pinata_confetti_pack'],
-    assetKeys: ['cosmetic:blast_powder_belt', 'cosmetic:pinata_confetti_pack'],
-  },
-  {
-    levelId: '1-3',
-    levelName: 'All Kinds',
-    enemyName: 'Gloop-Hop',
-    slots: ['hat', 'prop'],
-    cosmeticIds: ['snowball_fluff_hood', 'lollipop'],
-    assetKeys: ['cosmetic:snowball_fluff_hood', 'cosmetic:lollipop'],
-  },
-  {
-    levelId: '1-4',
-    levelName: 'Boom Practice',
-    enemyName: 'Flip-Blink',
-    slots: ['hat', 'eyewear'],
-    cosmeticIds: ['traffic_cone_spire', 'gecko_goggles'],
-    assetKeys: ['cosmetic:traffic_cone_spire', 'cosmetic:gecko_goggles'],
-  },
-  {
-    levelId: '1-5',
-    levelName: 'Counting Acorns',
-    enemyName: 'Tally-Pip',
-    slots: ['hat', 'outfit'],
-    cosmeticIds: ['dice_123_antenna', 'cozy_hoodie'],
-    assetKeys: ['cosmetic:dice_123_antenna', 'cosmetic:cozy_hoodie'],
-  },
+  earlyPair('1-1', 'First Light', 'Scout Bloop', ['hat', 'prop', 'cape'], ['antennae_bobble_band', 'wooden_spoon_scepter', 'pajama_cape_blanket']),
+  earlyPair('1-2', 'Red Clover', 'Poko-Spike', ['outfit', 'cape'], ['blast_powder_belt', 'pinata_confetti_pack']),
+  earlyPair('1-3', 'All Kinds', 'Gloop-Hop', ['hat', 'prop'], ['snowball_fluff_hood', 'lollipop']),
+  earlyPair('1-4', 'Boom Practice', 'Flip-Blink', ['hat', 'eyewear'], ['traffic_cone_spire', 'gecko_goggles']),
+  earlyPair('1-5', 'Counting Acorns', 'Tally-Pip', ['hat', 'outfit'], ['dice_123_antenna', 'cozy_hoodie']),
 ];
 
 const FINALE_BOSS_LABEL: Readonly<Record<FinaleBossSlug, string>> = {
@@ -182,384 +80,192 @@ const FINALE_BOSS_LABEL: Readonly<Record<FinaleBossSlug, string>> = {
   'chrono-architect-zero': 'Chrono-Architect Zero',
 };
 
-/**
- * Complete unlock distribution for the remaining 157 wardrobe assets across:
- *   - Adventure Mode: 127 wearable cosmetics across all 61 campaign battles
- *     (1–3 per battle, 1:1 with each Overlord's forked finale node) + 5 eyes + 3 emotes = 135
- *   - Adventure Bounty Milestones: 7 Bonus Critter Fan-Souvenirs + 1 eye = 8
- *   - Starfall Summit Milestones: 9 cosmetics + 2 eyes + 3 emotes = 14
- */
+type AdvDrop = readonly [WardrobeAssetKey, 1 | 2 | 3];
+const adv = (
+  levelId: string, levelName: string, drops: readonly AdvDrop[], isBoss?: true, bossSlug?: FinaleBossSlug
+): WardrobeUnlockRule[] =>
+  drops.map(([key, star]) => ({
+    key,
+    source: { kind: 'adventure_star', levelId, levelName, star, ...(isBoss ? { isBoss } : {}), ...(bossSlug ? { bossSlug } : {}) },
+  }));
+
+const bounty = (count: number, ...keys: WardrobeAssetKey[]): WardrobeUnlockRule[] =>
+  keys.map((key) => ({ key, source: { kind: 'adventure_bounty_count', count } }));
+
+const spire = (source: Exclude<WardrobeUnlockSource, { kind: 'starter' | 'adventure_star' | 'adventure_bounty_count' }>, ...keys: WardrobeAssetKey[]): WardrobeUnlockRule[] =>
+  keys.map((key) => ({ key, source }));
+
 export const WARDROBE_UNLOCK_RULES: readonly WardrobeUnlockRule[] = [
-  // ── World 1: Sunny Meadow (Main 1-1..1-10 + Side Path 1-5F) ──
-  // 1-1 First Light (Scout Bloop)
-  { key: 'cosmetic:antennae_bobble_band', source: { kind: 'adventure_star', levelId: '1-1', levelName: 'First Light', star: 1 } },
-  { key: 'cosmetic:wooden_spoon_scepter', source: { kind: 'adventure_star', levelId: '1-1', levelName: 'First Light', star: 1 } },
-  { key: 'cosmetic:pajama_cape_blanket', source: { kind: 'adventure_star', levelId: '1-1', levelName: 'First Light', star: 3 } },
-  // 1-2 Red Clover (Poko-Spike)
-  { key: 'cosmetic:blast_powder_belt', source: { kind: 'adventure_star', levelId: '1-2', levelName: 'Red Clover', star: 1 } },
-  { key: 'cosmetic:pinata_confetti_pack', source: { kind: 'adventure_star', levelId: '1-2', levelName: 'Red Clover', star: 3 } },
-  { key: 'eye:cozy_dots', source: { kind: 'adventure_star', levelId: '1-2', levelName: 'Red Clover', star: 3 } },
-  // 1-3 All Kinds (Gloop-Hop)
-  { key: 'cosmetic:snowball_fluff_hood', source: { kind: 'adventure_star', levelId: '1-3', levelName: 'All Kinds', star: 1 } },
-  { key: 'cosmetic:lollipop', source: { kind: 'adventure_star', levelId: '1-3', levelName: 'All Kinds', star: 3 } },
-  // 1-4 Boom Practice (Flip-Blink)
-  { key: 'cosmetic:traffic_cone_spire', source: { kind: 'adventure_star', levelId: '1-4', levelName: 'Boom Practice', star: 1 } },
-  { key: 'cosmetic:gecko_goggles', source: { kind: 'adventure_star', levelId: '1-4', levelName: 'Boom Practice', star: 1 } },
-  // 1-5 Counting Acorns (Tally-Pip)
-  { key: 'cosmetic:dice_123_antenna', source: { kind: 'adventure_star', levelId: '1-5', levelName: 'Counting Acorns', star: 1 } },
-  { key: 'cosmetic:cozy_hoodie', source: { kind: 'adventure_star', levelId: '1-5', levelName: 'Counting Acorns', star: 3 } },
-  // 1-5F Fox Den (Pounce-Bloop)
-  { key: 'cosmetic:garden_gnome_hat', source: { kind: 'adventure_star', levelId: '1-5F', levelName: 'Fox Den', star: 1 } },
-  { key: 'cosmetic:echo_ripple_collar', source: { kind: 'adventure_star', levelId: '1-5F', levelName: 'Fox Den', star: 3 } },
-  // 1-6 Rainbow Hunt (Prism-Wing Zyl)
-  { key: 'cosmetic:prism_headband', source: { kind: 'adventure_star', levelId: '1-6', levelName: 'Rainbow Hunt', star: 1 } },
-  { key: 'cosmetic:tractor_beam_cape', source: { kind: 'adventure_star', levelId: '1-6', levelName: 'Rainbow Hunt', star: 3 } },
-  // 1-7 Star Power (Toot-Quill)
-  { key: 'cosmetic:tinfoil_emperor_crown', source: { kind: 'adventure_star', levelId: '1-7', levelName: 'Star Power', star: 1 } },
-  { key: 'cosmetic:karaoke_mic_prop', source: { kind: 'adventure_star', levelId: '1-7', levelName: 'Star Power', star: 3 } },
-  { key: 'eye:star_eyes', source: { kind: 'adventure_star', levelId: '1-7', levelName: 'Star Power', star: 3 } },
-  // 1-8 Shiny Loot (Bling-Digger)
-  { key: 'cosmetic:golden_coin_monocle', source: { kind: 'adventure_star', levelId: '1-8', levelName: 'Shiny Loot', star: 1 } },
-  { key: 'cosmetic:perched_tangerine', source: { kind: 'adventure_star', levelId: '1-8', levelName: 'Shiny Loot', star: 3 } },
-  // 1-9 Fuse Meadow (Buzz-Fuzz)
-  { key: 'cosmetic:fuse_spark_headband', source: { kind: 'adventure_star', levelId: '1-9', levelName: 'Fuse Meadow', star: 1 } },
-  { key: 'cosmetic:hive_wing_pack', source: { kind: 'adventure_star', levelId: '1-9', levelName: 'Fuse Meadow', star: 3 } },
-  // 1-10 Shell Shock (Commander Clank-Dome — World 1 Boss)
-  { key: 'cosmetic:colander_space_helm', source: { kind: 'adventure_star', levelId: '1-10', levelName: 'Shell Shock', star: 1, isBoss: true } },
-  { key: 'cosmetic:knight_tunic', source: { kind: 'adventure_star', levelId: '1-10', levelName: 'Shell Shock', star: 1, isBoss: true } },
-  { key: 'cosmetic:plasma_ray_wand', source: { kind: 'adventure_star', levelId: '1-10', levelName: 'Shell Shock', star: 3, isBoss: true } },
-  { key: 'emote:hero_bow', source: { kind: 'adventure_star', levelId: '1-10', levelName: 'Shell Shock', star: 3, isBoss: true } },
-
-  // ── World 2: Whispering Woods (Main 2-1..2-10 + Side Paths 2-5C, 2-8B, 2-9P) ──
-  // 2-1 Ticking Clock (Snooze-Jar)
-  { key: 'cosmetic:sleepy_nightcap', source: { kind: 'adventure_star', levelId: '2-1', levelName: 'Ticking Clock', star: 1 } },
-  { key: 'cosmetic:time_hourglass_pack', source: { kind: 'adventure_star', levelId: '2-1', levelName: 'Ticking Clock', star: 3 } },
-  // 2-2 Evolution Rising (Ember-Gloop)
-  { key: 'cosmetic:oven_mitt_gauntlets', source: { kind: 'adventure_star', levelId: '2-2', levelName: 'Evolution Rising', star: 1 } },
-  { key: 'cosmetic:party_cone', source: { kind: 'adventure_star', levelId: '2-2', levelName: 'Evolution Rising', star: 3 } },
-  // 2-3 Tangled Thicket (Snare-Spinner)
-  { key: 'cosmetic:magnet_mark_collar', source: { kind: 'adventure_star', levelId: '2-3', levelName: 'Tangled Thicket', star: 1 } },
-  { key: 'cosmetic:frog_bucket_hat', source: { kind: 'adventure_star', levelId: '2-3', levelName: 'Tangled Thicket', star: 3 } },
-  // 2-4 A Little Help (Inspector Shush-Lens)
-  { key: 'cosmetic:glass_brain_jar', source: { kind: 'adventure_star', levelId: '2-4', levelName: 'A Little Help', star: 1 } },
-  { key: 'cosmetic:scholar_glasses', source: { kind: 'adventure_star', levelId: '2-4', levelName: 'A Little Help', star: 3 } },
-  // 2-5 Power Up (Hoard-Bot)
-  { key: 'cosmetic:riveted_bot_chassis', source: { kind: 'adventure_star', levelId: '2-5', levelName: 'Power Up', star: 1 } },
-  { key: 'cosmetic:red_bell_collar', source: { kind: 'adventure_star', levelId: '2-5', levelName: 'Power Up', star: 2 } },
-  // 2-5C Corgi's Yard (Napper-Tug)
-  { key: 'cosmetic:link_ring_sash', source: { kind: 'adventure_star', levelId: '2-5C', levelName: "Corgi's Yard", star: 1 } },
-  { key: 'cosmetic:explorer_cap', source: { kind: 'adventure_star', levelId: '2-5C', levelName: "Corgi's Yard", star: 3 } },
-  // 2-6 Junk Drawer (Junk-Worm)
-  { key: 'cosmetic:shopping_basket_armor', source: { kind: 'adventure_star', levelId: '2-6', levelName: 'Junk Drawer', star: 1 } },
-  { key: 'cosmetic:rubber_duck_perch', source: { kind: 'adventure_star', levelId: '2-6', levelName: 'Junk Drawer', star: 3 } },
-  // 2-7 Lights Out (Hoot-Beam)
-  { key: 'cosmetic:hover_saucer_ring', source: { kind: 'adventure_star', levelId: '2-7', levelName: 'Lights Out', star: 1 } },
-  { key: 'cosmetic:void_lantern_prop', source: { kind: 'adventure_star', levelId: '2-7', levelName: 'Lights Out', star: 3 } },
-  // 2-8 Shield Wall (Feint-Pip)
-  { key: 'cosmetic:clover_feather_badge', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Shield Wall', star: 1 } },
-  { key: 'cosmetic:ribbed_knit_beanie', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Shield Wall', star: 3 } },
-  { key: 'eye:sleepy_lids', source: { kind: 'adventure_star', levelId: '2-8', levelName: 'Shield Wall', star: 3 } },
-  // 2-8B Panda's Grove (Ram-Grudge)
-  { key: 'cosmetic:rubber_boot_hat', source: { kind: 'adventure_star', levelId: '2-8B', levelName: "Panda's Grove", star: 1 } },
-  { key: 'cosmetic:explorer_neckerchief', source: { kind: 'adventure_star', levelId: '2-8B', levelName: "Panda's Grove", star: 3 } },
-  // 2-9 Prism Rush (Glint-Bot)
-  { key: 'cosmetic:rainbow_sweater', source: { kind: 'adventure_star', levelId: '2-9', levelName: 'Prism Rush', star: 2 } },
-  { key: 'cosmetic:sunbeam_shades', source: { kind: 'adventure_star', levelId: '2-9', levelName: 'Prism Rush', star: 3 } },
-  // 2-9P Ice Floe (Chrono-Swoop)
-  { key: 'cosmetic:plunger_crown_hat', source: { kind: 'adventure_star', levelId: '2-9P', levelName: 'Ice Floe', star: 1 } },
-  // 2-10 The Web (Dr. Web-Plunger — World 2 Boss)
-  { key: 'cosmetic:wizard_hat', source: { kind: 'adventure_star', levelId: '2-10', levelName: 'The Web', star: 1, isBoss: true } },
-  { key: 'cosmetic:plunger_magic_wand', source: { kind: 'adventure_star', levelId: '2-10', levelName: 'The Web', star: 1, isBoss: true } },
-  { key: 'cosmetic:fairy_wings', source: { kind: 'adventure_star', levelId: '2-10', levelName: 'The Web', star: 1, isBoss: true } },
-  { key: 'emote:happy_zoomies_spin', source: { kind: 'adventure_star', levelId: '2-10', levelName: 'The Web', star: 3, isBoss: true } },
-
-  // ── World 3: Amber Canyon (Main 3-1..3-10 + Side Paths 3-3E, 3-3E2, 3-5P, 3-8E) ──
-  // 3-1 Fourth Trait (Cinder-Dish)
-  { key: 'cosmetic:dish_antennae_band', source: { kind: 'adventure_star', levelId: '3-1', levelName: 'Fourth Trait', star: 1 } },
-  { key: 'cosmetic:bounty_wanted_poncho', source: { kind: 'adventure_star', levelId: '3-1', levelName: 'Fourth Trait', star: 2 } },
-  { key: 'cosmetic:lava_lamp_pack', source: { kind: 'adventure_star', levelId: '3-1', levelName: 'Fourth Trait', star: 3 } },
-  // 3-2 Sabotage! (Jammer-Zix)
-  { key: 'cosmetic:retro_boombox_prop', source: { kind: 'adventure_star', levelId: '3-2', levelName: 'Sabotage!', star: 1 } },
-  { key: 'cosmetic:cassette_tape_chain', source: { kind: 'adventure_star', levelId: '3-2', levelName: 'Sabotage!', star: 2 } },
-  { key: 'cosmetic:cowboy_hat', source: { kind: 'adventure_star', levelId: '3-2', levelName: 'Sabotage!', star: 3 } },
-  // 3-3 Marching Ants (Drone-Ant Bip / Trooper-Ant Bop / Matriarch Vox-Ant)
-  { key: 'cosmetic:alien_scanner_goggles', source: { kind: 'adventure_star', levelId: '3-3', levelName: 'Marching Ants', star: 1 } },
-  { key: 'cosmetic:bio_slime_poncho', source: { kind: 'adventure_star', levelId: '3-3', levelName: 'Marching Ants', star: 2 } },
-  { key: 'cosmetic:shading_stripe_scarf', source: { kind: 'adventure_star', levelId: '3-3', levelName: 'Marching Ants', star: 3 } },
-  // 3-3E The Ant Hill (Detonator Swarm-Pods)
-  { key: 'cosmetic:plasma_bomb_collar', source: { kind: 'adventure_star', levelId: '3-3E', levelName: 'The Ant Hill', star: 1 } },
-  // 3-3E2 Viper Pit (Fang-Circuit)
-  { key: 'cosmetic:cyber_coil_hood', source: { kind: 'adventure_star', levelId: '3-3E2', levelName: 'Viper Pit', star: 1 } },
-  // 3-4 Market Day (Hustle-Giggle / Haggler-Zing / Tycoon Giggle-Dome)
-  { key: 'cosmetic:twin_badge_bandana', source: { kind: 'adventure_star', levelId: '3-4', levelName: 'Market Day', star: 1 } },
-  { key: 'cosmetic:neon_price_shades', source: { kind: 'adventure_star', levelId: '3-4', levelName: 'Market Day', star: 2 } },
-  { key: 'cosmetic:chef_toque', source: { kind: 'adventure_star', levelId: '3-4', levelName: 'Market Day', star: 3 } },
-  // 3-5 Dam Breaker (Dam-Bot Chomp)
-  { key: 'cosmetic:pirate_vest', source: { kind: 'adventure_star', levelId: '3-5', levelName: 'Dam Breaker', star: 2 } },
-  { key: 'cosmetic:hard_hat_dome', source: { kind: 'adventure_star', levelId: '3-5', levelName: 'Dam Breaker', star: 3 } },
-  // 3-5P Axolotl's Lagoon (Hydro-Pinch)
-  { key: 'cosmetic:rubber_chicken', source: { kind: 'adventure_star', levelId: '3-5P', levelName: "Axolotl's Lagoon", star: 1 } },
-  { key: 'cosmetic:snorkel_brain_mask', source: { kind: 'adventure_star', levelId: '3-5P', levelName: "Axolotl's Lagoon", star: 3 } },
-  // 3-6 Fortune's Wheel (Gamble-Imp Krax)
-  { key: 'cosmetic:tiny_green_fedora', source: { kind: 'adventure_star', levelId: '3-6', levelName: "Fortune's Wheel", star: 1 } },
-  { key: 'cosmetic:dapper_bowtie', source: { kind: 'adventure_star', levelId: '3-6', levelName: "Fortune's Wheel", star: 2 } },
-  // 3-7 Mole Hole (Tunnel-Bore)
-  { key: 'cosmetic:headlamp_mining_cap', source: { kind: 'adventure_star', levelId: '3-7', levelName: 'Mole Hole', star: 1 } },
-  { key: 'cosmetic:fog_cloak_shawl', source: { kind: 'adventure_star', levelId: '3-7', levelName: 'Mole Hole', star: 3 } },
-  // 3-8 Color Me Gone (Chroma-Disco)
-  { key: 'cosmetic:disco_ball_helmet', source: { kind: 'adventure_star', levelId: '3-8', levelName: 'Color Me Gone', star: 1 } },
-  { key: 'cosmetic:heart_glasses', source: { kind: 'adventure_star', levelId: '3-8', levelName: 'Color Me Gone', star: 3 } },
-  // 3-8E The Deep (Ink-Nebula)
-  { key: 'cosmetic:wildcard_jester_cap', source: { kind: 'adventure_star', levelId: '3-8E', levelName: 'The Deep', star: 1 } },
-  { key: 'cosmetic:ink_cloud_cape', source: { kind: 'adventure_star', levelId: '3-8E', levelName: 'The Deep', star: 3 } },
-  // 3-9 Sticky Talons (Chrono-Crow)
-  { key: 'cosmetic:glass_blade_scepter', source: { kind: 'adventure_star', levelId: '3-9', levelName: 'Sticky Talons', star: 1 } },
-  { key: 'cosmetic:stolen_watch_bandolier', source: { kind: 'adventure_star', levelId: '3-9', levelName: 'Sticky Talons', star: 3 } },
-  // 3-10 Stampede (DJ Ram-Toaster — World 3 Boss)
-  { key: 'cosmetic:viking_helm', source: { kind: 'adventure_star', levelId: '3-10', levelName: 'Stampede', star: 1, isBoss: true } },
-  { key: 'cosmetic:toaster_chest_plate', source: { kind: 'adventure_star', levelId: '3-10', levelName: 'Stampede', star: 2, isBoss: true } },
-  { key: 'cosmetic:hot_potato_wand', source: { kind: 'adventure_star', levelId: '3-10', levelName: 'Stampede', star: 3, isBoss: true } },
-  { key: 'emote:muscle_flex', source: { kind: 'adventure_star', levelId: '3-10', levelName: 'Stampede', star: 3, isBoss: true } },
-
-  // ── World 4: Frost Peaks (Main 4-1..4-11 + Side Paths 4-2E, 4-2E2, 4-5E, 4-7E, 4-7E2) ──
-  // 4-1 Ride the Wave (Wave-Surfer Vex)
-  { key: 'cosmetic:combo_meter_visor', source: { kind: 'adventure_star', levelId: '4-1', levelName: 'Ride the Wave', star: 1 } },
-  { key: 'cosmetic:holo_card_cape', source: { kind: 'adventure_star', levelId: '4-1', levelName: 'Ride the Wave', star: 3 } },
-  // 4-2 Buzzing (Hyper-Buzz)
-  { key: 'cosmetic:mirror_shard_monocle', source: { kind: 'adventure_star', levelId: '4-2', levelName: 'Buzzing', star: 1 } },
-  { key: 'cosmetic:speed_goggles_helm', source: { kind: 'adventure_star', levelId: '4-2', levelName: 'Buzzing', star: 3 } },
-  // 4-2E Bear Country (Slam-Cortex)
-  { key: 'cosmetic:gravity_dumbbell_prop', source: { kind: 'adventure_star', levelId: '4-2E', levelName: 'Bear Country', star: 1 } },
-  // 4-2E2 Claw Ridge (Razor-Pulse)
-  { key: 'cosmetic:decoy_duck_mask', source: { kind: 'adventure_star', levelId: '4-2E2', levelName: 'Claw Ridge', star: 1 } },
-  // 4-3 Circling (Orbit-Vulture)
-  { key: 'cosmetic:hover_drone_visor', source: { kind: 'adventure_star', levelId: '4-3', levelName: 'Circling', star: 1 } },
-  { key: 'cosmetic:striped_fringe_scarf', source: { kind: 'adventure_star', levelId: '4-3', levelName: 'Circling', star: 3 } },
-  // 4-4 Glass Cannon (Sting-Lotus)
-  { key: 'cosmetic:coral_psychic_crest', source: { kind: 'adventure_star', levelId: '4-4', levelName: 'Glass Cannon', star: 1 } },
-  { key: 'cosmetic:lotus_thruster_pack', source: { kind: 'adventure_star', levelId: '4-4', levelName: 'Glass Cannon', star: 3 } },
-  // 4-5 Cold Justice (Magistrate Frost-Mind)
-  { key: 'cosmetic:gavel_laser_prop', source: { kind: 'adventure_star', levelId: '4-5', levelName: 'Cold Justice', star: 1 } },
-  { key: 'cosmetic:chunky_knit_muffler', source: { kind: 'adventure_star', levelId: '4-5', levelName: 'Cold Justice', star: 3 } },
-  // 4-5E Sentinel Ruins (Monolith-Brain)
-  { key: 'cosmetic:arcade_joystick_prop', source: { kind: 'adventure_star', levelId: '4-5E', levelName: 'Sentinel Ruins', star: 1 } },
-  { key: 'cosmetic:tar_shield_poncho', source: { kind: 'adventure_star', levelId: '4-5E', levelName: 'Sentinel Ruins', star: 3 } },
-  // 4-6 Tick Tock (Viper-Clock)
-  { key: 'cosmetic:gravity_halo', source: { kind: 'adventure_star', levelId: '4-6', levelName: 'Tick Tock', star: 1 } },
-  // 4-7 Wild Goose Chase (Honk-Vortex)
-  { key: 'cosmetic:vortex_honk_horn', source: { kind: 'adventure_star', levelId: '4-7', levelName: 'Wild Goose Chase', star: 1 } },
-  { key: 'cosmetic:cozy_scarf_tails', source: { kind: 'adventure_star', levelId: '4-7', levelName: 'Wild Goose Chase', star: 3 } },
-  // 4-7E Hoarder's Den (Vault-Beav)
-  { key: 'cosmetic:monocle', source: { kind: 'adventure_star', levelId: '4-7E', levelName: "Hoarder's Den", star: 1 } },
-  { key: 'cosmetic:rotary_phone_pack', source: { kind: 'adventure_star', levelId: '4-7E', levelName: "Hoarder's Den", star: 3 } },
-  // 4-7E2 Ink Grotto (Octo-Oracle)
-  { key: 'cosmetic:encore_theater_mask', source: { kind: 'adventure_star', levelId: '4-7E2', levelName: 'Ink Grotto', star: 1 } },
-  { key: 'cosmetic:psychic_bubble_crown', source: { kind: 'adventure_star', levelId: '4-7E2', levelName: 'Ink Grotto', star: 3 } },
-  // 4-8 Polar Night (Cryo-Cortex)
-  { key: 'cosmetic:cryo_dome_collar', source: { kind: 'adventure_star', levelId: '4-8', levelName: 'Polar Night', star: 1 } },
-  { key: 'eye:chill_lines', source: { kind: 'adventure_star', levelId: '4-8', levelName: 'Polar Night', star: 3 } },
-  // 4-9 The Glare (Oracle Cyclo-Vox)
-  { key: 'cosmetic:psychic_third_eye', source: { kind: 'adventure_star', levelId: '4-9', levelName: 'The Glare', star: 1 } },
-  { key: 'cosmetic:long_fuse_sash', source: { kind: 'adventure_star', levelId: '4-9', levelName: 'The Glare', star: 3 } },
-  // 4-10 Fang Gully (Fang-Dominion)
-  { key: 'cosmetic:ice_prism_crest', source: { kind: 'adventure_star', levelId: '4-10', levelName: 'Fang Gully', star: 1 } },
-  { key: 'cosmetic:ninja_gi', source: { kind: 'adventure_star', levelId: '4-10', levelName: 'Fang Gully', star: 3 } },
-  // 4-11 Dragon's Roost (Arch-Psychic Draconis — World 4 Boss)
-  { key: 'cosmetic:crystal_dragon_horns', source: { kind: 'adventure_star', levelId: '4-11', levelName: "Dragon's Roost", star: 1, isBoss: true } },
-  { key: 'cosmetic:wizard_robe', source: { kind: 'adventure_star', levelId: '4-11', levelName: "Dragon's Roost", star: 1, isBoss: true } },
-  { key: 'cosmetic:magic_wand', source: { kind: 'adventure_star', levelId: '4-11', levelName: "Dragon's Roost", star: 3, isBoss: true } },
-
-  // ── World 5: Starfall Summit Campaign (5-1..5-4 + 3-Way Forked Finale 5-5 / 5-5B / 5-5C) ──
-  // 5-1 Drowned Gear (Admiral Tentacortex)
-  { key: 'cosmetic:tentacle_scarf', source: { kind: 'adventure_star', levelId: '5-1', levelName: 'Drowned Gear', star: 1 } },
-  { key: 'cosmetic:starburst_shades', source: { kind: 'adventure_star', levelId: '5-1', levelName: 'Drowned Gear', star: 3 } },
-  // 5-2 The Devourer (Void-Maw Omega)
-  { key: 'cosmetic:tri_shape_crown', source: { kind: 'adventure_star', levelId: '5-2', levelName: 'The Devourer', star: 1 } },
-  { key: 'cosmetic:astronaut_suit', source: { kind: 'adventure_star', levelId: '5-2', levelName: 'The Devourer', star: 3 } },
-  // 5-3 Last Light (Chrono-Reaper Nyx)
-  { key: 'cosmetic:starlight_hood_veil', source: { kind: 'adventure_star', levelId: '5-3', levelName: 'Last Light', star: 1 } },
-  { key: 'cosmetic:jet_pack', source: { kind: 'adventure_star', levelId: '5-3', levelName: 'Last Light', star: 3 } },
-  // 5-4 Needle Ridge (Viceroy Quill-Star)
-  { key: 'cosmetic:mothership_admiral_coat', source: { kind: 'adventure_star', levelId: '5-4', levelName: 'Needle Ridge', star: 1 } },
-  { key: 'cosmetic:album_stamp_visor', source: { kind: 'adventure_star', levelId: '5-4', levelName: 'Needle Ridge', star: 3 } },
-  { key: 'eye:diamond_gleam', source: { kind: 'adventure_star', levelId: '5-4', levelName: 'Needle Ridge', star: 3 } },
-  // 5-5 Starfall — Finale Overlord I: All the Brains (Center Peak)
-  { key: 'cosmetic:all_brains_dome', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 1, isBoss: true, bossSlug: 'all-the-brains' } },
-  { key: 'cosmetic:orbiting_mind_cards', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 1, isBoss: true, bossSlug: 'all-the-brains' } },
-  { key: 'cosmetic:scepter_of_nshapes', source: { kind: 'adventure_star', levelId: '5-5', levelName: 'Starfall', star: 3, isBoss: true, bossSlug: 'all-the-brains' } },
-  // 5-5B Nebula Vortex — Finale Overlord II: Nebula Tri-Hydra (Left Peak)
-  { key: 'cosmetic:tri_lightning_halo', source: { kind: 'adventure_star', levelId: '5-5B', levelName: 'Nebula Vortex', star: 1, isBoss: true, bossSlug: 'nebula-tri-hydra' } },
-  { key: 'cosmetic:galaxy_portal_cape', source: { kind: 'adventure_star', levelId: '5-5B', levelName: 'Nebula Vortex', star: 1, isBoss: true, bossSlug: 'nebula-tri-hydra' } },
-  { key: 'cosmetic:prism_collar_crest', source: { kind: 'adventure_star', levelId: '5-5B', levelName: 'Nebula Vortex', star: 3, isBoss: true, bossSlug: 'nebula-tri-hydra' } },
-  // 5-5C Chrono Spire — Finale Overlord III: Chrono-Architect Zero (Right Peak)
-  { key: 'cosmetic:hourglass_brain_helm', source: { kind: 'adventure_star', levelId: '5-5C', levelName: 'Chrono Spire', star: 1, isBoss: true, bossSlug: 'chrono-architect-zero' } },
-  { key: 'cosmetic:astrolabe_time_rings', source: { kind: 'adventure_star', levelId: '5-5C', levelName: 'Chrono Spire', star: 1, isBoss: true, bossSlug: 'chrono-architect-zero' } },
-  { key: 'cosmetic:retro_alarm_staff', source: { kind: 'adventure_star', levelId: '5-5C', levelName: 'Chrono Spire', star: 3, isBoss: true, bossSlug: 'chrono-architect-zero' } },
-
-  // ── Adventure Bounties Milestones (Bonus Critter Fan-Souvenirs + Plus Cross Eyes = 8 assets) ──
-  { key: 'eye:plus_cross', source: { kind: 'adventure_bounty_count', count: 1 } },
-  { key: 'cosmetic:sprout_leaf', source: { kind: 'adventure_bounty_count', count: 1 } },
-  { key: 'cosmetic:bunny_ears_headband', source: { kind: 'adventure_bounty_count', count: 2 } },
-  { key: 'cosmetic:clover_leaf_collar', source: { kind: 'adventure_bounty_count', count: 2 } },
-  { key: 'cosmetic:prickle_quill_scarf', source: { kind: 'adventure_bounty_count', count: 3 } },
-  { key: 'cosmetic:lily_pad_cloak', source: { kind: 'adventure_bounty_count', count: 3 } },
-  { key: 'cosmetic:pond_frog_pack', source: { kind: 'adventure_bounty_count', count: 5 } },
-  { key: 'cosmetic:acorn_forager_vest', source: { kind: 'adventure_bounty_count', count: 5 } },
-
-  // ── Starfall Summit Roguelike Milestones (14 assets) ──
-  { key: 'cosmetic:star_backpack', source: { kind: 'spire_act1_boss' } },
-  { key: 'eye:target_rings', source: { kind: 'spire_act1_boss' } },
-  { key: 'eye:googly_wide', source: { kind: 'spire_act1_boss' } },
-  { key: 'emote:dramatic_oops', source: { kind: 'spire_act1_boss' } },
-  { key: 'cosmetic:champion_trophy', source: { kind: 'spire_victory' } },
-  { key: 'cosmetic:tiny_top_hat', source: { kind: 'spire_victory' } },
-  { key: 'cosmetic:dapper_tuxedo', source: { kind: 'spire_victory' } },
-  { key: 'cosmetic:royal_crown', source: { kind: 'spire_victory' } },
-  { key: 'cosmetic:angel_wings', source: { kind: 'spire_victory' } },
-  { key: 'cosmetic:cyber_visor', source: { kind: 'spire_ascension', minAscension: 1 } },
-  { key: 'cosmetic:golden_halo', source: { kind: 'spire_ascension', minAscension: 1 } },
-  { key: 'emote:counter_stance', source: { kind: 'spire_ascension', minAscension: 1 } },
-  { key: 'emote:cool_shades_flex', source: { kind: 'spire_daily' } },
-  { key: 'cosmetic:pixel_shades', source: { kind: 'spire_daily' } },
+  // World 1: Sunny Meadow
+  ...adv('1-1', 'First Light', [['cosmetic:antennae_bobble_band', 1], ['cosmetic:wooden_spoon_scepter', 1], ['cosmetic:pajama_cape_blanket', 3]]),
+  ...adv('1-2', 'Red Clover', [['cosmetic:blast_powder_belt', 1], ['cosmetic:pinata_confetti_pack', 3], ['eye:cozy_dots', 3]]),
+  ...adv('1-3', 'All Kinds', [['cosmetic:snowball_fluff_hood', 1], ['cosmetic:lollipop', 3]]),
+  ...adv('1-4', 'Boom Practice', [['cosmetic:traffic_cone_spire', 1], ['cosmetic:gecko_goggles', 1]]),
+  ...adv('1-5', 'Counting Acorns', [['cosmetic:dice_123_antenna', 1], ['cosmetic:cozy_hoodie', 3]]),
+  ...adv('1-5F', 'Fox Den', [['cosmetic:garden_gnome_hat', 1], ['cosmetic:echo_ripple_collar', 3]]),
+  ...adv('1-6', 'Rainbow Hunt', [['cosmetic:prism_headband', 1], ['cosmetic:tractor_beam_cape', 3]]),
+  ...adv('1-7', 'Star Power', [['cosmetic:tinfoil_emperor_crown', 1], ['cosmetic:karaoke_mic_prop', 3], ['eye:star_eyes', 3]]),
+  ...adv('1-8', 'Shiny Loot', [['cosmetic:golden_coin_monocle', 1], ['cosmetic:perched_tangerine', 3]]),
+  ...adv('1-9', 'Fuse Meadow', [['cosmetic:fuse_spark_headband', 1], ['cosmetic:hive_wing_pack', 3]]),
+  ...adv('1-10', 'Shell Shock', [['cosmetic:colander_space_helm', 1], ['cosmetic:knight_tunic', 1], ['cosmetic:plasma_ray_wand', 3], ['emote:hero_bow', 3]], true),
+  // World 2: Whispering Woods
+  ...adv('2-1', 'Ticking Clock', [['cosmetic:sleepy_nightcap', 1], ['cosmetic:time_hourglass_pack', 3]]),
+  ...adv('2-2', 'Evolution Rising', [['cosmetic:oven_mitt_gauntlets', 1], ['cosmetic:party_cone', 3]]),
+  ...adv('2-3', 'Tangled Thicket', [['cosmetic:magnet_mark_collar', 1], ['cosmetic:frog_bucket_hat', 3]]),
+  ...adv('2-4', 'A Little Help', [['cosmetic:glass_brain_jar', 1], ['cosmetic:scholar_glasses', 3]]),
+  ...adv('2-5', 'Power Up', [['cosmetic:riveted_bot_chassis', 1], ['cosmetic:red_bell_collar', 2]]),
+  ...adv('2-5C', "Corgi's Yard", [['cosmetic:link_ring_sash', 1], ['cosmetic:explorer_cap', 3]]),
+  ...adv('2-6', 'Junk Drawer', [['cosmetic:shopping_basket_armor', 1], ['cosmetic:rubber_duck_perch', 3]]),
+  ...adv('2-7', 'Lights Out', [['cosmetic:hover_saucer_ring', 1], ['cosmetic:void_lantern_prop', 3]]),
+  ...adv('2-8', 'Shield Wall', [['cosmetic:clover_feather_badge', 1], ['cosmetic:ribbed_knit_beanie', 3], ['eye:sleepy_lids', 3]]),
+  ...adv('2-8B', "Panda's Grove", [['cosmetic:rubber_boot_hat', 1], ['cosmetic:explorer_neckerchief', 3]]),
+  ...adv('2-9', 'Prism Rush', [['cosmetic:rainbow_sweater', 2], ['cosmetic:sunbeam_shades', 3]]),
+  ...adv('2-9P', 'Ice Floe', [['cosmetic:plunger_crown_hat', 1]]),
+  ...adv('2-10', 'The Web', [['cosmetic:wizard_hat', 1], ['cosmetic:plunger_magic_wand', 1], ['cosmetic:fairy_wings', 1], ['emote:happy_zoomies_spin', 3]], true),
+  // World 3: Amber Canyon
+  ...adv('3-1', 'Fourth Trait', [['cosmetic:dish_antennae_band', 1], ['cosmetic:bounty_wanted_poncho', 2], ['cosmetic:lava_lamp_pack', 3]]),
+  ...adv('3-2', 'Sabotage!', [['cosmetic:retro_boombox_prop', 1], ['cosmetic:cassette_tape_chain', 2], ['cosmetic:cowboy_hat', 3]]),
+  ...adv('3-3', 'Marching Ants', [['cosmetic:alien_scanner_goggles', 1], ['cosmetic:bio_slime_poncho', 2], ['cosmetic:shading_stripe_scarf', 3]]),
+  ...adv('3-3E', 'The Ant Hill', [['cosmetic:plasma_bomb_collar', 1]]),
+  ...adv('3-3E2', 'Viper Pit', [['cosmetic:cyber_coil_hood', 1]]),
+  ...adv('3-4', 'Market Day', [['cosmetic:twin_badge_bandana', 1], ['cosmetic:neon_price_shades', 2], ['cosmetic:chef_toque', 3]]),
+  ...adv('3-5', 'Dam Breaker', [['cosmetic:pirate_vest', 2], ['cosmetic:hard_hat_dome', 3]]),
+  ...adv('3-5P', "Axolotl's Lagoon", [['cosmetic:rubber_chicken', 1], ['cosmetic:snorkel_brain_mask', 3]]),
+  ...adv('3-6', "Fortune's Wheel", [['cosmetic:tiny_green_fedora', 1], ['cosmetic:dapper_bowtie', 2]]),
+  ...adv('3-7', 'Mole Hole', [['cosmetic:headlamp_mining_cap', 1], ['cosmetic:fog_cloak_shawl', 3]]),
+  ...adv('3-8', 'Color Me Gone', [['cosmetic:disco_ball_helmet', 1], ['cosmetic:heart_glasses', 3]]),
+  ...adv('3-8E', 'The Deep', [['cosmetic:wildcard_jester_cap', 1], ['cosmetic:ink_cloud_cape', 3]]),
+  ...adv('3-9', 'Sticky Talons', [['cosmetic:glass_blade_scepter', 1], ['cosmetic:stolen_watch_bandolier', 3]]),
+  ...adv('3-10', 'Stampede', [['cosmetic:viking_helm', 1], ['cosmetic:toaster_chest_plate', 2], ['cosmetic:hot_potato_wand', 3], ['emote:muscle_flex', 3]], true),
+  // World 4: Frost Peaks
+  ...adv('4-1', 'Ride the Wave', [['cosmetic:combo_meter_visor', 1], ['cosmetic:holo_card_cape', 3]]),
+  ...adv('4-2', 'Buzzing', [['cosmetic:mirror_shard_monocle', 1], ['cosmetic:speed_goggles_helm', 3]]),
+  ...adv('4-2E', 'Bear Country', [['cosmetic:gravity_dumbbell_prop', 1]]),
+  ...adv('4-2E2', 'Claw Ridge', [['cosmetic:decoy_duck_mask', 1]]),
+  ...adv('4-3', 'Circling', [['cosmetic:hover_drone_visor', 1], ['cosmetic:striped_fringe_scarf', 3]]),
+  ...adv('4-4', 'Glass Cannon', [['cosmetic:coral_psychic_crest', 1], ['cosmetic:lotus_thruster_pack', 3]]),
+  ...adv('4-5', 'Cold Justice', [['cosmetic:gavel_laser_prop', 1], ['cosmetic:chunky_knit_muffler', 3]]),
+  ...adv('4-5E', 'Sentinel Ruins', [['cosmetic:arcade_joystick_prop', 1], ['cosmetic:tar_shield_poncho', 3]]),
+  ...adv('4-6', 'Tick Tock', [['cosmetic:gravity_halo', 1]]),
+  ...adv('4-7', 'Wild Goose Chase', [['cosmetic:vortex_honk_horn', 1], ['cosmetic:cozy_scarf_tails', 3]]),
+  ...adv('4-7E', "Hoarder's Den", [['cosmetic:monocle', 1], ['cosmetic:rotary_phone_pack', 3]]),
+  ...adv('4-7E2', 'Ink Grotto', [['cosmetic:encore_theater_mask', 1], ['cosmetic:psychic_bubble_crown', 3]]),
+  ...adv('4-8', 'Polar Night', [['cosmetic:cryo_dome_collar', 1], ['eye:chill_lines', 3]]),
+  ...adv('4-9', 'The Glare', [['cosmetic:psychic_third_eye', 1], ['cosmetic:long_fuse_sash', 3]]),
+  ...adv('4-10', 'Fang Gully', [['cosmetic:ice_prism_crest', 1], ['cosmetic:ninja_gi', 3]]),
+  ...adv('4-11', "Dragon's Roost", [['cosmetic:crystal_dragon_horns', 1], ['cosmetic:wizard_robe', 1], ['cosmetic:magic_wand', 3]], true),
+  // World 5: Starfall Summit Campaign & 3-Way Forked Finale
+  ...adv('5-1', 'Drowned Gear', [['cosmetic:tentacle_scarf', 1], ['cosmetic:starburst_shades', 3]]),
+  ...adv('5-2', 'The Devourer', [['cosmetic:tri_shape_crown', 1], ['cosmetic:astronaut_suit', 3]]),
+  ...adv('5-3', 'Last Light', [['cosmetic:starlight_hood_veil', 1], ['cosmetic:jet_pack', 3]]),
+  ...adv('5-4', 'Needle Ridge', [['cosmetic:mothership_admiral_coat', 1], ['cosmetic:album_stamp_visor', 3], ['eye:diamond_gleam', 3]]),
+  ...adv('5-5', 'Starfall', [['cosmetic:all_brains_dome', 1], ['cosmetic:orbiting_mind_cards', 1], ['cosmetic:scepter_of_nshapes', 3]], true, 'all-the-brains'),
+  ...adv('5-5B', 'Nebula Vortex', [['cosmetic:tri_lightning_halo', 1], ['cosmetic:galaxy_portal_cape', 1], ['cosmetic:prism_collar_crest', 3]], true, 'nebula-tri-hydra'),
+  ...adv('5-5C', 'Chrono Spire', [['cosmetic:hourglass_brain_helm', 1], ['cosmetic:astrolabe_time_rings', 1], ['cosmetic:retro_alarm_staff', 3]], true, 'chrono-architect-zero'),
+  // Adventure Bounties Milestones
+  ...bounty(1, 'eye:plus_cross', 'cosmetic:sprout_leaf'),
+  ...bounty(2, 'cosmetic:bunny_ears_headband', 'cosmetic:clover_leaf_collar'),
+  ...bounty(3, 'cosmetic:prickle_quill_scarf', 'cosmetic:lily_pad_cloak'),
+  ...bounty(5, 'cosmetic:pond_frog_pack', 'cosmetic:acorn_forager_vest'),
+  // Starfall Summit Roguelike Milestones
+  ...spire({ kind: 'spire_act1_boss' }, 'cosmetic:star_backpack', 'eye:target_rings', 'eye:googly_wide', 'emote:dramatic_oops'),
+  ...spire({ kind: 'spire_victory' }, 'cosmetic:champion_trophy', 'cosmetic:tiny_top_hat', 'cosmetic:dapper_tuxedo', 'cosmetic:royal_crown', 'cosmetic:angel_wings'),
+  ...spire({ kind: 'spire_ascension', minAscension: 1 }, 'cosmetic:cyber_visor', 'cosmetic:golden_halo', 'emote:counter_stance'),
+  ...spire({ kind: 'spire_daily' }, 'emote:cool_shades_flex', 'cosmetic:pixel_shades'),
 ];
 
-/** Every wardrobe asset key in the entire catalog (149 cosmetics + 10 eyes + 8 emotes = 167). */
 export const ALL_WARDROBE_ASSET_KEYS: readonly WardrobeAssetKey[] = [
-  ...COSMETICS.map(c => cosmeticAssetKey(c.id)),
-  ...EYE_STYLES.map(e => eyeAssetKey(e.id)),
-  ...EMOTES.map(e => emoteAssetKey(e.id)),
+  ...COSMETICS.map((c) => cosmeticAssetKey(c.id)),
+  ...EYE_STYLES.map((e) => eyeAssetKey(e.id)),
+  ...EMOTES.map((e) => emoteAssetKey(e.id)),
 ];
 
 const SOURCE_BY_KEY = new Map<WardrobeAssetKey, WardrobeUnlockSource>();
-for (const key of STARTER_WARDROBE_ASSET_KEYS) {
-  SOURCE_BY_KEY.set(key, { kind: 'starter' });
-}
-for (const rule of WARDROBE_UNLOCK_RULES) {
-  SOURCE_BY_KEY.set(rule.key, rule.source);
-}
-
 const ADVENTURE_STAR_DROPS = new Map<string, WardrobeAssetKey[]>();
 const ADVENTURE_LEVEL_COSMETICS = new Map<string, WardrobeAssetKey[]>();
 const FINALE_BOSS_DROP_MAP = new Map<FinaleBossSlug, WardrobeAssetKey[]>();
 
+const pushMap = <K,>(map: Map<K, WardrobeAssetKey[]>, k: K, val: WardrobeAssetKey) => {
+  const list = map.get(k);
+  if (list) list.push(val);
+  else map.set(k, [val]);
+};
+
+for (const key of STARTER_WARDROBE_ASSET_KEYS) SOURCE_BY_KEY.set(key, { kind: 'starter' });
 for (const rule of WARDROBE_UNLOCK_RULES) {
+  SOURCE_BY_KEY.set(rule.key, rule.source);
   if (rule.source.kind === 'adventure_star') {
-    const k = `${rule.source.levelId}:${rule.source.star}`;
-    const list = ADVENTURE_STAR_DROPS.get(k);
-    if (list) list.push(rule.key);
-    else ADVENTURE_STAR_DROPS.set(k, [rule.key]);
-
-    if (rule.key.startsWith('cosmetic:')) {
-      const levelList = ADVENTURE_LEVEL_COSMETICS.get(rule.source.levelId);
-      if (levelList) levelList.push(rule.key);
-      else ADVENTURE_LEVEL_COSMETICS.set(rule.source.levelId, [rule.key]);
-    }
-
-    if (rule.source.bossSlug) {
-      const bossList = FINALE_BOSS_DROP_MAP.get(rule.source.bossSlug);
-      if (bossList) bossList.push(rule.key);
-      else FINALE_BOSS_DROP_MAP.set(rule.source.bossSlug, [rule.key]);
-    }
+    pushMap(ADVENTURE_STAR_DROPS, `${rule.source.levelId}:${rule.source.star}`, rule.key);
+    if (rule.key.startsWith('cosmetic:')) pushMap(ADVENTURE_LEVEL_COSMETICS, rule.source.levelId, rule.key);
+    if (rule.source.bossSlug) pushMap(FINALE_BOSS_DROP_MAP, rule.source.bossSlug, rule.key);
   }
 }
 
-/** Wardrobe asset keys awarded by earning `star` on Adventure `levelId`. */
 export function cosmeticsForAdventureStar(levelId: string, star: 1 | 2 | 3): readonly WardrobeAssetKey[] {
   return ADVENTURE_STAR_DROPS.get(`${levelId}:${star}`) ?? [];
 }
 
-/** All wearable cosmetic keys (`cosmetic:*`) awarded across stars 1..3 of Adventure `levelId`. */
 export function cosmeticsForAdventureLevel(levelId: string): readonly WardrobeAssetKey[] {
   return ADVENTURE_LEVEL_COSMETICS.get(levelId) ?? [];
 }
 
-/** Signature wearable cosmetic keys (`cosmetic:*`) for a specific 5-5 Finale Overlord. */
-export function cosmeticsForFinaleBoss(
-  bossSlug: FinaleBossSlug,
-  star?: 1 | 2 | 3
-): readonly WardrobeAssetKey[] {
+export function cosmeticsForFinaleBoss(bossSlug: FinaleBossSlug, star?: 1 | 2 | 3): readonly WardrobeAssetKey[] {
   if (!star) return FINALE_BOSS_DROP_MAP.get(bossSlug) ?? [];
-  return WARDROBE_UNLOCK_RULES.filter(
-    (r) =>
-      r.source.kind === 'adventure_star' &&
-      r.source.bossSlug === bossSlug &&
-      r.source.star === star
-  ).map((r) => r.key);
+  return WARDROBE_UNLOCK_RULES
+    .filter((r) => r.source.kind === 'adventure_star' && r.source.bossSlug === bossSlug && r.source.star === star)
+    .map((r) => r.key);
 }
 
-/** Wardrobe asset keys earned once a player has completed at least `completedCount` Adventure Bounties. */
 export function cosmeticsForBountyMilestone(completedCount: number): WardrobeAssetKey[] {
-  const out: WardrobeAssetKey[] = [];
-  for (const rule of WARDROBE_UNLOCK_RULES) {
-    if (rule.source.kind === 'adventure_bounty_count' && completedCount >= rule.source.count) {
-      out.push(rule.key);
-    }
-  }
-  return out;
+  return WARDROBE_UNLOCK_RULES
+    .filter((r) => r.source.kind === 'adventure_bounty_count' && completedCount >= r.source.count)
+    .map((r) => r.key);
 }
 
 export interface SpireUnlockProgressInput {
-  /** True when the player just defeated Act 1 Boss OR has reached Act 2+ / bestFloor >= 6 */
   clearedAct1Boss?: boolean;
-  /** True when the player won a Summit climb (or has meta.victories >= 1) */
   wonClimb?: boolean;
-  /** Highest Ascension cleared (>= 1 unlocks Ascension 1+ cosmetics; -1 if none) */
   highestAscensionCleared?: number;
-  /** True when the player has completed a Daily Summit climb */
   completedDaily?: boolean;
 }
 
-/** Evaluate all Starfall Summit wardrobe assets earned for the given progress state. */
 export function evaluateSpireWardrobeUnlocks(input: SpireUnlockProgressInput): WardrobeAssetKey[] {
-  const out: WardrobeAssetKey[] = [];
   const clearedAct1 = Boolean(input.clearedAct1Boss || input.wonClimb);
   const wonClimb = Boolean(input.wonClimb);
   const asc = input.highestAscensionCleared ?? -1;
   const daily = Boolean(input.completedDaily);
-
-  for (const rule of WARDROBE_UNLOCK_RULES) {
-    const s = rule.source;
-    if (s.kind === 'spire_act1_boss' && clearedAct1) out.push(rule.key);
-    else if (s.kind === 'spire_victory' && wonClimb) out.push(rule.key);
-    else if (s.kind === 'spire_ascension' && asc >= s.minAscension) out.push(rule.key);
-    else if (s.kind === 'spire_daily' && daily) out.push(rule.key);
+  const out: WardrobeAssetKey[] = [];
+  for (const { key, source: s } of WARDROBE_UNLOCK_RULES) {
+    if (
+      (s.kind === 'spire_act1_boss' && clearedAct1) ||
+      (s.kind === 'spire_victory' && wonClimb) ||
+      (s.kind === 'spire_ascension' && asc >= s.minAscension) ||
+      (s.kind === 'spire_daily' && daily)
+    ) out.push(key);
   }
   return out;
 }
 
-/** Look up the canonical unlock source for any wardrobe asset key. */
 export function getWardrobeUnlockSource(key: WardrobeAssetKey): WardrobeUnlockSource {
   return SOURCE_BY_KEY.get(key) ?? { kind: 'starter' };
 }
 
-/** Short pill label for locked cards inside Style Store (fits narrow 320px/375px cards cleanly). */
 export function formatWardrobeUnlockShortHint(source: WardrobeUnlockSource): string {
   switch (source.kind) {
-    case 'starter':
-      return 'FREE';
+    case 'starter': return 'FREE';
     case 'adventure_star':
-      if (source.star <= 2) {
-        return source.isBoss ? `${source.levelId} Boss` : `${source.levelId} Clear`;
-      }
-      return `${source.levelId} ★`;
-    case 'adventure_bounty_count':
-      return source.count === 1 ? '1 Bounty' : `${source.count} Bounties`;
-    case 'spire_act1_boss':
-      return 'Summit Act 1';
-    case 'spire_victory':
-      return 'Summit Win';
-    case 'spire_ascension':
-      return `Summit Asc ${source.minAscension}+`;
-    case 'spire_daily':
-      return 'Daily Summit';
+      return source.star <= 2 ? (source.isBoss ? `${source.levelId} Boss` : `${source.levelId} Clear`) : `${source.levelId} ★`;
+    case 'adventure_bounty_count': return source.count === 1 ? '1 Bounty' : `${source.count} Bounties`;
+    case 'spire_act1_boss': return 'Summit Act 1';
+    case 'spire_victory': return 'Summit Win';
+    case 'spire_ascension': return `Summit Asc ${source.minAscension}+`;
+    case 'spire_daily': return 'Daily Summit';
   }
 }
 
-/** Full plain-English unlock hint shown in Style Store captions & reward explainers. */
 export function formatWardrobeUnlockHint(source: WardrobeUnlockSource): string {
   switch (source.kind) {
-    case 'starter':
-      return 'Starter Wardrobe — unlocked from the start!';
+    case 'starter': return 'Starter Wardrobe — unlocked from the start!';
     case 'adventure_star':
       if (source.bossSlug) {
         const bossName = FINALE_BOSS_LABEL[source.bossSlug];
@@ -567,120 +273,46 @@ export function formatWardrobeUnlockHint(source: WardrobeUnlockSource): string {
           ? `Defeat ${bossName} on ${source.levelId} ${source.levelName} in Adventure`
           : `Complete a Challenge vs ${bossName} on ${source.levelId} ${source.levelName} in Adventure`;
       }
-      if (source.star <= 2) {
-        return source.isBoss
-          ? `Defeat Boss ${source.levelId} ${source.levelName} in Adventure`
-          : `Clear ${source.levelId} ${source.levelName} in Adventure`;
-      }
-      return `Complete a Challenge on ${source.levelId} ${source.levelName} in Adventure`;
+      return source.star <= 2
+        ? (source.isBoss ? `Defeat Boss ${source.levelId} ${source.levelName} in Adventure` : `Clear ${source.levelId} ${source.levelName} in Adventure`)
+        : `Complete a Challenge on ${source.levelId} ${source.levelName} in Adventure`;
     case 'adventure_bounty_count':
-      return source.count === 1
-        ? 'Complete your first Bounty in Adventure Mode'
-        : `Complete ${source.count} Bounties in Adventure Mode`;
-    case 'spire_act1_boss':
-      return 'Defeat the Act 1 Boss in Starfall Summit';
-    case 'spire_victory':
-      return 'Win a Starfall Summit climb';
-    case 'spire_ascension':
-      return `Clear Starfall Summit Ascension ${source.minAscension}+`;
-    case 'spire_daily':
-      return 'Complete a Daily Climb in Starfall Summit';
+      return source.count === 1 ? 'Complete your first Bounty in Adventure Mode' : `Complete ${source.count} Bounties in Adventure Mode`;
+    case 'spire_act1_boss': return 'Defeat the Act 1 Boss in Starfall Summit';
+    case 'spire_victory': return 'Win a Starfall Summit climb';
+    case 'spire_ascension': return `Clear Starfall Summit Ascension ${source.minAscension}+`;
+    case 'spire_daily': return 'Complete a Daily Climb in Starfall Summit';
   }
 }
 
 const SLOT_LABEL: Readonly<Record<CosmeticSlot, string>> = {
-  hat: 'Hat',
-  eyewear: 'Shades',
-  neck: 'Neckwear',
-  outfit: 'Outfit',
-  cape: 'Cape',
-  prop: 'Prop',
+  hat: 'Hat', eyewear: 'Shades', neck: 'Neckwear', outfit: 'Outfit', cape: 'Cape', prop: 'Prop',
 };
-
 const SLOT_ICON: Readonly<Record<CosmeticSlot, IconName>> = {
-  hat: 'delapouite/jester-hat',
-  eyewear: 'lorc/spectacles',
-  neck: 'lorc/gem-pendant',
-  outfit: 'lorc/angel-outfit',
-  cape: 'lorc/angel-wings',
-  prop: 'lorc/crystal-wand',
+  hat: 'delapouite/jester-hat', eyewear: 'lorc/spectacles', neck: 'lorc/gem-pendant',
+  outfit: 'lorc/angel-outfit', cape: 'lorc/angel-wings', prop: 'lorc/crystal-wand',
 };
 
 export interface WardrobeAssetDisplay {
-  key: WardrobeAssetKey;
-  kind: WardrobeAssetKind;
-  id: string;
-  name: string;
-  tagline: string;
-  categoryLabel: string;
-  icon: IconName;
-  source: WardrobeUnlockSource;
-  shortHint: string;
-  fullHint: string;
-  slot?: CosmeticSlot;
-  cosmetic?: CosmeticItemDef;
-  eyeStyle?: EyeStyleDef;
-  emote?: EmoteDef;
+  key: WardrobeAssetKey; kind: WardrobeAssetKind; id: string; name: string; tagline: string;
+  categoryLabel: string; icon: IconName; source: WardrobeUnlockSource; shortHint: string; fullHint: string;
+  slot?: CosmeticSlot; cosmetic?: CosmeticItemDef; eyeStyle?: EyeStyleDef; emote?: EmoteDef;
 }
 
-/** Resolve rich UI display metadata for any wardrobe asset key. */
 export function describeWardrobeAsset(key: WardrobeAssetKey): WardrobeAssetDisplay | null {
   const parsed = parseWardrobeAssetKey(key);
   if (!parsed) return null;
   const source = getWardrobeUnlockSource(key);
-  const shortHint = formatWardrobeUnlockShortHint(source);
-  const fullHint = formatWardrobeUnlockHint(source);
+  const base = { key, source, shortHint: formatWardrobeUnlockShortHint(source), fullHint: formatWardrobeUnlockHint(source) };
 
   if (parsed.kind === 'cosmetic') {
     const item = COSMETICS_BY_ID[parsed.id];
-    if (!item) return null;
-    return {
-      key,
-      kind: 'cosmetic',
-      id: item.id,
-      name: item.name,
-      tagline: item.tagline,
-      categoryLabel: SLOT_LABEL[item.slot],
-      icon: SLOT_ICON[item.slot],
-      source,
-      shortHint,
-      fullHint,
-      slot: item.slot,
-      cosmetic: item,
-    };
+    return item ? { ...base, kind: 'cosmetic', id: item.id, name: item.name, tagline: item.tagline, categoryLabel: SLOT_LABEL[item.slot], icon: SLOT_ICON[item.slot], slot: item.slot, cosmetic: item } : null;
   }
-
   if (parsed.kind === 'eye') {
     const eye = EYE_STYLES_BY_ID[parsed.id as EyeStyleId];
-    if (!eye) return null;
-    return {
-      key,
-      kind: 'eye',
-      id: eye.id,
-      name: eye.name,
-      tagline: eye.tagline,
-      categoryLabel: 'Eye Style',
-      icon: eye.icon,
-      source,
-      shortHint,
-      fullHint,
-      eyeStyle: eye,
-    };
+    return eye ? { ...base, kind: 'eye', id: eye.id, name: eye.name, tagline: eye.tagline, categoryLabel: 'Eye Style', icon: eye.icon, eyeStyle: eye } : null;
   }
-
   const emote = getEmoteById(parsed.id);
-  if (!emote) return null;
-  return {
-    key,
-    kind: 'emote',
-    id: emote.id,
-    name: emote.name,
-    tagline: emote.tagline,
-    categoryLabel: 'Emote',
-    icon: emote.icon,
-    source,
-    shortHint,
-    fullHint,
-    emote,
-  };
+  return emote ? { ...base, kind: 'emote', id: emote.id, name: emote.name, tagline: emote.tagline, categoryLabel: 'Emote', icon: emote.icon, emote } : null;
 }

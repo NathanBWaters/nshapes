@@ -11,24 +11,7 @@ import { CardMorphPop, Ghost } from '@/adventure/fx/visuals';
 import { FX_BUDGET, scriptFor, scriptHoldMs } from '@/adventure/fx/script';
 import type { RunEvent } from '@/adventure/types';
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  Pattern: 'Pattern',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
 const BASE_CARD: Card = {
   id: 'card-1',

@@ -35,13 +35,7 @@ jest.mock('@/audio', () => {
   return { sfx: () => undefined, music: band, band, setMusicEnabled: () => undefined, setSfxOverride: () => undefined };
 });
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return ReactActual.createElement(RNText, { testID: `icon-${name}` }, name);
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconTestIdText());
 
 jest.mock('@/components/weapons', () => {
   const ReactActual = require('react');

@@ -1,7 +1,4 @@
-/**
- * `<SpotlightTarget id="...">` & `useSpotlightTarget(id)` — attach any UI element
- * anywhere in NShapes to the Spotlight Coach system with zero layout shift.
- */
+/** `<SpotlightTarget id="...">` & `useSpotlightTarget(id)` — attach any UI element with zero layout shift. */
 import React, { useEffect, useRef } from 'react';
 import { View, type FlatList, type ScrollView, type StyleProp, type ViewStyle } from 'react-native';
 import { useSpotlightOptional } from './SpotlightContext';
@@ -14,9 +11,6 @@ export interface UseSpotlightTargetOptions {
   measure?: () => Promise<TargetRect | null>;
 }
 
-/**
- * Hook form (zero extra wrapper View): attach the returned `ref` to any `<View>`.
- */
 export function useSpotlightTarget(
   id: string | null | undefined,
   options: UseSpotlightTargetOptions = {}
@@ -33,15 +27,10 @@ export function useSpotlightTarget(
   useEffect(() => {
     if (!registerTarget || !unregisterTarget || !enabled || !id) return;
     registerTarget({
-      id,
-      ref,
-      scrollRef: options.scrollRef,
-      index: options.index,
+      id, ref, scrollRef: options.scrollRef, index: options.index,
       measure: hasCustomMeasure ? () => measureRef.current?.() ?? Promise.resolve(null) : undefined,
     });
-    return () => {
-      unregisterTarget(id, ref);
-    };
+    return () => unregisterTarget(id, ref);
   }, [registerTarget, unregisterTarget, enabled, id, options.scrollRef, options.index, hasCustomMeasure]);
 
   return ref;
@@ -56,25 +45,10 @@ export interface SpotlightTargetProps {
   children: React.ReactNode;
 }
 
-/**
- * Convenience wrapper for marking any component as a spotlight target.
- * Safe outside `SpotlightProvider` (renders plain `<View>` in isolated unit tests).
- */
 export const SpotlightTarget: React.FC<SpotlightTargetProps> = ({
-  id,
-  enabled = true,
-  scrollRef,
-  index,
-  style,
-  children,
+  id, enabled = true, scrollRef, index, style, children,
 }) => {
   const ref = useSpotlightTarget(id, { enabled, scrollRef, index });
-  if (!id || !enabled) {
-    return style ? <View style={style}>{children}</View> : <>{children}</>;
-  }
-  return (
-    <View ref={ref} collapsable={false} style={style}>
-      {children}
-    </View>
-  );
+  if (!id || !enabled) return style ? <View style={style}>{children}</View> : <>{children}</>;
+  return <View ref={ref} collapsable={false} style={style}>{children}</View>;
 };

@@ -1,32 +1,14 @@
 import React from 'react';
-import { Defs, G, LinearGradient, Path, Polygon, Stop } from 'react-native-svg';
+import {
+  Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Polygon, Rect, Stop, Svg,
+} from 'react-native-svg';
 import { COLORS } from '@/utils/colors';
 
-/** Outline ink shared by every hand-drawn creature, weapon and effect. */
 export const STROKE = COLORS.slateCharcoal;
-
-/** Solid-black fill used by the Silhouette Audit mode. */
 export const SILHOUETTE_INK = COLORS.deepOnyx;
 
-export interface OverheadShadeDefsProps {
-  /** Unique gradient id inside the current <Svg> layer */
-  id?: string;
-  /** Peak warm top-left highlight opacity (default 0.22) */
-  highlightOpacity?: number;
-  /** Peak cool bottom-right shadow opacity (default 0.18) */
-  shadowOpacity?: number;
-}
-
-/**
- * Reusable 2-tone overhead directional lighting gradient `<Defs>`:
- * warm sunlit top-left illumination (`#FFFDF5`) transitioning into a cool
- * bottom-right bounce shadow (`#1E293B`). Static SVG `<Defs>` — zero frame cost.
- */
-export function OverheadShadeDefs({
-  id = 'nshapes-overhead-shade',
-  highlightOpacity = 0.22,
-  shadowOpacity = 0.18,
-}: OverheadShadeDefsProps) {
+export interface OverheadShadeDefsProps { id?: string; highlightOpacity?: number; shadowOpacity?: number }
+export function OverheadShadeDefs({ id = 'nshapes-overhead-shade', highlightOpacity = 0.22, shadowOpacity = 0.18 }: OverheadShadeDefsProps) {
   return (
     <Defs>
       <LinearGradient id={id} x1="0.14" y1="0.06" x2="0.86" y2="0.94">
@@ -39,65 +21,11 @@ export function OverheadShadeDefs({
   );
 }
 
-export interface TwoToneGradientProps {
-  id: string;
-  /** Warm upper-left lit tone */
-  lit: string;
-  /** Primary mid-tone */
-  base: string;
-  /** Cool lower-right shadow tone */
-  shadow: string;
-}
+export interface TwoToneGradientProps { id: string; lit: string; base: string; shadow: string }
+export interface StorybookTone extends TwoToneGradientProps { midOffset?: number }
+export interface StorybookGradientProps extends StorybookTone { x1?: string; y1?: string; x2?: string; y2?: string }
 
-/**
- * Three-stop directional coat/shell `<LinearGradient>` anchored to NShapes'
- * upper-left overhead light source (`0.15, 0.05` → `0.85, 0.95`).
- */
-export function TwoToneGradient({ id, lit, base, shadow }: TwoToneGradientProps) {
-  return (
-    <LinearGradient id={id} x1="0.15" y1="0.05" x2="0.85" y2="0.95">
-      <Stop offset="0" stopColor={lit} stopOpacity={1} />
-      <Stop offset="0.52" stopColor={base} stopOpacity={1} />
-      <Stop offset="1" stopColor={shadow} stopOpacity={1} />
-    </LinearGradient>
-  );
-}
-
-export interface StorybookTone {
-  id: string;
-  /** Warm upper-left sunlit highlight stop */
-  lit: string;
-  /** Core storybook mid-tone stop */
-  base: string;
-  /** Cool bottom-right bounce shadow stop */
-  shadow: string;
-  /** Optional midpoint offset (default `0.52`) */
-  midOffset?: number;
-}
-
-export interface StorybookGradientProps extends StorybookTone {
-  x1?: string;
-  y1?: string;
-  x2?: string;
-  y2?: string;
-}
-
-/**
- * Shared 3-stop Tactile Tabletop Storybook `<LinearGradient>` matching Hero Fighters'
- * warm upper-left (`#FFFDF5`) → cool lower-right (`#1E293B`) lighting without runtime
- * node-doubling via `applyOverheadLightingTree`.
- */
-export function StorybookGradient({
-  id,
-  lit,
-  base,
-  shadow,
-  midOffset = 0.52,
-  x1 = '0.15',
-  y1 = '0.05',
-  x2 = '0.85',
-  y2 = '0.95',
-}: StorybookGradientProps) {
+export function StorybookGradient({ id, lit, base, shadow, midOffset = 0.52, x1 = '0.15', y1 = '0.05', x2 = '0.85', y2 = '0.95' }: StorybookGradientProps) {
   return (
     <LinearGradient id={id} x1={x1} y1={y1} x2={x2} y2={y2}>
       <Stop offset="0" stopColor={lit} stopOpacity={1} />
@@ -107,248 +35,186 @@ export function StorybookGradient({
   );
 }
 
-/** Convenience `<Defs>` wrapper declaring multiple 3-stop storybook gradients cleanly in one pass. */
-export function StorybookToneDefs({ tones }: { tones: readonly StorybookTone[] }) {
-  return (
-    <Defs>
-      {tones.map((t) => (
-        <StorybookGradient
-          key={t.id}
-          id={t.id}
-          lit={t.lit}
-          base={t.base}
-          shadow={t.shadow}
-          midOffset={t.midOffset}
-        />
-      ))}
-    </Defs>
-  );
+export const TwoToneGradient = (props: TwoToneGradientProps) => <StorybookGradient {...props} />;
+export const StorybookToneDefs = ({ tones }: { tones: readonly StorybookTone[] }) => (
+  <Defs>{tones.map((t) => <StorybookGradient key={t.id} {...t} />)}</Defs>
+);
+
+export interface SunlitRimStrokeProps { d: string; stroke?: string; strokeWidth?: number; opacity?: number }
+export function SunlitRimStroke({ d, stroke = '#FFFDF5', strokeWidth = 2.4, opacity = 0.55 }: SunlitRimStrokeProps) {
+  return <Path d={d} stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" fill="none" opacity={opacity} />;
 }
 
-export interface SunlitRimStrokeProps {
-  /** SVG path tracing the upper-left backlit edge of the form */
-  d: string;
-  /** Warm sunlit rim ink (default `#FFFDF5` per `style_guide.md` Pillar 4) */
-  stroke?: string;
-  strokeWidth?: number;
-  opacity?: number;
-}
-
-/**
- * Crisp upper-left warm sunlit rim stroke matching Hero Fighters' painted lighting.
- * Automatically stripped by `toSilhouetteTree` in Silhouette Audit mode (`#121212`).
- */
-export function SunlitRimStroke({
-  d,
-  stroke = '#FFFDF5',
-  strokeWidth = 2.4,
-  opacity = 0.55,
-}: SunlitRimStrokeProps) {
-  return (
-    <Path
-      d={d}
-      stroke={stroke}
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      fill="none"
-      opacity={opacity}
-    />
-  );
-}
-
-const SKIP_SILHOUETTE_TYPES = new Set([
-  'Defs',
-  'LinearGradient',
-  'RadialGradient',
-  'Stop',
-  'ClipPath',
-  'OverheadShadeDefs',
-  'TwoToneGradient',
-  'StorybookGradient',
-  'StorybookToneDefs',
-  'SunlitRimStroke',
+const SKIP_SILHOUETTE = new Set([
+  'Defs', 'LinearGradient', 'RadialGradient', 'Stop', 'ClipPath',
+  'OverheadShadeDefs', 'TwoToneGradient', 'StorybookGradient', 'StorybookToneDefs', 'SunlitRimStroke',
 ]);
+const SHADABLE = new Set(['Path', 'Ellipse', 'Circle', 'Polygon', 'Rect']);
+const isOpaque = (v: unknown): v is string => typeof v === 'string' && v !== 'none' && v !== 'transparent';
+const typeName = (t: unknown) =>
+  typeof t === 'string' ? t : typeof t === 'function' ? ((t as { displayName?: string; name?: string }).displayName || t.name || '') : '';
 
-function elementTypeName(type: unknown): string {
-  if (typeof type === 'string') return type;
-  if (typeof type === 'function') {
-    const fn = type as { displayName?: string; name?: string };
-    return fn.displayName || fn.name || '';
-  }
-  return '';
-}
-
-/**
- * Pure recursive SVG tree transformer for cross-platform solid-black
- * Silhouette Audit (`#121212`). Flattens every opaque shape fill & stroke into
- * solid ink while stripping translucent lighting washes so character silhouettes
- * can be verified cleanly on iOS, Android, Web, and Jest.
- */
 export function toSilhouetteTree(node: React.ReactNode): React.ReactNode {
   return React.Children.map(node, (child) => {
     if (!React.isValidElement(child)) return child;
-
-    const props = child.props as Record<string, unknown>;
-    const name = elementTypeName(child.type);
-
-    if (SKIP_SILHOUETTE_TYPES.has(name)) {
-      return null;
-    }
-
-    // Skip subtle translucent shading washes/highlights that shouldn't expand the black contour
-    if (typeof props.opacity === 'number' && props.opacity < 0.45) {
-      return null;
-    }
-
-    const nextProps: Record<string, unknown> = {};
-
-    if (typeof props.fill === 'string' && props.fill !== 'none' && props.fill !== 'transparent') {
-      nextProps.fill = SILHOUETTE_INK;
-    }
-    if (typeof props.stroke === 'string' && props.stroke !== 'none' && props.stroke !== 'transparent') {
-      nextProps.stroke = SILHOUETTE_INK;
-    }
-    if (typeof props.opacity === 'number' && props.opacity >= 0.45) {
-      nextProps.opacity = 1;
-    }
-
-    if (props.children !== undefined) {
-      return React.cloneElement(child, nextProps, toSilhouetteTree(props.children as React.ReactNode));
-    }
-    return React.cloneElement(child, nextProps);
+    const p = child.props as Record<string, unknown>;
+    if (SKIP_SILHOUETTE.has(typeName(child.type)) || (typeof p.opacity === 'number' && p.opacity < 0.45)) return null;
+    const next: Record<string, unknown> = {};
+    if (isOpaque(p.fill)) next.fill = SILHOUETTE_INK;
+    if (isOpaque(p.stroke)) next.stroke = SILHOUETTE_INK;
+    if (typeof p.opacity === 'number') next.opacity = 1;
+    return p.children !== undefined
+      ? React.cloneElement(child, next, toSilhouetteTree(p.children as React.ReactNode))
+      : React.cloneElement(child, next);
   });
 }
 
-const SHADABLE_SHAPES = new Set(['Path', 'Ellipse', 'Circle', 'Polygon', 'Rect']);
-
-/**
- * Pure recursive SVG transformer that overlays a matching-geometry
- * 2-tone overhead directional light/shadow gradient onto primary outlined shapes
- * (shapes that have both a solid fill and an ink outline stroke) without ever
- * bleeding outside the creature contour or requiring SVG `<Mask>`.
- * When `isBoss` is true, strengthens outer silhouette contours (`3.6`) while
- * keeping internal texture strokes refined (`<= 2.2`) so massive bosses read
- * with real physical scale density (Sakurai Ep. #063).
- */
-export function applyOverheadLightingTree(
-  node: React.ReactNode,
-  gradId: string,
-  isBoss = false
-): React.ReactNode {
+export function applyOverheadLightingTree(node: React.ReactNode, gradId: string, isBoss = false): React.ReactNode {
   return React.Children.map(node, (child, idx) => {
     if (!React.isValidElement(child)) return child;
-
-    const props = child.props as Record<string, unknown>;
-    const name = elementTypeName(child.type);
-
+    const p = child.props as Record<string, unknown>;
+    const name = typeName(child.type);
     if (name === 'G' || child.type === React.Fragment) {
-      if (props.children !== undefined) {
-        return React.cloneElement(
-          child,
-          {},
-          applyOverheadLightingTree(props.children as React.ReactNode, gradId, isBoss)
-        );
-      }
-      return child;
+      return p.children !== undefined
+        ? React.cloneElement(child, {}, applyOverheadLightingTree(p.children as React.ReactNode, gradId, isBoss))
+        : child;
     }
-
-    const strokeWidth = typeof props.strokeWidth === 'number' ? props.strokeWidth : 0;
-    const hasSolidFill =
-      typeof props.fill === 'string' &&
-      props.fill !== 'none' &&
-      props.fill !== 'transparent' &&
-      !props.fill.startsWith('url(');
-    const hasOutline =
-      typeof props.stroke === 'string' &&
-      props.stroke !== 'none' &&
-      strokeWidth >= 2.6;
-
+    const sw = typeof p.strokeWidth === 'number' ? p.strokeWidth : 0;
     const el = child as React.ReactElement<Record<string, unknown>>;
-
-    if (SHADABLE_SHAPES.has(name) && hasSolidFill && hasOutline) {
-      const baseShape = isBoss
-        ? React.cloneElement(el, { strokeWidth: Math.max(3.6, strokeWidth) })
-        : el;
-      const shadeOverlay = React.cloneElement(el, {
-        key: `shade-${idx}`,
-        fill: `url(#${gradId})`,
-        stroke: 'none',
-        strokeWidth: 0,
-      });
+    if (SHADABLE.has(name) && isOpaque(p.fill) && !p.fill.startsWith('url(') && isOpaque(p.stroke) && sw >= 2.6) {
       return (
         <G key={`lit-${idx}`}>
-          {baseShape}
-          {shadeOverlay}
+          {isBoss ? React.cloneElement(el, { strokeWidth: Math.max(3.6, sw) }) : el}
+          {React.cloneElement(el, { key: `shade-${idx}`, fill: `url(#${gradId})`, stroke: 'none', strokeWidth: 0 })}
         </G>
       );
     }
-
-    if (isBoss && strokeWidth > 0 && strokeWidth < 2.6) {
-      return React.cloneElement(el, { strokeWidth: Math.min(2.2, strokeWidth) });
-    }
-
-    return child;
+    return isBoss && sw > 0 && sw < 2.6 ? React.cloneElement(el, { strokeWidth: Math.min(2.2, sw) }) : child;
   });
 }
 
-interface Sparkle4Props {
-  cx: number;
-  cy: number;
-  r: number;
-  fill?: string;
-  strokeWidth?: number;
-}
-
-/** Four-point concave sparkle. */
-export function Sparkle4({ cx, cy, r, fill = COLORS.actionYellow, strokeWidth = 1.4 }: Sparkle4Props) {
+export function Sparkle4({ cx, cy, r, fill = COLORS.actionYellow, strokeWidth = 1.4 }: { cx: number; cy: number; r: number; fill?: string; strokeWidth?: number }) {
   return (
     <Path
       d={`M ${cx} ${cy - r} Q ${cx} ${cy} ${cx + r} ${cy} Q ${cx} ${cy} ${cx} ${cy + r} Q ${cx} ${cy} ${cx - r} ${cy} Q ${cx} ${cy} ${cx} ${cy - r} Z`}
-      fill={fill}
-      stroke={STROKE}
-      strokeWidth={strokeWidth}
-      strokeLinejoin="round"
+      fill={fill} stroke={STROKE} strokeWidth={strokeWidth} strokeLinejoin="round"
     />
   );
 }
 
-interface StarBurstProps {
-  cx: number;
-  cy: number;
-  /** Tip radius */
-  outer: number;
-  /** Notch radius */
-  inner: number;
-  /** Number of tips (5 = classic star, 8 = impact burst) */
-  tips?: number;
-  fill?: string;
-  strokeWidth?: number;
+export function StarBurst({ cx, cy, outer, inner, tips = 5, fill = COLORS.actionYellow, strokeWidth = 1.6 }: { cx: number; cy: number; outer: number; inner: number; tips?: number; fill?: string; strokeWidth?: number }) {
+  const pts = Array.from({ length: tips * 2 }, (_, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI) / tips;
+    const d = i % 2 === 0 ? outer : inner;
+    return `${(cx + Math.cos(a) * d).toFixed(1)},${(cy + Math.sin(a) * d).toFixed(1)}`;
+  });
+  return <Polygon points={pts.join(' ')} fill={fill} stroke={STROKE} strokeWidth={strokeWidth} strokeLinejoin="round" />;
 }
 
-/** Outlined star with `tips` points, first tip pointing up. */
-export function StarBurst({
-  cx,
-  cy,
-  outer,
-  inner,
-  tips = 5,
-  fill = COLORS.actionYellow,
-  strokeWidth = 1.6,
-}: StarBurstProps) {
-  const pts: string[] = [];
-  for (let i = 0; i < tips * 2; i++) {
-    const angle = -Math.PI / 2 + (i * Math.PI) / tips;
-    const dist = i % 2 === 0 ? outer : inner;
-    pts.push(`${(cx + Math.cos(angle) * dist).toFixed(1)},${(cy + Math.sin(angle) * dist).toFixed(1)}`);
-  }
+export interface SvgAttrs {
+  stroke?: string; outerStroke?: string; strokeWidth?: number;
+  strokeLinecap?: 'round' | 'butt' | 'square'; strokeLinejoin?: 'round' | 'miter' | 'bevel';
+  strokeDasharray?: string; strokeOpacity?: number; opacity?: number;
+  fillOpacity?: number; transform?: string; fill?: string;
+}
+
+export type SvgNode =
+  | readonly ['p', string, string?, number?, SvgAttrs?]
+  | readonly ['op', string, string, number, number, SvgAttrs?]
+  | readonly ['pg', string, string?, number?, SvgAttrs?]
+  | readonly ['opg', string, string, number, number, SvgAttrs?]
+  | readonly ['c', number, number, number, string?, number?, SvgAttrs?]
+  | readonly ['oc', number, number, number, string, number, number, SvgAttrs?]
+  | readonly ['e', number, number, number, number, string?, number?, SvgAttrs?]
+  | readonly ['oe', number, number, number, number, string, number, number, SvgAttrs?]
+  | readonly ['r', number, number, number, number, string?, number?, number?, SvgAttrs?]
+  | readonly ['l', number, number, number, number, string?, number?, SvgAttrs?]
+  | readonly ['ol', number, number, number, number, string, number, number, SvgAttrs?]
+  | readonly ['g', SvgAttrs, readonly SvgNode[]]
+  | readonly ['sp', number, number, number, string?, number?];
+
+const isSvgEl = (c: unknown) => typeof c === 'function' || typeof c === 'string' || (typeof c === 'object' && c !== null);
+export const HAS_SVG_PRIMITIVES = {
+  svg: isSvgEl(Svg) && isSvgEl(Path), circle: isSvgEl(Circle), ellipse: isSvgEl(Ellipse),
+  rect: isSvgEl(Rect), line: isSvgEl(Line), polygon: isSvgEl(Polygon), g: isSvgEl(G),
+};
+
+function sp(fill: string | undefined, sw: number | undefined, ink: string, ex?: SvgAttrs, join?: 'round', cap?: 'round') {
+  const rest = ex ? { ...ex } : {};
+  delete rest.outerStroke;
+  const f = fill !== undefined ? { fill } : {};
+  if (!sw && !rest.stroke) return { ...f, ...rest };
+  return {
+    ...f,
+    stroke: rest.stroke ?? ink,
+    ...(sw !== undefined ? { strokeWidth: sw } : {}),
+    ...(join && !rest.strokeLinejoin ? { strokeLinejoin: join } : {}),
+    ...(cap && !rest.strokeLinecap ? { strokeLinecap: cap } : {}),
+    ...rest,
+  };
+}
+
+type AnySvg = React.ComponentType<Record<string, unknown>>;
+const E = { P: Path as unknown as AnySvg, PG: Polygon as unknown as AnySvg, C: Circle as unknown as AnySvg, E: Ellipse as unknown as AnySvg, L: Line as unknown as AnySvg };
+
+function twoStroke(El: AnySvg, geom: Record<string, unknown>, inner: string, ow: number, iw: number, ink: string, k: string, ex?: SvgAttrs, defs: Record<string, unknown> = {}) {
+  const { outerStroke, strokeDasharray, ...shared } = ex ?? {};
+  const base = { ...defs, ...shared };
   return (
-    <Polygon
-      points={pts.join(' ')}
-      fill={fill}
-      stroke={STROKE}
-      strokeWidth={strokeWidth}
-      strokeLinejoin="round"
-    />
+    <React.Fragment key={k}>
+      <El {...geom} {...base} stroke={outerStroke ?? ink} strokeWidth={ow} />
+      <El {...geom} {...base} stroke={inner} strokeWidth={iw} {...(strokeDasharray ? { strokeDasharray } : {})} />
+    </React.Fragment>
   );
 }
+
+export function renderSvgNodes(nodes: readonly SvgNode[], ink = STROKE, prefix = ''): React.ReactNode[] {
+  return nodes.map((n, i) => {
+    const k = `${prefix}${i}`;
+    switch (n[0]) {
+      case 'p':
+        return <Path key={k} d={n[1]} {...sp(n[2], n[3], ink, n[4], 'round', !n[2] || n[2] === 'none' ? 'round' : undefined)} />;
+      case 'op':
+        return twoStroke(E.P, { d: n[1] }, n[2], n[3], n[4], ink, k, n[5], { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' });
+      case 'pg':
+        return HAS_SVG_PRIMITIVES.polygon ? <Polygon key={k} points={n[1]} {...sp(n[2], n[3], ink, n[4], 'round')} /> : null;
+      case 'opg':
+        return HAS_SVG_PRIMITIVES.polygon ? twoStroke(E.PG, { points: n[1] }, n[2], n[3], n[4], ink, k, n[5], { fill: 'none', strokeLinejoin: 'round' }) : null;
+      case 'c': {
+        const [, cx, cy, r, fill, sw, ex] = n;
+        const a = sp(fill, sw, ink, ex);
+        return HAS_SVG_PRIMITIVES.circle ? <Circle key={k} cx={cx} cy={cy} r={r} {...a} /> : <Path key={k} d={`M ${cx} ${cy - r} A ${r} ${r} 0 1 0 ${cx + 0.01} ${cy - r} Z`} {...a} />;
+      }
+      case 'oc':
+        return HAS_SVG_PRIMITIVES.circle ? twoStroke(E.C, { cx: n[1], cy: n[2], r: n[3] }, n[4], n[5], n[6], ink, k, n[7], { fill: 'none' }) : null;
+      case 'e': {
+        const [, cx, cy, rx, ry, fill, sw, ex] = n;
+        const a = sp(fill, sw, ink, ex);
+        return HAS_SVG_PRIMITIVES.ellipse ? <Ellipse key={k} cx={cx} cy={cy} rx={rx} ry={ry} {...a} /> : <Path key={k} d={`M ${cx} ${cy - ry} A ${rx} ${ry} 0 1 0 ${cx + 0.01} ${cy - ry} Z`} {...a} />;
+      }
+      case 'oe':
+        return HAS_SVG_PRIMITIVES.ellipse ? twoStroke(E.E, { cx: n[1], cy: n[2], rx: n[3], ry: n[4] }, n[5], n[6], n[7], ink, k, n[8], { fill: 'none' }) : null;
+      case 'r': {
+        const [, x, y, w, h, fill, sw, rx, ex] = n;
+        const a = sp(fill, sw, ink, ex);
+        return HAS_SVG_PRIMITIVES.rect ? <Rect key={k} x={x} y={y} width={w} height={h} {...(rx !== undefined ? { rx } : {})} {...a} /> : <Path key={k} d={`M ${x} ${y} H ${x + w} V ${y + h} H ${x} Z`} {...a} />;
+      }
+      case 'l': {
+        if (!HAS_SVG_PRIMITIVES.line) return null;
+        const [, x1, y1, x2, y2, stroke, sw, ex] = n;
+        const a = sw !== undefined || stroke !== undefined ? { stroke: stroke ?? ink, ...(sw !== undefined ? { strokeWidth: sw } : {}), strokeLinecap: ex?.strokeLinecap ?? 'round', ...ex } : ex;
+        return <Line key={k} x1={x1} y1={y1} x2={x2} y2={y2} {...a} />;
+      }
+      case 'ol':
+        return HAS_SVG_PRIMITIVES.line ? twoStroke(E.L, { x1: n[1], y1: n[2], x2: n[3], y2: n[4] }, n[5], n[6], n[7], ink, k, n[8], { strokeLinecap: 'round' }) : null;
+      case 'g':
+        return HAS_SVG_PRIMITIVES.g ? <G key={k} {...n[1]}>{renderSvgNodes(n[2], ink, `${k}-`)}</G> : null;
+      case 'sp':
+        return <Sparkle4 key={k} cx={n[1]} cy={n[2]} r={n[3]} fill={n[4]} strokeWidth={n[5]} />;
+    }
+  });
+}
+
+export const renderSvg100 = (nodes: readonly SvgNode[], ink = STROKE): React.ReactElement => (
+  <Svg width="100%" height="100%" viewBox="0 0 100 100">{renderSvgNodes(nodes, ink)}</Svg>
+);

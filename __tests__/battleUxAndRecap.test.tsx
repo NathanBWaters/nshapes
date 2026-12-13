@@ -26,34 +26,9 @@ const plainReward = (card: Card): CardReward => ({
   money: card.bonusMoney ?? 0,
 });
 
-jest.mock('react-native-svg', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const makeSvgMock = (name: string) => {
-    const Comp = (props: Record<string, unknown>) =>
-      ReactActual.createElement(View, props, props?.children as React.ReactNode);
-    Comp.displayName = name;
-    return Comp;
-  };
-  const SvgRoot = makeSvgMock('Svg');
-  return new Proxy(
-    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, unknown>,
-    {
-      get(target, prop: string) {
-        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
-        return target[prop];
-      },
-    }
-  );
-});
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { Text: RNText } = require('react-native');
-  const MockIcon = ({ name }: { name: string }) =>
-    ReactActual.createElement(RNText, { testID: `icon-${name}` }, name);
-  return { __esModule: true, default: MockIcon, Icon: MockIcon };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconTestIdText());
 
 jest.mock('@/components/fighters', () => {
   const ReactActual = require('react');

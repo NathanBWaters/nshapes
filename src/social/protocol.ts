@@ -1,17 +1,14 @@
 /**
  * NShapes Social, Leaderboards, Friends & Watchable Replays — Shared Protocol.
- *
- * Pure TypeScript (zero React Native / DOM / Node dependencies) shared 1:1
- * between the Cloudflare Worker (`workers/coop-room`) and the NShapes client
- * (Web, iOS, Android, Steam).
+ * Pure TypeScript (zero React Native / DOM / Node deps) shared 1:1 between Worker & Client.
  */
 
 export const SOCIAL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const SOCIAL_FRIEND_CODE_LENGTH = 6;
 export const SOCIAL_REPLAY_ID_LENGTH = 7;
 export const SOCIAL_MAX_DISPLAY_NAME_LEN = 24;
-export const SOCIAL_MAX_RECORDING_BYTES = 192 * 1024; // 192 KB generous cap for long multi-wave fights
-export const SOCIAL_MAX_APPEARANCE_BYTES = 16 * 1024; // 16 KB cap for frozen appearance snapshots
+export const SOCIAL_MAX_RECORDING_BYTES = 192 * 1024;
+export const SOCIAL_MAX_APPEARANCE_BYTES = 16 * 1024;
 export const SOCIAL_MAX_PACE_POINTS = 64;
 export const SOCIAL_MAX_LEADERBOARD_LIMIT = 50;
 
@@ -20,18 +17,13 @@ export type SocialAudience = 'global' | 'friends';
 export type SocialRunMode = 'adventure' | 'summit';
 
 export const SOCIAL_METRICS: readonly SocialMetric[] = ['dpm', 'fastest', 'biggest_hit'] as const;
-
 export const SOCIAL_METRIC_LABELS: Readonly<Record<SocialMetric, { short: string; label: string }>> = {
   dpm: { short: 'DPM', label: 'Damage / Min' },
   fastest: { short: 'Fastest', label: 'Fastest Win' },
   biggest_hit: { short: 'Big Hit', label: 'Biggest Hit' },
 };
 
-export interface SocialWeaponBuildEntry {
-  id: string;
-  level: number;
-  evolutionId?: string;
-}
+export interface SocialWeaponBuildEntry { id: string; level: number; evolutionId?: string }
 
 export interface SocialBuildSnapshot {
   fighter: string;
@@ -51,113 +43,40 @@ export interface SocialBuildSnapshot {
   act?: number;
 }
 
-/** Compact enemy-HP & cumulative-damage trace point for Head-to-Head curves & Challenge Pace Pip. */
-export interface PaceTracePoint {
-  /** Fight elapsed time in milliseconds. */
-  tMs: number;
-  /** Remaining enemy HP ratio (0..1, 0 = defeated). */
-  foeHpPct: number;
-  /** Cumulative damage dealt at `tMs`. */
-  dmg: number;
-}
+export interface PaceTracePoint { tMs: number; foeHpPct: number; dmg: number }
 
 export interface SocialRunStats {
-  dpm: number;
-  clearMs: number;
-  biggestHit: number;
-  totalDamage: number;
-  matches: number;
-  mistakes: number;
-  stars: number;
-  victory: boolean;
-  floorsCleared?: number;
-  act?: number;
-  ascension?: number;
+  dpm: number; clearMs: number; biggestHit: number; totalDamage: number;
+  matches: number; mistakes: number; stars: number; victory: boolean;
+  floorsCleared?: number; act?: number; ascension?: number;
 }
 
-/** Minimal deterministic state needed to replay a fight 1:1 on any client (pre-serialized JSON strings for zero-overhead Worker RPC). */
-export interface SocialReplayBundle {
-  /** Compact serialized `FightRecording` JSON string. */
-  recordingJson: string;
-  /** Minimal serialized save snapshot (`selectedFighter`, `equipped`, `weaponLevels`, `equippedEvolutions`, `skillNodes`, `upgrades`, `stars`). */
-  saveSnapshotJson?: string;
-  /** Optional serialized Summit synthetic LevelDef snapshot so Summit boss/peak fights replay identically. */
-  levelSnapshotJson?: string;
-}
+export interface SocialReplayBundle { recordingJson: string; saveSnapshotJson?: string; levelSnapshotJson?: string }
 
-// ─── Frozen Appearance & Wardrobe Snapshot Contracts ────────────────────────
-
-export const FROZEN_COSMETIC_SLOTS = [
-  'hat',
-  'eyewear',
-  'neck',
-  'outfit',
-  'cape',
-  'prop',
-] as const;
-
+export const FROZEN_COSMETIC_SLOTS = ['hat', 'eyewear', 'neck', 'outfit', 'cape', 'prop'] as const;
 export type FrozenCosmeticSlot = (typeof FROZEN_COSMETIC_SLOTS)[number];
 
 export const FROZEN_EYE_STYLE_IDS = [
-  'happy_arcs',
-  'chill_lines',
-  'diamond_gleam',
-  'googly_wide',
-  'star_eyes',
-  'spiral_swirl',
-  'plus_cross',
-  'sleepy_lids',
-  'target_rings',
-  'cozy_dots',
+  'happy_arcs', 'chill_lines', 'diamond_gleam', 'googly_wide', 'star_eyes',
+  'spiral_swirl', 'plus_cross', 'sleepy_lids', 'target_rings', 'cozy_dots',
 ] as const;
-
 export type FrozenEyeStyleId = (typeof FROZEN_EYE_STYLE_IDS)[number];
 export type FrozenEyeStyleSelection = 'default' | FrozenEyeStyleId;
 
 const FROZEN_EYE_STYLE_SET: ReadonlySet<string> = new Set(FROZEN_EYE_STYLE_IDS);
 
-/**
- * Pure structural mirror of `WardrobeLoadout` (zero RN/rig imports) so both
- * Worker and Client can freeze/serialize/validate cosmetics 1:1 and pass
- * `appearance.wardrobe` directly to `<FighterAvatar loadoutOverride={...} />`.
- */
-export interface FrozenWardrobeSnapshot {
-  hat: string | null;
-  eyewear: string | null;
-  neck: string | null;
-  outfit: string | null;
-  cape: string | null;
-  prop: string | null;
+export interface FrozenWardrobeSnapshot extends Record<FrozenCosmeticSlot, string | null> {
   eyeStyle: FrozenEyeStyleSelection;
   swatches: Partial<Record<FrozenCosmeticSlot, string>>;
   favoriteEmoteId: string | null;
 }
 
-/**
- * Explicit empty wardrobe passed as `loadoutOverride` for legacy leaderboard/replay
- * rows that predate frozen appearance snapshots, so the viewer's own local wardrobe
- * NEVER leaks onto other players' portraits.
- */
 export const EMPTY_FROZEN_WARDROBE: Readonly<FrozenWardrobeSnapshot> = Object.freeze({
-  hat: null,
-  eyewear: null,
-  neck: null,
-  outfit: null,
-  cape: null,
-  prop: null,
-  eyeStyle: 'default',
-  swatches: Object.freeze({}),
-  favoriteEmoteId: null,
+  hat: null, eyewear: null, neck: null, outfit: null, cape: null, prop: null,
+  eyeStyle: 'default', swatches: Object.freeze({}), favoriteEmoteId: null,
 });
 
-export interface FrozenWeaponSnapshot {
-  id: string;
-  name: string;
-  icon?: string;
-  level: number;
-  evolutionId?: string;
-  evolutionName?: string;
-}
+export interface FrozenWeaponSnapshot extends SocialWeaponBuildEntry { name: string; icon?: string; evolutionName?: string }
 
 export interface FrozenAppearanceSnapshot {
   v: 1;
@@ -170,313 +89,172 @@ export interface FrozenAppearanceSnapshot {
   appVersion?: string;
 }
 
-export interface SocialProfile {
-  playerId: string;
-  displayName: string;
-  /** True once the player explicitly chose a custom username; false while on auto-generated name. */
-  hasCustomName?: boolean;
-  fighter: string;
-  /** Optional current default wardrobe for Friends list avatars. */
-  wardrobe?: FrozenWardrobeSnapshot | null;
-  friendCode: string;
-  createdAt: number;
-  updatedAt: number;
+interface SocialIdentityBase {
+  playerId: string; displayName: string; hasCustomName?: boolean; fighter: string; friendCode: string;
 }
 
-export interface SocialProfileWithToken extends SocialProfile {
-  token: string;
+export interface SocialProfile extends SocialIdentityBase {
+  wardrobe?: FrozenWardrobeSnapshot | null; createdAt: number; updatedAt: number;
 }
 
-export interface SocialFriendEntry {
-  playerId: string;
-  displayName: string;
-  hasCustomName?: boolean;
-  fighter: string;
-  wardrobe?: FrozenWardrobeSnapshot | null;
-  friendCode: string;
-  pairedAt: number;
-}
+export interface SocialProfileWithToken extends SocialProfile { token: string }
+export interface SocialFriendEntry extends SocialIdentityBase { wardrobe?: FrozenWardrobeSnapshot | null; pairedAt: number }
 
-/** Canonical run metadata shared 1:1 between Leaderboard rows and Shared Replays. */
-export interface SocialRunSummary {
-  replayId: string;
-  scope: string;
-  mode: SocialRunMode;
-  playerId: string;
-  displayName: string;
-  hasCustomName?: boolean;
-  friendCode: string;
-  fighter: string;
-  /** Frozen art/cosmetics snapshot from submission time (`null` on legacy rows). */
-  appearance?: FrozenAppearanceSnapshot | null;
-  seed: number;
-  stats: SocialRunStats;
-  build: SocialBuildSnapshot;
-  paceTrace: PaceTracePoint[];
-  hasRecording?: boolean;
-  createdAt: number;
-  appVersion?: string;
-  balanceEra?: string;
+export interface SocialRunSummary extends SocialIdentityBase {
+  replayId: string; scope: string; mode: SocialRunMode;
+  appearance?: FrozenAppearanceSnapshot | null; seed: number;
+  stats: SocialRunStats; build: SocialBuildSnapshot; paceTrace: PaceTracePoint[];
+  hasRecording?: boolean; createdAt: number; appVersion?: string; balanceEra?: string;
 }
 
 export interface SocialLeaderboardEntry extends SocialRunSummary {
-  rank: number;
-  hasRecording: boolean;
-  isSelf?: boolean;
-  isFriend?: boolean;
+  rank: number; hasRecording: boolean; isSelf?: boolean; isFriend?: boolean;
 }
 
 export interface SocialRivalSummary {
-  entry: SocialLeaderboardEntry;
-  relation: 'challenged' | 'ahead' | 'behind';
-  dpmDelta: number;
-  clearMsDelta: number;
-  biggestHitDelta: number;
+  entry: SocialLeaderboardEntry; relation: 'challenged' | 'ahead' | 'behind';
+  dpmDelta: number; clearMsDelta: number; biggestHitDelta: number;
 }
 
-export interface SocialReplayResponse extends SocialRunSummary {
-  replayBundle: SocialReplayBundle | null;
-}
-
-// ─── HTTP Request / Response Contracts ──────────────────────────────────────
-
-export interface UpsertProfileRequest {
-  playerId?: string;
-  displayName: string;
-  fighter: string;
-  hasCustomName?: boolean;
-  wardrobe?: FrozenWardrobeSnapshot | null;
-}
-
-export interface PatchProfileRequest {
-  displayName?: string;
-  fighter?: string;
-  wardrobe?: FrozenWardrobeSnapshot | null;
-}
-
-export interface PairFriendRequest {
-  friendCode: string;
-}
-
-export interface PairFriendResponse {
-  friend: SocialFriendEntry;
-  alreadyFriends: boolean;
-}
+export interface SocialReplayResponse extends SocialRunSummary { replayBundle: SocialReplayBundle | null }
+export interface PatchProfileRequest { displayName?: string; fighter?: string; wardrobe?: FrozenWardrobeSnapshot | null }
+export interface UpsertProfileRequest extends PatchProfileRequest { playerId?: string; displayName: string; fighter: string; hasCustomName?: boolean }
+export interface PairFriendRequest { friendCode: string }
+export interface PairFriendResponse { friend: SocialFriendEntry; alreadyFriends: boolean }
 
 export interface SubmitRunRequest {
-  scope: string;
-  mode: SocialRunMode;
-  seed: number;
-  stats: SocialRunStats;
-  build: SocialBuildSnapshot;
-  paceTrace: PaceTracePoint[];
-  replayBundle?: SocialReplayBundle | null;
-  challengedReplayId?: string;
-  /** Frozen fighter cosmetics + weapon display metadata at submission time. */
-  appearance?: FrozenAppearanceSnapshot | null;
-  /** Deterministic per-run client ID for idempotent retries. */
-  clientRunId?: string;
-  appVersion?: string;
-  balanceEra?: string;
+  scope: string; mode: SocialRunMode; seed: number; stats: SocialRunStats;
+  build: SocialBuildSnapshot; paceTrace: PaceTracePoint[];
+  replayBundle?: SocialReplayBundle | null; challengedReplayId?: string;
+  appearance?: FrozenAppearanceSnapshot | null; clientRunId?: string;
+  appVersion?: string; balanceEra?: string;
 }
 
 export type SocialSubmitRunRequest = SubmitRunRequest;
 
 export interface SubmitRunResponse {
-  replayId: string;
-  scope: string;
-  ranks: {
-    global: Record<SocialMetric, number | null>;
-    friends: Record<SocialMetric, number | null>;
-  };
-  friendCount: number;
-  rival: SocialRivalSummary | null;
+  replayId: string; scope: string;
+  ranks: { global: Record<SocialMetric, number | null>; friends: Record<SocialMetric, number | null> };
+  friendCount: number; rival: SocialRivalSummary | null;
 }
 
 export interface LeaderboardResponse {
-  scope: string;
-  metric: SocialMetric;
-  view: SocialAudience;
-  entries: SocialLeaderboardEntry[];
-  selfEntry: SocialLeaderboardEntry | null;
-  totalCount: number;
-  friendCount: number;
+  scope: string; metric: SocialMetric; view: SocialAudience;
+  entries: SocialLeaderboardEntry[]; selfEntry: SocialLeaderboardEntry | null;
+  totalCount: number; friendCount: number;
 }
 
-// ─── Pure Normalizers & Scope Helpers ───────────────────────────────────────
+const CTRL_RE = /[\u0000-\u001F\u007F]/g;
+const INVISIBLE_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
+const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+const cleanUpperAlnum = (raw?: string | null): string =>
+  typeof raw === 'string' ? raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
 
 export function normalizeFriendCode(raw?: string | null): string | undefined {
-  if (!raw || typeof raw !== 'string') return undefined;
-  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (cleaned.length !== SOCIAL_FRIEND_CODE_LENGTH) return undefined;
-  return /^[A-Z0-9]{6}$/.test(cleaned) ? cleaned : undefined;
+  const cleaned = cleanUpperAlnum(raw);
+  return cleaned.length === SOCIAL_FRIEND_CODE_LENGTH ? cleaned : undefined;
 }
 
 export function formatFriendCodeDisplay(code: string): string {
   const clean = normalizeFriendCode(code);
-  if (!clean) return code.trim().toUpperCase();
-  return `${clean.slice(0, 3)}-${clean.slice(3)}`;
+  return clean ? `${clean.slice(0, 3)}-${clean.slice(3)}` : code.trim().toUpperCase();
 }
 
 export function normalizeReplayId(raw?: string | null): string | undefined {
-  if (!raw || typeof raw !== 'string') return undefined;
-  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (cleaned.length < 5 || cleaned.length > 12) return undefined;
-  return cleaned;
+  const cleaned = cleanUpperAlnum(raw);
+  return cleaned.length >= 5 && cleaned.length <= 12 ? cleaned : undefined;
 }
-
-const DISPLAY_NAME_INVISIBLE_GLOBAL_RE =
-  /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
 
 export function sanitizeDisplayName(raw?: string | null): string {
   if (!raw || typeof raw !== 'string') return 'Trail Critter';
-  const cleaned = raw
-    .replace(DISPLAY_NAME_INVISIBLE_GLOBAL_RE, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, SOCIAL_MAX_DISPLAY_NAME_LEN)
-    .trim();
-  return cleaned || 'Trail Critter';
+  return raw.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim().slice(0, SOCIAL_MAX_DISPLAY_NAME_LEN).trim() || 'Trail Critter';
 }
 
 function cleanAssetId(raw: unknown, maxLen = 64): string | null {
   if (typeof raw !== 'string') return null;
-  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim();
+  const cleaned = raw.replace(CTRL_RE, '').trim();
   return cleaned.length > 0 && cleaned.length <= maxLen ? cleaned : null;
 }
 
 function cleanShortText(raw: unknown, maxLen: number): string | undefined {
   if (typeof raw !== 'string') return undefined;
-  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
-  return cleaned.length > 0 ? cleaned.slice(0, maxLen) : undefined;
+  const cleaned = raw.replace(CTRL_RE, '').replace(/\s+/g, ' ').trim();
+  return cleaned ? cleaned.slice(0, maxLen) : undefined;
 }
 
-/** Pure sanitizer producing a safe `FrozenWardrobeSnapshot` usable in both Worker & Client. */
 export function sanitizeFrozenWardrobe(raw: unknown): FrozenWardrobeSnapshot {
-  const base: FrozenWardrobeSnapshot = {
-    hat: null,
-    eyewear: null,
-    neck: null,
-    outfit: null,
-    cape: null,
-    prop: null,
-    eyeStyle: 'default',
-    swatches: {},
-    favoriteEmoteId: null,
-  };
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
-  const obj = raw as Record<string, unknown>;
-  for (const slot of FROZEN_COSMETIC_SLOTS) {
-    base[slot] = cleanAssetId(obj[slot]);
-  }
-  const rawEye = cleanAssetId(obj.eyeStyle, 32);
-  base.eyeStyle =
-    rawEye && FROZEN_EYE_STYLE_SET.has(rawEye) ? (rawEye as FrozenEyeStyleId) : 'default';
-
-  const rawSwatches = obj.swatches;
-  if (rawSwatches && typeof rawSwatches === 'object' && !Array.isArray(rawSwatches)) {
-    const swatches: Partial<Record<FrozenCosmeticSlot, string>> = {};
+  const base: FrozenWardrobeSnapshot = { ...EMPTY_FROZEN_WARDROBE, swatches: {} };
+  if (!isObj(raw)) return base;
+  for (const slot of FROZEN_COSMETIC_SLOTS) base[slot] = cleanAssetId(raw[slot]);
+  const rawEye = cleanAssetId(raw.eyeStyle, 32);
+  base.eyeStyle = rawEye && FROZEN_EYE_STYLE_SET.has(rawEye) ? (rawEye as FrozenEyeStyleId) : 'default';
+  if (isObj(raw.swatches)) {
     for (const slot of FROZEN_COSMETIC_SLOTS) {
-      const sw = cleanAssetId((rawSwatches as Record<string, unknown>)[slot]);
-      if (sw && base[slot]) swatches[slot] = sw;
+      const sw = cleanAssetId(raw.swatches[slot]);
+      if (sw && base[slot]) base.swatches[slot] = sw;
     }
-    base.swatches = swatches;
   }
-  base.favoriteEmoteId = cleanAssetId(obj.favoriteEmoteId);
+  base.favoriteEmoteId = cleanAssetId(raw.favoriteEmoteId);
   return base;
 }
 
-/** Pure sanitizer for a frozen run appearance snapshot (`null` if missing/invalid). */
-export function sanitizeFrozenAppearance(
-  raw: unknown,
-  fallbackFighter = 'Orange Tabby',
-): FrozenAppearanceSnapshot | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
-  const fighter = cleanShortText(obj.fighter, 32) ?? fallbackFighter;
-  const rigId = cleanAssetId(obj.rigId, 40) ?? undefined;
-  const wardrobe = sanitizeFrozenWardrobe(obj.wardrobe);
+export function sanitizeFrozenAppearance(raw: unknown, fallbackFighter = 'Orange Tabby'): FrozenAppearanceSnapshot | null {
+  if (!isObj(raw)) return null;
+  const weaponSnapshots = Array.isArray(raw.weaponSnapshots)
+    ? raw.weaponSnapshots.slice(0, 12).reduce<FrozenWeaponSnapshot[]>((acc, item) => {
+        if (!isObj(item)) return acc;
+        const id = cleanAssetId(item.id, 48);
+        if (!id) return acc;
+        const icon = cleanAssetId(item.icon, 64);
+        const evolutionId = cleanAssetId(item.evolutionId, 80);
+        const evolutionName = cleanShortText(item.evolutionName, 64);
+        acc.push({
+          id,
+          name: cleanShortText(item.name, 48) ?? id,
+          level: Math.max(1, Math.min(10, Math.round(Number(item.level) || 1))),
+          ...(icon ? { icon } : {}),
+          ...(evolutionId ? { evolutionId } : {}),
+          ...(evolutionName ? { evolutionName } : {}),
+        });
+        return acc;
+      }, [])
+    : [];
 
-  let weaponSnapshots: FrozenWeaponSnapshot[] | undefined;
-  if (Array.isArray(obj.weaponSnapshots)) {
-    const cleanedWeapons: FrozenWeaponSnapshot[] = [];
-    for (const item of obj.weaponSnapshots.slice(0, 12)) {
-      if (!item || typeof item !== 'object') continue;
-      const w = item as Record<string, unknown>;
-      const id = cleanAssetId(w.id, 48);
-      if (!id) continue;
-      const name = cleanShortText(w.name, 48) ?? id;
-      const icon = cleanAssetId(w.icon, 64) ?? undefined;
-      const rawLevel = Math.round(Number(w.level) || 1);
-      const level = Math.max(1, Math.min(10, rawLevel));
-      const evolutionId = cleanAssetId(w.evolutionId, 80) ?? undefined;
-      const evolutionName = cleanShortText(w.evolutionName, 64);
-      cleanedWeapons.push({
-        id,
-        name,
-        ...(icon ? { icon } : {}),
-        level,
-        ...(evolutionId ? { evolutionId } : {}),
-        ...(evolutionName ? { evolutionName } : {}),
-      });
-    }
-    if (cleanedWeapons.length > 0) weaponSnapshots = cleanedWeapons;
-  }
-
-  const foeName = cleanShortText(obj.foeName, 48);
-  const foeIcon = cleanAssetId(obj.foeIcon, 64) ?? undefined;
-  const appVersion = cleanShortText(obj.appVersion, 24);
-
+  const rigId = cleanAssetId(raw.rigId, 40);
+  const foeName = cleanShortText(raw.foeName, 48);
+  const foeIcon = cleanAssetId(raw.foeIcon, 64);
+  const appVersion = cleanShortText(raw.appVersion, 24);
   return {
     v: 1,
-    fighter,
+    fighter: cleanShortText(raw.fighter, 32) ?? fallbackFighter,
+    wardrobe: sanitizeFrozenWardrobe(raw.wardrobe),
     ...(rigId ? { rigId } : {}),
-    wardrobe,
-    ...(weaponSnapshots ? { weaponSnapshots } : {}),
+    ...(weaponSnapshots.length > 0 ? { weaponSnapshots } : {}),
     ...(foeName ? { foeName } : {}),
     ...(foeIcon ? { foeIcon } : {}),
     ...(appVersion ? { appVersion } : {}),
   };
 }
 
-/** Resolve a frozen wardrobe safely: returns explicit `EMPTY_FROZEN_WARDROBE` if missing so viewer wardrobe never leaks. */
-export function resolveFrozenWardrobe(
-  appearance?: FrozenAppearanceSnapshot | null,
-): FrozenWardrobeSnapshot {
-  if (!appearance?.wardrobe) return EMPTY_FROZEN_WARDROBE as FrozenWardrobeSnapshot;
-  return appearance.wardrobe;
-}
+export const resolveFrozenWardrobe = (appearance?: FrozenAppearanceSnapshot | null): FrozenWardrobeSnapshot =>
+  (appearance?.wardrobe ?? EMPTY_FROZEN_WARDROBE) as FrozenWardrobeSnapshot;
 
-export function isValidSocialMetric(raw?: string | null): raw is SocialMetric {
-  return raw === 'dpm' || raw === 'fastest' || raw === 'biggest_hit';
-}
+export const isValidSocialMetric = (raw?: string | null): raw is SocialMetric =>
+  raw === 'dpm' || raw === 'fastest' || raw === 'biggest_hit';
 
-export function isValidSocialAudience(raw?: string | null): raw is SocialAudience {
-  return raw === 'global' || raw === 'friends';
-}
+export const isValidSocialAudience = (raw?: string | null): raw is SocialAudience =>
+  raw === 'global' || raw === 'friends';
 
-export function adventureLeaderboardScope(levelId: string): string {
-  return `adventure:${levelId.trim()}`;
-}
-
-export function summitDailyLeaderboardScope(dateKey: string): string {
-  return `summit:daily:${dateKey.trim()}`;
-}
-
-export function summitStandardLeaderboardScope(): string {
-  return 'summit:standard';
-}
+export const adventureLeaderboardScope = (levelId: string): string => `adventure:${levelId.trim()}`;
+export const summitDailyLeaderboardScope = (dateKey: string): string => `summit:daily:${dateKey.trim()}`;
+export const summitStandardLeaderboardScope = (): string => 'summit:standard';
 
 export function isValidScope(scope?: string | null): boolean {
   if (!scope || typeof scope !== 'string') return false;
   const s = scope.trim();
-  if (s.length < 4 || s.length > 64) return false;
-  return (
-    /^adventure:[A-Za-z0-9_-]{1,20}$/.test(s) ||
-    /^summit:daily:\d{4}-\d{2}-\d{2}$/.test(s) ||
-    s === 'summit:standard' ||
-    /^freeplay:daily:\d{4}-\d{2}-\d{2}$/.test(s)
-  );
+  return s.length >= 4 && s.length <= 64 &&
+    (s === 'summit:standard' || /^adventure:[A-Za-z0-9_-]{1,20}$/.test(s) || /^(?:summit|freeplay):daily:\d{4}-\d{2}-\d{2}$/.test(s));
 }
 
 export function generateSocialCode(
@@ -491,68 +269,47 @@ export function generateSocialCode(
   },
 ): string {
   let out = '';
-  for (let i = 0; i < length; i++) {
-    out += SOCIAL_CODE_ALPHABET[randomByte() % SOCIAL_CODE_ALPHABET.length];
-  }
+  for (let i = 0; i < length; i++) out += SOCIAL_CODE_ALPHABET[randomByte() % SOCIAL_CODE_ALPHABET.length];
   return out;
 }
 
 export function sanitizePaceTrace(points?: readonly PaceTracePoint[] | null): PaceTracePoint[] {
   if (!Array.isArray(points) || points.length === 0) return [];
-  const valid: PaceTracePoint[] = [];
-  for (const pt of points) {
-    if (!pt || typeof pt !== 'object') continue;
-    const rawT = Number(pt.tMs);
-    const rawHp = Number(pt.foeHpPct);
-    const rawDmg = Number(pt.dmg);
-    const tMs = Number.isFinite(rawT) ? Math.max(0, Math.round(rawT)) : 0;
-    const foeHpPct = Number.isFinite(rawHp) ? Math.max(0, Math.min(1, rawHp)) : 0;
-    const dmg = Number.isFinite(rawDmg) ? Math.max(0, Math.round(rawDmg)) : 0;
-    valid.push({ tMs, foeHpPct: Math.round(foeHpPct * 1000) / 1000, dmg });
-  }
-  valid.sort((a, b) => a.tMs - b.tMs);
+  const safeInt = (v: unknown) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : 0);
+  const valid = points
+    .filter((pt): pt is PaceTracePoint => Boolean(pt && typeof pt === 'object'))
+    .map(pt => ({
+      tMs: safeInt(pt.tMs),
+      foeHpPct: Math.round((Number.isFinite(Number(pt.foeHpPct)) ? clamp01(Number(pt.foeHpPct)) : 0) * 1000) / 1000,
+      dmg: safeInt(pt.dmg),
+    }))
+    .sort((a, b) => a.tMs - b.tMs);
   if (valid.length <= SOCIAL_MAX_PACE_POINTS) return valid;
-  // Uniformly downsample while strictly preserving first and last points.
-  const sampled: PaceTracePoint[] = [valid[0]];
   const step = (valid.length - 1) / (SOCIAL_MAX_PACE_POINTS - 1);
-  for (let i = 1; i < SOCIAL_MAX_PACE_POINTS - 1; i++) {
-    sampled.push(valid[Math.round(i * step)]);
-  }
-  sampled.push(valid[valid.length - 1]);
-  return sampled;
+  return Array.from({ length: SOCIAL_MAX_PACE_POINTS }, (_, i) =>
+    i === 0 ? valid[0] : i === SOCIAL_MAX_PACE_POINTS - 1 ? valid[valid.length - 1] : valid[Math.round(i * step)],
+  );
 }
 
-/** Format milliseconds as a crisp leaderboard timer (`0:34.2` or `1:42.8`). */
 export function formatClearTime(ms: number): string {
-  const safeMs = Number.isFinite(ms) ? Math.max(0, Math.round(ms)) : 0;
-  const totalTenths = Math.round(safeMs / 100);
-  const tenths = totalTenths % 10;
+  const totalTenths = Math.round((Number.isFinite(ms) ? Math.max(0, Math.round(ms)) : 0) / 100);
   const totalSec = Math.floor(totalTenths / 10);
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
-  return `${mins}:${String(secs).padStart(2, '0')}.${tenths}`;
+  return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}.${totalTenths % 10}`;
 }
 
-/** Sample remaining enemy HP ratio (0..1) at `elapsedMs` along a pace trace. */
 export function samplePaceHpPct(trace: readonly PaceTracePoint[], elapsedMs: number): number | null {
-  if (!trace || trace.length === 0 || !Number.isFinite(elapsedMs)) return null;
-  const clampPct = (v: number): number | null =>
-    Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : null;
-  if (!Number.isFinite(trace[0].tMs)) return null;
-  if (elapsedMs <= trace[0].tMs) return clampPct(trace[0].foeHpPct);
+  if (!trace?.length || !Number.isFinite(elapsedMs)) return null;
+  const safePct = (v: number): number | null => (Number.isFinite(v) ? clamp01(v) : null);
+  const first = trace[0];
   const last = trace[trace.length - 1];
-  if (!Number.isFinite(last.tMs)) return null;
-  if (elapsedMs >= last.tMs) return clampPct(last.foeHpPct);
+  if (!Number.isFinite(first.tMs) || !Number.isFinite(last.tMs)) return null;
+  if (elapsedMs <= first.tMs) return safePct(first.foeHpPct);
+  if (elapsedMs >= last.tMs) return safePct(last.foeHpPct);
   for (let i = 1; i < trace.length; i++) {
-    const prev = trace[i - 1];
-    const curr = trace[i];
-    if (!Number.isFinite(prev.tMs) || !Number.isFinite(curr.tMs)) continue;
-    if (elapsedMs <= curr.tMs) {
-      const span = curr.tMs - prev.tMs;
-      if (span <= 0) return clampPct(curr.foeHpPct);
-      const ratio = Math.max(0, Math.min(1, (elapsedMs - prev.tMs) / span));
-      return clampPct(prev.foeHpPct + (curr.foeHpPct - prev.foeHpPct) * ratio);
-    }
+    const [prev, curr] = [trace[i - 1], trace[i]];
+    if (!Number.isFinite(prev.tMs) || !Number.isFinite(curr.tMs) || elapsedMs > curr.tMs) continue;
+    const span = curr.tMs - prev.tMs;
+    return safePct(span <= 0 ? curr.foeHpPct : prev.foeHpPct + (curr.foeHpPct - prev.foeHpPct) * clamp01((elapsedMs - prev.tMs) / span));
   }
-  return clampPct(last.foeHpPct);
+  return safePct(last.foeHpPct);
 }

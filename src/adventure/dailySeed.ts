@@ -1,11 +1,4 @@
-/**
- * Deterministic Daily Seeds, Rotating Daily Summit Mutators, GSP-Style
- * Positive Percentile Framing, Standardized Seed URLs, and Spoiler-Free
- * Share Card Formatters for Free Play, Starfall Summit, and Adventure Mode.
- *
- * Pure TypeScript (React Native + Web + Node safe, zero side effects, zero
- * Math.random()).
- */
+/** Deterministic Daily Seeds, Rotating Daily Summit Mutators, Rating Percentiles, Share URLs & Cards. */
 import type { CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
 import { COOP_CODE_LENGTH, normalizeRoomCode } from '@/coop/protocol';
@@ -14,62 +7,42 @@ import { fnv1a32 } from '@/utils/prng';
 import { FIGHTERS } from './data/fighters';
 
 export const DEFAULT_SHARE_BASE_URL = 'https://trioevo.com';
-
-/** Canonical Starfall Summit rows per Act (rows 0..7 + Row 8 Act Boss). Matches `SUMMIT_MAP_ROWS`. */
 export const SUMMIT_FLOORS_PER_ACT = 9;
-
-// ─── UTC Calendar & Deterministic Seed Helpers ──────────────────────────────
 
 const safeFinite = (v: number | undefined, fallback = 0): number =>
   typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 
-/** Format a Date (default: today UTC) as `YYYY-MM-DD`. */
 export const getTodayUtcDate = (now: Date = new Date()): string => {
   const dt = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
-  const y = dt.getUTCFullYear();
-  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(dt.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
 };
 
-/** True when `raw` is a valid real calendar `YYYY-MM-DD` date string. */
 export const isValidDateKey = (raw?: string | null): boolean => {
   if (!raw || typeof raw !== 'string') return false;
-  const trimmed = raw.trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
   if (!match) return false;
-  const y = Number(match[1]);
-  const m = Number(match[2]);
-  const d = Number(match[3]);
+  const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
   if (m < 1 || m > 12 || d < 1 || d > 31) return false;
   const dt = new Date(Date.UTC(y, m - 1, d));
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 };
 
-/** Normalize a `YYYY-MM-DD` date key, falling back to today UTC when invalid or absent. */
 export const normalizeDateKey = (raw?: string | null, fallbackNow: Date = new Date()): string =>
   isValidDateKey(raw) ? raw!.trim() : getTodayUtcDate(fallbackNow);
 
-/** Exact UTC day number since Unix epoch for a valid `YYYY-MM-DD` key. */
 export const utcDayNumber = (dateKey: string): number => {
   const [y, m, d] = normalizeDateKey(dateKey).split('-').map(n => Number.parseInt(n, 10));
   return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
 };
+export const diffUtcDays = (dateA: string, dateB: string): number => utcDayNumber(dateB) - utcDayNumber(dateA);
 
-/** Signed calendar-day delta `dateB - dateA` (1 means consecutive next day). */
-export const diffUtcDays = (dateA: string, dateB: string): number =>
-  utcDayNumber(dateB) - utcDayNumber(dateA);
-
-/** FNV-1a 32-bit hash returning a strictly positive 31-bit integer seed (`1..2^31-1`). */
 export const hashSeedString = (input: string): number => {
   const positive = fnv1a32(input) & 0x7fffffff;
   return positive === 0 ? 0x6d2b79f5 & 0x7fffffff : positive;
 };
 
-/** Parse an integer seed (`"4242"` → `4242`) or deterministically hash an alphanumeric token. */
 export const parseNumericSeed = (raw?: string | null): number | undefined => {
-  if (!raw || typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
   if (!trimmed) return undefined;
   if (/^\d{1,10}$/.test(trimmed)) {
     const n = Number.parseInt(trimmed, 10);
@@ -79,511 +52,208 @@ export const parseNumericSeed = (raw?: string | null): number | undefined => {
 };
 
 export type DailySeedScope = 'summit' | 'adventure';
+export const dailySeedFor = (scope: DailySeedScope, dateKey?: string | null): number =>
+  hashSeedString(`NSHAPES:${scope.toUpperCase()}:${normalizeDateKey(dateKey)}`);
 
-/** Deterministic positive 31-bit seed for a given mode scope and UTC calendar day. */
-export const dailySeedFor = (scope: DailySeedScope, dateKey?: string | null): number => {
-  const day = normalizeDateKey(dateKey);
-  return hashSeedString(`NSHAPES:${scope.toUpperCase()}:${day}`);
-};
+export type SummitDailyMutatorId = 'catalyst_surge' | 'double_elites' | 'gamble_mastery' | 'hyper_parries' | 'golden_bazaar' | 'glass_sprint';
+export interface SummitDailyMutator { id: SummitDailyMutatorId; name: string; tagline: string; description: string; icon: IconName; accentColor: string; }
 
-// ─── Daily Starfall Summit Mutators & Daily Showcase ────────────────────────
-
-export type SummitDailyMutatorId =
-  | 'catalyst_surge'
-  | 'double_elites'
-  | 'gamble_mastery'
-  | 'hyper_parries'
-  | 'golden_bazaar'
-  | 'glass_sprint';
-
-export interface SummitDailyMutator {
-  id: SummitDailyMutatorId;
-  name: string;
-  tagline: string;
-  description: string;
-  icon: IconName;
-  accentColor: string;
-}
-
-export const SUMMIT_DAILY_MUTATORS: readonly SummitDailyMutator[] = [
-  {
-    id: 'catalyst_surge',
-    name: 'Evolution Surge',
-    tagline: 'Weapon evolutions power up faster across the entire climb.',
-    description: 'Start with +1 Evolution Lab tier — permanent evolutions need 1 fewer step to power up again (minimum 2).',
-    icon: 'lorc/crystal-shine',
-    accentColor: '#7C3AED',
-  },
-  {
-    id: 'double_elites',
-    name: 'Double Elites',
-    tagline: 'More Elites stalk the trail — richer bounties await.',
-    description: '+1 Elite room per Act map and +35% bonus coins from every Elite victory.',
-    icon: 'lorc/daemon-skull',
-    accentColor: '#B91C1C',
-  },
-  {
-    id: 'gamble_mastery',
-    name: 'Gamble Mastery',
-    tagline: 'High-stakes board tricks take center stage.',
-    description: 'Start with +45¢, +1 Hint, and boosted Board Gamble offers.',
-    icon: 'delapouite/rolling-dices',
-    accentColor: '#D97706',
-  },
-  {
-    id: 'hyper_parries',
-    name: 'Hyper Parries',
-    tagline: 'Snappier wind-ups with lucrative counter bounties.',
-    description: 'Foes wind up 12% faster, and every Parry pays +8¢ bonus gold.',
-    icon: 'lorc/shield-reflect',
-    accentColor: '#0F766E',
-  },
-  {
-    id: 'golden_bazaar',
-    name: 'Golden Bazaar',
-    tagline: 'Flush purse & bargain shelves at every Merchant Tent.',
-    description: 'Start with +60¢ and enjoy 15% off all Merchant Shop wares.',
-    icon: 'lorc/crown-coin',
-    accentColor: '#B45309',
-  },
-  {
-    id: 'glass_sprint',
-    name: 'Starfall Sprint',
-    tagline: 'Leaner hearts, sharper hits from Floor 1.',
-    description: 'Start with −1 Max Heart (min 3), +2 flat match damage, and +1 Starting Hint.',
-    icon: 'lorc/comet-spark',
-    accentColor: '#1D4ED8',
-  },
+const MUTATOR_ROWS: readonly (readonly [SummitDailyMutatorId, string, string, string, IconName, string])[] = [
+  ['catalyst_surge', 'Evolution Surge', 'Weapon evolutions power up faster across the entire climb.', 'Start with +1 Evolution Lab tier — permanent evolutions need 1 fewer step to power up again (minimum 2).', 'lorc/crystal-shine', '#7C3AED'],
+  ['double_elites', 'Double Elites', 'More Elites stalk the trail — richer bounties await.', '+1 Elite room per Act map and +35% bonus coins from every Elite victory.', 'lorc/daemon-skull', '#B91C1C'],
+  ['gamble_mastery', 'Gamble Mastery', 'High-stakes board tricks take center stage.', 'Start with +45¢, +1 Hint, and boosted Board Gamble offers.', 'delapouite/rolling-dices', '#D97706'],
+  ['hyper_parries', 'Hyper Parries', 'Snappier wind-ups with lucrative counter bounties.', 'Foes wind up 12% faster, and every Parry pays +8¢ bonus gold.', 'lorc/shield-reflect', '#0F766E'],
+  ['golden_bazaar', 'Golden Bazaar', 'Flush purse & bargain shelves at every Merchant Tent.', 'Start with +60¢ and enjoy 15% off all Merchant Shop wares.', 'lorc/crown-coin', '#B45309'],
+  ['glass_sprint', 'Starfall Sprint', 'Leaner hearts, sharper hits from Floor 1.', 'Start with −1 Max Heart (min 3), +2 flat match damage, and +1 Starting Hint.', 'lorc/comet-spark', '#1D4ED8'],
 ];
-
-const MUTATOR_BY_ID: Record<SummitDailyMutatorId, SummitDailyMutator> = Object.fromEntries(
-  SUMMIT_DAILY_MUTATORS.map(m => [m.id, m])
-) as Record<SummitDailyMutatorId, SummitDailyMutator>;
-
+export const SUMMIT_DAILY_MUTATORS: readonly SummitDailyMutator[] = MUTATOR_ROWS.map(
+  ([id, name, tagline, description, icon, accentColor]) => ({ id, name, tagline, description, icon, accentColor })
+);
+const MUTATOR_BY_ID = Object.fromEntries(SUMMIT_DAILY_MUTATORS.map(m => [m.id, m])) as Record<SummitDailyMutatorId, SummitDailyMutator>;
 export const getSummitDailyMutator = (id: SummitDailyMutatorId): SummitDailyMutator =>
   Object.prototype.hasOwnProperty.call(MUTATOR_BY_ID, id) ? MUTATOR_BY_ID[id] : SUMMIT_DAILY_MUTATORS[0];
 
 const FIGHTER_ROTATION: readonly CharacterName[] = FIGHTERS.map(f => f.name);
+export interface DailySummitConfig { dateKey: string; seed: number; fighter: CharacterName; mutator: SummitDailyMutator; ascension: number; }
 
-export interface DailySummitConfig {
-  dateKey: string;
-  seed: number;
-  fighter: CharacterName;
-  mutator: SummitDailyMutator;
-  ascension: number;
-}
-
-/** Deterministic daily Starfall Summit configuration (seed, featured fighter, rotating mutator). */
 export const getDailySummitConfig = (dateKey?: string | null): DailySummitConfig => {
   const day = normalizeDateKey(dateKey);
-  const seed = dailySeedFor('summit', day);
   const dayNum = utcDayNumber(day);
-  const fighterIdx = ((dayNum % FIGHTER_ROTATION.length) + FIGHTER_ROTATION.length) % FIGHTER_ROTATION.length;
-  // Mix dayNum with a prime stride so Fighter × Mutator pairs rotate cleanly instead of locking 1:1
-  const mutatorStep = Math.floor(dayNum / FIGHTER_ROTATION.length) + dayNum;
-  const mutatorIdx =
-    ((mutatorStep % SUMMIT_DAILY_MUTATORS.length) + SUMMIT_DAILY_MUTATORS.length) %
-    SUMMIT_DAILY_MUTATORS.length;
+  const mod = (n: number, len: number) => ((n % len) + len) % len;
   return {
-    dateKey: day,
-    seed,
-    fighter: FIGHTER_ROTATION[fighterIdx] ?? 'Orange Tabby',
-    mutator: SUMMIT_DAILY_MUTATORS[mutatorIdx] ?? SUMMIT_DAILY_MUTATORS[0],
+    dateKey: day, seed: dailySeedFor('summit', day),
+    fighter: FIGHTER_ROTATION[mod(dayNum, FIGHTER_ROTATION.length)] ?? 'Orange Tabby',
+    mutator: SUMMIT_DAILY_MUTATORS[mod(Math.floor(dayNum / FIGHTER_ROTATION.length) + dayNum, SUMMIT_DAILY_MUTATORS.length)] ?? SUMMIT_DAILY_MUTATORS[0],
     ascension: 0,
   };
 };
 
-const logisticPercentile = (value: number, midpoint: number, scale: number): number => {
-  const z = (value - midpoint) / Math.max(1, scale);
-  const raw = 100 / (1 + Math.exp(-z));
-  return Math.max(5, Math.min(99, Math.round(raw)));
-};
-
-// ─── Starfall Summit Rating & GSP-Style Percentile Estimator ────────────────
-
 export interface SummitRatingInput {
-  floorsCleared: number;
-  victory: boolean;
-  peakDpm: number;
-  parries: number;
-  perfectParries: number;
-  evolutionsForged: number;
-  ascension: number;
-  act: number;
-  endless?: boolean;
+  floorsCleared: number; victory: boolean; peakDpm: number; parries: number; perfectParries: number;
+  evolutionsForged: number; ascension: number; act: number; endless?: boolean;
 }
-
 export interface SummitRatingBreakdown {
-  rating: number;
-  percentile: number;
-  tierName: string;
-  tierColor: string;
-  framingLine: string;
-  floorPoints: number;
-  dpmPoints: number;
-  parryPoints: number;
-  evolutionPoints: number;
-  ascensionMultiplier: number;
+  rating: number; percentile: number; tierName: string; tierColor: string; framingLine: string;
+  floorPoints: number; dpmPoints: number; parryPoints: number; evolutionPoints: number; ascensionMultiplier: number;
 }
+const RATING_TIERS: readonly (readonly [number, string, string])[] = [
+  [3400, 'Starfall Apex', '#7C3AED'], [2400, 'Ascendant', '#D97706'],
+  [1600, 'Peak Seeker', '#0F766E'], [900, 'Ridge Climber', '#2563EB'], [0, 'Trailblazer', '#475569'],
+];
 
 export const computeSummitRating = (input: SummitRatingInput): SummitRatingBreakdown => {
   const floors = Math.max(0, Math.floor(safeFinite(input.floorsCleared)));
   const act = Math.max(1, Math.floor(safeFinite(input.act, 1)));
-  const endlessActs = input.endless && act >= 2 ? act - 1 : 0;
-  const floorPoints = floors * 70 + (input.victory ? 450 : 0) + endlessActs * 320;
+  const floorPoints = floors * 70 + (input.victory ? 450 : 0) + (input.endless && act >= 2 ? (act - 1) * 320 : 0);
   const dpmPoints = Math.min(1200, Math.round(Math.sqrt(Math.max(0, safeFinite(input.peakDpm))) * 18));
   const parryPoints = Math.max(0, safeFinite(input.parries)) * 18 + Math.max(0, safeFinite(input.perfectParries)) * 45;
   const evolutionPoints = Math.max(0, safeFinite(input.evolutionsForged)) * 35;
   const ascensionMultiplier = Number((1 + Math.max(0, safeFinite(input.ascension)) * 0.08).toFixed(2));
-  const baseTotal = floorPoints + dpmPoints + parryPoints + evolutionPoints;
-  const rating = Math.max(100, Math.round(baseTotal * ascensionMultiplier));
-
-  // Calibrated so Act 1 ≈ 15-25%, Act 2 ≈ 40-55%, Act 3 Victory ≈ 80-88%, High Ascension/Endless ≈ 95-99%
-  const percentile = logisticPercentile(rating, 1650, 620);
-
-  let tierName = 'Trailblazer';
-  let tierColor = '#475569';
-  if (rating >= 3400) {
-    tierName = 'Starfall Apex';
-    tierColor = '#7C3AED';
-  } else if (rating >= 2400) {
-    tierName = 'Ascendant';
-    tierColor = '#D97706';
-  } else if (rating >= 1600) {
-    tierName = 'Peak Seeker';
-    tierColor = '#0F766E';
-  } else if (rating >= 900) {
-    tierName = 'Ridge Climber';
-    tierColor = '#2563EB';
-  }
-
+  const rating = Math.max(100, Math.round((floorPoints + dpmPoints + parryPoints + evolutionPoints) * ascensionMultiplier));
+  const percentile = Math.max(5, Math.min(99, Math.round(100 / (1 + Math.exp(-(rating - 1650) / 620)))));
+  const [, tierName, tierColor] = RATING_TIERS.find(([min]) => rating >= min) ?? RATING_TIERS[RATING_TIERS.length - 1];
   const framingLine = `Summit Rating: ${rating.toLocaleString('en-US')} · ${tierName} Tier — outscored ~${percentile}% of climbers`;
-
-  return {
-    rating,
-    percentile,
-    tierName,
-    tierColor,
-    framingLine,
-    floorPoints,
-    dpmPoints,
-    parryPoints,
-    evolutionPoints,
-    ascensionMultiplier,
-  };
+  return { rating, percentile, tierName, tierColor, framingLine, floorPoints, dpmPoints, parryPoints, evolutionPoints, ascensionMultiplier };
 };
 
-// ─── Standardized Shareable Seed URL Builders & Parsers ─────────────────────
+const buildShareUrl = (baseUrl: string | undefined, params: string[]): string =>
+  `${(baseUrl ?? DEFAULT_SHARE_BASE_URL).replace(/\/+$/, '')}/?${params.join('&')}`;
 
-export const buildSummitShareUrl = (options: {
-  seed?: number;
-  dailyDate?: string | null;
-  fighter?: CharacterName;
-  ascension?: number;
-  baseUrl?: string;
-}): string => {
-  const base = (options.baseUrl ?? DEFAULT_SHARE_BASE_URL).replace(/\/+$/, '');
-  const params: string[] = ['mode=summit'];
-  if (typeof options.seed === 'number' && Number.isFinite(options.seed) && options.seed > 0) {
-    params.push(`seed=${Math.floor(options.seed)}`);
-  }
-  if (options.dailyDate && isValidDateKey(options.dailyDate)) {
-    params.push(`daily=${encodeURIComponent(options.dailyDate.trim())}`);
-  }
-  if (options.fighter && !options.dailyDate) {
-    params.push(`fighter=${encodeURIComponent(options.fighter)}`);
-  }
-  if (typeof options.ascension === 'number' && options.ascension > 0 && !options.dailyDate) {
-    params.push(`asc=${Math.min(20, Math.max(0, Math.floor(options.ascension)))}`);
-  }
-  return `${base}/?${params.join('&')}`;
+export const buildSummitShareUrl = (o: { seed?: number; dailyDate?: string | null; fighter?: CharacterName; ascension?: number; baseUrl?: string }): string => {
+  const params = ['mode=summit'];
+  if (typeof o.seed === 'number' && Number.isFinite(o.seed) && o.seed > 0) params.push(`seed=${Math.floor(o.seed)}`);
+  if (o.dailyDate && isValidDateKey(o.dailyDate)) params.push(`daily=${encodeURIComponent(o.dailyDate.trim())}`);
+  if (o.fighter && !o.dailyDate) params.push(`fighter=${encodeURIComponent(o.fighter)}`);
+  if (typeof o.ascension === 'number' && o.ascension > 0 && !o.dailyDate) params.push(`asc=${Math.min(20, Math.max(0, Math.floor(o.ascension)))}`);
+  return buildShareUrl(o.baseUrl, params);
 };
 
-export const buildAdventureShareUrl = (options: {
-  levelId: string;
-  seed?: number;
-  baseUrl?: string;
-}): string => {
-  const base = (options.baseUrl ?? DEFAULT_SHARE_BASE_URL).replace(/\/+$/, '');
-  const params: string[] = ['mode=adventure', `level=${encodeURIComponent(options.levelId)}`];
-  if (typeof options.seed === 'number' && Number.isFinite(options.seed) && options.seed > 0) {
-    params.push(`seed=${Math.floor(options.seed)}`);
-  }
-  return `${base}/?${params.join('&')}`;
+export const buildAdventureShareUrl = (o: { levelId: string; seed?: number; baseUrl?: string }): string => {
+  const params = ['mode=adventure', `level=${encodeURIComponent(o.levelId)}`];
+  if (typeof o.seed === 'number' && Number.isFinite(o.seed) && o.seed > 0) params.push(`seed=${Math.floor(o.seed)}`);
+  return buildShareUrl(o.baseUrl, params);
 };
 
-/** Normalize a 4-character alphanumeric Starfall Summit co-op room code to uppercase (returns undefined if invalid). */
 export const normalizeCoopRoomCode = (raw?: string | null): string | undefined => {
-  if (!raw || typeof raw !== 'string') return undefined;
-  const cleaned = raw.trim().toUpperCase();
-  if (cleaned.length !== COOP_CODE_LENGTH) return undefined;
-  return normalizeRoomCode(cleaned) ?? undefined;
+  const cleaned = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+  return cleaned.length === COOP_CODE_LENGTH ? (normalizeRoomCode(cleaned) ?? undefined) : undefined;
 };
 
-/** Build a shareable Starfall Summit 2P Co-Op invite URL (`?mode=summit&coop=FOX7[&coopServer=...]`). */
-export const buildSummitCoopShareUrl = (options: {
-  code: string;
-  baseUrl?: string;
-  coopServer?: string | null;
-}): string => {
-  const base = (options.baseUrl ?? DEFAULT_SHARE_BASE_URL).replace(/\/+$/, '');
-  const cleanCode = normalizeCoopRoomCode(options.code) ?? options.code.trim().toUpperCase();
-  const params: string[] = ['mode=summit', `coop=${encodeURIComponent(cleanCode)}`];
-  const server = options.coopServer?.trim();
-  if (server) {
-    params.push(`coopServer=${encodeURIComponent(server)}`);
-  }
-  return `${base}/?${params.join('&')}`;
+const buildCoopShareUrl = (mode: 'summit' | 'adventure', code: string, baseUrl?: string, coopServer?: string | null, levelId?: string | null): string => {
+  const params = [`mode=${mode}`, `coop=${encodeURIComponent(normalizeCoopRoomCode(code) ?? code.trim().toUpperCase())}`];
+  if (levelId?.trim()) params.push(`level=${encodeURIComponent(levelId.trim())}`);
+  if (coopServer?.trim()) params.push(`coopServer=${encodeURIComponent(coopServer.trim())}`);
+  return buildShareUrl(baseUrl, params);
 };
-
-/** Build a shareable Adventure Mode 2–8P Co-Op invite URL (`?mode=adventure&coop=FOX7[&level=1-4][&coopServer=...]`). */
-export const buildAdventureCoopShareUrl = (options: {
-  code: string;
-  levelId?: string | null;
-  baseUrl?: string;
-  coopServer?: string | null;
-}): string => {
-  const base = (options.baseUrl ?? DEFAULT_SHARE_BASE_URL).replace(/\/+$/, '');
-  const cleanCode = normalizeCoopRoomCode(options.code) ?? options.code.trim().toUpperCase();
-  const params: string[] = ['mode=adventure', `coop=${encodeURIComponent(cleanCode)}`];
-  const level = options.levelId?.trim();
-  if (level) {
-    params.push(`level=${encodeURIComponent(level)}`);
-  }
-  const server = options.coopServer?.trim();
-  if (server) {
-    params.push(`coopServer=${encodeURIComponent(server)}`);
-  }
-  return `${base}/?${params.join('&')}`;
-};
+export const buildSummitCoopShareUrl = (o: { code: string; baseUrl?: string; coopServer?: string | null }): string =>
+  buildCoopShareUrl('summit', o.code, o.baseUrl, o.coopServer);
+export const buildAdventureCoopShareUrl = (o: { code: string; levelId?: string | null; baseUrl?: string; coopServer?: string | null }): string =>
+  buildCoopShareUrl('adventure', o.code, o.baseUrl, o.coopServer, o.levelId);
 
 export type ParsedModeParam = 'summit' | 'adventure';
-
 export interface ParsedShareUrlParams {
-  mode?: ParsedModeParam;
-  seedRaw?: string;
-  seedNumeric?: number;
-  daily?: boolean;
-  dailyDate?: string;
-  levelId?: string;
-  fighter?: CharacterName;
-  ascension?: number;
-  coop?: string;
-  coopServer?: string;
-  friend?: string;
-  replay?: string;
+  mode?: ParsedModeParam; seedRaw?: string; seedNumeric?: number; daily?: boolean; dailyDate?: string;
+  levelId?: string; fighter?: CharacterName; ascension?: number; coop?: string; coopServer?: string;
+  friend?: string; replay?: string;
 }
 
 const matchFighterName = (raw?: string): CharacterName | undefined => {
-  if (!raw || typeof raw !== 'string') return undefined;
-  const trimmed = raw.trim();
-  if (!trimmed) return undefined;
-  const normalized = normalizeFighterName(trimmed);
-  if (typeof normalized !== 'string') return undefined;
-  const lower = normalized.toLowerCase();
-  return FIGHTER_ROTATION.find(name => name.toLowerCase() === lower);
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  const normalized = trimmed ? normalizeFighterName(trimmed) : undefined;
+  return typeof normalized === 'string' ? FIGHTER_ROTATION.find(name => name.toLowerCase() === normalized.toLowerCase()) : undefined;
 };
-
 const safeDecodeParam = (raw: string): string => {
-  const plusNormalized = raw.replace(/\+/g, ' ');
-  try {
-    return decodeURIComponent(plusNormalized);
-  } catch {
-    return plusNormalized;
-  }
+  const s = raw.replace(/\+/g, ' ');
+  try { return decodeURIComponent(s); } catch { return s; }
 };
 
-/** Parse standardized query params (`?mode=summit&seed=<N>&daily=YYYY-MM-DD`, `?mode=adventure&level=<ID>&seed=<N>`, etc.). */
 export const parseShareUrlParams = (urlOrSearch: string): ParsedShareUrlParams => {
   if (!urlOrSearch || typeof urlOrSearch !== 'string') return {};
   const qIndex = urlOrSearch.indexOf('?');
   const rawQuery = qIndex >= 0 ? urlOrSearch.slice(qIndex + 1) : urlOrSearch;
-  const hashIndex = rawQuery.indexOf('#');
-  const query = hashIndex >= 0 ? rawQuery.slice(0, hashIndex) : rawQuery;
+  const query = rawQuery.split('#')[0];
   if (!query) return {};
-
   const map = new Map<string, string>();
   const valuelessFlags = new Set<string>();
   for (const part of query.split('&')) {
     if (!part) continue;
     const eq = part.indexOf('=');
-    const k = (eq >= 0 ? safeDecodeParam(part.slice(0, eq)) : safeDecodeParam(part)).toLowerCase();
-    const v = eq >= 0 ? safeDecodeParam(part.slice(eq + 1)) : '';
-    map.set(k, v);
-    if (eq < 0) valuelessFlags.add(k);
-    else valuelessFlags.delete(k);
+    const k = safeDecodeParam(eq >= 0 ? part.slice(0, eq) : part).toLowerCase();
+    map.set(k, eq >= 0 ? safeDecodeParam(part.slice(eq + 1)) : '');
+    if (eq < 0) valuelessFlags.add(k); else valuelessFlags.delete(k);
   }
-
   const rawMode = map.get('mode')?.toLowerCase();
-  const mode: ParsedModeParam | undefined =
-    rawMode === 'summit' || rawMode === 'spire'
-      ? 'summit'
-      : rawMode === 'adventure'
-        ? 'adventure'
-        : undefined;
-
+  const mode: ParsedModeParam | undefined = rawMode === 'summit' || rawMode === 'spire' ? 'summit' : rawMode === 'adventure' ? 'adventure' : undefined;
   const seedRaw = map.get('seed')?.trim() || undefined;
   const seedNumeric = parseNumericSeed(seedRaw);
-
   const rawDaily = map.get('daily')?.trim();
   const dailyDate = rawDaily && isValidDateKey(rawDaily) ? rawDaily : undefined;
   const rawDailyLower = rawDaily?.toLowerCase();
-  const daily =
-    valuelessFlags.has('daily') ||
-    rawDailyLower === '1' ||
-    rawDailyLower === 'true' ||
-    rawDailyLower === 'yes' ||
-    Boolean(dailyDate);
-
+  const daily = valuelessFlags.has('daily') || rawDailyLower === '1' || rawDailyLower === 'true' || rawDailyLower === 'yes' || Boolean(dailyDate);
   const levelId = map.get('level')?.trim() || undefined;
   const fighter = matchFighterName(map.get('fighter'));
-  const rawAsc = map.get('asc');
-  const parsedAsc = rawAsc !== undefined && /^\d+$/.test(rawAsc.trim()) ? Number.parseInt(rawAsc.trim(), 10) : undefined;
-  const ascension = parsedAsc !== undefined ? Math.max(0, Math.min(20, parsedAsc)) : undefined;
+  const rawAsc = map.get('asc')?.trim();
+  const ascension = rawAsc && /^\d+$/.test(rawAsc) ? Math.max(0, Math.min(20, Number.parseInt(rawAsc, 10))) : undefined;
   const coop = normalizeCoopRoomCode(map.get('coop'));
   const coopServer = map.get('coopserver')?.trim() || undefined;
-  const rawFriend = map.get('friend')?.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const cleanAlnum = (s?: string) => s?.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const rawFriend = cleanAlnum(map.get('friend'));
   const friend = rawFriend && /^[A-Z0-9]{6}$/.test(rawFriend) ? rawFriend : undefined;
-  const rawReplay = (map.get('replay') ?? map.get('r'))?.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const rawReplay = cleanAlnum(map.get('replay') ?? map.get('r'));
   const replay = rawReplay && /^[A-Z0-9]{5,12}$/.test(rawReplay) ? rawReplay : undefined;
-
   return {
-    ...(mode ? { mode } : {}),
-    ...(seedRaw ? { seedRaw } : {}),
-    ...(seedNumeric !== undefined ? { seedNumeric } : {}),
-    ...(daily ? { daily } : {}),
-    ...(dailyDate ? { dailyDate } : {}),
-    ...(levelId ? { levelId } : {}),
-    ...(fighter ? { fighter } : {}),
-    ...(ascension !== undefined ? { ascension } : {}),
-    ...(coop ? { coop } : {}),
-    ...(coopServer ? { coopServer } : {}),
-    ...(friend ? { friend } : {}),
-    ...(replay ? { replay } : {}),
+    ...(mode ? { mode } : {}), ...(seedRaw ? { seedRaw } : {}), ...(seedNumeric !== undefined ? { seedNumeric } : {}),
+    ...(daily ? { daily } : {}), ...(dailyDate ? { dailyDate } : {}), ...(levelId ? { levelId } : {}),
+    ...(fighter ? { fighter } : {}), ...(ascension !== undefined ? { ascension } : {}),
+    ...(coop ? { coop } : {}), ...(coopServer ? { coopServer } : {}), ...(friend ? { friend } : {}), ...(replay ? { replay } : {}),
   };
 };
 
-// ─── Spoiler-Free Share Card Formatters ─────────────────────────────────────
-
 const renderActEmojiTrack = (act: number, floorsCleared: number, victory: boolean, defeatedAct: number): string => {
-  // 9 floors per Act (rows 0..7 + row 8 Boss) matching SUMMIT_MAP_ROWS
-  const floorsPerAct = SUMMIT_FLOORS_PER_ACT;
-  const actStart = (act - 1) * floorsPerAct;
-  const clearedInAct = Math.max(0, Math.min(floorsPerAct, floorsCleared - actStart));
+  const clearedInAct = Math.max(0, Math.min(SUMMIT_FLOORS_PER_ACT, floorsCleared - (act - 1) * SUMMIT_FLOORS_PER_ACT));
   let pips = '';
-  for (let i = 0; i < floorsPerAct; i++) {
-    const isBossSlot = i === floorsPerAct - 1;
-    if (i < clearedInAct) {
-      pips += isBossSlot ? '👑' : '🟩';
-    } else if (!victory && act === defeatedAct && i === clearedInAct) {
-      pips += '🟥';
-    } else {
-      pips += '⬜';
-    }
+  for (let i = 0; i < SUMMIT_FLOORS_PER_ACT; i++) {
+    pips += i < clearedInAct ? (i === SUMMIT_FLOORS_PER_ACT - 1 ? '👑' : '🟩') : !victory && act === defeatedAct && i === clearedInAct ? '🟥' : '⬜';
   }
-  const roman = act === 1 ? 'I' : act === 2 ? 'II' : act === 3 ? 'III' : String(act);
-  return `Act ${roman} ${pips}`;
+  return `Act ${act === 1 ? 'I' : act === 2 ? 'II' : act === 3 ? 'III' : String(act)} ${pips}`;
 };
 
 export const formatSummitShareCard = (input: {
-  seed: number;
-  fighter: CharacterName;
-  ascension: number;
-  act: number;
-  floor: number;
-  floorsCleared: number;
-  victory: boolean;
-  endless?: boolean;
-  peakDpm: number;
-  biggestHit: number;
-  parries: number;
-  perfectParries: number;
-  evolutionsForged: number;
-  isDaily?: boolean;
-  dailyDate?: string;
-  dailyMutatorName?: string;
-  rating?: SummitRatingBreakdown;
-  baseUrl?: string;
+  seed: number; fighter: CharacterName; ascension: number; act: number; floor: number; floorsCleared: number;
+  victory: boolean; endless?: boolean; peakDpm: number; biggestHit: number; parries: number; perfectParries: number;
+  evolutionsForged: number; isDaily?: boolean; dailyDate?: string; dailyMutatorName?: string;
+  rating?: SummitRatingBreakdown; baseUrl?: string;
 }): string => {
-  const rating =
-    input.rating ??
-    computeSummitRating({
-      floorsCleared: input.floorsCleared,
-      victory: input.victory,
-      peakDpm: input.peakDpm,
-      parries: input.parries,
-      perfectParries: input.perfectParries,
-      evolutionsForged: input.evolutionsForged,
-      ascension: input.ascension,
-      act: input.act,
-      endless: input.endless,
-    });
-
+  const rating = input.rating ?? computeSummitRating(input);
   const safeSeed = Math.max(1, Math.floor(safeFinite(input.seed, 1)));
   const safeAscension = Math.max(0, Math.min(20, Math.floor(safeFinite(input.ascension, 0))));
   const validDailyDate = input.isDaily && isValidDateKey(input.dailyDate) ? input.dailyDate!.trim() : undefined;
-
-  const headerTag =
-    validDailyDate
-      ? `Daily ${validDailyDate}${input.dailyMutatorName ? ` (${input.dailyMutatorName})` : ''}`
-      : `Seed #${safeSeed}${safeAscension > 0 ? ` · A${safeAscension}` : ''}`;
-
+  const headerTag = validDailyDate
+    ? `Daily ${validDailyDate}${input.dailyMutatorName ? ` (${input.dailyMutatorName})` : ''}`
+    : `Seed #${safeSeed}${safeAscension > 0 ? ` · A${safeAscension}` : ''}`;
   const safeAct = Math.max(1, Math.floor(safeFinite(input.act, 1)));
-  const safeFloor = Math.max(1, Math.floor(safeFinite(input.floor, 1)));
   const safeFloorsCleared = Math.max(0, Math.floor(safeFinite(input.floorsCleared)));
-  const safeBiggestHit = Math.max(0, Math.round(safeFinite(input.biggestHit)));
-
-  const outcome = input.victory
-    ? input.endless
-      ? `Endless Act ${safeAct} ✨`
-      : 'Summit Conquered 👑'
-    : `Act ${safeAct} · Floor ${safeFloor}`;
-
-  const actsToRender = Math.max(1, Math.min(safeAct, 4));
-  const actRows: string[] = [];
-  for (let a = 1; a <= actsToRender; a++) {
-    actRows.push(renderActEmojiTrack(a, safeFloorsCleared, input.victory, safeAct));
-  }
-
-  const url = buildSummitShareUrl({
-    seed: safeSeed,
-    dailyDate: validDailyDate,
-    fighter: input.fighter,
-    ascension: safeAscension,
-    baseUrl: input.baseUrl,
-  });
-
+  const outcome = input.victory ? (input.endless ? `Endless Act ${safeAct} ✨` : 'Summit Conquered 👑') : `Act ${safeAct} · Floor ${Math.max(1, Math.floor(safeFinite(input.floor, 1)))}`;
+  const actRows = Array.from({ length: Math.max(1, Math.min(safeAct, 4)) }, (_, idx) =>
+    renderActEmojiTrack(idx + 1, safeFloorsCleared, input.victory, safeAct)
+  );
   return [
     `Starfall Summit ✦ ${headerTag}`,
-    `${input.fighter} · ${outcome} · Best Hit ${safeBiggestHit.toLocaleString('en-US')}`,
+    `${input.fighter} · ${outcome} · Best Hit ${Math.max(0, Math.round(safeFinite(input.biggestHit))).toLocaleString('en-US')}`,
     ...actRows,
     rating.framingLine,
-    url,
+    buildSummitShareUrl({ seed: safeSeed, dailyDate: validDailyDate, fighter: input.fighter, ascension: safeAscension, baseUrl: input.baseUrl }),
   ].join('\n');
 };
 
 export const formatAdventureShareCard = (input: {
-  levelId: string;
-  levelName: string;
-  stars: number;
-  biggestHit: number;
-  dpm: number;
-  seed: number;
-  baseUrl?: string;
+  levelId: string; levelName: string; stars: number; biggestHit: number; dpm: number; seed: number; baseUrl?: string;
 }): string => {
-  const clampedStars = Math.max(0, Math.min(3, Math.floor(safeFinite(input.stars))));
-  const safeBiggestHit = Math.max(0, Math.round(safeFinite(input.biggestHit)));
-  const safeDpm = Math.max(0, Math.round(safeFinite(input.dpm)));
+  const stars = Math.max(0, Math.min(3, Math.floor(safeFinite(input.stars))));
   const safeSeed = Math.max(1, Math.floor(safeFinite(input.seed, 1)));
-  const starStr = '★'.repeat(clampedStars) + '☆'.repeat(3 - clampedStars);
-  const url = buildAdventureShareUrl({
-    levelId: input.levelId,
-    seed: safeSeed,
-    baseUrl: input.baseUrl,
-  });
   return [
-    `TrioEvo Adventure · ${input.levelId} ${input.levelName} · ${starStr}`,
-    `Best Hit ${safeBiggestHit.toLocaleString('en-US')} · DPM ${safeDpm.toLocaleString('en-US')} · Seed #${safeSeed}`,
-    url,
+    `TrioEvo Adventure · ${input.levelId} ${input.levelName} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`,
+    `Best Hit ${Math.max(0, Math.round(safeFinite(input.biggestHit))).toLocaleString('en-US')} · DPM ${Math.max(0, Math.round(safeFinite(input.dpm))).toLocaleString('en-US')} · Seed #${safeSeed}`,
+    buildAdventureShareUrl({ levelId: input.levelId, seed: safeSeed, baseUrl: input.baseUrl }),
   ].join('\n');
 };

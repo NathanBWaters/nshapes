@@ -1,6 +1,5 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import HudInspector from '@/adventure/components/HudInspector';
 import FightReplay from '@/adventure/components/FightReplay';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -10,28 +9,7 @@ import { baseCardReward, createRun, runReducer } from '@/adventure/engine/run';
 import { buildBalatroBreakdown, computePrimedEquation, ignitionFromLogEntry } from '@/adventure/fx/MultiplierIgnition';
 import { findSet, testLevel, withWeapons, ALL_FEATURES, startFight } from './testUtils/adventureFight';
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Text: 'Text',
-  TSpan: 'TSpan',
-  TextPath: 'TextPath',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-  ClipPath: 'ClipPath',
-  Mask: 'Mask',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
 jest.mock('@/components/Icon', () => {
   const ReactActual = require('react');
@@ -52,14 +30,7 @@ jest.mock('@/audio', () => ({
   band: jest.fn(),
 }));
 
-const INSETS = {
-  frame: { x: 0, y: 0, width: 390, height: 844 },
-  insets: { top: 0, left: 0, right: 0, bottom: 0 },
-};
-
-const wrap = (ui: React.ReactElement) => (
-  <SafeAreaProvider initialMetrics={INSETS}>{ui}</SafeAreaProvider>
-);
+const wrap = (ui: React.ReactElement) => require('./testUtils/mockPresets').wrapSafeArea(ui);
 
 describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-screen FightReplay', () => {
   it('renders clickable matched cards and rich WeaponExplainer / DamageSourceExplainer dropdowns in live HudInspector', () => {

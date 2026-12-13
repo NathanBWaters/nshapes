@@ -1,5 +1,5 @@
 import { Card, PlayerStats, Weapon, AttributeName, EffectCaps } from '../types';
-import { isValidCombination } from './gameUtils';
+import { findFirstSetFast } from './setMath';
 import { getEffectiveStat } from './gameConfig';
 import { EFFECT_CAP_TYPES, EffectCapType, getMainStatForCap } from '@/game/effectCaps';
 import { DEFAULT_EFFECT_CAPS, rollBridgeEffects } from './gameDefinitions';
@@ -37,19 +37,18 @@ export const getGridDimensions = (boardSize: number): { cols: number; rows: numb
  * Get adjacent card indices (up, down, left, right) for a given card index
  */
 export const getAdjacentIndices = (index: number, boardSize: number): number[] => {
-  const { cols } = getGridDimensions(boardSize);
   const adjacent: number[] = [];
-  const row = Math.floor(index / cols);
-  const col = index % cols;
+  const row = (index / GRID_COLS) | 0;
+  const col = index - row * GRID_COLS;
 
   // Up
-  if (row > 0) adjacent.push(index - cols);
+  if (row > 0) adjacent.push(index - GRID_COLS);
   // Down
-  if (index + cols < boardSize) adjacent.push(index + cols);
+  if (index + GRID_COLS < boardSize) adjacent.push(index + GRID_COLS);
   // Left
   if (col > 0) adjacent.push(index - 1);
   // Right
-  if (col < cols - 1 && index + 1 < boardSize) adjacent.push(index + 1);
+  if (col < GRID_COLS - 1 && index + 1 < boardSize) adjacent.push(index + 1);
 
   return adjacent;
 };
@@ -58,26 +57,39 @@ export const getAdjacentIndices = (index: number, boardSize: number): number[] =
  * Get all card indices in the same row or column
  */
 export const getLineIndices = (index: number, boardSize: number, isRow: boolean): number[] => {
-  const { cols } = getGridDimensions(boardSize);
   const indices: number[] = [];
-  const row = Math.floor(index / cols);
-  const col = index % cols;
+  const row = (index / GRID_COLS) | 0;
+  const col = index - row * GRID_COLS;
 
   if (isRow) {
-    // Get all cards in the same row
-    for (let c = 0; c < cols; c++) {
-      const idx = row * cols + c;
+    const base = row * GRID_COLS;
+    for (let c = 0; c < GRID_COLS; c++) {
+      const idx = base + c;
       if (idx < boardSize) indices.push(idx);
     }
   } else {
-    // Get all cards in the same column
-    for (let r = 0; r < Math.ceil(boardSize / cols); r++) {
-      const idx = r * cols + col;
+    const rows = Math.ceil(boardSize / GRID_COLS);
+    for (let r = 0; r < rows; r++) {
+      const idx = r * GRID_COLS + col;
       if (idx < boardSize) indices.push(idx);
     }
   }
 
   return indices;
+};
+
+const isMatchedCardId = (matchedCards: readonly Card[], id: string): boolean => {
+  for (let i = 0; i < matchedCards.length; i++) {
+    if (matchedCards[i].id === id) return true;
+  }
+  return false;
+};
+
+const findCardIndexById = (board: readonly Card[], id: string): number => {
+  for (let i = 0; i < board.length; i++) {
+    if (board[i].id === id) return i;
+  }
+  return -1;
 };
 
 /**
@@ -91,26 +103,40 @@ export const getExplosiveCards = (
   rng?: () => number
 ): Card[] => {
   const cardsToExplode: Card[] = [];
-  const explodedIndices = new Set<number>();
+  const boardLen = board.length;
+  const useMask = boardLen <= 31;
+  let explodedMask = 0;
+  let explodedSet: Set<number> | null = null;
+  const adjBuf: [number, number, number, number] = [0, 0, 0, 0];
 
-  // For each matched card, check adjacent cards
-  matchedCards.forEach(matchedCard => {
-    const matchedIndex = board.findIndex(c => c.id === matchedCard.id);
-    if (matchedIndex === -1) return;
+  for (let m = 0; m < matchedCards.length; m++) {
+    const matchedIndex = findCardIndexById(board, matchedCards[m].id);
+    if (matchedIndex === -1) continue;
 
-    const adjacentIndices = getAdjacentIndices(matchedIndex, board.length);
+    let adjLen = 0;
+    const row = (matchedIndex / GRID_COLS) | 0;
+    const col = matchedIndex - row * GRID_COLS;
+    if (row > 0) adjBuf[adjLen++] = matchedIndex - GRID_COLS;
+    if (matchedIndex + GRID_COLS < boardLen) adjBuf[adjLen++] = matchedIndex + GRID_COLS;
+    if (col > 0) adjBuf[adjLen++] = matchedIndex - 1;
+    if (col < GRID_COLS - 1 && matchedIndex + 1 < boardLen) adjBuf[adjLen++] = matchedIndex + 1;
 
-    adjacentIndices.forEach(adjIndex => {
-      // Roll explosion chance for each adjacent card
-      if (!explodedIndices.has(adjIndex) && nextRandom(rng) * 100 < explosionChance) {
-        explodedIndices.add(adjIndex);
+    for (let a = 0; a < adjLen; a++) {
+      const adjIndex = adjBuf[a];
+      const seen = useMask ? (explodedMask & (1 << adjIndex)) !== 0 : explodedSet !== null && explodedSet.has(adjIndex);
+      if (!seen && nextRandom(rng) * 100 < explosionChance) {
+        if (useMask) explodedMask |= 1 << adjIndex;
+        else {
+          if (!explodedSet) explodedSet = new Set();
+          explodedSet.add(adjIndex);
+        }
         const adjCard = board[adjIndex];
-        if (adjCard && !matchedCards.some(mc => mc.id === adjCard.id)) {
+        if (adjCard && !isMatchedCardId(matchedCards, adjCard.id)) {
           cardsToExplode.push(adjCard);
         }
       }
-    });
-  });
+    }
+  }
 
   return cardsToExplode;
 };
@@ -197,22 +223,24 @@ export const getRicochetCards = (
   rng?: () => number
 ): Card[] => {
   const ricochetedCards: Card[] = [];
-  const destroyedIds = new Set<string>();
 
-  // Track all cards we can't target
-  matchedCards.forEach(c => destroyedIds.add(c.id));
-  excludedCards.forEach(c => destroyedIds.add(c.id));
-
-  // Roll initial ricochet chance
+  // Roll initial ricochet chance before allocating tracking sets
   if (nextRandom(rng) * 100 >= ricochetChance) {
     return ricochetedCards; // No ricochet triggered
   }
+
+  const destroyedIds = new Set<string>();
+  for (let i = 0; i < matchedCards.length; i++) destroyedIds.add(matchedCards[i].id);
+  for (let i = 0; i < excludedCards.length; i++) destroyedIds.add(excludedCards[i].id);
 
   // Start the chain!
   let chaining = true;
   while (chaining) {
     // Get available targets (not matched, not exploded, not already ricocheted)
-    const availableTargets = board.filter(card => !destroyedIds.has(card.id));
+    const availableTargets: Card[] = [];
+    for (let i = 0; i < board.length; i++) {
+      if (!destroyedIds.has(board[i].id)) availableTargets.push(board[i]);
+    }
 
     if (availableTargets.length === 0) {
       break; // No more cards to hit
@@ -245,26 +273,41 @@ export const getFireSpreadCards = (
   rng?: () => number
 ): Card[] => {
   const cardsToIgnite: Card[] = [];
-  const igniteIndices = new Set<number>();
+  const boardLen = board.length;
+  const useMask = boardLen <= 31;
+  let igniteMask = 0;
+  let igniteSet: Set<number> | null = null;
+  const adjBuf: [number, number, number, number] = [0, 0, 0, 0];
 
-  matchedCards.forEach(matchedCard => {
-    const matchedIndex = board.findIndex(c => c.id === matchedCard.id);
-    if (matchedIndex === -1) return;
+  for (let m = 0; m < matchedCards.length; m++) {
+    const matchedIndex = findCardIndexById(board, matchedCards[m].id);
+    if (matchedIndex === -1) continue;
 
-    const adjacentIndices = getAdjacentIndices(matchedIndex, board.length);
+    let adjLen = 0;
+    const row = (matchedIndex / GRID_COLS) | 0;
+    const col = matchedIndex - row * GRID_COLS;
+    if (row > 0) adjBuf[adjLen++] = matchedIndex - GRID_COLS;
+    if (matchedIndex + GRID_COLS < boardLen) adjBuf[adjLen++] = matchedIndex + GRID_COLS;
+    if (col > 0) adjBuf[adjLen++] = matchedIndex - 1;
+    if (col < GRID_COLS - 1 && matchedIndex + 1 < boardLen) adjBuf[adjLen++] = matchedIndex + 1;
 
-    adjacentIndices.forEach(adjIndex => {
-      // Roll fire chance for each adjacent card
-      if (!igniteIndices.has(adjIndex) && nextRandom(rng) * 100 < fireChance) {
+    for (let a = 0; a < adjLen; a++) {
+      const adjIndex = adjBuf[a];
+      const seen = useMask ? (igniteMask & (1 << adjIndex)) !== 0 : igniteSet !== null && igniteSet.has(adjIndex);
+      if (!seen && nextRandom(rng) * 100 < fireChance) {
         const adjCard = board[adjIndex];
         // Don't ignite already burning cards or matched cards
-        if (adjCard && !adjCard.onFire && !matchedCards.some(mc => mc.id === adjCard.id)) {
-          igniteIndices.add(adjIndex);
+        if (adjCard && !adjCard.onFire && !isMatchedCardId(matchedCards, adjCard.id)) {
+          if (useMask) igniteMask |= 1 << adjIndex;
+          else {
+            if (!igniteSet) igniteSet = new Set();
+            igniteSet.add(adjIndex);
+          }
           cardsToIgnite.push(adjCard);
         }
       }
-    });
-  });
+    }
+  }
 
   return cardsToIgnite;
 };
@@ -278,22 +321,15 @@ export const findValidSet = (
   excludedCards: Card[],
   activeAttributes: AttributeName[]
 ): Card[] | null => {
-  const excludedIds = new Set(excludedCards.map(c => c.id));
-  const availableCards = board.filter(c => !excludedIds.has(c.id) && !c.isDud && !c.isFaceDown && !c.locked);
-
-  // Try all combinations of 3 cards
-  for (let i = 0; i < availableCards.length; i++) {
-    for (let j = i + 1; j < availableCards.length; j++) {
-      for (let k = j + 1; k < availableCards.length; k++) {
-        const cards = [availableCards[i], availableCards[j], availableCards[k]];
-        if (isValidCombination(cards, activeAttributes).isValid) {
-          return cards;
-        }
-      }
-    }
+  const excludedIds = excludedCards.length > 0 ? new Set(excludedCards.map(c => c.id)) : null;
+  const availableCards: Card[] = [];
+  for (let i = 0; i < board.length; i++) {
+    const c = board[i];
+    if (c.isDud || c.isFaceDown || c.locked) continue;
+    if (excludedIds && excludedIds.has(c.id)) continue;
+    availableCards.push(c);
   }
-
-  return null;
+  return findFirstSetFast(availableCards, activeAttributes);
 };
 
 /**

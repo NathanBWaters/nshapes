@@ -1,56 +1,33 @@
 /**
- * Shared Live-Audio & Creature-Reaction Replay Stage Controller
- * (`useReplayStageController`).
- *
- * Centralizes what was previously duplicated (or missing!) across
- * `HighlightStageModal`, `SpectatorReplayModal`, and `HighlightReelModal`:
- *  1. `useAnchors` + `useFightFx` WITH live combat audio `onSegment`
- *     (`playSounds(soundsFor(...))` + `band.fighterCall(...)`), matching
- *     `AdventureRun.tsx` so gameplay replays and exported videos have full
- *     combat SFX & weapon voices.
- *  2. Unified `onLand(beat)` reaction bus driving real `FighterAvatar`
- *     16-bone skeletal reactions, `EnemyAvatar` hit/crit/attack/taunt
- *     reactions, and viewport-scaled `useCombatShake`.
- *  3. Leak-proof `fxClock.slow` save/restore on close or unmount.
- *  4. Battery-safe `useAppActive()` gating and `registerInterval(...)`
- *     helper for continuous timeline playback.
+ * Shared Live-Audio & Creature-Reaction Replay Stage Controller (`useReplayStageController`).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CharacterName, Weapon } from '@/types';
-import type { EnemyAvatarReactionEvent } from '@/components/enemies/EnemyAvatar';
-import type { FighterAvatarReactionEvent } from '@/components/fighters/FighterAvatar';
 import { band } from '@/audio';
 import { playSounds, soundsFor } from '@/audio/fightAudio';
+import type { EnemyAvatarReactionEvent } from '@/components/enemies/EnemyAvatar';
+import type { FighterAvatarReactionEvent } from '@/components/fighters/FighterAvatar';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useCombatShake } from '@/hooks/useCombatShake';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import type { CharacterName, Weapon } from '@/types';
 import { registerInterval } from '@/utils/perfWatchdog';
-import type { RunEvent } from '../types';
+import type { RunEvent, RunEventType } from '../types';
 import { useAnchors } from './anchors';
 import { combatShakeKindOf, hitKindOf } from './catalog';
 import { fxClock } from './clock';
 import { scriptFor } from './script';
-import type { Beat } from './types';
+import type { Beat, EnemyReaction } from './types';
 import { useFightFx } from './useFightFx';
 
 export interface ReplayStageControllerOptions {
-  /** Whether the replay host modal/stage is currently visible/active. */
   active: boolean;
-  /** Playback speed multiplier (`0.5` slow-mo, `1` normal, `2` fast). Default `1`. */
   speed?: number;
-  /** Enable live combat SFX & weapon voices via `playSounds(soundsFor(...))`. Default `true`. */
   audioEnabled?: boolean;
-  /** Active fighter name for scale-locked vocal calls (`band.fighterCall`). */
   fighter?: CharacterName;
-  /** Current equipped weapon IDs for accurate weapon voice routing in `soundsFor`. */
   weaponIds?: readonly string[];
-  /** Current combo count for ascending streak audio pitch. */
   combo?: number;
-  /** Stage width in px for viewport-scaled screen shake. Default `360`. */
   stageWidth?: number;
-  /** Explicit reduced-motion override (combined with OS `useReducedMotion()`). */
   reducedMotion?: boolean;
-  /** Optional consumer callback fired when each beat lands. */
   onLand?: (beat: Beat) => void;
 }
 
@@ -58,25 +35,26 @@ export interface PlayReplayEventsOptions {
   weapons: readonly Weapon[];
   combo?: number;
   fighter?: CharacterName;
-  /** Optional speed override applied immediately to `fxClock.slow` before scripting. */
   speed?: number;
-  /** Reset prior beats/ghosts before playing this script (default `false`). */
   resetFirst?: boolean;
-  /** Total damage dealt across the turn so the lead enemy stamp matches the Damage Bar. */
   turnDamage?: number;
 }
 
+const EVENT_FIGHTER_OVERRIDE: Partial<Record<RunEventType, FighterAvatarReactionEvent['type']>> = {
+  parry: 'parry', perfect_parry: 'perfect_parry',
+  thick_hide: 'block', free_mistake: 'block', shield_blocked: 'block',
+  hurt: 'pain', foe_strike: 'pain',
+  slot_empower: 'powerup', shading_on: 'powerup', shading_quenched: 'powerup', board_wipe: 'powerup',
+};
+
+const ENEMY_SIMPLE_REACTION: Partial<Record<EnemyReaction, EnemyAvatarReactionEvent['type']>> = {
+  gloat: 'taunt', attack: 'attack', regen: 'regen', entrance: 'entrance',
+};
+
 export function useReplayStageController(options: ReplayStageControllerOptions) {
   const {
-    active,
-    speed = 1,
-    audioEnabled = true,
-    fighter,
-    weaponIds,
-    combo = 0,
-    stageWidth = 360,
-    reducedMotion: reducedOverride,
-    onLand: consumerOnLand,
+    active, speed = 1, audioEnabled = true, fighter, weaponIds, combo = 0,
+    stageWidth = 360, reducedMotion: reducedOverride, onLand: consumerOnLand,
   } = options;
 
   const appActive = useAppActive();
@@ -89,290 +67,116 @@ export function useReplayStageController(options: ReplayStageControllerOptions) 
   const reactionSeqRef = useRef(0);
   const savedSlowRef = useRef<number | null>(null);
 
-  const fighterRef = useRef<CharacterName | undefined>(fighter);
-  fighterRef.current = fighter;
-  const weaponIdsRef = useRef<readonly string[]>(weaponIds ?? []);
-  weaponIdsRef.current = weaponIds ?? [];
-  const comboRef = useRef<number>(combo);
-  comboRef.current = combo;
-  const audioEnabledRef = useRef<boolean>(audioEnabled);
-  audioEnabledRef.current = audioEnabled;
-  const stageWidthRef = useRef<number>(stageWidth);
-  stageWidthRef.current = stageWidth;
-  const consumerOnLandRef = useRef(consumerOnLand);
-  consumerOnLandRef.current = consumerOnLand;
-  const reducedRef = useRef<boolean>(reducedMotion);
-  reducedRef.current = reducedMotion;
-
   const { shakeStyle, triggerCombatShake, cancelCombatShake } = useCombatShake({
     enabled: active && !reducedMotion,
     reduced: reducedMotion,
     stageW: stageWidth,
   });
-  const triggerShakeRef = useRef(triggerCombatShake);
-  triggerShakeRef.current = triggerCombatShake;
+
+  const liveRef = useRef({ fighter, weaponIds: weaponIds ?? [], combo, audioEnabled, stageWidth, consumerOnLand, reducedMotion, triggerCombatShake, measure: anchors.measure });
+  liveRef.current = { fighter, weaponIds: weaponIds ?? [], combo, audioEnabled, stageWidth, consumerOnLand, reducedMotion, triggerCombatShake, measure: anchors.measure };
 
   const pushFighterReaction = useCallback(
-    (
-      type: FighterAvatarReactionEvent['type'],
-      extra?: Omit<FighterAvatarReactionEvent, 'type' | 'id'>,
-    ) => {
-      reactionSeqRef.current += 1;
-      setFighterReaction({ type, id: reactionSeqRef.current, ...extra });
-    },
-    [],
+    (type: FighterAvatarReactionEvent['type'], extra?: Omit<FighterAvatarReactionEvent, 'type' | 'id'>) => {
+      setFighterReaction({ type, id: ++reactionSeqRef.current, ...extra });
+    }, []
   );
 
   const pushEnemyReaction = useCallback(
-    (
-      type: EnemyAvatarReactionEvent['type'],
-      extra?: Omit<EnemyAvatarReactionEvent, 'type' | 'id'>,
-    ) => {
-      reactionSeqRef.current += 1;
-      setEnemyReaction({ type, id: reactionSeqRef.current, ...extra });
-    },
-    [],
+    (type: EnemyAvatarReactionEvent['type'], extra?: Omit<EnemyAvatarReactionEvent, 'type' | 'id'>) => {
+      setEnemyReaction({ type, id: ++reactionSeqRef.current, ...extra });
+    }, []
   );
 
-  const handleLand = useCallback(
-    (beat: Beat) => {
-      const { row, tier } = beat;
-      const evType = beat.event.type;
+  const handleLand = useCallback((beat: Beat) => {
+    const { row, tier } = beat;
+    const evType = beat.event.type;
+    const live = liveRef.current;
 
-      const shakeKind = evType === 'board_wipe' ? 'large' : combatShakeKindOf(evType, tier);
-      if (!beat.quiet && shakeKind) {
-        triggerShakeRef.current(shakeKind, stageWidthRef.current);
-      }
+    const shakeKind = evType === 'board_wipe' ? 'large' : combatShakeKindOf(evType, tier);
+    if (!beat.quiet && shakeKind) live.triggerCombatShake(shakeKind, live.stageWidth);
 
-      // Mirror AdventureRun's unified fighter reaction mapping
-      if (evType === 'parry' || evType === 'perfect_parry') {
-        pushFighterReaction(evType);
-      } else if (evType === 'thick_hide' || evType === 'free_mistake' || evType === 'shield_blocked') {
-        pushFighterReaction('block');
-      } else if (evType === 'hurt' || evType === 'foe_strike') {
-        pushFighterReaction('pain', { emotion: 'pain_wince' });
-      } else if (
-        evType === 'slot_empower' ||
-        evType === 'shading_on' ||
-        evType === 'shading_quenched' ||
-        evType === 'board_wipe'
-      ) {
-        pushFighterReaction('powerup');
-      } else {
-        switch (row.fighter) {
-          case 'ecstatic':
-            pushFighterReaction('ecstatic');
-            break;
-          case 'parry':
-            pushFighterReaction('parry');
-            break;
-          case 'perfect_parry':
-            pushFighterReaction('perfect_parry');
-            break;
-          case 'pain':
-            pushFighterReaction('pain', { emotion: 'pain_wince' });
-            break;
-          case 'heal':
-            pushFighterReaction('heal');
-            break;
-          case 'powerup':
-            pushFighterReaction('powerup');
-            break;
-          case 'entrance':
-            pushFighterReaction('entrance');
-            break;
-        }
-      }
+    const fighterType = EVENT_FIGHTER_OVERRIDE[evType] ?? row.fighter;
+    if (fighterType) {
+      pushFighterReaction(fighterType, fighterType === 'pain' ? { emotion: 'pain_wince' } : undefined);
+    }
 
-      // Mirror AdventureRun's unified enemy reaction mapping
-      const hitDamage = beat.displayDamage ?? beat.damage;
-      switch (row.enemy) {
-        case 'criticalHit':
-          pushEnemyReaction('crit_pain', {
-            hitTier: tier,
-            hitKind: hitKindOf(evType),
-            moveKind: evType,
-            damage: hitDamage,
-            isLeadBeat: beat.lead,
-          });
-          break;
-        case 'hit':
-          pushEnemyReaction('pain', {
-            hitTier: tier,
-            hitKind: hitKindOf(evType),
-            moveKind: evType,
-            damage: hitDamage,
-            isLeadBeat: beat.lead,
-          });
-          break;
-        case 'gloat':
-          pushEnemyReaction('taunt');
-          break;
-        case 'attack':
-          pushEnemyReaction('attack');
-          break;
-        case 'regen':
-          pushEnemyReaction('regen');
-          break;
-        case 'entrance':
-          pushEnemyReaction('entrance');
-          break;
-      }
+    if (row.enemy === 'criticalHit' || row.enemy === 'hit') {
+      pushEnemyReaction(row.enemy === 'criticalHit' ? 'crit_pain' : 'pain', {
+        hitTier: tier, hitKind: hitKindOf(evType), moveKind: evType,
+        damage: beat.displayDamage ?? beat.damage, isLeadBeat: beat.lead,
+      });
+    } else if (row.enemy && ENEMY_SIMPLE_REACTION[row.enemy]) {
+      pushEnemyReaction(ENEMY_SIMPLE_REACTION[row.enemy]!);
+    }
 
-      // Short scale-locked fighter vocal calls synced to landed beats
-      if (audioEnabledRef.current && fighterRef.current && typeof band?.fighterCall === 'function') {
-        if (evType === 'parry' || evType === 'perfect_parry') {
-          band.fighterCall(fighterRef.current, 'signature');
-        } else if (evType === 'hurt' || evType === 'foe_strike' || row.fighter === 'pain') {
-          band.fighterCall(fighterRef.current, 'hurt');
-        } else if (row.fighter === 'ecstatic' || tier >= 2) {
-          band.fighterCall(fighterRef.current, 'cheer');
-        }
-      }
+    if (live.audioEnabled && live.fighter && typeof band?.fighterCall === 'function') {
+      if (evType === 'parry' || evType === 'perfect_parry') band.fighterCall(live.fighter, 'signature');
+      else if (evType === 'hurt' || evType === 'foe_strike' || row.fighter === 'pain') band.fighterCall(live.fighter, 'hurt');
+      else if (row.fighter === 'ecstatic' || tier >= 2) band.fighterCall(live.fighter, 'cheer');
+    }
 
-      consumerOnLandRef.current?.(beat);
-    },
-    [pushFighterReaction, pushEnemyReaction],
-  );
+    live.consumerOnLand?.(beat);
+  }, [pushFighterReaction, pushEnemyReaction]);
 
   const fx = useFightFx({
     anchors,
     reduced: reducedMotion,
     onSegment: segment => {
-      if (!audioEnabledRef.current) return 0;
-      const slip = playSounds(
-        soundsFor(segment.events, {
-          weapons: weaponIdsRef.current,
-          combo: comboRef.current,
-        }),
-        segment.stride,
-      );
-      return typeof slip === 'number' && Number.isFinite(slip)
-        ? Math.max(0, Math.min(32, slip))
-        : 0;
+      const live = liveRef.current;
+      if (!live.audioEnabled) return 0;
+      const slip = playSounds(soundsFor(segment.events, { weapons: live.weaponIds, combo: live.combo }), segment.stride);
+      return typeof slip === 'number' && Number.isFinite(slip) ? Math.max(0, Math.min(32, slip)) : 0;
     },
     onLand: handleLand,
   });
 
   const { play: playFx, reset: resetFx } = fx;
-  const anchorsMeasureRef = useRef(anchors.measure);
-  anchorsMeasureRef.current = anchors.measure;
 
   const applyClockSpeed = useCallback((nextSpeed: number) => {
     const safeSpeed = Math.max(0.25, Math.min(4, nextSpeed || 1));
-    fxClock.slow = reducedRef.current ? 1 : 1 / safeSpeed;
+    fxClock.slow = liveRef.current.reducedMotion ? 1 : 1 / safeSpeed;
   }, []);
 
-  // Sync fxClock.slow while active and guarantee exact restoration on close/unmount
-  useEffect(() => {
-    if (!active) {
-      resetFx?.();
-      cancelCombatShake();
-      setFighterReaction(null);
-      setEnemyReaction(null);
-      if (savedSlowRef.current !== null) {
-        fxClock.slow = savedSlowRef.current;
-        savedSlowRef.current = null;
-      }
-      return;
-    }
-    if (savedSlowRef.current === null) {
-      savedSlowRef.current = fxClock.slow;
-    }
-    applyClockSpeed(speed);
-    return () => {
-      if (savedSlowRef.current !== null) {
-        fxClock.slow = savedSlowRef.current;
-        savedSlowRef.current = null;
-      }
-    };
-  }, [active, speed, reducedMotion, resetFx, cancelCombatShake, applyClockSpeed]);
-
   const reset = useCallback(() => {
-    resetFx?.();
-    cancelCombatShake();
-    setFighterReaction(null);
-    setEnemyReaction(null);
+    resetFx?.(); cancelCombatShake(); setFighterReaction(null); setEnemyReaction(null);
   }, [resetFx, cancelCombatShake]);
 
-  const playEvents = useCallback(
-    (events: readonly RunEvent[], playOpts: PlayReplayEventsOptions) => {
-      if (playOpts.resetFirst) {
-        resetFx?.();
-      }
-      if (playOpts.fighter) {
-        fighterRef.current = playOpts.fighter;
-      }
-      weaponIdsRef.current = playOpts.weapons.map(w => w.id);
-      if (playOpts.combo !== undefined) {
-        comboRef.current = playOpts.combo;
-      }
-      if (playOpts.speed !== undefined) {
-        applyClockSpeed(playOpts.speed);
-      }
-      if (events.length === 0) return;
-      anchorsMeasureRef.current();
-      const script = scriptFor(events, {
-        weapons: [...playOpts.weapons],
-        reduced: reducedRef.current,
-        turnDamage: playOpts.turnDamage,
-      });
-      playFx(script);
-    },
-    [playFx, resetFx, applyClockSpeed],
-  );
+  useEffect(() => {
+    const restoreSlow = () => {
+      if (savedSlowRef.current !== null) { fxClock.slow = savedSlowRef.current; savedSlowRef.current = null; }
+    };
+    if (!active) { reset(); restoreSlow(); return; }
+    if (savedSlowRef.current === null) savedSlowRef.current = fxClock.slow;
+    applyClockSpeed(speed);
+    return restoreSlow;
+  }, [active, speed, reducedMotion, reset, applyClockSpeed]);
+
+  const playEvents = useCallback((events: readonly RunEvent[], playOpts: PlayReplayEventsOptions) => {
+    if (playOpts.resetFirst) resetFx?.();
+    if (playOpts.fighter) liveRef.current.fighter = playOpts.fighter;
+    liveRef.current.weaponIds = playOpts.weapons.map(w => w.id);
+    if (playOpts.combo !== undefined) liveRef.current.combo = playOpts.combo;
+    if (playOpts.speed !== undefined) applyClockSpeed(playOpts.speed);
+    if (events.length === 0) return;
+    liveRef.current.measure();
+    playFx(scriptFor(events, { weapons: [...playOpts.weapons], reduced: liveRef.current.reducedMotion, turnDamage: playOpts.turnDamage }));
+  }, [playFx, resetFx, applyClockSpeed]);
 
   return useMemo(
-    () => ({
-      anchors,
-      fx,
-      fighterReaction,
-      enemyReaction,
-      shakeStyle,
-      playEvents,
-      reset,
-      setPlaybackSpeed: applyClockSpeed,
-      appActive,
-      reducedMotion,
-    }),
-    [
-      anchors,
-      fx,
-      fighterReaction,
-      enemyReaction,
-      shakeStyle,
-      playEvents,
-      reset,
-      applyClockSpeed,
-      appActive,
-      reducedMotion,
-    ],
+    () => ({ anchors, fx, fighterReaction, enemyReaction, shakeStyle, playEvents, reset, setPlaybackSpeed: applyClockSpeed, appActive, reducedMotion }),
+    [anchors, fx, fighterReaction, enemyReaction, shakeStyle, playEvents, reset, applyClockSpeed, appActive, reducedMotion]
   );
 }
 
-/**
- * Battery-compliant playback ticker hook strictly gated on `enabled && useAppActive()`
- * and registered via `registerInterval(...)` (zero background wakeups).
- */
-export function useReplayPlaybackInterval(
-  label: string,
-  enabled: boolean,
-  intervalMs: number,
-  onTick: () => void,
-) {
+export function useReplayPlaybackInterval(label: string, enabled: boolean, intervalMs: number, onTick: () => void) {
   const appActive = useAppActive();
   const tickRef = useRef(onTick);
   tickRef.current = onTick;
-
   useEffect(() => {
     if (!enabled || !appActive) return;
     const unregister = registerInterval(label);
-    const id = setInterval(() => {
-      tickRef.current();
-    }, intervalMs);
-    return () => {
-      clearInterval(id);
-      unregister();
-    };
+    const id = setInterval(() => tickRef.current(), intervalMs);
+    return () => { clearInterval(id); unregister(); };
   }, [label, enabled, appActive, intervalMs]);
 }

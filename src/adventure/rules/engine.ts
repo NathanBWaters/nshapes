@@ -35,8 +35,8 @@ import {
   dealDamage, destroyCards, effectiveBanishedColors, effectiveScalingRate, emit, empowerBoard,
   empowerSlots, empowerSlotsByIndices, enqueue, ensureBoardHasSet, foeMultiplier, foldSetRuleDamage,
   forfeitShields, GRID_COLS, growBoard, heal, hurt, igniteCards, isCardEmber, isShadingActiveNow,
-  kindleEmberSlots, liftFogSlots, liveRulesOf, markCards, MAX_BURNS_PER_ACTION, multiplyCardPower,
-  newLinkSlots, notifyEvoEvent, powerCardBonusFor, recordDestroyedLink,
+  kindleEmberSlots, liftFogSlots, liveRulesBundleOf, liveRulesOf, markCards, MAX_BURNS_PER_ACTION, multiplyCardPower,
+  newLinkSlots, notifyEvoEvent, powerCardBonusFor, recordDestroyedLink, recordFmOwnTrigger,
   recordRuleFiring, recordRuleZeroOp, redeal, scaleSlotPower, shrinkBoard, simplify, stampCardHolo,
   stampCardMarked, syncLiveSynergy, totalCompoundingFightMult, totalShields, touchable as touchableIdx,
   updateCards, wipeBoard, mods, signalGrowth,
@@ -460,7 +460,6 @@ export const conditionsHold = (d: Draft, when: Condition[] | undefined, ownerWea
 // ─── Triggers ───────────────────────────────────────────────────────────────
 
 const triggerMatches = (d: Draft, key: string, t: Trigger, ev: FightEvent): boolean => {
-  const owner = ownerWeaponIdOfKey(d, key);
   switch (t.on) {
     case 'set': return ev.on === 'set';
     case 'manualSet': return ev.on === 'manualSet';
@@ -470,7 +469,10 @@ const triggerMatches = (d: Draft, key: string, t: Trigger, ev: FightEvent): bool
       // Every Nth Set counts manual Sets only so Echo Sets never cause unintended loops
       if (ev.on !== 'set' || d._setCtx?.isEcho) return false;
       // Rally Horn Vanguard Blast overrides Rally cadence (e.g. every 2nd Set instead of every 4th)
-      const n = owner === 'rally-horn' && mods(d).rallyEveryN !== undefined ? mods(d).rallyEveryN! : t.n;
+      const n =
+        mods(d).rallyEveryN !== undefined && ownerWeaponIdOfKey(d, key) === 'rally-horn'
+          ? mods(d).rallyEveryN!
+          : t.n;
       const count = d._setCtx?.manualMatchNo ?? d.manualMatches;
       return n > 0 && count > 0 && count % n === 0;
     }
@@ -484,21 +486,30 @@ const triggerMatches = (d: Draft, key: string, t: Trigger, ev: FightEvent): bool
     }
     case 'weapon': {
       if (ev.on !== 'weapon' || ev.kind !== t.kind) return false;
-      if (ev.noRiftRetrigger && owner === 'temporal-rift') return false;
+      if (ev.noRiftRetrigger && ownerWeaponIdOfKey(d, key) === 'temporal-rift') return false;
       return true;
     }
     case 'trick': return ev.on === 'trick' && ev.trick === t.kind;
     case 'parry': return ev.on === 'parry' && (!t.perfect || !!ev.perfect);
     case 'stickyBroken': return ev.on === 'stickyBroken' && (!t.bountyOnly || !!ev.bountyOnly);
-    case 'evolutionStart':
-      return ev.on === 'evolutionStart' && (!t.otherOnly || !owner || ev.weaponId !== owner);
-    case 'evolutionAscend':
-      return ev.on === 'evolutionAscend' && (!t.otherOnly || !owner || ev.weaponId !== owner);
-    case 'evolutionEnd':
-      return (
-        (ev.on === 'evolutionEnd' || ev.on === 'evolutionAscend') &&
-        (!t.otherOnly || !owner || ev.weaponId !== owner)
-      );
+    case 'evolutionStart': {
+      if (ev.on !== 'evolutionStart') return false;
+      if (!t.otherOnly) return true;
+      const owner = ownerWeaponIdOfKey(d, key);
+      return !owner || ev.weaponId !== owner;
+    }
+    case 'evolutionAscend': {
+      if (ev.on !== 'evolutionAscend') return false;
+      if (!t.otherOnly) return true;
+      const owner = ownerWeaponIdOfKey(d, key);
+      return !owner || ev.weaponId !== owner;
+    }
+    case 'evolutionEnd': {
+      if (ev.on !== 'evolutionEnd' && ev.on !== 'evolutionAscend') return false;
+      if (!t.otherOnly) return true;
+      const owner = ownerWeaponIdOfKey(d, key);
+      return !owner || ev.weaponId !== owner;
+    }
     case 'coinsEarnedMilestone': {
       if (ev.on !== 'coinsEarnedMilestone' || t.every <= 0) return false;
       const prev = ev.prevCoins ?? 0;
@@ -626,7 +637,7 @@ const fireRule = (
     const rawWid = own[2];
     const wid = kr.key.includes(':right#') ? rawWid : (effectiveWeaponIdAt(d.weapons, Number(own[1])) || rawWid);
     d._turnWeaponsTriggered.add(wid);
-    d.fightMetrics.ownTriggers[wid] = (d.fightMetrics.ownTriggers[wid] ?? 0) + 1;
+    recordFmOwnTrigger(d, wid);
     signalGrowth(d, { on: 'own', weaponId: wid });
     notifyEvoEvent(d, { on: 'own', weaponId: wid });
     if (
@@ -638,29 +649,50 @@ const fireRule = (
   }
 };
 
+const boardHasAnyFire = (board: readonly Card[]): boolean => {
+  for (let i = 0; i < board.length; i++) if (board[i].onFire) return true;
+  return false;
+};
+
 /**
  * Resolve every queued fight event (and whatever those cause) against the live rules,
  * including synchronous Fire burn waves so zero cards ever linger `onFire` after an action.
  */
 export const drain = (d: Draft) => {
+  // Ultra-fast path for quiet TICKs: no queued events and no burning cards
+  if (d._queue.length === 0 && !boardHasAnyFire(d.board)) {
+    d._lastEndedStormTier = 0;
+    return;
+  }
+
   const outerCtx = d._setCtx;
   const budget: DrainBudget = d._drainBudget;
-  const hasPendingFire = () =>
-    d.status === 'playing' &&
-    d._burnsThisAction < MAX_BURNS_PER_ACTION &&
-    d.board.some((c, i) => c.onFire && touchableIdx(d, i));
+  const hasPendingFire = () => {
+    if (d.status !== 'playing' || d._burnsThisAction >= MAX_BURNS_PER_ACTION) return false;
+    const b = d.board;
+    for (let i = 0; i < b.length; i++) {
+      if (b[i].onFire && touchableIdx(d, i)) return true;
+    }
+    return false;
+  };
 
   do {
-    while (d._queue.length) {
-      const item = d._queue.shift()!;
+    let qIdx = 0;
+    while (qIdx < d._queue.length) {
+      const item = d._queue[qIdx++];
       d._setCtx = item.setCtx;
-      for (const kr of liveRulesOf(d)) {
+      const candidates = liveRulesBundleOf(d).byEvent.get(item.ev.on);
+      if (!candidates) continue;
+      for (let ri = 0; ri < candidates.length; ri++) {
+        const kr = candidates[ri];
         let seen = 0;
-        for (const k of item.chain) if (k === kr.key) seen += 1;
+        const ch = item.chain;
+        for (let ci = 0; ci < ch.length; ci++) if (ch[ci] === kr.key) seen += 1;
         if (seen >= MAX_CHAIN_OCCURRENCES) continue;
-        if (triggerMatches(d, kr.key, kr.rule.trigger, item.ev)) fireRule(d, kr, item.chain, budget);
+        if (triggerMatches(d, kr.key, kr.rule.trigger, item.ev)) fireRule(d, kr, ch, budget);
       }
     }
+    if (d._queue.length > 0) d._queue.length = 0;
     d._setCtx = outerCtx;
     if (d._queue.length === 0 && hasPendingFire()) {
       d._hooks.burnPending(d);
@@ -669,7 +701,7 @@ export const drain = (d: Draft) => {
 
   // Hard invariant: zero cards ever remain burning once an action finishes draining
   // (e.g., if MAX_BURNS_PER_ACTION was reached or a non-touchable card somehow carried onFire).
-  if (d.board.some(c => c.onFire)) {
+  if (boardHasAnyFire(d.board)) {
     d.board = d.board.map(c => (c.onFire ? { ...c, onFire: false, fireStartTime: undefined } : c));
     if (d.burnMults && Object.keys(d.burnMults).length > 0) {
       d.burnMults = {};
@@ -702,8 +734,11 @@ export const fireOpening = (d: Draft, evoId: string) => {
 
 /** Idle rules fire once per stretch without a Set. */
 export const checkIdle = (d: Draft) => {
+  const idleRules = liveRulesBundleOf(d).idleRules;
+  if (idleRules.length === 0) return;
   const since = d.elapsedMs - d.lastMatchAtMs;
-  for (const kr of liveRulesOf(d)) {
+  for (let i = 0; i < idleRules.length; i++) {
+    const kr = idleRules[i];
     const t = kr.rule.trigger;
     if (t.on !== 'idle' || d.ruleState[kr.key]?.fired || since < t.ms) continue;
     d.ruleState[kr.key] = { ...d.ruleState[kr.key], fired: true };

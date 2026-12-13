@@ -23,40 +23,11 @@ import {
 import { scriptFor } from '@/adventure/fx/script';
 import { storage } from '@/utils/storage';
 
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  getItem: jest.fn(() => Promise.resolve(null)),
-  setItem: jest.fn(() => Promise.resolve()),
-  removeItem: jest.fn(() => Promise.resolve()),
-}));
+jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
 
-jest.mock('react-native-svg', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const makeSvgMock = (name: string) => {
-    const Comp = (props: Record<string, unknown>) =>
-      ReactActual.createElement(View, props, props?.children);
-    Comp.displayName = name;
-    return Comp;
-  };
-  const SvgRoot = makeSvgMock('Svg');
-  return new Proxy(
-    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, unknown>,
-    {
-      get(target, prop: string) {
-        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
-        return target[prop];
-      },
-    }
-  );
-});
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const MockIcon = ({ name }: { name: string }) =>
-    ReactActual.createElement(View, { accessibilityLabel: `icon-${name}` });
-  return { __esModule: true, default: MockIcon, Icon: MockIcon };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
 
 jest.mock('@/audio', () => {
   const band = new Proxy(

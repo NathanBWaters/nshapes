@@ -25,27 +25,7 @@ import { starRewards } from '@/adventure/data/rewards';
 import { UPGRADES, getUpgrade } from '@/adventure/data/upgrades';
 import type { AdventureSave } from '@/adventure/types';
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Text: 'Text',
-  TSpan: 'TSpan',
-  TextPath: 'TextPath',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-  ClipPath: 'ClipPath',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
 jest.mock('@/utils/storage', () => ({
   storage: { getString: jest.fn(() => undefined), set: jest.fn() },
@@ -57,16 +37,7 @@ jest.mock('@/audio', () => {
   return { sfx: jest.fn(), music: band, band, setMusicEnabled: jest.fn(), setSfxOverride: jest.fn() };
 });
 
-jest.mock('@/components/Icon', () => {
-  const { View: RNView, Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return (
-      <RNView testID={`fallback-icon-${name}`}>
-        <RNText>{name}</RNText>
-      </RNView>
-    );
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconFallbackView());
 
 const SAFE_AREA_METRICS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },

@@ -1,1480 +1,493 @@
-/**
- * TrioEvo Director's Cut — Procedural Music & Frame-Locked SFX Stem Synthesizer (`src/director/audioSynth.ts`).
- *
- * Pure TypeScript 48 kHz 16-bit stereo PCM WAV synthesizer with ZERO WebAudio, DOM,
- * or React Native dependencies — runs identically in Node CLI, Jest, and Cloudflare
- * Containers in ~30–120ms.
- *
- * Reads TrioEvo's canonical melodies (`introPickup`, `theme`, `themeBattleB`, `themeB`),
- * biome/boss arrangements, chord progressions (`theory.ts`), and equipped weapon riffs
- * (`FACTORY_AUDIO_CONFIG` from `src/audio/defaults.ts`) to synthesize:
- *  1. A punchy chiptune+synthwave backing track with automatic `-9 dB` sidechain
- *     narration ducking during voiceover windows and full swells during drops.
- *  2. A frame-locked procedural SFX stem (card taps, Set chimes, laser zaps,
- *     bass booms, freeze-frame record-stop whoosh, Persona impact slap, evolution
- *     chimes, DamageStory rising arpeggio, and KO fanfare).
- */
+/** TrioEvo Director's Cut — Procedural 48 kHz 16-bit Stereo Music & Frame-Locked SFX Synthesizer. */
 import { FACTORY_AUDIO_CONFIG } from '../audio/defaults';
-import {
-  chordRoot,
-  degreeToFreq,
-  ladderDegree,
-  parseNote,
-  strum,
-  type ModeName,
-} from '../audio/theory';
+import { chordRoot, degreeToFreq, ladderDegree, parseNote, strum, type ModeName } from '../audio/theory';
+import { clamp, writeBinaryInDir } from './directorUtils';
 import { wavBytesToDataUri, wrapPcmAsWav } from './geminiVoice';
-import type {
-  AnalyzedMove,
-  DirectorScenePlan,
-  DirectorStoryboard,
-  EvaluatedCascadeBeat,
-  MatchAnalysisDossier,
-} from './storyboardSchema';
+import type { AnalyzedMove, DirectorScenePlan, DirectorStoryboard, EvaluatedCascadeBeat, MatchAnalysisDossier } from './storyboardSchema';
 
 export const SYNTH_SAMPLE_RATE = 48_000;
 export const SYNTH_CHANNELS = 2;
 export const SYNTH_BITS_PER_SAMPLE = 16;
 
 export interface VoiceActivityInterval {
-  sceneId: string;
-  startSec: number;
-  endSec: number;
+  sceneId: string; startSec: number; endSec: number;
 }
-
 export interface SceneTimelineWindow {
-  scene: DirectorScenePlan;
-  sceneIndex: number;
-  startSec: number;
-  endSec: number;
-  durationSec: number;
+  scene: DirectorScenePlan; sceneIndex: number; startSec: number; endSec: number; durationSec: number;
 }
-
 export interface SynthesizeAudioStemsOptions {
-  /** Output PCM sample rate in Hz. Default `48000`. */
-  sampleRate?: number;
-  /** Optional directory where `music-bed.wav` and `sfx-stem.wav` will also be written. */
-  outDir?: string;
-  /**
-   * How `musicAudioSrc` / `sfxAudioSrc` are populated:
-   *  - `'dataUri'` (default): self-contained `data:audio/wav;base64,...` (works everywhere in Remotion!)
-   *  - `'filePath'`: written file paths inside `outDir` (requires `outDir`)
-   */
-  outputMode?: 'dataUri' | 'filePath';
-  /** Master music stem gain (`0..1.2`). Default `0.78`. */
-  musicVolume?: number;
-  /** Master SFX stem gain (`0..1.2`). Default `0.9`. */
-  sfxVolume?: number;
-  /** Sidechain ducking depth under active voiceover in dB (negative). Default `-9`. */
-  duckDb?: number;
+  sampleRate?: number; outDir?: string; outputMode?: 'dataUri' | 'filePath';
+  musicVolume?: number; sfxVolume?: number; duckDb?: number;
 }
-
 export interface SynthesizedAudioStems {
-  musicAudioSrc: string;
-  sfxAudioSrc: string;
-  musicWavBytes: Uint8Array;
-  sfxWavBytes: Uint8Array;
-  musicFilePath?: string;
-  sfxFilePath?: string;
-  durationSec: number;
-  sampleRate: number;
-  duckingIntervals: VoiceActivityInterval[];
-  sfxCueCount: number;
-  synthMs: number;
+  musicAudioSrc: string; sfxAudioSrc: string;
+  musicWavBytes: Uint8Array; sfxWavBytes: Uint8Array;
+  musicFilePath?: string; sfxFilePath?: string;
+  durationSec: number; sampleRate: number;
+  duckingIntervals: VoiceActivityInterval[]; sfxCueCount: number; synthMs: number;
 }
 
-// ─── Precomputed Wavetables & Fast Deterministic PRNG ───────────────────────
+// ─── Precomputed Wavetables & Stereo DSP Primitives ─────────────────────────
 
 const TABLE_SIZE = 4096;
 const TABLE_MASK = TABLE_SIZE - 1;
 const SINE_TABLE = new Float32Array(TABLE_SIZE);
 const TRI_TABLE = new Float32Array(TABLE_SIZE);
-
 for (let i = 0; i < TABLE_SIZE; i++) {
-  const phase = i / TABLE_SIZE;
-  SINE_TABLE[i] = Math.sin(phase * Math.PI * 2);
-  TRI_TABLE[i] = phase < 0.25 ? phase * 4 : phase < 0.75 ? 2 - phase * 4 : phase * 4 - 4;
-}
-
-class FastRng {
-  private state: number;
-  constructor(seed = 0x51a7f00d) {
-    this.state = seed >>> 0 || 0x12345678;
-  }
-  /** Uniform white noise in `[-1, 1]`. */
-  nextSigned(): number {
-    let x = this.state;
-    x ^= x << 13;
-    x ^= x >>> 17;
-    x ^= x << 5;
-    this.state = x >>> 0;
-    return (this.state / 0xffffffff) * 2 - 1;
-  }
+  const p = i / TABLE_SIZE;
+  SINE_TABLE[i] = Math.sin(p * Math.PI * 2);
+  TRI_TABLE[i] = p < 0.25 ? p * 4 : p < 0.75 ? 2 - p * 4 : p * 4 - 4;
 }
 
 type OscKind = 'sine' | 'triangle' | 'pulse' | 'saw' | 'fmBell';
-
-interface ToneParams {
-  startSec: number;
-  durSec: number;
-  freqHz: number;
-  endFreqHz?: number;
-  osc: OscKind;
-  duty?: number;
-  amp: number;
-  pan?: number; // -1 left .. +1 right
-  attackSec?: number;
-  releaseSec?: number;
-  lpAlpha?: number; // 0..1 (1 = unfiltered, smaller = warmer low-pass)
-  vibratoDepth?: number; // fraction e.g. 0.004
-  vibratoHz?: number;
+interface ToneOpts {
+  endHz?: number; duty?: number; pan?: number; att?: number; rel?: number; lp?: number; vib?: number;
+}
+interface ArpOpts {
+  keyShift?: number; oct?: number; pan0?: number; panStep?: number; ampStep?: number;
+  altPulse?: boolean; lastDur?: number; lastAmp?: number; att?: number; rel?: number; lp?: number; maxEnd?: number;
 }
 
-/**
- * Render a single pitched voice directly into stereo Float32 buffers over `[s0, s1]`.
- * Zero heap allocations per call.
- */
-function mixTone(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-  p: ToneParams,
-): void {
-  const totalSamples = left.length;
-  const s0 = Math.max(0, Math.floor(p.startSec * sampleRate));
-  const durSamples = Math.max(1, Math.floor(p.durSec * sampleRate));
-  const s1 = Math.min(totalSamples, s0 + durSamples);
-  if (s0 >= s1 || p.freqHz <= 15 || p.amp <= 0) return;
+class SynthCanvas {
+  readonly left: Float32Array;
+  readonly right: Float32Array;
+  readonly sr: number;
+  private rng: number;
 
-  const pan = Math.max(-1, Math.min(1, p.pan ?? 0));
-  const gainL = p.amp * Math.sqrt(0.5 * (1 - pan));
-  const gainR = p.amp * Math.sqrt(0.5 * (1 + pan));
+  constructor(totalSec: number, sr: number, seed: number) {
+    const n = Math.max(1, Math.ceil(Math.max(0.5, totalSec) * sr));
+    this.left = new Float32Array(n);
+    this.right = new Float32Array(n);
+    this.sr = sr;
+    this.rng = seed >>> 0 || 0x12345678;
+  }
 
-  const attackSamples = Math.max(1, Math.floor((p.attackSec ?? 0.006) * sampleRate));
-  const releaseSamples = Math.max(1, Math.floor((p.releaseSec ?? Math.min(0.06, p.durSec * 0.4)) * sampleRate));
-  const relStart = durSamples - releaseSamples;
-  const invAttack = 1 / attackSamples;
-  const invRelease = 1 / releaseSamples;
-  const duty = p.duty ?? 0.25;
-  const lpAlpha = p.lpAlpha ?? 0.55;
-  const useLp = lpAlpha < 0.99;
-  const hasGlide = p.endFreqHz !== undefined && Math.abs(p.endFreqHz - p.freqHz) > 0.5;
-  const endFreq = p.endFreqHz ?? p.freqHz;
-  const freqDelta = endFreq - p.freqHz;
-  const invDur = 1 / durSamples;
-  const invSr = 1 / sampleRate;
-  const vibDepth = p.vibratoDepth ?? 0;
-  const vibInc = ((p.vibratoHz ?? 5.5) * TABLE_SIZE) * invSr;
-  const baseInc = p.freqHz * invSr;
+  private nextNoise(): number {
+    let x = this.rng;
+    x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
+    this.rng = x >>> 0;
+    return (this.rng / 0xffffffff) * 2 - 1;
+  }
 
-  let phase = 0;
-  let modPhase = 0;
-  let vibPhase = 0;
-  let lpState = 0;
+  private span(startSec: number, durSec: number): [number, number, number] {
+    const s0 = Math.max(0, Math.floor(startSec * this.sr));
+    const len = Math.max(1, Math.floor(durSec * this.sr));
+    return [s0, Math.min(this.left.length, s0 + len), len];
+  }
 
-  // Fast specialized paths hoist oscillator & modulation checks out of the sample loop
-  if (!hasGlide && vibDepth === 0) {
-    if (p.osc === 'triangle') {
-      const inc = baseInc * TABLE_SIZE;
-      let tblIdx = 0;
-      for (let idx = s0; idx < s1; idx++) {
-        const n = idx - s0;
-        const env = n < attackSamples ? n * invAttack : n > relStart ? (durSamples - n) * invRelease : 1;
-        let sample = TRI_TABLE[(tblIdx | 0) & TABLE_MASK];
-        tblIdx += inc;
-        if (useLp) {
-          lpState += lpAlpha * (sample - lpState);
-          sample = lpState;
-        }
-        const shaped = sample * env;
-        left[idx] += shaped * gainL;
-        right[idx] += shaped * gainR;
+  tone(startSec: number, durSec: number, freqHz: number, osc: OscKind, amp: number, o: ToneOpts = {}): void {
+    const [s0, s1, durSamples] = this.span(startSec, durSec);
+    if (s0 >= s1 || freqHz <= 15 || amp <= 0) return;
+
+    const { left, right, sr } = this;
+    const pan = clamp(o.pan ?? 0, -1, 1);
+    const gainL = amp * Math.sqrt(0.5 * (1 - pan)), gainR = amp * Math.sqrt(0.5 * (1 + pan));
+    const attack = Math.max(1, Math.floor((o.att ?? 0.006) * sr));
+    const release = Math.max(1, Math.floor((o.rel ?? Math.min(0.06, durSec * 0.4)) * sr));
+    const relStart = durSamples - release, invSr = 1 / sr, invDur = 1 / durSamples;
+    const duty = o.duty ?? 0.25, lpAlpha = o.lp ?? (osc === 'fmBell' ? 1 : 0.55);
+    const freqDelta = (o.endHz ?? freqHz) - freqHz, hasGlide = Math.abs(freqDelta) > 0.5;
+    const vibDepth = o.vib ?? 0, vibInc = 5.5 * TABLE_SIZE * invSr, modDecay = Math.exp(-9.5 * invSr);
+
+    let phase = 0, modPhase = 0, vibPhase = 0, lpState = 0, modEnv = 1.45;
+    for (let idx = s0; idx < s1; idx++) {
+      const n = idx - s0;
+      const env = n < attack ? n / attack : n > relStart ? (durSamples - n) / release : 1;
+      let freq = hasGlide ? freqHz + freqDelta * (n * invDur) : freqHz;
+      if (vibDepth > 0 && n > attack * 3) {
+        freq *= 1 + vibDepth * SINE_TABLE[(vibPhase | 0) & TABLE_MASK];
+        vibPhase += vibInc;
       }
-      return;
-    }
+      phase += freq * invSr;
+      if (phase >= 1) phase -= phase | 0;
 
-    if (p.osc === 'pulse') {
-      for (let idx = s0; idx < s1; idx++) {
-        const n = idx - s0;
-        const env = n < attackSamples ? n * invAttack : n > relStart ? (durSamples - n) * invRelease : 1;
-        phase += baseInc;
-        if (phase >= 1) phase -= 1;
-        let sample = phase < duty ? 1 : -1;
-        if (useLp) {
-          lpState += lpAlpha * (sample - lpState);
-          sample = lpState;
-        }
-        const shaped = sample * env;
-        left[idx] += shaped * gainL;
-        right[idx] += shaped * gainR;
+      let sample: number;
+      if (osc === 'sine') sample = SINE_TABLE[((phase * TABLE_SIZE) | 0) & TABLE_MASK];
+      else if (osc === 'triangle') sample = TRI_TABLE[((phase * TABLE_SIZE) | 0) & TABLE_MASK];
+      else if (osc === 'pulse') sample = phase < duty ? 1 : -1;
+      else if (osc === 'saw') sample = phase * 2 - 1;
+      else {
+        modPhase += freq * 2 * invSr;
+        if (modPhase >= 1) modPhase -= modPhase | 0;
+        const modVal = SINE_TABLE[((modPhase * TABLE_SIZE) | 0) & TABLE_MASK] * modEnv;
+        modEnv *= modDecay;
+        sample = SINE_TABLE[(((phase + modVal * 0.16) * TABLE_SIZE) | 0) & TABLE_MASK];
       }
-      return;
+      if (lpAlpha < 0.99) { lpState += lpAlpha * (sample - lpState); sample = lpState; }
+      left[idx] += sample * env * gainL;
+      right[idx] += sample * env * gainR;
     }
+  }
 
-    if (p.osc === 'fmBell') {
-      const modInc = baseInc * 2.0 * TABLE_SIZE;
-      const carInc = baseInc * TABLE_SIZE;
-      const modDecayMul = Math.exp(-9.5 * invSr);
-      let modEnv = 1.45 * 0.16 * TABLE_SIZE;
-      let carTbl = 0;
-      let modTbl = 0;
-      for (let idx = s0; idx < s1; idx++) {
-        const n = idx - s0;
-        const env = n < attackSamples ? n * invAttack : n > relStart ? (durSamples - n) * invRelease : 1;
-        const modVal = SINE_TABLE[(modTbl | 0) & TABLE_MASK] * modEnv;
-        modEnv *= modDecayMul;
-        const sample = SINE_TABLE[((carTbl + modVal) | 0) & TABLE_MASK];
-        carTbl += carInc;
-        modTbl += modInc;
-        const shaped = sample * env;
-        left[idx] += shaped * gainL;
-        right[idx] += shaped * gainR;
+  arpeggio(start: number, step: number, dur: number, degrees: readonly number[], mode: ModeName, amp: number, o: ArpOpts = {}): void {
+    const lastIdx = degrees.length - 1;
+    degrees.forEach((deg, idx) => {
+      const t = start + idx * step;
+      if (o.maxEnd !== undefined && t >= o.maxEnd) return;
+      const isLast = idx === lastIdx;
+      this.tone(
+        t, isLast && o.lastDur ? o.lastDur : dur, degreeToFreq(mode, o.keyShift ?? 0, deg, o.oct ?? 5),
+        o.altPulse && idx % 2 === 1 ? 'pulse' : 'fmBell', isLast && o.lastAmp ? o.lastAmp : amp + idx * (o.ampStep ?? 0),
+        { duty: 0.25, pan: (o.pan0 ?? 0) + idx * (o.panStep ?? 0), att: o.att, rel: o.rel, lp: o.lp },
+      );
+    });
+  }
+
+  private pitchBody(
+    start: number, dur: number, baseHz: number, pitchAmt: number, pDecay: number, eDecay: number,
+    amp: number, clickAmt = 0, attSec = 0, panL = 1, panR = 1,
+  ): void {
+    const [s0, s1] = this.span(start, dur);
+    if (s0 >= s1) return;
+    const invSr = 1 / this.sr, pMul = Math.exp(-pDecay * invSr), eMul = Math.exp(-eDecay * invSr);
+    const clickLen = clickAmt ? Math.floor(0.004 * this.sr) : 0;
+    const attLen = attSec ? Math.max(1, Math.floor(attSec * this.sr)) : 0;
+    let pEnv = pitchAmt, env = amp, phase = 0;
+    for (let i = s0; i < s1; i++) {
+      const n = i - s0;
+      phase += (baseHz + pEnv) * invSr * TABLE_SIZE;
+      pEnv *= pMul;
+      const att = attLen > 0 && n < attLen ? n / attLen : 1;
+      const click = clickLen > 0 && n < clickLen ? (1 - n / clickLen) * clickAmt * amp : 0;
+      const v = SINE_TABLE[(phase | 0) & TABLE_MASK] * env * att + click;
+      env *= eMul;
+      this.left[i] += v * panL;
+      this.right[i] += v * panR;
+    }
+  }
+
+  private noiseFilter(
+    start: number, dur: number, decay: number, hpCoeff: number, amp: number, panL: number, panR: number, bpAlpha = 0, sweep?: 'up' | 'down',
+  ): void {
+    const [s0, s1, len] = this.span(start, dur);
+    if (s0 >= s1) return;
+    const eMul = decay > 0 ? Math.exp(-decay / this.sr) : 1;
+    let env = amp, prev = 0, lp = 0;
+    for (let i = s0; i < s1; i++) {
+      const n = this.nextNoise();
+      let sig = n - prev * hpCoeff;
+      prev = n;
+      if (sweep) {
+        const u = (i - s0) / len;
+        lp += (sweep === 'up' ? 0.05 + u * 0.42 : 0.46 - u * 0.4) * (sig - lp);
+        const v = lp * SINE_TABLE[((u * 0.5 * TABLE_SIZE) | 0) & TABLE_MASK] * amp;
+        const pL = sweep === 'up' ? 1 - u * 0.5 : 0.5 + u * 0.5;
+        this.left[i] += v * pL;
+        this.right[i] += v * (1.5 - pL);
+      } else {
+        if (bpAlpha > 0) { lp += bpAlpha * (sig - lp); sig = lp; }
+        const v = sig * env;
+        env *= eMul;
+        this.left[i] += v * panL;
+        this.right[i] += v * panR;
       }
-      return;
     }
   }
 
-  const modDecayMul = Math.exp(-9.5 * invSr);
-  let modEnv = 1.45;
-  for (let idx = s0; idx < s1; idx++) {
-    const n = idx - s0;
-    const env = n < attackSamples ? n * invAttack : n > relStart ? (durSamples - n) * invRelease : 1;
-
-    let freq = hasGlide ? p.freqHz + freqDelta * (n * invDur) : p.freqHz;
-    if (vibDepth > 0 && n > attackSamples * 3) {
-      freq *= 1 + vibDepth * SINE_TABLE[(vibPhase | 0) & TABLE_MASK];
-      vibPhase += vibInc;
-    }
-
-    phase += freq * invSr;
-    if (phase >= 1) phase -= Math.floor(phase);
-
-    let sample = 0;
-    if (p.osc === 'sine') {
-      sample = SINE_TABLE[((phase * TABLE_SIZE) | 0) & TABLE_MASK];
-    } else if (p.osc === 'triangle') {
-      sample = TRI_TABLE[((phase * TABLE_SIZE) | 0) & TABLE_MASK];
-    } else if (p.osc === 'pulse') {
-      sample = phase < duty ? 1 : -1;
-    } else if (p.osc === 'saw') {
-      sample = phase * 2 - 1;
-    } else {
-      modPhase += freq * 2.0 * invSr;
-      if (modPhase >= 1) modPhase -= Math.floor(modPhase);
-      const modVal = SINE_TABLE[((modPhase * TABLE_SIZE) | 0) & TABLE_MASK] * modEnv;
-      modEnv *= modDecayMul;
-      const carrierIdx = ((phase + modVal * 0.16) * TABLE_SIZE) | 0;
-      sample = SINE_TABLE[carrierIdx & TABLE_MASK];
-    }
-
-    if (useLp) {
-      lpState += lpAlpha * (sample - lpState);
-      sample = lpState;
-    }
-
-    const shaped = sample * env;
-    left[idx] += shaped * gainL;
-    right[idx] += shaped * gainR;
+  kick = (t: number, amp = 0.44) => this.pitchBody(t, 0.15, 46, 115, 34, 17, amp, 0.4);
+  subDrop = (t: number, dur = 0.42, amp = 0.56) => this.pitchBody(t, dur, 30, 92, 9.5, 5.2, amp, 0, 0.004);
+  snare = (t: number, amp = 0.28) => {
+    this.pitchBody(t, 0.14, 135, 85, 38, 28, 0.55 * amp, 0, 0, 0.96, 1.04);
+    this.noiseFilter(t, 0.14, 19, 0.72, 0.85 * amp, 0.96, 1.04, 0.42);
+  };
+  hat = (t: number, open: boolean, amp = 0.14) =>
+    this.noiseFilter(t, open ? 0.15 : 0.04, open ? 15 : 68, 0.88, amp, open ? 0.62 : 0.78, open ? 0.82 : 0.66);
+  crash = (t: number, amp = 0.18) => this.noiseFilter(t, 0.65, 4.5, 0.82, amp, 0.75, 0.85, 0.35);
+  whoosh = (t: number, dur: number, dir: 'up' | 'down', amp = 0.3) => this.noiseFilter(t, dur, 0, 0.45, amp, 1, 1, 0, dir);
+  impactSlap(start: number, amp = 0.58): void {
+    this.subDrop(start, 0.36, amp * 0.92);
+    this.snare(start, amp * 0.72);
+    this.tone(start, 0.14, 1180, 'pulse', amp * 0.35, { endHz: 320, duty: 0.125, att: 0.001, rel: 0.09, lp: 0.72 });
+    this.tone(start + 0.015, 0.22, 1760, 'fmBell', amp * 0.28, { pan: 0.25, att: 0.002, rel: 0.18 });
   }
 }
 
-// ─── Procedural Percussion & Foley Primitives ───────────────────────────────
+// ─── Timeline, Sidechain Ducking & WAV Encoding ─────────────────────────────
 
-function mixKick(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-  startSec: number,
-  amp = 0.44,
-): void {
-  const s0 = Math.max(0, Math.floor(startSec * sampleRate));
-  const len = Math.floor(0.15 * sampleRate);
-  const s1 = Math.min(left.length, s0 + len);
-  if (s0 >= s1) return;
+const parseBar = (raw: string) => raw.trim().split(/\s+/).filter((t) => t !== '|');
+const countHold = (seq: ArrayLike<string>, pos: number, limit: number) => {
+  let hold = 1;
+  while (pos + hold < limit && seq[pos + hold] === '-') hold++;
+  return hold;
+};
 
-  const invSr = 1 / sampleRate;
-  const pitchMul = Math.exp(-34 * invSr);
-  const envMul = Math.exp(-17 * invSr);
-  const clickLen = Math.floor(0.004 * sampleRate);
-  const invClick = clickLen > 0 ? 1 / clickLen : 0;
-  let pitchEnv = 115;
-  let bodyEnv = amp;
-  let phase = 0;
-  for (let i = s0; i < s1; i++) {
-    const n = i - s0;
-    const freq = 46 + pitchEnv;
-    pitchEnv *= pitchMul;
-    phase += freq * invSr * TABLE_SIZE;
-    const body = SINE_TABLE[(phase | 0) & TABLE_MASK] * bodyEnv;
-    bodyEnv *= envMul;
-    const click = n < clickLen ? (1 - n * invClick) * 0.4 * amp : 0;
-    const v = body + click;
-    left[i] += v;
-    right[i] += v;
-  }
-}
-
-function mixSnare(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-  startSec: number,
-  rng: FastRng,
-  amp = 0.28,
-): void {
-  const s0 = Math.max(0, Math.floor(startSec * sampleRate));
-  const len = Math.floor(0.14 * sampleRate);
-  const s1 = Math.min(left.length, s0 + len);
-  if (s0 >= s1) return;
-
-  const invSr = 1 / sampleRate;
-  const pitchMul = Math.exp(-38 * invSr);
-  const bodyMul = Math.exp(-28 * invSr);
-  const wireMul = Math.exp(-19 * invSr);
-  let pitchEnv = 85;
-  let bodyEnv = 0.55 * amp;
-  let wireEnv = 0.85 * amp;
-  let phase = 0;
-  let hpPrev = 0;
-  let lpNoise = 0;
-  for (let i = s0; i < s1; i++) {
-    const freq = 135 + pitchEnv;
-    pitchEnv *= pitchMul;
-    phase += freq * invSr * TABLE_SIZE;
-    const body = SINE_TABLE[(phase | 0) & TABLE_MASK] * bodyEnv;
-    bodyEnv *= bodyMul;
-    const white = rng.nextSigned();
-    const hp = white - hpPrev * 0.72;
-    hpPrev = white;
-    lpNoise += 0.42 * (hp - lpNoise);
-    const wire = lpNoise * wireEnv;
-    wireEnv *= wireMul;
-    const v = body + wire;
-    left[i] += v * 0.96;
-    right[i] += v * 1.04;
-  }
-}
-
-function mixHat(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-  startSec: number,
-  rng: FastRng,
-  open: boolean,
-  amp = 0.14,
-): void {
-  const s0 = Math.max(0, Math.floor(startSec * sampleRate));
-  const dur = open ? 0.15 : 0.04;
-  const len = Math.floor(dur * sampleRate);
-  const s1 = Math.min(left.length, s0 + len);
-  if (s0 >= s1) return;
-
-  const envMul = Math.exp(-(open ? 15 : 68) / sampleRate);
-  let env = amp;
-  let prev = 0;
-  const panL = open ? 0.62 : 0.78;
-  const panR = open ? 0.82 : 0.66;
-  for (let i = s0; i < s1; i++) {
-    const n = rng.nextSigned();
-    const hp = n - prev * 0.88;
-    prev = n;
-    const v = hp * env;
-    env *= envMul;
-    left[i] += v * panL;
-    right[i] += v * panR;
-  }
-}
-
-function mixCrash(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-  startSec: number,
-  rng: FastRng,
-  amp = 0.18,
-): void {
-  const s0 = Math.max(0, Math.floor(startSec * sampleRate));
-  const len = Math.floor(0.65 * sampleRate);
-  const s1 = Math.min(left.length, s0 + len);
-  if (s0 >= s1) return;
-
-  const envMul = Math.exp(-4.5 / sampleRate);
-  let env = amp;
-  let prev = 0;
-  let bp = 0;
-  for (let i = s0; i < s1; i++) {
-    const n = rng.nextSigned();
-    const hp = n - prev * 0.82;
-    prev = n;
-    bp += 0.35 * (hp - bp);
-    const v = bp * env;
-    env *= envMul;
-    left[i] += v * 0.75;
-    right[i] += v * 0.85;
-  }
-}
-
-function mixWhoosh(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-  startSec: number,
-  durSec: number,
-  rng: FastRng,
-  direction: 'up' | 'down',
-  amp = 0.3,
-): void {
-  const s0 = Math.max(0, Math.floor(startSec * sampleRate));
-  const len = Math.max(1, Math.floor(durSec * sampleRate));
-  const s1 = Math.min(left.length, s0 + len);
-  if (s0 >= s1) return;
-
-  const invLen = 1 / len;
-  let lp = 0;
-  let prev = 0;
-  for (let i = s0; i < s1; i++) {
-    const u = (i - s0) * invLen;
-    const env = SINE_TABLE[((u * 0.5 * TABLE_SIZE) | 0) & TABLE_MASK];
-    const alpha = direction === 'up' ? 0.05 + u * 0.42 : 0.46 - u * 0.4;
-    const n = rng.nextSigned();
-    const hp = n - prev * 0.45;
-    prev = n;
-    lp += alpha * (hp - lp);
-    const v = lp * env * amp;
-    const panL = direction === 'up' ? 1.0 - u * 0.5 : 0.5 + u * 0.5;
-    const panR = 1.5 - panL;
-    left[i] += v * panL;
-    right[i] += v * panR;
-  }
-}
-
-function mixSubDrop(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-  startSec: number,
-  durSec = 0.42,
-  amp = 0.56,
-): void {
-  const s0 = Math.max(0, Math.floor(startSec * sampleRate));
-  const len = Math.max(1, Math.floor(durSec * sampleRate));
-  const s1 = Math.min(left.length, s0 + len);
-  if (s0 >= s1) return;
-
-  const invSr = 1 / sampleRate;
-  const pitchMul = Math.exp(-9.5 * invSr);
-  const envMul = Math.exp(-5.2 * invSr);
-  const attackLen = Math.max(1, Math.floor(0.004 * sampleRate));
-  const invAttack = 1 / attackLen;
-  let pitchEnv = 92;
-  let env = amp;
-  let phase = 0;
-  for (let i = s0; i < s1; i++) {
-    const n = i - s0;
-    const freq = 30 + pitchEnv;
-    pitchEnv *= pitchMul;
-    phase += freq * invSr * TABLE_SIZE;
-    const att = n < attackLen ? n * invAttack : 1;
-    const v = SINE_TABLE[(phase | 0) & TABLE_MASK] * env * att;
-    env *= envMul;
-    left[i] += v;
-    right[i] += v;
-  }
-}
-
-function mixImpactSlap(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-  startSec: number,
-  rng: FastRng,
-  amp = 0.58,
-): void {
-  // Razor-sharp Persona/Manga comic slap + deep sub punch + crystal shatter overtone
-  mixSubDrop(left, right, sampleRate, startSec, 0.36, amp * 0.92);
-  mixSnare(left, right, sampleRate, startSec, rng, amp * 0.72);
-  mixTone(left, right, sampleRate, {
-    startSec,
-    durSec: 0.14,
-    freqHz: 1180,
-    endFreqHz: 320,
-    osc: 'pulse',
-    duty: 0.125,
-    amp: amp * 0.35,
-    attackSec: 0.001,
-    releaseSec: 0.09,
-    lpAlpha: 0.72,
-  });
-  mixTone(left, right, sampleRate, {
-    startSec: startSec + 0.015,
-    durSec: 0.22,
-    freqHz: 1760,
-    osc: 'fmBell',
-    amp: amp * 0.28,
-    pan: 0.25,
-    attackSec: 0.002,
-    releaseSec: 0.18,
-  });
-}
-
-// ─── Timeline & Sidechain Ducking Helpers ───────────────────────────────────
-
-/** Parse a TrioEvo bar string (like `FACTORY_AUDIO_CONFIG.melodies.theme`) into 16th-note tokens. */
-function parseBarTokens(raw: string): string[] {
-  return raw
-    .trim()
-    .split(/\s+/)
-    .filter((t) => t !== '|');
-}
-
-/** Resolve exact frame-aligned scene start/end windows matching Remotion `<Sequence>`. */
 export function computeSceneTimeline(storyboard: DirectorStoryboard): SceneTimelineWindow[] {
   const fps = storyboard.fps || 60;
-  const windows: SceneTimelineWindow[] = [];
-  let cursorFrames = 0;
-
-  for (let i = 0; i < storyboard.scenes.length; i++) {
-    const scene = storyboard.scenes[i];
-    const sceneFrames = Math.max(1, Math.round(scene.durationSec * fps));
-    const startSec = cursorFrames / fps;
-    const durationSec = sceneFrames / fps;
-    windows.push({
-      scene,
-      sceneIndex: i,
-      startSec,
-      endSec: startSec + durationSec,
-      durationSec,
-    });
-    cursorFrames += sceneFrames;
-  }
-
-  return windows;
+  let cursor = 0;
+  return storyboard.scenes.map((scene, sceneIndex) => {
+    const frames = Math.max(1, Math.round(scene.durationSec * fps));
+    const startSec = cursor / fps, durationSec = frames / fps;
+    cursor += frames;
+    return { scene, sceneIndex, startSec, endSec: startSec + durationSec, durationSec };
+  });
 }
 
-/** Compute exact global voiceover-active intervals across all scenes for automatic sidechain ducking. */
 export function computeVoiceIntervals(storyboard: DirectorStoryboard): VoiceActivityInterval[] {
-  const windows = computeSceneTimeline(storyboard);
-  const intervals: VoiceActivityInterval[] = [];
-
-  for (const w of windows) {
+  return computeSceneTimeline(storyboard).flatMap((w) => {
     const offset = w.scene.voiceStartOffsetSec ?? 0.15;
-    const voiceDur =
-      w.scene.voiceDurationSec !== undefined
-        ? w.scene.voiceDurationSec
-        : Math.max(0, w.durationSec - offset - 0.35);
-    if (voiceDur > 0.05) {
-      intervals.push({
-        sceneId: w.scene.id,
-        startSec: w.startSec + offset,
-        endSec: Math.min(w.endSec, w.startSec + offset + voiceDur),
-      });
-    }
-  }
-  return intervals;
+    const dur = w.scene.voiceDurationSec ?? Math.max(0, w.durationSec - offset - 0.35);
+    return dur > 0.05 ? [{ sceneId: w.scene.id, startSec: w.startSec + offset, endSec: Math.min(w.endSec, w.startSec + offset + dur) }] : [];
+  });
 }
 
-/**
- * Apply smooth automatic sidechain narration ducking (`-9 dB` under active voiceover,
- * full punchy swell during impact drops, hooks, and transitions) + clean edge fades.
- */
-function applySidechainDucking(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-  intervals: VoiceActivityInterval[],
-  duckDb: number,
-  masterGain: number,
-): void {
-  const totalSamples = left.length;
-  const duckGain = Math.pow(10, duckDb / 20); // -9 dB ≈ 0.3548
-
-  // Convert intervals to sorted sample spans with a 25ms look-ahead pre-duck
-  const lookahead = Math.floor(0.025 * sampleRate);
+function applySidechainDucking(canvas: SynthCanvas, intervals: VoiceActivityInterval[], duckDb: number, masterGain: number): void {
+  const { left, right, sr } = canvas, total = left.length, duckGain = Math.pow(10, duckDb / 20);
+  const lookahead = Math.floor(0.025 * sr);
   const spans = intervals
-    .map((iv) => ({
-      start: Math.max(0, Math.floor(iv.startSec * sampleRate) - lookahead),
-      end: Math.min(totalSamples, Math.ceil(iv.endSec * sampleRate)),
-    }))
+    .map((iv) => ({ start: Math.max(0, Math.floor(iv.startSec * sr) - lookahead), end: Math.min(total, Math.ceil(iv.endSec * sr)) }))
     .filter((s) => s.end > s.start)
     .sort((a, b) => a.start - b.start);
-
-  // One-pole attack/release smoothing constants (45ms attack, 140ms release)
-  const attackCoeff = 1 - Math.exp(-1 / (0.045 * sampleRate));
-  const releaseCoeff = 1 - Math.exp(-1 / (0.14 * sampleRate));
-  const fadeInSamples = Math.max(1, Math.floor(0.03 * sampleRate));
-  const fadeOutSamples = Math.max(1, Math.floor(0.45 * sampleRate));
-
-  let env = 1.0;
-  let spanIdx = 0;
-
-  for (let i = 0; i < totalSamples; i++) {
-    while (spanIdx < spans.length && i >= spans[spanIdx].end) {
-      spanIdx++;
-    }
-    const active = spanIdx < spans.length && i >= spans[spanIdx].start;
-    const target = active ? duckGain : 1.0;
-    const coeff = target < env ? attackCoeff : releaseCoeff;
-    env += (target - env) * coeff;
-
-    let edge = 1.0;
-    if (i < fadeInSamples) {
-      edge = i / fadeInSamples;
-    } else if (i > totalSamples - fadeOutSamples) {
-      edge = Math.max(0, (totalSamples - i) / fadeOutSamples);
-    }
-
+  const attackC = 1 - Math.exp(-1 / (0.045 * sr)), releaseC = 1 - Math.exp(-1 / (0.14 * sr));
+  const fadeIn = Math.max(1, Math.floor(0.03 * sr)), fadeOut = Math.max(1, Math.floor(0.45 * sr));
+  let env = 1, spanIdx = 0;
+  for (let i = 0; i < total; i++) {
+    while (spanIdx < spans.length && i >= spans[spanIdx].end) spanIdx++;
+    const target = spanIdx < spans.length && i >= spans[spanIdx].start ? duckGain : 1;
+    env += (target - env) * (target < env ? attackC : releaseC);
+    const edge = i < fadeIn ? i / fadeIn : i > total - fadeOut ? Math.max(0, (total - i) / fadeOut) : 1;
     const g = env * edge * masterGain;
     left[i] *= g;
     right[i] *= g;
   }
 }
 
-/** Soft-saturate and encode stereo Float32 buffers into a 16-bit PCM RIFF/WAVE Uint8Array. */
-function encodeStereoFloatToWav(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-): Uint8Array {
-  const numFrames = left.length;
-  const pcmBytes = new Uint8Array(numFrames * 4); // 2 channels * 2 bytes
-  const view = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, pcmBytes.byteLength);
-
-  for (let i = 0; i < numFrames; i++) {
-    // Fast transparent soft limiter (`x / (1 + 0.25 * |x|)` keeps peaks lush & clip-free)
-    const rawL = left[i];
-    const rawR = right[i];
-    const satL = rawL / (1 + Math.abs(rawL) * 0.28);
-    const satR = rawR / (1 + Math.abs(rawR) * 0.28);
-    const clampedL = satL > 0.99 ? 0.99 : satL < -0.99 ? -0.99 : satL;
-    const clampedR = satR > 0.99 ? 0.99 : satR < -0.99 ? -0.99 : satR;
-    const byteOffset = i * 4;
-    view.setInt16(byteOffset, (clampedL * 32767) | 0, true);
-    view.setInt16(byteOffset + 2, (clampedR * 32767) | 0, true);
+function encodeStereoFloatToWav(canvas: SynthCanvas): Uint8Array {
+  const { left, right, sr } = canvas;
+  const pcm = new Uint8Array(left.length * 4);
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  for (let i = 0; i < left.length; i++) {
+    view.setInt16(i * 4, (clamp(left[i] / (1 + Math.abs(left[i]) * 0.28), -0.99, 0.99) * 32767) | 0, true);
+    view.setInt16(i * 4 + 2, (clamp(right[i] / (1 + Math.abs(right[i]) * 0.28), -0.99, 0.99) * 32767) | 0, true);
   }
-
-  return wrapPcmAsWav(pcmBytes, sampleRate, SYNTH_CHANNELS, SYNTH_BITS_PER_SAMPLE);
+  return wrapPcmAsWav(pcm, sr, SYNTH_CHANNELS, SYNTH_BITS_PER_SAMPLE);
 }
 
-// ─── Music Stem Synthesizer (TrioEvo Real Melodies & Chords) ────────────────
+// ─── Music & Frame-Locked SFX Synthesizers ──────────────────────────────────
 
-function synthesizeMusicBuffer(
-  dossier: MatchAnalysisDossier,
-  storyboard: DirectorStoryboard,
-  windows: SceneTimelineWindow[],
-  sampleRate: number,
-): { left: Float32Array; right: Float32Array } {
+const BASS_OFFSETS: Record<string, number> = { R: 0, 3: 2, 5: 4, 7: 6, 8: 7 };
+
+function synthesizeMusicBuffer(dossier: MatchAnalysisDossier, storyboard: DirectorStoryboard, windows: SceneTimelineWindow[], sampleRate: number): SynthCanvas {
   const totalSec = Math.max(0.5, storyboard.totalDurationSec);
-  const totalSamples = Math.max(1, Math.ceil(totalSec * sampleRate));
-  const left = new Float32Array(totalSamples);
-  const right = new Float32Array(totalSamples);
-  const rng = new FastRng(0x7210e701);
+  const c = new SynthCanvas(totalSec, sampleRate, 0x7210e701);
+  const arr = FACTORY_AUDIO_CONFIG.arrangements[storyboard.musicArrangement || 'summit'] ?? FACTORY_AUDIO_CONFIG.arrangements.summit;
+  const mode: ModeName = arr.mode || 'mixolydian', baseKey = arr.key ?? 0;
+  const stepSec = 60 / (storyboard.musicBpm || arr.bpm || 128) / 4;
+  const intro = parseBar(FACTORY_AUDIO_CONFIG.melodies.introPickup);
+  const themeA = parseBar(FACTORY_AUDIO_CONFIG.melodies.theme);
+  const themeB = parseBar(arr.sectionB === 'battle' ? FACTORY_AUDIO_CONFIG.melodies.themeBattleB : FACTORY_AUDIO_CONFIG.melodies.themeB);
+  const mvpVoice = dossier.weapons[0]?.id ? FACTORY_AUDIO_CONFIG.weapons[dossier.weapons[0].id] : undefined;
+  const climaxWin = windows.find((w) => w.scene.kind === 'climax_ko');
 
-  const arrangementName = storyboard.musicArrangement || 'summit';
-  const arr =
-    FACTORY_AUDIO_CONFIG.arrangements[arrangementName] ??
-    FACTORY_AUDIO_CONFIG.arrangements.summit;
-
-  const bpm = storyboard.musicBpm || arr.bpm || 128;
-  const mode: ModeName = arr.mode || 'mixolydian';
-  const baseKey = arr.key ?? 0;
-  const stepSec = 60 / bpm / 4; // 16th note duration
-
-  const introTokens = parseBarTokens(FACTORY_AUDIO_CONFIG.melodies.introPickup);
-  const themeA = parseBarTokens(FACTORY_AUDIO_CONFIG.melodies.theme);
-  const themeB = parseBarTokens(
-    arr.sectionB === 'battle'
-      ? FACTORY_AUDIO_CONFIG.melodies.themeBattleB
-      : FACTORY_AUDIO_CONFIG.melodies.themeB,
-  );
-  const bassPattern = arr.bass;
-  const drumPattern = arr.drums;
-
-  // Optional MVP weapon riff woven into B-section bars ("A build you can hear")
-  const mvpWeaponId = dossier.weapons[0]?.id;
-  const mvpVoice = mvpWeaponId ? FACTORY_AUDIO_CONFIG.weapons[mvpWeaponId] : undefined;
-
-  // Detect climax window so the track lifts +2 semitones & adds energy on KO climax!
-  const climaxWindow = windows.find((w) => w.scene.kind === 'climax_ko');
-
-  const totalSteps = Math.ceil(totalSec / stepSec);
-
-  for (let step = 0; step < totalSteps; step++) {
+  for (let step = 0; step * stepSec < totalSec; step++) {
     const t = step * stepSec;
-    if (t >= totalSec) break;
-
-    const inClimax =
-      climaxWindow !== undefined && t >= climaxWindow.startSec && t < climaxWindow.endSec;
+    const inClimax = climaxWin !== undefined && t >= climaxWin.startSec && t < climaxWin.endSec;
     const keyShift = inClimax ? baseKey + 2 : baseKey;
+    const bar = Math.floor(step / 16), stepInBar = step % 16, rootDeg = chordRoot(mode, bar);
 
-    const bar = Math.floor(step / 16);
-    const stepInBar = step % 16;
-    const rootDeg = chordRoot(mode, bar);
-
-    // 1. Lead melody: bar 0 plays crisp INTRO_PICKUP, then 16-bar A-B form (`THEME` + `THEME_BATTLE_B`)
-    let melodyToken = '.';
-    let melodySource: string[] = themeA;
-    let melodyPos = 0;
-
-    if (bar === 0) {
-      melodySource = introTokens;
-      melodyPos = stepInBar;
-      melodyToken = introTokens[melodyPos] ?? '.';
-    } else {
-      const formStep = (step - 16) % 256; // 16 bars = 256 16th-steps
-      if (formStep < 128) {
-        melodySource = themeA;
-        melodyPos = formStep;
-      } else {
-        melodySource = themeB;
-        melodyPos = formStep - 128;
-      }
-      melodyToken = melodySource[melodyPos] ?? '.';
+    const formStep = (step - 16) % 256;
+    const melSrc = bar === 0 ? intro : formStep < 128 ? themeA : themeB;
+    const melPos = bar === 0 ? stepInBar : formStep < 128 ? formStep : formStep - 128;
+    const parsed = melSrc[melPos] && melSrc[melPos] !== '.' && melSrc[melPos] !== '-' ? parseNote(melSrc[melPos]) : null;
+    if (parsed) {
+      const hold = countHold(melSrc, melPos, melSrc.length);
+      const freq = degreeToFreq(mode, keyShift, parsed.degree, parsed.octave + Math.round((arr.leadOctave ?? 0) / 12));
+      const dur = hold * stepSec * 0.94, amp = 0.16 * (arr.leadVol ?? 0.7) * (inClimax ? 1.15 : 1), rel = Math.min(0.08, dur * 0.35);
+      c.tone(t, dur, freq, 'pulse', amp, { duty: arr.leadDuty ?? 0.25, pan: -0.12, att: 0.008, rel, lp: 0.32, vib: hold >= 3 ? (arr.leadVibrato ?? 0.004) : 0 });
+      c.tone(t, dur, freq * 1.003, 'triangle', amp * 0.55, { pan: 0.14, att: 0.01, rel, lp: 0.45 });
     }
-
-    if (melodyToken !== '.' && melodyToken !== '-') {
-      const parsed = parseNote(melodyToken);
-      if (parsed) {
-        // Count held `-` steps ahead so sustained notes sing smoothly
-        let holdSteps = 1;
-        while (
-          melodyPos + holdSteps < melodySource.length &&
-          melodySource[melodyPos + holdSteps] === '-'
-        ) {
-          holdSteps++;
-        }
-        const octaveOffset = Math.round((arr.leadOctave ?? 0) / 12);
-        const freq = degreeToFreq(mode, keyShift, parsed.degree, parsed.octave + octaveOffset);
-        const noteDur = holdSteps * stepSec * 0.94;
-        const leadAmp = 0.16 * (arr.leadVol ?? 0.7) * (inClimax ? 1.15 : 1.0);
-
-        // Warm stereo-chorused pulse lead
-        mixTone(left, right, sampleRate, {
-          startSec: t,
-          durSec: noteDur,
-          freqHz: freq,
-          osc: 'pulse',
-          duty: arr.leadDuty ?? 0.25,
-          amp: leadAmp,
-          pan: -0.12,
-          attackSec: 0.008,
-          releaseSec: Math.min(0.08, noteDur * 0.35),
-          lpAlpha: 0.32,
-          vibratoDepth: holdSteps >= 3 ? (arr.leadVibrato ?? 0.004) : 0,
-        });
-        mixTone(left, right, sampleRate, {
-          startSec: t,
-          durSec: noteDur,
-          freqHz: freq * 1.003,
-          osc: 'triangle',
-          amp: leadAmp * 0.55,
-          pan: 0.14,
-          attackSec: 0.01,
-          releaseSec: Math.min(0.08, noteDur * 0.35),
-          lpAlpha: 0.45,
-        });
-      }
-    }
-
-    // 2. Warm Chord Pad on bar downbeats (gentle bed that never crowds the voice)
     if (stepInBar === 0) {
-      const chordDegs = strum(rootDeg).slice(0, 3);
-      const barDur = 16 * stepSec;
-      for (let c = 0; c < chordDegs.length; c++) {
-        const padFreq = degreeToFreq(mode, keyShift, chordDegs[c], 3);
-        mixTone(left, right, sampleRate, {
-          startSec: t,
-          durSec: barDur * 0.98,
-          freqHz: padFreq,
-          osc: 'triangle',
-          amp: 0.065,
-          pan: c === 0 ? -0.35 : c === 1 ? 0.35 : 0,
-          attackSec: 0.06,
-          releaseSec: 0.12,
-          lpAlpha: 0.22,
+      strum(rootDeg).slice(0, 3).forEach((deg, i) => {
+        const freq = degreeToFreq(mode, keyShift, deg, 3);
+        c.tone(t, 16 * stepSec * 0.98, freq, 'triangle', 0.065, {
+          pan: i === 0 ? -0.35 : i === 1 ? 0.35 : 0, att: 0.06, rel: 0.12, lp: 0.22,
         });
-      }
-      // Subtle crash on bar 1 (drop after intro) & climax downbeats
-      if (bar === 1 || (inClimax && bar % 4 === 0)) {
-        mixCrash(left, right, sampleRate, t, rng, 0.14);
-      }
+      });
+      if (bar === 1 || (inClimax && bar % 4 === 0)) c.crash(t, 0.14);
     }
-
-    // 3. Punchy Triangle + Filtered Saw Bass following arrangement's 16-step pattern
-    const bassTok = bassPattern[stepInBar] ?? '.';
+    const bassTok = arr.bass[stepInBar] ?? '.';
     if (bassTok !== '.' && bassTok !== '-') {
-      let hold = 1;
-      while (stepInBar + hold < 16 && bassPattern[stepInBar + hold] === '-') hold++;
-      const offsetDeg =
-        bassTok === 'R'
-          ? 0
-          : bassTok === '3'
-            ? 2
-            : bassTok === '5'
-              ? 4
-              : bassTok === '7'
-                ? 6
-                : bassTok === '8'
-                  ? 7
-                  : 0;
-      const bassFreq = degreeToFreq(mode, keyShift, rootDeg + offsetDeg, arr.bassOctave ?? 2);
-      const bassDur = Math.max(stepSec * 0.85, hold * stepSec * 0.92);
-
-      mixTone(left, right, sampleRate, {
-        startSec: t,
-        durSec: bassDur,
-        freqHz: bassFreq,
-        osc: 'triangle',
-        amp: 0.24,
-        pan: 0,
-        attackSec: 0.004,
-        releaseSec: 0.04,
-        lpAlpha: 0.42,
-      });
-      mixTone(left, right, sampleRate, {
-        startSec: t,
-        durSec: bassDur * 0.8,
-        freqHz: bassFreq * 2,
-        osc: 'saw',
-        amp: 0.075,
-        pan: 0,
-        attackSec: 0.005,
-        releaseSec: 0.035,
-        lpAlpha: 0.18,
-      });
+      const freq = degreeToFreq(mode, keyShift, rootDeg + (BASS_OFFSETS[bassTok] ?? 0), arr.bassOctave ?? 2);
+      const dur = Math.max(stepSec * 0.85, countHold(arr.bass, stepInBar, 16) * stepSec * 0.92);
+      c.tone(t, dur, freq, 'triangle', 0.24, { att: 0.004, rel: 0.04, lp: 0.42 });
+      c.tone(t, dur * 0.8, freq * 2, 'saw', 0.075, { att: 0.005, rel: 0.035, lp: 0.18 });
     }
-
-    // 4. Shimmering Chord Arpeggio (16th-note bounce on enabled arrangements or during climax)
     if ((arr.arp || inClimax) && stepInBar % 2 === 0 && bar >= 1) {
-      const chordDegs = strum(rootDeg);
-      const arpDeg = chordDegs[(stepInBar / 2) % chordDegs.length];
-      const arpFreq = degreeToFreq(mode, keyShift, arpDeg, 4);
-      mixTone(left, right, sampleRate, {
-        startSec: t,
-        durSec: stepSec * 1.15,
-        freqHz: arpFreq,
-        osc: 'pulse',
-        duty: arr.arpDuty ?? 0.125,
-        amp: inClimax ? 0.075 : 0.055,
-        pan: (stepInBar % 4 === 0 ? -0.38 : 0.38),
-        attackSec: 0.004,
-        releaseSec: 0.045,
-        lpAlpha: 0.34,
+      const degs = strum(rootDeg);
+      const freq = degreeToFreq(mode, keyShift, degs[(stepInBar / 2) % degs.length], 4);
+      c.tone(t, stepSec * 1.15, freq, 'pulse', inClimax ? 0.075 : 0.055, {
+        duty: arr.arpDuty ?? 0.125, pan: stepInBar % 4 === 0 ? -0.38 : 0.38, att: 0.004, rel: 0.045, lp: 0.34,
       });
     }
-
-    // 5. Equipped MVP Weapon Signature Riff Accent (woven softly on alternating B-section bars)
     if (mvpVoice && bar >= 2 && bar % 2 === 1) {
-      const riffChar = mvpVoice.riff[stepInBar];
-      if (riffChar && riffChar >= '0' && riffChar <= '9') {
-        const stepAboveRoot = riffChar.charCodeAt(0) - 48;
-        const riffFreq = degreeToFreq(
-          mode,
-          keyShift,
-          rootDeg + stepAboveRoot,
-          Math.min(5, Math.max(4, mvpVoice.octave)),
-        );
-        mixTone(left, right, sampleRate, {
-          startSec: t,
-          durSec: stepSec * 1.2,
-          freqHz: riffFreq,
-          osc: 'fmBell',
-          amp: 0.055,
-          pan: mvpVoice.pan ?? 0.3,
-          attackSec: 0.004,
-          releaseSec: 0.06,
-        });
+      const ch = mvpVoice.riff[stepInBar];
+      if (ch && ch >= '0' && ch <= '9') {
+        const freq = degreeToFreq(mode, keyShift, rootDeg + ch.charCodeAt(0) - 48, clamp(mvpVoice.octave, 4, 5));
+        c.tone(t, stepSec * 1.2, freq, 'fmBell', 0.055, { pan: mvpVoice.pan ?? 0.3, att: 0.004, rel: 0.06 });
       }
     }
-
-    // 6. Crisp Procedural Drums (`k`, `s`, `h`, `o`)
-    const drumTok = drumPattern[stepInBar] ?? '.';
     if (bar >= 1 || stepInBar >= 12) {
-      if (drumTok === 'k') {
-        mixKick(left, right, sampleRate, t, inClimax ? 0.44 : 0.36);
-      } else if (drumTok === 's') {
-        mixSnare(left, right, sampleRate, t, rng, inClimax ? 0.28 : 0.22);
-      } else if (drumTok === 'h') {
-        mixHat(left, right, sampleRate, t, rng, false, 0.11);
-      } else if (drumTok === 'o') {
-        mixHat(left, right, sampleRate, t, rng, true, 0.13);
-      }
+      const d = arr.drums[stepInBar] ?? '.';
+      if (d === 'k') c.kick(t, inClimax ? 0.44 : 0.36);
+      else if (d === 's') c.snare(t, inClimax ? 0.28 : 0.22);
+      else if (d === 'h' || d === 'o') c.hat(t, d === 'o', d === 'o' ? 0.13 : 0.11);
     }
   }
-
-  return { left, right };
+  return c;
 }
 
-// ─── Frame-Locked Procedural SFX Stem Synthesizer ───────────────────────────
-
-function mixCascadeBeatSfx(
-  left: Float32Array,
-  right: Float32Array,
-  sampleRate: number,
-  tSec: number,
-  beat: EvaluatedCascadeBeat,
-  beatIdx: number,
-  mode: ModeName,
-  rng: FastRng,
-): void {
-  const rungDeg = ladderDegree(mode, Math.min(14, beatIdx));
-  const chimeFreq = degreeToFreq(mode, 0, rungDeg, 5);
-
-  switch (beat.kind) {
-    case 'hit':
-      mixTone(left, right, sampleRate, {
-        startSec: tSec,
-        durSec: 0.14,
-        freqHz: chimeFreq,
-        osc: 'fmBell',
-        amp: 0.34,
-        pan: -0.15 + (beatIdx % 3) * 0.15,
-        attackSec: 0.002,
-        releaseSec: 0.1,
-      });
-      mixKick(left, right, sampleRate, tSec, 0.28);
-      break;
-    case 'blast':
-      mixSubDrop(left, right, sampleRate, tSec, 0.28, 0.48);
-      mixSnare(left, right, sampleRate, tSec, rng, 0.32);
-      break;
-    case 'laser':
-      mixTone(left, right, sampleRate, {
-        startSec: tSec,
-        durSec: 0.19,
-        freqHz: 1850,
-        endFreqHz: 260,
-        osc: 'saw',
-        amp: 0.3,
-        pan: 0.22,
-        attackSec: 0.002,
-        releaseSec: 0.06,
-        lpAlpha: 0.55,
-      });
-      break;
-    case 'ricochet':
-      mixTone(left, right, sampleRate, {
-        startSec: tSec,
-        durSec: 0.13,
-        freqHz: chimeFreq * 1.5,
-        endFreqHz: chimeFreq * 1.15,
-        osc: 'fmBell',
-        amp: 0.3,
-        pan: beatIdx % 2 === 0 ? -0.45 : 0.45,
-        attackSec: 0.001,
-        releaseSec: 0.09,
-      });
-      break;
-    case 'link_burst':
-      mixTone(left, right, sampleRate, {
-        startSec: tSec,
-        durSec: 0.18,
-        freqHz: chimeFreq,
-        osc: 'pulse',
-        duty: 0.25,
-        amp: 0.26,
-        pan: -0.32,
-        lpAlpha: 0.55,
-      });
-      mixTone(left, right, sampleRate, {
-        startSec: tSec + 0.02,
-        durSec: 0.18,
-        freqHz: chimeFreq * 1.5,
-        osc: 'fmBell',
-        amp: 0.26,
-        pan: 0.32,
-      });
-      break;
-    case 'echo':
-      for (let e = 0; e < 2; e++) {
-        mixTone(left, right, sampleRate, {
-          startSec: tSec + e * 0.085,
-          durSec: 0.14,
-          freqHz: chimeFreq * (e === 0 ? 1 : 1.25),
-          osc: 'fmBell',
-          amp: e === 0 ? 0.32 : 0.2,
-          pan: e === 0 ? -0.25 : 0.3,
-        });
-      }
-      break;
-    case 'evo': {
-      // Triumphant rising major-9th evolution chime!
-      const evoNotes = [0, 2, 4, 7, 9];
-      evoNotes.forEach((deg, nIdx) => {
-        mixTone(left, right, sampleRate, {
-          startSec: tSec + nIdx * 0.048,
-          durSec: 0.28,
-          freqHz: degreeToFreq('lydian', 0, deg, 5),
-          osc: 'fmBell',
-          amp: 0.32,
-          pan: -0.3 + nIdx * 0.15,
-          attackSec: 0.003,
-          releaseSec: 0.2,
-        });
-      });
-      break;
-    }
-    case 'parry':
-      // Metallic parry clang + resonant harmonic counter-boom
-      mixTone(left, right, sampleRate, {
-        startSec: tSec,
-        durSec: 0.32,
-        freqHz: 1480,
-        osc: 'fmBell',
-        amp: 0.42,
-        pan: 0,
-        attackSec: 0.001,
-        releaseSec: 0.26,
-      });
-      mixTone(left, right, sampleRate, {
-        startSec: tSec,
-        durSec: 0.22,
-        freqHz: 2217,
-        osc: 'sine',
-        amp: 0.22,
-        attackSec: 0.001,
-        releaseSec: 0.18,
-      });
-      mixSubDrop(left, right, sampleRate, tSec + 0.02, 0.26, 0.44);
-      break;
-    case 'burn':
-      mixWhoosh(left, right, sampleRate, tSec, 0.14, rng, 'up', 0.26);
-      mixTone(left, right, sampleRate, {
-        startSec: tSec,
-        durSec: 0.11,
-        freqHz: 520,
-        endFreqHz: 880,
-        osc: 'saw',
-        amp: 0.18,
-        lpAlpha: 0.35,
-      });
-      break;
-  }
-
-  if (beat.isFinishingBlow) {
-    mixImpactSlap(left, right, sampleRate, tSec, rng, 0.52);
-  }
+function mixCascadeBeatSfx(c: SynthCanvas, t: number, beat: EvaluatedCascadeBeat, idx: number, mode: ModeName): void {
+  const chime = degreeToFreq(mode, 0, ladderDegree(mode, Math.min(14, idx)), 5);
+  const cues: Record<EvaluatedCascadeBeat['kind'], () => void> = {
+    hit: () => { c.tone(t, 0.14, chime, 'fmBell', 0.34, { pan: -0.15 + (idx % 3) * 0.15, att: 0.002, rel: 0.1 }); c.kick(t, 0.28); },
+    blast: () => { c.subDrop(t, 0.28, 0.48); c.snare(t, 0.32); },
+    laser: () => c.tone(t, 0.19, 1850, 'saw', 0.3, { endHz: 260, pan: 0.22, att: 0.002, rel: 0.06, lp: 0.55 }),
+    ricochet: () => c.tone(t, 0.13, chime * 1.5, 'fmBell', 0.3, { endHz: chime * 1.15, pan: idx % 2 === 0 ? -0.45 : 0.45, att: 0.001, rel: 0.09 }),
+    link_burst: () => {
+      c.tone(t, 0.18, chime, 'pulse', 0.26, { duty: 0.25, pan: -0.32, lp: 0.55 });
+      c.tone(t + 0.02, 0.18, chime * 1.5, 'fmBell', 0.26, { pan: 0.32 });
+    },
+    echo: () => { c.tone(t, 0.14, chime, 'fmBell', 0.32, { pan: -0.25 }); c.tone(t + 0.085, 0.14, chime * 1.25, 'fmBell', 0.2, { pan: 0.3 }); },
+    evo: () => c.arpeggio(t, 0.048, 0.28, [0, 2, 4, 7, 9], 'lydian', 0.32, { pan0: -0.3, panStep: 0.15, att: 0.003, rel: 0.2 }),
+    parry: () => {
+      c.tone(t, 0.32, 1480, 'fmBell', 0.42, { att: 0.001, rel: 0.26 });
+      c.tone(t, 0.22, 2217, 'sine', 0.22, { att: 0.001, rel: 0.18 });
+      c.subDrop(t + 0.02, 0.26, 0.44);
+    },
+    burn: () => { c.whoosh(t, 0.14, 'up', 0.26); c.tone(t, 0.11, 520, 'saw', 0.18, { endHz: 880, lp: 0.35 }); },
+  };
+  cues[beat.kind]();
+  if (beat.isFinishingBlow) c.impactSlap(t, 0.52);
 }
 
 function synthesizeSfxBuffer(
-  dossier: MatchAnalysisDossier,
-  storyboard: DirectorStoryboard,
-  windows: SceneTimelineWindow[],
-  sampleRate: number,
-  sfxVolume: number,
-): { left: Float32Array; right: Float32Array; cueCount: number } {
-  const totalSec = Math.max(0.5, storyboard.totalDurationSec);
-  const totalSamples = Math.max(1, Math.ceil(totalSec * sampleRate));
-  const left = new Float32Array(totalSamples);
-  const right = new Float32Array(totalSamples);
-  const rng = new FastRng(0x5f8c0de9);
-
-  const arr =
-    FACTORY_AUDIO_CONFIG.arrangements[storyboard.musicArrangement] ??
-    FACTORY_AUDIO_CONFIG.arrangements.summit;
-  const mode: ModeName = arr.mode || 'mixolydian';
-  const moveMap = new Map<number, AnalyzedMove>(
-    dossier.signatureMoves.map((m) => [m.moveIndex, m]),
-  );
-
+  dossier: MatchAnalysisDossier, storyboard: DirectorStoryboard, windows: SceneTimelineWindow[], sampleRate: number, sfxVolume: number,
+): { canvas: SynthCanvas; cueCount: number } {
+  const c = new SynthCanvas(storyboard.totalDurationSec, sampleRate, 0x5f8c0de9);
+  const mode: ModeName = (FACTORY_AUDIO_CONFIG.arrangements[storyboard.musicArrangement] ?? FACTORY_AUDIO_CONFIG.arrangements.summit).mode || 'mixolydian';
+  const moveMap = new Map<number, AnalyzedMove>(dossier.signatureMoves.map((m) => [m.moveIndex, m]));
   let cueCount = 0;
 
-  for (const w of windows) {
-    const { scene, sceneIndex, startSec, durationSec } = w;
-
-    // Crisp comic whip-pan whoosh on every scene transition (after scene 0)
-    if (sceneIndex > 0) {
-      mixWhoosh(left, right, sampleRate, Math.max(0, startSec - 0.04), 0.16, rng, 'up', 0.26);
+  const mixTaps = (times: number[], tapMode: ModeName, endSec: number, dur: number, panStep: number) => {
+    times.forEach((t, i) => {
+      if (t >= endSec) return;
+      c.tone(t, dur, degreeToFreq(tapMode, 0, i * 2, 5), 'triangle', 0.34, { pan: (i - 1) * panStep, att: 0.002, rel: 0.055 });
       cueCount++;
-    }
+    });
+  };
 
+  for (const { scene, sceneIndex, startSec, endSec, durationSec } of windows) {
+    if (sceneIndex > 0) { c.whoosh(Math.max(0, startSec - 0.04), 0.16, 'up', 0.26); cueCount++; }
     if (scene.kind === 'cold_open_hook') {
-      // Dramatic cold-open impact sting + sub drop
-      mixImpactSlap(left, right, sampleRate, startSec + 0.06, rng, 0.5);
-      mixTone(left, right, sampleRate, {
-        startSec: startSec + 0.08,
-        durSec: 0.4,
-        freqHz: degreeToFreq(mode, 0, 7, 5),
-        osc: 'fmBell',
-        amp: 0.3,
-        attackSec: 0.003,
-        releaseSec: 0.32,
-      });
+      c.impactSlap(startSec + 0.06, 0.5);
+      c.tone(startSec + 0.08, 0.4, degreeToFreq(mode, 0, 7, 5), 'fmBell', 0.3, { att: 0.003, rel: 0.32 });
       cueCount += 2;
-      continue;
-    }
-
-    if (scene.kind === 'rules_micro_onboard') {
-      // 3 crisp ascending card taps + glowing Set chime!
-      const tapTimes = [0.35, 0.68, 1.0];
-      tapTimes.forEach((dt, i) => {
-        if (dt < durationSec) {
-          mixTone(left, right, sampleRate, {
-            startSec: startSec + dt,
-            durSec: 0.08,
-            freqHz: degreeToFreq('ionian', 0, [0, 2, 4][i], 5),
-            osc: 'triangle',
-            amp: 0.34,
-            pan: (i - 1) * 0.28,
-            attackSec: 0.002,
-            releaseSec: 0.055,
-          });
-          cueCount++;
-        }
-      });
-      // Set confirmation chime
-      const chimeAt = startSec + Math.min(1.32, durationSec * 0.45);
-      [0, 2, 4, 7].forEach((deg, idx) => {
-        mixTone(left, right, sampleRate, {
-          startSec: chimeAt + idx * 0.042,
-          durSec: 0.25,
-          freqHz: degreeToFreq('ionian', 0, deg, 5),
-          osc: 'fmBell',
-          amp: 0.26,
-          pan: -0.24 + idx * 0.16,
-        });
-      });
+    } else if (scene.kind === 'rules_micro_onboard') {
+      mixTaps([0.35, 0.68, 1.0].map((dt) => startSec + dt), 'ionian', endSec, 0.08, 0.28);
+      c.arpeggio(startSec + Math.min(1.32, durationSec * 0.45), 0.042, 0.25, [0, 2, 4, 7], 'ionian', 0.26, { pan0: -0.24, panStep: 0.16 });
       cueCount++;
-      continue;
-    }
-
-    if (scene.kind === 'build_blueprint') {
-      // Tactile cardstock card-slaps + synergy pipe glow chime
-      const cardCount = Math.max(2, Math.min(4, scene.spotlightWeaponIds?.length ?? 3));
-      for (let c = 0; c < cardCount; c++) {
-        const at = startSec + 0.28 + c * 0.32;
-        if (at >= w.endSec) break;
-        mixSnare(left, right, sampleRate, at, rng, 0.14);
-        mixTone(left, right, sampleRate, {
-          startSec: at,
-          durSec: 0.11,
-          freqHz: degreeToFreq(mode, 0, c * 2, 5),
-          osc: 'fmBell',
-          amp: 0.24,
-          pan: -0.3 + (c / Math.max(1, cardCount - 1)) * 0.6,
-        });
+    } else if (scene.kind === 'build_blueprint') {
+      const n = clamp(scene.spotlightWeaponIds?.length ?? 3, 2, 4);
+      for (let k = 0; k < n; k++) {
+        const at = startSec + 0.28 + k * 0.32;
+        if (at >= endSec) break;
+        c.snare(at, 0.14);
+        c.tone(at, 0.11, degreeToFreq(mode, 0, k * 2, 5), 'fmBell', 0.24, { pan: -0.3 + (k / Math.max(1, n - 1)) * 0.6 });
         cueCount++;
       }
-      // Synergy link lock-in chord
-      const linkAt = startSec + Math.min(durationSec * 0.55, 1.85);
-      [0, 4, 7].forEach((deg, i) => {
-        mixTone(left, right, sampleRate, {
-          startSec: linkAt + i * 0.05,
-          durSec: 0.32,
-          freqHz: degreeToFreq('lydian', 0, deg, 5),
-          osc: 'fmBell',
-          amp: 0.24,
-        });
-      });
+      c.arpeggio(startSec + Math.min(durationSec * 0.55, 1.85), 0.05, 0.32, [0, 4, 7], 'lydian', 0.24);
       cueCount++;
-      continue;
-    }
-
-    if (scene.kind === 'tactical_play' || scene.kind === 'climax_ko') {
+    } else if (scene.kind === 'tactical_play' || scene.kind === 'climax_ko') {
       const move = scene.moveIndex !== undefined ? moveMap.get(scene.moveIndex) : undefined;
       const isClimax = scene.kind === 'climax_ko';
+      const picks = move && move.pickOffsetsMs.length >= 3 ? move.pickOffsetsMs.slice(0, 3) : [0, 240, 480];
+      const maxPick = Math.max(200, picks[picks.length - 1] ?? 480);
+      const tapWin = Math.min(1.1, durationSec * 0.22), tapBase = startSec + 0.22;
+      mixTaps(picks.map((ms) => tapBase + (ms / maxPick) * tapWin), mode, endSec, 0.085, 0.25);
 
-      // 1. Authentic 1-2-3 card taps using `move.pickOffsetsMs` compressed cleanly into buildup
-      const rawPicks =
-        move && move.pickOffsetsMs.length >= 3 ? move.pickOffsetsMs.slice(0, 3) : [0, 240, 480];
-      const maxPick = Math.max(200, rawPicks[rawPicks.length - 1] ?? 480);
-      const tapWindowSec = Math.min(1.1, durationSec * 0.22);
-      const tapBaseSec = startSec + 0.22;
-
-      rawPicks.forEach((ms, i) => {
-        const tTap = tapBaseSec + (ms / maxPick) * tapWindowSec;
-        if (tTap < w.endSec) {
-          mixTone(left, right, sampleRate, {
-            startSec: tTap,
-            durSec: 0.085,
-            freqHz: degreeToFreq(mode, 0, [0, 2, 4][i] ?? 4, 5),
-            osc: 'triangle',
-            amp: 0.34,
-            pan: (i - 1) * 0.25,
-            attackSec: 0.002,
-            releaseSec: 0.055,
-          });
-          cueCount++;
-        }
-      });
-
-      // 2. Freeze-frame record-stop whoosh + `!!` badge stamp chime
-      const freezeAt = tapBaseSec + tapWindowSec + 0.14;
-      if (scene.callout && freezeAt < w.endSec) {
-        mixWhoosh(left, right, sampleRate, freezeAt, 0.24, rng, 'down', 0.34);
-        mixTone(left, right, sampleRate, {
-          startSec: freezeAt,
-          durSec: 0.22,
-          freqHz: 660,
-          endFreqHz: 110,
-          osc: 'saw',
-          amp: 0.2,
-          lpAlpha: 0.3,
-        });
-        // Crisp badge chime stamp
-        mixTone(left, right, sampleRate, {
-          startSec: freezeAt + 0.16,
-          durSec: 0.28,
-          freqHz: degreeToFreq('lydian', 0, 7, 5),
-          osc: 'fmBell',
-          amp: 0.34,
-        });
+      const freezeAt = tapBase + tapWin + 0.14;
+      if (scene.callout && freezeAt < endSec) {
+        c.whoosh(freezeAt, 0.24, 'down', 0.34);
+        c.tone(freezeAt, 0.22, 660, 'saw', 0.2, { endHz: 110, lp: 0.3 });
+        c.tone(freezeAt + 0.16, 0.28, degreeToFreq('lydian', 0, 7, 5), 'fmBell', 0.34);
         cueCount += 2;
       }
-
-      // 3. Frame-locked cascade beats from `move.cascadeBeats` (or fallback burst)
       const cascadeStart = startSec + Math.min(durationSec * 0.48, freezeAt - startSec + 0.85);
       const beats = move?.cascadeBeats ?? [];
-      if (beats.length > 0) {
+      if (beats.length) {
         const maxBeatMs = Math.max(200, ...beats.map((b) => b.atMs));
-        const cascadeSpanSec = Math.min(
-          scene.useBulletTime ? 1.8 : 1.15,
-          Math.max(0.45, w.endSec - cascadeStart - 0.55),
-        );
+        const span = Math.min(scene.useBulletTime ? 1.8 : 1.15, Math.max(0.45, endSec - cascadeStart - 0.55));
         beats.slice(0, 14).forEach((beat, bIdx) => {
-          const tBeat = cascadeStart + (beat.atMs / maxBeatMs) * cascadeSpanSec;
-          if (tBeat < w.endSec - 0.05) {
-            mixCascadeBeatSfx(left, right, sampleRate, tBeat, beat, bIdx, mode, rng);
-            cueCount++;
-          }
+          const t = cascadeStart + (beat.atMs / maxBeatMs) * span;
+          if (t < endSec - 0.05) { mixCascadeBeatSfx(c, t, beat, bIdx, mode); cueCount++; }
         });
       } else {
-        // Fallback punchy Set + blast combo
-        mixTone(left, right, sampleRate, {
-          startSec: cascadeStart,
-          durSec: 0.2,
-          freqHz: degreeToFreq(mode, 0, 4, 5),
-          osc: 'fmBell',
-          amp: 0.34,
-        });
-        mixSubDrop(left, right, sampleRate, cascadeStart + 0.08, 0.32, 0.45);
+        c.tone(cascadeStart, 0.2, degreeToFreq(mode, 0, 4, 5), 'fmBell', 0.34);
+        c.subDrop(cascadeStart + 0.08, 0.32, 0.45);
         cueCount += 2;
       }
-
-      // 4. Persona Impact Frame Slap!
       if (scene.useImpactFrame) {
-        const impactAt = Math.min(
-          w.endSec - 0.45,
-          cascadeStart + (scene.useBulletTime ? 0.55 : 0.22),
-        );
-        if (impactAt > startSec) {
-          mixImpactSlap(left, right, sampleRate, impactAt, rng, isClimax ? 0.64 : 0.5);
-          cueCount++;
-        }
+        const impactAt = Math.min(endSec - 0.45, cascadeStart + (scene.useBulletTime ? 0.55 : 0.22));
+        if (impactAt > startSec) { c.impactSlap(impactAt, isClimax ? 0.64 : 0.5); cueCount++; }
       }
-
-      // 5. Equation Waterfall rising multiplier ticks + golden slam
       if (scene.showEquationWaterfall) {
-        const stepCount = Math.max(3, Math.min(5, move?.equationSteps.length ?? 4));
-        const eqStart = Math.min(w.endSec - 0.9, cascadeStart + 0.35);
-        for (let e = 0; e < stepCount; e++) {
-          const tEq = eqStart + e * 0.14;
-          if (tEq >= w.endSec - 0.15) break;
-          const isFinal = e === stepCount - 1;
-          mixTone(left, right, sampleRate, {
-            startSec: tEq,
-            durSec: isFinal ? 0.36 : 0.12,
-            freqHz: degreeToFreq('lydian', 0, ladderDegree('lydian', e * 2), 5),
-            osc: 'fmBell',
-            amp: isFinal ? 0.38 : 0.22,
-            pan: isFinal ? 0 : -0.25 + e * 0.14,
-          });
-          if (isFinal) {
-            mixSubDrop(left, right, sampleRate, tEq, 0.28, 0.38);
-          }
-          cueCount++;
-        }
+        const steps = clamp(move?.equationSteps.length ?? 4, 3, 5), eqStart = Math.min(endSec - 0.9, cascadeStart + 0.35);
+        const eqDegs = Array.from({ length: steps }, (_, e) => ladderDegree('lydian', e * 2));
+        c.arpeggio(eqStart, 0.14, 0.12, eqDegs, 'lydian', 0.22, { pan0: -0.25, panStep: 0.14, lastDur: 0.36, lastAmp: 0.38, maxEnd: endSec - 0.15 });
+        if (eqStart + (steps - 1) * 0.14 < endSec - 0.15) c.subDrop(eqStart + (steps - 1) * 0.14, 0.28, 0.38);
+        cueCount += eqDegs.filter((_, e) => eqStart + e * 0.14 < endSec - 0.15).length;
       }
-
-      // 6. Climax KO Heroic Fanfare!
       if (isClimax) {
-        const koAt = Math.max(startSec + 0.5, w.endSec - 0.95);
-        const fanfareNotes = [0, 2, 4, 6, 7, 9, 11];
-        fanfareNotes.forEach((deg, idx) => {
-          const tNote = koAt + idx * 0.068;
-          if (tNote < w.endSec - 0.05) {
-            mixTone(left, right, sampleRate, {
-              startSec: tNote,
-              durSec: idx === fanfareNotes.length - 1 ? 0.55 : 0.22,
-              freqHz: degreeToFreq('lydian', 2, deg, 5),
-              osc: idx % 2 === 0 ? 'fmBell' : 'pulse',
-              duty: 0.25,
-              amp: idx === fanfareNotes.length - 1 ? 0.36 : 0.25,
-              pan: -0.3 + idx * 0.1,
-              lpAlpha: 0.45,
-            });
-          }
+        const koAt = Math.max(startSec + 0.5, endSec - 0.95);
+        c.arpeggio(koAt, 0.068, 0.22, [0, 2, 4, 6, 7, 9, 11], 'lydian', 0.25, {
+          keyShift: 2, lastDur: 0.55, lastAmp: 0.36, pan0: -0.3, panStep: 0.1, altPulse: true, lp: 0.45, maxEnd: endSec - 0.05,
         });
-        mixCrash(left, right, sampleRate, koAt + 0.28, rng, 0.24);
+        c.crash(koAt + 0.28, 0.24);
         cueCount += 2;
       }
-      continue;
-    }
-
-    if (scene.kind === 'damage_autopsy') {
-      // DamageStory rising arpeggio + inflection chime + MVP crown ding!
-      const steps = 8;
-      const span = Math.min(durationSec * 0.55, 2.2);
-      for (let i = 0; i < steps; i++) {
-        const tArp = startSec + 0.35 + (i / steps) * span;
-        if (tArp >= w.endSec - 0.2) break;
-        mixTone(left, right, sampleRate, {
-          startSec: tArp,
-          durSec: 0.16,
-          freqHz: degreeToFreq('lydian', 0, ladderDegree('lydian', i + 2), 4),
-          osc: 'fmBell',
-          amp: 0.2 + i * 0.018,
-          pan: -0.35 + (i / steps) * 0.7,
-        });
-      }
-      // Inflection pin chime + MVP crown ding
-      const crownAt = startSec + Math.min(durationSec * 0.65, 2.65);
-      if (crownAt < w.endSec - 0.2) {
-        [0, 4, 7, 11].forEach((deg, idx) => {
-          mixTone(left, right, sampleRate, {
-            startSec: crownAt + idx * 0.045,
-            durSec: 0.34,
-            freqHz: degreeToFreq('lydian', 0, deg, 5),
-            osc: 'fmBell',
-            amp: 0.28,
-          });
-        });
-      }
-      cueCount += 2;
-      continue;
-    }
-
-    if (scene.kind === 'outro_cta') {
-      // Celebratory triad chord + crisp ticket-stamp thud
-      const stampAt = startSec + 0.24;
-      mixKick(left, right, sampleRate, stampAt, 0.32);
-      [0, 2, 4, 7].forEach((deg, idx) => {
-        mixTone(left, right, sampleRate, {
-          startSec: stampAt + idx * 0.055,
-          durSec: 0.48,
-          freqHz: degreeToFreq('ionian', 0, deg, 5),
-          osc: 'fmBell',
-          amp: 0.26,
-          pan: -0.25 + idx * 0.16,
-        });
+    } else if (scene.kind === 'damage_autopsy') {
+      const degs = Array.from({ length: 8 }, (_, i) => ladderDegree('lydian', i + 2));
+      c.arpeggio(startSec + 0.35, Math.min(durationSec * 0.55, 2.2) / 8, 0.16, degs, 'lydian', 0.2, {
+        oct: 4, ampStep: 0.018, pan0: -0.35, panStep: 0.7 / 8, maxEnd: endSec - 0.2,
       });
+      const crownAt = startSec + Math.min(durationSec * 0.65, 2.65);
+      if (crownAt < endSec - 0.2) c.arpeggio(crownAt, 0.045, 0.34, [0, 4, 7, 11], 'lydian', 0.28);
+      cueCount += 2;
+    } else if (scene.kind === 'outro_cta') {
+      c.kick(startSec + 0.24, 0.32);
+      c.arpeggio(startSec + 0.24, 0.055, 0.48, [0, 2, 4, 7], 'ionian', 0.26, { pan0: -0.25, panStep: 0.16 });
       cueCount += 2;
     }
   }
 
-  // Apply master SFX gain & gentle 10ms tail fade
-  const fadeOutSamples = Math.max(1, Math.floor(0.05 * sampleRate));
-  for (let i = 0; i < totalSamples; i++) {
-    const tail = i > totalSamples - fadeOutSamples ? (totalSamples - i) / fadeOutSamples : 1;
-    const g = sfxVolume * tail;
-    left[i] *= g;
-    right[i] *= g;
+  const total = c.left.length, fadeOut = Math.max(1, Math.floor(0.05 * sampleRate));
+  for (let i = 0; i < total; i++) {
+    const g = sfxVolume * (i > total - fadeOut ? (total - i) / fadeOut : 1);
+    c.left[i] *= g;
+    c.right[i] *= g;
   }
-
-  return { left, right, cueCount };
+  return { canvas: c, cueCount };
 }
 
-async function loadNodeFsAndPath(): Promise<{
-  fs: { mkdir: (dir: string, opts?: { recursive?: boolean }) => Promise<string | undefined>; writeFile: (file: string, data: Uint8Array) => Promise<void> };
-  path: { resolve: (...segments: string[]) => string };
-}> {
-  const fsMod = ['fs', 'promises'].join('/');
-  const pathMod = ['pa', 'th'].join('');
-  if (typeof require === 'function') {
-    const dynamicRequire = require as (id: string) => unknown;
-    return {
-      fs: dynamicRequire(fsMod) as {
-        mkdir: (dir: string, opts?: { recursive?: boolean }) => Promise<string | undefined>;
-        writeFile: (file: string, data: Uint8Array) => Promise<void>;
-      },
-      path: dynamicRequire(pathMod) as { resolve: (...segments: string[]) => string },
-    };
-  }
-  const nodeFs = 'node:' + fsMod;
-  const nodePath = 'node:' + pathMod;
-  const [fs, path] = await Promise.all([
-    import(/* webpackIgnore: true */ nodeFs),
-    import(/* webpackIgnore: true */ nodePath),
-  ]);
-  return { fs, path };
-}
-
-async function maybeWriteAudioStem(
-  outDir: string,
-  fileName: string,
-  wavBytes: Uint8Array,
-): Promise<string> {
-  const { fs, path } = await loadNodeFsAndPath();
-  await fs.mkdir(outDir, { recursive: true });
-  const filePath = path.resolve(outDir, fileName);
-  await fs.writeFile(filePath, wavBytes);
-  return filePath;
-}
-
-/**
- * Synthesize both TrioEvo audio stems (48 kHz 16-bit stereo WAV):
- *  1. `musicAudioSrc` — Real TrioEvo melodies & biome/boss chord progressions with
- *     automatic `-9 dB` sidechain narration ducking under active voiceover.
- *  2. `sfxAudioSrc` — Frame-locked procedural TrioEvo SFX hits synced to exact
- *     scene transitions, card taps, freeze spotlights, cascades, impact frames,
- *     equation waterfalls, DamageStory curves, and KO fanfare.
- */
 export async function synthesizeTrioEvoMusicAndSfx(
-  dossier: MatchAnalysisDossier,
-  storyboard: DirectorStoryboard,
-  options: SynthesizeAudioStemsOptions = {},
+  dossier: MatchAnalysisDossier, storyboard: DirectorStoryboard, options: SynthesizeAudioStemsOptions = {},
 ): Promise<SynthesizedAudioStems> {
-  const t0 = Date.now();
-  const sampleRate = options.sampleRate ?? SYNTH_SAMPLE_RATE;
-  const musicVolume = options.musicVolume ?? 0.78;
-  const sfxVolume = options.sfxVolume ?? 0.9;
-  const duckDb = options.duckDb ?? -9;
-  const outputMode = options.outputMode ?? 'dataUri';
+  const t0 = Date.now(), sampleRate = options.sampleRate ?? SYNTH_SAMPLE_RATE, outputMode = options.outputMode ?? 'dataUri';
+  const windows = computeSceneTimeline(storyboard), duckingIntervals = computeVoiceIntervals(storyboard);
 
-  const windows = computeSceneTimeline(storyboard);
-  const duckingIntervals = computeVoiceIntervals(storyboard);
+  const musicCanvas = synthesizeMusicBuffer(dossier, storyboard, windows, sampleRate);
+  applySidechainDucking(musicCanvas, duckingIntervals, options.duckDb ?? -9, options.musicVolume ?? 0.78);
+  const musicWavBytes = encodeStereoFloatToWav(musicCanvas);
+  const sfx = synthesizeSfxBuffer(dossier, storyboard, windows, sampleRate, options.sfxVolume ?? 0.9);
+  const sfxWavBytes = encodeStereoFloatToWav(sfx.canvas);
 
-  // 1. Music stem + automatic sidechain ducking under voiceover
-  const musicBuf = synthesizeMusicBuffer(dossier, storyboard, windows, sampleRate);
-  applySidechainDucking(
-    musicBuf.left,
-    musicBuf.right,
-    sampleRate,
-    duckingIntervals,
-    duckDb,
-    musicVolume,
-  );
-  const musicWavBytes = encodeStereoFloatToWav(musicBuf.left, musicBuf.right, sampleRate);
-
-  // 2. Frame-locked procedural SFX stem
-  const sfxBuf = synthesizeSfxBuffer(dossier, storyboard, windows, sampleRate, sfxVolume);
-  const sfxWavBytes = encodeStereoFloatToWav(sfxBuf.left, sfxBuf.right, sampleRate);
-
-  let musicFilePath: string | undefined;
-  let sfxFilePath: string | undefined;
-  if (options.outDir) {
-    [musicFilePath, sfxFilePath] = await Promise.all([
-      maybeWriteAudioStem(options.outDir, 'music-bed.wav', musicWavBytes),
-      maybeWriteAudioStem(options.outDir, 'sfx-stem.wav', sfxWavBytes),
-    ]);
-  }
-
-  const musicAudioSrc =
-    outputMode === 'filePath' && musicFilePath ? musicFilePath : wavBytesToDataUri(musicWavBytes);
-  const sfxAudioSrc =
-    outputMode === 'filePath' && sfxFilePath ? sfxFilePath : wavBytesToDataUri(sfxWavBytes);
+  const [musicFilePath, sfxFilePath] = options.outDir
+    ? await Promise.all([writeBinaryInDir(options.outDir, 'music-bed.wav', musicWavBytes), writeBinaryInDir(options.outDir, 'sfx-stem.wav', sfxWavBytes)])
+    : [undefined, undefined];
 
   return {
-    musicAudioSrc,
-    sfxAudioSrc,
-    musicWavBytes,
-    sfxWavBytes,
-    musicFilePath,
-    sfxFilePath,
-    durationSec: storyboard.totalDurationSec,
-    sampleRate,
-    duckingIntervals,
-    sfxCueCount: sfxBuf.cueCount,
-    synthMs: Date.now() - t0,
+    musicAudioSrc: outputMode === 'filePath' && musicFilePath ? musicFilePath : wavBytesToDataUri(musicWavBytes),
+    sfxAudioSrc: outputMode === 'filePath' && sfxFilePath ? sfxFilePath : wavBytesToDataUri(sfxWavBytes),
+    musicWavBytes, sfxWavBytes, musicFilePath, sfxFilePath,
+    durationSec: storyboard.totalDurationSec, sampleRate, duckingIntervals, sfxCueCount: sfx.cueCount, synthMs: Date.now() - t0,
   };
 }

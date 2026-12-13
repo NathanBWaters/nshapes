@@ -1204,6 +1204,17 @@ const buildFighterItems = (
   });
 };
 
+const minValidVersionCache = new Map<string, string>();
+const cachedMinValidVersion = (cat: PowerCategory, itemId: string | undefined, mode: FightModeFilter): string => {
+  const key = `${cat}|${itemId ?? ''}|${mode}`;
+  let hit = minValidVersionCache.get(key);
+  if (hit === undefined) {
+    hit = getMinValidVersion(cat, itemId, mode);
+    minValidVersionCache.set(key, hit);
+  }
+  return hit;
+};
+
 // ─── Main Public Entry Point ─────────────────────────────────────────────────
 
 export const computePowerRankings = (input: PowerRankInput): PowerRankReport => {
@@ -1221,7 +1232,7 @@ export const computePowerRankings = (input: PowerRankInput): PowerRankReport => 
     currentEraId: CURRENT_BALANCE_ERA.id,
     currentEraMinVersion: CURRENT_BALANCE_ERA.minVersion,
     appVersion: BALANCE_ERA_MANIFEST.currentAppVersion,
-    getMinValidVersion: (cat, itemId, m) => getMinValidVersion(cat, itemId, (m as FightModeFilter | undefined) ?? mode),
+    getMinValidVersion: (cat, itemId, m) => cachedMinValidVersion(cat, itemId, (m as FightModeFilter | undefined) ?? mode),
   };
 
   const weaponItems = buildWeaponItems(input.snapshot, input.analytics, gauntlet);

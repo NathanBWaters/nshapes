@@ -1,7 +1,4 @@
-/**
- * Pure MMKV helper combinators (zero imports so partial `@/utils/storage`
- * Jest mocks pass their mocked `storage` instance cleanly with zero cycle).
- */
+/** Pure MMKV preference combinators with clearAll invalidation and safe fallbacks. */
 
 export type BoolPrefListener = (enabled: boolean) => void;
 export type NumberPrefListener = (value: number) => void;
@@ -31,16 +28,9 @@ export interface StorageLike {
   clearAll?: () => void;
 }
 
-/**
- * Per-store `clearAll()` cache-invalidation registry so in-memory pref caches stay
- * 100% consistent whenever tests or "Reset All Data" clear the backing MMKV store.
- */
 const storeClearHooks = new WeakMap<StorageLike, Set<() => void>>();
 
-const registerClearAllInvalidator = (
-  store: StorageLike | null | undefined,
-  invalidate: () => void
-): void => {
+const registerClearAllInvalidator = (store: StorageLike | null | undefined, invalidate: () => void): void => {
   if (!store || typeof store.clearAll !== 'function') return;
   let hooks = storeClearHooks.get(store);
   if (!hooks) {
@@ -50,99 +40,76 @@ const registerClearAllInvalidator = (
     try {
       store.clearAll = () => {
         origClearAll();
-        hooks!.forEach(fn => {
-          try {
-            fn();
-          } catch {
-            // Ignore invalidator errors
-          }
-        });
+        hooks!.forEach(fn => { try { fn(); } catch { /* ignore */ } });
       };
-    } catch {
-      // Frozen / non-writable store mock
-    }
+    } catch { /* frozen store mock */ }
   }
   hooks.add(invalidate);
 };
 
 export const hasMmkv = (
   store: StorageLike | null | undefined,
-  kind: 'boolean' | 'string' | 'number' = 'boolean'
+  kind: 'boolean' | 'string' | 'number' = 'boolean',
 ): boolean =>
   Boolean(
     store &&
       typeof store.set === 'function' &&
-      typeof (
-        kind === 'string'
-          ? store.getString
-          : kind === 'number'
-            ? store.getNumber
-            : store.getBoolean
-      ) === 'function'
+      typeof (kind === 'string' ? store.getString : kind === 'number' ? store.getNumber : store.getBoolean) === 'function',
   );
 
-/** Remove an MMKV key safely across native/web MMKV APIs and partial test mocks. */
 export const safeStorageRemove = (
   store: StorageLike | null | undefined,
   key: string,
-  fallbackEmptyString = false
+  fallbackEmptyString = false,
 ): void => {
   if (!store) return;
   try {
     if (typeof store.remove === 'function') store.remove(key);
     else if (typeof store.delete === 'function') store.delete(key);
     else if (fallbackEmptyString && typeof store.set === 'function') store.set(key, '');
-  } catch {
-    // Ignore storage errors or partial mock gaps
-  }
+  } catch { /* ignore */ }
 };
 
-/** Reactive MMKV-backed boolean preference store with first-read memory cache & safe fallback. */
-export const createBoolPref = (
+function createPref<T extends boolean | number>(
   store: StorageLike | null | undefined,
   key: string,
-  defaultValue: boolean | (() => boolean),
-  onAfterSet?: (enabled: boolean) => void
-): BoolPrefStore => {
-  const listeners = new Set<BoolPrefListener>();
+  kind: 'boolean' | 'number',
+  read: (s: StorageLike, k: string) => T | undefined,
+  normalize: (raw: T) => T,
+  fallback: () => T,
+  onAfterSet?: (val: T) => void,
+) {
+  const listeners = new Set<(val: T) => void>();
   let hydrated = false;
   let hasPersisted = false;
-  let memoryValue: boolean | undefined;
+  let memoryValue: T | undefined;
   let writeFailed = false;
 
-  registerClearAllInvalidator(store, () => {
+  const clearMem = () => {
     hydrated = false;
     hasPersisted = false;
     memoryValue = undefined;
     writeFailed = false;
-  });
-
-  const fallbackDefault = () => (typeof defaultValue === 'function' ? defaultValue() : defaultValue);
+  };
+  registerClearAllInvalidator(store, clearMem);
 
   const hydrateOnce = () => {
     if (hydrated) return;
     hydrated = true;
-    if (hasMmkv(store, 'boolean')) {
-      try {
-        const persisted = store!.getBoolean!(key);
-        if (persisted !== undefined) {
-          hasPersisted = true;
-          memoryValue = persisted;
-        }
-      } catch {
-        hasPersisted = false;
+    if (!hasMmkv(store, kind)) return;
+    try {
+      const persisted = read(store!, key);
+      if (persisted !== undefined && (kind !== 'number' || Number.isFinite(persisted))) {
+        hasPersisted = true;
+        memoryValue = normalize(persisted);
       }
+    } catch {
+      hasPersisted = false;
     }
   };
 
-  const notify = (value: boolean) => {
-    listeners.forEach(fn => {
-      try {
-        fn(value);
-      } catch {
-        // Ignore subscriber errors
-      }
-    });
+  const notify = (value: T) => {
+    listeners.forEach(fn => { try { fn(value); } catch { /* ignore */ } });
   };
 
   return {
@@ -152,112 +119,14 @@ export const createBoolPref = (
     },
     get: () => {
       hydrateOnce();
-      if (hasPersisted || (writeFailed && memoryValue !== undefined)) {
-        return memoryValue!;
-      }
-      return memoryValue !== undefined ? memoryValue : fallbackDefault();
+      if (hasPersisted || (writeFailed && memoryValue !== undefined)) return memoryValue!;
+      return memoryValue !== undefined ? normalize(memoryValue) : fallback();
     },
-    set: (enabled: boolean) => {
-      hydrated = true;
-      memoryValue = enabled;
-      if (hasMmkv(store, 'boolean')) {
-        try {
-          store!.set!(key, enabled);
-          hasPersisted = true;
-          writeFailed = false;
-        } catch {
-          // Storage quota exceeded or private-browsing SecurityError: preserve in-memory state
-          hasPersisted = false;
-          writeFailed = true;
-        }
-      }
-      notify(enabled);
-      onAfterSet?.(enabled);
-    },
-    subscribe: (listener: BoolPrefListener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
-};
-
-/** Reactive MMKV-backed numeric preference store with clamping, first-read memory cache & safe fallback. */
-export const createNumberPref = (
-  store: StorageLike | null | undefined,
-  key: string,
-  defaultValue: number,
-  opts?: {
-    min?: number;
-    max?: number;
-    onAfterSet?: (value: number) => void;
-  }
-): NumberPrefStore => {
-  const listeners = new Set<NumberPrefListener>();
-  let hydrated = false;
-  let hasPersisted = false;
-  let memoryValue: number | undefined;
-  let writeFailed = false;
-
-  registerClearAllInvalidator(store, () => {
-    hydrated = false;
-    hasPersisted = false;
-    memoryValue = undefined;
-    writeFailed = false;
-  });
-
-  const clampValue = (raw: number): number => {
-    if (!Number.isFinite(raw)) return defaultValue;
-    let v = raw;
-    if (opts?.min !== undefined && v < opts.min) v = opts.min;
-    if (opts?.max !== undefined && v > opts.max) v = opts.max;
-    return v;
-  };
-
-  const hydrateOnce = () => {
-    if (hydrated) return;
-    hydrated = true;
-    if (hasMmkv(store, 'number')) {
-      try {
-        const persisted = store!.getNumber!(key);
-        if (persisted !== undefined && Number.isFinite(persisted)) {
-          hasPersisted = true;
-          memoryValue = clampValue(persisted);
-        }
-      } catch {
-        hasPersisted = false;
-      }
-    }
-  };
-
-  const notify = (value: number) => {
-    listeners.forEach(fn => {
-      try {
-        fn(value);
-      } catch {
-        // Ignore subscriber errors
-      }
-    });
-  };
-
-  return {
-    hasValue: () => {
-      hydrateOnce();
-      return hasPersisted || (writeFailed && memoryValue !== undefined);
-    },
-    get: () => {
-      hydrateOnce();
-      if (hasPersisted || (writeFailed && memoryValue !== undefined)) {
-        return memoryValue!;
-      }
-      return clampValue(memoryValue ?? defaultValue);
-    },
-    set: (raw: number) => {
-      const next = clampValue(raw);
+    set: (raw: T) => {
+      const next = normalize(raw);
       hydrated = true;
       memoryValue = next;
-      if (hasMmkv(store, 'number')) {
+      if (hasMmkv(store, kind)) {
         try {
           store!.set!(key, next);
           hasPersisted = true;
@@ -268,7 +137,7 @@ export const createNumberPref = (
         }
       }
       notify(next);
-      opts?.onAfterSet?.(next);
+      onAfterSet?.(next);
     },
     reset: () => {
       hydrated = true;
@@ -276,14 +145,55 @@ export const createNumberPref = (
       memoryValue = undefined;
       writeFailed = false;
       safeStorageRemove(store, key);
-      notify(defaultValue);
-      opts?.onAfterSet?.(defaultValue);
+      const def = fallback();
+      notify(def);
+      onAfterSet?.(def);
     },
-    subscribe: (listener: NumberPrefListener) => {
+    subscribe: (listener: (val: T) => void) => {
       listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
+      return () => { listeners.delete(listener); };
     },
   };
+}
+
+export const createBoolPref = (
+  store: StorageLike | null | undefined,
+  key: string,
+  defaultValue: boolean | (() => boolean),
+  onAfterSet?: (enabled: boolean) => void,
+): BoolPrefStore => {
+  const { hasValue, get, set, subscribe } = createPref<boolean>(
+    store,
+    key,
+    'boolean',
+    (s, k) => s.getBoolean!(k),
+    v => v,
+    () => (typeof defaultValue === 'function' ? defaultValue() : defaultValue),
+    onAfterSet,
+  );
+  return { hasValue, get, set, subscribe };
+};
+
+export const createNumberPref = (
+  store: StorageLike | null | undefined,
+  key: string,
+  defaultValue: number,
+  opts?: { min?: number; max?: number; onAfterSet?: (value: number) => void },
+): NumberPrefStore => {
+  const clamp = (raw: number) => {
+    if (!Number.isFinite(raw)) return defaultValue;
+    let v = raw;
+    if (opts?.min !== undefined && v < opts.min) v = opts.min;
+    if (opts?.max !== undefined && v > opts.max) v = opts.max;
+    return v;
+  };
+  return createPref<number>(
+    store,
+    key,
+    'number',
+    (s, k) => s.getNumber!(k),
+    clamp,
+    () => clamp(defaultValue),
+    opts?.onAfterSet,
+  );
 };

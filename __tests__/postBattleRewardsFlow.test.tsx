@@ -67,52 +67,13 @@ jest.mock('@/components/fighters', () => {
   };
 });
 
-jest.mock('@/components/enemies', () => {
-  const ReactActual = require('react');
-  const { Text: RNText } = require('react-native');
-  return {
-    EnemyAvatar: ({ testID, enemy }: { testID?: string; enemy: { name: string } }) =>
-      ReactActual.createElement(RNText, { testID }, enemy.name),
-  };
-});
+jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView('text'));
 
-jest.mock('@/components/weapons', () => {
-  const ReactActual = require('react');
-  const { Text: RNText } = require('react-native');
-  return {
-    WeaponAvatar: ({ testID, weapon }: { testID?: string; weapon: { name: string } }) =>
-      ReactActual.createElement(RNText, { testID }, weapon.name),
-  };
-});
+jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView('text'));
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const MockIcon = ({ name }: { name: string }) =>
-    ReactActual.createElement(View, { accessibilityLabel: `icon-${name}` });
-  return { __esModule: true, default: MockIcon, Icon: MockIcon };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
 
-jest.mock('react-native-svg', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const makeSvgMock = (name: string) => {
-    const Comp = (props: Record<string, unknown>) =>
-      ReactActual.createElement(View, props, props?.children as React.ReactNode);
-    Comp.displayName = name;
-    return Comp;
-  };
-  const SvgRoot = makeSvgMock('Svg');
-  return new Proxy(
-    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, unknown>,
-    {
-      get(target, prop: string) {
-        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
-        return target[prop];
-      },
-    }
-  );
-});
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 
 const INSETS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },

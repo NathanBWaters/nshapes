@@ -20,13 +20,7 @@ import {
 import * as nb3Preload from '@/components/papercraft/nb3Preload';
 import * as paperTextures from '@/utils/paperTextures';
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const MockIcon = ({ name }: { name: string }) =>
-    ReactActual.createElement(View, { accessibilityLabel: `icon-${name}` });
-  return { __esModule: true, default: MockIcon, Icon: MockIcon };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
 
 jest.mock('@/components/fighters', () => {
   const ReactActual = require('react');
@@ -37,14 +31,7 @@ jest.mock('@/components/fighters', () => {
   };
 });
 
-jest.mock('@/components/enemies', () => {
-  const ReactActual = require('react');
-  const { Text: RNText } = require('react-native');
-  return {
-    EnemyAvatar: ({ testID, enemy }: { testID?: string; enemy: { name: string } }) =>
-      ReactActual.createElement(RNText, { testID }, enemy.name),
-  };
-});
+jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView('text'));
 
 jest.mock('@/audio', () => {
   const band = new Proxy(
@@ -63,26 +50,7 @@ jest.mock('@/audio', () => {
   };
 });
 
-jest.mock('react-native-svg', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const makeSvgMock = (name: string) => {
-    const Comp = (props: Record<string, unknown>) =>
-      ReactActual.createElement(View, props, props?.children as React.ReactNode);
-    Comp.displayName = name;
-    return Comp;
-  };
-  const SvgRoot = makeSvgMock('Svg');
-  return new Proxy(
-    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, unknown>,
-    {
-      get(target, prop: string) {
-        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
-        return target[prop];
-      },
-    }
-  );
-});
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 
 const ROOT = path.resolve(__dirname, '..');
 

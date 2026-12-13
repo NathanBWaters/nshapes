@@ -11,8 +11,7 @@ import type { AttributeName, BoardConnection, BridgeTriggerType, Card, Color, Pl
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import { getLinkedDestructionPositions, arePositionsConnected } from '@/utils/connectionUtils';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
-import { applyEnemyStatModifiers } from '@/utils/enemyFactory';
-import { WEAPON_COUNTERS } from '@/utils/enemyEffects';
+import { applyWeaponCounter, WEAPON_COUNTERS } from '@/utils/enemyEffects';
 import type {
   EventPlace,
   FightLogLine,
@@ -41,7 +40,7 @@ import { BASE_RULES, DECK_RULES, TRICK_RULES } from '../data/rules';
 import { PASSIVE_TUNING } from '../data/passives';
 import { understudyRightCopies } from '../data/armory';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
-import { createRng, type Rng } from './rng';
+import { createMutableRng, type MutableRng, type Rng } from './rng';
 import {
   allSets,
   canMatchLockedCurse,
@@ -64,9 +63,10 @@ import {
   activeBlastShields,
   activeWipeInterceptors,
   effectiveWeaponIdAt,
-  liveRules,
+  liveRulesBundle,
   modifiersOf,
   type KeyedRule,
+  type LiveRulesBundle,
 } from './sources';
 import {
   cardExplicitMarks,
@@ -349,6 +349,7 @@ export interface Draft extends RunState {
   _overheals: number;
   _mods: Modifiers | null;
   _rules: KeyedRule[] | null;
+  _rulesBundle: LiveRulesBundle | null;
   _setCtx: SetContext | null;
   /** Non-foe multiplier of the triggering Set during its synchronous drain() (1 outside a Set) */
   _setMultiplier: number;
@@ -399,9 +400,20 @@ export interface Draft extends RunState {
   _lines: FightLogLine[];
   /** How the player's Set in this action was scored */
   _logSet: FightLogSetMath | null;
-  /** Lazy copy-on-write flags so empty TICKs never clone telemetry maps */
+  /** Lazy copy-on-write flags so quiet TICKs never clone untouched state */
   _ruleFiringsCloned?: boolean;
   _ruleZeroOpsCloned?: boolean;
+  _eventsCloned: boolean;
+  _deckCloned: boolean;
+  _weaponEvosCloned: boolean;
+  _synergyCloned: boolean;
+  _fmColorSetsCloned: boolean;
+  _fmWeaponEvosCloned: boolean;
+  _fmTrickPayoutsCloned: boolean;
+  _fmOwnTriggersCloned: boolean;
+  _roundStatsMatchCloned: boolean;
+  _roundStatsWeaponsCloned: boolean;
+  _scratch: DraftScratch;
   /** Storm Jellyfish: tier of the Storm that just ended this drain (so `stormChanged('end')` rules can check `stormTierAtLeast(2)`) */
   _lastEndedStormTier: 0 | 1 | 2;
   /** Recursion depth guard while growth procs trigger follow-up effects */
@@ -416,6 +428,10 @@ export interface Draft extends RunState {
   _ascendingEvoId: string | null;
   /** Face-down card IDs flipped back up during this action; emitted post-drain as `card_revealed` */
   _revealedCardIds: Set<string>;
+  /** Memoized `hasAnySet(board, attrs, allowLockedCurse) === true` board snapshot within this action */
+  _verifiedSetBoard: readonly Card[] | null;
+  _verifiedSetAttrs: readonly AttributeName[] | null;
+  _verifiedSetAllowLocked: boolean;
 }
 
 export const recordRuleFiring = (d: Draft, key: string) => {
@@ -436,130 +452,516 @@ export const recordRuleZeroOp = (d: Draft, key: string) => {
   d.ruleZeroOps[key] = (d.ruleZeroOps[key] ?? 0) + 1;
 };
 
+// Shared empty read-only arrays for untouched Draft transient slot lists (never mutated in place)
+const EMPTY_NUM_ARR: number[] = [];
+const EMPTY_STR_ARR: readonly string[] = [];
+
+interface DraftScratch {
+  rng: MutableRng;
+  foeRng: MutableRng;
+  weaponRng: MutableRng;
+  queue: { ev: FightEvent; chain: readonly string[]; setCtx: SetContext | null }[];
+  lines: FightLogLine[];
+  turnRuleFirings: Map<string, number>;
+  turnWeaponsTriggered: Set<string>;
+  turnTricksPaid: Set<TrickKind>;
+  drainBudget: { collateralCounts: Map<string, number>; evoEchoes: number };
+  ascendedThisAction: Set<string>;
+  revealedCardIds: Set<string>;
+}
+
+const SCRATCH_POOL: DraftScratch[] = [];
+
+const acquireScratch = (): DraftScratch =>
+  SCRATCH_POOL.pop() ?? {
+    rng: createMutableRng(0),
+    foeRng: createMutableRng(0),
+    weaponRng: createMutableRng(0),
+    queue: [],
+    lines: [],
+    turnRuleFirings: new Map(),
+    turnWeaponsTriggered: new Set(),
+    turnTricksPaid: new Set(),
+    drainBudget: { collateralCounts: new Map(), evoEchoes: 0 },
+    ascendedThisAction: new Set(),
+    revealedCardIds: new Set(),
+  };
+
+const releaseScratch = (sc: DraftScratch) => {
+  if (SCRATCH_POOL.length >= 8) return;
+  if (sc.queue.length > 0) sc.queue.length = 0;
+  if (sc.lines.length > 0) sc.lines.length = 0;
+  if (sc.turnRuleFirings.size > 0) sc.turnRuleFirings.clear();
+  if (sc.turnWeaponsTriggered.size > 0) sc.turnWeaponsTriggered.clear();
+  if (sc.turnTricksPaid.size > 0) sc.turnTricksPaid.clear();
+  if (sc.drainBudget.collateralCounts.size > 0) sc.drainBudget.collateralCounts.clear();
+  sc.drainBudget.evoEchoes = 0;
+  if (sc.ascendedThisAction.size > 0) sc.ascendedThisAction.clear();
+  if (sc.revealedCardIds.size > 0) sc.revealedCardIds.clear();
+  SCRATCH_POOL.push(sc);
+};
+
+/** Copy-on-write helpers keeping input `RunState` strictly immutable while skipping clones on quiet TICKs. */
+export const ensureMutableDeck = (d: Draft): Card[] => {
+  if (!d._deckCloned) {
+    d.deck = d.deck.slice();
+    d._deckCloned = true;
+  }
+  return d.deck;
+};
+
+export const ensureMutableWeaponEvolutions = (d: Draft) => {
+  if (!d._weaponEvosCloned) {
+    d.weaponEvolutions = d.weaponEvolutions.slice();
+    d._weaponEvosCloned = true;
+  }
+  return d.weaponEvolutions;
+};
+
+export const ensureMutableRoundStatsMatch = (d: Draft) => {
+  if (!d._roundStatsMatchCloned) {
+    d.roundStats.matchTimes = d.roundStats.matchTimes.slice();
+    d.roundStats.shapesMatched = new Set(d.roundStats.shapesMatched);
+    d.roundStats.colorsMatched = new Set(d.roundStats.colorsMatched);
+    d.roundStats.colorMatchCounts = new Map(d.roundStats.colorMatchCounts);
+    d._roundStatsMatchCloned = true;
+  }
+};
+
+export const recordWeaponEffectTriggered = (d: Draft, kind: string) => {
+  if (d.roundStats.weaponEffectsTriggered.has(kind)) return;
+  if (!d._roundStatsWeaponsCloned) {
+    d.roundStats.weaponEffectsTriggered = new Set(d.roundStats.weaponEffectsTriggered);
+    d._roundStatsWeaponsCloned = true;
+  }
+  d.roundStats.weaponEffectsTriggered.add(kind);
+};
+
+export const recordFmColorSet = (d: Draft, color: Color) => {
+  if (!d._fmColorSetsCloned) {
+    d.fightMetrics.colorSets = { ...d.fightMetrics.colorSets };
+    d._fmColorSetsCloned = true;
+  }
+  d.fightMetrics.colorSets[color] += 1;
+};
+
+export const recordFmWeaponEvo = (d: Draft, weaponId: string, updateDistinct = false) => {
+  if (!d._fmWeaponEvosCloned) {
+    d.fightMetrics.weaponEvos = { ...d.fightMetrics.weaponEvos };
+    d._fmWeaponEvosCloned = true;
+  }
+  d.fightMetrics.weaponEvos[weaponId] = (d.fightMetrics.weaponEvos[weaponId] ?? 0) + 1;
+  if (updateDistinct) {
+    d.fightMetrics.distinctWeaponsEvolved = Object.keys(d.fightMetrics.weaponEvos).length;
+  }
+};
+
+export const recordFmOwnTrigger = (d: Draft, weaponId: string) => {
+  if (!d._fmOwnTriggersCloned) {
+    d.fightMetrics.ownTriggers = { ...d.fightMetrics.ownTriggers };
+    d._fmOwnTriggersCloned = true;
+  }
+  d.fightMetrics.ownTriggers[weaponId] = (d.fightMetrics.ownTriggers[weaponId] ?? 0) + 1;
+};
+
+const ensureMutableSynergy = (d: Draft) => {
+  if (!d._synergyCloned) {
+    d.synergy = { ...d.synergy };
+    d.synergyPeak = { ...d.synergyPeak };
+    d.fightMetrics.synergy = { ...d.fightMetrics.synergy };
+    d.fightMetrics.synergyPeak = { ...d.fightMetrics.synergyPeak };
+    d._synergyCloned = true;
+  }
+};
+
+/**
+ * Constructor-built fast-properties records for Draft (184 fields) and RunState (140 fields).
+ *
+ * In V8, object literals with >127 properties fall back to dictionary mode (hash-table
+ * properties), making both construction and every property access ~20–40× slower.
+ * Constructor functions pre-size in-object fast properties (`%HasFastProperties === true`)
+ * while setting `RunStateRecord.prototype = Object.prototype` keeps returned `RunState`
+ * snapshots 100% indistinguishable from plain objects (`Object.getPrototypeOf(s) === Object.prototype`,
+ * `s.constructor === Object`, identical `Object.keys` / `JSON.stringify` / Jest `toStrictEqual`).
+ */
+function DraftRecord(this: Draft, s: RunState, hooks: FightHooks, sc: DraftScratch) {
+  sc.rng.reset(s.rng);
+  sc.foeRng.reset(s.foeRng ?? s.rng);
+  sc.weaponRng.reset(s.weaponRng ?? ((s.rng ^ 0x5bd1e995) >>> 0));
+
+  this.level = s.level;
+  this.fighter = s.fighter;
+  this.features = s.features;
+  this.rng = s.rng;
+  this.foeRng = s.foeRng;
+  this.weaponRng = s.weaponRng;
+  this.attributes = s.attributes;
+  this.deck = s.deck;
+  this.board = s.board;
+  this.connections = s.connections;
+  this.slotBonus = s.slotBonus;
+  this.slotBonusBySource = s.slotBonusBySource;
+  this.burnIgnitedBy = s.burnIgnitedBy;
+  this.growthStatDeltas = s.growthStatDeltas;
+  this.summitScaling = s.summitScaling;
+  this.refillBias = s.refillBias;
+  this.shadingOverrideUntilMs = s.shadingOverrideUntilMs;
+  this.fightScaling = s.fightScaling;
+  this.bankedEchoes = s.bankedEchoes;
+  this.suppressedEchoIgnitionsLeft = s.suppressedEchoIgnitionsLeft;
+  this.bankedSouls = s.bankedSouls;
+  this.nextParryWindowBonusPct = s.nextParryWindowBonusPct;
+  this.tightropeStreak = s.tightropeStreak;
+  this.evoCounters = s.evoCounters;
+  this.destroyedLinksHistory = s.destroyedLinksHistory;
+  this.coinsEarnedThisFight = s.coinsEarnedThisFight;
+  this.stats = s.stats;
+  this.baseChances = s.baseChances;
+  this.weapons = s.weapons;
+  this.hearts = s.hearts;
+  this.maxHearts = s.maxHearts;
+  this.shields = s.shields;
+  this.waveShields = s.waveShields;
+  this.wave = s.wave;
+  this.foe = s.foe;
+  this.foeName = s.foeName;
+  this.foeIcon = s.foeIcon;
+  this.foeHp = s.foeHp;
+  this.foeMaxHp = s.foeMaxHp;
+  this.totalDamage = s.totalDamage;
+  this.biggestHit = s.biggestHit;
+  this.matches = s.matches;
+  this.manualMatches = s.manualMatches;
+  this.mistakes = s.mistakes;
+  this.cleanStreak = s.cleanStreak;
+  this.maxCleanStreak = s.maxCleanStreak;
+  this.movesLeft = s.movesLeft;
+  this.timeLeft = s.timeLeft;
+  this.timeCap = s.timeCap;
+  this.timeBank = s.timeBank;
+  this.gear = { ...s.gear };
+  this.growth = s.growth;
+  this.synergy = s.synergy;
+  this.synergyPeak = s.synergyPeak;
+  this.fightBaseDamageBonus = s.fightBaseDamageBonus;
+  this.nextSetBonusDamage = s.nextSetBonusDamage;
+  this.pendingQuenchEffects = s.pendingQuenchEffects;
+  this.blankEvolutionRules = s.blankEvolutionRules;
+  this.ruleFirings = s.ruleFirings;
+  this.ruleZeroOps = s.ruleZeroOps;
+  this.growthMemo = s.growthMemo;
+  this.manualHintCardIds = s.manualHintCardIds;
+  this.elapsedMs = s.elapsedMs;
+  this.lastMatchAtMs = s.lastMatchAtMs;
+  this.realElapsedMs = s.realElapsedMs;
+  this.lastMatchRealMs = s.lastMatchRealMs;
+  this._lastMatchedNumber = s._lastMatchedNumber;
+  this._lastReusedSlots = s._lastReusedSlots;
+  this.replacing = s.replacing;
+  this.paidPinataIds = s.paidPinataIds;
+  this.burnMults = s.burnMults;
+  this.hintUsedThisSet = s.hintUsedThisSet;
+  this.hintCooldownMs = s.hintCooldownMs;
+  this.bonusCombo = s.bonusCombo;
+  this.coins = s.coins;
+  this.status = s.status;
+  this.endReason = s.endReason;
+  this.challengeMet = s.challengeMet;
+  this.roundStats = { ...s.roundStats };
+  this.events = s.events;
+  this.eventSeq = s.eventSeq;
+  this.log = s.log;
+  this.bonusDamagePerMatch = s.bonusDamagePerMatch;
+  this.coinBonusPercent = s.coinBonusPercent;
+  this.armory = s.armory;
+  this.weaponBuilds = s.weaponBuilds;
+  this.passives = s.passives;
+  this.passive = { ...s.passive };
+  this.ruleState = { ...s.ruleState };
+  this.doubleNext = s.doubleNext;
+  this.nextSetMultiplier = s.nextSetMultiplier;
+  this.frozenMs = s.frozenMs;
+  this.simplified = s.simplified;
+  this.surge = s.surge;
+  this.dimension = s.dimension ? { ...s.dimension } : s.dimension;
+  this.combo = s.combo;
+  this.maxCombo = s.maxCombo;
+  this.setsThisWave = s.setsThisWave;
+  this.overkillDamage = s.overkillDamage;
+  this.procAccum = s.procAccum;
+  this.purityChain = s.purityChain;
+  this.lastDiffCount = s.lastDiffCount;
+  this.maxPurityChain = s.maxPurityChain;
+  this.purityChainsTriggered = s.purityChainsTriggered;
+  this.threeStepPuritiesTriggered = s.threeStepPuritiesTriggered;
+  this.equippedEvolutions = s.equippedEvolutions;
+  this.unlockedWeaponEvolutions = s.unlockedWeaponEvolutions;
+  this.weaponEvolutions = s.weaponEvolutions;
+  this.evolutionsTriggered = s.evolutionsTriggered;
+  this.evoCounter = s.evoCounter;
+  this.evolutionLabTier = s.evolutionLabTier;
+  this.forgedEvolutions = s.forgedEvolutions;
+  this.timeBombIds = s.timeBombIds;
+  this.hazardRefills = { ...s.hazardRefills };
+  this.colorSets = { ...s.colorSets };
+  this.shapeSets = s.shapeSets;
+  this.shapeSetStreak = s.shapeSetStreak;
+  this.maxShapeSetStreak = s.maxShapeSetStreak;
+  this.trapsDefused = s.trapsDefused;
+  this.explosionsTriggered = s.explosionsTriggered;
+  this.bonusCardsMatched = s.bonusCardsMatched;
+  this.pinatasMatched = s.pinatasMatched;
+  this.fightMetrics = { ...s.fightMetrics };
+  this.parry = s.parry ? { ...s.parry } : null;
+  this.parriesLanded = s.parriesLanded;
+  this.perfectParriesLanded = s.perfectParriesLanded;
+  this.lastSetIgnition = s.lastSetIgnition;
+  this.sacrificeCooldownMs = s.sacrificeCooldownMs;
+  this.sacrificeUsedThisWave = s.sacrificeUsedThisWave;
+  this.mistakeRewardUsedThisSet = s.mistakeRewardUsedThisSet;
+  this.relief = s.relief;
+  this.tailwindActive = s.tailwindActive;
+  this.cauldronWager = s.cauldronWager;
+  this.activeChallengeIds = s.activeChallengeIds;
+  this.activeChallengeModifier = s.activeChallengeModifier;
+  this.completedChallengeIds = s.completedChallengeIds;
+  this.devClockFrozen = s.devClockFrozen;
+  this.isCoop = s.isCoop;
+  this.caged = s.caged;
+  this.openingTutorial = s.openingTutorial;
+
+  this._rng = sc.rng;
+  this._foeRng = sc.foeRng;
+  this._weaponRng = sc.weaponRng;
+  this._queue = sc.queue;
+  this._chain = EMPTY_STR_ARR;
+  this._firings = 0;
+  this._overheals = 0;
+  this._mods = null;
+  this._rules = null;
+  this._rulesBundle = null;
+  this._setCtx = null;
+  this._setMultiplier = 1;
+  this._setFold = null;
+  this._turnCardsDestroyed = 0;
+  this._turnCardsBurned = 0;
+  this._burnsThisAction = 0;
+  this._wipesThisAction = 0;
+  this._echoesThisAction = 0;
+  this._riftEchoedThisAction = false;
+  this._echoDepth = 0;
+  this._turnRuleFirings = sc.turnRuleFirings;
+  this._turnWeaponsTriggered = sc.turnWeaponsTriggered;
+  this._lastAreaSlots = EMPTY_NUM_ARR;
+  this._lastGrownSlots = EMPTY_NUM_ARR;
+  this._lastBurnedSlots = EMPTY_NUM_ARR;
+  this._lastHitSlots = EMPTY_NUM_ARR;
+  this._lastDrainedHoloSlots = EMPTY_NUM_ARR;
+  this._laserHitHoloSlots = EMPTY_NUM_ARR;
+  this._lastDestroyedLinkSlots = EMPTY_NUM_ARR;
+  this._lastEventSlots = EMPTY_NUM_ARR;
+  this._lastTriggerSlot = null;
+  this._lastLaserAxis = null;
+  this._oldMagnetSlot = null;
+  this._newMagnetSlot = null;
+  this._pendingStrikeSpec = null;
+  this._noRiftRetrigger = false;
+  this._turnTricksPaid = sc.turnTricksPaid;
+  this._hooks = hooks;
+  this._clock = false;
+  this._lines = sc.lines;
+  this._logSet = null;
+  this._ruleFiringsCloned = false;
+  this._ruleZeroOpsCloned = false;
+  this._eventsCloned = false;
+  this._deckCloned = false;
+  this._weaponEvosCloned = false;
+  this._synergyCloned = false;
+  this._fmColorSetsCloned = false;
+  this._fmWeaponEvosCloned = false;
+  this._fmTrickPayoutsCloned = false;
+  this._fmOwnTriggersCloned = false;
+  this._roundStatsMatchCloned = false;
+  this._roundStatsWeaponsCloned = false;
+  this._scratch = sc;
+  this._lastEndedStormTier = 0;
+  this._growthProcDepth = 0;
+  this._drainBudget = sc.drainBudget;
+  this._deferredEvoEvents = null;
+  this._ascendedThisAction = sc.ascendedThisAction;
+  this._ascendingEvoId = null;
+  this._revealedCardIds = sc.revealedCardIds;
+  this._verifiedSetBoard = null;
+  this._verifiedSetAttrs = null;
+  this._verifiedSetAllowLocked = false;
+}
+
+const DraftCtor = DraftRecord as unknown as new (s: RunState, hooks: FightHooks, sc: DraftScratch) => Draft;
+
+function RunStateRecord(
+  this: RunState,
+  d: Draft,
+  connections: RunState['connections'],
+  events: RunState['events'],
+  slotBonus: RunState['slotBonus']
+) {
+  this.level = d.level;
+  this.fighter = d.fighter;
+  this.features = d.features;
+  this.rng = d._rng.state;
+  this.foeRng = d._foeRng.state;
+  this.weaponRng = d._weaponRng.state;
+  this.attributes = d.attributes;
+  this.deck = d.deck;
+  this.board = d.board;
+  this.connections = connections;
+  this.slotBonus = slotBonus;
+  this.slotBonusBySource = d.slotBonusBySource;
+  this.burnIgnitedBy = d.burnIgnitedBy;
+  this.growthStatDeltas = d.growthStatDeltas;
+  this.summitScaling = d.summitScaling;
+  this.refillBias = d.refillBias;
+  this.shadingOverrideUntilMs = d.shadingOverrideUntilMs;
+  this.fightScaling = d.fightScaling;
+  this.bankedEchoes = d.bankedEchoes;
+  this.suppressedEchoIgnitionsLeft = d.suppressedEchoIgnitionsLeft;
+  this.bankedSouls = d.bankedSouls;
+  this.nextParryWindowBonusPct = d.nextParryWindowBonusPct;
+  this.tightropeStreak = d.tightropeStreak;
+  this.evoCounters = d.evoCounters;
+  this.destroyedLinksHistory = d.destroyedLinksHistory;
+  this.coinsEarnedThisFight = d.coinsEarnedThisFight;
+  this.stats = d.stats;
+  this.baseChances = d.baseChances;
+  this.weapons = d.weapons;
+  this.hearts = d.hearts;
+  this.maxHearts = d.maxHearts;
+  this.shields = d.shields;
+  this.waveShields = d.waveShields;
+  this.wave = d.wave;
+  this.foe = d.foe;
+  this.foeName = d.foeName;
+  this.foeIcon = d.foeIcon;
+  this.foeHp = d.foeHp;
+  this.foeMaxHp = d.foeMaxHp;
+  this.totalDamage = d.totalDamage;
+  this.biggestHit = d.biggestHit;
+  this.matches = d.matches;
+  this.manualMatches = d.manualMatches;
+  this.mistakes = d.mistakes;
+  this.cleanStreak = d.cleanStreak;
+  this.maxCleanStreak = d.maxCleanStreak;
+  this.movesLeft = d.movesLeft;
+  this.timeLeft = d.timeLeft;
+  this.timeCap = d.timeCap;
+  this.timeBank = d.timeBank;
+  this.gear = d.gear;
+  this.growth = d.growth;
+  this.synergy = d.synergy;
+  this.synergyPeak = d.synergyPeak;
+  this.fightBaseDamageBonus = d.fightBaseDamageBonus;
+  this.nextSetBonusDamage = d.nextSetBonusDamage;
+  this.pendingQuenchEffects = d.pendingQuenchEffects;
+  this.blankEvolutionRules = d.blankEvolutionRules;
+  this.ruleFirings = d.ruleFirings;
+  this.ruleZeroOps = d.ruleZeroOps;
+  this.growthMemo = d.growthMemo;
+  this.manualHintCardIds = d.manualHintCardIds;
+  this.elapsedMs = d.elapsedMs;
+  this.lastMatchAtMs = d.lastMatchAtMs;
+  this.realElapsedMs = d.realElapsedMs;
+  this.lastMatchRealMs = d.lastMatchRealMs;
+  this._lastMatchedNumber = d._lastMatchedNumber;
+  this._lastReusedSlots = d._lastReusedSlots;
+  this.replacing = d.replacing;
+  this.paidPinataIds = d.paidPinataIds;
+  this.burnMults = d.burnMults;
+  this.hintUsedThisSet = d.hintUsedThisSet;
+  this.hintCooldownMs = d.hintCooldownMs;
+  this.bonusCombo = d.bonusCombo;
+  this.coins = d.coins;
+  this.status = d.status;
+  this.endReason = d.endReason;
+  this.challengeMet = d.challengeMet;
+  this.roundStats = d.roundStats;
+  this.events = events;
+  this.eventSeq = d.eventSeq;
+  this.log = d.log;
+  this.bonusDamagePerMatch = d.bonusDamagePerMatch;
+  this.coinBonusPercent = d.coinBonusPercent;
+  this.armory = d.armory;
+  this.weaponBuilds = d.weaponBuilds;
+  this.passives = d.passives;
+  this.passive = d.passive;
+  this.ruleState = d.ruleState;
+  this.doubleNext = d.doubleNext;
+  this.nextSetMultiplier = d.nextSetMultiplier;
+  this.frozenMs = d.frozenMs;
+  this.simplified = d.simplified;
+  this.surge = d.surge;
+  this.dimension = d.dimension;
+  this.combo = d.combo;
+  this.maxCombo = d.maxCombo;
+  this.setsThisWave = d.setsThisWave;
+  this.overkillDamage = d.overkillDamage;
+  this.procAccum = d.procAccum;
+  this.purityChain = d.purityChain;
+  this.lastDiffCount = d.lastDiffCount;
+  this.maxPurityChain = d.maxPurityChain;
+  this.purityChainsTriggered = d.purityChainsTriggered;
+  this.threeStepPuritiesTriggered = d.threeStepPuritiesTriggered;
+  this.equippedEvolutions = d.equippedEvolutions;
+  this.unlockedWeaponEvolutions = d.unlockedWeaponEvolutions;
+  this.weaponEvolutions = d.weaponEvolutions;
+  this.evolutionsTriggered = d.evolutionsTriggered;
+  this.evoCounter = d.evoCounter;
+  this.evolutionLabTier = d.evolutionLabTier;
+  this.forgedEvolutions = d.forgedEvolutions;
+  this.timeBombIds = d.timeBombIds;
+  this.hazardRefills = d.hazardRefills;
+  this.colorSets = d.colorSets;
+  this.shapeSets = d.shapeSets;
+  this.shapeSetStreak = d.shapeSetStreak;
+  this.maxShapeSetStreak = d.maxShapeSetStreak;
+  this.trapsDefused = d.trapsDefused;
+  this.explosionsTriggered = d.explosionsTriggered;
+  this.bonusCardsMatched = d.bonusCardsMatched;
+  this.pinatasMatched = d.pinatasMatched;
+  this.fightMetrics = d.fightMetrics;
+  this.parry = d.parry;
+  this.parriesLanded = d.parriesLanded;
+  this.perfectParriesLanded = d.perfectParriesLanded;
+  this.lastSetIgnition = d.lastSetIgnition;
+  this.sacrificeCooldownMs = d.sacrificeCooldownMs;
+  this.sacrificeUsedThisWave = d.sacrificeUsedThisWave;
+  this.mistakeRewardUsedThisSet = d.mistakeRewardUsedThisSet;
+  this.relief = d.relief;
+  this.tailwindActive = d.tailwindActive;
+  this.cauldronWager = d.cauldronWager;
+  this.activeChallengeIds = d.activeChallengeIds;
+  this.activeChallengeModifier = d.activeChallengeModifier;
+  this.completedChallengeIds = d.completedChallengeIds;
+  this.devClockFrozen = d.devClockFrozen;
+  this.isCoop = d.isCoop;
+  this.caged = d.caged;
+  this.openingTutorial = d.openingTutorial;
+}
+RunStateRecord.prototype = Object.prototype;
+
+const RunStateCtor = RunStateRecord as unknown as new (
+  d: Draft,
+  connections: RunState['connections'],
+  events: RunState['events'],
+  slotBonus: RunState['slotBonus']
+) => RunState;
+
 /**
  * Note: `board` keeps its reference until something actually changes it
  * (always replace, never mutate in place). GameBoard treats a new board
  * array as "the board changed" and clears hints/selection state.
  */
-export const begin = (s: RunState, hooks: FightHooks): Draft => ({
-  ...s,
-  passive: { ...s.passive, stormAddedAttrs: [...(s.passive.stormAddedAttrs ?? [])] },
-  gear: { ...s.gear },
-  ruleState: { ...s.ruleState },
-  synergy: { ...s.synergy },
-  synergyPeak: { ...s.synergyPeak },
-  slotBonus: s.slotBonus ? [...s.slotBonus] : Array(s.board.length).fill(0),
-  slotBonusBySource: s.slotBonusBySource
-    ? s.slotBonusBySource.map(entry => ({ ...entry }))
-    : Array.from({ length: s.board.length }, () => ({})),
-  ...(s.burnIgnitedBy ? { burnIgnitedBy: { ...s.burnIgnitedBy } } : {}),
-  ...(s.growthStatDeltas
-    ? {
-        growthStatDeltas: Object.fromEntries(
-          Object.entries(s.growthStatDeltas).map(([k, v]) => [k, { ...v }])
-        ),
-      }
-    : {}),
-  ...(s.fightScaling
-    ? {
-        fightScaling: {
-          ...s.fightScaling,
-          ...(s.fightScaling.fightMults
-            ? {
-                fightMults: Object.fromEntries(
-                  Object.entries(s.fightScaling.fightMults).map(([k, b]) => [k, { ...b }])
-                ),
-              }
-            : {}),
-          ...(s.fightScaling.baseDamageBySource
-            ? {
-                baseDamageBySource: Object.fromEntries(
-                  Object.entries(s.fightScaling.baseDamageBySource).map(([k, v]) => [k, { ...v }])
-                ),
-              }
-            : {}),
-          ...(s.fightScaling.onceGuards ? { onceGuards: { ...s.fightScaling.onceGuards } } : {}),
-        },
-      }
-    : {}),
-  ...(s.evoCounters ? { evoCounters: { ...s.evoCounters } } : {}),
-  ...(s.destroyedLinksHistory ? { destroyedLinksHistory: [...s.destroyedLinksHistory] } : {}),
-  weaponEvolutions: s.weaponEvolutions.map(e => ({
-    ...e,
-    ...(e.seenCycleValues ? { seenCycleValues: [...e.seenCycleValues] } : {}),
-  })),
-  fightMetrics: {
-    ...s.fightMetrics,
-    synergy: { ...s.fightMetrics.synergy },
-    synergyPeak: { ...s.fightMetrics.synergyPeak },
-    colorSets: { ...s.fightMetrics.colorSets },
-    weaponEvos: { ...s.fightMetrics.weaponEvos },
-    trickPayouts: { ...s.fightMetrics.trickPayouts },
-    ownTriggers: { ...s.fightMetrics.ownTriggers },
-  },
-  hazardRefills: { ...s.hazardRefills },
-  colorSets: { ...s.colorSets },
-  parry: s.parry ? { ...s.parry } : null,
-  ...(s.dimension ? { dimension: { ...s.dimension, unlockedTraits: [...s.dimension.unlockedTraits] } } : {}),
-  roundStats: {
-    ...s.roundStats,
-    matchTimes: [...s.roundStats.matchTimes],
-    shapesMatched: new Set(s.roundStats.shapesMatched),
-    colorsMatched: new Set(s.roundStats.colorsMatched),
-    colorMatchCounts: new Map(s.roundStats.colorMatchCounts),
-    weaponEffectsTriggered: new Set(s.roundStats.weaponEffectsTriggered),
-  },
-  deck: [...s.deck],
-  connections: [...s.connections],
-  events: [...s.events],
-  _rng: createRng(s.rng),
-  _foeRng: createRng(s.foeRng ?? s.rng),
-  _weaponRng: createRng(s.weaponRng ?? ((s.rng ^ 0x5bd1e995) >>> 0)),
-  _queue: [],
-  _chain: [],
-  _firings: 0,
-  _overheals: 0,
-  _mods: null,
-  _rules: null,
-  _setCtx: null,
-  _setMultiplier: 1,
-  _setFold: null,
-  _turnCardsDestroyed: 0,
-  _turnCardsBurned: 0,
-  _burnsThisAction: 0,
-  _wipesThisAction: 0,
-  _echoesThisAction: 0,
-  _riftEchoedThisAction: false,
-  _echoDepth: 0,
-  _turnRuleFirings: new Map(),
-  _turnWeaponsTriggered: new Set(),
-  _lastAreaSlots: [],
-  _lastGrownSlots: [],
-  _lastBurnedSlots: [],
-  _lastHitSlots: [],
-  _lastDrainedHoloSlots: [],
-  _laserHitHoloSlots: [],
-  _lastDestroyedLinkSlots: [],
-  _lastEventSlots: [],
-  _lastTriggerSlot: null,
-  _lastLaserAxis: null,
-  _oldMagnetSlot: null,
-  _newMagnetSlot: null,
-  _pendingStrikeSpec: null,
-  _noRiftRetrigger: false,
-  _turnTricksPaid: new Set(),
-  _hooks: hooks,
-  _clock: false,
-  _lines: [],
-  _logSet: null,
-  _lastEndedStormTier: 0,
-  _growthProcDepth: 0,
-  _drainBudget: { collateralCounts: new Map(), evoEchoes: 0 },
-  _deferredEvoEvents: null,
-  _ascendedThisAction: new Set(),
-  _ascendingEvoId: null,
-  _revealedCardIds: new Set(),
-});
+export const begin = (s: RunState, hooks: FightHooks): Draft =>
+  new DraftCtor(s, hooks, acquireScratch());
 
 /**
  * Emit a single post-cascade `card_revealed` event for any face-down board cards
@@ -593,37 +995,31 @@ export const flushRevealedCards = (d: Draft) => {
 
 export const finish = (d: Draft, prev?: RunState): RunState => {
   flushRevealedCards(d);
-  const {
-    _rng, _foeRng, _weaponRng, _queue, _chain, _firings, _overheals, _mods, _rules,
-    _setCtx, _setMultiplier, _setFold, _turnCardsDestroyed, _turnCardsBurned, _burnsThisAction,
-    _wipesThisAction, _echoesThisAction, _riftEchoedThisAction, _echoDepth, _turnRuleFirings, _turnWeaponsTriggered,
-    _lastAreaSlots, _lastGrownSlots, _lastBurnedSlots, _lastHitSlots, _lastDrainedHoloSlots, _laserHitHoloSlots,
-    _lastDestroyedLinkSlots, _lastEventSlots, _lastTriggerSlot, _lastLaserAxis, _oldMagnetSlot, _newMagnetSlot,
-    _pendingStrikeSpec, _noRiftRetrigger,
-    _turnTricksPaid, _hooks, _clock,
-    _lines, _logSet, _ruleFiringsCloned, _ruleZeroOpsCloned, _lastEndedStormTier, _growthProcDepth,
-    _drainBudget, _deferredEvoEvents, _ascendedThisAction, _ascendingEvoId, _revealedCardIds, ...rest
-  } = d;
   const connections =
     prev &&
-    d.connections.length === prev.connections.length &&
-    d.connections.every((c, i) => c === prev.connections[i])
+    (d.connections === prev.connections ||
+      (d.connections.length === prev.connections.length &&
+        d.connections.every((c, i) => c === prev.connections[i])))
       ? prev.connections
       : d.connections;
   const events =
     prev &&
-    d.events.length === prev.events.length &&
-    d.events.every((e, i) => e === prev.events[i])
+    (d.events === prev.events ||
+      (d.events.length === prev.events.length &&
+        d.events.every((e, i) => e === prev.events[i])))
       ? prev.events
       : d.events;
   const slotBonus =
     prev?.slotBonus &&
     d.slotBonus &&
-    d.slotBonus.length === prev.slotBonus.length &&
-    d.slotBonus.every((v, i) => v === prev.slotBonus![i])
+    (d.slotBonus === prev.slotBonus ||
+      (d.slotBonus.length === prev.slotBonus.length &&
+        d.slotBonus.every((v, i) => v === prev.slotBonus![i])))
       ? prev.slotBonus
       : d.slotBonus;
-  return { ...rest, connections, events, slotBonus, rng: _rng.state, foeRng: _foeRng.state, weaponRng: _weaponRng.state };
+  const out = new RunStateCtor(d, connections, events, slotBonus);
+  releaseScratch(d._scratch);
+  return out;
 };
 
 /**
@@ -632,6 +1028,10 @@ export const finish = (d: Draft, prev?: RunState): RunState => {
  */
 export const emit = (d: Draft, type: RunEventType, amount?: number, text?: string, place?: EventPlace) => {
   d.eventSeq += 1;
+  if (!d._eventsCloned) {
+    d.events = d.events.slice();
+    d._eventsCloned = true;
+  }
   // Which rule (if any) caused it: the fight log names it, and the band plays that weapon's voice
   const source = d._chain[d._chain.length - 1];
   const causedByEvoId = currentEvoInChain(d);
@@ -945,6 +1345,10 @@ export const enqueue = (
   }
   else if (on === 'trick' && trick) {
     d._turnTricksPaid.add(trick);
+    if (!d._fmTrickPayoutsCloned) {
+      d.fightMetrics.trickPayouts = { ...d.fightMetrics.trickPayouts };
+      d._fmTrickPayoutsCloned = true;
+    }
     d.fightMetrics.trickPayouts[trick] = (d.fightMetrics.trickPayouts[trick] ?? 0) + 1;
     notifyEvoEvent(d, { on: 'trick', kind: trick });
   } else if (on === 'hurt') {
@@ -973,6 +1377,7 @@ export const bumpSynergy = (d: Draft, attr: SynergyAttrId, delta: number) => {
   if (!delta) return;
   const next = Math.max(0, (d.synergy[attr] ?? 0) + delta);
   if (next === d.synergy[attr]) return;
+  ensureMutableSynergy(d);
   d.synergy[attr] = next;
   if (next > (d.synergyPeak[attr] ?? 0)) d.synergyPeak[attr] = next;
   d.fightMetrics.synergy[attr] = next;
@@ -984,6 +1389,7 @@ export const setSynergy = (d: Draft, attr: SynergyAttrId, value: number) => {
   const next = Math.max(0, Math.round(value));
   const prev = d.synergy[attr] ?? 0;
   if (next === prev) return;
+  ensureMutableSynergy(d);
   d.synergy[attr] = next;
   if (next > (d.synergyPeak[attr] ?? 0)) d.synergyPeak[attr] = next;
   d.fightMetrics.synergy[attr] = next;
@@ -1107,7 +1513,8 @@ const sourceInputs = (d: RunState) => ({
 });
 
 export const mods = (d: Draft): Modifiers => (d._mods ??= modifiersOf(sourceInputs(d)));
-export const liveRulesOf = (d: Draft): KeyedRule[] => (d._rules ??= liveRules(sourceInputs(d)));
+export const liveRulesBundleOf = (d: Draft): LiveRulesBundle => (d._rulesBundle ??= liveRulesBundle(sourceInputs(d)));
+export const liveRulesOf = (d: Draft): KeyedRule[] => (d._rules ??= liveRulesBundleOf(d).rules);
 export const blastShieldsOf = (d: Draft) => activeBlastShields(sourceInputs(d));
 export const wipeInterceptorsOf = (d: Draft) => activeWipeInterceptors(sourceInputs(d));
 
@@ -1124,8 +1531,20 @@ const CHANCE_STATS: Record<WeaponTriggerKind, keyof PlayerStats> = {
   growth: 'boardGrowthChance',
 };
 
-export const chanceStatsOf = (stats: PlayerStats): Record<string, number> =>
-  Object.fromEntries(Object.values(CHANCE_STATS).map(k => [k, stats[k] as number]));
+const CHANCE_STAT_KEYS: readonly (keyof PlayerStats)[] = Object.values(CHANCE_STATS);
+const COUNTER_MOD_BY_STAT: Partial<Record<keyof PlayerStats, keyof ReturnType<RunState['foe']['getStatModifiers']>>> = {};
+for (const info of Object.values(WEAPON_COUNTERS)) {
+  COUNTER_MOD_BY_STAT[info.stat] = info.modifier;
+}
+
+export const chanceStatsOf = (stats: PlayerStats): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (let i = 0; i < CHANCE_STAT_KEYS.length; i++) {
+    const k = CHANCE_STAT_KEYS[i];
+    out[k] = stats[k] as number;
+  }
+  return out;
+};
 
 export interface ActiveWeaponCounter {
   type: keyof typeof WEAPON_COUNTERS;
@@ -1163,15 +1582,15 @@ export const activeEnemyCounters = (
 
 /** Re-apply live enemy weapon counters (e.g. Kraken's Tentacle Lock) without rebuilding rules/modifiers. */
 export const syncEnemyCounters = (d: Draft) => {
-  const uncountered: PlayerStats = { ...d.stats };
-  for (const key of Object.values(CHANCE_STATS)) {
-    (uncountered as unknown as Record<string, number>)[key] = Math.round(d.baseChances[key] ?? 0);
-  }
-  // Wire enemy weapon counters (Wet Crab, Kraken's Grasp, Goblin Saboteur, Polar Guardian, etc.)
-  const effective = applyEnemyStatModifiers(uncountered, d.foe);
+  const statMods = d.foe?.getStatModifiers?.();
   let stats = d.stats;
-  for (const key of Object.values(CHANCE_STATS)) {
-    const want = effective[key] as number;
+  for (let i = 0; i < CHANCE_STAT_KEYS.length; i++) {
+    const key = CHANCE_STAT_KEYS[i];
+    let want = Math.round(d.baseChances[key] ?? 0);
+    const modKey = COUNTER_MOD_BY_STAT[key];
+    if (modKey && statMods && statMods[modKey]) {
+      want = applyWeaponCounter(want);
+    }
     if (stats[key] !== want) {
       if (stats === d.stats) stats = { ...stats };
       (stats as unknown as Record<string, number>)[key] = want;
@@ -1184,6 +1603,7 @@ export const syncEnemyCounters = (d: Draft) => {
 export const refreshSources = (d: Draft) => {
   d._mods = null;
   d._rules = null;
+  d._rulesBundle = null;
   syncEnemyCounters(d);
 };
 
@@ -1295,9 +1715,10 @@ export const returnToDeck = (d: Draft, cards: readonly Card[]) => {
     }
     if (changed) d.burnIgnitedBy = nextIgn;
   }
+  const deck = ensureMutableDeck(d);
   for (const c of cards) {
-    const from = Math.min(d.deck.length, Math.max(cards.length, Math.ceil(d.deck.length * DECK_RULES.returnDepth)));
-    d.deck.splice(from + Math.floor(d._rng.next() * (d.deck.length - from + 1)), 0, toDeckCard(c));
+    const from = Math.min(deck.length, Math.max(cards.length, Math.ceil(deck.length * DECK_RULES.returnDepth)));
+    deck.splice(from + Math.floor(d._rng.next() * (deck.length - from + 1)), 0, toDeckCard(c));
   }
 };
 
@@ -1603,7 +2024,7 @@ const placeTargetedCard = (
   let base: Card;
   if (deckIdx >= 0) {
     base = d.deck[deckIdx];
-    d.deck.splice(deckIdx, 1);
+    ensureMutableDeck(d).splice(deckIdx, 1);
   } else {
     base = {
       id: 'synth',
@@ -2146,7 +2567,7 @@ export const addCoins = (d: Draft, base: number) => {
     for (const bw of rollBridges(d, 'onCoinGain')) {
       if (bw.bridgeEffect?.effect === 'gainHint') {
         addHints(d, bw.bridgeEffect.amount ?? 1);
-        d.roundStats.weaponEffectsTriggered.add('hint');
+        recordWeaponEffectTriggered(d, 'hint');
         enqueue(d, 'weapon', 'hint');
         notifyBridgeTriggered(d, bw);
       }
@@ -2644,7 +3065,7 @@ export const destroyCards = (
       if (powerAdd > 0) next = addCardPower(next, powerAdd, dullSource);
       return next;
     });
-    d.roundStats.weaponEffectsTriggered.add('laser');
+    recordWeaponEffectTriggered(d, 'laser');
     d.fightMetrics.lasers += 1;
     if (m.dullLasers.markCards) bumpSynergy(d, 'marks', targets.length);
     if (powerAdd > 0) bumpSynergy(d, 'board_power', powerAdd * targets.length);
@@ -2807,7 +3228,7 @@ export const destroyCards = (
     }
   }
   if (destroyed.length + armored.length === 0) return 0;
-  d.roundStats.weaponEffectsTriggered.add(kind);
+  recordWeaponEffectTriggered(d, kind);
   if (kind === 'explosion') {
     d.explosionsTriggered += 1;
     d.fightMetrics.blasts += 1;
@@ -2948,7 +3369,7 @@ export const kindleEmberSlots = (
     emberUntil: d.elapsedMs + (opts?.whiteHot ? whiteHotMs : fullMs),
     emberSetsLeft: undefined,
   }));
-  d.roundStats.weaponEffectsTriggered.add('fire');
+  recordWeaponEffectTriggered(d, 'fire');
   emit(d, 'ember_kindle', chosen.length, opts?.whiteHot ? 'White-Hot!' : undefined, { slots: chosen });
   return chosen.length;
 };
@@ -2998,7 +3419,7 @@ export const igniteCardSlots = (
 
   const chosen = [...new Set(rawSlots)].filter(i => touchable(d, i) && !d.board[i]?.onFire);
   if (chosen.length === 0) return 0;
-  d.roundStats.weaponEffectsTriggered.add('fire');
+  recordWeaponEffectTriggered(d, 'fire');
   const stamp = d.elapsedMs + 1;
   if (burnMult !== 1) {
     const nextMults = { ...(d.burnMults ?? {}) };
@@ -3538,8 +3959,10 @@ export const redeal = (d: Draft) => {
   for (const i of idx) {
     if (d.board[i].isDud) clearedDuds += 1;
   }
-  idx.forEach(i => d.deck.push(toDeckCard(d.board[i])));
-  d.deck = d._rng.shuffle(d.deck);
+  const deck = ensureMutableDeck(d);
+  for (let k = 0; k < idx.length; k++) deck.push(toDeckCard(d.board[idx[k]]));
+  d.deck = d._rng.shuffle(deck);
+  d._deckCloned = true;
   refill(d, idx, { skipFoeDrawEffects: true, quiet: true });
   for (let k = 0; k < clearedDuds; k++) {
     bumpSynergy(d, 'hazards', 1);
@@ -3805,14 +4228,23 @@ const countHazardRefills = (d: Draft, indices: number[]) => {
 
 /** Keep trap bookkeeping honest after the board moved: forget gone bombs, re-aim or clear stray snares. */
 export const syncTraps = (d: Draft) => {
-  if (d.timeBombIds.length) {
-    const live = new Set(d.board.filter(c => c.hasCountdown).map(c => c.id));
+  const board = d.board;
+  const len = board.length;
+  if (d.timeBombIds.length > 0) {
+    const live = new Set<string>();
+    for (let i = 0; i < len; i++) {
+      if (board[i].hasCountdown) live.add(board[i].id);
+    }
     const kept = d.timeBombIds.filter(id => live.has(id));
     if (kept.length !== d.timeBombIds.length) d.timeBombIds = kept;
   }
-  const fix: number[] = [];
-  d.board.forEach((c, i) => {
-    if (c.snare && snareTarget(i, c.snare, d.board.length) === null) fix.push(i);
-  });
-  updateCards(d, fix, (c, ) => ({ ...c, snare: undefined }));
+  let fix: number[] | null = null;
+  for (let i = 0; i < len; i++) {
+    const snare = board[i].snare;
+    if (snare && snareTarget(i, snare, len) === null) {
+      if (!fix) fix = [];
+      fix.push(i);
+    }
+  }
+  if (fix) updateCards(d, fix, c => ({ ...c, snare: undefined }));
 };

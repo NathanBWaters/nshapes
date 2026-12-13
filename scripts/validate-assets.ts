@@ -1,30 +1,7 @@
 /**
  * Asset, Caching & Bundle Performance Budget Validator (`scripts/validate-assets.ts`).
- *
- * Prevents iPhone 14 Mobile Safari & iOS asset/texture/bundle regressions:
- *  1. Any enemy assets under `assets/enemies/**` are optimized WebP (`<= 400 KB`,
- *     `<= 1280×1280`, zero raw PNG regressions).
- *  2. (reserved — legacy enemy sprite thumb sheet removed with the NB3 alien standee overhaul)
- *  3. All `assets/backdrops/*` are optimized WebP (`<= 120 KB` each, zero PNGs).
- *  4. All `assets/papercraft/**` are optimized WebP (zero PNGs, `<= 120 KB` each,
- *     `<= 1400 px` max edge, `<= 1.0 MP` each; non-HD papercraft `<= 3.5 MB`,
- *     on-demand `weapons-hd/` `<= 2.4 MB`, combined `<= 5.8 MB`).
- *  5. Dual-tier Armory weapon resolution integrity:
- *     - Every weapon in `ALL_ARMORY_WEAPON_IDS` has matching `weapons/<id>.webp` (`sm`,
- *       `160px`, `<= 20 KB`) and `weapons-hd/<id>.webp` (`hd`, `400–480px`, `<= 70 KB`)
- *       assets registered in `NB3_WEAPON_ICONS` & `NB3_WEAPON_ICONS_HD` with matching
- *       aspect ratios (`|Δar| <= 0.03`).
- *     - Static TypeScript AST scan of every `<WeaponArtIcon>` & `<PassiveArtIcon>` callsite
- *       across `src/` & `app/` guarantees on-disk pixel resolution meets `>= 2.5×` Retina
- *       density at the largest rendered logical size, bans forcing `tier="sm"` on large
- *       weapons or `tier="hd"` on tiny icons, bans bypassing `<WeaponArtIcon>` via direct
- *       `NB3_WEAPON_ICONS` indexing, and guarantees `nb3Preload.ts` never eagerly warms HD.
- *  6. All `assets/textures/*` are optimized WebP (zero PNGs, `<= 256×256` each,
- *     total `<= 100 KB`).
- *  7. `public/_headers` configures `immutable` `Cache-Control` for both
- *     `/_expo/static/*` and `/assets/*`.
- *  8. `babel.config.js` retains `omitNativeOnlyData` on `react-native-worklets/plugin`
- *     for Web builds so dead worklet source strings stay stripped.
+ * Validates WebP budgets across enemies/backdrops/papercraft/textures, dual-tier weapon
+ * resolution & AST callsite Retina density, `public/_headers`, and `babel.config.js`.
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -32,399 +9,188 @@ import ts from 'typescript';
 import { ALL_ARMORY_WEAPON_IDS } from '../src/adventure/data/armory';
 
 const ROOT = path.resolve(__dirname, '..');
-
-const KB = 1024;
-const MB = 1024 * 1024;
-
+const KB = 1024, MB = 1024 * 1024;
 const BUDGETS = {
-  enemyAssetMaxBytes: 400 * KB,
-  enemyAssetMaxDim: 1280,
-  backdropMaxBytes: 120 * KB,
-  backdropMaxW: 1280,
-  backdropMaxH: 720,
-  papercraftFileMaxBytes: 120 * KB,
-  papercraftStandardTotalMaxBytes: Math.round(3.5 * MB),
-  papercraftCombinedTotalMaxBytes: Math.round(5.8 * MB),
-  papercraftMaxEdge: 1400,
-  papercraftMaxPixels: 1_000_000,
-  weaponSmMaxBytes: 20 * KB,
-  weaponSmTotalMaxBytes: 650 * KB,
-  weaponSmMaxEdgeCeiling: 168,
-  weaponHdMaxBytes: 70 * KB,
-  weaponHdTotalMaxBytes: Math.round(2.4 * MB),
-  weaponAspectMaxDelta: 0.03,
-  minRetinaDensityRatio: 2.5,
-  texturesTotalMaxBytes: 100 * KB,
-  texturesMaxDim: 256,
+  enemyAssetMaxBytes: 400 * KB, enemyAssetMaxDim: 1280,
+  backdropMaxBytes: 120 * KB, backdropMaxW: 1280, backdropMaxH: 720,
+  papercraftFileMaxBytes: 120 * KB, papercraftStandardTotalMaxBytes: Math.round(3.5 * MB),
+  papercraftCombinedTotalMaxBytes: Math.round(5.8 * MB), papercraftMaxEdge: 1400, papercraftMaxPixels: 1_000_000,
+  weaponSmMaxBytes: 20 * KB, weaponSmTotalMaxBytes: 650 * KB, weaponSmMaxEdgeCeiling: 168,
+  weaponHdMaxBytes: 70 * KB, weaponHdTotalMaxBytes: Math.round(2.4 * MB), weaponAspectMaxDelta: 0.03,
+  minRetinaDensityRatio: 2.5, texturesTotalMaxBytes: 100 * KB, texturesMaxDim: 256,
 } as const;
 
-interface ImageDims {
-  w: number;
-  h: number;
-}
+interface ImageDims { w: number; h: number; }
+interface ScannedWebp { file: string; relPath: string; bytes: number; dims: ImageDims; }
+const rel = (absPath: string) => path.relative(ROOT, absPath).replace(/\\/g, '/');
+const fmtKb = (bytes: number) => `${(bytes / KB).toFixed(1)} KB`;
 
 function readWebpDims(buf: Buffer): ImageDims | null {
-  if (buf.length < 30) return null;
-  if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WEBP') {
-    return null;
-  }
+  if (buf.length < 30 || buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WEBP') return null;
   const chunk = buf.toString('ascii', 12, 16);
-  if (chunk === 'VP8X') {
-    const w = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
-    const h = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
-    return { w, h };
-  }
-  if (chunk === 'VP8 ') {
-    // Lossy VP8 bitstream frame header starts at offset 20 (chunk header 12..20, frame tag 20..23, sync code 23..26)
-    const w = buf.readUInt16LE(26) & 0x3fff;
-    const h = buf.readUInt16LE(28) & 0x3fff;
-    return { w, h };
-  }
-  if (chunk === 'VP8L') {
-    const bits = buf.readUInt32LE(21);
-    const w = (bits & 0x3fff) + 1;
-    const h = ((bits >> 14) & 0x3fff) + 1;
-    return { w, h };
-  }
+  if (chunk === 'VP8X') return { w: 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16)), h: 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16)) };
+  if (chunk === 'VP8 ') return { w: buf.readUInt16LE(26) & 0x3fff, h: buf.readUInt16LE(28) & 0x3fff };
+  if (chunk === 'VP8L') { const bits = buf.readUInt32LE(21); return { w: (bits & 0x3fff) + 1, h: ((bits >> 14) & 0x3fff) + 1 }; }
   return null;
 }
 
 function walkFiles(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
   const out: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === '.DS_Store') continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      out.push(...walkFiles(full));
-    } else if (entry.isFile()) {
-      out.push(full);
-    }
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name === '.DS_Store') continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...walkFiles(full));
+    else if (e.isFile()) out.push(full);
   }
   return out.sort();
 }
 
-function rel(absPath: string): string {
-  return path.relative(ROOT, absPath).replace(/\\/g, '/');
+function scanWebpDir(
+  relDir: string, errors: string[],
+  limits: { maxBytes?: number; maxW?: number; maxH?: number; maxEdge?: number; maxPixels?: number; nonEmpty?: boolean },
+): { items: ScannedWebp[]; totalBytes: number; maxBytes: number } {
+  const files = walkFiles(path.join(ROOT, relDir));
+  if (limits.nonEmpty && !files.length) errors.push(`No assets found under ${relDir}/.`);
+  const items: ScannedWebp[] = [];
+  let totalBytes = 0, maxBytes = 0;
+  for (const file of files) {
+    const relPath = rel(file);
+    if (path.extname(file).toLowerCase() !== '.webp') { errors.push(`Non-WebP asset in ${relDir}/: ${relPath} (must be optimized .webp).`); continue; }
+    const buf = fs.readFileSync(file);
+    totalBytes += buf.length;
+    if (buf.length > maxBytes) maxBytes = buf.length;
+    const dims = readWebpDims(buf);
+    if (!dims) { errors.push(`${relPath} is not a valid WebP image.`); continue; }
+    if (limits.maxBytes && buf.length > limits.maxBytes) errors.push(`${relPath} is ${fmtKb(buf.length)} (budget <= ${fmtKb(limits.maxBytes)}).`);
+    if (limits.maxW && limits.maxH && (dims.w > limits.maxW || dims.h > limits.maxH)) errors.push(`${relPath} is ${dims.w}x${dims.h} (budget <= ${limits.maxW}x${limits.maxH}).`);
+    if (limits.maxEdge && Math.max(dims.w, dims.h) > limits.maxEdge) errors.push(`${relPath} is ${dims.w}x${dims.h} (max edge budget <= ${limits.maxEdge}px).`);
+    if (limits.maxPixels && dims.w * dims.h > limits.maxPixels) errors.push(`${relPath} has ${(dims.w * dims.h).toLocaleString()} px (budget <= ${limits.maxPixels.toLocaleString()} px).`);
+    items.push({ file, relPath, bytes: buf.length, dims });
+  }
+  return { items, totalBytes, maxBytes };
 }
 
-function fmtKb(bytes: number): string {
-  return `${(bytes / KB).toFixed(1)} KB`;
-}
-
-function checkHeadersFile(errors: string[]): void {
+function checkStaticConfigs(errors: string[]): void {
   const headersPath = path.join(ROOT, 'public', '_headers');
-  if (!fs.existsSync(headersPath)) {
-    errors.push('Missing `public/_headers` Cloudflare immutable caching configuration.');
-    return;
-  }
-  const content = fs.readFileSync(headersPath, 'utf8');
-  const lines = content.split(/\r?\n/);
-
-  const blocks = new Map<string, string[]>();
-  let currentPath: string | null = null;
-  for (const rawLine of lines) {
-    const trimmed = rawLine.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    if (!/^\s/.test(rawLine) && trimmed.startsWith('/')) {
-      currentPath = trimmed;
-      if (!blocks.has(currentPath)) blocks.set(currentPath, []);
-    } else if (currentPath) {
-      blocks.get(currentPath)!.push(trimmed);
+  if (!fs.existsSync(headersPath)) errors.push('Missing `public/_headers` Cloudflare immutable caching configuration.');
+  else {
+    const blocks = new Map<string, string[]>();
+    let cur: string | null = null;
+    for (const raw of fs.readFileSync(headersPath, 'utf8').split(/\r?\n/)) {
+      const t = raw.trim();
+      if (!t || t.startsWith('#')) continue;
+      if (!/^\s/.test(raw) && t.startsWith('/')) { cur = t; if (!blocks.has(t)) blocks.set(t, []); }
+      else if (cur) blocks.get(cur)!.push(t);
+    }
+    for (const route of ['/_expo/static/*', '/assets/*']) {
+      const hdrs = blocks.get(route);
+      if (!hdrs?.length) errors.push(`public/_headers is missing route block \`${route}\`.`);
+      else if (!hdrs.some(h => /^cache-control\s*:/i.test(h) && /\bimmutable\b/i.test(h))) errors.push(`public/_headers route \`${route}\` must set \`Cache-Control\` with \`immutable\`.`);
     }
   }
-
-  for (const requiredRoute of ['/_expo/static/*', '/assets/*']) {
-    const hdrs = blocks.get(requiredRoute);
-    if (!hdrs || hdrs.length === 0) {
-      errors.push(`public/_headers is missing route block \`${requiredRoute}\`.`);
-      continue;
-    }
-    const hasImmutable = hdrs.some(
-      (h) => /^cache-control\s*:/i.test(h) && /\bimmutable\b/i.test(h)
-    );
-    if (!hasImmutable) {
-      errors.push(
-        `public/_headers route \`${requiredRoute}\` must set \`Cache-Control\` with \`immutable\`.`
-      );
-    }
-  }
-}
-
-function checkBabelWorkletsConfig(errors: string[]): void {
   const babelPath = path.join(ROOT, 'babel.config.js');
-  if (!fs.existsSync(babelPath)) {
-    errors.push('Missing `babel.config.js`.');
-    return;
-  }
-  const content = fs.readFileSync(babelPath, 'utf8');
-  if (!content.includes('react-native-worklets/plugin')) {
-    errors.push('babel.config.js must register `react-native-worklets/plugin`.');
-  }
-  if (!/omitNativeOnlyData\s*:\s*true/.test(content)) {
-    errors.push(
-      'babel.config.js must retain `omitNativeOnlyData: true` on Web worklets to strip ~450 KB of dead `__initData.code` strings.'
-    );
+  if (!fs.existsSync(babelPath)) errors.push('Missing `babel.config.js`.');
+  else {
+    const content = fs.readFileSync(babelPath, 'utf8');
+    if (!content.includes('react-native-worklets/plugin')) errors.push('babel.config.js must register `react-native-worklets/plugin`.');
+    if (!/omitNativeOnlyData\s*:\s*true/.test(content)) errors.push('babel.config.js must retain `omitNativeOnlyData: true` on Web worklets to strip ~450 KB of dead `__initData.code` strings.');
   }
 }
 
-interface WeaponRegistryMeta {
-  smMaxPx: number;
-  hdMinPx: number;
-  hdMaxPx: number;
-  smSlugs: Set<string>;
-  hdSlugs: Set<string>;
-}
-
-function parseWeaponIconRegistry(iconAssetsSrc: string): WeaponRegistryMeta {
-  const readConst = (name: string): number => {
-    const m = iconAssetsSrc.match(new RegExp(`export\\s+const\\s+${name}\\s*=\\s*(\\d+)`));
-    return m ? Number(m[1]) : 0;
-  };
-  const readRecordSlugs = (constName: string, folder: string): Set<string> => {
-    const blockRe = new RegExp(`export\\s+const\\s+${constName}\\s*:[^=]*=\\s*\\{([\\s\\S]*?)\\};`);
-    const m = iconAssetsSrc.match(blockRe);
-    const out = new Set<string>();
-    if (!m) return out;
-    const itemRe = new RegExp(`assets/papercraft/${folder}/([a-z0-9-]+)\\.webp`, 'g');
-    let hit: RegExpExecArray | null;
-    while ((hit = itemRe.exec(m[1])) !== null) {
-      out.add(hit[1]);
-    }
-    return out;
+function parseWeaponIconRegistry(src: string) {
+  const readConst = (name: string) => Number(src.match(new RegExp(`export\\s+const\\s+${name}\\s*=\\s*(\\d+)`))?.[1] ?? 0);
+  const readSlugs = (constName: string, folder: string) => {
+    const m = src.match(new RegExp(`export\\s+const\\s+${constName}\\s*:[^=]*=\\s*\\{([\\s\\S]*?)\\};`));
+    return new Set(m ? Array.from(m[1].matchAll(new RegExp(`assets/papercraft/${folder}/([a-z0-9-]+)\\.webp`, 'g')), h => h[1]) : []);
   };
   return {
-    smMaxPx: readConst('WEAPON_ART_SM_MAX_PX'),
-    hdMinPx: readConst('WEAPON_ART_HD_MIN_PX'),
-    hdMaxPx: readConst('WEAPON_ART_HD_MAX_PX'),
-    smSlugs: readRecordSlugs('NB3_WEAPON_ICONS', 'weapons'),
-    hdSlugs: readRecordSlugs('NB3_WEAPON_ICONS_HD', 'weapons-hd'),
+    smMaxPx: readConst('WEAPON_ART_SM_MAX_PX'), hdMinPx: readConst('WEAPON_ART_HD_MIN_PX'), hdMaxPx: readConst('WEAPON_ART_HD_MAX_PX'),
+    smSlugs: readSlugs('NB3_WEAPON_ICONS', 'weapons'), hdSlugs: readSlugs('NB3_WEAPON_ICONS_HD', 'weapons-hd'),
   };
 }
 
-/**
- * Evaluates the numeric upper bound of a TypeScript AST expression (literals,
- * ternaries, local `const` bindings, arithmetic, `Math.max`/`min`/`round`).
- */
-function evalNumericMax(
-  expr: ts.Expression,
-  localConsts: ReadonlyMap<string, ts.Expression>,
-  seen: Set<string> = new Set()
-): number | null {
-  if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr) || ts.isNonNullExpression(expr)) {
-    return evalNumericMax(expr.expression, localConsts, seen);
-  }
-  if (ts.isNumericLiteral(expr)) {
-    return Number(expr.text);
-  }
-  if (ts.isPrefixUnaryExpression(expr) && expr.operator === ts.SyntaxKind.MinusToken) {
-    const inner = evalNumericMax(expr.operand, localConsts, seen);
-    return inner !== null ? -inner : null;
-  }
-  if (ts.isIdentifier(expr)) {
-    const name = expr.text;
-    if (seen.has(name)) return null;
-    const bound = localConsts.get(name);
-    if (!bound) return null;
-    const nextSeen = new Set(seen);
-    nextSeen.add(name);
-    return evalNumericMax(bound, localConsts, nextSeen);
-  }
+const BIN_OPS: Partial<Record<ts.SyntaxKind, (l: number, r: number) => number | null>> = {
+  [ts.SyntaxKind.PlusToken]: (l, r) => l + r, [ts.SyntaxKind.MinusToken]: (l, r) => l - r,
+  [ts.SyntaxKind.AsteriskToken]: (l, r) => l * r, [ts.SyntaxKind.SlashToken]: (l, r) => (r !== 0 ? l / r : null),
+  [ts.SyntaxKind.QuestionQuestionToken]: Math.max, [ts.SyntaxKind.BarBarToken]: Math.max,
+};
+
+function evalNumericMax(expr: ts.Expression, consts: ReadonlyMap<string, ts.Expression>, seen = new Set<string>()): number | null {
+  if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr) || ts.isNonNullExpression(expr)) return evalNumericMax(expr.expression, consts, seen);
+  if (ts.isNumericLiteral(expr)) return Number(expr.text);
+  if (ts.isPrefixUnaryExpression(expr) && expr.operator === ts.SyntaxKind.MinusToken) { const v = evalNumericMax(expr.operand, consts, seen); return v !== null ? -v : null; }
+  if (ts.isIdentifier(expr)) { const b = !seen.has(expr.text) ? consts.get(expr.text) : undefined; return b ? evalNumericMax(b, consts, new Set([...seen, expr.text])) : null; }
   if (ts.isConditionalExpression(expr)) {
-    const a = evalNumericMax(expr.whenTrue, localConsts, seen);
-    const b = evalNumericMax(expr.whenFalse, localConsts, seen);
-    if (a !== null && b !== null) return Math.max(a, b);
-    return a ?? b;
+    const a = evalNumericMax(expr.whenTrue, consts, seen), b = evalNumericMax(expr.whenFalse, consts, seen);
+    return a !== null && b !== null ? Math.max(a, b) : (a ?? b);
   }
   if (ts.isBinaryExpression(expr)) {
-    const l = evalNumericMax(expr.left, localConsts, seen);
-    const r = evalNumericMax(expr.right, localConsts, seen);
-    if (l === null || r === null) return null;
-    switch (expr.operatorToken.kind) {
-      case ts.SyntaxKind.PlusToken:
-        return l + r;
-      case ts.SyntaxKind.MinusToken:
-        return l - r;
-      case ts.SyntaxKind.AsteriskToken:
-        return l * r;
-      case ts.SyntaxKind.SlashToken:
-        return r !== 0 ? l / r : null;
-      case ts.SyntaxKind.QuestionQuestionToken:
-      case ts.SyntaxKind.BarBarToken:
-        return Math.max(l, r);
-      default:
-        return null;
-    }
+    const fn = BIN_OPS[expr.operatorToken.kind], l = fn ? evalNumericMax(expr.left, consts, seen) : null, r = fn ? evalNumericMax(expr.right, consts, seen) : null;
+    return fn && l !== null && r !== null ? fn(l, r) : null;
   }
-  if (
-    ts.isCallExpression(expr) &&
-    ts.isPropertyAccessExpression(expr.expression) &&
-    ts.isIdentifier(expr.expression.expression) &&
-    expr.expression.expression.text === 'Math'
-  ) {
-    const fn = expr.expression.name.text;
-    const vals = expr.arguments
-      .map((arg) => evalNumericMax(arg, localConsts, seen))
-      .filter((v): v is number => v !== null);
-    if (vals.length === 0) return null;
-    if (fn === 'max') return Math.max(...vals);
-    if (fn === 'min') return Math.min(...vals);
+  if (ts.isCallExpression(expr) && ts.isPropertyAccessExpression(expr.expression) && ts.isIdentifier(expr.expression.expression) && expr.expression.expression.text === 'Math') {
+    const fn = expr.expression.name.text, vals = expr.arguments.map(a => evalNumericMax(a, consts, seen)).filter((v): v is number => v !== null);
+    if (!vals.length) return null;
+    if (fn === 'max' || fn === 'min') return Math[fn](...vals);
     if (fn === 'round' || fn === 'ceil' || fn === 'floor') return Math[fn](vals[0]);
   }
   return null;
 }
 
-function evalStringLiteral(expr: ts.Expression): string | null {
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
-    return expr.text;
-  }
-  return null;
-}
-
-function extractInlineStyleMaxDim(
-  expr: ts.Expression,
-  localConsts: ReadonlyMap<string, ts.Expression>
-): number | null {
+function extractInlineStyleMaxDim(expr: ts.Expression, consts: ReadonlyMap<string, ts.Expression>): number | null {
   if (ts.isObjectLiteralExpression(expr)) {
-    let best: number | null = null;
-    for (const prop of expr.properties) {
-      if (
-        ts.isPropertyAssignment(prop) &&
-        (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) &&
-        (prop.name.text === 'width' || prop.name.text === 'height')
-      ) {
-        const val = evalNumericMax(prop.initializer, localConsts);
-        if (val !== null) best = best === null ? val : Math.max(best, val);
-      }
-    }
-    return best;
+    return expr.properties.reduce<number | null>((best, p) => {
+      if (!ts.isPropertyAssignment(p) || !(ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) || (p.name.text !== 'width' && p.name.text !== 'height')) return best;
+      const v = evalNumericMax(p.initializer, consts);
+      return v === null ? best : best === null ? v : Math.max(best, v);
+    }, null);
   }
   if (ts.isArrayLiteralExpression(expr)) {
-    let best: number | null = null;
-    for (const el of expr.elements) {
-      const val = extractInlineStyleMaxDim(el, localConsts);
-      if (val !== null) best = best === null ? val : Math.max(best, val);
-    }
-    return best;
+    return expr.elements.reduce<number | null>((best, el) => { const v = extractInlineStyleMaxDim(el, consts); return v === null ? best : best === null ? v : Math.max(best, v); }, null);
   }
   return null;
 }
 
-interface ArtCallsiteSummary {
-  weaponCalls: number;
-  passiveCalls: number;
-  maxWeaponSize: number;
-  maxWeaponLoc: string;
-  maxPassiveSize: number;
-  maxPassiveLoc: string;
-}
-
-function auditArtIconCallsites(
-  errors: string[],
-  smMaxPx: number
-): ArtCallsiteSummary {
-  const sourceRoots = [path.join(ROOT, 'src'), path.join(ROOT, 'app')];
-  const files = sourceRoots
-    .flatMap((dir) => walkFiles(dir))
-    .filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'));
-
-  let weaponCalls = 0;
-  let passiveCalls = 0;
-  let maxWeaponSize = 0;
-  let maxWeaponLoc = 'none';
-  let maxPassiveSize = 0;
-  let maxPassiveLoc = 'none';
+function auditArtIconCallsites(errors: string[], smMaxPx: number) {
+  const files = ['src', 'app'].flatMap(d => walkFiles(path.join(ROOT, d))).filter(f => f.endsWith('.ts') || f.endsWith('.tsx'));
+  let weaponCalls = 0, passiveCalls = 0, maxWeaponSize = 0, maxPassiveSize = 0, maxWeaponLoc = 'none', maxPassiveLoc = 'none';
 
   for (const file of files) {
-    const relPath = rel(file);
-    const content = fs.readFileSync(file, 'utf8');
-
-    // Enforce single automatic tier-selecting <WeaponArtIcon> entrypoint outside src/components/papercraft/
-    const isPapercraftInternal = relPath.startsWith('src/components/papercraft/');
-    if (!isPapercraftInternal && /\bNB3_WEAPON_ICONS(?:_HD)?\b/.test(content)) {
-      errors.push(
-        `${relPath} references NB3_WEAPON_ICONS directly — render via <WeaponArtIcon> or resolveWeaponArtSource() so automatic sm/hd resolution tiering is never bypassed.`
-      );
+    const relPath = rel(file), content = fs.readFileSync(file, 'utf8');
+    if (!relPath.startsWith('src/components/papercraft/') && /\bNB3_WEAPON_ICONS(?:_HD)?\b/.test(content)) {
+      errors.push(`${relPath} references NB3_WEAPON_ICONS directly — render via <WeaponArtIcon> or resolveWeaponArtSource() so automatic sm/hd resolution tiering is never bypassed.`);
     }
-
-    if (!file.endsWith('.tsx')) continue;
-    if (!content.includes('WeaponArtIcon') && !content.includes('PassiveArtIcon')) continue;
+    if (!file.endsWith('.tsx') || (!content.includes('WeaponArtIcon') && !content.includes('PassiveArtIcon'))) continue;
 
     const sf = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-
-    // Collect local variable initializers for resolving expressions like `size={weaponHeroSize}`
     const localConsts = new Map<string, ts.Expression>();
-    const collectConsts = (node: ts.Node): void => {
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-        if (!localConsts.has(node.name.text)) {
-          localConsts.set(node.name.text, node.initializer);
-        }
-      }
-      ts.forEachChild(node, collectConsts);
-    };
-    collectConsts(sf);
+    const collect = (n: ts.Node) => { if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && !localConsts.has(n.name.text)) localConsts.set(n.name.text, n.initializer); ts.forEachChild(n, collect); };
+    collect(sf);
 
-    const visit = (node: ts.Node): void => {
+    const visit = (node: ts.Node) => {
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
         const tag = ts.isIdentifier(node.tagName) ? node.tagName.text : '';
         if (tag === 'WeaponArtIcon' || tag === 'PassiveArtIcon') {
-          const defaultSize = tag === 'WeaponArtIcon' ? 32 : 18;
-          let sizeVal: number | null = defaultSize;
-          let scaleVal = 1;
-          let tierVal: string | null = null;
-          let styleMaxDim: number | null = null;
-
+          let sizeVal: number | null = tag === 'WeaponArtIcon' ? 32 : 18, scaleVal = 1, tierVal: string | null = null, styleMaxDim: number | null = null;
           for (const attr of node.attributes.properties) {
             if (!ts.isJsxAttribute(attr) || !ts.isIdentifier(attr.name) || !attr.initializer) continue;
-            const attrName = attr.name.text;
-            if (attrName === 'size' && ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
-              sizeVal = evalNumericMax(attr.initializer.expression, localConsts);
-            } else if (attrName === 'scale' && ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
-              const s = evalNumericMax(attr.initializer.expression, localConsts);
-              if (s !== null && s > 1) scaleVal = s;
-            } else if (attrName === 'tier') {
-              if (ts.isStringLiteral(attr.initializer)) {
-                tierVal = attr.initializer.text;
-              } else if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
-                tierVal = evalStringLiteral(attr.initializer.expression);
-              }
-            } else if (attrName === 'style' && ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
-              styleMaxDim = extractInlineStyleMaxDim(attr.initializer.expression, localConsts);
-            }
+            const expr = ts.isJsxExpression(attr.initializer) ? attr.initializer.expression : undefined;
+            if (attr.name.text === 'size' && expr) sizeVal = evalNumericMax(expr, localConsts);
+            else if (attr.name.text === 'scale' && expr) { const s = evalNumericMax(expr, localConsts); if (s !== null && s > 1) scaleVal = s; }
+            else if (attr.name.text === 'tier') tierVal = ts.isStringLiteral(attr.initializer) ? attr.initializer.text : expr && (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) ? expr.text : null;
+            else if (attr.name.text === 'style' && expr) styleMaxDim = extractInlineStyleMaxDim(expr, localConsts);
           }
-
-          const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-          const loc = `${relPath}:${line}`;
-
-          if (sizeVal === null) {
-            errors.push(
-              `${loc}: <${tag}> uses a non-static \`size\` expression that cannot be resolution-verified. Use a numeric literal, ternary, or local constant so CI can verify Retina sharpness.`
-            );
-          } else {
-            const effectiveSize = Math.max(sizeVal, styleMaxDim ?? 0) * scaleVal;
+          const loc = `${relPath}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+          if (sizeVal === null) errors.push(`${loc}: <${tag}> uses a non-static \`size\` expression that cannot be resolution-verified. Use a numeric literal, ternary, or local constant so CI can verify Retina sharpness.`);
+          else {
+            const eff = Math.max(sizeVal, styleMaxDim ?? 0) * scaleVal;
             if (tag === 'WeaponArtIcon') {
               weaponCalls++;
-              if (effectiveSize > maxWeaponSize) {
-                maxWeaponSize = effectiveSize;
-                maxWeaponLoc = loc;
-              }
-              if (tierVal === 'sm' && effectiveSize * 2 > smMaxPx) {
-                errors.push(
-                  `${loc}: <WeaponArtIcon size={${effectiveSize}} tier="sm"> forces low-res thumbnail at ${effectiveSize * 2}px @2x (> ${smMaxPx}px). Remove tier="sm" to use automatic resolution selection.`
-                );
-              }
-              if (tierVal === 'hd' && effectiveSize <= 36) {
-                errors.push(
-                  `${loc}: <WeaponArtIcon size={${effectiveSize}} tier="hd"> forces HD hero texture on a tiny ${effectiveSize}pt icon. Remove tier="hd" so small icons stay lightweight.`
-                );
-              }
-            } else {
-              passiveCalls++;
-              if (effectiveSize > maxPassiveSize) {
-                maxPassiveSize = effectiveSize;
-                maxPassiveLoc = loc;
-              }
-            }
+              if (eff > maxWeaponSize) { maxWeaponSize = eff; maxWeaponLoc = loc; }
+              if (tierVal === 'sm' && eff * 2 > smMaxPx) errors.push(`${loc}: <WeaponArtIcon size={${eff}} tier="sm"> forces low-res thumbnail at ${eff * 2}px @2x (> ${smMaxPx}px). Remove tier="sm" to use automatic resolution selection.`);
+              if (tierVal === 'hd' && eff <= 36) errors.push(`${loc}: <WeaponArtIcon size={${eff}} tier="hd"> forces HD hero texture on a tiny ${eff}pt icon. Remove tier="hd" so small icons stay lightweight.`);
+            } else { passiveCalls++; if (eff > maxPassiveSize) { maxPassiveSize = eff; maxPassiveLoc = loc; } }
           }
         }
       }
@@ -432,329 +198,77 @@ function auditArtIconCallsites(
     };
     visit(sf);
   }
-
-  return {
-    weaponCalls,
-    passiveCalls,
-    maxWeaponSize,
-    maxWeaponLoc,
-    maxPassiveSize,
-    maxPassiveLoc,
-  };
+  return { weaponCalls, passiveCalls, maxWeaponSize, maxWeaponLoc, maxPassiveSize, maxPassiveLoc };
 }
 
 function main(): void {
   const errors: string[] = [];
+  const enemies = scanWebpDir('assets/enemies', errors, { maxBytes: BUDGETS.enemyAssetMaxBytes, maxW: BUDGETS.enemyAssetMaxDim, maxH: BUDGETS.enemyAssetMaxDim });
+  const backdrops = scanWebpDir('assets/backdrops', errors, { maxBytes: BUDGETS.backdropMaxBytes, maxW: BUDGETS.backdropMaxW, maxH: BUDGETS.backdropMaxH, nonEmpty: true });
+  const papercraft = scanWebpDir('assets/papercraft', errors, { maxBytes: BUDGETS.papercraftFileMaxBytes, maxEdge: BUDGETS.papercraftMaxEdge, maxPixels: BUDGETS.papercraftMaxPixels });
 
-  // 1. Enemy assets under assets/enemies/ (when present: optimized WebP only, <= 400 KB, <= 1280x1280)
-  const enemyFiles = walkFiles(path.join(ROOT, 'assets', 'enemies'));
-  let enemyAssetCount = 0;
-  let enemyAssetMaxBytes = 0;
-  for (const file of enemyFiles) {
-    const ext = path.extname(file).toLowerCase();
-    if (ext !== '.webp') {
-      errors.push(`Non-WebP asset in assets/enemies/: ${rel(file)} (must be optimized .webp).`);
-      continue;
-    }
-    enemyAssetCount++;
-    const buf = fs.readFileSync(file);
-    if (buf.length > enemyAssetMaxBytes) enemyAssetMaxBytes = buf.length;
-    const dims = readWebpDims(buf);
-    if (!dims) {
-      errors.push(`${rel(file)} is not a valid WebP image.`);
-      continue;
-    }
-    if (buf.length > BUDGETS.enemyAssetMaxBytes) {
-      errors.push(
-        `${rel(file)} is ${fmtKb(buf.length)} (budget <= ${fmtKb(BUDGETS.enemyAssetMaxBytes)}).`
-      );
-    }
-    if (dims.w > BUDGETS.enemyAssetMaxDim || dims.h > BUDGETS.enemyAssetMaxDim) {
-      errors.push(
-        `${rel(file)} is ${dims.w}x${dims.h} (budget <= ${BUDGETS.enemyAssetMaxDim}x${BUDGETS.enemyAssetMaxDim}).`
-      );
+  let papercraftStdBytes = 0, papercraftHdBytes = 0, minPassiveMajorPx = Infinity;
+  const weaponSmAssets = new Map<string, ScannedWebp>(), weaponHdAssets = new Map<string, ScannedWebp>();
+  for (const item of papercraft.items) {
+    const slug = path.basename(item.file, '.webp');
+    if (item.relPath.startsWith('assets/papercraft/weapons-hd/')) { papercraftHdBytes += item.bytes; weaponHdAssets.set(slug, item); }
+    else {
+      papercraftStdBytes += item.bytes;
+      if (item.relPath.startsWith('assets/papercraft/weapons/')) weaponSmAssets.set(slug, item);
+      else if (item.relPath.startsWith('assets/papercraft/passives/')) minPassiveMajorPx = Math.min(minPassiveMajorPx, Math.max(item.dims.w, item.dims.h));
     }
   }
-
-  // 2. Backdrops (all WebP <= 120 KB, zero PNG regressions)
-  const backdropFiles = walkFiles(path.join(ROOT, 'assets', 'backdrops'));
-  if (backdropFiles.length === 0) {
-    errors.push('No backdrop assets found under assets/backdrops/.');
-  }
-  let backdropMaxBytes = 0;
-  for (const file of backdropFiles) {
-    const ext = path.extname(file).toLowerCase();
-    if (ext !== '.webp') {
-      errors.push(`Unoptimized non-WebP backdrop in assets/backdrops/: ${rel(file)}.`);
-      continue;
-    }
-    const buf = fs.readFileSync(file);
-    if (buf.length > backdropMaxBytes) backdropMaxBytes = buf.length;
-    const dims = readWebpDims(buf);
-    if (!dims) {
-      errors.push(`${rel(file)} is not a valid WebP image.`);
-      continue;
-    }
-    if (buf.length > BUDGETS.backdropMaxBytes) {
-      errors.push(
-        `${rel(file)} is ${fmtKb(buf.length)} (budget <= ${fmtKb(BUDGETS.backdropMaxBytes)}).`
-      );
-    }
-    if (dims.w > BUDGETS.backdropMaxW || dims.h > BUDGETS.backdropMaxH) {
-      errors.push(
-        `${rel(file)} is ${dims.w}x${dims.h} (budget <= ${BUDGETS.backdropMaxW}x${BUDGETS.backdropMaxH}).`
-      );
-    }
+  for (const [actual, max, label] of [[papercraftStdBytes, BUDGETS.papercraftStandardTotalMaxBytes, 'assets/papercraft/ (standard non-HD)'], [papercraftHdBytes, BUDGETS.weaponHdTotalMaxBytes, 'assets/papercraft/weapons-hd/'], [papercraftStdBytes + papercraftHdBytes, BUDGETS.papercraftCombinedTotalMaxBytes, 'assets/papercraft/ combined']] as const) {
+    if (actual > max) errors.push(`${label} total size is ${(actual / MB).toFixed(2)} MB (budget <= ${(max / MB).toFixed(2)} MB).`);
   }
 
-  // 3. Papercraft NB3 assets (standard <= 3.5 MB, on-demand weapons-hd <= 2.4 MB, combined <= 5.8 MB)
-  const papercraftFiles = walkFiles(path.join(ROOT, 'assets', 'papercraft'));
-  let papercraftStandardBytes = 0;
-  let papercraftHdBytes = 0;
-  let papercraftMaxBytes = 0;
-  const weaponSmAssets = new Map<string, { dims: ImageDims; bytes: number }>();
-  const weaponHdAssets = new Map<string, { dims: ImageDims; bytes: number }>();
-  let minPassiveMajorPx = Infinity;
+  const wm = parseWeaponIconRegistry(fs.readFileSync(path.join(ROOT, 'src/components/papercraft/nb3IconAssets.ts'), 'utf8'));
+  if (wm.smMaxPx <= 0 || wm.hdMinPx <= 0 || wm.hdMaxPx <= 0) errors.push('Failed to parse WEAPON_ART_SM_MAX_PX / HD bounds from nb3IconAssets.ts.');
+  if (/NB3_WEAPON_ICONS_HD|weapons-hd/.test(fs.readFileSync(path.join(ROOT, 'src/components/papercraft/nb3Preload.ts'), 'utf8'))) errors.push('src/components/papercraft/nb3Preload.ts must never eagerly preload HD weapon assets at startup.');
 
-  for (const file of papercraftFiles) {
-    const relPath = rel(file);
-    const ext = path.extname(file).toLowerCase();
-    if (ext !== '.webp') {
-      errors.push(`Non-WebP asset in assets/papercraft/: ${relPath} (must be optimized .webp).`);
-      continue;
-    }
-    const buf = fs.readFileSync(file);
-    const isWeaponHd = relPath.startsWith('assets/papercraft/weapons-hd/');
-    const isWeaponSm = relPath.startsWith('assets/papercraft/weapons/');
-    const isPassive = relPath.startsWith('assets/papercraft/passives/');
-    if (isWeaponHd) papercraftHdBytes += buf.length;
-    else papercraftStandardBytes += buf.length;
-    if (buf.length > papercraftMaxBytes) papercraftMaxBytes = buf.length;
-
-    const dims = readWebpDims(buf);
-    if (!dims) {
-      errors.push(`${relPath} is not a valid WebP image.`);
-      continue;
-    }
-    if (buf.length > BUDGETS.papercraftFileMaxBytes) {
-      errors.push(
-        `${relPath} is ${fmtKb(buf.length)} (budget <= ${fmtKb(BUDGETS.papercraftFileMaxBytes)}).`
-      );
-    }
-    if (Math.max(dims.w, dims.h) > BUDGETS.papercraftMaxEdge) {
-      errors.push(
-        `${relPath} is ${dims.w}x${dims.h} (max edge budget <= ${BUDGETS.papercraftMaxEdge}px).`
-      );
-    }
-    if (dims.w * dims.h > BUDGETS.papercraftMaxPixels) {
-      errors.push(
-        `${relPath} has ${(dims.w * dims.h).toLocaleString()} px (budget <= ${BUDGETS.papercraftMaxPixels.toLocaleString()} px).`
-      );
-    }
-
-    const slug = path.basename(file, '.webp');
-    if (isWeaponSm) weaponSmAssets.set(slug, { dims, bytes: buf.length });
-    else if (isWeaponHd) weaponHdAssets.set(slug, { dims, bytes: buf.length });
-    else if (isPassive) minPassiveMajorPx = Math.min(minPassiveMajorPx, Math.max(dims.w, dims.h));
-  }
-
-  const papercraftTotalBytes = papercraftStandardBytes + papercraftHdBytes;
-  if (papercraftStandardBytes > BUDGETS.papercraftStandardTotalMaxBytes) {
-    errors.push(
-      `assets/papercraft/ (standard non-HD) total size is ${(papercraftStandardBytes / MB).toFixed(2)} MB (budget <= ${(BUDGETS.papercraftStandardTotalMaxBytes / MB).toFixed(2)} MB).`
-    );
-  }
-  if (papercraftHdBytes > BUDGETS.weaponHdTotalMaxBytes) {
-    errors.push(
-      `assets/papercraft/weapons-hd/ total size is ${(papercraftHdBytes / MB).toFixed(2)} MB (budget <= ${(BUDGETS.weaponHdTotalMaxBytes / MB).toFixed(2)} MB).`
-    );
-  }
-  if (papercraftTotalBytes > BUDGETS.papercraftCombinedTotalMaxBytes) {
-    errors.push(
-      `assets/papercraft/ combined total size is ${(papercraftTotalBytes / MB).toFixed(2)} MB (budget <= ${(BUDGETS.papercraftCombinedTotalMaxBytes / MB).toFixed(2)} MB).`
-    );
-  }
-
-  // 3b. Dual-tier Armory weapon art coverage, pixel/byte bounds, and static callsite Retina guardrails
-  const iconAssetsPath = path.join(ROOT, 'src', 'components', 'papercraft', 'nb3IconAssets.ts');
-  const iconAssetsSrc = fs.readFileSync(iconAssetsPath, 'utf8');
-  const weaponMeta = parseWeaponIconRegistry(iconAssetsSrc);
-
-  if (weaponMeta.smMaxPx <= 0 || weaponMeta.hdMinPx <= 0 || weaponMeta.hdMaxPx <= 0) {
-    errors.push('Failed to parse WEAPON_ART_SM_MAX_PX / HD bounds from nb3IconAssets.ts.');
-  }
-
-  const preloadSrc = fs.readFileSync(
-    path.join(ROOT, 'src', 'components', 'papercraft', 'nb3Preload.ts'),
-    'utf8'
-  );
-  if (/NB3_WEAPON_ICONS_HD|weapons-hd/.test(preloadSrc)) {
-    errors.push(
-      'src/components/papercraft/nb3Preload.ts must never eagerly preload HD weapon assets at startup.'
-    );
-  }
-
-  const armoryIdSet = new Set(ALL_ARMORY_WEAPON_IDS);
-  let weaponSmTotalBytes = 0;
-  let minWeaponSmMajorPx = Infinity;
-  let minWeaponHdMajorPx = Infinity;
-  let maxWeaponHdMajorPx = 0;
-
-  for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
-    const sm = weaponSmAssets.get(weaponId);
-    const hd = weaponHdAssets.get(weaponId);
-    if (!sm) {
-      errors.push(`Armory weapon "${weaponId}" is missing sm icon assets/papercraft/weapons/${weaponId}.webp.`);
-    }
-    if (!hd) {
-      errors.push(`Armory weapon "${weaponId}" is missing HD hero asset assets/papercraft/weapons-hd/${weaponId}.webp.`);
-    }
-    if (!weaponMeta.smSlugs.has(weaponId)) {
-      errors.push(`Armory weapon "${weaponId}" is missing from NB3_WEAPON_ICONS in nb3IconAssets.ts.`);
-    }
-    if (!weaponMeta.hdSlugs.has(weaponId)) {
-      errors.push(`Armory weapon "${weaponId}" is missing from NB3_WEAPON_ICONS_HD in nb3IconAssets.ts.`);
-    }
+  const armorySet = new Set(ALL_ARMORY_WEAPON_IDS);
+  let weaponSmTotalBytes = 0, minWeaponSmMajorPx = Infinity, minWeaponHdMajorPx = Infinity, maxWeaponHdMajorPx = 0;
+  for (const id of ALL_ARMORY_WEAPON_IDS) {
+    const sm = weaponSmAssets.get(id), hd = weaponHdAssets.get(id);
+    if (!sm) errors.push(`Armory weapon "${id}" is missing sm icon assets/papercraft/weapons/${id}.webp.`);
+    if (!hd) errors.push(`Armory weapon "${id}" is missing HD hero asset assets/papercraft/weapons-hd/${id}.webp.`);
+    if (!wm.smSlugs.has(id)) errors.push(`Armory weapon "${id}" is missing from NB3_WEAPON_ICONS in nb3IconAssets.ts.`);
+    if (!wm.hdSlugs.has(id)) errors.push(`Armory weapon "${id}" is missing from NB3_WEAPON_ICONS_HD in nb3IconAssets.ts.`);
     if (sm) {
       weaponSmTotalBytes += sm.bytes;
-      const smMajor = Math.max(sm.dims.w, sm.dims.h);
-      minWeaponSmMajorPx = Math.min(minWeaponSmMajorPx, smMajor);
-      if (sm.bytes > BUDGETS.weaponSmMaxBytes) {
-        errors.push(
-          `assets/papercraft/weapons/${weaponId}.webp is ${fmtKb(sm.bytes)} (sm budget <= ${fmtKb(BUDGETS.weaponSmMaxBytes)}).`
-        );
-      }
-      if (smMajor < weaponMeta.smMaxPx) {
-        errors.push(
-          `assets/papercraft/weapons/${weaponId}.webp is ${sm.dims.w}x${sm.dims.h} (major edge ${smMajor}px < WEAPON_ART_SM_MAX_PX ${weaponMeta.smMaxPx}px — would upscale before HD promotion!).`
-        );
-      }
-      if (smMajor > BUDGETS.weaponSmMaxEdgeCeiling) {
-        errors.push(
-          `assets/papercraft/weapons/${weaponId}.webp is ${sm.dims.w}x${sm.dims.h} (sm ceiling <= ${BUDGETS.weaponSmMaxEdgeCeiling}px to keep list VRAM lean).`
-        );
-      }
+      const major = Math.max(sm.dims.w, sm.dims.h);
+      minWeaponSmMajorPx = Math.min(minWeaponSmMajorPx, major);
+      if (sm.bytes > BUDGETS.weaponSmMaxBytes) errors.push(`${sm.relPath} is ${fmtKb(sm.bytes)} (sm budget <= ${fmtKb(BUDGETS.weaponSmMaxBytes)}).`);
+      if (major < wm.smMaxPx) errors.push(`${sm.relPath} is ${sm.dims.w}x${sm.dims.h} (major edge ${major}px < WEAPON_ART_SM_MAX_PX ${wm.smMaxPx}px — would upscale before HD promotion!).`);
+      if (major > BUDGETS.weaponSmMaxEdgeCeiling) errors.push(`${sm.relPath} is ${sm.dims.w}x${sm.dims.h} (sm ceiling <= ${BUDGETS.weaponSmMaxEdgeCeiling}px to keep list VRAM lean).`);
     }
     if (hd) {
-      const hdMajor = Math.max(hd.dims.w, hd.dims.h);
-      minWeaponHdMajorPx = Math.min(minWeaponHdMajorPx, hdMajor);
-      maxWeaponHdMajorPx = Math.max(maxWeaponHdMajorPx, hdMajor);
-      if (hd.bytes > BUDGETS.weaponHdMaxBytes) {
-        errors.push(
-          `assets/papercraft/weapons-hd/${weaponId}.webp is ${fmtKb(hd.bytes)} (hd budget <= ${fmtKb(BUDGETS.weaponHdMaxBytes)}).`
-        );
-      }
-      if (hdMajor < weaponMeta.hdMinPx) {
-        errors.push(
-          `assets/papercraft/weapons-hd/${weaponId}.webp is ${hd.dims.w}x${hd.dims.h} (major edge ${hdMajor}px < WEAPON_ART_HD_MIN_PX ${weaponMeta.hdMinPx}px).`
-        );
-      }
-      if (hdMajor > weaponMeta.hdMaxPx) {
-        errors.push(
-          `assets/papercraft/weapons-hd/${weaponId}.webp is ${hd.dims.w}x${hd.dims.h} (major edge ${hdMajor}px > WEAPON_ART_HD_MAX_PX ${weaponMeta.hdMaxPx}px).`
-        );
-      }
+      const major = Math.max(hd.dims.w, hd.dims.h);
+      minWeaponHdMajorPx = Math.min(minWeaponHdMajorPx, major); maxWeaponHdMajorPx = Math.max(maxWeaponHdMajorPx, major);
+      if (hd.bytes > BUDGETS.weaponHdMaxBytes) errors.push(`${hd.relPath} is ${fmtKb(hd.bytes)} (hd budget <= ${fmtKb(BUDGETS.weaponHdMaxBytes)}).`);
+      if (major < wm.hdMinPx) errors.push(`${hd.relPath} is ${hd.dims.w}x${hd.dims.h} (major edge ${major}px < WEAPON_ART_HD_MIN_PX ${wm.hdMinPx}px).`);
+      if (major > wm.hdMaxPx) errors.push(`${hd.relPath} is ${hd.dims.w}x${hd.dims.h} (major edge ${major}px > WEAPON_ART_HD_MAX_PX ${wm.hdMaxPx}px).`);
     }
-    if (sm && hd) {
-      const arSm = sm.dims.w / sm.dims.h;
-      const arHd = hd.dims.w / hd.dims.h;
-      if (Math.abs(arSm - arHd) > BUDGETS.weaponAspectMaxDelta) {
-        errors.push(
-          `Weapon "${weaponId}" aspect mismatch between sm (${sm.dims.w}x${sm.dims.h}) and hd (${hd.dims.w}x${hd.dims.h}) — repack both tiers from the same source PNG.`
-        );
-      }
+    if (sm && hd && Math.abs(sm.dims.w / sm.dims.h - hd.dims.w / hd.dims.h) > BUDGETS.weaponAspectMaxDelta) {
+      errors.push(`Weapon "${id}" aspect mismatch between sm (${sm.dims.w}x${sm.dims.h}) and hd (${hd.dims.w}x${hd.dims.h}) — repack both tiers from the same source PNG.`);
     }
   }
+  for (const slug of weaponSmAssets.keys()) if (!armorySet.has(slug)) errors.push(`Orphan sm weapon asset assets/papercraft/weapons/${slug}.webp is not in ALL_ARMORY_WEAPON_IDS.`);
+  for (const slug of weaponHdAssets.keys()) if (!armorySet.has(slug)) errors.push(`Orphan hd weapon asset assets/papercraft/weapons-hd/${slug}.webp is not in ALL_ARMORY_WEAPON_IDS.`);
+  if (weaponSmTotalBytes > BUDGETS.weaponSmTotalMaxBytes) errors.push(`assets/papercraft/weapons/ total size is ${fmtKb(weaponSmTotalBytes)} (budget <= ${fmtKb(BUDGETS.weaponSmTotalMaxBytes)}).`);
 
-  for (const slug of weaponSmAssets.keys()) {
-    if (!armoryIdSet.has(slug)) {
-      errors.push(`Orphan sm weapon asset assets/papercraft/weapons/${slug}.webp is not in ALL_ARMORY_WEAPON_IDS.`);
-    }
-  }
-  for (const slug of weaponHdAssets.keys()) {
-    if (!armoryIdSet.has(slug)) {
-      errors.push(`Orphan hd weapon asset assets/papercraft/weapons-hd/${slug}.webp is not in ALL_ARMORY_WEAPON_IDS.`);
-    }
-  }
-  if (weaponSmTotalBytes > BUDGETS.weaponSmTotalMaxBytes) {
-    errors.push(
-      `assets/papercraft/weapons/ total size is ${fmtKb(weaponSmTotalBytes)} (budget <= ${fmtKb(BUDGETS.weaponSmTotalMaxBytes)}).`
-    );
-  }
+  const cs = auditArtIconCallsites(errors, wm.smMaxPx);
+  const reqWpnPx = Math.floor(cs.maxWeaponSize * BUDGETS.minRetinaDensityRatio);
+  if (Number.isFinite(minWeaponHdMajorPx) && reqWpnPx > minWeaponHdMajorPx) errors.push(`Largest <WeaponArtIcon> is ${cs.maxWeaponSize}pt at ${cs.maxWeaponLoc} (requires >= ${reqWpnPx}px at ${BUDGETS.minRetinaDensityRatio}× Retina), but smallest HD weapon asset is only ${minWeaponHdMajorPx}px.`);
+  const reqPasPx = Math.floor(cs.maxPassiveSize * BUDGETS.minRetinaDensityRatio);
+  if (Number.isFinite(minPassiveMajorPx) && reqPasPx > minPassiveMajorPx) errors.push(`Largest <PassiveArtIcon> is ${cs.maxPassiveSize}pt at ${cs.maxPassiveLoc} (requires >= ${reqPasPx}px at ${BUDGETS.minRetinaDensityRatio}× Retina), but smallest passive asset is only ${minPassiveMajorPx}px — add a dual-tier passives-hd/ set.`);
 
-  const callsiteSummary = auditArtIconCallsites(errors, weaponMeta.smMaxPx);
-  const requiredWeaponHdPx = Math.floor(
-    callsiteSummary.maxWeaponSize * BUDGETS.minRetinaDensityRatio
-  );
-  if (
-    Number.isFinite(minWeaponHdMajorPx) &&
-    requiredWeaponHdPx > minWeaponHdMajorPx
-  ) {
-    errors.push(
-      `Largest <WeaponArtIcon> is ${callsiteSummary.maxWeaponSize}pt at ${callsiteSummary.maxWeaponLoc} (requires >= ${requiredWeaponHdPx}px at ${BUDGETS.minRetinaDensityRatio}× Retina), but smallest HD weapon asset is only ${minWeaponHdMajorPx}px.`
-    );
-  }
-  const requiredPassivePx = Math.floor(
-    callsiteSummary.maxPassiveSize * BUDGETS.minRetinaDensityRatio
-  );
-  if (
-    Number.isFinite(minPassiveMajorPx) &&
-    requiredPassivePx > minPassiveMajorPx
-  ) {
-    errors.push(
-      `Largest <PassiveArtIcon> is ${callsiteSummary.maxPassiveSize}pt at ${callsiteSummary.maxPassiveLoc} (requires >= ${requiredPassivePx}px at ${BUDGETS.minRetinaDensityRatio}× Retina), but smallest passive asset is only ${minPassiveMajorPx}px — add a dual-tier passives-hd/ set.`
-    );
-  }
+  const textures = scanWebpDir('assets/textures', errors, { maxW: BUDGETS.texturesMaxDim, maxH: BUDGETS.texturesMaxDim });
+  if (textures.totalBytes > BUDGETS.texturesTotalMaxBytes) errors.push(`assets/textures/ total size is ${fmtKb(textures.totalBytes)} (budget <= ${fmtKb(BUDGETS.texturesTotalMaxBytes)}).`);
+  checkStaticConfigs(errors);
 
-  // 4. Textures (all WebP, zero PNGs, <= 256x256, total <= 100 KB)
-  const textureFiles = walkFiles(path.join(ROOT, 'assets', 'textures'));
-  let texturesTotalBytes = 0;
-  for (const file of textureFiles) {
-    const ext = path.extname(file).toLowerCase();
-    if (ext !== '.webp') {
-      errors.push(`Non-WebP texture in assets/textures/: ${rel(file)} (must be optimized .webp).`);
-      continue;
-    }
-    const buf = fs.readFileSync(file);
-    texturesTotalBytes += buf.length;
-    const dims = readWebpDims(buf);
-    if (!dims) {
-      errors.push(`${rel(file)} is not a valid WebP image.`);
-      continue;
-    }
-    if (dims.w > BUDGETS.texturesMaxDim || dims.h > BUDGETS.texturesMaxDim) {
-      errors.push(
-        `${rel(file)} is ${dims.w}x${dims.h} (budget <= ${BUDGETS.texturesMaxDim}x${BUDGETS.texturesMaxDim}).`
-      );
-    }
-  }
-  if (texturesTotalBytes > BUDGETS.texturesTotalMaxBytes) {
-    errors.push(
-      `assets/textures/ total size is ${fmtKb(texturesTotalBytes)} (budget <= ${fmtKb(BUDGETS.texturesTotalMaxBytes)}).`
-    );
-  }
-
-  // 5. Cloudflare immutable cache headers & Babel web worklet stripping
-  checkHeadersFile(errors);
-  checkBabelWorkletsConfig(errors);
-
-  if (errors.length > 0) {
-    console.error(`\n✗ Asset & bundle budget validation FAILED (${errors.length} issue(s)):\n`);
-    for (const err of errors) {
-      console.error(`  • ${err}`);
-    }
-    process.exit(1);
-  }
-
-  console.log(
-    `✓ Asset & bundle budgets validated: ` +
-      `${enemyAssetCount} enemy WebP assets${enemyAssetCount > 0 ? ` (max ${fmtKb(enemyAssetMaxBytes)})` : ''}, ` +
-      `${backdropFiles.length} WebP backdrops (max ${fmtKb(backdropMaxBytes)}), ` +
-      `${papercraftFiles.length} WebP papercraft (std ${(papercraftStandardBytes / MB).toFixed(2)} MB + on-demand hd ${(papercraftHdBytes / MB).toFixed(2)} MB, max ${fmtKb(papercraftMaxBytes)}), ` +
-      `weapon tiers (${weaponSmAssets.size}/${ALL_ARMORY_WEAPON_IDS.length} sm >=${minWeaponSmMajorPx}px [${fmtKb(weaponSmTotalBytes)}] + hd ${minWeaponHdMajorPx}–${maxWeaponHdMajorPx}px [${(papercraftHdBytes / MB).toFixed(2)} MB]; ${callsiteSummary.weaponCalls} callsites max ${callsiteSummary.maxWeaponSize}pt @ ${callsiteSummary.maxWeaponLoc}; ${callsiteSummary.passiveCalls} passive callsites max ${callsiteSummary.maxPassiveSize}pt), ` +
-      `${textureFiles.length} WebP textures (${fmtKb(texturesTotalBytes)}), ` +
-      `public/_headers immutable OK, babel omitNativeOnlyData OK.`
-  );
+  if (errors.length) { console.error(`\n✗ Asset & bundle budget validation FAILED (${errors.length} issue(s)):\n${errors.map(e => `  • ${e}`).join('\n')}`); process.exit(1); }
+  console.log(`✓ Asset & bundle budgets validated: ${enemies.items.length} enemy WebP assets${enemies.items.length ? ` (max ${fmtKb(enemies.maxBytes)})` : ''}, ${backdrops.items.length} WebP backdrops (max ${fmtKb(backdrops.maxBytes)}), ${papercraft.items.length} WebP papercraft (std ${(papercraftStdBytes / MB).toFixed(2)} MB + on-demand hd ${(papercraftHdBytes / MB).toFixed(2)} MB, max ${fmtKb(papercraft.maxBytes)}), weapon tiers (${weaponSmAssets.size}/${ALL_ARMORY_WEAPON_IDS.length} sm >=${minWeaponSmMajorPx}px [${fmtKb(weaponSmTotalBytes)}] + hd ${minWeaponHdMajorPx}–${maxWeaponHdMajorPx}px [${(papercraftHdBytes / MB).toFixed(2)} MB]; ${cs.weaponCalls} callsites max ${cs.maxWeaponSize}pt @ ${cs.maxWeaponLoc}; ${cs.passiveCalls} passive callsites max ${cs.maxPassiveSize}pt), ${textures.items.length} WebP textures (${fmtKb(textures.totalBytes)}), public/_headers immutable OK, babel omitNativeOnlyData OK.`);
 }
 
 main();

@@ -1,913 +1,234 @@
-import { Character, Weapon, PlayerStats, Player, WeaponRarity, BridgeTriggerType, BridgeEffectType } from '../types';
-import { STARTING_STATS, getRarityChancesForRound, DEFAULT_EFFECT_CAPS } from './gameConfig';
+import { BridgeEffectType, BridgeTriggerType, Character, Player, PlayerStats, Weapon, WeaponRarity } from '../types';
+import { DEFAULT_EFFECT_CAPS, STARTING_STATS, getRarityChancesForRound } from './gameConfig';
 
 export { DEFAULT_EFFECT_CAPS };
 
-// Default player stats - uses values from gameConfig for easy tweaking
 export const DEFAULT_PLAYER_STATS: PlayerStats = {
-  level: 0,
-  money: STARTING_STATS.money,
-  luck: 0,
-  health: STARTING_STATS.health,
-  maxHealth: STARTING_STATS.maxHealth,
-  fieldSize: STARTING_STATS.fieldSize,
-  freeRerolls: STARTING_STATS.freeRerolls,
-  explosion: 0,
-  damage: 1,
-  bombTimer: 20,
-  hints: STARTING_STATS.hints,
-  maxHints: STARTING_STATS.maxHints,
-
-  // New weapon effect stats
-  explosionChance: STARTING_STATS.explosionChance,
-  explosionDamage: STARTING_STATS.explosionDamage,
-  laserDamage: STARTING_STATS.laserDamage,
-  ricochetDamage: STARTING_STATS.ricochetDamage,
-  burnDamage: STARTING_STATS.burnDamage,
-  boardGrowthChance: STARTING_STATS.boardGrowthChance,
-  boardGrowthAmount: STARTING_STATS.boardGrowthAmount,
-  fireSpreadChance: STARTING_STATS.fireSpreadChance,
-  healingChance: STARTING_STATS.healingChance,
-  hintGainChance: STARTING_STATS.hintGainChance,
-  coinGainChance: STARTING_STATS.coinGainChance,
-  timeGainChance: STARTING_STATS.timeGainChance,
-  timeGainAmount: STARTING_STATS.timeGainAmount,
-  timeGainTriggerCap: STARTING_STATS.timeGainTriggerCap,
-  laserChance: STARTING_STATS.laserChance,
-  startingTime: STARTING_STATS.startingTime,
-  ricochetChance: STARTING_STATS.ricochetChance,
-  ricochetChainChance: STARTING_STATS.ricochetChainChance,
-  echoChance: STARTING_STATS.echoChance,
-  chainReactionChance: STARTING_STATS.chainReactionChance,
-
-  // Connector weapon stats
-  connectionChance: 0,
-  startingConnections: 0,
-  echoTimeBonusPerLink: 0,
-  linkedFireMultiplier: 1, // Default 1x (no multiplier)
-  bonusConnectionChance: 0,
-
-  // Effect caps - the defaults from game/effectCaps.ts
-  effectCaps: { ...DEFAULT_EFFECT_CAPS },
+  level: 0, luck: 0, explosion: 0, damage: 1, bombTimer: 20, ...STARTING_STATS,
+  connectionChance: 0, startingConnections: 0, echoTimeBonusPerLink: 0,
+  linkedFireMultiplier: 1, bonusConnectionChance: 0, effectCaps: { ...DEFAULT_EFFECT_CAPS },
 };
 
-// Characters
+const mkChar = (name: Character['name'], description: string, startingWeapons: [string, string], icon: Character['icon']): Character =>
+  ({ name, description, startingWeapons, icon, baseStats: {} });
+
 export const CHARACTERS: Character[] = [
-  {
-    name: 'Orange Tabby',
-    description: 'Nine lives? More like eleven with all those extra hearts',
-    startingWeapons: ['Life Vessel', 'Mending Charm'],
-    icon: 'lorc/cat',
-    baseStats: {}
-  },
-  {
-    name: 'Sly Fox',
-    description: 'Where there\'s smoke, there\'s this fox causing chaos',
-    startingWeapons: ['Flint Spark', 'Blast Powder'],
-    icon: 'caro-asercion/fox',
-    baseStats: {}
-  },
-  {
-    name: 'Emperor Penguin',
-    description: 'Wise ruler with oracle-like vision from the frozen throne',
-    startingWeapons: ['Crystal Orb', 'Seeker Lens'],
-    icon: 'delapouite/penguin',
-    baseStats: {}
-  },
-  {
-    name: 'Corgi',
-    description: 'Needs more space to zoom around. Much more space.',
-    startingWeapons: ['Field Stone', 'Growth Seed'],
-    icon: 'delapouite/sitting-dog',
-    baseStats: {}
-  },
-  {
-    name: 'Axolotl',
-    description: 'Slippery tide-rider who scoops Echo Sets and turns every Parry into a splash',
-    startingWeapons: ['Echo Stone', 'Time Drop'],
-    icon: 'caro-asercion/axolotl',
-    baseStats: {}
-  },
-  {
-    name: 'Panda',
-    description: 'Plush, chill, and way too stubborn to quit - turns every slip into payback',
-    startingWeapons: ['Life Vessel', 'Mending Charm'],
-    icon: 'delapouite/panda',
-    baseStats: {}
-  },
-  {
-    name: 'Cairn Turtle',
-    description: 'Granite sculptor who petrifies and chisels living Cairns into colossal shatters',
-    startingWeapons: ['Link Stone', 'Blast Powder'],
-    icon: 'lorc/turtle',
-    baseStats: {}
-  },
-  {
-    name: 'Ember Tiger',
-    description: 'Ember-stoking tiger who devours live White-Hot flames right before they ash',
-    startingWeapons: ['Flint Spark', 'Echo Stone'],
-    icon: 'delapouite/tiger-head',
-    baseStats: {}
-  },
-  {
-    name: 'Plump Pig',
-    description: 'Chromatic virtuoso climbing ascending differing-trait rungs without ever repeating',
-    startingWeapons: ['Crystal Orb', 'Chrono Shard'],
-    icon: 'lorc/pig-face',
-    baseStats: {}
-  },
-  {
-    name: 'Bandit Raccoon',
-    description: 'Masked forger who turns exact 1-trait near-misses into explosive Contraband heists',
-    startingWeapons: ["Fortune's Favor", 'Mending Charm'],
-    icon: 'delapouite/raccoon-head',
-    baseStats: {}
-  },
-  {
-    name: 'Crafty Platypus',
-    description: 'Shell-game trickster who flashes new cards before flipping them face-down for rising blind-match chains',
-    startingWeapons: ['Echo Stone', "Fortune's Favor"],
-    icon: 'ui/platypus',
-    baseStats: {}
-  },
-  {
-    name: 'Chill Capybara',
-    description: 'Voltaic stormcaller who escalates All-Bolt Sets into extra-trait lightning storms',
-    startingWeapons: ['Prismatic Ray', 'Seeker Lens'],
-    icon: 'caro-asercion/capybara',
-    baseStats: {}
-  },
-  {
-    name: 'Sleepy Sloth',
-    description: 'Coiled ambush napper ramping patience into rapid 3-second follow-up chains',
-    startingWeapons: ['Time Drop', 'Chaos Shard'],
-    icon: 'caro-asercion/sloth',
-    baseStats: {}
-  },
-  {
-    name: 'March Hare',
-    description: 'Beat-window conductor climbing Harmony inside the pulsing emerald pocket',
-    startingWeapons: ['Chrono Shard', 'Echo Stone'],
-    icon: 'delapouite/rabbit',
-    baseStats: {}
-  },
-  {
-    name: 'Monkey',
-    description: 'Tap-order trickster whose 1st and 2nd cards count half while the 3rd selected card hits for triple',
-    startingWeapons: ["Fortune's Favor", 'Echo Stone'],
-    icon: 'lorc/monkey',
-    baseStats: {}
-  },
+  mkChar('Orange Tabby', 'Nine lives? More like eleven with all those extra hearts', ['Life Vessel', 'Mending Charm'], 'lorc/cat'),
+  mkChar('Sly Fox', "Where there's smoke, there's this fox causing chaos", ['Flint Spark', 'Blast Powder'], 'caro-asercion/fox'),
+  mkChar('Emperor Penguin', 'Wise ruler with oracle-like vision from the frozen throne', ['Crystal Orb', 'Seeker Lens'], 'delapouite/penguin'),
+  mkChar('Corgi', 'Needs more space to zoom around. Much more space.', ['Field Stone', 'Growth Seed'], 'delapouite/sitting-dog'),
+  mkChar('Axolotl', 'Slippery tide-rider who scoops Echo Sets and turns every Parry into a splash', ['Echo Stone', 'Time Drop'], 'caro-asercion/axolotl'),
+  mkChar('Panda', 'Plush, chill, and way too stubborn to quit - turns every slip into payback', ['Life Vessel', 'Mending Charm'], 'delapouite/panda'),
+  mkChar('Cairn Turtle', 'Granite sculptor who petrifies and chisels living Cairns into colossal shatters', ['Link Stone', 'Blast Powder'], 'lorc/turtle'),
+  mkChar('Ember Tiger', 'Ember-stoking tiger who devours live White-Hot flames right before they ash', ['Flint Spark', 'Echo Stone'], 'delapouite/tiger-head'),
+  mkChar('Plump Pig', 'Chromatic virtuoso climbing ascending differing-trait rungs without ever repeating', ['Crystal Orb', 'Chrono Shard'], 'lorc/pig-face'),
+  mkChar('Bandit Raccoon', 'Masked forger who turns exact 1-trait near-misses into explosive Contraband heists', ["Fortune's Favor", 'Mending Charm'], 'delapouite/raccoon-head'),
+  mkChar('Crafty Platypus', 'Shell-game trickster who flashes new cards before flipping them face-down for rising blind-match chains', ['Echo Stone', "Fortune's Favor"], 'ui/platypus'),
+  mkChar('Chill Capybara', 'Voltaic stormcaller who escalates All-Bolt Sets into extra-trait lightning storms', ['Prismatic Ray', 'Seeker Lens'], 'caro-asercion/capybara'),
+  mkChar('Sleepy Sloth', 'Coiled ambush napper ramping patience into rapid 3-second follow-up chains', ['Time Drop', 'Chaos Shard'], 'caro-asercion/sloth'),
+  mkChar('March Hare', 'Beat-window conductor climbing Harmony inside the pulsing emerald pocket', ['Chrono Shard', 'Echo Stone'], 'delapouite/rabbit'),
+  mkChar('Monkey', 'Tap-order trickster whose 1st and 2nd cards count half while the 3rd selected card hits for triple', ["Fortune's Favor", 'Echo Stone'], 'lorc/monkey'),
 ];
 
-// Shared weapon definitions (32 weapons shared between Free Play and Adventure Armory).
-// Adventure-only weapons (including `revenge-linker`) live exclusively in
-// `src/adventure/data/adventureWeapons.ts` so there is zero duplicate-id shadowing.
+type WpnExtra = Pick<Weapon, 'specialEffect' | 'perLevel' | 'bridgeEffect' | 'maxCount'>;
+
+const mkWpn = (
+  id: string, name: string, rarity: WeaponRarity, price: number, description: string,
+  shortDescription: string, flavorText: string, icon: Weapon['icon'], effects: Weapon['effects'], extra?: WpnExtra,
+): Weapon => ({
+  id, name, rarity, level: 1, price, description, shortDescription, flavorText, icon,
+  ...(extra?.specialEffect !== undefined ? { specialEffect: extra.specialEffect } : {}),
+  effects,
+  ...(extra?.perLevel !== undefined ? { perLevel: extra.perLevel } : {}),
+  ...(extra?.bridgeEffect !== undefined ? { bridgeEffect: extra.bridgeEffect } : {}),
+  ...(extra?.maxCount !== undefined ? { maxCount: extra.maxCount } : {}),
+});
+
+const mkBridge = (
+  id: string, name: string, price: number, description: string, shortDescription: string,
+  flavorText: string, icon: Weapon['icon'], bridgeEffect: NonNullable<Weapon['bridgeEffect']>, maxCount: number,
+): Weapon => mkWpn(id, name, 'legendary', price, description, shortDescription, flavorText, icon, {}, {
+  specialEffect: 'bridge', perLevel: { bridgeChance: 5 }, bridgeEffect, maxCount,
+});
+
 export const SHARED_WEAPONS: Weapon[] = [
-  // 1. BLAST POWDER - Explosive adjacent cards on match
-  {
-    id: 'blast-powder',
-    name: 'Blast Powder',
-    rarity: 'common',
-    level: 1,
-    price: 8,
-    description: '10% chance to explode adjacent cards. Destroyed cards give +1 bonus damage and +1 coin each.',
-    shortDescription: 'May explode adjacent cards on match',
-    flavorText: 'After matching, each adjacent card (up/down/left/right) has a chance to explode. Exploded cards are destroyed and award +1 bonus damage and +1 coin each.',
-    icon: 'lorc/bright-explosion',
-    specialEffect: 'explosive',
-    effects: { explosionChance: 10, explosionDamage: 0.25 },
-    perLevel: { explosionChance: 5, explosionDamage: 0.25 }
-  },
-
-  // 3. FIELD STONE - Starting board size
-  {
-    id: 'field-stone',
-    name: 'Field Stone',
-    rarity: 'common',
-    level: 1,
-    price: 7,
-    description: '+3 starting board size.',
-    shortDescription: 'Larger starting board',
-    flavorText: 'Start each round with more cards on the board. More cards means more possible matches to find.',
-    icon: 'lorc/field',
-    effects: { fieldSize: 3 },
-    perLevel: { fieldSize: 1 }
-  },
-
-  // 4. GROWTH SEED - Board grows on match
-  {
-    id: 'growth-seed',
-    name: 'Growth Seed',
-    rarity: 'common',
-    level: 1,
-    price: 6,
-    description: '5% chance to expand board on match.',
-    shortDescription: 'Board expands on match',
-    flavorText: 'After matching, has a chance to add new cards to the board. A growing board gives you more options and potential matches.',
-    icon: 'delapouite/card-exchange',
-    specialEffect: 'boardGrowth',
-    effects: { boardGrowthChance: 5 },
-    perLevel: { boardGrowthChance: 5 }
-  },
-
-  // 5. FLINT SPARK - Fire starter
-  {
-    id: 'flint-spark',
-    name: 'Flint Spark',
-    rarity: 'common',
-    level: 1,
-    price: 8,
-    description: '10% chance to ignite adjacent cards. Burned cards give +1 bonus damage and +1 coin each.',
-    shortDescription: 'May ignite adjacent cards',
-    flavorText: 'After matching, adjacent cards may catch fire. Burning cards are destroyed after 0.25 seconds, dealing bonus damage. Fire has a 10% chance to spread to neighbors when a card burns out.',
-    icon: 'lorc/campfire',
-    specialEffect: 'fire',
-    effects: { fireSpreadChance: 10, burnDamage: 0.25 },
-    perLevel: { fireSpreadChance: 5, burnDamage: 0.25 }
-  },
-
-  // 6. LIFE VESSEL - Max health
-  {
-    id: 'life-vessel',
-    name: 'Life Vessel',
-    rarity: 'common',
-    level: 1,
-    price: 6,
-    description: '+1 max health and heals you by 1.',
-    shortDescription: 'Increased max health + heal',
-    flavorText: 'Increases your maximum health pool and restores some health. You lose 1 health when picking an invalid set.',
-    icon: 'lorc/heart-inside',
-    effects: { maxHealth: 1, health: 1 },
-    perLevel: { maxHealth: 0.5, health: 0.5 }
-  },
-
-  // 9. MENDING CHARM - Heal on match
-  {
-    id: 'mending-charm',
-    name: 'Mending Charm',
-    rarity: 'common',
-    level: 1,
-    price: 5,
-    description: '5% chance to heal on match.',
-    shortDescription: 'Heal on match',
-    flavorText: 'After a valid match, has a chance to restore 1 health. Cannot heal above your maximum health.',
-    icon: 'lorc/shining-heart',
-    specialEffect: 'healing',
-    effects: { healingChance: 5 },
-    perLevel: { healingChance: 5 }
-  },
-
-  // 10. CRYSTAL ORB - Max hints capacity
-  {
-    id: 'crystal-orb',
-    name: 'Crystal Orb',
-    rarity: 'common',
-    level: 1,
-    price: 5,
-    description: '+1 max hints (+1 hint).',
-    shortDescription: 'More hint capacity',
-    flavorText: 'Hints highlight a valid set on the board when activated. Earn hints from matches to fill your capacity.',
-    icon: 'lorc/floating-crystal',
-    effects: { maxHints: 1 },
-    perLevel: { maxHints: 1 }
-  },
-
-  // 11. SEEKER LENS - Hint gain on match
-  {
-    id: 'seeker-lens',
-    name: 'Seeker Lens',
-    rarity: 'common',
-    level: 1,
-    price: 6,
-    description: '5% chance to gain hint on match.',
-    shortDescription: 'Gain hints on match',
-    flavorText: 'After a valid match, has a chance to gain +1 hint. Use hints to highlight valid sets when you\'re stuck.',
-    icon: 'lorc/light-bulb',
-    specialEffect: 'hintGain',
-    effects: { hintGainChance: 5 },
-    perLevel: { hintGainChance: 5 }
-  },
-
-  // 13. FORTUNE'S FAVOR - Coin gain on match
-  {
-    id: 'fortunes-favor',
-    name: 'Fortune\'s Favor',
-    rarity: 'common',
-    level: 1,
-    price: 8,
-    description: '20% chance to gain +1 coin on match.',
-    shortDescription: 'Gain coins on match',
-    flavorText: 'Lady Luck smiles upon you, granting bonus coins. Multiple fortunes stack their chances - over 100% guarantees rewards with a chance for more.',
-    icon: 'lorc/crown-coin',
-    specialEffect: 'coinGain',
-    effects: { coinGainChance: 20 },
-    perLevel: { coinGainChance: 5 }
-  },
-
-  // 14. CHRONO SHARD - Starting time bonus
-  {
-    id: 'chrono-shard',
-    name: 'Chrono Shard',
-    rarity: 'common',
-    level: 1,
-    price: 7,
-    description: '+15s starting time. Raises time cap.',
-    shortDescription: 'More starting time',
-    flavorText: 'Also raises the cap for time gained during matches, making Time Drop weapons more effective.',
-    icon: 'lorc/hourglass',
-    effects: { startingTime: 15 },
-    perLevel: { startingTime: 10 }
-  },
-
-  // 15. TIME DROP - Time gain on match (each rolls independently like lasers)
-  {
-    id: 'time-drop',
-    name: 'Time Drop',
-    rarity: 'common',
-    level: 1,
-    price: 6,
-    description: '5% chance for time gain (+10s). Max 5 triggers per round.',
-    shortDescription: '5% chance for +10s',
-    flavorText: 'Time can only increase up to your starting max. Time gains are limited to 5 per round; challenge legendaries can raise that for a round.',
-    icon: 'lorc/stopwatch',
-    specialEffect: 'timeGain',
-    effects: { timeGainChance: 5, timeGainAmount: 10 },
-    perLevel: { timeGainChance: 5, timeGainAmount: 2 }
-  },
-
-  // 16. PRISMATIC RAY - Laser destroys row/column
-  {
-    id: 'prismatic-ray',
-    name: 'Prismatic Ray',
-    rarity: 'common',
-    level: 1,
-    price: 10,
-    description: '5% chance to destroy entire row or column. Destroyed cards give +2 bonus damage each.',
-    shortDescription: 'May destroy a row or column',
-    flavorText: 'Each laser weapon rolls independently on every match. When triggered, destroys all cards in either a row or column (randomly chosen). Multiple lasers can fire on the same match. Destroyed cards award +2 bonus damage each.',
-    icon: 'lorc/laser-warning',
-    specialEffect: 'laser',
-    effects: { laserChance: 5, laserDamage: 0.5 },
-    perLevel: { laserChance: 5, laserDamage: 0.5 }
-  },
-
-  // 17. CHAOS SHARD - Ricochet chain destruction
-  {
-    id: 'chaos-shard',
-    name: 'Chaos Shard',
-    rarity: 'common',
-    level: 1,
-    price: 8,
-    description: '10% chance to ricochet, 5% chain chance.',
-    shortDescription: 'Random ricochet chains',
-    flavorText: 'After matching, has a chance to destroy a random card anywhere on the board. Each destroyed card may chain to another random target. Chains can theoretically continue forever with lucky rolls!',
-    icon: 'lorc/chained-arrow-heads',
-    specialEffect: 'ricochet',
-    effects: { ricochetChance: 10, ricochetChainChance: 5, ricochetDamage: 0.25 },
-    perLevel: { ricochetChance: 5, ricochetChainChance: 5, ricochetDamage: 0.25 }
-  },
-
-  // 18. ECHO STONE - Auto-match another set on the board
-  {
-    id: 'echo-stone',
-    name: 'Echo Stone',
-    rarity: 'common',
-    level: 1,
-    price: 8,
-    description: '5% chance to auto-match an Echo Set — triggering all on-match effects as if you matched it.',
-    shortDescription: 'May auto-match an Echo Set',
-    flavorText: 'After matching, has a chance to automatically find and match another valid Set on the board. The Echo Set triggers all on-match effects as if you matched it yourself!',
-    icon: 'lorc/echo-ripples',
-    specialEffect: 'echo',
-    effects: { echoChance: 5 },
-    perLevel: { echoChance: 5 }
-  },
-
-  // 19. CHAIN REACTION - Double auto-match (legendary only)
-  {
-    id: 'chain-reaction',
-    name: 'Chain Reaction',
-    rarity: 'legendary',
-    level: 1,
-    price: 11,
-    description: '30% chance for echo to trigger twice (2 additional matches).',
-    shortDescription: 'Echo may match twice',
-    flavorText: 'When Echo Stone triggers, has a chance to find and match TWO additional sets instead of one. Creates massive chain reactions with other on-match effects!',
-    icon: 'lorc/lightning-branches',
-    specialEffect: 'chainReaction',
-    effects: { chainReactionChance: 30 },
-    perLevel: { chainReactionChance: 10 },
-    maxCount: 1  // Unique - only one can be owned
-  },
-
-  // Temporal Rift: On time gain → echo
-  {
-    id: 'temporal-rift',
-    name: 'Temporal Rift',
-    rarity: 'legendary',
-    level: 1,
-    price: 12,
-    description: 'On time gain: 25% chance to trigger echo.',
-    shortDescription: 'Time gain triggers echo',
-    flavorText: 'Bend time, and the echoes of the past return.',
-    icon: 'lorc/time-trap',
-    specialEffect: 'bridge',
-    effects: {},
-    perLevel: { bridgeChance: 5 },
-    bridgeEffect: { trigger: 'onTimeGain', chance: 25, effect: 'triggerEcho' },
-    maxCount: 2,
-  },
-
-  // Soul Harvest: On destruction → heal
-  {
-    id: 'soul-harvest',
-    name: 'Soul Harvest',
-    rarity: 'legendary',
-    level: 1,
-    price: 11,
-    description: 'On card destruction: 10% chance to heal 1 HP.',
-    shortDescription: 'Destruction heals you',
-    flavorText: 'Every falling card feeds your life force.',
-    icon: 'lorc/death-note',
-    specialEffect: 'bridge',
-    effects: {},
-    perLevel: { bridgeChance: 5 },
-    bridgeEffect: { trigger: 'onDestruction', chance: 10, effect: 'heal', amount: 1 },
-    maxCount: 3,
-  },
-
-  // Cascade Core: On echo → fire
-  {
-    id: 'cascade-core',
-    name: 'Cascade Core',
-    rarity: 'legendary',
-    level: 1,
-    price: 12,
-    description: 'On echo: 20% chance to set a random card on fire.',
-    shortDescription: 'Echoes ignite cards',
-    flavorText: 'The ripples of resonance carry flames.',
-    icon: 'lorc/fire-ring',
-    specialEffect: 'bridge',
-    effects: {},
-    perLevel: { bridgeChance: 5 },
-    bridgeEffect: { trigger: 'onEcho', chance: 20, effect: 'fireCard', amount: 1 },
-    maxCount: 2,
-  },
-
-  // Fortune's Blessing: On coin gain → hint
-  {
-    id: 'fortunes-blessing',
-    name: "Fortune's Blessing",
-    rarity: 'legendary',
-    level: 1,
-    price: 11,
-    description: 'On coin gain: 20% chance to gain +1 hint.',
-    shortDescription: 'Coins reveal hints',
-    flavorText: 'Wealth brings wisdom to those who seek it.',
-    icon: 'lorc/crown-coin',
-    specialEffect: 'bridge',
-    effects: {},
-    perLevel: { bridgeChance: 5 },
-    bridgeEffect: { trigger: 'onCoinGain', chance: 20, effect: 'gainHint', amount: 1 },
-    maxCount: 3,
-  },
-
-  // Life Link: On health loss → explosion
-  {
-    id: 'life-link',
-    name: 'Life Link',
-    rarity: 'legendary',
-    level: 1,
-    price: 12,
-    description: 'On health loss: 30% chance to trigger explosion.',
-    shortDescription: 'Damage causes explosion',
-    flavorText: 'Pain shared is pain doubled for your enemies.',
-    icon: 'lorc/broken-heart',
-    specialEffect: 'bridge',
-    effects: {},
-    perLevel: { bridgeChance: 5 },
-    bridgeEffect: { trigger: 'onHealthLoss', chance: 30, effect: 'explosion' },
-    maxCount: 2,
-  },
-
-  // CONNECTOR WEAPONS - Link board positions together
-  // When a card at a connected position is destroyed, the linked card is too
-  {
-    id: 'connector',
-    name: 'Link Stone',
-    rarity: 'common',
-    level: 1,
-    price: 8,
-    description: '15% chance on match to connect two of the matched positions for the rest of the round. Connected cards are destroyed together.',
-    shortDescription: '15% link on match',
-    flavorText: 'What is joined cannot be undone.',
-    icon: 'lorc/chained-heart',
-    specialEffect: 'connector',
-    effects: { connectionChance: 15 },
-    perLevel: { connectionChance: 5 }
-  },
-
-  // WEB WEAVER - Start rounds with connections
-  {
-    id: 'web-weaver',
-    name: 'Web Spinner',
-    rarity: 'common',
-    level: 1,
-    price: 8,
-    description: 'Start each round with 1 random connection already placed.',
-    shortDescription: 'Start with 1 link',
-    flavorText: 'The web is always ready.',
-    icon: 'lorc/cobweb',
-    specialEffect: 'webWeaver',
-    effects: { startingConnections: 1 },
-    perLevel: { startingConnections: 1 }
-  },
-
-  // ECHO CHAMBER - Time bonus on connected destruction
-  {
-    id: 'echo-chamber',
-    name: 'Echo Chamber',
-    rarity: 'common',
-    level: 1,
-    price: 8,
-    description: 'Gain +1 second each time a card is destroyed via a connection.',
-    shortDescription: '+1s on linked destroy',
-    flavorText: 'Time echoes through the links.',
-    icon: 'lorc/linked-rings',
-    specialEffect: 'echoChamber',
-    effects: { echoTimeBonusPerLink: 1 },
-    perLevel: { echoTimeBonusPerLink: 0.5 }
-  },
-
-  // NEURAL NETWORK - Bonus connections on link creation
-  {
-    id: 'neural-network',
-    name: 'Neural Network',
-    rarity: 'legendary',
-    level: 1,
-    price: 12,
-    description: 'When you create a connection, 30% chance to create a second random connection.',
-    shortDescription: '30% bonus link',
-    flavorText: 'The network grows itself.',
-    icon: 'lorc/brainstorm',
-    specialEffect: 'neuralNetwork',
-    effects: { bonusConnectionChance: 30 },
-    perLevel: { bonusConnectionChance: 10 },
-    maxCount: 1,
-  },
+  mkWpn('blast-powder', 'Blast Powder', 'common', 8, '10% chance to explode adjacent cards. Destroyed cards give +1 bonus damage and +1 coin each.', 'May explode adjacent cards on match',
+    'After matching, each adjacent card (up/down/left/right) has a chance to explode. Exploded cards are destroyed and award +1 bonus damage and +1 coin each.',
+    'lorc/bright-explosion', { explosionChance: 10, explosionDamage: 0.25 }, { specialEffect: 'explosive', perLevel: { explosionChance: 5, explosionDamage: 0.25 } }),
+  mkWpn('field-stone', 'Field Stone', 'common', 7, '+3 starting board size.', 'Larger starting board',
+    'Start each round with more cards on the board. More cards means more possible matches to find.',
+    'lorc/field', { fieldSize: 3 }, { perLevel: { fieldSize: 1 } }),
+  mkWpn('growth-seed', 'Growth Seed', 'common', 6, '5% chance to expand board on match.', 'Board expands on match',
+    'After matching, has a chance to add new cards to the board. A growing board gives you more options and potential matches.',
+    'delapouite/card-exchange', { boardGrowthChance: 5 }, { specialEffect: 'boardGrowth', perLevel: { boardGrowthChance: 5 } }),
+  mkWpn('flint-spark', 'Flint Spark', 'common', 8, '10% chance to ignite adjacent cards. Burned cards give +1 bonus damage and +1 coin each.', 'May ignite adjacent cards',
+    'After matching, adjacent cards may catch fire. Burning cards are destroyed after 0.25 seconds, dealing bonus damage. Fire has a 10% chance to spread to neighbors when a card burns out.',
+    'lorc/campfire', { fireSpreadChance: 10, burnDamage: 0.25 }, { specialEffect: 'fire', perLevel: { fireSpreadChance: 5, burnDamage: 0.25 } }),
+  mkWpn('life-vessel', 'Life Vessel', 'common', 6, '+1 max health and heals you by 1.', 'Increased max health + heal',
+    'Increases your maximum health pool and restores some health. You lose 1 health when picking an invalid set.',
+    'lorc/heart-inside', { maxHealth: 1, health: 1 }, { perLevel: { maxHealth: 0.5, health: 0.5 } }),
+  mkWpn('mending-charm', 'Mending Charm', 'common', 5, '5% chance to heal on match.', 'Heal on match',
+    'After a valid match, has a chance to restore 1 health. Cannot heal above your maximum health.',
+    'lorc/shining-heart', { healingChance: 5 }, { specialEffect: 'healing', perLevel: { healingChance: 5 } }),
+  mkWpn('crystal-orb', 'Crystal Orb', 'common', 5, '+1 max hints (+1 hint).', 'More hint capacity',
+    'Hints highlight a valid set on the board when activated. Earn hints from matches to fill your capacity.',
+    'lorc/floating-crystal', { maxHints: 1 }, { perLevel: { maxHints: 1 } }),
+  mkWpn('seeker-lens', 'Seeker Lens', 'common', 6, '5% chance to gain hint on match.', 'Gain hints on match',
+    "After a valid match, has a chance to gain +1 hint. Use hints to highlight valid sets when you're stuck.",
+    'lorc/light-bulb', { hintGainChance: 5 }, { specialEffect: 'hintGain', perLevel: { hintGainChance: 5 } }),
+  mkWpn('fortunes-favor', "Fortune's Favor", 'common', 8, '20% chance to gain +1 coin on match.', 'Gain coins on match',
+    'Lady Luck smiles upon you, granting bonus coins. Multiple fortunes stack their chances - over 100% guarantees rewards with a chance for more.',
+    'lorc/crown-coin', { coinGainChance: 20 }, { specialEffect: 'coinGain', perLevel: { coinGainChance: 5 } }),
+  mkWpn('chrono-shard', 'Chrono Shard', 'common', 7, '+15s starting time. Raises time cap.', 'More starting time',
+    'Also raises the cap for time gained during matches, making Time Drop weapons more effective.',
+    'lorc/hourglass', { startingTime: 15 }, { perLevel: { startingTime: 10 } }),
+  mkWpn('time-drop', 'Time Drop', 'common', 6, '5% chance for time gain (+10s). Max 5 triggers per round.', '5% chance for +10s',
+    'Time can only increase up to your starting max. Time gains are limited to 5 per round; challenge legendaries can raise that for a round.',
+    'lorc/stopwatch', { timeGainChance: 5, timeGainAmount: 10 }, { specialEffect: 'timeGain', perLevel: { timeGainChance: 5, timeGainAmount: 2 } }),
+  mkWpn('prismatic-ray', 'Prismatic Ray', 'common', 10, '5% chance to destroy entire row or column. Destroyed cards give +2 bonus damage each.', 'May destroy a row or column',
+    'Each laser weapon rolls independently on every match. When triggered, destroys all cards in either a row or column (randomly chosen). Multiple lasers can fire on the same match. Destroyed cards award +2 bonus damage each.',
+    'lorc/laser-warning', { laserChance: 5, laserDamage: 0.5 }, { specialEffect: 'laser', perLevel: { laserChance: 5, laserDamage: 0.5 } }),
+  mkWpn('chaos-shard', 'Chaos Shard', 'common', 8, '10% chance to ricochet, 5% chain chance.', 'Random ricochet chains',
+    'After matching, has a chance to destroy a random card anywhere on the board. Each destroyed card may chain to another random target. Chains can theoretically continue forever with lucky rolls!',
+    'lorc/chained-arrow-heads', { ricochetChance: 10, ricochetChainChance: 5, ricochetDamage: 0.25 }, { specialEffect: 'ricochet', perLevel: { ricochetChance: 5, ricochetChainChance: 5, ricochetDamage: 0.25 } }),
+  mkWpn('echo-stone', 'Echo Stone', 'common', 8, '5% chance to auto-match an Echo Set — triggering all on-match effects as if you matched it.', 'May auto-match an Echo Set',
+    'After matching, has a chance to automatically find and match another valid Set on the board. The Echo Set triggers all on-match effects as if you matched it yourself!',
+    'lorc/echo-ripples', { echoChance: 5 }, { specialEffect: 'echo', perLevel: { echoChance: 5 } }),
+  mkWpn('chain-reaction', 'Chain Reaction', 'legendary', 11, '30% chance for echo to trigger twice (2 additional matches).', 'Echo may match twice',
+    'When Echo Stone triggers, has a chance to find and match TWO additional sets instead of one. Creates massive chain reactions with other on-match effects!',
+    'lorc/lightning-branches', { chainReactionChance: 30 }, { specialEffect: 'chainReaction', perLevel: { chainReactionChance: 10 }, maxCount: 1 }),
+  mkBridge('temporal-rift', 'Temporal Rift', 12, 'On time gain: 25% chance to trigger echo.', 'Time gain triggers echo', 'Bend time, and the echoes of the past return.', 'lorc/time-trap', { trigger: 'onTimeGain', chance: 25, effect: 'triggerEcho' }, 2),
+  mkBridge('soul-harvest', 'Soul Harvest', 11, 'On card destruction: 10% chance to heal 1 HP.', 'Destruction heals you', 'Every falling card feeds your life force.', 'lorc/death-note', { trigger: 'onDestruction', chance: 10, effect: 'heal', amount: 1 }, 3),
+  mkBridge('cascade-core', 'Cascade Core', 12, 'On echo: 20% chance to set a random card on fire.', 'Echoes ignite cards', 'The ripples of resonance carry flames.', 'lorc/fire-ring', { trigger: 'onEcho', chance: 20, effect: 'fireCard', amount: 1 }, 2),
+  mkBridge('fortunes-blessing', "Fortune's Blessing", 11, 'On coin gain: 20% chance to gain +1 hint.', 'Coins reveal hints', 'Wealth brings wisdom to those who seek it.', 'lorc/crown-coin', { trigger: 'onCoinGain', chance: 20, effect: 'gainHint', amount: 1 }, 3),
+  mkBridge('life-link', 'Life Link', 12, 'On health loss: 30% chance to trigger explosion.', 'Damage causes explosion', 'Pain shared is pain doubled for your enemies.', 'lorc/broken-heart', { trigger: 'onHealthLoss', chance: 30, effect: 'explosion' }, 2),
+  mkWpn('connector', 'Link Stone', 'common', 8, '15% chance on match to connect two of the matched positions for the rest of the round. Connected cards are destroyed together.', '15% link on match', 'What is joined cannot be undone.', 'lorc/chained-heart', { connectionChance: 15 }, { specialEffect: 'connector', perLevel: { connectionChance: 5 } }),
+  mkWpn('web-weaver', 'Web Spinner', 'common', 8, 'Start each round with 1 random connection already placed.', 'Start with 1 link', 'The web is always ready.', 'lorc/cobweb', { startingConnections: 1 }, { specialEffect: 'webWeaver', perLevel: { startingConnections: 1 } }),
+  mkWpn('echo-chamber', 'Echo Chamber', 'common', 8, 'Gain +1 second each time a card is destroyed via a connection.', '+1s on linked destroy', 'Time echoes through the links.', 'lorc/linked-rings', { echoTimeBonusPerLink: 1 }, { specialEffect: 'echoChamber', perLevel: { echoTimeBonusPerLink: 0.5 } }),
+  mkWpn('neural-network', 'Neural Network', 'legendary', 12, 'When you create a connection, 30% chance to create a second random connection.', '30% bonus link', 'The network grows itself.', 'lorc/brainstorm', { bonusConnectionChance: 30 }, { specialEffect: 'neuralNetwork', perLevel: { bonusConnectionChance: 10 }, maxCount: 1 }),
 ];
 
-/**
- * Free-Play-only weapon definitions kept explicitly separate from Adventure's
- * 64-weapon Armory catalog (their mechanics only exist in the Free Play loop).
- */
+/** Free-Play-only weapon definitions kept separate from Adventure's Armory catalog. */
 export const FREE_PLAY_ONLY_DEFINITIONS: Weapon[] = [
-  // SYMPATHETIC FLAMES - Fire spreads faster on connected positions
-  {
-    id: 'sympathetic-flames',
-    name: 'Sympathetic Flames',
-    rarity: 'rare',
-    level: 1,
-    price: 15,
-    description: 'Cards at connected positions have 2x fire spread chance.',
-    shortDescription: '2x fire on linked',
-    flavorText: 'Where one burns, all burn.',
-    icon: 'lorc/fire-ring',
-    specialEffect: 'sympatheticFlames',
-    effects: { linkedFireMultiplier: 2 },
-  },
+  mkWpn('sympathetic-flames', 'Sympathetic Flames', 'rare', 15, 'Cards at connected positions have 2x fire spread chance.', '2x fire on linked', 'Where one burns, all burn.', 'lorc/fire-ring', { linkedFireMultiplier: 2 }, { specialEffect: 'sympatheticFlames' }),
 ];
 
-// Full Free Play weapon pool (32 shared + 1 Free-Play-only = 33 weapons; zero duplicates with Adventure Armory).
 export const WEAPONS: Weapon[] = [...SHARED_WEAPONS, ...FREE_PLAY_ONLY_DEFINITIONS];
 
-/**
- * Weapons that no longer exist under these ids, for reading old saves. Each
- * family of rare/epic/legendary copies is now one weapon that grows through
- * levels: an old copy maps to that weapon and to the level it stands for
- * (`tier` = level - 1, a floor on the weapon's level). Weapons that bundled
- * two effects (the epics) map to their main effect. The Mastery weapons and
- * the cap-raising legendaries were removed outright and map to null.
- */
+const LEGACY_TIERS: [string, number][] = [
+  ['blast-powder', 2], ['flint-spark', 2], ['mending-charm', 2], ['prismatic-ray', 2], ['echo-stone', 2], ['field-stone', 2],
+  ['growth-seed', 2], ['life-vessel', 2], ['crystal-orb', 1], ['seeker-lens', 2], ['fortunes-favor', 2], ['chrono-shard', 2],
+  ['time-drop', 2], ['chaos-shard', 2], ['connector', 1], ['web-weaver', 1], ['echo-chamber', 1],
+];
+
+const REMOVED_LEGACY_IDS = [
+  'fortune-token', 'fortune-token-common', 'fortune-token-rare', 'lucky-charm', 'second-chance', 'second-chance-common',
+  'second-chance-rare', 'grace-conduit', 'chaos-conduit', 'scholars-tome', 'scholars-tome-common', 'scholars-tome-rare',
+  'wisdom-chain', 'echo-mastery', 'laser-mastery', 'grace-mastery', 'explosion-mastery', 'hint-mastery', 'time-mastery',
+  'healing-mastery', 'fire-mastery', 'ricochet-mastery', 'growth-mastery', 'coin-mastery', 'time-trigger-mastery',
+  'oracle-eye', 'mystic-sight', 'oracle-eye-common', 'oracle-eye-rare', 'mystic-sight-legendary', 'fortunes-shield',
+  'arcane-codex', 'prophets-vision', 'fortunes-eye', 'prismatic-perfection', 'tabula-rasa', 'desperate-measures',
+];
+
+const LEGACY_REPLACEMENTS: [string, string, number][] = [
+  ['inferno-charge', 'blast-powder', 2], ['ember-heart', 'flint-spark', 2], ['restoration-aura', 'mending-charm', 3],
+  ['spectrum-annihilator', 'prismatic-ray', 3], ['resonance-crystal', 'echo-stone', 3], ['golden-touch', 'fortunes-favor', 1],
+  ['connector-legendary', 'connector', 2], ['chain-reaction-legendary', 'chain-reaction', 0], ['terra-foundation', 'field-stone', 2],
+  ['clairvoyant-sphere', 'crystal-orb', 3], ['temporal-core', 'chrono-shard', 3], ['vital-core', 'life-vessel', 3],
+  ['life-bloom', 'growth-seed', 3], ['enlightened-eye', 'seeker-lens', 3], ['hourglass-of-ages', 'time-drop', 3], ['entropy-engine', 'chaos-shard', 2],
+];
+
+/** Retired weapon IDs mapped to their replacement weapon + floor tier (`null` if removed). */
 export const LEGACY_WEAPON_IDS: Readonly<Record<string, { id: string; tier: number } | null>> = {
-  'blast-powder-common': { id: 'blast-powder', tier: 0 },
-  'blast-powder-rare': { id: 'blast-powder', tier: 2 },
-  'inferno-charge': { id: 'blast-powder', tier: 2 },
-  'flint-spark-common': { id: 'flint-spark', tier: 0 },
-  'flint-spark-rare': { id: 'flint-spark', tier: 2 },
-  'ember-heart': { id: 'flint-spark', tier: 2 },
-  'fortune-token': null,
-  'fortune-token-common': null,
-  'fortune-token-rare': null,
-  'lucky-charm': null,
-  'mending-charm-common': { id: 'mending-charm', tier: 0 },
-  'mending-charm-rare': { id: 'mending-charm', tier: 2 },
-  'restoration-aura': { id: 'mending-charm', tier: 3 },
-  'prismatic-ray-common': { id: 'prismatic-ray', tier: 0 },
-  'prismatic-ray-rare': { id: 'prismatic-ray', tier: 2 },
-  'spectrum-annihilator': { id: 'prismatic-ray', tier: 3 },
-  'echo-stone-common': { id: 'echo-stone', tier: 0 },
-  'echo-stone-rare': { id: 'echo-stone', tier: 2 },
-  'resonance-crystal': { id: 'echo-stone', tier: 3 },
-  'field-stone-common': { id: 'field-stone', tier: 0 },
-  'field-stone-rare': { id: 'field-stone', tier: 2 },
-  'growth-seed-common': { id: 'growth-seed', tier: 0 },
-  'growth-seed-rare': { id: 'growth-seed', tier: 2 },
-  'second-chance': null,
-  'second-chance-common': null,
-  'second-chance-rare': null,
-  'grace-conduit': null,
-  'chaos-conduit': null,
-  'life-vessel-common': { id: 'life-vessel', tier: 0 },
-  'life-vessel-rare': { id: 'life-vessel', tier: 2 },
-  'crystal-orb-common': { id: 'crystal-orb', tier: 0 },
-  'crystal-orb-rare': { id: 'crystal-orb', tier: 1 },
-  'seeker-lens-common': { id: 'seeker-lens', tier: 0 },
-  'seeker-lens-rare': { id: 'seeker-lens', tier: 2 },
-  'scholars-tome': null,
-  'scholars-tome-common': null,
-  'scholars-tome-rare': null,
-  'wisdom-chain': null,
-  'fortunes-favor-common': { id: 'fortunes-favor', tier: 0 },
-  'fortunes-favor-rare': { id: 'fortunes-favor', tier: 2 },
-  'golden-touch': { id: 'fortunes-favor', tier: 1 },
-  'chrono-shard-common': { id: 'chrono-shard', tier: 0 },
-  'chrono-shard-rare': { id: 'chrono-shard', tier: 2 },
-  'time-drop-common': { id: 'time-drop', tier: 0 },
-  'time-drop-rare': { id: 'time-drop', tier: 2 },
-  'chaos-shard-common': { id: 'chaos-shard', tier: 0 },
-  'chaos-shard-rare': { id: 'chaos-shard', tier: 2 },
-  'connector-common': { id: 'connector', tier: 0 },
-  'connector-rare': { id: 'connector', tier: 1 },
-  'connector-legendary': { id: 'connector', tier: 2 },
-  'web-weaver-common': { id: 'web-weaver', tier: 0 },
-  'web-weaver-rare': { id: 'web-weaver', tier: 1 },
-  'echo-chamber-common': { id: 'echo-chamber', tier: 0 },
-  'echo-chamber-rare': { id: 'echo-chamber', tier: 1 },
-  'echo-mastery': null,
-  'laser-mastery': null,
-  'grace-mastery': null,
-  'explosion-mastery': null,
-  'hint-mastery': null,
-  'time-mastery': null,
-  'healing-mastery': null,
-  'fire-mastery': null,
-  'ricochet-mastery': null,
-  'growth-mastery': null,
-  'coin-mastery': null,
-  'time-trigger-mastery': null,
-  'oracle-eye': null,
-  'mystic-sight': null,
-  'oracle-eye-common': null,
-  'oracle-eye-rare': null,
-  'mystic-sight-legendary': null,
-  'chain-reaction-legendary': { id: 'chain-reaction', tier: 0 },
-  'terra-foundation': { id: 'field-stone', tier: 2 },
-  'fortunes-shield': null,
-  'clairvoyant-sphere': { id: 'crystal-orb', tier: 3 },
-  'arcane-codex': null,
-  'temporal-core': { id: 'chrono-shard', tier: 3 },
-  'vital-core': { id: 'life-vessel', tier: 3 },
-  'prophets-vision': null,
-  'life-bloom': { id: 'growth-seed', tier: 3 },
-  'enlightened-eye': { id: 'seeker-lens', tier: 3 },
-  'hourglass-of-ages': { id: 'time-drop', tier: 3 },
-  'entropy-engine': { id: 'chaos-shard', tier: 2 },
-  'fortunes-eye': null,
-  'prismatic-perfection': null,
-  'tabula-rasa': null,
-  'desperate-measures': null,
+  ...Object.fromEntries(LEGACY_TIERS.flatMap(([id, rareTier]) => [[`${id}-common`, { id, tier: 0 }], [`${id}-rare`, { id, tier: rareTier }]])),
+  ...Object.fromEntries(REMOVED_LEGACY_IDS.map(id => [id, null])),
+  ...Object.fromEntries(LEGACY_REPLACEMENTS.map(([oldId, id, tier]) => [oldId, { id, tier }])),
 };
 
-/** What an old weapon's rarity was, so a refund of its Workshop tiers uses the price it was bought at. */
+const byRarity = (rarity: WeaponRarity, ids: string[]) => Object.fromEntries(ids.map(id => [id, rarity]));
+
+/** Retired weapon rarities for Workshop tier refunds. */
 export const LEGACY_WEAPON_RARITY: Readonly<Record<string, WeaponRarity>> = {
-  'revenge-linker': 'legendary',
-  'second-chance': 'common', 'fortune-token': 'common', 'grace-conduit': 'legendary', 'chaos-conduit': 'legendary',
-  'scholars-tome': 'common', 'wisdom-chain': 'legendary', 'oracle-eye': 'common', 'mystic-sight': 'legendary',
-  'inferno-charge': 'epic', 'ember-heart': 'epic', 'lucky-charm': 'epic', 'restoration-aura': 'epic',
-  'spectrum-annihilator': 'epic', 'resonance-crystal': 'epic', 'golden-touch': 'epic',
-  'connector-legendary': 'legendary',
-  'terra-foundation': 'epic', 'fortunes-shield': 'epic', 'clairvoyant-sphere': 'epic', 'arcane-codex': 'epic',
-  'temporal-core': 'epic', 'vital-core': 'epic', 'prophets-vision': 'epic', 'life-bloom': 'epic',
-  'enlightened-eye': 'epic', 'hourglass-of-ages': 'epic', 'entropy-engine': 'epic',
-  'mystic-sight-legendary': 'legendary', 'chain-reaction-legendary': 'legendary', 'fortunes-eye': 'rare',
-  'prismatic-perfection': 'legendary', 'tabula-rasa': 'legendary', 'desperate-measures': 'legendary',
-  ...Object.fromEntries(
-    Object.entries(LEGACY_WEAPON_IDS)
-      .filter(([id, to]) => (to === null && !id.endsWith('-mastery') ? false : to === null || id.endsWith('-rare')))
-      .map(([id]) => [id, 'rare' as const])
-  ),
+  ...byRarity('common', ['second-chance', 'fortune-token', 'scholars-tome', 'oracle-eye']),
+  ...byRarity('epic', [
+    'inferno-charge', 'ember-heart', 'lucky-charm', 'restoration-aura', 'spectrum-annihilator', 'resonance-crystal',
+    'golden-touch', 'terra-foundation', 'fortunes-shield', 'clairvoyant-sphere', 'arcane-codex', 'temporal-core',
+    'vital-core', 'prophets-vision', 'life-bloom', 'enlightened-eye', 'hourglass-of-ages', 'entropy-engine',
+  ]),
+  ...byRarity('legendary', [
+    'revenge-linker', 'grace-conduit', 'chaos-conduit', 'wisdom-chain', 'mystic-sight', 'connector-legendary',
+    'mystic-sight-legendary', 'chain-reaction-legendary', 'prismatic-perfection', 'tabula-rasa', 'desperate-measures',
+  ]),
+  'fortunes-eye': 'rare',
+  ...Object.fromEntries(Object.entries(LEGACY_WEAPON_IDS).filter(([id, to]) => (to === null ? id.endsWith('-mastery') : id.endsWith('-rare'))).map(([id]) => [id, 'rare' as const])),
 };
 
-// Count how many of a specific weapon (by name) the player owns
-export const getPlayerWeaponCount = (weaponName: string, playerWeapons: Weapon[]): number => {
-  return playerWeapons.filter(w => w.name === weaponName).length;
-};
+export const getPlayerWeaponCount = (weaponName: string, playerWeapons: Weapon[]): number =>
+  playerWeapons.filter(w => w.name === weaponName).length;
 
-// Check if a player can obtain more of a specific weapon (respects maxCount)
-export const canObtainWeapon = (weapon: Weapon, playerWeapons: Weapon[]): boolean => {
-  if (weapon.maxCount === undefined) return true; // No limit
-  const currentCount = getPlayerWeaponCount(weapon.name, playerWeapons);
-  return currentCount < weapon.maxCount;
-};
+export const canObtainWeapon = (weapon: Weapon, playerWeapons: Weapon[]): boolean =>
+  weapon.maxCount === undefined || getPlayerWeaponCount(weapon.name, playerWeapons) < weapon.maxCount;
 
-// Helper function to get a random weapon based on rarity distribution
-// Optionally filters out weapons the player can't obtain (at maxCount)
-// Round parameter enables rarity scaling (1-10, defaults to 5 for mid-game rates)
-// Luck parameter boosts Epic/Legendary chances by 1.1x per luck point
-export const getRandomShopWeapon = (playerWeapons?: Weapon[], round: number = 5, luck: number = 0): Weapon => {
-  const roll = Math.random();
-  let rarity: WeaponRarity;
+export const getRandomShopWeapon = (playerWeapons?: Weapon[], round = 5, luck = 0): Weapon => {
+  const roll = Math.random(), chances = getRarityChancesForRound(round), luckMult = Math.pow(1.1, luck);
+  const legendary = Math.min(chances.legendary * luckMult, 0.5), epic = Math.min(chances.epic * luckMult, 0.5);
+  const rarity: WeaponRarity = roll < legendary ? 'legendary' : roll < legendary + epic ? 'epic' : roll < legendary + epic + chances.rare ? 'rare' : 'common';
 
-  // Get rarity chances based on round (scales with progression)
-  const rarityChances = getRarityChancesForRound(round);
-
-  // Apply luck bonus: each luck point multiplies Epic/Legendary chances by 1.1x
-  const luckMultiplier = Math.pow(1.1, luck);
-  const boostedLegendary = Math.min(rarityChances.legendary * luckMultiplier, 0.5); // Cap at 50%
-  const boostedEpic = Math.min(rarityChances.epic * luckMultiplier, 0.5); // Cap at 50%
-
-  if (roll < boostedLegendary) {
-    rarity = 'legendary';
-  } else if (roll < boostedLegendary + boostedEpic) {
-    rarity = 'epic';
-  } else if (roll < boostedLegendary + boostedEpic + rarityChances.rare) {
-    rarity = 'rare';
-  } else {
-    rarity = 'common';
-  }
-
-  let weaponsOfRarity = WEAPONS.filter(w => w.rarity === rarity);
-
-  // Filter out weapons the player already has at max count
+  let pool = WEAPONS.filter(w => w.rarity === rarity);
   if (playerWeapons) {
-    weaponsOfRarity = weaponsOfRarity.filter(w => canObtainWeapon(w, playerWeapons));
-
-    // If all weapons of this rarity are at max, fall back to obtainable weapons from any rarity first
-    if (weaponsOfRarity.length === 0) {
-      const anyObtainable = WEAPONS.filter(w => canObtainWeapon(w, playerWeapons));
-      weaponsOfRarity = anyObtainable.length > 0 ? anyObtainable : WEAPONS.filter(w => w.rarity === rarity);
+    pool = pool.filter(w => canObtainWeapon(w, playerWeapons));
+    if (!pool.length) {
+      const any = WEAPONS.filter(w => canObtainWeapon(w, playerWeapons));
+      pool = any.length ? any : WEAPONS.filter(w => w.rarity === rarity);
     }
   }
-
-  // If still empty (no weapons of this rarity exist), fall back to common
-  if (weaponsOfRarity.length === 0) {
-    weaponsOfRarity = WEAPONS.filter(w => w.rarity === 'common');
-  }
-
-  // Final fallback: if somehow still empty (shouldn't happen), use first weapon in WEAPONS
-  if (weaponsOfRarity.length === 0) {
-    console.warn('getRandomShopWeapon: No weapons found for any rarity, using fallback');
-    return WEAPONS[0];
-  }
-
-  return weaponsOfRarity[Math.floor(Math.random() * weaponsOfRarity.length)];
+  if (!pool.length) pool = WEAPONS.filter(w => w.rarity === 'common');
+  if (!pool.length) { console.warn('getRandomShopWeapon: No weapons found for any rarity, using fallback'); return WEAPONS[0]; }
+  return pool[Math.floor(Math.random() * pool.length)];
 };
 
-// Helper function to generate shop weapons
-// Optionally filters out weapons the player can't obtain
-// Round parameter enables rarity scaling (1-10)
-// Luck parameter boosts Epic/Legendary chances
-export const generateShopWeapons = (count: number, playerWeapons?: Weapon[], round: number = 5, luck: number = 0): Weapon[] => {
-  const weapons: Weapon[] = [];
-  for (let i = 0; i < count; i++) {
-    weapons.push(getRandomShopWeapon(playerWeapons, round, luck));
-  }
-  return weapons;
-};
+export const generateShopWeapons = (count: number, playerWeapons?: Weapon[], round = 5, luck = 0): Weapon[] =>
+  Array.from({ length: count }, () => getRandomShopWeapon(playerWeapons, round, luck));
 
-// Get weapons by rarity
-export const getWeaponsByRarity = (rarity: WeaponRarity): Weapon[] => {
-  return WEAPONS.filter(w => w.rarity === rarity);
-};
+export const getWeaponsByRarity = (rarity: WeaponRarity): Weapon[] => WEAPONS.filter(w => w.rarity === rarity);
+export const getCharacterByName = (name: string): Character | undefined => CHARACTERS.find(c => c.name === name);
+export const getWeaponByName = (name: string): Weapon | undefined => WEAPONS.find(w => w.name === name);
 
-// Helper functions for character and weapon selection
-export const getCharacterByName = (name: string): Character | undefined => {
-  return CHARACTERS.find(character => character.name === name);
-};
-
-export const getWeaponByName = (name: string): Weapon | undefined => {
-  return WEAPONS.find(weapon => weapon.name === name);
-};
-
-// Helper function to initialize a player with a character
 export const initializePlayer = (id: string, username: string, characterName: string): Player => {
   const character = getCharacterByName(characterName);
-  if (!character) {
-    throw new Error(`Character ${characterName} not found`);
-  }
-
-  const startingWeapons = character.startingWeapons.map(weaponName => {
-    const weapon = getWeaponByName(weaponName);
-    if (!weapon) {
-      throw new Error(`Starting weapon ${weaponName} not found`);
-    }
+  if (!character) throw new Error(`Character ${characterName} not found`);
+  const weapons = character.startingWeapons.map(name => {
+    const weapon = getWeaponByName(name);
+    if (!weapon) throw new Error(`Starting weapon ${name} not found`);
     return weapon;
   });
-
-  return {
-    id,
-    username,
-    character,
-    stats: {
-      ...DEFAULT_PLAYER_STATS,
-      ...character.baseStats
-    },
-    weapons: startingWeapons
-  };
+  return { id, username, character, stats: { ...DEFAULT_PLAYER_STATS, ...character.baseStats }, weapons };
 };
 
-// Helper function to calculate total player stats with all effects from weapons
 export const calculatePlayerTotalStats = (player: Player): PlayerStats => {
-  const totalStats = { ...player.stats };
-
-  // Copy effectCaps so the result never shares it with the player
-  if (totalStats.effectCaps) {
-    totalStats.effectCaps = { ...totalStats.effectCaps };
+  const totalStats: PlayerStats = { ...player.stats, ...(player.stats.effectCaps ? { effectCaps: { ...player.stats.effectCaps } } : {}) };
+  const out = totalStats as unknown as Record<string, number>;
+  for (const weapon of player.weapons) {
+    for (const [key, value] of Object.entries(weapon.effects)) {
+      if (key !== 'effectCaps' && typeof value === 'number' && typeof out[key] === 'number') out[key] += value;
+    }
   }
-
-  // Keys that should not be modified by weapon effects (non-numeric)
-  const nonNumericKeys = new Set(['effectCaps']);
-
-  // Apply weapon effects
-  player.weapons.forEach((weapon: Weapon) => {
-    // Apply stat effects
-    Object.entries(weapon.effects).forEach(([key, value]) => {
-      if (nonNumericKeys.has(key)) return;
-      const currentValue = totalStats[key as keyof PlayerStats];
-      if (typeof value === 'number' && typeof currentValue === 'number') {
-        // Use type assertion to allow dynamic property assignment
-        (totalStats as unknown as Record<string, number>)[key] = currentValue + value;
-      }
-    });
-  });
-
   return totalStats;
-}; 
-
-// ═══════════════════════════════════════════════════════════════
-// BRIDGE EFFECT SYSTEM - Cross-system triggers for legendary weapons
-// ═══════════════════════════════════════════════════════════════
-
-// Result of resolving bridge effects for a trigger event
-export interface BridgeEffectResult {
-  effect: BridgeEffectType;
-  amount?: number;
-  weaponName: string;
-}
-
-/**
- * Get all bridge weapons from a player's arsenal that match a trigger type
- */
-export const getBridgeWeaponsForTrigger = (
-  trigger: BridgeTriggerType,
-  playerWeapons: Weapon[]
-): Weapon[] => {
-  return playerWeapons.filter(
-    w => w.specialEffect === 'bridge' && w.bridgeEffect?.trigger === trigger
-  );
 };
 
-/**
- * Roll bridge effects for a trigger event
- * Returns array of effects that triggered successfully
- * 
- * @param trigger - The type of event that occurred
- * @param playerWeapons - Player's current weapons
- * @returns Array of bridge effects that should be applied
- */
-export const rollBridgeEffects = (
-  trigger: BridgeTriggerType,
-  playerWeapons: Weapon[],
-  rng?: () => number
-): BridgeEffectResult[] => {
-  const bridgeWeapons = getBridgeWeaponsForTrigger(trigger, playerWeapons);
+export interface BridgeEffectResult { effect: BridgeEffectType; amount?: number; weaponName: string; }
+
+export const getBridgeWeaponsForTrigger = (trigger: BridgeTriggerType, playerWeapons: Weapon[]): Weapon[] =>
+  playerWeapons.filter(w => w.specialEffect === 'bridge' && w.bridgeEffect?.trigger === trigger);
+
+export const rollBridgeEffects = (trigger: BridgeTriggerType, playerWeapons: Weapon[], rng?: () => number): BridgeEffectResult[] => {
   const results: BridgeEffectResult[] = [];
-  const nextRand = () => (rng ? rng() : Math.random());
-
-  bridgeWeapons.forEach(weapon => {
-    if (!weapon.bridgeEffect) return;
-
-    const roll = nextRand() * 100;
-    if (roll < weapon.bridgeEffect.chance) {
-      results.push({
-        effect: weapon.bridgeEffect.effect,
-        amount: weapon.bridgeEffect.amount,
-        weaponName: weapon.name,
-      });
-    }
-  });
-
+  for (const weapon of getBridgeWeaponsForTrigger(trigger, playerWeapons)) {
+    const b = weapon.bridgeEffect;
+    if (b && (rng ? rng() : Math.random()) * 100 < b.chance) results.push({ effect: b.effect, amount: b.amount, weaponName: weapon.name });
+  }
   return results;
 };
 
-/**
- * Check if any bridge weapons exist for a trigger type
- */
-export const hasBridgeWeaponsForTrigger = (
-  trigger: BridgeTriggerType,
-  playerWeapons: Weapon[]
-): boolean => {
-  return getBridgeWeaponsForTrigger(trigger, playerWeapons).length > 0;
-};
+export const hasBridgeWeaponsForTrigger = (trigger: BridgeTriggerType, playerWeapons: Weapon[]): boolean =>
+  getBridgeWeaponsForTrigger(trigger, playerWeapons).length > 0;

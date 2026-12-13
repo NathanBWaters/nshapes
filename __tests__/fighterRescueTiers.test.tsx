@@ -25,31 +25,7 @@ import { PassiveChip } from '@/adventure/components/PassiveChips';
 import { describeLines } from '@/adventure/components/fightReplayText';
 import type { AdventureSave } from '@/adventure/types';
 
-jest.mock('@/audio', () => ({
-  sfx: jest.fn(),
-  music: { play: jest.fn(), stop: jest.fn() },
-  band: {
-    play: jest.fn(),
-    stop: jest.fn(),
-    halt: jest.fn(),
-    cue: jest.fn(),
-    select: jest.fn(),
-    deselect: jest.fn(),
-    payout: jest.fn(),
-    evolve: jest.fn(),
-    devolve: jest.fn(),
-    audition: jest.fn(),
-    auditionEvolution: jest.fn(),
-    storyBeat: jest.fn(),
-    slowMoDefeat: jest.fn(),
-    finale: jest.fn(),
-    setMood: jest.fn(),
-    gridMs: 60,
-    inFight: false,
-  },
-  setMusicEnabled: jest.fn(),
-  setSfxOverride: jest.fn(),
-}));
+jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioSpies());
 
 jest.mock('@/components/fighters', () => {
   const { Text: RNText } = require('react-native');
@@ -66,33 +42,9 @@ jest.mock('@/components/fighters', () => {
   };
 });
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const MockIcon = ({ name }: { name: string }) =>
-    ReactActual.createElement(View, { accessibilityLabel: `icon-${name}` });
-  return { __esModule: true, default: MockIcon, Icon: MockIcon };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
 
-jest.mock('react-native-svg', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const makeSvgMock = (name: string) => {
-    const Comp = (props: any) => ReactActual.createElement(View, props, props?.children);
-    Comp.displayName = name;
-    return Comp;
-  };
-  const SvgRoot = makeSvgMock('Svg');
-  return new Proxy(
-    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, any>,
-    {
-      get(target, prop: string) {
-        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
-        return target[prop];
-      },
-    }
-  );
-});
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 
 const INSETS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },

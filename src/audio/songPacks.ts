@@ -1,1020 +1,270 @@
 /**
- * Five original adaptive synthwave SongPack compositions for NShapes.
- *
- * Each track blends ~70% primary reference-track DNA (rhythm pocket, harmonic
- * grammar, timbre, spectral tilt, transition signature, and climax architecture)
- * with ~30% shared album DNA (mid-tempo 102–126 BPM corridor, 3-stage Beats 2&4 ->
- * Beats 1&3 -> 4-on-floor escalation, kick-keyed sidechain breathing, 80s drum
- * lineage, mono-locked analog bass spine, and 2-Evo dueling solos).
- *
- * Pure data & deterministic classification only (zero AudioContext, React, or
- * storage side effects).
- *
- * Pattern legends (strictly 16 characters = 1 bar of 16th notes):
- * - Drums: `k` synthKick · `K` synthKick+gatedSnare · `C` synthKick+gatedSnare+clap
- *          `s` gatedSnare · `b` brushSnare · `h` hat · `o` openHat · `c` clap · `.` rest
- * - Bass:  `R` root (0) · `3` third (+2) · `5` fifth (+4) · `7` seventh (+6) · `8` octave (+7)
- *          `-` sustain · `.` rest
- * - Solos: `0`–`9` = 0–9 scale steps above chord root · `a`–`e` = 10–14 steps above root
- *          `-` hold · `.` rest
+ * Five original adaptive synthwave SongPack compositions + chord consonance helpers.
+ * Pure data & deterministic classification only (zero AudioContext/React/storage).
  */
 import { SONG_CATALOG } from './defaults';
-import { hashOf } from './theory';
-import type { InstrumentId, SongId, SongPack, WeaponRoleFamily } from './types';
+import { degreeToSemis, hashOf } from './theory';
+import type { DrumId, InstrumentId, SongId, SongPack, SongSfxPalette, SongSoloVoice, SongWeaponStyle, Space, WeaponRoleFamily } from './types';
 
 export type SynthwaveSongId = Exclude<SongId, 'classic'>;
 
 export const SYNTHWAVE_SONG_IDS: readonly SynthwaveSongId[] = [
-  'velvet-guillotine',
-  'cloudline-drift',
-  'redline-interceptor',
-  'sunset-boulevard',
-  'orbital-drift',
+  'velvet-guillotine', 'cloudline-drift', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift',
 ];
 
 export const isSynthwaveSong = (id: SongId): id is SynthwaveSongId => id !== 'classic';
 
-const WEAPON_ROLE_FAMILIES: readonly WeaponRoleFamily[] = [
-  'heavy',
-  'kinetic',
-  'shimmer',
-  'funk',
-  'pad',
-  'trick',
-];
+const WEAPON_ROLE_FAMILIES: readonly WeaponRoleFamily[] = ['heavy', 'kinetic', 'shimmer', 'funk', 'pad', 'trick'];
 
-/**
- * Explicit musical role classification for all 60 Armory weapons in `WEAPON_VOICES`,
- * grouping weapons by instrument family and rhythmic/harmonic job so every loadout
- * forms a distinct, balanced synthwave ensemble inside each song.
- */
-const WEAPON_ROLE_MAP: Readonly<Record<string, WeaponRoleFamily>> = {
-  // heavy — brass slams, war horns, gothic organ, low-end sub & industrial power hits
-  'blast-powder': 'heavy',
-  'war-drum': 'heavy',
-  'rally-horn': 'heavy',
-  'revenge-linker': 'heavy',
-  'encore-mask': 'heavy',
-  'devils-bargain': 'heavy',
-  'tar-pit': 'heavy',
-  'fog-lantern': 'heavy',
-  'chain-gang': 'heavy',
-  rust: 'heavy',
-
-  // kinetic — lasers, arpeggio engines, rolling cascades & accelerating chains
-  'prismatic-ray': 'kinetic',
-  'temporal-rift': 'kinetic',
-  'cascade-core': 'kinetic',
-  'echo-stone': 'kinetic',
-  'web-weaver': 'kinetic',
-  'neural-network': 'kinetic',
-  snowball: 'kinetic',
-  'growth-seed': 'kinetic',
-  'greedy-chest': 'kinetic',
-  'twin-seed': 'kinetic',
-
-  // shimmer — celesta, crystalline bells, glass harmonica & starlight chimes
-  'rainbow-charm': 'shimmer',
-  'clarity-lens': 'shimmer',
-  'crystal-orb': 'shimmer',
-  'glass-sword': 'shimmer',
-  'ice-block': 'shimmer',
-  'catalyst-prism': 'shimmer',
-  'fortunes-favor': 'shimmer',
-  'fortunes-blessing': 'shimmer',
-  'chrono-shard': 'shimmer',
-  'collectors-album': 'shimmer',
-
-  // funk — syncopated clavinet, tight plucks, bouncy mallets & choppy grooves
-  'amplifier-coil': 'funk',
-  'chain-reaction': 'funk',
-  'long-fuse': 'funk',
-  'flint-spark': 'funk',
-  'hot-potato': 'funk',
-  'chaos-shard': 'funk',
-  'thorn-bush': 'funk',
-  connector: 'funk',
-  pinata: 'funk',
-
-  // pad — warm strings, choir swells, legato harps & airy sustain halos
-  'field-stone': 'pad',
-  'life-vessel': 'pad',
-  'life-link': 'pad',
-  'cursed-idol': 'pad',
-  'mending-charm': 'pad',
-  'echo-chamber': 'pad',
-  'soul-harvest': 'pad',
-
-  // trick — sly solo voices, sliding theremin, whistles, sneaky blips & gambles
-  magnet: 'trick',
-  'bounty-poster': 'trick',
-  'mirror-shard': 'trick',
-  'odd-one-out': 'trick',
-  tightrope: 'trick',
-  understudy: 'trick',
-  decoy: 'trick',
-  'wild-card': 'trick',
-  'seeker-lens': 'trick',
-  'time-drop': 'trick',
+const ROLE_GROUPS: Record<WeaponRoleFamily, readonly string[]> = {
+  heavy: ['blast-powder', 'war-drum', 'rally-horn', 'revenge-linker', 'encore-mask', 'devils-bargain', 'tar-pit', 'fog-lantern', 'chain-gang', 'rust'],
+  kinetic: ['prismatic-ray', 'temporal-rift', 'cascade-core', 'echo-stone', 'web-weaver', 'neural-network', 'snowball', 'growth-seed', 'greedy-chest', 'twin-seed'],
+  shimmer: ['rainbow-charm', 'clarity-lens', 'crystal-orb', 'glass-sword', 'ice-block', 'catalyst-prism', 'fortunes-favor', 'fortunes-blessing', 'chrono-shard', 'collectors-album'],
+  funk: ['amplifier-coil', 'chain-reaction', 'long-fuse', 'flint-spark', 'hot-potato', 'chaos-shard', 'thorn-bush', 'connector', 'pinata'],
+  pad: ['field-stone', 'life-vessel', 'life-link', 'cursed-idol', 'mending-charm', 'echo-chamber', 'soul-harvest'],
+  trick: ['magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out', 'tightrope', 'understudy', 'decoy', 'wild-card', 'seeker-lens', 'time-drop'],
 };
 
-/**
- * Deterministically map any weapon id (all 60 Armory weapons explicitly + hash
- * fallback for unknown/future ids) to one of the 6 synthwave ensemble roles.
- */
-export const classifyWeaponRole = (weaponId: string): WeaponRoleFamily => {
-  const known = WEAPON_ROLE_MAP[weaponId];
-  if (known) return known;
-  return WEAPON_ROLE_FAMILIES[hashOf(weaponId) % WEAPON_ROLE_FAMILIES.length];
-};
+const WEAPON_ROLE_MAP: Readonly<Record<string, WeaponRoleFamily>> = Object.fromEntries(
+  (Object.entries(ROLE_GROUPS) as [WeaponRoleFamily, readonly string[]][]).flatMap(([role, ids]) => ids.map((id) => [id, role]))
+);
+
+export const classifyWeaponRole = (weaponId: string): WeaponRoleFamily =>
+  WEAPON_ROLE_MAP[weaponId] ?? WEAPON_ROLE_FAMILIES[hashOf(weaponId) % WEAPON_ROLE_FAMILIES.length];
+
+// Shared chord voicing intervals (scale steps above chord root)
+const V7 = [0, 2, 4, 6] as const;
+const V9 = [0, 2, 4, 6, 8] as const;
+const V11 = [0, 2, 4, 6, 10] as const;
+const Vadd9 = [0, 2, 4, 8] as const;
+const Vadd97 = [0, 2, 4, 7, 8] as const;
+const V69 = [0, 2, 4, 5, 8] as const;
+const V9sus4 = [0, 3, 4, 6, 8] as const;
+const Vsus27 = [0, 1, 4, 6] as const;
+const Vsus29 = [0, 1, 4, 6, 8] as const;
+const V59 = [0, 4, 7, 8] as const;
+const V147 = [0, 1, 4, 7] as const;
+const V148 = [0, 1, 4, 8] as const;
+const V347 = [0, 3, 4, 7] as const;
+const V4689 = [0, 4, 6, 8, 9] as const;
+
+const ws = (
+  inst: InstrumentId, overdriveInst: InstrumentId, octave: number,
+  articulation: SongWeaponStyle['articulation'], vol: number, space: Space, baseLpHz: number, accentDrum?: DrumId
+): SongWeaponStyle => ({ inst, overdriveInst, octave, articulation, vol, space, baseLpHz, ...(accentDrum ? { accentDrum } : {}) });
+
+const sv = (
+  name: string, inst: InstrumentId, octave: number, vol: number, space: Space,
+  glideSec: number, lpHz: number, phrases: readonly [string, string, string, string], climaxPhrase: string
+): SongSoloVoice => ({ name, inst, octave, vol, space, glideSec, lpHz, phrases, climaxPhrase });
+
+const pal = (
+  tapInst: InstrumentId, tapDrum: DrumId, chordInst: InstrumentId, bellInst: InstrumentId,
+  sparkleInst: InstrumentId, stabInst: InstrumentId, swellInst: InstrumentId,
+  tapLpHz: number, matchLpHz: number, cueLpHz: number, tapOctave: number, chimeOctave: number,
+  safeDegrees: readonly number[], impactAccentDrum?: DrumId
+): SongSfxPalette => ({
+  tapInst, tapDrum, chordInst, bellInst, sparkleInst, stabInst, swellInst,
+  ...(impactAccentDrum ? { impactAccentDrum } : {}),
+  tapLpHz, matchLpHz, cueLpHz, tapOctave, chimeOctave, safeDegrees,
+});
+
+const SAFE_HEX = [0, 2, 3, 4, 6] as const;
+const OW_KICK = '....k.......k...';
+const OW_SNARE = '....b.......b...';
+const INTRO_DRUMS = 'k...b.h.k...b.h.';
 
 export const SONG_PACKS: Record<SynthwaveSongId, SongPack> = {
-  // ── 1. Velvet Guillotine ──────────────────────────────────────────────────
-  // 70% Looking For Tracy Tzu (Carpenter Brut) + 30% Shared Playlist DNA
-  // 108 BPM · G Minor (Aeolian) · French-electro funk stomp, slap -> fuzz bass,
-  // Ebmaj9 strobe-disco chorus whiplash, horror organ hook & slasher-brass duel.
   'velvet-guillotine': {
-    meta: SONG_CATALOG['velvet-guillotine'],
-    key: 7,
-    tuningCents: 0,
-    sidechainDepth: 0.72,
-    sidechainReleaseSec: 0.19,
-    filterHz: {
-      overworld: 720,
-      intro: 1050,
-      battle: 3800,
-      overdrive: 6200,
-    },
-    // Section A: | Gm7 | Gm9 | Gm7 | F5/G | Cm7 | Cm9 | Ebmaj7 | Dm7 |
-    // Section B: | Ebmaj9 | Fadd9 | Gm9 | Bbmaj7 | Ebmaj9 | Cm9 | Dm7 | Fsus2/9 |
+    meta: SONG_CATALOG['velvet-guillotine'], key: 7, tuningCents: 0, sidechainDepth: 0.72, sidechainReleaseSec: 0.19,
+    filterHz: { overworld: 720, intro: 1050, battle: 3800, overdrive: 6200 },
     chords: [0, 0, 0, 6, 3, 3, 5, 4, 5, 6, 0, 2, 5, 3, 4, 6],
-    voicings: [
-      [0, 2, 4, 6],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6],
-      [0, 4, 7, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6],
-      [0, 1, 4, 6, 8],
-    ],
-    padInst: 'junoPad',
-    chorusInst: 'retroBrass',
-    arpInst: 'arpPluck',
-    bassInstA: 'fmBass',
-    bassInstB: 'fuzzBass',
-    bassOctave: 2,
-    bassPatterns: {
-      overworld: '....R--.....5--.',
-      intro: 'R-----..R-----..',
-      battleA: 'R.R8.R7.R.8R.578',
-      battleB: 'R8R8R8R8R8R8R878',
-    },
-    drumPatterns: {
-      overworldKick: '....k.......k...',
-      overworldLightSnare: '....b.......b...',
-      intro: 'k...b.h.k...b.h.',
-      battleA: 'k.ohK.ohk.ohK.oh',
-      battleB: 'k.ohC.ohk.ohC.oh',
-    },
-    transitionStyle: 'tomAndStutter',
-    signatureHook: 'horrorOrgan',
+    voicings: [V7, V9, V7, V59, V7, V9, V7, V7, V9, Vadd9, V9, V7, V9, V9, V7, Vsus29],
+    padInst: 'junoPad', chorusInst: 'retroBrass', arpInst: 'arpPluck', bassInstA: 'fmBass', bassInstB: 'fuzzBass', bassOctave: 2,
+    bassPatterns: { overworld: '....R--.....5--.', intro: 'R-----..R-----..', battleA: 'R.R8.R7.R.8R.578', battleB: 'R8R8R8R8R8R8R878' },
+    drumPatterns: { overworldKick: OW_KICK, overworldLightSnare: OW_SNARE, intro: INTRO_DRUMS, battleA: 'k.ohK.ohk.ohK.oh', battleB: 'k.ohC.ohk.ohC.oh' },
+    transitionStyle: 'tomAndStutter', signatureHook: 'horrorOrgan',
     weaponStyles: {
-      heavy: {
-        inst: 'retroBrass',
-        overdriveInst: 'fuzzBass',
-        octave: 3,
-        articulation: 'stab',
-        vol: 0.85,
-        space: 'hall',
-        baseLpHz: 1850,
-        accentDrum: 'gatedSnare',
-      },
-      kinetic: {
-        inst: 'saw',
-        overdriveInst: 'shredLead',
-        octave: 4,
-        articulation: 'arp',
-        vol: 0.88,
-        space: 'echo',
-        baseLpHz: 2200,
-        accentDrum: 'synthTom',
-      },
-      shimmer: {
-        inst: 'arpPluck',
-        overdriveInst: 'bell',
-        octave: 5,
-        articulation: 'arp',
-        vol: 0.88,
-        space: 'echo',
-        baseLpHz: 2600,
-      },
-      funk: {
-        inst: 'clav',
-        overdriveInst: 'funkGuitar',
-        octave: 4,
-        articulation: 'staccato',
-        vol: 0.9,
-        space: 'room',
-        baseLpHz: 2400,
-        accentDrum: 'clap',
-      },
-      pad: {
-        inst: 'organ',
-        overdriveInst: 'junoPad',
-        octave: 4,
-        articulation: 'legato',
-        vol: 0.84,
-        space: 'hall',
-        baseLpHz: 1650,
-      },
-      trick: {
-        inst: 'vocalChop',
-        overdriveInst: 'retroBrass',
-        octave: 4,
-        articulation: 'staccato',
-        vol: 0.86,
-        space: 'hall',
-        baseLpHz: 2300,
-        accentDrum: 'rim',
-      },
+      heavy: ws('retroBrass', 'fuzzBass', 3, 'stab', 0.85, 'hall', 1850, 'gatedSnare'),
+      kinetic: ws('saw', 'shredLead', 4, 'arp', 0.88, 'echo', 2200, 'synthTom'),
+      shimmer: ws('arpPluck', 'bell', 5, 'arp', 0.88, 'echo', 2600),
+      funk: ws('clav', 'funkGuitar', 4, 'staccato', 0.9, 'room', 2400, 'clap'),
+      pad: ws('organ', 'junoPad', 4, 'legato', 0.84, 'hall', 1650),
+      trick: ws('vocalChop', 'retroBrass', 4, 'staccato', 0.86, 'hall', 2300, 'rim'),
     },
-    soloVoiceA: {
-      name: 'Slasher Chainsaw Lead',
-      inst: 'shredLead',
-      octave: 4,
-      vol: 0.94,
-      space: 'echo',
-      glideSec: 0.045,
-      lpHz: 4600,
-      phrases: [
-        '0.24-67-.9764-2.',
-        '7-9b-97-4.642-0.',
-        '4.679-b-97647---',
-        'b.b.976424679-7.',
-      ],
-      climaxPhrase: '79b-d-b979b-e---',
-    },
-    soloVoiceB: {
-      name: 'Gothic Brass Inferno',
-      inst: 'retroBrass',
-      octave: 4,
-      vol: 0.92,
-      space: 'hall',
-      glideSec: 0.06,
-      lpHz: 3600,
-      phrases: [
-        '4---6-7-.4-20---',
-        '7---9-b-.7-64---',
-        '0-2-4---6-7-9---',
-        '9-7-6-4-7---b---',
-      ],
-      climaxPhrase: '7-9-b---9-b-d---',
-    },
-    sfxPalette: {
-      tapInst: 'arpPluck',
-      tapDrum: 'rim',
-      chordInst: 'arpPluck',
-      bellInst: 'bell',
-      sparkleInst: 'vibes',
-      stabInst: 'retroBrass',
-      swellInst: 'organ',
-      impactAccentDrum: 'gatedSnare',
-      tapLpHz: 2600,
-      matchLpHz: 4200,
-      cueLpHz: 4200,
-      tapOctave: 4,
-      chimeOctave: 5,
-      safeDegrees: [0, 2, 3, 4, 6],
-    },
+    soloVoiceA: sv('Slasher Chainsaw Lead', 'shredLead', 4, 0.94, 'echo', 0.045, 4600, ['0.24-67-.9764-2.', '7-9b-97-4.642-0.', '4.679-b-97647---', 'b.b.976424679-7.'], '79b-d-b979b-e---'),
+    soloVoiceB: sv('Gothic Brass Inferno', 'retroBrass', 4, 0.92, 'hall', 0.06, 3600, ['4---6-7-.4-20---', '7---9-b-.7-64---', '0-2-4---6-7-9---', '9-7-6-4-7---b---'], '7-9-b---9-b-d---'),
+    sfxPalette: pal('arpPluck', 'rim', 'arpPluck', 'bell', 'vibes', 'retroBrass', 'organ', 2600, 4200, 4200, 4, 5, SAFE_HEX, 'gatedSnare'),
   },
 
-  // ── 2. Cloudline Drift ────────────────────────────────────────────────────
-  // 70% Descend (Emil Rottmayer) + 30% Shared Playlist DNA
-  // 110 BPM · E Minor Hexatonic (zero degree-5 chord tensions!) · -4c cassette
-  // warmth, Bar-6 Gmaj9 sunrise lift, velvety Juno pads & resonant blip cascades.
   'cloudline-drift': {
-    meta: SONG_CATALOG['cloudline-drift'],
-    key: 4,
-    tuningCents: -4,
-    sidechainDepth: 0.54,
-    sidechainReleaseSec: 0.24,
-    filterHz: {
-      overworld: 580,
-      intro: 920,
-      battle: 2550,
-      overdrive: 3600,
-    },
-    // Section A: | Em9 | Dadd9 | Em7 | Bm7 | Em9 | Gmaj9 (Bar-6 sunrise!) | A7sus2 | Dadd9 |
-    // Section B: | Gmaj9 | Dadd9 | Em9 | Bm11 | Gmaj9 | A9sus4 | Em11 | Dadd9 |
+    meta: SONG_CATALOG['cloudline-drift'], key: 4, tuningCents: -4, sidechainDepth: 0.54, sidechainReleaseSec: 0.24,
+    filterHz: { overworld: 580, intro: 920, battle: 2550, overdrive: 3600 },
     chords: [0, 6, 0, 4, 0, 2, 3, 6, 2, 6, 0, 4, 2, 3, 0, 6],
-    voicings: [
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6, 8],
-      [0, 1, 4, 6],
-      [0, 2, 4, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 7, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6, 10],
-      [0, 2, 4, 6, 8],
-      [0, 3, 4, 6, 8],
-      [0, 2, 4, 6, 10],
-      [0, 2, 4, 8],
-    ],
-    padInst: 'junoPad',
-    chorusInst: 'strings',
-    arpInst: 'arpPluck',
-    bassInstA: 'synthBass',
-    bassInstB: 'synthBass',
-    bassOctave: 2,
-    bassPatterns: {
-      overworld: '....R---....5--.',
-      intro: 'R-----..R---5-..',
-      battleA: 'R.R.R8R.R.R.5.78',
-      battleB: 'R.R.8.R.R.5.7.8.',
-    },
-    drumPatterns: {
-      overworldKick: '....k.......k...',
-      overworldLightSnare: '....b.......b...',
-      intro: 'k...b.h.k...b.h.',
-      battleA: 'k.hhK.hok.hhK.hh',
-      battleB: 'k.hhK.hok.hhC.ho',
-    },
-    transitionStyle: 'blipCascade',
-    signatureHook: 'starlightBlip',
+    voicings: [V9, Vadd9, V7, V7, V9, V9, Vsus27, Vadd9, V9, Vadd97, V9, V11, V9, V9sus4, V11, Vadd9],
+    padInst: 'junoPad', chorusInst: 'strings', arpInst: 'arpPluck', bassInstA: 'synthBass', bassInstB: 'synthBass', bassOctave: 2,
+    bassPatterns: { overworld: '....R---....5--.', intro: 'R-----..R---5-..', battleA: 'R.R.R8R.R.R.5.78', battleB: 'R.R.8.R.R.5.7.8.' },
+    drumPatterns: { overworldKick: OW_KICK, overworldLightSnare: OW_SNARE, intro: INTRO_DRUMS, battleA: 'k.hhK.hok.hhK.hh', battleB: 'k.hhK.hok.hhC.ho' },
+    transitionStyle: 'blipCascade', signatureHook: 'starlightBlip',
     weaponStyles: {
-      heavy: {
-        inst: 'retroBrass',
-        overdriveInst: 'junoPad',
-        octave: 3,
-        articulation: 'legato',
-        vol: 0.82,
-        space: 'hall',
-        baseLpHz: 1650,
-      },
-      kinetic: {
-        inst: 'arpPluck',
-        overdriveInst: 'celesta',
-        octave: 4,
-        articulation: 'arp',
-        vol: 0.88,
-        space: 'echo',
-        baseLpHz: 1950,
-      },
-      shimmer: {
-        inst: 'celesta',
-        overdriveInst: 'bell',
-        octave: 5,
-        articulation: 'arp',
-        vol: 0.9,
-        space: 'hall',
-        baseLpHz: 2400,
-      },
-      funk: {
-        inst: 'pluck',
-        overdriveInst: 'vibes',
-        octave: 4,
-        articulation: 'staccato',
-        vol: 0.9,
-        space: 'echo',
-        baseLpHz: 1850,
-        accentDrum: 'shaker',
-      },
-      pad: {
-        inst: 'junoPad',
-        overdriveInst: 'choir',
-        octave: 4,
-        articulation: 'legato',
-        vol: 0.84,
-        space: 'hall',
-        baseLpHz: 1600,
-      },
-      trick: {
-        inst: 'flute',
-        overdriveInst: 'glass',
-        octave: 5,
-        articulation: 'legato',
-        vol: 0.84,
-        space: 'echo',
-        baseLpHz: 2100,
-      },
+      heavy: ws('retroBrass', 'junoPad', 3, 'legato', 0.82, 'hall', 1650),
+      kinetic: ws('arpPluck', 'celesta', 4, 'arp', 0.88, 'echo', 1950),
+      shimmer: ws('celesta', 'bell', 5, 'arp', 0.9, 'hall', 2400),
+      funk: ws('pluck', 'vibes', 4, 'staccato', 0.9, 'echo', 1850, 'shaker'),
+      pad: ws('junoPad', 'choir', 4, 'legato', 0.84, 'hall', 1600),
+      trick: ws('flute', 'glass', 5, 'legato', 0.84, 'echo', 2100),
     },
-    soloVoiceA: {
-      name: 'Velvet Sunset Glide',
-      inst: 'cosmicLead',
-      octave: 4,
-      vol: 1.52,
-      space: 'echo',
-      glideSec: 0.11,
-      lpHz: 3400,
-      phrases: [
-        '9---7-4-2---0---',
-        '4-7-9---7-4-2-0.',
-        '7---b-9-7---4---',
-        '0-4-7-9-b---9-7.',
-      ],
-      climaxPhrase: '7-9-b---d-b-9-7-',
-    },
-    soloVoiceB: {
-      name: 'Horizon Warm Brass',
-      inst: 'retroBrass',
-      octave: 4,
-      vol: 1.36,
-      space: 'hall',
-      glideSec: 0.08,
-      lpHz: 3100,
-      phrases: [
-        '0---4---7---4---',
-        '2---4-7-9---7---',
-        '4---7-9-b---7---',
-        '7---4-2-4---7---',
-      ],
-      climaxPhrase: '4-7-9---b-9-7---',
-    },
-    sfxPalette: {
-      tapInst: 'arpPluck',
-      tapDrum: 'brushSnare',
-      chordInst: 'harp',
-      bellInst: 'vibes',
-      sparkleInst: 'celesta',
-      stabInst: 'retroBrass',
-      swellInst: 'junoPad',
-      tapLpHz: 2100,
-      matchLpHz: 2900,
-      cueLpHz: 3200,
-      tapOctave: 4,
-      chimeOctave: 4,
-      // Strict zero-6th hexatonic consonant palette matching Cloudline Drift's warm E Dorian voicings
-      safeDegrees: [0, 2, 3, 4, 6],
-    },
+    soloVoiceA: sv('Velvet Sunset Glide', 'cosmicLead', 4, 1.52, 'echo', 0.11, 3400, ['9---7-4-2---0---', '4-7-9---7-4-2-0.', '7---b-9-7---4---', '0-4-7-9-b---9-7.'], '7-9-b---d-b-9-7-'),
+    soloVoiceB: sv('Horizon Warm Brass', 'retroBrass', 4, 1.36, 'hall', 0.08, 3100, ['0---4---7---4---', '2---4-7-9---7---', '4---7-9-b---7---', '7---4-2-4---7---'], '4-7-9---b-9-7---'),
+    sfxPalette: pal('arpPluck', 'brushSnare', 'harp', 'vibes', 'celesta', 'retroBrass', 'junoPad', 2100, 2900, 3200, 4, 4, SAFE_HEX),
   },
 
-  // ── 3. Redline Interceptor ────────────────────────────────────────────────
-  // 70% Highway Violence (Quixotic) + 30% Shared Playlist DNA
-  // 126 BPM · D Minor (Aeolian) · Midnight turbo outrun chase, machine-gun 16th
-  // saw -> fuzz bass, Simmons toms, OB-Xa brass & harmonized 80s twin-lead shred.
   'redline-interceptor': {
-    meta: SONG_CATALOG['redline-interceptor'],
-    key: 2,
-    tuningCents: 0,
-    sidechainDepth: 0.68,
-    sidechainReleaseSec: 0.16,
-    filterHz: {
-      overworld: 720,
-      intro: 1100,
-      battle: 4400,
-      overdrive: 6800,
-    },
-    // Section A: | Dm5/9 | Dm7 | Dm9 | Dm11 | Csus2 | Cadd9 | Gm7 | Am7 |
-    // Section B: | Bbmaj7 | Bbmaj9 | Fadd9 | Fmaj9 | Csus2 | Cadd9 | Dm9 | Am7 |
+    meta: SONG_CATALOG['redline-interceptor'], key: 2, tuningCents: 0, sidechainDepth: 0.68, sidechainReleaseSec: 0.16,
+    filterHz: { overworld: 720, intro: 1100, battle: 4400, overdrive: 6800 },
     chords: [0, 0, 0, 0, 6, 6, 3, 4, 5, 5, 2, 2, 6, 6, 0, 4],
-    voicings: [
-      [0, 4, 7, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6, 8],
-      [0, 3, 4, 7],
-      [0, 1, 4, 7],
-      [0, 2, 4, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 8],
-      [0, 2, 4, 6, 8],
-      [0, 1, 4, 8],
-      [0, 2, 4, 7, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6],
-    ],
-    padInst: 'junoPad',
-    chorusInst: 'retroBrass',
-    arpInst: 'arpPluck',
-    bassInstA: 'synthBass',
-    bassInstB: 'fuzzBass',
-    bassOctave: 2,
-    bassPatterns: {
-      overworld: '....R--.....7--.',
-      intro: 'R-----..R---7-..',
-      battleA: 'RR8RRR8RRR8RR78R',
-      battleB: 'RR8R5R8RRR8R78R8',
-    },
-    drumPatterns: {
-      overworldKick: '....k.......k...',
-      overworldLightSnare: '....b.......b...',
-      intro: 'k...b.h.k...b.h.',
-      battleA: 'khohKhohkhohKhoh',
-      battleB: 'khohChohkhohChoh',
-    },
-    transitionStyle: 'simmonsTom',
-    signatureHook: 'outrunBrass',
+    voicings: [V59, V7, V9, V347, V147, Vadd9, V7, V7, V7, V9, Vadd9, V9, V148, Vadd97, V9, V7],
+    padInst: 'junoPad', chorusInst: 'retroBrass', arpInst: 'arpPluck', bassInstA: 'synthBass', bassInstB: 'fuzzBass', bassOctave: 2,
+    bassPatterns: { overworld: '....R--.....7--.', intro: 'R-----..R---7-..', battleA: 'RR8RRR8RRR8RR78R', battleB: 'RR8R5R8RRR8R78R8' },
+    drumPatterns: { overworldKick: OW_KICK, overworldLightSnare: OW_SNARE, intro: INTRO_DRUMS, battleA: 'khohKhohkhohKhoh', battleB: 'khohChohkhohChoh' },
+    transitionStyle: 'simmonsTom', signatureHook: 'outrunBrass',
     weaponStyles: {
-      heavy: {
-        inst: 'retroBrass',
-        overdriveInst: 'brassStab',
-        octave: 3,
-        articulation: 'stab',
-        vol: 0.86,
-        space: 'hall',
-        baseLpHz: 2200,
-        accentDrum: 'synthTom',
-      },
-      kinetic: {
-        inst: 'arpPluck',
-        overdriveInst: 'shredLead',
-        octave: 4,
-        articulation: 'arp',
-        vol: 0.88,
-        space: 'echo',
-        baseLpHz: 2700,
-        accentDrum: 'synthTom',
-      },
-      shimmer: {
-        inst: 'bell',
-        overdriveInst: 'arpPluck',
-        octave: 5,
-        articulation: 'arp',
-        vol: 0.88,
-        space: 'echo',
-        baseLpHz: 3100,
-      },
-      funk: {
-        inst: 'saw',
-        overdriveInst: 'retroBrass',
-        octave: 4,
-        articulation: 'staccato',
-        vol: 0.9,
-        space: 'room',
-        baseLpHz: 2500,
-        accentDrum: 'clap',
-      },
-      pad: {
-        inst: 'strings',
-        overdriveInst: 'junoPad',
-        octave: 4,
-        articulation: 'legato',
-        vol: 0.84,
-        space: 'hall',
-        baseLpHz: 2000,
-      },
-      trick: {
-        inst: 'shredLead',
-        overdriveInst: 'cosmicLead',
-        octave: 4,
-        articulation: 'staccato',
-        vol: 0.86,
-        space: 'echo',
-        baseLpHz: 2800,
-        accentDrum: 'gatedSnare',
-      },
+      heavy: ws('retroBrass', 'brassStab', 3, 'stab', 0.86, 'hall', 2200, 'synthTom'),
+      kinetic: ws('arpPluck', 'shredLead', 4, 'arp', 0.88, 'echo', 2700, 'synthTom'),
+      shimmer: ws('bell', 'arpPluck', 5, 'arp', 0.88, 'echo', 3100),
+      funk: ws('saw', 'retroBrass', 4, 'staccato', 0.9, 'room', 2500, 'clap'),
+      pad: ws('strings', 'junoPad', 4, 'legato', 0.84, 'hall', 2000),
+      trick: ws('shredLead', 'cosmicLead', 4, 'staccato', 0.86, 'echo', 2800, 'gatedSnare'),
     },
-    soloVoiceA: {
-      name: 'Turbo 80s Shred Guitar',
-      inst: 'shredLead',
-      octave: 4,
-      vol: 0.95,
-      space: 'echo',
-      glideSec: 0.04,
-      lpHz: 5200,
-      phrases: [
-        '02467---97647-4.',
-        '79b-b9764679b---',
-        'b.97642024679---',
-        '4679b-d-b979b-e.',
-      ],
-      climaxPhrase: '79bd-b979bd-e---',
-    },
-    soloVoiceB: {
-      name: 'Outrun Horizon Twin-Lead',
-      inst: 'cosmicLead',
-      octave: 4,
-      vol: 0.92,
-      space: 'echo',
-      glideSec: 0.065,
-      lpHz: 4200,
-      phrases: [
-        '7---9-b-7---4---',
-        '4-6-7---9-b-d---',
-        '9---7-4-6-7-9---',
-        'b-9-7-6-7-9-b---',
-      ],
-      climaxPhrase: '79bd-b979bd-e---',
-    },
-    sfxPalette: {
-      tapInst: 'arpPluck',
-      tapDrum: 'tick',
-      chordInst: 'arpPluck',
-      bellInst: 'cosmicLead',
-      sparkleInst: 'cosmicLead',
-      stabInst: 'retroBrass',
-      swellInst: 'junoPad',
-      impactAccentDrum: 'synthTom',
-      tapLpHz: 3200,
-      matchLpHz: 4600,
-      cueLpHz: 4800,
-      tapOctave: 5,
-      chimeOctave: 5,
-      safeDegrees: [0, 2, 3, 4, 6],
-    },
+    soloVoiceA: sv('Turbo 80s Shred Guitar', 'shredLead', 4, 0.95, 'echo', 0.04, 5200, ['02467---97647-4.', '79b-b9764679b---', 'b.97642024679---', '4679b-d-b979b-e.'], '79bd-b979bd-e---'),
+    soloVoiceB: sv('Outrun Horizon Twin-Lead', 'cosmicLead', 4, 0.92, 'echo', 0.065, 4200, ['7---9-b-7---4---', '4-6-7---9-b-d---', '9---7-4-6-7-9---', 'b-9-7-6-7-9-b---'], '79bd-b979bd-e---'),
+    sfxPalette: pal('arpPluck', 'tick', 'arpPluck', 'cosmicLead', 'cosmicLead', 'retroBrass', 'junoPad', 3200, 4600, 4800, 5, 5, SAFE_HEX, 'synthTom'),
   },
 
-  // ── 4. Sunset Boulevard ───────────────────────────────────────────────────
-  // 70% Palms (Quixotic) + 30% Shared Playlist DNA
-  // 106 BPM · A Minor (Aeolian) · Miami synth-funk boogie, deep 0.70 sidechain
-  // bounce, slap/octave FM bass, Nile Rodgers funk guitar chops & vocal chops.
   'sunset-boulevard': {
-    meta: SONG_CATALOG['sunset-boulevard'],
-    key: 9,
-    tuningCents: 0,
-    sidechainDepth: 0.7,
-    sidechainReleaseSec: 0.21,
-    filterHz: {
-      overworld: 720,
-      intro: 1040,
-      battle: 3600,
-      overdrive: 5400,
-    },
-    // Section A: | Am9 | Am7 | Dm7 | Dm9 | Fmaj7 | Gadd9 | Am9 | Em7 |
-    // Section B: | Fmaj9 | Fmaj7 | Gadd9 | G6/9 | Am9 | Dm9 | Fmaj9 | G9sus4 |
+    meta: SONG_CATALOG['sunset-boulevard'], key: 9, tuningCents: 0, sidechainDepth: 0.7, sidechainReleaseSec: 0.21,
+    filterHz: { overworld: 720, intro: 1040, battle: 3600, overdrive: 5400 },
     chords: [0, 0, 3, 3, 5, 6, 0, 4, 5, 5, 6, 6, 0, 3, 5, 6],
-    voicings: [
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 8],
-      [0, 2, 4, 5, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6, 8],
-      [0, 3, 4, 6, 8],
-    ],
-    padInst: 'junoPad',
-    chorusInst: 'retroBrass',
-    arpInst: 'funkGuitar',
-    bassInstA: 'fmBass',
-    bassInstB: 'fmBass',
-    bassOctave: 2,
-    bassPatterns: {
-      overworld: '....R--.....3--.',
-      intro: 'R-----..R---5-..',
-      battleA: 'R..R8.R.R.7.5.8.',
-      battleB: 'R.8R.7R.R8.75.8.',
-    },
-    drumPatterns: {
-      overworldKick: '....k.......k...',
-      overworldLightSnare: '....b.......b...',
-      intro: 'k...b.h.k...b.h.',
-      battleA: 'k.h.K.h.k.h.K.oh',
-      battleB: 'k.hhC.h.k.hhC.oh',
-    },
-    transitionStyle: 'funkTom',
-    signatureHook: 'vocalChop',
+    voicings: [V9, V7, V7, V9, V7, Vadd9, V9, V7, V9, V7, Vadd9, V69, V9, V9, V9, V9sus4],
+    padInst: 'junoPad', chorusInst: 'retroBrass', arpInst: 'funkGuitar', bassInstA: 'fmBass', bassInstB: 'fmBass', bassOctave: 2,
+    bassPatterns: { overworld: '....R--.....3--.', intro: 'R-----..R---5-..', battleA: 'R..R8.R.R.7.5.8.', battleB: 'R.8R.7R.R8.75.8.' },
+    drumPatterns: { overworldKick: OW_KICK, overworldLightSnare: OW_SNARE, intro: INTRO_DRUMS, battleA: 'k.h.K.h.k.h.K.oh', battleB: 'k.hhC.h.k.hhC.oh' },
+    transitionStyle: 'funkTom', signatureHook: 'vocalChop',
     weaponStyles: {
-      heavy: {
-        inst: 'retroBrass',
-        overdriveInst: 'brassStab',
-        octave: 3,
-        articulation: 'stab',
-        vol: 0.85,
-        space: 'hall',
-        baseLpHz: 2100,
-        accentDrum: 'clap',
-      },
-      kinetic: {
-        inst: 'funkGuitar',
-        overdriveInst: 'clav',
-        octave: 4,
-        articulation: 'staccato',
-        vol: 0.88,
-        space: 'room',
-        baseLpHz: 2800,
-        accentDrum: 'shaker',
-      },
-      shimmer: {
-        inst: 'vibes',
-        overdriveInst: 'celesta',
-        octave: 5,
-        articulation: 'arp',
-        vol: 0.88,
-        space: 'hall',
-        baseLpHz: 2600,
-      },
-      funk: {
-        inst: 'vocalChop',
-        overdriveInst: 'funkGuitar',
-        octave: 4,
-        articulation: 'staccato',
-        vol: 0.9,
-        space: 'hall',
-        baseLpHz: 2500,
-        accentDrum: 'synthTom',
-      },
-      pad: {
-        inst: 'junoPad',
-        overdriveInst: 'retroBrass',
-        octave: 4,
-        articulation: 'legato',
-        vol: 0.84,
-        space: 'hall',
-        baseLpHz: 1900,
-      },
-      trick: {
-        inst: 'clav',
-        overdriveInst: 'vocalChop',
-        octave: 4,
-        articulation: 'staccato',
-        vol: 0.86,
-        space: 'echo',
-        baseLpHz: 2700,
-        accentDrum: 'rim',
-      },
+      heavy: ws('retroBrass', 'brassStab', 3, 'stab', 0.85, 'hall', 2100, 'clap'),
+      kinetic: ws('funkGuitar', 'clav', 4, 'staccato', 0.88, 'room', 2800, 'shaker'),
+      shimmer: ws('vibes', 'celesta', 5, 'arp', 0.88, 'hall', 2600),
+      funk: ws('vocalChop', 'funkGuitar', 4, 'staccato', 0.9, 'hall', 2500, 'synthTom'),
+      pad: ws('junoPad', 'retroBrass', 4, 'legato', 0.84, 'hall', 1900),
+      trick: ws('clav', 'vocalChop', 4, 'staccato', 0.86, 'echo', 2700, 'rim'),
     },
-    soloVoiceA: {
-      name: 'Ocean Drive Sunset Lead',
-      inst: 'cosmicLead',
-      octave: 4,
-      vol: 0.92,
-      space: 'echo',
-      glideSec: 0.085,
-      lpHz: 3400,
-      phrases: [
-        '4-7-9---7-6-4---',
-        '0.24-7--6-4-2-0.',
-        '7---9-b-9-7-6-4.',
-        '2-4-6-7-9---7---',
-      ],
-      climaxPhrase: '7-9-b---9-7-9-b-',
-    },
-    soloVoiceB: {
-      name: 'Miami Boogie Funk Guitar',
-      inst: 'funkGuitar',
-      octave: 4,
-      vol: 0.9,
-      space: 'room',
-      glideSec: 0.02,
-      lpHz: 3800,
-      phrases: [
-        '0.02.4.6.7.64.2.',
-        '4.67.9.76.42.0.2',
-        '7.7.64.20.24.67.',
-        '024.679.7.6.4.7.',
-      ],
-      climaxPhrase: '7.9.b-976.7.9-b.',
-    },
-    sfxPalette: {
-      tapInst: 'funkGuitar',
-      tapDrum: 'hat',
-      chordInst: 'funkGuitar',
-      bellInst: 'vibes',
-      sparkleInst: 'celesta',
-      stabInst: 'retroBrass',
-      swellInst: 'junoPad',
-      impactAccentDrum: 'clap',
-      tapLpHz: 3200,
-      matchLpHz: 4400,
-      cueLpHz: 4400,
-      tapOctave: 4,
-      chimeOctave: 4,
-      safeDegrees: [0, 2, 3, 4, 6],
-    },
+    soloVoiceA: sv('Ocean Drive Sunset Lead', 'cosmicLead', 4, 0.92, 'echo', 0.085, 3400, ['4-7-9---7-6-4---', '0.24-7--6-4-2-0.', '7---9-b-9-7-6-4.', '2-4-6-7-9---7---'], '7-9-b---9-7-9-b-'),
+    soloVoiceB: sv('Miami Boogie Funk Guitar', 'funkGuitar', 4, 0.9, 'room', 0.02, 3800, ['0.02.4.6.7.64.2.', '4.67.9.76.42.0.2', '7.7.64.20.24.67.', '024.679.7.6.4.7.'], '7.9.b-976.7.9-b.'),
+    sfxPalette: pal('funkGuitar', 'hat', 'funkGuitar', 'vibes', 'celesta', 'retroBrass', 'junoPad', 3200, 4400, 4400, 4, 4, SAFE_HEX, 'clap'),
   },
 
-  // ── 5. Orbital Drift ──────────────────────────────────────────────────────
-  // 70% Intelestellar (Voyager) + 30% Shared Playlist DNA
-  // 102 BPM · C Dorian (-8c tape warmth) · Zero-G spacewave, plush velvety sub
-  // cushion, sparkling 16th starlight arps, air-pocket drops & binary starlight duel.
   'orbital-drift': {
-    meta: SONG_CATALOG['orbital-drift'],
-    key: 0,
-    tuningCents: -8,
-    sidechainDepth: 0.48,
-    sidechainReleaseSec: 0.28,
-    filterHz: {
-      overworld: 640,
-      intro: 920,
-      battle: 2350,
-      overdrive: 3400,
-    },
-    // Section A: | Cm9 | Cm11 | Ebmaj9 | Ebmaj7 | F9sus4 | Fadd9 | Bbmaj9 | Gm9 |
-    // Section B: | Ebmaj9 | Ebmaj7 | Fadd9 | F9sus4 | Cm9 | Bbmaj9 | Ebmaj9 | F9sus4 |
+    meta: SONG_CATALOG['orbital-drift'], key: 0, tuningCents: -8, sidechainDepth: 0.48, sidechainReleaseSec: 0.28,
+    filterHz: { overworld: 640, intro: 920, battle: 2350, overdrive: 3400 },
     chords: [0, 0, 2, 2, 3, 3, 6, 4, 2, 2, 3, 3, 0, 6, 2, 3],
-    voicings: [
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6, 10],
-      [0, 2, 4, 6, 8],
-      [0, 4, 6, 8, 9],
-      [0, 3, 4, 6, 8],
-      [0, 2, 4, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6],
-      [0, 2, 4, 8],
-      [0, 3, 4, 6, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6, 8],
-      [0, 2, 4, 6, 8],
-      [0, 3, 4, 6, 8],
-    ],
-    padInst: 'junoPad',
-    chorusInst: 'choir',
-    arpInst: 'arpPluck',
-    bassInstA: 'synthBass',
-    bassInstB: 'synthBass',
-    bassOctave: 2,
-    bassPatterns: {
-      overworld: '....R---....5---',
-      intro: 'R-----..R-----5-',
-      battleA: 'R.R.R.5.R.R.7.8.',
-      battleB: 'R.R.5.8.R.R.7.5.',
-    },
-    drumPatterns: {
-      overworldKick: '....k.......k...',
-      overworldLightSnare: '....b.......b...',
-      intro: 'k...b...k..hb..h',
-      battleA: 'k.h.K.h.k.h.K.oh',
-      battleB: 'k.hhK.h.k.hhK.oh',
-    },
-    transitionStyle: 'zeroGPhaser',
-    signatureHook: 'cosmicArp',
+    voicings: [V9, V11, V9, V4689, V9sus4, Vadd9, V9, V9, V9, V7, Vadd9, V9sus4, V9, V9, V9, V9sus4],
+    padInst: 'junoPad', chorusInst: 'choir', arpInst: 'arpPluck', bassInstA: 'synthBass', bassInstB: 'synthBass', bassOctave: 2,
+    bassPatterns: { overworld: '....R---....5---', intro: 'R-----..R-----5-', battleA: 'R.R.R.5.R.R.7.8.', battleB: 'R.R.5.8.R.R.7.5.' },
+    drumPatterns: { overworldKick: OW_KICK, overworldLightSnare: OW_SNARE, intro: 'k...b...k..hb..h', battleA: 'k.h.K.h.k.h.K.oh', battleB: 'k.hhK.h.k.hhK.oh' },
+    transitionStyle: 'zeroGPhaser', signatureHook: 'cosmicArp',
     weaponStyles: {
-      heavy: {
-        inst: 'junoPad',
-        overdriveInst: 'retroBrass',
-        octave: 3,
-        articulation: 'legato',
-        vol: 0.82,
-        space: 'hall',
-        baseLpHz: 1450,
-      },
-      kinetic: {
-        inst: 'arpPluck',
-        overdriveInst: 'celesta',
-        octave: 4,
-        articulation: 'arp',
-        vol: 0.88,
-        space: 'echo',
-        baseLpHz: 1950,
-      },
-      shimmer: {
-        inst: 'bell',
-        overdriveInst: 'glass',
-        octave: 5,
-        articulation: 'arp',
-        vol: 0.9,
-        space: 'hall',
-        baseLpHz: 2350,
-      },
-      funk: {
-        inst: 'vibes',
-        overdriveInst: 'arpPluck',
-        octave: 4,
-        articulation: 'staccato',
-        vol: 0.9,
-        space: 'echo',
-        baseLpHz: 1850,
-      },
-      pad: {
-        inst: 'choir',
-        overdriveInst: 'junoPad',
-        octave: 4,
-        articulation: 'legato',
-        vol: 0.84,
-        space: 'hall',
-        baseLpHz: 1500,
-      },
-      trick: {
-        inst: 'harp',
-        overdriveInst: 'bell',
-        octave: 5,
-        articulation: 'arp',
-        vol: 0.86,
-        space: 'echo',
-        baseLpHz: 2100,
-      },
+      heavy: ws('junoPad', 'retroBrass', 3, 'legato', 0.82, 'hall', 1450),
+      kinetic: ws('arpPluck', 'celesta', 4, 'arp', 0.88, 'echo', 1950),
+      shimmer: ws('bell', 'glass', 5, 'arp', 0.9, 'hall', 2350),
+      funk: ws('vibes', 'arpPluck', 4, 'staccato', 0.9, 'echo', 1850),
+      pad: ws('choir', 'junoPad', 4, 'legato', 0.84, 'hall', 1500),
+      trick: ws('harp', 'bell', 5, 'arp', 0.86, 'echo', 2100),
     },
-    soloVoiceA: {
-      name: 'Stratosphere Singing Lead',
-      inst: 'cosmicLead',
-      octave: 4,
-      vol: 1.02,
-      space: 'echo',
-      glideSec: 0.12,
-      lpHz: 2550,
-      phrases: [
-        '4---7---9---7---',
-        '7-9-b---9-7-4---',
-        '2---4-7-9---b---',
-        'b---9-7-4---2-0.',
-      ],
-      climaxPhrase: '7---b---d-b-9-e-',
-    },
-    soloVoiceB: {
-      name: 'Crystalline Starlight Cascade',
-      inst: 'arpPluck',
-      octave: 4,
-      vol: 0.98,
-      space: 'echo',
-      glideSec: 0.03,
-      lpHz: 2900,
-      phrases: [
-        '0.2.4.7.9.7.4.2.',
-        '7.4.2.0.4.7.9.b.',
-        '4.7.9.b.9.7.4.7.',
-        'b.9.7.4.2.4.7---',
-      ],
-      climaxPhrase: '02479.7.479bd---',
-    },
-    sfxPalette: {
-      tapInst: 'celesta',
-      tapDrum: 'brushSnare',
-      chordInst: 'vibes',
-      bellInst: 'arpPluck',
-      sparkleInst: 'bell',
-      stabInst: 'retroBrass',
-      swellInst: 'junoPad',
-      tapLpHz: 2200,
-      matchLpHz: 2800,
-      cueLpHz: 3000,
-      tapOctave: 4,
-      chimeOctave: 4,
-      safeDegrees: [0, 2, 3, 4, 6],
-    },
+    soloVoiceA: sv('Stratosphere Singing Lead', 'cosmicLead', 4, 1.02, 'echo', 0.12, 2550, ['4---7---9---7---', '7-9-b---9-7-4---', '2---4-7-9---b---', 'b---9-7-4---2-0.'], '7---b---d-b-9-e-'),
+    soloVoiceB: sv('Crystalline Starlight Cascade', 'arpPluck', 4, 0.98, 'echo', 0.03, 2900, ['0.2.4.7.9.7.4.2.', '7.4.2.0.4.7.9.b.', '4.7.9.b.9.7.4.7.', 'b.9.7.4.2.4.7---'], '02479.7.479bd---'),
+    sfxPalette: pal('celesta', 'brushSnare', 'vibes', 'arpPluck', 'bell', 'retroBrass', 'junoPad', 2200, 2800, 3000, 4, 4, SAFE_HEX),
   },
 };
 
-/** Resolve the active bar's chord voicing intervals for a Synthwave SongPack. */
 export const songChordVoicing = (pack: SongPack, bar: number): readonly number[] => {
   const len = pack.voicings.length || 16;
-  const idx = ((bar % len) + len) % len;
-  return pack.voicings[idx] ?? [0, 2, 4, 6];
+  return pack.voicings[((bar % len) + len) % len] ?? V7;
 };
 
-/** Pick a consonant combo-ladder scale degree from the song's `sfxPalette.safeDegrees` across octaves. */
 export const songSafeLadderDegree = (pack: SongPack, rung: number): number => {
   const safe = pack.sfxPalette.safeDegrees;
   const n = Math.max(1, safe.length);
   const clamped = Math.max(0, Math.floor(rung));
-  const oct = Math.floor(clamped / n);
-  return (safe[clamped % n] ?? 0) + oct * 7;
+  return (safe[clamped % n] ?? 0) + Math.floor(clamped / n) * 7;
 };
 
-/**
- * Remap classic folk/chiptune SFX cue instruments into the active Synthwave song's
- * bespoke `sfxPalette` so card taps, matches, coins, heals, parries, and level-ups
- * feel native to whichever song is playing (while Classic stays 100% untouched).
- */
-export const adaptCueInstrument = (inst: InstrumentId, pack: SongPack): InstrumentId => {
-  const pal = pack.sfxPalette;
-  switch (inst) {
-    case 'kalimba':
-    case 'pluck':
-    case 'pizz':
-    case 'toy':
-      return pal.tapInst;
-    case 'harp':
-    case 'marimba':
-    case 'steel':
-    case 'banjo':
-      return pal.chordInst;
-    case 'bell':
-    case 'chip':
-    case 'chipSoft':
-    case 'saw':
-      return pal.bellInst;
-    case 'glock':
-    case 'musicbox':
-      return pal.sparkleInst;
-    case 'brass':
-    case 'brassStab':
-    case 'horn':
-      return pal.stabInst;
-    case 'strings':
-    case 'choir':
-      return pal.swellInst;
-    default:
-      return inst;
+/** True when `absDeg` respects hexatonic rules (zero deg-5 on Cloudline Drift) and avoids ±1 semitone chord clashes. */
+export const isConsonantOnBar = (pack: SongPack, barAt: number, root: number, absDeg: number): boolean => {
+  if (pack.meta.id === 'cloudline-drift' && ((absDeg % 7) + 7) % 7 === 5) return false;
+  const mode = pack.meta.mode;
+  const voicing = songChordVoicing(pack, barAt);
+  const pc = ((degreeToSemis(mode, absDeg) % 12) + 12) % 12;
+  let clash = false;
+  for (let i = 0; i < voicing.length; i++) {
+    const cp = ((degreeToSemis(mode, root + voicing[i]) % 12) + 12) % 12;
+    if (pc === cp) return true;
+    const dist = (pc - cp + 12) % 12;
+    if (dist === 1 || dist === 11) clash = true;
   }
+  return !clash;
 };
 
-export const getSongPack = (id: SongId): SongPack | null =>
-  isSynthwaveSong(id) ? SONG_PACKS[id] : null;
+/** Snap any scale degree to the nearest chord-consonant, mode-safe degree on a Synthwave bar. */
+export const snapConsonantDegree = (pack: SongPack, barAt: number, root: number, absDeg: number): number => {
+  if (isConsonantOnBar(pack, barAt, root, absDeg)) return absDeg;
+  for (const delta of [1, -1, 2, -2, 3, -3]) {
+    if (isConsonantOnBar(pack, barAt, root, absDeg + delta)) return absDeg + delta;
+  }
+  const v0 = songChordVoicing(pack, barAt)[0] ?? 0;
+  return root + v0 + Math.floor((absDeg - root) / 7) * 7;
+};
+
+/** Resolve a canonical chord-relative step onto the active Synthwave bar's voicing with consonance snapping. */
+export const resolveSongChordDegree = (pack: SongPack, barAt: number, root: number, stepAboveRoot: number): number => {
+  const v = songChordVoicing(pack, barAt);
+  const oct = Math.floor(stepAboveRoot / 7);
+  const rem = ((stepAboveRoot % 7) + 7) % 7;
+  const idx = rem === 0 ? 0 : rem === 2 ? 1 : rem === 4 ? 2 : rem === 6 ? 3 : -1;
+  const mapped = idx >= 0 ? root + (v[idx] ?? rem) + oct * 7 : root + stepAboveRoot;
+  return snapConsonantDegree(pack, barAt, root, mapped);
+};
+
+/** Monotonically climbing 1-octave-wrapped ladder guaranteed consonant against the active Synthwave bar. */
+export const chordConsonantLadderDegree = (pack: SongPack, barAt: number, root: number, rungIdx: number): number => {
+  const tones: number[] = [];
+  for (const raw of pack.sfxPalette.safeDegrees) {
+    const d = ((raw % 7) + 7) % 7;
+    if (!tones.includes(d) && isConsonantOnBar(pack, barAt, root, d)) tones.push(d);
+  }
+  if (tones.length < 4) {
+    for (const iv of songChordVoicing(pack, barAt)) {
+      const d = (((root + iv) % 7) + 7) % 7;
+      if (!tones.includes(d) && !(pack.meta.id === 'cloudline-drift' && d === 5)) tones.push(d);
+    }
+  }
+  tones.sort((a, b) => a - b);
+  const n = Math.max(1, tones.length);
+  const clamped = Math.max(0, Math.floor(rungIdx));
+  return (tones[clamped % n] ?? 0) + 7 * Math.floor(clamped / n);
+};
+
+const CUE_INST_SLOT: Partial<Record<InstrumentId, keyof Pick<SongSfxPalette, 'tapInst' | 'chordInst' | 'bellInst' | 'sparkleInst' | 'stabInst' | 'swellInst'>>> = {
+  kalimba: 'tapInst', pluck: 'tapInst', pizz: 'tapInst', toy: 'tapInst',
+  harp: 'chordInst', marimba: 'chordInst', steel: 'chordInst', banjo: 'chordInst',
+  bell: 'bellInst', chip: 'bellInst', chipSoft: 'bellInst', saw: 'bellInst',
+  glock: 'sparkleInst', musicbox: 'sparkleInst',
+  brass: 'stabInst', brassStab: 'stabInst', horn: 'stabInst',
+  strings: 'swellInst', choir: 'swellInst',
+};
+
+export const adaptCueInstrument = (inst: InstrumentId, pack: SongPack): InstrumentId => {
+  const slot = CUE_INST_SLOT[inst];
+  return slot ? pack.sfxPalette[slot] : inst;
+};
+
+export const getSongPack = (id: SongId): SongPack | null => (isSynthwaveSong(id) ? SONG_PACKS[id] : null);

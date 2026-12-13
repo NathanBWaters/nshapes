@@ -10,55 +10,13 @@ import { createRun } from '@/adventure/engine/run';
 import type { Anchors } from '@/adventure/fx/anchors';
 import type { RunState } from '@/adventure/types';
 
-jest.mock('react-native-svg', () => ({
-  __esModule: true,
-  default: 'Svg',
-  Svg: 'Svg',
-  Circle: 'Circle',
-  Ellipse: 'Ellipse',
-  G: 'G',
-  Text: 'Text',
-  TSpan: 'TSpan',
-  TextPath: 'TextPath',
-  Path: 'Path',
-  Polygon: 'Polygon',
-  Polyline: 'Polyline',
-  Line: 'Line',
-  Rect: 'Rect',
-  Defs: 'Defs',
-  LinearGradient: 'LinearGradient',
-  RadialGradient: 'RadialGradient',
-  Stop: 'Stop',
-  ClipPath: 'ClipPath',
-  Pattern: 'Pattern',
-}));
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 
-jest.mock('@/components/fighters', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    FighterAvatar: ({ testID, character }: { testID?: string; character: string }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `fighter-avatar-${character}` }),
-  };
-});
+jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 
-jest.mock('@/components/enemies', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    EnemyAvatar: ({ testID, enemy }: { testID?: string; enemy: { name: string } }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `enemy-avatar-${enemy.name}` }),
-  };
-});
+jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
 
-jest.mock('@/components/weapons', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    WeaponAvatar: ({ testID, weapon }: { testID?: string; weapon: { id: string } }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `weapon-avatar-${weapon.id}` }),
-  };
-});
+jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView('id'));
 
 jest.mock('@/components/Icon', () => {
   const ReactActual = require('react');

@@ -2,262 +2,118 @@ import { WEAPONS, getBridgeWeaponsForTrigger, rollBridgeEffects, hasBridgeWeapon
 import { Weapon, BridgeTriggerType, BridgeEffectType } from '@/types';
 
 describe('Bridge Weapons', () => {
-  // Get all bridge weapons
   const bridgeWeapons = WEAPONS.filter(w => w.specialEffect === 'bridge');
 
   describe('Weapon Definitions', () => {
-    it('should have 5 bridge weapons', () => {
-      expect(bridgeWeapons.length).toBe(5);
-    });
-
-    it('all bridge weapons should be legendary rarity', () => {
-      bridgeWeapons.forEach(weapon => {
-        expect(weapon.rarity).toBe('legendary');
-      });
-    });
-
-    it('all bridge weapons should have empty effects (no stat bonuses)', () => {
-      bridgeWeapons.forEach(weapon => {
-        expect(Object.keys(weapon.effects).length).toBe(0);
-      });
-    });
-
+    it('should have 5 bridge weapons', () => expect(bridgeWeapons.length).toBe(5));
+    it('all bridge weapons should be legendary rarity', () => bridgeWeapons.forEach(w => expect(w.rarity).toBe('legendary')));
+    it('all bridge weapons should have empty effects (no stat bonuses)', () => bridgeWeapons.forEach(w => expect(Object.keys(w.effects).length).toBe(0)));
     it('all bridge weapons should have bridgeEffect defined', () => {
-      bridgeWeapons.forEach(weapon => {
-        expect(weapon.bridgeEffect).toBeDefined();
-        expect(weapon.bridgeEffect?.trigger).toBeDefined();
-        expect(weapon.bridgeEffect?.chance).toBeGreaterThan(0);
-        expect(weapon.bridgeEffect?.effect).toBeDefined();
+      bridgeWeapons.forEach(w => {
+        expect(w.bridgeEffect).toBeDefined();
+        expect(w.bridgeEffect?.trigger).toBeDefined();
+        expect(w.bridgeEffect?.chance).toBeGreaterThan(0);
+        expect(w.bridgeEffect?.effect).toBeDefined();
       });
     });
-
     it('all bridge weapons should have maxCount defined', () => {
-      bridgeWeapons.forEach(weapon => {
-        expect(weapon.maxCount).toBeDefined();
-        expect(weapon.maxCount).toBeGreaterThan(0);
-        expect(weapon.maxCount).toBeLessThanOrEqual(3);
+      bridgeWeapons.forEach(w => {
+        expect(w.maxCount).toBeGreaterThan(0);
+        expect(w.maxCount).toBeLessThanOrEqual(3);
       });
     });
-
     it('bridge weapon prices should be in balanced range (10-14 coins)', () => {
-      bridgeWeapons.forEach(weapon => {
-        expect(weapon.price).toBeGreaterThanOrEqual(10);
-        expect(weapon.price).toBeLessThanOrEqual(14);
+      bridgeWeapons.forEach(w => {
+        expect(w.price).toBeGreaterThanOrEqual(10);
+        expect(w.price).toBeLessThanOrEqual(14);
       });
     });
   });
 
   describe('Trigger Coverage', () => {
-    const expectedTriggers: BridgeTriggerType[] = [
-      'onTimeGain',
-      'onDestruction',
-      'onEcho',
-      'onCoinGain',
-      'onHealthLoss'
-    ];
-
+    const expectedTriggers: BridgeTriggerType[] = ['onTimeGain', 'onDestruction', 'onEcho', 'onCoinGain', 'onHealthLoss'];
     it('should cover all used trigger types', () => {
       const usedTriggers = bridgeWeapons.map(w => w.bridgeEffect?.trigger);
-      expectedTriggers.forEach(trigger => {
-        expect(usedTriggers).toContain(trigger);
-      });
+      expectedTriggers.forEach(t => expect(usedTriggers).toContain(t));
     });
   });
 
   describe('Effect Coverage', () => {
     const usedEffects = bridgeWeapons.map(w => w.bridgeEffect?.effect);
-
-    it('should have echo effects', () => {
-      expect(usedEffects).toContain('triggerEcho');
-    });
-
-    it('should have heal effects', () => {
-      expect(usedEffects).toContain('heal');
-    });
-
-    it('should have fire effects', () => {
-      expect(usedEffects).toContain('fireCard');
-    });
-
-    it('should have hint effects', () => {
-      expect(usedEffects).toContain('gainHint');
-    });
-
-    it('should have explosion effects', () => {
-      expect(usedEffects).toContain('explosion');
-    });
+    it.each<[string, BridgeEffectType]>([
+      ['echo', 'triggerEcho'], ['heal', 'heal'], ['fire', 'fireCard'], ['hint', 'gainHint'], ['explosion', 'explosion'],
+    ])('should have %s effects', (_label, eff) => expect(usedEffects).toContain(eff));
   });
 
   describe('Specific Bridge Weapons', () => {
-    const testBridgeWeapon = (
-      name: string,
-      trigger: BridgeTriggerType,
-      effect: BridgeEffectType,
-      chance: number,
-      maxCount: number
-    ) => {
-      it(`${name} should trigger ${effect} on ${trigger} at ${chance}% chance (max ${maxCount})`, () => {
-        const weapon = WEAPONS.find(w => w.name === name);
-        expect(weapon).toBeDefined();
-        expect(weapon?.bridgeEffect?.trigger).toBe(trigger);
-        expect(weapon?.bridgeEffect?.effect).toBe(effect);
-        expect(weapon?.bridgeEffect?.chance).toBe(chance);
-        expect(weapon?.maxCount).toBe(maxCount);
-      });
-    };
-
-    testBridgeWeapon('Temporal Rift', 'onTimeGain', 'triggerEcho', 25, 2);
-    testBridgeWeapon('Soul Harvest', 'onDestruction', 'heal', 10, 3);
-    testBridgeWeapon('Cascade Core', 'onEcho', 'fireCard', 20, 2);
-    testBridgeWeapon("Fortune's Blessing", 'onCoinGain', 'gainHint', 20, 3);
-    testBridgeWeapon('Life Link', 'onHealthLoss', 'explosion', 30, 2);
+    it.each<[string, BridgeTriggerType, BridgeEffectType, number, number]>([
+      ['Temporal Rift', 'onTimeGain', 'triggerEcho', 25, 2],
+      ['Soul Harvest', 'onDestruction', 'heal', 10, 3],
+      ['Cascade Core', 'onEcho', 'fireCard', 20, 2],
+      ["Fortune's Blessing", 'onCoinGain', 'gainHint', 20, 3],
+      ['Life Link', 'onHealthLoss', 'explosion', 30, 2],
+    ])('%s should trigger %s on %s at %i%% chance (max %i)', (name, trigger, effect, chance, maxCount) => {
+      const weapon = WEAPONS.find(w => w.name === name);
+      expect(weapon?.bridgeEffect).toMatchObject({ trigger, effect, chance });
+      expect(weapon?.maxCount).toBe(maxCount);
+    });
   });
 
   describe('Bridge Effect Amounts', () => {
-    it('Soul Harvest should heal 1 HP', () => {
-      const weapon = WEAPONS.find(w => w.name === 'Soul Harvest');
-      expect(weapon?.bridgeEffect?.amount).toBe(1);
-    });
-
-    it('Cascade Core should fire 1 card', () => {
-      const weapon = WEAPONS.find(w => w.name === 'Cascade Core');
-      expect(weapon?.bridgeEffect?.amount).toBe(1);
-    });
-
-    it("Fortune's Blessing should give 1 hint", () => {
-      const weapon = WEAPONS.find(w => w.name === "Fortune's Blessing");
-      expect(weapon?.bridgeEffect?.amount).toBe(1);
+    it.each<[string, string, number]>([
+      ['Soul Harvest', 'heal 1 HP', 1],
+      ['Cascade Core', 'fire 1 card', 1],
+      ["Fortune's Blessing", 'give 1 hint', 1],
+    ])('%s should %s', (name, _desc, amount) => {
+      expect(WEAPONS.find(w => w.name === name)?.bridgeEffect?.amount).toBe(amount);
     });
   });
 
   describe('Bridge Resolution Functions', () => {
-    // Create test weapons for resolution testing
     const soulHarvest = WEAPONS.find(w => w.name === 'Soul Harvest')!;
     const lifeLink = WEAPONS.find(w => w.name === 'Life Link')!;
+    const mkBridge = (id: string, chance: number, amount = 1): Weapon => ({
+      ...soulHarvest, id, bridgeEffect: { trigger: 'onDestruction', chance, effect: 'heal', amount },
+    });
 
     describe('getBridgeWeaponsForTrigger', () => {
       it('should return empty array when no bridge weapons', () => {
-        const regularWeapons = WEAPONS.filter(w => w.specialEffect !== 'bridge').slice(0, 5);
-        const result = getBridgeWeaponsForTrigger('onDestruction', regularWeapons);
-        expect(result).toEqual([]);
+        expect(getBridgeWeaponsForTrigger('onDestruction', WEAPONS.filter(w => w.specialEffect !== 'bridge').slice(0, 5))).toEqual([]);
       });
-
       it('should return matching bridge weapons for trigger', () => {
-        const testWeapons = [soulHarvest, lifeLink];
-        const result = getBridgeWeaponsForTrigger('onDestruction', testWeapons);
-        expect(result.length).toBe(1);
+        const result = getBridgeWeaponsForTrigger('onDestruction', [soulHarvest, lifeLink]);
+        expect(result).toHaveLength(1);
         expect(result[0].name).toBe('Soul Harvest');
       });
-
       it('should return all matching weapons when multiple exist', () => {
-        const soulHarvestCopy = { ...soulHarvest, id: 'soul-harvest-2' };
-        const testWeapons = [soulHarvest, soulHarvestCopy, lifeLink];
-        const result = getBridgeWeaponsForTrigger('onDestruction', testWeapons);
-        expect(result.length).toBe(2);
+        expect(getBridgeWeaponsForTrigger('onDestruction', [soulHarvest, { ...soulHarvest, id: 'soul-harvest-2' }, lifeLink])).toHaveLength(2);
       });
-
       it('should return empty array when trigger type does not match', () => {
-        const testWeapons = [soulHarvest];
-        const result = getBridgeWeaponsForTrigger('onTimeGain', testWeapons);
-        expect(result).toEqual([]);
+        expect(getBridgeWeaponsForTrigger('onTimeGain', [soulHarvest])).toEqual([]);
       });
     });
 
     describe('hasBridgeWeaponsForTrigger', () => {
-      it('should return false when no matching bridge weapons', () => {
-        const testWeapons = [soulHarvest];
-        expect(hasBridgeWeaponsForTrigger('onTimeGain', testWeapons)).toBe(false);
-      });
-
-      it('should return true when matching bridge weapons exist', () => {
-        const testWeapons = [soulHarvest];
-        expect(hasBridgeWeaponsForTrigger('onDestruction', testWeapons)).toBe(true);
-      });
+      it('should return false when no matching bridge weapons', () => expect(hasBridgeWeaponsForTrigger('onTimeGain', [soulHarvest])).toBe(false));
+      it('should return true when matching bridge weapons exist', () => expect(hasBridgeWeaponsForTrigger('onDestruction', [soulHarvest])).toBe(true));
     });
 
     describe('rollBridgeEffects', () => {
-      it('should return empty array when no matching bridge weapons', () => {
-        const testWeapons = [soulHarvest];
-        const result = rollBridgeEffects('onTimeGain', testWeapons);
-        expect(result).toEqual([]);
-      });
-
+      it('should return empty array when no matching bridge weapons', () => expect(rollBridgeEffects('onTimeGain', [soulHarvest])).toEqual([]));
       it('should respect chance probability (100% chance should always trigger)', () => {
-        // Create a weapon with 100% chance for testing
-        const guaranteedWeapon: Weapon = {
-          ...soulHarvest,
-          id: 'guaranteed-test',
-          bridgeEffect: {
-            trigger: 'onDestruction',
-            chance: 100,
-            effect: 'heal',
-            amount: 1,
-          },
-        };
-        const testWeapons = [guaranteedWeapon];
-
-        // Should always trigger with 100% chance
-        for (let i = 0; i < 10; i++) {
-          const result = rollBridgeEffects('onDestruction', testWeapons);
-          expect(result.length).toBe(1);
-          expect(result[0].effect).toBe('heal');
-          expect(result[0].amount).toBe(1);
-        }
+        const w = [mkBridge('guaranteed-test', 100)];
+        for (let i = 0; i < 10; i++) expect(rollBridgeEffects('onDestruction', w)).toEqual([expect.objectContaining({ effect: 'heal', amount: 1 })]);
       });
-
       it('should respect chance probability (0% chance should never trigger)', () => {
-        const impossibleWeapon: Weapon = {
-          ...soulHarvest,
-          id: 'impossible-test',
-          bridgeEffect: {
-            trigger: 'onDestruction',
-            chance: 0,
-            effect: 'heal',
-            amount: 1,
-          },
-        };
-        const testWeapons = [impossibleWeapon];
-
-        // Should never trigger with 0% chance
-        for (let i = 0; i < 10; i++) {
-          const result = rollBridgeEffects('onDestruction', testWeapons);
-          expect(result.length).toBe(0);
-        }
+        const w = [mkBridge('impossible-test', 0)];
+        for (let i = 0; i < 10; i++) expect(rollBridgeEffects('onDestruction', w)).toEqual([]);
       });
-
       it('should include weapon name in result', () => {
-        const guaranteedWeapon: Weapon = {
-          ...soulHarvest,
-          id: 'named-test',
-          bridgeEffect: {
-            trigger: 'onDestruction',
-            chance: 100,
-            effect: 'heal',
-            amount: 1,
-          },
-        };
-        const testWeapons = [guaranteedWeapon];
-        const result = rollBridgeEffects('onDestruction', testWeapons);
-        expect(result[0].weaponName).toBe('Soul Harvest');
+        expect(rollBridgeEffects('onDestruction', [mkBridge('named-test', 100)])[0].weaponName).toBe('Soul Harvest');
       });
-
       it('should roll for each matching weapon independently', () => {
-        // Create two weapons with 100% chance
-        const weapon1: Weapon = {
-          ...soulHarvest,
-          id: 'test-1',
-          bridgeEffect: { trigger: 'onDestruction', chance: 100, effect: 'heal', amount: 1 },
-        };
-        const weapon2: Weapon = {
-          ...soulHarvest,
-          id: 'test-2',
-          bridgeEffect: { trigger: 'onDestruction', chance: 100, effect: 'heal', amount: 2 },
-        };
-        const testWeapons = [weapon1, weapon2];
-        const result = rollBridgeEffects('onDestruction', testWeapons);
-        expect(result.length).toBe(2);
-        expect(result[0].amount).toBe(1);
-        expect(result[1].amount).toBe(2);
+        const result = rollBridgeEffects('onDestruction', [mkBridge('test-1', 100, 1), mkBridge('test-2', 100, 2)]);
+        expect(result.map(r => r.amount)).toEqual([1, 2]);
       });
     });
   });

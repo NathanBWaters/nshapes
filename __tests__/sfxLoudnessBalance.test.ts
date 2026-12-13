@@ -34,67 +34,7 @@ import { SynthwaveConductor } from '@/audio/synthwaveConductor';
 import type { SfxTier, WeaponRoleFamily } from '@/audio/types';
 import { WEAPON_VOICES } from '@/audio/voices';
 
-const makeMockAudioContext = (sampleRate = 44100): BaseAudioContext => {
-  const mkParam = (initial = 0) => {
-    const p = {
-      value: initial,
-      setValueAtTime: jest.fn((v: number) => {
-        p.value = v;
-      }),
-      linearRampToValueAtTime: jest.fn(),
-      exponentialRampToValueAtTime: jest.fn(),
-      setTargetAtTime: jest.fn(),
-      cancelScheduledValues: jest.fn(),
-    };
-    return p;
-  };
-  const mkNode = (extra: Record<string, unknown> = {}) => ({
-    connect: jest.fn((dest: unknown) => dest),
-    disconnect: jest.fn(),
-    ...extra,
-  });
-  return {
-    sampleRate,
-    currentTime: 1,
-    state: 'running',
-    destination: { channelCount: 2, connect: jest.fn() },
-    createGain: jest.fn(() => mkNode({ gain: mkParam(1) })),
-    createBiquadFilter: jest.fn(() =>
-      mkNode({ type: 'lowpass', frequency: mkParam(1000), Q: mkParam(0.7), gain: mkParam(0) })
-    ),
-    createDynamicsCompressor: jest.fn(() =>
-      mkNode({
-        threshold: mkParam(-6),
-        knee: mkParam(2),
-        ratio: mkParam(20),
-        attack: mkParam(0.001),
-        release: mkParam(0.09),
-      })
-    ),
-    createWaveShaper: jest.fn(() => mkNode({ curve: null, oversample: 'none' })),
-    createConvolver: jest.fn(() => mkNode({ buffer: null })),
-    createDelay: jest.fn(() => mkNode({ delayTime: mkParam(0.28) })),
-    createStereoPanner: jest.fn(() => mkNode({ pan: mkParam(0) })),
-    createPeriodicWave: jest.fn(() => ({})),
-    createBuffer: jest.fn((_ch: number, len: number) => ({
-      length: len,
-      getChannelData: () => new Float32Array(len),
-    })),
-    createBufferSource: jest.fn(() =>
-      mkNode({ buffer: null, loop: false, start: jest.fn(), stop: jest.fn() })
-    ),
-    createOscillator: jest.fn(() =>
-      mkNode({
-        type: 'sine',
-        frequency: mkParam(440),
-        detune: mkParam(0),
-        setPeriodicWave: jest.fn(),
-        start: jest.fn(),
-        stop: jest.fn(),
-      })
-    ),
-  } as unknown as BaseAudioContext;
-};
+import { createMockAudioContext as makeMockAudioContext } from './testUtils/mockPresets';
 
 describe('SFX Loudness Balance Guardrails (83 Cues, 60 Weapons, 6 Soundtracks)', () => {
   afterEach(() => {

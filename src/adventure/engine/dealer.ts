@@ -10,11 +10,18 @@
  */
 import type { AttributeName, Card, Color, Shape } from '@/types';
 import { ATTRIBUTE_VALUES, createDeck } from '@/utils/gameUtils';
+import {
+  attrsToMask,
+  DIFF_MASK,
+  encodeCard,
+  MAX_CARD_CODES,
+  THIRD_CODE,
+} from '@/utils/setMath';
 import { getBoardSizeForAttributes } from '@/utils/gameConfig';
 import { DECK_RULES } from '../data/rules';
 import type { LevelDef, TraitLocks } from '../types';
 import type { RefillBiasSpec } from '../rules/types';
-import { allSets } from './sets';
+import { allSets, isSelectable } from './sets';
 
 /** Compact-board lower bound (2×3 grid, mirroring MAX_BOARD = 21). */
 export const MIN_BOARD = 6;
@@ -64,18 +71,89 @@ const kindOfSet = (set: readonly Card[], attrs: readonly AttributeName[]): strin
 /** Every kind of Set a level's traits allow (two traits: same color, same shape, all different). */
 export const kindsOfSet = (attrs: readonly AttributeName[]): number => 2 ** attrs.length - 1;
 
+const popcount32 = (x: number): number => {
+  let v = x;
+  v = v - ((v >>> 1) & 0x55555555);
+  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+  return (((v + (v >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+};
+
+// Reusable zero-allocation scratch tables for `boardVariety` and `variedDeal`
+const _bvSelCount = new Uint16Array(MAX_CARD_CODES);
+const _bvUniq = new Uint8Array(MAX_CARD_CODES);
+const _vdAllCount = new Uint16Array(MAX_CARD_CODES);
+const _vdSelCount = new Uint16Array(MAX_CARD_CODES);
+const _vdUniq = new Uint8Array(MAX_CARD_CODES);
+const _vdLeftMark = new Uint8Array(MAX_CARD_CODES);
+const _vdKindCounts = new Uint16Array(32);
+const _vdLeftCodes = new Uint8Array(32);
+const _vdDeckCodes = new Uint8Array(64);
+const _vdDeckSel = new Uint8Array(64);
+const _vdDeckRet = new Uint8Array(64);
+const _vdStayPairSets = new Uint16Array(64);
+const _vdStayPairMask = new Int32Array(64);
+const _vdStayAllHas = new Uint8Array(64);
+const _vdStaySelCnt = new Uint8Array(64);
+const _vdTouchedAll = new Uint8Array(64);
+const _vdPicked = new Int16Array(32);
+
 /**
  * What a board offers: how many different Sets (two copies of a card make the
  * same Set, counted once) and how many kinds of Set.
  */
 export const boardVariety = (board: Card[], attrs: AttributeName[]): { sets: number; kinds: number } => {
-  const sets = new Set<string>();
-  const kinds = new Set<string>();
-  for (const set of allSets(board, attrs)) {
-    sets.add(set.map(c => kindOf(c, attrs)).sort().join(' '));
-    kinds.add(kindOfSet(set, attrs));
+  const bLen = board.length;
+  if (bLen < 3) return { sets: 0, kinds: 0 };
+
+  const mask = attrsToMask(attrs);
+  let uLen = 0;
+  let hasWild = false;
+
+  for (let i = 0; i < bLen; i++) {
+    const c = board[i];
+    if (!isSelectable(c)) continue;
+    if (c.isWild) {
+      hasWild = true;
+      break;
+    }
+    const code = encodeCard(c, mask);
+    if (_bvSelCount[code] === 0) _bvUniq[uLen++] = code;
+    _bvSelCount[code]++;
   }
-  return { sets: sets.size, kinds: kinds.size };
+
+  if (hasWild) {
+    for (let u = 0; u < uLen; u++) _bvSelCount[_bvUniq[u]] = 0;
+    const sets = new Set<string>();
+    const kinds = new Set<string>();
+    for (const set of allSets(board, attrs)) {
+      sets.add(set.map(c => kindOf(c, attrs)).sort().join(' '));
+      kinds.add(kindOfSet(set, attrs));
+    }
+    return { sets: sets.size, kinds: kinds.size };
+  }
+
+  let setsCount = 0;
+  let kindsMask = 0;
+
+  for (let i = 0; i < uLen; i++) {
+    const a = _bvUniq[i];
+    if (_bvSelCount[a] >= 3) {
+      setsCount++;
+      kindsMask |= 1;
+    }
+    const row = a * MAX_CARD_CODES;
+    for (let j = i + 1; j < uLen; j++) {
+      const b = _bvUniq[j];
+      const t = THIRD_CODE[row + b];
+      if (t > a && t > b && _bvSelCount[t] > 0) {
+        setsCount++;
+        kindsMask |= 1 << DIFF_MASK[row + b];
+      }
+    }
+  }
+
+  for (let u = 0; u < uLen; u++) _bvSelCount[_bvUniq[u]] = 0;
+  return { sets: setsCount, kinds: popcount32(kindsMask) };
 };
 
 /** Combine two `RefillBiasSpec` directives (standing banishment + scoped sculpting). */
@@ -275,54 +353,463 @@ export const variedDeal = (
   ) {
     return null;
   }
-  const leaving = new Set(slots);
-  const staying = board.filter((_, i) => !leaving.has(i));
-  const leftKinds = slots.map(i => kindOf(board[i], attrs));
-  const left = new Set(leftKinds);
-  const deckKinds = deck.slice(0, reach).map(c => kindOf(c, attrs));
+  const mask = attrsToMask(attrs);
+  const bLen = board.length;
+  let hasWild = false;
+  for (let i = 0; i < bLen; i++) {
+    if (board[i].isWild) {
+      hasWild = true;
+      break;
+    }
+  }
+  if (!hasWild) {
+    for (let p = 0; p < reach; p++) {
+      if (deck[p].isWild) {
+        hasWild = true;
+        break;
+      }
+    }
+  }
+
+  if (hasWild) {
+    // Exact fallback when wild cards are present on staying board or deal window
+    const leaving = new Set(slots);
+    const staying = board.filter((_, i) => !leaving.has(i));
+    const leftKinds = slots.map(i => kindOf(board[i], attrs));
+    const left = new Set(leftKinds);
+    const deckKinds = deck.slice(0, reach).map(c => kindOf(c, attrs));
+    const uniqueKinds = 3 ** Math.max(1, attrs.length);
+    const maxReturning =
+      uniqueKinds <= left.size + 1
+        ? n
+        : n > 1
+          ? DECK_RULES.maxReturning
+          : 0;
+    const best: { score: number; picks: number[] | null } = { score: -Infinity, picks: null };
+    const picked: number[] = [];
+    const walkWild = (from: number, returning: number) => {
+      if (picked.length === n) {
+        const candidateBoard = [...staying, ...picked.map(p => deck[p])];
+        const { sets, kinds } = boardVariety(candidateBoard, attrs);
+        const dupes = candidateBoard.length - new Set(candidateBoard.map(c => kindOf(c, attrs))).size;
+        const score =
+          kinds * DECK_RULES.kindOfSetWorth -
+          returning * DECK_RULES.returningCost -
+          dupes * DECK_RULES.duplicatePairCost +
+          sets;
+        if (score > best.score) {
+          best.score = score;
+          best.picks = [...picked];
+        }
+        return;
+      }
+      for (let p = from; p <= reach - (n - picked.length); p++) {
+        const back = left.has(deckKinds[p]) ? 1 : 0;
+        if (returning + back > maxReturning) continue;
+        picked.push(p);
+        walkWild(p + 1, returning + back);
+        picked.pop();
+      }
+    };
+    walkWild(0, 0);
+    const chosen = best.picks;
+    if (!chosen) return null;
+    for (let turn = 0; turn < n; turn++) {
+      const seated = chosen.map((_, i) => chosen[(i + turn) % n]);
+      if (seated.every((p, i) => deckKinds[p] !== leftKinds[i])) return seated;
+    }
+    return chosen;
+  }
+
+  // Fast incremental zero-allocation search over trit-packed card codes
+  const leftCodes = n <= _vdLeftCodes.length ? _vdLeftCodes : new Uint8Array(n);
+  let leftUniqueCount = 0;
+  for (let i = 0; i < n; i++) {
+    const code = encodeCard(board[slots[i]], mask);
+    leftCodes[i] = code;
+    if (_vdLeftMark[code] === 0) {
+      _vdLeftMark[code] = 1;
+      leftUniqueCount++;
+    }
+  }
+
+  // Track which board slots are leaving via a small stack-allocated bitmask (bLen <= 31) or fallback array
+  let leavingBitMask = 0;
+  let leavingLarge: Uint8Array | null = null;
+  if (bLen <= 31) {
+    for (let i = 0; i < n; i++) leavingBitMask |= 1 << slots[i];
+  } else {
+    leavingLarge = new Uint8Array(bLen);
+    for (let i = 0; i < n; i++) leavingLarge[slots[i]] = 1;
+  }
+
+  let uLen = 0;
+  let baseDupes = 0;
+  let touchedAllLen = 0;
+  const touchedAll = bLen <= _vdTouchedAll.length ? _vdTouchedAll : new Uint8Array(bLen);
+
+  for (let i = 0; i < bLen; i++) {
+    const isLeaving = leavingLarge ? leavingLarge[i] === 1 : (leavingBitMask & (1 << i)) !== 0;
+    if (isLeaving) continue;
+    const c = board[i];
+    const code = encodeCard(c, mask);
+    const prevAll = _vdAllCount[code];
+    if (prevAll === 0) touchedAll[touchedAllLen++] = code;
+    else baseDupes++;
+    _vdAllCount[code] = prevAll + 1;
+
+    if (isSelectable(c)) {
+      if (_vdSelCount[code] === 0) _vdUniq[uLen++] = code;
+      _vdSelCount[code]++;
+    }
+  }
+
+  // Precompute staying-board sets, per-kind counts, and 32-bit kind bitmask ONCE
+  let baseSets = 0;
+  let baseKinds = 0;
+  let baseKindsMask = 0;
+  for (let i = 0; i < uLen; i++) {
+    const a = _vdUniq[i];
+    if (_vdSelCount[a] >= 3) {
+      baseSets++;
+      if (_vdKindCounts[0] === 0) {
+        baseKinds++;
+        baseKindsMask |= 1;
+      }
+      _vdKindCounts[0]++;
+    }
+    const row = a * MAX_CARD_CODES;
+    for (let j = i + 1; j < uLen; j++) {
+      const b = _vdUniq[j];
+      const t = THIRD_CODE[row + b];
+      if (t > a && t > b && _vdSelCount[t] > 0) {
+        baseSets++;
+        const dm = DIFF_MASK[row + b];
+        if (_vdKindCounts[dm] === 0) {
+          baseKinds++;
+          baseKindsMask |= 1 << dm;
+        }
+        _vdKindCounts[dm]++;
+      }
+    }
+  }
+
+  const deckCodes = reach <= _vdDeckCodes.length ? _vdDeckCodes : new Uint8Array(reach);
+  const deckSel = reach <= _vdDeckSel.length ? _vdDeckSel : new Uint8Array(reach);
+  const deckRet = reach <= _vdDeckRet.length ? _vdDeckRet : new Uint8Array(reach);
+  for (let p = 0; p < reach; p++) {
+    const c = deck[p];
+    const code = encodeCard(c, mask);
+    deckCodes[p] = code;
+    deckSel[p] = isSelectable(c) ? 1 : 0;
+    deckRet[p] = _vdLeftMark[code];
+  }
+
   // One slot: a kind that came back would land where it left.
   // On 1D boards (3 unique kinds total), allow returning kinds when all/most kinds just left so refills never starve.
   const uniqueKinds = 3 ** Math.max(1, attrs.length);
   const maxReturning =
-    uniqueKinds <= left.size + 1
+    uniqueKinds <= leftUniqueCount + 1
       ? n
       : n > 1
         ? DECK_RULES.maxReturning
         : 0;
 
-  const best: { score: number; picks: number[] | null } = { score: -Infinity, picks: null };
-  const picked: number[] = [];
-  const walk = (from: number, returning: number) => {
-    if (picked.length === n) {
-      const candidateBoard = [...staying, ...picked.map(p => deck[p])];
-      const { sets, kinds } = boardVariety(candidateBoard, attrs);
-      const dupes = candidateBoard.length - new Set(candidateBoard.map(c => kindOf(c, attrs))).size;
-      const score =
-        kinds * DECK_RULES.kindOfSetWorth -
-        returning * DECK_RULES.returningCost -
-        dupes * DECK_RULES.duplicatePairCost +
-        sets;
-      if (score > best.score) {
-        best.score = score;
-        best.picks = [...picked];
+  const kindWorth = DECK_RULES.kindOfSetWorth;
+  const retCost = DECK_RULES.returningCost;
+  const dupCost = DECK_RULES.duplicatePairCost;
+
+  let bestScore = -Infinity;
+  let bestPicks: number[] | null = null;
+
+  // Fast flat O(1)-per-candidate specialization for the 99% case: n === 3 (standard Set refill).
+  // Precomputes each deck card's staying-board pair completions ONCE (O(reach * uLen)),
+  // then scores all C(reach, 3) triples with ZERO inner loops and ZERO array mutations!
+  if (n === 3) {
+    for (let p = 0; p < reach; p++) {
+      const c = deckCodes[p];
+      _vdStayAllHas[p] = _vdAllCount[c] > 0 ? 1 : 0;
+      const sc = _vdSelCount[c];
+      _vdStaySelCnt[p] = sc > 3 ? 3 : sc;
+      if (deckSel[p] === 1 && sc === 0) {
+        let ps = 0;
+        let pm = 0;
+        const row = c * MAX_CARD_CODES;
+        for (let i = 0; i < uLen; i++) {
+          const a = _vdUniq[i];
+          const b = THIRD_CODE[row + a];
+          if (a < b && _vdSelCount[b] > 0) {
+            ps++;
+            pm |= 1 << DIFF_MASK[row + a];
+          }
+        }
+        _vdStayPairSets[p] = ps;
+        _vdStayPairMask[p] = pm;
+      } else {
+        _vdStayPairSets[p] = 0;
+        _vdStayPairMask[p] = 0;
       }
-      return;
     }
-    for (let p = from; p <= reach - (n - picked.length); p++) {
-      const back = left.has(deckKinds[p]) ? 1 : 0;
-      if (returning + back > maxReturning) continue;
-      picked.push(p);
-      walk(p + 1, returning + back);
-      picked.pop();
+
+    let bp0 = -1;
+    let bp1 = -1;
+    let bp2 = -1;
+    const lim0 = reach - 2;
+    const lim1 = reach - 1;
+
+    for (let p0 = 0; p0 < lim0; p0++) {
+      const ret0 = deckRet[p0];
+      if (ret0 > maxReturning) continue;
+      const c0 = deckCodes[p0];
+      const dupes0 = baseDupes + _vdStayAllHas[p0];
+      const sel0 = deckSel[p0] === 1;
+      const sc0 = _vdStaySelCnt[p0];
+      const new0 = sel0 && sc0 === 0;
+      let sets0 = baseSets;
+      let kmask0 = baseKindsMask;
+      if (new0) {
+        sets0 += _vdStayPairSets[p0];
+        kmask0 |= _vdStayPairMask[p0];
+      } else if (sel0 && sc0 === 2) {
+        sets0 += 1;
+        kmask0 |= 1;
+      }
+      const row0 = c0 * MAX_CARD_CODES;
+
+      for (let p1 = p0 + 1; p1 < lim1; p1++) {
+        const ret1 = ret0 + deckRet[p1];
+        if (ret1 > maxReturning) continue;
+        const c1 = deckCodes[p1];
+        const eq01 = c1 === c0;
+        const dupes1 = dupes0 + (_vdStayAllHas[p1] || eq01 ? 1 : 0);
+        const sel1 = deckSel[p1] === 1;
+        const sc1 = _vdStaySelCnt[p1];
+        // Is c1 a distinct NEW selectable code (not in staying and not already added as c0)?
+        const new1 = sel1 && sc1 === 0 && !(sel0 && eq01);
+        let sets1 = sets0;
+        let kmask1 = kmask0;
+        if (new1) {
+          sets1 += _vdStayPairSets[p1];
+          kmask1 |= _vdStayPairMask[p1];
+          if (new0) {
+            const t01 = THIRD_CODE[row0 + c1];
+            if (_vdSelCount[t01] > 0) {
+              sets1 += 1;
+              kmask1 |= 1 << DIFF_MASK[row0 + c1];
+            }
+          }
+        } else if (sel1) {
+          const effBefore1 = sc1 + (sel0 && eq01 ? 1 : 0);
+          if (effBefore1 === 2) {
+            sets1 += 1;
+            kmask1 |= 1;
+          }
+        }
+        const row1 = c1 * MAX_CARD_CODES;
+
+        for (let p2 = p1 + 1; p2 < reach; p2++) {
+          const ret2 = ret1 + deckRet[p2];
+          if (ret2 > maxReturning) continue;
+          const c2 = deckCodes[p2];
+          const eq02 = c2 === c0;
+          const eq12 = c2 === c1;
+          const dupes2 = dupes1 + (_vdStayAllHas[p2] || eq02 || eq12 ? 1 : 0);
+          let sets2 = sets1;
+          let kmask2 = kmask1;
+
+          if (deckSel[p2] === 1) {
+            const sc2 = _vdStaySelCnt[p2];
+            const new2 = sc2 === 0 && !(sel0 && eq02) && !(sel1 && eq12);
+            if (new2) {
+              sets2 += _vdStayPairSets[p2];
+              kmask2 |= _vdStayPairMask[p2];
+              if (new0) {
+                const t02 = THIRD_CODE[row0 + c2];
+                if (_vdSelCount[t02] > 0) {
+                  sets2 += 1;
+                  kmask2 |= 1 << DIFF_MASK[row0 + c2];
+                }
+              }
+              if (new1) {
+                const t12 = THIRD_CODE[row1 + c2];
+                if (_vdSelCount[t12] > 0) {
+                  sets2 += 1;
+                  kmask2 |= 1 << DIFF_MASK[row1 + c2];
+                }
+              }
+              if (new0 && new1 && THIRD_CODE[row0 + c1] === c2) {
+                sets2 += 1;
+                kmask2 |= 1 << DIFF_MASK[row0 + c1];
+              }
+            } else {
+              const effBefore2 = sc2 + (sel0 && eq02 ? 1 : 0) + (sel1 && eq12 ? 1 : 0);
+              if (effBefore2 === 2) {
+                sets2 += 1;
+                kmask2 |= 1;
+              }
+            }
+          }
+
+          const kinds2 = kmask2 === baseKindsMask ? baseKinds : popcount32(kmask2);
+          const score = kinds2 * kindWorth - ret2 * retCost - dupes2 * dupCost + sets2;
+          if (score > bestScore) {
+            bestScore = score;
+            bp0 = p0;
+            bp1 = p1;
+            bp2 = p2;
+          }
+        }
+      }
     }
-  };
-  walk(0, 0);
-  const chosen = best.picks;
-  if (!chosen) return null;
+    if (bp0 >= 0) bestPicks = [bp0, bp1, bp2];
+  } else {
+    const picked = n <= _vdPicked.length ? _vdPicked : new Int16Array(n);
+    const walk = (
+      from: number,
+      depth: number,
+      returning: number,
+      curSets: number,
+      curKinds: number,
+      curKmask: number,
+      curDupes: number
+    ) => {
+      const remaining = n - depth;
+      const limit = reach - remaining;
+      if (remaining === 1) {
+        for (let p = from; p <= limit; p++) {
+          const nextRet = returning + deckRet[p];
+          if (nextRet > maxReturning) continue;
+          const c = deckCodes[p];
+          const nextDupes = _vdAllCount[c] > 0 ? curDupes + 1 : curDupes;
+          let nextSets = curSets;
+          let nextKmask = curKmask;
+          if (deckSel[p] === 1) {
+            const prevSel = _vdSelCount[c];
+            if (prevSel === 0) {
+              const row = c * MAX_CARD_CODES;
+              for (let i = 0; i < uLen; i++) {
+                const a = _vdUniq[i];
+                const b = THIRD_CODE[row + a];
+                if (a < b && _vdSelCount[b] > 0) {
+                  nextSets++;
+                  nextKmask |= 1 << DIFF_MASK[row + a];
+                }
+              }
+            } else if (prevSel === 2) {
+              nextSets++;
+              nextKmask |= 1;
+            }
+          }
+          const nextKinds = nextKmask === curKmask ? curKinds : popcount32(nextKmask);
+          const score = nextKinds * kindWorth - nextRet * retCost - nextDupes * dupCost + nextSets;
+          if (score > bestScore) {
+            bestScore = score;
+            if (!bestPicks) bestPicks = new Array<number>(n);
+            for (let i = 0; i < depth; i++) bestPicks[i] = picked[i];
+            bestPicks[depth] = p;
+          }
+        }
+        return;
+      }
+
+      const nextDepth = depth + 1;
+      for (let p = from; p <= limit; p++) {
+        const nextRet = returning + deckRet[p];
+        if (nextRet > maxReturning) continue;
+
+        const c = deckCodes[p];
+        const prevAll = _vdAllCount[c];
+        _vdAllCount[c] = prevAll + 1;
+        const nextDupes = prevAll > 0 ? curDupes + 1 : curDupes;
+
+        let nextSets = curSets;
+        let nextKinds = curKinds;
+        let nextKmask = curKmask;
+        const isSel = deckSel[p] === 1;
+        let prevSel = 0;
+
+        if (isSel) {
+          prevSel = _vdSelCount[c];
+          _vdSelCount[c] = prevSel + 1;
+          if (prevSel === 0) {
+            const row = c * MAX_CARD_CODES;
+            for (let i = 0; i < uLen; i++) {
+              const a = _vdUniq[i];
+              const b = THIRD_CODE[row + a];
+              if (a < b && _vdSelCount[b] > 0) {
+                nextSets++;
+                const dm = DIFF_MASK[row + a];
+                if (_vdKindCounts[dm] === 0) {
+                  nextKinds++;
+                  nextKmask |= 1 << dm;
+                }
+                _vdKindCounts[dm]++;
+              }
+            }
+            _vdUniq[uLen++] = c;
+          } else if (prevSel === 2) {
+            nextSets++;
+            if (_vdKindCounts[0] === 0) {
+              nextKinds++;
+              nextKmask |= 1;
+            }
+            _vdKindCounts[0]++;
+          }
+        }
+
+        picked[depth] = p;
+        walk(p + 1, nextDepth, nextRet, nextSets, nextKinds, nextKmask, nextDupes);
+
+        if (isSel) {
+          if (prevSel === 0) {
+            uLen--;
+            const row = c * MAX_CARD_CODES;
+            for (let i = 0; i < uLen; i++) {
+              const a = _vdUniq[i];
+              const b = THIRD_CODE[row + a];
+              if (a < b && _vdSelCount[b] > 0) {
+                _vdKindCounts[DIFF_MASK[row + a]]--;
+              }
+            }
+          } else if (prevSel === 2) {
+            _vdKindCounts[0]--;
+          }
+          _vdSelCount[c] = prevSel;
+        }
+        _vdAllCount[c] = prevAll;
+      }
+    };
+
+    walk(0, 0, 0, baseSets, baseKinds, baseKindsMask, baseDupes);
+  }
+
+  // Clean up scratch tables
+  for (let i = 0; i < n; i++) _vdLeftMark[leftCodes[i]] = 0;
+  for (let i = 0; i < touchedAllLen; i++) _vdAllCount[touchedAll[i]] = 0;
+  for (let i = 0; i < uLen; i++) _vdSelCount[_vdUniq[i]] = 0;
+  if (baseKindsMask !== 0) {
+    for (let dm = 0; dm < 32; dm++) {
+      if ((baseKindsMask & (1 << dm)) !== 0) _vdKindCounts[dm] = 0;
+    }
+  }
+
+  if (!bestPicks) return null;
+  const chosen: number[] = bestPicks;
   // Seat them so no kind lands in the slot it just left (turn the order until none does)
   for (let turn = 0; turn < n; turn++) {
-    const seated = chosen.map((_, i) => chosen[(i + turn) % n]);
-    if (seated.every((p, i) => deckKinds[p] !== leftKinds[i])) return seated;
+    let ok = true;
+    for (let i = 0; i < n; i++) {
+      if (deckCodes[chosen[(i + turn) % n]] === leftCodes[i]) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      if (turn === 0) return chosen;
+      const seated = new Array<number>(n);
+      for (let i = 0; i < n; i++) seated[i] = chosen[(i + turn) % n];
+      return seated;
+    }
   }
   return chosen;
 };

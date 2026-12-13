@@ -3,23 +3,10 @@ import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
 export const MAX_CONCURRENT_FRAME_LOOPS = 12;
 
 export type PerfViolationKind =
-  | 'excessive-frame-loops'
-  | 'background-frame-loop'
-  | 'background-interval'
-  | 'background-audio'
-  | 'render-storm';
+  | 'excessive-frame-loops' | 'background-frame-loop' | 'background-interval' | 'background-audio' | 'render-storm';
 
-export interface PerfViolation {
-  kind: PerfViolationKind;
-  detail: string;
-  atMs: number;
-}
-
-export interface PerfAudioStatus {
-  state: string;
-  voiceCount: number;
-}
-
+export interface PerfViolation { kind: PerfViolationKind; detail: string; atMs: number; }
+export interface PerfAudioStatus { state: string; voiceCount: number; }
 export interface PerfSnapshot {
   appActive: boolean;
   activeFrameLoops: number;
@@ -31,118 +18,71 @@ export interface PerfSnapshot {
 }
 
 const MAX_VIOLATIONS = 100;
-
-let activeFrameLoops = 0;
-const frameLoopsByLabel: Record<string, number> = {};
+const frameLoops = { count: 0, byLabel: {} as Record<string, number> };
+const intervals = { count: 0, byLabel: {} as Record<string, number> };
 let excessiveWarned = false;
-
-let activeIntervals = 0;
-const intervalsByLabel: Record<string, number> = {};
-
 let audioInspector: (() => PerfAudioStatus) | null = null;
 const violations: PerfViolation[] = [];
-
 const renderWindows = new Map<string, { windowStartMs: number; count: number; warned: boolean }>();
 let renderStormOverride: boolean | null = null;
-
 let installedUnsub: (() => void) | null = null;
 let bgAuditTimer: ReturnType<typeof setTimeout> | null = null;
 
-const isTestEnv = (): boolean =>
-  typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
-
 const isDevRuntime = (): boolean =>
-  typeof __DEV__ !== 'undefined' && Boolean(__DEV__) && !isTestEnv();
+  typeof __DEV__ !== 'undefined' && Boolean(__DEV__) && !(typeof process !== 'undefined' && process.env?.NODE_ENV === 'test');
 
 const pushViolation = (kind: PerfViolationKind, detail: string): void => {
-  const entry: PerfViolation = { kind, detail, atMs: Date.now() };
-  violations.push(entry);
-  if (violations.length > MAX_VIOLATIONS) {
-    violations.shift();
-  }
-  if (isDevRuntime()) {
-    console.warn(`[NShapes Perf] ${kind}: ${detail}`);
-  }
+  violations.push({ kind, detail, atMs: Date.now() });
+  if (violations.length > MAX_VIOLATIONS) violations.shift();
+  if (isDevRuntime()) console.warn(`[NShapes Perf] ${kind}: ${detail}`);
 };
 
-/** Register an active UI-thread frame loop and return its cleanup callback. */
-export function registerFrameLoop(label: string): () => void {
-  activeFrameLoops += 1;
-  frameLoopsByLabel[label] = (frameLoopsByLabel[label] ?? 0) + 1;
-
-  if (!getIsAppActive()) {
-    pushViolation('background-frame-loop', label);
-  }
-  if (activeFrameLoops > MAX_CONCURRENT_FRAME_LOOPS && !excessiveWarned) {
-    excessiveWarned = true;
-    pushViolation(
-      'excessive-frame-loops',
-      `${activeFrameLoops} active (max ${MAX_CONCURRENT_FRAME_LOOPS}) triggered by ${label}`
-    );
-  }
-
+function trackResource(
+  bucket: { count: number; byLabel: Record<string, number> },
+  bgKind: 'background-frame-loop' | 'background-interval',
+  label: string,
+  onChange?: () => void,
+): () => void {
+  bucket.count += 1;
+  bucket.byLabel[label] = (bucket.byLabel[label] ?? 0) + 1;
+  if (!getIsAppActive()) pushViolation(bgKind, label);
+  onChange?.();
   let cleaned = false;
   return () => {
     if (cleaned) return;
     cleaned = true;
-    activeFrameLoops = Math.max(0, activeFrameLoops - 1);
-    const remaining = (frameLoopsByLabel[label] ?? 0) - 1;
-    if (remaining <= 0) {
-      delete frameLoopsByLabel[label];
-    } else {
-      frameLoopsByLabel[label] = remaining;
-    }
-    if (activeFrameLoops <= MAX_CONCURRENT_FRAME_LOOPS) {
+    bucket.count = Math.max(0, bucket.count - 1);
+    const rem = (bucket.byLabel[label] ?? 0) - 1;
+    if (rem <= 0) delete bucket.byLabel[label];
+    else bucket.byLabel[label] = rem;
+    onChange?.();
+  };
+}
+
+export const registerFrameLoop = (label: string): (() => void) =>
+  trackResource(frameLoops, 'background-frame-loop', label, () => {
+    if (frameLoops.count > MAX_CONCURRENT_FRAME_LOOPS && !excessiveWarned) {
+      excessiveWarned = true;
+      pushViolation('excessive-frame-loops', `${frameLoops.count} active (max ${MAX_CONCURRENT_FRAME_LOOPS}) triggered by ${label}`);
+    } else if (frameLoops.count <= MAX_CONCURRENT_FRAME_LOOPS) {
       excessiveWarned = false;
     }
-  };
-}
+  });
 
-/** Register an active JS interval timer and return its cleanup callback. */
-export function registerInterval(label: string): () => void {
-  activeIntervals += 1;
-  intervalsByLabel[label] = (intervalsByLabel[label] ?? 0) + 1;
+export const registerInterval = (label: string): (() => void) =>
+  trackResource(intervals, 'background-interval', label);
 
-  if (!getIsAppActive()) {
-    pushViolation('background-interval', label);
-  }
+export const registerAudioInspector = (fn: () => PerfAudioStatus): void => { audioInspector = fn; };
+export const setRenderStormDetection = (enabled: boolean): void => { renderStormOverride = enabled; };
 
-  let cleaned = false;
-  return () => {
-    if (cleaned) return;
-    cleaned = true;
-    activeIntervals = Math.max(0, activeIntervals - 1);
-    const remaining = (intervalsByLabel[label] ?? 0) - 1;
-    if (remaining <= 0) {
-      delete intervalsByLabel[label];
-    } else {
-      intervalsByLabel[label] = remaining;
-    }
-  };
-}
-
-/** Provide a read-only inspector for live audio state without coupling to src/audio imports. */
-export function registerAudioInspector(fn: () => PerfAudioStatus): void {
-  audioInspector = fn;
-}
-
-/** Enable or disable rolling render-storm tracking (defaults to enabled in non-test __DEV__). */
-export function setRenderStormDetection(enabled: boolean): void {
-  renderStormOverride = enabled;
-}
-
-/** Track component commits over a 1s window to flag runaway re-render storms in dev. */
 export function recordComponentRender(name: string, maxCommitsPerSec = 60): void {
-  const active = renderStormOverride ?? isDevRuntime();
-  if (!active || !getIsAppActive()) return;
-
+  if (!(renderStormOverride ?? isDevRuntime()) || !getIsAppActive()) return;
   const now = Date.now();
   const prev = renderWindows.get(name);
   if (!prev || now - prev.windowStartMs >= 1000) {
     renderWindows.set(name, { windowStartMs: now, count: 1, warned: false });
     return;
   }
-
   prev.count += 1;
   if (prev.count > maxCommitsPerSec && !prev.warned) {
     prev.warned = true;
@@ -150,33 +90,24 @@ export function recordComponentRender(name: string, maxCommitsPerSec = 60): void
   }
 }
 
-/** Snapshot current frame loops, timers, audio state, and recorded violations. */
 export function getPerfSnapshot(): PerfSnapshot {
-  const audio: PerfAudioStatus = audioInspector
-    ? audioInspector()
-    : { state: 'uninitialized', voiceCount: 0 };
   return {
     appActive: getIsAppActive(),
-    activeFrameLoops,
-    frameLoopsByLabel: { ...frameLoopsByLabel },
-    activeIntervals,
-    intervalsByLabel: { ...intervalsByLabel },
-    audio,
+    activeFrameLoops: frameLoops.count,
+    frameLoopsByLabel: { ...frameLoops.byLabel },
+    activeIntervals: intervals.count,
+    intervalsByLabel: { ...intervals.byLabel },
+    audio: audioInspector ? audioInspector() : { state: 'uninitialized', voiceCount: 0 },
     violations: [...violations],
   };
 }
 
-/** Clear recorded violations and rolling render-storm windows. */
 export function resetPerfViolations(): void {
   violations.length = 0;
   renderWindows.clear();
-  excessiveWarned = activeFrameLoops > MAX_CONCURRENT_FRAME_LOOPS;
+  excessiveWarned = frameLoops.count > MAX_CONCURRENT_FRAME_LOOPS;
 }
 
-/**
- * Subscribe to app foreground/background transitions to flag background leaks,
- * and expose `window.__NSHAPES_PERF__` on Web for Playwright and DevTools telemetry.
- */
 export function installPerfWatchdog(): () => void {
   if (typeof window !== 'undefined') {
     (window as unknown as Record<string, unknown>).__NSHAPES_PERF__ = {
@@ -184,53 +115,31 @@ export function installPerfWatchdog(): () => void {
       resetViolations: resetPerfViolations,
     };
   }
+  if (installedUnsub) return installedUnsub;
 
-  if (installedUnsub) {
-    return installedUnsub;
-  }
-
-  const clearAuditTimer = () => {
-    if (bgAuditTimer !== null) {
-      clearTimeout(bgAuditTimer);
-      bgAuditTimer = null;
-    }
+  const clearAudit = () => {
+    if (bgAuditTimer !== null) { clearTimeout(bgAuditTimer); bgAuditTimer = null; }
   };
 
-  const unsubApp = subscribeAppActive((active) => {
-    clearAuditTimer();
+  const unsubApp = subscribeAppActive(active => {
+    clearAudit();
     if (active) return;
-
     bgAuditTimer = setTimeout(() => {
       bgAuditTimer = null;
       if (getIsAppActive()) return;
-
-      if (activeFrameLoops > 0) {
-        const labels = Object.keys(frameLoopsByLabel).join(', ') || 'unknown';
-        pushViolation('background-frame-loop', `${activeFrameLoops} active (${labels})`);
+      if (frameLoops.count > 0) {
+        pushViolation('background-frame-loop', `${frameLoops.count} active (${Object.keys(frameLoops.byLabel).join(', ') || 'unknown'})`);
       }
-      if (activeIntervals > 0) {
-        const labels = Object.keys(intervalsByLabel).join(', ') || 'unknown';
-        pushViolation('background-interval', `${activeIntervals} active (${labels})`);
+      if (intervals.count > 0) {
+        pushViolation('background-interval', `${intervals.count} active (${Object.keys(intervals.byLabel).join(', ') || 'unknown'})`);
       }
-      if (audioInspector) {
-        const audio = audioInspector();
-        if (audio.state === 'running') {
-          pushViolation('background-audio', `AudioContext still running (${audio.voiceCount} voices)`);
-        }
+      const audio = audioInspector?.();
+      if (audio?.state === 'running') {
+        pushViolation('background-audio', `AudioContext still running (${audio.voiceCount} voices)`);
       }
     }, 150);
-
-    const timerWithUnref = bgAuditTimer as unknown as { unref?: () => void } | null;
-    if (timerWithUnref && typeof timerWithUnref.unref === 'function') {
-      timerWithUnref.unref();
-    }
+    (bgAuditTimer as unknown as { unref?: () => void })?.unref?.();
   });
 
-  installedUnsub = () => {
-    clearAuditTimer();
-    unsubApp();
-    installedUnsub = null;
-  };
-
-  return installedUnsub;
+  return (installedUnsub = () => { clearAudit(); unsubApp(); installedUnsub = null; });
 }

@@ -143,6 +143,59 @@ export interface WeaponVfxProfile {
   rainbow?: boolean;
 }
 
+export type VfxColors = readonly [primary: string, secondary: string, core: string, ink: string];
+export type VfxChoreo = readonly [CardDestructionStyle, BoardSignatureKind, TetherStyle];
+export type VfxParticleTuple = readonly [
+  primary: ParticleShape,
+  secondary: ParticleShape,
+  count: number,
+  pattern: ParticleBurstPattern,
+  speedMin: number,
+  speedMax: number,
+  gravity: number,
+  drag: number,
+  sizeMin: number,
+  sizeMax: number,
+  ttlMs: number,
+  spinSpeed: number,
+  palette: readonly string[],
+];
+export interface VfxExtras {
+  slashAngleDeg?: number;
+  rainbow?: boolean;
+}
+
+/** Compact typed constructor for a WeaponVfxProfile producing identical runtime objects. */
+export const vfx = (
+  [primaryColor, secondaryColor, coreColor, inkColor]: VfxColors,
+  [destruction, signature, tether]: VfxChoreo,
+  [
+    primary, secondary, count, pattern,
+    speedMin, speedMax, gravity, drag,
+    sizeMin, sizeMax, ttlMs, spinSpeed, palette,
+  ]: VfxParticleTuple,
+  icon: IconName,
+  intensity: number,
+  opts?: VfxExtras,
+): WeaponVfxProfile => ({
+  primaryColor,
+  secondaryColor,
+  coreColor,
+  inkColor,
+  destruction,
+  signature,
+  tether,
+  particles: {
+    primary, secondary, count, pattern,
+    speedMin, speedMax, gravity, drag,
+    sizeMin, sizeMax, ttlMs, spinSpeed, palette,
+  },
+  icon,
+  intensity,
+  ...(opts?.slashAngleDeg !== undefined ? { slashAngleDeg: opts.slashAngleDeg } : {}),
+  ...(opts?.rainbow !== undefined ? { rainbow: opts.rainbow } : {}),
+});
+
 export interface DopamineBurstPayload {
   id: string;
   profile: WeaponVfxProfile;

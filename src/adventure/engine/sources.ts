@@ -62,39 +62,105 @@ export interface SourceInputs {
   blankEvolutionRules?: boolean;
 }
 
-/** Every live rule source with a stable key prefix. */
-export const liveSources = (s: SourceInputs): { key: string; source: RuleSource }[] => {
+export interface LiveRulesBundle {
+  rules: KeyedRule[];
+  byEvent: ReadonlyMap<string, KeyedRule[]>;
+  idleRules: KeyedRule[];
+}
+
+interface SourceCacheEntry {
+  weaponsLen: number;
+  activeEvoSig: string;
+  compact: boolean;
+  growth: Modifiers | undefined;
+  weaponBuilds: WeaponBuilds | undefined;
+  blank: boolean;
+  sources: { key: string; source: RuleSource }[];
+  modifiers: Modifiers | null;
+  rulesBundle: LiveRulesBundle | null;
+}
+
+const sourceCache = new WeakMap<readonly Weapon[], SourceCacheEntry>();
+
+const hasAnyOwnKey = (obj: object | undefined): boolean => {
+  if (!obj) return false;
+  for (const _ in obj) return true;
+  return false;
+};
+
+const computeActiveEvoSig = (s: SourceInputs): string => {
+  if (s.blankEvolutionRules) return '';
+  const evos = s.weaponEvolutions;
+  let sig = '';
+  for (let i = 0; i < evos.length; i++) {
+    const e = evos[i];
+    if (e.phase === 'active') {
+      sig = sig.length === 0 ? e.evoId : `${sig}|${e.evoId}`;
+    }
+  }
+  return sig;
+};
+
+const getOrBuildSourceEntry = (s: SourceInputs): SourceCacheEntry => {
+  const activeEvoSig = computeActiveEvoSig(s);
+  const compact = (s.boardLength ?? 12) < 12;
+  const blank = Boolean(s.blankEvolutionRules);
+  const weapons = s.weapons;
+  const growth = s.growth;
+  const weaponBuilds = compact ? s.weaponBuilds : undefined;
+
+  const hit = sourceCache.get(weapons);
+  if (
+    hit &&
+    hit.weaponsLen === weapons.length &&
+    hit.activeEvoSig === activeEvoSig &&
+    hit.compact === compact &&
+    hit.growth === growth &&
+    hit.weaponBuilds === weaponBuilds &&
+    hit.blank === blank
+  ) {
+    return hit;
+  }
+
   const out: { key: string; source: RuleSource }[] = [];
+  const activeEvoDefs: { evoId: string; def: NonNullable<ReturnType<typeof getWeaponEvolution>> }[] = [];
+  let hasUnderstudyCompact = false;
 
-  const activeEvoDefs = !s.blankEvolutionRules
-    ? s.weaponEvolutions
-        .filter(e => e.phase === 'active')
-        .map(e => ({ evoId: e.evoId, def: getWeaponEvolution(e.evoId) }))
-        .filter((x): x is { evoId: string; def: NonNullable<ReturnType<typeof getWeaponEvolution>> } => Boolean(x.def))
-    : [];
+  if (!blank && activeEvoSig.length > 0) {
+    const evos = s.weaponEvolutions;
+    for (let i = 0; i < evos.length; i++) {
+      const e = evos[i];
+      if (e.phase !== 'active') continue;
+      const def = getWeaponEvolution(e.evoId);
+      if (!def) continue;
+      activeEvoDefs.push({ evoId: e.evoId, def });
+      if (compact && def.source.modifiers?.understudyCopyBothWhenCompact) {
+        hasUnderstudyCompact = true;
+      }
+    }
+  }
 
-  const compactCopyBoth =
-    (s.boardLength ?? 12) < 12 &&
-    activeEvoDefs.some(x => Boolean(x.def.source.modifiers?.understudyCopyBothWhenCompact));
-
-  s.weapons.forEach((w, i) => {
+  for (let i = 0; i < weapons.length; i++) {
+    const w = weapons[i];
     const baseSrc = weaponRuleSource(w);
     const rules = baseSrc.rules;
     const modifiers = baseSrc.modifiers;
-    if (rules?.length || (modifiers && Object.keys(modifiers).length > 0)) {
+    const hasRules = Boolean(rules && rules.length > 0);
+    const hasMods = hasAnyOwnKey(modifiers);
+    if (hasRules || hasMods) {
       out.push({
         key: `w${i}:${w.id}`,
         source: {
-          ...(rules?.length ? { rules } : {}),
-          ...(modifiers && Object.keys(modifiers).length > 0 ? { modifiers } : {}),
+          ...(hasRules ? { rules } : {}),
+          ...(hasMods ? { modifiers } : {}),
         },
       });
     }
 
     // Understudy Tight Stage: while board < 12, also copy the immediate right neighbor weapon
     // at max(understudy.level, right.level) untuned (matching `understudyOf` & `understudyRightCopies`).
-    if (compactCopyBoth && w.id === UNDERSTUDY_ID && i + 1 < s.weapons.length) {
-      const right = s.weapons[i + 1];
+    if (hasUnderstudyCompact && w.id === UNDERSTUDY_ID && i + 1 < weapons.length) {
+      const right = weapons[i + 1];
       if (right && right.id !== UNDERSTUDY_ID) {
         let rightCopy = right;
         if (s.weaponBuilds) {
@@ -106,28 +172,93 @@ export const liveSources = (s: SourceInputs): { key: string; source: RuleSource 
         const rightSrc = weaponRuleSource(rightCopy);
         const rightRules = rightSrc.rules;
         const rightMods = rightSrc.modifiers;
-        if (rightRules?.length || (rightMods && Object.keys(rightMods).length > 0)) {
+        const hasRightRules = Boolean(rightRules && rightRules.length > 0);
+        const hasRightMods = hasAnyOwnKey(rightMods);
+        if (hasRightRules || hasRightMods) {
           out.push({
             key: `w${i}:${right.id}:right`,
             source: {
-              ...(rightRules?.length ? { rules: rightRules } : {}),
-              ...(rightMods && Object.keys(rightMods).length > 0 ? { modifiers: rightMods } : {}),
+              ...(hasRightRules ? { rules: rightRules } : {}),
+              ...(hasRightMods ? { modifiers: rightMods } : {}),
             },
           });
         }
       }
     }
-  });
+  }
 
-  for (const { evoId, def } of activeEvoDefs) {
+  for (let i = 0; i < activeEvoDefs.length; i++) {
+    const { evoId, def } = activeEvoDefs[i];
     out.push({ key: `evo:${evoId}`, source: def.source });
   }
-  if (s.growth && Object.keys(s.growth).length > 0) out.push({ key: 'growth', source: { modifiers: s.growth } });
-  return out;
+  if (hasAnyOwnKey(growth)) out.push({ key: 'growth', source: { modifiers: growth } });
+
+  const entry: SourceCacheEntry = {
+    weaponsLen: weapons.length,
+    activeEvoSig,
+    compact,
+    growth,
+    weaponBuilds,
+    blank,
+    sources: out,
+    modifiers: null,
+    rulesBundle: null,
+  };
+  sourceCache.set(weapons, entry);
+  return entry;
 };
 
-export const liveRules = (s: SourceInputs): KeyedRule[] =>
-  liveSources(s).flatMap(({ key, source }) => (source.rules ?? []).map((rule, i) => ({ key: `${key}#${i}`, rule })));
+const buildRulesBundle = (sources: readonly { key: string; source: RuleSource }[]): LiveRulesBundle => {
+  const rules: KeyedRule[] = [];
+  const byEvent = new Map<string, KeyedRule[]>();
+  const idleRules: KeyedRule[] = [];
+
+  const pushEv = (evOn: string, kr: KeyedRule) => {
+    let bucket = byEvent.get(evOn);
+    if (!bucket) {
+      bucket = [];
+      byEvent.set(evOn, bucket);
+    }
+    bucket.push(kr);
+  };
+
+  for (let i = 0; i < sources.length; i++) {
+    const { key, source } = sources[i];
+    const rList = source.rules;
+    if (!rList || rList.length === 0) continue;
+    for (let j = 0; j < rList.length; j++) {
+      const rule = rList[j];
+      const kr: KeyedRule = { key: `${key}#${j}`, rule };
+      rules.push(kr);
+      const tOn = rule.trigger.on;
+      if (tOn === 'idle') {
+        idleRules.push(kr);
+      } else if (tOn === 'firstSetOfWave' || tOn === 'everyNthSet' || tOn === 'setsWithin') {
+        pushEv('set', kr);
+      } else if (tOn === 'evolutionEnd') {
+        pushEv('evolutionEnd', kr);
+        pushEv('evolutionAscend', kr);
+      } else {
+        pushEv(tOn, kr);
+      }
+    }
+  }
+
+  return { rules, byEvent, idleRules };
+};
+
+/** Every live rule source with a stable key prefix. */
+export const liveSources = (s: SourceInputs): { key: string; source: RuleSource }[] =>
+  getOrBuildSourceEntry(s).sources;
+
+/** Pre-indexed live rules bundle (all rules, per-event buckets, and idle rules). */
+export const liveRulesBundle = (s: SourceInputs): LiveRulesBundle => {
+  const entry = getOrBuildSourceEntry(s);
+  if (!entry.rulesBundle) entry.rulesBundle = buildRulesBundle(entry.sources);
+  return entry.rulesBundle;
+};
+
+export const liveRules = (s: SourceInputs): KeyedRule[] => liveRulesBundle(s).rules;
 
 /** All currently active `blastShieldSpec` entries across live sources (supports multiple simultaneous shields). */
 export const activeBlastShields = (s: SourceInputs): NonNullable<Modifiers['blastShieldSpec']>[] =>
@@ -334,4 +465,13 @@ export const combineModifiers = (list: (Modifiers | undefined)[]): Modifiers => 
   return out;
 };
 
-export const modifiersOf = (s: SourceInputs): Modifiers => combineModifiers(liveSources(s).map(x => x.source.modifiers));
+export const modifiersOf = (s: SourceInputs): Modifiers => {
+  const entry = getOrBuildSourceEntry(s);
+  if (!entry.modifiers) {
+    const srcs = entry.sources;
+    const modList: (Modifiers | undefined)[] = new Array(srcs.length);
+    for (let i = 0; i < srcs.length; i++) modList[i] = srcs[i].source.modifiers;
+    entry.modifiers = combineModifiers(modList);
+  }
+  return entry.modifiers;
+};

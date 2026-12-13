@@ -26,12 +26,7 @@ jest.mock('@/audio', () => {
   return { band, music: band, sfx: jest.fn() };
 });
 
-jest.mock('@/components/Icon', () => {
-  const { Text: RNText } = require('react-native');
-  return function MockIcon({ name }: { name: string }) {
-    return <RNText>{name}</RNText>;
-  };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconText());
 
 const save = createMaxedSave();
 const armory = save.armory;

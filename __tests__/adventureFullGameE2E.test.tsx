@@ -59,70 +59,21 @@ jest.mock('@/utils/storage', () => ({
   },
 }));
 
-jest.mock('@/audio', () => {
-  // The band is silent here: every call on it is a no-op, and it is never "in a fight"
-  const band = new Proxy({}, { get: (_t, key) => (key === 'inFight' ? false : () => undefined) });
-  return { sfx: () => undefined, music: band, band, setMusicEnabled: () => undefined, setSfxOverride: () => undefined };
-});
+jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioProxy());
 
 jest.mock('@/hooks/useGuardedFrameCallback', () => ({
   useGuardedFrameCallback: () => ({ setActive: () => undefined, isActive: false, callbackId: -1 }),
 }));
 
-jest.mock('@/components/fighters', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    FighterAvatar: ({ testID, character }: { testID?: string; character: string }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `fighter-avatar-${character}` }),
-  };
-});
+jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 
-jest.mock('@/components/enemies', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    EnemyAvatar: ({ testID, enemy }: { testID?: string; enemy?: { name?: string } }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `enemy-avatar-${enemy?.name ?? 'foe'}` }),
-  };
-});
+jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
 
-jest.mock('@/components/weapons', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  return {
-    WeaponAvatar: ({ testID, weapon }: { testID?: string; weapon?: { name?: string } }) =>
-      ReactActual.createElement(View, { testID, accessibilityLabel: `weapon-avatar-${weapon?.name ?? 'weapon'}` }),
-  };
-});
+jest.mock('@/components/weapons', () => require('./testUtils/mockPresets').mockWeaponView());
 
-jest.mock('@/components/Icon', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const MockIcon = ({ name }: { name: string }) => ReactActual.createElement(View, { accessibilityLabel: `icon-${name}` });
-  return { __esModule: true, default: MockIcon, Icon: MockIcon };
-});
+jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconView());
 
-jest.mock('react-native-svg', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const makeSvgMock = (name: string) => {
-    const Comp = (props: any) => ReactActual.createElement(View, props, props?.children);
-    Comp.displayName = name;
-    return Comp;
-  };
-  const SvgRoot = makeSvgMock('Svg');
-  return new Proxy(
-    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, any>,
-    {
-      // One mock per element name, so re-renders keep component identity instead of remounting
-      get(target, prop: string) {
-        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
-        return target[prop];
-      },
-    }
-  );
-});
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 
 const INSETS = {
   frame: { x: 0, y: 0, width: 390, height: 844 },

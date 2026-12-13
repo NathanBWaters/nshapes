@@ -24,26 +24,7 @@ const mockRouterPush = jest.fn();
 const mockRouterReplace = jest.fn();
 let mockSearchParams: Record<string, string | undefined> = {};
 
-jest.mock('react-native-svg', () => {
-  const ReactActual = require('react');
-  const { View } = require('react-native');
-  const makeSvgMock = (name: string) => {
-    const Comp = (props: Record<string, unknown>) =>
-      ReactActual.createElement(View, props, props?.children as React.ReactNode);
-    Comp.displayName = name;
-    return Comp;
-  };
-  const SvgRoot = makeSvgMock('Svg');
-  return new Proxy(
-    { __esModule: true, default: SvgRoot, Svg: SvgRoot } as Record<string, unknown>,
-    {
-      get(target, prop: string) {
-        if (!(prop in target)) target[prop] = makeSvgMock(String(prop));
-        return target[prop];
-      },
-    },
-  );
-});
+jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 
 jest.mock('@/hooks/useGuardedFrameCallback', () => ({
   useGuardedFrameCallback: () => ({ setActive: jest.fn(), isActive: false }),

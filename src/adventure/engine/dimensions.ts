@@ -240,6 +240,10 @@ const emitDimensionEvent = (d: Draft, amount: number, trait: AttributeName): voi
   d.eventSeq += 1;
   const ev: RunEvent = { id: d.eventSeq, type: 'dimension_up', amount, text: trait };
   if (d._clock) ev.clock = true;
+  if (!d._eventsCloned) {
+    d.events = d.events.slice();
+    d._eventsCloned = true;
+  }
   d.events.push(ev);
   if (d.events.length > 60) d.events.shift();
   const line: FightLogLine = { type: 'dimension_up', amount, text: trait };

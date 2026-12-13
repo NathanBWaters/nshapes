@@ -6,14 +6,15 @@
  * Provides backward-compatible legacy animal alias resolution and the
  * Three Slay-the-Spire Finale Overlords shared across Adventure 5-5 & Starfall Summit.
  */
-import type { IconName } from "@/components/Icon";
+import type { IconName } from '@/components/Icon';
 
-export type FinaleBossSlug = "all-the-brains" | "nebula-tri-hydra" | "chrono-architect-zero";
+export type FinaleBossSlug = 'all-the-brains' | 'nebula-tri-hydra' | 'chrono-architect-zero';
+type BrainTier = 1 | 2 | 3 | 4 | 5;
 
 export const FINALE_BOSS_SLUGS: readonly FinaleBossSlug[] = [
-  "all-the-brains",
-  "nebula-tri-hydra",
-  "chrono-architect-zero",
+  'all-the-brains',
+  'nebula-tri-hydra',
+  'chrono-architect-zero',
 ] as const;
 
 export interface AlienRosterEntry {
@@ -24,7 +25,7 @@ export interface AlienRosterEntry {
   readonly title: string;
   readonly world: number;
   readonly biome: string;
-  readonly brainTier: 1 | 2 | 3 | 4 | 5;
+  readonly brainTier: BrainTier;
   readonly caste: string;
   readonly isBoss: boolean;
   readonly isFinaleBoss: boolean;
@@ -53,1731 +54,277 @@ export interface FinaleBossProfile {
 
 export const FINALE_BOSS_PROFILES: Readonly<Record<FinaleBossSlug, FinaleBossProfile>> = {
   "all-the-brains": {
-    slug: "all-the-brains",
-    index: 1,
-    alienName: "All the Brains",
-    legacyKey: "All the Brains",
-    icon: "lorc/brain",
-    title: "Supreme Hive-Mind Mastermind",
-    archetype: "Adapt & Outsmart",
-    taunt: "Foolish Earth-fluffs! I AM ALL THE BRAINS—and your match-math is TOO FUN to stop!",
-    shortHint: "Synapse Chains + Switch Patterns",
-    prepHint: "Draft versatile Rainbow, Mark & Evolution tools — switch match patterns to beat Brainwave Audit and clear all 3 Synapse cards for ×2.5 Overload!",
-    signatureMechanic: "Hive-Mind Sync & Synapse Overload: every 20s links 3 cards with Synapse Chains and audits your last-repeated pattern; matching all 3 Synapse cards triggers Brain-Melt Overload (×2.5 damage + 6s Stagger).",
-    parryCadence: "Cerebral Override — alternates All Unique & 2 Traits Same (−2 ♥ Heavy Slam).",
-    accentColor: "#F472B6",
-    cosmeticRewardIds: ["all_brains_dome", "orbiting_mind_cards", "scepter_of_nshapes"],
-  },
-  "nebula-tri-hydra": {
-    slug: "nebula-tri-hydra",
-    index: 2,
-    alienName: "Nebula Tri-Hydra",
-    legacyKey: "The Hydra",
-    icon: "lorc/hydra",
-    title: "3-Head Galaxy Vortex",
-    archetype: "Endurance & Scaling",
-    taunt: "Three cosmic brains! One galaxy vortex! Ready for our multi-phase brain-melt finale?!",
-    shortHint: "3 Heads · Bombs, Shifts & Surge",
-    prepHint: "Build durable scaling, Evolutions & defense — weather shifting traits, 12s Nebula Bombs, 4-Trait Shading Surge & All-Unique Hydra Apocalypse!",
-    signatureMechanic: "3-Phase Tri-Cortex Singularity: Head I shifts traits + 14s Countdowns; Head II plants 12s Nebula Bombs + rapid 1-2-3 Parries; Head III ignites 4-Trait Shading Surge + All-Unique Apocalypse + Cosmic Slam (−2 ♥).",
-    parryCadence: "Hydra Snap (1-2-3 Numbers) → Hydra Apocalypse (All Unique w/ Boss Enrage).",
-    accentColor: "#A855F7",
-    cosmeticRewardIds: ["tri_lightning_halo", "galaxy_portal_cape", "prism_collar_crest"],
-  },
-  "chrono-architect-zero": {
-    slug: "chrono-architect-zero",
-    index: 3,
-    alienName: "Chrono-Architect Zero",
-    legacyKey: "Chrono-Architect Zero",
-    icon: "lorc/hourglass",
-    title: "Time-Bending Relic Titan",
-    archetype: "Tempo & Burst Timing",
-    taunt: "HYPER-ERA! STASIS-ERA! Ride my cosmic pendulum or get frozen between seconds!",
-    shortHint: "Hyper 1.6× ↔ Stasis Time-Shatter",
-    prepHint: "Pack burst damage, Time tools & crisp Parries — bank huge hits in Hyper-Era (+50% dmg, 1.6× clock), charge Time-Shatter in frozen Stasis-Era, and Perfect Parry to steal +8s!",
-    signatureMechanic: "Temporal Pendulum: swings every 15s between HYPER-ERA (1.6× clock, +50% damage) and STASIS-ERA (8s frozen clock, Temporal Ice & Time-Shatter burst charge).",
-    parryCadence: "Chrono-Paradox — 2 Traits Diff in Hyper-Era, Same Number in Stasis-Era (Perfect Parry steals +8s!).",
-    accentColor: "#38BDF8",
-    cosmeticRewardIds: ["hourglass_brain_helm", "astrolabe_time_rings", "retro_alarm_staff"],
-  },
-} as const;
-
-export const ALIEN_ROSTER: readonly AlienRosterEntry[] = [
-  {
-    "slug": "scout-bloop",
-    "legacyKey": "Dozy Bunny",
-    "legacyName": "Dozy Bunny",
-    "alienName": "Scout Bloop",
-    "title": "Pea-Brain Picnic Scout",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-1"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Bloop… huh? Wanna trade your cards for my sacred Earth spoon?",
-    "cosmeticDropIds": [
-      "antennae_bobble_band",
-      "wooden_spoon_scepter",
-      "pajama_cape_blanket"
-    ]
-  },
-  {
-    "slug": "poko-spike",
-    "legacyKey": "Prickle",
-    "legacyName": "Prickle",
-    "alienName": "Poko-Spike",
-    "title": "Prickly Orange-Fan Cadet",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-2"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Careful! My laser-quills only respect All-Orange matches!",
-    "cosmeticDropIds": [
-      "blast_powder_belt",
-      "pinata_confetti_pack"
-    ]
-  },
-  {
-    "slug": "gloop-hop",
-    "legacyKey": "Clover Frog",
-    "legacyName": "Clover Frog",
-    "alienName": "Gloop-Hop",
-    "title": "Jelly-Blob Hopper",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-3"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Bloop-ribbit! Bet your tiny Earth brain can’t mix all three shapes!",
-    "cosmeticDropIds": [
-      "snowball_fluff_hood",
-      "lollipop"
-    ]
-  },
-  {
-    "slug": "flip-blink",
-    "legacyKey": "Sunny Gecko",
-    "legacyName": "Sunny Gecko",
-    "alienName": "Flip-Blink",
-    "title": "Card-Flipping Peekaboo Scout",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-4"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Peekaboo! Watch me flip your cards face-down—wait, where’d I put them?!",
-    "cosmeticDropIds": [
-      "traffic_cone_spire",
-      "gecko_goggles"
-    ]
-  },
-  {
-    "slug": "cardboard-ufo-dummy",
-    "legacyKey": "Training Dummy",
-    "legacyName": "Training Dummy",
-    "alienName": "Cardboard UFO Dummy",
-    "title": "Bloop-Cadet Target Rig",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-4D"
-    ],
-    "modeScope": "practice",
-    "taunt": "…*wobbles on a broomstick and squeaks like a rubber toy*…",
-    "cosmeticDropIds": []
-  },
-  {
-    "slug": "tally-pip",
-    "legacyKey": "Nutkin",
-    "legacyName": "Nutkin",
-    "alienName": "Tally-Pip",
-    "title": "1-2-3 Number-Counting Cadet",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-5"
-    ],
-    "modeScope": "adventure",
-    "taunt": "One! Two! Three! My counting-hoodie holds ALL the shapes!",
-    "cosmeticDropIds": [
-      "dice_123_antenna",
-      "cozy_hoodie"
-    ]
-  },
-  {
-    "slug": "pounce-bloop",
-    "legacyKey": "Stalking Wolf",
-    "legacyName": "Stalking Wolf",
-    "alienName": "Pounce-Bloop",
-    "title": "Lawn-Gnome Ambush Scout",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-5F"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Don’t stall, fuzzy! My garden-gnome radar counts down fast!",
-    "cosmeticDropIds": [
-      "garden_gnome_hat",
-      "echo_ripple_collar"
-    ]
-  },
-  {
-    "slug": "prism-wing-zyl",
-    "legacyKey": "Prism Moth",
-    "legacyName": "Prism Moth",
-    "alienName": "Prism-Wing Zyl",
-    "title": "Rainbow-Beam Flutter Cadet",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-6"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Ooooh, shiny! Match all THREE colors to out-sparkle my prism!",
-    "cosmeticDropIds": [
-      "prism_headband",
-      "tractor_beam_cape"
-    ]
-  },
-  {
-    "slug": "toot-quill",
-    "legacyKey": "Old Quillback",
-    "legacyName": "Old Quillback",
-    "alienName": "Toot-Quill",
-    "title": "Tin-Foil Veteran Bloop",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-7"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Testing… testing! Seen a hundred Earthlings—hit me for 12+!",
-    "cosmeticDropIds": [
-      "tinfoil_emperor_crown",
-      "karaoke_mic_prop"
-    ]
-  },
-  {
-    "slug": "bling-digger",
-    "legacyKey": "Golden Mole",
-    "legacyName": "Golden Mole",
-    "alienName": "Bling-Digger",
-    "title": "Shiny-Stash Cadet",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-8"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Ooh! Shiny Earth coins AND a shiny orange sphere! Hands off!",
-    "cosmeticDropIds": [
-      "golden_coin_monocle",
-      "perched_tangerine"
-    ]
-  },
-  {
-    "slug": "buzz-fuzz",
-    "legacyKey": "Bumble Bomber",
-    "legacyName": "Bumble Bomber",
-    "alienName": "Buzz-Fuzz",
-    "title": "Fuse-Dropping Drone Cadet",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-9"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Bzz-tick-bzz! Catch my sparkle-bombs before they go POP!",
-    "cosmeticDropIds": [
-      "fuse_spark_headband",
-      "hive_wing_pack"
-    ]
-  },
-  {
-    "slug": "commander-clank-dome",
-    "legacyKey": "Iron Shell",
-    "legacyName": "Iron Shell",
-    "alienName": "Commander Clank-Dome",
-    "title": "World 1 Boss · Colander Captain",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": true,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "1-10"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Still hunting our Golden Pod Keys? Nothing cracks my sacred Pasta-Armor!",
-    "cosmeticDropIds": [
-      "colander_space_helm",
-      "knight_tunic",
-      "plasma_ray_wand"
-    ]
-  },
-  {
-    "slug": "snooze-jar",
-    "legacyKey": "Lazy Sloth",
-    "legacyName": "Lazy Sloth",
-    "alienName": "Snooze-Jar",
-    "title": "Slow-Mo Glass-Brain Bot",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-1"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Take… your… tiiime… my brain-jar runs on nap-speed…",
-    "cosmeticDropIds": [
-      "sleepy_nightcap",
-      "time_hourglass_pack"
-    ]
-  },
-  {
-    "slug": "ember-gloop",
-    "legacyKey": "Cinder Toad",
-    "legacyName": "Cinder Toad",
-    "alienName": "Ember-Gloop",
-    "title": "Plasma-Campfire Saucer Hopper",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-2"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Bloop-crackle! Try evolving a weapon while I toast marshmallows!",
-    "cosmeticDropIds": [
-      "oven_mitt_gauntlets",
-      "party_cone"
-    ]
-  },
-  {
-    "slug": "snare-spinner",
-    "legacyKey": "Thicket Spider",
-    "legacyName": "Thicket Spider",
-    "alienName": "Snare-Spinner",
-    "title": "Laser-Tripwire Tinkering Bot",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-3"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Follow the glowing laser-arrow! Or get tangled in my craft web!",
-    "cosmeticDropIds": [
-      "magnet_mark_collar",
-      "frog_bucket_hat"
-    ]
-  },
-  {
-    "slug": "inspector-shush-lens",
-    "legacyKey": "Masked Bandit",
-    "legacyName": "Masked Bandit",
-    "alienName": "Inspector Shush-Lens",
-    "title": "No-Peeking Glass-Brain Bot",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-4"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Hey, those Golden Pod Keys are ours—and NO free hint-peeks in my woods!",
-    "cosmeticDropIds": [
-      "glass_brain_jar",
-      "scholar_glasses"
-    ]
-  },
-  {
-    "slug": "hoard-bot",
-    "legacyKey": "Greedy Squirrel",
-    "legacyName": "Greedy Squirrel",
-    "alienName": "Hoard-Bot",
-    "title": "Card-Swiping Dome-Bot",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-5"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Two refill cards for you—the whole rest of the deck is MINE!",
-    "cosmeticDropIds": [
-      "riveted_bot_chassis",
-      "red_bell_collar"
-    ]
-  },
-  {
-    "slug": "napper-tug",
-    "legacyKey": "Lazy Tapir",
-    "legacyName": "Lazy Tapir",
-    "alienName": "Napper-Tug",
-    "title": "Chain-Pulling Saucer Snoozer",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-5C"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Fetch bonus cards? In this cosmic humidity? Good luck!",
-    "cosmeticDropIds": [
-      "link_ring_sash",
-      "explorer_cap"
-    ]
-  },
-  {
-    "slug": "junk-worm",
-    "legacyKey": "Junk Rat",
-    "legacyName": "Junk Rat",
-    "alienName": "Junk-Worm",
-    "title": "Scrap-Hurling Saucer Scavenger",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-6"
-    ],
-    "modeScope": "adventure",
-    "taunt": "One Earthling’s kitchen junk is MY unstoppable space deck!",
-    "cosmeticDropIds": [
-      "shopping_basket_armor",
-      "rubber_duck_perch"
-    ]
-  },
-  {
-    "slug": "hoot-beam",
-    "legacyKey": "Night Owl",
-    "legacyName": "Night Owl",
-    "alienName": "Hoot-Beam",
-    "title": "Lights-Out Saucer Watcher",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-7"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Whooo turned off the lights? Spot my hidden Pink cards if you can!",
-    "cosmeticDropIds": [
-      "hover_saucer_ring",
-      "void_lantern_prop"
-    ]
-  },
-  {
-    "slug": "feint-pip",
-    "legacyKey": "Whisker Trickster",
-    "legacyName": "Whisker Trickster",
-    "alienName": "Feint-Pip",
-    "title": "Near-Miss Prankster Bot",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-8"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Careful now! Slip up without an Overshield and I’ll nibble your hearts right away!",
-    "cosmeticDropIds": [
-      "clover_feather_badge",
-      "ribbed_knit_beanie"
-    ]
-  },
-  {
-    "slug": "ram-grudge",
-    "legacyKey": "Bully Boar",
-    "legacyName": "Bully Boar",
-    "alienName": "Ram-Grudge",
-    "title": "Rain-Boot Brawler Dome",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-8B"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Go on, Panda! Miss a match on purpose—I dare ya!",
-    "cosmeticDropIds": [
-      "rubber_boot_hat",
-      "explorer_neckerchief"
-    ]
-  },
-  {
-    "slug": "glint-bot",
-    "legacyKey": "Magpie",
-    "legacyName": "Magpie",
-    "alienName": "Glint-Bot",
-    "title": "Prism-Hoarding Tin Magpie",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-9"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Shiny! Shiny! Climb that 1-diff to 2-diff chain if you want my chest!",
-    "cosmeticDropIds": [
-      "rainbow_sweater",
-      "sunbeam_shades"
-    ]
-  },
-  {
-    "slug": "chrono-swoop",
-    "legacyKey": "Diving Hawk",
-    "legacyName": "Diving Hawk",
-    "alienName": "Chrono-Swoop",
-    "title": "Turbo-Clock Plunger Ace",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-9P"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Clock’s ticking 35% faster! Freeze it with Rainbows if you can catch me!",
-    "cosmeticDropIds": [
-      "plunger_crown_hat"
-    ]
-  },
-  {
-    "slug": "dr-web-plunger",
-    "legacyKey": "Trap Weaver",
-    "legacyName": "Trap Weaver",
-    "alienName": "Dr. Web-Plunger",
-    "title": "World 2 Boss · Grand Plunger-Sorcerer",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": true,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "2-10"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Step lightly! My arcane Suction-Staff wired the whole woods with bombs!",
-    "cosmeticDropIds": [
-      "wizard_hat",
-      "plunger_magic_wand",
-      "fairy_wings"
-    ]
-  },
-  {
-    "slug": "cinder-dish",
-    "legacyKey": "Dusty Mammoth",
-    "legacyName": "Dusty Mammoth",
-    "alienName": "Cinder-Dish",
-    "title": "4-Trait Surge Broadcaster",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-1"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Solid! Striped! Open! Ride my 4-Trait Shading Surge or get flattened!",
-    "cosmeticDropIds": [
-      "dish_antennae_band",
-      "bounty_wanted_poncho",
-      "lava_lamp_pack"
-    ]
-  },
-  {
-    "slug": "jammer-zix",
-    "legacyKey": "Goblin Saboteur",
-    "legacyName": "Goblin Saboteur",
-    "alienName": "Jammer-Zix",
-    "title": "Boombox Gear-Jammer",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-2"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Nice weapon belt! Shame if my sick 80s bassline jammed HALF of it!",
-    "cosmeticDropIds": [
-      "retro_boombox_prop",
-      "cassette_tape_chain",
-      "cowboy_hat"
-    ]
-  },
-  {
-    "slug": "drone-ant-bip",
-    "legacyKey": "Scout Ant",
-    "legacyName": "Scout Ant",
-    "alienName": "Drone-Ant Bip",
-    "title": "Marching Hive · Wave 1 Scout",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-3"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Beep-march! Wave 1 scouting for shiny Triangle matches!",
-    "cosmeticDropIds": [
-      "alien_scanner_goggles"
-    ]
-  },
-  {
-    "slug": "trooper-ant-bop",
-    "legacyKey": "Soldier Ant",
-    "legacyName": "Soldier Ant",
-    "alienName": "Trooper-Ant Bop",
-    "title": "Marching Hive · Wave 2 Enforcer",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-3"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Hup-two! Wave 2 reporting with extra jelly-armor!",
-    "cosmeticDropIds": [
-      "bio_slime_poncho"
-    ]
-  },
-  {
-    "slug": "matriarch-vox-ant",
-    "legacyKey": "Queen Ant",
-    "legacyName": "Queen Ant",
-    "alienName": "Matriarch Vox-Ant",
-    "title": "Marching Hive · Wave 3 Hive-Queen",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-3"
-    ],
-    "modeScope": "adventure",
-    "taunt": "You brain-melted my squad?! Time for a Royal 4-Trait Beatdown!",
-    "cosmeticDropIds": [
-      "shading_stripe_scarf"
-    ]
-  },
-  {
-    "slug": "detonator-swarm-pods",
-    "legacyKey": "Swarming Ants",
-    "legacyName": "Swarming Ants",
-    "alienName": "Detonator Swarm-Pods",
-    "title": "Elite Bomb-Swarm Trio",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-3E"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Tick! Tick! Tick! Fire bounces off us—defuse ALL our countdown pods!",
-    "cosmeticDropIds": [
-      "plasma_bomb_collar"
-    ]
-  },
-  {
-    "slug": "fang-circuit",
-    "legacyKey": "Venomous Cobra",
-    "legacyName": "Venomous Cobra",
-    "alienName": "Fang-Circuit",
-    "title": "Elite Morphing Plasma-Serpent",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-3E2"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Every card a circuit! Every circuit a ticking fuse—hiss-zap!",
-    "cosmeticDropIds": [
-      "cyber_coil_hood"
-    ]
-  },
-  {
-    "slug": "hustle-giggle",
-    "legacyKey": "Pickpocket Hyena",
-    "legacyName": "Pickpocket Hyena",
-    "alienName": "Hustle-Giggle",
-    "title": "Flea-Market Crew · Wave 1",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-4"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Hehehe! Step right up to the Intergalactic Yard Sale—pay your Bazaar Tax!",
-    "cosmeticDropIds": [
-      "twin_badge_bandana"
-    ]
-  },
-  {
-    "slug": "haggler-zing",
-    "legacyKey": "Haggling Hyena",
-    "legacyName": "Haggling Hyena",
-    "alienName": "Haggler-Zing",
-    "title": "Flea-Market Crew · Wave 2",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-4"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Three rare Earth spoons for ONE match?! Deal of the galaxy!",
-    "cosmeticDropIds": [
-      "neon_price_shades"
-    ]
-  },
-  {
-    "slug": "tycoon-giggle-dome",
-    "legacyKey": "Hyena Boss",
-    "legacyName": "Hyena Boss",
-    "alienName": "Tycoon Giggle-Dome",
-    "title": "Flea-Market Crew · Wave 3 Boss",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-4"
-    ],
-    "modeScope": "adventure",
-    "taunt": "EVERYTHING in Ember Canyon has a price—and I’m wearing the tallest crown!",
-    "cosmeticDropIds": [
-      "chef_toque"
-    ]
-  },
-  {
-    "slug": "dam-bot-chomp",
-    "legacyKey": "Busy Beaver",
-    "legacyName": "Busy Beaver",
-    "alienName": "Dam-Bot Chomp",
-    "title": "Canyon-Wall Space Engineer",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-5"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Built this 4-Trait laser-dam all season! Try punching through my Circles!",
-    "cosmeticDropIds": [
-      "pirate_vest",
-      "hard_hat_dome"
-    ]
-  },
-  {
-    "slug": "hydro-pinch",
-    "legacyKey": "Wet Crab",
-    "legacyName": "Wet Crab",
-    "alienName": "Hydro-Pinch",
-    "title": "Fire-Dousing Lagoon Alien",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-5P"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Bring fire! I dare ya! My splash-dome douses flames in a snap!",
-    "cosmeticDropIds": [
-      "rubber_chicken",
-      "snorkel_brain_mask"
-    ]
-  },
-  {
-    "slug": "gamble-imp-krax",
-    "legacyKey": "Wicked Imp",
-    "legacyName": "Wicked Imp",
-    "alienName": "Gamble-Imp Krax",
-    "title": "Double-or-Nothing Brain-Dealer",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-6"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Double or nothing, hero! Every hit’s 2×—bring an All-Unique hand!",
-    "cosmeticDropIds": [
-      "tiny_green_fedora",
-      "dapper_bowtie"
-    ]
-  },
-  {
-    "slug": "tunnel-bore",
-    "legacyKey": "Burrowing Mole",
-    "legacyName": "Burrowing Mole",
-    "alienName": "Tunnel-Bore",
-    "title": "Card-Swallowing Drill Saucer",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-7"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Dig, dig, zap… POOF! Where’d your favorite board card go?!",
-    "cosmeticDropIds": [
-      "headlamp_mining_cap",
-      "fog_cloak_shawl"
-    ]
-  },
-  {
-    "slug": "chroma-disco",
-    "legacyKey": "Shifting Chameleon",
-    "legacyName": "Shifting Chameleon",
-    "alienName": "Chroma-Disco",
-    "title": "Trait-Shifting Mirror Groover",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-8"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Now it’s Orange—now it’s PINK! Stay groovy while I scramble your deck!",
-    "cosmeticDropIds": [
-      "disco_ball_helmet",
-      "heart_glasses"
-    ]
-  },
-  {
-    "slug": "ink-nebula",
-    "legacyKey": "Nightmare Squid",
-    "legacyName": "Nightmare Squid",
-    "alienName": "Ink-Nebula",
-    "title": "Elite Deep-Space Shuffle-Squid",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-8E"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Down in my space-ink cloud, cards flip dark and shuffle on beat!",
-    "cosmeticDropIds": [
-      "wildcard_jester_cap",
-      "ink_cloud_cape"
-    ]
-  },
-  {
-    "slug": "chrono-crow",
-    "legacyKey": "Thieving Raven",
-    "legacyName": "Thieving Raven",
-    "alienName": "Chrono-Crow",
-    "title": "Second-Snatching Time-Corvid",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-9"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Caw-tick! Every match you make feeds five sweet seconds to my coat!",
-    "cosmeticDropIds": [
-      "glass_blade_scepter",
-      "stolen_watch_bandolier"
-    ]
-  },
-  {
-    "slug": "dj-ram-toaster",
-    "legacyKey": "Charging Boar",
-    "legacyName": "Charging Boar",
-    "alienName": "DJ Ram-Toaster",
-    "title": "World 3 Boss · Chrome Stampede Overlord",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": true,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "3-10"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Stand still for 35 seconds and my Turbo-Toaster turns you into cosmic toast!",
-    "cosmeticDropIds": [
-      "viking_helm",
-      "toaster_chest_plate",
-      "hot_potato_wand"
-    ]
-  },
-  {
-    "slug": "wave-surfer-vex",
-    "legacyKey": "Snow Hare",
-    "legacyName": "Snow Hare",
-    "alienName": "Wave-Surfer Vex",
-    "title": "4-Trait Surge Cryo-Psychic",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-1"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Catch my 4-Trait Shading wave! Bet your deck can’t surf a 40+ multiplier hit!",
-    "cosmeticDropIds": [
-      "combo_meter_visor",
-      "holo_card_cape"
-    ]
-  },
-  {
-    "slug": "hyper-buzz",
-    "legacyKey": "Swift Bee",
-    "legacyName": "Swift Bee",
-    "alienName": "Hyper-Buzz",
-    "title": "Supersonic Overclocked Brain-Drone",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-2"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Bzzz-FAST! Clock’s overclocked +20%—keep up with my Mirror echoes!",
-    "cosmeticDropIds": [
-      "mirror_shard_monocle",
-      "speed_goggles_helm"
-    ]
-  },
-  {
-    "slug": "slam-cortex",
-    "legacyKey": "Raging Bear",
-    "legacyName": "Raging Bear",
-    "alienName": "Slam-Cortex",
-    "title": "Elite Heavy-Slam Psychic Jock",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-2E"
-    ],
-    "modeScope": "adventure",
-    "taunt": "NEVER skip brain day! Pause 30 seconds and feel my 2× Gravity Slam!",
-    "cosmeticDropIds": [
-      "gravity_dumbbell_prop"
-    ]
-  },
-  {
-    "slug": "razor-pulse",
-    "legacyKey": "Savage Claws",
-    "legacyName": "Savage Claws",
-    "alienName": "Razor-Pulse",
-    "title": "Elite Hyper-Clock Decoy Predator",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-2E2"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Faster! FASTER! My 50% turbo-clock & Orange claws shred slow hands!",
-    "cosmeticDropIds": [
-      "decoy_duck_mask"
-    ]
-  },
-  {
-    "slug": "orbit-vulture",
-    "legacyKey": "Circling Vulture",
-    "legacyName": "Circling Vulture",
-    "alienName": "Orbit-Vulture",
-    "title": "Score-Draining Cryo-Glider",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-3"
-    ],
-    "modeScope": "adventure",
-    "taunt": "I can circle forever… sipping points from your score every ten ticks!",
-    "cosmeticDropIds": [
-      "hover_drone_visor",
-      "striped_fringe_scarf"
-    ]
-  },
-  {
-    "slug": "sting-lotus",
-    "legacyKey": "Stinging Scorpion",
-    "legacyName": "Stinging Scorpion",
-    "alienName": "Sting-Lotus",
-    "title": "Five-Eyed Lotus-Throne Psychic",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-4"
-    ],
-    "modeScope": "adventure",
-    "taunt": "One psychic sting is ×2 damage—can your feeble brain handle All-Unique?",
-    "cosmeticDropIds": [
-      "coral_psychic_crest",
-      "lotus_thruster_pack"
-    ]
-  },
-  {
-    "slug": "magistrate-frost-mind",
-    "legacyKey": "Punishing Ermine",
-    "legacyName": "Punishing Ermine",
-    "alienName": "Magistrate Frost-Mind",
-    "title": "Zero-Mistake Cryo-Judge",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-5"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Order in the Peaks! Every invalid match costs TWO cards—no appeals!",
-    "cosmeticDropIds": [
-      "gavel_laser_prop",
-      "chunky_knit_muffler"
-    ]
-  },
-  {
-    "slug": "monolith-brain",
-    "legacyKey": "Stone Sentinel",
-    "legacyName": "Stone Sentinel",
-    "alienName": "Monolith-Brain",
-    "title": "Elite Twin-Shield Arcade Titan",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-5E"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Two triple-armored shields! Zero weaknesses! Up-Up-Down-Down-SLAM!",
-    "cosmeticDropIds": [
-      "arcade_joystick_prop",
-      "tar_shield_poncho"
-    ]
-  },
-  {
-    "slug": "viper-clock",
-    "legacyKey": "Ticking Viper",
-    "legacyName": "Ticking Viper",
-    "alienName": "Viper-Clock",
-    "title": "Orbital Countdown Psychic",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-6"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Tick… tock… hisss! Clear my 15s countdown Circle before your heart pops!",
-    "cosmeticDropIds": [
-      "gravity_halo"
-    ]
-  },
-  {
-    "slug": "honk-vortex",
-    "legacyKey": "Wild Goose",
-    "legacyName": "Wild Goose",
-    "alienName": "Honk-Vortex",
-    "title": "Board-Scrambling Chaos Aristocrat",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-7"
-    ],
-    "modeScope": "adventure",
-    "taunt": "HONK-ZAP! Loved that match you spotted? Oops—I shuffled the WHOLE board!",
-    "cosmeticDropIds": [
-      "vortex_honk_horn",
-      "cozy_scarf_tails"
-    ]
-  },
-  {
-    "slug": "vault-beav",
-    "legacyKey": "Hoarding Beaver",
-    "legacyName": "Hoarding Beaver",
-    "alienName": "Vault-Beav",
-    "title": "Elite Board-Shrinking Vault Tycoon",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-7E"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Mine! Mine! Also mine! Every 18 seconds another card enters MY vault!",
-    "cosmeticDropIds": [
-      "monocle",
-      "rotary_phone_pack"
-    ]
-  },
-  {
-    "slug": "octo-oracle",
-    "legacyKey": "Abyssal Octopus",
-    "legacyName": "Abyssal Octopus",
-    "alienName": "Octo-Oracle",
-    "title": "Elite Eight-Armed Curtain-Caller",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-7E2"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Eight psychic arms! Zero light! Shuffle, countdown, and ENCORE!",
-    "cosmeticDropIds": [
-      "encore_theater_mask",
-      "psychic_bubble_crown"
-    ]
-  },
-  {
-    "slug": "cryo-cortex",
-    "legacyKey": "Polar Guardian",
-    "legacyName": "Polar Guardian",
-    "alienName": "Cryo-Cortex",
-    "title": "Super-Cooled Glass-Cannon Titan",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-8"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Absolute zero keeps my 400-IQ dome chill—lasers bounce, hits deal 2×!",
-    "cosmeticDropIds": [
-      "cryo_dome_collar"
-    ]
-  },
-  {
-    "slug": "oracle-cyclo-vox",
-    "legacyKey": "One-Eyed Terror",
-    "legacyName": "One-Eyed Terror",
-    "alienName": "Oracle Cyclo-Vox",
-    "title": "All-Seeing Gaze-Drain Psychic",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-9"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Meet my THIRD eye—if you dare! Every 16 seconds I stare down a card!",
-    "cosmeticDropIds": [
-      "psychic_third_eye",
-      "long_fuse_sash"
-    ]
-  },
-  {
-    "slug": "fang-dominion",
-    "legacyKey": "Feral Fangs",
-    "legacyName": "Feral Fangs",
-    "alienName": "Fang-Dominion",
-    "title": "Cryo-Ninja Dud-Slicer",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-10"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Duds, triple-armor, and vanishing cards—pick your frostbite!",
-    "cosmeticDropIds": [
-      "ice_prism_crest",
-      "ninja_gi"
-    ]
-  },
-  {
-    "slug": "arch-psychic-draconis",
-    "legacyKey": "Ancient Dragon",
-    "legacyName": "Ancient Dragon",
-    "alienName": "Arch-Psychic Draconis",
-    "title": "World 4 Boss · Grand Observatory Dragon",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": true,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "4-11"
-    ],
-    "modeScope": "adventure",
-    "taunt": "My Cryo-Cortex calculated a billion hands before these peaks froze! Show me All-Unique!",
-    "cosmeticDropIds": [
-      "crystal_dragon_horns",
-      "wizard_robe",
-      "magic_wand"
-    ]
-  },
-  {
-    "slug": "admiral-tentacortex",
-    "legacyKey": "Kraken's Grasp",
-    "legacyName": "Kraken's Grasp",
-    "alienName": "Admiral Tentacortex",
-    "title": "Mothership Fleet-Lock Admiral",
-    "world": 5,
-    "biome": "summit",
-    "brainTier": 5,
-    "caste": "Singularity Overlords",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "5-1"
-    ],
-    "modeScope": "adventure",
-    "taunt": "My cosmic tentacles lock your favorite weapon! Snap the marked card for ×1.5!",
-    "cosmeticDropIds": [
-      "tentacle_scarf",
-      "starburst_shades"
-    ]
-  },
-  {
-    "slug": "void-maw-omega",
-    "legacyKey": "World Eater",
-    "legacyName": "World Eater",
-    "alienName": "Void-Maw Omega",
-    "title": "Board-Devouring Singularity Lord",
-    "world": 5,
-    "biome": "summit",
-    "brainTier": 5,
-    "caste": "Singularity Overlords",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "5-2"
-    ],
-    "modeScope": "adventure",
-    "taunt": "Chomp-chomp! Every card you play, my pocket black-hole swallows TWO!",
-    "cosmeticDropIds": [
-      "tri_shape_crown",
-      "astronaut_suit"
-    ]
-  },
-  {
-    "slug": "chrono-reaper-nyx",
-    "legacyKey": "The Reaper",
-    "legacyName": "The Reaper",
-    "alienName": "Chrono-Reaper Nyx",
-    "title": "Mothership Time-Scythe Herald",
-    "world": 5,
-    "biome": "summit",
-    "brainTier": 5,
-    "caste": "Singularity Overlords",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "5-3"
-    ],
-    "modeScope": "adventure",
-    "taunt": "No hints! Weakened time gear! Everyone runs out of time aboard the Noggin!",
-    "cosmeticDropIds": [
-      "starlight_hood_veil",
-      "jet_pack"
-    ]
-  },
-  {
-    "slug": "viceroy-quill-star",
-    "legacyKey": "Merciless Porcupine",
-    "legacyName": "Merciless Porcupine",
-    "alienName": "Viceroy Quill-Star",
-    "title": "Royal Mothership Gatekeeper",
-    "world": 5,
-    "biome": "summit",
-    "brainTier": 5,
-    "caste": "Singularity Overlords",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [
-      "5-4"
-    ],
-    "modeScope": "adventure",
-    "taunt": "One wrong move is all I need! Only perfection boards the Throne-Deck!",
-    "cosmeticDropIds": [
-      "mothership_admiral_coat",
-      "album_stamp_visor"
-    ]
-  },
-  {
     "slug": "all-the-brains",
-    "legacyKey": "All the Brains",
-    "legacyName": "All the Brains",
+    "index": 1,
     "alienName": "All the Brains",
-    "title": "Finale Overlord I · Supreme Hive-Mind Mastermind",
-    "world": 5,
-    "biome": "summit",
-    "brainTier": 5,
-    "caste": "Singularity Overlords",
-    "isBoss": true,
-    "isFinaleBoss": true,
-    "levelIds": [
-      "5-5"
-    ],
-    "modeScope": "finale_boss",
+    "legacyKey": "All the Brains",
+    "icon": "lorc/brain",
+    "title": "Supreme Hive-Mind Mastermind",
+    "archetype": "Adapt & Outsmart",
     "taunt": "Foolish Earth-fluffs! I AM ALL THE BRAINS—and your match-math is TOO FUN to stop!",
-    "cosmeticDropIds": [
+    "shortHint": "Synapse Chains + Switch Patterns",
+    "prepHint": "Draft versatile Rainbow, Mark & Evolution tools — switch match patterns to beat Brainwave Audit and clear all 3 Synapse cards for ×2.5 Overload!",
+    "signatureMechanic": "Hive-Mind Sync & Synapse Overload: every 20s links 3 cards with Synapse Chains and audits your last-repeated pattern; matching all 3 Synapse cards triggers Brain-Melt Overload (×2.5 damage + 6s Stagger).",
+    "parryCadence": "Cerebral Override — alternates All Unique & 2 Traits Same (−2 ♥ Heavy Slam).",
+    "accentColor": "#F472B6",
+    "cosmeticRewardIds": [
       "all_brains_dome",
       "orbiting_mind_cards",
       "scepter_of_nshapes"
     ]
   },
-  {
+  "nebula-tri-hydra": {
     "slug": "nebula-tri-hydra",
-    "legacyKey": "The Hydra",
-    "legacyName": "The Hydra",
+    "index": 2,
     "alienName": "Nebula Tri-Hydra",
-    "title": "Finale Overlord II · The Tri-Cortex Galaxy Vortex",
-    "world": 5,
-    "biome": "summit",
-    "brainTier": 5,
-    "caste": "Singularity Overlords",
-    "isBoss": true,
-    "isFinaleBoss": true,
-    "levelIds": [
-      "5-5B"
-    ],
-    "modeScope": "finale_boss",
-    "taunt": "Short-circuit one cortex and TWO more rise! Everything you learned—ALL AT ONCE!",
-    "cosmeticDropIds": [
+    "legacyKey": "The Hydra",
+    "icon": "lorc/hydra",
+    "title": "3-Head Galaxy Vortex",
+    "archetype": "Endurance & Scaling",
+    "taunt": "Three cosmic brains! One galaxy vortex! Ready for our multi-phase brain-melt finale?!",
+    "shortHint": "3 Heads · Bombs, Shifts & Surge",
+    "prepHint": "Build durable scaling, Evolutions & defense — weather shifting traits, 12s Nebula Bombs, 4-Trait Shading Surge & All-Unique Hydra Apocalypse!",
+    "signatureMechanic": "3-Phase Tri-Cortex Singularity: Head I shifts traits + 14s Countdowns; Head II plants 12s Nebula Bombs + rapid 1-2-3 Parries; Head III ignites 4-Trait Shading Surge + All-Unique Apocalypse + Cosmic Slam (−2 ♥).",
+    "parryCadence": "Hydra Snap (1-2-3 Numbers) → Hydra Apocalypse (All Unique w/ Boss Enrage).",
+    "accentColor": "#A855F7",
+    "cosmeticRewardIds": [
       "tri_lightning_halo",
       "galaxy_portal_cape",
       "prism_collar_crest"
     ]
   },
-  {
+  "chrono-architect-zero": {
     "slug": "chrono-architect-zero",
-    "legacyKey": "Chrono-Architect Zero",
-    "legacyName": "Chrono-Architect Zero",
+    "index": 3,
     "alienName": "Chrono-Architect Zero",
-    "title": "Finale Overlord III · The Time-Bending Relic Titan",
-    "world": 5,
-    "biome": "summit",
-    "brainTier": 5,
-    "caste": "Singularity Overlords",
-    "isBoss": true,
-    "isFinaleBoss": true,
-    "levelIds": [
-      "5-5C"
-    ],
-    "modeScope": "finale_boss",
+    "legacyKey": "Chrono-Architect Zero",
+    "icon": "lorc/hourglass",
+    "title": "Time-Bending Relic Titan",
+    "archetype": "Tempo & Burst Timing",
     "taunt": "HYPER-ERA! STASIS-ERA! Ride my cosmic pendulum or get frozen between seconds!",
-    "cosmeticDropIds": [
+    "shortHint": "Hyper 1.6× ↔ Stasis Time-Shatter",
+    "prepHint": "Pack burst damage, Time tools & crisp Parries — bank huge hits in Hyper-Era (+50% dmg, 1.6× clock), charge Time-Shatter in frozen Stasis-Era, and Perfect Parry to steal +8s!",
+    "signatureMechanic": "Temporal Pendulum: swings every 15s between HYPER-ERA (1.6× clock, +50% damage) and STASIS-ERA (8s frozen clock, Temporal Ice & Time-Shatter burst charge).",
+    "parryCadence": "Chrono-Paradox — 2 Traits Diff in Hyper-Era, Same Number in Stasis-Era (Perfect Parry steals +8s!).",
+    "accentColor": "#38BDF8",
+    "cosmeticRewardIds": [
       "hourglass_brain_helm",
       "astrolabe_time_rings",
       "retro_alarm_staff"
     ]
-  },
-  {
-    "slug": "mist-bloop",
-    "legacyKey": "Foggy Frog",
-    "legacyName": "Foggy Frog",
-    "alienName": "Mist-Bloop",
-    "title": "Hint-Fogging Cadet",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "Bloop-poof! Good luck spotting hints through my cozy pastel mist!",
-    "cosmeticDropIds": [
-      "sprout_leaf"
-    ]
-  },
-  {
-    "slug": "radar-flutter",
-    "legacyKey": "Shadow Bat",
-    "legacyName": "Shadow Bat",
-    "alienName": "Radar-Flutter",
-    "title": "Laser-Bending Flutter Cadet",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "Squeak-ping! My prism wings scatter your lasers into disco sparkles!",
-    "cosmeticDropIds": [
-      "pixel_shades"
-    ]
-  },
-  {
-    "slug": "squeak-nibbler",
-    "legacyKey": "Sneaky Mouse",
-    "legacyName": "Sneaky Mouse",
-    "alienName": "Squeak-Nibbler",
-    "title": "Heart-Nibbling Cadet",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "Squeak! Better not slip—my propeller hat blows your healing vibes away!",
-    "cosmeticDropIds": [
-      "propeller_beanie"
-    ]
-  },
-  {
-    "slug": "puff-burr",
-    "legacyKey": "Spiny Hedgehog",
-    "legacyName": "Spiny Hedgehog",
-    "alienName": "Puff-Burr",
-    "title": "Blast-Cushioning Cadet",
-    "world": 1,
-    "biome": "meadow",
-    "brainTier": 1,
-    "caste": "Bloop-Cadets",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "Bloop-boing! My squishy space-quills bounce Blast Powder right off!",
-    "cosmeticDropIds": [
-      "foam_finger"
-    ]
-  },
-  {
-    "slug": "plated-bumper",
-    "legacyKey": "Armored Tusks",
-    "legacyName": "Armored Tusks",
-    "alienName": "Plated-Bumper",
-    "title": "Fireproof Bumper-Dome Bot",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "Honk-clank! My chrome bumper shrugs off fire AND blasts!",
-    "cosmeticDropIds": [
-      "explorer_vest"
-    ]
-  },
-  {
-    "slug": "static-cackler",
-    "legacyKey": "Cackling Hyena",
-    "legacyName": "Cackling Hyena",
-    "alienName": "Static-Cackler",
-    "title": "Clock-Snicking Radio Punk",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "Hzzt-HAHA! Minus three seconds per match AND weak healing!",
-    "cosmeticDropIds": [
-      "cool_shades"
-    ]
-  },
-  {
-    "slug": "umbra-lens",
-    "legacyKey": "Creeping Shadow",
-    "legacyName": "Creeping Shadow",
-    "alienName": "Umbra-Lens",
-    "title": "Total-Blackout Scanner Bot",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "No auto hints. No manual hints. Trust your own squishy Earth eyes!",
-    "cosmeticDropIds": [
-      "cyber_visor"
-    ]
-  },
-  {
-    "slug": "spite-claw",
-    "legacyKey": "Fierce Wolverine",
-    "legacyName": "Fierce Wolverine",
-    "alienName": "Spite-Claw",
-    "title": "Double-Stakes Plasma Brawler",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "Double damage BOTH ways—and miss once to watch TWO cards vanish!",
-    "cosmeticDropIds": [
-      "star_bandana"
-    ]
-  },
-  {
-    "slug": "talon-dome",
-    "legacyKey": "Hunting Eagle",
-    "legacyName": "Hunting Eagle",
-    "alienName": "Talon-Dome",
-    "title": "Armored-Card Sky Captain",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "Crack my triple-armored talon card while I clip your bonus seconds!",
-    "cosmeticDropIds": [
-      "hero_cape"
-    ]
-  },
-  {
-    "slug": "fin-saucer",
-    "legacyKey": "Lurking Shark",
-    "legacyName": "Lurking Shark",
-    "alienName": "Fin-Saucer",
-    "title": "Face-Down Fin-Skimmer",
-    "world": 2,
-    "biome": "woods",
-    "brainTier": 2,
-    "caste": "Dome-Bots & Saucer-Worms",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "Duh-dun… tap my face-down cards before my saucer fin flips more!",
-    "cosmeticDropIds": [
-      "star_backpack"
-    ]
-  },
-  {
-    "slug": "howl-scrambler",
-    "legacyKey": "Prowling Direwolf",
-    "legacyName": "Prowling Direwolf",
-    "alienName": "Howl-Scrambler",
-    "title": "Dapper Dud-Shuffling Howler",
-    "world": 3,
-    "biome": "canyon",
-    "brainTier": 3,
-    "caste": "Boom-Wave Hustlers",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "Awooo-BEEP! Dud cards AND 50-second shuffles—always dressed to impress!",
-    "cosmeticDropIds": [
-      "tiny_top_hat"
-    ]
-  },
-  {
-    "slug": "gulp-cortex",
-    "legacyKey": "Ravenous Tapir",
-    "legacyName": "Ravenous Tapir",
-    "alienName": "Gulp-Cortex",
-    "title": "Card-Vacuuming Trophy Psychic",
-    "world": 4,
-    "biome": "peaks",
-    "brainTier": 4,
-    "caste": "Cerebral Aristocrats",
-    "isBoss": false,
-    "isFinaleBoss": false,
-    "levelIds": [],
-    "modeScope": "freeplay_only",
-    "taunt": "SLURP! One card per match, one card every 15s—I’m collecting the whole board!",
-    "cosmeticDropIds": [
-      "champion_trophy"
-    ]
   }
-] as const;
+} as const;
+
+const WORLD_META: Record<BrainTier, readonly [biome: string, caste: string]> = {
+  1: ['meadow', 'Bloop-Cadets'],
+  2: ['woods', 'Dome-Bots & Saucer-Worms'],
+  3: ['canyon', 'Boom-Wave Hustlers'],
+  4: ['peaks', 'Cerebral Aristocrats'],
+  5: ['summit', 'Singularity Overlords'],
+};
+
+type RosterRow = readonly [
+  slug: string,
+  legacyKey: string,
+  alienName: string,
+  title: string,
+  world: BrainTier,
+  levelId: string,
+  dropsCsv: string,
+  taunt: string,
+  flag?: 'B' | 'F' | 'P',
+];
+
+const ROSTER_ROWS: readonly RosterRow[] = [
+  ["scout-bloop", "Dozy Bunny", "Scout Bloop", "Pea-Brain Picnic Scout", 1, "1-1", "antennae_bobble_band,wooden_spoon_scepter,pajama_cape_blanket",
+    "Bloop… huh? Wanna trade your cards for my sacred Earth spoon?"],
+  ["poko-spike", "Prickle", "Poko-Spike", "Prickly Orange-Fan Cadet", 1, "1-2", "blast_powder_belt,pinata_confetti_pack",
+    "Careful! My laser-quills only respect All-Orange matches!"],
+  ["gloop-hop", "Clover Frog", "Gloop-Hop", "Jelly-Blob Hopper", 1, "1-3", "snowball_fluff_hood,lollipop",
+    "Bloop-ribbit! Bet your tiny Earth brain can’t mix all three shapes!"],
+  ["flip-blink", "Sunny Gecko", "Flip-Blink", "Card-Flipping Peekaboo Scout", 1, "1-4", "traffic_cone_spire,gecko_goggles",
+    "Peekaboo! Watch me flip your cards face-down—wait, where’d I put them?!"],
+  ["cardboard-ufo-dummy", "Training Dummy", "Cardboard UFO Dummy", "Bloop-Cadet Target Rig", 1, "1-4D", "",
+    "…*wobbles on a broomstick and squeaks like a rubber toy*…", "P"],
+  ["tally-pip", "Nutkin", "Tally-Pip", "1-2-3 Number-Counting Cadet", 1, "1-5", "dice_123_antenna,cozy_hoodie",
+    "One! Two! Three! My counting-hoodie holds ALL the shapes!"],
+  ["pounce-bloop", "Stalking Wolf", "Pounce-Bloop", "Lawn-Gnome Ambush Scout", 1, "1-5F", "garden_gnome_hat,echo_ripple_collar",
+    "Don’t stall, fuzzy! My garden-gnome radar counts down fast!"],
+  ["prism-wing-zyl", "Prism Moth", "Prism-Wing Zyl", "Rainbow-Beam Flutter Cadet", 1, "1-6", "prism_headband,tractor_beam_cape",
+    "Ooooh, shiny! Match all THREE colors to out-sparkle my prism!"],
+  ["toot-quill", "Old Quillback", "Toot-Quill", "Tin-Foil Veteran Bloop", 1, "1-7", "tinfoil_emperor_crown,karaoke_mic_prop",
+    "Testing… testing! Seen a hundred Earthlings—hit me for 12+!"],
+  ["bling-digger", "Golden Mole", "Bling-Digger", "Shiny-Stash Cadet", 1, "1-8", "golden_coin_monocle,perched_tangerine",
+    "Ooh! Shiny Earth coins AND a shiny orange sphere! Hands off!"],
+  ["buzz-fuzz", "Bumble Bomber", "Buzz-Fuzz", "Fuse-Dropping Drone Cadet", 1, "1-9", "fuse_spark_headband,hive_wing_pack",
+    "Bzz-tick-bzz! Catch my sparkle-bombs before they go POP!"],
+  ["commander-clank-dome", "Iron Shell", "Commander Clank-Dome", "World 1 Boss · Colander Captain", 1, "1-10", "colander_space_helm,knight_tunic,plasma_ray_wand",
+    "Still hunting our Golden Pod Keys? Nothing cracks my sacred Pasta-Armor!", "B"],
+  ["snooze-jar", "Lazy Sloth", "Snooze-Jar", "Slow-Mo Glass-Brain Bot", 2, "2-1", "sleepy_nightcap,time_hourglass_pack",
+    "Take… your… tiiime… my brain-jar runs on nap-speed…"],
+  ["ember-gloop", "Cinder Toad", "Ember-Gloop", "Plasma-Campfire Saucer Hopper", 2, "2-2", "oven_mitt_gauntlets,party_cone",
+    "Bloop-crackle! Try evolving a weapon while I toast marshmallows!"],
+  ["snare-spinner", "Thicket Spider", "Snare-Spinner", "Laser-Tripwire Tinkering Bot", 2, "2-3", "magnet_mark_collar,frog_bucket_hat",
+    "Follow the glowing laser-arrow! Or get tangled in my craft web!"],
+  ["inspector-shush-lens", "Masked Bandit", "Inspector Shush-Lens", "No-Peeking Glass-Brain Bot", 2, "2-4", "glass_brain_jar,scholar_glasses",
+    "Hey, those Golden Pod Keys are ours—and NO free hint-peeks in my woods!"],
+  ["hoard-bot", "Greedy Squirrel", "Hoard-Bot", "Card-Swiping Dome-Bot", 2, "2-5", "riveted_bot_chassis,red_bell_collar",
+    "Two refill cards for you—the whole rest of the deck is MINE!"],
+  ["napper-tug", "Lazy Tapir", "Napper-Tug", "Chain-Pulling Saucer Snoozer", 2, "2-5C", "link_ring_sash,explorer_cap",
+    "Fetch bonus cards? In this cosmic humidity? Good luck!"],
+  ["junk-worm", "Junk Rat", "Junk-Worm", "Scrap-Hurling Saucer Scavenger", 2, "2-6", "shopping_basket_armor,rubber_duck_perch",
+    "One Earthling’s kitchen junk is MY unstoppable space deck!"],
+  ["hoot-beam", "Night Owl", "Hoot-Beam", "Lights-Out Saucer Watcher", 2, "2-7", "hover_saucer_ring,void_lantern_prop",
+    "Whooo turned off the lights? Spot my hidden Pink cards if you can!"],
+  ["feint-pip", "Whisker Trickster", "Feint-Pip", "Near-Miss Prankster Bot", 2, "2-8", "clover_feather_badge,ribbed_knit_beanie",
+    "Careful now! Slip up without an Overshield and I’ll nibble your hearts right away!"],
+  ["ram-grudge", "Bully Boar", "Ram-Grudge", "Rain-Boot Brawler Dome", 2, "2-8B", "rubber_boot_hat,explorer_neckerchief",
+    "Go on, Panda! Miss a match on purpose—I dare ya!"],
+  ["glint-bot", "Magpie", "Glint-Bot", "Prism-Hoarding Tin Magpie", 2, "2-9", "rainbow_sweater,sunbeam_shades",
+    "Shiny! Shiny! Climb that 1-diff to 2-diff chain if you want my chest!"],
+  ["chrono-swoop", "Diving Hawk", "Chrono-Swoop", "Turbo-Clock Plunger Ace", 2, "2-9P", "plunger_crown_hat",
+    "Clock’s ticking 35% faster! Freeze it with Rainbows if you can catch me!"],
+  ["dr-web-plunger", "Trap Weaver", "Dr. Web-Plunger", "World 2 Boss · Grand Plunger-Sorcerer", 2, "2-10", "wizard_hat,plunger_magic_wand,fairy_wings",
+    "Step lightly! My arcane Suction-Staff wired the whole woods with bombs!", "B"],
+  ["cinder-dish", "Dusty Mammoth", "Cinder-Dish", "4-Trait Surge Broadcaster", 3, "3-1", "dish_antennae_band,bounty_wanted_poncho,lava_lamp_pack",
+    "Solid! Striped! Open! Ride my 4-Trait Shading Surge or get flattened!"],
+  ["jammer-zix", "Goblin Saboteur", "Jammer-Zix", "Boombox Gear-Jammer", 3, "3-2", "retro_boombox_prop,cassette_tape_chain,cowboy_hat",
+    "Nice weapon belt! Shame if my sick 80s bassline jammed HALF of it!"],
+  ["drone-ant-bip", "Scout Ant", "Drone-Ant Bip", "Marching Hive · Wave 1 Scout", 3, "3-3", "alien_scanner_goggles",
+    "Beep-march! Wave 1 scouting for shiny Triangle matches!"],
+  ["trooper-ant-bop", "Soldier Ant", "Trooper-Ant Bop", "Marching Hive · Wave 2 Enforcer", 3, "3-3", "bio_slime_poncho",
+    "Hup-two! Wave 2 reporting with extra jelly-armor!"],
+  ["matriarch-vox-ant", "Queen Ant", "Matriarch Vox-Ant", "Marching Hive · Wave 3 Hive-Queen", 3, "3-3", "shading_stripe_scarf",
+    "You brain-melted my squad?! Time for a Royal 4-Trait Beatdown!"],
+  ["detonator-swarm-pods", "Swarming Ants", "Detonator Swarm-Pods", "Elite Bomb-Swarm Trio", 3, "3-3E", "plasma_bomb_collar",
+    "Tick! Tick! Tick! Fire bounces off us—defuse ALL our countdown pods!"],
+  ["fang-circuit", "Venomous Cobra", "Fang-Circuit", "Elite Morphing Plasma-Serpent", 3, "3-3E2", "cyber_coil_hood",
+    "Every card a circuit! Every circuit a ticking fuse—hiss-zap!"],
+  ["hustle-giggle", "Pickpocket Hyena", "Hustle-Giggle", "Flea-Market Crew · Wave 1", 3, "3-4", "twin_badge_bandana",
+    "Hehehe! Step right up to the Intergalactic Yard Sale—pay your Bazaar Tax!"],
+  ["haggler-zing", "Haggling Hyena", "Haggler-Zing", "Flea-Market Crew · Wave 2", 3, "3-4", "neon_price_shades",
+    "Three rare Earth spoons for ONE match?! Deal of the galaxy!"],
+  ["tycoon-giggle-dome", "Hyena Boss", "Tycoon Giggle-Dome", "Flea-Market Crew · Wave 3 Boss", 3, "3-4", "chef_toque",
+    "EVERYTHING in Ember Canyon has a price—and I’m wearing the tallest crown!"],
+  ["dam-bot-chomp", "Busy Beaver", "Dam-Bot Chomp", "Canyon-Wall Space Engineer", 3, "3-5", "pirate_vest,hard_hat_dome",
+    "Built this 4-Trait laser-dam all season! Try punching through my Circles!"],
+  ["hydro-pinch", "Wet Crab", "Hydro-Pinch", "Fire-Dousing Lagoon Alien", 3, "3-5P", "rubber_chicken,snorkel_brain_mask",
+    "Bring fire! I dare ya! My splash-dome douses flames in a snap!"],
+  ["gamble-imp-krax", "Wicked Imp", "Gamble-Imp Krax", "Double-or-Nothing Brain-Dealer", 3, "3-6", "tiny_green_fedora,dapper_bowtie",
+    "Double or nothing, hero! Every hit’s 2×—bring an All-Unique hand!"],
+  ["tunnel-bore", "Burrowing Mole", "Tunnel-Bore", "Card-Swallowing Drill Saucer", 3, "3-7", "headlamp_mining_cap,fog_cloak_shawl",
+    "Dig, dig, zap… POOF! Where’d your favorite board card go?!"],
+  ["chroma-disco", "Shifting Chameleon", "Chroma-Disco", "Trait-Shifting Mirror Groover", 3, "3-8", "disco_ball_helmet,heart_glasses",
+    "Now it’s Orange—now it’s PINK! Stay groovy while I scramble your deck!"],
+  ["ink-nebula", "Nightmare Squid", "Ink-Nebula", "Elite Deep-Space Shuffle-Squid", 3, "3-8E", "wildcard_jester_cap,ink_cloud_cape",
+    "Down in my space-ink cloud, cards flip dark and shuffle on beat!"],
+  ["chrono-crow", "Thieving Raven", "Chrono-Crow", "Second-Snatching Time-Corvid", 3, "3-9", "glass_blade_scepter,stolen_watch_bandolier",
+    "Caw-tick! Every match you make feeds five sweet seconds to my coat!"],
+  ["dj-ram-toaster", "Charging Boar", "DJ Ram-Toaster", "World 3 Boss · Chrome Stampede Overlord", 3, "3-10", "viking_helm,toaster_chest_plate,hot_potato_wand",
+    "Stand still for 35 seconds and my Turbo-Toaster turns you into cosmic toast!", "B"],
+  ["wave-surfer-vex", "Snow Hare", "Wave-Surfer Vex", "4-Trait Surge Cryo-Psychic", 4, "4-1", "combo_meter_visor,holo_card_cape",
+    "Catch my 4-Trait Shading wave! Bet your deck can’t surf a 40+ multiplier hit!"],
+  ["hyper-buzz", "Swift Bee", "Hyper-Buzz", "Supersonic Overclocked Brain-Drone", 4, "4-2", "mirror_shard_monocle,speed_goggles_helm",
+    "Bzzz-FAST! Clock’s overclocked +20%—keep up with my Mirror echoes!"],
+  ["slam-cortex", "Raging Bear", "Slam-Cortex", "Elite Heavy-Slam Psychic Jock", 4, "4-2E", "gravity_dumbbell_prop",
+    "NEVER skip brain day! Pause 30 seconds and feel my 2× Gravity Slam!"],
+  ["razor-pulse", "Savage Claws", "Razor-Pulse", "Elite Hyper-Clock Decoy Predator", 4, "4-2E2", "decoy_duck_mask",
+    "Faster! FASTER! My 50% turbo-clock & Orange claws shred slow hands!"],
+  ["orbit-vulture", "Circling Vulture", "Orbit-Vulture", "Score-Draining Cryo-Glider", 4, "4-3", "hover_drone_visor,striped_fringe_scarf",
+    "I can circle forever… sipping points from your score every ten ticks!"],
+  ["sting-lotus", "Stinging Scorpion", "Sting-Lotus", "Five-Eyed Lotus-Throne Psychic", 4, "4-4", "coral_psychic_crest,lotus_thruster_pack",
+    "One psychic sting is ×2 damage—can your feeble brain handle All-Unique?"],
+  ["magistrate-frost-mind", "Punishing Ermine", "Magistrate Frost-Mind", "Zero-Mistake Cryo-Judge", 4, "4-5", "gavel_laser_prop,chunky_knit_muffler",
+    "Order in the Peaks! Every invalid match costs TWO cards—no appeals!"],
+  ["monolith-brain", "Stone Sentinel", "Monolith-Brain", "Elite Twin-Shield Arcade Titan", 4, "4-5E", "arcade_joystick_prop,tar_shield_poncho",
+    "Two triple-armored shields! Zero weaknesses! Up-Up-Down-Down-SLAM!"],
+  ["viper-clock", "Ticking Viper", "Viper-Clock", "Orbital Countdown Psychic", 4, "4-6", "gravity_halo",
+    "Tick… tock… hisss! Clear my 15s countdown Circle before your heart pops!"],
+  ["honk-vortex", "Wild Goose", "Honk-Vortex", "Board-Scrambling Chaos Aristocrat", 4, "4-7", "vortex_honk_horn,cozy_scarf_tails",
+    "HONK-ZAP! Loved that match you spotted? Oops—I shuffled the WHOLE board!"],
+  ["vault-beav", "Hoarding Beaver", "Vault-Beav", "Elite Board-Shrinking Vault Tycoon", 4, "4-7E", "monocle,rotary_phone_pack",
+    "Mine! Mine! Also mine! Every 18 seconds another card enters MY vault!"],
+  ["octo-oracle", "Abyssal Octopus", "Octo-Oracle", "Elite Eight-Armed Curtain-Caller", 4, "4-7E2", "encore_theater_mask,psychic_bubble_crown",
+    "Eight psychic arms! Zero light! Shuffle, countdown, and ENCORE!"],
+  ["cryo-cortex", "Polar Guardian", "Cryo-Cortex", "Super-Cooled Glass-Cannon Titan", 4, "4-8", "cryo_dome_collar",
+    "Absolute zero keeps my 400-IQ dome chill—lasers bounce, hits deal 2×!"],
+  ["oracle-cyclo-vox", "One-Eyed Terror", "Oracle Cyclo-Vox", "All-Seeing Gaze-Drain Psychic", 4, "4-9", "psychic_third_eye,long_fuse_sash",
+    "Meet my THIRD eye—if you dare! Every 16 seconds I stare down a card!"],
+  ["fang-dominion", "Feral Fangs", "Fang-Dominion", "Cryo-Ninja Dud-Slicer", 4, "4-10", "ice_prism_crest,ninja_gi",
+    "Duds, triple-armor, and vanishing cards—pick your frostbite!"],
+  ["arch-psychic-draconis", "Ancient Dragon", "Arch-Psychic Draconis", "World 4 Boss · Grand Observatory Dragon", 4, "4-11", "crystal_dragon_horns,wizard_robe,magic_wand",
+    "My Cryo-Cortex calculated a billion hands before these peaks froze! Show me All-Unique!", "B"],
+  ["admiral-tentacortex", "Kraken's Grasp", "Admiral Tentacortex", "Mothership Fleet-Lock Admiral", 5, "5-1", "tentacle_scarf,starburst_shades",
+    "My cosmic tentacles lock your favorite weapon! Snap the marked card for ×1.5!"],
+  ["void-maw-omega", "World Eater", "Void-Maw Omega", "Board-Devouring Singularity Lord", 5, "5-2", "tri_shape_crown,astronaut_suit",
+    "Chomp-chomp! Every card you play, my pocket black-hole swallows TWO!"],
+  ["chrono-reaper-nyx", "The Reaper", "Chrono-Reaper Nyx", "Mothership Time-Scythe Herald", 5, "5-3", "starlight_hood_veil,jet_pack",
+    "No hints! Weakened time gear! Everyone runs out of time aboard the Noggin!"],
+  ["viceroy-quill-star", "Merciless Porcupine", "Viceroy Quill-Star", "Royal Mothership Gatekeeper", 5, "5-4", "mothership_admiral_coat,album_stamp_visor",
+    "One wrong move is all I need! Only perfection boards the Throne-Deck!"],
+  ["all-the-brains", "All the Brains", "All the Brains", "Finale Overlord I · Supreme Hive-Mind Mastermind", 5, "5-5", "all_brains_dome,orbiting_mind_cards,scepter_of_nshapes",
+    "Foolish Earth-fluffs! I AM ALL THE BRAINS—and your match-math is TOO FUN to stop!", "F"],
+  ["nebula-tri-hydra", "The Hydra", "Nebula Tri-Hydra", "Finale Overlord II · The Tri-Cortex Galaxy Vortex", 5, "5-5B", "tri_lightning_halo,galaxy_portal_cape,prism_collar_crest",
+    "Short-circuit one cortex and TWO more rise! Everything you learned—ALL AT ONCE!", "F"],
+  ["chrono-architect-zero", "Chrono-Architect Zero", "Chrono-Architect Zero", "Finale Overlord III · The Time-Bending Relic Titan", 5, "5-5C", "hourglass_brain_helm,astrolabe_time_rings,retro_alarm_staff",
+    "HYPER-ERA! STASIS-ERA! Ride my cosmic pendulum or get frozen between seconds!", "F"],
+  ["mist-bloop", "Foggy Frog", "Mist-Bloop", "Hint-Fogging Cadet", 1, "", "sprout_leaf",
+    "Bloop-poof! Good luck spotting hints through my cozy pastel mist!"],
+  ["radar-flutter", "Shadow Bat", "Radar-Flutter", "Laser-Bending Flutter Cadet", 1, "", "pixel_shades",
+    "Squeak-ping! My prism wings scatter your lasers into disco sparkles!"],
+  ["squeak-nibbler", "Sneaky Mouse", "Squeak-Nibbler", "Heart-Nibbling Cadet", 1, "", "propeller_beanie",
+    "Squeak! Better not slip—my propeller hat blows your healing vibes away!"],
+  ["puff-burr", "Spiny Hedgehog", "Puff-Burr", "Blast-Cushioning Cadet", 1, "", "foam_finger",
+    "Bloop-boing! My squishy space-quills bounce Blast Powder right off!"],
+  ["plated-bumper", "Armored Tusks", "Plated-Bumper", "Fireproof Bumper-Dome Bot", 2, "", "explorer_vest",
+    "Honk-clank! My chrome bumper shrugs off fire AND blasts!"],
+  ["static-cackler", "Cackling Hyena", "Static-Cackler", "Clock-Snicking Radio Punk", 3, "", "cool_shades",
+    "Hzzt-HAHA! Minus three seconds per match AND weak healing!"],
+  ["umbra-lens", "Creeping Shadow", "Umbra-Lens", "Total-Blackout Scanner Bot", 2, "", "cyber_visor",
+    "No auto hints. No manual hints. Trust your own squishy Earth eyes!"],
+  ["spite-claw", "Fierce Wolverine", "Spite-Claw", "Double-Stakes Plasma Brawler", 3, "", "star_bandana",
+    "Double damage BOTH ways—and miss once to watch TWO cards vanish!"],
+  ["talon-dome", "Hunting Eagle", "Talon-Dome", "Armored-Card Sky Captain", 3, "", "hero_cape",
+    "Crack my triple-armored talon card while I clip your bonus seconds!"],
+  ["fin-saucer", "Lurking Shark", "Fin-Saucer", "Face-Down Fin-Skimmer", 2, "", "star_backpack",
+    "Duh-dun… tap my face-down cards before my saucer fin flips more!"],
+  ["howl-scrambler", "Prowling Direwolf", "Howl-Scrambler", "Dapper Dud-Shuffling Howler", 3, "", "tiny_top_hat",
+    "Awooo-BEEP! Dud cards AND 50-second shuffles—always dressed to impress!"],
+  ["gulp-cortex", "Ravenous Tapir", "Gulp-Cortex", "Card-Vacuuming Trophy Psychic", 4, "", "champion_trophy",
+    "SLURP! One card per match, one card every 15s—I’m collecting the whole board!"],
+];
+
+export const ALIEN_ROSTER: readonly AlienRosterEntry[] = ROSTER_ROWS.map(
+  ([slug, legacyKey, alienName, title, world, levelId, dropsCsv, taunt, flag]) => {
+    const [biome, caste] = WORLD_META[world];
+    const isFinaleBoss = flag === 'F';
+    const isBoss = isFinaleBoss || flag === 'B';
+    const modeScope = isFinaleBoss
+      ? 'finale_boss'
+      : flag === 'P'
+        ? 'practice'
+        : levelId
+          ? 'adventure'
+          : 'freeplay_only';
+    return {
+      slug,
+      legacyKey,
+      legacyName: legacyKey,
+      alienName,
+      title,
+      world,
+      biome,
+      brainTier: world,
+      caste,
+      isBoss,
+      isFinaleBoss,
+      levelIds: levelId ? [levelId] : [],
+      modeScope,
+      taunt,
+      cosmeticDropIds: dropsCsv ? dropsCsv.split(',') : [],
+    };
+  }
+);
 
 export const MANIFEST_LEGACY_ALIASES: Readonly<Record<string, string>> = {
   "Bramble Frog": "gloop-hop",
@@ -1798,10 +345,9 @@ const ENTRY_BY_KEY_LOWER = new Map<string, AlienRosterEntry>();
 
 for (const entry of ALIEN_ROSTER) {
   ENTRY_BY_SLUG.set(entry.slug, entry);
-  ENTRY_BY_KEY_LOWER.set(entry.slug.toLowerCase(), entry);
-  ENTRY_BY_KEY_LOWER.set(entry.alienName.toLowerCase(), entry);
-  ENTRY_BY_KEY_LOWER.set(entry.legacyName.toLowerCase(), entry);
-  ENTRY_BY_KEY_LOWER.set(entry.legacyKey.toLowerCase(), entry);
+  for (const key of [entry.slug, entry.alienName, entry.legacyName, entry.legacyKey]) {
+    ENTRY_BY_KEY_LOWER.set(key.toLowerCase(), entry);
+  }
 }
 
 for (const [alias, slug] of Object.entries(MANIFEST_LEGACY_ALIASES)) {
@@ -1813,34 +359,26 @@ for (const [alias, slug] of Object.entries(MANIFEST_LEGACY_ALIASES)) {
 export const LEGACY_TO_ALIEN_NAME: Readonly<Record<string, string>> = (() => {
   const out: Record<string, string> = {};
   for (const entry of ALIEN_ROSTER) {
-    if (entry.legacyName && entry.legacyName !== entry.alienName) {
-      out[entry.legacyName] = entry.alienName;
-    }
-    if (entry.legacyKey && entry.legacyKey !== entry.alienName) {
-      out[entry.legacyKey] = entry.alienName;
-    }
+    if (entry.legacyName && entry.legacyName !== entry.alienName) out[entry.legacyName] = entry.alienName;
+    if (entry.legacyKey && entry.legacyKey !== entry.alienName) out[entry.legacyKey] = entry.alienName;
   }
   for (const [alias, slug] of Object.entries(MANIFEST_LEGACY_ALIASES)) {
     const target = ENTRY_BY_SLUG.get(slug);
-    if (target && alias !== target.alienName) {
-      out[alias] = target.alienName;
-    }
+    if (target && alias !== target.alienName) out[alias] = target.alienName;
   }
   return out;
 })();
 
 /** Look up the full AlienRosterEntry by slug, alienName, legacyName, or legacyKey. */
 export function getAlienRosterEntry(nameOrSlug: string | null | undefined): AlienRosterEntry | undefined {
-  if (!nameOrSlug) return undefined;
-  const trimmed = nameOrSlug.trim();
+  const trimmed = nameOrSlug?.trim();
   if (!trimmed) return undefined;
   return ENTRY_BY_SLUG.get(trimmed) ?? ENTRY_BY_KEY_LOWER.get(trimmed.toLowerCase());
 }
 
 /** Resolve any legacy animal name, slug, or canonical alien name to its canonical Alien Invasion name. */
 export function resolveCanonicalEnemyName(nameOrSlug: string): string {
-  const entry = getAlienRosterEntry(nameOrSlug);
-  return entry ? entry.alienName : nameOrSlug;
+  return getAlienRosterEntry(nameOrSlug)?.alienName ?? nameOrSlug;
 }
 
 /** Resolve any enemy name, legacy animal name, or slug to its canonical manifest `alienSlug`. */
@@ -1850,7 +388,7 @@ export function resolveAlienSlug(nameOrSlug: string | null | undefined): string 
 
 /** True if `slug` is one of the 3 Slay-the-Spire Finale Overlord slugs. */
 export function isFinaleBossSlug(value: string | null | undefined): value is FinaleBossSlug {
-  return value === "all-the-brains" || value === "nebula-tri-hydra" || value === "chrono-architect-zero";
+  return value === 'all-the-brains' || value === 'nebula-tri-hydra' || value === 'chrono-architect-zero';
 }
 
 /** Resolve a FinaleBossProfile from a slug, alienName, or legacyKey (e.g. "The Hydra"). */
