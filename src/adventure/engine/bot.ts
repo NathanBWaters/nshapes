@@ -18,6 +18,7 @@ import {
   activeLocksOf,
   adaptParryRequirement,
   currentDimensionStep,
+  dimensionMultiplier,
   effectiveDimensions,
   setAdvancesDimensionGate,
 } from './dimensions';
@@ -315,7 +316,14 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   if (picked) return orderSetForFighter(s, picked);
 
   const hasCairnPassive = s.passives.includes('living_monument');
-  const hasCairnOnBoard = hasCairnPassive && s.board.some(c => (c.cairnTier ?? 0) > 0);
+  const turtleSlot = hasCairnPassive ? s.passive.turtleSlot : null;
+  const turtleMisses = hasCairnPassive ? s.passive.turtleSpotMisses : 0;
+  const turtleDmg = hasCairnPassive ? s.passive.turtleSpotDamage : 0;
+  const turtleLethalShatter =
+    turtleSlot !== null &&
+    turtleMisses >= 2 &&
+    turtleDmg > 0 &&
+    turtleDmg * 2 * dimensionMultiplier(s) >= s.foeHp;
   const hasEmberPassive = s.passives.includes('crucible_blaze');
   const hasEmberOnBoard = hasEmberPassive && s.board.some(isCardEmber);
   const hasLadderPassive = s.passives.includes('chromatic_ladder');
@@ -461,22 +469,16 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
     }
 
     // 8 Brotato fighters: passive-aware Set scoring
-    if (hasCairnPassive) {
-      let cairnCount = 0;
-      let hasTier3 = false;
-      let firstErosion = 0;
-      for (let i = 0; i < 3; i++) {
-        const ct = set[i].cairnTier ?? 0;
-        if (ct > 0) {
-          cairnCount++;
-          if (ct >= 3) hasTier3 = true;
-          if (cairnCount === 1) firstErosion = set[i].cairnErosion ?? 0;
-        }
+    if (hasCairnPassive && turtleSlot !== null) {
+      const hitsTurtle =
+        slotsBuf[0] === turtleSlot || slotsBuf[1] === turtleSlot || slotsBuf[2] === turtleSlot;
+      if (turtleLethalShatter && !hitsTurtle) {
+        score += 50;
+      } else if (hitsTurtle) {
+        score += 30 + Math.min(24, turtleDmg * 0.4) + (turtleMisses === 1 ? 16 : turtleMisses >= 2 ? 36 : 0);
+      } else {
+        score -= 14 + turtleMisses * 14;
       }
-      if (cairnCount >= 2) score += 42;
-      else if (hasTier3) score += 36;
-      else if (cairnCount === 1) score += 24 + (firstErosion === 1 ? 10 : 0);
-      else if (hasCairnOnBoard) score -= 10;
     }
     if (hasEmberPassive) {
       let emberHits = 0;

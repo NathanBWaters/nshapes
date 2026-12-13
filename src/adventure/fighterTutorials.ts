@@ -22,7 +22,7 @@ const TUTORIAL_ROWS: readonly TutorialRow[] = [
   ['Emperor Penguin', "Feel Emperor Penguin's 5-second Patience bonus and Rainbow Match Deep Freeze.", 'Wait 5s+ for +5 Patience hits, and match all 3 colors (Rainbow) to Freeze timers while Patience keeps charging!', 20, ['Wait for Patience', 'Deep Freeze'], { showsTraitChecks: true }],
   ['Corgi', "Practice Fetching fresh bonus cards and triggering Corgi's 5th-match Zoomies board refresh.", 'Match glowing bonus cards to Fetch more, and every 5th match unleashes Zoomies (fresh board, 2 Power cards & Shield)!', 20, ['Fetch Bonus', 'Zoomies!']],
   ['Axolotl', "Practice Axolotl's wider golden Perfect Parry window and Big Scoop free Echo Matches.", 'Parry enemy attacks (wider gold sweet spot!) for +8 splash damage and +2 speed toward Big Scoop Echo Matches!', 20, ['Tidal Counter', 'Big Scoop Echo'], { usesParry: true }],
-  ['Cairn Turtle', 'Turn a matched card into a stone Cairn that stays on the board, grow it twice, then shatter it in a 2×2 blast.', 'Matching without a stone turns the middle card into a stone Cairn. Match that stone card to grow it (T1 → T2 → T3), then match it at T3 to shatter it in a 2×2 blast!', 20, ['Carve Stone', 'Grow to T3', 'Shatter!']],
+  ['Cairn Turtle', 'Grow your Turtle board spot (+10 each match on it), then skip it 3 times in a row to shatter it for 2×!', 'Match on the Turtle board spot to grow it +10 each time (+10 → +20 → +30). Matches without it deal 20% less — skip it 3 times in a row and it shatters for 2× damage and vanishes!', 20, ['Match Turtle Spot', 'Grow It Bigger', '3 Skips = Shatter!']],
   ['Ember Tiger', 'Ignite burning Ember cards and catch them White-Hot right before they turn to Ash.', 'Match burning Embers before they turn to Ash — catch them White-Hot in the final 2.5s for massive damage!', 20, ['Light Ember', 'Devour Ember']],
   ['Plump Pig', "Climb Plump Pig's Chromatic Ladder from 1 differing feature up to 2 and 3 in a row.", 'Climb differing features in order (1 → 2 → 3) for rising damage — never repeat the same count twice!', 20, ['1 Difference', '2 Differences', 'All 3 Different'], { showsTraitChecks: true }],
   ['Bandit Raccoon', "Use Bandit Raccoon's Counterfeit Stamp to turn a 1-feature near-miss into a boosted Contraband hit.", 'With your Stamp ready, play 1-feature near-misses for boosted Contraband hits — avoid 2+ misses!', 15, ['Forge Contraband', 'Recharge Stamp'], { showsTraitChecks: true }],
@@ -73,11 +73,11 @@ export const advanceFighterTutorialTracker = (prev: FighterTutorialTracker, run:
       case 'Corgi': at(c('fetch') >= 1, 1); finish(c('redeal') >= 1, 1); break;
       case 'Axolotl': at(run.passive.tidalCounters >= 1 || c('tidal_counter') >= 1, 1); finish(c('scoop') >= 1, 1); break;
       case 'Cairn Turtle': {
-        const maxTier = run.board.reduce((mx, card) => Math.max(mx, card.cairnTier ?? 0), 0);
-        const cairnCount = run.board.filter(card => !card.isDud && (card.cairnTier ?? 0) > 0).length;
-        at(c('cairn_petrify') >= 1 || maxTier >= 1, 1);
-        at(maxTier >= 3 || cairnCount >= 2 || run.passive.cairnShatteredCount >= 1, 2);
-        finish(run.passive.cairnShatteredCount >= 1 || c('cairn_shatter') >= 1, 2); break;
+        const hits = c('cairn_chisel');
+        at(hits >= 1 || run.passive.turtleSpotDamage >= 20 || run.passive.cairnShatteredCount >= 1, 1);
+        at(hits >= 2 || run.passive.turtleSpotDamage >= 30 || run.passive.cairnShatteredCount >= 1, 2);
+        finish(run.passive.cairnShatteredCount >= 1 || c('cairn_shatter') >= 1, 2);
+        break;
       }
       case 'Ember Tiger': {
         const hasEmber = run.board.some(card => !card.isDud && (card.emberUntil !== undefined || (card.emberSetsLeft ?? 0) > 0));
@@ -276,35 +276,47 @@ export const computeFighterTutorialGuidance = (
     }
 
     case 'Cairn Turtle': {
-      if (clampedStep === 0) return build(`${voice.hello} Match these 3 — the middle card turns to stone and stays on the board!`, 'Match these 3 cards to turn the middle card into a stone Cairn (T1)', { target: anyTarget, dimOpacity: 0.42, fallbackMsg: `${voice.hello} Make a match to turn the middle card into a stone Cairn!` });
-      const cairnSets = sets
-        .filter(s => s.some(c => (c.cairnTier ?? 0) > 0))
-        .sort((a, b) => {
-          const aCrash = a.filter(c => (c.cairnTier ?? 0) > 0).length >= 2 ? 1 : 0;
-          const bCrash = b.filter(c => (c.cairnTier ?? 0) > 0).length >= 2 ? 1 : 0;
-          if (bCrash !== aCrash) return bCrash - aCrash;
-          return Math.max(...b.map(c => c.cairnTier ?? 0)) - Math.max(...a.map(c => c.cairnTier ?? 0));
-        });
-      const cairnTarget = preferWithHeld(cairnSets, selectedCards);
-      if (cairnTarget) {
-        const cairnsInTarget = cairnTarget.filter(c => (c.cairnTier ?? 0) > 0).length;
-        const topTier = Math.max(...cairnTarget.map(c => c.cairnTier ?? 0));
-        const msg = cairnsInTarget >= 2
-          ? 'Two stone cards in one match! Tap these 3 to smash them together in a 2×2 blast!'
-          : topTier >= 3
-            ? 'Golden T3! Tap the stone card with these 2 to SHATTER it in a 2×2 blast!'
-            : topTier === 2
-              ? 'Now it’s T2! Match the stone card once more to charge it to golden T3!'
-              : 'See the stone card (T1)? It stayed on the board — match it to grow it to T2!';
-        const goal = cairnsInTarget >= 2
-          ? 'Match both stone Cairns together to shatter them in a 2×2 blast!'
-          : topTier >= 3
-            ? 'Match your golden T3 stone Cairn to shatter it in a 2×2 blast!'
-            : `Match the stone Cairn (T${topTier} → T${topTier + 1}) to grow it stronger`;
-        return build(msg, goal, { target: cairnTarget, dimOpacity: 0.42, mood: cairnsInTarget >= 2 || topTier >= 3 ? 'victory' : 'streak' });
+      const slot = run.passive.turtleSlot;
+      const turtleCard = slot !== null ? run.board[slot] : undefined;
+      const spotDmg = run.passive.turtleSpotDamage;
+      const misses = run.passive.turtleSpotMisses;
+      const spotSets = turtleCard ? sets.filter(s => s.some(c => c.id === turtleCard.id)) : [];
+      const offSets = turtleCard ? sets.filter(s => s.every(c => c.id !== turtleCard.id)) : sets;
+      if (clampedStep < 2) {
+        const spotTarget = preferWithHeld(spotSets, selectedCards);
+        if (spotTarget) {
+          const msg = clampedStep === 0
+            ? `${voice.hello} See the Turtle spot (+${spotDmg})? Tap these 3 using that spot to grow it to +${spotDmg + 10}!`
+            : `Now the Turtle spot is +${spotDmg}! Match the new card on that same spot to grow it to +${spotDmg + 10}!`;
+          const goal = clampedStep === 0
+            ? `Match 3 cards including the Turtle spot (+${spotDmg} → +${spotDmg + 10})`
+            : `Match on the Turtle spot again (+${spotDmg} → +${spotDmg + 10})`;
+          return build(msg, goal, { target: spotTarget, dimOpacity: 0.42, mood: clampedStep === 0 ? 'victory' : 'streak' });
+        }
+        return build(
+          'No match uses the Turtle spot right now — clear these 3 to deal a fresh card into it!',
+          'Clear a match to deal a new card into the Turtle spot',
+          { target: anyTarget, dimOpacity: 0.42, mood: 'curious' }
+        );
       }
-      const hasCairn = run.board.some(c => !c.isDud && (c.cairnTier ?? 0) > 0);
-      return build(hasCairn ? 'No match with the stone card yet — clear these 3 to deal it new partners!' : 'That stone crumbled! Match these 3 to carve a fresh stone Cairn!', hasCairn ? 'Clear a match to deal new partners for your stone Cairn' : 'Make a match to carve a fresh stone Cairn', { glowIds: anyGlow, mood: 'curious', useCue: false });
+      const offTarget = preferWithHeld(offSets, selectedCards);
+      if (offTarget) {
+        const shatterDmg = Math.max(0, spotDmg * 2);
+        const msg = misses === 0
+          ? `Nice (+${spotDmg})! Off-spot matches deal 20% less — skip the Turtle spot 3 times in a row to SHATTER it for 2×! Skip 1/3:`
+          : misses === 1
+            ? '1 of 3 skips! Skip the Turtle spot once more — tap these 3 (2/3):'
+            : `2 of 3 skips — one more! Tap these 3 off-spot cards to SHATTER the Turtle spot for 2× (+${shatterDmg})!`;
+        const goal = misses >= 2
+          ? `Make 1 more off-spot match (3/3) to shatter the Turtle spot for 2× (+${shatterDmg})!`
+          : `Skip the Turtle spot (${misses + 1}/3 in a row) to trigger the 2× shatter`;
+        return build(msg, goal, { target: offTarget, dimOpacity: 0.42, mood: misses >= 2 ? 'victory' : 'anticipation' });
+      }
+      return build(
+        'Every match touches the Turtle spot right now — clear these 3 to grow it even bigger and deal fresh cards!',
+        'Clear a match to deal an off-spot match for your 3-skip shatter',
+        { target: anyTarget, dimOpacity: 0.42, mood: 'curious' }
+      );
     }
 
     case 'Ember Tiger': {
@@ -443,6 +455,15 @@ const openingBoardMatchesFighter = (fighter: CharacterName, run: RunState): bool
   const sets = allSets(available, run.attributes);
   if (sets.length === 0) return false;
   switch (fighter) {
+    case 'Cairn Turtle': {
+      const slot = run.passive.turtleSlot;
+      const turtleCard = slot !== null ? run.board[slot] : undefined;
+      return Boolean(
+        turtleCard &&
+        sets.some(s => s.some(c => c.id === turtleCard.id)) &&
+        sets.some(s => s.every(c => c.id !== turtleCard.id))
+      );
+    }
     case 'Chill Capybara': return sets.some(isAllBolts);
     case 'Emperor Penguin': return sets.some(isAllColorsDiff) && sets.some(s => !isAllColorsDiff(s));
     case 'Corgi': case 'Monkey': return sets.some(s => s.some(isBonusCard));

@@ -6,7 +6,7 @@ import { DIMENSION_MULTIPLIER_BASE, dimensionMultiplierFor, traitCountLabel } fr
 import type { FightLogCard, FightLogEntry, FightLogLine, FightLogSetMath, RunEventType } from '../types';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 
-const DAMAGE: ReadonlySet<RunEventType> = new Set(['hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet', 'pinata_break']);
+const DAMAGE: ReadonlySet<RunEventType> = new Set(['hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet', 'pinata_break', 'cairn_shatter']);
 const plural = (n: number | undefined, one: string, many = `${one}s`) => `${n ?? 0} ${n === 1 ? one : many}`;
 const fmt = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));
 const signed = (n: number) => (n >= 0 ? `+${fmt(n)}` : `−${fmt(Math.abs(n))}`);
@@ -20,7 +20,7 @@ const STATIC_LABELS: Partial<Record<RunEventType, string | null>> = {
   simplify_end: 'Simplify ended', dud: 'Foe made a card a dud', face_down: 'Cards turned face-down',
   countdown: 'Countdown card', bomb: 'Bomb on the board', triple: 'Armored cards', shuffle: 'Foe shuffled the board',
   attr_shift: 'Foe changed a card', card_removed: 'A card was removed', time_stolen: 'Foe stole time',
-  inactivity: 'Foe punished standing still', cairn_petrify: 'Petrified a Cairn (T1)', stamp_ready: 'Forgery Stamp recharged',
+  inactivity: 'Foe punished standing still', cairn_petrify: 'Turtle Spot appeared', stamp_ready: 'Forgery Stamp recharged',
   shell_veil: 'Shell flipped face-down', storm_start: 'Voltaic Storm Tier 1 (+1 trait, 10s)',
   storm_satisfied: 'Storm survival satisfied (Safe!)', storm_backlash: 'Lightning Backlash (−1 heart)',
   viper_overextend: 'Slow Stretch: Missed 2nd match (−1 heart)',
@@ -87,9 +87,9 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   parry: l => `Parried ${l.text ?? 'strike'}!`,
   perfect_parry: l => `Perfect Parry on ${l.text ?? 'strike'}! (Stunned +${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult})`,
   foe_strike: l => `Unparried ${l.text ?? 'strike'} landed`,
-  cairn_chisel: l => (l.text ? `Chiseled ${l.text}` : `Chiseled Cairn (T${l.amount ?? 2})`),
-  cairn_shatter: l => (l.text === 'Monolith Crash!' ? 'Monolith Crash! (Cairns shattered)' : `Cairn shattered (${plural(l.amount ?? 1, 'Cairn')})`),
-  cairn_crumble: l => (l.text === 'Rubble' ? 'Ignored Cairn crumbled into Rubble' : 'Ignored Cairn crumbled'),
+  cairn_chisel: l => (l.text ? `${l.text} (spot grew!)` : `Turtle Spot grew to +${l.amount ?? 20}`),
+  cairn_shatter: l => (l.amount && l.amount > 0 ? `Turtle Spot shattered for +${Math.round(l.amount)} damage (gone!)` : 'Turtle Spot shattered (gone!)'),
+  cairn_crumble: () => 'Turtle Spot shattered',
   ember_kindle: l => (l.text ? `Ember kindled (${l.text})` : 'Ember kindled'),
   ember_devour: l => (l.text === 'WHITE-HOT!' ? `Devoured White-Hot Ember (${plural(l.amount ?? 1, 'card')})` : `Devoured ${plural(l.amount ?? 1, 'Ember')}`),
   ember_ash: l => (l.text === 'Ash Overflow!' ? 'Ash Overflow (−1 heart)' : 'Ember burned out into Ash Dud'),

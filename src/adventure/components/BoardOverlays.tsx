@@ -30,9 +30,53 @@ const SlotPowerBadge: React.FC<{ slotIndex: number; bonus: number; effects: bool
   );
 };
 
+export interface TurtleSpotOverlayState {
+  slot: number;
+  damage: number;
+  misses: number;
+  maxMisses: number;
+}
+
+const TurtleSpotBadge: React.FC<{
+  damage: number; misses: number; maxMisses: number; effects: boolean; reduced: boolean;
+}> = ({ damage, misses, maxMisses, effects, reduced }) => {
+  const animStyle = useRisingScalePop(damage, effects && !reduced, { peak: 1.26, duration: MS.feedback, easing: EASE.pop, spring: SPRING.snappy });
+  const remaining = Math.max(0, maxMisses - misses);
+  const danger = remaining <= 1;
+  const warned = !danger && misses > 0;
+  return (
+    <Animated.View
+      testID="turtle-spot-badge"
+      pointerEvents="none"
+      accessibilityLabel={`Turtle spot plus ${Math.round(damage)} damage, ${remaining} of ${maxMisses} skips left before shatter`}
+      style={[st.turtleSpotBadge, warned && st.turtleSpotBadgeWarn, danger && st.turtleSpotBadgeDanger, animStyle]}
+    >
+      <Icon name="lorc/turtle" size={12} color={danger ? '#FEF2F2' : '#064E3B'} noShadow />
+      <Text style={[st.turtleSpotBadgeText, danger && st.turtleSpotBadgeTextDanger]}>+{Math.round(damage)}</Text>
+      <View style={st.turtlePips} testID="turtle-spot-pips">
+        {Array.from({ length: Math.min(5, maxMisses) }, (_, i) => {
+          const lit = i < remaining;
+          return (
+            <View
+              key={i}
+              style={[
+                st.turtlePip,
+                !lit && st.turtlePipSpent,
+                lit && warned && st.turtlePipWarn,
+                lit && danger && st.turtlePipDanger,
+              ]}
+            />
+          );
+        })}
+      </View>
+    </Animated.View>
+  );
+};
+
 export const BoardSlotOverlay: React.FC<{
   board: readonly Card[]; slotBonus?: readonly number[]; rows: number; effects: boolean; reduced: boolean;
-}> = ({ board, slotBonus, rows, effects, reduced }) => (
+  turtleSpot?: TurtleSpotOverlayState | null;
+}> = ({ board, slotBonus, rows, effects, reduced, turtleSpot = null }) => (
   <View pointerEvents="none" style={st.slotOverlayGrid} testID="board-slot-overlay">
     {Array.from({ length: rows }).map((_, rowIdx) => (
       <View key={rowIdx} style={st.slotOverlayRow}>
@@ -41,8 +85,31 @@ export const BoardSlotOverlay: React.FC<{
           const card = board[slotIdx];
           const bonus = slotBonus?.[slotIdx] ?? 0;
           const isSticky = Boolean(card && !card.isDud && !card.isFaceDown && isCardSticky(card));
+          const isTurtle = Boolean(turtleSpot && turtleSpot.slot === slotIdx && slotIdx < board.length);
+          const turtleRemaining = turtleSpot ? Math.max(0, turtleSpot.maxMisses - turtleSpot.misses) : 0;
           return (
             <View key={slotIdx} style={st.slotOverlayCell}>
+              {isTurtle && turtleSpot && (
+                <>
+                  <View
+                    testID="turtle-spot-frame"
+                    style={[
+                      st.turtleSpotFrame,
+                      turtleSpot.misses > 0 && turtleRemaining > 1 && st.turtleSpotFrameWarn,
+                      turtleRemaining <= 1 && st.turtleSpotFrameDanger,
+                    ]}
+                  />
+                  <View style={st.turtleSpotBadgeAnchor}>
+                    <TurtleSpotBadge
+                      damage={turtleSpot.damage}
+                      misses={turtleSpot.misses}
+                      maxMisses={turtleSpot.maxMisses}
+                      effects={effects}
+                      reduced={reduced}
+                    />
+                  </View>
+                </>
+              )}
               {bonus > 0 && (
                 <>
                   <View style={st.slotPowerSocketRim} testID={`slot-power-frame-${slotIdx}`} />
@@ -185,6 +252,20 @@ const st = StyleSheet.create({
   slotPowerBadgeAnchor: { position: 'absolute', left: 0, right: 0, bottom: -3, alignItems: 'center' },
   slotPowerBadge: { ...ROW, gap: 2.5, backgroundColor: PAPER.cream, borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: PAPER.goldEdge, paddingHorizontal: 6, paddingVertical: 1, ...PAPER_SHADOW.sm },
   slotPowerBadgeText: { ...TABULAR, fontSize: 11, fontWeight: '900', color: '#78480E' },
+  turtleSpotFrame: { position: 'absolute', left: -2, right: -2, top: -2, bottom: -2, borderRadius: 13, borderWidth: 2.5, borderColor: '#059669', backgroundColor: 'rgba(16, 185, 129, 0.09)' },
+  turtleSpotFrameWarn: { borderColor: '#D97706', backgroundColor: 'rgba(245, 158, 11, 0.11)' },
+  turtleSpotFrameDanger: { borderColor: '#DC2626', backgroundColor: 'rgba(239, 68, 68, 0.14)' },
+  turtleSpotBadgeAnchor: { position: 'absolute', left: 0, right: 0, top: -4, alignItems: 'center' },
+  turtleSpotBadge: { ...ROW, gap: 3, backgroundColor: '#D1FAE5', borderRadius: 999, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#047857', paddingHorizontal: 6.5, paddingVertical: 1.5, ...PAPER_SHADOW.sm },
+  turtleSpotBadgeWarn: { backgroundColor: '#FEF3C7', borderColor: '#B45309' },
+  turtleSpotBadgeDanger: { backgroundColor: '#DC2626', borderColor: '#7F1D1D' },
+  turtleSpotBadgeText: { ...TABULAR, fontSize: 11, fontWeight: '900', color: '#064E3B' },
+  turtleSpotBadgeTextDanger: { color: '#FEF2F2' },
+  turtlePips: { ...ROW, gap: 2, marginLeft: 1 },
+  turtlePip: { width: 4.5, height: 4.5, borderRadius: 2.5, backgroundColor: '#059669' },
+  turtlePipWarn: { backgroundColor: '#D97706' },
+  turtlePipDanger: { backgroundColor: '#FEF08A' },
+  turtlePipSpent: { backgroundColor: 'rgba(15, 23, 42, 0.22)' },
   stickyCardRim: { position: 'absolute', left: 2, right: 2, top: 2, bottom: 2, borderRadius: 10, borderWidth: 2, borderStyle: 'dashed', borderColor: PAPER.terracotta },
   boardCueOverlay: { ...CENTER, position: 'absolute', left: 4, right: 4, top: 4, bottom: 4, borderRadius: 12, borderWidth: 2.5, zIndex: 35 },
   boardCuePill: { ...ROW, gap: 5, borderRadius: 10, borderWidth: 2.5, borderBottomWidth: 3.5, borderColor: PAPER.stickerWhite, paddingHorizontal: 13, paddingVertical: 5, ...PAPER_SHADOW.md },

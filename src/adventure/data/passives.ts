@@ -18,14 +18,11 @@ export const PASSIVE_TUNING = {
   big_scoop: { 'scoop.every': 6 },
   tidal_counter: { 'tidalCounter.windowPct': 35, 'tidalCounter.scoopAdvance': 2, 'tidalCounter.damage': 8 },
   living_monument: {
-    'cairn.maxCount': 2,
-    'cairn.baseBounty': 10,
-    'cairn.stepBounty': 10,
-    'cairn.stepPower': 3,
-    'cairn.erosionSets': 2,
+    'cairn.startDamage': 10,
+    'cairn.stepDamage': 10,
+    'cairn.shatterMisses': 3,
+    'cairn.shatterMult': 2,
     'cairn.unanchoredMult': 0.80,
-    'cairn.maxTier': 3,
-    'cairn.waveStartCenter': 0,
   },
   crucible_blaze: {
     'ember.durationMs': 8500,
@@ -193,12 +190,12 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
   tidal_counter: t =>
     `+${t['tidalCounter.windowPct']}% wider Perfect Parry window (matching in the golden sweet spot of an enemy attack bar). Parries deal +${t['tidalCounter.damage']} damage and speed up Big Scoop by ${t['tidalCounter.scoopAdvance']}.`,
   living_monument: t => {
-    const base = Math.round(t['cairn.baseBounty']);
-    const maxTier = Math.max(2, Math.round(t['cairn.maxTier']));
-    const topBounty = base + Math.round(t['cairn.stepBounty']) * (maxTier - 1);
+    const start = Math.round(t['cairn.startDamage']);
+    const step = Math.round(t['cairn.stepDamage']);
+    const misses = Math.max(1, Math.round(t['cairn.shatterMisses']));
+    const mult = Math.round(t['cairn.shatterMult'] * 100) / 100;
     const lessPct = Math.round((1 - Math.min(1, t['cairn.unanchoredMult'])) * 100);
-    const erosion = Math.max(1, Math.round(t['cairn.erosionSets']));
-    return `+ Matching without a Cairn turns the center card into a Sticky Cairn; match it ${maxTier} times to shatter it in a 2×2 blast (up to +${topBounty} damage). − Matches without a Cairn deal ${lessPct}% less, and skipping one for ${erosion} matches crumbles it.`;
+    return `+ One board spot has a Turtle icon (starts at +${start} damage); every match on it adds +${step} damage to that spot. − Matches without it deal ${lessPct}% less, and ${misses} matches in a row without it shatter the spot for ${mult}× its damage (permanently gone).`;
   },
   crucible_blaze: t => {
     const dur = secs(t['ember.durationMs']);
@@ -290,7 +287,7 @@ const META: Record<PassiveId, Pick<PassiveDef, 'name' | 'icon'>> = {
   fetch: { name: 'Fetch', icon: 'delapouite/sitting-dog' },
   big_scoop: { name: 'Big Scoop', icon: 'caro-asercion/axolotl' },
   tidal_counter: { name: 'Tidal Counter', icon: 'lorc/big-wave' },
-  living_monument: { name: 'Living Monument', icon: 'lorc/turtle-shell' },
+  living_monument: { name: 'Turtle Spot', icon: 'lorc/turtle' },
   crucible_blaze: { name: 'Crucible Blaze', icon: 'lorc/fireball' },
   chromatic_ladder: { name: 'Chromatic Ladder', icon: 'lorc/rainbow-star' },
   counterfeit_stamp: { name: 'Counterfeit Stamp', icon: 'delapouite/post-stamp' },

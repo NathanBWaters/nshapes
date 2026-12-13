@@ -18,12 +18,12 @@ import {
 } from './dimensions';
 import {
   addShields,
-  areaIndices,
   bumpSynergy,
-  destroyCards,
+  dealDamage,
   emit,
   empowerBoard,
   enqueue,
+  foeMultiplier,
   GRID_COLS,
   hasPassive,
   hurt,
@@ -46,6 +46,13 @@ import {
 import { isCardHazard, isCardMarked, isCardSticky, isCardStickyOrCracked, type BountyState } from './cardPredicates';
 import { allSets, countDifferentAttributes, hasAnySet, isSelectable } from './sets';
 
+export const defaultTurtleSlot = (boardLen: number): number => {
+  if (boardLen <= 1) return 0;
+  const rows = Math.max(1, Math.ceil(boardLen / GRID_COLS));
+  const midRow = Math.floor((rows - 1) / 2);
+  return Math.min(boardLen - 1, midRow * GRID_COLS + 1);
+};
+
 export const restingPassiveState = (): PassiveState => ({
   nineLivesLeft: 0,
   hotStreak: false,
@@ -53,6 +60,9 @@ export const restingPassiveState = (): PassiveState => ({
   scoopIn: 0,
   tidalCounters: 0,
   cairnShatteredCount: 0,
+  turtleSlot: null,
+  turtleSpotDamage: 0,
+  turtleSpotMisses: 0,
   prismPrevDiff: 0,
   prismRung: 0,
   prismFreeNote: false,
@@ -81,6 +91,9 @@ export const initPassives = (d: Draft) => {
     nineLivesLeft: has('nine_lives') ? Math.max(0, tuning(d, 'nineLives.charges')) : 0,
     zoomiesIn: has('zoomies') ? Math.max(1, tuning(d, 'zoomies.every')) : 0,
     scoopIn: has('big_scoop') ? Math.max(1, tuning(d, 'scoop.every')) : 0,
+    turtleSlot: has('living_monument') && d.board.length > 0 ? defaultTurtleSlot(d.board.length) : null,
+    turtleSpotDamage: has('living_monument') ? Math.max(0, Math.round(tuning(d, 'cairn.startDamage'))) : 0,
+    turtleSpotMisses: 0,
     stampReady: has('counterfeit_stamp'),
     viperCoilMult: 1,
     hareFermataShield: has('four_four_pocket') && tuning(d, 'beat.waveStartFermata') > 0,
@@ -97,8 +110,8 @@ export const initPassives = (d: Draft) => {
 
 /** Called right after the opening board or wave board is dealt & foe start has run. */
 export const onBoardReadyPassives = (d: Draft) => {
-  if (hasPassive(d, 'living_monument') && tuning(d, 'cairn.waveStartCenter') > 0) {
-    petrifyCenterCard(d);
+  if (hasPassive(d, 'living_monument') && d.passive.turtleSlot === null && d.passive.cairnShatteredCount === 0 && d.board.length > 0) {
+    d.passive.turtleSlot = defaultTurtleSlot(d.board.length);
   }
   if (hasPassive(d, 'chromatic_ladder')) {
     updatePrismFreeNote(d);
@@ -133,6 +146,10 @@ export const onBoardReadyPassives = (d: Draft) => {
 /** Cleanly restore any wave-scoped passive timers/traits on NEXT_WAVE. */
 export const onWaveStartPassives = (d: Draft) => {
   d.waveShields = 0;
+
+  if (hasPassive(d, 'living_monument') && d.passive.turtleSlot !== null && d.board.length > 0 && d.passive.turtleSlot >= d.board.length) {
+    d.passive.turtleSlot = defaultTurtleSlot(d.board.length);
+  }
 
   if (d.passive.stormTier > 0 || d.passive.stormAddedAttrs.length > 0) {
     endStorm(d, { backlash: false, silent: true });
@@ -340,88 +357,22 @@ export const passiveSetDamage = (d: Draft, sinceLastMs: number): number => passi
 
 // ─── 8 Brotato Fighter Helpers ──────────────────────────────────────────────
 
-/** Cairn Turtle: maximum reachable Cairn tier (3 base, 4 with Tall Monolith). */
-export const cairnMaxTier = (d: Draft): 1 | 2 | 3 | 4 =>
-  Math.min(4, Math.max(2, Math.round(tuning(d, 'cairn.maxTier') || 3))) as 1 | 2 | 3 | 4;
-
-const cairnMaxCountOf = (d: Draft): number =>
-  Math.max(1, Math.round(tuning(d, 'cairn.maxCount') || 2));
-
-/** Cairn Turtle: petrify the board's center-most selectable card. */
-const petrifyCenterCard = (d: Draft): boolean => {
-  const maxCount = cairnMaxCountOf(d);
-  const liveCairns = d.board.filter((c, i) => (touchable(d, i) || isCardSticky(c)) && (c.cairnTier ?? 0) > 0).length;
-  if (liveCairns >= maxCount) return false;
-  const rows = Math.max(1, Math.ceil(d.board.length / GRID_COLS));
-  const midRow = (rows - 1) / 2;
-  const candidates = d.board
-    .map((c, i) => ({ c, i }))
-    .filter(x => touchable(d, x.i) && isSelectable(x.c) && !x.c.cairnTier && !x.c.snare)
-    .sort((a, b) => {
-      const ca = Math.abs((a.i % GRID_COLS) - 1);
-      const cb = Math.abs((b.i % GRID_COLS) - 1);
-      if (ca !== cb) return ca - cb;
-      const ra = Math.abs(Math.floor(a.i / GRID_COLS) - midRow);
-      const rb = Math.abs(Math.floor(b.i / GRID_COLS) - midRow);
-      return ra - rb || a.i - b.i;
-    });
-  if (candidates.length === 0) return false;
-  const slot = candidates[0].i;
-  const baseBounty = Math.max(4, Math.round(tuning(d, 'cairn.baseBounty') || 14));
-  const erosion = Math.max(1, Math.round(tuning(d, 'cairn.erosionSets') || 2));
-  updateCards(d, [slot], c => ({
-    ...c,
-    health: 2,
-    wasSticky: undefined,
-    cairnTier: 1,
-    bounty: (c.bounty ?? 0) + baseBounty,
-    cairnErosion: erosion,
-    selected: false,
-  }));
-  bumpSynergy(d, 'sticky', 1);
-  bumpSynergy(d, 'marks', 1);
-  emit(d, 'cairn_petrify', 1, 'Cairn T1', { slots: [slot] });
-  return true;
-};
-
-/** Cairn Turtle: rule effect `chiselCairns(amount, resetErosion)` across all live Cairns on board. */
+/** Cairn Turtle: boost the live Turtle Spot damage via `chiselCairns(amount, resetErosion)` rule effect. */
 export const chiselAllCairns = (d: Draft, amount: number, resetErosion = false): boolean => {
-  const slots = d.board
-    .map((c, i) => (touchable(d, i) && (c.cairnTier ?? 0) > 0 ? i : -1))
-    .filter(i => i >= 0);
-  if (slots.length === 0) return false;
-  const maxTier = cairnMaxTier(d);
-  const stepBounty = Math.max(0, Math.round(tuning(d, 'cairn.stepBounty') || 16));
-  const stepPower = Math.max(0, Math.round(tuning(d, 'cairn.stepPower') || 4));
-  const erosion = Math.max(1, Math.round(tuning(d, 'cairn.erosionSets') || 2));
-  let chiseledAny = false;
-  updateCards(d, slots, c => {
-    const curTier = c.cairnTier ?? 1;
-    const nextTier = Math.min(maxTier, curTier + Math.max(0, Math.round(amount))) as 1 | 2 | 3 | 4;
-    const delta = nextTier - curTier;
-    if (delta > 0) chiseledAny = true;
-    const isCapstone = nextTier >= maxTier;
-    return {
-      ...c,
-      cairnTier: nextTier,
-      ...(delta > 0
-        ? {
-            bounty: (c.bounty ?? 0) + delta * stepBounty,
-            bonusPoints: (c.bonusPoints ?? 0) + delta * stepPower,
-            health: isCapstone ? undefined : Math.max(c.health ?? 1, 2),
-            wasSticky: isCapstone ? true : undefined,
-          }
-        : {}),
-      ...(resetErosion || delta > 0 ? { cairnErosion: erosion } : {}),
-    };
-  });
-  if (chiseledAny) {
-    bumpSynergy(d, 'sticky', slots.length);
-    bumpSynergy(d, 'marks', slots.length);
-    emit(d, 'cairn_chisel', amount, undefined, { slots });
+  const slot = d.passive.turtleSlot;
+  if (slot === null || slot < 0 || slot >= d.board.length) return false;
+  const stepDmg = Math.max(1, Math.round(tuning(d, 'cairn.stepDamage') || 10));
+  const delta = Math.max(0, Math.round(amount)) * stepDmg;
+  if (delta > 0) {
+    d.passive.turtleSpotDamage += delta;
+    bumpSynergy(d, 'board_power', delta);
+    emit(d, 'cairn_chisel', d.passive.turtleSpotDamage, `Turtle +${d.passive.turtleSpotDamage}`, { slots: [slot] });
     enqueue(d, 'cairnChiseled');
   }
-  return chiseledAny || resetErosion;
+  if (resetErosion || delta > 0) {
+    d.passive.turtleSpotMisses = 0;
+  }
+  return delta > 0 || resetErosion;
 };
 
 /** Cinder Drake: true when an Ember is currently in its White-Hot window. */
@@ -886,146 +837,72 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     }
   }
 
-  // ── 1. Cairn Turtle (`living_monument`) ──
+  // ── 1. Cairn Turtle (`living_monument` — Turtle Spot) ──
   if (hasPassive(d, 'living_monument')) {
-    const maxTier = cairnMaxTier(d);
-    const maxCount = cairnMaxCountOf(d);
-    const baseBounty = Math.max(4, Math.round(tuning(d, 'cairn.baseBounty') || 14));
-    const stepBounty = Math.max(0, Math.round(tuning(d, 'cairn.stepBounty') || 16));
-    const stepPower = Math.max(0, Math.round(tuning(d, 'cairn.stepPower') || 4));
-    const erosionSets = Math.max(1, Math.round(tuning(d, 'cairn.erosionSets') || 2));
-    const cairnsInSet = inp.matched.filter(c => (c.cairnTier ?? 0) > 0);
+    const slot = d.passive.turtleSlot;
+    const hitTurtle = slot !== null && inp.slots.includes(slot);
+    const stepDmg = Math.max(0, Math.round(tuning(d, 'cairn.stepDamage') || 10));
+    const maxMisses = Math.max(1, Math.round(tuning(d, 'cairn.shatterMisses') || 3));
+    const shatterMult = Math.max(0, tuning(d, 'cairn.shatterMult') ?? 2);
+    const offSpotMult = Math.min(1, Math.max(0.5, tuning(d, 'cairn.unanchoredMult') || 0.8));
 
-    // Existing live Cairns on board BEFORE this Set (for erosion check & maxCount cap;
-    // Sticky Cairns queued in `d.replacing` via a Link survive `replaceCards` rather than leaving the board!)
-    const preExistingOtherCairnIds = d.board
-      .filter(c => (c.cairnTier ?? 0) > 0 && !matchedIds.has(c.id) && (!d.replacing.includes(c.id) || isCardSticky(c)))
-      .map(c => c.id);
-
-    const isMonolithCrash = cairnsInSet.length >= 2;
-    const isCapstoneShatter = cairnsInSet.some(c => (c.cairnTier ?? 0) >= maxTier);
-    const willShatter = isMonolithCrash || isCapstoneShatter;
-
-    if (d._setCtx) {
-      d._setCtx.cairnsInSet = cairnsInSet.length;
-      d._setCtx.cairnShatteredInSet = willShatter;
-      d._setCtx.cairnMaxTierInSet = cairnsInSet.reduce((mx, c) => Math.max(mx, c.cairnTier ?? 0), 0);
-    }
-
-    if (willShatter) {
-      const shattered = isMonolithCrash
-        ? cairnsInSet
-        : cairnsInSet.filter(c => (c.cairnTier ?? 0) >= maxTier);
-      const shatterIds = new Set(shattered.map(c => c.id));
-      const shatterSlots = shattered
-        .map(c => d.board.findIndex(b => b.id === c.id))
-        .filter(i => i >= 0);
-
-      // Fold full stored bounty BEFORE multipliers and mark paid so generic Piñata loop doesn't double-pay
-      let totalBounty = 0;
-      for (const c of shattered) totalBounty += c.bounty ?? 0;
-      if (totalBounty > 0) {
-        d.paidPinataIds = [...new Set([...(d.paidPinataIds ?? []), ...shatterIds])];
-        d.fightMetrics.pinatasBroken += shattered.length;
-        addFlat(
-          isMonolithCrash ? 'Monolith Crash!' : 'Cairn Shatter',
-          totalBounty,
-          isMonolithCrash ? `${shattered.length} Cairns crashed together` : `Tier-${maxTier} Capstone shattered`
-        );
+    if (hitTurtle && slot !== null) {
+      const curDmg = Math.max(0, d.passive.turtleSpotDamage);
+      if (curDmg > 0) {
+        addFlat('Turtle Spot', curDmg, 'matched on Turtle spot', 'passive:living_monument', 'scaling');
       }
-      // Strip Sticky health on Monolith Crash Cairns so `replaceCards` cleanly removes & refills them
-      if (shatterSlots.length > 0) {
-        updateCards(d, shatterSlots, c => ({
-          ...c,
-          health: undefined,
-          wasSticky: true,
-        }));
-      }
-
-      postTasks.push(() => {
-        d.passive.cairnShatteredCount += shattered.length;
-        for (const slot of shatterSlots) {
-          d._lastTriggerSlot = slot;
-          const blastArea = areaIndices(d, { shape: 'around_trigger', cols: 2, rows: 2 });
-          const hitCount = destroyCards(d, blastArea, 'explosion');
-          if (hitCount > 0) enqueue(d, 'weapon', 'explosion');
-          emit(d, 'cairn_shatter', shattered.length, isMonolithCrash ? 'Monolith Crash!' : 'Shatter!', { slots: [slot] });
-          enqueue(d, 'cairnShattered');
-        }
-      });
-    } else if (cairnsInSet.length === 1) {
-      // Chisel single Cairn up 1 Tier and keep it in place!
-      const target = cairnsInSet[0];
-      const nextTier = Math.min(maxTier, (target.cairnTier ?? 1) + 1) as 1 | 2 | 3 | 4;
-      const isCapstoneNow = nextTier >= maxTier;
-      const targetSlot = d.board.findIndex(b => b.id === target.id);
-      // Remove from d.replacing so REPLACE never removes or decrements the chiseled Cairn
-      d.replacing = d.replacing.filter(id => id !== target.id);
-      if (targetSlot >= 0) {
-        updateCards(d, [targetSlot], c => ({
-          ...c,
-          cairnTier: nextTier,
-          bounty: (c.bounty ?? 0) + stepBounty,
-          bonusPoints: (c.bonusPoints ?? 0) + stepPower,
-          cairnErosion: erosionSets,
-          health: isCapstoneNow ? undefined : 2,
-          wasSticky: isCapstoneNow ? true : undefined,
-          selected: false,
-        }));
+      const nextDmg = curDmg + stepDmg;
+      d.passive.turtleSpotDamage = nextDmg;
+      d.passive.turtleSpotMisses = 0;
+      if (d._setCtx) {
+        d._setCtx.cairnsInSet = 1;
+        d._setCtx.cairnShatteredInSet = false;
+        d._setCtx.cairnMaxTierInSet = stepDmg > 0 ? Math.max(1, Math.floor(nextDmg / stepDmg)) : 1;
       }
       postTasks.push(() => {
-        bumpSynergy(d, 'sticky', 1);
-        bumpSynergy(d, 'marks', 1);
-        emit(d, 'cairn_chisel', nextTier, `Cairn T${nextTier}`, targetSlot >= 0 ? { slots: [targetSlot] } : undefined);
+        if (stepDmg > 0) bumpSynergy(d, 'board_power', stepDmg);
+        emit(d, 'cairn_chisel', nextDmg, `Turtle +${nextDmg}`, { slots: [slot] });
         enqueue(d, 'cairnChiseled');
       });
     } else if (!inp.auto) {
-      // Unanchored manual Set (0 Cairns in Set): ×0.80 tax + petrify center-most matched card if under cap
-      const unanchored = Math.min(1, Math.max(0.5, tuning(d, 'cairn.unanchoredMult') || 0.8));
-      addMult('Unanchored', unanchored, 'no Cairn in match');
-
-      const liveCairnCount = preExistingOtherCairnIds.length;
-      if (liveCairnCount < maxCount && inp.slots.length > 0) {
-        // Pick matched card closest to center column (col === 1), tie-break lowest slot index
-        const pairs = inp.matched
-          .map(c => ({ card: c, slot: d.board.findIndex(b => b.id === c.id) }))
-          .filter(x => x.slot >= 0)
-          .sort((a, b) => Math.abs((a.slot % GRID_COLS) - 1) - Math.abs((b.slot % GRID_COLS) - 1) || a.slot - b.slot);
-        if (pairs.length > 0) {
-          const chosen = pairs[0];
-          d.replacing = d.replacing.filter(id => id !== chosen.card.id);
-          updateCards(d, [chosen.slot], c => ({
-            ...c,
-            health: 2,
-            wasSticky: undefined,
-            cairnTier: 1,
-            bounty: (c.bounty ?? 0) + baseBounty,
-            cairnErosion: erosionSets,
-            selected: false,
-          }));
+      // Every manual match not including the Turtle spot deals 20% less (even after the spot shatters!)
+      addMult('Off-Spot', offSpotMult, 'no Turtle spot in match', 'passive:living_monument');
+      if (d._setCtx) {
+        d._setCtx.cairnsInSet = 0;
+        d._setCtx.cairnShatteredInSet = false;
+        d._setCtx.cairnMaxTierInSet = 0;
+      }
+      if (slot !== null) {
+        const nextMisses = d.passive.turtleSpotMisses + 1;
+        if (nextMisses >= maxMisses) {
+          const accumulated = Math.max(0, d.passive.turtleSpotDamage);
+          const rawShatter = Math.round(accumulated * shatterMult);
+          d.passive.turtleSlot = null;
+          d.passive.turtleSpotDamage = 0;
+          d.passive.turtleSpotMisses = 0;
+          d.passive.cairnShatteredCount += 1;
+          if (d._setCtx) d._setCtx.cairnShatteredInSet = true;
           postTasks.push(() => {
-            bumpSynergy(d, 'sticky', 1);
-            bumpSynergy(d, 'marks', 1);
-            emit(d, 'cairn_petrify', 1, 'Cairn T1', { slots: [chosen.slot] });
+            const dealt = rawShatter > 0 ? dealDamage(d, rawShatter * foeMultiplier(d)) : 0;
+            const prevChain = d._chain;
+            d._chain = [...prevChain, 'passive:living_monument'];
+            try {
+              emit(
+                d,
+                'cairn_shatter',
+                dealt,
+                dealt > 0 ? `SHATTER! +${dealt}` : 'SHATTERED!',
+                { slots: [slot] }
+              );
+            } finally {
+              d._chain = prevChain;
+            }
+            enqueue(d, 'cairnShattered');
           });
+        } else {
+          d.passive.turtleSpotMisses = nextMisses;
         }
       }
-    }
-
-    // Erosion on untouched pre-existing Cairns after any manual Set
-    if (!inp.auto && preExistingOtherCairnIds.length > 0) {
-      postTasks.push(() => {
-        for (const id of preExistingOtherCairnIds) {
-          const slot = d.board.findIndex(b => b.id === id);
-          if (slot < 0 || !touchable(d, slot) || !(d.board[slot].cairnTier ?? 0)) continue;
-          const nextErosion = (d.board[slot].cairnErosion ?? erosionSets) - 1;
-          if (nextErosion <= 0) {
-            scorchCardToTempDud(d, slot, false);
-          } else {
-            updateCards(d, [slot], c => ({ ...c, cairnErosion: nextErosion }));
-          }
-        }
-      });
     }
   }
 

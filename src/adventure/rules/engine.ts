@@ -778,6 +778,9 @@ export const scaleCount = (d: Draft, per: Scale, ownerWeaponId?: string): number
     case 'cairnTier': {
       const inSet = d._setCtx?.cairnMaxTierInSet ?? 0;
       if (inSet > 0) return inSet;
+      if (d.passive.turtleSlot !== null && d.passive.turtleSpotDamage > 0) {
+        return Math.max(1, Math.floor(d.passive.turtleSpotDamage / 10));
+      }
       return d.board.reduce((mx, c, i) => (touchableIdx(d, i) ? Math.max(mx, c.cairnTier ?? 0) : mx), 0);
     }
     case 'harmony':
@@ -871,13 +874,19 @@ const convertCards = (
 
   let chosen: number[];
   if (target === 'cairn') {
-    const cairnSlots = d.board
-      .map((c, i) => {
-        if (!touchableIdx(d, i) || !(c.cairnTier ?? 0)) return -1;
-        if (to === 'holo' && c.holo) return -1;
-        return i;
-      })
-      .filter(i => i >= 0);
+    const cairnSlots: number[] = [];
+    if (d.passive.turtleSlot !== null && touchableIdx(d, d.passive.turtleSlot)) {
+      const tc = d.board[d.passive.turtleSlot];
+      if (tc && !(to === 'holo' && tc.holo)) cairnSlots.push(d.passive.turtleSlot);
+    }
+    if (cairnSlots.length === 0) {
+      for (let i = 0; i < d.board.length; i++) {
+        const c = d.board[i];
+        if (!touchableIdx(d, i) || !(c.cairnTier ?? 0)) continue;
+        if (to === 'holo' && c.holo) continue;
+        cairnSlots.push(i);
+      }
+    }
     chosen = d._rng.shuffle(cairnSlots).slice(0, count);
     if (chosen.length < count) {
       const taken = new Set(chosen);

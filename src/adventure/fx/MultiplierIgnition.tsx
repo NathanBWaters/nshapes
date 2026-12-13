@@ -244,11 +244,13 @@ export const FOLLOW_UP_DAMAGE_LINE_TYPES: ReadonlySet<RunEventType> = new Set([
   'pinata_break',
   'board_wipe',
   'links_snapped',
+  'cairn_shatter',
 ]);
 
 const FOLLOW_UP_DEFAULTS: Partial<Record<RunEventType, [string, string]>> = {
   pinata_break: ['Piñata', 'fx:triggered'], blast: ['Explosion', 'fx:blast'], laser: ['Laser', 'fx:laser'],
   ricochet: ['Ricochet', 'fx:ricochet'], board_wipe: ['Board Wipe', 'fx:board_wipe'], links_snapped: ['Linked Cards', 'fx:link'],
+  cairn_shatter: ['Turtle Spot', 'passive:living_monument'],
 };
 
 const isPrimarySetHitLine = (line: FightLogLine): boolean =>
@@ -315,7 +317,10 @@ const scaleCountForState = (run: RunState, per: Scale, ownerWeaponId?: string): 
     coinsDiv10: () => Math.floor((run.coins ?? 0) / 10),
     orangeOnBoard: () => run.board.filter(c => c.color === 'red').length,
     banishedColors: () => 0,
-    cairnTier: () => run.board.reduce((mx, c) => Math.max(mx, c.cairnTier ?? 0), 0),
+    cairnTier: () =>
+      run.passive.turtleSlot !== null && run.passive.turtleSpotDamage > 0
+        ? Math.max(1, Math.floor(run.passive.turtleSpotDamage / 10))
+        : run.board.reduce((mx, c) => Math.max(mx, c.cairnTier ?? 0), 0),
     harmony: () => run.passive.hareHarmony ?? 0,
     heldHints: () => run.stats.hints,
     setsPlayed: () => run.matches,
@@ -561,6 +566,13 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     const hotFlat = Math.max(0, tunedPassive('hot_streak', 'hotStreak.damage'));
     if (hotFlat > 0) addBase(hotFlat, 'Hot Streak', 'Max Combo flat bonus', `Hot Streak is lit at max Combo, adding +${fmt(hotFlat)} base damage before multipliers.`, 'passive:hot_streak');
   }
+  if (run.passives.includes('living_monument') && run.passive.turtleSlot !== null) {
+    const turtleCard = run.board[run.passive.turtleSlot];
+    const dmg = Math.max(0, run.passive.turtleSpotDamage);
+    if (turtleCard?.selected && dmg > 0) {
+      addBase(dmg, 'Turtle Spot', 'selected on Turtle spot', `Matching the Turtle spot adds +${fmt(dmg)} base damage and grows the spot by +${fmt(Math.max(0, tunedPassive('living_monument', 'cairn.stepDamage') || 10))}.`, 'passive:living_monument');
+    }
+  }
   if (run.passives.includes('patience') && (run.realElapsedMs ?? run.elapsedMs ?? 0) - (run.lastMatchRealMs ?? run.lastMatchAtMs ?? 0) >= patienceWinMs) {
     const dmg = Math.max(0, tunedPassive('patience', 'patience.damage'));
     if (dmg > 0) addBase(dmg, 'Patience', 'Slow careful match bonus', `Patience is charged and ready to add +${fmt(dmg)} base damage to your next match.`, 'passive:patience');
@@ -626,6 +638,23 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
   if (combinedNextSet > 1) {
     const hot = run.passive.hotStreak;
     addMult(combinedNextSet, hot ? 'Hot Streak' : 'Next Match', hot ? 'Sly Fox streak ready' : 'Charged for next match', hot ? `Hot Streak is ready to multiply your next match by ×${fmt(combinedNextSet)}.` : `A stored Next-Match multiplier is ready to amplify your next match by ×${fmt(combinedNextSet)}.`, hot ? 'passive:hot_streak' : 'bonus:next_set_boost', hot ? 'Hot Streak' : 'Next-Match Boost');
+  }
+  if (run.passives.includes('living_monument')) {
+    const offMult = Math.min(1, Math.max(0.5, tunedPassive('living_monument', 'cairn.unanchoredMult') || 0.8));
+    const turtleSlot = run.passive.turtleSlot;
+    const selectedCount = run.board.filter(c => c.selected).length;
+    const offSpotSelected = turtleSlot === null || (selectedCount === 3 && !run.board[turtleSlot]?.selected);
+    if (offSpotSelected && Math.abs(offMult - 1) >= 0.005) {
+      addMult(
+        offMult,
+        'Off-Spot',
+        turtleSlot === null ? 'Turtle spot shattered (−20%)' : 'no Turtle spot in match',
+        turtleSlot === null
+          ? 'Your Turtle spot shattered, so matches deal 20% less damage for the rest of the fight.'
+          : 'Matches without the Turtle spot deal 20% less damage.',
+        'passive:living_monument'
+      );
+    }
   }
   if (run.passives.includes('last_stand') && run.hearts === 1) {
     const lsMult = Math.max(1, tunedPassive('last_stand', 'lastStand.multiplier') || 2);

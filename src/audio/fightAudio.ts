@@ -174,7 +174,7 @@ export const moodOf = (run: RunState, o: { arrangement: string; paused: boolean;
     [run.passives.includes('patience') && run.lastMatchAtMs > 0, 'patience'], [p.stormTier > 0, 'voltaicStorm'],
     [p.hareHarmony >= 2, 'hareHarmony'], [p.prismRung >= 2, 'chromaticLadder'],
     [p.viperCoilMult > 1.05 || p.viperFlurryStep > 0, 'coiledAmbush'], [Boolean(p.stampReady), 'counterfeitStamp'],
-    [p.cairnShatteredCount > 0, 'livingMonument'], [p.tidalCounters > 0, 'tidalCounter'], [Boolean(run.surge?.active), 'shadingSurge'],
+    [(p.turtleSlot !== null && p.turtleSpotDamage >= 20) || p.cairnShatteredCount > 0, 'livingMonument'], [p.tidalCounters > 0, 'tidalCounter'], [Boolean(run.surge?.active), 'shadingSurge'],
   ] as [boolean, string][]).filter(([on]) => on).map(([, tag]) => tag);
 
   let activeSynergies = 0;

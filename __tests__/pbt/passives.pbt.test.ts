@@ -69,18 +69,20 @@ const assertFighterPassiveBounds = (state: RunState): void => {
   }
 
   if (state.passives.includes('living_monument')) {
-    const maxTier = Math.min(4, Math.max(2, Math.round(passiveTuningOf(state, 'cairn.maxTier') || 3)));
-    const maxCount = Math.max(1, Math.round(passiveTuningOf(state, 'cairn.maxCount') || 2));
-    const liveCairns = state.board.filter(c => (c.cairnTier ?? 0) > 0 && !state.replacing.includes(c.id));
-    expect(liveCairns.length).toBeLessThanOrEqual(maxCount);
-    for (const c of liveCairns) {
-      expect(c.cairnTier).toBeGreaterThanOrEqual(1);
-      expect(c.cairnTier).toBeLessThanOrEqual(maxTier);
+    const maxMisses = Math.max(1, Math.round(passiveTuningOf(state, 'cairn.shatterMisses') || 3));
+    expect(p.turtleSpotDamage).toBeGreaterThanOrEqual(0);
+    expect(p.turtleSpotMisses).toBeGreaterThanOrEqual(0);
+    expect(p.turtleSpotMisses).toBeLessThan(maxMisses);
+    if (p.turtleSlot !== null) {
+      expect(p.turtleSlot).toBeGreaterThanOrEqual(0);
+      expect(p.turtleSlot).toBeLessThan(state.board.length);
+      expect(p.cairnShatteredCount).toBe(0);
     }
-    const tempAshDuds = state.board.filter(
-      c => c.isDud && (c.ashSetsLeft !== undefined || c.ashUntil !== undefined)
-    );
-    expect(tempAshDuds.length).toBeLessThanOrEqual(2);
+    if (p.cairnShatteredCount > 0) {
+      expect(p.turtleSlot).toBeNull();
+      expect(p.turtleSpotDamage).toBe(0);
+      expect(p.turtleSpotMisses).toBe(0);
+    }
   }
 
   if (state.passives.includes('crucible_blaze')) {
@@ -414,53 +416,48 @@ describe('1. Exhaustive 15-fighter & 20 core passive sweep', () => {
     );
   });
 
-  it('Cairn Turtle (living_monument): Linked Sticky Cairns in replacing never cause live Cairns to exceed cairn.maxCount', () => {
+  it('Cairn Turtle (living_monument): Turtle Spot grows +10 on hit, shatters permanently after 3 consecutive misses, and keeps −20% off-spot', () => {
     fc.assert(
       fc.property(arbSeed, seed => {
         let st = startPbtFight({
           seed,
           fighter: 'Cairn Turtle',
-          weapons: [{ id: 'web-weaver', level: 3 }],
-          boardSize: 15,
+          boardSize: 12,
           foeHp: 100_000,
         });
-        const maxCount = Math.max(1, Math.round(passiveTuningOf(st, 'cairn.maxCount') || 2));
+        expect(st.passive.turtleSlot).not.toBeNull();
+        expect(st.passive.turtleSpotDamage).toBe(10);
+        expect(st.passive.turtleSpotMisses).toBe(0);
 
-        // Build up to `maxCount` (2) live Sticky Cairns via unanchored matches
-        for (let i = 0; i < 6; i++) {
-          const liveCairns = st.board.filter(c => (c.cairnTier ?? 0) > 0);
-          if (liveCairns.length >= maxCount) break;
-          const unanchored = findValidSets(st, set => set.every(c => !(c.cairnTier ?? 0)));
-          if (unanchored.length === 0) break;
-          st = playValidMatch(st, 0, { cards: unanchored[0] });
+        const slot = st.passive.turtleSlot!;
+        const spotSets = findValidSets(st, set => set.some(c => c.id === st.board[slot]?.id));
+        if (spotSets.length > 0) {
+          st = playValidMatch(st, 0, { cards: spotSets[0] });
+          expect(st.passive.turtleSpotDamage).toBe(20);
+          expect(st.passive.turtleSpotMisses).toBe(0);
         }
 
-        const cairnSlots = st.board
-          .map((c, idx) => ((c.cairnTier ?? 0) > 0 && (c.health ?? 1) >= 2 ? idx : -1))
-          .filter(idx => idx >= 0);
-        const unanchoredSet = findValidSets(st, set => set.every(c => !(c.cairnTier ?? 0)))[0];
-        fc.pre(cairnSlots.length >= maxCount && Boolean(unanchoredSet));
+        // Play consecutive off-spot matches until the Turtle Spot shatters (3 in a row)
+        let missesPlayed = 0;
+        for (let step = 0; step < 6 && st.passive.turtleSlot !== null; step++) {
+          const curSlot = st.passive.turtleSlot;
+          const offSets = findValidSets(st, set => set.every(c => c.id !== st.board[curSlot]?.id));
+          if (offSets.length === 0) break;
+          st = playValidMatch(st, step + 1, { cards: offSets[0] });
+          missesPlayed += 1;
+        }
+        fc.pre(missesPlayed === 3);
 
-        const matchedSlot = st.board.findIndex(b => b.id === unanchoredSet[0].id);
-        const linkedCairnSlot = cairnSlots[0];
-        // Link a live Sticky Cairn to one card in the unanchored manual Set (identical to a Web Weaver Link)
-        const linkedState: RunState = {
-          ...st,
-          connections: [
-            ...st.connections,
-            {
-              id: 'pbt-cairn-link',
-              positionA: Math.min(linkedCairnSlot, matchedSlot),
-              positionB: Math.max(linkedCairnSlot, matchedSlot),
-              createdAt: st.elapsedMs,
-              createdBy: 'weapon:web-weaver',
-            },
-          ],
-        };
-
-        const after = playValidMatch(linkedState, 0, { cards: unanchoredSet });
-        const afterCairns = after.board.filter(c => (c.cairnTier ?? 0) > 0 && !after.replacing.includes(c.id));
-        expect(afterCairns.length).toBeLessThanOrEqual(maxCount);
+        // Permanently shattered: slot is null, count is 1, and another manual match never respawns it
+        expect(st.passive.turtleSlot).toBeNull();
+        expect(st.passive.turtleSpotDamage).toBe(0);
+        expect(st.passive.cairnShatteredCount).toBe(1);
+        const afterAny = findValidSets(st);
+        if (afterAny.length > 0) {
+          const next = playValidMatch(st, 10, { cards: afterAny[0] });
+          expect(next.passive.turtleSlot).toBeNull();
+          expect(next.lastSetIgnition?.math.multItems?.some(m => m.label === 'Off-Spot' && Math.abs(m.amount - 0.8) < 0.001)).toBe(true);
+        }
       }),
       pbtParams({ numRuns: 15 })
     );

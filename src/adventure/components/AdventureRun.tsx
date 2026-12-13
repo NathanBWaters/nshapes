@@ -1538,6 +1538,16 @@ const AdventureRun: React.FC<Props> = ({
   const selfShadingSecs = selfShadingActive ? Math.max(1, Math.ceil((run.shadingOverrideUntilMs! - run.elapsedMs) / 1000)) : 0;
   const totalSlotBonus = useMemo(() => (run.slotBonus ?? []).reduce((sum, v) => sum + (v > 0 ? v : 0), 0), [run.slotBonus]);
   const hasAnyStickyCard = useMemo(() => run.board.some(c => !c.isDud && !c.isFaceDown && isCardSticky(c)), [run.board]);
+  const turtleSpotOverlay = useMemo(() => {
+    const slot = run.passive.turtleSlot;
+    if (slot === null || slot < 0 || slot >= run.board.length) return null;
+    return {
+      slot,
+      damage: run.passive.turtleSpotDamage,
+      misses: run.passive.turtleSpotMisses,
+      maxMisses: Math.max(1, Math.round(passiveTuningOf(run, 'cairn.shatterMisses') || 3)),
+    };
+  }, [run]);
   const hasAnySynergyItems = purityLive || Boolean(run.simplified) || run.doubleNext > 0 || run.nextSetMultiplier > 1 || selfShadingActive || totalSlotBonus > 0 || hasTrickGearChips(gearMods);
   const hasSynergyChips = !inlineSynergyOnBelt && hasAnySynergyItems;
   const thumbZoneGuarded = !isWide && (run.parry?.phase === 'windup' || boardSelectedCount > 0);
@@ -2312,7 +2322,16 @@ const AdventureRun: React.FC<Props> = ({
                 suppressAutoCommit={isReplay} disableSleepyIdle={practice || isFirstLevel || isReplay}
               />
             </CardBoardProvider>
-            {(totalSlotBonus > 0 || hasAnyStickyCard) && <BoardSlotOverlay board={run.board} slotBonus={run.slotBonus} rows={boardRows} effects={effects} reduced={reducedMotion} />}
+            {(totalSlotBonus > 0 || hasAnyStickyCard || Boolean(turtleSpotOverlay)) && (
+              <BoardSlotOverlay
+                board={run.board}
+                slotBonus={run.slotBonus}
+                rows={boardRows}
+                effects={effects}
+                reduced={reducedMotion}
+                turtleSpot={turtleSpotOverlay}
+              />
+            )}
             {boardCue && <BoardCueFlash key={boardCue.seq} kind={boardCue.kind} label={boardCue.label} effects={effects} reduced={reducedMotion} />}
             {coopSession?.state.localMovesExhausted && !ended && !run.caged && (
               <View testID="coop-moves-exhausted-banner" pointerEvents="none" accessibilityRole="alert" accessibilityLabel="Out of moves — cheering teammates on!" style={st.coopMovesBanner}>

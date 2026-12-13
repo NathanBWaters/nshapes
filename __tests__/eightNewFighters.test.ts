@@ -65,74 +65,114 @@ const startF = (fighter: CharacterName, opts?: { features?: FeatureFlag[]; timed
 
 describe('1. Cairn Turtle (living_monument)', () => {
   const T = PASSIVE_TUNING.living_monument;
-  const startTurtle = () => startF('Cairn Turtle');
+  const startTurtle = (waves: 1 | 2 = 1) => startF('Cairn Turtle', { waves });
 
-  it('petrifies center card on unanchored Set (×0.80), chisels T1→T3, and fires Grand Shatter (2×2 blast + folded bounty)', () => {
-    const [baseBounty, stepBounty, stepPower, erosion] = [T['cairn.baseBounty'], T['cairn.stepBounty'], T['cairn.stepPower'], T['cairn.erosionSets']];
+  it('starts with Turtle Spot (+10) on center slot, pays and grows +10 per match on it, and resets miss counter on hit', () => {
+    const startDmg = T['cairn.startDamage'];
+    const stepDmg = T['cairn.stepDamage'];
+    const offMult = T['cairn.unanchoredMult'];
     let s: RunState = { ...startTurtle(), board: makeStructuredBoard() };
-    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    expect(hasMult(s, 'Unanchored', 0.8)).toBe(true);
-    expect(eventsOf(s, 'cairn_petrify')).toHaveLength(1);
-    const cairnT1 = s.board[1];
-    expect(cairnT1).toMatchObject({ id: 'c1', cairnTier: 1, health: 2, bounty: baseBounty, cairnErosion: erosion });
+    const slot = s.passive.turtleSlot!;
+    expect(slot).toBe(4);
+    expect(s.passive.turtleSpotDamage).toBe(startDmg);
+    expect(s.passive.turtleSpotMisses).toBe(0);
 
-    const chisel = (st: RunState, cairn: Card, tag: string) => {
-      const a = mkCard(`${tag}a`, 'oval', 'red', 1);
-      const b = mkCard(`${tag}b`, 'squiggle', 'red', 1);
-      const primed = clearEvents({ ...st, board: [a, cairn, b, ...st.board.slice(3)] });
-      return { beforeHp: primed.foeHp, after: matchAndReplace(primed, [a, primed.board[1], b]) };
-    };
-    s = chisel(s, cairnT1, 'm1').after;
-    const cairnT2 = s.board[1];
-    expect(cairnT2).toMatchObject({ id: 'c1', cairnTier: 2, bounty: baseBounty + stepBounty, bonusPoints: stepPower, health: 2, cairnErosion: erosion });
+    // Match 1 on the Turtle Spot (slots 3, 4, 5): pays +10, grows to +20, no Off-Spot penalty
+    s = matchAndReplace(clearEvents(s), [s.board[3], s.board[4], s.board[5]]);
+    expect(hasFlat(s, 'Turtle Spot', startDmg)).toBe(true);
+    expect(hasMult(s, 'Off-Spot', offMult)).toBe(false);
+    expect(s.passive.turtleSpotDamage).toBe(startDmg + stepDmg);
+    expect(s.passive.turtleSpotMisses).toBe(0);
     expect(eventsOf(s, 'cairn_chisel')).toHaveLength(1);
 
-    s = chisel(s, cairnT2, 'm2').after;
-    const cairnT3 = s.board[1];
-    const [t3Bounty, t3Power] = [baseBounty + stepBounty * 2, stepPower * 2];
-    expect(cairnT3).toMatchObject({ id: 'c1', cairnTier: 3, bounty: t3Bounty, bonusPoints: t3Power, wasSticky: true });
-    expect(cairnT3.health).toBeUndefined();
+    // Off-spot match (slots 0, 1, 2): applies -20% (×0.80) and increments misses to 1
+    s = matchAndReplace(clearEvents(s), [s.board[0], s.board[1], s.board[2]]);
+    expect(hasMult(s, 'Off-Spot', offMult)).toBe(true);
+    expect(s.passive.turtleSpotDamage).toBe(startDmg + stepDmg);
+    expect(s.passive.turtleSpotMisses).toBe(1);
 
-    const { beforeHp, after } = chisel(s, cairnT3, 'm3');
-    expect(hasFlat(after, 'Cairn Shatter', t3Bounty)).toBe(true);
-    expect(after.passive.cairnShatteredCount).toBe(1);
-    expect(eventsOf(after, 'cairn_shatter')).toHaveLength(1);
-    expect(eventsOf(after, 'blast').length).toBeGreaterThanOrEqual(1);
-    expect(eventsOf(after, 'pinata_break').every(e => !e.amount)).toBe(true);
-    expect(beforeHp - after.foeHp).toBeGreaterThanOrEqual(6 + t3Power + t3Bounty);
-    expect(after.board[1].id).not.toBe('c1');
-  });
-
-  it('triggers Monolith Crash when 2 Cairns are matched in the same Set', () => {
-    let s = clearEvents({ ...startTurtle(), board: makeStructuredBoard({ 0: { cairnTier: 1, health: 2, bounty: 14, cairnErosion: 2 }, 1: { cairnTier: 2, health: 2, bounty: 30, bonusPoints: 4, cairnErosion: 2 } }) });
-    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    expect(hasFlat(s, 'Monolith Crash!', 44)).toBe(true);
-    expect(s.passive.cairnShatteredCount).toBe(2);
-    expect(eventsOf(s, 'cairn_shatter')).toHaveLength(2);
-    expect(s.board[0].id).not.toBe('c0');
-    expect(s.board[1].id).not.toBe('c1');
-  });
-
-  it('erodes a neglected Cairn after 2 ignored Sets into a 1-Set Rubble dud that clears on the next Set', () => {
-    let s = clearEvents({ ...startTurtle(), board: makeStructuredBoard({ 11: { cairnTier: 1, health: 2, bounty: 14, cairnErosion: 2 } }) });
-    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    expect(s.board[11]).toMatchObject({ cairnTier: 1, cairnErosion: 1 });
+    // Match 2 on the Turtle Spot (slots 3, 4, 5): pays +20, grows to +30, resets misses to 0
+    s = { ...s, board: makeStructuredBoard() };
     s = matchAndReplace(clearEvents(s), [s.board[3], s.board[4], s.board[5]]);
-    expect(eventsOf(s, 'cairn_crumble')).toHaveLength(1);
-    expect(s.board[11].cairnTier).toBeUndefined();
-    expect(s.board[11]).toMatchObject({ isDud: true, ashSetsLeft: 1 });
-    s = matchAndReplace(s, [s.board[6], s.board[7], s.board[8]]);
-    expect(s.board[11].isDud).toBeFalsy();
-    expect(s.board[11].ashSetsLeft).toBeUndefined();
+    expect(hasFlat(s, 'Turtle Spot', startDmg + stepDmg)).toBe(true);
+    expect(s.passive.turtleSpotDamage).toBe(startDmg + stepDmg * 2);
+    expect(s.passive.turtleSpotMisses).toBe(0);
   });
 
-  it('pays full Cairn shatter & stored bounty on a Board Wipe', () => {
-    const board = makeStructuredBoard({ 9: { cairnTier: 1, health: 2, bounty: 14, cairnErosion: 2 }, 10: { cairnTier: 2, health: 2, bounty: 30, cairnErosion: 2 } });
-    let s = withWeapons(clearEvents({ ...startTurtle(), board }), relic([{ trigger: { on: 'set' }, effects: [{ do: 'cleanse' }] }], undefined, 'wipe-relic'));
-    s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    expect(s.passive.cairnShatteredCount).toBe(2);
-    expect(eventsOf(s, 'cairn_shatter')).toHaveLength(2);
-    expect(eventsOf(s, 'pinata_break').reduce((sum, e) => sum + (e.amount ?? 0), 0)).toBeGreaterThanOrEqual(Math.floor((14 + 30) * 0.8));
+  it('shatters after 3 consecutive off-spot matches for 2× accumulated damage, vanishes permanently across waves, and keeps −20%', () => {
+    const offMult = T['cairn.unanchoredMult'];
+    const shatterMult = T['cairn.shatterMult'];
+    let s: RunState = { ...startTurtle(1), board: makeStructuredBoard() };
+    // Grow twice: +10 → +20 → +30
+    s = matchAndReplace(clearEvents(s), [s.board[3], s.board[4], s.board[5]]);
+    s = { ...s, board: makeStructuredBoard() };
+    s = matchAndReplace(clearEvents(s), [s.board[3], s.board[4], s.board[5]]);
+    expect(s.passive.turtleSpotDamage).toBe(30);
+
+    // 2 consecutive off-spot matches: spot stays alive at 2 misses
+    s = { ...s, board: makeStructuredBoard() };
+    s = matchAndReplace(clearEvents(s), [s.board[0], s.board[1], s.board[2]]);
+    expect(s.passive.turtleSpotMisses).toBe(1);
+    expect(s.passive.turtleSlot).toBe(4);
+    s = matchAndReplace(clearEvents(s), [s.board[6], s.board[7], s.board[8]]);
+    expect(s.passive.turtleSpotMisses).toBe(2);
+    expect(s.passive.turtleSlot).toBe(4);
+
+    // 3rd consecutive off-spot match: shatters for exact 2× accumulated damage (×dimMult) and disappears permanently!
+    const dimMult = 16; // 3 active traits (shape, color, number) => 4^(3-1) = 16
+    const beforeHp = s.foeHp;
+    s = matchAndReplace(clearEvents(s), [s.board[9], s.board[10], s.board[11]]);
+    expect(hasMult(s, 'Off-Spot', offMult)).toBe(true);
+    expect(s.passive.turtleSlot).toBeNull();
+    expect(s.passive.turtleSpotDamage).toBe(0);
+    expect(s.passive.turtleSpotMisses).toBe(0);
+    expect(s.passive.cairnShatteredCount).toBe(1);
+    const shatterEvents = eventsOf(s, 'cairn_shatter');
+    expect(shatterEvents).toHaveLength(1);
+    const expectedShatter = Math.round(30 * shatterMult * dimMult);
+    expect(shatterEvents[0].amount).toBe(expectedShatter);
+    // Total turn damage = off-spot Set hit (6 × 0.80 × 16 = 77) + shatter burst (30 × 2 × 16 = 960)
+    expect(beforeHp - s.foeHp).toBe(Math.round(6 * offMult * dimMult) + expectedShatter);
+
+    // Subsequent match after shatter STILL suffers -20% (×0.80) and does NOT respawn the Turtle Spot
+    s = { ...s, board: makeStructuredBoard() };
+    s = matchAndReplace(clearEvents(s), [s.board[3], s.board[4], s.board[5]]);
+    expect(hasMult(s, 'Off-Spot', offMult)).toBe(true);
+    expect(s.passive.turtleSlot).toBeNull();
+
+    // Even across a wave transition (NEXT_WAVE), a shattered Turtle Spot stays permanently gone
+    const twoWave: RunState = {
+      ...startTurtle(2),
+      passive: { ...s.passive },
+      board: makeStructuredBoard(),
+    };
+    const killedWave1 = runReducer(clearEvents(twoWave), {
+      type: 'MATCH',
+      cards: [twoWave.board[0], twoWave.board[1], twoWave.board[2]],
+      rewards: plainRewards([twoWave.board[0], twoWave.board[1], twoWave.board[2]]),
+    });
+    expect(killedWave1.status).toBe('intermission');
+    const wave2 = runReducer(killedWave1, { type: 'NEXT_WAVE' });
+    expect(wave2.status).toBe('playing');
+    expect(wave2.passive.turtleSlot).toBeNull();
+    expect(wave2.passive.cairnShatteredCount).toBe(1);
+  });
+
+  it('still shatters cleanly and removes the spot permanently even if accumulated damage is 0', () => {
+    let s: RunState = {
+      ...startTurtle(1),
+      board: makeStructuredBoard(),
+    };
+    s = { ...s, passive: { ...s.passive, turtleSpotDamage: 0, turtleSpotMisses: 2 } };
+    s = matchAndReplace(clearEvents(s), [s.board[0], s.board[1], s.board[2]]);
+    expect(s.passive.turtleSlot).toBeNull();
+    expect(s.passive.turtleSpotDamage).toBe(0);
+    expect(s.passive.cairnShatteredCount).toBe(1);
+    expect(eventsOf(s, 'cairn_shatter')).toHaveLength(1);
+    expect(eventsOf(s, 'cairn_shatter')[0].amount).toBe(0);
+    // And -20% stays active afterward
+    s = matchAndReplace(clearEvents(s), [s.board[3], s.board[4], s.board[5]]);
+    expect(hasMult(s, 'Off-Spot', T['cairn.unanchoredMult'])).toBe(true);
   });
 });
 

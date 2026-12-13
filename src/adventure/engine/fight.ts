@@ -4117,6 +4117,17 @@ export const removeBoardSlots = (d: Draft, keepMask: readonly boolean[]) => {
   if (d.gear.tarRow !== null && d.gear.tarRow >= rows) {
     d.gear.tarRow = Math.max(0, rows - 1);
   }
+  if (d.passive.turtleSlot !== null) {
+    const mapped = oldToNew[d.passive.turtleSlot] ?? -1;
+    if (mapped >= 0) {
+      d.passive.turtleSlot = mapped;
+    } else if (d.board.length > 0) {
+      const midRow = Math.floor((rows - 1) / 2);
+      d.passive.turtleSlot = Math.min(d.board.length - 1, midRow * GRID_COLS + 1);
+    } else {
+      d.passive.turtleSlot = null;
+    }
+  }
   syncTraps(d);
 };
 

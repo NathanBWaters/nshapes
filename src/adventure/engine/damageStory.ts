@@ -114,7 +114,7 @@ export const STORY_PALETTE = [
 const DAMAGE_LINE_TYPES = new Set<RunEventType>([
   'hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet',
   'hot_streak_hit', 'grudge_release', 'patience', 'pinata_break', 'trap_defused',
-  'board_wipe', 'links_snapped',
+  'board_wipe', 'links_snapped', 'cairn_shatter',
 ]);
 
 const COLLATERAL_EVENT: Record<string, RunEventType> = {
@@ -416,7 +416,14 @@ export const resolveDamageSourceMeta = (
   if (low.includes('combo')) return { id: 'passive:combo', name: PASSIVES.combo.name, kind: 'passive', icon: PASSIVES.combo.icon };
   if (low.includes('big scoop')) return { id: 'passive:big_scoop', name: PASSIVES.big_scoop.name, kind: 'passive', icon: PASSIVES.big_scoop.icon };
   if (low.includes('tidal counter')) return { id: 'passive:tidal_counter', name: PASSIVES.tidal_counter.name, kind: 'passive', icon: PASSIVES.tidal_counter.icon };
-  if (low.includes('monolith crash') || low.includes('cairn shatter') || low === 'unanchored') {
+  if (
+    low.includes('turtle spot') ||
+    low.includes('turtle shatter') ||
+    low === 'off-spot' ||
+    low.includes('monolith crash') ||
+    low.includes('cairn shatter') ||
+    low === 'unanchored'
+  ) {
     return { id: 'passive:living_monument', name: PASSIVES.living_monument.name, kind: 'passive', icon: PASSIVES.living_monument.icon };
   }
   if (low.includes('white-hot ember') || low.includes('ember devour') || low.includes('crucible blaze') || low === 'cold-bite') {

@@ -164,7 +164,7 @@ const COLL_ATTRIBUTION_TYPES: readonly (readonly [
 ];
 
 const FOLLOW_UP_DMG_EVENTS = new Set<RunEventType>([
-  'hit', 'blast', 'laser', 'ricochet', 'pinata_break', 'board_wipe', 'links_snapped',
+  'hit', 'blast', 'laser', 'ricochet', 'pinata_break', 'board_wipe', 'links_snapped', 'cairn_shatter',
 ]);
 
 const FREE_PLAY_COLLATERAL = { explosion: 1, laser: 2, ricochet: 1, connected: 1 } as const;

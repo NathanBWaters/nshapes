@@ -102,11 +102,11 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
   },
   'Cairn Turtle': {
     fighter: 'Cairn Turtle',
-    starterWeapon: 'pinata',
+    starterWeapon: 'mirror-shard',
     maxHearts: 8,
     startingCoins: 110,
     startingHints: 2,
-    tagline: 'Sticky Cairn architect — chisels living monoliths into shattering Piñata cascades.',
+    tagline: 'Turtle Spot anchor — grows one board spot +10 every match on it, stacking Mirror Shard slot power.',
   },
   'Ember Tiger': {
     fighter: 'Ember Tiger',

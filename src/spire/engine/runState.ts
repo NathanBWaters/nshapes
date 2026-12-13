@@ -122,7 +122,7 @@ export const FIGHTER_WANTED_TAGS: Readonly<Record<CharacterName, readonly Synerg
   Panda: ['destruction', 'vitality'],
   'Emperor Penguin': ['prism', 'holo'],
   Axolotl: ['echoes', 'burn'],
-  'Cairn Turtle': ['sticky', 'marks'],
+  'Cairn Turtle': ['board_power', 'field_size'],
   'Ember Tiger': ['burn', 'destruction'],
   'Plump Pig': ['prism', 'holo'],
   'Bandit Raccoon': ['coins', 'marks'],

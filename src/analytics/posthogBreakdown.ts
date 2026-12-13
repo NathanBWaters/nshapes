@@ -274,7 +274,7 @@ const hasAny = (s: string, terms: readonly string[]): boolean => terms.some(t =>
 
 const FIGHTER_PASSIVE_PREFIXES = [
   'scrappy', 'combo', 'hot streak', 'last stand', 'grudge', 'patience', 'big scoop', 'tidal counter', 'zoomies', 'nine lives',
-  'fetch', 'monolith crash', 'cairn shatter', 'unanchored', 'white-hot ember', 'ember devour', 'crucible blaze',
+  'fetch', 'turtle spot', 'turtle shatter', 'off-spot', 'monolith crash', 'cairn shatter', 'unanchored', 'white-hot ember', 'ember devour', 'crucible blaze',
   'cold-bite', 'chromatic rung', 'prism apex', 'quadra apex', 'chromatic ladder', 'grand symphony', 'repeat note',
   'contraband set', 'counterfeit stamp', 'honest tax', '3rd-tap finale', 'blind 3rd finale', 'blind shell',
   'three-shell finale', 'plain tell', 'voltaic storm', 'supercell', 'voltaic arc', 'calm damper',
@@ -335,7 +335,7 @@ const mapToFourPillar = (
 
 const DAMAGE_LINES = new Set<RunEventType>([
   'hit', 'rainbow', 'surge_hit', 'blast', 'laser', 'ricochet', 'hot_streak_hit',
-  'grudge_release', 'patience', 'pinata_break', 'trap_defused', 'board_wipe', 'links_snapped',
+  'grudge_release', 'patience', 'pinata_break', 'trap_defused', 'board_wipe', 'links_snapped', 'cairn_shatter',
 ]);
 const SET_MATH_SKIP = new Set<RunEventType>(['rule', 'hot_streak_hit', 'grudge_release', 'patience', 'trap_defused']);
 const FX_COLLATERAL = new Set(['fx:burn', 'fx:blast', 'fx:laser', 'fx:ricochet', 'fx:link', 'fx:board_wipe']);

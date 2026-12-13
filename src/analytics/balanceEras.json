@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E67",
-  "currentAppVersion": "0.1.389",
+  "currentEraId": "E68",
+  "currentAppVersion": "0.1.390",
   "eras": [
     {
       "id": "E0",
@@ -1367,24 +1367,45 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E68",
+      "minVersion": "0.1.390",
+      "date": "2026-12-13",
+      "commit": "173aab06",
+      "summary": "Simplify Cairn Turtle passive to Turtle Spot (+10 per match on spot, -20% off-spot, 3 consecutive skips shatter for 2x and vanish permanently)",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "0aaf1656be57b08b",
-      "src/adventure/engine/run.ts": "9edd0ea836867db0",
-      "src/adventure/engine/fight.ts": "98b2efdb347da826",
+      "src/adventure/engine/run.ts": "71d5c2355700c176",
+      "src/adventure/engine/fight.ts": "eeaea274d94d3d5a",
       "src/adventure/engine/gear.ts": "b33e7d6cb2863af7",
       "src/adventure/engine/evolutions.ts": "b3ef79c99ed0a155",
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
       "src/adventure/engine/parry.ts": "0da921ecde91194c",
-      "src/adventure/engine/passives.ts": "2a284499dead3ab0",
+      "src/adventure/engine/passives.ts": "6850ae4e5a1773ff",
       "src/adventure/engine/sets.ts": "d5a03d22927598eb",
       "src/adventure/engine/sources.ts": "c37b60e419596503",
       "src/adventure/engine/dealer.ts": "0142302cc0d028ee",
       "src/adventure/engine/surge.ts": "6d0fece810ef00fc",
-      "src/adventure/rules/engine.ts": "866447e672f4f41a",
+      "src/adventure/rules/engine.ts": "455015f0aa203943",
       "src/adventure/loadout.ts": "b6925a1016e8aef1",
       "src/adventure/weaponLevels.ts": "c4f6d631b0c99917",
       "src/adventure/data/rules.ts": "1a7ea280cc4d0a55",
@@ -1399,10 +1420,10 @@
       "src/utils/enemyEffects.ts": "be5db0e52d75b7c5",
       "src/utils/enemyFactory.ts": "d697188a72afd4c8",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "24a8228958cbbe93",
+      "src/spire/data/encounters.ts": "34cbdf2ce8d98248",
       "src/spire/data/events.ts": "508ba88ce19154b1",
       "src/spire/engine/bridge.ts": "93f35435707b9d78",
-      "src/spire/engine/runState.ts": "0fb00319b509a37e",
+      "src/spire/engine/runState.ts": "92fa2854453e48ac",
       "src/spire/engine/mapGen.ts": "34d901aa31368a15"
     },
     "items": {
@@ -1637,7 +1658,7 @@
       "fighters": {
         "Axolotl": "2eb38b1e58ba4011",
         "Bandit Raccoon": "c484c7c71c8505d1",
-        "Cairn Turtle": "38a5391640dfd79c",
+        "Cairn Turtle": "322a86be2a41527a",
         "Chill Capybara": "9def1416a48578c7",
         "Corgi": "36d3dfaf73538aa2",
         "Crafty Platypus": "5a6176469bbad78d",

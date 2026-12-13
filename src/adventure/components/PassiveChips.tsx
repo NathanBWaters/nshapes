@@ -302,17 +302,18 @@ export const PassiveChip: React.FC<{
       break;
     case 'living_monument': {
       alwaysExpanded = true;
-      const cairns = run.board.filter(c => !c.isDud && (c.cairnTier ?? 0) > 0);
-      const count = cairns.length;
-      if (count > 0) {
-        const topTier = cairns.reduce((mx, c) => Math.max(mx, c.cairnTier ?? 0), 0);
-        const minErosion = cairns.reduce((mn, c) => Math.min(mn, c.cairnErosion ?? 99), 99);
-        const maxTier = Math.min(4, Math.max(2, Math.round(passiveTuningOf(run, 'cairn.maxTier') || 3)));
-        const readyShatter = topTier >= maxTier || count >= 2;
-        label = `${count} Cairn${count === 1 ? '' : 's'} · T${topTier}${readyShatter ? '★' : ''}`;
+      if (p.turtleSlot !== null) {
+        const dmg = Math.round(p.turtleSpotDamage);
+        const maxMisses = Math.max(1, Math.round(passiveTuningOf(run, 'cairn.shatterMisses') || 3));
+        const left = Math.max(0, maxMisses - p.turtleSpotMisses);
+        label = p.turtleSpotMisses > 0 ? `+${dmg} · ${left} left` : `Turtle +${dmg}`;
         lit = true;
-        tone = readyShatter ? 'hot' : minErosion <= 1 ? 'warn' : 'lit';
-      } else label = '0 Cairns';
+        tone = left <= 1 ? 'warn' : dmg >= 30 ? 'hot' : 'lit';
+      } else {
+        label = 'Shattered · −20%';
+        lit = true;
+        tone = 'warn';
+      }
       break;
     }
     case 'crucible_blaze': {

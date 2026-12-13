@@ -121,9 +121,20 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
   const selfShadingActive = Boolean(previewRun?.shadingOverrideUntilMs && previewRun.shadingOverrideUntilMs > (previewRun.elapsedMs ?? 0));
   const selfShadingSecs = selfShadingActive && previewRun?.shadingOverrideUntilMs ? Math.max(1, Math.ceil((previewRun.shadingOverrideUntilMs - previewRun.elapsedMs) / 1000)) : 0;
 
+  const turtleSpotOverlay = useMemo(() => {
+    const slot = previewRun?.passive.turtleSlot ?? null;
+    if (!previewRun || slot === null || slot < 0 || slot >= cards.length) return null;
+    return {
+      slot,
+      damage: previewRun.passive.turtleSpotDamage,
+      misses: previewRun.passive.turtleSpotMisses,
+      maxMisses: 3,
+    };
+  }, [previewRun, cards.length]);
+
   const hasSlotOverlay = useMemo(
-    () => Boolean(effectiveSlotBonus?.some(b => b > 0)) || cards.some(c => !c.isDud && !c.isFaceDown && isCardSticky(c)),
-    [effectiveSlotBonus, cards],
+    () => Boolean(turtleSpotOverlay) || Boolean(effectiveSlotBonus?.some(b => b > 0)) || cards.some(c => !c.isDud && !c.isFaceDown && isCardSticky(c)),
+    [turtleSpotOverlay, effectiveSlotBonus, cards],
   );
   const totalSlotBonus = useMemo(() => (effectiveSlotBonus ?? []).reduce((sum, v) => sum + (v > 0 ? v : 0), 0), [effectiveSlotBonus]);
   const gearMods = useMemo(() => (previewRun ? gearModifiers(previewRun) : null), [previewRun]);
@@ -487,7 +498,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
               })}
             </Svg>
           )}
-          {hasSlotOverlay && <BoardSlotOverlay board={cards} slotBonus={effectiveSlotBonus} rows={rowCount} effects={effects} reduced={reducedMotion} />}
+          {hasSlotOverlay && <BoardSlotOverlay board={cards} slotBonus={effectiveSlotBonus} rows={rowCount} effects={effects} reduced={reducedMotion} turtleSpot={turtleSpotOverlay} />}
         </View>
       </View>
 

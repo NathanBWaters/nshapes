@@ -32,6 +32,7 @@ const REPLACE_FOLLOW_UP_DMG: ReadonlySet<RunEventType> = new Set([
   'pinata_break',
   'board_wipe',
   'links_snapped',
+  'cairn_shatter',
 ]);
 
 /** Clock entries and burns closer together than this become one entry. */

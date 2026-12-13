@@ -204,10 +204,10 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   shield_blocked: { color: C.shield, aura: true, bump: ['hearts'], fighter: 'powerup', label: e => (e.text ? e.text.toUpperCase() : 'SHIELDED!') },
 
   // ── 9 Brotato Fighters ───────────────────────────────────────────────────
-  cairn_petrify: { color: '#6F7A82', board: 'sparkle', bump: ['passive:living_monument'], label: txt('CAIRN T1') },
-  cairn_chisel: { color: '#7DAE8A', board: 'sparkle', bump: ['passive:living_monument'], fighter: 'powerup', label: e => e.text ?? `CAIRN T${n(e)}` },
+  cairn_petrify: { color: '#059669', board: 'sparkle', bump: ['passive:living_monument'], label: txt('TURTLE SPOT!') },
+  cairn_chisel: { color: '#10B981', board: 'sparkle', bump: ['passive:living_monument'], fighter: 'powerup', label: e => (e.text ?? `TURTLE +${n(e)}`).toUpperCase() },
   cairn_shatter: { color: C.pinata, board: 'burst', orb: 'damage', to: 'foe', bump: ['passive:living_monument'], shake: true, fighter: 'ecstatic', enemy: 'criticalHit', label: e => (e.text ?? 'SHATTER!').toUpperCase() },
-  cairn_crumble: { color: C.foe, board: 'puff', labelColor: C.sour, label: txt('CRUMBLED!') },
+  cairn_crumble: { color: C.foe, board: 'puff', labelColor: C.sour, label: txt('SHATTERED!') },
   ember_kindle: { color: C.fire, board: 'flame', label: e => (e.text ? e.text.toUpperCase() : 'EMBER!') },
   ember_devour: passiveSpark(C.fire, 'passive:crucible_blaze', e => (e.text ?? 'DEVOURED!').toUpperCase(), { board: 'burst' }),
   ember_ash: { color: C.foe, board: 'puff', labelColor: C.sour, label: txt('ASH DUD!') },

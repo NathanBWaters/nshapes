@@ -19,7 +19,7 @@ export const CHARACTERS: Character[] = [
   mkChar('Corgi', 'Needs more space to zoom around. Much more space.', ['Field Stone', 'Growth Seed'], 'delapouite/sitting-dog'),
   mkChar('Axolotl', 'Slippery tide-rider who scoops Echo Sets and turns every Parry into a splash', ['Echo Stone', 'Time Drop'], 'caro-asercion/axolotl'),
   mkChar('Panda', 'Plush, chill, and fearless on the edge - deals double damage at 1 heart', ['Life Vessel', 'Mending Charm'], 'delapouite/panda'),
-  mkChar('Cairn Turtle', 'Granite sculptor who petrifies and chisels living Cairns into colossal shatters', ['Link Stone', 'Blast Powder'], 'lorc/turtle'),
+  mkChar('Cairn Turtle', 'Marks one board spot that grows +10 damage per match on it, and shatters for 2× if skipped 3 times in a row', ['Link Stone', 'Blast Powder'], 'lorc/turtle'),
   mkChar('Ember Tiger', 'Ember-stoking tiger who devours live White-Hot flames right before they ash', ['Flint Spark', 'Echo Stone'], 'delapouite/tiger-head'),
   mkChar('Plump Pig', 'Chromatic virtuoso climbing ascending differing-trait rungs without ever repeating', ['Crystal Orb', 'Chrono Shard'], 'lorc/pig-face'),
   mkChar('Bandit Raccoon', 'Masked forger who turns exact 1-trait near-misses into explosive Contraband heists', ["Fortune's Favor", 'Mending Charm'], 'delapouite/raccoon-head'),
