@@ -1997,6 +1997,7 @@ const replaceCards = (d: Draft, ids: Set<string>, ended: boolean): number[] => {
   returnToDeck(d, indices.map(i => d.board[i]));
   for (const { slot: i, hasBounty } of stickyBroken) {
     const c = d.board[i];
+    if (!c) continue;
     d.roundStats.tripleCardsCleared += 1;
     if (ended) continue;
     d._lastTriggerSlot = i;
@@ -2037,7 +2038,7 @@ const replaceCards = (d: Draft, ids: Set<string>, ended: boolean): number[] => {
     }
     d.burnIgnitedBy = nextIgn;
   }
-  return indices;
+  return indices.filter(i => i >= 0 && i < d.board.length);
 };
 
 const WEAPON_TRIGGER: Partial<Record<NonNullable<Weapon['specialEffect']>, WeaponTriggerKind>> = {

@@ -1313,8 +1313,13 @@ const takeFromDeck = (d: Draft, positions: readonly number[] = [0]): Card[] => {
       .map(toDeckCard)
       .filter(c => !inPlay.has(c.id));
     d.deck = [...d.deck, ...fresh];
-    if (d.deck.length < needed) {
-      const extra = d._rng.shuffle(buildDeck(d.level, d.attributes, locks)).map((c, idx) => toDeckCard({ ...c, id: `${c.id}-x${d.eventSeq}-${idx}` }));
+    let topUps = 0;
+    while (d.deck.length < needed && topUps < 12) {
+      topUps += 1;
+      const extra = d._rng
+        .shuffle(buildDeck(d.level, d.attributes, locks))
+        .map((c, idx) => toDeckCard({ ...c, id: `${c.id}-x${d.eventSeq}-${topUps}-${idx}` }));
+      if (extra.length === 0) break;
       d.deck = [...d.deck, ...extra];
     }
   }
@@ -1912,7 +1917,10 @@ const ensureParryCounterOnRefill = (
  * commits a deadlocked board, and biases refills during specific Counter-Parry
  * wind-ups so a valid Counter-Set is immediately solvable.
  */
-export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
+export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => {
+  const indices = [...new Set(rawIndices)].filter(
+    i => Number.isInteger(i) && i >= 0 && i < d.board.length
+  );
   if (indices.length === 0) return;
   const m = mods(d);
   const linkedSlotSet = new Set<number>(d.connections.flatMap(c => [c.positionA, c.positionB]));
@@ -1945,6 +1953,7 @@ export const refill = (d: Draft, indices: number[], opts?: RefillOptions) => {
     candidate = [...d.board];
     indices.forEach((idx, i) => {
       let c = sculpted[i];
+      if (!c || idx < 0 || idx >= candidate.length) return;
       if (linkedSlotSet.has(idx)) {
         if (m.linkedRefillStickyMarked) {
           c = {

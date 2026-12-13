@@ -708,4 +708,55 @@ describe('Combat Engine Phase-B Fixes', () => {
       expect(parryCounterMeta({ kind: 'shape', shape: 'squiggle' }).label).toBe('All Bolts Match');
     });
   });
+
+  describe('10. Sparse-board safety when shrinkBoard fires inside REPLACE before refill + growBoard', () => {
+    it('never leaves sparse holes or undefined cards on board when a sticky/pinata break triggers a shrink evolution during REPLACE', () => {
+      // Equip Growth Seed (Sunflower Harvest shrinks 6 on sticky ignition) + Piñata on a 15-card board
+      let s = startFight({
+        level: testLevel({ rules: { boardSize: 15, attributes: ['shape', 'color', 'number'], timer: 120 } }),
+        save: {
+          armory: ['pinata', 'growth-seed', 'field-stone'],
+          charms: ['pinata', 'growth-seed', 'field-stone'],
+          equippedEvolutions: {
+            'growth-seed': 'growth-seed:sunflower-harvest',
+          },
+          unlockedWeaponEvolutions: ['growth-seed:sunflower-harvest'],
+        },
+        features: ['hearts', 'gear', 'rainbow', 'power'],
+        seed: 777,
+      });
+
+      // Prime sunflower-harvest to 1 sticky break away from igniting, and make slots 12, 13, 14 a valid set with a bounty card at slot 14
+      const primedEvos = s.weaponEvolutions.map(e =>
+        e.evoId === 'growth-seed:sunflower-harvest'
+          ? { ...e, progress: Math.max(0, e.target - 1), almostReady: true }
+          : e,
+      );
+      const tailSet = [
+        makeCard('sp-12', 'oval', 'red', 1, 'solid', { wasSticky: true, bounty: 16 }),
+        makeCard('sp-13', 'oval', 'green', 2, 'solid'),
+        makeCard('sp-14', 'oval', 'purple', 3, 'solid', { wasSticky: true, bounty: 16 }),
+      ];
+      const board = [...s.board.slice(0, 12), ...tailSet];
+      s = { ...s, board, weaponEvolutions: primedEvos };
+
+      // Matching tail slots triggers sticky break -> sunflower-harvest shrinkBoard(6) inside replaceCards -> refill -> drain
+      const after = commitMatch(s, tailSet);
+      expect(after.board.length).toBeGreaterThanOrEqual(6);
+      // Every single slot (including dense index check) must be a valid defined Card object
+      for (let i = 0; i < after.board.length; i++) {
+        expect(i in after.board).toBe(true);
+        expect(after.board[i]).toBeDefined();
+        expect(typeof after.board[i].id).toBe('string');
+      }
+      // Subsequent growBoard via field-stone/growth-seed must also stay 100% dense & crash-free
+      const nextSet = allSets(after.board, after.attributes)[0];
+      if (nextSet) {
+        const afterNext = commitMatch(after, nextSet);
+        for (let i = 0; i < afterNext.board.length; i++) {
+          expect(afterNext.board[i]).toBeDefined();
+        }
+      }
+    });
+  });
 });

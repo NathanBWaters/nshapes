@@ -1,6 +1,6 @@
 {
   "name": "nshapes",
-  "version": "0.1.385",
+  "version": "0.1.386",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -65,6 +65,9 @@
     "balance:gauntlet": "npx tsx scripts/balance-gauntlet.ts",
     "balance:comprehensive": "npx tsx scripts/balance-comprehensive.ts",
     "balance:comprehensive:quick": "npx tsx scripts/balance-comprehensive.ts --mode quick",
+    "balance:marathon": "npx tsx scripts/balance-marathon.ts --mode marathon --write",
+    "balance:marathon:deep": "npx tsx scripts/balance-marathon.ts --mode deep --write",
+    "balance:marathon:smoke": "npx tsx scripts/balance-marathon.ts --mode smoke",
     "balance:posthog": "npx tsx scripts/posthog-balance-breakdown.ts",
     "balance:era:check": "npx tsx scripts/balance-eras.ts check",
     "balance:era:record": "npx tsx scripts/balance-eras.ts record",

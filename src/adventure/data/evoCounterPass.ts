@@ -543,8 +543,8 @@ export const EVO_COUNTER_PASS: Readonly<Record<string, EvoCounterOverride>> = {
     stripLegacyFightMult: true,
     ...mult(F.pow2(), [{ kind: 'cardInSet', tag: 'pinata' }], 'Candy Barrage'),
     addPayoffs: ['evolutions'],
-    tagline: 'Hangs 2 Piñatas; Parrying with a Piñata fills the right column, and Piñata matches multiply damage by {evo} × {evo}.',
-    shortVerb: '2 Piñatas; Piñata matches ×({evo}×{evo})',
+    tagline: 'Parrying with a Piñata fills the right column with Piñatas, and Piñata matches multiply damage by {evo} × {evo}.',
+    shortVerb: 'Parry Piñata col; Piñatas ×({evo}×{evo})',
   },
   'odd-one-out:spot-the-difference': {
     mode: 'replace_ascend',
@@ -597,21 +597,21 @@ export const EVO_COUNTER_PASS: Readonly<Record<string, EvoCounterOverride>> = {
   'decoy:private-eye': {
     mode: 'augment_ascend',
     ...dmg(F.pow2(), [{ kind: 'cardInSet', tag: 'marked' }], 'Private Eye'),
-    tagline: 'Exposes Decoys as Marked Holo (+1 Hint); Decoys Mark 2 (×1.15), and Marked matches add {evo} × {evo} damage.',
-    shortVerb: 'Expose Decoys ×1.15; Marked +{evo}×{evo}',
+    tagline: 'Hints expose Decoys as Marked Holo; Decoy matches Mark 2 (×1.15), and Marked matches add {evo} × {evo} damage.',
+    shortVerb: 'Hints expose Decoys; Marked +{evo}×{evo}',
   },
   'decoy:red-herring': {
     mode: 'augment_ascend',
     ...dmg(F.pow2(), [{ kind: 'hasShield' }], 'Red Herring'),
-    tagline: 'Gain Shield; Shielded Decoys blast 3 (+20%), skip Parry blasts row (×1.35), and Shielded matches add {evo} × {evo}.',
-    shortVerb: 'Shield Decoy +20%; Parry trap; +{evo}×{evo}',
+    tagline: 'Skip a Parry for a Shield and row blast (×1.35); Shielded Decoys blast 3 (+20%), and Shielded matches add {evo} × {evo}.',
+    shortVerb: 'Parry trap; Shielded Decoys +20% & +{evo}×{evo}',
   },
   'ice-block:cryo-prism': {
     mode: 'augment_ascend',
     stripLegacyFightMult: true,
     ...dmg(F.pow2(), [{ kind: 'holoOnBoardAtLeast', n: 2 }], 'Cryo Prism'),
-    tagline: 'Turns 2 cards Holo (fire/blasts thaw Ice in a 2×2 Holo blast); with 2+ Holo on board, Matches add {evo} × {evo}.',
-    shortVerb: '2 Holo + thaw blast; 2+ Holo +{evo}×{evo}',
+    tagline: 'Fire or blasts thaw frozen Ice in a 2×2 Holo blast; with 2+ Holo on board, matches add {evo} × {evo} damage.',
+    shortVerb: 'Fire/blast thaws Ice Holo; 2+ Holo +{evo}×{evo}',
   },
   'greedy-chest:mimic-bite': {
     mode: 'replace_ascend',
@@ -642,8 +642,8 @@ export const EVO_COUNTER_PASS: Readonly<Record<string, EvoCounterOverride>> = {
   'life-link:heartblast-ward': {
     mode: 'augment_ascend',
     ...dmg(F.pow2(), [{ kind: 'linksAtLeast', n: 2 }], 'Heartblast Ward'),
-    tagline: 'Links 2 cards; skip Parry (×1.25) or spend Shield (+25%) to blast 4 & Link 2, and 2+ Links add {evo} × {evo}.',
-    shortVerb: 'Link 2; Parry/Shield blast; +{evo}×{evo}',
+    tagline: 'Skip a Parry (×1.25) or spend a Shield (+25%) to blast 4 and Link 2, and 2+ Links add {evo} × {evo} damage.',
+    shortVerb: 'Parry/Shield blast & Link 2; +{evo}×{evo}',
   },
   'life-link:crimson-superpulse': {
     mode: 'augment_ascend',
@@ -775,8 +775,8 @@ export const EVO_COUNTER_PASS: Readonly<Record<string, EvoCounterOverride>> = {
     mode: 'replace_ascend',
     stripLegacyFightMult: true,
     ...dmg(F.mul(4), [{ kind: 'cardInSet', tag: 'marked' }], 'Witch Hunt'),
-    tagline: 'Grants a wave Shield & 3 Marks (skip Parry for 20¢ more), and Marked matches add +4 × {evo} bonus damage.',
-    shortVerb: 'Shield/3 Marks; Marked +4 × {evo}',
+    tagline: 'Skipping a Parry spends 20 coins for a Shield and 3 Marks, and Marked matches add +4 × {evo} bonus damage.',
+    shortVerb: 'Skip Parry (20¢) Shield/Marks; Marked +4 × {evo}',
   },
   'mirror-shard:hall-of-mirrors': {
     mode: 'augment_ascend',
@@ -801,8 +801,8 @@ export const EVO_COUNTER_PASS: Readonly<Record<string, EvoCounterOverride>> = {
     mode: 'augment_ascend',
     stripLegacySetMultPerScale: true,
     ...dmg(F.mul(6), [{ kind: 'traitMatch', match: { color: 'green' } }], 'Frostbite Glide'),
-    tagline: 'Boosts hits ×1.2; Blue matches freeze a Sticky Holo (guards Snowball) and add +6 × {evo} bonus damage.',
-    shortVerb: '×1.2; Blue Sticky Snowball & +6 × {evo}',
+    tagline: 'Blue matches freeze a Sticky Holo (guards Snowball) and add +6 × {evo} bonus damage.',
+    shortVerb: 'Blue Sticky Snowball & +6 × {evo}',
   },
   'devils-bargain:brimstone-contract': {
     mode: 'augment_ascend',
@@ -820,8 +820,8 @@ export const EVO_COUNTER_PASS: Readonly<Record<string, EvoCounterOverride>> = {
   'understudy:dress-rehearsal': {
     mode: 'replace_ascend',
     ...dmg(F.mul(6), [{ kind: 'boardAtMost', n: 11 }], 'Dress Rehearsal'),
-    tagline: 'Shrinks the board by 3 (×1.25 hits); under 12 cards, copy both neighbors and add +6 × {evo} Match damage.',
-    shortVerb: 'Copy both <12 (×1.25) & +6 × {evo}',
+    tagline: 'Shrinks the board by 3; under 12 cards, copy both neighbors and add +6 × {evo} match damage.',
+    shortVerb: 'Shrink 3; copy both <12 & +6 × {evo}',
   },
   'cursed-idol:evil-eye': {
     mode: 'augment_ascend',

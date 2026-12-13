@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E65",
-  "currentAppVersion": "0.1.384",
+  "currentEraId": "E66",
+  "currentAppVersion": "0.1.386",
   "eras": [
     {
       "id": "E0",
@@ -1325,13 +1325,34 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E66",
+      "minVersion": "0.1.386",
+      "date": "2026-12-13",
+      "commit": "74d95e90",
+      "summary": "Cut 10 bolted-on evolution openingEffects back to match/action triggers, fix refill/replaceCards/takeFromDeck sparse-board crash, add multi-core marathon State-of-Balance benchmark",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "0aaf1656be57b08b",
-      "src/adventure/engine/run.ts": "14359e5701c66b9b",
-      "src/adventure/engine/fight.ts": "f0437b81f9695ad6",
+      "src/adventure/engine/run.ts": "14b227772e311c92",
+      "src/adventure/engine/fight.ts": "aac85a84b50c134c",
       "src/adventure/engine/gear.ts": "251ba8cf496282c8",
       "src/adventure/engine/evolutions.ts": "93c818785e30668f",
       "src/adventure/engine/growth.ts": "f130390bfe2e7e09",
@@ -1431,7 +1452,7 @@
         "blast-powder:supernova-core": "fed66a94438b8a27",
         "bounty-poster:dead-or-alive": "4ac03bd07e3f64f0",
         "bounty-poster:most-wanted": "d3105f7da7b70f3a",
-        "bounty-poster:witch-hunt": "92a9a0ac86c842bb",
+        "bounty-poster:witch-hunt": "0e5ceae51dcb7365",
         "cascade-core:ember-swarm": "b3686812fa72d475",
         "cascade-core:solar-flare-loop": "6e9bfbc3b281234a",
         "cascade-core:wildfire-echo": "5eab545cb74c4cf8",
@@ -1466,8 +1487,8 @@
         "cursed-idol:evil-eye": "f4de7a2a1704710d",
         "cursed-idol:hex-monolith": "84ba2865f4544702",
         "decoy:master-counterfeit": "35c3aadfaeb1a175",
-        "decoy:private-eye": "5f1f86f44b567fdc",
-        "decoy:red-herring": "91fc7ea0f6daf25c",
+        "decoy:private-eye": "6e87413afbe8c8cc",
+        "decoy:red-herring": "03af89bbf90c7826",
         "devils-bargain:blood-tithe": "76bdfbc214c3eaec",
         "devils-bargain:brimstone-contract": "2b06ab3ece543d2f",
         "devils-bargain:faustian-zenith": "f56d9ac915feedd2",
@@ -1482,7 +1503,7 @@
         "encore-mask:standing-ovation": "e614f00c6f8f93f1",
         "field-stone:fertile-expanse": "6d6ab88289b1a62f",
         "field-stone:horizon-monolith": "bc6940a8916a03e5",
-        "field-stone:megalith-quiver": "a88136006eb6cfcd",
+        "field-stone:megalith-quiver": "3e5a77e161c6cf2b",
         "flint-spark:cinder-trail": "dc25807a69791f8f",
         "flint-spark:hellfire-corona": "c9496d787aa3a6a9",
         "flint-spark:smelting-forge": "4688b6f6baad23a7",
@@ -1508,10 +1529,10 @@
         "hot-potato:sizzle-sprint": "d727bd9e89ad80cd",
         "hot-potato:volcanic-toss": "7010f313322cbfd2",
         "ice-block:absolute-zero": "1e54f954f921c73e",
-        "ice-block:cryo-prism": "07fdb2b9a6e5f625",
+        "ice-block:cryo-prism": "ccd191d7d8649a72",
         "ice-block:glacier-clock": "fc03f7e62c4c4909",
         "life-link:crimson-superpulse": "0e9bcfad2fcbc073",
-        "life-link:heartblast-ward": "c9e9ff84b2e32e08",
+        "life-link:heartblast-ward": "cec31c01522558e5",
         "life-link:martyrs-retort": "15bb40298ed65e92",
         "life-vessel:bloodline-beam": "15071bef13baa411",
         "life-vessel:titans-pulse": "4777dad623c1387a",
@@ -1534,7 +1555,7 @@
         "odd-one-out:outlier-surge": "396f069104f9b078",
         "odd-one-out:purity-conductor": "aec05280fb01b9f8",
         "odd-one-out:spot-the-difference": "26451ba4090ed603",
-        "pinata:candy-barrage": "29ee46723e0dc05e",
+        "pinata:candy-barrage": "11a7d44287c059bd",
         "pinata:gilded-jackpot": "0052e165b35ffb2c",
         "pinata:powder-keg": "13bf0e0f5a88a7ce",
         "prismatic-ray:orbital-lance": "6aae86ea26643957",
@@ -1548,7 +1569,7 @@
         "rally-horn:vanguard-blast": "7db891d72b45300c",
         "revenge-linker:trap-counter": "fbccc0d8af922180",
         "revenge-linker:tripwire-web": "dbad76227407fcff",
-        "revenge-linker:vendetta-matrix": "5cb960cf866b39d2",
+        "revenge-linker:vendetta-matrix": "5580a70046a42495",
         "rust:alchemical-gold": "abb49f06442b45a7",
         "rust:old-powder": "6f35a345fbf9901e",
         "rust:patina-polish": "c56fd4dfa8911c11",
@@ -1556,7 +1577,7 @@
         "seeker-lens:hoarders-glare": "7d665efd82f0bb3d",
         "seeker-lens:seeker-swarm": "33c868ae2101845b",
         "snowball:avalanche-roll": "a0c7b48ab84afc62",
-        "snowball:frostbite-glide": "1e89b4b29a68b726",
+        "snowball:frostbite-glide": "22db23f104ebcb50",
         "snowball:glacier-juggernaut": "dd033a8105e7341a",
         "soul-harvest:pyre-of-souls": "83df32dc56bf28a1",
         "soul-harvest:reapers-toll": "90a32f0bb65133e0",
@@ -1581,7 +1602,7 @@
         "twin-seed:sprouting-doubles": "519e70350af7f7c3",
         "understudy:body-double": "e29458791d343dfa",
         "understudy:doppelganger-cast": "de0e30747c6aa227",
-        "understudy:dress-rehearsal": "ad5dd9f058db5686",
+        "understudy:dress-rehearsal": "d374d02c4269e59d",
         "war-drum:battle-cadence": "f9804ba078a86466",
         "war-drum:thunder-anthem": "f8b9308dc5a93823",
         "war-drum:warpath-crescendo": "4a90d4b653588c08",

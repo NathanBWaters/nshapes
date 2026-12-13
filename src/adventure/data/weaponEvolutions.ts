@@ -1255,11 +1255,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     ascensionTargetStep: 1,
     enables: ['sticky', 'marks'],
     payoffs: ['parries', 'sticky'],
-    tagline: 'Hangs 2 Piñatas right away; Parrying with a Piñata fills the right column with Piñatas and boosts matches ×1.4.',
+    tagline: 'Parrying with a Piñata fills the right column with Piñatas and boosts all future matches by ×1.4 for the rest of the fight.',
 
-    shortVerb: 'Hang 2 Piñatas; Parry fills right column & ×1.4',
+    shortVerb: 'Parry with a Piñata: fill right column & ×1.4 matches',
 
-    openingEffects: [{ do: 'makeSticky', target: 'random', count: 2, extraHealth: 1, bounty: 16, asPinata: true }],
     rules: [
       on(
         T.parry(),
@@ -1590,10 +1589,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['shields', 'marks'],
     payoffs: ['parries', 'coins'],
     anti: ['parries', 'coins'],
-    tagline: 'Marks 3 cards and grants a wave Shield; skipping a Parry spends 20 coins for a Shield, 3 Marks, and ×1.35 future match damage.',
+    tagline: 'Skipping a Parry spends 20 coins for a wave Shield, 3 Marked cards, and ×1.35 future match damage.',
 
-    shortVerb: 'Shield & 3 Marks; skip Parry (20¢) for Shield & ×1.35',
-    openingEffects: [E.shield(1, 'wave'), E.mark(3)],
+    shortVerb: 'Skip Parry: spend 20 coins for Shield, 3 Marks & ×1.35',
     rules: [
       on(
         T.parrySkipped,
@@ -1939,10 +1937,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 2,
     enables: ['sticky', 'holo', 'color_blue'],
     payoffs: ['color_blue', 'streaks', 'sticky'],
-    tagline: 'Boosts future matches by ×1.2; Blue matches freeze a Sticky Holo card, and Sticky cards protect Snowball (+15% each).',
+    tagline: 'Blue matches freeze a Sticky Holo card; Sticky cards protect Snowball and add +15% match damage each.',
 
-    shortVerb: '×1.2 hits; Blue freezes Sticky Holo & guards Snowball',
-    openingEffects: [E.multX(1.2)],
+    shortVerb: 'Blue freezes Sticky Holo; Sticky guards Snowball & +15%',
     modifiers: {
       stickyProtectsSnowball: true,
       setMultPerScale: [{ scale: 'stickyOnBoard', perUnit: 0.15 }],
@@ -2274,9 +2271,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['echoes'],
     payoffs: ['echoes', 'field_size'],
     anti: ['field_size'],
-    tagline: 'Shrink the board by 3 cards (×1.25 future matches); while under 12 cards, copy both your left and right weapons.',
-    shortVerb: 'Shrink 3 (×1.25); under 12, copy left & right weapons',
-    openingEffects: [E.shrink(3), E.multX(1.25)],
+    tagline: 'Shrink the board by 3 cards; while under 12 cards, copy both your left and right weapons.',
+    shortVerb: 'Shrink 3 cards; under 12, copy left and right weapons',
+    openingEffects: [E.shrink(3)],
     modifiers: {
       understudyCopyBothWhenCompact: true,
     },
@@ -2797,11 +2794,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['marks', 'holo'],
     payoffs: ['hints'],
     anti: ['hints'],
-    tagline: 'Exposes all Decoy pairs as Marked Holo (+1 Hint); Hints expose Decoys and matching Decoys Marks 2 cards for ×1.15 matches.',
+    tagline: 'Hints expose all Decoy pairs as Marked Holo cards, and matching Decoys Marks 2 cards for ×1.15 future matches.',
 
-    shortVerb: 'Expose Decoys Holo; Decoy/Hint Marks & ×1.15 hits',
+    shortVerb: 'Hints expose Decoys Holo; Decoys Mark 2 & ×1.15 hits',
 
-    openingEffects: [{ do: 'transformBoardCards', target: 'decoy_pairs', makeMarked: true, makeHolo: true }, E.hint(1)],
     rules: [
       on(
         T.hintUsed,
@@ -2836,11 +2832,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['shields', 'destruction'],
     payoffs: ['parries', 'shields'],
     anti: ['parries'],
-    tagline: 'Gain a wave Shield; skip a Parry to sacrifice a Decoy for a Shield, 35 row blast, and ×1.35 future matches.',
+    tagline: 'Skip a Parry to sacrifice a Decoy for a wave Shield, 35 row blast, and ×1.35 future matches; Shielded Decoys blast 3 (+20%).',
 
-    shortVerb: 'Wave Shield; skip Parry: 35 row blast & ×1.35 matches',
+    shortVerb: 'Skip Parry: 35 row blast & ×1.35; Shield Decoys +20%',
 
-    openingEffects: [E.shield(1, 'wave')],
     rules: [
       on(
         T.parrySkipped,
@@ -3018,11 +3013,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['holo', 'destruction'],
     payoffs: ['burn', 'hazards'],
     anti: ['hazards', 'burn'],
-    tagline: 'Turns 2 cards Holo; fire or blasts while Ice is frozen thaw it in a 2×2 Holo blast and boost matches ×1.4.',
+    tagline: 'Fire or blasts while Ice is frozen thaw it in a 2×2 Holo blast and boost all future matches by ×1.4.',
 
-    shortVerb: '2 Holo; fire/blast thaws Ice in 2×2 Holo blast',
+    shortVerb: 'Fire/blast thaws Ice in 2×2 Holo blast & ×1.4 hits',
 
-    openingEffects: [E.convert('holo', 2)],
     rules: [
       on(
         T.w('fire'),
@@ -3472,11 +3466,10 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     ascensionTargetStep: 2,
     enables: ['field_size', 'board_power'],
     payoffs: ['field_size', 'board_power'],
-    tagline: 'Every 3rd match adds +2 Board-Slot Power to matched spots; line matches (row/column) add 3 cards, +4 row Slot Power, and +20% damage.',
+    tagline: 'Matching 3 cards in one row or column adds 3 cards, +4 permanent Board-Slot Power to that line, and +20% match damage.',
 
-    shortVerb: '3rd match +2 Slots; line match +3 cards, +4 row & +20%',
+    shortVerb: 'Line match (row/col): +3 cards, +4 line Slots & +20%',
 
-    openingEffects: [E.grow(3), E.empowerSlots(3, 'matched_row')],
     rules: [
       on(
         T.set,
@@ -3484,7 +3477,6 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
         [{ kind: 'setInSingleRow' }],
         'Row by Row +20%!',
       ),
-      on(T.nth(3), [E.empowerSlots(2, 'matched')], undefined, 'Megalith +2!'),
     ],
     onAscend: [E.scaleSlots(1.3, 'all', { minAdd: 3 }), E.multAdd(0.15)],
   }),
@@ -3966,10 +3958,9 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     enables: ['destruction', 'links'],
     payoffs: ['parries', 'vitality', 'shields'],
     anti: ['parries', 'vitality', 'shields'],
-    tagline: 'Links 2 cards; skip a Parry (×1.25) or spend a Shield (+25% damage) to blast 4 cards and Link 2.',
+    tagline: 'Skip a Parry (×1.25) or spend a Shield (+25% damage) to blast 4 cards and Link 2.',
 
-    shortVerb: 'Link 2; skip Parry ×1.25 or spend Shield +25%',
-    openingEffects: [E.link(2)],
+    shortVerb: 'Skip Parry ×1.25 or spend Shield +25%: blast 4 & Link 2',
     rules: [
       on(
         T.parrySkipped,
@@ -4213,9 +4204,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = [
     difficultyTier: 3,
     enables: ['links'],
     payoffs: ['parries', 'links'],
-    tagline: 'Links 2 pairs right away; your next Parry with a Link doubles Link damage and boosts future matches by ×1.3, then ends.',
-    shortVerb: '1-shot: Link 2; Parry doubles Links & ×1.3 future hits',
-    openingEffects: [E.link(2)],
+    tagline: 'Your next Parry with a Link on the board doubles all Link damage and boosts future matches by ×1.3, then ends.',
+    shortVerb: '1-shot: Parry with Link doubles Links & ×1.3 future hits',
     rules: [
       on(
         T.parry(),
