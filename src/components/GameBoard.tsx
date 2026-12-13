@@ -83,6 +83,8 @@ interface GameBoardProps {
   skipEchoRoll?: boolean;
   bounty?: BountyState | null;
   externalMatchedCardIds?: readonly string[];
+  /** Authoritative card IDs currently queued for replacement by the parent engine (e.g. `run.replacing`). Cards kept on the board outside this list (like Cairn Turtle's stone card) stay visible and immediately clickable. */
+  replacingCardIds?: readonly string[];
   suppressAutoCommit?: boolean;
 }
 
@@ -96,7 +98,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   autoPlayerPreferredCardIds, allowLockedCurseMatch = false, dimmedCardIds,
   dimmedOpacity = 0.4, slotRef, onSlotLayout, quietRewards = false, effects = true,
   rng, procAccum, triggerCardSlot, triggerClearSelection, disableSleepyIdle = false,
-  skipEchoRoll = false, bounty = null, externalMatchedCardIds, suppressAutoCommit = false,
+  skipEchoRoll = false, bounty = null, externalMatchedCardIds, replacingCardIds, suppressAutoCommit = false,
 }) => {
   recordComponentRender('GameBoard');
   const rngRef = useRef(rng);
@@ -170,6 +172,11 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
   const isPlayerTurnRef = useRef(isPlayerTurn); isPlayerTurnRef.current = isPlayerTurn;
   const cardsRef = useRef(cards); cardsRef.current = cards;
+  const replacingCardIdsRef = useRef(replacingCardIds); replacingCardIdsRef.current = replacingCardIds;
+  const replacingSet = useMemo(
+    () => (replacingCardIds !== undefined ? new Set(replacingCardIds) : null),
+    [replacingCardIds]
+  );
   const allowLockedCurseMatchRef = useRef(allowLockedCurseMatch); allowLockedCurseMatchRef.current = allowLockedCurseMatch;
   const allowSelectCloggedRef = useRef(allowSelectClogged); allowSelectCloggedRef.current = allowSelectClogged;
   const hintsRef = useRef(playerStats.hints); hintsRef.current = playerStats.hints;
@@ -225,14 +232,30 @@ const GameBoard: React.FC<GameBoardProps> = ({
     });
     setMatchedCardIdsSync(prev => {
       if (prev.length === 0) return prev;
-      const next = prev.filter(id => liveById.has(id));
+      const next = prev.filter(id => {
+        const live = liveById.get(id);
+        if (!live) return false;
+        if (replacingSet !== null) return replacingSet.has(id);
+        return !isCardSticky(live) && !(live.cairnTier && live.cairnTier > 0);
+      });
+      return next.length === prev.length ? prev : next;
+    });
+    setRevealingRewardsSync(prev => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter(r => {
+        const live = liveById.get(r.cardId);
+        if (!live) return false;
+        if (replacingSet !== null) return replacingSet.has(r.cardId) && !isCardSticky(live);
+        if (quietRewards && (isCardSticky(live) || (live.cairnTier ?? 0) > 0)) return false;
+        return true;
+      });
       return next.length === prev.length ? prev : next;
     });
     if (hintCardsRef.current.length > 0 && !hintCardsRef.current.every(canConfirmCard)) {
       hintCardsRef.current = [];
       setHintCards([]);
     }
-  }, [cards, allowLockedCurseMatch, allowSelectClogged]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cards, replacingSet, quietRewards, allowLockedCurseMatch, allowSelectClogged]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     isPlayerTurnRef.current = isPlayerTurn;
@@ -349,16 +372,23 @@ const GameBoard: React.FC<GameBoardProps> = ({
       if (weaponEffects.ricochetCards.length > 0 || connectedCards.length > 0) playSound('ricochet');
 
       const removedIds = affectedCards.filter(c => !isCardSticky(c)).map(c => c.id);
+      const removedIdSet = new Set(removedIds);
       setMatchedCardIdsSync(prev => [...prev, ...removedIds]);
       setSelectedCardsSync(prev => prev.filter(c => !trioIds.has(c.id)));
-      setRevealingRewardsSync(prev => [...prev, ...rewards.map(r => ({ ...r, matchId }))]);
+      const shownRewards =
+        quietRewards && replacingCardIdsRef.current === undefined
+          ? rewards.filter(r => removedIdSet.has(r.cardId))
+          : rewards;
+      if (shownRewards.length > 0) {
+        setRevealingRewardsSync(prev => [...prev, ...shownRewards.map(r => ({ ...r, matchId }))]);
+      }
 
       const hinted = trio.some(c => {
         const rawCard = cards.find(rc => rc.id === c.id);
         return effectiveManualHintIdsRef.current.includes(c.id) || Boolean(rawCard?.isHint) || (glowingCardIds?.includes(c.id) ?? false);
       });
       onMatch(affectedCards, rewards, weaponEffects, { hinted, pickOffsetsMs });
-      scheduleRewardClear(matchId);
+      if (shownRewards.length > 0) scheduleRewardClear(matchId);
       return { valid: true, consumedIds: new Set(removedIds) };
     }
 
@@ -381,7 +411,11 @@ const GameBoard: React.FC<GameBoardProps> = ({
   const handleCardClick = (clickedCard: CardType) => {
     const card = cards.find(c => c.id === clickedCard.id) ?? clickedCard;
     if (!isPlayerTurn || (!isCardSelectable(card, allowLockedCurseMatch) && !allowSelectClogged)) return;
-    if (matchedCardIdsRef.current.includes(card.id) || revealingRewardsRef.current.some(r => r.cardId === card.id)) return;
+    if (
+      matchedCardIdsRef.current.includes(card.id) ||
+      revealingRewardsRef.current.some(r => r.cardId === card.id) ||
+      Boolean(replacingCardIdsRef.current?.includes(card.id))
+    ) return;
     markBoardInteraction();
 
     if (pendingConfirmRef.current) {
@@ -465,7 +499,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
   }, [triggerClearSelection, setSelectedCardsSync]);
 
   useAutoPlayer({
-    isActive: autoPlayer && isPlayerTurn, isPaused, cards, activeAttributes, matchedCardIds,
+    isActive: autoPlayer && isPlayerTurn, isPaused, cards, activeAttributes,
+    matchedCardIds: replacingCardIds ?? matchedCardIds,
     preferredCardIds: autoPlayerPreferredCardIds, onSelectCard: stableHandleCardClick,
   });
 
@@ -477,7 +512,15 @@ const GameBoard: React.FC<GameBoardProps> = ({
             {row.map((card, colIndex) => {
               const selectedIdx = selectedCards.findIndex(c => c.id === card.id);
               const isSelected = selectedIdx >= 0;
-              const isMatched = matchedCardIds.includes(card.id) || Boolean(externalMatchedCardIds?.includes(card.id));
+              const isMatched = replacingSet !== null
+                ? replacingSet.has(card.id) && !isCardSticky(card)
+                : matchedCardIds.includes(card.id) || Boolean(externalMatchedCardIds?.includes(card.id));
+              const rawReward = rewardsByCardId.get(card.id);
+              const activeReward = rawReward && (
+                replacingSet !== null
+                  ? replacingSet.has(card.id) && !isCardSticky(card)
+                  : !(quietRewards && (isCardSticky(card) || (card.cairnTier ?? 0) > 0))
+              ) ? rawReward : undefined;
               const isHint = effectiveManualHintIds.includes(card.id) || Boolean(card.isHint)
                 || (glowingCardIds?.includes(card.id) ?? false) || (tutorialGlowCardIds?.includes(card.id) ?? false);
               const isDimmed = !isSelected && !isHint && (dimmedCardIds?.includes(card.id) ?? false);
@@ -491,7 +534,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                   <BoardSlotContent
                     card={card} isSelected={isSelected} selectionOrder={isSelected ? selectedIdx + 1 : undefined}
                     isMatched={isMatched} isHint={isHint} isMissed={missedCardIds.includes(card.id)}
-                    isConnected={isConnected} reward={rewardsByCardId.get(card.id)} quietRewards={quietRewards}
+                    isConnected={isConnected} reward={activeReward} quietRewards={quietRewards}
                     dealDelayMs={dealDelays.get(card.id) ?? 0} isPlayerTurn={isPlayerTurn} isPaused={isPaused}
                     bounty={bounty} effects={effects} allowLockedCurseMatch={allowLockedCurseMatch}
                     spaciousSingle={spaciousSingleBoard} onClick={stableHandleCardClick} onBurnComplete={handleCardBurnComplete}

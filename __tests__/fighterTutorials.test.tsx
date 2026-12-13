@@ -7,6 +7,8 @@ import { render, fireEvent, act } from '@testing-library/react-native';
 import type { CharacterName } from '@/types';
 import { isValidCombination } from '@/utils/gameUtils';
 import AdventureMode from '@/adventure/AdventureMode';
+import AdventureRun from '@/adventure/components/AdventureRun';
+import { CARD_MOTION } from '@/components/CardMotion';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import {
   FIGHTER_TUTORIALS,
@@ -307,6 +309,98 @@ describe('Fighter Mechanics Tutorials — Adventure Mode UI flows', () => {
     });
     expect(screen.queryByTestId('fighter-tutorial-prompt')).toBeNull();
     expect(screen.getByTestId('camp-fighter-tutorial-Corgi')).toBeTruthy();
+    screen.unmount();
+  });
+
+  it('lets the player click the newly carved Cairn stone card through GameBoard to complete the entire Cairn Turtle tutorial', () => {
+    const save = createSaveBefore('2-2');
+    const cfg = buildFighterTutorialConfig('Cairn Turtle', save);
+    // Pre-mark the Cairn petrify coach tip as seen so the test exercises direct live-board card clicking
+    const tutorialSave: AdventureSave = {
+      ...cfg.tutorialSave,
+      seenCoachMarks: [...cfg.tutorialSave.seenCoachMarks, COACH_KEYS.event('fighter_cairn')],
+    };
+
+    const screen = render(
+      wrap(
+        <AdventureRun
+          level={cfg.level}
+          save={tutorialSave}
+          seed={cfg.seed}
+          featuresOverride={cfg.features}
+          fighterTutorial="Cairn Turtle"
+          sandboxReturnLabel="Done"
+          onSandboxReturn={() => {}}
+          onFinish={() => {}}
+          onQuit={() => {}}
+          onRestart={() => {}}
+          onCoachMarkSeen={() => {}}
+        />
+      )
+    );
+
+    const clickCard = (testId: string) => {
+      const node = screen.getByTestId(testId);
+      expect(node.props.accessibilityState?.disabled).not.toBe(true);
+      fireEvent(node, 'pressIn');
+      fireEvent(node, 'pressOut');
+      fireEvent.press(node);
+    };
+
+    const advanceMatch = () => {
+      act(() => {
+        jest.advanceTimersByTime(CARD_MOTION.confirmMs + 20);
+      });
+      act(() => {
+        jest.advanceTimersByTime(400);
+      });
+    };
+
+    // Match 1 (STEP 1/3): carve the middle card (oval-purple-3-solid) into a Tier 1 stone Cairn
+    expect(screen.getByText('STEP 1/3')).toBeTruthy();
+    act(() => {
+      clickCard('card-oval-green-1-solid');
+      clickCard('card-oval-purple-3-solid');
+      clickCard('card-oval-red-2-solid');
+    });
+    advanceMatch();
+
+    // The newly carved T1 stone card must stay on board (never emptied/disabled) and advance to STEP 2/3
+    expect(screen.getByTestId('card-cairn-badge')).toBeTruthy();
+    expect(screen.getByText('T1')).toBeTruthy();
+    expect(screen.getByText('STEP 2/3')).toBeTruthy();
+
+    // Match 2 (STEP 2/3): tap 2 partner cards + the T1 Cairn stone card (regression: previously unclickable!)
+    act(() => {
+      clickCard('card-squiggle-green-2-solid');
+      clickCard('card-diamond-red-1-solid');
+      clickCard('card-oval-purple-3-solid');
+    });
+    advanceMatch();
+    expect(screen.getByText('T2')).toBeTruthy();
+    // Still growing (T2 -> T3), so STEP 2/3 stays accurate until T3 is ready to shatter
+    expect(screen.getByText('STEP 2/3')).toBeTruthy();
+
+    // Match 3 (STEP 2/3 -> STEP 3/3): tap T2 Cairn stone card to upgrade it to golden T3
+    act(() => {
+      clickCard('card-oval-purple-1-solid');
+      clickCard('card-oval-purple-2-solid');
+      clickCard('card-oval-purple-3-solid');
+    });
+    advanceMatch();
+    expect(screen.getByText('T3')).toBeTruthy();
+    expect(screen.getByText('STEP 3/3')).toBeTruthy();
+
+    // Match 4 (STEP 3/3 -> COMPLETE): tap golden T3 Cairn stone card to shatter it in a 2x2 blast!
+    act(() => {
+      clickCard('card-oval-purple-3-solid');
+      clickCard('card-squiggle-red-3-solid');
+      clickCard('card-diamond-green-3-solid');
+    });
+    advanceMatch();
+    expect(screen.getByText('COMPLETE')).toBeTruthy();
+    expect(screen.getByText(/Cairn Ready!/i)).toBeTruthy();
+
     screen.unmount();
   });
 });

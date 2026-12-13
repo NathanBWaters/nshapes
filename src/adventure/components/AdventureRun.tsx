@@ -2308,7 +2308,7 @@ const AdventureRun: React.FC<Props> = ({
                 tutorialGlowCardIds={activeGlowIds} autoPlayerPreferredCardIds={autoPlayerPreferredCardIds} dimmedCardIds={activeDimIds}
                 dimmedOpacity={liveGuidance?.dimOpacity} onSelectedCountChange={handleSelectedCount} onSelectedCardsChange={handleSelectedCards}
                 onBoardIdleChange={handleBoardIdle} slotRef={slotRef} onSlotLayout={anchors.measure} quietRewards effects={effects}
-                triggerCardSlot={keyCardSlot} triggerClearSelection={clearSelectionTrigger} externalMatchedCardIds={replayDriver ? run.replacing : undefined}
+                triggerCardSlot={keyCardSlot} triggerClearSelection={clearSelectionTrigger} replacingCardIds={run.replacing} externalMatchedCardIds={replayDriver ? run.replacing : undefined}
                 suppressAutoCommit={isReplay} disableSleepyIdle={practice || isFirstLevel || isReplay}
               />
             </CardBoardProvider>

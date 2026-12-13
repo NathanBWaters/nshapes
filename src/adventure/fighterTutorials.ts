@@ -22,7 +22,7 @@ const TUTORIAL_ROWS: readonly TutorialRow[] = [
   ['Emperor Penguin', "Feel Emperor Penguin's 5-second Patience bonus and Rainbow Match Deep Freeze.", 'Wait 5s+ for +5 Patience hits, and match all 3 colors (Rainbow) to Freeze timers while Patience keeps charging!', 20, ['Wait for Patience', 'Deep Freeze'], { showsTraitChecks: true }],
   ['Corgi', "Practice Fetching fresh bonus cards and triggering Corgi's 5th-match Zoomies board refresh.", 'Match glowing bonus cards to Fetch more, and every 5th match unleashes Zoomies (fresh board, 2 Power cards & Shield)!', 20, ['Fetch Bonus', 'Zoomies!']],
   ['Axolotl', "Practice Axolotl's wider golden Perfect Parry window and Big Scoop free Echo Matches.", 'Parry enemy attacks (wider gold sweet spot!) for +8 splash damage and +2 speed toward Big Scoop Echo Matches!', 20, ['Tidal Counter', 'Big Scoop Echo'], { usesParry: true }],
-  ['Cairn Turtle', 'Carve a Sticky Cairn, grow it through matches, and shatter it in a 2×2 blast.', 'Carve a Sticky Cairn, then keep matching through it to grow and shatter it in a 2×2 blast!', 20, ['Carve Cairn', 'Grow Cairn', 'Shatter!']],
+  ['Cairn Turtle', 'Turn a matched card into a stone Cairn that stays on the board, grow it twice, then shatter it in a 2×2 blast.', 'Matching without a stone turns the middle card into a stone Cairn. Match that stone card to grow it (T1 → T2 → T3), then match it at T3 to shatter it in a 2×2 blast!', 20, ['Carve Stone', 'Grow to T3', 'Shatter!']],
   ['Ember Tiger', 'Ignite burning Ember cards and catch them White-Hot right before they turn to Ash.', 'Match burning Embers before they turn to Ash — catch them White-Hot in the final 2.5s for massive damage!', 20, ['Light Ember', 'Devour Ember']],
   ['Plump Pig', "Climb Plump Pig's Chromatic Ladder from 1 differing feature up to 2 and 3 in a row.", 'Climb differing features in order (1 → 2 → 3) for rising damage — never repeat the same count twice!', 20, ['1 Difference', '2 Differences', 'All 3 Different'], { showsTraitChecks: true }],
   ['Bandit Raccoon', "Use Bandit Raccoon's Counterfeit Stamp to turn a 1-feature near-miss into a boosted Contraband hit.", 'With your Stamp ready, play 1-feature near-misses for boosted Contraband hits — avoid 2+ misses!', 15, ['Forge Contraband', 'Recharge Stamp'], { showsTraitChecks: true }],
@@ -74,8 +74,9 @@ export const advanceFighterTutorialTracker = (prev: FighterTutorialTracker, run:
       case 'Axolotl': at(run.passive.tidalCounters >= 1 || c('tidal_counter') >= 1, 1); finish(c('scoop') >= 1, 1); break;
       case 'Cairn Turtle': {
         const maxTier = run.board.reduce((mx, card) => Math.max(mx, card.cairnTier ?? 0), 0);
+        const cairnCount = run.board.filter(card => !card.isDud && (card.cairnTier ?? 0) > 0).length;
         at(c('cairn_petrify') >= 1 || maxTier >= 1, 1);
-        at(c('cairn_chisel') >= 1 || maxTier >= 2 || run.passive.cairnShatteredCount >= 1, 2);
+        at(maxTier >= 3 || cairnCount >= 2 || run.passive.cairnShatteredCount >= 1, 2);
         finish(run.passive.cairnShatteredCount >= 1 || c('cairn_shatter') >= 1, 2); break;
       }
       case 'Ember Tiger': {
@@ -273,17 +274,35 @@ export const computeFighterTutorialGuidance = (
     }
 
     case 'Cairn Turtle': {
-      if (clampedStep === 0) return build(`${voice.hello} Match these 3 to carve a Sticky Cairn!`, 'Match these 3 cards to carve a Sticky Cairn on the board', { target: anyTarget, dimOpacity: 0.42, fallbackMsg: `${voice.hello} Make a match to carve a Sticky Cairn!` });
-      const cairnSets = sets.filter(s => s.some(c => (c.cairnTier ?? 0) > 0)).sort((a, b) => Math.max(...b.map(c => c.cairnTier ?? 0)) - Math.max(...a.map(c => c.cairnTier ?? 0)));
+      if (clampedStep === 0) return build(`${voice.hello} Match these 3 — the middle card turns to stone and stays on the board!`, 'Match these 3 cards to turn the middle card into a stone Cairn (T1)', { target: anyTarget, dimOpacity: 0.42, fallbackMsg: `${voice.hello} Make a match to turn the middle card into a stone Cairn!` });
+      const cairnSets = sets
+        .filter(s => s.some(c => (c.cairnTier ?? 0) > 0))
+        .sort((a, b) => {
+          const aCrash = a.filter(c => (c.cairnTier ?? 0) > 0).length >= 2 ? 1 : 0;
+          const bCrash = b.filter(c => (c.cairnTier ?? 0) > 0).length >= 2 ? 1 : 0;
+          if (bCrash !== aCrash) return bCrash - aCrash;
+          return Math.max(...b.map(c => c.cairnTier ?? 0)) - Math.max(...a.map(c => c.cairnTier ?? 0));
+        });
       const cairnTarget = preferWithHeld(cairnSets, selectedCards);
       if (cairnTarget) {
+        const cairnsInTarget = cairnTarget.filter(c => (c.cairnTier ?? 0) > 0).length;
         const topTier = Math.max(...cairnTarget.map(c => c.cairnTier ?? 0));
-        const msg = topTier >= 3 ? 'Tier 3 Cairn! Match through it now to SHATTER it in a 2×2 blast!'
-          : topTier === 2 ? 'Tier 2 Cairn! Match through it again to reach a 2×2 Shatter!' : 'See the stone Cairn? Match through it to grow it (skipping deals 20% less)!';
-        return build(msg, topTier >= 3 ? 'Match through your Tier 3 Cairn to shatter it in a 2×2 blast!' : `Match through the Sticky Cairn (Tier ${topTier} → 3) to grow it!`, { target: cairnTarget, dimOpacity: 0.42, mood: topTier >= 3 ? 'victory' : 'streak' });
+        const msg = cairnsInTarget >= 2
+          ? 'Two stone cards in one match! Tap these 3 to smash them together in a 2×2 blast!'
+          : topTier >= 3
+            ? 'Golden T3! Tap the stone card with these 2 to SHATTER it in a 2×2 blast!'
+            : topTier === 2
+              ? 'Now it’s T2! Match the stone card once more to charge it to golden T3!'
+              : 'See the stone card (T1)? It stayed on the board — match it to grow it to T2!';
+        const goal = cairnsInTarget >= 2
+          ? 'Match both stone Cairns together to shatter them in a 2×2 blast!'
+          : topTier >= 3
+            ? 'Match your golden T3 stone Cairn to shatter it in a 2×2 blast!'
+            : `Match the stone Cairn (T${topTier} → T${topTier + 1}) to grow it stronger`;
+        return build(msg, goal, { target: cairnTarget, dimOpacity: 0.42, mood: cairnsInTarget >= 2 || topTier >= 3 ? 'victory' : 'streak' });
       }
       const hasCairn = run.board.some(c => !c.isDud && (c.cairnTier ?? 0) > 0);
-      return build(hasCairn ? 'No match with the Cairn yet — clear these 3 to deal it new partners!' : 'That Cairn crumbled! Match these 3 to carve a fresh Sticky Cairn!', hasCairn ? 'Clear a match to deal new partners for your Cairn' : 'Make a match to carve a fresh Cairn', { glowIds: anyGlow, mood: 'curious', useCue: false });
+      return build(hasCairn ? 'No match with the stone card yet — clear these 3 to deal it new partners!' : 'That stone crumbled! Match these 3 to carve a fresh stone Cairn!', hasCairn ? 'Clear a match to deal new partners for your stone Cairn' : 'Make a match to carve a fresh stone Cairn', { glowIds: anyGlow, mood: 'curious', useCue: false });
     }
 
     case 'Ember Tiger': {

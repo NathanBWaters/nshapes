@@ -9,7 +9,7 @@ interface UseAutoPlayerOptions {
   isPaused: boolean;
   cards: Card[];
   activeAttributes: AttributeName[];
-  matchedCardIds: string[];
+  matchedCardIds: readonly string[];
   /** Optional preferred valid Set card IDs (e.g. guided 1-1 missing pattern) */
   preferredCardIds?: string[];
   onSelectCard: (card: Card) => void;

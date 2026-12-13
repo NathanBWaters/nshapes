@@ -401,4 +401,93 @@ describe('Rapid-tap card selection responsiveness', () => {
     });
     expect(onClick).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps an in-place petrified Cairn stone card immediately visible and clickable on the very next match', () => {
+    jest.useFakeTimers();
+    const initialCards: CardType[] = [
+      mkCard('c1', 'oval', 'red', 1),
+      mkCard('c2', 'oval', 'green', 1),
+      mkCard('c3', 'oval', 'purple', 1),
+      mkCard('c4', 'diamond', 'green', 1),
+      mkCard('c5', 'squiggle', 'green', 1),
+      mkCard('c6', 'diamond', 'red', 2),
+    ];
+    const onMatch = jest.fn();
+
+    const Harness: React.FC = () => {
+      const [cards, setCards] = React.useState(initialCards);
+      const [replacing, setReplacing] = React.useState<string[]>([]);
+      const handleMatch = (matched: CardType[]) => {
+        onMatch(matched);
+        // Simulate Cairn Turtle petrifying c2 in place while c1 and c3 leave the board
+        if (matched.some(c => c.id === 'c2') && !matched.some(c => (c.cairnTier ?? 0) > 0)) {
+          setCards(prev =>
+            prev.map(c =>
+              c.id === 'c2'
+                ? { ...c, health: 2, cairnTier: 1, bounty: 10, cairnErosion: 2 }
+                : c
+            )
+          );
+          setReplacing(['c1', 'c3']);
+          setTimeout(() => {
+            setCards(prev =>
+              prev.map(c =>
+                c.id === 'c1'
+                  ? mkCard('c1-new', 'diamond', 'purple', 3)
+                  : c.id === 'c3'
+                    ? mkCard('c3-new', 'squiggle', 'red', 3)
+                    : c
+              )
+            );
+            setReplacing([]);
+          }, 260);
+        }
+      };
+      return (
+        <GameBoard
+          cards={cards}
+          replacingCardIds={replacing}
+          onMatch={handleMatch}
+          onInvalidSelection={jest.fn()}
+          playerStats={DEFAULT_PLAYER_STATS}
+          isPlayerTurn
+          activeAttributes={['shape', 'color', 'number']}
+          quietRewards
+        />
+      );
+    };
+
+    const view = render(<Harness />);
+
+    // Match 1: petrifies c2 (oval-green-1) in place
+    act(() => {
+      fireEvent(view.getByTestId('card-oval-red-1-solid'), 'pressIn');
+      fireEvent(view.getByTestId('card-oval-green-1-solid'), 'pressIn');
+      fireEvent(view.getByTestId('card-oval-purple-1-solid'), 'pressIn');
+    });
+    act(() => {
+      jest.advanceTimersByTime(CARD_MOTION.confirmMs + 10);
+    });
+    expect(onMatch).toHaveBeenCalledTimes(1);
+
+    // Even immediately after Match 1 (before 260ms refill and before 1500ms reward clear),
+    // the petrified Cairn stone c2 must stay visible and clickable!
+    expect(view.getByTestId('card-cairn-badge')).toBeTruthy();
+    act(() => {
+      jest.advanceTimersByTime(300);
+    });
+
+    // Match 2: click c4, c5, and the petrified Cairn stone c2
+    act(() => {
+      fireEvent(view.getByTestId('card-diamond-green-1-solid'), 'pressIn');
+      fireEvent(view.getByTestId('card-squiggle-green-1-solid'), 'pressIn');
+      fireEvent(view.getByTestId('card-oval-green-1-solid'), 'pressIn');
+    });
+    act(() => {
+      jest.advanceTimersByTime(CARD_MOTION.confirmMs + 10);
+    });
+
+    expect(onMatch).toHaveBeenCalledTimes(2);
+    expect(onMatch.mock.calls[1][0].map((c: CardType) => c.id)).toEqual(['c4', 'c5', 'c2']);
+  });
 });
