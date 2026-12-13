@@ -103,8 +103,9 @@ export const TheaterPedestal: React.FC<TheaterPedestalProps> = memo(function The
  * registered Nano Banana 3 extracted RGBA layers (`08-reward-theater`):
  * - Layer 0 (`theater-bg.webp`): matte slate-navy paper backdrop, silky golden volumetric
  *   spotlight shaft, and curved warm wood-grain puppet-theater stage floor with gold rim
- * - Layer 1 (`theater-curtains.webp`): split left/right matte slate-navy pleated paper curtains
- *   that part smoothly open on mount (`scaleX` + `translateX`, `EASE.enterSoft` over `MS.panel`)
+ * - Layer 1 (`theater-curtains.webp`): single unbroken matte slate-navy & gold proscenium valance
+ *   and tied-back pleated drapes that sweep cleanly into frame on mount (`translateY` + subtle `scale`,
+ *   `EASE.enterSoft` over `MS.panel`) with zero center-valance split seam across all viewports & DPRs
  * - Layer 2 (`theater-stars.webp`): hanging cut-paper gold stars on strings & foil ribbons
  *   entering with `OVERLAP.secondaryMs` lag and gentle GPU-only float/glint
  *
@@ -127,14 +128,14 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function Theat
   style,
   testID,
 }) {
-  const { height: winH } = useWindowDimensions();
+  const { width: winW, height: winH } = useWindowDimensions();
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
 
   const isCompact = curtainIntensity === 'compact';
-  const shiftTallPortrait = !isCompact && winH >= 680;
+  const shiftTallPortrait = !isCompact && winH >= 680 && winH > winW;
   const shouldPlayReveal = animateReveal && !reducedMotion && appActive;
   const running = isLive && appActive && !reducedMotion;
 
@@ -229,24 +230,12 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function Theat
     };
   }, [running, showSpotlight, showStars, spotBreath, starFloat]);
 
-  const leftCurtainStyle = useAnimatedStyle(() => {
+  const curtainFrameStyle = useAnimatedStyle(() => {
     const p = curtainOpen.value;
     return {
       transform: [
-        { translateX: p * 24 },
-        { translateY: -p * 6 },
-        { scaleX: 1 + p * 0.42 },
-      ],
-    };
-  });
-
-  const rightCurtainStyle = useAnimatedStyle(() => {
-    const p = curtainOpen.value;
-    return {
-      transform: [
-        { translateX: -p * 24 },
-        { translateY: -p * 6 },
-        { scaleX: 1 + p * 0.42 },
+        { translateY: -p * 16 },
+        { scale: 1 + p * 0.04 },
       ],
     };
   });
@@ -270,6 +259,7 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function Theat
       {showSpotlight ? (
         <View pointerEvents="none" style={shiftTallPortrait ? styles.bgStageShift : StyleSheet.absoluteFillObject}>
           <Nb3Image
+            testID="theater-bg-image"
             source={NB3_BATTLE_UI_ASSETS.theaterBg}
             resizeMode="stretch"
             accessibilityIgnoresInvertColors
@@ -302,7 +292,7 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function Theat
         textureOverlay ?? (textured ? <PaperTextureLayer tone="navy" opacity={0.78} /> : null)
       )}
 
-      {/* Layered matte slate-navy & antique-gold paper curtains — split left/right halves for tactile parting reveal */}
+      {/* Layered matte slate-navy & antique-gold paper proscenium valance & tied-back side drapes */}
       <View
         pointerEvents="none"
         style={[
@@ -311,20 +301,13 @@ export const TheaterCurtain: React.FC<TheaterCurtainProps> = memo(function Theat
           isCompact && styles.curtainLayerCompact,
         ]}
       >
-        <Animated.View style={[styles.curtainHalf, styles.curtainHalfLeft, leftCurtainStyle]}>
+        <Animated.View style={[styles.curtainFrame, curtainFrameStyle]} testID="theater-curtain-frame">
           <Nb3Image
+            testID="theater-curtain-image"
             source={NB3_BATTLE_UI_ASSETS.theaterCurtains}
             resizeMode="stretch"
             accessibilityIgnoresInvertColors
-            style={styles.curtainHalfImgLeft}
-          />
-        </Animated.View>
-        <Animated.View style={[styles.curtainHalf, styles.curtainHalfRight, rightCurtainStyle]}>
-          <Nb3Image
-            source={NB3_BATTLE_UI_ASSETS.theaterCurtains}
-            resizeMode="stretch"
-            accessibilityIgnoresInvertColors
-            style={styles.curtainHalfImgRight}
+            style={styles.fullImg}
           />
         </Animated.View>
       </View>
@@ -369,10 +352,10 @@ const styles = StyleSheet.create({
   },
   bgStageShift: {
     position: 'absolute',
-    top: '-7%',
+    top: '-10%',
     left: 0,
     right: 0,
-    bottom: '7%',
+    bottom: 0,
   },
   curtainLayer: {
     position: 'absolute',
@@ -384,38 +367,15 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   curtainLayerTallShift: {
-    height: '51%',
+    height: '53%',
   },
   curtainLayerCompact: {
     left: -16,
     right: -16,
     height: '52%',
   },
-  curtainHalf: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: '50%',
-    overflow: 'hidden',
-  },
-  curtainHalfLeft: {
-    left: 0,
-  },
-  curtainHalfRight: {
-    right: 0,
-  },
-  curtainHalfImgLeft: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: '200%',
-    height: '100%',
-  },
-  curtainHalfImgRight: {
-    position: 'absolute',
-    top: 0,
-    left: '-100%',
-    width: '200%',
+  curtainFrame: {
+    width: '100%',
     height: '100%',
   },
   starsLayer: {

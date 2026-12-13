@@ -48,6 +48,10 @@ function toWebImgCss(
 
   const css: Record<string, string | number | undefined> = {
     display: 'block',
+    // Defeat Tailwind preflight (`img, video { max-width: 100%; height: auto; }`) so
+    // explicit-size or oversized NB3 layers match React Native's `<Image>` layout model
+    // instead of silently clamping to 100% of their parent container.
+    maxWidth: 'none',
     objectFit: OBJECT_FIT_MAP[resizeMode] ?? 'contain',
     userSelect: 'none',
     WebkitUserDrag: 'none',
@@ -63,7 +67,9 @@ function toWebImgCss(
   if (flat.bottom !== undefined) css.bottom = toCssDimension(flat.bottom);
   if (flat.left !== undefined) css.left = toCssDimension(flat.left);
   if (flat.width !== undefined) css.width = toCssDimension(flat.width);
+  else if (flat.left === 0 && flat.right === 0) css.width = '100%';
   if (flat.height !== undefined) css.height = toCssDimension(flat.height);
+  else if (flat.top === 0 && flat.bottom === 0) css.height = '100%';
   if (flat.minWidth !== undefined) css.minWidth = toCssDimension(flat.minWidth);
   if (flat.minHeight !== undefined) css.minHeight = toCssDimension(flat.minHeight);
   if (flat.maxWidth !== undefined) css.maxWidth = toCssDimension(flat.maxWidth);

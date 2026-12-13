@@ -711,4 +711,56 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
       await listCtx.close();
     }
   });
+
+  test('TheaterCurtain fills full viewport width & bottom edge seamlessly on UnlockReveal across portrait and landscape', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const viewports = [
+      { name: 'iphone-portrait-odd', width: 393, height: 852, dpr: 3 },
+      { name: 'landscape', width: 844, height: 390, dpr: 1 },
+    ];
+
+    for (const vp of viewports) {
+      const ctx = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        deviceScaleFactor: vp.dpr,
+      });
+      const page = await ctx.newPage();
+      try {
+        await page.goto('/dev/results?case=fighter');
+        await expect(page.getByTestId('results-claim-rewards')).toBeVisible({ timeout: 25000 });
+        await page.getByTestId('results-claim-rewards').click();
+        await expect(page.getByTestId('unlock-modal')).toBeVisible({ timeout: 10000 });
+        await page.waitForTimeout(700);
+
+        const metrics = await page.evaluate(() => {
+          const modal = document.querySelector<HTMLElement>('[data-testid="unlock-modal"]');
+          const curtains = Array.from(
+            document.querySelectorAll<HTMLImageElement>('[data-testid="theater-curtain-image"]')
+          );
+          const bg = document.querySelector<HTMLImageElement>('[data-testid="theater-bg-image"]');
+          if (!modal || curtains.length === 0 || !bg) return null;
+          const modalRect = modal.getBoundingClientRect();
+          const curtainRect = curtains[0].getBoundingClientRect();
+          const bgRect = bg.getBoundingClientRect();
+          return {
+            curtainCount: curtains.length,
+            curtainMaxWidth: getComputedStyle(curtains[0]).maxWidth,
+            modalRect: { left: modalRect.left, right: modalRect.right, top: modalRect.top, bottom: modalRect.bottom, width: modalRect.width, height: modalRect.height },
+            curtainRect: { left: curtainRect.left, right: curtainRect.right, top: curtainRect.top, bottom: curtainRect.bottom, width: curtainRect.width, height: curtainRect.height },
+            bgRect: { left: bgRect.left, right: bgRect.right, top: bgRect.top, bottom: bgRect.bottom, width: bgRect.width, height: bgRect.height },
+          };
+        });
+
+        expect(metrics, `[${vp.name}] TheaterCurtain images should render`).not.toBeNull();
+        expect(metrics!.curtainCount, `[${vp.name}] single unbroken curtain image`).toBe(1);
+        expect(metrics!.curtainMaxWidth, `[${vp.name}] Tailwind max-width preflight defeated`).toBe('none');
+        expect(metrics!.curtainRect.left, `[${vp.name}] curtain covers left edge`).toBeLessThanOrEqual(metrics!.modalRect.left + 1);
+        expect(metrics!.curtainRect.right, `[${vp.name}] curtain covers right edge`).toBeGreaterThanOrEqual(metrics!.modalRect.right - 1);
+        expect(metrics!.curtainRect.width, `[${vp.name}] curtain spans full modal width`).toBeGreaterThanOrEqual(metrics!.modalRect.width - 2);
+        expect(metrics!.bgRect.bottom, `[${vp.name}] stage backdrop reaches bottom edge with zero seam`).toBeGreaterThanOrEqual(metrics!.modalRect.bottom - 1);
+      } finally {
+        await ctx.close();
+      }
+    }
+  });
 });

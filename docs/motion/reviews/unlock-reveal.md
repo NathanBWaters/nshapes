@@ -93,3 +93,12 @@ Files: `src/adventure/components/UnlockReveal.tsx`, `LevelResults.tsx`, `Results
 - **Sound timing is reasoned, not measured**: `sfx('unlock')` and `band.audition` do not write to `window.__nshapesCueLog`, so the report has no cue section. The call is on f26, the round frame.
 - **The results behind the opaque reveal keep animating** (both avatars measured moving under it, f0-f99): invisible battery cost. Pausing them needs the results to know the reveal is up (`unlocksRevealed` is false then): a follow-up for LevelResults/the creature rigs.
 - Edge-on hold f17-f19 is 3 frames of rays only: read as the breath before the payoff; shorter makes the swap race return.
+
+## TheaterCurtain framing & opening fix (`unlock-open`, Dec 2026)
+
+| Version | Notes | Capture |
+|---|---|---|
+| before (`c0e15b10`) | Tailwind preflight `img { max-width: 100%; height: auto }` clamped `Nb3Image`'s `width: '200%'` split curtains to `100%`, squeezing the entire curtain into the left half (`0..50%`) and clipping the right half completely off-screen. `bgStageShift` (`top: '-7%', bottom: '7%'`) also exposed a 7% horizontal seam across the bottom. | `motion-out/unlock-open/before` |
+| r1 | Set `maxWidth: 'none'` (plus `StyleSheet.absoluteFill` dimension fill) in `Nb3Image.tsx` and anchored `bgStageShift` (`top: '-10%', bottom: 0`, portrait-only `winH > winW`). Settled curtains filled 100% width with zero bottom seam, but `f23`–`f25` revealed a hard vertical clip chop splitting the center scalloped valance while the two halves crossed inward. | `motion-out/unlock-open/r1` |
+| r2 (final) | Replaced the split halves with one unbroken full-width proscenium `<Nb3Image>` (`theater-curtain-image`) settling cleanly into frame (`translateY: -p * 16`, `scale: 1 + p * 0.04` over `MS.panel` on `EASE.enterSoft`), keeping `OVERLAP.primaryMs` spotlight swell and `OVERLAP.secondaryMs` hanging star lag. Zero center valance tear on `f23`–`f25`, zero vertical seam on odd widths (`393×852 @3x`, `375×667`), zero bottom seam. | `motion-out/unlock-open/r2`, `motion-out/unlock-open/r2/compare-before-vs-r2.png` |
+| reduced | Instant settled full-width proscenium curtain (`opacity` fade only, zero movement or infinite loops). | `motion-out/unlock-open/reduced` |

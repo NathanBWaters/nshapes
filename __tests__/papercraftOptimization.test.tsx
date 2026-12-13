@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { render } from '@testing-library/react-native';
 import {
   CorrugatedPedestal,
@@ -30,6 +30,7 @@ import {
   PaperTitle,
   PassiveArtIcon,
   StitchedButton,
+  TheaterCurtain,
   TornBanner,
   WeaponArtIcon,
 } from '@/components/papercraft';
@@ -223,5 +224,61 @@ describe('Papercraft & Texture Performance Optimizations', () => {
     } finally {
       Object.defineProperty(Platform, 'OS', { value: origOS, configurable: true });
     }
+  });
+
+  it('defeats Tailwind img max-width clamping in Nb3Image on Web and renders TheaterCurtain as a single full-width frame', () => {
+    const origOS = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    try {
+      const fakeSource = { uri: '/assets/papercraft/theater-curtains.webp' };
+
+      const oversized = render(
+        <Nb3Image
+          source={fakeSource}
+          resizeMode="stretch"
+          style={{ position: 'absolute', left: '-100%', width: '200%', height: '100%' }}
+          testID="nb3-oversized"
+        />
+      );
+      const oversizedNode = oversized.toJSON() as { props: { style: Record<string, unknown>; 'data-testid': string } };
+      expect(oversizedNode.props['data-testid']).toBe('nb3-oversized');
+      expect(oversizedNode.props.style.maxWidth).toBe('none');
+      expect(oversizedNode.props.style.width).toBe('200%');
+      oversized.unmount();
+
+      const explicitMax = render(
+        <Nb3Image
+          source={fakeSource}
+          style={{ width: 200, height: 100, maxWidth: 120 }}
+          testID="nb3-explicit-max"
+        />
+      );
+      const explicitMaxNode = explicitMax.toJSON() as { props: { style: Record<string, unknown> } };
+      expect(explicitMaxNode.props.style.maxWidth).toBe(120);
+      explicitMax.unmount();
+
+      const absFill = render(
+        <Nb3Image
+          source={fakeSource}
+          resizeMode="cover"
+          style={StyleSheet.absoluteFill}
+          testID="nb3-abs-fill"
+        />
+      );
+      const absNode = absFill.toJSON() as { props: { style: Record<string, unknown> } };
+      expect(absNode.props.style.width).toBe('100%');
+      expect(absNode.props.style.height).toBe('100%');
+      expect(absNode.props.style.maxWidth).toBe('none');
+      absFill.unmount();
+    } finally {
+      Object.defineProperty(Platform, 'OS', { value: origOS, configurable: true });
+    }
+
+    const curtainTree = render(
+      <TheaterCurtain showPedestal={false} showSpotlight showStars animateReveal={false} testID="test-theater" />
+    );
+    expect(curtainTree.getAllByTestId('theater-curtain-image', { includeHiddenElements: true })).toHaveLength(1);
+    expect(curtainTree.getByTestId('theater-bg-image', { includeHiddenElements: true })).toBeTruthy();
+    curtainTree.unmount();
   });
 });
