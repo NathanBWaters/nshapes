@@ -347,7 +347,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '5-3': {
     headline: 'No Mercy',
-    sentence: 'No hints, 60% weaker time gear, rapid 3-second healing, and double damage give Chrono-Reaper Nyx zero room for sloppy taps.',
+    sentence: 'No hints, 60% weaker time gear, rapid 3-second healing, and double damage leave zero room for sloppy taps against Chrono-Reaper Nyx.',
     visual: 'double_damage',
     badgeText: 'NO HINTS',
   },
