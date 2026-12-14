@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E70",
-  "currentAppVersion": "0.1.392",
+  "currentEraId": "E71",
+  "currentAppVersion": "0.1.395",
   "eras": [
     {
       "id": "E0",
@@ -1430,13 +1430,34 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E71",
+      "minVersion": "0.1.395",
+      "date": "2026-12-14",
+      "commit": "9ae33dc1",
+      "summary": "Remove Starfall Cauldron wager mechanic; overhaul all 62 pre-battle briefs with bespoke 1-sentence copy, authentic mechanic visuals & aligned details",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "6bc7b2dc6c5cd13a",
-      "src/adventure/engine/run.ts": "b18ad39e6eb833f7",
-      "src/adventure/engine/fight.ts": "4997b5bcae93d962",
+      "src/adventure/engine/run.ts": "64eb28711d38259d",
+      "src/adventure/engine/fight.ts": "1f9743b980eb2196",
       "src/adventure/engine/gear.ts": "b33e7d6cb2863af7",
       "src/adventure/engine/evolutions.ts": "270a18198c37bf9b",
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
