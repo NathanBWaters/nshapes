@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-12-13T19:20:11.256Z",
+  "generatedAt": "2026-12-14T07:11:29.831Z",
   "simAnalyticsVersion": "0.1.383",
   "simAnalyticsGeneratedAt": "2026-12-13T06:23:39.667Z",
-  "appVersion": "0.1.390",
+  "appVersion": "0.1.391",
   "mode": "adventure",
   "hasLiveData": false,
   "hasGauntletData": true,
   "soloTester": false,
-  "currentEraId": "E68",
-  "currentEraMinVersion": "0.1.390",
+  "currentEraId": "E69",
+  "currentEraMinVersion": "0.1.391",
   "medianChassisLift": 1,
   "priorK": 30,
   "auditLedger": null,
@@ -16,183 +16,183 @@
     "topHumanRisers": [
       {
         "category": "evolutions",
-        "id": "life-vessel:titans-pulse",
-        "name": "Crack the Vessel",
-        "avgMult": 1.4764,
-        "humanMult": 2.8673,
-        "humanVsAvgRatio": 1.627,
-        "logShift": 0.4867,
-        "avgRank": 26,
-        "humanRank": 3,
-        "rankDelta": 23
-      },
-      {
-        "category": "evolutions",
-        "id": "wild-card:jokers-rainbow",
-        "name": "Joker's Shading",
-        "avgMult": 1.0151,
-        "humanMult": 1.9616,
-        "humanVsAvgRatio": 1.6189,
-        "logShift": 0.4817,
-        "avgRank": 167,
-        "humanRank": 23,
-        "rankDelta": 144
-      },
-      {
-        "category": "weapons",
-        "id": "thorn-bush",
-        "name": "Thorn Bush",
-        "avgMult": 1,
-        "humanMult": 1.5731,
-        "humanVsAvgRatio": 1.563,
-        "logShift": 0.4466,
-        "avgRank": 56,
-        "humanRank": 7,
-        "rankDelta": 49
-      },
-      {
-        "category": "evolutions",
-        "id": "chain-gang:shackle-line",
-        "name": "Sticky Sentence",
-        "avgMult": 1.2333,
-        "humanMult": 2.1801,
-        "humanVsAvgRatio": 1.4809,
-        "logShift": 0.3926,
-        "avgRank": 100,
-        "humanRank": 13,
-        "rankDelta": 87
-      },
-      {
-        "category": "evolutions",
-        "id": "fortunes-blessing:gilded-oracle",
-        "name": "Bounty Atlas",
-        "avgMult": 1.4227,
-        "humanMult": 2.462,
-        "humanVsAvgRatio": 1.4497,
-        "logShift": 0.3714,
-        "avgRank": 36,
-        "humanRank": 6,
-        "rankDelta": 30
-      },
-      {
-        "category": "evolutions",
-        "id": "chain-reaction:crystal-choir",
-        "name": "Ground the Circuit",
-        "avgMult": 1.2896,
-        "humanMult": 2.1831,
-        "humanVsAvgRatio": 1.4182,
-        "logShift": 0.3494,
-        "avgRank": 75,
-        "humanRank": 12,
-        "rankDelta": 63
-      },
-      {
-        "category": "evolutions",
-        "id": "decoy:master-counterfeit",
-        "name": "Shading Mirage",
-        "avgMult": 1.2288,
-        "humanMult": 2.0544,
-        "humanVsAvgRatio": 1.4006,
-        "logShift": 0.3369,
-        "avgRank": 114,
-        "humanRank": 20,
-        "rankDelta": 94
-      },
-      {
-        "category": "evolutions",
-        "id": "neural-network:hivemind-singularity",
-        "name": "Compact Hivemind",
-        "avgMult": 1.2364,
-        "humanMult": 2.0473,
-        "humanVsAvgRatio": 1.3872,
-        "logShift": 0.3273,
-        "avgRank": 95,
-        "humanRank": 21,
-        "rankDelta": 74
-      },
-      {
-        "category": "evolutions",
-        "id": "connector:stitch-and-mend",
-        "name": "Stitch & Mend",
-        "avgMult": 1.4806,
-        "humanMult": 2.4459,
-        "humanVsAvgRatio": 1.3839,
-        "logShift": 0.3249,
-        "avgRank": 25,
-        "humanRank": 7,
-        "rankDelta": 18
-      },
-      {
-        "category": "fighters",
-        "id": "Orange Tabby",
-        "name": "Orange Tabby",
-        "avgMult": 1.3018,
-        "humanMult": 1.8829,
-        "humanVsAvgRatio": 1.3466,
-        "logShift": 0.2976,
-        "avgRank": 7,
-        "humanRank": 1,
-        "rankDelta": 6
-      },
-      {
-        "category": "evolutions",
-        "id": "snowball:glacier-juggernaut",
-        "name": "Avalanche Crash",
-        "avgMult": 1.4983,
-        "humanMult": 2.398,
-        "humanVsAvgRatio": 1.3408,
-        "logShift": 0.2933,
-        "avgRank": 18,
-        "humanRank": 8,
-        "rankDelta": 10
-      },
-      {
-        "category": "evolutions",
         "id": "understudy:doppelganger-cast",
         "name": "Holo Encore",
-        "avgMult": 1.3653,
-        "humanMult": 2.1712,
-        "humanVsAvgRatio": 1.3323,
-        "logShift": 0.2869,
-        "avgRank": 48,
-        "humanRank": 14,
-        "rankDelta": 34
+        "avgMult": 1,
+        "humanMult": 1.9457,
+        "humanVsAvgRatio": 1.7551,
+        "logShift": 0.5625,
+        "avgRank": 168,
+        "humanRank": 21,
+        "rankDelta": 147
+      },
+      {
+        "category": "evolutions",
+        "id": "life-vessel:titans-pulse",
+        "name": "Crack the Vessel",
+        "avgMult": 1.6191,
+        "humanMult": 2.8861,
+        "humanVsAvgRatio": 1.6079,
+        "logShift": 0.4749,
+        "avgRank": 20,
+        "humanRank": 5,
+        "rankDelta": 15
       },
       {
         "category": "evolutions",
         "id": "odd-one-out:outlier-surge",
         "name": "Banish Orange",
-        "avgMult": 1.2493,
-        "humanMult": 1.9506,
-        "humanVsAvgRatio": 1.308,
-        "logShift": 0.2685,
-        "avgRank": 92,
-        "humanRank": 24,
-        "rankDelta": 68
+        "avgMult": 1.4657,
+        "humanMult": 2.5688,
+        "humanVsAvgRatio": 1.5809,
+        "logShift": 0.458,
+        "avgRank": 51,
+        "humanRank": 7,
+        "rankDelta": 44
+      },
+      {
+        "category": "evolutions",
+        "id": "growth-seed:sunflower-harvest",
+        "name": "Prune & Harvest",
+        "avgMult": 1.9153,
+        "humanMult": 3.2127,
+        "humanVsAvgRatio": 1.5131,
+        "logShift": 0.4141,
+        "avgRank": 7,
+        "humanRank": 2,
+        "rankDelta": 5
+      },
+      {
+        "category": "evolutions",
+        "id": "chain-gang:shackle-line",
+        "name": "Sticky Sentence",
+        "avgMult": 1.3622,
+        "humanMult": 2.2656,
+        "humanVsAvgRatio": 1.5003,
+        "logShift": 0.4056,
+        "avgRank": 96,
+        "humanRank": 11,
+        "rankDelta": 85
+      },
+      {
+        "category": "evolutions",
+        "id": "chain-reaction:crystal-choir",
+        "name": "Ground the Circuit",
+        "avgMult": 1.4093,
+        "humanMult": 2.2108,
+        "humanVsAvgRatio": 1.415,
+        "logShift": 0.3472,
+        "avgRank": 72,
+        "humanRank": 12,
+        "rankDelta": 60
+      },
+      {
+        "category": "evolutions",
+        "id": "connector:stitch-and-mend",
+        "name": "Stitch & Mend",
+        "avgMult": 1.5494,
+        "humanMult": 2.3735,
+        "humanVsAvgRatio": 1.3818,
+        "logShift": 0.3234,
+        "avgRank": 31,
+        "humanRank": 10,
+        "rankDelta": 21
+      },
+      {
+        "category": "evolutions",
+        "id": "tightrope:high-wire-act",
+        "name": "Tighter Rope",
+        "avgMult": 2.0583,
+        "humanMult": 3.1192,
+        "humanVsAvgRatio": 1.367,
+        "logShift": 0.3126,
+        "avgRank": 5,
+        "humanRank": 3,
+        "rankDelta": 2
+      },
+      {
+        "category": "evolutions",
+        "id": "snowball:glacier-juggernaut",
+        "name": "Avalanche Crash",
+        "avgMult": 1.6176,
+        "humanMult": 2.4439,
+        "humanVsAvgRatio": 1.3628,
+        "logShift": 0.3095,
+        "avgRank": 21,
+        "humanRank": 9,
+        "rankDelta": 12
       },
       {
         "category": "evolutions",
         "id": "seeker-lens:eureka-flash",
         "name": "Blind Genius",
-        "avgMult": 2.5305,
-        "humanMult": 3.9448,
-        "humanVsAvgRatio": 1.306,
-        "logShift": 0.267,
+        "avgMult": 2.7112,
+        "humanMult": 4.0479,
+        "humanVsAvgRatio": 1.3468,
+        "logShift": 0.2977,
         "avgRank": 1,
         "humanRank": 1,
         "rankDelta": 0
       },
       {
         "category": "evolutions",
-        "id": "clarity-lens:prism-optics",
-        "name": "All-Same Lens",
-        "avgMult": 1.205,
-        "humanMult": 1.8683,
-        "humanVsAvgRatio": 1.2989,
-        "logShift": 0.2615,
-        "avgRank": 136,
-        "humanRank": 29,
-        "rankDelta": 107
+        "id": "wild-card:stacked-deck",
+        "name": "Wild Piñata",
+        "avgMult": 1.1567,
+        "humanMult": 1.7195,
+        "humanVsAvgRatio": 1.3409,
+        "logShift": 0.2934,
+        "avgRank": 161,
+        "humanRank": 39,
+        "rankDelta": 122
+      },
+      {
+        "category": "fighters",
+        "id": "Orange Tabby",
+        "name": "Orange Tabby",
+        "avgMult": 1.2761,
+        "humanMult": 1.8709,
+        "humanVsAvgRatio": 1.3195,
+        "logShift": 0.2773,
+        "avgRank": 5,
+        "humanRank": 1,
+        "rankDelta": 4
+      },
+      {
+        "category": "evolutions",
+        "id": "fog-lantern:smoke-bomb",
+        "name": "Fog Horn Hint",
+        "avgMult": 1.2616,
+        "humanMult": 1.8078,
+        "humanVsAvgRatio": 1.2926,
+        "logShift": 0.2566,
+        "avgRank": 148,
+        "humanRank": 32,
+        "rankDelta": 116
+      },
+      {
+        "category": "evolutions",
+        "id": "growth-seed:world-tree",
+        "name": "1-2-3 Sprout",
+        "avgMult": 1.2085,
+        "humanMult": 1.7285,
+        "humanVsAvgRatio": 1.2902,
+        "logShift": 0.2548,
+        "avgRank": 155,
+        "humanRank": 37,
+        "rankDelta": 118
+      },
+      {
+        "category": "evolutions",
+        "id": "pinata:gilded-jackpot",
+        "name": "Gilded Jackpot",
+        "avgMult": 1.2696,
+        "humanMult": 1.8135,
+        "humanVsAvgRatio": 1.2885,
+        "logShift": 0.2535,
+        "avgRank": 145,
+        "humanRank": 28,
+        "rankDelta": 117
       }
     ],
     "topHumanFallers": [
@@ -200,180 +200,180 @@
         "category": "evolutions",
         "id": "rally-horn:brass-apocalypse",
         "name": "Brass Apocalypse",
-        "avgMult": 1.4839,
-        "humanMult": 1.011,
-        "humanVsAvgRatio": 0.5708,
-        "logShift": -0.5608,
+        "avgMult": 1.587,
+        "humanMult": 1,
+        "humanVsAvgRatio": 0.5684,
+        "logShift": -0.5649,
         "avgRank": 23,
-        "humanRank": 167,
-        "rankDelta": -144
+        "humanRank": 168,
+        "rankDelta": -145
       },
       {
         "category": "evolutions",
         "id": "greedy-chest:treasure-hunt",
         "name": "Gilded Expansion",
-        "avgMult": 1.6325,
-        "humanMult": 1.2013,
-        "humanVsAvgRatio": 0.6165,
-        "logShift": -0.4837,
-        "avgRank": 10,
-        "humanRank": 161,
-        "rankDelta": -151
-      },
-      {
-        "category": "weapons",
-        "id": "mending-charm",
-        "name": "Mending Charm",
-        "avgMult": 2.7078,
-        "humanMult": 1.7963,
-        "humanVsAvgRatio": 0.6591,
-        "logShift": -0.4168,
-        "avgRank": 1,
-        "humanRank": 3,
-        "rankDelta": -2
-      },
-      {
-        "category": "evolutions",
-        "id": "prismatic-ray:orbital-lance",
-        "name": "Dull the Beam",
-        "avgMult": 1.2965,
-        "humanMult": 1.0218,
-        "humanVsAvgRatio": 0.6603,
-        "logShift": -0.4151,
-        "avgRank": 72,
-        "humanRank": 166,
-        "rankDelta": -94
-      },
-      {
-        "category": "evolutions",
-        "id": "chaos-shard:shatterstorm",
-        "name": "Wipe Catcher",
-        "avgMult": 1.2609,
-        "humanMult": 1.0788,
-        "humanVsAvgRatio": 0.7168,
-        "logShift": -0.333,
-        "avgRank": 87,
-        "humanRank": 165,
-        "rankDelta": -78
-      },
-      {
-        "category": "evolutions",
-        "id": "long-fuse:playing-with-fire",
-        "name": "Blue Douse",
-        "avgMult": 1.66,
-        "humanMult": 1.4224,
-        "humanVsAvgRatio": 0.7178,
-        "logShift": -0.3315,
-        "avgRank": 8,
-        "humanRank": 100,
-        "rankDelta": -92
-      },
-      {
-        "category": "evolutions",
-        "id": "encore-mask:second-act",
-        "name": "Encore Echo",
-        "avgMult": 1.5404,
-        "humanMult": 1.3389,
-        "humanVsAvgRatio": 0.7282,
-        "logShift": -0.3172,
+        "avgMult": 1.7176,
+        "humanMult": 1.1799,
+        "humanVsAvgRatio": 0.6196,
+        "logShift": -0.4786,
         "avgRank": 13,
-        "humanRank": 146,
-        "rankDelta": -133
-      },
-      {
-        "category": "evolutions",
-        "id": "fortunes-favor:midas-cascade",
-        "name": "Golden Numbers",
-        "avgMult": 1.2711,
-        "humanMult": 1.1077,
-        "humanVsAvgRatio": 0.7301,
-        "logShift": -0.3146,
-        "avgRank": 82,
-        "humanRank": 164,
-        "rankDelta": -82
+        "humanRank": 162,
+        "rankDelta": -149
       },
       {
         "category": "weapons",
         "id": "pinata",
         "name": "Piñata",
-        "avgMult": 2.142,
-        "humanMult": 1.5993,
-        "humanVsAvgRatio": 0.7418,
-        "logShift": -0.2986,
+        "avgMult": 2.0401,
+        "humanMult": 1.4049,
+        "humanVsAvgRatio": 0.6524,
+        "logShift": -0.4271,
+        "avgRank": 3,
+        "humanRank": 32,
+        "rankDelta": -29
+      },
+      {
+        "category": "evolutions",
+        "id": "rust:alchemical-gold",
+        "name": "Gilded Liquidation",
+        "avgMult": 2.2121,
+        "humanMult": 1.6198,
+        "humanVsAvgRatio": 0.6605,
+        "logShift": -0.4147,
         "avgRank": 4,
-        "humanRank": 5,
-        "rankDelta": -1
+        "humanRank": 55,
+        "rankDelta": -51
+      },
+      {
+        "category": "evolutions",
+        "id": "prismatic-ray:orbital-lance",
+        "name": "Dull the Beam",
+        "avgMult": 1.4115,
+        "humanMult": 1.0394,
+        "humanVsAvgRatio": 0.6642,
+        "logShift": -0.4091,
+        "avgRank": 71,
+        "humanRank": 166,
+        "rankDelta": -95
+      },
+      {
+        "category": "evolutions",
+        "id": "long-fuse:playing-with-fire",
+        "name": "Blue Douse",
+        "avgMult": 1.8416,
+        "humanMult": 1.4267,
+        "humanVsAvgRatio": 0.6988,
+        "logShift": -0.3584,
+        "avgRank": 8,
+        "humanRank": 131,
+        "rankDelta": -123
+      },
+      {
+        "category": "weapons",
+        "id": "fog-lantern",
+        "name": "Fog Lantern",
+        "avgMult": 2.0446,
+        "humanMult": 1.5159,
+        "humanVsAvgRatio": 0.7024,
+        "logShift": -0.3532,
+        "avgRank": 2,
+        "humanRank": 12,
+        "rankDelta": -10
+      },
+      {
+        "category": "evolutions",
+        "id": "fortunes-favor:midas-cascade",
+        "name": "Golden Numbers",
+        "avgMult": 1.3781,
+        "humanMult": 1.1272,
+        "humanVsAvgRatio": 0.7378,
+        "logShift": -0.3041,
+        "avgRank": 89,
+        "humanRank": 165,
+        "rankDelta": -76
       },
       {
         "category": "evolutions",
         "id": "odd-one-out:purity-conductor",
         "name": "Number Lock",
-        "avgMult": 1.5328,
-        "humanMult": 1.363,
-        "humanVsAvgRatio": 0.7449,
+        "avgMult": 1.7384,
+        "humanMult": 1.4357,
+        "humanVsAvgRatio": 0.745,
         "logShift": -0.2944,
-        "avgRank": 15,
-        "humanRank": 141,
-        "rankDelta": -126
-      },
-      {
-        "category": "evolutions",
-        "id": "bounty-poster:most-wanted",
-        "name": "Dead-Eye Parry",
-        "avgMult": 1.4594,
-        "humanMult": 1.2992,
-        "humanVsAvgRatio": 0.7458,
-        "logShift": -0.2933,
-        "avgRank": 28,
-        "humanRank": 151,
-        "rankDelta": -123
+        "avgRank": 12,
+        "humanRank": 127,
+        "rankDelta": -115
       },
       {
         "category": "evolutions",
         "id": "life-vessel:vital-bastion",
         "name": "Pristine Edge",
-        "avgMult": 1.5852,
-        "humanMult": 1.4195,
-        "humanVsAvgRatio": 0.7502,
-        "logShift": -0.2874,
+        "avgMult": 1.7396,
+        "humanMult": 1.4447,
+        "humanVsAvgRatio": 0.7491,
+        "logShift": -0.2889,
         "avgRank": 11,
-        "humanRank": 103,
-        "rankDelta": -92
+        "humanRank": 105,
+        "rankDelta": -94
       },
       {
-        "category": "evolutions",
-        "id": "prismatic-ray:prism-refraction",
-        "name": "Holo Refraction",
-        "avgMult": 1.0963,
-        "humanMult": 1,
-        "humanVsAvgRatio": 0.7642,
-        "logShift": -0.269,
-        "avgRank": 157,
-        "humanRank": 168,
-        "rankDelta": -11
-      },
-      {
-        "category": "fighters",
-        "id": "Ember Tiger",
-        "name": "Ember Tiger",
-        "avgMult": 1.2051,
-        "humanMult": 1,
-        "humanVsAvgRatio": 0.7726,
-        "logShift": -0.258,
-        "avgRank": 11,
-        "humanRank": 15,
-        "rankDelta": -4
+        "category": "weapons",
+        "id": "mending-charm",
+        "name": "Mending Charm",
+        "avgMult": 2.6072,
+        "humanMult": 2.0824,
+        "humanVsAvgRatio": 0.7567,
+        "logShift": -0.2788,
+        "avgRank": 1,
+        "humanRank": 1,
+        "rankDelta": 0
       },
       {
         "category": "evolutions",
         "id": "mirror-shard:looking-glass",
         "name": "Twin Number Lock",
-        "avgMult": 1.5112,
-        "humanMult": 1.4018,
-        "humanVsAvgRatio": 0.7771,
-        "logShift": -0.2522,
-        "avgRank": 16,
-        "humanRank": 128,
+        "avgMult": 1.6955,
+        "humanMult": 1.4276,
+        "humanVsAvgRatio": 0.7595,
+        "logShift": -0.2751,
+        "avgRank": 15,
+        "humanRank": 130,
+        "rankDelta": -115
+      },
+      {
+        "category": "evolutions",
+        "id": "fortunes-blessing:gilded-oracle",
+        "name": "Bounty Atlas",
+        "avgMult": 1.3842,
+        "humanMult": 1.1664,
+        "humanVsAvgRatio": 0.7601,
+        "logShift": -0.2743,
+        "avgRank": 86,
+        "humanRank": 164,
+        "rankDelta": -78
+      },
+      {
+        "category": "evolutions",
+        "id": "life-link:crimson-superpulse",
+        "name": "Heart Sacrifice Beam",
+        "avgMult": 1.5283,
+        "humanMult": 1.2922,
+        "humanVsAvgRatio": 0.7627,
+        "logShift": -0.2709,
+        "avgRank": 35,
+        "humanRank": 149,
+        "rankDelta": -114
+      },
+      {
+        "category": "evolutions",
+        "id": "greedy-chest:mimic-bite",
+        "name": "Mimic Compact",
+        "avgMult": 1.5274,
+        "humanMult": 1.2923,
+        "humanVsAvgRatio": 0.7632,
+        "logShift": -0.2702,
+        "avgRank": 36,
+        "humanRank": 148,
         "rankDelta": -112
       }
     ]
@@ -383,7 +383,7 @@
       "kind": "STALE_DATA",
       "category": "global",
       "severity": "warn",
-      "detail": "balance-analytics.json is stamped v0.1.383 (generated 2026-12-13T06:23:39.667Z) while current era E68 starts at v0.1.390. Re-run `npm run balance:atlas` to refresh simulation priors."
+      "detail": "balance-analytics.json is stamped v0.1.383 (generated 2026-12-13T06:23:39.667Z) while current era E69 starts at v0.1.391. Re-run `npm run balance:atlas` to refresh simulation priors."
     },
     {
       "kind": "ABSOLUTE_COLLAPSE",
@@ -404,10 +404,18 @@
     {
       "kind": "HUMAN_DROUGHT_GAP",
       "category": "weapons",
-      "itemId": "long-fuse",
-      "itemName": "Long Fuse",
+      "itemId": "twin-seed",
+      "itemName": "Twin Seed",
       "severity": "info",
-      "detail": "Drops -17% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.17× → human=1.81×)"
+      "detail": "Drops -12% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.42× → human=1.32×)"
+    },
+    {
+      "kind": "HUMAN_DROUGHT_GAP",
+      "category": "weapons",
+      "itemId": "fog-lantern",
+      "itemName": "Fog Lantern",
+      "severity": "info",
+      "detail": "Drops -30% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.04× → human=1.52×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -415,47 +423,7 @@
       "itemId": "tar-pit",
       "itemName": "Tar Pit",
       "severity": "info",
-      "detail": "Rises +29% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.05× → human=1.36×)"
-    },
-    {
-      "kind": "HUMAN_DROUGHT_GAP",
-      "category": "weapons",
-      "itemId": "encore-mask",
-      "itemName": "Encore Mask",
-      "severity": "info",
-      "detail": "Rises +15% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.30× → human=1.51×)"
-    },
-    {
-      "kind": "HUMAN_DROUGHT_GAP",
-      "category": "weapons",
-      "itemId": "chain-reaction",
-      "itemName": "Chain Reaction",
-      "severity": "info",
-      "detail": "Drops -14% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.48× → human=1.29×)"
-    },
-    {
-      "kind": "HUMAN_DROUGHT_GAP",
-      "category": "weapons",
-      "itemId": "wild-card",
-      "itemName": "Wild Card",
-      "severity": "info",
-      "detail": "Rises +14% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.57× → human=1.80×)"
-    },
-    {
-      "kind": "HUMAN_DROUGHT_GAP",
-      "category": "weapons",
-      "itemId": "rust",
-      "itemName": "Rust",
-      "severity": "info",
-      "detail": "Rises +18% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.26× → human=1.49×)"
-    },
-    {
-      "kind": "HUMAN_DROUGHT_GAP",
-      "category": "weapons",
-      "itemId": "thorn-bush",
-      "itemName": "Thorn Bush",
-      "severity": "info",
-      "detail": "Rises +56% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.00× → human=1.57×)"
+      "detail": "Rises +26% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.39× → human=1.84×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -463,7 +431,7 @@
       "itemId": "devils-bargain",
       "itemName": "Devil's Bargain",
       "severity": "info",
-      "detail": "Drops -22% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.16× → human=1.70×)"
+      "detail": "Rises +14% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.53× → human=1.83×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -471,7 +439,7 @@
       "itemId": "pinata",
       "itemName": "Piñata",
       "severity": "info",
-      "detail": "Drops -26% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.14× → human=1.60×)"
+      "detail": "Drops -35% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.04× → human=1.40×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -479,7 +447,7 @@
       "itemId": "rainbow-charm",
       "itemName": "Rainbow Charm",
       "severity": "info",
-      "detail": "Rises +22% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.15× → human=1.41×)"
+      "detail": "Rises +24% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.12× → human=1.48×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -487,15 +455,15 @@
       "itemId": "rally-horn",
       "itemName": "Rally Horn",
       "severity": "info",
-      "detail": "Rises +18% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.23× → human=1.45×)"
+      "detail": "Rises +20% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.19× → human=1.50×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
       "category": "weapons",
-      "itemId": "decoy",
-      "itemName": "Decoy",
+      "itemId": "life-link",
+      "itemName": "Life Link",
       "severity": "info",
-      "detail": "Rises +15% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.22× → human=1.41×)"
+      "detail": "Rises +18% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.01× → human=1.26×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -503,23 +471,7 @@
       "itemId": "mirror-shard",
       "itemName": "Mirror Shard",
       "severity": "info",
-      "detail": "Rises +28% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.06× → human=1.36×)"
-    },
-    {
-      "kind": "HUMAN_DROUGHT_GAP",
-      "category": "weapons",
-      "itemId": "fortunes-blessing",
-      "itemName": "Fortune's Blessing",
-      "severity": "info",
-      "detail": "Rises +15% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.25× → human=1.44×)"
-    },
-    {
-      "kind": "HUMAN_DROUGHT_GAP",
-      "category": "weapons",
-      "itemId": "connector",
-      "itemName": "Link Stone",
-      "severity": "info",
-      "detail": "Drops -13% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.44× → human=1.26×)"
+      "detail": "Rises +21% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.04× → human=1.34×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -527,7 +479,15 @@
       "itemId": "prismatic-ray",
       "itemName": "Prismatic Ray",
       "severity": "info",
-      "detail": "Drops -16% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.22× → human=1.03×)"
+      "detail": "Drops -20% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.18× → human=1.00×)"
+    },
+    {
+      "kind": "HUMAN_DROUGHT_GAP",
+      "category": "weapons",
+      "itemId": "fortunes-favor",
+      "itemName": "Fortune's Favor",
+      "severity": "info",
+      "detail": "Drops -14% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.39× → human=1.27×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -535,7 +495,7 @@
       "itemId": "field-stone",
       "itemName": "Field Stone",
       "severity": "info",
-      "detail": "Drops -21% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.53× → human=1.23×)"
+      "detail": "Drops -20% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.33× → human=1.12×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -543,23 +503,23 @@
       "itemId": "mending-charm",
       "itemName": "Mending Charm",
       "severity": "info",
-      "detail": "Drops -34% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.71× → human=1.80×)"
+      "detail": "Drops -24% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.61× → human=2.08×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
       "category": "evolutions",
-      "itemId": "fortunes-blessing:gilded-oracle",
-      "itemName": "Bounty Atlas",
+      "itemId": "rust:alchemical-gold",
+      "itemName": "Gilded Liquidation",
       "severity": "info",
-      "detail": "Rises +45% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.42× → human=2.46×)"
+      "detail": "Drops -34% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.21× → human=1.62×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
       "category": "evolutions",
-      "itemId": "wild-card:jokers-rainbow",
-      "itemName": "Joker's Shading",
+      "itemId": "growth-seed:sunflower-harvest",
+      "itemName": "Prune & Harvest",
       "severity": "info",
-      "detail": "Rises +62% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.02× → human=1.96×)"
+      "detail": "Rises +51% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.92× → human=3.21×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -567,7 +527,23 @@
       "itemId": "prismatic-ray:orbital-lance",
       "itemName": "Dull the Beam",
       "severity": "info",
-      "detail": "Drops -34% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.30× → human=1.02×)"
+      "detail": "Drops -34% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.41× → human=1.04×)"
+    },
+    {
+      "kind": "HUMAN_DROUGHT_GAP",
+      "category": "evolutions",
+      "itemId": "understudy:doppelganger-cast",
+      "itemName": "Holo Encore",
+      "severity": "info",
+      "detail": "Rises +76% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.00× → human=1.95×)"
+    },
+    {
+      "kind": "HUMAN_DROUGHT_GAP",
+      "category": "evolutions",
+      "itemId": "odd-one-out:outlier-surge",
+      "itemName": "Banish Orange",
+      "severity": "info",
+      "detail": "Rises +58% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.47× → human=2.57×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -575,7 +551,7 @@
       "itemId": "chain-gang:shackle-line",
       "itemName": "Sticky Sentence",
       "severity": "info",
-      "detail": "Rises +48% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.23× → human=2.18×)"
+      "detail": "Rises +50% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.36× → human=2.27×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -583,7 +559,15 @@
       "itemId": "life-vessel:titans-pulse",
       "itemName": "Crack the Vessel",
       "severity": "info",
-      "detail": "Rises +63% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.48× → human=2.87×)"
+      "detail": "Rises +61% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.62× → human=2.89×)"
+    },
+    {
+      "kind": "HUMAN_DROUGHT_GAP",
+      "category": "evolutions",
+      "itemId": "long-fuse:playing-with-fire",
+      "itemName": "Blue Douse",
+      "severity": "info",
+      "detail": "Drops -30% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.84× → human=1.43×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -591,7 +575,7 @@
       "itemId": "rally-horn:brass-apocalypse",
       "itemName": "Brass Apocalypse",
       "severity": "info",
-      "detail": "Drops -43% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.48× → human=1.01×)"
+      "detail": "Drops -43% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.59× → human=1.00×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -599,7 +583,7 @@
       "itemId": "greedy-chest:treasure-hunt",
       "itemName": "Gilded Expansion",
       "severity": "info",
-      "detail": "Drops -38% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.63× → human=1.20×)"
+      "detail": "Drops -38% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.72× → human=1.18×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -607,7 +591,7 @@
       "itemId": "Orange Tabby",
       "itemName": "Orange Tabby",
       "severity": "info",
-      "detail": "Rises +35% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.30× → human=1.88×)"
+      "detail": "Rises +32% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.28× → human=1.87×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -615,7 +599,7 @@
       "itemId": "Corgi",
       "itemName": "Corgi",
       "severity": "info",
-      "detail": "Rises +14% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.33× → human=1.62×)"
+      "detail": "Rises +21% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.23× → human=1.66×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -623,7 +607,7 @@
       "itemId": "Emperor Penguin",
       "itemName": "Emperor Penguin",
       "severity": "info",
-      "detail": "Drops -15% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.41× → human=1.29×)"
+      "detail": "Drops -22% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.46× → human=1.26×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -631,7 +615,7 @@
       "itemId": "Cairn Turtle",
       "itemName": "Cairn Turtle",
       "severity": "info",
-      "detail": "Drops -15% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.23× → human=1.12×)"
+      "detail": "Drops -18% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.25× → human=1.14×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -639,7 +623,7 @@
       "itemId": "Crafty Platypus",
       "itemName": "Crafty Platypus",
       "severity": "info",
-      "detail": "Drops -21% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.33× → human=1.13×)"
+      "detail": "Drops -18% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.25× → human=1.13×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -647,7 +631,7 @@
       "itemId": "Ember Tiger",
       "itemName": "Ember Tiger",
       "severity": "info",
-      "detail": "Drops -23% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.21× → human=1.00×)"
+      "detail": "Drops -21% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.14× → human=1.00×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -655,7 +639,7 @@
       "itemId": "Bandit Raccoon",
       "itemName": "Bandit Raccoon",
       "severity": "info",
-      "detail": "Rises +22% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.03× → human=1.34×)"
+      "detail": "Rises +19% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.00× → human=1.32×)"
     },
     {
       "kind": "HUMAN_DROUGHT_GAP",
@@ -663,7 +647,7 @@
       "itemId": "March Hare",
       "itemName": "March Hare",
       "severity": "info",
-      "detail": "Rises +17% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.12× → human=1.41×)"
+      "detail": "Rises +26% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.05× → human=1.46×)"
     }
   ],
   "categories": {
@@ -710,12 +694,12 @@
             "solo": 9.2416,
             "pressure": 9.9818,
             "shapley": 189.6679,
-            "gauntlet": 2.1676,
-            "gauntletHuman": 1.808,
-            "gauntletSpire": 7.163
+            "gauntlet": 1.4015,
+            "gauntletHuman": 1.5332,
+            "gauntletSpire": 2.7629
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -724,16 +708,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "weapons",
-              "itemId": "long-fuse",
-              "itemName": "Long Fuse",
-              "severity": "info",
-              "detail": "Drops -17% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.17× → human=1.81×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "weapons",
             "role": "gambles",
@@ -776,12 +751,12 @@
             "solo": 3.05,
             "pressure": 5.432,
             "shapley": 2.3958,
-            "gauntlet": 1.4585,
-            "gauntletHuman": 1.5215,
-            "gauntletSpire": 2.9214
+            "gauntlet": 1.423,
+            "gauntletHuman": 1.5134,
+            "gauntletSpire": 2.8775
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -833,12 +808,12 @@
             "solo": 9.632,
             "pressure": 10.5087,
             "shapley": 1.0876,
-            "gauntlet": 1.4189,
-            "gauntletHuman": 1.3108,
-            "gauntletSpire": 2.4255
+            "gauntlet": 1.4177,
+            "gauntletHuman": 1.3204,
+            "gauntletSpire": 2.2852
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -847,7 +822,16 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [],
+          "alerts": [
+            {
+              "kind": "HUMAN_DROUGHT_GAP",
+              "category": "weapons",
+              "itemId": "twin-seed",
+              "itemName": "Twin Seed",
+              "severity": "info",
+              "detail": "Drops -12% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.42× → human=1.32×)"
+            }
+          ],
           "meta": {
             "kind": "weapons",
             "role": "gambles",
@@ -890,12 +874,12 @@
             "solo": 8.5788,
             "pressure": 5.0148,
             "shapley": 1.8003,
-            "gauntlet": 1.3187,
-            "gauntletHuman": 1.3633,
-            "gauntletSpire": 2.339
+            "gauntlet": 2.0446,
+            "gauntletHuman": 1.5159,
+            "gauntletSpire": 4.6895
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -904,7 +888,16 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [],
+          "alerts": [
+            {
+              "kind": "HUMAN_DROUGHT_GAP",
+              "category": "weapons",
+              "itemId": "fog-lantern",
+              "itemName": "Fog Lantern",
+              "severity": "info",
+              "detail": "Drops -30% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.04× → human=1.52×)"
+            }
+          ],
           "meta": {
             "kind": "weapons",
             "role": "gambles",
@@ -947,12 +940,12 @@
             "solo": 6.3565,
             "pressure": 13.7368,
             "shapley": 2.9833,
-            "gauntlet": 1.4246,
-            "gauntletHuman": 1.3674,
-            "gauntletSpire": 2.4633
+            "gauntlet": 1.3594,
+            "gauntletHuman": 1.3648,
+            "gauntletSpire": 2.3728
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1004,12 +997,12 @@
             "solo": 7.8352,
             "pressure": 5.0197,
             "shapley": 1.9423,
-            "gauntlet": 1.3729,
-            "gauntletHuman": 1.44,
-            "gauntletSpire": 2.5097
+            "gauntlet": 1.3224,
+            "gauntletHuman": 1.5047,
+            "gauntletSpire": 2.5136
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1061,12 +1054,12 @@
             "solo": 5.9569,
             "pressure": 12.5132,
             "shapley": 4.6701,
-            "gauntlet": 1.3804,
-            "gauntletHuman": 1.3917,
-            "gauntletSpire": 2.2599
+            "gauntlet": 1.355,
+            "gauntletHuman": 1.3755,
+            "gauntletSpire": 2.2822
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1118,12 +1111,12 @@
             "solo": 5.7624,
             "pressure": 18.6215,
             "shapley": 2.7314,
-            "gauntlet": 1.4731,
-            "gauntletHuman": 1.4407,
-            "gauntletSpire": 2.5806
+            "gauntlet": 1.2858,
+            "gauntletHuman": 1.411,
+            "gauntletSpire": 2.5098
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1175,12 +1168,12 @@
             "solo": 7.8469,
             "pressure": 30.2235,
             "shapley": 3.3561,
-            "gauntlet": 1.3335,
-            "gauntletHuman": 1.3491,
-            "gauntletSpire": 2.1006
+            "gauntlet": 1.2597,
+            "gauntletHuman": 1.388,
+            "gauntletSpire": 2.4077
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1232,12 +1225,12 @@
             "solo": 1.6837,
             "pressure": 6.4978,
             "shapley": 3.9488,
-            "gauntlet": 1.4429,
-            "gauntletHuman": 1.5671,
-            "gauntletSpire": 2.9495
+            "gauntlet": 1.3889,
+            "gauntletHuman": 1.5047,
+            "gauntletSpire": 2.7261
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1289,12 +1282,12 @@
             "solo": 2.253,
             "pressure": 5.8826,
             "shapley": 1.8259,
-            "gauntlet": 1.4174,
-            "gauntletHuman": 1.5505,
-            "gauntletSpire": 2.817
+            "gauntlet": 1.3369,
+            "gauntletHuman": 1.561,
+            "gauntletSpire": 2.7082
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1346,12 +1339,12 @@
             "solo": 3.813,
             "pressure": 8.8599,
             "shapley": 2.4393,
-            "gauntlet": 1.0485,
-            "gauntletHuman": 1.3586,
-            "gauntletSpire": 1.6015
+            "gauntlet": 1.3887,
+            "gauntletHuman": 1.8435,
+            "gauntletSpire": 3.5997
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1367,7 +1360,7 @@
               "itemId": "tar-pit",
               "itemName": "Tar Pit",
               "severity": "info",
-              "detail": "Rises +29% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.05× → human=1.36×)"
+              "detail": "Rises +26% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.39× → human=1.84×)"
             }
           ],
           "meta": {
@@ -1412,12 +1405,12 @@
             "solo": 8.2777,
             "pressure": 13.2316,
             "shapley": 1.4846,
-            "gauntlet": 1.3868,
-            "gauntletHuman": 1.2416,
-            "gauntletSpire": 2.3917
+            "gauntlet": 1.2802,
+            "gauntletHuman": 1.3544,
+            "gauntletSpire": 2.3552
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1469,12 +1462,12 @@
             "solo": 1,
             "pressure": 2.6248,
             "shapley": 2.6998,
-            "gauntlet": 1.3028,
-            "gauntletHuman": 1.507,
-            "gauntletSpire": 2.58
+            "gauntlet": 1.3377,
+            "gauntletHuman": 1.4724,
+            "gauntletSpire": 2.7646
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1483,16 +1476,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "weapons",
-              "itemId": "encore-mask",
-              "itemName": "Encore Mask",
-              "severity": "info",
-              "detail": "Rises +15% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.30× → human=1.51×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "weapons",
             "role": "tempo",
@@ -1535,12 +1519,12 @@
             "solo": 3.9605,
             "pressure": 10.8201,
             "shapley": 2.544,
-            "gauntlet": 1.4841,
-            "gauntletHuman": 1.4639,
-            "gauntletSpire": 2.8954
+            "gauntlet": 1.4225,
+            "gauntletHuman": 1.4899,
+            "gauntletSpire": 2.8898
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1592,12 +1576,12 @@
             "solo": 2.5805,
             "pressure": 5.5961,
             "shapley": 4.6621,
-            "gauntlet": 1.483,
-            "gauntletHuman": 1.2906,
-            "gauntletSpire": 2.3565
+            "gauntlet": 1.3611,
+            "gauntletHuman": 1.3676,
+            "gauntletSpire": 2.3309
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1606,16 +1590,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "weapons",
-              "itemId": "chain-reaction",
-              "itemName": "Chain Reaction",
-              "severity": "info",
-              "detail": "Drops -14% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.48× → human=1.29×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "weapons",
             "role": "chains",
@@ -1658,12 +1633,12 @@
             "solo": 3.335,
             "pressure": 18.5947,
             "shapley": 4.5833,
-            "gauntlet": 1.5724,
-            "gauntletHuman": 1.8,
-            "gauntletSpire": 4.366
+            "gauntlet": 1.426,
+            "gauntletHuman": 1.5218,
+            "gauntletSpire": 2.9088
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1672,16 +1647,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "weapons",
-              "itemId": "wild-card",
-              "itemName": "Wild Card",
-              "severity": "info",
-              "detail": "Rises +14% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.57× → human=1.80×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "weapons",
             "role": "board",
@@ -1724,12 +1690,12 @@
             "solo": 6.2806,
             "pressure": 8.4913,
             "shapley": 2.0977,
-            "gauntlet": 1.26,
-            "gauntletHuman": 1.4906,
-            "gauntletSpire": 2.3651
+            "gauntlet": 1.2906,
+            "gauntletHuman": 1.5239,
+            "gauntletSpire": 2.5064
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1738,16 +1704,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "weapons",
-              "itemId": "rust",
-              "itemName": "Rust",
-              "severity": "info",
-              "detail": "Rises +18% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.26× → human=1.49×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "weapons",
             "role": "gambles",
@@ -1790,12 +1747,12 @@
             "solo": 5.1683,
             "pressure": 7.1314,
             "shapley": 4.487,
-            "gauntlet": 1.4546,
-            "gauntletHuman": 1.5153,
-            "gauntletSpire": 2.8264
+            "gauntlet": 1.3894,
+            "gauntletHuman": 1.5344,
+            "gauntletSpire": 2.765
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1847,12 +1804,12 @@
             "solo": 3.1155,
             "pressure": 9.7237,
             "shapley": 2.8112,
-            "gauntlet": 1.4275,
-            "gauntletHuman": 1.4723,
-            "gauntletSpire": 2.5437
+            "gauntlet": 1.3871,
+            "gauntletHuman": 1.438,
+            "gauntletSpire": 2.5142
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1904,12 +1861,12 @@
             "solo": 1.8738,
             "pressure": 3.927,
             "shapley": 2.4118,
-            "gauntlet": 1.4113,
-            "gauntletHuman": 1.3408,
-            "gauntletSpire": 2.3122
+            "gauntlet": 1.2265,
+            "gauntletHuman": 1.4021,
+            "gauntletSpire": 2.0447
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1961,12 +1918,12 @@
             "solo": 4.2904,
             "pressure": 7.1826,
             "shapley": 4.3231,
-            "gauntlet": 1,
-            "gauntletHuman": 1.5731,
-            "gauntletSpire": 1.8361
+            "gauntlet": 1.5806,
+            "gauntletHuman": 1.8415,
+            "gauntletSpire": 4.3937
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -1975,16 +1932,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "weapons",
-              "itemId": "thorn-bush",
-              "itemName": "Thorn Bush",
-              "severity": "info",
-              "detail": "Rises +56% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.00× → human=1.57×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "weapons",
             "role": "gambles",
@@ -2027,12 +1975,12 @@
             "solo": 3.7114,
             "pressure": 29.8145,
             "shapley": 2.6246,
-            "gauntlet": 2.1648,
-            "gauntletHuman": 1.6953,
-            "gauntletSpire": 6.4064
+            "gauntlet": 1.5261,
+            "gauntletHuman": 1.8321,
+            "gauntletSpire": 4.6168
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2048,7 +1996,7 @@
               "itemId": "devils-bargain",
               "itemName": "Devil's Bargain",
               "severity": "info",
-              "detail": "Drops -22% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.16× → human=1.70×)"
+              "detail": "Rises +14% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.53× → human=1.83×)"
             }
           ],
           "meta": {
@@ -2093,12 +2041,12 @@
             "solo": 3.6174,
             "pressure": 5.5036,
             "shapley": 1.9296,
-            "gauntlet": 1.3891,
-            "gauntletHuman": 1.3681,
-            "gauntletSpire": 2.3543
+            "gauntlet": 1.2667,
+            "gauntletHuman": 1.3817,
+            "gauntletSpire": 2.5293
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2150,12 +2098,12 @@
             "solo": 2.1882,
             "pressure": 100.3415,
             "shapley": 2.3127,
-            "gauntlet": 1.404,
-            "gauntletHuman": 1.4046,
-            "gauntletSpire": 2.5048
+            "gauntlet": 1.2793,
+            "gauntletHuman": 1.4795,
+            "gauntletSpire": 2.3516
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2207,12 +2155,12 @@
             "solo": 3.2751,
             "pressure": 3.7951,
             "shapley": 3.0737,
-            "gauntlet": 2.142,
-            "gauntletHuman": 1.5993,
-            "gauntletSpire": 5.6984
+            "gauntlet": 2.0401,
+            "gauntletHuman": 1.4049,
+            "gauntletSpire": 4.8209
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2228,7 +2176,7 @@
               "itemId": "pinata",
               "itemName": "Piñata",
               "severity": "info",
-              "detail": "Drops -26% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.14× → human=1.60×)"
+              "detail": "Drops -35% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.04× → human=1.40×)"
             }
           ],
           "meta": {
@@ -2273,12 +2221,12 @@
             "solo": 3.5824,
             "pressure": 4.6096,
             "shapley": 3.4063,
-            "gauntlet": 1.3571,
-            "gauntletHuman": 1.4787,
-            "gauntletSpire": 2.5472
+            "gauntlet": 1.3393,
+            "gauntletHuman": 1.4679,
+            "gauntletSpire": 2.4245
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2330,12 +2278,12 @@
             "solo": 1.9794,
             "pressure": 5.5359,
             "shapley": 2.1003,
-            "gauntlet": 1.381,
-            "gauntletHuman": 1.2496,
-            "gauntletSpire": 2.2537
+            "gauntlet": 1.3474,
+            "gauntletHuman": 1.3314,
+            "gauntletSpire": 2.2367
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2387,12 +2335,12 @@
             "solo": 3.475,
             "pressure": 11.6597,
             "shapley": 1.8658,
-            "gauntlet": 1.4316,
-            "gauntletHuman": 1.4031,
-            "gauntletSpire": 2.7206
+            "gauntlet": 1.4297,
+            "gauntletHuman": 1.4807,
+            "gauntletSpire": 2.6338
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2444,12 +2392,12 @@
             "solo": 3.6181,
             "pressure": 3.9373,
             "shapley": 2.4636,
-            "gauntlet": 1.3347,
-            "gauntletHuman": 1.2996,
-            "gauntletSpire": 2.1142
+            "gauntlet": 1.3072,
+            "gauntletHuman": 1.3061,
+            "gauntletSpire": 2.081
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2501,12 +2449,12 @@
             "solo": 3.6046,
             "pressure": 5.6662,
             "shapley": 2.0366,
-            "gauntlet": 1.3918,
-            "gauntletHuman": 1.3872,
-            "gauntletSpire": 2.5455
+            "gauntlet": 1.3133,
+            "gauntletHuman": 1.4114,
+            "gauntletSpire": 2.6482
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2558,12 +2506,12 @@
             "solo": 2.5907,
             "pressure": 5.821,
             "shapley": 1.4522,
-            "gauntlet": 1.1534,
-            "gauntletHuman": 1.4133,
-            "gauntletSpire": 1.9934
+            "gauntlet": 1.1233,
+            "gauntletHuman": 1.4751,
+            "gauntletSpire": 1.9543
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2579,7 +2527,7 @@
               "itemId": "rainbow-charm",
               "itemName": "Rainbow Charm",
               "severity": "info",
-              "detail": "Rises +22% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.15× → human=1.41×)"
+              "detail": "Rises +24% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.12× → human=1.48×)"
             }
           ],
           "meta": {
@@ -2624,12 +2572,12 @@
             "solo": 2.4718,
             "pressure": 6.0948,
             "shapley": 2.5476,
-            "gauntlet": 1.3283,
-            "gauntletHuman": 1.3404,
-            "gauntletSpire": 2.2151
+            "gauntlet": 1.2716,
+            "gauntletHuman": 1.374,
+            "gauntletSpire": 2.2095
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2681,12 +2629,12 @@
             "solo": 1.2144,
             "pressure": 3.7667,
             "shapley": 3.0025,
-            "gauntlet": 1.347,
-            "gauntletHuman": 1.3917,
-            "gauntletSpire": 2.3098
+            "gauntlet": 1.2963,
+            "gauntletHuman": 1.5225,
+            "gauntletSpire": 2.5306
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2738,12 +2686,12 @@
             "solo": 2.1236,
             "pressure": 7.2058,
             "shapley": 2.0262,
-            "gauntlet": 1.2282,
-            "gauntletHuman": 1.4527,
-            "gauntletSpire": 2.3062
+            "gauntlet": 1.1868,
+            "gauntletHuman": 1.5029,
+            "gauntletSpire": 2.2884
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2759,7 +2707,7 @@
               "itemId": "rally-horn",
               "itemName": "Rally Horn",
               "severity": "info",
-              "detail": "Rises +18% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.23× → human=1.45×)"
+              "detail": "Rises +20% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.19× → human=1.50×)"
             }
           ],
           "meta": {
@@ -2804,12 +2752,12 @@
             "solo": 3.8272,
             "pressure": 4.5187,
             "shapley": 1.0989,
-            "gauntlet": 1.3585,
-            "gauntletHuman": 1.2909,
-            "gauntletSpire": 2.1138
+            "gauntlet": 1.2186,
+            "gauntletHuman": 1.1726,
+            "gauntletSpire": 2.0936
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2861,12 +2809,12 @@
             "solo": 2.1301,
             "pressure": 4.0738,
             "shapley": 1.3016,
-            "gauntlet": 1.2175,
-            "gauntletHuman": 1.4109,
-            "gauntletSpire": 2.1725
+            "gauntlet": 1.6652,
+            "gauntletHuman": 1.8828,
+            "gauntletSpire": 4.7367
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2875,16 +2823,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "weapons",
-              "itemId": "decoy",
-              "itemName": "Decoy",
-              "severity": "info",
-              "detail": "Rises +15% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.22× → human=1.41×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "weapons",
             "role": "gambles",
@@ -2927,12 +2866,12 @@
             "solo": 1.5548,
             "pressure": 3.8718,
             "shapley": 1.6475,
-            "gauntlet": 1.3844,
-            "gauntletHuman": 1.4828,
-            "gauntletSpire": 2.5266
+            "gauntlet": 1.3251,
+            "gauntletHuman": 1.4871,
+            "gauntletSpire": 2.4777
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -2984,12 +2923,12 @@
             "solo": 2.6326,
             "pressure": 6.129,
             "shapley": 1.3639,
-            "gauntlet": 1.3528,
-            "gauntletHuman": 1.4349,
-            "gauntletSpire": 2.5749
+            "gauntlet": 1.3224,
+            "gauntletHuman": 1.4584,
+            "gauntletSpire": 2.4092
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3041,12 +2980,12 @@
             "solo": 2.9021,
             "pressure": 3.2953,
             "shapley": 1.8467,
-            "gauntlet": 1.3439,
-            "gauntletHuman": 1.4419,
-            "gauntletSpire": 2.3935
+            "gauntlet": 1.3015,
+            "gauntletHuman": 1.4841,
+            "gauntletSpire": 2.4049
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3098,12 +3037,12 @@
             "solo": 1.9574,
             "pressure": 5.5356,
             "shapley": 5.4376,
-            "gauntlet": 1.5396,
-            "gauntletHuman": 1.5972,
-            "gauntletSpire": 3.2641
+            "gauntlet": 1.4466,
+            "gauntletHuman": 1.5032,
+            "gauntletSpire": 2.8562
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3155,12 +3094,12 @@
             "solo": 1.8462,
             "pressure": 4.8958,
             "shapley": 4.03,
-            "gauntlet": 1.0258,
-            "gauntletHuman": 1.0556,
-            "gauntletSpire": 1.0116
+            "gauntlet": 1.007,
+            "gauntletHuman": 1.2568,
+            "gauntletSpire": 1.336
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3169,7 +3108,16 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [],
+          "alerts": [
+            {
+              "kind": "HUMAN_DROUGHT_GAP",
+              "category": "weapons",
+              "itemId": "life-link",
+              "itemName": "Life Link",
+              "severity": "info",
+              "detail": "Rises +18% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.01× → human=1.26×)"
+            }
+          ],
           "meta": {
             "kind": "weapons",
             "role": "survival",
@@ -3212,12 +3160,12 @@
             "solo": 2.4579,
             "pressure": 6.332,
             "shapley": 1.4527,
-            "gauntlet": 1.0554,
-            "gauntletHuman": 1.3552,
-            "gauntletSpire": 1.583
+            "gauntlet": 1.0444,
+            "gauntletHuman": 1.3359,
+            "gauntletSpire": 1.4766
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3233,7 +3181,7 @@
               "itemId": "mirror-shard",
               "itemName": "Mirror Shard",
               "severity": "info",
-              "detail": "Rises +28% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.06× → human=1.36×)"
+              "detail": "Rises +21% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.04× → human=1.34×)"
             }
           ],
           "meta": {
@@ -3278,12 +3226,12 @@
             "solo": 1.018,
             "pressure": 4.6902,
             "shapley": 5.1576,
-            "gauntlet": 1.2458,
-            "gauntletHuman": 1.4376,
-            "gauntletSpire": 2.2313
+            "gauntlet": 1.3155,
+            "gauntletHuman": 1.3156,
+            "gauntletSpire": 2.1616
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3292,16 +3240,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "weapons",
-              "itemId": "fortunes-blessing",
-              "itemName": "Fortune's Blessing",
-              "severity": "info",
-              "detail": "Rises +15% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.25× → human=1.44×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "weapons",
             "role": "insight",
@@ -3344,12 +3283,12 @@
             "solo": 1,
             "pressure": 2.6248,
             "shapley": 2.7203,
-            "gauntlet": 1.4464,
-            "gauntletHuman": 1.3854,
-            "gauntletSpire": 2.4025
+            "gauntlet": 1.3034,
+            "gauntletHuman": 1.511,
+            "gauntletSpire": 2.4928
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3401,12 +3340,12 @@
             "solo": 2.0209,
             "pressure": 3.649,
             "shapley": 1.8661,
-            "gauntlet": 1.4269,
-            "gauntletHuman": 1.5063,
-            "gauntletSpire": 2.7632
+            "gauntlet": 1.3277,
+            "gauntletHuman": 1.5148,
+            "gauntletSpire": 2.7125
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3458,12 +3397,12 @@
             "solo": 1.6355,
             "pressure": 12.3165,
             "shapley": 1.2214,
-            "gauntlet": 1.4391,
-            "gauntletHuman": 1.2611,
-            "gauntletSpire": 2.5909
+            "gauntlet": 1.2791,
+            "gauntletHuman": 1.3252,
+            "gauntletSpire": 2.6114
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3472,16 +3411,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "weapons",
-              "itemId": "connector",
-              "itemName": "Link Stone",
-              "severity": "info",
-              "detail": "Drops -13% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.44× → human=1.26×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "weapons",
             "role": "chains",
@@ -3524,12 +3454,12 @@
             "solo": 2.5029,
             "pressure": 3.8561,
             "shapley": 1,
-            "gauntlet": 1.2151,
-            "gauntletHuman": 1.0283,
-            "gauntletSpire": 1.2832
+            "gauntlet": 1.1775,
+            "gauntletHuman": 1,
+            "gauntletSpire": 1.2716
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3545,7 +3475,7 @@
               "itemId": "prismatic-ray",
               "itemName": "Prismatic Ray",
               "severity": "info",
-              "detail": "Drops -16% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.22× → human=1.03×)"
+              "detail": "Drops -20% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.18× → human=1.00×)"
             }
           ],
           "meta": {
@@ -3590,12 +3520,12 @@
             "solo": 2.3596,
             "pressure": 3.6294,
             "shapley": 1.3197,
-            "gauntlet": 1.3324,
-            "gauntletHuman": 1.4024,
-            "gauntletSpire": 2.4866
+            "gauntlet": 1.2207,
+            "gauntletHuman": 1.3513,
+            "gauntletSpire": 2.3905
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3647,12 +3577,12 @@
             "solo": 2.2695,
             "pressure": 3.4625,
             "shapley": 1.0507,
-            "gauntlet": 1.3556,
-            "gauntletHuman": 1.2838,
-            "gauntletSpire": 2.0852
+            "gauntlet": 1.3068,
+            "gauntletHuman": 1.2444,
+            "gauntletSpire": 2.2795
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3704,12 +3634,12 @@
             "solo": 1,
             "pressure": 4.611,
             "shapley": 3.3683,
-            "gauntlet": 1.4338,
-            "gauntletHuman": 1.3465,
-            "gauntletSpire": 2.5402
+            "gauntlet": 1.3947,
+            "gauntletHuman": 1.2652,
+            "gauntletSpire": 2.2639
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3718,7 +3648,16 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [],
+          "alerts": [
+            {
+              "kind": "HUMAN_DROUGHT_GAP",
+              "category": "weapons",
+              "itemId": "fortunes-favor",
+              "itemName": "Fortune's Favor",
+              "severity": "info",
+              "detail": "Drops -14% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.39× → human=1.27×)"
+            }
+          ],
           "meta": {
             "kind": "weapons",
             "role": "insight",
@@ -3761,12 +3700,12 @@
             "solo": 1.0706,
             "pressure": 3.2855,
             "shapley": 2.0627,
-            "gauntlet": 1.0607,
-            "gauntletHuman": 1,
+            "gauntlet": 1,
+            "gauntletHuman": 1.0249,
             "gauntletSpire": 1
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3818,12 +3757,12 @@
             "solo": 1.5171,
             "pressure": 3.0201,
             "shapley": 1.3759,
-            "gauntlet": 1.456,
-            "gauntletHuman": 1.3944,
-            "gauntletSpire": 2.7129
+            "gauntlet": 1.4344,
+            "gauntletHuman": 1.358,
+            "gauntletSpire": 2.7503
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3875,12 +3814,12 @@
             "solo": 1.2443,
             "pressure": 4.7925,
             "shapley": 1.6501,
-            "gauntlet": 1.5316,
-            "gauntletHuman": 1.2251,
-            "gauntletSpire": 2.3018
+            "gauntlet": 1.3252,
+            "gauntletHuman": 1.122,
+            "gauntletSpire": 2.3248
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3896,7 +3835,7 @@
               "itemId": "field-stone",
               "itemName": "Field Stone",
               "severity": "info",
-              "detail": "Drops -21% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.53× → human=1.23×)"
+              "detail": "Drops -20% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.33× → human=1.12×)"
             }
           ],
           "meta": {
@@ -3941,12 +3880,12 @@
             "solo": 1,
             "pressure": 2.1351,
             "shapley": 1.4301,
-            "gauntlet": 2.7078,
-            "gauntletHuman": 1.7963,
-            "gauntletSpire": 9.3497
+            "gauntlet": 2.6072,
+            "gauntletHuman": 2.0824,
+            "gauntletSpire": 12.9813
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -3962,7 +3901,7 @@
               "itemId": "mending-charm",
               "itemName": "Mending Charm",
               "severity": "info",
-              "detail": "Drops -34% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.71× → human=1.80×)"
+              "detail": "Drops -24% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.61× → human=2.08×)"
             }
           ],
           "meta": {
@@ -4007,12 +3946,12 @@
             "solo": 1,
             "pressure": 1,
             "shapley": 1.1898,
-            "gauntlet": 1.1321,
-            "gauntletHuman": 1.1212,
-            "gauntletSpire": 2.1819
+            "gauntlet": 1.1183,
+            "gauntletHuman": 1.0488,
+            "gauntletSpire": 2.1134
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4185,12 +4124,12 @@
             "buildAround": 48.5336,
             "ruleLift": 39.7984,
             "weaponOutput": 132.954,
-            "gauntlet": 2.4704,
-            "gauntletHuman": 2.7697,
-            "gauntletSpire": 3.9303
+            "gauntlet": 2.5448,
+            "gauntletHuman": 2.6393,
+            "gauntletSpire": 3.6714
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4235,12 +4174,12 @@
             "buildAround": 5.6858,
             "ruleLift": 4.4919,
             "weaponOutput": 20.1036,
-            "gauntlet": 1.4252,
-            "gauntletHuman": 1.6772,
-            "gauntletSpire": 1.5002
+            "gauntlet": 1.5465,
+            "gauntletHuman": 1.6732,
+            "gauntletSpire": 1.5263
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4285,12 +4224,12 @@
             "buildAround": 5.5481,
             "ruleLift": 4.0024,
             "weaponOutput": 25.7633,
-            "gauntlet": 1.3881,
-            "gauntletHuman": 1.6348,
-            "gauntletSpire": 1.4196
+            "gauntlet": 1.5212,
+            "gauntletHuman": 1.674,
+            "gauntletSpire": 1.4671
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4335,12 +4274,12 @@
             "buildAround": 7.1767,
             "ruleLift": 3.9734,
             "weaponOutput": 73.722,
-            "gauntlet": 1.1827,
-            "gauntletHuman": 1.1994,
-            "gauntletSpire": 1.2008
+            "gauntlet": 1.2987,
+            "gauntletHuman": 1.1971,
+            "gauntletSpire": 1.219
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4385,12 +4324,12 @@
             "buildAround": 4.0778,
             "ruleLift": 3.7122,
             "weaponOutput": 9.4239,
-            "gauntlet": 1.56,
-            "gauntletHuman": 1.8683,
-            "gauntletSpire": 1.4192
+            "gauntlet": 1.5864,
+            "gauntletHuman": 1.7372,
+            "gauntletSpire": 1.4491
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4435,12 +4374,12 @@
             "buildAround": 4.6869,
             "ruleLift": 3.6995,
             "weaponOutput": 16.6156,
-            "gauntlet": 1.4806,
-            "gauntletHuman": 2.4459,
-            "gauntletSpire": 2.071
+            "gauntlet": 1.5494,
+            "gauntletHuman": 2.3735,
+            "gauntletSpire": 2.0855
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4485,12 +4424,12 @@
             "buildAround": 3.9064,
             "ruleLift": 3.5599,
             "weaponOutput": 8.9988,
-            "gauntlet": 1.4227,
-            "gauntletHuman": 2.462,
-            "gauntletSpire": 1.789
+            "gauntlet": 1.3842,
+            "gauntletHuman": 1.1664,
+            "gauntletSpire": 1.2756
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4499,16 +4438,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "evolutions",
-              "itemId": "fortunes-blessing:gilded-oracle",
-              "itemName": "Bounty Atlas",
-              "severity": "info",
-              "detail": "Rises +45% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.42× → human=2.46×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "evolutions",
             "weaponId": "fortunes-blessing",
@@ -4544,12 +4474,12 @@
             "buildAround": 6.1727,
             "ruleLift": 3.5414,
             "weaponOutput": 56.9831,
-            "gauntlet": 2.5305,
-            "gauntletHuman": 3.9448,
-            "gauntletSpire": 2.4724
+            "gauntlet": 2.7112,
+            "gauntletHuman": 4.0479,
+            "gauntletSpire": 2.5159
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4594,12 +4524,12 @@
             "buildAround": 4.8924,
             "ruleLift": 3.5858,
             "weaponOutput": 22.8689,
-            "gauntlet": 1.223,
-            "gauntletHuman": 1.6219,
-            "gauntletSpire": 1.4935
+            "gauntlet": 1.3525,
+            "gauntletHuman": 1.6948,
+            "gauntletSpire": 1.5776
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4644,12 +4574,12 @@
             "buildAround": 5.1934,
             "ruleLift": 3.4718,
             "weaponOutput": 30.3056,
-            "gauntlet": 1.3989,
-            "gauntletHuman": 1.6242,
-            "gauntletSpire": 1.7088
+            "gauntlet": 1.503,
+            "gauntletHuman": 1.6239,
+            "gauntletSpire": 1.709
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4694,12 +4624,12 @@
             "buildAround": 4.8711,
             "ruleLift": 3.4249,
             "weaponOutput": 24.4317,
-            "gauntlet": 1.2068,
-            "gauntletHuman": 1.5052,
-            "gauntletSpire": 1.3218
+            "gauntlet": 1.3588,
+            "gauntletHuman": 1.5179,
+            "gauntletSpire": 1.3779
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4744,12 +4674,12 @@
             "buildAround": 5.9401,
             "ruleLift": 3.3943,
             "weaponOutput": 55.502,
-            "gauntlet": 1.7808,
-            "gauntletHuman": 2.1359,
-            "gauntletSpire": 1.5608
+            "gauntlet": 2.2121,
+            "gauntletHuman": 1.6198,
+            "gauntletSpire": 1.6721
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4758,7 +4688,16 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [],
+          "alerts": [
+            {
+              "kind": "HUMAN_DROUGHT_GAP",
+              "category": "evolutions",
+              "itemId": "rust:alchemical-gold",
+              "itemName": "Gilded Liquidation",
+              "severity": "info",
+              "detail": "Drops -34% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=2.21× → human=1.62×)"
+            }
+          ],
           "meta": {
             "kind": "evolutions",
             "weaponId": "rust",
@@ -4794,12 +4733,12 @@
             "buildAround": 4.3632,
             "ruleLift": 3.234,
             "weaponOutput": 18.6802,
-            "gauntlet": 1.8552,
-            "gauntletHuman": 2.6308,
-            "gauntletSpire": 1.9162
+            "gauntlet": 1.9153,
+            "gauntletHuman": 3.2127,
+            "gauntletSpire": 2.1549
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4808,7 +4747,16 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [],
+          "alerts": [
+            {
+              "kind": "HUMAN_DROUGHT_GAP",
+              "category": "evolutions",
+              "itemId": "growth-seed:sunflower-harvest",
+              "itemName": "Prune & Harvest",
+              "severity": "info",
+              "detail": "Rises +51% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.92× → human=3.21×)"
+            }
+          ],
           "meta": {
             "kind": "evolutions",
             "weaponId": "growth-seed",
@@ -4844,12 +4792,12 @@
             "buildAround": 3.5176,
             "ruleLift": 3.2308,
             "weaponOutput": 7.9151,
-            "gauntlet": 1.4989,
-            "gauntletHuman": 1.7573,
-            "gauntletSpire": 1.382
+            "gauntlet": 1.2733,
+            "gauntletHuman": 1.5491,
+            "gauntletSpire": 1.4454
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4894,12 +4842,12 @@
             "buildAround": 5.8393,
             "ruleLift": 3.064,
             "weaponOutput": 70.4662,
-            "gauntlet": 1.4298,
-            "gauntletHuman": 1.666,
-            "gauntletSpire": 1.2301
+            "gauntlet": 1.3289,
+            "gauntletHuman": 1.8085,
+            "gauntletSpire": 1.4717
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4944,12 +4892,12 @@
             "buildAround": 3.8456,
             "ruleLift": 3.0528,
             "weaponOutput": 13.4016,
-            "gauntlet": 1.4896,
-            "gauntletHuman": 1.7207,
-            "gauntletSpire": 1.3647
+            "gauntlet": 1.5623,
+            "gauntletHuman": 1.7717,
+            "gauntletSpire": 1.4185
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -4994,12 +4942,12 @@
             "buildAround": 3.4259,
             "ruleLift": 2.953,
             "weaponOutput": 9.3263,
-            "gauntlet": 1.5391,
-            "gauntletHuman": 2.2025,
-            "gauntletSpire": 1.6146
+            "gauntlet": 1.4498,
+            "gauntletHuman": 2.0569,
+            "gauntletSpire": 1.5543
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5044,12 +4992,12 @@
             "buildAround": 5.165,
             "ruleLift": 2.8991,
             "weaponOutput": 50.9193,
-            "gauntlet": 1.4934,
-            "gauntletHuman": 1.579,
-            "gauntletSpire": 1.4277
+            "gauntlet": 1.6547,
+            "gauntletHuman": 1.6069,
+            "gauntletSpire": 1.4819
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5094,12 +5042,12 @@
             "buildAround": 3.5912,
             "ruleLift": 2.8786,
             "weaponOutput": 12.157,
-            "gauntlet": 1.1939,
-            "gauntletHuman": 1.4559,
-            "gauntletSpire": 1.2283
+            "gauntlet": 1.2907,
+            "gauntletHuman": 1.472,
+            "gauntletSpire": 1.2444
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5144,12 +5092,12 @@
             "buildAround": 4.222,
             "ruleLift": 2.8732,
             "weaponOutput": 23.5793,
-            "gauntlet": 1.1804,
-            "gauntletHuman": 1.5678,
-            "gauntletSpire": 1.496
+            "gauntlet": 1.4304,
+            "gauntletHuman": 1.5232,
+            "gauntletSpire": 1.5284
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5194,12 +5142,12 @@
             "buildAround": 3.1998,
             "ruleLift": 2.8455,
             "weaponOutput": 7.932,
-            "gauntlet": 1.5852,
-            "gauntletHuman": 1.4195,
-            "gauntletSpire": 1.4025
+            "gauntlet": 1.7396,
+            "gauntletHuman": 1.4447,
+            "gauntletSpire": 1.4443
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5244,12 +5192,12 @@
             "buildAround": 3.8932,
             "ruleLift": 2.7546,
             "weaponOutput": 19.1627,
-            "gauntlet": 1.1857,
-            "gauntletHuman": 1.3767,
-            "gauntletSpire": 1.4038
+            "gauntlet": 1.3015,
+            "gauntletHuman": 1.8127,
+            "gauntletSpire": 1.753
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5294,12 +5242,12 @@
             "buildAround": 4.1758,
             "ruleLift": 2.7123,
             "weaponOutput": 26.5686,
-            "gauntlet": 1.9257,
-            "gauntletHuman": 2.893,
-            "gauntletSpire": 2.3633
+            "gauntlet": 2.0583,
+            "gauntletHuman": 3.1192,
+            "gauntletSpire": 2.4913
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5344,12 +5292,12 @@
             "buildAround": 2.9859,
             "ruleLift": 2.7102,
             "weaponOutput": 6.9616,
-            "gauntlet": 1.3391,
-            "gauntletHuman": 1.6923,
-            "gauntletSpire": 1.5268
+            "gauntlet": 1.3684,
+            "gauntletHuman": 1.2052,
+            "gauntletSpire": 1.2961
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5394,12 +5342,12 @@
             "buildAround": 3.8423,
             "ruleLift": 2.6484,
             "weaponOutput": 20.4554,
-            "gauntlet": 1.0151,
-            "gauntletHuman": 1.9616,
-            "gauntletSpire": 1.3366
+            "gauntlet": 1.0201,
+            "gauntletHuman": 1.3783,
+            "gauntletSpire": 1
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5408,16 +5356,7 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [
-            {
-              "kind": "HUMAN_DROUGHT_GAP",
-              "category": "evolutions",
-              "itemId": "wild-card:jokers-rainbow",
-              "itemName": "Joker's Shading",
-              "severity": "info",
-              "detail": "Rises +62% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.02× → human=1.96×)"
-            }
-          ],
+          "alerts": [],
           "meta": {
             "kind": "evolutions",
             "weaponId": "wild-card",
@@ -5453,12 +5392,12 @@
             "buildAround": 3.7221,
             "ruleLift": 2.5631,
             "weaponOutput": 19.8739,
-            "gauntlet": 1.3981,
-            "gauntletHuman": 2.0671,
-            "gauntletSpire": 1.4267
+            "gauntlet": 1.5483,
+            "gauntletHuman": 2.1027,
+            "gauntletSpire": 1.5345
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5503,12 +5442,12 @@
             "buildAround": 3.0844,
             "ruleLift": 2.5934,
             "weaponOutput": 9.6909,
-            "gauntlet": 1.4915,
-            "gauntletHuman": 1.3891,
-            "gauntletSpire": 1.3172
+            "gauntlet": 1.4431,
+            "gauntletHuman": 1.5902,
+            "gauntletSpire": 1.45
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5553,12 +5492,12 @@
             "buildAround": 4.5157,
             "ruleLift": 2.5326,
             "weaponOutput": 44.6264,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4394,
-            "gauntletSpire": 1.4169
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.4467,
+            "gauntletSpire": 1.4454
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5603,12 +5542,12 @@
             "buildAround": 3.4321,
             "ruleLift": 2.5014,
             "weaponOutput": 15.4553,
-            "gauntlet": 1.2965,
-            "gauntletHuman": 1.0218,
-            "gauntletSpire": 1.1232
+            "gauntlet": 1.4115,
+            "gauntletHuman": 1.0394,
+            "gauntletSpire": 1.1498
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5624,7 +5563,7 @@
               "itemId": "prismatic-ray:orbital-lance",
               "itemName": "Dull the Beam",
               "severity": "info",
-              "detail": "Drops -34% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.30× → human=1.02×)"
+              "detail": "Drops -34% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.41× → human=1.04×)"
             }
           ],
           "meta": {
@@ -5662,12 +5601,12 @@
             "buildAround": 3.8638,
             "ruleLift": 2.4362,
             "weaponOutput": 26.874,
-            "gauntlet": 1.229,
-            "gauntletHuman": 1.3829,
-            "gauntletSpire": 1.3752
+            "gauntlet": 1.3766,
+            "gauntletHuman": 1.4568,
+            "gauntletSpire": 1.4756
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5712,12 +5651,12 @@
             "buildAround": 3.3343,
             "ruleLift": 2.4267,
             "weaponOutput": 15.0788,
-            "gauntlet": 1.2298,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3981
+            "gauntlet": 1.349,
+            "gauntletHuman": 1.4418,
+            "gauntletSpire": 1.4421
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5762,12 +5701,12 @@
             "buildAround": 3.4069,
             "ruleLift": 2.3943,
             "weaponOutput": 16.5707,
-            "gauntlet": 1.2353,
-            "gauntletHuman": 1.2205,
-            "gauntletSpire": 1.2683
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.2809,
+            "gauntletSpire": 1.3297
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5812,12 +5751,12 @@
             "buildAround": 3.4083,
             "ruleLift": 2.3871,
             "weaponOutput": 17.2962,
-            "gauntlet": 1.2052,
-            "gauntletHuman": 1.8033,
-            "gauntletSpire": 1.3099
+            "gauntlet": 1.7402,
+            "gauntletHuman": 2.1413,
+            "gauntletSpire": 1.7764
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5862,12 +5801,12 @@
             "buildAround": 3.5121,
             "ruleLift": 2.3829,
             "weaponOutput": 19.6973,
-            "gauntlet": 1.4019,
-            "gauntletHuman": 1.4949,
-            "gauntletSpire": 1.4575
+            "gauntlet": 1.5526,
+            "gauntletHuman": 1.607,
+            "gauntletSpire": 1.4981
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5912,12 +5851,12 @@
             "buildAround": 3.6055,
             "ruleLift": 2.3303,
             "weaponOutput": 23.2821,
-            "gauntlet": 1.3684,
-            "gauntletHuman": 1.3511,
-            "gauntletSpire": 1.4639
+            "gauntlet": 1.5004,
+            "gauntletHuman": 1.4451,
+            "gauntletSpire": 1.5637
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -5962,12 +5901,12 @@
             "buildAround": 3.533,
             "ruleLift": 2.4391,
             "weaponOutput": 21.6095,
-            "gauntlet": 1.1495,
-            "gauntletHuman": 1.5021,
-            "gauntletSpire": 1.3916
+            "gauntlet": 1.2696,
+            "gauntletHuman": 1.8135,
+            "gauntletSpire": 1.6366
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6012,12 +5951,12 @@
             "buildAround": 2.89,
             "ruleLift": 2.2584,
             "weaponOutput": 10.5578,
-            "gauntlet": 1.3636,
-            "gauntletHuman": 1.3005,
-            "gauntletSpire": 1.6784
+            "gauntlet": 1.4705,
+            "gauntletHuman": 1.3103,
+            "gauntletSpire": 1.7127
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6062,12 +6001,12 @@
             "buildAround": 4.3373,
             "ruleLift": 2.2341,
             "weaponOutput": 55.3267,
-            "gauntlet": 1.0859,
-            "gauntletHuman": 1.5742,
-            "gauntletSpire": 1.6478
+            "gauntlet": 1.2101,
+            "gauntletHuman": 1.6558,
+            "gauntletSpire": 1.7593
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6112,12 +6051,12 @@
             "buildAround": 3.4134,
             "ruleLift": 2.195,
             "weaponOutput": 22.379,
-            "gauntlet": 1.6525,
-            "gauntletHuman": 2.3091,
-            "gauntletSpire": 2.1058
+            "gauntlet": 1.774,
+            "gauntletHuman": 2.4976,
+            "gauntletSpire": 2.2326
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6162,12 +6101,12 @@
             "buildAround": 3.8768,
             "ruleLift": 2.1837,
             "weaponOutput": 37.8221,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.5227,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.3296,
+            "gauntletHuman": 1.5497,
+            "gauntletSpire": 1.4235
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6212,12 +6151,12 @@
             "buildAround": 2.3777,
             "ruleLift": 2.169,
             "weaponOutput": 5.4606,
-            "gauntlet": 1.2818,
-            "gauntletHuman": 1.2676,
-            "gauntletSpire": 1.2532
+            "gauntlet": 1.4063,
+            "gauntletHuman": 1.284,
+            "gauntletSpire": 1.2856
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6262,12 +6201,12 @@
             "buildAround": 3.028,
             "ruleLift": 2.169,
             "weaponOutput": 14.3637,
-            "gauntlet": 1.1562,
-            "gauntletHuman": 1.5215,
-            "gauntletSpire": 1.3548
+            "gauntlet": 1.3363,
+            "gauntletHuman": 1.6049,
+            "gauntletSpire": 1.4968
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6312,12 +6251,12 @@
             "buildAround": 4.0468,
             "ruleLift": 2.1303,
             "weaponOutput": 48.3672,
-            "gauntlet": 1.2995,
-            "gauntletHuman": 1.6786,
-            "gauntletSpire": 1.5775
+            "gauntlet": 1.5294,
+            "gauntletHuman": 1.7083,
+            "gauntletSpire": 1.7118
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6362,12 +6301,12 @@
             "buildAround": 2.3484,
             "ruleLift": 2.154,
             "weaponOutput": 5.609,
-            "gauntlet": 1.2635,
-            "gauntletHuman": 1.6106,
-            "gauntletSpire": 1.4917
+            "gauntlet": 1.3784,
+            "gauntletHuman": 1.6441,
+            "gauntletSpire": 1.5326
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6412,12 +6351,12 @@
             "buildAround": 2.6846,
             "ruleLift": 2.1063,
             "weaponOutput": 9.6909,
-            "gauntlet": 1.0609,
-            "gauntletHuman": 1.425,
-            "gauntletSpire": 1.2595
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.4495,
+            "gauntletSpire": 1.4473
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6462,12 +6401,12 @@
             "buildAround": 2.3126,
             "ruleLift": 2.1318,
             "weaponOutput": 5.3331,
-            "gauntlet": 1.2711,
-            "gauntletHuman": 1.1077,
-            "gauntletSpire": 1.4575
+            "gauntlet": 1.3781,
+            "gauntletHuman": 1.1272,
+            "gauntletSpire": 1.4871
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6512,12 +6451,12 @@
             "buildAround": 2.7618,
             "ruleLift": 2.0738,
             "weaponOutput": 11.3723,
-            "gauntlet": 1.3631,
-            "gauntletHuman": 1.56,
-            "gauntletSpire": 1.4295
+            "gauntlet": 1.5135,
+            "gauntletHuman": 1.5961,
+            "gauntletSpire": 1.473
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6562,12 +6501,12 @@
             "buildAround": 2.619,
             "ruleLift": 2.0606,
             "weaponOutput": 9.3739,
-            "gauntlet": 1.3897,
-            "gauntletHuman": 1.6486,
-            "gauntletSpire": 1.3968
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.4378,
+            "gauntletSpire": 1.4386
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6612,12 +6551,12 @@
             "buildAround": 2.2527,
             "ruleLift": 2.027,
             "weaponOutput": 5.391,
-            "gauntlet": 1.4351,
-            "gauntletHuman": 1.7813,
-            "gauntletSpire": 1.6047
+            "gauntlet": 1.514,
+            "gauntletHuman": 1.8147,
+            "gauntletSpire": 1.3879
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6662,12 +6601,12 @@
             "buildAround": 2.9957,
             "ruleLift": 1.916,
             "weaponOutput": 19.8914,
-            "gauntlet": 1.3828,
-            "gauntletHuman": 1.6009,
-            "gauntletSpire": 1.5712
+            "gauntlet": 1.5038,
+            "gauntletHuman": 1.6495,
+            "gauntletSpire": 1.6219
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6712,12 +6651,12 @@
             "buildAround": 2.7766,
             "ruleLift": 1.913,
             "weaponOutput": 14.8008,
-            "gauntlet": 1.4443,
-            "gauntletHuman": 1.8687,
-            "gauntletSpire": 1.5516
+            "gauntlet": 1.1567,
+            "gauntletHuman": 1.7195,
+            "gauntletSpire": 1.2922
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6762,12 +6701,12 @@
             "buildAround": 3.472,
             "ruleLift": 1.8341,
             "weaponOutput": 41.0621,
-            "gauntlet": 1.3226,
-            "gauntletHuman": 1.745,
-            "gauntletSpire": 1.6341
+            "gauntlet": 1.4585,
+            "gauntletHuman": 1.9051,
+            "gauntletSpire": 1.78
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6812,12 +6751,12 @@
             "buildAround": 3.1968,
             "ruleLift": 1.8174,
             "weaponOutput": 30.3339,
-            "gauntlet": 1.4504,
-            "gauntletHuman": 2.0756,
-            "gauntletSpire": 1.6123
+            "gauntlet": 1.2805,
+            "gauntletHuman": 1.4131,
+            "gauntletSpire": 1.3446
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6862,12 +6801,12 @@
             "buildAround": 1.4867,
             "ruleLift": 1.8832,
             "weaponOutput": 1.4206,
-            "gauntlet": 1.205,
-            "gauntletHuman": 1.8683,
-            "gauntletSpire": 1.3693
+            "gauntlet": 1.5616,
+            "gauntletHuman": 1.5317,
+            "gauntletSpire": 1.6707
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6912,12 +6851,12 @@
             "buildAround": 2.2689,
             "ruleLift": 1.8506,
             "weaponOutput": 7.7282,
-            "gauntlet": 1.3111,
-            "gauntletHuman": 1.2878,
-            "gauntletSpire": 1.4309
+            "gauntlet": 1.3947,
+            "gauntletHuman": 1.2574,
+            "gauntletSpire": 1.3951
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -6962,12 +6901,12 @@
             "buildAround": 1.9743,
             "ruleLift": 1.7981,
             "weaponOutput": 4.5556,
-            "gauntlet": 1.466,
-            "gauntletHuman": 1.4643,
-            "gauntletSpire": 1.541
+            "gauntlet": 1.6009,
+            "gauntletHuman": 1.4902,
+            "gauntletSpire": 1.5809
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7012,12 +6951,12 @@
             "buildAround": 2.6233,
             "ruleLift": 1.7941,
             "weaponOutput": 14.2979,
-            "gauntlet": 1.1344,
-            "gauntletHuman": 1.4133,
-            "gauntletSpire": 1.3162
+            "gauntlet": 1.2648,
+            "gauntletHuman": 1.4382,
+            "gauntletSpire": 1.3716
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7062,12 +7001,12 @@
             "buildAround": 2.9476,
             "ruleLift": 1.7282,
             "weaponOutput": 26.2608,
-            "gauntlet": 1.0528,
-            "gauntletHuman": 1.3938,
-            "gauntletSpire": 1.1886
+            "gauntlet": 1.164,
+            "gauntletHuman": 1.4285,
+            "gauntletSpire": 1.2352
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7112,12 +7051,12 @@
             "buildAround": 1.9925,
             "ruleLift": 1.7086,
             "weaponOutput": 5.5091,
-            "gauntlet": 1.1851,
-            "gauntletHuman": 1.6201,
-            "gauntletSpire": 1.2965
+            "gauntlet": 1.3004,
+            "gauntletHuman": 1.6556,
+            "gauntletSpire": 1.3391
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7162,12 +7101,12 @@
             "buildAround": 2.5679,
             "ruleLift": 1.7068,
             "weaponOutput": 15.6233,
-            "gauntlet": 1.3377,
-            "gauntletHuman": 1.4366,
-            "gauntletSpire": 1.489
+            "gauntlet": 1.3068,
+            "gauntletHuman": 1.563,
+            "gauntletSpire": 1.4602
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7212,12 +7151,12 @@
             "buildAround": 1.8683,
             "ruleLift": 1.6863,
             "weaponOutput": 4.43,
-            "gauntlet": 1.3653,
-            "gauntletHuman": 2.1712,
-            "gauntletSpire": 1.5476
+            "gauntlet": 1,
+            "gauntletHuman": 1.9457,
+            "gauntletSpire": 1.1988
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7226,7 +7165,16 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [],
+          "alerts": [
+            {
+              "kind": "HUMAN_DROUGHT_GAP",
+              "category": "evolutions",
+              "itemId": "understudy:doppelganger-cast",
+              "itemName": "Holo Encore",
+              "severity": "info",
+              "detail": "Rises +76% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.00× → human=1.95×)"
+            }
+          ],
           "meta": {
             "kind": "evolutions",
             "weaponId": "understudy",
@@ -7262,12 +7210,12 @@
             "buildAround": 1.8751,
             "ruleLift": 1.6592,
             "weaponOutput": 4.5427,
-            "gauntlet": 1.3314,
-            "gauntletHuman": 1.9097,
-            "gauntletSpire": 1.4984
+            "gauntlet": 1.4502,
+            "gauntletHuman": 1.9288,
+            "gauntletSpire": 1.5257
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7312,12 +7260,12 @@
             "buildAround": 3.2444,
             "ruleLift": 1.6631,
             "weaponOutput": 41.9923,
-            "gauntlet": 1.3439,
-            "gauntletHuman": 1.3953,
-            "gauntletSpire": 1.3303
+            "gauntlet": 1.319,
+            "gauntletHuman": 1.4417,
+            "gauntletSpire": 1.4509
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7362,12 +7310,12 @@
             "buildAround": 1.7982,
             "ruleLift": 1.6409,
             "weaponOutput": 4.1262,
-            "gauntlet": 1.0324,
-            "gauntletHuman": 1.5986,
-            "gauntletSpire": 1.3599
+            "gauntlet": 1.4795,
+            "gauntletHuman": 1.5954,
+            "gauntletSpire": 1.6018
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7412,12 +7360,12 @@
             "buildAround": 1.8415,
             "ruleLift": 1.6311,
             "weaponOutput": 4.62,
-            "gauntlet": 1.2729,
-            "gauntletHuman": 1.3891,
-            "gauntletSpire": 1.3795
+            "gauntlet": 1.3968,
+            "gauntletHuman": 1.4164,
+            "gauntletSpire": 1.4225
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7462,12 +7410,12 @@
             "buildAround": 2.8639,
             "ruleLift": 1.6295,
             "weaponOutput": 27.1057,
-            "gauntlet": 1.4029,
-            "gauntletHuman": 1.7111,
-            "gauntletSpire": 1.8545
+            "gauntlet": 1.5159,
+            "gauntletHuman": 1.817,
+            "gauntletSpire": 1.9304
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7512,12 +7460,12 @@
             "buildAround": 2.2303,
             "ruleLift": 1.6209,
             "weaponOutput": 10.1283,
-            "gauntlet": 1.4813,
-            "gauntletHuman": 1.396,
-            "gauntletSpire": 1.47
+            "gauntlet": 1.6489,
+            "gauntletHuman": 1.4253,
+            "gauntletSpire": 1.5359
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7562,12 +7510,12 @@
             "buildAround": 2.229,
             "ruleLift": 1.6291,
             "weaponOutput": 10.3447,
-            "gauntlet": 1.2896,
-            "gauntletHuman": 2.1831,
-            "gauntletSpire": 1.7437
+            "gauntlet": 1.4093,
+            "gauntletHuman": 2.2108,
+            "gauntletSpire": 1.7833
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7612,12 +7560,12 @@
             "buildAround": 3.1002,
             "ruleLift": 1.6063,
             "weaponOutput": 38.855,
-            "gauntlet": 1.3641,
-            "gauntletHuman": 1.9775,
-            "gauntletSpire": 1.2922
+            "gauntlet": 1.2616,
+            "gauntletHuman": 1.8078,
+            "gauntletSpire": 1.3555
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7662,12 +7610,12 @@
             "buildAround": 2.2123,
             "ruleLift": 1.6162,
             "weaponOutput": 10.1724,
-            "gauntlet": 1.3711,
-            "gauntletHuman": 1.8071,
-            "gauntletSpire": 1.5607
+            "gauntlet": 1.2085,
+            "gauntletHuman": 1.7285,
+            "gauntletSpire": 1.3014
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7712,12 +7660,12 @@
             "buildAround": 2.37,
             "ruleLift": 1.5997,
             "weaponOutput": 13.4354,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.4759,
+            "gauntletHuman": 1.8565,
+            "gauntletSpire": 1.8648
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7762,12 +7710,12 @@
             "buildAround": 1.7374,
             "ruleLift": 1.549,
             "weaponOutput": 3.9788,
-            "gauntlet": 1.5404,
-            "gauntletHuman": 1.3389,
-            "gauntletSpire": 1.2505
+            "gauntlet": 1.3776,
+            "gauntletHuman": 1.3284,
+            "gauntletSpire": 1.288
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7812,12 +7760,12 @@
             "buildAround": 1.8242,
             "ruleLift": 1.608,
             "weaponOutput": 4.8604,
-            "gauntlet": 1.1659,
-            "gauntletHuman": 1.4131,
-            "gauntletSpire": 1.3434
+            "gauntlet": 1.3269,
+            "gauntletHuman": 1.4381,
+            "gauntletSpire": 1.4217
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7862,12 +7810,12 @@
             "buildAround": 1.3534,
             "ruleLift": 1.5811,
             "weaponOutput": 1.4799,
-            "gauntlet": 1.3364,
-            "gauntletHuman": 1.4993,
-            "gauntletSpire": 1.5303
+            "gauntlet": 1.5742,
+            "gauntletHuman": 1.8994,
+            "gauntletSpire": 1.8166
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7912,12 +7860,12 @@
             "buildAround": 2.1675,
             "ruleLift": 1.5669,
             "weaponOutput": 9.8639,
-            "gauntlet": 1.3002,
-            "gauntletHuman": 1.3724,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.4268,
+            "gauntletHuman": 1.3968,
+            "gauntletSpire": 1.4388
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -7962,12 +7910,12 @@
             "buildAround": 2.7224,
             "ruleLift": 1.5671,
             "weaponOutput": 24.8845,
-            "gauntlet": 1.2565,
-            "gauntletHuman": 1.4319,
-            "gauntletSpire": 1.4239
+            "gauntlet": 1.3929,
+            "gauntletHuman": 1.5843,
+            "gauntletSpire": 1.5809
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8012,12 +7960,12 @@
             "buildAround": 2.3672,
             "ruleLift": 1.5638,
             "weaponOutput": 14.3148,
-            "gauntlet": 1.3586,
-            "gauntletHuman": 1.5301,
-            "gauntletSpire": 1.42
+            "gauntlet": 1.4207,
+            "gauntletHuman": 1.4956,
+            "gauntletSpire": 1.4476
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8062,12 +8010,12 @@
             "buildAround": 1.971,
             "ruleLift": 1.5648,
             "weaponOutput": 7.1353,
-            "gauntlet": 1.2966,
-            "gauntletHuman": 1.5603,
-            "gauntletSpire": 1.466
+            "gauntlet": 1.4229,
+            "gauntletHuman": 1.4891,
+            "gauntletSpire": 1.4384
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8112,12 +8060,12 @@
             "buildAround": 2.1617,
             "ruleLift": 1.5361,
             "weaponOutput": 10.5033,
-            "gauntlet": 1.3745,
-            "gauntletHuman": 1.5088,
-            "gauntletSpire": 1.4509
+            "gauntlet": 1.1926,
+            "gauntletHuman": 1.693,
+            "gauntletSpire": 1.4097
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8162,12 +8110,12 @@
             "buildAround": 2.9192,
             "ruleLift": 1.53,
             "weaponOutput": 35.3486,
-            "gauntlet": 1.1752,
-            "gauntletHuman": 1.6565,
-            "gauntletSpire": 1.5407
+            "gauntlet": 1.2913,
+            "gauntletHuman": 1.6858,
+            "gauntletSpire": 1.588
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8212,12 +8160,12 @@
             "buildAround": 2.1549,
             "ruleLift": 1.521,
             "weaponOutput": 10.533,
-            "gauntlet": 1.2541,
-            "gauntletHuman": 1.2063,
-            "gauntletSpire": 1.2329
+            "gauntlet": 1.3668,
+            "gauntletHuman": 1.2105,
+            "gauntletSpire": 1.245
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8262,12 +8210,12 @@
             "buildAround": 2.3051,
             "ruleLift": 1.5788,
             "weaponOutput": 13.8551,
-            "gauntlet": 1.2493,
-            "gauntletHuman": 1.9506,
-            "gauntletSpire": 1.3827
+            "gauntlet": 1.4657,
+            "gauntletHuman": 2.5688,
+            "gauntletSpire": 1.4799
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8276,7 +8224,16 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [],
+          "alerts": [
+            {
+              "kind": "HUMAN_DROUGHT_GAP",
+              "category": "evolutions",
+              "itemId": "odd-one-out:outlier-surge",
+              "itemName": "Banish Orange",
+              "severity": "info",
+              "detail": "Rises +58% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.47× → human=2.57×)"
+            }
+          ],
           "meta": {
             "kind": "evolutions",
             "weaponId": "odd-one-out",
@@ -8312,12 +8269,12 @@
             "buildAround": 2.067,
             "ruleLift": 1.5471,
             "weaponOutput": 9.085,
-            "gauntlet": 1.0963,
-            "gauntletHuman": 1,
-            "gauntletSpire": 1
+            "gauntlet": 1.1772,
+            "gauntletHuman": 1.0181,
+            "gauntletSpire": 1.0124
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8362,12 +8319,12 @@
             "buildAround": 2.0785,
             "ruleLift": 1.4772,
             "weaponOutput": 9.4376,
-            "gauntlet": 1.2333,
-            "gauntletHuman": 2.1801,
-            "gauntletSpire": 1.5969
+            "gauntlet": 1.3622,
+            "gauntletHuman": 2.2656,
+            "gauntletSpire": 1.6783
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8383,7 +8340,7 @@
               "itemId": "chain-gang:shackle-line",
               "itemName": "Sticky Sentence",
               "severity": "info",
-              "detail": "Rises +48% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.23× → human=2.18×)"
+              "detail": "Rises +50% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.36× → human=2.27×)"
             }
           ],
           "meta": {
@@ -8421,12 +8378,12 @@
             "buildAround": 2.5776,
             "ruleLift": 1.5406,
             "weaponOutput": 22.5082,
-            "gauntlet": 1.0848,
-            "gauntletHuman": 1.3556,
-            "gauntletSpire": 1.1579
+            "gauntlet": 1.1973,
+            "gauntletHuman": 1.2532,
+            "gauntletSpire": 1.1829
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8471,12 +8428,12 @@
             "buildAround": 1.8141,
             "ruleLift": 1.5019,
             "weaponOutput": 5.5737,
-            "gauntlet": 1.229,
-            "gauntletHuman": 1.4135,
-            "gauntletSpire": 1.3979
+            "gauntlet": 1.3487,
+            "gauntletHuman": 1.4384,
+            "gauntletSpire": 1.4394
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8521,12 +8478,12 @@
             "buildAround": 2.6852,
             "ruleLift": 1.4813,
             "weaponOutput": 27.8867,
-            "gauntlet": 1.338,
-            "gauntletHuman": 1.6808,
-            "gauntletSpire": 1.7002
+            "gauntlet": 1.4447,
+            "gauntletHuman": 1.5802,
+            "gauntletSpire": 1.6295
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8571,12 +8528,12 @@
             "buildAround": 1.6614,
             "ruleLift": 1.4786,
             "weaponOutput": 4.1091,
-            "gauntlet": 1.4764,
-            "gauntletHuman": 2.8673,
-            "gauntletSpire": 1.9408
+            "gauntlet": 1.6191,
+            "gauntletHuman": 2.8861,
+            "gauntletSpire": 1.9809
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8592,7 +8549,7 @@
               "itemId": "life-vessel:titans-pulse",
               "itemName": "Crack the Vessel",
               "severity": "info",
-              "detail": "Rises +63% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.48× → human=2.87×)"
+              "detail": "Rises +61% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.62× → human=2.89×)"
             }
           ],
           "meta": {
@@ -8630,12 +8587,12 @@
             "buildAround": 2.2713,
             "ruleLift": 1.473,
             "weaponOutput": 14.7298,
-            "gauntlet": 1.2793,
-            "gauntletHuman": 1.6972,
-            "gauntletSpire": 1.6704
+            "gauntlet": 1.3916,
+            "gauntletHuman": 1.797,
+            "gauntletSpire": 1.7602
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8680,12 +8637,12 @@
             "buildAround": 2.3527,
             "ruleLift": 1.458,
             "weaponOutput": 17.233,
-            "gauntlet": 1.4416,
-            "gauntletHuman": 2.0709,
-            "gauntletSpire": 1.6786
+            "gauntlet": 1.5124,
+            "gauntletHuman": 2.111,
+            "gauntletSpire": 1.6764
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8730,12 +8687,12 @@
             "buildAround": 2.0463,
             "ruleLift": 1.4718,
             "weaponOutput": 9.9268,
-            "gauntlet": 1.0837,
-            "gauntletHuman": 1.4992,
-            "gauntletSpire": 1.2734
+            "gauntlet": 1.1837,
+            "gauntletHuman": 1.5119,
+            "gauntletSpire": 1.2978
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8780,12 +8737,12 @@
             "buildAround": 2.1533,
             "ruleLift": 1.2196,
             "weaponOutput": 12.5081,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 2.0544,
-            "gauntletSpire": 1.7192
+            "gauntlet": 2.3622,
+            "gauntletHuman": 3.0322,
+            "gauntletSpire": 3.7187
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8830,12 +8787,12 @@
             "buildAround": 2.5033,
             "ruleLift": 1.4666,
             "weaponOutput": 23.4674,
-            "gauntlet": 1.3552,
-            "gauntletHuman": 1.8786,
-            "gauntletSpire": 1.4267
+            "gauntlet": 1.4436,
+            "gauntletHuman": 1.996,
+            "gauntletSpire": 1.4838
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8880,12 +8837,12 @@
             "buildAround": 1.7954,
             "ruleLift": 1.3939,
             "weaponOutput": 6.3535,
-            "gauntlet": 1.2687,
-            "gauntletHuman": 1.2964,
-            "gauntletSpire": 1.3418
+            "gauntlet": 1.5283,
+            "gauntletHuman": 1.2922,
+            "gauntletSpire": 1.4586
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8930,12 +8887,12 @@
             "buildAround": 2.4251,
             "ruleLift": 1.412,
             "weaponOutput": 21.4892,
-            "gauntlet": 1.2445,
-            "gauntletHuman": 1.4352,
-            "gauntletSpire": 1.4127
+            "gauntlet": 1.3668,
+            "gauntletHuman": 1.4607,
+            "gauntletSpire": 1.4548
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8980,12 +8937,12 @@
             "buildAround": 2.6669,
             "ruleLift": 1.4356,
             "weaponOutput": 32.1087,
-            "gauntlet": 1.66,
-            "gauntletHuman": 1.4224,
-            "gauntletSpire": 1.5248
+            "gauntlet": 1.8416,
+            "gauntletHuman": 1.4267,
+            "gauntletSpire": 1.5652
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -8994,7 +8951,16 @@
           "pickRate": null,
           "funRate": null,
           "funCount": 0,
-          "alerts": [],
+          "alerts": [
+            {
+              "kind": "HUMAN_DROUGHT_GAP",
+              "category": "evolutions",
+              "itemId": "long-fuse:playing-with-fire",
+              "itemName": "Blue Douse",
+              "severity": "info",
+              "detail": "Drops -30% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.84× → human=1.43×)"
+            }
+          ],
           "meta": {
             "kind": "evolutions",
             "weaponId": "long-fuse",
@@ -9030,12 +8996,12 @@
             "buildAround": 2.1003,
             "ruleLift": 1.3955,
             "weaponOutput": 12.4831,
-            "gauntlet": 1.1959,
-            "gauntletHuman": 1.3894,
-            "gauntletSpire": 1.369
+            "gauntlet": 1.2662,
+            "gauntletHuman": 1.4378,
+            "gauntletSpire": 1.3723
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9080,12 +9046,12 @@
             "buildAround": 1.9611,
             "ruleLift": 1.3803,
             "weaponOutput": 9.8057,
-            "gauntlet": 1.2609,
-            "gauntletHuman": 1.0788,
-            "gauntletSpire": 1.1551
+            "gauntlet": 1.3402,
+            "gauntletHuman": 1.3078,
+            "gauntletSpire": 1.3188
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9130,12 +9096,12 @@
             "buildAround": 2.1052,
             "ruleLift": 1.3875,
             "weaponOutput": 13.0607,
-            "gauntlet": 1.3314,
-            "gauntletHuman": 1.4284,
-            "gauntletSpire": 1.4509
+            "gauntlet": 1.4448,
+            "gauntletHuman": 1.4535,
+            "gauntletSpire": 1.4814
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9180,12 +9146,12 @@
             "buildAround": 2.4905,
             "ruleLift": 1.374,
             "weaponOutput": 25.8571,
-            "gauntlet": 1.2562,
-            "gauntletHuman": 1.498,
-            "gauntletSpire": 1.3666
+            "gauntlet": 1.2431,
+            "gauntletHuman": 1.2171,
+            "gauntletSpire": 1.1649
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9230,12 +9196,12 @@
             "buildAround": 2.1042,
             "ruleLift": 1.3634,
             "weaponOutput": 13.4869,
-            "gauntlet": 2.0029,
-            "gauntletHuman": 2.2366,
-            "gauntletSpire": 1.7854
+            "gauntlet": 1.5274,
+            "gauntletHuman": 1.2923,
+            "gauntletSpire": 1.4582
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9280,12 +9246,12 @@
             "buildAround": 1.861,
             "ruleLift": 1.3567,
             "weaponOutput": 8.3747,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4442,
-            "gauntletSpire": 1.4204
+            "gauntlet": 1.3042,
+            "gauntletHuman": 1.4378,
+            "gauntletSpire": 1.4031
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9330,12 +9296,12 @@
             "buildAround": 1.5133,
             "ruleLift": 1.3523,
             "weaponOutput": 3.6969,
-            "gauntlet": 1.1778,
-            "gauntletHuman": 1.7033,
-            "gauntletSpire": 1.3806
+            "gauntlet": 1.3041,
+            "gauntletHuman": 1.7205,
+            "gauntletSpire": 1.423
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9380,12 +9346,12 @@
             "buildAround": 2.4589,
             "ruleLift": 1.3483,
             "weaponOutput": 25.9987,
-            "gauntlet": 1.2667,
-            "gauntletHuman": 1.5138,
-            "gauntletSpire": 1.4572
+            "gauntlet": 1.4359,
+            "gauntletHuman": 1.5421,
+            "gauntletSpire": 1.5796
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9430,12 +9396,12 @@
             "buildAround": 1.7101,
             "ruleLift": 1.3468,
             "weaponOutput": 6.1033,
-            "gauntlet": 1.382,
-            "gauntletHuman": 1.8736,
-            "gauntletSpire": 1.7655
+            "gauntlet": 1.5769,
+            "gauntletHuman": 2.0016,
+            "gauntletSpire": 1.9412
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9480,12 +9446,12 @@
             "buildAround": 1.9668,
             "ruleLift": 1.345,
             "weaponOutput": 10.7234,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.4388,
+            "gauntletHuman": 1.5941,
+            "gauntletSpire": 1.6319
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9530,12 +9496,12 @@
             "buildAround": 2.56,
             "ruleLift": 1.3382,
             "weaponOutput": 31.2442,
-            "gauntlet": 1.3238,
-            "gauntletHuman": 1.4893,
-            "gauntletSpire": 1.4099
+            "gauntlet": 1.4017,
+            "gauntletHuman": 1.4766,
+            "gauntletSpire": 1.4409
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9580,12 +9546,12 @@
             "buildAround": 1.8356,
             "ruleLift": 1.3927,
             "weaponOutput": 8.2963,
-            "gauntlet": 1.5112,
-            "gauntletHuman": 1.4018,
-            "gauntletSpire": 1.5856
+            "gauntlet": 1.6955,
+            "gauntletHuman": 1.4276,
+            "gauntletSpire": 1.6608
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9630,12 +9596,12 @@
             "buildAround": 1.752,
             "ruleLift": 1.3667,
             "weaponOutput": 6.906,
-            "gauntlet": 1.4839,
-            "gauntletHuman": 1.011,
-            "gauntletSpire": 1.4336
+            "gauntlet": 1.587,
+            "gauntletHuman": 1,
+            "gauntletSpire": 1.4182
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9651,7 +9617,7 @@
               "itemId": "rally-horn:brass-apocalypse",
               "itemName": "Brass Apocalypse",
               "severity": "info",
-              "detail": "Drops -43% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.48× → human=1.01×)"
+              "detail": "Drops -43% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.59× → human=1.00×)"
             }
           ],
           "meta": {
@@ -9689,12 +9655,12 @@
             "buildAround": 1.96,
             "ruleLift": 1.3238,
             "weaponOutput": 11.0919,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.4378,
+            "gauntletSpire": 1.4386
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9739,12 +9705,12 @@
             "buildAround": 1.8378,
             "ruleLift": 1.3603,
             "weaponOutput": 8.5794,
-            "gauntlet": 1.1451,
-            "gauntletHuman": 1.1784,
-            "gauntletSpire": 1.2902
+            "gauntlet": 1.2151,
+            "gauntletHuman": 1.1786,
+            "gauntletSpire": 1.2951
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9789,12 +9755,12 @@
             "buildAround": 1.9722,
             "ruleLift": 1.3139,
             "weaponOutput": 11.628,
-            "gauntlet": 1.4474,
-            "gauntletHuman": 1.7567,
-            "gauntletSpire": 1.8139
+            "gauntlet": 1.6624,
+            "gauntletHuman": 1.775,
+            "gauntletSpire": 1.9222
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9839,12 +9805,12 @@
             "buildAround": 2.0505,
             "ruleLift": 1.3038,
             "weaponOutput": 13.9035,
-            "gauntlet": 1.2335,
-            "gauntletHuman": 1.3955,
-            "gauntletSpire": 1.4011
+            "gauntlet": 1.3577,
+            "gauntletHuman": 1.4075,
+            "gauntletSpire": 1.4461
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9889,12 +9855,12 @@
             "buildAround": 2.4782,
             "ruleLift": 1.3196,
             "weaponOutput": 29.9401,
-            "gauntlet": 1.2292,
-            "gauntletHuman": 1.4951,
-            "gauntletSpire": 1.4582
+            "gauntlet": 1.3898,
+            "gauntletHuman": 1.5055,
+            "gauntletSpire": 1.5234
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9939,12 +9905,12 @@
             "buildAround": 1.8292,
             "ruleLift": 1.3201,
             "weaponOutput": 8.9057,
-            "gauntlet": 1.2934,
-            "gauntletHuman": 1.2208,
-            "gauntletSpire": 1.3106
+            "gauntlet": 1.406,
+            "gauntletHuman": 1.4401,
+            "gauntletSpire": 1.4966
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -9989,12 +9955,12 @@
             "buildAround": 2.442,
             "ruleLift": 1.2949,
             "weaponOutput": 28.5498,
-            "gauntlet": 1.1902,
-            "gauntletHuman": 1.2744,
-            "gauntletSpire": 1.2915
+            "gauntlet": 1.1121,
+            "gauntletHuman": 1.2325,
+            "gauntletSpire": 1.3353
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10039,12 +10005,12 @@
             "buildAround": 2.3685,
             "ruleLift": 1.2998,
             "weaponOutput": 25.8392,
-            "gauntlet": 1.2961,
-            "gauntletHuman": 1.342,
-            "gauntletSpire": 1.3447
+            "gauntlet": 1.4171,
+            "gauntletHuman": 1.3652,
+            "gauntletSpire": 1.3841
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10089,12 +10055,12 @@
             "buildAround": 1.6279,
             "ruleLift": 1.2895,
             "weaponOutput": 5.8737,
-            "gauntlet": 1.1777,
-            "gauntletHuman": 1.4093,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.3519,
+            "gauntletHuman": 1.65,
+            "gauntletSpire": 1.4386
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10139,12 +10105,12 @@
             "buildAround": 1.6902,
             "ruleLift": 1.3883,
             "weaponOutput": 6.8556,
-            "gauntlet": 1.3136,
-            "gauntletHuman": 1.4891,
-            "gauntletSpire": 1.4774
+            "gauntlet": 1.4492,
+            "gauntletHuman": 1.4923,
+            "gauntletSpire": 1.513
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10189,12 +10155,12 @@
             "buildAround": 2.4216,
             "ruleLift": 1.196,
             "weaponOutput": 29.3948,
-            "gauntlet": 1.0492,
-            "gauntletHuman": 1.3977,
-            "gauntletSpire": 1.2409
+            "gauntlet": 1.1514,
+            "gauntletHuman": 1.4224,
+            "gauntletSpire": 1.2777
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10239,12 +10205,12 @@
             "buildAround": 1.5183,
             "ruleLift": 1.2619,
             "weaponOutput": 4.6029,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.5558,
-            "gauntletSpire": 1.502
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.5833,
+            "gauntletSpire": 1.5465
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10289,12 +10255,12 @@
             "buildAround": 1.517,
             "ruleLift": 1.2592,
             "weaponOutput": 4.6247,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.5267,
+            "gauntletHuman": 1.5869,
+            "gauntletSpire": 1.6097
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10339,12 +10305,12 @@
             "buildAround": 1.5747,
             "ruleLift": 1.2792,
             "weaponOutput": 5.4526,
-            "gauntlet": 1.2702,
-            "gauntletHuman": 1.2752,
-            "gauntletSpire": 1.248
+            "gauntlet": 1.3939,
+            "gauntletHuman": 1.2781,
+            "gauntletSpire": 1.2705
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10389,12 +10355,12 @@
             "buildAround": 1.6736,
             "ruleLift": 1.2498,
             "weaponOutput": 7.0066,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.3496,
+            "gauntletHuman": 1.4378,
+            "gauntletSpire": 1.4396
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10439,12 +10405,12 @@
             "buildAround": 1.6735,
             "ruleLift": 1.2489,
             "weaponOutput": 7.0195,
-            "gauntlet": 1.2777,
-            "gauntletHuman": 1.7806,
-            "gauntletSpire": 1.7115
+            "gauntlet": 1.4022,
+            "gauntletHuman": 1.8121,
+            "gauntletSpire": 1.7622
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10489,12 +10455,12 @@
             "buildAround": 1.8906,
             "ruleLift": 1.2778,
             "weaponOutput": 11.4197,
-            "gauntlet": 1.5328,
-            "gauntletHuman": 1.363,
-            "gauntletSpire": 1.5979
+            "gauntlet": 1.7384,
+            "gauntletHuman": 1.4357,
+            "gauntletSpire": 1.712
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10539,12 +10505,12 @@
             "buildAround": 1.6215,
             "ruleLift": 1.2361,
             "weaponOutput": 6.219,
-            "gauntlet": 1.2163,
-            "gauntletHuman": 1.5732,
-            "gauntletSpire": 1.5416
+            "gauntlet": 1.3351,
+            "gauntletHuman": 1.5589,
+            "gauntletSpire": 1.555
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10589,12 +10555,12 @@
             "buildAround": 1.7167,
             "ruleLift": 1.2455,
             "weaponOutput": 7.837,
-            "gauntlet": 1.2408,
-            "gauntletHuman": 1.4202,
-            "gauntletSpire": 1.3974
+            "gauntlet": 1.3612,
+            "gauntletHuman": 1.445,
+            "gauntletSpire": 1.4388
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10639,12 +10605,12 @@
             "buildAround": 1.8263,
             "ruleLift": 1.2297,
             "weaponOutput": 10.4299,
-            "gauntlet": 1.2337,
-            "gauntletHuman": 1.6481,
-            "gauntletSpire": 1.5479
+            "gauntlet": 1.3902,
+            "gauntletHuman": 1.9541,
+            "gauntletSpire": 1.6169
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10689,12 +10655,12 @@
             "buildAround": 2.3864,
             "ruleLift": 1.229,
             "weaponOutput": 30.4616,
-            "gauntlet": 1.2364,
-            "gauntletHuman": 2.0473,
-            "gauntletSpire": 1.592
+            "gauntlet": 1.557,
+            "gauntletHuman": 1.4525,
+            "gauntletSpire": 1.7395
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10739,12 +10705,12 @@
             "buildAround": 1.5871,
             "ruleLift": 1.2267,
             "weaponOutput": 5.9926,
-            "gauntlet": 1.2289,
-            "gauntletHuman": 1.4134,
-            "gauntletSpire": 1.3978
+            "gauntlet": 1.3486,
+            "gauntletHuman": 1.4384,
+            "gauntletSpire": 1.4392
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10789,12 +10755,12 @@
             "buildAround": 1.8129,
             "ruleLift": 1.2402,
             "weaponOutput": 10.2069,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.5941,
-            "gauntletSpire": 1.5629
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.6903,
+            "gauntletSpire": 1.6219
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10839,12 +10805,12 @@
             "buildAround": 1.5879,
             "ruleLift": 1.2258,
             "weaponOutput": 6.0184,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4127,
-            "gauntletSpire": 1.3971
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.4378,
+            "gauntletSpire": 1.4386
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10889,12 +10855,12 @@
             "buildAround": 1.9028,
             "ruleLift": 1.2229,
             "weaponOutput": 12.4949,
-            "gauntlet": 1.6325,
-            "gauntletHuman": 1.2013,
-            "gauntletSpire": 1.5311
+            "gauntlet": 1.7176,
+            "gauntletHuman": 1.1799,
+            "gauntletSpire": 1.4873
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10910,7 +10876,7 @@
               "itemId": "greedy-chest:treasure-hunt",
               "itemName": "Gilded Expansion",
               "severity": "info",
-              "detail": "Drops -38% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.63× → human=1.20×)"
+              "detail": "Drops -38% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.72× → human=1.18×)"
             }
           ],
           "meta": {
@@ -10948,12 +10914,12 @@
             "buildAround": 1.8813,
             "ruleLift": 1.2189,
             "weaponOutput": 12.0769,
-            "gauntlet": 1.2213,
-            "gauntletHuman": 1.4643,
-            "gauntletSpire": 1.3971
+            "gauntlet": 1.3402,
+            "gauntletHuman": 1.4902,
+            "gauntletSpire": 1.4385
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -10998,12 +10964,12 @@
             "buildAround": 1.8131,
             "ruleLift": 1.1783,
             "weaponOutput": 10.4853,
-            "gauntlet": 1.1837,
-            "gauntletHuman": 1.3394,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.5088,
+            "gauntletHuman": 1.4187,
+            "gauntletSpire": 1.5064
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11048,12 +11014,12 @@
             "buildAround": 1.8097,
             "ruleLift": 1.2142,
             "weaponOutput": 10.445,
-            "gauntlet": 1.23,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3982
+            "gauntlet": 1.3488,
+            "gauntletHuman": 1.4515,
+            "gauntletSpire": 1.4493
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11098,12 +11064,12 @@
             "buildAround": 1.8227,
             "ruleLift": 1.2464,
             "weaponOutput": 10.7803,
-            "gauntlet": 1.2831,
-            "gauntletHuman": 1.4373,
-            "gauntletSpire": 1.549
+            "gauntlet": 1.438,
+            "gauntletHuman": 1.4316,
+            "gauntletSpire": 1.5943
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11148,12 +11114,12 @@
             "buildAround": 1.8696,
             "ruleLift": 1.1813,
             "weaponOutput": 12.1794,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4134,
-            "gauntletSpire": 1.3977
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.4385,
+            "gauntletSpire": 1.4391
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11198,12 +11164,12 @@
             "buildAround": 1,
             "ruleLift": 1.2036,
             "weaponOutput": 1,
-            "gauntlet": 1.1691,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3
+            "gauntlet": 1.2136,
+            "gauntletHuman": 1.4378,
+            "gauntletSpire": 1.3999
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11248,12 +11214,12 @@
             "buildAround": 1.5333,
             "ruleLift": 1.1988,
             "weaponOutput": 5.5938,
-            "gauntlet": 1.3176,
-            "gauntletHuman": 1.3819,
-            "gauntletSpire": 1.3216
+            "gauntlet": 1.4899,
+            "gauntletHuman": 1.2809,
+            "gauntletSpire": 1.3158
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11298,12 +11264,12 @@
             "buildAround": 1.2978,
             "ruleLift": 1.1903,
             "weaponOutput": 2.8873,
-            "gauntlet": 1.2517,
-            "gauntletHuman": 1.4127,
-            "gauntletSpire": 1.4385
+            "gauntlet": 1.3637,
+            "gauntletHuman": 1.4377,
+            "gauntletSpire": 1.4732
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11348,12 +11314,12 @@
             "buildAround": 1.8667,
             "ruleLift": 1.1924,
             "weaponOutput": 12.4872,
-            "gauntlet": 1.1312,
-            "gauntletHuman": 1.5093,
-            "gauntletSpire": 1.3768
+            "gauntlet": 1.2615,
+            "gauntletHuman": 1.5458,
+            "gauntletSpire": 1.4478
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11398,12 +11364,12 @@
             "buildAround": 1.8017,
             "ruleLift": 1.2123,
             "weaponOutput": 10.8641,
-            "gauntlet": 1.2277,
-            "gauntletHuman": 1.411,
-            "gauntletSpire": 1.3949
+            "gauntlet": 1.3472,
+            "gauntletHuman": 1.4208,
+            "gauntletSpire": 1.4248
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11448,12 +11414,12 @@
             "buildAround": 1.6592,
             "ruleLift": 1.1894,
             "weaponOutput": 7.9871,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.2229,
-            "gauntletSpire": 1.3985
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.2236,
+            "gauntletSpire": 1.4401
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11498,12 +11464,12 @@
             "buildAround": 2.1168,
             "ruleLift": 1.2159,
             "weaponOutput": 21.1743,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.5802,
-            "gauntletSpire": 1.5196
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.4797,
+            "gauntletSpire": 1.4699
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11548,12 +11514,12 @@
             "buildAround": 1.8285,
             "ruleLift": 1.2673,
             "weaponOutput": 11.7592,
-            "gauntlet": 1.0308,
-            "gauntletHuman": 1.5023,
-            "gauntletSpire": 1.1958
+            "gauntlet": 1.1312,
+            "gauntletHuman": 1.605,
+            "gauntletSpire": 1.2735
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11598,12 +11564,12 @@
             "buildAround": 1.7178,
             "ruleLift": 1.1801,
             "weaponOutput": 9.2361,
-            "gauntlet": 1.1883,
-            "gauntletHuman": 1.4942,
-            "gauntletSpire": 1.4208
+            "gauntlet": 1.3128,
+            "gauntletHuman": 1.4759,
+            "gauntletSpire": 1.4379
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11648,12 +11614,12 @@
             "buildAround": 1.7499,
             "ruleLift": 1.1788,
             "weaponOutput": 9.9782,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.4393,
+            "gauntletSpire": 1.4396
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11698,12 +11664,12 @@
             "buildAround": 1.5641,
             "ruleLift": 1.1754,
             "weaponOutput": 6.4255,
-            "gauntlet": 1.2304,
-            "gauntletHuman": 1.5608,
-            "gauntletSpire": 1.5071
+            "gauntlet": 1.3502,
+            "gauntletHuman": 1.5889,
+            "gauntletSpire": 1.5522
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11748,12 +11714,12 @@
             "buildAround": 1.5641,
             "ruleLift": 1.1754,
             "weaponOutput": 6.4255,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.4378,
+            "gauntletSpire": 1.4386
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11798,12 +11764,12 @@
             "buildAround": 1.8069,
             "ruleLift": 1.1754,
             "weaponOutput": 11.4441,
-            "gauntlet": 1.317,
-            "gauntletHuman": 1.6074,
-            "gauntletSpire": 1.6213
+            "gauntlet": 1.4322,
+            "gauntletHuman": 1.6424,
+            "gauntletSpire": 1.6631
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11848,12 +11814,12 @@
             "buildAround": 1.6638,
             "ruleLift": 1.1754,
             "weaponOutput": 8.2266,
-            "gauntlet": 1.4594,
-            "gauntletHuman": 1.2992,
-            "gauntletSpire": 1.3226
+            "gauntlet": 1.6841,
+            "gauntletHuman": 1.4692,
+            "gauntletSpire": 1.6119
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11898,12 +11864,12 @@
             "buildAround": 1.7531,
             "ruleLift": 1.1754,
             "weaponOutput": 10.141,
-            "gauntlet": 1.3115,
-            "gauntletHuman": 1.4045,
-            "gauntletSpire": 1.4672
+            "gauntlet": 1.4141,
+            "gauntletHuman": 1.4378,
+            "gauntletSpire": 1.4909
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11948,12 +11914,12 @@
             "buildAround": 1.2892,
             "ruleLift": 1.1754,
             "weaponOutput": 2.9655,
-            "gauntlet": 1.2321,
-            "gauntletHuman": 1.4268,
-            "gauntletSpire": 1.4105
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.4483,
+            "gauntletSpire": 1.4466
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -11998,12 +11964,12 @@
             "buildAround": 2.0585,
             "ruleLift": 1.1754,
             "weaponOutput": 19.2763,
-            "gauntlet": 1.8535,
-            "gauntletHuman": 2.112,
-            "gauntletSpire": 2.4482
+            "gauntlet": 1.9853,
+            "gauntletHuman": 2.1494,
+            "gauntletSpire": 2.4753
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12048,12 +12014,12 @@
             "buildAround": 1.8314,
             "ruleLift": 1.1754,
             "weaponOutput": 12.0776,
-            "gauntlet": 1.3534,
-            "gauntletHuman": 1.4123,
-            "gauntletSpire": 1.5017
+            "gauntlet": 1.4589,
+            "gauntletHuman": 1.437,
+            "gauntletSpire": 1.5254
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12098,12 +12064,12 @@
             "buildAround": 1.2876,
             "ruleLift": 1.1754,
             "weaponOutput": 2.9515,
-            "gauntlet": 1.1014,
-            "gauntletHuman": 1.3053,
-            "gauntletSpire": 1.2129
+            "gauntlet": 1.2345,
+            "gauntletHuman": 1.3373,
+            "gauntletSpire": 1.2752
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12148,12 +12114,12 @@
             "buildAround": 1.5584,
             "ruleLift": 1.1754,
             "weaponOutput": 6.3318,
-            "gauntlet": 1.2314,
-            "gauntletHuman": 1.4205,
-            "gauntletSpire": 1.4052
+            "gauntlet": 1.3549,
+            "gauntletHuman": 1.4542,
+            "gauntletSpire": 1.4562
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12198,12 +12164,12 @@
             "buildAround": 1.4971,
             "ruleLift": 1.1754,
             "weaponOutput": 5.3934,
-            "gauntlet": 1.493,
-            "gauntletHuman": 1.5072,
-            "gauntletSpire": 1.6812
+            "gauntlet": 1.7082,
+            "gauntletHuman": 1.6864,
+            "gauntletSpire": 1.9184
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12248,12 +12214,12 @@
             "buildAround": 1.4971,
             "ruleLift": 1.1754,
             "weaponOutput": 5.3934,
-            "gauntlet": 1.2298,
-            "gauntletHuman": 1.435,
-            "gauntletSpire": 1.4017
+            "gauntlet": 1.3505,
+            "gauntletHuman": 1.4579,
+            "gauntletSpire": 1.4486
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12298,12 +12264,12 @@
             "buildAround": 1.4166,
             "ruleLift": 1.1754,
             "weaponOutput": 4.3233,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.4128,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.3847,
+            "gauntletHuman": 1.4738,
+            "gauntletSpire": 1.4949
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12348,12 +12314,12 @@
             "buildAround": 1.7256,
             "ruleLift": 1.1754,
             "weaponOutput": 9.5202,
-            "gauntlet": 1.2356,
-            "gauntletHuman": 1.4155,
-            "gauntletSpire": 1.4037
+            "gauntlet": 1.3816,
+            "gauntletHuman": 1.4512,
+            "gauntletSpire": 1.4753
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12398,12 +12364,12 @@
             "buildAround": 1.7099,
             "ruleLift": 1.1754,
             "weaponOutput": 9.1769,
-            "gauntlet": 1.0558,
-            "gauntletHuman": 1.4193,
-            "gauntletSpire": 1.2512
+            "gauntlet": 1.1416,
+            "gauntletHuman": 1.4439,
+            "gauntletSpire": 1.2738
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12448,12 +12414,12 @@
             "buildAround": 2.0933,
             "ruleLift": 1.1592,
             "weaponOutput": 21.4866,
-            "gauntlet": 1.4983,
-            "gauntletHuman": 2.398,
-            "gauntletSpire": 1.7465
+            "gauntlet": 1.6176,
+            "gauntletHuman": 2.4439,
+            "gauntletSpire": 1.7784
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12498,12 +12464,12 @@
             "buildAround": 1.869,
             "ruleLift": 1.1422,
             "weaponOutput": 13.7168,
-            "gauntlet": 1.2288,
-            "gauntletHuman": 1.325,
-            "gauntletSpire": 1.3972
+            "gauntlet": 1.3484,
+            "gauntletHuman": 1.3593,
+            "gauntletSpire": 1.4386
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12548,12 +12514,12 @@
             "buildAround": 1.6502,
             "ruleLift": 1.1552,
             "weaponOutput": 9.5266,
-            "gauntlet": 1,
-            "gauntletHuman": 1.3009,
-            "gauntletSpire": 1.2284
+            "gauntlet": 1.1158,
+            "gauntletHuman": 1.3334,
+            "gauntletSpire": 1.2876
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12598,12 +12564,12 @@
             "buildAround": 1.2777,
             "ruleLift": 1,
             "weaponOutput": 4.8822,
-            "gauntlet": 1.2728,
-            "gauntletHuman": 1.5068,
-            "gauntletSpire": 1.3981
+            "gauntlet": 1.3967,
+            "gauntletHuman": 1.5334,
+            "gauntletSpire": 1.4395
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12673,12 +12639,12 @@
             "pressure160": 1.9885,
             "dummy160": 2.1061,
             "withWeapons90": 2.2067,
-            "gauntlet": 1.4922,
-            "gauntletHuman": 1.6964,
-            "gauntletSpire": 3.3139
+            "gauntlet": 1.4731,
+            "gauntletHuman": 1.7655,
+            "gauntletSpire": 3.3259
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12743,12 +12709,12 @@
             "pressure160": 1.8848,
             "dummy160": 2.2856,
             "withWeapons90": 1.7778,
-            "gauntlet": 1.2942,
-            "gauntletHuman": 1.2786,
-            "gauntletSpire": 1.6304
+            "gauntlet": 1.1964,
+            "gauntletHuman": 1.2526,
+            "gauntletSpire": 1.5162
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12813,12 +12779,12 @@
             "pressure160": 2.4671,
             "dummy160": 1.8665,
             "withWeapons90": 2.1614,
-            "gauntlet": 1.3018,
-            "gauntletHuman": 1.8829,
-            "gauntletSpire": 3.0278
+            "gauntlet": 1.2761,
+            "gauntletHuman": 1.8709,
+            "gauntletSpire": 2.9302
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12834,7 +12800,7 @@
               "itemId": "Orange Tabby",
               "itemName": "Orange Tabby",
               "severity": "info",
-              "detail": "Rises +35% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.30× → human=1.88×)"
+              "detail": "Rises +32% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.28× → human=1.87×)"
             }
           ],
           "meta": {
@@ -12893,12 +12859,12 @@
             "pressure160": 1.5648,
             "dummy160": 1.3531,
             "withWeapons90": 1.5206,
-            "gauntlet": 1.0884,
-            "gauntletHuman": 1.1685,
-            "gauntletSpire": 1.1691
+            "gauntlet": 1.089,
+            "gauntletHuman": 1.1985,
+            "gauntletSpire": 1.1943
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12964,12 +12930,12 @@
             "pressure160": 1.6333,
             "dummy160": 2.0716,
             "withWeapons90": 1.8658,
-            "gauntlet": 1.3286,
-            "gauntletHuman": 1.6219,
-            "gauntletSpire": 2.601
+            "gauntlet": 1.2293,
+            "gauntletHuman": 1.656,
+            "gauntletSpire": 2.3654
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -12985,7 +12951,7 @@
               "itemId": "Corgi",
               "itemName": "Corgi",
               "severity": "info",
-              "detail": "Rises +14% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.33× → human=1.62×)"
+              "detail": "Rises +21% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.23× → human=1.66×)"
             }
           ],
           "meta": {
@@ -13044,12 +13010,12 @@
             "pressure160": 1.5837,
             "dummy160": 1.4088,
             "withWeapons90": 1.6032,
-            "gauntlet": 1.3261,
-            "gauntletHuman": 1.4288,
-            "gauntletSpire": 1.9863
+            "gauntlet": 1.2784,
+            "gauntletHuman": 1.4126,
+            "gauntletSpire": 1.9939
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13115,12 +13081,12 @@
             "pressure160": 1.245,
             "dummy160": 2.0961,
             "withWeapons90": 1.4905,
-            "gauntlet": 1.384,
-            "gauntletHuman": 1.4598,
-            "gauntletSpire": 2.2046
+            "gauntlet": 1.4169,
+            "gauntletHuman": 1.556,
+            "gauntletSpire": 2.3077
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13185,12 +13151,12 @@
             "pressure160": 1.6611,
             "dummy160": 2.0237,
             "withWeapons90": 1.6428,
-            "gauntlet": 1.4133,
-            "gauntletHuman": 1.2873,
-            "gauntletSpire": 1.9843
+            "gauntlet": 1.4582,
+            "gauntletHuman": 1.2628,
+            "gauntletSpire": 2.0972
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13206,7 +13172,7 @@
               "itemId": "Emperor Penguin",
               "itemName": "Emperor Penguin",
               "severity": "info",
-              "detail": "Drops -15% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.41× → human=1.29×)"
+              "detail": "Drops -22% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.46× → human=1.26×)"
             }
           ],
           "meta": {
@@ -13265,12 +13231,12 @@
             "pressure160": 1.4966,
             "dummy160": 1.3763,
             "withWeapons90": 1.647,
-            "gauntlet": 1,
-            "gauntletHuman": 1.1296,
-            "gauntletSpire": 1.3772
+            "gauntlet": 1.0546,
+            "gauntletHuman": 1.1349,
+            "gauntletSpire": 1.2039
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13336,12 +13302,12 @@
             "pressure160": 1.2991,
             "dummy160": 2.0674,
             "withWeapons90": 1.3824,
-            "gauntlet": 1.2284,
-            "gauntletHuman": 1.1159,
-            "gauntletSpire": 1.2673
+            "gauntlet": 1.2464,
+            "gauntletHuman": 1.1402,
+            "gauntletSpire": 1.2621
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13357,7 +13323,7 @@
               "itemId": "Cairn Turtle",
               "itemName": "Cairn Turtle",
               "severity": "info",
-              "detail": "Drops -15% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.23× → human=1.12×)"
+              "detail": "Drops -18% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.25× → human=1.14×)"
             }
           ],
           "meta": {
@@ -13415,12 +13381,12 @@
             "pressure160": 1.4532,
             "dummy160": 1.422,
             "withWeapons90": 1.3898,
-            "gauntlet": 1.3267,
-            "gauntletHuman": 1.1286,
-            "gauntletSpire": 1.4729
+            "gauntlet": 1.2505,
+            "gauntletHuman": 1.1345,
+            "gauntletSpire": 1.457
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13436,7 +13402,7 @@
               "itemId": "Crafty Platypus",
               "itemName": "Crafty Platypus",
               "severity": "info",
-              "detail": "Drops -21% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.33× → human=1.13×)"
+              "detail": "Drops -18% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.25× → human=1.13×)"
             }
           ],
           "meta": {
@@ -13494,12 +13460,12 @@
             "pressure160": 1.5367,
             "dummy160": 1.5641,
             "withWeapons90": 1.2684,
-            "gauntlet": 1.2051,
+            "gauntlet": 1.1422,
             "gauntletHuman": 1,
             "gauntletSpire": 1
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13515,7 +13481,7 @@
               "itemId": "Ember Tiger",
               "itemName": "Ember Tiger",
               "severity": "info",
-              "detail": "Drops -23% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.21× → human=1.00×)"
+              "detail": "Drops -21% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.14× → human=1.00×)"
             }
           ],
           "meta": {
@@ -13573,12 +13539,12 @@
             "pressure160": 1,
             "dummy160": 1.4614,
             "withWeapons90": 1,
-            "gauntlet": 1.0261,
-            "gauntletHuman": 1.3394,
-            "gauntletSpire": 1.5332
+            "gauntlet": 1,
+            "gauntletHuman": 1.3215,
+            "gauntletSpire": 1.5825
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13594,7 +13560,7 @@
               "itemId": "Bandit Raccoon",
               "itemName": "Bandit Raccoon",
               "severity": "info",
-              "detail": "Rises +22% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.03× → human=1.34×)"
+              "detail": "Rises +19% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.00× → human=1.32×)"
             }
           ],
           "meta": {
@@ -13652,12 +13618,12 @@
             "pressure160": 1.1591,
             "dummy160": 1.0596,
             "withWeapons90": 1.3402,
-            "gauntlet": 1.2388,
-            "gauntletHuman": 1.3837,
-            "gauntletSpire": 1.7635
+            "gauntlet": 1.1702,
+            "gauntletHuman": 1.3747,
+            "gauntletSpire": 1.8305
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13722,12 +13688,12 @@
             "pressure160": 1.1296,
             "dummy160": 1,
             "withWeapons90": 1.4149,
-            "gauntlet": 1.1211,
-            "gauntletHuman": 1.407,
-            "gauntletSpire": 1.6957
+            "gauntlet": 1.0454,
+            "gauntletHuman": 1.4591,
+            "gauntletSpire": 1.5982
           },
           "credibility": "sim_only",
-          "validSince": "0.1.390",
+          "validSince": "0.1.391",
           "fights": 0,
           "effectiveN": 0,
           "uniquePlayers": 0,
@@ -13743,7 +13709,7 @@
               "itemId": "March Hare",
               "itemName": "March Hare",
               "severity": "info",
-              "detail": "Rises +17% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.12× → human=1.41×)"
+              "detail": "Rises +26% vs peers under calibrated human Lognormal droughts & cognitive load (gauntlet=1.05× → human=1.46×)"
             }
           ],
           "meta": {

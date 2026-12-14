@@ -19,14 +19,12 @@ const BOUNTY_CARDS = TRICK_RULES.bountyCards;
 
 const r = Math.round;
 const d1 = (n: number) => Math.round(n * 10) / 10;
-const d2 = (n: number) => Math.round(n * 100) / 100;
 const num = (n: number) => String(d1(n));
-const num2 = (n: number) => String(d2(n));
 
 const { CLARITY_EVERY, CLARITY_EVERY_HIGH, DRUM_SETS, RALLY_EVERY, REVENGE_EVERY } = WEAPON_CADENCE;
 
-const clarity = (every: number, ms: number): Rule[] => [
-  { trigger: { on: 'everyNthSet', n: every }, effects: [{ do: 'simplify', ms }], callout: 'Clarity!' },
+const clarity = (every: number, ms: number, focus: number): Rule[] => [
+  { trigger: { on: 'everyNthSet', n: every }, effects: [{ do: 'simplify', ms }, { do: 'empowerBoard', amount: focus }], callout: 'Clarity!' },
 ];
 const warDrum = (withinMs: number, power: number, slam: number): Rule[] => [
   { trigger: { on: 'setsWithin', count: DRUM_SETS, withinMs }, effects: [{ do: 'empowerBoard', amount: power }, { do: 'damage', amount: slam }], callout: 'War Drum!' },
@@ -45,10 +43,10 @@ const rallyHorn = (amount: number): Rule[] => [
     trigger: { on: 'rally' },
     when: [{ kind: 'traitMatch', match: { shape: 'squiggle' } }],
     effects: [
-      { do: 'addFightScaling', stat: 'rallyDamage', amount: 8 },
-      { do: 'addFightMult', mode: 'multiply', amount: 1.2, key: 'weapon:rally-horn', label: 'Bolt Rally' },
+      { do: 'addFightScaling', stat: 'rallyDamage', amount: 10 },
+      { do: 'addFightMult', mode: 'multiply', amount: 1.25, key: 'weapon:rally-horn', label: 'Bolt Rally' },
     ],
-    callout: 'Bolt Rally +8!',
+    callout: 'Bolt Rally +10!',
   },
 ];
 const revenge = (amount: number): Rule[] => [
@@ -73,8 +71,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      mult: { label: 'Rainbow Match multiplier', unit: '×', base: 1.2, perLevel: 0.05, tunable: false },
-      prism: { label: 'Rainbow Match bonus damage', unit: 'dmg', base: 4, perLevel: 2 },
+      mult: { label: 'Rainbow Match multiplier', unit: '×', base: 1.3, perLevel: 0.05, tunable: false },
+      prism: { label: 'Rainbow Match bonus damage', unit: 'dmg', base: 6, perLevel: 2.5 },
     },
     build: v => {
       const m = Math.round(v.mult * 100) / 100;
@@ -106,22 +104,24 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       seconds: { label: 'Simplify seconds', unit: 's', base: 10, perLevel: 2 },
+      focus: { label: 'Board Card Power on Clarity', unit: 'dmg', base: 16, perLevel: 6 },
       doubleClarity: { label: '2-feature simplify chance (Lv 3+)', unit: '%', base: 0, perLevel: 15, byLevel: [0, 0, 25, 40, 50], tunable: false },
     },
     build: v => {
       const every = v.doubleClarity >= 40 ? CLARITY_EVERY_HIGH : CLARITY_EVERY;
       const dbl = r(v.doubleClarity);
+      const focus = d1(v.focus);
       return {
-        rules: clarity(every, r(v.seconds * 1000)),
+        rules: clarity(every, r(v.seconds * 1000), focus),
         ...(dbl > 0 ? { modifiers: { doubleClarityChance: dbl } } : {}),
         description:
           dbl > 0
-            ? `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s (${dbl}% chance for 2) — easier to spot matches, while dropping the board's trait bonus by ÷4 per simplified trait.`
-            : `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s — easier to spot matches, while dropping the board's trait bonus by ÷4 while active.`,
+            ? `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s (${dbl}% chance for 2, ÷4 trait bonus per simplified trait) and gives every card on the board +${num(focus)} temporary Card Power.`
+            : `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s (÷4 trait bonus while active) and gives every card on the board +${num(focus)} temporary Card Power.`,
         shortDescription:
           dbl > 0
-            ? `Every ${every}th match: simplify ${num(v.seconds)}s (${dbl}% 2-trait · ÷4/trait)`
-            : `Every ${every}th match: simplify board ${num(v.seconds)}s (÷4 bonus)`,
+            ? `Every ${every}th match: simplify ${num(v.seconds)}s (${dbl}% 2-trait · ÷4) & +${num(focus)} Card Power`
+            : `Every ${every}th match: simplify ${num(v.seconds)}s (÷4) & +${num(focus)} Card Power`,
       };
     },
   },
@@ -172,7 +172,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       chance: { label: 'Amplify chance', unit: '%', base: 35, perLevel: 5 },
-      shock: { label: 'Shock damage', unit: 'dmg', base: 5, perLevel: 2 },
+      shock: { label: 'Shock damage', unit: 'dmg', base: 8, perLevel: 3 },
     },
     build: v => ({
       rules: amplifier(d1(v.chance), d1(v.shock)),
@@ -196,8 +196,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      chance: { label: 'Piñata chance', unit: '%', base: 30, perLevel: 5 },
-      bounty: { label: 'Piñata damage', unit: 'dmg', base: 18, perLevel: 5 },
+      chance: { label: 'Piñata chance', unit: '%', base: 25, perLevel: 5 },
+      bounty: { label: 'Piñata damage', unit: 'dmg', base: 15, perLevel: 4 },
     },
     build: v => ({
       rules: pinata(d1(v.chance), d1(v.bounty)),
@@ -220,7 +220,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      strike: { label: 'Rainbow Match damage', unit: 'dmg', base: 4, perLevel: 4 },
+      strike: { label: 'Rainbow Match damage', unit: 'dmg', base: 4, perLevel: 3 },
       extend: { label: 'Evolution charge (3 = 1 step)', unit: 'count', base: 3, perLevel: 1 },
     },
     build: v => {
@@ -261,11 +261,11 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     specialEffect: 'bridge',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Rally damage', unit: 'dmg', base: 14, perLevel: 5 } },
+    stats: { damage: { label: 'Rally damage', unit: 'dmg', base: 18, perLevel: 6 } },
     build: v => ({
       rules: rallyHorn(d1(v.damage)),
-      description: `Your first match of each wave, and every ${RALLY_EVERY}th match, hits for +${num(v.damage)} base damage (multiplied by that match). Triggering Rally with all Bolts adds +8 Rally damage and makes all future matches hit 20% harder for the rest of the fight.`,
-      shortDescription: `Wave opener & every ${RALLY_EVERY}th match: +${num(v.damage)} base (all Bolts: +8 Rally & +20% matches)`,
+      description: `Your first match of each wave, and every ${RALLY_EVERY}th match, hits for +${num(v.damage)} base damage (multiplied by that match). Triggering Rally with all Bolts adds +10 Rally damage and makes all future matches hit 25% harder for the rest of the fight.`,
+      shortDescription: `Wave opener & every ${RALLY_EVERY}th match: +${num(v.damage)} base (all Bolts: +10 Rally & +25% matches)`,
     }),
   },
 
@@ -329,7 +329,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/wanted-reward',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Damage per wanted card', unit: 'dmg', base: 5, perLevel: 1.5 } },
+    stats: { damage: { label: 'Damage per wanted card', unit: 'dmg', base: 4, perLevel: 1.5 } },
     build: v => ({
       modifiers: { bountyDamage: v.damage },
       description: `Marks every card matching the Wanted feature (for example, pink). Each Wanted card you match deals +${num(v.damage)} base damage, then a new target appears after ${BOUNTY_CARDS} matches.`,
@@ -350,7 +350,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'lorc/mirror-mirror',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Mirror damage', unit: 'dmg', base: 9, perLevel: 2.5 } },
+    stats: { damage: { label: 'Mirror damage', unit: 'dmg', base: 10, perLevel: 3 } },
     build: v => ({
       modifiers: { mirrorDamage: d1(v.damage) },
       description: `A match that reuses a spot from your last match deals +${num(v.damage)} base damage and permanently adds +1 Board-Slot Power to each reused spot.`,
@@ -371,7 +371,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/puzzle',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Odd-one-out damage', unit: 'dmg', base: 11, perLevel: 3 } },
+    stats: { damage: { label: 'Odd-one-out damage', unit: 'dmg', base: 15, perLevel: 4 } },
     build: v => ({
       modifiers: { oddOneOutDamage: d1(v.damage) },
       description: `Matches with only 1 feature different deal +${num(v.damage)} base damage. On boards with 4 or more features, matches with only 1 feature the same also pay.`,
@@ -392,7 +392,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/devil-mask',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Damage per missing heart', unit: 'dmg', base: 7, perLevel: 4 } },
+    stats: { damage: { label: 'Damage per missing heart', unit: 'dmg', base: 8, perLevel: 4 } },
     build: v => ({
       modifiers: { maxHearts: -1, missingHeartDamage: d1(v.damage) },
       description: `Start every fight with 1 fewer max heart. Every match deals +${num(v.damage)} base damage for each heart you are missing (including that one).`,
@@ -439,7 +439,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/post-stamp',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Album damage', unit: 'dmg', base: 24, perLevel: 14 } },
+    stats: { damage: { label: 'Album damage', unit: 'dmg', base: 44, perLevel: 18 } },
     build: v => ({
       modifiers: { albumDamage: d1(v.damage) },
       description: `Stamp one page for each card feature by making matches where almost everything is the same (just that feature differs). Each page deals +6 damage, and finishing all pages deals +${num(v.damage)} damage and starts a fresh album.`,
@@ -460,7 +460,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/card-joker',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Wild card chance', unit: '%', base: 10, perLevel: 5 } },
+    stats: { chance: { label: 'Wild card chance', unit: '%', base: 10, perLevel: 2.5, byLevel: [10, 10, 15, 15, 20] } },
     build: v => ({
       modifiers: { wildChance: d1(v.chance) },
       description: `${num(v.chance)}% chance a new card arrives as a Holo Wild Card that completes any match (one on the board at a time). Matching it also gives every card on the board +2 temporary Card Power.`,
@@ -525,7 +525,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     maxCount: 1,
     stats: {
       chance: { label: 'Fog chance', unit: '%', base: 10, perLevel: 5, byLevel: [10, 10, 15, 15, 20] },
-      bonus: { label: 'Damage when the fog lifts', unit: 'dmg', base: 12, perLevel: 3 },
+      bonus: { label: 'Damage when the fog lifts', unit: 'dmg', base: 18, perLevel: 5 },
       holoFlip: { label: 'Flips as Holo (Lv 3+)', unit: 'count', base: 0, perLevel: 0.25, byLevel: [0, 0, 1, 1, 1], tunable: false },
     },
     build: v => ({
@@ -609,8 +609,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      chance: { label: 'Curse chance', unit: '%', base: 5, perLevel: 5, byLevel: [5, 5, 10, 10, 15] },
-      damage: { label: 'Lifted curse base damage', unit: 'dmg', base: 16, perLevel: 6 },
+      chance: { label: 'Curse chance', unit: '%', base: 10, perLevel: 5, byLevel: [10, 10, 15, 15, 20] },
+      damage: { label: 'Lifted curse base damage', unit: 'dmg', base: 24, perLevel: 9 },
     },
     build: v => ({
       modifiers: { curseChance: d1(v.chance), curseFlatDamage: d1(v.damage) },
@@ -653,7 +653,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'lorc/thorny-vine',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Thorn chance', unit: '%', base: 10, perLevel: 5, byLevel: [10, 10, 15, 15, 20] }, damage: { label: 'Thorn damage', unit: 'dmg', base: 20, perLevel: 9 } },
+    stats: { chance: { label: 'Thorn chance', unit: '%', base: 10, perLevel: 5, byLevel: [10, 10, 15, 15, 20] }, damage: { label: 'Thorn damage', unit: 'dmg', base: 24, perLevel: 10 } },
     build: v => ({
       modifiers: { thornChance: d1(v.chance), thornDamage: d1(v.damage) },
       description: `${num(v.chance)}% chance a new card grows thorns (one at a time). Match it within ${T.thornMs / 1000}s for +${num(v.damage)} base damage (extra time on 4+ feature boards), or lose 1 heart when time runs out.`,
@@ -674,7 +674,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/rusty-sword',
     effects: {},
     maxCount: 1,
-    stats: { gold: { label: 'Golden card damage', unit: 'dmg', base: 20, perLevel: 8 } },
+    stats: { gold: { label: 'Golden card damage', unit: 'dmg', base: 30, perLevel: 10 } },
     build: v => ({
       modifiers: { rustGold: d1(v.gold) },
       description: `Every card loses 1 damage for each match it sits unused (never below 0). Once the oldest card has sat for ${T.rustSets} matches, it turns golden for +${num(v.gold)} base damage and +${T.rustCoins} coins.`,
@@ -716,7 +716,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/plastic-duck',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Decoy chance', unit: '%', base: 15, perLevel: 5 }, damage: { label: 'Decoy damage', unit: 'dmg', base: 26, perLevel: 13 } },
+    stats: { chance: { label: 'Decoy chance', unit: '%', base: 25, perLevel: 5 }, damage: { label: 'Decoy damage', unit: 'dmg', base: 48, perLevel: 18 } },
     build: v => ({
       modifiers: { decoyChance: d1(v.chance), decoyDamage: d1(v.damage) },
       description: `${num(v.chance)}% chance a new card arrives as an unmarked decoy: identical to another card except for 1 changed feature. Match a decoy with its original in the same match for +${num(v.damage)} base damage.`,
@@ -758,7 +758,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'lorc/frozen-block',
     effects: {},
     maxCount: 1,
-    stats: { damage: { label: 'Thawed card damage', unit: 'dmg', base: 48, perLevel: 10 } },
+    stats: { damage: { label: 'Thawed card damage', unit: 'dmg', base: 64, perLevel: 16 } },
     build: v => ({
       modifiers: { frozenDamage: d1(v.damage) },
       description: `Freezes 1 card on the board so it can't be matched. After ${T.iceSets} of your matches it thaws into a Holo card worth +${num(v.damage)} base damage, then a new card freezes.`,
@@ -780,8 +780,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     effects: {},
     maxCount: 1,
     stats: {
-      start: { label: 'Chest floor', unit: 'dmg', base: 6, perLevel: 6, tunable: false },
-      growth: { label: 'Growth per match', unit: 'dmg', base: 5, perLevel: 4 },
+      start: { label: 'Chest floor', unit: 'dmg', base: 10, perLevel: 7, tunable: false },
+      growth: { label: 'Growth per match', unit: 'dmg', base: 8, perLevel: 5 },
     },
     build: v => ({
       modifiers: { chestStart: r(v.start), chestGrowth: d1(v.growth) },

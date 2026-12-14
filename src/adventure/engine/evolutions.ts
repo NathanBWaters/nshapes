@@ -808,7 +808,7 @@ export const cardHasEvoTag = (
     case 'holo': return !!c.holo;
     case 'wild': return !!c.isWild;
     case 'boosted':
-      return (c.bonusPoints ?? 0) > 0 || (slot >= 0 && (slotBonuses?.[slot] ?? 0) > 0);
+      return (c.bonusPoints ?? 0) > 0 || (c.bonusMoney ?? 0) > 0 || (slot >= 0 && (slotBonuses?.[slot] ?? 0) > 0);
     case 'chained': return !!c.shackle;
     case 'marked': return isCardMarked(c, bounty);
   }
@@ -822,6 +822,7 @@ const boardStateHolds = (
     case 'board_at_least': return tel.boardLength >= cond.threshold;
     case 'board_at_most': return tel.boardLength <= cond.threshold;
     case 'hearts_full': return tel.hearts !== null && tel.maxHearts !== null && tel.hearts >= tel.maxHearts;
+    case 'hearts_low': return tel.hearts !== null && tel.maxHearts !== null && tel.hearts <= Math.ceil(tel.maxHearts / 2);
     case 'has_shield': return tel.shields > 0;
   }
 };

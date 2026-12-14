@@ -253,8 +253,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `Gold card each wave & 4th match (+${count(v.extraCoins)} bonus coins); coins ${pct(v.bridgeChance)} hint`,
   }),
   'life-link': v => ({
-    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')} and a free Overshield every wave. Every ${LIFE_LINK_PULSE_EVERY}th match at full hearts blasts 2 cards (+${num(v.strike)} damage) and Links 2 pairs, and losing a heart has a ${pct(v.bridgeChance)} chance to blast 4 cards back.`,
-    shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')} & wave Overshield; full-heart blast +${num(v.strike)} & 2 Links, or ${pct(v.bridgeChance)} blast if hurt`,
+    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')} and a free Overshield every wave. Every ${LIFE_LINK_PULSE_EVERY}th match at full hearts blasts 2 cards (+${num(v.strike)} damage) and Links 1 pair, and losing a heart has a ${pct(v.bridgeChance)} chance to blast 4 cards back.`,
+    shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')} & wave Overshield; full-heart blast +${num(v.strike)} & 1 Link, or ${pct(v.bridgeChance)} blast if hurt`,
   }),
 };
 

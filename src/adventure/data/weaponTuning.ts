@@ -68,12 +68,12 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     }),
   },
   'prismatic-ray': {
-    effects: { laserChance: 15, laserDamage: 5 },
+    effects: { laserChance: 15, laserDamage: 7 },
     perLevel: { laserChance: 5, laserDamage: 2 },
-    byLevel: { laserChance: [15, 15, 20, 20, 20], laserDamage: [5, 7, 9, 11, 13] },
+    byLevel: { laserChance: [15, 15, 20, 20, 20], laserDamage: [7, 9, 11, 13, 15] },
   },
   'chaos-shard': {
-    effects: { ricochetChance: 20, ricochetChainChance: 20, ricochetDamage: 3 },
+    effects: { ricochetChance: 20, ricochetChainChance: 25, ricochetDamage: 4 },
     perLevel: { ricochetChance: 5, ricochetChainChance: 5, ricochetDamage: 1 },
   },
   // Reliable single echo (Echo Sets fire all on-match weapon & evolution rules identically to manual Sets)
@@ -81,7 +81,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     effects: { echoChance: 15 },
     perLevel: { echoChance: 5 },
     byLevel: { echoChance: [15, 15, 20, 20, 25] },
-    extra: { strike: dmg('Echo damage', 6, 3) },
+    extra: { strike: dmg('Echo damage', 8, 4) },
     rider: v => ({ rules: [strike({ on: 'weapon', kind: 'echo' }, v.strike)] }),
   },
   // Active Weaver: high link rate, links persist across waves at Lv 3+
@@ -93,20 +93,20 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     },
     rider: v => (v.persist > 0 ? { modifiers: { keepLinks: 1 } } : {}),
   },
-  // Opening Web: starts every wave with 2..6 pre-wired links + link snap damage
+  // Opening Web: starts every wave with 2..5 pre-wired links + link snap damage
   'web-weaver': {
     effects: { startingConnections: 2 },
     perLevel: { startingConnections: 1 },
-    byLevel: { startingConnections: [2, 3, 4, 5, 6] },
-    extra: { strike: dmg('Broken link damage', 3, 2.5) },
+    byLevel: { startingConnections: [2, 2, 3, 4, 5] },
+    extra: { strike: dmg('Broken link damage', 2, 1.5) },
     rider: v => ({ rules: [strike({ on: 'linkDestroyed' }, v.strike, 'Web Snap!')] }),
   },
 
   // ── Board ─────────────────────────────────────────────────────────────────
   'growth-seed': {
-    effects: { boardGrowthChance: 15 },
+    effects: { boardGrowthChance: 20 },
     perLevel: { boardGrowthChance: 2.5 },
-    byLevel: { boardGrowthChance: [15, 15, 20, 20, 25] },
+    byLevel: { boardGrowthChance: [20, 20, 25, 25, 30] },
     rider: () => ({ rules: [{ trigger: { on: 'weapon', kind: 'growth' }, effects: [{ do: 'empowerBoard', amount: 4 }], callout: 'Bloom!' }] }),
   },
   // Pure board expansion: clean integer +3..+7 starting field size
@@ -151,14 +151,14 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     perLevel: { maxHealth: 0.5, health: 0.5, bridgeChance: 5 },
     byLevel: { maxHealth: [1, 1, 2, 2, 3], health: [1, 1, 2, 2, 3] },
     untunable: ['maxHealth'],
-    extra: { strike: dmg('Full-heart blast damage', 8, 3) },
+    extra: { strike: dmg('Full-heart blast damage', 5, 2) },
     rider: v => ({
       rules: [
         { trigger: { on: 'waveStart' }, effects: [{ do: 'shield', amount: 1, scope: 'wave' }], callout: 'Life Ward!' },
         {
           trigger: { on: 'everyNthSet', n: LIFE_LINK_PULSE_EVERY },
           when: [{ kind: 'heartsFull' }],
-          effects: [{ do: 'damage', amount: v.strike }, { do: 'explode', area: { shape: 'random', count: 2 } }, { do: 'link', count: 2 }],
+          effects: [{ do: 'damage', amount: v.strike }, { do: 'explode', area: { shape: 'random', count: 2 } }, { do: 'link', count: 1 }],
           callout: 'Life Pulse!',
         },
       ],
@@ -223,8 +223,8 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   },
   // Mid-fight clock refills (clean 15% base)
   'time-drop': {
-    effects: { timeGainChance: 15, timeGainAmount: 4 },
-    perLevel: { timeGainChance: 5, timeGainAmount: 0.75 },
+    effects: { timeGainChance: 15, timeGainAmount: 3 },
+    perLevel: { timeGainChance: 5, timeGainAmount: 0.5 },
     byLevel: { timeGainChance: [15, 15, 20, 20, 25] },
   },
   // Time-to-echo bridge (clean 15% / 30% base)
@@ -244,7 +244,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
   },
   // Echo-to-fire bridge
   'cascade-core': {
-    effects: { echoChance: 15, burnDamage: 3, bridgeChance: 50 },
+    effects: { echoChance: 15, burnDamage: 4, bridgeChance: 50 },
     perLevel: { echoChance: 5, burnDamage: 1, bridgeChance: 5 },
     byLevel: { echoChance: [15, 15, 20, 20, 25], bridgeChance: [50, 50, 55, 55, 60] },
   },

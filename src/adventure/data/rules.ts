@@ -83,7 +83,7 @@ export const TRICK_RULES = {
   fuseHotMs: 8000,
   fuseDuds: 2,
   /** Ice Block: Sets it takes to thaw */
-  iceSets: 4,
+  iceSets: 3,
   /** Tightrope: what a Set away from your last one is multiplied by */
   offRopeMultiplier: 0.7,
   /** Hot Potato: how often it jumps, and the extra hearts a mistake costs while you hold it */

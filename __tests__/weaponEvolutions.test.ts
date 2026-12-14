@@ -490,7 +490,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
 
   it('Wildfire Melt (flint-spark:hellfire-corona) and Vent the Core (cascade-core:solar-flare-loop) ignite cleanly with synchronous fire', () => {
     let s1 = withWeapons(startEvoFight(['flint-spark'], { 'flint-spark': 'flint-spark:hellfire-corona' }), relic([{ trigger: { on: 'set' }, effects: [{ do: 'ignite', count: 2 }] }], undefined, 'test-ignite-2'));
-    for (let k = 0; k < 3; k++) s1 = playSet(s1);
+    for (let k = 0; k < 5; k++) s1 = playSet(s1);
     expect(trackerOf(s1, 'flint-spark').phase).toBe('active');
     expect(s1.board.some(c => c.onFire)).toBe(false);
     expect(s1.fightMetrics.cardsBurned).toBeGreaterThanOrEqual(6);
@@ -527,7 +527,7 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     expect(trackerOf(sRewind, 'temporal-rift').phase).toBe('active');
 
     let sMartyr = withWeapons(startEvoFight(['life-link'], { 'life-link': 'life-link:martyrs-retort' }), relic([{ trigger: { on: 'set' }, effects: [{ do: 'link', count: 2 }] }], undefined, 'link-tap'));
-    for (let k = 0; k < 3 && trackerOf(sMartyr, 'life-link').phase !== 'active'; k++) sMartyr = playSet(sMartyr);
+    for (let k = 0; k < 5 && trackerOf(sMartyr, 'life-link').phase !== 'active'; k++) sMartyr = playSet(sMartyr);
     expect(trackerOf(sMartyr, 'life-link').phase).toBe('active');
   });
 
@@ -568,17 +568,17 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
   });
 
   it('enforces tier-differentiated Ascension pacing (Tier 1 steps +2, rare Tier 3 stays flat & compounds multiplicatively)', () => {
-    let easy = triggerEvo(startEvoFight(['blast-powder'], { 'blast-powder': 'blast-powder:cluster-charge' }), 'blast-powder');
-    expect(trackerOf(easy, 'blast-powder')).toMatchObject({ ascensionTier: 1, overchargeTarget: 3 });
-    easy = triggerEvo(easy, 'blast-powder');
-    expect(trackerOf(easy, 'blast-powder')).toMatchObject({ ascensionTier: 2, overchargeTarget: 5 });
+    let easy = triggerEvo(startEvoFight(['prismatic-ray'], { 'prismatic-ray': 'prismatic-ray:orbital-lance' }), 'prismatic-ray');
+    expect(trackerOf(easy, 'prismatic-ray')).toMatchObject({ ascensionTier: 1, overchargeTarget: 3 });
+    easy = triggerEvo(easy, 'prismatic-ray');
+    expect(trackerOf(easy, 'prismatic-ray')).toMatchObject({ ascensionTier: 2, overchargeTarget: 5 });
     expect(easy.evoCounter).toBe(2);
 
     for (const [labTier, t1, t2] of [[1, 2, 4], [2, 2, 3], [3, 2, 2]] as const) {
-      let labRun = triggerEvo(startEvoFight(['blast-powder'], { 'blast-powder': 'blast-powder:cluster-charge' }, { upgrades: { evolution_lab: labTier } }), 'blast-powder');
-      expect(trackerOf(labRun, 'blast-powder').overchargeTarget).toBe(t1);
-      labRun = triggerEvo(labRun, 'blast-powder');
-      expect(trackerOf(labRun, 'blast-powder').overchargeTarget).toBe(t2);
+      let labRun = triggerEvo(startEvoFight(['prismatic-ray'], { 'prismatic-ray': 'prismatic-ray:orbital-lance' }, { upgrades: { evolution_lab: labTier } }), 'prismatic-ray');
+      expect(trackerOf(labRun, 'prismatic-ray').overchargeTarget).toBe(t1);
+      labRun = triggerEvo(labRun, 'prismatic-ray');
+      expect(trackerOf(labRun, 'prismatic-ray').overchargeTarget).toBe(t2);
     }
 
     let hard = triggerEvo(startEvoFight(['rainbow-charm'], { 'rainbow-charm': 'rainbow-charm:spectrum-flare' }), 'rainbow-charm');
@@ -590,7 +590,9 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
       expect(trackerOf(hard, 'rainbow-charm')).toMatchObject({ ascensionTier: tier, overchargeTarget: baseTarget });
       expect(hard.fightScaling?.fightMults?.['evo:rainbow-charm:spectrum-flare']?.value).toBeCloseTo(1.25 ** tier, 4);
     }
-    for (const id of ['encore-mask:curtain-of-gold', 'neural-network:hivemind-singularity', 'war-drum:thunder-anthem']) expect(getWeaponEvolution(id)!.ascensionTargetStep).toBe(2);
+    expect(getWeaponEvolution('war-drum:thunder-anthem')!.ascensionTargetStep).toBe(2);
+    expect(getWeaponEvolution('encore-mask:curtain-of-gold')!.ascensionTargetStep).toBe(5);
+    expect(getWeaponEvolution('neural-network:hivemind-singularity')!.ascensionTargetStep).toBe(6);
     for (const id of ['life-link:crimson-superpulse', 'pinata:powder-keg', 'collectors-album:foil-edition', 'time-drop:second-spring']) expect(getWeaponEvolution(id)!.ascensionTargetStep).toBe(1);
     for (const e of WEAPON_EVOLUTIONS) {
       if (!e.oneShot && e.condition.kind === 'synergy_delta' && e.condition.attr === 'coins') expect(e.ascensionTargetStep).toBeGreaterThanOrEqual(10);

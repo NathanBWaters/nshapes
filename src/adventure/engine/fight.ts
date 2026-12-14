@@ -1666,12 +1666,45 @@ const dealTricks = (d: Draft, card: Card): Card => {
   }
   if (roll(m.decoyChance) && !card.twinOf) {
     // Decoy: a board card with one trait changed. Unmarked on purpose: spotting it is the game.
+    // Prefer completing an existing 1-difference pair on the board so the decoy + its original
+    // form a genuinely solvable Set even on 4D/5D boards, falling back to a random 1-trait copy.
     const originals = d.board.filter(c => isSelectable(c) && !c.isWild && !d.replacing.includes(c.id));
     if (originals.length) {
-      const t = d._rng.pick(originals);
-      const attribute = d._rng.pick(d.attributes);
-      const current = attribute === 'background' ? t.background ?? 'white' : t[attribute];
-      const value = d._rng.pick((ATTRIBUTE_VALUES[attribute] as readonly (string | number)[]).filter(v => v !== current));
+      let chosen: { orig: Card; attr: AttributeName; value: string | number } | null = null;
+      const candidates: { orig: Card; attr: AttributeName; value: string | number }[] = [];
+      for (let i = 0; i < originals.length; i++) {
+        const a = originals[i];
+        for (let j = i + 1; j < originals.length; j++) {
+          const b = originals[j];
+          let diffAttr: AttributeName | null = null;
+          let diffCount = 0;
+          for (const attr of d.attributes) {
+            const va = attr === 'background' ? a.background ?? 'white' : a[attr];
+            const vb = attr === 'background' ? b.background ?? 'white' : b[attr];
+            if (va !== vb) {
+              diffAttr = attr;
+              diffCount++;
+              if (diffCount > 1) break;
+            }
+          }
+          if (diffCount === 1 && diffAttr) {
+            const va = diffAttr === 'background' ? a.background ?? 'white' : a[diffAttr];
+            const vb = diffAttr === 'background' ? b.background ?? 'white' : b[diffAttr];
+            const third = (ATTRIBUTE_VALUES[diffAttr] as readonly (string | number)[]).find(v => v !== va && v !== vb);
+            if (third !== undefined) candidates.push({ orig: a, attr: diffAttr, value: third });
+          }
+        }
+      }
+      if (candidates.length > 0) {
+        chosen = d._rng.pick(candidates);
+      } else {
+        const t = d._rng.pick(originals);
+        const attribute = d._rng.pick(d.attributes);
+        const current = attribute === 'background' ? t.background ?? 'white' : t[attribute];
+        const value = d._rng.pick((ATTRIBUTE_VALUES[attribute] as readonly (string | number)[]).filter(v => v !== current));
+        chosen = { orig: t, attr: attribute, value };
+      }
+      const { orig: t, attr: attribute, value } = chosen;
       card = { ...card, shape: t.shape, color: t.color, number: t.number, shading: t.shading, background: t.background, [attribute]: value, decoyOf: t.id } as Card;
     }
   }

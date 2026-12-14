@@ -285,7 +285,7 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
     const hp0 = s.foeHp;
     s = placeAndMatchSet(s, [mkCard('rh1a', 'squiggle', 'red', 1), mkCard('rh1b', 'squiggle', 'green', 2), mkCard('rh1c', 'squiggle', 'purple', 3)], { slots: [0, 1, 2] });
     expect(hp0 - s.foeHp).toBe((BASE_RULES.cardBasePoints * 3 + rallyBase) * 16);
-    expect(s.fightScaling?.rallyDamageBonus).toBe(8);
+    expect(s.fightScaling?.rallyDamageBonus).toBe(10);
 
     s = playSet(playSet(s));
     s = triggerEvo(s, 'rally-horn');
@@ -304,7 +304,7 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
     if (s.parry?.phase === 'windup' || s.parry?.phase === 'staggered') s = { ...s, parry: { ...s.parry, phase: 'calm', msLeft: 99999 } };
     const hpBeforeDoubled = s.foeHp;
     s = placeAndMatchSet(s, triple('rh7', 'oval', 'green'), { slots: [0, 1, 2] });
-    expect(hpBeforeDoubled - s.foeHp).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + (rallyBase + 8) * 2) * 1.2 * 1.25 * 16));
+    expect(hpBeforeDoubled - s.foeHp).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + (rallyBase + 10) * 2) * 1.25 * 1.75 * 16));
   });
 });
 

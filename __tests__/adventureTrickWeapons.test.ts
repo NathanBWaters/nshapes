@@ -406,11 +406,11 @@ describe('Long Fuse', () => {
 });
 
 describe('Ice Block', () => {
-  it('one card is frozen out of play, thaws after 4 Sets worth +25, then another freezes', () => {
+  it('one card is frozen out of play, thaws after 3 Sets worth +25, then another freezes', () => {
     let s = tick(withTrick({ frozenDamage: 25 }), 1000);
     const ice = s.board.find(c => (c.frozen ?? 0) > 0)!;
-    expect(ice).toMatchObject({ frozen: 4, locked: true });
-    for (let i = 0; i < 4; i++) s = playSet(s, findSet(s, set => !set.some(c => c.id === ice.id)));
+    expect(ice).toMatchObject({ frozen: 3, locked: true });
+    for (let i = 0; i < 3; i++) s = playSet(s, findSet(s, set => !set.some(c => c.id === ice.id)));
     const thawed = s.board.find(c => c.id === ice.id)!;
     expect(thawed).toMatchObject({ thawed: true });
     expect(thawed.locked).toBeFalsy();

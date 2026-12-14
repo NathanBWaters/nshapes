@@ -169,8 +169,8 @@ describe('weapons grow during a fight', () => {
     const ALL_BOLTS: Traits[] = [{ shape: 'squiggle', color: 'red', number: 1 }, { shape: 'squiggle', color: 'green', number: 2 }, { shape: 'squiggle', color: 'purple', number: 3 }];
     const s = matchAt(held(['rally-horn']), [0, 1, 2], ALL_BOLTS);
     expect(stacksOf(s, 'rally-horn')).toBe(0);
-    expect(s.fightScaling?.rallyDamageBonus).toBe(8);
-    expect(multOf(s, 'weapon:rally-horn')).toBeCloseTo(1.2, 4);
+    expect(s.fightScaling?.rallyDamageBonus).toBe(10);
+    expect(multOf(s, 'weapon:rally-horn')).toBeCloseTo(1.25, 4);
   });
 
   it('a stack is announced once, on the weapon that grew, and shows on its belt count', () => {
@@ -218,14 +218,14 @@ describe('every trick weapon changes its own game as it grows', () => {
     expect(s.board[fatAt].chest).toBe(floor! + baseGrowth! * 3);
     s = tick(matchAt(s, [fatAt, ...[0, 1, 2, 3].filter(i => i !== fatAt).slice(0, 2)], SAME_NUMBER), 1000);
     expect(stacksOf(s, 'greedy-chest')).toBe(1);
-    expect(s.board[chestSlot()].chest).toBe(floor! + 5);
-    expect(multOf(s, 'growth:greedy-chest:0')).toBeCloseTo(1.2, 4);
+    expect(s.board[chestSlot()].chest).toBe(floor! + 8);
+    expect(multOf(s, 'growth:greedy-chest:0')).toBeCloseTo(1.25, 4);
 
     const away = [0, 1, 2, 3, 4].filter(i => i !== chestSlot()).slice(0, 3);
     s = matchAt(s, away, SAME_NUMBER);
-    expect(s.board[chestSlot()].chest).toBe(floor! + 5 + baseGrowth!);
+    expect(s.board[chestSlot()].chest).toBe(floor! + 8 + baseGrowth!);
     s = runReducer({ ...s, waveShields: 0, shields: 0 }, { type: 'INVALID', cards: away.map(i => s.board[i]) });
-    expect(s.board[chestSlot()].chest).toBe(floor! + 5);
+    expect(s.board[chestSlot()].chest).toBe(floor! + 8);
   });
 
   it('Tar Pit: the pit spreads to more rows', () => {
@@ -390,7 +390,7 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
   it('Piñata guarantees 1 piñata at wave start, Greedy Chest starts at +6 and grows +5/Set, and Soul Harvest / Seeker Lens copy is accurate', () => {
     expect(held(['pinata']).board.some(c => (c.bounty ?? 0) > 0 && (c.health ?? 1) > 1)).toBe(true);
     const chest = getArmoryWeapon('greedy-chest') as AdventureWeapon;
-    expect([chest.modifiers!.chestStart, chest.modifiers!.chestGrowth]).toEqual([6, 5]);
+    expect([chest.modifiers!.chestStart, chest.modifiers!.chestGrowth]).toEqual([10, 8]);
     expect(getArmoryWeapon('soul-harvest')!.description).toMatch(/every heal.*hits the foe/i);
     expect(weaponGuide('seeker-lens').tip).toMatch(/hoard/i);
     expect(weaponGuide('rainbow-charm').tip).toMatch(/rainbow match.*all 3 different colors/i);
@@ -454,20 +454,20 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     expect(s.maxHearts).toBe(6);
     s = matchN(s, 4);
     expect(stacksOf(s, 'devils-bargain')).toBe(0);
-    s = matchN({ ...s, hearts: 3 }, 4);
+    s = matchN({ ...s, hearts: 3 }, 3);
     expect(stacksOf(s, 'devils-bargain')).toBe(1);
-    expect(multOf(s, 'growth:devils-bargain:0')).toBeCloseTo(1.15, 4);
+    expect(multOf(s, 'growth:devils-bargain:0')).toBeCloseTo(1.2, 4);
   });
 
-  it('Fog Lantern: matching 3 Fog-lifted cards grows +4 Fog bonus & ×1.15 compounding without double-counting', () => {
+  it('Fog Lantern: matching 2 Fog-lifted cards grows +5 Fog bonus & ×1.20 compounding without double-counting', () => {
     let s = held(['fog-lantern'], { level: dummyLevel(999_000) });
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < 2; k++) {
       s = tick({ ...s, board: s.board.map((c, i) => (i === 0 ? { ...c, fogFlipAt: s.elapsedMs + 500, isFaceDown: true } : c)) }, 1000, 500);
       expect(s.board[0].isFaceDown).toBeFalsy();
       s = matchAt(s, [0, 1, 2], SAME_NUMBER);
     }
     expect(stacksOf(s, 'fog-lantern')).toBe(1);
-    expect(multOf(s, 'growth:fog-lantern:0')).toBeCloseTo(1.15, 4);
+    expect(multOf(s, 'growth:fog-lantern:0')).toBeCloseTo(1.2, 4);
   });
 
   it('Snowball: starts at 0, scales infinitely, triggers growth every 5 stacks (+0.5 step & fight-long ×1.10 compounding), and resets on mistake', () => {
@@ -493,8 +493,8 @@ describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines'
     const DIFF_COLOR: Traits[] = (['red', 'green', 'purple'] as const).map(color => ({ shape: 'oval', color, number: 1 }));
     s = matchAt(matchAt(matchAt(s, [0, 1, 2], RED), [0, 1, 2], DIFF_SHAPE), [3, 4, 5], DIFF_COLOR);
     expect(stacksOf(s, 'collectors-album')).toBe(1);
-    for (const slot of [3, 4, 5]) expect(s.slotBonus?.[slot]).toBeGreaterThanOrEqual(2);
-    expect(multOf(s, 'growth:collectors-album:0')).toBeCloseTo(1.2, 4);
+    for (const slot of [3, 4, 5]) expect(s.slotBonus?.[slot]).toBeGreaterThanOrEqual(3);
+    expect(multOf(s, 'growth:collectors-album:0')).toBeCloseTo(1.3, 4);
   });
 
   it('Life Vessel uses clean 10%..20% healingChance across Lv 1–5 instead of guaranteed wave-start heal', () => {

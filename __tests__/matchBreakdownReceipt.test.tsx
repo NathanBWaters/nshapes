@@ -212,7 +212,7 @@ describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-scre
     const bd = buildBalatroBreakdown(reconstructed);
     const multIdx = bd.steps.findIndex(s => s.kind === 'mult' && s.sourceRef === 'weapon:thorn-bush');
     expect(multIdx).toBeGreaterThanOrEqual(0);
-    expect(bd.steps.some(s => s.label === 'Thorns' && s.value === '+38')).toBe(true);
+    expect(bd.steps.some(s => s.label === 'Thorns' && s.value === '+44')).toBe(true);
     expect(bd.steps.some(s => s.label === 'Thorns (growth)' && s.value === '+6')).toBe(true);
 
     const view = render(
@@ -235,18 +235,18 @@ describe('Unified MatchBreakdownReceipt across in-game HudInspector and end-scre
     const detail = view.getByTestId(`replay-math-detail-${multIdx}`);
     expect(detail).toBeTruthy();
 
-    // All visible Thorn Bush explainers (inline dropdown + gear card) show +38 base damage, NEVER +50
+    // All visible Thorn Bush explainers (inline dropdown + gear card) show +44 base damage, NEVER +56
     const whatNodes = view.getAllByTestId('weapon-explainer-what-thorn-bush');
     expect(whatNodes.length).toBeGreaterThanOrEqual(2);
     for (const node of whatNodes) {
-      expect(String(node.props.children)).toContain('+38 base damage');
-      expect(String(node.props.children)).not.toContain('+50 base damage');
+      expect(String(node.props.children)).toContain('+44 base damage');
+      expect(String(node.props.children)).not.toContain('+56 base damage');
     }
 
     // IN-FIGHT GROWTH rule & End-of-fight stacks are immediately visible without a second click
     expect(view.getAllByTestId('weapon-explainer-scaling-thorn-bush').length).toBeGreaterThanOrEqual(2);
-    expect(view.getAllByText(/Every 2 Thorns cleared in time: Thorn clears deal \+6 more damage and all matches hit 15% harder/i).length).toBeGreaterThanOrEqual(2);
-    expect(view.getAllByText('End of fight: 2 times (+12 Thorn damage · Matches hit 1.32× harder)').length).toBeGreaterThanOrEqual(2);
+    expect(view.getAllByText(/Every 2 Thorns cleared in time: Thorn clears deal \+6 more damage and all matches hit 20% harder/i).length).toBeGreaterThanOrEqual(2);
+    expect(view.getAllByText('End of fight: 2 times (+12 Thorn damage · Matches hit 1.44× harder)').length).toBeGreaterThanOrEqual(2);
     expect(view.getByText('THIS MATCH')).toBeTruthy();
   });
 });

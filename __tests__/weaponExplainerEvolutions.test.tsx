@@ -183,7 +183,7 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
 
     const growthView = render(<WeaponExplainer weapon={getArmoryWeapon('thorn-bush', { 'thorn-bush': { level: 3, tuning: {} } })!} build={{ level: 3, tuning: {} }} growth={{ 'thorn-bush#0': { stacks: 5, progress: 0 } }} growthScopeLabel="End of fight" evolutionMode="none" />);
     const summary = String(growthView.getByTestId('weapon-explainer-growth-active-thorn-bush').props.children);
-    expect(summary).toContain('Matches hit 2.01× harder');
+    expect(summary).toContain('Matches hit 2.49× harder');
     expect(summary).not.toMatch(/\bmult\b|gentler after|\bstacks?\b/i);
     growthView.unmount();
   });

@@ -48,7 +48,7 @@ export type EvolutionCondition =
   | { kind: 'weapon_proc'; procKind: WeaponTriggerKind | 'own'; target: number }
   | { kind: 'sets_or_proc'; procKind: WeaponTriggerKind; target: number; altSetsTarget: number }
   | { kind: 'synergy_delta'; attr: SynergyAttrId; target: number }
-  | { kind: 'board_state'; check: 'board_at_least' | 'board_at_most' | 'hearts_full' | 'has_shield'; threshold: number; setsRequired?: number }
+  | { kind: 'board_state'; check: 'board_at_least' | 'board_at_most' | 'hearts_full' | 'hearts_low' | 'has_shield'; threshold: number; setsRequired?: number }
   | { kind: 'parry_feat'; mode: 'any' | 'full_hearts' | 'parry_or_rainbow'; target: number }
   | { kind: 'hazard_feat'; hazardKind: 'thorn'; target: number }
   | { kind: 'resource_action'; action: 'hint_used_or_gained' | 'hinted_set' | 'unhinted_set' | 'non_marked_set' | 'shield_gained' | 'shield_blocked' | 'healed' | 'hurt' | 'heart_lost_or_spent' | 'any_evolution_started' | 'link_created' | 'link_destroyed' | 'link_created_or_destroyed' | 'sticky_broken' | 'pinata_broken' | 'double_triggered'; target: number }

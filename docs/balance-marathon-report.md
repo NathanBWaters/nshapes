@@ -1,232 +1,236 @@
 # NShapes Marathon "State of Balance" Report
 
-- **App Version:** `v0.1.385` · **Mode:** `marathon` · **Generated:** `2026-12-13T15:51:39.559Z` · **Wall Time:** `57.7 min` (12 workers)
-- **Total Simulated Fights:** **1,358,008** · **Complete Organic Summit Runs:** **24,750** · **Pairs Tested:** **1,540**
+- **App Version:** `v0.1.390` · **Mode:** `deep` · **Generated:** `2026-12-14T07:10:37.291Z` · **Wall Time:** `0.8 min` (10 workers)
+- **Total Simulated Fights:** **49,697** · **Complete Organic Summit Runs:** **360** · **Pairs Tested:** **1,540**
 
 ## M1. Exhaustive Weapon Pairs Matrix (1540 Pairs)
 
 ### Top 15 Highest-Lift Weapon Pairs
 | Pair | Pair Lift (±95% CI) | Solo A | Solo B | Epistasis | Mean Dmg | Max Mult | Max `{evo}` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `catalyst-prism` + `long-fuse` | **2265530.12×** (±1856090.63) | 13.80× | 158.60× | 1035.37× | 77,342,673,359 | 10.49× | 28 |
-| `fortunes-blessing` + `long-fuse` | **171261.71×** (±329407.40) | 5.09× | 158.60× | 212.14× | 5,848,971,126 | 8.14× | 17 |
-| `chain-gang` + `long-fuse` | **102282.82×** (±138224.69) | 58.08× | 158.60× | 11.10× | 3,493,495,755 | 5.35× | 17 |
-| `web-weaver` + `long-fuse` | **23873.06×** (±31550.10) | 23.13× | 158.60× | 6.51× | 815,231,666 | 4.05× | 17 |
-| `fortunes-favor` + `long-fuse` | **17684.12×** (±21517.97) | 3.28× | 158.60× | 33.99× | 598,484,920 | 4.65× | 16 |
-| `echo-chamber` + `long-fuse` | **5781.20×** (±6697.34) | 16.09× | 158.60× | 2.27× | 197,372,893 | 7.08× | 13 |
-| `wild-card` + `long-fuse` | **4227.40×** (±2406.56) | 15.31× | 158.60× | 1.74× | 142,377,289 | 46.35× | 10 |
-| `pinata` + `long-fuse` | **2416.51×** (±1864.05) | 47.57× | 158.60× | 0.32× | 82,362,319 | 12.07× | 8 |
-| `fog-lantern` + `long-fuse` | **2284.78×** (±1287.50) | 20.53× | 158.60× | 0.70× | 77,866,415 | 66.22× | 10 |
-| `war-drum` + `long-fuse` | **2135.24×** (±1236.95) | 17.39× | 158.60× | 0.77× | 72,752,931 | 6.19× | 10 |
-| `long-fuse` + `hot-potato` | **1862.63×** (±1726.41) | 158.60× | 9.88× | 1.19× | 63,553,346 | 21.65× | 10 |
-| `prismatic-ray` + `long-fuse` | **1807.42×** (±998.23) | 13.15× | 158.60× | 0.87× | 61,535,829 | 7.08× | 10 |
-| `understudy` + `long-fuse` | **1672.76×** (±1852.87) | 1.03× | 158.60× | 10.24× | 56,582,049 | 10.76× | 11 |
-| `time-drop` + `long-fuse` | **1571.47×** (±1765.81) | 3.79× | 158.60× | 2.62× | 52,887,455 | 40.92× | 9 |
-| `chain-reaction` + `long-fuse` | **1533.66×** (±1564.23) | 8.90× | 158.60× | 1.09× | 52,323,965 | 21.35× | 11 |
+| `catalyst-prism` + `tar-pit` | **13084.27×** (±22342.22) | 11.21× | 50.63× | 23.06× | 420,315,806 | 3.80× | 15 |
+| `long-fuse` + `ice-block` | **3849.66×** (±7233.76) | 179.52× | 12.91× | 1.66× | 124,945,117 | 14.51× | 6 |
+| `fog-lantern` + `long-fuse` | **3265.37×** (±5877.69) | 240.34× | 179.52× | 0.08× | 105,038,849 | 23.43× | 6 |
+| `collectors-album` + `tar-pit` | **1846.96×** (±3265.89) | 25.65× | 50.63× | 1.42× | 59,927,772 | 102.11× | 7 |
+| `glass-sword` + `long-fuse` | **1304.45×** (±1420.70) | 17.22× | 179.52× | 0.42× | 41,371,218 | 33.13× | 8 |
+| `pinata` + `decoy` | **1272.59×** (±1883.79) | 32.40× | 253.10× | 0.15× | 40,486,041 | 27.80× | 4 |
+| `pinata` + `tar-pit` | **1214.66×** (±1986.38) | 32.40× | 50.63× | 0.74× | 38,427,231 | 6.12× | 6 |
+| `connector` + `tar-pit` | **1132.07×** (±1238.16) | 13.19× | 50.63× | 1.70× | 32,118,906 | 4.39× | 9 |
+| `decoy` + `ice-block` | **1127.44×** (±1463.89) | 253.10× | 12.91× | 0.34× | 35,863,851 | 192.58× | 3 |
+| `catalyst-prism` + `odd-one-out` | **1112.47×** (±1220.25) | 11.21× | 55.41× | 1.79× | 31,920,893 | 3.45× | 11 |
+| `pinata` + `ice-block` | **1025.89×** (±1374.49) | 32.40× | 12.91× | 2.45× | 33,293,866 | 4.33× | 6 |
+| `chain-gang` + `ice-block` | **1009.71×** (±1488.62) | 61.06× | 12.91× | 1.28× | 32,745,341 | 2.73× | 14 |
+| `echo-chamber` + `long-fuse` | **912.65×** (±1054.66) | 17.71× | 179.52× | 0.29× | 29,555,729 | 7.43× | 11 |
+| `prismatic-ray` + `long-fuse` | **876.04×** (±1482.18) | 15.37× | 179.52× | 0.32× | 28,256,789 | 8.92× | 8 |
+| `chain-gang` + `tar-pit` | **794.86×** (±969.60) | 61.06× | 50.63× | 0.26× | 23,048,836 | 5.45× | 16 |
 
 ### Top 12 Pure Synergy Epistasis Pairs (True Multiplicative Synergy `Pair / (A×B)`)
 | Pair | Epistasis | Pair Lift | Solo A | Solo B |
 |---|---:|---:|---:|---:|
-| `catalyst-prism` + `long-fuse` | **1035.37×** | 2265530.12× | 13.80× | 158.60× |
-| `fortunes-blessing` + `long-fuse` | **212.14×** | 171261.71× | 5.09× | 158.60× |
-| `fortunes-favor` + `long-fuse` | **33.99×** | 17684.12× | 3.28× | 158.60× |
-| `cascade-core` + `amplifier-coil` | **33.95×** | 226.41× | 4.13× | 1.61× |
-| `fortunes-blessing` + `encore-mask` | **13.53×** | 70.91× | 5.09× | 1.03× |
-| `fortunes-favor` + `encore-mask` | **13.23×** | 44.68× | 3.28× | 1.03× |
-| `rally-horn` + `understudy` | **12.68×** | 66.67× | 5.11× | 1.03× |
-| `catalyst-prism` + `encore-mask` | **11.44×** | 162.56× | 13.80× | 1.03× |
-| `chain-gang` + `long-fuse` | **11.10×** | 102282.82× | 58.08× | 158.60× |
-| `understudy` + `long-fuse` | **10.24×** | 1672.76× | 1.03× | 158.60× |
-| `catalyst-prism` + `devils-bargain` | **8.77×** | 390.50× | 13.80× | 3.23× |
-| `temporal-rift` + `cascade-core` | **8.38×** | 155.81× | 4.50× | 4.13× |
+| `cascade-core` + `amplifier-coil` | **29.36×** | 297.28× | 4.52× | 2.24× |
+| `catalyst-prism` + `tar-pit` | **23.06×** | 13084.27× | 11.21× | 50.63× |
+| `time-drop` + `devils-bargain` | **10.88×** | 180.47× | 4.38× | 3.79× |
+| `rally-horn` + `understudy` | **8.87×** | 58.38× | 5.54× | 1.19× |
+| `catalyst-prism` + `encore-mask` | **8.18×** | 108.93× | 11.21× | 1.19× |
+| `chrono-shard` + `devils-bargain` | **7.99×** | 87.62× | 2.89× | 3.79× |
+| `temporal-rift` + `cascade-core` | **7.62×** | 162.08× | 4.70× | 4.52× |
+| `crystal-orb` + `catalyst-prism` | **7.02×** | 162.12× | 2.06× | 11.21× |
+| `crystal-orb` + `wild-card` | **6.12×** | 147.20× | 2.06× | 11.68× |
+| `echo-stone` + `temporal-rift` | **5.79×** | 57.90× | 2.13× | 4.70× |
+| `chrono-shard` + `ice-block` | **5.65×** | 210.70× | 2.89× | 12.91× |
+| `chrono-shard` + `temporal-rift` | **5.25×** | 71.38× | 2.89× | 4.70× |
 
 ### Top 12 Anti-Synergy Clashes (`Epistasis < 0.80×`)
 | Pair | Epistasis | Pair Lift | Solo A | Solo B |
 |---|---:|---:|---:|---:|
-| `flint-spark` + `long-fuse` | **0.01×** | 37.29× | 21.05× | 158.60× |
-| `long-fuse` + `tightrope` | **0.01×** | 45.55× | 158.60× | 22.19× |
-| `twin-seed` + `long-fuse` | **0.02×** | 29.78× | 10.55× | 158.60× |
-| `connector` + `long-fuse` | **0.03×** | 75.66× | 14.24× | 158.60× |
-| `pinata` + `tightrope` | **0.04×** | 46.12× | 47.57× | 22.19× |
-| `prismatic-ray` + `snowball` | **0.04×** | 25.38× | 13.15× | 43.58× |
-| `pinata` + `twin-seed` | **0.05×** | 24.81× | 47.57× | 10.55× |
-| `flint-spark` + `rust` | **0.05×** | 28.23× | 21.05× | 26.05× |
-| `flint-spark` + `magnet` | **0.05×** | 16.47× | 21.05× | 14.75× |
-| `neural-network` + `long-fuse` | **0.05×** | 192.55× | 22.56× | 158.60× |
-| `twin-seed` + `rust` | **0.05×** | 14.75× | 10.55× | 26.05× |
-| `connector` + `pinata` | **0.05×** | 36.53× | 14.24× | 47.57× |
+| `fog-lantern` + `decoy` | **0.00×** | 234.12× | 240.34× | 253.10× |
+| `twin-seed` + `decoy` | **0.01×** | 16.57× | 12.01× | 253.10× |
+| `rust` + `decoy` | **0.01×** | 188.22× | 107.64× | 253.10× |
+| `cursed-idol` + `decoy` | **0.01×** | 222.17× | 94.60× | 253.10× |
+| `cursed-idol` + `long-fuse` | **0.01×** | 174.80× | 94.60× | 179.52× |
+| `thorn-bush` + `long-fuse` | **0.01×** | 188.16× | 100.89× | 179.52× |
+| `long-fuse` + `tightrope` | **0.01×** | 47.64× | 179.52× | 25.32× |
+| `fog-lantern` + `cursed-idol` | **0.01×** | 267.20× | 240.34× | 94.60× |
+| `decoy` + `long-fuse` | **0.01×** | 533.28× | 253.10× | 179.52× |
+| `twin-seed` + `long-fuse` | **0.01×** | 26.09× | 12.01× | 179.52× |
+| `fog-lantern` + `rust` | **0.01×** | 310.89× | 240.34× | 107.64× |
+| `flint-spark` + `long-fuse` | **0.01×** | 45.56× | 21.07× | 179.52× |
 
-## M2. Evolutionary Belt × All-168-Evolutions Discovery (40,320 Belts Evaluated)
+## M2. Evolutionary Belt × All-168-Evolutions Discovery (2,400 Belts Evaluated)
 
 ### Top 10 Discovered Adventure 5-5 Wager +2 Builds (4 Weapons + Arbitrary Evos)
 | Fighter | Belt + Evolutions | Win% | Avg Sets (Min) | Blowout% | Mean Dmg |
 |---|---|---:|---:|---:|---:|
-| Emperor Penguin | `fortunes-blessing[treasure-map], fortunes-favor[gold-rush-blast], rust[old-powder], blast-powder[supernova-core]` | 100% | 8 (7) | 0% | 4,140,424,839,967 |
-| March Hare | `long-fuse[countdown-rush], fortunes-favor[gold-rush-blast], soul-harvest[reapers-toll], blast-powder[supernova-core]` | 100% | 8.5 (5) | 0% | 4,534,993,732,933 |
-| Emperor Penguin | `life-link[martyrs-retort], blast-powder[supernova-core], rust[old-powder], fortunes-favor[gold-rush-blast]` | 100% | 8.6 (7) | 0% | 3,889,067,419,090 |
-| Emperor Penguin | `fortunes-blessing[gilded-oracle], understudy[body-double], rust[old-powder], blast-powder[supernova-core]` | 100% | 9.3 (7) | 0% | 7,163,804,470,066 |
-| Cairn Turtle | `glass-sword[tempered-edge], fortunes-favor[gold-rush-blast], blast-powder[supernova-core], rust[old-powder]` | 100% | 8.8 (7) | 0% | 4,308,557,155,255 |
-| Chill Capybara | `mending-charm[sanctuary-pulse], wild-card[jokers-rainbow], blast-powder[supernova-core], catalyst-prism[ignition-catalyst]` | 100% | 7.7 (7) | 0% | 1,440,538,614,697 |
-| Corgi | `neural-network[deep-learning], wild-card[chaos-royal], catalyst-prism[ignition-catalyst], tightrope[compass-walk]` | 100% | 7.8 (7) | 0% | 1,108,968,627,502 |
-| Corgi | `neural-network[deep-learning], wild-card[jokers-rainbow], catalyst-prism[ignition-catalyst], tightrope[compass-walk]` | 100% | 9.3 (8) | 0% | 4,569,184,655,606 |
-| Corgi | `neural-network[synapse-surge], wild-card[stacked-deck], catalyst-prism[ignition-catalyst], tightrope[compass-walk]` | 100% | 9.8 (6) | 0% | 7,248,238,347,601 |
-| Sly Fox | `wild-card[stacked-deck], pinata[powder-keg], tar-pit[fossil-amber], catalyst-prism[ignition-catalyst]` | 100% | 10.1 (7) | 0% | 7,965,991,920,364 |
+| Panda | `tar-pit[quicksand-snare], web-weaver[gilded-gossamer], catalyst-prism[ignition-catalyst], amplifier-coil[power-grid]` | 100% | 11 (8) | 0% | 69,275,942,052 |
+| Plump Pig | `revenge-linker[trap-counter], encore-mask[curtain-of-gold], glass-sword[knife-edge-parry], mending-charm[sanctuary-pulse]` | 100% | 11.33 (10) | 0% | 56,767,561,549 |
+| Cairn Turtle | `life-vessel[vital-bastion], soul-harvest[reapers-toll], tar-pit[quicksand-snare], blast-powder[supernova-core]` | 100% | 8 (8) | 0% | 1,199,886,464 |
+| Plump Pig | `mending-charm[immortal-bloom], glass-sword[knife-edge-parry], revenge-linker[trap-counter], encore-mask[second-act]` | 100% | 12 (10) | 0% | 39,631,133,135 |
+| Orange Tabby | `tightrope[compass-walk], life-vessel[titans-pulse], connector[stitch-and-mend], soul-harvest[spectral-choir]` | 100% | 12.33 (8) | 0% | 47,874,698,101 |
+| Sly Fox | `pinata[gilded-jackpot], war-drum[warpath-crescendo], seeker-lens[eureka-flash], thorn-bush[crown-of-thorns]` | 100% | 6 (4) | 33% | 25,961,483 |
+| Chill Capybara | `decoy[master-counterfeit], seeker-lens[eureka-flash], snowball[frostbite-glide], twin-seed[burning-twins]` | 100% | 7.33 (6) | 0% | 92,523,908 |
+| Chill Capybara | `decoy[master-counterfeit], seeker-lens[eureka-flash], crystal-orb[crystal-garden], twin-seed[burning-twins]` | 100% | 7 (6) | 0% | 60,575,428 |
+| Orange Tabby | `seeker-lens[hoarders-glare], neural-network[synapse-surge], tar-pit[quicksand-snare], connector[living-loom]` | 100% | 10 (8) | 0% | 974,170,901 |
+| Bandit Raccoon | `echo-chamber[chrono-symphony], seeker-lens[eureka-flash], fortunes-blessing[gilded-oracle], amplifier-coil[overvolt-arc]` | 100% | 10 (9) | 0% | 803,115,582 |
 
 ### Top 10 Discovered Summit Endless A18 Boss Builds (6 Weapons + Arbitrary Evos)
 | Fighter | Belt + Evolutions | Win% | Avg Sets (Min) | Blowout% | Mean Dmg |
 |---|---|---:|---:|---:|---:|
-| Sleepy Sloth | `web-weaver[silk-snare], understudy[body-double], blast-powder[supernova-core], collectors-album[mint-completion], connector[living-loom], pinata[candy-barrage]` | 100% | 7.7 (7) | 0% | 13,762,638,019,558 |
-| Sleepy Sloth | `web-weaver[silk-snare], understudy[body-double], blast-powder[supernova-core], mending-charm[sanctuary-pulse], pinata[candy-barrage], flint-spark[hellfire-corona]` | 100% | 7.9 (7) | 0% | 12,692,791,735,785 |
-| Sleepy Sloth | `web-weaver[silk-snare], understudy[body-double], blast-powder[supernova-core], temporal-rift[rewind-ward], pinata[candy-barrage], flint-spark[hellfire-corona]` | 100% | 8.4 (7) | 0% | 17,712,163,404,661 |
-| Plump Pig | `bounty-poster[most-wanted], encore-mask[curtain-of-gold], wild-card[stacked-deck], catalyst-prism[ignition-catalyst], war-drum[thunder-anthem], chain-gang[shackle-line]` | 100% | 8.8 (5) | 0% | 22,728,183,338,750 |
-| Emperor Penguin | `thorn-bush[rose-garden], blast-powder[supernova-core], catalyst-prism[ignition-catalyst], understudy[body-double], wild-card[chaos-royal], war-drum[battle-cadence]` | 100% | 8.4 (7) | 0% | 13,926,370,683,870 |
-| Plump Pig | `bounty-poster[most-wanted], encore-mask[curtain-of-gold], wild-card[chaos-royal], catalyst-prism[ignition-catalyst], field-stone[horizon-monolith], chrono-shard[time-sight]` | 100% | 7.4 (5) | 0% | 4,895,993,625,857 |
-| Emperor Penguin | `wild-card[jokers-rainbow], encore-mask[curtain-of-gold], blast-powder[supernova-core], fortunes-blessing[gilded-oracle], war-drum[thunder-anthem], catalyst-prism[ignition-catalyst]` | 100% | 8.5 (7) | 0% | 13,715,776,624,005 |
-| Emperor Penguin | `wild-card[stacked-deck], catalyst-prism[ignition-catalyst], understudy[dress-rehearsal], seeker-lens[eureka-flash], war-drum[thunder-anthem], blast-powder[supernova-core]` | 100% | 7.7 (6) | 0% | 6,127,973,968,221 |
-| Crafty Platypus | `war-drum[thunder-anthem], encore-mask[curtain-of-gold], web-weaver[gilded-gossamer], understudy[body-double], wild-card[jokers-rainbow], blast-powder[supernova-core]` | 100% | 9 (7) | 0% | 19,792,440,454,391 |
-| Bandit Raccoon | `web-weaver[silk-snare], understudy[body-double], magnet[lodestone-pull], blast-powder[supernova-core], encore-mask[curtain-of-gold], mirror-shard[hall-of-mirrors]` | 100% | 8.2 (7) | 0% | 8,929,793,434,520 |
+| Corgi | `bounty-poster[dead-or-alive], soul-harvest[reapers-toll], seeker-lens[eureka-flash], neural-network[synapse-surge], blast-powder[supernova-core], chrono-shard[time-sight]` | 100% | 9.33 (9) | 0% | 185,929,836,153 |
+| Corgi | `bounty-poster[witch-hunt], soul-harvest[reapers-toll], seeker-lens[eureka-flash], neural-network[synapse-surge], blast-powder[supernova-core], chrono-shard[time-sight]` | 100% | 8.67 (7) | 0% | 49,054,987,456 |
+| Monkey | `life-vessel[titans-pulse], decoy[private-eye], rainbow-charm[chroma-cascade], thorn-bush[crown-of-thorns], tar-pit[fossil-amber], catalyst-prism[ignition-catalyst]` | 100% | 12.67 (12) | 0% | 1,188,652,611,212 |
+| Sleepy Sloth | `fortunes-favor[midas-cascade], web-weaver[silk-snare], long-fuse[playing-with-fire], chain-gang[shackle-line], blast-powder[supernova-core], decoy[private-eye]` | 100% | 11.33 (10) | 0% | 198,150,600,023 |
+| Panda | `chain-gang[ball-and-chain], seeker-lens[eureka-flash], neural-network[synapse-surge], amplifier-coil[power-grid], encore-mask[curtain-of-gold], life-link[crimson-superpulse]` | 100% | 11.67 (11) | 0% | 201,886,143,465 |
+| Cairn Turtle | `neural-network[deep-learning], understudy[body-double], decoy[master-counterfeit], tar-pit[quicksand-snare], fog-lantern[lighthouse-beam], tightrope[acrobat-encore]` | 100% | 10.67 (10) | 0% | 55,798,435,851 |
+| Panda | `pinata[candy-barrage], understudy[doppelganger-cast], thorn-bush[rose-garden], seeker-lens[eureka-flash], encore-mask[curtain-of-gold], decoy[private-eye]` | 100% | 11.67 (11) | 0% | 80,259,161,921 |
+| Sly Fox | `hot-potato[sizzle-sprint], thorn-bush[rose-garden], bounty-poster[most-wanted], amplifier-coil[power-grid], twin-seed[burning-twins], blast-powder[supernova-core]` | 100% | 13.33 (12) | 0% | 394,890,693,454 |
+| March Hare | `mirror-shard[hall-of-mirrors], chain-gang[ball-and-chain], chaos-shard[shatterstorm], catalyst-prism[ignition-catalyst], tar-pit[quicksand-snare], fog-lantern[whiteout-mirage]` | 100% | 14 (11) | 0% | 720,434,441,652 |
+| Corgi | `catalyst-prism[ignition-catalyst], rust[patina-polish], connector[stitch-and-mend], echo-chamber[overclock-web], soul-harvest[spectral-choir], tar-pit[quicksand-snare]` | 100% | 15.67 (15) | 0% | 2,339,300,258,085 |
 
 ### Meta Dominance — Top 12 Most-Selected Weapons & Evolutions in Elite Populations
 | Top Weapons | Elite Picks (Rate) | Top Evolutions | Elite Picks (Rate) |
 |---|---:|---|---:|
-| Catalyst Prism (`catalyst-prism`) | 267 (2%) | Holo Siphon (`catalyst-prism:ignition-catalyst`) | 261 (2%) |
-| Blast Powder (`blast-powder`) | 210 (2%) | Supernova Core (`blast-powder:supernova-core`) | 192 (2%) |
-| Wild Card (`wild-card`) | 160 (2%) | Quick Curtain (`encore-mask:curtain-of-gold`) | 129 (2%) |
-| Understudy (`understudy`) | 143 (2%) | Dead-Eye Parry (`bounty-poster:most-wanted`) | 107 (2%) |
-| Encore Mask (`encore-mask`) | 136 (1%) | Shaded Double (`understudy:body-double`) | 89 (3%) |
-| Bounty Poster (`bounty-poster`) | 128 (2%) | Sticky Web (`web-weaver:silk-snare`) | 75 (2%) |
-| Web Spinner (`web-weaver`) | 107 (1%) | Wild Piñata (`wild-card:stacked-deck`) | 62 (2%) |
-| Piñata (`pinata`) | 83 (1%) | Joker's Shading (`wild-card:jokers-rainbow`) | 53 (2%) |
-| Glass Sword (`glass-sword`) | 63 (1%) | Sticky Sentence (`chain-gang:shackle-line`) | 51 (2%) |
-| Mending Charm (`mending-charm`) | 57 (2%) | Razor Sacrifice (`glass-sword:knife-edge-parry`) | 51 (1%) |
-| Chain Gang (`chain-gang`) | 52 (1%) | Sanctuary Pulse (`mending-charm:sanctuary-pulse`) | 49 (2%) |
-| War Drum (`war-drum`) | 51 (1%) | Wild Anchor (`wild-card:chaos-royal`) | 45 (1%) |
-- **Zero-Selection Weapons (never survived selection):** `clarity-lens`, `cursed-idol`
-- **Zero-Selection Evolutions:** 31 / 168
+| Seeker Lens (`seeker-lens`) | 38 (10%) | Blind Genius (`seeker-lens:eureka-flash`) | 30 (15%) |
+| Decoy (`decoy`) | 38 (9%) | Shading Mirage (`decoy:master-counterfeit`) | 25 (13%) |
+| Thorn Bush (`thorn-bush`) | 34 (10%) | Last-Second Prune (`thorn-bush:rose-garden`) | 20 (11%) |
+| Catalyst Prism (`catalyst-prism`) | 27 (10%) | Supernova Core (`blast-powder:supernova-core`) | 19 (14%) |
+| Tar Pit (`tar-pit`) | 25 (7%) | Holo Siphon (`catalyst-prism:ignition-catalyst`) | 19 (11%) |
+| Glass Sword (`glass-sword`) | 23 (7%) | Full Mire Wade (`tar-pit:quicksand-snare`) | 18 (12%) |
+| Blast Powder (`blast-powder`) | 22 (8%) | Razor Sacrifice (`glass-sword:knife-edge-parry`) | 15 (8%) |
+| Revenge Linker (`revenge-linker`) | 20 (7%) | Martyr's Crown (`thorn-bush:crown-of-thorns`) | 14 (16%) |
+| Encore Mask (`encore-mask`) | 19 (6%) | Quick Curtain (`encore-mask:curtain-of-gold`) | 13 (10%) |
+| Neural Network (`neural-network`) | 18 (8%) | Counter Snare (`revenge-linker:trap-counter`) | 13 (9%) |
+| Bounty Poster (`bounty-poster`) | 17 (8%) | Twin Links (`twin-seed:burning-twins`) | 12 (11%) |
+| Twin Seed (`twin-seed`) | 16 (6%) | Dead-Eye Parry (`bounty-poster:most-wanted`) | 11 (9%) |
+- **Zero-Selection Weapons (never survived selection):** `chain-reaction`, `clarity-lens`
+- **Zero-Selection Evolutions:** 32 / 168
 
 ## M3. 8 Human Player Archetypes × Weapons & Evolutions
 
-- **Universal OP Weapons (all 8 styles ≥ 1.15× avg):** `bounty-poster`, `web-weaver`
+- **Universal OP Weapons (all 8 styles ≥ 1.15× avg):** None
 - **Universal Weak Weapons (all 8 styles ≤ 0.85× avg):** None
-- **Universal OP Evolutions (all 8 styles ≥ 1.50× lift):** `catalyst-prism:ignition-catalyst`, `understudy:body-double`, `fortunes-favor:gold-rush-blast`, `fortunes-blessing:gilded-oracle`, `greedy-chest:mimic-bite`, `fortunes-blessing:treasure-map`, `rust:old-powder`, `bounty-poster:witch-hunt`, `understudy:dress-rehearsal`, `catalyst-prism:prism-cannon`, `encore-mask:curtain-of-gold`, `connector:stitch-and-mend`, `life-link:martyrs-retort`, `bounty-poster:most-wanted`, `neural-network:hivemind-singularity`, `understudy:doppelganger-cast`, `cascade-core:ember-swarm`, `glass-sword:knife-edge-parry`, `field-stone:fertile-expanse`, `web-weaver:gilded-gossamer`, `flint-spark:hellfire-corona`, `chain-gang:shackle-line`, `wild-card:chaos-royal`, `clarity-lens:prism-optics`, `chrono-shard:time-sight`, `mending-charm:sanctuary-pulse`, `web-weaver:silk-snare`, `field-stone:horizon-monolith`, `crystal-orb:astral-archive`, `bounty-poster:dead-or-alive`, `war-drum:warpath-crescendo`, `time-drop:golden-hour`, `life-vessel:vital-bastion`, `rainbow-charm:spectrum-flare`, `blast-powder:supernova-core`, `mirror-shard:hall-of-mirrors`, `growth-seed:sunflower-harvest`, `prismatic-ray:prism-refraction`, `long-fuse:countdown-rush`, `tightrope:high-wire-act`, `echo-chamber:acoustic-vault`, `magnet:lodestone-pull`, `growth-seed:world-tree`, `wild-card:stacked-deck`, `chain-reaction:feedback-loop`, `life-vessel:bloodline-beam`, `blast-powder:cluster-charge`, `rainbow-charm:chroma-cascade`, `time-drop:broken-hourglass`, `echo-stone:lullaby-chime`, `pinata:gilded-jackpot`, `connector:living-loom`, `fortunes-favor:midas-cascade`, `tightrope:acrobat-encore`, `collectors-album:foil-edition`, `chain-reaction:crystal-choir`, `fortunes-favor:golden-touch`, `life-link:heartblast-ward`, `pinata:candy-barrage`, `war-drum:battle-cadence`, `encore-mask:second-act`, `connector:circuit-breaker`, `seeker-lens:eureka-flash`, `neural-network:deep-learning`, `rally-horn:brass-apocalypse`, `catalyst-prism:harmonic-convergence`, `wild-card:jokers-rainbow`, `snowball:glacier-juggernaut`, `fog-lantern:whiteout-mirage`, `chaos-shard:butterfly-effect`, `echo-chamber:overclock-web`, `twin-seed:mirrored-echo`, `glass-sword:tempered-edge`, `tar-pit:fossil-amber`, `thorn-bush:rose-garden`, `glass-sword:diamond-cleave`, `temporal-rift:deja-vu`, `revenge-linker:tripwire-web`, `magnet:shrapnel-magnet`, `thorn-bush:crown-of-thorns`, `collectors-album:mint-completion`, `mirror-shard:silver-reflection`, `odd-one-out:purity-conductor`, `rally-horn:vanguard-blast`, `fog-lantern:lighthouse-beam`
-- **Universal Weak Evolutions (all 8 styles ≤ 1.04× lift):** 5 (`snowball:frostbite-glide`, `ice-block:glacier-clock`, `soul-harvest:reapers-toll`, `amplifier-coil:power-grid`, `odd-one-out:outlier-surge`)
+- **Universal OP Evolutions (all 8 styles ≥ 1.50× lift):** `catalyst-prism:ignition-catalyst`, `temporal-rift:rewind-ward`, `glass-sword:knife-edge-parry`, `war-drum:warpath-crescendo`, `wild-card:chaos-royal`, `bounty-poster:dead-or-alive`, `field-stone:horizon-monolith`, `collectors-album:mint-completion`, `growth-seed:sunflower-harvest`, `crystal-orb:astral-archive`, `understudy:dress-rehearsal`, `thorn-bush:crown-of-thorns`, `field-stone:fertile-expanse`, `cascade-core:ember-swarm`
+- **Universal Weak Evolutions (all 8 styles ≤ 1.04× lift):** 6 (`echo-stone:echo-bomb-chorus`, `cascade-core:wildfire-echo`, `amplifier-coil:power-grid`, `devils-bargain:brimstone-contract`, `life-link:crimson-superpulse`, `soul-harvest:pyre-of-souls`)
 
 ### Top 10 & Bottom 10 Weapons Across All 8 Player Styles
 | Weapon | Overall | Calib Hum | Slow Acc | Fast Slop | Parry Mstr | Parry Skip | Hint Hoard | Evo Strat | Max/Min |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Piñata (`pinata`) | **1.041** | 1.03 | 0.84 | 1.01 | 1.13 | 1.06 | 1.07 | 1.17 | 1.40× |
-| Bounty Poster (`bounty-poster`) | **1.039** | 1.04 | 0.96 | 1.01 | 1.07 | 1.05 | 1.05 | 1.10 | 1.14× |
-| Web Spinner (`web-weaver`) | **0.997** | 1.00 | 0.93 | 0.96 | 1.02 | 1.01 | 1.01 | 1.05 | 1.13× |
-| Life Link (`life-link`) | **0.967** | 0.96 | 0.86 | 0.93 | 1.02 | 0.99 | 0.99 | 1.04 | 1.21× |
-| Wild Card (`wild-card`) | **0.967** | 0.99 | 0.84 | 0.93 | 1.02 | 0.97 | 0.99 | 1.03 | 1.23× |
-| Chain Gang (`chain-gang`) | **0.955** | 0.94 | 0.78 | 0.93 | 1.04 | 0.98 | 0.97 | 1.08 | 1.39× |
-| Catalyst Prism (`catalyst-prism`) | **0.953** | 0.95 | 0.72 | 0.94 | 1.08 | 0.99 | 0.97 | 1.11 | 1.54× |
-| Twin Seed (`twin-seed`) | **0.950** | 0.96 | 0.78 | 0.94 | 1.02 | 0.97 | 0.98 | 1.05 | 1.35× |
-| Glass Sword (`glass-sword`) | **0.935** | 0.94 | 0.76 | 0.92 | 1.02 | 0.96 | 0.96 | 1.04 | 1.37× |
-| Tightrope (`tightrope`) | **0.932** | 0.93 | 0.80 | 0.91 | 0.99 | 0.94 | 0.94 | 1.01 | 1.26× |
-| Chaos Shard (`chaos-shard`) | **0.666** | 0.55 | 0.35 | 0.78 | 0.88 | 0.66 | 0.64 | 0.99 | 2.80× |
-| Crystal Orb (`crystal-orb`) | **0.657** | 0.56 | 0.37 | 0.71 | 0.82 | 0.60 | 0.61 | 0.99 | 2.69× |
-| Prismatic Ray (`prismatic-ray`) | **0.642** | 0.55 | 0.37 | 0.71 | 0.84 | 0.59 | 0.62 | 0.99 | 2.72× |
-| Amplifier Coil (`amplifier-coil`) | **0.633** | 0.52 | 0.35 | 0.75 | 0.82 | 0.57 | 0.61 | 0.97 | 2.77× |
-| Echo Stone (`echo-stone`) | **0.631** | 0.53 | 0.35 | 0.74 | 0.81 | 0.57 | 0.61 | 0.98 | 2.76× |
-| Cascade Core (`cascade-core`) | **0.611** | 0.51 | 0.33 | 0.72 | 0.78 | 0.55 | 0.60 | 0.97 | 2.90× |
-| Growth Seed (`growth-seed`) | **0.605** | 0.49 | 0.33 | 0.69 | 0.80 | 0.54 | 0.57 | 0.98 | 2.94× |
-| Decoy (`decoy`) | **0.598** | 0.50 | 0.34 | 0.69 | 0.80 | 0.51 | 0.56 | 0.97 | 2.89× |
-| Soul Harvest (`soul-harvest`) | **0.593** | 0.47 | 0.33 | 0.75 | 0.77 | 0.53 | 0.53 | 0.97 | 2.99× |
-| Clarity Lens (`clarity-lens`) | **0.444** | 0.39 | 0.28 | 0.50 | 0.58 | 0.33 | 0.42 | 0.71 | 2.56× |
+| Fog Lantern (`fog-lantern`) | **0.972** | 1.08 | 0.84 | 0.96 | 0.98 | 0.96 | 0.96 | 0.92 | 1.29× |
+| Tar Pit (`tar-pit`) | **0.952** | 0.91 | 0.78 | 0.86 | 1.12 | 1.04 | 0.90 | 1.10 | 1.44× |
+| Bounty Poster (`bounty-poster`) | **0.947** | 1.03 | 0.84 | 0.93 | 0.98 | 0.92 | 0.92 | 1.01 | 1.23× |
+| Glass Sword (`glass-sword`) | **0.943** | 0.97 | 0.76 | 0.97 | 1.02 | 0.90 | 1.01 | 1.03 | 1.37× |
+| Piñata (`pinata`) | **0.940** | 1.10 | 0.73 | 0.82 | 1.12 | 0.87 | 0.90 | 1.06 | 1.54× |
+| Wild Card (`wild-card`) | **0.930** | 0.96 | 0.80 | 0.88 | 0.96 | 0.96 | 0.94 | 1.00 | 1.25× |
+| Cursed Idol (`cursed-idol`) | **0.924** | 0.99 | 0.85 | 0.81 | 0.95 | 0.98 | 0.91 | 0.99 | 1.23× |
+| Life Link (`life-link`) | **0.920** | 0.93 | 0.89 | 0.88 | 0.95 | 1.03 | 0.84 | 1.03 | 1.28× |
+| Twin Seed (`twin-seed`) | **0.920** | 1.03 | 0.72 | 0.92 | 1.00 | 0.84 | 0.89 | 1.07 | 1.49× |
+| Web Spinner (`web-weaver`) | **0.911** | 1.00 | 0.71 | 0.94 | 1.01 | 0.84 | 0.85 | 1.02 | 1.44× |
+| Understudy (`understudy`) | **0.647** | 0.57 | 0.31 | 0.75 | 0.80 | 0.68 | 0.68 | 0.98 | 3.14× |
+| Chaos Shard (`chaos-shard`) | **0.642** | 0.63 | 0.28 | 0.65 | 0.88 | 0.54 | 0.66 | 1.00 | 3.57× |
+| Echo Stone (`echo-stone`) | **0.631** | 0.55 | 0.43 | 0.68 | 0.79 | 0.59 | 0.60 | 0.98 | 2.29× |
+| Amplifier Coil (`amplifier-coil`) | **0.613** | 0.64 | 0.33 | 0.61 | 0.72 | 0.52 | 0.60 | 0.91 | 2.81× |
+| Soul Harvest (`soul-harvest`) | **0.599** | 0.57 | 0.29 | 0.69 | 0.81 | 0.54 | 0.51 | 0.96 | 3.37× |
+| Cascade Core (`cascade-core`) | **0.590** | 0.48 | 0.30 | 0.72 | 0.78 | 0.52 | 0.51 | 0.98 | 3.27× |
+| Fortune's Blessing (`fortunes-blessing`) | **0.576** | 0.54 | 0.30 | 0.60 | 0.73 | 0.47 | 0.56 | 0.92 | 3.02× |
+| Growth Seed (`growth-seed`) | **0.575** | 0.49 | 0.28 | 0.60 | 0.73 | 0.39 | 0.60 | 0.98 | 3.52× |
+| Fortune's Favor (`fortunes-favor`) | **0.569** | 0.54 | 0.28 | 0.72 | 0.75 | 0.45 | 0.53 | 0.91 | 3.20× |
+| Crystal Orb (`crystal-orb`) | **0.561** | 0.58 | 0.30 | 0.58 | 0.76 | 0.37 | 0.43 | 0.93 | 3.07× |
 
 ### Most Playstyle-Sensitive Evolutions (Big Gap Between Player Styles)
 | Evolution | Geo Lift | Best Style | Worst Style | Sensitivity |
 |---|---:|---|---|---:|
-| Triangle Prism Beam (`catalyst-prism:prism-cannon`) | 24.92× | calibrated_human (252.87×) | parry_master (1.68×) | **150.18×** |
-| Holo Siphon (`catalyst-prism:ignition-catalyst`) | 1585.42× | parry_skipper (26774.99×) | calibrated_human (398.49×) | **67.19×** |
-| Stitch & Mend (`connector:stitch-and-mend`) | 14.06× | fast_sloppy (65.75×) | slow_accurate (2.62×) | **25.14×** |
-| Quick Curtain (`encore-mask:curtain-of-gold`) | 16.55× | evo_strategist (65.55×) | slow_accurate (3.06×) | **21.44×** |
-| Bolt Overclock (`chrono-shard:chronosphere`) | 2.69× | parry_skipper (16.59×) | slow_accurate (1.21×) | **13.71×** |
-| Shaded Double (`understudy:body-double`) | 917.33× | fast_sloppy (2945.92×) | parry_master (233.24×) | **12.63×** |
-| Coin Detonator (`rust:old-powder`) | 45.42× | evo_strategist (92.35×) | fast_sloppy (11.16×) | **8.27×** |
-| Row Tightrope (`tightrope:compass-walk`) | 3.58× | evo_strategist (10.84×) | parry_master (1.46×) | **7.42×** |
-| Crimson Buffer (`life-link:martyrs-retort`) | 11.07× | fast_sloppy (28.12×) | slow_accurate (4.02×) | **6.99×** |
-| Powder Keg (`pinata:powder-keg`) | 2.13× | evo_strategist (7.55×) | slow_accurate (1.20×) | **6.27×** |
-| All-Same Lens (`clarity-lens:prism-optics`) | 5.43× | parry_master (17.14×) | hint_heavy (2.75×) | **6.23×** |
-| Anchor Time (`chrono-shard:time-sight`) | 5.41× | fast_sloppy (16.40×) | hint_hoarder (2.71×) | **6.05×** |
+| Holo Siphon (`catalyst-prism:ignition-catalyst`) | 7.37× | fast_sloppy (54.78×) | slow_accurate (1.54×) | **35.60×** |
+| Ground the Circuit (`chain-reaction:crystal-choir`) | 2.63× | fast_sloppy (33.28×) | calibrated_human (1.04×) | **31.87×** |
+| Foil Sleeves (`collectors-album:foil-edition`) | 3.15× | parry_skipper (25.06×) | parry_master (1.13×) | **22.24×** |
+| Warpath Crescendo (`war-drum:warpath-crescendo`) | 4.89× | slow_accurate (27.61×) | hint_heavy (1.60×) | **17.21×** |
+| Patient Dew (`time-drop:golden-hour`) | 2.82× | parry_skipper (18.50×) | hint_hoarder (1.08×) | **17.11×** |
+| Buddy Gem (`echo-stone:lullaby-chime`) | 2.12× | hint_heavy (14.84×) | calibrated_human (1.01×) | **14.65×** |
+| Sticky Sentence (`chain-gang:shackle-line`) | 2.21× | hint_hoarder (14.23×) | fast_sloppy (1.03×) | **13.82×** |
+| Wild Anchor (`wild-card:chaos-royal`) | 4.50× | evo_strategist (26.65×) | parry_master (2.23×) | **11.95×** |
+| Counter Snare (`revenge-linker:trap-counter`) | 3.64× | evo_strategist (10.95×) | slow_accurate (1.00×) | **10.92×** |
+| Twin Echoes (`twin-seed:mirrored-echo`) | 1.86× | parry_skipper (8.38×) | hint_hoarder (0.80×) | **10.42×** |
+| Brass Apocalypse (`rally-horn:brass-apocalypse`) | 1.92× | evo_strategist (10.38×) | parry_skipper (1.01×) | **10.29×** |
+| Heartline Laser (`life-vessel:bloodline-beam`) | 2.64× | evo_strategist (10.72×) | slow_accurate (1.06×) | **10.15×** |
 
 ## M4. 8 Real Enemy / Hazard / Dimension / Endless Encounter Buckets
 
 | Encounter Bucket | Avg Weapon Win% | Avg Fighter Win% |
 |---|---:|---:|
-| Early 3D Skirmish (`early_3d`) | 99% | 45% |
-| Trap & Hazard Spam (`trap_hazard`) | 88% | 75% |
-| Multi-Wave Endurance (`multi_wave`) | 68% | 48% |
-| 4D & Shading Surge (`mid_4d_surge`) | 75% | 57% |
-| 5D Endgame Overlords (`endgame_5d_overlord`) | 90% | 77% |
-| Fast-Parry A18 Boss (`fast_parry_a18`) | 37% | 8% |
-| Summit Act 1–2 Bosses (`summit_mid`) | 54% | 47% |
-| Endless Act 3 (3× Scale) (`endless_stress`) | 9% | 2% |
+| Early 3D Skirmish (`early_3d`) | 100% | 53% |
+| Trap & Hazard Spam (`trap_hazard`) | 84% | 67% |
+| Multi-Wave Endurance (`multi_wave`) | 71% | 54% |
+| 4D & Shading Surge (`mid_4d_surge`) | 61% | 55% |
+| 5D Endgame Overlords (`endgame_5d_overlord`) | 86% | 66% |
+| Fast-Parry A18 Boss (`fast_parry_a18`) | 40% | 8% |
+| Summit Act 1–2 Bosses (`summit_mid`) | 55% | 45% |
+| Endless Act 3 (3× Scale) (`endless_stress`) | 11% | 0% |
 
 ### Most Encounter-Dependent Weapons (Best vs. Worst Real Enemy Context)
 | Weapon | Overall | Best Encounter | Worst Encounter | Spread |
 |---|---:|---|---|---:|
-| Amplifier Coil (`amplifier-coil`) | 0.739 | endgame_5d_overlord (1.17) | endless_stress (0.11) | **10.99×** |
-| Devil's Bargain (`devils-bargain`) | 0.755 | endgame_5d_overlord (1.10) | endless_stress (0.11) | **9.93×** |
-| Soul Harvest (`soul-harvest`) | 0.717 | endgame_5d_overlord (1.10) | endless_stress (0.11) | **9.79×** |
-| Seeker Lens (`seeker-lens`) | 0.765 | endgame_5d_overlord (1.10) | endless_stress (0.11) | **9.68×** |
-| Life Vessel (`life-vessel`) | 0.732 | early_3d (1.06) | endless_stress (0.11) | **9.56×** |
-| Field Stone (`field-stone`) | 0.719 | early_3d (1.05) | endless_stress (0.11) | **9.53×** |
-| Rally Horn (`rally-horn`) | 0.722 | early_3d (1.12) | endless_stress (0.12) | **9.48×** |
-| Fortune's Blessing (`fortunes-blessing`) | 0.744 | endgame_5d_overlord (1.09) | endless_stress (0.12) | **9.37×** |
-| Growth Seed (`growth-seed`) | 0.673 | early_3d (1.00) | endless_stress (0.11) | **9.31×** |
-| Prismatic Ray (`prismatic-ray`) | 0.708 | endgame_5d_overlord (1.02) | endless_stress (0.11) | **9.21×** |
-| Collector's Album (`collectors-album`) | 0.726 | early_3d (1.10) | endless_stress (0.12) | **9.17×** |
-| Ice Block (`ice-block`) | 0.712 | endgame_5d_overlord (1.04) | endless_stress (0.11) | **9.14×** |
+| Amplifier Coil (`amplifier-coil`) | 0.750 | endgame_5d_overlord (1.20) | endless_stress (0.10) | **11.47×** |
+| Collector's Album (`collectors-album`) | 0.719 | early_3d (1.15) | endless_stress (0.11) | **10.28×** |
+| Prismatic Ray (`prismatic-ray`) | 0.713 | endgame_5d_overlord (1.08) | endless_stress (0.11) | **10.24×** |
+| Soul Harvest (`soul-harvest`) | 0.689 | endgame_5d_overlord (1.14) | endless_stress (0.11) | **10.10×** |
+| Understudy (`understudy`) | 0.753 | endgame_5d_overlord (1.15) | endless_stress (0.11) | **10.04×** |
+| Life Vessel (`life-vessel`) | 0.710 | early_3d (1.12) | endless_stress (0.11) | **9.94×** |
+| Devil's Bargain (`devils-bargain`) | 0.731 | early_3d (1.08) | endless_stress (0.11) | **9.55×** |
+| Ice Block (`ice-block`) | 0.793 | early_3d (1.08) | endless_stress (0.11) | **9.52×** |
+| Rally Horn (`rally-horn`) | 0.706 | early_3d (1.17) | endless_stress (0.12) | **9.51×** |
+| Fortune's Blessing (`fortunes-blessing`) | 0.654 | early_3d (1.02) | endless_stress (0.11) | **9.48×** |
+| Hot Potato (`hot-potato`) | 0.747 | early_3d (1.10) | endless_stress (0.12) | **9.45×** |
+| Growth Seed (`growth-seed`) | 0.618 | early_3d (1.02) | endless_stress (0.11) | **9.16×** |
 
-## M5. Organic Starfall Summit Draft Runs (24,750 Climbs / 155,148 Battles)
+## M5. Organic Starfall Summit Draft Runs (360 Climbs / 2,467 Battles)
 
 | Climb Tier | Runs | Act 1 Win% | Avg Floors | Avg Spend% |
 |---|---:|---:|---:|---:|
-| `A0_human` | 4500 | **63%** | 8.4 | 49% |
-| `A8_exp` | 3000 | **85%** | 8.7 | 51% |
-| `Endless_A2_3_exp` | 2250 | **96%** | 22.2 | 65% |
-| `A0_avg` | 4500 | **50%** | 8.1 | 45% |
-| `A15_exp` | 3000 | **77%** | 8.5 | 48% |
-| `A0_exp` | 4500 | **96%** | 8.9 | 54% |
-| `A20_exp` | 3000 | **64%** | 8.2 | 48% |
+| `A0_human` | 60 | **70%** | 8.6 | 58% |
+| `A8_exp` | 45 | **96%** | 9.0 | 56% |
+| `Endless_A2_3_exp` | 45 | **98%** | 24.6 | 66% |
+| `A0_avg` | 60 | **67%** | 8.5 | 50% |
+| `A15_exp` | 45 | **89%** | 8.8 | 55% |
+| `A0_exp` | 60 | **98%** | 9.0 | 52% |
+| `A20_exp` | 45 | **78%** | 8.5 | 45% |
 
 ### 15-Fighter True Organic Climb Equity
 | Fighter | A0 Hum | A0 Avg | A0 Exp | A8 Exp | A15 Exp | A20 Exp | End A2 | Avg Fl (A0 Hum) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Orange Tabby | **82%** | 72% | 97% | 92% | 83% | 81% | 65% | 8.7 |
-| Corgi | **79%** | 75% | 95% | 92% | 88% | 81% | 72% | 8.7 |
-| Sleepy Sloth | **78%** | 53% | 99% | 94% | 84% | 75% | 87% | 8.6 |
-| Panda | **74%** | 69% | 96% | 94% | 89% | 85% | 77% | 8.6 |
-| Bandit Raccoon | **67%** | 47% | 98% | 89% | 73% | 62% | 71% | 8.5 |
-| Chill Capybara | **63%** | 43% | 98% | 90% | 86% | 69% | 73% | 8.4 |
-| Sly Fox | **63%** | 46% | 99% | 89% | 82% | 67% | 81% | 8.5 |
-| Crafty Platypus | **62%** | 47% | 98% | 81% | 80% | 63% | 72% | 8.4 |
-| Ember Tiger | **62%** | 50% | 97% | 85% | 76% | 63% | 58% | 8.4 |
-| Monkey | **60%** | 42% | 97% | 81% | 76% | 57% | 73% | 8.4 |
-| March Hare | **57%** | 53% | 99% | 86% | 82% | 62% | 79% | 8.4 |
-| Cairn Turtle | **56%** | 35% | 94% | 79% | 64% | 59% | 70% | 8.2 |
-| Axolotl | **54%** | 47% | 90% | 78% | 63% | 55% | 64% | 8.1 |
-| Plump Pig | **54%** | 39% | 96% | 76% | 67% | 47% | 69% | 8.1 |
-| Emperor Penguin | **39%** | 35% | 88% | 70% | 59% | 41% | 63% | 7.9 |
+| Orange Tabby | **100%** | 100% | 100% | 100% | 67% | 100% | 67% | 9.0 |
+| Corgi | **100%** | 75% | 100% | 100% | 100% | 67% | 100% | 9.0 |
+| Axolotl | **100%** | 75% | 75% | 100% | 100% | 33% | 67% | 9.0 |
+| Sleepy Sloth | **100%** | 75% | 100% | 100% | 100% | 100% | 67% | 9.0 |
+| Panda | **75%** | 50% | 100% | 100% | 100% | 100% | 67% | 8.5 |
+| Cairn Turtle | **75%** | 25% | 100% | 100% | 100% | 100% | 67% | 8.5 |
+| Ember Tiger | **75%** | 50% | 100% | 100% | 67% | 67% | 100% | 9.0 |
+| Plump Pig | **75%** | 50% | 100% | 100% | 67% | 33% | 100% | 9.0 |
+| Chill Capybara | **75%** | 75% | 100% | 100% | 67% | 100% | 100% | 8.5 |
+| March Hare | **75%** | 0% | 100% | 67% | 67% | 67% | 100% | 8.3 |
+| Monkey | **75%** | 100% | 100% | 67% | 100% | 100% | 67% | 9.0 |
+| Sly Fox | **50%** | 75% | 100% | 100% | 100% | 33% | 100% | 8.0 |
+| Crafty Platypus | **50%** | 75% | 100% | 100% | 100% | 100% | 100% | 8.5 |
+| Bandit Raccoon | **25%** | 100% | 100% | 100% | 100% | 100% | 67% | 7.8 |
+| Emperor Penguin | **0%** | 75% | 100% | 100% | 100% | 67% | 100% | 8.5 |
 
 ### Organic Drafted Weapon Win Rates (Top 10 & Bottom 10)
 | Top Drafted Weapon | Picks | Win% (Lift) | Bottom Drafted Weapon | Picks | Win% (Lift) |
 |---|---:|---:|---|---:|---:|
-| Revenge Linker (`revenge-linker`) | 2728 | 92% (1.24×) | Clarity Lens (`clarity-lens`) | 1128 | 62% (0.84×) |
-| Soul Harvest (`soul-harvest`) | 1587 | 86% (1.16×) | Field Stone (`field-stone`) | 247 | 62% (0.84×) |
-| Devil's Bargain (`devils-bargain`) | 1935 | 86% (1.16×) | Chrono Shard (`chrono-shard`) | 350 | 68% (0.91×) |
-| Life Link (`life-link`) | 1839 | 85% (1.15×) | Fortune's Favor (`fortunes-favor`) | 632 | 70% (0.95×) |
-| Mending Charm (`mending-charm`) | 718 | 85% (1.15×) | Fortune's Blessing (`fortunes-blessing`) | 626 | 71% (0.96×) |
-| Wild Card (`wild-card`) | 2413 | 84% (1.13×) | Hot Potato (`hot-potato`) | 3592 | 71% (0.96×) |
-| Snowball (`snowball`) | 2465 | 83% (1.12×) | Amplifier Coil (`amplifier-coil`) | 1973 | 72% (0.97×) |
-| Neural Network (`neural-network`) | 1259 | 83% (1.12×) | Temporal Rift (`temporal-rift`) | 903 | 72% (0.97×) |
-| Tightrope (`tightrope`) | 3110 | 83% (1.12×) | Crystal Orb (`crystal-orb`) | 400 | 72% (0.97×) |
-| Seeker Lens (`seeker-lens`) | 261 | 83% (1.12×) | Encore Mask (`encore-mask`) | 984 | 73% (0.99×) |
+| Mending Charm (`mending-charm`) | 11 | 100% (1.19×) | Chrono Shard (`chrono-shard`) | 7 | 71% (0.85×) |
+| Crystal Orb (`crystal-orb`) | 5 | 100% (1.19×) | Clarity Lens (`clarity-lens`) | 15 | 73% (0.87×) |
+| Seeker Lens (`seeker-lens`) | 3 | 100% (1.19×) | Web Spinner (`web-weaver`) | 23 | 74% (0.88×) |
+| Time Drop (`time-drop`) | 4 | 100% (1.19×) | Field Stone (`field-stone`) | 4 | 75% (0.89×) |
+| Revenge Linker (`revenge-linker`) | 30 | 97% (1.15×) | Catalyst Prism (`catalyst-prism`) | 29 | 76% (0.90×) |
+| Tightrope (`tightrope`) | 50 | 96% (1.14×) | Link Stone (`connector`) | 22 | 77% (0.92×) |
+| Devil's Bargain (`devils-bargain`) | 24 | 96% (1.14×) | Marker (`magnet`) | 31 | 77% (0.92×) |
+| Life Link (`life-link`) | 23 | 96% (1.14×) | Chain Reaction (`chain-reaction`) | 28 | 79% (0.93×) |
+| Soul Harvest (`soul-harvest`) | 21 | 95% (1.13×) | Echo Stone (`echo-stone`) | 19 | 79% (0.94×) |
+| Life Vessel (`life-vessel`) | 17 | 94% (1.12×) | Fortune's Blessing (`fortunes-blessing`) | 5 | 80% (0.95×) |
 
-- **Death Floor Hotspots (Act 1 losses):** F1:1 · F2:8 · F3:41 · F5:117 · F6:1551 · F7:3441 · F9:1227
+- **Death Floor Hotspots (Act 1 losses):** F5:1 · F6:10 · F7:28 · F9:18
 
 ## M6. Full Campaign Audit (61 Levels × 6 Real Player Styles)
 
-- **Flagged:** Spike Walls = **0** · Lethality Walls = **0** · Too Free = **0** · Slow-Player Accessibility Gaps = **0**
+- **Flagged:** Spike Walls = **0** · Lethality Walls = **0** · Too Free = **0** · Slow-Player Accessibility Gaps = **1**
+
+| Level | Name | HP | Flag | Calib Hum Win% (Heart/Timer Loss) | Slow Acc Win% | Fast Slop Win% | Evo Strat Win% |
+|---|---|---:|---|---:|---:|---:|---:|
+| `5-5B` | Nebula Vortex | 1,077,290 | `SLOW_ACCESSIBILITY_GAP` | 67% (0%♥ / 33%⏱) | 17% | 50% | 100% |

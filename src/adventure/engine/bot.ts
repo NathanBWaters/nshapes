@@ -671,18 +671,21 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     return m;
   };
   // Panda (`last_stand`): decide once per fight whether to open with the risky 1-heart 2× gambit.
-  // In Adventure Mode hearts reset every fight, so players often drop to 1 heart right at fight start.
+  // In Adventure Mode hearts reset every fight, so players often drop to 1 heart on low-heart fights
+  // (<= 5 hearts and no bomb/snare hazard spam) — never throwing away 8–15 hearts on high-hazard elites.
   // In Starfall Summit hearts persist across all 9 floors, so players only intentionally drop to 1 heart
   // when already close (<= 2 hearts, or <= 4 on a Boss) rather than burning 8 persistent hearts on Floor 1.
   const isSummitRun = s.level.id.startsWith('spire-') || s.level.biome === 'summit';
   const pandaGambitChance =
-    bot.name === 'expert' ? 0.85 : bot.name === 'novice' ? 0.2 : bot.mistakeRate <= 0.08 ? 0.75 : 0.65;
-  const pandaSummitDropBudget = s.level.isBoss ? 4 : 2;
+    bot.name === 'expert' ? 0.85 : bot.name === 'novice' ? 0.2 : bot.mistakeRate <= 0.06 ? 0.75 : 0.35;
+  const pandaDropBudget = isSummitRun ? (s.level.isBoss ? 4 : 2) : 5;
+  const hasHeartHazards = Boolean(s.level.rules.hazards?.timeBombs || s.level.rules.hazards?.snares);
   const pandaWantsLastStand =
     s.passives.includes('last_stand') &&
     s.hearts !== null &&
     !s.level.rules.sandbox &&
-    (!isSummitRun || s.hearts <= pandaSummitDropBudget) &&
+    !hasHeartHazards &&
+    s.hearts <= pandaDropBudget &&
     rng.next() < pandaGambitChance;
   while ((s.status === 'playing' || s.status === 'intermission') && guard++ < 2000) {
     if (s.status === 'intermission') {

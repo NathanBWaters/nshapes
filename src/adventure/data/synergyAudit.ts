@@ -867,7 +867,7 @@ const addEvoCondition = (out: Set<SynergyAttrId>, cond: EvolutionCondition) => {
       break;
     case 'board_state':
       if (cond.check === 'board_at_least' || cond.check === 'board_at_most') out.add('field_size');
-      else if (cond.check === 'hearts_full') out.add('vitality');
+      else if (cond.check === 'hearts_full' || cond.check === 'hearts_low') out.add('vitality');
       else if (cond.check === 'has_shield') out.add('shields');
       break;
     case 'special_cards_matched':

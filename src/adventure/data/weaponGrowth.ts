@@ -69,7 +69,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   pinata: [
     {
       watch: { on: 'cardBroken' },
-      every: 2,
+      every: 3,
       stat: { bounty: 6 },
       compoundingMult: 1.1,
       look: 'Piñatas you crack',
@@ -89,9 +89,10 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'bounty-poster': [
     {
       watch: { on: 'feat', name: 'posterDone' },
+      every: 2,
       mods: { bountyCards: 1 },
       compoundingMult: 1.1,
-      look: 'Wanted poster you finish',
+      look: 'Wanted posters you finish',
       gives: 'next posters hold +1 extra Wanted match (up to 5) and all matches hit 10% harder',
     },
   ],
@@ -108,11 +109,11 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'odd-one-out': [
     {
       watch: trickOn('odd'),
-      every: 3,
-      stat: { damage: 4 },
+      every: 2,
+      stat: { damage: 5 },
       compoundingMult: 1.1,
       look: 'Odd-One-Out matches',
-      gives: 'Odd-One-Out hits deal +4 more damage and all matches hit 10% harder',
+      gives: 'Odd-One-Out hits deal +5 more damage and all matches hit 10% harder',
     },
   ],
   snowball: [
@@ -199,30 +200,30 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   decoy: [
     {
       watch: trickOn('decoy'),
-      stat: { damage: 12 },
-      compoundingMult: 1.2,
+      stat: { damage: 18 },
+      compoundingMult: 1.3,
       look: 'Decoy pair you catch',
-      gives: 'Decoy pairs deal +12 more damage and all matches hit 20% harder',
+      gives: 'Decoy pairs deal +18 more damage and all matches hit 30% harder',
     },
   ],
   'long-fuse': [
     {
       watch: trickOn('fuse'),
       every: 2,
-      stat: { damage: 6 },
-      compoundingMult: 1.15,
+      stat: { damage: 8 },
+      compoundingMult: 1.2,
       look: 'hot Fuses matched',
-      gives: 'hot Fuses deal +6 more damage and all matches hit 15% harder',
+      gives: 'hot Fuses deal +8 more damage and all matches hit 20% harder',
     },
   ],
   'cursed-idol': [
     {
       watch: trickOn('curse'),
       every: 2,
-      stat: { damage: 6 },
-      compoundingMult: 1.15,
+      stat: { damage: 8 },
+      compoundingMult: 1.25,
       look: 'lifted Curses matched',
-      gives: 'lifted Curses deal +6 more damage and all matches hit 15% harder',
+      gives: 'lifted Curses deal +8 more damage and all matches hit 25% harder',
     },
   ],
   'thorn-bush': [
@@ -230,19 +231,19 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: trickOn('thorn'),
       every: 2,
       stat: { damage: 6 },
-      compoundingMult: 1.15,
+      compoundingMult: 1.2,
       look: 'Thorns cleared in time',
-      gives: 'Thorn clears deal +6 more damage and all matches hit 15% harder',
+      gives: 'Thorn clears deal +6 more damage and all matches hit 20% harder',
     },
   ],
   'hot-potato': [
     {
       watch: trickOn('potato'),
-      every: 3,
+      every: 2,
       stat: { damage: 6 },
-      compoundingMult: 1.15,
+      compoundingMult: 1.2,
       look: 'Hot Potatoes matched',
-      gives: 'Hot Potato hits deal +6 more damage and all matches hit 15% harder',
+      gives: 'Hot Potato hits deal +6 more damage and all matches hit 20% harder',
     },
   ],
   tightrope: [
@@ -268,20 +269,20 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'devils-bargain': [
     {
       watch: { on: 'set', test: 'lowHearts' },
-      every: 4,
-      stat: { damage: 3 },
-      compoundingMult: 1.15,
+      every: 3,
+      stat: { damage: 4 },
+      compoundingMult: 1.2,
       look: 'matches at half hearts or fewer',
-      gives: 'each missing heart adds +3 more damage and all matches hit 15% harder',
+      gives: 'each missing heart adds +4 more damage and all matches hit 20% harder',
     },
   ],
   'collectors-album': [
     {
       watch: { on: 'feat', name: 'albumDone' },
-      now: { do: 'empowerSlots', amount: 2, target: 'matched' },
-      compoundingMult: 1.2,
+      now: { do: 'empowerSlots', amount: 3, target: 'matched' },
+      compoundingMult: 1.3,
       look: 'Album you finish',
-      gives: 'matched spots gain +2 permanent Board-Slot Power and all matches hit 20% harder',
+      gives: 'matched spots gain +3 permanent Board-Slot Power and all matches hit 30% harder',
     },
   ],
   'ice-block': [
@@ -289,9 +290,9 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: trickOn('ice'),
       every: 2,
       now: { do: 'freeze', ms: 2000 },
-      compoundingMult: 1.15,
+      compoundingMult: 1.25,
       look: 'thawed Ice cards matched',
-      gives: 'freeze the clock and enemy for 2s and all matches hit 15% harder',
+      gives: 'freeze the clock and enemy for 2s and all matches hit 25% harder',
     },
   ],
   rust: [
@@ -299,18 +300,18 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       watch: trickOn('rust'),
       every: 2,
       mods: { rustSetsLess: 1 },
-      compoundingMult: 1.15,
+      compoundingMult: 1.25,
       look: 'Golden cards matched',
-      gives: 'cards turn golden 1 match sooner (down to 3 matches) and all matches hit 15% harder',
+      gives: 'cards turn golden 1 match sooner (down to 3 matches) and all matches hit 25% harder',
     },
   ],
   'greedy-chest': [
     {
       watch: { on: 'feat', name: 'fatChest' },
-      stat: { start: 5 },
-      compoundingMult: 1.2,
+      stat: { start: 8 },
+      compoundingMult: 1.25,
       look: 'Chest opened after growing 3+ matches',
-      gives: 'raise the Chest starting damage by +5 and all matches hit 20% harder',
+      gives: 'raise the Chest starting damage by +8 and all matches hit 25% harder',
     },
   ],
   'chain-gang': [
@@ -326,11 +327,11 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
   'fog-lantern': [
     {
       watch: { on: 'feat', name: 'fogMatched' },
-      every: 3,
-      stat: { bonus: 4 },
-      compoundingMult: 1.15,
+      every: 2,
+      stat: { bonus: 5 },
+      compoundingMult: 1.2,
       look: 'Fog cards matched after flipping',
-      gives: 'flipped Fog cards deal +4 more damage and all matches hit 15% harder',
+      gives: 'flipped Fog cards deal +5 more damage and all matches hit 20% harder',
     },
   ],
 };
@@ -351,7 +352,7 @@ export const NO_GROWTH: Record<string, string> = {
   'field-stone': 'Pure board size from turn one — evolutions drive its scaling.',
   'clarity-lens': 'Pure board clarity utility — evolutions carry its scaling.',
   'rainbow-charm': 'Clean Rainbow floor — evolutions carry its Prism scaling.',
-  'rally-horn': 'All-Bolt Rallies permanently add +8 Rally damage and +20% future match damage directly via its base rule.',
+  'rally-horn': 'All-Bolt Rallies permanently add +10 Rally damage and +25% future match damage directly via its base rule.',
   'amplifier-coil': 'Doubled triggers naturally amplify every engine on your belt.',
   'mending-charm': 'Pure heal & Overshield survival — evolutions carry its scaling.',
   'life-link': 'Wave Overshields, full-heart blasts, and hurt payback — evolutions carry its scaling.',
