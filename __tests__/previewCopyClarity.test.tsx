@@ -87,7 +87,7 @@ const makeCoopBar = (overrides: Partial<AdventureCoopPreviewBarProps> = {}): Adv
 
 describe('Lane 5: Pre-Battle 4-Tab Briefing, Mystery Rewards, WeaponExplainer Diet & Plain Copy', () => {
   describe('1. 4-Tab LevelPreview & BriefVisualCard', () => {
-    it('renders visual-first Brief tab with Trio graphic on 1-1, Moves graphic on 1-4, and hides Weapon Belt until gear unlocks', () => {
+    it('renders visual-first Brief tab with Trio graphic on 1-1, Weapon Belt graphic on 1-4 (even when revisited), and hides Weapon Belt tab until gear unlocks', () => {
       const save = createNewSave();
       const view = render(wrap(<LevelPreview level={getLevel('1-1')} save={save} {...prevCbs} />));
 
@@ -108,10 +108,10 @@ describe('Lane 5: Pre-Battle 4-Tab Briefing, Mystery Rewards, WeaponExplainer Di
       expect(view.getByTestId('preview-main-objective')).toBeTruthy();
       view.unmount();
 
-      // Move-limited stage with seen/deferred lesson shows large Move Counter visual.
+      // Revisited 1-4 still renders its bespoke Weapon Belt brief (never generic Move fallback).
       const seen14Save: AdventureSave = { ...createSaveBefore('1-4'), seenMechanics: [...createSaveBefore('1-4').seenMechanics, 'charm'] };
       const view14 = render(wrap(<LevelPreview level={getLevel('1-4')} save={seen14Save} {...prevCbs} />));
-      expect(view14.getByTestId('brief-visual-moves')).toBeTruthy();
+      expect(view14.getByTestId('brief-visual-weapon-belt')).toBeTruthy();
       view14.unmount();
     });
 
