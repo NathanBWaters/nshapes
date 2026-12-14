@@ -43,7 +43,8 @@ import { TOGGLE_CHALLENGES_DEBUT_LEVEL, composeChallengeModifiers, describeMainO
 import ParryPreviewCard from './ParryPreviewCard';
 import { DimensionLadderCard, type WaveDimensionSummary } from './DimensionLadderCard';
 import { FighterPassivesList, HazardNotices, SynergySummaryChips, WeaponEvolutionChip } from './SharedCards';
-import { BriefVisualCard } from './BriefVisualCard';
+import { getCounterDebutBrief } from '../data/levelBriefs';
+import { BriefVisualCard, CounterDebutCard } from './BriefVisualCard';
 import { activeChallengeTogglesFor, charmSlots, completedChallengesFor, defeatedFinaleBossesOf, equipWeaponEvolution, equippedCharms, equippedEvolutionOf, getLockReason, isLevelCleared, isMapAndCampUnlocked, levelStarsEarned, weaponBuilds } from '../progress';
 import type { WeaponBuilds } from '../data/weaponStats';
 import { filterAndSortArmoryDetailed, isSynergyGroupActive, reorderCharmSlots, selectSynergyGroupAll, toggleSynergyFilterGroup, toggleSynergySubAttr, type SynergyFilterToken, type SynergyMatchMode } from '../loadoutPresets';
@@ -1096,6 +1097,19 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 onOpenCamp={onOpenCamp}
               />
             )}
+
+            {!practice && (() => {
+              const counterDebut = getCounterDebutBrief(level.id);
+              if (!counterDebut) return null;
+              const debutNew = counterDebut.mechanicId === 'set_parry' ? !hasSeenAnyParry : !hasSeenSpecificParry;
+              return (
+                <CounterDebutCard
+                  brief={counterDebut}
+                  isNew={debutNew}
+                  onMore={() => onShowMechanic(counterDebut.mechanicId)}
+                />
+              );
+            })()}
 
             {trialFighter && save.unlockedFighters.includes(trialFighter.name) && save.selectedFighter !== trialFighter.name && (
               <View testID="preview-trial-fighter-nudge" style={st.trialNudge}>

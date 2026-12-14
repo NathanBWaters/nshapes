@@ -22,8 +22,10 @@ import { sfx } from '@/audio';
 import type { Card as CardType, CharacterName } from '@/types';
 import type { DemoCard, LessonPage, MechanicDef, MechanicDemo, QuizQuestion } from '../types';
 import { FIGHTERS } from '../data/fighters';
+import { MECHANIC_VISUAL_DEFAULTS } from '../data/levelBriefs';
 import { companionVoice } from '../coach';
 import { primaryMatchLabel } from '../engine/sets';
+import { BriefHeroGraphic } from './BriefVisualCard';
 import { LivingBreath } from './CompanionBubble';
 import { HubPlate, NO_INSETS, cancelAll, insetStitchStyle } from './storybookChrome';
 import { DARK, INK } from './ui';
@@ -91,13 +93,13 @@ const TapedStage: React.FC<{ tapeVariant: 'cream' | 'gold'; tapeAngle: number; t
 );
 
 type LessonStep =
-  | { type: 'page'; eyebrow: string; title: string; tagline?: string; body: string[]; demo?: MechanicDemo; icon?: IconName }
+  | { type: 'page'; eyebrow: string; title: string; tagline?: string; body: string[]; demo?: MechanicDemo; icon?: IconName; mechanicId?: string }
   | { type: 'quiz'; question: QuizQuestion; index: number; total: number };
 
 const stepsForMechanic = (m: MechanicDef, opts: { quiz?: boolean; prelude?: LessonPage[]; brief?: boolean } = {}): LessonStep[] => [
   ...(opts.prelude ?? []).map(p => ({ type: 'page' as const, eyebrow: 'Adventure', title: p.title, body: p.body, demo: p.demo })),
   ...(!opts.brief ? (m.lessons ?? []).map((p, i, all) => ({ type: 'page' as const, eyebrow: `Lesson ${i + 1} of ${all.length}`, title: p.title, body: p.body, demo: p.demo })) : []),
-  { type: 'page' as const, eyebrow: KIND_LABEL[m.kind], title: m.title, tagline: m.tagline, body: opts.brief ? m.body.slice(0, 2) : m.body, demo: m.demo, icon: m.icon },
+  { type: 'page' as const, eyebrow: KIND_LABEL[m.kind], title: m.title, tagline: m.tagline, body: opts.brief ? m.body.slice(0, 2) : m.body, demo: m.demo, icon: m.icon, mechanicId: m.id },
   ...(opts.quiz !== false && !opts.brief ? (m.quiz ?? []).map((question, index, qs) => ({ type: 'quiz' as const, question, index, total: qs.length })) : []),
 ];
 
@@ -219,7 +221,29 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                           {step.tagline && <Text style={st.tagline}>“{companionVoice(speaker).hello} {step.tagline}”</Text>}
                         </View>
                       </View>
-                      {step.demo && <TapedStage tapeVariant="cream" tapeAngle={-3} tapeWidth={52}><DemoView demo={step.demo} light /></TapedStage>}
+                      {(() => {
+                        const visualPreset = step.mechanicId ? MECHANIC_VISUAL_DEFAULTS[step.mechanicId] : undefined;
+                        if (step.demo?.type === 'set') {
+                          return <TapedStage tapeVariant="cream" tapeAngle={-3} tapeWidth={52}><DemoView demo={step.demo} light /></TapedStage>;
+                        }
+                        if (visualPreset) {
+                          return (
+                            <TapedStage tapeVariant="cream" tapeAngle={-3} tapeWidth={52}>
+                              <View style={st.showcaseStack}>
+                                <BriefHeroGraphic
+                                  kind={visualPreset.visual}
+                                  mech={step.icon ? { icon: step.icon, title: step.title } : undefined}
+                                  badgeText={visualPreset.badgeText}
+                                  counterRuleLabel={visualPreset.counterRuleLabel}
+                                  size="showcase"
+                                />
+                                {step.demo && <DemoView demo={step.demo} light compact />}
+                              </View>
+                            </TapedStage>
+                          );
+                        }
+                        return step.demo ? <TapedStage tapeVariant="cream" tapeAngle={-3} tapeWidth={52}><DemoView demo={step.demo} light /></TapedStage> : null;
+                      })()}
                       <View style={st.speechBox}>{step.body.map((p, k) => <Text key={k} style={st.body}>{p}</Text>)}</View>
                     </>
                   ) : (
@@ -334,6 +358,7 @@ const st = StyleSheet.create({
   stageTape: { position: 'absolute', top: 0, alignSelf: 'center', zIndex: 12 },
   stageSurface: { width: '100%' },
   stageContent: { paddingVertical: 14, paddingHorizontal: 8 },
+  showcaseStack: { gap: 10, alignItems: 'center' },
   body: { fontFamily: BODY_FONT, color: PAPER.cream, fontSize: 14.5, lineHeight: 21, flexShrink: 1 },
   cardsRow: { flexDirection: 'row', gap: 7, justifyContent: 'center' },
   cardSlot: { width: 76, height: 102 },
