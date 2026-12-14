@@ -103,17 +103,17 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '1-3': {
     headline: 'All Unique Match',
-    sentence: "Three different shapes and three different colors together make an All Unique Match — Gloop-Hop's favorite challenge.",
+    sentence: "Three different shapes and three different colors together make an All Unique Match, Gloop-Hop's favorite challenge.",
     visual: 'trio_unique',
   },
   '1-4': {
     headline: 'Weapon Belt',
-    sentence: 'Your 3 belt weapons fire automatically on every match — swap favorites anytime while Flip-Blink flips a card face-down every 3 matches.',
+    sentence: 'Every weapon on your belt fires automatically on each match, so swap favorites anytime while Flip-Blink flips a card face-down every 3 matches.',
     visual: 'weapon_belt',
   },
   '1-5': {
     headline: 'New Trait: Number',
-    sentence: 'Cards now carry 1, 2, or 3 shapes on a wider 12-card board — match all the same count, or 1-2-3 in a row.',
+    sentence: 'Cards now carry 1, 2, or 3 shapes on a wider 12-card board: match all the same count, or 1-2-3 in a row.',
     visual: 'trio_number',
   },
   '1-6': {
@@ -129,7 +129,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '1-8': {
     headline: 'Gold Coin Cards',
-    sentence: 'Bling-Digger dusts a random card in gold worth +2 bonus coins — keep matching cleanly to scoop them all.',
+    sentence: 'Bling-Digger dusts a random card in gold worth +2 bonus coins, rewarding clean matches that scoop them all up.',
     visual: 'gold_card',
     badgeText: '+2¢',
   },
@@ -149,24 +149,24 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   // ════════════════════ WORLD 2 · WHISPERING WOODS ════════════════════
   '2-1': {
     headline: 'The Clock',
-    sentence: 'No move cap from here on — race the countdown clock instead, and leave time-boosting gear at home since Snooze-Jar dulls it.',
+    sentence: 'With no move cap from here on, race the countdown clock instead and leave time-boosting gear at home since Snooze-Jar cuts it to a third.',
     visual: 'timer',
     badgeText: '80s',
   },
   '2-2': {
     headline: 'Weapon Evolutions',
-    sentence: 'Hit the goal on any weapon in your belt to awaken its Evolution mid-fight — permanent evolutions stay active until Ember-Gloop falls.',
+    sentence: 'Hit the goal on any weapon in your belt to awaken its Evolution mid-fight, and permanent evolutions stay active until Ember-Gloop falls.',
     visual: 'evolution',
     badgeText: 'EVO',
   },
   '2-3': {
     headline: 'Snare Traps',
-    sentence: 'Leave any snared card untouched and match the neighbor its arrow points to — defusing it scores +8 bonus damage instead of costing a heart.',
+    sentence: 'Leave any snared card untouched and match the neighbor its arrow points to, defusing it for +8 bonus damage instead of losing a heart.',
     visual: 'snare',
   },
   '2-4': {
     headline: 'Manual Hints',
-    sentence: 'Inspector Shush-Lens silences free stuck nudges, so tap the golden Hint bulb whenever you want a match lit up — you start with 3.',
+    sentence: 'Inspector Shush-Lens silences free stuck nudges, so tap the golden Hint bulb with your 3 starting hints whenever you want a match lit up.',
     visual: 'hints',
     badgeText: '3',
   },
@@ -177,7 +177,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '2-6': {
     headline: 'Dud Cards',
-    sentence: "Junk-Worm sneaks dead Dud cards into the deck that can't be matched — work around them or blast them clear with explosions and fire.",
+    sentence: "Junk-Worm sneaks dead Dud cards into the deck that can't be matched, so work around them or blast them clear with explosions and fire.",
     visual: 'dud',
   },
   '2-7': {
@@ -192,7 +192,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '2-9': {
     headline: 'Escalating Purity',
-    sentence: 'Step up your match variety in order — 1 trait different, then 2, then All Unique — to earn chunkier base hits and bonus coins.',
+    sentence: 'Step up your match variety in order (1 trait different, then 2, then All Unique) to earn chunkier base hits and bonus coins.',
     visual: 'purity',
   },
   '2-10': {
@@ -205,7 +205,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   // ════════════════════ WORLD 3 · EMBER CANYON ════════════════════
   '3-1': {
     headline: 'Shading & Surges',
-    sentence: 'Solid, striped, and open fills join the fight — and whenever a pink Surge switches on an extra trait, every match jumps by ×4.',
+    sentence: 'Solid, striped, and open fills join the fight, and whenever a pink Surge switches on an extra trait, every match jumps by ×4.',
     visual: 'trio_shading',
     badgeText: '×4',
   },
@@ -217,7 +217,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '3-3': {
     headline: 'Three Waves',
-    sentence: 'Three ant foes march out back-to-back with a brief clock breather between them — knock down each wave to face Matriarch Vox-Ant.',
+    sentence: 'Three ant foes march out back-to-back with a brief clock breather between them until Matriarch Vox-Ant steps forward.',
     visual: 'waves',
     badgeText: '3 WAVES',
   },
@@ -235,13 +235,13 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '3-6': {
     headline: 'Double or Nothing',
-    sentence: 'Everything hits twice as hard both ways against Gamble-Imp Krax, and time gear loses 55% of its punch — play sharp and swing huge.',
+    sentence: 'Everything hits twice as hard both ways against Gamble-Imp Krax while time gear loses 55% of its punch, so play sharp and swing huge.',
     visual: 'double_damage',
     badgeText: '2×',
   },
   '3-7': {
     headline: 'Shrinking Board',
-    sentence: 'Every 20 seconds, Tunnel-Bore yanks a card off the board for good — work fast before your matching options dry up.',
+    sentence: 'Every 20 seconds, Tunnel-Bore yanks a card off the board for good, shrinking your matching options if you slow down.',
     visual: 'vanish',
     badgeText: '-1/20s',
   },
@@ -279,7 +279,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '4-3': {
     headline: 'Regenerating Foe',
-    sentence: 'Steady damage wins here — Orbit-Vulture heals 1 health every 10 seconds if you let off the gas.',
+    sentence: 'Steady damage wins here because Orbit-Vulture heals 1 health every 10 seconds whenever you let off the gas.',
     visual: 'heal_foe',
     badgeText: '+1/10s',
   },
@@ -303,7 +303,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '4-7': {
     headline: 'Board Shuffle',
-    sentence: 'Once a minute, Honk-Vortex scrambles where every card sits on the table — same cards, brand-new spots.',
+    sentence: 'Once a minute, Honk-Vortex scrambles where every card sits on the table: same cards, brand-new spots.',
     visual: 'shuffle',
     badgeText: '60s',
   },
@@ -315,7 +315,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '4-9': {
     headline: 'Gaze Drain',
-    sentence: 'Every 16 seconds Oracle Cyclo-Vox pins a 10-second Gaze countdown to a card while shifting traits every 12 — manual hints stay open.',
+    sentence: 'Every 16 seconds Oracle Cyclo-Vox pins a 10-second Gaze countdown to a card while shifting traits every 12, though manual hints stay open.',
     visual: 'bomb',
     badgeText: '10s',
   },
@@ -347,7 +347,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '5-3': {
     headline: 'No Mercy',
-    sentence: 'No hints, 60% weaker time gear, rapid 3-second healing, and double damage — Chrono-Reaper Nyx leaves zero room for sloppy taps.',
+    sentence: 'No hints, 60% weaker time gear, rapid 3-second healing, and double damage give Chrono-Reaper Nyx zero room for sloppy taps.',
     visual: 'double_damage',
     badgeText: 'NO HINTS',
   },
@@ -365,7 +365,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '5-5B': {
     headline: 'Three Cosmic Heads',
-    sentence: 'Three cosmic heads rise in turn for Nebula Tri-Hydra — trait shifts and 14s timers first, then 12s Nebula Bombs, then a 30s Gravity Slam.',
+    sentence: 'Three cosmic heads rise in turn for Nebula Tri-Hydra: trait shifts and 14s timers first, then 12s Nebula Bombs, then a 30s Gravity Slam.',
     visual: 'boss',
     badgeText: '3 HEADS',
   },
@@ -385,7 +385,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '2-5C': {
     headline: 'Corgi: Fetch & Zoomies',
-    sentence: 'Every Power, Gold, or Holo card Corgi matches fetches another — and every 5th match triggers Zoomies for a fresh board and Shield.',
+    sentence: 'Every Power, Gold, or Holo card Corgi matches fetches another, and every 5th match triggers Zoomies for a fresh board and Shield.',
     visual: 'fighter_trial',
     badgeText: 'FETCH',
   },
@@ -415,7 +415,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '3-3E2': {
     headline: 'Viper Pit',
-    sentence: 'Fang-Circuit scrambles card traits every 15 seconds while mixing 10-second bombs with Snares — follow arrows and clear fuses first.',
+    sentence: 'Fang-Circuit scrambles card traits every 15 seconds while mixing 10-second bombs with Snares, so follow arrows and clear fuses first.',
     visual: 'snare',
     badgeText: '15s SHIFT',
   },

@@ -159,7 +159,7 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["timer", "rule", "The Clock", "lorc/stopwatch",
     "No move cap anymore — beat the foe before the countdown clock hits zero.",
-    ["From Whispering Woods onward, battles run on a live countdown clock instead of a move limit, so you can chain as many matches as you spot.", "Snooze-Jar weakens time-gaining weapons by a third here, so pack high-damage weapons instead and keep your pace brisk!"],
+    ["From Whispering Woods onward, battles run on a live countdown clock instead of a move limit, so you can chain as many matches as you spot.", "Snooze-Jar cuts time-gaining weapons to a third here, so pack high-damage weapons instead and keep your pace brisk!"],
     {
       fightTips: [
       { title: "The clock", text: "No move limit this time — defeat the enemy before time runs out, and check Optional Challenges for extra Stars!", anchor: "top" },
@@ -187,10 +187,10 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["hints", "feature", "Hints", "lorc/light-bulb",
     "Stuck? Tap the golden bulb to light up a match.",
-    ["Tap the golden Hint bulb button during battle to highlight a full valid match on the board in bright yellow (it recharges after a brief cooldown).", "Inspector Shush-Lens disables free automatic stuck nudges here, so your 3 starting manual hints are yours to spend whenever you want — use 2 for an extra Star!", "Weapons like Crystal Orb keep your hint stash stocked in tougher fights."],
+    ["Tap the golden Hint bulb button during battle to highlight a full valid match on the board in bright yellow (it recharges after a brief cooldown).", "Inspector Shush-Lens disables free automatic stuck nudges here, so your 3 starting manual hints are yours to spend whenever you hit a wall.", "Weapons like Crystal Orb keep your hint stash stocked in tougher fights."],
     {
       fightTips: [
-      { title: "Hints", text: "Tap the yellow bulb to light up a match. Spend 2 hints in this fight for an extra Challenge Star!", anchor: "top" },
+      { title: "Hints", text: "Tap the yellow bulb to light up a match whenever you get stuck — Inspector Shush-Lens disables free nudges here!", anchor: "top" },
     ],
       demo: { type: "icons", items: [{ icon: "lorc/light-bulb", label: "Reveal a match" }, { icon: "lorc/floating-crystal", label: "Hold more" }] },
       enables: "hints",

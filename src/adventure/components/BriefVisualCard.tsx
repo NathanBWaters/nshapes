@@ -70,12 +70,16 @@ const resolveBriefVisual = (
     const heartCount = Math.max(1, displayHearts || 3);
     const headline =
       level.introduces === 'hearts' && heartCount !== 3 ? `${heartCount} Hearts` : bespoke.headline;
+    const sentence =
+      level.introduces === 'hearts' && heartCount !== 3
+        ? `You have ${heartCount} hearts — wrong matches cost 1!`
+        : bespoke.sentence;
     const badgeText =
       level.introduces === 'timer' && displayTimer ? `${displayTimer}s` : bespoke.badgeText;
     return {
       kind: bespoke.visual,
       headline,
-      sentence: bespoke.sentence,
+      sentence,
       badgeText,
       counterRuleLabel: bespoke.counterRuleLabel,
     };

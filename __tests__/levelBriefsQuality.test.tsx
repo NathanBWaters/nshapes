@@ -1,5 +1,6 @@
 import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
+import { BriefVisualCard } from '@/adventure/components/BriefVisualCard';
 import LevelPreview from '@/adventure/components/LevelPreview';
 import MechanicIntro from '@/adventure/components/MechanicIntro';
 import { LEVELS, MAIN_LEVELS, PRACTICE_LEVELS, getLevel } from '@/adventure/data/levels';
@@ -263,6 +264,25 @@ describe('Pre-Battle Level Briefs, Authentic Visuals & Aligned "See details"', (
       const snareModal = render(wrap(<MechanicIntro mechanic={MECHANICS.snares} quiz={false} onClose={noop} />));
       expect(snareModal.getByTestId('brief-visual-snare')).toBeTruthy();
       snareModal.unmount();
+    });
+
+    it('interpolates 1-2 Hearts headline and sentence when displayHearts differs from 3 (e.g. Friendly Tailwind)', () => {
+      const level12 = getLevel('1-2');
+      const tailwindView = render(
+        wrap(
+          <BriefVisualCard
+            level={level12}
+            mech={MECHANICS[level12.introduces]}
+            foeName="Poko-Spike"
+            isNew={false}
+            displayHearts={5}
+            onMore={noop}
+          />
+        )
+      );
+      expect(tailwindView.getByText('5 Hearts')).toBeTruthy();
+      expect(tailwindView.getByText('You have 5 hearts — wrong matches cost 1!')).toBeTruthy();
+      tailwindView.unmount();
     });
   });
 });
