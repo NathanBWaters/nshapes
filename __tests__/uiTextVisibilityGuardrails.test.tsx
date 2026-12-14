@@ -9,6 +9,7 @@ import BountyBoard from '@/adventure/components/BountyBoard';
 import Camp from '@/adventure/components/Camp';
 import DamageSourceExplainer from '@/adventure/components/DamageSourceExplainer';
 import FieldGuide from '@/adventure/components/FieldGuide';
+import LevelPreview from '@/adventure/components/LevelPreview';
 import { GearChips, gearModifiers, hasGearChips } from '@/adventure/components/GearChips';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -231,5 +232,54 @@ describe('UI Text Visibility Style-Contract Guardrails', () => {
       expect(view.queryByLabelText('icon-lorc/return-arrow')).toBeNull();
       view.unmount();
     }
+  });
+
+  it('renders LevelPreview 4-tab ManilaTabs with equal-width flexBasis:0, stacked big icons over clean labels, and no 0/7 or 5/5 clutter badges', () => {
+    const maxed = createMaxedSave();
+    const save = { ...maxed, stars: { ...maxed.stars, '3-1': 0 }, charms: maxed.armory.slice(0, 5) };
+    const view = render(
+      wrap(
+        <LevelPreview
+          level={getLevel('3-1')}
+          save={save}
+          onClose={noop}
+          onPlay={noop}
+          onSelectFighter={noop}
+          onSelectCharm={noop}
+          onShowMechanic={noop}
+        />
+      )
+    );
+
+    const tabIds = ['preview-tab-briefing', 'preview-tab-enemy', 'preview-tab-objectives', 'preview-tab-loadout'] as const;
+    const expectedLabels = ['Brief', 'Enemy', 'Goals', 'Belt'];
+    const tabBar = view.getByTestId('preview-tabs');
+    const barText = collectNodes(view.toJSON())
+      .filter(n => n.type === 'Text' && typeof n.children?.[0] === 'string')
+      .map(n => n.children[0] as string);
+
+    expect(barText).not.toContain('0/7');
+    expect(barText).not.toContain('5/5');
+    expect(tabBar).toBeTruthy();
+
+    tabIds.forEach((id, idx) => {
+      const tabNode = view.getByTestId(id);
+      const tabStyle = StyleSheet.flatten(typeof tabNode.props.style === 'function' ? tabNode.props.style({ pressed: false }) : tabNode.props.style);
+      expect([tabStyle.flex, tabStyle.flexBasis, tabStyle.minWidth]).toEqual([1, 0, 0]);
+      expect(tabNode).toHaveTextContent(expectedLabels[idx]);
+    });
+
+    const tabTree = collectNodes(view.toJSON()).filter(n => tabIds.includes(n.props?.testID));
+    expect(tabTree).toHaveLength(4);
+    for (const tabJson of tabTree) {
+      const descendants = collectNodes(tabJson);
+      const stackedCol = descendants.find(n => n.type === 'View' && StyleSheet.flatten(n.props?.style)?.flexDirection === 'column');
+      expect(stackedCol).toBeTruthy();
+      const labelNode = descendants.find(n => n.type === 'Text');
+      const labelStyle = StyleSheet.flatten(labelNode.props?.style);
+      expect(labelStyle.fontSize).toBeGreaterThanOrEqual(11);
+      expect(labelStyle.flexShrink).toBeGreaterThan(0);
+    }
+    view.unmount();
   });
 });

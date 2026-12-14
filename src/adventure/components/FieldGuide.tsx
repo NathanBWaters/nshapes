@@ -155,10 +155,10 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
   }, [evoQuery, evoFilter, save, unlockedEvoSet, discoveredEvoSet, ownedWeaponSet, colorblind, labTier]);
 
   const guideTabs = useMemo<ManilaTabItem[]>(() => [
-    { key: 'mechanics', label: 'RULES', icon: 'lorc/open-book', testID: 'guide-tab-mechanics' },
-    { key: 'fighters', label: 'FIGHTERS', icon: 'lorc/tree-branch', testID: 'guide-tab-fighters' },
-    ...(evoKnown ? [{ key: 'evolutions', label: 'EVOLUTIONS', icon: 'lorc/crystal-shine' as IconName, testID: 'guide-tab-evolutions' }] : []),
-    { key: 'critters', label: 'CRITTERS', icon: 'lorc/cat', testID: 'guide-tab-critters' },
+    { key: 'mechanics', label: 'RULES', craftIcon: 'book', testID: 'guide-tab-mechanics' },
+    { key: 'fighters', label: 'FIGHTERS', craftIcon: 'paw', testID: 'guide-tab-fighters' },
+    ...(evoKnown ? [{ key: 'evolutions', label: 'EVOLUTIONS', craftIcon: 'sparkles' as const, testID: 'guide-tab-evolutions' }] : []),
+    { key: 'critters', label: 'CRITTERS', craftIcon: 'owl', testID: 'guide-tab-critters' },
   ], [evoKnown]);
 
   const countLabel = tab === 'mechanics' ? `${known}/${entries.length}`
@@ -206,7 +206,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
             <ManilaTabs
               tabs={guideTabs} activeKey={tab} variant="cream" compact
               onSelect={key => { if (key !== tab) { sfx('click'); setTab(key as GuideTab); } }}
-              style={[st.manilaTabs, { minWidth: evoKnown ? 388 : 296 }]}
+              style={[st.manilaTabs, { minWidth: evoKnown ? 344 : 260 }]}
             />
           </ScrollView>
         </View>

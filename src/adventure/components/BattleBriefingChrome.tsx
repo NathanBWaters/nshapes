@@ -253,6 +253,7 @@ export interface BriefingTabItem<T extends string> {
   craftIcon?: CraftIconName;
   craftIconSize?: number;
   icon?: IconName;
+  accessibilityLabel?: string;
   testID?: string;
 }
 
@@ -269,7 +270,8 @@ export function BattleBriefingTabs<T extends string>({
 }) {
   const manilaItems: ManilaTabItem[] = tabs.map(t => ({
     key: t.id, label: t.label, badge: t.badge, craftIcon: t.craftIcon,
-    craftIconSize: t.craftIconSize, icon: t.icon, testID: t.testID,
+    craftIconSize: t.craftIconSize, icon: t.icon,
+    accessibilityLabel: t.accessibilityLabel, testID: t.testID,
   }));
   const handleSelect = useCallback((key: string) => {
     if (key === activeTab) return;
@@ -281,7 +283,16 @@ export function BattleBriefingTabs<T extends string>({
 
   return (
     <View style={[st.tabBarWrap, compactLandscape && st.tabBarCompactLandscape]}>
-      <ManilaTabs testID={testID} tabs={manilaItems} activeKey={activeTab} onSelect={handleSelect} variant="cream" compact={autoCompact} style={[st.manilaTabsBar, tabs.length >= 4 && st.manilaTabsBarFour]} />
+      <ManilaTabs
+        testID={testID}
+        tabs={manilaItems}
+        activeKey={activeTab}
+        onSelect={handleSelect}
+        variant="cream"
+        compact={autoCompact}
+        layout={compactLandscape ? 'inline' : 'stacked'}
+        style={[st.manilaTabsBar, tabs.length >= 4 && st.manilaTabsBarFour]}
+      />
     </View>
   );
 }
@@ -535,7 +546,7 @@ const st = StyleSheet.create({
   tabBarWrap: { paddingTop: 2, paddingHorizontal: 3, marginBottom: -2, backgroundColor: 'transparent', zIndex: 14 },
   tabBarCompactLandscape: { paddingTop: 2 },
   manilaTabsBar: { paddingHorizontal: 4 },
-  manilaTabsBarFour: { paddingHorizontal: 2, gap: 3 },
+  manilaTabsBarFour: { paddingHorizontal: 2, gap: 4 },
   rulesRibbonWrap: { alignItems: 'stretch', justifyContent: 'center', paddingVertical: 2 },
   rulesNb3Host: { position: 'relative', alignSelf: 'stretch', minHeight: 33, justifyContent: 'center' },
   rulesNb3Plate: PLATE_34,

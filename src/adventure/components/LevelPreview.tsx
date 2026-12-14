@@ -542,8 +542,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   onOpenCamp, onToggleChallenge, onToggleTailwind, onApplyLoadout, onReorderCharm, onTestLoadout,
   localBestDpm = null, onOpenLeaderboard, initialTab = 'briefing', coopBar = null, foeCue, closing, isShortLandscape, winH,
 }) => {
-  const { width: winW } = useWindowDimensions();
-  const isNarrowTabBar = winW > 0 && winW < 460;
   const textScale = useTextScale();
   const colorblind = useColorblind();
   const reduced = useReducedMotion();
@@ -843,40 +841,43 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
   const previewTabs = useMemo<BriefingTabItem<PreviewTab>[]>(() => {
     const list: BriefingTabItem<PreviewTab>[] = [
-      { id: 'briefing', label: 'Brief', craftIcon: 'book', craftIconSize: 13, testID: 'preview-tab-briefing' },
+      { id: 'briefing', label: 'Brief', craftIcon: 'book', accessibilityLabel: 'Battle Brief', testID: 'preview-tab-briefing' },
     ];
     if (hasEnemyTab) {
       list.push({
         id: 'enemy',
         label: 'Enemy',
         craftIcon: 'skull',
-        craftIconSize: 13,
-        badge: level.foes.length > 1 ? `${level.foes.length}W` : undefined,
+        accessibilityLabel: level.foes.length > 1 ? `Enemy, ${level.foes.length} waves` : 'Enemy details',
         testID: 'preview-tab-enemy',
       });
     }
     if (hasObjectivesTab) {
       list.push({
         id: 'objectives',
-        label: 'Objectives',
+        label: 'Goals',
         craftIcon: 'star',
-        craftIconSize: 13,
-        badge: activeToggleChallenges.length > 0 ? `+${activeToggleChallenges.length}` : `${earnedStars}/${maxStars}`,
+        badge: activeToggleChallenges.length > 0 ? `+${activeToggleChallenges.length}` : undefined,
+        accessibilityLabel: activeToggleChallenges.length > 0
+          ? `Goals, ${activeToggleChallenges.length} active challenges`
+          : `Goals, ${earnedStars} of ${maxStars} stars`,
         testID: 'preview-tab-objectives',
       });
     }
     if (hasLoadoutTab) {
+      const effectiveBeltCap = compactBeltCap !== undefined && compactBeltCap < slots ? compactBeltCap : slots;
+      const effectiveEquipped = Math.min(charms.length, effectiveBeltCap);
       list.push({
         id: 'loadout',
-        label: isNarrowTabBar ? 'Belt' : 'Weapon Belt',
-        badge: compactBeltCap !== undefined && compactBeltCap < slots ? `${Math.min(charms.length, compactBeltCap)}/${compactBeltCap}` : `${charms.length}/${slots}`,
+        label: 'Belt',
+        badge: compactBeltCap !== undefined && compactBeltCap < slots ? `${effectiveEquipped}/${effectiveBeltCap}` : undefined,
         craftIcon: 'briefcase',
-        craftIconSize: 13,
+        accessibilityLabel: `Weapon Belt, ${effectiveEquipped} of ${effectiveBeltCap} slots equipped`,
         testID: 'preview-tab-loadout',
       });
     }
     return list;
-  }, [hasEnemyTab, hasObjectivesTab, hasLoadoutTab, isNarrowTabBar, level.foes.length, activeToggleChallenges.length, earnedStars, maxStars, compactBeltCap, charms.length, slots]);
+  }, [hasEnemyTab, hasObjectivesTab, hasLoadoutTab, level.foes.length, activeToggleChallenges.length, earnedStars, maxStars, compactBeltCap, charms.length, slots]);
 
   const allFoePassives = useMemo(() => level.foes.map((f, i) => ({ key: i, fd: foeDisplay(f) })).filter(({ fd }) => Boolean(fd.ability)), [level.foes]);
   const effectiveHazards = useMemo(() => {
@@ -1329,7 +1330,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                     <Text style={st.enemyActiveModsTitle}>ACTIVE CHALLENGE EFFECTS</Text>
                   </View>
                   <TouchableOpacity onPress={() => { sfx('click'); setActiveTab('objectives'); }} activeOpacity={0.75}>
-                    <Text style={st.enemyActiveModsEdit}>Edit in Objectives ›</Text>
+                    <Text style={st.enemyActiveModsEdit}>Edit in Goals ›</Text>
                   </TouchableOpacity>
                 </View>
                 <View style={st.challengeMetaRow}>

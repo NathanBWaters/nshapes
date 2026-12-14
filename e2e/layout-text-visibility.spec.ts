@@ -31,6 +31,7 @@ async function assertAllTextVisible(page: Page, contextLabel: string): Promise<v
       '[data-testid="tutorial-tooltip"]',
       '[data-testid="set-examples-modal"]',
       '[data-testid="unlock-modal"]',
+      '[role="tablist"]',
     ].join(', ');
 
     const isHidden = (el: Element): boolean => {
@@ -760,6 +761,93 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
         expect(metrics!.bgRect.bottom, `[${vp.name}] stage backdrop reaches bottom edge with zero seam`).toBeGreaterThanOrEqual(metrics!.modalRect.bottom - 1);
       } finally {
         await ctx.close();
+      }
+    }
+  });
+
+  test('LevelPreview 4-tab ManilaTabs are evenly sized, icon-over-label, uncluttered, and never ellipsis on 320px, 375px, and 393px phones', async ({ page }) => {
+    test.setTimeout(90_000);
+    const tabIds = ['preview-tab-briefing', 'preview-tab-enemy', 'preview-tab-objectives', 'preview-tab-loadout'] as const;
+
+    for (const vp of [
+      { width: 393, height: 852 },
+      { width: 375, height: 667 },
+      { width: 320, height: 568 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('/dev/adventure?save=before:3-1&intro=false');
+      await expect(page.getByTestId('map-node-3-1')).toBeVisible({ timeout: 20000 });
+      await page.getByTestId('map-node-3-1').click({ force: true });
+      await expect(page.getByTestId('preview-tabs')).toBeVisible({ timeout: 10000 });
+      await page.waitForTimeout(350);
+
+      for (const activeTabId of ['preview-tab-briefing', 'preview-tab-objectives', 'preview-tab-loadout'] as const) {
+        if (activeTabId !== 'preview-tab-briefing') {
+          await page.getByTestId(activeTabId).click();
+          await page.waitForTimeout(200);
+        }
+
+        const metrics = await page.evaluate((ids) => {
+          const tabBar = document.querySelector<HTMLElement>('[data-testid="preview-tabs"]');
+          const tabs = ids.map(id => {
+            const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+            if (!el) return null;
+            const rect = el.getBoundingClientRect();
+            const svg = el.querySelector('svg');
+            const svgRect = svg?.getBoundingClientRect() ?? null;
+            const textEls = Array.from(el.querySelectorAll<HTMLElement>('*')).filter(child => {
+              if (child.closest('svg')) return false;
+              const directText = Array.from(child.childNodes)
+                .filter(n => n.nodeType === Node.TEXT_NODE)
+                .map(n => n.textContent?.trim() ?? '')
+                .join('');
+              return directText.length > 0;
+            });
+            const labels = textEls.map(t => {
+              const r = t.getBoundingClientRect();
+              return {
+                text: (t.textContent ?? '').trim(),
+                scrollWidth: t.scrollWidth,
+                clientWidth: t.clientWidth,
+                top: r.top,
+                bottom: r.bottom,
+              };
+            });
+            return {
+              id,
+              width: rect.width,
+              height: rect.height,
+              iconWidth: svgRect?.width ?? 0,
+              iconHeight: svgRect?.height ?? 0,
+              iconBottom: svgRect?.bottom ?? 0,
+              labels,
+            };
+          });
+          return {
+            barText: (tabBar?.textContent ?? '').trim(),
+            tabs,
+          };
+        }, [...tabIds]);
+
+        expect(metrics.barText, `${vp.width}px ${activeTabId} should not show 0/7 clutter`).not.toMatch(/\b\d+\/\d+\b/);
+        expect(metrics.tabs.every(Boolean), `${vp.width}px all 4 tabs rendered`).toBe(true);
+
+        const widths = metrics.tabs.map(t => t!.width);
+        const spread = Math.max(...widths) - Math.min(...widths);
+        expect(spread, `${vp.width}px ${activeTabId} tab widths should be even (${widths.map(w => w.toFixed(1)).join(', ')})`).toBeLessThanOrEqual(2);
+
+        for (const tab of metrics.tabs) {
+          expect(tab!.iconWidth, `${vp.width}px ${tab!.id} big icon width`).toBeGreaterThanOrEqual(20);
+          expect(tab!.iconHeight, `${vp.width}px ${tab!.id} big icon height`).toBeGreaterThanOrEqual(20);
+          expect(tab!.labels.length, `${vp.width}px ${tab!.id} single clean caption`).toBe(1);
+          const lbl = tab!.labels[0];
+          expect(lbl.scrollWidth, `${vp.width}px ${tab!.id} "${lbl.text}" must not truncate/ellipsis`).toBeLessThanOrEqual(lbl.clientWidth + 1);
+          expect(lbl.top, `${vp.width}px ${tab!.id} label sits below icon`).toBeGreaterThanOrEqual(tab!.iconBottom - 2);
+        }
+
+        if (vp.width >= 375) {
+          await assertAllTextVisible(page, `3-1 Preview ${activeTabId} (${vp.width}x${vp.height})`);
+        }
       }
     }
   });

@@ -410,7 +410,7 @@ const Camp: React.FC<Props> = ({
   const activeTourId = tab === 'armory' ? 'adv_armory_and_evolutions' : tab === 'workshop' ? 'adv_workshop_upgrades' : tab === null ? 'adv_camp_hub' : null;
   const wornCosmeticsCount = countEquippedCosmetics(getLoadout(save.selectedFighter));
   const campSectionTabs: ManilaTabItem[] = sectionRows.map(s => ({
-    key: s.id, label: s.title, icon: s.icon, disabled: Boolean(s.status.locked),
+    key: s.id, label: s.title, craftIcon: s.craftIcon, disabled: Boolean(s.status.locked),
     badge: s.status.badge ? '!' : undefined, testID: `camp-section-tabs-${s.id}`,
   }));
   const tabSpotlightEnabled: Record<string, boolean> = {
@@ -1154,7 +1154,7 @@ const st = StyleSheet.create({
   headerSettingsCircle: CIRCLE_BTN,
   manilaRail: { position: 'relative', paddingTop: 2 },
   manilaScrollContent: { flexGrow: 1, minWidth: '100%', justifyContent: 'center' },
-  campManilaTabs: { minWidth: 520, maxWidth: 580, width: '100%', alignSelf: 'center' },
+  campManilaTabs: { minWidth: 344, maxWidth: 580, width: '100%', alignSelf: 'center' },
   manilaLip: { height: 3, backgroundColor: PAPER.cream, borderTopWidth: 1, borderTopColor: '#CBB89A' },
   campHubWrap: { gap: 11 },
   awningCard: { position: 'relative', width: '100%', height: 138, borderRadius: 14, overflow: 'hidden', borderWidth: 1.5, borderColor: '#7A5B3E', ...PAPER_SHADOW.md },
