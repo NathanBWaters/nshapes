@@ -62,7 +62,9 @@ export {
   type DopamineBeatProfileInput,
 } from './eventProfiles';
 export {
+  ALL_ATLAS_PARTICLE_SHAPES,
   ALL_PARTICLE_GEOMETRIES,
+  ALL_WEAPON_PARTICLE_SHAPES,
   BOARD_SIGNATURES,
   createSeededRng,
   damageCountScale,
@@ -79,7 +81,10 @@ export {
   MAX_EFFECT_TTL_MS,
   MAX_HIGH_DAMAGE_TTL_MS,
   MAX_LIVE_PARTICLES,
+  MAX_MEGA_LIVE_PARTICLES,
+  MEGA_DAMAGE_THRESHOLD,
   PARTICLE_SHAPES,
+  type EnginePerfMetrics,
   type HomingFlightState,
   type LiveEnemyImpactRing,
   type LiveParticle,
@@ -87,11 +92,16 @@ export {
 } from './particleEngine';
 export {
   CARD_DESTRUCTION_STYLES,
+  FLIGHT_PATH_KINDS,
+  PAPER_FLIP_MODES,
+  PARTICLE_BURST_PATTERNS,
   TETHER_STYLES,
   type BoardSignatureKind,
   type CardDestructionStyle,
   type DopamineBurstPayload,
   type DopamineCanvasProps,
+  type FlightPathKind,
+  type PaperFlipMode,
   type ParticleBurstPattern,
   type ParticleShape,
   type Point,

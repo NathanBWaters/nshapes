@@ -44,6 +44,11 @@ export interface FightFxOptions {
   onLand?: (beat: Beat) => void;
 }
 
+export interface FightFxStageSnapshot {
+  beats: Beat[];
+  ghosts: LiveGhost[];
+}
+
 export interface FightFx {
   play: (script: Script) => void;
   reset?: () => void;
@@ -54,7 +59,64 @@ export interface FightFx {
   cutIn: { recipes: string[]; key: number } | null;
   dismissCutIn: () => void;
   banner: { recipes: string[]; key: number } | null;
+  /** External-store subscription used by `FxStage` so high-frequency beat/ghost updates never re-render the parent fight screen. */
+  subscribeStage?: (listener: () => void) => () => void;
+  getStageSnapshot?: () => FightFxStageSnapshot;
+  /** Optional external-store subscription for `pendingDamage` so HUD HP bars can update without re-rendering the entire screen. */
+  subscribePending?: (listener: () => void) => () => void;
+  getPendingSnapshot?: () => number;
 }
+
+interface StageStore {
+  snapshot: FightFxStageSnapshot;
+  pendingDamage: number;
+  beatsObserved: boolean;
+  pendingObserved: boolean;
+  listeners: Set<() => void>;
+  pendingListeners: Set<() => void>;
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => FightFxStageSnapshot;
+  subscribePending: (listener: () => void) => () => void;
+  getPendingSnapshot: () => number;
+  commit: (nextBeats: Beat[], nextGhosts: LiveGhost[], onHasBeatsChange: (hasBeats: boolean) => void) => void;
+  commitPending: (nextPending: number, onPendingChange: (next: number) => void) => void;
+}
+
+const createStageStore = (): StageStore => {
+  const store: StageStore = {
+    snapshot: { beats: [], ghosts: [] },
+    pendingDamage: 0,
+    beatsObserved: false,
+    pendingObserved: false,
+    listeners: new Set(),
+    pendingListeners: new Set(),
+    subscribe: listener => {
+      store.listeners.add(listener);
+      return () => { store.listeners.delete(listener); };
+    },
+    getSnapshot: () => store.snapshot,
+    subscribePending: listener => {
+      store.pendingListeners.add(listener);
+      return () => { store.pendingListeners.delete(listener); };
+    },
+    getPendingSnapshot: () => store.pendingDamage,
+    commit: (nextBeats, nextGhosts, onHasBeatsChange) => {
+      const prevHas = store.snapshot.beats.length > 0;
+      const nextHas = nextBeats.length > 0;
+      if (nextBeats === store.snapshot.beats && nextGhosts === store.snapshot.ghosts) return;
+      store.snapshot = { beats: nextBeats, ghosts: nextGhosts };
+      if (store.beatsObserved && prevHas !== nextHas) onHasBeatsChange(nextHas);
+      store.listeners.forEach(fn => fn());
+    },
+    commitPending: (nextPending, onPendingChange) => {
+      if (nextPending === store.pendingDamage) return;
+      store.pendingDamage = nextPending;
+      if (store.pendingObserved) onPendingChange(nextPending);
+      store.pendingListeners.forEach(fn => fn());
+    },
+  };
+  return store;
+};
 
 export const ghostBreakOf = (beat: Pick<Beat, 'lead' | 'row'>): GhostBreak =>
   beat.lead ? 'throw' : beat.row.board === 'flip' ? 'flip' : beat.row.board === 'beam' ? 'vaporise' : 'shatter';
@@ -62,10 +124,10 @@ export const ghostBreakOf = (beat: Pick<Beat, 'lead' | 'row'>): GhostBreak =>
 export const useFightFx = (options: FightFxOptions): FightFx => {
   const opts = useRef(options);
   opts.current = options;
-  const [beats, setBeats] = useState<Beat[]>([]);
-  const [ghosts, setGhosts] = useState<LiveGhost[]>([]);
+  const [stageStore] = useState(createStageStore);
+  const [hasBeats, setHasBeats] = useState(false);
   const [holds, setHolds] = useState(0);
-  const [pendingDamage, setPending] = useState(0);
+  const [pendingDamageState, setPendingState] = useState(0);
   const [cutIn, setCutIn] = useState<FightFx['cutIn']>(null);
   const [banner, setBanner] = useState<FightFx['banner']>(null);
 
@@ -104,14 +166,23 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
 
   const land = useCallback((beat: Beat) => {
     const { anchors, onLand } = opts.current;
-    if (beat.damage > 0) setPending(p => Math.max(0, p - beat.damage));
-    setBeats(l => l.map(b => (b.key === beat.key ? { ...b, landed: true } : b)));
+    if (beat.damage > 0) {
+      stageStore.commitPending(Math.max(0, stageStore.pendingDamage - beat.damage), setPendingState);
+    }
+    const cur = stageStore.snapshot;
+    let changed = false;
+    const nextBeats = cur.beats.map(b => {
+      if (b.key !== beat.key || b.landed) return b;
+      changed = true;
+      return { ...b, landed: true };
+    });
+    if (changed) stageStore.commit(nextBeats, cur.ghosts, setHasBeats);
     if (!beat.quiet) {
       if (beat.flies && beat.row.to) anchors.bump(beat.row.to);
       beat.row.bump?.forEach(anchors.bump);
     }
     onLand?.(beat);
-  }, []);
+  }, [stageStore]);
 
   const playBeats = useCallback((segment: Extract<Segment, { kind: 'beats' }>): number => {
     const late = Number(opts.current.onSegment?.(segment));
@@ -128,25 +199,38 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
         lastAmbient.current.set(beat.event.type, now);
       }
       later(() => {
-        setBeats(l => [...l, beat]);
+        const cur = stageStore.snapshot;
+        const nextBeats = [...cur.beats, beat];
+        let nextGhosts = cur.ghosts;
         if (beat.source && !beat.quiet) opts.current.anchors.bump(beat.source.anchor);
         if (beat.ghosts.some(Boolean)) {
           const how = ghostBreakOf(beat);
           const ms = how === 'throw' ? Math.max(1, beat.land - beat.at - FRAME_MS) : GHOST_BREAK_MS[how];
-          setGhosts(g => g.map(x => (x.beat === beat.key ? { ...x, broken: true, ms } : x)));
-          later(() => setGhosts(g => g.filter(x => x.beat !== beat.key)), ms + GHOST_SLACK_MS);
+          nextGhosts = cur.ghosts.map(x => (x.beat === beat.key ? { ...x, broken: true, ms } : x));
+          later(() => {
+            const snap = stageStore.snapshot;
+            const filtered = snap.ghosts.filter(x => x.beat !== beat.key);
+            if (filtered.length !== snap.ghosts.length) stageStore.commit(snap.beats, filtered, setHasBeats);
+          }, ms + GHOST_SLACK_MS);
         }
+        stageStore.commit(nextBeats, nextGhosts, setHasBeats);
       }, beat.at);
       later(() => land(beat), beat.land);
-      later(() => setBeats(l => l.filter(b => b.key !== beat.key)), beat.at + beat.life);
+      later(() => {
+        const snap = stageStore.snapshot;
+        const filtered = snap.beats.filter(b => b.key !== beat.key);
+        if (filtered.length !== snap.beats.length) stageStore.commit(filtered, snap.ghosts, setHasBeats);
+      }, beat.at + beat.life);
     }
     return slip;
-  }, [later, land]);
+  }, [later, land, stageStore]);
 
   const play = useCallback((script: Script) => {
     const all = script.segments.flatMap(s => (s.kind === 'beats' ? s.beats : []));
     const damage = scriptDamage(script);
-    if (damage > 0) setPending(p => p + damage);
+    if (damage > 0) {
+      stageStore.commitPending(stageStore.pendingDamage + damage, setPendingState);
+    }
 
     const covers: LiveGhost[] = [];
     for (const b of all) {
@@ -170,7 +254,10 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
         });
       });
     }
-    if (covers.length) setGhosts(g => [...g, ...covers]);
+    if (covers.length) {
+      const cur = stageStore.snapshot;
+      stageStore.commit(cur.beats, [...cur.ghosts, ...covers], setHasBeats);
+    }
 
     const reduced = !!opts.current.reduced;
     const holdsClock = !reduced && script.segments.some(s => s.kind === 'cutIn' || (s.kind === 'beats' && s.total > 0));
@@ -193,16 +280,41 @@ export const useFightFx = (options: FightFxOptions): FightFx => {
       else next();
     };
     run(0);
-  }, [later, playBeats, showNextCutIn, showTimedBanner]);
+  }, [later, playBeats, showNextCutIn, showTimedBanner, stageStore]);
 
   const reset = useCallback(() => {
     timers.current.forEach(clearTimeout); timers.current.clear();
     cutQueue.current = []; lastAmbient.current.clear();
-    setBeats([]); setGhosts([]); setHolds(0); setPending(0); setCutIn(null); setBanner(null);
-  }, []);
+    stageStore.commit([], [], setHasBeats);
+    stageStore.commitPending(0, setPendingState);
+    setHolds(0); setCutIn(null); setBanner(null);
+  }, [stageStore]);
 
-  return useMemo(
-    () => ({ play, reset, busy: holds > 0, pendingDamage, beats, ghosts, cutIn, dismissCutIn, banner }),
-    [play, reset, holds, pendingDamage, beats, ghosts, cutIn, dismissCutIn, banner]
-  );
+  return useMemo(() => {
+    void hasBeats;
+    void pendingDamageState;
+    return {
+      play,
+      reset,
+      busy: holds > 0,
+      get pendingDamage() {
+        stageStore.pendingObserved = true;
+        return stageStore.pendingDamage;
+      },
+      get beats() {
+        stageStore.beatsObserved = true;
+        return stageStore.snapshot.beats;
+      },
+      get ghosts() {
+        return stageStore.snapshot.ghosts;
+      },
+      cutIn,
+      dismissCutIn,
+      banner,
+      subscribeStage: stageStore.subscribe,
+      getStageSnapshot: stageStore.getSnapshot,
+      subscribePending: stageStore.subscribePending,
+      getPendingSnapshot: stageStore.getPendingSnapshot,
+    };
+  }, [play, reset, holds, pendingDamageState, hasBeats, cutIn, dismissCutIn, banner, stageStore]);
 };

@@ -1,9 +1,12 @@
 import {
-  ALL_PARTICLE_GEOMETRIES, BOARD_SIGNATURES, createSeededRng, damageCountScale, damageDistanceScale,
+  ALL_ATLAS_PARTICLE_SHAPES, ALL_PARTICLE_GEOMETRIES, BOARD_SIGNATURES, createSeededRng, damageCountScale, damageDistanceScale,
   damageTtlScale, DopamineParticleEngine, effectiveVfxDamage, FINISHING_BLOW_VFX_DAMAGE_MULT,
-  MAX_EFFECT_TTL_MS, MAX_HIGH_DAMAGE_TTL_MS, MAX_LIVE_PARTICLES, PARTICLE_SHAPES,
+  MAX_EFFECT_TTL_MS, MAX_HIGH_DAMAGE_TTL_MS, MAX_LIVE_PARTICLES, MAX_MEGA_LIVE_PARTICLES, PARTICLE_SHAPES,
 } from '@/adventure/fx/dopamineMax/particleEngine';
-import { CARD_DESTRUCTION_STYLES, TETHER_STYLES, type ParticleBurstPattern, type WeaponVfxProfile } from '@/adventure/fx/dopamineMax/types';
+import {
+  CARD_DESTRUCTION_STYLES, FLIGHT_PATH_KINDS, PAPER_FLIP_MODES, PARTICLE_BURST_PATTERNS, TETHER_STYLES,
+  type ParticleBurstPattern, type WeaponVfxProfile,
+} from '@/adventure/fx/dopamineMax/types';
 import { createMockCanvasContext } from './testUtils/mockPresets';
 import { makeDopamineBurst, makeDopamineProfile, SAMPLE_DOPAMINE_BOARD, SAMPLE_DOPAMINE_SLOTS } from './testUtils/audioFxTestHarness';
 
@@ -298,5 +301,93 @@ describe('DopamineParticleEngine', () => {
       }
     }
     expect([consumed, hitL, hitR, hitT, hitB]).toEqual([true, true, true, true, true]);
+  });
+
+  it('supports all 49 extended paper shapes, 24 launch patterns, 16 flight paths, 6 3D flip modes, waveStaggerMs, and secondaryPop cleanly', () => {
+    expect([ALL_ATLAS_PARTICLE_SHAPES.length, PARTICLE_BURST_PATTERNS.length, FLIGHT_PATH_KINDS.length, PAPER_FLIP_MODES.length]).toEqual([49, 24, 16, 6]);
+
+    ALL_ATLAS_PARTICLE_SHAPES.forEach((shape, i) => {
+      const engine = new DopamineParticleEngine();
+      const mock = createMockCanvasContext();
+      engine.enqueue(makeDopamineBurst({
+        id: `ext-shape-${shape}`, seed: 61000 + i, slotRects: [SAMPLE_DOPAMINE_SLOTS[0]], sourcePoint: null,
+        profile: makeDopamineProfile({
+          particles: makeParticles({
+            primary: shape, secondary: undefined, count: 6,
+            pattern: PARTICLE_BURST_PATTERNS[i % PARTICLE_BURST_PATTERNS.length],
+            path: FLIGHT_PATH_KINDS[i % FLIGHT_PATH_KINDS.length],
+            flipMode: PAPER_FLIP_MODES[i % PAPER_FLIP_MODES.length],
+            flutterAmp: 24, flutterFreq: 11, restitution: 0.85, waveStaggerMs: 40, secondaryPop: i % 4 === 0,
+            speedMin: 140, speedMax: 280, gravity: 180, sizeMin: 6, sizeMax: 12, ttlMs: 460,
+          }),
+        }),
+      }));
+      for (let f = 0; f < 12; f++) engine.step(25);
+      const live = engine.getParticles();
+      expect(live.every(p => [p.x, p.y, p.vx, p.vy, p.rotation].every(Number.isFinite))).toBe(true);
+      expect(() => engine.render(mock.ctx, 420, 740)).not.toThrow();
+      expect(mock.calls.save).toBe(mock.calls.restore);
+      for (let f = 0; f < 40; f++) engine.step(25);
+      expect(engine.isIdle()).toBe(true);
+    });
+  });
+
+  it('unleashes a deterministic, high-speed 1,000,000-damage colliding & 4-wall bouncing paper swarm and settles cleanly to idle', () => {
+    const [W, H] = [375, 667];
+    const runMega = () => {
+      const engine = new DopamineParticleEngine();
+      engine.setViewport(W, H);
+      engine.setEdgeBounce(true);
+      for (let w = 0; w < 6; w++) {
+        engine.enqueue(makeDopamineBurst({
+          id: `mega-1m-${w}`,
+          seed: 990001 + w * 31,
+          slotRects: SAMPLE_DOPAMINE_SLOTS,
+          sourcePoint: null,
+          damage: 1_000_000,
+          edgeBounce: true,
+          cardDestruction: CARD_DESTRUCTION_STYLES[w % CARD_DESTRUCTION_STYLES.length],
+          profile: makeDopamineProfile({
+            particles: makeParticles({
+              primary: ALL_ATLAS_PARTICLE_SHAPES[w * 3],
+              secondary: ALL_ATLAS_PARTICLE_SHAPES[w * 3 + 1],
+              tertiary: ALL_ATLAS_PARTICLE_SHAPES[w * 3 + 2],
+              count: 24,
+              pattern: PARTICLE_BURST_PATTERNS[w % PARTICLE_BURST_PATTERNS.length],
+              path: FLIGHT_PATH_KINDS[w % FLIGHT_PATH_KINDS.length],
+              restitution: 0.88,
+              speedMin: 220,
+              speedMax: 440,
+              gravity: 120,
+              sizeMin: 6,
+              sizeMax: 12,
+              ttlMs: 640,
+            }),
+          }),
+        }));
+      }
+      const initialCount = engine.getStats().particles;
+      for (let f = 0; f < 90; f++) {
+        engine.step(16.67);
+      }
+      const midSnap = engine.getParticles().slice(0, 12);
+      const metrics = { ...engine.getPerfMetrics() };
+      for (let f = 0; f < 100; f++) {
+        engine.step(20);
+      }
+      return { initialCount, metrics, idle: engine.isIdle(), midSnap };
+    };
+
+    const a = runMega();
+    const b = runMega();
+    expect(a.initialCount).toBeGreaterThan(MAX_LIVE_PARTICLES);
+    expect(a.initialCount).toBeLessThanOrEqual(MAX_MEGA_LIVE_PARTICLES);
+    expect(a.metrics.peakParticles).toBeGreaterThan(MAX_LIVE_PARTICLES);
+    expect(a.metrics.collisions).toBeGreaterThan(20);
+    expect(a.metrics.bounces).toBeGreaterThan(50);
+    expect(a.idle).toBe(true);
+    // 100% deterministic across runs even with spatial-hash collision & 1M mega-swarm
+    expect(a.metrics).toEqual(b.metrics);
+    expect(a.midSnap).toEqual(b.midSnap);
   });
 });

@@ -28,6 +28,7 @@ import { DopamineCardDestruction, type WeaponVfxProfile } from './dopamineMax';
 import { boxAt, cancelAll, CloudSvg, LayeredStarSvg, ON_MOUNT, seg, useProgress, type StarTierSpec } from './fxShared';
 import { CARD_FLIP_MIDPOINT_MS, FX_BUDGET } from './script';
 import type { BigHitTier, HitTier, Point, Rect, SweepKind } from './types';
+import { WEB_VISUALS } from './webVisuals';
 
 const INK = COLORS.slateCharcoal;
 const CHARCOAL_INK = '#161412';
@@ -74,7 +75,7 @@ const Dot: React.FC<{ from: Point; to: Point; delay: number; ms: number; size: n
   );
 };
 
-export const Comet: React.FC<{ from: Point; to: Point; delay?: number; ms: number; size: number; color: string; bend?: number }> = ({
+const CometNative: React.FC<{ from: Point; to: Point; delay?: number; ms: number; size: number; color: string; bend?: number }> = ({
   from, to, delay = 0, ms, size, color, bend = 0,
 }) => (
   <>
@@ -83,10 +84,11 @@ export const Comet: React.FC<{ from: Point; to: Point; delay?: number; ms: numbe
     <Dot from={from} to={to} delay={delay} ms={ms} size={size} color={color} bend={bend} head />
   </>
 );
+export const Comet = WEB_VISUALS?.Comet ?? CometNative;
 
 export const RING_TIMING = { durationMs: MS.move, reducedDurationMs: ACCESSIBLE.fadeMs * 2 } as const;
 
-export const Ring: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; width?: number; testID?: string }> = ({
+const RingNative: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; width?: number; testID?: string }> = ({
   at, delay = 0, size, color, ms = RING_TIMING.durationMs, width = 3, testID,
 }) => {
   const reduced = useReducedMotion();
@@ -105,6 +107,7 @@ export const Ring: React.FC<{ at: Point; delay?: number; size: number; color: st
     </Animated.View>
   );
 };
+export const Ring = WEB_VISUALS?.Ring ?? RingNative;
 
 export interface TickRaySpec { deg: number; len: number; thick: number }
 const rays = (...rows: [number, number, number][]): readonly TickRaySpec[] => rows.map(([deg, len, thick]) => ({ deg, len, thick }));
@@ -116,7 +119,7 @@ export const TICK_RAYS: Record<HitTier, readonly TickRaySpec[]> = {
   3: rays([-158, 0.34, 4.2], [-118, 0.21, 3.0], [-52, 0.33, 4.2], [14, 0.2, 3.0], [68, 0.34, 4.0], [126, 0.22, 3.1], [172, 0.3, 3.8]),
 };
 
-export const Ticks: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; tier?: HitTier; testID?: string }> = ({
+const TicksNative: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; tier?: HitTier; testID?: string }> = ({
   at, delay = 0, size, color, ms = 220, tier = 0, testID,
 }) => {
   const p = useProgress(ms, delay, EASE.ui);
@@ -143,10 +146,11 @@ export const Ticks: React.FC<{ at: Point; delay?: number; size: number; color: s
     </Animated.View>
   );
 };
+export const Ticks = WEB_VISUALS?.Ticks ?? TicksNative;
 
 export const STARBURST_DEFAULT_MS = 220;
 
-export const Starburst: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; bigTier?: BigHitTier; testID?: string }> = ({
+const StarburstNative: React.FC<{ at: Point; delay?: number; size: number; color: string; ms?: number; bigTier?: BigHitTier; testID?: string }> = ({
   at, delay = 0, size, ms = STARBURST_DEFAULT_MS, bigTier = 0, testID,
 }) => {
   const p = useProgress(ms, delay, EASE.ui);
@@ -160,6 +164,7 @@ export const Starburst: React.FC<{ at: Point; delay?: number; size: number; colo
     </Animated.View>
   );
 };
+export const Starburst = WEB_VISUALS?.Starburst ?? StarburstNative;
 
 // ─── 4-Stage Explosion ──────────────────────────────────────────────────────
 
@@ -321,11 +326,12 @@ export const Beam: React.FC<{ from: Point; to: Point; delay?: number; thickness:
   );
 };
 
-export const Flash: React.FC<{ rect: Rect; delay?: number; color?: string; ms?: number }> = ({ rect, delay = 0, color = WHITE, ms = 220 }) => {
+const FlashNative: React.FC<{ rect: Rect; delay?: number; color?: string; ms?: number }> = ({ rect, delay = 0, color = WHITE, ms = 220 }) => {
   const p = useProgress(ms, delay);
   const style = useAnimatedStyle(() => ({ opacity: p.value <= 0 ? 0 : seg(p.value, [0, 0.2, 1], [0.95, 0.8, 0]) }));
   return <Animated.View pointerEvents="none" style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, borderRadius: 12, backgroundColor: color }, style]} />;
 };
+export const Flash = WEB_VISUALS?.Flash ?? FlashNative;
 
 const Drop: React.FC<{ at: Point; delay: number; size: number; color: string; rise: number; sway: number }> = ({ at, delay, size, color, rise, sway }) => {
   const p = useProgress(260, delay, EASE.ui);
@@ -409,7 +415,7 @@ const SWEEPS: Record<SweepKind, { fill: string; edge: string }> = {
 
 export const SWEEP_TIMING = { durationMs: MS.move, reducedDurationMs: ACCESSIBLE.fadeMs * 2, labelCrestMs: 70 } as const;
 
-export const Sweep: React.FC<{ rect: Rect; kind: SweepKind; delay?: number; ms?: number; testID?: string }> = ({
+const SweepNative: React.FC<{ rect: Rect; kind: SweepKind; delay?: number; ms?: number; testID?: string }> = ({
   rect, kind, delay = 0, ms = SWEEP_TIMING.durationMs, testID = 'fx-sweep',
 }) => {
   const reduced = useReducedMotion();
@@ -434,11 +440,12 @@ export const Sweep: React.FC<{ rect: Rect; kind: SweepKind; delay?: number; ms?:
     </View>
   );
 };
+export const Sweep = WEB_VISUALS?.Sweep ?? SweepNative;
 
 const STAMP_SIZE: Record<HitTier, number> = { 0: 19, 1: 27, 2: 35, 3: 44 };
 const LEAD_STAMP_SIZE: Record<HitTier, number> = { 0: 34, 1: 38, 2: 44, 3: 52 };
 
-export const Stamp: React.FC<{
+const StampNative: React.FC<{
   at: Point; text: string; unit?: string; topWord?: string; topWordColor?: string;
   color: string; tier?: HitTier; bigTier?: BigHitTier; delay?: number;
   sticker?: boolean; sour?: boolean; fromLeft?: boolean; lead?: boolean; maxX: number; testID?: string;
@@ -511,8 +518,9 @@ export const Stamp: React.FC<{
     </Animated.View>
   );
 };
+export const Stamp = WEB_VISUALS?.Stamp ?? StampNative;
 
-export const Banner: React.FC<{ rect: Rect; text: string; color: string; delay?: number }> = ({ rect, text, color, delay = 0 }) => {
+const BannerNative: React.FC<{ rect: Rect; text: string; color: string; delay?: number }> = ({ rect, text, color, delay = 0 }) => {
   const still = useReducedMotion();
   const enterOp = useSharedValue(0), enterScale = useSharedValue(still ? 1 : 1.75), leaveOp = useSharedValue(0), leaveLift = useSharedValue(0);
   useEffect(() => {
@@ -537,8 +545,9 @@ export const Banner: React.FC<{ rect: Rect; text: string; color: string; delay?:
     </Animated.View>
   );
 };
+export const Banner = WEB_VISUALS?.Banner ?? BannerNative;
 
-export const Tag: React.FC<{ at: Point; text: string; maxX: number }> = ({ at, text, maxX }) => {
+const TagNative: React.FC<{ at: Point; text: string; maxX: number }> = ({ at, text, maxX }) => {
   const still = useReducedMotion();
   const enterOp = useSharedValue(0), enterPop = useSharedValue(still ? 1 : 0), leaveOp = useSharedValue(0);
   useEffect(() => {
@@ -554,6 +563,7 @@ export const Tag: React.FC<{ at: Point; text: string; maxX: number }> = ({ at, t
   const style = useAnimatedStyle(() => ({ opacity: enterOp.value * (1 - leaveOp.value), transform: [{ translateY: still ? 0 : (1 - enterPop.value) * -5 }, { scale: still ? 1 : 0.78 + 0.22 * enterPop.value }] }));
   return <Animated.View pointerEvents="none" style={[st.abs, st.tag, { left, top: at.y, width }, style]} testID="fx-source-tag"><Text numberOfLines={1} style={st.tagText}>{text}</Text></Animated.View>;
 };
+export const Tag = WEB_VISUALS?.Tag ?? TagNative;
 
 // ─── Departing Cards & Swish Ribbons ────────────────────────────────────────
 
@@ -606,7 +616,7 @@ const SwishSegment: React.FC<{
   );
 };
 
-export const SwishRibbon: React.FC<{ from: Point; to: Point; bend: number; color: string; delay?: number; ms: number; testID?: string }> = ({
+const SwishRibbonNative: React.FC<{ from: Point; to: Point; bend: number; color: string; delay?: number; ms: number; testID?: string }> = ({
   from, to, bend, color, delay = 0, ms, testID,
 }) => {
   const reduced = useReducedMotion();
@@ -628,6 +638,7 @@ export const SwishRibbon: React.FC<{ from: Point; to: Point; bend: number; color
     </View>
   );
 };
+export const SwishRibbon = WEB_VISUALS?.SwishRibbon ?? SwishRibbonNative;
 
 export const CardMorphPop: React.FC<{ rect: Rect; synergy: SynergyAttrId; delay?: number; ms?: number }> = ({ rect, synergy, delay = 0, ms = 180 }) => {
   const reduced = useReducedMotion();
@@ -686,18 +697,18 @@ const CardFlipGhost: React.FC<{ rect: Rect; card: CardType; broken: boolean; ms:
   );
 });
 
-export const Ghost: React.FC<{
+type GhostProps = {
   rect: Rect; card: CardType; broken: boolean; how: GhostBreak; color: string;
   to?: Point | null; order?: number; ms?: number; holdMs?: number;
   morphSynergy?: SynergyAttrId | null; dopamineMax?: boolean; dopamineProfile?: WeaponVfxProfile | null;
   weaponName?: string | null; weaponRarity?: WeaponRarity; damage?: number; isFinishingBlow?: boolean;
   edgeBounce?: boolean; stageSize?: { w: number; h: number }; suppressEmbeddedIcon?: boolean; dominantOverride?: boolean;
-}> = memo(function Ghost({
+};
+
+const ClassicGhost: React.FC<GhostProps & { reduced: boolean }> = memo(function ClassicGhost({
   rect, card, broken, how, color, to, order = 0, ms, holdMs = 0, morphSynergy = null,
-  dopamineMax = false, dopamineProfile = null, weaponName = null, weaponRarity, damage,
-  isFinishingBlow = false, edgeBounce = false, stageSize, suppressEmbeddedIcon = false, dominantOverride = false,
+  weaponName = null, weaponRarity, reduced,
 }) {
-  const reduced = useReducedMotion();
   const p = useSharedValue(0);
   const thrown = how === 'throw';
   const flightDuration = ms ?? GHOST_BREAK_MS[how];
@@ -760,6 +771,32 @@ export const Ghost: React.FC<{
     return { opacity: seg(t, [0, 0.06, 0.18, 0.86, 1], [0, 0.78, 1, 1, 0]), transform: [{ scale: seg(t, [0, 0.16, 0.36, 0.82, 1], [0.42, 1.06, 1.2, 1.12, 1.26]) }, { rotate: `${seg(t, [0, 0.28, 0.68, 1], [-10, 6, -4, 6])}deg` }] };
   });
 
+  return (
+    <Animated.View pointerEvents={thrown || broken ? 'none' : 'auto'} style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, ...(thrown ? { transformOrigin: order % 2 ? '36% 58%' : '64% 58%' } : null) }, style]} testID="fx-ghost">
+      <Animated.View style={[StyleSheet.absoluteFill, cardShapesStyle]}><StaticCardFace card={card} disabled={!thrown} /></Animated.View>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: morphSpec ? morphSpec.bgTint : how === 'vaporise' ? color : WHITE, ...(morphSpec ? { borderWidth: 2.5, borderColor: morphSpec.accent } : null) }, tint]} />
+      {showClassicMorph && (
+        <Animated.View pointerEvents="none" testID={morphSynergy ? `fx-card-morph-${morphSynergy}` : 'fx-card-morph-weapon'} style={[StyleSheet.absoluteFill, st.morphCenter, morphStyle]}>
+          {showClassicWeapon
+            ? <View pointerEvents="none" testID="fx-card-morph-weapon-artwork" accessibilityLabel={weaponName!} style={{ width: glyphSize, height: glyphSize }}><WeaponArtwork name={weaponName!} rarity={weaponRarity} /></View>
+            : morphSynergy ? <CardMorphGlyph synergy={morphSynergy} size={glyphSize} /> : null}
+        </Animated.View>
+      )}
+    </Animated.View>
+  );
+});
+
+export const Ghost: React.FC<GhostProps> = memo(function Ghost(props) {
+  const {
+    rect, card, broken, how, ms, holdMs = 0, dopamineMax = false, dopamineProfile = null,
+    weaponName = null, weaponRarity, damage, isFinishingBlow = false, edgeBounce = false,
+    stageSize, suppressEmbeddedIcon = false, dominantOverride = false,
+  } = props;
+  const reduced = useReducedMotion();
+  const thrown = how === 'throw';
+  const flightDuration = ms ?? GHOST_BREAK_MS[how];
+  const totalDuration = thrown && holdMs > 0 ? flightDuration + holdMs : flightDuration;
+
   if (how === 'flip') return <CardFlipGhost rect={rect} card={card} broken={broken} ms={flightDuration} reduced={Boolean(reduced)} />;
   if (dopamineMax && (!thrown || dominantOverride) && dopamineProfile) {
     return (
@@ -774,19 +811,8 @@ export const Ghost: React.FC<{
       </View>
     );
   }
-  return (
-    <Animated.View pointerEvents={thrown || broken ? 'none' : 'auto'} style={[st.abs, { left: rect.x, top: rect.y, width: rect.w, height: rect.h, ...(thrown ? { transformOrigin: order % 2 ? '36% 58%' : '64% 58%' } : null) }, style]} testID="fx-ghost">
-      <Animated.View style={[StyleSheet.absoluteFill, cardShapesStyle]}><StaticCardFace card={card} disabled={!thrown} /></Animated.View>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: morphSpec ? morphSpec.bgTint : how === 'vaporise' ? color : WHITE, ...(morphSpec ? { borderWidth: 2.5, borderColor: morphSpec.accent } : null) }, tint]} />
-      {showClassicMorph && (
-        <Animated.View pointerEvents="none" testID={morphSynergy ? `fx-card-morph-${morphSynergy}` : 'fx-card-morph-weapon'} style={[StyleSheet.absoluteFill, st.morphCenter, morphStyle]}>
-          {showClassicWeapon
-            ? <View pointerEvents="none" testID="fx-card-morph-weapon-artwork" accessibilityLabel={weaponName!} style={{ width: glyphSize, height: glyphSize }}><WeaponArtwork name={weaponName!} rarity={weaponRarity} /></View>
-            : morphSynergy ? <CardMorphGlyph synergy={morphSynergy} size={glyphSize} /> : null}
-        </Animated.View>
-      )}
-    </Animated.View>
-  );
+  const ClassicGhostImpl = WEB_VISUALS?.ClassicGhost ?? ClassicGhost;
+  return <ClassicGhostImpl {...props} reduced={Boolean(reduced)} />;
 });
 
 const st = StyleSheet.create({

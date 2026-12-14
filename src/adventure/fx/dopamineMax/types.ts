@@ -48,8 +48,9 @@ export const CARD_DESTRUCTION_STYLES: readonly CardDestructionStyle[] = [
   'botanical-bloom',
 ] as const;
 
-/** 25 crisp vector particle shapes drawn with Sakurai dark-ink outlines (24 weapon shapes + flying torn card shards). */
+/** 49 crisp cut-paper vector particle shapes drawn with Sakurai dark-ink outlines (48 weapon shapes + flying torn card shards). */
 export type ParticleShape =
+  // 24 original shapes
   | 'shard'
   | 'spark'
   | 'ember'
@@ -74,6 +75,32 @@ export type ParticleShape =
   | 'petal'
   | 'bubble'
   | 'rune'
+  // 24 bespoke weapon paper-cutout shapes
+  | 'origami-dart'
+  | 'star8'
+  | 'crescent'
+  | 'ribbon-curl'
+  | 'stamp-ticket'
+  | 'crown-chip'
+  | 'key-bit'
+  | 'flame-tongue'
+  | 'bolt-chevron'
+  | 'puzzle-tab'
+  | 'mask-half'
+  | 'tag-pennant'
+  | 'ice-crystal'
+  | 'rust-flake'
+  | 'seed-pod'
+  | 'pebble-chip'
+  | 'shield-chip'
+  | 'broken-heart'
+  | 'soul-wisp'
+  | 'lens-ring'
+  | 'hourglass-chip'
+  | 'wave-arc'
+  | 'web-knot'
+  | 'spark-fuse'
+  // Flying torn card shards
   | 'card-shard';
 
 /** 18 Vampire-Survivors-inspired multi-stage board signature effects. */
@@ -109,12 +136,120 @@ export const TETHER_STYLES: readonly TetherStyle[] = [
   'pulse',
 ] as const;
 
-/** Directional launch choreography for a weapon's particle emitter. */
-export type ParticleBurstPattern = 'radial' | 'fountain' | 'slash' | 'swirl' | 'rain' | 'ring';
+/** 24 directional launch choreographies for a weapon's particle emitter. */
+export type ParticleBurstPattern =
+  | 'radial'
+  | 'fountain'
+  | 'slash'
+  | 'swirl'
+  | 'rain'
+  | 'ring'
+  | 'fan-cone'
+  | 'cross-slash'
+  | 'twin-spiral'
+  | 'prism-split'
+  | 'card-flick'
+  | 'ricochet-stream'
+  | 'implode-burst'
+  | 'geyser-mortar'
+  | 'orbital-release'
+  | 'whip-line'
+  | 'domino-wave'
+  | 'firework-crown'
+  | 'seismic-ripple'
+  | 'lightning-fork'
+  | 'bloom-petals'
+  | 'snowdrift-puff'
+  | 'clock-spokes'
+  | 'cluster-buckshot';
+
+export const PARTICLE_BURST_PATTERNS: readonly ParticleBurstPattern[] = [
+  'radial',
+  'fountain',
+  'slash',
+  'swirl',
+  'rain',
+  'ring',
+  'fan-cone',
+  'cross-slash',
+  'twin-spiral',
+  'prism-split',
+  'card-flick',
+  'ricochet-stream',
+  'implode-burst',
+  'geyser-mortar',
+  'orbital-release',
+  'whip-line',
+  'domino-wave',
+  'firework-crown',
+  'seismic-ripple',
+  'lightning-fork',
+  'bloom-petals',
+  'snowdrift-puff',
+  'clock-spokes',
+  'cluster-buckshot',
+] as const;
+
+/** 16 aerodynamic in-flight paper trajectories executed as zero-alloc SoA opcodes. */
+export type FlightPathKind =
+  | 'ballistic-tumble'
+  | 'paper-glide'
+  | 'leaf-flutter'
+  | 'corkscrew-helix'
+  | 'boomerang-arc'
+  | 'whip-snap'
+  | 'vortex-orbit'
+  | 'implode-snap'
+  | 'zigzag-jolt'
+  | 'buoyant-drift'
+  | 'rubber-hop'
+  | 'stall-drop'
+  | 'pendulum-sway'
+  | 'pulse-accordion'
+  | 'prism-refract'
+  | 'firework-split';
+
+export const FLIGHT_PATH_KINDS: readonly FlightPathKind[] = [
+  'ballistic-tumble',
+  'paper-glide',
+  'leaf-flutter',
+  'corkscrew-helix',
+  'boomerang-arc',
+  'whip-snap',
+  'vortex-orbit',
+  'implode-snap',
+  'zigzag-jolt',
+  'buoyant-drift',
+  'rubber-hop',
+  'stall-drop',
+  'pendulum-sway',
+  'pulse-accordion',
+  'prism-refract',
+  'firework-split',
+] as const;
+
+/** 6 3D paper-in-air tumble & foreshortening axes applied to pre-rendered atlas quads. */
+export type PaperFlipMode =
+  | 'tumble-y'
+  | 'coin-x'
+  | 'flutter-rock'
+  | 'bank-align'
+  | 'spin-flat'
+  | 'breathe-pop';
+
+export const PAPER_FLIP_MODES: readonly PaperFlipMode[] = [
+  'tumble-y',
+  'coin-x',
+  'flutter-rock',
+  'bank-align',
+  'spin-flat',
+  'breathe-pop',
+] as const;
 
 export interface WeaponParticleSpec {
   primary: ParticleShape;
   secondary?: ParticleShape;
+  tertiary?: ParticleShape;
   count: number;
   pattern: ParticleBurstPattern;
   speedMin: number;
@@ -126,6 +261,22 @@ export interface WeaponParticleSpec {
   ttlMs: number;
   spinSpeed?: number;
   palette?: readonly string[];
+  /** Optional in-flight aerodynamic paper trajectory (defaults to `'ballistic-tumble'` or `'vortex-orbit'` for swirl). */
+  path?: FlightPathKind;
+  /** Optional 3D paper-flip tumble axis (defaults per shape for tactile paper feel). */
+  flipMode?: PaperFlipMode;
+  /** Lateral aerodynamic paper flutter amplitude (px/s, 0..80). */
+  flutterAmp?: number;
+  /** Lateral flutter oscillation frequency (rad/s, 4..20). */
+  flutterFreq?: number;
+  /** Bounce restitution on viewport edges & mid-air paper collisions (`0.42..0.96`, default `0.78`). */
+  restitution?: number;
+  /** Per-particle wave emission stagger span (`0..110` ms). */
+  waveStaggerMs?: number;
+  /** If true, bursts mid-air at ~42% TTL into 2–3 micro paper scraps. */
+  secondaryPop?: boolean;
+  /** Optional signed scalar steering parameter (helix/refract/boomerang bias). */
+  pathParam?: number;
 }
 
 export interface WeaponVfxProfile {
@@ -163,6 +314,15 @@ export type VfxParticleTuple = readonly [
 export interface VfxExtras {
   slashAngleDeg?: number;
   rainbow?: boolean;
+  tertiary?: ParticleShape;
+  path?: FlightPathKind;
+  flipMode?: PaperFlipMode;
+  flutterAmp?: number;
+  flutterFreq?: number;
+  restitution?: number;
+  waveStaggerMs?: number;
+  secondaryPop?: boolean;
+  pathParam?: number;
 }
 
 /** Compact typed constructor for a WeaponVfxProfile producing identical runtime objects. */
@@ -189,6 +349,15 @@ export const vfx = (
     primary, secondary, count, pattern,
     speedMin, speedMax, gravity, drag,
     sizeMin, sizeMax, ttlMs, spinSpeed, palette,
+    ...(opts?.tertiary !== undefined ? { tertiary: opts.tertiary } : {}),
+    ...(opts?.path !== undefined ? { path: opts.path } : {}),
+    ...(opts?.flipMode !== undefined ? { flipMode: opts.flipMode } : {}),
+    ...(opts?.flutterAmp !== undefined ? { flutterAmp: opts.flutterAmp } : {}),
+    ...(opts?.flutterFreq !== undefined ? { flutterFreq: opts.flutterFreq } : {}),
+    ...(opts?.restitution !== undefined ? { restitution: opts.restitution } : {}),
+    ...(opts?.waveStaggerMs !== undefined ? { waveStaggerMs: opts.waveStaggerMs } : {}),
+    ...(opts?.secondaryPop !== undefined ? { secondaryPop: opts.secondaryPop } : {}),
+    ...(opts?.pathParam !== undefined ? { pathParam: opts.pathParam } : {}),
   },
   icon,
   intensity,

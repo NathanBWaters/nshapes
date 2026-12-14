@@ -138,9 +138,60 @@ export const useBump = (name: AnchorName, fn: () => void) => {
 export const shouldSkipAnchorJump = (name: AnchorName, opts: { skipFoeJump?: boolean; quiet?: boolean; reducedMotion?: boolean } = {}): boolean =>
   Boolean(opts.quiet || opts.reducedMotion || (name === 'foe' && opts.skipFoeJump !== false));
 
-export const Anchor: React.FC<{
+type AnchorProps = {
   name: AnchorName; style?: StyleProp<ViewStyle>; children?: React.ReactNode; testID?: string; skipFoeJump?: boolean; quiet?: boolean;
-}> = ({ name, style, children, testID, skipFoeJump, quiet }) => {
+};
+
+type WebAnimatableView = View & {
+  animate?: (keyframes: Keyframe[], options?: KeyframeAnimationOptions) => Animation;
+};
+
+const AnchorWeb: React.FC<AnchorProps> = ({ name, style, children, testID, skipFoeJump, quiet }) => {
+  const anchors = useAnchorsContext(), config = useContext(AnchorsConfigContext);
+  const appActive = useAppActive(), reducedMotion = useReducedMotion();
+  const animRef = useRef<WebAnimatableView | null>(null);
+  const activeAnimRef = useRef<Animation | null>(null);
+  const skip = !appActive || shouldSkipAnchorJump(name, { skipFoeJump: skipFoeJump ?? config.skipFoeJump, quiet: quiet ?? config.quiet, reducedMotion: Boolean(reducedMotion) });
+
+  useEffect(() => {
+    if (skip && activeAnimRef.current) {
+      try { activeAnimRef.current.cancel(); } catch { /* noop */ }
+      activeAnimRef.current = null;
+    }
+    return () => {
+      if (activeAnimRef.current) {
+        try { activeAnimRef.current.cancel(); } catch { /* noop */ }
+        activeAnimRef.current = null;
+      }
+    };
+  }, [skip]);
+
+  const jump = useCallback(() => {
+    if (skip) return;
+    const el = animRef.current;
+    if (!el || typeof el.animate !== 'function') return;
+    if (activeAnimRef.current) {
+      try { activeAnimRef.current.cancel(); } catch { /* noop */ }
+    }
+    const dur = Math.max(90, fxMs(70 + MS.quick));
+    try {
+      activeAnimRef.current = el.animate(
+        [
+          { transform: 'scale(1)' },
+          { transform: 'scale(1.28)', offset: 0.24 },
+          { transform: 'scale(0.96)', offset: 0.68 },
+          { transform: 'scale(1)' },
+        ],
+        { duration: dur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'none' },
+      );
+    } catch { /* ignore headless fallback */ }
+  }, [skip]);
+
+  useBump(name, jump);
+  return <View ref={anchors?.ref(name)} collapsable={false} style={style} testID={testID} onLayout={anchors?.measure}><View ref={animRef}>{children}</View></View>;
+};
+
+const AnchorNative: React.FC<AnchorProps> = ({ name, style, children, testID, skipFoeJump, quiet }) => {
   const anchors = useAnchorsContext(), config = useContext(AnchorsConfigContext);
   const appActive = useAppActive(), reducedMotion = useReducedMotion(), scale = useSharedValue(1);
   const skip = !appActive || shouldSkipAnchorJump(name, { skipFoeJump: skipFoeJump ?? config.skipFoeJump, quiet: quiet ?? config.quiet, reducedMotion: Boolean(reducedMotion) });
@@ -161,3 +212,5 @@ export const Anchor: React.FC<{
   const st = useScaleStyle(scale);
   return <View ref={anchors?.ref(name)} collapsable={false} style={style} testID={testID} onLayout={anchors?.measure}><Animated.View style={st}>{children}</Animated.View></View>;
 };
+
+export const Anchor: React.FC<AnchorProps> = Platform.OS === 'web' ? AnchorWeb : AnchorNative;

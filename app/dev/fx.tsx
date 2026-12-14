@@ -2,7 +2,7 @@
  * Effects studio (/dev/fx): stand-in fight screen wired through the exact `onLand` + `fxClock.slow`
  * pipeline used in live fights, plus the persistent Finishing Blow Feel Lab.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
@@ -55,7 +55,7 @@ const WEAPON_IDS = ['blast-powder', 'prismatic-ray', 'chaos-shard', 'flint-spark
 const SPEEDS = [1, 4, 10] as const;
 const STUDIO_MAX_HP = 180;
 type BeltEvoPreview = 'idle' | 'progress' | 'almost' | 'active' | 'cooldown';
-type FinisherDmgTier = 'default' | 300 | 1000 | 10000;
+type FinisherDmgTier = 'default' | 300 | 1000 | 10000 | 1000000;
 
 const BELT_EVO_MODES: readonly [BeltEvoPreview, string][] = [
   ['idle', 'Idle'], ['progress', 'Progress 2/3'], ['almost', 'Almost-Ready'], ['active', 'Evolved 18s'], ['cooldown', 'Cooldown 3s'],
@@ -150,7 +150,21 @@ const FINISHER_EASE_PRESETS = [[0, '0ms (Snap)'], [150, '150ms'], [220, '220ms']
 const FINISHER_BANNER_PRESETS = [
   [1000, '1.0s'], [1800, '1.8s (Default)'], [2300, '2.3s'], [3200, '3.2s'], [4000, '4.0s'], [FINISHER_BANNER_DELAY_OFF, 'Off (No Banner)'],
 ] as const;
-const FINISHER_DMG_PRESETS: readonly [FinisherDmgTier, string][] = [['default', 'Default'], [300, '300'], [1000, '1K'], [10000, '10K']];
+const FINISHER_DMG_PRESETS: readonly [FinisherDmgTier, string][] = [['default', 'Default'], [300, '300'], [1000, '1K'], [10000, '10K'], [1000000, '1M']];
+
+const VARIETY_QUAD_A: readonly [string, RunEventType, number][] = [
+  ['glass-sword', 'hit', 0],
+  ['pinata', 'pinata_break', 2],
+  ['flint-spark', 'fire', 9],
+  ['ice-block', 'blast', 11],
+];
+
+const VARIETY_QUAD_B: readonly [string, RunEventType, number][] = [
+  ['prismatic-ray', 'laser', 0],
+  ['chaos-shard', 'ricochet', 2],
+  ['fortunes-favor', 'coins', 9],
+  ['devils-bargain', 'hit', 11],
+];
 
 const fmtHold = (ms: number) => `${(ms / 1000).toFixed(2)}s`;
 const fmtDelta = (ms: number) => {
@@ -158,9 +172,119 @@ const fmtDelta = (ms: number) => {
   return Math.abs(d) < 0.05 ? 'base' : `${d > 0 ? '+' : ''}${d.toFixed(1)}s`;
 };
 
-const FxChip: React.FC<{ label: string; on?: boolean; onPress: () => void; testID?: string }> = ({ label, on, onPress, testID }) => (
+const FxChip: React.FC<{ label: string; on?: boolean; onPress: () => void; testID?: string }> = React.memo(({ label, on, onPress, testID }) => (
   <StudioChip tone="fx" label={label} active={on} onPress={onPress} testID={testID} />
-);
+));
+FxChip.displayName = 'FxChip';
+
+const PASSIVE_LIST = Object.values(PASSIVES);
+const EVENT_FX_KEYS = Object.keys(EVENT_FX) as RunEventType[];
+
+interface StudioCombatHudHandle {
+  onLand: (beat: Beat) => void;
+  resetHp: () => void;
+}
+
+const StudioCombatHud = React.memo(forwardRef<StudioCombatHudHandle, { appActive: boolean; reduced: boolean }>(
+  function StudioCombatHud({ appActive, reduced }, ref) {
+    const [hp, setHp] = useState(STUDIO_MAX_HP);
+    const enemyConductor = useEnemyConductor({ enemyName: 'Sparring Dummy', hp, maxHp: STUDIO_MAX_HP });
+    const fighterConductor = useFighterConductor({ health: 3, maxHealth: 4 });
+
+    useImperativeHandle(ref, () => ({
+      resetHp: () => setHp(STUDIO_MAX_HP),
+      onLand: (beat: Beat) => {
+        if (beat.damage > 0) setHp(cur => (cur - beat.damage <= 0 ? STUDIO_MAX_HP : cur - beat.damage));
+        if (beat.quiet) return;
+        const foeAct = beat.row.enemy;
+        const hitOpts = { hitTier: beat.tier, hitKind: hitKindOf(beat.event.type), moveKind: beat.event.type, damage: beat.displayDamage ?? beat.damage, isLeadBeat: beat.lead };
+        if (foeAct === 'criticalHit') enemyConductor.triggerReaction('crit_pain', hitOpts);
+        else if (foeAct === 'hit') enemyConductor.triggerReaction('pain', hitOpts);
+        else if (foeAct === 'attack' || foeAct === 'regen' || foeAct === 'entrance') enemyConductor.triggerReaction(foeAct);
+        else if (foeAct === 'gloat') enemyConductor.triggerReaction('taunt');
+
+        const fAct = beat.row.fighter;
+        if (fAct === 'pain') fighterConductor.triggerMistake();
+        else if (fAct === 'heal') fighterConductor.triggerMatch({ didHeal: true });
+        else if (fAct === 'powerup') fighterConductor.triggerPowerup();
+        else if (fAct === 'ecstatic') fighterConductor.triggerMatch({ isMegaMatch: true });
+      },
+    }), [enemyConductor, fighterConductor]);
+
+    const shownHp = Math.max(0, Math.min(STUDIO_MAX_HP, hp));
+    const hpPct = STUDIO_MAX_HP > 0 ? shownHp / STUDIO_MAX_HP : 1;
+
+    return (
+      <View style={st.row}>
+        <Anchor name="fighter">
+          <FighterAvatar character="Orange Tabby" size={44} mood={fighterConductor.mood} reaction={fighterConductor.reaction} streak={fighterConductor.streak} animate={appActive} quiet={reduced} framed />
+        </Anchor>
+        <View style={{ flex: 1, gap: 4 }}>
+          <View style={st.titleRow}>
+            <Text style={st.name} numberOfLines={1}>Effects studio</Text>
+            <Text style={st.hpText}>{Math.round(shownHp)}/{STUDIO_MAX_HP}</Text>
+          </View>
+          <View style={st.hp}><View style={[st.hpFill, { transform: [{ scaleX: Math.max(0.001, hpPct) }] }]} /></View>
+          <Anchor name="combo" style={{ alignSelf: 'flex-start' }}><Text style={st.small}>COMBO ×4</Text></Anchor>
+        </View>
+        <Anchor name="foe">
+          <View style={st.portrait}>
+            <EnemyAvatar
+              enemy={{ name: 'Sparring Dummy', icon: 'lorc/daemon-skull', tier: 1 }} size={44} hp={shownHp} maxHp={STUDIO_MAX_HP}
+              mood={enemyConductor.mood} variant="full" reaction={enemyConductor.reaction} lastHitDamage={enemyConductor.lastHitDamage}
+              hitReactionNonce={enemyConductor.hitReactionNonce} hitTier={enemyConductor.reaction?.hitTier} hitKind={enemyConductor.reaction?.hitKind}
+              hideImpactStars animate={appActive} quiet={reduced}
+            />
+          </View>
+        </Anchor>
+      </View>
+    );
+  },
+));
+
+interface StudioFlashHandle {
+  trigger: () => void;
+}
+
+const StudioFlashLayer = React.memo(forwardRef<StudioFlashHandle, { enabled: boolean; stageW: number }>(
+  function StudioFlashLayer({ enabled, stageW }, ref) {
+    const [flashTrigger, setFlashTrigger] = useState(0);
+    useImperativeHandle(ref, () => ({ trigger: () => setFlashTrigger(t => t + 1) }), []);
+    return <ChiaroscuroFlash trigger={flashTrigger} enabled={enabled} stageW={stageW} testID="studio-chiaroscuro-flash" />;
+  },
+));
+
+const StudioBoardGrid: React.FC<{ anchors: ReturnType<typeof useAnchors> }> = React.memo(({ anchors }) => (
+  <View ref={anchors.ref('board')} collapsable={false} style={st.board}>
+    {[0, 1, 2, 3].map(r => (
+      <View key={r} style={st.cardRow}>
+        {[0, 1, 2].map(c => {
+          const i = r * 3 + c;
+          return (
+            <View key={i} ref={anchors.ref(`slot:${i}`)} collapsable={false} onLayout={anchors.measure} style={st.slot}>
+              <Card card={BOARD[i]} onClick={() => {}} disabled />
+            </View>
+          );
+        })}
+      </View>
+    ))}
+  </View>
+));
+StudioBoardGrid.displayName = 'StudioBoardGrid';
+
+const StudioPassivesRow: React.FC<{ evo0?: WeaponEvolutionDef }> = React.memo(({ evo0 }) => (
+  <View style={[st.row, { flexWrap: 'wrap', gap: 4 }]}>
+    {PASSIVE_LIST.map(p => (
+      <Anchor key={p.id} name={`passive:${p.id}`}><View style={st.passive}><Icon name={p.icon} size={13} color={T.ink} /></View></Anchor>
+    ))}
+    {evo0 && (
+      <Anchor name={`evo:${evo0.id}`}>
+        <View style={[st.passive, { backgroundColor: '#E9D5FF' }]}><Icon name={evo0.icon} size={13} color={T.ink} /></View>
+      </Anchor>
+    )}
+  </View>
+));
+StudioPassivesRow.displayName = 'StudioPassivesRow';
 
 export default function FxStudio() {
   const params = useLocalSearchParams<{ focus?: string }>();
@@ -172,8 +296,8 @@ export default function FxStudio() {
   const [speed, setSpeed] = useState(1);
   const [reduced, setReduced] = useState(false);
   const effectiveReduced = reduced || osReduced;
-  const [hp, setHp] = useState(STUDIO_MAX_HP);
-  const [flashTrigger, setFlashTrigger] = useState(0);
+  const hudRef = useRef<StudioCombatHudHandle | null>(null);
+  const flashRef = useRef<StudioFlashHandle | null>(null);
   const [beltEvoMode, setBeltEvoMode] = useState<BeltEvoPreview>('progress');
   const [showAll60Weapons, setShowAll60Weapons] = useState(false);
   const [tarantinoMusicOn, setTarantinoMusicOn] = useState(false);
@@ -212,9 +336,6 @@ export default function FxStudio() {
       { scale: tarantinoZoom.value },
     ],
   }));
-
-  const enemyConductor = useEnemyConductor({ enemyName: 'Sparring Dummy', hp, maxHp: STUDIO_MAX_HP });
-  const fighterConductor = useFighterConductor({ health: 3, maxHealth: 4 });
 
   const clearTarantinoTimers = useCallback(() => {
     tarantinoTimersRef.current.forEach(clearTimeout);
@@ -256,25 +377,13 @@ export default function FxStudio() {
 
   const handleLand = useCallback(
     (beat: Beat) => {
-      if (beat.damage > 0) setHp(cur => (cur - beat.damage <= 0 ? STUDIO_MAX_HP : cur - beat.damage));
+      hudRef.current?.onLand(beat);
       if (beat.quiet) return;
       const shakeKind = combatShakeKindOf(beat.event.type, beat.tier);
       if (shakeKind) triggerCombatShake(shakeKind, stage.w || 375);
-      if (beat.tier >= 3 || beat.event.type === 'perfect_parry') setFlashTrigger(t => t + 1);
-      const foeAct = beat.row.enemy;
-      const hitOpts = { hitTier: beat.tier, hitKind: hitKindOf(beat.event.type), moveKind: beat.event.type, damage: beat.displayDamage ?? beat.damage, isLeadBeat: beat.lead };
-      if (foeAct === 'criticalHit') enemyConductor.triggerReaction('crit_pain', hitOpts);
-      else if (foeAct === 'hit') enemyConductor.triggerReaction('pain', hitOpts);
-      else if (foeAct === 'attack' || foeAct === 'regen' || foeAct === 'entrance') enemyConductor.triggerReaction(foeAct);
-      else if (foeAct === 'gloat') enemyConductor.triggerReaction('taunt');
-
-      const fAct = beat.row.fighter;
-      if (fAct === 'pain') fighterConductor.triggerMistake();
-      else if (fAct === 'heal') fighterConductor.triggerMatch({ didHeal: true });
-      else if (fAct === 'powerup') fighterConductor.triggerPowerup();
-      else if (fAct === 'ecstatic') fighterConductor.triggerMatch({ isMegaMatch: true });
+      if (beat.tier >= 3 || beat.event.type === 'perfect_parry') flashRef.current?.trigger();
     },
-    [triggerCombatShake, stage.w, enemyConductor, fighterConductor],
+    [triggerCombatShake, stage.w],
   );
 
   const fx = useFightFx({ anchors, reduced: effectiveReduced, onLand: handleLand });
@@ -307,6 +416,30 @@ export default function FxStudio() {
       sampleEvent('heal', { amount: 2, slots: [4], source: 'w4:mending-charm#0' }),
     ], { isFinishingBlow });
   };
+
+  const playStress1MDamage = (sustained = false) => {
+    EdgeBounceStorage.set(true);
+    playDopamineHyperCascade(true, 1000000);
+    if (!sustained) return;
+    clearTarantinoTimers();
+    tarantinoTimersRef.current.push(
+      setTimeout(() => playDopamineHyperCascade(true, 1000000), 300),
+      setTimeout(() => playDopamineHyperCascade(true, 1000000), 600),
+    );
+  };
+
+  const playWeaponVarietyQuad = (quad: readonly [string, RunEventType, number][]) =>
+    playEvents(
+      quad.map(([weaponId, evType, slotIdx]) =>
+        sampleEvent(evType, {
+          amount: 180,
+          text: armoryBaseWeapon(weaponId)?.name ?? weaponId,
+          slots: [slotIdx],
+          cards: [BOARD[slotIdx]],
+          source: `weapon:${weaponId}`,
+        }),
+      ),
+    );
 
   const playFireCascade = () => playEvents([
     sampleEvent('hit', { amount: 14, slots: [0, 4, 8] }),
@@ -401,9 +534,6 @@ export default function FxStudio() {
     [tarantinoWin],
   );
 
-  const shownHp = Math.max(0, Math.min(STUDIO_MAX_HP, hp));
-  const hpPct = STUDIO_MAX_HP > 0 ? shownHp / STUDIO_MAX_HP : 1;
-
   const cutInEntries = useMemo<EvolutionCutInEntry[]>(
     () => (fx.cutIn?.recipes ?? []).map(getWeaponEvolution).filter((e): e is WeaponEvolutionDef => Boolean(e)).map(evo => ({
       evolution: evo, weapon: weapons.find(w => w.id === evo.weaponId) ?? getArmoryWeapon(evo.weaponId),
@@ -462,29 +592,7 @@ export default function FxStudio() {
         >
           <View ref={anchors.rootRef} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
           <View style={st.hud}>
-            <View style={st.row}>
-              <Anchor name="fighter">
-                <FighterAvatar character="Orange Tabby" size={44} mood={fighterConductor.mood} reaction={fighterConductor.reaction} streak={fighterConductor.streak} animate={appActive} quiet={reduced} framed />
-              </Anchor>
-              <View style={{ flex: 1, gap: 4 }}>
-                <View style={st.titleRow}>
-                  <Text style={st.name} numberOfLines={1}>Effects studio</Text>
-                  <Text style={st.hpText}>{Math.round(shownHp)}/{STUDIO_MAX_HP}</Text>
-                </View>
-                <View style={st.hp}><View style={[st.hpFill, { transform: [{ scaleX: Math.max(0.001, hpPct) }] }]} /></View>
-                <Anchor name="combo" style={{ alignSelf: 'flex-start' }}><Text style={st.small}>COMBO ×4</Text></Anchor>
-              </View>
-              <Anchor name="foe">
-                <View style={st.portrait}>
-                  <EnemyAvatar
-                    enemy={{ name: 'Sparring Dummy', icon: 'lorc/daemon-skull', tier: 1 }} size={44} hp={shownHp} maxHp={STUDIO_MAX_HP}
-                    mood={enemyConductor.mood} variant="full" reaction={enemyConductor.reaction} lastHitDamage={enemyConductor.lastHitDamage}
-                    hitReactionNonce={enemyConductor.hitReactionNonce} hitTier={enemyConductor.reaction?.hitTier} hitKind={enemyConductor.reaction?.hitKind}
-                    hideImpactStars animate={appActive} quiet={reduced}
-                  />
-                </View>
-              </Anchor>
-            </View>
+            <StudioCombatHud ref={hudRef} appActive={appActive} reduced={reduced} />
             <View style={[st.row, { flexWrap: 'wrap', gap: 6 }]}>
               <Anchor name="hearts"><View style={st.stat}><Text style={st.statText}>♥ 3/4</Text></View></Anchor>
               <Anchor name="clock">
@@ -497,33 +605,11 @@ export default function FxStudio() {
               <Anchor name="coins"><View style={st.stat}><Icon name="lorc/crown-coin" size={14} color="#E0A800" /><Text style={st.statText}>120</Text></View></Anchor>
               <Anchor name="hint"><View style={[st.stat, { backgroundColor: T.yellow }]}><Icon name="lorc/light-bulb" size={14} color={T.ink} /><Text style={st.statText}>3</Text></View></Anchor>
             </View>
-            <View style={[st.row, { flexWrap: 'wrap', gap: 4 }]}>
-              {Object.values(PASSIVES).map(p => (
-                <Anchor key={p.id} name={`passive:${p.id}`}><View style={st.passive}><Icon name={p.icon} size={13} color={T.ink} /></View></Anchor>
-              ))}
-              {studioEvos[0] && (
-                <Anchor name={`evo:${studioEvos[0].id}`}>
-                  <View style={[st.passive, { backgroundColor: '#E9D5FF' }]}><Icon name={studioEvos[0].icon} size={13} color={T.ink} /></View>
-                </Anchor>
-              )}
-            </View>
+            <StudioPassivesRow evo0={studioEvos[0]} />
             <GearBelt weapons={weapons} evolutions={beltEvolutions} active={!fx.busy} effects={!reduced} reduced={reduced} width={stage.w} onInspect={() => {}} />
           </View>
 
-          <View ref={anchors.ref('board')} collapsable={false} style={st.board}>
-            {[0, 1, 2, 3].map(r => (
-              <View key={r} style={st.cardRow}>
-                {[0, 1, 2].map(c => {
-                  const i = r * 3 + c;
-                  return (
-                    <View key={i} ref={anchors.ref(`slot:${i}`)} collapsable={false} onLayout={anchors.measure} style={st.slot}>
-                      <Card card={BOARD[i]} onClick={() => {}} disabled />
-                    </View>
-                  );
-                })}
-              </View>
-            ))}
-          </View>
+          <StudioBoardGrid anchors={anchors} />
 
           <FxStage fx={fx} anchors={anchors} size={stage} effects={!effectiveReduced} edgeBounce={edgeBouncePref} />
           <KillCamOverlay
@@ -539,7 +625,7 @@ export default function FxStudio() {
             enabled={!effectiveReduced} reduced={effectiveReduced} bulletTime={!effectiveReduced} durationMs={defeatHoldMs}
             onComplete={() => { resetFinisherOverlays(); setFinisherLive(null); band.finale(false); }}
           />
-          <ChiaroscuroFlash trigger={flashTrigger} enabled={!effectiveReduced} stageW={stage.w || 375} testID="studio-chiaroscuro-flash" />
+          <StudioFlashLayer ref={flashRef} enabled={!effectiveReduced} stageW={stage.w || 375} />
           {fx.cutIn && cutInEntries.length > 0 && (
             <EvolutionCutIn key={fx.cutIn.key} evolutions={cutInEntries} weapons={weapons} size={stage} onDone={fx.dismissCutIn} />
           )}
@@ -609,7 +695,7 @@ export default function FxStudio() {
             <FxChip label={edgeBouncePref ? 'Edge Bounce ON' : 'Edge Bounce OFF'} on={edgeBouncePref} onPress={() => EdgeBounceStorage.set(!edgeBouncePref)} testID="fx-toggle-edge-bounce" />
             <FxChip label={shakePref ? 'Shake on' : 'Shake off'} on={shakePref} onPress={() => ScreenShakeStorage.set(!shakePref)} testID="fx-toggle-shake" />
             <FxChip label={flashPref ? 'Flash on' : 'Flash off'} on={flashPref} onPress={() => ScreenFlashStorage.set(!flashPref)} testID="fx-toggle-flash" />
-            <FxChip label="Reset HP" onPress={() => setHp(STUDIO_MAX_HP)} testID="fx-reset-hp" />
+            <FxChip label="Reset HP" onPress={() => hudRef.current?.resetHp()} testID="fx-reset-hp" />
             <FxChip label="Grade Visual & Sound FX →" on onPress={() => router.push('/fx-feedback' as Href)} testID="fx-open-grading-deck" />
             <FxChip label="Rewards & Summit Studio →" on onPress={() => router.push('/dev/rewards' as Href)} testID="fx-open-rewards-studio" />
           </View>
@@ -617,6 +703,14 @@ export default function FxStudio() {
           <View style={studioStyles.chipRow}>
             <Text style={st.heading}>Belt Evolution HUD State</Text>
             {BELT_EVO_MODES.map(([mode, label]) => <FxChip key={mode} label={label} on={beltEvoMode === mode} onPress={() => setBeltEvoMode(mode)} testID={`fx-belt-evo-${mode}`} />)}
+          </View>
+
+          <View style={studioStyles.chipRow}>
+            <Text style={st.heading}>1M-Damage Stress &amp; Weapon Variety Bench</Text>
+            <FxChip label="1,000,000 DMG Burst (Bounce)" onPress={() => playStress1MDamage(false)} testID="fx-stress-1m-bounce" />
+            <FxChip label="1,000,000 DMG Sustained Waves" onPress={() => playStress1MDamage(true)} testID="fx-stress-1m-sustained" />
+            <FxChip label="Variety Quad A (Slice/Piñata/Fire/Ice)" onPress={() => playWeaponVarietyQuad(VARIETY_QUAD_A)} testID="fx-weapon-variety-quad-a" />
+            <FxChip label="Variety Quad B (Prism/Chaos/Gold/Abyss)" onPress={() => playWeaponVarietyQuad(VARIETY_QUAD_B)} testID="fx-weapon-variety-quad-b" />
           </View>
 
           <View style={studioStyles.chipRow}>
@@ -644,7 +738,7 @@ export default function FxStudio() {
             <FxChip label="Shake: Small (Y)" onPress={() => triggerCombatShake('small', stage.w || 375)} testID="fx-shake-small" />
             <FxChip label="Shake: Medium (XY)" onPress={() => triggerCombatShake('medium', stage.w || 375)} testID="fx-shake-medium" />
             <FxChip label="Shake: Large (XY+Roll)" onPress={() => triggerCombatShake('large', stage.w || 375)} testID="fx-shake-large" />
-            <FxChip label="Flash: Chiaroscuro (112ms)" onPress={() => setFlashTrigger(t => t + 1)} testID="fx-flash-chiaroscuro" />
+            <FxChip label="Flash: Chiaroscuro (112ms)" onPress={() => flashRef.current?.trigger()} testID="fx-flash-chiaroscuro" />
           </View>
 
           <View style={studioStyles.chipRow}>
@@ -658,7 +752,7 @@ export default function FxStudio() {
 
           <View style={studioStyles.chipRow}>
             <Text style={st.heading}>Every event</Text>
-            {(Object.keys(EVENT_FX) as RunEventType[]).map(type => (
+            {EVENT_FX_KEYS.map(type => (
               <FxChip key={type} label={EVENT_FX[type] ? type : `${type} (nothing)`} onPress={() => play([type])} testID={`fx-event-${type}`} />
             ))}
           </View>

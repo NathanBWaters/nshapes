@@ -1,5 +1,5 @@
 /** Fight effects stage overlay driven by catalog rows & anchor rects. */
-import React, { memo, useMemo } from 'react';
+import React, { memo, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -12,7 +12,7 @@ import { CoopAllyVolleyOverlay } from './CoopAllyVolleyOverlay';
 import { DopamineMaxLayer, isFoeOrSourBeat, type StageAllyVolleyPayload } from './dopamineMax';
 import { CARD_FLIP_MIDPOINT_MS } from './script';
 import type { AnchorName, Beat, HitTier, Point, Rect } from './types';
-import type { FightFx } from './useFightFx';
+import type { FightFx, FightFxStageSnapshot } from './useFightFx';
 import {
   Banner, Beam, BEAM_TIMING, CardMorphPop, centerOf, Comet, Explosion, explosionSlotBudgets,
   Flames, Flash, FlipSparkles, Ghost, ghostBendOf, Puff, Ring, Sparkles, Stamp, Starburst,
@@ -192,39 +192,60 @@ const BeatView: React.FC<{
 });
 BeatView.displayName = 'BeatView';
 
+const NOOP_SUBSCRIBE = () => () => {};
+const EMPTY_STAGE: FightFxStageSnapshot = { beats: [], ghosts: [] };
+
 export const FxStage: React.FC<{
   fx: FightFx; allyVolleys?: readonly CoopAllyVolley[]; anchors: Anchors; size: Size;
   hideWeaponNameTags?: boolean; suppressKoBanner?: boolean; effects?: boolean; dopamineMax?: boolean; edgeBounce?: boolean;
 }> = memo(function FxStage({ fx, allyVolleys = [], anchors, size, hideWeaponNameTags, suppressKoBanner, effects = true, dopamineMax, edgeBounce }) {
   const appActive = useAppActive(), reducedMotion = useReducedMotion(), dopaminePref = useDopamineMaxEnabled(), edgeBouncePref = useEdgeBounceEnabled();
+  const hasExternalStore = Boolean(fx.subscribeStage && fx.getStageSnapshot);
+  // Avoid reading `fx.beats`/`fx.ghosts` getters when an external store is wired, so parent screens stay unsubscribed!
+  const fallbackBeats = hasExternalStore ? EMPTY_STAGE.beats : fx.beats;
+  const fallbackGhosts = hasExternalStore ? EMPTY_STAGE.ghosts : fx.ghosts;
+  const fallbackStage = useMemo<FightFxStageSnapshot>(
+    () => (hasExternalStore ? EMPTY_STAGE : { beats: fallbackBeats, ghosts: fallbackGhosts }),
+    [hasExternalStore, fallbackBeats, fallbackGhosts],
+  );
+  const getFallbackStage = useCallback(() => fallbackStage, [fallbackStage]);
+  const stage = useSyncExternalStore(
+    fx.subscribeStage ?? NOOP_SUBSCRIBE,
+    fx.getStageSnapshot ?? getFallbackStage,
+    fx.getStageSnapshot ?? getFallbackStage,
+  );
+  const { beats, ghosts } = stage;
+
   const showSwishes = effects && !reducedMotion;
   const dopamineActive = (dopamineMax ?? dopaminePref) && effects && !reducedMotion;
   const effectiveEdgeBounce = (edgeBounce ?? edgeBouncePref) && dopamineActive;
   const useCanvasAllyVolleys = Platform.OS === 'web' && dopamineActive;
   const resolvedAllyVolleys = useMemo<StageAllyVolleyPayload[]>(() => allyVolleys.map(v => buildCoopAllyStagePayload(v, anchors)).filter((p): p is StageAllyVolleyPayload => !!p), [allyVolleys, anchors]);
+  const foeRect = anchors.rect('foe');
+  const foeImpact = useMemo(() => (foeRect ? impactEdgeOf(foeRect) : null), [foeRect]);
 
   if (!appActive) return <View style={st.stage} pointerEvents="none" testID="fx-stage" />;
   return (
     <View style={st.stage} pointerEvents="box-none" testID="fx-stage">
       {showSwishes && (
         <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          {fx.ghosts.map(g => {
+          {ghosts.map(g => {
             if (g.how !== 'throw' || !g.broken || (dopamineActive && g.dominantOverride)) return null;
-            const rect = anchors.rect(`slot:${g.slot}`), foe = anchors.rect('foe');
-            if (!rect || !foe) return null;
-            const from = centerOf(rect), to = impactEdgeOf(foe);
-            return <SwishRibbon key={`swish-${g.key}`} from={from} to={to} bend={ghostBendOf(Math.hypot(to.x - from.x, to.y - from.y) || 1, g.order)} color={g.color} ms={g.ms} />;
+            const rect = anchors.rect(`slot:${g.slot}`);
+            if (!rect || !foeImpact) return null;
+            const from = centerOf(rect);
+            return <SwishRibbon key={`swish-${g.key}`} from={from} to={foeImpact} bend={ghostBendOf(Math.hypot(foeImpact.x - from.x, foeImpact.y - from.y) || 1, g.order)} color={g.color} ms={g.ms} />;
           })}
         </View>
       )}
-      {fx.ghosts.map(g => {
-        const rect = anchors.rect(`slot:${g.slot}`), foe = g.how === 'throw' ? anchors.rect('foe') : null;
-        return rect ? <Ghost key={g.key} rect={rect} card={g.card} broken={g.broken} how={g.how} ms={g.ms} color={g.color} to={foe ? impactEdgeOf(foe) : null} order={g.order} morphSynergy={g.morphSynergy} dopamineMax={dopamineActive} dopamineProfile={g.dopamineProfile} weaponName={g.weaponName} weaponRarity={g.weaponRarity} damage={g.damage} isFinishingBlow={g.finishingBlow} edgeBounce={effectiveEdgeBounce} stageSize={size} dominantOverride={g.dominantOverride} suppressEmbeddedIcon={dopamineActive} /> : null;
+      {ghosts.map(g => {
+        const rect = anchors.rect(`slot:${g.slot}`);
+        return rect ? <Ghost key={g.key} rect={rect} card={g.card} broken={g.broken} how={g.how} ms={g.ms} color={g.color} to={g.how === 'throw' ? foeImpact : null} order={g.order} morphSynergy={g.morphSynergy} dopamineMax={dopamineActive} dopamineProfile={g.dopamineProfile} weaponName={g.weaponName} weaponRarity={g.weaponRarity} damage={g.damage} isFinishingBlow={g.finishingBlow} edgeBounce={effectiveEdgeBounce} stageSize={size} dominantOverride={g.dominantOverride} suppressEmbeddedIcon={dopamineActive} /> : null;
       })}
-      {dopamineActive && <DopamineMaxLayer beats={fx.beats} allyVolleys={useCanvasAllyVolleys ? resolvedAllyVolleys : undefined} anchors={anchors} width={size.w} height={size.h} active={dopamineActive} reduced={Boolean(reducedMotion || !effects)} edgeBounce={effectiveEdgeBounce} />}
+      {dopamineActive && <DopamineMaxLayer beats={beats} allyVolleys={useCanvasAllyVolleys ? resolvedAllyVolleys : undefined} anchors={anchors} width={size.w} height={size.h} active={dopamineActive} reduced={Boolean(reducedMotion || !effects)} edgeBounce={effectiveEdgeBounce} />}
       {!useCanvasAllyVolleys && resolvedAllyVolleys.length > 0 && <CoopAllyVolleyOverlay volleys={resolvedAllyVolleys} mode={!effects || reducedMotion ? 'reduced' : 'classic'} />}
       <View style={[StyleSheet.absoluteFill, st.beatsOverlay]} pointerEvents="none">
-        {fx.beats.map(b => <BeatView key={b.key} beat={b} anchors={anchors} size={size} hideWeaponNameTags={hideWeaponNameTags} suppressKoBanner={suppressKoBanner} dopamineActive={dopamineActive} />)}
+        {beats.map(b => <BeatView key={b.key} beat={b} anchors={anchors} size={size} hideWeaponNameTags={hideWeaponNameTags} suppressKoBanner={suppressKoBanner} dopamineActive={dopamineActive} />)}
       </View>
     </View>
   );
