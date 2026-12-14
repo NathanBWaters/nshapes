@@ -51,22 +51,22 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
     case 'feature': {
       const f = CAMPAIGN_FEATURES[u.id];
       return {
-        kind: u.kind, name: f.name, revealed: f.name, secret: f.secret, bountySecret: f.secret,
+        kind: u.kind, name: f.name, revealed: f.name, secret: 'New Unlock', bountySecret: 'New Unlock',
         icon: getMechanic(f.mechanic).icon, headline: f.headline, tease: f.tease,
         badge: f.badge, accent: f.accent ?? DARK.gold, featureId: u.id,
       };
     }
     case 'fighter':
       return {
-        kind: u.kind, name: u.id, revealed: u.id, secret: 'A new fighter', bountySecret: 'A new fighter',
+        kind: u.kind, name: u.id, revealed: u.id, secret: 'Mystery Friend', bountySecret: 'Mystery Friend',
         icon: getFighter(u.id).icon, headline: 'New fighter unlocked!', tease: 'Someone wants to join your team.',
         badge: 'FIGHTER', accent: DARK.gold, fighter: u.id,
       };
     case 'weapon': {
       const w = getArmoryWeapon(u.id);
       return {
-        kind: u.kind, name: w?.name ?? '?', revealed: w?.name ?? '?', secret: 'A new weapon',
-        bountySecret: w?.name ?? 'Armory Weapon', icon: w?.icon ?? 'lorc/gems',
+        kind: u.kind, name: w?.name ?? '?', revealed: w?.name ?? '?', secret: 'Mystery Weapon',
+        bountySecret: 'Mystery Weapon', icon: w?.icon ?? 'lorc/gems',
         headline: 'New weapon unlocked!', tease: 'Something new for your Armory.',
         badge: w ? 'WEAPON' : null, accent: DARK.gold, weapon: w,
       };
@@ -87,8 +87,8 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
       return {
         kind: u.kind, name,
         revealed: parentWeapon ? `${name} (${parentWeapon.name})` : `Evolution: ${name}`,
-        secret: 'A weapon evolution',
-        bountySecret: parentWeapon ? `${parentWeapon.name} Evo: ${name}` : `Evo: ${name}`,
+        secret: 'Mystery Evolution',
+        bountySecret: 'Mystery Evolution',
         icon: evo?.icon ?? 'lorc/crystal-shine', headline: 'New evolution unlocked!', tease,
         badge: parentWeapon ? `${parentWeapon.name.toUpperCase()} EVOLUTION` : 'WEAPON EVOLUTION',
         accent: evo?.accent ?? '#7C3AED', evolutionWeapon: parentWeapon,
@@ -96,12 +96,12 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
     }
     case 'cosmetic': {
       const asset = describeWardrobeAsset(u.id);
-      const label = asset?.categoryLabel ?? 'Wardrobe';
+      const label = asset?.categoryLabel ?? 'Look';
       return {
         kind: u.kind, name: asset?.name ?? 'New Look',
         revealed: asset ? `${asset.name} (${label})` : 'New Look',
-        secret: `A new ${label.toLowerCase()}`,
-        bountySecret: asset ? `${asset.name} (${label})` : 'Wardrobe Look',
+        secret: `Mystery ${label}`,
+        bountySecret: `Mystery ${label}`,
         icon: asset?.icon ?? 'delapouite/jester-hat', headline: 'New look unlocked!',
         tease: asset?.tagline ?? 'Fresh style for your fighter!',
         badge: label.toUpperCase(), accent: '#EC4899',
@@ -111,13 +111,8 @@ export const describeUnlockable = (u: Unlockable): UnlockableDisplay => {
   }
 };
 
-export const describeRewardUnlocks = (reward: RewardDef, save?: AdventureSave): UnlockableDisplay[] =>
-  unlockablesOf(reward).map(u => {
-    const d = describeUnlockable(u);
-    return u.kind === 'weapon' && save?.armory.includes(u.id)
-      ? { ...d, secret: `${d.name} level-up`, bountySecret: `${d.name} level-up` }
-      : d;
-  });
+export const describeRewardUnlocks = (reward: RewardDef, _save?: AdventureSave): UnlockableDisplay[] =>
+  unlockablesOf(reward).map(u => describeUnlockable(u));
 
 export const pathKind = (levelId: string): string => {
   const level = getLevel(levelId);

@@ -67,7 +67,7 @@ const fail = (status: number, error: string): ErrRes => ({ ok: false, status, er
 
 const RENAME_RATE_LIMIT_MAX = 12;
 const RENAME_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
-const AUTH_FEEDBACK_ERR = 'Provide a social bearer token or valid playerCode.';
+const AUTH_FEEDBACK_ERR = 'Please reconnect your profile to send feedback.';
 const canonicalPair = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, a]);
 
 function constantTimeEqual(a: string, b: string): boolean {
@@ -300,7 +300,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
       const code = generateSocialCode(len);
       if (!sqlOne(this.sql, `SELECT ${col} FROM ${table} WHERE ${col} = ? LIMIT 1`, code)) return code;
     }
-    throw new Error(`Unable to allocate unique ${label}`);
+    throw new Error(`Could not create a fresh ${label} right now — please try again.`);
   }
 
   private getFriendIdSet(playerId: string): Set<string> {
@@ -383,7 +383,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
   async getProfile(bearerToken?: string | null): Promise<{ ok: true; profile: SocialProfile } | ErrRes> {
     const authed = await this.authenticate(bearerToken);
-    return authed ? { ok: true, profile: rowToProfile(authed) } : fail(401, 'Unauthorized');
+    return authed ? { ok: true, profile: rowToProfile(authed) } : fail(401, 'Your session expired — please reconnect and try again.');
   }
 
   async upsertProfile(
@@ -393,7 +393,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
     const now = Date.now();
     const hasTokenHeader = typeof bearerToken === 'string' && bearerToken.trim().length > 0;
     const authed = hasTokenHeader ? await this.authenticate(bearerToken) : null;
-    if (hasTokenHeader && !authed) return fail(401, 'Invalid or expired session token.');
+    if (hasTokenHeader && !authed) return fail(401, 'Your session expired — please reconnect and try again.');
 
     if (authed) {
       const requestedRaw = typeof req.displayName === 'string' ? req.displayName : '';
@@ -433,7 +433,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
   async patchProfile(req: PatchProfileRequest, bearerToken?: string | null): Promise<{ ok: true; profile: SocialProfile } | NameErrRes> {
     const authed = await this.authenticate(bearerToken);
-    if (!authed) return fail(401, 'Unauthorized');
+    if (!authed) return fail(401, 'Your session expired — please reconnect and try again.');
     return this.applyProfileUpdate(authed, {
       renameRaw: req.displayName !== undefined ? req.displayName : null,
       fighter: trimStr(req.fighter, 32) ?? authed.fighter, wardrobe: req.wardrobe, now: Date.now(),
@@ -442,7 +442,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
   async listFriends(bearerToken?: string | null): Promise<{ ok: true; friends: SocialFriendEntry[] } | ErrRes> {
     const authed = await this.authenticate(bearerToken);
-    if (!authed) return fail(401, 'Unauthorized');
+    if (!authed) return fail(401, 'Your session expired — please reconnect and try again.');
     const rows = sqlAll<FriendJoinRow>(
       this.sql,
       `SELECT p.player_id, p.display_name, p.has_custom_name, p.fighter, p.wardrobe_json, p.friend_code, f.paired_at
@@ -455,9 +455,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
   async pairFriend(rawFriendCode: string, bearerToken?: string | null): Promise<{ ok: true; data: PairFriendResponse } | ErrRes> {
     const authed = await this.authenticate(bearerToken);
-    if (!authed) return fail(401, 'Unauthorized');
+    if (!authed) return fail(401, 'Your session expired — please reconnect and try again.');
     const code = normalizeFriendCode(rawFriendCode);
-    if (!code) return fail(400, 'Invalid 6-character friend code.');
+    if (!code) return fail(400, 'Please enter a valid 6-character Friend Code.');
     const target = sqlOne<ProfileRow>(this.sql, `SELECT * FROM profiles WHERE friend_code = ? LIMIT 1`, code);
     if (!target) return fail(404, 'No player found with that friend code.');
     if (target.player_id === authed.player_id) return fail(400, 'You cannot add your own friend code.');
@@ -470,8 +470,8 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
   async removeFriend(friendPlayerId: string, bearerToken?: string | null): Promise<{ ok: true; removed: boolean } | ErrRes> {
     const authed = await this.authenticate(bearerToken);
-    if (!authed) return fail(401, 'Unauthorized');
-    if (!friendPlayerId || typeof friendPlayerId !== 'string') return fail(400, 'Missing friend id.');
+    if (!authed) return fail(401, 'Your session expired — please reconnect and try again.');
+    if (!friendPlayerId || typeof friendPlayerId !== 'string') return fail(400, 'Could not find that friend — please try again.');
     const [a, b] = canonicalPair(authed.player_id, friendPlayerId.trim());
     const existed = Boolean(sqlOne(this.sql, `SELECT player_a FROM friendships WHERE player_a = ? AND player_b = ?`, a, b));
     this.sql.exec(`DELETE FROM friendships WHERE player_a = ? AND player_b = ?`, a, b);
@@ -480,8 +480,8 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
   async submitRun(req: SubmitRunRequest, bearerToken?: string | null): Promise<{ ok: true; data: SubmitRunResponse; deduped?: boolean } | ErrRes> {
     const authed = await this.authenticate(bearerToken);
-    if (!authed) return fail(401, 'Unauthorized');
-    if (!isValidScope(req.scope)) return fail(400, 'Invalid leaderboard scope.');
+    if (!authed) return fail(401, 'Your session expired — please reconnect and try again.');
+    if (!isValidScope(req.scope)) return fail(400, 'Could not save score to that leaderboard.');
 
     const scope = req.scope.trim();
     const stats = sanitizeStats(req.stats);
@@ -540,7 +540,7 @@ export class SocialHub extends DurableObject<SocialEnv> {
   async getLeaderboard(
     params: { scope: string; metric?: string | null; view?: string | null; limit?: number }, bearerToken?: string | null,
   ): Promise<{ ok: true; data: LeaderboardResponse } | ErrRes> {
-    if (!isValidScope(params.scope)) return fail(400, 'Invalid leaderboard scope.');
+    if (!isValidScope(params.scope)) return fail(400, 'Could not load that leaderboard — try refreshing.');
     const scope = params.scope.trim();
     const metric: SocialMetric = isValidSocialMetric(params.metric) ? params.metric : 'dpm';
     const view: SocialAudience = isValidSocialAudience(params.view) ? params.view : 'global';
@@ -565,9 +565,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
   async getReplay(rawReplayId: string): Promise<{ ok: true; data: SocialReplayResponse } | ErrRes> {
     const replayId = normalizeReplayId(rawReplayId);
-    if (!replayId) return fail(400, 'Invalid replay id.');
+    if (!replayId) return fail(400, "That replay code doesn't look right — double-check it and try again.");
     const row = this.getRunByReplayId(replayId);
-    if (!row) return fail(404, 'Replay not found.');
+    if (!row) return fail(404, "We couldn't find that replay — it may have expired.");
     return { ok: true, data: { ...rowToRunBase(row), replayBundle: safeJsonParse<SocialReplayBundle | null>(row.replay_bundle_json ?? null, null) } };
   }
 
@@ -618,10 +618,10 @@ export class SocialHub extends DurableObject<SocialEnv> {
   }
 
   async upsertFeedback(body: SubmitItemFeedbackRequest, token?: string | null): Promise<{ ok: true; entry: ItemFeedbackEntry; created: boolean } | ErrRes> {
-    if (!body || !isValidFeedbackTargetType(body.targetType)) return fail(400, 'Invalid targetType.');
+    if (!body || !isValidFeedbackTargetType(body.targetType)) return fail(400, 'Could not recognize that item category.');
     const targetId = sanitizeFeedbackTargetId(body.targetId);
-    if (!targetId) return fail(400, 'Missing targetId.');
-    if (!isValidFeedbackVerdict(body.verdict)) return fail(400, 'Invalid verdict.');
+    if (!targetId) return fail(400, 'Please pick an item before sending feedback.');
+    if (!isValidFeedbackVerdict(body.verdict)) return fail(400, 'Please choose a rating before sending feedback.');
     const identity = await this.resolveFeedbackIdentity(token, body.playerCode);
     if (!identity) return fail(401, AUTH_FEEDBACK_ERR);
 
@@ -693,9 +693,9 @@ export class SocialHub extends DurableObject<SocialEnv> {
   }
 
   async deleteMyFeedback(rawTargetType: string, rawTargetId: string, token?: string | null, rawPlayerCode?: string | null): Promise<{ ok: true; removed: boolean } | ErrRes> {
-    if (!isValidFeedbackTargetType(rawTargetType)) return fail(400, 'Invalid targetType.');
+    if (!isValidFeedbackTargetType(rawTargetType)) return fail(400, 'Could not recognize that item category.');
     const targetId = sanitizeFeedbackTargetId(rawTargetId);
-    if (!targetId) return fail(400, 'Invalid targetId.');
+    if (!targetId) return fail(400, 'Could not find that feedback entry.');
     const identity = await this.resolveFeedbackIdentity(token, rawPlayerCode);
     if (!identity) return fail(401, AUTH_FEEDBACK_ERR);
     const ids = this.feedbackOwnerIds(identity.playerId, rawPlayerCode);
@@ -759,11 +759,11 @@ export class SocialHub extends DurableObject<SocialEnv> {
 
   async resolveFeedback(id: string, body: ResolveItemFeedbackRequest, adminKey?: string | null): Promise<{ ok: true; entry: ItemFeedbackEntry } | ErrRes> {
     const expectedKey = (this.env.FEEDBACK_ADMIN_KEY || '').trim();
-    if (!expectedKey) return fail(503, 'FEEDBACK_ADMIN_KEY is not configured on Worker.');
+    if (!expectedKey) return fail(503, 'Feedback admin controls are currently unavailable.');
     const provided = (adminKey || '').trim();
-    if (!provided || !constantTimeEqual(provided, expectedKey)) return fail(401, 'Unauthorized admin key.');
+    if (!provided || !constantTimeEqual(provided, expectedKey)) return fail(401, 'Admin sign-in failed — check your key and try again.');
     const cleanId = sanitizeFeedbackText(id, 80);
-    if (!cleanId) return fail(400, 'Missing feedback id.');
+    if (!cleanId) return fail(400, 'Could not find that feedback entry.');
     const existing = sqlOne<ItemFeedbackRow>(this.sql, `SELECT * FROM item_feedback WHERE id = ? LIMIT 1`, cleanId);
     if (!existing) return fail(404, 'Feedback entry not found.');
 

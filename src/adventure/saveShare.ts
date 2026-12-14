@@ -44,29 +44,29 @@ export const encodeFullSaveBackup = (
 };
 
 export const decodeFullSaveBackup = (rawCode: string): DecodeFullSaveResult => {
-  if (!rawCode || typeof rawCode !== 'string') return fail('Backup code is empty.');
+  if (!rawCode || typeof rawCode !== 'string') return fail('Please paste your backup code first.');
   const parts = rawCode.trim().replace(/\s+/g, '').split(':');
   if (parts.length !== 3 || parts[0] !== SAVE_BACKUP_PREFIX) {
-    return fail('Unrecognized backup code format (expected NSHAPES1:...).');
+    return fail("That doesn't look like a TrioEvo backup code — make sure you copied the whole code.");
   }
   const [, checksum, b64] = parts;
-  if (!b64) return fail('Backup code payload is empty.');
+  if (!b64) return fail('That backup code looks incomplete — try copying the whole code again.');
   if (checksum.toUpperCase() !== computeBackupChecksum(b64)) {
-    return fail('Backup code checksum mismatch — check for missing or altered characters.');
+    return fail('That backup code looks incomplete or mistyped — try copying the whole code again.');
   }
   const json = decodeBase64Url(b64);
-  if (!json) return fail('Backup code contains invalid base64 characters.');
+  if (!json) return fail('That backup code looks incomplete — try copying the whole code again.');
   try {
     const parsed = JSON.parse(json) as Partial<FullSaveBackupPayload>;
-    if (!parsed || typeof parsed !== 'object' || parsed.v !== 1) return fail('Unsupported backup code version.');
+    if (!parsed || typeof parsed !== 'object' || parsed.v !== 1) return fail('That backup code is from a different game version and cannot be restored here.');
     const adventure = hydrateAdventureSave(parsed.adventure);
-    if (!adventure) return fail('Backup code contains an invalid Adventure save.');
+    if (!adventure) return fail("We couldn't read the Adventure progress in that backup code.");
     const spireMeta = hydrateSpireMeta(parsed.spireMeta);
-    if (!spireMeta) return fail('Backup code contains invalid Starfall Summit career data.');
+    if (!spireMeta) return fail("We couldn't read the Starfall Summit progress in that backup code.");
     let spireRun: SpireRun | null = null;
     if (parsed.spireRun !== null && parsed.spireRun !== undefined) {
       spireRun = hydrateSpireRun(parsed.spireRun);
-      if (!spireRun) return fail('Backup code contains an invalid Starfall Summit climb.');
+      if (!spireRun) return fail("We couldn't read the saved climb in that backup code.");
     }
     const spotlight =
       parsed.spotlight && typeof parsed.spotlight === 'object' && !Array.isArray(parsed.spotlight)
@@ -74,7 +74,7 @@ export const decodeFullSaveBackup = (rawCode: string): DecodeFullSaveResult => {
         : undefined;
     return { ok: true, adventure, spireMeta, spireRun, ...(spotlight ? { spotlight } : {}) };
   } catch {
-    return fail('Backup code JSON could not be parsed.');
+    return fail("That backup code couldn't be read — try copying the whole code again.");
   }
 };
 

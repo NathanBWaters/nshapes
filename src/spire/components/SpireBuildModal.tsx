@@ -89,7 +89,7 @@ const SpireBuildModal: React.FC<Props> = ({ visible, run, onReorderWeapon, onSel
           <View style={st.headerMeta}>
             <Eyebrow text={`YOUR GEAR · Seed ${run.seed}`} color="#EBD6B3" />
             <Text style={st.title} numberOfLines={1}>{run.fighter}</Text>
-            <Text style={st.sub}>♥ {run.hearts}/{run.maxHearts} · {run.coins}¢ · +{bonusDmg} dmg · +{bonusClock}s clock</Text>
+            <Text style={st.sub}>♥ {run.hearts}/{run.maxHearts} · {run.coins.toLocaleString('en-US')} coins · +{bonusDmg} dmg · +{bonusClock}s clock</Text>
           </View>
           <SpotlightHelpButton tourId="spire_build_evolutions" compact dark testID="spire-build-help-btn" />
           <SpireTactilePressable small onPress={onClose} style={st.closeBtn} accessibilityLabel="Close" accessibilityRole="button">

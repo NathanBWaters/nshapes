@@ -17,6 +17,7 @@ import { formatParryCounterMeta } from '@/utils/cardVisuals';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { formatRemainingTime } from '@/utils/timeFormat';
+import { formatCoins } from '@/utils/currency';
 import { formatVsFoe } from '@/adventure/battleLabels';
 import { getBiome } from '@/adventure/data/biomes';
 import { foeDisplay, type FoeDisplay } from '@/adventure/data/foes';
@@ -180,10 +181,9 @@ const SummitParryCard: React.FC<{ spec: ParrySpec; isNew: boolean; testID?: stri
   const isSpecific = spec.counter.kind !== 'any';
   const windupSec = Math.round(spec.windupMs / 1000);
   const penaltyShort = shortParryPenaltyLabel(spec);
-  const staggerBonusPct = Math.round((PARRY_RULES.staggerDamageMult - 1) * 100);
   const helperCopy = isSpecific
-    ? `${formatParryCounterAction(meta.label)} during wind-up to Parry — Gold Zone stuns (+${staggerBonusPct}% & +${PARRY_RULES.staggerFlatBonus} bonus damage)!`
-    : `Match inside the Gold Zone for a PERFECT Parry — stuns the enemy so your next hits deal +${staggerBonusPct}% and +${PARRY_RULES.staggerFlatBonus} bonus damage!`;
+    ? `${formatParryCounterAction(meta.label)} during wind-up to Counter (+${PARRY_RULES.counterParryFlat} & ×${PARRY_RULES.counterParryMult}) — Gold Zone explodes for +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult}!`
+    : `Make any match during wind-up to Counter (+${PARRY_RULES.anyParryFlat} & ×${PARRY_RULES.anyParryMult}) — Gold Zone explodes for +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult}!`;
 
   return (
     <View style={st.parryCardHost}>
@@ -248,6 +248,7 @@ interface Props {
   run: SpireRun;
   encounter: SpireEncounter;
   coopReady?: SpireCoopReadyBarrier;
+  hasSeenCounter?: boolean;
   onFight: () => void;
   onInspectBuild: () => void;
   onReorderWeapon?: (fromIndex: number, toIndex: number) => void;
@@ -261,6 +262,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
   run,
   encounter,
   coopReady,
+  hasSeenCounter = true,
   onFight,
   onInspectBuild,
   onReorderWeapon,
@@ -283,7 +285,9 @@ const SpireEncounterPreview: React.FC<Props> = ({
   const heldWeapons = useMemo(() => spireHeldWeapons(run), [run]);
   const beltSynergies = useMemo(() => summarizeBeltSynergies(run.weapons), [run.weapons]);
   const armedEvoCount = useMemo(() => Object.keys(spireEquippedEvolutions(run)).length, [run]);
+  const isFirstAnyCounter = encounter.parry.counter.kind === 'any' && !hasSeenCounter && run.stats.floorsCleared === 0 && run.stats.parries === 0;
   const isFirstSpecificCounter = encounter.parry.counter.kind !== 'any' && !run.seenSpecificCounter;
+  const isNewParry = isFirstSpecificCounter || isFirstAnyCounter;
   const challenges = encounter.challenges ?? [];
   const encounterDimensions = encounter.dimensions ?? encounter.foes[0]?.dimensions ?? null;
   const hasMultiWaveDim = encounter.foes.length > 1 && encounter.foes.some(f => Boolean(f.dimensions));
@@ -320,7 +324,9 @@ const SpireEncounterPreview: React.FC<Props> = ({
   const isWaitingAlly = Boolean(coopReady && coopReady.localReady && !coopReady.allyReady);
   const fightBtnLabel = coopReady
     ? isWaitingAlly
-      ? `Waiting for ${coopReady.allyName}…`
+      ? coopReady.totalPlayers && coopReady.totalPlayers > 2
+        ? `Waiting for ${coopReady.allyName} (${coopReady.readyCount ?? 1}/${coopReady.totalPlayers} ready)…`
+        : `Waiting for ${coopReady.allyName}…`
       : coopReady.allyReady
         ? 'Fight Together Now!'
         : 'Ready to Fight!'
@@ -466,7 +472,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                   )}
 
                   <SpotlightTarget id="spire:preview-parry" scrollRef={scrollRef}>
-                    <SummitParryCard spec={encounter.parry} isNew={isFirstSpecificCounter} testID="spire-preview-parry" />
+                    <SummitParryCard spec={encounter.parry} isNew={isNewParry} testID="spire-preview-parry" />
                   </SpotlightTarget>
 
                   {encounter.hazards && <HazardNotices hazards={encounter.hazards} testID="spire-preview-hazards" />}
@@ -486,7 +492,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                       <View style={st.lootPill}>
                         <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={6} />
                         <CraftIcon name="coin" size={16} />
-                        <Text style={st.lootCoinText}>{encounter.coinReward}¢</Text>
+                        <Text style={st.lootCoinText}>{formatCoins(encounter.coinReward)}</Text>
                       </View>
                       <View style={st.lootPill}>
                         <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={6} />
@@ -568,9 +574,9 @@ const SpireEncounterPreview: React.FC<Props> = ({
           compactLandscape={isShortLandscape}
           style={st.footerPaper}
           statusBanner={
-            coopReady && (coopReady.localReady || coopReady.allyReady) ? (
+            coopReady && !isWaitingAlly && coopReady.allyReady ? (
               <View style={st.coopReadyStrip} testID="spire-preview-coop-status">
-                <CraftIcon name={isWaitingAlly ? 'stopwatch' : 'check-badge'} size={15} />
+                <CraftIcon name="check-badge" size={15} />
                 <Text style={spireUiStyles.coopReadyText}>{formatCoopWaitText(coopReady)}</Text>
               </View>
             ) : undefined

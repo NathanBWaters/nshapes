@@ -205,6 +205,8 @@ export interface SetContext {
   isEcho?: boolean;
   /** True when Rift should not retrigger on time gain from this Set */
   noRiftRetrigger?: boolean;
+  /** Whether the Set landed a Counter / Perfect Counter */
+  parryKind?: 'parry' | 'perfect' | null;
   /** Matched cards snapshot for `traitMatch` / `cardInSet` conditions */
   matchedCards?: readonly Card[];
   /** Board slots of the matched cards */

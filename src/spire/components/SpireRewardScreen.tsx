@@ -14,6 +14,7 @@ import { WeaponAvatar } from '@/components/weapons';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { CoinIcon, formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { useColorblind } from '@/utils/cardColors';
 import { SCALE, SPRING } from '@/utils/motion';
@@ -259,7 +260,7 @@ const SpireRewardScreen: React.FC<Props> = ({
 
   const scoreTiles = useMemo<ResultsScoreTile[]>(() => {
     const tiles: ResultsScoreTile[] = [
-      { key: 'coins', testID: 'spire-reward-coins-earned', label: 'COINS', value: `+${reward.coinsEarned}¢`, hot: reward.coinsEarned >= 25 },
+      { key: 'coins', testID: 'spire-reward-coins-earned', label: 'COINS', craftIcon: 'coin' as const, value: formatCoins(reward.coinsEarned, { signed: true }), hot: reward.coinsEarned >= 25 },
     ];
     if (timeLeftSec !== undefined) {
       tiles.push({ key: 'timer', testID: 'spire-reward-time-left', label: 'TIMER', value: formatRemainingTimeLeft(timeLeftSec) });
@@ -522,7 +523,8 @@ const SpireRewardScreen: React.FC<Props> = ({
                       style={[st.rerollBtn, rerollCost === 0 && st.freeRerollBtn, !canReroll && { opacity: 0.4 }]}
                     >
                       <Icon name="lorc/cycle" size={13} color={PAPER.ink} />
-                      <Text style={st.rerollText}>{rerollCost === 0 ? 'Free Reroll!' : `Reroll (${rerollCost}¢)`}</Text>
+                      {rerollCost > 0 && <CoinIcon size={13} />}
+                      <Text style={st.rerollText}>{rerollCost === 0 ? 'Free Reroll!' : `Reroll (${formatCoins(rerollCost)})`}</Text>
                     </SpireTactilePressable>
                   </View>
                 )}
@@ -638,7 +640,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                         variant="cream"
                         size="sm"
                         fullWidth
-                        label={`Skip Weapon (+${SKIP_WEAPON_COINS}¢)`}
+                        label={`Skip Weapon (+${formatCoins(SKIP_WEAPON_COINS)} coins)`}
                         onPress={() => { sfx('click'); setSwapIdx(null); setConfirmSkip(false); onSkipWeapon(); }}
                       />
                     </View>
@@ -677,11 +679,12 @@ const SpireRewardScreen: React.FC<Props> = ({
                   style={[st.rerollBtn, !canRerollEvos && { opacity: 0.4 }]}
                 >
                   <Icon name="lorc/cycle" size={13} color={PAPER.ink} />
-                  <Text style={st.rerollText}>{`Reroll (${EVOLUTION_REROLL_COST}¢)`}</Text>
+                  <CoinIcon size={13} />
+                  <Text style={st.rerollText}>{`Reroll (${formatCoins(EVOLUTION_REROLL_COST)})`}</Text>
                 </SpireTactilePressable>
               )}
             </View>
-            <Text style={st.evoSub}>Awaken 1 Evolution on your belt — or reroll for {EVOLUTION_REROLL_COST}¢.</Text>
+            <Text style={st.evoSub}>Awaken 1 Evolution on your belt — or reroll for {formatCoins(EVOLUTION_REROLL_COST)} coins.</Text>
             {reward.evolutionClaimed ? (
               <TornBanner tone="sage" icon="lorc/crystal-shine" testID="spire-evo-claimed-banner">
                 <Text style={st.claimedStripText}>Evolution awakened on your belt!</Text>

@@ -95,7 +95,7 @@ describe('D2 — Unified Overshield & Nine Lives', () => {
   it('consumes waveShields before persistent shields, blocks ANY heart loss (mistake, trap, thorns, Hot Potato, unparried strike), emits shieldBlocked & bumps shields', () => {
     let s = withWeapons(startV2Fight([], {}, {
       fighter: 'Axolotl',
-      foes: [{ name: 'Parry Foe', hp: 500_000, parry: { attackName: 'Slam', icon: 'lorc/cat', counter: { kind: 'any' }, cooldownMs: 8000, windupMs: 5000, perfectWindowMs: 1500, penalty: 'heart', staggerMs: 4000 } }],
+      foes: [{ name: 'Parry Foe', hp: 500_000, parry: { attackName: 'Slam', icon: 'lorc/cat', counter: { kind: 'any' }, cooldownMs: 8000, windupMs: 5000, perfectWindowMs: 1500, penalty: 'heart' } }],
     }), relic([{ trigger: { on: 'shieldBlocked' }, effects: [{ do: 'damage', amount: 17 }], callout: 'ShieldBash!' }]));
     s = { ...s, board: cleanBoard(), hearts: 4, maxHearts: 4, waveShields: 1, shields: 4 };
 
@@ -500,7 +500,7 @@ describe('D10 — Key P0 Bugfixes', () => {
     expect(getWeaponEvolution('collectors-album:mint-completion')!.source.modifiers?.setMultPerScale?.[0]).toEqual({ scale: 'banishedColors', perUnit: 0.4, cap: 2 });
 
     let decoy = triggerEvo(startV2Fight(['decoy'], { decoy: 'decoy:red-herring' }, {
-      foes: [{ name: 'Striker', hp: 5000, parry: { attackName: 'Strike', icon: 'lorc/cat', counter: { kind: 'any' }, cooldownMs: 8000, windupMs: 4000, perfectWindowMs: 1200, penalty: 'heart', staggerMs: 3000 } }],
+      foes: [{ name: 'Striker', hp: 5000, parry: { attackName: 'Strike', icon: 'lorc/cat', counter: { kind: 'any' }, cooldownMs: 8000, windupMs: 4000, perfectWindowMs: 1200, penalty: 'heart' } }],
       seed: 57,
     }), 'decoy');
     const db = cleanBoard(); db[4] = { ...db[4], decoyOf: db[0].id };

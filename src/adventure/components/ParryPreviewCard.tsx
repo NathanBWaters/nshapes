@@ -46,10 +46,9 @@ const ParryPreviewCard: React.FC<Props> = ({ spec, compact = false, isNew = fals
   const isSpecific = spec.counter.kind !== 'any';
   const windupSec = Math.round(spec.windupMs / 1000);
   const penaltyShort = shortPenaltyLabel(spec);
-  const staggerBonusPct = Math.round((PARRY_RULES.staggerDamageMult - 1) * 100);
   const helperCopy = isSpecific
-    ? `${formatCounterAction(meta.label)} during wind-up to Parry — Gold Zone stuns (+${staggerBonusPct}% & +${PARRY_RULES.staggerFlatBonus} bonus damage)!`
-    : `Match inside the Gold Zone for a PERFECT Parry — stuns the enemy so your next hits deal +${staggerBonusPct}% and +${PARRY_RULES.staggerFlatBonus} bonus damage!`;
+    ? `${formatCounterAction(meta.label)} during wind-up to Counter (+${PARRY_RULES.counterParryFlat} & ×${PARRY_RULES.counterParryMult}) — Gold Zone explodes for +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult}!`
+    : `Make any match during wind-up to Counter (+${PARRY_RULES.anyParryFlat} & ×${PARRY_RULES.anyParryMult}) — Gold Zone explodes for +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult}!`;
   const craftIcon = parryCraftIconFor(spec.icon);
 
   return (

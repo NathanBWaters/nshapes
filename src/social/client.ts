@@ -3,6 +3,7 @@
  */
 import { DEFAULT_SHARE_BASE_URL } from '@/adventure/dailySeed';
 import { resolveCoopServerConfig } from '@/coop/config';
+import { toFriendlyError } from '@/utils/friendlyError';
 import { SocialProfileStorage, generateDefaultDisplayName } from './profile';
 import {
   normalizeFriendCode, normalizeReplayId, sanitizeDisplayName, type FrozenWardrobeSnapshot,
@@ -46,7 +47,7 @@ async function requestJson<T>(
   options: SocialClientOptions = {},
 ): Promise<JsonResult<T>> {
   const fetcher = options.fetchImpl ?? globalThis.fetch;
-  if (typeof fetcher !== 'function') return { ok: false, status: 0, error: 'Network unavailable.' };
+  if (typeof fetcher !== 'function') return { ok: false, status: 0, error: "Couldn't connect right now — check your internet and try again." };
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...((init.headers as Record<string, string> | undefined) ?? {}),
@@ -58,13 +59,14 @@ async function requestJson<T>(
     let parsed: Record<string, unknown> = {};
     try { parsed = text ? (JSON.parse(text) as Record<string, unknown>) : {}; } catch { parsed = {}; }
     if (!res.ok) {
-      const error = typeof parsed.error === 'string' ? parsed.error : `Request failed (${res.status})`;
+      const rawErr = typeof parsed.error === 'string' ? parsed.error : `HTTP ${res.status}`;
+      const error = toFriendlyError(rawErr, 'The game server is taking a quick breather — try again in a moment.');
       const reason = typeof parsed.reason === 'string' ? (parsed.reason as UsernameInvalidReason) : undefined;
       return { ok: false, status: res.status, error, ...(reason ? { reason } : {}) };
     }
     return { ok: true, data: parsed as T };
   } catch (err) {
-    return { ok: false, status: 0, error: err instanceof Error ? err.message : 'Unable to reach TrioEvo server.' };
+    return { ok: false, status: 0, error: toFriendlyError(err, "Couldn't reach the server. Check your internet and try again.") };
   }
 }
 
@@ -85,7 +87,7 @@ async function mintFreshProfile(
 ): Promise<{ ok: true; profile: SocialProfileWithToken } | { ok: false; status: number; error: string; reason?: UsernameInvalidReason }> {
   const res = await requestJson<{ profile: SocialProfileWithToken; created: boolean }>('/social/profile', { method: 'POST', body: JSON.stringify(params) }, options);
   if (!res.ok) return res;
-  if (!res.data.profile?.token) return { ok: false, status: 500, error: 'Missing session token.' };
+  if (!res.data.profile?.token) return { ok: false, status: 500, error: "Couldn't finish setting up your profile — please try again." };
   const saved: SocialProfileWithToken = { ...res.data.profile, hasCustomName: Boolean(res.data.profile.hasCustomName ?? params.hasCustomName) };
   SocialProfileStorage.save(saved);
   SocialProfileStorage.savePendingUsername(null);
@@ -289,12 +291,12 @@ export async function fetchSocialReplay(
   replayId: string, options: SocialClientOptions = {},
 ): Promise<{ ok: true; data: SocialReplayResponse } | { ok: false; error: string }> {
   const clean = normalizeReplayId(replayId);
-  if (!clean) return { ok: false, error: 'Invalid replay code.' };
+  if (!clean) return { ok: false, error: "That replay code doesn't look right — double-check it and try again." };
   const res = await requestJson<SocialReplayResponse>(`/social/replay/${encodeURIComponent(clean)}`, { method: 'GET' }, options);
   if (!res.ok) return { ok: false, error: res.error };
   const d = res.data as Partial<SocialReplayResponse> | null | undefined;
   if (!d || typeof d !== 'object' || typeof d.replayId !== 'string' || (d.mode !== 'adventure' && d.mode !== 'summit') || typeof d.fighter !== 'string' || !d.stats || typeof d.stats !== 'object' || !d.build || typeof d.build !== 'object') {
-    return { ok: false, error: 'Replay payload is unavailable or malformed.' };
+    return { ok: false, error: "This replay couldn't be loaded — it may be incomplete or expired." };
   }
   replayCache.set(`${resolveSocialHttpBaseUrl(options.serverBaseUrl)}|${clean}`, d as SocialReplayResponse);
   return { ok: true, data: d as SocialReplayResponse };

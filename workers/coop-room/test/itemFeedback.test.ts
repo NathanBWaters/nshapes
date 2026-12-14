@@ -126,9 +126,9 @@ describe('SocialHub Worker — Item Feedback (Weapons, Evolutions, Passives & Fi
     expect(createdSfx.entry.fightContext?.sfxMode).toBe('Full Proc (Cue + Sting)');
 
     await submitFeedback({
-      ...sfxBase, targetType: 'board_sfx', targetId: 'perfect_parry', targetName: 'Perfect Parry Stagger',
+      ...sfxBase, targetType: 'board_sfx', targetId: 'perfect_parry', targetName: 'Perfect Counter Explosion',
       verdict: 'love', tags: ['sfx_fits_song', 'sfx_great_punch'], note: 'Sounds electric over Redline Interceptor!',
-      copySnapshot: 'Payouts & Parries SFX: Perfect Parry Stagger | Cue: perfectParry',
+      copySnapshot: 'Payouts & Parries SFX: Perfect Counter Explosion | Cue: perfectParry',
       fightContext: songCtx('redline-interceptor', 'Redline Interceptor'),
     }, { token: nathan.token });
     const sfxList = await socialJson<ListItemFeedbackResponse>('/feedback?targetType=weapon_sfx&status=open');

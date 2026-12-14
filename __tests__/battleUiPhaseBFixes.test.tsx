@@ -89,31 +89,40 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
   beforeEach(() => clearReanimatedCalls());
   afterEach(() => jest.useRealTimers());
 
-  it('ParryIntentBar deflect wipe survives 250ms Stagger ticks without cancelling mid-bar and resets cleanly on exit', () => {
+  it('ParryIntentBar stays collapsed on calm, holds a 340ms shatter explosion on Counter across calm ticks, and collapses cleanly after hold', () => {
+    jest.useFakeTimers();
     const spec: ParrySpec = { attackName: 'Prism Dive', icon: 'lorc/sword-clash', counter: { kind: 'any' }, cooldownMs: 12000, windupMs: 12000, perfectWindowMs: 3000, penalty: 'heart' };
+    const calmParry: ParryState = { phase: 'calm', msLeft: 12000, durationMs: 12000, warned: false, stallsUsed: 0, parries: 0, perfectParries: 0, spec };
     const windupParry: ParryState = { phase: 'windup', msLeft: 6000, durationMs: 12000, warned: false, stallsUsed: 0, parries: 0, perfectParries: 0, spec, perfectStartPct: 0.4, perfectEndPct: 0.65 };
 
-    const view = render(wrap(<ParryIntentBar parry={windupParry} active effects />));
-    clearReanimatedCalls();
-    view.rerender(wrap(<ParryIntentBar parry={{ ...windupParry, phase: 'staggered', msLeft: 5000, durationMs: 5000 }} active effects />));
-    expect(reanimatedCalls.withSequence.length).toBeGreaterThanOrEqual(2);
-    const cancelledOnEnter = new Set(reanimatedCalls.cancelAnimation.map(([sv]) => sv));
-    expect(cancelledOnEnter.size).toBeGreaterThanOrEqual(2);
+    const view = render(wrap(<ParryIntentBar parry={calmParry} active effects />));
+    expect(view.getByTestId('parry-tray').props.pointerEvents).toBe('none');
+    expect(view.getByTestId('run-parry-bar').props.accessibilityState.expanded).toBe(false);
+    expect(view.queryByTestId('parry-shatter-cracks')).toBeNull();
+
+    view.rerender(wrap(<ParryIntentBar parry={windupParry} active effects />));
+    expect(view.getByTestId('parry-tray').props.pointerEvents).toBe('box-none');
+    expect(view.getByTestId('run-parry-bar').props.accessibilityState.expanded).toBe(true);
 
     clearReanimatedCalls();
-    view.rerender(wrap(<ParryIntentBar parry={{ ...windupParry, phase: 'staggered', msLeft: 4750, durationMs: 5000 }} active effects />));
-    const cancelledOnTick = new Set(reanimatedCalls.cancelAnimation.map(([sv]) => sv));
-    expect(cancelledOnTick.size).toBe(1);
-    const fillSv = [...cancelledOnTick][0];
-    const deflectWipeSv = [...cancelledOnEnter].find(sv => sv !== fillSv);
-    expect(deflectWipeSv).toBeDefined();
-    expect(cancelledOnTick.has(deflectWipeSv)).toBe(false);
+    view.rerender(wrap(<ParryIntentBar parry={{ ...windupParry, phase: 'calm', msLeft: 12000, durationMs: 12000, parries: 1, perfectParries: 1 }} active effects />));
+    expect(view.getByTestId('parry-tray').props.pointerEvents).toBe('box-none');
+    expect(view.getByTestId('parry-shatter-cracks')).toBeTruthy();
+    expect(view.getByTestId('parry-shatter-ring')).toBeTruthy();
+    expect(view.getByTestId('parry-shatter-shards')).toBeTruthy();
+    expect(reanimatedCalls.withSequence.length).toBeGreaterThanOrEqual(1);
+
+    // Mid-explosion calm tick must NOT cancel the shatter hold
+    clearReanimatedCalls();
+    view.rerender(wrap(<ParryIntentBar parry={{ ...windupParry, phase: 'calm', msLeft: 11750, durationMs: 12000, parries: 1, perfectParries: 1 }} active effects />));
+    expect(view.getByTestId('parry-shatter-cracks')).toBeTruthy();
     expect(reanimatedCalls.withSequence).toHaveLength(0);
 
-    clearReanimatedCalls();
-    view.rerender(wrap(<ParryIntentBar parry={{ ...windupParry, phase: 'calm', msLeft: 10000, durationMs: 12000 }} active effects />));
-    expect(new Set(reanimatedCalls.cancelAnimation.map(([sv]) => sv)).has(deflectWipeSv)).toBe(true);
-    expect((deflectWipeSv as { value: number }).value).toBe(0);
+    // After COUNTER_EXPLODE_HOLD_MS (340ms), bar collapses back to calm
+    act(() => { jest.advanceTimersByTime(360); });
+    expect(view.queryByTestId('parry-shatter-cracks')).toBeNull();
+    expect(view.getByTestId('parry-tray').props.pointerEvents).toBe('none');
+    expect(view.getByTestId('run-parry-bar').props.accessibilityState.expanded).toBe(false);
     view.unmount();
   });
 
@@ -285,7 +294,7 @@ describe('Phase-B Battle UI, Parry, HudInspector, Replay & Copy regressions', ()
 
   it('ParryPreviewCard collapses by default for returning players, expands on tap with kid-friendly Gold Zone copy, and HighlightReelModal header wraps without numberOfLines={1}', () => {
     const parryView = render(<ParryPreviewCard spec={{ attackName: 'Acorn Toss', icon: 'lorc/sword-clash', counter: { kind: 'any' }, cooldownMs: 12000, windupMs: 14000, perfectWindowMs: 3500, penalty: 'heart' }} />);
-    const re = /Match inside the Gold Zone for a PERFECT Parry — stuns the enemy so your next hits deal/i;
+    const re = /Make any match during wind-up to Counter \(\+10 & ×1\.35\) — Gold Zone explodes for \+30 & ×2!/i;
     expect(parryView.queryByText(re)).toBeNull();
     fireEvent.press(parryView.getByTestId('preview-parry-card'));
     expect(parryView.getByText(re)).toBeTruthy();

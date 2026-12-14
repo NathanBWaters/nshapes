@@ -288,6 +288,7 @@ describe('the screens around it', () => {
     expect(view.queryByText('OPTIONAL CHALLENGES')).toBeNull();
     for (const t of ['NO STARS · NO CLOCK · NO PRESSURE', 'No clock', 'Practice']) expect(view.getByText(t)).toBeTruthy();
     view.rerender(wrap(<LevelPreview level={PARENT} {...prevProps} />));
+    fireEvent.press(view.getByTestId('preview-tab-objectives'));
     expect(view.getByText('MAIN OBJECTIVE')).toBeTruthy();
     expect(view.getByText('OPTIONAL CHALLENGES')).toBeTruthy();
     expect(view.queryByTestId('preview-practice')).toBeNull();

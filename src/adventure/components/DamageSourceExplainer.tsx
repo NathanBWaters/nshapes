@@ -49,7 +49,6 @@ type StaticSpec = Omit<ResolvedDamageSourceCopy, 'passiveId'>;
 const tip = (color: string, text: string, title = 'Tip', icon: IconName = 'lorc/light-bulb'): DamageSourceDetailRow => ({ icon, title, color, text });
 
 const PERFECT_WIN = (PARRY_RULES.perfectWindowMs / 1000).toFixed(1).replace(/\.0$/, '');
-const PERFECT_STAGGER = Math.round(PARRY_RULES.perfectStaggerMs / 1000);
 const HOLO_PCT = Math.round(BASE_RULES.holoCardMult * 100);
 const CALM_SEC = Math.round(SURGE_RULES.calmMs / 1000);
 const SURGE_SEC = Math.round(SURGE_RULES.surgeMs / 1000);
@@ -73,11 +72,11 @@ const STATIC_SOURCES: Readonly<Record<string, StaticSpec>> = {
     details: [tip('#B45309', 'Board-Slot Power stays anchored to board sockets even after new cards deal in, feeding every match multiplier.', 'Why it lasts', 'lorc/anvil-impact')],
   },
   'bonus:parry': {
-    title: 'Parry Counter', icon: 'lorc/sword-clash', categoryLabel: 'PARRY', categoryColor: C.parry, subtitle: 'Combat Mechanic',
-    what: `Matching the foe's telegraphed Counter Match interrupts their attack, adds +${PARRY_RULES.counterParryFlat} base & ×${PARRY_RULES.counterParryMult} (or +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} in the golden Perfect Parry window), and Staggers the foe (+${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult}).`,
+    title: 'Parry Counter', icon: 'lorc/sword-clash', categoryLabel: 'COUNTER', categoryColor: C.parry, subtitle: 'Combat Mechanic',
+    what: `Matching the foe's telegraphed Counter Match shatters their attack and explodes for +${PARRY_RULES.anyParryFlat} base & ×${PARRY_RULES.anyParryMult} (any-match), +${PARRY_RULES.counterParryFlat} & ×${PARRY_RULES.counterParryMult} (specific counter), or +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} in the golden Perfect Counter zone.`,
     details: [
-      tip('#B45309', `Land the Counter Match inside the final ${PERFECT_WIN}s golden window for +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult}, +${PARRY_RULES.perfectParryCoins}¢, and an ${PERFECT_STAGGER}s Stagger.`, 'Perfect Parry', 'lorc/stopwatch'),
-      tip(C.parry, `While Staggered, follow-up matches gain +${PARRY_RULES.staggerFlatBonus} base & ×${PARRY_RULES.staggerDamageMult} and stack cleanly with Rainbow, Evolutions, Holo, and Shading Surge.`, 'Stagger window', 'lorc/sword-clash'),
+      tip('#B45309', `Land the Counter Match inside the ${PERFECT_WIN}s glowing gold zone for an instant +${PARRY_RULES.perfectParryFlat} base, ×${PARRY_RULES.perfectParryMult} damage explosion, and +${PARRY_RULES.perfectParryCoins} coins.`, 'Perfect Counter', 'lorc/stopwatch'),
+      tip(C.parry, `Counter explosions multiply cleanly with Rainbow, Evolutions, Holo, Board-Slot Power, and Shading Surge for huge single-hit bursts.`, 'Stacks with everything', 'lorc/sword-clash'),
     ],
   },
   'bonus:dimension': {

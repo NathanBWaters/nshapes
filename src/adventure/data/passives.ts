@@ -148,13 +148,16 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
   hot_streak: t => {
     const dmg = t['hotStreak.damage'] ?? 0;
     const mult = Math.round((t['hotStreak.multiplier'] ?? 1.35) * 100) / 100;
+    const extraPct = Math.round((mult - 1) * 100);
+    const multPhrase = mult === 2 ? 'Double Damage' : `+${extraPct}% extra damage`;
     return dmg > 0
-      ? `Every 3 Combo steps powers up your next manual match for +${dmg} damage and ×${mult}.`
-      : `Every 3 Combo steps powers up your next manual match for ×${mult}.`;
+      ? `Every 3 Combo steps powers up your next manual match for +${dmg} damage and ${multPhrase}.`
+      : `Every 3 Combo steps powers up your next manual match for ${multPhrase}.`;
   },
   last_stand: t => {
     const mult = Math.round((t['lastStand.multiplier'] ?? 2) * 100) / 100;
-    return `While at 1 heart, you deal ${mult}× damage.`;
+    const multLabel = mult === 2 ? 'Double Damage' : mult === 3 ? 'Triple Damage' : `${mult}× damage`;
+    return `While at 1 heart, you deal ${multLabel}.`;
   },
   patience: t => {
     const ms = Math.max(2500, t['patience.windowMs'] ?? 5000);
@@ -195,7 +198,8 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const misses = Math.max(1, Math.round(t['cairn.shatterMisses']));
     const mult = Math.round(t['cairn.shatterMult'] * 100) / 100;
     const lessPct = Math.round((1 - Math.min(1, t['cairn.unanchoredMult'])) * 100);
-    return `+ One board spot has a Turtle icon (starts at +${start} damage); every match on it adds +${step} damage to that spot. − Matches without it deal ${lessPct}% less, and ${misses} matches in a row without it shatter the spot for ${mult}× its damage (permanently gone).`;
+    const shatterPhrase = mult === 2 ? 'Double its damage' : mult === 3 ? 'Triple its damage' : `${mult}× its damage`;
+    return `+ One board spot has a Turtle icon (starts at +${start} damage); every match on it adds +${step} damage to that spot. − Matches without it deal ${lessPct}% less, and ${misses} matches in a row without it shatter the spot for ${shatterPhrase} (permanently gone).`;
   },
   crucible_blaze: t => {
     const dur = secs(t['ember.durationMs']);
@@ -257,7 +261,8 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const win = secs(t['viper.chainWindowMs']);
     const s2 = Math.round(t['viper.secondStrikeMult'] * 100) / 100;
     const s3 = Math.round(t['viper.thirdStrikeMult'] * 100) / 100;
-    return `+ Pause up to ${charge} to boost your next match up to ×${coil}. After your 1st match, a 2nd match within ${win} hits ×${s2}, and a 3rd match within ${win} hits ×${s3}. − Fail to make your 2nd match within ${win} and you lose 1 heart.`;
+    const s3Text = s3 === 2 ? 'deals Double Damage' : s3 === 3 ? 'deals Triple Damage' : `hits ×${s3}`;
+    return `+ Pause up to ${charge} to boost your next match up to ×${coil}. After your 1st match, a 2nd match within ${win} hits ×${s2}, and a 3rd match within ${win} ${s3Text}. − Fail to make your 2nd match within ${win} and you lose 1 heart.`;
   },
   four_four_pocket: t => {
     const lo = secs(t['beat.minMs']);
@@ -271,7 +276,9 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
   third_card_crown: t => {
     const early = Math.round((t['monkey.earlyMult'] ?? 0.50) * 100) / 100;
     const third = Math.round((t['monkey.thirdMult'] ?? 3.00) * 100) / 100;
-    return `+ Your 3rd selected card in a match is worth ${third}× damage, Holo shine, and Gold coins! − Your 1st and 2nd selected cards are worth ${early}× — pick your strongest card 3rd.`;
+    const thirdLabel = third === 3 ? 'Triple Damage' : third === 2 ? 'Double Damage' : `${third}× damage`;
+    const earlyLabel = early === 0.5 ? 'half' : `${early}×`;
+    return `+ Your 3rd selected card in a match deals ${thirdLabel} (and boosts Holo shine and Gold coins too)! − Your 1st and 2nd selected cards count for ${earlyLabel} — pick your strongest card 3rd.`;
   },
 };
 

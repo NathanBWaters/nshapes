@@ -313,7 +313,7 @@ export const SpotlightOverlay: React.FC = () => {
     timersRef.current.exit = setTimeout(() => setRendered({ session: null, exiting: false }), lead + scrimOut + (reducedMotion ? 48 : 64));
   }, [liveVisible, session, renderedSession?.speakerPosition, reducedMotion, scrimO, ringO, cardO, cardY, cardS, textO, nodY]);
 
-  const navEnabled = liveVisible && Boolean(session && spotlight && !exiting);
+  const navEnabled = liveVisible && Boolean(session && spotlight && !exiting && !session.nonBlocking);
   useKeyboardNav({
     enabled: navEnabled, priority: KEY_PRIORITY.OVERLAY + 10,
     onCancel: () => spotlight?.skip(),
@@ -354,6 +354,7 @@ export const SpotlightOverlay: React.FC = () => {
   const { hole: resolvedHole, dock, isTapTarget, svgPath, hand, scrimBands } = layout;
 
   const { step, stepIndex, totalSteps, isFirst, isLast } = activeSession;
+  const isNonBlocking = Boolean(activeSession.nonBlocking);
   const scrimFill = activeSession.tour.category === 'combat' ? COMBAT_SCRIM : MENU_SCRIM;
   const ctaLabel = isLast && (!step.ctaLabel || step.ctaLabel === 'Next') ? 'Got it!' : (step.ctaLabel ?? 'Next');
   const speakerShort = SHORT_SPEAKER[activeSession.speaker] ?? activeSession.speaker;
@@ -408,6 +409,90 @@ export const SpotlightOverlay: React.FC = () => {
       </View>
     </Animated.View>
   );
+
+  if (isNonBlocking) {
+    const holeNearTop = Boolean(resolvedHole && resolvedHole.y < Math.min(165, screen.height * 0.28));
+    const nonBlockingDock: ViewStyle = {
+      left: Math.max(10, insets.left + 10),
+      right: Math.max(10, insets.right + 10),
+      alignItems: 'center',
+      ...(holeNearTop
+        ? { bottom: Math.max(12, insets.bottom + 12) }
+        : { top: Math.max(10, insets.top + 8) }),
+    };
+    return (
+      <View
+        testID={exiting ? 'spotlight-overlay-exiting' : 'spotlight-overlay'}
+        pointerEvents={exiting ? 'none' : 'box-none'}
+        style={[StyleSheet.absoluteFill, st.root]}
+      >
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, ringAnim]}>
+          {resolvedHole && <SpotlightFocusRing hole={resolvedHole} radius={resolvedHole.radius} isInteractive={false} />}
+        </Animated.View>
+
+        <Animated.View
+          testID="spotlight-dialogue"
+          accessibilityRole="alert"
+          pointerEvents="box-none"
+          style={[st.dockWrap, nonBlockingDock, cardAnim]}
+        >
+          <View testID={exiting ? 'spotlight-coop-tip-exiting' : 'spotlight-coop-tip'} style={st.coopTipCard}>
+            <PaperTextureLayer tone="navy" opacity={0.92} />
+            <View pointerEvents="none" style={st.cardTopRim} />
+            <View pointerEvents="none" style={st.coopTipStitch} />
+            <View style={st.coopTipInner}>
+              <Pressable
+                testID={exiting ? undefined : 'spotlight-coop-tip-body'}
+                onPress={() => { if (!busy) spotlight.skip(); }}
+                accessibilityRole="button"
+                accessibilityLabel={`${step.title}. ${step.body}. Tap to dismiss`}
+                style={st.coopTipMain}
+              >
+                <View style={st.coopTipAvatarWrap}>
+                  <PaperSticker borderPx={1.8} showShadow={false}>
+                    <FighterAvatar
+                      character={activeSession.speaker}
+                      size={36}
+                      mood={coachEmotion ? 'idle' : step.mood}
+                      emotion={coachEmotion}
+                      animate={false}
+                      lightweight
+                      closeup="face"
+                      paperCutout={false}
+                      showStandeeBase={false}
+                    />
+                  </PaperSticker>
+                </View>
+                <View style={st.coopTipTextCol}>
+                  <View style={st.coopTipBadgeRow}>
+                    {renderStepIcon(step.icon)}
+                    <Text style={st.coopTipEyebrow} numberOfLines={1}>{step.badge ?? 'CO-OP TIP'}</Text>
+                    {totalSteps > 1 && <Text style={st.stepCounter}>{stepIndex + 1}/{totalSteps}</Text>}
+                  </View>
+                  <Text style={[st.coopTipTitle, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>{step.title}</Text>
+                  <Text style={[st.coopTipBody, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={3}>{step.body}</Text>
+                </View>
+              </Pressable>
+              <PaperBtn
+                testID="spotlight-next"
+                onPress={() => { if (!busy) spotlight.next(); }}
+                label={isLast ? 'Got it' : 'Next'}
+                accessibilityLabel={isLast ? 'Dismiss tip' : 'Next tip'}
+                hitSlop={slop(8)}
+                activeOpacity={0.85}
+                tone="cream"
+                textureOpacity={0.28}
+                blendMode="multiply"
+                textureRadius={8}
+                style={st.coopTipDismissBtn}
+                textStyle={st.coopTipDismissText}
+              />
+            </View>
+          </View>
+        </Animated.View>
+      </View>
+    );
+  }
 
   return (
     <View testID={exiting ? 'spotlight-overlay-exiting' : 'spotlight-overlay'} pointerEvents={exiting ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, st.root]}>
@@ -634,6 +719,40 @@ const st = StyleSheet.create({
   helpBtnDark: { backgroundColor: PAPER.navy, borderColor: GOLD, borderBottomColor: PAPER.goldEdge },
   helpBtnStitch: stitch(2.5, 999, 1, 'rgba(116, 86, 52, 0.42)'),
   helpBtnText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: PAPER.ink },
+  coopTipCard: {
+    ...REL_HIDDEN,
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#1F2E42',
+    borderRadius: 13,
+    borderWidth: 2,
+    borderBottomWidth: 3.5,
+    borderColor: '#131D2B',
+    ...PAPER_SHADOW.lg,
+  },
+  coopTipStitch: stitch(3, 10, 1.2, 'rgba(246, 208, 108, 0.72)'),
+  coopTipInner: { ...ROW, paddingHorizontal: 10, paddingVertical: 8, gap: 8 },
+  coopTipMain: { ...ROW, flex: 1, minWidth: 0, gap: 8 },
+  coopTipAvatarWrap: { flexShrink: 0 },
+  coopTipTextCol: { flex: 1, minWidth: 0, gap: 2 },
+  coopTipBadgeRow: { ...ROW, gap: 4 },
+  coopTipEyebrow: { flexShrink: 1, fontSize: 9.5, fontWeight: '900', letterSpacing: 1, color: GOLD, textTransform: 'uppercase' },
+  coopTipTitle: { fontWeight: '900', color: TEXT_MAIN, lineHeight: 17 },
+  coopTipBody: { fontWeight: '600', color: '#EDE6D6', lineHeight: 15 },
+  coopTipDismissBtn: {
+    ...REL_HIDDEN,
+    flexShrink: 0,
+    minHeight: 30,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderColor: PAPER.goldDark,
+    backgroundColor: GOLD,
+  },
+  coopTipDismissText: { fontSize: 11, fontWeight: '900', color: PAPER.ink },
 });
 
 export default SpotlightOverlay;

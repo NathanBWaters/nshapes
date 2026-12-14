@@ -233,9 +233,9 @@ describe('BattleDamageStory shared UI across Adventure Mode and Starfall Spire',
     expect(view.getByTestId(`damage-source-more-evo:${cluster.id}`)).toHaveTextContent(cluster.conditionText, { exact: false });
 
     fireEvent.press(view.getByTestId('battle-damage-story-row-2'));
-    expect(view.getByTestId('damage-source-what-bonus:parry')).toHaveTextContent(/×1\.25.*×1\.35/);
+    expect(view.getByTestId('damage-source-what-bonus:parry')).toHaveTextContent(/×1\.65.*×2/);
     fireEvent.press(view.getByTestId('damage-source-toggle-bonus:parry'));
-    expect(view.getByTestId('damage-source-more-bonus:parry')).toHaveTextContent(/Perfect Parry.*Stagger/);
+    expect(view.getByTestId('damage-source-more-bonus:parry')).toHaveTextContent(/Perfect Counter.*explosion/);
     expect(view.getByTestId('damage-source-more-bonus:parry')).not.toHaveTextContent(/Evolution progress tick/i);
 
     const rowChecks: [number, string, RegExp | string][] = [

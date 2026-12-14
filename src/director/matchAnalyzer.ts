@@ -9,6 +9,7 @@ import { getArmoryWeapon } from '../adventure/data/armory';
 import { getWeaponEvolution, normalizeLegacyEvolutionId, resolvedEquippedEvolution, WEAPON_EVOLUTIONS } from '../adventure/data/evolutions';
 import { getFighter } from '../adventure/data/fighters';
 import { foeDisplay } from '../adventure/data/foes';
+import { PARRY_RULES } from '../adventure/data/parry';
 import { describePassive, PASSIVES } from '../adventure/data/passives';
 import { resolveRunReliefOptions } from '../adventure/data/relief';
 import { evolutionSynergyAttrs, getWeaponSynergyProfile, SYNERGY_ATTR_META, weaponSynergyAttrs } from '../adventure/data/synergy';
@@ -247,10 +248,10 @@ function buildEquationSteps(
     if (surgeVal > 1.001) add('Shading Surge', formatMultiplier(surgeVal), 'multiplier', 'violet');
 
     let parryProd = 1;
-    mults.forEach((it, idx) => { if (!used.has(idx) && /parry|stagger|riposte/i.test(it.label)) { used.add(idx); parryProd *= it.amount; } });
+    mults.forEach((it, idx) => { if (!used.has(idx) && /parry|counter|riposte/i.test(it.label)) { used.add(idx); parryProd *= it.amount; } });
     if (parryProd > 1.001 || isPerfectParry || isParry) {
-      add(isPerfectParry ? 'Perfect Parry' : isParry ? 'Parry Counter' : 'Stagger & Riposte',
-        parryProd > 1.001 ? formatMultiplier(parryProd) : isPerfectParry ? '×1.35' : '×1.25', 'multiplier', 'gold');
+      add(isPerfectParry ? 'Perfect Counter' : 'Parry Counter',
+        parryProd > 1.001 ? formatMultiplier(parryProd) : formatMultiplier(isPerfectParry ? PARRY_RULES.perfectParryMult : PARRY_RULES.counterParryMult), 'multiplier', 'gold');
     }
 
     const rest = mults.filter((_, i) => !used.has(i)).sort((a, b) => b.amount - a.amount);
@@ -392,7 +393,7 @@ function synthesizeBuildThesis(
     [hasEcho, 'Infinite Echo Cascade', `${fighter}'s ${passiveName} chains into ${pair('Echo gear')}, turning every manual match into multi-wave auto-matches that multiply damage every turn.`],
     [tc('links') >= 2 || m.linksDestroyed >= 6, 'Linked-Board Detonator', `${pair('Link gear', 'paired with')} wires the board together so a single match tears down whole clusters of linked cards at once.`],
     [tc('burn') >= 2 || m.cardsBurned >= 8, 'Inferno Burn Cascade', `${pair('Fire gear')} ignite spreading burn chains that carry full match multipliers and permanently scorch the board for heavier hits.`],
-    [perfectParries >= 2 || (parries >= 2 && tc('parries') >= 1), 'Perfect-Parry Riposte', `${fighter} times ${passiveName} into enemy attack windows to land Staggered counter-strikes while ${topW?.name ?? 'your weapons'} cash in massive multiplied hits.`],
+    [perfectParries >= 2 || (parries >= 2 && tc('parries') >= 1), 'Perfect-Parry Riposte', `${fighter} times ${passiveName} into enemy attack windows to land explosive counter-strikes while ${topW?.name ?? 'your weapons'} cash in massive multiplied hits.`],
     [tc('prism') >= 2 || m.rainbows >= 5, 'Prism Rainbow Reactor', `Hunting all-different-color Rainbow Matches charges ${pair('Prism gear')} to multiply every hit and flood the board with Holo power.`],
     [tc('destruction') >= 2 || m.blasts + m.lasers + m.ricochets >= 8, 'Board-Clearing Demolition', `${pair('Blast gear', 'plus')} turns every TrioEvo match into explosions, lasers, and ricochets that shred extra cards for bonus damage.`],
     [tc('marks') >= 2, 'Marked-Target Bounty Hunter', `Focusing Marked cards lets ${pair('Bounty gear')} amplify base damage before multipliers kick in.`],
@@ -427,7 +428,7 @@ function findInflectionPoint(moves: readonly AnalyzedMove[], totalDamage: number
   if (bestIdx < 0) { bestIdx = moves.length - 1; bestCum = totalDamage; }
   const p = moves[bestIdx];
   const catalyst =
-    p.isPerfectParry ? 'A Perfect Parry triggered Stagger'
+    p.isPerfectParry ? 'A Perfect Counter exploded on impact'
     : p.triggeredEvolutions.length ? `${p.triggeredEvolutions[0].name} awakened`
     : p.cascadeDepth >= 3 ? `A ${p.cascadeDepth}-beat cascade erupted`
     : 'Multipliers surged';

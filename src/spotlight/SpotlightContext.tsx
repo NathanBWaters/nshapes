@@ -27,7 +27,7 @@ type NativeScroller = {
   scrollToOffset?: (opts: { offset: number; animated?: boolean }) => void;
   getNativeScrollRef?: () => unknown; getScrollableNode?: () => unknown;
 };
-type SessionOverride = { speaker?: CharacterName; speakerPosition?: SpeakerPlacement; forced?: boolean };
+type SessionOverride = { speaker?: CharacterName; speakerPosition?: SpeakerPlacement; forced?: boolean; nonBlocking?: boolean };
 
 const LIMITS = { minVis: 8, minThin: 2, maxFails: 2, settleMs: 80, settleMaxMs: 640 };
 const RETRY_DELAYS_MS = [0, 60, 140, 260];
@@ -217,10 +217,10 @@ const GUIDEWAY_TOURS: TourDefinition[] = SPOTLIGHT_CATALOG.map(spec => ({
 export interface ActiveSpotlightSession {
   tour: SpotlightTourSpec; step: SpotlightStepSpec; stepIndex: number; totalSteps: number;
   isFirst: boolean; isLast: boolean; speaker: CharacterName; speakerPosition: SpeakerPlacement;
-  rect: TargetRect | null; measuring: boolean;
+  rect: TargetRect | null; measuring: boolean; nonBlocking: boolean;
 }
 export interface SpotlightContextValue {
-  persisted: SpotlightPersistedState; isActive: boolean; session: ActiveSpotlightSession | null;
+  persisted: SpotlightPersistedState; isActive: boolean; isBlockingActive: boolean; session: ActiveSpotlightSession | null;
   speaker: CharacterName; setSpeaker: (fighter: CharacterName) => void;
   autoEnabled: boolean; setAutoEnabled: (enabled: boolean) => void;
   triggerTour: (tourId: string, options?: TriggerTourOptions) => boolean;
@@ -395,7 +395,16 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
         meta.shown = false;
         meta.pendingId = tourId;
         meta.lastStepKey = '';
-        setView(v => ({ ...v, override: { speaker: options.speaker, speakerPosition: options.speakerPosition, forced: force }, measuring: true }));
+        setView(v => ({
+          ...v,
+          override: {
+            speaker: options.speaker,
+            speakerPosition: options.speakerPosition,
+            forced: force,
+            nonBlocking: Boolean(options.nonBlocking),
+          },
+          measuring: true,
+        }));
         dispatch({ type: 'START', tourId, fromIndex: startIdx });
         return true;
       },
@@ -575,15 +584,17 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       speaker: view.override.speaker ?? speaker,
       speakerPosition: view.override.speakerPosition ?? activeTour.speakerPosition,
       rect: view.rect, measuring: view.measuring,
+      nonBlocking: Boolean(view.override.nonBlocking),
     };
   }, [tourState.status, tourState.stepIndex, activeTour, activeStep, view, speaker, targetsVersion, publicActions]);
 
+  const isBlockingActive = tourState.status === 'active' && !view.override.nonBlocking;
   const value = useMemo<SpotlightContextValue>(
     () => ({
-      ...publicActions, persisted, isActive: tourState.status === 'active', session,
+      ...publicActions, persisted, isActive: tourState.status === 'active', isBlockingActive, session,
       speaker, setSpeaker, autoEnabled, setAutoEnabled, activePortalHostId, tourState,
     }),
-    [publicActions, persisted, tourState, session, speaker, autoEnabled, activePortalHostId]
+    [publicActions, persisted, tourState, isBlockingActive, session, speaker, autoEnabled, activePortalHostId]
   );
 
   return (

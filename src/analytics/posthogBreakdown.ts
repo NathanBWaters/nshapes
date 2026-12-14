@@ -299,7 +299,7 @@ const resolvePillar = (
   if ((metaKind === 'passive' && !metaId?.startsWith('upgrade:')) || isFighterPassiveLabel(label, note)) return { pillar: 'passives' };
   if (low.includes('next-set') && lastChargePillar) return { pillar: lastChargePillar };
   if (hasAny(low, ['holo', 'board-slot power', 'slot power', 'card power'])) return { pillar: 'core_match', coreSub: 'card_holo_slot_power' };
-  if (hasAny(low, ['weakness', 'surge', 'parry', 'stagger', 'purity', 'bomb throw', 'trap']) || lowNote.includes('vulnerability') || metaId === 'fx:burn' || metaId === 'bonus:traps') {
+  if (hasAny(low, ['weakness', 'surge', 'parry', 'counter', 'purity', 'bomb throw', 'trap']) || lowNote.includes('vulnerability') || metaId === 'fx:burn' || metaId === 'bonus:traps') {
     return { pillar: 'core_match', coreSub: 'encounter_mechanics' };
   }
   return { pillar: 'core_match', coreSub: 'other_core' };
@@ -349,7 +349,7 @@ const classifyMultBucket = (label: string, sourceRef?: string, note?: string): s
   if (low.includes('weakness') || lowNote.includes('vulnerability')) return 'Foe Weakness (Mechanic)';
   if (low.includes('surge')) return 'Shading Surge';
   if (low.includes('holo')) return 'Holo Cards';
-  if (low.includes('parry') || low.includes('stagger')) return 'Set-Parry / Stagger';
+  if (low.includes('parry') || low.includes('counter')) return 'Counter Parry';
   if (low.includes('hot streak') || low.includes('next-set')) return 'Hot Streak / Next-Set';
   if (sourceRef?.startsWith('evo:') || low.includes('evo')) return 'Active Evolutions';
   if (low.includes('rainbow') || sourceRef === 'weapon:rainbow-charm') return 'Rainbow Multiplier';
@@ -753,13 +753,13 @@ const parseParrySpec = (raw: unknown): ParrySpec | undefined => {
           : (k === 'exact_same' || k === 'exact_diff') && asOptNum(cObj.count) === 2 ? { kind: k, count: 2 } : null;
   const cooldownMs = asOptNum(obj.cooldownMs), windupMs = asOptNum(obj.windupMs), perfectWindowMs = asOptNum(obj.perfectWindowMs);
   if (!counter || cooldownMs === null || windupMs === null || perfectWindowMs === null) return undefined;
-  const staggerMs = asOptNum(obj.staggerMs), penaltyAmount = asOptNum(obj.penaltyAmount), bossEnrageDeltaMs = asOptNum(obj.bossEnrageDeltaMs);
+  const penaltyAmount = asOptNum(obj.penaltyAmount), bossEnrageDeltaMs = asOptNum(obj.bossEnrageDeltaMs);
   return {
     attackName: firstStr(obj.attackName) ?? 'Wild Lunge',
     icon: (firstStr(obj.icon) ?? 'lorc/sword-clash') as IconName,
     counter, cooldownMs, windupMs, perfectWindowMs,
     penalty: (obj.penalty === 'time' || obj.penalty === 'glancing' || obj.penalty === 'heart' ? obj.penalty : 'heart') as ParryPenalty,
-    ...(staggerMs !== null ? { staggerMs } : {}), ...(penaltyAmount !== null ? { penaltyAmount } : {}),
+    ...(penaltyAmount !== null ? { penaltyAmount } : {}),
     ...(bossEnrageDeltaMs !== null ? { bossEnrageDeltaMs } : {}),
   };
 };

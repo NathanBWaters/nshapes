@@ -1,5 +1,5 @@
 /**
- * Level preview sheet — 3-tab folder switcher (`Briefing` | `Enemy` | `Weapon Belt`) above sticky FIGHT! footer.
+ * Level preview sheet — 4-tab folder switcher (`Brief` | `Enemy` | `Objectives` | `Weapon Belt`) above sticky Start Fight footer.
  */
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, View, Text, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
@@ -42,7 +42,8 @@ import { challengeBonusRewardOf, clearRewardOf, isFighterTrial } from '../data/r
 import { TOGGLE_CHALLENGES_DEBUT_LEVEL, composeChallengeModifiers, describeMainObjective, describeModifierEffect, levelChallengesOf, levelMaxStars } from '../data/levelChallenges';
 import ParryPreviewCard from './ParryPreviewCard';
 import { DimensionLadderCard, type WaveDimensionSummary } from './DimensionLadderCard';
-import { FighterPassivesList, HazardNotices, PassiveCraftIcon, SynergySummaryChips, WeaponEvolutionChip } from './SharedCards';
+import { FighterPassivesList, HazardNotices, SynergySummaryChips, WeaponEvolutionChip } from './SharedCards';
+import { BriefVisualCard } from './BriefVisualCard';
 import { activeChallengeTogglesFor, charmSlots, completedChallengesFor, defeatedFinaleBossesOf, equipWeaponEvolution, equippedCharms, equippedEvolutionOf, getLockReason, isLevelCleared, isMapAndCampUnlocked, levelStarsEarned, weaponBuilds } from '../progress';
 import type { WeaponBuilds } from '../data/weaponStats';
 import { filterAndSortArmoryDetailed, isSynergyGroupActive, reorderCharmSlots, selectSynergyGroupAll, toggleSynergyFilterGroup, toggleSynergySubAttr, type SynergyFilterToken, type SynergyMatchMode } from '../loadoutPresets';
@@ -64,7 +65,21 @@ import { DraggableBeltSlot, resolveUnderstudyDragPreview, useDeclarativeBeltDrag
 import { adventureLeaderboardScope, type SocialAudience, type SocialLeaderboardEntry, type SocialMetric } from '@/social/protocol';
 import { AdventureCoopPreviewBar, type AdventureCoopPreviewBarProps } from './AdventureCoopPreviewBar';
 
-type PreviewTab = 'briefing' | 'enemy' | 'loadout';
+type PreviewTab = 'briefing' | 'enemy' | 'objectives' | 'loadout';
+
+const plainCoopHealthTag = (mult: number): string =>
+  mult === 2 ? 'Double Health' : mult === 3 ? 'Triple Health' : `${mult}-Player Health`;
+
+const formatPlainEnemyAbility = (raw: string): string =>
+  raw
+    .replace(/\b2×\s*damage\b/gi, 'Double Damage')
+    .replace(/\b3×\s*damage\b/gi, 'Triple Damage')
+    .replace(/\bheals\s+1\s+HP\b/gi, 'heals 1 Health')
+    .replace(/\binactivity\b/gi, 'without a match')
+    .replace(/\bon invalid match\b/gi, 'on a wrong match')
+    .replace(/\bon invalid\b/gi, 'on a wrong match')
+    .replace(/\bAttributes\b/g, 'Traits')
+    .replace(/\battribute\b/g, 'trait');
 
 interface Props {
   level: LevelDef | null;
@@ -349,7 +364,7 @@ const LoadoutFocusedWeaponSection: React.FC<{
       <FocusedWeaponBar testIdPrefix="preview" weapon={p.weapon} charms={p.charms} slots={p.slots} builds={p.builds} focusedSlotIdx={p.focusedSlotIdx}
         focusedIsEquipped={p.focusedIsEquipped} onToggleEquip={p.onToggleEquip} onSwapIntoSlot={p.onSwapIntoSlot} onReorderSlot={p.onReorderSlot} beltFullNoteTestId="preview-belt-full-note" />
       <Animated.View style={explainerAnimStyle}>
-        <WeaponExplainer key={p.weapon.id} weapon={p.weapon} build={p.builds[p.weapon.id]} evolutionMode={p.evolutionsOn ? 'select' : 'none'} showEvolutionsWhenClosed
+        <WeaponExplainer key={p.weapon.id} weapon={p.weapon} build={p.builds[p.weapon.id]} evolutionMode={p.evolutionsOn ? 'select' : 'none'}
           equippedEvolutionId={p.equippedEvolutionId} unlockedEvolutionIds={p.unlockedEvolutionIds} beltSynergyIds={p.beltSynergyIds} mirroredWeapon={p.mirroredWeapon}
           highlightBaseMatch={p.highlightBaseMatch} highlightedEvolutionIds={p.highlightedEvolutionIds} activeFilterAttrs={p.activeFilterAttrs}
           onPressSynergyTag={p.onPressSynergyTag} evolutionLabTier={p.evolutionLabTier} saveContext={p.saveContext} onSelectEvolution={p.onSelectEvolution}
@@ -528,7 +543,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   localBestDpm = null, onOpenLeaderboard, initialTab = 'briefing', coopBar = null, foeCue, closing, isShortLandscape, winH,
 }) => {
   const { width: winW } = useWindowDimensions();
-  const isNarrowTabBar = winW > 0 && winW < 410;
+  const isNarrowTabBar = winW > 0 && winW < 460;
   const textScale = useTextScale();
   const colorblind = useColorblind();
   const reduced = useReducedMotion();
@@ -609,7 +624,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const bonusReward = useMemo(() => challengeBonusRewardOf(level), [level]);
   const timed = !!level.rules.timer;
   const accuracy = level.starRule?.kind === 'accuracy';
-  const activeModifierTags = useMemo(() => describeModifierEffect(activeChallengeModifier, timed), [activeChallengeModifier, timed]);
+  const activeModifierTags = useMemo(() => describeModifierEffect(activeChallengeModifier, timed, false), [activeChallengeModifier, timed]);
+  const activeModifierDetailTags = useMemo(() => describeModifierEffect(activeChallengeModifier, timed, true), [activeChallengeModifier, timed]);
   const deferCharmLesson = level.introduces === 'charm' && save.armory.length < 4;
   const isNew = !deferCharmLesson && !save.seenMechanics.includes(level.introduces);
   const mapAndCampOpen = isMapAndCampUnlocked(save);
@@ -717,9 +733,14 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const trialFighter = isFighterTrial(level) ? FIGHTERS.find(f => f.signature === level.introduces) : undefined;
   const showPassives = gearOn && shouldShowPassiveHud(level, save);
   const hasEnemyTab = !practice;
+  const hasObjectivesTab = !practice;
   const hasLoadoutTab = gearOn && (save.armory.length > 0 || save.unlockedFighters.length > 1);
-  const effectiveTab: PreviewTab = activeTab === 'loadout' && !hasLoadoutTab ? 'briefing' : activeTab === 'enemy' && !hasEnemyTab ? 'briefing' : activeTab;
-  const hasTabs = hasEnemyTab || hasLoadoutTab;
+  const effectiveTab: PreviewTab =
+    activeTab === 'loadout' && !hasLoadoutTab ? 'briefing'
+    : activeTab === 'enemy' && !hasEnemyTab ? 'briefing'
+    : activeTab === 'objectives' && !hasObjectivesTab ? 'briefing'
+    : activeTab;
+  const hasTabs = hasEnemyTab || hasObjectivesTab || hasLoadoutTab;
 
   const armoryWeapons = useMemo(() => save.armory.map(id => getArmoryWeapon(id, builds)).filter((w): w is NonNullable<typeof w> => Boolean(w)), [save.armory, builds]);
   const filteredArmoryMatches = useMemo(() => {
@@ -809,7 +830,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const focusedUnlockedEvoIds = singleFocusedWeapon ? evoIdsByWeapon.get(singleFocusedWeapon.id) ?? EMPTY_STRINGS : EMPTY_STRINGS;
   const focusedBeltSynergyIds = useMemo(() => (singleFocusedWeapon ? beltSynergyAttrSetWithOrder(charms, singleFocusedWeapon.id) : new Set<SynergyAttrId>()), [charms, singleFocusedWeapon]);
 
-  const isCompactHeaderTab = effectiveTab === 'loadout' || effectiveTab === 'enemy';
+  const isCompactHeaderTab = effectiveTab === 'loadout' || effectiveTab === 'enemy' || effectiveTab === 'objectives';
   const foeTaunt = level.foes[level.foes.length - 1].taunt;
   const useCompactScoresMedal = isCompactHeaderTab || isShortLandscape;
   const hasLeaderboardBtn = Boolean(!practice && mapAndCampOpen && onOpenLeaderboard);
@@ -837,11 +858,41 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   ), [hasLeaderboardBtn, isShortLandscape, level.id, localBestDpm, stableClose, stableOpenLeaderboard, useCompactScoresMedal]);
 
   const previewTabs = useMemo<BriefingTabItem<PreviewTab>[]>(() => {
-    const list: BriefingTabItem<PreviewTab>[] = [{ id: 'briefing', label: 'Briefing', craftIcon: 'book', testID: 'preview-tab-briefing' }];
-    if (hasEnemyTab) list.push({ id: 'enemy', label: 'Enemy', craftIcon: 'skull', badge: level.foes.length > 1 ? `${level.foes.length}W` : activeToggleChallenges.length > 0 ? `+${activeToggleChallenges.length}` : undefined, testID: 'preview-tab-enemy' });
-    if (hasLoadoutTab) list.push({ id: 'loadout', label: isNarrowTabBar ? 'Belt' : 'Weapon Belt', badge: compactBeltCap !== undefined && compactBeltCap < slots ? `${Math.min(charms.length, compactBeltCap)}/${compactBeltCap}` : `${charms.length}/${slots}`, craftIcon: 'briefcase', testID: 'preview-tab-loadout' });
+    const list: BriefingTabItem<PreviewTab>[] = [
+      { id: 'briefing', label: 'Brief', craftIcon: 'book', craftIconSize: 13, testID: 'preview-tab-briefing' },
+    ];
+    if (hasEnemyTab) {
+      list.push({
+        id: 'enemy',
+        label: 'Enemy',
+        craftIcon: 'skull',
+        craftIconSize: 13,
+        badge: level.foes.length > 1 ? `${level.foes.length}W` : undefined,
+        testID: 'preview-tab-enemy',
+      });
+    }
+    if (hasObjectivesTab) {
+      list.push({
+        id: 'objectives',
+        label: 'Objectives',
+        craftIcon: 'star',
+        craftIconSize: 13,
+        badge: activeToggleChallenges.length > 0 ? `+${activeToggleChallenges.length}` : `${earnedStars}/${maxStars}`,
+        testID: 'preview-tab-objectives',
+      });
+    }
+    if (hasLoadoutTab) {
+      list.push({
+        id: 'loadout',
+        label: isNarrowTabBar ? 'Belt' : 'Weapon Belt',
+        badge: compactBeltCap !== undefined && compactBeltCap < slots ? `${Math.min(charms.length, compactBeltCap)}/${compactBeltCap}` : `${charms.length}/${slots}`,
+        craftIcon: 'briefcase',
+        craftIconSize: 13,
+        testID: 'preview-tab-loadout',
+      });
+    }
     return list;
-  }, [hasEnemyTab, hasLoadoutTab, isNarrowTabBar, level.foes.length, activeToggleChallenges.length, compactBeltCap, charms.length, slots]);
+  }, [hasEnemyTab, hasObjectivesTab, hasLoadoutTab, isNarrowTabBar, level.foes.length, activeToggleChallenges.length, earnedStars, maxStars, compactBeltCap, charms.length, slots]);
 
   const allFoePassives = useMemo(() => level.foes.map((f, i) => ({ key: i, fd: foeDisplay(f) })).filter(({ fd }) => Boolean(fd.ability)), [level.foes]);
   const effectiveHazards = useMemo(() => {
@@ -864,10 +915,20 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const buildChallengeTip = useMemo(() => alwaysOnChallenges.find(c => Boolean(c.synergyHint) && !completedChallengeSet.has(c.id)) ?? null, [alwaysOnChallenges, completedChallengeSet]);
   const handleJumpToSynergyBelt = useCallback((attr: SynergyAttrId) => { sfx('click'); setSelectedSynergies([attr]); if (hasLoadoutTab) setActiveTab('loadout'); }, [hasLoadoutTab]);
 
+  const hasSeenAnyParry =
+    save.seenMechanics.includes('set_parry') ||
+    save.seenCoachMarks.includes('parry_first_windup') ||
+    (save.plays['1-6'] ?? 0) > 0 ||
+    isLevelCleared(save, '1-6');
+  const hasSeenSpecificParry =
+    save.seenMechanics.includes('counter_parry') ||
+    save.seenCoachMarks.includes('counter_parry_first') ||
+    (save.plays['2-4'] ?? 0) > 0 ||
+    isLevelCleared(save, '2-4');
   const isParryNew = parrySpec
     ? parrySpec.counter.kind === 'any'
-      ? !save.seenMechanics.includes('set_parry') && !save.seenCoachMarks.includes('parry_first_windup') && (save.plays['1-6'] ?? 0) === 0 && !isLevelCleared(save, '1-6') && (level.id === '1-6' || totalEarnedStars < 12)
-      : !save.seenMechanics.includes('counter_parry') && !save.seenCoachMarks.includes('counter_parry_first') && (save.plays['2-4'] ?? 0) === 0 && !isLevelCleared(save, '2-4') && (level.id === '2-4' || totalEarnedStars < 30)
+      ? !hasSeenAnyParry && (Boolean(coopBar) || level.id === '1-6' || totalEarnedStars < 12)
+      : !hasSeenSpecificParry && (Boolean(coopBar) || level.id === '2-4' || totalEarnedStars < 30)
     : false;
 
   const floatCompactHeader = isCompactHeaderTab && !isShortLandscape;
@@ -883,8 +944,8 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
       title={level.foes.length > 1 ? `vs ${level.foes.length} Waves` : formatVsFoe(foe.name, practice)}
       foe={foe} foeTone={level.isBoss ? 'boss' : level.branchOf && !practice ? 'elite' : practice ? 'practice' : 'normal'}
       foeMood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'} foeCue={foeCue} foeLightweight={isCompactHeaderTab}
-      hpBadgeText={!practice && !accuracy ? `${totalHp.toLocaleString('en-US')} HP${coopBar && coopBar.hpMultiplier >= 2 ? ` (${coopBar.hpMultiplier}×)` : ''}` : null}
-      metaExtra={!practice && challengeHpScale > 1 ? (<View style={st.headerModPill} testID="preview-hp-modifier-pill"><CraftIcon name="flame" size={12} /><Text style={st.headerModPillText}>+{Math.round((challengeHpScale - 1) * 100)}%</Text></View>) : undefined}
+      hpBadgeText={!practice && !accuracy ? `${totalHp.toLocaleString('en-US')} Health${coopBar && coopBar.hpMultiplier >= 2 ? ` · ${plainCoopHealthTag(coopBar.hpMultiplier)}` : ''}` : null}
+      metaExtra={!practice && challengeHpScale > 1 ? (<View style={st.headerModPill} testID="preview-hp-modifier-pill"><CraftIcon name="flame" size={12} /><Text style={st.headerModPillText}>Tougher Foe</Text></View>) : undefined}
       subtitleTag={practice ? 'NO STARS · NO CLOCK · NO PRESSURE' : accuracy ? biome.name : null}
       subtitleStyle={practice ? 'practice' : 'muted'} taunt={isShortLandscape || isCompactHeaderTab ? null : foeTaunt}
       headerRight={headerRight} compact={isCompactHeaderTab} floating={floatCompactHeader} compactLandscape={isShortLandscape}
@@ -974,30 +1035,83 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     </View>
   ) : undefined;
 
-  const fightLabel = coopBar && coopBar.partySize >= 2 ? 'PARTY FIGHT!' : practice ? 'Practice' : cleared ? 'Play again' : 'FIGHT!';
+  const fightLabel = practice ? 'Practice' : coopBar ? 'Start Fight' : cleared ? 'Play again' : 'Start Fight';
+  const hostFightDisabled = Boolean(coopBar && coopBar.isHost && coopBar.canStartFight === false);
   const guestReady = Boolean(coopBar?.localPlayer && (coopBar.isPreviewPhase ? coopBar.localPlayer.phaseReady : coopBar.localPlayer.ready));
-  const handlePlayPress = () => { spotlight?.notifyTargetActivated('preview:play-btn'); onPlay(level); };
+  const handlePlayPress = () => {
+    spotlight?.notifyTargetActivated('preview:play-btn');
+    if (coopBar?.isHost && coopBar.onStartPartyFight) coopBar.onStartPartyFight();
+    else onPlay(level);
+  };
 
   const bodyAndFooterEl = (
     <View style={[st.sheetBodyCard, !hasTabs && st.sheetBodyCardSolo]}>
       <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.briefingSheetCream} slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice} edgeWidth={NB3_BATTLE_UI_SLICES.briefingSheetCream.edgeWidth} style={st.sheetBodyNb3Plate} />
       <ScrollView ref={previewScrollRef} style={BATTLE_BRIEFING_STYLES.bodyScroll} contentContainerStyle={[BATTLE_BRIEFING_STYLES.body, isShortLandscape && BATTLE_BRIEFING_STYLES.bodyCompactLandscape]} bounces={false}>
         {effectiveTab === 'briefing' && (
-          <>
+          <View style={{ gap: 6 }} testID="preview-brief-pane">
             {coopBar && <AdventureCoopPreviewBar {...coopBar} />}
             {isShortLandscape && foeTaunt && (
               <View style={[BATTLE_BRIEFING_STYLES.bubble, BATTLE_BRIEFING_STYLES.bubbleInline]}>
                 <Text style={[BATTLE_BRIEFING_STYLES.bubbleText, { fontSize: scaleText(12.5, textScale) }]}>“{foeTaunt}”</Text>
               </View>
             )}
-            {level.id === '1-1' ? (
-              !cleared ? <CompanionBubble testID="preview-coach" character={fighter.name} mood="victory" text={`${companionVoice(fighter.name).hello} Let’s defeat ${foe.name} — I’ll show you how to match!`} /> : null
-            ) : practice ? null : deferCharmLesson ? (
-              <LessonCard mech={mech} isNew={false} onMore={() => onShowMechanic(level.introduces)} onOpenCamp={onOpenCamp} />
+            {level.id === '1-1' && !cleared && (
+              <CompanionBubble testID="preview-coach" character={fighter.name} mood="victory" text={`${companionVoice(fighter.name).hello} Let’s defeat ${foe.name} — I’ll show you how to match!`} />
+            )}
+            {practice ? (
+              <BriefVisualCard
+                testID="preview-practice"
+                level={level}
+                mech={mech}
+                foeName={foe.name}
+                isNew={false}
+                displayHearts={displayHearts}
+                practice
+              />
+            ) : level.id !== '1-1' ? (
+              deferCharmLesson ? (
+                <BriefVisualCard
+                  level={level}
+                  mech={mech}
+                  foeName={foe.name}
+                  isNew={false}
+                  displayMoves={displayMoves}
+                  displayTimer={displayTimer}
+                  displayHearts={displayHearts}
+                  parrySpec={parrySpec}
+                  onMore={() => onShowMechanic(level.introduces)}
+                  onOpenCamp={onOpenCamp}
+                />
+              ) : (
+                <SpotlightTarget id="preview:lesson" scrollRef={previewScrollRef}>
+                  <BriefVisualCard
+                    level={level}
+                    mech={mech}
+                    foeName={foe.name}
+                    isNew={isNew}
+                    displayMoves={displayMoves}
+                    displayTimer={displayTimer}
+                    displayHearts={displayHearts}
+                    parrySpec={parrySpec}
+                    onMore={() => onShowMechanic(level.introduces)}
+                    onOpenCamp={onOpenCamp}
+                  />
+                </SpotlightTarget>
+              )
             ) : (
-              <SpotlightTarget id="preview:lesson" scrollRef={previewScrollRef}>
-                <LessonCard mech={mech} isNew={isNew} onMore={() => onShowMechanic(level.introduces)} onOpenCamp={onOpenCamp} />
-              </SpotlightTarget>
+              <BriefVisualCard
+                level={level}
+                mech={mech}
+                foeName={foe.name}
+                isNew={false}
+                displayMoves={displayMoves}
+                displayTimer={displayTimer}
+                displayHearts={displayHearts}
+                parrySpec={parrySpec}
+                onMore={() => onShowMechanic(level.introduces)}
+                onOpenCamp={onOpenCamp}
+              />
             )}
 
             {trialFighter && save.unlockedFighters.includes(trialFighter.name) && save.selectedFighter !== trialFighter.name && (
@@ -1012,7 +1126,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
 
             <BattleRulesStrip
               primaryIcon={practice || timed ? 'lorc/stopwatch' : 'lorc/archery-target'}
-              primaryText={practice ? 'No clock' : accuracy ? '5 Matches' : timed ? `${displayTimer}s` : `${displayMoves} Matches`}
+              primaryText={practice ? 'No clock' : accuracy ? '5 Matches' : timed ? `${displayTimer}s` : `${displayMoves} Moves`}
               heartsText={practice ? 'Hearts refill automatically' : displayHearts === 0 ? "Your Hearts: Can't lose" : `Your Hearts: ${displayHearts} (refill each battle)`}
               attributes={effectiveAttributes}
             />
@@ -1024,56 +1138,104 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               </TornBanner>
             )}
 
-            {practice && (
-              <View style={st.practiceBox} testID="preview-practice">
-                <Text style={st.practiceTitle}>Practice Arena — No pressure</Text>
-                <Text style={st.abilityText}>No clock, no losing, and nothing at stake. Try out your weapons and practice making matches as long as you like.</Text>
-              </View>
-            )}
-
-            {!practice && (
-              <View style={{ gap: 4 }} testID="preview-main-objective">
-                <View style={st.objectiveHeaderRow}>
-                  <Text style={BATTLE_BRIEFING_STYLES.section}>MAIN OBJECTIVE</Text>
-                  <View style={[st.objectiveStatusPill, cleared && st.objectiveStatusPillDone]}>
-                    <Text style={[st.objectiveStatusText, cleared && st.objectiveStatusTextDone]}>{cleared ? 'CLEARED ✓' : 'TO ADVANCE'}</Text>
+            {tailwindOffered && (
+              <View style={[st.reliefCard, tailwindOn && st.reliefCardOn]} testID="preview-tailwind-card">
+                <View style={st.reliefHeader}>
+                  <View style={st.reliefIcon}><Icon name="lorc/feather" size={18} color={INK} /></View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={st.reliefEyebrow}>FRIENDLY TAILWIND · {lossStreak} TRIES</Text>
+                    <Text style={st.reliefTitle}>Take a gentle breeze to push past</Text>
                   </View>
+                  <TouchableOpacity testID="preview-tailwind-toggle" onPress={handleToggleTailwind} style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}
+                    activeOpacity={0.85} accessibilityRole="switch" accessibilityState={{ checked: tailwindOn }} accessibilityLabel={`Friendly Tailwind ${tailwindOn ? 'on' : 'off'}`}>
+                    <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn]}>{tailwindOn ? 'ON' : 'OFF'}</Text>
+                  </TouchableOpacity>
                 </View>
-                <BattleGoalCard
-                  done={cleared}
-                  leading={<CraftIcon name={cleared ? 'check-badge' : 'target'} size={22} />}
-                  text={mainObjectiveText}
-                  subtext={cleared ? 'Stage cleared — replay anytime for extra Stars!' : 'Complete to unlock the next battle & claim the Clear Reward'}
-                  trailing={cleared ? <Text style={st.doneMark}>✓</Text> : undefined}
-                  footer={battleKeyUnclaimed || bossSlotMilestoneLabel || (save.coinsUnlocked && clearReward.coins > 0) || clearUnlocks.length > 0 ? (
-                    <>
-                      {battleKeyUnclaimed && (
-                        <View style={st.keyRewardPill} testID="preview-key-reward-pill">
-                          <CraftIcon name="key" tone="gold" size={16} />
-                          <Text style={st.keyRewardPillText}>Golden Key (Free a Friend!)</Text>
-                        </View>
-                      )}
-                      {bossSlotMilestoneLabel && (
-                        <View style={st.slotMilestonePill}>
-                          <CraftIcon name="briefcase" size={14} />
-                          <Text style={st.slotMilestonePillText}>{bossSlotMilestoneLabel}</Text>
-                        </View>
-                      )}
-                      {save.coinsUnlocked && clearReward.coins > 0 && (
-                        <View style={[st.coinChip, cleared && st.chipDone]}>
-                          <CraftIcon name="coin" size={15} style={cleared ? st.craftIconDim : undefined} />
-                          <Text style={[st.coinChipText, cleared && { color: TONE.spent }]}>{clearReward.coins}</Text>
-                        </View>
-                      )}
-                      {clearUnlocks.map((u, k) => renderUnlockChip(u, cleared, k, 20, 16))}
-                    </>
-                  ) : undefined}
-                />
+                <Text style={st.reliefDesc}>
+                  +{FRIENDLY_TAILWIND.extraHearts} extra Hearts, extra {timed ? 'time' : 'moves'}{baseParrySpec ? ', and slower enemy attacks' : ''}.{' '}
+                  Clears the Main Objective & opens the road ahead (Optional Challenge ★ stay full strength).
+                </Text>
+                {stuckNudgeActive && <Text style={st.reliefNudge} testID="preview-stuck-nudge">Stuck nudge ready: 1 card softly glows after 25s quiet.</Text>}
               </View>
             )}
 
-            {!practice && levelChallenges.length > 0 && (
-              <View style={{ gap: 5, marginTop: 4 }} testID="preview-challenges">
+            {cauldronAvailable && !tailwindOn && (
+              <SpotlightTarget id="preview:cauldron" scrollRef={previewScrollRef}>
+                <View style={st.cauldronBox} testID="preview-cauldron">
+                  <View style={st.cauldronHead}>
+                    <CraftIcon name="campfire" size={18} />
+                    <Text style={st.cauldronTitle}>STARFALL CAULDRON</Text>
+                    <View style={st.cauldronPurseRow}>
+                      <CraftIcon name="coin" size={14} />
+                      <Text style={st.cauldronPurse}>{save.coins.toLocaleString('en-US')}</Text>
+                    </View>
+                  </View>
+                  <View style={st.wagerRow}>
+                    {CAULDRON_WAGERS.map(w => {
+                      const selected = activeWagerTier === w.tier;
+                      const affordable = w.tier === 0 || canAffordCauldronWager(save, w.tier);
+                      const rewardText = w.coinMultiplier === 2 ? 'Double coins' : `+${Math.round((w.coinMultiplier - 1) * 100)}% coins`;
+                      return (
+                        <TouchableOpacity key={w.tier} testID={`preview-wager-${w.tier}`} onPress={() => handleSelectWager(w.tier)} disabled={!affordable}
+                          style={[st.wagerBtn, selected && st.wagerBtnSel, !affordable && st.wagerBtnDisabled]} activeOpacity={0.85}
+                          accessibilityRole="button" accessibilityState={{ selected, disabled: !affordable }}
+                          accessibilityLabel={`${w.label}${w.stakeCoins > 0 ? ` (${w.stakeCoins} coins)` : ''}`}>
+                          <Text style={[st.wagerBtnTitle, selected && st.wagerBtnTitleSel]}>{w.tier === 0 ? '0' : `+${w.tier}`} · {w.label.replace(' Wager', '')}</Text>
+                          <Text style={st.wagerBtnSub}>{w.stakeCoins === 0 ? 'Normal coins' : affordable ? `${w.stakeCoins} → ${rewardText}` : `Need ${w.stakeCoins}`}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={st.cauldronSummary} testID="preview-wager-summary">{activeWager.summary}</Text>
+                </View>
+              </SpotlightTarget>
+            )}
+          </View>
+        )}
+
+        {effectiveTab === 'objectives' && hasObjectivesTab && (
+          <View style={{ gap: 6 }} testID="preview-objectives-pane">
+            <View style={{ gap: 4 }} testID="preview-main-objective">
+              <View style={st.objectiveHeaderRow}>
+                <Text style={BATTLE_BRIEFING_STYLES.section}>MAIN OBJECTIVE</Text>
+                <View style={[st.objectiveStatusPill, cleared && st.objectiveStatusPillDone]}>
+                  <Text style={[st.objectiveStatusText, cleared && st.objectiveStatusTextDone]}>{cleared ? 'CLEARED ✓' : 'TO ADVANCE'}</Text>
+                </View>
+              </View>
+              <BattleGoalCard
+                done={cleared}
+                leading={<CraftIcon name={cleared ? 'check-badge' : 'target'} size={22} />}
+                text={mainObjectiveText}
+                subtext={cleared ? 'Stage cleared — replay anytime for extra Stars!' : 'Complete to unlock the next battle & claim the Clear Reward'}
+                trailing={cleared ? <Text style={st.doneMark}>✓</Text> : undefined}
+                footer={battleKeyUnclaimed || bossSlotMilestoneLabel || (save.coinsUnlocked && clearReward.coins > 0) || clearUnlocks.length > 0 ? (
+                  <>
+                    {battleKeyUnclaimed && (
+                      <View style={st.keyRewardPill} testID="preview-key-reward-pill">
+                        <CraftIcon name="key" tone="gold" size={16} />
+                        <Text style={st.keyRewardPillText}>Golden Key (Free a Friend!)</Text>
+                      </View>
+                    )}
+                    {bossSlotMilestoneLabel && (
+                      <View style={st.slotMilestonePill}>
+                        <CraftIcon name="briefcase" size={14} />
+                        <Text style={st.slotMilestonePillText}>{bossSlotMilestoneLabel}</Text>
+                      </View>
+                    )}
+                    {save.coinsUnlocked && clearReward.coins > 0 && (
+                      <View style={[st.coinChip, cleared && st.chipDone]}>
+                        <CraftIcon name="coin" size={15} style={cleared ? st.craftIconDim : undefined} />
+                        <Text style={[st.coinChipText, cleared && { color: TONE.spent }]}>{clearReward.coins}</Text>
+                      </View>
+                    )}
+                    {clearUnlocks.map((u, k) => renderUnlockChip(u, cleared, k, 20, 16))}
+                  </>
+                ) : undefined}
+              />
+            </View>
+
+            {levelChallenges.length > 0 && (
+              <View style={{ gap: 5, marginTop: 2 }} testID="preview-challenges">
                 <BattleGoalsHeader title="OPTIONAL CHALLENGES" hint={`★ ${earnedStars}/${maxStars}`} />
                 {bonusUnlocks.length > 0 && (
                   <View style={[st.bonusUnlockStrip, hasAnyChallengeWon && st.bonusUnlockStripDone]} testID="preview-challenge-bonus">
@@ -1097,56 +1259,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 )}
               </View>
             )}
-
-            {tailwindOffered && (
-              <View style={[st.reliefCard, tailwindOn && st.reliefCardOn]} testID="preview-tailwind-card">
-                <View style={st.reliefHeader}>
-                  <View style={st.reliefIcon}><Icon name="lorc/feather" size={18} color={INK} /></View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={st.reliefEyebrow}>FRIENDLY TAILWIND · {lossStreak} TRIES</Text>
-                    <Text style={st.reliefTitle}>Take a gentle breeze to push past</Text>
-                  </View>
-                  <TouchableOpacity testID="preview-tailwind-toggle" onPress={handleToggleTailwind} style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}
-                    activeOpacity={0.85} accessibilityRole="switch" accessibilityState={{ checked: tailwindOn }} accessibilityLabel={`Friendly Tailwind ${tailwindOn ? 'on' : 'off'}`}>
-                    <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn]}>{tailwindOn ? 'ON' : 'OFF'}</Text>
-                  </TouchableOpacity>
-                </View>
-                <Text style={st.reliefDesc}>
-                  +{FRIENDLY_TAILWIND.extraHearts} ♥ · +20% {timed ? 'clock' : 'matches'}{baseParrySpec ? ' · 25% slower Parries' : ''}.{' '}
-                  Clears the Main Objective & opens the road ahead (Optional Challenge ★ stay full strength).
-                </Text>
-                {stuckNudgeActive && <Text style={st.reliefNudge} testID="preview-stuck-nudge">Stuck nudge ready: 1 card softly glows after 25s quiet.</Text>}
-              </View>
-            )}
-
-            {cauldronAvailable && !tailwindOn && (
-              <SpotlightTarget id="preview:cauldron" scrollRef={previewScrollRef}>
-                <View style={st.cauldronBox} testID="preview-cauldron">
-                  <View style={st.cauldronHead}>
-                    <CraftIcon name="campfire" size={18} />
-                    <Text style={st.cauldronTitle}>STARFALL CAULDRON</Text>
-                    <Text style={st.cauldronPurse}>{save.coins}¢</Text>
-                  </View>
-                  <View style={st.wagerRow}>
-                    {CAULDRON_WAGERS.map(w => {
-                      const selected = activeWagerTier === w.tier;
-                      const affordable = w.tier === 0 || canAffordCauldronWager(save, w.tier);
-                      return (
-                        <TouchableOpacity key={w.tier} testID={`preview-wager-${w.tier}`} onPress={() => handleSelectWager(w.tier)} disabled={!affordable}
-                          style={[st.wagerBtn, selected && st.wagerBtnSel, !affordable && st.wagerBtnDisabled]} activeOpacity={0.85}
-                          accessibilityRole="button" accessibilityState={{ selected, disabled: !affordable }}
-                          accessibilityLabel={`${w.label}${w.stakeCoins > 0 ? ` (${w.stakeCoins} coins)` : ''}`}>
-                          <Text style={[st.wagerBtnTitle, selected && st.wagerBtnTitleSel]}>{w.tier === 0 ? '0' : `+${w.tier}`} · {w.label.replace(' Wager', '')}</Text>
-                          <Text style={st.wagerBtnSub}>{w.stakeCoins === 0 ? '1.0× coins' : affordable ? `${w.stakeCoins}¢ → ${w.coinMultiplier}×` : `Need ${w.stakeCoins}¢`}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                  <Text style={st.cauldronSummary} testID="preview-wager-summary">{activeWager.summary}</Text>
-                </View>
-              </SpotlightTarget>
-            )}
-          </>
+          </View>
         )}
 
         {effectiveTab === 'enemy' && hasEnemyTab && (
@@ -1166,7 +1279,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   {!accuracy && (
                     <View style={st.enemyHpRow}>
                       <CraftIcon name="swords" size={14} />
-                      <Text style={st.enemyHpValue}>{totalHp.toLocaleString('en-US')} HP</Text>
+                      <Text style={st.enemyHpValue}>{totalHp.toLocaleString('en-US')} Health</Text>
                       {totalHp !== baseTotalHp && <Text style={st.enemyHpDelta}>(Base {baseTotalHp.toLocaleString('en-US')})</Text>}
                     </View>
                   )}
@@ -1204,9 +1317,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                       <EnemyAvatar enemy={fd} size={36} mood={idx === level.foes.length - 1 && level.isBoss ? 'enraged' : 'idle'} variant="closeup" lightweight showStandeeBase={false} />
                       <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
                         <Text style={st.waveName} numberOfLines={1}>{fd.name}</Text>
-                        {fd.ability ? <Text style={st.waveAbility} numberOfLines={2}>{fd.ability}</Text> : <Text style={st.waveAbilityMuted}>No board tricks</Text>}
+                        {fd.ability ? <Text style={st.waveAbility} numberOfLines={2}>{formatPlainEnemyAbility(fd.ability)}</Text> : <Text style={st.waveAbilityMuted}>No board tricks</Text>}
                       </View>
-                      <Text style={st.waveHp}>{waveHp.toLocaleString('en-US')} HP</Text>
+                      <Text style={st.waveHp}>{waveHp.toLocaleString('en-US')} Health</Text>
                     </View>
                   );
                 })}
@@ -1226,7 +1339,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 allFoePassives.map(({ key, fd }) => (
                   <TornBanner key={key} tone="sky" tape="stripe" style={st.owlBannerTight} contentStyle={st.geckoCalloutContent}>
                     <CraftIcon name="owl" size={40} sticker style={st.owlStickerWrap} />
-                    <Text style={st.foePassiveText}><Text style={st.foePassiveLabel}>{fd.name}: </Text>{fd.ability}</Text>
+                    <Text style={st.foePassiveText}><Text style={st.foePassiveLabel}>{fd.name}: </Text>{formatPlainEnemyAbility(fd.ability!)}</Text>
                   </TornBanner>
                 ))
               ) : (
@@ -1243,19 +1356,19 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               <DimensionLadderCard profile={levelDimensionProfile} waveProfiles={waveDimensionSummaries} hasShadingSurge={effectiveShadingSurge} testID="preview-dimensions" surgeTestID="preview-shading-surge" />
             )}
 
-            {activeModifierTags.length > 0 && (
+            {activeModifierDetailTags.length > 0 && (
               <View style={st.enemyActiveModsCard} testID="preview-enemy-modifiers">
                 <View style={st.enemyActiveModsHeader}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <CraftIcon name="flame" size={15} />
                     <Text style={st.enemyActiveModsTitle}>ACTIVE CHALLENGE EFFECTS</Text>
                   </View>
-                  <TouchableOpacity onPress={() => { sfx('click'); setActiveTab('briefing'); }} activeOpacity={0.75}>
-                    <Text style={st.enemyActiveModsEdit}>Edit in Briefing ›</Text>
+                  <TouchableOpacity onPress={() => { sfx('click'); setActiveTab('objectives'); }} activeOpacity={0.75}>
+                    <Text style={st.enemyActiveModsEdit}>Edit in Objectives ›</Text>
                   </TouchableOpacity>
                 </View>
                 <View style={st.challengeMetaRow}>
-                  {activeModifierTags.map(tag => <View key={tag} style={[st.modifierTag, st.modifierTagOn]}><Text style={[st.modifierTagText, st.modifierTagTextOn]}>{tag}</Text></View>)}
+                  {activeModifierDetailTags.map(tag => <View key={tag} style={[st.modifierTag, st.modifierTagOn]}><Text style={[st.modifierTagText, st.modifierTagTextOn]}>{tag}</Text></View>)}
                 </View>
               </View>
             )}
@@ -1326,7 +1439,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                   <Text style={st.carouselCount}>
                     {selectedSynergies.length > 0 ? `${filteredCarouselWeapons.length} of ${armoryWeapons.length} weapon${armoryWeapons.length === 1 ? '' : 's'} match` : `${armoryWeapons.length} weapon${armoryWeapons.length === 1 ? '' : 's'} unlocked`}
                   </Text>
-                  <Text style={st.carouselHint} numberOfLines={1}>Tap to view · 2× tap to equip</Text>
+                  <Text style={st.carouselHint} numberOfLines={1}>Tap to view · Double-tap to equip</Text>
                 </View>
                 {save.armory.length >= 6 && (
                   <View style={st.synergyFilterWrap} testID="preview-synergy-filters">
@@ -1383,7 +1496,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             testID="preview-play" size={isShortLandscape ? 'sm' : 'md'}
             variant={coopBar.spectatingFight || guestReady ? 'cream' : 'gold'} fullWidth disabled={coopBar.spectatingFight}
             icon={coopBar.spectatingFight ? 'lorc/eyeball' : guestReady ? 'lorc/checked-shield' : 'lorc/crossed-swords'}
-            label={coopBar.spectatingFight ? 'Watching Active Party Fight…' : guestReady ? 'Ready ✓ · Waiting for Host…' : 'Ready for Party Fight!'}
+            label={coopBar.spectatingFight ? 'Watching Active Fight…' : guestReady ? 'Ready ✓ · Waiting for Host' : 'Ready'}
             onPress={() => { sfx('click'); coopBar.onToggleReady(); }}
           />
         ) : (
@@ -1394,12 +1507,12 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
             <SpotlightTarget id="preview:play-btn" style={{ flex: 2.3 }}>
               {!isCompactHeaderTab && !onTestLoadout && !isShortLandscape ? (
                 <View style={[st.fightCtaWrap, st.fightCtaBriefingWrap]}>
-                  <FightCtaButton variant="plaque" testID="preview-play" iconName={practice ? 'target' : 'swords'} label={fightLabel} onPress={handlePlayPress} />
+                  <FightCtaButton variant="plaque" testID="preview-play" disabled={hostFightDisabled} iconName={practice ? 'target' : 'swords'} label={fightLabel} onPress={handlePlayPress} />
                 </View>
               ) : (
                 <View style={st.fightCtaWrap}>
                   <View style={st.fightCtaBtnWrap}>
-                    <FightCtaButton variant="stapled" compact={isShortLandscape} testID="preview-play" iconName={practice ? 'target' : 'swords'} label={fightLabel} onPress={handlePlayPress} />
+                    <FightCtaButton variant="stapled" compact={isShortLandscape} testID="preview-play" disabled={hostFightDisabled} iconName={practice ? 'target' : 'swords'} label={fightLabel} onPress={handlePlayPress} />
                   </View>
                 </View>
               )}
@@ -1437,15 +1550,15 @@ const MysteryQuestionBadge: React.FC = () =>
     <View pointerEvents="none" style={st.mysteryBadgeFallback}><Text style={st.mysteryBadgeFallbackText}>?</Text></View>
   );
 
-const FightCtaButton: React.FC<{ variant: 'plaque' | 'stapled'; testID?: string; compact?: boolean; iconName: 'swords' | 'target'; label: string; onPress: () => void }> = ({
-  variant, testID, compact = false, iconName, label, onPress,
+const FightCtaButton: React.FC<{ variant: 'plaque' | 'stapled'; testID?: string; compact?: boolean; disabled?: boolean; iconName: 'swords' | 'target'; label: string; onPress: () => void }> = ({
+  variant, testID, compact = false, disabled = false, iconName, label, onPress,
 }) => {
   const isPlaque = variant === 'plaque';
   const cfg = isPlaque ? NB3_BATTLE_UI_SLICES.briefingFightPlaque : NB3_BATTLE_UI_SLICES.briefingFightStapled;
   return (
-    <TactileSpringPressable testID={testID} onPress={onPress} pressScale={BTN_PRESS.scale} pressTranslateY={BTN_PRESS.translateY}
+    <TactileSpringPressable testID={testID} onPress={onPress} disabled={disabled} pressScale={BTN_PRESS.scale} pressTranslateY={BTN_PRESS.translateY}
       hitSlop={{ top: 4, bottom: 4, left: isPlaque ? 6 : 4, right: isPlaque ? 6 : 4 }} accessibilityRole="button" accessibilityLabel={label}
-      style={isPlaque ? st.briefingPlaqueBtn : [st.stapledFightBtn, compact && st.stapledFightBtnCompact]}>
+      style={[isPlaque ? st.briefingPlaqueBtn : [st.stapledFightBtn, compact && st.stapledFightBtnCompact], disabled && st.fightCtaDisabled]}>
       <NineSlicePlate source={isPlaque ? NB3_BATTLE_UI_ASSETS.briefingFightPlaque : NB3_BATTLE_UI_ASSETS.briefingFightStapled} slice={cfg.slice} edgeWidth={cfg.edgeWidth} style={isPlaque ? st.briefingPlaquePlate : st.stapledFightPlate} />
       <View style={st.briefingPlaqueRow}>
         {iconName === 'swords' ? (
@@ -1458,99 +1571,6 @@ const FightCtaButton: React.FC<{ variant: 'plaque' | 'stapled'; testID?: string;
         <Text numberOfLines={1} style={[st.fightCtaLabel, !isPlaque && compact && st.fightCtaLabelCompact]}>{label}</Text>
       </View>
     </TactileSpringPressable>
-  );
-};
-
-const WHITE_FILL_ICONS = new Set<string>(['darkzaitzev/chameleon-glyph', 'sparker/bear-face']);
-
-const LessonIconGlyph: React.FC<{ name: MechanicDef['icon']; size: number; color?: string }> = ({ name, size, color = '#1C1917' }) =>
-  WHITE_FILL_ICONS.has(name) ? (
-    <View style={{ width: size + 4, height: size + 4, borderRadius: 4, backgroundColor: INK, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-      <Icon name={name} size={size} color={COLORS.canvasWhite} noShadow />
-    </View>
-  ) : <PassiveCraftIcon icon={name} size={size} color={color} />;
-
-const quietLessonSummary = (mech: MechanicDef, mergedHazardBadge?: string | null): string =>
-  mergedHazardBadge ? `${mergedHazardBadge} · ${mech.tagline}` : mech.demo?.type === 'icons' && mech.demo.items.length > 0 ? mech.demo.items.map(it => it.label).join(' · ') : mech.tagline;
-
-const LessonCard: React.FC<{ mech: MechanicDef; isNew: boolean; onMore: () => void; onOpenCamp?: Props['onOpenCamp']; mergedHazardBadge?: string | null; hazardsMergedTestID?: string }> = ({
-  mech, isNew, onMore, onOpenCamp, mergedHazardBadge, hazardsMergedTestID,
-}) => {
-  const iconDemoItems = mech.demo?.type === 'icons' ? mech.demo.items : null;
-  const campFooter = mech.camp && onOpenCamp ? (
-    <View style={st.lessonFooter}>
-      <Btn testID="preview-lesson-camp" small variant="secondary" icon="lorc/campfire" label={mech.camp.label} onPress={() => onOpenCamp(mech.camp!.tab)} />
-    </View>
-  ) : null;
-
-  if (!isNew) {
-    const reminder = quietLessonSummary(mech, mergedHazardBadge);
-    return (
-      <View testID="preview-lesson" style={st.lessonQuiet}>
-        <View style={st.lessonQuietRow}>
-          <LessonIconGlyph name={mech.icon} size={14} color="#1C1917" />
-          <View style={st.lessonQuietBody} testID={hazardsMergedTestID}>
-            <Text style={st.lessonQuietText}><Text style={st.lessonQuietTitle}>{mech.title}</Text>{reminder ? ` — ${reminder}` : ''}</Text>
-          </View>
-          <TouchableOpacity testID="preview-lesson-more" onPress={onMore} activeOpacity={0.75} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-            accessibilityRole="button" accessibilityLabel={`Read full guide for ${mech.title}`} style={st.lessonQuietMoreBtn}>
-            <Text style={st.lessonMore}>Guide ›</Text>
-          </TouchableOpacity>
-        </View>
-        {campFooter}
-      </View>
-    );
-  }
-
-  return (
-    <View testID="preview-lesson" style={st.lessonNb3Host}>
-      <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.briefingGoalCard} slice={NB3_BATTLE_UI_SLICES.briefingGoalCard.slice} edgeWidth={NB3_BATTLE_UI_SLICES.briefingGoalCard.edgeWidth} style={st.lessonNb3Plate} />
-      <View style={st.lessonSpotlight}>
-        <View accessibilityLabel={`New mechanic: ${mech.title}. ${mech.tagline}`} style={{ gap: 5 }}>
-          <View style={st.lessonTopRow}>
-            <View style={st.lessonTitleWrap}>
-              <View testID="preview-lesson-new-tag" style={st.lessonNewPill}><Text style={st.lessonNewPillText}>NEW</Text></View>
-              <Text style={st.lessonTitle}>{mech.title}</Text>
-            </View>
-            <TouchableOpacity testID="preview-lesson-more" onPress={onMore} activeOpacity={0.75} hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-              accessibilityRole="button" accessibilityLabel={`Read full guide for ${mech.title}`} style={st.lessonMoreChip}>
-              <Text style={st.lessonMore}>{mech.demo?.type === 'set' ? 'See example ›' : 'How it works ›'}</Text>
-            </TouchableOpacity>
-          </View>
-          {iconDemoItems && iconDemoItems.length >= 2 ? (
-            <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
-              {iconDemoItems.map((it, idx) => (
-                <View key={idx} style={st.lessonChip}>
-                  <LessonIconGlyph name={it.icon} size={13} color={it.color ?? PAPER.ink} />
-                  <Text style={st.lessonChipText} numberOfLines={1}>{it.label}</Text>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <View style={st.lessonBodyStack}>
-              <Text style={st.lessonText}>{mech.tagline}</Text>
-              {iconDemoItems && iconDemoItems.length === 1 && (
-                <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
-                  <View style={st.lessonChip}>
-                    <LessonIconGlyph name={iconDemoItems[0].icon} size={12} color={iconDemoItems[0].color ?? PAPER.ink} />
-                    <Text style={st.lessonChipText}>{iconDemoItems[0].label}</Text>
-                  </View>
-                </View>
-              )}
-              {mergedHazardBadge && (
-                <View style={st.lessonChipRow} testID={hazardsMergedTestID}>
-                  <View style={st.lessonHazardChip}>
-                    <Icon name={mech.icon} size={12} color="#92400E" noShadow />
-                    <Text style={st.lessonHazardChipText}>{mergedHazardBadge}</Text>
-                  </View>
-                </View>
-              )}
-            </View>
-          )}
-          {campFooter}
-        </View>
-      </View>
-    </View>
   );
 };
 
@@ -1592,8 +1612,6 @@ const st = StyleSheet.create({
   geckoCalloutInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
   geckoCalloutText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: PAPER.ink, lineHeight: 16 },
   craftIconDim: { opacity: 0.48 },
-  practiceBox: { gap: 4, backgroundColor: '#FBF0CC', borderRadius: 10, padding: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.goldEdge },
-  practiceTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, color: PAPER.ink },
   beltHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   slotEquippedBase: { borderColor: 'transparent', borderWidth: 0, backgroundColor: 'transparent' },
   slotNb3Plate: { top: -2, left: -2, right: -2, bottom: -3, zIndex: 0 },
@@ -1608,31 +1626,6 @@ const st = StyleSheet.create({
   emptyCarouselText: { fontSize: 12, fontWeight: '700', color: PAPER.ink, textAlign: 'center' },
   evoMatchCarouselTag: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, borderColor: PAPER.tealDark, backgroundColor: PAPER.teal, paddingHorizontal: 5.5, paddingVertical: 1, maxWidth: '100%' },
   evoMatchCarouselText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite },
-  lessonNb3Host: { position: 'relative', overflow: 'visible' },
-  lessonNb3Plate: { top: -3, left: -3, right: -3, bottom: -4, zIndex: 0 },
-  lessonSpotlight: { position: 'relative', zIndex: 2, paddingHorizontal: 10, paddingVertical: 7 },
-  lessonTopRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  lessonTitleWrap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', flexWrap: 'nowrap', gap: 6 },
-  lessonNewPill: { backgroundColor: PAPER.gold, borderRadius: 5, borderWidth: 1, borderColor: PAPER.goldEdge, paddingHorizontal: 6, paddingVertical: 1.5, flexShrink: 0 },
-  lessonNewPillText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.4 },
-  lessonTitle: { flex: 1, minWidth: 0, fontFamily: DISPLAY_FONT, fontSize: 14, fontWeight: '900', color: PAPER.ink },
-  lessonMoreChip: { paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, flexShrink: 0 },
-  lessonMore: { fontSize: 12, fontWeight: '800', color: PAPER.teal },
-  lessonBodyStack: { gap: 5 },
-  lessonText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, lineHeight: 16.5, fontWeight: '600', color: PAPER.inkMuted },
-  lessonChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  lessonChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: PAPER.creamDeep, borderRadius: 7, borderWidth: 1, borderBottomWidth: 1.75, borderColor: '#D4BE9C', paddingHorizontal: 6.5, paddingVertical: 3 },
-  lessonChipText: { flexShrink: 1, fontSize: 11, fontWeight: '800', letterSpacing: -0.2, color: PAPER.ink },
-  lessonHazardChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FDE8B0', borderRadius: 999, borderWidth: 1, borderColor: PAPER.goldDark, paddingHorizontal: 8, paddingVertical: 2.5 },
-  lessonHazardChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#7C4B08', fontVariant: ['tabular-nums'] },
-  lessonQuiet: { gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: '#DFD2BC', backgroundColor: PAPER.creamDeep, minHeight: 34, justifyContent: 'center' },
-  lessonQuietRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  lessonQuietBody: { flex: 1, minWidth: 0 },
-  lessonQuietTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.ink },
-  lessonQuietText: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '600', color: PAPER.inkMuted },
-  lessonQuietMoreBtn: { paddingVertical: 2, paddingLeft: 4, flexShrink: 0 },
-  lessonFooter: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  abilityText: { flex: 1, color: PAPER.ink, fontSize: 13 },
   doneMark: { color: PAPER.teal, fontWeight: '900', fontSize: 16 },
   coinChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F5E7C4', borderRadius: 999, borderWidth: 1.25, borderColor: '#D6B668', paddingHorizontal: 8, paddingVertical: 2 },
   coinChipText: { fontWeight: '900', color: PAPER.ink, fontSize: 11.5, fontVariant: ['tabular-nums'] },
@@ -1693,6 +1686,7 @@ const st = StyleSheet.create({
   cauldronBox: { gap: 8, padding: 11, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.goldEdge, backgroundColor: '#FCF3D6' },
   cauldronHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cauldronTitle: { flex: 1, fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', letterSpacing: 1.2, color: PAPER.ink },
+  cauldronPurseRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   cauldronPurse: { fontSize: 12, fontWeight: '900', color: '#8A5A0A', fontVariant: ['tabular-nums'] },
   wagerRow: { flexDirection: 'row', gap: 6 },
   wagerBtn: { flex: 1, minHeight: 44, padding: 6, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#CEBC9E', backgroundColor: PAPER.cream, alignItems: 'center', justifyContent: 'center', gap: 2 },
@@ -1715,6 +1709,7 @@ const st = StyleSheet.create({
   fightSwordsIconWrapCompact: { width: 20, height: 20, flexShrink: 0 },
   briefingPlaqueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 38, zIndex: 2 },
   fightCtaBtnWrap: { flex: 1, minWidth: 0 },
+  fightCtaDisabled: { opacity: 0.55 },
   fightCtaLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 18, fontWeight: '900', letterSpacing: 0.9, color: PAPER.ink },
   fightCtaLabelCompact: { fontSize: 14 },
   finaleSelectorCard: { marginBottom: 8 },

@@ -5,6 +5,7 @@ import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
 import { sfx } from '@/audio';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { selectionHaptic } from '@/utils/haptics';
 import { BTN_PRESS } from '@/utils/motion';
 import type { BeltSlotDescriptor } from '../../ui/evolutionViewModel';
 import { ROW, paperBox, usePressFeedback } from '../armoryHudShared';
@@ -21,7 +22,15 @@ export const TactileSpringPressable: React.FC<TactileSpringPressableProps> = ({
   disabled, onPressIn, onPressOut, style, pressScale = BTN_PRESS.scale, pressTranslateY = 0, children, ...rest
 }) => {
   const { handlePressIn, handlePressOut, pressStyle } = usePressFeedback({
-    disabled, pressScale, translateY: pressTranslateY, onPressIn, onPressOut, cancelOnPress: false,
+    disabled,
+    pressScale,
+    translateY: pressTranslateY,
+    onPressIn: (e) => {
+      if (!disabled) void selectionHaptic?.();
+      onPressIn?.(e);
+    },
+    onPressOut,
+    cancelOnPress: false,
   });
   return (
     <AnimatedPressable disabled={disabled} onPressIn={handlePressIn} onPressOut={handlePressOut} style={[style, pressStyle]} {...rest}>

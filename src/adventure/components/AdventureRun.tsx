@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useSharedValue, useAnimatedStyle, withDelay, withSequence, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import SvgDefault from 'react-native-svg';
 import CardView, { CardBoardProvider, type CardBoardOverlay } from '@/components/Card';
 import GameBoard from '@/components/GameBoard';
@@ -31,7 +31,10 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useEnemyConductor } from '@/hooks/useEnemyConductor';
 import { useFighterConductor } from '@/hooks/useFighterConductor';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
-import { triggerEvolutionHaptic, triggerHealHaptic, triggerHurtHaptic, triggerImpactHaptic, triggerKoHaptic, triggerParryHaptic } from '@/utils/haptics';
+import {
+  selectionHaptic, triggerCounterExplosionHaptic, triggerEvolutionHaptic, triggerHaptic,
+  triggerHealHaptic, triggerHurtHaptic, triggerImpactHaptic, triggerKoHaptic,
+} from '@/utils/haptics';
 import { formatCardTraitValue, formatChallengeText, getColorblindMode, useColorblind } from '@/utils/cardColors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { storage } from '@/utils/storage';
@@ -52,13 +55,18 @@ import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } f
 import { activeLocksOf, adaptParryRequirement, pickSurgeTrait } from '../engine/dimensions';
 import { boardHasCounterSet } from '../engine/parry';
 import { allSets, isSelectable } from '../engine/sets';
-import { matchesTutorialPattern, tutorialMissingPattern } from '../engine/openingTutorial';
-import { PARRY_RULES } from '../data/parry';
+import {
+  advanceEarlyPatternTracker,
+  createEarlyPatternTracker,
+  matchesTutorialPattern,
+  tutorialMissingPattern,
+  type EarlyPatternTracker,
+} from '../engine/openingTutorial';
 import { randomSeed } from '../engine/rng';
 import { FightRecorder, type FightTape } from '../engine/replay';
 import { challengeProgress, evaluateChallenge, evaluateLevelChallenges } from '../engine/challenges';
 import { COACH_KEYS, isLevelCleared, isMapAndCampUnlocked, type ResultApplication } from '../progress';
-import { GearChips, gearModifiers, hasTrickGearChips } from './GearChips';
+import { buildBeltLiveBadges, GearChips, gearModifiers, hasTrickGearChips } from './GearChips';
 import { growthStacks } from '../data/weaponGrowth';
 import { MECHANICS } from '../data/mechanics';
 import { getBiome } from '../data/biomes';
@@ -94,6 +102,7 @@ import {
 import StageBackdrop from './StageBackdrop';
 import StageBubble from './StageBubble';
 import SetExamplesModal from './SetExamplesModal';
+import PatternNudgeModal, { type PatternNudgePayload } from './PatternNudgeModal';
 import TraitChecks, { TRAIT_CHECKS_HEIGHT } from './TraitChecks';
 import type { SetExampleGuideId } from '../data/setExamples';
 import { EVOLUTION_CHASSIS, activeWeaponEvolutions } from '../engine/sources';
@@ -130,7 +139,6 @@ import { SpotlightTarget, useSpotlightOptional } from '@/spotlight';
 import { useCombatSpotlights } from '@/spotlight/useCombatSpotlights';
 import { samplePaceHpPct, type PaceTracePoint } from '@/social/protocol';
 
-const FIRST_STAGGER_COACH_KEY = COACH_KEYS.parryFirstStagger;
 const CAN_RENDER_SVG_CARDS =
   typeof (SvgDefault as unknown) === 'function' ||
   typeof (SvgDefault as unknown) === 'string' ||
@@ -290,7 +298,7 @@ const AdventureRun: React.FC<Props> = ({
   const isReplay = Boolean(replayDriver);
   const isReplayClean = Boolean(replayDriver?.cleanStage);
   const isCoop = Boolean(coopSession || runOverrides?.isCoop);
-  const insets = useSafeAreaInsets();
+  const insets = usePWASafeAreaInsets();
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const colorblind = useColorblind();
@@ -404,6 +412,12 @@ const AdventureRun: React.FC<Props> = ({
   const [pendingExamplesGuide, setPendingExamplesGuide] = useState<SetExampleGuideId | null>(null);
   const shownExamplesRef = useRef<Set<SetExampleGuideId>>(new Set(activeExamplesGuide ? [activeExamplesGuide] : []));
   const initialExamplesGuideRef = useRef<boolean>(Boolean(activeExamplesGuide));
+  const [activePatternNudge, setActivePatternNudge] = useState<PatternNudgePayload | null>(null);
+  const [pendingPatternNudge, setPendingPatternNudge] = useState<PatternNudgePayload | null>(null);
+  const shownPatternNudgesRef = useRef<Set<string>>(new Set());
+  const earlyPatternTrackerRef = useRef<EarlyPatternTracker>(createEarlyPatternTracker());
+  const blastTutorialBannerShownRef = useRef(false);
+  const dismissPatternNudge = useCallback(() => { setActivePatternNudge(null); }, []);
   const dismissExamplesGuide = useCallback(() => {
     setExamplesReviewMode(false);
     setActiveExamplesGuide(prev => {
@@ -510,7 +524,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [arrangement, replayDriver?.suppressMusic]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const spotlight = useSpotlightOptional();
-  const spotlightFrozen = Boolean(spotlight?.isActive);
+  const spotlightFrozen = Boolean(spotlight?.isBlockingActive);
   useEffect(() => {
     if (!eventBannerNote || spotlightFrozen || paused || !appActive) return;
     const text = eventBannerNote;
@@ -534,7 +548,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [registerFightContext, run.fighter, run.evoCounter]);
   useEffect(() => () => registerFightContext(null), [registerFightContext]);
 
-  const anyModalPause = paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused || Boolean(activeExamplesGuide) || spotlightFrozen || isFeedbackOpen;
+  const anyModalPause = paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused || Boolean(activeExamplesGuide) || Boolean(activePatternNudge) || spotlightFrozen || isFeedbackOpen;
   useEffect(() => {
     if (run.status === 'won' || run.status === 'lost') return;
     if (band.inFight) band.setMood(moodNow(run, anyModalPause));
@@ -542,7 +556,8 @@ const AdventureRun: React.FC<Props> = ({
 
   const halted =
     paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused ||
-    (Boolean(firstMismatchCards) && !ended) || (Boolean(activeExamplesGuide) && !ended) || spotlightFrozen || isFeedbackOpen;
+    (Boolean(firstMismatchCards) && !ended) || (Boolean(activeExamplesGuide) && !ended) ||
+    (Boolean(activePatternNudge) && !ended) || spotlightFrozen || isFeedbackOpen;
   const playing = run.status === 'playing' && !halted;
 
   useEffect(() => {
@@ -644,12 +659,13 @@ const AdventureRun: React.FC<Props> = ({
       else if (row.fighter === 'ecstatic' || tier >= 2) band.fighterCall(runRef.current.fighter, 'cheer');
     }
 
-    if (evType === 'perfect_parry' || evType === 'parry') void triggerParryHaptic(evType === 'perfect_parry');
-    else if (evType === 'foe_defeated') void triggerKoHaptic(Boolean(level.isBoss) || runRef.current.lastSetIgnition?.parryKind === 'perfect');
-    else if (evType === 'hurt' || evType === 'foe_strike') void triggerHurtHaptic();
-    else if (evType === 'heal' || evType === 'breather') void triggerHealHaptic();
-    else if (evType === 'evolution_start') void triggerEvolutionHaptic();
-    else if (row.damage || beat.damage > 0) void triggerImpactHaptic(tier);
+    if (evType === 'perfect_parry' || evType === 'parry') void triggerCounterExplosionHaptic?.(evType === 'perfect_parry');
+    else if (evType === 'foe_defeated') void triggerKoHaptic?.(Boolean(level.isBoss) || runRef.current.lastSetIgnition?.parryKind === 'perfect');
+    else if (evType === 'hurt' || evType === 'foe_strike') void triggerHurtHaptic?.();
+    else if (evType === 'heal' || evType === 'breather') void triggerHealHaptic?.();
+    else if (evType === 'evolution_start') void triggerEvolutionHaptic?.();
+    else if (evType === 'board_wipe' || evType === 'bomb' || evType === 'trap_sprung' || evType === 'evolution_ascend') void triggerHaptic?.('heavy');
+    else if (row.damage || beat.damage > 0) void triggerImpactHaptic?.(tier);
   };
 
   const fx = useFightFx({
@@ -727,6 +743,10 @@ const AdventureRun: React.FC<Props> = ({
           const currentEvoCount = Math.max(1, run.evoCounter ?? 1);
           later(() => openEvoExplainer({ fighter: run.fighter, evoCounter: currentEvoCount, firstTime: true, triggeredEvoName: evoLabel }), effects ? 950 : 80);
         }
+      }
+      if (e.type === 'blast' && run.openingTutorial?.phase === 'weapon' && !blastTutorialBannerShownRef.current) {
+        blastTutorialBannerShownRef.current = true;
+        showEventBanner('Your Bomb weapon triggered! Every match can blast nearby cards — and you keep it forever!', 5500);
       }
       if (e.type === 'power_up' && !seenCoach.current.has(COACH_KEYS.weaponGrowth)) {
         seenCoach.current.add(COACH_KEYS.weaponGrowth);
@@ -851,7 +871,7 @@ const AdventureRun: React.FC<Props> = ({
     if (!ended) return;
     setPaused(false); setInspect(null); setHudInspect(null); setSettingsOpen(false);
     firstMismatchCardsRef.current = null; setFirstMismatchCards(null);
-    setActiveExamplesGuide(null); setPendingExamplesGuide(null); setTips([]);
+    setActiveExamplesGuide(null); setPendingExamplesGuide(null); setActivePatternNudge(null); setPendingPatternNudge(null); setTips([]);
   }, [ended]);
   useEffect(() => {
     if (!ended || fx.busy || finishedFiredRef.current || isReplayClean) return;
@@ -919,7 +939,10 @@ const AdventureRun: React.FC<Props> = ({
     setOpening(false); setTaunting(false); setPaused(false); setInspect(null); setHudInspect(null);
     setSettingsOpen(false); setEvolutionHint(false); setCoachDismissed(false);
     firstMismatchCardsRef.current = null; setFirstMismatchCards(null);
-    setActiveExamplesGuide(null); setPendingExamplesGuide(null); setTips([]); setBoardCue(null);
+    setActiveExamplesGuide(null); setPendingExamplesGuide(null); setActivePatternNudge(null); setPendingPatternNudge(null); setTips([]); setBoardCue(null);
+    shownPatternNudgesRef.current.clear();
+    earlyPatternTrackerRef.current = createEarlyPatternTracker();
+    blastTutorialBannerShownRef.current = false;
     setMistakeNote(null); setMistakeCards(null); setLastSet(null);
     setAssistsUsed(0); assistShownThisMatchRef.current = false;
     setEventBannerNote(null); setRemark(null); setFoeBark(null);
@@ -965,12 +988,28 @@ const AdventureRun: React.FC<Props> = ({
 
   const handleMatch = useCallback((cards: Card[], rewards: CardReward[], fxRes?: WeaponEffectResult, info?: { hinted: boolean; pickOffsetsMs?: [number, number, number] }) => {
     clearTransientFeedbackForMatch();
+    const curRun = runRef.current;
+    if (
+      canAutoShowExamples &&
+      !curRun.openingTutorial &&
+      (effectiveLevel.id === '1-1' || effectiveLevel.id === '1-2' || effectiveLevel.id === '1-3')
+    ) {
+      const { next, nudge } = advanceEarlyPatternTracker(earlyPatternTrackerRef.current, cards.slice(0, 3), curRun.attributes);
+      earlyPatternTrackerRef.current = next;
+      if (nudge) {
+        const key = `early:${nudge}`;
+        if (!shownPatternNudgesRef.current.has(key)) {
+          shownPatternNudgesRef.current.add(key);
+          setPendingPatternNudge({ direction: nudge, context: 'combine' });
+        }
+      }
+    }
     const isMegaMatch = Boolean(fxRes?.explosiveCards.length || fxRes?.laserCards.length || fxRes?.ricochetCards.length || cards.length > 3);
     const didHeal = rewards.some(r => (r.healing ?? 0) > 0) || Boolean(fxRes?.bonusHealing);
     triggerMatch({ isMegaMatch, didHeal, useThrow: !didHeal && !isMegaMatch });
     dispatch({ type: 'MATCH', cards, rewards, effects: fxRes, hinted: info?.hinted }, info?.pickOffsetsMs ? { pickOffsetsMs: info.pickOffsetsMs } : undefined);
     scheduleMatchRefill(cards, cards.slice(3).map(c => c.id));
-  }, [clearTransientFeedbackForMatch, dispatch, triggerMatch, scheduleMatchRefill]);
+  }, [clearTransientFeedbackForMatch, canAutoShowExamples, effectiveLevel.id, dispatch, triggerMatch, scheduleMatchRefill]);
 
   const handleContrabandMatch = useCallback((cards: Card[], info?: { pickOffsetsMs?: [number, number, number] }) => {
     clearTransientFeedbackForMatch();
@@ -1060,7 +1099,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [dispatch, later]);
 
   const handleBurn = useCallback((card: Card) => dispatch({ type: 'BURN', card }), [dispatch]);
-  const handlePeekShell = useCallback((cardId: string) => { sfx('click'); dispatch({ type: 'PEEK_SHELL', cardId }); }, [dispatch]);
+  const handlePeekShell = useCallback((cardId: string) => { sfx('click'); void selectionHaptic?.(); dispatch({ type: 'PEEK_SHELL', cardId }); }, [dispatch]);
   const handleUseHint = useCallback(() => {
     if (
       runRef.current.status !== 'playing' ||
@@ -1075,6 +1114,7 @@ const AdventureRun: React.FC<Props> = ({
       return;
     }
     triggerHint();
+    void triggerHaptic?.('light');
     dispatch({ type: 'USE_HINT' });
     band.cue('hint');
   }, [dispatch, triggerHint, coopSession?.state.localMovesExhausted]);
@@ -1095,8 +1135,8 @@ const AdventureRun: React.FC<Props> = ({
   const dualActiveChallenges = activeChallengeEvals.length === 2 && !run.parry && !run.surge ? activeChallengeEvals : null;
   const dualGoals = dualActiveChallenges
     ? {
-        star2: { text: dualActiveChallenges[0].progressText, met: dualActiveChallenges[0].met, failed: dualActiveChallenges[0].failed },
-        star3: { text: dualActiveChallenges[1].progressText, met: dualActiveChallenges[1].met, failed: dualActiveChallenges[1].failed },
+        star2: { text: dualActiveChallenges[0].progressText, met: dualActiveChallenges[0].met, failed: dualActiveChallenges[0].failed, isPreservation: dualActiveChallenges[0].isPreservation },
+        star3: { text: dualActiveChallenges[1].progressText, met: dualActiveChallenges[1].met, failed: dualActiveChallenges[1].failed, isPreservation: dualActiveChallenges[1].isPreservation },
         star2Label: `+${dualActiveChallenges[0].challenge.stars}`,
         star3Label: `+${dualActiveChallenges[1].challenge.stars}`,
       }
@@ -1114,8 +1154,8 @@ const AdventureRun: React.FC<Props> = ({
     ? dualGoals!.star3
     : primaryActiveEval
       ? allMultiMet
-        ? { text: `All ${activeChallengeEvals.length} Challenges met (+${liveEarnedStarsNow}★)`, met: true, failed: false }
-        : { text: primaryActiveEval.progressText, met: primaryActiveEval.met, failed: primaryActiveEval.failed }
+        ? { text: `All ${activeChallengeEvals.length} Challenges met (+${liveEarnedStarsNow}★)`, met: true, failed: false, isPreservation: activeChallengeEvals.some(ev => ev.isPreservation) }
+        : { text: primaryActiveEval.progressText, met: primaryActiveEval.met, failed: primaryActiveEval.failed, isPreservation: primaryActiveEval.isPreservation }
       : dualGoals ? dualGoals.star3 : challengeProgress(run);
   const challengeStarLabel = dualActiveChallenges
     ? dualGoals!.star3Label
@@ -1124,6 +1164,7 @@ const AdventureRun: React.FC<Props> = ({
   const allGoalsSettled = activeChallengeEvals.length > 0 ? activeChallengeEvals.every(ev => ev.met || ev.failed) : dualGoals ? (dualGoals.star2.met || dualGoals.star2.failed) && (dualGoals.star3.met || dualGoals.star3.failed) : challenge.met || challenge.failed;
 
   const gearMods = useMemo(() => gearModifiers(run), [run.weapons, run.weaponEvolutions, run.growth, run.board.length, run.blankEvolutionRules]); // eslint-disable-line react-hooks/exhaustive-deps
+  const beltLiveBadges = useMemo(() => buildBeltLiveBadges(run, gearMods), [run, gearMods]);
   const comboLive = run.elapsedMs - run.lastMatchAtMs <= comboWindowMs(run);
   const purityLive = run.features.has('purity') && run.purityChain > 0 && run.lastDiffCount < run.attributes.length;
   const enemyCounters = useMemo(() => activeEnemyCounters({ foe: run.foe, stats: run.stats, baseChances: run.baseChances }), [run.foe, run.stats, run.baseChances]);
@@ -1235,7 +1276,7 @@ const AdventureRun: React.FC<Props> = ({
   const { replayRelevantCombatGuide } = useCombatSpotlights({
     run, level: effectiveLevel, anchors, stageOriginRef, autoPlayer: Boolean(autoPlayer || isReplayClean),
     isCoop, isSpire: Boolean(chrome), practice, ended, opening, fxBusy: fx.busy,
-    blockedByModal: isReplayClean || paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(pendingExamplesGuide) || settingsOpen || Boolean(fx.cutIn) || isFeedbackOpen,
+    blockedByModal: isReplayClean || paused || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(pendingExamplesGuide) || Boolean(activePatternNudge) || Boolean(pendingPatternNudge) || settingsOpen || Boolean(fx.cutIn) || isFeedbackOpen,
     evolutionCutInActive: Boolean(fx.cutIn), showPassivesHud, showDamageHud, canInspectScoreBar,
     sacrificeUnlocked: isSacrificeUnlocked(level) && run.hearts !== null && run.maxHearts !== null,
     showInactivityBar: Boolean(ui.showInactivityBar),
@@ -1269,12 +1310,6 @@ const AdventureRun: React.FC<Props> = ({
 
   useEffect(() => {
     if (ended || practice) return;
-    if (run.parry?.phase === 'staggered' && !seenCoach.current.has(FIRST_STAGGER_COACH_KEY)) {
-      seenCoach.current.add(FIRST_STAGGER_COACH_KEY);
-      onCoachMarkSeen(FIRST_STAGGER_COACH_KEY);
-      showEventBanner(`Attack blocked! Foe is STAGGERED — your next matches deal +${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult} bonus damage!`, 5200);
-      return;
-    }
     const callout = parryOnboardingCallout(run.parry, {
       colorblind,
       seenWindup: seenCoach.current.has(COACH_KEYS.parryFirstWindup),
@@ -1304,6 +1339,7 @@ const AdventureRun: React.FC<Props> = ({
   const canSacrifice = playing && !fx.cutIn && sacrificeUnlocked && run.hearts !== null && run.hearts > 1 && !sacrificeOnCooldown;
   const handleSacrifice = useCallback(() => {
     if (!canSacrifice) return;
+    void triggerHaptic?.('warning');
     triggerMistake({ isInvalidSet: false });
     setMistakeNote(null); setMistakeCards(null); setEventBannerNote(null);
     dispatch({ type: 'SACRIFICE', cardIds: boardSelectedCardsRef.current.map(c => c.id) });
@@ -1323,7 +1359,7 @@ const AdventureRun: React.FC<Props> = ({
   const inspectorOpen = Boolean(inspect) || Boolean(hudInspect) || evoExplainerPaused;
   const keyboardBoardBlocked =
     ended || spotlightFrozen || Boolean(run.caged) || Boolean(defeatOverlay) || defeatFreezeActive ||
-    Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(tip) || Boolean(fx.cutIn) || run.status === 'intermission';
+    Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(activePatternNudge) || Boolean(tip) || Boolean(fx.cutIn) || run.status === 'intermission';
 
   useKeyboardNav({
     enabled: !keyboardBoardBlocked && !paused && !inspectorOpen,
@@ -1405,6 +1441,22 @@ const AdventureRun: React.FC<Props> = ({
     setPendingExamplesGuide(null);
   }, [pendingExamplesGuide, fx.busy, ended, paused, firstMismatchCards, activeExamplesGuide, tip, inspect, hudInspect, spotlightFrozen]);
 
+  const tutorialPatternNudge = run.openingTutorial?.pendingPatternNudge ?? null;
+  useEffect(() => {
+    if (!canAutoShowExamples || !tutorialPatternNudge) return;
+    if (tutorialPhase !== 'color' && tutorialPhase !== 'shape' && tutorialPhase !== 'combine') return;
+    const key = `${tutorialPhase}:${tutorialPatternNudge}`;
+    if (shownPatternNudgesRef.current.has(key)) return;
+    shownPatternNudgesRef.current.add(key);
+    setPendingPatternNudge({ direction: tutorialPatternNudge, context: tutorialPhase });
+  }, [canAutoShowExamples, tutorialPatternNudge, tutorialPhase]);
+
+  useEffect(() => {
+    if (!pendingPatternNudge || fx.busy || ended || paused || Boolean(firstMismatchCards) || Boolean(activeExamplesGuide) || Boolean(pendingExamplesGuide) || Boolean(activePatternNudge) || Boolean(tip) || Boolean(inspect) || Boolean(hudInspect) || spotlightFrozen) return;
+    setActivePatternNudge(pendingPatternNudge);
+    setPendingPatternNudge(null);
+  }, [pendingPatternNudge, fx.busy, ended, paused, firstMismatchCards, activeExamplesGuide, pendingExamplesGuide, activePatternNudge, tip, inspect, hudInspect, spotlightFrozen]);
+
   const availableExamplesGuide: SetExampleGuideId | null =
     tutorialPhase === 'color' || tutorialPhase === 'shape' || tutorialPhase === 'combine' ? tutorialPhase : isNumberDebutLevel ? 'number' : null;
   const reopenExamplesGuide = useCallback(() => {
@@ -1466,12 +1518,12 @@ const AdventureRun: React.FC<Props> = ({
     !run.openingTutorial && !isReplayClean &&
     (!fighterTutorial || fighterTutorial === 'Chill Capybara' || (run.passive?.stormAddedAttrs?.length ?? 0) > 0) &&
     (Boolean(run.dimension) || Boolean(run.simplified) || (run.passive?.stormAddedAttrs?.length ?? 0) > 0 || Boolean(run.surge) || run.attributes.length >= 1);
-  const chromePx = STAGE.chromePx + (traitChecks ? TRAIT_CHECKS_HEIGHT + 4 : 0) + (showDimensionHud ? 26 : 0) + (showDamageHud || run.parry || run.surge ? 30 : 0) + (Boolean(run.parry && run.surge) ? 26 : 0);
+  const chromePx = STAGE.chromePx + (traitChecks ? TRAIT_CHECKS_HEIGHT + 4 : 0) + (showDimensionHud ? 26 : 0) + (showDamageHud || run.surge ? 30 : 0);
   const stageH = isWide
     ? isShortLandscape ? Math.min(STAGE.wideH, Math.max(68, Math.round(stage.h * 0.195))) : STAGE.wideH
     : stageLayoutRows >= 5 ? (isShortPhone ? STAGE.minShort : STAGE.min)
     : stageLayoutRows === 4 ? (isShortPhone ? 58 : stage.h >= 780 ? 114 : STAGE.minMid)
-    : stage.h > 0 ? Math.round(Math.max(86, Math.min(effectiveLevel.id === '1-1' ? STAGE.maxGuide : STAGE.maxSparse, stage.h - insets.top - chromePx - stageLayoutRows * (idealCardH + 6))))
+    : stage.h > 0 ? Math.round(Math.max(86, Math.min(effectiveLevel.id === '1-1' ? STAGE.maxGuide : STAGE.maxSparse, stage.h - insets.top - insets.bottom - chromePx - stageLayoutRows * (idealCardH + 6))))
     : 112;
   const roomyStage = (isWide && !isShortLandscape) || stageH >= STAGE.roomy;
   const compactStage = !roomyStage;
@@ -1523,7 +1575,7 @@ const AdventureRun: React.FC<Props> = ({
       maxTextLines={isShortLandscape ? 3 : undefined} enterDelayMs={opening && !isRetry && taunting && effects ? 200 : 0}
     />
   ) : null;
-  const coachBubble = spotlightFrozen || isReplayClean || Boolean(activeExamplesGuide)
+  const coachBubble = spotlight?.isActive || isReplayClean || Boolean(activeExamplesGuide) || Boolean(activePatternNudge)
     ? null
     : isWide && !isShortLandscape && fighterBubbleNode && foeBubbleNode
       ? <View style={st.dualSpeechRow} pointerEvents="box-none"><View style={st.dualSpeechHalf}>{fighterBubbleNode}</View><View style={st.dualSpeechHalf}>{foeBubbleNode}</View></View>
@@ -1577,10 +1629,9 @@ const AdventureRun: React.FC<Props> = ({
   const usePortrait4Band = !isWide;
   const showChallenge = !practice && !chrome?.statusBanner && level.id !== '1-1';
   const collapseChallengeToTopBar = showChallenge && compactBoardRows && allGoalsSettled;
-  const challengeInTopBar = usePortrait4Band && showChallenge && !dualGoals && (Boolean(run.parry) || Boolean(run.surge) || compactBoardRows);
-  const hasUnifiedDamageParry = usePortrait4Band && !practice && showDamageHud && Boolean(run.parry) && !run.surge;
-  const hasUnifiedDamageSurge = usePortrait4Band && !practice && showDamageHud && Boolean(run.surge) && !run.parry;
-  const hasUnifiedDamageChallenge = usePortrait4Band && !practice && showDamageHud && !run.parry && !run.surge && showChallenge && !challengeInTopBar && !dualGoals;
+  const challengeInTopBar = usePortrait4Band && showChallenge && !dualGoals && (Boolean(run.surge) || compactBoardRows);
+  const hasUnifiedDamageSurge = usePortrait4Band && !practice && showDamageHud && Boolean(run.surge);
+  const hasUnifiedDamageChallenge = usePortrait4Band && !practice && showDamageHud && !run.surge && showChallenge && !challengeInTopBar && !dualGoals;
   const stageHeroPassives = usePortrait4Band && !coopSession && !fighterTutorial && showPassivesHud ? run.passives.filter(id => !WIDE_STAGE_PASSIVES.has(id)) : [];
   const overflowPassives = usePortrait4Band && showPassivesHud ? (coopSession || fighterTutorial ? run.passives : run.passives.filter(id => WIDE_STAGE_PASSIVES.has(id))) : [];
   const portraitRightReserve = usePortrait4Band ? (run.features.has('hints') ? 54 : 0) + (sacrificeUnlocked ? 76 : 0) + (showCoinsHud && run.coins > 0 ? 48 : 0) : 0;
@@ -1589,7 +1640,6 @@ const AdventureRun: React.FC<Props> = ({
   const beltReservedRightPx = usePortrait4Band
     ? portraitRightReserve
     : useSingleSparseRow && (run.movesLeft !== null || practice || secondsLeft !== null) ? (run.movesLeft !== null ? 142 : 116) : 0;
-  const dualThreat = Boolean(run.parry && run.surge) && !isWide;
   const boardMaxWidth = isWide
     ? isShortLandscape
       ? Math.min(boardRows <= 2 ? 480 : 640, Math.max(320, Math.round((stage.h - 12) * (boardRows >= 5 ? 1.18 : 1.1))))
@@ -1667,9 +1717,9 @@ const AdventureRun: React.FC<Props> = ({
     return (
       <>
         {run.movesLeft !== null && (secondsLeft === null ? (
-          <Anchor name="clock"><MovesLeftBadge movesLeft={run.movesLeft} effects={effects} compact={topBar} /></Anchor>
+          <Anchor name="clock"><MovesLeftBadge movesLeft={run.movesLeft} effects={effects} compact={topBar} active={ticking} /></Anchor>
         ) : (
-          <MovesLeftBadge movesLeft={run.movesLeft} effects={effects} compact={topBar} />
+          <MovesLeftBadge movesLeft={run.movesLeft} effects={effects} compact={topBar} active={ticking} />
         ))}
         {practice && (
           <Anchor name="clock">
@@ -1698,7 +1748,7 @@ const AdventureRun: React.FC<Props> = ({
   const renderGearBelt = (noBottomBleed: boolean) => (
     <SpotlightTarget id="combat:weapon-belt" enabled={run.weapons.length > 0} style={{ flexShrink: 1 }}>
       <GearBelt
-        weapons={run.weapons} evolutions={liveEvolutions} growth={run.growth} ignition={run.lastSetIgnition}
+        weapons={run.weapons} evolutions={liveEvolutions} growth={run.growth} liveBadges={beltLiveBadges} ignition={run.lastSetIgnition}
         counters={enemyCounters} active={ticking} effects={effects} reduced={!effects} width={hudPanelW}
         reservedRightPx={beltReservedRightPx} guardPress={thumbZoneGuarded} noBottomBleed={noBottomBleed}
         onInspect={openWeaponInspect} onFeedback={openWeaponFeedback}
@@ -1774,8 +1824,9 @@ const AdventureRun: React.FC<Props> = ({
         text={formatChallengeText(challenge.text, colorblind)}
         met={challenge.met}
         failed={challenge.failed}
+        isPreservation={challenge.isPreservation}
         starLabel={challengeStarLabel}
-        secondaryGoal={dualGoals ? { text: formatChallengeText(dualGoals.star2.text, colorblind), met: dualGoals.star2.met, failed: dualGoals.star2.failed } : undefined}
+        secondaryGoal={dualGoals ? { text: formatChallengeText(dualGoals.star2.text, colorblind), met: dualGoals.star2.met, failed: dualGoals.star2.failed, isPreservation: dualGoals.star2.isPreservation } : undefined}
         secondaryStarLabel={dualGoals?.star2Label}
         guardPress={thumbZoneGuarded}
         noBottomBleed={noBottomBleed}
@@ -1859,32 +1910,26 @@ const AdventureRun: React.FC<Props> = ({
     );
   };
 
-  const parryCompact = dualThreat || hasUnifiedDamageParry;
   const parryProps = run.parry ? {
     parry: run.parry, active: ticking, counterOverride: adaptedParryCounter,
-    counterAvailable: parryCounterAvailable, compact: parryCompact, effects,
+    counterAvailable: parryCounterAvailable, compact: isShortPhone || isShortLandscape, effects,
+    onTraySettled: anchors.measure,
   } : null;
-  const parryBarNode = parryProps ? (
-    <SpotlightTarget id="combat:parry-bar" style={isWide ? st.threatRowSlot : { flex: hasUnifiedDamageParry ? 0.92 : dualThreat ? 1.45 : 1, minWidth: 0 }}>
-      {thumbZoneGuarded ? (
-        <TouchableOpacity testID="run-parry-guard" onPress={NOOP} onLongPress={() => openHudInspect({ kind: 'foe' })} delayLongPress={250}
-          hitSlop={{ top: 18, bottom: 0, left: 4, right: 4 }} activeOpacity={1} accessibilityRole="button" accessibilityLabel="Hold to inspect foe parry details" style={{ flex: 1, minWidth: 0 }}>
-          <ParryIntentBar {...parryProps} />
-        </TouchableOpacity>
-      ) : (
-        <ParryIntentBar {...parryProps} onPress={() => openHudInspect({ kind: 'foe' })} />
-      )}
-    </SpotlightTarget>
+  const bottomCounterBarNode = parryProps ? (
+    <View style={[st.counterTrayWrap, boardMaxWidth ? { maxWidth: boardMaxWidth } : null]}>
+      <Anchor name="counterBar" style={st.counterTrayAnchor}>
+        <SpotlightTarget id="combat:parry-bar" style={st.counterTrayAnchor}>
+          <ParryIntentBar {...parryProps} guardPress={thumbZoneGuarded} onPress={() => openHudInspect({ kind: 'foe' })} />
+        </SpotlightTarget>
+      </Anchor>
+    </View>
   ) : null;
 
-  const threatRail = run.parry || run.surge ? (
+  const threatRail = run.surge ? (
     <View style={isWide ? st.threatRailStacked : st.threatRail}>
-      {parryBarNode}
-      {run.surge && (
-        <SpotlightTarget id="combat:surge-bar" style={isWide ? st.threatRowSlot : { flex: 1, minWidth: 0 }}>
-          <SurgeBar surge={run.surge} active={ticking} nextTrait={surgeNextTrait} compact={dualThreat} effects={effects} />
-        </SpotlightTarget>
-      )}
+      <SpotlightTarget id="combat:surge-bar" style={isWide ? st.threatRowSlot : { flex: 1, minWidth: 0 }}>
+        <SurgeBar surge={run.surge} active={ticking} nextTrait={surgeNextTrait} compact={false} effects={effects} />
+      </SpotlightTarget>
     </View>
   ) : null;
 
@@ -1927,7 +1972,7 @@ const AdventureRun: React.FC<Props> = ({
                 challengeInTopBar ? (
                   <SpotlightTarget id="combat:goal-chip">
                     <CompactChallengePill text={formatChallengeText(challenge.text, colorblind)} met={challenge.met} failed={challenge.failed}
-                      starLabel={challengeStarLabel} guardPress={thumbZoneGuarded} noBottomBleed={false} onPress={() => openHudInspect({ kind: 'challenge' })} />
+                      isPreservation={challenge.isPreservation} starLabel={challengeStarLabel} guardPress={thumbZoneGuarded} noBottomBleed={false} onPress={() => openHudInspect({ kind: 'challenge' })} />
                   </SpotlightTarget>
                 ) : (
                   <SpotlightTarget id="combat:goal-chip">
@@ -1950,7 +1995,7 @@ const AdventureRun: React.FC<Props> = ({
           </View>
           <TouchableOpacity onPress={() => openHudInspect({ kind: 'foe' })} activeOpacity={showTopChallengeSlot ? 0.85 : 0.82} accessibilityRole="button"
             accessibilityLabel={showTopChallengeSlot ? `Inspect foe health: ${shownHp} of ${run.foeMaxHp}` : `Inspect foe: ${run.foeName} HP`}>
-            <HpBar hp={shownHp} max={run.foeMaxHp} endless={practice} rivalPacePct={rivalPacePct} rivalName={challengeRival?.displayName} />
+            <HpBar hp={shownHp} max={run.foeMaxHp} endless={practice} isBoss={level.isBoss} rivalPacePct={rivalPacePct} rivalName={challengeRival?.displayName} />
           </TouchableOpacity>
           {ui.showInactivityBar && (
             <SpotlightTarget id="combat:inactivity-bar">
@@ -2162,11 +2207,6 @@ const AdventureRun: React.FC<Props> = ({
                     {showDamageHud && renderScoreBar(false, true)}
                     {threatRail}
                   </>
-                ) : hasUnifiedDamageParry ? (
-                  <View style={st.statusParryRow}>
-                    {renderScoreBar(false, true, { flex: 1.38, minWidth: 0 })}
-                    {parryBarNode}
-                  </View>
                 ) : hasUnifiedDamageSurge ? (
                   <View style={st.statusParryRow}>
                     {renderScoreBar(false, true, { flex: 1.38, minWidth: 0 })}
@@ -2179,7 +2219,7 @@ const AdventureRun: React.FC<Props> = ({
                     {renderScoreBar(false, true, { flex: 1.48, minWidth: 0 })}
                     <SpotlightTarget id="combat:goal-chip" style={{ flexShrink: 0 }}>
                       <CompactChallengePill text={formatChallengeText(challenge.text, colorblind)} met={challenge.met} failed={challenge.failed}
-                        starLabel={challengeStarLabel} guardPress={thumbZoneGuarded} noBottomBleed tall onPress={() => openHudInspect({ kind: 'challenge' })} />
+                        isPreservation={challenge.isPreservation} starLabel={challengeStarLabel} guardPress={thumbZoneGuarded} noBottomBleed tall onPress={() => openHudInspect({ kind: 'challenge' })} />
                     </SpotlightTarget>
                   </View>
                 ) : (
@@ -2263,7 +2303,11 @@ const AdventureRun: React.FC<Props> = ({
                             <WeaponAvatar weapon={w} size={20} />
                             <Text style={st.wideWeaponName} numberOfLines={1}>{w.name}{weaponLevelSuffix(lv)}</Text>
                             {ctr && <Text style={st.wideWeaponCounter}>−{ctr.reduction}%</Text>}
-                            {stacks > 0 && <Text style={st.wideWeaponStack}>+{Math.round(stacks)}</Text>}
+                            {beltLiveBadges?.[w.id] ? (
+                              <Text style={st.wideWeaponLiveCold} testID={`wide-live-${w.id}`}>{beltLiveBadges[w.id]!.text}</Text>
+                            ) : stacks > 0 ? (
+                              <Text style={st.wideWeaponStack}>+{Math.round(stacks)}</Text>
+                            ) : null}
                           </View>
                           {evo && (
                             <View style={st.wideEvoBlock}>
@@ -2343,6 +2387,7 @@ const AdventureRun: React.FC<Props> = ({
               <CoopCageOverlay visible={Boolean(run.caged)} allyName={coopSession.state.allyName} rescueProgress={coopSession.state.rescueProgress} rescueNeeded={coopSession.state.rescueNeeded} effects={effects} onCheer={handleCageCheer} />
             )}
           </View>
+          {bottomCounterBarNode}
         </View>
       </Animated.View>
 
@@ -2519,6 +2564,7 @@ const AdventureRun: React.FC<Props> = ({
       })}
 
       <SetExamplesModal guideId={ended ? null : activeExamplesGuide} fighter={run.fighter} reviewMode={examplesReviewMode} onDismiss={dismissExamplesGuide} />
+      <PatternNudgeModal nudge={ended ? null : activePatternNudge} fighter={run.fighter} onDismiss={dismissPatternNudge} />
 
       {renderModalShell({
         visible: Boolean(firstMismatchCards) && !ended,
@@ -2745,6 +2791,7 @@ const st = StyleSheet.create({
   wideWeaponName: { flex: 1, minWidth: 0, fontSize: 11, fontWeight: '800', color: INK, fontVariant: ['tabular-nums'] },
   wideWeaponCounter: { fontSize: 11, fontWeight: '900', color: '#B91C1C', fontVariant: ['tabular-nums'] },
   wideWeaponStack: { fontSize: 11, fontWeight: '900', color: INK, backgroundColor: COLORS.actionYellow, borderRadius: 4, paddingHorizontal: 3.5, overflow: 'hidden', fontVariant: ['tabular-nums'] },
+  wideWeaponLiveCold: { fontSize: 11, fontWeight: '900', color: '#0F3A60', backgroundColor: '#DBEAFE', borderRadius: 4, borderWidth: 1, borderColor: '#1D4ED8', paddingHorizontal: 4, overflow: 'hidden', fontVariant: ['tabular-nums'] },
   wideEvoBlock: { gap: 2 },
   wideEvoLine: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   wideEvoText: { flex: 1, flexShrink: 1, fontSize: 9.5, fontWeight: '800', color: '#4C1D95', fontVariant: ['tabular-nums'] },
@@ -2760,6 +2807,8 @@ const st = StyleSheet.create({
   boardWrapCompactPortrait: { paddingHorizontal: 9 },
   boardInner: { flex: 1, width: '100%', minHeight: 0, position: 'relative' },
   boardInnerPortraitClip: { overflow: 'hidden' },
+  counterTrayWrap: { width: '100%', paddingHorizontal: 2, zIndex: 45 },
+  counterTrayAnchor: { width: '100%' },
   tipDim: { position: 'absolute', left: 0, right: 0, zIndex: 299, backgroundColor: 'rgba(10,10,10,0.5)' },
   tipWrap: { position: 'absolute', left: 0, right: 0, zIndex: 300, alignItems: 'center', paddingHorizontal: 12 },
   tipArrow: { width: 18, height: 18, backgroundColor: COLORS.actionYellow, transform: [{ rotate: '45deg' }], marginBottom: -11, alignSelf: 'flex-start', marginLeft: 70 },

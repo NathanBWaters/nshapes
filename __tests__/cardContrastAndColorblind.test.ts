@@ -144,7 +144,7 @@ describe('[UI-10] End-to-End 1:1 Colorblind Propagation (Orange (O) / Blue (B) /
     const blueMist = renderCard({ color: 'green', background: 'beige', bonusMoney: 2 }, {}, true);
     expect(blueMist.getByTestId('card-colorblind-badge')).toHaveTextContent('B');
     expect(blueMist.getByTestId('card-bg-code-badge')).toHaveTextContent('M');
-    expect(blueMist.getByTestId('card-coin-badge')).toHaveTextContent('+2¢');
+    expect(blueMist.getByTestId('card-coin-badge')).toHaveTextContent('+2');
     expect([Boolean(blueMist.getByTestId('card-mist-pattern')), Boolean(blueMist.getByTestId('card-bg-pattern')), styleOf(blueMist, 'card-top-left-row').flexDirection, Boolean(blueMist.getByLabelText(/2 blue solid circle on mist \(M\)/))]).toEqual([true, true, 'row', true]);
     blueMist.unmount();
 

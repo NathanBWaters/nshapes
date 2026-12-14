@@ -4,7 +4,12 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import Animated, {
+  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
+} from 'react-native-reanimated';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { EASE } from '@/utils/motion';
 import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -16,6 +21,7 @@ import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { triggerRankSealHaptic, triggerStarStampHaptic } from '@/utils/haptics';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
+import { formatCoins } from '@/utils/currency';
 import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
 import { band, sfx } from '@/audio';
@@ -139,6 +145,99 @@ const StapledFooterCta: React.FC<{
     <View style={{ zIndex: 2 }}>{trailing}</View>
   </TouchableOpacity>
 );
+
+const RewardsClaimCta: React.FC<{
+  title: string;
+  subtitle: string;
+  hasMapKey: boolean;
+  reduced: boolean;
+  onPress: () => void;
+}> = ({ title, subtitle, hasMapKey, reduced, onPress }) => {
+  const appActive = useAppActive();
+  const osReduced = useReducedMotion();
+  const shouldAnimate = appActive && !reduced && !osReduced;
+  const pulse = useSharedValue(0);
+  const arrowX = useSharedValue(0);
+  const shimmer = useSharedValue(-1);
+
+  useEffect(() => {
+    if (!shouldAnimate) {
+      cancelAnimation(pulse);
+      cancelAnimation(arrowX);
+      cancelAnimation(shimmer);
+      pulse.value = 0;
+      arrowX.value = 0;
+      shimmer.value = -1;
+      return;
+    }
+    pulse.value = withRepeat(withTiming(1, { duration: 920, easing: EASE.drift }), -1, true);
+    arrowX.value = withRepeat(withTiming(5, { duration: 540, easing: EASE.drift }), -1, true);
+    shimmer.value = withRepeat(
+      withSequence(
+        withTiming(1.3, { duration: 1100, easing: EASE.ui }),
+        withDelay(1500, withTiming(-1, { duration: 0 })),
+      ),
+      -1,
+    );
+    return () => {
+      cancelAnimation(pulse);
+      cancelAnimation(arrowX);
+      cancelAnimation(shimmer);
+    };
+  }, [shouldAnimate, pulse, arrowX, shimmer]);
+
+  const haloStyle = useAnimatedStyle(() => ({
+    opacity: 0.30 + pulse.value * 0.48,
+    transform: [{ scale: 1 + pulse.value * 0.032 }],
+  }));
+  const arrowStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: arrowX.value }],
+  }));
+  const shimmerStyle = useAnimatedStyle(() => ({
+    opacity: shimmer.value > -0.95 && shimmer.value < 1.25 ? 0.36 : 0,
+    transform: [{ translateX: shimmer.value * 240 }, { skewX: '-18deg' }],
+  }));
+
+  return (
+    <View style={st.rewardsCtaShell}>
+      <View testID="results-claim-rewards-pill" style={st.rewardsTapPill} pointerEvents="none">
+        <CraftIcon name="sparkles" size={12} />
+        <Text style={st.rewardsTapPillText}>TAP TO OPEN!</Text>
+      </View>
+      <View style={st.rewardsCtaPulseWrap}>
+        <Animated.View pointerEvents="none" style={[st.rewardsHalo, haloStyle]} />
+        <TouchableOpacity
+          testID="results-claim-rewards"
+          onPress={onPress}
+          activeOpacity={0.85}
+          style={[st.nextBtn, st.rewardsBtnElevated]}
+          accessibilityRole="button"
+          accessibilityLabel={`${title}. ${subtitle}`}
+        >
+          <NineSlicePlate
+            source={NB3_BATTLE_UI_ASSETS.briefingFightStapled}
+            slice={NB3_BATTLE_UI_SLICES.briefingFightStapled.slice}
+            edgeWidth={NB3_BATTLE_UI_SLICES.briefingFightStapled.edgeWidth}
+            style={st.nextBtnPlate}
+          />
+          <View pointerEvents="none" style={st.rewardsShimmerClip}>
+            <Animated.View style={[st.rewardsShimmerBeam, shimmerStyle]} />
+          </View>
+          <View style={[st.ctaBadge, st.rewardsIconBadge]}>
+            <CraftIcon name={hasMapKey ? 'key' : 'chest'} size={25} sticker />
+          </View>
+          <View style={[bs.flex1, { zIndex: 2 }]}>
+            <Text style={st.rewardsLabel}>{title}</Text>
+            <Text style={st.rewardsCtaSub}>{subtitle}</Text>
+          </View>
+          <Animated.View testID="results-claim-rewards-arrow" style={[st.rewardsArrowPill, arrowStyle]}>
+            <Text style={st.rewardsArrowGlyph}>→</Text>
+          </Animated.View>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+};
 
 const LevelResults: React.FC<Props> = ({
   level, run, stars, result, recording = null, fightId = null, startSave = null, bestDpm = null,
@@ -347,7 +446,7 @@ const LevelResults: React.FC<Props> = ({
   const resultFighterMaxHealth = hasHearts ? run.maxHearts! : 3;
 
   const scoreTiles = useMemo(() => [
-    ...(showBank ? [{ key: 'coins', testID: 'results-bank', label: 'COINS', craftIcon: 'coin' as const, value: `+${totalCoins.toLocaleString('en-US')}¢`, hot: true }] : []),
+    ...(showBank ? [{ key: 'coins', testID: 'results-bank', label: 'COINS', craftIcon: 'coin' as const, value: formatCoins(totalCoins, { signed: true }), hot: true }] : []),
     { key: 'dpm', testID: 'results-dpm', label: 'Damage / min', value: dpm.toLocaleString('en-US'), hot: newBest, hotTag: newBest ? 'NEW BEST' : undefined, subLabel: !newBest && bestDpm !== null ? `best ${bestDpm}` : undefined },
     { key: 'time', testID: 'results-clear-time', label: 'TIME', value: formatClearTime(clearMs), subLabel: run.timeLeft !== null ? formatRemainingTimeLeft(run.timeLeft) : undefined, subTestID: 'results-time-left' },
     { key: 'bighit', testID: 'results-biggest-hit', label: 'BIG HIT', craftIcon: 'swords' as const, value: run.biggestHit.toLocaleString('en-US'), hot: run.biggestHit >= 25 },
@@ -395,7 +494,11 @@ const LevelResults: React.FC<Props> = ({
     return bd ? coopBreakdownToDamageStory(bd) : null;
   }, [inspectedCoopPlayer, coopBreakdowns]);
 
-  const rewardsCtaTitle = pendingUnlocksCount === 0 && pendingEnding ? 'WATCH ENDING' : pendingUnlocksCount === 1 ? (effectivePendingHasMapKey ? 'OPEN GOLDEN KEY!' : 'SEE YOUR REWARD') : `SEE REWARDS (${pendingUnlocksCount})`;
+  const rewardsCtaTitle = pendingUnlocksCount === 0 && pendingEnding
+    ? 'WATCH ENDING'
+    : pendingUnlocksCount === 1
+      ? (effectivePendingHasMapKey ? 'OPEN GOLDEN KEY!' : 'TAP TO OPEN REWARD')
+      : `TAP TO OPEN REWARDS (${pendingUnlocksCount})`;
   const rewardsCtaSub = pendingUnlocksCount === 0 && pendingEnding ? 'Celebrate the end of the campaign!' : effectivePendingHasMapKey ? (pendingUnlocksCount === 1 ? 'Free a caged friend right now!' : 'Includes a Golden Rescue Key!') : pendingUnlocksCount === 1 ? '1 new reward waiting' : `${pendingUnlocksCount} new rewards waiting`;
 
   const coopSyncNode = inCoopParty ? (
@@ -414,13 +517,12 @@ const LevelResults: React.FC<Props> = ({
   const footerNode = hasPendingRewards ? (
     <>
       {coopSyncNode}
-      <StapledFooterCta
-        testID="results-claim-rewards"
+      <RewardsClaimCta
+        title={rewardsCtaTitle}
+        subtitle={rewardsCtaSub}
+        hasMapKey={effectivePendingHasMapKey}
+        reduced={reduced || Boolean(highlightReelPlan || replayOpen)}
         onPress={() => { sfx('confirm'); onOpenUnlocks?.(); }}
-        a11y={`${rewardsCtaTitle}. ${rewardsCtaSub}`}
-        leading={<View style={[st.ctaBadge, st.rewardsIconBadge]}><CraftIcon name={effectivePendingHasMapKey ? 'key' : 'chest'} size={24} sticker /></View>}
-        body={<><Text style={st.nextLabel}>{rewardsCtaTitle}</Text><Text style={st.rewardsCtaSub}>{rewardsCtaSub}</Text></>}
-        trailing={<CraftIcon name="sparkles" size={20} />}
       />
     </>
   ) : (
@@ -717,7 +819,7 @@ const LevelResults: React.FC<Props> = ({
                     <Text style={st.rewardText} numberOfLines={1}>{b.name}</Text>
                     <View style={st.bountyCoinRow}>
                       <CraftIcon name="coin" size={14} />
-                      <Text style={st.bountyCoinTag}>+{b.reward.coins}¢</Text>
+                      <Text style={st.bountyCoinTag}>{formatCoins(b.reward.coins, { signed: true })}</Text>
                     </View>
                   </View>
                   {(rewardW || rewardEvo) && (
@@ -877,6 +979,50 @@ const st = StyleSheet.create({
   ctaBadge: { position: 'relative', zIndex: 2, width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   nextFoe: { borderColor: PAPER.kraftRim, backgroundColor: PAPER.stickerWhite, overflow: 'hidden' },
   rewardsIconBadge: { borderColor: PAPER.goldEdge, backgroundColor: PAPER.cream, flexShrink: 0 },
+  rewardsCtaShell: { alignSelf: 'stretch', maxWidth: 440, width: '100%', alignItems: 'center', gap: 5 },
+  rewardsTapPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#1F2E42',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: PAPER.gold,
+    paddingHorizontal: 10,
+    paddingVertical: 2.5,
+    ...PAPER_SHADOW.sm,
+  },
+  rewardsTapPillText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.9, color: PAPER.goldLight },
+  rewardsCtaPulseWrap: { position: 'relative', alignSelf: 'stretch', width: '100%' },
+  rewardsHalo: {
+    position: 'absolute',
+    top: -4,
+    left: -5,
+    right: -5,
+    bottom: -4,
+    borderRadius: 16,
+    borderWidth: 2.5,
+    borderColor: PAPER.gold,
+    backgroundColor: 'rgba(245, 200, 76, 0.24)',
+  },
+  rewardsBtnElevated: { paddingVertical: 12, paddingHorizontal: 18 },
+  rewardsShimmerClip: { ...StyleSheet.absoluteFillObject, borderRadius: 12, overflow: 'hidden', zIndex: 1 },
+  rewardsShimmerBeam: { position: 'absolute', top: -12, bottom: -12, width: 64, left: '50%', marginLeft: -32, backgroundColor: '#FFFDF5' },
+  rewardsLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 15, letterSpacing: 0.5, color: INK, textTransform: 'uppercase' },
+  rewardsArrowPill: {
+    zIndex: 2,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#1F2E42',
+    borderWidth: 1.5,
+    borderColor: PAPER.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    ...PAPER_SHADOW.sm,
+  },
+  rewardsArrowGlyph: { fontFamily: DISPLAY_FONT, fontSize: 17, lineHeight: 19, fontWeight: '900', color: PAPER.goldLight },
   nextLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14, letterSpacing: 0.4, color: INK, textTransform: 'uppercase' },
   nextSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: INK, opacity: 0.85 },
   rewardsCtaSub: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15, fontWeight: '700', color: INK, opacity: 0.88 },

@@ -37,14 +37,27 @@ export const counterForWeapon = (weapon: Weapon, counters?: readonly ActiveWeapo
   return specialType ? counters.find(c => c.type === specialType) : undefined;
 };
 
+export interface BeltLiveBadge {
+  text: string;
+  tone?: 'cold' | 'hot' | 'warn';
+  a11y?: string;
+}
+
+const LIVE_BADGE_TONE: Record<NonNullable<BeltLiveBadge['tone']>, { bg: string; border: string; text: string }> = {
+  cold: { bg: '#DBEAFE', border: '#1D4ED8', text: '#0F3A60' },
+  hot: { bg: '#FEF3C7', border: '#B45309', text: '#78350F' },
+  warn: { bg: '#FEE2E2', border: '#B91C1C', text: '#7F1D1D' },
+};
+
 interface BeltItemProps {
   weapon: Weapon; evo?: EvolutionLiveStateVM; boxSize: number; iconSize: number; stacks: number;
-  counter?: ActiveWeaponCounter; badge?: BeltBadge; ignitionId?: number; active: boolean; effects: boolean;
-  reduced: boolean; guardPress: boolean; noBottomBleed: boolean; onInspect: (w: Weapon) => void; onFeedback?: (w: Weapon) => void;
+  liveBadge?: BeltLiveBadge; counter?: ActiveWeaponCounter; badge?: BeltBadge; ignitionId?: number;
+  active: boolean; effects: boolean; reduced: boolean; guardPress: boolean; noBottomBleed: boolean;
+  onInspect: (w: Weapon) => void; onFeedback?: (w: Weapon) => void;
 }
 
 const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
-  weapon, evo, boxSize, iconSize, stacks, counter, badge, ignitionId, active, effects, reduced, guardPress, noBottomBleed, onInspect, onFeedback,
+  weapon, evo, boxSize, iconSize, stacks, liveBadge, counter, badge, ignitionId, active, effects, reduced, guardPress, noBottomBleed, onInspect, onFeedback,
 }) {
   const appActive = useAppActive(), sysReduced = useReducedMotion(), textScale = useTextScale();
   const motionOn = effects && !reduced && !sysReduced, liveLoopsOn = active && appActive && motionOn;
@@ -147,6 +160,7 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
   const holdBarStyle = useAnimatedStyle(() => ({ opacity: holdBarOp.value, transform: [{ scaleX: holdBarScaleX.value }] }));
 
   const a11yParts = [weapon.name];
+  if (liveBadge) a11yParts.push(liveBadge.a11y ?? liveBadge.text);
   if (stacks > 0) a11yParts.push(`grown ${Math.round(stacks)} times`);
   if (counter) a11yParts.push(`countered by foe −${counter.reduction}% (${counter.label})`);
   if (evo) {
@@ -212,7 +226,26 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
             </View>
           )}
           {counter && <View style={[st.cornerBadge, st.counterBadge]} testID={`belt-counter-${weapon.id}`} pointerEvents="none"><Text style={[st.cornerText, { color: '#FFFFFF' }, badgeFont]} numberOfLines={1}>−{counter.reduction}%</Text></View>}
-          {stacks > 0 && <View style={[st.cornerBadge, st.stacks]} testID={`belt-stacks-${weapon.id}`} pointerEvents="none"><Text style={[st.cornerText, { color: COLORS.slateCharcoal }, badgeFont]}>+{Math.round(stacks)}</Text></View>}
+          {liveBadge ? (
+            <View
+              style={[
+                st.cornerBadge,
+                st.liveBadge,
+                {
+                  backgroundColor: LIVE_BADGE_TONE[liveBadge.tone ?? 'cold'].bg,
+                  borderColor: LIVE_BADGE_TONE[liveBadge.tone ?? 'cold'].border,
+                },
+              ]}
+              testID={`belt-live-${weapon.id}`}
+              pointerEvents="none"
+            >
+              <Text style={[st.cornerText, { color: LIVE_BADGE_TONE[liveBadge.tone ?? 'cold'].text }, badgeFont]} numberOfLines={1}>
+                {liveBadge.text}
+              </Text>
+            </View>
+          ) : stacks > 0 ? (
+            <View style={[st.cornerBadge, st.stacks]} testID={`belt-stacks-${weapon.id}`} pointerEvents="none"><Text style={[st.cornerText, { color: COLORS.slateCharcoal }, badgeFont]}>+{Math.round(stacks)}</Text></View>
+          ) : null}
           {pill && (
             <View pointerEvents="none" style={[st.evoPill, { backgroundColor: pill[1], borderColor: pill[2] }]} testID={pill[0]}>
               {pill[5] && <Icon name={pill[5]} size={8} color="#4B5563" noShadow />}
@@ -232,13 +265,14 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
 
 export interface GearBeltProps {
   weapons: readonly Weapon[]; evolutions?: readonly EvolutionLiveStateVM[]; growth?: GrowthState;
+  liveBadges?: Readonly<Record<string, BeltLiveBadge | undefined>>;
   ignition?: SetIgnition | null; counters?: readonly ActiveWeaponCounter[]; active?: boolean; effects?: boolean;
   reduced?: boolean; width: number; reservedRightPx?: number; guardPress?: boolean; noBottomBleed?: boolean;
   onInspect: (w: Weapon) => void; onFeedback?: (w: Weapon) => void;
 }
 
 export const GearBelt: React.FC<GearBeltProps> = memo(function GearBelt({
-  weapons, evolutions, growth, ignition, counters, active = true, effects, reduced = false,
+  weapons, evolutions, growth, liveBadges, ignition, counters, active = true, effects, reduced = false,
   width, reservedRightPx = 0, guardPress = false, noBottomBleed = false, onInspect, onFeedback,
 }) {
   const evoByWeapon = useMemo(() => {
@@ -258,7 +292,7 @@ export const GearBelt: React.FC<GearBeltProps> = memo(function GearBelt({
       {weapons.map(w => (
         <BeltItem
           key={w.id} weapon={w} evo={evoByWeapon.get(w.id)} boxSize={boxSize} iconSize={iconSize}
-          stacks={growth ? growthStacks(growth, w.id) : 0} counter={counterForWeapon(w, counters)}
+          stacks={growth ? growthStacks(growth, w.id) : 0} liveBadge={liveBadges?.[w.id]} counter={counterForWeapon(w, counters)}
           badge={ignition?.beltBadges?.[w.id]} ignitionId={ignition?.id} active={active} effects={fxEnabled}
           reduced={reduced} guardPress={guardPress} noBottomBleed={noBottomBleed} onInspect={onInspect} onFeedback={onFeedback}
         />
@@ -292,6 +326,7 @@ const st = StyleSheet.create({
   evoPillText: { flexShrink: 1, fontWeight: '900', fontVariant: ['tabular-nums'], letterSpacing: -0.1 },
   cornerBadge: { position: 'absolute', top: -6, paddingHorizontal: 3, borderColor: COLORS.slateCharcoal, alignItems: 'center' },
   stacks: { right: -5, minWidth: 18, borderRadius: 7, backgroundColor: COLORS.actionYellow, borderWidth: 1.5, zIndex: 5 },
+  liveBadge: { right: -5, minWidth: 20, paddingHorizontal: 4, borderRadius: 7, borderWidth: 1.5, zIndex: 8, ...PAPER_SHADOW.sm },
   counterBadge: { left: -5, paddingVertical: 0.5, borderRadius: 6, backgroundColor: '#B91C1C', borderWidth: 1, zIndex: 7 },
   cornerText: { fontSize: 11, fontWeight: '900', fontVariant: ['tabular-nums'], lineHeight: 13 },
   triggerBadge: { position: 'absolute', top: -18, alignSelf: 'center', borderRadius: 7, borderWidth: 1.5, borderBottomWidth: 2, borderColor: PAPER.stickerWhite, paddingHorizontal: 5.5, paddingVertical: 1, zIndex: 30, ...PAPER_SHADOW.sm },

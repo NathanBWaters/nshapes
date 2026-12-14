@@ -1,8 +1,9 @@
 /**
  * Starfall Summit — Persistent 2–8P Co-Op Top Banner.
  */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { sfx } from '@/audio';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { PaperTextureLayer } from '@/components/papercraft';
@@ -25,6 +26,8 @@ export interface SpireCoopBannerProps {
   onReconnect?: () => void;
   canContinueWithoutOffline?: boolean;
   onContinueWithoutOffline?: () => void;
+  isHost?: boolean;
+  onLeaveRoom?: () => void;
 }
 
 const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
@@ -39,7 +42,11 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
   onReconnect,
   canContinueWithoutOffline = false,
   onContinueWithoutOffline,
+  isHost = false,
+  onLeaveRoom,
 }) => {
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  useEffect(() => { setConfirmLeave(false); }, [roomCode]);
   const alliesList = allies ? [...allies] : ally ? [ally] : [];
   const partyCount = Math.max(1, 1 + alliesList.length);
   const primaryAlly = alliesList[0] ?? null;
@@ -125,7 +132,36 @@ const SpireCoopBanner: React.FC<SpireCoopBannerProps> = ({
             </View>
           </>
         )}
+
+        {onLeaveRoom && (
+          <TouchableOpacity
+            testID="coop-banner-leave-btn"
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Leave Co-Op Party"
+            onPress={() => { sfx('click'); setConfirmLeave(v => !v); }}
+            style={st.leavePill}
+          >
+            <Text style={st.leavePillText}>Leave</Text>
+          </TouchableOpacity>
+        )}
       </View>
+
+      {confirmLeave && onLeaveRoom && (
+        <View style={st.leaveConfirmBar} testID="coop-banner-leave-confirm-bar">
+          <Text style={st.leaveConfirmText} numberOfLines={1}>
+            {isHost && alliesList.length > 0 ? 'Leave party? Host passes to a teammate.' : 'Leave this Co-Op climb?'}
+          </Text>
+          <View style={st.leaveConfirmActions}>
+            <TouchableOpacity testID="coop-banner-leave-cancel" activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('click'); setConfirmLeave(false); }} style={st.leaveStayBtn}>
+              <Text style={st.leaveStayText}>Stay</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="coop-banner-leave-confirm" activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('back'); setConfirmLeave(false); onLeaveRoom(); }} style={st.leaveConfirmBtn}>
+              <Text style={st.leaveConfirmBtnText}>Leave Party</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {isLargeSquad && (
         <View style={st.largeSquadWrap} testID="coop-banner-large-squad">
@@ -200,6 +236,15 @@ const st = StyleSheet.create({
   waitingText: { flex: 1, fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.kraftLight },
   statusPill: { borderRadius: 999, borderWidth: 1.5, borderStyle: 'dashed', paddingHorizontal: 8, paddingVertical: 2 },
   statusText: { fontFamily: BODY_FONT, fontSize: 9, fontWeight: '900', letterSpacing: 0.6 },
+  leavePill: { flexShrink: 0, backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2.5 },
+  leavePillText: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '900', color: PAPER.crimsonDark },
+  leaveConfirmBar: { position: 'relative', zIndex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, backgroundColor: PAPER.roseBanner, borderTopWidth: 1.5, borderStyle: 'dashed', borderTopColor: PAPER.crimson, paddingHorizontal: 10, paddingVertical: 5 },
+  leaveConfirmText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.crimsonDark },
+  leaveConfirmActions: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
+  leaveStayBtn: { backgroundColor: PAPER.cream, borderColor: PAPER.kraftRim, borderWidth: 1.25, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 2.5 },
+  leaveStayText: { fontFamily: BODY_FONT, fontSize: 10, fontWeight: '900', color: PAPER.ink },
+  leaveConfirmBtn: { backgroundColor: PAPER.crimson, borderColor: PAPER.crimsonDark, borderWidth: 1.25, borderRadius: 7, paddingHorizontal: 9, paddingVertical: 2.5 },
+  leaveConfirmBtnText: { fontFamily: BODY_FONT, fontSize: 10, fontWeight: '900', color: '#FFFFFF' },
   reconnectBar: { position: 'relative', zIndex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: PAPER.roseBanner, borderTopWidth: 1.5, borderStyle: 'dashed', borderTopColor: PAPER.crimson, paddingHorizontal: 10, paddingVertical: 4 },
   reconnectBarSpread: { justifyContent: 'space-between', gap: 8 },
   reconnectText: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.crimsonDark },

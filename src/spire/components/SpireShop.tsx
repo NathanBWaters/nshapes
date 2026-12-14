@@ -3,7 +3,7 @@
  * Reuses Adventure's `UPGRADES`, `WeaponExplainer.tsx`, `WeaponOfferRow` / `UpgradeOfferRow`, and `spireUi`.
  */
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
@@ -15,6 +15,7 @@ import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { CoinIcon, formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS, reducedMs } from '@/utils/motion';
 import { armoryBaseWeapon, getArmoryWeapon } from '@/adventure/data/armory';
@@ -109,11 +110,12 @@ const SpireShop: React.FC<Props> = ({
   }, [pickingForge, shop.forged, held.length, run.coins, shop.forgeCost]);
   useEffect(() => { setInspectWeaponId(null); }, [shop.rerolls]);
 
-  const priceBtn = (opts: { testID: string; disabled: boolean; label: string; onPress: () => void }) =>
+  const priceBtn = (opts: { testID: string; disabled: boolean; label: string; coinPrice?: boolean; onPress: () => void }) =>
     opts.label === 'SOLD' || opts.label === 'USED' || opts.label === 'DONE' ? (
       <SoldStampPill testID={opts.testID} label={opts.label} />
     ) : (
       <SpireTactilePressable testID={opts.testID} small disabled={opts.disabled} onPress={opts.onPress} style={[st.buyBtn, opts.disabled && st.buyBtnDisabled]}>
+        {opts.coinPrice && <CoinIcon size={13} />}
         <Text style={st.buyBtnText}>{opts.label}</Text>
       </SpireTactilePressable>
     );
@@ -148,7 +150,6 @@ const SpireShop: React.FC<Props> = ({
 
   const healFull = run.hearts >= run.maxHearts;
   const healDisabled = shop.healed || healFull || run.coins < shop.healCost;
-  const healBtnLabel = shop.healed ? 'Healed' : healFull ? 'Full ♥' : `+${shop.healAmount} · ${shop.healCost}¢`;
   const leaveCta = getCoopReadyCta(coopShop, {
     soloLabel: 'Leave Shop',
     soloIcon: 'lorc/mountaintop',
@@ -180,7 +181,7 @@ const SpireShop: React.FC<Props> = ({
         <View style={st.headerStrip}>
           <View style={st.headerTitleGroup}>
             <View style={st.coinIconBox}>
-              <Image source={NB3_SUMMIT_ASSETS.iconCoin} resizeMode="contain" accessibilityIgnoresInvertColors style={spireUiStyles.fullImg} />
+              <CoinIcon size={24} style={spireUiStyles.fullImg} />
             </View>
             <Text style={st.title} numberOfLines={1}>Merchant’s Tent</Text>
             {lockedCount > 0 && (
@@ -209,7 +210,9 @@ const SpireShop: React.FC<Props> = ({
             >
               <NineSlicePlate source={NB3_SUMMIT_ASSETS.ranksGold} slice={NB3_SUMMIT_SLICES.ranksGold.slice} edgeWidth={{ top: 8, right: 12, bottom: 9, left: 12 }} />
               <Icon name="lorc/cycle" size={13} color={PAPER.ink} noShadow />
-              <Text style={st.rerollText}>Reroll {shop.rerollCost}¢</Text>
+              <Text style={st.rerollText}>Reroll</Text>
+              <CoinIcon size={13} />
+              <Text style={st.rerollText}>{formatCoins(shop.rerollCost)}</Text>
             </SpireTactilePressable>
           </View>
         </View>
@@ -286,7 +289,7 @@ const SpireShop: React.FC<Props> = ({
                         bg: '#B45309',
                       });
                     }
-                    const btnLabel = offer.sold ? 'SOLD' : isMaxed ? 'MAX' : giftingWeapons ? `Gift ${offer.price}¢` : needsSwap ? `Swap ${offer.price}¢` : isUpgrade ? `Upgrade ${offer.price}¢` : `${offer.price}¢`;
+                    const btnLabel = offer.sold ? 'SOLD' : isMaxed ? 'MAX' : giftingWeapons ? `Gift ${formatCoins(offer.price)}` : needsSwap ? `Swap ${formatCoins(offer.price)}` : isUpgrade ? `Upgrade ${formatCoins(offer.price)}` : formatCoins(offer.price);
                     const fKey = `${shop.rerolls}-${offer.weaponId}-${i}`;
                     return (
                       <SpireStaggerItem key={`${offer.weaponId}-${i}`} index={i} count={shop.weapons.length} gapMs={STAGGER.card} distance={8}>
@@ -308,6 +311,7 @@ const SpireShop: React.FC<Props> = ({
                                     {priceBtn({
                                       testID: giftingWeapons ? `spire-shop-gift-weapon-${i}` : `spire-shop-weapon-${i}`,
                                       disabled: !afford || (giftingWeapons && !target.connected),
+                                      coinPrice: !offer.sold && !isMaxed,
                                       label: btnLabel,
                                       onPress: () => {
                                         if (giftingWeapons && coopShop) {
@@ -392,7 +396,7 @@ const SpireShop: React.FC<Props> = ({
                       right={
                         <View style={st.offerActions}>
                           {lockBtn({ testID: `spire-shop-lock-upgrade-${i}`, locked: u.locked, sold: u.sold || maxed, onPress: () => onToggleLock?.('upgrade', i) })}
-                          {priceBtn({ testID: `spire-shop-upgrade-${i}`, disabled: !afford, label: u.sold ? 'SOLD' : maxed ? 'MAX' : `${u.price}¢`, onPress: () => { band.cue('register'); onBuyUpgrade(i); } })}
+                          {priceBtn({ testID: `spire-shop-upgrade-${i}`, disabled: !afford, coinPrice: !u.sold && !maxed, label: u.sold ? 'SOLD' : maxed ? 'MAX' : formatCoins(u.price), onPress: () => { band.cue('register'); onBuyUpgrade(i); } })}
                         </View>
                       }
                     />
@@ -421,7 +425,8 @@ const SpireShop: React.FC<Props> = ({
                     {priceBtn({
                       testID: 'spire-shop-gift-heal',
                       disabled: coopShop.giftedHeal || !target.connected || target.maxHearts <= 1 || target.hearts >= target.maxHearts || run.coins < coopShop.giftHealCost,
-                      label: coopShop.giftedHeal ? 'USED' : `Gift ${coopShop.giftHealCost}¢`,
+                      coinPrice: !coopShop.giftedHeal,
+                      label: coopShop.giftedHeal ? 'USED' : `Gift ${formatCoins(coopShop.giftHealCost)}`,
                       onPress: () => {
                         band.cue('heal');
                         if (target.id !== undefined) coopShop.onGiftHealToAlly(target.id);
@@ -446,7 +451,8 @@ const SpireShop: React.FC<Props> = ({
                     right={priceBtn({
                       testID: 'spire-shop-forge-toggle',
                       disabled: shop.forged || held.length === 0 || run.coins < shop.forgeCost,
-                      label: shop.forged ? 'DONE' : `${shop.forgeCost}¢`,
+                      coinPrice: !shop.forged,
+                      label: shop.forged ? 'DONE' : formatCoins(shop.forgeCost),
                       onPress: () => { sfx('click'); setPickingForge(p => !p); },
                     })}
                   />
@@ -489,7 +495,8 @@ const SpireShop: React.FC<Props> = ({
                               </Text>
                             </View>
                             <View style={st.forgeCostPill}>
-                              <Text style={st.forgeCostPillText}>{`${isStarforge ? 'Starforge' : 'Forge'} ${shop.forgeCost}¢`}</Text>
+                              <CoinIcon size={12} />
+                              <Text style={st.forgeCostPillText}>{`${isStarforge ? 'Starforge' : 'Forge'} ${formatCoins(shop.forgeCost)}`}</Text>
                             </View>
                           </View>
                           {!isStarforge && (
@@ -539,7 +546,9 @@ const SpireShop: React.FC<Props> = ({
             style={[st.healDockBtn, healDisabled && st.healDockBtnDisabled]}
           >
             <Heart size={15} />
-            <Text style={st.healDockText} numberOfLines={1}>{healBtnLabel}</Text>
+            <Text style={st.healDockText} numberOfLines={1}>{shop.healed ? 'Healed' : healFull ? 'Full ♥' : `+${shop.healAmount} ·`}</Text>
+            {!shop.healed && !healFull && <CoinIcon size={13} />}
+            {!shop.healed && !healFull && <Text style={st.healDockText} numberOfLines={1}>{formatCoins(shop.healCost)}</Text>}
           </SpireTactilePressable>
 
           <StitchedButton
@@ -648,7 +657,7 @@ const st = StyleSheet.create({
   iconBox: { width: 40, height: 40, borderRadius: 9, borderWidth: 1.5, borderColor: PAPER.kraftDark, backgroundColor: PAPER.cream, alignItems: 'center', justifyContent: 'center' },
   itemName: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: PAPER.ink },
   itemDesc: { fontFamily: BODY_FONT, fontSize: 12, color: PAPER.inkMuted, lineHeight: 16 },
-  buyBtn: { backgroundColor: PAPER.gold, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.goldEdge, borderBottomColor: '#9B7012', paddingHorizontal: 10, paddingVertical: 7, minWidth: 56, alignItems: 'center', ...PAPER_SHADOW.sm },
+  buyBtn: { flexDirection: 'row', justifyContent: 'center', gap: 4, backgroundColor: PAPER.gold, borderRadius: 8, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.goldEdge, borderBottomColor: '#9B7012', paddingHorizontal: 10, paddingVertical: 7, minWidth: 56, alignItems: 'center', ...PAPER_SHADOW.sm },
   buyBtnDisabled: { backgroundColor: PAPER.creamMuted, borderColor: PAPER.kraftDark, borderBottomColor: PAPER.kraftDark, opacity: 0.55 },
   buyBtnText: { fontFamily: MONO_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   offerActions: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -660,7 +669,7 @@ const st = StyleSheet.create({
   forgeOptionCard: { backgroundColor: PAPER.cream, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.kraftRim, borderBottomColor: PAPER.kraftDark, padding: 9, gap: 7, ...PAPER_SHADOW.sm },
   forgeOptionHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   forgeLevelLabel: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: '#8A5A10', fontVariant: ['tabular-nums'] },
-  forgeCostPill: { backgroundColor: PAPER.gold, borderRadius: 7, borderWidth: 1.5, borderColor: PAPER.goldEdge, paddingHorizontal: 9, paddingVertical: 5 },
+  forgeCostPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: PAPER.gold, borderRadius: 7, borderWidth: 1.5, borderColor: PAPER.goldEdge, paddingHorizontal: 9, paddingVertical: 5 },
   forgeCostPillText: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   giftToggleBar: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#EEF7F2', borderRadius: 11, borderWidth: 1.5, borderBottomWidth: 3, borderColor: PAPER.teal, borderBottomColor: PAPER.tealDark, paddingHorizontal: 10, paddingVertical: 8, ...PAPER_SHADOW.sm },
   giftToggleBarActive: { backgroundColor: PAPER.teal, borderColor: PAPER.tealDark },

@@ -666,7 +666,6 @@ const collectEvolutionRuntimeProfile = (evo: WeaponEvolutionDef) => {
       case 'freeze':
       case 'triggerShading':
       case 'extendEvolutions':
-      case 'extendStagger':
       case 'advanceTricks':
       case 'simplify':
         flats.add(e.ms / 1000);

@@ -61,8 +61,8 @@ export default {
   ...Object.fromEntries(STAGE_ROWS.map(([id, lvl, save, about]) => [id, biomeStageShot(id, lvl, save, about)])),
   ...Object.fromEntries(WEAPON_ROWS.map(([id, name, about]) => [id, weaponBurstShot(id, name, about)])),
   'parry-state-shift': {
-    id: 'parry-state-shift', about: 'ParryIntentBar live windup -> golden Perfect Parry window -> Staggered x2 transition (Training Lab)',
-    path: '/dev/adventure?save=maxed&intro=false', ready: (p, h) => h.until('map-play-next'),
+    id: 'parry-state-shift', about: 'Bottom Counter Bar slide-in -> golden Perfect Counter window -> shatter explosion + collapse (Training Lab)',
+    path: '/dev/adventure?save=maxed&seed=42&intro=false', ready: (p, h) => h.until('map-play-next'),
     prepare: async (p, h) => {
       await openTrainingLab(h);
       await h.go('training-lab-parry');
@@ -72,9 +72,9 @@ export default {
       if (!cards) throw new Error('No Set available in parry-state-shift');
       parryThird = await pickTwoCards(h, cards, 160);
     },
-    trigger: () => {}, actions: [{ at: 30, do: (p, h) => (parryThird ? h.tap(parryThird) : undefined) }],
-    clip: p => padRect(p, '[data-testid="run-parry-bar"]', 10),
-    frames: 72, settleMs: 0, preroll: 2, ambient: 0, mute: ['ALL-AT-ONCE'],
+    trigger: () => {}, actions: [{ at: 26, do: (p, h) => (parryThird ? h.tap(parryThird) : undefined) }],
+    clip: p => padRect(p, '[data-testid="parry-tray"]', [16, 92, 16, 14]),
+    frames: 76, settleMs: 0, preroll: 2, ambient: 0, mute: ['ALL-AT-ONCE'],
   },
   'belt-evo-countdown': {
     id: 'belt-evo-countdown', about: 'GearBelt golden evolved weapon slot 60fps Reanimated drain bar across 768ms (Training Lab)',

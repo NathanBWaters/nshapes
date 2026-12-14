@@ -277,7 +277,7 @@ describe('Wave 3B: [OB-10] & [OB-11] Parry onboarding, dynamic 1-4D & 3-1 Shadin
 
     const perfect = parryOnboardingCallout({ ...pBase, spec: spec16, msLeft: 2500, durationMs: 15500, warned: true }, { seenWindup: true, seenPerfect: false, seenCounter: false });
     expect(perfect?.key).toBe(COACH_KEYS.parryFirstPerfect);
-    expect(perfect?.text).toContain('PERFECT PARRY');
+    expect(perfect?.text).toContain('PERFECT COUNTER');
 
     const counterCb = parryOnboardingCallout({ ...pBase, spec: resolveParrySpec(getLevel('2-4'))!, msLeft: 8000, durationMs: 12000, warned: false }, { colorblind: true, seenWindup: true, seenPerfect: true, seenCounter: false });
     expect(counterCb?.key).toBe(COACH_KEYS.counterParryFirst);

@@ -252,10 +252,25 @@ const Lesson: React.FC<{ steps: LessonStep[] | null; speaker?: CharacterName; on
                           </TouchableOpacity>
                         </View>
                       ) : (
-                        <Animated.View style={[st.feedback, { borderColor: answer === correctAnswer ? COLORS.logicTeal : PAPER.gold }, verdictAnim]}>
-                          <Text style={[st.feedbackTitle, { color: answer === correctAnswer ? '#6EE7D8' : PAPER.goldLight }]}>
-                            {answer === correctAnswer ? `${companionVoice(speaker).cheer} You got it.` : 'A sneaky one!'}{' '}
-                            {correctAnswer ? (quizMatchLabel ? `Every trait passes — it's a ${quizMatchLabel}!` : "Every trait passes — it's a match!") : 'Two alike and one odd breaks it.'}
+                        <Animated.View
+                          testID="mechanic-quiz-feedback"
+                          style={[
+                            st.feedback,
+                            answer === correctAnswer ? st.feedbackCorrect : st.feedbackWrong,
+                            verdictAnim,
+                          ]}
+                        >
+                          <Text
+                            testID="mechanic-quiz-feedback-title"
+                            style={[st.feedbackTitle, { color: answer === correctAnswer ? '#6EE7B7' : PAPER.goldLight }]}
+                          >
+                            {answer === correctAnswer
+                              ? (correctAnswer
+                                  ? `✓ Correct! ${quizMatchLabel ? `That’s a ${quizMatchLabel}!` : 'That’s a valid match!'}`
+                                  : '✓ Correct! Good catch — that’s NOT a match!')
+                              : (correctAnswer
+                                  ? `✗ Not quite — ${quizMatchLabel ? `that’s a ${quizMatchLabel}!` : 'that one IS a match!'}`
+                                  : '✗ Not quite — two alike and one odd breaks it.')}
                           </Text>
                           <Text style={st.body}>{step.question.explain}</Text>
                         </Animated.View>
@@ -343,6 +358,8 @@ const st = StyleSheet.create({
   quizSkipBtn: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
   quizSkipText: { fontFamily: BODY_FONT, color: DARK.muted, fontSize: 13, fontWeight: '700' },
   feedback: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 12, padding: 12, gap: 6, backgroundColor: DARK.stage },
+  feedbackCorrect: { borderColor: '#1D9A5C', backgroundColor: 'rgba(29, 154, 92, 0.22)' },
+  feedbackWrong: { borderColor: PAPER.gold, backgroundColor: DARK.stage },
   feedbackTitle: { fontFamily: DISPLAY_FONT, fontSize: 15.5, fontWeight: '900', flexShrink: 1 },
   footer: { padding: 14, paddingTop: 10, gap: 10, borderTopWidth: 1.2, borderStyle: 'dashed', borderTopColor: 'rgba(242, 199, 68, 0.24)', backgroundColor: 'rgba(18, 28, 38, 0.45)' },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, minHeight: 6 },

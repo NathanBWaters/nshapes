@@ -96,9 +96,9 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     const { stub, host, guest } = await setupSummitFight({ bossMaxHp: 400 });
     host.send({ type: 'PARRY_REPORT', kind: 'windup_start', durationMs: 5000 });
     await guest.waitType('PARRY_SYNC', m => m.fromPlayerId === 'p_host' && m.kind === 'windup_start' && m.playerSpecific === true);
-    guest.send({ type: 'PARRY_REPORT', kind: 'perfect', staggerMs: 6500 });
+    guest.send({ type: 'PARRY_REPORT', kind: 'perfect' });
     const guestParry = await host.waitType('PARRY_SYNC', m => m.fromPlayerId === 'p_guest' && m.kind === 'perfect' && m.playerSpecific === true);
-    expect(guestParry.parryByPlayer?.p_guest).toBe('staggered');
+    expect(guestParry.parryByPlayer?.p_guest).toBe('calm');
     expect(guestParry.parryByPlayer?.p_host).toBe('windup');
     expect(guestParry.totalParries).toBe(1);
     sendAll([host, guest], { type: 'BOARD_COUNTER_STATUS', hasCounter: false });
@@ -106,7 +106,7 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     expect(counterMsg.fairnessStalled).toBe(false);
     const snap = await getSnap(stub);
     expect(snap?.fight?.parryByPlayer?.p_host).toBe('windup');
-    expect(snap?.fight?.parryByPlayer?.p_guest).toBe('staggered');
+    expect(snap?.fight?.parryByPlayer?.p_guest).toBe('calm');
     host.send({ type: 'SYNERGY_DELTA', deltas: { burn: 4, links: 2, holo: 1 } });
     guest.send({ type: 'SYNERGY_DELTA', deltas: { burn: 3, marks: 5, echoes: 2, parries: 1 } });
     await host.waitType('SYNERGY_SYNC', m => m.synergy.burn === 7 && m.synergy.links === 2 && m.synergy.marks === 5 && m.synergy.echoes === 2 && m.synergy.parries === 1);
@@ -119,7 +119,7 @@ describe('CoopRoom authoritative combat, cross-parry, fairness stall, synergy, G
     await host.waitType('PLAYER_CAGED', m => m.playerId === 'p_guest' && m.rescueNeeded === 3);
     for (let i = 0; i < 3; i++) host.send({ type: 'DEAL_DAMAGE', amount: 25 });
     host.send({ type: 'PARRY_REPORT', kind: 'parry' });
-    await guest.waitType('PARRY_SYNC', m => m.parryPhase === 'staggered');
+    await guest.waitType('PARRY_SYNC', m => m.kind === 'parry' && m.parryPhase === 'calm');
     const guestMid = playerOf(await getSnap(stub), 'p_guest');
     expect(guestMid?.caged).toBe(true);
     expect(guestMid?.hearts).toBe(0);
@@ -296,8 +296,8 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     expect((await p4.waitType('GIFT_RECEIVED', m => m.kind === 'heal')).toPlayerId).toBe('p4');
     p2.send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 5 });
     await p1.waitType('PLAYER_CAGED', m => m.playerId === 'p2');
-    p3.send({ type: 'PARRY_REPORT', kind: 'parry', staggerMs: 4000 });
-    await p1.waitType('PARRY_SYNC', m => m.parryPhase === 'staggered');
+    p3.send({ type: 'PARRY_REPORT', kind: 'parry' });
+    await p1.waitType('PARRY_SYNC', m => m.kind === 'parry' && m.parryPhase === 'calm');
     const snap4Mid = await getSnap(stub);
     expect(snap4Mid?.phase).toBe('fight');
     expect(playerOf(snap4Mid, 'p2')?.caged).toBe(true);
@@ -323,13 +323,14 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     await p2.waitType('FIGHT_STARTED');
     p2.send({ type: 'PARRY_REPORT', kind: 'windup_start', durationMs: 5000 });
     await p4.waitType('PARRY_SYNC', m => m.fromPlayerId === 'p2' && m.parryPhase === 'windup');
-    p4.send({ type: 'PARRY_REPORT', kind: 'parry', staggerMs: 4000 });
-    await p2.waitType('PARRY_SYNC', m => m.fromPlayerId === 'p4' && m.parryPhase === 'staggered');
+    p4.send({ type: 'PARRY_REPORT', kind: 'parry' });
+    await p2.waitType('PARRY_SYNC', m => m.fromPlayerId === 'p4' && m.kind === 'parry' && m.parryPhase === 'calm');
     p2.send({ type: 'PARRY_REPORT', kind: 'windup_expired', durationMs: 8000 });
     await new Promise(resolve => setTimeout(resolve, 30));
     const snap = await getSnap(stub);
-    expect(snap?.fight?.parryByPlayer?.p4).toBe('staggered');
+    expect(snap?.fight?.parryByPlayer?.p4).toBe('calm');
     expect(snap?.fight?.parryByPlayer?.p2).toBe('calm');
+    expect(snap?.fight?.totalParries).toBe(1);
     closeAll(p2, p4);
   });
 
@@ -511,5 +512,90 @@ describe('CoopRoom reconnect SNAPSHOT resilience & SQLite alarm cleanup', () => 
     party[7].send({ type: 'PLAYER_HEART_UPDATE', hearts: 0, maxHearts: 6 });
     await party[0].waitType('FIGHT_ENDED', m => m.outcome === 'defeat' && m.reason === 'both_caged');
     closeAll(...party);
+  });
+
+  it('auto-readies Host on START_CLIMB, supports Host KICK_PLAYER in lobby, and cleanly removes mid-climb LEAVE_LOBBY with HP rescale', async () => {
+    const { code, stub } = await createRoom();
+    const [host, guest1, guest2] = await joinParty(code, [
+      ['h1', 'HostTabby', 'Orange Tabby'],
+      ['g1', 'GuestFox', 'Sly Fox'],
+      ['g2', 'GuestCorgi', 'Corgi'],
+    ]);
+
+    // Host kicks guest2 from lobby before climb starts
+    host.send({ type: 'KICK_PLAYER', targetPlayerId: 'g2' });
+    const kickErr = await guest2.waitType('ERROR', m => m.code === 'KICKED_BY_HOST');
+    expect(kickErr.message).toMatch(/removed from the party/i);
+    await guest1.waitType('SNAPSHOT', m => m.snapshot.players.length === 2 && !m.snapshot.players.some(p => p.playerId === 'g2'));
+
+    // Host forgets to tap Ready, Guest IS ready -> START_CLIMB auto-readies Host and starts cleanly!
+    guest1.send({ type: 'UPDATE_LOBBY', ready: true });
+    await host.waitType('SNAPSHOT', m => playerOf(m.snapshot, 'g1')?.ready === true);
+    expect(playerOf(await getSnap(stub), 'h1')?.ready).toBe(false);
+    host.send({ type: 'START_CLIMB', seed: 4242, ascension: 0 });
+    await guest1.waitType('PHASE_ADVANCED', m => m.fromPhase === 'lobby' && m.toPhase === 'map');
+    await expectPhase(stub, 'map');
+
+    // Enter a 2P Summit fight at 400 HP, deal 100 damage -> 300/400 HP
+    sendAll([host, guest1], { type: 'VOTE_NODE', nodeId: 'a1-r0-c0', nodeKind: 'skirmish' });
+    await host.waitType('NODE_SELECTED', m => m.nodeId === 'a1-r0-c0' && m.nextPhase === 'preview');
+    sendAll([host, guest1], { type: 'PHASE_READY', ready: true });
+    await host.waitType('PHASE_ADVANCED', m => m.toPhase === 'fight');
+    host.send({ type: 'START_FIGHT', fightId: 'summit-leave-f1', nodeId: 'a1-r0-c0', foeName: 'Starlight Sentinel', bossMaxHp: 400, timerSec: 120 });
+    await guest1.waitType('FIGHT_STARTED', m => m.fight.bossMaxHp === 400);
+    host.send({ type: 'DEAL_DAMAGE', amount: 100, combo: 1 });
+    await guest1.waitType('BOSS_DAMAGED', m => m.bossHp === 300);
+
+    // Host voluntarily leaves mid-fight via LEAVE_LOBBY -> removed cleanly (zero ghost), Guest promoted to Host, HP rescaled 400/300 -> 200/150
+    const g1Idx = guest1.messages.length;
+    host.send({ type: 'LEAVE_LOBBY' });
+    const afterLeave = await guest1.waitType(
+      'SNAPSHOT',
+      m => m.snapshot.players.length === 1 && m.snapshot.players[0].playerId === 'g1' && m.snapshot.players[0].role === 'host',
+      { afterIdx: g1Idx },
+    );
+    expect(afterLeave.snapshot.fight?.bossMaxHp).toBe(200);
+    expect(afterLeave.snapshot.fight?.bossHp).toBe(150);
+
+    closeAll(host, guest1, guest2);
+  });
+
+  it('auto-advances Summit ready barriers when an unready player is kicked (3P preview -> fight) or leaves (2P boss reward -> victory)', async () => {
+    const { code, stub } = await createRoom();
+    const [p1, p2, p3] = await joinParty(code, [
+      ['b1', 'HostTabby', 'Orange Tabby'],
+      ['b2', 'AllyFox', 'Sly Fox'],
+      ['b3', 'AllyCorgi', 'Corgi'],
+    ]);
+    await readyAndStartClimb([p1, p2, p3], { seed: 7777, ascension: 0 });
+
+    // Enter preview barrier on Act 1 boss node
+    sendAll([p1, p2, p3], { type: 'VOTE_NODE', nodeId: 'a1-r8-c0', nodeKind: 'boss' });
+    await p1.waitType('NODE_SELECTED', m => m.nodeId === 'a1-r8-c0' && m.nextPhase === 'preview');
+
+    // p1 & p2 ready up; p3 does NOT ready up -> Host kicks p3 -> immediately advances preview -> fight!
+    sendAll([p1, p2], { type: 'PHASE_READY', ready: true });
+    await p1.waitType('PHASE_READY_UPDATED', m => m.phaseReady.b1 === true && m.phaseReady.b2 === true && m.phaseReady.b3 === false);
+    const p2BeforeKick = p2.messages.length;
+    p1.send({ type: 'KICK_PLAYER', targetPlayerId: 'b3' });
+    await p3.waitType('ERROR', m => m.code === 'KICKED_BY_HOST');
+    await p2.waitType('PHASE_ADVANCED', m => m.fromPhase === 'preview' && m.toPhase === 'fight', { afterIdx: p2BeforeKick });
+    await expectPhase(stub, 'fight');
+
+    // Beat the Act 1 Boss -> reward barrier
+    p1.send({ type: 'START_FIGHT', fightId: 'boss-barrier-f1', nodeId: 'a1-r8-c0', foeName: 'Summit Warden', bossMaxHp: 200, timerSec: 120 });
+    await p2.waitType('FIGHT_STARTED', m => m.fight.fightId === 'boss-barrier-f1');
+    p1.send({ type: 'DEAL_DAMAGE', amount: 200, combo: 2 });
+    await p2.waitType('FIGHT_ENDED', m => m.outcome === 'victory' && m.nextPhase === 'reward');
+
+    // p1 marks PHASE_READY in Act 1 Boss reward; p2 voluntarily leaves -> immediately advances reward -> victory!
+    p1.send({ type: 'PHASE_READY', ready: true });
+    await p2.waitType('PHASE_READY_UPDATED', m => m.phaseReady.b1 === true && m.phaseReady.b2 === false);
+    const p1BeforeLeave = p1.messages.length;
+    p2.send({ type: 'LEAVE_LOBBY' });
+    await p1.waitType('PHASE_ADVANCED', m => m.fromPhase === 'reward' && m.toPhase === 'victory', { afterIdx: p1BeforeLeave });
+    await expectPhase(stub, 'victory');
+
+    closeAll(p1, p2, p3);
   });
 });

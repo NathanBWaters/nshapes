@@ -222,7 +222,7 @@ const SpireBeltBar: React.FC<Props> = ({
                           accessibilityLabel={`Confirm sell ${w.name} for ${sellPrice} coins`}
                           style={[st.sellConfirmBtn, !canSellAny && st.btnDisabled]}
                         >
-                          <Text style={st.sellConfirmText}>Confirm +{sellPrice}¢</Text>
+                          <Text style={st.sellConfirmText}>Confirm +{sellPrice}</Text>
                         </SpireTactilePressable>
                       </>
                     ) : (
@@ -235,7 +235,7 @@ const SpireBeltBar: React.FC<Props> = ({
                         accessibilityLabel={`Sell ${w.name} for ${sellPrice} coins`}
                         style={[st.sellBtn, !canSellAny && st.btnDisabled]}
                       >
-                        <Text style={st.sellText}>Sell +{sellPrice}¢</Text>
+                        <Text style={st.sellText}>Sell +{sellPrice}</Text>
                       </SpireTactilePressable>
                     )}
                   </View>

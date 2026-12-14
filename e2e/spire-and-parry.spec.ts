@@ -193,10 +193,15 @@ test.describe('Set-Parrying, Multiplier Ignition, Kill-Cam & Starfall Summit E2E
 
     await expect(page.getByTestId('preview-leaderboard-btn')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('preview-leaderboard-card')).toHaveCount(0);
+    await expect(page.getByTestId('preview-brief-pane')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(250);
+    await assertAllTextVisible(page, 'Adventure 2-4 Brief Tab (375x667)');
+
+    await page.getByTestId('preview-tab-objectives').click();
     await expect(page.getByTestId('preview-main-objective')).toBeVisible({ timeout: 10000 });
     await expect(page.getByTestId('preview-challenges')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(250);
-    await assertAllTextVisible(page, 'Adventure 2-4 Briefing Tab (375x667)');
+    await assertAllTextVisible(page, 'Adventure 2-4 Objectives Tab (375x667)');
 
     await page.getByTestId('preview-tab-enemy').click();
     await expect(page.getByTestId('preview-parry')).toBeVisible({ timeout: 10000 });

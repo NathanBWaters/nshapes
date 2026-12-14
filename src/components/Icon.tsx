@@ -94,6 +94,7 @@ const ART_ICONS_UPGRADE_SHARP_EYES = require('../../assets/papercraft/icons/upgr
 const ART_ICONS_UPGRADE_TOUGH_HIDE = require('../../assets/papercraft/icons/upgrade-tough-hide.webp') as ImageSourcePropType;
 const ART_MAP_ICON_CAMPFIRE = require('../../assets/papercraft/map-icon-campfire.webp') as ImageSourcePropType;
 const ART_MAP_ICON_CHEST = require('../../assets/papercraft/map-icon-chest.webp') as ImageSourcePropType;
+const ART_MAP_ICON_COINS = require('../../assets/papercraft/map-icon-coins.webp') as ImageSourcePropType;
 const ART_MAP_ICON_GUIDE = require('../../assets/papercraft/map-icon-guide.webp') as ImageSourcePropType;
 const ART_MAP_ICON_LOCK = require('../../assets/papercraft/map-icon-lock.webp') as ImageSourcePropType;
 const ART_MAP_ICON_QUESTION = require('../../assets/papercraft/map-icon-question.webp') as ImageSourcePropType;
@@ -240,13 +241,13 @@ const ICON_REGISTRY = {
   'lorc/target-dummy': ART_ICONS_UI_TARGET_DUMMY,
   'delapouite/speedometer': ART_ICONS_UI_STOPWATCH,
   'lorc/open-book': ART_MAP_ICON_GUIDE,
-  'lorc/crown-coin': ART_ICONS_UNLOCK_COIN_PURSE,
+  'lorc/crown-coin': ART_MAP_ICON_COINS,
   'lorc/return-arrow': ART_ICONS_SYN_RECYCLE,
   'lorc/feather': ART_ICONS_UI_FEATHER,
   'lorc/diamond-hard': ART_ICONS_SYN_GEMS,
   'lorc/brain': ART_WEAPONS_NEURAL_NETWORK,
   'lorc/heart-inside': ART_ICONS_UI_HEART,
-  'lorc/cash': ART_ICONS_UNLOCK_COIN_PURSE,
+  'lorc/cash': ART_MAP_ICON_COINS,
   'lorc/flat-star': ART_MAP_ICON_STAR,
   'lorc/crossed-swords': ART_HOME_ICON_SWORDS,
   'lorc/gems': ART_ICONS_SYN_GEMS,
@@ -278,7 +279,7 @@ const ICON_REGISTRY = {
   'lorc/broken-heart': ART_ICONS_UI_BROKEN_HEART,
   'lorc/fireball': ART_ICONS_UI_FIREBALL,
   'lorc/heart-bottle': ART_WEAPONS_LIFE_VESSEL,
-  'delapouite/coins-pile': ART_ICONS_UNLOCK_COIN_PURSE,
+  'delapouite/coins-pile': ART_MAP_ICON_COINS,
   'lorc/laser-blast': ART_WEAPONS_PRISMATIC_RAY,
   'lorc/stone-block': ART_WEAPONS_FIELD_STONE,
   'lorc/big-wave': ART_ICONS_UI_WAVE,
@@ -355,7 +356,7 @@ const ICON_REGISTRY = {
   'delapouite/time-synchronization': ART_ICONS_SYN_RECYCLE,
   'delapouite/torch': ART_ICONS_UI_CANDLE,
   'delapouite/trumpet-flag': ART_ICONS_UI_TICKET,
-  'delapouite/two-coins': ART_ICONS_UNLOCK_COIN_PURSE,
+  'delapouite/two-coins': ART_MAP_ICON_COINS,
   'delapouite/well': ART_WEAPONS_LIFE_VESSEL,
   'delapouite/yin-yang': ART_ICONS_UI_YIN_YANG,
   'lorc/anvil': ART_ICONS_UI_ANVIL,

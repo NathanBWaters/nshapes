@@ -363,7 +363,7 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
   const speakerLine = stage === 'quiz' && quizDef
     ? quizAnswered
       ? isFinalQuizQuestion ? `${activeSession.quizCorrectCount}/${quizDef.questions.length} — ${quizDef.completeSpeakerLine}`
-        : quizGuessedRight ? 'Spot on! You read every trait cleanly.' : 'No worries — check the breakdown above and try the next one!'
+        : quizGuessedRight ? 'Spot on! You read both cleanly.' : 'No worries — check the breakdown above and try the next one!'
       : quizDef.idleSpeakerLine
     : (currentStepDef?.speakerLine ?? activeGuide.speakerLine);
 
@@ -457,14 +457,21 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                       {activeQuizCards.map(c => <PreviewCardSlot key={c.id} card={c} width={quizCardWidth} height={quizCardHeight} spaciousSingle />)}
                     </View>
                     {!quizAnswered ? (
-                      <View style={st.quizChoiceRow}>
-                        <TouchableOpacity testID="set-quiz-valid" onPress={() => handleQuizAnswer(true)} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Valid match" style={[st.quizChoiceBtn, st.quizChoiceValid]}><Text style={st.quizChoiceText}>✓ Valid</Text></TouchableOpacity>
-                        <TouchableOpacity testID="set-quiz-invalid" onPress={() => handleQuizAnswer(false)} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Not valid" style={[st.quizChoiceBtn, st.quizChoiceInvalid]}><Text style={st.quizChoiceText}>✗ Not Valid</Text></TouchableOpacity>
+                      <View style={st.quizChoiceBlock}>
+                        <View style={st.quizChoiceRow}>
+                          <TouchableOpacity testID="set-quiz-valid" onPress={() => handleQuizAnswer(true)} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Valid match" style={[st.quizChoiceBtn, st.quizChoiceValid]}><Text style={st.quizChoiceText}>✓ Valid</Text></TouchableOpacity>
+                          <TouchableOpacity testID="set-quiz-invalid" onPress={() => handleQuizAnswer(false)} activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Not valid" style={[st.quizChoiceBtn, st.quizChoiceInvalid]}><Text style={st.quizChoiceText}>✗ Not Valid</Text></TouchableOpacity>
+                        </View>
+                        <TouchableOpacity testID="set-quiz-skip" onPress={handleDismiss} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel="Skip quiz" style={st.quizSkipBtn}>
+                          <Text style={st.quizSkipText}>Skip Quiz ›</Text>
+                        </TouchableOpacity>
                       </View>
                     ) : (
-                      <View testID="set-quiz-feedback" style={[st.quizFeedbackBox, activeQuestion.valid ? st.quizFeedbackValid : st.quizFeedbackInvalid]}>
-                        <Text style={[st.quizFeedbackHeading, { color: activeQuestion.valid ? VALID_GREEN_DARK : INVALID_RED_DARK }]}>
-                          {quizGuessedRight ? `✓ Right! ${activeQuestion.valid ? 'Valid match' : 'Not valid'}` : `Not quite — ${activeQuestion.valid ? 'this one IS valid' : 'this one is NOT valid'}`}
+                      <View testID="set-quiz-feedback" style={[st.quizFeedbackBox, quizGuessedRight ? st.quizFeedbackValid : st.quizFeedbackInvalid]}>
+                        <Text testID="set-quiz-feedback-heading" style={[st.quizFeedbackHeading, { color: quizGuessedRight ? VALID_GREEN_DARK : INVALID_RED_DARK }]}>
+                          {quizGuessedRight
+                            ? (activeQuestion.valid ? '✓ Correct! That’s a valid match!' : '✓ Correct! Good catch — that’s NOT a match!')
+                            : (activeQuestion.valid ? '✗ Not quite — that one IS a match!' : '✗ Not quite — that one is NOT a match!')}
                         </Text>
                         <View style={st.chipsRow}>{activeQuizChips.map(chip => <TraitVerdictChip key={chip.attr} chip={chip} rowValid={activeQuestion.valid} compact={compact} />)}</View>
                         <Text testID="set-quiz-explanation" style={[st.quizExplanation, { fontSize: scaleText(compact ? 11.5 : 12.5, textScale) }]}>{quizExplanation}</Text>
@@ -517,7 +524,7 @@ const SetExamplesModal: React.FC<SetExamplesModalProps> = ({ guideId, fighter, r
                       {effectiveReviewMode && stage === 'valid' ? (
                         <TouchableOpacity testID="set-examples-close-review" onPress={handleDismiss} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel="Back to board"><Text style={st.reviewSecondaryText}>Back to Board</Text></TouchableOpacity>
                       ) : effectiveReviewMode && stage === 'invalid' && quizDef ? (
-                        <TouchableOpacity testID="set-examples-try-quiz" onPress={() => { if (!closing && guideId) openQuizStage('click'); }} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel="Try the 5-question quiz"><Text style={st.reviewSecondaryText}>Try 5-Question Quiz</Text></TouchableOpacity>
+                        <TouchableOpacity testID="set-examples-try-quiz" onPress={() => { if (!closing && guideId) openQuizStage('click'); }} style={st.reviewSecondaryBtn} accessibilityRole="button" accessibilityLabel={`Try the ${quizDef.questions.length}-question quiz`}><Text style={st.reviewSecondaryText}>Try {quizDef.questions.length}-Question Quiz</Text></TouchableOpacity>
                       ) : null}
                     </View>
                   )}
@@ -638,7 +645,10 @@ const st = StyleSheet.create({
   quizPrompt: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, textAlign: 'center' },
   quizCardsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   quizCardsRowCompact: { gap: 6 },
+  quizChoiceBlock: { width: '100%', alignItems: 'center', gap: 6 },
   quizChoiceRow: { flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%' },
+  quizSkipBtn: { paddingHorizontal: 10, paddingVertical: 4 },
+  quizSkipText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: '#6C5943', textDecorationLine: 'underline' },
   quizChoiceBtn: { flex: 1, minHeight: 44, borderRadius: 11, borderWidth: 1.8, borderBottomWidth: 3.5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8, ...PAPER_SHADOW.sm },
   quizChoiceValid: { backgroundColor: VALID_GREEN, borderColor: '#56C88C', borderBottomColor: VALID_GREEN_DARK },
   quizChoiceInvalid: { backgroundColor: INVALID_RED, borderColor: '#F27470', borderBottomColor: INVALID_RED_DARK },

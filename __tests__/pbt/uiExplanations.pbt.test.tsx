@@ -2023,7 +2023,7 @@ describe('Bucket 2 PBT — 5. Enemy Overhead <FxStage>, <MultiplierIgnition> & T
               const expectedNum = formatBigNumber(leadDmg, { compactFrom: 1000, decimals: 1 });
               expect(parts.number).toBe(expectedNum);
               expect(fullCopy).toContain(expectedNum);
-              expect(textNodes.some(t => /^[-−]\d+/.test(t) && !t.includes('♥') && !t.includes('¢'))).toBe(false);
+              expect(textNodes.some(t => /^[-−]\d+/.test(t) && !t.includes('♥') && !t.includes('¢') && !t.includes('coin'))).toBe(false);
             }
 
             view.unmount();

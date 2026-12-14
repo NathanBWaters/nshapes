@@ -2,7 +2,7 @@
  * Starfall Summit — 2–8P Co-Op Party Lobby Card.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { copyToClipboard } from '@/utils/clipboard';
 import { FighterAvatar } from '@/components/fighters';
@@ -40,6 +40,8 @@ export interface SpireCoopLobbyProps {
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
   onLeaveRoom: () => void;
+  onKickPlayer?: (playerId: string) => void;
+  onClearError?: () => void;
   onToggleReady: () => void;
   onStartClimb: () => void;
 }
@@ -68,11 +70,36 @@ const PartySlotCard: React.FC<{
   statusText: string;
   statusTestID?: string;
   compact: boolean;
-}> = ({ testID, roleLabel, fighter, ready, statusText, statusTestID, compact }) => (
+  playerId?: string;
+  playerName?: string;
+  canKick?: boolean;
+  confirmingKick?: boolean;
+  onRequestKick?: () => void;
+  onCancelKick?: () => void;
+  onConfirmKick?: () => void;
+}> = ({
+  testID, roleLabel, fighter, ready, statusText, statusTestID, compact,
+  playerId, playerName, canKick, confirmingKick, onRequestKick, onCancelKick, onConfirmKick,
+}) => (
   <View testID={testID} style={[st.playerSlot, compact && st.playerSlotCompact, ready && st.playerSlotReady, !fighter && st.playerSlotEmpty]}>
     <View style={st.roleRow}>
       <Text style={st.roleTag}>{roleLabel}</Text>
-      {ready && <View style={st.readyMiniBadge}><Text style={st.readyMiniText}>READY</Text></View>}
+      <View style={st.roleRight}>
+        {ready && <View style={st.readyMiniBadge}><Text style={st.readyMiniText}>READY</Text></View>}
+        {canKick && !confirmingKick && playerId && onRequestKick && (
+          <TouchableOpacity
+            testID={`coop-kick-${playerId}`}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${playerName ?? 'teammate'} from party`}
+            onPress={() => { sfx('click'); onRequestKick(); }}
+            style={st.kickChipBtn}
+          >
+            <Icon name="lorc/cross-mark" size={9} color={PAPER.crimsonDark} noShadow />
+            <Text style={st.kickChipText}>Remove</Text>
+          </TouchableOpacity>
+        )}
+      </View>
     </View>
     {fighter ? (
       <>
@@ -87,6 +114,31 @@ const PartySlotCard: React.FC<{
       </View>
     )}
     <Text testID={statusTestID} style={st.slotStatus} numberOfLines={2}>{statusText}</Text>
+    {confirmingKick && playerId && onCancelKick && onConfirmKick && (
+      <View style={st.kickConfirmBox} testID={`coop-kick-confirm-row-${playerId}`}>
+        <Text style={st.kickConfirmTitle} numberOfLines={1}>Remove {playerName ?? 'teammate'}?</Text>
+        <View style={st.kickConfirmActions}>
+          <TouchableOpacity
+            testID={`coop-kick-cancel-${playerId}`}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            onPress={() => { sfx('click'); onCancelKick(); }}
+            style={st.kickCancelBtn}
+          >
+            <Text style={st.kickCancelText}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID={`coop-kick-confirm-${playerId}`}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            onPress={() => { sfx('back'); onConfirmKick(); }}
+            style={st.kickConfirmBtn}
+          >
+            <Text style={st.kickConfirmText}>Remove</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    )}
   </View>
 );
 
@@ -110,11 +162,13 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   onCreateRoom,
   onJoinRoom,
   onLeaveRoom,
+  onKickPlayer,
   onToggleReady,
   onStartClimb,
 }) => {
   const [joinInput, setJoinInput] = useState<string>(() => normalizeCoopRoomCode(initialCoopCode) ?? '');
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [confirmKickId, setConfirmKickId] = useState<string | null>(null);
   const didAutoJoinRef = useRef<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -128,7 +182,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
     }
   }, [initialCoopCode, roomCode, connectionState, onJoinRoom]);
 
-  useEffect(() => { setCopiedInvite(false); }, [roomCode]);
+  useEffect(() => { setCopiedInvite(false); setConfirmKickId(null); }, [roomCode]);
   useEffect(() => () => { if (copyTimerRef.current) clearTimeout(copyTimerRef.current); }, []);
 
   const inviteUrl = useMemo(
@@ -154,8 +208,13 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
   const foeHpScale = scaleFoeHpForParty(100, partySize >= 2 ? partySize : 2) / 100;
   const displayLocalFighter = localPlayer?.fighter ?? selectedFighter;
   const allAlliesReady = alliesList.length >= 1 && alliesList.every(a => a.ready && a.connected);
+  const effectiveCanStart = canStartClimb || Boolean(isHost && connectionState === 'connected' && allAlliesReady);
   const visibleAllySlots = Math.min(COOP_MAX_PLAYERS - 1, Math.max(3, alliesList.length + (alliesList.length < COOP_MAX_PLAYERS - 1 ? 1 : 0)));
   const isLargeParty = visibleAllySlots > 3;
+
+  useEffect(() => {
+    if (confirmKickId && !alliesList.some(a => a.playerId === confirmKickId)) setConfirmKickId(null);
+  }, [alliesList, confirmKickId]);
 
   return (
     <View style={st.stack} testID="coop-lobby">
@@ -250,7 +309,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                   </View>
                   <View style={st.codeActions}>
                     <StitchedButton testID="coop-copy-invite-btn" variant="gold" size="sm" icon="lorc/scroll-unfurled" label={copiedInvite ? 'Copied ✓' : 'Copy Invite Link'} onPress={() => void handleCopyInvite()} />
-                    <StitchedButton testID="coop-leave-btn" variant="cream" size="sm" label="Leave" onPress={() => { sfx('click'); onLeaveRoom(); }} />
+                    <StitchedButton testID="coop-leave-btn" variant="crimson" size="sm" label="Leave Party" onPress={() => { sfx('click'); onLeaveRoom(); }} />
                   </View>
                 </PaperSurface>
               </View>
@@ -281,6 +340,13 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                       statusText={statusText}
                       statusTestID={idx === 0 ? 'coop-ally-status' : `coop-ally-status-${slotNum}`}
                       compact={isLargeParty}
+                      playerId={ally?.playerId}
+                      playerName={ally?.name}
+                      canKick={Boolean(isHost && ally && onKickPlayer)}
+                      confirmingKick={Boolean(isHost && ally && confirmKickId === ally.playerId)}
+                      onRequestKick={ally ? () => setConfirmKickId(ally.playerId) : undefined}
+                      onCancelKick={() => setConfirmKickId(null)}
+                      onConfirmKick={ally ? () => { setConfirmKickId(null); onKickPlayer?.(ally.playerId); } : undefined}
                     />
                   );
                 })}
@@ -347,7 +413,7 @@ const SpireCoopLobby: React.FC<SpireCoopLobbyProps> = ({
                     fullWidth
                     label={partySize >= 2 ? `Start ${partySize}P Climb` : 'Start Co-Op Climb'}
                     icon="lorc/mountaintop"
-                    disabled={!canStartClimb}
+                    disabled={!effectiveCanStart}
                     onPress={() => { sfx('confirm'); onStartClimb(); }}
                     style={spireUiStyles.flexOne}
                   />
@@ -423,9 +489,19 @@ const st = StyleSheet.create({
   playerSlotReady: { backgroundColor: '#EBF6F0', borderColor: PAPER.teal, borderWidth: 2, borderBottomWidth: 3.5 },
   playerSlotEmpty: { borderStyle: 'dashed', borderBottomWidth: 2 },
   roleRow: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  roleRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   roleTag: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '900', letterSpacing: 0.7, color: PAPER.inkMuted },
   readyMiniBadge: { backgroundColor: PAPER.teal, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
   readyMiniText: { fontFamily: BODY_FONT, fontSize: 8, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.4 },
+  kickChipBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson, borderWidth: 1, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1.5 },
+  kickChipText: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: PAPER.crimsonDark },
+  kickConfirmBox: { width: '100%', backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson, borderWidth: 1.25, borderRadius: 8, padding: 6, gap: 4, marginTop: 2 },
+  kickConfirmTitle: { fontFamily: BODY_FONT, fontSize: 10, fontWeight: '900', color: PAPER.crimsonDark, textAlign: 'center' },
+  kickConfirmActions: { flexDirection: 'row', justifyContent: 'center', gap: 5 },
+  kickCancelBtn: { backgroundColor: PAPER.cream, borderColor: PAPER.kraftRim, borderWidth: 1, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2.5 },
+  kickCancelText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: PAPER.ink },
+  kickConfirmBtn: { backgroundColor: PAPER.crimson, borderColor: PAPER.crimsonDark, borderWidth: 1, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2.5 },
+  kickConfirmText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: '#FFFFFF' },
   emptyAvatar: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderStyle: 'dashed', borderColor: PAPER.kraftDark, backgroundColor: PAPER.cream, alignItems: 'center', justifyContent: 'center' },
   emptyAvatarCompact: { width: 46, height: 46, borderRadius: 23 },
   slotName: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: PAPER.ink, textAlign: 'center' },

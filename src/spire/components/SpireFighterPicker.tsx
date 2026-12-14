@@ -128,7 +128,7 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.mem
                 <Text style={st.statDot}>·</Text>
                 <View style={st.statItem} accessibilityLabel={`${kit.startingCoins} Starting Coins`}>
                   <CraftIcon name="coin" size={15} />
-                  <Text style={st.kitStatText}>{kit.startingCoins}¢</Text>
+                  <Text style={st.kitStatText}>{kit.startingCoins.toLocaleString('en-US')}</Text>
                 </View>
                 <Text style={st.statDot}>·</Text>
                 <View style={st.statItem} accessibilityLabel={`${kit.startingHints} Starting Hints`}>

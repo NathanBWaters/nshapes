@@ -8,7 +8,9 @@ import Icon, { type IconName } from '@/components/Icon';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { CoinIcon, formatCoins } from '@/utils/currency';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { selectionHaptic } from '@/utils/haptics';
 import { BTN_PRESS, EASE, MODAL_MOTION, MS, SPRING, STAYS, reducedMs } from '@/utils/motion';
 import { WEB_POINTER, WEB_TAP_CLEAN } from '@/utils/webStyle';
 import { DARK, INK, TONE } from '../ui/theme';
@@ -74,6 +76,7 @@ export const Btn: React.FC<{
     translateY: small ? BTN_PRESS.smallTranslateY : BTN_PRESS.translateY,
     baseOpacity: disabled ? 0.45 : 1,
     cancelOnPress: false,
+    onPressIn: () => { if (!disabled) void selectionHaptic?.(); },
   });
   return (
     <AnimatedPressable
@@ -146,8 +149,8 @@ export const Heart: React.FC<{ size?: number; filled?: boolean }> = ({ size = 16
 export const CoinPill: React.FC<{ coins: number; style?: ViewStyle; dark?: boolean; compact?: boolean }> = ({ coins, style, dark, compact }) => (
   <View style={[styles.pill, PAPER_SHADOW.sm, compact && styles.pillCompact, dark && { backgroundColor: PAPER.walnut, borderColor: PAPER.kraftDark }, style]}>
     {!compact && <View pointerEvents="none" style={[styles.pillStitch, { borderColor: dark ? PAPER.stitchLight : PAPER.stitchDark }]} />}
-    <Icon name="lorc/crown-coin" size={compact ? 13 : 16} color={dark ? PAPER.goldLight : PAPER.goldDark} />
-    <Text style={[styles.pillText, compact && styles.pillTextCompact, dark && { color: PAPER.cream }]}>{coins.toLocaleString()}</Text>
+    <CoinIcon size={compact ? 14 : 17} />
+    <Text style={[styles.pillText, compact && styles.pillTextCompact, dark && { color: PAPER.cream }]}>{formatCoins(coins)}</Text>
   </View>
 );
 

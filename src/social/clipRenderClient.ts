@@ -2,6 +2,7 @@
  * Client for NShapes Server-Side 60 FPS Clip Renderer (Cloudflare Containers / Local Mac).
  */
 import { Platform } from 'react-native';
+import { toFriendlyError } from '@/utils/friendlyError';
 import type { ClipRenderRequest } from './clipRenderProtocol';
 import { isAbortError, readResponseErrorMessage, resolveRendererEndpoint } from './delivery';
 import { deliverVideoBlob, type HighlightVideoResult } from './videoCapture';
@@ -40,7 +41,7 @@ export async function renderAndDeliverServerClip(
   request: ClipRenderRequest, options: ServerClipRenderOptions = {},
 ): Promise<ServerClipRenderResult> {
   const fetcher = options.fetchImpl ?? globalThis.fetch;
-  if (typeof fetcher !== 'function') return clipFail('Network fetch unavailable for server clip rendering.', 'unsupported');
+  if (typeof fetcher !== 'function') return clipFail('Video export needs an internet connection on this device.', 'unsupported');
 
   const localOrigin = request.appBaseUrl ?? detectLocalAppOrigin();
   const payload: ClipRenderRequest = { ...request, format: request.format ?? 'vertical', fps: request.fps ?? 60, ...(localOrigin ? { appBaseUrl: localOrigin } : {}) };
@@ -52,12 +53,12 @@ export async function renderAndDeliverServerClip(
     });
   } catch (err) {
     if (isAbortError(err)) return clipFail('Clip render cancelled.', 'cancelled');
-    return clipFail(err instanceof Error ? `Could not reach 60 FPS clip renderer: ${err.message}` : 'Could not reach 60 FPS clip renderer.');
+    return clipFail(toFriendlyError(err, "Couldn't reach the video maker. Check your internet and try again."));
   }
 
-  if (!res.ok) return clipFail(await readResponseErrorMessage(res, `Clip render failed (${res.status})`, { maxLen: 160 }));
+  if (!res.ok) return clipFail(await readResponseErrorMessage(res, "Couldn't finish making your clip — please try again.", { maxLen: 160 }));
   const blob = await res.blob();
-  if (!blob || blob.size === 0) return clipFail('Server returned an empty clip.');
+  if (!blob || blob.size === 0) return clipFail("That clip came back empty — please try again.");
 
   const mimeType = res.headers.get('Content-Type') || 'video/mp4';
   const fps = Number(res.headers.get('X-Clip-Fps')) || 60;

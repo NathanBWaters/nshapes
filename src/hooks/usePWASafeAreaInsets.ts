@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+
+const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /**
  * Reads numeric CSS `env(safe-area-inset-*)` values on web when available
@@ -43,11 +45,30 @@ function readWebEnvSafeAreaInsets(): { top: number; right: number; bottom: numbe
  * in landscape).
  */
 export function usePWASafeAreaInsets() {
-  const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = useSafeAreaInsets();
+  const ctxInsets = useContext(SafeAreaInsetsContext) ?? ZERO_INSETS;
+  const { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft } = ctxInsets;
   const { width, height } = useWindowDimensions();
+  const [viewportTick, setViewportTick] = useState(0);
   const isLandscape = width > height;
 
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const win = window;
+    const vv = win.visualViewport;
+    const bump = () => setViewportTick((n) => n + 1);
+    const hasWin = typeof win.addEventListener === 'function' && typeof win.removeEventListener === 'function';
+    const hasVv = typeof vv?.addEventListener === 'function' && typeof vv?.removeEventListener === 'function';
+    if (hasWin) win.addEventListener('orientationchange', bump, { passive: true });
+    if (hasVv) vv.addEventListener('resize', bump, { passive: true });
+    return () => {
+      if (hasWin && typeof win.removeEventListener === 'function') win.removeEventListener('orientationchange', bump);
+      if (hasVv && typeof vv?.removeEventListener === 'function') vv.removeEventListener('resize', bump);
+    };
+  }, []);
+
   return useMemo(() => {
+    // Reference viewportTick so memo re-probes CSS env(safe-area-inset-*) when web chrome resizes.
+    void viewportTick;
     if (Platform.OS !== 'web' || typeof window === 'undefined') {
       return { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft };
     }
@@ -76,5 +97,5 @@ export function usePWASafeAreaInsets() {
     }
 
     return { top, right, bottom, left };
-  }, [insetTop, insetRight, insetBottom, insetLeft, width, height, isLandscape]);
+  }, [insetTop, insetRight, insetBottom, insetLeft, width, height, isLandscape, viewportTick]);
 }

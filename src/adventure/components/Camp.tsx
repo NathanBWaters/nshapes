@@ -6,7 +6,7 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Circle, Defs, Ellipse, Line, Path, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import Icon, { type IconName } from '@/components/Icon';
 import {
   CraftIcon, ManilaTabs, PaperRibbon, PaperSticker, PaperSurface, PaperTextureLayer, StitchedButton, WashiTape,
@@ -28,9 +28,11 @@ import { SpotlightHelpButton, SpotlightTarget, useSpotlightOptional } from '@/sp
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import type { CharacterName, Weapon } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { CoinIcon, formatCoins } from '@/utils/currency';
 import type { FighterReactionEvent, FighterReactionType } from '@/utils/fighterAnimations';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
+import { selectionHaptic, triggerHaptic } from '@/utils/haptics';
 import { BTN_PRESS, EASE, IDLE_LOOP, MS, SCALE, SHAKE, SPRING, SQUASH_TIER, STAGGER, STAYS, geometricShakeKeyframes, staggerDelay, volumeScale } from '@/utils/motion';
 import type { AdventureSave, LevelDef, SynergyAttrId, UpgradeDef } from '../types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
@@ -135,7 +137,7 @@ const Camp: React.FC<Props> = ({
   save, history = NO_BATTLES, onChange, onRateBattle, onClose, initialTab, initialBountyId,
   returnLevel, onReturnToLevel, onTestLoadout, onPracticeFighterTutorial, onSaveRestored, onReplayWalkthrough,
 }) => {
-  const insets = useSafeAreaInsets();
+  const insets = usePWASafeAreaInsets();
   const { width: viewportW } = useWindowDimensions();
   const isNarrow = viewportW < 360;
   const { openItemFeedback } = useItemFeedback();
@@ -341,11 +343,14 @@ const Camp: React.FC<Props> = ({
 
   const handleBuyUpgrade = useCallback((upgradeId: UpgradeDef['id'], isFirst: boolean) => {
     sfx('unlock');
+    void triggerHaptic?.('medium');
     if (isFirst) spotlightRef.current?.notifyTargetActivated('workshop:first-buyable');
     onChangeRef.current(buyUpgrade(saveRef.current, upgradeId));
   }, []);
   const handleRefundUpgrade = useCallback((upgradeId: UpgradeDef['id']) => {
-    sfx('coin'); onChangeRef.current(refundUpgrade(saveRef.current, upgradeId));
+    sfx('coin');
+    void selectionHaptic?.();
+    onChangeRef.current(refundUpgrade(saveRef.current, upgradeId));
   }, []);
   const handleArmoryTilePress = useCallback((weaponId: string, isFirst: boolean) => {
     const slot = charmsRef.current.indexOf(weaponId);
@@ -373,7 +378,7 @@ const Camp: React.FC<Props> = ({
       case 'fighters': return { sub: `${save.selectedFighter} · ${save.unlockedFighters.length}/${FIGHTERS.length} friends rescued`, badge: false };
       case 'armory': return { sub: save.armory.length === 0 ? 'No weapons yet' : `${charms.length}/${slots} belt · ${save.armory.length} owned`, badge: charms.length < Math.min(slots, save.armory.length) };
       case 'workshop': return save.workshopUnlocked
-        ? { sub: totalRefundable > 0 ? `${totalRefundable}¢ invested` : `${slots}/6 belt slots`, badge: totalRefundable === 0 && save.coins >= 60 }
+        ? { sub: totalRefundable > 0 ? `${formatCoins(totalRefundable)} coins invested` : `${slots}/6 belt slots`, badge: totalRefundable === 0 && save.coins >= 60 }
         : { sub: `${unlockHint({ kind: 'feature', id: 'workshop' }, save) ?? 'Keep playing'} to open`, locked: true };
       case 'bounties': return save.bountiesUnlocked
         ? { sub: `${save.completedBounties.length}/${BOUNTIES.length} completed`, badge: BOUNTIES.some(b => isBountyUnlocked(save, b) && !save.completedBounties.includes(b.id) && b.progress(save) / b.target >= 0.75) }
@@ -462,7 +467,11 @@ const Camp: React.FC<Props> = ({
           <View style={st.refundBannerWrap}>
             <PaperSurface tone="gold" stitched stitchInset={3} elevation="sm" radius={11} borderWidth={1.5} borderColor={PAPER.goldEdge} contentStyle={st.refundBanner}>
               <Text style={st.refundBannerTitle} numberOfLines={1}>100% Refunds Anytime</Text>
-              <StitchedButton testID="camp-refund-all" variant="cream" size="sm" icon="lorc/recycle" label={`Refund All (+${totalRefundable}¢)`} onPress={() => { sfx('coin'); onChange(refundAllCamp(save)); }} />
+              <StitchedButton testID="camp-refund-all" variant="cream" size="sm" icon="lorc/recycle" accessibilityLabel={`Refund All (+${formatCoins(totalRefundable)} coins)`} onPress={() => { sfx('coin'); void selectionHaptic?.(); onChange(refundAllCamp(save)); }}>
+                <Text numberOfLines={1} style={st.buyCoinBtnText}>{`Refund All (+${formatCoins(totalRefundable)}`}</Text>
+                <CoinIcon size={13} />
+                <Text numberOfLines={1} style={st.buyCoinBtnText}>)</Text>
+              </StitchedButton>
             </PaperSurface>
           </View>
         )}
@@ -629,8 +638,8 @@ const Camp: React.FC<Props> = ({
                               </View>
                             </View>
                             {spent > 0 && (
-                              <TouchableOpacity testID={`camp-refund-weapon-${base.id}`} onPress={() => { sfx('coin'); onChange(refundTuning(save, base.id)); }} style={st.refundChip} activeOpacity={0.85}>
-                                <Icon name="lorc/recycle" size={12} color={INK} /><Text style={st.refundChipText}>+{spent}¢</Text>
+                              <TouchableOpacity testID={`camp-refund-weapon-${base.id}`} onPress={() => { sfx('coin'); void selectionHaptic?.(); onChange(refundTuning(save, base.id)); }} style={st.refundChip} activeOpacity={0.85}>
+                                <Icon name="lorc/recycle" size={12} color={INK} /><CoinIcon size={12} /><Text style={st.refundChipText}>+{formatCoins(spent)}</Text>
                               </TouchableOpacity>
                             )}
                           </View>
@@ -651,7 +660,11 @@ const Camp: React.FC<Props> = ({
                                       {Array.from({ length: MAX_TUNING_TIER }).map((_, i) => <AnimatedPip key={i} filled={i < line.tier} style={st.tunePip} reduced={reducedMotion} />)}
                                     </View>
                                     {cost !== null ? (
-                                      <StitchedButton size="sm" variant="gold" testID={`camp-tune-${base.id}-${line.key}`} label={`×${TUNING_MULTIPLIERS[line.tier + 1]} · ${cost}¢`} disabled={!canTune(save, base.id, line.key)} onPress={() => { sfx('unlock'); onChange(buyTuning(save, base.id, line.key)); }} />
+                                      <StitchedButton size="sm" variant="gold" testID={`camp-tune-${base.id}-${line.key}`} accessibilityLabel={`×${TUNING_MULTIPLIERS[line.tier + 1]} for ${formatCoins(cost)} coins`} disabled={!canTune(save, base.id, line.key)} onPress={() => { sfx('unlock'); void triggerHaptic?.('medium'); onChange(buyTuning(save, base.id, line.key)); }}>
+                                        <Text numberOfLines={1} style={st.buyCoinBtnText}>{`×${TUNING_MULTIPLIERS[line.tier + 1]} ·`}</Text>
+                                        <CoinIcon size={14} />
+                                        <Text numberOfLines={1} style={st.buyCoinBtnText}>{formatCoins(cost)}</Text>
+                                      </StitchedButton>
                                     ) : <View style={st.maxedBadge}><Text style={st.maxed}>MAX</Text></View>}
                                   </View>
                                 ) : <Text style={st.tuneMath}>levels only</Text>}
@@ -1004,14 +1017,14 @@ const CampUpgradeCard: React.FC<{
           <View style={{ alignItems: 'flex-end', gap: 5 }}>
             {cost !== null ? (
               <SpotlightTarget id="workshop:first-buyable" enabled={isSpotlightFirstBuy} scrollRef={scrollRef}>
-                <StitchedButton size="sm" variant="gold" testID={`camp-buy-upgrade-${u.id}`} accessibilityLabel={`${cost}¢`} disabled={!canBuy} onPress={() => onBuy(u.id, isSpotlightFirstBuy)}>
-                  <CraftIcon name="coin" size={15} /><Text numberOfLines={1} style={st.buyCoinBtnText}>{cost}¢</Text>
+                <StitchedButton size="sm" variant="gold" testID={`camp-buy-upgrade-${u.id}`} accessibilityLabel={`${formatCoins(cost)} coins`} disabled={!canBuy} onPress={() => onBuy(u.id, isSpotlightFirstBuy)}>
+                  <CoinIcon size={15} /><Text numberOfLines={1} style={st.buyCoinBtnText}>{formatCoins(cost)}</Text>
                 </StitchedButton>
               </SpotlightTarget>
             ) : <View style={st.maxedBadge}><Text style={st.maxed}>MAX</Text></View>}
             {spent > 0 && (
               <TouchableOpacity testID={`camp-refund-upgrade-${u.id}`} onPress={() => onRefund(u.id)} style={st.refundChip} activeOpacity={0.85}>
-                <Icon name="lorc/recycle" size={12} color={INK} /><Text style={st.refundChipText}>+{spent}¢</Text>
+                <Icon name="lorc/recycle" size={12} color={INK} /><CoinIcon size={12} /><Text style={st.refundChipText}>+{formatCoins(spent)}</Text>
               </TouchableOpacity>
             )}
           </View>

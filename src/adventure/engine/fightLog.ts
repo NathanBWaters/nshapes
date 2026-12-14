@@ -60,7 +60,7 @@ const cardTags = (
   const scaledPower =
     Math.round((c.bonusPoints ?? 0) * Math.max(0.1, opts?.cardPowerMult ?? 1) * 10) / 10;
   if (scaledPower > 0) tags.push(`Power +${scaledPower}`);
-  if ((c.bonusMoney ?? 0) > 0) tags.push(`+${c.bonusMoney}¢`);
+  if ((c.bonusMoney ?? 0) > 0) tags.push(`Gold +${c.bonusMoney}`);
   const explicitMarks = cardExplicitMarks(c);
   if (explicitMarks > 1) tags.push(`Mark ×${explicitMarks}`);
   else if (c.marked) tags.push('Mark');

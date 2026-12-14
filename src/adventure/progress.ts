@@ -898,9 +898,10 @@ export const COACH_KEYS = {
   evolution: 'evolution_first', evoCounterIntro: 'evo_counter_first', evoAlmost: 'evo_almost_first',
   weaponGrowth: 'weapon_growth_first', weaponSlotUnlock: 'weapon_slot_unlock_first',
   parryFirstWindup: 'parry_first_windup', parryFirstPerfect: 'parry_first_perfect',
-  parryFirstStagger: 'parry:first_stagger', counterParryFirst: 'counter_parry_first',
+  counterParryFirst: 'counter_parry_first',
   surgeGuided1: 'surge_guided_1', surgeGuided2: 'surge_guided_2',
   firstMismatchPause: 'match:first_mismatch_pause', numberExamplesGuide: 'match:number_examples_guide',
+  firstCosmeticFun: 'wardrobe:first_cosmetic_fun',
 } as const;
 
 export const markMechanicSeen = (save: AdventureSave, key: string): AdventureSave =>

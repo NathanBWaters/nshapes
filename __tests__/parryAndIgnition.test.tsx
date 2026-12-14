@@ -91,7 +91,7 @@ describe('Set-Parry counter matching', () => {
   });
 });
 
-describe('Set-Parry live combat loop (Timing, Perfect Parry, Stagger ×1.35 + +8 flat, Unparried Strike)', () => {
+describe('Set-Parry live combat loop (Timing, Perfect Counter Explosion, Unparried Strike)', () => {
   const makeParryLevel = (parry: ParrySpec, hp = 200_000): LevelDef => ({
     id: 'parry-test', biome: 'woods', name: 'Parry Dojo', introduces: 'timer',
     rules: { attributes: A3, boardSize: 12, timer: 90, hearts: 5 },
@@ -101,10 +101,10 @@ describe('Set-Parry live combat loop (Timing, Perfect Parry, Stagger ×1.35 + +8
   });
   const baseSave = () => ({ ...createMaxedSave(), charms: [], skillNodes: {}, upgrades: {} });
 
-  it('uses compressed Parry/Stagger multipliers (1.15/1.25/1.35) + elevated flats and Perfect Parry triggers Stagger ×1.35 + +8', () => {
+  it('concentrates Counter Explosion damage (+10/×1.35, +20/×1.65, +30/×2) and transitions directly windup -> calm with zero stagger', () => {
     expect(PARRY_RULES).toMatchObject({
-      anyParryMult: 1.15, counterParryMult: 1.25, perfectParryMult: 1.35, staggerDamageMult: 1.35,
-      anyParryFlat: 5, counterParryFlat: 10, perfectParryFlat: 16, staggerFlatBonus: 8,
+      anyParryMult: 1.35, counterParryMult: 1.65, perfectParryMult: 2.0,
+      anyParryFlat: 10, counterParryFlat: 20, perfectParryFlat: 30,
     });
     let s = createRun(makeParryLevel(mkSpec()), baseSave(), { seed: 77 });
     expect(s.parry?.phase).toBe('calm');
@@ -120,17 +120,18 @@ describe('Set-Parry live combat loop (Timing, Perfect Parry, Stagger ×1.35 + +8
     s = runReducer(s, { type: 'MATCH', cards: set, rewards: plainRewards(set) });
     expect(s.parriesLanded).toBe(1);
     expect(s.perfectParriesLanded).toBe(1);
-    expect(s.parry).toMatchObject({ phase: 'staggered', msLeft: PARRY_RULES.perfectStaggerMs });
+    expect(s.parry).toMatchObject({ phase: 'calm', parries: 1, perfectParries: 1 });
     expect(s.coins).toBeGreaterThanOrEqual(coinsBefore + PARRY_RULES.perfectParryCoins);
     expect(eventsOf(s, 'perfect_parry')).toHaveLength(1);
     expect(s.lastSetIgnition?.parryKind).toBe('perfect');
+    expect(s.lastSetIgnition?.math.multItems?.some(m => m.label === 'Perfect Parry' && m.amount === PARRY_RULES.perfectParryMult)).toBe(true);
+    expect(s.lastSetIgnition?.math.flatItems?.some(f => f.label === 'Perfect Parry' && f.amount === PARRY_RULES.perfectParryFlat)).toBe(true);
 
     s = runReducer(s, { type: 'REPLACE', ids: set.map(c => c.id) });
     const nextSet = findSet(s)!;
     s = runReducer(s, { type: 'MATCH', cards: nextSet, rewards: plainRewards(nextSet) });
-    expect(s.lastSetIgnition?.staggered).toBe(true);
-    expect(s.lastSetIgnition?.math.multItems?.some(m => m.label === 'Staggered!' && m.amount === PARRY_RULES.staggerDamageMult)).toBe(true);
-    expect(s.lastSetIgnition?.math.flatItems?.some(f => f.label === 'Staggered!' && f.amount === PARRY_RULES.staggerFlatBonus)).toBe(true);
+    expect(s.parry?.phase).toBe('calm');
+    expect(s.lastSetIgnition?.math.multItems?.some(m => m.label.toLowerCase().includes('stagger'))).toBe(false);
   });
 
   it('2-9P Frost Gust requires exact_same(2) Counter-Parry and Perfect Parry never externally charges unrelated evolutions', () => {
@@ -209,14 +210,14 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
         cards: 10, baseCards: 6, cardBonus: 4, surgeMultiplier: 1.8, collateral: {}, flatBonus: 20, multiplier: 5.04,
         multItems: [
           { label: 'Holo (×1.2)', amount: 1.2 }, { label: 'Active Evolution', amount: 1.4 },
-          { label: 'Shading Surge', amount: 1.8 }, { label: 'Perfect Parry', amount: 1.25 }, { label: 'Staggered!', amount: 1.35 },
+          { label: 'Shading Surge', amount: 1.8 }, { label: 'Perfect Parry', amount: 2.0 },
         ],
         holoMultiplier: 1.2, activeEvoMultiplier: 1.4, rainbow: false, extra: 18, hit: 210, diffTraits: 3, sinceLastMs: 2500, combo: 3,
       },
-      parryKind: 'perfect', staggered: true, lethal: true, isBossOrElite: true, foeName: 'Ancient Dragon',
+      parryKind: 'perfect', lethal: true, isBossOrElite: true, foeName: 'Ancient Dragon',
     });
     expect(plan).toMatchObject({ show: true, heatTier: 3, total: 210 });
-    for (const label of ['HOLO', 'EVOLVED', 'SURGE', 'PERFECT PARRY']) expect(plan.steps.some(st => st.label === label)).toBe(true);
+    for (const label of ['HOLO', 'EVOLVED', 'SURGE', 'PERFECT COUNTER']) expect(plan.steps.some(st => st.label === label)).toBe(true);
     expect(plan.steps.some(st => st.label === 'POWER')).toBe(false);
     expect([12, 35, 120, 250].map(heatTierFor)).toEqual([0, 1, 2, 3]);
   });
@@ -437,16 +438,25 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     expect(flat).toMatchObject({ left: 0, right: 0, transformOrigin: 'left center' });
   });
 
-  it('ParryIntentBar pulses border rim instead of scaling text and anchors STALL +3s without text reflow', () => {
-    const spec = mkSpec({ attackName: 'Test Cleave', counter: { kind: 'color', color: 'red' }, cooldownMs: 12000 });
-    const view = render(<ParryIntentBar active effects counterAvailable={false} parry={{ phase: 'windup', msLeft: 2200, durationMs: 12000, warned: true, stallsUsed: 0, parries: 0, perfectParries: 0, spec }} />);
-    expect(view.getByTestId('parry-bar-pulse-ring')).toBeTruthy();
-    expect(view.getByTestId('parry-bar-phase-flash')).toBeTruthy();
-    expect(StyleSheet.flatten(view.getByTestId('parry-stall-badge').props.style).position).toBe('absolute');
+  it('ParryIntentBar pulses border rim in Perfect zone, anchors STALL +3s without text reflow, and triggers shatter explosion on Counter', () => {
+    jest.useFakeTimers();
+    try {
+      const spec = mkSpec({ attackName: 'Test Cleave', counter: { kind: 'color', color: 'red' }, cooldownMs: 12000 });
+      const view = render(<ParryIntentBar active effects counterAvailable={false} parry={{ phase: 'windup', msLeft: 5000, durationMs: 12000, warned: true, stallsUsed: 0, parries: 0, perfectParries: 0, spec, perfectStartPct: 0.4, perfectEndPct: 0.7 }} />);
+      expect(view.getByTestId('parry-bar-pulse-ring')).toBeTruthy();
+      expect(view.getByTestId('parry-bar-phase-flash')).toBeTruthy();
+      expect(StyleSheet.flatten(view.getByTestId('parry-stall-badge').props.style).position).toBe('absolute');
 
-    view.rerender(<ParryIntentBar active effects counterAvailable parry={{ phase: 'staggered', msLeft: 5000, durationMs: 6000, warned: false, stallsUsed: 0, parries: 1, perfectParries: 1, spec }} />);
-    expect(view.getByTestId('parry-bar-pulse-ring')).toBeTruthy();
-    expect(view.queryByTestId('parry-stall-badge')).toBeNull();
+      view.rerender(<ParryIntentBar active effects counterAvailable parry={{ phase: 'calm', msLeft: 12000, durationMs: 12000, warned: false, stallsUsed: 0, parries: 1, perfectParries: 1, spec }} />);
+      expect(view.getByTestId('parry-shatter-cracks')).toBeTruthy();
+      expect(view.getByTestId('parry-shatter-shards')).toBeTruthy();
+      expect(view.queryByTestId('parry-stall-badge')).toBeNull();
+
+      act(() => { jest.advanceTimersByTime(400); });
+      expect(view.queryByTestId('parry-shatter-cracks')).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('[FX-23] MultiplierIgnition holds LIVE tally until lead Beat.onLand (landSeq) instead of spoiling at 70ms', () => {

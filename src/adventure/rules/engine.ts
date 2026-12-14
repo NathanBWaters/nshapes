@@ -371,7 +371,7 @@ const holds = (d: Draft, c: Condition, ownerWeaponId?: string): boolean => {
     case 'bankedEchoesAtLeast': return (d.bankedEchoes ?? 0) >= c.n;
     case 'firstMistakeSinceSet': return !d.mistakeRewardUsedThisSet;
     case 'frozen': return d.frozenMs > 0;
-    case 'foeStaggered': return d.parry?.phase === 'staggered';
+    case 'wasParry': return c.perfect ? d._setCtx?.parryKind === 'perfect' : (d._setCtx?.parryKind === 'parry' || d._setCtx?.parryKind === 'perfect');
     case 'cairnInSet': {
       if (c.shatteredOnly) return Boolean(d._setCtx?.cairnShatteredInSet);
       const count = d._setCtx?.cairnsInSet ?? (d._setCtx?.matchedCards ?? []).filter(x => (x.cairnTier ?? 0) > 0).length;
@@ -1686,16 +1686,6 @@ const runEffect = (
     case 'widenParryWindow':
       applyParryWindowBonus(d, e.pct);
       return { didWork: true, foldedBase: 0 };
-    case 'extendStagger': {
-      if (d.parry?.phase !== 'staggered' || e.ms <= 0) return { didWork: false, foldedBase: 0 };
-      d.parry = {
-        ...d.parry,
-        msLeft: d.parry.msLeft + e.ms,
-        durationMs: d.parry.durationMs + e.ms,
-      };
-      emit(d, 'tidal_counter', Math.round(e.ms / 100) / 10);
-      return { didWork: true, foldedBase: 0 };
-    }
     case 'advanceScoop':
       return { didWork: advanceBigScoop(d, e.amount), foldedBase: 0 };
     case 'releaseBankedEchoes': {

@@ -22,7 +22,6 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getArmoryWeapon } from '../data/armory';
 import { evalEvoFormula } from '../data/evoScaling';
 import { getWeaponEvolution } from '../data/evolutions';
-import { PARRY_RULES } from '../data/parry';
 import { comboWindowFor, DEFAULT_COMBO_WINDOW_MS, PASSIVE_TUNING } from '../data/passives';
 import { BASE_RULES, SURGE_RULES } from '../data/rules';
 import { WEAPON_GROWTH, growthModifiers } from '../data/weaponGrowth';
@@ -68,7 +67,7 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
 export const heatTierFor = (total: number): HeatTier => (total >= 200 ? 3 : total >= 60 ? 2 : total >= 20 ? 1 : 0);
 
 const SHORT_LABEL_RULES: readonly [readonly string[], string][] = [
-  [['perfect parry'], 'Perfect Parry'], [['counter parry'], 'Parry'], [['stagger'], 'Stagger'],
+  [['perfect parry', 'perfect counter'], 'Perfect Counter'], [['counter parry', 'counter'], 'Counter'],
   [['holo'], 'Holo'], [['synergy'], 'Synergy'], [['active evolution', 'evolved'], 'Evolved'],
   [['hot streak'], 'Hot Streak'], [['next-set', 'next-match'], 'Charged'], [['surge'], 'Surge'],
   [['purity'], 'Purity'], [['traps'], 'Traps'],
@@ -83,8 +82,8 @@ const shortLabel = (label: string): string => {
 
 const PLAN_STYLE_RULES: readonly [readonly string[], string, string, string?][] = [
   [['surge'], 'SURGE', '#DB2777'], [['holo'], 'HOLO', '#7C3AED'], [['rainbow'], 'RAINBOW', '#D97706'],
-  [['perfect parry'], 'PERFECT PARRY', COLORS.actionYellow, INK], [['parry'], 'PARRY', '#0F766E'],
-  [['stagger'], 'STAGGER', '#0D9488'], [['evolution', 'evolved'], 'EVOLVED', '#C2410C'],
+  [['perfect parry', 'perfect counter'], 'PERFECT COUNTER', COLORS.actionYellow, INK], [['parry', 'counter'], 'COUNTER', '#0F766E'],
+  [['evolution', 'evolved'], 'EVOLVED', '#C2410C'],
   [['hot streak'], 'STREAK', '#EA580C'], [['shell game'], 'SHELL GAME', '#7C3AED'],
 ];
 
@@ -593,7 +592,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
     addBase(dmg, 'Glass Sword', 'Unbroken window active', `Glass Sword is still intact and adds +${fmt(dmg)} base damage to your next match.`, 'weapon:glass-sword');
   }
   if (run.surge?.active && SURGE_RULES.flatBonus > 0) addBase(SURGE_RULES.flatBonus, 'Shading Surge', 'Active Surge flat bonus', `Active Shading Surge adds +${fmt(SURGE_RULES.flatBonus)} base damage before its ×${fmt(SURGE_RULES.multiplier)} multiplier.`, 'bonus:surge');
-  if (run.parry?.phase === 'staggered' && PARRY_RULES.staggerFlatBonus > 0) addBase(PARRY_RULES.staggerFlatBonus, 'Staggered', 'Foe staggered by Parry', `Your foe is Staggered from a Parry, adding +${fmt(PARRY_RULES.staggerFlatBonus)} base damage on every match until they recover.`, 'bonus:parry', { rawLabel: 'Parry Counter' });
   if (run.timeLeft === null && clockSlowPct > 0 && base > 0) {
     const slowPct = Math.min(CLOCK_SLOW_CAP_PCT, clockSlowPct), dmg = Math.max(1, Math.round(base * (slowPct / 100)));
     addBase(dmg, 'Clock Slow', `+${slowPct}% untimed slow bonus`, `On untimed levels, ${slowPct}% clock slow converts into +${fmt(dmg)} flat base damage before multipliers.`, 'bonus:clock_slow');
@@ -662,7 +660,6 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
       addMult(lsMult, 'Last Stand', 'at 1 heart', `At 1 heart, Last Stand multiplies all your damage by ×${fmt(lsMult)}.`, 'passive:last_stand');
     }
   }
-  if (run.parry?.phase === 'staggered') addMult(PARRY_RULES.staggerDamageMult, 'Staggered', 'Foe staggered by Parry', `Because your foe is Staggered, every match hits for ×${fmt(PARRY_RULES.staggerDamageMult)} damage.`, 'bonus:parry', 'Parry Counter');
 
   mult = Math.round(clampMult(mult) * 1000) / 1000;
   const items = [...baseItems, ...multItems];

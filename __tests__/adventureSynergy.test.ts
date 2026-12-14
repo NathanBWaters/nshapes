@@ -239,8 +239,8 @@ describe('Elevated Base Damage, Compressed Multipliers & Zero Power Scaling', ()
     expect(COLLATERAL_DAMAGE).toEqual({ explosion: 2, laser: 4, ricochet: 2, connected: 2 });
     expect(SURGE_RULES).toMatchObject({ multiplier: 1, flatBonus: 0 });
     expect(PARRY_RULES).toMatchObject({
-      anyParryMult: 1.15, counterParryMult: 1.25, perfectParryMult: 1.35, staggerDamageMult: 1.35,
-      anyParryFlat: 5, counterParryFlat: 10, perfectParryFlat: 16, staggerFlatBonus: 8,
+      anyParryMult: 1.35, counterParryMult: 1.65, perfectParryMult: 2.0,
+      anyParryFlat: 10, counterParryFlat: 20, perfectParryFlat: 30,
     });
     expect(TRICK_RULES).toMatchObject({ curseMultiplier: 1.35, offRopeMultiplier: 0.7, rustCoins: 8 });
     expect(PASSIVE_TUNING.hot_streak).toMatchObject({ 'hotStreak.multiplier': 1.35, 'hotStreak.damage': 10 });

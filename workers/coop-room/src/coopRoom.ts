@@ -1,8 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
-  COOP_CAGE_RESCUE_SETS, COOP_DEFAULT_MAX_HEARTS, COOP_DEFAULT_PARRY_STAGGER_MS,
+  COOP_CAGE_RESCUE_SETS, COOP_DEFAULT_MAX_HEARTS,
   COOP_MAX_FIGHT_TIMER_MS, COOP_MAX_PLAYERS, COOP_MAX_SINGLE_HIT_DAMAGE,
-  COOP_PERFECT_PARRY_STAGGER_MS, COOP_RECONNECT_GRACE_MS, COOP_REVIVE_HEARTS,
+  COOP_RECONNECT_GRACE_MS, COOP_REVIVE_HEARTS,
   COOP_ROOM_IDLE_TTL_MS, createEmptySynergyCounters, defaultNextPhaseAfterBarrier,
   isCoopRoomMode, mapNodeKindToPhase, normalizeRoomCode, parseClientMessage,
   parseWireFighterName, type CoopClientMessage, type CoopErrorCode, type CoopFighterName,
@@ -118,16 +118,16 @@ export class CoopRoom extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
-      return Response.json({ error: 'Expected WebSocket upgrade request.' }, { status: 426 });
+      return Response.json({ error: 'Unable to open a live co-op connection.' }, { status: 426 });
     }
     const url = new URL(request.url);
     const match = /^\/room\/([^/]+)\/ws\/?$/i.exec(url.pathname);
     let rawCode: string | null = url.searchParams.get('code');
     if (match) {
-      try { rawCode = decodeURIComponent(match[1]); } catch { return Response.json({ error: 'Invalid room code.' }, { status: 400 }); }
+      try { rawCode = decodeURIComponent(match[1]); } catch { return Response.json({ error: 'Please enter a valid 4-character room code.' }, { status: 400 }); }
     }
     const code = normalizeRoomCode(rawCode);
-    if (!code) return Response.json({ error: 'Invalid room code.' }, { status: 400 });
+    if (!code) return Response.json({ error: 'Please enter a valid 4-character room code.' }, { status: 400 });
 
     const now = Date.now();
     const rawQueryMode = url.searchParams.get('mode');
@@ -249,9 +249,9 @@ export class CoopRoom extends DurableObject<Env> {
     const rawText = typeof message === 'string' ? message : new TextDecoder().decode(message);
     if (rawText === 'ping') { try { ws.send('pong'); } catch { /* ignore */ } return; }
     const identity = this.getSocketIdentity(ws);
-    if (!identity) { this.sendError(ws, 'INVALID_MESSAGE', 'Unrecognized WebSocket session.'); return; }
+    if (!identity) { this.sendError(ws, 'INVALID_MESSAGE', 'Your co-op session expired. Please rejoin the party.'); return; }
     const parsed = parseClientMessage(rawText);
-    if (!parsed) { this.sendError(ws, 'INVALID_MESSAGE', 'Malformed or unsupported message payload.'); return; }
+    if (!parsed) { this.sendError(ws, 'INVALID_MESSAGE', 'Couldn’t sync that action with your party. Please try again.'); return; }
 
     const now = Date.now();
     this.sql.exec(`UPDATE players SET last_seen_at = ?, connected = 1 WHERE player_id = ?`, now, identity.playerId);
@@ -259,7 +259,8 @@ export class CoopRoom extends DurableObject<Env> {
     try {
       this.handleMessage(ws, identity, parsed, now);
     } catch (err) {
-      this.sendError(ws, 'INTERNAL_ERROR', err instanceof Error ? err.message : 'Unexpected co-op room error.');
+      console.error('[CoopRoom] handleMessage error:', err);
+      this.sendError(ws, 'INTERNAL_ERROR', 'Something hiccuped in the party room. Please try again.');
     }
   }
 
@@ -311,7 +312,7 @@ export class CoopRoom extends DurableObject<Env> {
   private handleMessage(ws: WebSocket, identity: SocketAttachment, msg: CoopClientMessage, now: number): void {
     const room = this.getRoomRow();
     const sender = this.getPlayerRow(identity.playerId);
-    if (!room || !sender) { this.sendError(ws, 'ROOM_NOT_FOUND', 'Room state has expired.'); return; }
+    if (!room || !sender) { this.sendError(ws, 'ROOM_NOT_FOUND', 'This party room has closed. Create a new room to keep playing.'); return; }
 
     switch (msg.type) {
       case 'JOIN': return this.onJoin(ws, room, sender, msg, now);
@@ -320,7 +321,7 @@ export class CoopRoom extends DurableObject<Env> {
       case 'VOTE_NODE': return this.onVoteNode(ws, room, sender, msg, now);
       case 'PHASE_READY': return this.onPhaseReady(ws, room, sender, msg, now);
       case 'CANCEL_PREVIEW':
-        this.sendError(ws, 'INVALID_PHASE', room.phase === 'preview' ? 'Before Battle is locked once the party enters.' : 'Cannot cancel preview outside preview phase.');
+        this.sendError(ws, 'INVALID_PHASE', room.phase === 'preview' ? 'The party is already preparing for this battle.' : 'Battle prep has already moved on.');
         return this.sendCurrentSnapshot(ws);
       case 'START_FIGHT': return this.onStartFight(ws, room, sender, msg, now);
       case 'DEAL_DAMAGE': return this.onDealDamage(ws, room, sender, msg, now);
@@ -342,20 +343,132 @@ export class CoopRoom extends DurableObject<Env> {
       case 'SELECT_ADVENTURE_LEVEL': return this.onSelectAdventureLevel(ws, room, sender, msg, now);
       case 'PLAYER_MOVES_EXHAUSTED': return this.onPlayerMovesExhausted(ws, room, sender, now);
       case 'RETURN_TO_ADVENTURE_MAP': return this.onReturnToAdventureMap(ws, room, sender, now);
+      case 'KICK_PLAYER': return this.onKickPlayer(ws, room, sender, msg, now);
       case 'LEAVE_LOBBY':
-        if (this.getRoomMode(room) === 'summit' && room.phase !== 'lobby') return;
         return this.removeLobbyPlayer(ws, room, sender, now);
     }
   }
 
-  private removeLobbyPlayer(ws: WebSocket, room: RoomStateRow, player: PlayerRow, now: number): void {
+  private removeLobbyPlayer(ws: WebSocket | undefined, room: RoomStateRow, player: PlayerRow, now: number): void {
+    const playersBefore = this.getPlayerRows();
+    if (room.phase === 'fight') {
+      this.rescaleActiveFightAfterRemoval(room, player, playersBefore, now);
+    }
     this.sql.exec(`DELETE FROM players WHERE player_id = ?`, player.player_id);
     const promotedHostId = player.role === 'host' ? this.promoteHostIfNeeded(this.getPlayerRows(), true) : null;
     this.broadcastDepartures([player], promotedHostId, now, true, ws);
-    if (room.phase === 'fight' && this.getRoomMode(room) === 'adventure') {
-      const fresh = this.getRoomRow();
-      if (fresh) this.checkActiveFightDefeatAfterRosterChange(fresh, now);
+    const fresh = this.getRoomRow();
+    if (!fresh) return;
+    if (fresh.phase === 'fight') this.checkActiveFightDefeatAfterRosterChange(fresh, now);
+    else this.advanceSummitBarrierIfReady(fresh, now);
+  }
+
+  private onKickPlayer(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'KICK_PLAYER'>, now: number): void {
+    const players = this.getPlayerRows();
+    if (!this.isEffectiveLeader(sender, players)) {
+      return this.sendError(ws, 'NOT_HOST', 'Only the host can remove players from the party.');
     }
+    if (msg.targetPlayerId === sender.player_id) {
+      return this.sendError(ws, 'INVALID_MESSAGE', 'You cannot remove yourself. Use Leave Party instead.');
+    }
+    const target = players.find(p => p.player_id === msg.targetPlayerId);
+    if (!target) {
+      this.sendError(ws, 'INVALID_MESSAGE', 'That teammate is no longer in the party.');
+      return this.sendCurrentSnapshot(ws);
+    }
+
+    if (room.phase === 'fight') {
+      this.rescaleActiveFightAfterRemoval(room, target, players, now);
+    }
+    // Delete the player row BEFORE closing sockets so webSocketClose sees the player is already gone.
+    this.sql.exec(`DELETE FROM players WHERE player_id = ?`, target.player_id);
+
+    for (const targetWs of this.ctx.getWebSockets(target.player_id)) {
+      this.sendToSocket(targetWs, {
+        type: 'ERROR',
+        code: 'KICKED_BY_HOST',
+        message: 'You were removed from the party by the host.',
+      });
+      try { targetWs.close(4004, 'KICKED_BY_HOST'); } catch { /* ignore */ }
+    }
+
+    const promotedHostId = target.role === 'host' ? this.promoteHostIfNeeded(this.getPlayerRows(), true) : null;
+    this.broadcastDepartures([target], promotedHostId, now, true);
+    const fresh = this.getRoomRow();
+    if (!fresh) return;
+    if (fresh.phase === 'fight') this.checkActiveFightDefeatAfterRosterChange(fresh, now);
+    else this.advanceSummitBarrierIfReady(fresh, now);
+  }
+
+  /**
+   * After a teammate leaves or is kicked during a Summit ready-barrier phase
+   * (`preview`, `reward`, `shop`, `campfire`, `event`, `treasure`, `act_clear`),
+   * immediately advance if every remaining player is already `phase_ready` so
+   * nobody gets soft-locked on a disabled "Waiting for..." button.
+   */
+  private advanceSummitBarrierIfReady(room: RoomStateRow, now: number): void {
+    if (this.getRoomMode(room) !== 'summit') return;
+    const currentPhase = room.phase as CoopPhase;
+    if (!BARRIER_PHASES.has(currentPhase)) return;
+    const remaining = this.getPlayerRows();
+    if (remaining.length === 0 || !remaining.every(p => p.phase_ready === 1)) return;
+    let toPhase: CoopPhase = defaultNextPhaseAfterBarrier(currentPhase);
+    let nextAct = room.act;
+    if (currentPhase === 'reward' && toPhase === 'map' && isSummitBossNodeId(room.current_node_id)) {
+      if (room.act === 1) toPhase = 'victory';
+      else nextAct = room.act + 1;
+    }
+    this.sql.exec(
+      `UPDATE room_state SET phase = ?, act = ?, floor = ?, current_node_id = ?, fight_json = ?, updated_at = ? WHERE id = 1`,
+      toPhase, nextAct, room.floor, nextAct > room.act ? null : room.current_node_id,
+      toPhase === 'victory' || toPhase === 'defeat' ? room.fight_json : null, now,
+    );
+    this.sql.exec(`UPDATE players SET phase_ready = 0, voted_node_id = NULL, spectating_fight = 0`);
+    this.finishPhaseAdvance(currentPhase, toPhase, now);
+  }
+
+  private rescaleActiveFightAfterRemoval(room: RoomStateRow, removed: PlayerRow, playersBefore: PlayerRow[], now: number): void {
+    const fight = safeJsonParse<CoopFightSnapshot | null>(room.fight_json, null);
+    if (!fight || fight.outcome !== 'active') return;
+    const roomMode = this.getRoomMode(room);
+    const participantsBefore = this.getActiveFightParticipants(roomMode, fight, playersBefore);
+    const wasParticipant = participantsBefore.some(p => p.player_id === removed.player_id);
+
+    // Strip removed player from fight tracking maps so dead entries never linger.
+    if (fight.activeFighterIds) {
+      fight.activeFighterIds = fight.activeFighterIds.filter(id => id !== removed.player_id);
+    }
+    if (fight.boardHasCounter && Object.prototype.hasOwnProperty.call(fight.boardHasCounter, removed.player_id)) {
+      const nextBoard = { ...fight.boardHasCounter };
+      delete nextBoard[removed.player_id];
+      fight.boardHasCounter = nextBoard;
+    }
+    if (fight.parryByPlayer && Object.prototype.hasOwnProperty.call(fight.parryByPlayer, removed.player_id)) {
+      const nextParry = { ...fight.parryByPlayer };
+      delete nextParry[removed.player_id];
+      fight.parryByPlayer = nextParry;
+    }
+    if (fight.movesExhaustedByPlayer && Object.prototype.hasOwnProperty.call(fight.movesExhaustedByPlayer, removed.player_id)) {
+      const nextExhausted = { ...fight.movesExhaustedByPlayer };
+      delete nextExhausted[removed.player_id];
+      fight.movesExhaustedByPlayer = nextExhausted;
+    }
+
+    const prevCount = participantsBefore.length;
+    const nextCount = wasParticipant ? prevCount - 1 : prevCount;
+    if (wasParticipant && prevCount > 1 && nextCount >= 1) {
+      const ratio = nextCount / prevCount;
+      const nextMaxHp = Math.max(1, Math.round(fight.bossMaxHp * ratio));
+      const nextHp = fight.bossHp === 0 ? 0 : Math.max(1, Math.min(nextMaxHp, Math.round(fight.bossHp * ratio)));
+      fight.bossMaxHp = nextMaxHp;
+      fight.bossHp = nextHp;
+      if (Array.isArray(fight.waveMaxHps) && fight.waveMaxHps.length > 0) {
+        fight.waveMaxHps = fight.waveMaxHps.map((hp, idx) =>
+          idx === fight.waveIndex ? nextMaxHp : idx > fight.waveIndex ? Math.max(1, Math.round(hp * ratio)) : hp,
+        );
+      }
+    }
+    this.saveFight(fight, now);
   }
 
   private onJoin(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'JOIN'>, now: number): void {
@@ -384,10 +497,10 @@ export class CoopRoom extends DurableObject<Env> {
   private onUpdateLobby(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'UPDATE_LOBBY'>, now: number): void {
     const mode = this.getRoomMode(room);
     if (mode === 'summit' && room.phase !== 'lobby') {
-      return this.sendError(ws, 'INVALID_PHASE', 'Lobby settings can only be edited in the lobby.');
+      return this.sendError(ws, 'INVALID_PHASE', 'Party settings can only be changed before the climb begins.');
     }
     if (mode === 'adventure' && room.phase === 'fight' && sender.spectating_fight === 0) {
-      return this.sendError(ws, 'INVALID_PHASE', 'Cannot edit lobby settings during an active fight.');
+      return this.sendError(ws, 'INVALID_PHASE', 'Finish this battle before changing party settings.');
     }
     this.sql.exec(
       `UPDATE players SET fighter = ?, name = ?, ready = ?, last_seen_at = ?, wardrobe_json = ? WHERE player_id = ?`,
@@ -410,11 +523,16 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private onStartClimb(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'START_CLIMB'>, now: number): void {
-    if (room.phase !== 'lobby') return this.sendError(ws, 'INVALID_PHASE', 'Climb has already started.');
-    if (sender.role !== 'host') return this.sendError(ws, 'NOT_HOST', 'Only the host can start the co-op climb.');
+    if (room.phase !== 'lobby') return this.sendError(ws, 'INVALID_PHASE', 'This climb has already started.');
+    if (sender.role !== 'host') return this.sendError(ws, 'NOT_HOST', 'Only the host can start the climb.');
     const players = this.getPlayerRows();
-    if (players.length === 0 || players.some(p => p.ready !== 1)) {
-      return this.sendError(ws, 'NOT_READY', 'All climbers must ready up before starting the climb.');
+    // Auto-ready the host when tapping Start so they are never silently blocked by forgetting to tap Ready.
+    if (sender.ready !== 1) {
+      this.sql.exec(`UPDATE players SET ready = 1, last_seen_at = ? WHERE player_id = ?`, now, sender.player_id);
+    }
+    const otherPlayers = players.filter(p => p.player_id !== sender.player_id);
+    if (players.length === 0 || otherPlayers.some(p => p.ready !== 1)) {
+      return this.sendError(ws, 'NOT_READY', 'Waiting for all teammates to ready up before starting.');
     }
     this.sql.exec(
       `UPDATE room_state SET phase = 'map', seed = ?, ascension = ?, theme_packs = ?, act = 1, floor = 1,
@@ -428,9 +546,9 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private onVoteNode(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'VOTE_NODE'>, now: number): void {
-    if (room.phase !== 'map') return this.sendError(ws, 'INVALID_PHASE', 'Map voting is only allowed on the map phase.');
+    if (room.phase !== 'map') return this.sendError(ws, 'INVALID_PHASE', 'Map voting is only open while on the map.');
     if (msg.nextPhase !== undefined && !ALLOWED_MAP_NODE_NEXT_PHASES.has(msg.nextPhase)) {
-      return this.sendError(ws, 'INVALID_PHASE', `Map voting cannot transition directly to phase '${msg.nextPhase}'.`);
+      return this.sendError(ws, 'INVALID_PHASE', 'That map stop cannot be entered right now.');
     }
     this.sql.exec(`UPDATE players SET voted_node_id = ?, last_seen_at = ? WHERE player_id = ?`, msg.nodeId, now, sender.player_id);
 
@@ -476,7 +594,7 @@ export class CoopRoom extends DurableObject<Env> {
     }
     if (!BARRIER_PHASES.has(currentPhase)) {
       if (currentPhase === 'map' || currentPhase === 'victory' || currentPhase === 'defeat') return this.sendSnapshotTo(ws, sender);
-      return this.sendError(ws, 'INVALID_PHASE', `Phase '${currentPhase}' does not use a ready barrier.`);
+      return this.sendError(ws, 'INVALID_PHASE', 'Your party is already moving to the next step.');
     }
     const allowedNext = ALLOWED_BARRIER_NEXT_PHASES[currentPhase] ?? [];
     if (msg.nextPhase !== undefined && !allowedNext.includes(msg.nextPhase)) return this.sendSnapshotTo(ws, sender);
@@ -511,12 +629,12 @@ export class CoopRoom extends DurableObject<Env> {
 
   private onSelectAdventureLevel(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'SELECT_ADVENTURE_LEVEL'>, now: number): void {
     const refreshed = this.requireAdventureLeader(
-      ws, room, sender, 'SELECT_ADVENTURE_LEVEL is only supported in adventure mode.', 'Only the host can select an Adventure level.', now,
+      ws, room, sender, 'Picking a stage is only available in Adventure Co-Op.', 'Only the host can pick the next stage.', now,
     );
     if (!refreshed) return;
     const activeFight = safeJsonParse<CoopFightSnapshot | null>(refreshed.fight_json, null);
     if (refreshed.phase === 'fight' && activeFight?.outcome === 'active') {
-      return this.sendError(ws, 'INVALID_PHASE', 'Cannot select a new Adventure level while a fight is active.');
+      return this.sendError(ws, 'INVALID_PHASE', 'Finish the current battle before picking another stage.');
     }
     const nextPhase: CoopPhase = msg.openPreview === false ? 'map' : 'preview';
     this.sql.exec(`UPDATE room_state SET adventure_level_id = ?, current_node_id = ?, phase = ?, fight_json = NULL, updated_at = ? WHERE id = 1`, msg.levelId, msg.levelId, nextPhase, now);
@@ -530,7 +648,7 @@ export class CoopRoom extends DurableObject<Env> {
 
   private onReturnToAdventureMap(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, now: number): void {
     const refreshed = this.requireAdventureLeader(
-      ws, room, sender, 'RETURN_TO_ADVENTURE_MAP is only supported in adventure mode.', 'Only the host can return the party to the Adventure map.', now,
+      ws, room, sender, 'Returning to the map is only available in Adventure Co-Op.', 'Only the host can return the party to the map.', now,
     );
     if (!refreshed) return;
     this.sql.exec(`UPDATE room_state SET phase = 'map', fight_json = NULL, updated_at = ? WHERE id = 1`, now);
@@ -539,7 +657,7 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private onPlayerMovesExhausted(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, now: number): void {
-    const fight = this.requireActiveFight(ws, room, 'No active fight for move exhaustion update.');
+    const fight = this.requireActiveFight(ws, room, 'That battle has already ended.');
     if (!fight || this.isNonParticipant(fight, sender)) return;
 
     fight.movesExhaustedByPlayer = { ...(fight.movesExhaustedByPlayer ?? {}), [sender.player_id]: true };
@@ -590,8 +708,8 @@ export class CoopRoom extends DurableObject<Env> {
         return this.sendError(
           ws, 'INVALID_PHASE',
           room.phase !== 'preview' && room.phase !== 'fight'
-            ? `Cannot start a fight during phase '${room.phase}'.`
-            : `Fight node '${msg.nodeId}' does not match current room node '${room.current_node_id}'.`,
+            ? 'Wait for your party to finish this step before starting a battle.'
+            : 'Your party is on a different map stop — syncing your view.',
         );
       }
     } else {
@@ -602,7 +720,7 @@ export class CoopRoom extends DurableObject<Env> {
         return this.sendSnapshotTo(ws, currentSender);
       }
       if (!ALLOWED_ADVENTURE_START_PHASES.has(room.phase)) {
-        return this.sendError(ws, 'INVALID_PHASE', `Cannot start an Adventure fight during phase '${room.phase}'.`);
+        return this.sendError(ws, 'INVALID_PHASE', 'Wait for your party to get ready before starting this battle.');
       }
     }
 
@@ -651,7 +769,7 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private onDealDamage(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'DEAL_DAMAGE'>, now: number): void {
-    const fight = this.requireActiveFight(ws, room, 'No active fight to apply damage to.');
+    const fight = this.requireActiveFight(ws, room, 'That battle has already ended.');
     if (!fight || sender.caged === 1 || this.isNonParticipant(fight, sender)) return;
 
     const amount = Math.min(COOP_MAX_SINGLE_HIT_DAMAGE, Math.max(0, Math.round(msg.amount)));
@@ -716,7 +834,7 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private onParryReport(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'PARRY_REPORT'>, now: number): void {
-    const fight = this.requireActiveFight(ws, room, 'No active fight for parry update.');
+    const fight = this.requireActiveFight(ws, room, 'That battle has already ended.');
     if (!fight || sender.spectating_fight === 1) return;
     fight.parryByPlayer = { ...(fight.parryByPlayer ?? {}) };
 
@@ -727,14 +845,14 @@ export class CoopRoom extends DurableObject<Env> {
       return this.broadcastParrySync(fight, sender.player_id, msg.kind, phase, msg.msLeft ?? durationMs, durationMs, now);
     }
     if (sender.caged === 1) return;
-    const staggerMs = msg.staggerMs ?? (msg.kind === 'perfect' ? COOP_PERFECT_PARRY_STAGGER_MS : COOP_DEFAULT_PARRY_STAGGER_MS);
-    fight.parryByPlayer[sender.player_id] = 'staggered';
+    const cooldownMs = msg.durationMs ?? msg.msLeft ?? 8000;
+    fight.parryByPlayer[sender.player_id] = 'calm';
     fight.totalParries += 1;
-    this.broadcastParrySync(fight, sender.player_id, msg.kind, 'staggered', staggerMs, staggerMs, now);
+    this.broadcastParrySync(fight, sender.player_id, msg.kind, 'calm', cooldownMs, cooldownMs, now);
   }
 
   private onBoardCounterStatus(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'BOARD_COUNTER_STATUS'>, now: number): void {
-    const fight = this.requireActiveFight(ws, room, 'No active fight for board counter status.');
+    const fight = this.requireActiveFight(ws, room, 'That battle has already ended.');
     if (!fight) return;
     fight.parryByPlayer = { ...(fight.parryByPlayer ?? {}) };
     fight.boardHasCounter[sender.player_id] = msg.hasCounter;
@@ -743,7 +861,7 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private onSynergyDelta(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'SYNERGY_DELTA'>, now: number): void {
-    const fight = this.requireActiveFight(ws, room, 'No active fight for synergy sync.');
+    const fight = this.requireActiveFight(ws, room, 'That battle has already ended.');
     if (!fight) return;
     for (const [key, delta] of Object.entries(msg.deltas)) {
       if (typeof delta === 'number' && delta > 0) {
@@ -802,7 +920,7 @@ export class CoopRoom extends DurableObject<Env> {
   }
 
   private onTimeDelta(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'TIME_DELTA'>, now: number): void {
-    const fight = this.requireActiveFight(ws, room, 'No active fight for timer update.');
+    const fight = this.requireActiveFight(ws, room, 'That battle has already ended.');
     if (!fight || sender.caged === 1 || sender.spectating_fight === 1 || fight.timerSec === 0) return;
 
     const nextRemainingMs = Math.max(0, Math.min(COOP_MAX_FIGHT_TIMER_MS, this.computeLiveFightTimerMs(fight, now) + Math.round(msg.deltaSec * 1000)));
@@ -896,7 +1014,7 @@ export class CoopRoom extends DurableObject<Env> {
 
   private onSetPhase(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'SET_PHASE'>, now: number): void {
     if (!this.isEffectiveLeader(sender, this.getPlayerRows())) {
-      return this.sendError(ws, 'NOT_HOST', 'Only the host can change room phase directly.');
+      return this.sendError(ws, 'NOT_HOST', 'Only the host can move the party to a new screen.');
     }
     const fromPhase = room.phase as CoopPhase;
     const nextNodeId = msg.currentNodeId !== undefined ? msg.currentNodeId : room.current_node_id;

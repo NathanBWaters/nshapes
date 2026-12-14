@@ -17,6 +17,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { selectionHaptic, triggerHaptic } from '@/utils/haptics';
 import {
   ARC, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS,
   exitMs, reducedMs, sampleArcPoint, sampleJumpArcY, staggerDelay, volumeScale,
@@ -124,7 +125,7 @@ const FriendRescueModal: React.FC<Props> = ({
                 <RescuePicker
                   keyDef={activeKeyDef} caged={cagedList} totalLockedCount={totalLockedCount}
                   selected={chosenFighter?.name ?? null} reduced={reduced} allowDefer={allowDefer} rewardStepLabel={rewardStepLabel}
-                  onSelect={name => { sfx('click'); setSelected(name); }}
+                  onSelect={name => { sfx('click'); void selectionHaptic?.(); setSelected(name); }}
                   onConfirm={handleConfirmRescue}
                   onLater={() => handleCloseOnce(true, () => sfx('click'))}
                 />
@@ -320,6 +321,7 @@ const RescueCelebration: React.FC<{
     if (reduced) {
       heroO.value = withTiming(1, { duration: reducedMs(MS.quick), easing: EASE.ui, ...STAYS });
       band.cue('friendRescued');
+      void triggerHaptic?.('success');
       return () => cancelAnimation(heroO);
     }
 
@@ -357,7 +359,7 @@ const RescueCelebration: React.FC<{
       withTiming(0.93, { duration: OVERLAP.secondaryMs, easing: EASE.ui }),
       withSpring(1, SPRING.playful)
     );
-    timers.current.push(setTimeout(() => { setFreed(true); band.cue('friendRescued'); }, BREAK_AT));
+    timers.current.push(setTimeout(() => { setFreed(true); band.cue('friendRescued'); void triggerHaptic?.('success'); }, BREAK_AT));
 
     return () => {
       timers.current.forEach(clearTimeout);

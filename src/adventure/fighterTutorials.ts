@@ -271,7 +271,7 @@ export const computeFighterTutorialGuidance = (
       }
       const msg = inWindup
         ? (inPerfect ? 'GOLD ZONE! Parry these 3 to fire a free Big Scoop Echo Match!' : 'Tidal Counter sped Big Scoop up +2! Parry these 3 to fire an Echo Match!')
-        : `Staggered! Match these 3 (Big Scoop in ${run.passive.scoopIn} — Parries jump it +2)!`;
+        : `Countered! Match these 3 (Big Scoop in ${run.passive.scoopIn} — Parries jump it +2)!`;
       return build(msg, `Parry once more (or match ${run.passive.scoopIn}×) to fire Big Scoop's free Echo Match!`, { target: anyTarget, wantsParryWindup });
     }
 

@@ -325,7 +325,7 @@ const ACT1_ELITE_TIMER_BY_ROW: readonly number[] = [150, 155, 170, 180, 190, 195
  * and scaling tracks shine.
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
-  1: { start: 750, end: 74000, eliteMult: 1.25, boss: 310000, timer: 190, skirmishTimer: 170 },
+  1: { start: 920, end: 102000, eliteMult: 1.25, boss: 350000, timer: 190, skirmishTimer: 170 },
   2: { start: 540000, end: 3700000, eliteMult: 1.3, boss: 10500000, timer: 175, skirmishTimer: 160 },
   3: { start: 13000000, end: 75000000, eliteMult: 1.35, boss: 195000000, timer: 170, skirmishTimer: 155 },
 };

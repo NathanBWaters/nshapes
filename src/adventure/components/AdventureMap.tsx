@@ -7,7 +7,7 @@ import { Image, View, Text, ScrollView, Pressable, TouchableOpacity, StyleSheet,
 import Animated, { useSharedValue, useAnimatedStyle, withDelay, withRepeat, withSequence, withSpring, withTiming, cancelAnimation } from 'react-native-reanimated';
 import { ARC, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS, reducedMs, sampleJumpArcY, travelMs } from '@/utils/motion';
 import Svg, { Path, Circle, Polygon } from 'react-native-svg';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { AnimatedInkLine } from '@/components/InkStrokeDraw';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -15,7 +15,9 @@ import { FighterAvatar } from '@/components/fighters';
 import { CorrugatedPedestal, CraftIcon, type CraftIconName, NB3_ASSETS, NB3_SLICES, NineSlicePlate, PaperTextureLayer, WashiTape } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { selectionHaptic, triggerHaptic } from '@/utils/haptics';
 import { recordComponentRender } from '@/utils/perfWatchdog';
 import { band, sfx } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -306,7 +308,7 @@ const AdventureMap: React.FC<Props> = ({
 }) => {
   recordComponentRender('AdventureMap');
   const { width: winW, height: winH } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const insets = usePWASafeAreaInsets();
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const isLive = active && appActive && !reducedMotion;
@@ -375,6 +377,7 @@ const AdventureMap: React.FC<Props> = ({
   const fighterDeckPointRef = useRef(fighterDeckPoint); fighterDeckPointRef.current = fighterDeckPoint;
 
   const handleSelectNode = useCallback((level: LevelDef) => {
+    void selectionHaptic?.();
     if (getLockReason(saveRef.current, level) !== null) {
       if (cameraFocusIdRef.current === level.id) { onSelectLevelRef.current(level); return; }
       sfx('click'); setCameraFocusId(level.id);
@@ -395,7 +398,7 @@ const AdventureMap: React.FC<Props> = ({
   }, []);
 
   const onOpenMapKeyRef = useRef(onOpenMapKey); onOpenMapKeyRef.current = onOpenMapKey;
-  const handleOpenMapKey = useCallback((keyId: string) => { band.cue('keyFound'); onOpenMapKeyRef.current?.(keyId); }, []);
+  const handleOpenMapKey = useCallback((keyId: string) => { void triggerHaptic?.('medium'); band.cue('keyFound'); onOpenMapKeyRef.current?.(keyId); }, []);
 
   const handlePressTransit = useCallback((transit: TransitPos) => {
     const destLevel = nodeById.get(transit.spec.toLevel)?.level;
@@ -638,10 +641,10 @@ const AdventureMap: React.FC<Props> = ({
             </View>
           </SpotlightTarget>
           {save.coinsUnlocked && (
-            <View style={s.resourceBadge} accessibilityLabel={`${save.coins.toLocaleString()} coins`}>
+            <View style={s.resourceBadge} accessibilityLabel={`${formatCoins(save.coins)} coins`}>
               <ChamferedBadgeBackdrop wide />
               <Image source={NB3_ASSETS.mapIconCoins} resizeMode="contain" accessibilityIgnoresInvertColors style={s.topCoinsImg} />
-              <Text style={s.resourceCount}>{save.coins.toLocaleString()}</Text>
+              <Text style={s.resourceCount}>{formatCoins(save.coins)}</Text>
             </View>
           )}
         </View>
@@ -816,7 +819,7 @@ const AdventureMap: React.FC<Props> = ({
           <AnimatedPressable
             testID="map-play-next"
             onPress={() => { spotlight?.notifyTargetActivated('map:play-next'); onSelectLevel(activePlayLevel); }}
-            onPressIn={() => { playPressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reducedMotion ? STAYS : {}) }); }}
+            onPressIn={() => { void selectionHaptic?.(); playPressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reducedMotion ? STAYS : {}) }); }}
             onPressOut={() => { playPressed.value = reducedMotion ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS }) : withSpring(0, SPRING.snappy); }}
             accessibilityRole="button" style={[s.playNextOuter, playNextAnimStyle]}
           >
@@ -885,7 +888,7 @@ const DockButton: React.FC<{ testID?: string; craftIcon: CraftIconName; label: s
   );
   return (
     <AnimatedPressable testID={testID} onPress={onPress} disabled={disabled}
-      onPressIn={() => { if (!disabled) pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reduced ? STAYS : {}) }); }}
+      onPressIn={() => { if (!disabled) { void selectionHaptic?.(); pressed.value = withTiming(1, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...(reduced ? STAYS : {}) }); } }}
       onPressOut={() => { pressed.value = reduced ? withTiming(0, { duration: BTN_PRESS.pressInMs, easing: EASE.ui, ...STAYS }) : withSpring(0, SPRING.snappy); }}
       accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} style={[s.dockBtn, animStyle]} accessibilityLabel={label}>
       <View style={s.dockIconSlot}>

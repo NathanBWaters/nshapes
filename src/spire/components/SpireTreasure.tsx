@@ -6,20 +6,20 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Svg, Circle } from 'react-native-svg';
-import Icon from '@/components/Icon';
 import { CorrugatedFrame, PaperRibbon, PaperTitle, StitchedButton, TheaterCurtain, TheaterPedestal } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_HUB_ASSETS, NB3_HUB_SLICES } from '@/components/papercraft/nb3HubAssets';
 import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { CoinIcon, formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { EASE, MS, OVERLAP, PHASE, SPRING, SQUASH_TIER, STAGGER, STAYS, reducedMs } from '@/utils/motion';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { beltSynergyAttrSet } from '@/adventure/ui/synergyMeta';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { WeaponOfferRow } from '@/adventure/components/SharedCards';
-import { INK, TONE } from '@/adventure/components/ui';
+import { INK } from '@/adventure/components/ui';
 import { band, sfx } from '@/audio';
 import { SpotlightHelpButton, SpotlightTarget } from '@/spotlight';
 import { vaultBonusCoins } from '../engine/runState';
@@ -147,7 +147,7 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
                 <View style={st.coinRow}>
                   <Text style={st.sub}>{doubledCoins ? 'Total haul:' : 'Base haul:'}</Text>
                   <View style={st.coinCountPill}>
-                    <Icon name="lorc/crown-coin" size={16} color={TONE.coinBright} />
+                    <CoinIcon size={16} />
                     <SpireCountUp target={doubledCoins ? treasure.coins + extraCoins : treasure.coins} delayMs={MS.feedback} ticks={8} animateChanges={doubledCoins} style={st.coinCountText} />
                   </View>
                 </View>
@@ -217,11 +217,11 @@ const SpireTreasure: React.FC<Props> = ({ run, treasure, coopReady, onClaim, onL
                         >
                           <NineSlicePlate source={NB3_HUB_ASSETS.cardCream} slice={NB3_HUB_SLICES.cardCream.slice} edgeWidth={{ top: 11, right: 11, bottom: 12, left: 11 }} />
                           <View style={st.choiceIconBadge}>
-                            <Image source={NB3_SUMMIT_ASSETS.iconCoin} resizeMode="contain" accessibilityIgnoresInvertColors style={st.coinChoiceImg} />
+                            <CoinIcon size={28} style={st.coinChoiceImg} />
                           </View>
                           <View style={spireUiStyles.flexMinZero}>
-                            <Text style={st.choiceTitle}>Double Coin Hoard (+{extraCoins}¢ extra)</Text>
-                            <Text style={st.choiceSub}>Walk out with {treasure.coins + extraCoins}¢ total for the next Shop.</Text>
+                            <Text style={st.choiceTitle}>Double Coin Hoard (+{formatCoins(extraCoins)} extra)</Text>
+                            <Text style={st.choiceSub}>Walk out with {formatCoins(treasure.coins + extraCoins)} coins total for the next Shop.</Text>
                           </View>
                         </SpireTactilePressable>
                       </SpireStaggerItem>

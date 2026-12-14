@@ -16,7 +16,6 @@ import { sfx } from '@/audio';
 import type { AdventureSave, BountyDef } from '../types';
 import { getArmoryWeapon } from '../data/armory';
 import { getWeaponEvolution } from '../data/evolutions';
-import { unlockHint } from '../data/rewards';
 import type { WeaponBuild } from '../data/weaponStats';
 import { equippedCharms, weaponBuilds } from '../progress';
 import type { HintSaveContext } from '../ui/evolutionViewModel';
@@ -62,19 +61,16 @@ const BountyCard: React.FC<BountyCardProps> = ({
   const reqW = b.requiresWeapon ? getArmoryWeapon(b.requiresWeapon, builds) : undefined;
   const isOnBelt = Boolean(b.requiresWeapon && beltSet.has(b.requiresWeapon));
   const reqWeaponOwned = !b.requiresWeapon || !Array.isArray(save?.armory) || Boolean(save?.armory?.includes(b.requiresWeapon));
-  const reqWeaponUnlockHint = useMemo(
-    () => (!reqWeaponOwned && b.requiresWeapon ? unlockHint({ kind: 'weapon', id: b.requiresWeapon }, save ?? undefined) : null),
-    [reqWeaponOwned, b.requiresWeapon, save]
-  );
 
   const rewardW = b.rewardWeaponId ? getArmoryWeapon(b.rewardWeaponId) : undefined;
-  const rewardWOwned = Boolean(b.rewardWeaponId && save?.armory?.includes(b.rewardWeaponId));
   const rewardEvo = !hideEvolutionReward && b.rewardEvolutionId ? getWeaponEvolution(b.rewardEvolutionId) : undefined;
   const rewardEvoParent = rewardEvo ? getArmoryWeapon(rewardEvo.weaponId) : undefined;
   const canEquipCta = Boolean(!done && b.requiresWeapon && reqWeaponOwned && !isOnBelt && onEquipPress);
   const barLabel = b.scope === 'single_fight' && !done && cur > 0 ? `Best ${cur} / ${b.target}` : `${cur} / ${b.target}`;
   const evoRewardLabel = rewardEvo
-    ? rewardEvoParent && rewardEvo.weaponId !== b.requiresWeapon ? `${rewardEvoParent.name}: ${rewardEvo.name}` : rewardEvo.name
+    ? done
+      ? rewardEvoParent && rewardEvo.weaponId !== b.requiresWeapon ? `${rewardEvoParent.name}: ${rewardEvo.name}` : rewardEvo.name
+      : 'Mystery Evolution'
     : null;
   const hasPrimaryReward = Boolean((rewardW && !embedded) || evoRewardLabel);
 
@@ -84,9 +80,13 @@ const BountyCard: React.FC<BountyCardProps> = ({
   const innerContent = (
     <>
       <View style={st.head}>
-        {reqW ? (
+        {reqW && reqWeaponOwned ? (
           <View style={[st.slotBox, embedded && st.slotBoxEmbedded, done && st.avatarWrapDone]}>
             <WeaponArtIcon weaponId={reqW.id} fallbackIcon={reqW.icon} size={embedded ? 28 : 36} testID={`bounty-weapon-art-${b.id}`} />
+          </View>
+        ) : reqW ? (
+          <View style={[st.slotBox, embedded && st.slotBoxEmbedded, done && st.iconBoxDone]}>
+            <Icon name="lorc/uncertainty" size={embedded ? 16 : 20} color={PAPER.inkSoft} noShadow />
           </View>
         ) : (
           <View style={[st.slotBox, embedded && st.slotBoxEmbedded, done && st.iconBoxDone]}>
@@ -110,7 +110,7 @@ const BountyCard: React.FC<BountyCardProps> = ({
             <View style={st.onBeltMark} accessibilityLabel={`${reqW?.name ?? 'Weapon'} equipped on belt`}><Text style={st.onBeltText}>✓</Text></View>
           )}
           {!done && b.requiresWeapon && !reqWeaponOwned && (
-            <View style={st.lockedMark} accessibilityLabel={`Unlock ${reqW?.name ?? 'weapon'} first`}><Icon name="lorc/padlock" size={14} color={TONE.tradeoff} noShadow /></View>
+            <View style={st.lockedMark} accessibilityLabel="Unlock Mystery Weapon first"><Icon name="lorc/padlock" size={14} color={TONE.tradeoff} noShadow /></View>
           )}
         </View>
       </View>
@@ -118,7 +118,7 @@ const BountyCard: React.FC<BountyCardProps> = ({
       {!done && !reqWeaponOwned && reqW && (
         <View style={st.prereqBox} testID={`bounty-prereq-${b.id}`}>
           <Icon name="lorc/locked-chest" size={12} color={TONE.tradeoff} noShadow />
-          <Text style={st.prereqText}>Unlock {reqW.name} first{reqWeaponUnlockHint ? ` · ${reqWeaponUnlockHint}` : '.'}</Text>
+          <Text style={st.prereqText}>Unlock a Mystery Weapon by playing to open this bounty.</Text>
         </View>
       )}
 
@@ -147,22 +147,26 @@ const BountyCard: React.FC<BountyCardProps> = ({
         <View style={st.rewardsRow}>
           {rewardW && !embedded && (
             <View style={[st.rewardBadge, st.rewardBadgeWeapon, done && st.rewardBadgeDone]}>
-              <WeaponArtIcon weaponId={rewardW.id} fallbackIcon={rewardW.icon} size={16} />
-              <Text style={[st.rewardInlineWeapon, done && st.rewardInlineDone]} numberOfLines={1}>{rewardWOwned ? `Lv Up: ${rewardW.name}` : rewardW.name}</Text>
+              {done ? (
+                <WeaponArtIcon weaponId={rewardW.id} fallbackIcon={rewardW.icon} size={16} />
+              ) : (
+                <Icon name="lorc/uncertainty" size={12} color={TONE.tradeoff} noShadow />
+              )}
+              <Text style={[st.rewardInlineWeapon, done && st.rewardInlineDone]} numberOfLines={1}>{done ? rewardW.name : 'Mystery Weapon'}</Text>
             </View>
           )}
           {evoRewardLabel && (
             <View style={[st.rewardBadge, st.rewardBadgeEvo, done && st.rewardBadgeDone]}>
-              <Icon name="lorc/crystal-shine" size={11} color={done ? TONE.spent : '#6D28D9'} noShadow />
+              <Icon name={done ? 'lorc/crystal-shine' : 'lorc/uncertainty'} size={11} color={done ? TONE.spent : '#6D28D9'} noShadow />
               <Text style={[st.rewardInlineEvo, done && st.rewardInlineDone]} numberOfLines={1}>{evoRewardLabel}</Text>
             </View>
           )}
           {hasPrimaryReward && <Text style={st.rewardDot}>·</Text>}
           <View style={[st.rewardBadge, st.rewardBadgeCoin, done && st.rewardBadgeDone]}>
             <Icon name="lorc/crown-coin" size={11} color={done ? TONE.spent : TONE.coin} noShadow />
-            <Text style={[st.coinText, done && st.rewardInlineDone]}>+{b.reward.coins}¢</Text>
+            <Text style={[st.coinText, done && st.rewardInlineDone]}>+{b.reward.coins}</Text>
           </View>
-          {embedded && save?.bountiesUnlocked === false && !done && <Text style={st.boardLockedNote} numberOfLines={1}>· Unlocks on 1-10</Text>}
+          {embedded && save?.bountiesUnlocked === false && !done && <Text style={st.boardLockedNote} numberOfLines={1}>· Unlocks as you play</Text>}
           {onJumpToBounty && (
             <TouchableOpacity
               testID={jumpTestID ?? `bounty-jump-${b.id}`}

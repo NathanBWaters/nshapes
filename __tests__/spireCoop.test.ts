@@ -242,18 +242,18 @@ describe('Starfall Summit 2P Co-Op', () => {
 
       act(() => {
         m.hook().combatSession!.callbacks.onDealDamage({ amount: 45, combo: 2, isRainbow: true });
-        m.hook().combatSession!.callbacks.onParryLanded({ perfect: true, staggerMs: 4000 });
+        m.hook().combatSession!.callbacks.onParryLanded({ perfect: true });
         m.hook().combatSession!.callbacks.onSynergyDelta({ burn: 2 });
         m.hook().combatSession!.callbacks.onBoardCounterStatus(true);
       });
       expect(m.client.dealDamage).toHaveBeenCalledWith({ amount: 45, combo: 2, isRainbow: true });
-      expect(m.client.reportParry).toHaveBeenCalledWith(expect.objectContaining({ kind: 'perfect', staggerMs: 4000 }));
+      expect(m.client.reportParry).toHaveBeenCalledWith(expect.objectContaining({ kind: 'perfect' }));
       expect(m.client.sendSynergyDelta).toHaveBeenCalledWith({ burn: 2 });
       expect(m.client.reportBoardCounterStatus).toHaveBeenCalledWith(true);
 
       act(() => {
         m.client.emitMessage({ type: 'BOSS_DAMAGED', fromPlayerId: 'p2', amount: 60, bossHp: 115, bossMaxHp: 175, lethal: false, seq: 4 });
-        m.client.emitMessage({ type: 'PARRY_SYNC', fromPlayerId: 'p2', kind: 'perfect', parryPhase: 'staggered', parryMsLeft: 4000, parryDurationMs: 4000, fairnessStalled: false, parryStallsUsed: 0, boardHasCounter: { p1: true, p2: true }, totalParries: 1, seq: 5 });
+        m.client.emitMessage({ type: 'PARRY_SYNC', fromPlayerId: 'p2', kind: 'perfect', parryPhase: 'calm', parryMsLeft: 8000, parryDurationMs: 8000, fairnessStalled: false, parryStallsUsed: 0, boardHasCounter: { p1: true, p2: true }, totalParries: 1, seq: 5 });
       });
       m.sync();
       expect(m.hook().combatSession!.state.inboundEvents.map(e => e.kind)).toEqual(['ally_hit', 'cross_parry']);

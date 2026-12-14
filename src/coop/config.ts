@@ -105,7 +105,7 @@ export function buildCoopHttpUrl(config: CoopServerConfig, path: string): string
 
 export function buildCoopWsUrl(config: CoopServerConfig, params: CoopWsUrlParams): string {
   const code = normalizeRoomCode(params.code);
-  if (!code) throw new Error(`Invalid co-op room code: ${params.code}`);
+  if (!code) throw new Error('Please enter a valid 4-letter room code.');
   const query = new URLSearchParams({ playerId: params.playerId, name: params.name });
   if (params.fighter) query.set('fighter', params.fighter);
   if (params.sessionToken) query.set('sessionToken', params.sessionToken);

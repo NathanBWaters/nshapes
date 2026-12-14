@@ -58,7 +58,7 @@ const SpireSwapPicker: React.FC<Props> = ({
             <View style={st.incomingRow}>
               <WeaponArtIcon weaponId={incomingWeaponId} fallbackIcon={incomingWeapon?.icon} size={24} testID={`${testIDPrefix}-incoming-art`} />
               <Text style={st.sub}>
-                Equipping {incomingName} (Lv {incomingLevel}){price !== undefined ? ` for ${price}¢` : ''} · Keeps slot order
+                Equipping {incomingName} (Lv {incomingLevel}){price !== undefined ? ` for ${price} coins` : ''} · Keeps slot order
               </Text>
             </View>
             <View style={st.list}>

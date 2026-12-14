@@ -254,11 +254,11 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
   it('[BUG-DATA-17] fighter tutorials in mechanics.ts match live PASSIVE_TUNING numbers and avoid diffCount jargon', () => {
     const checks: [keyof typeof MECHANICS, string[]][] = [
       ['fighter_fire', [`${PASSIVE_TUNING.combo['combo.windowMs'] / 1000} seconds`, `+${PASSIVE_TUNING.combo['combo.perStep']}`, 'every 3 Combo steps']],
-      ['fighter_cairn', ['+10 damage', '2× its damage', '×0.80']],
+      ['fighter_cairn', ['+10 damage', 'Double its damage', '20% less damage']],
       ['fighter_drake', ['8.5s', '+3 (+14 White-Hot)', '×1.08']],
       ['fighter_raccoon', ['every 3 honest matches', '+6 & ×1.15', '×0.80']],
       ['fighter_octopus', ['2.5s', '×1.30', '+30%']],
-      ['fighter_monkey', ['0.5×', '3×']],
+      ['fighter_monkey', ['half', 'Triple Damage']],
       ['fighter_storm', ['+7 & ×1.35', '+14 & ×1.70', '×0.80']],
       ['fighter_hare', ['+2 & +5%']],
     ];
@@ -267,8 +267,8 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
     expect(MECHANICS.fighter_growth.body.join(' ')).not.toContain('+1 Card Power across the board');
     const prismBlob = JSON.stringify(MECHANICS.fighter_prism);
     expect(prismBlob).not.toContain('diffCount');
-    expect(prismBlob).toContain('+3/×1.12');
-    expect(prismBlob).toContain('+12/×1.40');
+    expect(prismBlob).toContain('1, then 2, then 3+');
+    expect(prismBlob).toContain('25% less damage');
     expect(MECHANICS.fighter_hare.coachMark?.text).toContain('+10 & ×1.25');
   });
 

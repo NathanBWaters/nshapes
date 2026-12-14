@@ -108,8 +108,10 @@ describe('Phase-B Onboarding: LevelPreview 1-4 callout, Golden Key pill, Loadout
   it('defers Weapon Belt lesson on 1-4 (<4 weapons), shows Gecko Face-Down callout + Golden Key pill, and exposes Loadout tab when an unequipped weapon fits a free slot', () => {
     const view = previewOf(getLevel('1-4'), { ...createSaveBefore('1-4'), armory: ['blast-powder', 'pinata', 'snowball'], charms: ['blast-powder', 'pinata'] });
     expect(view.getByTestId('preview-lesson')).toBeTruthy();
-    expect(view.getByTestId('preview-key-reward-pill')).toBeTruthy();
+    expect(view.getByTestId('preview-key-stakes')).toBeTruthy();
     expect(view.queryByText('NEW RULE')).toBeNull();
+    fireEvent.press(view.getByTestId('preview-tab-objectives'));
+    expect(view.getByTestId('preview-key-reward-pill')).toBeTruthy();
     fireEvent.press(view.getByTestId('preview-tab-enemy'));
     expect(view.getByTestId('preview-gecko-callout')).toBeTruthy();
     expect(view.getByTestId('preview-tab-loadout')).toBeTruthy();
@@ -205,7 +207,8 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
     expect(save411.seenMechanics).not.toContain('counter_parry');
     const view411 = previewOf(getLevel('4-11'), save411);
     expect(view411.getByTestId('preview-lesson-new-tag')).toHaveTextContent('NEW');
-    for (const t of ['2 Armored (3 hits)', '+35% clock', '×2 damage']) expect(view411.getByText(t)).toBeTruthy();
+    expect(view411.getByTestId('preview-brief-visual-card')).toBeTruthy();
+    expect(view411.getByTestId('preview-lesson-more')).toBeTruthy();
     expect(view411.queryByText(/Foe Passive:/i)).toBeNull();
     expect(view411.queryByTestId('parry-new-badge')).toBeNull();
     expect(view411.queryByText(/Higher stars earn all rewards/i)).toBeNull();
@@ -216,11 +219,11 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
 
     const view411Revisit = previewOf(getLevel('4-11'), { ...save411, seenMechanics: [...save411.seenMechanics, 'dragon', 'counter_parry'] });
     expect(view411Revisit.queryByTestId('preview-lesson-new-tag')).toBeNull();
-    expect(view411Revisit.getByText('Guide ›')).toBeTruthy();
+    expect(view411Revisit.getByTestId('preview-lesson-more')).toBeTruthy();
     view411Revisit.unmount();
 
     const view31 = previewOf(getLevel('3-1'), createSaveBefore('3-1'));
-    expect(view31.getByText('See example ›')).toBeTruthy();
+    expect(view31.getByTestId('preview-lesson-more')).toBeTruthy();
     expect(view31.queryByTestId('preview-shading-surge')).toBeNull();
     expect(view31.queryByTestId('parry-new-badge')).toBeNull();
     view31.unmount();
@@ -239,7 +242,7 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
     fireEvent.press(view24.getByTestId('map-node-2-4'));
     fireEvent.press(view24.getByTestId('preview-tab-enemy'));
     expect(view24.getByTestId('parry-new-badge')).toBeTruthy();
-    expect(view24.getByText(/Make an All Orange Match during wind-up to Parry/i)).toBeTruthy();
+    expect(view24.getByText(/Make an All Orange Match during wind-up to Counter/i)).toBeTruthy();
     expect(view24.queryByText(/Match All Orange Match/i)).toBeNull();
     fireEvent.press(view24.getByTestId('preview-play'));
     const savedAfterPlay = loadAdventureSave();
@@ -256,9 +259,9 @@ describe('Phase-B Onboarding: progress.ts fixes (#83)', () => {
     expect(reconcileUnlocks({ ...createNewSave(), stars: { '1-1': 1 }, armory: ['blast-powder', 'snowball'], charms: ['blast-powder'] }).charms).toContain('snowball');
   });
 
-  it('recordRunBountyStats counts fightMetrics.rainbows and 1-star KOs, and COACH_KEYS registers parryFirstStagger', () => {
-    expect(COACH_KEYS.parryFirstStagger).toBe('parry:first_stagger');
-    expect(createMaxedSave().seenCoachMarks).toContain('parry:first_stagger');
+  it('recordRunBountyStats counts fightMetrics.rainbows and 1-star KOs, and COACH_KEYS registers parryFirstPerfect', () => {
+    expect(COACH_KEYS.parryFirstPerfect).toBe('parry_first_perfect');
+    expect(createMaxedSave().seenCoachMarks).toContain('parry_first_perfect');
     const save = createSaveBefore('1-2'), lvl12 = getLevel('1-2'), baseRun = createRun(lvl12, save, { seed: 42 });
     const run: RunState = {
       ...baseRun, status: 'won', endReason: 'defeated',
@@ -342,12 +345,12 @@ describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & 
     const bodyChecks: [keyof typeof MECHANICS, string[]][] = [
       ['fighter_fire', ['within 6 seconds', '+3 base damage each, up to +9', '+10 base damage and ×1.35']],
       ['fighter_growth', ['every 5th manual match', '1 Shield']],
-      ['fighter_cairn', ['×0.80']],
+      ['fighter_cairn', ['20% less damage', 'Double']],
       ['fighter_drake', ['8.5s', '+14 White-Hot', '×1.08']],
-      ['fighter_prism', ['+3/×1.12 → +6/×1.22', '+12/×1.40']],
+      ['fighter_prism', ['more differing features in a row', '25% less damage']],
       ['fighter_raccoon', ['every 3 honest matches', '+6 & ×1.15']],
       ['fighter_octopus', ['2.5s', '×1.30', '+30%']],
-      ['fighter_monkey', ['0.5×', '3×']],
+      ['fighter_monkey', ['half', 'Triple Damage']],
       ['fighter_storm', ['+7 & ×1.35', '+14 & ×1.70']],
       ['fighter_hare', ['2.2s–4.4s', '+10 & ×1.25']],
     ];
@@ -416,7 +419,7 @@ describe('Adventure UI Tips & Onboarding Gating Overhaul', () => {
     const seen = new Set<string>(opts?.seenIds ?? []), registered = new Set<string>(), triggered: string[] = [];
     const ctx: SpotlightContextValue = {
       persisted: { version: 1, seenIds: [...seen], disabledAll: Boolean(opts?.disabledAll) },
-      isActive: false, session: null, speaker: 'Orange Tabby', setSpeaker: jest.fn(), autoEnabled: true, setAutoEnabled: jest.fn(),
+      isActive: false, isBlockingActive: false, session: null, speaker: 'Orange Tabby', setSpeaker: jest.fn(), autoEnabled: true, setAutoEnabled: jest.fn(),
       triggerTour: jest.fn((tourId: string, triggerOpts?: { force?: boolean }) => {
         if (!triggerOpts?.force && (opts?.disabledAll || seen.has(tourId))) return false;
         triggered.push(tourId); seen.add(tourId); return true;

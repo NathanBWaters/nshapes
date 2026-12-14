@@ -1713,7 +1713,6 @@ export interface PbtCoverageCounts {
   linksCreated: number;
   linksDestroyed: number;
   parries: number;
-  staggers: number;
   shadingSurges: number;
   shadingActive: number;
   evosIgnited: number;
@@ -1743,7 +1742,6 @@ const emptyCoverageCounts = (): PbtCoverageCounts => ({
   linksCreated: 0,
   linksDestroyed: 0,
   parries: 0,
-  staggers: 0,
   shadingSurges: 0,
   shadingActive: 0,
   evosIgnited: 0,
@@ -1806,14 +1804,6 @@ export class PbtCoverageTracker {
 
     const deltaParries = Math.max(0, next.parriesLanded - prev.parriesLanded);
     this.counts.parries += deltaParries;
-
-    const enteredStagger =
-      next.parry?.phase === 'staggered' && prev.parry?.phase !== 'staggered';
-    const hitWhileStaggered =
-      Boolean(next.lastSetIgnition?.staggered) && next.lastSetIgnition?.id !== prev.lastSetIgnition?.id;
-    if (enteredStagger || hitWhileStaggered) {
-      this.counts.staggers += 1;
-    }
 
     const enteredSurge = Boolean(next.surge?.active && !prev.surge?.active);
     const deltaSurgeSets = Math.max(0, next.fightMetrics.surgeSets - prev.fightMetrics.surgeSets);

@@ -13,6 +13,7 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useColorblind } from '@/utils/cardColors';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { formatCoins } from '@/utils/currency';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MODAL_MOTION, MS, STAYS, reducedMs } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
@@ -170,7 +171,7 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
               </View>
             )}
             {result.save.coinsUnlocked && (result.hiddenPurseDeposited ?? 0) > 0 && (
-              <Text testID="defeat-hidden-purse" style={st.purseNote}>+{result.hiddenPurseDeposited}¢ quietly saved toward your Loot Purse!</Text>
+              <Text testID="defeat-hidden-purse" style={st.purseNote}>+{formatCoins(result.hiddenPurseDeposited ?? 0)} coins quietly saved toward your Loot Purse!</Text>
             )}
 
             {diagnostic && (

@@ -313,8 +313,8 @@ describe('Fighter & Passive Copy Clarity (zero "set"/"sets" + concrete explanati
 
     expect(getFighter('Monkey').blurb).toMatch(/0\.5×/);
     expect(getFighter('Monkey').blurb).toMatch(/3×/);
-    expect(getPassive('third_card_crown').text).toMatch(/0\.5×/);
-    expect(getPassive('third_card_crown').text).toMatch(/3×/);
+    expect(getPassive('third_card_crown').text).toMatch(/half/i);
+    expect(getPassive('third_card_crown').text).toMatch(/Triple Damage/i);
 
     expect(getFighter('Chill Capybara').blurb).toMatch(/Shading/i);
     expect(getFighter('Chill Capybara').blurb).toMatch(/Background Color/i);

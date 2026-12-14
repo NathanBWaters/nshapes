@@ -54,6 +54,9 @@ describe('Mobile Store Readiness', () => {
       );
 
       expect(view.getByTestId('app-error-boundary')).toBeTruthy();
+      expect(view.getByText(/Something hiccuped/i)).toBeTruthy();
+      expect(view.queryByText(/Simulated render crash/)).toBeNull();
+      fireEvent.press(view.getByTestId('error-boundary-toggle-details'));
       expect(view.getByText(/Simulated render crash/)).toBeTruthy();
 
       shouldThrow = false;

@@ -6,6 +6,7 @@ import { BIG_HIT_THRESHOLDS, formatBigNumber, formatMultiplier, type BigHitTier 
 import { COLORS } from '@/utils/colors';
 import type { HitKind } from '@/utils/motion';
 import type { RunEvent, RunEventType } from '../types';
+import { PARRY_RULES } from '../data/parry';
 import type { AnchorName, BoardFx, FxRow, HitTier } from './types';
 
 export type { HitKind };
@@ -99,7 +100,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
 
   // ── HUD payouts ──────────────────────────────────────────────────────────
   heal: { color: C.heal, orb: 'heart', from: 'set', to: 'hearts', fighter: 'heal', label: e => `+${n(e) || 1}♥` },
-  coins: { color: C.coin, orb: 'coin', from: 'set', to: 'coins', labelColor: C.coinText, label: e => `+${n(e)}¢` },
+  coins: { color: C.coin, orb: 'coin', from: 'set', to: 'coins', labelColor: C.coinText, label: e => `+${n(e)} ${n(e) === 1 ? 'coin' : 'coins'}` },
   time_gain: { color: C.time, orb: 'time', from: 'set', to: 'clock', label: e => `+${fmt(n(e))}s` },
   hint: { color: C.hint, orb: 'hint', from: 'set', to: 'hint', labelColor: C.coinText, label: e => `+${n(e) || 1} hint` },
   grow: { color: C.emerald, board: 'sparkle', label: e => `+${n(e)} ${n(e) === 1 ? 'card' : 'cards'}` },
@@ -180,9 +181,9 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   evo_counter: null,
 
   // ── Match-Parrying ───────────────────────────────────────────────────────
-  parry_warn: { color: C.buff, from: 'foe', bump: ['foe'], ambient: true, label: txt('★ PERFECT PARRY ZONE!') },
-  parry: { color: C.shield, sweep: 'teal', aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'parry', enemy: 'hit', label: e => `BLOCKED! PARRY ${fmtMult(n(e) || 1.25)}` },
-  perfect_parry: { color: C.coin, sweep: 'gold', aura: true, orb: 'spark', from: 'fighter', to: 'foe', bump: ['fighter', 'foe'], shake: true, fighter: 'perfect_parry', enemy: 'criticalHit', label: txt('PERFECT PARRY! STAGGERED!') },
+  parry_warn: { color: C.buff, from: 'counterBar', bump: ['counterBar', 'foe'], ambient: true, label: txt('★ GOLD ZONE!') },
+  parry: { color: C.shield, board: 'burst', sweep: 'teal', aura: true, orb: 'spark', from: 'counterBar', to: 'foe', bump: ['counterBar', 'fighter', 'foe'], shake: true, fighter: 'parry', enemy: 'hit', label: e => `COUNTER! ${fmtMult(n(e) || PARRY_RULES.anyParryMult)}` },
+  perfect_parry: { color: C.coin, board: 'burst', sweep: 'gold', aura: true, orb: 'spark', from: 'counterBar', to: 'foe', bump: ['counterBar', 'fighter', 'foe'], shake: true, fighter: 'perfect_parry', enemy: 'criticalHit', label: e => `★ PERFECT COUNTER! ${fmtMult(n(e) || PARRY_RULES.perfectParryMult)}` },
   foe_strike: sourHeart(e => `${(e.text ?? 'STRIKE').toUpperCase()}!`, { bump: ['hearts'], enemy: 'attack' }),
   parry_skipped: { color: C.foe, from: 'foe', bump: ['foe'], labelColor: C.sour, label: txt('PARRY SKIPPED') },
 
@@ -196,7 +197,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   sticky_stripped: { color: C.blast, board: 'burst', label: txt('UNSTUCK!') },
   links_snapped: dmgRow(C.link, 'zap', 'LINKS SNAPPED'),
   holo_drained: { color: C.evo, board: 'sparkle', orb: 'spark', to: 'foe', label: txt('HOLO SIPHON!') },
-  coins_spent: { color: C.coin, bump: ['coins'], labelColor: C.coinText, label: e => `−${n(e)}¢` },
+  coins_spent: { color: C.coin, bump: ['coins'], labelColor: C.coinText, label: e => `−${n(e)} ${n(e) === 1 ? 'coin' : 'coins'}` },
   shading_on: { color: C.surge, sweep: 'surge', fighter: 'powerup', label: txt('SHADING ON!') },
   shading_quenched: { color: C.purity, sweep: 'teal', fighter: 'ecstatic', label: txt('SHADING QUENCHED!') },
   evo_ended_early: { color: C.evo, aura: true, fighter: 'ecstatic', label: e => `${e.text ?? 'FINISHER'}!` },

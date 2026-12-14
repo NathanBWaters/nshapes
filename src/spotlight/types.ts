@@ -57,4 +57,6 @@ export interface SpotlightPersistedState { version: 1; seenIds: string[]; disabl
 export interface TriggerTourOptions {
   force?: boolean; speaker?: CharacterName;
   speakerPosition?: SpeakerPlacement; when?: () => boolean;
+  /** Non-blocking floating tip mode (used in Co-Op so tips never freeze timers or block board taps). */
+  nonBlocking?: boolean;
 }

@@ -63,7 +63,11 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
     zeroView.unmount();
 
     const [bpStarter, bpNapalm] = evolutionsForWeapon('blast-powder');
-    const bpView = render(<WeaponExplainer weapon={getArmoryWeapon('blast-powder')!} evolutionMode="select" showEvolutionsWhenClosed unlockedEvolutionIds={[]} saveContext={saveWithProgress} onSelectEvolution={onSelectEvolution} />);
+    const bpClosed = render(<WeaponExplainer weapon={getArmoryWeapon('blast-powder')!} evolutionMode="select" showEvolutionsWhenClosed unlockedEvolutionIds={[]} saveContext={saveWithProgress} onSelectEvolution={onSelectEvolution} />);
+    expect(bpClosed.queryByTestId(`evo-achievement-${bpStarter.id}`)).toBeNull();
+    bpClosed.unmount();
+
+    const bpView = render(<WeaponExplainer weapon={getArmoryWeapon('blast-powder')!} evolutionMode="select" showEvolutionsWhenClosed defaultOpen unlockedEvolutionIds={[]} saveContext={saveWithProgress} onSelectEvolution={onSelectEvolution} />);
     expect(bpView.getByTestId(`evo-achievement-${bpStarter.id}`)).toBeTruthy();
     expect(bpView.getByText(/1-10 Shell Shock/)).toBeTruthy();
     expect(bpView.getByTestId(`evo-bounty-card-${bpNapalm.id}`)).toBeTruthy();

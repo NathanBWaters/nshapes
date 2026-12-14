@@ -87,7 +87,7 @@ export type Condition =
   | { kind: 'heartsAtMost'; n: number } | { kind: 'heartsAtLeast'; n: number } | { kind: 'heartsAbove'; n: number }
   | { kind: 'missingHeartsAtLeast'; n: number } | { kind: 'heartsFull' } | { kind: 'hasShield' }
   | { kind: 'fullHpAndShield' } | { kind: 'comboAtLeast'; n: number } | { kind: 'firstMistakeSinceSet' }
-  | { kind: 'frozen' } | { kind: 'foeStaggered' } | { kind: 'diffCount'; n: number } | { kind: 'rainbowSet' }
+  | { kind: 'frozen' } | { kind: 'wasParry'; perfect?: boolean } | { kind: 'diffCount'; n: number } | { kind: 'rainbowSet' }
   | { kind: 'traitMatch'; match: TraitPredicate } | { kind: 'hintedSet' } | { kind: 'evolutionActive' }
   | { kind: 'timeSinceLastSetAtLeast'; ms: number; usePatientWindow?: boolean } | { kind: 'patient' }
   | { kind: 'timeSinceLastSetAtMost'; ms: number } | { kind: 'boardAtLeast'; n: number } | { kind: 'boardAtMost'; n: number }
@@ -160,7 +160,7 @@ export type Effect =
   | { do: 'setRefillBias'; bias: RefillBiasSpec; scope?: 'next_refill' | 'matched_slots' | 'echo_slots' | 'burned_slots' | 'linked_slots' | 'reused_slots' }
   | { do: 'transformBoardCards'; target: 'random_row' | 'matched_row' | 'all_of_shape' | 'random' | 'flipped_fog' | 'last_event_slots' | 'decoy_pairs' | 'new_magnet'; count?: number; fromShape?: Shape; toShape?: Shape; toColor?: Color; makeHolo?: boolean; makeWild?: boolean; makeMarked?: boolean; echoPerDischarged?: { divisor: number; maxEchoes: number }; bonusSeconds?: number }
   | { do: 'endEvolution'; weaponId?: string } | { do: 'upgradeParryToPerfect' }
-  | { do: 'widenParryWindow'; pct: number; uses?: number } | { do: 'extendStagger'; ms: number }
+  | { do: 'widenParryWindow'; pct: number; uses?: number }
   | { do: 'advanceScoop'; amount: number } | { do: 'releaseBankedEchoes'; max?: number; wipeAtCount?: number }
   | { do: 'addFightScaling'; stat: FightScalingKey; amount?: number; multiply?: number; cap?: number; oncePerFight?: boolean }
   | { do: 'addFightMult'; mode: 'add' | 'multiply' | 'set'; amount: number; key?: string; label?: string; per?: Scale; cap?: number; evoCounterKey?: FightCounterKey; oncePerFight?: boolean; synergy?: SynergyAttrId }

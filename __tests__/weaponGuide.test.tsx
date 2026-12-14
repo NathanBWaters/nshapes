@@ -102,11 +102,13 @@ describe('the explainer card', () => {
       const w = getArmoryWeapon(id, weaponBuilds(save))!;
       const view = render(<WeaponExplainer weapon={w} build={weaponBuilds(save)[id]} allEvolutionsUnlocked />);
       expect(view.getByTestId(`weapon-explainer-what-${id}`).props.children).toBe(w.description);
-      expect(view.getByTestId(`weapon-explainer-synergy-${id}`)).toBeTruthy();
+      // Closed state stays slim: synergy chips are tucked inside Details unless filtering.
+      expect(view.queryByTestId(`weapon-explainer-synergy-${id}`)).toBeNull();
       expect(view.getByTestId(`weapon-explainer-evo-summary-${id}`)).toBeTruthy();
       expect(view.queryByTestId(`weapon-explainer-more-${id}`)).toBeNull();
       fireEvent.press(view.getByTestId(`weapon-explainer-toggle-${id}`));
       expect(view.getByTestId(`weapon-explainer-more-${id}`)).toBeTruthy();
+      expect(view.getByTestId(`weapon-explainer-synergy-${id}`)).toBeTruthy();
       expect(view.getByText(weaponGuide(id).tip, { exact: false })).toBeTruthy();
       view.unmount();
     }

@@ -1,6 +1,7 @@
 /**
  * Client for TrioEvo Director's Cut Async Video Renderer (Cloudflare / R2 / Local Mac).
  */
+import { toFriendlyError } from '@/utils/friendlyError';
 import {
   DIRECTOR_VIDEO_HEIGHT, DIRECTOR_VIDEO_WIDTH, normalizeDirectorDuration, type DirectorDurationSec,
   type DirectorJobCreateResponse, type DirectorJobStage, type DirectorJobStatus, type DirectorRenderRequest,
@@ -90,7 +91,7 @@ async function safeDirectorFetch(
     return { ok: true, res: await fetcher(url, { ...init, signal }) };
   } catch (err) {
     if (isAbortError(err) || signal?.aborted) return { ok: false, result: dirResult('cancelled', "Director's Cut cancelled.", job) };
-    return { ok: false, result: dirResult('failed', err instanceof Error ? `${netErrPrefix}: ${err.message}` : `${netErrPrefix}.`, job) };
+    return { ok: false, result: dirResult('failed', toFriendlyError(err, `${netErrPrefix} — check your internet and try again.`), job) };
   }
 }
 
@@ -99,7 +100,7 @@ export async function renderAndDeliverDirectorsCut(
 ): Promise<DirectorRenderClientResult> {
   if (options.signal?.aborted) return dirResult('cancelled', "Director's Cut cancelled.");
   const fetcher = options.fetchImpl ?? globalThis.fetch;
-  if (typeof fetcher !== 'function') return dirResult('unsupported', "Network fetch unavailable for Director's Cut rendering.");
+  if (typeof fetcher !== 'function') return dirResult('unsupported', "Director's Cut needs an internet connection on this device.");
 
   const sleep = options.sleepImpl ?? abortableSleep;
   const pollIntervalMs = Math.max(50, options.pollIntervalMs ?? DIRECTOR_DEFAULT_POLL_INTERVAL_MS);
@@ -115,15 +116,15 @@ export async function renderAndDeliverDirectorsCut(
   );
   if (!createdFetch.ok) return createdFetch.result;
   const createRes = createdFetch.res;
-  if (!createRes.ok) return dirResult('failed', await readDirectorError(createRes, `Director's Cut request failed (${createRes.status}).`));
+  if (!createRes.ok) return dirResult('failed', await readDirectorError(createRes, "Couldn't start Director's Cut right now — try again in a moment."));
   if ((createRes.headers.get('Content-Type') || '').includes('video/mp4')) {
     return finalizeVideoResponse(createRes, { durationSec, fileBaseName, skipDelivery: options.skipDelivery });
   }
 
   let created: DirectorJobCreateResponse;
   try { created = (await createRes.json()) as DirectorJobCreateResponse; }
-  catch { return dirResult('failed', "Renderer returned invalid Director's Cut job payload."); }
-  if (!created?.job?.jobId) return dirResult('failed', "Renderer did not return a valid Director's Cut job ID.");
+  catch { return dirResult('failed', "Couldn't start Director's Cut — please try again."); }
+  if (!created?.job?.jobId) return dirResult('failed', "Couldn't start Director's Cut — please try again.");
 
   let job: DirectorJobStatus = created.job;
   const pollUrl = resolveDirectorSubUrl(jobsEndpoint, created.pollUrl, job.jobId, '');
@@ -150,7 +151,7 @@ export async function renderAndDeliverDirectorsCut(
     const pollRes = pollFetch.res;
     if (!pollRes.ok) {
       if (pollRes.status >= 500 && ++consecutivePollErrors < MAX_CONSECUTIVE_POLL_ERRORS) continue;
-      return dirResult('failed', await readDirectorError(pollRes, `Director's Cut status check failed (${pollRes.status}).`), job);
+      return dirResult('failed', await readDirectorError(pollRes, "Couldn't check Director's Cut progress — please try again."), job);
     }
 
     consecutivePollErrors = 0;
@@ -159,15 +160,15 @@ export async function renderAndDeliverDirectorsCut(
       const nextJob = 'job' in parsed && parsed.job ? parsed.job : (parsed as DirectorJobStatus);
       if (nextJob && typeof nextJob.status === 'string') { job = nextJob; options.onProgress?.(job); }
     } catch {
-      if (++consecutivePollErrors >= MAX_CONSECUTIVE_POLL_ERRORS) return dirResult('failed', "Director's Cut status response was malformed.", job);
+      if (++consecutivePollErrors >= MAX_CONSECUTIVE_POLL_ERRORS) return dirResult('failed', "Lost track of your Director's Cut video — please try again.", job);
     }
   }
 
-  if (job.status === 'error') return dirResult('failed', job.error || "Director's Cut render failed.", job);
+  if (job.status === 'error') return dirResult('failed', toFriendlyError(job.error, "Director's Cut couldn't finish — please try again."), job);
 
-  const videoFetch = await safeDirectorFetch(fetcher, videoUrl, { method: 'GET' }, options.signal, "Could not download Director's Cut video", job);
+  const videoFetch = await safeDirectorFetch(fetcher, videoUrl, { method: 'GET' }, options.signal, "Couldn't download Director's Cut video", job);
   if (!videoFetch.ok) return videoFetch.result;
-  if (!videoFetch.res.ok) return dirResult('failed', await readDirectorError(videoFetch.res, `Could not download Director's Cut video (${videoFetch.res.status}).`), job);
+  if (!videoFetch.res.ok) return dirResult('failed', await readDirectorError(videoFetch.res, "Couldn't download Director's Cut video — please try again."), job);
   return finalizeVideoResponse(videoFetch.res, { job, durationSec: job.durationSec ?? durationSec, fileBaseName, skipDelivery: options.skipDelivery });
 }
 

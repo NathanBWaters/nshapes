@@ -647,6 +647,7 @@ const applyMatch = (
     bounty: bountyBeforeMatch,
     tarRowIndices: currentTarRows,
     fogWithin4s,
+    parryKind: null as 'parry' | 'perfect' | null,
   };
   d._setCtx = setCtx;
 
@@ -694,28 +695,11 @@ const applyMatch = (
       d.board = d.board.map((c, idx) => (idx === targetIdx ? { ...c, ...mod.changes } : c));
     }
   }
-  if (enemyResult.staggerMs && enemyResult.staggerMs > 0 && d.parry) {
-    const nextStagger = Math.max(
-      d.parry.phase === 'staggered' ? d.parry.msLeft : 0,
-      enemyResult.staggerMs
-    );
-    d.parry = {
-      ...d.parry,
-      phase: 'staggered',
-      msLeft: nextStagger,
-      durationMs: Math.max(d.parry.durationMs, nextStagger),
-      perfectStartPct: undefined,
-      perfectEndPct: undefined,
-      warned: false,
-      stallsUsed: 0,
-    };
-  }
-
   const purity = opts.auto ? { damage: 0, coins: 0, chain: d.purityChain } : advancePurity(d, diffCount);
 
   // Unified Balatro-style damage pipeline: SUM(all additions) × PRODUCT(tight multipliers)
   const parryRes = resolveParryOnSet(d, matched, !!opts.auto);
-  if (parryRes.wasStaggered && !opts.auto) bumpSynergy(d, 'parries', 1);
+  setCtx.parryKind = parryRes.kind === 'parry' || parryRes.kind === 'perfect' ? parryRes.kind : null;
   // D4: Hot Streak & Speed Combo belong to manual Sets so Echoes never steal primed bursts
   const hotStreak = opts.auto ? { mult: 1, flat: 0 } : consumeHotStreak(d);
   if (!opts.auto) {
@@ -857,9 +841,6 @@ const applyMatch = (
       amount: parryRes.tidalCounterBonus,
       note: 'counter splash wave',
     });
-  }
-  if (parryRes.staggerFlatBonus > 0) {
-    flatItems.push({ label: 'Staggered!', amount: parryRes.staggerFlatBonus, note: 'bonus damage on staggered foe' });
   }
   if (hotStreak.flat > 0) {
     flatItems.push({ label: 'Hot Streak', amount: hotStreak.flat, note: 'max Combo flat bonus' });
@@ -1130,7 +1111,6 @@ const applyMatch = (
     surgeFlat +
     parryRes.flatBonus +
     parryRes.tidalCounterBonus +
-    parryRes.staggerFlatBonus +
     hotStreak.flat +
     d.fightBaseDamageBonus +
     queuedTimeSurgeBonus +
@@ -1389,18 +1369,14 @@ const applyMatch = (
   if (enemyMult !== 1) multItems.push({ label: enemyMult > 1 ? `${d.foeName} Weakness` : d.foeName, amount: enemyMult, note: enemyMult < 1 ? 'foe resistance' : 'foe vulnerability', scalingTier: 'base' });
   if (preTricksSetMult !== 1) multItems.push({ label: hotStreak.mult > 1 ? 'Hot Streak' : 'Next-Match boost', amount: preTricksSetMult, note: hotStreak.mult > 1 ? 'max Combo passive' : 'saved multiplier', scalingTier: 'base' });
 
-  const staggerMult = parryRes.wasStaggered ? PARRY_RULES.staggerDamageMult : 1;
   const parryMult = parryRes.multiplier;
   if (parryMult !== 1) {
     multItems.push({
       label: parryRes.kind === 'perfect' ? 'Perfect Parry' : 'Counter Parry',
       amount: parryMult,
-      note: parryRes.kind === 'perfect' ? 'golden window parry' : 'countered telegraphed strike',
+      note: parryRes.kind === 'perfect' ? 'golden window counter explosion' : 'countered telegraphed strike',
       scalingTier: 'base',
     });
-  }
-  if (staggerMult !== 1) {
-    multItems.push({ label: 'Staggered!', amount: staggerMult, note: 'foe staggered by Parry', scalingTier: 'base' });
   }
   multItems.push(...newPassives.multItems, ...tricks.multItems);
 
@@ -1441,7 +1417,6 @@ const applyMatch = (
     setMult *
     newPassives.mult *
     parryMult *
-    staggerMult *
     earlyPenaltyMult *
     compoundingTotal;
   const nonDimTotalMult = Math.min(BASE_RULES.maxTotalMultiplier, Math.max(0.01, rawNonDimTotalMult));
@@ -1649,7 +1624,6 @@ const applyMatch = (
       effectiveDimensions: effDim,
       dimensionMultiplier: dimMult,
       ...(parryRes.kind === 'parry' || parryRes.kind === 'perfect' ? { parryKind: parryRes.kind } : {}),
-      ...(parryRes.wasStaggered ? { staggered: true } : {}),
       lethal: d.foeHp <= 0,
       isBossOrElite: !!(d.level.isBoss || d.level.isElite || d.level.branchOf),
       foeName: d.foeName,
@@ -3012,7 +2986,7 @@ const finalizeTurnIgnition = (d: Draft, beforeDamage: number) => {
     if (!owner || fxByWeapon.has(owner)) continue;
     if (line.type === 'fire' && amt > 0) fxByWeapon.set(owner, `🔥${Math.round(amt)}`);
     else if (line.type === 'heal' && amt > 0) fxByWeapon.set(owner, `+${Math.round(amt)}♥`);
-    else if (line.type === 'coins' && amt > 0) fxByWeapon.set(owner, `+${Math.round(amt)}¢`);
+    else if (line.type === 'coins' && amt > 0) fxByWeapon.set(owner, `+${Math.round(amt)} ${Math.round(amt) === 1 ? 'COIN' : 'COINS'}`);
     else if (line.type === 'time_gain' && amt > 0) fxByWeapon.set(owner, `+${fmtBadgeNum(amt)}s`);
     else if (line.type === 'power_up' && amt > 0) fxByWeapon.set(owner, `⚡+${Math.round(amt)}`);
     else if (line.type === 'slot_empower' && amt > 0) fxByWeapon.set(owner, `⚡SLOT+${Math.round(amt)}`);
@@ -4057,20 +4031,18 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           typeof sync.durationMs === 'number' && Number.isFinite(sync.durationMs)
             ? sync.durationMs
             : undefined;
-        const isNewCrossParry =
-          Boolean(sync.crossParry) || (sync.phase === 'staggered' && p.phase !== 'staggered');
-        if (isNewCrossParry && sync.phase === 'staggered') {
+        const isNewCrossParry = Boolean(sync.crossParry);
+        if (isNewCrossParry) {
           const perfect = Boolean(sync.crossParry?.perfect);
-          const defaultStagger = perfect
-            ? (p.spec.staggerMs ?? PARRY_RULES.perfectStaggerMs)
-            : (p.spec.staggerMs ?? PARRY_RULES.counterStaggerMs);
-          const staggerMs = Math.max(1000, Math.round(validSyncMs ?? validSyncDur ?? defaultStagger));
-          const durationMs = Math.max(staggerMs, Math.round(validSyncDur ?? staggerMs));
+          const nextDur = Math.max(1000, Math.round(validSyncDur ?? p.spec.cooldownMs));
+          const nextMs = Math.max(0, Math.min(nextDur, Math.round(validSyncMs ?? nextDur)));
           d.parry = {
             ...p,
-            phase: 'staggered',
-            msLeft: staggerMs,
-            durationMs,
+            phase: 'calm',
+            msLeft: nextMs,
+            durationMs: nextDur,
+            perfectStartPct: undefined,
+            perfectEndPct: undefined,
             warned: false,
             stallsUsed: 0,
             parries: p.parries + 1,
@@ -4092,12 +4064,7 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
           drain(d);
         } else {
           const phaseChanged = sync.phase !== p.phase;
-          const fallbackDur =
-            sync.phase === 'windup'
-              ? p.spec.windupMs
-              : sync.phase === 'staggered'
-                ? (p.spec.staggerMs ?? PARRY_RULES.counterStaggerMs)
-                : p.spec.cooldownMs;
+          const fallbackDur = sync.phase === 'windup' ? p.spec.windupMs : p.spec.cooldownMs;
           const nextDur = Math.max(1000, Math.round(validSyncDur ?? (phaseChanged ? fallbackDur : p.durationMs)));
           const nextMs = Math.max(0, Math.min(nextDur, Math.round(validSyncMs ?? (phaseChanged ? nextDur : p.msLeft))));
           d.parry = {
@@ -4348,8 +4315,6 @@ const tickClock = (d: Draft, ms: number) => {
   if (d.caged || isCoopMovesExhausted(d)) return;
   tickTimeBombs(d, ms);
   tickParry(d, stasisFrozen ? ms : ms * speed);
-
-  if (d.parry?.phase === 'staggered') return;
 
   const foeTickMs = stasisFrozen ? ms : ms * speed;
   const tick = d.foe.onTick(foeTickMs, d.board, d._foeRng.next);

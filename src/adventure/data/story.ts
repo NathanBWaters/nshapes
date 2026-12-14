@@ -54,7 +54,7 @@ export const STORY: Record<'welcome', StoryBeat[]> = {
     {
       scene: 'keys',
       title: 'Only NShapes can short-circuit their brains!',
-      body: 'Their shields bounce punches—only matching Shapes & Colors melts alien brains and pops Claw Pods open!',
+      body: 'Match any 3 cards anywhere on the board—shapes & colors melt alien brains and pop Claw Pods open!',
       featuredAliens: ['inspector-shush-lens', 'dr-web-plunger'],
       nb3SceneKey: 'intro-keys',
     },

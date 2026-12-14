@@ -1,8 +1,8 @@
 /**
  * Set-Parrying engine:
  *  - Evaluates whether a matched Set satisfies a foe's Counter requirement
- *  - Advances calm → windup → golden Perfect Parry warning → unparried strike
- *  - Resolves Counter Parries, Perfect Parries, Stagger (+8 base, ×1.35),
+ *  - Advances calm → windup → golden Perfect Counter warning → unparried strike
+ *  - Resolves explosive Counter & Perfect Counter bursts directly back to calm,
  *    Synergy `parries` updates, Parry window widening, Perfect-Parry upgrades,
  *    and Skipped-Parry (`parrySkipped` + wave Shield / `sacrificeDecoy`) hooks.
  *
@@ -223,10 +223,6 @@ export const isInPerfectWindow = (p: ParryState | null): boolean => {
   return progress >= startPct - 1e-6 && progress <= endPct + 1e-6;
 };
 
-/** Damage multiplier from Stagger while foe is staggered from a Parry. */
-export const parryStaggerMultiplier = (p: ParryState | null): number =>
-  p?.phase === 'staggered' ? PARRY_RULES.staggerDamageMult : 1;
-
 /** Apply an unparried foe strike (wave/persistent Overshields absorb heart loss inside `hurt`). */
 export const applyUnparriedStrike = (d: Draft, spec: ParrySpec): void => {
   emit(d, 'foe_strike', 1, spec.attackName);
@@ -275,25 +271,6 @@ export const tickParry = (d: Draft, ms: number): void => {
   if (!p || d.status !== 'playing') return;
 
   const nextMs = p.msLeft - ms;
-
-  if (p.phase === 'staggered') {
-    if (nextMs <= 0) {
-      const nextSpec = nextAlternatedSpec(d, p.spec);
-      const cd = effectiveCooldownMs(d, nextSpec);
-      d.parry = {
-        ...p,
-        spec: nextSpec,
-        phase: 'calm',
-        msLeft: cd,
-        durationMs: cd,
-        warned: false,
-        stallsUsed: 0,
-      };
-    } else {
-      d.parry = { ...p, msLeft: nextMs };
-    }
-    return;
-  }
 
   if (p.phase === 'calm') {
     if (nextMs <= 0) {
@@ -357,22 +334,18 @@ export const tickParry = (d: Draft, ms: number): void => {
 
 export interface ParryResolution {
   kind: 'parry' | 'perfect' | 'stalled' | null;
-  /** Direct multiplier applied to the parrying Set */
+  /** Direct multiplier applied to the countering Set (×1.35 / ×1.65 / ×2.0) */
   multiplier: number;
-  /** Elevated flat base damage added BEFORE multipliers on a Parry (+5 / +10 / +16) */
+  /** Elevated flat base damage added BEFORE multipliers on a Counter (+10 / +20 / +30) */
   flatBonus: number;
-  /** Axolotl Tidal Counter flat splash damage added BEFORE multipliers on a Parry */
+  /** Axolotl Tidal Counter flat splash damage added BEFORE multipliers on a Counter */
   tidalCounterBonus: number;
-  /** Elevated flat base damage added BEFORE multipliers while attacking a Staggered foe (+8) */
-  staggerFlatBonus: number;
-  /** Whether the foe was already staggered BEFORE this Set */
-  wasStaggered: boolean;
 }
 
 /**
  * Evaluate a valid player Set against the foe's live telegraph.
  * Called inside `applyMatch` BEFORE final Set damage is calculated so a
- * Parry / Perfect Parry immediately boosts that Set's base + multiplier AND shows up in
+ * Counter / Perfect Counter immediately boosts that Set's base + multiplier AND shows up in
  * the Live Multiplier Ignition breakdown!
  */
 export const resolveParryOnSet = (
@@ -381,11 +354,8 @@ export const resolveParryOnSet = (
   auto: boolean
 ): ParryResolution => {
   const p = d.parry;
-  if (!p) return { kind: null, multiplier: 1, flatBonus: 0, tidalCounterBonus: 0, staggerFlatBonus: 0, wasStaggered: false };
-  const wasStaggered = p.phase === 'staggered';
-  const staggerFlatBonus = wasStaggered ? (PARRY_RULES.staggerFlatBonus ?? 8) : 0;
-  if (auto || p.phase !== 'windup') {
-    return { kind: null, multiplier: 1, flatBonus: 0, tidalCounterBonus: 0, staggerFlatBonus, wasStaggered };
+  if (!p || auto || p.phase !== 'windup') {
+    return { kind: null, multiplier: 1, flatBonus: 0, tidalCounterBonus: 0 };
   }
 
   const locks = activeLocksOf(d);
@@ -401,9 +371,9 @@ export const resolveParryOnSet = (
         msLeft: Math.min(p.durationMs, p.msLeft + PARRY_RULES.fairnessStallMs),
         stallsUsed: p.stallsUsed + 1,
       };
-      return { kind: 'stalled', multiplier: 1, flatBonus: 0, tidalCounterBonus: 0, staggerFlatBonus, wasStaggered };
+      return { kind: 'stalled', multiplier: 1, flatBonus: 0, tidalCounterBonus: 0 };
     }
-    return { kind: null, multiplier: 1, flatBonus: 0, tidalCounterBonus: 0, staggerFlatBonus, wasStaggered };
+    return { kind: null, multiplier: 1, flatBonus: 0, tidalCounterBonus: 0 };
   }
 
   const m = mods(d);
@@ -423,15 +393,10 @@ export const resolveParryOnSet = (
       ? PARRY_RULES.counterParryMult
       : PARRY_RULES.anyParryMult;
   const flatBonus = perfect
-    ? (PARRY_RULES.perfectParryFlat ?? 16)
+    ? PARRY_RULES.perfectParryFlat
     : isSpecific
-      ? (PARRY_RULES.counterParryFlat ?? 10)
-      : (PARRY_RULES.anyParryFlat ?? 5);
-  const staggerMs = perfect
-    ? (p.spec.staggerMs ?? PARRY_RULES.perfectStaggerMs)
-    : isSpecific
-      ? (p.spec.staggerMs ?? PARRY_RULES.counterStaggerMs)
-      : PARRY_RULES.anyStaggerMs;
+      ? PARRY_RULES.counterParryFlat
+      : PARRY_RULES.anyParryFlat;
   const bonusCoins = perfect ? PARRY_RULES.perfectParryCoins : PARRY_RULES.parryCoins;
 
   d.parriesLanded += 1;
@@ -442,34 +407,21 @@ export const resolveParryOnSet = (
   }
   bumpSynergy(d, 'parries', perfect ? 2 : 1);
 
-  if (staggerMs > 0) {
-    d.parry = {
-      ...p,
-      phase: 'staggered',
-      msLeft: staggerMs,
-      durationMs: staggerMs,
-      perfectStartPct: undefined,
-      perfectEndPct: undefined,
-      warned: false,
-      stallsUsed: 0,
-      parries: p.parries + 1,
-      perfectParries: p.perfectParries + (perfect ? 1 : 0),
-    };
-  } else {
-    const cd = effectiveCooldownMs(d, p.spec);
-    d.parry = {
-      ...p,
-      phase: 'calm',
-      msLeft: cd,
-      durationMs: cd,
-      perfectStartPct: undefined,
-      perfectEndPct: undefined,
-      warned: false,
-      stallsUsed: 0,
-      parries: p.parries + 1,
-      perfectParries: p.perfectParries + (perfect ? 1 : 0),
-    };
-  }
+  const nextSpec = nextAlternatedSpec(d, p.spec);
+  const cd = effectiveCooldownMs(d, nextSpec);
+  d.parry = {
+    ...p,
+    spec: nextSpec,
+    phase: 'calm',
+    msLeft: cd,
+    durationMs: cd,
+    perfectStartPct: undefined,
+    perfectEndPct: undefined,
+    warned: false,
+    stallsUsed: 0,
+    parries: p.parries + 1,
+    perfectParries: p.perfectParries + (perfect ? 1 : 0),
+  };
 
   const tidalCounterBonus = hasPassive(d, 'tidal_counter') ? Math.max(0, tuning(d, 'tidalCounter.damage')) : 0;
   if (bonusCoins > 0) addCoins(d, bonusCoins);
@@ -478,5 +430,5 @@ export const resolveParryOnSet = (
   }
   emit(d, perfect ? 'perfect_parry' : 'parry', multiplier, p.spec.attackName);
   enqueue(d, 'parry', undefined, undefined, { perfect });
-  return { kind: perfect ? 'perfect' : 'parry', multiplier, flatBonus, tidalCounterBonus, staggerFlatBonus, wasStaggered };
+  return { kind: perfect ? 'perfect' : 'parry', multiplier, flatBonus, tidalCounterBonus };
 };

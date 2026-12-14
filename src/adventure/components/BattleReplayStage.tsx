@@ -36,7 +36,7 @@ import { Anchor, FxStage, GearBelt, MultiplierIgnition, fxMs, type useAnchors, t
 import { buildAllLiveEvolutions } from '../ui/evolutionViewModel';
 import { battleHudStyles, CompactChallengePill, Hearts, HpBar, MovesLeftBadge } from './BattleHudShared';
 import { BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
-import { GearChips, gearModifiers, hasTrickGearChips } from './GearChips';
+import { buildBeltLiveBadges, GearChips, gearModifiers, hasTrickGearChips } from './GearChips';
 import ParryIntentBar from './ParryIntentBar';
 import { PassiveChip, comboWindowMs } from './PassiveChips';
 import StageBackdrop from './StageBackdrop';
@@ -138,6 +138,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
   );
   const totalSlotBonus = useMemo(() => (effectiveSlotBonus ?? []).reduce((sum, v) => sum + (v > 0 ? v : 0), 0), [effectiveSlotBonus]);
   const gearMods = useMemo(() => (previewRun ? gearModifiers(previewRun) : null), [previewRun]);
+  const beltLiveBadges = useMemo(() => (previewRun && gearMods ? buildBeltLiveBadges(previewRun, gearMods) : undefined), [previewRun, gearMods]);
   const enemyCounters = useMemo(
     () => (previewRun ? activeEnemyCounters({ foe: previewRun.foe, stats: previewRun.stats, baseChances: previewRun.baseChances }) : undefined),
     [previewRun],
@@ -209,7 +210,6 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
     [previewRun, cards],
   );
 
-  const hasParry = Boolean(previewRun?.parry);
   const hasSurge = Boolean(previewRun?.surge);
   const showScoreBar = Boolean(ignition || previewRun);
   const hpDrainFrom = Math.round(foeHpBefore) !== Math.round(foeHpAfter) ? Math.max(0, foeHpBefore) : undefined;
@@ -218,7 +218,11 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
     <MultiplierIgnition ignition={ignition ?? previewRun?.lastSetIgnition ?? null} run={previewRun} enabled={effects && !reducedMotion} wide={false} compact landSeq={leadLandSeq} />
   ) : null;
   const parryEl = previewRun?.parry ? (
-    <ParryIntentBar parry={previewRun.parry} active={isAnimating} counterAvailable={parryCounterAvailable} compact effects={effects} />
+    <View style={st.counterTrayWrap}>
+      <Anchor name="counterBar" style={st.counterTrayAnchor}>
+        <ParryIntentBar parry={previewRun.parry} active={isAnimating} counterAvailable={parryCounterAvailable} compact={compact} effects={effects} onTraySettled={anchors.measure} />
+      </Anchor>
+    </View>
   ) : null;
   const surgeEl = previewRun?.surge ? (
     <SurgeBar surge={previewRun.surge} active={isAnimating} compact effects={effects} />
@@ -249,9 +253,9 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
                       <View style={st.dmgBadge}><Text style={st.dmgBadgeText} numberOfLines={1}>{Math.round(highlightBadge.damage)} DMG</Text></View>
                     </View>
                   ) : challengeInfo ? (
-                    <CompactChallengePill text={formatChallengeText(challengeInfo.text, colorblind)} met={challengeInfo.met} failed={challengeInfo.failed} noBottomBleed={false} />
+                    <CompactChallengePill text={formatChallengeText(challengeInfo.text, colorblind)} met={challengeInfo.met} failed={challengeInfo.failed} isPreservation={challengeInfo.isPreservation} noBottomBleed={false} />
                   ) : null}
-                  {movesLeft !== null && <Anchor name="clock"><MovesLeftBadge movesLeft={movesLeft} effects={effects} compact /></Anchor>}
+                  {movesLeft !== null && <Anchor name="clock"><MovesLeftBadge movesLeft={movesLeft} effects={effects} compact active={isAnimating} /></Anchor>}
                   {secondsLeft !== null ? (
                     <Anchor name="clock">
                       <View testID="run-clock" style={[battleHudStyles.topClockPill, secondsLeft <= 10 && battleHudStyles.statWarn]}>
@@ -269,7 +273,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
                   ) : null}
                 </View>
               </View>
-              <HpBar hp={Math.max(0, foeHpAfter)} max={safeMaxHp} fromHp={hpDrainFrom} playNonce={playNonce} reduced={reducedMotion} />
+              <HpBar hp={Math.max(0, foeHpAfter)} max={safeMaxHp} isBoss={isBoss} fromHp={hpDrainFrom} playNonce={playNonce} reduced={reducedMotion} />
             </View>
           </View>
         </View>
@@ -347,7 +351,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
               {weapons.length > 0 ? (
                 <View style={{ flexShrink: 1 }}>
                   <GearBelt
-                    weapons={weapons} evolutions={liveEvos} growth={previewRun?.growth} ignition={ignition ?? previewRun?.lastSetIgnition}
+                    weapons={weapons} evolutions={liveEvos} growth={previewRun?.growth} liveBadges={beltLiveBadges} ignition={ignition ?? previewRun?.lastSetIgnition}
                     counters={enemyCounters} active={isAnimating} effects={effects} reduced={reducedMotion || !effects}
                     width={Math.max(240, stageSize.w)} reservedRightPx={showCoins ? 48 : 0} noBottomBleed onInspect={onInspectWeapon ?? noop}
                   />
@@ -413,12 +417,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
             </View>
           )}
 
-          {ignitionEl && hasParry && !hasSurge ? (
-            <View style={battleHudStyles.statusParryRow}>
-              <View style={{ flex: 1.38, minWidth: 0 }}>{ignitionEl}</View>
-              <View style={{ flex: 0.92, minWidth: 0 }}>{parryEl}</View>
-            </View>
-          ) : ignitionEl && hasSurge && !hasParry ? (
+          {ignitionEl && hasSurge ? (
             <View style={battleHudStyles.statusParryRow}>
               <View style={{ flex: 1.38, minWidth: 0 }}>{ignitionEl}</View>
               <View style={{ flex: 0.92, minWidth: 0 }}>{surgeEl}</View>
@@ -426,12 +425,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
           ) : (
             <>
               {ignitionEl}
-              {hasParry && hasSurge && (
-                <View style={battleHudStyles.statusParryRow}>
-                  <View style={{ flex: 1.45, minWidth: 0 }}>{parryEl}</View>
-                  <View style={{ flex: 1, minWidth: 0 }}>{surgeEl}</View>
-                </View>
-              )}
+              {hasSurge && surgeEl}
             </>
           )}
         </View>
@@ -500,6 +494,7 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
           )}
           {hasSlotOverlay && <BoardSlotOverlay board={cards} slotBonus={effectiveSlotBonus} rows={rowCount} effects={effects} reduced={reducedMotion} turtleSpot={turtleSpotOverlay} />}
         </View>
+        {parryEl}
       </View>
 
       <FxStage fx={fx} anchors={anchors} size={stageSize} effects={effects} hideWeaponNameTags />
@@ -530,6 +525,8 @@ const st = StyleSheet.create({
   hudBandBottom: { position: 'relative', backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: PAPER.kraftRim, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 3, gap: 3, overflow: 'hidden' },
   hudBandBottomCompact: { paddingTop: 2, paddingBottom: 2, gap: 2 },
   boardWrapReplay: { paddingTop: 5 },
+  counterTrayWrap: { width: '100%', paddingHorizontal: 2, zIndex: 45 },
+  counterTrayAnchor: { width: '100%' },
   highlightTopGroup: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
   badgePill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, backgroundColor: PAPER.gold, borderWidth: 1.25, borderColor: PAPER.goldEdge, flexShrink: 1 },
   badgePillClincher: { backgroundColor: PAPER.walnut, borderColor: PAPER.kraftRim },

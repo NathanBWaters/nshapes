@@ -2,7 +2,9 @@
 import { createRun, runReducer, computeStars, baseCardReward } from '@/adventure/engine/run';
 import { allSets } from '@/adventure/engine/sets';
 import {
-  ALL_TUTORIAL_COLORS, ALL_TUTORIAL_SHAPES, matchesTutorialPattern, OPENING_TUTORIAL_TARGETS, tutorialMissingPattern,
+  ALL_TUTORIAL_COLORS, ALL_TUTORIAL_SHAPES, PATTERN_NUDGE_THRESHOLD,
+  advanceEarlyPatternTracker, createEarlyPatternTracker,
+  matchesTutorialPattern, OPENING_TUTORIAL_TARGETS, tutorialMissingPattern,
 } from '@/adventure/engine/openingTutorial';
 import { computeLiveGuidance } from '@/adventure/coach';
 import { getLevel } from '@/adventure/data/levels';
@@ -181,5 +183,67 @@ describe('Guided 4-phase World 1-1 opening tutorial', () => {
     const run = createRun(getLevel('1-1'), createNewSave(), { seed: 5 });
     expect(computeStars({ ...run, status: 'won', endReason: 'defeated', mistakes: 6 })).toBe(1);
     expect(tutorialMissingPattern(run.openingTutorial)).toBe('diff');
+  });
+
+  it('triggers PatternNudge once after >3 consecutive all-same (or all-different) matches when the opposite is still needed', () => {
+    expect(PATTERN_NUDGE_THRESHOLD).toBe(4);
+    const lvl11 = getLevel('1-1');
+    let run = createRun(lvl11, createNewSave(), { seed: 101 });
+
+    // 3 consecutive all-same color matches -> NO nudge yet (must be strictly > 3, i.e. 4th!)
+    for (let i = 0; i < 3; i++) {
+      const sameSet = allSets(run.board, run.attributes).find(s => s[0].color === s[1].color)!;
+      expect(sameSet).toBeDefined();
+      run = playSet(run, sameSet);
+      expect(run.openingTutorial?.pendingPatternNudge ?? null).toBeNull();
+      expect(run.openingTutorial?.consecutiveSameCount).toBe(i + 1);
+    }
+
+    // 4th consecutive all-same color match while colorDiff is still false -> triggers 'try_diff' once!
+    const fourthSame = allSets(run.board, run.attributes).find(s => s[0].color === s[1].color)!;
+    expect(fourthSame).toBeDefined();
+    run = playSet(run, fourthSame);
+    expect(run.openingTutorial?.pendingPatternNudge).toBe('try_diff');
+    expect(run.openingTutorial?.patternNudgeShown?.diff).toBe(true);
+
+    // 5th consecutive all-same color match does NOT fire again (shown once per direction)
+    const fifthSame = allSets(run.board, run.attributes).find(s => s[0].color === s[1].color)!;
+    expect(fifthSame).toBeDefined();
+    run = playSet(run, fifthSame);
+    expect(run.openingTutorial?.pendingPatternNudge).toBeNull();
+
+    // Standalone 1-1..1-3 early pattern tracker mirrors the exact >3 rule for both directions
+    const sameCards: Card[] = [
+      { id: 's1', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false },
+      { id: 's2', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false },
+      { id: 's3', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false },
+    ];
+    const diffCards: Card[] = [
+      { id: 'd1', shape: 'diamond', color: 'red', number: 1, shading: 'solid', selected: false },
+      { id: 'd2', shape: 'oval', color: 'green', number: 1, shading: 'solid', selected: false },
+      { id: 'd3', shape: 'squiggle', color: 'purple', number: 1, shading: 'solid', selected: false },
+    ];
+
+    let tracker = createEarlyPatternTracker();
+    for (let i = 0; i < 3; i++) {
+      const step = advanceEarlyPatternTracker(tracker, sameCards, ['shape', 'color']);
+      tracker = step.next;
+      expect(step.nudge).toBeNull();
+    }
+    const fourth = advanceEarlyPatternTracker(tracker, sameCards, ['shape', 'color']);
+    expect(fourth.nudge).toBe('try_diff');
+    const fifth = advanceEarlyPatternTracker(fourth.next, sameCards, ['shape', 'color']);
+    expect(fifth.nudge).toBeNull();
+
+    // Reverse direction (all-different streak when all-same has never been played)
+    let diffTracker = createEarlyPatternTracker();
+    for (let i = 0; i < 3; i++) {
+      const step = advanceEarlyPatternTracker(diffTracker, diffCards, ['shape', 'color']);
+      diffTracker = step.next;
+      expect(step.nudge).toBeNull();
+    }
+    const fourthDiff = advanceEarlyPatternTracker(diffTracker, diffCards, ['shape', 'color']);
+    expect(fourthDiff.nudge).toBe('try_same');
+    expect(advanceEarlyPatternTracker(fourthDiff.next, diffCards, ['shape', 'color']).nudge).toBeNull();
   });
 });

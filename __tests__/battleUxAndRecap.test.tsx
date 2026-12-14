@@ -97,7 +97,7 @@ describe('Battle UX, Parry, Recap, Highlights & History improvements', () => {
     expect(view.getByText(/DRAGGING/)).toBeTruthy();
   });
 
-  it('draws a visible mid-bar golden Perfect Parry sweet-spot and plain-English Staggered bonus bar', () => {
+  it('draws a visible mid-bar golden Perfect Counter sweet-spot and triggers shatter explosion on Counter', () => {
     const spec: ParrySpec = {
       attackName: 'Prism Dive',
       icon: 'lorc/sword-clash',
@@ -125,19 +125,21 @@ describe('Battle UX, Parry, Recap, Highlights & History improvements', () => {
     const zoneStyle = StyleSheet.flatten(zone.props.style);
     expect(zoneStyle.left).toBe('40%');
     expect(zoneStyle.width).toBe('25%');
-    expect(view.getByTestId('parry-deflect-wipe')).toBeTruthy();
 
-    // Transition to Staggered clearly explains BLOCKED + follow-up bonus damage
+    // Landing a Perfect Counter shatters the bar immediately before collapsing back to calm
     view.rerender(
       wrap(
         <ParryIntentBar
-          parry={{ ...windupParry, phase: 'staggered', msLeft: 5000, durationMs: 5000 }}
+          parry={{ ...windupParry, phase: 'calm', msLeft: 12000, durationMs: 12000, parries: 1, perfectParries: 1 }}
           active
           effects
         />
       )
     );
-    expect(view.getByText(/BLOCKED! STAGGERED: \+8 & ×1\.35 DMG/)).toBeTruthy();
+    expect(view.getByText(/★ PERFECT COUNTER! SHATTERED!/)).toBeTruthy();
+    expect(view.getByTestId('parry-shatter-cracks')).toBeTruthy();
+    expect(view.getByTestId('parry-shatter-ring')).toBeTruthy();
+    expect(view.getByTestId('parry-shatter-shards')).toBeTruthy();
   });
 
   it('LevelResults hides Coins before coinsUnlocked, expands Damage Breakdown by default, shows first <3★ Retry nudge, and renames Detailed Game View', () => {

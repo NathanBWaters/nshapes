@@ -1,8 +1,8 @@
 /** Adventure Mode root: map ⇄ preview ⇄ lesson ⇄ run ⇄ results ⇄ unlock reveals, Camp, Field Guide & 5-5 ending. */
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { useScreenTransition, type ScreenDirection } from '@/components/ScreenTransition';
 import { CraftIcon } from '@/components/papercraft';
 import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
@@ -93,7 +93,6 @@ type ActiveOverlay =
 
 const DEPTH: Record<Screen['kind'], number> = { story: 1, map: 1, camp: 2, guide: 2, run: 2, results: 2 };
 const screenFor = (d: FeatureDestination, returnLevelId?: string): Screen => ({ kind: 'camp', tab: d.tab, returnLevelId });
-const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 const HIT_SLOP_5 = { top: 5, bottom: 5, left: 5, right: 5 };
 const HIT_SLOP_4 = { top: 4, bottom: 4, left: 4, right: 4 };
 const releaseMusic = (key?: 'map') => { if (typeof band?.releaseScreenMusic === 'function') band.releaseScreenMusic(key, 350); else music.stop(); };
@@ -139,7 +138,7 @@ const AdventureMode: React.FC<Props> = ({
   const transition = useScreenTransition({ enterOnMount: !hostTransition, axis: 'y', durationMs: MS.quick });
   const screenRef = useRef(screen);
   screenRef.current = screen;
-  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const insets = usePWASafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
   const isShortLandscape = winH > 0 && winH < 500;
   const isCompactMapControls = winW < 640 || isShortLandscape;
@@ -310,6 +309,14 @@ const AdventureMode: React.FC<Props> = ({
       if (screenRef.current.kind === 'results') { cancelPendingUnlockReveal(); setScreen({ kind: 'map' }); }
       else if (screenRef.current.kind === 'map') { setPreviewExit('slide'); setOverlay(cur => (cur.kind === 'preview' ? { kind: 'none' } : cur)); }
     }, [cancelPendingUnlockReveal, setScreen]),
+    onKickedByHost: useCallback(() => {
+      cancelPendingUnlockReveal();
+      if (screenRef.current.kind === 'run' || screenRef.current.kind === 'results') {
+        setScreen({ kind: 'map' });
+      }
+      setOverlay(cur => (cur.kind === 'preview' ? { kind: 'none' } : cur));
+      setCoopModalOpen(true);
+    }, [cancelPendingUnlockReveal, setScreen]),
   });
 
   const handlePlay = (level: LevelDef) => {
@@ -317,7 +324,7 @@ const AdventureMode: React.FC<Props> = ({
     if (coop.isCoop && !level.rules.sandbox) {
       if (!coop.isHost) { coop.toggleReady(); return; }
       setPreviewExit('cut');
-      const seenMarks = lessonsDueBefore(level, save).flatMap(p => p.marks);
+      const seenMarks = lessonsDueBefore(level, save).filter(p => taughtOnPreview(p, level)).flatMap(p => p.marks);
       if (seenMarks.length > 0) setSave(s => seenMarks.reduce(markMechanicSeen, s));
       coop.startFight(level);
       return;
@@ -639,7 +646,7 @@ const AdventureMode: React.FC<Props> = ({
         onOpenCoop={() => { setWalkingKeyId(null); setCoopModalOpen(true); }}
         coopPartyCount={coop.isCoop ? coop.connectedCount : 0}
         coopBanner={coop.isCoop && coop.roomCode ? (
-          <AdventureCoopBanner roomCode={coop.roomCode} isHost={coop.isHost} connectedCount={coop.connectedCount} connectionState={coop.connectionState} spectatingFight={coop.spectatingFight} notice={coop.notice} onOpenModal={() => setCoopModalOpen(true)} />
+          <AdventureCoopBanner roomCode={coop.roomCode} isHost={coop.isHost} connectedCount={coop.connectedCount} connectionState={coop.connectionState} spectatingFight={coop.spectatingFight} notice={coop.notice} onOpenModal={() => setCoopModalOpen(true)} onLeaveRoom={coop.leaveRoom} />
         ) : null}
         onExit={exitMap}
       />
@@ -851,6 +858,7 @@ const AdventureMode: React.FC<Props> = ({
             unlocks={activeUnlocks} save={save} stepOffset={rewardSession?.completedSteps ?? 0} totalSteps={rewardSession?.totalSteps}
             finalExitLabel={unlockFinalExitLabel} navigatesOnDone={Boolean(rewardSession)}
             onClaimAll={rewardSession ? handleClaimAllUnlocks : undefined} onUseFighter={selectFighterAndQueueTutorial}
+            onCoachMarkSeen={id => setSave(s => markCoachMarkSeen(s, id))}
             onEquipCharm={id => setSave(s => equipCharm(s, id))}
             onSwapCharm={(replaceId, withId) => { sfx('confirm'); setSave(s => swapCharm(s, replaceId, withId)); }}
             onEquipEvolution={(weaponId: string, evoId: string) => { sfx('confirm'); setSave(s => equipWeaponEvolution(s, weaponId, evoId)); }}
@@ -944,7 +952,9 @@ const AdventureMode: React.FC<Props> = ({
         notice={coop.notice} isHost={coop.isHost} players={coop.players} localPlayer={coop.localPlayer}
         selectedLevelId={coop.selectedLevelId} spectatingFight={coop.spectatingFight}
         coopServer={initialCoopServer ?? socialServerBaseUrl ?? undefined} isPreviewPhase={isPreviewPhase}
+        inActiveFight={screen.kind === 'run'}
         onCreateRoom={() => { void coop.createRoom(); }} onJoinRoom={coop.joinRoom} onLeaveRoom={coop.leaveRoom}
+        onKickPlayer={coop.kickPlayer}
         onReconnect={coop.reconnectRoom} onToggleReady={coop.toggleReady} onClose={() => setCoopModalOpen(false)}
       />
       <LocalSocialOverlay

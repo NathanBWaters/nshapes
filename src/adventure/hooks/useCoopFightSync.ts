@@ -127,7 +127,7 @@ export const useCoopFightSync = ({
   const animateAllyVolleysRef = useRef(effects && !reducedMotion);
   animateAllyVolleysRef.current = effects && !reducedMotion;
 
-  const pendingCoopParryRef = useRef<{ perfect: boolean; staggerMs: number } | null>(null);
+  const pendingCoopParryRef = useRef<{ perfect: boolean } | null>(null);
   const pendingCoopSynergyRef = useRef<Partial<SynergyCounters>>({});
   const pendingTimeDeltaRef = useRef(0);
   const allyReactionSeqRef = useRef(0);
@@ -159,7 +159,6 @@ export const useCoopFightSync = ({
     if (action.type === 'MATCH' && next.parriesLanded > before.parriesLanded) {
       pendingCoopParryRef.current = {
         perfect: next.perfectParriesLanded > before.perfectParriesLanded,
-        staggerMs: next.parry?.phase === 'staggered' ? next.parry.msLeft : 0,
       };
       queued = true;
     }

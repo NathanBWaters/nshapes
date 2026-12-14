@@ -34,6 +34,7 @@ export const capAlerts = (alerts: FightAlerts, max = 2): FightAlerts => {
 export interface FightMood {
   arrangement: string; boss: boolean; status: 'playing' | 'intermission' | 'won' | 'lost'; paused: boolean;
   hearts: number | null; maxHearts: number | null; timeLeft: number | null; timeTotal: number | null;
+  movesLeft?: number | null;
   foeHp: number; wave: number; waves: number; combo: number; hotStreak: boolean;
   evolutions: string[]; evolutionEndsMs: number; idleMs: number; frozen: boolean;
   weapons: string[]; alerts: FightAlerts;
@@ -124,9 +125,11 @@ export const direct = (m: FightMood, themeOf: Brighten = () => ({ lift: 2, brigh
 
   const timed = m.timeLeft !== null && m.timeTotal !== null && m.timeTotal > 0;
   const t = timed ? (m.timeLeft as number) : Infinity;
-  const rawClock: Mix['clock'] = !playing || !timed ? 0
-    : t <= dir.racingSeconds ? 2
-    : t <= Math.min(dir.clockSeconds, (m.timeTotal as number) * dir.clockShare) ? 1 : 0;
+  const lastMove = !timed && m.movesLeft === 1;
+  const rawClock: Mix['clock'] = !playing ? 0
+    : timed
+      ? (t <= dir.racingSeconds ? 2 : t <= Math.min(dir.clockSeconds, (m.timeTotal as number) * dir.clockShare) ? 1 : 0)
+      : lastMove ? 2 : 0;
   const clock: Mix['clock'] =
     rawClock === 2 ? (st.clockRace.enabled ? 2 : st.clockTick.enabled ? 1 : 0)
     : rawClock === 1 ? (st.clockTick.enabled ? 1 : 0) : 0;

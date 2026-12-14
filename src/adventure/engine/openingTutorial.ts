@@ -12,13 +12,82 @@
  */
 import type { AttributeName, Card, Color, Shape } from '@/types';
 import { ATTRIBUTE_VALUES, createDeck } from '@/utils/gameUtils';
-import type { AdventureSave, LevelDef, OpeningTutorialPhase, OpeningTutorialState } from '../types';
+import type { AdventureSave, LevelDef, OpeningTutorialPhase, OpeningTutorialState, PatternNudgeDirection } from '../types';
 import { isBareTutorialRun } from '../loadout';
 import type { Rng } from './rng';
 import { allSets, isSelectable } from './sets';
 
 export const ALL_TUTORIAL_COLORS: readonly Color[] = ['red', 'green', 'purple'];
 export const ALL_TUTORIAL_SHAPES: readonly Shape[] = ['oval', 'diamond', 'squiggle'];
+
+/** Trigger the one-time repetitive pattern nudge after strictly more than 3 in a row (4th consecutive). */
+export const PATTERN_NUDGE_THRESHOLD = 4;
+
+export interface EarlyPatternTracker {
+  consecutiveSameCount: number;
+  consecutiveDiffCount: number;
+  seenSame: boolean;
+  seenDiff: boolean;
+  patternNudgeShown: { same?: boolean; diff?: boolean };
+}
+
+export const createEarlyPatternTracker = (): EarlyPatternTracker => ({
+  consecutiveSameCount: 0,
+  consecutiveDiffCount: 0,
+  seenSame: false,
+  seenDiff: false,
+  patternNudgeShown: {},
+});
+
+/** Classify a 3-card match as `'diff'` (every active trait all-different) or `'same'` (at least one trait all-same). */
+export const classifyMatchPatternDirection = (
+  matched: readonly Card[],
+  attrs: readonly AttributeName[]
+): 'same' | 'diff' | null => {
+  if (matched.length !== 3 || attrs.length === 0) return null;
+  const active = attrs.filter(a => a !== 'background');
+  if (active.length === 0) return null;
+  let allDiff = true;
+  let anySame = false;
+  for (const attr of active) {
+    const distinct = new Set(matched.map(c => c[attr])).size;
+    if (distinct !== 3) allDiff = false;
+    if (distinct === 1) anySame = true;
+  }
+  if (allDiff) return 'diff';
+  if (anySame) return 'same';
+  return null;
+};
+
+/**
+ * Lightweight consecutive-pattern tracker for early non-tutorial stages (`1-1`..`1-3`):
+ * fires `'try_diff'` once after >= 4 consecutive same-trait matches while all-different hasn't been used,
+ * or `'try_same'` once after >= 4 consecutive all-different matches while all-same hasn't been used.
+ */
+export const advanceEarlyPatternTracker = (
+  tracker: EarlyPatternTracker,
+  matched: readonly Card[],
+  attrs: readonly AttributeName[]
+): { next: EarlyPatternTracker; nudge: PatternNudgeDirection | null } => {
+  const kind = classifyMatchPatternDirection(matched, attrs);
+  if (!kind) return { next: tracker, nudge: null };
+  const next: EarlyPatternTracker = {
+    consecutiveSameCount: kind === 'same' ? tracker.consecutiveSameCount + 1 : 0,
+    consecutiveDiffCount: kind === 'diff' ? tracker.consecutiveDiffCount + 1 : 0,
+    seenSame: tracker.seenSame || kind === 'same',
+    seenDiff: tracker.seenDiff || kind === 'diff',
+    patternNudgeShown: { ...tracker.patternNudgeShown },
+  };
+  let nudge: PatternNudgeDirection | null = null;
+  if (next.consecutiveSameCount >= PATTERN_NUDGE_THRESHOLD && !next.seenDiff && !next.patternNudgeShown.diff) {
+    next.patternNudgeShown.diff = true;
+    nudge = 'try_diff';
+  } else if (next.consecutiveDiffCount >= PATTERN_NUDGE_THRESHOLD && !next.seenSame && !next.patternNudgeShown.same) {
+    next.patternNudgeShown.same = true;
+    nudge = 'try_same';
+  }
+  return { next, nudge };
+};
 
 export const OPENING_TUTORIAL_TARGETS = {
   colorMinMatches: 4,
@@ -70,6 +139,10 @@ export const createOpeningTutorialState = (): OpeningTutorialState => ({
   firstBlastLanded: false,
   breakdownInspected: false,
   pendingPhase: null,
+  consecutiveSameCount: 0,
+  consecutiveDiffCount: 0,
+  patternNudgeShown: {},
+  pendingPatternNudge: null,
 });
 
 export const hasCompletedAllColorPatterns = (t: OpeningTutorialState): boolean => {
@@ -240,11 +313,23 @@ export const recordOpeningTutorialMatch = (
   attrs: readonly AttributeName[]
 ): OpeningTutorialState => {
   if (matched.length !== 3) return t;
+  const shown = { ...(t.patternNudgeShown ?? {}) };
   const next: OpeningTutorialState = {
     ...t,
     colorSameValues: [...(t.colorSameValues ?? [])],
     shapeSameValues: [...(t.shapeSameValues ?? [])],
     phaseMatches: t.phaseMatches + 1,
+    consecutiveSameCount: t.consecutiveSameCount ?? 0,
+    consecutiveDiffCount: t.consecutiveDiffCount ?? 0,
+    patternNudgeShown: shown,
+    pendingPatternNudge: null,
+  };
+
+  const resetPatternCounters = () => {
+    next.consecutiveSameCount = 0;
+    next.consecutiveDiffCount = 0;
+    next.patternNudgeShown = {};
+    next.pendingPatternNudge = null;
   };
 
   if (t.phase === 'color') {
@@ -253,11 +338,26 @@ export const recordOpeningTutorialMatch = (
       next.colorSame = true;
       const col = matched[0].color;
       if (!next.colorSameValues.includes(col)) next.colorSameValues.push(col);
+      next.consecutiveSameCount = (next.consecutiveSameCount ?? 0) + 1;
+      next.consecutiveDiffCount = 0;
     } else if (uniqueColors === 3) {
       next.colorDiff = true;
+      next.consecutiveDiffCount = (next.consecutiveDiffCount ?? 0) + 1;
+      next.consecutiveSameCount = 0;
     }
     if (hasCompletedAllColorPatterns(next)) {
       next.pendingPhase = 'shape';
+      resetPatternCounters();
+    } else if ((next.consecutiveSameCount ?? 0) >= PATTERN_NUDGE_THRESHOLD && !next.colorDiff && !shown.diff) {
+      shown.diff = true;
+      next.pendingPatternNudge = 'try_diff';
+    } else if (
+      (next.consecutiveDiffCount ?? 0) >= PATTERN_NUDGE_THRESHOLD &&
+      !ALL_TUTORIAL_COLORS.every(c => next.colorSameValues.includes(c)) &&
+      !shown.same
+    ) {
+      shown.same = true;
+      next.pendingPatternNudge = 'try_same';
     }
     return next;
   }
@@ -268,11 +368,26 @@ export const recordOpeningTutorialMatch = (
       next.shapeSame = true;
       const shp = matched[0].shape;
       if (!next.shapeSameValues.includes(shp)) next.shapeSameValues.push(shp);
+      next.consecutiveSameCount = (next.consecutiveSameCount ?? 0) + 1;
+      next.consecutiveDiffCount = 0;
     } else if (uniqueShapes === 3) {
       next.shapeDiff = true;
+      next.consecutiveDiffCount = (next.consecutiveDiffCount ?? 0) + 1;
+      next.consecutiveSameCount = 0;
     }
     if (hasCompletedAllShapePatterns(next)) {
       next.pendingPhase = 'combine';
+      resetPatternCounters();
+    } else if ((next.consecutiveSameCount ?? 0) >= PATTERN_NUDGE_THRESHOLD && !next.shapeDiff && !shown.diff) {
+      shown.diff = true;
+      next.pendingPatternNudge = 'try_diff';
+    } else if (
+      (next.consecutiveDiffCount ?? 0) >= PATTERN_NUDGE_THRESHOLD &&
+      !ALL_TUTORIAL_SHAPES.every(s => next.shapeSameValues.includes(s)) &&
+      !shown.same
+    ) {
+      shown.same = true;
+      next.pendingPatternNudge = 'try_same';
     }
     return next;
   }
@@ -280,9 +395,19 @@ export const recordOpeningTutorialMatch = (
   if (t.phase === 'combine' && attrs.includes('color') && attrs.includes('shape')) {
     const uniqueColors = new Set(matched.map(c => c.color)).size;
     const uniqueShapes = new Set(matched.map(c => c.shape)).size;
-    if (uniqueColors === 1 && uniqueShapes === 3) next.combineSameColor = true;
-    else if (uniqueShapes === 1 && uniqueColors === 3) next.combineSameShape = true;
-    else if (uniqueColors === 3 && uniqueShapes === 3) next.combineAllDiff = true;
+    if (uniqueColors === 1 && uniqueShapes === 3) {
+      next.combineSameColor = true;
+      next.consecutiveSameCount = (next.consecutiveSameCount ?? 0) + 1;
+      next.consecutiveDiffCount = 0;
+    } else if (uniqueShapes === 1 && uniqueColors === 3) {
+      next.combineSameShape = true;
+      next.consecutiveSameCount = (next.consecutiveSameCount ?? 0) + 1;
+      next.consecutiveDiffCount = 0;
+    } else if (uniqueColors === 3 && uniqueShapes === 3) {
+      next.combineAllDiff = true;
+      next.consecutiveDiffCount = (next.consecutiveDiffCount ?? 0) + 1;
+      next.consecutiveSameCount = 0;
+    }
 
     if (
       (next.phaseMatches >= OPENING_TUTORIAL_TARGETS.combineMinMatches &&
@@ -292,6 +417,17 @@ export const recordOpeningTutorialMatch = (
       next.phaseMatches >= OPENING_TUTORIAL_TARGETS.combineHardCap
     ) {
       next.pendingPhase = 'weapon';
+      resetPatternCounters();
+    } else if ((next.consecutiveSameCount ?? 0) >= PATTERN_NUDGE_THRESHOLD && !next.combineAllDiff && !shown.diff) {
+      shown.diff = true;
+      next.pendingPatternNudge = 'try_diff';
+    } else if (
+      (next.consecutiveDiffCount ?? 0) >= PATTERN_NUDGE_THRESHOLD &&
+      (!next.combineSameColor || !next.combineSameShape) &&
+      !shown.same
+    ) {
+      shown.same = true;
+      next.pendingPatternNudge = 'try_same';
     }
     return next;
   }

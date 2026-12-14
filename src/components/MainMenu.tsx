@@ -1,9 +1,9 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Image, View, Text, Pressable, ScrollView, StyleSheet, Platform, Linking, useWindowDimensions,
   type ImageSourcePropType, type TextStyle, type ViewStyle,
 } from 'react-native';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
@@ -54,7 +54,6 @@ const START_HERE_QUIPS: readonly string[] = [
 ];
 
 const HOME_CANVAS_CREAM = '#F7EFD8';
-const NO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
 const HIT_SLOP_6 = { top: 6, bottom: 6, left: 6, right: 6 } as const;
 
 const LEGAL_PAGES = [
@@ -397,7 +396,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const shelfStyle = useAnimatedStyle(() => ({ opacity: shelfO.value, transform: [{ translateY: shelfY.value }] }));
 
   const handleOpenDojo = () => tapFeedback(() => openUrlSafe(resolveDojoUrl()));
-  const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
+  const insets = usePWASafeAreaInsets();
   const tileSize = isShort ? 42 : isNarrow ? 44 : 49;
   const fighterSize = isShort ? 76 : isNarrow ? 84 : 98;
   const foeSize = isShort ? 76 : isNarrow ? 86 : 100;

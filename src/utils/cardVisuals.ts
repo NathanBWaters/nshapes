@@ -69,7 +69,7 @@ export const formatParryCounterMeta = (req: ParryRequirement, colorblind?: boole
         ...base,
         shortLabel: `ALL ${name.toUpperCase()}${tag}`,
         label: `All ${name}${tag} Match`,
-        explain: `Match 3 ${name.toLowerCase()}${tag} cards to block this strike and Stagger the foe.`,
+        explain: `Match 3 ${name.toLowerCase()}${tag} cards to shatter this strike for huge counter damage.`,
         color: CARD_LIGHT_COLORS[req.color],
       };
     }
@@ -79,7 +79,7 @@ export const formatParryCounterMeta = (req: ParryRequirement, colorblind?: boole
         ...base,
         shortLabel: `ALL ${plural.toUpperCase()}`,
         label: `All ${plural} Match`,
-        explain: `Match 3 ${plural.toLowerCase()} to block this strike and Stagger the foe.`,
+        explain: `Match 3 ${plural.toLowerCase()} to shatter this strike for huge counter damage.`,
         color: CARD_LIGHT_COLORS.green,
       };
     }

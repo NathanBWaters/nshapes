@@ -301,7 +301,7 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
     s = tick(s, 15000, 1000);
     while (s.parry?.phase === 'windup') s = tick(s, 1000, 1000);
     s = playSet(playSet(playSet(s)));
-    if (s.parry?.phase === 'windup' || s.parry?.phase === 'staggered') s = { ...s, parry: { ...s.parry, phase: 'calm', msLeft: 99999 } };
+    if (s.parry?.phase === 'windup') s = { ...s, parry: { ...s.parry, phase: 'calm', msLeft: 99999 } };
     const hpBeforeDoubled = s.foeHp;
     s = placeAndMatchSet(s, triple('rh7', 'oval', 'green'), { slots: [0, 1, 2] });
     expect(hpBeforeDoubled - s.foeHp).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + (rallyBase + 10) * 2) * 1.25 * 1.75 * 16));

@@ -169,7 +169,7 @@ export function buildSummitFloorRewardPreview(opts: { kind: SummitFloorKind; fig
     weaponClaimed: false, weaponRerolled: false, weaponRerolls: 0, freeWeaponReroll: kind === 'elite',
     evolutionOptions: hasEvo ? evolutionOptionsForWeapons(c.weapons) : undefined, evolutionClaimed: !hasEvo, evolutionRerolls: 0,
     challengeResults: [
-      { id: 'dev-ch-1', challenge: { kind: 'noMistakes' }, text: 'Finish with 0 missed matches', inspiredBy: 'Clean Precision', rewardKind: 'bonus_coins', rewardLabel: '+25¢ Bonus', rewardAmount: 25, completed: true, detail: '0 mistakes!' },
+      { id: 'dev-ch-1', challenge: { kind: 'noMistakes' }, text: 'Finish with 0 missed matches', inspiredBy: 'Clean Precision', rewardKind: 'bonus_coins', rewardLabel: '+25 Coins Bonus', rewardAmount: 25, completed: true, detail: '0 mistakes!' },
       { id: 'dev-ch-2', challenge: { kind: 'streak', n: 10 }, text: 'Land a 10-Set clean streak before time runs out', inspiredBy: 'Tempo Mastery', rewardKind: 'upgrade_weapon', rewardLabel: 'Upgraded Draft', completed: hasEvo, detail: hasEvo ? '14 / 10 Streak' : '8 / 10 Streak' },
     ],
     isActBoss: isBoss,
@@ -199,7 +199,7 @@ const CREW_OUTFITS = [ROYAL_CROWN_LOADOUT, CYBER_FEDORA_LOADOUT, WIZARD_SCARF_LO
 
 const ARCHETYPE_ROWS: readonly ArchetypeTuple[] = [
   [['blast-powder', 'prismatic-ray', 'rainbow-charm', 'amplifier-coil', 'mending-charm', 'mirror-shard'], 18_450, 7_650, 103, 1_480, 'Cluster Charge', 'blast-powder', 'lorc/fireball', 'Cluster Charge detonated the Ancient Dragon', 1_420, 14, 16, 12, 6, 5, 9, 15, 1_920, 1, 0, 5],
-  [['snowball', 'war-drum', 'chrono-shard', 'chain-reaction', 'echo-chamber', 'magnet'], 13_420, 5_680, 94, 860, 'Prismatic Ray', 'snowball', 'lorc/lightning-helix', 'Lightning-fast speed chains kept the boss staggered', 1_040, 18, 17, 6, 2, 1, 3, 12, 540, 0, 0, 3],
+  [['snowball', 'war-drum', 'chrono-shard', 'chain-reaction', 'echo-chamber', 'magnet'], 13_420, 5_680, 94, 860, 'Prismatic Ray', 'snowball', 'lorc/lightning-helix', 'Lightning-fast speed chains shattered every boss attack', 1_040, 18, 17, 6, 2, 1, 3, 12, 540, 0, 0, 3],
   [['mending-charm', 'rally-horn', 'cascade-core', 'clarity-lens', 'thorn-bush', 'bounty-poster'], 9_860, 4_120, 71, 640, 'Aegis Counter', 'mending-charm', 'lorc/checked-shield', 'Golden Parries shut down every dragon breath', 2_050, 9, 11, 21, 13, 9, 18, 6, 290, 1, 2, 2],
   [['chaos-shard', 'glass-sword', 'echo-stone', 'war-drum', 'life-vessel', 'wild-card'], 11_740, 4_950, 82, 990, 'Prism Nova', 'chaos-shard', 'lorc/rainbow-star', 'Rainbow cascade chains lit up the entire board', 1_360, 13, 15, 8, 4, 4, 7, 24, 880, 0, 1, 4],
   [['fortunes-favor', 'glass-sword', 'amplifier-coil', 'blast-powder', 'snowball', 'wild-card'], 14_900, 6_140, 88, 1_960, 'Glass Breaker', 'glass-sword', 'skoll/bullseye', 'Glass Breaker detonated for a massive one-tap spike', 1_510, 11, 12, 5, 2, 2, 4, 9, 2_650, 2, 1, 3],

@@ -5,6 +5,7 @@
 import type { Color, Shading, Shape } from '@/types';
 import type { IconName } from '@/components/Icon';
 import type { MechanicDef, MechanicKind } from '../types';
+import { PARRY_RULES } from './parry';
 
 const SH_MAP: Record<string, Shape> = { d: 'diamond', o: 'oval', s: 'squiggle' };
 const CL_MAP: Record<string, Color> = { r: 'red', g: 'green', p: 'purple' };
@@ -46,7 +47,7 @@ const MECH_ROWS: readonly MechRow[] = [
       quiz: [{ attributes: ["shape", "color"], cards: [{ shape: "oval", color: "green", number: 1, shading: "solid" }, { shape: "oval", color: "red", number: 1, shading: "solid" }, { shape: "oval", color: "purple", number: 1, shading: "solid" }], explain: "Shape is all the same (circles) and Color is all different — a Rainbow Match! Both pass!" }, { attributes: ["shape", "color"], cards: [{ shape: "diamond", color: "purple", number: 1, shading: "solid" }, { shape: "diamond", color: "green", number: 1, shading: "solid" }, { shape: "squiggle", color: "purple", number: 1, shading: "solid" }], explain: "Two triangles and one bolt: Shape fails. Two pink and one blue: Color fails too." }, { attributes: ["shape", "color"], cards: [{ shape: "squiggle", color: "red", number: 1, shading: "solid" }, { shape: "diamond", color: "green", number: 1, shading: "solid" }, { shape: "oval", color: "purple", number: 1, shading: "solid" }], explain: "All different shapes and all different colors — an All Unique Match! Both pass!" }],
     }],
   ["hearts", "feature", "Hearts", "lorc/shining-heart",
-    "3 Hearts each battle — wrong matches cost 1 Heart.",
+    "You have 3 hearts — wrong matches cost 1!",
     ["Your 3 Hearts refill to full before every fight. A wrong match costs 1 Heart, and running out ends the attempt.", "Your Blast Powder and Snowball trigger automatically when you match — play cleanly to grow Snowball and earn all 3 stars!"],
     {
       fightTips: [
@@ -136,25 +137,25 @@ const MECH_ROWS: readonly MechRow[] = [
       coach: "See the fuse? Use that card in a match, fast!",
     }],
   ["coins", "feature", "Coin Drops", "lorc/crown-coin",
-    "Matches drop coins now. Gold +3¢ cards pay extra.",
-    ["Every match drops coins now, and Gold +3¢ cards pay extra whenever you match them.", "Spend coins at Camp on Workshop upgrades and weapon tuning — every coin refunds 100% anytime."],
+    "Matches drop coins now. Gold +3 coin cards pay extra.",
+    ["Every match drops coins now, and Gold +3 coin cards pay extra whenever you match them.", "Spend coins at Camp on Workshop upgrades and weapon tuning — every coin refunds 100% anytime."],
     {
       fightTips: [
-      { title: "Coin drops", text: "Gold +3¢ cards drop extra coins when matched. Your coin total is up here.", anchor: "top" },
+      { title: "Coin drops", text: "Gold +3 coin cards drop extra coins when matched. Your coin total is up here.", anchor: "top" },
     ],
       demo: { type: "set", attributes: ["shape", "color", "number"], valid: true, caption: "Gold cards pay +3 coins when matched", cards: [{ shape: "diamond", color: "green", number: 2, shading: "solid", modifiers: { bonusMoney: 3 } }, c("dg1s"), c("dg3s")] },
       enables: "coins",
-      coach: "Matches drop coins now. Gold +3¢ cards pay extra!",
+      coach: "Matches drop coins now. Gold +3 coin cards pay extra!",
     }],
   ["golden_mole", "threat", "Bling-Digger", "caro-asercion/mole",
-    "Gleaming +2¢ cards pop up — chain clean matches to scoop them all!",
-    ["Bling-Digger digs up gleaming +2¢ bonus cards across the board as you play.", "Keep a 4-match Clean Streak without mistakes to pocket every extra coin and earn a Challenge Star!"],
+    "Gleaming +2 coin cards pop up — chain clean matches to scoop them all!",
+    ["Bling-Digger digs up gleaming +2 coin bonus cards across the board as you play.", "Keep a 4-match Clean Streak without mistakes to pocket every extra coin and earn a Challenge Star!"],
     {
       fightTips: [
-      { title: "Bling-Digger & Clean Streak", text: "Match gleaming +2¢ cards for bonus coins, and chain 4 clean matches without mistakes for an extra Star!", anchor: "top" },
+      { title: "Bling-Digger & Clean Streak", text: "Match gleaming +2 coin cards for bonus coins, and chain 4 clean matches without mistakes for an extra Star!", anchor: "top" },
     ],
-      demo: { type: "icons", items: [{ icon: "caro-asercion/mole", label: "Bling-Digger" }, { icon: "lorc/crown-coin", label: "+2¢ Gleam" }, { icon: "lorc/flat-star", label: "Clean Streak" }] },
-      coach: "Gleaming +2¢ cards! Chain clean matches without a slip!",
+      demo: { type: "icons", items: [{ icon: "caro-asercion/mole", label: "Bling-Digger" }, { icon: "lorc/crown-coin", label: "+2 Gleam" }, { icon: "lorc/flat-star", label: "Clean Streak" }] },
+      coach: "Gleaming +2 coin cards! Chain clean matches without a slip!",
     }],
   ["timer", "rule", "The Clock", "lorc/stopwatch",
     "Defeat the enemy before the clock hits zero.",
@@ -239,7 +240,7 @@ const MECH_ROWS: readonly MechRow[] = [
       fightTips: [
       { title: "One huge match", text: "Gamble-Imp Krax doubles every hit, both ways. Stack your belt to unleash a huge hit for Challenge Stars!", anchor: "top" },
     ],
-      demo: { type: "icons", items: [{ icon: "lorc/crossed-swords", label: "×2 hit" }, { icon: "lorc/broken-heart", label: "×2 hurt" }, { icon: "lorc/hourglass", label: "Time −55%" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/crossed-swords", label: "Double Damage" }, { icon: "lorc/broken-heart", label: "Double Hurt" }, { icon: "lorc/hourglass", label: "Time −55%" }] },
     }],
   ["countdown", "threat", "Countdown Card", "lorc/stopwatch",
     "Match it before it hits zero.",
@@ -275,12 +276,12 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["charm_slots", "feature", "Weapon Slots", "lorc/belt-buckles",
     "3 slots to start, 4 after World 1, 5 after World 2 — build a Synergy belt!",
-    ["Start with 3 weapon slots. Defeat World 1 Boss (1-10) for your 4th slot, World 2 Boss (2-10) for your 5th slot, plus an optional 6th slot in the Camp Workshop.", "Jammer-Zix halves three kinds of weapon at random, so spread your belt across synergistic jobs instead of stacking one trick.", "Check Optional Challenges on the Briefing — you can even toggle Compact Belt for extra Stars!"],
+    ["Start with 3 weapon slots. Defeat World 1 Boss (1-10) for your 4th slot, World 2 Boss (2-10) for your 5th slot, plus an optional 6th slot in the Camp Workshop.", "Jammer-Zix halves three kinds of weapon at random, so spread your belt across synergistic jobs instead of stacking one trick.", "Check Optional Challenges on the Objectives tab — you can even toggle Compact Belt for extra Stars!"],
     {
       fightTips: [
       { title: "Spread out", text: "Blasts, fire, lasers, heals, coins, time: set off 3 different kinds to beat the Saboteur's challenge.", anchor: "top" },
     ],
-      demo: { type: "icons", items: [{ icon: "lorc/belt-buckles", label: "W1 Boss: 4th" }, { icon: "lorc/belt-buckles", label: "W2 Boss: 5th" }, { icon: "lorc/gear-hammer", label: "Workshop: 6th" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/belt-buckles", label: "World 1 Boss: 4th" }, { icon: "lorc/belt-buckles", label: "World 2 Boss: 5th" }, { icon: "lorc/gear-hammer", label: "Workshop: 6th" }] },
     }],
   ["waves", "rule", "Waves", "delapouite/ant",
     "Several foes, one after another.",
@@ -323,7 +324,7 @@ const MECH_ROWS: readonly MechRow[] = [
     "The foe heals over time.",
     ["Orbit-Vulture heals 1 health every 10 seconds. Keep up the pressure!", "Out-damage the healing with blasts and explosions to crush its Challenge Stars!"],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/heart-bottle", label: "+1 HP / 10s" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/heart-bottle", label: "+1 Health / 10s" }] },
       coachMark: { on: "regen", text: "The foe is healing. Keep the pressure on!" },
     }],
   ["inactivity", "threat", "Restless Foe", "caro-asercion/boar",
@@ -352,7 +353,7 @@ const MECH_ROWS: readonly MechRow[] = [
     "Mistakes hurt double. Matches hit double.",
     ["Sting-Lotus raises the stakes. Mistakes cost 2 hearts, but every match does double damage."],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/broken-heart", label: "×2 hurt" }, { icon: "lorc/crossed-swords", label: "×2 hit" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/broken-heart", label: "Double Hurt" }, { icon: "lorc/crossed-swords", label: "Double Damage" }] },
     }],
   ["invalid_punish", "threat", "Punishment", "delapouite/ermine",
     "Mistakes also destroy 2 more cards.",
@@ -362,18 +363,18 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["final_boss", "threat", "All the Brains", "lorc/brain",
     "Links 3 Synapse cards & audits repeated match patterns — switch patterns to outsmart!",
-    ["Every 20 seconds, All the Brains links 3 cards with Synapse Chains. Clear all 3 to trigger Brain-Melt Overload (×2.5 damage + 6s Stagger) before they jolt you for −1 ♥!", "Repeating the same match pattern back-to-back dampens damage (×0.75); switching patterns scores ×1.25 Outsmart."],
+    ["Every 20 seconds, All the Brains links 3 cards with Synapse Chains. Clear all 3 to trigger Brain-Melt Overload (×2.5 damage) before they jolt you for −1 ♥!", "Repeating the same match pattern back-to-back dampens damage (×0.75); switching patterns scores ×1.25 Outsmart."],
     {
       demo: { type: "icons", items: [{ icon: "lorc/brain", label: "Synapse ×2.5" }, { icon: "delapouite/sparkles", label: "Switch ×1.25" }] },
     }],
   ["final_boss_hydra", "threat", "Nebula Tri-Hydra", "lorc/hydra",
     "Three cosmic heads in sequence — shifting traits, 12s Nebula Bombs & 4-Trait Surge!",
-    ["Head I shifts card traits & ticks 14s countdowns. Head II plants 12s Nebula Bombs with rapid 1-2-3 Parries. Head III ignites 4-Trait Shading Surge & All-Unique Hydra Apocalypse!", "Defeat all 3 cosmic heads before the clock runs out — and check Briefing for legendary 5★ Overlord challenges!"],
+    ["Head I shifts card traits & ticks 14s countdowns. Head II plants 12s Nebula Bombs with rapid 1-2-3 Parries. Head III ignites 4-Trait Shading Surge & All-Unique Hydra Apocalypse!", "Defeat all 3 cosmic heads before the clock runs out — and check Objectives for legendary 5★ Overlord challenges!"],
     {
       demo: { type: "icons", items: [{ icon: "lorc/hydra", label: "3 Cosmic Heads" }, { icon: "lorc/time-bomb", label: "12s Bombs" }] },
     }],
   ["final_boss_chrono", "threat", "Chrono-Architect Zero", "lorc/hourglass",
-    "Swings between HYPER-ERA (1.6× clock, +50% dmg) & STASIS-ERA (frozen clock + Time-Shatter)!",
+    "Swings between HYPER-ERA (fast clock, +50% damage) and STASIS-ERA (frozen clock + Time-Shatter)!",
     ["Every 15s, Chrono-Architect Zero flips between HYPER-ERA (fast 1.6× clock, +50% match damage) and 8s STASIS-ERA (frozen clock, Temporal Ice & Time-Shatter charge).", "Matches in Stasis thaw ice and charge a massive Time-Shatter burst on return to Hyper-Era — and every Chrono-Paradox Perfect Parry steals +8s!"],
     {
       demo: { type: "icons", items: [{ icon: "lorc/hourglass", label: "Hyper ↔ Stasis" }, { icon: "lorc/stopwatch", label: "+8s Parry Steal" }] },
@@ -382,7 +383,7 @@ const MECH_ROWS: readonly MechRow[] = [
     "Hits hurt double. Lasers fizzle.",
     ["Cryo-Cortex doubles damage both ways and weakens lasers by 40%.", "Build around Burn, Holo, or clean Parries to conquer its Optional Challenges!"],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/broken-heart", label: "×2 hurt" }, { icon: "lorc/laser-warning", label: "Lasers −40%" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/broken-heart", label: "Double Hurt" }, { icon: "lorc/laser-warning", label: "Lasers −40%" }] },
     }],
   ["one_eyed", "threat", "The Glare", "lorc/cyclops",
     "Gaze Drain countdowns, shifting traits, and weaker hint weapons.",
@@ -412,7 +413,7 @@ const MECH_ROWS: readonly MechRow[] = [
     "One wrong match costs three cards.",
     ["Viceroy Quill-Star removes 3 cards on every mistake, doubles damage dealt and taken, and lands a Heavy Slam (−2 ♥) if you go 35 seconds without a match.", "Play clean, stack your Evolutions, and keep moving!"],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/cross-mark", label: "Mistake: −3 cards" }, { icon: "lorc/broken-heart", label: "×2 hurt" }, { icon: "lorc/stopwatch", label: "35s Slam −2 ♥" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/cross-mark", label: "Mistake: −3 cards" }, { icon: "lorc/broken-heart", label: "Double Hurt" }, { icon: "lorc/stopwatch", label: "35s Slam −2 ♥" }] },
     }],
   ["elite", "threat", "Elite Foe: Hoarder", "delapouite/beaver",
     "Every match you make costs you a card.",
@@ -436,7 +437,7 @@ const MECH_ROWS: readonly MechRow[] = [
     "30 seconds without a match triggers a Heavy Slam (−2 ♥).",
     ["Slam-Cortex lands a Heavy Slam (−2 ♥) if you go 30 seconds without a match.", "Mistakes cost 2 hearts, your matches hit twice as hard, and the bear heals over time."],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/stopwatch", label: "30s Slam −2 ♥" }, { icon: "lorc/broken-heart", label: "×2 hurt" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/stopwatch", label: "30s Slam −2 ♥" }, { icon: "lorc/broken-heart", label: "Double Hurt" }] },
     }],
   ["bomb_swarm", "threat", "Bomb Swarm", "delapouite/ant",
     "Bombs keep coming.",
@@ -454,13 +455,13 @@ const MECH_ROWS: readonly MechRow[] = [
     "Armored Dragon Scales, a 35% faster clock, and double damage.",
     ["Two armored Dragon Scale cards (3 hits each). The clock runs 35% faster, and damage is doubled both ways (mistakes cost 2 hearts, matches hit twice as hard).", "Bring a sharp Weapon Belt and evolved weapons."],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/turtle-shell", label: "2 Armored (3 hits)" }, { icon: "lorc/stopwatch", label: "+35% clock" }, { icon: "lorc/broken-heart", label: "×2 damage" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/turtle-shell", label: "2 Armored (3 hits)" }, { icon: "lorc/stopwatch", label: "+35% clock" }, { icon: "lorc/broken-heart", label: "Double Damage" }] },
     }],
   ["no_mercy", "threat", "No Mercy", "lorc/grim-reaper",
     "No hints, weak time gear, double damage.",
     ["Chrono-Reaper Nyx switches off hints, weakens time weapons, and heals quickly.", "Mistakes cost 2 hearts. Play clean or not at all."],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/light-bulb", label: "No hints" }, { icon: "lorc/broken-heart", label: "×2 hurt" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/light-bulb", label: "No hints" }, { icon: "lorc/broken-heart", label: "Double Hurt" }] },
     }],
   ["cobra", "threat", "Viper Pit", "skoll/cobra",
     "Shifting traits, fused cards and snares.",
@@ -507,14 +508,14 @@ const MECH_ROWS: readonly MechRow[] = [
       coachMark: { on: "combo", text: "Combo! Keep matching within 6 seconds. Every 3 steps arms your next manual match for +10 & ×1.35." },
     }],
   ["fighter_grudge", "fighter", "Panda: Last Stand", "delapouite/panda",
-    "Live on the edge: 2× damage at 1 heart.",
-    ["Last Stand: while at 1 heart, you deal 2× damage.", "Drop down to 1 heart early for huge double-damage hits, or pair with Overshields to stay safe on the edge."],
+    "Live on the edge: Double Damage at 1 heart.",
+    ["Last Stand: while at 1 heart, you deal Double Damage.", "Drop down to 1 heart early for huge double-damage hits, or pair with Overshields to stay safe on the edge."],
     {
       fightTips: [
-      { title: "Play on the edge", text: "Drop to 1 heart to activate Last Stand for 2× damage — big double-damage matches clear Challenge Stars fast!", anchor: "top" },
+      { title: "Play on the edge", text: "Drop to 1 heart to activate Last Stand for Double Damage — big hits clear Challenge Stars fast!", anchor: "top" },
     ],
-      demo: { type: "icons", items: [{ icon: "lorc/broken-heart", label: "Drop to 1 Heart" }, { icon: "lorc/fist", label: "Last Stand" }, { icon: "lorc/crossed-swords", label: "2× All Damage" }] },
-      coachMark: { on: "last_stand", text: "Last Stand! At 1 heart, Panda deals 2× damage." },
+      demo: { type: "icons", items: [{ icon: "lorc/broken-heart", label: "Drop to 1 Heart" }, { icon: "lorc/fist", label: "Last Stand" }, { icon: "lorc/crossed-swords", label: "Double Damage" }] },
+      coachMark: { on: "last_stand", text: "Last Stand! At 1 heart, Panda deals Double Damage." },
     }],
   ["fighter_foresight", "fighter", "Emperor Penguin: Patience & Deep Freeze", "delapouite/penguin",
     "Slow, deliberate, deadly.",
@@ -541,17 +542,17 @@ const MECH_ROWS: readonly MechRow[] = [
     ["Big Scoop: every 6th match triggers an Echo Match — full match damage and every on-match effect.", "Tidal Counter: +35% Perfect Parry window; every Parry deals +8 splash damage and surges Big Scoop 2 matches closer."],
     {
       fightTips: [
-      { title: "Ride the tide", text: "Parry Hydro-Pinch to surge Big Scoop right into Stagger and beat the clock for Challenge Stars!", anchor: "top" },
+      { title: "Ride the tide", text: "Counter Hydro-Pinch to surge Big Scoop into a free Echo Match and beat the clock for Challenge Stars!", anchor: "top" },
     ],
       demo: { type: "icons", items: [{ icon: "lorc/big-wave", label: "+35% Parry" }, { icon: "caro-asercion/axolotl", label: "Surge Scoop" }, { icon: "lorc/echo-ripples", label: "Echo Match" }] },
       coachMark: { on: "scoop", text: "Big Scoop! Axolotl triggered an Echo Match." },
     }],
   ["fighter_cairn", "fighter", "Cairn Turtle: Turtle Spot", "lorc/turtle",
-    "Grow one Turtle board spot +10 every match on it — skip it 3 times in a row to shatter it for 2×!",
-    ["+ One board position starts with a Turtle icon (+10 damage). Every match including that spot adds +10 damage to it (+10 → +20 → +30…).", "− Matches without the Turtle spot deal 20% less damage (×0.80). Skip it 3 matches in a row and it shatters for 2× its damage and vanishes permanently (the −20% stays)."],
+    "Grow one Turtle spot +10 each match — skip it 3 times to shatter it for Double Damage!",
+    ["+ One board position starts with a Turtle icon (+10 damage). Every match including that spot adds +10 damage to it (+10 → +20 → +30…).", "− Matches without the Turtle spot deal 20% less damage. Skip it 3 matches in a row and it shatters for Double its damage and vanishes permanently."],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/turtle", label: "Spot +10 / Match" }, { icon: "lorc/turtle-shell", label: "Off-Spot −20%" }, { icon: "lorc/bright-explosion", label: "3 Skips = 2× Shatter" }] },
-      coachMark: { on: "cairn_chisel", text: "Turtle Spot grew! Keep matching that spot to stack +10 each time — 3 skips in a row shatter it for 2×!" },
+      demo: { type: "icons", items: [{ icon: "lorc/turtle", label: "Spot +10 / Match" }, { icon: "lorc/turtle-shell", label: "Off-Spot −20%" }, { icon: "lorc/bright-explosion", label: "3 Skips = Double" }] },
+      coachMark: { on: "cairn_chisel", text: "Turtle Spot grew! 3 skips shatter it for Double Damage!" },
     }],
   ["fighter_drake", "fighter", "Ember Tiger: Crucible Blaze", "delapouite/tiger-head",
     "Devour live White-Hot Embers right before they burn to ash.",
@@ -561,11 +562,11 @@ const MECH_ROWS: readonly MechRow[] = [
       coachMark: { on: "ember_kindle", text: "Live Ember kindled! Match it right as it turns White-Hot for +14 & ×1.08!" },
     }],
   ["fighter_prism", "fighter", "Plump Pig: Chromatic Ladder", "lorc/pig-face",
-    "Climb strictly higher differing-trait counts — never repeat back-to-back.",
-    ["+ Climbing strictly more differing traits in a row (1→2→3→4) scales +3/×1.12 → +6/×1.22 (+1 evolution charge) → +12/×1.40!", "− Repeating the exact same number of differing traits back-to-back deals 25% less damage (×0.75) and resets the ladder (dropping lower resets cleanly at ×1.00)."],
+    "Make matches with more differing features in a row — never repeat twice!",
+    ["+ Make matches with more differing features in a row (1, then 2, then 3+) for bigger damage and evolution charge.", "− Repeating the same number of differences twice in a row deals 25% less damage and resets the ladder."],
     {
-      demo: { type: "icons", items: [{ icon: "delapouite/prism", label: "Climb 1→2→3→4" }, { icon: "lorc/rainbow-star", label: "+6 & ×1.22" }, { icon: "lorc/pig-face", label: "No Repeats!" }] },
-      coachMark: { on: "ladder_climb", text: "Chromatic Ladder! Climb more differing traits in a row for bigger multipliers, and avoid repeating the same count back-to-back." },
+      demo: { type: "icons", items: [{ icon: "delapouite/prism", label: "Climb 1→2→3+" }, { icon: "lorc/rainbow-star", label: "Bigger Hits" }, { icon: "lorc/pig-face", label: "No Repeats!" }] },
+      coachMark: { on: "ladder_climb", text: "Chromatic Ladder! Climb more differences in a row — no repeats!" },
     }],
   ["fighter_raccoon", "fighter", "Bandit Raccoon: Counterfeit Stamp", "delapouite/raccoon-head",
     "Turn exact 1-trait near-misses into explosive Contraband Matches.",
@@ -589,11 +590,11 @@ const MECH_ROWS: readonly MechRow[] = [
       coachMark: { on: "storm_start", text: "Voltaic Storm! Score an unhinted match within 10s to ride +7 & ×1.35 safely — or hit All-Bolt again for Tier 2 (+14 & ×1.70)!" },
     }],
   ["fighter_viper", "fighter", "Sleepy Sloth: Slow Stretch", "caro-asercion/sloth",
-    "Rest patiently up to ×1.50, then chain 2–3 matches inside 3 seconds!",
-    ["+ Waiting up to 9.5s ramps your next match up to ×1.50. After Match 1, land Match 2 within 3s (×1.15) to stay safe, and land Match 3 within 3s for a ×2.00 finale!", "− After Match 1, failing to land Match 2 inside the 3.0s window costs 1♥!"],
+    "Rest patiently for a boost, then chain 2–3 matches inside 3 seconds!",
+    ["+ Waiting up to 9.5s boosts your next match up to 50% stronger. After Match 1, land Match 2 within 3s to stay safe, and land Match 3 within 3s for Double Damage!", "− After Match 1, failing to land Match 2 inside 3 seconds costs 1 heart!"],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/hourglass", label: "Wait → ×1.50" }, { icon: "lorc/stopwatch", label: "3s Mandatory #2" }, { icon: "lorc/claw-slashes", label: "3rd = ×2.00" }] },
-      coachMark: { on: "viper_strike", text: "Chain started! Land Match 2 within 3 seconds to stay safe, then chain Match 3 for ×2.00!" },
+      demo: { type: "icons", items: [{ icon: "lorc/hourglass", label: "Wait → +50%" }, { icon: "lorc/stopwatch", label: "3s Match #2" }, { icon: "lorc/claw-slashes", label: "3rd = Double" }] },
+      coachMark: { on: "viper_strike", text: "Chain started! Match again in 3s — a 3rd deals Double Damage!" },
     }],
   ["fighter_hare", "fighter", "March Hare: The 4/4 Pocket", "delapouite/rabbit",
     "Hit the pulsing emerald beat pocket — never rush, never drag.",
@@ -603,11 +604,11 @@ const MECH_ROWS: readonly MechRow[] = [
       coachMark: { on: "beat_hit", text: "On-Beat! Stay inside the emerald beat pocket to climb Harmony up to +10 & ×1.25." },
     }],
   ["fighter_monkey", "fighter", "Monkey: Third-Card Crown", "lorc/monkey",
-    "Tap two cheap cards first, then crown your strongest card 3rd for 3× value!",
-    ["+ Your 3rd selected card in a match counts for triple (3×) damage, Holo shine, and Gold coins! Save your biggest Power, Holo, Board-Slot Power, or Gold card for last.", "− Your 1st and 2nd selected cards count for half (0.5×) — tapping a strong card early wastes its bonus!"],
+    "Tap two ordinary cards first, then pick your strongest card 3rd for Triple Damage!",
+    ["+ Your 3rd selected card in a match deals Triple Damage (plus triple Holo shine and Gold coins)! Save your strongest Power, Holo, Board-Slot Power, or Gold card for last.", "− Your 1st and 2nd selected cards count for half — tapping a strong card early wastes its bonus!"],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/crown", label: "3rd Card = 3×" }, { icon: "delapouite/sparkles", label: "1st & 2nd = 0.5×" }, { icon: "lorc/crown-coin", label: "Power, Holo & Gold" }] },
-      coachMark: { on: "monkey_crown", text: "Third-Card Crown! Tap two ordinary cards first, then finish on your strongest card for 3× damage, Holo shine, and Gold!" },
+      demo: { type: "icons", items: [{ icon: "lorc/crown", label: "3rd = Triple" }, { icon: "delapouite/sparkles", label: "1st & 2nd = Half" }, { icon: "lorc/crown-coin", label: "Power, Holo & Gold" }] },
+      coachMark: { on: "monkey_crown", text: "Third-Card Crown! Pick your strongest card 3rd for Triple!" },
     }],
   ["workshop", "feature", "The Workshop", "lorc/gear-hammer",
     "Spend coins on permanent upgrades & weapon tuning at Camp.",
@@ -622,7 +623,7 @@ const MECH_ROWS: readonly MechRow[] = [
       fightTips: [
       { title: "Climb the ladder", text: "Match a simple 1-trait-different match first, then 2-different, then an All Unique Match for chunky base damage and coins!", anchor: "top" },
     ],
-      demo: { type: "icons", items: [{ icon: "lorc/stone-block", label: "1-Different" }, { icon: "lorc/lightning-branches", label: "2-Different (+dmg)" }, { icon: "lorc/rainbow-star", label: "All Unique (Max!)" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/stone-block", label: "1-Different" }, { icon: "lorc/lightning-branches", label: "2-Different (+damage)" }, { icon: "lorc/rainbow-star", label: "All Unique (Max!)" }] },
       enables: "purity",
       coachMark: { on: "purity", text: "Escalating Purity! Rising trait variety deals bonus base damage and drops extra coins." },
     }],
@@ -650,19 +651,19 @@ const MECH_ROWS: readonly MechRow[] = [
     {
       demo: { type: "icons", items: [{ icon: "lorc/gems", label: "Try Weapons" }, { icon: "lorc/trophy", label: "176 Bounties" }, { icon: "lorc/crystal-shine", label: "Win Evos & Gear" }] },
     }],
-  ["set_parry", "rule", "Parrying", "lorc/sword-clash",
-    "Make a match while a foe winds up to Parry & Stagger!",
-    ["Watch the attack bar above the board. While a foe winds up a strike, making ANY valid match parries it (+5 base, ×1.15) and opens a Stagger window.", "Hold your match until the final golden glow to score a PERFECT PARRY — bursting +16 base damage (×1.35), charging all weapon evolutions, and opening an 8-second ×1.35 Stagger (+8 base/match)!"],
+  ["set_parry", "rule", "Countering", "lorc/sword-clash",
+    "Make a match while a foe winds up to shatter their attack for huge Counter damage!",
+    [`Watch the attack bar rise at the bottom of the board. While a foe winds up a strike, making ANY valid match counters it (+${PARRY_RULES.anyParryFlat} base, ×${PARRY_RULES.anyParryMult}) and blasts the enemy back.`, `Hold your match until the glowing gold zone to score a PERFECT COUNTER — exploding for +${PARRY_RULES.perfectParryFlat} base damage (×${PARRY_RULES.perfectParryMult}), +${PARRY_RULES.perfectParryCoins} coins, and charging your evolutions!`],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/sword-clash", label: "Any Match Parries" }, { icon: "lorc/shield-reflect", label: "Gold = Perfect!" }, { icon: "lorc/bright-explosion", label: "+8 & ×1.35 Stagger" }] },
-      coach: "Foe winding up! Make ANY match to Parry (gold = Perfect)!",
+      demo: { type: "icons", items: [{ icon: "lorc/sword-clash", label: "Any Match Counters" }, { icon: "lorc/shield-reflect", label: "Gold = Perfect!" }, { icon: "lorc/bright-explosion", label: `+${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} Burst` }] },
+      coach: "Foe winding up! Make ANY match to Counter (gold = Perfect)!",
     }],
-  ["counter_parry", "rule", "Counter-Parries", "lorc/shield-reflect",
-    "Match the foe’s counter rule to shatter their attack!",
-    ["Tougher foes demand a specific Counter Match during their wind-up — such as 3 Orange cards, 3 Circles, or a Rainbow Match.", "Landing the required Counter Match shatters the attack (+10 base, ×1.25) and opens a 5-second ×1.35 Stagger (+8 base/match — or 8s & +16 base on a golden Perfect Parry)!"],
+  ["counter_parry", "rule", "Specific Counters", "lorc/shield-reflect",
+    "Match the foe’s counter rule to shatter their attack for massive damage!",
+    ["Tougher foes demand a specific Counter Match during their wind-up — such as 3 Orange cards, 3 Circles, or a Rainbow Match.", `Landing the required Counter Match shatters the attack (+${PARRY_RULES.counterParryFlat} base, ×${PARRY_RULES.counterParryMult}) — or hit the golden Perfect zone for a massive +${PARRY_RULES.perfectParryFlat} base & ×${PARRY_RULES.perfectParryMult} explosion!`],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/crystal-shine", label: "Read Counter Rule" }, { icon: "lorc/shield-reflect", label: "Match to Counter" }, { icon: "lorc/bright-explosion", label: "+8 & ×1.35 Stagger" }] },
-      coach: "Watch the counter rule! Match it to Counter & Stagger!",
+      demo: { type: "icons", items: [{ icon: "lorc/crystal-shine", label: "Read Counter Rule" }, { icon: "lorc/shield-reflect", label: "Match to Counter" }, { icon: "lorc/bright-explosion", label: `+${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult} Gold` }] },
+      coach: "Watch the counter rule! Match it to shatter the strike!",
     }],
   ["evo_counter", "feature", "The EVO Counter", "lorc/crystal-shine",
     "Every evolution you pull off raises your EVO Counter by +1 and supercharges your other evolutions!",

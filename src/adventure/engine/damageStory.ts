@@ -508,7 +508,7 @@ export const resolveDamageSourceMeta = (
   if (low === 'all unique' || low === 'all unique match') {
     return { id: 'bonus:all_unique', name: 'All Unique Match', kind: 'bonus', icon: 'lorc/rainbow-star' };
   }
-  if (low.includes('parry') || low.includes('stagger')) return { id: 'bonus:parry', name: 'Parry Counter', kind: 'bonus', icon: 'lorc/sword-clash' };
+  if (low.includes('parry') || low.includes('counter')) return { id: 'bonus:parry', name: 'Parry Counter', kind: 'bonus', icon: 'lorc/sword-clash' };
   if (low.includes('surge')) return { id: 'bonus:surge', name: 'Shading Surge', kind: 'bonus', icon: 'lorc/power-lightning' };
   if (low.includes('holo')) return { id: 'bonus:holo', name: 'Holo Shine', kind: 'bonus', icon: 'delapouite/sparkles' };
   if (low.includes('board-slot power') || low.includes('slot power') || low.includes('board power')) {

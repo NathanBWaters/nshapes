@@ -47,7 +47,6 @@ export interface EnemyTickResult {
 export interface EnemyMatchResult {
   timeDelta: number;
   pointsMultiplier: number;
-  staggerMs?: number;
   cardsToRemove: string[];
   cardsToFlip: string[];
   cardModifications?: { cardId: string; changes: Partial<Card> }[];
@@ -101,7 +100,7 @@ export type EnemyEvent =
   | { type: 'bomb_exploded'; cardId: string }
   | { type: 'time_stolen'; amount: number }
   | { type: 'synapse_linked'; cardIds: string[] }
-  | { type: 'synapse_overload'; multiplier: number; staggerMs: number }
+  | { type: 'synapse_overload'; multiplier: number }
   | { type: 'boss_phase_shift'; phase: 'hyper' | 'stasis'; detail?: string }
   | { type: 'time_shatter'; charges: number; multiplier: number };
 

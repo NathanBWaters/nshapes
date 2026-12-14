@@ -27,8 +27,6 @@ export const COOP_MAX_FIGHT_TIMER_MS = COOP_MAX_FIGHT_TIMER_SEC * 1000;
 export const COOP_RECONNECT_GRACE_MS = 60_000;
 export const COOP_ROOM_IDLE_TTL_MS = 30 * 60 * 1000;
 export const COOP_DEFAULT_MAX_HEARTS = 5;
-export const COOP_DEFAULT_PARRY_STAGGER_MS = 4500;
-export const COOP_PERFECT_PARRY_STAGGER_MS = 6500;
 
 export const COOP_ROOM_MODES = ['summit', 'adventure'] as const;
 export type CoopRoomMode = (typeof COOP_ROOM_MODES)[number];
@@ -44,13 +42,13 @@ export type CoopPhase = (typeof COOP_PHASES)[number];
 export const COOP_NODE_KINDS = ['skirmish', 'elite', 'shop', 'campfire', 'event', 'treasure', 'boss'] as const;
 export type CoopNodeKind = (typeof COOP_NODE_KINDS)[number];
 export type CoopRole = 'host' | 'guest';
-export const COOP_PARRY_PHASES = ['calm', 'windup', 'staggered'] as const;
+export const COOP_PARRY_PHASES = ['calm', 'windup'] as const;
 export type CoopParryPhase = (typeof COOP_PARRY_PHASES)[number];
 export const COOP_GIFT_KINDS = ['wild_card', 'heal', 'cleanse', 'shop_gift'] as const;
 export type CoopGiftKind = (typeof COOP_GIFT_KINDS)[number];
 export const COOP_EMOTE_KINDS = ['cheer', 'nice', 'parry', 'help', 'gift', 'ready'] as const;
 export type CoopEmoteKind = (typeof COOP_EMOTE_KINDS)[number];
-export type CoopErrorCode = 'INVALID_MESSAGE' | 'ROOM_FULL' | 'NOT_HOST' | 'NOT_READY' | 'INVALID_PHASE' | 'ROOM_NOT_FOUND' | 'GRACE_EXPIRED' | 'INTERNAL_ERROR';
+export type CoopErrorCode = 'INVALID_MESSAGE' | 'ROOM_FULL' | 'NOT_HOST' | 'NOT_READY' | 'INVALID_PHASE' | 'ROOM_NOT_FOUND' | 'GRACE_EXPIRED' | 'KICKED_BY_HOST' | 'INTERNAL_ERROR';
 export const COOP_COSMETIC_SLOTS = ['hat', 'eyewear', 'neck', 'outfit', 'cape', 'prop'] as const;
 export type CoopCosmeticSlot = (typeof COOP_COSMETIC_SLOTS)[number];
 export const COOP_EYE_STYLE_IDS = ['happy_arcs', 'chill_lines', 'diamond_gleam', 'googly_wide', 'star_eyes', 'spiral_swirl', 'plus_cross', 'sleepy_lids', 'target_rings', 'cozy_dots'] as const;
@@ -155,9 +153,9 @@ export type CoopClientMessage =
   | { type: 'VOTE_NODE'; nodeId: string | null; nodeKind?: CoopNodeKind; nextPhase?: Exclude<CoopPhase, 'lobby' | 'map'>; confirm?: boolean }
   | { type: 'PHASE_READY'; ready: boolean; nextPhase?: CoopPhase; act?: number; floor?: number; force?: boolean }
   | { type: 'CANCEL_PREVIEW' }
-  | { type: 'START_FIGHT'; fightId?: string; nodeId: string; foeName: string; bossMaxHp: number; totalWaves?: number; waveMaxHps?: number[]; waveFoeNames?: string[]; moveLimit?: number; levelId?: string; timerSec?: number; parryCooldownMs?: number; parryWindupMs?: number; parryStaggerMs?: number }
+  | { type: 'START_FIGHT'; fightId?: string; nodeId: string; foeName: string; bossMaxHp: number; totalWaves?: number; waveMaxHps?: number[]; waveFoeNames?: string[]; moveLimit?: number; levelId?: string; timerSec?: number; parryCooldownMs?: number; parryWindupMs?: number }
   | { type: 'DEAL_DAMAGE'; amount: number; setIndex?: number; combo?: number; isRainbow?: boolean; isPerfect?: boolean; label?: string; waveIndex?: number }
-  | { type: 'PARRY_REPORT'; kind: 'parry' | 'perfect' | 'windup_start' | 'windup_expired'; parryPhase?: CoopParryPhase; msLeft?: number; durationMs?: number; staggerMs?: number }
+  | { type: 'PARRY_REPORT'; kind: 'parry' | 'perfect' | 'windup_start' | 'windup_expired'; parryPhase?: CoopParryPhase; msLeft?: number; durationMs?: number }
   | { type: 'BOARD_COUNTER_STATUS'; hasCounter: boolean }
   | { type: 'SYNERGY_DELTA'; deltas: Partial<CoopSynergyCounters> }
   | { type: 'PLAYER_HEART_UPDATE'; hearts: number; maxHearts?: number; combo?: number }
@@ -172,6 +170,7 @@ export type CoopClientMessage =
   | { type: 'SELECT_ADVENTURE_LEVEL'; levelId: string; openPreview?: boolean }
   | { type: 'PLAYER_MOVES_EXHAUSTED'; movesUsed?: number }
   | { type: 'RETURN_TO_ADVENTURE_MAP' }
+  | { type: 'KICK_PLAYER'; targetPlayerId: string }
   | { type: 'LEAVE_LOBBY' };
 
 export type CoopServerMessage =
@@ -584,7 +583,6 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
         ...(levelId ? { levelId } : {}), ...(timerSec !== undefined ? { timerSec } : {}),
         ...(isFiniteNum(obj.parryCooldownMs) ? { parryCooldownMs: clampInt(obj.parryCooldownMs, 500, 60_000) } : {}),
         ...(isFiniteNum(obj.parryWindupMs) ? { parryWindupMs: clampInt(obj.parryWindupMs, 500, 60_000) } : {}),
-        ...(isFiniteNum(obj.parryStaggerMs) ? { parryStaggerMs: clampInt(obj.parryStaggerMs, 500, 30_000) } : {}),
       };
     }
     case 'DEAL_DAMAGE': {
@@ -607,7 +605,6 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
         ...(isCoopParryPhase(obj.parryPhase) ? { parryPhase: obj.parryPhase } : {}),
         ...(isFiniteNum(obj.msLeft) ? { msLeft: clampInt(obj.msLeft, 0, 60_000) } : {}),
         ...(isFiniteNum(obj.durationMs) ? { durationMs: clampInt(obj.durationMs, 0, 60_000) } : {}),
-        ...(isFiniteNum(obj.staggerMs) ? { staggerMs: clampInt(obj.staggerMs, 500, 30_000) } : {}),
       };
     }
     case 'BOARD_COUNTER_STATUS': return typeof obj.hasCounter === 'boolean' ? { type: 'BOARD_COUNTER_STATUS', hasCounter: obj.hasCounter } : null;
@@ -666,6 +663,10 @@ export function parseClientMessage(raw: unknown): CoopClientMessage | null {
     }
     case 'PLAYER_MOVES_EXHAUSTED':
       return { type: 'PLAYER_MOVES_EXHAUSTED', ...(isNonNeg(obj.movesUsed) ? { movesUsed: clampInt(obj.movesUsed, 0, 9999) } : {}) };
+    case 'KICK_PLAYER': {
+      const targetPlayerId = sanitizeStr(obj.targetPlayerId, 64);
+      return targetPlayerId ? { type: 'KICK_PLAYER', targetPlayerId } : null;
+    }
     default: return null;
   }
 }

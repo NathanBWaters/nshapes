@@ -167,7 +167,7 @@ describe('Spotlight Coach System', () => {
       const rewardTour = getTour('spire_reward_draft');
       expect([rewardTour.steps.every(s => s.interaction === 'pause'), rewardTour.steps.some(s => s.targetId === 'spire:reward-first-pick')]).toEqual([true, false]);
       expect(rewardTour.steps[0].body).toContain('color-coded Synergy');
-      expect(rewardTour.steps[0].body).toContain('20¢');
+      expect(rewardTour.steps[0].body).toContain('20 coins');
 
       const spireMapTour = getTour('spire_map_intro');
       expect(spireMapTour.steps.map(s => s.targetId)).toEqual(['spire:header-stats', 'spire:build-btn']);
@@ -210,7 +210,7 @@ describe('Spotlight Coach System', () => {
         [{ parryPhase: 'windup', parryCounterKind: 'any', hasMarked: true }, 'combat_counter_bar'],
         [{ parryPhase: 'windup', parryCounterKind: 'color', hasMarked: true }, 'combat_counter_specific'],
         [{ parryPhase: 'calm', surgeActive: true, hasMarked: true }, 'combat_shading_surge'],
-        [{ parryPhase: 'staggered', hasEvolvedWeapon: true, hasSnare: true }, 'combat_evolution_ignited'],
+        [{ parryPhase: 'calm', hasEvolvedWeapon: true, hasSnare: true }, 'combat_evolution_ignited'],
         [{ parryPhase: 'calm', hasSnare: true, hasHazard: true, hazardKind: 'bomb' }, 'combat_snare_card'],
         [{ parryPhase: 'calm', hasHazard: true, hazardKind: 'bomb', hasMarked: true }, 'combat_hazard_bomb'],
         [{ parryPhase: 'calm', hasInactivityBar: true, hasMarked: true }, 'combat_inactivity_bar'],
@@ -313,7 +313,7 @@ describe('Spotlight Coach System', () => {
       expect([Boolean(utils.getByTestId('spotlight-speaker-left')), Boolean(utils.getByText('Incoming Enemy Attack!'))]).toEqual([true, true]);
 
       fireEvent.press(utils.getByTestId('spotlight-next'));
-      await waitFor(() => { expect(utils.getByText(/Gold Zone = Perfect Parry/)).toBeTruthy(); });
+      await waitFor(() => { expect(utils.getByText(/Gold Zone = Huge Explosion!/)).toBeTruthy(); });
       fireEvent.press(utils.getByTestId('spotlight-next'));
       await waitFor(() => { expect(utils.queryByTestId('spotlight-overlay')).toBeNull(); });
       expect(SpotlightStorage.hasSeen('combat_counter_bar')).toBe(true);
@@ -353,7 +353,7 @@ describe('Spotlight Coach System', () => {
 
         now += 300;
         fireEvent.press(utils.getByTestId('spotlight-scrim'));
-        await waitFor(() => { expect(utils.getByText(/Gold Zone = Perfect Parry/)).toBeTruthy(); });
+        await waitFor(() => { expect(utils.getByText(/Gold Zone = Huge Explosion!/)).toBeTruthy(); });
         fireEvent.press(utils.getByTestId('spotlight-next'));
         await waitFor(() => { expect(utils.queryByTestId('spotlight-overlay')).toBeNull(); });
       } finally { nowSpy.mockRestore(); }

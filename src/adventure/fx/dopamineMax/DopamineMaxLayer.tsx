@@ -254,12 +254,22 @@ export const weaponStampBeatsOf = (
   return out;
 };
 
+const counterBarShatterChunks = (bar: Rect): Rect[] => {
+  const segW = Math.max(24, bar.w / 3);
+  return [
+    { x: bar.x, y: bar.y, w: segW, h: bar.h },
+    { x: bar.x + segW, y: bar.y, w: segW, h: bar.h },
+    { x: bar.x + segW * 2, y: bar.y, w: Math.max(24, bar.w - segW * 2), h: bar.h },
+  ];
+};
+
 export const buildDopamineBursts = (
   beats: readonly Beat[], anchors: Anchors, initialLeadRects: readonly Rect[] = [], opts?: { edgeBounce?: boolean },
 ): { bursts: DopamineBurstPayload[]; lastLeadRects: Rect[] } => {
   const boardRect = anchors.rect('board');
   const foeRect = anchors.rect('foe');
   const fighterRect = anchors.rect('fighter');
+  const counterBarRect = anchors.rect('counterBar');
   const dominance = resolveSlotDominantBeats(beats, anchors, initialLeadRects);
   let leadRects: Rect[] = [...initialLeadRects];
   const out: DopamineBurstPayload[] = [];
@@ -269,6 +279,11 @@ export const buildDopamineBursts = (
     const profile = profileForBeat(beat);
     const resolved = resolveBeatSlots(beat, anchors, leadRects, boardRect);
     if (beat.lead && resolved.launchSlots.length > 0) leadRects = resolved.launchSlots;
+    const isCounterExplosion = beat.event.type === 'parry' || beat.event.type === 'perfect_parry';
+    const isPerfectCounter = beat.event.type === 'perfect_parry';
+    const burstSlotRects = isCounterExplosion && counterBarRect
+      ? counterBarShatterChunks(counterBarRect)
+      : resolved.slotRects;
 
     const effectiveProfile: WeaponVfxProfile = resolved.isFollowUpUtility
       ? { ...profile, intensity: Math.min(0.92, profile.intensity ?? 1), particles: { ...profile.particles, ttlMs: Math.min(420, profile.particles.ttlMs) } }
@@ -278,26 +293,31 @@ export const buildDopamineBursts = (
     const sourceRect = sourceAnchor ? anchors.rect(sourceAnchor) : null;
     const sourcePoint = sourceRect ? centerOf(sourceRect) : beat.lead && fighterRect ? centerOf(fighterRect) : null;
     const targetRect = beat.flies && beat.row.to && beat.row.to !== 'board' ? anchors.rect(beat.row.to) : null;
-    const bigTier = beat.bigTier ?? beat.tier;
+    const bigTier = isPerfectCounter ? Math.max(3, beat.bigTier ?? beat.tier) : beat.bigTier ?? beat.tier;
     const foeOrSour = isFoeOrSourBeat(beat);
     const isDominantOnSlot = foeOrSour
       ? false
-      : resolved.slotRects.length === 0 || resolved.slotRects.some(r => dominance.dominantBeatKeyBySlotKey.get(slotRectKey(r)) === beat.key);
+      : isCounterExplosion
+        ? true
+        : resolved.slotRects.length === 0 || resolved.slotRects.some(r => dominance.dominantBeatKeyBySlotKey.get(slotRectKey(r)) === beat.key);
     const beatArtwork = !beat.lead && !foeOrSour ? resolveBeatWeaponArtwork(beat) : null;
-    const explosionDelayMs = !beat.lead && !beat.finishingBlow && !foeOrSour && Boolean(beatArtwork || effectiveProfile.icon)
+    const explosionDelayMs = !beat.lead && !beat.finishingBlow && !foeOrSour && !isCounterExplosion && Boolean(beatArtwork || effectiveProfile.icon)
       ? ACT1_EXPLOSION_DELAY_MS : 0;
     const homingTargetPoint = !foeOrSour && foeRect ? foeContactEdgeOf(foeRect) : null;
     const homingCount = homingTargetPoint
-      ? (resolved.isFollowUpUtility ? 6 : Math.max(6, Math.min(9, 7 + Math.min(2, Math.max(0, bigTier)))))
+      ? isCounterExplosion
+        ? (isPerfectCounter ? 14 : 10)
+        : (resolved.isFollowUpUtility ? 6 : Math.max(6, Math.min(9, 7 + Math.min(2, Math.max(0, bigTier)))))
       : undefined;
 
     out.push({
-      id: beat.key, profile: effectiveProfile, sourcePoint, slotRects: resolved.slotRects,
+      id: beat.key, profile: effectiveProfile, sourcePoint, slotRects: burstSlotRects,
       targetPoint: targetRect ? centerOf(targetRect) : null, boardRect,
       step: beat.step, bigTier, isLeadSet: beat.lead,
       isRainbow: beat.event.type === 'rainbow' || beat.event.type === 'purity_max' || Boolean(profile.rainbow),
       delayMs: 0, explosionDelayMs, homingTargetPoint, homingCount,
-      damage: beat.damage, isDominantOnSlot, cardDestruction: effectiveProfile.destruction,
+      damage: isCounterExplosion ? Math.max(beat.damage, isPerfectCounter ? 120 : 60) : beat.damage,
+      isDominantOnSlot, cardDestruction: effectiveProfile.destruction,
       isFoeOrSour: foeOrSour, isFinishingBlow: Boolean(beat.finishingBlow),
       edgeBounce: Boolean(opts?.edgeBounce), seed: hashBeatSeed(beat.key),
     });

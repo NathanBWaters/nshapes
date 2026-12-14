@@ -61,9 +61,9 @@ export interface SummitDailyMutator { id: SummitDailyMutatorId; name: string; ta
 const MUTATOR_ROWS: readonly (readonly [SummitDailyMutatorId, string, string, string, IconName, string])[] = [
   ['catalyst_surge', 'Evolution Surge', 'Weapon evolutions power up faster across the entire climb.', 'Start with +1 Evolution Lab tier — permanent evolutions need 1 fewer step to power up again (minimum 2).', 'lorc/crystal-shine', '#7C3AED'],
   ['double_elites', 'Double Elites', 'More Elites stalk the trail — richer bounties await.', '+1 Elite room per Act map and +35% bonus coins from every Elite victory.', 'lorc/daemon-skull', '#B91C1C'],
-  ['gamble_mastery', 'Gamble Mastery', 'High-stakes board tricks take center stage.', 'Start with +45¢, +1 Hint, and boosted Board Gamble offers.', 'delapouite/rolling-dices', '#D97706'],
-  ['hyper_parries', 'Hyper Parries', 'Snappier wind-ups with lucrative counter bounties.', 'Foes wind up 12% faster, and every Parry pays +8¢ bonus gold.', 'lorc/shield-reflect', '#0F766E'],
-  ['golden_bazaar', 'Golden Bazaar', 'Flush purse & bargain shelves at every Merchant Tent.', 'Start with +60¢ and enjoy 15% off all Merchant Shop wares.', 'lorc/crown-coin', '#B45309'],
+  ['gamble_mastery', 'Gamble Mastery', 'High-stakes board tricks take center stage.', 'Start with +45 coins, +1 Hint, and boosted Board Gamble offers.', 'delapouite/rolling-dices', '#D97706'],
+  ['hyper_parries', 'Hyper Parries', 'Snappier wind-ups with lucrative counter bounties.', 'Foes wind up 12% faster, and every Parry pays +8 bonus coins.', 'lorc/shield-reflect', '#0F766E'],
+  ['golden_bazaar', 'Golden Bazaar', 'Flush purse & bargain shelves at every Merchant Tent.', 'Start with +60 coins and enjoy 15% off all Merchant Shop wares.', 'lorc/crown-coin', '#B45309'],
   ['glass_sprint', 'Starfall Sprint', 'Leaner hearts, sharper hits from Floor 1.', 'Start with −1 Max Heart (min 3), +2 flat match damage, and +1 Starting Hint.', 'lorc/comet-spark', '#1D4ED8'],
 ];
 export const SUMMIT_DAILY_MUTATORS: readonly SummitDailyMutator[] = MUTATOR_ROWS.map(

@@ -64,7 +64,7 @@ export const FINALE_BOSS_PROFILES: Readonly<Record<FinaleBossSlug, FinaleBossPro
     "taunt": "Foolish Earth-fluffs! I AM ALL THE BRAINS—and your match-math is TOO FUN to stop!",
     "shortHint": "Synapse Chains + Switch Patterns",
     "prepHint": "Draft versatile Rainbow, Mark & Evolution tools — switch match patterns to beat Brainwave Audit and clear all 3 Synapse cards for ×2.5 Overload!",
-    "signatureMechanic": "Hive-Mind Sync & Synapse Overload: every 20s links 3 cards with Synapse Chains and audits your last-repeated pattern; matching all 3 Synapse cards triggers Brain-Melt Overload (×2.5 damage + 6s Stagger).",
+    "signatureMechanic": "Hive-Mind Sync & Synapse Overload: every 20s links 3 cards with Synapse Chains and audits your last-repeated pattern; matching all 3 Synapse cards triggers Brain-Melt Overload (×2.5 damage).",
     "parryCadence": "Cerebral Override — alternates All Unique & 2 Traits Same (−2 ♥ Heavy Slam).",
     "accentColor": "#F472B6",
     "cosmeticRewardIds": [

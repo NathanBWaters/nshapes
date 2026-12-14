@@ -21,7 +21,7 @@ import { getPassive } from '../data/passives';
 import { MECHANICS } from '../data/mechanics';
 import { WEAPON_EVOLUTIONS, evolutionsForWeapon } from '../data/evolutions';
 import { CAMPAIGN_FEATURES } from '../data/features';
-import { unlockHint, unlockSource } from '../data/rewards';
+import { unlockSource } from '../data/rewards';
 import { buildAdaptiveEvolutionMechanic, evolutionsMechanicId } from '../lessons';
 import { equippedEvolutionOf, isBiomeOpen, isMechanicKnown } from '../progress';
 import { buildWeaponEvolutionVM, type WeaponEvolutionVM } from '../ui/evolutionViewModel';
@@ -130,6 +130,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
       if (!w || allDefs.length === 0) continue;
       const equippedId = equippedEvolutionOf(save, weaponId);
       const unlockedDefs = allDefs.filter(d => unlockedEvoSet.has(d.id));
+      const ownedWeapon = ownedWeaponSet.has(weaponId);
       const items = [...unlockedDefs, ...allDefs.filter(d => !unlockedEvoSet.has(d.id))]
         .map(d => {
           const unlocked = unlockedEvoSet.has(d.id);
@@ -139,13 +140,16 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
           if ((evoFilter === 'unlocked' && !item.unlocked) || (evoFilter === 'locked' && item.unlocked) || (evoFilter === 'discovered' && !item.discovered)) return false;
           if (!q) return true;
           if (item.unlocked) {
-            return `${w.name} ${item.vm.name} ${item.vm.conditionFull} ${item.vm.effectText} ${item.vm.synergyEdges.map(e => `${e.shortRoleLabel} ${e.label}`).join(' ')}`.toLowerCase().includes(q);
+            return `${ownedWeapon ? w.name : 'mystery weapon'} ${item.vm.name} ${item.vm.conditionFull} ${item.vm.effectText} ${item.vm.synergyEdges.map(e => `${e.shortRoleLabel} ${e.label}`).join(' ')}`.toLowerCase().includes(q);
+          }
+          if (!ownedWeapon) {
+            return 'mystery weapon locked'.includes(q);
           }
           const reqW = item.vm.unlockBounty?.requiresWeapon ? armoryBaseWeapon(item.vm.unlockBounty.requiresWeapon)?.name ?? '' : '';
           return `${w.name} locked ${item.vm.unlockBounty?.name ?? ''} ${item.vm.unlockBounty?.description ?? ''} ${reqW} ${item.vm.unlockHintText ?? ''}`.toLowerCase().includes(q);
         });
       if (items.length === 0) continue;
-      out.push({ weaponId, weaponName: w.name, ownedWeapon: ownedWeaponSet.has(weaponId), unlockedCount: unlockedDefs.length, totalCount: allDefs.length, items });
+      out.push({ weaponId, weaponName: ownedWeapon ? w.name : 'Mystery Weapon', ownedWeapon, unlockedCount: unlockedDefs.length, totalCount: allDefs.length, items });
     }
     return out.sort((a, b) => (a.ownedWeapon === b.ownedWeapon ? 0 : a.ownedWeapon ? -1 : 1) || b.unlockedCount - a.unlockedCount || a.weaponName.localeCompare(b.weaponName));
   }, [evoQuery, evoFilter, save, unlockedEvoSet, discoveredEvoSet, ownedWeaponSet, colorblind, labTier]);
@@ -229,7 +233,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                   {k ? <PaperSticker borderPx={1.3} showShadow={false}><Icon name={m.icon} size={26} color={INK} /></PaperSticker> : <Icon name="lorc/uncertainty" size={26} color={PAPER.inkSoft} />}
                 </View>
                 <Text style={st.name} numberOfLines={2}>{k ? m.title : '???'}</Text>
-                <Text style={st.where} numberOfLines={1}>{where}</Text>
+                <Text style={st.where} numberOfLines={1}>{k ? where : 'Locked'}</Text>
               </PaperSurface>
             </TouchableOpacity>
           ))}
@@ -261,8 +265,8 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                       {met ? <FighterAvatar character={f.name} size={46} animate={false} lightweight /> : <Silhouette icon={f.icon} size={22} light />}
                     </View>
                     <View style={[st.flexCol, { gap: 2 }]}>
-                      <Text style={st.recipeName} numberOfLines={1}>{met ? f.name : '??? Fighter'}</Text>
-                      <Text style={st.recipeBadge}>{met ? f.blurb : unlockHint({ kind: 'fighter', id: f.name }, save) ?? ''}</Text>
+                      <Text style={st.recipeName} numberOfLines={1}>{met ? f.name : 'Mystery Friend'}</Text>
+                      <Text style={st.recipeBadge}>{met ? f.blurb : 'Rescue by playing Adventure Mode'}</Text>
                     </View>
                   </View>
                   {met && (
@@ -320,20 +324,30 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
           ListEmptyComponent={<View style={st.emptyBox}><Text style={st.howBody}>No evolutions match this filter yet.</Text></View>}
           renderItem={({ item: group }) => {
             const w = armoryBaseWeapon(group.weaponId);
+            const unownedLockedOnly = !group.ownedWeapon && group.items.every(it => !it.unlocked);
             return (
-              <PaperSurface testID={`guide-evo-weapon-${group.weaponId}`} tone="cream" stitched stitchInset={4} elevation="sm" radius={12} borderWidth={1.75} borderColor={group.unlockedCount > 0 ? PAPER.kraftRim : '#C6B79E'} style={st.cardLedge} contentStyle={st.recipeCard}>
+              <PaperSurface testID={`guide-evo-weapon-${group.weaponId}`} tone={group.ownedWeapon ? 'cream' : 'creamMuted'} stitched={group.ownedWeapon} stitchInset={4} elevation={group.ownedWeapon ? 'sm' : 'none'} radius={12} borderWidth={1.75} borderColor={group.unlockedCount > 0 ? PAPER.kraftRim : '#C6B79E'} style={st.cardLedge} contentStyle={st.recipeCard}>
                 <View style={st.weaponGroupHead}>
-                  {w && <View style={st.weaponAvatarPlate}><WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={34} /></View>}
+                  {group.ownedWeapon && w ? (
+                    <View style={st.weaponAvatarPlate}><WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={34} /></View>
+                  ) : (
+                    <View style={st.weaponAvatarPlate}><Silhouette icon="lorc/uncertainty" size={20} light /></View>
+                  )}
                   <View style={st.flexCol}>
-                    <Text style={st.weaponGroupName} numberOfLines={1}>{group.weaponName}</Text>
-                    <Text style={st.weaponGroupSub}>{group.ownedWeapon ? 'In Armory' : 'Armory weapon'} · {group.unlockedCount}/{group.totalCount} unlocked</Text>
+                    <Text style={st.weaponGroupName} numberOfLines={1}>{group.ownedWeapon ? group.weaponName : 'Mystery Weapon'}</Text>
+                    <Text style={st.weaponGroupSub}>{group.ownedWeapon ? 'In Armory' : 'Unlock by playing'} · {group.unlockedCount}/{group.totalCount} unlocked</Text>
                   </View>
                   <View style={st.pipsRow}>
                     {Array.from({ length: group.totalCount }, (_, idx) => <View key={idx} style={[st.evoPip, idx < group.unlockedCount && st.evoPipOn]} />)}
                   </View>
                 </View>
                 <View style={{ gap: 7 }}>
-                  {group.items.map(({ vm, unlocked, discovered, equipped }) => unlocked ? (
+                  {unownedLockedOnly ? (
+                    <View style={st.mysteryWeaponNote} testID={`guide-evo-mystery-${group.weaponId}`}>
+                      <Icon name="lorc/padlock" size={14} color={PAPER.inkSoft} noShadow />
+                      <Text style={st.mysteryWeaponNoteText}>Discover this Mystery Weapon in Adventure Mode to reveal its Evolutions.</Text>
+                    </View>
+                  ) : group.items.map(({ vm, unlocked, discovered, equipped }) => unlocked ? (
                     <View key={vm.id} testID={`guide-evo-${vm.id}`} style={[st.evoItemRow, equipped && st.evoItemEquipped]}>
                       <View style={st.evoMiniIcon}><Icon name={vm.icon} size={15} color={INK} noShadow /></View>
                       <View style={[st.flexCol, { gap: 2 }]}>
@@ -359,8 +373,13 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
                         )}
                       </View>
                     </View>
-                  ) : (
+                  ) : group.ownedWeapon ? (
                     <LockedEvolutionCard key={vm.id} option={vm} saveContext={save} onJumpToBounty={save.bountiesUnlocked ? onJumpToBounty : undefined} testID={`guide-evo-${vm.id}`} />
+                  ) : (
+                    <View key={vm.id} testID={`guide-evo-${vm.id}`} style={st.mysteryWeaponNote}>
+                      <Icon name="lorc/padlock" size={14} color={PAPER.inkSoft} noShadow />
+                      <Text style={st.mysteryWeaponNoteText}>Mystery Evolution · Unlock by playing</Text>
+                    </View>
                   ))}
                 </View>
               </PaperSurface>
@@ -459,6 +478,8 @@ const st = StyleSheet.create({
   evoSynPill: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 999, borderWidth: 1, paddingHorizontal: 5.5, paddingVertical: 1 },
   evoSynPillAnti: { borderStyle: 'dashed' },
   evoSynText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '800', color: INK },
+  mysteryWeaponNote: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: PAPER.creamDeep, borderRadius: 10, borderWidth: 1.25, borderStyle: 'dashed', borderColor: '#CBB89A', paddingHorizontal: 10, paddingVertical: 8 },
+  mysteryWeaponNoteText: { flex: 1, flexShrink: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: PAPER.inkMuted },
 });
 
 export default FieldGuide;

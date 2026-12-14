@@ -2,11 +2,12 @@
  * Canonical Shared Battle HUD Primitives & Layout Styles (`BattleHudShared.tsx`).
  * Single source of truth imported by `AdventureRun.tsx` and `BattleReplayStage.tsx`.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
+  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
+import Icon from '@/components/Icon';
 import { CraftIcon, NB3_ASSETS, PaperTextureLayer } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
@@ -15,10 +16,10 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
-import { EASE, MS, SPRING } from '@/utils/motion';
+import { EASE, MS, SPRING, STAYS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { ChallengeProgress } from '../engine/challenges';
-import { fxClock, fxMs } from '../fx/clock';
+import { fxMs } from '../fx/clock';
 import { CENTER, FILL_LEFT, FLEX_MIN, ROW, ROW_BETWEEN, TABULAR, paperPill, plateOffsets } from './armoryHudShared';
 import { hitSlopFor, NOOP } from './PassiveChips';
 import { INK } from './ui';
@@ -30,11 +31,21 @@ const NB3_TRANSPARENT = {
   overflow: 'visible' as const, shadowOpacity: 0, elevation: 0,
 };
 
-/** Foe HP bar: GPU-composited `scaleX` fill + delayed pale damage trail. */
+/** Adaptive segment count (4–10) for the enemy HP bar based on max HP and boss status. */
+export const hpSegmentCount = (max: number, isBoss = false): number => {
+  if (isBoss) return 10;
+  if (max <= 60) return 4;
+  if (max <= 150) return 5;
+  if (max <= 350) return 6;
+  if (max <= 900) return 8;
+  return 10;
+};
+
+/** Foe HP bar: vivid segmented red GPU-composited `scaleX` fill + delayed pale damage trail. */
 export const HpBar: React.FC<{
-  hp: number; max: number; endless?: boolean; rivalPacePct?: number | null; rivalName?: string;
+  hp: number; max: number; endless?: boolean; isBoss?: boolean; rivalPacePct?: number | null; rivalName?: string;
   fromHp?: number; playNonce?: number; reduced?: boolean; hpSuffix?: string;
-}> = ({ hp, max, endless, rivalPacePct = null, rivalName, fromHp, playNonce = 0, reduced = false, hpSuffix = '' }) => {
+}> = ({ hp, max, endless, isBoss = false, rivalPacePct = null, rivalName, fromHp, playNonce = 0, reduced = false, hpSuffix = '' }) => {
   const appActive = useAppActive();
   const osReducedMotion = useReducedMotion();
   const reducedMotion = reduced || osReducedMotion;
@@ -88,7 +99,8 @@ export const HpBar: React.FC<{
   const trailStyle = useAnimatedStyle(() => ({ opacity: trail.value <= 0.001 ? 0 : 1, transform: [{ scaleX: Math.max(0.0001, trail.value) }] }));
   const shownHp = Math.max(0, Math.round(hp));
   const shownMax = Math.round(max);
-  const fillBg = endless ? PAPER.crimson : pct > 0.5 ? '#C74941' : pct > 0.25 ? PAPER.terracotta : PAPER.crimsonDark;
+  const fillBg = endless ? '#EF3B36' : pct > 0.5 ? '#EF3B36' : pct > 0.25 ? '#F9572A' : '#E11D48';
+  const segments = endless ? 0 : hpSegmentCount(safeMax, isBoss);
 
   return (
     <View testID="run-foe-hp" style={battleHudStyles.hpTrack} accessibilityLabel={endless ? 'Foe health: endless' : `Foe health ${shownHp} of ${shownMax}`}>
@@ -96,11 +108,30 @@ export const HpBar: React.FC<{
       <View pointerEvents="none" style={battleHudStyles.hpFillClip}>
         <Animated.View testID="run-foe-hp-trail" style={[battleHudStyles.hpFill, battleHudStyles.hpTrail, trailStyle]} />
         <Animated.View testID="run-foe-hp-fill" style={[battleHudStyles.hpFill, { backgroundColor: fillBg }, fillStyle]}>
-          <PaperTextureLayer tone="cream" opacity={0.22} />
+          <PaperTextureLayer tone="cream" opacity={0.14} />
           <View pointerEvents="none" style={battleHudStyles.hpFillGloss} />
           <View pointerEvents="none" style={battleHudStyles.hpFillShade} />
         </Animated.View>
         <View pointerEvents="none" style={battleHudStyles.hpTopCatchlight} />
+        {segments > 1 && (
+          <View testID="run-foe-hp-segments" pointerEvents="none" style={battleHudStyles.hpSegmentsLayer}>
+            {Array.from({ length: segments - 1 }, (_, i) => {
+              const idx = i + 1;
+              const isMajor = segments >= 10 && idx % 5 === 0;
+              return (
+                <View
+                  key={idx}
+                  testID={isMajor ? `run-foe-hp-tick-major-${idx}` : `run-foe-hp-tick-${idx}`}
+                  style={[
+                    battleHudStyles.hpSegmentTick,
+                    isMajor && battleHudStyles.hpSegmentTickMajor,
+                    { left: `${(idx / segments) * 100}%` },
+                  ]}
+                />
+              );
+            })}
+          </View>
+        )}
       </View>
       {!endless && rivalPacePct !== null && (
         <View
@@ -121,60 +152,128 @@ export const HpBar: React.FC<{
   );
 };
 
-/** The ★★★ goal strip under the fight; pops on progress and turns teal when met. */
+const OBJECTIVE_COMPLETE_HOLD_MS = 550;
+const OBJECTIVE_FADE_MS = MS.quick;
+
+/** Holds a newly completed non-preservation objective briefly, then fades out cleanly (zero bounce) and unmounts. */
+function useDismissOnComplete(met: boolean, isPreservation: boolean, reducedMotion: boolean) {
+  const [dismissed, setDismissed] = useState(false);
+  const prevMetRef = useRef(met);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const opacity = useSharedValue(1);
+  const translateY = useSharedValue(0);
+
+  useEffect(() => {
+    const clearTimers = () => {
+      if (holdTimerRef.current) { clearTimeout(holdTimerRef.current); holdTimerRef.current = null; }
+      if (fadeTimerRef.current) { clearTimeout(fadeTimerRef.current); fadeTimerRef.current = null; }
+    };
+    const wasMet = prevMetRef.current;
+    prevMetRef.current = met;
+
+    if (!met) {
+      clearTimers();
+      cancelAnimation(opacity);
+      cancelAnimation(translateY);
+      opacity.value = 1;
+      translateY.value = 0;
+      setDismissed(false);
+      return;
+    }
+    if (isPreservation || wasMet) return;
+
+    clearTimers();
+    const holdMs = fxMs(OBJECTIVE_COMPLETE_HOLD_MS);
+    const fadeMs = reducedMotion ? fxMs(MS.feedback) : fxMs(OBJECTIVE_FADE_MS);
+    holdTimerRef.current = setTimeout(() => {
+      holdTimerRef.current = null;
+      opacity.value = withTiming(0, { duration: fadeMs, easing: EASE.exitSoft, ...(reducedMotion ? STAYS : {}) });
+      if (!reducedMotion) {
+        translateY.value = withTiming(-3, { duration: fadeMs, easing: EASE.exitSoft });
+      }
+      fadeTimerRef.current = setTimeout(() => {
+        fadeTimerRef.current = null;
+        setDismissed(true);
+      }, fadeMs + 16);
+    }, holdMs);
+  }, [met, isPreservation, reducedMotion, opacity, translateY]);
+
+  useEffect(() => () => {
+    if (holdTimerRef.current) { clearTimeout(holdTimerRef.current); holdTimerRef.current = null; }
+    if (fadeTimerRef.current) { clearTimeout(fadeTimerRef.current); fadeTimerRef.current = null; }
+    cancelAnimation(opacity);
+    cancelAnimation(translateY);
+  }, [opacity, translateY]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
+
+  return { dismissed, animStyle };
+}
+
+/** The ★★★ goal strip under the fight; zero bounce, chimes on completion, and cleanly dismisses completed progressive goals. */
 export const ChallengeStrip: React.FC<{
-  text: string; met: boolean; failed: boolean; starLabel?: string;
+  text: string; met: boolean; failed: boolean; isPreservation?: boolean; starLabel?: string;
   secondaryGoal?: ChallengeProgress; secondaryStarLabel?: string;
   guardPress?: boolean; noBottomBleed?: boolean; onPress?: () => void;
-}> = ({ text, met, failed, starLabel, secondaryGoal, secondaryStarLabel, guardPress = false, noBottomBleed = false, onPress }) => {
+}> = ({ text, met, failed, isPreservation = false, starLabel, secondaryGoal, secondaryStarLabel, guardPress = false, noBottomBleed = false, onPress }) => {
   const reducedMotion = useReducedMotion();
   const textScale = useTextScale();
-  const pop = useSharedValue(1);
-  const first = useRef(true);
-  const prevMetRef = useRef({ star2: Boolean(secondaryGoal?.met), star3: met });
+  const hasSecondary = Boolean(secondaryGoal);
   const secText = secondaryGoal?.text ?? '';
   const secMet = secondaryGoal?.met ?? false;
   const secFailed = secondaryGoal?.failed ?? false;
+  const secPreservation = Boolean(secondaryGoal?.isPreservation);
+  const first = useRef(true);
+  const prevMetRef = useRef({ star2: secMet, star3: met });
 
   useEffect(() => {
     if (first.current) { first.current = false; prevMetRef.current = { star2: secMet, star3: met }; return; }
     const prev = prevMetRef.current;
     prevMetRef.current = { star2: secMet, star3: met };
-    const newlyStar2 = Boolean(secondaryGoal) && secMet && !prev.star2;
+    const newlyStar2 = hasSecondary && secMet && !prev.star2;
     const newlyStar3 = met && !prev.star3;
-    const allMetNow = secondaryGoal ? secMet && met : met;
-    if (failed && (!secondaryGoal || secFailed)) return;
-    if (!reducedMotion) {
-      cancelAnimation(pop);
-      const settle = fxClock.slow > 1 ? withTiming(1, { duration: fxMs(MS.quick), easing: EASE.enterSoft }) : withSpring(1, SPRING.snappy);
-      pop.value = withSequence(withTiming(allMetNow || newlyStar2 || newlyStar3 ? 1.08 : 1.04, { duration: fxMs(80), easing: EASE.enter }), settle);
-    }
-    if (secondaryGoal) {
+    const allMetNow = hasSecondary ? secMet && met : met;
+    if (failed && (!hasSecondary || secFailed)) return;
+    if (hasSecondary) {
       if (allMetNow && (newlyStar2 || newlyStar3)) band.cue('star', { amount: 3 });
       else if (newlyStar2 || newlyStar3) band.cue('star', { amount: 2 });
     } else if (newlyStar3) {
       band.cue('star', { amount: 3 });
     }
-    return () => cancelAnimation(pop);
-  }, [text, met, failed, secText, secMet, secFailed, secondaryGoal, reducedMotion, pop]);
+  }, [hasSecondary, secMet, secFailed, met, failed]);
 
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const secDismiss = useDismissOnComplete(hasSecondary && secMet, secPreservation, reducedMotion);
+  const priDismiss = useDismissOnComplete(met, isPreservation, reducedMotion);
+
+  const showSecondaryRow = hasSecondary && !secDismiss.dismissed;
+  const showPrimaryRow = !priDismiss.dismissed;
+  if (!showSecondaryRow && !showPrimaryRow) return null;
+
   const secTag = secondaryStarLabel ? `${secondaryStarLabel}★` : '★★';
   const priTag = starLabel ? `${starLabel}★` : '★★★';
   const scaledFs = { fontSize: scaleText(11, textScale) };
-  const a11yLabel = secondaryGoal
+  const a11yLabel = showSecondaryRow && showPrimaryRow
     ? `Optional challenge (${secTag}): ${secText}${secMet ? ', done' : ''}. Optional challenge (${priTag}): ${text}${met ? ', done' : ''}`
-    : starLabel
-      ? `Optional challenge (${priTag}): ${text}${met ? ', done' : ''}`
-      : `Optional challenge: ${text}${met ? ', done' : ''}`;
+    : showSecondaryRow
+      ? `Optional challenge (${secTag}): ${secText}${secMet ? ', done' : ''}`
+      : starLabel
+        ? `Optional challenge (${priTag}): ${text}${met ? ', done' : ''}`
+        : `Optional challenge: ${text}${met ? ', done' : ''}`;
 
-  const renderDualRow = (testID: string, tag: string, rowText: string, rowMet: boolean, rowFailed: boolean) => (
-    <View testID={testID} style={[battleHudStyles.challenge, rowMet && battleHudStyles.challengeMet, rowFailed && { opacity: 0.55 }]}>
+  const renderDualRow = (
+    testID: string, tag: string, rowText: string, rowMet: boolean, rowFailed: boolean,
+    animStyle: ReturnType<typeof useDismissOnComplete>['animStyle'],
+  ) => (
+    <Animated.View testID={testID} style={[battleHudStyles.challenge, rowMet && battleHudStyles.challengeMet, rowFailed && { opacity: 0.55 }, animStyle]}>
       <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={6} />
       <Text style={battleHudStyles.challengeStar}>{tag}</Text>
       <Text style={[battleHudStyles.challengeText, scaledFs, rowFailed && { textDecorationLine: 'line-through' }]} numberOfLines={1}>{rowText}</Text>
       {rowMet && <CraftIcon name="check-badge" size={14} />}
-    </View>
+    </Animated.View>
   );
 
   return (
@@ -183,19 +282,19 @@ export const ChallengeStrip: React.FC<{
       onPress={guardPress ? NOOP : onPress}
       onLongPress={guardPress ? onPress : undefined}
       delayLongPress={250}
-      hitSlop={hitSlopFor(180, secondaryGoal ? 44 : 24, noBottomBleed)}
+      hitSlop={hitSlopFor(180, showSecondaryRow && showPrimaryRow ? 44 : 24, noBottomBleed)}
       disabled={!onPress}
       activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={a11yLabel}
     >
-      {secondaryGoal ? (
-        <Animated.View style={[battleHudStyles.dualChallengeWrap, style]}>
-          {renderDualRow('run-challenge-star2', secTag, secText, secMet, secFailed)}
-          {renderDualRow('run-challenge-star3', priTag, text, met, failed)}
-        </Animated.View>
+      {hasSecondary ? (
+        <View style={battleHudStyles.dualChallengeWrap}>
+          {showSecondaryRow && renderDualRow('run-challenge-star2', secTag, secText, secMet, secFailed, secDismiss.animStyle)}
+          {showPrimaryRow && renderDualRow('run-challenge-star3', priTag, text, met, failed, priDismiss.animStyle)}
+        </View>
       ) : (
-        <Animated.View style={[battleHudStyles.challenge, met && battleHudStyles.challengeMet, failed && { opacity: 0.55 }, style]}>
+        <Animated.View style={[battleHudStyles.challenge, met && battleHudStyles.challengeMet, failed && { opacity: 0.55 }, priDismiss.animStyle]}>
           <PaperTextureLayer tone="cream" opacity={0.34} borderRadius={6} />
           <CraftIcon name={failed ? 'star-empty' : 'star'} size={13} />
           {starLabel ? <Text style={battleHudStyles.challengeStar}>{starLabel}</Text> : null}
@@ -246,13 +345,12 @@ export const shortChallengeBadge = (text: string, met: boolean, failed: boolean)
   return secs ? secs[1] : 'Goal';
 };
 
-/** Compact ★★★ progress pill used in Band 1 or Band 4. */
+/** Compact ★★★ progress pill used in Band 1 or Band 4; zero bounce, fades out cleanly on progressive completion. */
 export const CompactChallengePill: React.FC<{
-  text: string; met: boolean; failed: boolean; starLabel?: string;
+  text: string; met: boolean; failed: boolean; isPreservation?: boolean; starLabel?: string;
   guardPress?: boolean; noBottomBleed?: boolean; tall?: boolean; onPress?: () => void;
-}> = ({ text, met, failed, starLabel, guardPress = false, noBottomBleed = false, tall = false, onPress }) => {
+}> = ({ text, met, failed, isPreservation = false, starLabel, guardPress = false, noBottomBleed = false, tall = false, onPress }) => {
   const reducedMotion = useReducedMotion();
-  const pop = useSharedValue(1);
   const first = useRef(true);
   const prevMet = useRef(met);
 
@@ -261,16 +359,12 @@ export const CompactChallengePill: React.FC<{
     const newlyMet = !prevMet.current && met;
     prevMet.current = met;
     if (failed) return;
-    if (!reducedMotion) {
-      cancelAnimation(pop);
-      const settle = fxClock.slow > 1 ? withTiming(1, { duration: fxMs(MS.quick), easing: EASE.enterSoft }) : withSpring(1, SPRING.snappy);
-      pop.value = withSequence(withTiming(met ? 1.12 : 1.06, { duration: fxMs(80), easing: EASE.enter }), settle);
-    }
     if (newlyMet) band.cue('star', { amount: 3 });
-    return () => cancelAnimation(pop);
-  }, [text, met, failed, reducedMotion, pop]);
+  }, [met, failed]);
 
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const dismiss = useDismissOnComplete(met, isPreservation, reducedMotion);
+  if (dismiss.dismissed) return null;
+
   return (
     <TouchableOpacity
       testID="run-challenge"
@@ -283,7 +377,7 @@ export const CompactChallengePill: React.FC<{
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`Three star goal: ${text}${met ? ', done' : ''}`}
     >
-      <Animated.View style={[battleHudStyles.compactChallengePill, tall && battleHudStyles.compactChallengePillTall, !met && battleHudStyles.compactChallengePillNb3, met && battleHudStyles.challengeMet, failed && { opacity: 0.55 }, style]}>
+      <Animated.View style={[battleHudStyles.compactChallengePill, tall && battleHudStyles.compactChallengePillTall, !met && battleHudStyles.compactChallengePillNb3, met && battleHudStyles.challengeMet, failed && { opacity: 0.55 }, dismiss.animStyle]}>
         {!met ? (
           <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.battleHudPill} slice={NB3_BATTLE_UI_SLICES.battleHudPill.slice} edgeWidth={PILL_EDGE_MD} style={battleHudStyles.hudPillPlate} />
         ) : (
@@ -303,12 +397,14 @@ export const CompactChallengePill: React.FC<{
   );
 };
 
-/** 3-tier remaining-moves badge escalating visually at <= 4 (orange) and <= 2 (crimson). */
-export const MovesLeftBadge: React.FC<{ movesLeft: number; effects: boolean; compact?: boolean }> = ({
-  movesLeft, effects, compact = false,
+/** 3-tier remaining-moves badge escalating visually at <= 4 (orange) and <= 2 (crimson), with rhythmic GPU icon wiggle at movesLeft === 1. */
+export const MovesLeftBadge: React.FC<{ movesLeft: number; effects: boolean; compact?: boolean; active?: boolean }> = ({
+  movesLeft, effects, compact = false, active = true,
 }) => {
+  const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const pop = useSharedValue(1);
+  const wiggle = useSharedValue(0);
   const prevMovesRef = useRef(movesLeft);
 
   useEffect(() => {
@@ -316,15 +412,41 @@ export const MovesLeftBadge: React.FC<{ movesLeft: number; effects: boolean; com
     prevMovesRef.current = movesLeft;
     if (movesLeft >= prev || !effects || reducedMotion) return;
     cancelAnimation(pop);
-    pop.value = withSequence(withTiming(movesLeft <= 2 ? 1.16 : 1.09, { duration: 75, easing: EASE.enter }), withSpring(1, SPRING.snappy));
+    pop.value = withSequence(withTiming(movesLeft <= 2 ? 1.14 : 1.08, { duration: 75, easing: EASE.enter }), withSpring(1, SPRING.snappy));
     return () => cancelAnimation(pop);
   }, [movesLeft, effects, reducedMotion, pop]);
-  useEffect(() => () => cancelAnimation(pop), [pop]);
+
+  const wiggleOn = movesLeft === 1 && effects && !reducedMotion && appActive && active;
+  useEffect(() => {
+    if (!wiggleOn) {
+      cancelAnimation(wiggle);
+      wiggle.value = 0;
+      return;
+    }
+    cancelAnimation(wiggle);
+    wiggle.value = withRepeat(
+      withSequence(
+        withTiming(-10, { duration: 75, easing: EASE.pop }),
+        withTiming(10, { duration: 90, easing: EASE.state }),
+        withTiming(-7, { duration: 85, easing: EASE.state }),
+        withTiming(7, { duration: 85, easing: EASE.state }),
+        withTiming(0, { duration: 85, easing: EASE.enterSoft }),
+        withDelay(360, withTiming(0, { duration: 1, easing: EASE.linear })),
+      ),
+      -1,
+      false,
+    );
+    return () => cancelAnimation(wiggle);
+  }, [wiggleOn, wiggle]);
+
+  useEffect(() => () => { cancelAnimation(pop); cancelAnimation(wiggle); }, [pop, wiggle]);
 
   const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const iconWiggleStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${wiggle.value}deg` }] }));
+  const isLastMove = movesLeft === 1;
   const isCritical = movesLeft <= 2;
   const isLow = !isCritical && movesLeft <= 4;
-  const label = compact ? (movesLeft === 1 ? 'LAST!' : 'MOVES') : movesLeft === 1 ? 'LAST MATCH!' : isCritical ? 'MATCHES LEFT!' : 'MATCHES LEFT';
+  const label = compact ? (isLastMove ? 'LAST!' : 'MOVES') : isLastMove ? 'LAST MATCH!' : isCritical ? 'MATCHES LEFT!' : 'MATCHES LEFT';
   const useNb3CalmPill = !isLow && !isCritical;
 
   return (
@@ -338,6 +460,11 @@ export const MovesLeftBadge: React.FC<{ movesLeft: number; effects: boolean; com
       ) : !isCritical ? (
         <PaperTextureLayer tone="cream" opacity={0.38} borderRadius={999} />
       ) : null}
+      {isLastMove && (
+        <Animated.View testID="run-moves-left-icon" style={[battleHudStyles.movesUrgentIcon, iconWiggleStyle]}>
+          <Icon name="lorc/laser-warning" size={compact ? 14 : 16} noShadow />
+        </Animated.View>
+      )}
       <View style={[battleHudStyles.movesCountPill, compact && battleHudStyles.movesCountPillCompact, isLow && battleHudStyles.movesCountPillLow, isCritical && battleHudStyles.movesCountPillCritical]}>
         <Text style={[battleHudStyles.movesCountText, isLow && battleHudStyles.movesCountTextLow, isCritical && battleHudStyles.movesCountTextCritical]}>{movesLeft}</Text>
       </View>
@@ -373,14 +500,17 @@ export const battleHudStyles = StyleSheet.create({
   nb3FullImg: { width: '100%', height: '100%' },
   nb3StarTall: { width: 13.5, height: 13.5 },
   nb3StarSmall: { width: 11.5, height: 11.5 },
-  hpTopCatchlight: { position: 'absolute', top: 0, left: 0, right: 0, height: 2, backgroundColor: 'rgba(42, 24, 12, 0.22)' },
-  hpFillGloss: { position: 'absolute', top: 1.5, left: 2, right: 2, height: 4, borderRadius: 3, backgroundColor: 'rgba(255, 245, 236, 0.22)' },
-  hpFillShade: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3.5, backgroundColor: 'rgba(64, 20, 14, 0.24)' },
+  hpTopCatchlight: { position: 'absolute', top: 0, left: 0, right: 0, height: 2, backgroundColor: 'rgba(24, 14, 12, 0.22)' },
+  hpFillGloss: { position: 'absolute', top: 1, left: 2, right: 2, height: 4.5, borderRadius: 3, backgroundColor: 'rgba(255, 255, 255, 0.34)' },
+  hpFillShade: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3.5, backgroundColor: 'rgba(64, 14, 12, 0.26)' },
+  hpSegmentsLayer: { ...StyleSheet.absoluteFillObject, zIndex: 3 },
+  hpSegmentTick: { position: 'absolute', top: 0, bottom: 0, width: 1.5, marginLeft: -0.75, backgroundColor: 'rgba(20, 16, 14, 0.58)' },
+  hpSegmentTickMajor: { width: 2.25, marginLeft: -1.125, backgroundColor: 'rgba(18, 12, 10, 0.78)' },
   hpFill: { ...FILL_LEFT, overflow: 'hidden' },
   rivalPacePip: { position: 'absolute', top: 1, bottom: 1, width: 4, marginLeft: -2, borderRadius: 2, backgroundColor: PAPER.gold, borderWidth: 1, borderColor: INK, zIndex: 4 },
   hpTrail: { backgroundColor: PAPER.goldLight },
   hpTextPill: { paddingHorizontal: 7, paddingVertical: 0.5, zIndex: 5 },
-  hpText: { ...TABULAR, flexShrink: 1, textAlign: 'center', fontWeight: '900', fontSize: 12, color: '#FFFDF7', textShadowColor: 'rgba(44, 22, 12, 0.58)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 1.5 },
+  hpText: { ...TABULAR, flexShrink: 1, textAlign: 'center', fontWeight: '900', fontSize: 12, color: '#FFFDF7', textShadowColor: 'rgba(24, 10, 8, 0.72)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
   hpEndless: { fontSize: 15, lineHeight: 16, color: COLORS.canvasWhite },
   stage: { borderRadius: 11, borderWidth: 2, borderBottomWidth: 3, borderColor: PAPER.kraftRim, borderBottomColor: PAPER.corrugated, paddingHorizontal: 8, paddingTop: 3, paddingBottom: 5, overflow: 'visible', ...PAPER_SHADOW.sm },
   stageCompact: { borderRadius: 9, paddingHorizontal: 7, paddingTop: 2, paddingBottom: 4 },
@@ -438,6 +568,7 @@ export const battleHudStyles = StyleSheet.create({
   movesBadgeCompact: { gap: 4.5, minHeight: 23, paddingLeft: 2.5, paddingRight: 8, paddingVertical: 1.5, borderWidth: 1.4, borderTopWidth: 1.4, borderBottomWidth: 2.2 },
   movesBadgeLow: { backgroundColor: '#FCE6CE', borderColor: PAPER.terracotta, borderTopColor: '#E38B55', borderBottomColor: '#9E4A19' },
   movesBadgeCritical: { backgroundColor: PAPER.crimson, borderColor: PAPER.crimsonDark, borderTopColor: '#9E2D28', borderBottomColor: '#6E1A18' },
+  movesUrgentIcon: { ...CENTER, marginLeft: 1, flexShrink: 0 },
   movesCountPill: { ...CENTER, minWidth: 23, height: 22, borderRadius: 11, paddingHorizontal: 5.5, backgroundColor: '#B59870', borderWidth: 1, borderColor: '#91744F' },
   movesCountPillCompact: { minWidth: 20, height: 18, borderRadius: 9, paddingHorizontal: 4.5 },
   movesCountPillLow: { backgroundColor: PAPER.terracotta, borderColor: '#9E4A19' },

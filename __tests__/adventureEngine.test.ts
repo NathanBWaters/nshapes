@@ -267,14 +267,14 @@ describe('fighter passives', () => {
     expect([s.matches, s.movesLeft, eventsOf(s, 'scoop').length, s.passive.scoopIn, hasAnySet(s.board, s.attributes)]).toEqual([7, 24, 1, 6, true]);
   });
 
-  it('Axolotl — Tidal Counter widens Perfect Parry, adds splash damage, and surges Big Scoop into Stagger', () => {
+  it('Axolotl — Tidal Counter widens Perfect Parry, adds splash damage, and surges Big Scoop on Counter', () => {
     const parryLevel = testLevel({ foes: [{ name: 'Tidal Dummy', hp: 200_000, parry: { attackName: 'Wave Test', icon: 'lorc/sword-clash', counter: { kind: 'any' }, cooldownMs: 5000, windupMs: 12000, perfectWindowMs: 3000, penalty: 'heart' } }] });
     let s = tick(fight('Axolotl', { level: parryLevel }), 5000, 500);
     expect([s.parry?.phase, s.parry?.effectivePerfectWindowMs]).toEqual(['windup', 4050]);
     s = { ...s, passive: { ...s.passive, scoopIn: 3 } };
     const before = s.matches;
     s = playSet(s);
-    expect([s.parry?.phase, s.passive.tidalCounters, eventsOf(s, 'scoop').length, s.matches]).toEqual(['staggered', 1, 1, before + 2]);
+    expect([s.parry?.phase, s.passive.tidalCounters, eventsOf(s, 'scoop').length, s.matches]).toEqual(['calm', 1, 1, before + 2]);
     expect(eventsOf(s, 'tidal_counter').length).toBeGreaterThanOrEqual(1);
     expect(s.log.some(e => e.set?.flatItems?.some(i => i.label === 'Tidal Counter' && i.amount === 8))).toBe(true);
   });

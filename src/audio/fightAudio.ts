@@ -187,8 +187,9 @@ export const moodOf = (run: RunState, o: { arrangement: string; paused: boolean;
   return {
     arrangement: !run.level.isBoss && run.level.biome === 'summit' && o.arrangement === 'boss' ? 'summit' : o.arrangement,
     boss: Boolean(run.level.isBoss), status: run.status, paused: o.paused, hearts: run.hearts, maxHearts: run.maxHearts,
-    timeLeft: timed ? run.timeLeft : moves ? (run.movesLeft as number) * 4 : null,
-    timeTotal: timed ? o.timeTotal ?? run.timeLeft : moves ? 400 : null,
+    timeLeft: timed ? run.timeLeft : null,
+    timeTotal: timed ? o.timeTotal ?? run.timeLeft : null,
+    movesLeft: moves ? run.movesLeft : null,
     foeHp: run.foeMaxHp > 0 ? Math.max(0, run.foeHp) / run.foeMaxHp : 0,
     wave: run.wave, waves: run.level.foes.length, combo: run.combo, hotStreak: p.hotStreak,
     evolutions: activeEvos.map((e) => e.evoId),

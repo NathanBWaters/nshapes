@@ -203,7 +203,7 @@ export const NB3_PASSIVE_ICONS: Readonly<Record<string, ImageSourcePropType>> = 
 export const NB3_UNLOCK_ICONS = {
   mystery: require('../../../assets/papercraft/icons/unlock-mystery-parcel.webp') as Img,
   workshop: require('../../../assets/papercraft/icons/unlock-workshop.webp') as Img,
-  coins: require('../../../assets/papercraft/icons/unlock-coin-purse.webp') as Img,
+  coins: require('../../../assets/papercraft/map-icon-coins.webp') as Img,
   bounties: require('../../../assets/papercraft/icons/unlock-bounties.webp') as Img,
   weapon_slot: require('../../../assets/papercraft/icons/unlock-weapon-belt.webp') as Img,
   path: require('../../../assets/papercraft/icons/unlock-secret-path.webp') as Img,

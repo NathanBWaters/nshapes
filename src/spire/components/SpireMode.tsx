@@ -223,8 +223,16 @@ const SpireMode: React.FC<Props> = ({
 
   useAndroidBackHandler(() => {
     if (buildOpen) { setBuildOpen(false); return true; }
-    if (inSetup) { onExit(); return true; }
+    if (inSetup) {
+      if (coop.roomCode) coop.leaveRoom();
+      onExit();
+      return true;
+    }
     if (!run || run.phase === 'map' || run.phase === 'victory' || run.phase === 'defeat') {
+      if (coop.isCoopClimbActive || coopRun) {
+        coop.leaveRoom();
+        return true;
+      }
       screenTx.go(() => { if (run?.phase === 'defeat' && !coopRun) setSavedRun(null); setInSetup(true); }, 'descend');
       return true;
     }
@@ -291,7 +299,7 @@ const SpireMode: React.FC<Props> = ({
   const handleStartNew = useCallback((fighter: CharacterName, ascension: number, seed: number, options?: RunStateOps.CreateSpireRunOptions) => {
     commitSpireFight('spire_new_run');
     recordedRunEndKeyRef.current = null;
-    if (coopRun) coop.leaveRoom();
+    if (coopRun || coop.roomCode) coop.leaveRoom();
     const fresh = RunStateOps.createSpireRun(fighter, ascension, seed, options);
     screenTx.go(() => {
       setNewlyUnlockedAscension(null); setLastFight(null); setLastFightFeedback(null);
@@ -301,7 +309,7 @@ const SpireMode: React.FC<Props> = ({
 
   const handleResume = useCallback(() => {
     if (!savedRun) return;
-    if (coopRun) coop.leaveRoom();
+    if (coopRun || coop.roomCode) coop.leaveRoom();
     screenTx.go(() => { setNewlyUnlockedAscension(null); setCoopRun(null); setInSetup(false); }, 'ascend');
   }, [coop, coopRun, savedRun, screenTx]);
 
@@ -398,6 +406,15 @@ const SpireMode: React.FC<Props> = ({
     try { const adv = loadAdventureSave(); const next = markCoachMarkSeen(adv, key); if (next !== adv) writeAdventureSave(next); } catch { /* ignore */ }
   }, []);
 
+  const hasSeenCounter = useMemo(() => {
+    try {
+      const adv = loadAdventureSave();
+      return adv.seenMechanics.includes('set_parry') || seenCoachMarks.includes('set_parry');
+    } catch {
+      return seenCoachMarks.includes('set_parry');
+    }
+  }, [seenCoachMarks]);
+
   const activeLevel = useMemo(() => (run?.activeEncounter ? spireEncounterToLevel(run, run.activeEncounter, { coopPartySize: run.coopPartySize }) : null), [run]);
   const virtualSave = useMemo(() => {
     if (!run) return null;
@@ -430,7 +447,9 @@ const SpireMode: React.FC<Props> = ({
           onSelectFighter: next => { setCoopFighter(next); coop.updateFighter(next); },
           onChangeAscension: next => { setCoopAscension(next); coop.updateAscension(next); },
           onCreateRoom: () => { void coop.createRoom(); }, onJoinRoom: code => coop.joinRoom(code),
-          onLeaveRoom: () => coop.leaveRoom(), onToggleReady: () => coop.toggleLobbyReady(), onStartClimb: () => coop.startDuoClimb(),
+          onLeaveRoom: () => coop.leaveRoom(), onKickPlayer: playerId => coop.kickPlayer(playerId),
+          onClearError: () => coop.clearError(),
+          onToggleReady: () => coop.toggleLobbyReady(), onStartClimb: () => coop.startDuoClimb(),
         }}
         onStartNew={handleStartNew} onResume={handleResume} onAbandonActive={handleAbandonActive}
         socialServerBaseUrl={initialCoopServer} onOpenLeaderboard={socialFallback.openLeaderboard}
@@ -515,6 +534,7 @@ const SpireMode: React.FC<Props> = ({
             allyPhaseReady={coop.allyPhaseReady} phaseReadyByPlayer={coop.phaseReadyByPlayer} notice={coop.notice}
             errorMessage={coop.errorMessage} onReconnect={coop.reconnectRoom}
             canContinueWithoutOffline={coop.canContinueWithoutOffline} onContinueWithoutOffline={coop.continueWithoutOffline}
+            isHost={coop.isHost} onLeaveRoom={coop.leaveRoom}
           />
         )}
         <Animated.View style={[st.roomViewport, roomTx.style]} pointerEvents={roomTx.leaving ? 'none' : 'auto'}>
@@ -524,7 +544,12 @@ const SpireMode: React.FC<Props> = ({
           {run.phase === 'preview' && run.activeEncounter && (
             <SpireEncounterPreview
               run={run} encounter={run.activeEncounter} coopReady={coop.phaseReadyBarrier}
-              onFight={() => { if (coop.isCoopClimbActive) { coop.markPhaseReady('fight'); return; } screenTx.go(() => updateRun(RunStateOps.startSpireEncounter(run)), 'ascend'); }}
+              hasSeenCounter={hasSeenCounter}
+              onFight={() => {
+                if (run.activeEncounter?.parry) handleCoachMarkSeen('set_parry');
+                if (coop.isCoopClimbActive) { coop.markPhaseReady('fight'); return; }
+                screenTx.go(() => updateRun(RunStateOps.startSpireEncounter(run)), 'ascend');
+              }}
               onInspectBuild={() => setBuildOpen(true)} {...beltHandlers}
               onBack={!coop.isCoopClimbActive && run.prevNodeId !== undefined ? () => roomTx.go(() => updateRun(RunStateOps.cancelSpirePreview(run)), 'descend') : undefined}
             />

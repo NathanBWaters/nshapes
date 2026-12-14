@@ -184,8 +184,8 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
     });
   });
 
-  describe('3. 3-Tab Pre-Fight Briefing UI (Briefing | Enemy | Weapon Belt)', () => {
-    it('renders Briefing, Enemy, and Weapon Belt tabs cleanly and live-updates modifiers on 1-8 toggle', () => {
+  describe('3. 4-Tab Pre-Fight Briefing UI (Brief | Enemy | Objectives | Weapon Belt)', () => {
+    it('renders Brief, Enemy, Objectives, and Weapon Belt tabs cleanly and live-updates modifiers on 1-8 toggle', () => {
       const lvl18 = getLevel('1-8');
       const toggleCh = levelChallengesOf(lvl18).find(c => c.mode === 'toggle')!;
       let save = createSaveBefore('1-8');
@@ -193,10 +193,16 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
       const renderPreview = () => wrap(<LevelPreview level={lvl18} save={save} {...prevCbs} onToggleChallenge={onToggleChallenge} />);
       const view = render(renderPreview());
 
-      for (const id of ['preview-tab-briefing', 'preview-tab-enemy', 'preview-tab-loadout', 'preview-main-objective', 'preview-challenges', 'preview-toggle-intro']) {
+      for (const id of ['preview-tab-briefing', 'preview-tab-enemy', 'preview-tab-objectives', 'preview-tab-loadout', 'preview-brief-pane', 'preview-brief-visual-card']) {
         expect(view.getByTestId(id)).toBeTruthy();
       }
+      expect(view.queryByTestId('preview-main-objective')).toBeNull();
       expect(view.queryByTestId('preview-active-challenges-banner')).toBeNull();
+
+      fireEvent.press(view.getByTestId('preview-tab-objectives'));
+      for (const id of ['preview-objectives-pane', 'preview-main-objective', 'preview-challenges', 'preview-toggle-intro']) {
+        expect(view.getByTestId(id)).toBeTruthy();
+      }
 
       fireEvent.press(view.getByTestId(`preview-challenge-toggle-${toggleCh.id}`));
       expect(onToggleChallenge).toHaveBeenCalledWith('1-8', toggleCh.id);

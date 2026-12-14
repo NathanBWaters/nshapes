@@ -23,6 +23,7 @@ import type { Modifiers } from '../rules/types';
 import { growthModifiers } from '../data/weaponGrowth';
 import { albumTraits } from '../engine/gear';
 import { modifiersOf } from '../engine/sources';
+import type { BeltLiveBadge } from '../fx/GearBelt';
 import { ROW, TABULAR, useRisingScalePop } from './armoryHudShared';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -193,9 +194,27 @@ const ALBUM_TRAIT_META: Record<AttributeName, { icon: IconName; label: string }>
 };
 
 export const hasTrickGearChips = (m: Modifiers): boolean =>
-  (m.bountyDamage ?? 0) > 0 || (m.snowballStep ?? 0) > 0 || (m.albumDamage ?? 0) > 0 || (m.glassDamage ?? 0) > 0;
+  (m.bountyDamage ?? 0) > 0 || (m.albumDamage ?? 0) > 0 || (m.glassDamage ?? 0) > 0;
 
 export const hasGearChips = (m: Modifiers): boolean => hasTrickGearChips(m);
+
+/** Live per-weapon corner badges rendered directly on Weapon Belt tiles (e.g. Snowball +N). */
+export const buildBeltLiveBadges = (
+  run: RunState,
+  mods: Modifiers,
+): Readonly<Record<string, BeltLiveBadge>> | undefined => {
+  const effSnowStep = (mods.snowballStep ?? 0) + (run.fightScaling?.snowballStepBonus ?? 0);
+  if ((mods.snowballStep ?? 0) <= 0 || run.gear.snowball <= 0 || effSnowStep <= 0) return undefined;
+  const snowDmg = Math.round(run.gear.snowball * effSnowStep * 100) / 100;
+  const snowText = Number.isInteger(snowDmg) ? `${snowDmg}` : snowDmg.toFixed(1).replace(/\.0$/, '');
+  return {
+    snowball: {
+      text: `+${snowText}`,
+      tone: 'cold',
+      a11y: `Snowball bonus +${snowText} (${run.gear.snowball} clean ${run.gear.snowball === 1 ? 'match' : 'matches'})`,
+    },
+  };
+};
 
 const isWeaponEvoActive = (run: RunState, weaponId: string): boolean =>
   Boolean(run.weaponEvolutions?.some(e => e.weaponId === weaponId && e.phase === 'active'));
@@ -242,9 +261,6 @@ export const GearChips: React.FC<{
   const bountyText = g.bounty ? wantedLabel(g.bounty.attribute, g.bounty.value, colorblind) : '';
   const bountyColorHex = g.bounty?.attribute === 'color' ? cardColorHex(String(g.bounty.value), 'white', colorblind) : INK;
   const collectedNames = pages.filter(a => g.album.includes(a)).map(a => ALBUM_TRAIT_META[a]?.label ?? a);
-  const effSnowStep = (m.snowballStep ?? 0) + (run.fightScaling?.snowballStepBonus ?? 0);
-  const snowDmg = Math.round(g.snowball * effSnowStep * 100) / 100;
-  const snowText = Number.isInteger(snowDmg) ? `${snowDmg}` : snowDmg.toFixed(1).replace(/\.0$/, '');
 
   return (
     <>
@@ -258,14 +274,6 @@ export const GearChips: React.FC<{
           </Text>
         </>,
         { accessibilityLabel: `Wanted Marks: ${bountyText}, ${g.bounty.left} left`, procKey: `${g.bounty.attribute}:${g.bounty.value}:${g.bounty.left}`, elevated: g.bounty.left <= 1, peelSign: -1 }
-      )}
-      {(m.snowballStep ?? 0) > 0 && wrap(
-        'snowball', 'run-snowball-chip', [st.chip, g.snowball > 0 && st.cold],
-        <>
-          <WeaponArtIcon weaponId="snowball" fallbackIcon="lorc/snowman" size={16} color={INK} />
-          <Text style={[st.text, scaledText]} numberOfLines={1}>+{snowText}</Text>
-        </>,
-        { accessibilityLabel: `Snowball bonus +${snowText} (${g.snowball} clean ${g.snowball === 1 ? 'match' : 'matches'})`, procKey: `sb:${g.snowball}`, elevated: g.snowball > 0, peelSign: 1 }
       )}
       {(m.albumDamage ?? 0) > 0 && wrap(
         'collectors-album', 'run-album-chip', st.chip,
@@ -306,7 +314,6 @@ const st = StyleSheet.create({
   text: { ...TABULAR, flexShrink: 1, fontSize: 11, fontWeight: '800', color: INK },
   wanted: { backgroundColor: '#FCE6E4', borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
   wantedText: { color: '#7F1D1D' },
-  cold: { backgroundColor: '#E1EFFA', borderColor: '#7AA7CC', borderBottomColor: '#5685AD' },
   glass: { backgroundColor: '#E4F3FA', borderColor: '#76ACC9', borderBottomColor: '#528AA8' },
   danger: { backgroundColor: '#FADAD7', borderColor: PAPER.crimson, borderBottomColor: PAPER.crimsonDark },
   broken: { backgroundColor: PAPER.creamMuted, borderColor: '#B5A894', borderBottomColor: '#91836F' },

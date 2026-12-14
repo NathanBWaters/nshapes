@@ -319,8 +319,8 @@ describe('BUG-ENG-17: Parry active-windup widening, glancing non-lethality, and 
     expect([d.hearts, d.status]).toEqual([1, 'playing']);
   });
 
-  it('increments parry.perfectParries even when staggerMs <= 0', () => {
-    let s = startFight({ save: { selectedFighter: 'Axolotl' }, level: testLevel({ foes: [{ name: 'No-Stagger Foe', hp: 500, parry: parrySpec({ attackName: 'Quick Jab', cooldownMs: 8000, perfectWindowMs: 2500, staggerMs: 0 }) }] }), features: ['hearts', 'gear'] });
+  it('increments parry.perfectParries when transitioning directly windup -> calm', () => {
+    let s = startFight({ save: { selectedFighter: 'Axolotl' }, level: testLevel({ foes: [{ name: 'Quick Foe', hp: 500, parry: parrySpec({ attackName: 'Quick Jab', cooldownMs: 8000, perfectWindowMs: 2500 }) }] }), features: ['hearts', 'gear'] });
     s = { ...s, parry: { ...s.parry!, phase: 'windup', msLeft: 5000, durationMs: 10000, perfectStartPct: 0.4, perfectEndPct: 0.6 } };
     const after = playSet(s);
     expect([after.perfectParriesLanded, after.parry?.phase, after.parry?.perfectParries]).toEqual([1, 'calm', 1]);

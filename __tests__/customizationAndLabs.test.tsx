@@ -153,8 +153,10 @@ describe('[GP-21] & [UI-20] Loadout Presets, Auto-Equip, Slot Reorder, Camp & Le
     let save = { ...createMaxedSave(), charms: ['blast-powder', 'flint-spark'] };
     const onTestLoadout = jest.fn();
     const view = render(makePreview(save, { onTestLoadout, onApplyLoadout: jest.fn(n => { save = n; }), onSelectCharm: jest.fn(id => { save = toggleCharm(save, id); }) }));
-    expectIds(view, 'preview-tabs', 'preview-tab-briefing', 'preview-tab-enemy', 'preview-tab-loadout', 'preview-main-objective');
+    expectIds(view, 'preview-tabs', 'preview-tab-briefing', 'preview-tab-enemy', 'preview-tab-objectives', 'preview-tab-loadout', 'preview-brief-visual-card');
     expectNoIds(view, 'preview-loadout-pane');
+    press(view, 'preview-tab-objectives');
+    expectIds(view, 'preview-objectives-pane', 'preview-main-objective');
     press(view, 'preview-test-loadout');
     expect(onTestLoadout).toHaveBeenCalledTimes(1);
 

@@ -39,11 +39,12 @@ export interface WardrobeUnlockViewProps {
   character: CharacterName | RigCharacterId | string;
   compact?: boolean;
   reduced?: boolean;
+  showFirstCosmeticGuide?: boolean;
   testID?: string;
 }
 
 export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
-  assetKeys, character, compact = false, reduced: reducedProp, testID = 'wardrobe-unlock-view',
+  assetKeys, character, compact = false, reduced: reducedProp, showFirstCosmeticGuide = false, testID = 'wardrobe-unlock-view',
 }) => {
   const systemReduced = useReducedMotion();
   const reduced = reducedProp ?? systemReduced;
@@ -266,6 +267,9 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
               </View>
             )}
           </View>
+          <View style={st.cosmeticFunBadge} testID="wardrobe-cosmetic-only-badge" accessibilityLabel="Cosmetic only, just for fun">
+            <Text style={st.cosmeticFunBadgeText}>Cosmetic only · Just for fun</Text>
+          </View>
           {items.length > 1 && !isPureSameSlotChoice && (
             <View style={st.equipAllRow}>
               <TouchableOpacity testID="wardrobe-unlock-equip-all" onPress={handleEquipAll} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Equip ${hasSameSlotPair ? bucketMap.size : items.length} new wardrobe items on ${charDef.name}`} style={{ alignSelf: 'flex-start' }}>
@@ -301,6 +305,18 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
           </Text>
         </PaperRibbon>
       </View>
+
+      {showFirstCosmeticGuide && (
+        <View style={st.firstCosmeticCard} testID="wardrobe-first-cosmetic-callout" accessibilityRole="text">
+          <View style={st.firstCosmeticHeader}>
+            <CraftIcon name="sparkles" size={15} />
+            <Text style={st.firstCosmeticTitle} testID="wardrobe-first-cosmetic-title">Just for fun!</Text>
+          </View>
+          <Text style={st.firstCosmeticBody}>
+            Outfits &amp; hats are purely cosmetic (no combat stats) — dress up your fighter however you like!
+          </Text>
+        </View>
+      )}
 
       <View style={[st.grid, useThreeCol && st.gridThreeCol]} testID="wardrobe-unlock-grid">
         {items.map((item) => {
@@ -381,6 +397,29 @@ const st = StyleSheet.create({
   choiceBadgePicked: { backgroundColor: PAPER.teal, borderColor: '#5EEAD4' },
   badgeStitch: { position: 'absolute', top: 2, right: 2, bottom: 2, left: 2, borderRadius: 999, borderWidth: 1, borderStyle: 'dashed' },
   charBadgeText: { flexShrink: 1, fontFamily: BODY_FONT, color: PAPER.cream, fontSize: 12, fontWeight: '800' },
+  cosmeticFunBadge: {
+    alignSelf: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 244, 214, 0.28)',
+    backgroundColor: 'rgba(25, 38, 54, 0.72)',
+    paddingHorizontal: 10,
+    paddingVertical: 2.5,
+  },
+  cosmeticFunBadgeText: { fontFamily: BODY_FONT, color: '#FDEFC2', fontSize: 10.5, fontWeight: '800', letterSpacing: 0.2 },
+  firstCosmeticCard: {
+    alignSelf: 'stretch',
+    backgroundColor: '#FFFDF7',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#D6C3A0',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 3,
+  },
+  firstCosmeticHeader: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  firstCosmeticTitle: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: INK },
+  firstCosmeticBody: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: '#4A3A28', lineHeight: 17 },
   choiceBadgeText: { fontFamily: BODY_FONT, color: '#FFFDF7', fontSize: 11.5, fontWeight: '900', letterSpacing: 0.25 },
   equipAllInner: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   equipAllLabel: { fontFamily: DISPLAY_FONT, color: PAPER.ink, fontSize: 12, fontWeight: '900', letterSpacing: 0.35 },

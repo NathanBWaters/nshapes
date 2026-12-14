@@ -772,7 +772,7 @@ describe('Starfall Summit — Strict 6-Weapon Cap (MAX_SUMMIT_WEAPONS = 6) & Inl
 
     const onBuyShop = jest.fn();
     const shopView = renderShop(full, makeSpireShop({ weapons: [{ weaponId: 'echo-stone', level: 3, price: 65, sold: false }] }), { onBuyWeapon: onBuyShop });
-    expect(assertNoSpireText(shopView.toJSON())).toContain('Swap 65¢');
+    expect(assertNoSpireText(shopView.toJSON())).toContain('Swap 65');
     fireEvent.press(shopView.getByTestId('spire-shop-weapon-0'));
     expect(onBuyShop).not.toHaveBeenCalled();
     expect(shopView.getByTestId('spire-shop-swap-panel')).toBeTruthy();

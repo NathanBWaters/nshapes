@@ -95,7 +95,7 @@ const ATTR_ROWS: readonly AttrRow[] = [
     "Every auto-matched Echo Match (including Axolotl’s Big Scoop — firing all on-match rules) & doubled weapon triggers.",
     "Suppress or bank Echoes into one colossal multiplied manual Match."],
   ["parries", "Parries", "lorc/shield-reflect", "#0369A1", "#E0F2FE",
-    "Parries, Perfect Parries, and Staggered enemy windows.",
+    "Counters, Perfect Gold-Zone Counters, and enemy attack windows.",
     "Intentionally skip a parry or take a hit to unleash massive counter/grudge power."],
   ["streaks", "Speed & Combo", "lorc/power-lightning", "#1D4ED8", "#DBEAFE",
     "Fast Matches, clean streaks, and universal Speed Combo steps.",

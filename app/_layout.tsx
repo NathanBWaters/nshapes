@@ -48,42 +48,56 @@ export default function RootLayout() {
     return stopWatchdog;
   }, []);
 
-  // Reset residual viewport scroll offset on mobile web orientation/viewport resize
-  // so WebKit/Safari hit-testing stays aligned with rendered buttons after rotation.
+  // Sync `--app-height` to the live mobile browser visual viewport and reset residual
+  // viewport scroll offset on orientation/viewport resize so WebKit/Safari hit-testing
+  // stays aligned with rendered buttons without `body { position: fixed }` or `-webkit-fill-available`.
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     const win = window;
+    const vv = win.visualViewport;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    const syncAppHeight = () => {
+      const innerH = typeof win.innerHeight === "number" ? win.innerHeight : 0;
+      const vvH = typeof vv?.height === "number" && vv.height > 0 ? vv.height : innerH;
+      const vh = innerH > 0 ? Math.min(innerH, vvH) : vvH;
+      if (vh > 0 && typeof document !== "undefined") {
+        document.documentElement?.style?.setProperty("--app-height", `${Math.round(vh)}px`);
+      }
+    };
     const scrollTop = () => {
       if (typeof win.scrollTo === "function") win.scrollTo(0, 0);
     };
-    const resetScroll = () => {
+    const handleViewportChange = () => {
+      syncAppHeight();
       scrollTop();
       if (settleTimer) clearTimeout(settleTimer);
       settleTimer = setTimeout(() => {
         settleTimer = null;
+        syncAppHeight();
         scrollTop();
       }, 120);
     };
+    syncAppHeight();
     const hasWinListeners =
       typeof win.addEventListener === "function" &&
       typeof win.removeEventListener === "function";
     if (hasWinListeners) {
-      win.addEventListener("orientationchange", resetScroll, { passive: true });
+      win.addEventListener("resize", handleViewportChange, { passive: true });
+      win.addEventListener("orientationchange", handleViewportChange, { passive: true });
     }
-    const vv = win.visualViewport;
     const hasVvListeners =
       typeof vv?.addEventListener === "function" &&
       typeof vv?.removeEventListener === "function";
     if (hasVvListeners) {
-      vv.addEventListener("resize", resetScroll, { passive: true });
+      vv.addEventListener("resize", handleViewportChange, { passive: true });
     }
     return () => {
       if (hasWinListeners && typeof win.removeEventListener === "function") {
-        win.removeEventListener("orientationchange", resetScroll);
+        win.removeEventListener("resize", handleViewportChange);
+        win.removeEventListener("orientationchange", handleViewportChange);
       }
       if (hasVvListeners && typeof vv?.removeEventListener === "function") {
-        vv.removeEventListener("resize", resetScroll);
+        vv.removeEventListener("resize", handleViewportChange);
       }
       if (settleTimer) clearTimeout(settleTimer);
     };

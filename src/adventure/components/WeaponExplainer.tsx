@@ -4,7 +4,6 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, type ScrollView, type StyleProp, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { Path, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { CraftIcon, PaperRibbon, PaperSurface, PaperTextureLayer } from '@/components/papercraft';
 import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
@@ -36,7 +35,7 @@ import {
 import { weaponLevelDiff, type WeaponStatDelta } from '../ui/weaponUpgradeDiff';
 import {
   CENTER, FILL_LEFT, FLEX_MIN, HIT_SLOP_4, PressOrView, ROW, TABULAR,
-  isSvgEl, paperBox, paperPill, paperShadowBox, resolveLiveEvoDisplay,
+  paperBox, paperPill, paperShadowBox, resolveLiveEvoDisplay,
   scaledLine, solidSynergyBorder, solidSynergyFill, useRisingScalePop,
 } from './armoryHudShared';
 import { useEvoCounterExplainer } from './EvoCounterExplainer';
@@ -54,7 +53,6 @@ const EDGE_ROLE_COLORS: Readonly<Record<SynergyEdgeRole, { text: string; bg: str
   payoff: { text: '#4338CA', bg: '#E0E7FF', border: '#4F46E5' },
   anti: { text: '#B45309', bg: '#FEF3C7', border: '#D97706' },
 };
-const HAS_SVG_PATH = isSvgEl(Svg) && isSvgEl(Path);
 
 export interface WeaponExplainerProps {
   weapon: Weapon; build?: WeaponBuild; badge?: string;
@@ -168,7 +166,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     return new Map<string, WeaponStatDelta>(weaponLevelDiff(base, build.level, upgradeToLevel, build.tuning).changes.map(c => [c.key, c]));
   }, [base, upgradeToLevel, build.level, build.tuning]);
   const voice = weaponVoice(weapon.id);
-  const grows = WEAPON_GROWTH[weapon.id] ?? [];
+  const grows = useMemo(() => WEAPON_GROWTH[weapon.id] ?? [], [weapon.id]);
 
   const mirrorTarget = weapon.id === UNDERSTUDY_ID && mirroredWeapon && mirroredWeapon.id !== UNDERSTUDY_ID ? mirroredWeapon : null;
   const isUnlinkedUnderstudy = weapon.id === UNDERSTUDY_ID && mirroredWeapon === null;
@@ -189,10 +187,20 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
   }, [highlightedEvolutionIds, unlockedOptions]);
 
   const hasEvolutions = orderedOptions.length > 0;
+  const hasUnlockedEvos = unlockedOptions.length > 0;
+  const armoryCount = saveContext?.armory?.length;
+  const synergyUnlocked = armoryCount === undefined || armoryCount >= 6;
+  const hasActiveFilter = Boolean(activeFilterAttrs && activeFilterAttrs.size > 0);
+  const showSynergyChips = synergyUnlocked && synergyTags.length > 0 && (open || hasActiveFilter);
+  const hasActiveGrowth = useMemo(
+    () => grows.some((_, i) => (growth?.[growthKey(weapon.id, i)]?.stacks ?? 0) > 0),
+    [grows, growth, weapon.id]
+  );
+  const showGrowthClosed = grows.length > 0 && hasActiveGrowth;
   const evoSectionTitle = lockedOptions.length > 0 ? `EVOLUTIONS (${unlockedOptions.length}/${orderedOptions.length})` : orderedOptions.length === 1 ? 'EVOLUTION' : `EVOLUTIONS (${orderedOptions.length})`;
-  const showFullSelect = evolutionMode === 'select' && hasEvolutions && (open || showEvolutionsWhenClosed);
+  const showFullSelect = evolutionMode === 'select' && hasEvolutions && (open || (showEvolutionsWhenClosed && hasUnlockedEvos));
   const showLivePanel = evolutionMode === 'live' && Boolean(liveEvolution);
-  const showClosedEvoBar = evolutionMode !== 'none' && hasEvolutions && !showFullSelect && !showLivePanel;
+  const showClosedEvoBar = evolutionMode !== 'none' && hasEvolutions && !showFullSelect && !showLivePanel && (hasUnlockedEvos || open);
 
   const handleEquipEvolution = (evo: WeaponEvolutionVM) => {
     sfx('confirm');
@@ -264,6 +272,41 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
     );
   };
 
+  const growthBox = grows.length > 0 ? (
+    <View style={st.scalingBox} testID={`weapon-explainer-scaling-${weapon.id}`}>
+      <View style={st.scalingHead}>
+        <Icon name="lorc/tree-branch" size={13} color="#0F766E" noShadow />
+        <Text style={st.scalingTitle} numberOfLines={1}>IN-FIGHT GROWTH</Text>
+        <View style={st.growthTierDots} pointerEvents="none">
+          <View style={[st.growthTierPip, st.growthTierBronze]} /><View style={[st.growthTierPip, st.growthTierSilver]} /><View style={[st.growthTierPip, st.growthTierGold]} />
+        </View>
+      </View>
+      {grows.map((def, i) => {
+        const activeSummary = formatGrowthActiveSummary(def, growth?.[growthKey(weapon.id, i)]?.stacks ?? 0, statDefs, growthScopeLabel);
+        return (
+          <View key={i} style={st.growthEntry}>
+            <Text style={[st.growthText, scaledLine(11.5, textScale, 1.34)]}>{growthText(def)}</Text>
+            {activeSummary && <Text style={[st.growthActiveText, scaledLine(11.5, textScale, 1.32)]} testID={`weapon-explainer-growth-active-${weapon.id}`}>{activeSummary}</Text>}
+          </View>
+        );
+      })}
+    </View>
+  ) : null;
+
+  const synergyChipsStrip = showSynergyChips ? (
+    <View style={st.synergyStrip} testID={`weapon-explainer-synergy-${weapon.id}`}>
+      {synergyTags.map(tag => (
+        <SynergyTagPill
+          key={tag.id} id={tag.id} icon={tag.icon} label={tag.label} roleLabel={tag.roleLabel} edgeRole={tag.edgeRole}
+          color={tag.color} paleBg={tag.paleBg} beltMatch={tag.beltMatch} usePastel={!useTornBottom}
+          isFilterMatch={Boolean(activeFilterAttrs?.has(tag.id))} testID={`weapon-synergy-chip-${weapon.id}-${tag.id}`}
+          accessibilityHint={tag.id === 'evolutions' ? 'Learn about the EVO Counter' : 'Filter Armory by this Synergy'}
+          onPress={tag.id === 'evolutions' ? () => { sfx('click'); openEvoExplainer(evoCounter !== undefined ? { evoCounter } : undefined); } : onPressSynergyTag ? () => { sfx('click'); onPressSynergyTag(tag.id); } : undefined}
+        />
+      ))}
+    </View>
+  ) : null;
+
   const primaryBody = (
     <>
       <TouchableOpacity onPress={() => setOpen(o => !o)} onLongPress={handleWeaponFeedback} delayLongPress={900} activeOpacity={0.85} hitSlop={HIT_SLOP_4} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${weapon.name}: ${open ? 'hide' : 'show'} more`} testID={`weapon-explainer-toggle-${weapon.id}`}>
@@ -277,11 +320,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
             <View style={st.tags}><Text style={[st.role, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{roleLabel(weapon.id)}</Text></View>
           </View>
           <View pointerEvents="none" style={st.caretBtn}>
-            {HAS_SVG_PATH ? (
-              <Svg width={14} height={14} viewBox="0 0 16 16">
-                <Path d={open ? 'M 3.5 10.2 L 8 5.6 L 12.5 10.2' : 'M 3.5 5.8 L 8 10.4 L 12.5 5.8'} stroke="#4A382B" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-              </Svg>
-            ) : <Text style={st.caret}>{open ? '▲' : '▼'}</Text>}
+            <Text style={st.caret}>{open ? 'Hide ▴' : 'Details ▾'}</Text>
           </View>
         </View>
 
@@ -302,26 +341,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
           </View>
         )}
 
-        {grows.length > 0 && (
-          <View style={st.scalingBox} testID={`weapon-explainer-scaling-${weapon.id}`}>
-            <View style={st.scalingHead}>
-              <Icon name="lorc/tree-branch" size={13} color="#0F766E" noShadow />
-              <Text style={st.scalingTitle} numberOfLines={1}>IN-FIGHT GROWTH</Text>
-              <View style={st.growthTierDots} pointerEvents="none">
-                <View style={[st.growthTierPip, st.growthTierBronze]} /><View style={[st.growthTierPip, st.growthTierSilver]} /><View style={[st.growthTierPip, st.growthTierGold]} />
-              </View>
-            </View>
-            {grows.map((def, i) => {
-              const activeSummary = formatGrowthActiveSummary(def, growth?.[growthKey(weapon.id, i)]?.stacks ?? 0, statDefs, growthScopeLabel);
-              return (
-                <View key={i} style={st.growthEntry}>
-                  <Text style={[st.growthText, scaledLine(11.5, textScale, 1.34)]}>{growthText(def)}</Text>
-                  {activeSummary && <Text style={[st.growthActiveText, scaledLine(11.5, textScale, 1.32)]} testID={`weapon-explainer-growth-active-${weapon.id}`}>{activeSummary}</Text>}
-                </View>
-              );
-            })}
-          </View>
-        )}
+        {showGrowthClosed && growthBox}
 
         {result && (
           <View style={st.result} testID={`weapon-explainer-result-${weapon.id}`}>
@@ -336,21 +356,14 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         <WeaponUpgradePreviewStrip weapon={base} fromLevel={build.level} toLevel={upgradeToLevel} tuning={build.tuning} compact testID={`weapon-explainer-upgrade-${weapon.id}`} />
       )}
 
-      {(synergyTags.length > 0 || mirrorTarget || isUnlinkedUnderstudy) && (
-        <View style={st.synergyStrip} testID={`weapon-explainer-synergy-${weapon.id}`}>
+      {(mirrorTarget || isUnlinkedUnderstudy) && (
+        <View style={st.synergyStrip}>
           {mirrorTarget && <View style={st.mirrorSourceChip} testID="weapon-understudy-mirror-chip"><CraftIcon name="people" size={13} /><Text style={st.mirrorSourceText} numberOfLines={1}>Mirrors {mirrorTarget.name}</Text></View>}
           {isUnlinkedUnderstudy && <View style={st.mirrorWarnChip} testID="weapon-understudy-unlinked-chip"><CraftIcon name="people" size={13} /><Text style={st.mirrorWarnText} numberOfLines={1}>Slot 1 · Move right to copy a partner</Text></View>}
-          {synergyTags.map(tag => (
-            <SynergyTagPill
-              key={tag.id} id={tag.id} icon={tag.icon} label={tag.label} roleLabel={tag.roleLabel} edgeRole={tag.edgeRole}
-              color={tag.color} paleBg={tag.paleBg} beltMatch={tag.beltMatch} usePastel={!useTornBottom}
-              isFilterMatch={Boolean(activeFilterAttrs?.has(tag.id))} testID={`weapon-synergy-chip-${weapon.id}-${tag.id}`}
-              accessibilityHint={tag.id === 'evolutions' ? 'Learn about the EVO Counter' : 'Filter Armory by this Synergy'}
-              onPress={tag.id === 'evolutions' ? () => { sfx('click'); openEvoExplainer(evoCounter !== undefined ? { evoCounter } : undefined); } : onPressSynergyTag ? () => { sfx('click'); onPressSynergyTag(tag.id); } : undefined}
-            />
-          ))}
         </View>
       )}
+
+      {!open && hasActiveFilter && synergyChipsStrip}
 
       {showClosedEvoBar && evoSummary && (() => {
         const equippedEvo = evoSummary.equipped;
@@ -390,6 +403,8 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
       {showFullSelect && renderEvoList(true, `weapon-explainer-evo-selector-${weapon.id}`, true)}
       {open && (
         <View style={[st.more, useTornBottom && !flat && !showFullSelect && st.moreTorn]} testID={`weapon-explainer-more-${weapon.id}`}>
+          {!showGrowthClosed && growthBox}
+          {synergyChipsStrip}
           {evolutionMode === 'preview' && orderedOptions.length > 0 && renderEvoList(false, `weapon-explainer-evo-preview-${weapon.id}`, false)}
           <WeaponDemoClip weaponId={weapon.id} />
           {guide.look && (
@@ -542,7 +557,8 @@ const st = StyleSheet.create({
   badge: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.ink, backgroundColor: PAPER.gold, borderRadius: 6, borderWidth: 1, borderColor: PAPER.goldEdge, paddingHorizontal: 6, paddingVertical: 1.5, overflow: 'hidden' },
   tags: { ...ROW, gap: 6 },
   role: { flexShrink: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: '#756454' },
-  caretBtn: { ...CENTER, width: 24, height: 24, flexShrink: 0 }, caret: { fontSize: 12, color: '#4A382B' },
+  caretBtn: { ...CENTER, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#D6C4A8', flexShrink: 0 },
+  caret: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.teal },
   what: { fontFamily: BODY_FONT, fontSize: 13, lineHeight: 17.5, fontWeight: '600', color: PAPER.ink, marginTop: 4 },
   whatInMatchBox: { marginTop: 0 },
   baseMatchBox: paperBox('#EAF6F2', PAPER.teal, 10, { marginTop: 6, paddingHorizontal: 10, paddingVertical: 8, gap: 4 }),
@@ -564,9 +580,9 @@ const st = StyleSheet.create({
   closedEvoBarArmed: { backgroundColor: '#F3ECF9', borderColor: '#B397D6' },
   closedEvoBarLocked: { backgroundColor: PAPER.creamDeep, borderColor: '#CEBC9E', borderStyle: 'dashed' },
   closedEvoBarFilterMatch: { borderColor: PAPER.teal, borderWidth: 2 },
-  closedEvoText: { ...FLEX_MIN, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: PAPER.ink },
+  closedEvoText: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: PAPER.ink },
   closedEvoName: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5B21B6' },
-  closedEvoLockedText: { ...FLEX_MIN, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: PAPER.inkMuted },
+  closedEvoLockedText: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 11.5, fontWeight: '700', color: PAPER.inkMuted },
   closedEvoSwitch: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#6D28D9' },
   filterMatchMini: { backgroundColor: PAPER.teal, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1.5 },
   filterMatchMiniText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },

@@ -11,7 +11,7 @@ import { WardrobeUnlockView } from '@/components/wardrobe/WardrobeUnlockView';
 import { StyleStoreModal } from '@/components/wardrobe/StyleStoreModal';
 import { LEVELS, getLevel } from '@/adventure/data/levels';
 import { evolutionsForWeapon } from '@/adventure/data/evolutions';
-import { applyLevelResult, createNewSave, createSaveBefore, type Unlock } from '@/adventure/progress';
+import { COACH_KEYS, applyLevelResult, createMaxedSave, createNewSave, createSaveBefore, markCoachMarkSeen, type Unlock } from '@/adventure/progress';
 import { CHARACTERS_BY_ID } from '@/rig/characters';
 import { MOCHI_INK } from '@/rig/mannequin';
 import { COSMETICS, COSMETICS_BY_ID, getCosmeticSwatchOptions } from '@/rig/cosmetics';
@@ -99,7 +99,7 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       const view = render(wrap(<StyleStoreModal visible onClose={noop} initialCharacter="orange_tabby" />));
       expect([Boolean(view.getByTestId('style-store-unlock-count')), Boolean(view.getByText('10/167')), Boolean(view.getByTestId('style-store-locked-royal_crown'))]).toEqual([true, true, true]);
       press(view, 'style-store-item-royal_crown');
-      expect([WardrobeStorage.get('orange_tabby').hat, Boolean(view.getByText(/Locked · Win a Starfall Summit climb/))]).toEqual([null, true]);
+      expect([WardrobeStorage.get('orange_tabby').hat, Boolean(view.getByText(/Secret Look · Unlock by playing/))]).toEqual([null, true]);
 
       press(view, 'style-store-surprise');
       const lo = WardrobeStorage.get('orange_tabby');
@@ -286,6 +286,52 @@ describe('Wardrobe Asset Distribution & Batched Adventure Unlock Screens', () =>
       press(view, 'style-store-emote-counter_stance');
       expect(view.queryByTestId('style-store-stop-emote')).toBeNull();
       view.unmount();
+    });
+
+    it('shows the "Just for fun!" cosmetic mini-tutorial on a player’s first cosmetic unlock and marks COACH_KEYS.firstCosmeticFun seen', () => {
+      expect(COACH_KEYS.firstCosmeticFun).toBe('wardrobe:first_cosmetic_fun');
+      expect(createMaxedSave().seenCoachMarks).toContain(COACH_KEYS.firstCosmeticFun);
+
+      WardrobeStorage.unlockAssets(['cosmetic:wizard_hat']);
+      const onCoachMarkSeen = jest.fn();
+      const firstView = render(
+        wrap(
+          <UnlockReveal
+            unlocks={[{ kind: 'cosmetic', id: 'cosmetic:wizard_hat', star: 1 }]}
+            save={createNewSave()}
+            onUseFighter={noop}
+            onEquipCharm={noop}
+            onCoachMarkSeen={onCoachMarkSeen}
+            onDone={noop}
+          />
+        )
+      );
+      expect(firstView.getByTestId('wardrobe-cosmetic-only-badge')).toBeTruthy();
+      expect(firstView.getByTestId('wardrobe-first-cosmetic-callout')).toBeTruthy();
+      expect(firstView.getByText('Just for fun!')).toBeTruthy();
+      expect(firstView.getByText(/purely cosmetic \(no combat stats\)/i)).toBeTruthy();
+      expect(onCoachMarkSeen).toHaveBeenCalledWith(COACH_KEYS.firstCosmeticFun);
+      firstView.unmount();
+
+      // Once seen, subsequent cosmetic unlocks still show the subtle badge but NOT the first-time callout
+      const seenSave = markCoachMarkSeen(createNewSave(), COACH_KEYS.firstCosmeticFun);
+      const onSeenAgain = jest.fn();
+      const repeatView = render(
+        wrap(
+          <UnlockReveal
+            unlocks={[{ kind: 'cosmetic', id: 'cosmetic:wizard_hat', star: 1 }]}
+            save={seenSave}
+            onUseFighter={noop}
+            onEquipCharm={noop}
+            onCoachMarkSeen={onSeenAgain}
+            onDone={noop}
+          />
+        )
+      );
+      expect(repeatView.getByTestId('wardrobe-cosmetic-only-badge')).toBeTruthy();
+      expect(repeatView.queryByTestId('wardrobe-first-cosmetic-callout')).toBeNull();
+      expect(onSeenAgain).not.toHaveBeenCalled();
+      repeatView.unmount();
     });
   });
 });

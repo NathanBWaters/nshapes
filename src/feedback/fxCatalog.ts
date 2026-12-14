@@ -5,6 +5,7 @@
 import type { IconName } from '@/components/Icon';
 import type { Weapon } from '@/types';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '@/adventure/data/armory';
+import { PARRY_RULES } from '@/adventure/data/parry';
 import { PASSIVES } from '@/adventure/data/passives';
 import { evolutionsForWeapon } from '@/adventure/data/weaponEvolutions';
 import { WEAPON_ROLES, weaponRole } from '@/adventure/data/weaponRoles';
@@ -163,11 +164,11 @@ const BOARD_FX_DEFINITIONS: readonly BoardFxDef[] = [
   ]),
   ...fxGroup('Payouts & Parries', [
     ['heal', 'Heal Payout (+♥)', 'lorc/shining-heart', [4], 'Emerald heart ribbon & petals flowing cleanly from board to the Hearts HUD.', { amount: 1, weaponId: 'mending-charm' }],
-    ['coins', 'Coins Payout (+¢)', 'lorc/crown-coin', [0, 4, 8], 'Gold coin fountain arcing from matched cards straight into the Coin counter.', { amount: 8, weaponId: 'fortunes-favor' }],
+    ['coins', 'Coins Payout', 'lorc/crown-coin', [0, 4, 8], 'Gold coin fountain arcing from matched cards straight into the Coin counter.', { amount: 8, weaponId: 'fortunes-favor' }],
     ['time_gain', 'Time Gain (+s)', 'lorc/stopwatch', [4], 'Blue chrono sand & spinning gears warping from board into the fight clock.', { amount: 4, weaponId: 'time-drop' }],
     ['hint', 'Hint Orb (+hint)', 'lorc/light-bulb', [4], 'Golden spotlight eye-glint orb delivering an extra hint charge to the Hint chip.', { amount: 1 }],
-    ['parry', 'Parry Block', 'lorc/checked-shield', [0, 4, 8], 'Crisp teal shield sweep, fighter parry pose, counter spark to foe, and medium shake.', { amount: 1.25 }],
-    ['perfect_parry', 'Perfect Parry Stagger', 'lorc/shield-reflect', [0, 4, 8], 'Golden parry flash, chiaroscuro frame pop, fighter celebration, foe stagger, and large shake.', { amount: 1.5 }],
+    ['parry', 'Counter Shatter', 'lorc/checked-shield', [0, 4, 8], 'Crisp teal counter bar shatter, fighter parry pose, energy burst to foe, and medium shake.', { amount: PARRY_RULES.anyParryMult }],
+    ['perfect_parry', 'Perfect Counter Explosion', 'lorc/shield-reflect', [0, 4, 8], 'Golden counter bar explosion, screen-wide shatter shards, fighter celebration, and heavy shake.', { amount: PARRY_RULES.perfectParryMult }],
     ['evolution_start', 'Evolution Awakening Burst', 'lorc/crystal-shine', [4], 'Rainbow board sweep + violet awakening halo from the evolving weapon slot.', { weaponId: 'blast-powder', eventText: 'blast-powder:cluster-charge', audioWhy: 'Full Evolution Awakening fanfare (`auditionEvolution`) harmonized to the active song.' }],
     ['evolution_ascend', 'Evolution Ascend (Tier Up)', 'delapouite/falling-star', [4], 'Gold ascension burst and aura when an evolution climbs to a higher tier.', { amount: 2, eventText: 'ASCEND T2', weaponId: 'prismatic-ray' }],
   ]),

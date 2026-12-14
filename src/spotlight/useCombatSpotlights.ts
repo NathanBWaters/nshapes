@@ -27,6 +27,22 @@ const SPECIAL_TOUR: Record<SpecialBonusCardKind, string> = {
 const SPECIAL_ORDER: readonly SpecialBonusCardKind[] = ['wild', 'power_holo', 'gold'];
 const MAX_HUD_INTROS_PER_FIGHT = 2;
 
+/**
+ * Combat tours allowed in Co-Op as sleek, non-blocking floating tooltips.
+ * They teach Counters, Marked/Piñata cards, Bombs, Snares, Weapons, and Evolutions
+ * without ever freezing the shared Co-Op clock or blocking board taps.
+ */
+export const COOP_COMBAT_TOOLTIP_TOURS: ReadonlySet<string> = new Set([
+  'combat_counter_bar',
+  'combat_counter_specific',
+  'combat_marked_cards',
+  'combat_pinata_card',
+  'combat_hazard_bomb',
+  'combat_snare_card',
+  'combat_weapon_belt',
+  'combat_evolution_ignited',
+]);
+
 export const isSnareCard = (c: Card) => Boolean(c.snare);
 const isEnemyDud = (c: Card) => Boolean(c.isDud && c.ashSetsLeft === undefined && c.ashUntil === undefined);
 const isEnemyArmor = (c: Card) => Boolean(c.health !== undefined && c.health > 1 && c.cairnTier === undefined);
@@ -61,7 +77,7 @@ export const unionTargetRects = (rects: readonly (TargetRect | null | undefined)
 };
 
 export interface RelevantCombatTourContext {
-  parryPhase?: 'calm' | 'windup' | 'staggered' | null; parryCounterKind?: string | null;
+  parryPhase?: 'calm' | 'windup' | null; parryCounterKind?: string | null;
   surgeActive?: boolean; hasEvolvedWeapon?: boolean; hasChargingEvolution?: boolean;
   hasSnare?: boolean; hasHazard?: boolean; hazardKind?: BoardHazardKind | null;
   hasInactivityBar?: boolean; hasPinata?: boolean; hasMarked?: boolean;
@@ -110,11 +126,40 @@ export function useCombatSpotlights({
   const dismissTransient = spotlight?.dismissTransient;
   const triggerTour = spotlight?.triggerTour;
   const paceRef = useRef({ lastHudMatch: -999, hudCount: 0, cutInPlayed: new Set<string>() });
+  const coopTipShownAtMatchesRef = useRef<number | null>(null);
 
-  useEffect(() => { paceRef.current = { lastHudMatch: -999, hudCount: 0, cutInPlayed: new Set() }; }, [level.id]);
+  useEffect(() => {
+    paceRef.current = { lastHudMatch: -999, hudCount: 0, cutInPlayed: new Set() };
+    coopTipShownAtMatchesRef.current = null;
+  }, [level.id]);
   useEffect(() => setSpeaker?.(run.fighter), [setSpeaker, run.fighter]);
   useEffect(() => { if (ended) dismissTransient?.(); }, [ended, dismissTransient]);
   useEffect(() => () => dismissTransient?.(), [dismissTransient]);
+
+  const activeNonBlockingTourId = spotlight?.session?.nonBlocking ? spotlight.session.tour.id : null;
+  useEffect(() => {
+    if (!isCoop || !activeNonBlockingTourId || !dismissTransient) {
+      coopTipShownAtMatchesRef.current = null;
+      return;
+    }
+    if (coopTipShownAtMatchesRef.current === null) {
+      coopTipShownAtMatchesRef.current = run.matches;
+      return;
+    }
+    if (run.matches > coopTipShownAtMatchesRef.current) {
+      coopTipShownAtMatchesRef.current = null;
+      paceRef.current.lastHudMatch = run.matches;
+      dismissTransient(activeNonBlockingTourId);
+    }
+  }, [isCoop, activeNonBlockingTourId, run.matches, dismissTransient]);
+
+  useEffect(() => {
+    if (!isCoop || !dismissTransient) return;
+    if ((activeNonBlockingTourId === 'combat_counter_bar' || activeNonBlockingTourId === 'combat_counter_specific') && run.parry?.phase !== 'windup') {
+      coopTipShownAtMatchesRef.current = null;
+      dismissTransient(activeNonBlockingTourId);
+    }
+  }, [isCoop, activeNonBlockingTourId, run.parry?.phase, dismissTransient]);
 
   const measureAnchor = useCallback(async (name: AnchorName): Promise<TargetRect | null> => {
     const live = (anchors as AnchorsWithLive).measureLive;
@@ -185,7 +230,7 @@ export function useCombatSpotlights({
   useSpotlightTarget('combat:card-hazard', { enabled: slots.hazard >= 0, measure: () => measureLiveSlot(slots.hazard, isHazardCard) });
   useSpotlightTarget('combat:card-special', { enabled: specialSlotIdx >= 0, measure: () => measureLiveSlot(specialSlotIdx, isSpecialBonusCard) });
 
-  const canTrigger = Boolean(spotlight) && !autoPlayer && !isCoop && !practice && !ended && !opening &&
+  const canTrigger = Boolean(spotlight) && !autoPlayer && !practice && !ended && !opening &&
     !fxBusy && !blockedByModal && !evolutionCutInActive && !spotlight?.isActive && run.status === 'playing';
   const isFirstLevel = !isSpire && level.id === MAIN_LEVELS[0].id;
 
@@ -197,8 +242,11 @@ export function useCombatSpotlights({
     const seen = (id: string) => spotlight.persisted.seenIds.includes(id) || SpotlightStorage.hasSeen(id);
     const tryFire = (list: readonly (string | false | null | undefined)[], isHud: boolean) => {
       for (const id of list) {
-        if (id && !seen(id) && triggerTour(id, { speaker: run.fighter })) {
+        if (!id || seen(id)) continue;
+        if (isCoop && !COOP_COMBAT_TOOLTIP_TOURS.has(id)) continue;
+        if (triggerTour(id, { speaker: run.fighter, nonBlocking: isCoop })) {
           paceRef.current.lastHudMatch = run.matches;
+          if (isCoop) coopTipShownAtMatchesRef.current = run.matches;
           if (isHud) paceRef.current.hudCount += 1;
           return true;
         }
@@ -236,15 +284,16 @@ export function useCombatSpotlights({
       !isSpireFirstFloor && passiveIds.length > 0 && 'combat_passives_hud',
     ], true);
   }, [
-    canTrigger, spotlight, triggerTour, evolutionCutInActive, evoCutInShown, isSpire, isFirstLevel, level.id,
+    canTrigger, isCoop, spotlight, triggerTour, evolutionCutInActive, evoCutInShown, isSpire, isFirstLevel, level.id,
     run.fighter, run.matches, run.parry, run.surge?.active, run.hearts, run.weapons, run.features,
     run.stats.hints, run.lastSetIgnition, run.openingTutorial, showDamageHud, canInspectScoreBar,
     sacrificeUnlocked, showInactivityBar, evolvedWeaponId, evolvingWeaponId, slots, specialSlotIdx, specialPick, passiveIds.length,
   ]);
 
-  const replayRef = useRef<{ ctx: RelevantCombatTourContext; fighter: RunState['fighter'] } | null>(null);
+  const replayRef = useRef<{ ctx: RelevantCombatTourContext; fighter: RunState['fighter']; isCoop: boolean } | null>(null);
   replayRef.current = {
     fighter: run.fighter,
+    isCoop,
     ctx: {
       parryPhase: run.parry?.phase ?? null, parryCounterKind: run.parry?.spec.counter.kind ?? null,
       surgeActive: Boolean(run.surge?.active), hasEvolvedWeapon: Boolean(evolvedWeaponId), hasChargingEvolution: Boolean(evolvingWeaponId),
@@ -254,8 +303,14 @@ export function useCombatSpotlights({
     },
   };
   const replayRelevantCombatGuide = useCallback(() => {
-    if (replayRef.current) triggerTour?.(pickRelevantCombatTour(replayRef.current.ctx), { force: true, speaker: replayRef.current.fighter });
+    if (replayRef.current) {
+      triggerTour?.(pickRelevantCombatTour(replayRef.current.ctx), {
+        force: true,
+        speaker: replayRef.current.fighter,
+        nonBlocking: replayRef.current.isCoop,
+      });
+    }
   }, [triggerTour]);
 
-  return { spotlightFrozen: Boolean(spotlight?.isActive), replayRelevantCombatGuide };
+  return { spotlightFrozen: Boolean(spotlight?.isBlockingActive), replayRelevantCombatGuide };
 }

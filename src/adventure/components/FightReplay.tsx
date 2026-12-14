@@ -16,6 +16,7 @@ import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { stripEvoTokensForA11y } from '../data/evoScaling';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS, SPRING, STAYS } from '@/utils/motion';
 import { sfx } from '@/audio';
@@ -137,7 +138,7 @@ const shortMoveLabel = (e: FightLogEntry, setNo: number): string => {
 };
 
 const MARK: Partial<Record<FightLogEntry['kind'], { glyph?: string; vector?: 'burn' | 'time'; color: string }>> = {
-  mistake: { glyph: '✕', color: CRITICAL }, pick: { glyph: '★', color: INK }, buy: { glyph: '¢', color: INK },
+  mistake: { glyph: '✕', color: CRITICAL }, pick: { glyph: '★', color: INK }, buy: { glyph: '●', color: INK },
   hint: { glyph: '?', color: MUTED }, burn: { vector: 'burn', color: CRITICAL }, time: { vector: 'time', color: MUTED },
 };
 
@@ -429,7 +430,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
     damage: `Total damage dealt to ${data.foeName} during this move (Match hit + any triggered blasts/effects).`,
     set: 'Damage from this match itself before extra triggered blasts—itemized step by step below in HOW THE MATCH HIT.',
     triggered: 'Extra damage from weapons, skills, or evolutions that fired right after this match.',
-    coins: 'Coins banked on this move from matching cards, Gold cards (+¢), or weapon effects.',
+    coins: 'Coins banked on this move from matching cards, Gold cards, or weapon effects.',
     hearts: entry.heartsDelta > 0 ? `Healed ${entry.heartsDelta} heart${entry.heartsDelta === 1 ? '' : 's'} on this move.` : `Lost ${Math.abs(entry.heartsDelta)} heart${entry.heartsDelta === -1 ? '' : 's'} on this move.`,
     foeHp: `Remaining foe HP right after this move (${entry.foeHp} out of ${entry.foeMaxHp}).`,
   };
@@ -437,7 +438,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
     { kind: 'damage', label: 'Total damage', value: `${entry.damage}` },
     ...(entry.kind === 'set' ? [{ kind: 'set' as const, label: 'Match hit', value: `${s.set}` }] : []),
     ...(entry.kind === 'set' && s.triggered > 0 ? [{ kind: 'triggered' as const, label: 'Extra triggers', value: `+${s.triggered}` }] : []),
-    ...(entry.coins !== 0 ? [{ kind: 'coins' as const, label: 'Coins', value: `${entry.coins > 0 ? '+' : ''}${entry.coins}¢` }] : []),
+    ...(entry.coins !== 0 ? [{ kind: 'coins' as const, label: 'Coins', value: formatCoins(entry.coins, { signed: true }) }] : []),
     ...(entry.heartsDelta !== 0 ? [{ kind: 'hearts' as const, label: 'Hearts', value: `${entry.heartsDelta > 0 ? '+' : ''}${entry.heartsDelta}`, bad: entry.heartsDelta < 0 }] : []),
     ...(!isPractice ? [{ kind: 'foeHp' as const, label: 'Foe HP left', value: `${entry.foeHp}/${entry.foeMaxHp}` }] : []),
   ];

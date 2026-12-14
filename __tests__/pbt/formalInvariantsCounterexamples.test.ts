@@ -366,7 +366,6 @@ describe('Confirmed Live Counterexamples on origin/main (Repro Witnesses)', () =
       perfectWindowMs: 2000,
       counter: { kind: 'all_different' },
       alternateCounter: { kind: 'same_number' },
-      staggerMs: 0,
       penalty: 'heart',
     };
     d.simplified = { attribute: 'color', value: 'red', remainingMs: 60000 };

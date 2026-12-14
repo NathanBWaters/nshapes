@@ -96,7 +96,7 @@ export const ARCHETYPE_SHELLS: readonly RedTeamShell[] = [
     [['war-drum', 'thunder-anthem'], ['flint-spark', 'cinder-trail'], ['echo-stone', 'resonance-wave'], ['amplifier-coil', 'overvolt-arc']], ['streaks', 'burn', 'echoes']),
   mkShell('panda-grudge-blast', 'Panda Last Stand Blast', 'Panda', 'Last Stand (1♥ 2×) / Shield / Explosion Shell',
     [['blast-powder', 'cluster-charge'], ['life-link', 'heartblast-ward'], ['mending-charm', 'sanctuary-pulse'], ['flint-spark', 'cinder-trail']], ['shields', 'destruction', 'burn']),
-  mkShell('axolotl-tidal-counter', 'Axolotl Tidal Counter', 'Axolotl', 'Parry / Stagger / Big Scoop Echo',
+  mkShell('axolotl-tidal-counter', 'Axolotl Tidal Counter', 'Axolotl', 'Counter / Perfect Parry / Big Scoop Echo',
     [['echo-stone', 'resonance-wave'], ['glass-sword', 'knife-edge-parry'], ['temporal-rift', 'rewind-ward'], ['crystal-orb', 'astral-archive']], ['parries', 'echoes', 'shields']),
   mkShell('tabby-heal-encore', 'Tabby Heal Encore Blast', 'Orange Tabby', 'Heal-to-Blast / Understudy / Encore Partner',
     [['mending-charm', 'sanctuary-pulse'], ['blast-powder', 'cluster-charge'], ['understudy', 'dress-rehearsal'], ['encore-mask', 'standing-ovation']], ['vitality', 'destruction', 'echoes']),

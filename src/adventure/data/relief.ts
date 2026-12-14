@@ -51,11 +51,11 @@ export const RETREAT_COIN_RETENTION = 0.5;
 
 // ─── Pre-1-8 Hidden Purse (Progress Feel Before Coin Drops Unlock) ───────────
 
-/** Coins quietly banked per pre-1-8 defeat (scales gently from 5¢ to 10¢ with progress). */
+/** Coins quietly banked per pre-1-8 defeat (scales gently from 5 to 10 coins with progress). */
 export const HIDDEN_PURSE_MIN_COINS = 5;
 export const HIDDEN_PURSE_MAX_COINS = 10;
 
-/** Compute how many coins a pre-1-8 defeat quietly tucks into the hidden purse (5–10¢). */
+/** Compute how many coins a pre-1-8 defeat quietly tucks into the hidden purse (5–10 coins). */
 export const computeHiddenPurseDeposit = (matchesMade: number, foeHpPctRemaining: number): number => {
   const safeHpPct = Number.isFinite(foeHpPctRemaining) ? foeHpPctRemaining : 1;
   const safeMatches = Number.isFinite(matchesMade) ? matchesMade : 0;
@@ -99,7 +99,7 @@ export const CAULDRON_WAGERS: readonly CauldronWagerDef[] = [
     tier: 1,
     id: 'bold',
     label: 'Bold Wager',
-    shortLabel: '+1 · Bold (50¢)',
+    shortLabel: '+1 · Bold (50)',
     stakeCoins: 50,
     foeHpScale: 1.25,
     parryWindupScale: 0.9,
@@ -110,7 +110,7 @@ export const CAULDRON_WAGERS: readonly CauldronWagerDef[] = [
     tier: 2,
     id: 'starfall',
     label: 'Starfall Wager',
-    shortLabel: '+2 · Starfall (150¢)',
+    shortLabel: '+2 · Starfall (150)',
     stakeCoins: 150,
     foeHpScale: 1.5,
     parryWindupScale: 0.8,

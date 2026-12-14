@@ -984,9 +984,6 @@ export function composeEffects(
           const effectResult = behavior.onValidMatch(matchedCards, board, internalState, config, rng);
           result.timeDelta += effectResult.timeDelta ?? 0;
           result.pointsMultiplier *= effectResult.pointsMultiplier ?? 1;
-          if (effectResult.staggerMs && effectResult.staggerMs > 0) {
-            result.staggerMs = Math.max(result.staggerMs ?? 0, effectResult.staggerMs);
-          }
           result.cardsToRemove.push(...(effectResult.cardsToRemove ?? []));
           result.cardsToFlip.push(...(effectResult.cardsToFlip ?? []));
           if (effectResult.cardModifications?.length) {

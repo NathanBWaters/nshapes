@@ -1,9 +1,13 @@
 /** TrioEvo Bespoke Multi-Tone Cel-Shaded Papercraft Icon Stickers (52 Icons) */
 import React, { memo } from 'react';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Svg } from 'react-native-svg';
 import { HAS_SVG_PRIMITIVES, renderSvgNodes, type SvgAttrs, type SvgNode } from '@/components/illustration/primitives';
+import { NB3_ASSETS } from './nb3Assets';
+import { Nb3Image } from './Nb3Image';
 import { PaperSticker } from './PaperSticker';
+
+const HAS_RN_IMAGE = typeof Image === 'function' || (typeof Image === 'object' && Image !== null);
 
 const INK = '#4A3525';
 const GOLD_INK = '#744E16';
@@ -480,6 +484,7 @@ export const CraftIcon: React.FC<CraftIconProps> = memo(function CraftIcon({
   const safeSize = Math.max(12, Math.round(size));
   const resolvedBorder = stickerBorderPx ?? Math.max(1.15, Math.min(2.6, Number((safeSize * 0.078).toFixed(2))));
   const box = { width: safeSize, height: safeSize };
+  const isUnifiedCoin = name === 'coin' || name === 'coin-stack';
   const inner = (
     <View
       testID={sticker ? undefined : testID}
@@ -488,7 +493,9 @@ export const CraftIcon: React.FC<CraftIconProps> = memo(function CraftIcon({
       importantForAccessibility="no-hide-descendants"
       style={sticker ? styles.a11yWrap : [styles.host, box, style]}
     >
-      {HAS_SVG_PRIMITIVES.svg ? (
+      {isUnifiedCoin && HAS_RN_IMAGE ? (
+        <Nb3Image source={NB3_ASSETS.mapIconCoins} resizeMode="contain" accessibilityIgnoresInvertColors style={box} />
+      ) : HAS_SVG_PRIMITIVES.svg ? (
         <Svg width={safeSize} height={safeSize} viewBox="0 0 32 32">
           {renderSvgNodes(name === 'key' ? keyNodes(tone) : STATIC_ICONS[name], INK)}
         </Svg>

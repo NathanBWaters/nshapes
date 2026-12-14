@@ -726,7 +726,7 @@ describe('Historical Combat & Rules Bug Properties', () => {
   });
 
   // ── BUG-ENG-17 (485b042f, 8f85e81a) ───────────────────────────────────────
-  it('[485b042f/8f85e81a BUG-ENG-17] mid-windup parry widening stays inside [0.16, 0.92], glancing strike never kills from >=2 hearts, and staggerMs=0 still counts perfectParries', () => {
+  it('[485b042f/8f85e81a BUG-ENG-17] mid-windup parry widening stays inside [0.16, 0.92], glancing strike never kills from >=2 hearts, and direct windup->calm counter counts perfectParries', () => {
     fc.assert(
       fc.property(
         fc.double({ min: 0.25, max: 0.7, noNaN: true }),
@@ -751,7 +751,6 @@ describe('Historical Combat & Rules Bug Properties', () => {
                     cooldownMs: 5000,
                     windupMs: 10000,
                     perfectWindowMs: Math.round((endPct - startPct) * 10000),
-                    staggerMs: 0,
                     penalty: 'glancing',
                     penaltyAmount: glancingPenalty,
                   },
@@ -794,7 +793,7 @@ describe('Historical Combat & Rules Bug Properties', () => {
           expect(d.hearts).toBeGreaterThanOrEqual(1);
           expect(d.status).toBe('playing');
 
-          // Perfect Parry with staggerMs === 0 still increments perfectParries
+          // Perfect Parry transitioning directly windup -> calm increments perfectParries
           const parryReady: RunState = {
             ...s,
             parry: {

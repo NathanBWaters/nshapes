@@ -126,7 +126,7 @@ export type ParryRequirement =
 export type ParryPenalty = 'heart' | 'glancing' | 'time';
 export interface ParrySpec {
   attackName: string; icon: IconName; counter: ParryRequirement; cooldownMs: number; windupMs: number;
-  perfectWindowMs: number; penalty: ParryPenalty; staggerMs?: number; penaltyAmount?: number;
+  perfectWindowMs: number; penalty: ParryPenalty; penaltyAmount?: number;
   bossEnrageDeltaMs?: number; alternateCounter?: ParryRequirement; perfectParryTimeStealSec?: number;
 }
 export interface RunReliefOptions {
@@ -135,7 +135,7 @@ export interface RunReliefOptions {
   activeChallengeIds?: readonly string[]; challengeModifier?: ChallengeModifierSpec;
 }
 export interface ParryState {
-  spec: ParrySpec; phase: 'calm' | 'windup' | 'staggered'; msLeft: number; durationMs: number; warned: boolean;
+  spec: ParrySpec; phase: 'calm' | 'windup'; msLeft: number; durationMs: number; warned: boolean;
   stallsUsed: number; parries: number; perfectParries: number;
   effectivePerfectWindowMs?: number; perfectStartPct?: number; perfectEndPct?: number;
 }
@@ -146,7 +146,7 @@ export interface BeltBadge { text: string; kind: 'flat' | 'mult' | 'fx'; }
 export interface SetIgnition {
   id: number; math: FightLogSetMath; effectiveDimensions?: number; dimensionMultiplier?: number;
   followUps?: SetFollowUpItem[]; beltBadges?: Record<string, BeltBadge>; turnDamage?: number;
-  parryKind?: 'parry' | 'perfect'; staggered?: boolean; lethal: boolean; isBossOrElite: boolean; foeName: string;
+  parryKind?: 'parry' | 'perfect'; lethal: boolean; isBossOrElite: boolean; foeName: string;
 }
 
 export interface TraitLocks { shape?: Shape; color?: Color; number?: 1 | 2 | 3; shading?: Shading; }
@@ -389,11 +389,15 @@ export interface GearState {
   rustGoldStamped?: Record<string, number>;
 }
 export type OpeningTutorialPhase = 'color' | 'shape' | 'combine' | 'weapon';
+export type PatternNudgeDirection = 'try_diff' | 'try_same';
 export interface OpeningTutorialState {
   phase: OpeningTutorialPhase; phaseMatches: number; colorSame: boolean; colorSameValues: Color[]; colorDiff: boolean;
   shapeSame: boolean; shapeSameValues: Shape[]; shapeDiff: boolean; combineSameColor: boolean;
   combineSameShape: boolean; combineAllDiff: boolean; weaponGiven: boolean; damageBarUnlocked: boolean;
   forceNextBlast: boolean; firstBlastLanded: boolean; breakdownInspected: boolean; pendingPhase?: OpeningTutorialPhase | null;
+  consecutiveSameCount?: number; consecutiveDiffCount?: number;
+  patternNudgeShown?: { same?: boolean; diff?: boolean };
+  pendingPatternNudge?: PatternNudgeDirection | null;
 }
 
 export interface RunState {
@@ -446,7 +450,7 @@ export interface RunState {
 export type CoopCombatGiftKind = 'wild_card' | 'heal' | 'cleanse';
 export type CoopInboundEvent =
   | { id: string; kind: 'ally_hit'; amount: number; allyPlayerId?: string; allyName?: string; isRainbow?: boolean; isBig?: boolean; vfxSource?: string }
-  | { id: string; kind: 'cross_parry'; perfect: boolean; staggerMs?: number; allyPlayerId?: string; allyName?: string }
+  | { id: string; kind: 'cross_parry'; perfect: boolean; allyPlayerId?: string; allyName?: string }
   | { id: string; kind: 'gift_received'; gift: CoopCombatGiftKind; allyPlayerId?: string; fromName?: string }
   | { id: string; kind: 'ally_rescued'; allyPlayerId?: string; rescuedName?: string; rescuerName?: string; hearts?: number; reason?: 'ally_sets' | 'ally_parry' | 'fight_won'; isLocal?: boolean }
   | { id: string; kind: 'ally_emote'; emote: string; allyPlayerId?: string; fromName?: string };
@@ -465,7 +469,7 @@ export interface CoopCombatState {
   serverLocalHearts?: number; serverLocalMaxHearts?: number; connected?: boolean; isHost?: boolean;
   rescueProgress: number; rescueNeeded: number; sharedBossHp: number; sharedBossMaxHp: number;
   waveIndex?: number; totalWaves?: number;
-  sharedParryPhase?: 'calm' | 'windup' | 'staggered'; sharedParryMsLeft?: number; sharedParryDurationMs?: number;
+  sharedParryPhase?: 'calm' | 'windup'; sharedParryMsLeft?: number; sharedParryDurationMs?: number;
   sharedTimeLeft?: number; sharedTimeRemainingMs?: number; sharedTimeReceivedAtMs?: number; sharedTimeSyncSeq?: number;
   sharedSynergy?: Partial<SynergyCounters>; sharedOutcome?: 'playing' | 'won' | 'lost';
   sharedDefeatReason?: 'both_caged' | 'time_up' | 'out_of_moves' | 'retreat';
@@ -473,7 +477,7 @@ export interface CoopCombatState {
 }
 export interface CoopCombatCallbacks {
   onDealDamage: (payload: { amount: number; combo: number; isRainbow?: boolean; isSet?: boolean; vfxSource?: string }) => void;
-  onParryLanded: (payload: { perfect: boolean; staggerMs: number }) => void;
+  onParryLanded: (payload: { perfect: boolean }) => void;
   onSynergyDelta: (deltas: Partial<SynergyCounters>) => void;
   onHeartStateChange: (payload: { hearts: number; maxHearts: number; caged: boolean }) => void;
   onBoardCounterStatus: (hasCounter: boolean) => void;
@@ -496,7 +500,7 @@ export type RunAction =
   | { type: 'DEV_TOGGLE_SURGE'; active?: boolean }
   | { type: 'DEV_SWAP_LOADOUT'; fighter?: CharacterName; weaponId?: string; weaponLevel?: number; toggleWeaponId?: string }
   | { type: 'DEV_SET_HEARTS'; hearts: number } | { type: 'DEV_RESET_DUMMY' }
-  | { type: 'COOP_SYNC_BOSS'; foeHp: number; foeMaxHp?: number; waveIndex?: number; totalWaves?: number; foeName?: string; allyHit?: { amount: number; allyName?: string; isRainbow?: boolean }; parry?: { phase: 'calm' | 'windup' | 'staggered'; msLeft?: number; durationMs?: number; crossParry?: { perfect: boolean; allyName?: string } } }
+  | { type: 'COOP_SYNC_BOSS'; foeHp: number; foeMaxHp?: number; waveIndex?: number; totalWaves?: number; foeName?: string; allyHit?: { amount: number; allyName?: string; isRainbow?: boolean }; parry?: { phase: 'calm' | 'windup'; msLeft?: number; durationMs?: number; crossParry?: { perfect: boolean; allyName?: string } } }
   | { type: 'COOP_SYNC_SYNERGY'; counters?: Partial<SynergyCounters>; deltas?: Partial<SynergyCounters> }
   | { type: 'COOP_RECEIVE_GIFT'; gift: CoopCombatGiftKind; fromName?: string }
   | { type: 'COOP_SET_CAGED'; caged: boolean; reviveHearts?: number; rescuedByName?: string }

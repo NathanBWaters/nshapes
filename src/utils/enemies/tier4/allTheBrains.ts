@@ -4,7 +4,7 @@
  * Signature "Battle of Wits" Mechanics (from `docs/alien-invasion-bible.md`):
  *   1. **Hive-Mind Synapse Chains**: Every 20s links 3 board cards with glowing Synapse
  *      Chains (prioritizing a real 3-card Set when present). Matching all 3 Synapse cards
- *      before the 18s link expires triggers **Brain-Melt Overload** (`×2.5` burst + `6s` Stagger)!
+ *      before the 18s link expires triggers **Brain-Melt Overload** (`×2.5` burst)!
  *      Letting the 18s link expire fires a `-1 ♥` neural jolt.
  *   2. **Brainwave Audit**: Tracks the dominant pattern of your last valid match
  *      (`all_different`, `same_color`, `same_shape`, `same_number`, or `mixed`).
@@ -31,7 +31,6 @@ export const ALL_THE_BRAINS_CONFIG = {
   synapseDurationMs: 18000,
   synapseCount: 3,
   overloadMultiplier: 2.5,
-  overloadStaggerMs: 6000,
   outsmartMultiplier: 1.25,
   auditDampenMultiplier: 0.75,
 } as const;
@@ -252,7 +251,6 @@ const HiveMindEffect: EffectBehavior = {
           events.push({
             type: 'synapse_overload',
             multiplier: ALL_THE_BRAINS_CONFIG.overloadMultiplier,
-            staggerMs: ALL_THE_BRAINS_CONFIG.overloadStaggerMs,
           });
         }
       }
@@ -304,7 +302,6 @@ const HiveMindEffect: EffectBehavior = {
 
     return {
       pointsMultiplier,
-      ...(overloadTriggered ? { staggerMs: ALL_THE_BRAINS_CONFIG.overloadStaggerMs } : {}),
       ...(cardModifications.length > 0 ? { cardModifications } : {}),
       events,
     };
@@ -332,7 +329,7 @@ const HiveMindEffect: EffectBehavior = {
         progress: hasSynapse
           ? `${state.synapseClearedCount}/${ALL_THE_BRAINS_CONFIG.synapseCount}`
           : undefined,
-        detail: hasSynapse ? `Clear all 3 → ×2.5 + 6s Stagger` : auditedText,
+        detail: hasSynapse ? `Clear all 3 → ×2.5 Overload` : auditedText,
       },
     };
   },
@@ -347,7 +344,7 @@ export function createAllTheBrains(): EnemyInstance {
       icon: 'lorc/brain',
       tier: 4,
       description:
-        'Links 3 Synapse cards every 20s (clear all 3 for ×2.5 Overload + 6s Stagger!) & audits repeated match patterns (switch patterns for ×1.25!).',
+        'Links 3 Synapse cards every 20s (clear all 3 for ×2.5 Overload!) & audits repeated match patterns (switch patterns for ×1.25!).',
       defeatConditionText: 'Match 10 times with 2+ All-Unique matches and zero mistakes',
     },
     [{ behavior: HiveMindEffect, config: {} }],

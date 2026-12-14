@@ -48,8 +48,9 @@ const wrap = (node: React.ReactElement) => <SafeAreaProvider initialMetrics={INS
 const makeBoard = (count = 12): Card[] => Array.from({ length: count }, (_, i) => ({ id: `card-${i}`, shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false }));
 
 describe('[GP-07] 5 Foe Parry Archetypes & v0.1.173 Colorblind Preservation', () => {
-  it('registers all 5 archetypes across campaign levels and enables 2.5s default micro-Stagger', () => {
-    expect([PARRY_RULES.anyStaggerMs, PARRY_RULES.counterStaggerMs, PARRY_RULES.heavyStaggerMs]).toEqual([2500, 5000, 9000]);
+  it('registers all 5 archetypes across campaign levels with instant explosive Counter tiers', () => {
+    expect([PARRY_RULES.anyParryFlat, PARRY_RULES.counterParryFlat, PARRY_RULES.perfectParryFlat]).toEqual([10, 20, 30]);
+    expect([PARRY_RULES.anyParryMult, PARRY_RULES.counterParryMult, PARRY_RULES.perfectParryMult]).toEqual([1.35, 1.65, 2.0]);
     const seen = new Set<ParryArchetype>();
     for (const level of LEVELS) { const a = getParryArchetype(level.id); if (a) seen.add(a); }
     expect(seen).toEqual(new Set<ParryArchetype>(['heavy', 'swarm', 'stalker', 'tactical', 'boss_enrage']));

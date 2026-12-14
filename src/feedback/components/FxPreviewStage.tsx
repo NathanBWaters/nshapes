@@ -681,7 +681,7 @@ export const FxPreviewStage: React.FC<FxPreviewStageProps> = ({
                 <View style={st.miniRow}>
                   <Anchor name="hearts"><View style={st.miniChip}><Text style={st.miniText}>♥ 3/4</Text></View></Anchor>
                   <Anchor name="clock"><View style={[st.miniChip, fx.busy && st.miniChipHeld]}><Text style={st.miniText}>{fx.busy ? 'FX' : '60s'}</Text></View></Anchor>
-                  <Anchor name="coins"><View style={st.miniChip}><Text style={st.miniText}>120¢</Text></View></Anchor>
+                  <Anchor name="coins"><View style={st.miniChip}><Text style={st.miniText}>120</Text></View></Anchor>
                   <Anchor name="hint"><View style={[st.miniChip, { backgroundColor: COLORS.actionYellow }]}><Text style={st.miniText}>3</Text></View></Anchor>
                   {activePassive ? (
                     <Anchor name={`passive:${activePassive.id}`}>

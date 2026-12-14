@@ -38,7 +38,7 @@ const toCard = (c: FightLogCard, i: number): CardType => {
   for (const tag of c.tags ?? []) {
     if (tag.startsWith('Holo')) card.holo = true;
     else if (tag.startsWith('Power +')) { const v = Number(tag.slice(7)); if (Number.isFinite(v) && v > 0) card.bonusPoints = v; }
-    else if (/^\+\d+¢$/.test(tag)) { const v = Number(tag.slice(1, -1)); if (Number.isFinite(v) && v > 0) card.bonusMoney = v; }
+    else if (/^(?:Gold \+(\d+)|\+(\d+)¢)$/.test(tag)) { const m = /^(?:Gold \+(\d+)|\+(\d+)¢)$/.exec(tag); const v = Number(m?.[1] ?? m?.[2]); if (Number.isFinite(v) && v > 0) card.bonusMoney = v; }
     else if (tag === 'Mark' || tag === 'Mark: Wanted') card.marked = true;
     else if (tag.startsWith('Mark ×')) { card.marked = true; const v = Number(tag.slice(6)); if (Number.isFinite(v) && v > 0) card.marks = Math.min(5, Math.round(v)); }
     else if (tag === 'Mark: Magnet') card.magnet = true;

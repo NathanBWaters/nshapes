@@ -511,7 +511,7 @@ const SpireEndScreen: React.FC<Props> = ({
                   <Text style={victory ? st.ribbonDarkText : st.ribbonLightText} numberOfLines={1}>{`RUN SUMMARY · SEED #${run.seed}`}</Text>
                 </View>
               </PaperRibbon>
-              <View style={st.summaryCoinsPill}><CraftIcon name="coin" size={14} /><Text style={st.summaryCoinsText}>{run.coins}¢</Text></View>
+              <View style={st.summaryCoinsPill}><CraftIcon name="coin" size={14} /><Text style={st.summaryCoinsText}>{run.coins.toLocaleString('en-US')}</Text></View>
             </View>
             <View style={st.statGrid}>
               <Metric index={0} label="Floors" numericValue={run.stats.floorsCleared} />

@@ -84,8 +84,8 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   trap_sprung: l => `A ${l.text} went off`,
   overkill: l => `Overkill ${l.amount}`,
   card_revealed: l => `${plural(l.amount ?? 1, 'hidden card')} flipped face-up`,
-  parry: l => `Parried ${l.text ?? 'strike'}!`,
-  perfect_parry: l => `Perfect Parry on ${l.text ?? 'strike'}! (Stunned +${PARRY_RULES.staggerFlatBonus} & ×${PARRY_RULES.staggerDamageMult})`,
+  parry: l => `Countered ${l.text ?? 'strike'}!`,
+  perfect_parry: l => `Perfect Counter on ${l.text ?? 'strike'}! (+${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult})`,
   foe_strike: l => `Unparried ${l.text ?? 'strike'} landed`,
   cairn_chisel: l => (l.text ? `${l.text} (spot grew!)` : `Turtle Spot grew to +${l.amount ?? 20}`),
   cairn_shatter: l => (l.amount && l.amount > 0 ? `Turtle Spot shattered for +${Math.round(l.amount)} damage (gone!)` : 'Turtle Spot shattered (gone!)'),
@@ -232,7 +232,10 @@ export const explainLogCard = (c: FightLogCard): { title: string; points: number
     else if (tag.startsWith('Cursed') || tag.startsWith('Mark: Cursed')) notes.push('Cursed card: clearing it broke the curse and boosted this match.');
     else if (tag.startsWith('Sticky ')) notes.push(`${tag}: sticky card that takes multiple hits to clear.`);
     else if (tag.startsWith('Armored ')) notes.push(`${tag}: armored card on the board.`);
-    else if (tag.endsWith('¢')) notes.push(`Gold card (${tag}): paid bonus coins when matched.`);
+    else if (tag.startsWith('Gold +') || tag.endsWith('¢')) {
+      const n = tag.replace(/^Gold\s*/, '').replace(/¢$/, '');
+      notes.push(`Gold card (${n} coins): paid bonus coins when matched.`);
+    }
   }
   const summary = bonus > 0 ? `Contributed ${points} damage (${base} base + ${bonus} bonus on this card).` : `Contributed ${points} base damage to the match.`;
   return { title, points, base, bonus, summary, notes };

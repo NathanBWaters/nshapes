@@ -73,11 +73,20 @@ export const describeChallengeDef = (c: ChallengeDef, level?: LevelDef): string 
 export const describeChallenge = (level: LevelDef): string =>
   describeChallengeDef(level.challenge, level);
 
+export const PRESERVATION_CHALLENGE_KINDS: ReadonlySet<ChallengeDef['kind']> = new Set([
+  'noMistakes', 'fullHearts', 'movesLeft', 'timeLeft', 'hintsLeft',
+]);
+
+export const isPreservationChallenge = (c?: ChallengeDef | null): boolean =>
+  Boolean(c && PRESERVATION_CHALLENGE_KINDS.has(c.kind));
+
 export interface ChallengeProgress {
   text: string;
   met: boolean;
   /** Can no longer be achieved this run */
   failed: boolean;
+  /** True when the objective starts met and must be preserved until victory (never dismiss mid-fight). */
+  isPreservation?: boolean;
 }
 
 /** Live count toward a "do this n times" challenge, or null for pass/fail ones. */
@@ -130,17 +139,17 @@ export const evaluateChallenge = (run: RunState, c: ChallengeDef): ChallengeProg
   const s = run.roundStats;
   const text = describeChallengeDef(c, run.level);
   switch (c.kind) {
-    case 'noMistakes': return { text, met: run.mistakes === 0, failed: run.mistakes > 0 };
-    case 'fullHearts': return { text, met: s.damageReceived === 0, failed: s.damageReceived > 0 };
-    case 'movesLeft': return { text, met: (run.movesLeft ?? 0) >= c.n, failed: (run.movesLeft ?? 0) < c.n };
-    case 'timeLeft': return { text, met: (run.timeLeft ?? 0) >= c.n, failed: (run.timeLeft ?? 0) < c.n };
-    case 'hintsLeft': return { text, met: run.stats.hints >= c.n, failed: run.stats.hints < c.n };
-    case 'enemy': return { text, met: run.foe.checkDefeatCondition(s), failed: false };
-    case 'streak': return { text: `${text} (best ${s.maxStreak}/${c.n})`, met: s.maxStreak >= c.n, failed: false };
-    case 'bigHit': return { text: `${text} (best ${Math.round(run.biggestHit)})`, met: run.biggestHit >= c.n, failed: false };
+    case 'noMistakes': return { text, met: run.mistakes === 0, failed: run.mistakes > 0, isPreservation: true };
+    case 'fullHearts': return { text, met: s.damageReceived === 0, failed: s.damageReceived > 0, isPreservation: true };
+    case 'movesLeft': return { text, met: (run.movesLeft ?? 0) >= c.n, failed: (run.movesLeft ?? 0) < c.n, isPreservation: true };
+    case 'timeLeft': return { text, met: (run.timeLeft ?? 0) >= c.n, failed: (run.timeLeft ?? 0) < c.n, isPreservation: true };
+    case 'hintsLeft': return { text, met: run.stats.hints >= c.n, failed: run.stats.hints < c.n, isPreservation: true };
+    case 'enemy': return { text, met: run.foe.checkDefeatCondition(s), failed: false, isPreservation: false };
+    case 'streak': return { text: `${text} (best ${s.maxStreak}/${c.n})`, met: s.maxStreak >= c.n, failed: false, isPreservation: false };
+    case 'bigHit': return { text: `${text} (best ${Math.round(run.biggestHit)})`, met: run.biggestHit >= c.n, failed: false, isPreservation: false };
     default: {
       const count = challengeCount(run, c) ?? 0;
-      return { text: `${text} (${Math.min(count, c.n)}/${c.n})`, met: count >= c.n, failed: false };
+      return { text: `${text} (${Math.min(count, c.n)}/${c.n})`, met: count >= c.n, failed: false, isPreservation: false };
     }
   }
 };
@@ -158,6 +167,8 @@ export interface EvaluatedLevelChallenge {
   met: boolean;
   /** True when the challenge can no longer be completed in this run */
   failed: boolean;
+  /** True when the challenge starts met and must be preserved until victory (never auto-dismissed mid-fight) */
+  isPreservation: boolean;
   /** Compact progress text (e.g. `"3/8"`, `"Best 142/300"`, `"ACTIVE"`, `"OFF"`) */
   statusText: string;
   /** Full progress description for HUD & Inspector */
@@ -178,6 +189,7 @@ export const evaluateLevelChallenge = (
         active: false,
         met: false,
         failed: false,
+        isPreservation: ch.condition ? isPreservationChallenge(ch.condition) : true,
         statusText: 'OFF',
         progressText: `${ch.title} — Off (turn on in Briefing for +${ch.stars}★)`,
       };
@@ -191,6 +203,7 @@ export const evaluateLevelChallenge = (
         active: true,
         met: evalCond.met,
         failed: evalCond.failed,
+        isPreservation: Boolean(evalCond.isPreservation),
         statusText: evalCond.met ? 'READY' : evalCond.failed ? 'MISSED' : frac || 'ACTIVE',
         progressText: evalCond.text,
       };
@@ -201,6 +214,7 @@ export const evaluateLevelChallenge = (
       active: true,
       met: true,
       failed: false,
+      isPreservation: true,
       statusText: run.status === 'won' ? 'DONE' : 'ACTIVE',
       progressText: `${ch.title} active — defeat the enemy for +${ch.stars}★`,
     };
@@ -213,6 +227,7 @@ export const evaluateLevelChallenge = (
       active: true,
       met: true,
       failed: false,
+      isPreservation: false,
       statusText: 'DONE',
       progressText: ch.description,
     };
@@ -223,6 +238,7 @@ export const evaluateLevelChallenge = (
       active: true,
       met: run.status === 'won',
       failed: false,
+      isPreservation: false,
       statusText: run.status === 'won' ? 'DONE' : 'ACTIVE',
       progressText: ch.description,
     };
@@ -248,6 +264,7 @@ export const evaluateLevelChallenge = (
     active: true,
     met: evalCond.met,
     failed: evalCond.failed,
+    isPreservation: Boolean(evalCond.isPreservation),
     statusText,
     progressText: evalCond.text,
   };

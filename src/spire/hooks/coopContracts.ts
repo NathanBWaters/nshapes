@@ -39,6 +39,7 @@ export type CoopClientLike = Omit<
   Pick<CoopClient, keyof CoopClient>,
   | 'createRoom'
   | 'getServerConfig'
+  | 'kickPlayer'
   | 'leaveLobby'
   | 'reconnectNow'
   | 'reportMovesExhausted'
@@ -50,6 +51,7 @@ export type CoopClientLike = Omit<
 > & {
   createRoom?: CoopClient['createRoom'];
   getServerConfig?: CoopClient['getServerConfig'];
+  kickPlayer?: CoopClient['kickPlayer'];
   leaveLobby?: CoopClient['leaveLobby'];
   reconnectNow?: CoopClient['reconnectNow'];
   reportMovesExhausted?: CoopClient['reportMovesExhausted'];

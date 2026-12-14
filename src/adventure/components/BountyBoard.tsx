@@ -18,7 +18,6 @@ import type { AdventureSave, BountyDef } from '../types';
 import { getArmoryWeapon } from '../data/armory';
 import { BOUNTIES, getBounty, getWeaponBounties, isBountyWeaponOwned } from '../data/bounties';
 import { getWeaponEvolution } from '../data/evolutions';
-import { unlockHint } from '../data/rewards';
 import { charmSlots, equippedCharms, weaponBuilds } from '../progress';
 import BountyCard from './BountyCard';
 import { HubPlate, insetStitchStyle } from './storybookChrome';
@@ -41,13 +40,13 @@ export interface BountyBoardProps {
   onJumpToArmory?: (weaponId?: string) => void;
 }
 
-const matchesQuery = (b: BountyDef, q: string): boolean => {
+const matchesQuery = (b: BountyDef, q: string, revealed: boolean): boolean => {
   if (!q) return true;
-  const rewEvo = b.rewardEvolutionId ? getWeaponEvolution(b.rewardEvolutionId) : undefined;
+  const rewEvo = revealed && b.rewardEvolutionId ? getWeaponEvolution(b.rewardEvolutionId) : undefined;
   return [
     b.name, b.description,
     b.requiresWeapon ? getArmoryWeapon(b.requiresWeapon)?.name ?? '' : '',
-    b.rewardWeaponId ? getArmoryWeapon(b.rewardWeaponId)?.name ?? '' : '',
+    revealed && b.rewardWeaponId ? getArmoryWeapon(b.rewardWeaponId)?.name ?? '' : '',
     rewEvo?.name ?? '', rewEvo ? getArmoryWeapon(rewEvo.weaponId)?.name ?? '' : '',
   ].join(' ').toLowerCase().includes(q);
 };
@@ -131,7 +130,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
         : tab === 'weapons' ? ownedOpenBounties.filter(b => Boolean(b.rewardWeaponId))
           : tab === 'evos' ? ownedOpenBounties.filter(b => Boolean(b.rewardEvolutionId))
             : ownedOpenBounties;
-    const filtered = cleanQuery ? pool.filter(b => matchesQuery(b, cleanQuery))
+    const filtered = cleanQuery ? pool.filter(b => matchesQuery(b, cleanQuery, doneSet.has(b.id)))
       : focusedBounty ? pool.filter(b => b.id !== focusedBounty.id) : pool;
     return [...filtered].sort((a, b) => {
       if (focusedId) { if (a.id === focusedId) return -1; if (b.id === focusedId) return 1; }
@@ -154,7 +153,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
     if (tab !== 'by_weapon') return [];
     return save.armory
       .map(weaponId => ({ weaponId, weapon: getArmoryWeapon(weaponId, builds), bounties: getWeaponBounties(weaponId) }))
-      .filter(g => g.weapon && g.bounties.length > 0 && (!cleanQuery || g.weapon.name.toLowerCase().includes(cleanQuery) || g.bounties.some(b => matchesQuery(b, cleanQuery))))
+      .filter(g => g.weapon && g.bounties.length > 0 && (!cleanQuery || g.weapon.name.toLowerCase().includes(cleanQuery) || g.bounties.some(b => matchesQuery(b, cleanQuery, doneSet.has(b.id)))))
       .sort((a, b) => ((beltSet.has(b.weaponId) ? 1 : 0) - (beltSet.has(a.weaponId) ? 1 : 0))
         || (b.bounties.filter(x => !doneSet.has(x.id)).length - a.bounties.filter(x => !doneSet.has(x.id)).length)
         || a.weapon!.name.localeCompare(b.weapon!.name));
@@ -235,25 +234,21 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
           </TouchableOpacity>
           {hiddenOpen && (
             <View style={st.hiddenList}>
-              {hiddenByLockedWeapon.map(({ weaponId, list }) => {
-                const w = getArmoryWeapon(weaponId);
-                const hint = unlockHint({ kind: 'weapon', id: weaponId }, save);
-                return (
-                  <View key={weaponId} style={[st.hiddenRow, Boolean(focusedId && list.some(b => b.id === focusedId)) && st.hiddenRowFocused]}>
-                    <Icon name={w?.icon ?? 'lorc/padlock'} size={16} color={TONE.onDusk} />
-                    <View style={st.flexCol}>
-                      <Text style={st.hiddenRowName} numberOfLines={1}>{w?.name ?? weaponId} (+{list.length} Bounties)</Text>
-                      {!!hint && <Text style={st.hiddenRowHint} numberOfLines={2}>{hint}</Text>}
-                    </View>
+              {hiddenByLockedWeapon.map(({ weaponId, list }) => (
+                <View key={weaponId} style={[st.hiddenRow, Boolean(focusedId && list.some(b => b.id === focusedId)) && st.hiddenRowFocused]}>
+                  <Icon name="lorc/uncertainty" size={16} color={TONE.onDusk} />
+                  <View style={st.flexCol}>
+                    <Text style={st.hiddenRowName} numberOfLines={1}>Mystery Weapon (+{list.length} Bounties)</Text>
+                    <Text style={st.hiddenRowHint} numberOfLines={2}>Unlock by playing Adventure Mode</Text>
                   </View>
-                );
-              })}
+                </View>
+              ))}
             </View>
           )}
         </View>
       </View>
     );
-  }, [tab, hiddenCount, hiddenOpen, hiddenByLockedWeapon, save, focusedId]);
+  }, [tab, hiddenCount, hiddenOpen, hiddenByLockedWeapon, focusedId]);
 
   const searchActive = searchOpen || query.length > 0;
   const emptyListMessage = cleanQuery ? 'No matching bounties found.'

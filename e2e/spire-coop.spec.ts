@@ -22,8 +22,8 @@ function readAct1SummitHp(): { r0: number; r1: number; r2Elite: number; boss: nu
   const boss = Number(match[4]);
   return {
     r0: start,
-    r1: Math.round(start * Math.pow(end / Math.max(1, start), 1 / 5)),
-    r2Elite: Math.round(start * Math.pow(end / Math.max(1, start), 2 / 5) * eliteMult),
+    r1: Math.round(start * Math.pow(end / Math.max(1, start), 1 / 6)),
+    r2Elite: Math.round(start * Math.pow(end / Math.max(1, start), 2 / 6) * eliteMult),
     boss,
   };
 }
@@ -308,7 +308,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
     workerProcess = null;
   });
 
-  test('Full Two-Browser Duo Climb: Non-OG Fighters & Stats → Invite Join → Back-to-Back Battles (1→2→Elite→Campfire→Event→Shop Gift→Act 1 Boss→Act 2)', async ({
+  test('Full Two-Browser Duo Climb: Non-OG Fighters & Stats → Invite Join → Back-to-Back Battles (1→2→Elite→Shop Gift→Event→Row 5 Battle)', async ({
     browser,
   }) => {
     test.setTimeout(360_000);
@@ -453,7 +453,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await hostPage.getByTestId('coop-fighter-Axolotl').click();
       await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('Axolotl');
       await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('Echo Stone');
-      await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('7 HP');
+      await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('8 HP');
       await expect(hostPage.getByTestId('coop-fighter-kit')).toContainText('3 Hints');
 
       await guestPage.getByTestId('coop-fighter-Ember Tiger').click();
@@ -640,66 +640,9 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
       await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
 
-      // (h) Row 3 Campfire (a1-r3-c1) -> Act (Heal Ally / Rest) & Ready Barrier
-      await hostPage.getByTestId('spire-node-a1-r3-c1').click({ force: true });
-      await guestPage.getByTestId('spire-node-a1-r3-c1').click({ force: true });
-      await expect(hostPage.getByTestId('spire-campfire')).toBeVisible({ timeout: 15_000 });
-      await expect(guestPage.getByTestId('spire-campfire')).toBeVisible({ timeout: 15_000 });
-      await hostPage.waitForTimeout(450);
-      await dismissSpotlightIfOpen(hostPage);
-      await dismissSpotlightIfOpen(guestPage);
-      await hostPage.getByTestId('spire-campfire-heal-ally').click();
-      await guestPage.getByTestId('spire-campfire-rest').click();
-      await expect(hostPage.getByTestId('spire-campfire-leave')).toBeVisible({ timeout: 10_000 });
-      await expect(guestPage.getByTestId('spire-campfire-leave')).toBeVisible({ timeout: 10_000 });
-      await hostPage.getByTestId('spire-campfire-leave').click();
-      await expect(hostPage.getByTestId('spire-campfire-coop-status')).toContainText(
-        'Waiting for Ember Tiger',
-        { timeout: 10_000 }
-      );
-      await guestPage.getByTestId('spire-campfire-leave').click();
-      await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
-      await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
-
-      // (i) Row 4 Mystery Event (a1-r4-c1) -> Resolve & Ready Barrier
-      await hostPage.getByTestId('spire-node-a1-r4-c1').click({ force: true });
-      await guestPage.getByTestId('spire-node-a1-r4-c1').click({ force: true });
-      await expect(hostPage.getByTestId('spire-event')).toBeVisible({ timeout: 15_000 });
-      await expect(guestPage.getByTestId('spire-event')).toBeVisible({ timeout: 15_000 });
-      const resolveEventPage = async (page: Page) => {
-        await page.waitForTimeout(450);
-        await dismissSpotlightIfOpen(page);
-        for (let i = 2; i >= 0; i--) {
-          const opt = page.getByTestId(`spire-event-opt-${i}`);
-          if ((await opt.count()) > 0 && (await opt.isEnabled())) {
-            await opt.click();
-            break;
-          }
-        }
-        if (await page.getByTestId('spire-event-weapon-skip').isVisible()) {
-          await page.getByTestId('spire-event-weapon-skip').click();
-        } else if (await page.getByTestId('spire-event-weapon-btn-0').isVisible()) {
-          await page.getByTestId('spire-event-weapon-btn-0').click();
-        }
-        if (await page.getByTestId('spire-event-skill-0').isVisible()) {
-          await page.getByTestId('spire-event-skill-0').click();
-        }
-        const forgeBtn = page.locator('[data-testid^="spire-event-forge-"]').first();
-        if (await forgeBtn.isVisible()) {
-          await forgeBtn.click();
-        }
-        await dismissSpotlightIfOpen(page);
-        await expect(page.getByTestId('spire-event-leave')).toBeVisible({ timeout: 10_000 });
-        await page.getByTestId('spire-event-leave').click();
-      };
-      await resolveEventPage(hostPage);
-      await resolveEventPage(guestPage);
-      await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
-      await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
-
-      // (j) Row 5 Merchant Shop (a1-r5-c1) -> Host gifts weapon to Guest + Ready Barrier
-      await hostPage.getByTestId('spire-node-a1-r5-c1').click({ force: true });
-      await guestPage.getByTestId('spire-node-a1-r5-c1').click({ force: true });
+      // (h) Row 3 Merchant Shop (a1-r3-c0) -> Host gifts weapon to Guest + both gear up + Ready Barrier
+      await hostPage.getByTestId('spire-node-a1-r3-c0').click({ force: true });
+      await guestPage.getByTestId('spire-node-a1-r3-c0').click({ force: true });
       await expect(hostPage.getByTestId('spire-shop')).toBeVisible({ timeout: 15_000 });
       await expect(guestPage.getByTestId('spire-shop')).toBeVisible({ timeout: 15_000 });
       await hostPage.waitForTimeout(450);
@@ -729,16 +672,15 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
           },
           {
             timeout: 8_000,
-            message: 'Host should afford at least one weapon gift in Row 5 shop',
+            message: 'Host should afford at least one weapon gift in Row 3 shop',
           }
         )
         .toBe(true);
-      expect(gifted, 'Host should afford at least one weapon gift in Row 5 shop').toBe(true);
+      expect(gifted, 'Host should afford at least one weapon gift in Row 3 shop').toBe(true);
       await expect(guestPage.getByTestId('coop-banner-notice')).toContainText('Axolotl gifted', {
         timeout: 10_000,
       });
 
-      // Exit gift mode on Host and let both climbers buy affordable upgrades/weapons/forge for the 2× Boss!
       if ((await hostPage.getByTestId('spire-shop-gift-toggle').innerText().catch(() => '')).includes('GIFT MODE ON')) {
         await hostPage.getByTestId('spire-shop-gift-toggle').click();
         await hostPage.waitForTimeout(150);
@@ -790,35 +732,54 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
       await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
 
-      // (k) ACT 1 BOSS (a1-r6-c1, Trap Weaver) -> Reward -> ACT 2 MAP!
-      await hostPage.getByTestId('spire-node-a1-r6-c1').click({ force: true });
-      await guestPage.getByTestId('spire-node-a1-r6-c1').click({ force: true });
+      // (i) Row 4 Mystery Event (a1-r4-c1) -> Resolve & Ready Barrier
+      await hostPage.getByTestId('spire-node-a1-r4-c1').click({ force: true });
+      await guestPage.getByTestId('spire-node-a1-r4-c1').click({ force: true });
+      await expect(hostPage.getByTestId('spire-event')).toBeVisible({ timeout: 15_000 });
+      await expect(guestPage.getByTestId('spire-event')).toBeVisible({ timeout: 15_000 });
+      const resolveEventPage = async (page: Page) => {
+        await page.waitForTimeout(450);
+        await dismissSpotlightIfOpen(page);
+        for (let i = 2; i >= 0; i--) {
+          const opt = page.getByTestId(`spire-event-opt-${i}`);
+          if ((await opt.count()) > 0 && (await opt.isEnabled())) {
+            await opt.click();
+            break;
+          }
+        }
+        if (await page.getByTestId('spire-event-weapon-skip').isVisible()) {
+          await page.getByTestId('spire-event-weapon-skip').click();
+        } else if (await page.getByTestId('spire-event-weapon-btn-0').isVisible()) {
+          await page.getByTestId('spire-event-weapon-btn-0').click();
+        }
+        if (await page.getByTestId('spire-event-skill-0').isVisible()) {
+          await page.getByTestId('spire-event-skill-0').click();
+        }
+        const forgeBtn = page.locator('[data-testid^="spire-event-forge-"]').first();
+        if (await forgeBtn.isVisible()) {
+          await forgeBtn.click();
+        }
+        await dismissSpotlightIfOpen(page);
+        await expect(page.getByTestId('spire-event-leave')).toBeVisible({ timeout: 10_000 });
+        await page.getByTestId('spire-event-leave').click();
+      };
+      await resolveEventPage(hostPage);
+      await resolveEventPage(guestPage);
+      await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
+      await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
+
+      // (j) Row 5 Late Skirmish (a1-r5-c1) -> Rewards -> Map (Row 6 Elites reachable)
+      await hostPage.getByTestId('spire-node-a1-r5-c1').click({ force: true });
+      await guestPage.getByTestId('spire-node-a1-r5-c1').click({ force: true });
       await enterCombatViaPreview(hostPage, guestPage);
-
-      const hostBossHp = await readFoeHp(hostPage);
-      const guestBossHp = await readFoeHp(guestPage);
-      expect(hostBossHp.max).toBe(ACT1_HP.boss * 2);
-      expect(guestBossHp.max).toBe(ACT1_HP.boss * 2);
-      expect(hostBossHp.hp).toBeGreaterThan(0);
-      expect(guestBossHp.hp).toBeGreaterThan(0);
-
-      await waitForRewardScreen(hostPage, 180_000);
+      await waitForRewardScreen(hostPage, 120_000);
       await waitForRewardScreen(guestPage, 20_000);
       await finishRewardDraft(hostPage);
       await finishRewardDraft(guestPage);
-
-      // Both players reach Act 2 Map & launch Act 2 Floor 1 Battle cleanly!
       await expect(hostPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
       await expect(guestPage.getByTestId('spire-map')).toBeVisible({ timeout: 15_000 });
-      await expect(hostPage.getByTestId('spire-map')).toContainText(/ACT 2 OF 3/i);
-      await expect(guestPage.getByTestId('spire-map')).toContainText(/ACT 2 OF 3/i);
-
-      await hostPage.getByTestId('spire-node-a2-r0-c0').click({ force: true });
-      await guestPage.getByTestId('spire-node-a2-r0-c0').click({ force: true });
-      await enterCombatViaPreview(hostPage, guestPage);
-      const act2BattleHp = await readFoeHp(hostPage);
-      expect(act2BattleHp.hp).toBeGreaterThan(0);
-      expect(act2BattleHp.max).toBeGreaterThan(0);
+      await expect(hostPage.getByTestId('spire-node-a1-r6-c1')).toBeVisible({ timeout: 10_000 });
+      await expect(guestPage.getByTestId('spire-node-a1-r6-c1')).toBeVisible({ timeout: 10_000 });
 
       expect(hostErrors).toEqual([]);
       expect(guestErrors).toEqual([]);
@@ -828,7 +789,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
     }
   });
 
-  test('Live Real-DO Combat Sync: Cross-Parry Stagger, Shared Synergy, Wild Card Gift, and Brotato KO + Cheer + 1 ♥ Survive-to-Revive', async ({
+  test('Live Real-DO Combat Sync: Cross-Parry Counter Shatter, Shared Synergy, Wild Card Gift, and Brotato KO + Cheer + 1 ♥ Survive-to-Revive', async ({
     browser,
   }) => {
     test.setTimeout(90_000);
@@ -893,12 +854,14 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
         .toBe(initHp.max - 44);
       await expect(guestPage.getByTestId('coop-ally-combo')).toContainText('×3');
 
-      // 2. Shared Synergy + Cross-Parry Stagger sync
+      // 2. Shared Synergy + Cross-Parry callout sync (player-specific Counters, zero Stagger)
       hostWs.send({ type: 'SYNERGY_DELTA', deltas: { burn: 4, parries: 1 } });
-      hostWs.send({ type: 'PARRY_REPORT', kind: 'perfect', staggerMs: 6000 });
-      await expect(guestPage.getByTestId('run-parry-bar')).toContainText(/STAGGER/i, {
-        timeout: 10_000,
-      });
+      hostWs.send({ type: 'PARRY_REPORT', kind: 'perfect' });
+      await expect(guestPage.getByText(/PERFECT PARRY/i).first()).toBeVisible({ timeout: 10_000 });
+      const guestParryPhase = await guestPage.evaluate(
+        () => (window as unknown as { __nshapesRun?: { parry?: { phase?: string } } }).__nshapesRun?.parry?.phase ?? null
+      );
+      expect(guestParryPhase).not.toBe('staggered');
 
       // 3. Ally Wild Card Gift delivery
       hostWs.send({ type: 'SEND_GIFT', kind: 'wild_card' });

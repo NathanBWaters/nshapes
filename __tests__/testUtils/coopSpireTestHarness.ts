@@ -126,6 +126,7 @@ export class MockCoopClient implements CoopClientLike {
   emitSnapshot(snap: CoopRoomSnapshot) { this.snapshot = snap; this.roomCode = snap.code; this.snapCbs.forEach(cb => cb(snap)); }
   emitMessage(msg: CoopServerMessage) { this.msgCbs.forEach(cb => cb(msg)); }
   emitStatus(st: CoopConnectionStatus, detail?: string) { this.status = st; this.statusCbs.forEach(cb => cb(st, detail)); }
+  emitError(err: { code: string; message: string }) { this.errCbs.forEach(cb => cb(err)); }
 
   createAndJoin = jest.fn(async () => {
     this.roomCode = this.defaultCode;
@@ -140,6 +141,7 @@ export class MockCoopClient implements CoopClientLike {
   disconnect = jest.fn(() => { this.socketOpen = false; this.emitStatus('disconnected'); });
   reconnectNow = jest.fn(() => { this.reconnectCalls += 1; this.socketOpen = true; });
   dispose = jest.fn();
+  kickPlayer = jest.fn(() => true);
   leaveLobby = jest.fn(() => true);
   updateLobby = jest.fn(() => true);
   startClimb = jest.fn(() => true);

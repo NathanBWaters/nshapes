@@ -7,6 +7,8 @@ import type { CharacterName } from '@/types';
 import type { RunState } from '@/adventure/types';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { migrateCharacterName } from '@/utils/fighterMigration';
+import { toFriendlyError } from '@/utils/friendlyError';
+import { formatCoins } from '@/utils/currency';
 import { normalizeCoopRoomCode } from '@/adventure/dailySeed';
 import { COOP_DEFAULT_MAX_HEARTS, COOP_PLAYER_PALETTE } from '@/coop/protocol';
 import {
@@ -368,6 +370,8 @@ export interface UseCoopSummitResult {
   createRoom: () => Promise<void>;
   joinRoom: (code: string) => void;
   leaveRoom: () => void;
+  kickPlayer: (playerId: string) => void;
+  clearError: () => void;
   updateFighter: (fighter: CharacterName) => void;
   updateAscension: (ascension: number) => void;
   toggleLobbyReady: () => void;
@@ -475,7 +479,7 @@ export const useCoopSummit = ({
       fightId: `${targetRun.coopRoomCode ?? 'coop'}-${fightKey}`, nodeId, foeName: enc.name,
       bossMaxHp: scaledLevel.foes[0]?.hp ?? 100, totalWaves: scaledLevel.foes.length,
       timerSec: Math.max(loadout.timer ?? baseTimerSec + localHourglass * 8, baseTimerSec + maxPartyHourglass * 8),
-      parryCooldownMs: enc.parry.cooldownMs, parryWindupMs: enc.parry.windupMs, parryStaggerMs: enc.parry.staggerMs,
+      parryCooldownMs: enc.parry.cooldownMs, parryWindupMs: enc.parry.windupMs,
     });
   }, [clientRef, snapshotRef]);
 
@@ -551,11 +555,11 @@ export const useCoopSummit = ({
         } else if (sg.giftType === 'weapon' && sg.weaponId) {
           const res = applyCoopReceivedWeaponGift(cur, sg.weaponId, sg.weaponLevel ?? 1);
           applyCoopRun(res.run);
-          showNotice(res.applied === 'coins' ? `${sender} gifted ${sg.label ?? sg.weaponId} (+${res.bonusCoins}¢ — belt full)!` : `${sender} gifted you ${sg.label ?? sg.weaponId}!`);
+          showNotice(res.applied === 'coins' ? `${sender} gifted ${sg.label ?? sg.weaponId} (+${formatCoins(res.bonusCoins ?? 0)} coins — belt full)!` : `${sender} gifted you ${sg.label ?? sg.weaponId}!`);
         } else if (sg.giftType === 'forge') {
           const res = applyCoopReceivedDuoForgeSpark(cur);
           applyCoopRun(res.run);
-          showNotice(res.upgradedWeaponId ? `${sender}'s Duo Forge upgraded your belt (+1 Lv)!` : `${sender}'s Duo Forge granted +${res.bonusCoins}¢!`);
+          showNotice(res.upgradedWeaponId ? `${sender}'s Duo Forge upgraded your belt (+1 Lv)!` : `${sender}'s Duo Forge granted +${formatCoins(res.bonusCoins ?? 0)} coins!`);
         }
         break;
       }
@@ -681,6 +685,21 @@ export const useCoopSummit = ({
     setRoomCode, setSnapshot,
   ]);
 
+  const handleKickedByHost = useCallback((rawMessage?: string) => {
+    const friendly = toFriendlyError(rawMessage, 'You were removed from the party by the host.');
+    const code = snapshotRef.current?.code ?? clientRef.current?.getRoomCode() ?? null;
+    sessionStore.clear(code);
+    disposeClient();
+    pendingPhaseReadyRef.current = null;
+    resetCoreState();
+    resetClimbTelemetry();
+    giftedShopHealKeyRef.current = null;
+    setGiftedShopHealKey(null);
+    prevPhaseRef.current = null;
+    if (isCoopPartySize(runRef.current?.coopPartySize)) applyCoopRun(null, { exitToSetup: true });
+    setErrorMessage(friendly);
+  }, [applyCoopRun, clientRef, disposeClient, resetClimbTelemetry, resetCoreState, setErrorMessage, snapshotRef]);
+
   const ensureClient = useCallback((savedPlayerId?: string): CoopClientLike => {
     if (clientRef.current) {
       if (!savedPlayerId || clientRef.current.getPlayerId() === savedPlayerId) return clientRef.current;
@@ -690,10 +709,17 @@ export const useCoopSummit = ({
     client.onSnapshot(handleSnapshot);
     client.onMessage(handleServerMessage);
     client.onStatusChange(status => { setClientStatus(status); if (status === 'connected') setCreating(false); });
-    client.onError(err => { setCreating(false); setErrorMessage(err?.message || 'Connection error'); });
+    client.onError(err => {
+      setCreating(false);
+      if (err?.code === 'KICKED_BY_HOST') {
+        handleKickedByHost(err.message);
+        return;
+      }
+      setErrorMessage(toFriendlyError(err?.message, 'Couldn’t reach the co-op room. Please try again.'));
+    });
     clientRef.current = client;
     return client;
-  }, [clientFactory, clientRef, disposeClient, handleServerMessage, handleSnapshot, initialCoopServer, setClientStatus, setCreating, setErrorMessage]);
+  }, [clientFactory, clientRef, disposeClient, handleKickedByHost, handleServerMessage, handleSnapshot, initialCoopServer, setClientStatus, setCreating, setErrorMessage]);
 
   useEffect(() => {
     if (!run?.coopRoomCode) return;
@@ -721,7 +747,7 @@ export const useCoopSummit = ({
       const res = await ensureClient().createAndJoin({ name: fighterRef.current, fighter: fighterRef.current });
       setRoomCode(res.code); setCreating(false);
     } catch (err) {
-      setCreating(false); setErrorMessage(err instanceof Error ? err.message : 'Could not create Duo Room.');
+      setCreating(false); setErrorMessage(toFriendlyError(err, 'Couldn’t create a Co-Op room right now. Please try again.'));
     }
   }, [ensureClient, setCreating, setErrorMessage, setRoomCode]);
 
@@ -765,6 +791,13 @@ export const useCoopSummit = ({
     if (isCoopPartySize(runRef.current?.coopPartySize)) applyCoopRun(null, { exitToSetup: true });
   }, [applyCoopRun, clientRef, disposeClient, resetClimbTelemetry, resetCoreState, roomCode, snapshot]);
 
+  const kickPlayer = useCallback((targetPlayerId: string) => {
+    if (!targetPlayerId) return;
+    clientRef.current?.kickPlayer?.(targetPlayerId);
+  }, [clientRef]);
+
+  const clearError = useCallback(() => { setErrorMessage(null); }, [setErrorMessage]);
+
   const updateFighter = useCallback((fighter: CharacterName) => {
     fighterRef.current = fighter;
     const wardrobe = getLocalWardrobeSafe(fighter);
@@ -776,7 +809,15 @@ export const useCoopSummit = ({
     const c = clientRef.current;
     if (c) c.updateLobby({ ready: !(c.getLocalPlayer()?.ready ?? false) });
   }, [clientRef]);
-  const startDuoClimb = useCallback(() => { clientRef.current?.startClimb({ seed: seed > 0 ? seed : randomSeed(), ascension }); }, [ascension, clientRef, seed]);
+  const startDuoClimb = useCallback(() => {
+    const c = clientRef.current;
+    if (!c) return;
+    // Auto-ready the Host when tapping Start so they never get silently blocked by forgetting to tap Ready.
+    if (!c.getLocalPlayer()?.ready) {
+      c.updateLobby({ ready: true });
+    }
+    c.startClimb({ seed: seed > 0 ? seed : randomSeed(), ascension });
+  }, [ascension, clientRef, seed]);
   const voteMapNode = useCallback((nodeId: string) => {
     const c = clientRef.current;
     const node = runRef.current?.phase === 'map' ? runRef.current.map.nodes.find(n => n.id === nodeId) : undefined;
@@ -867,11 +908,13 @@ export const useCoopSummit = ({
   );
   const isCoopClimbActive = Boolean(isCoopPartySize(run?.coopPartySize) && (roomCode || snapshot?.code));
   const connectionState = mapCoopConnectionStatus(clientStatus, creating);
-  const canStartClimb = Boolean(isHost && connectionState === 'connected' && localRaw?.ready && alliesRaw.length >= 1 && alliesRaw.every(a => a.ready && a.connected));
+  const canStartClimb = Boolean(isHost && connectionState === 'connected' && alliesRaw.length >= 1 && alliesRaw.every(a => a.ready && a.connected));
 
   const phaseReadyByPlayer = useMemo<Readonly<Record<string, boolean>>>(() => snapshot?.phaseReady ?? {}, [snapshot?.phaseReady]);
   const localPhaseReady = Boolean(localPid && phaseReadyByPlayer[localPid]);
-  const allAlliesPhaseReady = alliesRaw.length > 0 && alliesRaw.every(a => Boolean(phaseReadyByPlayer[a.playerId]));
+  const allAlliesPhaseReady = alliesRaw.length > 0
+    ? alliesRaw.every(a => Boolean(phaseReadyByPlayer[a.playerId]))
+    : Boolean(snapshot && snapshot.players.length <= 1);
   const totalPlayersCount = Math.max(1, snapshot?.players.length ?? partySize);
   const readyPlayersCount = snapshot
     ? snapshot.players.filter(p => Boolean(phaseReadyByPlayer[p.playerId])).length
@@ -1011,13 +1054,14 @@ export const useCoopSummit = ({
 
   const phaseReadyBarrier = useMemo<SpireCoopReadyBarrier | undefined>(() => {
     if (!isCoopClimbActive || !run || (run.phase !== 'reward' && run.phase !== 'event' && run.phase !== 'treasure' && run.phase !== 'preview')) return undefined;
+    if (snapshot && alliesRaw.length === 0) return undefined;
     return {
       allyName: waitingNameLabel, allyFighter: allyRaw ? migrateCharacterName(allyRaw.fighter) : undefined,
       localReady: localPhaseReady, allyReady: allAlliesPhaseReady, allyConnected: alliesRaw.some(a => a.connected),
       allies: alliesRaw.map(a => ({ playerId: a.playerId, name: nameOf(a), fighter: migrateCharacterName(a.fighter), ready: Boolean(phaseReadyByPlayer[a.playerId]), connected: a.connected })),
       readyCount: readyPlayersCount, totalPlayers: totalPlayersCount, allAlliesReady: allAlliesPhaseReady,
     };
-  }, [isCoopClimbActive, run, allyRaw, alliesRaw, waitingNameLabel, localPhaseReady, allAlliesPhaseReady, phaseReadyByPlayer, readyPlayersCount, totalPlayersCount, nameOf]);
+  }, [isCoopClimbActive, run, snapshot, allyRaw, alliesRaw, waitingNameLabel, localPhaseReady, allAlliesPhaseReady, phaseReadyByPlayer, readyPlayersCount, totalPlayersCount, nameOf]);
 
   const combatSession = useMemo<CoopCombatSession | undefined>(() => {
     if (!isCoopClimbActive || !run || run.phase !== 'fight' || !run.activeEncounter) return undefined;
@@ -1046,7 +1090,7 @@ export const useCoopSummit = ({
     isCoopClimbActive, roomCode: roomCode ?? snapshot?.code ?? null, connectionState, errorMessage,
     isHost, localPlayer, allyPlayer, allyPlayers, partySize, phaseReadyByPlayer,
     canStartClimb, canContinueWithoutOffline, snapshot, notice, allyPhaseReady: allAlliesPhaseReady,
-    createRoom, joinRoom, leaveRoom, updateFighter, updateAscension, toggleLobbyReady,
+    createRoom, joinRoom, leaveRoom, kickPlayer, clearError, updateFighter, updateAscension, toggleLobbyReady,
     startDuoClimb, voteMapNode, cancelPreview, markPhaseReady, continueWithoutOffline,
     reconnectRoom, syncHearts, startActiveEncounterFight: sendStartFightForRun, submitFightBreakdown,
     lastFightComparison, climbComparison, lastFightBreakdowns, climbHighlights,

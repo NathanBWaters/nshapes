@@ -135,7 +135,9 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
     transform: [{ scale: starScale.value }],
   }));
 
-  const [climbMode, setClimbMode] = useState<'solo' | 'coop'>(() => (initialCoopCode ? 'coop' : 'solo'));
+  const [climbMode, setClimbMode] = useState<'solo' | 'coop'>(() =>
+    initialCoopCode || coopLobbyProps?.roomCode || coopLobbyProps?.errorMessage ? 'coop' : 'solo',
+  );
   const [tab, setTab] = useState<'standard' | 'daily'>(initialTab);
   const [fighter, setFighter] = useState<CharacterName>(initialFighter ?? activeRun?.fighter ?? 'Orange Tabby');
   const [ascension, setAscension] = useState<number>(() =>
@@ -151,7 +153,11 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const hasSharedLaunch = Boolean(initialSeed || initialFighter || initialAscension !== undefined || initialDailyDate);
   const [showSeedTools, setShowSeedTools] = useState(hasSharedLaunch);
 
-  useEffect(() => { if (initialCoopCode) setClimbMode('coop'); }, [initialCoopCode]);
+  useEffect(() => {
+    if (initialCoopCode || coopLobbyProps?.roomCode || coopLobbyProps?.errorMessage) {
+      setClimbMode('coop');
+    }
+  }, [initialCoopCode, coopLobbyProps?.roomCode, coopLobbyProps?.errorMessage]);
   useEffect(() => { setConfirmAbandon(false); }, [activeRun?.id]);
   useEffect(() => {
     if (!confirmAbandon) return;
@@ -217,6 +223,12 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
       setClimbMode('coop');
       if (!coopLobbyProps?.roomCode) coopLobbyProps?.onSelectFighter(fighter);
     } else {
+      if (climbMode === 'coop' && coopLobbyProps?.roomCode) {
+        coopLobbyProps.onLeaveRoom();
+      }
+      if (climbMode === 'coop' && coopLobbyProps?.errorMessage) {
+        coopLobbyProps.onClearError?.();
+      }
       setClimbMode('solo');
       setTab(nextKey);
     }
@@ -375,6 +387,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
               onCreateRoom={coopLobbyProps?.onCreateRoom ?? (() => {})}
               onJoinRoom={coopLobbyProps?.onJoinRoom ?? (() => {})}
               onLeaveRoom={coopLobbyProps?.onLeaveRoom ?? (() => {})}
+              onKickPlayer={coopLobbyProps?.onKickPlayer}
               onToggleReady={coopLobbyProps?.onToggleReady ?? (() => {})}
               onStartClimb={coopLobbyProps?.onStartClimb ?? (() => {})}
             />
@@ -412,7 +425,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                           {activeRun.fighter} · {activeRun.endless ? `Endless Act ${activeRun.act}` : `Act ${activeRun.act}`} · Floor {activeRun.floor}
                         </Text>
                         <Text style={st.resumeSub}>
-                          ♥ {activeRun.hearts}/{activeRun.maxHearts} · {activeRun.coins}¢ · {activeRun.weapons.length}/{MAX_SUMMIT_WEAPONS} weapons · Asc {activeRun.ascension}
+                          ♥ {activeRun.hearts}/{activeRun.maxHearts} · {activeRun.coins.toLocaleString('en-US')} coins · {activeRun.weapons.length}/{MAX_SUMMIT_WEAPONS} weapons · Asc {activeRun.ascension}
                         </Text>
                       </View>
                     </View>
@@ -530,7 +543,7 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
                                 <CraftIcon name="heart" size={14} />
                                 <Text style={st.kitStatText}>{dailyStartHearts}</Text>
                                 <CraftIcon name="coin" size={14} />
-                                <Text style={st.kitStatText}>{dailyStartCoins}¢</Text>
+                                <Text style={st.kitStatText}>{dailyStartCoins.toLocaleString('en-US')}</Text>
                               </View>
                             </View>
                             <Text style={st.kitBlurb} numberOfLines={2}>{kit.tagline}</Text>

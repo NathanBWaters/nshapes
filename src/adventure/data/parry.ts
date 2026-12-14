@@ -1,9 +1,9 @@
 /**
  * Set-Parrying specifications (data-driven).
  *
- * Early fights use default timing-based parrying (ANY valid Trio during the
- * wind-up parries with a 2.5s micro-Stagger; hitting the final golden window
- * triggers a PERFECT PARRY + 8s Stagger). Later foes, Elites, and Bosses
+ * Early fights use default timing-based parrying (ANY valid Set during the
+ * wind-up counters for an immediate burst; hitting the golden sweet-spot
+ * triggers a PERFECT COUNTER explosion!). Later foes, Elites, and Bosses
  * require specific Counter-Sets across 5 distinct foe Parry archetypes
  * (Sluggish Heavy Slam, Hyper Swarm, Stalker Ambush, Tactical Standard, and
  * Boss Escalation) — always shown up front on the pre-battle preview.
@@ -19,31 +19,19 @@ export const PARRY_RULES = {
   heavyPerfectWindowMs: 4000,
   /** Snappy Perfect Parry window for Hyper/Swarm foes */
   swarmPerfectWindowMs: 2800,
-  /** Damage multiplier on the Set that lands a default (any-Set) Parry */
-  anyParryMult: 1.15,
-  /** Damage multiplier on the Set that lands a specific Counter-Set Parry */
-  counterParryMult: 1.25,
-  /** Damage multiplier on the Set that lands a PERFECT PARRY */
-  perfectParryMult: 1.35,
-  /** Damage multiplier on ALL Sets while the foe is Staggered */
-  staggerDamageMult: 1.35,
-  /** Flat base damage added to the Set that lands a default (any-Set) Parry */
-  anyParryFlat: 5,
-  /** Flat base damage added to the Set that lands a specific Counter-Set Parry */
-  counterParryFlat: 10,
-  /** Flat base damage added to the Set that lands a PERFECT PARRY */
-  perfectParryFlat: 16,
-  /** Flat base damage added to every Set while the foe is Staggered */
-  staggerFlatBonus: 8,
-  /** Micro-Stagger duration for a default (any-Set) timing Parry (ms) — lets beginners feel Tension → Release! */
-  anyStaggerMs: 2500,
-  /** Stagger duration for a specific Counter Parry (ms) */
-  counterStaggerMs: 5000,
-  /** Stagger duration for a PERFECT PARRY (ms) */
-  perfectStaggerMs: 8000,
-  /** Extended Stagger duration when countering a Heavy Slam juggernaut (ms) */
-  heavyStaggerMs: 9000,
-  /** Bonus coins for a normal Parry vs Perfect Parry */
+  /** Damage multiplier on the Set that lands a default (any-Set) Counter */
+  anyParryMult: 1.35,
+  /** Damage multiplier on the Set that lands a specific Counter-Set */
+  counterParryMult: 1.65,
+  /** Damage multiplier on the Set that lands a PERFECT GOLD-ZONE COUNTER */
+  perfectParryMult: 2.0,
+  /** Flat base damage added to the Set that lands a default (any-Set) Counter */
+  anyParryFlat: 10,
+  /** Flat base damage added to the Set that lands a specific Counter-Set */
+  counterParryFlat: 20,
+  /** Flat base damage added to the Set that lands a PERFECT GOLD-ZONE COUNTER */
+  perfectParryFlat: 30,
+  /** Bonus coins for a normal Counter vs Perfect Counter */
   parryCoins: 2,
   perfectParryCoins: 5,
   /** Fairness stall (ms) pushed back when a specific counter is not currently on the board */
@@ -99,8 +87,8 @@ export const parryCounterMeta = (req: ParryRequirement, colorblind?: boolean): C
         shortLabel: cb ? `ALL ${name.toUpperCase()} (${code})` : `ALL ${name.toUpperCase()}`,
         label: cb ? `All ${cap} (${code}) Match` : `All ${cap} Match`,
         explain: cb
-          ? `Match 3 ${name} (${code}) cards to counter this strike and Stagger the foe.`
-          : `Match 3 ${name} cards to counter this strike and Stagger the foe.`,
+          ? `Match 3 ${name} (${code}) cards to shatter this strike for huge counter damage.`
+          : `Match 3 ${name} cards to shatter this strike for huge counter damage.`,
         color,
         icon: 'lorc/crystal-shine',
       };
@@ -110,7 +98,7 @@ export const parryCounterMeta = (req: ParryRequirement, colorblind?: boolean): C
       return {
         shortLabel: `ALL ${plural.toUpperCase()}`,
         label: `All ${plural} Match`,
-        explain: `Match 3 ${plural.toLowerCase()} to counter this strike and Stagger the foe.`,
+        explain: `Match 3 ${plural.toLowerCase()} to shatter this strike for huge counter damage.`,
         color: '#007ED9',
         icon: 'lorc/diamond-hard',
       };
@@ -170,7 +158,6 @@ export const parryPenaltyText = (penalty: ParryPenalty, amount?: number): string
 };
 
 interface SpecExtras {
-  staggerMs?: number;
   penaltyAmount?: number;
   bossEnrageDeltaMs?: number;
   alternateCounter?: ParryRequirement;
@@ -194,7 +181,6 @@ const spec = (
   windupMs,
   perfectWindowMs,
   penalty,
-  ...(extras?.staggerMs !== undefined ? { staggerMs: extras.staggerMs } : {}),
   ...(extras?.penaltyAmount !== undefined ? { penaltyAmount: extras.penaltyAmount } : {}),
   ...(extras?.bossEnrageDeltaMs !== undefined ? { bossEnrageDeltaMs: extras.bossEnrageDeltaMs } : {}),
   ...(extras?.alternateCounter !== undefined ? { alternateCounter: extras.alternateCounter } : {}),
@@ -214,7 +200,6 @@ const heavySpec = (
   penaltyAmount: number = penalty === 'time' ? PARRY_RULES.heavyTimePenaltySeconds : PARRY_RULES.heavyHeartPenalty
 ): ParrySpec =>
   spec(attackName, icon, counter, cooldownMs, windupMs, penalty, PARRY_RULES.heavyPerfectWindowMs, {
-    staggerMs: PARRY_RULES.heavyStaggerMs,
     penaltyAmount,
   });
 
@@ -260,7 +245,6 @@ const bossEnrageSpec = (
     penaltyAmount?: number;
     alternateCounter?: ParryRequirement;
     perfectParryTimeStealSec?: number;
-    staggerMs?: number;
   }
 ): ParrySpec =>
   spec(attackName, icon, counter, cooldownMs, windupMs, penalty, PARRY_RULES.perfectWindowMs, {
@@ -310,7 +294,7 @@ const NO_PARRY_LEVELS = new Set(['1-1', '1-2', '1-3', '1-4', '1-5']);
 
 /** Explicit Adventure Mode level parry profiles across the 5 creature archetypes. */
 const LEVEL_PARRIES: Record<string, { archetype: ParryArchetype; spec: ParrySpec }> = {
-  // World 1 — Timing Parry debuts cleanly on 1-6 (2.5s micro-Stagger on any parry!), culminating in Heavy Slam boss 1-10 (ANY timing)!
+  // World 1 — Timing Counter debuts cleanly on 1-6, culminating in Heavy Slam boss 1-10 (ANY timing)!
   '1-6': { archetype: 'tactical', spec: tacticalSpec('Prism Dive', 'lorc/sword-clash', { kind: 'any' }, 'glancing', 13500, 15500) },
   '1-7': { archetype: 'tactical', spec: tacticalSpec('Quill Jab', 'lorc/sword-clash', { kind: 'any' }, 'glancing', 13000, 15000) },
   '1-8': { archetype: 'tactical', spec: tacticalSpec('Coin Swipe', 'lorc/sword-clash', { kind: 'any' }, 'glancing', 13000, 15000) },

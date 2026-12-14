@@ -47,7 +47,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'dust',
         label: 'Pocket the Starlight Dust',
-        detail: 'Gain +65¢ with zero risk.',
+        detail: 'Gain +65 coins with zero risk.',
         tone: 'safe',
       },
       {
@@ -100,7 +100,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'study',
         label: 'Draft from Your Reflection',
-        detail: 'Pay 35¢ → Draft 1 of 3 Level 2 Synergy Weapons.',
+        detail: 'Pay 35 coins → Draft 1 of 3 Level 2 Synergy Weapons.',
         minCoins: 35,
         tone: 'bold',
       },
@@ -113,7 +113,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'coin',
         label: 'Toss a Lucky Coin',
-        detail: 'Gain +2 Starting Hints & +20¢ for the rest of the run.',
+        detail: 'Gain +2 Starting Hints & +20 coins for the rest of the run.',
         tone: 'neutral',
       },
     ],
@@ -157,15 +157,15 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     options: [
       {
         id: 'high_stakes',
-        label: 'Roll High Stakes (45¢)',
-        detail: '65% chance: win +135¢ & a free Weapon (or upgrade at 6/6)! 35% chance: lose 45¢.',
+        label: 'Roll High Stakes (45 coins)',
+        detail: '65% chance: win +135 coins & a free Weapon (or upgrade at 6/6)! 35% chance: lose 45 coins.',
         minCoins: 45,
         tone: 'bold',
       },
       {
         id: 'safe_roll',
         label: 'Take the House Freebie',
-        detail: 'Guaranteed +40¢.',
+        detail: 'Guaranteed +40 coins.',
         tone: 'safe',
       },
       {
@@ -193,7 +193,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'sneak',
         label: 'Tiptoe with a Pouch',
-        detail: 'Safely grab +55¢ without waking anyone.',
+        detail: 'Safely grab +55 coins without waking anyone.',
         tone: 'safe',
       },
     ],
@@ -237,7 +237,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'arsenal',
         label: 'Blood Pact for Gear',
-        detail: 'Lose 1 Max ♥ (min 3) → Draft a Level 2 weapon + gain +85¢.',
+        detail: 'Lose 1 Max ♥ (min 3) → Draft a Level 2 weapon + gain +85 coins.',
         minHearts: 4,
         tone: 'bold',
       },
@@ -265,7 +265,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     options: [
       {
         id: 'buy_crate',
-        label: 'Crack Open the Crate (55¢)',
+        label: 'Crack Open the Crate (55 coins)',
         detail: 'Receive a Level 3 Synergy Weapon (or upgrade/swap at 6/6)!',
         minCoins: 55,
         tone: 'bold',
@@ -273,7 +273,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'haggle',
         label: 'Trade for Trail Supplies',
-        detail: 'Free +1 Starting Hint & +35¢.',
+        detail: 'Free +1 Starting Hint & +35 coins.',
         tone: 'safe',
       },
     ],
@@ -318,8 +318,8 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
     options: [
       {
         id: 'channel',
-        label: 'Channel the Cairn (40¢)',
-        detail: 'Pay 40¢ → Upgrade a chosen weapon by +1 Level & gain +2s Evolution duration.',
+        label: 'Channel the Cairn (40 coins)',
+        detail: 'Pay 40 coins → Upgrade a chosen weapon by +1 Level & gain +2s Evolution duration.',
         minCoins: 40,
         needsWeapon: true,
         tone: 'bold',
@@ -333,7 +333,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'rest_cairn',
         label: 'Rest Beside the Stones',
-        detail: 'Heal +2 ♥ & pocket +35¢.',
+        detail: 'Heal +2 ♥ & pocket +35 coins.',
         tone: 'neutral',
       },
     ],
@@ -355,7 +355,7 @@ export const SPIRE_EVENTS: readonly SpireEventDef[] = [
       {
         id: 'listen',
         label: 'Listen to the Acoustics',
-        detail: 'Gain +2 Starting Hints & +25¢ for the rest of this climb.',
+        detail: 'Gain +2 Starting Hints & +25 coins for the rest of this climb.',
         tone: 'safe',
       },
       {

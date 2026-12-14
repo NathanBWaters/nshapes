@@ -136,7 +136,7 @@ export const formatEvoLiveValue = (spec: EvoScalingSpec, evoCounter: number): st
     case 'mult':
       return formatMultiplier(val);
     case 'coins':
-      return `+${formatBigNumber(val, { compactFrom: 1000, decimals: 0 })}¢`;
+      return `+${formatBigNumber(val, { compactFrom: 1000, decimals: 0 })} coins`;
     case 'slotPower':
     case 'cardPower':
     case 'damage':

@@ -4,6 +4,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat
 import Svg, { Circle, Defs, G, Line, Path, Pattern, Polygon, Rect } from 'react-native-svg';
 import { Card as CardType, Background } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { CoinIcon, formatCoins } from '@/utils/currency';
 import { MONO_FONT } from '@/utils/fonts';
 import { selectionHaptic } from '@/utils/haptics';
 import { ACCESSIBLE, EASE, MS, SCALE, STAYS } from '@/utils/motion';
@@ -408,7 +409,8 @@ const CardTopLeftBadges: React.FC<{
     )}
     {hasCoinBadge && (
       <View testID={withTestIds ? 'card-coin-badge' : undefined} style={styles.coinBadge}>
-        <Text style={styles.coinBadgeText}>+{bonusMoney}¢</Text>
+        <CoinIcon size={10} />
+        <Text style={styles.coinBadgeText}>+{formatCoins(bonusMoney ?? 0)}</Text>
       </View>
     )}
   </View>
@@ -814,7 +816,7 @@ const Card: React.FC<CardProps> = ({
       const { icon, label } = markChipMeta(markFlavor, card, totalMarkCount);
       const isWarmBounty = markFlavor === 'pinata' || markFlavor === 'chest';
       chips.push({
-        key: 'mark', priority: markFlavor === 'pinata' ? 18 : 35,
+        key: 'mark', priority: markFlavor === 'pinata' ? 18 : 21.5,
         node: (
           <View key="mark" testID="card-marked-badge" style={[styles.stateIndicator, styles.markChip, isWarmBounty && styles.bountyMarkBorder]}>
             {isWarmBounty && <View pointerEvents="none" style={styles.bountyMarkInner} />}
@@ -1078,7 +1080,7 @@ const styles = StyleSheet.create({
   buffStitchFrame: { position: 'absolute', top: 4, right: 4, bottom: 4, left: 4, borderRadius: RADIUS.module - 4, borderWidth: 1.65, borderStyle: 'dashed', borderColor: '#D86E32', zIndex: 1 },
   flipSheenOverlay: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 3, backgroundColor: '#FFF8E7', zIndex: 19 },
   topLeftRow: { position: 'absolute', top: 3, left: 3, flexDirection: 'row', alignItems: 'center', gap: 2, zIndex: 11 },
-  coinBadge: { minWidth: 20, height: 16, borderRadius: RADIUS.button, paddingHorizontal: 3, ...CENTER, backgroundColor: '#FFD54A', borderWidth: 1, borderColor: '#92400E' },
+  coinBadge: { flexDirection: 'row', gap: 2, minWidth: 22, height: 16, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FFD54A', borderWidth: 1, borderColor: '#92400E' },
   coinBadgeText: { fontSize: 9, fontWeight: '900', color: '#451A03' },
   colorblindBadge: { minWidth: 16, height: 16, borderRadius: 4, borderWidth: 1.5, ...CENTER, paddingHorizontal: 2 },
   colorblindBadgeText: { fontSize: 10, lineHeight: 11, fontWeight: '900' },
@@ -1132,7 +1134,7 @@ const styles = StyleSheet.create({
     borderColor: '#C2A882', borderBottomColor: '#9E825C', ...PAPER_SHADOW.sm,
   },
   stateIndicatorLabel: { fontSize: 11, fontWeight: '900', ...TABULAR, paddingRight: 1 },
-  markChip: { position: 'relative', minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4.5, backgroundColor: COLORS.redSurface, borderColor: '#991B1B', borderBottomColor: '#7F1D1D', overflow: 'hidden' },
+  markChip: { position: 'relative', minWidth: 22, height: 21, borderRadius: 10.5, paddingHorizontal: 5, backgroundColor: COLORS.redSurface, borderWidth: 1.5, borderBottomWidth: 2.2, borderColor: '#FECACA', borderBottomColor: '#7F1D1D', overflow: 'hidden' },
   markChipContent: { position: 'relative', zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: 2 },
   markChipLabel: { fontSize: 11, fontWeight: '900', color: '#FFFFFF', ...TABULAR, paddingRight: 1 },
   bountyMarkBorder: { borderColor: '#C6A679', borderBottomColor: '#A38357', paddingHorizontal: 5 },

@@ -1825,7 +1825,7 @@ function verifySubsystem2(): void {
   });
 
   // INV-049: Parry fairness-stall boundedness & live-card exclusion of d.replacing
-  check('INV-049', S, 'Parry fairness-stall boundedness & alternating counter on 0ms stagger', () => {
+  check('INV-049', S, 'Parry fairness-stall boundedness & alternating counter on parry', () => {
     const lvl = levelsData.getLevel('2-10');
     const save = progressMod.createNewSave();
     const run = runMod.createRun(lvl, save, { seed: 42 });
@@ -1839,7 +1839,6 @@ function verifySubsystem2(): void {
       perfectWindowMs: 2000,
       counter: { kind: 'all_different' },
       alternateCounter: { kind: 'same_number' },
-      staggerMs: 0,
       penalty: 'heart',
     };
     d.simplified = { attribute: 'color', value: 'red', remainingMs: 60000 };
@@ -1861,15 +1860,15 @@ function verifySubsystem2(): void {
       const res = parryMod.resolveParryOnSet(d, anySet, false);
       if (res.kind === 'stalled') stalls++;
     }
-    // Also test staggerMs === 0 failing to alternate counter (requires specific counter to hit spec.staggerMs=0)
+    // Also verify counter alternates immediately on direct windup -> calm parry
     const d2 = fightMod.begin(run, { autoSet: () => false, burnPending: () => 0 });
     d2.parry = {
-      spec: { ...spec, counter: { kind: 'same_number' }, alternateCounter: { kind: 'all_different' }, staggerMs: 0 },
+      spec: { ...spec, counter: { kind: 'same_number' }, alternateCounter: { kind: 'all_different' } },
       phase: 'windup',
       msLeft: 8500,
       durationMs: 10000,
       effectivePerfectWindowMs: 2000,
-      perfectStartPct: 0.0, // remaining fraction 0.85 is strictly outside [0.0, 0.2] -> non-perfect -> staggerMs=0 -> calm branch
+      perfectStartPct: 0.0,
       perfectEndPct: 0.2,
       warned: false,
       stallsUsed: 0,
@@ -1889,9 +1888,9 @@ function verifySubsystem2(): void {
       return {
         verdict: 'REFUTED (Counterexample)',
         severity: 'P2',
-        domain: 'resolveParryOnSet() stall loop + staggerMs=0 alternation',
-        detail: `parry.ts:395-405 increments stallsUsed with ZERO cap (${stalls}/12 consecutive stalls pushed msLeft=${d.parry?.msLeft}ms indefinitely); and parry.ts:458-472 (staggerMs===0) enters 'calm' without calling nextAlternatedSpec() (failedToAlternate=${failedToAlternate}).`,
-        counterexample: `12 non-counter Sets under Clarity Lens -> stallsUsed=${d.parry?.stallsUsed}, msLeft=${d.parry?.msLeft}ms (boss windup stalled indefinitely); staggerMs=0 parry on same_number -> phase='${d2.parry?.phase}', counter stayed '${d2.parry?.spec.counter.kind}' instead of alternating to 'all_different'`,
+        domain: 'resolveParryOnSet() stall loop + counter alternation',
+        detail: `parry.ts increments stallsUsed with ZERO cap (${stalls}/12 consecutive stalls pushed msLeft=${d.parry?.msLeft}ms indefinitely); failedToAlternate=${failedToAlternate}.`,
+        counterexample: `12 non-counter Sets under Clarity Lens -> stallsUsed=${d.parry?.stallsUsed}, msLeft=${d.parry?.msLeft}ms (boss windup stalled indefinitely); parry on same_number -> phase='${d2.parry?.phase}', counter='${d2.parry?.spec.counter.kind}'`,
       };
     }
     return { verdict: 'PROVED (Bounded)', severity: 'NONE', domain: 'resolveParryOnSet', detail: 'Stalls capped & alternation preserved.' };

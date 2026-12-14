@@ -255,7 +255,7 @@ describe('3 & 4. Locked Before Battle & Understudy-Only Weapon Ordering UI', () 
 });
 
 describe('5. Co-Op Combat Rules — Player-Specific Counters, Shared Timer & Challenge Variety', () => {
-  it('never clears/staggers local player enemy counter on ally cross_parry, and syncs shared battle timer bidirectionally', () => {
+  it('never clears local player enemy counter on ally cross_parry, and syncs shared battle timer bidirectionally', () => {
     const onTimeDelta = jest.fn();
     const runWithTimer: RunState = { ...createRun(getLevel('1-7'), createNewSave(), { seed: 42 }), timeLeft: 165, timeCap: 165 };
     const mkSess = (over: Record<string, unknown> = {}) =>
@@ -264,7 +264,7 @@ describe('5. Co-Op Combat Rules — Player-Specific Counters, Shared Timer & Cha
     const h = mountFightSync(runWithTimer, mkSess(), { inParryWindup: true, parryCounterAvailable: true });
     try {
       h.dispatched.length = 0;
-      act(() => h.setState({ session: mkSess({ inboundEvents: [{ id: 'parry-1', kind: 'cross_parry', perfect: true, staggerMs: 6000, allyPlayerId: 'p_ash', allyName: 'Ash' }] }) }));
+      act(() => h.setState({ session: mkSess({ inboundEvents: [{ id: 'parry-1', kind: 'cross_parry', perfect: true, allyPlayerId: 'p_ash', allyName: 'Ash' }] }) }));
       expect(h.dispatched.filter(a => a.type === 'COOP_SYNC_BOSS' && a.parry)).toEqual([]);
 
       act(() => h.setState({ session: mkSess({ sharedTimeRemainingMs: 142_000, sharedTimeReceivedAtMs: Date.now(), sharedTimeSyncSeq: 7 }) }));
@@ -333,7 +333,8 @@ describe('6. Summit Progression, Economy & 1-Act Pacing Overhaul', () => {
     const rewardView = render(wrap(<SpireRewardScreen {...spireRewardProps(afterElite, { ...afterElite.reward!, weaponClaimed: true }, { onRerollEvolutions: onRerollEvos })} />));
     fireEvent.press(rewardView.getByTestId('spire-reward-next-stage'));
     const evoRerollBtn = rewardView.getByTestId('spire-evo-reroll');
-    expect(collectText(evoRerollBtn)).toContain('150¢');
+    expect(collectText(evoRerollBtn)).toContain('150');
+    expect(collectText(evoRerollBtn)).not.toContain('¢');
     fireEvent.press(evoRerollBtn);
     expect(onRerollEvos).toHaveBeenCalledTimes(1);
   });

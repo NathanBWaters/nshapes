@@ -34,8 +34,8 @@ const intParam = (q: URLSearchParams, name: string): number | undefined => { con
 const rendererBase = (env: Env): string => (env.CLIP_RENDERER_URL || DEFAULT_CLIP_RENDERER_URL).replace(/\/+$/, '');
 const extractBearerToken = (req: Request): string | null => /^Bearer\s+(.+)$/i.exec((req.headers.get('Authorization') ?? '').trim())?.[1].trim() ?? null;
 const parseJson = async <T>(req: Request): Promise<T | null> => { try { return (await req.json()) as T; } catch { return null; } };
-const withBody = async <T>(req: Request, fn: (body: T) => Promise<Response>): Promise<Response> => { const b = await parseJson<T>(req); return b ? fn(b) : errRes('Invalid JSON body.', 400); };
-const withDecoded = (raw: string, label: string, fn: (val: string) => Promise<Response>): Promise<Response> | Response => { const v = safeDecode(raw); return v ? fn(v) : errRes(`Invalid ${label} encoding.`, 400); };
+const withBody = async <T>(req: Request, fn: (body: T) => Promise<Response>): Promise<Response> => { const b = await parseJson<T>(req); return b ? fn(b) : errRes("We couldn't read that request — please try again.", 400); };
+const withDecoded = (raw: string, _label: string, fn: (val: string) => Promise<Response>): Promise<Response> | Response => { const v = safeDecode(raw); return v ? fn(v) : errRes('That link or code looks incomplete — please double-check it.', 400); };
 
 type RpcFail = { ok: false; status: number; error: string; reason?: string };
 function rpcJson<R extends { ok: true } | RpcFail>(
@@ -51,16 +51,17 @@ async function parseReplayBody<T extends { replayBundle?: { recordingJson?: stri
 ): Promise<{ bodyText: string; parsed: T } | Response> {
   const bodyText = await req.text().catch(() => '');
   const parsed = safeJsonParse<T | null>(bodyText, null);
-  if (!parsed) return errRes('Invalid JSON body.', 400);
+  if (!parsed) return errRes("We couldn't read that request — please try again.", 400);
   if (!parsed.replayBundle?.recordingJson || !parsed.replayBundle?.saveSnapshotJson) {
-    return errRes('Missing replayBundle.recordingJson or saveSnapshotJson.', 400);
+    return errRes('This replay is missing data needed to create a video.', 400);
   }
   return { bodyText, parsed };
 }
 
 async function fetchRenderer(url: string, init: RequestInit, label: string): Promise<Response | { failed: Response }> {
   try { return await fetch(url, init); } catch (err) {
-    return { failed: errRes(err instanceof Error ? `${label} unreachable: ${err.message}` : `${label} unreachable.`, 502) };
+    console.error({ message: `${label} fetch error`, error: err instanceof Error ? err.message : String(err) });
+    return { failed: errRes('The video maker is taking a quick breather — try again in a moment.', 502) };
   }
 }
 
@@ -74,7 +75,7 @@ async function handleCreateRoom(req: Request, env: Env): Promise<Response> {
       return jsonRes({ code: res.code, wsPath: `/room/${res.code}/ws`, mode: res.mode } satisfies CoopCreateRoomResponse, 201);
     }
   }
-  return errRes('Unable to allocate unique room code.', 503);
+  return errRes('Party rooms are busy right now — please try again in a moment.', 503);
 }
 
 async function handleClipRender(req: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
@@ -94,7 +95,7 @@ async function handleClipRender(req: Request, env: Env, ctx?: ExecutionContext):
   }
   const upstream = await fetchRenderer(`${rendererBase(env)}/render`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: bodyText }, 'Clip renderer');
   if (!(upstream instanceof Response)) return upstream.failed;
-  if (!upstream.ok) return errRes((await upstream.text().catch(() => '')) || 'Clip renderer unavailable.', upstream.status || 502);
+  if (!upstream.ok) return errRes('The video maker is taking a quick breather — try again in a moment.', upstream.status || 502);
   const out = withCors(upstream);
   if (edgeCache && cacheReq && ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(edgeCache.put(cacheReq, out.clone()));
   return out;
@@ -141,7 +142,7 @@ export default {
       if (wsM) {
         const decoded = safeDecode(wsM[1]);
         const code = decoded ? normalizeRoomCode(decoded) : null;
-        return code ? await env.COOP_ROOM.getByName(code).fetch(request) : errRes('Invalid 4-character room code.', 400);
+        return code ? await env.COOP_ROOM.getByName(code).fetch(request) : errRes('Please enter a valid 4-letter room code.', 400);
       }
 
       const hub = env.SOCIAL_HUB.getByName(SOCIAL_HUB_INSTANCE_NAME);
@@ -156,7 +157,7 @@ export default {
       if (method === 'GET' && path === '/social/friends') return rpcJson(await hub.listFriends(token), r => ({ friends: r.friends }));
       if (method === 'POST' && path === '/social/friends/pair') {
         const body = await parseJson<PairFriendRequest>(request);
-        if (!body || typeof body.friendCode !== 'string') return errRes('Missing friendCode.', 400);
+        if (!body || typeof body.friendCode !== 'string') return errRes('Please enter a 6-character Friend Code.', 400);
         return rpcJson(await hub.pairFriend(body.friendCode, token), r => r.data, r => (r.data.alreadyFriends ? 200 : 201));
       }
       const delFriend = match('DELETE', /^\/social\/friends\/([^/]+)$/i);
@@ -200,7 +201,7 @@ export default {
       const delFb = match('DELETE', /^\/feedback\/([^/]+)\/(.+)$/i);
       if (delFb) {
         const [tType, tId] = [safeDecode(delFb[1]), safeDecode(delFb[2])];
-        return tType && tId ? rpcJson(await hub.deleteMyFeedback(tType, tId, token, q.get('playerCode')), r => ({ removed: r.removed })) : errRes('Invalid feedback target encoding.', 400);
+        return tType && tId ? rpcJson(await hub.deleteMyFeedback(tType, tId, token, q.get('playerCode')), r => ({ removed: r.removed })) : errRes('Could not find that feedback entry — please try again.', 400);
       }
       const shareM = match('GET', /^\/(og|r)\/([^/]+)$/i);
       if (shareM) {
@@ -212,10 +213,10 @@ export default {
           return withCors(new Response(body, { status: 200, headers: { 'Content-Type': `${isOg ? 'image/svg+xml' : 'text/html'}; charset=utf-8`, 'Cache-Control': 'public, max-age=60' } }));
         });
       }
-      return errRes('Not Found', 404);
+      return errRes("We couldn't find what you were looking for.", 404);
     } catch (err) {
       console.error({ message: 'coop-room worker error', error: err instanceof Error ? err.message : 'Internal Server Error' });
-      return errRes('Internal Server Error', 500);
+      return errRes('Something went wrong on our end — please try again in a moment.', 500);
     }
   },
 } satisfies ExportedHandler<Env>;

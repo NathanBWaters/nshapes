@@ -76,7 +76,7 @@ describe('the catalog: what every event looks like', () => {
   });
 
   it('aims only at places the fight HUD has', () => {
-    const fixed = new Set(['foe', 'fighter', 'hearts', 'clock', 'coins', 'hint', 'combo', 'board']);
+    const fixed = new Set(['foe', 'fighter', 'hearts', 'clock', 'coins', 'hint', 'combo', 'board', 'counterBar']);
     for (const name of catalogAnchors()) expect({ name, ok: fixed.has(name) || (name.startsWith('passive:') && name.slice(8) in PASSIVES) }).toEqual({ name, ok: true });
   });
 

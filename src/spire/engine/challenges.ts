@@ -171,7 +171,7 @@ const rewardForSlot = (
       return { rewardKind: 'free_reroll', rewardLabel: 'Free Reroll' };
     case 'bonus_coins': {
       const coins = amount ?? 45;
-      return { rewardKind: 'bonus_coins', rewardLabel: `+${coins}¢ Bonus`, rewardAmount: coins };
+      return { rewardKind: 'bonus_coins', rewardLabel: `+${coins} Coins Bonus`, rewardAmount: coins };
     }
   }
 };

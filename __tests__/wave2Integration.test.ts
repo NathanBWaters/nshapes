@@ -208,7 +208,7 @@ describe('Seam D: Boss refactors, dynamic TentacleLock sync, Hydra 3-head phases
     expect(getParryArchetype('1-6')).toBe('tactical');
     expect(getParryArchetype('4-11')).toBe('boss_enrage');
 
-    // Heavy Slam unparried deals 2♥ and Counter Parry staggers for 9000ms
+    // Heavy Slam unparried deals 2♥
     let heavy = createRun(
       getLevel('3-1'),
       { ...createMaxedSave(), selectedFighter: 'Corgi', charms: [] },
@@ -219,13 +219,15 @@ describe('Seam D: Boss refactors, dynamic TentacleLock sync, Hydra 3-head phases
     heavy = tick(heavy, heavy.parry!.msLeft + heavy.parry!.spec.windupMs + 500, 500);
     expect(heavy.hearts).toBe(hBefore - 2);
 
-    // Default any-Set timing parry on 1-6 triggers 2500ms micro-Stagger
+    // Default any-Set timing counter on 1-6 transitions straight windup -> calm with Counter Explosion damage
     let w1 = createRun(getLevel('1-6'), createMaxedSave(), { seed: 16 });
     w1 = tick(w1, w1.parry!.msLeft + 500, 500);
     expect(w1.parry?.phase).toBe('windup');
     w1 = playSet(w1);
-    expect(w1.parry?.phase).toBe('staggered');
-    expect(w1.parry?.durationMs).toBe(PARRY_RULES.anyStaggerMs);
+    expect(w1.parry?.phase).toBe('calm');
+    expect(w1.parriesLanded).toBe(1);
+    expect(w1.lastSetIgnition?.parryKind).toBeTruthy();
+    expect(w1.lastSetIgnition?.math.flatItems?.some(f => f.amount >= PARRY_RULES.anyParryFlat)).toBe(true);
     expect(getArmoryWeapon('blast-powder')).toBeDefined();
   });
 });

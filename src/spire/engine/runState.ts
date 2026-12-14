@@ -54,7 +54,7 @@ export const REWARD_REROLL_COST = 20;
 export const EVOLUTION_REROLL_COST = 150;
 export const MAX_SHOP_LOCKS = 2;
 
-/** Vault gold rewards (2× boosted so players can afford shops, upgrades & 150¢ Evolution Rerolls). */
+/** Vault gold rewards (2× boosted so players can afford shops, upgrades & 150-coin Evolution Rerolls). */
 export const vaultBaseCoins = (act: number): number => (55 + Math.max(1, Math.floor(act)) * 25) * 2;
 export const vaultBonusCoins = (act: number): number => (60 + Math.max(1, Math.floor(act)) * 20) * 2;
 
@@ -1353,7 +1353,7 @@ export const canRerollRewardEvolutions = (run: SpireRun): boolean => {
   return false;
 };
 
-/** Pay 150¢ to reroll/replace Elite Evolution draft options with fresh unowned Evolutions. */
+/** Pay 150 coins to reroll/replace Elite Evolution draft options with fresh unowned Evolutions. */
 export const rerollRewardEvolutions = (run: SpireRun): SpireRun => {
   if (!canRerollRewardEvolutions(run)) return run;
   if (run.coins < EVOLUTION_REROLL_COST) return run;
@@ -1759,7 +1759,7 @@ export const claimTreasure = (
   if (run.phase !== 'treasure' || !run.treasure || run.treasure.claimed) return run;
   const t = run.treasure;
   let next: SpireRun = { ...run, coins: run.coins + t.coins };
-  let outcomeText = `Claimed ${t.coins}¢`;
+  let outcomeText = `Claimed ${t.coins} coins`;
 
   if (choice === 'weapon') {
     const acquired = acquireSpireWeapon(next, t.weaponOffer.weaponId, t.weaponOffer.level, replaceWeaponId);
@@ -1776,16 +1776,16 @@ export const claimTreasure = (
     const finalLv = next.weaponLevels[t.weaponOffer.weaponId] ?? t.weaponOffer.level;
     if (swappedOut) {
       const dropName = getArmoryWeapon(swappedOut)?.name ?? swappedOut;
-      outcomeText = `Claimed ${t.coins}¢ & swapped ${dropName} for ${wName} (Lv ${finalLv})!`;
+      outcomeText = `Claimed ${t.coins} coins & swapped ${dropName} for ${wName} (Lv ${finalLv})!`;
     } else if (isUpgrade) {
-      outcomeText = `Claimed ${t.coins}¢ & upgraded ${wName} to Lv ${finalLv}!`;
+      outcomeText = `Claimed ${t.coins} coins & upgraded ${wName} to Lv ${finalLv}!`;
     } else {
-      outcomeText = `Claimed ${t.coins}¢ + ${wName} (Lv ${finalLv})!`;
+      outcomeText = `Claimed ${t.coins} coins + ${wName} (Lv ${finalLv})!`;
     }
   } else {
     const bonus = vaultBonusCoins(run.act);
     next = { ...next, coins: next.coins + bonus };
-    outcomeText = `Haul doubled! Claimed ${t.coins + bonus}¢ total!`;
+    outcomeText = `Haul doubled! Claimed ${t.coins + bonus} coins total!`;
   }
 
   return { ...next, treasure: { ...t, claimed: true, outcomeText } };
@@ -1828,7 +1828,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       case 'starfall_shrine:dust':
         next = { ...next, coins: next.coins + 65 };
-        outcomeText = 'You sweep 65¢ of shimmering starlight dust into your pouch.';
+        outcomeText = 'You sweep 65 coins of shimmering starlight dust into your pouch.';
         break;
       case 'starfall_shrine:rest':
         next = { ...next, hearts: Math.min(next.maxHearts, next.hearts + 2) };
@@ -1855,7 +1855,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           outcomeText = `Belt maxed — Starforged ${wName} to Mastery ★${next.weaponStarforge?.[wId] ?? 1}!`;
         } else {
           next = { ...next, coins: next.coins + 50 };
-          outcomeText = 'All weapons already maxed — pocketed +50¢ of star-iron instead!';
+          outcomeText = 'All weapons already maxed — pocketed +50 coins of star-iron instead!';
         }
         break;
       }
@@ -1867,7 +1867,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       case 'mirror_pond:study': {
         next = { ...next, coins: next.coins - 35, stats: { ...next.stats, coinsSpent: next.stats.coinsSpent + 35 } };
         pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
-        outcomeText = 'Your reflection reveals 3 Level 2 weapons (−35¢) — choose one for your belt!';
+        outcomeText = 'Your reflection reveals 3 Level 2 weapons (−35 coins) — choose one for your belt!';
         break;
       }
       case 'mirror_pond:drink':
@@ -1876,7 +1876,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
         break;
       case 'mirror_pond:coin':
         next = { ...next, startingHints: next.startingHints + 2, coins: next.coins + 20 };
-        outcomeText = 'Ripples bless your journey: +2 Starting Hints and +20¢!';
+        outcomeText = 'Ripples bless your journey: +2 Starting Hints and +20 coins!';
         break;
 
       case 'wandering_alchemist:elixir':
@@ -1907,26 +1907,26 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
               const wId = rng.pick(upgradeable);
               next = upgradeSpireWeapon(next, wId, 1);
               const wName = getArmoryWeapon(wId)?.name ?? wId;
-              outcomeText = `Double sixes! Won +135¢ and upgraded ${wName} to Lv ${next.weaponLevels[wId]}!`;
+              outcomeText = `Double sixes! Won +135 coins and upgraded ${wName} to Lv ${next.weaponLevels[wId]}!`;
             } else {
               next = { ...next, coins: next.coins + 100 };
-              outcomeText = 'Double sixes! Belt maxed (6/6) — won +235¢ jackpot gold!';
+              outcomeText = 'Double sixes! Belt maxed (6/6) — won +235 coins jackpot gold!';
             }
           } else {
             const prize = rollSynergyWeapons(next, rng, 1, 2, { allowUpgrade: false })[0];
             if (prize) next = grantSpireWeapon(next, prize.weaponId, prize.level);
             const wName = prize ? getArmoryWeapon(prize.weaponId)?.name ?? prize.weaponId : 'bonus loot';
-            outcomeText = `Double sixes! Won +135¢ and ${wName} (Lv ${prize?.level ?? 2})!`;
+            outcomeText = `Double sixes! Won +135 coins and ${wName} (Lv ${prize?.level ?? 2})!`;
           }
         } else {
           outcomeTitle = 'Snake Eyes…';
-          outcomeText = 'The fox grins and sweeps your 45¢ off the felt.';
+          outcomeText = 'The fox grins and sweeps your 45 coins off the felt.';
         }
         break;
       }
       case 'gamblers_dice:safe_roll':
         next = { ...next, coins: next.coins + 40 };
-        outcomeText = 'You pocket a crisp +40¢ and tip your hat.';
+        outcomeText = 'You pocket a crisp +40 coins and tip your hat.';
         break;
       case 'gamblers_dice:leave':
         next = bumpUpgrade(next, 'hourglass', 1);
@@ -1943,13 +1943,13 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
             pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
             outcomeTitle = 'HOARD RAIDED!';
             outcomeText =
-              'You swipe the vault while the Guardian stirs (−1 ♥, +110¢). Draft a Level 2 weapon!';
+              'You swipe the vault while the Guardian stirs (−1 ♥, +110 coins). Draft a Level 2 weapon!';
           } else {
             next = { ...next, coins: next.coins + 90 };
             pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
             outcomeTitle = 'HOARD RAIDED!';
             outcomeText =
-              'You dash past the stirring Guardian and snatch +90¢! Draft a Level 2 weapon!';
+              'You dash past the stirring Guardian and snatch +90 coins! Draft a Level 2 weapon!';
           }
           break;
         }
@@ -1980,7 +1980,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
       }
       case 'sleeping_hoard:sneak':
         next = { ...next, coins: next.coins + 55 };
-        outcomeText = 'Silent paws! You slip away with +55¢.';
+        outcomeText = 'Silent paws! You slip away with +55 coins.';
         break;
 
       case 'ancient_library:technique': {
@@ -1991,7 +1991,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           outcomeText = 'Ancient schematics etch +1 opening Board-Slot Power! Choose a weapon to upgrade +1 Level!';
         } else {
           next = { ...next, coins: next.coins + 65 };
-          outcomeText = 'Ancient schematics etch +1 opening Board-Slot Power and +65¢!';
+          outcomeText = 'Ancient schematics etch +1 opening Board-Slot Power and +65 coins!';
         }
         break;
       }
@@ -2016,7 +2016,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           coins: next.coins + 85,
         };
         pendingWeaponOptions = rollSynergyWeapons(next, rng, 3, 2);
-        outcomeText = 'Blood pact sealed (−1 Max ♥, +85¢). Pick a Level 2 weapon!';
+        outcomeText = 'Blood pact sealed (−1 Max ♥, +85 coins). Pick a Level 2 weapon!';
         break;
       }
       case 'bounty_camp:patch':
@@ -2051,10 +2051,10 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
             outcomeText =
               upgradeable.length > 0
                 ? 'Belt full (6/6)! Boost a held weapon to Lv 3+ or swap in a Level 3 Synergy Weapon!'
-                : 'Belt maxed (6/6)! Inside the crate: a pristine Level 3 Synergy Weapon to swap in (or skip for +25¢)!';
+                : 'Belt maxed (6/6)! Inside the crate: a pristine Level 3 Synergy Weapon to swap in (or skip for +25 coins)!';
           } else {
             next = { ...next, coins: next.coins + 110 };
-            outcomeText = 'A stash of rare gold coins (+110¢)!';
+            outcomeText = 'A stash of rare gold coins (+110 coins)!';
           }
         } else {
           const prize = rollSynergyWeapons(next, rng, 1, 3, { allowUpgrade: false })[0];
@@ -2064,14 +2064,14 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
             outcomeText = `Inside the crate: a pristine Level 3 ${wName}!`;
           } else {
             next = { ...next, coins: next.coins + 110 };
-            outcomeText = 'A stash of rare gold coins (+110¢)!';
+            outcomeText = 'A stash of rare gold coins (+110 coins)!';
           }
         }
         break;
       }
       case 'shady_peddler:haggle':
         next = { ...next, startingHints: next.startingHints + 1, coins: next.coins + 35 };
-        outcomeText = 'Smart haggle! Gained +1 Hint and +35¢.';
+        outcomeText = 'Smart haggle! Gained +1 Hint and +35 coins.';
         break;
 
       case 'prism_obelisk:attune': {
@@ -2119,7 +2119,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           };
           pendingForge = true;
           pendingForgeDelta = 1;
-          outcomeText = 'Starlight flows through the cairn (−40¢, +2s evolution duration). Choose a weapon to forge +1 Level!';
+          outcomeText = 'Starlight flows through the cairn (−40 coins, +2s evolution duration). Choose a weapon to forge +1 Level!';
         } else {
           next = { ...next, extraEvolutionDurationMs: next.extraEvolutionDurationMs + 3000 };
           outcomeText = 'Every weapon is already maxed — the cairn infuses your belt with +3s evolution duration for free!';
@@ -2139,7 +2139,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           hearts: Math.min(next.maxHearts, next.hearts + 2),
           coins: next.coins + 35,
         };
-        outcomeText = `Caught your breath by the cairn (+2 ♥, ${next.hearts}/${next.maxHearts}) and pocketed +35¢!`;
+        outcomeText = `Caught your breath by the cairn (+2 ♥, ${next.hearts}/${next.maxHearts}) and pocketed +35 coins!`;
         break;
 
       case 'echoing_cavern:train': {
@@ -2153,7 +2153,7 @@ export const chooseEventOption = (run: SpireRun, optionId: string): SpireRun => 
           startingHints: next.startingHints + 2,
           coins: next.coins + 25,
         };
-        outcomeText = 'Crystal acoustics sharpen your senses (+2 Starting Hints & +25¢)!';
+        outcomeText = 'Crystal acoustics sharpen your senses (+2 Starting Hints & +25 coins)!';
         break;
       case 'echoing_cavern:strike':
         next = bumpUpgrade(next, 'heavy_hitter', 1);
@@ -2223,7 +2223,7 @@ export const skipEventPendingWeapon = (run: SpireRun): SpireRun => {
     event: {
       ...run.event,
       pendingWeaponOptions: undefined,
-      outcomeText: `Kept your current belt and pocketed +${SKIP_WEAPON_COINS}¢ instead!`,
+      outcomeText: `Kept your current belt and pocketed +${SKIP_WEAPON_COINS} coins instead!`,
     },
   };
 };

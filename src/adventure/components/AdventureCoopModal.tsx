@@ -30,9 +30,11 @@ export interface AdventureCoopModalProps {
   spectatingFight?: boolean;
   coopServer?: string;
   isPreviewPhase?: boolean;
+  inActiveFight?: boolean;
   onCreateRoom: () => void;
   onJoinRoom: (code: string) => void;
   onLeaveRoom: () => void;
+  onKickPlayer?: (playerId: string) => void;
   onReconnect?: () => void;
   onToggleReady: () => void;
   onClose: () => void;
@@ -58,13 +60,18 @@ const CLOSE_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
 export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
   visible, roomCode, connectionState, errorMessage, notice, isHost, players, localPlayer,
-  selectedLevelId, spectatingFight = false, coopServer, isPreviewPhase = false,
-  onCreateRoom, onJoinRoom, onLeaveRoom, onReconnect, onToggleReady, onClose,
+  selectedLevelId, spectatingFight = false, coopServer, isPreviewPhase = false, inActiveFight = false,
+  onCreateRoom, onJoinRoom, onLeaveRoom, onKickPlayer, onReconnect, onToggleReady, onClose,
 }) => {
   const [joinInput, setJoinInput] = useState('');
+  const [confirmKickId, setConfirmKickId] = useState<string | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const { status: copiedMode, setStatus: setCopiedMode, flash } = useClipboardFlash<'none' | 'code' | 'link'>('none', 2600);
 
-  useEffect(() => { setCopiedMode('none'); }, [roomCode, setCopiedMode]);
+  useEffect(() => { setCopiedMode('none'); setConfirmKickId(null); setConfirmLeave(false); }, [roomCode, visible, setCopiedMode]);
+  useEffect(() => {
+    if (confirmKickId && !players.some(p => p.playerId === confirmKickId)) setConfirmKickId(null);
+  }, [confirmKickId, players]);
 
   const inviteUrl = useMemo(
     () => (roomCode ? buildAdventureCoopShareUrl({ code: roomCode, levelId: selectedLevelId ?? undefined, baseUrl: resolveInviteBaseUrl(), coopServer }) : ''),
@@ -191,22 +198,66 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                     {players.map(p => {
                       const isMe = p.playerId === localPlayer?.playerId;
                       const isReady = isPreviewPhase ? p.phaseReady : p.ready;
+                      const canKick = Boolean(isHost && !isMe && onKickPlayer);
+                      const confirmingKick = canKick && confirmKickId === p.playerId;
                       return (
                         <View key={p.playerId} testID={`adv-coop-slot-${p.playerId}`} style={[st.slotCard, p.role === 'host' && st.slotHost, !p.connected && st.slotOffline]}>
-                          <PaperSticker borderPx={1.5} showShadow={false}>
-                            <FighterAvatar character={p.fighter} loadoutOverride={p.wardrobe ? parseCoopLoadout(p.wardrobe) : undefined} size={36} animate={visible} />
-                          </PaperSticker>
-                          <View style={FLEX_MIN}>
-                            <View style={st.slotNameRow}>
-                              {p.role === 'host' && <Icon name="lorc/crown" size={11} color={PAPER.goldDark} noShadow />}
-                              <Text style={st.slotName} numberOfLines={1}>{p.name}</Text>
-                              {isMe && <Text style={st.youBadge}>YOU</Text>}
+                          <View style={st.slotMainRow}>
+                            <PaperSticker borderPx={1.5} showShadow={false}>
+                              <FighterAvatar character={p.fighter} loadoutOverride={p.wardrobe ? parseCoopLoadout(p.wardrobe) : undefined} size={36} animate={visible} />
+                            </PaperSticker>
+                            <View style={FLEX_MIN}>
+                              <View style={st.slotNameRow}>
+                                {p.role === 'host' && <Icon name="lorc/crown" size={11} color={PAPER.goldDark} noShadow />}
+                                <Text style={st.slotName} numberOfLines={1}>{p.name}</Text>
+                                {isMe && <Text style={st.youBadge}>YOU</Text>}
+                              </View>
+                              <Text style={st.slotFighter} numberOfLines={1}>{p.fighter}</Text>
+                              <Text style={st.slotStatus} numberOfLines={1}>
+                                {p.spectatingFight ? 'Watching fight' : !p.connected ? 'Reconnecting…' : p.role === 'host' ? 'Party Host' : isReady ? 'Ready ✓' : 'In Camp / Map'}
+                              </Text>
                             </View>
-                            <Text style={st.slotFighter} numberOfLines={1}>{p.fighter}</Text>
-                            <Text style={st.slotStatus} numberOfLines={1}>
-                              {p.spectatingFight ? 'Watching fight' : !p.connected ? 'Reconnecting…' : p.role === 'host' ? 'Party Host' : isReady ? 'Ready ✓' : 'In Camp / Map'}
-                            </Text>
+                            {canKick && !confirmingKick && (
+                              <TouchableOpacity
+                                testID={`adv-coop-kick-${p.playerId}`}
+                                activeOpacity={0.8}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Remove ${p.name} from party`}
+                                onPress={() => { sfx('click'); setConfirmKickId(p.playerId); }}
+                                style={st.kickIconBtn}
+                              >
+                                <Icon name="lorc/cross-mark" size={10} color={PAPER.crimsonDark} noShadow />
+                                <Text style={st.kickIconText}>Remove</Text>
+                              </TouchableOpacity>
+                            )}
                           </View>
+                          {confirmingKick && (
+                            <View style={st.kickConfirmRow} testID={`adv-coop-kick-confirm-row-${p.playerId}`}>
+                              <Text style={st.kickConfirmLabel} numberOfLines={1}>Remove {p.name}?</Text>
+                              <View style={st.kickConfirmBtns}>
+                                <TouchableOpacity
+                                  testID={`adv-coop-kick-cancel-${p.playerId}`}
+                                  activeOpacity={0.8}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Cancel removing ${p.name}`}
+                                  onPress={() => { sfx('click'); setConfirmKickId(null); }}
+                                  style={st.kickCancelBtn}
+                                >
+                                  <Text style={st.kickCancelText}>Cancel</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                  testID={`adv-coop-kick-confirm-${p.playerId}`}
+                                  activeOpacity={0.8}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Confirm remove ${p.name}`}
+                                  onPress={() => { sfx('back'); setConfirmKickId(null); onKickPlayer?.(p.playerId); }}
+                                  style={st.kickConfirmBtn}
+                                >
+                                  <Text style={st.kickConfirmText}>Remove</Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          )}
                         </View>
                       );
                     })}
@@ -218,16 +269,41 @@ export const AdventureCoopModal: React.FC<AdventureCoopModalProps> = ({
                     ))}
                   </View>
 
-                  <View style={st.footerActions}>
-                    {connectionState === 'error' && onReconnect ? (
-                      <StitchedButton testID="adv-coop-reconnect-btn" variant="gold" size="sm" icon="lorc/return-arrow" label="Reconnect" onPress={() => { sfx('click'); onReconnect(); }} style={{ flex: 1 }} />
-                    ) : !isHost ? (
-                      <StitchedButton testID="adv-coop-modal-ready-btn" variant={localReady ? 'cream' : 'gold'} size="sm" icon={localReady ? 'lorc/checked-shield' : 'lorc/crossed-swords'} label={localReady ? 'Ready ✓' : "I'm Ready!"} onPress={() => { sfx('click'); onToggleReady(); }} style={{ flex: 1 }} />
-                    ) : (
-                      <StitchedButton testID="adv-coop-back-to-map-btn" variant="gold" size="sm" label="Pick a Level on Map" onPress={() => { sfx('confirm'); onClose(); }} style={{ flex: 1 }} />
-                    )}
-                    <StitchedButton testID="adv-coop-leave-btn" variant="cream" size="sm" label="Leave Party" onPress={() => { sfx('click'); onLeaveRoom(); }} />
-                  </View>
+                  {confirmLeave ? (
+                    <View style={st.leaveConfirmCard} testID="adv-coop-leave-confirm-row">
+                      <Text style={st.leaveConfirmText}>
+                        {inActiveFight ? 'Leave the party mid-fight? Your teammates can keep fighting.' : 'Leave this party room?'}
+                      </Text>
+                      <View style={st.footerActions}>
+                        <StitchedButton testID="adv-coop-leave-cancel" variant="cream" size="sm" label="Stay" onPress={() => { sfx('click'); setConfirmLeave(false); }} style={{ flex: 1 }} />
+                        <StitchedButton testID="adv-coop-leave-confirm" variant="crimson" size="sm" label="Yes, Leave Party" onPress={() => { sfx('back'); setConfirmLeave(false); onLeaveRoom(); }} style={{ flex: 1 }} />
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={st.footerActions}>
+                      {connectionState === 'error' && onReconnect ? (
+                        <StitchedButton testID="adv-coop-reconnect-btn" variant="gold" size="sm" icon="lorc/return-arrow" label="Reconnect" onPress={() => { sfx('click'); onReconnect(); }} style={{ flex: 1 }} />
+                      ) : !isHost ? (
+                        <StitchedButton testID="adv-coop-modal-ready-btn" variant={localReady ? 'cream' : 'gold'} size="sm" icon={localReady ? 'lorc/checked-shield' : 'lorc/crossed-swords'} label={localReady ? 'Ready ✓' : "I'm Ready!"} onPress={() => { sfx('click'); onToggleReady(); }} style={{ flex: 1 }} />
+                      ) : (
+                        <StitchedButton testID="adv-coop-back-to-map-btn" variant="gold" size="sm" label="Pick a Level on Map" onPress={() => { sfx('confirm'); onClose(); }} style={{ flex: 1 }} />
+                      )}
+                      <StitchedButton
+                        testID="adv-coop-leave-btn"
+                        variant="crimson"
+                        size="sm"
+                        label="Leave Party"
+                        onPress={() => {
+                          sfx('click');
+                          if (inActiveFight) setConfirmLeave(true);
+                          else onLeaveRoom();
+                        }}
+                      />
+                    </View>
+                  )}
+                  {isHost && connectedCount >= 2 && (
+                    <Text style={st.leaveHelperText}>Leaving passes Host to your next teammate automatically.</Text>
+                  )}
                 </View>
               )}
             </ScrollView>
@@ -276,7 +352,8 @@ const st = StyleSheet.create({
   sectionLabel: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.9, color: PAPER.ink },
   sectionSub: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted },
   rosterGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  slotCard: paperShadowBox(PAPER.stickerWhite, PAPER.kraftRim, 11, { ...ROW, gap: 7, flexBasis: '48%', flexGrow: 1, minWidth: 150, padding: 7 }),
+  slotCard: paperShadowBox(PAPER.stickerWhite, PAPER.kraftRim, 11, { flexBasis: '48%', flexGrow: 1, minWidth: 165, padding: 7, gap: 6 }),
+  slotMainRow: { ...ROW, gap: 7 },
   slotHost: { backgroundColor: '#FEF7DF', borderColor: PAPER.goldDark },
   slotOffline: { opacity: 0.65 },
   slotNameRow: { ...ROW, gap: 3 },
@@ -284,8 +361,20 @@ const st = StyleSheet.create({
   youBadge: { fontFamily: BODY_FONT, fontSize: 8.5, fontWeight: '900', color: '#6D460A', backgroundColor: PAPER.goldBanner, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 },
   slotFighter: { fontFamily: BODY_FONT, fontSize: 10, fontWeight: '700', color: PAPER.inkMuted },
   slotStatus: { fontFamily: BODY_FONT, fontSize: 10, fontWeight: '800', color: PAPER.tealDark },
+  kickIconBtn: paperPill(PAPER.roseBanner, PAPER.crimson, { gap: 3, paddingHorizontal: 6, paddingVertical: 3 }),
+  kickIconText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: PAPER.crimsonDark },
+  kickConfirmRow: { ...ROW_BETWEEN, gap: 6, backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson, borderWidth: 1.25, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 4 },
+  kickConfirmLabel: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.crimsonDark, flexShrink: 1 },
+  kickConfirmBtns: { ...ROW, gap: 4 },
+  kickCancelBtn: { backgroundColor: PAPER.cream, borderColor: PAPER.kraftRim, borderWidth: 1, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
+  kickCancelText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: PAPER.ink },
+  kickConfirmBtn: { backgroundColor: PAPER.crimson, borderColor: PAPER.crimsonDark, borderWidth: 1, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
+  kickConfirmText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: '#FFFFFF' },
   openSlot: { ...ROW, justifyContent: 'center', gap: 6, flexBasis: '48%', flexGrow: 1, minWidth: 150, minHeight: 50, borderRadius: 11, borderWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.kraftRim, backgroundColor: 'rgba(246, 236, 214, 0.5)', padding: 7 },
   openSlotText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.inkSoft },
+  leaveConfirmCard: paperBox(PAPER.roseBanner, PAPER.crimson, 10, { padding: 9, gap: 7 }),
+  leaveConfirmText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.crimsonDark, textAlign: 'center' },
+  leaveHelperText: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', color: PAPER.inkMuted, textAlign: 'center' },
   footerActions: { ...ROW, gap: 8, marginTop: 2 },
 });
 

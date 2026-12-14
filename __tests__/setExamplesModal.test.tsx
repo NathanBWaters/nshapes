@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import SetExamplesModal from '@/adventure/components/SetExamplesModal';
@@ -52,7 +53,7 @@ const wrap = (node: React.ReactElement) => (
 describe('Visual Match Examples & Quiz data integrity', () => {
   const GUIDE_IDS: readonly SetExampleGuideId[] = ['color', 'shape', 'combine', 'number'];
 
-  it('every guide, stepped rotating variant, and 5-question quiz entry matches isValidCombination', () => {
+  it('every guide, stepped rotating variant, and 3-question quiz entry matches isValidCombination', () => {
     for (const id of GUIDE_IDS) {
       const guide = SET_EXAMPLE_GUIDES[id];
       expect(guide.rows).toHaveLength(5);
@@ -85,8 +86,9 @@ describe('Visual Match Examples & Quiz data integrity', () => {
       }
     }
 
-    // 5-question quiz for 2-trait combine phase
-    expect(COMBINE_QUIZ_QUESTIONS).toHaveLength(5);
+    // 3-question quiz for 2-trait combine phase (1 valid same-trait, 1 invalid 2+1, 1 valid all-different)
+    expect(COMBINE_QUIZ_QUESTIONS).toHaveLength(3);
+    expect(COMBINE_QUIZ_QUESTIONS.map(q => q.valid)).toEqual([true, false, true]);
     for (const q of COMBINE_QUIZ_QUESTIONS) {
       const cards = q.cards.map((c, idx) => demoCardToCard(c, `${q.id}-${idx}`));
       expect(isValidCombination(cards, ['shape', 'color']).isValid).toBe(q.valid);
@@ -106,20 +108,23 @@ describe('Visual Match Examples & Quiz data integrity', () => {
     expect(SET_EXAMPLE_GUIDES.color.stepped?.validStep.rows[0].variants).toHaveLength(3);
     expect(SET_EXAMPLE_GUIDES.color.stepped?.invalidStep.rows).toHaveLength(1);
 
-    // Phase 2 (shape): all Orange + explicitly calls out previous trait color -> new trait shape
+    // Phase 1 (color) explicitly tells beginners cards can be anywhere on the board
+    expect(SET_EXAMPLE_GUIDES.color.introTooltip?.body).toMatch(/anywhere on the board/i);
+
+    // Phase 2 (shape): all Orange + concise transition to shape matching
     for (const row of SET_EXAMPLE_GUIDES.shape.rows) {
       expect(row.cards.every(c => c.color === 'red' && c.number === 1)).toBe(true);
     }
-    expect(SET_EXAMPLE_GUIDES.shape.introTooltip?.body).toMatch(/previous trait: color/i);
-    expect(SET_EXAMPLE_GUIDES.shape.introTooltip?.body).toMatch(/new trait: shape/i);
-    expect(SET_EXAMPLE_GUIDES.shape.stepped?.validStep.ruleLead).toMatch(/color.*shape/i);
+    expect(SET_EXAMPLE_GUIDES.shape.introTooltip?.body).not.toMatch(/previous trait: color/i);
+    expect(SET_EXAMPLE_GUIDES.shape.introTooltip?.body).toMatch(/shape/i);
+    expect(SET_EXAMPLE_GUIDES.shape.stepped?.validStep.ruleLead).toMatch(/shape/i);
     expect(SET_EXAMPLE_GUIDES.shape.stepped?.validStep.rows[0].variants).toHaveLength(3);
 
-    // Phase 3 (combine): 3 rotating valid categories + 2 rotating invalid traps + 5-question quiz
+    // Phase 3 (combine): 3 rotating valid categories + 2 rotating invalid traps + 3-question quiz
     expect(SET_EXAMPLE_GUIDES.combine.stepped?.validStep.rows).toHaveLength(3);
     expect(SET_EXAMPLE_GUIDES.combine.stepped?.validStep.rows.every(r => (r.variants?.length ?? 0) === 3)).toBe(true);
     expect(SET_EXAMPLE_GUIDES.combine.stepped?.invalidStep.rows).toHaveLength(2);
-    expect(SET_EXAMPLE_GUIDES.combine.stepped?.quiz?.questions).toHaveLength(5);
+    expect(SET_EXAMPLE_GUIDES.combine.stepped?.quiz?.questions).toHaveLength(3);
 
     // 1-5 (number): shows 1-2-3 same, all-same-number, all-3-different + number-fail & color-fail
     const numInvalidAttrs = SET_EXAMPLE_GUIDES.number.rows
@@ -200,13 +205,13 @@ describe('SetExamplesModal UI & AdventureRun integration', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it('runs the Phase 3 Combine stepped modals into the 5-question interactive quiz with explanations', () => {
+  it('runs the Phase 3 Combine stepped modals into the 3-question interactive quiz, renders GREEN when answering Not Valid correctly, and supports Skip Quiz', () => {
     const onDismiss = jest.fn();
     const screen = render(
       wrap(<SetExamplesModal guideId="combine" fighter="Orange Tabby" onDismiss={onDismiss} />)
     );
 
-    // Intro tooltip -> Valid 2-trait categories -> Invalid 2-trait matches -> 5-question Quiz
+    // Intro tooltip -> Valid 2-trait categories -> Invalid 2-trait matches -> 3-question Quiz
     expect(screen.getByTestId('tutorial-tooltip')).toBeTruthy();
     fireEvent.press(screen.getByTestId('tutorial-tooltip-next'));
 
@@ -218,25 +223,54 @@ describe('SetExamplesModal UI & AdventureRun integration', () => {
     expect(screen.getAllByTestId('set-example-mark-invalid')).toHaveLength(2);
     fireEvent.press(screen.getByTestId('set-examples-cta'));
 
-    // Now on Question 1 of 5
+    // Now on Question 1 of 3
     expect(screen.getByTestId('set-quiz-panel')).toBeTruthy();
     expect(screen.getByTestId('set-quiz-prompt').props.children).toBe('Do you think this one is valid?');
+    expect(screen.getByTestId('set-quiz-skip')).toBeTruthy();
 
-    // Answer all 5 questions (deliberately miss Q2 to verify incorrect-answer explanation works too!)
-    for (let i = 0; i < COMBINE_QUIZ_QUESTIONS.length; i++) {
-      const q = COMBINE_QUIZ_QUESTIONS[i];
-      const guessValid = i === 1 ? !q.valid : q.valid;
-      fireEvent.press(screen.getByTestId(guessValid ? 'set-quiz-valid' : 'set-quiz-invalid'));
-      expect(screen.getByTestId('set-quiz-feedback')).toBeTruthy();
-      expect(screen.getByTestId('set-quiz-explanation')).toBeTruthy();
-      if (i < COMBINE_QUIZ_QUESTIONS.length - 1) {
-        fireEvent.press(screen.getByTestId('set-quiz-next'));
-      } else {
-        expect(screen.getByText(/now let’s give it a shot/i)).toBeTruthy();
-        fireEvent.press(screen.getByTestId('set-examples-cta'));
-      }
-    }
+    // Q1 (valid): answer Valid -> GREEN feedback
+    fireEvent.press(screen.getByTestId('set-quiz-valid'));
+    const q1BoxStyle = StyleSheet.flatten(screen.getByTestId('set-quiz-feedback').props.style);
+    const q1HeadingStyle = StyleSheet.flatten(screen.getByTestId('set-quiz-feedback-heading').props.style);
+    expect(q1BoxStyle.backgroundColor).toBe('#EAF7F0');
+    expect(q1HeadingStyle.color).toBe('#136D40');
+    expect(screen.getByTestId('set-quiz-feedback-heading').props.children).toMatch(/Correct! That’s a valid match!/);
+    fireEvent.press(screen.getByTestId('set-quiz-next'));
+
+    // Q2 (INVALID): answer Not Valid correctly -> MUST render GREEN (not red!) with unmistakable copy
+    expect(COMBINE_QUIZ_QUESTIONS[1].valid).toBe(false);
+    fireEvent.press(screen.getByTestId('set-quiz-invalid'));
+    const q2BoxStyle = StyleSheet.flatten(screen.getByTestId('set-quiz-feedback').props.style);
+    const q2HeadingStyle = StyleSheet.flatten(screen.getByTestId('set-quiz-feedback-heading').props.style);
+    expect(q2BoxStyle.backgroundColor).toBe('#EAF7F0');
+    expect(q2HeadingStyle.color).toBe('#136D40');
+    expect(screen.getByTestId('set-quiz-feedback-heading').props.children).toMatch(/Correct! Good catch — that’s NOT a match!/);
+    fireEvent.press(screen.getByTestId('set-quiz-next'));
+
+    // Q3 (valid): deliberately answer Not Valid (WRONG) -> MUST render RED
+    fireEvent.press(screen.getByTestId('set-quiz-invalid'));
+    const q3BoxStyle = StyleSheet.flatten(screen.getByTestId('set-quiz-feedback').props.style);
+    const q3HeadingStyle = StyleSheet.flatten(screen.getByTestId('set-quiz-feedback-heading').props.style);
+    expect(q3BoxStyle.backgroundColor).toBe('#FDF0EE');
+    expect(q3HeadingStyle.color).toBe('#991B1B');
+    expect(screen.getByTestId('set-quiz-explanation')).toBeTruthy();
+    expect(screen.getByText(/now let’s give it a shot/i)).toBeTruthy();
+    fireEvent.press(screen.getByTestId('set-examples-cta'));
     expect(onDismiss).toHaveBeenCalledTimes(1);
+    screen.unmount();
+
+    // Optional Skip Quiz › lets fast learners jump right into play
+    const onSkipDismiss = jest.fn();
+    const skipScreen = render(
+      wrap(<SetExamplesModal guideId="combine" fighter="Orange Tabby" onDismiss={onSkipDismiss} />)
+    );
+    fireEvent.press(skipScreen.getByTestId('tutorial-tooltip-next'));
+    fireEvent.press(skipScreen.getByTestId('set-examples-cta'));
+    fireEvent.press(skipScreen.getByTestId('set-examples-cta'));
+    expect(skipScreen.getByTestId('set-quiz-skip')).toBeTruthy();
+    fireEvent.press(skipScreen.getByTestId('set-quiz-skip'));
+    expect(onSkipDismiss).toHaveBeenCalledTimes(1);
+    skipScreen.unmount();
   });
 
   it('opens board-first tooltip on fresh 1-1, lets players reopen in review mode via TraitChecks, and stays hidden for autoPlayer or replays', () => {

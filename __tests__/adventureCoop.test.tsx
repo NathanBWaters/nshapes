@@ -378,10 +378,14 @@ describe('Adventure Co-Op UI Components & URL Routing', () => {
     expect(onLeaveRoom).toHaveBeenCalledTimes(1);
   });
 
-  it('renders AdventureCoopBanner & AdventureCoopPreviewBar for Host, Guest Ready, and Spectating states', () => {
-    const [onOpenModal, onStart, onReady] = [jest.fn(), jest.fn(), jest.fn()];
-    fireEvent.press(render(wrap(<AdventureCoopBanner roomCode="ADV8" isHost connectedCount={3} connectionState="connected" onOpenModal={onOpenModal} />)).getByTestId('adv-coop-banner-open'));
+  it('renders AdventureCoopBanner & AdventureCoopPreviewBar for Host, Guest, and Spectating states without duplicate Start/Ready buttons', () => {
+    const [onOpenModal, onLeaveRoom, onStart, onReady] = [jest.fn(), jest.fn(), jest.fn(), jest.fn()];
+    const banner = render(wrap(<AdventureCoopBanner roomCode="ADV8" isHost connectedCount={3} connectionState="connected" onOpenModal={onOpenModal} onLeaveRoom={onLeaveRoom} />));
+    fireEvent.press(banner.getByTestId('adv-coop-banner-open'));
     expect(onOpenModal).toHaveBeenCalledTimes(1);
+    fireEvent.press(banner.getByTestId('adv-coop-banner-leave'));
+    fireEvent.press(banner.getByTestId('adv-coop-banner-leave-confirm'));
+    expect(onLeaveRoom).toHaveBeenCalledTimes(1);
 
     const players = [
       makeAdvPlayer({ playerId: 'p_host', role: 'host', name: 'Host', fighter: 'Orange Tabby', ready: true, phaseReady: true }),
@@ -395,11 +399,15 @@ describe('Adventure Co-Op UI Components & URL Routing', () => {
 
     const hostBar = render(wrap(<AdventureCoopPreviewBar {...barProps} isHost localPlayer={players[0]} canStartFight />));
     expect(hostBar.getByTestId('adv-coop-hp-badge')).toBeTruthy();
-    fireEvent.press(hostBar.getByTestId('adv-coop-preview-start'));
-    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(hostBar.getByTestId('adv-coop-preview-manage')).toBeTruthy();
+    expect(hostBar.getByTestId('adv-coop-preview-status')).toBeTruthy();
+    expect(hostBar.queryByTestId('adv-coop-preview-start')).toBeNull();
+    expect(hostBar.queryByTestId('adv-coop-preview-ready-btn')).toBeNull();
 
-    fireEvent.press(render(wrap(<AdventureCoopPreviewBar {...barProps} isHost={false} localPlayer={players[1]} />)).getByTestId('adv-coop-preview-ready-btn'));
-    expect(onReady).toHaveBeenCalledTimes(1);
+    const guestBar = render(wrap(<AdventureCoopPreviewBar {...barProps} isHost={false} localPlayer={players[1]} />));
+    expect(guestBar.getByTestId('adv-coop-preview-status')).toBeTruthy();
+    expect(guestBar.queryByTestId('adv-coop-preview-start')).toBeNull();
+    expect(guestBar.queryByTestId('adv-coop-preview-ready-btn')).toBeNull();
 
     expect(render(wrap(<AdventureCoopPreviewBar {...barProps} isHost={false} localPlayer={{ ...players[1], spectatingFight: true }} spectatingFight isPreviewPhase={false} />)).getByTestId('adv-coop-preview-spectating')).toBeTruthy();
   });

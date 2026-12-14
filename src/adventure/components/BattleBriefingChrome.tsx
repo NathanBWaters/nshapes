@@ -88,7 +88,12 @@ const cleanHpBadgeText = (raw: string | null | undefined, foeName: string): stri
   const possessivePrefix = `${foeName}'s HP:`;
   if (trimmed.startsWith(possessivePrefix)) {
     const num = trimmed.slice(possessivePrefix.length).trim();
-    return /HP$/i.test(num) ? num : `${num} HP`;
+    return /(HP|Health)$/i.test(num) ? num : `${num} Health`;
+  }
+  const healthPrefix = `${foeName}'s Health:`;
+  if (trimmed.startsWith(healthPrefix)) {
+    const num = trimmed.slice(healthPrefix.length).trim();
+    return /Health$/i.test(num) ? num : `${num} Health`;
   }
   return trimmed;
 };
@@ -272,9 +277,11 @@ export function BattleBriefingTabs<T extends string>({
     onSelectTab(key as T);
   }, [activeTab, onSelectTab]);
 
+  const autoCompact = compactLandscape || tabs.length >= 4;
+
   return (
     <View style={[st.tabBarWrap, compactLandscape && st.tabBarCompactLandscape]}>
-      <ManilaTabs testID={testID} tabs={manilaItems} activeKey={activeTab} onSelect={handleSelect} variant="cream" compact={compactLandscape} style={st.manilaTabsBar} />
+      <ManilaTabs testID={testID} tabs={manilaItems} activeKey={activeTab} onSelect={handleSelect} variant="cream" compact={autoCompact} style={[st.manilaTabsBar, tabs.length >= 4 && st.manilaTabsBarFour]} />
     </View>
   );
 }
@@ -528,6 +535,7 @@ const st = StyleSheet.create({
   tabBarWrap: { paddingTop: 2, paddingHorizontal: 3, marginBottom: -2, backgroundColor: 'transparent', zIndex: 14 },
   tabBarCompactLandscape: { paddingTop: 2 },
   manilaTabsBar: { paddingHorizontal: 4 },
+  manilaTabsBarFour: { paddingHorizontal: 2, gap: 3 },
   rulesRibbonWrap: { alignItems: 'stretch', justifyContent: 'center', paddingVertical: 2 },
   rulesNb3Host: { position: 'relative', alignSelf: 'stretch', minHeight: 33, justifyContent: 'center' },
   rulesNb3Plate: PLATE_34,

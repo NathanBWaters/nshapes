@@ -104,9 +104,14 @@ describe('Before-Battle & Post-Battle Chrome Unification', () => {
     expect(advView.getByTestId('preview-tabs')).toBeTruthy();
     expect(advView.getByTestId('preview-tab-briefing')).toBeTruthy();
     expect(advView.getByTestId('preview-tab-enemy')).toBeTruthy();
+    expect(advView.getByTestId('preview-tab-objectives')).toBeTruthy();
     expect(advView.getByTestId('preview-tab-loadout')).toBeTruthy();
-    expect(advView.getByTestId('preview-main-objective')).toBeTruthy();
+    expect(advView.getByTestId('preview-brief-visual-card')).toBeTruthy();
     expect(advView.getByTestId('preview-play')).toBeTruthy();
+
+    fireEvent.press(advView.getByTestId('preview-tab-objectives'));
+    expect(advView.getByTestId('preview-objectives-pane')).toBeTruthy();
+    expect(advView.getByTestId('preview-main-objective')).toBeTruthy();
 
     fireEvent.press(advView.getByTestId('preview-tab-enemy'));
     expect(advView.getByTestId('preview-enemy-pane')).toBeTruthy();

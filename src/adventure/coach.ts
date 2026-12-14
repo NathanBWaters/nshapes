@@ -3,11 +3,13 @@ import type { AttributeName, Background, Card, CharacterName, Color, Number as C
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import { cardBgPatternMeta, cardColorLabel } from '@/utils/cardColors';
 import { formatParryCounterMeta, formatShapeName } from '@/utils/cardVisuals';
+import { formatCoins } from '@/utils/currency';
 import { isValidCombination } from '@/utils/gameUtils';
 import type { AdventureSave, FeatureFlag, LevelDef, ParryState, RunState } from './types';
 import { allSets, countDifferentAttributes, isAllUniqueMatch, isRainbowMatch, isSelectable } from './engine/sets';
 import { matchesTutorialPattern, OPENING_TUTORIAL_TARGETS, tutorialMissingPattern, tutorialPhaseChecklistProgress, type TutorialPattern } from './engine/openingTutorial';
 import { isInPerfectWindow } from './engine/parry';
+import { PARRY_RULES } from './data/parry';
 import { mainIndexOf, getLevel, MAIN_LEVELS } from './data/levels';
 import { worldNumber } from './data/biomes';
 import { isMapKeyClaimed, mapKeyOnLevel, readyMapKeys } from './data/mapKeys';
@@ -220,7 +222,7 @@ const helpfulSet = (run: RunState, sets: Card[][], held: readonly Card[]): Card[
 
 const BASE_SET_DAMAGE = 6;
 const RESCUE_LINES = ['Stuck? Start with this one.', 'These two go together…', 'Here is one. Tap all three!'];
-const YOUR_TURN_LINE = 'Your turn! Match 3 cards: each trait all same or all different.';
+export const YOUR_TURN_LINE = 'Your turn! Tap any 3 matching cards anywhere on the board!';
 type SetLook = 'color' | 'shape' | 'different' | 'other';
 const WALK_THROUGH: readonly SetLook[] = ['color', 'shape', 'different'];
 
@@ -336,13 +338,13 @@ export const computeLiveGuidance = (
       let cheerMsg = voice.cheer;
       if (t.pendingPhase === 'shape') cheerMsg = 'Color mastered! Now off to Shapes!';
       else if (t.pendingPhase === 'combine') cheerMsg = 'Shapes mastered! Now combine Color + Shape!';
-      else if (t.pendingPhase === 'weapon') cheerMsg = 'You’ve got it! Time for Blast Powder!';
+      else if (t.pendingPhase === 'weapon') cheerMsg = 'You’ve got it! Blast Powder is on your belt forever!';
       else if (t.phase === 'color') cheerMsg = leaving.length === 3 && new Set(leaving.map(c => c.color)).size === 1 ? 'Nice! All the same color!' : 'Nice! All different colors!';
       else if (t.phase === 'shape') cheerMsg = leaving.length === 3 && new Set(leaving.map(c => c.shape)).size === 1 ? 'Nice! All the same shape!' : 'Nice! All different shapes!';
       else if (t.phase === 'combine') {
         const look = lookOf(leaving, run.attributes);
         cheerMsg = look === 'different' ? 'All different colors & shapes — both pass!' : look === 'shape' ? 'Same shape, all different colors — both pass!' : look === 'color' ? 'Same color, all different shapes — both pass!' : 'Great match!';
-      } else if (t.phase === 'weapon' && t.firstBlastLanded && run.lastSetIgnition) cheerMsg = `BOOM! ${run.lastSetIgnition.turnDamage} damage instead of 6!`;
+      } else if (t.phase === 'weapon' && t.firstBlastLanded && run.lastSetIgnition) cheerMsg = `BOOM! Your Bomb dealt ${run.lastSetIgnition.turnDamage} damage — kept forever!`;
       return makeHint(cheerMsg, 'victory', 'cheer', { pills: checksOfSet(leaving, run.attributes, colorblind) });
     }
     const sets = getSets();
@@ -360,7 +362,7 @@ export const computeLiveGuidance = (
     }
     if (t.phase === 'color' || t.phase === 'shape') {
       const isColor = t.phase === 'color';
-      if (t.phaseMatches === 0) return makeHint(isColor ? 'Pick 3 circles: all the same color, or all different!' : 'New trait (Shape): all the same shape, or all different!', 'curious', 'lesson');
+      if (t.phaseMatches === 0) return makeHint(isColor ? 'Pick 3 circles anywhere: all the same color, or all different!' : 'New trait (Shape): all the same shape, or all different!', 'curious', 'lesson');
       const { done = 0, total = 4 } = tutorialPhaseChecklistProgress(t) ?? {};
       if (missing) {
         const target = t.phaseMatches > done ? findPatternSet(missing) : null;
@@ -387,7 +389,7 @@ export const computeLiveGuidance = (
         'victory', 'lesson'
       );
     }
-    if (t.forceNextBlast) return makeHint('Blast Powder! Every match did 6 damage — match now to boom!', 'victory', 'lesson');
+    if (t.forceNextBlast) return makeHint('New Bomb weapon on your belt forever — match to see it blast!', 'victory', 'lesson');
     return makeHint(run.foeHp <= BASE_SET_DAMAGE ? `${voice.cheer} One more match knocks out ${run.foeName}!` : `${voice.cheer} Keep matching to knock out ${run.foeName}!`, 'victory', 'cheer');
   }
 
@@ -470,7 +472,6 @@ export const fightRemarks = (run: RunState, challengeMet: boolean): { key: strin
 
 export const foeMidFightBark = (run: RunState): { key: string; text: string } | null => {
   if (run.status !== 'playing' || run.level.rules.sandbox || (!run.level.isBoss && run.foe.tier < 3)) return null;
-  if (run.parry?.phase === 'staggered') return { key: `foe-stagger-${run.wave}`, text: 'Gah! My guard shattered!' };
   const share = run.foeMaxHp > 0 ? run.foeHp / run.foeMaxHp : 1;
   return run.foeHp > 0 && share <= 0.5
     ? { key: `foe-half-${run.wave}`, text: run.level.isBoss ? 'Not bad… now feel my full power!' : 'Hold still, pesky critter!' }
@@ -484,11 +485,11 @@ export const parryOnboardingCallout = (
   if (parry.spec.counter.kind !== 'any') {
     if (opts.seenCounter) return null;
     const { shortLabel } = formatParryCounterMeta(parry.spec.counter, opts.colorblind);
-    const full = `${parry.spec.attackName}! Match ${shortLabel} to Counter & Stagger!`;
-    return { key: COACH_KEYS.counterParryFirst, text: full.length <= 64 ? full : `${parry.spec.attackName}! Match ${shortLabel} to Counter!` };
+    const full = `${parry.spec.attackName}! Match ${shortLabel} to Counter!`;
+    return { key: COACH_KEYS.counterParryFirst, text: full.length <= 64 ? full : `Match ${shortLabel} to Counter!` };
   }
-  if (isInPerfectWindow(parry) && !opts.seenPerfect) return { key: COACH_KEYS.parryFirstPerfect, text: 'Gold glow! Match now for PERFECT PARRY (+16 & ×1.35)!' };
-  return !opts.seenWindup ? { key: COACH_KEYS.parryFirstWindup, text: `${parry.spec.attackName} coming! Make ANY match to Parry!` } : null;
+  if (isInPerfectWindow(parry) && !opts.seenPerfect) return { key: COACH_KEYS.parryFirstPerfect, text: `Gold glow! Match now for PERFECT COUNTER (+${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult})!` };
+  return !opts.seenWindup ? { key: COACH_KEYS.parryFirstWindup, text: `${parry.spec.attackName} coming! Make ANY match to Counter!` } : null;
 };
 
 export const EVO_ALMOST_COACH_KEY = 'evo_almost_first';
@@ -548,14 +549,14 @@ export const diagnoseResultTip = (level: LevelDef, run: RunState, stars: number,
     }
     if (save.workshopUnlocked && save.coins >= 60) {
       const what = (save.unlockedWeaponEvolutions?.length ?? 0) > 0 ? 'Workshop tuning & Evolution Lab upgrades' : 'Workshop upgrades & weapon tuning';
-      return { text: `You have ${save.coins.toLocaleString()}¢ ready for ${what} (100% free refund anytime).`, quickAction: { label: 'Open Workshop', kind: 'open_workshop' } };
+      return { text: `You have ${formatCoins(save.coins)} coins ready for ${what} (100% free refund anytime).`, quickAction: { label: 'Open Workshop', kind: 'open_workshop' } };
     }
     if (run.parry && run.parry.parries === 0) {
       const meta = formatParryCounterMeta(run.parry.spec.counter, colorblind);
       return {
         text: run.parry.spec.counter.kind === 'any'
-          ? `Make any match during ${run.parry.spec.attackName} to Parry & open a ×1.35 Stagger (+8 base)!`
-          : `Counter ${run.parry.spec.attackName} with ${meta.shortLabel} to shatter the strike & Stagger!`,
+          ? `Make any match during ${run.parry.spec.attackName} to Counter (+${PARRY_RULES.anyParryFlat} & ×${PARRY_RULES.anyParryMult}) — Gold Zone hits for +${PARRY_RULES.perfectParryFlat} & ×${PARRY_RULES.perfectParryMult}!`
+          : `Counter ${run.parry.spec.attackName} with ${meta.shortLabel} to shatter the strike (+${PARRY_RULES.counterParryFlat} & ×${PARRY_RULES.counterParryMult})!`,
       };
     }
     return { text: 'Take a breath and scan one color or shape first — clean matches build momentum fast!' };

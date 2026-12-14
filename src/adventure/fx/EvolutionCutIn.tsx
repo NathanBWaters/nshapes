@@ -25,6 +25,7 @@ import type { Weapon } from '@/types';
 import { useColorblind } from '@/utils/cardColors';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
+import { triggerEvolutionHaptic } from '@/utils/haptics';
 import { ACCESSIBLE, EASE, MS, OVERLAP, SCALE, SPRING, STAGGER, STAYS } from '@/utils/motion';
 import { EvoRichText } from '../components/EvoRichText';
 import { evolutionConditionShort } from '../data/evolutions';
@@ -251,6 +252,12 @@ export const EvolutionCutIn: React.FC<EvolutionCutInProps> = ({ evolutions, weap
     const b = band as typeof band & { playCutInEvolve?: (id: string, opts?: { immediate?: boolean; leadMs?: number }) => void };
     if (typeof b?.playCutInEvolve === 'function') b.playCutInEvolve(currentEvoId, { immediate: true, leadMs: reducedMotion ? 0 : 90 });
     else if (typeof band?.evolve === 'function' && !band.inFight) band.evolve(currentEvoId);
+    if (reducedMotion) {
+      void triggerEvolutionHaptic?.();
+      return;
+    }
+    const hapticTimer = setTimeout(() => { void triggerEvolutionHaptic?.(); }, fxMs(90));
+    return () => clearTimeout(hapticTimer);
   }, [currentEvoId, reducedMotion]);
 
   useEffect(() => {

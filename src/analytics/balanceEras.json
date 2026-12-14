@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E69",
-  "currentAppVersion": "0.1.391",
+  "currentEraId": "E70",
+  "currentAppVersion": "0.1.392",
   "eras": [
     {
       "id": "E0",
@@ -1409,42 +1409,63 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E70",
+      "minVersion": "0.1.392",
+      "date": "2026-12-14",
+      "commit": "7c15f3ab",
+      "summary": "Playtest overhaul: remove Stagger, instant Counter Bar Explosion & 6 parry evos, 4-tab Briefing, Co-Op kick/tips, unified coins & mobile UX",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "virtual:globalConstants": "b2de6951851136dc",
-      "src/adventure/engine/run.ts": "71d5c2355700c176",
-      "src/adventure/engine/fight.ts": "97f20a4c0e481ecb",
+      "virtual:globalConstants": "6bc7b2dc6c5cd13a",
+      "src/adventure/engine/run.ts": "b18ad39e6eb833f7",
+      "src/adventure/engine/fight.ts": "4997b5bcae93d962",
       "src/adventure/engine/gear.ts": "b33e7d6cb2863af7",
       "src/adventure/engine/evolutions.ts": "270a18198c37bf9b",
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
-      "src/adventure/engine/parry.ts": "0da921ecde91194c",
+      "src/adventure/engine/parry.ts": "4f2d3838f0a7d9fd",
       "src/adventure/engine/passives.ts": "6850ae4e5a1773ff",
       "src/adventure/engine/sets.ts": "d5a03d22927598eb",
       "src/adventure/engine/sources.ts": "c37b60e419596503",
       "src/adventure/engine/dealer.ts": "0142302cc0d028ee",
       "src/adventure/engine/surge.ts": "6d0fece810ef00fc",
-      "src/adventure/rules/engine.ts": "455015f0aa203943",
+      "src/adventure/rules/engine.ts": "d87f88870adeebc5",
       "src/adventure/loadout.ts": "b6925a1016e8aef1",
       "src/adventure/weaponLevels.ts": "c4f6d631b0c99917",
       "src/adventure/data/rules.ts": "b44ab7c235b857b6",
-      "src/adventure/data/parry.ts": "4191270b356d9191",
-      "src/adventure/data/weaponStats.ts": "46e3147ab5e04738",
+      "src/adventure/data/parry.ts": "f9206d1bb3496c09",
+      "src/adventure/data/weaponStats.ts": "878595f7aa21f1b2",
       "src/adventure/data/upgrades.ts": "68e2bbd3d2d11dc3",
       "src/adventure/data/armory.ts": "c88c180ab3cc21ea",
       "src/adventure/data/foes.ts": "863bbf03dc0ed035",
       "src/utils/weaponEffects.ts": "944980e1df590ae3",
       "src/utils/matchResolution.ts": "a79ca6aab698c1ed",
       "src/utils/gameConfig.ts": "3411f907c575c45d",
-      "src/utils/enemyEffects.ts": "be5db0e52d75b7c5",
+      "src/utils/enemyEffects.ts": "6ca6a93671100109",
       "src/utils/enemyFactory.ts": "d697188a72afd4c8",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "55bc8606f20dd69d",
-      "src/spire/data/events.ts": "508ba88ce19154b1",
+      "src/spire/data/encounters.ts": "3f596f9b970d177a",
+      "src/spire/data/events.ts": "9259a8da85014a13",
       "src/spire/engine/bridge.ts": "93f35435707b9d78",
-      "src/spire/engine/runState.ts": "92fa2854453e48ac",
+      "src/spire/engine/runState.ts": "c0136199c2bb7ab8",
       "src/spire/engine/mapGen.ts": "34d901aa31368a15"
     },
     "items": {
@@ -1514,7 +1535,7 @@
         "blast-powder:napalm-payload": "38aac3f2eedeae08",
         "blast-powder:supernova-core": "fed66a94438b8a27",
         "bounty-poster:dead-or-alive": "4ac03bd07e3f64f0",
-        "bounty-poster:most-wanted": "f0628b59841c936f",
+        "bounty-poster:most-wanted": "55d3a3a5709475ae",
         "bounty-poster:witch-hunt": "f8d0d99e40fc7528",
         "cascade-core:ember-swarm": "9d1839b180336576",
         "cascade-core:solar-flare-loop": "6e9bfbc3b281234a",
@@ -1580,7 +1601,7 @@
         "fortunes-favor:golden-touch": "51393b35c36d4b4f",
         "fortunes-favor:midas-cascade": "4803730b5b9f899f",
         "glass-sword:diamond-cleave": "3d17b23d6e4ef266",
-        "glass-sword:knife-edge-parry": "583d6fdbd73a11ba",
+        "glass-sword:knife-edge-parry": "82d17d65f9ea019a",
         "glass-sword:tempered-edge": "ee5110d30f97eff0",
         "greedy-chest:kings-vault": "9ac1b8184a61bfc6",
         "greedy-chest:mimic-bite": "f0df4dbfe775a44d",
@@ -1608,7 +1629,7 @@
         "magnet:shrapnel-magnet": "d362dbadc3edd62e",
         "mending-charm:immortal-bloom": "e2eab3083bcaf99c",
         "mending-charm:phoenix-pyre": "5efd7715e7cdcdf9",
-        "mending-charm:sanctuary-pulse": "a908cc297b51e62a",
+        "mending-charm:sanctuary-pulse": "ad076e92128523c6",
         "mirror-shard:hall-of-mirrors": "a60feb374c07fbb1",
         "mirror-shard:looking-glass": "858f7fbc1c8c1f7f",
         "mirror-shard:silver-reflection": "02ff8b5b874e0cd2",
@@ -1630,7 +1651,7 @@
         "rally-horn:brass-apocalypse": "c97f121ea9817e9c",
         "rally-horn:counter-fanfare": "ad16dd5d555c57b7",
         "rally-horn:vanguard-blast": "7db891d72b45300c",
-        "revenge-linker:trap-counter": "81b1b5d51263d7ec",
+        "revenge-linker:trap-counter": "6ad71a3b33c3a98e",
         "revenge-linker:tripwire-web": "dbad76227407fcff",
         "revenge-linker:vendetta-matrix": "ae000d58a3ee37f3",
         "rust:alchemical-gold": "36c76b1cdacb41d5",
@@ -1650,7 +1671,7 @@
         "tar-pit:quicksand-snare": "02033440b9511f0c",
         "temporal-rift:deja-vu": "70e7dfef41518cc7",
         "temporal-rift:paradox-loop": "ca07d37d025b3bd8",
-        "temporal-rift:rewind-ward": "70aeb74f03e100af",
+        "temporal-rift:rewind-ward": "280747be5f235721",
         "thorn-bush:bramble-patch": "b0661f9ce855e3e5",
         "thorn-bush:crown-of-thorns": "c548818458c209f6",
         "thorn-bush:rose-garden": "015c3fe8e4a0b541",
@@ -1667,7 +1688,7 @@
         "understudy:doppelganger-cast": "7ed51475771fa985",
         "understudy:dress-rehearsal": "35a56395cf8c2e0e",
         "war-drum:battle-cadence": "f9804ba078a86466",
-        "war-drum:thunder-anthem": "f8b9308dc5a93823",
+        "war-drum:thunder-anthem": "dfdeee5e7e94e1af",
         "war-drum:warpath-crescendo": "4a90d4b653588c08",
         "web-weaver:gilded-gossamer": "ef5714e02752be00",
         "web-weaver:silk-snare": "53768443b6007cb4",

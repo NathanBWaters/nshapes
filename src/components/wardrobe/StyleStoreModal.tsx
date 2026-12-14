@@ -11,7 +11,7 @@ import {
 import Animated, {
   cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { Circle, Path, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
@@ -44,7 +44,7 @@ import { CHARACTERS, CHARACTERS_BY_ID } from '@/rig/characters';
 import { COSMETICS_BY_ID, COSMETICS_BY_SLOT, getCosmeticSwatchOptions, resolveCosmeticColors } from '@/rig/cosmetics';
 import {
   ALL_WARDROBE_ASSET_KEYS, cosmeticAssetKey, emoteAssetKey, eyeAssetKey,
-  formatWardrobeUnlockHint, formatWardrobeUnlockShortHint, getWardrobeUnlockSource, type WardrobeAssetKey,
+  type WardrobeAssetKey,
 } from '@/rig/cosmeticUnlocks';
 import { EMOTES, getEmoteById } from '@/rig/emotes';
 import {
@@ -104,6 +104,50 @@ const IS_JEST_ENV = typeof process !== 'undefined' && process.env?.NODE_ENV === 
 const EMPTY_EYE_STYLES: readonly EyeStyleDef[] = [];
 const EMPTY_EMOTES: readonly EmoteDef[] = [];
 const EMPTY_EMOTIONS: readonly EmotionMetaItem[] = [];
+const SECRET_LOOK_SHORT = 'Secret Look';
+const SECRET_LOOK_SUB = 'Unlock by playing';
+const SECRET_LOOK_HINT = 'Secret Look · Unlock by playing';
+
+export interface StyleStoreStageMetrics {
+  sheetHeight: number;
+  stageHeight: number;
+  heroSize: number;
+}
+
+/**
+ * Compute Dressing Room showcase dimensions so the dressed-up hero fills ~40% of
+ * mobile portrait sheet height (~200–255px hero) and ~270–310px on wide desktop,
+ * adapting cleanly on short landscape screens.
+ */
+export function computeStyleStoreStageMetrics(opts: {
+  availSheetH: number;
+  contentW: number;
+  isWide: boolean;
+  isCompactLandscape: boolean;
+  isUltraNarrow: boolean;
+}): StyleStoreStageMetrics {
+  const { availSheetH, contentW, isWide, isCompactLandscape, isUltraNarrow } = opts;
+  if (isWide) {
+    const sheetHeight = Math.min(availSheetH, 760);
+    const stageHeight = Math.round(Math.max(300, Math.min(410, sheetHeight * 0.50)));
+    const heroSize = Math.round(Math.max(270, Math.min(310, stageHeight * 0.80)));
+    return { sheetHeight, stageHeight, heroSize };
+  }
+  if (isCompactLandscape) {
+    const sheetHeight = availSheetH;
+    const stageHeight = Math.round(Math.max(156, Math.min(230, sheetHeight * 0.56)));
+    const maxInnerH = Math.max(120, stageHeight - 32);
+    const heroSize = Math.round(Math.max(120, Math.min(188, maxInnerH, stageHeight * 0.78, Math.max(120, contentW - 44))));
+    return { sheetHeight, stageHeight, heroSize };
+  }
+  const sheetHeight = Math.min(availSheetH, 860);
+  const stageHeight = Math.round(Math.max(190, Math.min(350, sheetHeight * 0.40)));
+  const maxInnerH = Math.max(140, stageHeight - 32);
+  const targetHero = Math.max(isUltraNarrow ? 164 : 200, Math.round(stageHeight * 0.78));
+  const maxWidthHero = Math.max(140, Math.round((contentW - 28) * 0.74));
+  const heroSize = Math.round(Math.max(140, Math.min(255, maxInnerH, targetHero, maxWidthHero)));
+  return { sheetHeight, stageHeight, heroSize };
+}
 
 function sortCatalog<T extends { id: string }>(
   list: readonly T[], isUnlocked: (id: T['id']) => boolean,
@@ -228,7 +272,7 @@ export const StyleStoreModal: React.FC<StyleStoreModalProps> = (props) =>
   props.visible ? <StyleStoreModalInner {...props} /> : null;
 
 const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose, initialCharacter }) => {
-  const insets = useSafeAreaInsets();
+  const insets = usePWASafeAreaInsets();
   const { width: viewportW, height: viewportH } = useWindowDimensions();
   const isWide = viewportW >= 820 && viewportH >= 540;
   const isCompactLandscape = !isWide && viewportW > viewportH && viewportW >= 560 && viewportH < 540;
@@ -374,9 +418,9 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     captionTimerRef.current = setTimeout(() => { captionTimerRef.current = null; setStageCaption(''); }, 4000);
   }, []);
 
-  const flashLocked = useCallback((key: WardrobeAssetKey) => {
+  const flashLocked = useCallback((_key: WardrobeAssetKey) => {
     sfx('click');
-    flashCaption(`Locked · ${formatWardrobeUnlockHint(getWardrobeUnlockSource(key))}`);
+    flashCaption(SECRET_LOOK_HINT);
   }, [flashCaption]);
 
   const activeCharacter = CHARACTERS_BY_ID[activeCharId] ?? CHARACTERS[0];
@@ -518,7 +562,14 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     wideCharScrollRef.current?.scrollTo({ x: nextX, animated: !reducedMotion });
   };
 
-  const heroSize = isWide ? 192 : isCompactLandscape ? 66 : isUltraNarrow ? 64 : 74;
+  const stageMetrics = computeStyleStoreStageMetrics({
+    availSheetH,
+    contentW: isCompactLandscape ? compactHeroW : mobileContentW,
+    isWide,
+    isCompactLandscape,
+    isUltraNarrow,
+  });
+  const heroSize = stageMetrics.heroSize;
   const thumbSize = activeTab === 'prop' ? (isWide ? 68 : isUltraNarrow ? 50 : 58) : (isWide ? 82 : isUltraNarrow ? 64 : 76);
   const noneThumbSize = isWide ? 56 : isUltraNarrow ? 42 : 48;
   const eyeThumbSize = isWide ? 72 : 52;
@@ -533,7 +584,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
     activeEyeStyle === 'default' && !preferNeutralEyes && activeTab !== 'eyes' && activeCharacter.defaultEyeStyle === 'chill_lines'
       ? 'cozy_dots' : activeEyeStyle;
   const showQuickEmotionBar = activeTab === 'emotions' || (viewportW >= 600 && !isCompactLandscape);
-  const mobileStageHeight = isCompactLandscape ? 92 : isUltraNarrow ? 98 : 114;
+  const stageHeight = stageMetrics.stageHeight;
 
   const stopEmoteBtn = activeEmote ? (
     <TouchableOpacity testID="style-store-stop-emote" onPress={() => { sfx('deselect'); setActiveEmote(null); flashCaption('Emote stopped'); }} style={st.stopEmoteChip}>
@@ -614,23 +665,16 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
         </View>
       )}
 
-      <View style={[st.stageCard, isWide ? st.stageCardWide : st.stageCardCompact, isCompactLandscape && { padding: 9, gap: 5 }]} testID="style-store-hero-stage">
+      <View style={[st.stageCard, isWide ? st.stageCardWide : st.stageCardCompact, isCompactLandscape && { padding: 8, gap: 4 }]} testID="style-store-hero-stage">
         <HubPlate kind="cardCream" />
-        {isWide && (
-          <View style={st.stageHeaderRow}>
-            <View style={st.stageTitleCol}>
-              <Text style={st.stageCharName} numberOfLines={1}>{activeCharacter.name}</Text>
-              <Text style={st.stageCharTag} numberOfLines={1}>{activeCharacter.tagline}</Text>
-            </View>
-            <View style={st.stageWornPill}><Text style={st.stageWornText}>{equippedCount}/{COSMETIC_SLOTS.length} WORN</Text></View>
-          </View>
-        )}
 
-        <View style={isWide ? st.wideStageBody : st.mobileStageTop}>
+        <View testID="style-store-showcase-body" style={isWide ? st.stageShowcaseBodyWide : st.stageShowcaseBody}>
           <Animated.View
+            testID="style-store-hero-shadowbox"
             style={[
-              st.shadowboxOuter, { backgroundColor: BIOME_BACKDROP_SKY[stageBiome] },
-              isWide ? st.shadowboxWide : [{ width: isCompactLandscape ? 96 : isUltraNarrow ? 102 : 118, height: mobileStageHeight }],
+              st.shadowboxOuter,
+              { backgroundColor: BIOME_BACKDROP_SKY[stageBiome], width: '100%', height: stageHeight },
+              isWide && st.shadowboxWide,
               shadowboxRevealStyle,
             ]}
           >
@@ -646,7 +690,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               }}
             >
               <Animated.View style={stagePopStyle}>
-                <PaperStandee size={heroSize} borderPx={2.6} showStandeeBase baseOffsetY={isWide ? -4 : -2}>
+                <PaperStandee size={heroSize} borderPx={2.6} showStandeeBase baseOffsetY={isWide ? -6 : -4}>
                   <SkeletalRigRenderer
                     character={activeCharacter} equipped={previewBare ? undefined : equipped}
                     colorOverrides={previewBare ? undefined : colorOverrides} eyeStyle={stageEyeStyle}
@@ -660,39 +704,42 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
             <View pointerEvents="none" style={st.shadowboxFrameOverlay}>
               <Image source={NB3_HUB_ASSETS.wardrobeShadowboxFrame} resizeMode="stretch" accessibilityIgnoresInvertColors style={st.fullImg} />
             </View>
-          </Animated.View>
 
-          <View style={isWide ? { gap: 8 } : st.mobileStageSide}>
-            {!isWide && (
-              <View style={st.stageTitleCol}>
-                <Text style={st.stageCharNameCompact} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.86}>{activeCharacter.name}</Text>
-                <Text style={st.stageWornInline} numberOfLines={1}>{`${equippedCount}/${COSMETIC_SLOTS.length} WORN`}</Text>
+            <View pointerEvents="box-none" style={st.stageOverlayTop}>
+              <View pointerEvents="none" style={st.stageNameBadge}>
+                <Text style={[st.stageBadgeName, isUltraNarrow && { fontSize: 12 }]} numberOfLines={1}>{activeCharacter.name}</Text>
+                <Text style={st.stageBadgeWorn} numberOfLines={1}>{`${equippedCount}/${COSMETIC_SLOTS.length} WORN`}</Text>
               </View>
-            )}
-            {(selectedEmotion || stageCaption.length > 0 || (isWide && activeEmote)) && (
-              <View style={st.captionRow}>
-                {(selectedEmotion || stageCaption.length > 0) && (
-                  <Text style={[st.captionText, !isWide && { fontSize: 11, lineHeight: 14 }]} numberOfLines={2}>
-                    {selectedEmotion ? `Face: ${EMOTION_META[selectedEmotion].label}` : stageCaption}
-                  </Text>
-                )}
-                {isWide && stopEmoteBtn}
+              <View pointerEvents="none" style={st.cosmeticOnlyPill} testID="style-store-cosmetic-only-pill">
+                <Text style={st.cosmeticOnlyPillText} numberOfLines={1}>Just for fun · No combat stats</Text>
               </View>
-            )}
-            <View style={{ flexDirection: 'row', gap: isWide ? 8 : 6 }}>
-              <TouchableOpacity testID="style-store-surprise" onPress={handleSurpriseMe} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Surprise outfit for ${activeCharacter.name}`} style={[st.surpriseNb3Btn, isWide && st.surpriseNb3BtnWide]}>
-                <HubPlate kind="pillGold" />
-                <CraftIcon name="dice" size={isWide ? 18 : 16} />
-                <Text style={[st.surpriseBtnText, !isWide && { fontSize: 12.5, letterSpacing: 0.2 }]} numberOfLines={1}>{isWide ? 'Surprise Me!' : 'Surprise'}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="style-store-reset" onPress={handleReset} disabled={resetDisabled} activeOpacity={0.85} hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }} accessibilityRole="button" accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`} style={[st.resetIconBtn, isWide && st.resetBtnWide, resetDisabled && { opacity: 0.72 }]}>
-                <HubPlate kind="cardCream" />
-                <CraftIcon name="recycle" size={17} />
-                {isWide && <Text style={st.resetBtnText}>Reset</Text>}
-              </TouchableOpacity>
             </View>
-            {!isWide && stopEmoteBtn}
-          </View>
+
+            <View pointerEvents="box-none" style={st.stageOverlayBottom}>
+              <View pointerEvents="box-none" style={st.stageOverlayBottomLeft}>
+                {(selectedEmotion || stageCaption.length > 0) && (
+                  <View pointerEvents="none" style={st.stageCaptionPill}>
+                    <Text style={st.stageCaptionPillText} numberOfLines={2}>
+                      {selectedEmotion ? `Face: ${EMOTION_META[selectedEmotion].label}` : stageCaption}
+                    </Text>
+                  </View>
+                )}
+                {stopEmoteBtn}
+              </View>
+              <View style={st.stageFloatingControls}>
+                <TouchableOpacity testID="style-store-surprise" onPress={handleSurpriseMe} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Surprise outfit for ${activeCharacter.name}`} style={[st.floatingSurpriseBtn, isWide && st.floatingSurpriseBtnWide]}>
+                  <HubPlate kind="pillGold" />
+                  <CraftIcon name="dice" size={isWide ? 17 : 15} />
+                  <Text style={[st.floatingSurpriseText, isUltraNarrow && { fontSize: 11 }]} numberOfLines={1}>{isWide ? 'Surprise Me!' : 'Surprise'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity testID="style-store-reset" onPress={handleReset} disabled={resetDisabled} activeOpacity={0.85} hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }} accessibilityRole="button" accessibilityLabel={`Reset ${activeCharacter.name} cosmetics`} style={[st.floatingResetBtn, isWide && st.floatingResetBtnWide, resetDisabled && { opacity: 0.65 }]}>
+                  <HubPlate kind="cardCream" />
+                  <CraftIcon name="recycle" size={16} />
+                  {isWide && <Text style={st.resetBtnText}>Reset</Text>}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </Animated.View>
         </View>
 
         {showQuickEmotionBar && (
@@ -774,16 +821,15 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               const unlocked = isCosmeticUnlocked(item.id);
               const isNew = unlocked && isAssetNew(cosmeticAssetKey(item.id));
               const isEquipped = unlocked && activeLoadout?.[activeSlot] === item.id;
-              const src = getWardrobeUnlockSource(cosmeticAssetKey(item.id));
               return (
                 <StoreGridTile
                   key={item.id} testID={`style-store-item-${item.id}`} selected={isEquipped} unlocked={unlocked} isNew={isNew}
                   newTestID={`style-store-new-${item.id}`} lockedTestID={`style-store-locked-${item.id}`}
-                  shortHint={formatWardrobeUnlockShortHint(src)} animatePeel={lastEquippedPeelKey === `${activeSlot}:${item.id}`}
+                  shortHint={SECRET_LOOK_SUB} animatePeel={lastEquippedPeelKey === `${activeSlot}:${item.id}`}
                   peelSign={idx % 2 === 0 ? 1 : -1} onPress={() => handleEquipItem(activeSlot, item)}
-                  isWide={isWide} width={gridCardWidth} name={item.name} fitNameCompact wrapLabel
-                  tagline={unlocked ? item.tagline : formatWardrobeUnlockHint(src)}
-                  accessibilityLabel={unlocked ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}` : `${item.name}, locked, ${formatWardrobeUnlockHint(src)}`}
+                  isWide={isWide} width={gridCardWidth} name={unlocked ? item.name : SECRET_LOOK_SHORT} fitNameCompact wrapLabel
+                  tagline={unlocked ? item.tagline : SECRET_LOOK_HINT}
+                  accessibilityLabel={unlocked ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}` : `${SECRET_LOOK_SHORT}, locked, ${SECRET_LOOK_HINT}`}
                   media={
                     <View style={[!isWide && st.thumbStageCompact, !unlocked && st.lockedThumbWrap]}>
                       <CosmeticThumb item={item} colors={isEquipped ? resolveCosmeticColors(item, activeSlotSwatchId) : item.defaultColors} characterId={activeCharId} size={thumbSize} />
@@ -812,16 +858,15 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               const unlocked = isEyeStyleUnlocked(eye.id);
               const isNew = unlocked && isAssetNew(eyeAssetKey(eye.id));
               const isSelected = unlocked && activeEyeStyle === eye.id;
-              const src = getWardrobeUnlockSource(eyeAssetKey(eye.id));
               return (
                 <StoreGridTile
                   key={eye.id} testID={`style-store-eye-${eye.id}`} selected={isSelected} unlocked={unlocked} isNew={isNew}
                   newTestID={`style-store-new-eye-${eye.id}`} lockedTestID={`style-store-locked-eye-${eye.id}`}
-                  shortHint={formatWardrobeUnlockShortHint(src)} animatePeel={lastEquippedPeelKey === `eyes:${eye.id}`}
+                  shortHint={SECRET_LOOK_SUB} animatePeel={lastEquippedPeelKey === `eyes:${eye.id}`}
                   peelSign={idx % 2 === 0 ? 1 : -1} onPress={() => handleSelectEyeStyle(eye.id, eye)}
-                  isWide={isWide} width={gridCardWidth} name={eye.name} nameLines={isWide ? 1 : 2}
-                  tagline={unlocked ? eye.tagline : formatWardrobeUnlockHint(src)}
-                  accessibilityLabel={unlocked ? `${eye.name} eyes${isNew ? ', newly unlocked' : ''}, free${isSelected ? ', equipped' : ''}` : `${eye.name} eyes, locked, ${formatWardrobeUnlockHint(src)}`}
+                  isWide={isWide} width={gridCardWidth} name={unlocked ? eye.name : SECRET_LOOK_SHORT} nameLines={isWide ? 1 : 2}
+                  tagline={unlocked ? eye.tagline : SECRET_LOOK_HINT}
+                  accessibilityLabel={unlocked ? `${eye.name} eyes${isNew ? ', newly unlocked' : ''}, free${isSelected ? ', equipped' : ''}` : `${SECRET_LOOK_SHORT}, locked, ${SECRET_LOOK_HINT}`}
                   media={
                     <View style={[st.eyeThumbFrame, { width: eyeThumbSize, height: eyeThumbSize }, !unlocked && st.lockedThumbWrap]}>
                       <View style={st.eyeThumbZoom}><EyeFaceThumb character={activeCharacter} eyeStyle={eye.id} size={eyeThumbSize} /></View>
@@ -840,12 +885,11 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               const isNew = unlocked && isAssetNew(emoteAssetKey(emote.id));
               const isPlaying = activeEmote?.id === emote.id;
               const isFav = unlocked && activeLoadout?.favoriteEmoteId === emote.id;
-              const src = getWardrobeUnlockSource(emoteAssetKey(emote.id));
               return (
                 <View key={emote.id} style={[st.emoteCard, isPlaying && st.emoteCardPlaying]}>
                   <TouchableOpacity
                     testID={`style-store-emote-${emote.id}`} activeOpacity={0.85} accessibilityRole="button" style={st.emoteCardMain}
-                    accessibilityLabel={unlocked ? `Play ${emote.name} emote` : `${emote.name} emote, locked, ${formatWardrobeUnlockHint(src)}`}
+                    accessibilityLabel={unlocked ? `Play ${emote.name} emote` : `${SECRET_LOOK_SHORT}, locked, ${SECRET_LOOK_HINT}`}
                     onPress={() => {
                       if (!unlocked) return flashLocked(emoteAssetKey(emote.id));
                       sfx('rainbow'); triggerHaptic('light'); markAssetSeen(emoteAssetKey(emote.id));
@@ -857,12 +901,12 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
                     </View>
                     <View style={st.emoteTextCol}>
                       <View style={st.emoteTitleRow}>
-                        <Text style={[st.emoteName, !unlocked && wardrobeSt.itemNameLocked]} numberOfLines={1}>{emote.name}</Text>
+                        <Text style={[st.emoteName, !unlocked && wardrobeSt.itemNameLocked]} numberOfLines={1}>{unlocked ? emote.name : SECRET_LOOK_SHORT}</Text>
                         {isNew && <View style={st.inlineNewPill} testID={`style-store-new-emote-${emote.id}`}><Text style={st.inlineNewPillText}>NEW</Text></View>}
                         {unlocked && isPlaying && <View style={st.playingTag}><Text style={st.playingTagText}>PLAYING</Text></View>}
-                        {!unlocked && <View style={wardrobeSt.lockedCaptionRow} testID={`style-store-locked-emote-${emote.id}`}><LockedHintLabel hint={formatWardrobeUnlockShortHint(src)} /></View>}
+                        {!unlocked && <View style={wardrobeSt.lockedCaptionRow} testID={`style-store-locked-emote-${emote.id}`}><LockedHintLabel hint={SECRET_LOOK_SUB} /></View>}
                       </View>
-                      <Text style={st.emoteTagline} numberOfLines={2}>{unlocked ? emote.tagline : formatWardrobeUnlockHint(src)}</Text>
+                      <Text style={st.emoteTagline} numberOfLines={2}>{unlocked ? emote.tagline : SECRET_LOOK_HINT}</Text>
                     </View>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -927,9 +971,9 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
           testID="style-store-modal"
           style={[
             st.sheet, PAPER_SHADOW.lg,
-            isWide ? { maxWidth: 1020, height: Math.min(availSheetH, 760) }
-              : isCompactLandscape ? { maxWidth: 960, height: availSheetH }
-                : { maxWidth: 560, height: Math.min(availSheetH, 860) },
+            isWide ? { maxWidth: 1020, height: stageMetrics.sheetHeight }
+              : isCompactLandscape ? { maxWidth: 960, height: stageMetrics.sheetHeight }
+                : { maxWidth: 560, height: stageMetrics.sheetHeight },
           ]}
         >
           <PaperTextureLayer tone="walnut" opacity={0.92} borderRadius={RADIUS.sheet} />
@@ -1035,7 +1079,7 @@ const st = StyleSheet.create({
   compactLandscapeBody: { flex: 1, flexDirection: 'row', gap: 8, padding: 8, minHeight: 0 },
   mobileBody: { flex: 1, flexDirection: 'column', gap: 6, padding: 10, paddingTop: 6, minHeight: 0 },
   heroCol: { flexGrow: 0, flexShrink: 0 },
-  heroColWide: { width: 384, height: '100%' },
+  heroColWide: { width: 400, height: '100%' },
   folderStripWrap: { position: 'relative', flexShrink: 0 },
   folderGoldRule: { height: 2, backgroundColor: PAPER.goldDark, marginTop: -1, borderRadius: 1 },
   charRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 5, paddingTop: 6, paddingRight: 4 },
@@ -1053,34 +1097,34 @@ const st = StyleSheet.create({
   charPillNameWide: { fontSize: 12, maxWidth: undefined },
   charWornDot: { position: 'absolute', top: -7, right: -5, zIndex: 8, backgroundColor: PAPER.teal, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.stickerWhite, minWidth: 18, height: 18, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', ...PAPER_SHADOW.sm },
   charWornDotText: { fontSize: 9.5, fontWeight: '900', fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], color: COLORS.canvasWhite },
-  stageCard: { position: 'relative', padding: 13, gap: 8 },
-  stageCardWide: { flex: 1, justifyContent: 'space-between' },
-  stageCardCompact: { padding: 11, gap: 6 },
-  wideStageBody: { flex: 1, gap: 8, justifyContent: 'space-between' },
-  mobileStageTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mobileStageSide: { flex: 1, minWidth: 0, gap: 7 },
-  stageHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
-  stageTitleCol: { flex: 1, minWidth: 0, gap: 1 },
-  stageCharName: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 16, fontWeight: '900', color: INK },
-  stageCharNameCompact: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 14.2, letterSpacing: -0.2, fontWeight: '900', color: INK },
-  stageWornInline: { fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], fontSize: 10.5, fontWeight: '700', color: PAPER.inkMuted },
-  stageCharTag: { fontFamily: BODY_FONT, flexShrink: 1, fontSize: 11, fontWeight: '600', color: PAPER.inkMuted },
-  stageWornPill: { backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1, borderColor: PAPER.kraftDark, paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
-  stageWornText: { fontSize: 10.5, fontWeight: '800', fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], color: INK },
+  stageCard: { position: 'relative', padding: 10, gap: 6 },
+  stageCardWide: { flex: 1, justifyContent: 'space-between', padding: 12 },
+  stageCardCompact: { padding: 8, gap: 5 },
+  stageShowcaseBody: { width: '100%' },
+  stageShowcaseBodyWide: { flex: 1, minHeight: 0, width: '100%' },
   shadowboxOuter: { flexShrink: 0, position: 'relative', borderRadius: 12, overflow: 'hidden' },
-  boutiqueWindowLayer: { position: 'absolute', top: '11.5%', right: '11.5%', bottom: '11.5%', left: '11.5%' },
+  boutiqueWindowLayer: { position: 'absolute', top: '9%', right: '8%', bottom: '9%', left: '8%' },
   shadowboxFrameOverlay: { ...StyleSheet.absoluteFillObject, zIndex: 5 },
-  shadowboxWide: { flex: 1, minHeight: 224 },
-  stageInnerFill: { flex: 1, alignItems: 'center', justifyContent: 'center', zIndex: 3, paddingTop: 6 },
-  captionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  captionText: { flex: 1, flexShrink: 1, fontSize: 11.5, fontWeight: '800', color: COLORS.tealSurface },
+  shadowboxWide: { flex: 1, minHeight: 300 },
+  stageInnerFill: { flex: 1, alignItems: 'center', justifyContent: 'center', zIndex: 3, paddingTop: 18, paddingBottom: 14 },
+  stageOverlayTop: { position: 'absolute', top: 8, left: 10, right: 10, zIndex: 7, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' },
+  stageNameBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(251, 246, 236, 0.90)', borderRadius: 999, borderWidth: 1, borderColor: 'rgba(138, 108, 72, 0.45)', paddingHorizontal: 9, paddingVertical: 3, maxWidth: '64%' },
+  stageBadgeName: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 13, fontWeight: '900', color: INK },
+  stageBadgeWorn: { fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted, flexShrink: 1 },
+  cosmeticOnlyPill: { backgroundColor: 'rgba(251, 246, 236, 0.88)', borderRadius: 999, borderWidth: 1, borderColor: 'rgba(138, 108, 72, 0.42)', paddingHorizontal: 8, paddingVertical: 3, flexShrink: 1 },
+  cosmeticOnlyPillText: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted },
+  stageOverlayBottom: { position: 'absolute', bottom: 8, left: 10, right: 10, zIndex: 7, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 6 },
+  stageOverlayBottomLeft: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 4 },
+  stageCaptionPill: { backgroundColor: 'rgba(251, 246, 236, 0.92)', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(43, 122, 114, 0.35)', paddingHorizontal: 8, paddingVertical: 3, maxWidth: '100%' },
+  stageCaptionPillText: { fontFamily: BODY_FONT, fontSize: 10.5, lineHeight: 13.5, fontWeight: '800', color: COLORS.tealSurface },
+  stageFloatingControls: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  floatingSurpriseBtn: { position: 'relative', minHeight: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6 },
+  floatingSurpriseBtnWide: { minHeight: 38, paddingHorizontal: 14 },
+  floatingSurpriseText: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 12, fontWeight: '900', letterSpacing: 0.25, color: INK },
+  floatingResetBtn: { position: 'relative', width: 34, height: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  floatingResetBtnWide: { width: undefined, height: undefined, minHeight: 38, paddingHorizontal: 12 },
   stopEmoteChip: { alignSelf: 'flex-start', backgroundColor: '#FEE2E2', borderRadius: 999, borderWidth: 1.5, borderColor: COLORS.redSurface, paddingHorizontal: 8, paddingVertical: 2 },
   stopEmoteText: { fontSize: 10.5, fontWeight: '900', color: COLORS.redSurface },
-  surpriseNb3Btn: { flex: 1, position: 'relative', minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7 },
-  surpriseNb3BtnWide: { minHeight: 44, paddingHorizontal: 16 },
-  surpriseBtnText: { fontFamily: DISPLAY_FONT, flexShrink: 1, fontSize: 13.5, fontWeight: '900', letterSpacing: 0.3, color: INK },
-  resetIconBtn: { position: 'relative', width: 38, height: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
-  resetBtnWide: { width: undefined, height: undefined, minHeight: 44, paddingHorizontal: 14 },
   resetBtnText: { fontFamily: BODY_FONT, fontSize: 12, fontWeight: '800', color: INK },
   quickEmotionWrap: { marginTop: 6, gap: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(56, 56, 56, 0.14)', paddingTop: 6 },
   quickEmotionWrapCompact: { marginTop: 5, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(92, 68, 44, 0.2)', paddingTop: 5 },

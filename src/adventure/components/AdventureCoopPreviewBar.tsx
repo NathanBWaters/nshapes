@@ -5,7 +5,7 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { PaperRibbon, PaperSticker, PaperSurface, StitchedButton, TornBanner } from '@/components/papercraft';
+import { PaperRibbon, PaperSticker, PaperSurface, TornBanner } from '@/components/papercraft';
 import { sfx } from '@/audio';
 import { COOP_MAX_PLAYERS } from '@/coop/protocol';
 import { parseCoopLoadout } from '@/rig/wardrobeStore';
@@ -22,23 +22,32 @@ export interface AdventureCoopPreviewBarProps {
   partySize: number;
   hpMultiplier: number;
   spectatingFight: boolean;
-  canStartFight: boolean;
-  allGuestsReady: boolean;
-  readyCount: number;
+  canStartFight?: boolean;
+  allGuestsReady?: boolean;
+  readyCount?: number;
   connectedCount: number;
   isPreviewPhase: boolean;
   onToggleReady: () => void;
-  onStartPartyFight: () => void;
+  onStartPartyFight?: () => void;
   onOpenPartyModal: () => void;
 }
 
 export const AdventureCoopPreviewBar: React.FC<AdventureCoopPreviewBarProps> = ({
   roomCode, isHost, players, localPlayer, partySize, hpMultiplier, spectatingFight,
-  canStartFight, allGuestsReady, readyCount, connectedCount, isPreviewPhase,
-  onToggleReady, onStartPartyFight, onOpenPartyModal,
+  allGuestsReady = false, readyCount = 0, connectedCount, isPreviewPhase,
+  onOpenPartyModal,
 }) => {
   const localReady = Boolean(localPlayer && (isPreviewPhase ? localPlayer.phaseReady : localPlayer.ready));
   const effectiveMult = Math.max(1, Math.min(COOP_MAX_PLAYERS, hpMultiplier));
+  const statusHint = isHost
+    ? partySize <= 1
+      ? 'Share your room code to invite friends, or start solo below.'
+      : allGuestsReady
+        ? `All ${connectedCount} players ready — tap below to start!`
+        : `${readyCount}/${connectedCount} ready — start anytime below.`
+    : localReady
+      ? 'You’re ready! Waiting for Host to start the fight…'
+      : 'Check your gear, then tap Ready below.';
 
   return (
     <PaperSurface testID="adv-coop-preview-bar" tone="cream" stitched elevation="sm" radius={13} borderWidth={2} borderColor={PAPER.goldDark} contentStyle={st.inner}>
@@ -50,8 +59,8 @@ export const AdventureCoopPreviewBar: React.FC<AdventureCoopPreviewBarProps> = (
             <Text style={st.hpBadgeText}>{effectiveMult >= 2 ? `${effectiveMult}× Party HP` : '1× Solo HP (Invite friends!)'}</Text>
           </View>
         </View>
-        <TouchableOpacity testID="adv-coop-preview-manage" activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Open Adventure Co-Op Party sheet" onPress={() => { sfx('click'); onOpenPartyModal(); }} style={st.manageBtn}>
-          <Text style={st.manageBtnText}>{connectedCount}/{COOP_MAX_PLAYERS}</Text>
+        <TouchableOpacity testID="adv-coop-preview-manage" activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Manage Party" onPress={() => { sfx('click'); onOpenPartyModal(); }} style={st.manageBtn}>
+          <Text style={st.manageBtnText}>Manage · {connectedCount}/{COOP_MAX_PLAYERS}</Text>
         </TouchableOpacity>
       </View>
 
@@ -82,25 +91,8 @@ export const AdventureCoopPreviewBar: React.FC<AdventureCoopPreviewBarProps> = (
         <TornBanner tone="gold" icon="lorc/eyeball" testID="adv-coop-preview-spectating">
           <Text style={st.spectateText}>Fight in progress — you&apos;ll automatically join the party for the next battle!</Text>
         </TornBanner>
-      ) : isHost ? (
-        <View style={st.actionRow}>
-          <StitchedButton
-            testID="adv-coop-preview-start" variant="gold" size="sm" fullWidth staples icon="lorc/crossed-swords" disabled={!canStartFight}
-            label={partySize <= 1 ? 'Start Fight (Solo in Room)' : allGuestsReady ? `Start Party Fight! (${partySize}P · ${effectiveMult}× HP)` : `Start Party Fight (${readyCount}/${connectedCount} Ready)`}
-            onPress={() => { sfx('confirm'); onStartPartyFight(); }}
-          />
-        </View>
       ) : (
-        <View style={st.guestRow}>
-          <StitchedButton
-            testID="adv-coop-preview-ready-btn" variant={localReady ? 'cream' : 'gold'} size="sm"
-            icon={localReady ? 'lorc/checked-shield' : 'lorc/crossed-swords'}
-            label={localReady ? 'Ready ✓ (Tap to Unready)' : "I'm Ready!"}
-            onPress={() => { sfx('click'); onToggleReady(); }}
-            style={{ flex: 1 }}
-          />
-          <Text style={st.guestHint} numberOfLines={2}>{localReady ? 'Waiting for Host to start…' : 'Check your belt, then tap Ready!'}</Text>
-        </View>
+        <Text style={st.statusHint} testID="adv-coop-preview-status" numberOfLines={2}>{statusHint}</Text>
       )}
     </PaperSurface>
   );
@@ -125,9 +117,7 @@ const st = StyleSheet.create({
   pillName: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, flexShrink: 1 },
   pillStatus: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '800', color: PAPER.inkMuted },
   spectateText: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink, flex: 1 },
-  actionRow: { marginTop: 2 },
-  guestRow: { ...ROW, gap: 8, marginTop: 2 },
-  guestHint: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '800', color: PAPER.inkMuted, flexShrink: 1, maxWidth: 130 },
+  statusHint: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.inkMuted, textAlign: 'center' },
 });
 
 export default AdventureCoopPreviewBar;

@@ -3,6 +3,7 @@
  * Uses `appLifecycle` + `perfWatchdog` so backgrounded apps keep zero active intervals.
  */
 import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
+import { toFriendlyError } from '@/utils/friendlyError';
 import { registerInterval } from '@/utils/perfWatchdog';
 import { buildCoopHttpUrl, buildCoopWsUrl, resolveCoopServerConfig, type CoopServerConfig } from './config';
 import {
@@ -80,12 +81,12 @@ function generatePlayerId(): string {
 }
 
 function defaultWebSocketCtor(): CoopWebSocketCtor {
-  if (typeof WebSocket === 'undefined') throw new Error('Global WebSocket is unavailable in this runtime.');
+  if (typeof WebSocket === 'undefined') throw new Error('Live co-op connections are unavailable right now.');
   return WebSocket as unknown as CoopWebSocketCtor;
 }
 
 function defaultFetch(): typeof fetch {
-  if (typeof fetch === 'undefined') throw new Error('Global fetch is unavailable in this runtime.');
+  if (typeof fetch === 'undefined') throw new Error('Co-op connection is unavailable right now.');
   return fetch;
 }
 
@@ -101,9 +102,16 @@ export async function createCoopRoom(options?: {
     headers: { 'Content-Type': 'application/json' },
     ...(options?.mode ? { body: JSON.stringify({ mode: options.mode }) } : {}),
   });
-  if (!res.ok) throw new Error(`Failed to create co-op room (HTTP ${res.status})`);
+  if (!res.ok) {
+    let serverErr: string | undefined;
+    try {
+      const body = (await res.json()) as { error?: unknown };
+      if (typeof body?.error === 'string' && body.error.trim()) serverErr = body.error.trim();
+    } catch { /* ignore */ }
+    throw new Error(toFriendlyError(serverErr ?? `HTTP ${res.status}`, 'Couldn’t create a co-op room right now. Please try again.'));
+  }
   const parsed = parseCreateRoomResponse(await res.json());
-  if (!parsed) throw new Error('Invalid create-room response from co-op server.');
+  if (!parsed) throw new Error('Couldn’t create a co-op room right now. Please try again.');
   return { ...parsed, serverUrl: config.httpBaseUrl };
 }
 
@@ -142,6 +150,7 @@ export class CoopClient {
 
   private intentionalClose = false;
   private disposed = false;
+  private receivedKickError = false;
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingReconnectOnResume = false;
@@ -202,12 +211,12 @@ export class CoopClient {
   }
 
   async createRoom(opts?: { mode?: CoopRoomMode }): Promise<CoopCreateRoomResult> {
-    if (this.disposed) throw new Error('CoopClient has been disposed.');
+    if (this.disposed) throw new Error('That co-op session has closed. Please try again.');
     return createCoopRoom({ serverUrl: this.config.httpBaseUrl, mode: opts?.mode ?? this.roomMode, fetchImpl: this.fetchFn });
   }
 
   async createAndJoin(opts?: { name?: string; fighter?: CoopFighterName; mode?: CoopRoomMode }): Promise<CoopCreateRoomResult> {
-    if (this.disposed) throw new Error('CoopClient has been disposed.');
+    if (this.disposed) throw new Error('That co-op session has closed. Please try again.');
     const mode = opts?.mode ?? this.roomMode;
     const created = await this.createRoom({ mode });
     this.connect(created.code, { ...opts, mode });
@@ -225,7 +234,7 @@ export class CoopClient {
       this.pendingReconnectOnResume = false;
       this.clearReconnectTimer();
       this.teardownSocket(1000, 'invalid_room_code');
-      this.setStatus('error', 'Invalid 4-character room code');
+      this.setStatus('error', 'Please enter a 4-character room code.');
       this.emitError('ROOM_NOT_FOUND', 'Room code must be 4 letters or numbers.');
       return;
     }
@@ -331,10 +340,12 @@ export class CoopClient {
   }
   returnToAdventureMap(): boolean { return this.send({ type: 'RETURN_TO_ADVENTURE_MAP' }); }
   requestSnapshot(): boolean { return this.send({ type: 'REQUEST_SNAPSHOT' }); }
+  kickPlayer(targetPlayerId: string): boolean { return this.send({ type: 'KICK_PLAYER', targetPlayerId }); }
   leaveLobby(): boolean { return this.send({ type: 'LEAVE_LOBBY' }); }
 
   private openSocket(isReconnect: boolean): void {
     if (this.disposed || !this.roomCode) return;
+    this.receivedKickError = false;
     this.teardownSocket(1000, 'reconnecting');
     this.setStatus(isReconnect ? 'reconnecting' : 'connecting');
 
@@ -350,7 +361,7 @@ export class CoopClient {
     try {
       socket = new this.wsCtor(url);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to open WebSocket';
+      const message = toFriendlyError(err, 'Couldn’t connect to the co-op room. Check your connection and try again.');
       this.setStatus('error', message);
       this.emitError('INTERNAL_ERROR', message);
       this.scheduleReconnect();
@@ -386,8 +397,24 @@ export class CoopClient {
       this.ws = null;
       this.stopHeartbeat();
       if (this.disposed || this.intentionalClose) { this.setStatus('disconnected'); return; }
+      if (ev?.code === 4004 || ev?.reason === 'KICKED_BY_HOST') {
+        this.intentionalClose = true;
+        this.pendingReconnectOnResume = false;
+        this.clearReconnectTimer();
+        if (!this.receivedKickError) {
+          this.receivedKickError = true;
+          this.emitError('KICKED_BY_HOST', 'You were removed from the party by the host.');
+        }
+        this.setStatus('disconnected', 'Removed from the party by the host.');
+        return;
+      }
       if (typeof ev?.code === 'number' && ev.code >= 4000 && ev.code < 4100) {
-        this.setStatus('error', ev.reason || 'Room rejected connection');
+        const friendlyReason = ev.reason === 'ROOM_FULL'
+          ? 'This co-op room is already full.'
+          : ev.reason === 'CLIMB_IN_PROGRESS'
+            ? 'This climb is already in progress.'
+            : toFriendlyError(ev.reason, 'Couldn’t join this party room.');
+        this.setStatus('error', friendlyReason);
         return;
       }
       if (!getIsAppActive()) {
@@ -408,7 +435,13 @@ export class CoopClient {
       if (local) { this.fighter = local.fighter; this.playerName = local.name; }
       this.applySnapshot(msg.snapshot);
     } else if (msg.type === 'ERROR') {
-      this.emitError(msg.code, msg.message);
+      if (msg.code === 'KICKED_BY_HOST') {
+        this.receivedKickError = true;
+        this.intentionalClose = true;
+        this.pendingReconnectOnResume = false;
+        this.clearReconnectTimer();
+      }
+      this.emitError(msg.code, toFriendlyError(msg.message));
     } else if (this.snapshot) {
       this.patchSnapshotFromEvent(msg);
     }
@@ -688,8 +721,8 @@ export class CoopClient {
   private scheduleReconnect(): void {
     if (this.disposed || this.intentionalClose || !this.roomCode) return;
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      this.setStatus('error', 'Connection lost — unable to reconnect');
-      this.emitError('INTERNAL_ERROR', 'Unable to reconnect to co-op room.');
+      this.setStatus('error', 'Lost connection to the party — please try rejoining.');
+      this.emitError('INTERNAL_ERROR', 'Lost connection to the co-op room. Check your internet and try rejoining.');
       return;
     }
     this.reconnectAttempts += 1;

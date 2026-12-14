@@ -1,7 +1,7 @@
 /**
  * Compact live party status strip for Adventure Map & Preview.
  */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { PaperSurface } from '@/components/papercraft';
@@ -21,12 +21,15 @@ export interface AdventureCoopBannerProps {
   spectatingFight?: boolean;
   notice?: string | null;
   onOpenModal: () => void;
+  onLeaveRoom?: () => void;
 }
 
 export const AdventureCoopBanner: React.FC<AdventureCoopBannerProps> = ({
-  roomCode, isHost, connectedCount, connectionState, spectatingFight = false, notice = null, onOpenModal,
+  roomCode, isHost, connectedCount, connectionState, spectatingFight = false, notice = null, onOpenModal, onLeaveRoom,
 }) => {
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const { status: copyStatus, flash } = useClipboardFlash<'idle' | 'copied'>('idle', 2200);
+  useEffect(() => { setConfirmLeave(false); }, [roomCode]);
   const handleCopyCode = async () => {
     await copyToClipboard(roomCode);
     sfx('click');
@@ -36,25 +39,56 @@ export const AdventureCoopBanner: React.FC<AdventureCoopBannerProps> = ({
 
   return (
     <View style={st.wrap} testID="adv-coop-banner">
-      <PaperSurface tone="cream" stitched elevation="sm" radius={12} borderWidth={2} borderColor={spectatingFight ? PAPER.goldDark : PAPER.teal} contentStyle={st.inner}>
-        <View style={st.leftCluster}>
-          <View style={[st.rolePill, isHost ? st.roleHost : st.roleGuest]}>
-            <Icon name={isHost ? 'lorc/crown' : 'lorc/two-shadows'} size={11} color={isHost ? '#6D460A' : PAPER.tealDark} noShadow />
-            <Text style={[st.roleText, { color: isHost ? '#6D460A' : PAPER.tealDark }]}>{isHost ? 'HOST' : 'PARTY'}</Text>
+      <PaperSurface tone="cream" stitched elevation="sm" radius={12} borderWidth={2} borderColor={spectatingFight ? PAPER.goldDark : PAPER.teal} contentStyle={st.surfaceInner}>
+        <View style={st.inner}>
+          <View style={st.leftCluster}>
+            <View style={[st.rolePill, isHost ? st.roleHost : st.roleGuest]}>
+              <Icon name={isHost ? 'lorc/crown' : 'lorc/two-shadows'} size={11} color={isHost ? '#6D460A' : PAPER.tealDark} noShadow />
+              <Text style={[st.roleText, { color: isHost ? '#6D460A' : PAPER.tealDark }]}>{isHost ? 'HOST' : 'PARTY'}</Text>
+            </View>
+            <TouchableOpacity testID="adv-coop-banner-copy-code" activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Copy Co-Op room code ${roomCode}`} onPress={handleCopyCode} style={st.codeChip}>
+              <Icon name="lorc/linked-rings" size={11} color={PAPER.ink} noShadow />
+              <Text style={st.codeText}>{copyStatus === 'copied' ? 'COPIED!' : roomCode}</Text>
+            </TouchableOpacity>
+            <Text style={st.countText} testID="adv-coop-banner-count" numberOfLines={1}>
+              {connectedCount}/{COOP_MAX_PLAYERS}P
+              {isReconnecting ? ' · Syncing…' : spectatingFight ? ' · Watching fight' : notice ? ` · ${notice}` : ''}
+            </Text>
           </View>
-          <TouchableOpacity testID="adv-coop-banner-copy-code" activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Copy Co-Op room code ${roomCode}`} onPress={handleCopyCode} style={st.codeChip}>
-            <Icon name="lorc/linked-rings" size={11} color={PAPER.ink} noShadow />
-            <Text style={st.codeText}>{copyStatus === 'copied' ? 'COPIED!' : roomCode}</Text>
-          </TouchableOpacity>
-          <Text style={st.countText} testID="adv-coop-banner-count" numberOfLines={1}>
-            {connectedCount}/{COOP_MAX_PLAYERS}P
-            {isReconnecting ? ' · Syncing…' : spectatingFight ? ' · Watching fight' : notice ? ` · ${notice}` : ''}
-          </Text>
+          <View style={st.actionsCluster}>
+            <TouchableOpacity testID="adv-coop-banner-open" activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Open Party Sheet" onPress={() => { sfx('click'); setConfirmLeave(false); onOpenModal(); }} style={st.partyBtn}>
+              <Icon name="lorc/two-shadows" size={13} color={PAPER.ink} noShadow />
+              <Text style={st.partyBtnText}>Party</Text>
+            </TouchableOpacity>
+            {onLeaveRoom && (
+              <TouchableOpacity
+                testID="adv-coop-banner-leave"
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel="Leave Party"
+                onPress={() => { sfx('click'); setConfirmLeave(v => !v); }}
+                style={st.leaveBtn}
+              >
+                <Text style={st.leaveBtnText}>Leave</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
-        <TouchableOpacity testID="adv-coop-banner-open" activeOpacity={0.82} accessibilityRole="button" accessibilityLabel="Open Party Sheet" onPress={() => { sfx('click'); onOpenModal(); }} style={st.partyBtn}>
-          <Icon name="lorc/two-shadows" size={13} color={PAPER.ink} noShadow />
-          <Text style={st.partyBtnText}>Party</Text>
-        </TouchableOpacity>
+        {confirmLeave && onLeaveRoom && (
+          <View style={st.confirmRow} testID="adv-coop-banner-leave-confirm-row">
+            <Text style={st.confirmText} numberOfLines={1}>
+              {isHost && connectedCount >= 2 ? `Leave ${roomCode}? Host passes to a teammate.` : `Leave party ${roomCode}?`}
+            </Text>
+            <View style={st.confirmBtns}>
+              <TouchableOpacity testID="adv-coop-banner-leave-cancel" activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('click'); setConfirmLeave(false); }} style={st.stayBtn}>
+                <Text style={st.stayBtnText}>Stay</Text>
+              </TouchableOpacity>
+              <TouchableOpacity testID="adv-coop-banner-leave-confirm" activeOpacity={0.8} accessibilityRole="button" onPress={() => { sfx('back'); setConfirmLeave(false); onLeaveRoom(); }} style={st.confirmLeaveBtn}>
+                <Text style={st.confirmLeaveText}>Leave Party</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
       </PaperSurface>
     </View>
   );
@@ -62,8 +96,10 @@ export const AdventureCoopBanner: React.FC<AdventureCoopBannerProps> = ({
 
 const st = StyleSheet.create({
   wrap: { paddingHorizontal: 10, paddingTop: 6, zIndex: 25 },
-  inner: { ...ROW_BETWEEN, paddingHorizontal: 10, paddingVertical: 6, gap: 8 },
+  surfaceInner: { paddingHorizontal: 10, paddingVertical: 6, gap: 6 },
+  inner: { ...ROW_BETWEEN, gap: 8 },
   leftCluster: { ...ROW, ...FLEX_MIN, gap: 6 },
+  actionsCluster: { ...ROW, gap: 5 },
   rolePill: paperPill('transparent', 'transparent', { gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1.25 }),
   roleHost: { backgroundColor: PAPER.goldBanner, borderColor: PAPER.goldDark },
   roleGuest: { backgroundColor: PAPER.sageHeader, borderColor: PAPER.teal },
@@ -73,6 +109,15 @@ const st = StyleSheet.create({
   countText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.inkMuted, flexShrink: 1 },
   partyBtn: paperPill(PAPER.goldBanner, PAPER.goldDark, { gap: 4, borderBottomWidth: 2.5, paddingHorizontal: 10, paddingVertical: 4, ...PAPER_SHADOW.sm }),
   partyBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink },
+  leaveBtn: paperPill(PAPER.roseBanner, PAPER.crimson, { borderBottomWidth: 2.5, paddingHorizontal: 9, paddingVertical: 4, ...PAPER_SHADOW.sm }),
+  leaveBtnText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.crimsonDark },
+  confirmRow: { ...ROW_BETWEEN, gap: 8, backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson, borderWidth: 1.25, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
+  confirmText: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '800', color: PAPER.crimsonDark, flexShrink: 1 },
+  confirmBtns: { ...ROW, gap: 5 },
+  stayBtn: { backgroundColor: PAPER.cream, borderColor: PAPER.kraftRim, borderWidth: 1.25, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 3 },
+  stayBtnText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', color: PAPER.ink },
+  confirmLeaveBtn: { backgroundColor: PAPER.crimson, borderColor: PAPER.crimsonDark, borderWidth: 1.25, borderRadius: 7, paddingHorizontal: 9, paddingVertical: 3 },
+  confirmLeaveText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', color: '#FFFFFF' },
 });
 
 export default AdventureCoopBanner;

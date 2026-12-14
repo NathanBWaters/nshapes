@@ -321,7 +321,7 @@ describe('Starfall Summit Co-Op Full-Distance Integration & Unified Roster', () 
     }))));
     expectIds(screen, [...FIGHTERS.map(f => `coop-fighter-${f.name}`), 'coop-ready-btn', 'coop-fighter-kit']);
     const tigerKit = STARTER_KITS['Ember Tiger'];
-    expectTexts(screen, ['Tap Ready Up when set', `${tigerKit.maxHearts} HP`, `${tigerKit.startingCoins}¢`, `${tigerKit.startingHints} Hints`, 'Flint Spark']);
+    expectTexts(screen, ['Tap Ready Up when set', `${tigerKit.maxHearts} HP`, `${tigerKit.startingCoins}`, `${tigerKit.startingHints} Hints`, 'Flint Spark']);
     expect(screen.queryByText('Tap Ready when set')).toBeNull();
   });
 

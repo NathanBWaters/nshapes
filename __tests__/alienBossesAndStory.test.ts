@@ -125,7 +125,7 @@ describe('78-Alien Roster Parity & Legacy Alias Resolution', () => {
 });
 
 describe('Finale Overlord 1: All the Brains', () => {
-  it('spawns 3-card Synapse Chains, triggers Brain-Melt Overload (×2.5 + 6s Stagger) when all 3 clear, and jolts -1♥ on expiry', () => {
+  it('spawns 3-card Synapse Chains, triggers Brain-Melt Overload (×2.5) when all 3 clear, and jolts -1♥ on expiry', () => {
     const boss = createAllTheBrains();
     const board = makeRichBoard();
     expect(boss).toMatchObject({ name: 'All the Brains', alienSlug: 'all-the-brains', tier: 4 });
@@ -140,9 +140,9 @@ describe('Finale Overlord 1: All the Brains', () => {
     const overload = boss.onValidMatch(synCards, board);
     expect([
       overload.pointsMultiplier >= ALL_THE_BRAINS_CONFIG.overloadMultiplier,
-      overload.staggerMs, overload.events.some(e => e.type === 'synapse_overload'),
+      overload.events.some(e => e.type === 'synapse_overload'),
       (boss.getUIModifiers().synapseCardIds ?? []).length,
-    ]).toEqual([true, ALL_THE_BRAINS_CONFIG.overloadStaggerMs, true, 0]);
+    ]).toEqual([true, true, 0]);
 
     expect(boss.onTick(ALL_THE_BRAINS_CONFIG.synapseIntervalMs, board).events.some(e => e.type === 'synapse_linked')).toBe(true);
     expect(boss.getUIModifiers().synapseCardIds).toHaveLength(3);
@@ -165,7 +165,7 @@ describe('Finale Overlord 1: All the Brains', () => {
     expect(boss.onValidMatch(allDiff, board).pointsMultiplier).toBeCloseTo(ALL_THE_BRAINS_CONFIG.outsmartMultiplier, 4);
   });
 
-  it('wires Brain-Melt Overload Stagger & alternating Cerebral Override parry cleanly in live runReducer', () => {
+  it('wires Brain-Melt Overload & alternating Cerebral Override parry cleanly in live runReducer', () => {
     let state = createRun(getFinaleBossLevel('all-the-brains'), createMaxedSave(), { seed: 505 });
     expect(state.foe.alienSlug).toBe('all-the-brains');
     expect(state.parry?.spec).toMatchObject({ attackName: 'Cerebral Override', counter: { kind: 'all_different' }, alternateCounter: { kind: 'exact_same', count: 2 } });
@@ -173,7 +173,7 @@ describe('Finale Overlord 1: All the Brains', () => {
     expect(synIds).toHaveLength(3);
     const synCards = state.board.filter(c => synIds.includes(c.id));
     state = runReducer(state, { type: 'MATCH', cards: synCards, rewards: plainRewards(synCards) });
-    expect([state.parry?.phase, (state.parry?.msLeft ?? 0) >= ALL_THE_BRAINS_CONFIG.overloadStaggerMs]).toEqual(['staggered', true]);
+    expect([state.parry?.phase, state.lastSetIgnition?.math.multItems?.some(m => m.amount >= ALL_THE_BRAINS_CONFIG.overloadMultiplier)]).toEqual(['calm', true]);
   });
 });
 
@@ -238,10 +238,7 @@ describe('Finale Overlord 3: Chrono-Architect Zero', () => {
     const bounds = perfectWindowBounds(windup);
     const primed = { ...state, board: [...diff2Set, ...state.board.slice(3)], timeLeft: 80, parry: { ...windup, msLeft: Math.round(windup.durationMs * (1 - (bounds.startPct + bounds.endPct) / 2)) } };
     const afterParry = runReducer(primed, { type: 'MATCH', cards: diff2Set, rewards: plainRewards(diff2Set) });
-    expect([afterParry.parry?.phase, afterParry.parry?.perfectParries, afterParry.timeLeft! >= 80 + CHRONO_ZERO_CONFIG.perfectParryTimeStealSec]).toEqual(['staggered', 1, true]);
-
-    const afterStagger = runReducer(afterParry, { type: 'TICK', ms: (afterParry.parry?.msLeft ?? 5000) + 100 });
-    expect([afterStagger.parry?.phase, afterStagger.parry?.spec.counter]).toEqual(['calm', { kind: 'same_number' }]);
+    expect([afterParry.parry?.phase, afterParry.parry?.perfectParries, afterParry.parry?.spec.counter, afterParry.timeLeft! >= 80 + CHRONO_ZERO_CONFIG.perfectParryTimeStealSec]).toEqual(['calm', 1, { kind: 'same_number' }, true]);
   });
 });
 

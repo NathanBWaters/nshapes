@@ -21,7 +21,7 @@ import { BASE_RULES } from '@/adventure/data/rules';
 import { foeDisplay } from '@/adventure/data/foes';
 import { getFinaleBossLevel } from '@/adventure/data/levels';
 import { PARRY_RULES, resolveParrySpec } from '@/adventure/data/parry';
-import { boardHasCounterSet, parryStaggerMultiplier } from '@/adventure/engine/parry';
+import { boardHasCounterSet } from '@/adventure/engine/parry';
 import { effectiveScalingRate, totalCompoundingFightMult } from '@/adventure/engine/fight';
 import { createNewSave } from '@/adventure/progress';
 import { MAX_WEAPON_LEVEL } from '@/adventure/data/weaponStats';
@@ -616,10 +616,10 @@ describe('PBT 2.0 — Campaign Levels, Enemies, Bosses, Parry & Multi-Wave Laws'
           }
 
           // Cross-check total multiplier against expectedMult * dimensionMultiplier (on features=['hearts'] with Sly Fox + 0 gear,
-          // no rainbow/purity/holo/parry stagger on Set 1, so `math.multiplier` MUST equal `expectedMult * dimMult`, NEVER `expectedMult^2 * dimMult`!)
+          // no rainbow/purity/holo/parry on Set 1, so `math.multiplier` MUST equal `expectedMult * dimMult`, NEVER `expectedMult^2 * dimMult`!)
           const enemyDimMult = math.dimensionMultiplier ?? 1;
           const nonHoloSet = picked.every(c => !c.holo);
-          if (nonHoloSet && sEnemy0.parry?.phase !== 'staggered') {
+          if (nonHoloSet && sEnemy0.parry?.phase !== 'windup') {
             expect(math.multiplier).toBeCloseTo(expectedMult * enemyDimMult, 2);
             expect(math.multiplier).not.toBeCloseTo(expectedMult * expectedMult * enemyDimMult, 1);
           }
@@ -636,14 +636,13 @@ describe('PBT 2.0 — Campaign Levels, Enemies, Bosses, Parry & Multi-Wave Laws'
     );
   });
 
-  it('enforces Parry & Stagger state-machine laws across parry-enabled levels & bosses', () => {
+  it('enforces Parry Counter state-machine laws across parry-enabled levels & bosses', () => {
     expect(PARRY_LEVELS.length).toBeGreaterThanOrEqual(15);
 
     type LocalParryPhase = ParryState['phase'];
     const ALLOWED_TRANSITIONS: Record<LocalParryPhase, ReadonlySet<LocalParryPhase>> = {
-      calm: new Set<LocalParryPhase>(['calm', 'windup', 'staggered']),
-      windup: new Set<LocalParryPhase>(['windup', 'staggered', 'calm']),
-      staggered: new Set<LocalParryPhase>(['staggered', 'calm']),
+      calm: new Set<LocalParryPhase>(['calm', 'windup']),
+      windup: new Set<LocalParryPhase>(['windup', 'calm']),
     };
 
     fc.assert(
@@ -719,12 +718,15 @@ describe('PBT 2.0 — Campaign Levels, Enemies, Bosses, Parry & Multi-Wave Laws'
                   expect(afterMatch.events.some(e => e.type === 'foe_strike')).toBe(false);
                 }
                 if (s.status === 'playing' && s.parry) {
-                  const expectedStagger = prevParry.spec.staggerMs ?? PARRY_RULES.anyStaggerMs;
-                  if (expectedStagger > 0) {
-                    expect(s.parry.phase).toBe('staggered');
-                  } else {
-                    expect(s.parry.phase).toBe('calm');
-                  }
+                  expect(s.parry.phase).toBe('calm');
+                }
+                // Law 3: Counter / Perfect Counter applies immediate Counter Explosion mult + flat bonus
+                if (afterMatch.lastSetIgnition) {
+                  const expectedMults = [PARRY_RULES.anyParryMult, PARRY_RULES.counterParryMult, PARRY_RULES.perfectParryMult];
+                  const counterItem = (afterMatch.lastSetIgnition.math.multItems ?? []).find(
+                    it => /parry|counter/i.test(it.label) && expectedMults.some(m => Math.abs(it.amount - m) < 1e-3)
+                  );
+                  expect(counterItem).toBeDefined();
                 }
               }
 
@@ -739,15 +741,6 @@ describe('PBT 2.0 — Campaign Levels, Enemies, Bosses, Parry & Multi-Wave Laws'
               ) {
                 expect(s.parry.phase).toBe('windup');
                 expect(s.parry.stallsUsed).toBe(prevParry.stallsUsed + 1);
-              }
-
-              // Law 3: While foe is Staggered, `parryStaggerMultiplier` applies `PARRY_RULES.staggerDamageMult`
-              if (prevParry.phase === 'staggered' && s.lastSetIgnition) {
-                expect(parryStaggerMultiplier(prevParry)).toBe(PARRY_RULES.staggerDamageMult);
-                const staggerItem = (s.lastSetIgnition.math.multItems ?? []).find(
-                  it => it.label.toLowerCase().includes('stagger') || Math.abs(it.amount - PARRY_RULES.staggerDamageMult) < 1e-3
-                );
-                expect(staggerItem).toBeDefined();
               }
 
               if (s.status === 'playing' && s.parry) {
@@ -1381,7 +1374,6 @@ describe('PBT 2.0 — Co-Op Protocol, Shared-Boss Combat, Quick-Gift & Cage/Revi
       timerSec: fc.integer({ min: 10, max: 900 }),
       parryCooldownMs: fc.integer({ min: 500, max: 60_000 }),
       parryWindupMs: fc.integer({ min: 500, max: 60_000 }),
-      parryStaggerMs: fc.integer({ min: 500, max: 30_000 }),
     }),
     fc.record({
       type: fc.constant<'DEAL_DAMAGE'>('DEAL_DAMAGE'),
@@ -1404,7 +1396,6 @@ describe('PBT 2.0 — Co-Op Protocol, Shared-Boss Combat, Quick-Gift & Cage/Revi
       parryPhase: arbCoopParryPhase,
       msLeft: fc.integer({ min: 0, max: 60_000 }),
       durationMs: fc.integer({ min: 0, max: 60_000 }),
-      staggerMs: fc.integer({ min: 500, max: 30_000 }),
     }),
     fc.record({
       type: fc.constant<'BOARD_COUNTER_STATUS'>('BOARD_COUNTER_STATUS'),

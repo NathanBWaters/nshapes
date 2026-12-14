@@ -12,6 +12,7 @@ import { hasCustomWardrobeStyle, serializeLoadoutForCoop, WardrobeStorage } from
 import type { CoopClientLike } from '@/spire/hooks/coopContracts';
 import type { CoopDamageComparison, CoopPlayerDamageSeries, SpireCoopConnectionState } from '@/spire/types';
 import { migrateCharacterName } from '@/utils/fighterMigration';
+import { toFriendlyError } from '@/utils/friendlyError';
 import { storage } from '@/utils/storage';
 import { CoopClient, type CoopClientOptions, type CoopConnectionStatus } from './client';
 import {
@@ -270,7 +271,7 @@ export function buildCoopCombatSession(p: BuildCoopCombatSessionParams): CoopCom
       p.clientRef.current?.dealDamage({ amount, combo, isRainbow, ...(typeof liveWaveIdx === 'number' ? { waveIndex: liveWaveIdx } : {}), ...(label ? { label } : {}) });
       if (isSet !== false && amount > 0) p.setGiftCharge(prev => Math.min(COOP_GIFT_CHARGE_MAX, prev + 1));
     },
-    onParryLanded: ({ perfect, staggerMs }) => { p.clientRef.current?.reportParry({ kind: perfect ? 'perfect' : 'parry', parryPhase: 'staggered', staggerMs }); },
+    onParryLanded: ({ perfect }) => { p.clientRef.current?.reportParry({ kind: perfect ? 'perfect' : 'parry', parryPhase: 'calm' }); },
     onSynergyDelta: deltas => { p.clientRef.current?.sendSynergyDelta(deltas); },
     onTimeDelta: deltaSec => { p.clientRef.current?.sendTimeDelta?.(deltaSec); },
     onHeartStateChange: ({ hearts, maxHearts }) => { p.clientRef.current?.updateHearts(hearts, { maxHearts }); },
@@ -390,7 +391,7 @@ export function useCoopRoomSessionCore() {
         if (msg.fromPlayerId && msg.fromPlayerId !== localPid && (msg.kind === 'parry' || msg.kind === 'perfect')) {
           pushInboundEvent({
             id: `parry-${msg.seq}-${++eventSeqRef.current}`, kind: 'cross_parry', perfect: msg.kind === 'perfect',
-            staggerMs: msg.parryMsLeft, allyPlayerId: msg.fromPlayerId, allyName: resolveActorName(msg.fromPlayerId),
+            allyPlayerId: msg.fromPlayerId, allyName: resolveActorName(msg.fromPlayerId),
           });
         }
         return true;
@@ -434,7 +435,7 @@ export function useCoopRoomSessionCore() {
           return true;
         }
         return false;
-      case 'ERROR': setErrorMessage(msg.message); return true;
+      case 'ERROR': setErrorMessage(toFriendlyError(msg.message)); return true;
       default: return false;
     }
   }, [bumpTimerSync, pushInboundEvent, resolveActorName]);

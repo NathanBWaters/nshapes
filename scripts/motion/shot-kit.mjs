@@ -136,6 +136,8 @@ export const openCampTab = async (h, tabId, waitId, settleMs = 500) => {
 export const openTrainingLab = async h => {
   await h.go('map-play-next');
   await h.go('preview-test-loadout');
+  await h.until('training-lab-tools-toggle');
+  if (!(await h.present('training-lab-parry'))) await h.go('training-lab-tools-toggle');
   await h.until('training-lab-parry');
 };
 

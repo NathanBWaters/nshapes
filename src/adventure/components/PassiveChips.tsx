@@ -296,8 +296,7 @@ export const PassiveChip: React.FC<{
     case 'fetch': label = 'fetch'; break;
     case 'big_scoop': label = `in ${p.scoopIn}`; lit = p.scoopIn <= 2; break;
     case 'tidal_counter':
-      if (run.parry?.phase === 'staggered') { label = 'stagger!'; lit = true; }
-      else if (run.parry?.phase === 'windup') { label = 'counter!'; lit = true; }
+      if (run.parry?.phase === 'windup') { label = 'counter!'; lit = true; }
       else { label = p.tidalCounters > 0 ? `${p.tidalCounters}× wave` : 'ready'; }
       break;
     case 'living_monument': {

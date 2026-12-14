@@ -118,10 +118,20 @@ const BeatView: React.FC<{
   }
   const laser = row.board === 'beam', thickness = laser ? Math.max(10, unit * 0.2) : Math.max(7, unit * 0.08);
   const dopamineOwnsFoeFollowUp = dopamineActive && row.to === 'foe' && !beat.lead && !isFoeOrSourBeat(beat);
+  const isCounterExplosion = beat.event.type === 'parry' || beat.event.type === 'perfect_parry';
+  const counterBarRect = isCounterExplosion ? anchors.rect('counterBar') : null;
+  const counterBarCenter = counterBarRect ? centerOf(counterBarRect) : null;
 
   return (
     <>
-      {row.sweep && board && <Sweep rect={board} kind={row.sweep} ms={beat.event.type === 'parry' || beat.event.type === 'perfect_parry' ? MS.quick : undefined} />}
+      {row.sweep && board && <Sweep rect={board} kind={row.sweep} ms={isCounterExplosion ? MS.quick : undefined} />}
+      {isCounterExplosion && counterBarRect && counterBarCenter && (
+        <>
+          <Ring at={counterBarCenter} size={Math.min(size.w * 0.78, Math.max(120, counterBarRect.w * 0.92))} color={beat.event.type === 'perfect_parry' ? '#FDE047' : '#5EEAD4'} width={beat.event.type === 'perfect_parry' ? 5 : 4} ms={320} />
+          <Ring at={counterBarCenter} size={Math.min(size.w * 1.05, Math.max(160, counterBarRect.w * 1.2))} color={color} delay={48} width={3.5} ms={360} />
+          {end && <Beam from={counterBarCenter} to={end} delay={0} thickness={beat.event.type === 'perfect_parry' ? 14 : 10} color={color} core hold={140} />}
+        </>
+      )}
       {!dopamineActive && places.map((r, i) => {
         const hasGhosts = beat.ghosts.some(Boolean), burstLeadMs = boardFx === 'burst' && hasGhosts ? 56 : 0;
         const delay = boardDelay + burstLeadMs + i * (burstLeadMs > 0 ? 24 : 45), key = `${beat.key}-${i}`;

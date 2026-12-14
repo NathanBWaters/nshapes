@@ -27,12 +27,13 @@ import type { WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { useAppActive } from '@/hooks/useAppActive';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
+import { formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { band, sfx } from '@/audio';
 import type { CharacterName } from '@/types';
 import type { AdventureSave, UnlockableFeature } from '../types';
 import {
-  charmSlots, equippedCharms, equippedEvolutionOf, isMapAndCampUnlocked, orderUnlocks, weaponBuilds, type Unlock,
+  COACH_KEYS, charmSlots, equippedCharms, equippedEvolutionOf, isMapAndCampUnlocked, orderUnlocks, weaponBuilds, type Unlock,
 } from '../progress';
 import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
@@ -184,6 +185,7 @@ export interface UnlockRevealProps {
   onOpenFeature?: (feature: UnlockableFeature) => void;
   onShowPath?: (levelId: string) => void;
   onClaimAll?: () => void;
+  onCoachMarkSeen?: (key: string) => void;
   stepOffset?: number;
   totalSteps?: number;
   finalExitLabel?: string;
@@ -193,7 +195,7 @@ export interface UnlockRevealProps {
 
 const UnlockReveal: React.FC<UnlockRevealProps> = ({
   unlocks, save, onUseFighter, onEquipCharm, onSwapCharm, onEquipEvolution,
-  onOpenArmory, onOpenFeature, onShowPath, onClaimAll,
+  onOpenArmory, onOpenFeature, onShowPath, onClaimAll, onCoachMarkSeen,
   stepOffset = 0, totalSteps, finalExitLabel, navigatesOnDone = false, onDone,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
@@ -207,6 +209,10 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const [revealed, setRevealed] = useState(false);
   const [acting, setActing] = useState(false);
   const [exiting, setExiting] = useState(false);
+  const [showFirstCosmeticGuide, setShowFirstCosmeticGuide] = useState(
+    () => !save.seenCoachMarks.includes(COACH_KEYS.firstCosmeticFun)
+  );
+  const firstCosmeticRecordedRef = useRef(false);
 
   const backdrop = useSharedValue(0);
   const opened = useSharedValue(0);
@@ -234,6 +240,8 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   useEffect(() => {
     clearTimers();
     setI(0); setRevealed(false); setActing(false); setExiting(false);
+    setShowFirstCosmeticGuide(!save.seenCoachMarks.includes(COACH_KEYS.firstCosmeticFun));
+    firstCosmeticRecordedRef.current = false;
     sink.value = 0; closing.value = 0; press.value = 1; turn.value = 1; face.value = 1; leave.value = 1;
     revealing.current = false; soundPlayed.current = false; doneFired.current = false; advancedTo.current = null;
     backdrop.value = 0;
@@ -263,7 +271,12 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
       if (currentStep.kind === 'weapon_level_ups' && typeof band?.cue === 'function') band.cue('levelUp');
       else sfx('unlock');
     }
-  }, [i, isBatchedStep, currentStep?.kind]);
+    if (currentStep.kind === 'cosmetics' && !firstCosmeticRecordedRef.current && !save.seenCoachMarks.includes(COACH_KEYS.firstCosmeticFun)) {
+      firstCosmeticRecordedRef.current = true;
+      setShowFirstCosmeticGuide(true);
+      onCoachMarkSeen?.(COACH_KEYS.firstCosmeticFun);
+    }
+  }, [i, isBatchedStep, currentStep?.kind, save.seenCoachMarks, onCoachMarkSeen]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.value }));
   const openStyle = useAnimatedStyle(() => ({
@@ -470,7 +483,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const quoteText = fighter ? `${companionVoice(fighter.name).hello} I’m ${fighter.name}. Pick me whenever you like!`
     : slotUnlock ? `${cheer} ${slotUnlock.slotNumber === 4 ? '4th weapon slot unlocked — add a new Synergy partner!' : '5th weapon slot unlocked — unleash a full-belt engine!'}`
       : evo && evoWeapon ? `${cheer} ${evo.name} awakened for ${evoWeapon.name} — hit its goal mid-fight!`
-        : u?.kind === 'weapon' && u.firstWeapon ? `${cheer} Our first weapon! I clipped it on. It fires by itself.`
+        : u?.kind === 'weapon' && u.firstWeapon ? `${cheer} Our first weapon! It stays on your belt forever and fires on its own.`
           : `${cheer} Look what we won!`;
 
   const stickerSize = isShortLandscape ? 98 : isCompactPortrait ? 132 : 164;
@@ -559,7 +572,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
             </Animated.View>
           ) : cosmeticsStep ? (
             <Animated.View key={`cosmetics-${i}`} style={[st.batchContainer, leaveStyle]}>
-              <WardrobeUnlockView assetKeys={cosmeticsStep.assetKeys} character={save.selectedFighter} compact={isShortLandscape} reduced={reduced} testID="unlock-batched-cosmetics" />
+              <WardrobeUnlockView assetKeys={cosmeticsStep.assetKeys} character={save.selectedFighter} compact={isShortLandscape} reduced={reduced} showFirstCosmeticGuide={showFirstCosmeticGuide} testID="unlock-batched-cosmetics" />
             </Animated.View>
           ) : (
             <>
@@ -690,8 +703,12 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                           {w.flavorText && !(u.kind === 'weapon' && u.firstWeapon) ? <Text style={st.note}>{adventureText(w.flavorText)}</Text> : null}
                           {u.kind === 'weapon' && u.level === undefined && (
                             <View style={st.charmBox} testID="unlock-weapon-keep-note">
-                              <Text style={st.rowTitle}>{u.firstWeapon ? 'Already on your Weapon Belt' : 'You keep this weapon!'}</Text>
-                              <Text style={st.rowBody}>You keep every weapon you unlock! It triggers automatically when you match.</Text>
+                              <Text style={st.rowTitle}>{u.firstWeapon ? 'Stays on your belt forever!' : 'Yours forever — never used up!'}</Text>
+                              <Text style={st.rowBody}>
+                                {w.id === 'blast-powder'
+                                  ? 'Never used up! Your Bomb weapon stays on your belt forever and blasts nearby cards automatically when you match.'
+                                  : 'Never used up! Every weapon you unlock stays forever and fires automatically when you match.'}
+                              </Text>
                             </View>
                           )}
                           {save.bountiesUnlocked && weaponBountyCount > 0 && (
@@ -746,7 +763,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
 
                       {feature && getMechanic(feature.mechanic).body.map((p, k) => <Text key={k} style={st.rowBody}>{p}</Text>)}
                       {feature?.id === 'coins' && (
-                        <Text style={[st.rowBody, { color: '#8C5D18', fontWeight: '800' }]}>Your purse already holds {save.coins.toLocaleString()}¢ from your Stars!</Text>
+                        <Text style={[st.rowBody, { color: '#8C5D18', fontWeight: '800' }]}>You already have {formatCoins(save.coins)} coins from your Stars!</Text>
                       )}
                     </View>
                   </Rise>

@@ -3,6 +3,7 @@
  */
 import { Platform, Share } from 'react-native';
 import { copyToClipboard } from '@/utils/clipboard';
+import { toFriendlyError } from '@/utils/friendlyError';
 import { resolveSocialHttpBaseUrl } from './client';
 
 export const isAbortError = (err: unknown): boolean =>
@@ -130,11 +131,11 @@ export async function readResponseErrorMessage(
     if (text) {
       try {
         const parsed = JSON.parse(text) as { error?: string };
-        if (parsed.error) return parsed.error;
+        if (parsed.error) return toFriendlyError(parsed.error, fallback);
       } catch {
-        return text.slice(0, opts?.maxLen ?? 180);
+        return toFriendlyError(text.slice(0, opts?.maxLen ?? 180), fallback);
       }
     }
   } catch { /* ignore */ }
-  return fallback;
+  return toFriendlyError(fallback, fallback);
 }

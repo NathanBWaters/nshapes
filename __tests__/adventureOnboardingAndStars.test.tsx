@@ -315,7 +315,7 @@ describe('Adventure first minutes: the screens', () => {
 
     dismiss11Tooltip(screen);
     expect(screen.getByTestId('run-coach-banner')).toBeTruthy();
-    expect(screen.getByText('Pick 3 circles: all the same color, or all different!')).toBeTruthy();
+    expect(screen.getByText('Pick 3 circles anywhere: all the same color, or all different!')).toBeTruthy();
   });
 
   it('Skip jumps from the story to the first fight', () => {

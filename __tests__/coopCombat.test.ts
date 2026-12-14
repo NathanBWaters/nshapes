@@ -33,7 +33,7 @@ const makeCombatLevel = (overrides?: Partial<LevelDef>): LevelDef => {
     rules: { ...base.rules, hearts: 4, timer: 120, moves: undefined, sandbox: false },
     foes: [{
       enemy: 'Greedy Squirrel', hp: 200,
-      parry: { attackName: 'Acorn Slam', icon: 'lorc/sword-clash', counter: { kind: 'any' }, cooldownMs: 8000, windupMs: 8000, perfectWindowMs: 3000, penalty: 'heart', staggerMs: 6000 },
+      parry: { attackName: 'Acorn Slam', icon: 'lorc/sword-clash', counter: { kind: 'any' }, cooldownMs: 8000, windupMs: 8000, perfectWindowMs: 3000, penalty: 'heart' },
     }],
     ...overrides,
   };
@@ -100,35 +100,28 @@ describe('Starfall Summit 2P Co-Op Combat Engine', () => {
       expect(s.events.some(e => e.type === 'foe_defeated')).toBe(true);
     });
 
-    it('syncs ally Cross-Parry into staggered state, emits real parry/perfect_parry feedback, and boosts local Set damage', () => {
+    it('syncs ally Cross-Parry directly into calm state, emits real parry/perfect_parry feedback, and increments parry synergy', () => {
       const baseRun = mkCoopRun(202, { save: { ...createNewSave(), selectedFighter: 'Sly Fox', charms: [] } });
-      const chosenSet = allSets(baseRun.board, baseRun.attributes)[0];
-      expect(chosenSet).toBeDefined();
-      const calmDmg = runReducer(baseRun, { type: 'MATCH', cards: chosenSet, resolveWeapons: true }).totalDamage;
 
-      let staggeredRun = runReducer(baseRun, {
+      let parriedRun = runReducer(baseRun, {
         type: 'COOP_SYNC_BOSS', foeHp: baseRun.foeHp,
-        parry: { phase: 'staggered', msLeft: 7000, durationMs: 7000, crossParry: { perfect: true, allyName: 'Penguin' } },
+        parry: { phase: 'calm', msLeft: 8000, durationMs: 8000, crossParry: { perfect: true, allyName: 'Penguin' } },
       });
-      expect(staggeredRun.parry).toMatchObject({ phase: 'staggered', msLeft: 7000 });
-      expect(staggeredRun).toMatchObject({ parriesLanded: 1, perfectParriesLanded: 1 });
-      expect(staggeredRun.synergy.parries).toBeGreaterThanOrEqual(2);
-      expect(staggeredRun.events.some(e => e.type === 'perfect_parry')).toBe(true);
+      expect(parriedRun.parry).toMatchObject({ phase: 'calm', msLeft: 8000 });
+      expect(parriedRun).toMatchObject({ parriesLanded: 1, perfectParriesLanded: 1 });
+      expect(parriedRun.synergy.parries).toBeGreaterThanOrEqual(2);
+      expect(parriedRun.events.some(e => e.type === 'perfect_parry')).toBe(true);
 
-      const prevCount = staggeredRun.events.filter(e => e.type === 'parry' || e.type === 'perfect_parry').length;
-      staggeredRun = runReducer(staggeredRun, { type: 'COOP_SYNC_BOSS', foeHp: staggeredRun.foeHp, parry: { phase: 'staggered', msLeft: 5500, durationMs: 7000 } });
-      expect(staggeredRun.parry?.msLeft).toBe(5500);
-      expect(staggeredRun.events.filter(e => e.type === 'parry' || e.type === 'perfect_parry')).toHaveLength(prevCount);
-
-      const staggeredAfter = runReducer(staggeredRun, { type: 'MATCH', cards: chosenSet, resolveWeapons: true });
-      expect(staggeredAfter.totalDamage).toBeGreaterThan(calmDmg);
-      expect(staggeredAfter.lastSetIgnition?.staggered).toBe(true);
+      const prevCount = parriedRun.events.filter(e => e.type === 'parry' || e.type === 'perfect_parry').length;
+      parriedRun = runReducer(parriedRun, { type: 'COOP_SYNC_BOSS', foeHp: parriedRun.foeHp, parry: { phase: 'calm', msLeft: 5500, durationMs: 8000 } });
+      expect(parriedRun.parry?.msLeft).toBe(5500);
+      expect(parriedRun.events.filter(e => e.type === 'parry' || e.type === 'perfect_parry')).toHaveLength(prevCount);
     });
 
     it('emits standard parry event for non-perfect ally Cross-Parry', () => {
       const s0 = mkCoopRun(205);
-      const s = runReducer(s0, { type: 'COOP_SYNC_BOSS', foeHp: s0.foeHp, parry: { phase: 'staggered', msLeft: 5000, crossParry: { perfect: false, allyName: 'Corgi' } } });
-      expect(s.parry?.phase).toBe('staggered');
+      const s = runReducer(s0, { type: 'COOP_SYNC_BOSS', foeHp: s0.foeHp, parry: { phase: 'calm', msLeft: 8000, crossParry: { perfect: false, allyName: 'Corgi' } } });
+      expect(s.parry?.phase).toBe('calm');
       expect(s).toMatchObject({ parriesLanded: 1, perfectParriesLanded: 0 });
       expect(s.events.some(e => e.type === 'parry')).toBe(true);
     });

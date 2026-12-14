@@ -26,6 +26,7 @@ import type { CoopDamageComparison, SpireCoopConnectionState, SpireCoopPartySize
 import type { WardrobeLoadout } from '@/rig/types';
 import { serializeLoadoutForCoop } from '@/rig/wardrobeStore';
 import { migrateCharacterName } from '@/utils/fighterMigration';
+import { toFriendlyError } from '@/utils/friendlyError';
 
 export const ADVENTURE_COOP_SESSION_KEY_PREFIX = 'nshapes_adv_coop_v1_';
 const sessionStore = createCoopSessionStorage<StoredCoopSessionBase>({
@@ -68,7 +69,7 @@ export const buildAdventureStartFightPayload = (
     waveMaxHps, waveFoeNames,
     timerSec: moveOnly ? 0 : Math.max(0, Math.round(opts?.timerSec ?? level.rules.timer ?? 90)),
     ...(typeof level.rules.moves === 'number' && level.rules.moves > 0 ? { moveLimit: Math.round(level.rules.moves) } : {}),
-    ...(parry ? { parryCooldownMs: parry.cooldownMs, parryWindupMs: parry.windupMs, ...(parry.staggerMs ? { parryStaggerMs: parry.staggerMs } : {}) } : {}),
+    ...(parry ? { parryCooldownMs: parry.cooldownMs, parryWindupMs: parry.windupMs } : {}),
   };
 };
 
@@ -90,6 +91,7 @@ export interface UseCoopAdventureOptions {
   onHostSelectedLevel?: (levelId: string, openPreview: boolean) => void;
   onFightStarted?: (fight: CoopFightSnapshot) => void;
   onReturnedToMap?: () => void;
+  onKickedByHost?: (message: string) => void;
   clientFactory?: (opts: CoopClientOptions) => CoopClientLike;
 }
 
@@ -104,6 +106,7 @@ export interface UseCoopAdventureResult {
   lastFightComparison: CoopDamageComparison | null; lastFightBreakdowns: Readonly<Record<string, CoopPlayerDamageBreakdown>>;
   combatSession: CoopCombatSession | undefined;
   createRoom: () => Promise<void>; joinRoom: (code: string) => void; leaveRoom: () => void;
+  kickPlayer: (playerId: string) => void; clearError: () => void;
   reconnectRoom: () => void; toggleReady: () => void; selectLevel: (levelId: string, openPreview?: boolean) => void;
   startFight: (level: LevelDef, opts?: { timerSec?: number }) => void; returnToMap: () => void;
   syncFighterAndWardrobe: (fighter: CharacterName, wardrobe?: WardrobeLoadout) => void;
@@ -113,7 +116,7 @@ export interface UseCoopAdventureResult {
 
 export const useCoopAdventure = ({
   initialCoopCode, initialCoopServer, selectedFighter, playerName, wardrobe, activeLevel = null,
-  onHostSelectedLevel, onFightStarted, onReturnedToMap, clientFactory = loadDefaultCoopClient,
+  onHostSelectedLevel, onFightStarted, onReturnedToMap, onKickedByHost, clientFactory = loadDefaultCoopClient,
 }: UseCoopAdventureOptions): UseCoopAdventureResult => {
   const core = useCoopRoomSessionCore();
   const {
@@ -131,6 +134,7 @@ export const useCoopAdventure = ({
   const onHostSelectedLevelRef = useRef(onHostSelectedLevel); onHostSelectedLevelRef.current = onHostSelectedLevel;
   const onFightStartedRef = useRef(onFightStarted); onFightStartedRef.current = onFightStarted;
   const onReturnedToMapRef = useRef(onReturnedToMap); onReturnedToMapRef.current = onReturnedToMap;
+  const onKickedByHostRef = useRef(onKickedByHost); onKickedByHostRef.current = onKickedByHost;
   const clientFactoryRef = useRef(clientFactory); clientFactoryRef.current = clientFactory;
 
   const [optimisticMovesExhausted, setOptimisticMovesExhausted] = useState(false);
@@ -249,6 +253,21 @@ export const useCoopAdventure = ({
     }
   }, [bumpTimerSync, clientRef, launchFightIfActive, recordFinishedFightComparison, setErrorMessage, setLastFightBreakdowns, setRoomCode, setSnapshot, snapshotRef]);
 
+  const handleKickedByHost = useCallback((rawMessage?: string) => {
+    const friendly = toFriendlyError(rawMessage, 'You were removed from the party by the host.');
+    const code = snapshotRef.current?.code ?? clientRef.current?.getRoomCode() ?? null;
+    sessionStore.clear(code);
+    disposeClient();
+    resetCoreState();
+    setNotice(null);
+    setOptimisticMovesExhausted(false);
+    lastLaunchFightIdRef.current = null;
+    lastPreviewedSelectionRef.current = null;
+    lastLobbySyncHashRef.current = null;
+    setErrorMessage(friendly);
+    onKickedByHostRef.current?.(friendly);
+  }, [clientRef, disposeClient, resetCoreState, setErrorMessage, setNotice, snapshotRef]);
+
   const ensureClient = useCallback((stored?: StoredCoopSessionBase | null): CoopClientLike => {
     if (clientRef.current) return clientRef.current;
     const client = clientFactoryRef.current({ serverUrl: initialCoopServer, playerId: stored?.playerId, name: playerNameRef.current, fighter: stored?.fighter ?? fighterRef.current, mode: 'adventure' });
@@ -256,13 +275,19 @@ export const useCoopAdventure = ({
     client.onMessage(handleServerMessage);
     client.onStatusChange((status, detail) => {
       setClientStatus(status);
-      if (status === 'error' && detail) setErrorMessage(detail);
+      if (status === 'error' && detail) setErrorMessage(toFriendlyError(detail));
       else if (status === 'connected') setErrorMessage(null);
     });
-    client.onError(err => setErrorMessage(err.message));
+    client.onError(err => {
+      if (err.code === 'KICKED_BY_HOST') {
+        handleKickedByHost(err.message);
+        return;
+      }
+      setErrorMessage(toFriendlyError(err.message));
+    });
     clientRef.current = client;
     return client;
-  }, [clientRef, handleServerMessage, handleSnapshot, initialCoopServer, setClientStatus, setErrorMessage]);
+  }, [clientRef, handleKickedByHost, handleServerMessage, handleSnapshot, initialCoopServer, setClientStatus, setErrorMessage]);
 
   const createRoom = useCallback(async () => {
     if (creating) return;
@@ -274,7 +299,7 @@ export const useCoopAdventure = ({
       setRoomCode(created.code);
       sessionStore.save({ roomCode: created.code, playerId: client.getPlayerId(), sessionToken: client.getSessionToken(), fighter: fighterRef.current, savedAt: Date.now() }, { persistent: true });
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to create Adventure Co-Op room.');
+      setErrorMessage(toFriendlyError(err, 'Couldn’t create an Adventure Co-Op room. Please try again.'));
       setClientStatus('error');
     } finally { setCreating(false); }
   }, [creating, disposeClient, ensureClient, setClientStatus, setCreating, setErrorMessage, setRoomCode]);
@@ -303,6 +328,13 @@ export const useCoopAdventure = ({
     sessionStore.clear(code); disposeClient(); resetCoreState(); setNotice(null); setOptimisticMovesExhausted(false);
     lastLaunchFightIdRef.current = null; lastPreviewedSelectionRef.current = null; lastLobbySyncHashRef.current = null;
   }, [clientRef, disposeClient, resetCoreState, roomCode, setNotice, snapshotRef]);
+
+  const kickPlayer = useCallback((targetPlayerId: string) => {
+    if (!targetPlayerId) return;
+    clientRef.current?.kickPlayer?.(targetPlayerId);
+  }, [clientRef]);
+
+  const clearError = useCallback(() => { setErrorMessage(null); }, [setErrorMessage]);
 
   const reconnectRoom = useCallback(() => { clientRef.current?.reconnectNow?.(); }, [clientRef]);
 
@@ -443,7 +475,7 @@ export const useCoopAdventure = ({
     players, localPlayer, allies, selectedLevelId: snapshot?.adventureLevelId ?? snapshot?.fight?.levelId ?? null,
     spectatingFight, localMovesExhausted, movesExhaustedByPlayer, partySize, hpMultiplier: partySize,
     canStartFight, allGuestsReady, readyCount, connectedCount, activeFight, lastFightComparison, lastFightBreakdowns,
-    combatSession, createRoom, joinRoom, leaveRoom, reconnectRoom, toggleReady, selectLevel, startFight,
+    combatSession, createRoom, joinRoom, leaveRoom, kickPlayer, clearError, reconnectRoom, toggleReady, selectLevel, startFight,
     returnToMap, syncFighterAndWardrobe, reportMovesExhausted, submitFightBreakdown,
   };
 };

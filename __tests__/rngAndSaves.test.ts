@@ -236,7 +236,10 @@ describe('[TP-18] save backup codes, version > 1 fallback & transactional evolut
     expect(code.startsWith(`${SAVE_BACKUP_PREFIX}:`)).toBe(true);
     const badRes = importFullSaveBackup(`${code.slice(0, -1)}${code.endsWith('A') ? 'B' : 'A'}`);
     expect(badRes.ok).toBe(false);
-    if (!badRes.ok) expect(badRes.error).toMatch(/checksum/i);
+    if (!badRes.ok) {
+      expect(badRes.error).toMatch(/incomplete|altered|copy the full code/i);
+      expect(badRes.error).not.toMatch(/checksum|base64|json/i);
+    }
     for (const invalid of ['', 'PRISM1:000000:abc', `${SAVE_BACKUP_PREFIX}:BADCHK:`]) expect(decodeFullSaveBackup(invalid).ok).toBe(false);
 
     mem.clear(); resetSpireStorage();

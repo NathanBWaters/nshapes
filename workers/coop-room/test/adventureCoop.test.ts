@@ -285,4 +285,54 @@ describe('Adventure Mode Multi-Wave Bosses, Move-Limited Levels, 4D/5D Hits & Ma
     await expectPhase(stub, 'defeat');
     closeAll(p1, p2);
   });
+
+  it('supports host-only KICK_PLAYER in lobby and mid-fight (rescaling active boss HP and ignoring spectators) with friendly errors', async () => {
+    expect(parseClientMessage({ type: 'KICK_PLAYER', targetPlayerId: 'p2' })).toEqual({ type: 'KICK_PLAYER', targetPlayerId: 'p2' });
+    expect(parseClientMessage({ type: 'KICK_PLAYER', targetPlayerId: '' })).toBeNull();
+
+    const { code, stub, p1, p2 } = await setupAdventureRoom([['p1', 'HostTabby', 'Orange Tabby'], ['p2', 'Fox', 'Sly Fox']], '1-5');
+    const p3 = await joinClient(code, 'p3', 'Corgi', { fighter: 'Corgi' }, strict);
+
+    // Guest cannot kick Host
+    p2.send({ type: 'KICK_PLAYER', targetPlayerId: 'p1' });
+    const notHostErr = await p2.waitType('ERROR', m => m.code === 'NOT_HOST');
+    expect(notHostErr.message).not.toMatch(/malformed|payload/i);
+
+    // Host cannot kick self
+    p1.send({ type: 'KICK_PLAYER', targetPlayerId: 'p1' });
+    await p1.waitType('ERROR', m => m.code === 'INVALID_MESSAGE');
+
+    // Malformed payload returns friendly error (no "Malformed" jargon)
+    p1.ws.send('not-valid-json{{{');
+    const badPayloadErr = await p1.waitType('ERROR', m => m.code === 'INVALID_MESSAGE' && /sync|party/i.test(m.message));
+    expect(badPayloadErr.message).not.toMatch(/malformed|payload/i);
+
+    // Start 3P fight at 600 HP (200 HP per player), deal 300 dmg -> 300/600 HP
+    p1.send({ type: 'START_FIGHT', fightId: 'kick-rescale-f1', nodeId: '1-5', levelId: '1-5', foeName: 'Bramble Boar', bossMaxHp: 600, waveMaxHps: [600, 900], totalWaves: 2, timerSec: 120 });
+    await p3.waitType('FIGHT_STARTED', m => m.fight.fightId === 'kick-rescale-f1');
+    p1.send({ type: 'DEAL_DAMAGE', amount: 300, combo: 2 });
+    await p2.waitType('BOSS_DAMAGED', m => m.bossHp === 300);
+
+    // Mid-fight spectator joins and gets kicked — HP must NOT rescale for a spectator!
+    const p4Spec = await joinClient(code, 'p4', 'SpecPanda', { fighter: 'Panda' }, strict);
+    expect(playerOf(p4Spec.initSnap.snapshot, 'p4')?.spectatingFight).toBe(true);
+    p1.send({ type: 'KICK_PLAYER', targetPlayerId: 'p4' });
+    const specKickErr = await p4Spec.waitType('ERROR', m => m.code === 'KICKED_BY_HOST');
+    expect(specKickErr.message).toMatch(/removed from the party/i);
+    await p2.waitType('SNAPSHOT', m => !m.snapshot.players.some(p => p.playerId === 'p4'));
+    expect((await getSnap(stub))?.fight?.bossMaxHp).toBe(600);
+    expect((await getSnap(stub))?.fight?.bossHp).toBe(300);
+
+    // Kick active participant p3 mid-fight: 3P -> 2P rescales 600/300 -> 400/200 and wave 2 900 -> 600
+    const p1SnapIdx = p1.messages.length;
+    p1.send({ type: 'KICK_PLAYER', targetPlayerId: 'p3' });
+    const p3KickErr = await p3.waitType('ERROR', m => m.code === 'KICKED_BY_HOST');
+    expect(p3KickErr.message).toMatch(/removed from the party/i);
+    const rescaled = await p1.waitType('SNAPSHOT', m => m.snapshot.players.length === 2 && m.snapshot.fight?.bossMaxHp === 400, { afterIdx: p1SnapIdx });
+    expect(rescaled.snapshot.fight?.bossHp).toBe(200);
+    expect(rescaled.snapshot.fight?.waveMaxHps).toEqual([400, 600]);
+    expect(rescaled.snapshot.fight?.activeFighterIds).toEqual(['p1', 'p2']);
+
+    closeAll(p1, p2, p3, p4Spec);
+  });
 });

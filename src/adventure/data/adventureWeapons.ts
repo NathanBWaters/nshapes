@@ -120,8 +120,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
             : `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s (÷4 trait bonus while active) and gives every card on the board +${num(focus)} temporary Card Power.`,
         shortDescription:
           dbl > 0
-            ? `Every ${every}th match: simplify ${num(v.seconds)}s (${dbl}% 2-trait · ÷4) & +${num(focus)} Card Power`
-            : `Every ${every}th match: simplify ${num(v.seconds)}s (÷4) & +${num(focus)} Card Power`,
+            ? `Every ${every}th match: simplify ${num(v.seconds)}s (${dbl}% for 2 traits) & +${num(focus)} Card Power`
+            : `Every ${every}th match: simplify board ${num(v.seconds)}s & +${num(focus)} Card Power`,
       };
     },
   },
@@ -201,8 +201,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     },
     build: v => ({
       rules: pinata(d1(v.chance), d1(v.bounty)),
-      description: `Puts a Sticky Piñata badge on 1 card at battle start, and each match has a ${num(v.chance)}% chance to add another. Match a Piñata once to crack it, then match it again to burst it open for +${num(v.bounty)} bonus damage.`,
-      shortDescription: `Sticky Piñata card at battle start (${num(v.chance)}% on matches) — match twice for +${num(v.bounty)}`,
+      description: `Marks 1 card as a Sticky Piñata at battle start, and each match has a ${num(v.chance)}% chance to add another. Match a Piñata twice to burst it open for +${num(v.bounty)} bonus damage.`,
+      shortDescription: `Sticky Piñata at battle start (${num(v.chance)}% on matches) — match twice for +${num(v.bounty)}`,
     }),
   },
 
@@ -311,8 +311,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     stats: { damage: { label: 'Damage per Mark', unit: 'dmg', base: 4, perLevel: 1.5 } },
     build: v => ({
       modifiers: { magnetDamage: d1(v.damage) },
-      description: `Leaves a Mark on 1 random card at battle start and after each match (up to 5 Marks on a card). Each Mark you match deals +${num(v.damage)} base damage.`,
-      shortDescription: `Leaves random Marks (up to 5/card): +${num(v.damage)} damage per Mark`,
+      description: `Marks 1 card after each match (and at battle start) — match any Marked card for +${num(v.damage)} bonus damage (stacks up to 5×)!`,
+      shortDescription: `Marks 1 card per match — match it for +${num(v.damage)} damage (up to 5×)`,
     }),
   },
 
@@ -420,8 +420,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
       const step = d1(v.step);
       return {
         modifiers: { snowballStep: step },
-        description: `Starts at 0. Every clean match adds +${num(step)} base damage to your next matches with no limit. If you make a mistake, it resets to 0.`,
-        shortDescription: `Starts at 0; +${num(step)} per clean match forever, resets on mistake`,
+        description: `Every match in a row adds +${num(step)} damage (no limit!). A mistake resets it to 0.`,
+        shortDescription: `+${num(step)} damage per match in a row (no limit); resets on a mistake`,
       };
     },
   },
