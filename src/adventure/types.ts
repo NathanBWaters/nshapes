@@ -130,7 +130,7 @@ export interface ParrySpec {
   bossEnrageDeltaMs?: number; alternateCounter?: ParryRequirement; perfectParryTimeStealSec?: number;
 }
 export interface RunReliefOptions {
-  tailwindActive?: boolean; cauldronWager?: 0 | 1 | 2; extraHearts?: number; timerScale?: number;
+  tailwindActive?: boolean; extraHearts?: number; timerScale?: number;
   parryWindupScale?: number; foeHpScale?: number; coinMultiplier?: number; starCap?: number;
   activeChallengeIds?: readonly string[]; challengeModifier?: ChallengeModifierSpec;
 }
@@ -303,7 +303,7 @@ export interface AdventureSave {
   unlockedEvolutions: string[]; discoveredEvolutions: string[]; legacyEvoMigrated?: boolean;
   musicOn: boolean; effectsOn: boolean; revealedPaths: string[];
   claimedMapKeys: Record<string, CharacterName>; consecutiveLosses?: Record<string, number>;
-  hiddenPurse?: number; cauldronWager?: 0 | 1 | 2; tailwindActive?: boolean;
+  hiddenPurse?: number; tailwindActive?: boolean;
   bestFoeHpPct?: Record<string, number>; endingSeen?: boolean; defeatedFinaleBosses?: FinaleBossSlug[];
 }
 
@@ -442,7 +442,7 @@ export interface RunState {
   trapsDefused: number; explosionsTriggered: number; bonusCardsMatched: number; pinatasMatched?: number;
   fightMetrics: FightMetrics; parry: ParryState | null; parriesLanded: number; perfectParriesLanded: number;
   lastSetIgnition: SetIgnition | null; sacrificeCooldownMs?: number; sacrificeUsedThisWave?: boolean;
-  mistakeRewardUsedThisSet?: boolean; relief?: RunReliefOptions; tailwindActive?: boolean; cauldronWager?: 0 | 1 | 2;
+  mistakeRewardUsedThisSet?: boolean; relief?: RunReliefOptions; tailwindActive?: boolean;
   activeChallengeIds?: string[]; activeChallengeModifier?: ChallengeModifierSpec; completedChallengeIds?: string[];
   devClockFrozen?: boolean; isCoop?: boolean; caged?: boolean; openingTutorial?: OpeningTutorialState | null;
 }

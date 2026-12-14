@@ -143,44 +143,33 @@ describe('Social UI: RivalComparisonCard, LeaderboardModal & SpectatorReplayModa
     fireEvent.press(view.getByTestId('spectator-save-video')); expect(onSaveVideo).toHaveBeenCalledTimes(1);
   });
 
-  it('replays wagered (cauldronWager: 2) and Friendly Tailwind fights bit-for-bit deterministically in replayFight, replayMoveSnapshot, and SpectatorReplayModal', () => {
+  it('replays Friendly Tailwind and standard fights bit-for-bit deterministically in replayFight, replayMoveSnapshot, and SpectatorReplayModal', () => {
     const level = getLevel('2-8');
-    const wagerSave = { ...createMaxedSave(), coinsUnlocked: true, coins: 500, cauldronWager: 2 as const, tailwindActive: false };
-    const relief = resolveRunReliefOptions(level, wagerSave);
-    expect(relief).toMatchObject({ cauldronWager: 2, foeHpScale: 1.5, parryWindupScale: 0.8 });
+    const tailwindSave = { ...createMaxedSave(), tailwindActive: true, consecutiveLosses: { [level.id]: 2 } };
+    const twRelief = resolveRunReliefOptions(level, tailwindSave);
+    expect(twRelief).toMatchObject({ tailwindActive: true, foeHpScale: 1, parryWindupScale: 1.25 });
 
-    const { live, rec } = recordRunSteps(level, wagerSave, 7771, 3, { preTicks: 4, relief });
-    expect(live.foeMaxHp).toBe(Math.round(level.foes[0].hp * 1.5));
+    const { live, rec } = recordRunSteps(level, tailwindSave, 7771, 3, { preTicks: 4, relief: twRelief });
+    expect(live.foeMaxHp).toBe(level.foes[0].hp);
 
-    const replayed = replayFight(level, wagerSave, rec);
-    expect(replayed).toMatchObject({ foeMaxHp: live.foeMaxHp, foeHp: live.foeHp, totalDamage: live.totalDamage, matches: live.matches, elapsedMs: live.elapsedMs, cauldronWager: 2 });
-    expect(replayed.relief?.parryWindupScale).toBe(0.8);
+    const replayed = replayFight(level, tailwindSave, rec);
+    expect(replayed).toMatchObject({ foeMaxHp: live.foeMaxHp, foeHp: live.foeHp, totalDamage: live.totalDamage, matches: live.matches, elapsedMs: live.elapsedMs, tailwindActive: true, maxHearts: live.maxHearts });
+    expect(replayed.relief?.parryWindupScale).toBe(1.25);
     expect(live.parry).not.toBeNull();
     expect(replayed.parry).toEqual(live.parry);
     expect(replayed.parry?.spec.windupMs).toBe(live.parry?.spec.windupMs);
 
-    const snap = replayMoveSnapshot(level, wagerSave, rec, 0)!;
+    const snap = replayMoveSnapshot(level, tailwindSave, rec, 0)!;
     expect(snap).not.toBeNull();
     expect([snap.foeMaxHp, snap.entry.damage]).toEqual([live.foeMaxHp, live.log[0].damage]);
 
-    const tailwindSave = { ...createMaxedSave(), tailwindActive: true, consecutiveLosses: { [level.id]: 2 } };
-    const twRelief = resolveRunReliefOptions(level, tailwindSave);
-    expect(twRelief.tailwindActive).toBe(true);
-    const twRec = new FightRecorder(7771);
-    let twLive = createRun(level, tailwindSave, { seed: 7771, relief: twRelief });
-    twRec.record({ type: 'TICK', ms: 500 }, twLive);
-    twLive = runReducer(twLive, { type: 'TICK', ms: 500 });
-    const twReplayed = replayFight(level, tailwindSave, twRec.toJSON());
-    expect(twReplayed).toMatchObject({ tailwindActive: true, maxHearts: twLive.maxHearts, foeMaxHp: twLive.foeMaxHp });
-    expect(twReplayed.relief?.parryWindupScale).toBe(1.25);
-
-    const wagerReplay = makeRivalReplay({
-      replayId: 'RPLWAGER2', scope: `adventure:${level.id}`, displayName: 'WagerAce', fighter: wagerSave.selectedFighter,
-      friendCode: 'WAGR22', seed: 7771, stats: { ...RIVAL_ENTRY.stats, totalDamage: live.totalDamage, matches: live.matches },
+    const twReplay = makeRivalReplay({
+      replayId: 'RPLTWIND2', scope: `adventure:${level.id}`, displayName: 'TailwindAce', fighter: tailwindSave.selectedFighter,
+      friendCode: 'TWND22', seed: 7771, stats: { ...RIVAL_ENTRY.stats, totalDamage: live.totalDamage, matches: live.matches },
       build: { ...RIVAL_ENTRY.build, levelId: level.id },
-      replayBundle: { recordingJson: JSON.stringify(rec), saveSnapshotJson: JSON.stringify(extractReplaySaveSnapshot(wagerSave)) },
+      replayBundle: { recordingJson: JSON.stringify(rec), saveSnapshotJson: JSON.stringify(extractReplaySaveSnapshot(tailwindSave)) },
     });
-    const view = render(<SpectatorReplayModal visible replay={wagerReplay} onClose={noop} />);
+    const view = render(<SpectatorReplayModal visible replay={twReplay} onClose={noop} />);
     expect(view.getByText(new RegExp(`/ ${live.foeMaxHp}\\b`))).toBeTruthy();
     view.unmount();
   });

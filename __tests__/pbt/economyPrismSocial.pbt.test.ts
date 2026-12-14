@@ -3,7 +3,7 @@
  *
  * High-ROI randomized fast-check properties fencing off all 3 Layer 3 domains:
  *  1. Adventure Progression, 176-Bounty DAG, 1:1 Golden Rescue Map Keys, Workshop
- *     Coin Conservation (`fc.commands`), Relief/Cauldron Wager/Retreat Laws, and
+ *     Coin Conservation (`fc.commands`), Relief/Retreat Coins Laws, and
  *     Hostile Hydration (`reconcileUnlocks` / `hydrateAdventureSave`).
  *  2. Battle History retention, `REPLAY_LIMIT`, finite non-negative `damagePerMinute` /
  *     `bestDpmOn` / `summarize`, extreme-input `formatWhen` / `formatDuration` safety,
@@ -29,19 +29,12 @@ import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { FIGHTERS, STARTING_FIGHTERS } from '@/adventure/data/fighters';
 import { LEVELS, PRACTICE_LEVELS } from '@/adventure/data/levels';
 import { MAP_KEYS, isMapKeyReached } from '@/adventure/data/mapKeys';
-import {
-  CAULDRON_WAGERS,
-  canAffordCauldronWager,
-  computeRetreatCoins,
-  isCauldronAvailable,
-  type CauldronWagerTier,
-} from '@/adventure/data/relief';
+import { computeRetreatCoins } from '@/adventure/data/relief';
 import { starRewards } from '@/adventure/data/rewards';
 import { UPGRADES } from '@/adventure/data/upgrades';
 import { MAX_TUNING_TIER, TUNING_COSTS, weaponStatLines } from '@/adventure/data/weaponStats';
 import {
   STARTER_EVOLUTION_ID,
-  applyLevelResult,
   applyRetreatResult,
   buyTuning,
   buyUpgrade,
@@ -57,7 +50,6 @@ import {
   refundTuning,
   refundUpgrade,
   refundableCoins,
-  setCauldronWager,
   toggleCharm,
   tuningSpent,
   unequipCharm,
@@ -118,10 +110,6 @@ const TUNABLE_WEAPON_STATS: readonly { weaponId: string; statKey: string }[] = A
 
 const UPGRADE_IDS: readonly string[] = UPGRADES.map(u => u.id);
 const ALL_CAMPAIGN_LEVELS: readonly LevelDef[] = [...LEVELS, ...PRACTICE_LEVELS];
-const WORLD2_PLUS_LEVELS: readonly LevelDef[] = LEVELS.filter(
-  l => !l.rules.sandbox && !l.rules.noGear && !l.id.startsWith('1-')
-);
-const WORLD1_LEVELS: readonly LevelDef[] = LEVELS.filter(l => l.id.startsWith('1-'));
 
 const INVISIBLE_OR_CONTROL_RE =
   /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/;
@@ -147,7 +135,7 @@ const INVISIBLE_CHARS = [
 ] as const;
 
 // =============================================================================
-// MODULE 1: Adventure Progression, Bounties, Map Keys, Workshop & Relief/Wager
+// MODULE 1: Adventure Progression, Bounties, Map Keys, Workshop & Relief
 // =============================================================================
 
 describe('PBT 4.0 Layer 3 — Module 1: Adventure Progression, Bounties, Map Keys, Workshop & Relief', () => {
@@ -400,102 +388,29 @@ describe('PBT 4.0 Layer 3 — Module 1: Adventure Progression, Bounties, Map Key
     );
   });
 
-  it('enforces Cauldron Wager tier/eligibility/affordability gates and Retreat stake forfeiture laws', () => {
+  it('enforces Retreat Coin retention laws cleanly across all campaign and sandbox stages without deducting coins', () => {
     fc.assert(
       fc.property(
         fc.constantFrom(...ALL_CAMPAIGN_LEVELS),
         fc.integer({ min: 0, max: 500 }),
         fc.boolean(),
-        fc.constantFrom<number>(-2, -1, 0, 1, 2, 3, 99, Number.NaN),
-        fc.integer({ min: 0, max: 3 }),
+        fc.integer({ min: 0, max: 12 }),
         fc.integer({ min: 0, max: 200 }),
-        (level, startCoins, coinsUnlocked, rawTier, stars, runCoins) => {
+        (level, startCoins, coinsUnlocked, matches, runCoins) => {
           const base: AdventureSave = {
             ...createNewSave(),
             coins: startCoins,
             lifetimeCoins: startCoins,
             coinsUnlocked,
           };
-
-          // setCauldronWager must reject all invalid tiers and unaffordable tiers
-          const afterSet = setCauldronWager(base, rawTier as CauldronWagerTier);
-          const isValidTier = rawTier === 0 || rawTier === 1 || rawTier === 2;
-          if (!isValidTier || (rawTier > 0 && !canAffordCauldronWager(base, rawTier as CauldronWagerTier))) {
-            expect(afterSet).toBe(base);
-          } else {
-            expect(afterSet.cauldronWager).toBe(rawTier);
-          }
-
-          // applyLevelResult must NEVER settle an ineligible/unaffordable/invalid wager even via explicit opts
-          const res = applyLevelResult(base, level, stars, runCoins, undefined, {
-            cauldronWager: rawTier as CauldronWagerTier,
-          });
-          expect(res.save.coins).toBeGreaterThanOrEqual(0);
-          expect([0, 1, 2]).toContain(res.save.cauldronWager);
-
-          const eligible =
-            !level.rules.sandbox &&
-            (rawTier === 1 || rawTier === 2) &&
-            isCauldronAvailable(level, base) &&
-            canAffordCauldronWager(base, rawTier as CauldronWagerTier);
-          if (!eligible) {
-            expect(res.cauldronWager ?? 0).toBe(0);
-            expect(res.wagerStakeDelta ?? 0).toBe(0);
-          } else {
-            const stake = CAULDRON_WAGERS[rawTier as 1 | 2].stakeCoins;
-            expect(res.cauldronWager).toBe(rawTier);
-            if (stars >= 2) expect(res.wagerStakeDelta).toBe(stake);
-            else if (stars === 1) expect(res.wagerStakeDelta).toBe(0);
-            else expect(res.wagerStakeDelta).toBe(-stake);
-          }
+          const ret = applyRetreatResult(base, level, { matches, coins: runCoins });
+          const expectedRetained = level.rules.sandbox ? 0 : computeRetreatCoins(matches, runCoins, coinsUnlocked);
+          expect(ret.coinsRetained).toBe(expectedRetained);
+          expect(ret.save.coins).toBe(startCoins + expectedRetained);
+          expect(ret.save.lifetimeCoins).toBe(startCoins + expectedRetained);
         }
       ),
       pbtParams({ numRuns: 100 })
-    );
-
-    // Retreat stake-dodge prevention (Bug #2) + non-wagered retreat parity
-    fc.assert(
-      fc.property(
-        fc.constantFrom(...WORLD2_PLUS_LEVELS),
-        fc.constantFrom<1 | 2>(1, 2),
-        fc.integer({ min: 0, max: 12 }),
-        fc.integer({ min: 0, max: 120 }),
-        fc.integer({ min: 150, max: 600 }),
-        (level, wagerTier, matches, runCoins, startCoins) => {
-          const stake = CAULDRON_WAGERS[wagerTier].stakeCoins;
-          const wageredSave: AdventureSave = {
-            ...createNewSave(),
-            coinsUnlocked: true,
-            coins: startCoins,
-            lifetimeCoins: startCoins,
-            cauldronWager: wagerTier,
-          };
-          const ret = applyRetreatResult(wageredSave, level, {
-            matches,
-            coins: runCoins,
-            cauldronWager: wagerTier,
-          });
-          const expectedRetained = computeRetreatCoins(matches, runCoins, true);
-          expect(ret.coinsRetained).toBe(expectedRetained);
-          expect(ret.wagerStakeDelta).toBe(-stake);
-          expect(ret.save.coins).toBe(Math.max(0, startCoins + expectedRetained - stake));
-          // Cannot dodge wager loss by retreating with < 5 matches
-          if (matches < 5) {
-            expect(ret.save.coins).toBe(startCoins - stake);
-          }
-
-          // World 1 level: wager is NOT eligible, so retreat never forfeits stake
-          const w1Level = WORLD1_LEVELS[0];
-          const w1Ret = applyRetreatResult(wageredSave, w1Level, {
-            matches,
-            coins: runCoins,
-            cauldronWager: wagerTier,
-          });
-          expect(w1Ret.wagerStakeDelta ?? 0).toBe(0);
-          expect(w1Ret.save.coins).toBe(startCoins + expectedRetained);
-        }
-      ),
-      pbtParams({ numRuns: 60 })
     );
   });
 
@@ -576,8 +491,8 @@ describe('PBT 4.0 Layer 3 — Module 1: Adventure Progression, Bounties, Map Key
             expect(MAP_KEYS.some(k => k.id === keyId)).toBe(true);
           }
 
-          // 3. Relief fields & idempotence
-          expect([0, 1, 2]).toContain(h.cauldronWager);
+          // 3. Retired fields stripped & strict idempotence
+          expect('cauldronWager' in h).toBe(false);
           expect(h.coins).toBeGreaterThanOrEqual(0);
           expect(reconcileUnlocks(h)).toEqual(h);
           expect(hydrateAdventureSave(h)).toEqual(h);

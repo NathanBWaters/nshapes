@@ -6,14 +6,14 @@
  *   - All World 2–5 Bosses (`2-10`, `3-10`, `4-11`, `5-5`)
  *   - All World 2–3 Fighter Trials (`2-5C`, `2-8B`, `2-9P`, `3-5P`)
  *   - 5-trait endgame board (`4-11(5T)`)
- * all under Starfall Wager +2 (+50% foe HP, faster parry wind-up).
+ * all under high-HP stress scaling (+50% foe HP, 20% faster parry wind-up).
  *
  * Enforces hard guardrails against:
  *   - Turn-0 evolution auto-ignition (`maxSet0Evos === 0`)
  *   - Turn-1 evolution spikes (post-`MIN_EVOLUTION_TARGET = 3`: `maxSet1Evos === 0` across
  *     all World 2–3 Bosses & Trials and all non-burn-cascade shells; `<= 1` global cap)
  *   - Turn-2 evolution cascades (`maxSet2Evos <= 2` on campaign bosses/trials, `<= 3` on 5T)
- *   - Starfall Wager (+2) boss/trial blowouts (`< 4.5` avg Sets or `< 4` min Sets)
+ *   - 1.5× stress boss/trial blowouts (`< 4.5` avg Sets or `< 4` min Sets)
  *
  * Set RED_TEAM_REPORT=1 to print the full formatted ASCII audit table.
  */
@@ -24,6 +24,7 @@ import {
   CAMPAIGN_TRIAL_SWEEP_LEVELS,
   FIVE_TRAIT_ATTRIBUTES,
   RED_TEAM_GUARDRAILS,
+  STRESS_ENCOUNTER_MODIFIER,
   auditRedTeam,
   buildCampaignBossTrialSweepCases,
   buildRedTeamLevel,
@@ -36,7 +37,6 @@ import {
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { getLevel } from '@/adventure/data/levels';
 import { resolveParrySpec } from '@/adventure/data/parry';
-import { getCauldronWager } from '@/adventure/data/relief';
 
 const AUDIT_RUNS = 5;
 const WORLD_2_3_LEVELS = new Set<string>(['2-5C', '2-8B', '2-9P', '2-10', '3-5P', '3-10']);
@@ -71,40 +71,39 @@ describe('Red-Team archetype shells — data integrity & progression', () => {
     });
   });
 
-  it('applies Starfall Cauldron wager (+2) HP and parry wind-up scaling cleanly via getCauldronWager', () => {
+  it('applies high-HP stress (+50% HP, 20% faster parry wind-up) scaling cleanly via buildRedTeamLevel', () => {
     const base = getLevel('2-9P');
     const originalHp = base.foes[0].hp;
-    const wager2 = getCauldronWager(2);
-    const scaled = buildRedTeamLevel('2-9P', { cauldronWager: 2 });
+    const scaled = buildRedTeamLevel('2-9P', STRESS_ENCOUNTER_MODIFIER);
 
     expect(scaled).not.toBe(base);
     expect(base.foes[0].hp).toBe(originalHp);
-    expect(scaled.foes[0].hp).toBe(Math.round(originalHp * wager2.foeHpScale));
+    expect(scaled.foes[0].hp).toBe(Math.round(originalHp * STRESS_ENCOUNTER_MODIFIER.foeHpScale));
     expect(scaled.foes[0].hp).toBeGreaterThan(originalHp);
 
     const baseParry = resolveParrySpec(base, base.foes[0]);
     const scaledParry = resolveParrySpec(scaled, scaled.foes[0]);
     expect(baseParry).not.toBeNull();
     expect(scaledParry).not.toBeNull();
-    expect(scaledParry!.windupMs).toBe(Math.max(4000, Math.round(baseParry!.windupMs * wager2.parryWindupScale)));
+    expect(scaledParry!.windupMs).toBe(Math.max(4000, Math.round(baseParry!.windupMs * STRESS_ENCOUNTER_MODIFIER.parryWindupScale)));
   });
 });
 
-describe('runRedTeamShell & searchRunawayBelt — 3-trait and 4/5-trait Starfall +2 coverage', () => {
+describe('runRedTeamShell & searchRunawayBelt — 3-trait and 4/5-trait stress coverage', () => {
   it('simulates both 3-trait (2-9P, 2-10, 3-10) and 4/5-trait (4-11 Surge & 5-trait) encounters deterministically', () => {
     const shell = getRedTeamShell('axolotl-tidal-counter')!;
 
-    const std29P = runRedTeamShell(shell, '2-9P', { cauldronWager: 0, runs: 3 });
-    const sf29P = runRedTeamShell(shell, '2-9P', { cauldronWager: 2, runs: 3 });
-    const sf29PRepeat = runRedTeamShell(shell, '2-9P', { cauldronWager: 2, runs: 3 });
+    const std29P = runRedTeamShell(shell, '2-9P', { foeHpScale: 1, runs: 3 });
+    const sf29P = runRedTeamShell(shell, '2-9P', { ...STRESS_ENCOUNTER_MODIFIER, runs: 3 });
+    const sf29PRepeat = runRedTeamShell(shell, '2-9P', { ...STRESS_ENCOUNTER_MODIFIER, runs: 3 });
 
     expect(sf29P).toEqual(sf29PRepeat);
     expect(sf29P.traits).toBe(3);
-    expect(sf29P.cauldronWager).toBe(2);
+    expect(sf29P.foeHpScale).toBe(1.5);
     expect(sf29P.avgDamage).toBeGreaterThan(std29P.avgDamage);
 
     for (const levelId of ['2-10', '3-10', '4-11'] as const) {
-      const r = runRedTeamShell(shell, levelId, { cauldronWager: 2, runs: 2 });
+      const r = runRedTeamShell(shell, levelId, { ...STRESS_ENCOUNTER_MODIFIER, runs: 2 });
       expect(r.winRate).toBeGreaterThanOrEqual(0);
       expect(r.winRate).toBeLessThanOrEqual(1);
       expect(r.avgSets).toBeGreaterThan(0);
@@ -116,7 +115,7 @@ describe('runRedTeamShell & searchRunawayBelt — 3-trait and 4/5-trait Starfall
     }
 
     const fiveTrait = runRedTeamShell(shell, '4-11', {
-      cauldronWager: 2,
+      ...STRESS_ENCOUNTER_MODIFIER,
       runs: 2,
       attributes: FIVE_TRAIT_ATTRIBUTES,
       boardSize: 18,
@@ -127,16 +126,16 @@ describe('runRedTeamShell & searchRunawayBelt — 3-trait and 4/5-trait Starfall
     expect(fiveTrait.avgDamage).toBeGreaterThan(0);
   });
 
-  it('searchRunawayBelt deterministically discovers valid synergistic belts on 3-trait and 4/5-trait Starfall +2 levels', () => {
+  it('searchRunawayBelt deterministically discovers valid synergistic belts on 3-trait and 4/5-trait stress levels', () => {
     const res3T = searchRunawayBelt('Emperor Penguin', '2-9P', {
-      cauldronWager: 2,
+      ...STRESS_ENCOUNTER_MODIFIER,
       maxEvaluations: 15,
       runsPerCandidate: 2,
       finalRuns: 3,
       seed: 17,
     });
     const res3TRepeat = searchRunawayBelt('Emperor Penguin', '2-9P', {
-      cauldronWager: 2,
+      ...STRESS_ENCOUNTER_MODIFIER,
       maxEvaluations: 15,
       runsPerCandidate: 2,
       finalRuns: 3,
@@ -148,10 +147,10 @@ describe('runRedTeamShell & searchRunawayBelt — 3-trait and 4/5-trait Starfall
     expect(res3T.evaluations).toBeLessThanOrEqual(15);
     expect(validateRedTeamShell(res3T.shell)).toEqual([]);
     expect(res3T.metrics.traits).toBe(3);
-    expect(res3T.metrics.cauldronWager).toBe(2);
+    expect(res3T.metrics.foeHpScale).toBe(1.5);
 
     const res5T = searchRunawayBelt('Corgi', '4-11', {
-      cauldronWager: 2,
+      ...STRESS_ENCOUNTER_MODIFIER,
       maxEvaluations: 12,
       runsPerCandidate: 2,
       finalRuns: 2,
@@ -168,12 +167,12 @@ describe('runRedTeamShell & searchRunawayBelt — 3-trait and 4/5-trait Starfall
   }, 60_000);
 });
 
-describe('Hard Red-Team balance guardrails (Campaign Boss & Trial Starfall +2 Blowout Sweep + 5-trait endgame)', () => {
+describe('Hard Red-Team balance guardrails (Campaign Boss & Trial 1.5× Stress Blowout Sweep + 5-trait endgame)', () => {
   let report: RedTeamAuditReport;
   const CASES_PER_SHELL = CAMPAIGN_BOSS_TRIAL_SWEEP_LEVELS.length + 1;
 
   beforeAll(() => {
-    const cases = buildCampaignBossTrialSweepCases({ cauldronWager: 2, includeFiveTrait: true });
+    const cases = buildCampaignBossTrialSweepCases({ ...STRESS_ENCOUNTER_MODIFIER, includeFiveTrait: true });
     report = auditRedTeam({ cases, runs: AUDIT_RUNS });
   }, 90_000);
 

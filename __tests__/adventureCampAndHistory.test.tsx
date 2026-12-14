@@ -134,7 +134,7 @@ describe('a battle record', () => {
     });
     let run = tick(createRun(frostLevel, save, {
       seed: 42, features: new Set(ALL_FEATURES),
-      relief: { cauldronWager: 2, tailwindActive: false, foeHpScale: 1.5, parryWindupScale: 0.8, coinMultiplier: 2 },
+      relief: { tailwindActive: false, foeHpScale: 1.5, parryWindupScale: 0.8, coinMultiplier: 1 },
     }), 2000, 500);
     for (let step = 0; step < 10 && !run.weaponEvolutions.some(e => e.phase === 'active'); step++) {
       run = runReducer(run, { type: 'DEV_ADVANCE_EVO', weaponId: 'blast-powder' });
@@ -146,7 +146,7 @@ describe('a battle record', () => {
     expect(replay).toMatchObject({
       appVersion: PKG_VERSION, levelName: 'Frost Vault', foeBaseHp: 200, foeMaxHp: 300,
       attributes: ['shape', 'color', 'number'], startingTimer: 120, timeLeft: 118, startingMoves: null, movesLeft: null,
-      shadingSurge: true, cauldronWager: 2, tailwindActive: false, foeHpScale: 1.5, parryWindupScale: 0.8,
+      shadingSurge: true, tailwindActive: false, foeHpScale: 1.5, parryWindupScale: 0.8,
       parryAttack: 'Frost Gust', parryCounter: 'color:red (All Orange Match)', parriesLanded: run.parriesLanded,
       perfectParriesLanded: run.perfectParriesLanded, evolutionLabTier: 3, passives: ['patience', 'deep_freeze'],
       weaponEvosTriggered: { 'blast-powder': 1 }, maxSimultaneousEvos: 1, biggestHit: run.biggestHit,
@@ -175,7 +175,7 @@ describe('a battle record', () => {
         { id: 'catalyst-prism', name: 'Catalyst Prism', level: 1, tuning: {} },
       ],
       difficulty: {
-        cauldronWager: 2, wagerLabel: 'Starfall Wager', tailwindActive: false, foeHpScale: 1.5, parryWindupScale: 0.8,
+        tailwindActive: false, foeHpScale: 1.5, parryWindupScale: 0.8,
         foeBaseHp: 200, foeMaxHp: 300, attributes: ['shape', 'color', 'number'], boardSize: replay.boardSize,
         timer: 120, timeLeft: 118, moves: null, movesLeft: null, shadingSurge: true,
         parry: { attack: 'Frost Gust', counter: 'color:red (All Orange Match)' },
@@ -212,15 +212,17 @@ describe('a battle record', () => {
       ],
     };
     expect(isFightReplayData(legacyReplay)).toBe(true);
-    const legacyRec = record({ at: 777, levelId: '1-4', replay: legacyReplay });
+    const legacyRec = record({ at: 777, levelId: '1-4', replay: { ...legacyReplay, cauldronWager: 2 } as FightReplayData });
     expect(isBattleRecord(legacyRec)).toBe(true);
-    expect(sanitizeBattleRecord(legacyRec)?.replay).toEqual(legacyReplay);
+    const sanitizedLegacy = sanitizeBattleRecord(legacyRec);
+    expect(sanitizedLegacy?.replay).toEqual(legacyReplay);
+    expect('cauldronWager' in (sanitizedLegacy?.replay ?? {})).toBe(false);
 
     const legacyJson = buildFightDebugJson(legacyReplay, buildReplayWeapons(legacyReplay.weapons, legacyReplay.weaponBuilds));
     expect(legacyJson).toMatchObject({
       appVersion: PKG_VERSION, level: '1-4', foe: 'Bramble', weapons: ['Blast Powder'],
       weaponDetails: [{ id: 'blast-powder', name: 'Blast Powder', level: 2, tuning: { explosionChance: 1 } }],
-      difficulty: { cauldronWager: 0, wagerLabel: 'Standard', tailwindActive: false, foeHpScale: 1, parryWindupScale: 1, foeBaseHp: null, foeMaxHp: 48, parry: null },
+      difficulty: { tailwindActive: false, foeHpScale: 1, parryWindupScale: 1, foeBaseHp: null, foeMaxHp: 48, parry: null },
       summary: { dpm: 96, biggestHit: 48, coins: 6, hearts: 4, maxHearts: 5, challengeMet: null, metrics: null },
     });
   });
@@ -350,7 +352,7 @@ describe('the results screen', () => {
     expect(parsed).toMatchObject({
       appVersion: PKG_VERSION, level: level.id, levelName: level.name,
       workshop: { evolutionLabTier: 2, upgrades: { evolution_lab: 2, heavy_hitter: 1 } },
-      difficulty: { cauldronWager: 0, wagerLabel: 'Standard', foeHpScale: 1 },
+      difficulty: { tailwindActive: false, foeHpScale: 1 },
     });
     expect(parsed.weaponDetails).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'blast-powder', name: 'Blast Powder', level: 1 })]));
     expect(parsed.summary.dpm).toBe(damagePerMinute(run));

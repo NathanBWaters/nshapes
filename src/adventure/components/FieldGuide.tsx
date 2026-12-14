@@ -177,7 +177,7 @@ const FieldGuide: React.FC<Props> = ({ save, onClose, onReplayWalkthrough, onJum
       ...(levelReached(save, '2-5') || levelReached(save, '2-6') ? ['• Swap 1♥ (2-6+): spend 1 Heart to redraw 3 clogged cards and blast the foe for 18 shockwave damage (needs 2+ Hearts).'] : []),
       ...(save.coinsUnlocked ? ['• Retreat & Coins: retreating after 5+ Matches lets you keep 50% of the coins you earned in that fight.'] : []),
       woodsOpen
-        ? '• Friendly Tailwind & Starfall Cauldron: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% clock/matches, and 25% slower Parries (1★ cap). In World 2+, wager coins in the Starfall Cauldron for tougher foes and up to 2× battle coins.'
+        ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% clock/matches, and 25% slower Parries (1★ cap).'
         : parryKnown
           ? '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥, +20% extra matches, and slower enemy attacks (1★ cap).'
           : '• Friendly Tailwind: after 2+ losses on a level, toggle Friendly Tailwind for +2 ♥ and +20% extra matches (1★ cap).',

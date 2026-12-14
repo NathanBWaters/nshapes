@@ -720,7 +720,6 @@ function DraftRecord(this: Draft, s: RunState, hooks: FightHooks, sc: DraftScrat
   this.mistakeRewardUsedThisSet = s.mistakeRewardUsedThisSet;
   this.relief = s.relief;
   this.tailwindActive = s.tailwindActive;
-  this.cauldronWager = s.cauldronWager;
   this.activeChallengeIds = s.activeChallengeIds;
   this.activeChallengeModifier = s.activeChallengeModifier;
   this.completedChallengeIds = s.completedChallengeIds;
@@ -936,7 +935,6 @@ function RunStateRecord(
   this.mistakeRewardUsedThisSet = d.mistakeRewardUsedThisSet;
   this.relief = d.relief;
   this.tailwindActive = d.tailwindActive;
-  this.cauldronWager = d.cauldronWager;
   this.activeChallengeIds = d.activeChallengeIds;
   this.activeChallengeModifier = d.activeChallengeModifier;
   this.completedChallengeIds = d.completedChallengeIds;
@@ -2586,7 +2584,7 @@ export const foldSetRuleDamage = (
 
 export const addCoins = (d: Draft, base: number) => {
   if (!d.features.has('coins') || base <= 0) return;
-  const reliefMult = d.relief?.cauldronWager ? 1 : (d.relief?.coinMultiplier ?? 1);
+  const reliefMult = d.relief?.coinMultiplier ?? 1;
   const amount = Math.max(1, Math.round(base * d.level.coinMultiplier * (1 + d.coinBonusPercent / 100) * reliefMult));
   const prevEarned = d.coinsEarnedThisFight ?? 0;
   const nextEarned = prevEarned + amount;

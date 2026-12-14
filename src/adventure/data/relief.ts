@@ -1,6 +1,6 @@
 /**
  * Difficulty Relief ("Friendly Tailwind"), World 3–5 Loss-Streak Stuck Nudge,
- * Pre-1-8 Hidden Purse, Retreat Coin Retention & "Starfall Cauldron" Upward Wager.
+ * Pre-1-8 Hidden Purse & Retreat Coin Retention.
  *
  * Pure data & helper functions consumed by progress.ts, save.ts, LevelPreview.tsx,
  * AdventureMode.tsx, AdventureRun.tsx, coach.ts, fightEvent.ts, and engine/run.ts.
@@ -8,9 +8,6 @@
 import type { AdventureSave, LevelDef, RunReliefOptions } from '../types';
 import { worldNumber } from './biomes';
 import { composeChallengeModifiers, levelChallengesOf } from './levelChallenges';
-
-/** Upward difficulty wager tier on LevelPreview (World 2+). */
-export type CauldronWagerTier = 0 | 1 | 2;
 
 export type { RunReliefOptions };
 
@@ -67,71 +64,6 @@ export const computeHiddenPurseDeposit = (matchesMade: number, foeHpPctRemaining
   );
 };
 
-// ─── Starfall Cauldron (World 2+ Optional Upward Coin Wager) ──────────────────
-
-export interface CauldronWagerDef {
-  tier: CauldronWagerTier;
-  id: 'standard' | 'bold' | 'starfall';
-  label: string;
-  shortLabel: string;
-  stakeCoins: number;
-  foeHpScale: number;
-  /** Multiplier on Parry wind-up duration (0.9 = 10% faster, 0.8 = 20% faster) */
-  parryWindupScale: number;
-  /** Multiplier on earned fight coin payout */
-  coinMultiplier: number;
-  summary: string;
-}
-
-export const CAULDRON_WAGERS: readonly CauldronWagerDef[] = [
-  {
-    tier: 0,
-    id: 'standard',
-    label: 'Standard',
-    shortLabel: '0 · Standard',
-    stakeCoins: 0,
-    foeHpScale: 1,
-    parryWindupScale: 1,
-    coinMultiplier: 1,
-    summary: 'Default rules, 1.0× coins.',
-  },
-  {
-    tier: 1,
-    id: 'bold',
-    label: 'Bold Wager',
-    shortLabel: '+1 · Bold (50)',
-    stakeCoins: 50,
-    foeHpScale: 1.25,
-    parryWindupScale: 0.9,
-    coinMultiplier: 1.5,
-    summary: '+25% foe HP, 10% faster Parries → 1.5× coins + 2× stake on Knock Out.',
-  },
-  {
-    tier: 2,
-    id: 'starfall',
-    label: 'Starfall Wager',
-    shortLabel: '+2 · Starfall (150)',
-    stakeCoins: 150,
-    foeHpScale: 1.5,
-    parryWindupScale: 0.8,
-    coinMultiplier: 2,
-    summary: '+50% foe HP, 20% faster Parries → 2.0× coins + 2× stake on Knock Out.',
-  },
-] as const;
-
-export const getCauldronWager = (tier: CauldronWagerTier | number | undefined): CauldronWagerDef =>
-  CAULDRON_WAGERS[tier === 1 || tier === 2 ? tier : 0];
-
-/** True when Starfall Cauldron wagers are available on this level (World 2+, non-practice, coins unlocked). */
-export const isCauldronAvailable = (level: LevelDef, save: Pick<AdventureSave, 'coinsUnlocked'>): boolean =>
-  !level.rules.sandbox && !level.rules.noGear && save.coinsUnlocked && worldNumber(level.biome) >= 2;
-
-/** True when the player can afford the chosen wager tier's upfront stake. */
-export const canAffordCauldronWager = (save: Pick<AdventureSave, 'coins'>, tier: CauldronWagerTier): boolean =>
-  (tier === 0 || tier === 1 || tier === 2) &&
-  Number.isFinite(save.coins) &&
-  save.coins >= getCauldronWager(tier).stakeCoins;
-
 /** Number of consecutive defeats recorded on a level. */
 export const consecutiveLossesFor = (
   save: Pick<AdventureSave, 'consecutiveLosses'>,
@@ -162,18 +94,13 @@ export const shouldEnableLossStreakNudge = (
 
 /**
  * Resolve the effective `RunReliefOptions` bundle for a level attempt.
- * Friendly Tailwind and Starfall Cauldron wagers are mutually exclusive (Tailwind takes
- * precedence when enabled, zeroing any wager stake).
+ * Friendly Tailwind takes precedence over toggleable challenge modifiers when enabled.
  */
 export const resolveRunReliefOptions = (
   level: LevelDef,
-  save: Pick<
-    AdventureSave,
-    'coins' | 'coinsUnlocked' | 'consecutiveLosses' | 'cauldronWager' | 'tailwindActive' | 'activeChallengeToggles'
-  >,
+  save: Pick<AdventureSave, 'consecutiveLosses' | 'tailwindActive' | 'activeChallengeToggles'>,
   overrides?: {
     tailwindActive?: boolean;
-    cauldronWager?: CauldronWagerTier;
     activeChallengeIds?: readonly string[];
   }
 ): RunReliefOptions => {
@@ -182,7 +109,6 @@ export const resolveRunReliefOptions = (
   if (tailwindActive) {
     return {
       tailwindActive: true,
-      cauldronWager: 0,
       extraHearts: FRIENDLY_TAILWIND.extraHearts,
       timerScale: FRIENDLY_TAILWIND.timerScale,
       parryWindupScale: FRIENDLY_TAILWIND.parryWindupScale,
@@ -199,67 +125,18 @@ export const resolveRunReliefOptions = (
   const activeChallengeIds = rawActiveIds.filter(id => validToggleIds.has(id));
   const challengeModifier = composeChallengeModifiers(levelChallenges, activeChallengeIds);
 
-  const requestedTier = overrides?.cauldronWager ?? save.cauldronWager ?? 0;
-  const wagerTier: CauldronWagerTier =
-    (requestedTier === 1 || requestedTier === 2) &&
-    isCauldronAvailable(level, save) &&
-    canAffordCauldronWager(save, requestedTier)
-      ? requestedTier
-      : 0;
-  const wager = getCauldronWager(wagerTier);
   const hpBonus = challengeModifier.foeHpBonusPct ?? 0;
   const parrySpeedBonus = challengeModifier.parrySpeedBonusPct ?? 0;
   const clockPenalty = challengeModifier.clockPenaltyPct ?? 0;
 
   return {
     tailwindActive: false,
-    cauldronWager: wager.tier,
     extraHearts: 0,
     timerScale: clockPenalty > 0 ? Math.max(0.5, 1 - clockPenalty) : 1,
-    parryWindupScale: Math.max(0.55, wager.parryWindupScale * (1 - parrySpeedBonus)),
-    foeHpScale: Math.round(wager.foeHpScale * (1 + hpBonus) * 1000) / 1000,
-    coinMultiplier: wager.coinMultiplier,
+    parryWindupScale: Math.max(0.55, 1 - parrySpeedBonus),
+    foeHpScale: Math.round((1 + hpBonus) * 1000) / 1000,
+    coinMultiplier: 1,
     ...(activeChallengeIds.length > 0 ? { activeChallengeIds, challengeModifier } : {}),
-  };
-};
-
-/**
- * Compute Cauldron wager coin settlement after a fight ends:
- * - Cleared (`won === true`): net `+stakeCoins` bonus + coin multiplier on fight coins!
- * - Defeat (`won === false`): loses staked coins (`-Math.min(save.coins, stakeCoins)`).
- */
-export const settleCauldronWager = (
-  tier: CauldronWagerTier,
-  wonOrStars: boolean | number,
-  runCoins: number,
-  availableCoins: number
-): {
-  /** Adjusted run coins after wager multiplier (only multiplied on KO / victory) */
-  adjustedRunCoins: number;
-  /** Net stake gain/loss (+stake on KO, -stake on defeat) */
-  stakeDelta: number;
-} => {
-  const safeRunCoins = Number.isFinite(runCoins) ? Math.max(0, Math.floor(runCoins)) : 0;
-  const safeAvailCoins = Number.isFinite(availableCoins) ? Math.max(0, Math.floor(availableCoins)) : 0;
-  const won = typeof wonOrStars === 'boolean' ? wonOrStars : Number.isFinite(wonOrStars) && wonOrStars >= 2;
-  const survivedLegacy = typeof wonOrStars === 'number' && wonOrStars === 1;
-  const wager = getCauldronWager(tier);
-  if (wager.tier === 0) {
-    return { adjustedRunCoins: safeRunCoins, stakeDelta: 0 };
-  }
-  if (won) {
-    return {
-      adjustedRunCoins: Math.round(safeRunCoins * wager.coinMultiplier),
-      stakeDelta: wager.stakeCoins,
-    };
-  }
-  if (survivedLegacy) {
-    return { adjustedRunCoins: safeRunCoins, stakeDelta: 0 };
-  }
-  const loss = Math.min(safeAvailCoins, wager.stakeCoins);
-  return {
-    adjustedRunCoins: safeRunCoins,
-    stakeDelta: loss > 0 ? -loss : 0,
   };
 };
 

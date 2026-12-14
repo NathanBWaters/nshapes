@@ -1,6 +1,5 @@
 /** Game analytics schema & single-event emitter (`fight_ended`). Enforces one wide event per game. */
 import { MAIN_LEVELS, mainIndexOf } from '@/adventure/data/levels';
-import type { CauldronWagerTier } from '@/adventure/data/relief';
 import { resolveEquippedEvoId } from '@/adventure/engine/evolutions';
 import type { BattleRecord } from '@/adventure/history';
 import type { FightTape } from '@/adventure/engine/replay';
@@ -47,7 +46,7 @@ export interface SpireFightMeta {
 
 export interface FightEventExtras {
   fightId?: string; funRating?: FunRating | null; funTags?: FunTag[]; replayOpened?: boolean;
-  afterSave?: AdventureSave; spire?: SpireFightMeta; tailwindActive?: boolean; cauldronWager?: CauldronWagerTier;
+  afterSave?: AdventureSave; spire?: SpireFightMeta; tailwindActive?: boolean;
 }
 
 const highestWorldFromSave = (save: AdventureSave, wonWorld: number | null): number => {
@@ -138,7 +137,6 @@ export const fightEventProps = (
     fun_rating: funRating, fun_score: funRating === 'up' ? 1 : funRating === 'down' ? 0 : null,
     fun_tags: extras.funTags ?? record.funTags ?? [], replay_opened: extras.replayOpened ?? false,
     tailwindActive: Boolean(extras.tailwindActive ?? run.tailwindActive ?? false),
-    cauldronWager: (extras.cauldronWager ?? run.cauldronWager ?? 0) as CauldronWagerTier,
     seed: tape.recording.seed, recording_format: tape.recording.format, recording: tape.recording, save: tape.save,
   };
 };

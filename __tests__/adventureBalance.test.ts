@@ -6,8 +6,7 @@
  *
  *   C1 (`typicalMaxBelt`)   — Primary HP/timer anchor: 2★ main-path earned coins (75% Workshop),
  *                             0 weapon tuning, diverse max-slot belt, progressive evos, 4.0s human
- *   C2 (`investedMaxBelt`)  — Synergy coin-legal build (85% Workshop, <=T1/T2 tuning) evaluated
- *                             at standard (`wager=0`) AND Starfall Cauldron `Wager +2`
+ *   C2 (`investedMaxBelt`)  — Synergy coin-legal build (85% Workshop, <=T1/T2 tuning)
  *   C3 (`slowerHuman`)      — Sakurai Ep. 254 slower 5.0s median human cadence floor
  *   C4 (`fighterSpread`)    — Per-fighter KO floor & boss anti-blowout ceiling across all fighters
  *
@@ -42,7 +41,6 @@ import type { AdventureSave, LevelDef } from '@/adventure/types';
 
 // 60 seeded runs for C1/C2; lighter batches for C3/C4 guardrails
 const RUNS = 60;
-const WAGER2_RUNS = 36;
 const C3_RUNS = 36;
 const C4_RUNS_PER_FIGHTER = 12;
 
@@ -146,7 +144,7 @@ describe('adventure data integrity & economy legality', () => {
 
 describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-valleys)', () => {
   const report: string[] = [];
-  /** [c1Clear, c1Ko, c1Timeout, c1Star3, c2Ko, c2Wager2Ko | null, c3Ko] for main non-boss/non-breather levels by world */
+  /** [c1Clear, c1Ko, c1Timeout, c1Star3, c2Ko, c3Ko] for main non-boss/non-breather levels by world */
   const byWorld = new Map<
     number,
     {
@@ -155,7 +153,6 @@ describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-val
       c1Timeout: number;
       c1Star3: number;
       c2Ko: number;
-      c2Wager2Ko: number | null;
       c3Ko: number;
     }[]
   >();
@@ -173,10 +170,6 @@ describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-val
       const w = worldOf(level);
       const c1 = evaluateCohort(level, typicalMaxBelt(level), RUNS, 0);
       const c2 = evaluateCohort(level, investedMaxBelt(level), RUNS, 1);
-      const c2Wager2 =
-        w >= 2 && arch !== 'tutorial'
-          ? evaluateCohort(level, investedMaxBelt(level, { wager: 2 }), WAGER2_RUNS, 3)
-          : null;
       const c3 = evaluateCohort(level, slowerHuman(level), C3_RUNS, 4);
       const needsPro = w === 1 || !!level.isBoss || c1.star3Rate < t.c1Star3Floor;
       const pro = needsPro
@@ -197,7 +190,7 @@ describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-val
       report.push(
         `${level.id.padEnd(5)} ${level.name.padEnd(18)} [${arch.padEnd(8)}] ` +
           `C1 ★1+${pct(c1.clearRate)} KO${pct(c1.koRate)}(${pct(t.c1KoTarget)}) 1★TO${pct(c1.timeoutRate)} 3★${pct(c1.star3Rate)} | ` +
-          `C2 KO${pct(c2.koRate)} W+2${pct(c2Wager2?.koRate ?? null)} | C3 5s${pct(c3.koRate)}` +
+          `C2 KO${pct(c2.koRate)} | C3 5s${pct(c3.koRate)}` +
           (pro ? ` | pro3★${pct(pro.star3Rate)}` : '') +
           (c4 ? ` | C4 ${pct(c4.minFighterKo)}–${pct(c4.maxFighterKo)} clkMax${pct(c4.maxFighterClockLeft)}` : '')
       );
@@ -222,14 +215,8 @@ describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-val
           : c1.star3Rate;
       expect(effectiveStar3).toBeGreaterThanOrEqual(t.c1Star3Floor - 0.08);
 
-      // 2. C2 Synergy-Focused Coin-Legal Invested: normal floor + Starfall Wager +2 viability
+      // 2. C2 Synergy-Focused Coin-Legal Invested: normal floor
       expect(c2.koRate).toBeGreaterThanOrEqual(t.c2KoFloor - 0.08);
-      if (c2Wager2 && t.c2Wager2KoMin !== null) {
-        const wagerLethality = c2Wager2.heartLoss > 0.35;
-        if (!wagerLethality) {
-          expect(c2Wager2.koRate).toBeGreaterThanOrEqual(t.c2Wager2KoMin);
-        }
-      }
 
       // 3. C3 Slower 5.0s Median Human accessibility floor (Sakurai Ep. 254)
       expect(c3.koRate).toBeGreaterThanOrEqual(t.c3KoFloor - 0.08);
@@ -252,7 +239,6 @@ describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-val
             c1Timeout: c1.timeoutRate,
             c1Star3: c1.star3Rate,
             c2Ko: c2.koRate,
-            c2Wager2Ko: c2Wager2?.koRate ?? null,
             c3Ko: c3.koRate,
           },
         ]);
@@ -267,12 +253,6 @@ describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-val
     const c1Ko = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x.c1Ko)));
     const c1Timeout = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x.c1Timeout)));
     const c2Ko = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x.c2Ko)));
-    const c2Wager2 = worlds.map(w => {
-      const vals = (byWorld.get(w) ?? [])
-        .map(x => x.c2Wager2Ko)
-        .filter((v): v is number => v !== null);
-      return vals.length ? mean(vals) : null;
-    });
     const c3Ko = worlds.map(w => mean((byWorld.get(w) ?? []).map(x => x.c3Ko)));
     const proW1 = mean(world1ProStar3);
 
@@ -281,21 +261,17 @@ describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-val
         `world C1 KO     : ${c1Ko.map(x => `${Math.round(x * 100)}%`).join(' -> ')}\n` +
         `world C1 1★ TO  : ${c1Timeout.map(x => `${Math.round(x * 100)}%`).join(' -> ')}\n` +
         `world C2 KO     : ${c2Ko.map(x => `${Math.round(x * 100)}%`).join(' -> ')}\n` +
-        `world C2 W+2 KO : ${c2Wager2.map(x => (x === null ? 'n/a' : `${Math.round(x * 100)}%`)).join(' -> ')}\n` +
         `world C3 5s KO  : ${c3Ko.map(x => `${Math.round(x * 100)}%`).join(' -> ')} | W1 pro ★★★ ${Math.round(proW1 * 100)}%`
     );
 
     expect(c1Clear[0]).toBeGreaterThanOrEqual(0.95);
     expect(proW1).toBeGreaterThanOrEqual(0.8);
 
-    worlds.forEach((w, i) => {
+    worlds.forEach((_w, i) => {
       near(c1Ko[i], COHORT_TARGETS.c1KoMain[i], WORLD_TOLERANCE);
       expect(c1Timeout[i]).toBeLessThanOrEqual(COHORT_TARGETS.c1TimeoutCap[i] + 0.03);
       expect(c2Ko[i]).toBeGreaterThanOrEqual(COHORT_TARGETS.c2KoFloor[i] - WORLD_TOLERANCE);
       expect(c3Ko[i]).toBeGreaterThanOrEqual(COHORT_TARGETS.c3KoFloor[i] - WORLD_TOLERANCE);
-      if (w >= 2 && c2Wager2[i] !== null) {
-        expect(c2Wager2[i]!).toBeGreaterThanOrEqual(0.5);
-      }
     });
   });
 

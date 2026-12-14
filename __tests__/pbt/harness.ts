@@ -375,7 +375,7 @@ export interface PbtFightConfig {
   seed?: number;
   /** Additional `RunOverrides` passed to `createRun`. */
   overrides?: Partial<RunOverrides>;
-  /** Optional Tailwind / Cauldron Wager relief options. */
+  /** Optional Friendly Tailwind / challenge relief options. */
   relief?: RunReliefOptions;
   /** Enable opt-in rule firing telemetry in `RunState`. */
   trackRuleFirings?: boolean;

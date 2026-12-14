@@ -2534,7 +2534,7 @@ export interface CreateRunOptions {
   features?: Set<FeatureFlag>;
   /** Optional overrides used by Starfall Summit runs without affecting Adventure Mode */
   overrides?: RunOverrides;
-  /** Optional run-level relief / Tailwind / Cauldron Wager modifiers */
+  /** Optional run-level relief / Friendly Tailwind modifiers */
   relief?: RunReliefOptions;
   /** Opt-in lab telemetry: count firings & zero-op firings per rule key (zero overhead when omitted) */
   trackRuleFirings?: boolean;
@@ -2734,9 +2734,6 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
     mistakeRewardUsedThisSet: false,
     ...(relief ? { relief } : {}),
     ...(relief?.tailwindActive ? { tailwindActive: true } : {}),
-    ...(relief?.cauldronWager
-      ? { cauldronWager: typeof relief.cauldronWager === 'number' ? relief.cauldronWager : 1 }
-      : {}),
     ...(activeChallengeIds ? { activeChallengeIds } : {}),
     ...(chMod && Object.keys(chMod).length > 0 ? { activeChallengeModifier: chMod } : {}),
     growthMemo: { lastSetColor: null, lastHintAtMs: null },

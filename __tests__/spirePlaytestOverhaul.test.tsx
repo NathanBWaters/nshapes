@@ -181,7 +181,7 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     const defeatView = render(wrap(
       <DefeatOverlay
         run={{ ...winRun, status: 'lost', foeHp: 25, timeLeft: 12.2 }} level={level}
-        result={{ save: createNewSave(), newlyOpenedBiomes: [], completedBounties: [], unlocks: [], tailwindApplied: false, hiddenPurseDeposited: 0, isClosestYet: false, cauldronStakeLost: 0 } as never}
+        result={{ save: createNewSave(), newlyOpenedBiomes: [], completedBounties: [], unlocks: [], tailwindApplied: false, hiddenPurseDeposited: 0, isClosestYet: false } as never}
         onRetry={noop} onFullBreakdown={noop} onCamp={noop} onMap={noop}
       />,
     ));

@@ -28,7 +28,7 @@ const makeSpireRow = (over: Partial<BreakdownFightRow>): BreakdownFightRow => ({
   fightId: 'f-1', playerCode: 'P01', timestampMs: 1_700_000_000_000, timestampIso: '2026-12-03T12:00:00.000Z',
   env: 'prod', appVersion: '0.1.243', eraId: 'E33', mode: 'spire', isCoop: false, coopPairId: null,
   levelId: 'spire-3-22-enc-a3-r6-c1', levelName: "Kraken's Grasp", levelOrder: 22, world: 3, boss: true,
-  practice: false, tailwindActive: false, cauldronWager: 0, spireAct: 3, spireFloor: 22, spireAscension: 0,
+  practice: false, tailwindActive: false, spireAct: 3, spireFloor: 22, spireAscension: 0,
   spireNodeKind: 'boss', fighter: 'Emperor Penguin', foe: "Kraken's Grasp", outcome: 'won', stars: 2,
   durationMs: 90_000, durationSec: 90, sets: 13, mistakes: 1, helpedSets: 0, hintsUsed: 2, medianFindMs: 3200,
   maxDroughtMs: 8000, damage: 3600, setHitDamage: 2600, triggeredDamage: 1000, triggeredDamageShare: 0.278,

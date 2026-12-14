@@ -24,7 +24,6 @@ import { PASSIVE_TUNING } from '@/adventure/data/passives';
 import {
   applyTailwindStarCap,
   computeHiddenPurseDeposit,
-  settleCauldronWager,
 } from '@/adventure/data/relief';
 import { expandFilterGroups, matchWeaponToSynergyFilter } from '@/adventure/data/synergy';
 import { hasWeaponGuide, weaponGuide } from '@/adventure/data/weaponGuide';
@@ -163,10 +162,6 @@ describe('Historical Progression, Save, Migration, Codec, Storage & Wardrobe Bug
           const purse = computeHiddenPurseDeposit(rawCoins, rawStars);
           expect(Number.isFinite(purse)).toBe(true);
           expect(purse).toBeGreaterThanOrEqual(0);
-
-          const wager = settleCauldronWager(1, rawCoins, rawStars, rawCoins);
-          expect(Number.isFinite(wager.adjustedRunCoins)).toBe(true);
-          expect(Number.isFinite(wager.stakeDelta)).toBe(true);
         }
       ),
       pbtParams({ numRuns: 60 })

@@ -518,7 +518,7 @@ export interface PairsShardResult {
 }
 
 export interface DiscoveredBuildRow {
-  arena: 'adv_5_5_wager2' | 'summit_a18_endless';
+  arena: 'adv_5_5_stress' | 'summit_a18_endless';
   fighter: CharacterName;
   weapons: string[];
   evolutions: Record<string, string>;
@@ -970,11 +970,11 @@ export const runMarathonEvolutionaryShard = (
   shards: number,
 ): EvolutionaryShardResult => {
   const bot = getArchetype('evo_strategist').profile;
-  const arenas: { id: 'adv_5_5_wager2' | 'summit_a18_endless'; beltSize: number; level: LevelDef; isSummit: boolean }[] = [
+  const arenas: { id: 'adv_5_5_stress' | 'summit_a18_endless'; beltSize: number; level: LevelDef; isSummit: boolean }[] = [
     {
-      id: 'adv_5_5_wager2',
+      id: 'adv_5_5_stress',
       beltSize: 4,
-      level: buildRedTeamLevel('5-5', { cauldronWager: 2 }),
+      level: buildRedTeamLevel('5-5', { foeHpScale: 1.5, parryWindupScale: 0.8 }),
       isSummit: false,
     },
     {
@@ -1724,7 +1724,7 @@ export const assembleMarathonReport = (params: {
   const evoFights = evoShards.reduce((a, s) => a + s.fightsRun, 0);
   const evaluationsRun = evoShards.reduce((a, s) => a + s.evaluationsRun, 0);
   const topAdventureBuilds = allBuilds
-    .filter(b => b.arena === 'adv_5_5_wager2')
+    .filter(b => b.arena === 'adv_5_5_stress')
     .sort((a, b) => b.fitness - a.fitness)
     .slice(0, 20);
   const topSummitBuilds = allBuilds
@@ -2040,7 +2040,7 @@ export const renderMarathonMarkdown = (r: MarathonBalanceReport): string => {
   // M2
   lines.push(`## M2. Evolutionary Belt × All-168-Evolutions Discovery (${r.m2Evolutionary.evaluationsRun.toLocaleString()} Belts Evaluated)`);
   lines.push('');
-  lines.push(`### Top 10 Discovered Adventure 5-5 Wager +2 Builds (4 Weapons + Arbitrary Evos)`);
+  lines.push(`### Top 10 Discovered Adventure 5-5 Stress (1.5× HP) Builds (4 Weapons + Arbitrary Evos)`);
   lines.push(`| Fighter | Belt + Evolutions | Win% | Avg Sets (Min) | Blowout% | Mean Dmg |`);
   lines.push(`|---|---|---:|---:|---:|---:|`);
   for (const b of r.m2Evolutionary.topAdventureBuilds.slice(0, 10)) {

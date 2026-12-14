@@ -43,7 +43,7 @@ export interface Rates {
   investedStar3: number; expertStar3: number; investedHeartLoss: number; investedTimeout: number;
   meanHpLeftShare: number; challengeMetGivenKo: number; waveClearRates: number[];
   lethalityWall: boolean; loss: number;
-  c1?: CohortEvalMetrics; c2?: CohortEvalMetrics; c2Wager2?: CohortEvalMetrics | null;
+  c1?: CohortEvalMetrics; c2?: CohortEvalMetrics;
   c3?: CohortEvalMetrics | null; c4?: FighterSpreadAudit | null;
   recommendedTimer?: number | null; stage1JumpScale?: number; stage2Iters?: number; lethalityNote?: string | null;
 }
@@ -56,7 +56,7 @@ export interface SolveLevelResult {
   oldRuntimeHp: number; oldEffHp: number; stage1JumpHp: number; finalRuntimeHp: number; finalEffHp: number; scale: number;
   oldTimer: number | null; recommendedTimer: number | null; needsTimerFix: boolean; targetKo: number;
   probe: GhostProbeResult; stage2Iters: number; converged: boolean; lethalityWall: boolean; lethalityNote: string | null;
-  c1: CohortEvalMetrics; c2: CohortEvalMetrics | null; c2Wager2: CohortEvalMetrics | null;
+  c1: CohortEvalMetrics; c2: CohortEvalMetrics | null;
   c3: CohortEvalMetrics | null; c4: FighterSpreadAudit | null; best: Rates; tried: Rates[];
 }
 export interface HpCurveValidation {
@@ -192,14 +192,13 @@ export const ghostProbeLevel = (level: LevelDef, runs = 24, bounds?: TuneBounds,
 
 const buildRatesFromEvals = (
   level: LevelDef, scale: number, c1: CohortEvalMetrics, c2: CohortEvalMetrics, expertStar3: number,
-  extras?: Pick<Rates, 'c2Wager2' | 'c3' | 'c4' | 'recommendedTimer' | 'stage1JumpScale' | 'stage2Iters'>
+  extras?: Pick<Rates, 'c3' | 'c4' | 'recommendedTimer' | 'stage1JumpScale' | 'stage2Iters'>
 ): Rates => {
-  const t = cohortTargets(level), w2 = extras?.c2Wager2;
+  const t = cohortTargets(level);
   const c1Lethal = c1.heartLoss > 0.6 * (1 - t.c1KoTarget) && c1.koRate < t.c1KoTarget;
-  const wagerLethal = !!w2 && w2.heartLoss > 0.35 && w2.koRate < (t.c2Wager2KoMin ?? 0.4);
   const lethalityNote = c1Lethal
     ? `LETHALITY_WALL: C1 heartLoss=${pct(c1.heartLoss)} > 60% of failure budget (${pct(1 - t.c1KoTarget)}) — inspect hearts/parry.windupMs/hazards`
-    : wagerLethal && w2 ? `LETHALITY_WALL: Wager +2 heartLoss=${pct(w2.heartLoss)} (KO=${pct(w2.koRate)}) — inspect bombs/parry.windupMs` : null;
+    : null;
   const loss = Math.abs(c1.koRate - t.c1KoTarget) + Math.max(0, t.c1ClearFloor - c1.clearRate) * 1.5
     + Math.max(0, c1.timeoutRate - t.c1TimeoutCap) * 1.2 + Math.max(0, t.c2KoFloor - c2.koRate)
     + Math.max(0, t.c1Star3Floor - c1.star3Rate) * 0.5 + (c1.koRate === 0 || c1.koRate === 1 ? c1.meanHpLeftShare * 0.005 : 0);
@@ -208,7 +207,7 @@ const buildRatesFromEvals = (
     scale, bareClear: c1.clearRate, bare: c1.koRate, investedClear: c2.clearRate, invested: c2.koRate,
     investedStar3: c1.star3Rate, expertStar3, investedHeartLoss: c1.heartLoss, investedTimeout: c1.timeoutRate,
     meanHpLeftShare: c1.meanHpLeftShare, challengeMetGivenKo: c1.challengeMetGivenKo, waveClearRates: c1.waveClearRates,
-    lethalityWall: c1Lethal || wagerLethal, loss, c1, c2, c2Wager2: w2 ?? null, c3: extras?.c3 ?? null,
+    lethalityWall: c1Lethal, loss, c1, c2, c3: extras?.c3 ?? null,
     c4: extras?.c4 ?? null, recommendedTimer: extras?.recommendedTimer ?? null,
     stage1JumpScale: extras?.stage1JumpScale, stage2Iters: extras?.stage2Iters, lethalityNote,
   };
@@ -293,14 +292,12 @@ export const solveLevelHp = (level: LevelDef, opts: SolveOptions = {}): SolveLev
   const c1Audit = auditRuns === solveRuns ? bestStep.c1 : runCrnMetrics(finalLevel, c1AllTuples.slice(0, auditRuns), c1Spec.bot).metrics;
   const doAudit = opts.fullAudit ?? true;
   const c2Audit = doAudit ? evaluateCohort(finalLevel, investedMaxBelt(finalLevel), auditRuns, 1) : null;
-  const c2Wager2Audit = doAudit && worldOf(finalLevel) >= 2 && targets.archetype !== 'tutorial'
-    ? evaluateCohort(finalLevel, investedMaxBelt(finalLevel, { wager: 2 }), Math.min(auditRuns, 36), 3) : null;
   const c3Audit = doAudit ? evaluateCohort(finalLevel, slowerHuman(finalLevel), Math.min(auditRuns, 36), 4) : null;
   const c4Audit = doAudit ? evaluateFighterSpread(finalLevel, opts.fighterSpreadRuns ?? 10, { unlockedOnly: true }) : null;
   const expertStar3 = c2Audit ? evalExpertStar3(finalLevel, c1Audit, c2Audit, auditRuns) : c1Audit.star3Rate;
 
   const meta = { recommendedTimer: stage0.recommendedTimer, stage1JumpScale: probe.stage1Scale, stage2Iters: evals.length };
-  const bestRates = buildRatesFromEvals(workLevel, bestStep.scale, c1Audit, c2Audit ?? c1Audit, expertStar3, { ...meta, c2Wager2: c2Wager2Audit, c3: c3Audit, c4: c4Audit });
+  const bestRates = buildRatesFromEvals(workLevel, bestStep.scale, c1Audit, c2Audit ?? c1Audit, expertStar3, { ...meta, c3: c3Audit, c4: c4Audit });
 
   return {
     levelId: level.id, name: level.name, world: worldOf(level), archetype: targets.archetype,
@@ -308,7 +305,7 @@ export const solveLevelHp = (level: LevelDef, opts: SolveOptions = {}): SolveLev
     finalRuntimeHp: totalRuntimeHp(finalLevel), finalEffHp: effectiveLevelHp(finalLevel), scale: bestStep.scale,
     oldTimer: stage0.currentTimer, recommendedTimer: stage0.recommendedTimer, needsTimerFix: stage0.needsTimerFix,
     targetKo, probe, stage2Iters: evals.length, converged, lethalityWall: bestRates.lethalityWall, lethalityNote: bestRates.lethalityNote ?? null,
-    c1: c1Audit, c2: c2Audit, c2Wager2: c2Wager2Audit, c3: c3Audit, c4: c4Audit, best: bestRates,
+    c1: c1Audit, c2: c2Audit, c3: c3Audit, c4: c4Audit, best: bestRates,
     tried: evals.map(ev => buildRatesFromEvals(workLevel, ev.scale, ev.c1, c2Audit ?? ev.c1, expertStar3, meta)),
   };
 };
@@ -440,15 +437,15 @@ export const solveCampaign = (levels: readonly LevelDef[] = LEVELS, opts: SolveO
 
 export const formatSolveReport = (report: CampaignSolveReport): string => {
   const lines = mdTable(
-    ['Level', 'Arch', 'Old HP', 'Jump HP', 'Final HP', 'ΔHP', 'Timer', 'Iters', 'C1 KO (Tgt)', 'C1 1★', 'C2 KO', 'C2 W+2', 'C3 5s', 'C4 Spread', 'Flags'],
+    ['Level', 'Arch', 'Old HP', 'Jump HP', 'Final HP', 'ΔHP', 'Timer', 'Iters', 'C1 KO (Tgt)', 'C1 1★', 'C2 KO', 'C3 5s', 'C4 Spread', 'Flags'],
     report.results.map(r => {
       const s = report.scales[r.levelId] ?? r.scale;
       const timer = r.oldTimer === null ? 'moves' : r.needsTimerFix && r.recommendedTimer ? `${r.oldTimer}s→${r.recommendedTimer}s` : `${r.oldTimer}s`;
       const c4 = r.c4 ? `${pct(r.c4.minFighterKo)}–${pct(r.c4.maxFighterKo)} (${r.c4.p50DamageRatio.toFixed(2)}×)` : 'n/a';
       const flags = [r.lethalityWall ? 'LETHALITY_WALL' : '', !r.converged ? 'UNCONVERGED' : ''].filter(Boolean).join(', ') || '—';
-      return [r.levelId, r.archetype, r.oldRuntimeHp, r.stage1JumpHp, Math.round(r.oldRuntimeHp * s), signed((s - 1) * 100, 0, '%'), timer, r.stage2Iters, `${pct(r.c1.koRate)} (${pct(r.targetKo)})`, pct(r.c1.timeoutRate), pct(r.c2?.koRate), pct(r.c2Wager2?.koRate), pct(r.c3?.koRate), c4, flags];
+      return [r.levelId, r.archetype, r.oldRuntimeHp, r.stage1JumpHp, Math.round(r.oldRuntimeHp * s), signed((s - 1) * 100, 0, '%'), timer, r.stage2Iters, `${pct(r.c1.koRate)} (${pct(r.targetKo)})`, pct(r.c1.timeoutRate), pct(r.c2?.koRate), pct(r.c3?.koRate), c4, flags];
     }),
-    ['l', 'l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'l']
+    ['l', 'l', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'r', 'l']
   );
   if (report.projectionAdjustments.length) lines.push('', 'Curve projection adjustments:', ...report.projectionAdjustments.map(a => `- ${a}`));
   if (report.curveAfter.violations.length) lines.push('', 'Remaining HP curve violations:', ...report.curveAfter.violations.map(v => `- ${v}`));

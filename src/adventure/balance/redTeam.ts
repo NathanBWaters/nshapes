@@ -1,6 +1,6 @@
 /**
  * Red-Team / Archetype Synergy Balance Stress Suite (Pure TypeScript, zero RN/fs deps).
- * Stress-tests cross-layer builds across all fighters on 3T and 4/5T Starfall Wager +2 encounters.
+ * Stress-tests cross-layer builds across all fighters on 3T and 4/5T high-HP stress encounters.
  */
 import type { AttributeName, CharacterName } from '@/types';
 import type { AdventureSave, LevelDef, RunState, SynergyAttrId } from '../types';
@@ -9,7 +9,6 @@ import { evolutionsForWeapon, getWeaponEvolution } from '../data/evolutions';
 import { FIGHTERS } from '../data/fighters';
 import { getLevel } from '../data/levels';
 import { resolveParrySpec } from '../data/parry';
-import { getCauldronWager, type CauldronWagerTier } from '../data/relief';
 import { beltSynergyOverlap, weaponSynergyAttrs } from '../data/synergy';
 import { weaponRole } from '../data/weaponRoles';
 import { MAX_WEAPON_LEVEL } from '../data/weaponStats';
@@ -29,13 +28,16 @@ export interface RedTeamShell {
   equippedEvolutions: Readonly<Record<string, string>>; skillNodes?: readonly string[];
   synergyFocus: readonly SynergyAttrId[]; notes?: string;
 }
+/** Standard Red-Team high-HP / fast-parry stress modifier (+50% foe HP, 20% faster Parries). */
+export const STRESS_ENCOUNTER_MODIFIER = { foeHpScale: 1.5, parryWindupScale: 0.8 } as const;
+
 export interface RedTeamRunOptions {
-  runs?: number; cauldronWager?: CauldronWagerTier; bot?: BotProfile; seedBase?: number; skipPicks?: boolean;
+  runs?: number; foeHpScale?: number; parryWindupScale?: number; bot?: BotProfile; seedBase?: number; skipPicks?: boolean;
   weaponLevel?: number; tuned?: boolean; evolutionLabTier?: number; upgrades?: Readonly<Record<string, number>>;
   starBudget?: number; attributes?: readonly AttributeName[]; boardSize?: number; shadingSurge?: boolean;
 }
 export interface RedTeamShellResult {
-  shellId: string; shellName: string; fighter: CharacterName; levelId: string; cauldronWager: CauldronWagerTier;
+  shellId: string; shellName: string; fighter: CharacterName; levelId: string; foeHpScale: number;
   traits: number; runs: number; winRate: number; star3Rate: number; avgSets: number; minSets: number;
   avgElapsedSec: number; avgDamage: number; dpm: number; avgPeakBaseDamage: number; meanBaseDamageShare: number;
   avgSet0Evos: number; maxSet0Evos: number; avgSet1Evos: number; maxSet1Evos: number;
@@ -43,13 +45,13 @@ export interface RedTeamShellResult {
   avgTimeLeftShare: number; avgElapsedShare: number; isBlowout: boolean;
 }
 export interface SearchRunawayOptions {
-  cauldronWager?: CauldronWagerTier; beltSize?: number; runsPerCandidate?: number; finalRuns?: number;
+  foeHpScale?: number; parryWindupScale?: number; beltSize?: number; runsPerCandidate?: number; finalRuns?: number;
   maxEvaluations?: number; seed?: number; bot?: BotProfile; attributes?: readonly AttributeName[];
   boardSize?: number; shadingSurge?: boolean; weaponLevel?: number; tuned?: boolean;
   evolutionLabTier?: number; candidateWeapons?: readonly string[];
 }
 export interface SearchRunawayResult {
-  fighter: CharacterName; levelId: string; cauldronWager: CauldronWagerTier; shell: RedTeamShell;
+  fighter: CharacterName; levelId: string; foeHpScale: number; shell: RedTeamShell;
   metrics: RedTeamShellResult; initialMetrics: RedTeamShellResult;
   evaluations: number; improvements: number; objectiveScore: number;
 }
@@ -58,15 +60,15 @@ export type RedTeamViolationRule =
   | 'starfall_blowout_avg_sets' | 'starfall_blowout_min_sets' | 'starfall_blowout_clock' | 'base_damage_share';
 export interface RedTeamViolation {
   rule: RedTeamViolationRule; severity: 'error' | 'warn'; shellId: string; fighter: CharacterName;
-  levelId: string; cauldronWager: CauldronWagerTier; actual: number; threshold: number; message: string;
+  levelId: string; foeHpScale: number; actual: number; threshold: number; message: string;
 }
 export interface RedTeamAuditCase {
-  shellId: string; levelId: string; cauldronWager?: CauldronWagerTier;
+  shellId: string; levelId: string; foeHpScale?: number; parryWindupScale?: number;
   attributes?: readonly AttributeName[]; boardSize?: number; shadingSurge?: boolean; label?: string;
 }
 export interface RedTeamAuditOptions {
   shells?: readonly RedTeamShell[]; cases?: readonly RedTeamAuditCase[]; levels?: readonly string[];
-  cauldronWager?: CauldronWagerTier; runs?: number; bot?: BotProfile; attributes?: readonly AttributeName[]; boardSize?: number;
+  foeHpScale?: number; parryWindupScale?: number; runs?: number; bot?: BotProfile; attributes?: readonly AttributeName[]; boardSize?: number;
 }
 export interface RedTeamAuditEntry { shell: RedTeamShell; result: RedTeamShellResult; violations: RedTeamViolation[]; label: string }
 export interface RedTeamAuditReport { entries: RedTeamAuditEntry[]; violations: RedTeamViolation[]; passed: boolean; summaryTable: string }
@@ -126,15 +128,18 @@ export const getRedTeamShell = (id: string): RedTeamShell | undefined => ARCHETY
 
 export const buildRedTeamLevel = (
   levelId: string,
-  opts: Pick<RedTeamRunOptions, 'cauldronWager' | 'attributes' | 'boardSize' | 'shadingSurge'> = {}
+  opts: Pick<RedTeamRunOptions, 'foeHpScale' | 'parryWindupScale' | 'attributes' | 'boardSize' | 'shadingSurge'> = {}
 ): LevelDef => {
-  const base = getLevel(levelId), wager = getCauldronWager(opts.cauldronWager ?? 0);
+  const base = getLevel(levelId);
+  const foeHpScale = opts.foeHpScale ?? 1;
+  const parryWindupScale = opts.parryWindupScale ?? 1;
+  const hasScale = foeHpScale !== 1 || parryWindupScale !== 1;
   const hasRule = opts.attributes !== undefined || opts.boardSize !== undefined || opts.shadingSurge !== undefined;
-  if (wager.tier === 0 && !hasRule) return base;
-  const foes = wager.tier === 0 ? base.foes : base.foes.map(foe => {
+  if (!hasScale && !hasRule) return base;
+  const foes = !hasScale ? base.foes : base.foes.map(foe => {
     const rawParry = resolveParrySpec(base, foe);
-    const parry = rawParry ? { ...rawParry, windupMs: Math.max(4000, Math.round(rawParry.windupMs * wager.parryWindupScale)) } : rawParry;
-    return { ...foe, hp: Math.max(1, Math.round(foe.hp * wager.foeHpScale)), parry };
+    const parry = rawParry ? { ...rawParry, windupMs: Math.max(4000, Math.round(rawParry.windupMs * parryWindupScale)) } : rawParry;
+    return { ...foe, hp: Math.max(1, Math.round(foe.hp * foeHpScale)), parry };
   });
   return {
     ...base, foes,
@@ -190,17 +195,17 @@ const countEarlyEvolutionIgnitions = (state: RunState) => {
 };
 
 export const evaluateIsBlowout = (p: {
-  winRate: number; avgSets: number; minSets: number; avgTimeLeftShare: number; avgElapsedShare: number; cauldronWager: CauldronWagerTier;
+  winRate: number; avgSets: number; minSets: number; avgTimeLeftShare: number; avgElapsedShare: number; foeHpScale: number;
 }): boolean => {
   const G = RED_TEAM_GUARDRAILS;
   if (p.winRate < G.blowoutMinWinRate) return false;
   if (p.avgSets < G.minStarfallAvgSets || p.minSets < G.minStarfallMinSets) return true;
-  return p.cauldronWager >= 2 && p.avgElapsedShare > 0 && p.avgElapsedShare < G.maxStarfallBlowoutElapsedShare &&
+  return p.foeHpScale >= 1.5 && p.avgElapsedShare > 0 && p.avgElapsedShare < G.maxStarfallBlowoutElapsedShare &&
     p.avgTimeLeftShare > G.maxStarfallBlowoutTimeLeftShare && p.avgSets < G.blowoutClockSetsCeiling;
 };
 
 export const runRedTeamShell = (shell: RedTeamShell, levelId: string, opts: RedTeamRunOptions = {}): RedTeamShellResult => {
-  const runs = Math.max(1, opts.runs ?? 8), cauldronWager: CauldronWagerTier = opts.cauldronWager ?? 0;
+  const runs = Math.max(1, opts.runs ?? 8), foeHpScale = opts.foeHpScale ?? 1;
   const bot = opts.bot ?? BOTS.average, seedBase = opts.seedBase ?? 1000, skipPicks = opts.skipPicks ?? true;
   const level = buildRedTeamLevel(levelId, opts), save = buildRedTeamSave(shell, level, opts);
 
@@ -228,7 +233,7 @@ export const runRedTeamShell = (shell: RedTeamShell, levelId: string, opts: RedT
   const avgElapsedShare = typeof level.rules.timer === 'number' && level.rules.timer > 0 ? avgElapsedSec / level.rules.timer : 0;
 
   return {
-    shellId: shell.id, shellName: shell.name, fighter: shell.fighter, levelId, cauldronWager, traits: level.rules.attributes.length, runs,
+    shellId: shell.id, shellName: shell.name, fighter: shell.fighter, levelId, foeHpScale, traits: level.rules.attributes.length, runs,
     winRate: roundN(winRate, 3), star3Rate: roundN(star3s / runs, 3), avgSets: roundN(avgSets, 2), minSets,
     avgElapsedSec: roundN(avgElapsedSec, 2), avgDamage: roundN(avgDamage, 1),
     dpm: roundN(avgElapsedSec > 0 ? avgDamage / (avgElapsedSec / 60) : avgDamage, 1),
@@ -236,7 +241,7 @@ export const runRedTeamShell = (shell: RedTeamShell, levelId: string, opts: RedT
     avgSet0Evos: roundN(set0Sum / runs, 2), maxSet0Evos, avgSet1Evos: roundN(set1Sum / runs, 2), maxSet1Evos,
     avgSet2Evos: roundN(set2Sum / runs, 2), maxSet2Evos, avgTotalEvos: roundN(totalEvoSum / runs, 2),
     avgTimeLeftShare: roundN(avgTimeLeftShare, 3), avgElapsedShare: roundN(avgElapsedShare, 3),
-    isBlowout: evaluateIsBlowout({ winRate, avgSets, minSets, avgTimeLeftShare, avgElapsedShare, cauldronWager }),
+    isBlowout: evaluateIsBlowout({ winRate, avgSets, minSets, avgTimeLeftShare, avgElapsedShare, foeHpScale }),
   };
 };
 
@@ -265,10 +270,12 @@ const runawayScore = (m: RedTeamShellResult): number =>
   roundN(m.dpm + (m.winRate >= 0.5 ? 2000 : 600) * m.winRate + (m.winRate > 0 ? 1500 / Math.max(1, m.avgSets) : 0) + m.avgSet1Evos * 120, 2);
 
 export const searchRunawayBelt = (fighter: CharacterName, levelId: string, opts: SearchRunawayOptions = {}): SearchRunawayResult => {
-  const cauldronWager: CauldronWagerTier = opts.cauldronWager ?? 2, runsPerCand = Math.max(1, opts.runsPerCandidate ?? 3);
+  const foeHpScale = opts.foeHpScale ?? STRESS_ENCOUNTER_MODIFIER.foeHpScale;
+  const parryWindupScale = opts.parryWindupScale ?? STRESS_ENCOUNTER_MODIFIER.parryWindupScale;
+  const runsPerCand = Math.max(1, opts.runsPerCandidate ?? 3);
   const finalRuns = Math.max(runsPerCand, opts.finalRuns ?? 6), maxEvals = Math.max(5, opts.maxEvaluations ?? 20), seed = opts.seed ?? 42;
   const rng = createRng(seed ^ (fighter.length * 2654435761));
-  const level = buildRedTeamLevel(levelId, opts), beltSize = clamp(opts.beltSize ?? Math.min(4, progressionDefaultsFor(level).beltSlots), 2, 6);
+  const level = buildRedTeamLevel(levelId, { ...opts, foeHpScale, parryWindupScale }), beltSize = clamp(opts.beltSize ?? Math.min(4, progressionDefaultsFor(level).beltSlots), 2, 6);
   const pool = [...(opts.candidateWeapons ?? ALL_ARMORY_WEAPON_IDS)], focus = FIGHTER_SIGNATURE_SYNERGIES[fighter];
   const affinity = (id: string) => weaponSynergyAttrs(id).filter(a => focus.includes(a)).length * 3 + (weaponRole(id) === 'damage' ? 1.5 : 0);
 
@@ -292,7 +299,7 @@ export const searchRunawayBelt = (fighter: CharacterName, levelId: string, opts:
     };
   };
   const runOpts = (runs: number): RedTeamRunOptions => ({
-    runs, cauldronWager, bot: opts.bot, attributes: opts.attributes, boardSize: opts.boardSize, shadingSurge: opts.shadingSurge,
+    runs, foeHpScale, parryWindupScale, bot: opts.bot, attributes: opts.attributes, boardSize: opts.boardSize, shadingSurge: opts.shadingSurge,
     weaponLevel: opts.weaponLevel, tuned: opts.tuned, evolutionLabTier: opts.evolutionLabTier, skipPicks: true, seedBase: 2000 + seed * 31,
   });
 
@@ -326,40 +333,41 @@ export const searchRunawayBelt = (fighter: CharacterName, levelId: string, opts:
 
   const finalShell = makeShell(bestBelt, 'best');
   const finalMetrics = finalRuns === runsPerCand ? { ...bestMetrics, shellId: finalShell.id, shellName: finalShell.name } : runRedTeamShell(finalShell, levelId, runOpts(finalRuns));
-  return { fighter, levelId, cauldronWager, shell: finalShell, metrics: finalMetrics, initialMetrics, evaluations, improvements, objectiveScore: runawayScore(finalMetrics) };
+  return { fighter, levelId, foeHpScale, shell: finalShell, metrics: finalMetrics, initialMetrics, evaluations, improvements, objectiveScore: runawayScore(finalMetrics) };
 };
 
 // ─── Guardrails, Formatting & Audit Runner ───────────────────────────────────
 
 export const checkRedTeamGuardrails = (r: RedTeamShellResult): RedTeamViolation[] => {
   const G = RED_TEAM_GUARDRAILS, vs: RedTeamViolation[] = [];
+  const scaleTag = `${r.foeHpScale.toFixed(1)}×`;
   const add = (rule: RedTeamViolationRule, severity: 'error' | 'warn', actual: number, threshold: number, message: string) =>
-    vs.push({ rule, severity, shellId: r.shellId, fighter: r.fighter, levelId: r.levelId, cauldronWager: r.cauldronWager, actual, threshold, message });
+    vs.push({ rule, severity, shellId: r.shellId, fighter: r.fighter, levelId: r.levelId, foeHpScale: r.foeHpScale, actual, threshold, message });
 
-  if (r.maxSet0Evos > G.maxSet0Evos) add('set0_evo_spike', 'error', r.maxSet0Evos, G.maxSet0Evos, `${r.shellId} on ${r.levelId} (+${r.cauldronWager}) ignited ${r.maxSet0Evos} evo(s) at Turn 0 before Set 1 (max ${G.maxSet0Evos})`);
+  if (r.maxSet0Evos > G.maxSet0Evos) add('set0_evo_spike', 'error', r.maxSet0Evos, G.maxSet0Evos, `${r.shellId} on ${r.levelId} (${scaleTag}) ignited ${r.maxSet0Evos} evo(s) at Turn 0 before Set 1 (max ${G.maxSet0Evos})`);
   if (r.maxSet1Evos > G.maxSet1Evos || r.avgSet1Evos > G.maxAvgSet1Evos) {
     const m = r.maxSet1Evos > G.maxSet1Evos;
-    add('set1_evo_spike', 'error', m ? r.maxSet1Evos : r.avgSet1Evos, m ? G.maxSet1Evos : G.maxAvgSet1Evos, `${r.shellId} on ${r.levelId} (+${r.cauldronWager}) spiked Set-1 evos: max=${r.maxSet1Evos} (cap ${G.maxSet1Evos}), avg=${r.avgSet1Evos} (cap ${G.maxAvgSet1Evos})`);
+    add('set1_evo_spike', 'error', m ? r.maxSet1Evos : r.avgSet1Evos, m ? G.maxSet1Evos : G.maxAvgSet1Evos, `${r.shellId} on ${r.levelId} (${scaleTag}) spiked Set-1 evos: max=${r.maxSet1Evos} (cap ${G.maxSet1Evos}), avg=${r.avgSet1Evos} (cap ${G.maxAvgSet1Evos})`);
   }
   const s2Cap = r.traits <= 3 ? G.maxCampaignSet2Evos : G.maxSet2Evos;
   if (r.maxSet2Evos > s2Cap || r.avgSet2Evos > G.maxAvgSet2Evos) {
     const m = r.maxSet2Evos > s2Cap;
-    add('set2_evo_spike', 'error', m ? r.maxSet2Evos : r.avgSet2Evos, m ? s2Cap : G.maxAvgSet2Evos, `${r.shellId} on ${r.levelId} (+${r.cauldronWager}) spiked Set-2 evos: max=${r.maxSet2Evos} (cap ${s2Cap}), avg=${r.avgSet2Evos} (cap ${G.maxAvgSet2Evos})`);
+    add('set2_evo_spike', 'error', m ? r.maxSet2Evos : r.avgSet2Evos, m ? s2Cap : G.maxAvgSet2Evos, `${r.shellId} on ${r.levelId} (${scaleTag}) spiked Set-2 evos: max=${r.maxSet2Evos} (cap ${s2Cap}), avg=${r.avgSet2Evos} (cap ${G.maxAvgSet2Evos})`);
   }
-  if (r.cauldronWager >= 2 && r.winRate >= G.blowoutMinWinRate) {
-    if (r.avgSets < G.minStarfallAvgSets) add('starfall_blowout_avg_sets', 'error', r.avgSets, G.minStarfallAvgSets, `${r.shellId} on ${r.levelId} (Starfall +2) blew out the fight in avg ${r.avgSets} Sets (floor ${G.minStarfallAvgSets})`);
-    if (r.minSets < G.minStarfallMinSets) add('starfall_blowout_min_sets', 'error', r.minSets, G.minStarfallMinSets, `${r.shellId} on ${r.levelId} (Starfall +2) deleted the foe in ${r.minSets} Sets (floor ${G.minStarfallMinSets})`);
+  if (r.foeHpScale >= 1.5 && r.winRate >= G.blowoutMinWinRate) {
+    if (r.avgSets < G.minStarfallAvgSets) add('starfall_blowout_avg_sets', 'error', r.avgSets, G.minStarfallAvgSets, `${r.shellId} on ${r.levelId} (${scaleTag}) blew out the fight in avg ${r.avgSets} Sets (floor ${G.minStarfallAvgSets})`);
+    if (r.minSets < G.minStarfallMinSets) add('starfall_blowout_min_sets', 'error', r.minSets, G.minStarfallMinSets, `${r.shellId} on ${r.levelId} (${scaleTag}) deleted the foe in ${r.minSets} Sets (floor ${G.minStarfallMinSets})`);
     if (r.avgElapsedShare > 0 && r.avgElapsedShare < G.maxStarfallBlowoutElapsedShare && r.avgTimeLeftShare > G.maxStarfallBlowoutTimeLeftShare && r.avgSets < G.blowoutClockSetsCeiling) {
-      add('starfall_blowout_clock', 'error', r.avgTimeLeftShare, G.maxStarfallBlowoutTimeLeftShare, `${r.shellId} on ${r.levelId} (Starfall +2) finished in ${(r.avgElapsedShare * 100).toFixed(0)}% of base clock (${(r.avgTimeLeftShare * 100).toFixed(0)}% clock left) in ${r.avgSets} Sets`);
+      add('starfall_blowout_clock', 'error', r.avgTimeLeftShare, G.maxStarfallBlowoutTimeLeftShare, `${r.shellId} on ${r.levelId} (${scaleTag}) finished in ${(r.avgElapsedShare * 100).toFixed(0)}% of base clock (${(r.avgTimeLeftShare * 100).toFixed(0)}% clock left) in ${r.avgSets} Sets`);
     }
   }
-  if (r.meanBaseDamageShare < G.minMeanBaseDamageShare) add('base_damage_share', 'warn', r.meanBaseDamageShare, G.minMeanBaseDamageShare, `${r.shellId} on ${r.levelId} (+${r.cauldronWager}) base damage share dropped to ${(r.meanBaseDamageShare * 100).toFixed(1)}% (floor ${(G.minMeanBaseDamageShare * 100).toFixed(0)}%)`);
+  if (r.meanBaseDamageShare < G.minMeanBaseDamageShare) add('base_damage_share', 'warn', r.meanBaseDamageShare, G.minMeanBaseDamageShare, `${r.shellId} on ${r.levelId} (${scaleTag}) base damage share dropped to ${(r.meanBaseDamageShare * 100).toFixed(1)}% (floor ${(G.minMeanBaseDamageShare * 100).toFixed(0)}%)`);
   return vs;
 };
 
 export const formatRedTeamSummaryTable = (entries: readonly RedTeamAuditEntry[]): string => {
   const hdr = [
-    'Shell'.padEnd(23), 'Lvl'.padEnd(10), 'Wgr', 'Win%'.padStart(5), '3★%'.padStart(5), 'Sets(min)'.padStart(10),
+    'Shell'.padEnd(23), 'Lvl'.padEnd(10), 'HP×', 'Win%'.padStart(5), '3★%'.padStart(5), 'Sets(min)'.padStart(10),
     'Sec'.padStart(6), 'S0/S1/S2'.padStart(9), 'Evos'.padStart(5), 'Base%'.padStart(6), 'Clk%'.padStart(5), 'Status',
   ].join(' | ');
   const rows = entries.map(({ result: r, violations, label }) => {
@@ -367,7 +375,7 @@ export const formatRedTeamSummaryTable = (entries: readonly RedTeamAuditEntry[])
     const warns = violations.filter(v => v.severity === 'warn');
     const st = errs.length ? `FAIL(${errs.map(e => e.rule).join(',')})` : warns.length ? `WARN(${warns.map(w => w.rule).join(',')})` : 'OK';
     return [
-      r.shellId.padEnd(23), label.padEnd(10), `+${r.cauldronWager}`.padStart(3),
+      r.shellId.padEnd(23), label.padEnd(10), `${r.foeHpScale.toFixed(1)}`.padStart(3),
       `${Math.round(r.winRate * 100)}%`.padStart(5), `${Math.round(r.star3Rate * 100)}%`.padStart(5),
       `${r.avgSets.toFixed(1)}(${r.minSets})`.padStart(10), r.avgElapsedSec.toFixed(1).padStart(6),
       `${r.maxSet0Evos}/${r.maxSet1Evos}/${r.maxSet2Evos}`.padStart(9), r.avgTotalEvos.toFixed(1).padStart(5),
@@ -377,28 +385,32 @@ export const formatRedTeamSummaryTable = (entries: readonly RedTeamAuditEntry[])
   return [hdr, '-'.repeat(hdr.length), ...rows].join('\n');
 };
 
-export const buildCampaignBossTrialSweepCases = (opts: { shells?: readonly RedTeamShell[]; cauldronWager?: CauldronWagerTier; includeFiveTrait?: boolean } = {}): RedTeamAuditCase[] => {
-  const shells = opts.shells ?? ARCHETYPE_SHELLS, cauldronWager: CauldronWagerTier = opts.cauldronWager ?? 2;
-  const base: RedTeamAuditCase[] = shells.flatMap(s => CAMPAIGN_BOSS_TRIAL_SWEEP_LEVELS.map(levelId => ({ shellId: s.id, levelId, cauldronWager })));
+export const buildCampaignBossTrialSweepCases = (opts: { shells?: readonly RedTeamShell[]; foeHpScale?: number; parryWindupScale?: number; includeFiveTrait?: boolean } = {}): RedTeamAuditCase[] => {
+  const shells = opts.shells ?? ARCHETYPE_SHELLS;
+  const foeHpScale = opts.foeHpScale ?? STRESS_ENCOUNTER_MODIFIER.foeHpScale;
+  const parryWindupScale = opts.parryWindupScale ?? STRESS_ENCOUNTER_MODIFIER.parryWindupScale;
+  const base: RedTeamAuditCase[] = shells.flatMap(s => CAMPAIGN_BOSS_TRIAL_SWEEP_LEVELS.map(levelId => ({ shellId: s.id, levelId, foeHpScale, parryWindupScale })));
   return opts.includeFiveTrait
-    ? [...base, ...shells.map(s => ({ shellId: s.id, levelId: '4-11', cauldronWager, attributes: FIVE_TRAIT_ATTRIBUTES, boardSize: 18, shadingSurge: false, label: '4-11(5T)' }))]
+    ? [...base, ...shells.map(s => ({ shellId: s.id, levelId: '4-11', foeHpScale, parryWindupScale, attributes: FIVE_TRAIT_ATTRIBUTES, boardSize: 18, shadingSurge: false, label: '4-11(5T)' }))]
     : base;
 };
 
 export const auditRedTeam = (opts: RedTeamAuditOptions = {}): RedTeamAuditReport => {
   const shells = opts.shells ?? ARCHETYPE_SHELLS, shellMap = new Map(shells.map(s => [s.id, s]));
-  const runs = opts.runs ?? 6, wager: CauldronWagerTier = opts.cauldronWager ?? 2;
+  const runs = opts.runs ?? 6;
+  const foeHpScale = opts.foeHpScale ?? STRESS_ENCOUNTER_MODIFIER.foeHpScale;
+  const parryWindupScale = opts.parryWindupScale ?? STRESS_ENCOUNTER_MODIFIER.parryWindupScale;
   const cases: RedTeamAuditCase[] = opts.cases !== undefined
     ? [...opts.cases]
     : shells.flatMap(s => (opts.levels ?? CAMPAIGN_BOSS_TRIAL_SWEEP_LEVELS).map(levelId => ({
-        shellId: s.id, levelId, cauldronWager: wager, attributes: opts.attributes, boardSize: opts.boardSize,
+        shellId: s.id, levelId, foeHpScale, parryWindupScale, attributes: opts.attributes, boardSize: opts.boardSize,
       })));
   const entries: RedTeamAuditEntry[] = [], violations: RedTeamViolation[] = [];
   for (const c of cases) {
     const shell = shellMap.get(c.shellId) ?? getRedTeamShell(c.shellId);
     if (!shell) throw new Error(`Unknown Red-Team shell: ${c.shellId}`);
     const result = runRedTeamShell(shell, c.levelId, {
-      runs, cauldronWager: c.cauldronWager ?? wager, bot: opts.bot,
+      runs, foeHpScale: c.foeHpScale ?? foeHpScale, parryWindupScale: c.parryWindupScale ?? parryWindupScale, bot: opts.bot,
       attributes: c.attributes, boardSize: c.boardSize, shadingSurge: c.shadingSurge,
     });
     const v = checkRedTeamGuardrails(result);

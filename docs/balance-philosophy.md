@@ -20,7 +20,7 @@ Following mobile 3-star best practices (*Angry Birds*, *Cut the Rope*, *Royal Ma
 | **Invested `★★+` (Knockout target)** | ~98% | ~92% | ~88% | ~82–85% | ~75–80% |
 | **Invested `★★★` (Mastery target)** | ~72% (Pro ≥75%/lvl) | ~60% | ~50% | ~40% | ~30% |
 
-### Pacing, Star Gates, Relief & Upward Wagers (`[GP-09]`, `[GP-17]`, `[GP-18]`)
+### Pacing, Star Gates & Difficulty Relief (`[GP-09]`, `[GP-17]`, `[GP-18]`)
 
 - **Crisp Mobile Sessions (`LONG_ROUNDS = 1.25×`):** World 2–5 fights target **75–110s** (`4-11` boss `160s`, `5-5` 3-head boss `180s`). Unfair `instantDeath` inactivity timers are replaced with telegraphed **`−2 ♥` Heavy Slams**.
 - **`≤ 2` Simultaneous External Pressures:** Non-boss and standard stages showcase at most 2 external board pressures (`Shading Surge`, `Specific Counter-Parry`, `Board Hazards`, `Active Foe Tick`), reserving 3 strictly for the phased `5-5` finale so players can read and counter every threat.
@@ -28,7 +28,6 @@ Following mobile 3-star best practices (*Angry Birds*, *Cut the Rope*, *Royal Ma
 - **Friendly Tailwind (Loss-Streak Relief):** After **2 consecutive defeats** on a level (`consecutiveLosses[levelId] >= 2`), a zero-shame 1-tap **Friendly Tailwind** toggle appears on `LevelPreview` (`+2 ♥`, `+20%` clock/moves, `+25%` slower Parry wind-ups), capped at **`TAILWIND_STAR_CAP = 1` (`★`)** so players always move forward while `★★`/`★★★` mastery remains full strength. Telemetry stamps `tailwindActive: true` so Tailwind runs stay cleanly separated from standard balance cohorts.
 - **3-Loss World 3–5 Stuck-Nudge:** After **3 consecutive defeats** on a World 3–5 level, a gentle single-card stuck-nudge illuminates after 25 quiet seconds without spoiling the whole Set.
 - **Retreat & Pre-`1-8` Progress Feel:** Retreating after `≥ 5` Sets retains **`50%` of earned fight coins**. On pre-`1-8` defeats (before Coin Drops unlock), `5–10¢` quietly banks into `hiddenPurse` and bursts open when `1-8` (*Shiny Loot*) unlocks coins.
-- **Starfall Cauldron (World 2+ Upward Coin Wager):** Veterans can dial difficulty UP on `LevelPreview` — `+1 Bold` (`50¢` stake: `+25%` foe HP, `10%` faster Parries → `1.5×` coins + `2×` stake on KO) or `+2 Starfall` (`150¢` stake: `+50%` foe HP, `20%` faster Parries → `2.0×` coins + `2×` stake on KO).
 
 ### Progressive Onboarding (World 1 → World 2)
 
@@ -40,7 +39,7 @@ New players get powers and flow **before** meta-economies:
 ## What this says
 
 - Progression is deeply rewarding: skill trees, Workshop tuning, weapons, and evolutions create a huge power ramp, lifting World 4–5 knockout odds from `~10–20%` bare to `~75–85%` invested.
-- Prepared mastery wins reliably in Worlds 4–5 (`75–85%`), while players craving harder risk can raise the Starfall Cauldron wager.
+- Prepared mastery wins reliably in Worlds 4–5 (`75–85%`), while players craving harder risk can toggle Optional Challenges on `LevelPreview`.
 - Raw puzzle skill stays respected all the way to the Summit instead of hitting artificial `0%` math walls.
 
 ## Weapons and evolutions: sharp role identities, zero dead picks

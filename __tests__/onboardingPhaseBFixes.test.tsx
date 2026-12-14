@@ -482,7 +482,7 @@ describe('Adventure UI Tips & Onboarding Gating Overhaul', () => {
     view.unmount();
   });
 
-  it('gates adv_cauldron_wager on coins >= 50 and skips adv_level_preview on 1-4 deferCharmLesson', () => {
+  it('skips adv_level_preview on 1-4 deferCharmLesson and never triggers retired cauldron spotlight on World 2+', () => {
     const p14 = makeMockSpotlight();
     const v14 = previewOf(getLevel('1-4'), { ...createSaveBefore('1-4'), armory: ['blast-powder', 'pinata', 'snowball'], charms: ['blast-powder', 'pinata', 'snowball'] });
     act(() => { jest.advanceTimersByTime(450); });
@@ -490,16 +490,11 @@ describe('Adventure UI Tips & Onboarding Gating Overhaul', () => {
     expect(p14.triggered).not.toContain('adv_level_preview');
     v14.unmount(); jest.restoreAllMocks();
 
-    const pPoor = makeMockSpotlight({ seenIds: ['adv_level_preview'] });
-    const vPoor = previewOf(getLevel('2-1'), { ...createSaveBefore('2-1'), coins: 20, coinsUnlocked: true });
-    act(() => { jest.advanceTimersByTime(450); });
-    expect(pPoor.triggered).not.toContain('adv_cauldron_wager');
-    vPoor.unmount(); jest.restoreAllMocks();
-
     const pRich = makeMockSpotlight({ seenIds: ['adv_level_preview'] });
-    const vRich = previewOf(getLevel('2-1'), { ...createSaveBefore('2-1'), coins: 60, coinsUnlocked: true });
+    const vRich = previewOf(getLevel('2-1'), { ...createSaveBefore('2-1'), coins: 200, coinsUnlocked: true });
     act(() => { jest.advanceTimersByTime(450); });
-    expect(pRich.triggered).toContain('adv_cauldron_wager');
+    expect(pRich.triggered).toEqual([]);
+    expect(vRich.queryByTestId('preview-cauldron')).toBeNull();
     vRich.unmount();
   });
 

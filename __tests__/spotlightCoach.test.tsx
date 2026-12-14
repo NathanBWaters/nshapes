@@ -118,10 +118,10 @@ describe('Spotlight Coach System', () => {
       }
     });
 
-    it('covers all 43 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
-      expect(SPOTLIGHT_CATALOG).toHaveLength(43);
+    it('covers all 42 active Adventure, Summit, Combat, Per-Hazard, Evolutions, Upgrades, Counter Bar, Bonus Cards, and Marked Cards topics with zero pushy menu tap-targets', () => {
+      expect(SPOTLIGHT_CATALOG).toHaveLength(42);
       const ids = new Set<string>(SPOTLIGHT_CATALOG.map(t => t.id));
-      for (const removed of ['combat_midfight_shop', 'combat_midfight_levelup', 'combat_special_cards', 'combat_hazards_board']) expect(ids.has(removed)).toBe(false);
+      for (const removed of ['combat_midfight_shop', 'combat_midfight_levelup', 'combat_special_cards', 'combat_hazards_board', 'adv_cauldron_wager']) expect(ids.has(removed)).toBe(false);
       for (const id of [
         'combat_first_battle', 'combat_hearts_and_goals', 'combat_counter_bar', 'combat_counter_specific',
         'combat_marked_cards', 'combat_pinata_card', 'combat_gold_card', 'combat_power_holo_card',
@@ -129,7 +129,7 @@ describe('Spotlight Coach System', () => {
         'combat_score_modal', 'combat_evolution_charging', 'combat_evolution_ignited', 'combat_shading_surge',
         'combat_hazard_face_down', 'combat_hazard_bomb', 'combat_hazard_armor', 'combat_hazard_dud',
         'combat_inactivity_bar', 'combat_hints', 'combat_sacrifice_redraw', 'combat_passives_hud',
-        'adv_map_intro', 'adv_camp_nudge', 'adv_level_preview', 'adv_cauldron_wager',
+        'adv_map_intro', 'adv_camp_nudge', 'adv_level_preview',
         'adv_camp_hub', 'adv_camp_fighters', 'adv_bounty_board', 'adv_armory_and_evolutions',
         'adv_armory_evolutions', 'adv_workshop_upgrades', 'spire_setup_intro', 'spire_map_intro',
         'spire_encounter_preview', 'spire_reward_draft', 'spire_shop_intro', 'spire_campfire_intro',
@@ -176,8 +176,6 @@ describe('Spotlight Coach System', () => {
       const spireBuildCopy = getTour('spire_build_evolutions').steps.map(s => `${s.title} ${s.body}`).join(' ');
       expect(spireBuildCopy).not.toMatch(/reorder|all 3 Evolutions per weapon are unlocked/i);
       expect(spireBuildCopy).toContain('Elite');
-      expect(getTour('adv_cauldron_wager').steps[0].body).toContain('2×');
-      expect(getTour('adv_cauldron_wager').steps[0].body.length).toBeLessThanOrEqual(105);
       expect(getTour('combat_hints').steps[0].body).toContain('full 3-card match');
     });
 

@@ -33,7 +33,7 @@ export interface PostHogAuditLedger {
 export interface ValidatedFightRecord {
   fightId: string; distinctId: string; timestampMs: number; appVersion: string | null; eraId: string | null;
   env: string; mode: FightModeFilter; levelId: string; levelOrder: number; world: number; boss: boolean;
-  practice: boolean; tailwindActive: boolean; cauldronWager: number;
+  practice: boolean; tailwindActive: boolean;
   spireAct: number | null; spireFloor: number | null; spireAscension: number | null; spireNodeKind: string | null;
   fighter: string; outcome: 'won' | 'survived' | 'lost' | 'practice' | 'left';
   durationMs: number; damage: number; dpm: number; sets: number; mistakes: number;
@@ -142,7 +142,6 @@ export const filterFightEvents = (
       boss: asBool(p.boss) || (meta?.boss ?? false),
       practice: asBool(p.practice) || outcome === 'practice',
       tailwindActive: asBool(p.tailwindActive ?? p.tailwind_active),
-      cauldronWager: Math.max(0, Math.round(asNum(p.cauldronWager ?? p.cauldron_wager, 0))),
       spireAct: asOptNum(p.spire_act ?? p.spireAct), spireFloor: asOptNum(p.spire_floor ?? p.spireFloor),
       spireAscension: asOptNum(p.spire_ascension ?? p.spireAscension), spireNodeKind: firstStr(p.spire_node_kind, p.spireNodeKind),
       fighter: typeof p.fighter === 'string' ? normalizeFighterName(p.fighter) : 'Unknown',
@@ -206,7 +205,7 @@ const stratumKeyOf = (r: ValidatedFightRecord): string => {
     const asc = r.spireAscension !== null ? Math.min(3, Math.floor(r.spireAscension / 2)) : 0;
     return `spire:${r.spireAct ?? r.world ?? 1}:${r.spireNodeKind ?? (r.boss ? 'boss' : 'skirmish')}:a${asc}:${era}`;
   }
-  return `${r.mode}:${r.levelId}${r.cauldronWager > 0 ? `:w${r.cauldronWager}` : ''}:${era}`;
+  return `${r.mode}:${r.levelId}:${era}`;
 };
 const fallbackStratumKeyOf = (r: ValidatedFightRecord): string =>
   r.mode === 'spire' ? `spire:act${r.spireAct ?? r.world ?? 1}` : `${r.mode}:w${r.world}:${r.boss ? 'boss' : 'std'}`;

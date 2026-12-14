@@ -591,7 +591,7 @@ export interface SimOptions {
   skipPicks?: boolean;
   /** Optional CreateRun overrides (used by Starfall Summit & lab counterfactuals) */
   overrides?: RunOverrides;
-  /** Optional run-level relief / Friendly Tailwind / Starfall Cauldron wager modifiers */
+  /** Optional run-level relief / Friendly Tailwind modifiers */
   relief?: RunReliefOptions;
   /** Override accumulated features (used by Starfall Summit balance simulations) */
   features?: RunState['features'];

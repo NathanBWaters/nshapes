@@ -59,7 +59,6 @@ export const BALANCE_SELECT_COLUMNS = [
   ...BOOL_PROPS.map(boolCol),
   ...ARRAY_PROPS.map(jsonCol('[]')),
   ...OBJECT_PROPS.map(jsonCol('{}')),
-  `toIntOrZero(coalesce(toString(properties.cauldronWager), toString(properties.cauldron_wager), '0')) AS cauldronWager`,
   `lower(coalesce(toString(properties.tailwindActive), toString(properties.tailwind_active), 'false')) IN ('true', '1') AS tailwindActive`,
 ].join(',\n  ');
 

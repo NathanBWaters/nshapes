@@ -386,7 +386,7 @@ export const runGauntletSuite = (cfg: ComprehensiveConfig, humanBot: BotProfile 
   runGauntlet({ humanBot, seedScale: cfg.gauntletSeedScale, fighterNames: FIGHTERS.map(f => f.name), onProgress });
 
 export const runRedTeamSuite = (cfg: ComprehensiveConfig): RedTeamComprehensiveResult => {
-  const auditReport = auditRedTeam({ shells: ARCHETYPE_SHELLS, levels: ['2-9P', '2-10', '3-10', '4-11', '5-5', '5-5B', '5-5C'], cauldronWager: 2, runs: cfg.redTeamRuns, bot: BOTS.average });
+  const auditReport = auditRedTeam({ shells: ARCHETYPE_SHELLS, levels: ['2-9P', '2-10', '3-10', '4-11', '5-5', '5-5B', '5-5C'], foeHpScale: 1.5, parryWindupScale: 0.8, runs: cfg.redTeamRuns, bot: BOTS.average });
   const violationsByRule: Record<string, number> = {};
   for (const v of auditReport.violations) violationsByRule[v.rule] = (violationsByRule[v.rule] ?? 0) + 1;
 
@@ -404,7 +404,7 @@ export const runRedTeamSuite = (cfg: ComprehensiveConfig): RedTeamComprehensiveR
   }).sort((a, b) => a.avgSetsA18 - b.avgSetsA18);
 
   const runawaySearches: RunawaySearchRow[] = cfg.comboHunterFighters.map(fighter => {
-    const res = searchRunawayBelt(fighter, '5-5', { cauldronWager: 2, beltSize: 4, runsPerCandidate: 3, finalRuns: runsA18, maxEvaluations: cfg.comboHunterEvals, seed: 2026 + fighter.length * 131, bot: BOTS.average });
+    const res = searchRunawayBelt(fighter, '5-5', { foeHpScale: 1.5, parryWindupScale: 0.8, beltSize: 4, runsPerCandidate: 3, finalRuns: runsA18, maxEvaluations: cfg.comboHunterEvals, seed: 2026 + fighter.length * 131, bot: BOTS.average });
     return {
       fighter, levelId: '5-5', charms: res.shell.charms, equippedEvolutions: res.shell.equippedEvolutions,
       initialAvgSets: roundN(res.initialMetrics.avgSets), finalAvgSets: roundN(res.metrics.avgSets), finalMinSets: res.metrics.minSets,
@@ -678,9 +678,9 @@ export const renderComprehensiveBalanceMarkdown = (report: ComprehensiveBalanceR
       ['l', 'r', 'r', 'r', 'r', 'r', 'r']
     ), '',
     '## 5. Red-Team, Automated Combo Hunter & Top Synergy Epistasis', '',
-    `- Red-Team 15-shell audit (W2–W5 + 3 Overlords, Starfall Wager +2): **${report.redTeam.passed ? 'PASSED' : 'FAILED'}** (${report.redTeam.violationCount} notices: \`${JSON.stringify(report.redTeam.violationsByRule)}\`)`, '',
+    `- Red-Team 15-shell audit (W2–W5 + 3 Overlords, 1.5× HP Stress): **${report.redTeam.passed ? 'PASSED' : 'FAILED'}** (${report.redTeam.violationCount} notices: \`${JSON.stringify(report.redTeam.violationsByRule)}\`)`, '',
     ...mdTable(
-      ['Fighter (5-5 Wager +2 Search)', 'Belt', 'Avg Sets', 'Min Sets', 'Win%', 'Blowout'],
+      ['Fighter (5-5 Stress Search)', 'Belt', 'Avg Sets', 'Min Sets', 'Win%', 'Blowout'],
       report.redTeam.runawaySearches.map(r => [r.fighter, `\`${r.charms.join(', ')}\``, r.finalAvgSets.toFixed(1), r.finalMinSets, pct(r.finalWinRate), r.isBlowout ? 'YES' : 'no']),
       ['l', 'l', 'r', 'r', 'r', 'l']
     ), '',

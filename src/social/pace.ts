@@ -80,7 +80,6 @@ export function extractReplaySaveSnapshot(save: AdventureSave, frozenWardrobe?: 
     equippedEvolutions: save.equippedEvolutions, unlockedWeaponEvolutions: save.unlockedWeaponEvolutions,
     upgrades: save.upgrades, weaponTuning: save.weaponTuning, legacyWeaponTiers: save.legacyWeaponTiers,
     stars: save.stars, tailwindActive: Boolean(save.tailwindActive),
-    ...(save.cauldronWager ? { cauldronWager: save.cauldronWager } : {}),
     ...(typeof save.coins === 'number' ? { coins: save.coins } : {}),
     ...(save.coinsUnlocked ? { coinsUnlocked: true } : {}),
     ...(save.consecutiveLosses && Object.keys(save.consecutiveLosses).length > 0 ? { consecutiveLosses: { ...save.consecutiveLosses } } : {}),

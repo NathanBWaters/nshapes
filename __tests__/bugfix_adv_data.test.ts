@@ -4,7 +4,7 @@ import { getLevel } from '@/adventure/data/levels';
 import { MECHANICS } from '@/adventure/data/mechanics';
 import { PASSIVE_TUNING } from '@/adventure/data/passives';
 import { parryCounterMeta, resolveParrySpec } from '@/adventure/data/parry';
-import { applyTailwindStarCap, computeHiddenPurseDeposit, settleCauldronWager } from '@/adventure/data/relief';
+import { applyTailwindStarCap, computeHiddenPurseDeposit } from '@/adventure/data/relief';
 import { charmWeapons, resolveLegacyWeapon } from '@/adventure/data/armory';
 import { hasWeaponGuide, weaponGuide } from '@/adventure/data/weaponGuide';
 import { expandFilterGroups, matchWeaponToSynergyFilter } from '@/adventure/data/synergy';
@@ -93,8 +93,6 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
 
     expect([applyTailwindStarCap(4, false), applyTailwindStarCap(Number.NaN, true)]).toEqual([4, 0]);
     expect(Number.isFinite(computeHiddenPurseDeposit(Number.NaN, Number.NaN))).toBe(true);
-    const settled = settleCauldronWager(1, Number.NaN, Number.NaN, Number.NaN);
-    expect([settled.adjustedRunCoins, settled.stakeDelta]).toEqual([0, 0]);
   });
 
   it('[BUG-DATA-08] reconcileUnlocks bursts trapped hiddenPurse when coinsUnlocked, clamps locked selectedFighter, and prunes invalid map keys', () => {

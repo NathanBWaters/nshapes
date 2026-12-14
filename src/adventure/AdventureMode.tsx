@@ -29,7 +29,7 @@ import {
   applyLevelResult, applyRetreatResult, claimMapKey, equipCharm, equippedCharms, equipWeaponEvolution,
   getFrontierLevel, hasSeenFighterTutorial, isLevelCleared, isLevelUnlocked, isMapAndCampUnlocked,
   COACH_KEYS, LESSON_KEYS, markCoachMarkSeen, markEndingSeen, markMechanicSeen,
-  markPathsRevealed, orderUnlocks, setCauldronWager, setTailwindActive, swapCharm, toggleCharm,
+  markPathsRevealed, orderUnlocks, setTailwindActive, swapCharm, toggleCharm,
   toggleLevelChallenge, weaponLevel, type ResultApplication, type Unlock,
 } from './progress';
 import { TOGGLE_CHALLENGES_DEBUT_LEVEL } from './data/levelChallenges';
@@ -823,7 +823,6 @@ const AdventureMode: React.FC<Props> = ({
           onJumpToBounty={bountyId => { setPreviewExit('cut'); setScreen({ kind: 'camp', tab: 'bounties', returnLevelId: previewLevel?.id, highlightBountyId: bountyId }); }}
           onToggleChallenge={saveMutClick(toggleLevelChallenge)}
           onToggleTailwind={saveMutClick(setTailwindActive)}
-          onSelectWager={saveMutClick(setCauldronWager)}
           onApplyLoadout={nextSave => setSave(nextSave)}
           onTestLoadout={previewLevel && !previewLevel.rules.sandbox && isLevelCleared(save, '1-4') ? () => {
             sfx('confirm'); setPreviewExit('cut');

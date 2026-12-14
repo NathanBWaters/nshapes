@@ -7,7 +7,7 @@
  *  - Progressive bounty evolutions unlock realistically across Worlds 2–5.
  *  - Four realistic cohorts replace the retired 0-weapon `bare` and fantasy `INV-God`:
  *      C1 (`typicalMaxBelt`)   — Primary HP/timer anchor (untuned, 75% earned coins, 4.0s human)
- *      C2 (`investedMaxBelt`)  — Synergy coin-legal build (+ Starfall `Wager +2` anchor)
+ *      C2 (`investedMaxBelt`)  — Synergy coin-legal build (85% Workshop, capped Tuning, +4 evos)
  *      C3 (`slowerHuman`)      — Sakurai Ep. 254 slower 5.0s median human accessibility floor
  *      C4 (`fighterSpread`)    — Per-fighter floor & ceiling spread audit across unlocked fighters
  */
@@ -33,11 +33,6 @@ import { MAP_KEYS, isMapKeyReached } from '../data/mapKeys';
 import { ALL_ARMORY_WEAPON_IDS, getArmoryWeapon } from '../data/armory';
 import { weaponRole } from '../data/weaponRoles';
 import { MAX_TUNING_TIER, weaponStatLines } from '../data/weaponStats';
-import {
-  type CauldronWagerTier,
-  isCauldronAvailable,
-  resolveRunReliefOptions,
-} from '../data/relief';
 import { CALIBRATED_HUMAN_CLEAN, HUMAN_5S_MEDIAN, type BotProfile } from './botProfiles';
 import { PARTNER_WEAPON_IDS } from '../balance/targets';
 import { createRng, type Rng } from './rng';
@@ -426,9 +421,6 @@ export const COHORT_TARGETS = {
   c1TimeoutCap: [0.1, 0.16, 0.2, 0.24, 0.28] as const,
   c1Star3Main: [0.65, 0.52, 0.45, 0.38, 0.32] as const,
   c2KoFloor: [0.96, 0.94, 0.92, 0.9, 0.88] as const,
-  c2Wager2Main: [null, 0.65, 0.62, 0.58, 0.55] as readonly (number | null)[],
-  c2Wager2Boss: [null, 0.5, 0.5, 0.48, 0.45] as readonly (number | null)[],
-  c2Wager2Band: [0.4, 0.85] as const,
   c3KoFloor: [0.75, 0.65, 0.58, 0.52, 0.48] as const,
   c4MinFighterKoFloor: [0.75, 0.65, 0.58, 0.52, 0.48] as const,
   bossMinAvgWinSets: [6, 7, 8, 9, 10] as const,
@@ -446,9 +438,6 @@ export interface CohortLevelTargets {
   c1Star3Target: number;
   c1Star3Floor: number;
   c2KoFloor: number;
-  c2Wager2KoTarget: number | null;
-  c2Wager2KoMin: number | null;
-  c2Wager2KoMax: number | null;
   c3KoFloor: number;
   c4MinFighterKoFloor: number;
   c4MaxClockLeftCap: number;
@@ -480,9 +469,6 @@ export const cohortTargets = (level: LevelDef): CohortLevelTargets => {
       c1Star3Target: 0.8,
       c1Star3Floor: 0.5,
       c2KoFloor: 1,
-      c2Wager2KoTarget: null,
-      c2Wager2KoMin: null,
-      c2Wager2KoMax: null,
       c3KoFloor: 0.95,
       c4MinFighterKoFloor: 0.95,
       c4MaxClockLeftCap: 1,
@@ -514,17 +500,6 @@ export const cohortTargets = (level: LevelDef): CohortLevelTargets => {
   const c1Star3Floor = Math.max(0.1, c1Star3Target - 0.12);
   const c2KoFloor = Math.max(0.78, Math.min(0.98, COHORT_TARGETS.c2KoFloor[idx] + hardShift));
 
-  const baseWager2 =
-    w < 2
-      ? null
-      : arch === 'boss'
-        ? COHORT_TARGETS.c2Wager2Boss[idx]
-        : arch === 'breather'
-          ? Math.min(0.8, (COHORT_TARGETS.c2Wager2Main[idx] ?? 0.6) + 0.08)
-          : arch === 'elite'
-            ? Math.max(0.45, (COHORT_TARGETS.c2Wager2Main[idx] ?? 0.55) - 0.08)
-            : COHORT_TARGETS.c2Wager2Main[idx];
-
   const c3KoFloor = Math.max(0.38, Math.min(0.85, COHORT_TARGETS.c3KoFloor[idx] + hardShift));
   const c4MinFighterKoFloor = Math.max(
     0.38,
@@ -545,9 +520,6 @@ export const cohortTargets = (level: LevelDef): CohortLevelTargets => {
     c1Star3Target,
     c1Star3Floor,
     c2KoFloor,
-    c2Wager2KoTarget: baseWager2,
-    c2Wager2KoMin: baseWager2 !== null ? COHORT_TARGETS.c2Wager2Band[0] : null,
-    c2Wager2KoMax: baseWager2 !== null ? COHORT_TARGETS.c2Wager2Band[1] : null,
     c3KoFloor,
     c4MinFighterKoFloor,
     c4MaxClockLeftCap: arch === 'boss' ? COHORT_TARGETS.bossMaxClockLeft : 0.68,
@@ -744,24 +716,6 @@ export const investedMaxBeltPlan = (
 };
 
 /**
- * Build canonical Starfall Cauldron wager relief options for a level (e.g. `Wager +2`:
- * `+50%` foe HP, `20%` faster Parry wind-ups, `2×` coins). Returns `undefined` when Cauldron
- * is unavailable (World 1, tutorial, or `wager === 0`).
- */
-export const cauldronWagerRelief = (
-  level: LevelDef,
-  save: AdventureSave,
-  wager: CauldronWagerTier
-): RunReliefOptions | undefined => {
-  if (wager === 0 || !isCauldronAvailable(level, save)) return undefined;
-  return resolveRunReliefOptions(
-    level,
-    { ...save, coins: Math.max(save.coins, 150), tailwindActive: false },
-    { cauldronWager: wager }
-  );
-};
-
-/**
  * Cohort C1 (`typicalMaxBelt`): PRIMARY HP/timer solver anchor.
  * Realistic 2★ main-path earned coins (`75%` Workshop), `0` weapon tuning, diverse max-slot belt,
  * progressive unlocked evolutions, calibrated `4.0s` human speed (`CALIBRATED_HUMAN_CLEAN`).
@@ -782,16 +736,15 @@ export const typicalMaxBelt = (
 };
 
 /**
- * Cohort C2 (`investedMaxBelt`): Upper bracket + Starfall `Wager +2` anchor.
+ * Cohort C2 (`investedMaxBelt`): Upper bracket synergy-focused anchor.
  * Coin-legal `85%` Workshop + capped Tuning (`≤ Tier 1` W2–3, `≤ Tier 2` W4–5), synergy-focused
- * max-slot belt, `+4` evolutions, evaluated on standard (`wager: 0`) or Starfall (`wager: 2`).
+ * max-slot belt, and `+4` evolutions.
  */
 export const investedMaxBelt = (
   level: LevelDef,
-  opts: { fighter?: CharacterName | 'any'; wager?: CauldronWagerTier; bot?: BotProfile } = {}
+  opts: { fighter?: CharacterName | 'any'; bot?: BotProfile } = {}
 ): CohortRunSpec => {
   const save = realisticCampaignSave(level, 'invested');
-  const wager = opts.wager ?? 0;
   return {
     cohort: 'C2',
     name: 'investedMaxBelt',
@@ -799,7 +752,6 @@ export const investedMaxBelt = (
     save,
     plan: investedMaxBeltPlan(level, save, opts.fighter),
     bot: opts.bot ?? CALIBRATED_HUMAN_CLEAN,
-    relief: cauldronWagerRelief(level, save, wager),
   };
 };
 

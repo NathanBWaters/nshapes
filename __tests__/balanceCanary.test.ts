@@ -2,7 +2,7 @@
  * Fast CI Campaign Balance Canary (`~4s`, INCLUDED in `npm run test:fast`!).
  *
  * Guarantees that NO future mechanical commit can silently cause a `-50%` DPS collapse,
- * `100%` 1★ timeout wall, unwinnable `0%` Starfall `Wager +2`, Workshop/coin/tree legality
+ * `100%` 1★ timeout wall, Workshop/coin/tree legality
  * regression, or broken HP solver and still pass `npm run test:fast` or GitHub Actions CI.
  */
 import { LEVELS, getLevel } from '@/adventure/data/levels';
@@ -76,10 +76,10 @@ describe('fast campaign balance canary (test:fast CI gate)', () => {
     expect(solved.probe.p50).toBeGreaterThan(0);
   });
 
-  it('guards 6 representative campaign checkpoints (1-5, 2-6, 3-2, 3-3, 4-6, 5-5) against C1 timeout collapse, Wager +2 walls & runaway 6-fighter spread', () => {
+  it('guards 6 representative campaign checkpoints (1-5, 2-6, 3-2, 3-3, 4-6, 5-5) against C1 timeout collapse, C2 KO drops & runaway fighter spread', () => {
     const c1Kos: number[] = [];
     const c1Timeouts: number[] = [];
-    const wager2Kos: number[] = [];
+    const c2Kos: number[] = [];
 
     for (const id of CANARY_CHECKPOINTS) {
       const level = getLevel(id);
@@ -92,18 +92,17 @@ describe('fast campaign balance canary (test:fast CI gate)', () => {
       expect(c1.koRate).toBeGreaterThanOrEqual(0.4);
       expect(c1.timeoutRate).toBeLessThanOrEqual(0.55);
 
-      // World 2–5 Starfall Wager +2 must remain genuinely winnable (never a 0% coin shredder!)
       if (worldOf(level) >= 2) {
-        const w2 = evaluateCohort(level, investedMaxBelt(level, { wager: 2 }), CANARY_SEEDS, 3);
-        wager2Kos.push(w2.koRate);
-        expect(w2.koRate).toBeGreaterThanOrEqual(0.25);
+        const c2 = evaluateCohort(level, investedMaxBelt(level), CANARY_SEEDS, 1);
+        c2Kos.push(c2.koRate);
+        expect(c2.koRate).toBeGreaterThanOrEqual(0.5);
       }
     }
 
     const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
     expect(mean(c1Kos)).toBeGreaterThanOrEqual(0.55);
     expect(mean(c1Timeouts)).toBeLessThanOrEqual(0.4);
-    expect(mean(wager2Kos)).toBeGreaterThanOrEqual(0.4);
+    expect(mean(c2Kos)).toBeGreaterThanOrEqual(0.7);
 
     // 15-fighter spread sanity on 3-3 (12 seeds matches evaluateFighterSpread default and smooths 4D ×10 overkill variance)
     const spread = evaluateFighterSpread(getLevel('3-3'), 12, { unlockedOnly: false });

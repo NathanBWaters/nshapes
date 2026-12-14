@@ -31,7 +31,7 @@ export interface DashboardFilterAudit {
 }
 export interface NormalizedFightRow {
   fightId: string; distinctId: string; playerCode: string; sessionId: string; timestampMs: number; dayKey: string;
-  appVersion?: string | null; balanceEra?: string | null; env?: string; practice?: boolean; tailwindActive?: boolean; cauldronWager?: number;
+  appVersion?: string | null; balanceEra?: string | null; env?: string; practice?: boolean; tailwindActive?: boolean;
   mode: FightMode; levelId: string; levelName: string; levelOrder: number; world: number;
   spireAct?: number | null; spireFloor?: number | null; spireAscension?: number | null; spireNodeKind?: string | null;
   fighter: string; foe: string; outcome: BattleOutcome; stars: number; durationMs: number; damage: number; dpm: number; sets: number; mistakes: number;
@@ -101,7 +101,6 @@ export const normalizeBattleRecord = (b: BattleRecord, id: { distinctId?: string
     fightId: b.fightId ?? `${b.at}-${b.levelId}`, distinctId: id.distinctId ?? 'local-player', playerCode: id.playerCode ?? 'LOCAL',
     sessionId: `local-${dayKey}`, timestampMs: b.at, dayKey, appVersion: null, balanceEra: null, env: 'local',
     practice: b.outcome === 'practice' || Boolean(b.replay?.sandbox), tailwindActive: Boolean(b.replay?.tailwindActive),
-    cauldronWager: typeof b.replay?.cauldronWager === 'number' && Number.isFinite(b.replay.cauldronWager) ? Math.max(0, Math.round(b.replay.cauldronWager)) : 0,
     mode: 'adventure', levelId: b.levelId, levelName: b.levelName || meta?.name || b.levelId,
     levelOrder: meta?.order ?? 0, world: meta?.world ?? (Number(b.levelId.split('-')[0]) || 1),
     fighter: normalizeFighterName(b.fighter), foe: b.foe, outcome: b.outcome, stars: b.stars,
@@ -133,7 +132,6 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
     balanceEra: typeof p.balance_era === 'string' && p.balance_era.trim() ? p.balance_era.trim() : (getEraForVersion(appVersion)?.id ?? null),
     env: typeof p.env === 'string' && p.env.trim() ? p.env.trim().toLowerCase() : undefined,
     practice: asBool(p.practice) || outcome === 'practice', tailwindActive: asBool(p.tailwindActive ?? p.tailwind_active),
-    cauldronWager: Math.max(0, Math.round(num(p.cauldronWager ?? p.cauldron_wager, 0))),
     mode: normalizeMode(p.mode, levelId), levelId, levelName: firstStr(p.level_name) ?? meta?.name ?? levelId,
     levelOrder: num(p.level_order, meta?.order ?? 0), world: num(p.world, meta?.world ?? (Number(levelId.split('-')[0]) || 1)),
     spireAct: optNum(p.spire_act ?? p.spireAct), spireFloor: optNum(p.spire_floor ?? p.spireFloor),
@@ -291,7 +289,7 @@ export const analyzeFights = (rawRows: readonly NormalizedFightRow[], options: A
   players.sort((a, b) => b.totalFights - a.totalFights);
 
   const stratumKey = (r: NormalizedFightRow) =>
-    r.mode === 'spire' ? `spire:${r.spireAct ?? r.world}:${r.spireNodeKind ?? 'std'}` : `${r.mode}:${r.levelId}${(r.cauldronWager ?? 0) > 0 ? `:w${r.cauldronWager}` : ''}`;
+    r.mode === 'spire' ? `spire:${r.spireAct ?? r.world}:${r.spireNodeKind ?? 'std'}` : `${r.mode}:${r.levelId}`;
   const sBuckets = new Map<string, { wins: number; dec: number }>();
   for (const r of rows) {
     if (r.practice || r.outcome === 'practice' || !isDecided(r.outcome)) continue;

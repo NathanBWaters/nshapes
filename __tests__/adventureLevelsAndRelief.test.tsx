@@ -10,15 +10,15 @@ import { MAP_KEYS } from '@/adventure/data/mapKeys';
 import { PARRY_RULES, effectiveParryCooldownMs, getParryArchetype, parryCounterMeta, parryPenaltyText, resolveParrySpec, type ParryArchetype } from '@/adventure/data/parry';
 import { PASSIVE_TUNING } from '@/adventure/data/passives';
 import {
-  CAULDRON_WAGERS, FRIENDLY_TAILWIND, LOSS_STREAK_ASSIST_STEPS, RETREAT_COIN_MIN_SETS, RETREAT_COIN_RETENTION,
-  STUCK_NUDGE_LOSS_THRESHOLD, TAILWIND_LOSS_THRESHOLD, TAILWIND_STAR_CAP, applyTailwindStarCap, canAffordCauldronWager,
-  computeHiddenPurseDeposit, computeRetreatCoins, consecutiveLossesFor, isCauldronAvailable, isTailwindOffered,
-  resolveRunReliefOptions, settleCauldronWager, shouldEnableLossStreakNudge,
+  FRIENDLY_TAILWIND, LOSS_STREAK_ASSIST_STEPS, RETREAT_COIN_MIN_SETS, RETREAT_COIN_RETENTION,
+  STUCK_NUDGE_LOSS_THRESHOLD, TAILWIND_LOSS_THRESHOLD, TAILWIND_STAR_CAP, applyTailwindStarCap,
+  computeHiddenPurseDeposit, computeRetreatCoins, consecutiveLossesFor, isTailwindOffered,
+  resolveRunReliefOptions, shouldEnableLossStreakNudge,
 } from '@/adventure/data/relief';
 import { validateCampaignHpCurve } from '@/adventure/balance/tuner';
 import { describeChallenge } from '@/adventure/engine/challenges';
 import { createRun } from '@/adventure/engine/run';
-import { applyLevelResult, applyRetreatResult, createNewSave, createSaveBefore, setCauldronWager, setTailwindActive } from '@/adventure/progress';
+import { applyLevelResult, applyRetreatResult, createNewSave, createSaveBefore, setTailwindActive } from '@/adventure/progress';
 import { hydrateAdventureSave } from '@/adventure/save';
 import { battleRecord } from '@/adventure/history';
 import { fightEventProps } from '@/analytics/fightEvent';
@@ -170,7 +170,7 @@ describe('[GP-16] World 1 Early Foe Flair & Hydra 3-Head Phases', () => {
   });
 });
 
-describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse, Retreat Coins & Starfall Cauldron', () => {
+describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse & Retreat Coins', () => {
   it('sets Optional Challenge biome star gates to 0 / 8 / 25 / 58 / 105', () => {
     expect(BIOMES.map(b => b.starGate)).toEqual([0, 8, 25, 58, 105]);
   });
@@ -229,43 +229,42 @@ describe('[GP-18] Softened Star Gates, Friendly Tailwind, Hidden Purse, Retreat 
     expect([deep.coinsRetained, deep.save.coins]).toEqual([20, 120]);
   });
 
-  it('handles Starfall Cauldron 3-tier wagers (0 / +1 50c / +2 150c), settlement, save hydration, and telemetry', () => {
-    expect(CAULDRON_WAGERS.map(w => [w.tier, w.stakeCoins, w.coinMultiplier])).toEqual([[0, 0, 1], [1, 50, 1.5], [2, 150, 2]]);
-    expect(isCauldronAvailable(getLevel('1-5'), createSaveBefore('1-5'))).toBe(false);
-
-    let w2Save = { ...createSaveBefore('2-4'), coins: 200 };
-    expect([isCauldronAvailable(getLevel('2-4'), w2Save), canAffordCauldronWager(w2Save, 2)]).toEqual([true, true]);
-    expect(settleCauldronWager(1, 2, 100, 200)).toEqual({ adjustedRunCoins: 150, stakeDelta: 50 });
-    expect(settleCauldronWager(2, 1, 60, 200)).toEqual({ adjustedRunCoins: 60, stakeDelta: 0 });
-    expect(settleCauldronWager(2, 0, 30, 200)).toEqual({ adjustedRunCoins: 30, stakeDelta: -150 });
-
-    w2Save = setCauldronWager(w2Save, 1);
-    expect(w2Save.cauldronWager).toBe(1);
-    const winW = applyLevelResult(w2Save, getLevel('2-4'), 2, 100, undefined, { cauldronWager: 1 });
-    expect([winW.wagerStakeDelta, winW.coinsBanked]).toEqual([50, 150]);
-    const loseW = applyLevelResult({ ...w2Save, cauldronWager: 2 }, getLevel('2-4'), 0, 0, undefined, { cauldronWager: 2 });
-    expect([loseW.wagerStakeDelta, loseW.save.coins, loseW.save.cauldronWager]).toEqual([-150, 50, 0]);
-
-    const hydrated = hydrateAdventureSave({ ...createNewSave(), consecutiveLosses: { '3-2': 3, bad: -2 }, hiddenPurse: 14, cauldronWager: 2, tailwindActive: true })!;
+  it('safely strips retired cauldronWager from legacy saves on hydration and emits clean telemetry', () => {
+    const legacyRaw = {
+      ...createNewSave(),
+      consecutiveLosses: { '3-2': 3, bad: -2 },
+      hiddenPurse: 14,
+      cauldronWager: 2,
+      tailwindActive: true,
+    };
+    const hydrated = hydrateAdventureSave(legacyRaw)!;
     expect(hydrated).not.toBeNull();
-    expect([hydrated.consecutiveLosses, hydrated.hiddenPurse, hydrated.cauldronWager, hydrated.tailwindActive]).toEqual([{ '3-2': 3 }, 14, 2, true]);
+    expect([hydrated.consecutiveLosses, hydrated.hiddenPurse, hydrated.tailwindActive]).toEqual([{ '3-2': 3 }, 14, true]);
+    expect('cauldronWager' in hydrated).toBe(false);
+    expect(hydrateAdventureSave(hydrated)).toEqual(hydrated);
 
+    const w2Save = { ...createSaveBefore('2-4'), coins: 200 };
     const lvl24 = getLevel('2-4'), run = createRun(lvl24, w2Save, { seed: 42 });
-    const props = fightEventProps(lvl24, run, battleRecord(lvl24, run, { at: 1000, stars: 2, coins: 0 }), { save: w2Save, recording: { format: 1 as const, seed: 42, actions: [] } }, { tailwindActive: true, cauldronWager: 2 });
-    expect([props.tailwindActive, props.cauldronWager]).toEqual([true, 2]);
+    const props = fightEventProps(lvl24, run, battleRecord(lvl24, run, { at: 1000, stars: 2, coins: 0 }), { save: w2Save, recording: { format: 1 as const, seed: 42, actions: [] } }, { tailwindActive: true });
+    expect(props.tailwindActive).toBe(true);
+    expect('cauldronWager' in props).toBe(false);
   });
 
-  it('renders Friendly Tailwind toggle and Starfall Cauldron wager selector in LevelPreview', () => {
-    const save = { ...createSaveBefore('3-2'), coins: 200, consecutiveLosses: { '3-2': 3 }, tailwindActive: false, cauldronWager: 0 as const };
-    const onToggleTailwind = jest.fn(), onSelectWager = jest.fn();
-    const view = render(wrap(<LevelPreview level={getLevel('3-2')} save={save} onClose={noop} onPlay={noop} onSelectFighter={noop} onSelectCharm={noop} onShowMechanic={noop} onToggleTailwind={onToggleTailwind} onSelectWager={onSelectWager} />));
+  it('renders Friendly Tailwind toggle and never renders Starfall Cauldron on World 2+ LevelPreview stages', () => {
+    const w2Rich = { ...createSaveBefore('2-4'), coins: 500, coinsUnlocked: true };
+    const w2View = render(wrap(<LevelPreview level={getLevel('2-4')} save={w2Rich} onClose={noop} onPlay={noop} onSelectFighter={noop} onSelectCharm={noop} onShowMechanic={noop} />));
+    expect(w2View.queryByTestId('preview-cauldron')).toBeNull();
+    expect(w2View.queryByTestId('preview-wager-1')).toBeNull();
+    expect(w2View.queryByTestId('preview-wager-2')).toBeNull();
+    w2View.unmount();
+
+    const save = { ...createSaveBefore('3-2'), coins: 200, consecutiveLosses: { '3-2': 3 }, tailwindActive: false };
+    const onToggleTailwind = jest.fn();
+    const view = render(wrap(<LevelPreview level={getLevel('3-2')} save={save} onClose={noop} onPlay={noop} onSelectFighter={noop} onSelectCharm={noop} onShowMechanic={noop} onToggleTailwind={onToggleTailwind} />));
     expect(view.getByTestId('preview-tailwind-card')).toBeTruthy();
     expect(view.queryByTestId('preview-stuck-nudge')).toBeNull();
-    expect(view.getByTestId('preview-cauldron')).toBeTruthy();
-    fireEvent.press(view.getByTestId('preview-wager-1'));
-    expect(onSelectWager).toHaveBeenCalledWith(1);
+    expect(view.queryByTestId('preview-cauldron')).toBeNull();
     fireEvent.press(view.getByTestId('preview-tailwind-toggle'));
     expect(onToggleTailwind).toHaveBeenCalledWith(true);
-    expect(onSelectWager).toHaveBeenCalledWith(0);
   });
 });

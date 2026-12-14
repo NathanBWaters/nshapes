@@ -7,7 +7,6 @@ import type { AdventureSave, FightLogEntry, LevelDef, ParryRequirement, PassiveI
 import { getArmoryWeapon, resolveLegacyWeapon, understudyOf } from './data/armory';
 import { UNDERSTUDY_ID } from './data/adventureWeapons';
 import { parryCounterMeta } from './data/parry';
-import { getCauldronWager } from './data/relief';
 import { growthStatBonus, type GrowthState } from './data/weaponGrowth';
 import type { WeaponBuilds } from './data/weaponStats';
 import { TIME_HEADROOM } from './engine/fight';
@@ -18,7 +17,7 @@ export interface FightReplayData {
   foeBaseHp?: number; foeMaxHp?: number; fighter: CharacterName; status: RunStatus; endReason: RunState['endReason'];
   sandbox?: boolean; attributes?: AttributeName[]; boardSize?: number;
   startingTimer?: number | null; timeLeft?: number | null; startingMoves?: number | null; movesLeft?: number | null;
-  shadingSurge?: boolean; cauldronWager?: number; tailwindActive?: boolean; foeHpScale?: number; parryWindupScale?: number;
+  shadingSurge?: boolean; tailwindActive?: boolean; foeHpScale?: number; parryWindupScale?: number;
   parryAttack?: string; parryCounter?: string; parriesLanded?: number; perfectParriesLanded?: number;
   evolutionLabTier?: number; bonusDamagePerMatch?: number; coinBonusPercent?: number;
   maxHearts: number | null; hearts?: number | null; totalDamage: number; biggestHit?: number; overkillDamage?: number;
@@ -43,7 +42,7 @@ export interface FightDebugJson {
   passives: PassiveId[]; equippedEvolutions: Record<string, string>; evosTriggered: number;
   weaponEvosTriggered: Record<string, number>; maxSimultaneousEvos: number; peakBaseDamage: number; totalDamage: number;
   difficulty: {
-    cauldronWager: number; wagerLabel: string; tailwindActive: boolean; foeHpScale: number; parryWindupScale: number;
+    tailwindActive: boolean; foeHpScale: number; parryWindupScale: number;
     foeBaseHp: number | null; foeMaxHp: number | null; attributes: AttributeName[]; boardSize: number | null;
     timer: number | null; timeLeft: number | null; moves: number | null; movesLeft: number | null;
     shadingSurge: boolean; parry: { attack: string | null; counter: string | null } | null;
@@ -116,7 +115,7 @@ export const fightReplayOf = (run: RunState, opts?: { fightId?: string }): Fight
     ...(run.level.rules.sandbox ? { sandbox: true } : {}),
     attributes: [...run.attributes], boardSize: Math.max(m?.maxBoardSize ?? 0, run.board.length),
     startingTimer, timeLeft: run.timeLeft !== null ? roundTenth(run.timeLeft) : null, startingMoves, movesLeft: run.movesLeft,
-    shadingSurge: Boolean(run.level.rules.shadingSurge), cauldronWager: run.cauldronWager ?? run.relief?.cauldronWager ?? 0,
+    shadingSurge: Boolean(run.level.rules.shadingSurge),
     tailwindActive: Boolean(run.tailwindActive ?? run.relief?.tailwindActive),
     foeHpScale: run.relief?.foeHpScale ?? 1, parryWindupScale: run.relief?.parryWindupScale ?? 1,
     ...(run.parry ? { parryAttack: run.parry.spec.attackName, parryCounter: serializeParryCounter(run.parry.spec.counter) } : {}),
@@ -139,7 +138,6 @@ export const fightReplayOf = (run: RunState, opts?: { fightId?: string }): Fight
 export const buildFightDebugJson = (
   data: FightReplayData, heldWeapons: readonly Weapon[], save?: Pick<AdventureSave, 'upgrades' | 'stars' | 'coins'>
 ): FightDebugJson => {
-  const cauldronWager = data.cauldronWager ?? 0;
   const lastEntry = data.log[data.log.length - 1];
   const upgrades = save ? ((compactNonZero(save.upgrades) as Record<string, number> | undefined) ?? {}) : undefined;
   return {
@@ -155,7 +153,7 @@ export const buildFightDebugJson = (
     evosTriggered: data.evosTriggered ?? 0, weaponEvosTriggered: data.weaponEvosTriggered ?? {},
     maxSimultaneousEvos: data.maxSimultaneousEvos ?? 0, peakBaseDamage: data.peakBaseDamage ?? 0, totalDamage: data.totalDamage,
     difficulty: {
-      cauldronWager, wagerLabel: getCauldronWager(cauldronWager).label, tailwindActive: Boolean(data.tailwindActive),
+      tailwindActive: Boolean(data.tailwindActive),
       foeHpScale: data.foeHpScale ?? 1, parryWindupScale: data.parryWindupScale ?? 1,
       foeBaseHp: data.foeBaseHp ?? null, foeMaxHp: data.foeMaxHp ?? lastEntry?.foeMaxHp ?? data.log[0]?.foeMaxHp ?? null,
       attributes: data.attributes ?? [], boardSize: data.boardSize ?? null,
@@ -297,7 +295,7 @@ export const isFightReplayData = (v: unknown): v is FightReplayData =>
   isFightReplayShell(v) && v.totalDamage >= 0 && v.elapsedMs >= 0 && v.matches >= 0 && v.mistakes >= 0;
 
 const REPLAY_OPT_NONNEG = [
-  'foeBaseHp', 'foeMaxHp', 'boardSize', 'cauldronWager', 'foeHpScale', 'parryWindupScale',
+  'foeBaseHp', 'foeMaxHp', 'boardSize', 'foeHpScale', 'parryWindupScale',
   'parriesLanded', 'perfectParriesLanded', 'evolutionLabTier', 'bonusDamagePerMatch', 'coinBonusPercent',
   'biggestHit', 'overkillDamage', 'coins', 'evosTriggered', 'maxSimultaneousEvos', 'peakBaseDamage', 'power',
 ] as const;
@@ -311,6 +309,7 @@ const sanitizeFightReplayData = (replay: FightReplayData): FightReplayData => {
     matches: Math.floor(safeNonNeg(replay.matches)), mistakes: Math.floor(safeNonNeg(replay.mistakes)),
   };
   delete out.skillNodes;
+  delete out.cauldronWager;
   for (const key of REPLAY_OPT_NONNEG) {
     if (out[key] === undefined) continue;
     if (isFiniteNum(out[key])) out[key] = Math.max(0, out[key]);

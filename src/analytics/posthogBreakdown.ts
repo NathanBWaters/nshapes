@@ -119,7 +119,7 @@ export interface BreakdownFightRow {
   fightId: string; playerCode: string; timestampMs: number; timestampIso: string; env: string;
   appVersion: string | null; eraId: string; mode: FightModeFilter; isCoop: boolean; coopPairId: string | null;
   levelId: string; levelName: string; levelOrder: number; world: number; boss: boolean; practice: boolean;
-  tailwindActive: boolean; cauldronWager: number; spireAct: number | null; spireFloor: number | null;
+  tailwindActive: boolean; spireAct: number | null; spireFloor: number | null;
   spireAscension: number | null; spireNodeKind: string | null; fighter: string; foe: string;
   outcome: 'won' | 'survived' | 'lost' | 'practice' | 'left'; stars: number; durationMs: number; durationSec: number;
   sets: number; mistakes: number; helpedSets: number; hintsUsed: number; medianFindMs: number | null; maxDroughtMs: number;
@@ -1242,7 +1242,7 @@ export const buildPostHogBalanceBreakdown = (
       levelId, levelName: firstStr(flat.level_name) ?? lvlDef?.name ?? levelId,
       levelOrder: asNum(flat.level_order, spireFloor ?? 0), world: asNum(flat.world, spireAct ?? (Number(levelId.split('-')[0]) || 1)),
       boss: asBool(flat.boss), practice, tailwindActive: asBool(flat.tailwindActive) || asBool(flat.tailwind_active),
-      cauldronWager: asNum(flat.cauldronWager ?? flat.cauldron_wager, 0), spireAct, spireFloor, spireAscension, spireNodeKind,
+      spireAct, spireFloor, spireAscension, spireNodeKind,
       fighter: normalizeFighterName(typeof flat.fighter === 'string' ? flat.fighter : 'Unknown'), foe: foeName,
       outcome: normalizeOutcome(flat.outcome), stars: asNum(flat.stars, 0), durationMs, durationSec, sets,
       mistakes: asNum(flat.mistakes, 0), helpedSets: asNum(flat.helped_sets, 0), hintsUsed: asNum(flat.hints_used, 0),

@@ -12,7 +12,6 @@ import { LEGACY_EVOLUTION_ID_MAP, normalizeLegacyEvolutionId } from './data/evol
 import { UPGRADES } from './data/upgrades';
 import { getWeaponEvolution, isWeaponEvolutionId } from './data/weaponEvolutions';
 import { createNewSave, pathsSeenBeforeSecrets, reconcileUnlocks } from './progress';
-import type { CauldronWagerTier } from './data/relief';
 import { getArmoryWeapon, resolveLegacyWeapon } from './data/armory';
 import { MAX_TUNING_TIER, MAX_WEAPON_LEVEL, TUNING_COSTS, weaponStatLines } from './data/weaponStats';
 import { HISTORY_LIMIT, sanitizeBattleRecord, trimReplays, withBattle, withBattleFeedback, type BattleRecord } from './history';
@@ -50,6 +49,7 @@ const LEGACY_SYNERGY_KEYS = [
   'synergyFilter', 'activeSynergies', 'equippedSynergies', 'synergyHighlights',
   'synergyLoadouts', 'skillNodes', 'activeScalingPassives',
 ] as const;
+const LEGACY_RETIRED_KEYS = ['cauldronWager'] as const;
 
 const resolveWeaponId = (id: string) => (getArmoryWeapon(id) ? { id, tier: 0 } : resolveLegacyWeapon(id));
 const hasLegacyWeapon = (ids: unknown): boolean =>
@@ -122,6 +122,7 @@ const needsMigration = (stored: Record<string, unknown>): boolean =>
   (isRecord(stored.fighterLevels) && Object.keys(stored.fighterLevels).length > 0) ||
   (stored.charm !== undefined && stored.charm !== null) ||
   'unlockedArcana' in stored || 'activeArcana' in stored || 'equippedArcana' in stored ||
+  LEGACY_RETIRED_KEYS.some(k => k in stored) ||
   (isRecord(stored.upgrades) && typeof stored.upgrades.tarot_deck === 'number' && stored.upgrades.tarot_deck > 0) ||
   hasLegacyWeapon(stored.armory) || hasLegacyWeapon(stored.charms) || hasLegacyWeapon(stored.weaponTuning) ||
   (isRecord(stored.weaponUpgrades) && Object.keys(stored.weaponUpgrades).length > 0) ||
@@ -265,6 +266,7 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
   if (typeof ver !== 'number' || !Number.isFinite(ver) || ver < 1) return null;
   const normalized: Record<string, unknown> = ver === 1 ? { ...parsed } : { ...parsed, version: 1 };
   for (const key of LEGACY_SYNERGY_KEYS) delete normalized[key];
+  for (const key of LEGACY_RETIRED_KEYS) delete normalized[key];
   if (ver > 1 && typeof normalized.selectedFighter === 'string' && normalized.selectedFighter) {
     const baseUnlocked = Array.isArray(normalized.unlockedFighters)
       ? normalized.unlockedFighters.filter((x): x is string => typeof x === 'string' && x.length > 0)
@@ -301,7 +303,6 @@ export const hydrateAdventureSave = (parsed: unknown): AdventureSave | null => {
     legacyEvoMigrated: Boolean(save.legacyEvoMigrated),
     consecutiveLosses: sanitizeNonNegIntRecord(save.consecutiveLosses),
     hiddenPurse: sanitizeNonNegInt(save.hiddenPurse),
-    cauldronWager: (save.cauldronWager === 1 || save.cauldronWager === 2 ? save.cauldronWager : 0) as CauldronWagerTier,
     tailwindActive: Boolean(save.tailwindActive),
     bestFoeHpPct: filterRecord(save.bestFoeHpPct, (_k, v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? v : undefined)),
     endingSeen: Boolean(save.endingSeen),

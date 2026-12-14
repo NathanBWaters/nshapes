@@ -37,7 +37,7 @@ import { isMapKeyClaimed, mapKeyOnLevel } from '../data/mapKeys';
 import WeaponExplainer from './WeaponExplainer';
 import { getWeaponEvolution } from '../data/evolutions';
 import { resolveParrySpec } from '../data/parry';
-import { CAULDRON_WAGERS, FRIENDLY_TAILWIND, canAffordCauldronWager, consecutiveLossesFor, getCauldronWager, isCauldronAvailable, isTailwindOffered, shouldEnableLossStreakNudge, type CauldronWagerTier } from '../data/relief';
+import { FRIENDLY_TAILWIND, consecutiveLossesFor, isTailwindOffered, shouldEnableLossStreakNudge } from '../data/relief';
 import { challengeBonusRewardOf, clearRewardOf, isFighterTrial } from '../data/rewards';
 import { TOGGLE_CHALLENGES_DEBUT_LEVEL, composeChallengeModifiers, describeMainObjective, describeModifierEffect, levelChallengesOf, levelMaxStars } from '../data/levelChallenges';
 import ParryPreviewCard from './ParryPreviewCard';
@@ -94,7 +94,6 @@ interface Props {
   onOpenCamp?: (tab: NonNullable<MechanicDef['camp']>['tab']) => void;
   onToggleChallenge?: (levelId: string, challengeId: string) => void;
   onToggleTailwind?: (active: boolean) => void;
-  onSelectWager?: (tier: CauldronWagerTier) => void;
   onApplyLoadout?: (nextSave: AdventureSave) => void;
   onReorderCharm?: (fromIndex: number, toIndex: number) => void;
   onTestLoadout?: () => void;
@@ -539,7 +538,7 @@ const renderUnlockChip = (unlock: ReturnType<typeof describeRewardUnlocks>[numbe
 
 const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing: boolean; isShortLandscape: boolean; winH: number }> = ({
   level, save, onClose, onPlay, onSelectFighter, onSelectCharm, onSelectEvolution, onJumpToBounty, onShowMechanic,
-  onOpenCamp, onToggleChallenge, onToggleTailwind, onSelectWager, onApplyLoadout, onReorderCharm, onTestLoadout,
+  onOpenCamp, onToggleChallenge, onToggleTailwind, onApplyLoadout, onReorderCharm, onTestLoadout,
   localBestDpm = null, onOpenLeaderboard, initialTab = 'briefing', coopBar = null, foeCue, closing, isShortLandscape, winH,
 }) => {
   const { width: winW } = useWindowDimensions();
@@ -554,7 +553,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const [focusCharm, setFocusCharm] = useState<string | null>(null);
   const [lockedSlotTip, setLockedSlotTip] = useState<BeltSlotDescriptor | null>(null);
   const [localTailwind, setLocalTailwind] = useState<boolean>(Boolean(save.tailwindActive));
-  const [localWager, setLocalWager] = useState<CauldronWagerTier>(save.cauldronWager ?? 0);
   const [localToggles, setLocalToggles] = useState<string[]>(() => activeChallengeTogglesFor(save, level.id));
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
   const [selectedSynergies, setSelectedSynergies] = useState<SynergyFilterToken[]>([]);
@@ -567,29 +565,18 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     setSelectedSynergies([]); setSynergyMatchMode('all'); lastCharmTapRef.current = null;
   }, [level.id, initialTab]);
   useEffect(() => { setLocalTailwind(Boolean(save.tailwindActive)); }, [save.tailwindActive, level.id]);
-  useEffect(() => { setLocalWager(save.cauldronWager ?? 0); }, [save.cauldronWager, level.id]);
   const savedTogglesForLevel = save.activeChallengeToggles?.[level.id];
   useEffect(() => { setLocalToggles(savedTogglesForLevel ? [...savedTogglesForLevel] : []); }, [savedTogglesForLevel, level.id]);
 
   const tailwindOffered = isTailwindOffered(level, save);
   const tailwindOn = tailwindOffered && localTailwind;
-  const cauldronAvailable = isCauldronAvailable(level, save);
-  const activeWagerTier: CauldronWagerTier = !tailwindOn && cauldronAvailable && canAffordCauldronWager(save, localWager) ? localWager : 0;
-  const activeWager = getCauldronWager(activeWagerTier);
   const lossStreak = consecutiveLossesFor(save, level.id);
   const stuckNudgeActive = shouldEnableLossStreakNudge(level, save) && (assistStepsFor(level)?.length ?? 0) > 0;
 
   const handleToggleTailwind = () => {
     const next = !tailwindOn;
     setLocalTailwind(next);
-    if (next && localWager !== 0) { setLocalWager(0); onSelectWager?.(0); }
     onToggleTailwind?.(next);
-  };
-  const handleSelectWager = (tier: CauldronWagerTier) => {
-    if (tier !== 0 && !canAffordCauldronWager(save, tier)) return;
-    setLocalWager(tier);
-    if (tier > 0 && localTailwind) { setLocalTailwind(false); onToggleTailwind?.(false); }
-    onSelectWager?.(tier);
   };
   const handleToggleChallenge = useCallback((challengeId: string) => {
     sfx('click');
@@ -638,7 +625,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const coopHpScale = coopBar ? Math.max(1, coopBar.hpMultiplier) : 1;
   const challengeHpScale = 1 + (activeChallengeModifier.foeHpBonusPct ?? 0);
   const baseTotalHp = level.foes.reduce((a, f) => a + f.hp, 0);
-  const totalHp = Math.round(baseTotalHp * activeWager.foeHpScale * challengeHpScale * coopHpScale);
+  const totalHp = Math.round(baseTotalHp * challengeHpScale * coopHpScale);
   const displayHearts = level.rules.hearts === 0 ? 0 : Math.max(1, Math.min(activeChallengeModifier.heartsCap ?? 99, level.rules.hearts + (tailwindOn ? FRIENDLY_TAILWIND.extraHearts : 0) - (activeChallengeModifier.heartsPenalty ?? 0)));
   const timerScale = (tailwindOn ? FRIENDLY_TAILWIND.timerScale : 1) * (1 - (activeChallengeModifier.clockPenaltyPct ?? 0));
   const displayTimer = level.rules.timer ? Math.max(20, Math.round(level.rules.timer * timerScale)) : undefined;
@@ -720,15 +707,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   useEffect(() => { if (closing) dismissTransient?.(); }, [closing, dismissTransient]);
   useEffect(() => {
     if (!triggerTour || !seenIds || spotlightActive || closing || lock || practice || totalEarnedStars < 1) return;
-    const tourId = !deferCharmLesson && !seenIds.includes('adv_level_preview')
-      ? 'adv_level_preview'
-      : cauldronAvailable && !tailwindOn && save.coins >= 50 && !seenIds.includes('adv_cauldron_wager')
-        ? 'adv_cauldron_wager'
-        : null;
+    const tourId = !deferCharmLesson && !seenIds.includes('adv_level_preview') ? 'adv_level_preview' : null;
     if (!tourId) return;
     const t = setTimeout(() => triggerTour(tourId, { speaker: save.selectedFighter }), 360);
     return () => clearTimeout(t);
-  }, [triggerTour, seenIds, spotlightActive, closing, lock, practice, totalEarnedStars, deferCharmLesson, cauldronAvailable, tailwindOn, save.coins, save.selectedFighter]);
+  }, [triggerTour, seenIds, spotlightActive, closing, lock, practice, totalEarnedStars, deferCharmLesson, save.selectedFighter]);
 
   const trialFighter = isFighterTrial(level) ? FIGHTERS.find(f => f.signature === level.introduces) : undefined;
   const showPassives = gearOn && shouldShowPassiveHud(level, save);
@@ -1158,38 +1141,6 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 {stuckNudgeActive && <Text style={st.reliefNudge} testID="preview-stuck-nudge">Stuck nudge ready: 1 card softly glows after 25s quiet.</Text>}
               </View>
             )}
-
-            {cauldronAvailable && !tailwindOn && (
-              <SpotlightTarget id="preview:cauldron" scrollRef={previewScrollRef}>
-                <View style={st.cauldronBox} testID="preview-cauldron">
-                  <View style={st.cauldronHead}>
-                    <CraftIcon name="campfire" size={18} />
-                    <Text style={st.cauldronTitle}>STARFALL CAULDRON</Text>
-                    <View style={st.cauldronPurseRow}>
-                      <CraftIcon name="coin" size={14} />
-                      <Text style={st.cauldronPurse}>{save.coins.toLocaleString('en-US')}</Text>
-                    </View>
-                  </View>
-                  <View style={st.wagerRow}>
-                    {CAULDRON_WAGERS.map(w => {
-                      const selected = activeWagerTier === w.tier;
-                      const affordable = w.tier === 0 || canAffordCauldronWager(save, w.tier);
-                      const rewardText = w.coinMultiplier === 2 ? 'Double coins' : `+${Math.round((w.coinMultiplier - 1) * 100)}% coins`;
-                      return (
-                        <TouchableOpacity key={w.tier} testID={`preview-wager-${w.tier}`} onPress={() => handleSelectWager(w.tier)} disabled={!affordable}
-                          style={[st.wagerBtn, selected && st.wagerBtnSel, !affordable && st.wagerBtnDisabled]} activeOpacity={0.85}
-                          accessibilityRole="button" accessibilityState={{ selected, disabled: !affordable }}
-                          accessibilityLabel={`${w.label}${w.stakeCoins > 0 ? ` (${w.stakeCoins} coins)` : ''}`}>
-                          <Text style={[st.wagerBtnTitle, selected && st.wagerBtnTitleSel]}>{w.tier === 0 ? '0' : `+${w.tier}`} · {w.label.replace(' Wager', '')}</Text>
-                          <Text style={st.wagerBtnSub}>{w.stakeCoins === 0 ? 'Normal coins' : affordable ? `${w.stakeCoins} → ${rewardText}` : `Need ${w.stakeCoins}`}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                  <Text style={st.cauldronSummary} testID="preview-wager-summary">{activeWager.summary}</Text>
-                </View>
-              </SpotlightTarget>
-            )}
           </View>
         )}
 
@@ -1310,7 +1261,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 <Text style={BATTLE_BRIEFING_STYLES.section}>WAVE ROSTER</Text>
                 {level.foes.map((waveFoe, idx) => {
                   const fd = foeDisplay(waveFoe);
-                  const waveHp = Math.round(waveFoe.hp * activeWager.foeHpScale * challengeHpScale * coopHpScale);
+                  const waveHp = Math.round(waveFoe.hp * challengeHpScale * coopHpScale);
                   return (
                     <View key={idx} style={st.waveRow}>
                       <View style={st.waveIndexBadge}><Text style={st.waveIndexText}>{idx + 1}</Text></View>
@@ -1683,19 +1634,6 @@ const st = StyleSheet.create({
   tailwindPillOn: { backgroundColor: PAPER.teal, borderColor: PAPER.tealDark },
   tailwindPillText: { fontFamily: DISPLAY_FONT, fontSize: 12, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.7 },
   tailwindPillTextOn: { color: COLORS.canvasWhite },
-  cauldronBox: { gap: 8, padding: 11, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: PAPER.goldEdge, backgroundColor: '#FCF3D6' },
-  cauldronHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cauldronTitle: { flex: 1, fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', letterSpacing: 1.2, color: PAPER.ink },
-  cauldronPurseRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  cauldronPurse: { fontSize: 12, fontWeight: '900', color: '#8A5A0A', fontVariant: ['tabular-nums'] },
-  wagerRow: { flexDirection: 'row', gap: 6 },
-  wagerBtn: { flex: 1, minHeight: 44, padding: 6, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 2.5, borderColor: '#CEBC9E', backgroundColor: PAPER.cream, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  wagerBtnSel: { borderColor: PAPER.goldEdge, borderBottomWidth: 3.5, backgroundColor: PAPER.gold },
-  wagerBtnDisabled: { opacity: 0.45 },
-  wagerBtnTitle: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink, textAlign: 'center' },
-  wagerBtnTitleSel: { color: PAPER.ink },
-  wagerBtnSub: { fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  cauldronSummary: { fontSize: 11, fontWeight: '700', color: '#78480C', lineHeight: 16 },
   locked: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' },
   lockedText: { color: PAPER.ink, fontWeight: '700', flexShrink: 1 },
   fightCtaWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },

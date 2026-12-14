@@ -30,8 +30,7 @@ import { challengeBonusRewardOf, clearRewardOf, starRewards, unlockablesOf } fro
 import { levelChallengesOf, levelMaxStars } from './data/levelChallenges';
 import { computeRunCompletedChallengeIds } from './engine/challenges';
 import {
-  applyTailwindStarCap, canAffordCauldronWager, computeHiddenPurseDeposit, computeRetreatCoins,
-  getCauldronWager, isCauldronAvailable, isTailwindOffered, settleCauldronWager, type CauldronWagerTier,
+  applyTailwindStarCap, computeHiddenPurseDeposit, computeRetreatCoins, isTailwindOffered,
 } from './data/relief';
 import { SLOT_4_UNLOCK_LEVEL, SLOT_5_UNLOCK_LEVEL, charmSlotsOf, fightCharms } from './loadout';
 import { tuningSpent, weaponLevel } from './weaponLevels';
@@ -70,7 +69,7 @@ export const createNewSave = (): AdventureSave => ({
   coinsUnlocked: false, workshopUnlocked: false, seenMechanics: [], seenCoachMarks: [],
   selectedFighter: 'Orange Tabby', musicOn: true, effectsOn: true, revealedPaths: [],
   claimedMapKeys: {}, consecutiveLosses: {}, hiddenPurse: 0,
-  cauldronWager: 0, tailwindActive: false, bestFoeHpPct: {}, endingSeen: false, defeatedFinaleBosses: [],
+  tailwindActive: false, bestFoeHpPct: {}, endingSeen: false, defeatedFinaleBosses: [],
 });
 
 export const isLevelCleared = (save: ClearSave, levelId: string): boolean =>
@@ -265,8 +264,8 @@ const migrateSaveCore = (save: AdventureSave): AdventureSave => {
   if (beltRefund > 0) upgrades.charm_belt = 1;
   delete upgrades.tarot_deck;
   delete upgrades.second_wind;
-  const { unlockedArcana: _a, activeArcana: _b, equippedArcana: _c, ...rest } = save as AdventureSave & {
-    unlockedArcana?: unknown; activeArcana?: unknown; equippedArcana?: unknown;
+  const { unlockedArcana: _a, activeArcana: _b, equippedArcana: _c, cauldronWager: _w, ...rest } = save as AdventureSave & {
+    unlockedArcana?: unknown; activeArcana?: unknown; equippedArcana?: unknown; cauldronWager?: unknown;
   };
   const equippedEvolutions: Record<string, string> = {};
   for (const [wId, evoId] of Object.entries(save.equippedEvolutions ?? {})) {
@@ -290,7 +289,6 @@ const migrateSaveCore = (save: AdventureSave): AdventureSave => {
       parriesLanded: save.bountyStats?.parriesLanded ?? 0,
     },
     charm: null, consecutiveLosses: save.consecutiveLosses ?? {}, hiddenPurse: save.hiddenPurse ?? 0,
-    cauldronWager: save.cauldronWager === 1 || save.cauldronWager === 2 ? save.cauldronWager : 0,
     tailwindActive: save.tailwindActive ?? false, bestFoeHpPct: save.bestFoeHpPct ?? {},
     clearedLevels: Array.isArray(save.clearedLevels) ? [...new Set(save.clearedLevels)] : [],
     completedChallenges: save.completedChallenges ? { ...save.completedChallenges } : {},
@@ -352,42 +350,29 @@ interface GrantedReward { star: number; reward: RewardDef; }
 export interface ResultApplication {
   save: AdventureSave; granted: GrantedReward[]; coinsBanked: number; starCoins: number; bountyCoins: number;
   completedBounties: BountyDef[]; unlocks: Unlock[]; newlyOpenedBiomes: string[];
-  tailwindActive?: boolean; cauldronWager?: CauldronWagerTier; wagerStakeDelta?: number;
+  tailwindActive?: boolean;
   hiddenPurseDeposited?: number; hiddenPurseBurst?: number; prevBestFoeHpPct?: number | null; isClosestYet?: boolean;
   cleared?: boolean; firstClear?: boolean; newStarsEarned?: number;
   newlyCompletedChallengeIds?: string[]; previousCompletedChallengeIds?: string[];
 }
 export interface ApplyLevelResultOptions {
-  tailwindActive?: boolean; cauldronWager?: CauldronWagerTier; cleared?: boolean; completedChallengeIds?: readonly string[];
+  tailwindActive?: boolean; cleared?: boolean; completedChallengeIds?: readonly string[];
 }
 
 export const setTailwindActive = (save: AdventureSave, active: boolean): AdventureSave => ({
-  ...save, tailwindActive: active, cauldronWager: active ? 0 : (save.cauldronWager ?? 0),
+  ...save, tailwindActive: active,
 });
-const resolveEffectiveWagerTier = (save: AdventureSave, level: LevelDef, tailwindActive: boolean, requestedTier: unknown): CauldronWagerTier =>
-  !tailwindActive && (requestedTier === 1 || requestedTier === 2) && isCauldronAvailable(level, save) && canAffordCauldronWager(save, requestedTier)
-    ? requestedTier : 0;
-export const setCauldronWager = (save: AdventureSave, tier: CauldronWagerTier): AdventureSave =>
-  (tier !== 0 && tier !== 1 && tier !== 2) || (tier !== 0 && !canAffordCauldronWager(save, tier))
-    ? save : { ...save, cauldronWager: tier, tailwindActive: tier > 0 ? false : Boolean(save.tailwindActive) };
 
 export const applyRetreatResult = (
   save: AdventureSave, level: LevelDef,
-  run: Pick<RunState, 'matches' | 'coins'> & Partial<Pick<RunState, 'cauldronWager' | 'tailwindActive'>>,
-  opts?: ApplyLevelResultOptions
-): { save: AdventureSave; coinsRetained: number; wagerStakeDelta?: number } => {
+  run: Pick<RunState, 'matches' | 'coins'> & Partial<Pick<RunState, 'tailwindActive'>>,
+): { save: AdventureSave; coinsRetained: number } => {
   if (level.rules.sandbox) return { save, coinsRetained: 0 };
   const coinsRetained = computeRetreatCoins(run.matches, run.coins, save.coinsUnlocked);
-  const tailwindActive = Boolean(opts?.tailwindActive ?? run.tailwindActive ?? (save.tailwindActive && isTailwindOffered(level, save)));
-  const wagerTier = resolveEffectiveWagerTier(save, level, tailwindActive, opts?.cauldronWager ?? run.cauldronWager ?? save.cauldronWager ?? 0);
-  const stakeLoss = wagerTier > 0 ? Math.min(Number.isFinite(save.coins) ? Math.max(0, Math.floor(save.coins)) : 0, getCauldronWager(wagerTier).stakeCoins) : 0;
-  const wagerStakeDelta = stakeLoss > 0 ? -stakeLoss : 0;
-  if (coinsRetained <= 0 && wagerStakeDelta === 0) return { save, coinsRetained: 0 };
-  const nextCoins = Math.max(0, save.coins + coinsRetained + wagerStakeDelta);
-  const nextWager: CauldronWagerTier = (save.cauldronWager === 1 || save.cauldronWager === 2) && canAffordCauldronWager({ coins: nextCoins }, save.cauldronWager) ? save.cauldronWager : 0;
+  if (coinsRetained <= 0) return { save, coinsRetained: 0 };
   return {
-    save: { ...save, coins: nextCoins, lifetimeCoins: save.lifetimeCoins + coinsRetained, cauldronWager: nextWager },
-    coinsRetained, ...(wagerStakeDelta !== 0 ? { wagerStakeDelta } : {}),
+    save: { ...save, coins: save.coins + coinsRetained, lifetimeCoins: save.lifetimeCoins + coinsRetained },
+    coinsRetained,
   };
 };
 
@@ -511,8 +496,6 @@ export const applyLevelResult = (
   const tailwindActive = Boolean(opts?.tailwindActive ?? run?.tailwindActive ?? (save.tailwindActive && isTailwindOffered(level, save)));
   const cleared = Boolean(opts?.cleared ?? (run ? (run.status === 'won' || (run.status !== 'lost' && stars > 0)) : stars > 0));
   const effectiveStars = cleared ? applyTailwindStarCap(stars, tailwindActive) : 0;
-  const wagerTier = resolveEffectiveWagerTier(save, level, tailwindActive, opts?.cauldronWager ?? run?.cauldronWager ?? save.cauldronWager ?? 0);
-  const { adjustedRunCoins, stakeDelta } = settleCauldronWager(wagerTier, cleared, safeRunCoins, save.coins);
 
   const nextConsecutiveLosses: Record<string, number> = { ...(save.consecutiveLosses ?? {}) };
   if (cleared) delete nextConsecutiveLosses[level.id];
@@ -531,13 +514,12 @@ export const applyLevelResult = (
     }
   }
 
-  const nextCoinsBase = Math.max(0, save.coins + adjustedRunCoins + stakeDelta);
+  const nextCoinsBase = Math.max(0, save.coins + safeRunCoins);
   let next: AdventureSave = {
-    ...save, coins: nextCoinsBase, lifetimeCoins: save.lifetimeCoins + adjustedRunCoins + Math.max(0, stakeDelta),
+    ...save, coins: nextCoinsBase, lifetimeCoins: save.lifetimeCoins + safeRunCoins,
     plays: { ...save.plays, [level.id]: (save.plays[level.id] ?? 0) + 1 },
     consecutiveLosses: nextConsecutiveLosses, hiddenPurse: (save.hiddenPurse ?? 0) + hiddenPurseDeposited,
     bestFoeHpPct: nextBestFoeHpPct, tailwindActive: cleared ? false : Boolean(save.tailwindActive),
-    cauldronWager: (save.cauldronWager === 1 || save.cauldronWager === 2) && canAffordCauldronWager({ coins: nextCoinsBase }, save.cauldronWager) ? save.cauldronWager : 0,
   };
   if (run) next = recordRunBountyStats(next, level, cleared, run);
 
@@ -666,9 +648,9 @@ export const applyLevelResult = (
   }
 
   return {
-    save: next, granted, coinsBanked: adjustedRunCoins, starCoins, bountyCoins, completedBounties,
-    unlocks: orderUnlocks(unlocks), newlyOpenedBiomes, tailwindActive, cauldronWager: wagerTier,
-    wagerStakeDelta: stakeDelta, hiddenPurseDeposited, hiddenPurseBurst, prevBestFoeHpPct, isClosestYet,
+    save: next, granted, coinsBanked: safeRunCoins, starCoins, bountyCoins, completedBounties,
+    unlocks: orderUnlocks(unlocks), newlyOpenedBiomes, tailwindActive,
+    hiddenPurseDeposited, hiddenPurseBurst, prevBestFoeHpPct, isClosestYet,
     cleared, firstClear, newStarsEarned: Math.max(0, nextLevelStars - previousStars),
     newlyCompletedChallengeIds, previousCompletedChallengeIds: prevCompletedIds,
   };

@@ -1,7 +1,7 @@
 /**
  * Wave 2 cross-lane integration tests (Seams A, B, C, D):
  *  - Seam A: simple SUM×MULT equation + entropy pity-bag accumulator
- *  - Seam B: relief.ts -> createRun / applyLevelResult / applyRetreatResult (no double coinMultiplier) + coach.ts 3-loss World 3–5 stuck nudge
+ *  - Seam B: relief.ts -> createRun / applyLevelResult (Friendly Tailwind & standard coin banking) + coach.ts 3-loss World 3–5 stuck nudge
  *  - Seam D: TentacleLockEffect live stat sync, GazeDrainEffect, HeavySlamInactivityEffect, SunnyGecko, GoldenMole, Hydra 3-head phases, 5 Parry archetypes
  */
 import type { Card } from '@/types';
@@ -14,7 +14,7 @@ import {
 } from '@/adventure/data/relief';
 import { assistCardsFor, assistStepsFor, computeLiveGuidance } from '@/adventure/coach';
 import { createRun, runReducer } from '@/adventure/engine/run';
-import { applyLevelResult, createMaxedSave, createNewSave, setCauldronWager } from '@/adventure/progress';
+import { applyLevelResult, createMaxedSave, createNewSave } from '@/adventure/progress';
 import type { RunState } from '@/adventure/types';
 import { findSet, plainRewards, playSet, testLevel, tick } from './testUtils/adventureFight';
 
@@ -71,28 +71,22 @@ describe('Seam A: Entropy pity-bag accumulator in engine', () => {
   });
 });
 
-describe('Seam B: Relief/Wager coin settlement & World 3–5 3-loss coach stuck nudge', () => {
-  it('does not double-multiply Cauldron Wager coins between fight addCoins and applyLevelResult settlement', () => {
+describe('Seam B: Relief coin settlement & World 3–5 3-loss coach stuck nudge', () => {
+  it('banks earned fight coins cleanly without double-multiplying across relief and applyLevelResult', () => {
     const lvl = getLevel('2-4');
-    let save = { ...createNewSave(), coinsUnlocked: true, coins: 200, lifetimeCoins: 200 };
-    save = setCauldronWager(save, 1); // Bold Wager: 50c stake, 1.5x coins on KO
+    const save = { ...createNewSave(), coinsUnlocked: true, coins: 200, lifetimeCoins: 200 };
     const relief = resolveRunReliefOptions(lvl, save);
-    expect(relief.cauldronWager).toBe(1);
-    expect(relief.coinMultiplier).toBe(1.5);
+    expect(relief.tailwindActive).toBe(false);
+    expect(relief.coinMultiplier).toBe(1);
 
-    const stdRun = createRun(lvl, { ...save, cauldronWager: 0 }, { seed: 42 });
-    const wagerRun = createRun(lvl, save, { seed: 42, relief });
-    expect(wagerRun.foeHp).toBe(Math.round(lvl.foes[0].hp * 1.25));
-    // Same Set yields the same in-fight run coins (not prematurely multiplied before KO)
-    const set = findSet(stdRun)!;
-    const afterStd = matchCards(stdRun, set);
-    const afterWager = matchCards(wagerRun, set);
-    expect(afterWager.coins).toBe(afterStd.coins);
+    const run = createRun(lvl, save, { seed: 42, relief });
+    expect(run.foeHp).toBe(lvl.foes[0].hp);
+    const set = findSet(run)!;
+    const afterMatch = matchCards(run, set);
+    expect(afterMatch.coins).toBeGreaterThan(0);
 
-    // Settling a 2★ KO multiplies run coins ONCE by 1.5x and adds +50c stake profit
-    const settled = applyLevelResult(save, lvl, 2, afterWager.coins, afterWager);
-    expect(settled.coinsBanked).toBe(Math.round(afterWager.coins * 1.5));
-    expect(settled.wagerStakeDelta).toBe(50);
+    const settled = applyLevelResult(save, lvl, 2, afterMatch.coins, afterMatch);
+    expect(settled.coinsBanked).toBe(afterMatch.coins);
   });
 
   it('coach.ts stops automatic stuck-hints after 1-4 (returns [] from 1-5 onward) and caps 1-4 assists at 2', () => {
