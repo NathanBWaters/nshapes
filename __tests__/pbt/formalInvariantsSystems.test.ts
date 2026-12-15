@@ -171,9 +171,9 @@ describe('Subsystem 3: Formal Progression, Synergy Graph & Save Migration Invari
     }
   });
 
-  it('INV-027: All 56 Armory weapons & all 168 evolutions reachable in Campaign + Starfall Summit (Exhaustive)', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
+  it('INV-027: All 69 Armory weapons & all 207 evolutions reachable in Campaign + Starfall Summit (Exhaustive)', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(69);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(207);
 
     const campaignWeapons = new Set<string>();
     const campaignEvos = new Set<string>([STARTER_EVOLUTION_ID]);

@@ -52,6 +52,7 @@ import { COOP_GIFT_CHARGE_MAX, useCoopFightSync } from '../hooks/useCoopFightSyn
 import { PassiveChip, comboWindowMs, formatMonkeyTapMult, hitSlopFor, monkeyTapWeightsOf, NOOP } from './PassiveChips';
 import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
 import { dimensionStepMultiplier, effectiveDimensions, pickSurgeTrait } from '../engine/dimensions';
+import { pendulumHalfSlots } from '../engine/gear';
 import { boardHasCounterSet } from '../engine/parry';
 import { allSets, canMatchLockedCurse, isSelectable } from '../engine/sets';
 import {
@@ -1173,6 +1174,26 @@ const AdventureRun: React.FC<Props> = ({
   const mirrorDepth = Math.round(gearMods.mirrorDepth ?? 0);
   const mirrorSymmetricAxis = Boolean(gearMods.mirrorSymmetricAxis);
   const tightropeActive = (gearMods.tightropeDamage ?? 0) > 0;
+  const bingoActive = (gearMods.bingoDamage ?? 0) > 0;
+  const pendulumActive = (gearMods.pendulumDamage ?? 0) > 0;
+  const bingoStampedCardIds = useMemo(() => {
+    if (!bingoActive || !run.gear.bingoStamps?.length) return undefined;
+    const ids = new Set<string>();
+    for (const idx of run.gear.bingoStamps) {
+      const id = run.board[idx]?.id;
+      if (id) ids.add(id);
+    }
+    return ids.size > 0 ? ids : undefined;
+  }, [bingoActive, run.board, run.gear.bingoStamps]);
+  const pendulumTargetCardIds = useMemo(() => {
+    if (!pendulumActive || !run.gear.pendulumSide) return undefined;
+    const ids = new Set<string>();
+    for (const idx of pendulumHalfSlots(run.gear.pendulumSide, run.board.length)) {
+      const id = run.board[idx]?.id;
+      if (id) ids.add(id);
+    }
+    return ids.size > 0 ? ids : undefined;
+  }, [pendulumActive, run.board, run.gear.pendulumSide]);
   const mirrorCardIds = useMemo(() => {
     if (!mirrorActive || run.gear.lastSetSlots.length === 0) return undefined;
     const ids = new Set<string>();
@@ -1219,9 +1240,9 @@ const AdventureRun: React.FC<Props> = ({
     [monkeyEarlyLabel, monkeyThirdLabel]
   );
   const cardBoardOverlay = useMemo<CardBoardOverlay>(() => ({
-    mirrorCardIds, tightropeCardIds, potatoAtMs, backgroundAttributeActive: hasBackgroundAttribute,
+    mirrorCardIds, tightropeCardIds, bingoStampedCardIds, pendulumTargetCardIds, potatoAtMs, backgroundAttributeActive: hasBackgroundAttribute,
     bounty: run.gear.bounty, emberWhiteHotMs, onPeekShell: canPeekShell ? handlePeekShell : undefined, trioTapLabels,
-  }), [mirrorCardIds, tightropeCardIds, potatoAtMs, hasBackgroundAttribute, run.gear.bounty, emberWhiteHotMs, canPeekShell, handlePeekShell, trioTapLabels]);
+  }), [mirrorCardIds, tightropeCardIds, bingoStampedCardIds, pendulumTargetCardIds, potatoAtMs, hasBackgroundAttribute, run.gear.bounty, emberWhiteHotMs, canPeekShell, handlePeekShell, trioTapLabels]);
   const boardPlayerStats = useMemo(() => (run.stats.echoChance ? { ...run.stats, echoChance: 0 } : run.stats), [run.stats]);
 
   const leavePractice = useCallback(() => {

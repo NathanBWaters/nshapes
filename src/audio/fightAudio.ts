@@ -51,7 +51,7 @@ const DAMAGE: ReadonlySet<RunEventType> = new Set<RunEventType>([
 export const HIT_SIZES = [10, 25, 50] as const;
 export const hitSize = (damage: number): number => getActiveAudioConfig().payouts.hitSizes.filter((s) => damage >= s).length;
 
-export const SOUR_CALLS = ['Off the rope', 'Glass Sword shattered', 'Thorns bite', 'Fuse burnt out', 'The curse spreads', 'Rust'] as const;
+export const SOUR_CALLS = ['Off the rope', 'Glass Sword shattered', 'Thorns bite', 'Fuse burnt out', 'The curse spreads', 'Rust', 'Egg cracked'] as const;
 export const isSour = (e: RunEvent): boolean =>
   e.type === 'rule' && ((e.amount ?? 0) < 0 || (e.text !== undefined && SOUR_CALLS.some((c) => e.text!.startsWith(c))));
 

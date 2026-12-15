@@ -334,6 +334,106 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       gives: 'flipped Fog cards deal +5 more damage and all matches hit 20% harder',
     },
   ],
+  'card-lasso': [
+    {
+      watch: trickOn('lasso'),
+      every: 6,
+      stat: { perCard: 0.5 },
+      compoundingMult: 1.1,
+      look: 'Card Lasso boxes landed',
+      gives: 'Card Lasso adds +0.5 more base damage per boxed card and all matches hit 10% harder',
+    },
+  ],
+  'bowling-ball': [
+    {
+      watch: { on: 'feat', name: 'bowlingStrike' },
+      every: 2,
+      stat: { damage: 2 },
+      compoundingMult: 1.15,
+      look: 'Bowling Ball 3-in-line Strikes',
+      gives: 'Bowling Ball deals +2 more pin damage and all matches hit 15% harder',
+    },
+  ],
+  'board-pendulum': [
+    {
+      watch: { on: 'feat', name: 'pendulumSwing' },
+      every: 3,
+      stat: { damage: 3 },
+      compoundingMult: 1.15,
+      look: '2-swing Pendulum chains',
+      gives: 'Pendulum adds +3 more damage per swing and all matches hit 15% harder',
+    },
+  ],
+  'long-shot': [
+    {
+      watch: trickOn('long_shot'),
+      every: 6,
+      stat: { basePct: 5 },
+      compoundingMult: 1.1,
+      look: 'Long Shot non-touching matches',
+      gives: 'Long Shot adds +5% base spacing bonus and all matches hit 10% harder',
+    },
+  ],
+  'bingo-card': [
+    {
+      watch: { on: 'feat', name: 'bingoLine' },
+      every: 4,
+      stat: { damage: 4 },
+      compoundingMult: 1.15,
+      look: 'BINGO lines completed',
+      gives: 'BINGO blasts deal +4 more damage and all matches hit 15% harder',
+    },
+  ],
+  'trash-compactor': [
+    {
+      watch: { on: 'feat', name: 'compactorSlam' },
+      every: 2,
+      stat: { slam: 6 },
+      compoundingMult: 1.2,
+      look: 'Compactor Slam Board Wipes',
+      gives: 'Compactor Slam deals +6 more damage and all matches hit 20% harder',
+    },
+  ],
+  'giant-card': [
+    {
+      watch: trickOn('giant_card'),
+      every: 5,
+      mods: { giantCardBonusMult: 0.1 },
+      compoundingMult: 1.15,
+      look: 'Giant Cards matched',
+      gives: 'Giant Card adds +0.1× more bonus and all matches hit 15% harder',
+    },
+  ],
+  'paint-roller': [
+    {
+      watch: { on: 'feat', name: 'paintSplash' },
+      every: 6,
+      stat: { power: 1 },
+      compoundingMult: 1.1,
+      look: 'Paint Roller color splashes',
+      gives: 'Paint Roller splashes +1 more temporary Card Power and all matches hit 10% harder',
+    },
+  ],
+  'polar-opposites': [
+    {
+      watch: trickOn('polar_opposites'),
+      every: 4,
+      stat: { mult: 0.15 },
+      compoundingMult: 1.15,
+      look: 'Polar Opposites matches',
+      gives: 'Polar Opposites adds +0.15× more bonus and all matches hit 15% harder',
+    },
+  ],
+  'golden-goose': [
+    {
+      watch: { on: 'feat', name: 'gooseHatch' },
+      every: 3,
+      stat: { coins: 2 },
+      compoundingMult: 1.2,
+      look: 'Golden Egg hatches while untouched',
+      gives: 'hatched Gold cards hold +2 more coins and all matches hit 20% harder',
+    },
+  ],
 };
 
 /** Brief notes for weapons intentionally without separate in-fight growth tracks. */
@@ -361,6 +461,9 @@ export const NO_GROWTH: Record<string, string> = {
   'fortunes-blessing': 'Wave Gold cards and Coins-to-Hints economy — evolutions carry its scaling.',
   'time-drop': 'Reliable clock & evolution charge refills — evolutions carry its scaling.',
   understudy: 'Copies your left weapon at the higher of both levels.',
+  'falling-tiles': 'Gravity drops stack temporary Card Power on falling cards every match — evolutions drive its scaling.',
+  'neat-freak': 'Auto-sorts the board and boosts touching clusters — evolutions carry its scaling.',
+  'keystone-crown': 'Pure scanning aid with zero bonus damage — evolutions open utility & synergy paths.',
 };
 
 // ─── Stacks ─────────────────────────────────────────────────────────────────

@@ -69,8 +69,8 @@ describe('the growth table', () => {
       expect(WEAPON_GROWTH[id]).toBeUndefined();
       expect(NO_GROWTH[id]).toBeTruthy();
     }
-    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(33);
-    expect(Object.keys(NO_GROWTH)).toHaveLength(23);
+    expect(Object.keys(WEAPON_GROWTH)).toHaveLength(43);
+    expect(Object.keys(NO_GROWTH)).toHaveLength(26);
     for (const id of Object.keys(WEAPON_GROWTH)) expect(NO_GROWTH[id]).toBeUndefined();
     for (const id of ['chrono-shard', 'growth-seed', 'pinata']) expect(WEAPON_GROWTH[id]).toHaveLength(1);
     expect(WEAPON_GROWTH.pinata[0].max).toBeUndefined();
@@ -401,10 +401,18 @@ describe('Wave 2 weapons overhaul invariants & reworks', () => {
 
 describe('Exponential Scaling Overhaul: Tier 2 & Tier 3 uncapped weapon engines', () => {
   const TIER_1_UTILITY = ['chrono-shard', 'crystal-orb', 'life-vessel', 'wild-card', 'growth-seed'];
-  const TIER_2 = ['war-drum', 'pinata', 'magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out', 'snowball', 'twin-seed', 'tar-pit', 'revenge-linker', 'seeker-lens', 'temporal-rift', 'catalyst-prism', 'encore-mask'];
-  const TIER_3 = ['decoy', 'long-fuse', 'cursed-idol', 'thorn-bush', 'hot-potato', 'tightrope', 'glass-sword', 'devils-bargain', 'collectors-album', 'ice-block', 'rust', 'greedy-chest', 'chain-gang', 'fog-lantern'];
+  const TIER_2 = [
+    'war-drum', 'pinata', 'magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out', 'snowball', 'twin-seed',
+    'tar-pit', 'revenge-linker', 'seeker-lens', 'temporal-rift', 'catalyst-prism', 'encore-mask',
+    'card-lasso', 'bowling-ball', 'board-pendulum', 'long-shot', 'bingo-card', 'paint-roller', 'polar-opposites',
+  ];
+  const TIER_3 = [
+    'decoy', 'long-fuse', 'cursed-idol', 'thorn-bush', 'hot-potato', 'tightrope', 'glass-sword', 'devils-bargain',
+    'collectors-album', 'ice-block', 'rust', 'greedy-chest', 'chain-gang', 'fog-lantern',
+    'trash-compactor', 'giant-card', 'golden-goose',
+  ];
 
-  it('enforces Difficulty-vs-Scaling monotonicity across all 56 weapons with clean 0.05 compounding steps', () => {
+  it('enforces Difficulty-vs-Scaling monotonicity across all 69 weapons with clean 0.05 compounding steps', () => {
     for (const id of TIER_1_UTILITY) expect(WEAPON_GROWTH[id][0].compoundingMult).toBeUndefined();
     const mean = (ids: string[]) => ids.reduce((s, id) => s + (WEAPON_GROWTH[id][0].compoundingMult ?? 1), 0) / ids.length;
     for (const id of [...TIER_2, ...TIER_3]) {

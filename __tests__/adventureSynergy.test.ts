@@ -59,7 +59,7 @@ describe('30-Node Synergy Graph & 56-Weapon Profiles', () => {
     const bump = (m: Map<SynergyAttrId, number>, list?: readonly SynergyAttrId[]) => {
       for (const a of list ?? []) m.set(a, (m.get(a) ?? 0) + 1);
     };
-    expect(Object.keys(WEAPON_SYNERGY_PROFILES)).toHaveLength(56);
+    expect(Object.keys(WEAPON_SYNERGY_PROFILES)).toHaveLength(69);
     for (const wId of ALL_ARMORY_WEAPON_IDS) {
       const p = getWeaponSynergyProfile(wId);
       expect(p.weaponId).toBe(wId);
@@ -90,9 +90,9 @@ describe('30-Node Synergy Graph & 56-Weapon Profiles', () => {
     expect(coopInit).toEqual(soloInit);
   });
 
-  it('passes mechanical-honesty audit with 0 unbacked synergy tags across all 56 weapons and 168 evolutions', () => {
+  it('passes mechanical-honesty audit with 0 unbacked synergy tags across all 69 weapons and 207 evolutions', () => {
     const audit = auditSynergyGraph();
-    expect(audit).toMatchObject({ passingNodes: 30, totalNodes: 30, totalWeapons: 56, totalEvolutions: 168, honestyIssues: [] });
+    expect(audit).toMatchObject({ passingNodes: 30, totalNodes: 30, totalWeapons: 69, totalEvolutions: 207, honestyIssues: [] });
   });
 
   it('tracks live 28-node Synergy counters in combat and feeds setDamagePerScale rules (including Understudy left-copy) into Set math', () => {

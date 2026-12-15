@@ -19,6 +19,7 @@ const BOUNTY_CARDS = TRICK_RULES.bountyCards;
 
 const r = Math.round;
 const d1 = (n: number) => Math.round(n * 10) / 10;
+const m2 = (n: number) => String(Math.round(n * 100) / 100);
 const num = (n: number) => String(d1(n));
 
 const { CLARITY_EVERY, CLARITY_EVERY_HIGH, DRUM_SETS, RALLY_EVERY, REVENGE_EVERY } = WEAPON_CADENCE;
@@ -831,6 +832,319 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
       shortDescription: `Hot Potato Mark: +${num(v.damage)} damage & fire when matched; mistakes cost +1 heart`,
     }),
   },
+
+  // ═══ New Armory Weapons (Spatial, Board Craft & Gambles) ═════════════════
+
+  // ── Card Lasso: quadratic bounding-box damage on caught untouched cards
+  {
+    id: 'card-lasso',
+    name: 'Card Lasso',
+    rarity: 'common',
+    level: 1,
+    price: 12,
+    description: '',
+    shortDescription: '',
+    flavorText: 'Wide loop, heavy haul.',
+    icon: 'delapouite/lasso',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      perCard: { label: 'Damage per boxed card', unit: 'dmg', base: 1, perLevel: 0.25, byLevel: [1, 1.2, 1.5, 1.8, 2] },
+    },
+    build: v => ({
+      modifiers: { lassoPerCard: d1(v.perCard) },
+      description: `Draws a box around your 3 matched cards. When untouched cards are caught inside, every card in the box adds +${num(v.perCard)} base damage and each caught card gains +1 temporary Card Power.`,
+      shortDescription: `Box untouched cards inside your match: +${num(v.perCard)} base damage per card in box & +1 Power each`,
+    }),
+  },
+
+  // ── Bowling Ball: 2 in a line bowls the row/column; all 3 in a line STRIKES 5×
+  {
+    id: 'bowling-ball',
+    name: 'Bowling Ball',
+    rarity: 'common',
+    level: 1,
+    price: 12,
+    description: '',
+    shortDescription: '',
+    flavorText: 'Keep it straight down the lane.',
+    icon: 'delapouite/bowling-strike',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      damage: { label: 'Bowling pin damage', unit: 'dmg', base: 3, perLevel: 1.5 },
+    },
+    build: v => ({
+      modifiers: { bowlingDamage: d1(v.damage) },
+      description: `Matching 2 cards in the same row or column bowls through the rest of that line for +${num(v.damage)} damage per smashed card. Matching all 3 in one row or column scores a STRIKE that hits ${T.bowlingStrikeHits} times!`,
+      shortDescription: `2 in a line bowls that row or column (+${num(v.damage)}/card); all 3 in a line STRIKES ${T.bowlingStrikeHits}×`,
+    }),
+  },
+
+  // ── Board Pendulum: swing top half ↔ bottom half for escalating hits & center blasts
+  {
+    id: 'board-pendulum',
+    name: 'Board Pendulum',
+    rarity: 'common',
+    level: 1,
+    price: 12,
+    description: '',
+    shortDescription: '',
+    flavorText: 'Tick up top, tock down low.',
+    icon: 'delapouite/pendulum-swing',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      damage: { label: 'Damage per swing', unit: 'dmg', base: 7, perLevel: 3 },
+    },
+    build: v => ({
+      modifiers: { pendulumDamage: d1(v.damage) },
+      description: `Alternate matches entirely in the top half and bottom half of the board. Each clean swing adds +${num(v.damage)} stacked base damage and blasts ${T.pendulumCenterBlast} middle cards on swing 2+.`,
+      shortDescription: `Swing top half ↔ bottom half for +${num(v.damage)} stacked damage & middle blasts`,
+    }),
+  },
+
+  // ── Long Shot: non-touching match multiplier scaling with untouched cards between
+  {
+    id: 'long-shot',
+    name: 'Long Shot',
+    rarity: 'common',
+    level: 1,
+    price: 12,
+    description: '',
+    shortDescription: '',
+    flavorText: 'The further apart they sit, the harder it lands.',
+    icon: 'delapouite/spyglass',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      basePct: { label: 'Base spacing bonus', unit: '%', base: 10, perLevel: 5, byLevel: [10, 15, 20, 25, 30] },
+      perCardPct: { label: 'Bonus per card between', unit: '%', base: 5, perLevel: 1.25, byLevel: [5, 5, 5, 5, 10] },
+    },
+    build: v => ({
+      modifiers: { longShotBasePct: d1(v.basePct), longShotPerCardPct: d1(v.perCardPct) },
+      description: `Match 3 cards that don't touch each other for +${num(v.basePct)}% match damage, plus +${num(v.perCardPct)}% more for every untouched card between them.`,
+      shortDescription: `Non-touching matches deal +${num(v.basePct)}% (+${num(v.perCardPct)}% per card between)`,
+    }),
+  },
+
+  // ── Bingo Card: stamp matched board spots; finish a line for an escalating BINGO blast
+  {
+    id: 'bingo-card',
+    name: 'Bingo Card',
+    rarity: 'common',
+    level: 1,
+    price: 12,
+    description: '',
+    shortDescription: '',
+    flavorText: 'Daub the grid, shout the word.',
+    icon: 'delapouite/bingo',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      damage: { label: 'Bingo blast damage', unit: 'dmg', base: 10, perLevel: 5 },
+    },
+    build: v => ({
+      modifiers: { bingoDamage: d1(v.damage) },
+      description: `Every matched card stamps its spot on the board. Complete any row, column, or diagonal to yell BINGO — blasting that line for +${num(v.damage)} damage, clearing stamps, and adding +${T.bingoEscalation} to future Bingos.`,
+      shortDescription: `Stamp matched spots; finish a line for a +${num(v.damage)} BINGO blast (+${T.bingoEscalation} each time)`,
+    }),
+  },
+
+  // ── Falling Tiles: Tetris column gravity charging dropped cards with Card Power
+  {
+    id: 'falling-tiles',
+    name: 'Falling Tiles',
+    rarity: 'common',
+    level: 1,
+    price: 10,
+    description: '',
+    shortDescription: '',
+    flavorText: 'Gravity does the heavy lifting.',
+    icon: 'delapouite/falling-blocks',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      power: { label: 'Card Power per row fallen', unit: 'dmg', base: 2, perLevel: 1 },
+    },
+    build: v => ({
+      modifiers: { fallingPower: d1(v.power) },
+      description: `Matched spots pull cards above them straight down like blocks, with fresh cards arriving at the top. Every row a card falls adds +${num(v.power)} temporary Card Power to it.`,
+      shortDescription: `Cards drop down to fill gaps; +${num(v.power)} Card Power per row fallen`,
+    }),
+  },
+
+  // ── Trash Compactor: shrinks the board by 1 each match; 6-card Slam Wipe reopens it
+  {
+    id: 'trash-compactor',
+    name: 'Trash Compactor',
+    rarity: 'common',
+    level: 1,
+    price: 12,
+    description: '',
+    shortDescription: '',
+    flavorText: 'The walls keep closing until something snaps.',
+    icon: 'delapouite/crusher',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      crush: { label: 'Crush damage per match', unit: 'dmg', base: 5, perLevel: 2 },
+      slam: { label: 'Compactor Slam damage', unit: 'dmg', base: 18, perLevel: 6 },
+    },
+    build: v => ({
+      modifiers: { compactorCrushDamage: d1(v.crush), compactorSlamDamage: d1(v.slam) },
+      description: `Every match shrinks the board by 1 card, crushing it into the enemy for +${num(v.crush)} damage. At ${T.compactorSlamFloor} cards, the walls slam shut for +${num(v.slam)} damage, a Board Wipe, and a full reopen.`,
+      shortDescription: `Shrinks board by 1 each match (+${num(v.crush)}); at ${T.compactorSlamFloor} cards, +${num(v.slam)} Slam Wipe`,
+    }),
+  },
+
+  // ── Giant Card: merges 4 neighboring cards into 1 Giant Card for ×3→×4 damage
+  {
+    id: 'giant-card',
+    name: 'Giant Card',
+    rarity: 'common',
+    level: 1,
+    price: 12,
+    description: '',
+    shortDescription: '',
+    flavorText: 'Hard to miss. Harder to fit on the table.',
+    icon: 'delapouite/giant-card',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      mult: { label: 'Giant Card multiplier', unit: '×', base: 3, perLevel: 0.1, byLevel: [3, 3.1, 3.2, 3.3, 3.4] },
+    },
+    build: v => ({
+      modifiers: { giantCardMult: Math.round(v.mult * 100) / 100 },
+      description: `Merges 4 neighboring cards into 1 Giant Card (leaving 3 fewer cards on the board to scan). Matching the Giant Card multiplies your match by ×${m2(v.mult)}.`,
+      shortDescription: `Merges 4 cards into 1 Giant Card; matching it deals ×${m2(v.mult)} damage`,
+    }),
+  },
+
+  // ── Paint Roller: same-color match repaints touching cards that color + Card Power
+  {
+    id: 'paint-roller',
+    name: 'Paint Roller',
+    rarity: 'common',
+    level: 1,
+    price: 10,
+    description: '',
+    shortDescription: '',
+    flavorText: 'One coat covers the whole neighborhood.',
+    icon: 'delapouite/paint-roller',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      power: { label: 'Splashed Card Power', unit: 'dmg', base: 2, perLevel: 1, byLevel: [2, 3, 4, 5, 6] },
+    },
+    build: v => ({
+      modifiers: { paintPower: d1(v.power) },
+      description: `Matching 3 cards of the same color splashes that exact color onto every touching card on the board and gives each one +${num(v.power)} temporary Card Power.`,
+      shortDescription: `Same-color matches paint touching cards that color with +${num(v.power)} Card Power`,
+    }),
+  },
+
+  // ── Neat Freak: auto-sorts board by Color & Shape; touching 3-card clusters deal ×1.5+
+  {
+    id: 'neat-freak',
+    name: 'Neat Freak',
+    rarity: 'common',
+    level: 1,
+    price: 10,
+    description: '',
+    shortDescription: '',
+    flavorText: 'A place for every shape, and every color in its place.',
+    icon: 'delapouite/feather-duster',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      pct: { label: 'Touching cluster bonus', unit: '%', base: 60, perLevel: 10, byLevel: [60, 70, 80, 90, 100] },
+    },
+    build: v => ({
+      modifiers: { neatClusterPct: r(v.pct) },
+      description: `Automatically sorts the whole board neatly by color and shape after every match. Matching 3 cards sitting together in one touching cluster deals +${num(v.pct)}% damage.`,
+      shortDescription: `Auto-sorts board by color & shape; 3-card touching clusters deal +${num(v.pct)}%`,
+    }),
+  },
+
+  // ── Polar Opposites: share no colors or no shapes with your last match for ×2+
+  {
+    id: 'polar-opposites',
+    name: 'Polar Opposites',
+    rarity: 'common',
+    level: 1,
+    price: 12,
+    description: '',
+    shortDescription: '',
+    flavorText: 'Fire and lightning never agree, and that is the point.',
+    icon: 'delapouite/polar-star',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      mult: { label: 'Opposite match multiplier', unit: '×', base: 2, perLevel: 0.2, byLevel: [2, 2.2, 2.4, 2.6, 2.8] },
+    },
+    build: v => ({
+      modifiers: { polarMultPct: Math.round((v.mult - 1) * 100) },
+      description: `Make a match sharing no colors with your last match (like Orange → Blue) or no shapes (like Circles → Bolts) to deal ×${m2(v.mult)} damage.`,
+      shortDescription: `Share no colors or no shapes with your last match for ×${m2(v.mult)} damage`,
+    }),
+  },
+
+  // ── Keystone Crown: pure scanning utility crowning top hub card(s) with ZERO bonus damage
+  {
+    id: 'keystone-crown',
+    name: 'Keystone Crown',
+    rarity: 'common',
+    level: 1,
+    price: 10,
+    description: '',
+    shortDescription: '',
+    flavorText: 'Follow the gem and every match falls into view.',
+    icon: 'delapouite/keystone-crown',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      crowns: { label: 'Crowned hub cards', unit: 'count', base: 1, perLevel: 0.5, byLevel: [1, 1, 2, 2, 3], whole: true, tunable: false },
+    },
+    build: v => {
+      const n = r(v.crowns);
+      return {
+        modifiers: { keystoneCrowns: n },
+        description:
+          n === 1
+            ? 'Crowns the 1 card on the board that belongs to the most possible matches and shows its match count. Pure scanning aid — adds no bonus damage.'
+            : `Crowns the top ${n} cards on the board that belong to the most possible matches and shows their match counts. Pure scanning aid — adds no bonus damage.`,
+        shortDescription:
+          n === 1
+            ? 'Crowns the #1 hub card with its live match count (no bonus damage)'
+            : `Crowns the top ${n} hub cards with their live match counts (no bonus damage)`,
+      };
+    },
+  },
+
+  // ── Golden Goose: protect the fragile Golden Egg to hatch Holo & Gold cards
+  {
+    id: 'golden-goose',
+    name: 'Golden Goose',
+    rarity: 'common',
+    level: 1,
+    price: 12,
+    description: '',
+    shortDescription: '',
+    flavorText: 'Do not crack the egg before it pays for the farm.',
+    icon: 'delapouite/golden-egg',
+    effects: {},
+    maxCount: 1,
+    stats: {
+      holoChance: { label: 'Holo hatch chance', unit: '%', base: 35, perLevel: 7.5, byLevel: [35, 45, 55, 60, 65] },
+      coins: { label: 'Gold egg coins', unit: 'count', base: 3, perLevel: 1, whole: true, tunable: false },
+    },
+    build: v => ({
+      modifiers: { gooseHoloChance: d1(v.holoChance), gooseGoldCoins: r(v.coins) },
+      description: `Places 1 fragile Golden Egg on a card each wave. Every match made without touching it hatches a Holo (${num(v.holoChance)}%) or Gold (+${r(v.coins)} coins) card elsewhere; matching the Egg breaks it for the wave.`,
+      shortDescription: `Protect the Golden Egg: every match without it hatches a Holo or Gold card`,
+    }),
+  },
 ];
 
 // Authored descriptions are the level-1 wording (Free Play, tests, guides)
@@ -859,5 +1173,7 @@ export const TRICK_WEAPON_IDS: readonly string[] = [
   'magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out', 'devils-bargain', 'snowball', 'collectors-album',
   'wild-card', 'twin-seed', 'glass-sword', 'fog-lantern', 'understudy', 'encore-mask',
   'cursed-idol', 'chain-gang', 'thorn-bush', 'rust', 'tar-pit', 'decoy', 'long-fuse', 'ice-block', 'greedy-chest', 'tightrope', 'hot-potato',
+  'card-lasso', 'bowling-ball', 'board-pendulum', 'long-shot', 'bingo-card', 'falling-tiles', 'trash-compactor',
+  'giant-card', 'paint-roller', 'neat-freak', 'polar-opposites', 'keystone-crown', 'golden-goose',
 ];
 export const UNDERSTUDY_ID = 'understudy';

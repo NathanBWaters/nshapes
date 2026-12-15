@@ -767,13 +767,14 @@ const normalizeBoardForDeterminism = (state: RunState) => {
   const mapCardRef = (ref: string | undefined) =>
     ref !== undefined ? (slotById.get(ref) ?? 'off_board') : undefined;
   return state.board.map((card, idx) => {
-    const { id: _id, twinOf, shackle, decoyOf, ...rest } = card;
+    const { id: _id, twinOf, shackle, decoyOf, giantHostId, ...rest } = card;
     return {
       slot: idx,
       ...rest,
       ...(twinOf !== undefined ? { twinOfSlot: mapCardRef(twinOf) } : {}),
       ...(shackle !== undefined ? { shackleSlot: mapCardRef(shackle) } : {}),
       ...(decoyOf !== undefined ? { decoyOfSlot: mapCardRef(decoyOf) } : {}),
+      ...(giantHostId !== undefined ? { giantHostSlot: mapCardRef(giantHostId) } : {}),
     };
   });
 };

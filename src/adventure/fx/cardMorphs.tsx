@@ -85,6 +85,9 @@ export function resolveCardExitMorph(
     if (isCardSticky(card) || isCardCrackedSticky(card)) return 'sticky';
     if ((card.bonusMoney ?? 0) > 0 || card.rusted) return 'coins';
     if (card.shackle) return 'links';
+    if (card.isGiant) return 'field_size';
+    if (card.goldenEgg) return 'holo';
+    if ((card.keystoneCount ?? 0) > 0) return 'hints';
     if (isCardHazard(card)) return 'hazards';
   }
   const weaponId = sourceWeaponId ?? (event.source?.startsWith('weapon:') ? event.source.slice(7) : event.source?.includes(':') ? event.source.split(':')[1]?.split('#')[0] : null);

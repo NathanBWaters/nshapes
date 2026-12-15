@@ -13,10 +13,10 @@ const KB = 1024, MB = 1024 * 1024;
 const BUDGETS = {
   enemyAssetMaxBytes: 400 * KB, enemyAssetMaxDim: 1280,
   backdropMaxBytes: 120 * KB, backdropMaxW: 1280, backdropMaxH: 720,
-  papercraftFileMaxBytes: 120 * KB, papercraftStandardTotalMaxBytes: Math.round(3.5 * MB),
-  papercraftCombinedTotalMaxBytes: Math.round(5.8 * MB), papercraftMaxEdge: 1400, papercraftMaxPixels: 1_000_000,
-  weaponSmMaxBytes: 20 * KB, weaponSmTotalMaxBytes: 650 * KB, weaponSmMaxEdgeCeiling: 168,
-  weaponHdMaxBytes: 70 * KB, weaponHdTotalMaxBytes: Math.round(2.4 * MB), weaponAspectMaxDelta: 0.03,
+  papercraftFileMaxBytes: 120 * KB, papercraftStandardTotalMaxBytes: Math.round(3.8 * MB),
+  papercraftCombinedTotalMaxBytes: Math.round(6.6 * MB), papercraftMaxEdge: 1400, papercraftMaxPixels: 1_000_000,
+  weaponSmMaxBytes: 20 * KB, weaponSmTotalMaxBytes: 820 * KB, weaponSmMaxEdgeCeiling: 168,
+  weaponHdMaxBytes: 70 * KB, weaponHdTotalMaxBytes: Math.round(3.1 * MB), weaponAspectMaxDelta: 0.03,
   minRetinaDensityRatio: 2.5, texturesTotalMaxBytes: 100 * KB, texturesMaxDim: 256,
 } as const;
 

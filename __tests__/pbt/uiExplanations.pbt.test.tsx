@@ -454,10 +454,10 @@ describe('Bucket 2 PBT — 0. ICON_REGISTRY Exhaustive Data Integrity', () => {
       }
     };
 
-    expect(ALL_ARMORY_WEAPONS).toHaveLength(56);
+    expect(ALL_ARMORY_WEAPONS).toHaveLength(69);
     for (const w of ALL_ARMORY_WEAPONS) check(`weapon:${w.id}`, w.icon);
 
-    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(207);
     for (const evo of WEAPON_EVOLUTIONS) check(`evo:${evo.id}`, evo.icon);
 
     expect(FIGHTERS.length).toBeGreaterThanOrEqual(15);

@@ -18,7 +18,7 @@ const valueOf = (c: Card, a: AttributeName) => (a === 'background' ? c.backgroun
  * selectable when `allowLockedCurse` is true and the card is a locked Curse (`Blood Curse`).
  */
 export const isCardSelectable = (c: Card, allowLockedCurse = false): boolean => {
-  if (c.isDud || c.isFaceDown) return false;
+  if (c.isDud || c.isFaceDown || c.giantHostId) return false;
   if (c.locked) return allowLockedCurse && c.cursedUntil !== undefined;
   return true;
 };

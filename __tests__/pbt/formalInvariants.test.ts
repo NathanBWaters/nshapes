@@ -790,8 +790,8 @@ describe('Subsystem 2: Formal Adventure Combat Engine Invariants', () => {
     }
   });
 
-  it('INV-050: All 168 evolutions have finite integer conditionTarget >= 3 & consistent lifecycle (Exhaustive)', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
+  it('INV-050: All 207 evolutions have finite integer conditionTarget >= 3 & consistent lifecycle (Exhaustive)', () => {
+    expect(WEAPON_EVOLUTIONS).toHaveLength(207);
     for (const evo of WEAPON_EVOLUTIONS) {
       const target = conditionTarget(evo.condition);
       expect(Number.isInteger(target)).toBe(true);

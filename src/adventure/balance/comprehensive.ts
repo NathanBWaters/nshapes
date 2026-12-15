@@ -148,10 +148,11 @@ export interface ComprehensiveBalanceReport {
 // ─── Shared Constants & Static Audit ─────────────────────────────────────────
 
 const PARTNER_ANCHOR = 'blast-powder';
-const TIER1_UTILITY = new Set(['chrono-shard', 'crystal-orb', 'life-vessel', 'wild-card', 'growth-seed']);
+const TIER1_UTILITY = new Set(['chrono-shard', 'crystal-orb', 'life-vessel', 'wild-card', 'growth-seed', 'keystone-crown']);
 const TIER3_HIGH_RISK = new Set([
   'decoy', 'long-fuse', 'cursed-idol', 'thorn-bush', 'hot-potato', 'tightrope', 'glass-sword',
   'devils-bargain', 'collectors-album', 'ice-block', 'rust', 'greedy-chest', 'chain-gang', 'fog-lantern',
+  'trash-compactor', 'giant-card', 'golden-goose',
 ]);
 
 export const weaponEffortTier = (id: string): EffortTier =>

@@ -194,26 +194,54 @@ const ALBUM_TRAIT_META: Record<AttributeName, { icon: IconName; label: string }>
 };
 
 export const hasTrickGearChips = (m: Modifiers): boolean =>
-  (m.bountyDamage ?? 0) > 0 || (m.albumDamage ?? 0) > 0 || (m.glassDamage ?? 0) > 0;
+  (m.bountyDamage ?? 0) > 0 ||
+  (m.albumDamage ?? 0) > 0 ||
+  (m.glassDamage ?? 0) > 0 ||
+  (m.pendulumDamage ?? 0) > 0 ||
+  (m.polarMultPct ?? 0) > 0 ||
+  (m.bingoDamage ?? 0) > 0;
 
 export const hasGearChips = (m: Modifiers): boolean => hasTrickGearChips(m);
 
-/** Live per-weapon corner badges rendered directly on Weapon Belt tiles (e.g. Snowball +N). */
+/** Live per-weapon corner badges rendered directly on Weapon Belt tiles (e.g. Snowball +N, Pendulum ×N, Compactor floor). */
 export const buildBeltLiveBadges = (
   run: RunState,
   mods: Modifiers,
 ): Readonly<Record<string, BeltLiveBadge>> | undefined => {
+  const out: Record<string, BeltLiveBadge> = {};
   const effSnowStep = (mods.snowballStep ?? 0) + (run.fightScaling?.snowballStepBonus ?? 0);
-  if ((mods.snowballStep ?? 0) <= 0 || run.gear.snowball <= 0 || effSnowStep <= 0) return undefined;
-  const snowDmg = Math.round(run.gear.snowball * effSnowStep * 100) / 100;
-  const snowText = Number.isInteger(snowDmg) ? `${snowDmg}` : snowDmg.toFixed(1).replace(/\.0$/, '');
-  return {
-    snowball: {
+  if ((mods.snowballStep ?? 0) > 0 && run.gear.snowball > 0 && effSnowStep > 0) {
+    const snowDmg = Math.round(run.gear.snowball * effSnowStep * 100) / 100;
+    const snowText = Number.isInteger(snowDmg) ? `${snowDmg}` : snowDmg.toFixed(1).replace(/\.0$/, '');
+    out.snowball = {
       text: `+${snowText}`,
       tone: 'cold',
       a11y: `Snowball bonus +${snowText} (${run.gear.snowball} clean ${run.gear.snowball === 1 ? 'match' : 'matches'})`,
-    },
-  };
+    };
+  }
+  if ((mods.pendulumDamage ?? 0) > 0 && (run.gear.pendulumSwings ?? 0) > 0) {
+    out['board-pendulum'] = {
+      text: `×${run.gear.pendulumSwings}`,
+      tone: 'hot',
+      a11y: `Board Pendulum swing ${run.gear.pendulumSwings}`,
+    };
+  }
+  if ((mods.bingoDamage ?? 0) > 0 && (run.gear.bingoCount ?? 0) > 0) {
+    out['bingo-card'] = {
+      text: `${run.gear.bingoCount}★`,
+      tone: 'hot',
+      a11y: `Bingo Card ${run.gear.bingoCount} Bingos scored`,
+    };
+  }
+  if ((mods.compactorCrushDamage ?? 0) > 0) {
+    const left = Math.max(0, run.board.length - 6);
+    out['trash-compactor'] = {
+      text: left <= 1 ? 'SLAM' : `${left}`,
+      tone: left <= 2 ? 'warn' : 'cold',
+      a11y: `Trash Compactor ${left} crushes until Slam Wipe`,
+    };
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 };
 
 const isWeaponEvoActive = (run: RunState, weaponId: string): boolean =>
@@ -300,6 +328,54 @@ export const GearChips: React.FC<{
           procKey: `gl:${g.glassBroken ? 1 : 0}:${g.glassReforgeStreak ?? 0}:${g.glassSinceMs}`,
           elevated: !g.glassBroken,
           peelSign: 1,
+        }
+      )}
+      {(m.pendulumDamage ?? 0) > 0 && wrap(
+        'board-pendulum', 'run-pendulum-chip', [st.chip, st.glass],
+        <>
+          <WeaponArtIcon weaponId="board-pendulum" fallbackIcon="delapouite/pendulum-swing" size={16} color={INK} />
+          <Text style={[st.text, scaledText]} numberOfLines={1}>
+            {g.pendulumSide ? `Next: ${g.pendulumSide === 'top' ? 'Top' : 'Bottom'} · ×${g.pendulumSwings ?? 0}` : 'Top or Bottom'}
+          </Text>
+        </>,
+        {
+          accessibilityLabel: g.pendulumSide ? `Board Pendulum target ${g.pendulumSide} half, swing ${g.pendulumSwings ?? 0}` : 'Board Pendulum ready on either half',
+          procKey: `pend:${g.pendulumSide ?? 'any'}:${g.pendulumSwings ?? 0}`,
+          elevated: (g.pendulumSwings ?? 0) >= 2,
+          peelSign: -1,
+        }
+      )}
+      {(m.bingoDamage ?? 0) > 0 && ((g.bingoStamps?.length ?? 0) > 0 || (g.bingoCount ?? 0) > 0) && wrap(
+        'bingo-card', 'run-bingo-chip', [st.chip, st.wanted],
+        <>
+          <WeaponArtIcon weaponId="bingo-card" fallbackIcon="delapouite/bingo" size={16} color="#991B1B" />
+          <Text style={[st.text, st.wantedText, scaledText]} numberOfLines={1}>
+            {`Stamps: ${g.bingoStamps?.length ?? 0}${(g.bingoCount ?? 0) > 0 ? ` · ${g.bingoCount} BINGO` : ''}`}
+          </Text>
+        </>,
+        {
+          accessibilityLabel: `Bingo Card: ${g.bingoStamps?.length ?? 0} stamped spots, ${g.bingoCount ?? 0} Bingos scored`,
+          procKey: `bingo:${g.bingoStamps?.length ?? 0}:${g.bingoCount ?? 0}`,
+          elevated: (g.bingoStamps?.length ?? 0) >= 2,
+          peelSign: 1,
+        }
+      )}
+      {(m.polarMultPct ?? 0) > 0 && ((g.lastMatchColors?.length ?? 0) === 1 || (g.lastMatchShapes?.length ?? 0) === 1) && wrap(
+        'polar-opposites', 'run-polar-chip', [st.chip, st.glass],
+        <>
+          <WeaponArtIcon weaponId="polar-opposites" fallbackIcon="delapouite/polar-star" size={16} color={INK} />
+          <Text style={[st.text, scaledText]} numberOfLines={1}>
+            {`Dodge: ${[
+              g.lastMatchColors?.length === 1 ? wantedLabel('color', g.lastMatchColors[0], colorblind) : null,
+              g.lastMatchShapes?.length === 1 ? wantedLabel('shape', g.lastMatchShapes[0], colorblind) : null,
+            ].filter(Boolean).join(' / ')}`}
+          </Text>
+        </>,
+        {
+          accessibilityLabel: 'Polar Opposites: avoid your last color or shape for double damage',
+          procKey: `polar:${(g.lastMatchColors ?? []).join(',')}:${(g.lastMatchShapes ?? []).join(',')}`,
+          elevated: true,
+          peelSign: -1,
         }
       )}
     </>

@@ -64,6 +64,19 @@ const ARMORY_WEAPON_META: Readonly<Record<string, readonly [name: string, tapSty
   'greedy-chest': ['Greedy Chest', 'coin'],
   tightrope: ['Tightrope', 'connector'],
   'hot-potato': ['Hot Potato', 'explosive'],
+  'card-lasso': ['Card Lasso', 'explosive'],
+  'bowling-ball': ['Bowling Ball', 'explosive'],
+  'board-pendulum': ['Board Pendulum', 'chrono'],
+  'long-shot': ['Long Shot', 'laser'],
+  'bingo-card': ['Bingo Card', 'tome'],
+  'falling-tiles': ['Falling Tiles', 'explosive'],
+  'trash-compactor': ['Trash Compactor', 'explosive'],
+  'giant-card': ['Giant Card', 'arcane'],
+  'paint-roller': ['Paint Roller', 'vitality'],
+  'neat-freak': ['Neat Freak', 'tome'],
+  'polar-opposites': ['Polar Opposites', 'arcane'],
+  'keystone-crown': ['Keystone Crown', 'coin'],
+  'golden-goose': ['Golden Goose', 'coin'],
 };
 
 const NAME_TO_ID: ReadonlyMap<string, string> = (() => {

@@ -77,6 +77,9 @@ const cardTags = (
   if (c.doubler) tags.push(`Mark: Cursed ×${TRICK_RULES.curseMultiplier}`);
   if (c.hot) tags.push('Mark: Hot Potato');
   if (c.isWild) tags.push('Wild');
+  if (c.isGiant) tags.push('Giant Card');
+  if (c.goldenEgg) tags.push('Golden Egg');
+  if ((c.keystoneCount ?? 0) > 0) tags.push(`Keystone (${c.keystoneCount})`);
   if (c.onFire) tags.push('On fire');
   if ((c.health ?? 1) > 1) tags.push(`Sticky ${c.health}`);
   if (c.tar !== undefined) tags.push('Tar');

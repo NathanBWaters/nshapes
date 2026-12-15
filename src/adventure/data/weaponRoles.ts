@@ -17,10 +17,10 @@ export const WEAPON_ROLES: { id: WeaponRole; label: string; blurb: string }[] = 
 ];
 
 const BY_ROLE: Record<WeaponRole, string[]> = {
-  damage: ['blast-powder', 'rainbow-charm', 'flint-spark', 'prismatic-ray', 'chaos-shard', 'war-drum', 'rally-horn', 'pinata', 'amplifier-coil'],
-  tricks: ['magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out', 'collectors-album', 'snowball', 'glass-sword', 'devils-bargain', 'tightrope', 'understudy'],
-  gambles: ['cursed-idol', 'chain-gang', 'thorn-bush', 'rust', 'tar-pit', 'decoy', 'long-fuse', 'ice-block', 'greedy-chest', 'hot-potato', 'twin-seed', 'fog-lantern'],
-  board: ['field-stone', 'growth-seed', 'clarity-lens', 'wild-card'],
+  damage: ['blast-powder', 'rainbow-charm', 'flint-spark', 'prismatic-ray', 'chaos-shard', 'war-drum', 'rally-horn', 'pinata', 'amplifier-coil', 'card-lasso', 'bowling-ball'],
+  tricks: ['magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out', 'collectors-album', 'snowball', 'glass-sword', 'devils-bargain', 'tightrope', 'understudy', 'board-pendulum', 'long-shot', 'bingo-card', 'polar-opposites'],
+  gambles: ['cursed-idol', 'chain-gang', 'thorn-bush', 'rust', 'tar-pit', 'decoy', 'long-fuse', 'ice-block', 'greedy-chest', 'hot-potato', 'twin-seed', 'fog-lantern', 'trash-compactor', 'giant-card', 'golden-goose'],
+  board: ['field-stone', 'growth-seed', 'clarity-lens', 'wild-card', 'falling-tiles', 'paint-roller', 'neat-freak', 'keystone-crown'],
   survival: ['mending-charm', 'life-vessel', 'life-link', 'soul-harvest', 'revenge-linker'],
   insight: ['seeker-lens', 'crystal-orb', 'fortunes-favor', 'fortunes-blessing'],
   tempo: ['chrono-shard', 'time-drop', 'temporal-rift', 'catalyst-prism', 'encore-mask'],

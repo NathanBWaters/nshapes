@@ -18,15 +18,15 @@ import type { AdventureSave, FightMetrics, RunState } from '@/adventure/types';
 const ICON_SRC = fs.readFileSync(path.resolve(__dirname, '../src/components/Icon.tsx'), 'utf8');
 const VALID_ICONS = new Set([...ICON_SRC.slice(ICON_SRC.indexOf('const ICON_REGISTRY')).matchAll(/^\s*'([^']+)':/gm)].map(m => m[1]));
 
-describe('176-Bounty Progression Web — Catalog & Bijection Integrity', () => {
-  it('contains exactly 176 unique bounties (168 weapon-linked [56 × 3] + 8 general) with valid icons & targets', () => {
-    expect(BOUNTIES).toHaveLength(176);
-    expect(BOUNTY_BY_ID.size).toBe(176);
-    expect(WEAPON_BOUNTIES).toHaveLength(168);
+describe('215-Bounty Progression Web — Catalog & Bijection Integrity', () => {
+  it('contains exactly 215 unique bounties (207 weapon-linked [69 × 3] + 8 general) with valid icons & targets', () => {
+    expect(BOUNTIES).toHaveLength(215);
+    expect(BOUNTY_BY_ID.size).toBe(215);
+    expect(WEAPON_BOUNTIES).toHaveLength(207);
     expect(GENERAL_BOUNTIES).toHaveLength(8);
-    expect(BOUNTY_EXCLUSIVE_L1).toHaveLength(11);
+    expect(BOUNTY_EXCLUSIVE_L1).toHaveLength(16);
     expect(BOUNTY_EXCLUSIVE_L2).toHaveLength(2);
-    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(13);
+    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(18);
 
     const ids = new Set<string>();
     const names = new Set<string>();
@@ -71,14 +71,14 @@ describe('176-Bounty Progression Web — Catalog & Bijection Integrity', () => {
       expect(bountyForEvolution(b.reward.evolution)?.id).toBe(b.id);
     }
 
-    expect(bountyEvoCount).toBe(167);
-    expect(unlockedEvos.size).toBe(168);
+    expect(bountyEvoCount).toBe(206);
+    expect(unlockedEvos.size).toBe(207);
     for (const evo of WEAPON_EVOLUTIONS) expect(unlockedEvos.has(evo.id)).toBe(true);
   });
 
-  it('proves via formal BFS DAG reachability that 56/56 weapons, 168/168 evos & 176/176 bounties are reachable with 0 cycles & 0 deadlocks', () => {
+  it('proves via formal BFS DAG reachability that 69/69 weapons, 207/207 evos & 215/215 bounties are reachable with 0 cycles & 0 deadlocks', () => {
     const campaignWeapons = new Set<string>(LEVELS.flatMap(l => starRewards(l).flatMap(r => r.weapons ?? [])));
-    expect(campaignWeapons.size).toBe(43);
+    expect(campaignWeapons.size).toBe(51);
     for (const exId of BOUNTY_EXCLUSIVE_WEAPON_IDS) {
       expect(campaignWeapons.has(exId)).toBe(false);
       expect(isBountyExclusiveWeapon(exId)).toBe(true);
@@ -109,10 +109,10 @@ describe('176-Bounty Progression Web — Catalog & Bijection Integrity', () => {
       expect(wave).toBeLessThanOrEqual(5);
     }
 
-    expect(ownedWeapons.size).toBe(56);
+    expect(ownedWeapons.size).toBe(69);
     for (const id of ALL_ARMORY_WEAPON_IDS) expect(ownedWeapons.has(id)).toBe(true);
-    expect(ownedEvos.size).toBe(168);
-    expect(completed.size).toBe(176);
+    expect(ownedEvos.size).toBe(207);
+    expect(completed.size).toBe(215);
     for (const wId of BOUNTY_EXCLUSIVE_L1) expect(weaponLayer.get(wId)).toBe(1);
     for (const wId of BOUNTY_EXCLUSIVE_L2) expect(weaponLayer.get(wId)).toBe(2);
 

@@ -504,12 +504,53 @@ const GameBoard: React.FC<GameBoardProps> = ({
     preferredCardIds: autoPlayerPreferredCardIds, onSelectCard: stableHandleCardClick,
   });
 
+  const [gridDims, setGridDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const handleGridLayout = useCallback((e: { nativeEvent: { layout: { width: number; height: number } } }) => {
+    const { width, height } = e.nativeEvent.layout;
+    setGridDims(prev => (Math.abs(prev.w - width) < 0.5 && Math.abs(prev.h - height) < 0.5 ? prev : { w: width, h: height }));
+  }, []);
+  const rowCount = Math.max(1, rows.length);
+  const hasMeasuredGrid = gridDims.w > 24 && gridDims.h > 24;
+  const cellW = hasMeasuredGrid ? (gridDims.w - 18 - (COLUMNS - 1) * 9) / COLUMNS : 0;
+  const cellH = hasMeasuredGrid ? (gridDims.h - 16 - (rowCount - 1) * 9) / rowCount : 0;
+  const giantOverlayItems: { card: CardType; boardIndex: number; rowIndex: number; colIndex: number }[] = [];
+
   return (
     <View testID="game-board" nativeID="gameboard-container" style={styles.container}>
-      <View nativeID="gameboard-grid" style={styles.board}>
+      <View nativeID="gameboard-grid" style={styles.board} onLayout={handleGridLayout}>
         {rows.map((row, rowIndex) => (
           <View key={rowIndex} nativeID={`card-row-${rowIndex}`} style={styles.row}>
             {row.map((card, colIndex) => {
+              const boardIndex = rowIndex * COLUMNS + colIndex;
+              if (card.giantHostId) {
+                return (
+                  <View
+                    key={`${rowIndex}-${colIndex}`}
+                    ref={slotRef?.(boardIndex)}
+                    collapsable={false}
+                    onLayout={onSlotLayout}
+                    nativeID={`card-slot-${rowIndex}-${colIndex}`}
+                    testID={`card-slot-${rowIndex}-${colIndex}`}
+                    pointerEvents="none"
+                    style={[styles.cardWrapper, styles.giantShadowSpacer]}
+                  />
+                );
+              }
+              if (card.isGiant && hasMeasuredGrid) {
+                giantOverlayItems.push({ card, boardIndex, rowIndex, colIndex });
+                return (
+                  <View
+                    key={`${rowIndex}-${colIndex}`}
+                    ref={slotRef?.(boardIndex)}
+                    collapsable={false}
+                    onLayout={onSlotLayout}
+                    nativeID={`card-slot-${rowIndex}-${colIndex}`}
+                    testID={`card-slot-${rowIndex}-${colIndex}`}
+                    pointerEvents="none"
+                    style={[styles.cardWrapper, styles.giantShadowSpacer]}
+                  />
+                );
+              }
               const selectedIdx = selectedCards.findIndex(c => c.id === card.id);
               const isSelected = selectedIdx >= 0;
               const isMatched = replacingSet !== null
@@ -524,7 +565,6 @@ const GameBoard: React.FC<GameBoardProps> = ({
               const isHint = effectiveManualHintIds.includes(card.id) || Boolean(card.isHint)
                 || (glowingCardIds?.includes(card.id) ?? false) || (tutorialGlowCardIds?.includes(card.id) ?? false);
               const isDimmed = !isSelected && !isHint && (dimmedCardIds?.includes(card.id) ?? false);
-              const boardIndex = rowIndex * COLUMNS + colIndex;
               const isConnected = connections.some(conn => conn.positionA === boardIndex || conn.positionB === boardIndex);
 
               return (
@@ -547,6 +587,48 @@ const GameBoard: React.FC<GameBoardProps> = ({
             ))}
           </View>
         ))}
+        {giantOverlayItems.map(({ card, boardIndex, rowIndex, colIndex }) => {
+          const selectedIdx = selectedCards.findIndex(c => c.id === card.id);
+          const isSelected = selectedIdx >= 0;
+          const isMatched = replacingSet !== null
+            ? replacingSet.has(card.id) && !isCardSticky(card)
+            : matchedCardIds.includes(card.id) || Boolean(externalMatchedCardIds?.includes(card.id));
+          const rawReward = rewardsByCardId.get(card.id);
+          const activeReward = rawReward && (
+            replacingSet !== null
+              ? replacingSet.has(card.id) && !isCardSticky(card)
+              : !(quietRewards && (isCardSticky(card) || (card.cairnTier ?? 0) > 0))
+          ) ? rawReward : undefined;
+          const isHint = effectiveManualHintIds.includes(card.id) || Boolean(card.isHint)
+            || (glowingCardIds?.includes(card.id) ?? false) || (tutorialGlowCardIds?.includes(card.id) ?? false);
+          const isDimmed = !isSelected && !isHint && (dimmedCardIds?.includes(card.id) ?? false);
+          const isConnected = connections.some(conn => conn.positionA === boardIndex || conn.positionB === boardIndex);
+          return (
+            <View
+              key={`giant-${card.id}`}
+              testID={`giant-card-overlay-${boardIndex}`}
+              style={[
+                styles.giantOverlayBox,
+                {
+                  left: 9 + colIndex * (cellW + 9),
+                  top: 7 + rowIndex * (cellH + 9),
+                  width: cellW * 2 + 9,
+                  height: cellH * 2 + 9,
+                },
+                isDimmed && { opacity: dimmedOpacity },
+              ]}
+            >
+              <BoardSlotContent
+                card={card} isSelected={isSelected} selectionOrder={isSelected ? selectedIdx + 1 : undefined}
+                isMatched={isMatched} isHint={isHint} isMissed={missedCardIds.includes(card.id)}
+                isConnected={isConnected} reward={activeReward} quietRewards={quietRewards}
+                dealDelayMs={dealDelays.get(card.id) ?? 0} isPlayerTurn={isPlayerTurn} isPaused={isPaused}
+                bounty={bounty} effects={effects} allowLockedCurseMatch={allowLockedCurseMatch}
+                spaciousSingle={spaciousSingleBoard} onClick={stableHandleCardClick} onBurnComplete={handleCardBurnComplete}
+              />
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -592,6 +674,8 @@ const styles = StyleSheet.create({
   board: { flex: 1, flexDirection: 'column', paddingHorizontal: 9, paddingTop: 7, paddingBottom: 9, gap: 9, backgroundColor: 'transparent', minHeight: 0 },
   row: { flex: 1, flexDirection: 'row', gap: 9, minHeight: 0 },
   cardWrapper: { flex: 1, minWidth: 0, minHeight: 0, height: '100%', maxHeight: '100%', position: 'relative' },
+  giantShadowSpacer: { opacity: 0 },
+  giantOverlayBox: { position: 'absolute', zIndex: 10 },
   emptiedSlot: { flex: 1, borderRadius: 12, backgroundColor: 'rgba(181, 148, 102, 0.14)', borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(140, 108, 68, 0.28)' },
 });
 

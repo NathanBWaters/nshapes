@@ -12,7 +12,13 @@ import type { EvoScalingSpec } from './evoScaling';
 import { SYNERGY_ATTR_META } from './synergy';
 import { EVO_COUNTER_PASS } from './evoCounterPass';
 
-const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const cap = (s: string): string =>
+  s
+    ? s
+        .split('_')
+        .map(w => (w ? w[0].toUpperCase() + w.slice(1) : w))
+        .join(' ')
+    : s;
 
 const colorText = (color: Color, colorblind: boolean): string => {
   const name = cap(cardColorLabel(color, colorblind));
@@ -2443,6 +2449,672 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         anti: ["shape_bolt"],
         rules: [
           { trigger: { on: "set" }, effects: [{ do: "transformBoardCards", target: "all_of_shape", fromShape: "squiggle", toShape: "oval", echoPerDischarged: { divisor: 3, maxEchoes: 2 }, bonusSeconds: 3 }, { do: "addFightMult", mode: "multiply", amount: 1.4 }, { do: "endEvolution" }], when: [{ kind: "traitOnBoardAtLeast", shape: "squiggle", n: 3 }], callout: "Grounded ×1.4!" },
+        ],
+      }],
+  ]],
+
+  // ═══ 13 New Armory Weapons (39 Evolutions) ═══════════════════════════════
+  ["card-lasso", [
+    ["blast-corral", "Blast Corral", "lorc/bright-explosion",
+      { kind: "trick_payout", trick: "lasso", target: 3 }, ["destruction"], ["field_size", "destruction", "evolutions"],
+      {
+        conditionText: "Trigger Card Lasso 3 times",
+        conditionShort: "3 Lasso matches",
+        tagline: "Every Card Lasso blasts all caught cards inside the box and adds +5 × {evo} damage on large 12+ boards.",
+        shortVerb: "Lasso blasts caught cards; +5×{evo} on 12+ boards",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        modifiers: {
+          lassoBlastsCaught: true,
+          evoDamage: [{ when: [{ kind: "boardAtLeast", n: 12 }], formula: { kind: "mul", coeff: 5 }, label: "Blast Corral" }],
+        },
+        onAscend: [{ do: "explode", area: { shape: "random", count: 2 } }],
+      }],
+    ["ranch-expander", "Ranch Expander", "lorc/flowers",
+      { kind: "board_state", check: "board_at_least", threshold: 12, setsRequired: 3 }, ["field_size", "board_power"], ["field_size", "evolutions"],
+      {
+        conditionShort: "3 matches on 12+ cards",
+        tagline: "Grows the board by 3 cards right away; every Card Lasso adds +2 Card Power to the board and +4 × {evo} damage.",
+        shortVerb: "Grow +3 cards; Lasso adds +2 Card Power & +4×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 4 }, target: "damage" },
+        openingEffects: [{ do: "growBoard", count: 3 }],
+        rules: [
+          { trigger: { on: "trick", kind: "lasso" }, effects: [{ do: "empowerBoard", amount: 2 }], callout: "Wide Range!" },
+        ],
+        modifiers: {
+          evoDamage: [{ when: [{ kind: "boardAtLeast", n: 12 }], formula: { kind: "mul", coeff: 4 }, label: "Ranch Expander" }],
+        },
+        onAscend: [{ do: "growBoard", count: 1 }],
+      }],
+    ["hogtie-links", "Hogtie Links", "lorc/linked-rings",
+      { kind: "trick_payout", trick: "lasso", target: 4 }, ["links"], ["links", "field_size", "evolutions"],
+      {
+        conditionText: "Trigger Card Lasso 4 times",
+        conditionShort: "4 Lasso matches",
+        tagline: "Every Card Lasso links 1 pair of cards, and matches with active Links gain +6 × {evo} base damage.",
+        shortVerb: "Lasso links 1 pair; Links add +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "lasso" }, effects: [{ do: "link", count: 1 }], callout: "Hogtied!" },
+        ],
+        modifiers: {
+          evoDamage: [{ when: [{ kind: "linksAtLeast", n: 1 }], formula: { kind: "mul", coeff: 6 }, label: "Hogtie Links" }],
+        },
+        onAscend: [{ do: "link", count: 1 }],
+      }],
+  ]],
+
+  ["bowling-ball", [
+    ["split-pickup", "Split Pickup", "lorc/laser-blast",
+      { kind: "trick_payout", trick: "bowling", target: 3 }, ["destruction"], ["destruction", "evolutions"],
+      {
+        conditionText: "Trigger Bowling Ball 3 times",
+        conditionShort: "3 Bowling lines",
+        tagline: "Every Bowling Ball hit also fires a cross laser across the lane and adds +5 × {evo} damage on blasts.",
+        shortVerb: "Bowling fires cross laser & adds +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "bowling" }, effects: [{ do: "laser", area: { shape: "matched_column" }, bonusDamage: 6 }], callout: "Split Pickup!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 5 }, label: "Split Pickup" }],
+        },
+        onAscend: [{ do: "addFightScaling", stat: "blastDamage", amount: 4 }],
+      }],
+    ["alley-inferno", "Alley Inferno", "lorc/fireball",
+      { kind: "trick_payout", trick: "bowling", target: 3 }, ["burn"], ["destruction", "burn", "evolutions"],
+      {
+        conditionText: "Trigger Bowling Ball 3 times",
+        conditionShort: "3 Bowling lines",
+        tagline: "Bowling Ball ignites 2 cards down the lane on every strike or spare, and every match adds +5 × {evo} burn power.",
+        shortVerb: "Bowling ignites 2 cards; +5×{evo} damage",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "bowling" }, effects: [{ do: "ignite", count: 2, target: "row" }], callout: "Flame Lane!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 5 }, label: "Alley Inferno" }],
+        },
+        onAscend: [{ do: "addFightScaling", stat: "burnDamage", amount: 4 }],
+      }],
+    ["perfect-game", "Perfect Game", "lorc/trophy",
+      { kind: "trick_payout", trick: "bowling", target: 6 }, ["board_wipe", "destruction"], ["destruction"],
+      {
+        conditionText: "Trigger Bowling Ball 6 times",
+        conditionShort: "6 Bowling lines",
+        tagline: "Wipes the whole board for +60 bonus damage and boosts all future matches by ×1.20, then ends.",
+        shortVerb: "1-shot: Board Wipe +60 & future matches ×1.20",
+        oneShot: true,
+        rules: [
+          { trigger: { on: "set" }, effects: [{ do: "damage", amount: 60 }, { do: "wipeBoard" }, { do: "addFightMult", mode: "multiply", amount: 1.2 }, { do: "endEvolution" }], callout: "PERFECT 300!" },
+        ],
+      }],
+  ]],
+
+  ["board-pendulum", [
+    ["grand-clockwork", "Grand Clockwork", "lorc/clockwork",
+      { kind: "trick_payout", trick: "pendulum", target: 3 }, ["time"], ["streaks", "time", "evolutions"],
+      {
+        conditionText: "Trigger Board Pendulum 3 times",
+        conditionShort: "3 Pendulum swings",
+        tagline: "Each Pendulum swing adds +2 seconds on the clock and adds +5 × {evo} damage while swinging.",
+        shortVerb: "Pendulum adds +2s & +5×{evo} damage",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "pendulum" }, effects: [{ do: "time", seconds: 2 }], callout: "+2s Swing!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 5 }, label: "Grand Clockwork" }],
+        },
+        onAscend: [{ do: "freeze", ms: 2000 }],
+      }],
+    ["shockwave-swing", "Shockwave Swing", "lorc/big-wave",
+      { kind: "trick_payout", trick: "pendulum", target: 3 }, ["destruction", "board_power"], ["streaks", "evolutions"],
+      {
+        conditionText: "Trigger Board Pendulum 3 times",
+        conditionShort: "3 Pendulum swings",
+        tagline: "Every Pendulum swing blasts a full row, deals +10 damage, and stamps +2 permanent Board-Slot Power, plus +7 × {evo}.",
+        shortVerb: "Swing blasts row, +10 dmg, +2 Slot Power & +7×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 7 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "pendulum" }, effects: [{ do: "explode", area: { shape: "row" } }, { do: "damage", amount: 10 }, { do: "empowerSlots", amount: 2, target: "matched" }], callout: "Shockwave!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 7 }, label: "Shockwave Swing" }],
+        },
+        onAscend: [{ do: "empowerBoard", amount: 4 }],
+      }],
+    ["momentum-echo", "Momentum Echo", "lorc/echo-ripples",
+      { kind: "clean_streak", target: 5 }, ["echoes"], ["streaks", "echoes", "evolutions"],
+      {
+        conditionShort: "5 clean matches",
+        tagline: "Every 2nd Pendulum swing fires a free Echo Match, and every match adds +5 × {evo} damage.",
+        shortVerb: "Every 2nd swing triggers Echo; +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "pendulum" }, effects: [{ do: "autoSet" }], everyNth: 2, maxPerTurn: 1, callout: "Pendulum Echo!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 5 }, label: "Momentum Echo" }],
+        },
+        onAscend: [{ do: "comboStep", amount: 2 }],
+      }],
+  ]],
+
+  ["long-shot", [
+    ["horizon-beam", "Horizon Beam", "lorc/laser-precision",
+      { kind: "trick_payout", trick: "long_shot", target: 3 }, ["destruction"], ["field_size", "destruction", "evolutions"],
+      {
+        conditionText: "Trigger Long Shot 3 times",
+        conditionShort: "3 Long Shot matches",
+        tagline: "Every Long Shot fires a horizontal laser across your matched row and adds +5 × {evo} damage on 12+ boards.",
+        shortVerb: "Long Shot fires row laser & +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "long_shot" }, effects: [{ do: "laser", area: { shape: "matched_row" }, bonusDamage: 8 }], callout: "Horizon Beam!" },
+        ],
+        modifiers: {
+          evoDamage: [{ when: [{ kind: "boardAtLeast", n: 12 }], formula: { kind: "mul", coeff: 5 }, label: "Horizon Beam" }],
+        },
+        onAscend: [{ do: "addFightScaling", stat: "laserDamage", amount: 5 }],
+      }],
+    ["eagle-eye-scope", "Eagle-Eye Scope", "delapouite/eye-target",
+      { kind: "trick_payout", trick: "long_shot", target: 3 }, ["marks", "hints"], ["field_size", "marks", "evolutions"],
+      {
+        conditionText: "Trigger Long Shot 3 times",
+        conditionShort: "3 Long Shot matches",
+        tagline: "Long Shots stamp 2 Marks on the board, every 3rd gives +1 Hint, and Marked matches add +6 × {evo} damage.",
+        shortVerb: "Long Shot marks 2 cards, +1 Hint/3rd & +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "long_shot" }, effects: [{ do: "markCard", count: 2 }], callout: "Scoped!" },
+          { trigger: { on: "trick", kind: "long_shot" }, effects: [{ do: "hint", amount: 1 }], everyNth: 3, callout: "+1 Hint!" },
+        ],
+        modifiers: {
+          evoDamage: [{ when: [{ kind: "cardInSet", tag: "marked" }], formula: { kind: "mul", coeff: 6 }, label: "Eagle-Eye Scope" }],
+        },
+        onAscend: [{ do: "markCard", count: 2 }],
+      }],
+    ["deep-range-echo", "Deep-Range Echo", "lorc/radar-sweep",
+      { kind: "trick_payout", trick: "long_shot", target: 4 }, ["echoes", "field_size"], ["field_size", "echoes", "evolutions"],
+      {
+        conditionText: "Trigger Long Shot 4 times",
+        conditionShort: "4 Long Shot matches",
+        tagline: "Grows the board by 2 cards and every 3rd Long Shot fires a free Echo Match, plus +5 × {evo} on 12+ boards.",
+        shortVerb: "Grow +2; every 3rd Long Shot Echoes & +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        openingEffects: [{ do: "growBoard", count: 2 }],
+        rules: [
+          { trigger: { on: "trick", kind: "long_shot" }, effects: [{ do: "autoSet" }], everyNth: 3, maxPerTurn: 1, callout: "Long Echo!" },
+        ],
+        modifiers: {
+          evoDamage: [{ when: [{ kind: "boardAtLeast", n: 12 }], formula: { kind: "mul", coeff: 5 }, label: "Deep-Range Echo" }],
+        },
+        onAscend: [{ do: "growBoard", count: 1 }],
+      }],
+  ]],
+
+  ["bingo-card", [
+    ["blackout-slam", "Blackout Slam", "skoll/nuclear-bomb",
+      { kind: "trick_payout", trick: "bingo", target: 4 }, ["board_wipe", "coins"], ["destruction"],
+      {
+        conditionText: "Complete 4 BINGO lines",
+        conditionShort: "4 BINGO lines",
+        tagline: "Slams a full Board Wipe for +60 damage, +15 coins, and ×1.20 future match damage, then ends.",
+        shortVerb: "1-shot: Wipe +60, +15 coins & future ×1.20",
+        oneShot: true,
+        rules: [
+          { trigger: { on: "set" }, effects: [{ do: "damage", amount: 60 }, { do: "coins", amount: 15 }, { do: "wipeBoard" }, { do: "addFightMult", mode: "multiply", amount: 1.2 }, { do: "endEvolution" }], callout: "BLACKOUT!" },
+        ],
+      }],
+    ["inked-sockets", "Inked Sockets", "delapouite/stamper",
+      { kind: "clean_streak", target: 4 }, ["board_power"], ["destruction", "board_power", "evolutions"],
+      {
+        conditionShort: "4 clean matches",
+        tagline: "Every completed BINGO stamps +4 permanent Board-Slot Power along its line and adds +6 × {evo} damage.",
+        shortVerb: "BINGO stamps +4 line Slot Power & +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        modifiers: {
+          bingoEmpowersLineSlots: 4,
+          evoDamage: [{ formula: { kind: "mul", coeff: 6 }, label: "Inked Sockets" }],
+        },
+        onAscend: [{ do: "empowerSlots", amount: 2, target: "matched" }],
+      }],
+    ["lucky-dauber", "Lucky Dauber", "lorc/clover",
+      { kind: "clean_streak", target: 4 }, ["holo", "coins"], ["destruction", "evolutions"],
+      {
+        conditionShort: "4 clean matches",
+        tagline: "Every BINGO turns 2 cards Holo and pays +8 coins, while every match adds +5 × {evo} damage.",
+        shortVerb: "BINGO mints 2 Holo +8 coins; +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "bingo" }, effects: [{ do: "convert", to: "holo", count: 2 }, { do: "coins", amount: 8 }], callout: "Jackpot Bingo!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 5 }, label: "Lucky Dauber" }],
+        },
+        onAscend: [{ do: "convert", to: "holo", count: 1 }],
+      }],
+  ]],
+
+  ["falling-tiles", [
+    ["bedrock-drop", "Bedrock Drop", "delapouite/stone-wall",
+      { kind: "trick_payout", trick: "gravity", target: 3 }, ["board_power"], ["board_power", "evolutions"],
+      {
+        conditionText: "Drop cards with Falling Tiles 3 times",
+        conditionShort: "3 Gravity drops",
+        tagline: "Every card that drops onto a lower spot stamps +1 permanent Board-Slot Power there, plus +5 × {evo} damage.",
+        shortVerb: "Falling cards stamp +1 Slot Power & +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        modifiers: {
+          fallingEmpowersLandedSlots: 1,
+          evoDamage: [{ formula: { kind: "mul", coeff: 5 }, label: "Bedrock Drop" }],
+        },
+        onAscend: [{ do: "empowerSlots", amount: 2, target: "bottom_row" }],
+      }],
+    ["cascade-avalanche", "Cascade Avalanche", "lorc/stone-sphere",
+      { kind: "trick_payout", trick: "gravity", target: 4 }, ["destruction", "board_power"], ["board_power", "destruction", "evolutions"],
+      {
+        conditionText: "Drop cards with Falling Tiles 4 times",
+        conditionShort: "4 Gravity drops",
+        tagline: "Every 2nd Gravity drop blasts 2 cards at the bottom to pull the whole board down, plus +6 × {evo} damage.",
+        shortVerb: "Every 2nd drop blasts 2 cards; +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "gravity" }, effects: [{ do: "explode", area: { shape: "random", count: 2 } }], everyNth: 2, callout: "Avalanche!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 6 }, label: "Cascade Avalanche" }],
+        },
+        onAscend: [{ do: "multiplyCardPower", factor: 1.5, target: "all", minAdd: 2 }],
+      }],
+    ["sky-tower", "Sky Tower", "delapouite/stack",
+      { kind: "trick_payout", trick: "gravity", target: 3 }, ["field_size", "board_power"], ["field_size", "board_power", "evolutions"],
+      {
+        conditionText: "Drop cards with Falling Tiles 3 times",
+        conditionShort: "3 Gravity drops",
+        tagline: "Grows the board by 3 cards, adds +2 Card Power to every card on Gravity drops, and adds +5 × {evo} on 12+ cards.",
+        shortVerb: "Grow +3; Gravity +2 board Power & +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        openingEffects: [{ do: "growBoard", count: 3 }],
+        rules: [
+          { trigger: { on: "trick", kind: "gravity" }, effects: [{ do: "empowerBoard", amount: 2 }], callout: "Tall Drop!" },
+        ],
+        modifiers: {
+          evoDamage: [{ when: [{ kind: "boardAtLeast", n: 12 }], formula: { kind: "mul", coeff: 5 }, label: "Sky Tower" }],
+        },
+        onAscend: [{ do: "growBoard", count: 1 }],
+      }],
+  ]],
+
+  ["trash-compactor", [
+    ["scrap-foundry", "Scrap Foundry", "lorc/anvil",
+      { kind: "trick_payout", trick: "compactor", target: 4 }, ["board_power", "coins"], ["board_wipe", "field_size", "evolutions"],
+      {
+        conditionText: "Crush 4 cards with Trash Compactor",
+        conditionShort: "4 Compactor crushes",
+        tagline: "Every Board Wipe stamps +4 permanent Board-Slot Power onto all spots and pays +10 coins, plus +6 × {evo} damage.",
+        shortVerb: "Board Wipe: +4 all Slots, +10 coins & +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        rules: [
+          { trigger: { on: "boardWipe" }, effects: [{ do: "empowerSlots", amount: 4, target: "all" }, { do: "coins", amount: 10 }], callout: "Scrap Foundry!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 6 }, label: "Scrap Foundry" }],
+        },
+        onAscend: [{ do: "empowerBoard", amount: 5 }],
+      }],
+    ["hydraulic-press", "Hydraulic Press", "lorc/anvil-impact",
+      { kind: "board_state", check: "board_at_most", threshold: 9, setsRequired: 3 }, ["destruction", "shields"], ["field_size", "board_wipe", "evolutions"],
+      {
+        conditionShort: "3 matches on 9 or fewer cards",
+        anti: ["field_size"],
+        tagline: "On 9 or fewer cards, every match gains +1 Overshield every 3rd match and doubles damage via ×1.25 per {evo}.",
+        shortVerb: "9 or fewer cards: Overshield/3rd & ×1.25/{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "exp", base: 1.25 }, target: "mult" },
+        rules: [
+          { trigger: { on: "set" }, when: [{ kind: "boardAtMost", n: 9 }], effects: [{ do: "shield", amount: 1 }], everyNth: 3, callout: "Steel Press!" },
+          { trigger: { on: "boardWipe" }, effects: [{ do: "explode", area: { shape: "random", count: 3 } }], callout: "Aftershock!" },
+        ],
+        modifiers: {
+          evoMultiplier: [{ when: [{ kind: "boardAtMost", n: 9 }], formula: { kind: "exp", base: 1.25 }, label: "Hydraulic Press" }],
+        },
+        onAscend: [{ do: "shield", amount: 1 }],
+      }],
+    ["garbage-fire", "Garbage Fire", "lorc/fire-ring",
+      { kind: "trick_payout", trick: "compactor", target: 4 }, ["burn"], ["board_wipe", "burn", "evolutions"],
+      {
+        conditionText: "Crush 4 cards with Trash Compactor",
+        conditionShort: "4 Compactor crushes",
+        tagline: "Every Compactor crush ignites 2 cards, Board Wipes ignite 4 more, and every match adds +6 × {evo} damage.",
+        shortVerb: "Crushes ignite 2, Wipes ignite 4; +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "compactor" }, effects: [{ do: "ignite", count: 2, target: "random" }], callout: "Scrap Fire!" },
+          { trigger: { on: "boardWipe" }, effects: [{ do: "ignite", count: 4, target: "random" }], callout: "Incinerate!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 6 }, label: "Garbage Fire" }],
+        },
+        onAscend: [{ do: "addFightScaling", stat: "burnDamage", amount: 5 }],
+      }],
+  ]],
+
+  ["giant-card", [
+    ["colossus-shine", "Colossus Shine", "lorc/crystal-shine",
+      { kind: "trick_payout", trick: "giant_card", target: 3 }, ["holo"], ["holo", "field_size", "evolutions"],
+      {
+        conditionText: "Match the Giant Card 3 times",
+        conditionShort: "3 Giant Cards matched",
+        tagline: "Every new Giant Card arrives Holo and matching a Holo card adds +7 × {evo} damage across the fight.",
+        shortVerb: "Giant Cards arrive Holo; Holo adds +7×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 7 }, target: "damage" },
+        modifiers: {
+          giantCardAutoHolo: true,
+          evoDamage: [{ when: [{ kind: "cardInSet", tag: "holo" }], formula: { kind: "mul", coeff: 7 }, label: "Colossus Shine" }],
+        },
+        onAscend: [{ do: "convert", to: "holo", count: 1 }],
+      }],
+    ["titan-footprint", "Titan Footprint", "delapouite/stone-pile",
+      { kind: "trick_payout", trick: "giant_card", target: 3 }, ["board_power", "field_size"], ["field_size", "evolutions"],
+      {
+        conditionText: "Match the Giant Card 3 times",
+        conditionShort: "3 Giant Cards matched",
+        tagline: "Grows the board by 3 cards, stamps +3 permanent Board-Slot Power when you match a Giant Card, and adds +6 × {evo}.",
+        shortVerb: "Grow +3; Giant stamps +3 Slot Power & +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        openingEffects: [{ do: "growBoard", count: 3 }],
+        rules: [
+          { trigger: { on: "trick", kind: "giant_card" }, effects: [{ do: "empowerSlots", amount: 3, target: "matched" }], callout: "Heavy Print!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 6 }, label: "Titan Footprint" }],
+        },
+        onAscend: [{ do: "empowerSlots", amount: 2, target: "matched" }],
+      }],
+    ["giant-shatter", "Giant Shatter", "lorc/bombing-run",
+      { kind: "trick_payout", trick: "giant_card", target: 5 }, ["destruction", "echoes"], ["field_size"],
+      {
+        conditionText: "Match the Giant Card 5 times",
+        conditionShort: "5 Giant Cards matched",
+        tagline: "Blasts 4 random cards, triggers a free Echo Match, and makes all future matches deal ×1.25 damage, then ends.",
+        shortVerb: "1-shot: blast 4, Echo & future matches ×1.25",
+        oneShot: true,
+        rules: [
+          { trigger: { on: "set" }, effects: [{ do: "explode", area: { shape: "random", count: 4 } }, { do: "autoSet" }, { do: "addFightMult", mode: "multiply", amount: 1.25 }, { do: "endEvolution" }], callout: "TITAN CRASH!" },
+        ],
+      }],
+  ]],
+
+  ["paint-roller", [
+    ["marked-primer", "Marked Primer", "lorc/archery-target",
+      { kind: "color_set", color: "any_same", target: 3 }, ["marks", "board_power"], ["marks", "color_orange", "color_blue", "color_pink", "evolutions"],
+      {
+        conditionShort: "3 same-color matches",
+        tagline: "Paint Roller also stamps 1 Mark onto every splashed card, and Marked matches add +6 × {evo} damage.",
+        shortVerb: "Splashed cards get Marked; Marks add +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        modifiers: {
+          paintRollerAlsoMarks: true,
+          evoDamage: [{ when: [{ kind: "cardInSet", tag: "marked" }], formula: { kind: "mul", coeff: 6 }, label: "Marked Primer" }],
+        },
+        onAscend: [{ do: "markCard", count: 2 }],
+      }],
+    ["monochrome-flood", "Monochrome Flood", "delapouite/palette",
+      { kind: "color_set", color: "any_same", target: 4 }, ["board_power", "echoes"], ["color_orange", "color_blue", "color_pink", "evolutions"],
+      {
+        conditionShort: "4 same-color matches",
+        tagline: "Every 3rd Paint Splash fires a free Echo Match, and same-color matches add +6 × {evo} damage.",
+        shortVerb: "Every 3rd Paint triggers Echo; same-color +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "paint_roller" }, effects: [{ do: "autoSet" }], everyNth: 3, maxPerTurn: 1, callout: "Color Flood!" },
+        ],
+        modifiers: {
+          evoDamage: [{ when: [{ kind: "traitMatch", match: { sameColor: true } }], formula: { kind: "mul", coeff: 6 }, label: "Monochrome Flood" }],
+        },
+        onAscend: [{ do: "empowerBoard", amount: 3 }],
+      }],
+    ["wet-varnish", "Wet Varnish", "lorc/water-splash",
+      { kind: "color_set", color: "any_same", target: 3 }, ["board_power", "holo"], ["board_power", "color_orange", "color_blue", "color_pink", "evolutions"],
+      {
+        conditionShort: "3 same-color matches",
+        tagline: "Every Paint Splash turns 1 card Holo and stamps +2 permanent Board-Slot Power on matched spots, plus +5 × {evo}.",
+        shortVerb: "Paint: 1 Holo, +2 Slot Power & +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "paint_roller" }, effects: [{ do: "convert", to: "holo", count: 1 }, { do: "empowerSlots", amount: 2, target: "matched" }], callout: "Gloss Coat!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 5 }, label: "Wet Varnish" }],
+        },
+        onAscend: [{ do: "multiplyCardPower", factor: 1.5, target: "all", minAdd: 2 }],
+      }],
+  ]],
+
+  ["neat-freak", [
+    ["prismatic-shelf", "Rainbow Shelf", "delapouite/sparkles",
+      { kind: "trick_payout", trick: "neat_freak", target: 3 }, ["holo"], ["holo", "color_orange", "color_blue", "color_pink", "evolutions"],
+      {
+        conditionText: "Land 3 Neat Freak clusters",
+        conditionShort: "3 Neat clusters",
+        tagline: "Every touching Neat Cluster refills 1 Holo card, and Holo matches gain +6 × {evo} damage.",
+        shortVerb: "Neat Clusters refill Holo; Holo adds +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        modifiers: {
+          neatClusterAutoHolo: true,
+          evoDamage: [{ when: [{ kind: "cardInSet", tag: "holo" }], formula: { kind: "mul", coeff: 6 }, label: "Rainbow Shelf" }],
+        },
+        onAscend: [{ do: "convert", to: "holo", count: 1 }],
+      }],
+    ["tidy-ledger", "Tidy Ledger", "lorc/open-book",
+      { kind: "trick_payout", trick: "neat_freak", target: 3 }, ["coins", "board_power"], ["color_orange", "color_blue", "color_pink", "evolutions"],
+      {
+        conditionText: "Land 3 Neat Freak clusters",
+        conditionShort: "3 Neat clusters",
+        tagline: "Every Neat Cluster pays +4 coins and stamps +2 permanent Board-Slot Power on matched spots, plus +5 × {evo}.",
+        shortVerb: "Neat Cluster: +4 coins, +2 Slot Power & +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "neat_freak" }, effects: [{ do: "coins", amount: 4 }, { do: "empowerSlots", amount: 2, target: "matched" }], callout: "Tidy Ledger!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 5 }, label: "Tidy Ledger" }],
+        },
+        onAscend: [{ do: "coins", amount: 6 }],
+      }],
+    ["spotless-ward", "Spotless Ward", "lorc/checked-shield",
+      { kind: "clean_streak", target: 4 }, ["shields", "hazards"], ["streaks", "evolutions"],
+      {
+        conditionShort: "4 clean matches",
+        tagline: "Every 3rd Neat Cluster cleanses a hazard and grants +1 Overshield, while clean streaks add +5 × {evo} damage.",
+        shortVerb: "3rd Cluster cleanses + Overshield; +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "neat_freak" }, effects: [{ do: "cleanseOneHazard" }, { do: "shield", amount: 1 }], everyNth: 3, callout: "Spotless!" },
+        ],
+        modifiers: {
+          evoDamage: [{ when: [{ kind: "cleanStreakAtLeast", n: 3 }], formula: { kind: "mul", coeff: 5 }, label: "Spotless Ward" }],
+        },
+        onAscend: [{ do: "shield", amount: 1 }],
+      }],
+  ]],
+
+  ["polar-opposites", [
+    ["magnetic-poles", "Magnetic Poles", "delapouite/yin-yang",
+      { kind: "trick_payout", trick: "polar_opposites", target: 3 }, ["links"], ["color_orange", "color_blue", "color_pink", "shape_circle", "shape_triangle", "shape_bolt", "evolutions"],
+      {
+        conditionText: "Trigger Polar Opposites 3 times",
+        conditionShort: "3 Polar Opposites",
+        tagline: "True Opposites (zero colors AND shapes shared) add +100% more, every Polar Opposite links 1 pair, plus +6 × {evo}.",
+        shortVerb: "True Opposite +100%; Polar links 1 pair & +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "polar_opposites" }, effects: [{ do: "link", count: 1 }], callout: "Polar Link!" },
+        ],
+        modifiers: {
+          polarTrueOppositeBonus: 100,
+          evoDamage: [{ formula: { kind: "mul", coeff: 6 }, label: "Magnetic Poles" }],
+        },
+        onAscend: [{ do: "link", count: 1 }],
+      }],
+    ["spectrum-flip", "Spectrum Flip", "lorc/rainbow-star",
+      { kind: "trick_payout", trick: "polar_opposites", target: 3 }, ["time", "board_power"], ["color_orange", "color_blue", "color_pink", "evolutions"],
+      {
+        conditionText: "Trigger Polar Opposites 3 times",
+        conditionShort: "3 Polar Opposites",
+        tagline: "Every Polar Opposite adds +2 seconds and stamps +2 permanent Board-Slot Power on matched spots, plus +6 × {evo}.",
+        shortVerb: "Polar adds +2s, +2 Slot Power & +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "polar_opposites" }, effects: [{ do: "time", seconds: 2 }, { do: "empowerSlots", amount: 2, target: "matched" }], callout: "Polarity +2s!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 6 }, label: "Spectrum Flip" }],
+        },
+        onAscend: [{ do: "time", seconds: 3 }],
+      }],
+    ["antimatter-burst", "Antimatter Burst", "lorc/lightning-arc",
+      { kind: "trick_payout", trick: "polar_opposites", target: 4 }, ["destruction", "echoes"], ["color_orange", "color_blue", "color_pink", "shape_circle", "shape_triangle", "shape_bolt"],
+      {
+        conditionText: "Trigger Polar Opposites 4 times",
+        conditionShort: "4 Polar Opposites",
+        tagline: "Fires a cross laser for +50 damage, triggers a free Echo Match, and boosts future matches by ×1.35, then ends.",
+        shortVerb: "1-shot: cross laser +50, Echo & future ×1.35",
+        oneShot: true,
+        rules: [
+          { trigger: { on: "set" }, effects: [{ do: "laser", area: { shape: "cross" }, bonusDamage: 12 }, { do: "damage", amount: 50 }, { do: "autoSet" }, { do: "addFightMult", mode: "multiply", amount: 1.35 }, { do: "endEvolution" }], callout: "ANTIMATTER!" },
+        ],
+      }],
+  ]],
+
+  ["keystone-crown", [
+    ["royal-insight", "Royal Insight", "lorc/third-eye",
+      { kind: "trick_payout", trick: "keystone", target: 3 }, ["hints", "time"], ["hints", "evolutions"],
+      {
+        conditionText: "Match a Crowned card 3 times",
+        conditionShort: "3 Crowned matches",
+        tagline: "Every 3rd Crowned card matched grants +1 Hint and freezes the clock for 2s, while held Hints add +5 × {evo}.",
+        shortVerb: "3rd Crown: +1 Hint & 2s Freeze; Hints +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "keystone" }, effects: [{ do: "hint", amount: 1 }, { do: "freeze", ms: 2000 }], everyNth: 3, callout: "Royal Insight!" },
+        ],
+        modifiers: {
+          evoDamage: [{ when: [{ kind: "holdingAtLeast", resource: "hints", n: 1 }], formula: { kind: "mul", coeff: 5 }, label: "Royal Insight" }],
+        },
+        onAscend: [{ do: "hint", amount: 1 }],
+      }],
+    ["crown-treasury", "Crown Treasury", "lorc/crown-coin",
+      { kind: "trick_payout", trick: "keystone", target: 3 }, ["coins", "holo"], ["hints", "coins", "evolutions"],
+      {
+        conditionText: "Match a Crowned card 3 times",
+        conditionShort: "3 Crowned matches",
+        tagline: "Every Crowned card matched pays +3 coins and every 3rd turns a card Holo, plus +5 × {evo} damage.",
+        shortVerb: "Crowned cards pay +3 coins & Holo/3rd; +5×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 5 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "keystone" }, effects: [{ do: "coins", amount: 3 }], callout: "Crown Tax +3!" },
+          { trigger: { on: "trick", kind: "keystone" }, effects: [{ do: "convert", to: "holo", count: 1 }], everyNth: 3, callout: "Royal Holo!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 5 }, label: "Crown Treasury" }],
+        },
+        onAscend: [{ do: "coins", amount: 6 }],
+      }],
+    ["sovereign-clock", "Sovereign Clock", "lorc/crown",
+      { kind: "trick_payout", trick: "keystone", target: 4 }, ["time", "echoes"], ["hints", "time", "evolutions"],
+      {
+        conditionText: "Match a Crowned card 4 times",
+        conditionShort: "4 Crowned matches",
+        tagline: "Every Crowned match adds +1.5 seconds and every 4th triggers a free Echo Match, plus +4 × {evo} damage.",
+        shortVerb: "Crown +1.5s & Echo/4th; +4×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 4 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "keystone" }, effects: [{ do: "time", seconds: 1.5 }], callout: "Royal Tempo!" },
+          { trigger: { on: "trick", kind: "keystone" }, effects: [{ do: "autoSet" }], everyNth: 4, maxPerTurn: 1, callout: "Crown Echo!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 4 }, label: "Sovereign Clock" }],
+        },
+        onAscend: [{ do: "time", seconds: 2 }],
+      }],
+  ]],
+
+  ["golden-goose", [
+    ["twin-nest", "Twin Nest", "delapouite/gold-stack",
+      { kind: "trick_payout", trick: "golden_goose", target: 3 }, ["holo", "coins"], ["holo", "coins", "evolutions"],
+      {
+        conditionText: "Hatch 3 Golden Eggs without breaking the Egg",
+        conditionShort: "3 Golden Egg hatches",
+        tagline: "Every safe match without the Egg hatches 2 cards instead of 1, and Holo matches gain +6 × {evo} damage.",
+        shortVerb: "Safe matches hatch 2 cards; Holo adds +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        modifiers: {
+          gooseDoubleHatch: true,
+          evoDamage: [{ when: [{ kind: "cardInSet", tag: "holo" }], formula: { kind: "mul", coeff: 6 }, label: "Twin Nest" }],
+        },
+        onAscend: [{ do: "convert", to: "holo", count: 1 }],
+      }],
+    ["gilded-shield", "Gilded Shield", "lorc/eye-shield",
+      { kind: "trick_payout", trick: "golden_goose", target: 3 }, ["shields", "vitality"], ["holo", "coins", "evolutions"],
+      {
+        conditionText: "Hatch 3 Golden Eggs without breaking the Egg",
+        conditionShort: "3 Golden Egg hatches",
+        tagline: "Every 3rd Golden Egg hatch grants +1 Overshield and heals 1 heart, while every match adds +6 × {evo} damage.",
+        shortVerb: "3rd hatch: +1 Overshield & heal 1; +6×{evo}",
+        ascensionTargetStep: 4,
+        evoScaling: { formula: { kind: "mul", coeff: 6 }, target: "damage" },
+        rules: [
+          { trigger: { on: "trick", kind: "golden_goose" }, effects: [{ do: "shield", amount: 1 }, { do: "heal", amount: 1 }], everyNth: 3, callout: "Gilded Guard!" },
+        ],
+        modifiers: {
+          evoDamage: [{ formula: { kind: "mul", coeff: 6 }, label: "Gilded Shield" }],
+        },
+        onAscend: [{ do: "shield", amount: 1 }],
+      }],
+    ["golden-omelet", "Golden Omelet", "delapouite/fried-eggs",
+      { kind: "special_cards_matched", cardTag: "holo", target: 3 }, ["holo", "coins"], ["holo", "coins"],
+      {
+        conditionShort: "Match 3 Holo cards",
+        anti: ["holo"],
+        tagline: "Drains all Holo cards on board for +30 damage, +12 coins, and ×1.20 future damage each, then ends.",
+        shortVerb: "1-shot: drain all Holo for +30 & ×1.20 each",
+        oneShot: true,
+        rules: [
+          { trigger: { on: "set" }, when: [{ kind: "holoOnBoardAtLeast", n: 1 }], effects: [{ do: "drainHolo", count: "all", damageEach: 30, fightMultEach: 0.2 }, { do: "coins", amount: 12 }, { do: "endEvolution" }], callout: "GOLDEN OMELET!" },
         ],
       }],
   ]],

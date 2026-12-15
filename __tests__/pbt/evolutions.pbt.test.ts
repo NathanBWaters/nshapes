@@ -228,16 +228,16 @@ const hasEndEvolutionEffect = (def: WeaponEvolutionDef): boolean => {
 // ─── 1. Exhaustive 168-Evolution Structural & Lifecycle Sweep ───────────────
 
 describe('1. Exhaustive 168-evolution structural & lifecycle sweep', () => {
-  it('enforces static registry, slot, condition target, and lifecycle invariants across all 168 evolutions', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
-    expect(EVOLUTION_COUNT).toBe(168);
-    expect(EVOLUTION_WEAPON_COUNT).toBe(56);
-    expect(ALL_EVOLUTION_IDS).toHaveLength(168);
-    expect(new Set(ALL_EVOLUTION_IDS).size).toBe(168);
-    expect(WEAPON_EVOLUTION_MAP.size).toBe(168);
+  it('enforces static registry, slot, condition target, and lifecycle invariants across all 207 evolutions', () => {
+    expect(WEAPON_EVOLUTIONS).toHaveLength(207);
+    expect(EVOLUTION_COUNT).toBe(207);
+    expect(EVOLUTION_WEAPON_COUNT).toBe(69);
+    expect(ALL_EVOLUTION_IDS).toHaveLength(207);
+    expect(new Set(ALL_EVOLUTION_IDS).size).toBe(207);
+    expect(WEAPON_EVOLUTION_MAP.size).toBe(207);
 
-    expect(PERMANENT_EVOLUTIONS).toHaveLength(147);
-    expect(ONE_SHOT_EVOLUTIONS).toHaveLength(21);
+    expect(PERMANENT_EVOLUTIONS).toHaveLength(181);
+    expect(ONE_SHOT_EVOLUTIONS).toHaveLength(26);
 
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
       const evos = EVOLUTIONS_BY_WEAPON[weaponId];

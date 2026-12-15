@@ -396,9 +396,9 @@ const arbWeaponWithBuild = arbWeaponId.chain(weaponId => {
 
 // ─── 1. ALL 56 WEAPONS — DESCRIPTION / STAT-LINE / RUNTIME / GUIDE TRUTH ───
 
-describe('PBT 2.0 Copy Truth — 1. All 56 Armory Weapons', () => {
-  it('all 56 weapons × Lv 1–5 × tuning tiers 0–4: clean copy and exact stat-line, description, and runtime parity', () => {
-    expect(ALL_ARMORY_WEAPONS).toHaveLength(56);
+describe('PBT 2.0 Copy Truth — 1. All 69 Armory Weapons', () => {
+  it('all 69 weapons × Lv 1–5 × tuning tiers 0–4: clean copy and exact stat-line, description, and runtime parity', () => {
+    expect(ALL_ARMORY_WEAPONS).toHaveLength(69);
     const violations: string[] = [];
 
     for (const weaponId of ALL_ARMORY_WEAPON_IDS) {
@@ -865,6 +865,7 @@ const collectEvolutionRuntimeProfile = (evo: WeaponEvolutionDef) => {
     }
     if (m.chestWipeDoubleAndRespawn) addMult(2);
     if (m.understudyDoubleLeftInShading) addMult(2);
+    if (m.polarTrueOppositeBonus !== undefined) addPct(m.polarTrueOppositeBonus);
     for (const em of m.evoMultiplier ?? []) {
       if (em.formula.kind === 'exp') addMult(em.formula.base);
       if (em.formula.kind === 'mul') addMult(em.formula.coeff);
@@ -888,9 +889,9 @@ const collectEvolutionRuntimeProfile = (evo: WeaponEvolutionDef) => {
   return { mults, pcts, flats, hasDoubleTrigger, hasEndEvolution };
 };
 
-describe('PBT 2.0 Copy Truth — 2. All 168 Weapon Evolutions', () => {
-  it('condition number, consecutive, and exclude truth across all 168 evolutions (default & colorblind)', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
+describe('PBT 2.0 Copy Truth — 2. All 207 Weapon Evolutions', () => {
+  it('condition number, consecutive, and exclude truth across all 207 evolutions (default & colorblind)', () => {
+    expect(WEAPON_EVOLUTIONS).toHaveLength(207);
     const violations: string[] = [];
 
     for (const evo of WEAPON_EVOLUTIONS) {

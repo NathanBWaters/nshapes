@@ -79,10 +79,10 @@ describe('SFX Loudness Balance Guardrails (83 Cues, 60 Weapons, 6 Soundtracks)',
     }
   });
 
-  it('calibrates all 60 Armory weapons within [0.30, 1.95] with <= 4 rail-clamped weapons and 100% voices.ts consistency', () => {
+  it('calibrates all 69 Armory weapons within [0.30, 1.95] with <= 4 rail-clamped weapons and 100% voices.ts consistency', () => {
     const armory = createMaxedSave().armory;
     const voiceIds = Object.keys(WEAPON_VOICES);
-    expect(voiceIds).toHaveLength(56);
+    expect(voiceIds).toHaveLength(69);
     expect(Object.keys(WEAPON_CALIBRATED_GAINS).sort()).toEqual([...voiceIds].sort());
     expect(Object.keys(FACTORY_AUDIO_CONFIG.weapons).sort()).toEqual([...voiceIds].sort());
 

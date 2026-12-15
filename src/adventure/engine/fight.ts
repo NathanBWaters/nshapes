@@ -2596,11 +2596,67 @@ const ensureParryCounterOnRefill = (
  * wind-ups so a valid Counter-Set is immediately solvable.
  */
 export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => {
-  const indices = [...new Set(rawIndices)].filter(
+  let indices = [...new Set(rawIndices)].filter(
     i => Number.isInteger(i) && i >= 0 && i < d.board.length
   );
   if (indices.length === 0) return;
   const m = mods(d);
+
+  // Falling Tiles: surviving cards above emptied slots drop straight down like Tetris;
+  // every row a card falls adds temporary Card Power, and fresh cards deal at the top!
+  if ((m.fallingPower ?? 0) > 0 && d.board.length > GRID_COLS) {
+    const vacatedSet = new Set(indices);
+    const nextBoard = [...d.board];
+    const topVacated: number[] = [];
+    const landedSlots: number[] = [];
+    let totalPowerAdded = 0;
+    const perRow = m.fallingPower ?? 0;
+    const slotPowBonus = m.fallingEmpowersLandedSlots ?? 0;
+
+    for (let col = 0; col < GRID_COLS; col++) {
+      const colSlots: number[] = [];
+      for (let idx = col; idx < nextBoard.length; idx += GRID_COLS) {
+        const c = nextBoard[idx];
+        // Never tear a surviving Giant Card's 2×2 footprint across gravity steps
+        if (!vacatedSet.has(idx) && (c.isGiant || c.giantHostId)) continue;
+        colSlots.push(idx);
+      }
+      if (colSlots.length === 0) continue;
+      const vacatedInCol = colSlots.filter(i => vacatedSet.has(i));
+      if (vacatedInCol.length === 0) continue;
+      const survivors = colSlots.filter(i => !vacatedSet.has(i));
+      const topCount = vacatedInCol.length;
+      for (let k = 0; k < topCount; k++) {
+        topVacated.push(colSlots[k]);
+      }
+      for (let k = 0; k < survivors.length; k++) {
+        const srcIdx = survivors[k];
+        const dstIdx = colSlots[topCount + k];
+        const rowsDropped = Math.floor(dstIdx / GRID_COLS) - Math.floor(srcIdx / GRID_COLS);
+        let movedCard = d.board[srcIdx];
+        if (rowsDropped > 0) {
+          const gained = Math.round(rowsDropped * perRow * 10) / 10;
+          movedCard = addCardPower(movedCard, gained, 'weapon:falling-tiles');
+          totalPowerAdded += gained;
+          landedSlots.push(dstIdx);
+        }
+        nextBoard[dstIdx] = movedCard;
+      }
+    }
+    if (topVacated.length > 0) {
+      d.board = nextBoard;
+      indices = topVacated.sort((a, b) => a - b);
+      if (landedSlots.length > 0) {
+        bumpSynergy(d, 'board_power', Math.max(1, Math.round(totalPowerAdded)));
+        if (slotPowBonus > 0) {
+          empowerSlotsByIndices(d, landedSlots, slotPowBonus, { sourceRef: 'weapon:falling-tiles' });
+        }
+        emit(d, 'rule', Math.round(totalPowerAdded), 'Gravity!', { slots: landedSlots });
+        enqueue(d, 'trick', undefined, 'gravity');
+      }
+    }
+  }
+
   const linkedSlotSet = new Set<number>(d.connections.flatMap(c => [c.positionA, c.positionB]));
   const { bias, targetedBias, targetedPositions, consumeQueued } = resolveActiveRefillBias(d, indices, linkedSlotSet, opts);
   const matchedNumber = d._setCtx?.numberValue ?? d._lastMatchedNumber ?? null;
@@ -2667,6 +2723,11 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => 
   }
   d.board = candidate;
 
+  // Neat Freak: keep the board neatly sorted by Color → Shape → Number → Shading after every refill
+  if ((m.neatClusterPct ?? 0) > 0 && d.board.length > 1) {
+    sortBoardNeatly(d);
+  }
+
   if (consumeQueued) {
     d.refillBias = null;
   }
@@ -2697,9 +2758,64 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => 
   countHazardRefills(d, indices);
 };
 
-/** Put cards back in the deck and refill their slots. */
+/** Neat Freak canonical board sort: groups cards by Color → Shape → Number → Shading while keeping Giant Card footprints intact. */
+const COLOR_ORDER: Record<string, number> = { red: 0, green: 1, purple: 2 };
+const SHAPE_ORDER: Record<string, number> = { oval: 0, diamond: 1, squiggle: 2 };
+const SHADING_ORDER: Record<string, number> = { solid: 0, striped: 1, open: 2 };
+
+export const sortBoardNeatly = (d: Draft) => {
+  const replacing = d.replacing.length > 0 ? new Set(d.replacing) : null;
+  const movableSlots: number[] = [];
+  const movableCards: Card[] = [];
+  for (let i = 0; i < d.board.length; i++) {
+    const c = d.board[i];
+    if (c.isGiant || c.giantHostId || replacing?.has(c.id)) continue;
+    movableSlots.push(i);
+    movableCards.push(c);
+  }
+  if (movableCards.length <= 1) return;
+  movableCards.sort((a, b) => {
+    const dc = (COLOR_ORDER[a.color] ?? 9) - (COLOR_ORDER[b.color] ?? 9);
+    if (dc !== 0) return dc;
+    const ds = (SHAPE_ORDER[a.shape] ?? 9) - (SHAPE_ORDER[b.shape] ?? 9);
+    if (ds !== 0) return ds;
+    const dn = a.number - b.number;
+    if (dn !== 0) return dn;
+    return (SHADING_ORDER[a.shading] ?? 9) - (SHADING_ORDER[b.shading] ?? 9);
+  });
+  let changed = false;
+  for (let k = 0; k < movableSlots.length; k++) {
+    if (d.board[movableSlots[k]] !== movableCards[k]) {
+      changed = true;
+      break;
+    }
+  }
+  if (!changed) return;
+  const next = [...d.board];
+  for (let k = 0; k < movableSlots.length; k++) {
+    next[movableSlots[k]] = movableCards[k];
+  }
+  d.board = next;
+};
+
+/** Put cards back in the deck and refill their slots (expanding any Giant Card anchor to include its 3 shadow slots). */
 export const recycle = (d: Draft, indices: number[], opts?: RefillOptions) => {
-  const valid = indices.filter(i => i >= 0 && i < d.board.length && d.board[i] != null);
+  const expanded = new Set<number>();
+  const giantHostIds = new Set<string>();
+  for (const i of indices) {
+    if (i >= 0 && i < d.board.length && d.board[i] != null) {
+      expanded.add(i);
+      if (d.board[i].isGiant) giantHostIds.add(d.board[i].id);
+    }
+  }
+  if (giantHostIds.size > 0) {
+    for (let j = 0; j < d.board.length; j++) {
+      if (d.board[j]?.giantHostId && giantHostIds.has(d.board[j].giantHostId!)) {
+        expanded.add(j);
+      }
+    }
+  }
+  const valid = [...expanded].sort((a, b) => a - b);
   if (valid.length === 0) return;
   returnToDeck(d, valid.map(i => d.board[i]));
   refill(d, valid, opts);
@@ -2713,10 +2829,10 @@ export const updateCards = (d: Draft, indices: Iterable<number>, change: (c: Car
 
 const isReplacing = (d: Draft, c: Card) => d.replacing.includes(c.id);
 
-/** Cards a rule may touch: anything currently on the board and not mid-replacement. */
+/** Cards a rule may touch: anything currently on the board, not mid-replacement, and not a Giant Card shadow slot. */
 export const touchable = (d: Draft, i: number): boolean => {
   const c = d.board[i];
-  return !!c && !isReplacing(d, c);
+  return !!c && !c.giantHostId && !isReplacing(d, c);
 };
 
 // ─── Combat primitives ──────────────────────────────────────────────────────
@@ -4380,6 +4496,17 @@ export const removeBoardSlots = (d: Draft, keepMask: readonly boolean[]) => {
   const rows = Math.max(1, Math.ceil(d.board.length / GRID_COLS));
   if (d.gear.tarRow !== null && d.gear.tarRow >= rows) {
     d.gear.tarRow = Math.max(0, rows - 1);
+  }
+  if (d.gear.bingoStamps && d.gear.bingoStamps.length > 0) {
+    d.gear.bingoStamps = [...new Set(d.gear.bingoStamps.map(s => oldToNew[s] ?? -1).filter(s => s >= 0))];
+  }
+  // If any Giant Card had part of its 2×2 footprint removed or shifted, dissolve it cleanly so syncGear can rebuild
+  if (d.board.some(c => c.isGiant || c.giantHostId)) {
+    d.board = d.board.map(c => {
+      if (!c.isGiant && !c.giantHostId) return c;
+      const { isGiant: _g, giantFootprint: _fp, giantHostId: _h, ...rest } = c;
+      return rest;
+    });
   }
   if (d.passive.turtleSlot !== null) {
     const mapped = oldToNew[d.passive.turtleSlot] ?? -1;

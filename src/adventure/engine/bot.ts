@@ -22,7 +22,16 @@ import {
 } from './dimensions';
 import { allSets, canMatchLockedCurse, countDifferentAttributes, isAllUniqueMatch, isCardSelectable, isRainbowMatch, isSelectable } from './sets';
 import { matchesTutorialPattern, tutorialMissingPattern } from './openingTutorial';
-import { albumPageOf } from './gear';
+import {
+  albumPageOf,
+  areSlotsCluster,
+  areSlotsNonTouching,
+  boundingBoxSlots,
+  bowlingLine,
+  completedBingoLines,
+  matchColorsAndShapes,
+  pendulumHalfOf,
+} from './gear';
 import { levelChallengesOf } from '../data/levelChallenges';
 import type { Modifiers } from '../rules/types';
 import { growthModifiers } from '../data/weaponGrowth';
@@ -203,15 +212,22 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   const { defusers, snared, bombs } = trapCards(s);
   const has = (set: Card[], ids: ReadonlySet<string>) =>
     ids.size > 0 && (ids.has(set[0].id) || ids.has(set[1].id) || ids.has(set[2].id));
+  const hasActiveEgg = (m.gooseHoloChance ?? 0) > 0 && !s.gear.gooseBroken && s.board.some(c => c.goldenEgg);
   const prefer = (pred: (set: Card[]) => boolean, chance = care) => {
     let hits: Card[][] | null = null;
+    let eggFreeHits: Card[][] | null = null;
     for (let i = 0; i < sets.length; i++) {
       if (pred(sets[i])) {
         if (!hits) hits = [];
         hits.push(sets[i]);
+        if (hasActiveEgg && !sets[i].some(c => c.goldenEgg)) {
+          if (!eggFreeHits) eggFreeHits = [];
+          eggFreeHits.push(sets[i]);
+        }
       }
     }
-    return hits && rng.next() < chance ? rng.pick(hits) : null;
+    const pool = eggFreeHits ?? hits;
+    return pool && rng.next() < chance ? rng.pick(pool) : null;
   };
   const simplifiedAttrs = s.simplified
     ? [s.simplified.attribute, ...(s.simplified.also ? [s.simplified.also.attribute] : [])]
@@ -398,6 +414,19 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   const bountyHeld = (m.bountyDamage ?? 0) > 0 && s.gear.bounty !== null;
   const tarHeld = (m.tarDamage ?? 0) > 0;
   const oddHeld = (m.oddOneOutDamage ?? 0) > 0;
+  const lassoHeld = (m.lassoPerCard ?? 0) > 0;
+  const bowlingHeld = (m.bowlingDamage ?? 0) > 0;
+  const pendulumHeld = (m.pendulumDamage ?? 0) > 0;
+  const longShotHeld = (m.longShotBasePct ?? 0) > 0;
+  const bingoHeld = (m.bingoDamage ?? 0) > 0;
+  const bingoStampSet = bingoHeld ? new Set(s.gear.bingoStamps) : EMPTY_NUM_SET;
+  const fallingHeld = (m.fallingPower ?? 0) > 0;
+  const giantHeld = (m.giantCardMult ?? 0) > 1;
+  const paintHeld = (m.paintPower ?? 0) > 0;
+  const neatHeld = (m.neatClusterPct ?? 0) > 0;
+  const polarHeld = (m.polarMultPct ?? 0) > 0;
+  const keystoneHeld = (m.keystoneCrowns ?? 0) > 0;
+  const gooseHeld = (m.gooseHoloChance ?? 0) > 0 && !s.gear.gooseBroken && s.board.some(c => c.goldenEgg);
   const chestThreshold = (m.chestStart ?? 12) + 3 * (m.chestGrowth ?? 4);
   const surgeMult = s.surge?.active ? 1.5 : 1;
   const decoySight =
@@ -480,6 +509,68 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
         if (mirrorHeld && mirrorSlots.has(slot)) touchesMirror = true;
       }
       if (hasSnared && snared.has(c.id)) score -= 22;
+      if (giantHeld && c.isGiant) score += 28 * surgeMult;
+      if (gooseHeld && c.goldenEgg) score -= 85;
+      if (keystoneHeld && (c.keystoneCount ?? 0) > 0) score += 4;
+    }
+
+    if (lassoHeld) {
+      const box = boundingBoxSlots(slotsBuf, s.board);
+      if (box.extraSlots.length > 0) {
+        score += Math.min(28, box.rectSlots.length * box.extraSlots.length * 0.65);
+      }
+    }
+    if (bowlingHeld) {
+      const bowl = bowlingLine(slotsBuf, s.board);
+      if (bowl?.kind === 'strike') score += 26 * surgeMult;
+      else if (bowl?.kind === 'spare') score += 8 + bowl.extraSlots.length * 4;
+    }
+    if (pendulumHeld) {
+      const half = pendulumHalfOf(slotsBuf, s.board.length, s.gear.pendulumSide);
+      if (s.gear.pendulumSide !== null) {
+        if (half === s.gear.pendulumSide) score += 20 + Math.min(12, (s.gear.pendulumSwings ?? 0) * 3);
+        else score -= 12;
+      } else if (half !== null) {
+        score += 14;
+      }
+    }
+    if (longShotHeld && areSlotsNonTouching(slotsBuf, s.board.length)) {
+      const box = boundingBoxSlots(slotsBuf, s.board);
+      score += (12 + box.extraSlots.length * 2.5) * surgeMult;
+    }
+    if (bingoHeld) {
+      let fresh = 0;
+      const merged = new Set(bingoStampSet);
+      for (let i = 0; i < 3; i++) {
+        const sl = slotsBuf[i];
+        if (sl >= 0 && !merged.has(sl)) {
+          merged.add(sl);
+          fresh += 1;
+        }
+      }
+      const lines = completedBingoLines(merged, s.board.length);
+      if (lines.length > 0) score += 24 * lines.length * surgeMult;
+      else if (fresh > 0) score += fresh * 4;
+    }
+    if (fallingHeld) {
+      const avgRow = (Math.floor(Math.max(0, slotsBuf[0]) / 3) + Math.floor(Math.max(0, slotsBuf[1]) / 3) + Math.floor(Math.max(0, slotsBuf[2]) / 3)) / 3;
+      score += avgRow * 3;
+    }
+    if (paintHeld) {
+      const concrete = set.filter(c => !c.isWild);
+      if (concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color)) score += 12;
+    }
+    if (neatHeld && areSlotsCluster(slotsBuf, s.board.length)) {
+      score += 18 * surgeMult;
+    }
+    if (polarHeld && ((s.gear.lastMatchColors?.length ?? 0) > 0 || (s.gear.lastMatchShapes?.length ?? 0) > 0)) {
+      const { colors, shapes } = matchColorsAndShapes(set);
+      const prevColors = s.gear.lastMatchColors ?? [];
+      const prevShapes = s.gear.lastMatchShapes ?? [];
+      const noColor = colors.length > 0 && prevColors.length > 0 && !colors.some(c => prevColors.includes(c));
+      const noShape = shapes.length > 0 && prevShapes.length > 0 && !shapes.some(sh => prevShapes.includes(sh));
+      if (noColor && noShape) score += (28 + ((m.polarTrueOppositeBonus ?? 0) > 0 ? 10 : 0)) * surgeMult;
+      else if (noColor || noShape) score += 20 * surgeMult;
     }
 
     if (hasShacklePair) score += 14;
@@ -588,17 +679,23 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
 
   const passiveAware =
     hasCairnPassive || hasEmberPassive || hasLadderPassive || hasMimicPassive || hasMonkeyPassive || hasStormPassive || hasDimensionGate;
-  const pickChance = ropeHeld
-    ? Math.max(care, 0.8)
-    : hasDimensionGate
-      ? Math.max(care, focus)
-      : passiveAware
-        ? Math.max(care, bot.huntsRainbows ? 0.78 : 0.55)
-        : care;
+  const pickChance =
+    gooseHeld
+      ? Math.max(care, 0.92)
+      : ropeHeld
+        ? Math.max(care, 0.8)
+        : hasDimensionGate
+          ? Math.max(care, focus)
+          : passiveAware
+            ? Math.max(care, bot.huntsRainbows ? 0.78 : 0.55)
+            : care;
   if (bestScore > 0 && bestSets.length > 0 && rng.next() < pickChance) {
     return orderSetForFighter(s, rng.pick(bestSets));
   }
-  return orderSetForFighter(s, prefer(set => !has(set, snared)) ?? rng.pick(sets));
+  const safeSet =
+    prefer(set => !has(set, snared) && (!gooseHeld || !set.some(c => c.goldenEgg)), gooseHeld ? 0.92 : care) ??
+    prefer(set => !has(set, snared));
+  return orderSetForFighter(s, safeSet ?? rng.pick(sets));
 };
 
 /** Deterministic entry point into the bot's Set chooser for unit tests. */
@@ -806,6 +903,21 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     const goals = chasing(s);
     const uiMods = s.foe.getUIModifiers();
     const runMods = getMods(s);
+    // Genuine human visual-scan utility aids:
+    // - Keystone Crown pins the top 1–3 hub cards (cutting Set search space without adding damage).
+    // - Neat Freak auto-sorts the board by Color → Shape → Number → Shading for cleaner scanning.
+    if ((runMods.keystoneCrowns ?? 0) > 0) {
+      let crownedOnBoard = 0;
+      for (let bi = 0; bi < s.board.length; bi++) {
+        if ((s.board[bi].keystoneCount ?? 0) > 0) crownedOnBoard++;
+      }
+      if (crownedOnBoard > 0) {
+        think *= Math.max(0.68, 0.92 - Math.min(3, crownedOnBoard) * 0.08);
+      }
+    }
+    if ((runMods.neatClusterPct ?? 0) > 0) {
+      think *= 0.92;
+    }
     const stormNeedsUnhinted =
       s.passives.includes('voltaic_storm') && s.passive.stormTier >= 1 && !s.passive.stormSatisfied;
     const canHint =

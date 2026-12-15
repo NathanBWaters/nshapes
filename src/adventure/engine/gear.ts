@@ -32,17 +32,17 @@
  *
  * Whatever a trick does to the board, `syncGear` keeps a Set on it (ensureSet).
  */
-import type { AttributeName, Card } from '@/types';
+import type { AttributeName, Card, Color, Shape } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
-import type { FightLogMathItem, GearState } from '../types';
+import type { EventPlace, FightLogMathItem, GearState } from '../types';
 import type { Area, TrickKind } from '../rules/types';
 import { BASE_RULES, TRICK_RULES } from '../data/rules';
 import { getAdjacentIndices } from '@/utils/weaponEffects';
 import {
-  addCoins, addConnection, addHints, addShields, areaIndices, bumpSynergy, clearCardLocks, dealDamage, destroyCards,
-  emit, empowerBoard, empowerSlotsByIndices, enqueue, foeMultiplier, GRID_COLS, heal, hurt,
-  igniteCards, liftFogSlots, markCards, mods, notifyEvoEvent, recycle, signalGrowth, syncLiveSynergy, touchable, updateCards,
-  wipeBoard, type Draft,
+  addCardPower, addCoins, addConnection, addHints, addShields, areaIndices, bumpSynergy, clearCardLocks, dealDamage, destroyCards,
+  emit, empowerBoard, empowerSlotsByIndices, enqueue, foeMultiplier, GRID_COLS, growBoard, heal, hurt,
+  igniteCards, liftFogSlots, markCards, mods, notifyEvoEvent, recycle, shrinkBoard, signalGrowth, sortBoardNeatly,
+  stampCardHolo, stampCardMarked, syncLiveSynergy, touchable, updateCards, wipeBoard, type Draft,
 } from './fight';
 import { effectiveWeaponIdAt } from './sources';
 import { cardMarkCount, isCardSticky, isCardWanted } from './cardPredicates';
@@ -75,7 +75,235 @@ export const initGear = (): GearState => ({
   mirrorMemory: [],
   glassSparesUsed: 0,
   rustGoldStamped: {},
+  pendulumSide: null,
+  pendulumSwings: 0,
+  bingoStamps: [],
+  bingoCount: 0,
+  compactorBaseline: undefined,
+  lastMatchColors: undefined,
+  lastMatchShapes: undefined,
+  gooseBroken: false,
 });
+
+// ─── Pure Grid Geometry Helpers (shared with bot.ts, UI & tests) ────────────
+
+/** Card Lasso & Long Shot: bounding rectangle formed by the matched slots (skipping Giant shadow slots). */
+export const boundingBoxSlots = (
+  slots: readonly number[],
+  board: readonly Card[]
+): { rectSlots: number[]; extraSlots: number[] } => {
+  if (slots.length === 0 || board.length === 0) return { rectSlots: [], extraSlots: [] };
+  let minR = Infinity;
+  let maxR = -1;
+  let minC = Infinity;
+  let maxC = -1;
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (s < 0 || s >= board.length) continue;
+    const r = Math.floor(s / GRID_COLS);
+    const c = s % GRID_COLS;
+    if (r < minR) minR = r;
+    if (r > maxR) maxR = r;
+    if (c < minC) minC = c;
+    if (c > maxC) maxC = c;
+  }
+  if (maxR < 0) return { rectSlots: [], extraSlots: [] };
+  const matchedSet = new Set(slots);
+  const rectSlots: number[] = [];
+  const extraSlots: number[] = [];
+  for (let r = minR; r <= maxR; r++) {
+    for (let c = minC; c <= maxC; c++) {
+      const idx = r * GRID_COLS + c;
+      if (idx >= board.length) continue;
+      if (board[idx]?.giantHostId) continue;
+      rectSlots.push(idx);
+      if (!matchedSet.has(idx)) extraSlots.push(idx);
+    }
+  }
+  return { rectSlots, extraSlots };
+};
+
+/** Bowling Ball: detect a 3-in-line STRIKE or 2-in-line Spare down a row or column. */
+export const bowlingLine = (
+  slots: readonly number[],
+  board: readonly Card[]
+): { kind: 'strike' | 'spare'; lineSlots: number[]; extraSlots: number[] } | null => {
+  const n = board.length;
+  if (slots.length < 2 || n === 0) return null;
+  const rows = slots.map(s => Math.floor(s / GRID_COLS));
+  const cols = slots.map(s => s % GRID_COLS);
+  const matchedSet = new Set(slots);
+  const totalRows = Math.ceil(n / GRID_COLS);
+
+  const slotsInRow = (r: number) => {
+    const out: number[] = [];
+    for (let c = 0; c < GRID_COLS; c++) {
+      const idx = r * GRID_COLS + c;
+      if (idx < n && !board[idx]?.giantHostId) out.push(idx);
+    }
+    return out;
+  };
+  const slotsInCol = (c: number) => {
+    const out: number[] = [];
+    for (let r = 0; r < totalRows; r++) {
+      const idx = r * GRID_COLS + c;
+      if (idx < n && !board[idx]?.giantHostId) out.push(idx);
+    }
+    return out;
+  };
+
+  if (slots.length === 3 && rows[0] === rows[1] && rows[1] === rows[2]) {
+    const lineSlots = slotsInRow(rows[0]);
+    return { kind: 'strike', lineSlots, extraSlots: lineSlots.filter(i => !matchedSet.has(i)) };
+  }
+  if (slots.length === 3 && cols[0] === cols[1] && cols[1] === cols[2]) {
+    const lineSlots = slotsInCol(cols[0]);
+    return { kind: 'strike', lineSlots, extraSlots: lineSlots.filter(i => !matchedSet.has(i)) };
+  }
+
+  let best: { kind: 'spare'; lineSlots: number[]; extraSlots: number[] } | null = null;
+  const consider = (lineSlots: number[]) => {
+    const extraSlots = lineSlots.filter(i => !matchedSet.has(i));
+    if (extraSlots.length === 0) return;
+    if (!best || extraSlots.length > best.extraSlots.length) {
+      best = { kind: 'spare', lineSlots, extraSlots };
+    }
+  };
+  const colCounts = new Map<number, number>();
+  const rowCounts = new Map<number, number>();
+  for (let i = 0; i < slots.length; i++) {
+    colCounts.set(cols[i], (colCounts.get(cols[i]) ?? 0) + 1);
+    rowCounts.set(rows[i], (rowCounts.get(rows[i]) ?? 0) + 1);
+  }
+  for (const [c, cnt] of colCounts) if (cnt >= 2) consider(slotsInCol(c));
+  for (const [r, cnt] of rowCounts) if (cnt >= 2) consider(slotsInRow(r));
+  return best;
+};
+
+/** Board Pendulum: returns 'top' if all slots lie in the top half, 'bottom' if in the bottom half, else null. */
+export const pendulumHalfOf = (
+  slots: readonly number[],
+  boardLen: number,
+  prefer?: 'top' | 'bottom' | null
+): 'top' | 'bottom' | null => {
+  if (slots.length === 0 || boardLen < 6) return null;
+  const rows = Math.max(2, Math.ceil(boardLen / GRID_COLS));
+  const topMaxRow = Math.ceil(rows / 2) - 1;
+  const botMinRow = Math.floor(rows / 2);
+  let allTop = true;
+  let allBot = true;
+  for (let i = 0; i < slots.length; i++) {
+    const r = Math.floor(slots[i] / GRID_COLS);
+    if (r > topMaxRow) allTop = false;
+    if (r < botMinRow) allBot = false;
+  }
+  if (allTop && allBot) return prefer ?? 'top';
+  if (allTop) return 'top';
+  if (allBot) return 'bottom';
+  return null;
+};
+
+/** Slots in a Pendulum half (used by UI highlight & bot). */
+export const pendulumHalfSlots = (half: 'top' | 'bottom', boardLen: number): number[] => {
+  if (boardLen < 6) return [];
+  const rows = Math.max(2, Math.ceil(boardLen / GRID_COLS));
+  const topMaxRow = Math.ceil(rows / 2) - 1;
+  const botMinRow = Math.floor(rows / 2);
+  const out: number[] = [];
+  for (let i = 0; i < boardLen; i++) {
+    const r = Math.floor(i / GRID_COLS);
+    if (half === 'top' ? r <= topMaxRow : r >= botMinRow) out.push(i);
+  }
+  return out;
+};
+
+/** Long Shot: true when NO two matched slots touch orthogonally. */
+export const areSlotsNonTouching = (slots: readonly number[], boardLen: number): boolean => {
+  if (slots.length < 2) return false;
+  for (let i = 0; i < slots.length; i++) {
+    const adj = getAdjacentIndices(slots[i], boardLen);
+    for (let j = i + 1; j < slots.length; j++) {
+      if (adj.includes(slots[j])) return false;
+    }
+  }
+  return true;
+};
+
+/** Neat Freak: true when all 3 matched slots form one connected orthogonal cluster (row, col, or L-shape). */
+export const areSlotsCluster = (slots: readonly number[], boardLen: number): boolean => {
+  if (slots.length !== 3) return false;
+  const [a, b, c] = slots;
+  const ab = getAdjacentIndices(a, boardLen).includes(b);
+  const ac = getAdjacentIndices(a, boardLen).includes(c);
+  const bc = getAdjacentIndices(b, boardLen).includes(c);
+  return (ab ? 1 : 0) + (ac ? 1 : 0) + (bc ? 1 : 0) >= 2;
+};
+
+/** Bingo Card: every completed 3-card row, full column, or 3-card diagonal among stamped slots. */
+export const completedBingoLines = (stamps: ReadonlySet<number>, boardLen: number): number[][] => {
+  if (stamps.size < 3 || boardLen < 3) return [];
+  const rows = Math.ceil(boardLen / GRID_COLS);
+  const lines: number[][] = [];
+  // Horizontal rows
+  for (let r = 0; r < rows; r++) {
+    const rowSlots: number[] = [];
+    for (let c = 0; c < GRID_COLS; c++) {
+      const idx = r * GRID_COLS + c;
+      if (idx < boardLen) rowSlots.push(idx);
+    }
+    if (rowSlots.length === GRID_COLS && rowSlots.every(s => stamps.has(s))) lines.push(rowSlots);
+  }
+  // Vertical columns (all rows in that column, min 2 rows)
+  if (rows >= 2) {
+    for (let c = 0; c < GRID_COLS; c++) {
+      const colSlots: number[] = [];
+      for (let r = 0; r < rows; r++) {
+        const idx = r * GRID_COLS + c;
+        if (idx < boardLen) colSlots.push(idx);
+      }
+      if (colSlots.length >= 2 && colSlots.every(s => stamps.has(s))) lines.push(colSlots);
+    }
+  }
+  // 3-card diagonals (starting at any row r with r + 2 < rows)
+  for (let r = 0; r + 2 < rows; r++) {
+    const main = [r * GRID_COLS, (r + 1) * GRID_COLS + 1, (r + 2) * GRID_COLS + 2];
+    if (main.every(s => s < boardLen && stamps.has(s))) lines.push(main);
+    const anti = [r * GRID_COLS + 2, (r + 1) * GRID_COLS + 1, (r + 2) * GRID_COLS];
+    if (anti.every(s => s < boardLen && stamps.has(s))) lines.push(anti);
+  }
+  return lines;
+};
+
+/** Keystone Crown: counts how many live valid Sets each card belongs to. */
+export const computeKeystoneCounts = (
+  board: readonly Card[],
+  attrs: AttributeName[],
+  allowLockedCurse = false
+): Map<string, number> => {
+  const counts = new Map<string, number>();
+  const sets = allSets(board as Card[], attrs, allowLockedCurse);
+  for (let i = 0; i < sets.length; i++) {
+    const triple = sets[i];
+    for (let k = 0; k < 3; k++) {
+      const id = triple[k].id;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  return counts;
+};
+
+/** Polar Opposites: concrete non-wild colors & shapes of a match. */
+export const matchColorsAndShapes = (matched: readonly Card[]): { colors: Color[]; shapes: Shape[] } => {
+  const cSet = new Set<Color>();
+  const sSet = new Set<Shape>();
+  for (let i = 0; i < matched.length; i++) {
+    const c = matched[i];
+    if (c.isWild) continue;
+    cSet.add(c.color);
+    sSet.add(c.shape);
+  }
+  return { colors: [...cSet], shapes: [...sSet] };
+};
 
 const on = (n: number | undefined): n is number => (n ?? 0) > 0;
 const freshThornAt = (d: Draft): number =>
@@ -209,11 +437,12 @@ export const gearSetBonus = (
     sourceRef?: string,
     grownStatKey?: string,
     grownMultiplier = 1,
-    forceScalingAmt?: number
+    forceScalingAmt?: number,
+    place?: EventPlace
   ) => {
     if (amount === 0) return;
     bonus += amount;
-    emit(d, 'rule', amount, text);
+    emit(d, 'rule', amount, text, place);
     if (kind && amount > 0) paid(d, kind);
     const cleanLabel = text.replace(/!$/, '');
     let grownAmt = forceScalingAmt !== undefined ? Math.max(0, Math.min(amount, Math.round(forceScalingAmt * 100) / 100)) : 0;
@@ -560,6 +789,142 @@ export const gearSetBonus = (
       }
     }
   }
+
+  // ─── 13 New Armory Weapons ────────────────────────────────────────────────
+  if (on(m.lassoPerCard)) {
+    const { rectSlots, extraSlots } = boundingBoxSlots(set.slots, d.board);
+    if (extraSlots.length > 0) {
+      const lassoDmg = Math.round(rectSlots.length * m.lassoPerCard * 10) / 10;
+      add(
+        lassoDmg,
+        'Lasso!',
+        'lasso',
+        `${rectSlots.length} cards boxed (${extraSlots.length} caught)`,
+        'weapon:card-lasso',
+        'perCard',
+        rectSlots.length,
+        undefined,
+        { slots: extraSlots }
+      );
+    }
+  }
+  if (on(m.bowlingDamage)) {
+    const line = bowlingLine(set.slots, d.board);
+    if (line?.kind === 'strike') {
+      const strikeDmg = Math.round(TRICK_RULES.bowlingStrikeHits * m.bowlingDamage * 10) / 10;
+      add(
+        strikeDmg,
+        'STRIKE! ×5',
+        'bowling',
+        'all 3 cards in one line (5× hit!)',
+        'weapon:bowling-ball',
+        'damage',
+        TRICK_RULES.bowlingStrikeHits,
+        undefined,
+        { slots: line.lineSlots }
+      );
+    } else if (line?.kind === 'spare' && line.extraSlots.length > 0) {
+      const spareDmg = Math.round(line.extraSlots.length * m.bowlingDamage * 10) / 10;
+      add(
+        spareDmg,
+        'Bowling!',
+        'bowling',
+        `bowled ${line.extraSlots.length} card${line.extraSlots.length === 1 ? '' : 's'} in line`,
+        'weapon:bowling-ball',
+        'damage',
+        line.extraSlots.length,
+        undefined,
+        { slots: line.lineSlots }
+      );
+    }
+  }
+  if (on(m.pendulumDamage)) {
+    const half = pendulumHalfOf(set.slots, d.board.length, g.pendulumSide);
+    if (half !== null && (g.pendulumSide == null || half === g.pendulumSide)) {
+      const nextSwings = (g.pendulumSwings ?? 0) + 1;
+      const pendDmg = Math.round(nextSwings * m.pendulumDamage * 10) / 10;
+      add(
+        pendDmg,
+        `Pendulum ×${nextSwings}!`,
+        'pendulum',
+        `swung cleanly to the ${half} half`,
+        'weapon:board-pendulum',
+        'damage',
+        nextSwings,
+        undefined,
+        { slots: set.slots }
+      );
+    }
+  }
+  if (on(m.longShotBasePct) && areSlotsNonTouching(set.slots, d.board.length)) {
+    const { extraSlots } = boundingBoxSlots(set.slots, d.board);
+    const totalPct = m.longShotBasePct + (m.longShotPerCardPct ?? 0) * extraSlots.length;
+    const mult = Math.round((1 + totalPct / 100) * 100) / 100;
+    multiplier *= mult;
+    emit(d, 'rule', mult, `Long Shot ×${mult}!`, { slots: set.slots });
+    paid(d, 'long_shot');
+    multItems.push({
+      label: 'Long Shot',
+      amount: mult,
+      note: extraSlots.length > 0 ? `no cards touched (${extraSlots.length} between)` : 'no cards touched',
+      sourceRef: 'weapon:long-shot',
+      scalingTier: 'base',
+    });
+  }
+  if (on(m.giantCardMult) && set.matched.some(c => c.isGiant)) {
+    const mult = Math.round((m.giantCardMult + (m.giantCardBonusMult ?? 0)) * 100) / 100;
+    multiplier *= mult;
+    emit(d, 'rule', mult, `Giant Card ×${mult}!`, { slots: set.slots });
+    paid(d, 'giant_card');
+    multItems.push({
+      label: 'Giant Card',
+      amount: mult,
+      note: 'matched the merged 2×2 Giant Card',
+      sourceRef: 'weapon:giant-card',
+      scalingTier: 'base',
+    });
+  }
+  if (on(m.neatClusterPct) && areSlotsCluster(set.slots, d.board.length)) {
+    const mult = Math.round((1 + m.neatClusterPct / 100) * 100) / 100;
+    multiplier *= mult;
+    emit(d, 'rule', mult, `Neat Cluster ×${mult}!`, { slots: set.slots });
+    paid(d, 'neat_freak');
+    multItems.push({
+      label: 'Neat Freak',
+      amount: mult,
+      note: '3 touching cards in one neat cluster',
+      sourceRef: 'weapon:neat-freak',
+      scalingTier: 'base',
+    });
+  }
+  if (on(m.polarMultPct)) {
+    const prevC = g.lastMatchColors ?? [];
+    const prevS = g.lastMatchShapes ?? [];
+    const cur = matchColorsAndShapes(set.matched);
+    const noSharedColor = prevC.length > 0 && cur.colors.length > 0 && !cur.colors.some(c => prevC.includes(c));
+    const noSharedShape = prevS.length > 0 && cur.shapes.length > 0 && !cur.shapes.some(s => prevS.includes(s));
+    if (noSharedColor || noSharedShape) {
+      const both = noSharedColor && noSharedShape;
+      const pct = m.polarMultPct + (both ? (m.polarTrueOppositeBonus ?? 0) : 0);
+      const mult = Math.round((1 + pct / 100) * 100) / 100;
+      multiplier *= mult;
+      emit(d, 'rule', mult, `Polar Opposites ×${mult}!`, { slots: set.slots });
+      paid(d, 'polar_opposites');
+      multItems.push({
+        label: 'Polar Opposites',
+        amount: mult,
+        note: both ? 'zero shared colors & shapes' : noSharedColor ? 'zero shared colors' : 'zero shared shapes',
+        sourceRef: 'weapon:polar-opposites',
+        scalingTier: 'base',
+      });
+    }
+  }
+  if (on(m.keystoneCrowns) && set.matched.some(c => (c.keystoneCount ?? 0) > 0)) {
+    // Pure scanning utility — ZERO bonus damage!
+    bumpSynergy(d, 'hints', 1);
+    paid(d, 'keystone');
+  }
+
   return { flat: bonus, multiplier, flatItems, multItems };
 };
 
@@ -762,6 +1127,188 @@ export const afterSetGear = (d: Draft, set: GearSet) => {
     const crossed = Math.floor(g.snowball / 5) - Math.floor(before / 5);
     for (let k = 0; k < crossed; k++) feat(d, 'snowballRoll5');
   }
+
+  // ─── 13 New Armory Weapons: Post-Match Board Effects ──────────────────────
+  // 1. Card Lasso: grant +1 Card Power to every caught untouched card (and blast them if Blast Corral evo is active)
+  if (on(m.lassoPerCard)) {
+    const { extraSlots } = boundingBoxSlots(set.slots, d.board);
+    const liveExtras = extraSlots.filter(i => touchable(d, i));
+    if (liveExtras.length > 0) {
+      updateCards(d, liveExtras, c => addCardPower(c, 1, 'weapon:card-lasso'));
+      bumpSynergy(d, 'board_power', liveExtras.length);
+      if (m.lassoBlastsCaught) destroyCards(d, liveExtras, 'explosion');
+    }
+  }
+
+  // 2. Bowling Ball: smash untouched pins in the bowled row/column
+  if (on(m.bowlingDamage)) {
+    const line = bowlingLine(set.slots, d.board);
+    if (line) {
+      const pins = line.extraSlots.filter(i => touchable(d, i));
+      if (pins.length > 0) destroyCards(d, pins, 'explosion');
+      if (line.kind === 'strike') feat(d, 'bowlingStrike');
+    }
+  }
+
+  // 3. Board Pendulum: update target half and blast dividing center row on clean swing 2+
+  if (on(m.pendulumDamage)) {
+    const half = pendulumHalfOf(set.slots, d.board.length, g.pendulumSide);
+    if (half !== null && (g.pendulumSide == null || half === g.pendulumSide)) {
+      const nextSwings = (g.pendulumSwings ?? 0) + 1;
+      g.pendulumSwings = nextSwings;
+      g.pendulumSide = half === 'top' ? 'bottom' : 'top';
+      if (nextSwings >= 2) {
+        const rows = Math.max(2, Math.ceil(d.board.length / GRID_COLS));
+        const midRow = Math.floor(rows / 2);
+        const centerCandidates = d.board
+          .map((_, i) => {
+            const r = Math.floor(i / GRID_COLS);
+            return (r === midRow || r === midRow - 1) && touchable(d, i) ? i : -1;
+          })
+          .filter(i => i >= 0);
+        const picks = d._rng.shuffle(centerCandidates).slice(0, TRICK_RULES.pendulumCenterBlast);
+        if (picks.length > 0) destroyCards(d, picks, 'explosion');
+      }
+      if (nextSwings % 2 === 0) feat(d, 'pendulumSwing');
+    } else if (!set.auto) {
+      g.pendulumSwings = 0;
+      g.pendulumSide = null;
+    }
+  }
+
+  // 4. Bingo Card: stamp matched slots and blast completed rows/columns/diagonals
+  if (on(m.bingoDamage)) {
+    const stampSet = new Set<number>(g.bingoStamps ?? []);
+    for (const s of set.slots) if (s >= 0 && s < d.board.length) stampSet.add(s);
+    const lines = completedBingoLines(stampSet, d.board.length);
+    if (lines.length > 0) {
+      const prevBingos = g.bingoCount ?? 0;
+      g.bingoCount = prevBingos + lines.length;
+      const perLine = m.bingoDamage + prevBingos * TRICK_RULES.bingoEscalation;
+      const totalBingoBase = Math.round(lines.length * perLine * 10) / 10;
+      const lineSlots = [...new Set(lines.flat())];
+      const dealt = dealDamage(d, totalBingoBase * d._setMultiplier * foeMultiplier(d));
+      emit(d, 'hit', dealt, lines.length > 1 ? 'DOUBLE BINGO!' : 'BINGO!', { slots: lineSlots });
+      paid(d, 'bingo');
+      feat(d, 'bingoLine');
+      const blastTargets = lineSlots.filter(i => touchable(d, i));
+      if (blastTargets.length > 0) destroyCards(d, blastTargets, 'explosion');
+      if ((m.bingoEmpowersLineSlots ?? 0) > 0) {
+        empowerSlotsByIndices(d, lineSlots, m.bingoEmpowersLineSlots!, { sourceRef: 'weapon:bingo-card' });
+      }
+      g.bingoStamps = [];
+    } else {
+      g.bingoStamps = [...stampSet].sort((a, b) => a - b);
+    }
+  }
+
+  // 5. Paint Roller: matching 3 of the same color splashes that color & Card Power onto touching cards
+  if (on(m.paintPower) && d.attributes.includes('color')) {
+    const nonWildColors = new Set(set.matched.filter(c => !c.isWild).map(c => c.color));
+    if (nonWildColors.size === 1) {
+      const splashColor = [...nonWildColors][0];
+      const matchedSlotSet = new Set(set.slots);
+      const paintedSlots = [...new Set(set.slots.flatMap(i => getAdjacentIndices(i, d.board.length)))].filter(
+        i => !matchedSlotSet.has(i) && touchable(d, i) && isSelectable(d.board[i])
+      );
+      if (paintedSlots.length > 0) {
+        const powerAmt = m.paintPower;
+        const alsoMark = Boolean(m.paintRollerAlsoMarks);
+        updateCards(d, paintedSlots, c => {
+          let next = addCardPower({ ...c, color: splashColor }, powerAmt, 'weapon:paint-roller');
+          if (alsoMark) next = stampCardMarked(next, 'weapon:paint-roller', 1, g.bounty);
+          return next;
+        });
+        bumpSynergy(d, 'board_power', Math.max(1, Math.round(paintedSlots.length * powerAmt)));
+        if (alsoMark) bumpSynergy(d, 'marks', paintedSlots.length);
+        emit(d, 'rule', paintedSlots.length, 'Paint Splash!', { slots: paintedSlots });
+        paid(d, 'paint_roller');
+        feat(d, 'paintSplash');
+      }
+    }
+  }
+
+  // 6. Neat Freak evolution (`neatClusterAutoHolo`): Holo refill on matched cluster slots
+  if (on(m.neatClusterPct) && m.neatClusterAutoHolo && areSlotsCluster(set.slots, d.board.length)) {
+    d.refillBias = { bias: { makeHolo: true, count: 1 }, scope: 'matched_slots' };
+  }
+
+  // 7. Polar Opposites: remember last match's concrete colors & shapes
+  if (on(m.polarMultPct)) {
+    const cur = matchColorsAndShapes(set.matched);
+    g.lastMatchColors = cur.colors;
+    g.lastMatchShapes = cur.shapes;
+  }
+
+  // 8. Golden Goose: matching the Egg breaks it for the wave; avoiding it hatches Holo/Gold cards!
+  if (on(m.gooseHoloChance)) {
+    if (set.matched.some(c => c.goldenEgg)) {
+      g.gooseBroken = true;
+      emit(d, 'rule', undefined, 'Egg cracked!', { slots: set.slots });
+    } else if (!g.gooseBroken && d.board.some((c, i) => touchable(d, i) && c.goldenEgg)) {
+      const hatchCount = m.gooseDoubleHatch ? 2 : 1;
+      const nonHoloPool = d.board
+        .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.goldenEgg && !c.holo ? i : -1))
+        .filter(i => i >= 0);
+      const anyPool = d.board
+        .map((c, i) => (touchable(d, i) && isSelectable(c) && !c.goldenEgg ? i : -1))
+        .filter(i => i >= 0);
+      const pool = nonHoloPool.length >= hatchCount ? nonHoloPool : anyPool;
+      const picked = d._rng.shuffle(pool).slice(0, hatchCount);
+      if (picked.length > 0) {
+        const holoPct = m.gooseHoloChance;
+        const goldCoins = Math.max(2, Math.round(m.gooseGoldCoins ?? 3));
+        const holoSlots: number[] = [];
+        updateCards(d, picked, c => {
+          const rollHolo = holoPct >= 100 || d._rng.next() * 100 < holoPct;
+          let next = c;
+          if (rollHolo) {
+            next = stampCardHolo(next, 'weapon:golden-goose');
+            const slotIdx = d.board.indexOf(c);
+            if (slotIdx >= 0) holoSlots.push(slotIdx);
+          }
+          if (!rollHolo || holoPct >= 100) {
+            next = { ...next, bonusMoney: (next.bonusMoney ?? 0) + goldCoins };
+            bumpSynergy(d, 'coins', 1);
+          }
+          return next;
+        });
+        if (holoSlots.length > 0) {
+          emit(d, 'holo_spawn', holoSlots.length, 'Golden Egg!', { slots: holoSlots });
+          syncLiveSynergy(d);
+        } else {
+          emit(d, 'rule', goldCoins, 'Golden Egg!', { slots: picked });
+        }
+        paid(d, 'golden_goose');
+        feat(d, 'gooseHatch');
+      }
+    }
+  }
+
+  // 9. Trash Compactor: shrink board by 1 card (crushing it into the enemy); at 6 cards SLAM Wipe & reopen!
+  if (on(m.compactorCrushDamage) && d.status === 'playing' && d.foeHp > 0) {
+    const baseline = g.compactorBaseline ?? Math.max(TRICK_RULES.compactorSlamFloor + 3, d.board.length);
+    g.compactorBaseline = baseline;
+    const slamFloor = TRICK_RULES.compactorSlamFloor;
+    const triggerSlam = () => {
+      const slamDmg = dealDamage(d, (m.compactorSlamDamage ?? 36) * d._setMultiplier * foeMultiplier(d));
+      emit(d, 'hit', slamDmg, 'Compactor Slam!');
+      paid(d, 'compactor');
+      feat(d, 'compactorSlam');
+      wipeBoard(d);
+      const reopen = Math.max(0, baseline - d.board.length);
+      if (reopen > 0) growBoard(d, reopen);
+    };
+    if (d.board.length > slamFloor) {
+      shrinkBoard(d, 1, m.compactorCrushDamage);
+      paid(d, 'compactor');
+      if (d.board.length <= slamFloor && d.status === 'playing' && d.foeHp > 0) {
+        triggerSlam();
+      }
+    } else {
+      triggerSlam();
+    }
+  }
 };
 
 export const onMistakeGear = (d: Draft) => {
@@ -790,6 +1337,13 @@ export const onWaveStartGear = (d: Draft) => {
     mirrorMemory: [],
     tarRow: null,
     rustGoldStamped: {},
+    pendulumSide: null,
+    pendulumSwings: 0,
+    bingoStamps: [],
+    compactorBaseline: Math.max(TRICK_RULES.compactorSlamFloor + 3, d.board.length),
+    lastMatchColors: undefined,
+    lastMatchShapes: undefined,
+    gooseBroken: false,
   };
 };
 
@@ -911,7 +1465,20 @@ const freeSlots = (d: Draft): number[] => {
   const board = d.board;
   for (let i = 0; i < board.length; i++) {
     const c = board[i];
-    if (touchable(d, i) && isSelectable(c) && !c.isWild && !c.shackle && !c.hot && c.chest === undefined && !c.thawed && !c.doubler && !c.magnet) {
+    if (
+      touchable(d, i) &&
+      isSelectable(c) &&
+      !c.isWild &&
+      !c.shackle &&
+      !c.hot &&
+      c.chest === undefined &&
+      !c.thawed &&
+      !c.doubler &&
+      !c.magnet &&
+      !c.isGiant &&
+      !c.giantHostId &&
+      !c.goldenEgg
+    ) {
       out.push(i);
     }
   }
@@ -1007,6 +1574,15 @@ const ensureSet = (d: Draft, mayHaveFuseDud = true): boolean => {
     });
   }
   if (!none()) return recycled;
+  // Dissolve any Giant Card if the board is deadlocked (un-hides 3 shadow cards immediately!)
+  if (d.board.some(c => c.isGiant || c.giantHostId)) {
+    d.board = d.board.map(c => {
+      if (!c.isGiant && !c.giantHostId) return c;
+      const { isGiant: _g, giantFootprint: _fp, giantHostId: _h, ...rest } = c;
+      return rest;
+    });
+    if (!none()) return recycled;
+  }
   // Last-resort deadlock rescue on tiny boards (e.g. 4-card World Eater + Ash Dud + Ice Block):
   // clear non-fuse duds on minimum touchable cards until a Set exists or we can recycle.
   const nonFuseDuds = d.board
@@ -1239,12 +1815,170 @@ export const syncGear = (d: Draft) => {
     if (on(m.potatoDamage) && !hadPotato) d.gear.potatoAtMs = d.elapsedMs + potatoMs(d);
   }
 
+  // Trash Compactor: remember wave baseline once board is dealt
+  if (on(m.compactorCrushDamage) && !d.gear.compactorBaseline) {
+    d.gear.compactorBaseline = Math.max(TRICK_RULES.compactorSlamFloor + 3, d.board.length);
+  }
+
+  // Giant Card: maintain one valid 2×2 merged block on boards with >= 9 cards (guaranteed Set preserved)
+  const hasGiantOnBoard = d.board.some(c => c.isGiant || c.giantHostId);
+  if (on(m.giantCardMult) || hasGiantOnBoard) {
+    reconcileGiantCard(d, m);
+  }
+
+  // Golden Goose: maintain 1 fragile Golden Egg on the board until broken for this wave
+  const hasEgg = d.board.some(c => c.goldenEgg);
+  if ((on(m.gooseHoloChance) && !d.gear.gooseBroken) || hasEgg) {
+    const activeGoose = on(m.gooseHoloChance) && !d.gear.gooseBroken;
+    keepOne(
+      d,
+      activeGoose,
+      c => !!c.goldenEgg,
+      c => ({ ...c, goldenEgg: true }),
+      c => {
+        const { goldenEgg: _e, ...rest } = c;
+        return rest;
+      }
+    );
+  }
+
+  // Neat Freak: ensure board starts neatly sorted (refill also re-sorts after every replacement)
+  if (on(m.neatClusterPct) && d.board.length > 1) {
+    sortBoardNeatly(d);
+  }
+
   if (ensureSet(d, (flags & 64) !== 0)) {
     // Re-reconcile pair symmetry & Tar rows if `ensureSet` recycled any burnt dud or plain card
     reconcileTwins(d);
     reconcileChainGang(d, m);
     reconcileTarRows(d, m);
+    if (on(m.neatClusterPct) && d.board.length > 1) sortBoardNeatly(d);
   }
+
+  // Keystone Crown: crown top N hub cards (pure scanning utility, zero bonus damage!)
+  const hasKeystone = d.board.some(c => (c.keystoneCount ?? 0) > 0);
+  if (on(m.keystoneCrowns) || hasKeystone) {
+    reconcileKeystoneCrowns(d, on(m.keystoneCrowns) ? Math.min(6, Math.round(m.keystoneCrowns)) : 0);
+  }
+};
+
+/** Reconcile Giant Card 2×2 merged block (anchor + 3 unselectable shadow slots). */
+const reconcileGiantCard = (d: Draft, m: ReturnType<typeof mods>) => {
+  const active = on(m.giantCardMult) && d.board.length >= 9;
+  const clearAllGiant = () => {
+    if (!d.board.some(c => c.isGiant || c.giantHostId)) return;
+    d.board = d.board.map(c => {
+      if (!c.isGiant && !c.giantHostId) return c;
+      const { isGiant: _g, giantFootprint: _fp, giantHostId: _h, ...rest } = c;
+      return rest;
+    });
+  };
+  if (!active) {
+    clearAllGiant();
+    return;
+  }
+  // Verify existing Giant Card is intact (1 anchor + 3 matching shadows in a valid 2×2 block)
+  const anchors = d.board.map((c, i) => (c.isGiant ? i : -1)).filter(i => i >= 0);
+  if (anchors.length === 1) {
+    const aIdx = anchors[0];
+    const anchor = d.board[aIdx];
+    const fp = anchor.giantFootprint;
+    const expected = [aIdx, aIdx + 1, aIdx + GRID_COLS, aIdx + GRID_COLS + 1];
+    const validPos =
+      aIdx % GRID_COLS < GRID_COLS - 1 &&
+      expected[3] < d.board.length &&
+      Array.isArray(fp) &&
+      fp.length === 4 &&
+      fp.every((v, k) => v === expected[k]) &&
+      !d.replacing.includes(anchor.id) &&
+      expected.slice(1).every(s => d.board[s]?.giantHostId === anchor.id && !d.replacing.includes(d.board[s].id));
+    if (validPos) return;
+  }
+  clearAllGiant();
+
+  // Pick a fresh 2×2 block whose merge still leaves >= 1 valid Set on the board
+  const rows = Math.floor(d.board.length / GRID_COLS);
+  const candidates: number[][] = [];
+  for (let r = 0; r < rows - 1; r++) {
+    for (let c = 0; c < GRID_COLS - 1; c++) {
+      const block = [r * GRID_COLS + c, r * GRID_COLS + c + 1, (r + 1) * GRID_COLS + c, (r + 1) * GRID_COLS + c + 1];
+      if (block[3] >= d.board.length) continue;
+      const clean = block.every(idx => {
+        const card = d.board[idx];
+        return (
+          touchable(d, idx) &&
+          isSelectable(card) &&
+          !card.shackle &&
+          !card.hot &&
+          card.chest === undefined &&
+          !card.goldenEgg &&
+          !card.isWild
+        );
+      });
+      if (clean) candidates.push(block);
+    }
+  }
+  const allowLocked = canMatchLockedCurse(d);
+  for (const block of d._rng.shuffle(candidates)) {
+    const [aIdx, s1, s2, s3] = block;
+    const anchorId = d.board[aIdx].id;
+    const trial = d.board.map((c, i) => {
+      if (i === aIdx) {
+        let next: Card = { ...c, isGiant: true, giantFootprint: block };
+        if (m.giantCardAutoHolo) next = stampCardHolo(next, 'weapon:giant-card');
+        return next;
+      }
+      if (i === s1 || i === s2 || i === s3) {
+        return { ...c, giantHostId: anchorId, selected: false };
+      }
+      return c;
+    });
+    const live = d.replacing.length === 0 ? trial : trial.filter(c => !d.replacing.includes(c.id));
+    if (hasAnySet(live, d.attributes, allowLocked)) {
+      d.board = trial;
+      if (m.giantCardAutoHolo) syncLiveSynergy(d);
+      return;
+    }
+  }
+};
+
+/** Reconcile Keystone Crown hub counts across the live board (top N cards belonging to the most valid Sets). */
+const reconcileKeystoneCrowns = (d: Draft, maxCrowns: number) => {
+  if (maxCrowns <= 0) {
+    if (d.board.some(c => c.keystoneCount !== undefined)) {
+      d.board = d.board.map(c => {
+        if (c.keystoneCount === undefined) return c;
+        const { keystoneCount: _k, ...rest } = c;
+        return rest;
+      });
+    }
+    return;
+  }
+  const live = d.replacing.length === 0 ? d.board : d.board.filter(c => !d.replacing.includes(c.id));
+  const counts = computeKeystoneCounts(live, d.attributes, canMatchLockedCurse(d));
+  const ranked = [...counts.entries()]
+    .filter(([, cnt]) => cnt > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, maxCrowns);
+  const topMap = new Map<string, number>(ranked);
+  let changed = false;
+  for (let i = 0; i < d.board.length; i++) {
+    const want = topMap.get(d.board[i].id);
+    if (d.board[i].keystoneCount !== want) {
+      changed = true;
+      break;
+    }
+  }
+  if (!changed) return;
+  d.board = d.board.map(c => {
+    const want = topMap.get(c.id);
+    if (want === undefined) {
+      if (c.keystoneCount === undefined) return c;
+      const { keystoneCount: _k, ...rest } = c;
+      return rest;
+    }
+    return c.keystoneCount === want ? c : { ...c, keystoneCount: want };
+  });
 };
 
 // ─── Trick-state mutation primitives (rules/engine.ts verbs for Trick+Trick evolutions) ──

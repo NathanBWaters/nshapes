@@ -84,6 +84,10 @@ export const WEAPON_DEMO_ARCHETYPE: Record<string, WeaponDemoArchetype> = {
   'chrono-shard': 'insight', 'time-drop': 'insight', 'temporal-rift': 'echo', 'catalyst-prism': 'insight', 'encore-mask': 'insight',
   'echo-stone': 'echo', 'chain-reaction': 'echo', 'cascade-core': 'fire',
   connector: 'link', 'web-weaver': 'link', 'neural-network': 'link', 'echo-chamber': 'link',
+  'card-lasso': 'blast', 'bowling-ball': 'laser', 'board-pendulum': 'rhythm', 'long-shot': 'tightrope',
+  'bingo-card': 'magnet', 'falling-tiles': 'board', 'trash-compactor': 'hazard', 'giant-card': 'board',
+  'paint-roller': 'board', 'neat-freak': 'board', 'polar-opposites': 'rainbow', 'keystone-crown': 'insight',
+  'golden-goose': 'chest',
 };
 
 const WEAPON_CUSTOM_BADGE: Partial<Record<string, string>> = {
@@ -92,6 +96,11 @@ const WEAPON_CUSTOM_BADGE: Partial<Record<string, string>> = {
   'rally-horn': 'EVERY 4th!', pinata: 'MATCH 2× → POP!', 'war-drum': '3 FAST!',
   understudy: '← COPIES LEFT', 'amplifier-coil': '×2 NEXT PROC', 'catalyst-prism': 'HOLO + EVO',
   'encore-mask': 'EVO FINALE', 'field-stone': 'HOLO + FIELD', 'wild-card': 'WILD JOKER',
+  'card-lasso': 'BOX BONUS', 'bowling-ball': '3 IN LINE = 5×', 'board-pendulum': 'TOP ↔ BOTTOM',
+  'long-shot': 'NO TOUCHING', 'bingo-card': 'DAUB A LINE!', 'falling-tiles': 'TETRIS DROP',
+  'trash-compactor': '6 CARDS → SLAM', 'giant-card': '2×2 → ×3 HIT', 'paint-roller': 'SAME COLOR SPLASH',
+  'neat-freak': 'SORT + CLUSTER', 'polar-opposites': 'NO SHARED TRAIT', 'keystone-crown': 'TOP HUB CARD',
+  'golden-goose': 'PROTECT EGG',
 };
 
 const WEAPON_CUSTOM_COPY: Partial<Record<string, { caption: string; schematicNote: string; icon?: IconName }>> = {

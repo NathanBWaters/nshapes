@@ -235,6 +235,20 @@ export const WEAPON_SEED_ROWS: Record<string, WeaponSeedRow> = {
   'web-weaver': ['vibes', 6, '0.4.7.4.0.4.7.4.', 'A web spun out of one chord.'],
   'neural-network': ['chipSoft', 6, '0.7.2.9.4.7.2.0.', 'Blips firing across the network.'],
   'echo-chamber': ['flute', 6, '4-------....4...', 'A flute in a very large room.'],
+  // 13 New Spatial, Board Craft & Gamble Weapons
+  'card-lasso': ['banjo', 3, '0.2.4.7-4.2.0...', 'A twanging cowboy banjo swinging a wide rope loop.', { beat: '..x...x...x...x.', drum: 'shaker' }],
+  'bowling-ball': ['brass', 2, '0...2...4...7---', 'Heavy bowling roll ending in a crisp strike crash.', { beat: '............x...', drum: 'timpani' }],
+  'board-pendulum': ['musicbox', 4, '0...7...0...7...', 'A ticking clockwork pendulum swinging back and forth.', { beat: 'x.......o.......', drum: 'woodblock', drum2: 'woodblockLo' }],
+  'long-shot': ['whistle', 4, '0---4---9-------', 'A clear distant spyglass whistle across the board.'],
+  'bingo-card': ['toy', 6, '0.4.7.9-........', 'Cheerful bingo hall chimes popping into a jackpot.', { beat: 'x.x.x.x.........', drum: 'woodblock' }],
+  'falling-tiles': ['marimba', 5, '9.7.4.2.0.......', 'Wooden blocks tumbling straight down a cascade.'],
+  'trash-compactor': ['sub', 2, '4---2---0-------', 'Heavy steel crusher jaws clamping tight.', { beat: 'x...x...x...x...', drum: 'anvil' }],
+  'giant-card': ['organ', 2, '0-------7-------', 'Colossal pipe organ chords shaking the whole table.', { beat: 'x.......x.......', drum: 'taiko' }],
+  'paint-roller': ['harp', 5, '02479---7420....', 'Smooth wet paint glissando sweeping across neighbors.'],
+  'neat-freak': ['kalimba', 6, '0.2.4.7.0.2.4.7.', 'Crisp tidy kalimba notes lined up in neat rows.'],
+  'polar-opposites': ['theremin', 5, '0---9---0---9---', 'Opposite magnetic poles leaping across the octave.'],
+  'keystone-crown': ['vibes', 4, '0---4---7---9---', 'Warm royal vibraphone spotlighting the hub card.'],
+  'golden-goose': ['steel', 6, '4.7.9.7.4.7.9---', 'Playful golden steel-pan chimes hatching fresh shine.'],
 };
 
 /** ITU-R BS.1770-4 stereo K-weighted LUFS calibrated sting gains across all 60 Armory weapons. */
@@ -253,6 +267,10 @@ export const WEAPON_CALIBRATED_GAINS: Readonly<Record<string, number>> = {
   'chrono-shard': 1.15, 'time-drop': 1.25, 'temporal-rift': 1.9, 'catalyst-prism': 1.33,
   'encore-mask': 1.6, 'echo-stone': 1.44, 'chain-reaction': 1.93, 'cascade-core': 1.12,
   connector: 1.14, 'web-weaver': 1.31, 'neural-network': 1.51, 'echo-chamber': 0.69,
+  'card-lasso': 1.72, 'bowling-ball': 0.53, 'board-pendulum': 1.31, 'long-shot': 0.74,
+  'bingo-card': 1.25, 'falling-tiles': 0.93, 'trash-compactor': 0.62, 'giant-card': 0.49,
+  'paint-roller': 1.24, 'neat-freak': 1.15, 'polar-opposites': 0.72, 'keystone-crown': 1.4,
+  'golden-goose': 1.16,
 };
 
 const DEFAULT_WEAPONS: Record<string, WeaponVoiceConfig> = Object.fromEntries(

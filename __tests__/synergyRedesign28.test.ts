@@ -446,8 +446,8 @@ describe('11. 28-Node Synergy Graph & Evolution Craft Invariants', () => {
     expect(SYNERGY_ATTR_IDS).toHaveLength(30);
     expect(Object.keys(SYNERGY_ATTR_META)).toHaveLength(30);
     expect(SYNERGY_FILTER_GROUPS).toHaveLength(24);
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
-    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(69);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(207);
 
     const scores = new Map<SynergyAttrId, { bridges: number; weapons: Set<string>; enablers: number; payoffs: number; anti: number }>(
       SYNERGY_ATTR_IDS.map(id => [id, { bridges: 0, weapons: new Set(), enablers: 0, payoffs: 0, anti: 0 }]),

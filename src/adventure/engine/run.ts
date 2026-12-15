@@ -541,7 +541,12 @@ const applyMatch = (
       d.growthMemo = { ...d.growthMemo, lastHintAtMs: null };
     }
   }
-  d.replacing = [...new Set([...d.replacing, ...primaryCards.map(c => c.id)])];
+  const matchedGiantHostIds = new Set(primaryCards.filter(c => c.isGiant).map(c => c.id));
+  const giantShadowIds =
+    matchedGiantHostIds.size > 0
+      ? d.board.filter(c => c.giantHostId && matchedGiantHostIds.has(c.giantHostId)).map(c => c.id)
+      : [];
+  d.replacing = [...new Set([...d.replacing, ...primaryCards.map(c => c.id), ...giantShadowIds])];
   d._turnCardsDestroyed += primaryCards.length;
 
   const simplifiedAttrs = d.simplified
@@ -1997,6 +2002,23 @@ const replaceCards = (d: Draft, ids: Set<string>, ended: boolean): number[] => {
     indices.push(i);
     return c;
   });
+  // Giant Card: when a Giant anchor leaves the board, also replace its 3 covered shadow slots cleanly
+  const clearedGiantIds = new Set<string>();
+  for (const idx of indices) {
+    const c = d.board[idx];
+    if (c?.isGiant) clearedGiantIds.add(c.id);
+  }
+  if (clearedGiantIds.size > 0) {
+    const idxSet = new Set(indices);
+    for (let j = 0; j < d.board.length; j++) {
+      const sh = d.board[j];
+      if (sh?.giantHostId && clearedGiantIds.has(sh.giantHostId) && !idxSet.has(j)) {
+        indices.push(j);
+        idxSet.add(j);
+      }
+    }
+    indices.sort((a, b) => a - b);
+  }
   returnToDeck(d, indices.map(i => d.board[i]));
   for (const { slot: i, hasBounty } of stickyBroken) {
     const c = d.board[i];

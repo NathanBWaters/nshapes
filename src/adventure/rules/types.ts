@@ -20,7 +20,9 @@ export type WeaponTriggerKind =
 
 export type TrickKind =
   | 'magnet' | 'bounty' | 'mirror' | 'odd' | 'album' | 'twin' | 'fog' | 'curse' | 'chain' | 'thorn' | 'rust'
-  | 'tar' | 'decoy' | 'fuse' | 'ice' | 'chest' | 'tightrope' | 'potato' | 'wild';
+  | 'tar' | 'decoy' | 'fuse' | 'ice' | 'chest' | 'tightrope' | 'potato' | 'wild'
+  | 'lasso' | 'bowling' | 'pendulum' | 'long_shot' | 'bingo' | 'gravity' | 'compactor'
+  | 'giant_card' | 'paint_roller' | 'neat_freak' | 'polar_opposites' | 'keystone' | 'golden_goose';
 
 export type EchoPriorityMode = 'hazards_marks_holo' | 'evo_charge' | 'same_number';
 
@@ -286,6 +288,33 @@ export interface Modifiers {
   chainDamage?: number; thornChance?: number; thornDamage?: number; rustGold?: number; tarDamage?: number;
   decoyChance?: number; decoyDamage?: number; fuseChance?: number; fuseDamage?: number; frozenDamage?: number;
   chestStart?: number; chestGrowth?: number; tightropeDamage?: number; potatoDamage?: number;
+  // 13 New Armory Weapons (Lasso, Bowling, Pendulum, Long Shot, Bingo, Gravity, Compactor, Giant, Paint, Neat, Polar, Keystone, Goose)
+  lassoPerCard?: number;
+  bowlingDamage?: number;
+  pendulumDamage?: number;
+  longShotBasePct?: number;
+  longShotPerCardPct?: number;
+  bingoDamage?: number;
+  fallingPower?: number;
+  compactorCrushDamage?: number;
+  compactorSlamDamage?: number;
+  giantCardMult?: number;
+  giantCardBonusMult?: number;
+  paintPower?: number;
+  neatClusterPct?: number;
+  polarMultPct?: number;
+  keystoneCrowns?: number;
+  gooseHoloChance?: number;
+  gooseGoldCoins?: number;
+  // Evolution behavior modifiers for the 13 new weapons
+  lassoBlastsCaught?: boolean;
+  bingoEmpowersLineSlots?: number;
+  fallingEmpowersLandedSlots?: number;
+  paintRollerAlsoMarks?: boolean;
+  gooseDoubleHatch?: boolean;
+  giantCardAutoHolo?: boolean;
+  neatClusterAutoHolo?: boolean;
+  polarTrueOppositeBonus?: number;
 }
 
 export interface RuleSource { rules?: Rule[]; modifiers?: Modifiers }

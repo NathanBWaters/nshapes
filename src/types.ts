@@ -136,6 +136,16 @@ export interface Card {
   veiled?: boolean;
   /** Mimic Octopus: fight elapsedMs until a newly dealt preview flips veiled, or an X-ray peek hides again */
   veiledFlashUntilMs?: number;
+  /** Giant Card: true on the top-left anchor card spanning a merged 2×2 block */
+  isGiant?: boolean;
+  /** Giant Card: board slot indices covered by this 2×2 merged block */
+  giantFootprint?: number[];
+  /** Giant Card: set on the 3 covered shadow slots pointing at the anchor card's id (unselectable) */
+  giantHostId?: string;
+  /** Golden Goose: fragile Golden Egg resting on this card (avoid matching it to hatch Holo/Gold cards) */
+  goldenEgg?: boolean;
+  /** Keystone Crown: live count of valid Sets this crowned hub card belongs to (zero bonus damage) */
+  keystoneCount?: number;
 }
 
 // Rewards revealed when a card is matched

@@ -137,6 +137,19 @@ const TRICK_BY_WEAPON_ID: Partial<Record<string, TrickKind>> = {
   tightrope: 'tightrope',
   'hot-potato': 'potato',
   'wild-card': 'wild',
+  'card-lasso': 'lasso',
+  'bowling-ball': 'bowling',
+  'board-pendulum': 'pendulum',
+  'long-shot': 'long_shot',
+  'bingo-card': 'bingo',
+  'falling-tiles': 'gravity',
+  'trash-compactor': 'compactor',
+  'giant-card': 'giant_card',
+  'paint-roller': 'paint_roller',
+  'neat-freak': 'neat_freak',
+  'polar-opposites': 'polar_opposites',
+  'keystone-crown': 'keystone',
+  'golden-goose': 'golden_goose',
 };
 
 /** Resolve an evolution's runtime lifecycle (`one_shot` if `oneShot: true`, else `'permanent'` by default). */

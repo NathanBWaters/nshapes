@@ -125,7 +125,7 @@ describe('theory', () => {
 describe('weapon voices', () => {
   const armory = createMaxedSave().armory;
   it('every Armory weapon has a hand-written voice', () => {
-    expect(armory.length).toBeGreaterThanOrEqual(56);
+    expect(armory.length).toBeGreaterThanOrEqual(69);
     for (const id of armory) expect({ id, voiced: hasWeaponVoice(id) }).toEqual({ id, voiced: true });
   });
 
@@ -192,7 +192,7 @@ describe('weapon voices', () => {
 
 describe('evolution themes', () => {
   it('every one of the 180 per-weapon evolutions has a theme anchored to its owning weapon voice', () => {
-    expect([WEAPON_EVOLUTIONS.length, EVOLUTION_IDS.length]).toEqual([168, 168]);
+    expect([WEAPON_EVOLUTIONS.length, EVOLUTION_IDS.length]).toEqual([207, 207]);
     for (const evo of WEAPON_EVOLUTIONS) {
       const t = themeOf(evo.id);
       expect([t.weaponId, t.variantIndex, t.weapons, hasWeaponVoice(t.weaponId), t.insts[0] !== t.insts[1]])

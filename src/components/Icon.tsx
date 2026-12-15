@@ -157,6 +157,19 @@ const ART_WEAPONS_TWIN_SEED = require('../../assets/papercraft/weapons/twin-seed
 const ART_WEAPONS_WAR_DRUM = require('../../assets/papercraft/weapons/war-drum.webp') as ImageSourcePropType;
 const ART_WEAPONS_WEB_WEAVER = require('../../assets/papercraft/weapons/web-weaver.webp') as ImageSourcePropType;
 const ART_WEAPONS_WILD_CARD = require('../../assets/papercraft/weapons/wild-card.webp') as ImageSourcePropType;
+const ART_WEAPONS_CARD_LASSO = require('../../assets/papercraft/weapons/card-lasso.webp') as ImageSourcePropType;
+const ART_WEAPONS_BOWLING_BALL = require('../../assets/papercraft/weapons/bowling-ball.webp') as ImageSourcePropType;
+const ART_WEAPONS_BOARD_PENDULUM = require('../../assets/papercraft/weapons/board-pendulum.webp') as ImageSourcePropType;
+const ART_WEAPONS_LONG_SHOT = require('../../assets/papercraft/weapons/long-shot.webp') as ImageSourcePropType;
+const ART_WEAPONS_BINGO_CARD = require('../../assets/papercraft/weapons/bingo-card.webp') as ImageSourcePropType;
+const ART_WEAPONS_FALLING_TILES = require('../../assets/papercraft/weapons/falling-tiles.webp') as ImageSourcePropType;
+const ART_WEAPONS_TRASH_COMPACTOR = require('../../assets/papercraft/weapons/trash-compactor.webp') as ImageSourcePropType;
+const ART_WEAPONS_GIANT_CARD = require('../../assets/papercraft/weapons/giant-card.webp') as ImageSourcePropType;
+const ART_WEAPONS_PAINT_ROLLER = require('../../assets/papercraft/weapons/paint-roller.webp') as ImageSourcePropType;
+const ART_WEAPONS_NEAT_FREAK = require('../../assets/papercraft/weapons/neat-freak.webp') as ImageSourcePropType;
+const ART_WEAPONS_POLAR_OPPOSITES = require('../../assets/papercraft/weapons/polar-opposites.webp') as ImageSourcePropType;
+const ART_WEAPONS_KEYSTONE_CROWN = require('../../assets/papercraft/weapons/keystone-crown.webp') as ImageSourcePropType;
+const ART_WEAPONS_GOLDEN_GOOSE = require('../../assets/papercraft/weapons/golden-goose.webp') as ImageSourcePropType;
 
 // Icon registry: maps canonical IconName keys to Nano Banana 3 papercraft WebP stickers
 // (or the Discord brand SVG for `discord-symbol`).
@@ -537,6 +550,19 @@ const ICON_REGISTRY = {
   'lorc/cubes': ART_ICONS_SYN_CUBES,
   'lorc/layered-armor': ART_ICONS_UPGRADE_TOUGH_HIDE,
   'delapouite/palette': ART_ICONS_SYN_PALETTE,
+  'delapouite/lasso': ART_WEAPONS_CARD_LASSO,
+  'delapouite/bowling-strike': ART_WEAPONS_BOWLING_BALL,
+  'delapouite/pendulum-swing': ART_WEAPONS_BOARD_PENDULUM,
+  'delapouite/spyglass': ART_WEAPONS_LONG_SHOT,
+  'delapouite/bingo': ART_WEAPONS_BINGO_CARD,
+  'delapouite/falling-blocks': ART_WEAPONS_FALLING_TILES,
+  'delapouite/crusher': ART_WEAPONS_TRASH_COMPACTOR,
+  'delapouite/giant-card': ART_WEAPONS_GIANT_CARD,
+  'delapouite/paint-roller': ART_WEAPONS_PAINT_ROLLER,
+  'delapouite/feather-duster': ART_WEAPONS_NEAT_FREAK,
+  'delapouite/polar-star': ART_WEAPONS_POLAR_OPPOSITES,
+  'delapouite/keystone-crown': ART_WEAPONS_KEYSTONE_CROWN,
+  'delapouite/golden-egg': ART_WEAPONS_GOLDEN_GOOSE,
 } as const satisfies Record<string, ImageSourcePropType | React.FC<SvgProps>>;
 
 // TypeScript union type of all valid icon names - use this for type-safe icon references

@@ -38,13 +38,13 @@ import {
 
 describe('PBT harness registries', () => {
   it('exposes complete canonical registries for weapons, evolutions, fighters, passives, and levels', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
-    expect(ALL_ARMORY_WEAPONS).toHaveLength(56);
-    expect(new Set(ALL_ARMORY_WEAPON_IDS).size).toBe(56);
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(69);
+    expect(ALL_ARMORY_WEAPONS).toHaveLength(69);
+    expect(new Set(ALL_ARMORY_WEAPON_IDS).size).toBe(69);
 
-    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
-    expect(ALL_EVOLUTION_IDS).toHaveLength(168);
-    expect(WEAPON_EVOLUTION_MAP.size).toBe(168);
+    expect(WEAPON_EVOLUTIONS).toHaveLength(207);
+    expect(ALL_EVOLUTION_IDS).toHaveLength(207);
+    expect(WEAPON_EVOLUTION_MAP.size).toBe(207);
     for (const wId of ALL_ARMORY_WEAPON_IDS) {
       expect(EVOLUTIONS_BY_WEAPON[wId]).toHaveLength(3);
     }

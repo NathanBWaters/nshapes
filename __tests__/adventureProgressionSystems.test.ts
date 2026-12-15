@@ -195,7 +195,7 @@ describe('Weapon levels (found in the world) and tuning (Workshop)', () => {
       if (isBountyExclusiveWeapon(id)) expect(n).toBeGreaterThanOrEqual(1);
       else { expect(n).toBeGreaterThanOrEqual(2); expect(n).toBeLessThanOrEqual(5); }
     }
-    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(13);
+    expect(BOUNTY_EXCLUSIVE_WEAPON_IDS).toHaveLength(18);
     for (const id of ALL_ARMORY_WEAPON_IDS) expect(counts.get(id)).toBeGreaterThanOrEqual(1);
   });
 
@@ -315,9 +315,9 @@ describe('Rewards & unlocks', () => {
     }
   });
 
-  it('createMaxedSave unlocks everything (56 weapons, 168 evos, all bounties), maxes the Workshop and earns all campaign stars', () => {
+  it('createMaxedSave unlocks everything (69 weapons, 207 evos, all bounties), maxes the Workshop and earns all campaign stars', () => {
     const maxed = createMaxedSave();
-    expect([maxed.unlockedFighters.length, maxed.armory.length, maxed.unlockedWeaponEvolutions.length, maxed.completedBounties.length]).toEqual([FIGHTERS.length, 56, WEAPON_EVOLUTIONS.length, BOUNTIES.length]);
+    expect([maxed.unlockedFighters.length, maxed.armory.length, maxed.unlockedWeaponEvolutions.length, maxed.completedBounties.length]).toEqual([FIGHTERS.length, 69, WEAPON_EVOLUTIONS.length, BOUNTIES.length]);
     expect([totalStarsEarned(maxed), charmSlots(maxed), equippedCharms(maxed).length]).toEqual([maxStars(), MAX_CHARM_SLOTS, Math.min(MAX_CHARM_SLOTS, maxed.armory.length)]);
     for (const u of UPGRADES) expect(upgradeTier(maxed, u.id)).toBe(u.costs.length);
     expect(maxed.workshopUnlocked && maxed.bountiesUnlocked && maxed.coinsUnlocked).toBe(true);

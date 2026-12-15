@@ -271,8 +271,8 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     expect(renderPowerRankCompact(solo)).toContain('[SOLO-TESTER]');
   });
 
-  it('consumes the full 168-evolution schema across snapshot, analytics, and gauntlet with full-ID, short-slug, and display-name lookup', () => {
-    expect(WEAPON_EVOLUTIONS).toHaveLength(168);
+  it('consumes the full 207-evolution schema across snapshot, analytics, and gauntlet with full-ID, short-slug, and display-name lookup', () => {
+    expect(WEAPON_EVOLUTIONS).toHaveLength(207);
     const freshEvos = WEAPON_EVOLUTIONS.map((e, i) => makeEvoEntry(e, i, {
       ratio: 1.12 + (i % 7) * 0.06, events: 12, ruleLift: 1.04 + (i % 5) * 0.04, ruleFirings: 4 + (i % 6),
       baseDamageShare: 0.72, triggersPerFight: 1.5 + (i % 4) * 0.4, weaponOutputLift: 1.2 + (i % 9) * 0.05,
@@ -293,7 +293,7 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     };
 
     const report = rank({ snapshot: freshSnap, analytics: freshAtlas, gauntlet: freshGauntlet });
-    expect([report.categories.evolutions.count, report.hasGauntletData]).toEqual([168, true]);
+    expect([report.categories.evolutions.count, report.hasGauntletData]).toEqual([207, true]);
     expect(report.alerts.filter(a => a.kind === 'STALE_DATA')).toEqual([]);
 
     expect(evolutionShortSlug('field-stone:fertile-expanse')).toBe('fertile-expanse');
@@ -326,8 +326,8 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
 
     for (const lens of ['gauntlet', 'gauntletHuman', 'gauntletSpire'] as const) {
       const gr = rank({ snapshot: freshSnap, analytics: freshAtlas, gauntlet: freshGauntlet, lenses: { evolutions: lens } });
-      expect(gr.categories.evolutions.count).toBe(168);
-      expect(gr.categories.evolutions.entries[167].powerMult).toBeCloseTo(1.0, 4);
+      expect(gr.categories.evolutions.count).toBe(207);
+      expect(gr.categories.evolutions.entries[206].powerMult).toBeCloseTo(1.0, 4);
       expect(gr.categories.evolutions.entries[0].powerMult).toBeGreaterThan(1.0);
     }
   });

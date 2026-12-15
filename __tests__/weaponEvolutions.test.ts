@@ -81,9 +81,9 @@ const findEvoByKind = <K extends EvolutionCondition['kind']>(
   return found;
 };
 
-describe('Per-Weapon Timed Evolutions — Catalog Integrity (56 × 3 = 168)', () => {
-  it('defines exactly 168 unique evolutions (3 per each of the 56 Armory weapons) with valid icons, durations & copy', () => {
-    expect([ALL_ARMORY_WEAPON_IDS.length, EVOLUTION_WEAPON_COUNT, EVOLUTION_COUNT, WEAPON_EVOLUTIONS.length, WEAPON_EVOLUTION_MAP.size]).toEqual([56, 56, 168, 168, 168]);
+describe('Per-Weapon Timed Evolutions — Catalog Integrity (69 × 3 = 207)', () => {
+  it('defines exactly 207 unique evolutions (3 per each of the 69 Armory weapons) with valid icons, durations & copy', () => {
+    expect([ALL_ARMORY_WEAPON_IDS.length, EVOLUTION_WEAPON_COUNT, EVOLUTION_COUNT, WEAPON_EVOLUTIONS.length, WEAPON_EVOLUTION_MAP.size]).toEqual([69, 69, 207, 207, 207]);
     const ids = new Set<string>();
     const names = new Set<string>();
     const coveredSynergies = new Set<SynergyAttrId>();
@@ -531,9 +531,9 @@ describe('Per-Weapon Timed Evolutions — Deterministic Simulation of ALL 22 Act
     expect(trackerOf(sMartyr, 'life-link').phase).toBe('active');
   });
 
-  it('createMaxedSave equips a valid Slot-0 evolution for every one of the 56 Armory weapons', () => {
+  it('createMaxedSave equips a valid Slot-0 evolution for every one of the 69 Armory weapons', () => {
     const maxed = createMaxedSave();
-    expect(maxed.unlockedWeaponEvolutions).toHaveLength(168);
+    expect(maxed.unlockedWeaponEvolutions).toHaveLength(207);
     for (const wId of ALL_ARMORY_WEAPON_IDS) {
       expect(maxed.equippedEvolutions[wId]).toBeDefined();
       expect(getWeaponEvolution(maxed.equippedEvolutions[wId])?.weaponId).toBe(wId);
@@ -563,7 +563,7 @@ describe('Per-Weapon Evolutions — Exponential Scaling Overhaul & Difficulty-Ti
     expect(tiers[0]).toBeGreaterThanOrEqual(10);
     expect(tiers[1]).toBeGreaterThanOrEqual(60);
     expect(tiers[2]).toBeGreaterThanOrEqual(50);
-    expect(permCount + oneShotCount).toBe(168);
+    expect(permCount + oneShotCount).toBe(207);
     expect(oneShotCount).toBeGreaterThanOrEqual(15);
   });
 

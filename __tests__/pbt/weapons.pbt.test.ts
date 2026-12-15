@@ -258,9 +258,9 @@ const assertBoardTrickAndGrowthInvariants = (state: RunState, opts?: { hasMultiC
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe('PBT Weapons — 1. Registry, Level 1..5 & Tuning Monotonicity, Understudy', () => {
-  it('enforces exact 56-weapon catalog integrity, shared tuning/text, growth XOR partition, and 3 evos per weapon', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
-    expect(new Set(ALL_ARMORY_WEAPON_IDS).size).toBe(56);
+  it('enforces exact 69-weapon catalog integrity, shared tuning/text, growth XOR partition, and 3 evos per weapon', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(69);
+    expect(new Set(ALL_ARMORY_WEAPON_IDS).size).toBe(69);
 
     for (const sw of SHARED_WEAPONS) {
       expect(ALL_ARMORY_WEAPON_IDS).toContain(sw.id);
@@ -281,8 +281,8 @@ describe('PBT Weapons — 1. Registry, Level 1..5 & Tuning Monotonicity, Underst
       expect(evos).toHaveLength(3);
       expect(evos.map(e => e.slotIndex)).toEqual([0, 1, 2]);
     }
-    expect(growthCount).toBe(33);
-    expect(noGrowthCount).toBe(23);
+    expect(growthCount).toBe(43);
+    expect(noGrowthCount).toBe(26);
   });
 
   it('exhaustive 56 weapons × Levels 1..5 × Tiers 0..4: pure, finite, non-negative, integer WHOLE_STATS, capped, monotonic', () => {
@@ -688,9 +688,9 @@ describe('PBT Weapons — 2. Exhaustive 56-Weapon Combat Sweep & Trick Invariant
 // 3. In-Fight Growth & Soft-Cap Invariants (All 34 WEAPON_GROWTH Weapons)
 // ═══════════════════════════════════════════════════════════════════════════
 
-describe('PBT Weapons — 3. In-Fight Growth & Soft-Cap Invariants (All 34 Growth Weapons)', () => {
-  it('verifies structural & soft-cap math across all 34 WEAPON_GROWTH weapons', () => {
-    expect(GROWTH_WEAPON_IDS).toHaveLength(33);
+describe('PBT Weapons — 3. In-Fight Growth & Soft-Cap Invariants (All 43 Growth Weapons)', () => {
+  it('verifies structural & soft-cap math across all 43 WEAPON_GROWTH weapons', () => {
+    expect(GROWTH_WEAPON_IDS).toHaveLength(43);
 
     for (const wId of GROWTH_WEAPON_IDS) {
       const defs = WEAPON_GROWTH[wId];

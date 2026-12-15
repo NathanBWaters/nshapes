@@ -71,8 +71,8 @@ const expectNoIds = (v: ReturnType<typeof render>, ...ids: string[]) => { for (c
 beforeEach(() => { mockReducedMotion = false; mockRouterPush.mockClear(); mockClipboardSet.mockClear(); mockStorageMap.clear(); resetDevOverrides(); fxClock.slow = 1; });
 
 describe('[GP-20] WeaponDemoClip inside WeaponExplainer', () => {
-  it('maps every single one of the 60 Armory weapons to an explicit visual demo archetype', () => {
-    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(56);
+  it('maps every single one of the 69 Armory weapons to an explicit visual demo archetype', () => {
+    expect(ALL_ARMORY_WEAPON_IDS).toHaveLength(69);
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       const spec = getWeaponDemoSpec(id);
       expect([WEAPON_DEMO_ARCHETYPE[id] !== undefined, spec.caption.length > 8, spec.matchSlots.length]).toEqual([true, true, 3]);

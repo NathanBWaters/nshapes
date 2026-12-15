@@ -378,6 +378,86 @@ export const WEAPON_DOPAMINE_PROFILES: Readonly<Record<string, WeaponVfxProfile>
     { tertiary: 'chain-link', path: 'pulse-accordion', flipMode: 'flutter-rock', flutterAmp: 58, flutterFreq: 12, restitution: 0.80, waveStaggerMs: 84 },
   ),
 
+  // ═══ NEW SPATIAL, BOARD CRAFT & GAMBLE WEAPONS (13 weapons) ══════════════
+  'card-lasso': vfx(
+    ['#D97706', '#FBBF24', '#FFFBEB', '#261708'], ['chain-yank', 'orbit-cross', 'ribbon'],
+    ['ribbon-curl', 'star4', 28, 'swirl', 175, 370, 55, 0.93, 6.5, 15, 660, 8.2, ['#D97706', '#FBBF24', '#F97316', '#FEF3C7']],
+    iconOf('card-lasso', 'delapouite/lasso'), 1.3,
+    { tertiary: 'card-suit', path: 'whip-snap', flipMode: 'tumble-y', flutterAmp: 46, flutterFreq: 14, restitution: 0.84, waveStaggerMs: 32 },
+  ),
+  'bowling-ball': vfx(
+    ['#312E81', '#E11D48', '#FEF3C7', '#111026'], ['shatter-blast', 'blast-crater', 'beam'],
+    ['shard', 'star8', 32, 'seismic-ripple', 220, 460, 220, 0.94, 7, 16, 700, 11, ['#312E81', '#E11D48', '#FACC15', '#FFF7ED']],
+    iconOf('bowling-ball', 'delapouite/bowling-strike'), 1.35,
+    { slashAngleDeg: 0, tertiary: 'spark', path: 'rubber-hop', flipMode: 'spin-flat', flutterAmp: 18, flutterFreq: 16, restitution: 0.93, waveStaggerMs: 22, secondaryPop: true },
+  ),
+  'board-pendulum': vfx(
+    ['#B45309', '#38BDF8', '#FFFBEB', '#241408'], ['chrono-rewind', 'clock-warp', 'arc'],
+    ['crescent', 'gear', 26, 'clock-spokes', 155, 330, 80, 0.94, 6.5, 14.5, 680, -7.2, ['#B45309', '#F59E0B', '#38BDF8', '#E11D48']],
+    iconOf('board-pendulum', 'delapouite/pendulum-swing'), 1.25,
+    { tertiary: 'star4', path: 'pendulum-sway', flipMode: 'flutter-rock', flutterAmp: 62, flutterFreq: 10, restitution: 0.78, waveStaggerMs: 42 },
+  ),
+  'long-shot': vfx(
+    ['#0284C7', '#F59E0B', '#F0F9FF', '#0D1E2E'], ['slice-diagonal', 'spotlight-lock', 'beam'],
+    ['lens-ring', 'origami-dart', 26, 'slash', 235, 470, -10, 0.94, 6.5, 14.5, 620, 6.8, ['#0284C7', '#38BDF8', '#F59E0B', '#FFFFFF']],
+    iconOf('long-shot', 'delapouite/spyglass'), 1.3,
+    { slashAngleDeg: -26, tertiary: 'eye-glint', path: 'prism-refract', flipMode: 'bank-align', flutterAmp: 24, flutterFreq: 15, restitution: 0.88, waveStaggerMs: 26, pathParam: 0.45 },
+  ),
+  'bingo-card': vfx(
+    ['#DC2626', '#FACC15', '#FFF7ED', '#2B0E0E'], ['pinata-confetti', 'pinata-burst', 'pulse'],
+    ['stamp-ticket', 'star8', 30, 'radial', 180, 390, 190, 0.94, 6.5, 15, 720, 8.8, ['#DC2626', '#FACC15', '#FB923C', '#FFF7ED']],
+    iconOf('bingo-card', 'delapouite/bingo'), 1.35,
+    { tertiary: 'confetti', path: 'firework-split', flipMode: 'coin-x', flutterAmp: 38, flutterFreq: 13, restitution: 0.82, waveStaggerMs: 30, secondaryPop: true },
+  ),
+  'falling-tiles': vfx(
+    ['#F97316', '#38BDF8', '#FFF7ED', '#24140B'], ['sonic-bass', 'garlic-nova', 'arc'],
+    ['puzzle-tab', 'star4', 26, 'rain', 145, 315, 340, 0.96, 6.5, 14.5, 700, 6.5, ['#F97316', '#38BDF8', '#EC4899', '#FACC15']],
+    iconOf('falling-tiles', 'delapouite/falling-blocks'), 1.2,
+    { tertiary: 'confetti', path: 'rubber-hop', flipMode: 'tumble-y', flutterAmp: 22, flutterFreq: 12, restitution: 0.88, waveStaggerMs: 36 },
+  ),
+  'trash-compactor': vfx(
+    ['#475569', '#FACC15', '#FEF3C7', '#111827'], ['magnet-collapse', 'abyss-vortex', 'chain'],
+    ['pebble-chip', 'rust-flake', 32, 'implode-burst', 210, 440, 210, 0.93, 7, 16, 680, 9.5, ['#475569', '#FACC15', '#F97316', '#E2E8F0']],
+    iconOf('trash-compactor', 'delapouite/crusher'), 1.35,
+    { tertiary: 'spark', path: 'ballistic-tumble', flipMode: 'spin-flat', flutterAmp: 16, flutterFreq: 16, restitution: 0.90, waveStaggerMs: 24, secondaryPop: true },
+  ),
+  'giant-card': vfx(
+    ['#CA8A04', '#38BDF8', '#FFFBEB', '#241A06'], ['shatter-blast', 'sacred-halo', 'pulse'],
+    ['card-suit', 'crown-chip', 32, 'firework-crown', 200, 430, 175, 0.94, 7.5, 16.5, 740, 8.4, ['#CA8A04', '#FDE047', '#F97316', '#38BDF8', '#EC4899']],
+    iconOf('giant-card', 'delapouite/giant-card'), 1.4,
+    { tertiary: 'star8', path: 'rubber-hop', flipMode: 'coin-x', flutterAmp: 28, flutterFreq: 12, restitution: 0.86, waveStaggerMs: 28, secondaryPop: true },
+  ),
+  'paint-roller': vfx(
+    ['#EC4899', '#38BDF8', '#FFFDF5', '#24101C'], ['botanical-bloom', 'inferno-wave', 'ribbon'],
+    ['petal', 'confetti', 28, 'fan-cone', 165, 355, 120, 0.94, 6.5, 15, 680, 6.4, ['#F97316', '#38BDF8', '#EC4899', '#FACC15']],
+    iconOf('paint-roller', 'delapouite/paint-roller'), 1.25,
+    { rainbow: true, tertiary: 'bubble', path: 'leaf-flutter', flipMode: 'flutter-rock', flutterAmp: 54, flutterFreq: 11, restitution: 0.74, waveStaggerMs: 34 },
+  ),
+  'neat-freak': vfx(
+    ['#10B981', '#FDE047', '#ECFDF5', '#0B241A'], ['mirror-fracture', 'orbit-cross', 'ribbon'],
+    ['feather', 'star4', 24, 'domino-wave', 150, 315, -25, 0.94, 6, 14, 640, 4.6, ['#10B981', '#A7F3D0', '#FDE047', '#FFFFFF']],
+    iconOf('neat-freak', 'delapouite/feather-duster'), 1.2,
+    { tertiary: 'confetti', path: 'paper-glide', flipMode: 'bank-align', flutterAmp: 48, flutterFreq: 10, restitution: 0.72, waveStaggerMs: 40 },
+  ),
+  'polar-opposites': vfx(
+    ['#EA580C', '#2563EB', '#FFF7ED', '#1B1126'], ['prism-vaporise', 'sky-lightning', 'lightning'],
+    ['bolt-chevron', 'crescent', 30, 'twin-spiral', 205, 420, 0, 0.92, 6.5, 15.5, 660, 9.2, ['#EA580C', '#FACC15', '#2563EB', '#38BDF8']],
+    iconOf('polar-opposites', 'delapouite/polar-star'), 1.35,
+    { slashAngleDeg: 35, tertiary: 'lightning-seg', path: 'boomerang-arc', flipMode: 'spin-flat', flutterAmp: 36, flutterFreq: 16, restitution: 0.88, waveStaggerMs: 28, pathParam: 0.5 },
+  ),
+  'keystone-crown': vfx(
+    ['#2563EB', '#F59E0B', '#EFF6FF', '#0F182E'], ['coin-mint', 'sacred-halo', 'pulse'],
+    ['crown-chip', 'prism-tri', 22, 'ring', 135, 285, -35, 0.94, 6.5, 14.5, 640, 5.2, ['#2563EB', '#38BDF8', '#F59E0B', '#FEF08A']],
+    iconOf('keystone-crown', 'delapouite/keystone-crown'), 1.15,
+    { tertiary: 'star4', path: 'buoyant-drift', flipMode: 'breathe-pop', flutterAmp: 42, flutterFreq: 9, restitution: 0.76, waveStaggerMs: 48 },
+  ),
+  'golden-goose': vfx(
+    ['#EAB308', '#FFFBEB', '#FFFFFF', '#261C06'], ['coin-mint', 'gold-fountain', 'arc'],
+    ['feather', 'coin', 28, 'fountain', 165, 360, 210, 0.95, 6.5, 15, 720, 7.6, ['#EAB308', '#FDE047', '#F97316', '#FFFDF5']],
+    iconOf('golden-goose', 'delapouite/golden-egg'), 1.3,
+    { tertiary: 'star4', path: 'firework-split', flipMode: 'flutter-rock', flutterAmp: 52, flutterFreq: 11, restitution: 0.80, waveStaggerMs: 36, secondaryPop: true },
+  ),
+
   // ═══ FREE-PLAY BONUS WEAPONS ══════════════════════════════════════════════
   'sympathetic-flames': vfx(
     ['#E11D48', '#7C3AED', '#FEF08A', '#240C18'], ['chain-yank', 'inferno-wave', 'chain'],

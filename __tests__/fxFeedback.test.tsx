@@ -75,7 +75,7 @@ describe('Visual FX & Sound FX Feedback Catalog', () => {
       getFeedbackCatalog().length, getFeedbackCatalogByType('weapon_sfx').length, getFeedbackCatalogByType('board_sfx').length,
     ]).toEqual([
       ALL_ARMORY_WEAPON_IDS.length, ALL_ARMORY_WEAPON_IDS.length, boardFx.length,
-      weaponFx.length + boardFx.length, weaponSfx.length + boardSfx.length, 259, ALL_ARMORY_WEAPON_IDS.length, boardSfx.length,
+      weaponFx.length + boardFx.length, weaponSfx.length + boardSfx.length, 311, ALL_ARMORY_WEAPON_IDS.length, boardSfx.length,
     ]);
     expect(boardFx.length).toBeGreaterThanOrEqual(40);
 

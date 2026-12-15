@@ -370,6 +370,8 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'rally-horn': profile('rally-horn', ['streaks'], ['shape_bolt', 'streaks']),
   pinata: profile('pinata', ['sticky', 'marks'], ['sticky', 'marks']),
   'amplifier-coil': profile('amplifier-coil', ['echoes'], ['echoes']),
+  'card-lasso': profile('card-lasso', [], ['field_size']),
+  'bowling-ball': profile('bowling-ball', ['destruction'], ['destruction', 'field_size']),
 
   // ── 2. Tricks (10) ──
   magnet: profile('magnet', ['marks'], ['marks']),
@@ -382,6 +384,10 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'devils-bargain': profile('devils-bargain', [], ['max_hearts', 'vitality'], ['max_hearts', 'vitality']),
   tightrope: profile('tightrope', ['streaks'], ['streaks']),
   understudy: profile('understudy', ['echoes'], ['echoes']),
+  'board-pendulum': profile('board-pendulum', ['destruction', 'streaks'], ['streaks']),
+  'long-shot': profile('long-shot', [], ['field_size']),
+  'bingo-card': profile('bingo-card', ['destruction'], ['destruction']),
+  'polar-opposites': profile('polar-opposites', [], ['color_orange', 'color_blue', 'color_pink', 'shape_circle', 'shape_triangle', 'shape_bolt']),
 
   // ── 3. Board Gambles (12) ──
   'cursed-idol': profile('cursed-idol', ['hazards', 'marks'], ['hazards', 'marks']),
@@ -396,12 +402,19 @@ export const WEAPON_SYNERGY_PROFILES: Readonly<Record<string, WeaponSynergyProfi
   'hot-potato': profile('hot-potato', ['marks', 'burn'], ['marks', 'burn']),
   'twin-seed': profile('twin-seed', ['destruction'], ['destruction']),
   'fog-lantern': profile('fog-lantern', ['hazards', 'board_power', 'holo'], ['hazards']),
+  'trash-compactor': profile('trash-compactor', ['board_wipe', 'destruction'], ['field_size', 'board_wipe'], ['field_size']),
+  'giant-card': profile('giant-card', [], ['field_size'], ['field_size']),
+  'golden-goose': profile('golden-goose', ['holo', 'coins'], ['holo', 'coins']),
 
   // ── 4. Board (4) ──
   'field-stone': profile('field-stone', ['field_size'], ['field_size']),
   'growth-seed': profile('growth-seed', ['field_size', 'board_power'], ['field_size', 'shape_circle']),
   'clarity-lens': profile('clarity-lens', ['prism'], ['prism']),
   'wild-card': profile('wild-card', ['holo', 'prism', 'board_power'], ['holo', 'prism']),
+  'falling-tiles': profile('falling-tiles', ['board_power'], ['board_power']),
+  'paint-roller': profile('paint-roller', ['board_power', 'color_orange', 'color_blue', 'color_pink'], ['color_orange', 'color_blue', 'color_pink']),
+  'neat-freak': profile('neat-freak', [], ['color_orange', 'color_blue', 'color_pink']),
+  'keystone-crown': profile('keystone-crown', ['hints'], ['hints']),
 
   // ── 5. Survival: Hearts & Overshields (5) ──
   'mending-charm': profile('mending-charm', ['vitality', 'shields'], ['vitality', 'shields']),

@@ -322,6 +322,10 @@ export const combineModifiers = (list: (Modifiers | undefined)[]): Modifiers => 
       } else if (k === 'snowballMax') {
         const val = v as number;
         out.snowballMax = out.snowballMax !== undefined ? Math.max(out.snowballMax, val) : val;
+      } else if (k === 'giantCardMult') {
+        const val = v as number;
+        out.giantCardMult =
+          out.giantCardMult !== undefined ? Math.round((out.giantCardMult + Math.max(0, val - 1)) * 100) / 100 : val;
       } else if (typeof v === 'number') {
         num[k] = ((num[k] as number | undefined) ?? 0) + v;
       } else if (typeof v === 'boolean') {

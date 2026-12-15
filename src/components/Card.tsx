@@ -32,6 +32,8 @@ import { PaperTextureLayer } from './papercraft';
 export interface CardBoardOverlay {
   mirrorCardIds?: ReadonlySet<string>;
   tightropeCardIds?: ReadonlySet<string>;
+  bingoStampedCardIds?: ReadonlySet<string>;
+  pendulumTargetCardIds?: ReadonlySet<string>;
   potatoAtMs?: number;
   backgroundAttributeActive?: boolean;
   bounty?: BountyState | null;
@@ -588,6 +590,11 @@ const Card: React.FC<CardProps> = ({
   const isClickDisabled = disabled || isUnselectable;
   const isMirrorSlot = (mirrorSlot ?? boardOverlay.mirrorCardIds?.has(card.id) ?? false) && !isDud && !isFaceDown;
   const isTightropeSlot = (tightropeSlot ?? boardOverlay.tightropeCardIds?.has(card.id) ?? false) && !isDud && !isFaceDown;
+  const isBingoStamped = Boolean(boardOverlay.bingoStampedCardIds?.has(card.id)) && !isDud && !isFaceDown;
+  const isPendulumTarget = Boolean(boardOverlay.pendulumTargetCardIds?.has(card.id)) && !isDud && !isFaceDown;
+  const isGiantCard = Boolean(card.isGiant) && !isDud && !isFaceDown;
+  const isGoldenEgg = Boolean(card.goldenEgg) && !isDud && !isFaceDown;
+  const keystoneCount = !isDud && !isFaceDown ? (card.keystoneCount ?? 0) : 0;
   const resolvedPotatoAtMs = potatoAtMs !== undefined ? potatoAtMs : boardOverlay.potatoAtMs;
   const resolvedBounty = bounty !== undefined ? bounty : boardOverlay.bounty;
   const resolvedWhiteHotMs = emberWhiteHotMs ?? boardOverlay.emberWhiteHotMs ?? 2500;
@@ -718,7 +725,9 @@ const Card: React.FC<CardProps> = ({
   const showBgMicroTag = colorblind && faceVisible && bgAttrActive;
   const hasCoinBadge = !!card.bonusMoney && card.bonusMoney > 0 && visible;
   const hasTopLeftBadges = Boolean(cbColorCode || showBgMicroTag || hasCoinBadge);
-  const hasTopCenterBadges = Boolean(isMirrorSlot || isTightropeSlot || (cairnTier > 0 && faceVisible) || (isShellPreview && faceVisible));
+  const hasTopCenterBadges = Boolean(
+    isMirrorSlot || isTightropeSlot || isGiantCard || keystoneCount > 0 || (cairnTier > 0 && faceVisible) || (isShellPreview && faceVisible)
+  );
 
   const isSpaciousSingle = spaciousSingle && number === 1;
   const hasBottomCardChips = faceVisible && Boolean(
@@ -829,6 +838,18 @@ const Card: React.FC<CardProps> = ({
       });
     }
     if (card.twinOf) pushIconChip('twin', 43, 'delapouite/gemini', '#6D28D9');
+    if (isGoldenEgg) {
+      chips.push({
+        key: 'golden-egg',
+        priority: 17,
+        node: (
+          <View key="golden-egg" testID="card-golden-egg-badge" style={[styles.stateIndicator, styles.goldenEggChip]}>
+            <Icon name="delapouite/golden-egg" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
+            <Text style={styles.goldenEggChipText}>EGG</Text>
+          </View>
+        ),
+      });
+    }
     if (isConnected) pushIconChip('connected', 44, 'lorc/linked-rings', COLORS.slateCharcoal);
 
     if (chips.length === 0) return null;
@@ -872,9 +893,16 @@ const Card: React.FC<CardProps> = ({
   const pressableCard = (
     <Pressable
       testID={CARD_TEST_ID(card)}
-      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, make any match to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} matches before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? `, marked, wanted${totalMarkCount > 1 ? `, ${totalMarkCount} marks` : ''}` : totalMarkCount > 1 ? `, marked, ${totalMarkCount} marks` : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
+      accessibilityLabel={`${baseA11yLabel}${isAshDud ? ', temporary ash dud' : isDud ? ', dud' : ''}${isFaceDown ? (card.fogFlipAt !== undefined ? ', face down' : ', face down, make any match to flip') : ''}${card.holo && visible ? ', holo card, plus 4 base damage and 1.2x multiplier' : ''}${isGiantCard ? ', giant 2 by 2 card, triple damage' : ''}${isGoldenEgg ? ', fragile golden egg, avoid matching' : ''}${keystoneCount > 0 ? `, keystone crown hub in ${keystoneCount} matches` : ''}${isBingoStamped ? ', bingo stamped spot' : ''}${isPendulumTarget ? ', active pendulum half' : ''}${cairnTier > 0 ? `, cairn tier ${cairnTier}${card.cairnErosion !== undefined ? `, ${card.cairnErosion} matches before crumble` : ''}` : ''}${isLiveEmber ? ', live ember' : ''}${markFlavor && visible ? (markFlavor === 'wanted' ? `, marked, wanted${totalMarkCount > 1 ? `, ${totalMarkCount} marks` : ''}` : totalMarkCount > 1 ? `, marked, ${totalMarkCount} marks` : ', marked') : ''}${isSticky && visible ? ((card.health ?? 1) > 1 ? `, sticky ${card.health} hits` : ', sticky') : ''}${isMirrorSlot ? ', mirror slot' : ''}${isTightropeSlot ? ', on tightrope' : ''}${card.snare ? `, snare pointing ${card.snare}` : ''}${card.bounty ? `, bounty ${card.bounty}` : ''}`}
       accessibilityState={{ selected: Boolean(selected) }}
-      style={[cardStyle, isHovered && !selected && !disabled && !isUnselectable && styles.hoveredCard, !isClickDisabled ? WEB_POINTER : undefined]}
+      style={[
+        cardStyle,
+        isGiantCard && styles.giantCardFrame,
+        isGoldenEgg && styles.goldenEggFrame,
+        isPendulumTarget && !selected && styles.pendulumTargetFrame,
+        isHovered && !selected && !disabled && !isUnselectable && styles.hoveredCard,
+        !isClickDisabled ? WEB_POINTER : undefined,
+      ]}
       onPressIn={handlePressIn} onPressOut={handlePressOut} onPress={handlePress}
       onLongPress={isVeiled && resolvedOnPeekShell && !isClickDisabled ? () => resolvedOnPeekShell(card.id) : undefined}
       delayLongPress={260} disabled={isClickDisabled} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
@@ -888,6 +916,11 @@ const Card: React.FC<CardProps> = ({
       )}
       {isMirrorSlot && <SlotEarTab side="left" color="#0284C7" testID="card-mirror-frame" />}
       {isTightropeSlot && <SlotEarTab side="right" color="#D97706" testID="card-tightrope-frame" />}
+      {isBingoStamped && (
+        <View testID="card-bingo-stamp" pointerEvents="none" style={styles.bingoStampRing}>
+          <View style={styles.bingoStampCore} />
+        </View>
+      )}
 
       {hasTopLeftBadges && (
         <CardTopLeftBadges cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} background={card.background}
@@ -898,6 +931,18 @@ const Card: React.FC<CardProps> = ({
         <View testID="card-top-center-row" style={styles.topCenterRow} pointerEvents="none">
           {isMirrorSlot && <View testID="card-slot-mirror" style={styles.mirrorSlotBadge}><Icon name="lorc/mirror-mirror" size={10} color="#0369A1" noShadow /></View>}
           {isTightropeSlot && <View testID="card-slot-tightrope" style={styles.tightropeSlotBadge}><Icon name="delapouite/tightrope" size={10} color="#92400E" noShadow /></View>}
+          {isGiantCard && (
+            <View testID="card-giant-badge" style={styles.giantBadge}>
+              <Icon name="delapouite/giant-card" size={11} color="#78350F" noShadow />
+              <Text style={styles.giantBadgeText}>GIANT ×3</Text>
+            </View>
+          )}
+          {keystoneCount > 0 && faceVisible && (
+            <View testID="card-keystone-badge" style={styles.keystoneBadge}>
+              <Icon name="delapouite/keystone-crown" size={11} color="#1D4ED8" noShadow />
+              <Text style={styles.keystoneBadgeText}>{keystoneCount}</Text>
+            </View>
+          )}
           {cairnTier > 0 && faceVisible && (
             <View testID="card-cairn-badge" style={[styles.cairnBadge, cairnTier >= 3 && styles.cairnBadgeCapstone]}>
               <Icon name="lorc/turtle-shell" size={10} color={cairnTier >= 3 ? '#451A03' : '#F8FAFC'} noShadow />
@@ -1192,6 +1237,17 @@ const styles = StyleSheet.create({
   shellXrayBadge: { backgroundColor: '#0E7490', borderColor: '#A5F3FC' },
   shellPreviewText: { fontSize: 9, fontWeight: '900', color: '#FDF4FF', ...TABULAR },
   shellXrayCorner: { position: 'absolute', top: 2, alignSelf: 'center', zIndex: 12 },
+  giantCardFrame: { borderWidth: 3, borderColor: '#CA8A04', shadowColor: '#CA8A04', shadowOpacity: 0.35, shadowRadius: 8 },
+  giantBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 18, borderRadius: 9, paddingHorizontal: 6, backgroundColor: '#FEF3C7', borderWidth: 1.4, borderColor: '#B45309' },
+  giantBadgeText: { fontSize: 9.5, fontWeight: '900', letterSpacing: 0.4, color: '#78350F' },
+  goldenEggFrame: { borderWidth: 2.2, borderColor: '#EAB308' },
+  goldenEggChip: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: '#FEF9C3', borderWidth: 1.4, borderColor: '#CA8A04', paddingHorizontal: 5 },
+  goldenEggChipText: { fontSize: 8.5, fontWeight: '900', color: '#854D0E', letterSpacing: 0.3 },
+  keystoneBadge: { flexDirection: 'row', alignItems: 'center', gap: 2.5, height: 17, borderRadius: 9, paddingHorizontal: 5, backgroundColor: '#EFF6FF', borderWidth: 1.3, borderColor: '#2563EB' },
+  keystoneBadgeText: { fontSize: 9.5, fontWeight: '900', color: '#1E40AF', ...TABULAR },
+  bingoStampRing: { position: 'absolute', top: 5, right: 5, width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: 'rgba(220, 38, 38, 0.72)', backgroundColor: 'rgba(220, 38, 38, 0.16)', alignItems: 'center', justifyContent: 'center', zIndex: 4 },
+  bingoStampCore: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(220, 38, 38, 0.75)' },
+  pendulumTargetFrame: { borderWidth: 2, borderColor: '#D97706' },
 });
 
 const areBountiesEqual = (a?: BountyState | null, b?: BountyState | null): boolean =>

@@ -30,6 +30,7 @@ import { getBiome } from '../data/biomes';
 import { isCardSticky } from '../engine/cardPredicates';
 import { challengeProgress, evaluateChallenge } from '../engine/challenges';
 import { dimensionStepMultiplier, effectiveDimensions } from '../engine/dimensions';
+import { pendulumHalfSlots } from '../engine/gear';
 import { boardHasCounterSet } from '../engine/parry';
 import { canMatchLockedCurse } from '../engine/sets';
 import { activeEnemyCounters } from '../engine/run';
@@ -170,8 +171,20 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
       }
       if (ids.size > 0) tightropeCardIds = ids;
     }
+    let bingoStampedCardIds: Set<string> | undefined;
+    if ((gearMods.bingoDamage ?? 0) > 0 && previewRun.gear.bingoStamps?.length) {
+      const ids = new Set<string>();
+      for (const idx of previewRun.gear.bingoStamps) if (cards[idx]?.id) ids.add(cards[idx].id);
+      if (ids.size > 0) bingoStampedCardIds = ids;
+    }
+    let pendulumTargetCardIds: Set<string> | undefined;
+    if ((gearMods.pendulumDamage ?? 0) > 0 && previewRun.gear.pendulumSide) {
+      const ids = new Set<string>();
+      for (const idx of pendulumHalfSlots(previewRun.gear.pendulumSide, cards.length)) if (cards[idx]?.id) ids.add(cards[idx].id);
+      if (ids.size > 0) pendulumTargetCardIds = ids;
+    }
     const potatoAtMs = cards.some(c => !!c.hot) && previewRun.gear.potatoAtMs > 0 ? previewRun.gear.potatoAtMs : undefined;
-    return { mirrorCardIds, tightropeCardIds, potatoAtMs, backgroundAttributeActive: previewRun.attributes.includes('background'), bounty: previewRun.gear.bounty };
+    return { mirrorCardIds, tightropeCardIds, bingoStampedCardIds, pendulumTargetCardIds, potatoAtMs, backgroundAttributeActive: previewRun.attributes.includes('background'), bounty: previewRun.gear.bounty };
   }, [previewRun, gearMods, cards]);
 
   const gambleClockMs = previewRun ? Math.floor(previewRun.elapsedMs / 500) * 500 : null;

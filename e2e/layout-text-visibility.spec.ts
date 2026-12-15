@@ -337,14 +337,14 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
         await assertAllTextVisible(page, 'Camp Armory WeaponExplainer 1-of-3 Evo Picker (375x667)');
       }
       if (tabId === 'bounties') {
-        // Verify 176-bounty mobile layout across Evos & By Weapon filter tabs
-        await expect(page.getByTestId('bounty-total-count')).toContainText('/176');
+        // Verify 215-bounty mobile layout across Evos & By Weapon filter tabs
+        await expect(page.getByTestId('bounty-total-count')).toContainText('/215');
         await page.getByTestId('bounty-filter-evos').click();
         await page.waitForTimeout(200);
-        await assertAllTextVisible(page, 'Camp 176-Bounty Board Evos Tab (375x667)');
+        await assertAllTextVisible(page, 'Camp 215-Bounty Board Evos Tab (375x667)');
         await page.getByTestId('bounty-filter-by_weapon').click();
         await page.waitForTimeout(200);
-        await assertAllTextVisible(page, 'Camp 176-Bounty Board By Weapon Tab (375x667)');
+        await assertAllTextVisible(page, 'Camp 215-Bounty Board By Weapon Tab (375x667)');
       }
       await page.getByLabel('Back to camp').click();
       await expect(page.getByTestId('camp-tab-fighters')).toBeVisible({ timeout: 5000 });

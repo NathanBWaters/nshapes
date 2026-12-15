@@ -1190,8 +1190,8 @@ describe('PBT Layer 1 — Suite 5: Enemy Effects & Multi-Wave Board Integrity', 
 describe('PBT Layer 1 — Suite 6: Understudy × All-55-Weapon Matrix', () => {
   const NON_UNDERSTUDY_IDS = ALL_ARMORY_WEAPON_IDS.filter(id => id !== UNDERSTUDY_ID);
 
-  it('ALL 55 non-Understudy Armory weapons charge understudy_mirror on real combat contribution and NEVER ignite vacuously on Turn 0', () => {
-    expect(NON_UNDERSTUDY_IDS.length).toBe(55);
+  it('ALL 68 non-Understudy Armory weapons charge understudy_mirror on real combat contribution and NEVER ignite vacuously on Turn 0', () => {
+    expect(NON_UNDERSTUDY_IDS.length).toBe(68);
 
     const uncharged: string[] = [];
     for (let idx = 0; idx < NON_UNDERSTUDY_IDS.length; idx++) {
@@ -1414,6 +1414,38 @@ describe('PBT Layer 1 — Suite 6: Understudy × All-55-Weapon Matrix', () => {
         b[1] = mkCard('hp-1', 'diamond', 'green', 2);
         b[2] = mkCard('hp-2', 'squiggle', 'purple', 3);
         s = { ...s, board: b };
+        s = runReducer(s, { type: 'MATCH', cards: [b[0], b[1], b[2]] });
+      } else if (leftId === 'long-shot') {
+        const b = [...s.board];
+        b[0] = mkCard('ls-0', 'oval', 'red', 1);
+        b[5] = mkCard('ls-1', 'diamond', 'green', 2);
+        b[9] = mkCard('ls-2', 'squiggle', 'purple', 3);
+        s = { ...s, board: b };
+        s = runReducer(s, { type: 'MATCH', cards: [b[0], b[5], b[9]] });
+      } else if (leftId === 'giant-card') {
+        const b = [...s.board];
+        b[0] = mkCard('gt-0', 'oval', 'red', 1, { isGiant: true, giantFootprint: [0, 1, 3, 4] });
+        b[1] = { ...b[1], giantHostId: 'gt-0' };
+        b[3] = { ...b[3], giantHostId: 'gt-0' };
+        b[4] = { ...b[4], giantHostId: 'gt-0' };
+        b[6] = mkCard('gt-1', 'diamond', 'green', 2);
+        b[9] = mkCard('gt-2', 'squiggle', 'purple', 3);
+        s = { ...s, board: b };
+        s = runReducer(s, { type: 'MATCH', cards: [b[0], b[6], b[9]] });
+      } else if (leftId === 'polar-opposites') {
+        const b = [...s.board];
+        b[0] = mkCard('po-0', 'diamond', 'green', 1);
+        b[1] = mkCard('po-1', 'diamond', 'green', 2);
+        b[2] = mkCard('po-2', 'diamond', 'green', 3);
+        s = { ...s, board: b, gear: { ...s.gear, lastMatchColors: ['red'], lastMatchShapes: ['oval'] } };
+        s = runReducer(s, { type: 'MATCH', cards: [b[0], b[1], b[2]] });
+      } else if (leftId === 'golden-goose') {
+        const b: Card[] = s.board.map(c => ({ ...c, goldenEgg: false }));
+        b[0] = mkCard('gg-0', 'oval', 'red', 1);
+        b[1] = mkCard('gg-1', 'diamond', 'green', 2);
+        b[2] = mkCard('gg-2', 'squiggle', 'purple', 3);
+        b[11] = { ...b[11], goldenEgg: true };
+        s = { ...s, board: b, gear: { ...s.gear, gooseBroken: false } };
         s = runReducer(s, { type: 'MATCH', cards: [b[0], b[1], b[2]] });
       } else if (leftId === 'web-weaver' || leftId === 'echo-chamber') {
         // Match a linked card to trigger link_destroyed

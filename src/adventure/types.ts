@@ -418,6 +418,14 @@ export interface GearState {
   albumPages?: AttributeName[]; glassBroken: boolean; glassSinceMs: number; glassReforgeStreak?: number;
   tarRow: number | null; potatoAtMs: number; mirrorMemory: number[][]; glassSparesUsed: number;
   rustGoldStamped?: Record<string, number>;
+  pendulumSide?: 'top' | 'bottom' | null;
+  pendulumSwings?: number;
+  bingoStamps?: number[];
+  bingoCount?: number;
+  compactorBaseline?: number;
+  lastMatchColors?: Color[];
+  lastMatchShapes?: Shape[];
+  gooseBroken?: boolean;
 }
 export type OpeningTutorialPhase = 'color' | 'shape' | 'combine' | 'weapon';
 export type PatternNudgeDirection = 'try_diff' | 'try_same';

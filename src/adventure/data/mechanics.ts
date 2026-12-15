@@ -647,9 +647,9 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["bounty_board", "feature", "Bounty Board", "lorc/trophy",
     "Every Armory weapon opens its own Bounties — unlock Evolutions & new gear!",
-    ["Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 176 Bounties total across the campaign.", "Try different weapons to complete single-fight feats that unlock cross-weapon Evolutions, brand-new Armory weapons, and coins!"],
+    ["Unlocking any Armory weapon opens 3 weapon-linked Bounties tailored to it — 215 Bounties total across the campaign.", "Try different weapons to complete single-fight feats that unlock cross-weapon Evolutions, brand-new Armory weapons, and coins!"],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/gems", label: "Try Weapons" }, { icon: "lorc/trophy", label: "176 Bounties" }, { icon: "lorc/crystal-shine", label: "Win Evos & Gear" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/gems", label: "Try Weapons" }, { icon: "lorc/trophy", label: "215 Bounties" }, { icon: "lorc/crystal-shine", label: "Win Evos & Gear" }] },
     }],
   ["set_parry", "rule", "Countering", "lorc/sword-clash",
     "Make a match while a foe winds up to shatter their attack for huge Counter damage!",

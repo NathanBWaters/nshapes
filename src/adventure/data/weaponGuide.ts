@@ -60,6 +60,8 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
     events: ['pinata', 'pinata_break'],
   },
   'amplifier-coil': { kind: 'luck', tip: 'Shocks the enemy and doubles your very next weapon trigger (including Echo Stone, blasts, lasers, fire, and heals).', events: ['doubled', 'double_ready'] },
+  'card-lasso': { kind: 'hunt', tip: 'Stretch your 3 matched cards into opposite corners! Every extra untouched card caught inside the rectangle boosts every single card in that box.', calls: ['Lasso'] },
+  'bowling-ball': { kind: 'hunt', tip: 'Line up 2 matched cards in the same row or column to bowl through the other cards in that lane — or align all 3 in one row or column for a huge 5× STRIKE!', calls: ['Bowling', 'STRIKE'] },
 
   // ── Tricks ────────────────────────────────────────────────────────────────
   magnet: { kind: 'hunt', tip: 'Include any card with a red Mark badge in your next match for bonus damage — Marks can stack up to 5× on one card and also pay off Piñatas, Wanted cards, Chests, and Hot Potatoes.', look: { icon: 'lorc/archery-target', color: '#DC2626', text: 'A red Mark badge in the corner of marked cards — include it in a match for bonus damage!' }, calls: ['Marker', 'Magnet'] },
@@ -72,6 +74,10 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'devils-bargain': { kind: 'always', tip: 'You start a heart down for a bonus on every match. It gets stronger the more hurt you are, so it loves low-heart fighters.', calls: ["Devil's Bargain"] },
   tightrope: { kind: 'hunt', tip: 'Stay close: your next match should use one of the highlighted spots touching your last match. Stepping off the rope cuts your hit by 30%.', calls: ['Tightrope'] },
   understudy: { kind: 'always', tip: 'Put it directly to the right of your best weapon to copy its stats and rules at the higher of both levels. Does nothing in the first slot.' },
+  'board-pendulum': { kind: 'rhythm', tip: 'Watch the glowing half of the board! Match wholly inside the top half, then wholly inside the bottom half, swinging back and forth to stack damage and blast the middle.', calls: ['Pendulum'] },
+  'long-shot': { kind: 'hunt', tip: 'Pick 3 cards that never share an edge! The more untouched cards sit in the gap between them, the bigger your multiplier climbs.', calls: ['Long Shot'] },
+  'bingo-card': { kind: 'hunt', tip: 'Aim matches at unstamped spots to finish a full row, column, or diagonal! Every BINGO blasts that line and makes your next BINGO even stronger.', look: { icon: 'delapouite/bingo', color: '#DC2626', text: 'Red ink daub stamps mark every board spot you have already matched.' }, calls: ['BINGO', 'DOUBLE BINGO'] },
+  'polar-opposites': { kind: 'rhythm', tip: 'Go all-Orange then all-Blue, or all-Circles then all-Bolts! Sharing zero colors or zero shapes with your previous match doubles your hit.', look: { text: 'The Polar Opposites chip above the board shows the colors and shapes from your last match.' }, calls: ['Polar Opposites'] },
 
   // ── Board gambles ─────────────────────────────────────────────────────────
   'cursed-idol': { kind: 'gamble', tip: 'A cursed card is locked for 8 seconds. Once lifted, it turns into a Marked reward card (triggering all Mark synergies) — build your biggest match around it for heavy base damage and a multiplier.', look: { icon: 'lorc/cursed-star', color: '#DC2626', text: 'A purple wash and star while locked; once lifted, a crimson ×1.35 Mark chip.' }, calls: ['Curse'] },
@@ -86,12 +92,19 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   'hot-potato': { kind: 'gamble', tip: 'Puts a Hot Potato Mark on one card — counts as a Mark for all Mark synergies and ignites a card when matched. While it is out, mistakes cost +1 extra heart, so do not guess.', look: { icon: 'delapouite/potato', color: '#DC2626', text: 'A crimson Hot Potato Mark chip in the corner; it jumps to a neighbor every 16 seconds.' }, calls: ['Hot Potato'] },
   'twin-seed': { kind: 'gamble', tip: 'Twins can never be in the same match. Match either one and the other pops for free damage.', look: { icon: 'delapouite/gemini', color: '#7C3AED', text: 'The twins sign in the corner of two identical cards.' }, calls: ['Twin'] },
   'fog-lantern': { kind: 'gamble', tip: 'A face-down card shrinks your board for 8 seconds. Remember where it is: it flips up as a bonus card (and Holo at level 3+) for big base damage.', look: { icon: 'lorc/lantern-flame', color: '#B45309', text: 'A lantern on the back of a face-down card.' }, calls: ['The fog lifts'] },
+  'trash-compactor': { kind: 'gamble', tip: 'Every match squeezes the board tighter while crushing the removed card into the foe. Push all the way down to 6 cards to trigger a giant Compactor Slam Board Wipe and pop the board back open!', events: ['shrink'], calls: ['Crushed', 'Pruned', 'Compactor Slam'] },
+  'giant-card': { kind: 'gamble', tip: 'Four neighboring spots fuse into one oversized Giant Card, giving you 3 fewer cards to scan — include that Giant Card in a match to triple your hit!', look: { icon: 'delapouite/giant-card', color: '#D97706', text: 'An oversized gold-framed 2×2 Giant Card spanning four board spots.' }, calls: ['Giant Card'] },
+  'golden-goose': { kind: 'gamble', tip: 'Do NOT match the Golden Egg! Every match you make while leaving the Egg untouched hatches a fresh Holo or Gold card elsewhere on the board.', look: { icon: 'delapouite/golden-egg', color: '#CA8A04', text: 'A glowing Golden Egg badge in the corner — avoid matching it to keep hatching rewards!' }, calls: ['Golden Egg', 'Egg cracked'] },
 
   // ── Board ─────────────────────────────────────────────────────────────────
   'field-stone': { kind: 'always', tip: 'More cards on the board from the first second means more matches to spot, bigger lasers, and stronger big-board builds.' },
   'growth-seed': { kind: 'luck', tip: 'Chain 3 all-Circle matches in a row to boost its board-growth chance by +10% (up to +30%); every growth also adds +4 Card Power to every card on the board.', events: ['grow'], calls: ['Bloom'] },
   'clarity-lens': { kind: 'rhythm', tip: 'Makes one card trait (and up to two at level 3+) match across every card and empowers the whole board with temporary Card Power, while temporarily lowering the board’s active trait multiplier.', events: ['simplified'] },
   'wild-card': { kind: 'hunt', tip: 'A Wild Card makes a match with ANY two other cards, arrives Holo, and adds +2 temporary Card Power to every card on the board when matched.', look: { icon: 'delapouite/card-joker', color: '#7C3AED', text: 'A joker in place of the shapes.' } },
+  'falling-tiles': { kind: 'always', tip: 'Clear cards near the bottom of the board so upper cards drop multiple rows straight down and stack big temporary Card Power.', calls: ['Gravity'] },
+  'paint-roller': { kind: 'hunt', tip: 'Match 3 cards of the same color to splash that exact color and temporary Card Power onto every touching neighbor — making the next same-color match even easier!', calls: ['Paint Splash'] },
+  'neat-freak': { kind: 'always', tip: 'Every refill sorts the board neatly by color and shape so matching cards sit side by side. Grab 3 touching cards in one cluster for a big multiplier!', calls: ['Neat Cluster'] },
+  'keystone-crown': { kind: 'always', tip: 'Follow the crowned hub card! It belongs to the most live matches on the board right now so you can spot matches faster (pure utility, zero bonus damage).', look: { icon: 'delapouite/keystone-crown', color: '#2563EB', text: 'A royal sapphire Crown badge showing how many valid matches include that card.' } },
 
   // ── Hearts & Overshields ──────────────────────────────────────────────────
   'mending-charm': { kind: 'luck', tip: 'Triggers automatically when you match: heals a lost heart, or grants an Overshield (blocks your next heart loss) when your hearts are already full.', events: ['heal'] },

@@ -17,12 +17,12 @@ export const isSynthwaveSong = (id: SongId): id is SynthwaveSongId => id !== 'cl
 const WEAPON_ROLE_FAMILIES: readonly WeaponRoleFamily[] = ['heavy', 'kinetic', 'shimmer', 'funk', 'pad', 'trick'];
 
 const ROLE_GROUPS: Record<WeaponRoleFamily, readonly string[]> = {
-  heavy: ['blast-powder', 'war-drum', 'rally-horn', 'revenge-linker', 'encore-mask', 'devils-bargain', 'tar-pit', 'fog-lantern', 'chain-gang', 'rust'],
-  kinetic: ['prismatic-ray', 'temporal-rift', 'cascade-core', 'echo-stone', 'web-weaver', 'neural-network', 'snowball', 'growth-seed', 'greedy-chest', 'twin-seed'],
-  shimmer: ['rainbow-charm', 'clarity-lens', 'crystal-orb', 'glass-sword', 'ice-block', 'catalyst-prism', 'fortunes-favor', 'fortunes-blessing', 'chrono-shard', 'collectors-album'],
-  funk: ['amplifier-coil', 'chain-reaction', 'long-fuse', 'flint-spark', 'hot-potato', 'chaos-shard', 'thorn-bush', 'connector', 'pinata'],
-  pad: ['field-stone', 'life-vessel', 'life-link', 'cursed-idol', 'mending-charm', 'echo-chamber', 'soul-harvest'],
-  trick: ['magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out', 'tightrope', 'understudy', 'decoy', 'wild-card', 'seeker-lens', 'time-drop'],
+  heavy: ['blast-powder', 'war-drum', 'rally-horn', 'revenge-linker', 'encore-mask', 'devils-bargain', 'tar-pit', 'fog-lantern', 'chain-gang', 'rust', 'bowling-ball', 'trash-compactor', 'giant-card'],
+  kinetic: ['prismatic-ray', 'temporal-rift', 'cascade-core', 'echo-stone', 'web-weaver', 'neural-network', 'snowball', 'growth-seed', 'greedy-chest', 'twin-seed', 'card-lasso', 'falling-tiles'],
+  shimmer: ['rainbow-charm', 'clarity-lens', 'crystal-orb', 'glass-sword', 'ice-block', 'catalyst-prism', 'fortunes-favor', 'fortunes-blessing', 'chrono-shard', 'collectors-album', 'keystone-crown', 'golden-goose'],
+  funk: ['amplifier-coil', 'chain-reaction', 'long-fuse', 'flint-spark', 'hot-potato', 'chaos-shard', 'thorn-bush', 'connector', 'pinata', 'bingo-card', 'paint-roller'],
+  pad: ['field-stone', 'life-vessel', 'life-link', 'cursed-idol', 'mending-charm', 'echo-chamber', 'soul-harvest', 'neat-freak'],
+  trick: ['magnet', 'bounty-poster', 'mirror-shard', 'odd-one-out', 'tightrope', 'understudy', 'decoy', 'wild-card', 'seeker-lens', 'time-drop', 'board-pendulum', 'long-shot', 'polar-opposites'],
 };
 
 const WEAPON_ROLE_MAP: Readonly<Record<string, WeaponRoleFamily>> = Object.fromEntries(

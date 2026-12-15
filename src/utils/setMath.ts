@@ -438,7 +438,7 @@ export const allSelectableSetsFast = (
 
   for (let bi = 0; bi < bLen; bi++) {
     const c = board[bi];
-    if (c.isDud || c.isFaceDown) continue;
+    if (c.isDud || c.isFaceDown || c.giantHostId) continue;
     if (c.locked && !(allowLockedCurse && c.cursedUntil !== undefined)) continue;
 
     const idx = n++;
@@ -539,7 +539,7 @@ export const hasAnySelectableSetFast = (
 
   for (let bi = 0; bi < bLen; bi++) {
     const c = board[bi];
-    if (c.isDud || c.isFaceDown) continue;
+    if (c.isDud || c.isFaceDown || c.giantHostId) continue;
     if (c.locked && !(allowLockedCurse && c.cursedUntil !== undefined)) continue;
 
     n++;

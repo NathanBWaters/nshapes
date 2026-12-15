@@ -91,6 +91,14 @@ export const TRICK_RULES = {
   /** Hot Potato: however much it has grown, it never jumps faster than this */
   potatoMinMs: 4000,
   potatoHearts: 1,
+  /** Bowling Ball: number of hits landed by a 3-card row/column STRIKE */
+  bowlingStrikeHits: 5,
+  /** Bingo Card: extra base damage added to every subsequent Bingo in the fight */
+  bingoEscalation: 3,
+  /** Trash Compactor: board size floor that triggers the giant Compactor Slam wipe */
+  compactorSlamFloor: 6,
+  /** Board Pendulum: middle-row cards blasted on clean swings after the first */
+  pendulumCenterBlast: 2,
 } as const;
 
 /**

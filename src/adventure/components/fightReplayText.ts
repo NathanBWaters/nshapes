@@ -170,6 +170,11 @@ const LEGACY_TRICK_REF: Record<string, string> = {
   'Short fuse': 'weapon:long-fuse', 'Hot Potato': 'weapon:hot-potato', Bounty: 'weapon:bounty-poster',
   "Devil's Bargain": 'weapon:devils-bargain', Snowball: 'weapon:snowball', Mirror: 'weapon:mirror-shard',
   'Odd one out': 'weapon:odd-one-out', 'Glass Sword': 'weapon:glass-sword', 'Album complete': 'weapon:collectors-album', Tightrope: 'weapon:tightrope',
+  Lasso: 'weapon:card-lasso', Bowling: 'weapon:bowling-ball', 'STRIKE! ×5': 'weapon:bowling-ball',
+  Pendulum: 'weapon:board-pendulum', 'Long Shot': 'weapon:long-shot', BINGO: 'weapon:bingo-card',
+  'DOUBLE BINGO': 'weapon:bingo-card', Gravity: 'weapon:falling-tiles', 'Compactor Slam': 'weapon:trash-compactor',
+  'Giant Card': 'weapon:giant-card', 'Paint Splash': 'weapon:paint-roller', 'Neat Cluster': 'weapon:neat-freak',
+  'Polar Opposites': 'weapon:polar-opposites', 'Golden Egg': 'weapon:golden-goose',
 };
 
 export const loggedCardBonus = (c: FightLogCard): number => {
@@ -199,6 +204,8 @@ const EXACT_TAG_NOTES: Record<string, string> = {
   'Face-down': 'Was hidden face-down before this match.',
   Fused: 'Had an active fuse/countdown timer.',
   Dud: 'Dud card: corrupted board card.',
+  'Giant Card': 'Giant Card: merged 4 spots into one oversized card for ×3+ match damage.',
+  'Golden Egg': 'Golden Egg (Golden Goose): matching it cracked the egg for the rest of the wave.',
 };
 
 export const explainLogCard = (c: FightLogCard): { title: string; points: number; base: number; bonus: number; summary: string; notes: string[] } => {
