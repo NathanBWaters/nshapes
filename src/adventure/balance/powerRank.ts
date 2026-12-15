@@ -1,5 +1,5 @@
 /**
- * Unified 1.00x+ Power Ranking Engine for NShapes (Weapons, Evolutions, Fighters).
+ * Unified 1.00x+ Power Ranking Engine for TrioEvo (Weapons, Evolutions, Fighters).
  *
  * Pure TypeScript (zero React Native / UI / filesystem dependencies) so it can be reused
  * identically across CLI (`scripts/balance-power-rank.ts`), unit tests, and dev tools.
@@ -1562,7 +1562,7 @@ export const renderPowerRankMarkdown = (
   const includeAllEvos = opts.includeAllEvolutions ?? true;
   const includeMethodology = opts.includeMethodology ?? true;
 
-  out.push('# NShapes Power Rankings (`1.00×` Weakest-Anchored)', '');
+  out.push('# TrioEvo Power Rankings (`1.00×` Weakest-Anchored)', '');
   if (report.soloTester) {
     out.push(
       `> **[SOLO-TESTER]** Low-sample single-tester blending active (\`priorK = ${report.priorK}\`, \`minBlendFights = ${SOLO_TESTER_MIN_BLEND_FIGHTS}\`, uniform fight weights, low-N lift guard \`±0.50\` for \`n < 10\`, player-count-free credibility & alerts at \`fights >= ${SOLO_TESTER_DIVERGENCE_THRESHOLDS.minEffectiveN}\` / \`funCount >= ${SOLO_TESTER_DIVERGENCE_THRESHOLDS.minFunCount}\`).`,
@@ -1884,7 +1884,7 @@ export const renderPowerRankCompact = (
   const lines: string[] = [];
   const soloBanner = report.soloTester ? '[SOLO-TESTER] ' : '';
   lines.push(
-    `${soloBanner}NShapes Power Rankings (era=${report.currentEraId ?? 'n/a'}, minVer=${report.currentEraMinVersion ?? 'n/a'}, simVer=${report.simAnalyticsVersion || 'n/a'}, live=${report.hasLiveData ? 'blended' : 'sim-only'}, k=${report.priorK}${report.hasGauntletData ? ', gauntlet=on' : ''})`
+    `${soloBanner}TrioEvo Power Rankings (era=${report.currentEraId ?? 'n/a'}, minVer=${report.currentEraMinVersion ?? 'n/a'}, simVer=${report.simAnalyticsVersion || 'n/a'}, live=${report.hasLiveData ? 'blended' : 'sim-only'}, k=${report.priorK}${report.hasGauntletData ? ', gauntlet=on' : ''})`
   );
   for (const a of report.alerts.filter(x => x.kind === 'STALE_DATA' || x.kind === 'ABSOLUTE_COLLAPSE')) {
     lines.push(`WARN [${a.kind}] ${a.detail}`);

@@ -8,7 +8,7 @@ import { containsObjectionableLanguage, isProfaneText, safeDisplayNameForViewer 
 
 export { containsObjectionableLanguage, isProfaneText, safeDisplayNameForViewer };
 
-const BLOCKED_KEY = 'nshapes_social_blocked_players_v1';
+const BLOCKED_KEY = 'trioevo_social_blocked_players_v1';
 
 export interface BlockedSocialPlayer { playerId: string; displayName: string; blockedAt: number }
 

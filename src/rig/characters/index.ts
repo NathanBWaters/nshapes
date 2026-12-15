@@ -44,7 +44,7 @@ export {
 };
 
 /**
- * All 15 playable NShapes fighters on the unified front-facing 100x100 Mashimaro /
+ * All 15 playable TrioEvo fighters on the unified front-facing 100x100 Mashimaro /
  * mochi plush mannequin, ordered identically to `FIGHTERS` in `src/adventure/data/fighters.ts`.
  */
 export const CHARACTERS: readonly CharacterAppearanceDef[] = [

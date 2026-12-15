@@ -31,7 +31,7 @@ export function resolveAllowedAppBaseUrl(requestedUrl) {
   if (!requestedUrl || typeof requestedUrl !== 'string') return fallback;
   try {
     const { protocol, hostname, origin, pathname } = new URL(requestedUrl);
-    const isProd = hostname === 'trioevo.com' || hostname === 'www.trioevo.com' || (hostname === 'nathanbwaters.github.io' && pathname.startsWith('/nshapes'));
+    const isProd = hostname === 'trioevo.com' || hostname === 'www.trioevo.com' || (hostname === 'nathanbwaters.github.io' && pathname.startsWith('/trioevo'));
     if ((protocol === 'http:' || protocol === 'https:') && (isProd || (allowLocal && LOCAL_HOSTS.has(hostname)))) return `${origin}${pathname}`.replace(/\/+$/, '');
   } catch {}
   return fallback;
@@ -71,8 +71,8 @@ export async function closeWarmBrowser() {
 }
 
 function installPreClockHooks(jobPayload) {
-  window.__NSHAPES_CLIP_JOB__ = jobPayload;
-  window.__NSHAPES_CLIP_CONTROLLED__ = true;
+  window.__TRIOEVO_CLIP_JOB__ = jobPayload;
+  window.__TRIOEVO_CLIP_CONTROLLED__ = true;
   let s = 424242 >>> 0;
   Math.random = () => {
     s = (s + 0x6d2b79f5) | 0;
@@ -114,7 +114,7 @@ function installPostClockHooks(frameStepMs) {
   };
 
   window.__clipStep = async (virtualNow, stepMs, deepSettle) => {
-    window.__nshapesClipControl?.syncVirtualTimeMs(virtualNow);
+    window.__trioevoClipControl?.syncVirtualTimeMs(virtualNow);
     for (const a of document.getAnimations()) {
       let info = animStarts.get(a);
       if (!info) { info = { t0: virtualNow - stepMs }; animStarts.set(a, info); try { a.pause(); } catch {} }
@@ -167,7 +167,7 @@ export async function renderClipJob(job) {
   const startedAt = Date.now();
   if (!job?.replayBundle?.recordingJson || !job?.replayBundle?.saveSnapshotJson) throw new Error('Missing replayBundle.recordingJson or replayBundle.saveSnapshotJson.');
   const vp = resolveClipViewport(job), renderUrl = `${resolveAllowedAppBaseUrl(job.appBaseUrl)}/clip-render`;
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-clip-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-clip-'));
   const [rawVideoPath, wavPath, finalVideoPath] = ['video.mp4', 'audio.wav', 'final.mp4'].map((f) => path.join(tmpDir, f));
   const context = await (await getWarmBrowser()).newContext({
     viewport: { width: vp.cssWidth, height: vp.cssHeight }, deviceScaleFactor: vp.dpr, reducedMotion: 'no-preference',
@@ -193,7 +193,7 @@ export async function renderClipJob(job) {
 
     let ready = false, bootError = null;
     for (const deadline = Date.now() + 60_000; Date.now() < deadline;) {
-      const status = await page.evaluate(() => { const api = window.__nshapesClipControl; return api ? { ready: api.isReady(), error: api.getError() } : { ready: false, error: null }; }).catch(() => ({ ready: false, error: null }));
+      const status = await page.evaluate(() => { const api = window.__trioevoClipControl; return api ? { ready: api.isReady(), error: api.getError() } : { ready: false, error: null }; }).catch(() => ({ ready: false, error: null }));
       if (status.error) { bootError = status.error; break; }
       if (status.ready) { ready = true; break; }
       if (inflight > 0 && Date.now() - netAt < 3000) { await sleep(40); continue; }
@@ -203,7 +203,7 @@ export async function renderClipJob(job) {
     if (bootError) throw new Error(`Clip route reported error: ${bootError}`);
     if (!ready) throw new Error(`Timed out waiting for ${renderUrl} to hydrate replay${pageErrors.length ? ` (pageerror: ${pageErrors[0]})` : ''}.`);
 
-    const timeline = await page.evaluate(() => window.__nshapesClipControl?.getTimeline());
+    const timeline = await page.evaluate(() => window.__trioevoClipControl?.getTimeline());
     if (!timeline || !Number.isFinite(timeline.totalDurationMs) || timeline.totalDurationMs <= 0) throw new Error('Clip timeline was empty.');
 
     const totalDurationMs = Math.min(38_000, Math.max(2_000, Math.round(timeline.totalDurationMs)));
@@ -233,7 +233,7 @@ export async function renderClipJob(job) {
     ffmpegProc.stdin.end();
     await ffmpegDone;
 
-    const wavBase64 = await page.evaluate(() => window.__nshapesClipControl?.renderAudioWavBase64());
+    const wavBase64 = await page.evaluate(() => window.__trioevoClipControl?.renderAudioWavBase64());
     const hasAudio = typeof wavBase64 === 'string' && wavBase64.length > 64;
     if (hasAudio) {
       fs.writeFileSync(wavPath, Buffer.from(wavBase64, 'base64'));

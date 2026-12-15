@@ -1,6 +1,6 @@
 /**
  * Adaptive Synthwave Music Conductor driving all 5 synthwave soundtracks
- * (leaving Classic NShapes 100% frozen).
+ * (leaving Classic TrioEvo 100% frozen).
  */
 import { chip, foldFreq, type Space } from './chip';
 import { getActiveAudioConfig, type MusicLayerKey } from './config';

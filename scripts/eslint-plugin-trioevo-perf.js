@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Local ESLint v9 plugin enforcing NShapes' battery, UI-thread worklet, and
+ * Local ESLint v9 plugin enforcing TrioEvo' battery, UI-thread worklet, and
  * lifecycle guardrails across `src/**`.
  */
 

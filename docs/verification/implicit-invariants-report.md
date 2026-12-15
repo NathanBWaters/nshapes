@@ -1,4 +1,4 @@
-# NShapes (TrioEvo) — Formal Implicit Invariants Catalog, Proofs & Counterexamples
+# TrioEvo (TrioEvo) — Formal Implicit Invariants Catalog, Proofs & Counterexamples
 
 - **Audited Baseline:** Integrated 4-pillar tree on `origin/main` (`70887063`, `package.json` `v0.1.387`; initial audit on `e7342576` `v0.1.384`)
 - **Executable Verifier / Falsifier:** [`scripts/verify-invariants.ts`](../../scripts/verify-invariants.ts)
@@ -353,11 +353,11 @@ All 10 high-severity live counterexamples below were confirmed by running produc
 - **Root Cause:** `src/spire/save.ts` spreads raw parsed properties directly over defaults (`{ ...initial, ...parsed }`) without type/range sanitization, and `hydrateSpireRun` only checks a few top-level keys.
 - **Fix Recommendation:** Sanitize every numeric/boolean/array/record field explicitly in `hydrateSpireMeta()` and validate all required `SpireRun` fields (`Array.isArray(weapons)`, finite `hearts`/`maxHearts`/`coins`, valid `map`/`stats`) before returning non-null in `hydrateSpireRun()`.
 
-### INV-033 — Base64Url UTF-8 Bijection & `NSHAPES1` Backup Round-Trip + Tamper Detection
+### INV-033 — Base64Url UTF-8 Bijection & `TRIOEVO1` Backup Round-Trip + Tamper Detection
 - **Formal Statement:** For every valid Unicode scalar string $s$, `decodeBase64Url(encodeBase64Url(s)) === s` and output uses strictly RFC 4648 URL-safe alphabet (no `+`, `/`, `=`). For every save backup `code = encodeFullSaveBackup(adv, meta, run)`, `decodeFullSaveBackup(code).ok === true` and flipping any payload character yields `ok === false`.
 - **Code Locations:** `src/utils/codec.ts:77-115`, `src/adventure/saveShare.ts`
 - **Verdict:** **PROVED (Inductive / Structural)**
-- **Domain & Command:** 8 UTF-8 byte-width classes (ASCII through 4-byte emoji) + 150 `fast-check` Unicode strings + `NSHAPES1` round-trip & single-character tamper check (`INV-033` & `formalInvariantsSystems.test.ts`).
+- **Domain & Command:** 8 UTF-8 byte-width classes (ASCII through 4-byte emoji) + 150 `fast-check` Unicode strings + `TRIOEVO1` round-trip & single-character tamper check (`INV-033` & `formalInvariantsSystems.test.ts`).
 - **Proof Argument:** UTF-8 encoding followed by reversible 6-bit Base64Url grouping is a mathematical bijection on Unicode scalar sequences (lone UTF-16 surrogates cleanly return `null` per RFC 3629); FNV/checksum verification catches single-character tampering.
 
 ---

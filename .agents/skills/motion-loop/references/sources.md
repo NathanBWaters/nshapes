@@ -7,7 +7,7 @@ The loop is a translation: the practices people worked out for making code-rende
 - **Rexan Wong, "how to generate pro level motion graphic videos w/ opus"** (x.com/rexan_wong/status/2103707054108299437). Six steps: direct from a reference instead of describing a style; give the model a renderer so every frame is exact; use real components instead of invented ones; hand over the brand, real screenshots and a brain-dump and ask for three storyboard variants; approve one still per scene before anything moves; then give notes like a director, in camera words. "Everyone has the same model. The context you give it is what makes it look pro."
   - *Here:* the brief names a reference; three variants for hero moments; poses and the rest frame before motion; director's notes ([brief.md](brief.md)).
 - **rivvian, a list of 20 motion tools** (x.com/0xrivvian/status/2123019268933493062): LottieFiles' motion design skill, Motion's AI kit, Remotion's skills, Hairline, Anatomy, Blender agents, Three.js, React Three Rapier, React Postprocessing, three.quarks, Tweakpane, GSAP, Remotion, Manim, Lottie, Openverse, librosa, WhisperX, FFmpeg. "Easing → 3D → physics → sound → captions → export."
-  - *Here:* the three that are about craft rather than video plumbing were read in full and folded in (below). The rest are tools for rendered video and 3D; NShapes needs none of them, because its renderer is the game itself.
+  - *Here:* the three that are about craft rather than video plumbing were read in full and folded in (below). The rest are tools for rendered video and 3D; TrioEvo needs none of them, because its renderer is the game itself.
 
 ## What those posts point to
 

@@ -11,9 +11,26 @@ const os = require('os');
 const path = require('path');
 const { execSync } = require('child_process');
 
-const DEFAULT_REPO_ROOT = process.env.NSHAPES_REPO_ROOT || path.resolve(__dirname, '..');
-const GITHUB_RUNS_URL =
+const DEFAULT_REPO_ROOT = process.env.TRIOEVO_REPO_ROOT || process.env.NSHAPES_REPO_ROOT || path.resolve(__dirname, '..');
+const DEFAULT_GITHUB_RUNS_URL =
   'https://api.github.com/repos/NathanBWaters/nshapes/actions/runs?branch=main&per_page=5';
+
+function resolveGithubRunsUrl(repoRoot) {
+  try {
+    const raw = execSync('git remote get-url origin', {
+      cwd: repoRoot || DEFAULT_REPO_ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+    const match = raw.match(/github\.com[:/]+([^/]+)\/([^/]+?)(?:\.git)?$/i);
+    if (match) {
+      return `https://api.github.com/repos/${match[1]}/${match[2]}/actions/runs?branch=main&per_page=5`;
+    }
+  } catch {
+    // Fall back to default URL
+  }
+  return DEFAULT_GITHUB_RUNS_URL;
+}
 
 const WORKSPACE_EDIT_TOOLS = new Set(['edit_file', 'write_file']);
 const GIT_MUTATION_RE = /\bgit\s+(?:\S+\s+)*(?:commit|push|merge|rebase|cherry-pick)\b/;
@@ -30,7 +47,7 @@ function resolveStateFile(input, repoRoot) {
   }
   const safeId = String((input && input.conversationId) || 'default').replace(/[^a-zA-Z0-9._-]/g, '_');
   const repoTag = path.basename(repoRoot || DEFAULT_REPO_ROOT).replace(/[^a-zA-Z0-9._-]/g, '_');
-  return path.join(os.tmpdir(), 'nshapes-ci-gate', `${repoTag}-${safeId}`, 'ci-gate-state.json');
+  return path.join(os.tmpdir(), 'trioevo-ci-gate', `${repoTag}-${safeId}`, 'ci-gate-state.json');
 }
 
 function loadState(stateFile) {
@@ -148,7 +165,7 @@ function createDefaultDeps() {
     fetchJson: async (url, timeoutMs) => {
       const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
       const baseHeaders = {
-        'User-Agent': 'nshapes-ci-hook',
+        'User-Agent': 'trioevo-ci-hook',
         Accept: 'application/vnd.github+json',
       };
       let res = await fetch(url, {
@@ -240,7 +257,7 @@ async function inspectCommitCi(headSha, overrides) {
   const deps = withDeps(overrides);
   let runsData;
   try {
-    runsData = await deps.fetchJson(GITHUB_RUNS_URL, 10000);
+    runsData = await deps.fetchJson(resolveGithubRunsUrl(deps.repoRoot), 10000);
   } catch (err) {
     return {
       outcome: 'unavailable',

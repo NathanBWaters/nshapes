@@ -65,7 +65,7 @@ const LEGAL_PAGES = [
 const resolveStaticSiteUrl = (webPath: string, publicUrl: string, pathname?: string): string => {
   if (Platform.OS !== 'web') return publicUrl;
   const path = pathname ?? (typeof window !== 'undefined' && window.location ? window.location.pathname : '');
-  return path === '/nshapes' || path.startsWith('/nshapes/') ? `/nshapes${webPath}/` : webPath;
+  return path === '/trioevo' || path.startsWith('/trioevo/') ? `/trioevo${webPath}/` : webPath;
 };
 
 export const resolveDojoUrl = (pathname?: string): string =>

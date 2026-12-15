@@ -198,7 +198,7 @@ export default function DevSvgPipelinePage() {
   return (
     <View style={studioStyles.root} testID="dev-svg-pipeline">
       <StudioHeader
-        eyebrow="NSHAPES · /DEV/SVG-PIPELINE"
+        eyebrow="TRIOEVO · /DEV/SVG-PIPELINE"
         title="NANO BANANA → OMNI VIDEO → 100% SVG PIPELINE"
         onBack={() => router.push('/dev' as never)}
         backTestID="svg-pipeline-back"

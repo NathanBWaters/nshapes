@@ -1,4 +1,4 @@
-/** Unified 7-tab NShapes Audio Studio & Mixer (mounted inside Settings and at `/dev/sound`). */
+/** Unified 7-tab TrioEvo Audio Studio & Mixer (mounted inside Settings and at `/dev/sound`). */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {

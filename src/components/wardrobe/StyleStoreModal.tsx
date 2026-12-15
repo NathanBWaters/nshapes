@@ -1,5 +1,5 @@
 /**
- * Free Character Style Store (`StyleStoreModal`) — NShapes Tactile Storybook Locker.
+ * Free Character Style Store (`StyleStoreModal`) — TrioEvo Tactile Storybook Locker.
  * Live animated hero stage, 23-emotion bar, emotes, per-character MMKV loadouts,
  * responsive desktop split-stage & mobile portrait layout, and zero loops when closed.
  */

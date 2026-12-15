@@ -1,5 +1,5 @@
 /**
- * Act 1 -> Act 2 Weapon Icon Stamp & Morph Component for NShapes "Dopamine Max".
+ * Act 1 -> Act 2 Weapon Icon Stamp & Morph Component for TrioEvo "Dopamine Max".
  *
  * Pure GPU `transform`/`opacity` worklets, zero worklet allocations, `cancelAnimation`
  * cleanup, `fxMs` timing sync, reduced-motion static opacity fade, `pointerEvents="none"`.

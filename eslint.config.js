@@ -1,7 +1,7 @@
 // https://docs.expo.dev/guides/using-eslint/
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
-const nshapesPerfPlugin = require('./scripts/eslint-plugin-nshapes-perf');
+const trioevoPerfPlugin = require('./scripts/eslint-plugin-trioevo-perf');
 
 module.exports = defineConfig([
   expoConfig,
@@ -31,19 +31,19 @@ module.exports = defineConfig([
   {
     files: ['src/**/*.{ts,tsx}'],
     plugins: {
-      'nshapes-perf': nshapesPerfPlugin,
+      'trioevo-perf': trioevoPerfPlugin,
     },
     rules: {
-      'nshapes-perf/require-guarded-frame-callback': 'error',
-      'nshapes-perf/no-frame-loop-allocations': 'error',
-      'nshapes-perf/require-safe-infinite-animation': 'error',
-      'nshapes-perf/single-lifecycle-and-audio-gateway': 'error',
-      'nshapes-perf/no-row-text-overflow': 'error',
-      'nshapes-perf/no-backdrop-filter-on-animated-overlay': 'error',
-      'nshapes-perf/no-per-frame-canvas-alloc': 'error',
-      'nshapes-perf/single-reduced-motion-gateway': 'error',
-      'nshapes-perf/no-will-change-fanout': 'error',
-      'nshapes-perf/no-mix-blend-multiply-on-web': 'error',
+      'trioevo-perf/require-guarded-frame-callback': 'error',
+      'trioevo-perf/no-frame-loop-allocations': 'error',
+      'trioevo-perf/require-safe-infinite-animation': 'error',
+      'trioevo-perf/single-lifecycle-and-audio-gateway': 'error',
+      'trioevo-perf/no-row-text-overflow': 'error',
+      'trioevo-perf/no-backdrop-filter-on-animated-overlay': 'error',
+      'trioevo-perf/no-per-frame-canvas-alloc': 'error',
+      'trioevo-perf/single-reduced-motion-gateway': 'error',
+      'trioevo-perf/no-will-change-fanout': 'error',
+      'trioevo-perf/no-mix-blend-multiply-on-web': 'error',
     },
   },
   {

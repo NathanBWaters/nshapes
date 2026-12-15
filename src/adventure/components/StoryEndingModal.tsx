@@ -142,7 +142,7 @@ const StoryEndingModal: React.FC<{ visible: boolean; save: AdventureSave; onDone
             <Animated.View testID="ending-credits-card" style={[st.creditsWrap, beatCopyStyle]}>
               <WashiTape variant="gold" angle={-3} width={64} height={15} style={st.creditsTape} />
               <PaperSurface tone="cream" stitched foldedCorner="br" elevation="md" radius={14} style={st.creditsPaper} contentStyle={st.creditsContent}>
-                <Text style={st.creditsTitle}>NSHAPES · THE ALIEN INVASION</Text>
+                <Text style={st.creditsTitle}>TRIOEVO · THE ALIEN INVASION</Text>
                 <Text style={st.creditsLine}>{LEVELS.length} Campaign Battles · {defeatedOverlords}/3 Supreme Overlords · {rescuedCount} Rescued {rescuedCount === 1 ? 'Friend' : 'Friends'}</Text>
                 <Text style={st.creditsNote}>S.S. Galaxy Noggin unplugged! Built with joy for fast eyes, bold builds, and clever Matches.</Text>
               </PaperSurface>

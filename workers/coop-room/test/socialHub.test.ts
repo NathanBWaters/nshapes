@@ -132,7 +132,8 @@ describe('SocialHub Worker — Profiles, Mutual Friends, 3-Metric Leaderboards, 
 
     for (const [badName, expectedReason] of [
       ['A', 'too_short'], ['ThisUsernameIsWayTooLongForMobile', 'too_long'], ['https://evil.com', 'url_or_email'],
-      ['admin', 'reserved'], ['NShapes Official', 'reserved'], ['SuperFuck99', 'profanity'], ['Bad\u202EBiDi', 'invalid_chars'],
+      ['admin', 'reserved'], ['TrioEvo Official', 'reserved'],
+      ['TrioEvo Official', 'reserved'], ['NShapes Official', 'reserved'], ['SuperFuck99', 'profanity'], ['Bad\u202EBiDi', 'invalid_chars'],
     ] as const) {
       const errBody = await socialJson<{ error: string; reason?: string }>('/social/profile', { method: 'PATCH', token: player.token, body: { displayName: badName }, status: 400 });
       expect(errBody.reason).toBe(expectedReason);

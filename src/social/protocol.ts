@@ -1,5 +1,5 @@
 /**
- * NShapes Social, Leaderboards, Friends & Watchable Replays — Shared Protocol.
+ * TrioEvo Social, Leaderboards, Friends & Watchable Replays — Shared Protocol.
  * Pure TypeScript (zero React Native / DOM / Node deps) shared 1:1 between Worker & Client.
  */
 

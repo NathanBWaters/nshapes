@@ -1,4 +1,4 @@
-# NShapes — 10-Person Silent First-Timer Playtest Protocol (`[TP-20]`)
+# TrioEvo — 10-Person Silent First-Timer Playtest Protocol (`[TP-20]`)
 
 > **Sakurai Grounding:** Ep. `#246` (*Elementary School Playtesters* — invite fresh players, say nothing, and watch firsthand where they smile, freeze, or lose interest), Ep. `#226` (*Echo Chambers* — break out of self-reinforcing assumptions), Ep. `#021` (*Can You Explain That to the Customer?*), Ep. `#216` (*Average Equals Mediocre*), and Ep. `#218` (*Balance Monitoring Never Ends*).
 
@@ -16,7 +16,7 @@ Before adding any new balance-tuning script, bot-calibration math, or global `ba
 
 ## 2. Tester Recruitment Mix (10 Non-Developers)
 
-Recruit **10 people who have NEVER played NShapes** and are **NOT game developers** (zero teammates, zero people who watched you build the game):
+Recruit **10 people who have NEVER played TrioEvo** and are **NOT game developers** (zero teammates, zero people who watched you build the game):
 
 | Cohort Bucket | Count | Profile & Why They Matter |
 |---|---:|---|
@@ -42,7 +42,7 @@ Choose the cleanest fresh-save launch path for your session:
   *(Start server with `npm run web`. Note: `/dev/adventure?save=fresh` starts a brand-new save with zero stars, zero unlocks, and full cold-open StoryIntro → `1-1` flow.)*
 - **Live Web Build (Testing full MainMenu → Adventure entry):**
   ```text
-  https://nathanbwaters.github.io/nshapes/
+  https://trioevo.com/
   ```
   Open in a **brand-new Incognito / Private Browser Window** (or verify `Options → Reset Game → START OVER` before handing over the device) so `localStorage` / MMKV is 100% empty.
 
@@ -58,7 +58,7 @@ Choose the cleanest fresh-save launch path for your session:
 
 ### Opening Prompt (Read Aloud Verbatim Before Handing Over Device)
 
-> *"Thanks for helping test NShapes! I'm testing the game, not you — if anything feels confusing, weird, or frustrating, that's a bug I need to fix, not a mistake on your part. For the next 10 minutes, please just play normally and think out loud if you want. I'm going to stay completely quiet and take notes, so pretend I'm not here!"*
+> *"Thanks for helping test TrioEvo! I'm testing the game, not you — if anything feels confusing, weird, or frustrating, that's a bug I need to fix, not a mistake on your part. For the next 10 minutes, please just play normally and think out loud if you want. I'm going to stay completely quiet and take notes, so pretend I'm not here!"*
 
 ### Hard Silence Rules (Minutes `0:00` → `10:00`)
 

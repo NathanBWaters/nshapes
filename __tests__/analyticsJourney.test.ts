@@ -39,7 +39,7 @@ describe('analytics user journey, sessions & 1-event-per-game staging', () => {
   it('derives deterministic support playerCode and resets profile cleanly on identity reset', () => {
     const id1 = installId(), code1 = playerCode();
     expect(distinctId()).toBe(id1);
-    expect(code1).toMatch(/^NSH-[A-Z0-9]{8}$/);
+    expect(code1).toMatch(/^TRIO-[A-Z0-9]{8}$/);
     expect(playerCode()).toBe(code1);
     mockMap.set('analytics_distinct_id', 'linked-user-1');
     expect(distinctId()).toBe('linked-user-1');

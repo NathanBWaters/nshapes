@@ -1,6 +1,6 @@
 {
-  "name": "nshapes",
-  "version": "0.1.401",
+  "name": "trioevo",
+  "version": "0.1.402",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {

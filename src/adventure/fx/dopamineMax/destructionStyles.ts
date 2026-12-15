@@ -1,5 +1,5 @@
 /**
- * Physical Card-Destruction Choreography Specs for NShapes "Dopamine Max" mode.
+ * Physical Card-Destruction Choreography Specs for TrioEvo "Dopamine Max" mode.
  *
  * Defines all 16 `CardDestructionStyle`s with deterministic, worklet-safe scalar
  * choreography parameters fitting strictly inside `FX_BUDGET.ghostBreakMs`.

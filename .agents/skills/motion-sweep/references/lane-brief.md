@@ -7,15 +7,15 @@ A lane is a worktree with its own dev server, so one agent's half-finished edit 
 ```bash
 # from the main checkout; sibling folders, not nested ones (a nested worktree is linted and bundled with its parent)
 git fetch origin
-git worktree add -b motion-lane-a ../nshapes-motion-a origin/main
-cp -c -R node_modules ../nshapes-motion-a/node_modules        # macOS: an instant copy-on-write clone. Elsewhere: npm ci
-(cd ../nshapes-motion-a && npx expo start --web --port 8102)   # one port per lane; Claude Code: add a launch.json entry and preview_start it
+git worktree add -b motion-lane-a ../trioevo-motion-a origin/main
+cp -c -R node_modules ../trioevo-motion-a/node_modules        # macOS: an instant copy-on-write clone. Elsewhere: npm ci
+(cd ../trioevo-motion-a && npx expo start --web --port 8102)   # one port per lane; Claude Code: add a launch.json entry and preview_start it
 ```
 
 - Every motion command in that lane takes `--base http://localhost:8102`.
 - A lane commits to its own branch and does not push. The director lands it.
 - Before a lane starts its next surface: `git fetch origin && git reset --hard origin/main` (after its last commit has landed), so it builds on what the others shipped.
-- When the sweep ends: stop the servers, `git worktree remove ../nshapes-motion-a`, delete the lane branches.
+- When the sweep ends: stop the servers, `git worktree remove ../trioevo-motion-a`, delete the lane branches.
 
 One integration worktree (or the main checkout, if nobody else is working in it) is where commits are brought together, checked and pushed.
 
@@ -24,7 +24,7 @@ One integration worktree (or the main checkout, if nobody else is working in it)
 Fill in every bracket. A sub-agent knows only what this says.
 
 ```
-You are improving one animation surface of the NShapes game by running the repo's motion loop.
+You are improving one animation surface of the TrioEvo game by running the repo's motion loop.
 
 WORKSPACE  Work only in [ABSOLUTE PATH OF THE LANE WORKTREE]. Its web dev server is already
            running at [http://localhost:PORT]: pass --base [http://localhost:PORT] to every

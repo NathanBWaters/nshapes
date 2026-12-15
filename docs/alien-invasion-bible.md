@@ -1,6 +1,6 @@
-# NShapes: The Alien Invasion Bible
+# TrioEvo: The Alien Invasion Bible
 
-> **Canon Document** for NShapes' complete enemy overhaul from woodland critters to **playful, thrill-seeking sci-fi papercraft aliens** — covering civilization lore, brain-scale visual progression, the 5 Earth invasion zones, the opening cutscene & campaign script, the **Three Slay-the-Spire Finale Bosses**, and the **59-Battle Cosmetic Loot Overhaul**.
+> **Canon Document** for TrioEvo' complete enemy overhaul from woodland critters to **playful, thrill-seeking sci-fi papercraft aliens** — covering civilization lore, brain-scale visual progression, the 5 Earth invasion zones, the opening cutscene & campaign script, the **Three Slay-the-Spire Finale Bosses**, and the **59-Battle Cosmetic Loot Overhaul**.
 >
 > - **Machine-readable 78-enemy roster & 468 Nano Banana 3 prompts:** [`docs/alien-roster-manifest.json`](./alien-roster-manifest.json)
 > - **Permanent art & prompt engineering skill:** [`.agents/skills/alien-enemy-craft/SKILL.md`](../.agents/skills/alien-enemy-craft/SKILL.md)
@@ -15,7 +15,7 @@ Welcome to **The Cerebrum Armada** (self-styled as **"The Big-Brain Joyride"**):
 
 They trashed the meadows, toppled barns while practicing saucer wheelies, raided every garage and thrift store in sight, and beamed our animal friends (**Sly Fox, Corgi, Panda, Emperor Penguin, Axolotl, Cairn Turtle, Ember Tiger, Plump Pig, Bandit Raccoon, Crafty Platypus, Chill Capybara, Sleepy Sloth, March Hare, and Monkey**) into glowing **Claw-Machine Abduction Pods** like prized arcade plushies. Worse yet, their clumsy saucer stunts scattered the **Golden Pod-Release Keys** all along the roads between invasion zones!
 
-### Why NShapes Is the ONLY Way to Beat Them ("The Tri-Pattern Brain-Melt Paradox")
+### Why TrioEvo Is the ONLY Way to Beat Them ("The Tri-Pattern Brain-Melt Paradox")
 
 Ordinary bonks, scratches, and slapstick tackles bounce right off alien saucer-shields. Their entire species runs on **Neuro-Geometric Computing** — their brains literally think in pure combinatorics of **Shape, Color, Number, and Shading**:
 
@@ -23,7 +23,7 @@ Ordinary bonks, scratches, and slapstick tackles bounce right off alien saucer-s
 - **3 Geometric Shapes:** **Circle** (`oval`), **Triangle** (`diamond`), and **Bolt** (`squiggle`)
 - **Counts & Shading:** **1 · 2 · 3** shapes and **Solid · Striped · Open** fills
 
-When **Orange Tabby** and the rescued animal squad lock in a valid **3-Card NShapes Match**, the board fires a **Harmonic Logic Pulse** directly into the alien's cranium. Their brains can't ignore a clean pattern — every match forces an involuntary cerebral overclock:
+When **Orange Tabby** and the rescued animal squad lock in a valid **3-Card TrioEvo Match**, the board fires a **Harmonic Logic Pulse** directly into the alien's cranium. Their brains can't ignore a clean pattern — every match forces an involuntary cerebral overclock:
 
 - **1–50 Damage (`hit_light`, `300 ms` hold):** A startled brain-hiccup — antennae twitch, eyes squint in disbelief (*"Wait—those three ACTUALLY matched?!"*), scavenged hat tilts sideways.
 - **51–199 Damage (`hit_medium`, `420 ms` hold):** A full cartoon logic-jolt — crossed googly eyes, brain bouncing inside its glass jar, saucer jolting mid-hover, sparks popping off their dish-antennae.
@@ -75,7 +75,7 @@ Every alien silhouette communicates its intellect tier at a single glance:
    - **Style Anchors:** `ref-06-boombox-jammer.jpg`, `ref-02-brain-bot-bowtie.jpg`, `ref-03-psychic-lotus-throne.jpg`.
 
 4. **Brain Tier 4 · Caste: *Cerebral Aristocrats* (World 4 — Frozen Peaks)**
-   - **Brain Silhouette:** Comically enormous coral-crested, faceted-crystal, or cryo-cooled megacraniums, 4–7 hypnotic eyes, levitating bio-rocket lotus thrones, psychic third-eye crowns, and **glowing NShapes game cards & shapes orbiting effortlessly around them!**
+   - **Brain Silhouette:** Comically enormous coral-crested, faceted-crystal, or cryo-cooled megacraniums, 4–7 hypnotic eyes, levitating bio-rocket lotus thrones, psychic third-eye crowns, and **glowing TrioEvo game cards & shapes orbiting effortlessly around them!**
    - **Relic Vibe:** High-tech cryo-collars, disco-ball prism helmets, rotary-phone hyper-comms, vintage monocles, wizard regalia, arcade joysticks.
    - **Style Anchors:** `ref-03-psychic-lotus-throne.jpg`, `ref-04-cosmic-hydra-portal.jpg`.
 
@@ -85,11 +85,11 @@ Every alien silhouette communicates its intellect tier at a single glance:
 
 ---
 
-## 3. The 5 Earth Invasion Zones (Mapping to NShapes Biomes)
+## 3. The 5 Earth Invasion Zones (Mapping to TrioEvo Biomes)
 
 | World | Biome (`biomes.ts`) | Invasion Zone Theme | What the Aliens Did Here | Brain Tier |
 |---|---|---|---|---|
-| **1** | **Sunny Meadow** (`meadow`) | *Touchdown Picnic Zone* | Rookie Bloop-Cadets crash-landed first, mowed geometric crop-circles shaped like NShapes cards, raided picnic baskets for wooden spoons, and left Golden Pod Keys lying around. | Tier 1 (*Pea-Brains*) |
+| **1** | **Sunny Meadow** (`meadow`) | *Touchdown Picnic Zone* | Rookie Bloop-Cadets crash-landed first, mowed geometric crop-circles shaped like TrioEvo cards, raided picnic baskets for wooden spoons, and left Golden Pod Keys lying around. | Tier 1 (*Pea-Brains*) |
 | **2** | **Whispering Woods** (`woods`) | *Salvage Scrapyard Grove* | Dome-Bots and Saucer-Worms turned the forest into a bustling scrap-tinkering camp, stringing cobweb laser-tripwires, stuffing sheds full of junk duds, and strapping alarm clocks onto cards. | Tier 2 (*Glass Jars & Saucers*) |
 | **3** | **Ember Canyon** (`canyon`) | *Retro Arcade Crater* | Boom-Wave Hustlers dropped neon party barges and prize-claw flea markets into the canyon; their colossal boombox waves trigger 4D **Shading Surges** while wave-gangs try to tax your coins and sabotage your belt. | Tier 3 (*Dish-Domes & Signal-Jammers*) |
 | **4** | **Frozen Peaks** (`peaks`) | *Cryo-Observatory Spire* | Giant psychic brains run dangerously hot when calculating 4D odds! The Cerebral Aristocrats flash-froze the mountain range into a liquid-nitrogen supercomputer, reclining on rocket-lotus thrones while juggling holographic cards. | Tier 4 (*Mega-Craniums & Psychics*) |
@@ -111,9 +111,9 @@ Designed for crisp mobile readability in `src/adventure/data/story.ts` & `StoryI
    - **Body:** *"Playful big-brained aliens trashed the valley, beamed your friends into Claw Pods, and dropped Golden Keys everywhere!"*
    - **Visual Staging:** Swirling papercraft saucer beams over Sunny Meadow; Bloop-Cadets waving wooden spoons & toilet plungers while laughing saucers tow glowing bubble-pods holding **Sly Fox, Corgi, Panda, Emperor Penguin, and Axolotl**; shiny Golden Pod Keys tumbling down the meadow road.
 2. **Beat 2 (`scene: 'keys'`) — The Brain-Melt Discovery**
-   - **Title:** *"Only NShapes can short-circuit their brains!"*
+   - **Title:** *"Only TrioEvo can short-circuit their brains!"*
    - **Body:** *"Their forcefields bounce punches—but matching Shapes & Colors overloads alien brains! Beat them to steal their cosmic loot and free your crew!"*
-   - **Visual Staging:** A glowing 3-card NShapes Match (Orange Circle, Blue Triangle, Pink Bolt) zapping a startled glass-dome Brain-Bot into hilarious cartoon cross-eyed sparks as a Golden Pod Key pops free.
+   - **Visual Staging:** A glowing 3-card TrioEvo Match (Orange Circle, Blue Triangle, Pink Bolt) zapping a startled glass-dome Brain-Bot into hilarious cartoon cross-eyed sparks as a Golden Pod Key pops free.
 3. **Beat 3 (`scene: 'hero'`, `spoken: true`) — Orange Tabby Jumps In**
    - **Title:** *"I'm Orange Tabby—time to crash THEIR party!"*
    - **Body:** *"Scout Bloop is blocking the road with a stolen wooden spoon. Let's jump in and melt that tiny brain!"*
@@ -131,7 +131,7 @@ Designed for crisp mobile readability in `src/adventure/data/story.ts` & `StoryI
 - **`5-5` (The Supreme Finale Overlords):** *"Brain-melt achieved! The S.S. Galaxy Noggin hits the party-brakes and pops every Abduction Pod wide open!"*
 
 ### Campaign Ending Ceremony (`STORY_ENDING_BEATS`)
-1. **`star_restored` — Eyebrow:** `MOTHERSHIP UNPLUGGED` · **Title:** *"The Galaxy Noggin admits defeat!"* · **Body:** *"Dizzy and delighted by the best card battle in the cosmos, All the Brains declares Earth a protected 5-Star NShapes Sanctuary and opens every pod."*
+1. **`star_restored` — Eyebrow:** `MOTHERSHIP UNPLUGGED` · **Title:** *"The Galaxy Noggin admits defeat!"* · **Body:** *"Dizzy and delighted by the best card battle in the cosmos, All the Brains declares Earth a protected 5-Star TrioEvo Sanctuary and opens every pod."*
 2. **`reunion` — Eyebrow:** `CREW REUNITED` · **Title:** *"Friends home—and keeping all the alien swag!"* · **Body:** *"Every rescued friend gathers in Sunny Meadow rocking prism headbands, saucer belts, and scavenged cosmic loot."*
 3. **`credits` — Eyebrow:** `THANK YOU FOR PLAYING` · **Title:** *"The rematch never ends!"* · **Body:** *"Chase ★★★ across all 59 battles, collect every Style Store relic, or challenge all THREE Supreme Overlords atop Starfall Summit!"*
 
@@ -139,16 +139,16 @@ Designed for crisp mobile readability in `src/adventure/data/story.ts` & `StoryI
 
 ## 5. The Three Slay-the-Spire Finale Bosses
 
-Just like *Slay the Spire*'s iconic Act 3 boss trio (where the boss icon perched at the top of the map tells you *how* to draft your build!), NShapes now features **THREE wildly distinct, mind-blowingly detailed Cosmic Alien Overlords** shared across **Starfall Summit** AND **Adventure Mode's `5-5` Mothership Finale**:
+Just like *Slay the Spire*'s iconic Act 3 boss trio (where the boss icon perched at the top of the map tells you *how* to draft your build!), TrioEvo now features **THREE wildly distinct, mind-blowingly detailed Cosmic Alien Overlords** shared across **Starfall Summit** AND **Adventure Mode's `5-5` Mothership Finale**:
 
 | Dimension | Boss 1: **All the Brains** (`all-the-brains`) | Boss 2: **Nebula Tri-Hydra** (`nebula-tri-hydra`) | Boss 3: **Chrono-Architect Zero** (`chrono-architect-zero`) |
 |---|---|---|---|
 | **Role & Legacy Map** | **Supreme Mastermind Climax** (Adventure `5-5` Story Headline Boss & Summit Boss Pool #1) | **3-Phase Galaxy Vortex** (`legacyKey: "The Hydra"`, Adventure `5-5` Tri-Phase Boss & Summit Boss Pool #2) | **Time-Bending Relic Titan** (Adventure `5-5` Apex Overlord & Summit Boss Pool #3) |
-| **Visual Silhouette** | Colossal celestial glass-orrery dome housing **7 interlocking glowing pastel brains** (grumpy-cute tiny-crowned Alpha Brain at center + 6 orbiting satellite mini-brains each wearing a tiny Earth relic!), tethered by psychic beams to orbiting 4D NShapes cards. | Direct epic evolution of `ref-04`: **3 towering cosmic purple horned alien dragon-heads** bursting from a swirling spiral galaxy portal, crowned by crackling **Orange / Blue / Pink** NShapes lightning halos with glowing translucent star-brain crests. | Towering **6-armed celestial clockwork grandmaster** inside spinning brass astrolabe rings; head is an inverted **crystal hourglass cranium** full of swirling stardust-pink brain-lobes & golden time-sand, crowned with a stolen cuckoo-clock topper, juggling giant alarm clocks & arcade sticks. |
+| **Visual Silhouette** | Colossal celestial glass-orrery dome housing **7 interlocking glowing pastel brains** (grumpy-cute tiny-crowned Alpha Brain at center + 6 orbiting satellite mini-brains each wearing a tiny Earth relic!), tethered by psychic beams to orbiting 4D TrioEvo cards. | Direct epic evolution of `ref-04`: **3 towering cosmic purple horned alien dragon-heads** bursting from a swirling spiral galaxy portal, crowned by crackling **Orange / Blue / Pink** TrioEvo lightning halos with glowing translucent star-brain crests. | Towering **6-armed celestial clockwork grandmaster** inside spinning brass astrolabe rings; head is an inverted **crystal hourglass cranium** full of swirling stardust-pink brain-lobes & golden time-sand, crowned with a stolen cuckoo-clock topper, juggling giant alarm clocks & arcade sticks. |
 | **Signature Mechanic** | **Hive-Mind Sync & Synapse Overload**: Every 20s links 3 board cards with glowing **Synapse Chains** and broadcasts a **Brainwave Audit** (dampening your last-repeated pattern until you match a different trait). Matching all 3 Synapse cards triggers **Brain-Melt Overload** (`×2.5` burst + `6s` Stagger)! | **3-Phase Tri-Cortex Escalation** (exact `5-5` phased engine): **Head I (Blue)** shifts card traits every 10s + 14s Countdowns; **Head II (Pink)** plants Nebula Bombs + rapid `1-2-3` Snap Parries; **Head III (Orange Alpha)** triggers 4D Shading Surge + All-Unique Counter + Cosmic Gravity Slam (`−2 ♥`). | **Temporal Pendulum (Hyper-Era ↔ Stasis-Era)**: Swings every 15s between **HYPER-ERA** (clock runs `1.6×`, matches hit `+50%` harder) and **STASIS-ERA** (clock freezes `8s`, 2 rows enter Temporal Ice while every match charges a massive **Time-Shatter Burst** released when Stasis snaps!). |
 | **Counter-Parry Cadence** | *Cerebral Override* — alternates **All Unique (`all_different`)** and **Exact 2 Same (`exact_same: 2`)** (`−2 ♥` Heavy Slam if unparried). | *Hydra Apocalypse* — **1-2-3 Numbers (`diff_number`)** on Head II, escalating to **All Unique (`all_different`)** with Boss Enrage below 50% HP on Head III. | *Chrono-Paradox* — **Exact 2 Diff (`exact_diff: 2`)** in Hyper-Era, **Same Number (`same_number`)** in Stasis-Era; Perfect Parry steals **+8s** right out of Zero's hourglass! |
 | **Deck Archetype Tested** | **Adaptability & Multi-Trait Mastery** — punishes single-pattern autopilot; rewards versatile Rainbow/Mark/Evolution builds. | **Endurance & Full-Kit Scaling** — punishes glass-cannon openers that gas out before Phase III; rewards Evolutions, Board-Slot Power, and clean multi-phase defense. | **Tempo Control & Burst Timing** — punishes erratic panic-matching; rewards banking big hits for Hyper-Era multipliers and cleanly charging Time-Shatter during Stasis-Era. |
-| **Worn Cosmetic Drops** | **Galaxy-Brain Orrery Dome** (`all_brains_dome`, Hat) + **Orbiting Mind-Reader Cards** (`orbiting_mind_cards`, Cape) + **Supreme Prism Baton** (`scepter_of_nshapes`, Prop). | **Tri-Cortex Lightning Halo** (`tri_lightning_halo`, Hat) + **Nebula Vortex Cloak** (`galaxy_portal_cape`, Cape) + **Tri-Cortex Prism Collar** (`prism_collar_crest`, Neck). | **Hourglass Chrono-Brain Dome** (`hourglass_brain_helm`, Hat) + **Chrono Astrolabe Rings** (`astrolabe_time_rings`, Cape) + **Twin-Bell Alarm Scepter** (`retro_alarm_staff`, Prop). |
+| **Worn Cosmetic Drops** | **Galaxy-Brain Orrery Dome** (`all_brains_dome`, Hat) + **Orbiting Mind-Reader Cards** (`orbiting_mind_cards`, Cape) + **Supreme Prism Baton** (`scepter_of_trioevo`, Prop). | **Tri-Cortex Lightning Halo** (`tri_lightning_halo`, Hat) + **Nebula Vortex Cloak** (`galaxy_portal_cape`, Cape) + **Tri-Cortex Prism Collar** (`prism_collar_crest`, Neck). | **Hourglass Chrono-Brain Dome** (`hourglass_brain_helm`, Hat) + **Chrono Astrolabe Rings** (`astrolabe_time_rings`, Cape) + **Twin-Bell Alarm Scepter** (`retro_alarm_staff`, Prop). |
 | **Code Motion Layers** | `brain_pulse`, `orbiting_cards`, `orbiting_shapes`, `rotating_eye`, `spark_burst`, `dizzy_stars` | `lightning_halo`, `orbiting_shapes`, `brain_pulse`, `spark_burst`, `dizzy_stars` | `orbiting_cards`, `brain_pulse`, `ufo_hover_beam`, `rotating_eye`, `spark_burst`, `dizzy_stars` |
 
 ### Integration Across Both Modes
@@ -163,8 +163,8 @@ Just like *Slay the Spire*'s iconic Act 3 boss trio (where the boss icon perched
 1. **100% Adventure Coverage:** Every single one of the **59 campaign Adventure levels** (`46` main levels + `13` side branches) grants **1–3 wearable Style Store cosmetics**!
 2. **Explicit Practice Exclusion:** Level **`1-4D` (*The Back Field* — `Training Dummy` → Cardboard UFO Dummy)** is a 0-reward sandbox (`rewards: NOTHING`) and therefore grants `0` cosmetics (documented explicitly in both this Bible and `alien-roster-manifest.json`).
 3. **100% Visual Honesty ("See It on the Alien, Win It for Your Fighter!"):** Every cosmetic dropped by a battle is **visibly worn or held by that battle's alien** in its `idle`, `closeup`, `hit_*`, and `defeated` artwork. To ensure zero visual overlap, every single alien's dropped cosmetics sit on **non-colliding wearable slots** (never two hats or two props on the same standee!).
-4. **Zero Generic Filler:** All **91 NEW cosmetics** (paired with **36 timeless existing Style Store items** = **127 unique Adventure battle drops**, zero duplicates, zero slot collisions!) fall into three iconic NShapes buckets:
-   - **`game` (33 items):** Pure NShapes card/weapon/mechanic gear (*Prism Crystal Headband, Orbiting Mind-Reader Cards, Tri-Shape Diadem, Holo-Foil Shimmer Cape, Shading Surge Scarf, Multiplier Scouter Visor, Blast-Powder Bandolier, Sticky Piñata Pack, Tri-Cortex Prism Collar, Supreme Prism Baton*, etc.).
+4. **Zero Generic Filler:** All **91 NEW cosmetics** (paired with **36 timeless existing Style Store items** = **127 unique Adventure battle drops**, zero duplicates, zero slot collisions!) fall into three iconic TrioEvo buckets:
+   - **`game` (33 items):** Pure TrioEvo card/weapon/mechanic gear (*Prism Crystal Headband, Orbiting Mind-Reader Cards, Tri-Shape Diadem, Holo-Foil Shimmer Cape, Shading Surge Scarf, Multiplier Scouter Visor, Blast-Powder Bandolier, Sticky Piñata Pack, Tri-Cortex Prism Collar, Supreme Prism Baton*, etc.).
    - **`alien` (30 items):** Playful sci-fi alien-tech gear (*Glass Brain-Jar Helmet, Twin Satellite-Dish Antennae, Psychic Third-Eye Gem, Hover-Saucer Belt Ring, Anti-Gravity Orbit Ring, Coral-Cortex Crown, Rocket-Lotus Thruster Pod, Tri-Cortex Lightning Halo, Galaxy-Brain Orrery Dome, Hourglass Chrono-Brain Dome*, etc.).
    - **`human_salvage` (28 items):** Hilariously misunderstood Earth household junk (*Wooden Spoon Scepter, Toilet-Plunger Wand, Imperial Plunger Hat, Scavenged Retro Boombox, Tin-Foil Telepathy Crown, Kitchen Colander Helmet, Traffic-Cone Command Hat, Chrome Pop-Up Toaster Suit, Groovy Lava-Lamp Pack, Mirror Disco-Ball Dome, Arcade Control Stick*, etc.).
 5. **Legacy Compatibility:** Existing animal-themed cosmetics from `src/rig/cosmetics/` (such as `bunny_ears_headband`, `clover_leaf_collar`, `prickle_quill_scarf`, `lily_pad_cloak`, `pond_frog_pack`, `acorn_forager_vest`) remain registered in `src/rig/cosmetics/` so existing player saves never break, transitioning cleanly to **Bonus Critter Fan-Souvenirs** (Starter / Bounty / Summit bonus unlocks), while timeless non-animal cosmetics (`wizard_hat`, `dapper_bowtie`, `rubber_duck_perch`, `rubber_chicken`, `astronaut_suit`, `jet_pack`, `monocle`, `starburst_shades`, `heart_glasses`, `scholar_glasses`, `sunbeam_shades`, `gecko_goggles`, `party_cone`, `chef_toque`, `cowboy_hat`, `viking_helm`, `royal_crown`, `golden_halo`, `angel_wings`, `fairy_wings`, `wizard_robe`, `magic_wand`, `ninja_gi`, `knight_tunic`, `pirate_vest`, `rainbow_sweater`, `lollipop`, `frog_bucket_hat`, `sleepy_nightcap`, `explorer_neckerchief`, `red_bell_collar`, `tiny_green_fedora`, `striped_fringe_scarf`, `chunky_knit_muffler`, `cozy_scarf_tails`, `ribbed_knit_beanie`, `explorer_cap`, `perched_tangerine`, `sprout_leaf`, `cozy_hoodie`) stay right on thematic aliens!
@@ -257,7 +257,7 @@ Just like *Slay the Spire*'s iconic Act 3 boss trio (where the boss icon perched
 | `album_stamp_visor` | Collector Prism Monocle | `eyewear` | `game` | `5-4` (Viceroy Quill-Star) |
 | `all_brains_dome` | Galaxy-Brain Orrery Dome | `hat` | `alien` | `5-5` (All the Brains) |
 | `orbiting_mind_cards` | Orbiting Mind-Reader Cards | `cape` | `game` | `5-5` (All the Brains) |
-| `scepter_of_nshapes` | Supreme Prism Baton | `prop` | `game` | `5-5` (All the Brains) |
+| `scepter_of_trioevo` | Supreme Prism Baton | `prop` | `game` | `5-5` (All the Brains) |
 | `tri_lightning_halo` | Tri-Cortex Lightning Halo | `hat` | `alien` | `5-5` (Nebula Tri-Hydra) |
 | `galaxy_portal_cape` | Nebula Vortex Cloak | `cape` | `alien` | `5-5` (Nebula Tri-Hydra) |
 | `prism_collar_crest` | Tri-Cortex Prism Collar | `neck` | `game` | `5-5` (Nebula Tri-Hydra) |

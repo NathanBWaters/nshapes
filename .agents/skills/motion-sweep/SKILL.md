@@ -1,6 +1,6 @@
 ---
 name: motion-sweep
-description: Use when asked to improve, audit or polish NShapes animations across the whole game or a whole area, to run the motion loop over many surfaces, to work on motion unattended or overnight, or to direct sub-agents doing animation work.
+description: Use when asked to improve, audit or polish TrioEvo animations across the whole game or a whole area, to run the motion loop over many surfaces, to work on motion unattended or overnight, or to direct sub-agents doing animation work.
 ---
 
 # Motion sweep

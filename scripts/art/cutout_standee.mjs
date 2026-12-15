@@ -31,7 +31,7 @@ function forNeighbors4(idx, width, height, fn) {
 function loadPngBuffer(inputPath) {
   const buf = fs.readFileSync(inputPath);
   if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return PNG.sync.read(buf);
-  const tmpPng = path.join(os.tmpdir(), `nshapes-decode-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.png`);
+  const tmpPng = path.join(os.tmpdir(), `trioevo-decode-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.png`);
   try {
     execFileSync('python3', ['-c', 'import sys; from PIL import Image; Image.open(sys.argv[1]).convert("RGBA").save(sys.argv[2], "PNG")', inputPath, tmpPng], { stdio: 'pipe' });
     return PNG.sync.read(fs.readFileSync(tmpPng));
@@ -207,7 +207,7 @@ function normalizeAndEncodeWebp({ cutoutPng, bbox, outWebpPath, outPngPath = nul
     pasteY = baselineY - Math.max(1, Math.round(trimH * scale));
   }
   const dstW = Math.max(1, Math.round(trimW * scale)), dstH = Math.max(1, Math.round(trimH * scale));
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-standee-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-standee-'));
   const tmpCutoutPng = path.join(tmpDir, 'cutout.png'), tmpNormPng = path.join(tmpDir, 'norm.png');
 
   try {

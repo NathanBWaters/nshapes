@@ -21,7 +21,7 @@ import {
 } from './defaults';
 
 export * from './defaults';
-export const AUDIO_CONFIG_STORAGE_KEY = 'nshapes_audio_config_v1';
+export const AUDIO_CONFIG_STORAGE_KEY = 'trioevo_audio_config_v1';
 
 // ─── Pure Deep Clone & Equality Helpers ─────────────────────────────────────
 

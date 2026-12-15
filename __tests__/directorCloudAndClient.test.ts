@@ -241,7 +241,7 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
   });
 
   it('runs async container jobs, caches MP4 to disk/memory, exempts cache hits from rate limit, and sets headers', async () => {
-    const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-dir-test-'));
+    const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-dir-test-'));
     let pipelineRuns = 0;
     try {
       const mgr = directorJobsMod.createDirectorJobManager({
@@ -356,7 +356,7 @@ describe('Cloudflare Worker Shard Routing, Edge Cache, R2 & Container Async Jobs
       expect(blockedRes.status).toBe(429);
       expect(Number(blockedRes.headers.get('Retry-After'))).toBeGreaterThan(0);
 
-      const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-dir-fps-'));
+      const tmpCache = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-dir-fps-'));
       try {
         const noopPipeline = async ({ outPath }: { outPath: string }) => { fs.writeFileSync(outPath, Buffer.from(mp4Bytes)); return { actualDurationMs: 30_000, renderMs: 50 }; };
         const macMgr = directorJobsMod.createDirectorJobManager({ mode: 'mac', cacheDir: tmpCache, runPipeline: noopPipeline });

@@ -73,7 +73,7 @@ export const intoFight = async (page, h, level) => {
  */
 export const findCards = (page, mode = true) =>
   page.evaluate(spec => {
-    const run = window.__nshapesRun;
+    const run = window.__trioevoRun;
     if (!run || !run.board) return null;
     const { board, attributes } = run;
     const isSet = (a, b, c) => attributes.every(k => new Set([a[k], b[k], c[k]]).size !== 2);

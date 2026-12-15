@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Reusable Nano Banana 3 asset post-processing & QA helper for NShapes.
+Reusable Nano Banana 3 asset post-processing & QA helper for TrioEvo.
 
 Supports:
   1. `pack`:   Official alpha cleanup (alpha < 16 -> 0), optional tight alpha trim,

@@ -84,7 +84,7 @@ async function handleClipRender(req: Request, env: Env, ctx?: ExecutionContext):
   const { bodyText, parsed } = body;
   const vp = resolveClipViewport({ format: parsed.format, viewportWidth: parsed.viewportWidth, viewportHeight: parsed.viewportHeight, fps: parsed.fps });
   const edgeCache = typeof caches !== 'undefined' ? ((caches as unknown as { default?: Cache }).default ?? null) : null;
-  const cacheReq = edgeCache && parsed.replayId ? new Request(`https://clips.nshapes.internal/${buildClipCacheKey(parsed.replayId, vp)}`, { method: 'GET' }) : null;
+  const cacheReq = edgeCache && parsed.replayId ? new Request(`https://clips.trioevo.internal/${buildClipCacheKey(parsed.replayId, vp)}`, { method: 'GET' }) : null;
   if (edgeCache && cacheReq) {
     const hit = await edgeCache.match(cacheReq);
     if (hit) {

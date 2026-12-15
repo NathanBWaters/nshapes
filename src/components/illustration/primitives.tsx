@@ -8,7 +8,7 @@ export const STROKE = COLORS.slateCharcoal;
 export const SILHOUETTE_INK = COLORS.deepOnyx;
 
 export interface OverheadShadeDefsProps { id?: string; highlightOpacity?: number; shadowOpacity?: number }
-export function OverheadShadeDefs({ id = 'nshapes-overhead-shade', highlightOpacity = 0.22, shadowOpacity = 0.18 }: OverheadShadeDefsProps) {
+export function OverheadShadeDefs({ id = 'trioevo-overhead-shade', highlightOpacity = 0.22, shadowOpacity = 0.18 }: OverheadShadeDefsProps) {
   return (
     <Defs>
       <LinearGradient id={id} x1="0.14" y1="0.06" x2="0.86" y2="0.94">

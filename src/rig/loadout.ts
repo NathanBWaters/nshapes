@@ -30,10 +30,15 @@ export function createEmptyLoadout(): WardrobeLoadout {
   };
 }
 
+const LEGACY_COSMETIC_ID_MAP: Readonly<Record<string, string>> = {
+  scepter_of_nshapes: 'scepter_of_trioevo',
+};
+
 export function cleanLoadoutId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
-  return trimmed.length > 0 && trimmed.length <= 64 ? trimmed : null;
+  if (trimmed.length === 0 || trimmed.length > 64) return null;
+  return LEGACY_COSMETIC_ID_MAP[trimmed] ?? trimmed;
 }
 
 export function cleanEyeStyle(raw: unknown): EyeStyleSelection {

@@ -23,7 +23,7 @@ Write all seven every round, like `7/6/5/6/7/6/8`. An 8 means this:
 | 3 | **Motion** | No linear move on position or scale. Every spring settles. Nothing pops in or out on the strip. Things that travel far follow an arc. Exits are shorter than entrances. |
 | 4 | **Staging** | One hero per beat. Everything else starts later, travels less, or holds still. No two big moves compete for the eye. Not more than a third of what is on screen moves at once. |
 | 5 | **Rhythm** | No dead stretch. Nothing arrives all at once. Steps of a chain overlap (the next starts when the last is 30–50% done). The payoff gets a breath of stillness before it lands. The total length fits how often it is seen: something seen on every Set is over in well under a second. |
-| 6 | **Identity** | It looks like NShapes (ink outlines, paper, a playful game that hits hard) and like its sibling effects, and uses nothing from the banned list below. The same event looks the same wherever it happens. |
+| 6 | **Identity** | It looks like TrioEvo (ink outlines, paper, a playful game that hits hard) and like its sibling effects, and uses nothing from the banned list below. The same event looks the same wherever it happens. |
 | 7 | **Sync and safety** | Each sound lands on its picture's frame or one frame after, never before. Reduced motion keeps the meaning and drops the movement. Only transform and opacity animate. No flash more than 3 times a second. A second capture gives the same frames. |
 
 Scores under 8 need a note. A score of 8 or more on round 1 needs a second look at the strip: you probably graded the idea.

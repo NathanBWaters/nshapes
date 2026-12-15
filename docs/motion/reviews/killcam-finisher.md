@@ -12,7 +12,7 @@ GOAL      When the player lands the fight-winning Set, let the cards smash into 
           into the Victory Card with zero dead air.
 
 REFERENCE Clair Obscur: Expedition 33 enemy defeat slow-motion hit-stop & chiaroscuro
-          accent color, translated into NShapes' crisp ink-and-gold visual grammar.
+          accent color, translated into TrioEvo' crisp ink-and-gold visual grammar.
 
 HERO      The Clair-Obscur slow-mo impact & Victory crest (one undisputed hero —
           no duplicate K.O.! banner fighting FINISHING BLOW!, no white screen flash).

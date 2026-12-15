@@ -1,4 +1,4 @@
-/** Portable checksummed Save Backup Codes (`NSHAPES1:<CHECKSUM>:<BASE64URL>`) for Adventure & Summit. */
+/** Portable checksummed Save Backup Codes (`TRIOEVO1:<CHECKSUM>:<BASE64URL>`) for Adventure & Summit. */
 import type { AdventureSave } from './types';
 import { decodeBase64Url, encodeBase64Url } from '@/utils/codec';
 import { fnv1a32 } from '@/utils/prng';
@@ -13,7 +13,8 @@ import {
 import { SpotlightStorage, sanitizeSpotlightState } from '@/spotlight/storage';
 import type { SpotlightPersistedState } from '@/spotlight/types';
 
-export const SAVE_BACKUP_PREFIX = 'NSHAPES1';
+export const SAVE_BACKUP_PREFIX = 'TRIOEVO1';
+const LEGACY_SAVE_BACKUP_PREFIX = 'NSHAPES1';
 
 export const computeBackupChecksum = (payload: string): string =>
   fnv1a32(payload).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
@@ -46,7 +47,7 @@ export const encodeFullSaveBackup = (
 export const decodeFullSaveBackup = (rawCode: string): DecodeFullSaveResult => {
   if (!rawCode || typeof rawCode !== 'string') return fail('Please paste your backup code first.');
   const parts = rawCode.trim().replace(/\s+/g, '').split(':');
-  if (parts.length !== 3 || parts[0] !== SAVE_BACKUP_PREFIX) {
+  if (parts.length !== 3 || (parts[0] !== SAVE_BACKUP_PREFIX && parts[0] !== LEGACY_SAVE_BACKUP_PREFIX)) {
     return fail("That doesn't look like a TrioEvo backup code — make sure you copied the whole code.");
   }
   const [, checksum, b64] = parts;

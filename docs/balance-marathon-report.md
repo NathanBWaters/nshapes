@@ -1,4 +1,4 @@
-# NShapes Marathon "State of Balance" Report
+# TrioEvo Marathon "State of Balance" Report
 
 - **App Version:** `v0.1.390` · **Mode:** `deep` · **Generated:** `2026-12-14T07:10:37.291Z` · **Wall Time:** `0.8 min` (10 workers)
 - **Total Simulated Fights:** **49,697** · **Complete Organic Summit Runs:** **360** · **Pairs Tested:** **1,540**

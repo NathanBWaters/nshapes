@@ -1,5 +1,5 @@
 /**
- * Cross-platform screen Wake Lock hook obeying NShapes single-lifecycle guardrails.
+ * Cross-platform screen Wake Lock hook obeying TrioEvo single-lifecycle guardrails.
  *
  * Uses `useAppActive()` from `./useAppActive` (never subscribes directly to
  * `AppState` or `visibilitychange`) so the screen stays awake during active
@@ -27,7 +27,7 @@ interface NavigatorWithWakeLock {
  * Keep the screen from auto-locking while `active` is true and the app/tab is
  * in the foreground (`appActive === true`).
  */
-export function useKeepAwake(active: boolean = true, tag: string = 'nshapes-gameplay'): void {
+export function useKeepAwake(active: boolean = true, tag: string = 'trioevo-gameplay'): void {
   const appActive = useAppActive();
   const shouldKeepAwake = Boolean(active && appActive);
 

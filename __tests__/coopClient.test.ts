@@ -62,7 +62,7 @@ describe('Co-Op server URL config resolution', () => {
   it('prioritizes explicit > query > env > local dev fallback', () => {
     expect(resolveCoopServerConfig({ explicitServerUrl: 'wss://coop.example.com/v1/', querySearch: '?coopServer=http://127.0.0.1:9999', envUrl: 'https://env.example.com' })).toEqual({ httpBaseUrl: 'https://coop.example.com/v1', wsBaseUrl: 'wss://coop.example.com/v1', source: 'explicit' });
     expect(resolveCoopServerConfig({ querySearch: '?mode=summit&coop=FOX7&coopServer=http://127.0.0.1:8787', envUrl: 'https://env.example.com' })).toEqual({ httpBaseUrl: 'http://127.0.0.1:8787', wsBaseUrl: 'ws://127.0.0.1:8787', source: 'query' });
-    expect(resolveCoopServerConfig({ querySearch: '', envUrl: 'wss://nshapes-coop.workers.dev' })).toEqual({ httpBaseUrl: 'https://nshapes-coop.workers.dev', wsBaseUrl: 'wss://nshapes-coop.workers.dev', source: 'env' });
+    expect(resolveCoopServerConfig({ querySearch: '', envUrl: 'wss://trioevo-coop.workers.dev' })).toEqual({ httpBaseUrl: 'https://trioevo-coop.workers.dev', wsBaseUrl: 'wss://trioevo-coop.workers.dev', source: 'env' });
     expect(resolveCoopServerConfig({ querySearch: '', envUrl: '' })).toEqual({ httpBaseUrl: 'https://api.trioevo.com', wsBaseUrl: 'wss://api.trioevo.com', source: 'default' });
   });
 

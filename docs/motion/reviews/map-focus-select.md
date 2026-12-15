@@ -10,7 +10,7 @@ GOAL      When the player taps another character on the zoomed Adventure Map,
           tilt-shift focal band while the fighter hops over, the cardboard
           stage expands, and the battle opponent grows larger ready to fight.
 
-REFERENCE Miniature diorama camera pan + NShapes parabolic fighter hop
+REFERENCE Miniature diorama camera pan + TrioEvo parabolic fighter hop
           (matches KeyWalker / ARC jump gravity and SPRING.lively/playful).
 
 HERO      The fighter hopping onto the tapped stage & the stage/opponent

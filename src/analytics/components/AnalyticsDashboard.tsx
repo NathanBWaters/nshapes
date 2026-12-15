@@ -319,7 +319,7 @@ export default function AnalyticsDashboard({ initialSource = 'local', onBack }: 
                 </TouchableOpacity>
               )}
               <View style={styles.titleBlock}>
-                <View style={styles.inlineTitle}><Icon name="delapouite/chart" size={22} color={COLORS.slateCharcoal} /><Text style={styles.pageTitle}>NShapes Game Analytics</Text></View>
+                <View style={styles.inlineTitle}><Icon name="delapouite/chart" size={22} color={COLORS.slateCharcoal} /><Text style={styles.pageTitle}>TrioEvo Game Analytics</Text></View>
                 <Text style={styles.pageSub}>PostHog #{POSTHOG_PROJECT_ID} · Era {CURRENT_BALANCE_ERA_ID} (v{CURRENT_BALANCE_ERA.minVersion}+) · Stage: {inspector.journeyStage} · {inspector.playerCode}</Text>
               </View>
             </View>

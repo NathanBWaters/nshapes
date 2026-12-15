@@ -168,7 +168,7 @@ The path of one event:
   reports positions; the stage holds and releases the clock; the cut-in.
 - `/dev/fx`: a button for every event, a sample cascade, the cut-in with one
   and two evolutions, real time or 4× and 10× slower, effects on and off.
-- In a dev build, `__nshapesFx.slow = 8` in the console plays a real fight's
+- In a dev build, `__trioevoFx.slow = 8` in the console plays a real fight's
   effects in slow motion.
 
 ## Limits worth knowing

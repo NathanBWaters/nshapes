@@ -1,6 +1,6 @@
 import type { CosmeticItemDef } from '../types';
 import {
-  HIGHLIGHT, NSHAPES_BLUE, NSHAPES_ORANGE, NSHAPES_PINK, SW, castShadow, circle, darken,
+  HIGHLIGHT, TRIOEVO_BLUE, TRIOEVO_ORANGE, TRIOEVO_PINK, SW, castShadow, circle, darken,
   defineCosmetic, ellipse, group, hatLayer, hatLocalToWorld, lighten, line, makePlushOrb, makeTone,
   path, poly, radGrad, rect, rim, sparkle, strokePath, swatch, triShapeBolt, triShapeTriangle,
 } from '../shapeDsl';
@@ -33,7 +33,7 @@ export const ALIEN_HATS_B: readonly CosmeticItemDef[] = [
   /* 17. MIRROR DISCO-BALL DOME (3-8 Chroma-Disco) -------------------------- */
   defineCosmetic({
     id: 'disco_ball_helmet', name: 'Mirror Disco-Ball Dome', slot: 'hat', category: 'Earth Salvage', icon: 'delapouite/sparkles',
-    tagline: 'Sparkling tiled 1970s disco ball refracting NShapes light dots.', physics: 'bouncy', previewEmotion: 'ecstatic_joy',
+    tagline: 'Sparkling tiled 1970s disco ball refracting TrioEvo light dots.', physics: 'bouncy', previewEmotion: 'ecstatic_joy',
     swatches: [
       swatch('disco_silver', '1970s Silver', '#D8E0E8', '#62BBE6', '#DF7AA8'),
       swatch('gold_boogie', 'Golden Boogie', '#EBC65C', '#DF7432', '#FAF2D2'),
@@ -46,7 +46,7 @@ export const ALIEN_HATS_B: readonly CosmeticItemDef[] = [
       strokePath('M -13.2 -3.6 Q 0 -1.2 13.2 -3.6 M -11.4 -9.6 Q 0 -7.6 11.4 -9.6 M -6.8 -14.6 Q 0 -13.4 6.8 -14.6 M 0 -17.2 L 0 3.2 M -6.4 -15.6 C -8.6 -9.6, -8.6 -3.2, -6.6 2.8 M 6.4 -15.6 C 8.6 -9.6, 8.6 -3.2, 6.6 2.8', ink, 1.05, { opacity: 0.65, skipInSilhouette: true }),
       rect(-6.4, -9.0, 4.8, 4.4, { rx: 0.5, fill: colors.secondary, opacity: 0.85, skipInSilhouette: true }),
       rect(1.6, -13.6, 4.2, 4.0, { rx: 0.5, fill: colors.accent, opacity: 0.85, skipInSilhouette: true }),
-      rect(1.4, -3.2, 4.8, 4.2, { rx: 0.5, fill: NSHAPES_ORANGE, opacity: 0.78, skipInSilhouette: true }),
+      rect(1.4, -3.2, 4.8, 4.2, { rx: 0.5, fill: TRIOEVO_ORANGE, opacity: 0.78, skipInSilhouette: true }),
       rect(-11.2, -2.8, 3.8, 3.6, { rx: 0.5, fill: HIGHLIGHT, opacity: 0.9, skipInSilhouette: true }),
       sparkle(-14.6, -13.2, 2.3, { fill: HIGHLIGHT, stroke: ink, strokeWidth: 0.8, skipInSilhouette: true }),
       sparkle(14.4, -11.6, 2.0, { fill: colors.accent, stroke: ink, strokeWidth: 0.75, skipInSilhouette: true }),
@@ -54,7 +54,7 @@ export const ALIEN_HATS_B: readonly CosmeticItemDef[] = [
   }),
   /* 18. HOLO WILD-CARD CAP (3-8E Ink-Nebula) ------------------------------- */
   defineCosmetic({
-    id: 'wildcard_jester_cap', name: 'Holo Wild-Card Cap', slot: 'hat', category: 'NShapes Game', icon: 'delapouite/jester-hat',
+    id: 'wildcard_jester_cap', name: 'Holo Wild-Card Cap', slot: 'hat', category: 'TrioEvo Game', icon: 'delapouite/jester-hat',
     tagline: 'Three-pronged jester cap tipped with Circle, Triangle & Bolt bells.', physics: 'flowing', previewEmotion: 'silly_blep',
     swatches: [
       swatch('holo_jester', 'Holo Wild-Card', '#B682DF', '#62BBE6', '#E68042'),
@@ -67,9 +67,9 @@ export const ALIEN_HATS_B: readonly CosmeticItemDef[] = [
       path('M 12.6 1.6 C 15.6 -6.2, 16.8 -13.6, 18.8 -14.8 C 13.4 -16.8, 7.8 -12.8, 5.2 -6.0 L 4.4 1.6 Z', { gradient: makeTone(colors.secondary, 0.22, 0.18), stroke: ink, strokeWidth: SW }),
       path('M -7.4 1.6 C -6.8 -8.0, -3.4 -16.6, 0 -18.2 C 3.4 -16.6, 6.8 -8.0, 7.4 1.6 Q 0 3.6 -7.4 1.6 Z', { gradient: makeTone(colors.accent, 0.22, 0.18), stroke: ink, strokeWidth: SW }),
       path('M -14.6 1.0 Q 0 3.4 14.6 1.0 L 13.8 3.6 Q 0 5.8 -13.8 3.6 Z', { gradient: makeTone('#FAF2DE', 0.08, 0.16), stroke: ink, strokeWidth: 1.9 }),
-      circle(-18.8, -13.8, 2.9, { radialGradient: makePlushOrb(NSHAPES_ORANGE, 0.34, 0.18), stroke: ink, strokeWidth: 1.4 }),
-      triShapeTriangle(0, -18.8, 3.2, NSHAPES_BLUE, ink, 1.35),
-      triShapeBolt(18.8, -13.8, 3.2, NSHAPES_PINK, ink, 1.25),
+      circle(-18.8, -13.8, 2.9, { radialGradient: makePlushOrb(TRIOEVO_ORANGE, 0.34, 0.18), stroke: ink, strokeWidth: 1.4 }),
+      triShapeTriangle(0, -18.8, 3.2, TRIOEVO_BLUE, ink, 1.35),
+      triShapeBolt(18.8, -13.8, 3.2, TRIOEVO_PINK, ink, 1.25),
     ]),
   }),
   /* 19. TURBO-CORTEX AERO FIN (4-2 Hyper-Buzz) ----------------------------- */
@@ -93,11 +93,11 @@ export const ALIEN_HATS_B: readonly CosmeticItemDef[] = [
   }),
   /* 20. DECOY-MASK CROWN (4-2E2 Razor-Pulse) ------------------------------- */
   defineCosmetic({
-    id: 'decoy_duck_mask', name: 'Decoy-Mask Crown', slot: 'hat', category: 'NShapes Game', icon: 'lorc/double-face-mask',
+    id: 'decoy_duck_mask', name: 'Decoy-Mask Crown', slot: 'hat', category: 'TrioEvo Game', icon: 'lorc/double-face-mask',
     tagline: 'Cheeky split-personality paper mask tipping off sneaky Decoys.', physics: 'bouncy', previewEmotion: 'silly_blep',
     swatches: [
-      swatch('split_decoy', 'Split Orange/Blue', NSHAPES_ORANGE, NSHAPES_BLUE, '#FAF2DA'),
-      swatch('berry_mint_mask', 'Berry & Mint', NSHAPES_PINK, '#5BB4A8', '#FAF2DA'),
+      swatch('split_decoy', 'Split Orange/Blue', TRIOEVO_ORANGE, TRIOEVO_BLUE, '#FAF2DA'),
+      swatch('berry_mint_mask', 'Berry & Mint', TRIOEVO_PINK, '#5BB4A8', '#FAF2DA'),
       swatch('sun_moon_mask', 'Sun & Moon', '#E6B242', '#555A96', '#FAF2DA'),
     ],
     renderFront: hatLayer((colors, ink) => [
@@ -188,7 +188,7 @@ export const ALIEN_HATS_B: readonly CosmeticItemDef[] = [
   }),
   /* 24. THAWED HOLO-ICE CROWN (4-10 Fang-Dominion) ------------------------- */
   defineCosmetic({
-    id: 'ice_prism_crest', name: 'Thawed Holo-Ice Crown', slot: 'hat', category: 'NShapes Game', icon: 'lorc/ice-cube',
+    id: 'ice_prism_crest', name: 'Thawed Holo-Ice Crown', slot: 'hat', category: 'TrioEvo Game', icon: 'lorc/ice-cube',
     tagline: 'Crystalline Ice-Block cube thawing into shimmering Holo sparkles.', physics: 'rigid', previewEmotion: 'cool_shades',
     swatches: [
       swatch('holo_ice_cube', 'Holo Ice-Block', '#86CCF0', '#E6F7FD', '#E28AB8'),
@@ -231,17 +231,17 @@ export const ALIEN_HATS_B: readonly CosmeticItemDef[] = [
   }),
   /* 26. TRI-SHAPE DIADEM (5-2 Void-Maw Omega) ------------------------------ */
   defineCosmetic({
-    id: 'tri_shape_crown', name: 'Tri-Shape Diadem', slot: 'hat', category: 'NShapes Game', icon: 'lorc/crown',
+    id: 'tri_shape_crown', name: 'Tri-Shape Diadem', slot: 'hat', category: 'TrioEvo Game', icon: 'lorc/crown',
     tagline: 'Gilded crown inlaid with Orange Circle, Blue Triangle & Pink Bolt.', physics: 'rigid', previewEmotion: 'victory_proud',
     swatches: [
-      swatch('tri_diadem_gold', 'Tri-Shape Gold', '#E6AE3C', NSHAPES_BLUE, NSHAPES_PINK),
+      swatch('tri_diadem_gold', 'Tri-Shape Gold', '#E6AE3C', TRIOEVO_BLUE, TRIOEVO_PINK),
       swatch('platinum_diadem', 'Star Platinum', '#CFD6DE', '#45A2DB', '#C6528C'),
       swatch('rose_gold_diadem', 'Rose Sovereign', '#DC9682', '#559ECE', '#A84E7E'),
     ],
     renderFront: hatLayer((colors, ink) => [
       castShadow('M -14.2 3.0 Q 0 5.6 14.2 3.0 Q 0 4.2 -14.2 3.0 Z', 0.22),
       path('M -13.6 2.0 L -15.6 -10.8 L -8.4 -5.8 L -6.0 -13.2 L 0 -16.8 L 6.0 -13.2 L 8.4 -5.8 L 15.6 -10.8 L 13.6 2.0 Q 0 4.8 -13.6 2.0 Z', { gradient: makeTone(colors.primary, 0.28, 0.22), stroke: ink, strokeWidth: SW }),
-      circle(-8.2, -2.0, 2.7, { radialGradient: makePlushOrb(NSHAPES_ORANGE, 0.36, 0.18), stroke: ink, strokeWidth: 1.3 }),
+      circle(-8.2, -2.0, 2.7, { radialGradient: makePlushOrb(TRIOEVO_ORANGE, 0.36, 0.18), stroke: ink, strokeWidth: 1.3 }),
       triShapeTriangle(0, -6.4, 3.6, colors.secondary, ink, 1.35),
       triShapeBolt(8.2, -2.0, 3.0, colors.accent, ink, 1.15),
       circle(-15.6, -11.4, 1.6, { fill: lighten(colors.primary, 0.26), stroke: ink, strokeWidth: 1.1 }),
@@ -299,7 +299,7 @@ export const ALIEN_HATS_B: readonly CosmeticItemDef[] = [
     id: 'tri_lightning_halo', name: 'Tri-Cortex Lightning Halo', slot: 'hat', category: 'Alien Tech', icon: 'lorc/lightning-branches',
     tagline: 'Crackling Orange, Blue & Pink cartoon lightning crown.', physics: 'floating', previewEmotion: 'powerup_hype', animatedMode: 'bob_float',
     swatches: [
-      swatch('tri_hydra_storm', 'Tri-Cortex Storm', NSHAPES_ORANGE, NSHAPES_BLUE, NSHAPES_PINK),
+      swatch('tri_hydra_storm', 'Tri-Cortex Storm', TRIOEVO_ORANGE, TRIOEVO_BLUE, TRIOEVO_PINK),
       swatch('solar_tempest', 'Solar Tempest', '#EBC24C', '#62BBE6', '#DF7432'),
       swatch('nebula_volt', 'Nebula Volt', '#6ECFC2', '#A882DF', '#DF7AA8'),
     ],

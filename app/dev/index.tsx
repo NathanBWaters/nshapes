@@ -71,11 +71,11 @@ export default function DevStudioHub() {
   return (
     <View style={studioStyles.root} testID="dev-studio-hub">
       <StudioHeader
-        eyebrow="NSHAPES · __DEV__"
+        eyebrow="TRIOEVO · __DEV__"
         title="STUDIO HUB"
         onBack={() => router.push('/')}
         backTestID="dev-hub-home"
-        backLabel="Back to NShapes"
+        backLabel="Back to TrioEvo"
         right={activeOverrides > 0 ? (
           <TouchableOpacity testID="dev-hub-reset-overrides" onPress={resetDevOverrides} style={st.overridePill}>
             <Text style={st.overridePillText}>Reset {activeOverrides} Overrides</Text>

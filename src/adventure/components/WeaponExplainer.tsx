@@ -1,5 +1,5 @@
 /**
- * One weapon, explained. THE SOLE weapon description card across NShapes.
+ * One weapon, explained. THE SOLE weapon description card across TrioEvo.
  */
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, type ScrollView, type StyleProp, type ViewStyle } from 'react-native';

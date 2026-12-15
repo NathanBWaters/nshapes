@@ -3,7 +3,7 @@
 **Date:** 2026-12-03  
 **Merged Head:** `b5c554db` (Lanes 1–4: `db3c2afd`, `10daeb70`, `afecfc37`, `b5c554db`)  
 **Baseline:** `before` captured on `http://localhost:8099` (`7f6bee7c`, UI/motion-equivalent baseline pre-refactor `b64b0a11`; `7f6bee7c..b64b0a11` was the pure module-untangle `v0.1.234` refactor)  
-**After & Reduced:** `r1` and `--reduced` captured on `http://localhost:8098` (`b5c554db`, fresh Expo web bundle serving `app/+html.tsx` `nshapes-craft-css`)  
+**After & Reduced:** `r1` and `--reduced` captured on `http://localhost:8098` (`b5c554db`, fresh Expo web bundle serving `app/+html.tsx` `trioevo-craft-css`)  
 
 **Resolved Surfaces:**
 - `hud-chip-bump` (`fx:coins`)
@@ -18,7 +18,7 @@
 ## Summary of Landed Work
 
 1. **Lane 1 (`db3c2afd` — UI Craft Foundations):**
-   - `app/+html.tsx`: Added `<style id="nshapes-craft-css">` with crisp font smoothing, `touch-action: manipulation`, and `@media (hover: hover) and (pointer: fine)` GPU `.nshapes-hover-lift` (`transform` transition only).
+   - `app/+html.tsx`: Added `<style id="trioevo-craft-css">` with crisp font smoothing, `touch-action: manipulation`, and `@media (hover: hover) and (pointer: fine)` GPU `.trioevo-hover-lift` (`transform` transition only).
    - `src/utils/webStyle.ts`, `src/utils/fonts.ts`, `src/utils/colors.ts`: Added `WEB_TEXT_BALANCE`, `WEB_TEXT_PRETTY`, `WEB_TAP_CLEAN`, `isFinePointerWeb()`, `concentricRadius()`, and `PAPER_RIM`.
    - `src/hooks/usePointerTilt.ts` & `src/components/CardstockSurface.tsx`: Fine-pointer web tilt (`SPRING.snappy` return, `cancelAnimation` cleanup, 0 frame loops) + `1px` top-edge `PAPER_RIM` cardstock catchlight on `MainMenu` and `Card`.
    - `src/adventure/components/ui.tsx` & `HudInspector.tsx`: Added `TactilePressable`, fixed `AnimatedStar` to enter from `scale: 0.88` + `80 ms` opacity (eliminating `scale(0)` starts), and added origin-aware `PopIn` (`transformOrigin` + `6 px` directional offset).

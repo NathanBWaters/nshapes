@@ -10,7 +10,7 @@ const settleCoopFight = async (page, h) => {
   if (cards) await playSetCards(h, cards, 90, 1100);
 };
 
-const fireAlly = (page, payload) => page.evaluate(p => window.__nshapesCoopTrigger?.(p), payload);
+const fireAlly = (page, payload) => page.evaluate(p => window.__trioevoCoopTrigger?.(p), payload);
 
 const coopShot = (id, view, about, payload, frames = 48, actions) => ({
   id, about, path: `/dev/summit?view=${view}&seed=4242`,

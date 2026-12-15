@@ -89,7 +89,7 @@ export function checkDirectorEdgeRateLimit(
 export const resetDirectorEdgeRateLimitForTest = (): void => { directorIpBuckets.clear(); };
 
 const getMacUrl = (env: Env): string | undefined => env.MAC_TUNNEL_URL?.trim().replace(/\/+$/, '') || undefined;
-const directorEdgeReq = (key: string): Request => new Request(`https://director.nshapes.internal/${encodeURIComponent(key)}`);
+const directorEdgeReq = (key: string): Request => new Request(`https://director.trioevo.internal/${encodeURIComponent(key)}`);
 const fetchShard = (env: Env, shardName: string, path: string, init?: RequestInit): Promise<Response> =>
   env.CLIP_RENDERER.get(env.CLIP_RENDERER.idFromName(shardName)).fetch(new Request(`http://container${path}`, init));
 const getClientIp = (req: Request): string =>
@@ -146,7 +146,7 @@ async function handleClipRender(request: Request, env: Env, ctx: ExecutionContex
   if (body instanceof Response) return body;
   const { bodyText, parsed } = body;
   const cache = caches.default;
-  const cacheReq = parsed.replayId ? new Request(`https://clips.nshapes.internal/${buildClipCacheKey(parsed.replayId, resolveClipViewport(parsed))}`) : null;
+  const cacheReq = parsed.replayId ? new Request(`https://clips.trioevo.internal/${buildClipCacheKey(parsed.replayId, resolveClipViewport(parsed))}`) : null;
   const cached = cacheReq ? await cache.match(cacheReq) : null;
   if (cached) return withCors(cached, { 'X-Clip-Cache': 'EDGE-HIT' });
 
@@ -252,7 +252,7 @@ export default {
     const url = new URL(request.url), path = url.pathname.replace(/\/+$/, '') || '/';
     if (request.method === 'GET' && path === '/health') {
       return jsonResponse({
-        ok: true, service: 'nshapes-clip-renderer', macTunnelConfigured: Boolean(env.MAC_TUNNEL_URL),
+        ok: true, service: 'trioevo-clip-renderer', macTunnelConfigured: Boolean(env.MAC_TUNNEL_URL),
         directorSupported: true, r2Configured: Boolean(env.DIRECTOR_BUCKET), geminiConfigured: Boolean(env.GEMINI_API_KEY),
       });
     }

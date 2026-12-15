@@ -1,5 +1,5 @@
 /**
- * Pure leaf type definitions for NShapes' audio subsystem (zero imports).
+ * Pure leaf type definitions for TrioEvo' audio subsystem (zero imports).
  */
 
 export type AmbienceBiome =

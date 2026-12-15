@@ -1,16 +1,16 @@
 ---
 name: weapon-craft
 description: >-
-  Permanent NShapes weapon, evolution, growth, and passive design & copywriting
+  Permanent TrioEvo weapon, evolution, growth, and passive design & copywriting
   playbook distilled from Nathan's handwritten examples, Mom playtest clarity
   lessons, Brotato/Hades/Clair Obscur build-craft, and Masahiro Sakurai's game
   design principles. Use whenever designing, auditing, rewriting, simplifying,
   or reviewing any Armory weapon, weapon evolution, in-fight growth track,
   late-term scaling passive, fighter passive, or `WeaponExplainer.tsx` card UI
-  in NShapes.
+  in TrioEvo.
 ---
 
-# NShapes Weapon, Evolution & Passive Craft
+# TrioEvo Weapon, Evolution & Passive Craft
 
 ## Core Law
 
@@ -108,7 +108,7 @@ If she pauses, squints, or asks *"wait, what does `compound ×1.40` / `diff-shap
 
 ## 3. The "One or Two Bold Things" Rule (Anti-Kitchen-Sink Law)
 
-The #1 bug that destroys NShapes weapon cards is **clause accumulation** — starting with a great 1-sentence idea, then bolting on a trait multiplier (`Orange 1.3×`), a passive per-counter drip (`+0.10×/Max♥`), a second trigger bonus (`+0.15× perm`), and an Ascension rider (`Ascend: ×1.20`) until the card reads like a tax form.
+The #1 bug that destroys TrioEvo weapon cards is **clause accumulation** — starting with a great 1-sentence idea, then bolting on a trait multiplier (`Orange 1.3×`), a passive per-counter drip (`+0.10×/Max♥`), a second trigger bonus (`+0.15× perm`), and an Ascension rider (`Ascend: ×1.20`) until the card reads like a tax form.
 
 ### Hard Clause Limits
 | Clause Count | Verdict | Guidance |
@@ -178,13 +178,13 @@ Nathan repeatedly highlighted this as his favorite part of roguelike build-craft
   - Every scaling passive MUST have **1 clear Brotato drawback + 1 bold exponential scaling engine** in plain English.
 
 ### 5.2 Board Sculpting & Cross-Weapon Contraptions
-The best NShapes builds feel like assembling a Rube Goldberg machine out of simple, readable parts:
+The best TrioEvo builds feel like assembling a Rube Goldberg machine out of simple, readable parts:
 - **Board Sculpting (Trait Feeders):** *Overvolt Arc* (refills all Bolts) → feeds *Rally Horn* (all-Bolt Rally adds `+8` permanent Rally damage) → *Counter Fanfare* (Perfect Parry on Rally **doubles** Rally damage for the fight!).
 - **Obstacle + Detonator:** *Horizon Monolith* (`+6` cards, whole board Sticky) → *Powder Keg* (match 2 Piñatas → **Board Wipe** shatters every Sticky card at once!).
 - **Eco Loop:** *Red Rum* (Echoes refill all Orange) → *Immortal Bloom* (all-Orange shrinks board to 6 cards) → Compact-Board nukes!
 
 ### 5.3 Canonical Vocabulary & 30-Node Synergy Graph Rules (Zero One-Offs)
-Always plug into NShapes' unified mechanics (`docs/build-and-evolution-philosophy.md` §4 & §6) — never invent parallel one-offs:
+Always plug into TrioEvo' unified mechanics (`docs/build-and-evolution-philosophy.md` §4 & §6) — never invent parallel one-offs:
 - **Mark:** Magnet, Wanted Poster, Piñata (`Mark + Sticky`), Greedy Chest, Hot Potato, lifted Cursed Idol — all count as Marks.
 - **Echo Set:** Every auto-matched Set (`Echo Stone`, `Chain Reaction`, Axolotl's `Big Scoop`, etc.). Counts as a full Set for on-Set rules; primed `nextSetMultiplier` & `"every Nth Set"` reserve themselves for manual Sets.
 - **Sticky:** Multi-hit cards (`health >= 2`). Normal blasts chip 1 hit; full **Board Wipes** shatter all Sticky cards immediately.
@@ -195,7 +195,7 @@ Always plug into NShapes' unified mechanics (`docs/build-and-evolution-philosoph
 
 ---
 
-## 6. Masahiro Sakurai's Principles for NShapes Weapons
+## 6. Masahiro Sakurai's Principles for TrioEvo Weapons
 
 Every weapon, evolution, and passive should pass Sakurai's core lenses:
 
@@ -216,7 +216,7 @@ Every weapon, evolution, and passive should pass Sakurai's core lenses:
 
 ---
 
-## 7. Concrete Before / After Rewrite Patterns (Real NShapes Offenders)
+## 7. Concrete Before / After Rewrite Patterns (Real TrioEvo Offenders)
 
 Use these **10 real transformations** as direct templates when auditing and rewriting weapons, evolutions, growth tracks, and passives.
 

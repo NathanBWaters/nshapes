@@ -180,7 +180,7 @@ export const generateGameBoard = (
   return deck.slice(0, size);
 };
 
-export interface NShapesValidationResult {
+export interface TrioEvoValidationResult {
   isValid: boolean;
   invalidAttributes: string[];
   errorMessage: string;
@@ -211,11 +211,11 @@ const formatInvalidNum = (label: string, a: number, b: number, c: number): strin
   return `The ${label} (${valueStr}) must be all the same or all different`;
 };
 
-// Check if three cards form a valid NShapes combination
+// Check if three cards form a valid TrioEvo combination
 export const isValidCombination = (
   cards: Card[],
   activeAttributes: AttributeName[] = DEFAULT_ATTRIBUTES
-): NShapesValidationResult => {
+): TrioEvoValidationResult => {
   if (cards.length !== 3) {
     return {
       isValid: false,

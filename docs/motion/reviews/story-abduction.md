@@ -28,7 +28,7 @@ SURFACE   story-abduction · shot story-open · seen once (cold open)
 GOAL      Within 1.4 s, a first-time player witnesses wild critters caging their animal
           friends and scattering Golden Keys across the valley, understanding why they
           are fighting and what Golden Keys on the map do.
-REFERENCE NShapes ink outlines + forged iron cages + beveled GoldenKeyArt; impact drop
+REFERENCE TrioEvo ink outlines + forged iron cages + beveled GoldenKeyArt; impact drop
           uses EASE.impact like the results star slam.
 HERO      Three forged iron cages slamming down over the 3 valley friends (f15–f32).
 POSES     f0       valley sky/hills + 3 joyful friends already on stage (zero void)

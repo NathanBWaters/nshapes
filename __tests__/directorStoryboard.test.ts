@@ -285,7 +285,7 @@ describe('Hype Analyst TTS, WAV Parser & Caption Aligner (geminiVoice.ts)', () =
       );
     }) as unknown as typeof fetch;
 
-    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nshapes-voice-test-'));
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'trioevo-voice-test-'));
     try {
       const voiced = await synthesizeDirectorVoice(baseSb, { apiKey: 'fake-tts-key', fetchImpl: mockFetch, outDir: tmpDir, outputMode: 'dataUri', concurrency: 2 });
       expect(voiced.voicedByAi).toBe(true);
@@ -359,7 +359,7 @@ describe('TrioEvo Procedural Music & SFX Synthesizer (audioSynth.ts)', () => {
 
   test('full 30s offline pipeline (script -> voice -> music+SFX) completes end-to-end cleanly with filePath outputMode', async () => {
     const dossier = makeSampleDossier();
-    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nshapes-stems-test-'));
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'trioevo-stems-test-'));
     try {
       const raw = await generateDirectorStoryboard(dossier, { durationSec: 30, fps: 60, offlineFallback: true });
       const voiced = await synthesizeDirectorVoice(raw, { offlineFallback: true, outDir: tmpDir, outputMode: 'filePath' });

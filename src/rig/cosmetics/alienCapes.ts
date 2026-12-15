@@ -1,6 +1,6 @@
 import type { CosmeticItemDef, RigShapeSpec } from '../types';
 import {
-  HIGHLIGHT, INK, NSHAPES_BLUE, NSHAPES_ORANGE, NSHAPES_PINK, SW, capeGroup, capeLayer, circle,
+  HIGHLIGHT, INK, TRIOEVO_BLUE, TRIOEVO_ORANGE, TRIOEVO_PINK, SW, capeGroup, capeLayer, circle,
   defineCosmetic, ellipse, group, lighten, line, makePlushOrb, makeTone, neckLayer, path, poly,
   rect, rim, sparkle, star, strokePath, swatch, triShapeBolt, triShapeTriangle,
 } from '../shapeDsl';
@@ -36,10 +36,10 @@ export const ALIEN_CAPES: readonly CosmeticItemDef[] = [
   }),
   /* 2. STICKY PIÑATA PACK (1-2 Poko-Spike) --------------------------------- */
   defineCosmetic({
-    id: 'pinata_confetti_pack', name: 'Sticky Piñata Pack', slot: 'cape', category: 'NShapes Game', icon: 'delapouite/pinata',
+    id: 'pinata_confetti_pack', name: 'Sticky Piñata Pack', slot: 'cape', category: 'TrioEvo Game', icon: 'delapouite/pinata',
     tagline: 'Striped mini-piñata backpack bursting with colorful paper stars.', physics: 'bouncy', previewEmotion: 'ecstatic_joy',
     swatches: [
-      swatch('tri_pinata', 'Fiesta Tri-Color', NSHAPES_ORANGE, NSHAPES_BLUE, NSHAPES_PINK),
+      swatch('tri_pinata', 'Fiesta Tri-Color', TRIOEVO_ORANGE, TRIOEVO_BLUE, TRIOEVO_PINK),
       swatch('pastel_fiesta', 'Pastel Party', '#E89B4C', '#67B8C4', '#DF7A9A'),
       swatch('sunny_confetti', 'Sunny Confetti', '#EBC654', '#66A678', '#D96452'),
     ],
@@ -105,7 +105,7 @@ export const ALIEN_CAPES: readonly CosmeticItemDef[] = [
   }),
   /* 5. CHRONO-SHARD HOURGLASS PACK (2-1 Snooze-Jar) ------------------------ */
   defineCosmetic({
-    id: 'time_hourglass_pack', name: 'Chrono-Shard Hourglass Pack', slot: 'cape', category: 'NShapes Game', icon: 'lorc/hourglass',
+    id: 'time_hourglass_pack', name: 'Chrono-Shard Hourglass Pack', slot: 'cape', category: 'TrioEvo Game', icon: 'lorc/hourglass',
     tagline: 'Twin brass-and-cyan sandglasses brimming with stolen seconds.', physics: 'rigid', previewEmotion: 'focused',
     swatches: [
       swatch('chrono_brass', 'Chrono Brass', '#CFA042', '#76C8E8', '#FAF2DA'),
@@ -139,7 +139,7 @@ export const ALIEN_CAPES: readonly CosmeticItemDef[] = [
     id: 'lava_lamp_pack', name: 'Groovy Lava-Lamp Pack', slot: 'cape', category: 'Earth Salvage', icon: 'lorc/fizzing-flask',
     tagline: 'Vintage glass lava lamp bubbling with floating orange & pink blobs.', physics: 'bouncy', previewEmotion: 'ecstatic_joy',
     swatches: [
-      swatch('groovy_sunset', 'Groovy Sunset', NSHAPES_ORANGE, '#C95488', '#C9D2DC'),
+      swatch('groovy_sunset', 'Groovy Sunset', TRIOEVO_ORANGE, '#C95488', '#C9D2DC'),
       swatch('retro_aqua', 'Aqua Disco', '#EBC654', '#4EA2B5', '#D4DCE4'),
       swatch('violet_boogie', 'Violet Haze', '#76C8A6', '#7B549E', '#D4DCE4'),
     ],
@@ -168,7 +168,7 @@ export const ALIEN_CAPES: readonly CosmeticItemDef[] = [
   }),
   /* 7. FOG-LANTERN MIST CAPE (3-7 Tunnel-Bore) ----------------------------- */
   defineCosmetic({
-    id: 'fog_cloak_shawl', name: 'Fog-Lantern Mist Cape', slot: 'cape', category: 'NShapes Game', icon: 'lorc/lantern-flame',
+    id: 'fog_cloak_shawl', name: 'Fog-Lantern Mist Cape', slot: 'cape', category: 'TrioEvo Game', icon: 'lorc/lantern-flame',
     tagline: 'Starry twilight cloak hemmed with tiny glowing golden lanterns.', physics: 'flowing', previewEmotion: 'focused',
     swatches: [
       swatch('twilight_lantern', 'Twilight Lantern', '#4B488A', '#E8A83C', '#B5BEF0'),
@@ -213,7 +213,7 @@ export const ALIEN_CAPES: readonly CosmeticItemDef[] = [
   }),
   /* 9. HOLO-FOIL SHIMMER CAPE (4-1 Wave-Surfer Vex) ------------------------ */
   defineCosmetic({
-    id: 'holo_card_cape', name: 'Holo-Foil Shimmer Cape', slot: 'cape', category: 'NShapes Game', icon: 'quoting/card-pickup',
+    id: 'holo_card_cape', name: 'Holo-Foil Shimmer Cape', slot: 'cape', category: 'TrioEvo Game', icon: 'quoting/card-pickup',
     tagline: 'Iridescent holographic playing-card cloak shimmering on every hop.', physics: 'floating', previewEmotion: 'powerup_hype',
     swatches: [
       swatch('pearlescent_holo', 'Holo Pearlescent', '#A8E4EE', '#EBC2E8', '#F5DF9A'),
@@ -225,13 +225,13 @@ export const ALIEN_CAPES: readonly CosmeticItemDef[] = [
         rect(-11.0, -15.0, 22.0, 30.0, { rx: 3.4, gradient: makeTone(colors.primary, 0.24, 0.14), stroke: ink, strokeWidth: SW }),
         rect(-8.6, -12.6, 17.2, 25.2, { rx: 2.0, fill: 'none', stroke: colors.accent, strokeWidth: 1.4, skipInSilhouette: true }),
         line(-8.0, 6.0, 7.0, -9.0, HIGHLIGHT, 2.4, { opacity: 0.72, skipInSilhouette: true }),
-        circle(-2.0, -1.0, 3.4, { fill: NSHAPES_ORANGE, stroke: ink, strokeWidth: 1.1, skipInSilhouette: true }),
+        circle(-2.0, -1.0, 3.4, { fill: TRIOEVO_ORANGE, stroke: ink, strokeWidth: 1.1, skipInSilhouette: true }),
       ], 'translate(-28 11) rotate(-26)'),
       group([
         rect(-11.0, -15.0, 22.0, 30.0, { rx: 3.4, gradient: makeTone(colors.secondary, 0.24, 0.14), stroke: ink, strokeWidth: SW }),
         rect(-8.6, -12.6, 17.2, 25.2, { rx: 2.0, fill: 'none', stroke: colors.accent, strokeWidth: 1.4, skipInSilhouette: true }),
         line(-7.0, 6.0, 8.0, -9.0, HIGHLIGHT, 2.4, { opacity: 0.72, skipInSilhouette: true }),
-        triShapeBolt(2.0, -1.0, 3.6, NSHAPES_PINK, ink, 1.0),
+        triShapeBolt(2.0, -1.0, 3.6, TRIOEVO_PINK, ink, 1.0),
       ], 'translate(28 11) rotate(26)'),
       sparkle(-41.0, -3.0, 2.5, { fill: colors.accent, stroke: ink, strokeWidth: 0.85, skipInSilhouette: true }),
       sparkle(41.0, -3.0, 2.5, { fill: colors.accent, stroke: ink, strokeWidth: 0.85, skipInSilhouette: true }),
@@ -282,10 +282,10 @@ export const ALIEN_CAPES: readonly CosmeticItemDef[] = [
   }),
   /* 12. ORBITING MIND-READER CARDS (5-5 All the Brains) -------------------- */
   defineCosmetic({
-    id: 'orbiting_mind_cards', name: 'Orbiting Mind-Reader Cards', slot: 'cape', category: 'NShapes Game', icon: 'lorc/poker-hand',
-    tagline: 'Three glowing NShapes playing cards hovering smoothly behind you.', physics: 'floating', previewEmotion: 'victory_proud',
+    id: 'orbiting_mind_cards', name: 'Orbiting Mind-Reader Cards', slot: 'cape', category: 'TrioEvo Game', icon: 'lorc/poker-hand',
+    tagline: 'Three glowing TrioEvo playing cards hovering smoothly behind you.', physics: 'floating', previewEmotion: 'victory_proud',
     swatches: [
-      swatch('tri_mind_cards', 'Tri-Pattern Deck', NSHAPES_ORANGE, NSHAPES_BLUE, NSHAPES_PINK),
+      swatch('tri_mind_cards', 'Tri-Pattern Deck', TRIOEVO_ORANGE, TRIOEVO_BLUE, TRIOEVO_PINK),
       swatch('gold_foil_deck', 'Golden Master', '#E29A3A', '#5594CC', '#B8548A'),
       swatch('pastel_psychic', 'Psychic Pastel', '#E88B54', '#67AED9', '#CE6F9E'),
     ],

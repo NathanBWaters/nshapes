@@ -675,7 +675,7 @@ describe('Historical UI, Layout Geometry, Audio, Rig, Spotlight, Keyboard & FX B
         fc.array(fc.stringMatching(/^[a-z0-9_]{3,16}$/), { minLength: 1, maxLength: 8 }),
         fc.constantFrom<1 | 2 | 3>(1, 2, 3),
         fc.integer({ min: 1, max: 10000 }),
-        fc.constantFrom('/', '/nshapes/', '/nshapes/play', '/sub/path/'),
+        fc.constantFrom('/', '/trioevo/', '/trioevo/play', '/sub/path/'),
         (tipIds, cairnTier, ashTimer, pathname) => {
           // 2ed3a86b: Show-once monotonicity — once marked seen, hasSeen stays true forever until explicit reset
           for (const id of tipIds) {

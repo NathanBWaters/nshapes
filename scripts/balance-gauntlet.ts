@@ -1,5 +1,5 @@
 /**
- * NShapes 6-Tier Multi-Difficulty Enemy Gauntlet CLI (`npm run balance:gauntlet`).
+ * TrioEvo 6-Tier Multi-Difficulty Enemy Gauntlet CLI (`npm run balance:gauntlet`).
  *
  * Runs all 64 Armory weapons, 6 Fighters, and 192 Per-Weapon Evolutions across 6 real
  * escalating enemy tiers (Adv 1-10, Adv 2-5/2-6, Spire A2 Boss Boar A0,
@@ -34,7 +34,7 @@ interface CliArgs {
 }
 
 const HELP_TEXT = `
-NShapes 6-Tier Multi-Difficulty Enemy Gauntlet CLI
+TrioEvo 6-Tier Multi-Difficulty Enemy Gauntlet CLI
 
 Usage:
   npm run balance:gauntlet -- [options]

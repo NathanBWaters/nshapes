@@ -32,10 +32,10 @@ async function main() {
   console.log(`Running ITU-R BS.1770-4 SFX Loudness Pass (mode=${mode}, riffs=${includeRiffs})…`);
   const result = await runSoundPageEval({
     existingUrl, port, logConsoleErrors: true,
-    waitFn: () => Boolean(window.__nshapesSfxBalance?.runSfxLoudnessBalance),
+    waitFn: () => Boolean(window.__trioevoSfxBalance?.runSfxLoudnessBalance),
     evalArg: { runMode: mode, runRiffs: includeRiffs, targets: targetOverrides },
     evalFn: async ({ runMode, runRiffs, targets }) =>
-      await window.__nshapesSfxBalance.runSfxLoudnessBalance({ mode: runMode, includeRiffs: runRiffs, targets }),
+      await window.__trioevoSfxBalance.runSfxLoudnessBalance({ mode: runMode, includeRiffs: runRiffs, targets }),
   });
 
   if (!result.ok) { console.error('SFX Loudness Balance failed:', result.error); process.exitCode = 1; return; }

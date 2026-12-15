@@ -74,7 +74,7 @@ async function measureWorkload(page, cdp, { name, testId, durationMs, throttleRa
       let renderBackend = 'canvas2d';
 
       const readVfxMetrics = () => {
-        const m = window.__NSHAPES_VFX_METRICS__;
+        const m = window.__TRIOEVO_VFX_METRICS__;
         if (m) {
           if (typeof m.liveParticles === 'number' && m.liveParticles > peakParticles) peakParticles = m.liveParticles;
           if (typeof m.peakParticles === 'number' && m.peakParticles > peakParticles) peakParticles = m.peakParticles;
@@ -182,7 +182,7 @@ async function main() {
   await context.addInitScript(() => {
     try {
       window.localStorage.setItem(
-        'nshapes-storage\\spotlight_guides_v1',
+        'trioevo-storage\\spotlight_guides_v1',
         JSON.stringify({ version: 1, seenIds: [], disabledAll: true }),
       );
     } catch {}

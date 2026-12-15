@@ -201,7 +201,7 @@ describe('powerRank engine (1.00x weakest-anchored power rankings)', () => {
     expect(cmp.rankDelta).toBe(ALL_ARMORY_WEAPON_IDS.length - 1);
 
     const md = renderPowerRankMarkdown(report, { includeAllEvolutions: true });
-    for (const s of ['# NShapes Power Rankings', '## Weapons', '## Evolutions', '## Fighters', 'Blast Powder', `Complete All ${report.categories.evolutions.count} Evolutions Ranked`]) {
+    for (const s of ['# TrioEvo Power Rankings', '## Weapons', '## Evolutions', '## Fighters', 'Blast Powder', `Complete All ${report.categories.evolutions.count} Evolutions Ranked`]) {
       expect(md).toContain(s);
     }
     const compact = renderPowerRankCompact(report, { top: 5, bottom: 3 });

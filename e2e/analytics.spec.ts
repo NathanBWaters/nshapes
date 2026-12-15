@@ -19,7 +19,7 @@ const findMmkvValue = (page: Page, keySuffix: string) =>
     return null;
   }, keySuffix);
 
-test.describe('NShapes PostHog game analytics E2E', () => {
+test.describe('TrioEvo PostHog game analytics E2E', () => {
   test.setTimeout(90_000);
 
   test('emits strictly one wide fight_ended per game with 👍 rating, tags, session, person profile & Camp opt-out', async ({
@@ -83,7 +83,7 @@ test.describe('NShapes PostHog game analytics E2E', () => {
     expect(fightEvent.properties.fun_tags).toEqual(['close_call']);
     expect(typeof fightEvent.properties.$session_id).toBe('string');
     expect(String(fightEvent.properties.$session_id).length).toBeGreaterThan(8);
-    expect(String(fightEvent.properties.player_code)).toMatch(/^NSH-[A-Z0-9]{8}$/);
+    expect(String(fightEvent.properties.player_code)).toMatch(/^TRIO-[A-Z0-9]{8}$/);
     expect(fightEvent.properties.$set).toBeDefined();
     expect(fightEvent.properties.$set_once).toBeDefined();
     expect(fightEvent.properties.recording).toBeDefined();

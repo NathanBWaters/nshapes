@@ -1,5 +1,5 @@
 /**
- * Typed HTTP Client for the NShapes SocialHub Cloudflare Worker.
+ * Typed HTTP Client for the TrioEvo SocialHub Cloudflare Worker.
  */
 import { DEFAULT_SHARE_BASE_URL } from '@/adventure/dailySeed';
 import { resolveCoopServerConfig } from '@/coop/config';

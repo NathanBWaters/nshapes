@@ -3,7 +3,7 @@ name: nb3-ui-craft
 description: >-
   Nano Banana 3 (`gemini-nano-banana-3`, v1beta Interactions API) UI,
   environment, 9-slice plate, and batched sticker-icon craft playbook for
-  NShapes. Use whenever building or overhauling papercraft UI screens,
+  TrioEvo. Use whenever building or overhauling papercraft UI screens,
   Adventure/Summit biome environments, battle stage backdrops, 9-slice cards,
   weapon/passive sticker icons, or replacing hand-coded SVG approximations with
   layered NB3 RGBA WebP assets.
@@ -20,17 +20,17 @@ EXTRACT TEXT-FREE, CHARACTER-FREE NATIVE-ALPHA RGBA LAYERS WITH
 MOTION BETWEEN LAYERS, AND VERIFY WITH TARGET REF | BEFORE | AFTER TRIPTICHS.
 ```
 
-Hand-coding hundreds of `<Svg>` `<Path>`/`<LinearGradient>` approximations by eye from a mockup produces flat, synthetic geometry that misses real paper fibers, beveled cast shadows, and proportions. Extracting genuine layered RGBA assets from Nano Banana 3 (`v1beta/interactions`) lets NShapes hit studio-grade fidelity at low bundle weight (~`4–6 KB`/icon, ~`15–55 KB`/plate) and ultra-low API cost.
+Hand-coding hundreds of `<Svg>` `<Path>`/`<LinearGradient>` approximations by eye from a mockup produces flat, synthetic geometry that misses real paper fibers, beveled cast shadows, and proportions. Extracting genuine layered RGBA assets from Nano Banana 3 (`v1beta/interactions`) lets TrioEvo hit studio-grade fidelity at low bundle weight (~`4–6 KB`/icon, ~`15–55 KB`/plate) and ultra-low API cost.
 
 - **Exact API payloads & Python helpers:** [references/nb3-api-patterns.md](./references/nb3-api-patterns.md)
 - **Reusable alpha-clean, trim, checkerboard QA & `cwebp` packer:** [scripts/nb3_pack.py](./scripts/nb3_pack.py)
-- **Companion NShapes playbooks:** [motion-loop](../motion-loop/SKILL.md) (GPU-only motion & `--reduced` verification) · [character-art-rig](../character-art-rig/SKILL.md) (fighters & enemies stay on Mashimaro / Omni pipelines).
+- **Companion TrioEvo playbooks:** [motion-loop](../motion-loop/SKILL.md) (GPU-only motion & `--reduced` verification) · [character-art-rig](../character-art-rig/SKILL.md) (fighters & enemies stay on Mashimaro / Omni pipelines).
 
 ---
 
 ## 1. Hybrid Decision Matrix (NB3 WebP vs. Crisp SVG / Code)
 
-| Surface | Pipeline | NShapes Registry / Primitive |
+| Surface | Pipeline | TrioEvo Registry / Primitive |
 |---|---|---|
 | World maps, battle stage backdrops, menu/hub dioramas | **NB3 WebP RGBA** | `assets/papercraft/map-*.webp`, `stage-*.webp`, `home-*.webp` → `nb3EnvAssets.ts`, `nb3Assets.ts` |
 | 3D frames, shadowboxes, clipboards, theater curtains, pedestals, scalable cards/buttons | **NB3 WebP RGBA** (+ 9-slice or aspect-lock) | `NineSlicePlate.tsx`, `nb3BattleUiAssets.ts`, `nb3SummitAssets.ts`, `nb3HubAssets.ts` |
@@ -65,7 +65,7 @@ Run [scripts/nb3_pack.py](./scripts/nb3_pack.py) on extracted PNGs before touchi
 
 ---
 
-## 4. NShapes Layout, RN Web & Accessibility Guardrails
+## 4. TrioEvo Layout, RN Web & Accessibility Guardrails
 
 - **9-Slice vs. Aspect-Locked Plates**:
   - Use `NineSlicePlate` (`src/components/papercraft/NineSlicePlate.tsx` — CSS `border-image` on Web, `capInsets` on iOS) for rectangular scalable cards, buttons, clipboards, and taped notes. Keep slice insets *inside* decorative corner sparkles, washi tape, and speech tails so corners never stretch.

@@ -142,7 +142,7 @@ async function main() {
   const resume = hasFlag('--resume');
   const checkpointDir =
     getArg('--checkpoint-dir') ??
-    path.join(os.tmpdir(), `nshapes-marathon-${mode}-v${appVersion}`);
+    path.join(os.tmpdir(), `trioevo-marathon-${mode}-v${appVersion}`);
 
   if (!resume && fs.existsSync(checkpointDir)) {
     fs.rmSync(checkpointDir, { recursive: true, force: true });
@@ -177,7 +177,7 @@ async function main() {
   const alreadyDone = jobs.length - pending.length;
 
   console.log(
-    `NShapes Marathon "State of Balance" Benchmark\n` +
+    `TrioEvo Marathon "State of Balance" Benchmark\n` +
       `  version=v${appVersion} | mode=${mode} | workers=${workers}/${cpuCount} CPUs | shards=${jobs.length} (${alreadyDone} cached)\n` +
       `  checkpoints=${checkpointDir}`,
   );

@@ -2,7 +2,7 @@
 /**
  * PBT Mutation-Test Proof & Deep-Fuzz Harness (`scripts/pbt-mutation-check.ts`).
  *
- * Proves that NShapes' fast-check Property-Based Testing (PBT) suite (`__tests__/pbt/`)
+ * Proves that TrioEvo' fast-check Property-Based Testing (PBT) suite (`__tests__/pbt/`)
  * catches real, subtle future regressions across every subsystem by injecting 35 surgical
  * single-concern mutants into the current working tree ONE at a time, running each
  * mutant's paired PBT suite with `--bail`, and immediately restoring the exact original
@@ -51,7 +51,7 @@ interface MutantResult {
 }
 
 /**
- * 35 realistic, subtle regression mutants spanning every NShapes subsystem
+ * 35 realistic, subtle regression mutants spanning every TrioEvo subsystem
  * (15 PBT 2.0 core + 8 PBT 3.0 PostHog + 12 PBT 4.0 Combat/Summit/Economy/Prism/Social):
  *   1. Weapon growth cap            (`growth.ts`                -> `weapons.pbt.test.ts`)
  *   2. Untimed free Ascension       (`fight.ts`                 -> `evolutions.pbt.test.ts`)

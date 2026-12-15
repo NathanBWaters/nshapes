@@ -859,7 +859,7 @@ test.describe('Starfall Summit 2P Co-Op (Real Cloudflare DO + Two-Browser E2E)',
       hostWs.send({ type: 'PARRY_REPORT', kind: 'perfect' });
       await expect(guestPage.getByText(/PERFECT PARRY/i).first()).toBeVisible({ timeout: 10_000 });
       const guestParryPhase = await guestPage.evaluate(
-        () => (window as unknown as { __nshapesRun?: { parry?: { phase?: string } } }).__nshapesRun?.parry?.phase ?? null
+        () => (window as unknown as { __trioevoRun?: { parry?: { phase?: string } } }).__trioevoRun?.parry?.phase ?? null
       );
       expect(guestParryPhase).not.toBe('staggered');
 

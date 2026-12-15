@@ -1,5 +1,5 @@
 /**
- * Property-Based Testing (PBT) suite for all 56 Armory weapons in NShapes.
+ * Property-Based Testing (PBT) suite for all 56 Armory weapons in TrioEvo.
  *
  * Covers:
  *  1. Exhaustive 56-weapon registry, Level 1..5 & Workshop tuning monotonicity,

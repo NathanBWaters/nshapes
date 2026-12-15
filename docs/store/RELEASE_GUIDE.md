@@ -147,7 +147,7 @@ npm run mobile:submit:ios
 - Wait ~5–15 minutes for Apple processing, then install on your physical iPhone/iPad via the **TestFlight** app for a final sanity check.
 
 ### 5.2 Complete App Store Connect & Submit for Review
-Open your **NShapes** app record in [App Store Connect](https://appstoreconnect.apple.com):
+Open your **TrioEvo** app record in [App Store Connect](https://appstoreconnect.apple.com):
 1. **App Information & Version 1.0.0:** Paste Name, Subtitle, Promotional Text, Keywords, Description, What's New, Copyright, and URLs from [`docs/store/app-store-connect.md`](./app-store-connect.md).
 2. **Screenshots:** Upload all 6 opaque RGB screenshots for each required device class:
    - iPhone 6.9" Display: `store-assets/screenshots/ios-iphone-6.9/*.png`
@@ -163,14 +163,14 @@ Open your **NShapes** app record in [App Store Connect](https://appstoreconnect.
 ## Phase 6: Submit to Google Play Store (Internal → Closed 12×14 → Production)
 
 ### 6.1 First `.aab` Upload (One-Time Manual Upload Required by Google)
-Google Play requires uploading the very first `.aab` manually in the web console to register `com.nshapes.app` and initialize Play App Signing:
+Google Play requires uploading the very first `.aab` manually in the web console to register `com.trioevo.app` and initialize Play App Signing:
 1. Download the `.aab` from the EAS build URL printed by `npm run mobile:build:android`.
-2. In [Google Play Console](https://play.google.com/console), open **NShapes → Test and release → Testing → Internal testing** (or **Closed testing**) → **Create new release**.
+2. In [Google Play Console](https://play.google.com/console), open **TrioEvo → Test and release → Testing → Internal testing** (or **Closed testing**) → **Create new release**.
 3. Opt into **Google Play App Signing** (default/recommended), upload the `.aab`, add release notes, and save/roll out.
 
 ### 6.2 Optional: Enable Automated `eas submit` for All Future Android Releases
 1. In **Google Cloud Console**, create a Service Account in a project linked to Play Console, enable the **Google Play Android Developer API**, and download its JSON key to `google-service-account.json` in the repo root *(already `.gitignore`d — NEVER commit this file)*.
-2. In **Play Console → Users and permissions → Invite new users**, grant that Service Account **Release Manager** (or Internal/Closed/Production release) permissions on NShapes.
+2. In **Play Console → Users and permissions → Invite new users**, grant that Service Account **Release Manager** (or Internal/Closed/Production release) permissions on TrioEvo.
 3. For every subsequent release, run:
    ```bash
    npm run mobile:submit:android
@@ -181,7 +181,7 @@ Google Play requires uploading the very first `.aab` manually in the web console
 Use [`docs/store/google-play-console.md`](./google-play-console.md) to complete every Play Console dashboard task:
 - **Main store listing:** App Name, Short Description, Full Description, App Icon (`store-assets/google-play/app-icon-512.png`), Feature Graphic (`store-assets/google-play/feature-graphic.png`), Phone screenshots (`android-phone/`), 7" Tablet (`android-tablet-7/`), and 10" Tablet (`android-tablet-10/`).
 - **App content checklist:**
-  - Privacy Policy URL (`https://nathanbwaters.github.io/nshapes/privacy.html`)
+  - Privacy Policy URL (`https://trioevo.com/privacy`)
   - App Access (**All functionality available without special access**)
   - Ads (**No**)
   - Content Rating (**IARC** questionnaire answers in Section 5)

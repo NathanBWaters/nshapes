@@ -1,5 +1,5 @@
 /**
- * NShapes Human Bot Calibration CLI (`npm run balance:calibrate-bot`).
+ * TrioEvo Human Bot Calibration CLI (`npm run balance:calibrate-bot`).
  * Calibrates a `BotProfile` from live PostHog fights or a local export (`--posthog <file>`).
  */
 import * as fs from 'fs';
@@ -22,7 +22,7 @@ interface CliArgs {
   outPath: string;
 }
 
-const HELP_TEXT = `NShapes Human Bot Calibration CLI (PostHog -> BotProfile)
+const HELP_TEXT = `TrioEvo Human Bot Calibration CLI (PostHog -> BotProfile)
 
 Usage:
   npm run balance:calibrate-bot -- [options]

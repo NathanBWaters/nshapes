@@ -173,7 +173,7 @@ describe('UI Craft Foundations', () => {
     expect(tsxFiles.filter(f => /transition\s*:\s*['"]all['"]/i.test(fs.readFileSync(f, 'utf8'))).map(f => path.relative(root, f))).toEqual([]);
 
     const htmlSrc = fs.readFileSync(path.join(root, 'app/+html.tsx'), 'utf8');
-    for (const token of ['id="nshapes-craft-css"', '-webkit-font-smoothing: antialiased', 'touch-action: manipulation', '@media (hover: hover) and (pointer: fine)']) {
+    for (const token of ['id="trioevo-craft-css"', '-webkit-font-smoothing: antialiased', 'touch-action: manipulation', '@media (hover: hover) and (pointer: fine)']) {
       expect(htmlSrc).toContain(token);
     }
     expect(htmlSrc).not.toMatch(/transition\s*:\s*all\b/i);

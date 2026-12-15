@@ -1,5 +1,5 @@
 /**
- * Client for NShapes Server-Side 60 FPS Clip Renderer (Cloudflare Containers / Local Mac).
+ * Client for TrioEvo Server-Side 60 FPS Clip Renderer (Cloudflare Containers / Local Mac).
  */
 import { Platform } from 'react-native';
 import { toFriendlyError } from '@/utils/friendlyError';

@@ -1,6 +1,6 @@
 import type { CosmeticItemDef } from '../types';
 import {
-  HIGHLIGHT, NSHAPES_BLUE, NSHAPES_ORANGE, NSHAPES_PINK, circle, darken, defineCosmetic, ellipse,
+  HIGHLIGHT, TRIOEVO_BLUE, TRIOEVO_ORANGE, TRIOEVO_PINK, circle, darken, defineCosmetic, ellipse,
   group, lighten, line, makePlushOrb, makeTone, path, poly, propLayer, radGrad, rect, rim, sparkle,
   star, strokePath, swatch, triShapeBolt, triShapeTriangle,
 } from '../shapeDsl';
@@ -172,7 +172,7 @@ export const ALIEN_PROPS: readonly CosmeticItemDef[] = [
   }),
   /* 8. CRYSTAL GLASS-SWORD PROP (3-9 Chrono-Crow) -------------------------- */
   defineCosmetic({
-    id: 'glass_blade_scepter', name: 'Crystal Glass-Sword Prop', slot: 'prop', category: 'NShapes Game', icon: 'lorc/shard-sword',
+    id: 'glass_blade_scepter', name: 'Crystal Glass-Sword Prop', slot: 'prop', category: 'TrioEvo Game', icon: 'lorc/shard-sword',
     tagline: 'Faceted sky-blue cartoon crystal blade sparkling with clean polish.', physics: 'rigid', previewEmotion: 'attack_fierce',
     swatches: [
       swatch('glass_ice', 'Glass Ice', '#86D0F0', '#E6F7FD', '#3B7EB5'),
@@ -197,10 +197,10 @@ export const ALIEN_PROPS: readonly CosmeticItemDef[] = [
   }),
   /* 9. SIZZLING HOT-POTATO SPATULA (3-10 DJ Ram-Toaster) ------------------- */
   defineCosmetic({
-    id: 'hot_potato_wand', name: 'Sizzling Hot-Potato Spatula', slot: 'prop', category: 'NShapes Game', icon: 'delapouite/potato',
+    id: 'hot_potato_wand', name: 'Sizzling Hot-Potato Spatula', slot: 'prop', category: 'TrioEvo Game', icon: 'delapouite/potato',
     tagline: 'Flaming cartoon Hot Potato balanced perilously on a spatula.', physics: 'bouncy', previewEmotion: 'fired_up',
     swatches: [
-      swatch('sizzling_spud', 'Sizzling Spud', NSHAPES_ORANGE, '#CFD6DE', '#F5DA68'),
+      swatch('sizzling_spud', 'Sizzling Spud', TRIOEVO_ORANGE, '#CFD6DE', '#F5DA68'),
       swatch('blue_flame_spud', 'Blue-Flame Fry', '#3B96D4', '#CFD6DE', '#B8EEFA'),
       swatch('gold_grill', 'Golden Grill', '#DF6E38', '#E2B652', '#FAF0B8'),
     ],
@@ -309,10 +309,10 @@ export const ALIEN_PROPS: readonly CosmeticItemDef[] = [
   }),
   /* 14. SUPREME PRISM BATON (5-5 All the Brains) --------------------------- */
   defineCosmetic({
-    id: 'scepter_of_nshapes', name: 'Supreme Prism Baton', slot: 'prop', category: 'NShapes Game', icon: 'delapouite/prism',
+    id: 'scepter_of_trioevo', name: 'Supreme Prism Baton', slot: 'prop', category: 'TrioEvo Game', icon: 'delapouite/prism',
     tagline: 'Mothership royal baton topped with spinning Circle, Triangle & Bolt.', physics: 'floating', previewEmotion: 'victory_proud',
     swatches: [
-      swatch('supreme_tri_prism', 'Tri-Pattern Royal', '#EBC24C', NSHAPES_BLUE, NSHAPES_PINK),
+      swatch('supreme_tri_prism', 'Tri-Pattern Royal', '#EBC24C', TRIOEVO_BLUE, TRIOEVO_PINK),
       swatch('astral_platinum', 'Astral Platinum', '#CFD6DE', '#45A2DB', '#C6528C'),
       swatch('cosmic_rose', 'Nebula Rose', '#DF9B68', '#67C4B8', '#9B6EC4'),
     ],
@@ -330,7 +330,7 @@ export const ALIEN_PROPS: readonly CosmeticItemDef[] = [
       line(0, 0, 5.6, -13.6, colors.primary, 2.6, { lineCap: 'round' }),
       strokePath('M 0.6 -14.8 Q 6.4 -10.8 12.0 -13.6', ink, 4.2, { lineCap: 'round' }),
       strokePath('M 0.6 -14.8 Q 6.4 -10.8 12.0 -13.6', colors.primary, 2.2, { lineCap: 'round' }),
-      circle(2.2, -18.8, 3.1, { radialGradient: makePlushOrb(NSHAPES_ORANGE, 0.36, 0.18), stroke: ink, strokeWidth: 1.5 }),
+      circle(2.2, -18.8, 3.1, { radialGradient: makePlushOrb(TRIOEVO_ORANGE, 0.36, 0.18), stroke: ink, strokeWidth: 1.5 }),
       triShapeTriangle(8.2, -23.4, 3.4, colors.secondary, ink, 1.45),
       triShapeBolt(12.2, -17.0, 3.4, colors.accent, ink, 1.3),
       sparkle(7.4, -17.4, 2.0, { fill: HIGHLIGHT, skipInSilhouette: true }),

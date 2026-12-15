@@ -51,7 +51,7 @@ CHECK     first change ≤ f1 · whole change ≤ 23 frames (< 400 ms) · FIGHT!
           screen-double ends on the map, whole · no frame of bare map between the sheet and the fight
 ```
 
-Variants considered (it is seen hundreds of times, so only briefly): (1) *page turn*, the one built; (2) *paper wipe*: an ink-edged paper panel sweeps across and uncovers the new screen: more NShapes, but it hides both screens for ~150 ms on every change; (3) *overlap slide*: both screens mounted, the new one slides over the old: no blank frame, but the old screen would keep running (the fight's `band.leaveFight()` would fire after the next fight's `enterFight()` on a retry). (1) wins on safety and length; (2) is the next idea if Identity matters more.
+Variants considered (it is seen hundreds of times, so only briefly): (1) *page turn*, the one built; (2) *paper wipe*: an ink-edged paper panel sweeps across and uncovers the new screen: more TrioEvo, but it hides both screens for ~150 ms on every change; (3) *overlap slide*: both screens mounted, the new one slides over the old: no blank frame, but the old screen would keep running (the fight's `band.leaveFight()` would fire after the next fight's `enterFight()` on a retry). (1) wins on safety and length; (2) is the next idea if Identity matters more.
 
 ## Round notes
 
@@ -82,7 +82,7 @@ Variants considered (it is seen hundreds of times, so only briefly): (1) *page t
 ## Still under 8, and what was not verified
 
 - **Motion 7**: after every change *back to the map* (`screen-camp-map` f23–f28, `screen-double` f33–f40) the map jumps its scroll ~800 px in 4–5 frames to the frontier. That is AdventureMap's own autoscroll (map-enter surface, not this lane's file); before, it jumped right after the cut, now right after the transition, where it is more visible. Fix belongs to map-enter: start the map already scrolled to where it will be.
-- **Identity 7**: a short slide-and-fade is clean but generic; the paper wipe (variant 2) is the NShapes-flavoured option if wanted.
+- **Identity 7**: a short slide-and-fade is clean but generic; the paper wipe (variant 2) is the TrioEvo-flavoured option if wanted.
 - **A blank paper frame or two** between screens (f10 on light screens; f90–f91 on fight → results, where mounting the results costs a frame). Less than 35 ms; it reads as a page turn, not a dead stretch.
 - **Main menu**: Adventure enters on mount (menu → map / story is a cut-out of the menu, then this entrance), and the map's back button plays the back exit before handing over to `onExit`, so the menu cuts in. The menu side lives in `Game.tsx` / `MainMenu.tsx`, outside this lane.
 - **Not verified on a device**: the preview backdrop now reaches past AdventureMode's box by the safe-area insets (top/bottom/left/right negative insets) so it covers the notch and home-indicator strips as the Modal did; on web the insets are 0, so no capture can show it. Read from the code: no ancestor clips (AdventureMode root, Game's root `View`, app/index.tsx's `SafeAreaView` and inner `View` have no `overflow: hidden`). Android's back button closing the sheet (`BackHandler`) and the sheet's `role="dialog"` / `aria-modal` / `accessibilityViewIsModal` were not tried with a screen reader.

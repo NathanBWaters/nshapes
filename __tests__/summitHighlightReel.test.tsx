@@ -157,7 +157,7 @@ describe('SummitHighlightReelModal', () => {
     mockIsVideoSupported.mockReturnValue(false);
     mockGetVideoCap.mockResolvedValue({ canRecordVideo: false, canCaptureDomPng: true, mimeType: null, reason: 'Video export requires Chrome or Edge Web.' });
     mockCapturePng.mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
-    mockShareImage.mockResolvedValue({ ok: true, channel: 'download', message: 'Saved nshapes-summit-card.png!' });
+    mockShareImage.mockResolvedValue({ ok: true, channel: 'download', message: 'Saved trioevo-summit-card.png!' });
   });
 
   afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
@@ -266,7 +266,7 @@ describe('SummitHighlightReelModal', () => {
       mockIsVideoSupported.mockReturnValue(true);
       mockGetVideoCap.mockResolvedValue({ canRecordVideo: true, canCaptureDomPng: true, mimeType: 'video/mp4' });
       mockStartVideo.mockReturnValue(fakeHandle);
-      mockDeliverVideo.mockResolvedValue({ ok: true, supported: true, mimeType: 'video/mp4', channel: 'download', framesCaptured: 72, message: 'Saved nshapes-summit-reel.mp4!' });
+      mockDeliverVideo.mockResolvedValue({ ok: true, supported: true, mimeType: 'video/mp4', channel: 'download', framesCaptured: 72, message: 'Saved trioevo-summit-reel.mp4!' });
 
       const second = renderReel(makeSoloRecap());
       await act(async () => { fireEvent.press(second.getByTestId('summit-reel-save-video')); await Promise.resolve(); });

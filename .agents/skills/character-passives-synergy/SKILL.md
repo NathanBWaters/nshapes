@@ -3,7 +3,7 @@ name: character-passives-synergy
 description: >-
   Brotato +/- passive design, single-root 5–6 branch radial skill webs, 30-node
   Synergy Graph honesty, canonical combat keywords, bot piloting, and Sakurai
-  Ep. #245 fighter balancing playbook for NShapes. Use whenever designing a new
+  Ep. #245 fighter balancing playbook for TrioEvo. Use whenever designing a new
   fighter's core passive or drawback, authoring or auditing a fighter's skill
   tree in `src/adventure/data/skillTrees.ts`, wiring `synergyAudit.ts`,
   teaching `engine/bot.ts` to pilot a fighter, or balancing fighter power with
@@ -85,7 +85,7 @@ Enforced by `__tests__/adventureProgressionSystems.test.ts` and `__tests__/adven
 
 ### 3.1 Canonical Keyword Laws (`docs/build-and-evolution-philosophy.md` §6)
 
-Every fighter passive, skill node, HUD tooltip, and replay string MUST obey NShapes' unified keyword vocabulary:
+Every fighter passive, skill node, HUD tooltip, and replay string MUST obey TrioEvo' unified keyword vocabulary:
 
 | Canonical Keyword | Exact Meaning & Engine Source | Banned / Anti-Pattern |
 |---|---|---|

@@ -1,5 +1,5 @@
 /**
- * Reproducible performance benchmark suite for NShapes (TrioEvo).
+ * Reproducible performance benchmark suite for TrioEvo (TrioEvo).
  *
  * Measures core card/set math, dealer/board sculpting, adventure combat engine
  * hot loops, bot decision/simulation throughput, and balance pipeline slices.
@@ -507,7 +507,7 @@ function main() {
     return;
   }
 
-  console.log(`\nNShapes Performance Benchmark (${report.nodeVersion})`);
+  console.log(`\nTrioEvo Performance Benchmark (${report.nodeVersion})`);
   console.log('| Benchmark | Iters | Total | Per-Op | Ops/Sec | Checksum |');
   console.log('|---|---:|---:|---:|---:|---|');
   for (const r of report.results) {

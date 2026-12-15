@@ -730,7 +730,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                     {showRestoreBox && (
                       <View style={styles.restorePanel}>
                         <TextInput testID="options-backup-input" value={restoreInput} onChangeText={setRestoreInput}
-                          placeholder="Paste NSHAPES1:... code here" placeholderTextColor="#6B655D"
+                          placeholder="Paste TRIOEVO1:... code here" placeholderTextColor="#6B655D"
                           autoCapitalize="none" autoCorrect={false} multiline style={styles.restoreInput} />
                         <TouchableOpacity testID="options-backup-import" accessibilityRole="button"
                           style={[styles.backupBtn, styles.toggleButtonOn]} onPress={handleImportBackup}>

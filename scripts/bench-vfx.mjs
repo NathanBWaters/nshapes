@@ -2,7 +2,7 @@
 /**
  * Reproducible Match VFX Microbenchmark & 1,000,000-Damage Stress Harness.
  *
- * Loads NShapes' real `DopamineParticleEngine` and `WEAPON_DOPAMINE_PROFILES`
+ * Loads TrioEvo' real `DopamineParticleEngine` and `WEAPON_DOPAMINE_PROFILES`
  * directly via Babel (no build step, Node 20+ compatible) and measures:
  *   1. Enqueue + physics `step()` + Canvas2D `render()` JS cost (avg / p95 / max ms/frame)
  *   2. Exact Canvas2D API call volume per frame (pathOps, drawCalls, drawImage, save/restore, stateChanges)
@@ -34,8 +34,8 @@ function installTsAndRnStubLoader() {
   const originalResolve = Module._resolveFilename;
   const tsCache = new Map();
 
-  const RN_STUB_ID = '\0nshapes-rn-stub';
-  const MMKV_STUB_ID = '\0nshapes-mmkv-stub';
+  const RN_STUB_ID = '\0trioevo-rn-stub';
+  const MMKV_STUB_ID = '\0trioevo-mmkv-stub';
   const STUB_EXPORTS = {
     [RN_STUB_ID]: {
       Platform: { OS: 'web', select: obj => obj.web ?? obj.default },
@@ -149,7 +149,7 @@ if (typeof globalThis.OffscreenCanvas === 'undefined') {
   };
 }
 
-// Load real NShapes VFX engine + weapon profiles
+// Load real TrioEvo VFX engine + weapon profiles
 const engineMod = requireFromRoot(path.join(ROOT, 'src/adventure/fx/dopamineMax/particleEngine.ts'));
 const profilesMod = requireFromRoot(path.join(ROOT, 'src/adventure/fx/dopamineMax/weaponProfiles.ts'));
 const armoryMod = requireFromRoot(path.join(ROOT, 'src/adventure/data/armory.ts'));
@@ -709,7 +709,7 @@ const fmtInt = n => Math.round(n).toLocaleString('en-US');
 
 function printReport(report, baseline) {
   console.log(`\n══════════════════════════════════════════════════════════════════════════════`);
-  console.log(`  NShapes Match VFX Microbenchmark (${report.nodeVersion}) · MAX_LIVE_PARTICLES = ${report.maxLiveParticlesCap}`);
+  console.log(`  TrioEvo Match VFX Microbenchmark (${report.nodeVersion}) · MAX_LIVE_PARTICLES = ${report.maxLiveParticlesCap}`);
   console.log(`══════════════════════════════════════════════════════════════════════════════\n`);
 
   const baseByName = new Map((baseline?.scenarios ?? []).map(s => [s.name, s]));

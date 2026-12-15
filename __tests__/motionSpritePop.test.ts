@@ -177,7 +177,7 @@ describe('SPRITE-POP pixel-continuity & centroid-jump gate (scripts/motion/analy
     const res = runTmpNodeEsm<{
       nonSpritePops: number; nonSpriteHasContinuity: boolean;
       gatePopFrames: number[]; spriteGateReport: string; autoPopFrames: number[];
-    }>('nshapes-sprite-pop-', `
+    }>('trioevo-sprite-pop-', `
       const drawFrame = f => {
         const cx = f === 4 ? 66 : f >= 14 ? 36 : 50 + (f % 4 === 0 ? 1 : 0);
         const col = f === 4 ? [40, 70, 220] : f >= 14 ? [30, 150, 90] : [225, 125, 40];
@@ -217,7 +217,7 @@ describe('SPRITE-POP pixel-continuity & centroid-jump gate (scripts/motion/analy
   });
 
   it('tracks moving viewport containers via trackViewport + roiInset so heroCard yellow border motion never triggers false centroid pops while real sprite teleports still fail', () => {
-    const res = runTmpNodeEsm<{ smoothPressPops: { at: number }[]; teleportPressPops: { at: number }[] }>('nshapes-sprite-track-', `
+    const res = runTmpNodeEsm<{ smoothPressPops: { at: number }[]; teleportPressPops: { at: number }[] }>('trioevo-sprite-track-', `
       const base = {
         shot: { id: 'synthetic-moving-card', about: 'Moving card', path: '/', mute: [], spriteGate: { snapFrames: [], trackViewport: true, roiInset: 4 } },
         regions: { 'fighter-sprite-viewport': [13, 9, 80, 77] }, trackLabel: 'fighter-sprite-viewport›div',
@@ -250,7 +250,7 @@ describe('SPRITE-POP pixel-continuity & centroid-jump gate (scripts/motion/analy
   });
 
   it('compensates rigid battle-stage camera shake (e.g. multSlam vertical shake & header dip) without missing real sprite teleports', () => {
-    const res = runTmpNodeEsm<{ smoothShakePops: { at: number }[]; teleportUnderShakePops: { at: number }[] }>('nshapes-stage-shake-', `
+    const res = runTmpNodeEsm<{ smoothShakePops: { at: number }[]; teleportUnderShakePops: { at: number }[] }>('trioevo-stage-shake-', `
       const shakeMap = { 12: 1.9, 13: 3.1, 14: 3.1, 15: -2.1, 16: -2.2, 17: 1.5, 18: 1.6, 19: -1.0, 20: -1.1 };
       const build = (sub, teleportAt) => {
         const d = path.join(tmpBase, sub);
@@ -317,7 +317,7 @@ describe('SPRITE-POP pixel-continuity & centroid-jump gate (scripts/motion/analy
       autoEnemyPops: { at: number; who: string }[]; autoEnemyReport: string;
       explicitEnemyPops: { at: number; who: string }[]; explicitEnemyWho: string;
       nonSpriteHasContinuity: boolean; nonSpritePopCount: number;
-    }>('nshapes-enemy-sprite-pop-', `
+    }>('trioevo-enemy-sprite-pop-', `
       const mk = (sub, { shot, W = 96, H = 96, regions, clip, duel = false }) => {
         const d = path.join(tmpBase, sub);
         const cap = writeCapture(d, {
@@ -356,7 +356,7 @@ describe('SPRITE-POP pixel-continuity & centroid-jump gate (scripts/motion/analy
   });
 
   it('tracks moving enemy-sprite-viewport containers via trackViewport + roiInset (including track-only lookup without regions) while catching internal teleports', () => {
-    const res = runTmpNodeEsm<{ smoothPops: { at: number }[]; smoothWho: string; teleportPops: { at: number; who: string }[]; trackOnlySmoothPops: { at: number }[]; trackOnlyWho: string }>('nshapes-enemy-track-', `
+    const res = runTmpNodeEsm<{ smoothPops: { at: number }[]; smoothWho: string; teleportPops: { at: number; who: string }[]; trackOnlySmoothPops: { at: number }[]; trackOnlyWho: string }>('trioevo-enemy-track-', `
       const base = {
         shot: { id: 'synthetic-moving-enemy-card', about: 'Moving enemy', path: '/dev/fighters', mute: [], spriteGate: { viewportKey: 'enemy-sprite-viewport', snapFrames: [], trackViewport: true, roiInset: 4 } },
         regions: { 'enemy-sprite-viewport': [19, 9, 80, 77] }, trackLabel: 'enemy-sprite-viewport›div',

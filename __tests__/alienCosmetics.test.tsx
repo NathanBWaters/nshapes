@@ -56,7 +56,7 @@ describe('Alien Invasion 91 New Cosmetics & 59-Battle Unlock Distribution', () =
     expect(new Set(COSMETICS.map(c => c.id)).size).toBe(COSMETICS.length);
 
     const expectedCategory: Record<ManifestNewCosmetic['origin'], string> = {
-      game: 'NShapes Game', alien: 'Alien Tech', human_salvage: 'Earth Salvage',
+      game: 'TrioEvo Game', alien: 'Alien Tech', human_salvage: 'Earth Salvage',
     };
     for (const spec of MANIFEST.newCosmetics) {
       const def = COSMETICS_BY_ID[spec.id];

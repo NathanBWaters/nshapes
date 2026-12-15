@@ -322,7 +322,7 @@ export {
 } from './autoBalance';
 
 if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') {
-  (window as unknown as Record<string, unknown>).__nshapesAudio = {
+  (window as unknown as Record<string, unknown>).__trioevoAudio = {
     chip, music, band, ambience, sfx, renderOffline, measureAudioLoudness, runAutoBalance,
     AUTO_BALANCE_PROFILES, AudioConfigStore, FACTORY_AUDIO_CONFIG, setSfxEnabled, setSfxOverride,
     setMusicEnabled, audioFlags, CUE_NAMES, WEAPON_VOICES, FIGHTER_VOICE_IDS, SONG_IDS, SONG_CATALOG, SONG_PACKS,

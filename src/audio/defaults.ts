@@ -1,5 +1,5 @@
 /**
- * Canonical factory defaults and schema types for NShapes' unified audio system.
+ * Canonical factory defaults and schema types for TrioEvo' unified audio system.
  * Pure data only (zero AudioContext, React, or MMKV side effects).
  */
 import { hashOf } from './theory';
@@ -24,7 +24,7 @@ export const SONG_CATALOG: Record<SongId, SongMetadata> = {
   'redline-interceptor': meta('redline-interceptor', 'Redline Interceptor', '126 BPM midnight turbo outrun, 16th saw bass & twin-lead shred', '70% Highway Violence (Quixotic) + 30% Playlist', 'Turbo Outrun · Action', 126, 'D Minor', 'aeolian', '#F26419'),
   'sunset-boulevard': meta('sunset-boulevard', 'Sunset Boulevard', 'Miami synth-funk boogie, 9 dB sidechain bounce & formant chops', '70% Palms (Quixotic) + 30% Playlist', 'Synth-Funk · Miami Boogie', 106, 'A Minor', 'aeolian', '#E85DA8'),
   'orbital-drift': meta('orbital-drift', 'Orbital Drift', 'Zero-G spacewave, plush sub cushion & sparkling starlight arps', '70% Intelestellar (Voyager) + 30% Playlist', 'Spacewave · Cosmic Chill', 102, 'C Dorian (-8c)', 'dorian', '#6C63FF'),
-  classic: meta('classic', 'Classic NShapes', 'Original frozen chiptune adventure score & signature motif', 'Original NShapes Chiptune Score (Frozen)', 'Classic Chiptune', 118, 'C Modal', 'ionian', '#E0A82E', true),
+  classic: meta('classic', 'Classic TrioEvo', 'Original frozen chiptune adventure score & signature motif', 'Original TrioEvo Chiptune Score (Frozen)', 'Classic Chiptune', 118, 'C Modal', 'ionian', '#E0A82E', true),
 };
 
 export interface SongOverrideConfig { gain: number; bpmScale: number }

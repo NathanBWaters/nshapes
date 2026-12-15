@@ -203,7 +203,7 @@ describe('Native Runtime & Store Compliance', () => {
   describe('Deep links, unmatched routes, Co-Op URLs & haptics', () => {
     it('safely parses valid deep links and ignores malformed percent-encoding without throwing', () => {
       expect(
-        parseShareUrlParams('nshapes://?coop=FOX7&seed=4201&replay=REPLAY1'),
+        parseShareUrlParams('trioevo://?coop=FOX7&seed=4201&replay=REPLAY1'),
       ).toMatchObject({
         coop: 'FOX7',
         seedRaw: '4201',
@@ -211,21 +211,21 @@ describe('Native Runtime & Store Compliance', () => {
       });
 
       expect(() =>
-        parseShareUrlParams('nshapes://?seed=%E0%A4%A&coop=FOX7&level=%ZZ'),
+        parseShareUrlParams('trioevo://?seed=%E0%A4%A&coop=FOX7&level=%ZZ'),
       ).not.toThrow();
 
-      const parsed = parseShareUrlParams('nshapes://?seed=%E0%A4%A&coop=FOX7');
+      const parsed = parseShareUrlParams('trioevo://?seed=%E0%A4%A&coop=FOX7');
       expect(parsed.coop).toBe('FOX7');
       expect(parsed.seedRaw).toBe('%E0%A4%A');
     });
 
     it('normalizes ws:// and wss:// Co-Op server URLs cleanly (even under RN URL polyfill)', () => {
       const wss = normalizeCoopServerBase(
-        'wss://nshapes-coop-room.nshapes-coop-room.workers.dev/',
+        'wss://trioevo-coop-room.trioevo-coop-room.workers.dev/',
       );
       expect(wss).toEqual({
-        httpBaseUrl: 'https://nshapes-coop-room.nshapes-coop-room.workers.dev',
-        wsBaseUrl: 'wss://nshapes-coop-room.nshapes-coop-room.workers.dev',
+        httpBaseUrl: 'https://trioevo-coop-room.trioevo-coop-room.workers.dev',
+        wsBaseUrl: 'wss://trioevo-coop-room.trioevo-coop-room.workers.dev',
       });
 
       const wsLocal = normalizeCoopServerBase('ws://localhost:8787');
@@ -336,7 +336,7 @@ describe('Native Runtime & Store Compliance', () => {
       expect(isRetryNudgeSeen()).toBe(false);
       markRetryNudgeSeen();
       expect(isRetryNudgeSeen()).toBe(true);
-      expect(storage.getString('nshapes:first_sub3_retry_nudge_seen')).toBe('1');
+      expect(storage.getString('trioevo:first_sub3_retry_nudge_seen')).toBe('1');
       resetRetryNudgeForTest();
       expect(isRetryNudgeSeen()).toBe(false);
     });

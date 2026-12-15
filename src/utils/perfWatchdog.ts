@@ -34,7 +34,7 @@ const isDevRuntime = (): boolean =>
 const pushViolation = (kind: PerfViolationKind, detail: string): void => {
   violations.push({ kind, detail, atMs: Date.now() });
   if (violations.length > MAX_VIOLATIONS) violations.shift();
-  if (isDevRuntime()) console.warn(`[NShapes Perf] ${kind}: ${detail}`);
+  if (isDevRuntime()) console.warn(`[TrioEvo Perf] ${kind}: ${detail}`);
 };
 
 function trackResource(
@@ -110,7 +110,7 @@ export function resetPerfViolations(): void {
 
 export function installPerfWatchdog(): () => void {
   if (typeof window !== 'undefined') {
-    (window as unknown as Record<string, unknown>).__NSHAPES_PERF__ = {
+    (window as unknown as Record<string, unknown>).__TRIOEVO_PERF__ = {
       getSnapshot: getPerfSnapshot,
       resetViolations: resetPerfViolations,
     };

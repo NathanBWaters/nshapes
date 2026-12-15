@@ -1464,7 +1464,7 @@ export const renderGauntletMarkdown = (report: GauntletReport, opts: { top?: num
   const fx = (x: number) => `${x.toFixed(2)}×`;
   const fdelta = (x: number) => `${x >= 0 ? '+' : ''}${Math.round(x * 100)}%`;
 
-  out.push('# NShapes 6-Tier Multi-Difficulty Enemy Gauntlet Report', '');
+  out.push('# TrioEvo 6-Tier Multi-Difficulty Enemy Gauntlet Report', '');
   out.push(
     `- **Generated:** \`${report.generatedAt}\` (${(report.durationMs / 1000).toFixed(1)}s) | **Bots:** \`BOTS.average\` (Uniform) vs \`${report.bots.human.name}\` (Lognormal \`σ=${report.bots.human.findTimeSigma ?? 0}\`, \`${report.bots.human.baseReactionSec ?? 0}s + ${report.bots.human.secondsPerAttribute}s/attr\`)`,
     `- **Score Formula:** \`S_e = 0.50·min(1.5, dmg/hp) + 0.30·win + 0.20·(timeShare + heartsShare)/2\``,

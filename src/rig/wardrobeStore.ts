@@ -1,5 +1,5 @@
 /**
- * Free Wardrobe Persistence & Loadout Helpers for NShapes.
+ * Free Wardrobe Persistence & Loadout Helpers for TrioEvo.
  * Zero PostHog calls on equip/browse; automatic legacy migration ('badger'->'panda', 'pelican'->'axolotl').
  */
 import type { CharacterName } from '@/types';
@@ -19,7 +19,7 @@ import {
   type EmoteDef, type EyeStyleDef, type EyeStyleSelection, type RigCharacterId, type WardrobeLoadout,
 } from './types';
 
-export const WARDROBE_STORAGE_KEY = 'nshapes_wardrobe_v1';
+export const WARDROBE_STORAGE_KEY = 'trioevo_wardrobe_v1';
 const WARDROBE_STORAGE_VERSION = 3;
 const STARTER_KEY_SET = new Set<string>(STARTER_WARDROBE_ASSET_KEYS);
 
@@ -111,10 +111,16 @@ function collectEquippedAssetKeys(map: CharacterWardrobeMap): WardrobeAssetKey[]
   return out;
 }
 
+const normalizeLegacyAssetKey = (entry: unknown): unknown =>
+  entry === 'cosmetic:scepter_of_nshapes' ? 'cosmetic:scepter_of_trioevo' : entry;
+
 function normalizeUnlockedAssetSet(rawList: unknown, map?: CharacterWardrobeMap): Set<WardrobeAssetKey> {
   const set = new Set<WardrobeAssetKey>(STARTER_WARDROBE_ASSET_KEYS);
   if (Array.isArray(rawList)) {
-    for (const entry of rawList) if (isValidWardrobeAssetKey(entry)) set.add(entry);
+    for (const rawEntry of rawList) {
+      const entry = normalizeLegacyAssetKey(rawEntry);
+      if (isValidWardrobeAssetKey(entry)) set.add(entry);
+    }
   }
   if (map) for (const key of collectEquippedAssetKeys(map)) set.add(key);
   return set;
@@ -123,7 +129,8 @@ function normalizeUnlockedAssetSet(rawList: unknown, map?: CharacterWardrobeMap)
 function normalizeUnseenAssetSet(rawList: unknown, unlockedSet: ReadonlySet<WardrobeAssetKey>): Set<WardrobeAssetKey> {
   const set = new Set<WardrobeAssetKey>();
   if (Array.isArray(rawList)) {
-    for (const entry of rawList) {
+    for (const rawEntry of rawList) {
+      const entry = normalizeLegacyAssetKey(rawEntry);
       if (isValidWardrobeAssetKey(entry) && unlockedSet.has(entry) && !STARTER_KEY_SET.has(entry)) set.add(entry);
     }
   }

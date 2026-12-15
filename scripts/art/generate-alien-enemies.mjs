@@ -93,7 +93,7 @@ function buildPosePrompt(alien, poseKey, chromaMode) {
     alien.alienName && `${alien.alienName}${alien.title ? ` (${alien.title})` : ''}`,
     alien.mechanicVisualCue,
     alien.weaponShowcase && `Holding/showcasing: ${alien.weaponShowcase}`,
-    alien.cardElements && `NShapes card elements: ${alien.cardElements}`,
+    alien.cardElements && `TrioEvo card elements: ${alien.cardElements}`,
     alien.cosmeticDrops?.length && `Visibly wearing these cosmetics: ${alien.cosmeticDrops.map((c) => `${c.name}${c.visualDesc ? ` (${c.visualDesc})` : ''}`).join(', ')}`,
   ].filter(Boolean).join('. ');
   const custom = alien.prompts?.[poseKey]?.trim();
@@ -317,7 +317,7 @@ async function generateIntroScenes({ manifestRaw, allStyleRefs, backdropsRoot = 
 function parseArgs(argv) {
   const opts = {
     manifest: path.join(ROOT, 'docs', 'alien-roster-manifest.json'), outDir: path.join(ROOT, 'assets', 'enemies', 'aliens'),
-    rawDir: path.join(os.tmpdir(), 'nshapes-alien-raw'), slugs: [], range: null, concurrency: 5,
+    rawDir: path.join(os.tmpdir(), 'trioevo-alien-raw'), slugs: [], range: null, concurrency: 5,
     skipExisting: false, chroma: 'green', imageSize: '1K', retries: 2, pilot: false,
     contactSheet: null, emitRegistryOnly: false, noRegistry: false, reprocessOnly: false, introScenesOnly: false, withIntroScenes: false,
   };
@@ -355,7 +355,7 @@ async function main() {
   let targets, manifestRaw = null;
   if (opts.pilot) {
     targets = [PILOT_ALIEN];
-    if (opts.outDir === path.join(ROOT, 'assets', 'enemies', 'aliens')) opts.outDir = path.join(os.tmpdir(), 'nshapes-alien-pilot-out');
+    if (opts.outDir === path.join(ROOT, 'assets', 'enemies', 'aliens')) opts.outDir = path.join(os.tmpdir(), 'trioevo-alien-pilot-out');
     opts.noRegistry = true;
   } else {
     if (!fs.existsSync(opts.manifest)) throw new Error(`Manifest not found: ${opts.manifest}`);

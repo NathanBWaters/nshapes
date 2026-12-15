@@ -91,7 +91,7 @@ All assets are pre-generated in the repository (reproducible via `npm run store:
 | Google Play Category → Data Type | Collected / Shared | Processed Ephemerally? | Required or Optional? | Purpose(s) | Exact Code Flow |
 |---|---|---|---|---|---|
 | **App activity → App interactions** | **Collected** (Not shared) | No | **Optional** *(opt-out in Settings → Gameplay Analytics)* | **Analytics** | PostHog `app_opened`, `fight_ended`, and rare retrospective `fight_rated` balance telemetry (`us.i.posthog.com/batch/`). |
-| **Device or other IDs → Device or other IDs** | **Collected** (Not shared) | No | **Optional** for analytics *(opt-out in Settings)*; functional when online for Ranks/Co-Op | **App functionality**, **Analytics** | Random anonymous `installId`, derived `player_code` (`NSH-...`), zero-login device `playerId` & 6-char `friendCode`, and transient Co-Op session ID. **Never Advertising ID / GAID.** |
+| **Device or other IDs → Device or other IDs** | **Collected** (Not shared) | No | **Optional** for analytics *(opt-out in Settings)*; functional when online for Ranks/Co-Op | **App functionality**, **Analytics** | Random anonymous `installId`, derived `player_code` (`TRIO-...`), zero-login device `playerId` & 6-char `friendCode`, and transient Co-Op session ID. **Never Advertising ID / GAID.** |
 | **App activity → Other actions** | **Collected** (Not shared) | No *(Co-Op rooms are ephemeral: purged after 30 min idle)* | **Optional** *(fails silently offline; Co-Op is strictly opt-in)* | **App functionality** | Ranked Adventure & Starfall Summit leaderboard scores, loadouts, and compact watchable replays (`POST /social/runs`), plus opt-in 2–4P Co-Op room sync. |
 | **App activity → Other user-generated content** | **Collected** (Not shared) | No | **Optional** *(user chooses whether to edit display name or submit Item Feedback)* | **App functionality** | Optional editable leaderboard display name (≤24 chars, defaults to random 2-word critter name, profanity-filtered + Hide/Report) and optional private in-app Item Feedback notes (≤1,200 chars, deletable via **Clear**). |
 
@@ -133,7 +133,7 @@ Verified via `CI=1 npx expo prebuild --clean --no-install` (`app.config.js` & me
 Google Play requires all **personal (individual) developer accounts created on or after November 13, 2023** to complete a Closed Test before the **Production** release track unlocks:
 
 1. **First `.aab` Upload (Manual Once):**
-   - Download the signed `.aab` from EAS Build (`npm run mobile:build:android`) and upload it manually once in Play Console under **Test and release → Testing → Internal testing** (or directly to **Closed testing**) to initialize `com.nshapes.app` and enable Google Play App Signing.
+   - Download the signed `.aab` from EAS Build (`npm run mobile:build:android`) and upload it manually once in Play Console under **Test and release → Testing → Internal testing** (or directly to **Closed testing**) to initialize `com.trioevo.app` and enable Google Play App Signing.
    - All subsequent uploads can use `npm run mobile:submit:android` (which targets the `internal` track as `draft` in `eas.json`) once `google-service-account.json` is configured.
 2. **Create & Launch a Closed Testing Track:**
    - Go to **Test and release → Testing → Closed testing**, create a release with your verified `.aab`, and send it for Google review.
@@ -141,7 +141,7 @@ Google Play requires all **personal (individual) developer accounts created on o
 3. **12 Continuously Opted-In Testers for 14 Days:**
    - The **14-day clock starts ONLY AFTER** your Closed Testing release is reviewed/approved by Google **AND** at least **12 distinct testers** have opted in via your link.
    - **Pro tip:** Recruit **15–18 testers** (friends, family, Discord community) so if 1–2 testers opt out or uninstall early, your active count never drops below 12 and resets the 14-day timer.
-   - Encourage testers to actually launch NShapes, play a few levels, and share feedback (pushing at least one real polish update during the 14 days strengthens your Production Access review).
+   - Encourage testers to actually launch TrioEvo, play a few levels, and share feedback (pushing at least one real polish update during the 14 days strengthens your Production Access review).
 4. **Apply for Production Access:**
    - After 14 continuous days with ≥12 opted-in testers, click **Apply for production** on your Play Console dashboard.
    - Answer Google's **Production Access Questionnaire** thoroughly (how you recruited testers, what devices/modes were tested, concrete feedback collected, and fixes shipped).

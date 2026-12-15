@@ -76,10 +76,10 @@ async function main() {
   console.log(`Running K-weighted ITU-R BS.1770 LUFS Auto-Balance (profile=${profile}, scope=${scope})…`);
   const result = await runSoundPageEval({
     existingUrl, port,
-    waitFn: () => Boolean(window.__nshapesAudio?.runAutoBalance),
+    waitFn: () => Boolean(window.__trioevoAudio?.runAutoBalance),
     evalArg: { profileId: profile, runScope: scope, rawBaseline },
     evalFn: async ({ profileId, runScope, rawBaseline: useRaw }) => {
-      const api = window.__nshapesAudio;
+      const api = window.__trioevoAudio;
       let baseConfig = api.FACTORY_AUDIO_CONFIG;
       if (useRaw) {
         baseConfig = JSON.parse(JSON.stringify(api.FACTORY_AUDIO_CONFIG));

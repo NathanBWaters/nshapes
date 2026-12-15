@@ -587,7 +587,7 @@ export const renderComprehensiveBalanceMarkdown = (report: ComprehensiveBalanceR
   const { health: h, staticAudit: { counts: sc } } = report, m = h.metrics;
   const flaggedWeak = report.evolutions.filter(e => e.triage === 'UNTRIGGERABLE' || e.triage === 'GENUINELY_WEAK' || e.triage === 'NET_NEGATIVE_TRAP');
   const lines: string[] = [
-    '# NShapes Comprehensive Balance Pipeline Report', '',
+    '# TrioEvo Comprehensive Balance Pipeline Report', '',
     `- **App Version:** \`v${report.appVersion}\` · **Mode:** \`${report.mode}\` · **Generated:** \`${report.generatedAt}\` · **Runtime:** \`${report.durationSec}s\``,
     `- **Registry:** ${sc.weapons} weapons · ${sc.evolutions} evolutions (${sc.evoCounterIntegrated} \`{evo}\`-scaled; ${sc.permanentEvos} permanent, ${sc.oneShotEvos} one-shot) · ${sc.fighters} fighters`,
     `- **Comprehensive Balance Health Score:** **${h.total.toFixed(1)} / 100**${baseline ? ` (${signed(h.total - baseline.health.total, 1)} vs baseline)` : ''}`, '',

@@ -323,7 +323,7 @@ const DevRigStudioWorkbench: React.FC<{ initialTab: RigStudioTab }> = ({ initial
   return (
     <View style={studioStyles.root} testID="rig-studio">
       <StudioHeader
-        eyebrow="NSHAPES · /DEV/RIG-STUDIO"
+        eyebrow="TRIOEVO · /DEV/RIG-STUDIO"
         title="MOCHI RIG, EYES & FIT-MATRIX STUDIO"
         onBack={() => router.push('/dev' as never)}
         backTestID="rig-studio-back"

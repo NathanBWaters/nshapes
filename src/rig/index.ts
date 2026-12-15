@@ -1,5 +1,5 @@
 /**
- * Public API for NShapes' pure-code 2D vector skeletal rig system (Phase 2 Mochi Plush Rig).
+ * Public API for TrioEvo' pure-code 2D vector skeletal rig system (Phase 2 Mochi Plush Rig).
  *
  * Exports core types, unified front-facing 100x100 mochi mannequin & parametric socket fitters,
  * 10 swappable doc Eye Styles, 23 gameplay emotions, Mashimaro expression renderer, nested bone

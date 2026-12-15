@@ -1,4 +1,4 @@
-# NShapes SFX & Weapon Loudness Balance Pass (ITU-R BS.1770-4)
+# TrioEvo SFX & Weapon Loudness Balance Pass (ITU-R BS.1770-4)
 
 Real-Web-Audio stereo `OfflineAudioContext` loudness calibration report covering **all 60 Armory weapon stings & riffs**, **all 82 combat/UI event cues (`DEFAULT_CUES`)**, **all 6 soundtracks** (Classic + 5 Synthwave songs), and an **8-weapon Hyper-Cascade crescendo** stress test at `44.1 kHz` stereo.
 

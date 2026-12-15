@@ -1,7 +1,7 @@
 ---
 name: balance-analysis
 description: >-
-  Use when analyzing or comparing NShapes weapon, evolution, or fighter
+  Use when analyzing or comparing TrioEvo weapon, evolution, or fighter
   power (1.00× weakest-anchored multipliers), blending live PostHog gameplay
   balance telemetry, diagnosing Sim-vs-Live divergence alerts, recording a
   Balance Era or fixing `validate:balance-eras` guardrail failures after

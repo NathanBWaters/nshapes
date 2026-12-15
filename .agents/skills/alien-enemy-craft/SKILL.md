@@ -3,22 +3,22 @@ name: alien-enemy-craft
 description: >-
   Permanent art direction, worldbuilding, Nano Banana 3 (`gemini-nano-banana-3`)
   multi-ref prompt formulas, 6-state damage-reaction asset pack rules, and
-  lightweight code-motion playbook for NShapes' sci-fi papercraft alien enemies.
+  lightweight code-motion playbook for TrioEvo' sci-fi papercraft alien enemies.
   Use whenever designing, generating, auditing, or adding any alien enemy, boss,
   close-up portrait, damage-tier reaction pose (`1-50` / `51-199` / `200+` / KO),
-  alien cosmetic loot drop, or `AlienCodeMotionLayer` effect in NShapes.
+  alien cosmetic loot drop, or `AlienCodeMotionLayer` effect in TrioEvo.
 ---
 
-# NShapes Alien Enemy Craft Playbook
+# TrioEvo Alien Enemy Craft Playbook
 
 ## Core Rule
 
 ```
-EVERY NSHAPES ENEMY IS A 100% PURE EXTRATERRESTRIAL, PLAYFUL DIE-CUT PAPERCRAFT
+EVERY TRIOEVO ENEMY IS A 100% PURE EXTRATERRESTRIAL, PLAYFUL DIE-CUT PAPERCRAFT
 SCI-FI ALIEN STANDEE (ZERO EARTH ANIMALS!) GENERATED WITH `gemini-nano-banana-3`
 AS A 6-STATE PACK (`idle`, `closeup`, `hit_light`, `hit_medium`, `hit_heavy`,
 `defeated`), TELEGRAPHING ITS BRAIN TIER, ARMORY WEAPON, MECHANIC/COUNTER,
-NSHAPES CARDS, AND WORN COSMETIC LOOT WITH ZERO BAKED DIORAMA BACKDROP AND
+TRIOEVO CARDS, AND WORN COSMETIC LOOT WITH ZERO BAKED DIORAMA BACKDROP AND
 LIGHTWEIGHT GPU CODE-MOTION OVERLAYS.
 ```
 
@@ -26,7 +26,7 @@ LIGHTWEIGHT GPU CODE-MOTION OVERLAYS.
 
 ## 0. ZERO EARTH ANIMALS — Non-Negotiable Pure-Alien Anatomy Hard Rule
 
-Playable heroes in NShapes are cute Mashimaro animals; **100% of enemies MUST read instantaneously as pure extraterrestrial sci-fi aliens** — NEVER as Earth animals wearing hats or glass domes!
+Playable heroes in TrioEvo are cute Mashimaro animals; **100% of enemies MUST read instantaneously as pure extraterrestrial sci-fi aliens** — NEVER as Earth animals wearing hats or glass domes!
 
 ### Strictly Forbidden (Instant Audit FAIL)
 - **NO terrestrial mammal faces or features:** zero animal snouts, pig/boar noses or tusks, bear/polar-bear/wolf/direwolf/fox/cat/lynx/sabertooth/dog/hyena/badger/wolverine muzzles, mouse/rat/squirrel/chipmunk/beaver cheeks, buck-teeth, or whiskers, bunny/hare long ears, mole noses, tapir/elephant/mammoth trunks, fur pelts, Earth-animal ears, paws, claws, hooves, or mammal tails.
@@ -61,7 +61,7 @@ Always attach **2–3 tier-matched references** from `.agents/skills/alien-enemy
 |---|---|---|
 | [`references/ref-01-scout-spoon.jpg`](./references/ref-01-scout-spoon.jpg) | Cute chubby mint cyclops with tiny nub-antennae, red bandana & wooden kitchen spoon | **Tier 1 (*Bloop-Cadets*)** — soft rounded pea-brain silhouette, rosy blush marks, warm dark-espresso outlines, wooden household relic charm. |
 | [`references/ref-02-brain-bot-bowtie.jpg`](./references/ref-02-brain-bot-bowtie.jpg) | Grumpy blushing pink cartoon brain floating in a bubbly glass dome on a riveted teal robot torso w/ bowtie | **Tier 2 (*Dome-Bots*)** — exposed cute glass-jar brains, riveted retro tin bodies, chest pressure gauges, quirky dapper fashion. |
-| [`references/ref-03-psychic-lotus-throne.jpg`](./references/ref-03-psychic-lotus-throne.jpg) | Smug 5-eyed coral-crested psychic alien reclining on a bio-rocket lotus throne juggling glowing shapes | **Tier 4 (*Cerebral Aristocrats*)** — massive psychic craniums, multi-eyed smug expressions, levitating thrones, floating glowing NShapes shapes. |
+| [`references/ref-03-psychic-lotus-throne.jpg`](./references/ref-03-psychic-lotus-throne.jpg) | Smug 5-eyed coral-crested psychic alien reclining on a bio-rocket lotus throne juggling glowing shapes | **Tier 4 (*Cerebral Aristocrats*)** — massive psychic craniums, multi-eyed smug expressions, levitating thrones, floating glowing TrioEvo shapes. |
 | [`references/ref-04-cosmic-hydra-portal.jpg`](./references/ref-04-cosmic-hydra-portal.jpg) | Epic 3-headed horned purple cosmic alien hydra erupting from a starry spiral galaxy portal w/ tri-color lightning halos | **Tier 5 (*Singularity Overlords*)** — jaw-dropping cosmic multi-head/portal/orrery detail while keeping crisp warm-inked die-cut papercraft charm. |
 | [`references/ref-05-saucer-worm-plunger.jpg`](./references/ref-05-saucer-worm-plunger.jpg) | Goofy cheerful 3-eyed peach alien worm in a riveted UFO wearing a star wizard hat & waving a toilet plunger | **Tier 1–2 (*Saucer-Worms*)** — goofy saucer pilots, absurd scavenged Earth relics treated as grand magic wands, playful open-mouth glee. |
 | [`references/ref-06-boombox-jammer.jpg`](./references/ref-06-boombox-jammer.jpg) | Joyful spiky lavender 3-eyed dish-antenna alien rocking a retro teal/orange boombox & chrome mic w/ comic lightning/notes | **Tier 3 (*Boom-Wave Hustlers*)** — satellite dish antennae, scavenged 80s Earth electronics, floating comic sparks & musical bursts. |
@@ -70,10 +70,10 @@ Always attach **2–3 tier-matched references** from `.agents/skills/alien-enemy
 
 ## 2. World Lore & Brain-Scale Visual Progression
 
-### Why Aliens & Why NShapes?
+### Why Aliens & Why TrioEvo?
 - **The Cerebrum Armada ("The Big-Brain Joyride")** from **Planet Noggin-9** crashed onto Earth purely for chaotic fun — beaming our animal friends into floating Claw-Machine Abduction Pods and scattering Golden Pod Keys along the road.
 - They hoard ordinary human junk (**wooden spoons, toilet plungers, boomboxes, colanders, toasters, traffic cones, lava lamps, alarm clocks, rubber chickens**) believing it is peak galactic super-tech and royal fashion.
-- Physical hits bounce off their saucer shields — **only NShapes card-matching short-circuits their Neuro-Geometric Brains!** Every valid 3-card match fires a Harmonic Logic Pulse that hilariously overclocks their cranium.
+- Physical hits bounce off their saucer shields — **only TrioEvo card-matching short-circuits their Neuro-Geometric Brains!** Every valid 3-card match fires a Harmonic Logic Pulse that hilariously overclocks their cranium.
 
 ### Mandatory Brain-Scale Progression (Cute & Funny — NEVER Creepy or Gory)
 
@@ -82,7 +82,7 @@ Always attach **2–3 tier-matched references** from `.agents/skills/alien-enemy
 | **Tier 1** | World 1 (*Sunny Meadow*) | *Bloop-Cadets* | Tiny smooth heads or squishy jellybean domes implying tiny pea-brains; short stubby nub-antennae; simple 1–2 huge curious eyes; no exposed glass domes yet. |
 | **Tier 2** | World 2 (*Whispering Woods*) | *Dome-Bots & Saucer-Worms* | Visibly growing noggins: first bubbly glass bell-jars holding cute blushing pink cartoon brains atop riveted robot bodies, OR goofy 3-eyed saucer-cockpit worms with springy antennae. |
 | **Tier 3** | World 3 (*Ember Canyon*) | *Boom-Wave Hustlers* | Swollen pulsing craniums with twin satellite dishes, glowing cranial fins, translucent neon visor-domes, 3–4 mischievous eyes, and loud scavenged Earth audio/arcade gear. |
-| **Tier 4** | World 4 (*Frozen Peaks*) | *Cerebral Aristocrats* | Comically massive coral-crested, faceted-crystal, or cryo-cooled megacraniums, 4–7 hypnotic eyes, levitating rocket/lotus hover-thrones, glowing third eyes, and orbiting NShapes cards/shapes. |
+| **Tier 4** | World 4 (*Frozen Peaks*) | *Cerebral Aristocrats* | Comically massive coral-crested, faceted-crystal, or cryo-cooled megacraniums, 4–7 hypnotic eyes, levitating rocket/lotus hover-thrones, glowing third eyes, and orbiting TrioEvo cards/shapes. |
 | **Tier 5** | World 5 & Finale (*Starfall Summit*) | *Singularity Overlords* | Mind-blowingly intricate cosmic brain-lords — galaxy portals, multi-brain celestial glass orreries, six-armed crystal hourglass astrolabe titans, crackling tri-color lightning halos. Still warm, hand-inked, expressive, and non-gory! |
 
 ---
@@ -92,11 +92,11 @@ Always attach **2–3 tier-matched references** from `.agents/skills/alien-enemy
 Before writing a prompt for ANY enemy, check `src/adventure/data/levels.ts`, `src/utils/enemies/`, `src/adventure/data/parry.ts`, `src/adventure/data/weaponGuide.ts`, and `src/rig/cosmetics/`. Every enemy MUST visually showcase all four pillars:
 
 1. **Armory Weapon Showcase:** Visually hold, wear, or mount a stylized prop/emblem of its level's primary rewarded Armory weapon (e.g., glowing **Blast Powder** satchel, **Prismatic Ray** crystal emitter, **Snowball** orb, **War Drum**, **Catalyst Prism**, **Bounty Poster**, **Glass Sword**, **Echo Stone**, **Wild Card**).
-2. **Mechanic & Counter-Parry Telegraph:** Visibly telegraph BOTH its `src/utils/enemies/` kit (e.g., face-down card flippers, ticking bomb fuses, triple-layered armor plates, coin-gleaming magnets, clock-draining hourglasses, tentacle weapon-locks) AND its `parry.ts` counter trait using **NShapes' exact universal CVD-safe card palette & shapes**:
+2. **Mechanic & Counter-Parry Telegraph:** Visibly telegraph BOTH its `src/utils/enemies/` kit (e.g., face-down card flippers, ticking bomb fuses, triple-layered armor plates, coin-gleaming magnets, clock-draining hourglasses, tentacle weapon-locks) AND its `parry.ts` counter trait using **TrioEvo' exact universal CVD-safe card palette & shapes**:
    - **Colors:** Tangerine **Orange** (`#DF5A00`, internal `red`), Electric **Blue** (`#007ED9`, internal `green`), Berry **Pink** (`#940E65`, internal `purple`)
    - **Shapes:** **Circle** (`oval`), **Triangle** (`diamond`), **Bolt** (`squiggle`)
    - **Counts & Shading:** **1 · 2 · 3** pips and **Solid · Striped · Open** fills
-3. **NShapes Game Elements:** Weave miniature floating playing cards, glowing geometric shape runes, prism crystals, multiplier badges (`×2`, `×3`), or card-frame trims directly into the alien's silhouette.
+3. **TrioEvo Game Elements:** Weave miniature floating playing cards, glowing geometric shape runes, prism crystals, multiplier badges (`×2`, `×3`), or card-frame trims directly into the alien's silhouette.
 4. **Visible Worn Style Store Cosmetics (100% Loot Honesty):** Every campaign Adventure battle grants **1–3 wearable cosmetics** on **non-colliding slots** (`hat`, `eyewear`, `neck`, `outfit`, `cape`, `prop`). The alien MUST visibly wear/hold EVERY cosmetic it drops across `idle`, `closeup`, `hit_*`, and `defeated`! *(Practice level `1-4D` Training Dummy is explicitly excluded with `0` cosmetic rewards.)*
 
 ---
@@ -111,7 +111,7 @@ Before writing a prompt for ANY enemy, check `src/adventure/data/levels.ts`, `sr
 
 ### Backdrop & Pedestal Isolation Rules (CRITICAL for Clean Alpha Cutouts)
 - **NO Meadow Diorama Background:** NEVER include rolling paper hills, trees, daisies, wooden signposts, or warm cream sky in generated game assets!
-- **NO Baked Corrugated Cardboard Disc:** NEVER draw the circular corrugated cardboard pedestal disc under the feet! NShapes renders `<CorrugatedPedestal>` on maps and `<PaperStandee>` in battle stages dynamically — baking a cardboard disc creates double-pedestal artifacts and broken bounce squash-and-stretch.
+- **NO Baked Corrugated Cardboard Disc:** NEVER draw the circular corrugated cardboard pedestal disc under the feet! TrioEvo renders `<CorrugatedPedestal>` on maps and `<PaperStandee>` in battle stages dynamically — baking a cardboard disc creates double-pedestal artifacts and broken bounce squash-and-stretch.
 - **Flat Chroma Isolation Backdrop:** Render the white-bordered die-cut standee centered on a **100% flat, shadowless, unlit solid chroma backdrop** (`#00FF00` chroma green or `#FF00FF` chroma magenta as configured by `scripts/art/generate-alien-enemies.mjs`). Because the character is completely wrapped inside the opaque `#FDFBF7` white die-cut paper border, exterior flood-fill chroma removal stops dead at the white rim — preserving interior mint-green AND pink/purple alien hues with **ZERO interior holes and ZERO edge halo!**
 - **Consistent Foot Baseline:** All 5 battle poses (`idle`, `hit_light`, `hit_medium`, `hit_heavy`, `defeated`) MUST anchor their bottom-most standee edge to a consistent horizontal baseline (~`88%` canvas height) with generous breathing margin (`>= 8%` padding on top/left/right) so mid-fight pose swaps NEVER jump vertically or clip!
 
@@ -137,7 +137,7 @@ gemini-api image -m gemini-nano-banana-3 \
 ```
 
 **`idle` Prompt Formula:**
-> `Die-cut papercraft tabletop game standee illustration in the exact warm hand-inked dark-espresso outline, soft pastel gouache cel-shaded, thick crisp opaque white cardstock die-cut border style of the reference images. 100% PURE EXTRATERRESTRIAL SCI-FI ALIEN ANATOMY ONLY (ZERO Earth animals: NO snouts, beaks, feathers, fur, scales, animal ears, paws, claws, hooves, tails, trunks, tusks, insect/bat/bird wings, crab/spider legs, or octopus/squid/reptile bodies). NO meadow background, NO grass, NO sky, NO corrugated cardboard circular base disc — isolate the white-bordered paper cutout cleanly centered on a 100% flat, uniform, shadowless solid chroma-green (#00FF00) background with generous empty margin on all sides and clean flat standee bottom baseline. Facing slightly 3/4 left in a lively battle-ready idle pose. SUBJECT: [Alien Name, brain-tier pure-alien silhouette from ref-01..06, exact body/brain colors, expressions]. WORN COSMETICS: [every dropped cosmetic clearly visible]. WEAPON & MECHANIC PROPS: [Armory weapon showcase + visual mechanic/parry counter cues + NShapes Orange/Blue/Pink Circle/Triangle/Bolt card elements]. ZERO text, ZERO watermarks, keep all elements fused inside one continuous crisp white die-cut paper border.`
+> `Die-cut papercraft tabletop game standee illustration in the exact warm hand-inked dark-espresso outline, soft pastel gouache cel-shaded, thick crisp opaque white cardstock die-cut border style of the reference images. 100% PURE EXTRATERRESTRIAL SCI-FI ALIEN ANATOMY ONLY (ZERO Earth animals: NO snouts, beaks, feathers, fur, scales, animal ears, paws, claws, hooves, tails, trunks, tusks, insect/bat/bird wings, crab/spider legs, or octopus/squid/reptile bodies). NO meadow background, NO grass, NO sky, NO corrugated cardboard circular base disc — isolate the white-bordered paper cutout cleanly centered on a 100% flat, uniform, shadowless solid chroma-green (#00FF00) background with generous empty margin on all sides and clean flat standee bottom baseline. Facing slightly 3/4 left in a lively battle-ready idle pose. SUBJECT: [Alien Name, brain-tier pure-alien silhouette from ref-01..06, exact body/brain colors, expressions]. WORN COSMETICS: [every dropped cosmetic clearly visible]. WEAPON & MECHANIC PROPS: [Armory weapon showcase + visual mechanic/parry counter cues + TrioEvo Orange/Blue/Pink Circle/Triangle/Bolt card elements]. ZERO text, ZERO watermarks, keep all elements fused inside one continuous crisp white die-cut paper border.`
 
 #### Stage 2: Generate the Other 5 States (Locked to `raw/<slug>/idle.png` ONLY!)
 Pass **`raw/<slug>/idle.png` ONLY** (do NOT re-attach the original meadow diorama reference JPGs in Stage 2 — verified empirically in pilot QA to eliminate 100% of meadow/cardboard leakage while locking character colors, weapon props, and worn cosmetics identically across all 5 derived poses!):
@@ -157,29 +157,29 @@ Every alien outputs **6 tightly trimmed, baseline-aligned transparent WebPs** in
 
 | File | Damage Trigger / Surface | Max Size | Target KB | Mandatory Visual Acting |
 |---|---|---|---|---|
-| `idle.webp` | Default battle stance & gallery | `512×512` | `25–45 KB` | Confident/playful 3/4-left battle stance; all cosmetics, weapon prop, brain tier & NShapes cues clearly legible. |
+| `idle.webp` | Default battle stance & gallery | `512×512` | `25–45 KB` | Confident/playful 3/4-left battle stance; all cosmetics, weapon prop, brain tier & TrioEvo cues clearly legible. |
 | `closeup.webp` | Intro screens, `LevelPreview`, `BattleBriefingChrome`, map badges, Summit crest, VS banners | `320×320` | `15–30 KB` | Tight expressive bust/face + brain-dome + hat/eyewear close-up portrait (referencing `idle.png`) with crisp circular/sticker die-cut white border and mischievous personality! |
 | `hit_light.webp` | **1–50 damage** (`damage <= 50`, `300 ms` hold) | `512×512` | `25–45 KB` | Funny rattled/annoyed hiccup: squinting or blinking one eye in disbelief, antennae twitching crooked, hat/cosmetic bumped slightly askew, tiny cartoon `"bonk"` puff lines — same character & baseline as `idle`. |
 | `hit_medium.webp` | **51–199 damage** (`50 < damage < 200`, `420 ms` hold) | `512×512` | `25–45 KB` | Very funny exaggerated cartoon jolt: crossed or popping googly eyes, pink brain sloshing sideways inside its glass dome, mouth in startled `"O"`, saucer jolting tilted, scavenged relic hopping slightly off grip, comic blue/orange zap sparks! |
-| `hit_heavy.webp` | **200+ damage** (`damage >= 200`, `540 ms` hold) | `512×512` | `25–45 KB` | Hilariously extreme cartoon wallop / **Galaxy-Brain Meltdown**: dramatic squash-and-stretch knockback lean, giant jaw-drop, brain rattling like gelatin with cartoon steam whistles & tiny floating impact stars/NShapes shapes bursting around head, hat/cosmetic hovering an inch above the dome! |
+| `hit_heavy.webp` | **200+ damage** (`damage >= 200`, `540 ms` hold) | `512×512` | `25–45 KB` | Hilariously extreme cartoon wallop / **Galaxy-Brain Meltdown**: dramatic squash-and-stretch knockback lean, giant jaw-drop, brain rattling like gelatin with cartoon steam whistles & tiny floating impact stars/TrioEvo shapes bursting around head, hat/cosmetic hovering an inch above the dome! |
 | `defeated.webp` | **Knockout (`0 HP`)** | `512×512` | `25–45 KB` | Playful cartoon KO: dizzy spiral eyes (`@_@`), tongue poking out or snoring tiny brain with floating `Zzz`s, slumped body or flipped-over tiny saucer, dropped human relic & gleaming cosmetic lying harmlessly inside the bottom of the white die-cut border! |
 
 ---
 
 ## 7. Lightweight Code-Animated Overlay Layer Rules (`AlienCodeMotionLayer`)
 
-Instead of heavy 64-frame sprite atlases, NShapes brings static 6-state paper standees to life using **physics-driven standee squash/sway** PLUS **lightweight SVG + Reanimated GPU-composited code-motion layers** defined in `src/components/enemies/alienEnemyTypes.ts` and `AlienCodeMotionLayer.tsx`.
+Instead of heavy 64-frame sprite atlases, TrioEvo brings static 6-state paper standees to life using **physics-driven standee squash/sway** PLUS **lightweight SVG + Reanimated GPU-composited code-motion layers** defined in `src/components/enemies/alienEnemyTypes.ts` and `AlienCodeMotionLayer.tsx`.
 
 ### Canonical `codeMotionLayers` Tokens
 Use ONLY these exact tokens in `docs/alien-roster-manifest.json` and `alienEnemyTypes.ts`:
 
 | Token | Layer Placement | Visual Effect | Best Alien Fit |
 |---|---|---|---|
-| `orbiting_cards` | Back + Front 2.5D elliptical orbit | 2–3 mini NShapes cards (Orange Circle, Blue Triangle, Pink Bolt) orbiting smoothly around the alien | Tier 4–5 psychics, card manipulators, All the Brains, Chrono-Architect Zero |
+| `orbiting_cards` | Back + Front 2.5D elliptical orbit | 2–3 mini TrioEvo cards (Orange Circle, Blue Triangle, Pink Bolt) orbiting smoothly around the alien | Tier 4–5 psychics, card manipulators, All the Brains, Chrono-Architect Zero |
 | `rotating_eye` | Front overlay | Slowly swiveling / scanning alien pupil or brass targeting reticle shimmer | Cyclops scouts, Night Owl/Hoot-Beam, One-Eyed Terror/Oracle Cyclo-Vox, stalkers |
 | `brain_pulse` | Back + Front halo | Soft concentric pastel psychic brain-wave rings pulsing above glass jars / huge craniums | All Tier 2–5 dome brains, psychics, and Singularity Overlords |
 | `ufo_hover_beam` | Back cone + bob | Translucent mint/cyan tractor-beam cone shimmer beneath hovering saucers & lotus thrones | Saucer-worms, floating drones, hover-thrones, Chrono-Architect Zero |
-| `lightning_halo` | Back + Front arc | Crackling NShapes tri-color (Orange/Blue/Pink) comic lightning arcs around crowns & horns | Tier 4–5 bosses, Nebula Tri-Hydra, electric jammers, Storm drones |
+| `lightning_halo` | Back + Front arc | Crackling TrioEvo tri-color (Orange/Blue/Pink) comic lightning arcs around crowns & horns | Tier 4–5 bosses, Nebula Tri-Hydra, electric jammers, Storm drones |
 | `orbiting_shapes` | Back + Front float | Glowing geometric Circle / Triangle / Bolt runes lazily circling the creature | Prism aliens, Rainbow/All-Unique specialists, Lotus psychics |
 | `musical_notes` | Front pop | Drifting papercraft eighth-notes & comic sound zaps bobbing upward | Boombox Jammers, War Drum / Rally Horn elites, DJ Ram-Toaster |
 | `spark_burst` | Front accent | Tiny flickering cartoon fuse sparks or plasma glints near bombs/weapons | Bomb-planters, Fire aliens, Plasma shooters, Finale Bosses |
@@ -190,7 +190,7 @@ Use ONLY these exact tokens in `docs/alien-roster-manifest.json` and `alienEnemy
 - **Zero-Allocation Frame Loops:** Drive continuous orbits/pulses strictly through `src/hooks/useGuardedFrameCallback.ts` with a leading `'worklet';` directive and ZERO object/array/closure allocations per frame.
 - **GPU-Only Transforms:** Animate strictly `transform` (`translateX`, `translateY`, `scaleX`, `scaleY`, `rotate`) and `opacity`.
 - **Lifecycle & Accessibility Gating:** Gate every infinite loop (`withRepeat(..., -1)`) on `useAppActive() && !useReducedMotion()`, and cancel cleanly on unmount with `cancelAnimation(...)`.
-- **Fast Consequence Resolution (`FX_BUDGET`):** Hit-tier pose flashes and recoil springs must settle cleanly inside NShapes' `FX_BUDGET` (`<= 450 ms` board settle, `<= 650 ms` non-cutIn cascade) so rapid chaining stays razor-snappy!
+- **Fast Consequence Resolution (`FX_BUDGET`):** Hit-tier pose flashes and recoil springs must settle cleanly inside TrioEvo' `FX_BUDGET` (`<= 450 ms` board settle, `<= 650 ms` non-cutIn cascade) so rapid chaining stays razor-snappy!
 
 ---
 

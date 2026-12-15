@@ -140,7 +140,7 @@ function getTargetDims(relPath, w, h) {
 
 function optimizePapercraftAssets() {
   const files = walk(path.join(ROOT, 'assets', 'papercraft')).filter((f) => f.endsWith('.webp'));
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-nb3-opt-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-nb3-opt-'));
   let beforeBytes = 0, afterBytes = 0, beforeRgba = 0, afterRgba = 0, resized = 0;
   const updatedSlices = {};
 
@@ -189,7 +189,7 @@ function optimizeTextureAssets() {
 
   let beforeBytes = 0, beforeRgba = 0, afterBytes = 0, afterRgba = 0;
   for (const f of pngFiles) { const i = getImageInfo(f); beforeBytes += i.bytes; beforeRgba += i.w * i.h * 4; }
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-tex-opt-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-tex-opt-'));
   const generated = [];
 
   for (const png of pngFiles) {

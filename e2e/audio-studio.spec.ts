@@ -158,7 +158,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     // Switch songs cleanly
     await page.getByTestId('settings-song-velvet-guillotine').click();
     const activeAfterClick = await page.evaluate(() => {
-      const api = (window as unknown as { __nshapesAudio?: { AudioConfigStore: { getDraft: () => { soundtrack: { activeSong: string } } } } }).__nshapesAudio;
+      const api = (window as unknown as { __trioevoAudio?: { AudioConfigStore: { getDraft: () => { soundtrack: { activeSong: string } } } } }).__trioevoAudio;
       return api?.AudioConfigStore.getDraft().soundtrack.activeSong;
     });
     expect(activeAfterClick).toBe('velvet-guillotine');
@@ -232,13 +232,13 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     const readBandState = () =>
       page.evaluate(() => {
         const api = (window as unknown as {
-          __nshapesAudio?: {
+          __trioevoAudio?: {
             band: {
               battlePhase: string;
               currentMix: { tempo: number; weapons: string[]; battlePhase: string };
             };
           };
-        }).__nshapesAudio;
+        }).__trioevoAudio;
         return api
           ? {
               battlePhase: api.band.battlePhase,
@@ -373,7 +373,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
 
     const rows = await page.evaluate(async (): Promise<AuditRow[]> => {
       const api = (window as unknown as {
-        __nshapesAudio: {
+        __trioevoAudio: {
           AudioConfigStore: { reset: () => void };
           SONG_CATALOG: Record<string, { bpm: number }>;
           renderOffline: (opts: Record<string, unknown>) => Promise<AudioBuffer | null>;
@@ -390,7 +390,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
             crestDb: number;
           };
         };
-      }).__nshapesAudio;
+      }).__trioevoAudio;
 
       api.AudioConfigStore.reset();
 
@@ -636,7 +636,7 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
     // Real Web Audio offline verification of per-song adaptive SFX (card taps + Set match payouts + Free Play match)
     const sfxRows = await page.evaluate(async () => {
       const api = (window as unknown as {
-        __nshapesAudio?: {
+        __trioevoAudio?: {
           AudioConfigStore: { reset: () => void; setActiveSong: (id: string, opts?: { persist?: boolean }) => void };
           renderOffline: (opts: {
             song?: string;
@@ -647,8 +647,8 @@ test.describe('Audio Studio & Settings Volume Controls E2E', () => {
           }) => Promise<AudioBuffer | null>;
           measureAudioLoudness: (channels: Float32Array[], sr: number) => { lufs: number; presenceLufs: number };
         };
-      }).__nshapesAudio;
-      if (!api) throw new Error('window.__nshapesAudio missing');
+      }).__trioevoAudio;
+      if (!api) throw new Error('window.__trioevoAudio missing');
       const songs = ['cloudline-drift', 'velvet-guillotine', 'redline-interceptor', 'sunset-boulevard', 'orbital-drift', 'classic'];
       const out: { song: string; peak: number; lufs: number; presenceLufs: number; nonFinite: number }[] = [];
       for (const song of songs) {

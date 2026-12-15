@@ -1998,7 +1998,7 @@ const pct = (v: number): string => `${Math.round(v * 100)}%`;
 export const renderMarathonMarkdown = (r: MarathonBalanceReport): string => {
   const lines: string[] = [];
   const mins = (r.durationSec / 60).toFixed(1);
-  lines.push(`# NShapes Marathon "State of Balance" Report`);
+  lines.push(`# TrioEvo Marathon "State of Balance" Report`);
   lines.push('');
   lines.push(
     `- **App Version:** \`v${r.appVersion}\` · **Mode:** \`${r.mode}\` · **Generated:** \`${r.generatedAt}\` · **Wall Time:** \`${mins} min\` (${r.cpuWorkers} workers)`,

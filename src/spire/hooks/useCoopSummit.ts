@@ -49,7 +49,7 @@ export { disambiguateCoopPlayerNames };
 interface StoredSummitSession extends StoredCoopSessionBase { run?: SpireRun | null }
 
 const sessionStore = createCoopSessionStorage<StoredSummitSession>({
-  sessionKeyPrefix: 'nshapes_spire_coop_v1_',
+  sessionKeyPrefix: 'trioevo_spire_coop_v1_',
   persistentKeyPrefix: 'spire_coop_resumable_v1_',
   parseExtra: parsed => ({ run: parsed.run ?? null }),
   requirePersistentTimestampOnWeb: true,

@@ -62,7 +62,7 @@ function main() {
   const plan = buildTrailerPlan({ label, aspect });
   const missing = plan.inputs.filter((s) => !s.exists);
 
-  console.log(`NShapes 15s Trailer Plan (${plan.aspect} ${plan.dims.width}×${plan.dims.height}, ${plan.totalDurationSec.toFixed(1)}s):`);
+  console.log(`TrioEvo 15s Trailer Plan (${plan.aspect} ${plan.dims.width}×${plan.dims.height}, ${plan.totalDurationSec.toFixed(1)}s):`);
   for (const s of plan.inputs) {
     console.log(`  [${s.startSec.toFixed(1)}s + ${s.durationSec.toFixed(1)}s] ${s.id.padEnd(11)} ${(s.exists ? '✓' : '○ missing').padEnd(10)} ${path.relative(ROOT, s.file)}`);
   }

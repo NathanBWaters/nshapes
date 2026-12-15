@@ -205,7 +205,7 @@ describe('Comprehensive Balance Pipeline (src/adventure/balance/comprehensive.ts
     const md = renderComprehensiveBalanceMarkdown(report, report);
     expect(report.health.total).toBeGreaterThanOrEqual(0);
     expect(report.health.total).toBeLessThanOrEqual(100);
-    expect(md).toContain('NShapes Comprehensive Balance Pipeline Report');
+    expect(md).toContain('TrioEvo Comprehensive Balance Pipeline Report');
     expect(md).toContain('Before vs. After Movers');
   });
 });

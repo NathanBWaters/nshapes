@@ -1,6 +1,6 @@
 import type { CosmeticItemDef } from '../types';
 import {
-  HIGHLIGHT, NSHAPES_BLUE, NSHAPES_ORANGE, NSHAPES_PINK, SW, SW_FINE, SW_INNER, castShadow, circle,
+  HIGHLIGHT, TRIOEVO_BLUE, TRIOEVO_ORANGE, TRIOEVO_PINK, SW, SW_FINE, SW_INNER, castShadow, circle,
   darken, defineCosmetic, ellipse, group, hatLayer, lighten, line, makePlushOrb, makeTone, path,
   poly, rect, rim, sparkle, star, strokePath, swatch, triShapeTriangle,
 } from '../shapeDsl';
@@ -30,7 +30,7 @@ export const ALIEN_HATS_A: readonly CosmeticItemDef[] = [
   }),
   /* 2. SNOWBALL STREAK HOOD (1-3 Gloop-Hop) -------------------------------- */
   defineCosmetic({
-    id: 'snowball_fluff_hood', name: 'Snowball Streak Hood', slot: 'hat', category: 'NShapes Game', icon: 'lorc/snowman',
+    id: 'snowball_fluff_hood', name: 'Snowball Streak Hood', slot: 'hat', category: 'TrioEvo Game', icon: 'lorc/snowman',
     tagline: 'Frost-tufted snow-orb hood topped with a glowing streak crystal.', physics: 'bouncy', previewEmotion: 'heal_bliss',
     swatches: [
       swatch('frost_snowball', 'Glacier Fluff', '#CFEAF8', '#76BAE6', HIGHLIGHT),
@@ -71,10 +71,10 @@ export const ALIEN_HATS_A: readonly CosmeticItemDef[] = [
   }),
   /* 4. 1-2-3 COUNTER CROWN (1-5 Tally-Pip) --------------------------------- */
   defineCosmetic({
-    id: 'dice_123_antenna', name: '1-2-3 Counter Crown', slot: 'hat', category: 'NShapes Game', icon: 'delapouite/dice-six-faces-three',
+    id: 'dice_123_antenna', name: '1-2-3 Counter Crown', slot: 'hat', category: 'TrioEvo Game', icon: 'delapouite/dice-six-faces-three',
     tagline: 'Three bouncy spring-antennae holding glowing 1, 2, and 3 badges.', physics: 'bouncy', previewEmotion: 'aha_hint',
     swatches: [
-      swatch('tri_counter', '1-2-3 Tri-Color', NSHAPES_ORANGE, NSHAPES_BLUE, NSHAPES_PINK),
+      swatch('tri_counter', '1-2-3 Tri-Color', TRIOEVO_ORANGE, TRIOEVO_BLUE, TRIOEVO_PINK),
       swatch('gold_counter', 'Gold Tally', '#E2A83A', '#5296C8', '#C65682'),
       swatch('mint_counter', 'Mint Pips', '#56A68C', '#DF7842', '#8363A8'),
     ],
@@ -115,7 +115,7 @@ export const ALIEN_HATS_A: readonly CosmeticItemDef[] = [
   }),
   /* 6. PRISM CRYSTAL HEADBAND (1-6 Prism-Wing Zyl) ------------------------- */
   defineCosmetic({
-    id: 'prism_headband', name: 'Prism Crystal Headband', slot: 'hat', category: 'NShapes Game', icon: 'delapouite/prism',
+    id: 'prism_headband', name: 'Prism Crystal Headband', slot: 'hat', category: 'TrioEvo Game', icon: 'delapouite/prism',
     tagline: 'Faceted Rainbow Prism crystal refracting Orange, Blue & Pink light.', physics: 'floating', previewEmotion: 'powerup_hype',
     swatches: [
       swatch('rainbow_prism', 'Tri-Rainbow Prism', '#62BBE6', '#E284B4', '#EBA43B'),
@@ -157,7 +157,7 @@ export const ALIEN_HATS_A: readonly CosmeticItemDef[] = [
   }),
   /* 8. TICKING FUSE HEADBAND (1-9 Buzz-Fuzz) ------------------------------- */
   defineCosmetic({
-    id: 'fuse_spark_headband', name: 'Ticking Fuse Headband', slot: 'hat', category: 'NShapes Game', icon: 'lorc/sparky-bomb',
+    id: 'fuse_spark_headband', name: 'Ticking Fuse Headband', slot: 'hat', category: 'TrioEvo Game', icon: 'lorc/sparky-bomb',
     tagline: 'Goofy coiled cartoon fuse headband tipped with a paper sparkler.', physics: 'bouncy', previewEmotion: 'fired_up',
     swatches: [
       swatch('bomb_fuse', 'Iron Sparkler', '#424C5C', '#E67432', '#F5DA58'),
@@ -319,8 +319,8 @@ export const ALIEN_HATS_A: readonly CosmeticItemDef[] = [
     id: 'hard_hat_dome', name: 'Yellow Construction Hard-Hat', slot: 'hat', category: 'Earth Salvage', icon: 'lorc/gear-hammer',
     tagline: 'Dented Earth safety helmet strapped proudly over a buzzing brain.', physics: 'rigid', previewEmotion: 'focused',
     swatches: [
-      swatch('safety_canary', 'Safety Canary', '#EBC23C', NSHAPES_BLUE, '#8A5220'),
-      swatch('foreman_white', 'Foreman White', '#F5EFE2', NSHAPES_ORANGE, '#8E8476'),
+      swatch('safety_canary', 'Safety Canary', '#EBC23C', TRIOEVO_BLUE, '#8A5220'),
+      swatch('foreman_white', 'Foreman White', '#F5EFE2', TRIOEVO_ORANGE, '#8E8476'),
       swatch('crew_orange', 'Crew Orange', '#DF7432', '#FAF2DA', '#8C3F18'),
     ],
     renderFront: hatLayer((colors, ink) => [

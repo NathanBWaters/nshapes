@@ -1,6 +1,6 @@
 import type { CosmeticItemDef, RigShapeSpec } from '../types';
 import {
-  HIGHLIGHT, INK, NSHAPES_ORANGE, NSHAPES_PINK, buildLensGlintLayer, circle, computeEyewearFit,
+  HIGHLIGHT, INK, TRIOEVO_ORANGE, TRIOEVO_PINK, buildLensGlintLayer, circle, computeEyewearFit,
   defineCosmetic, ellipse, eyewearGroup, lensShadow, lighten, line, makePlushOrb, makeTone, path,
   poly, r2, radGrad, rect, rim, sparkle, strokePath, swatch, symmetricTempleArms, triShapeBolt,
   triShapeTriangle,
@@ -9,7 +9,7 @@ import {
 export const ALIEN_EYEWEAR: readonly CosmeticItemDef[] = [
   /* 1. GOLD-CARD COIN LOUPE (1-8 Bling-Digger) ----------------------------- */
   defineCosmetic({
-    id: 'golden_coin_monocle', name: 'Gold-Card Coin Loupe', slot: 'eyewear', category: 'NShapes Game', icon: 'lorc/crown-coin',
+    id: 'golden_coin_monocle', name: 'Gold-Card Coin Loupe', slot: 'eyewear', category: 'TrioEvo Game', icon: 'lorc/crown-coin',
     tagline: 'Brass jeweler magnifier gleaming with a floating Gold-Card glint.', physics: 'bouncy', previewEmotion: 'aha_hint', animatedMode: 'lens_glint',
     swatches: [
       swatch('gold_card_brass', 'Gold-Card Brass', '#DDA33A', '#F8E69A', '#8E5322'),
@@ -156,7 +156,7 @@ export const ALIEN_EYEWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 5. MULTIPLIER SCOUTER VISOR (4-1 Wave-Surfer Vex) ---------------------- */
   defineCosmetic({
-    id: 'combo_meter_visor', name: 'Multiplier Scouter Visor', slot: 'eyewear', category: 'NShapes Game', icon: 'delapouite/eye-target',
+    id: 'combo_meter_visor', name: 'Multiplier Scouter Visor', slot: 'eyewear', category: 'TrioEvo Game', icon: 'delapouite/eye-target',
     tagline: 'Translucent tangerine holographic lens locked onto ×3 combos.', physics: 'rigid', previewEmotion: 'focused', animatedMode: 'lens_glint',
     swatches: [
       swatch('combo_tangerine', 'Combo Tangerine', '#E07434', '#F8DFC0', '#46505E'),
@@ -192,7 +192,7 @@ export const ALIEN_EYEWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 6. MIRROR-SHARD PRISM LENS (4-2 Hyper-Buzz) ---------------------------- */
   defineCosmetic({
-    id: 'mirror_shard_monocle', name: 'Mirror-Shard Prism Lens', slot: 'eyewear', category: 'NShapes Game', icon: 'lorc/mirror-mirror',
+    id: 'mirror_shard_monocle', name: 'Mirror-Shard Prism Lens', slot: 'eyewear', category: 'TrioEvo Game', icon: 'lorc/mirror-mirror',
     tagline: 'Faceted crystal monocle refracting twin glowing card echoes.', physics: 'floating', previewEmotion: 'aha_hint', animatedMode: 'lens_glint',
     swatches: [
       swatch('prism_frost', 'Prism Frost', '#CFEAF5', '#E292B2', '#919EAA'),
@@ -267,7 +267,7 @@ export const ALIEN_EYEWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 8. ENCORE MASQUERADE VISOR (4-7E2 Octo-Oracle) ------------------------- */
   defineCosmetic({
-    id: 'encore_theater_mask', name: 'Encore Masquerade Visor', slot: 'eyewear', category: 'NShapes Game', icon: 'lorc/domino-mask',
+    id: 'encore_theater_mask', name: 'Encore Masquerade Visor', slot: 'eyewear', category: 'TrioEvo Game', icon: 'lorc/domino-mask',
     tagline: 'Sparkling theatrical half-mask built for Encore Curtain Calls.', physics: 'bouncy', previewEmotion: 'victory_proud',
     swatches: [
       swatch('encore_velvet', 'Encore Velvet', '#9C3B72', '#EBC254', '#FBF0C4'),
@@ -327,11 +327,11 @@ export const ALIEN_EYEWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 10. COLLECTOR PRISM MONOCLE (5-4 Viceroy Quill-Star) ------------------- */
   defineCosmetic({
-    id: 'album_stamp_visor', name: 'Collector Prism Monocle', slot: 'eyewear', category: 'NShapes Game', icon: 'delapouite/post-stamp',
+    id: 'album_stamp_visor', name: 'Collector Prism Monocle', slot: 'eyewear', category: 'TrioEvo Game', icon: 'delapouite/post-stamp',
     tagline: 'Glowing geometric stamp-lens verifying every single trait page.', physics: 'bouncy', previewEmotion: 'confident', animatedMode: 'lens_glint',
     swatches: [
-      swatch('tri_collector', 'Tri-Stamp Gold', '#E6B242', '#4AA0D6', NSHAPES_PINK),
-      swatch('archivists_pewter', 'Archivist Pewter', '#B3BCC6', NSHAPES_ORANGE, '#3F8DC9'),
+      swatch('tri_collector', 'Tri-Stamp Gold', '#E6B242', '#4AA0D6', TRIOEVO_PINK),
+      swatch('archivists_pewter', 'Archivist Pewter', '#B3BCC6', TRIOEVO_ORANGE, '#3F8DC9'),
       swatch('royal_plum', 'Viceroy Plum', '#CFA052', '#9B6EC4', '#DF7438'),
     ],
     renderFront: (sockets, colors) => {
@@ -345,7 +345,7 @@ export const ALIEN_EYEWEAR: readonly CosmeticItemDef[] = [
         strokePath(`M ${r2(rc.x + rad)} ${rc.y} L ${r2(fit.rightTempleEndX - 2.6)} ${r2(rc.y - 0.6)} Q ${r2(fit.rightTempleEndX - 1.8)} ${r2(rc.y + 1.8)} ${r2(fit.rightTempleEndX - 3.4)} ${r2(rc.y + 3.4)}`, colors.primary, 1.3, { skipInSilhouette: true }),
         circle(rc.x, rc.y, r2(rad + 1.15), { gradient: makeTone(colors.primary, 0.28, 0.2), stroke: ink, strokeWidth: 1.9 }),
         circle(rc.x, rc.y, r2(rad - 0.9), { fill: lighten(colors.secondary, 0.55), opacity: 0.42, stroke: ink, strokeWidth: 1.15 }),
-        circle(r2(rc.x - 4.4), r2(rc.y - 4.6), 1.75, { fill: NSHAPES_ORANGE, stroke: ink, strokeWidth: 1.0 }),
+        circle(r2(rc.x - 4.4), r2(rc.y - 4.6), 1.75, { fill: TRIOEVO_ORANGE, stroke: ink, strokeWidth: 1.0 }),
         triShapeTriangle(rc.x + 4.8, rc.y - 4.4, 1.85, colors.secondary, ink, 0.95),
         triShapeBolt(rc.x + 4.8, rc.y + 4.6, 2.0, colors.accent, ink, 0.95),
         strokePath(`M ${r2(rc.x - 3.2)} ${r2(rc.y - 1.0)} A 3.6 3.6 0 0 1 ${r2(rc.x - 0.6)} ${r2(rc.y - 3.4)}`, HIGHLIGHT, 1.3, { opacity: 0.85, skipInSilhouette: true }),

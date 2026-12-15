@@ -421,7 +421,7 @@ export const generateSimulatedCohort = (seed = 20261115, playerCount = 60): Norm
   let seq = 0;
 
   for (let p = 0; p < playerCount; p++) {
-    const distinctId = `sim-player-${String(p + 1).padStart(3, '0')}`, playerCode = `NSH-SIM${String(p + 1).padStart(3, '0')}`;
+    const distinctId = `sim-player-${String(p + 1).padStart(3, '0')}`, playerCode = `TRIO-SIM${String(p + 1).padStart(3, '0')}`;
     const skillBias = (rng() - 0.48) * 0.24, installDay = Math.floor(rng() * 14), maxDays = 1 + Math.floor(rng() * 8);
     const fighter = pickOne(fighterNames, rng), prefersFP = rng() < 0.16;
     let lvlIdx = 0, churned = false;

@@ -1,5 +1,5 @@
 /**
- * Web GPU-Instanced (WebGL2) + HiDPI Sprite-Atlas Canvas2D host for NShapes "Dopamine Max".
+ * Web GPU-Instanced (WebGL2) + HiDPI Sprite-Atlas Canvas2D host for TrioEvo "Dopamine Max".
  *
  * - Hardware GPU available (`failIfMajorPerformanceCaveat: true`): renders all particles,
  *   world-space sepia shadows, and velocity streaks in 2–4 WebGL2 instanced draw calls while
@@ -44,7 +44,7 @@ const publishMetrics = (engine: DopamineParticleEngine, backend: VfxRenderBacken
   SHARED_VFX_METRICS.bounces = m.bounces;
   SHARED_VFX_METRICS.backend = backend;
   if (typeof window !== 'undefined') {
-    (window as unknown as { __NSHAPES_VFX_METRICS__?: WindowVfxMetrics }).__NSHAPES_VFX_METRICS__ = SHARED_VFX_METRICS;
+    (window as unknown as { __TRIOEVO_VFX_METRICS__?: WindowVfxMetrics }).__TRIOEVO_VFX_METRICS__ = SHARED_VFX_METRICS;
   }
 };
 

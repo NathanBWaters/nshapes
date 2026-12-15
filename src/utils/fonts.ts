@@ -49,7 +49,7 @@ export const TEXT_STYLE: Record<TextStyleToken, TextStyle> = {
   monoNum: { fontFamily: MONO_FONT, fontWeight: '800', fontVariant: ['tabular-nums'] },
 };
 
-const WEB_FONT_STYLESHEET_ID = 'nshapes-storybook-fonts';
+const WEB_FONT_STYLESHEET_ID = 'trioevo-storybook-fonts';
 const WEB_FONT_URL =
   'https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@700;800&family=Nunito:wght@700;800;900&family=Plus+Jakarta+Sans:wght@800&display=swap';
 

@@ -103,12 +103,12 @@ describe('Wave 5 Lane C — Menu Hierarchy, Global Settings & Desktop Keyboard C
       const view = render(wrap(<SettingsSheet visible onClose={noop} onSaveRestored={onSaveRestored} />));
 
       fireEvent.press(view.getByTestId('options-backup-export'));
-      expect(String(view.getByTestId('options-backup-code').props.children).startsWith('NSHAPES1:')).toBe(true);
+      expect(String(view.getByTestId('options-backup-code').props.children).startsWith('TRIOEVO1:')).toBe(true);
       writeAdventureSave(createNewSave());
       expect(loadAdventureSave().coins).toBe(0);
 
       fireEvent.press(view.getByTestId('options-backup-restore-toggle'));
-      fireEvent.changeText(view.getByTestId('options-backup-input'), 'NSHAPES1:BADCHK:abc');
+      fireEvent.changeText(view.getByTestId('options-backup-input'), 'TRIOEVO1:BADCHK:abc');
       fireEvent.press(view.getByTestId('options-backup-import'));
       expect([Boolean(view.getByTestId('options-backup-error')), loadAdventureSave().coins]).toEqual([true, 0]);
 

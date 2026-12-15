@@ -75,7 +75,7 @@ function resolveRepoRoot(explicitRoot) {
 export async function spawnDirectorCliPipeline({ request, outPath, durationSec, fps, repoRoot, onProgress }) {
   const root = resolveRepoRoot(repoRoot), scriptPath = path.join(root, 'scripts/director-cut.ts');
   if (!fs.existsSync(scriptPath)) throw new Error(`Director CLI script not found at ${scriptPath}`);
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-director-req-')), reqPath = path.join(tmpDir, 'request.json');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-director-req-')), reqPath = path.join(tmpDir, 'request.json');
   fs.writeFileSync(reqPath, JSON.stringify(request), 'utf8');
 
   const tsxBin = [root, process.cwd(), '/app'].map((d) => path.join(d, 'node_modules/.bin/tsx')).find((p) => fs.existsSync(p));
@@ -126,7 +126,7 @@ export const extractClientIp = (req) => {
 
 export function createDirectorJobManager({
   mode = process.env.CLIP_RENDER_MODE || (process.platform === 'darwin' ? 'mac' : 'cloudflare'),
-  repoRoot = undefined, cacheDir = process.env.DIRECTOR_CACHE_DIR || path.join(os.tmpdir(), 'nshapes-director-cache'),
+  repoRoot = undefined, cacheDir = process.env.DIRECTOR_CACHE_DIR || path.join(os.tmpdir(), 'trioevo-director-cache'),
   maxMemoryCacheEntries = 6, maxJobHistory = 128, rateLimit = DIRECTOR_RATE_LIMIT,
   nowFn = () => Date.now(), runPipeline = spawnDirectorCliPipeline,
 } = {}) {

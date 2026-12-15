@@ -32,7 +32,7 @@ const autoplayFinish = async (page, h, waitResults = false) => {
   await openPreview(h, '1-1');
   await h.tap('preview-play');
   await h.until('run-foe-hp');
-  await h.until(() => page.evaluate(() => !!window.__nshapesRun && window.__nshapesRun.status !== 'playing'), { chunk: 48, timeout: 240000 });
+  await h.until(() => page.evaluate(() => !!window.__trioevoRun && window.__trioevoRun.status !== 'playing'), { chunk: 48, timeout: 240000 });
   if (waitResults) await h.until('results-actions');
 };
 

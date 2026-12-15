@@ -5,7 +5,7 @@ A Set's own cards fly at the foe; the burst, the number and the rings. Seen on e
 Shot: `fight-set` (a real Set in 1-5, whole screen). Also `fx:hit`, `fx:rainbow`, `fx-cascade` (effects studio, where nothing is thrown: the orbs are the projectile), `fight-set --reduced`, `fx-hit-effects-off` (new: the in-game Effects switch off).
 Frames below are from the trigger (the third tap). In this lane the board waits 200 ms before it checks the Set, so the stage starts on f13; the board lane is cutting that to 80 ms (`CARD_MOTION.confirmMs`), which moves every frame here about 8 earlier.
 
-Sound is measured, not guessed: the band logs when each fight cue will be heard (`window.__nshapesCueLog`, dev builds only) and the capture prints it next to the frames.
+Sound is measured, not guessed: the band logs when each fight cue will be heard (`window.__trioevoCueLog`, dev builds only) and the capture prints it next to the frames.
 
 ## Scores
 

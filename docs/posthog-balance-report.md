@@ -1,4 +1,4 @@
-# NShapes PostHog Game Breakdown, Point Attribution & HP/Time Balance Report
+# TrioEvo PostHog Game Breakdown, Point Attribution & HP/Time Balance Report
 
 Generated: `2026-12-05T00:32:02.757Z` · Current Era: **E36** (`>= v0.1.261`) · Scope: `era=all`, `includeDev=false`
 

@@ -1,6 +1,6 @@
 import type { CosmeticItemDef } from '../types';
 import {
-  HIGHLIGHT, INK, NSHAPES_BLUE, PEAR_TORSO_PATH, SW, SW_FINE, SW_INNER, castShadow, circle, darken,
+  HIGHLIGHT, INK, TRIOEVO_BLUE, PEAR_TORSO_PATH, SW, SW_FINE, SW_INNER, castShadow, circle, darken,
   defineCosmetic, ellipse, lighten, line, makeMochiSleeve, makePlushOrb, makeTone, outfitGroup,
   outfitLayer, outfitNeckLayer, path, poly, rect, rim, sparkle, star, strokePath, swatch,
 } from '../shapeDsl';
@@ -8,7 +8,7 @@ import {
 export const ALIEN_OUTFITS: readonly CosmeticItemDef[] = [
   /* 1. BLAST-POWDER BANDOLIER (1-2 Poko-Spike) ----------------------------- */
   defineCosmetic({
-    id: 'blast_powder_belt', name: 'Blast-Powder Bandolier', slot: 'outfit', category: 'NShapes Game', icon: 'lorc/powder',
+    id: 'blast_powder_belt', name: 'Blast-Powder Bandolier', slot: 'outfit', category: 'TrioEvo Game', icon: 'lorc/powder',
     tagline: 'Cozy quilted vest strapped with sparkling Blast Powder pouches.', physics: 'rigid', previewEmotion: 'fired_up',
     swatches: [
       swatch('blast_tangerine', 'Blast Tangerine', '#D96B2B', '#6B4830', '#F5CE58'),
@@ -128,7 +128,7 @@ export const ALIEN_OUTFITS: readonly CosmeticItemDef[] = [
   }),
   /* 5. WANTED-MARK PONCHO (3-1 Cinder-Dish) -------------------------------- */
   defineCosmetic({
-    id: 'bounty_wanted_poncho', name: 'Wanted-Mark Poncho', slot: 'outfit', category: 'NShapes Game', icon: 'delapouite/wanted-reward',
+    id: 'bounty_wanted_poncho', name: 'Wanted-Mark Poncho', slot: 'outfit', category: 'TrioEvo Game', icon: 'delapouite/wanted-reward',
     tagline: 'Cosmic outrider poncho stamped with a bold crimson Wanted Target.', physics: 'flowing', previewEmotion: 'confident',
     swatches: [
       swatch('canyon_bounty', 'Copper Clay', '#D46A34', '#F8EED6', '#C43B34'),
@@ -241,10 +241,10 @@ export const ALIEN_OUTFITS: readonly CosmeticItemDef[] = [
   }),
   /* 9. TWIN-SHIELD MONOLITH PLATE (4-5E Monolith-Brain) -------------------- */
   defineCosmetic({
-    id: 'tar_shield_poncho', name: 'Twin-Shield Monolith Plate', slot: 'outfit', category: 'NShapes Game', icon: 'lorc/checked-shield',
+    id: 'tar_shield_poncho', name: 'Twin-Shield Monolith Plate', slot: 'outfit', category: 'TrioEvo Game', icon: 'lorc/checked-shield',
     tagline: 'Double-layered geometric stone armor celebrating triple-hit walls.', physics: 'rigid', previewEmotion: 'shield_block',
     swatches: [
-      swatch('monolith_slate', 'Monolith Slate', '#677485', NSHAPES_BLUE, '#E6BC52'),
+      swatch('monolith_slate', 'Monolith Slate', '#677485', TRIOEVO_BLUE, '#E6BC52'),
       swatch('obsidian_prism', 'Obsidian Wall', '#454858', '#55B4C2', '#DF9B48'),
       swatch('sandstone_fort', 'Alloy Sentinel', '#A88E72', '#D4633B', '#F2DC8A'),
     ],

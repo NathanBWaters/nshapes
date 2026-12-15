@@ -16,7 +16,7 @@ export const PROPS: readonly CosmeticItemDef[] = [
     swatches: [
       swatch('stadium_red', 'Vintage Red', '#C45345', '#F8F2E6', '#E9C358'),
       swatch('team_denim', 'Home Team Blue', '#567B9E', '#F8F2E6', '#E9C358'),
-      swatch('tabletop_sage', 'NShapes Sage', '#5D9186', '#F8F2E6', '#DF904F'),
+      swatch('tabletop_sage', 'TrioEvo Sage', '#5D9186', '#F8F2E6', '#DF904F'),
     ],
     renderFront: propLayer((colors, ink) => [
       group([

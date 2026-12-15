@@ -76,7 +76,7 @@ export const distinctId = (): string => readKey(KEYS.distinctId) ?? installId();
 export const playerCode = (): string => {
   const cached = readKey(KEYS.playerCode);
   if (cached) return cached;
-  const code = `NSH-${fnv1a32(installId()).toString(16).toUpperCase().padStart(8, '0')}`;
+  const code = `TRIO-${fnv1a32(installId()).toString(16).toUpperCase().padStart(8, '0')}`;
   writeKey(KEYS.playerCode, code);
   return code;
 };
@@ -245,7 +245,7 @@ const commitEnvelope = (
     const qEvent: QueuedEvent = {
       uuid: opts.uuid ?? uuid(), event, distinct_id: opts.distinctId ?? distinctId(), timestamp: nowIso,
       properties: {
-        $lib: 'nshapes', $app_version: APP_VERSION, app_version: APP_VERSION, balance_era: CURRENT_BALANCE_ERA_ID,
+        $lib: 'trioevo', $app_version: APP_VERSION, app_version: APP_VERSION, balance_era: CURRENT_BALANCE_ERA_ID,
         $os: Platform.OS, platform: Platform.OS, env: __DEV__ ? 'dev' : 'prod', player_code: playerCode(), $process_person_profile: true,
         $session_id: session.sessionId, session_number: session.sessionNumber, session_fight_index: session.fightIndex,
         session_elapsed_sec: Math.max(0, Math.round((nowMs - session.startedAtMs) / 1000)),
@@ -323,7 +323,7 @@ export const getAnalyticsInspectorState = (): AnalyticsInspectorState => {
   return {
     enabled: analyticsEnabled(), optedOut: analyticsOptedOut(),
     installId: isTest ? TEST_UUID : installId(), distinctId: isTest ? TEST_UUID : distinctId(),
-    playerCode: isTest ? 'NSH-TEST0000' : playerCode(), profile, journeyStage: computeJourneyStage(profile),
+    playerCode: isTest ? 'TRIO-TEST0000' : playerCode(), profile, journeyStage: computeJourneyStage(profile),
     queuedCount: readArray<QueuedEvent>(KEYS.queue).length, stagedFightId: readStaged()?.fightId ?? null,
     localEvents: readArray<LocalAnalyticsEvent>(KEYS.localHistory),
   };

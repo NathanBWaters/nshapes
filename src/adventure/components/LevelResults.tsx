@@ -71,7 +71,7 @@ import { resolveVictoryCallout } from '../victoryCallout';
 import { formatBattleShort, formatVsFoe } from '../battleLabels';
 import { bs } from './battleShared';
 
-const RETRY_NUDGE_STORAGE_KEY = 'nshapes:first_sub3_retry_nudge_seen';
+const RETRY_NUDGE_STORAGE_KEY = 'trioevo:first_sub3_retry_nudge_seen';
 let retryNudgeSeenMem = false;
 
 export const isRetryNudgeSeen = (): boolean => {

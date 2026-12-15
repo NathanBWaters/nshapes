@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Deterministic virtual-clock frame capture for NShapes animations. */
+/** Deterministic virtual-clock frame capture for TrioEvo animations. */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -234,7 +234,7 @@ async function captureOnce(shot, opts, outDir) {
     const a = decodePng(fs.readFileSync(path.join(framesDir, frameName(0)))), b = decodePng(fs.readFileSync(path.join(framesDir, frameName(shot.loop.frames))));
     seam = { frame: shot.loop.frames, ratio: diffFrames(a, b, 16).changed / (a.width * a.height) };
   }
-  const cueLog = await inPage(() => (Array.isArray(window.__nshapesCueLog) ? window.__nshapesCueLog.map(c => ({ name: String(c.name), t: Number(c.t) })) : null));
+  const cueLog = await inPage(() => (Array.isArray(window.__trioevoCueLog) ? window.__trioevoCueLog.map(c => ({ name: String(c.name), t: Number(c.t) })) : null));
   const cues = cueLog ? cueLog.filter(c => Number.isFinite(c.t) && c.t >= triggerAt - step).map(c => ({ name: c.name, frame: Math.round(((c.t - triggerAt) / step) * 10) / 10 })) : null;
   await browser.close();
 

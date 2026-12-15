@@ -1,5 +1,5 @@
 /**
- * Canonical Wardrobe Asset Distribution & Unlock Catalog for NShapes.
+ * Canonical Wardrobe Asset Distribution & Unlock Catalog for TrioEvo.
  * Single source of truth for all 167 free unlockable wardrobe assets (149 cosmetics, 10 eyes, 8 emotes).
  */
 import type { IconName } from '@/components/Icon';
@@ -159,7 +159,7 @@ export const WARDROBE_UNLOCK_RULES: readonly WardrobeUnlockRule[] = [
   ...adv('5-2', 'The Devourer', [['cosmetic:tri_shape_crown', 1], ['cosmetic:astronaut_suit', 3]]),
   ...adv('5-3', 'Last Light', [['cosmetic:starlight_hood_veil', 1], ['cosmetic:jet_pack', 3]]),
   ...adv('5-4', 'Quill Deck', [['cosmetic:mothership_admiral_coat', 1], ['cosmetic:album_stamp_visor', 3], ['eye:diamond_gleam', 3]]),
-  ...adv('5-5', 'Starfall', [['cosmetic:all_brains_dome', 1], ['cosmetic:orbiting_mind_cards', 1], ['cosmetic:scepter_of_nshapes', 3]], true, 'all-the-brains'),
+  ...adv('5-5', 'Starfall', [['cosmetic:all_brains_dome', 1], ['cosmetic:orbiting_mind_cards', 1], ['cosmetic:scepter_of_trioevo', 3]], true, 'all-the-brains'),
   ...adv('5-5B', 'Nebula Vortex', [['cosmetic:tri_lightning_halo', 1], ['cosmetic:galaxy_portal_cape', 1], ['cosmetic:prism_collar_crest', 3]], true, 'nebula-tri-hydra'),
   ...adv('5-5C', 'Chrono Spire', [['cosmetic:hourglass_brain_helm', 1], ['cosmetic:astrolabe_time_rings', 1], ['cosmetic:retro_alarm_staff', 3]], true, 'chrono-architect-zero'),
   // Adventure Bounties Milestones

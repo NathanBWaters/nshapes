@@ -570,7 +570,7 @@ describe('Historical Starfall Summit (Spire), Co-Op, Social & Analytics Bug Prop
           }
 
           mockStorageMap.set(
-            'nshapes_social_friends_v1',
+            'trioevo_social_friends_v1',
             JSON.stringify([
               ...corruptFriends,
               { playerId: 'valid-1', displayName: 'Buddy', fighter: 'Corgi', friendCode: 'BUD123', addedAt: 1 },
@@ -764,8 +764,8 @@ describe('Historical Starfall Summit (Spire), Co-Op, Social & Analytics Bug Prop
         (corruptJson, wid) => {
           mockStorageMap.clear();
           __resetFeedbackStoreForTests();
-          mockStorageMap.set('nshapes_item_feedback_entries_v1', corruptJson);
-          mockStorageMap.set('nshapes_item_feedback_pending_v1', corruptJson);
+          mockStorageMap.set('trioevo_item_feedback_entries_v1', corruptJson);
+          mockStorageMap.set('trioevo_item_feedback_pending_v1', corruptJson);
 
           const snap = getFeedbackSnapshot();
           expect(typeof snap.entriesByKey).toBe('object');

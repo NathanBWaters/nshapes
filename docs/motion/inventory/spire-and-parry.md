@@ -30,7 +30,7 @@ Repo: `the repository root` (worktree). Read-only audit. Line numbers are of com
 
 ## 1. Entries
 
-Common fight reach: `/dev/adventure?save=before:1-7&intro=false` → `[data-testid="map-play-next"]` → `[data-testid="preview-play"]`; make Sets by reading `window.__nshapesRun.board` and tapping `[data-testid="card-slot-<row>-<col>"]`. Parry exists from 1-5 (`data/parry.ts:155` `NO_PARRY_LEVELS` 1-1..1-4); damage HUD (and therefore Ignition) from 1-7 (`coach.ts:738`). Spire fight: `/dev/spire?start=true` → `[data-testid="spire-node-a1-r0-c<col>"]` → `[data-testid="spire-enter-fight"]` (Spire always shows the damage HUD and Ignition). Pause → `[data-testid="toggle-effects"]` turns effects off.
+Common fight reach: `/dev/adventure?save=before:1-7&intro=false` → `[data-testid="map-play-next"]` → `[data-testid="preview-play"]`; make Sets by reading `window.__trioevoRun.board` and tapping `[data-testid="card-slot-<row>-<col>"]`. Parry exists from 1-5 (`data/parry.ts:155` `NO_PARRY_LEVELS` 1-1..1-4); damage HUD (and therefore Ignition) from 1-7 (`coach.ts:738`). Spire fight: `/dev/spire?start=true` → `[data-testid="spire-node-a1-r0-c<col>"]` → `[data-testid="spire-enter-fight"]` (Spire always shows the damage HUD and Ignition). Pause → `[data-testid="toggle-effects"]` turns effects off.
 
 ### A. Menu
 

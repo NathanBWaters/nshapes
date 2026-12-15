@@ -67,7 +67,7 @@ export default {
       await openTrainingLab(h);
       await h.go('training-lab-parry');
       await h.until('run-parry-bar');
-      for (let i = 0; i < 64 && (await p.evaluate(() => window.__nshapesRun?.parry?.msLeft ?? 99999)) > 3720; i++) await h.advance(250);
+      for (let i = 0; i < 64 && (await p.evaluate(() => window.__trioevoRun?.parry?.msLeft ?? 99999)) > 3720; i++) await h.advance(250);
       const cards = await findCards(p, true);
       if (!cards) throw new Error('No Set available in parry-state-shift');
       parryThird = await pickTwoCards(h, cards, 160);

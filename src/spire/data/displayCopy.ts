@@ -4,7 +4,7 @@
  * Keeps `src/spire/data/ascensions.ts`, `src/spire/data/events.ts`, and
  * `src/spire/engine/runState.ts` untouched (they are raw-byte Balance Era
  * watched files) while ensuring every player-facing string uses canonical
- * NShapes terminology (`Set`, `Parry`, `Counter`, `Weapon`, `Gear`, `Coins`)
+ * TrioEvo terminology (`Set`, `Parry`, `Counter`, `Weapon`, `Gear`, `Coins`)
  * and exact live mechanics numbers.
  */
 import { ASCENSION_DESCRIPTIONS, MAX_ASCENSION } from './ascensions';

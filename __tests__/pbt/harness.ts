@@ -1,5 +1,5 @@
 /**
- * Shared Property-Based Testing (PBT) harness for NShapes.
+ * Shared Property-Based Testing (PBT) harness for TrioEvo.
  *
  * Provides:
  *  1. Canonical full registries (all 56 Armory weapons, all 168 weapon evolutions,

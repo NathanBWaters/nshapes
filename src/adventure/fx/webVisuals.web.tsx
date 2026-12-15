@@ -3,7 +3,7 @@
  * and cached HiDPI offscreen-canvas PNG bitmaps for starbursts, rings, and impact ticks.
  *
  * Eliminates ~60-180 concurrent Reanimated JS-thread Bezier loops and SVG DOM mounts
- * per cascade on Web (0.00 ms JS/frame during flight) while preserving 100% of NShapes'
+ * per cascade on Web (0.00 ms JS/frame during flight) while preserving 100% of TrioEvo'
  * warm cut-paper craft, exact `testID`s, reduced-motion behavior, and deterministic
  * `document.getAnimations()` sync in `motion:capture`.
  */

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Reproducibly renders the 1200×630 NShapes OpenGraph & social hero card (`public/og-hero.png`).
+ * Reproducibly renders the 1200×630 TrioEvo OpenGraph & social hero card (`public/og-hero.png`).
  * Usage: node scripts/store/generate-og-hero.mjs
  */
 import fs from 'node:fs';

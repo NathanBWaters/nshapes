@@ -1,5 +1,5 @@
 /**
- * Unified currency formatting & canonical coin icon for NShapes.
+ * Unified currency formatting & canonical coin icon for TrioEvo.
  *
  * Rules:
  * - Coins are plain localized integers (e.g. `240`, `1,280`) — NEVER append `¢`.

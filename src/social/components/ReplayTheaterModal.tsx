@@ -516,13 +516,13 @@ const ReplayTheaterModal: React.FC<ReplayTheaterModalProps> = ({
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined' || !visible || mode !== 'highlights') return;
-    const win = window as unknown as { __nshapesCaptureReelFrameDataUrl?: () => Promise<string | null> };
-    win.__nshapesCaptureReelFrameDataUrl = async () => {
+    const win = window as unknown as { __trioevoCaptureReelFrameDataUrl?: () => Promise<string | null> };
+    win.__trioevoCaptureReelFrameDataUrl = async () => {
       const domEl = reelStageRef.current as unknown as HTMLElement | null;
       const blob = domEl ? await captureElementPngBlob(domEl, 720, 1280) : null;
       return blob ? blobToDataUrl(blob) : null;
     };
-    return () => { delete win.__nshapesCaptureReelFrameDataUrl; };
+    return () => { delete win.__trioevoCaptureReelFrameDataUrl; };
   }, [visible, mode]);
 
   const switchMode = useCallback((next: ReplayTheaterMode, startRecording = false) => {

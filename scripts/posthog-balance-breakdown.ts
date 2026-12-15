@@ -1,6 +1,6 @@
 #!/usr/bin/env npx tsx
 /**
- * NShapes PostHog Game Breakdown, Point Attribution & HP/Time vs. Damage Tool.
+ * TrioEvo PostHog Game Breakdown, Point Attribution & HP/Time vs. Damage Tool.
  * Usage: npm run balance:posthog -- [--era current|all|E#] [--mode all|adventure|spire] [--no-replay] [--input <json>]
  */
 import * as fs from 'fs';
@@ -106,7 +106,7 @@ const renderMarkdown = (report: PostHogBreakdownReport, meta: MetaSuite | null):
     lines.push(heading, '', ...mdTable(hdrs, alignCols(alignSpec), rows), '');
   const inv = report.inventory;
   lines.push(
-    '# NShapes PostHog Game Breakdown, Point Attribution & HP/Time Balance Report', '',
+    '# TrioEvo PostHog Game Breakdown, Point Attribution & HP/Time Balance Report', '',
     `Generated: \`${report.generatedAt}\` · Current Era: **${report.currentEraId}** (\`>= v${CURRENT_BALANCE_ERA.minVersion}\`) · Scope: \`era=${report.eraScope}\`, \`includeDev=${report.includeDev}\``, '',
     '## 1. Executive Balance Health & PostHog Audit Ledgers', '',
     ...buildDiagnostics(report, meta).map(n => `- ${n}`), '',
@@ -268,7 +268,7 @@ const renderHtml = (report: PostHogBreakdownReport, meta: MetaSuite | null): str
 <html lang="en">
 <head>
 <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>NShapes · PostHog Balance &amp; Attribution Explorer</title>
+<title>TrioEvo · PostHog Balance &amp; Attribution Explorer</title>
 <style>
   :root { --bg:#0f1117; --surface:#171a23; --surface-2:#1f2430; --border:#2c3344; --text:#e7ebf4; --muted:#9aa4b8; --gold:#f5b800; }
   * { box-sizing:border-box; }
@@ -306,7 +306,7 @@ const renderHtml = (report: PostHogBreakdownReport, meta: MetaSuite | null): str
 </head>
 <body>
 <header>
-  <div><h1>NShapes · PostHog Game Breakdown &amp; Balance Observatory</h1><div class="sub" id="header-sub"></div></div>
+  <div><h1>TrioEvo · PostHog Game Breakdown &amp; Balance Observatory</h1><div class="sub" id="header-sub"></div></div>
   <div class="sub" id="header-meta"></div>
 </header>
 <div class="tabs" id="tab-bar"></div>

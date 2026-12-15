@@ -155,7 +155,7 @@ describe('analytics primitives & pressure bench', () => {
     expect(atlas.fighterSuite.curves.map(c => c.fighter)).toEqual(FIGHTERS.map(f => f.name));
 
     const html = renderBalanceAtlasHtml(atlas);
-    expect(html).toContain(`NShapes v${atlas.version}`);
+    expect(html).toContain(`TrioEvo v${atlas.version}`);
     expect(html).toContain('field-stone:fertile-expanse');
     for (const f of FIGHTERS) expect(html).toContain(f.name);
     expect(html).not.toMatch(/\b(Badger|Pelican|Arcana)\b/);
@@ -169,7 +169,7 @@ describe('analytics primitives & pressure bench', () => {
 
     if (fs.existsSync(htmlPath)) {
       const diskHtml = fs.readFileSync(htmlPath, 'utf8');
-      expect(diskHtml).toContain(`NShapes v${atlas.version}`);
+      expect(diskHtml).toContain(`TrioEvo v${atlas.version}`);
       expect(diskHtml).not.toMatch(/\b(Badger|Pelican|Arcana)\b/);
     }
   });

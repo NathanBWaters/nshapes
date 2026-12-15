@@ -1,4 +1,4 @@
-# NShapes — 15-Second Zero-Logo Gameplay Trailer Shotlist (`[TP-07]`)
+# TrioEvo — 15-Second Zero-Logo Gameplay Trailer Shotlist (`[TP-07]`)
 
 > **Sakurai Guiding Principles:** Ep. `#184` (*Show Us the Gameplay!*), Ep. `#012` (*Presentations Are About Pace*), and Ep. `#205` (*Playing Live in Front of People*).
 > **Zero-Logo Cold Open Rule:** Frame 0 starts inside active live combat — no studio splash, no fade from black, no lore exposition. Viewers grasp *Spot 3-Card Set → Explosive Roguelike Payoff* inside the first 3.0 seconds.
@@ -25,7 +25,7 @@ Every captured clip MUST match the live zero-SET-overlap visual identity (`src/u
 | **0:03.0 – 0:05.5** | `f180–f329` | 2.5s | **Beat 1: Perfect Counter-Parry** | `pr:parry` (`2-4` *Crimson Ambush* `ALL ORANGE` wind-up) | Foe winds up red telegraph banner (**`ALL ORANGE`**) into the final golden Perfect window → 3 **Tangerine Orange** cards snap in unison → **PERFECT PARRY!** golden shatter + **`2× STAGGER`** + screen roll shake. | Immediate `parryWarn` cue → crisp golden `perfectParry` brass stab + ducked bass drop |
 | **0:05.5 – 0:08.5** | `f330–f509` | 3.0s | **Beat 2: Evolution Ignition & Rainbow Cascade** | `pr:rainbow` (`Emperor Penguin` + `Phoenix Pyre` / `Rainbow Nova`) | Catalyst / all-different **Rainbow Set** lands → **Phoenix Pyre** Evolution slash cut-in (`0.45s` crisp read) → `3×2` blast + **Deep Freeze** ice crystal sweep + `0.5×` peak-hit slow-mo hold (`--slowmo-impact`) as boss HP chunks down. | `evolve` riser synced to `90ms` blade flash → `blast` + crystalline penguin trill |
 | **0:08.5 – 0:11.5** | `f510–f689` | 3.0s | **Beat 3: Boss Kill-Cam KO & Critter Montage** | `pr:boss-ko` (`1-10` *Shell Shock* `Iron Shell` Boss KO) + `/dev/fighters` rapid cuts | Lethal 3rd tap sends final trio into **Iron Shell** → **Clair-Obscur Kill-Cam** slow-mo shatter & golden slash → rapid `0.35s` flash-cuts showcasing all **6 Critters** (*Orange Tabby, Sly Fox, Badger, Emperor Penguin, Corgi, Pelican*) & the **5-World Map / Starfall Summit**. | `killCamRiser` → `slowMoDefeat` sub-drop + `killCamShatter` chime |
-| **0:11.5 – 0:15.0** | `f690–f899` | 3.5s | **Title Card & Playable CTA** | `public/og-hero.png` (`1200×630` hero card) + Play CTA overlay | Hard cut on downbeat to high-contrast Storybook **`NSHAPES`** hero card (Orange Tabby + Circle/Triangle/Bolt starburst) + bottom bar: **`PLAY FREE IN BROWSER · nathanbwaters.github.io/nshapes/dojo/`** + QR code. | Final tonic Ionian `THEME` cadence + crisp coin sparkle tail; clean loop seam back to `0:00.0` |
+| **0:11.5 – 0:15.0** | `f690–f899` | 3.5s | **Title Card & Playable CTA** | `public/og-hero.png` (`1200×630` hero card) + Play CTA overlay | Hard cut on downbeat to high-contrast Storybook **`TRIOEVO`** hero card (Orange Tabby + Circle/Triangle/Bolt starburst) + bottom bar: **`PLAY FREE IN BROWSER · trioevo.com/guide`** + QR code. | Final tonic Ionian `THEME` cadence + crisp coin sparkle tail; clean loop seam back to `0:00.0` |
 
 ---
 
@@ -90,5 +90,5 @@ Outputs:
 - [ ] Frame `0` opens on live moving gameplay (zero logo/fade-in delay).
 - [ ] All 3 shapes (**Circle / Triangle / Bolt**) and all 3 colors (**Orange / Blue / Pink**) are crisp and legible on a 5-inch phone screen at 50% brightness.
 - [ ] Every impact beat (`Blast Powder`, `Perfect Parry`, `Phoenix Pyre`, `Boss Kill-Cam`) shows clear anticipation → hitstop → release.
-- [ ] End card displays `"NShapes"`, unified elevator pitch, and playable URL for at least `3.0s`.
+- [ ] End card displays `"TrioEvo"`, unified elevator pitch, and playable URL for at least `3.0s`.
 - [ ] Verified with sound OFF (captions/popups carry 100% of the story) and sound ON (phone speaker check, zero distortion).

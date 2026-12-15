@@ -9,7 +9,7 @@
  *    INV-028: 30-Node Synergy Graph completeness, honesty & Solo/Co-Op parity
  *    INV-029: Workshop upgrade & full-respec 100% coin conservation law
  *    INV-030 (idempotence): hydrateAdventureSave(hydrateAdventureSave(s)) == hydrateAdventureSave(s)
- *    INV-033: Base64Url UTF-8 bijection & NSHAPES1 backup code round-trip + tamper detection (PBT)
+ *    INV-033: Base64Url UTF-8 bijection & TRIOEVO1 backup code round-trip + tamper detection (PBT)
  *  - Subsystem 4 (Spire & Co-Op Protocol/Algebra):
  *    INV-034: Spire Act Map DAG integrity, reachability & zero intra-Act duplicates (PBT)
  *    INV-035: Spire Shop zero-arbitrage law across all 56 weapons × Lv1–5 (Exhaustive)
@@ -276,7 +276,7 @@ describe('Subsystem 3: Formal Progression, Synergy Graph & Save Migration Invari
     );
   });
 
-  it('INV-033: Base64Url UTF-8 bijection & NSHAPES1 backup code round-trip + tamper detection (PBT)', () => {
+  it('INV-033: Base64Url UTF-8 bijection & TRIOEVO1 backup code round-trip + tamper detection (PBT)', () => {
     // Valid Unicode scalar strings (excluding lone surrogates, which RFC 3629 rejects)
     fc.assert(
       fc.property(fc.string({ minLength: 0, maxLength: 120 }), text => {
@@ -292,12 +292,20 @@ describe('Subsystem 3: Formal Progression, Synergy Graph & Save Migration Invari
     const save = createMaxedSave();
     const meta = createInitialSpireMeta();
     const code = encodeFullSaveBackup(save, meta, null);
-    expect(code.startsWith('NSHAPES1:')).toBe(true);
+    expect(code.startsWith('TRIOEVO1:')).toBe(true);
     const decoded = decodeFullSaveBackup(code);
     expect(decoded.ok).toBe(true);
     if (decoded.ok) {
       expect(decoded.adventure.coins).toBe(save.coins);
       expect(decoded.adventure.selectedFighter).toBe(save.selectedFighter);
+    }
+
+    // Legacy pre-rebrand backup codes remain restorable
+    const legacyCode = `NSHAPES1:${code.slice('TRIOEVO1:'.length)}`;
+    const legacyDecoded = decodeFullSaveBackup(legacyCode);
+    expect(legacyDecoded.ok).toBe(true);
+    if (legacyDecoded.ok) {
+      expect(legacyDecoded.adventure.coins).toBe(save.coins);
     }
 
     // Flipping a single payload character must fail checksum integrity

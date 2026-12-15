@@ -1,5 +1,5 @@
 /**
- * Physical Card-Destruction Choreography Component for NShapes "Dopamine Max" mode.
+ * Physical Card-Destruction Choreography Component for TrioEvo "Dopamine Max" mode.
  * Pure GPU `transform`/`opacity` worklets, zero worklet allocations, `cancelAnimation` cleanup.
  */
 import React, { memo, useEffect, useMemo } from 'react';

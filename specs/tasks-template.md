@@ -1,4 +1,4 @@
-# NShapes Bug Fixes & Improvements
+# TrioEvo Bug Fixes & Improvements
 
 > **For Claude:** Check off tasks with `[x]` as you complete them. Follow TDD where applicable: write tests first, implement, verify tests pass.
 

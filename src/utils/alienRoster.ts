@@ -70,7 +70,7 @@ export const FINALE_BOSS_PROFILES: Readonly<Record<FinaleBossSlug, FinaleBossPro
     "cosmeticRewardIds": [
       "all_brains_dome",
       "orbiting_mind_cards",
-      "scepter_of_nshapes"
+      "scepter_of_trioevo"
     ]
   },
   "nebula-tri-hydra": {
@@ -262,7 +262,7 @@ const ROSTER_ROWS: readonly RosterRow[] = [
     "No hints! Weakened time gear! Everyone runs out of time in the Citadel!"],
   ["viceroy-quill-star", "Merciless Porcupine", "Viceroy Quill-Star", "Royal Mothership Gatekeeper", 5, "5-4", "mothership_admiral_coat,album_stamp_visor",
     "One wrong move is all I need! Only perfection boards the Throne-Deck!"],
-  ["all-the-brains", "All the Brains", "All the Brains", "Finale Overlord I · Supreme Hive-Mind Mastermind", 5, "5-5", "all_brains_dome,orbiting_mind_cards,scepter_of_nshapes",
+  ["all-the-brains", "All the Brains", "All the Brains", "Finale Overlord I · Supreme Hive-Mind Mastermind", 5, "5-5", "all_brains_dome,orbiting_mind_cards,scepter_of_trioevo",
     "Foolish Earth-fluffs! I AM ALL THE BRAINS—and your match-math is TOO FUN to stop!", "F"],
   ["nebula-tri-hydra", "The Hydra", "Nebula Tri-Hydra", "Finale Overlord II · The Tri-Cortex Galaxy Vortex", 5, "5-5B", "tri_lightning_halo,galaxy_portal_cape,prism_collar_crest",
     "Three cosmic brains! One galaxy vortex! Ready for our multi-phase brain-melt finale?!", "F"],

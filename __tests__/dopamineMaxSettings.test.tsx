@@ -1,5 +1,5 @@
 /**
- * Unit + component verification for NShapes' Dopamine Max mode preference:
+ * Unit + component verification for TrioEvo' Dopamine Max mode preference:
  * - Default-ON persistence via `DopamineMaxStorage` (`dopamine_max_enabled`)
  * - Reactive subscriber notifications & `useDopamineMaxEnabled()` hook
  * - First-class SettingsSheet Visual Comfort toggle row (`settings-dopamine-max-toggle`)

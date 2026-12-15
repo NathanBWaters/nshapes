@@ -20,9 +20,9 @@ import {
 } from './protocol';
 
 const KEYS = {
-  entries: 'nshapes_item_feedback_entries_v1',
-  pending: 'nshapes_item_feedback_pending_v1',
-  authorName: 'nshapes_item_feedback_author_v1',
+  entries: 'trioevo_item_feedback_entries_v1',
+  pending: 'trioevo_item_feedback_pending_v1',
+  authorName: 'trioevo_item_feedback_author_v1',
 } as const;
 
 type PendingMutation =

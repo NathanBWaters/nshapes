@@ -14,7 +14,7 @@ GOAL      When a teammate matches on their own independent board, the player see
           at the top stage into the enemy and chip Boss HP—leaving the local board, camera,
           and hero 100% undisturbed.
 
-REFERENCE NShapes' own papercraft homing sparks & Comet arcs, scaled to a crisp supporting-
+REFERENCE TrioEvo' own papercraft homing sparks & Comet arcs, scaled to a crisp supporting-
           cast voice strictly bounded to the top battle stage sky corridor.
 
 HERO      Curved particle stream arcing from ally avatar shoulder (`ally:<playerId>`) to the

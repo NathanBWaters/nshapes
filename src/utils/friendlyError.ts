@@ -21,7 +21,7 @@ interface FriendlyRule {
 const FRIENDLY_RULES: readonly FriendlyRule[] = [
   { test: /\bKICKED_BY_HOST\b|removed from the party by the host/i, message: 'You were removed from the party by the host.' },
   { test: /\bmalformed\b|unsupported message payload|invalid payload|invalid json|unexpected token|unexpected end of json|could not be parsed|json\.parse/i, message: 'Your game got slightly out of sync — try again or reconnect.' },
-  { test: /\bchecksum\b|invalid base64|expected NSHAPES1|backup code.*(empty|format|version|payload|invalid|corrupt|parsed)/i, message: 'That backup code looks incomplete — try copying the whole code again.' },
+  { test: /\bchecksum\b|invalid base64|expected (?:TRIOEVO1|TRIOEVO1)|backup code.*(empty|format|version|payload|invalid|corrupt|parsed)/i, message: 'That backup code looks incomplete — try copying the whole code again.' },
   { test: /failed to fetch|networkerror|load failed|fetch failed|network request failed|network unavailable|network fetch unavailable|econnrefused|enotfound|err_network|err_internet|offline|unreachable/i, message: "Couldn't reach the server. Check your internet and try again." },
   { test: /\babort(ed)?\b|\btimeout\b|timed out|etimedout/i, message: 'That took too long to respond — check your connection and try again.' },
   { test: /unrecognized websocket session|session token|bearer token|unauthorized|\bhttp\s*401\b|\(401\)/i, message: 'Your session expired — please reconnect and try again.' },

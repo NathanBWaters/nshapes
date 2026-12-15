@@ -1,5 +1,5 @@
 /**
- * NShapes Item, Visual FX & Sound FX Feedback CLI (`pull` | `resolve`).
+ * TrioEvo Item, Visual FX & Sound FX Feedback CLI (`pull` | `resolve`).
  */
 import fs from 'fs';
 import path from 'path';
@@ -26,11 +26,11 @@ const TARGET_TYPE_LABEL: Record<string, string> = {
 };
 
 const resolveServerUrl = (flags: Record<string, string | boolean>) =>
-  ((typeof flags.server === 'string' && flags.server) || process.env.NSHAPES_FEEDBACK_SERVER || DEFAULT_PROD_COOP_SERVER).replace(/\/+$/, '');
+  ((typeof flags.server === 'string' && flags.server) || process.env.TRIOEVO_FEEDBACK_SERVER || DEFAULT_PROD_COOP_SERVER).replace(/\/+$/, '');
 
 function formatMarkdownDigest(data: ListItemFeedbackResponse, serverUrl: string): string {
   const lines = [
-    '# NShapes Item Feedback Digest', '',
+    '# TrioEvo Item Feedback Digest', '',
     `- **Source:** \`${serverUrl}/feedback\``,
     `- **Generated:** ${new Date().toISOString()}`,
     `- **Matching Entries:** ${data.totalCount} across ${data.aggregates.length} unique items`, '',

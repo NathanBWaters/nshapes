@@ -90,7 +90,7 @@ Files: `src/adventure/components/UnlockReveal.tsx`, `LevelResults.tsx`, `Results
 ## Still open
 
 - **The fox's `ecstatic` reaction** (creature rig, another lane): a near-full spin (rocks -165°…174°) with a LINEAR move on `#fighter-fx-ecstatic` (f62). It now waits until the details are in, but a full spin as the celebration is on the banned list. It should become a hop with squash (0.85×1.15 up, 1.2×0.8 on landing) and a ±10° tilt, no spin.
-- **Sound timing is reasoned, not measured**: `sfx('unlock')` and `band.audition` do not write to `window.__nshapesCueLog`, so the report has no cue section. The call is on f26, the round frame.
+- **Sound timing is reasoned, not measured**: `sfx('unlock')` and `band.audition` do not write to `window.__trioevoCueLog`, so the report has no cue section. The call is on f26, the round frame.
 - **The results behind the opaque reveal keep animating** (both avatars measured moving under it, f0-f99): invisible battery cost. Pausing them needs the results to know the reveal is up (`unlocksRevealed` is false then): a follow-up for LevelResults/the creature rigs.
 - Edge-on hold f17-f19 is 3 frames of rays only: read as the breath before the payoff; shorter makes the swap race return.
 

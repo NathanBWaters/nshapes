@@ -100,10 +100,10 @@ const tile = (
 
 export const POSTHOG_DASHBOARDS: PostHogDashboardSpec[] = [
   {
-    id: 'nshapes-executive-pulse',
-    name: 'NShapes · 1. Executive Pulse & Retention',
+    id: 'trioevo-executive-pulse',
+    name: 'TrioEvo · 1. Executive Pulse & Retention',
     description: 'Daily active players (prod), single-event fight volume, win/fun/abandon rates, session depth, D1/D7 retention cohorts, and player journey stages.',
-    tags: ['nshapes', 'game-analytics', 'executive'],
+    tags: ['trioevo', 'game-analytics', 'executive'],
     tiles: [
       tile('exec-daily-pulse', 'Daily Active Players, Fights & Fun Rate (30d)', 'overview',
         'Top-line prod DAU, fight_ended count, decided KO win rate (2★+), 1★ timeout survival rate, clear rate, abandon rate, and thumbs-up enjoyment rate.', `
@@ -120,7 +120,7 @@ SELECT toDate(person.properties.first_seen_date) AS cohort_date, uniqExact(disti
 FROM events WHERE event IN ('app_opened', 'fight_ended') AND ${PROD_ONLY} AND person.properties.first_seen_date IS NOT NULL AND timestamp >= now() - INTERVAL 45 DAY
 GROUP BY cohort_date ORDER BY cohort_date DESC`),
       tile('exec-journey-stages', 'Player Lifecycle Journey Breakdown', 'overview',
-        'Current distribution of prod players across NShapes progression stages (onboarding -> veteran / free_play_explorer).', `
+        'Current distribution of prod players across TrioEvo progression stages (onboarding -> veteran / free_play_explorer).', `
 SELECT coalesce(toString(person.properties.journey_stage), 'unknown') AS journey_stage,
   uniqExact(distinct_id) AS players, count() AS fights, ${FUN_PCT}
 FROM events WHERE event = 'fight_ended' AND ${PROD_ONLY} AND timestamp >= now() - INTERVAL 30 DAY
@@ -143,10 +143,10 @@ GROUP BY platform ORDER BY sessions DESC`),
     ],
   },
   {
-    id: 'nshapes-campaign-funnel',
-    name: 'NShapes · 2. Campaign Funnel & Churn Walls',
+    id: 'trioevo-campaign-funnel',
+    name: 'TrioEvo · 2. Campaign Funnel & Churn Walls',
     description: `Level-by-level progression funnel, attempts per clear, difficulty spikes, unused-hint deaths, and churn walls scoped to Balance Era ${CURRENT_BALANCE_ERA_ID} (v${ADV_VER}+).`,
-    tags: ['nshapes', 'game-analytics', 'funnel', 'levels', CURRENT_BALANCE_ERA_ID],
+    tags: ['trioevo', 'game-analytics', 'funnel', 'levels', CURRENT_BALANCE_ERA_ID],
     tiles: [
       tile('funnel-level-progression', `Adventure Campaign Progression Funnel (v${ADV_VER}+)`, 'funnel',
         `Prod players reached vs cleared vs KO, 2★+ KO rate, 1★ timeout rate, abandon rate, and enjoyment per campaign level since ${CURRENT_BALANCE_ERA_ID} (v${ADV_VER}+).`, `
@@ -181,10 +181,10 @@ GROUP BY world ORDER BY world ASC`),
     ],
   },
   {
-    id: 'nshapes-meta-balance',
-    name: 'NShapes · 3. Weapon, Fighter & Evolution Balance',
+    id: 'trioevo-meta-balance',
+    name: 'TrioEvo · 3. Weapon, Fighter & Evolution Balance',
     description: `Simpson’s-Paradox-adjusted weapon, fighter, and per-weapon evolution (within evolution-triggered cohort) balance strictly gated to ${CURRENT_BALANCE_ERA_ID} (v${ADV_VER}+, prod, clean hygiene).`,
-    tags: ['nshapes', 'game-analytics', 'balance', 'meta', CURRENT_BALANCE_ERA_ID],
+    tags: ['trioevo', 'game-analytics', 'balance', 'meta', CURRENT_BALANCE_ERA_ID],
     tiles: [
       tile('balance-weapon-simpson', `Weapon Balance · Level-Adjusted KO Delta & 1★ Timeout Rate (v${WEAPON_VER}+)`, 'balance',
         `Adventure prod balance (v${WEAPON_VER}+, >=3 sets, >=10s, non-practice, non-tutorial, <=50% coached) controlling for each level’s baseline 2★+ KO rate (separate from 1★ timeouts).`,
@@ -272,10 +272,10 @@ GROUP BY spire_act, spire_node_kind ORDER BY spire_act ASC, spire_node_kind ASC`
     ],
   },
   {
-    id: 'nshapes-player-enjoyment',
-    name: 'NShapes · 4. Player Enjoyment & Sentiment (👍 / 👎)',
-    description: 'What actually makes NShapes fun vs frustrating (prod): outcome vs enjoyment gap, close-call thrill, board droughts, and 1-tap feedback reason tags.',
-    tags: ['nshapes', 'game-analytics', 'enjoyment', 'sentiment'],
+    id: 'trioevo-player-enjoyment',
+    name: 'TrioEvo · 4. Player Enjoyment & Sentiment (👍 / 👎)',
+    description: 'What actually makes TrioEvo fun vs frustrating (prod): outcome vs enjoyment gap, close-call thrill, board droughts, and 1-tap feedback reason tags.',
+    tags: ['trioevo', 'game-analytics', 'enjoyment', 'sentiment'],
     tiles: [
       tile('fun-sentiment-drivers', 'Fun Drivers: Close Calls vs Droughts vs Outcomes', 'enjoyment',
         'Healthy games keep close calls thrilling (>80% fun) while board droughts (>18s) hurt sentiment (prod, non-practice).', `

@@ -8,7 +8,7 @@ import type {
 } from './types';
 
 /* -------------------------------------------------------------------------- */
-/* Canonical Storybook Ink, Stroke Weights & NShapes Palette Constants        */
+/* Canonical Storybook Ink, Stroke Weights & TrioEvo Palette Constants        */
 /* -------------------------------------------------------------------------- */
 
 export const INK = MOCHI_INK;
@@ -19,9 +19,9 @@ export const SW_INNER = MOCHI_STROKE.inner;
 export const SW_FINE = MOCHI_STROKE.delicate;
 export const PEAR_TORSO_PATH =
   'M 33.5 57.5 Q 50 60.2 66.5 57.5 C 72.5 64.5, 73.6 77.0, 68.5 84.5 Q 50 88.2 31.5 84.5 C 26.4 77.0, 27.5 64.5, 33.5 57.5 Z';
-export const NSHAPES_ORANGE = '#DF5A00';
-export const NSHAPES_BLUE = '#007ED9';
-export const NSHAPES_PINK = '#940E65';
+export const TRIOEVO_ORANGE = '#DF5A00';
+export const TRIOEVO_BLUE = '#007ED9';
+export const TRIOEVO_PINK = '#940E65';
 export const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 /* -------------------------------------------------------------------------- */

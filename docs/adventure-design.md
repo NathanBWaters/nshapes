@@ -749,14 +749,14 @@ One card explains a weapon everywhere: `components/WeaponExplainer.tsx`.
 - **Worlds:** the same tune in the map's key, in each world's own mode (`WORLD_TONE`), so entering a fight never changes key, over the arrangements in `src/audio/songs.ts` (`map`, `meadow`, `woods`, `canyon`, `peaks`, `boss`). Switching arrangement waits for the next bar line.
 - **The sound button on the map** turns the whole score on and off.
 - **Platforms:** web only (Web Audio). Native keeps the bundled samples.
-- **Checking without speakers:** `npx jest __tests__/audioScore.test.ts`; `/dev/sound` → Check levels; `__nshapesAudio.renderOffline({ script })` in a dev build.
+- **Checking without speakers:** `npx jest __tests__/audioScore.test.ts`; `/dev/sound` → Check levels; `__trioevoAudio.renderOffline({ script })` in a dev build.
 
 ## Dev
 - `/dev/adventure?save=maxed`: every star, unlock and Workshop item, plus 50k coins. Skill trees are left empty to spend by hand. The save is persisted once you play.
 - `/dev/adventure?save=fresh`: a brand-new save.
 - `/dev/adventure?autoplay=true`: the board plays itself.
 - `/dev/fighters`: fighter animation studio.
-- `/dev/fx`: effects studio (every fight effect, slow motion). `__nshapesFx.slow = 8` in the console slows a real fight's effects.
+- `/dev/fx`: effects studio (every fight effect, slow motion). `__trioevoFx.slow = 8` in the console slows a real fight's effects.
 - `/dev/sound`: sound studio.
 
 ## Status and next steps

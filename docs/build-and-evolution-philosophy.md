@@ -1,6 +1,6 @@
-# NShapes Build, Evolution & Synergy Philosophy
+# TrioEvo Build, Evolution & Synergy Philosophy
 
-> **Purpose:** Permanent design bible for weapons, evolutions, board mechanics, and synergies in NShapes. Captures playtester/creator learnings on what makes builds inspiring vs. forgettable, grounded in **Masahiro Sakurai's** principles and **Brotato / Hades / Clair Obscur** roguelike build-craft. Companion to [clarity-lessons.md](./clarity-lessons.md).
+> **Purpose:** Permanent design bible for weapons, evolutions, board mechanics, and synergies in TrioEvo. Captures playtester/creator learnings on what makes builds inspiring vs. forgettable, grounded in **Masahiro Sakurai's** principles and **Brotato / Hades / Clair Obscur** roguelike build-craft. Companion to [clarity-lessons.md](./clarity-lessons.md).
 
 ---
 

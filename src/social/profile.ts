@@ -7,9 +7,9 @@ import { safeStorageRemove } from '@/utils/storageHelpers';
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import { sanitizeDisplayName, sanitizeFrozenWardrobe, type SocialFriendEntry, type SocialProfileWithToken } from './protocol';
 
-const PROFILE_KEY = 'nshapes_social_profile_v1';
-const FRIENDS_KEY = 'nshapes_social_friends_v1';
-const PENDING_USERNAME_KEY = 'nshapes_social_pending_username_v1';
+const PROFILE_KEY = 'trioevo_social_profile_v1';
+const FRIENDS_KEY = 'trioevo_social_friends_v1';
+const PENDING_USERNAME_KEY = 'trioevo_social_pending_username_v1';
 const ADJECTIVES = ['Swift', 'Clever', 'Sunny', 'Bold', 'Lucky', 'Crisp', 'Bright', 'Nimble', 'Starry', 'Breezy'] as const;
 const NOUNS = ['Tabby', 'Fox', 'Corgi', 'Panda', 'Penguin', 'Axolotl', 'Comet', 'Prism', 'Meadow', 'Spark'] as const;
 const ADJECTIVE_SET: ReadonlySet<string> = new Set(ADJECTIVES);

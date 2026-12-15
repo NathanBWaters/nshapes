@@ -1,6 +1,6 @@
 # Historical Bugs → Property-Based Testing (PBT) Audit Ledger
 
-> **Repository:** NShapes (TrioEvo) · **Baseline:** `origin/main` (`70887063`, v0.1.386; original audit `e7342576` + upstream `88f38b14` `revert(map)` & `70887063` `feat(balance)` sparse-board refill fix covered by `__tests__/combatEngineFixes.test.ts`)
+> **Repository:** TrioEvo (TrioEvo) · **Baseline:** `origin/main` (`70887063`, v0.1.386; original audit `e7342576` + upstream `88f38b14` `revert(map)` & `70887063` `feat(balance)` sparse-board refill fix covered by `__tests__/combatEngineFixes.test.ts`)
 > **Scope:** Full git archaeology across **800 commits** (739 non-merge commits) from initial commit (`8aad9182`) to `70887063`.
 > **New PBT Suites Added (70 generalized `fast-check` properties):**
 > - `__tests__/pbt/historicalCombatBugs.test.ts` (30 properties)

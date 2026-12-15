@@ -1,5 +1,5 @@
 /**
- * NShapes 1.00x+ Power Rankings CLI (`npm run balance:power`).
+ * TrioEvo 1.00x+ Power Rankings CLI (`npm run balance:power`).
  * Blends simulation snapshot/analytics + optional Gauntlet & PostHog telemetry with Balance Era validity.
  */
 import * as fs from 'fs';
@@ -37,7 +37,7 @@ const KNOWN_FLAGS = new Set([
   'help', 'category', 'lens', 'mode', 'top', 'bottom', 'role', 'item', 'compare', 'posthog',
   'gauntlet', 'no-gauntlet', 'live', 'solo-tester', 'simulated-posthog', 'include-dev', 'era', 'format', 'write',
 ]);
-const HELP_TEXT = `NShapes Power Rankings CLI (1.00x Weakest-Anchored Multipliers)
+const HELP_TEXT = `TrioEvo Power Rankings CLI (1.00x Weakest-Anchored Multipliers)
 
 Usage: npm run balance:power -- [options]
   --category <list>      weapons | evolutions | fighters | all (default: all)

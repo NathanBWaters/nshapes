@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { storage } from '@/utils/storage';
 import { hasMmkv, safeStorageRemove } from '@/utils/storageHelpers';
 
-export const KEYBINDINGS_STORAGE_PREFIX = 'nshapes_keybindings_v1';
+export const KEYBINDINGS_STORAGE_PREFIX = 'trioevo_keybindings_v1';
 
 export type CardSlotAction =
   | 'card_0' | 'card_1' | 'card_2' | 'card_3' | 'card_4' | 'card_5'

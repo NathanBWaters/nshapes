@@ -641,5 +641,5 @@ export const runSfxLoudnessBalance = async (opts: SfxLoudnessBalanceOptions = {}
 };
 
 if (typeof __DEV__ !== 'undefined' && __DEV__ && typeof window !== 'undefined') {
-  (window as unknown as Record<string, unknown>).__nshapesSfxBalance = { runSfxLoudnessBalance, measureAudioLoudness, solveLinearGain, FACTORY_AUDIO_CONFIG };
+  (window as unknown as Record<string, unknown>).__trioevoSfxBalance = { runSfxLoudnessBalance, measureAudioLoudness, solveLinearGain, FACTORY_AUDIO_CONFIG };
 }

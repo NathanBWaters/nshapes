@@ -1,6 +1,6 @@
 /**
  * The band: live score sequencer + 4-tier (S / A / B / C) scale-locked cue book.
- * Runs Classic NShapes 16-bar A-B arrangements or delegates Synthwave tracks to SynthwaveConductor.
+ * Runs Classic TrioEvo 16-bar A-B arrangements or delegates Synthwave tracks to SynthwaveConductor.
  */
 import { getIsAppActive } from '@/utils/appLifecycle';
 import { registerInterval } from '@/utils/perfWatchdog';
@@ -40,8 +40,8 @@ export const CUE_TIER: Record<CueName, SfxTier> = DEFAULT_CUE_TIERS;
 
 const logCue = (name: string, at: number, now: number): void => {
   if (typeof __DEV__ === 'undefined' || !__DEV__ || typeof window === 'undefined' || typeof performance === 'undefined') return;
-  const w = window as unknown as { __nshapesCueLog?: { name: string; t: number }[] };
-  const log = (w.__nshapesCueLog ??= []);
+  const w = window as unknown as { __trioevoCueLog?: { name: string; t: number }[] };
+  const log = (w.__trioevoCueLog ??= []);
   log.push({ name, t: performance.now() + (at - now) * 1000 });
   if (log.length > 500) log.splice(0, log.length - 500);
 };

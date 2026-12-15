@@ -22,12 +22,12 @@ export default {
         await playSetCards(h, cards, 140, 1000);
         await dismissTips(h);
       }
-      for (let step = 0; step < 16 && !(await p.evaluate(() => Boolean(window.__nshapesRun?.board?.some(c => c.isFaceDown)))); step++) {
+      for (let step = 0; step < 16 && !(await p.evaluate(() => Boolean(window.__trioevoRun?.board?.some(c => c.isFaceDown)))); step++) {
         await h.advance(200);
       }
       await dismissTips(h);
       await h.advance(600);
-      if ((await p.evaluate(() => (window.__nshapesRun?.board ?? []).filter(c => c.isFaceDown).length)) < 1) {
+      if ((await p.evaluate(() => (window.__trioevoRun?.board ?? []).filter(c => c.isFaceDown).length)) < 1) {
         throw new Error('Expected Sunny Gecko to flip at least 1 card face-down on 1-4');
       }
       const revealSet = await findCards(p, 'faceup');
@@ -52,7 +52,7 @@ export default {
     path: mapPath('maxed'), ready: (p, h) => h.until('map-play-next'),
     prepare: async (p, h) => {
       await intoFight(p, h, '1-1');
-      for (let round = 0; round < 6 && (await p.evaluate(() => window.__nshapesRun?.foeHp ?? 0)) > 6; round++) {
+      for (let round = 0; round < 6 && (await p.evaluate(() => window.__trioevoRun?.foeHp ?? 0)) > 6; round++) {
         const cards = await findCards(p, true);
         if (!cards) throw new Error('No Set available while chipping 1-1 foe');
         await playSetCards(h, cards, 160, 900);

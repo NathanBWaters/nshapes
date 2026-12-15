@@ -67,7 +67,7 @@ const html = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>NShapes v${PKG.version} — 30-Node Synergy Graph Explorer</title>
+<title>TrioEvo v${PKG.version} — 30-Node Synergy Graph Explorer</title>
 <style>
   :root { --bg:#FAF6EE; --card:#FFF; --ink:#1E1C1A; --muted:#5F574C; --border:#DDD4C4; --ok-bg:#DCFCE7; --ok-fg:#166534; --err-bg:#FEE2E2; --err-fg:#991B1B; --accent:#0F766E; }
   * { box-sizing:border-box; }
@@ -119,7 +119,7 @@ const html = `<!DOCTYPE html>
 <div class="wrap">
   <header>
     <div>
-      <div class="row"><h1>NShapes 30-Node Synergy Graph Explorer</h1><span id="b-ver" class="pill"></span><span id="b-pass" class="pill ok"></span><span id="b-honesty" class="pill ok"></span><span id="b-coop" class="pill ok"></span></div>
+      <div class="row"><h1>TrioEvo 30-Node Synergy Graph Explorer</h1><span id="b-ver" class="pill"></span><span id="b-pass" class="pill ok"></span><span id="b-honesty" class="pill ok"></span><span id="b-coop" class="pill ok"></span></div>
       <p class="sub" id="hdr-sub"></p>
     </div>
     <div class="tabs">

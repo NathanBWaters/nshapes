@@ -114,8 +114,8 @@ test.describe('Real-React Highlight Reel & Live DOM-to-Video Capture E2E', () =>
 
     // Exercise the ACTUAL videoCapture DOM-to-Canvas rasterizer on Act 1 (real BattleReplayStage)
     const act1Frame = await page.evaluate(async () => {
-      const fn = (window as unknown as { __nshapesCaptureReelFrameDataUrl?: () => Promise<string | null> })
-        .__nshapesCaptureReelFrameDataUrl;
+      const fn = (window as unknown as { __trioevoCaptureReelFrameDataUrl?: () => Promise<string | null> })
+        .__trioevoCaptureReelFrameDataUrl;
       return fn ? await fn() : null;
     });
     expect(act1Frame).toBeTruthy();
@@ -142,8 +142,8 @@ test.describe('Real-React Highlight Reel & Live DOM-to-Video Capture E2E', () =>
     // Capture mid-crescendo (~1.2s) AND settled (~3.2s) frames of Act 2's animated graph!
     await page.waitForTimeout(1150);
     const act2MidFrame = await page.evaluate(async () => {
-      const fn = (window as unknown as { __nshapesCaptureReelFrameDataUrl?: () => Promise<string | null> })
-        .__nshapesCaptureReelFrameDataUrl;
+      const fn = (window as unknown as { __trioevoCaptureReelFrameDataUrl?: () => Promise<string | null> })
+        .__trioevoCaptureReelFrameDataUrl;
       return fn ? await fn() : null;
     });
     expect(act2MidFrame).toBeTruthy();
@@ -154,8 +154,8 @@ test.describe('Real-React Highlight Reel & Live DOM-to-Video Capture E2E', () =>
       await page.screenshot({ path: path.join(SHOT_DIR, 'act2-live-dom.png') });
     }
     const act2FinalFrame = await page.evaluate(async () => {
-      const fn = (window as unknown as { __nshapesCaptureReelFrameDataUrl?: () => Promise<string | null> })
-        .__nshapesCaptureReelFrameDataUrl;
+      const fn = (window as unknown as { __trioevoCaptureReelFrameDataUrl?: () => Promise<string | null> })
+        .__trioevoCaptureReelFrameDataUrl;
       return fn ? await fn() : null;
     });
     expect(act2FinalFrame).toBeTruthy();

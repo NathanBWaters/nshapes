@@ -36,7 +36,7 @@ async function installSnappinessHooks(page: Page): Promise<void> {
     // Disable first-time async onboarding spotlight overlays so benchmark/guardrail clicks never race a tutorial modal
     try {
       window.localStorage.setItem(
-        'nshapes-storage\\spotlight_guides_v1',
+        'trioevo-storage\\spotlight_guides_v1',
         JSON.stringify({ version: 1, seenIds: [], disabledAll: true })
       );
     } catch {
@@ -453,7 +453,7 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
     await page.waitForTimeout(500);
 
     await auditScreenImages(page, 'Adventure Map (60 nodes)', { maxUniqueRgbaMb: 65 });
-    const mapPerf = await page.evaluate(() => (window as any).__NSHAPES_PERF__?.getSnapshot?.());
+    const mapPerf = await page.evaluate(() => (window as any).__TRIOEVO_PERF__?.getSnapshot?.());
     if (mapPerf) {
       expect(mapPerf.violations).toEqual([]);
       expect(mapPerf.activeFrameLoops).toBeLessThanOrEqual(6);
@@ -570,7 +570,7 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
       });
     }
 
-    const battlePerf = await page.evaluate(() => (window as any).__NSHAPES_PERF__?.getSnapshot?.());
+    const battlePerf = await page.evaluate(() => (window as any).__TRIOEVO_PERF__?.getSnapshot?.());
     if (battlePerf) {
       expect(battlePerf.violations).toEqual([]);
     }

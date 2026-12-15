@@ -1,8 +1,8 @@
-# NShapes Game Analytics (PostHog)
+# TrioEvo Game Analytics (PostHog)
 
 > **Design goal:** Maximum product, balance, and player-enjoyment signal with **strictly minimal event volume**.
 
-NShapes targets PostHog project `738615` (`https://us.i.posthog.com`) through a lightweight, offline-resilient MMKV client (`src/analytics/posthog.ts`) and pure analytical engine (`src/analytics/dashboardEngine.ts`).
+TrioEvo targets PostHog project `738615` (`https://us.i.posthog.com`) through a lightweight, offline-resilient MMKV client (`src/analytics/posthog.ts`) and pure analytical engine (`src/analytics/dashboardEngine.ts`).
 
 ---
 
@@ -33,7 +33,7 @@ Free Play and Classic rounds commit one `fight_ended` event with `mode: 'free_pl
 ### Zero-PII Anonymous Identity + Shareable Player Code
 * **`installId`**: Generated lazily on first analytics access (`crypto.randomUUID()`, persisted in MMKV `analytics_install_id`), never touching `Math.random()` in Jest tests.
 * **`distinctId`**: Defaults to `installId` so all sessions on a device stitch automatically into a single user journey without collecting PII (no names, emails, or device IDs).
-* **`playerCode`**: Deterministic human-readable support/research code (`NSH-XXXXXXXX` derived from FNV-1a hash of `installId`), shown in Classic **Options → Player ID** with one-tap copy so testers/players can report bugs or link feedback without exposing raw UUIDs.
+* **`playerCode`**: Deterministic human-readable support/research code (`TRIO-XXXXXXXX` derived from FNV-1a hash of `installId`), shown in Classic **Options → Player ID** with one-tap copy so testers/players can report bugs or link feedback without exposing raw UUIDs.
 
 ### Sessions, Person Properties & `journey_stage`
 * **Rolling 30-minute sessions (`$session_id` + `session_fight_index`)**: Stored in MMKV and extended on every user action (`SESSION_TIMEOUT_MS = 30 * 60 * 1000`). Automatically rolls a new `$session_id` after 30 minutes of inactivity.
@@ -105,10 +105,10 @@ Open `/dev/analytics` (or `/dev/analytics?source=simulated`) in Expo Web / dev b
 ### Syncing Official Dashboards to PostHog (`project/738615`)
 
 4 dashboards (17 HogQL insights) are defined in `src/analytics/posthogDashboards.ts`, with numeric-semver Balance Era floors, `env = 'prod'` hygiene, Simpson-adjusted fighter/evolution queries, and within-evolution-cohort baselines auto-injected from `balanceEras.ts` + `posthogRules.ts`:
-1. `NShapes · 1. Executive Pulse & Retention`
-2. `NShapes · 2. Campaign Funnel & Churn Walls`
-3. `NShapes · 3. Weapon, Fighter & Evolution Balance`
-4. `NShapes · 4. Player Enjoyment & Sentiment (👍 / 👎)`
+1. `TrioEvo · 1. Executive Pulse & Retention`
+2. `TrioEvo · 2. Campaign Funnel & Churn Walls`
+3. `TrioEvo · 3. Weapon, Fighter & Evolution Balance`
+4. `TrioEvo · 4. Player Enjoyment & Sentiment (👍 / 👎)`
 
 Commands (all PostHog CLI commands auto-load `POSTHOG_PERSONAL_API_KEY` from `.env.local` / `.env` and use keyset pagination on `(timestamp, uuid)` + HogQL-safe `toIntOrZero` casts):
 

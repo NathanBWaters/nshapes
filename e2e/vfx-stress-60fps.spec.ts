@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
  *
  * Emulates a low-end mobile viewport (375×667, 2× DPR) and verifies that:
  *   1. A 1,000,000-damage 8-weapon bouncing collision burst unleashes hundreds to 1,600
- *      colliding, wall-bouncing paper particles (`window.__NSHAPES_VFX_METRICS__`), holding
+ *      colliding, wall-bouncing paper particles (`window.__TRIOEVO_VFX_METRICS__`), holding
  *      rock-solid 60 FPS on normal CPU and smooth stutter-free pacing even under 4× old-phone
  *      CPU throttling (both WebGL2 GPU and software headless Canvas2D-Atlas fallback).
  *   2. Multi-weapon variety Quad A & Quad B render cleanly with zero page errors.
@@ -42,7 +42,7 @@ test.describe('1,000,000-Damage VFX 60 FPS Old-Phone Stress Guardrails', () => {
     await context.addInitScript(() => {
       try {
         window.localStorage.setItem(
-          'nshapes-storage\\spotlight_guides_v1',
+          'trioevo-storage\\spotlight_guides_v1',
           JSON.stringify({ version: 1, seenIds: [], disabledAll: true }),
         );
       } catch {
@@ -99,14 +99,14 @@ test.describe('1,000,000-Damage VFX 60 FPS Old-Phone Stress Guardrails', () => {
 
           const readMetrics = () => {
             const m = (window as unknown as {
-              __NSHAPES_VFX_METRICS__?: {
+              __TRIOEVO_VFX_METRICS__?: {
                 liveParticles?: number;
                 peakParticles?: number;
                 collisions?: number;
                 bounces?: number;
                 backend?: string;
               };
-            }).__NSHAPES_VFX_METRICS__;
+            }).__TRIOEVO_VFX_METRICS__;
             if (!m) return;
             liveParticles = Math.max(liveParticles, m.liveParticles ?? 0);
             peakParticles = Math.max(peakParticles, m.peakParticles ?? 0);

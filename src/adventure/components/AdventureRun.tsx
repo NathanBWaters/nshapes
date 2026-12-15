@@ -165,7 +165,7 @@ export interface RecordedDefeat {
 const WIDE_STAGE_PASSIVES = new Set<PassiveId>(['four_four_pocket']);
 const STAGE = { minShort: 48, min: 54, minMid: 66, wideH: 156, wideFrom: 560, maxGuide: 248, maxSparse: 242, chromePx: 96, roomy: 94, speechPx: 38 } as const;
 
-const HUD_INSPECT_TIP_STORAGE_KEY = 'nshapes:hud_inspect_tip_seen';
+const HUD_INSPECT_TIP_STORAGE_KEY = 'trioevo:hud_inspect_tip_seen';
 let hudInspectTipShown = false;
 
 const isHudInspectTipSeen = (): boolean => {
@@ -454,7 +454,7 @@ const AdventureRun: React.FC<Props> = ({
   const timeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
   const biome = getBiome(effectiveLevel.biome);
   const ended = run.status === 'won' || run.status === 'lost';
-  useKeepAwake(!paused && !ended, 'nshapes-fight');
+  useKeepAwake(!paused && !ended, 'trioevo-fight');
   const practice = !!effectiveLevel.rules.sandbox;
   const isDevBuild = typeof __DEV__ !== 'undefined' && Boolean(__DEV__);
   const [devOverrides, setDevOverrides] = useState<DevOverrides>(() => getDevOverrides());
@@ -509,8 +509,8 @@ const AdventureRun: React.FC<Props> = ({
     return () => clearTimeout(bell);
   }, [opening, isRetry, practice, effects, hasOpeningBoardRect, attemptKey]);
 
-  useEffect(() => { if (__DEV__ && Platform.OS === 'web') (window as unknown as { __nshapesRun?: RunState }).__nshapesRun = run; }, [run]);
-  useEffect(() => { if (__DEV__ && Platform.OS === 'web') (window as unknown as { __nshapesFx?: typeof fxClock }).__nshapesFx = fxClock; }, []);
+  useEffect(() => { if (__DEV__ && Platform.OS === 'web') (window as unknown as { __trioevoRun?: RunState }).__trioevoRun = run; }, [run]);
+  useEffect(() => { if (__DEV__ && Platform.OS === 'web') (window as unknown as { __trioevoFx?: typeof fxClock }).__trioevoFx = fxClock; }, []);
   const later = useCallback((fn: () => void, ms: number) => { timeouts.current.push(setTimeout(fn, ms)); }, []);
 
   const arrangement = level.isBoss ? 'boss' : biome.music;
@@ -1482,7 +1482,7 @@ const AdventureRun: React.FC<Props> = ({
     return allSets(available, run.attributes).find(s => matchesTutorialPattern(s, run.attributes, missing))?.map(c => c.id);
   }, [autoPlayer, run.openingTutorial, run.board, run.replacing, run.attributes]);
 
-  useEffect(() => { if (__DEV__ && Platform.OS === 'web') (window as unknown as { __nshapesLit?: string[] }).__nshapesLit = activeGlowIds ?? []; }, [activeGlowIds]);
+  useEffect(() => { if (__DEV__ && Platform.OS === 'web') (window as unknown as { __trioevoLit?: string[] }).__trioevoLit = activeGlowIds ?? []; }, [activeGlowIds]);
 
   const [remark, setRemark] = useState<string | null>(null);
   const saidRemarks = useRef(new Set<string>());

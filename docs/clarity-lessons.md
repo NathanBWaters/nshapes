@@ -1,6 +1,6 @@
-# NShapes Clarity & Onboarding Lessons ("Grandma-Friendly" Game Design)
+# TrioEvo Clarity & Onboarding Lessons ("Grandma-Friendly" Game Design)
 
-> **Purpose:** Permanent design standards for NShapes grounded in UX research and real playtesting with casual, non-gamer players. Every screen, mechanic, weapon, and piece of copy in NShapes — from Sunny Meadow `1-1` to Starfall Summit — must remain effortless for first-time players while preserving full build-crafting depth for veterans.
+> **Purpose:** Permanent design standards for TrioEvo grounded in UX research and real playtesting with casual, non-gamer players. Every screen, mechanic, weapon, and piece of copy in TrioEvo — from Sunny Meadow `1-1` to Starfall Summit — must remain effortless for first-time players while preserving full build-crafting depth for veterans.
 
 ---
 
@@ -9,12 +9,12 @@
 ### Principle 1: Progressive Disclosure — Just-in-Time, Never Just-in-Case
 - **Sources:** Nielsen Norman Group (*Progressive Disclosure*); Dr. Celia Hodent (*The Gamer's Brain* — **Minimum Workload**); Masahiro Sakurai (*Ep. 017 "Just Let Them Play First"*, *Ep. 085 "Natural Tutorials"*, *Ep. 240 "Be Kind and Welcoming to Beginners"*).
 - **Why it matters:** Non-gamers do not carry pre-built genre schemas (RPG loadouts, damage-per-minute graphs, synergy matrices, unlock trees). Human working memory is strictly bounded; every unintroduced control or locked future teaser steals attention from the core matching rule.
-- **NShapes rule:** Never display, badge, or tease a system (Bounties, locked weapon belt slots, Armory filters/presets/auto-equip, Evolutions, advanced DPS breakdowns, unseen hazards) before the player has reached the moment they need it. Veteran power tools appear automatically once inventory/progress crosses the threshold where they help.
+- **TrioEvo rule:** Never display, badge, or tease a system (Bounties, locked weapon belt slots, Armory filters/presets/auto-equip, Evolutions, advanced DPS breakdowns, unseen hazards) before the player has reached the moment they need it. Veteran power tools appear automatically once inventory/progress crosses the threshold where they help.
 
 ### Principle 2: Mutually Exclusive Signifiers for Clickable vs. Static UI
 - **Sources:** Don Norman (*The Design of Everyday Things* — **Affordances vs. Signifiers**); Nielsen Norman Group, Kate Moran (*"Flat UI Elements Attract Less Attention and Cause Uncertainty"*); Celia Hodent (**Form Follows Function**); Masahiro Sakurai (*Ep. 104 "Eliminate Non-Responses"*).
 - **Why it matters:** On touchscreens, every bounded rectangle technically affords tapping. When informational callouts use pill/button chrome — or real buttons look flat — players hesitate, tap dead zones, and feel the interface is broken.
-- **NShapes rule:**
+- **TrioEvo rule:**
   - **Interactive controls** always have tactile elevation (`borderBottomWidth: 3–5`), clear button contrast, and an action verb or chevron (`›`).
   - **Static info cards & notices** stay visually flat (subtle fill, thin border, zero drop shadow or raised bottom lip) and never look like pills or CTAs.
   - **Zero non-responses:** If a surface looks tappable, either wire a useful action or strip all interactive chrome.
@@ -22,22 +22,22 @@
 ### Principle 3: Tabs Must Look Physically Attached & Inactive Once Open
 - **Sources:** Nielsen Norman Group (*"Tabs, Used Right"*).
 - **Why it matters:** Standalone pill buttons used as tabs still look like clickable triggers even when selected, causing players to tap an active tab (`Briefing`) repeatedly expecting it to launch or advance.
-- **NShapes rule:** Render tab switches with a **folder-tab affordance**: the active tab fuses seamlessly into the content panel below (matching background, no bottom divider seam, muted/non-pressing active state), while inactive tabs sit slightly recessed behind the seam. Keep tab bars single-row with short, parallel 1–2 word labels.
+- **TrioEvo rule:** Render tab switches with a **folder-tab affordance**: the active tab fuses seamlessly into the content panel below (matching background, no bottom divider seam, muted/non-pressing active state), while inactive tabs sit slightly recessed behind the seam. Keep tab bars single-row with short, parallel 1–2 word labels.
 
 ### Principle 4: Plain English Over Gamer & Internal Jargon
 - **Sources:** Jakob Nielsen's Usability Heuristic #2 (*"Match Between System and the Real World"*); Masahiro Sakurai (*Ep. 227 "Put Help Text on Menus"*); Celia Hodent (**Clarity**).
 - **Why it matters:** Abbreviations, developer terminology, and unexplained lore (`Star Shards`, `KO`, `Dmg`, `Loadout`, `Traits`, `Respec`, `Capstone`, `DPM`, `W1/W2`) force players to translate vocabulary while trying to solve a visual pattern puzzle.
-- **NShapes rule:** Speak everyday English everywhere a casual player can read it. Never write circular help text ("Loadout = edit your loadout") or internal abbreviations. Preserve veteran mechanical precision through clear, plain words rather than cryptic shorthand.
+- **TrioEvo rule:** Speak everyday English everywhere a casual player can read it. Never write circular help text ("Loadout = edit your loadout") or internal abbreviations. Preserve veteran mechanical precision through clear, plain words rather than cryptic shorthand.
 
 ### Principle 5: Clear Visual Ownership & Self-Evident Iconography
 - **Sources:** Masahiro Sakurai (*Ep. 132 "Color-Coding"*, *Ep. 145 "Make Important Things Bigger"*, *Ep. 238 "Make It Understandable Without Words"*, *Ep. 252 "HUD"*); Celia Hodent (**Signs & Feedback**).
 - **Why it matters:** Players must distinguish *who they are* (hero portrait, hero hearts, hero status) from *who they are fighting* (enemy portrait, enemy HP, enemy attacks) in under a second. Floating player badges over the enemy or using ambiguous standalone icons (devil skulls for difficulty, decorative icons on info boxes, bare `?`/`x` controls) breaks spatial comprehension.
-- **NShapes rule:** Anchor every stat and callout directly to its owner's portrait/zone. Scale hero and enemy avatars generously so characters read as living actors rather than tiny thumbnails. Pair non-obvious icons with plain 1–2 word labels, and avoid off-putting or ambiguous symbols (no devil skulls for difficulty meters).
+- **TrioEvo rule:** Anchor every stat and callout directly to its owner's portrait/zone. Scale hero and enemy avatars generously so characters read as living actors rather than tiny thumbnails. Pair non-obvious icons with plain 1–2 word labels, and avoid off-putting or ambiguous symbols (no devil skulls for difficulty meters).
 
 ### Principle 6: Teach the SET Rule via Concrete Features & the "No Pairs" Model
 - **Sources:** SET puzzle onboarding UX pedagogy; Game Accessibility Guidelines; Masahiro Sakurai (*Ep. 212 "A World with Faded Colors"*).
 - **Why it matters:** Newcomers naturally interpret "matching" as "identical cards." Abstract words like *"traits"* mean nothing until anchored to visible card properties, and generic *"Not a Set"* errors don't teach *why* a pick failed.
-- **NShapes rule:**
+- **TrioEvo rule:**
   - Introduce card properties one at a time (*shape & color* → *number* → *shading*) and always name the concrete properties rather than abstract *"traits"*.
   - Frame the rule as **"all 3 the same, or all 3 different — never 2 alike and 1 odd"** so illegal pairs jump out immediately.
   - On every invalid selection (in Adventure, Summit, **and** Free Play), identify the exact broken property (*e.g., "2 orange and 1 blue — colors must be all the same or all different"*).
@@ -48,7 +48,7 @@
 ### Principle 7: Zero-Pressure Discovery & Unmistakable Escapes
 - **Sources:** Game Accessibility Guidelines (*Cognitive & Motor Flexibility*); Masahiro Sakurai (*Ep. 178 "Always Make It Skippable and Pausable"*, *Ep. 233 "Open with a Climax"*, *Ep. 240 "Be Kind and Welcoming to Beginners"*).
 - **Why it matters:** Early timers, sudden failure states, dead-end screens, and unlabeled exits create immediate anxiety for casual and older players.
-- **NShapes rule:** Start players in a calm, forgiving first fight with minimal preamble; give every story beat a pause/skip control; never trap players in a mode without a clearly labeled `← Menu` exit in a consistent top-left slot; and fade tutorial hand-holding quickly once the player succeeds, returning hints only when they actually get stuck.
+- **TrioEvo rule:** Start players in a calm, forgiving first fight with minimal preamble; give every story beat a pause/skip control; never trap players in a mode without a clearly labeled `← Menu` exit in a consistent top-left slot; and fade tutorial hand-holding quickly once the player succeeds, returning hints only when they actually get stuck.
 
 ---
 
@@ -56,7 +56,7 @@
 
 Every rule below traces directly to real friction observed during an unscripted playtest with a non-gamer parent (and extrapolated across the whole game).
 
-| Real Playtest Moment / Quote | Root Cause | Permanent NShapes Design Rule |
+| Real Playtest Moment / Quote | Root Cause | Permanent TrioEvo Design Rule |
 |---|---|---|
 | *"Should I read the directions?"* (overwhelmed on Home; unsure how to leave Free Play) | Dense Home subtitles + small, low-contrast `"Exit"` pill in Free Play + dead `♥` / `Lv` HUD badges despite *"No clock, no hearts"*. | Keep Home subtitles crisp & premise-first (*"A game of shapes and colors"*). Give every mode a labeled `← Menu` top-left button. Never render unused HUD stats (remove hearts & level from Free Play). |
 | *"What are Star Shards? Who are 'they'?"* | Lore jargon introduced before the player knows the premise; vague pronoun *"they"* in Story Intro. | **Ban `"Star Shards"`** across intro, map, results, coach lines, unlocks, and ending — call them **stars**. Name actors explicitly (*"Wild critters stole..."*, *"Orange Tabby"*). |
@@ -108,7 +108,7 @@ Avoid these terms in player-facing copy across Adventure Mode, Free Play, Camp, 
 
 ## 4. Pre-Ship Clarity PR Checklist
 
-Before shipping any new NShapes screen, enemy, weapon, mechanic, or UI tweak, verify every box:
+Before shipping any new TrioEvo screen, enemy, weapon, mechanic, or UI tweak, verify every box:
 
 - [ ] **Plain-English Pass:** Could a non-gamer parent read every button, header, tooltip, and modal without asking what a single word or abbreviation means? (Zero items from the Banned Jargon table.)
 - [ ] **Honest Signifiers:** Do clickable elements look unmistakably elevated/interactive, and do informational boxes look completely flat and non-clickable? Do tab bars use folder-tab styling so active tabs never invite repeat clicks?

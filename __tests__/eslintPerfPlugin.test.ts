@@ -1,7 +1,7 @@
 import { RuleTester } from 'eslint';
 import * as tsParser from '@typescript-eslint/parser';
 
-const plugin = require('../scripts/eslint-plugin-nshapes-perf');
+const plugin = require('../scripts/eslint-plugin-trioevo-perf');
 
 const ruleTester = new RuleTester({
   languageOptions: {
@@ -14,7 +14,7 @@ const ruleTester = new RuleTester({
   },
 });
 
-describe('eslint-plugin-nshapes-perf', () => {
+describe('eslint-plugin-trioevo-perf', () => {
   ruleTester.run('require-guarded-frame-callback', plugin.rules['require-guarded-frame-callback'], {
     valid: [
       {

@@ -53,7 +53,7 @@ export const parseNumericSeed = (raw?: string | null): number | undefined => {
 
 export type DailySeedScope = 'summit' | 'adventure';
 export const dailySeedFor = (scope: DailySeedScope, dateKey?: string | null): number =>
-  hashSeedString(`NSHAPES:${scope.toUpperCase()}:${normalizeDateKey(dateKey)}`);
+  hashSeedString(`TRIOEVO:${scope.toUpperCase()}:${normalizeDateKey(dateKey)}`);
 
 export type SummitDailyMutatorId = 'catalyst_surge' | 'double_elites' | 'gamble_mastery' | 'hyper_parries' | 'golden_bazaar' | 'glass_sprint';
 export interface SummitDailyMutator { id: SummitDailyMutatorId; name: string; tagline: string; description: string; icon: IconName; accentColor: string; }

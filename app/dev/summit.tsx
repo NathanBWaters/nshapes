@@ -98,9 +98,9 @@ function DevCoopFightPreview({
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const win = window as unknown as { __nshapesCoopTrigger?: typeof triggerAllyEvent };
-    win.__nshapesCoopTrigger = triggerAllyEvent;
-    return () => { if (win.__nshapesCoopTrigger === triggerAllyEvent) delete win.__nshapesCoopTrigger; };
+    const win = window as unknown as { __trioevoCoopTrigger?: typeof triggerAllyEvent };
+    win.__trioevoCoopTrigger = triggerAllyEvent;
+    return () => { if (win.__trioevoCoopTrigger === triggerAllyEvent) delete win.__trioevoCoopTrigger; };
   }, [triggerAllyEvent]);
 
   const coopSession = useMemo<CoopCombatSession>(() => ({

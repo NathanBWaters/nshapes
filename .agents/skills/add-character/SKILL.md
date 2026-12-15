@@ -1,7 +1,7 @@
 ---
 name: add-character
 description: >-
-  End-to-end master playbook for adding a new playable fighter to NShapes from
+  End-to-end master playbook for adding a new playable fighter to TrioEvo from
   concept to shipped CI. Use whenever adding, renaming, migrating, or auditing
   a playable character across core types, migration & Co-Op allowlists,
   passives, 5–6 branch skill webs, Golden Rescue Map Keys, Mashimaro 16-bone
@@ -18,7 +18,7 @@ NO PLAYABLE FIGHTER IS DONE UNTIL EVERY REGISTRY, MAP KEY, UNIQUE AUDIO VOICE,
 BOT PILOT, /dev/rig-studio VISUAL AUDIT, BALANCE ERA RECORD, AND CI GATE PASSES.
 ```
 
-Playable fighters touch every layer of NShapes—core types, migration whitelists, Cloudflare Workers Co-Op allowlists, combat rules, skill webs, road rescue keys, pure-code Mashimaro 2.5D skeletal rigs, procedural Tier B audio voices, Starfall Summit starter kits, headless balance bots, and mobile/desktop layouts. Every canonical roster union & runtime whitelist (`CharacterName`, `CANONICAL_FIGHTER_LIST`, `COOP_FIGHTER_NAMES`) derives from `src/utils/fighterRoster.ts`, and `src/coop/protocol.ts` forwards valid new fighter names on the wire.
+Playable fighters touch every layer of TrioEvo—core types, migration whitelists, Cloudflare Workers Co-Op allowlists, combat rules, skill webs, road rescue keys, pure-code Mashimaro 2.5D skeletal rigs, procedural Tier B audio voices, Starfall Summit starter kits, headless balance bots, and mobile/desktop layouts. Every canonical roster union & runtime whitelist (`CharacterName`, `CANONICAL_FIGHTER_LIST`, `COOP_FIGHTER_NAMES`) derives from `src/utils/fighterRoster.ts`, and `src/coop/protocol.ts` forwards valid new fighter names on the wire.
 
 ### Companion skills (read alongside this playbook)
 

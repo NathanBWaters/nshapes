@@ -12,12 +12,12 @@ const mkFetch = (runNumber: number, status: string, conclusion: string | null, j
   jest.fn(async (url: string) =>
     url.includes('/jobs')
       ? { jobs }
-      : { workflow_runs: [{ run_number: runNumber, head_sha: SHA_B, status, conclusion, html_url: `https://github.com/NathanBWaters/nshapes/actions/runs/${runId}`, jobs_url: `https://api.github.com/repos/NathanBWaters/nshapes/actions/runs/${runId}/jobs` }] }
+      : { workflow_runs: [{ run_number: runNumber, head_sha: SHA_B, status, conclusion, html_url: `https://github.com/NathanBWaters/trioevo/actions/runs/${runId}`, jobs_url: `https://api.github.com/repos/NathanBWaters/trioevo/actions/runs/${runId}/jobs` }] }
   );
 
 describe('CI & Antigravity verification hooks', () => {
   const tempDirs: string[] = [];
-  const nextArtifactDir = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-ci-hooks-test-')); tempDirs.push(dir); return dir; };
+  const nextArtifactDir = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-ci-hooks-test-')); tempDirs.push(dir); return dir; };
   afterEach(() => { while (tempDirs.length > 0) fs.rmSync(tempDirs.pop()!, { recursive: true, force: true }); });
 
   it('configures .agents/hooks.json with valid PostToolUse and Stop schemas', () => {
@@ -88,7 +88,7 @@ describe('CI & Antigravity verification hooks', () => {
     const fetchJson = mkFetch(170, 'completed', 'failure', [{ name: 'build', status: 'completed', conclusion: 'failure', steps: [{ number: 7, name: 'Install Playwright Chromium', status: 'completed', conclusion: 'failure' }] }], 1000);
     const res = await handleStop({ terminationReason: 'NO_TOOL_CALL', fullyIdle: true, artifactDirectoryPath: artifactDir }, { repoRoot: REPO_ROOT, getGitStatusPorcelain: () => '', getAheadCount: () => 0, getHeadSha: () => SHA_B, fetchJson });
     expect(res.decision).toBe('continue');
-    for (const s of ['FAILED', 'build -> Install Playwright Chromium', 'https://github.com/NathanBWaters/nshapes/actions/runs/1000']) expect(res.reason).toContain(s);
+    for (const s of ['FAILED', 'build -> Install Playwright Chromium', 'https://github.com/NathanBWaters/trioevo/actions/runs/1000']) expect(res.reason).toContain(s);
   });
 
   it('allows completion and caches verifiedSha once GitHub Actions passes', async () => {
@@ -116,7 +116,7 @@ describe('CI & Antigravity verification hooks', () => {
   });
 
   it('scopes dirty/ahead/CI checks to a linked worktree and ignores dirty main checkout', async () => {
-    const artifactDir = nextArtifactDir(), linkedWorktree = path.resolve(REPO_ROOT, '..', 'nshapes-wt-parallel-task');
+    const artifactDir = nextArtifactDir(), linkedWorktree = path.resolve(REPO_ROOT, '..', 'trioevo-wt-parallel-task');
     const findLinkedWorktreeForPath = (p: string) => (p.startsWith(linkedWorktree) ? linkedWorktree : null);
     handlePostToolUse({ toolCall: { name: 'edit_file', args: { Path: path.join(linkedWorktree, 'AGENTS.md') } }, artifactDirectoryPath: artifactDir }, { repoRoot: REPO_ROOT, dirExists: (d: string) => d === linkedWorktree, findLinkedWorktreeForPath, getHeadSha: () => SHA_A });
 
@@ -134,12 +134,12 @@ describe('CI & Antigravity verification hooks', () => {
   });
 
   it('extracts linked worktree path candidates from git -C, cd, and WT assignments', () => {
-    expect(extractCommandPathCandidates('WT="../nshapes-wt-fix" && cd "$WT" && git -C ../nshapes-wt-fix push origin HEAD:main')).toEqual(['../nshapes-wt-fix', '../nshapes-wt-fix']);
-    expect(extractCommandPathCandidates("cd '/Users/nathan/repo/nshapes-wt-demo' && git commit -m 'hi'")).toEqual(['/Users/nathan/repo/nshapes-wt-demo']);
+    expect(extractCommandPathCandidates('WT="../trioevo-wt-fix" && cd "$WT" && git -C ../trioevo-wt-fix push origin HEAD:main')).toEqual(['../trioevo-wt-fix', '../trioevo-wt-fix']);
+    expect(extractCommandPathCandidates("cd '/Users/nathan/repo/trioevo-wt-demo' && git commit -m 'hi'")).toEqual(['/Users/nathan/repo/trioevo-wt-demo']);
   });
 
   it('allows cleanly when an unpushed linked worktree is discarded before Stop', async () => {
-    const artifactDir = nextArtifactDir(), linkedWorktree = path.resolve(REPO_ROOT, '..', 'nshapes-wt-discarded');
+    const artifactDir = nextArtifactDir(), linkedWorktree = path.resolve(REPO_ROOT, '..', 'trioevo-wt-discarded');
     handlePostToolUse({ toolCall: { name: 'edit_file', args: { Path: path.join(linkedWorktree, 'AGENTS.md') } }, artifactDirectoryPath: artifactDir }, { repoRoot: REPO_ROOT, dirExists: (d: string) => d === linkedWorktree, findLinkedWorktreeForPath: () => linkedWorktree, getHeadSha: () => SHA_A });
     const getGitStatusPorcelain = jest.fn(() => ' M other-agent-dirty.ts\n');
     expect(await handleStop({ terminationReason: 'NO_TOOL_CALL', fullyIdle: true, artifactDirectoryPath: artifactDir }, { repoRoot: REPO_ROOT, dirExists: () => false, getGitStatusPorcelain })).toEqual({ decision: 'allow' });

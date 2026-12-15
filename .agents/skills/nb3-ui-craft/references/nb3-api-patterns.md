@@ -1,6 +1,6 @@
 # Nano Banana 3 (`gemini-nano-banana-3`) API & Packing Reference
 
-Battle-tested `v1beta/interactions` request shapes and Python post-processing patterns used to build NShapes's 262-asset papercraft UI (`v0.1.341`–`v0.1.344`).
+Battle-tested `v1beta/interactions` request shapes and Python post-processing patterns used to build TrioEvo's 262-asset papercraft UI (`v0.1.341`–`v0.1.344`).
 
 ## 1. Endpoint & Headers
 

@@ -1,6 +1,6 @@
 /**
  * Pure compact big-number & multiplier formatters and escalating BigHitTier
- * classification for NShapes' exponential scaling UI & FX.
+ * classification for TrioEvo' exponential scaling UI & FX.
  *
  * Designed to stay <= 6 characters when `compactFrom <= 1000` (e.g. `999`,
  * `1.2K`, `48.5K`, `1.4M`, `2.8B`, `3.4T`, `1.2e15`) so mobile 375px HUD

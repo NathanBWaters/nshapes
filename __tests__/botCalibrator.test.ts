@@ -38,7 +38,7 @@ const makeFight = (overrides: Record<string, unknown> = {}) => ({
   timestamp: '2026-11-21T12:00:00Z',
   properties: {
     fight_id: `f-${Math.random().toString(36).slice(2)}`,
-    player_code: 'NSH-DEADBEEF',
+    player_code: 'TRIO-DEADBEEF',
     env: 'prod',
     mode: 'adventure',
     level_id: '2-5',
@@ -176,9 +176,9 @@ describe('botCalibrator (PostHog -> calibrated_human BotProfile)', () => {
     const serialized = JSON.stringify(res);
     const md = renderCalibrationMarkdown(res);
     expect(serialized).not.toContain('SECRET-PLAYER-ID');
-    expect(serialized).not.toContain('NSH-DEADBEEF');
+    expect(serialized).not.toContain('TRIO-DEADBEEF');
     expect(md).toContain('calibrated_human');
-    expect(md).not.toContain('NSH-DEADBEEF');
+    expect(md).not.toContain('TRIO-DEADBEEF');
   });
 
   it('falls back to 0.80s floor-anchor and order-statistic sigma when only 1 trait bucket and no recordings exist', () => {

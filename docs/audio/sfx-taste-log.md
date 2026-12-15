@@ -1,6 +1,6 @@
-# NShapes Sound FX & Battle-Song Mix Taste Log
+# TrioEvo Sound FX & Battle-Song Mix Taste Log
 
-Durable taste memory for the automated **NShapes Feedback Review & Fix** sweep
+Durable taste memory for the automated **TrioEvo Feedback Review & Fix** sweep
 (`weapon_sfx` & `board_sfx` feedback entries from `/fx-feedback`). Every sweep
 appends recurring audio & song-harmony preferences here so weapon voices,
 evolution fanfares, and event cues blend cleanly with every battle soundtrack.

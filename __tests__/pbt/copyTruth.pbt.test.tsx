@@ -1,7 +1,7 @@
 /**
  * Property-Based Testing (PBT) Suite 2.0 — Code-vs-Copy Honesty & Rendered UI Truth
  *
- * Ruthlessly audits that every player-facing string and rendered UI number in NShapes
+ * Ruthlessly audits that every player-facing string and rendered UI number in TrioEvo
  * tells the exact truth about actual runtime engine mechanics and math:
  *
  *  1. All 56 Armory Weapons — Description / Stat-Line / Guide / Growth / Runtime Truth

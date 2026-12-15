@@ -1,7 +1,7 @@
 /**
  * PBT 2.0 — Enemies, Bosses, Campaign Levels, Starfall Summit & Co-Op Protocol Suite.
  *
- * Ruthlessly property-tests three major NShapes game surfaces outside solo sandbox combat:
+ * Ruthlessly property-tests three major TrioEvo game surfaces outside solo sandbox combat:
  *  1. ALL Campaign Levels (`LEVELS` + `PRACTICE_LEVELS`), ALL registered enemies & bosses
  *     (`getEnemyNames()` + 3-phase `The Hydra`), enemy `pointsMultiplier` deduplication,
  *     Set-Parrying & Stagger state machine, and Multi-Wave transition laws.

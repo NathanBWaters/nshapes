@@ -1,5 +1,5 @@
 /**
- * Single canonical source of truth for NShapes' playable fighter roster.
+ * Single canonical source of truth for TrioEvo' playable fighter roster.
  *
  * Pure TypeScript with ZERO React Native, Expo, Node, or Cloudflare runtime
  * imports so core types (`src/types.ts`), save/analytics migrations

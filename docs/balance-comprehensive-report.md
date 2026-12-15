@@ -1,4 +1,4 @@
-# NShapes Comprehensive Balance Pipeline Report
+# TrioEvo Comprehensive Balance Pipeline Report
 
 - **App Version:** `v0.1.383` · **Mode:** `standard` · **Generated:** `2026-12-13T06:09:11.413Z` · **Runtime:** `130.005s`
 - **Registry:** 56 weapons · 168 evolutions (135 `{evo}`-scaled; 147 permanent, 21 one-shot) · 15 fighters

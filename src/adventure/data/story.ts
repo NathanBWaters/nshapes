@@ -1,11 +1,11 @@
 /**
- * NShapes: The Alien Invasion Story — crisp, hilarious, mobile-readable beats.
+ * TrioEvo: The Alien Invasion Story — crisp, hilarious, mobile-readable beats.
  *
  * The Cerebrum Armada ("The Big-Brain Joyride") from Planet Noggin-9 party-crashed
  * Earth aboard the S.S. Galaxy Noggin, trashed Sunny Meadow for fun, beamed your
  * animal friends into glowing Claw-Machine Abduction Pods, and scattered Golden Pod
  * Keys along the road. Ordinary bonks bounce off their saucer shields — the ONLY
- * way to overload their giant brains is a battle of wits with NShapes!
+ * way to overload their giant brains is a battle of wits with TrioEvo!
  *
  * `welcome` plays once, the first time Adventure is opened, and leads straight
  * into the first fight (`components/StoryIntro.tsx`). Keep every line punchy.
@@ -21,7 +21,7 @@ export const STORY_TAGLINE = 'Outsmart the alien joyride—match shapes & rescue
 export type StoryScene =
   /** Playful UFO saucers crash-land, zap the valley, beam friends into Claw Pods & drop Golden Keys */
   | 'abduction'
-  /** A 3-card NShapes match short-circuits an alien brain, popping a Golden Key & freeing a friend */
+  /** A 3-card TrioEvo match short-circuits an alien brain, popping a Golden Key & freeing a friend */
   | 'keys'
   /** Your hero rallies opposite Scout Bloop to jump straight into Battle 1-1 */
   | 'hero';

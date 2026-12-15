@@ -58,7 +58,7 @@ export const WorldsTab: React.FC<WorldsTabProps> = ({ cfg, selectedWorld, onSele
             <Icon name="lorc/light-bulb" size={18} color={STUDIO_COLORS.ink} noShadow />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={st.classicBannerTitle}>{`Playing "${activeSongMeta.title}" (Synthwave Engine)`}</Text>
-              <Text style={st.classicBannerSub}>These 10 chiptune World Arrangements belong to the frozen Classic NShapes soundtrack.</Text>
+              <Text style={st.classicBannerSub}>These 10 chiptune World Arrangements belong to the frozen Classic TrioEvo soundtrack.</Text>
             </View>
           </View>
           <TouchableOpacity testID="worlds-switch-classic" accessibilityRole="button" style={st.classicSwitchBtn} onPress={() => { if (typeof unlockAudio === 'function') unlockAudio(); AudioConfigStore.setActiveSong('classic'); }}>

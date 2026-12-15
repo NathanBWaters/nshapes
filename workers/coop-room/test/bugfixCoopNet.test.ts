@@ -105,7 +105,7 @@ describe('CoopRoom & Worker regression fixes', () => {
   });
 
   it('BUG-NET-07, BUG-NET-08 & BUG-NET-09: feedback code->token migration avoids duplicates, preserves targetName/parentId, clears archived reply on reopen, and cascades history delete', async () => {
-    const devCode = 'NSH-MIGRATE1';
+    const devCode = 'TRIO-MIGRATE1';
     const targetId = 'blast-powder:cluster-charge';
     const pre = await submitFeedback({
       targetType: 'evolution', targetId, targetName: 'Cluster Charge', parentId: 'blast-powder',

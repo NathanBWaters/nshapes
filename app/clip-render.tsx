@@ -39,9 +39,9 @@ export interface ClipRenderControlApi {
 
 declare global {
   interface Window {
-    __NSHAPES_CLIP_JOB__?: ClipRenderRequest;
-    __NSHAPES_CLIP_CONTROLLED__?: boolean;
-    __nshapesClipControl?: ClipRenderControlApi;
+    __TRIOEVO_CLIP_JOB__?: ClipRenderRequest;
+    __TRIOEVO_CLIP_CONTROLLED__?: boolean;
+    __trioevoClipControl?: ClipRenderControlApi;
   }
 }
 
@@ -107,12 +107,12 @@ export default function ClipRenderScreen() {
   const params = useLocalSearchParams<{ replayId?: string; coopServer?: string }>();
   const { width: winW, height: winH } = useWindowDimensions();
   const isWide = winW >= 620 && winW > winH;
-  const [job, setJob] = useState<ClipRenderRequest | null>(() => (isWebWin() ? window.__NSHAPES_CLIP_JOB__ ?? null : null));
+  const [job, setJob] = useState<ClipRenderRequest | null>(() => (isWebWin() ? window.__TRIOEVO_CLIP_JOB__ ?? null : null));
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (job) return;
-    if (isWebWin() && window.__NSHAPES_CLIP_JOB__) { setJob(window.__NSHAPES_CLIP_JOB__); return; }
+    if (isWebWin() && window.__TRIOEVO_CLIP_JOB__) { setJob(window.__TRIOEVO_CLIP_JOB__); return; }
     const rid = typeof params.replayId === 'string' ? params.replayId.trim() : '';
     if (!rid) return;
     let cancelled = false;
@@ -126,7 +126,7 @@ export default function ClipRenderScreen() {
   }, [job, params.replayId, params.coopServer]);
 
   const hydrated = useMemo(() => (job?.replayBundle ? hydrateClipJob(job) : null), [job]);
-  const [playbackStarted, setPlaybackStarted] = useState<boolean>(() => !(isWebWin() && window.__NSHAPES_CLIP_CONTROLLED__));
+  const [playbackStarted, setPlaybackStarted] = useState<boolean>(() => !(isWebWin() && window.__TRIOEVO_CLIP_CONTROLLED__));
   const [act, setAct] = useState<'highlights' | 'summary'>('highlights');
   const [clipIdx, setClipIdx] = useState(0);
   const audioSessionRef = useRef<ClipOfflineAudioSession | null>(null);
@@ -144,7 +144,7 @@ export default function ClipRenderScreen() {
 
   useEffect(() => {
     if (!isWebWin()) return;
-    window.__nshapesClipControl = {
+    window.__trioevoClipControl = {
       isReady: () => Boolean(hydrated?.ok),
       getError: () => loadError ?? (hydrated && !hydrated.ok ? hydrated.error : null),
       getTimeline: () => hydrated?.ok ? { totalDurationMs: hydrated.totalDurationMs, act2StartMs: hydrated.act2StartMs, clips: hydrated.clips, replayId: hydrated.plan.replayId ?? null } : null,
@@ -169,7 +169,7 @@ export default function ClipRenderScreen() {
       },
       renderAudioWavBase64: async () => (audioSessionRef.current ? await audioSessionRef.current.renderWavBase64() : null),
     };
-    return () => { delete window.__nshapesClipControl; };
+    return () => { delete window.__trioevoClipControl; };
   }, [hydrated, loadError]);
 
   const activeClip = hydrated?.ok && hydrated.plan.clips.length ? hydrated.plan.clips[Math.min(clipIdx, hydrated.plan.clips.length - 1)] : null;

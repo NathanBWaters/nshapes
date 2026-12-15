@@ -1,5 +1,5 @@
 /**
- * Ruthless Property-Based Testing (PBT) suite for NShapes scoring, receipts,
+ * Ruthless Property-Based Testing (PBT) suite for TrioEvo scoring, receipts,
  * Balatro ignition math, live primed equation preview, damage story attribution,
  * fight log card tags, and replay text.
  *

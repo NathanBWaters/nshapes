@@ -1,5 +1,5 @@
 /**
- * Self-invariant tests for the shared NShapes Property-Based Testing harness (`__tests__/pbt/harness.ts`).
+ * Self-invariant tests for the shared TrioEvo Property-Based Testing harness (`__tests__/pbt/harness.ts`).
  */
 import * as fc from 'fast-check';
 import {

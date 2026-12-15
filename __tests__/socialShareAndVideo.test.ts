@@ -21,7 +21,7 @@ describe('Social Sharing & On-Device Highlight Video Capture', () => {
   it('formats crisp Adventure and Summit share text with replay link and weapon build', () => {
     const advText = formatRunShareText({
       displayName: 'Alex', mode: 'adventure', replayId: 'K7M2P9X',
-      fallbackUrl: 'https://nathanbwaters.github.io/nshapes/?mode=adventure&level=1-4',
+      fallbackUrl: 'https://trioevo.com/?mode=adventure&level=1-4',
       stats: { dpm: 940, clearMs: 31200, biggestHit: 128, totalDamage: 488, matches: 7, mistakes: 0, stars: 3, victory: true },
       build: { fighter: 'Sly Fox', weapons: [{ id: 'blast-powder', level: 2 }], skillNodes: [], levelId: '1-4', levelName: 'Boom Practice', stars: 3 },
       serverBaseUrl: 'https://worker.example',

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Reproducibly renders crisp vector-sharp NShapes brand assets around the verified triad:
+ * Reproducibly renders crisp vector-sharp TrioEvo brand assets around the verified triad:
  * Shapes: Circle · Triangle · 6-vertex Bolt | Colors: #DF5A00 · #007ED9 · #940E65.
  * Strips alpha channels on Apple/Google opaque store assets (ITMS-90717 safe).
  */

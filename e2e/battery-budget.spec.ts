@@ -16,7 +16,7 @@ test.describe('Performance & Battery Budgets', () => {
     await page.waitForTimeout(600);
 
     await page.evaluate(() => {
-      (window as any).__NSHAPES_PERF__?.resetViolations();
+      (window as any).__TRIOEVO_PERF__?.resetViolations();
     });
 
     const cdp = await page.context().newCDPSession(page);
@@ -26,7 +26,7 @@ test.describe('Performance & Battery Budgets', () => {
     await page.waitForTimeout(3000);
     const m1 = await getMetricsMap(cdp);
 
-    const snap = await page.evaluate(() => (window as any).__NSHAPES_PERF__.getSnapshot());
+    const snap = await page.evaluate(() => (window as any).__TRIOEVO_PERF__.getSnapshot());
 
     expect(snap.activeFrameLoops).toBeGreaterThan(0);
     expect(snap.activeFrameLoops).toBeLessThanOrEqual(6);
@@ -38,7 +38,7 @@ test.describe('Performance & Battery Budgets', () => {
     await expect(page.getByTestId('preview-play')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(200);
 
-    const previewSnap = await page.evaluate(() => (window as any).__NSHAPES_PERF__.getSnapshot());
+    const previewSnap = await page.evaluate(() => (window as any).__TRIOEVO_PERF__.getSnapshot());
     expect(previewSnap.activeFrameLoops).toBeLessThanOrEqual(6);
     expect(previewSnap.violations).toEqual([]);
   });
@@ -56,14 +56,14 @@ test.describe('Performance & Battery Budgets', () => {
     await expect(page.getByTestId('gear-belt')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(1600);
 
-    const fgSnap = await page.evaluate(() => (window as any).__NSHAPES_PERF__.getSnapshot());
+    const fgSnap = await page.evaluate(() => (window as any).__TRIOEVO_PERF__.getSnapshot());
     expect(fgSnap.audio.state).toBe('running');
     expect(fgSnap.audio.voiceCount).toBeGreaterThan(0);
 
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
     await page.evaluate(() => {
-      (window as any).__NSHAPES_PERF__?.resetViolations();
+      (window as any).__TRIOEVO_PERF__?.resetViolations();
       Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
       document.dispatchEvent(new Event('visibilitychange'));
       window.dispatchEvent(new Event('pagehide'));
@@ -72,7 +72,7 @@ test.describe('Performance & Battery Budgets', () => {
     await page.waitForTimeout(400);
     await expect(page.getByText('PAUSED')).toBeVisible();
 
-    const beforeBg = await page.evaluate(() => (window as any).__NSHAPES_PERF__.getSnapshot());
+    const beforeBg = await page.evaluate(() => (window as any).__TRIOEVO_PERF__.getSnapshot());
     expect(beforeBg.audio.state).toBe('suspended');
     expect(beforeBg.activeFrameLoops).toBe(0);
     expect(beforeBg.activeIntervals).toBe(0);
@@ -82,7 +82,7 @@ test.describe('Performance & Battery Budgets', () => {
     await page.waitForTimeout(3200);
     const m1 = await getMetricsMap(cdp);
 
-    const afterBg = await page.evaluate(() => (window as any).__NSHAPES_PERF__.getSnapshot());
+    const afterBg = await page.evaluate(() => (window as any).__TRIOEVO_PERF__.getSnapshot());
     expect(afterBg.audio.state).toBe('suspended');
     expect(afterBg.audio.voiceCount).toBe(beforeBg.audio.voiceCount);
     expect(afterBg.activeFrameLoops).toBe(0);
@@ -97,7 +97,7 @@ test.describe('Performance & Battery Budgets', () => {
     });
 
     await page.waitForTimeout(300);
-    const resumedSnap = await page.evaluate(() => (window as any).__NSHAPES_PERF__.getSnapshot());
+    const resumedSnap = await page.evaluate(() => (window as any).__TRIOEVO_PERF__.getSnapshot());
     expect(resumedSnap.audio.state).toBe('running');
     expect(resumedSnap.violations).toEqual([]);
   });

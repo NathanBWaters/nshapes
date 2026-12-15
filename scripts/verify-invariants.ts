@@ -1,8 +1,8 @@
 #!/usr/bin/env npx tsx
 /**
- * NShapes Formal Invariant Verifier & Adversarial Falsifier (`npx tsx scripts/verify-invariants.ts`).
+ * TrioEvo Formal Invariant Verifier & Adversarial Falsifier (`npx tsx scripts/verify-invariants.ts`).
  *
- * Machine-checks implicit invariants across all 5 NShapes subsystems:
+ * Machine-checks implicit invariants across all 5 TrioEvo subsystems:
  *   1. Combinatorial & Set/Board Algebra (F_3^4, projections, cap-sets, wilds, dealer, sculpting)
  *   2. Adventure Combat Engine State Machine (numeric safety, preconditions, synchronous fire,
  *      FX_BUDGET, terminal finality, determinism/replay, tick additivity, parry, entropy, bot)
@@ -2305,14 +2305,14 @@ function verifySubsystem3(): void {
   });
 
   // INV-033: Base64Url codec bijection & Save Backup Code tamper detection
-  check('INV-033', S, 'Base64Url UTF-8 bijection & NSHAPES1 backup code round-trip + tamper detection', () => {
+  check('INV-033', S, 'Base64Url UTF-8 bijection & TRIOEVO1 backup code round-trip + tamper detection', () => {
     const validStrings = [
       '',
       'A',
       'AB',
       'ABC',
       'ABCD',
-      'Hello, NShapes! 🐾★×4²',
+      'Hello, TrioEvo! 🐾★×4²',
       '日本語テスト🔥💎',
       JSON.stringify({ a: 1, b: [true, null, '😀'] }),
     ];
@@ -2332,7 +2332,7 @@ function verifySubsystem3(): void {
     const code = saveShareMod.encodeFullSaveBackup(adv, meta, null);
     const decoded = saveShareMod.decodeFullSaveBackup(code);
     if (!decoded.ok || decoded.adventure.selectedFighter !== adv.selectedFighter) {
-      return { verdict: 'REFUTED (Counterexample)', severity: 'P0', domain: 'NSHAPES1 backup', detail: 'Backup round-trip failed' };
+      return { verdict: 'REFUTED (Counterexample)', severity: 'P0', domain: 'TRIOEVO1 backup', detail: 'Backup round-trip failed' };
     }
     // Single-character tamper check across payload
     const parts = code.split(':');
@@ -2347,8 +2347,8 @@ function verifySubsystem3(): void {
     return {
       verdict: 'PROVED (Inductive/Structural)',
       severity: 'NONE',
-      domain: `${validStrings.length} UTF-8 classes (ASCII..4-byte emoji) + NSHAPES1 checksum + tamper test`,
-      detail: `Exact bijection on all valid Unicode scalar strings and NSHAPES1 backup codes (rejects single-char tampering). Note: lone UTF-16 surrogates decode to ${String(loneDec)} per RFC 3629 strict UTF-8 rejection.`,
+      domain: `${validStrings.length} UTF-8 classes (ASCII..4-byte emoji) + TRIOEVO1 checksum + tamper test`,
+      detail: `Exact bijection on all valid Unicode scalar strings and TRIOEVO1 backup codes (rejects single-char tampering). Note: lone UTF-16 surrogates decode to ${String(loneDec)} per RFC 3629 strict UTF-8 rejection.`,
     };
   });
 }
@@ -3200,7 +3200,7 @@ async function main(): Promise<void> {
     );
   } else {
     console.log('\n══════════════════════════════════════════════════════════════════════════════════════════════');
-    console.log('  NShapes (TrioEvo) — Formal Implicit Invariants Verifier & Falsifier');
+    console.log('  TrioEvo (TrioEvo) — Formal Implicit Invariants Verifier & Falsifier');
     console.log('══════════════════════════════════════════════════════════════════════════════════════════════\n');
     console.log(
       `${'ID'.padEnd(8)} ${'Subsystem'.padEnd(26)} ${'Verdict'.padEnd(30)} ${'Sev'.padEnd(5)} ${'ms'.padStart(6)}  Name`

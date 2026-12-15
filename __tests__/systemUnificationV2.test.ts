@@ -1,5 +1,5 @@
 /**
- * Verification & regression suite for the NShapes Full-Game Unification V2 Sweep (D1–D10).
+ * Verification & regression suite for the TrioEvo Full-Game Unification V2 Sweep (D1–D10).
  */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';

@@ -1,5 +1,5 @@
 /**
- * "Copy Build" Engine for NShapes Adventure Leaderboards & Shared Replays.
+ * "Copy Build" Engine for TrioEvo Adventure Leaderboards & Shared Replays.
  */
 import type { CharacterName } from '@/types';
 import { normalizeFighterName } from '@/utils/fighterMigration';

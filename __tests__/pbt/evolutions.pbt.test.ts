@@ -1,5 +1,5 @@
 /**
- * Property-Based Testing (PBT) suite for NShapes' 168 Per-Weapon Evolutions
+ * Property-Based Testing (PBT) suite for TrioEvo' 168 Per-Weapon Evolutions
  * (`WEAPON_EVOLUTIONS` — 158 permanent/ascending + 22 `one_shot`).
  *
  * Covers:

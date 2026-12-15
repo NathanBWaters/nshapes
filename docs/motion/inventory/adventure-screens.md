@@ -744,7 +744,7 @@ Honourable mentions: map-progress-static (region bar / star count after a win), 
 - `?intro=false`: `coldOpen=false`, a fresh save opens on the map.
 - `?autoplay=true`: the board plays itself (`autoPlayer`), and in-fight tips auto-dismiss after 1600 ms.
 - No param: the stored save. `onExit` returns to `/`.
-- Dev web builds expose `window.__nshapesRun` (live fight state) from `AdventureRun.tsx:216`.
+- Dev web builds expose `window.__trioevoRun` (live fight state) from `AdventureRun.tsx:216`.
 
 Handy paths for Playwright:
 - Story: `/dev/adventure?save=fresh` → `story-intro`, `story-next`, `story-skip`.

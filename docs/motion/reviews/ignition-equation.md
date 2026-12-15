@@ -11,7 +11,7 @@ GOAL      On every Set — and between Sets for anyone joining mid-stream — sh
           badges on GearBelt, without ever covering the card board.
 
 REFERENCE Balatro's docked Chips × Mult scoreboard + Joker value popups,
-          expressed in NShapes' warm tactile Core Stack palette.
+          expressed in TrioEvo' warm tactile Core Stack palette.
 
 HERO      The docked 3-zone [ BASE ] × [ MULT ] (+ BONUS) = [ TOTAL ] bar.
           Support: GearBelt per-weapon trigger badges (`+10`, `×2`, `🔥2`).

@@ -1,6 +1,6 @@
 {
   "projectId": 738615,
-  "generatedAt": "2026-12-15T16:56:21.052Z",
+  "generatedAt": "2026-12-15T17:10:59.511Z",
   "balanceEra": {
     "currentEraId": "E75",
     "currentEraMinVersion": "0.1.401",
@@ -20,11 +20,11 @@
   },
   "dashboards": [
     {
-      "id": "nshapes-executive-pulse",
-      "name": "NShapes · 1. Executive Pulse & Retention",
+      "id": "trioevo-executive-pulse",
+      "name": "TrioEvo · 1. Executive Pulse & Retention",
       "description": "Daily active players (prod), single-event fight volume, win/fun/abandon rates, session depth, D1/D7 retention cohorts, and player journey stages.",
       "tags": [
-        "nshapes",
+        "trioevo",
         "game-analytics",
         "executive"
       ],
@@ -63,7 +63,7 @@
           "id": "exec-journey-stages",
           "name": "Player Lifecycle Journey Breakdown",
           "category": "overview",
-          "description": "Current distribution of prod players across NShapes progression stages (onboarding -> veteran / free_play_explorer).",
+          "description": "Current distribution of prod players across TrioEvo progression stages (onboarding -> veteran / free_play_explorer).",
           "hogql": "SELECT coalesce(toString(person.properties.journey_stage), 'unknown') AS journey_stage,\n  uniqExact(distinct_id) AS players, count() AS fights, round(countIf(properties.fun_rating = 'up') / nullIf(countIf(properties.fun_rating IN ('up', 'down')), 0) * 100, 1) AS fun_pct\nFROM events WHERE event = 'fight_ended' AND coalesce(toString(properties.env), '') = 'prod' AND timestamp >= now() - INTERVAL 30 DAY\nGROUP BY journey_stage ORDER BY players DESC",
           "query": {
             "kind": "DataTableNode",
@@ -107,11 +107,11 @@
       ]
     },
     {
-      "id": "nshapes-campaign-funnel",
-      "name": "NShapes · 2. Campaign Funnel & Churn Walls",
+      "id": "trioevo-campaign-funnel",
+      "name": "TrioEvo · 2. Campaign Funnel & Churn Walls",
       "description": "Level-by-level progression funnel, attempts per clear, difficulty spikes, unused-hint deaths, and churn walls scoped to Balance Era E75 (v0.1.401+).",
       "tags": [
-        "nshapes",
+        "trioevo",
         "game-analytics",
         "funnel",
         "levels",
@@ -181,11 +181,11 @@
       ]
     },
     {
-      "id": "nshapes-meta-balance",
-      "name": "NShapes · 3. Weapon, Fighter & Evolution Balance",
+      "id": "trioevo-meta-balance",
+      "name": "TrioEvo · 3. Weapon, Fighter & Evolution Balance",
       "description": "Simpson’s-Paradox-adjusted weapon, fighter, and per-weapon evolution (within evolution-triggered cohort) balance strictly gated to E75 (v0.1.401+, prod, clean hygiene).",
       "tags": [
-        "nshapes",
+        "trioevo",
         "game-analytics",
         "balance",
         "meta",
@@ -300,11 +300,11 @@
       ]
     },
     {
-      "id": "nshapes-player-enjoyment",
-      "name": "NShapes · 4. Player Enjoyment & Sentiment (👍 / 👎)",
-      "description": "What actually makes NShapes fun vs frustrating (prod): outcome vs enjoyment gap, close-call thrill, board droughts, and 1-tap feedback reason tags.",
+      "id": "trioevo-player-enjoyment",
+      "name": "TrioEvo · 4. Player Enjoyment & Sentiment (👍 / 👎)",
+      "description": "What actually makes TrioEvo fun vs frustrating (prod): outcome vs enjoyment gap, close-call thrill, board droughts, and 1-tap feedback reason tags.",
       "tags": [
-        "nshapes",
+        "trioevo",
         "game-analytics",
         "enjoyment",
         "sentiment"

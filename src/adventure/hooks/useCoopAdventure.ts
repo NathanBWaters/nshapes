@@ -28,10 +28,10 @@ import { serializeLoadoutForCoop } from '@/rig/wardrobeStore';
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { toFriendlyError } from '@/utils/friendlyError';
 
-export const ADVENTURE_COOP_SESSION_KEY_PREFIX = 'nshapes_adv_coop_v1_';
+export const ADVENTURE_COOP_SESSION_KEY_PREFIX = 'trioevo_adv_coop_v1_';
 const sessionStore = createCoopSessionStorage<StoredCoopSessionBase>({
   sessionKeyPrefix: ADVENTURE_COOP_SESSION_KEY_PREFIX,
-  persistentKeyPrefix: 'nshapes_adv_coop_v1_persist_',
+  persistentKeyPrefix: 'trioevo_adv_coop_v1_persist_',
 });
 
 export type AdventureCoopConnectionState = SpireCoopConnectionState;

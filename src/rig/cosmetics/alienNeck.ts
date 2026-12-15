@@ -1,6 +1,6 @@
 import type { CosmeticItemDef } from '../types';
 import {
-  HIGHLIGHT, INK, NSHAPES_BLUE, NSHAPES_ORANGE, NSHAPES_PINK, SW, SW_FINE, SW_INNER, castShadow,
+  HIGHLIGHT, INK, TRIOEVO_BLUE, TRIOEVO_ORANGE, TRIOEVO_PINK, SW, SW_FINE, SW_INNER, castShadow,
   circle, darken, defineCosmetic, ellipse, lighten, line, makePlushOrb, makeTone, neckGroup,
   neckLayer, path, poly, rect, rim, sparkle, star, strokePath, swatch, triShapeBolt,
   triShapeTriangle,
@@ -9,7 +9,7 @@ import {
 export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
   /* 1. ECHO-RIPPLE COLLAR (1-5F Pounce-Bloop) ------------------------------ */
   defineCosmetic({
-    id: 'echo_ripple_collar', name: 'Echo-Ripple Collar', slot: 'neck', category: 'NShapes Game', icon: 'lorc/echo-ripples',
+    id: 'echo_ripple_collar', name: 'Echo-Ripple Collar', slot: 'neck', category: 'TrioEvo Game', icon: 'lorc/echo-ripples',
     tagline: 'Concentric glowing teal sonic-ring collar pulsing with echoes.', physics: 'bouncy', previewEmotion: 'focused',
     swatches: [
       swatch('echo_teal', 'Echo Turquoise', '#359E94', '#A5E6DC', '#E2AC44'),
@@ -28,7 +28,7 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 2. MARKER TARGET COLLAR (2-3 Snare-Spinner) ---------------------------- */
   defineCosmetic({
-    id: 'magnet_mark_collar', name: 'Marker Target Collar', slot: 'neck', category: 'NShapes Game', icon: 'lorc/archery-target',
+    id: 'magnet_mark_collar', name: 'Marker Target Collar', slot: 'neck', category: 'TrioEvo Game', icon: 'lorc/archery-target',
     tagline: 'Crimson horseshoe marker pendant pulling metallic shapes.', physics: 'bouncy', previewEmotion: 'aha_hint',
     swatches: [
       swatch('crimson_magnet', 'Crimson Marker', '#C4453B', '#D6DDE4', '#3F4652'),
@@ -42,13 +42,13 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
       rect(-4.4, 2.2, 2.8, 2.2, { rx: 0.5, fill: colors.secondary, stroke: ink, strokeWidth: 1.1 }),
       rect(1.6, 2.2, 2.8, 2.2, { rx: 0.5, fill: colors.secondary, stroke: ink, strokeWidth: 1.1 }),
       strokePath('M -7.4 5.2 Q -6.2 4.2 -5.4 5.2 M 5.4 5.2 Q 6.2 4.2 7.4 5.2', colors.secondary, 1.2, { skipInSilhouette: true }),
-      circle(-8.8, 6.4, 1.25, { fill: NSHAPES_ORANGE, stroke: ink, strokeWidth: 0.85, skipInSilhouette: true }),
-      triShapeTriangle(8.8, 6.4, 1.4, NSHAPES_BLUE, ink, 0.85),
+      circle(-8.8, 6.4, 1.25, { fill: TRIOEVO_ORANGE, stroke: ink, strokeWidth: 0.85, skipInSilhouette: true }),
+      triShapeTriangle(8.8, 6.4, 1.4, TRIOEVO_BLUE, ink, 0.85),
     ]),
   }),
   /* 3. LINKED-RINGS SASH (2-5C Napper-Tug) --------------------------------- */
   defineCosmetic({
-    id: 'link_ring_sash', name: 'Linked-Rings Sash', slot: 'neck', category: 'NShapes Game', icon: 'lorc/linked-rings',
+    id: 'link_ring_sash', name: 'Linked-Rings Sash', slot: 'neck', category: 'TrioEvo Game', icon: 'lorc/linked-rings',
     tagline: 'Interlocking pewter & coral chain-link scarf pulsing with energy.', physics: 'flowing', previewEmotion: 'confident',
     swatches: [
       swatch('pewter_coral', 'Pewter & Coral', '#7D8B99', '#DF7484', '#E9EEF2'),
@@ -73,7 +73,7 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 4. LUCKY CLOVER TIE (2-8 Feint-Pip) ---------------------------------- */
   defineCosmetic({
-    id: 'clover_feather_badge', name: 'Lucky Clover Tie', slot: 'neck', category: 'NShapes Game', icon: 'lorc/clover',
+    id: 'clover_feather_badge', name: 'Lucky Clover Tie', slot: 'neck', category: 'TrioEvo Game', icon: 'lorc/clover',
     tagline: 'Glowing emerald four-leaf clover emblem clasped on a cream ribbon.', physics: 'flowing', previewEmotion: 'phew_relief',
     swatches: [
       swatch('clover_emerald', 'Clover Emerald', '#3E9B76', '#F8EFE0', '#276B50'),
@@ -117,10 +117,10 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 6. SHADING SURGE SCARF (3-3 Matriarch Vox-Ant) ------------------------- */
   defineCosmetic({
-    id: 'shading_stripe_scarf', name: 'Shading Surge Scarf', slot: 'neck', category: 'NShapes Game', icon: 'delapouite/palette',
+    id: 'shading_stripe_scarf', name: 'Shading Surge Scarf', slot: 'neck', category: 'TrioEvo Game', icon: 'delapouite/palette',
     tagline: 'Three-panel knit scarf displaying Solid, Striped & Open patterns.', physics: 'flowing', previewEmotion: 'powerup_hype',
     swatches: [
-      swatch('tri_shading', 'Tri-Pattern', NSHAPES_ORANGE, NSHAPES_BLUE, NSHAPES_PINK),
+      swatch('tri_shading', 'Tri-Pattern', TRIOEVO_ORANGE, TRIOEVO_BLUE, TRIOEVO_PINK),
       swatch('pastel_surge', 'Pastel Surge', '#E2874C', '#5FA2CC', '#C66A94'),
       swatch('vintage_knit', 'Storybook Knit', '#C45946', '#557A9E', '#7D5486'),
     ],
@@ -140,7 +140,7 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 7. TICKING BOMB-BEAD COLLAR (3-3E Detonator Swarm-Pods) ---------------- */
   defineCosmetic({
-    id: 'plasma_bomb_collar', name: 'Ticking Bomb-Bead Collar', slot: 'neck', category: 'NShapes Game', icon: 'lorc/time-bomb',
+    id: 'plasma_bomb_collar', name: 'Ticking Bomb-Bead Collar', slot: 'neck', category: 'TrioEvo Game', icon: 'lorc/time-bomb',
     tagline: 'Playful necklace of cartoon time-bomb charms sizzling with sparks.', physics: 'bouncy', previewEmotion: 'fired_up',
     swatches: [
       swatch('iron_fuse', 'Iron Sparkler', '#3E4754', '#DF6E32', '#F5D658'),
@@ -165,11 +165,11 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 8. TWIN-SEED BANDANA (3-4 Hustle-Giggle) ------------------------------- */
   defineCosmetic({
-    id: 'twin_badge_bandana', name: 'Twin-Seed Bandana', slot: 'neck', category: 'NShapes Game', icon: 'delapouite/gemini',
+    id: 'twin_badge_bandana', name: 'Twin-Seed Bandana', slot: 'neck', category: 'TrioEvo Game', icon: 'delapouite/gemini',
     tagline: 'Split orange-and-blue kerchief celebrating double Twin Seed pops.', physics: 'flowing', previewEmotion: 'ecstatic_joy',
     swatches: [
-      swatch('twin_orange_blue', 'Twin Seed Classic', NSHAPES_ORANGE, NSHAPES_BLUE, '#FFF6E6'),
-      swatch('twin_berry_gold', 'Berry & Gold', NSHAPES_PINK, '#DF9B38', '#FFF6E6'),
+      swatch('twin_orange_blue', 'Twin Seed Classic', TRIOEVO_ORANGE, TRIOEVO_BLUE, '#FFF6E6'),
+      swatch('twin_berry_gold', 'Berry & Gold', TRIOEVO_PINK, '#DF9B38', '#FFF6E6'),
       swatch('twin_sage_coral', 'Sage & Coral', '#569478', '#D46652', '#FFF6E6'),
     ],
     renderFront: neckLayer((colors, ink) => [
@@ -207,7 +207,7 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 10. SPARK-FUSE BANDOLIER SCARF (4-9 Oracle Cyclo-Vox) ------------------ */
   defineCosmetic({
-    id: 'long_fuse_sash', name: 'Spark-Fuse Bandolier Scarf', slot: 'neck', category: 'NShapes Game', icon: 'delapouite/time-dynamite',
+    id: 'long_fuse_sash', name: 'Spark-Fuse Bandolier Scarf', slot: 'neck', category: 'TrioEvo Game', icon: 'delapouite/time-dynamite',
     tagline: 'Striped red-tipped countdown fuse wrap crackling with timing power.', physics: 'flowing', previewEmotion: 'fired_up',
     swatches: [
       swatch('classic_fuse', 'Countdown Red', '#C4473E', '#F5E9D0', '#F5CE52'),
@@ -252,10 +252,10 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 12. TRI-CORTEX PRISM COLLAR (5-5 Nebula Tri-Hydra) --------------------- */
   defineCosmetic({
-    id: 'prism_collar_crest', name: 'Tri-Cortex Prism Collar', slot: 'neck', category: 'NShapes Game', icon: 'lorc/gem-pendant',
+    id: 'prism_collar_crest', name: 'Tri-Cortex Prism Collar', slot: 'neck', category: 'TrioEvo Game', icon: 'lorc/gem-pendant',
     tagline: 'Triple-gem cosmic collar channeling Orange, Blue & Pink prisms.', physics: 'rigid', previewEmotion: 'victory_proud',
     swatches: [
-      swatch('tri_cortex_gold', 'Tri-Cortex Gold', '#E6B242', NSHAPES_BLUE, NSHAPES_PINK),
+      swatch('tri_cortex_gold', 'Tri-Cortex Gold', '#E6B242', TRIOEVO_BLUE, TRIOEVO_PINK),
       swatch('nebula_silver', 'Nebula Silver', '#C5CFD8', '#45A2DB', '#C6528C'),
       swatch('astral_indigo', 'Astral Indigo', '#635A9E', '#EBC654', '#DF6E38'),
     ],
@@ -264,7 +264,7 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
       path('M -17.0 -2.0 C -10.2 2.4, 10.2 2.4, 17.0 -2.0 L 15.6 3.0 C 9.6 8.0, 4.2 10.0, 0 11.2 C -4.2 10.0, -9.6 8.0, -15.6 3.0 Z', { gradient: makeTone('#433D6E', 0.18, 0.22), stroke: ink, strokeWidth: SW }),
       strokePath('M -16.4 -1.4 C -9.8 2.8, 9.8 2.8, 16.4 -1.4', colors.primary, 2.2, { lineCap: 'round' }),
       strokePath('M -14.2 2.6 C -8.6 6.8, -3.6 8.8, 0 9.8 C 3.6 8.8, 8.6 6.8, 14.2 2.6', colors.primary, 1.55, { skipInSilhouette: true }),
-      circle(-8.0, 4.0, 2.6, { radialGradient: makePlushOrb(NSHAPES_ORANGE, 0.36, 0.18), stroke: colors.primary, strokeWidth: 1.2 }),
+      circle(-8.0, 4.0, 2.6, { radialGradient: makePlushOrb(TRIOEVO_ORANGE, 0.36, 0.18), stroke: colors.primary, strokeWidth: 1.2 }),
       triShapeTriangle(0, 5.8, 3.3, colors.secondary, ink, 1.15),
       triShapeBolt(8.0, 4.0, 2.8, colors.accent, ink, 1.05),
       sparkle(0, 5.4, 1.5, { fill: HIGHLIGHT, skipInSilhouette: true }),

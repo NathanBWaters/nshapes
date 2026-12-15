@@ -1,4 +1,4 @@
-# NShapes — Silent First-Timer Observation Sheet & Triage Scorecard (`[TP-20]`)
+# TrioEvo — Silent First-Timer Observation Sheet & Triage Scorecard (`[TP-20]`)
 
 > Companion worksheet to [silent-first-timer-protocol.md](./silent-first-timer-protocol.md) (Sakurai Ep. `#246`).
 > Duplicate **Part A** for each tester (`P01` through `P10`), then roll all 10 sessions into **Part B** before touching any balance knob.

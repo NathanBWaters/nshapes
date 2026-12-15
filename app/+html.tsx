@@ -1,7 +1,7 @@
 import { ScrollViewStyleReset } from "expo-router/html";
 import type { PropsWithChildren } from "react";
 
-const NSHAPES_CRAFT_CSS = `
+const TRIOEVO_CRAFT_CSS = `
 html, body {
   background-color: #F3EAD8;
   color: #362920;
@@ -31,11 +31,11 @@ button, [role="button"] {
     0 1px 2px rgba(54, 41, 32, 0.1);
 }
 @media (hover: hover) and (pointer: fine) {
-  .nshapes-hover-lift,
+  .trioevo-hover-lift,
   .paper-hover-lift {
     transition: transform 140ms cubic-bezier(0.33, 1, 0.68, 1);
   }
-  .nshapes-hover-lift:hover {
+  .trioevo-hover-lift:hover {
     transform: translateY(-1.5px);
   }
   .paper-hover-lift:hover {
@@ -43,11 +43,11 @@ button, [role="button"] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nshapes-hover-lift,
+  .trioevo-hover-lift,
   .paper-hover-lift {
     transition: none;
   }
-  .nshapes-hover-lift:hover,
+  .trioevo-hover-lift:hover,
   .paper-hover-lift:hover {
     transform: none;
   }
@@ -147,7 +147,7 @@ export default function Root({ children }: PropsWithChildren) {
           }}
         />
 
-        <style id="nshapes-craft-css" dangerouslySetInnerHTML={{ __html: NSHAPES_CRAFT_CSS }} />
+        <style id="trioevo-craft-css" dangerouslySetInnerHTML={{ __html: TRIOEVO_CRAFT_CSS }} />
 
         <ScrollViewStyleReset />
       </head>

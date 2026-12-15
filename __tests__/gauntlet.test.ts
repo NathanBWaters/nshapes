@@ -206,7 +206,7 @@ describe('gauntlet (6-Tier Multi-Difficulty Enemy Gauntlet)', () => {
 
     // Markdown renders cleanly with benchmark fighters, base belts, and new telemetry columns
     const md = renderGauntletMarkdown(report, { top: 5, bottom: 2 });
-    expect(md).toContain('# NShapes 6-Tier Multi-Difficulty Enemy Gauntlet Report');
+    expect(md).toContain('# TrioEvo 6-Tier Multi-Difficulty Enemy Gauntlet Report');
     expect(md).toContain('Commander Clank-Dome');
     expect(md).toContain('All the Brains');
     expect(md).toContain('Emperor Penguin');

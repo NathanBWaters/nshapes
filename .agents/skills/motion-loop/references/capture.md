@@ -6,7 +6,7 @@ The tools live in `scripts/motion/` and need nothing beyond the repo's own Playw
 
 The web dev server must be running:
 
-- Claude Code: `preview_start` with the `nshapes-web` entry of `.claude/launch.json` (port 8099).
+- Claude Code: `preview_start` with the `trioevo-web` entry of `.claude/launch.json` (port 8099).
 - Anyone else: `npx expo start --web --port 8099` in a terminal that stays open.
 - Another port or worktree: add `--base http://localhost:PORT` to every command, or set `MOTION_BASE_URL`.
 
@@ -106,7 +106,7 @@ Helpers (`h`):
 | `h.reveal(target)` | Scroll a button into view during `prepare`. A tap on something off screen scrolls the page first, and then the thing you are filming moves between the trigger and frame 0. |
 | `h.advance(ms)` | Move time by hand (let an entrance finish before the trigger) |
 | `h.present(target)` | Is it on screen right now? |
-| `h.evaluate(fn)` | Run code in the page: `window.__nshapesRun` is the live fight (board, attributes, status) |
+| `h.evaluate(fn)` | Run code in the page: `window.__trioevoRun` is the live fight (board, attributes, status) |
 
 Rules for shots:
 
@@ -150,4 +150,4 @@ Useful places to start a shot (all from Claude.md "Dev Testing" and the inventor
 
 ## Sound
 
-The capture is silent (the browser is muted), so sound is checked by timing, not by ear. In a dev build the band writes every cue it schedules to `window.__nshapesCueLog` as `{ name, t }`, where `t` is the moment the cue will be heard on the page's own clock (`performance.now()` plus the delay until its audio time). The capture reads that log and the report gets a **Sound cues** section: each cue with the frame it lands on. Compare that frame with the frame its picture lands on (the mover lines above it). A surface whose sounds do not go through `band.cue` shows no cues (`sfx('unlock')` and `band.audition` on the results and reveal screens are two): add the same one-line log where they are scheduled before you claim a Sync score there. In a fight, `useFightFx` hands each stretch of beats to the band through `onSegment`; each beat has `at` (when it starts) and `land` (when it reaches its target). A cue belongs on `land`, or one frame after, never on `at` when the picture needs 15 frames to arrive.
+The capture is silent (the browser is muted), so sound is checked by timing, not by ear. In a dev build the band writes every cue it schedules to `window.__trioevoCueLog` as `{ name, t }`, where `t` is the moment the cue will be heard on the page's own clock (`performance.now()` plus the delay until its audio time). The capture reads that log and the report gets a **Sound cues** section: each cue with the frame it lands on. Compare that frame with the frame its picture lands on (the mover lines above it). A surface whose sounds do not go through `band.cue` shows no cues (`sfx('unlock')` and `band.audition` on the results and reveal screens are two): add the same one-line log where they are scheduled before you claim a Sync score there. In a fight, `useFightFx` hands each stretch of beats to the band through `onSegment`; each beat has `at` (when it starts) and `land` (when it reaches its target). A cue belongs on `land`, or one frame after, never on `at` when the picture needs 15 frames to arrive.

@@ -780,10 +780,10 @@ export const renderBalanceAtlasHtml = (atlas: FullBalanceAtlasData): string => {
   const nichePct = Math.round(atlas.weaponsSuite.nicheCoverage * 100), v = atlas.version.replace(/[<>&"]/g, '');
 
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>NShapes v${v} — Balance, Synergy Graph &amp; Evolution Atlas</title><style>${ATLAS_CSS}</style></head><body>
+<title>TrioEvo v${v} — Balance, Synergy Graph &amp; Evolution Atlas</title><style>${ATLAS_CSS}</style></head><body>
 <div id="tooltip" class="tip"></div><div class="wrap">
 <header class="card between hdr"><div>
-  <div class="row"><span class="pill">NShapes v${v}</span><span class="pill status-ok">${SYNERGY_ATTR_IDS.length}-Node Synergy Graph · ${evoCount} Per-Weapon Evolutions</span><span class="pill">Ridge Shapley + MAP-Elites Telemetry</span></div>
+  <div class="row"><span class="pill">TrioEvo v${v}</span><span class="pill status-ok">${SYNERGY_ATTR_IDS.length}-Node Synergy Graph · ${evoCount} Per-Weapon Evolutions</span><span class="pill">Ridge Shapley + MAP-Elites Telemetry</span></div>
   <h1>Adventure Balance, Synergy &amp; Evolution Atlas</h1>
   <p class="mut">Counterfactual simulation across <b>${wCount}</b> weapons, <b>${pairCountStr}</b> pairs (<b>${synPairCountStr}</b> Synergy links), <b>${evoCount}</b> evolutions, <b>${fighterCount}</b> fighters, and <b>${levelCount}</b> levels.</p>
 </div><nav class="row" role="tablist">

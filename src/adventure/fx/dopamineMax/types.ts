@@ -1,5 +1,5 @@
 /**
- * Shared vocabulary for NShapes' "Dopamine Max" 2D VFX engine.
+ * Shared vocabulary for TrioEvo' "Dopamine Max" 2D VFX engine.
  *
  * Pure data contracts linking the 60 weapon/event profiles, the physical
  * card-destruction choreographer, and the Canvas2D/Native particle & board

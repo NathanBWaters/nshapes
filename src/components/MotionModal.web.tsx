@@ -10,7 +10,7 @@ const useIsomorphicLayoutEffect = typeof document !== 'undefined' ? useLayoutEff
 const { createPortal } = require('react-dom') as {
   createPortal: (children: React.ReactNode, container: Element) => React.ReactPortal;
 };
-const STYLE_TAG_ID = 'nshapes-motion-modal-css';
+const STYLE_TAG_ID = 'trioevo-motion-modal-css';
 const activeModalStack: string[] = [];
 
 function ensureExitStyles(): void {

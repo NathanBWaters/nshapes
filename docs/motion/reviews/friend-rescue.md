@@ -21,7 +21,7 @@ Scores are Response / Readability / Motion / Staging / Rhythm / Identity / Sync.
 SURFACE   friend-rescue · shots friend-rescue, map-key-open · seen 5× per campaign (once per friend)
 GOAL      Reward walking over a Golden Key on the map with joyful agency (choose ANY caged
           friend to rescue first) and a tactile key-turn → split-cage shatter celebration.
-REFERENCE Angry Birds 2 Extra Bird Key picker + NShapes dark-onyx ceremonial modal (`UnlockReveal`)
+REFERENCE Angry Birds 2 Extra Bird Key picker + TrioEvo dark-onyx ceremonial modal (`UnlockReveal`)
           and crisp ink-outlined custom SVG `GoldenKeyArt` / `CageBarsSvg` / `CagePadlockSvg`.
 HERO      Golden Key gliding into the brass padlock (f0–f17), cranking 90° (f20–f30), then
           forged iron cage halves bursting outward on f31 as the friend leaps free.

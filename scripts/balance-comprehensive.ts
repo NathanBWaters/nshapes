@@ -101,10 +101,10 @@ const pullPostHogAlerts = (): ComprehensiveBalanceReport['posthogAlerts'] => {
 async function main() {
   const t0 = Date.now();
   const appVersion = String(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version ?? '0.0.0');
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-bal-comp-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-bal-comp-'));
   const cpuCount = Math.max(2, os.cpus().length);
   const evoShards = cpuCount >= 8 ? 4 : 2;
-  console.log(`NShapes Comprehensive Balance Pipeline (v${appVersion} | mode=${mode} | cpus=${cpuCount} | evoShards=${evoShards})`);
+  console.log(`TrioEvo Comprehensive Balance Pipeline (v${appVersion} | mode=${mode} | cpus=${cpuCount} | evoShards=${evoShards})`);
 
   const readTmp = (name: string) => JSON.parse(fs.readFileSync(path.join(tmpDir, name), 'utf8'));
   const workers: WorkerSpec[] = [

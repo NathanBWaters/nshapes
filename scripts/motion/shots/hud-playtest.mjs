@@ -36,7 +36,7 @@ export default {
     prepare: async (p, h) => {
       await waitDirectFight(h, 420);
       for (let step = 0; step < 12; step++) {
-        const left = await p.evaluate(() => window.__nshapesRun?.movesLeft ?? 0);
+        const left = await p.evaluate(() => window.__trioevoRun?.movesLeft ?? 0);
         if (left <= 2) break;
         const cards = await findCards(p, true);
         if (!cards) throw new Error(`No Set found at movesLeft=${left} for last-move-wiggle`);

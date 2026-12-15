@@ -1,6 +1,6 @@
-# NShapes Visual FX & Animation Taste Log
+# TrioEvo Visual FX & Animation Taste Log
 
-Durable taste memory for the automated **NShapes Feedback Review & Fix** sweep
+Durable taste memory for the automated **TrioEvo Feedback Review & Fix** sweep
 (`weapon_fx` & `board_fx` feedback entries from `/fx-feedback`). Every sweep
 appends recurring visual preferences here so Dopamine Max animations converge
 steadily toward Nathan's exact aesthetic.

@@ -257,7 +257,7 @@ describe('posthogRules filtering, hygiene & audit ledger', () => {
     expect(mixSig.weapons['mending-charm'].adjustedKoDelta!).toBeLessThan(-0.4);
     expect(mixSig.weapons['mending-charm'].liveLogLift).toBeLessThan(0);
 
-    const balanceDash = POSTHOG_DASHBOARDS.find(d => d.id === 'nshapes-meta-balance')!;
+    const balanceDash = POSTHOG_DASHBOARDS.find(d => d.id === 'trioevo-meta-balance')!;
     for (const tileId of ['balance-weapon-simpson', 'balance-fighter-parity', 'balance-evolutions']) {
       const tile = balanceDash.tiles.find(t => t.id === tileId)!;
       for (const s of ["properties.outcome = 'won'", "properties.outcome = 'survived'", 'timeout_1star_pct', 'adj_ko_delta_pct']) expect(tile.hogql).toContain(s);
@@ -338,14 +338,14 @@ describe('soloTester mode, E2E bot suppression & loadLocalEnv', () => {
   });
 
   it('loads .env.local before .env without overriding existing process.env vars', () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-env-test-'));
-    const keys = ['NSHAPES_TEST_A', 'NSHAPES_TEST_B', 'NSHAPES_TEST_C', 'NSHAPES_TEST_D'];
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-env-test-'));
+    const keys = ['TRIOEVO_TEST_A', 'TRIOEVO_TEST_B', 'TRIOEVO_TEST_C', 'TRIOEVO_TEST_D'];
     const saved = Object.fromEntries(keys.map(k => [k, process.env[k]]));
     for (const k of keys) delete process.env[k];
     try {
-      process.env.NSHAPES_TEST_A = 'from-shell';
-      fs.writeFileSync(path.join(tmpDir, '.env.local'), ['# comment line', 'NSHAPES_TEST_A=from-local', 'export NSHAPES_TEST_B="quoted value" # trailing comment', "NSHAPES_TEST_C='single-quoted'"].join('\n'), 'utf8');
-      fs.writeFileSync(path.join(tmpDir, '.env'), ['NSHAPES_TEST_B=from-env', 'NSHAPES_TEST_D=fallback-val # inline note'].join('\n'), 'utf8');
+      process.env.TRIOEVO_TEST_A = 'from-shell';
+      fs.writeFileSync(path.join(tmpDir, '.env.local'), ['# comment line', 'TRIOEVO_TEST_A=from-local', 'export TRIOEVO_TEST_B="quoted value" # trailing comment', "TRIOEVO_TEST_C='single-quoted'"].join('\n'), 'utf8');
+      fs.writeFileSync(path.join(tmpDir, '.env'), ['TRIOEVO_TEST_B=from-env', 'TRIOEVO_TEST_D=fallback-val # inline note'].join('\n'), 'utf8');
       loadLocalEnv(tmpDir);
       expect(keys.map(k => process.env[k])).toEqual(['from-shell', 'quoted value', 'single-quoted', 'fallback-val']);
     } finally {

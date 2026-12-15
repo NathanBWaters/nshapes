@@ -84,7 +84,7 @@ describe('Marathon State-of-Balance Benchmark Engine', () => {
     expect(report.m6Campaign.totalLevels).toBe(2);
 
     const md = renderMarathonMarkdown(report);
-    expect(md).toContain('# NShapes Marathon "State of Balance" Report');
+    expect(md).toContain('# TrioEvo Marathon "State of Balance" Report');
     expect(md).toContain('## M1. Exhaustive Weapon Pairs Matrix');
     expect(md).toContain('## M2. Evolutionary Belt');
     expect(md).toContain('## M3. 8 Human Player Archetypes');

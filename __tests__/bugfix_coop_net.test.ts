@@ -136,10 +136,10 @@ describe('BUGFIX coop-net: Social client, copyBuild, moderation, protocol & vide
       MediaStream: class { constructor(public tracks: unknown[]) {} },
       MediaRecorder: class { static isTypeSupported = () => true; state = 'inactive'; start() { throw new Error('codec unsupported'); } },
     }, async () => {
-      const fakeImg = { currentSrc: 'https://nshapes.app/assets/foe.webp', complete: true, naturalWidth: 0, naturalHeight: 0, getAttribute: (k: string) => (k === 'src' ? '/assets/foe.webp' : null) };
+      const fakeImg = { currentSrc: 'https://trioevo.com/assets/foe.webp', complete: true, naturalWidth: 0, naturalHeight: 0, getAttribute: (k: string) => (k === 'src' ? '/assets/foe.webp' : null) };
       const cache = new Map<string, string>();
       await warmDomAssetCache({ querySelectorAll: (sel: string) => (sel === 'img' ? [fakeImg] : []) } as unknown as HTMLElement, cache);
-      expect(cache.get('https://nshapes.app/assets/foe.webp')).toBe('data:image/webp;base64,AAAA');
+      expect(cache.get('https://trioevo.com/assets/foe.webp')).toBe('data:image/webp;base64,AAAA');
       expect(cache.get('/assets/foe.webp')).toBe('data:image/webp;base64,AAAA');
       expect(serializeElementToSvgMarkup(liveEl, '', cache).svgMarkup).toContain('data:image/webp;base64,AAAA');
 
@@ -263,7 +263,7 @@ describe('BUGFIX coop-net: Social client, copyBuild, moderation, protocol & vide
     expect([formatClearTime(NaN), formatClearTime(Infinity)]).toEqual(['0:00.0', '0:00.0']);
     expect(sanitizePaceTrace([{ tMs: Infinity, foeHpPct: NaN, dmg: Infinity }])).toEqual([{ tMs: 0, foeHpPct: 0, dmg: 0 }]);
 
-    mockStorageMap.set('nshapes_social_friends_v1', JSON.stringify([null, 42, { bad: true }, { playerId: 'f1', displayName: 'Buddy', fighter: 'Corgi', friendCode: 'BUD123', addedAt: 1 }]));
+    mockStorageMap.set('trioevo_social_friends_v1', JSON.stringify([null, 42, { bad: true }, { playerId: 'f1', displayName: 'Buddy', fighter: 'Corgi', friendCode: 'BUD123', addedAt: 1 }]));
     expect(SocialProfileStorage.loadFriends().map(f => f.playerId)).toEqual(['f1']);
     expect(() => render(el(SharedReplayLandingModal, {
       visible: true, replay: makeSocialReplay({ stats: { ...makeSocialReplay().stats, stars: -2 } }),
@@ -376,8 +376,8 @@ describe('BUGFIX coop-net: Feedback store, composer, context & deck', () => {
   beforeEach(() => { mockStorageMap.clear(); __resetFeedbackStoreForTests(); });
 
   it('BUG-NET-23: same-ms save + clear does not resurrect deleted entry, flushes are serialized, and array storage is ignored', async () => {
-    mockStorageMap.set('nshapes_item_feedback_entries_v1', '[]');
-    mockStorageMap.set('nshapes_item_feedback_pending_v1', '[]');
+    mockStorageMap.set('trioevo_item_feedback_entries_v1', '[]');
+    mockStorageMap.set('trioevo_item_feedback_pending_v1', '[]');
     expect(getFeedbackSnapshot()).toMatchObject({ entriesByKey: {}, pendingCount: 0 });
 
     const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
@@ -414,7 +414,7 @@ describe('BUGFIX coop-net: Feedback store, composer, context & deck', () => {
         el(FeedbackComposer, { targetType: 'weapon', targetId: 'blast-powder', existing, onSaved: setExisting }),
         el(TouchableOpacity, {
           testID: 'simulate-bg-sync',
-          onPress: () => setExisting(makeFeedbackEntry({ id: 'srv-sync', playerId: 'p1', playerCode: 'NSH-1', authorName: 'Tester', verdict: 'ok', tags: ['hard_to_read'], note: 'Old server note', createdAt: 100, updatedAt: 999_999 }) as never),
+          onPress: () => setExisting(makeFeedbackEntry({ id: 'srv-sync', playerId: 'p1', playerCode: 'TRIO-1', authorName: 'Tester', verdict: 'ok', tags: ['hard_to_read'], note: 'Old server note', createdAt: 100, updatedAt: 999_999 }) as never),
         }, el(Text, null, 'Sync')),
       );
     };
@@ -464,11 +464,11 @@ describe('BUGFIX coop-net: Feedback store, composer, context & deck', () => {
 
   it('BUG-NET-27 (RT-02): corrupted null/non-object entries inside feedback MMKV JSON are stripped without crashing FeedbackDeckScreen', () => {
     __resetFeedbackStoreForTests();
-    mockStorageMap.set('nshapes_item_feedback_entries_v1', JSON.stringify({
+    mockStorageMap.set('trioevo_item_feedback_entries_v1', JSON.stringify({
       'weapon:blast-powder': null, 'weapon:broken': { notValid: true },
-      'weapon:flint-spark': { id: 'ok-1', targetType: 'weapon', targetId: 'flint-spark', targetName: 'Flint Spark', playerId: 'p1', playerCode: 'NSH-1', authorName: 'Mom', verdict: 'love', status: 'addressed', createdAt: 1, updatedAt: 2 },
+      'weapon:flint-spark': { id: 'ok-1', targetType: 'weapon', targetId: 'flint-spark', targetName: 'Flint Spark', playerId: 'p1', playerCode: 'TRIO-1', authorName: 'Mom', verdict: 'love', status: 'addressed', createdAt: 1, updatedAt: 2 },
     }));
-    mockStorageMap.set('nshapes_item_feedback_pending_v1', JSON.stringify({ bad: null, nope: { kind: 'bogus' } }));
+    mockStorageMap.set('trioevo_item_feedback_pending_v1', JSON.stringify({ bad: null, nope: { kind: 'bogus' } }));
 
     const snap = getFeedbackSnapshot();
     expect(Object.keys(snap.entriesByKey)).toEqual(['weapon:flint-spark']);

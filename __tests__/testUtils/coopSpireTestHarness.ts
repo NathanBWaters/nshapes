@@ -382,7 +382,7 @@ export const makePosthogEvent = (
 });
 
 export const makeNormalizedFightRow = (overrides: Partial<NormalizedFightRow> = {}): NormalizedFightRow => ({
-  fightId: `f-${Math.random()}`, distinctId: 'player-1', playerCode: 'NSH-PLAYER1', sessionId: 'sess-1',
+  fightId: `f-${Math.random()}`, distinctId: 'player-1', playerCode: 'TRIO-PLAYER1', sessionId: 'sess-1',
   timestampMs: 1_700_000_000_000, dayKey: '2026-11-10', mode: 'adventure', levelId: '1-1', levelName: 'Meadow',
   levelOrder: 1, world: 1, fighter: 'Wolf', foe: 'Fox', outcome: 'won', stars: 3, durationMs: 45_000, damage: 45,
   dpm: 60, sets: 5, mistakes: 0, triggeredDamageShare: 0.3, medianFindMs: 5000, maxDroughtMs: 7000,

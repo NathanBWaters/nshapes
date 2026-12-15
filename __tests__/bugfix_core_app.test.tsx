@@ -36,7 +36,9 @@ import { getActiveAttributesForRound } from '@/utils/gameConfig';
 import { canObtainWeapon, DEFAULT_EFFECT_CAPS, DEFAULT_PLAYER_STATS, getRandomShopWeapon, WEAPONS } from '@/utils/gameDefinitions';
 import { KeybindingsStorage } from '@/utils/keybindings';
 import { resolveMatch } from '@/utils/matchResolution';
-import { storage } from '@/utils/storage';
+import { createMMKV } from 'react-native-mmkv';
+import { cleanLoadoutId } from '@/rig/loadout';
+import { migrateLegacyStorage, storage } from '@/utils/storage';
 import { createBoolPref } from '@/utils/storageHelpers';
 import { TextSizeStorage } from '@/utils/textSizeStorage';
 import { processWeaponEffects } from '@/utils/weaponEffects';
@@ -306,10 +308,10 @@ describe('Core App Bugfix Regressions', () => {
   });
 
   describe('BUG-CORE-13: MainMenu resolveDojoUrl resolves clean /guide URL without /dojo', () => {
-    it('resolves /nshapes/guide/ when hosted under /nshapes/ and /guide at root', async () => {
+    it('resolves /trioevo/guide/ when hosted under /trioevo/ and /guide at root', async () => {
       await withWebGlobals({}, () => {
-        expect(['/nshapes/', '/nshapes', '/nshapes/dev/adventure', '/'].map(resolveDojoUrl))
-          .toEqual(['/nshapes/guide/', '/nshapes/guide/', '/nshapes/guide/', '/guide']);
+        expect(['/trioevo/', '/trioevo', '/trioevo/dev/adventure', '/'].map(resolveDojoUrl))
+          .toEqual(['/trioevo/guide/', '/trioevo/guide/', '/trioevo/guide/', '/guide']);
       });
     });
   });
@@ -433,7 +435,7 @@ describe('Core App Bugfix Regressions', () => {
     });
 
     it('decodeBase64Url round-trips valid Unicode and rejects malformed/truncated UTF-8 byte sequences', () => {
-      const sample = 'NShapes ★ 🐾 — 100%';
+      const sample = 'TrioEvo ★ 🐾 — 100%';
       expect(decodeBase64Url(encodeBase64Url(sample))).toBe(sample);
       expect(['gA', '_w', '4oI', '7aCA'].map(decodeBase64Url)).toEqual([null, null, null, null]);
     });
@@ -581,6 +583,31 @@ describe('Core App Bugfix Regressions', () => {
       render(<DevAdventure />);
       const props = mockAdventureModeProps.mock.calls[0]?.[0] as { devLevelId?: string; devSeed?: number };
       expect([props?.devLevelId, props?.devSeed]).toEqual([undefined, undefined]);
+    });
+
+    it('migrates legacy pre-rebrand storage keys into trioevo-storage and remaps legacy cosmetic IDs without resurrecting after reset', () => {
+      storage.clearAll();
+      const legacy = createMMKV({ id: 'nshapes-storage' });
+      legacy.clearAll();
+      legacy.set('adventure_v2_save', '{"stars":12}');
+      legacy.set('nshapes_wardrobe_v1', '{"version":3}');
+      legacy.set('nshapes:hud_inspect_tip_seen', '1');
+      legacy.set('sound_enabled', false);
+
+      migrateLegacyStorage();
+
+      expect(storage.getString('adventure_v2_save')).toBe('{"stars":12}');
+      expect(storage.getString('trioevo_wardrobe_v1')).toBe('{"version":3}');
+      expect(storage.getString('trioevo:hud_inspect_tip_seen')).toBe('1');
+      expect(storage.getBoolean('sound_enabled')).toBe(false);
+      expect(legacy.getAllKeys()).toEqual([]);
+
+      // Resetting storage must not resurrect migrated legacy keys
+      storage.clearAll();
+      migrateLegacyStorage();
+      expect(storage.getString('adventure_v2_save')).toBeUndefined();
+
+      expect(cleanLoadoutId('scepter_of_nshapes')).toBe('scepter_of_trioevo');
     });
   });
 });

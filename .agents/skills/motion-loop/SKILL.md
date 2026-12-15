@@ -1,6 +1,6 @@
 ---
 name: motion-loop
-description: Use when adding, changing, reviewing or polishing any animation, transition, effect, juice or game feel in NShapes (Reanimated, fight effects, creature rigs, screen changes, modals), when motion looks mid, robotic, flat, janky, cheap or AI-default, when a state change just pops with no transition, or before calling any motion work done.
+description: Use when adding, changing, reviewing or polishing any animation, transition, effect, juice or game feel in TrioEvo (Reanimated, fight effects, creature rigs, screen changes, modals), when motion looks mid, robotic, flat, janky, cheap or AI-default, when a state change just pops with no transition, or before calling any motion work done.
 ---
 
 # Motion loop
@@ -56,7 +56,7 @@ npm run motion:sheet -- --compare motion-out/fx-hit/before motion-out/fx-hit/r1
 npm run motion:flipbook -- motion-out/fx-hit/before motion-out/fx-hit/r1   # a page a person can watch
 ```
 
-- Dev server: `http://localhost:8099` by default (`.claude/launch.json` → `nshapes-web`, or `npx expo start --web --port 8099`). Another port: `--base http://localhost:PORT` or `MOTION_BASE_URL`.
+- Dev server: `http://localhost:8099` by default (`.claude/launch.json` → `trioevo-web`, or `npx expo start --web --port 8099`). Another port: `--base http://localhost:PORT` or `MOTION_BASE_URL`.
 - One frame is 16 ms. `f12` is 192 ms after the trigger. Say frames in notes.
 - Tokens: `src/utils/motion.ts` (`MS`, `EASE`, `SPRING`, `STAGGER`, `SCALE`, `SQUASH`).
 - Ledger of every surface and its scores: `docs/motion/ledger.md`. Reviews: `docs/motion/reviews/`.

@@ -385,7 +385,7 @@ const encodeM4a = (wavPath: string, m4aPath: string, kbps: number) => {
 
 const main = () => {
   fs.mkdirSync(OUT_LOOPS_DIR, { recursive: true }); fs.mkdirSync(OUT_CUES_DIR, { recursive: true });
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-native-audio-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-native-audio-'));
   let loopBytes = 0, cueBytes = 0;
   try {
     console.log('Rendering seamless biome BGM loops...');

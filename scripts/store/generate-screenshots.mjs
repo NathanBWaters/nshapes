@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Generates Apple App Store & Google Play Store marketing screenshots directly
- * from a production NShapes web bundle (`__DEV__ === false`) using Playwright Chromium.
+ * from a production TrioEvo web bundle (`__DEV__ === false`) using Playwright Chromium.
  * Outputs 8-bit opaque RGB PNGs (colorType=2, Apple ITMS-90717 safe).
  */
 import fs from 'node:fs';
@@ -55,14 +55,14 @@ const clickIfPresent = async (loc, waitMs) => {
 
 function buildScenes(fx) {
   const base = {
-    'nshapes-storage\\spotlight_guides_v1': JSON.stringify({ version: 1, seenIds: [], disabledAll: true }),
-    'nshapes-storage\\sound_enabled': 'true',
-    'nshapes-storage\\music_enabled': 'true',
-    'nshapes-storage\\spire_v1_meta': JSON.stringify(fx.spireMeta),
-    'nshapes-storage\\nshapes_wardrobe_v1': JSON.stringify(fx.wardrobe),
-    nshapes_wardrobe_v1: JSON.stringify(fx.wardrobe),
+    'trioevo-storage\\spotlight_guides_v1': JSON.stringify({ version: 1, seenIds: [], disabledAll: true }),
+    'trioevo-storage\\sound_enabled': 'true',
+    'trioevo-storage\\music_enabled': 'true',
+    'trioevo-storage\\spire_v1_meta': JSON.stringify(fx.spireMeta),
+    'trioevo-storage\\trioevo_wardrobe_v1': JSON.stringify(fx.wardrobe),
+    trioevo_wardrobe_v1: JSON.stringify(fx.wardrobe),
   };
-  const withSave = (save, extra = {}) => ({ ...base, 'nshapes-storage\\adventure_v2_save': JSON.stringify(save), ...extra });
+  const withSave = (save, extra = {}) => ({ ...base, 'trioevo-storage\\adventure_v2_save': JSON.stringify(save), ...extra });
   return [
     {
       slug: '01-combat-combos', eyebrow: 'PATTERN-MATCHING ROGUELIKE', headline: 'Spot 3-Card Matches.\nUnleash Wild Combos.',
@@ -84,7 +84,7 @@ function buildScenes(fx) {
     {
       slug: '04-starfall-summit', eyebrow: 'STARFALL SUMMIT', headline: 'Chart Your Roguelike\nClimb to the Summit',
       accent: '#7CE8D8', bgTop: '#164C64', bgBottom: '#0B2234', url: '/?mode=summit', waitMs: 1100,
-      storage: withSave(fx.richSave, { 'nshapes-storage\\spire_v1_run': JSON.stringify(fx.spireRun) }),
+      storage: withSave(fx.richSave, { 'trioevo-storage\\spire_v1_run': JSON.stringify(fx.spireRun) }),
       setup: async (p) => { await clickIfPresent(p.getByText(/RESUME CLIMB/i).first(), 900); },
     },
     {
@@ -150,7 +150,7 @@ async function main() {
   if (!baseUrl) {
     let distDir = process.env.STORE_SCREENSHOT_DIST || '';
     if (!distDir || !fs.existsSync(path.join(distDir, 'index.html'))) {
-      distDir = tempDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nshapes-store-web-'));
+      distDir = tempDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'trioevo-store-web-'));
       console.log(`Exporting production web bundle to ${distDir} (zero __DEV__ UI)...`);
       execFileSync('npx', ['expo', 'export', '--platform', 'web', '--output-dir', distDir], { cwd: ROOT, stdio: 'inherit' });
     }

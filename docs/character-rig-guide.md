@@ -1,6 +1,6 @@
-# NShapes 2D Skeletal Rig & Style Store Editing Guide
+# TrioEvo 2D Skeletal Rig & Style Store Editing Guide
 
-NShapes' 6 playable fighters (**Orange Tabby**, **Sly Fox**, **Panda**, **Emperor Penguin**, **Corgi**, and **Axolotl**) run on a **100% pure-code front-facing Mashimaro / mochi plush 2D vector skeletal rig** built in `src/rig/`.
+TrioEvo' 6 playable fighters (**Orange Tabby**, **Sly Fox**, **Panda**, **Emperor Penguin**, **Corgi**, and **Axolotl**) run on a **100% pure-code front-facing Mashimaro / mochi plush 2D vector skeletal rig** built in `src/rig/`.
 
 Everything is plain TypeScript data + hand-inked SVG vector shapes with warm dark-espresso outlines (`#231A16`), muted vintage cel shading, dusty-rose plush cheeks (`#E68F88`), and zero default clothes on base characters—every hat, bandana, scarf, vest, eye style, shade, cape, prop, and emote lives in the **100% Free Style Store** and can be previewed side-by-side at **`/dev/rig-studio`**.
 
