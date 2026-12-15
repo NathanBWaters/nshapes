@@ -8,8 +8,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { Easing, type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
-import { PaperSticker } from '@/components/papercraft';
-import { WeaponAvatar } from '@/components/weapons';
+import { WeaponArtIcon } from '@/components/papercraft';
 import { band, sfx } from '@/audio';
 import { beltSynergyAttrSet } from '../ui/synergyMeta';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -430,7 +429,7 @@ const BattleDamageStory: React.FC<Props> = ({
                     accessibilityLabel={`${rowDisplayName}: ${Math.round(src.totalDamage)} damage, ${pct}% of total`}
                   >
                     <View style={[st.iconBadge, { borderColor: isSlotPower ? PAPER.goldDark : src.color }]}>
-                      {weaponObj ? <PaperSticker borderPx={1.5} showShadow={false}><WeaponAvatar weapon={weaponObj} size={24} /></PaperSticker> : isSlotPower ? <Icon name="lorc/anvil-impact" size={16} color={PAPER.goldEdge} /> : <Icon name={src.icon} size={16} color={src.color} />}
+                      {weaponObj ? <WeaponArtIcon weaponId={weaponObj.id} fallbackIcon={weaponObj.icon} size={24} /> : isSlotPower ? <Icon name="lorc/anvil-impact" size={16} color={PAPER.goldEdge} /> : <Icon name={src.icon} size={16} color={src.color} />}
                     </View>
                     <View style={st.rowCenter}>
                       <View style={st.rowLabelLine}>

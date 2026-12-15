@@ -8,14 +8,13 @@ import { Defs, Ellipse, LinearGradient, Path, Stop, Svg } from 'react-native-svg
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
-import { WeaponAvatar } from '@/components/weapons';
 import {
   CraftIcon, ManilaTabs, PaperRibbon, PaperSurface, PaperTextureLayer, WashiTape,
   type CraftIconName, type ManilaTabItem,
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
-import { PassiveArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { sfx } from '@/audio';
 import type { AttributeName, CharacterName, Weapon } from '@/types';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
@@ -451,7 +450,7 @@ export const BattleLoadoutSummaryCard: React.FC<{
               style={[st.slot, st.slotSmall, slot.weapon && st.slotEquippedBase]}
               accessibilityLabel={slot.weapon ? `${slot.weapon.name} equipped` : (slot.accessibleEmptyLabel ?? 'Empty weapon slot')}
             >
-              {slot.weapon ? <WeaponAvatar weapon={slot.weapon} size={28} /> : <Text style={st.slotEmpty}>+</Text>}
+              {slot.weapon ? <WeaponArtIcon weaponId={slot.weapon.id} fallbackIcon={slot.weapon.icon} size={28} /> : <Text style={st.slotEmpty}>+</Text>}
             </TouchableOpacity>
           ))}
         </View>

@@ -26,7 +26,7 @@ const toDim = (v: unknown): string | number | undefined =>
 
 function toWebImgCss(flat: Record<string, unknown> | undefined, resizeMode: ImageResizeMode) {
   const css: Record<string, string | number | undefined> = {
-    display: 'block', maxWidth: 'none', objectFit: OBJECT_FIT[resizeMode] ?? 'contain',
+    position: 'relative', display: 'block', maxWidth: 'none', objectFit: OBJECT_FIT[resizeMode] ?? 'contain',
     userSelect: 'none', WebkitUserDrag: 'none', pointerEvents: 'none', border: 0,
   };
   if (!flat) return css;

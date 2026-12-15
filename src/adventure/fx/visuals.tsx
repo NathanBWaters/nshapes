@@ -15,7 +15,8 @@ import Animated, {
 import { Svg, Circle, Path, Polygon } from 'react-native-svg';
 import { StaticCardFace } from '@/components/Card';
 import { CARD_MOTION } from '@/components/CardMotion';
-import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { resolveWeaponArtId } from '@/components/weapons/weaponMeta';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Card as CardType, WeaponRarity } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -707,7 +708,7 @@ type GhostProps = {
 
 const ClassicGhost: React.FC<GhostProps & { reduced: boolean }> = memo(function ClassicGhost({
   rect, card, broken, how, color, to, order = 0, ms, holdMs = 0, morphSynergy = null,
-  weaponName = null, weaponRarity, reduced,
+  weaponName = null, reduced,
 }) {
   const p = useSharedValue(0);
   const thrown = how === 'throw';
@@ -715,7 +716,7 @@ const ClassicGhost: React.FC<GhostProps & { reduced: boolean }> = memo(function 
   const totalDuration = thrown && holdMs > 0 ? flightDuration + holdMs : flightDuration;
   const flightShare = totalDuration > 0 ? Math.min(1, flightDuration / totalDuration) : 1;
   const morphSpec = morphSynergy ? SYNERGY_CARD_MORPHS[morphSynergy] : null;
-  const glyphSize = Math.max(34, Math.round(unitOf(rect) * 0.78));
+  const glyphSize = Math.max(34, Math.min(96, Math.round(unitOf(rect) * 0.78)));
 
   useEffect(() => {
     if (broken) p.value = withTiming(1, { duration: fxMs(totalDuration), easing: thrown || morphSynergy ? EASE.linear : EASE.impact });
@@ -759,7 +760,8 @@ const ClassicGhost: React.FC<GhostProps & { reduced: boolean }> = memo(function 
       : { opacity: seg(rawT, [0, 0.45, 1], [1, 1, 0]), transform: [{ scale: seg(rawT, [0, 0.3, 1], [1, 1.14, 0.35]) }, { rotate: `${rawT * 16}deg` }] };
   });
 
-  const showClassicWeapon = !thrown && hasWeaponArtwork(weaponName);
+  const artWeaponId = !thrown ? resolveWeaponArtId(weaponName) : null;
+  const showClassicWeapon = Boolean(artWeaponId);
   const showClassicMorph = Boolean(morphSynergy || showClassicWeapon);
   const cardShapesStyle = useAnimatedStyle(() => ({ opacity: !showClassicMorph || thrown ? 1 : seg(p.value, [0, 0.08, 0.24, 1], [1, 0.85, 0.14, 0.05]) }));
   const tint = useAnimatedStyle(() => ({ opacity: thrown ? 0 : showClassicMorph ? seg(p.value, [0, 0.08, 0.22, 0.86, 1], [0, 0.55, 0.95, 0.92, 0]) : seg(p.value, [0, 0.25, 1], [0, 0.85, 0.6]) }));
@@ -777,8 +779,8 @@ const ClassicGhost: React.FC<GhostProps & { reduced: boolean }> = memo(function 
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 12, backgroundColor: morphSpec ? morphSpec.bgTint : how === 'vaporise' ? color : WHITE, ...(morphSpec ? { borderWidth: 2.5, borderColor: morphSpec.accent } : null) }, tint]} />
       {showClassicMorph && (
         <Animated.View pointerEvents="none" testID={morphSynergy ? `fx-card-morph-${morphSynergy}` : 'fx-card-morph-weapon'} style={[StyleSheet.absoluteFill, st.morphCenter, morphStyle]}>
-          {showClassicWeapon
-            ? <View pointerEvents="none" testID="fx-card-morph-weapon-artwork" accessibilityLabel={weaponName!} style={{ width: glyphSize, height: glyphSize }}><WeaponArtwork name={weaponName!} rarity={weaponRarity} /></View>
+          {showClassicWeapon && artWeaponId
+            ? <View pointerEvents="none" testID="fx-card-morph-weapon-artwork" accessibilityLabel={weaponName!} style={{ width: glyphSize, height: glyphSize }}><WeaponArtIcon weaponId={artWeaponId} size={glyphSize} /></View>
             : morphSynergy ? <CardMorphGlyph synergy={morphSynergy} size={glyphSize} /> : null}
         </Animated.View>
       )}

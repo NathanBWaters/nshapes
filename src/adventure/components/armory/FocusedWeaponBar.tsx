@@ -1,7 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { PaperTextureLayer, StitchedButton } from '@/components/papercraft';
-import { WeaponAvatar } from '@/components/weapons';
+import { PaperTextureLayer, StitchedButton, WeaponArtIcon } from '@/components/papercraft';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import type { Weapon } from '@/types';
@@ -70,7 +69,7 @@ export const FocusedWeaponBar: React.FC<FocusedWeaponBarProps> = ({
               const eqW = getArmoryWeapon(eqId, builds);
               return eqW ? (
                 <TouchableOpacity key={eqId} testID={`${testIdPrefix}-swap-slot-${idx}`} onPress={() => onSwapIntoSlot(idx, weapon.id)} style={st.swapChip} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={testIdPrefix === 'camp' ? `Swap ${weapon.name} into slot ${idx + 1}, replacing ${eqW.name}` : `Swap ${weapon.name} in, replacing ${eqW.name}`}>
-                  <WeaponAvatar weapon={eqW} size={22} />
+                  <WeaponArtIcon weaponId={eqW.id} fallbackIcon={eqW.icon} size={22} />
                   <Text style={st.swapChipText} numberOfLines={1}>{testIdPrefix === 'camp' ? `#${idx + 1} ${eqW.name}` : eqW.name}</Text>
                 </TouchableOpacity>
               ) : null;

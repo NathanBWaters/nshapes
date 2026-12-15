@@ -6,7 +6,8 @@ import { EnemyAvatar } from '@/components/enemies';
 import { hasAlienEnemyAssets, toAlienSlug } from '@/components/enemies/alienEnemyRegistry';
 import { ALL_CUSTOM_ENEMY_RIG_NAMES, hasEnemyCreature } from '@/components/enemies/enemyRegistry';
 import { ADVENTURE_WEAPONS } from '@/adventure/data/adventureWeapons';
-import { WeaponAvatar, ALL_CUSTOM_WEAPON_NAMES, getWeaponTapStyle } from '@/components/weapons';
+import { WeaponAvatar, ALL_CUSTOM_WEAPON_NAMES, getWeaponTapStyle, resolveWeaponArtId } from '@/components/weapons';
+import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
 import { useEnemyConductor } from '@/hooks/useEnemyConductor';
 import {
   ENEMY_MOOD_MOTION,
@@ -187,17 +188,21 @@ describe('Custom Enemy Rigs & Procedural Animation Engine', () => {
   });
 });
 
-describe('Custom Weapon Relics & Single-Tap Animation', () => {
-  const uniqueWeaponNames = Array.from(new Set(WEAPONS.map((w) => w.name)));
-
-  it('explicitly covers all 25 unique shared/Free-Play weapons in ALL_CUSTOM_WEAPON_NAMES', () => {
-    expect(uniqueWeaponNames.length).toBe(25);
+describe('Unified NB3 Weapon Stickers & Single-Tap Animation', () => {
+  it('covers 100% of all Armory weapons in ALL_CUSTOM_WEAPON_NAMES and resolves their NB3 stickers by ID or name', () => {
     const customSet = new Set(ALL_CUSTOM_WEAPON_NAMES);
-    const missing = uniqueWeaponNames.filter((name) => !customSet.has(name));
+    const armoryWeapons = ALL_ARMORY_WEAPON_IDS.map((id) => armoryBaseWeapon(id)!);
+    expect(ALL_CUSTOM_WEAPON_NAMES).toHaveLength(ALL_ARMORY_WEAPON_IDS.length);
+    const missing = armoryWeapons.filter((w) => !customSet.has(w.name)).map((w) => w.name);
     expect(missing).toEqual([]);
+    for (const w of armoryWeapons) {
+      expect(resolveWeaponArtId(w)).toBe(w.id);
+      expect(resolveWeaponArtId(w.id)).toBe(w.id);
+      expect(resolveWeaponArtId(w.name)).toBe(w.id);
+    }
   });
 
-  it('gives every Adventure weapon its own relic instead of the generic gem', () => {
+  it('gives every Adventure weapon a dedicated NB3 sticker instead of falling back', () => {
     const custom = new Set(ALL_CUSTOM_WEAPON_NAMES);
     expect(ADVENTURE_WEAPONS.map((w) => w.name).filter((name) => !custom.has(name))).toEqual([]);
   });

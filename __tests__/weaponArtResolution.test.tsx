@@ -3,9 +3,10 @@ import path from 'node:path';
 import React from 'react';
 import { PixelRatio, Platform } from 'react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import { ALL_ARMORY_WEAPON_IDS } from '@/adventure/data/armory';
+import { ALL_ARMORY_WEAPON_IDS, armoryBaseWeapon } from '@/adventure/data/armory';
 import UnlockReveal from '@/adventure/components/UnlockReveal';
 import { createNewSave } from '@/adventure/progress';
+import { WeaponAvatar } from '@/components/weapons';
 import {
   NB3_WEAPON_ICONS,
   NB3_WEAPON_ICONS_HD,
@@ -260,5 +261,32 @@ describe('Dual-Tier Weapon Art Resolution & Automatic Tier Selection', () => {
       'utf8'
     );
     expect(preloadSource).not.toMatch(/NB3_WEAPON_ICONS_HD|weapons-hd/);
+  });
+
+  it('renders the exact same NB3 weapon sticker source inside WeaponAvatar and WeaponArtIcon', () => {
+    Object.defineProperty(Platform, 'OS', { value: 'ios', configurable: true });
+    jest.spyOn(PixelRatio, 'get').mockReturnValue(3);
+
+    const catalyst = armoryBaseWeapon('catalyst-prism')!;
+    const avatarTree = render(<WeaponAvatar weapon={catalyst} size={36} testID="avatar-catalyst" />);
+    const iconTree = render(<WeaponArtIcon weaponId={catalyst.id} fallbackIcon={catalyst.icon} size={36} testID="icon-catalyst" />);
+
+    const avatarImg = avatarTree.UNSAFE_getByType(require('react-native').Image);
+    const iconImg = iconTree.getByTestId('icon-catalyst');
+    expect(avatarImg.props.source).toBe(NB3_WEAPON_ICONS['catalyst-prism']);
+    expect(iconImg.props.source).toBe(NB3_WEAPON_ICONS['catalyst-prism']);
+    avatarTree.unmount();
+    iconTree.unmount();
+  });
+
+  it('sets position: relative on web Nb3Image elements so stickers paint above NineSlicePlate backgrounds', () => {
+    Object.defineProperty(Platform, 'OS', { value: 'web', configurable: true });
+    jest.spyOn(paperTextures, 'resolvePaperTextureUri').mockReturnValue('/assets/catalyst-prism.webp');
+
+    const tree = render(<WeaponArtIcon weaponId="catalyst-prism" size={46} testID="web-catalyst" />);
+    const json = tree.toJSON() as { type?: string; props?: { style?: { position?: string } } } | null;
+    expect(json?.type).toBe('img');
+    expect(json?.props?.style?.position).toBe('relative');
+    tree.unmount();
   });
 });

@@ -13,10 +13,9 @@ import { EASE } from '@/utils/motion';
 import { useColorblind } from '@/utils/cardColors';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
-import { CraftIcon, PaperRibbon, PaperSticker, PaperSurface, StitchedButton, WashiTape } from '@/components/papercraft';
+import { CraftIcon, PaperRibbon, PaperSticker, PaperSurface, StitchedButton, WashiTape, WeaponArtIcon } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
-import { WeaponAvatar } from '@/components/weapons';
 import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { triggerRankSealHaptic, triggerStarStampHaptic } from '@/utils/haptics';
@@ -815,7 +814,7 @@ const LevelResults: React.FC<Props> = ({
                 <View key={b.id} style={st.bountyDoneCard}>
                   <View pointerEvents="none" style={st.darkCardStitch} />
                   <View style={st.bountyDoneRow}>
-                    {reqW ? <WeaponAvatar weapon={reqW} size={22} /> : <Icon name={b.icon} size={18} color={PAPER.goldLight} />}
+                    {reqW ? <WeaponArtIcon weaponId={reqW.id} fallbackIcon={reqW.icon} size={22} /> : <Icon name={b.icon} size={18} color={PAPER.goldLight} />}
                     <Text style={st.rewardText} numberOfLines={1}>{b.name}</Text>
                     <View style={st.bountyCoinRow}>
                       <CraftIcon name="coin" size={14} />
@@ -863,7 +862,7 @@ const LevelResults: React.FC<Props> = ({
               const reqW = b.requiresWeapon ? getArmoryWeapon(b.requiresWeapon) : undefined;
               return (
                 <View key={b.id} style={[st.bountyHookRow, idx > 0 && st.bountyHookRowDivider]}>
-                  {reqW ? <WeaponAvatar weapon={reqW} size={18} /> : <Icon name={b.icon} size={14} color={INK} />}
+                  {reqW ? <WeaponArtIcon weaponId={reqW.id} fallbackIcon={reqW.icon} size={18} /> : <Icon name={b.icon} size={14} color={INK} />}
                   <Text style={st.bountyHookName} numberOfLines={1}>{b.name}</Text>
                   <Text style={st.bountyHookFrac}>{cur}/{b.target}</Text>
                 </View>

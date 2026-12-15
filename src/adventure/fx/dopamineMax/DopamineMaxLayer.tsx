@@ -5,7 +5,7 @@
  */
 import React, { memo, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
+import { hasWeaponArtwork } from '@/components/weapons/weaponMeta';
 import type { WeaponRarity } from '@/types';
 import { armoryBaseWeapon } from '../../data/armory';
 import { getWeaponEvolution } from '../../data/evolutions';

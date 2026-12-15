@@ -1,5 +1,3 @@
-import React from 'react';
-import { renderSvg100, type SvgNode } from '@/components/illustration/primitives';
 import { WeaponRarity } from '@/types';
 import { COLORS } from '@/utils/colors';
 
@@ -12,11 +10,6 @@ export type WeaponTapStyle =
   | 'tome'
   | 'coin'
   | 'connector';
-
-export interface WeaponIllustrationProps {
-  name: string;
-  rarity?: WeaponRarity;
-}
 
 export interface RarityTrimPalette {
   metal: string;
@@ -34,17 +27,4 @@ const RARITY_PALETTES: Record<WeaponRarity, RarityTrimPalette> = {
 
 export function getRarityTrimPalette(rarity: WeaponRarity = 'common'): RarityTrimPalette {
   return RARITY_PALETTES[rarity] ?? RARITY_PALETTES.common;
-}
-
-export interface WeaponRelic {
-  tapStyle: WeaponTapStyle;
-  art: (trim: RarityTrimPalette) => React.ReactElement;
-}
-
-export function relic(
-  tapStyle: WeaponTapStyle,
-  nodes: (trim: RarityTrimPalette) => readonly SvgNode[],
-  ink?: string
-): WeaponRelic {
-  return { tapStyle, art: (trim) => renderSvg100(nodes(trim), ink) };
 }

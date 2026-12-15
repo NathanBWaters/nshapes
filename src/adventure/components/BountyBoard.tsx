@@ -5,9 +5,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Image, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
-import { PaperRibbon, PaperSticker, PaperSurface, StitchedButton, WashiTape } from '@/components/papercraft';
+import { PaperRibbon, PaperSurface, StitchedButton, WashiTape, WeaponArtIcon } from '@/components/papercraft';
 import { NB3_HUB_ASSETS } from '@/components/papercraft/nb3HubAssets';
-import { WeaponAvatar } from '@/components/weapons';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -343,7 +342,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                   onPress={() => { sfx('click'); setExpandedWeapons(prev => ({ ...prev, [item.weaponId]: !prev[item.weaponId] })); }}
                   style={st.groupHead} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ expanded: isExpanded }}
                 >
-                  <View style={st.groupAvatarPlate}><PaperSticker borderPx={1.6}><WeaponAvatar weapon={w} size={28} /></PaperSticker></View>
+                  <View style={st.groupAvatarPlate}><WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={28} /></View>
                   <View style={[st.flexCol, { gap: 3 }]}>
                     <Text style={st.groupName} numberOfLines={1}>{w.name}</Text>
                     <View style={st.pipRow}>
@@ -367,7 +366,7 @@ const BountyBoard: React.FC<BountyBoardProps> = ({
                         if (!eqW) return null;
                         return (
                           <TouchableOpacity key={eqId} onPress={() => { sfx('confirm'); onSwapWeapon(eqId, item.weaponId); setSwappingKey(null); }} style={st.swapChip} activeOpacity={0.82}>
-                            <WeaponAvatar weapon={eqW} size={18} />
+                            <WeaponArtIcon weaponId={eqW.id} fallbackIcon={eqW.icon} size={18} />
                             <Text style={st.swapChipText} numberOfLines={1}>{eqW.name}</Text>
                           </TouchableOpacity>
                         );

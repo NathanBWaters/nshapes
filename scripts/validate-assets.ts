@@ -152,6 +152,53 @@ function extractInlineStyleMaxDim(expr: ts.Expression, consts: ReadonlyMap<strin
   return null;
 }
 
+const WEAPON_ART_FORWARDERS = new Set([
+  'src/components/weapons/WeaponAvatar.tsx',
+  'src/adventure/fx/cardMorphs.tsx',
+]);
+const WEAPON_AVATAR_FORWARDERS = new Set([
+  'src/adventure/components/rewards.tsx',
+]);
+
+function jsxSubtreeHasTag(node: ts.Node, tags: ReadonlySet<string>): string | null {
+  let found: string | null = null;
+  const walk = (n: ts.Node) => {
+    if (found) return;
+    if ((ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) && ts.isIdentifier(n.tagName) && tags.has(n.tagName.text)) {
+      found = n.tagName.text;
+      return;
+    }
+    ts.forEachChild(n, walk);
+  };
+  ts.forEachChild(node, walk);
+  return found;
+}
+
+function auditSingleWeaponArtPipeline(errors: string[]): void {
+  const legacyDir = path.join(ROOT, 'src/components/weapons/illustrations');
+  if (fs.existsSync(legacyDir)) {
+    errors.push('src/components/weapons/illustrations/ must not exist — all weapon visuals must route through the single NB3 <WeaponArtIcon> pipeline.');
+  }
+  const legacyArt = path.join(ROOT, 'src/components/weapons/WeaponArtwork.tsx');
+  if (fs.existsSync(legacyArt)) {
+    errors.push('src/components/weapons/WeaponArtwork.tsx must not exist — render static weapon art via <WeaponArtIcon> and animated flourishes via <WeaponAvatar>.');
+  }
+  const avatarPath = path.join(ROOT, 'src/components/weapons/WeaponAvatar.tsx');
+  if (!fs.existsSync(avatarPath)) {
+    errors.push('src/components/weapons/WeaponAvatar.tsx is missing.');
+    return;
+  }
+  const avatarSrc = fs.readFileSync(avatarPath, 'utf8');
+  if (!/<WeaponArtIcon\b/.test(avatarSrc)) {
+    errors.push('src/components/weapons/WeaponAvatar.tsx must render <WeaponArtIcon> as its sole weapon art visual.');
+  }
+  if (/\bPaperSticker\b/.test(avatarSrc)) {
+    errors.push('src/components/weapons/WeaponAvatar.tsx must not wrap NB3 weapon stickers in <PaperSticker> (die-cut borders are already baked in).');
+  }
+}
+
+const WEAPON_ART_TAGS = new Set(['WeaponArtIcon', 'WeaponAvatar']);
+
 function auditArtIconCallsites(errors: string[], smMaxPx: number) {
   const files = ['src', 'app'].flatMap(d => walkFiles(path.join(ROOT, d))).filter(f => f.endsWith('.ts') || f.endsWith('.tsx'));
   let weaponCalls = 0, passiveCalls = 0, maxWeaponSize = 0, maxPassiveSize = 0, maxWeaponLoc = 'none', maxPassiveLoc = 'none';
@@ -161,7 +208,7 @@ function auditArtIconCallsites(errors: string[], smMaxPx: number) {
     if (!relPath.startsWith('src/components/papercraft/') && /\bNB3_WEAPON_ICONS(?:_HD)?\b/.test(content)) {
       errors.push(`${relPath} references NB3_WEAPON_ICONS directly — render via <WeaponArtIcon> or resolveWeaponArtSource() so automatic sm/hd resolution tiering is never bypassed.`);
     }
-    if (!file.endsWith('.tsx') || (!content.includes('WeaponArtIcon') && !content.includes('PassiveArtIcon'))) continue;
+    if (!file.endsWith('.tsx') || (!content.includes('WeaponArtIcon') && !content.includes('PassiveArtIcon') && !content.includes('WeaponAvatar') && !content.includes('PaperSticker'))) continue;
 
     const sf = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const localConsts = new Map<string, ts.Expression>();
@@ -169,10 +216,20 @@ function auditArtIconCallsites(errors: string[], smMaxPx: number) {
     collect(sf);
 
     const visit = (node: ts.Node) => {
+      if (ts.isJsxElement(node) && ts.isIdentifier(node.openingElement.tagName) && node.openingElement.tagName.text === 'PaperSticker') {
+        const nestedWeapon = jsxSubtreeHasTag(node, WEAPON_ART_TAGS);
+        if (nestedWeapon) {
+          const loc = `${relPath}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`;
+          errors.push(`${loc}: <PaperSticker> wraps <${nestedWeapon}> — remove <PaperSticker> because NB3 weapon stickers already include baked die-cut borders.`);
+        }
+      }
       if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
         const tag = ts.isIdentifier(node.tagName) ? node.tagName.text : '';
-        if (tag === 'WeaponArtIcon' || tag === 'PassiveArtIcon') {
-          let sizeVal: number | null = tag === 'WeaponArtIcon' ? 32 : 18, scaleVal = 1, tierVal: string | null = null, styleMaxDim: number | null = null;
+        const isWeaponTag = tag === 'WeaponArtIcon' || tag === 'WeaponAvatar';
+        if (isWeaponTag || tag === 'PassiveArtIcon') {
+          if (tag === 'WeaponArtIcon' && WEAPON_ART_FORWARDERS.has(relPath)) { ts.forEachChild(node, visit); return; }
+          if (tag === 'WeaponAvatar' && WEAPON_AVATAR_FORWARDERS.has(relPath)) { ts.forEachChild(node, visit); return; }
+          let sizeVal: number | null = isWeaponTag ? 32 : 18, scaleVal = 1, tierVal: string | null = null, styleMaxDim: number | null = null;
           for (const attr of node.attributes.properties) {
             if (!ts.isJsxAttribute(attr) || !ts.isIdentifier(attr.name) || !attr.initializer) continue;
             const expr = ts.isJsxExpression(attr.initializer) ? attr.initializer.expression : undefined;
@@ -185,11 +242,11 @@ function auditArtIconCallsites(errors: string[], smMaxPx: number) {
           if (sizeVal === null) errors.push(`${loc}: <${tag}> uses a non-static \`size\` expression that cannot be resolution-verified. Use a numeric literal, ternary, or local constant so CI can verify Retina sharpness.`);
           else {
             const eff = Math.max(sizeVal, styleMaxDim ?? 0) * scaleVal;
-            if (tag === 'WeaponArtIcon') {
+            if (isWeaponTag) {
               weaponCalls++;
               if (eff > maxWeaponSize) { maxWeaponSize = eff; maxWeaponLoc = loc; }
-              if (tierVal === 'sm' && eff * 2 > smMaxPx) errors.push(`${loc}: <WeaponArtIcon size={${eff}} tier="sm"> forces low-res thumbnail at ${eff * 2}px @2x (> ${smMaxPx}px). Remove tier="sm" to use automatic resolution selection.`);
-              if (tierVal === 'hd' && eff <= 36) errors.push(`${loc}: <WeaponArtIcon size={${eff}} tier="hd"> forces HD hero texture on a tiny ${eff}pt icon. Remove tier="hd" so small icons stay lightweight.`);
+              if (tierVal === 'sm' && eff * 2 > smMaxPx) errors.push(`${loc}: <${tag} size={${eff}} tier="sm"> forces low-res thumbnail at ${eff * 2}px @2x (> ${smMaxPx}px). Remove tier="sm" to use automatic resolution selection.`);
+              if (tierVal === 'hd' && eff <= 36) errors.push(`${loc}: <${tag} size={${eff}} tier="hd"> forces HD hero texture on a tiny ${eff}pt icon. Remove tier="hd" so small icons stay lightweight.`);
             } else { passiveCalls++; if (eff > maxPassiveSize) { maxPassiveSize = eff; maxPassiveLoc = loc; } }
           }
         }
@@ -257,6 +314,7 @@ function main(): void {
   for (const slug of weaponHdAssets.keys()) if (!armorySet.has(slug)) errors.push(`Orphan hd weapon asset assets/papercraft/weapons-hd/${slug}.webp is not in ALL_ARMORY_WEAPON_IDS.`);
   if (weaponSmTotalBytes > BUDGETS.weaponSmTotalMaxBytes) errors.push(`assets/papercraft/weapons/ total size is ${fmtKb(weaponSmTotalBytes)} (budget <= ${fmtKb(BUDGETS.weaponSmTotalMaxBytes)}).`);
 
+  auditSingleWeaponArtPipeline(errors);
   const cs = auditArtIconCallsites(errors, wm.smMaxPx);
   const reqWpnPx = Math.floor(cs.maxWeaponSize * BUDGETS.minRetinaDensityRatio);
   if (Number.isFinite(minWeaponHdMajorPx) && reqWpnPx > minWeaponHdMajorPx) errors.push(`Largest <WeaponArtIcon> is ${cs.maxWeaponSize}pt at ${cs.maxWeaponLoc} (requires >= ${reqWpnPx}px at ${BUDGETS.minRetinaDensityRatio}× Retina), but smallest HD weapon asset is only ${minWeaponHdMajorPx}px.`);

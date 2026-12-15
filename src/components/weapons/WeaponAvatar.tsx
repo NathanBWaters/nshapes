@@ -5,7 +5,7 @@ import Animated, {
   withDelay, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { renderSvg100, type SvgNode } from '@/components/illustration/primitives';
-import { PaperSticker } from '@/components/papercraft/PaperSticker';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { Weapon, WeaponRarity } from '@/types';
@@ -14,7 +14,7 @@ import {
   ACCESSIBLE, EASE, SPRING, SQUASH_TIER, STAYS, WEAPON_FX, exitMs, volumeScale,
 } from '@/utils/motion';
 import { getRarityTrimPalette, RarityTrimPalette, WeaponTapStyle } from './types';
-import { getWeaponTapStyle, WeaponArtwork } from './WeaponArtwork';
+import { getWeaponTapStyle, resolveWeaponArtId } from './weaponMeta';
 
 const INK = '#161412';
 const Y = COLORS.actionYellow;
@@ -30,7 +30,6 @@ interface WeaponAvatarProps {
   interactive?: boolean;
   triggerKey?: number;
   onPress?: () => void;
-  paperCutout?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -117,15 +116,17 @@ const getBurstSecondary = (tapStyle: WeaponTapStyle, trim: RarityTrimPalette): r
 
 export const WeaponAvatar: React.FC<WeaponAvatarProps> = memo(function WeaponAvatar({
   weapon, rarity: rarityOverride, size = 32, interactive = false,
-  triggerKey, onPress, paperCutout = true, style, testID,
+  triggerKey, onPress, style, testID,
 }) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
 
   const weaponName = typeof weapon === 'string' ? weapon : weapon?.name ?? 'Field Stone';
+  const weaponId = resolveWeaponArtId(weapon) ?? (typeof weapon === 'object' && weapon ? weapon.id : 'field-stone');
+  const fallbackIcon = typeof weapon === 'object' && weapon ? weapon.icon : undefined;
   const resolvedRarity: WeaponRarity =
     rarityOverride ?? (typeof weapon === 'object' && weapon ? weapon.rarity : 'common');
-  const tapStyle: WeaponTapStyle = useMemo(() => getWeaponTapStyle(weaponName), [weaponName]);
+  const tapStyle: WeaponTapStyle = useMemo(() => getWeaponTapStyle(weapon ?? weaponName), [weapon, weaponName]);
   const trim = useMemo(() => getRarityTrimPalette(resolvedRarity), [resolvedRarity]);
 
   const tx = useSharedValue(0);
@@ -299,9 +300,7 @@ export const WeaponAvatar: React.FC<WeaponAvatarProps> = memo(function WeaponAva
     >
       {!primaryInFront && primaryBurstNode}
       <Animated.View style={[StyleSheet.absoluteFill, artworkAnimatedStyle]}>
-        <PaperSticker borderPx={size >= 36 ? 2.8 : size >= 24 ? 2.2 : 1.5} enabled={paperCutout} fill>
-          <WeaponArtwork name={weaponName} rarity={resolvedRarity} />
-        </PaperSticker>
+        <WeaponArtIcon weaponId={weaponId} fallbackIcon={fallbackIcon} size={size} />
       </Animated.View>
       {primaryInFront && primaryBurstNode}
       <Animated.View pointerEvents="none" testID={`weapon-burst-secondary-${tapStyle}`} style={[StyleSheet.absoluteFill, secondaryBurstStyle]}>

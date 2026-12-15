@@ -9,8 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Circle, Svg } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
-import { PaperTextureLayer } from '@/components/papercraft';
-import { WeaponAvatar } from '@/components/weapons';
+import { PaperTextureLayer, WeaponArtIcon } from '@/components/papercraft';
 import { band } from '@/audio';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -115,7 +114,7 @@ export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
     <Animated.View pointerEvents="none" style={[st.banner, style]} testID="evolution-banner">
       <PaperTextureLayer tone="navy" />
       <View style={st.bannerVisual}>
-        {!isMulti && first.weapon && <View style={st.bannerWeapon}><WeaponAvatar weapon={first.weapon} size={26} interactive={false} /></View>}
+        {!isMulti && first.weapon && <View style={st.bannerWeapon}><WeaponArtIcon weaponId={first.weapon.id} fallbackIcon={first.weapon.icon} size={26} /></View>}
         <View style={[st.bannerIcon, !isMulti && first.weapon && st.bannerIconOverlap]}>
           <Icon name={isMulti ? 'lorc/crystal-shine' : first.icon} size={26} color={INK} />
         </View>

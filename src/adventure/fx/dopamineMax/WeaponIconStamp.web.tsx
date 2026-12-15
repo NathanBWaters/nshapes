@@ -13,7 +13,8 @@ import React, { memo, useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import Icon, { type IconName } from '@/components/Icon';
-import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { resolveWeaponArtId } from '@/components/weapons/weaponMeta';
 import type { WeaponRarity } from '@/types';
 import { ACCESSIBLE } from '@/utils/motion';
 import { fxMs } from '../clock';
@@ -276,13 +277,14 @@ const runWaapi = (el: HTMLDivElement | null, kf: Keyframe[], duration: number, d
 };
 
 export const WeaponIconStamp: React.FC<WeaponIconStampProps> = memo(function WeaponIconStamp({
-  rect, weaponName, weaponRarity = 'common', icon, primaryColor, secondaryColor, coreColor,
+  rect, weaponName, icon, primaryColor, secondaryColor, coreColor,
   variant = 'morph', ms, delayMs = 0, reduced, testID = 'weapon-icon-stamp',
 }) {
   const systemReduced = useReducedMotion();
   const isReduced = reduced ?? systemReduced;
   const isOver = variant === 'over-particles';
-  const showWeaponArt = hasWeaponArtwork(weaponName);
+  const artWeaponId = resolveWeaponArtId(weaponName);
+  const showWeaponArt = Boolean(artWeaponId);
   const isCrown = !showWeaponArt && (icon === 'lorc/crown-coin' || icon === 'lorc/crown');
 
   const w = Math.max(1, Number.isFinite(rect.w) ? rect.w : 1);
@@ -404,9 +406,9 @@ export const WeaponIconStamp: React.FC<WeaponIconStampProps> = memo(function Wea
       <div ref={medRef} data-testid={`${testID}-medallion`} style={boxStyle}>
         {medallionUri && <img src={medallionUri} alt="" decoding="sync" draggable={false} style={imgStyle} />}
         <View pointerEvents="none" style={st.iconCenter}>
-          {showWeaponArt ? (
+          {showWeaponArt && artWeaponId ? (
             <View pointerEvents="none" testID={`${testID}-weapon-artwork`} accessibilityLabel={weaponName!} style={{ width: artworkSize, height: artworkSize }}>
-              <WeaponArtwork name={weaponName!} rarity={weaponRarity} />
+              <WeaponArtIcon weaponId={artWeaponId} fallbackIcon={icon} size={artworkSize} />
             </View>
           ) : !isCrown && icon ? (
             <Icon name={icon} size={iconSize} color={DEFAULT_INK} noShadow />

@@ -3,7 +3,8 @@ import React from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polygon, Rect } from 'react-native-svg';
 import type { IconName } from '@/components/Icon';
-import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { resolveWeaponArtId } from '@/components/weapons/weaponMeta';
 import type { Card, WeaponRarity } from '@/types';
 import { getWeaponSynergyProfile, SYNERGY_ATTR_META } from '../data/synergy';
 import { isCardCrackedSticky, isCardHazard, isCardMarked, isCardSticky, type BountyState } from '../engine/cardPredicates';
@@ -163,10 +164,15 @@ const renderShape = (s: ShapeDesc, key: number): React.ReactNode => {
 };
 
 export const CardMorphGlyph: React.FC<{ synergy: SynergyAttrId; size: number; weaponName?: string | null; weaponRarity?: WeaponRarity }> = ({
-  synergy, size, weaponName, weaponRarity,
+  synergy, size, weaponName,
 }) => {
-  if (hasWeaponArtwork(weaponName)) {
-    return <View pointerEvents="none" style={{ width: size, height: size }}><WeaponArtwork name={weaponName} rarity={weaponRarity} /></View>;
+  const artWeaponId = resolveWeaponArtId(weaponName);
+  if (artWeaponId) {
+    return (
+      <View pointerEvents="none" style={{ width: size, height: size }}>
+        <WeaponArtIcon weaponId={artWeaponId} size={size} />
+      </View>
+    );
   }
   const shapes = GLYPH_SHAPES[synergy];
   if (shapes) return <Svg width={size} height={size} viewBox="0 0 80 80">{shapes.map((s, i) => renderShape(s, i))}</Svg>;

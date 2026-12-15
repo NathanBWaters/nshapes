@@ -8,10 +8,9 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Icon from '@/components/Icon';
 import { EvoHudPill } from '@/components/EvoBadge';
 import { MotionModal } from '@/components/MotionModal';
-import { CorrugatedFrame, PaperTextureLayer, PassiveArtIcon, StitchedButton } from '@/components/papercraft';
+import { CorrugatedFrame, PaperTextureLayer, PassiveArtIcon, StitchedButton, WeaponArtIcon } from '@/components/papercraft';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
-import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS, PAPER, RADIUS, concentricRadius } from '@/utils/colors';
@@ -250,7 +249,7 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
                   return (
                     <View key={evo.evolutionId} testID={`inspector-evo-${evo.weaponId}`} style={[st.passiveCard, d.isActive && st.passiveFocus, d.isAlmost && st.evoAlmostCard]}>
                       <View style={st.rowCenter}>
-                        {weapon && <WeaponAvatar weapon={weapon} size={22} interactive={false} />}
+                        {weapon && <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={22} />}
                         <Icon name={evo.icon} size={16} color={d.isActive ? TONE.evoReady : TONE.combo} />
                         <Text style={[st.cardTitle, { fontSize: scaleText(14, textScale) }]} numberOfLines={1}>{evo.evolutionName}</Text>
                         <Text style={[st.evoStatusTag, d.isActive && st.evoStatusActive, d.isAlmost && st.evoStatusAlmost, d.isCooldown && st.evoStatusCooldown]}>{d.badgeText}</Text>

@@ -14,8 +14,7 @@ import { Circle, Path, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
-import { WeaponAvatar, WeaponArtwork } from '@/components/weapons';
-import { CraftIcon, NB3_ASSETS, PaperRibbon, PaperSurface, PassiveArtIcon, StitchedButton, TornBanner } from '@/components/papercraft';
+import { CraftIcon, NB3_ASSETS, PaperRibbon, PaperSurface, PassiveArtIcon, StitchedButton, TornBanner, WeaponArtIcon } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -153,15 +152,6 @@ function useProgressiveCount(total: number, initialCount: number, stepCount: num
   return [IS_JEST_ENV ? total : Math.min(total, Math.max(floor, count)), flushAll];
 }
 
-const StaticWeaponEmblem: React.FC<{ weapon: Weapon; size: number }> = React.memo(function StaticWeaponEmblem({ weapon, size }) {
-  if (typeof WeaponArtwork !== 'function') return <WeaponAvatar weapon={weapon} size={size} />;
-  return (
-    <View style={[st.staticWeaponWrap, { width: size, height: size }]} accessibilityRole="image" accessibilityLabel={`${weapon.name} (${weapon.rarity})`}>
-      <WeaponArtwork name={weapon.name} rarity={weapon.rarity} />
-    </View>
-  );
-});
-
 const FighterPickerTile: React.FC<{
   name: CharacterName; passives: readonly PassiveId[]; selected: boolean; recommended: boolean; onSelect: (name: CharacterName) => void;
 }> = React.memo(function FighterPickerTile({ name, passives, selected, recommended, onSelect }) {
@@ -227,7 +217,7 @@ const ArmoryCarouselTile: React.FC<{
       <NineSlicePlate source={isViewing ? NB3_BATTLE_UI_ASSETS.briefingWeaponCardSelected : NB3_BATTLE_UI_ASSETS.briefingWeaponCard} slice={plateCfg.slice} edgeWidth={plateCfg.edgeWidth} style={st.charmNb3Plate} />
       {isViewing && (<><View pointerEvents="none" style={st.viewingMarkerHidden} testID={`charm-viewing-${id}`} /><View pointerEvents="none" style={st.viewingEmeraldBar} /></>)}
       {isEquipped && <View style={st.equippedBadge} testID={`charm-equipped-${id}`}><CraftIcon name="check-badge" size={21} sticker /></View>}
-      <StaticWeaponEmblem weapon={weapon} size={46} />
+      <WeaponArtIcon weaponId={weapon.id} fallbackIcon={weapon.icon} size={46} />
       <Text style={[st.fighterName, { textAlign: 'center' }]} numberOfLines={2}>{weapon.name}{weaponLevelSuffix(wLevel)}</Text>
       {evolutionsOn && evoUnlockedCount > 0 && (
         <View style={st.evoPips}>{Array.from({ length: evoUnlockedCount }, (_, pip) => <View key={pip} style={[st.evoPipDot, st.evoPipDotOn]} />)}</View>
@@ -308,7 +298,7 @@ const LoadoutBeltSection: React.FC<{
                   style={[st.slot, st.slotEquippedBase, isInspected && st.slotSelected, isBenched && st.slotBenched]}
                   accessibilityLabel={`${w.name}, equipped${isBenched ? ', paused by Compact Belt challenge' : ''}. Tap to inspect${canDragReorder ? ', or drag sideways to reorder' : ''}`}>
                   <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.briefingWeaponCard} slice={NB3_BATTLE_UI_SLICES.briefingWeaponCard.slice} edgeWidth={{ top: 10, right: 10, bottom: 11, left: 10 }} style={st.slotNb3Plate} />
-                  <StaticWeaponEmblem weapon={w} size={36} />
+                  <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={36} />
                   {hasEvo && !isBenched && <View style={st.slotEvoDot}><CraftIcon name="sparkles" size={11} /></View>}
                   {isBenched && <View style={st.slotBenchedBadge} pointerEvents="none"><Text style={st.slotBenchedBadgeText}>OFF</Text></View>}
                 </TouchableOpacity>
@@ -1621,7 +1611,6 @@ const st = StyleSheet.create({
   fighterName: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.ink },
   rec: { position: 'absolute', top: -6, right: -4, backgroundColor: PAPER.teal, borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, borderWidth: 1, borderColor: PAPER.tealDark },
   recText: { fontSize: 11, fontWeight: '900', color: COLORS.canvasWhite, letterSpacing: 0.4 },
-  staticWeaponWrap: { position: 'relative', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   charm: { width: 96, alignItems: 'center', paddingHorizontal: 8, paddingVertical: 9, borderRadius: 12, backgroundColor: 'transparent', gap: 3.5, position: 'relative', overflow: 'visible' },
   charmNb3Plate: { top: -3, left: -3, right: -3, bottom: -4, zIndex: 0 },
   charmEquipped: { backgroundColor: 'transparent' },

@@ -7,9 +7,8 @@ import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import type { Weapon } from '@/types';
 import Icon from '@/components/Icon';
-import { WeaponAvatar } from '@/components/weapons';
 import { MotionModal } from '@/components/MotionModal';
-import { CorrugatedFrame, PaperTextureLayer, StitchedButton } from '@/components/papercraft';
+import { CorrugatedFrame, PaperTextureLayer, StitchedButton, WeaponArtIcon } from '@/components/papercraft';
 import { useModalMotion } from '@/components/ScreenTransition';
 import type { WardrobeLoadout } from '@/rig/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -142,7 +141,7 @@ const SharedReplayLandingModal: React.FC<SharedReplayLandingModalProps> = ({
                         if (!w) return null;
                         return (
                           <TouchableOpacity key={`${bw.id}-${idx}`} testID={`shared-replay-weapon-${bw.id}`} style={st.weaponChip} hitSlop={SOCIAL_HIT_SLOP} activeOpacity={0.85} onPress={() => { sfx('click'); setInspected({ weapon: w, entry: bw }); }}>
-                            <WeaponAvatar weapon={w} size={18} />
+                            <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={18} />
                             <Text style={st.weaponName}>{weaponSnapshotById.get(bw.id) ?? w.name}</Text>
                             {bw.level > 1 && <Text style={st.weaponLv}>Lv{bw.level}</Text>}
                           </TouchableOpacity>

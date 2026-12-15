@@ -6,7 +6,7 @@ import React, { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
-import { WeaponAvatar } from '@/components/weapons';
+import { WeaponArtIcon } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Weapon } from '@/types';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -98,7 +98,7 @@ export const WeaponUpgradeCelebration: React.FC<WeaponUpgradeCelebrationProps> =
   return (
     <Animated.View style={[st.celebCard, cardAnim]} testID={testID}>
       <View style={st.celebHeader}>
-        <Animated.View style={avatarAnim}><WeaponAvatar weapon={upgradedWeapon} size={44} /></Animated.View>
+        <Animated.View style={avatarAnim}><WeaponArtIcon weaponId={upgradedWeapon.id} fallbackIcon={upgradedWeapon.icon} size={44} /></Animated.View>
         <View style={[FLEX_MIN, { gap: 3 }]}>
           <View style={st.celebEyebrowRow}><Icon name="delapouite/sparkles" size={13} color="#0F766E" noShadow /><Text style={st.celebEyebrow}>{sourceLabel}</Text></View>
           <View style={st.celebTitleRow}>

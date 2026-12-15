@@ -4,7 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
-import { WeaponAvatar } from '@/components/weapons';
+import { WeaponArtIcon } from '@/components/papercraft';
 import type { CharacterName } from '@/types';
 import { COLORS } from '@/utils/colors';
 import { getArmoryWeapon } from '../data/armory';
@@ -174,7 +174,7 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
                   const w = getArmoryWeapon(id, builds);
                   return w ? (
                     <TouchableOpacity key={id} testID={`training-swap-weapon-${id}`} onPress={() => actions?.onToggleWeapon?.(id)} style={[st.swapItem, heldWeaponIds.has(id) && st.swapItemOn]}>
-                      <WeaponAvatar weapon={w} size={18} />
+                      <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={18} />
                       <Text style={st.swapItemText}>{w.name}</Text>
                     </TouchableOpacity>
                   ) : null;

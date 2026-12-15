@@ -61,7 +61,7 @@ describe('Papercraft Die-Cut Stickers & Standees', () => {
     sticker.unmount();
   });
 
-  it('wires PaperStandee / PaperSticker across FighterAvatar, EnemyAvatar, WeaponAvatar & CosmeticThumb (and disables in silhouette mode)', () => {
+  it('wires PaperStandee / PaperSticker across FighterAvatar, EnemyAvatar & CosmeticThumb (and renders baked-border NB3 WeaponAvatar)', () => {
     const fighterStage = render(
       <FighterAvatar character="Orange Tabby" size={72} animate={false} testID="fighter-stage" />
     );

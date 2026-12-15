@@ -6,7 +6,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { WeaponAvatar } from '@/components/weapons';
+import { WeaponArtIcon } from '@/components/papercraft';
 import WeaponExplainer from '@/adventure/components/WeaponExplainer';
 import { FighterPassivesList } from '@/adventure/components/SharedCards';
 import { getSynergyAttrMeta } from '@/adventure/ui/synergyMeta';
@@ -51,7 +51,7 @@ export const FeedbackItemCard: React.FC<FeedbackItemCardProps> = ({ item, compac
     }
     return (
       <View style={fbSt.card} testID={`feedback-preview-weapon-${item.targetId}`}>
-        <CardHeader media={<WeaponAvatar weapon={item.weapon} size={42} />} title={item.name} subtitle={item.subtitle} />
+        <CardHeader media={<WeaponArtIcon weaponId={item.weapon.id} fallbackIcon={item.weapon.icon} size={42} />} title={item.name} subtitle={item.subtitle} />
         <Text style={st.body}>{item.copyText}</Text>
       </View>
     );

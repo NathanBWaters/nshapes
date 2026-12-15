@@ -86,7 +86,7 @@ describe('Disney-style 30-node Synergy Card Exit Morphs', () => {
     expect(ghostView.getByTestId('fx-ghost')).toBeTruthy();
     expect(ghostView.getByTestId('fx-card-morph-destruction')).toBeTruthy();
 
-    // When a weapon breaks a card in Classic mode, Ghost renders the weapon's own <WeaponArtwork> SVG
+    // When a weapon breaks a card in Classic mode, Ghost renders the weapon's unified NB3 sticker
     const weaponGhostView = render(
       <Ghost
         rect={rect}

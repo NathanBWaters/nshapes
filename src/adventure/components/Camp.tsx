@@ -9,7 +9,7 @@ import { Circle, Defs, Ellipse, Line, Path, RadialGradient, Rect, Stop, Svg } fr
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import Icon, { type IconName } from '@/components/Icon';
 import {
-  CraftIcon, ManilaTabs, PaperRibbon, PaperSticker, PaperSurface, PaperTextureLayer, StitchedButton, WashiTape,
+  CraftIcon, ManilaTabs, PaperRibbon, PaperSticker, PaperSurface, PaperTextureLayer, StitchedButton, WashiTape, WeaponArtIcon,
   type CraftIconName, type ManilaTabItem,
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
@@ -630,7 +630,7 @@ const Camp: React.FC<Props> = ({
                       <PaperSurface tone="cream" stitched stitchInset={4} elevation="sm" radius={13} borderWidth={1.75} borderColor={PAPER.kraftRim} style={st.cardLedge} contentStyle={st.tuningCardContent}>
                         <SpotlightTarget id="workshop:weapon-tuning" enabled={idx === 0} scrollRef={campScrollRef}>
                           <View testID={`camp-weapon-upgrade-${base.id}`} style={[ROW, { gap: 10 }]}>
-                            <View style={st.upgradeIconBox}><PaperSticker borderPx={1.6}><WeaponAvatar weapon={w} size={30} interactive /></PaperSticker></View>
+                            <View style={st.upgradeIconBox}><WeaponAvatar weapon={w} size={30} interactive /></View>
                             <View style={[FLEX_MIN, { gap: 3 }]}>
                               <Text style={st.fighterName} numberOfLines={1}>{w.name} · Lv {level}</Text>
                               <View style={{ flexDirection: 'row', gap: 3 }} accessibilityLabel={`Level ${level} of ${MAX_WEAPON_LEVEL}`}>
@@ -708,7 +708,7 @@ const Camp: React.FC<Props> = ({
                           <DraggableBeltSlot index={i} hasWeapon={Boolean(w)} enabled={canDragReorder} unlockedCount={charms.length} dragController={beltDrag} skipLayoutMeasurement dropRingTestID={`camp-slot-drop-ring-${i}`}>
                             <AnimatedBeltSlot weaponId={id ?? null} reduced={reducedMotion}>
                               <TouchableOpacity testID={`camp-slot-${i}`} disabled={!w} onPress={() => { setLockedSlotTip(null); if (!id) { setSelectedSlot(null); return; } sfx('click'); setSelectedSlot(i); setArmoryFocus(id); }} activeOpacity={0.85} accessibilityLabel={w ? `Slot ${i + 1}: ${w.name}. Tap${canDragReorder ? ' or drag sideways' : ''} to reorder` : `Empty slot ${i + 1}`} style={[st.slot, w && st.slotFilled, isSel && st.slotSelected]}>
-                                {w ? <WeaponAvatar weapon={w} size={26} /> : <Text style={st.slotEmpty}>+</Text>}
+                                {w ? <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={26} /> : <Text style={st.slotEmpty}>+</Text>}
                                 {Boolean(id && equippedEvolutionOf(save, id)) && <View style={st.slotEvoDot}><Icon name="lorc/crystal-shine" size={9} color="#7C3AED" noShadow /></View>}
                               </TouchableOpacity>
                             </AnimatedBeltSlot>
@@ -1046,7 +1046,7 @@ const CampArmoryTile: React.FC<{
     <TouchableOpacity testID={`camp-armory-${w.id}`} onPress={handlePress} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ selected: equipped }} accessibilityLabel={`${w.name}${equipped ? `, equipped in slot ${slot + 1}` : ''}${isViewing ? ', viewing details' : ''}. Tap to inspect, double-tap to ${equipped ? 'unequip' : 'equip'}`} style={[st.armoryItem, isViewing && (equipped ? st.armoryItemViewingEquipped : st.armoryItemViewing)]}>
       <NineSlicePlate source={NB3_HUB_ASSETS.cardCream} slice={NB3_HUB_SLICES.cardCream.slice} edgeWidth={NB3_HUB_SLICES.cardCream.edgeWidth} />
       {equipped && <View style={st.armoryEquippedBadge} testID={`camp-armory-equipped-${w.id}`}><Text style={st.armoryEquippedBadgeText}>✓ {slot + 1}</Text></View>}
-      <PaperSticker borderPx={1.6}><WeaponAvatar weapon={w} size={34} triggerKey={tapCount > 0 ? tapCount : undefined} /></PaperSticker>
+      <WeaponAvatar weapon={w} size={34} triggerKey={tapCount > 0 ? tapCount : undefined} />
       <Text style={st.armoryName} numberOfLines={1}>{w.name}</Text>
       <View style={st.tileMetaRow}>
         <Text style={st.armoryLevelText} numberOfLines={1}>Lv {wLevel}</Text>

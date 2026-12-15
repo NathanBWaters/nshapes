@@ -11,7 +11,7 @@ import GameBoard from '@/components/GameBoard';
 import HintButton from '@/components/HintButton';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
-import { CorrugatedFrame, CraftIcon, PaperTextureLayer, PaperTitle } from '@/components/papercraft';
+import { CorrugatedFrame, CraftIcon, PaperTextureLayer, PaperTitle, WeaponArtIcon } from '@/components/papercraft';
 import { NB3_BATTLE_UI_ASSETS } from '@/components/papercraft/nb3BattleUiAssets';
 import { RollingNumber } from '@/components/RollingNumber';
 import { PauseAudioPills, SettingsSheet } from '@/components/SettingsSheet';
@@ -21,7 +21,6 @@ import { FighterAvatar } from '@/components/fighters';
 import { FighterBuildAura, deriveBuildTheme } from '@/components/fighters/FighterBuildAura';
 import { createEmptyLoadout } from '@/rig/wardrobeStore';
 import type { WardrobeLoadout } from '@/rig/types';
-import { WeaponAvatar } from '@/components/weapons';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { useKeepAwake } from '@/hooks/useKeepAwake';
@@ -2310,7 +2309,7 @@ const AdventureRun: React.FC<Props> = ({
                           onPress={() => openWeaponInspect(w)} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`Inspect ${w.name}`}
                         >
                           <View style={st.wideWeaponHead}>
-                            <WeaponAvatar weapon={w} size={20} />
+                            <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={20} />
                             <Text style={st.wideWeaponName} numberOfLines={1}>{w.name}{weaponLevelSuffix(lv)}</Text>
                             {ctr && <Text style={st.wideWeaponCounter}>÷3</Text>}
                             {beltLiveBadges?.[w.id] ? (
@@ -2532,7 +2531,7 @@ const AdventureRun: React.FC<Props> = ({
                 <View style={st.gearRow}>
                   {run.weapons.map((w, i) => (
                     <TouchableOpacity key={i} style={st.gearChip} onPress={() => { setPaused(false); openWeaponInspect(w); }} activeOpacity={0.75} accessibilityRole="button" accessibilityLabel={`Inspect ${w.name}`}>
-                      <WeaponAvatar weapon={w} size={20} />
+                      <WeaponArtIcon weaponId={w.id} fallbackIcon={w.icon} size={20} />
                       <Text style={st.gearText} numberOfLines={1}>{w.name}{weaponLevelSuffix(run.weaponBuilds[w.id]?.level ?? 1)}</Text>
                     </TouchableOpacity>
                   ))}

@@ -7,10 +7,9 @@ import { StyleSheet, Text, View, type ScrollView } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import Icon, { type IconName } from '@/components/Icon';
-import { PaperRibbon, PaperSticker, PaperSurface, StitchedButton, TornBanner, WashiTape } from '@/components/papercraft';
+import { PaperRibbon, PaperSurface, StitchedButton, TornBanner, WashiTape, WeaponArtIcon } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
-import { WeaponAvatar } from '@/components/weapons';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
@@ -706,7 +705,7 @@ const SpireRewardScreen: React.FC<Props> = ({
                       <View pointerEvents="none" style={st.evoCardStitch} />
                       <View style={st.evoCardHead}>
                         {parentWeapon ? (
-                          <PaperSticker borderPx={1.5}><WeaponAvatar weapon={parentWeapon} size={28} /></PaperSticker>
+                          <WeaponArtIcon weaponId={parentWeapon.id} fallbackIcon={parentWeapon.icon} size={28} />
                         ) : (
                           <Icon name={def.icon} size={22} color="#6D28D9" noShadow />
                         )}

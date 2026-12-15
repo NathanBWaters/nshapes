@@ -154,14 +154,14 @@ describe('WeaponIconStamp component', () => {
     utils.unmount();
   });
 
-  it('renders the real <WeaponArtwork> SVG when weaponName matches a weapon and skips monochrome <Icon>', () => {
+  it('renders the unified NB3 <WeaponArtIcon> sticker when weaponName matches a weapon and skips monochrome <Icon>', () => {
     const utils = render(<WeaponIconStamp rect={SAMPLE_RECT} weaponName="Glass Sword" weaponRarity="rare" icon="lorc/bright-explosion" primaryColor="#38BDF8" secondaryColor="#0284C7" coreColor="#FFFDF5" variant="over-particles" testID="weapon-art-stamp" />);
     const artNode = utils.getByTestId('weapon-art-stamp-weapon-artwork');
     expect([artNode.props.accessibilityLabel, artNode.props.pointerEvents, mockIconCalls.length]).toEqual(['Glass Sword', 'none', 0]);
     utils.unmount();
   });
 
-  it('resolves real <WeaponArtwork> for 100% of all 60 Armory weapons and their evolutions', () => {
+  it('resolves unified NB3 weapon art for 100% of all Armory weapons and their evolutions', () => {
     expect(ALL_ARMORY_WEAPON_IDS.length).toBeGreaterThanOrEqual(56);
     for (const id of ALL_ARMORY_WEAPON_IDS) {
       const base = armoryBaseWeapon(id)!;

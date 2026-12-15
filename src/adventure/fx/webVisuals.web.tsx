@@ -11,7 +11,8 @@ import React, { memo, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { StaticCardFace } from '@/components/Card';
 import { CARD_MOTION } from '@/components/CardMotion';
-import { WeaponArtwork, hasWeaponArtwork } from '@/components/weapons/WeaponArtwork';
+import { WeaponArtIcon } from '@/components/papercraft/nb3IconAssets';
+import { resolveWeaponArtId } from '@/components/weapons/weaponMeta';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
@@ -717,8 +718,9 @@ const ClassicGhostWeb: React.FC<WebClassicGhostProps> = memo(function ClassicGho
   const flightShare = totalDuration > 0 ? Math.min(1, flightDuration / totalDuration) : 1;
   const morphSpec = morphSynergy ? SYNERGY_CARD_MORPHS[morphSynergy] : null;
   const unit = Math.min(rect.w, rect.h);
-  const glyphSize = Math.max(34, Math.round(unit * 0.78));
-  const showClassicWeapon = !thrown && hasWeaponArtwork(weaponName);
+  const glyphSize = Math.max(34, Math.min(96, Math.round(unit * 0.78)));
+  const artWeaponId = !thrown ? resolveWeaponArtId(weaponName) : null;
+  const showClassicWeapon = Boolean(artWeaponId);
   const showClassicMorph = Boolean(morphSynergy || showClassicWeapon);
 
   useEffect(() => {
@@ -819,8 +821,8 @@ const ClassicGhostWeb: React.FC<WebClassicGhostProps> = memo(function ClassicGho
       <View ref={tintRef} pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: 0, borderRadius: 12, backgroundColor: morphSpec ? morphSpec.bgTint : how === 'vaporise' ? color : WHITE, ...(morphSpec ? { borderWidth: 2.5, borderColor: morphSpec.accent } : null) }]} />
       {showClassicMorph && (
         <View ref={morphRef} pointerEvents="none" testID={morphSynergy ? `fx-card-morph-${morphSynergy}` : 'fx-card-morph-weapon'} style={[StyleSheet.absoluteFill, st.morphCenter, { opacity: 0 }]}>
-          {showClassicWeapon
-            ? <View pointerEvents="none" testID="fx-card-morph-weapon-artwork" accessibilityLabel={weaponName!} style={{ width: glyphSize, height: glyphSize }}><WeaponArtwork name={weaponName!} rarity={weaponRarity} /></View>
+          {showClassicWeapon && artWeaponId
+            ? <View pointerEvents="none" testID="fx-card-morph-weapon-artwork" accessibilityLabel={weaponName!} style={{ width: glyphSize, height: glyphSize }}><WeaponArtIcon weaponId={artWeaponId} size={glyphSize} /></View>
             : morphSynergy ? <CardMorphGlyph synergy={morphSynergy} size={glyphSize} /> : null}
         </View>
       )}
