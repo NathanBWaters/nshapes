@@ -23,9 +23,9 @@ describe('features accumulate along the map', () => {
 });
 
 describe('run reducer', () => {
-  it('a Set deals its elevated base points (6 × 16 on 3D) and counts as a match', () => {
-    let s = playSet(startFight({ level: testLevel({ foes: [{ name: 'Dummy', hp: 18 * 16 }] }), features: ['hearts'] }));
-    expect([s.foeHp, s.matches]).toEqual([12 * 16, 1]);
+  it('a Set deals its elevated base points (6 × 6 on 3D) and counts as a match', () => {
+    let s = playSet(startFight({ level: testLevel({ foes: [{ name: 'Dummy', hp: 18 * 6 }] }), features: ['hearts'] }));
+    expect([s.foeHp, s.matches]).toEqual([12 * 6, 1]);
     while (s.status === 'playing') s = playSet(s);
     expect([s.status, s.endReason]).toEqual(['won', 'defeated']);
   });
@@ -88,7 +88,7 @@ describe('run reducer', () => {
 
   it('tracks the biggest hit and total damage', () => {
     const s = playSet(startFight({ features: ['hearts'] }));
-    expect([s.biggestHit, s.totalDamage]).toEqual([96, 96]);
+    expect([s.biggestHit, s.totalDamage]).toEqual([36, 36]);
   });
 });
 
@@ -169,24 +169,24 @@ describe('fighter passives', () => {
     let s = fight('Orange Tabby', { features: ['hearts', 'gear'] });
     const fullBefore = s.foeHp;
     s = playSet(s);
-    expect(fullBefore - s.foeHp).toBe(160);
+    expect(fullBefore - s.foeHp).toBe(60);
     s = miss(miss(miss(s)));
     expect(s.hearts).toBe(s.maxHearts! - 2);
     const before = s.foeHp;
-    expect(before - playSet(s).foeHp).toBe(256);
+    expect(before - playSet(s).foeHp).toBe(96);
   });
 
   it('Sly Fox — quick Sets chain a combo (+3/step), a mistake breaks it, max combo (3 steps) arms Hot Streak (+10 & ×1.35)', () => {
     let s = fight('Sly Fox', { features: ['hearts', 'gear'] });
     const hit = (st: RunState) => { const next = playSet(tick(st, 1000)); return { next, dmg: st.foeHp - next.foeHp }; };
     let r = hit(s);
-    expect([r.next.combo, r.dmg]).toEqual([1, 96]);
+    expect([r.next.combo, r.dmg]).toEqual([1, 36]);
     r = hit(r.next);
-    expect([r.next.combo, r.dmg]).toEqual([2, 144]);
+    expect([r.next.combo, r.dmg]).toEqual([2, 54]);
     r = hit(hit(r.next).next);
     expect([r.next.combo, r.next.passive.hotStreak]).toEqual([4, true]);
     r = hit(r.next);
-    expect(r.dmg).toBe(Math.round(25 * 1.35 * 16));
+    expect(r.dmg).toBe(Math.round(25 * 1.35 * 6));
     s = miss(r.next);
     expect([s.combo, s.passive.hotStreak, s.maxCombo]).toEqual([0, false, 5]);
   });
@@ -200,32 +200,32 @@ describe('fighter passives', () => {
   it('Panda — Last Stand deals 2× damage while at 1 heart (and 1× above 1 heart)', () => {
     let s = fight('Panda', { features: ['hearts', 'gear'] });
     expect(s.waveShields).toBe(0);
-    // Above 1 heart: normal 1× damage (6 * 16 = 96)
+    // Above 1 heart: normal 1× damage (6 * 6 = 36)
     let before = s.foeHp;
     s = playSet(s);
-    expect(before - s.foeHp).toBe(6 * 16);
+    expect(before - s.foeHp).toBe(6 * 6);
     // Drop down to 1 heart via misses
     while (s.hearts! > 1) s = miss(s);
     expect(s.hearts).toBe(1);
-    // At 1 heart: exact 2× damage (6 * 2 * 16 = 192)
+    // At 1 heart: exact 2× damage (6 * 2 * 6 = 72)
     before = s.foeHp;
     s = playSet(s);
-    expect(before - s.foeHp).toBe(12 * 16);
+    expect(before - s.foeHp).toBe(12 * 6);
     expect(eventsOf(s, 'last_stand').length).toBeGreaterThanOrEqual(1);
     // Healing above 1 heart turns Last Stand back off (1× damage)
     s = { ...s, hearts: 2 };
     before = s.foeHp;
     s = playSet(s);
-    expect(before - s.foeHp).toBe(6 * 16);
+    expect(before - s.foeHp).toBe(6 * 6);
   });
 
   it('Emperor Penguin — Patience rewards slow Sets (+5); Deep Freeze stops the clock on Rainbows', () => {
     let s = tick(fight('Emperor Penguin', { level: testLevel({ rules: { timer: 120 } }), features: ['hearts', 'gear'] }), 6000, 500);
     let before = s.foeHp;
     s = playSet(s);
-    expect(before - s.foeHp).toBe(11 * 16);
+    expect(before - s.foeHp).toBe(11 * 6);
     before = s.foeHp;
-    expect(before - playSet(tick(s, 1000)).foeHp).toBe(6 * 16);
+    expect(before - playSet(tick(s, 1000)).foeHp).toBe(6 * 6);
 
     let r = fight('Emperor Penguin', { level: testLevel({ rules: { timer: 120 } }), features: ['hearts', 'gear', 'rainbow'], seed: 3 });
     for (let i = 0; i < 40 && !findSet(r, set => isRainbow(set, r.attributes)); i++) r = playSet(r);

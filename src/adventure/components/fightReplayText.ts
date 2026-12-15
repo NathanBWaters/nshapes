@@ -2,7 +2,7 @@
 import { ownerOfEvent } from '../data/weaponGuide';
 import { BASE_RULES, SURGE_RULES } from '../data/rules';
 import { PARRY_RULES } from '../data/parry';
-import { DIMENSION_MULTIPLIER_BASE, dimensionMultiplierFor, traitCountLabel } from '../engine/dimensions';
+import { dimensionMultiplierFor, traitCountLabel } from '../engine/dimensions';
 import type { FightLogCard, FightLogEntry, FightLogLine, FightLogSetMath, RunEventType } from '../types';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 
@@ -32,9 +32,12 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   surge_hit: l => (l.text ? `${l.text} (Trait Surge)` : null),
   surge_start: l => {
     const trait = l.text ? `${l.text} Surge!` : 'Trait Surge!';
+    const stepMult = l.amount && l.amount > 1 ? l.amount : null;
     return SURGE_RULES.flatBonus > 0 || SURGE_RULES.multiplier > 1
       ? `${trait} +${SURGE_RULES.flatBonus} & ×${SURGE_RULES.multiplier}`
-      : `${trait} +1 Trait (×${DIMENSION_MULTIPLIER_BASE})`;
+      : stepMult
+        ? `${trait} +1 Trait (×${stepMult})`
+        : `${trait} +1 Trait`;
   },
   surge_end: l => (l.text ? `${l.text} Surge ended` : 'Trait Surge ended'),
   dimension_up: l => {

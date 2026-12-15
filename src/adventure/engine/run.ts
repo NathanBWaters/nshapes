@@ -137,6 +137,7 @@ import {
   applyChallengeModifiersToLevel,
   dimensionLabel,
   dimensionMultiplier,
+  dimensionStepMultiplier,
   effectiveDimensions,
   initDimensionState,
   isPermanentlyUnlockedTrait,
@@ -1389,13 +1390,21 @@ const applyMatch = (
   if (dimMult > 1) {
     const dimLbl = dimensionLabel(d);
     const simpCount = activeSimplifiedTraits(d).length;
+    const stormAdded = d.passive.stormTier > 0 ? d.passive.stormAddedAttrs : [];
+    const surgeAttr = d.surge?.active ? (d.surge.surgeTrait ?? d.dimension?.surgeTrait ?? null) : null;
     const dimNote = d.surge?.active
-      ? 'Trait Surge +1 trait (×4 per trait)'
-      : d.passive.stormTier > 0 && d.passive.stormAddedAttrs.length > 0
-        ? 'Voltaic Storm extra trait (×4 per trait)'
+      ? `Trait Surge +1 trait (×${dimensionStepMultiplier(
+          surgeAttr ? effectiveDimensions({ attributes: d.attributes.filter(a => a !== surgeAttr), simplified: d.simplified }) : Math.max(1, effDim - 1),
+          effDim
+        )})`
+      : stormAdded.length > 0
+        ? `Voltaic Storm +${stormAdded.length} ${stormAdded.length === 1 ? 'trait' : 'traits'} (×${dimensionStepMultiplier(
+            effectiveDimensions({ attributes: d.attributes.filter(a => !stormAdded.includes(a)), simplified: d.simplified }),
+            effDim
+          )})`
         : simpCount > 0
-          ? `Clarity simplified −${simpCount} ${simpCount === 1 ? 'trait' : 'traits'} (×4 per trait)`
-          : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×4 per trait)`;
+          ? `Clarity simplified −${simpCount} ${simpCount === 1 ? 'trait' : 'traits'} (÷${dimensionStepMultiplier(effDim, Math.max(1, d.attributes.length))})`
+          : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×2 · ×3 · ×4 scaling)`;
     multItems.unshift({
       label: dimLbl,
       amount: dimMult,

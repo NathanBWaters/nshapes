@@ -359,22 +359,6 @@ export const simulateSpireClimb = (o: {
 
       const buyPass = () => {
         let bought = false;
-        for (let i = 0; i < (run.shop?.upgrades.length ?? 0); i++) {
-          const u = run.shop!.upgrades[i];
-          if (!u.sold && !isSpireUpgradeMaxed(run, u.upgradeId) && run.coins >= u.price) {
-            run = shopBuyUpgrade(run, i);
-            bought = true;
-          }
-        }
-
-        if (run.shop && !run.shop.forged && run.coins >= run.shop.forgeCost) {
-          const target = bestForgeTarget(run);
-          if (target) {
-            run = optimizeBeltOrder(shopForgeWeapon(run, target));
-            bought = true;
-          }
-        }
-
         const indices = (run.shop?.weapons ?? []).map((_, i) => i);
         const scoredOrder = indices
           .map(i => {
@@ -409,6 +393,22 @@ export const simulateSpireClimb = (o: {
             bought = true;
           } else if (finalDec.score >= 3 && !cur.locked && run.shop && countShopLocks(run.shop) < MAX_SHOP_LOCKS) {
             run = shopToggleLock(run, 'weapon', item.i);
+          }
+        }
+
+        if (run.shop && !run.shop.forged && run.coins >= run.shop.forgeCost) {
+          const target = bestForgeTarget(run);
+          if (target) {
+            run = optimizeBeltOrder(shopForgeWeapon(run, target));
+            bought = true;
+          }
+        }
+
+        for (let i = 0; i < (run.shop?.upgrades.length ?? 0); i++) {
+          const u = run.shop!.upgrades[i];
+          if (!u.sold && !isSpireUpgradeMaxed(run, u.upgradeId) && run.coins >= u.price) {
+            run = shopBuyUpgrade(run, i);
+            bought = true;
           }
         }
 

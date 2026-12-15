@@ -11,7 +11,7 @@ import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { ACCESSIBLE, EASE, MS, SPRING, STAYS } from '@/utils/motion';
 import { SURGE_RULES } from '../data/rules';
 import { isCardSticky } from '../engine/cardPredicates';
-import { DIMENSION_MULTIPLIER_BASE, TRAIT_DISPLAY_NAME } from '../engine/dimensions';
+import { TRAIT_DISPLAY_NAME } from '../engine/dimensions';
 import type { RunState } from '../types';
 import { CENTER, FILL_LEFT, FLEX_MIN, ROW, TABULAR, useRisingScalePop } from './armoryHudShared';
 import { INK, TONE } from './ui';
@@ -192,8 +192,8 @@ export const SurgeGlow: React.FC<{ active: boolean; effects?: boolean }> = ({ ac
 );
 
 export const SurgeBar: React.FC<{
-  surge: NonNullable<RunState['surge']>; active: boolean; nextTrait?: AttributeName | null; compact?: boolean; effects?: boolean;
-}> = ({ surge, active, nextTrait, compact = false, effects = true }) => {
+  surge: NonNullable<RunState['surge']>; active: boolean; nextTrait?: AttributeName | null; stepMultiplier?: number; compact?: boolean; effects?: boolean;
+}> = ({ surge, active, nextTrait, stepMultiplier = 4, compact = false, effects = true }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const secs = Math.max(1, Math.ceil(surge.msLeft / 1000));
@@ -229,9 +229,9 @@ export const SurgeBar: React.FC<{
 
   const traitName = TRAIT_DISPLAY_NAME[surge.surgeTrait ?? nextTrait ?? 'shading'];
   const fullLabel = surge.active
-    ? `TRAIT SURGE · +${traitName.toUpperCase()} (+1 TRAIT · ×${DIMENSION_MULTIPLIER_BASE}) · ${secs}s`
+    ? `TRAIT SURGE · +${traitName.toUpperCase()} (+1 TRAIT · ×${stepMultiplier}) · ${secs}s`
     : imminent ? `SURGE +${traitName.toUpperCase()} IN ${secs}s · GET READY` : `Trait Surge (+${traitName}) in ${secs}s`;
-  const label = compact ? (surge.active ? `+${traitName} ×${DIMENSION_MULTIPLIER_BASE} · ${secs}s` : imminent ? `+${traitName} ${secs}s!` : `Surge ${secs}s`) : fullLabel;
+  const label = compact ? (surge.active ? `+${traitName} ×${stepMultiplier} · ${secs}s` : imminent ? `+${traitName} ${secs}s!` : `Surge ${secs}s`) : fullLabel;
 
   return (
     <View testID="run-surge-bar" accessibilityLabel={fullLabel} style={[st.surgeBar, compact && st.surgeBarCompact, surge.active && st.surgeBarLive, imminent && st.surgeBarSoon]}>

@@ -661,7 +661,7 @@ const attributeEntry = (
 
     const preMult = Math.max(0, (cardsPts + collateralSum) * preSurge + Math.max(0, flatBonus));
 
-    // Distribute the global active-trait multiplier (`×4^(traits-1)`) across the match's real
+    // Distribute the global active-trait multiplier (`1 / 2 / 6 / 24 / 120`) across the match's real
     // damage contributors instead of crediting a standalone board-trait row on results screens.
     const allMultItems = (m.multItems ?? []).filter(it => Number.isFinite(it.amount) && it.amount > 0);
     const traitMultFromItems = allMultItems

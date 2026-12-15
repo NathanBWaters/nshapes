@@ -146,7 +146,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 10,
     startingCoins: 235,
     startingHints: 3,
-    tagline: 'Voltaic Stormcaller — All-Bolt matches add extra board traits (×4 / ×16) while Rally Horn amps every 4th match.',
+    tagline: 'Voltaic Stormcaller — All-Bolt matches add +1/+2 extra board traits for huge trait-step bursts while Rally Horn amps every 4th match.',
   },
   'Sleepy Sloth': {
     fighter: 'Sleepy Sloth',
@@ -319,15 +319,15 @@ const ACT1_ELITE_TIMER_BY_ROW: readonly number[] = [150, 155, 170, 180, 190, 195
  * Externalized as a single tunable table (Sakurai Ep. #162) shared verbatim by
  * encounter generation and `posthogBreakdown.ts` analytics.
  *
- * Calibrated empirically via headless simulation under unified ×4/dim scaling (1D=×1,
- * 2D=×4, 3D=×16, 4D=×64) with a brisk 1-weapon Battle 1 opener (~half HP & ~half clock)
- * ramping into meatier ~14–19 match mid/late battles where Evolutions, dimension ladders,
+ * Calibrated empirically via headless simulation under unified 2×3×4 trait scaling
+ * (1T=×1, 2T=×2, 3T=×6, 4T=×24, 5T=×120) with a brisk 1-weapon Battle 1 opener (~half HP & ~half clock)
+ * ramping into meatier ~14–19 match mid/late battles where Evolutions, trait ladders,
  * and scaling tracks shine.
  */
 export const SUMMIT_HP_CURVE: Readonly<Record<1 | 2 | 3, SpireActCurve>> = {
-  1: { start: 920, end: 102000, eliteMult: 1.25, boss: 350000, timer: 190, skirmishTimer: 170 },
-  2: { start: 540000, end: 3700000, eliteMult: 1.3, boss: 10500000, timer: 175, skirmishTimer: 160 },
-  3: { start: 13000000, end: 75000000, eliteMult: 1.35, boss: 195000000, timer: 170, skirmishTimer: 155 },
+  1: { start: 640, end: 38000, eliteMult: 1.25, boss: 105000, timer: 190, skirmishTimer: 170 },
+  2: { start: 205000, end: 1400000, eliteMult: 1.3, boss: 4000000, timer: 175, skirmishTimer: 160 },
+  3: { start: 5000000, end: 28000000, eliteMult: 1.35, boss: 74000000, timer: 170, skirmishTimer: 155 },
 };
 
 export const SUMMIT_ENDLESS_ACT_SCALE = 5.0;

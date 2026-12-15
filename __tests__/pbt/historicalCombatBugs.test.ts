@@ -21,6 +21,7 @@ import { chooseSet } from '@/adventure/engine/bot';
 import { BOTS } from '@/adventure/engine/botProfiles';
 import { challengeCount, evaluateChallenge } from '@/adventure/engine/challenges';
 import { buildDamageStory, buildDamageStoryFromReplay } from '@/adventure/engine/damageStory';
+import { dimensionMultiplierFor } from '@/adventure/engine/dimensions';
 import { setAdvancesChargingEvo } from '@/adventure/engine/evolutions';
 import {
   MAX_BOARD,
@@ -144,7 +145,7 @@ const emptyRoundStats = (overrides: Partial<RoundStats> = {}): RoundStats => ({
   ...overrides,
 });
 
-const traitMultiplier = (attrCount: number): number => Math.pow(4, Math.max(0, attrCount - 1));
+const traitMultiplier = (attrCount: number): number => dimensionMultiplierFor(attrCount);
 
 describe('Historical Combat & Rules Bug Properties', () => {
   // ── BUG-ENG-01 (485b042f) ─────────────────────────────────────────────────
@@ -400,7 +401,7 @@ describe('Historical Combat & Rules Bug Properties', () => {
           const hpBefore = s.foeHp;
           const coinsBefore = s.coins;
           const after = playSet(s, set);
-          expect(hpBefore - after.foeHp).toBe((6 + chestSum) * 16);
+          expect(hpBefore - after.foeHp).toBe((6 + chestSum) * 6);
           // Every chest pays at least 2 coins plus base 3 coins for the Set
           expect(after.coins - coinsBefore).toBeGreaterThanOrEqual(3 + chestCount * 2);
         }
@@ -684,7 +685,7 @@ describe('Historical Combat & Rules Bug Properties', () => {
             )
           );
           const afterBlocked = playSet(blockedRun);
-          expect(blockedRun.foeHp - afterBlocked.foeHp).toBe(6 * 16);
+          expect(blockedRun.foeHp - afterBlocked.foeHp).toBe(6 * 6);
 
           // evoCounterKey linear scaling
           let counterRun = withWeapons(
@@ -698,7 +699,7 @@ describe('Historical Combat & Rules Bug Properties', () => {
           );
           counterRun = { ...counterRun, evoCounters: { supernova123: counterVal } };
           const afterCounter = playSet(counterRun);
-          expect(counterRun.foeHp - afterCounter.foeHp).toBe((6 + perCounterDmg * counterVal) * 16);
+          expect(counterRun.foeHp - afterCounter.foeHp).toBe((6 + perCounterDmg * counterVal) * 6);
 
           // thenEffects foldedBase callout stamping
           let slamRun = withWeapons(

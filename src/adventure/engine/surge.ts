@@ -4,8 +4,8 @@
  * During a Surge window, an extra inactive trait (`DimensionProfile.surge.trait`,
  * defaulting to `'shading'` if inactive else next inactive trait in
  * `['shading', 'number', 'shape', 'color']`) temporarily switches ON across live
- * board cards (guaranteeing >= 1 Set) for `surgeMs`, delivering the pure ×4
- * dimension jump via `dimensionMultiplier` with zero double-dipping, then reverts
+ * board cards (guaranteeing >= 1 Set) for `surgeMs`, delivering the pure +1 trait
+ * step jump (×2 / ×3 / ×4) via `dimensionMultiplier` with zero double-dipping, then reverts
  * cleanly to its locked value on `endSurge`.
  */
 import type { AttributeName, Card } from '@/types';
@@ -15,6 +15,8 @@ import type { DimensionSurgeSpec, SurgeState } from '../types';
 import {
   activeLocksOf,
   defaultLockedValue,
+  dimensionStepMultiplier,
+  effectiveDimensions,
   isPermanentlyUnlockedTrait,
   mutateBoardForTrait,
   pickSurgeTrait,
@@ -34,7 +36,7 @@ export const initialSurge = (spec?: DimensionSurgeSpec): SurgeState => ({
   ...(spec?.surgeMs !== undefined ? { surgeMs: spec.surgeMs } : {}),
 });
 
-/** Extra Set multiplier on top of the pure +1D ×4 jump (`SURGE_RULES.multiplier = 1`). */
+/** Extra Set multiplier on top of the pure +1 trait step jump (`SURGE_RULES.multiplier = 1`). */
 export const surgeMultiplier = (d: Draft): number => (d.surge?.active ? SURGE_RULES.multiplier : 1);
 
 /** Extra flat base damage during a surge (`SURGE_RULES.flatBonus = 0`). */
@@ -55,6 +57,7 @@ const startSurge = (d: Draft, surge: SurgeState) => {
   const trait = pickSurgeTrait(d);
   const surgeMs = surge.surgeMs ?? d.dimension?.profile.surge?.surgeMs ?? SURGE_RULES.surgeMs;
   const wasActive = trait ? d.attributes.includes(trait) : true;
+  const effBefore = effectiveDimensions(d);
 
   d.surge = {
     ...surge,
@@ -75,7 +78,8 @@ const startSurge = (d: Draft, surge: SurgeState) => {
     d.fightMetrics.shadingTriggered += 1;
     bumpSynergy(d, 'shading', 1);
   }
-  emit(d, 'surge_start', trait && !wasActive ? 10 : 1, trait ? TRAIT_DISPLAY_NAME[trait] : undefined);
+  const stepMult = trait && !wasActive ? dimensionStepMultiplier(effBefore, effectiveDimensions(d)) : 1;
+  emit(d, 'surge_start', stepMult, trait ? TRAIT_DISPLAY_NAME[trait] : undefined);
 };
 
 const endSurge = (d: Draft, surge: SurgeState) => {

@@ -52,7 +52,7 @@ import { activeEnemyCounters, computeStars, createRun, HINT_COOLDOWN_MS, isSacri
 import { COOP_GIFT_CHARGE_MAX, useCoopFightSync } from '../hooks/useCoopFightSync';
 import { PassiveChip, comboWindowMs, formatMonkeyTapMult, hitSlopFor, monkeyTapWeightsOf, NOOP } from './PassiveChips';
 import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
-import { pickSurgeTrait } from '../engine/dimensions';
+import { dimensionStepMultiplier, effectiveDimensions, pickSurgeTrait } from '../engine/dimensions';
 import { boardHasCounterSet } from '../engine/parry';
 import { allSets, canMatchLockedCurse, isSelectable } from '../engine/sets';
 import {
@@ -1291,6 +1291,16 @@ const AdventureRun: React.FC<Props> = ({
     return boardHasCounterSet(liveBoard, run.attributes, parryCounter, undefined, allowLockedCurseParry);
   }, [parryPhase, parryCounter, run.board, run.replacing, run.attributes, allowLockedCurseParry]);
   const surgeNextTrait = run.surge ? (run.surge.surgeTrait ?? pickSurgeTrait(run)) : null;
+  const surgeStepMult = run.surge
+    ? run.surge.active
+      ? dimensionStepMultiplier(
+          run.surge.surgeTrait
+            ? effectiveDimensions({ attributes: run.attributes.filter(a => a !== run.surge!.surgeTrait), simplified: run.simplified })
+            : Math.max(1, effectiveDimensions(run) - 1),
+          effectiveDimensions(run)
+        )
+      : dimensionStepMultiplier(effectiveDimensions(run), effectiveDimensions(run) + 1)
+    : 4;
 
   const clearTaunting = useCallback(() => setTaunting(false), []);
   const handleAllyImpact = useCallback((hitKind: HitKind, damage?: number) => {
@@ -1928,7 +1938,7 @@ const AdventureRun: React.FC<Props> = ({
   const threatRail = run.surge ? (
     <View style={isWide ? st.threatRailStacked : st.threatRail}>
       <SpotlightTarget id="combat:surge-bar" style={isWide ? st.threatRowSlot : { flex: 1, minWidth: 0 }}>
-        <SurgeBar surge={run.surge} active={ticking} nextTrait={surgeNextTrait} compact={false} effects={effects} />
+        <SurgeBar surge={run.surge} active={ticking} nextTrait={surgeNextTrait} stepMultiplier={surgeStepMult} compact={false} effects={effects} />
       </SpotlightTarget>
     </View>
   ) : null;
@@ -2211,7 +2221,7 @@ const AdventureRun: React.FC<Props> = ({
                   <View style={st.statusParryRow}>
                     {renderScoreBar(false, true, { flex: 1.38, minWidth: 0 })}
                     <SpotlightTarget id="combat:surge-bar" style={{ flex: 0.92, minWidth: 0 }}>
-                      <SurgeBar surge={run.surge!} active={ticking} nextTrait={surgeNextTrait} compact effects={effects} />
+                      <SurgeBar surge={run.surge!} active={ticking} nextTrait={surgeNextTrait} stepMultiplier={surgeStepMult} compact effects={effects} />
                     </SpotlightTarget>
                   </View>
                 ) : hasUnifiedDamageChallenge ? (

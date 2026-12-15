@@ -135,13 +135,13 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
       return { after, dmg: s.foeHp - after.foeHp };
     };
 
-    expect(runWithHolos(0).dmg).toBe(96);
+    expect(runWithHolos(0).dmg).toBe(36);
     const r1 = runWithHolos(1);
-    expect(r1.dmg).toBe(192);
+    expect(r1.dmg).toBe(72);
     expect(r1.after.fightMetrics.holoCards).toBe(1);
     expect(r1.after.synergy.holo).toBeGreaterThanOrEqual(1);
-    expect(runWithHolos(2).dmg).toBe(Math.round(14 * 1.4 * 16));
-    expect(runWithHolos(3).dmg).toBe(Math.round(18 * 1.6 * 16));
+    expect(runWithHolos(2).dmg).toBe(Math.round(14 * 1.4 * 6));
+    expect(runWithHolos(3).dmg).toBe(Math.round(18 * 1.6 * 6));
 
     let sTrig = withWeapons(
       startFight({ save: { selectedFighter: 'Axolotl' }, features: ['hearts', 'gear'] }),
@@ -154,7 +154,7 @@ describe('Holographic Cards (+4 Base & +0.20× Additive Multiplier)', () => {
     sTrig = { ...sTrig, board: [...cards, ...sTrig.board.slice(3)] };
     const hpBefore = sTrig.foeHp;
     sTrig = runReducer(sTrig, { type: 'MATCH', cards, rewards: cards.map(baseCardReward) });
-    expect(hpBefore - sTrig.foeHp).toBe(Math.round((10 + 9) * 1.2 * 16));
+    expect(hpBefore - sTrig.foeHp).toBe(Math.round((10 + 9) * 1.2 * 6));
 
     const beforeHolos = sTrig.board.filter(c => c.holo).length;
     sTrig = runReducer(sTrig, { type: 'INVALID', cards: sTrig.board.slice(0, 3) });
@@ -253,7 +253,7 @@ describe('Elevated Base Damage, Compressed Multipliers & Zero Power Scaling', ()
     expect(surged.surge?.active).toBe(true);
     const hpBefore = surged.foeHp;
     surged = playSet(surged);
-    expect(hpBefore - surged.foeHp).toBe(Math.round((6 + SURGE_RULES.flatBonus) * 64 * SURGE_RULES.multiplier));
+    expect(hpBefore - surged.foeHp).toBe(Math.round((6 + SURGE_RULES.flatBonus) * 24 * SURGE_RULES.multiplier));
   });
 
   it('completely removes global Power scaling & legacy evolutionPairs files from runtime state and repository', () => {

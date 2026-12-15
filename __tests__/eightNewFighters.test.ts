@@ -119,7 +119,7 @@ describe('1. Cairn Turtle (living_monument)', () => {
     expect(s.passive.turtleSlot).toBe(4);
 
     // 3rd consecutive off-spot match: shatters for exact 2× accumulated damage (×dimMult) and disappears permanently!
-    const dimMult = 16; // 3 active traits (shape, color, number) => 4^(3-1) = 16
+    const dimMult = 6; // 3 active traits (shape, color, number) => 1×2×3 = 6
     const beforeHp = s.foeHp;
     s = matchAndReplace(clearEvents(s), [s.board[9], s.board[10], s.board[11]]);
     expect(hasMult(s, 'Off-Spot', offMult)).toBe(true);
@@ -131,7 +131,7 @@ describe('1. Cairn Turtle (living_monument)', () => {
     expect(shatterEvents).toHaveLength(1);
     const expectedShatter = Math.round(30 * shatterMult * dimMult);
     expect(shatterEvents[0].amount).toBe(expectedShatter);
-    // Total turn damage = off-spot Set hit (6 × 0.80 × 16 = 77) + shatter burst (30 × 2 × 16 = 960)
+    // Total turn damage = off-spot Set hit (6 × 0.80 × 6 = 29) + shatter burst (30 × 2 × 6 = 360)
     expect(beforeHp - s.foeHp).toBe(Math.round(6 * offMult * dimMult) + expectedShatter);
 
     // Subsequent match after shatter STILL suffers -20% (×0.80) and does NOT respawn the Turtle Spot
@@ -402,7 +402,7 @@ describe('5. Crafty Platypus (three_shell_finale — Shell Game)', () => {
     let echoRun = withWeapons(clearEvents({ ...startPlatypus(), board: makeStructuredBoard(veilMask(3, 12)) }), relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'autoSet' }] }], undefined, 'echo-test'));
     const hpBefore = echoRun.foeHp;
     echoRun = matchAndReplace(echoRun, [echoRun.board[0], echoRun.board[1], echoRun.board[2]]);
-    expect([echoRun.fightMetrics.echoes, eventsOf(echoRun, 'shell_match').length, echoRun.passive.platypusBlindChain, hpBefore - echoRun.foeHp]).toEqual([1, 0, 0, 192]);
+    expect([echoRun.fightMetrics.echoes, eventsOf(echoRun, 'shell_match').length, echoRun.passive.platypusBlindChain, hpBefore - echoRun.foeHp]).toEqual([1, 0, 0, 72]);
   });
 });
 
@@ -427,7 +427,7 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
     expect(t1Set).toBeDefined();
     hinted = matchAndReplace(hinted, t1Set, { hinted: true });
     expect(hinted.passive.stormSatisfied).toBe(false);
-    expect(lastSetEntry(hinted)!.set).toMatchObject({ dimensionMultiplier: 64, effectiveDimensions: 4 });
+    expect(lastSetEntry(hinted)!.set).toMatchObject({ dimensionMultiplier: 24, effectiveDimensions: 4 });
     const heartsBefore = hinted.hearts!;
     hinted = tick(hinted, 7250);
     expect([hinted.hearts, eventsOf(hinted, 'storm_backlash').length, hinted.passive.stormTier]).toEqual([heartsBefore - 1, 1, 0]);
@@ -444,7 +444,7 @@ describe('6. Chill Capybara (voltaic_storm)', () => {
     expect(t2Set).toBeDefined();
     esc = matchAndReplace(clearEvents(esc), t2Set);
     expect(esc.passive.stormSatisfied).toBe(true);
-    expect(lastSetEntry(esc)!.set).toMatchObject({ dimensionMultiplier: 256, effectiveDimensions: 5 });
+    expect(lastSetEntry(esc)!.set).toMatchObject({ dimensionMultiplier: 120, effectiveDimensions: 5 });
     const heartsSafe = esc.hearts!;
     esc = tick(esc, 12500);
     expect([esc.hearts, esc.passive.stormTier, eventsOf(esc, 'storm_end').length]).toEqual([heartsSafe, 0, 1]);
@@ -549,24 +549,24 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     expect([T['monkey.earlyMult'], T['monkey.thirdMult']]).toEqual([0.5, 3]);
     const plain = clearEvents({ ...startMonkey(), board: makeStructuredBoard() });
     const afterPlain = matchAndReplace(plain, [plain.board[0], plain.board[1], plain.board[2]]);
-    expect(plain.foeHp - afterPlain.foeHp).toBe(8 * 16);
+    expect(plain.foeHp - afterPlain.foeHp).toBe(8 * 6);
     expect(hasFlat(afterPlain, '1st & 2nd Card (×0.5)', -2)).toBe(true);
     expect(hasFlat(afterPlain, 'Third-Card Crown (×3)', 4)).toBe(true);
 
     const smart = clearEvents({ ...startMonkey(), board: makeStructuredBoard({ 2: { bonusPoints: 6 } }) });
     const afterSmart = matchAndReplace(smart, [smart.board[0], smart.board[1], smart.board[2]]);
-    expect(smart.foeHp - afterSmart.foeHp).toBe(26 * 16);
+    expect(smart.foeHp - afterSmart.foeHp).toBe(26 * 6);
     expect(eventsOf(afterSmart, 'monkey_crown')).toHaveLength(1);
 
     const bad = clearEvents({ ...startMonkey(), board: makeStructuredBoard({ 0: { bonusPoints: 6 }, 1: { bonusPoints: 6 } }) });
-    expect(bad.foeHp - matchAndReplace(bad, [bad.board[0], bad.board[1], bad.board[2]]).foeHp).toBe(14 * 16);
+    expect(bad.foeHp - matchAndReplace(bad, [bad.board[0], bad.board[1], bad.board[2]]).foeHp).toBe(14 * 6);
 
     const slot = clearEvents({ ...startMonkey(), board: makeStructuredBoard(), slotBonus: [0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0] });
-    expect(slot.foeHp - matchAndReplace(slot, [slot.board[0], slot.board[1], slot.board[2]]).foeHp).toBe(20 * 16);
+    expect(slot.foeHp - matchAndReplace(slot, [slot.board[0], slot.board[1], slot.board[2]]).foeHp).toBe(20 * 6);
 
     const holo = clearEvents({ ...startMonkey(), board: makeStructuredBoard({ 0: { holo: true } }) });
-    expect(holo.foeHp - matchAndReplace(holo, [holo.board[0], holo.board[1], holo.board[2]]).foeHp).toBe(Math.round(10 * 1.1 * 16));
-    expect(holo.foeHp - matchAndReplace(holo, [holo.board[1], holo.board[2], holo.board[0]]).foeHp).toBe(Math.round(20 * 1.6 * 16));
+    expect(holo.foeHp - matchAndReplace(holo, [holo.board[0], holo.board[1], holo.board[2]]).foeHp).toBe(Math.round(10 * 1.1 * 6));
+    expect(holo.foeHp - matchAndReplace(holo, [holo.board[1], holo.board[2], holo.board[0]]).foeHp).toBe(Math.round(20 * 1.6 * 6));
 
     const gold = clearEvents({ ...startMonkey(), board: makeStructuredBoard({ 0: { bonusMoney: 4 } }) });
     const g1 = [gold.board[0], gold.board[1], gold.board[2]];
@@ -577,7 +577,7 @@ describe('9. Monkey (third_card_crown — Third-Card Crown)', () => {
     let echoRun = withWeapons(clearEvents({ ...startMonkey(), board: makeStructuredBoard() }), relic([{ trigger: { on: 'manualSet' }, effects: [{ do: 'autoSet' }] }], undefined, 'monkey-echo-test'));
     const hpBefore = echoRun.foeHp;
     echoRun = matchAndReplace(echoRun, [echoRun.board[0], echoRun.board[1], echoRun.board[2]]);
-    expect([echoRun.fightMetrics.echoes, eventsOf(echoRun, 'monkey_crown').length, hpBefore - echoRun.foeHp]).toEqual([1, 0, 14 * 16]);
+    expect([echoRun.fightMetrics.echoes, eventsOf(echoRun, 'monkey_crown').length, hpBefore - echoRun.foeHp]).toEqual([1, 0, 14 * 6]);
   });
 });
 

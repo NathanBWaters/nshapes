@@ -5,6 +5,7 @@ import type { AdventureSave, FeatureFlag, LevelDef, RunState } from './types';
 import { getLevel } from './data/levels';
 import { companionVoice, evaluateTripleTraits, explainInvalidPick, resolvePracticeLevel, type GuidedBoardHint, type TraitCheckPill } from './coach';
 import { createRun } from './engine/run';
+import { dimensionStepMultiplier, effectiveDimensions } from './engine/dimensions';
 import { allSets, countDifferentAttributes, isSelectable } from './engine/sets';
 import { isInPerfectWindow } from './engine/parry';
 import { beatPocketForValues, isCardWhiteHotEmber, patientWindowMsForMods } from './engine/passives';
@@ -27,7 +28,7 @@ const TUTORIAL_ROWS: readonly TutorialRow[] = [
   ['Plump Pig', "Climb Plump Pig's Chromatic Ladder from 1 differing feature up to 2 and 3 in a row.", 'Climb differing features in order (1 → 2 → 3) for rising damage — never repeat the same count twice!', 20, ['1 Difference', '2 Differences', 'All 3 Different'], { showsTraitChecks: true }],
   ['Bandit Raccoon', "Use Bandit Raccoon's Counterfeit Stamp to turn a 1-feature near-miss into a boosted Contraband hit.", 'With your Stamp ready, play 1-feature near-misses for boosted Contraband hits — avoid 2+ misses!', 15, ['Forge Contraband', 'Recharge Stamp'], { showsTraitChecks: true }],
   ['Crafty Platypus', 'Watch a fresh card flash before flipping face-down, then match it blind for a Shell Game bonus.', 'Memorize newly dealt cards before they flip face-down — matching them chains ×1.30, ×1.60, ×1.90… (Peek is free)!', 20, ['Watch Flip', 'Match Face-Down']],
-  ['Chill Capybara', 'Match 3 Bolts to summon a 7-second Voltaic Storm and score a huge extra-feature hit.', 'Match 3 Bolts to summon a 7s Storm (+1 board feature & ×4 damage) — always land 1 unhinted match before it ends!', 20, ['Call the Storm', 'Ride the Storm'], { showsTraitChecks: true }],
+  ['Chill Capybara', 'Match 3 Bolts to summon a 7-second Voltaic Storm and score a huge extra-feature hit.', 'Match 3 Bolts to summon a 7s Storm (+1 board feature for a huge trait-step jump) — always land 1 unhinted match before it ends!', 20, ['Call the Storm', 'Ride the Storm'], { showsTraitChecks: true }],
   ['Sleepy Sloth', 'Let Nap Charge climb, then snap two matches back-to-back within 3 seconds.', 'Pre-spot 2 Sets while Nap Charge builds up to ×1.5, then snap Match 2 within 3s (and Match 3 for ×2)!', 20, ['Nap Charge', '3-Second Snap']],
   ['March Hare', "Feel March Hare's pulsing 4/4 Beat Pocket and match inside the green ON BEAT window.", 'Watch the pulsing beat bar — match inside the green ON BEAT zone to stack Harmony (never rush or drag)!', 20, ['Downbeat Opener', 'Catch the Beat']],
   ['Monkey', "Practice Monkey's tap order: 1st & 2nd cards count half (½×), and your 3rd card counts triple (3×)!", 'Your 1st & 2nd picks count half (½×), and your 3rd pick counts triple (3×) — always tap your best bonus card LAST!', 20, ['Crown 3rd Card', 'Try Again']],
@@ -384,8 +385,12 @@ export const computeFighterTutorialGuidance = (
           : build('Clear these 3 to deal more Bolts, then match 3 Bolts for a Storm!', 'Clear a match to bring 3 Bolts onto the board', { glowIds: anyGlow, mood: 'curious', useCue: false });
       }
       const traitName = addedTrait === 'shading' ? 'Shading' : addedTrait === 'number' ? 'Number' : addedTrait === 'background' ? 'Card Color' : 'the new feature';
-      return build(`STORM ACTIVE (×4 dmg)! Check ${traitName} too — tap these 3 before 7s ends!`, `Storm is live (+${traitName}, ×4 dmg)! Land 1 match before the 7s timer runs out!`, {
-        target: anyTarget, dimOpacity: 0.42, fallbackMsg: 'STORM ACTIVE (×4 dmg)! Match before the 7s timer ends!',
+      const stormAdded = run.passive.stormAddedAttrs ?? [];
+      const effDim = effectiveDimensions(run);
+      const nonStormDim = effectiveDimensions({ attributes: run.attributes.filter(a => !stormAdded.includes(a)), simplified: run.simplified });
+      const stormStep = dimensionStepMultiplier(nonStormDim, effDim);
+      return build(`STORM ACTIVE (×${stormStep} dmg)! Check ${traitName} too — tap these 3 before 7s ends!`, `Storm is live (+${traitName}, ×${stormStep} dmg)! Land 1 match before the 7s timer runs out!`, {
+        target: anyTarget, dimOpacity: 0.42, fallbackMsg: `STORM ACTIVE (×${stormStep} dmg)! Match before the 7s timer ends!`,
         pills: anyTarget ? evaluateTripleTraits(anyTarget, run.attributes, colorblind) : undefined, showTraitChecks: true,
       });
     }

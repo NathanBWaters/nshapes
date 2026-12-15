@@ -210,7 +210,7 @@ describe('Twin Seed', () => {
     expect(set).toBeDefined();
     const partnerIds = set.map(c => c.twinOf).filter(Boolean);
     s = playSet(s, set);
-    expect(lastLines(s)).toContainEqual({ type: 'hit', amount: 5 * 16, text: 'Twin' });
+    expect(lastLines(s)).toContainEqual({ type: 'hit', amount: 5 * 6, text: 'Twin' });
     for (const id of partnerIds) expect(s.board.some(c => c.id === id)).toBe(false);
   });
 });
@@ -270,7 +270,7 @@ describe('Encore Mask', () => {
     expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')!.phase).toBe('active');
     s = runReducer(s, { type: 'DEV_TRIGGER_EVO', weaponId: 'blast-powder' });
     expect(s.weaponEvolutions.find(t => t.weaponId === 'blast-powder')).toMatchObject({ phase: 'active', ascensionTier: 2, overchargeProgress: 0, almostReady: false });
-    expect(s.log.flatMap(e => e.lines)).toContainEqual(expect.objectContaining({ type: 'hit', amount: (encoreDmg! + 8) * 16, text: 'Encore!' }));
+    expect(s.log.flatMap(e => e.lines)).toContainEqual(expect.objectContaining({ type: 'hit', amount: (encoreDmg! + 8) * 6, text: 'Encore!' }));
     expect(s.nextSetMultiplier).toBeCloseTo(1.3, 4);
   });
 });
@@ -449,7 +449,7 @@ describe('Tightrope', () => {
     if (off) {
       const r = playSet(s, off);
       expect(lastLines(r)).toContainEqual({ type: 'rule', amount: TRICK_RULES.offRopeMultiplier, text: 'Off the rope' });
-      expect(r.log[r.log.length - 1].set!.multiplier).toBeCloseTo(TRICK_RULES.offRopeMultiplier * 16, 2);
+      expect(r.log[r.log.length - 1].set!.multiplier).toBeCloseTo(TRICK_RULES.offRopeMultiplier * 6, 2);
     }
     const onRope = findSet(s, set => slotsOf(s, set).some(i => near.has(i)));
     if (onRope) expect(lastLines(playSet(s, onRope))).toContainEqual({ type: 'rule', amount: 5, text: 'Tightrope' });

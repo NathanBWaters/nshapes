@@ -123,7 +123,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '1-7': {
     headline: 'Big Hits',
-    sentence: "Pair your fighter's ability with your equipped weapons to crack Toot-Quill for 1,200+ damage in a single match.",
+    sentence: "Pair your fighter's ability with your equipped weapons to crack Toot-Quill for 450+ damage in a single match.",
     visual: 'big_hits',
     badgeText: '1.2K+',
   },
@@ -205,7 +205,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   // ════════════════════ WORLD 3 · S.S. GALAXY NOGGIN ════════════════════
   '3-1': {
     headline: 'Shading & Surges',
-    sentence: 'Solid, striped, and open fills join the fight, and whenever a pink Surge switches on an extra trait, every match jumps by ×4.',
+    sentence: 'Solid, striped, and open fills join the fight, and whenever a pink Surge switches on an extra trait, every match jumps up to ×4.',
     visual: 'trio_shading',
     badgeText: '×4',
   },

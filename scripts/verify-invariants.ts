@@ -917,7 +917,7 @@ function verifySubsystem1(): void {
         verdict: 'REFUTED (Counterexample)',
         severity: 'P1',
         domain: 'Clarity Lens + triColorHolo/forceColor/banishColors refill',
-        detail: `refill() runs sculptRefillCards() AFTER dress(), overwriting d.simplified ('color'='red') with non-red cards (${violated.map(c => c.color).join(',')}) while effectiveDimensions() still applies the ÷4 simplified penalty.`,
+        detail: `refill() runs sculptRefillCards() AFTER dress(), overwriting d.simplified ('color'='red') with non-red cards (${violated.map(c => c.color).join(',')}) while effectiveDimensions() still applies the simplified trait-multiplier reduction.`,
         counterexample: `d.simplified={attribute:'color',value:'red'} + d.refillBias={scope:'next_refill',bias:{triColorHolo:true}} -> refill(d,[0,1,2]) deals colors [${d.board.slice(0, 3).map(c => c.color).join(',')}]`,
       };
     }

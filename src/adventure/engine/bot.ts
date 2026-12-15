@@ -574,7 +574,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
       }
     }
 
-    // Dynamic Dimension Gate prioritization: fast-tracking +1D = ×4 damage jump!
+    // Dynamic Dimension Gate prioritization: fast-tracking +1 trait = ×2/×3/×4 damage jump!
     if (hasDimensionGate && setAdvancesDimensionGate(s, set, slotsBuf, linkedSlots, { bombs, defusers })) {
       score += 42;
     }
@@ -680,6 +680,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
     ...(opts.trackRuleFirings ? { trackRuleFirings: true } : {}),
   });
   let guard = 0;
+  let viperPreSpotted = false;
   let cachedModsKey: {
     weapons: RunState['weapons'];
     evos: RunState['weaponEvolutions'];
@@ -712,7 +713,7 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
   // (<= 5 hearts and no bomb/snare hazard spam) — never throwing away 8–15 hearts on high-hazard elites.
   // In Starfall Summit hearts persist across all 9 floors, so players only intentionally drop to 1 heart
   // when already close (<= 2 hearts, or <= 4 on a Boss) rather than burning 8 persistent hearts on Floor 1.
-  const isSummitRun = s.level.id.startsWith('spire-') || s.level.biome === 'summit';
+  const isSummitRun = s.level.id.startsWith('spire-');
   const pandaGambitChance =
     bot.name === 'expert' ? 0.85 : bot.name === 'novice' ? 0.2 : bot.mistakeRate <= 0.06 ? 0.75 : 0.35;
   const pandaDropBudget = isSummitRun ? (s.level.isBoss ? 4 : 2) : 5;
@@ -858,22 +859,27 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
         rushed = true;
       }
     }
-    // Snap Viper: invest realistic pre-spot / Coil scan time before Set #1, then snap Set #2 / #3 inside 3s
+    // Sleepy Sloth: invest realistic pre-spot / Coil scan time before Set #1, then snap Set #2 / #3 inside 3s
+    // Conservation of scan time: pay realistic pre-spot time before Set #1 (even while waiting on a parry windup)
     if (s.passives.includes('coiled_ambush')) {
       if (s.passive.viperFlurryStep === 0) {
-        if (!s.parry || s.parry.phase !== 'windup') {
-          const curSets = allSets(s.board, s.attributes, canMatchLockedCurse(s));
-          if (curSets.length >= 2) {
-            think += 1.8;
-            if (think < 4.5 && rng.next() < 0.45) {
-              think = 4.5 + rng.next() * 1.5;
+        viperPreSpotted = false;
+        const curSets = allSets(s.board, s.attributes, canMatchLockedCurse(s));
+        if (curSets.length >= 2) {
+          if (!s.parry || s.parry.phase !== 'windup') {
+            think += Math.max(2.2, baseThink * 0.55);
+            if (think < 4.8 && rng.next() < 0.45) {
+              think = 4.8 + rng.next() * 1.5;
             }
+          } else {
+            think += 1.4;
           }
+          viperPreSpotted = true;
         }
       } else if (s.passive.viperFlurryStep === 1) {
         const chainSec = Math.max(1, Math.floor((s.passive.viperChainMsLeft - 500) / 1000));
         const preSpotChance = bot.name === 'novice' ? 0.6 : bot.name === 'expert' ? 0.92 : 0.84;
-        if (think > chainSec && rng.next() < preSpotChance) {
+        if (viperPreSpotted && think > chainSec && rng.next() < preSpotChance) {
           think = Math.max(1, Math.min(2, chainSec));
         } else if (think > chainSec && !hinted && !conserveHints && canHint) {
           // Real players spend an emergency Hint rather than eat a -1♥ Overextend penalty
@@ -884,8 +890,8 @@ const playRun = (level: LevelDef, save: AdventureSave, bot: BotProfile, seed: nu
       } else if (s.passive.viperFlurryStep === 2) {
         const chainSec = Math.max(1, Math.floor((s.passive.viperChainMsLeft - 500) / 1000));
         const tripleChance = bot.name === 'novice' ? 0.2 : bot.name === 'expert' ? 0.65 : 0.35;
-        if (think > chainSec && rng.next() < tripleChance) {
-          think = Math.max(1, Math.min(2, chainSec));
+        if (viperPreSpotted && think > chainSec && rng.next() < tripleChance) {
+          think = Math.max(1.5, Math.min(2.5, chainSec));
         }
       }
     }

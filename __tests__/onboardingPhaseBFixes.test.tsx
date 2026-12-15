@@ -185,7 +185,7 @@ describe('Phase-B Onboarding: UnlockReveal & SharedCards fixes', () => {
     const surge = render(<ShadingSurgeNotice />);
     const collapsedText = collectAllText(surge.toJSON());
     expect(collapsedText).toContain('Trait Surge');
-    expect(collapsedText).toContain('+1 Trait · ×4');
+    expect(collapsedText).toContain('+1 Trait · up to ×4');
     fireEvent.press(surge.getByTestId('preview-shading-surge'));
     const surgeText = collectAllText(surge.toJSON());
     expect(surgeText).toContain('every Match');
@@ -355,7 +355,7 @@ describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & 
       ['fighter_raccoon', ['every 3 honest manual matches', '+6 & ×1.15']],
       ['fighter_octopus', ['2.5s', '×1.30', '+30%']],
       ['fighter_monkey', ['half', 'Triple Damage']],
-      ['fighter_storm', ['7s Storm', '×4 damage', '×16 damage', '55% less']],
+      ['fighter_storm', ['7s Storm', '×2–×5 damage', 'up to ×20 damage', '45% less']],
       ['fighter_hare', ['2.2s–4.4s', '+10 & ×1.25']],
     ];
     for (const [k, needles] of bodyChecks) {

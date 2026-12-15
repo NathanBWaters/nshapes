@@ -16,7 +16,7 @@ import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { ACCESSIBLE, EASE, MS, SCALE, SPRING, STAYS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import {
-  activeSimplifiedTraits, currentDimensionStep, DIMENSION_MULTIPLIER_BASE, dimensionMultiplier,
+  activeSimplifiedTraits, currentDimensionStep, dimensionMultiplier, dimensionStepMultiplier,
   effectiveDimensions, pickSurgeTrait, TRAIT_DISPLAY_NAME, traitCountLabel,
 } from '../engine/dimensions';
 import type { RunState } from '../types';
@@ -147,8 +147,18 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
 
   const palette = DIM_BADGE_PALETTE[Math.min(5, Math.max(1, effDim))] ?? DIM_BADGE_PALETTE[1];
   const hasModifiers = simplifiedCount > 0 || stormCount > 0 || (surgeActive && Boolean(surgeTraitName));
-  const clarityDivisor = Math.pow(DIMENSION_MULTIPLIER_BASE, simplifiedCount);
-  const stormMult = Math.pow(DIMENSION_MULTIPLIER_BASE, stormCount);
+  const clarityDivisor = dimensionStepMultiplier(effDim, Math.max(1, run.attributes.length));
+  const nonStormDim = effectiveDimensions({
+    attributes: run.attributes.filter(a => !stormAdded.includes(a)),
+    simplified: run.simplified,
+  });
+  const stormMult = stormCount > 0 ? dimensionStepMultiplier(nonStormDim, effDim) : 1;
+  const nonSurgeDim = surgeActive && surgeTraitAttr
+    ? effectiveDimensions({ attributes: run.attributes.filter(a => a !== surgeTraitAttr), simplified: run.simplified })
+    : effDim;
+  const surgeStepMult = surgeActive && surgeTraitAttr
+    ? dimensionStepMultiplier(nonSurgeDim, effDim)
+    : dimensionStepMultiplier(effDim, effDim + 1);
   const scaled11 = scaleText(11, textScale);
 
   const a11yParts = [
@@ -156,7 +166,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
     `Active traits: ${activeTraits.map(t => TRAIT_DISPLAY_NAME[t]).join(', ')}`,
     ...(simplifiedCount > 0 ? [`Clarity Lens minus ${traitCountLabel(simplifiedCount).toLowerCase()}, divided by ${clarityDivisor}`] : []),
     ...(stormCount > 0 ? [`Voltaic Storm plus ${traitCountLabel(stormCount).toLowerCase()}, times ${stormMult}`] : []),
-    ...(surgeActive && surgeTraitName ? [`Trait Surge plus ${surgeTraitName}, times ${DIMENSION_MULTIPLIER_BASE}`] : []),
+    ...(surgeActive && surgeTraitName ? [`Trait Surge plus ${surgeTraitName}, times ${surgeStepMult}`] : []),
     gateFallbackText ? `${escalationText} ${gateFallbackText}` : escalationText,
   ];
 
@@ -250,7 +260,7 @@ const DimensionHudInner: React.FC<DimensionHudProps> = ({
             <View testID="dimension-mod-surge" style={[st.modBadge, st.modSurge]}>
               <Icon name="delapouite/sparkles" size={11} color={TONE.surge} noShadow />
               <Text style={[st.modText, st.modSurgeText, { fontSize: scaled11 }]} numberOfLines={1}>
-                {`SURGE +${surgeTraitName} · ×${DIMENSION_MULTIPLIER_BASE}`}
+                {`SURGE +${surgeTraitName} · ×${surgeStepMult}`}
               </Text>
             </View>
           )}

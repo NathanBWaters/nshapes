@@ -62,7 +62,7 @@ describe('BUG-ENG-02: fightScaling.snowballStepBonus is not double-counted', () 
   it('applies snowballStepBonus exactly once per Snowball stack', () => {
     let s = withWeapons(axStart(500_000), relic([], { snowballStep: 2, snowballMax: 10 }, 'snowball'));
     s = { ...s, gear: { ...s.gear, snowball: 4 }, fightScaling: { ...(s.fightScaling ?? {}), snowballStepBonus: 3 } };
-    expect(s.foeHp - playSet(s).foeHp).toBe(26 * 16);
+    expect(s.foeHp - playSet(s).foeHp).toBe(26 * 6);
   });
 });
 
@@ -162,7 +162,7 @@ describe('BUG-ENG-07: Matching 2+ Greedy Chests in one Set pays out EVERY chest'
     const set = findSet(s)!;
     s = { ...s, board: s.board.map(c => (c.id === set[0].id ? { ...c, chest: 15 } : c.id === set[1].id ? { ...c, chest: 20 } : c)) };
     const after = playSet(s, set);
-    expect(s.foeHp - after.foeHp).toBe(41 * 16);
+    expect(s.foeHp - after.foeHp).toBe(41 * 6);
     expect(after.coins - s.coins).toBe(10);
   });
 });
@@ -284,7 +284,7 @@ describe('BUG-ENG-15: runWeaponEffect does not emit fake weapon triggers or burn
       { trigger: { on: 'weapon', kind: 'heal' }, effects: [{ do: 'damage', amount: 10 }] },
       { trigger: { on: 'weapon', kind: 'fire' }, effects: [{ do: 'damage', amount: 10 }] },
     ], { blockHealing: true, suppressFire: true }, 'blocked-test'));
-    expect(s.foeHp - playSet(s).foeHp).toBe(96);
+    expect(s.foeHp - playSet(s).foeHp).toBe(36);
   });
 });
 
@@ -292,7 +292,7 @@ describe('BUG-ENG-16: damage effect honors evoCounterKey and thenEffects propaga
   it('scales { do: damage, evoCounterKey } by the live evolution counter', () => {
     let s = withWeapons(axStart(500_000), relic([{ trigger: { on: 'set' }, effects: [{ do: 'damage', amount: 5, evoCounterKey: 'supernova123' }], callout: 'Nova!' }]));
     s = { ...s, evoCounters: { supernova123: 4 } };
-    expect(s.foeHp - playSet(s).foeHp).toBe(26 * 16);
+    expect(s.foeHp - playSet(s).foeHp).toBe(26 * 6);
   });
 
   it('stamps folded damage from thenEffects onto the parent rule callout event', () => {

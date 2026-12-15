@@ -57,13 +57,13 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
 
     const after = playSet(s, set);
     const lastEntry = after.log[after.log.length - 1];
-    // 3D board carries pure ×16 dimension multiplier (zero built-in 2× Rainbow multiplier!)
-    expect(lastEntry.set?.multiplier).toBe(16);
+    // 3D board carries pure ×6 dimension multiplier (zero built-in 2× Rainbow multiplier!)
+    expect(lastEntry.set?.multiplier).toBe(6);
     expect(lastEntry.set?.rainbow).toBe(false);
     expect(lastEntry.set?.multItems).toEqual([
-      expect.objectContaining({ sourceRef: 'bonus:dimension', amount: 16 }),
+      expect.objectContaining({ sourceRef: 'bonus:dimension', amount: 6 }),
     ]);
-    expect(lastEntry.set?.hit).toBe(BASE_RULES.cardBasePoints * 3 * 16);
+    expect(lastEntry.set?.hit).toBe(BASE_RULES.cardBasePoints * 3 * 6);
     // Clean base hit emits 'hit', not a flashy 'rainbow' multiplier event
     expect(eventsOf(after, 'rainbow')).toHaveLength(0);
     expect(eventsOf(after, 'hit').length).toBeGreaterThanOrEqual(1);
@@ -96,7 +96,7 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
     const charmStats = weaponStatDefs(armoryBaseWeapon('rainbow-charm')!);
     const lv1Mult = charmStats.mult.base;
     const lv1Prism = charmStats.prism.base;
-    const dimMult2D = 4;
+    const dimMult2D = 2;
     const expectedHit = Math.round((BASE_RULES.cardBasePoints * 3 + lv1Prism) * lv1Mult * dimMult2D);
 
     const after = playSet(s, set);
@@ -154,8 +154,8 @@ describe('clean base Rainbow rules & Rainbow Charm intro weapon', () => {
       s = playSet(s, s.board.slice(0, 3));
     }
     const third = s.log[s.log.length - 1];
-    expect(third.set?.multiplier).toBeCloseTo(lv3Mult * 16, 2);
-    expect(third.set?.hit).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + lv3Prism) * lv3Mult * 16));
+    expect(third.set?.multiplier).toBeCloseTo(lv3Mult * 6, 2);
+    expect(third.set?.hit).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + lv3Prism) * lv3Mult * 6));
   });
 
   it('places Magnet on 1-2 ★★, Field Stone on 1-5 ★★, Rainbow Charm on 1-6 ★★ (Rainbow Hunt), and keeps Flint Spark in World 2 after Card Power (2-6 ★1)', () => {

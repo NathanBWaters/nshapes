@@ -116,8 +116,8 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
         ...(dbl > 0 ? { modifiers: { doubleClarityChance: dbl } } : {}),
         description:
           dbl > 0
-            ? `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s (${dbl}% chance for 2, ÷4 trait bonus per simplified trait) and gives every card on the board +${num(focus)} temporary Card Power.`
-            : `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s (÷4 trait bonus while active) and gives every card on the board +${num(focus)} temporary Card Power.`,
+            ? `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s (${dbl}% chance for 2, lowering the trait multiplier while active) and gives every card on the board +${num(focus)} temporary Card Power.`
+            : `Every ${every}th match simplifies 1 board trait for ${num(v.seconds)}s (lowering the trait multiplier while active) and gives every card on the board +${num(focus)} temporary Card Power.`,
         shortDescription:
           dbl > 0
             ? `Every ${every}th match: simplify ${num(v.seconds)}s (${dbl}% for 2 traits) & +${num(focus)} Card Power`

@@ -72,7 +72,7 @@ export const PASSIVE_TUNING = {
     'storm.tier1Mult': 1,
     'storm.tier2Flat': 0,
     'storm.tier2Mult': 1,
-    'storm.calmMult': 0.45,
+    'storm.calmMult': 0.55,
     'storm.boltBiasPct': 5,
     'storm.holoSatisfiesHinted': 0,
   },
@@ -253,7 +253,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     if (m2 > 1.005) extra2Bits.push(`×${m2}`);
     const extra1 = extra1Bits.length > 0 ? ` and ${extra1Bits.join(' ')}` : '';
     const extra2 = extra2Bits.length > 0 ? ` and ${extra2Bits.join(' ')}` : '';
-    return `+ Match all Bolts to start a ${dur} Storm that adds +1 board feature like Shading (×4 damage${extra1}); match all Bolts again to add a 2nd feature like Background Color (×16 damage${extra2}) and +${dur}. − Matches outside a Storm deal ${lessPct}% less, and failing to match without a hint in ${dur} costs 1 heart.`;
+    return `+ Match all Bolts to start a ${dur} Storm that adds +1 board feature like Shading (×2–×5 damage${extra1}); match all Bolts again to add a 2nd feature like Background Color (up to ×20 damage${extra2}) and +${dur}. − Matches outside a Storm deal ${lessPct}% less, and failing to match without a hint in ${dur} costs 1 heart.`;
   },
   coiled_ambush: t => {
     const coil = Math.round(t['viper.coilMaxMult'] * 100) / 100;

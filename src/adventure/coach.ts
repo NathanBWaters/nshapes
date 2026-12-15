@@ -8,6 +8,7 @@ import { isValidCombination } from '@/utils/gameUtils';
 import type { AdventureSave, FeatureFlag, LevelDef, ParryState, RunState } from './types';
 import { allSets, countDifferentAttributes, isAllUniqueMatch, isRainbowMatch, isSelectable } from './engine/sets';
 import { matchesTutorialPattern, OPENING_TUTORIAL_TARGETS, tutorialMissingPattern, tutorialPhaseChecklistProgress, type TutorialPattern } from './engine/openingTutorial';
+import { dimensionStepMultiplier, effectiveDimensions } from './engine/dimensions';
 import { isInPerfectWindow } from './engine/parry';
 import { PARRY_RULES } from './data/parry';
 import { mainIndexOf, getLevel, MAIN_LEVELS } from './data/levels';
@@ -429,7 +430,9 @@ export const computeLiveGuidance = (
     if (sets.length > 0) {
       const target = helpfulSet(run, sets, selectedCards) ?? sets[0];
       const held = new Set(selectedCards.map(c => c.id));
-      return makeHint('Trait Surge ×4! Start with this card!', 'curious', 'rescue', { glowIds: [(target.find(c => !held.has(c.id)) ?? target[0]).id] });
+      const effDim = effectiveDimensions(run);
+      const surgeMult = dimensionStepMultiplier(Math.max(1, effDim - 1), effDim);
+      return makeHint(`Trait Surge ×${surgeMult}! Start with this card!`, 'curious', 'rescue', { glowIds: [(target.find(c => !held.has(c.id)) ?? target[0]).id] });
     }
   }
   if (assist > 0) { const help = rescue(assist); if (help) return help; }

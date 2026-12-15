@@ -29,6 +29,7 @@ import { getAdjacentIndices } from '@/utils/weaponEffects';
 import { getBiome } from '../data/biomes';
 import { isCardSticky } from '../engine/cardPredicates';
 import { challengeProgress, evaluateChallenge } from '../engine/challenges';
+import { dimensionStepMultiplier, effectiveDimensions } from '../engine/dimensions';
 import { boardHasCounterSet } from '../engine/parry';
 import { canMatchLockedCurse } from '../engine/sets';
 import { activeEnemyCounters } from '../engine/run';
@@ -234,8 +235,18 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
       </Anchor>
     </View>
   ) : null;
+  const surgeStepMult = previewRun?.surge
+    ? previewRun.surge.active
+      ? dimensionStepMultiplier(
+          previewRun.surge.surgeTrait
+            ? effectiveDimensions({ attributes: previewRun.attributes.filter(a => a !== previewRun.surge!.surgeTrait), simplified: previewRun.simplified })
+            : Math.max(1, effectiveDimensions(previewRun) - 1),
+          effectiveDimensions(previewRun)
+        )
+      : dimensionStepMultiplier(effectiveDimensions(previewRun), effectiveDimensions(previewRun) + 1)
+    : 4;
   const surgeEl = previewRun?.surge ? (
-    <SurgeBar surge={previewRun.surge} active={isAnimating} compact effects={effects} />
+    <SurgeBar surge={previewRun.surge} active={isAnimating} stepMultiplier={surgeStepMult} compact effects={effects} />
   ) : null;
 
   const content = (

@@ -88,7 +88,7 @@ const MECH_ROWS: readonly MechRow[] = [
     ],
       demo: { type: "icons", items: [{ icon: "lorc/cat", label: "Fighter ability" }, { icon: "lorc/gems", label: "Weapon belt" }, { icon: "lorc/fist", label: "Hit harder" }] },
       lessons: [
-      { title: "Build a big hit", body: ["Toot-Quill has thick skin. Land a single match that deals 1,200 or more for an extra Challenge Star!", "Pair Tabby’s Scrappy claws or Sly Fox’s Combo with Rainbow Charm or Snowball, then come back swinging."], demo: { type: "icons", items: [{ icon: "lorc/cat", label: "Scrappy" }, { icon: "caro-asercion/fox", label: "Combo" }, { icon: "lorc/fist", label: "1,200+ in one match" }] } },
+      { title: "Build a big hit", body: ["Toot-Quill has thick skin. Land a single match that deals 450 or more for an extra Challenge Star!", "Pair Tabby’s Scrappy claws or Sly Fox’s Combo with Rainbow Charm or Snowball, then come back swinging."], demo: { type: "icons", items: [{ icon: "lorc/cat", label: "Scrappy" }, { icon: "caro-asercion/fox", label: "Combo" }, { icon: "lorc/fist", label: "450+ in one match" }] } },
     ],
       coach: "Tough hide! Land one big hit: 12 or more.",
       camp: { tab: "armory", label: "Tune your weapons at Camp" },
@@ -264,15 +264,15 @@ const MECH_ROWS: readonly MechRow[] = [
       coachMark: { on: "bomb", text: "Bomb! Use it in a match to defuse it." },
     }],
   ["attr_shading", "rule", "Shading & Surges", "lorc/stone-block",
-    "Each extra card trait scales every hit by ×4 — and Surges add one more!",
-    ["Shading introduces solid, striped, and open fills — and foes from S.S. Galaxy Noggin onward can mix any combination from 1 to 4 traits.", "When a Surge hits, an extra trait switches on for 15 seconds: every match and weapon hit during it leaps by ×4!", "Watch the surge bar above the board. Line up a big base-damage match, Evolution, or Holo card and unleash it during the Surge."],
+    "Adding traits multiplies damage step-by-step (×2 → ×3 → ×4, up to ×24) — and Surges add one more!",
+    ["Shading introduces solid, striped, and open fills — each extra board trait scales all hits step-by-step (2 Traits = ×2, 3 Traits = ×6, 4 Traits = ×24).", "When a Surge hits, an extra trait switches on for 15 seconds — jumping every hit by ×3 (to 3 traits) or ×4 (to 4 traits)!", "Watch the surge bar above the board. Line up a big base-damage match, Evolution, or Holo card and unleash it during the Surge."],
     {
       fightTips: [
-      { title: "The surge bar", text: "The pink bar above the board fills up toward the next Surge. When it starts, an extra trait counts and every hit jumps ×4 for 15 seconds!", anchor: "top" },
+      { title: "The surge bar", text: "The pink bar above the board fills up toward the next Surge. When it starts, an extra trait counts and every hit jumps up to ×4 for 15 seconds!", anchor: "top" },
     ],
       demo: { type: "set", attributes: ["shape", "color", "number", "shading"], valid: true, caption: "During a surge, shading counts too: solid, striped, open → all different", cards: [c("og2s"), c("og2t"), c("og2o")] },
       quiz: [{ attributes: ["shape", "color", "number", "shading"], cards: [{ shape: "diamond", color: "red", number: 1, shading: "solid" }, { shape: "oval", color: "green", number: 2, shading: "solid" }, { shape: "squiggle", color: "purple", number: 3, shading: "striped" }], explain: "Shape, color and number are all different, but during a surge shading is solid, solid, striped. That breaks it." }, { attributes: ["shape", "color", "number", "shading"], cards: [{ shape: "diamond", color: "red", number: 2, shading: "striped" }, { shape: "diamond", color: "green", number: 2, shading: "striped" }, { shape: "diamond", color: "purple", number: 2, shading: "striped" }], explain: "Shape, number and shading are all the same, and color is all different. Every trait passes." }],
-      coachMark: { on: "surge_start", text: "TRAIT SURGE! +1 Trait active — every hit deals ×4! Find one fast!" },
+      coachMark: { on: "surge_start", text: "TRAIT SURGE! +1 Trait active — every hit jumps up to ×4! Find one fast!" },
     }],
   ["charm_slots", "feature", "Weapon Slots", "lorc/belt-buckles",
     "3 slots to start, 4 after World 1, 5 after World 2 — build a Synergy belt!",
@@ -335,8 +335,8 @@ const MECH_ROWS: readonly MechRow[] = [
       coachMark: { on: "inactivity", text: "DJ Ram-Toaster charged! Keep matching to hold it off." },
     }],
   ["surge_stack", "rule", "Ride the Wave", "lorc/big-wave",
-    "Big base damage + multipliers skyrocket ×4 during a Surge.",
-    ["Each extra active card feature scales every hit by ×4 — multiplying every Synergy hook, active Evolution, Holo card (+4 & ×1.2), and primed multiplier.", "Build up base damage and Synergy stacks before the Surge, then unleash them when the extra feature turns on for a massive ×4 burst.", "Unleash a mega-surge burst to topple the foe and sweep its Optional Challenges!"],
+    "Big base damage + multipliers skyrocket ×4 during a 4th-trait Surge.",
+    ["Adding board traits scales every hit step-by-step (×2 → ×3 → ×4) — and a 4th-trait Surge leaps ×4 on top of every Synergy hook, active Evolution, Holo card (+4 & ×1.2), and primed multiplier.", "Build up base damage and Synergy stacks before the Surge, then unleash them when the extra feature turns on for a massive ×4 burst.", "Unleash a mega-surge burst to topple the foe and sweep its Optional Challenges!"],
     {
       fightTips: [
       { title: "Save your burst", text: "Hold a primed multiplier, Holo card, or Evolution burst until the surge bar turns pink, then fire your match for ×4 damage!", anchor: "top" },
@@ -584,10 +584,10 @@ const MECH_ROWS: readonly MechRow[] = [
     }],
   ["fighter_storm", "fighter", "Chill Capybara: Voltaic Storm", "caro-asercion/capybara",
     "Match All-Bolt matches to flip ON extra traits and ride a 7s lightning dare.",
-    ["+ An All-Bolt match flips ON +1 extra trait (×4 damage) and starts a 7s Storm countdown. Match All-Bolt again during Storm to escalate to +2 traits (×16 damage) & +7s!", "− Fail to land an unhinted match before the 7s Storm expires → lose 1♥. Matches outside a Storm deal 55% less damage (×0.45)."],
+    ["+ An All-Bolt match flips ON +1 extra trait (×2–×5 damage depending on active traits) and starts a 7s Storm countdown. Match All-Bolt again during Storm to escalate to +2 traits (up to ×20 damage) & +7s!", "− Fail to land an unhinted match before the 7s Storm expires → lose 1♥. Matches outside a Storm deal 45% less damage (×0.55)."],
     {
-      demo: { type: "icons", items: [{ icon: "sbed/electric", label: "All-Bolt: ×4" }, { icon: "lorc/stopwatch", label: "7s Unhinted" }, { icon: "lorc/lightning-branches", label: "T2: ×16 (+7s)" }] },
-      coachMark: { on: "storm_start", text: "Voltaic Storm! Score an unhinted match within 7s to ride ×4 safely — or hit All-Bolt again for Tier 2 (×16)!" },
+      demo: { type: "icons", items: [{ icon: "sbed/electric", label: "All-Bolt: +1 Trait" }, { icon: "lorc/stopwatch", label: "7s Unhinted" }, { icon: "lorc/lightning-branches", label: "T2: +2 Traits (+7s)" }] },
+      coachMark: { on: "storm_start", text: "Voltaic Storm! Score an unhinted match within 7s to ride the extra-trait burst safely — or hit All-Bolt again for +2 traits!" },
     }],
   ["fighter_viper", "fighter", "Sleepy Sloth: Slow Stretch", "caro-asercion/sloth",
     "Rest patiently for a boost, then chain 2–3 matches inside 3 seconds!",

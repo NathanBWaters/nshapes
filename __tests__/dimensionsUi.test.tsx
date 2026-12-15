@@ -111,42 +111,42 @@ describe('DimensionHud', () => {
     const run2dBase = createRun(makeProfileLevel({ start: ['number', 'color'], steps: [{ addTrait: 'shape', atSec: 30 }] }), save, { seed: 7 });
     const run2d: RunState = { ...run2dBase, dimension: { ...run2dBase.dimension!, waveElapsedMs: 16_000 } };
     const v2 = render(<DimensionHud run={run2d} effects={false} />);
-    expect(v2.getByTestId('dimension-hud-mult')).toHaveTextContent('2 Traits · ×4');
+    expect(v2.getByTestId('dimension-hud-mult')).toHaveTextContent('2 Traits · ×2');
     expect(v2.getByTestId('dimension-trait-number')).toBeTruthy();
     expect(v2.getByTestId('dimension-trait-color')).toBeTruthy();
     expect(v2.getByTestId('dimension-hud-next')).toHaveTextContent('+Shape (3 Traits) in 14s');
     v2.unmount();
 
     const v3 = render(<DimensionHud run={createRun(makeProfileLevel({ start: ['shape', 'color', 'number'], steps: [] }), save, { seed: 7 })} effects={false} />);
-    expect(v3.getByTestId('dimension-hud-mult')).toHaveTextContent('3 Traits · ×16');
-    expect(v3.getByTestId('dimension-hud-next')).toHaveTextContent('MAX 3 TRAITS · ×16');
+    expect(v3.getByTestId('dimension-hud-mult')).toHaveTextContent('3 Traits · ×6');
+    expect(v3.getByTestId('dimension-hud-next')).toHaveTextContent('MAX 3 TRAITS · ×6');
     v3.unmount();
 
     const v4 = render(<DimensionHud run={createRun(makeProfileLevel({ start: ['shape', 'color', 'number', 'shading'], steps: [] }, { boardSize: 15 }), save, { seed: 7 })} effects={false} />);
-    expect(v4.getByTestId('dimension-hud-mult')).toHaveTextContent('4 Traits · ×64');
-    expect(v4.getByTestId('dimension-hud-next')).toHaveTextContent('MAX 4 TRAITS · ×64');
+    expect(v4.getByTestId('dimension-hud-mult')).toHaveTextContent('4 Traits · ×24');
+    expect(v4.getByTestId('dimension-hud-next')).toHaveTextContent('MAX 4 TRAITS · ×24');
     v4.unmount();
   });
 
-  it('displays Clarity Lens −1 Trait/÷4, Voltaic Storm +1 Trait/×4 (5 Traits), and Trait Surge +Trait badges', () => {
+  it('displays Clarity Lens −1 Trait/÷3, Voltaic Storm +1 Trait/×5 (5 Traits), and Trait Surge +Trait badges', () => {
     const base3d = createRun(makeProfileLevel({ start: ['shape', 'color', 'number'], steps: [] }), createMaxedSave(), { seed: 9 });
 
     const clarityRun: RunState = { ...base3d, simplified: { attribute: 'color', value: 'red', remainingMs: 10_000 } };
     const vClarity = render(<DimensionHud run={clarityRun} effects={false} />);
-    expect(vClarity.getByTestId('dimension-hud-mult')).toHaveTextContent('2 Traits · ×4');
-    expect(vClarity.getByTestId('dimension-mod-clarity')).toHaveTextContent('CLARITY −1 TRAIT · ÷4');
+    expect(vClarity.getByTestId('dimension-hud-mult')).toHaveTextContent('2 Traits · ×2');
+    expect(vClarity.getByTestId('dimension-mod-clarity')).toHaveTextContent('CLARITY −1 TRAIT · ÷3');
     assertMinFontFloor(vClarity);
     vClarity.unmount();
 
     const stormRun: RunState = { ...base3d, attributes: ['shape', 'color', 'number', 'shading', 'background'], passive: { ...base3d.passive, stormTier: 1, stormAddedAttrs: ['background'] } };
     const vStorm = render(<DimensionHud run={stormRun} effects={false} />);
-    expect(vStorm.getByTestId('dimension-hud-mult')).toHaveTextContent('5 Traits · ×256');
-    expect(vStorm.getByTestId('dimension-mod-storm')).toHaveTextContent('STORM +1 TRAIT · ×4');
+    expect(vStorm.getByTestId('dimension-hud-mult')).toHaveTextContent('5 Traits · ×120');
+    expect(vStorm.getByTestId('dimension-mod-storm')).toHaveTextContent('STORM +1 TRAIT · ×5');
     vStorm.unmount();
 
     const surgeRun: RunState = { ...base3d, attributes: ['shape', 'color', 'number', 'shading'], surge: { active: true, msLeft: 12_000, count: 1, sets: 0, surgeTrait: 'shading', calmMs: 45_000, surgeMs: 15_000 } };
     const vSurge = render(<DimensionHud run={surgeRun} effects={false} />);
-    expect(vSurge.getByTestId('dimension-hud-mult')).toHaveTextContent('4 Traits · ×64');
+    expect(vSurge.getByTestId('dimension-hud-mult')).toHaveTextContent('4 Traits · ×24');
     expect(vSurge.getByTestId('dimension-mod-surge')).toHaveTextContent('SURGE +Shading · ×4');
     expect(vSurge.getByTestId('dimension-hud-next')).toHaveTextContent('SURGE +Shading · 12s');
     vSurge.unmount();
@@ -293,8 +293,9 @@ describe('Adapted ParryIntentBar, Generalized SurgeBar & DamageSourceExplainer',
     const dimCopy = resolveDamageSourceCopy({ sourceId: 'bonus:dimension' });
     expect(dimCopy.title).toBe('Active Traits Bonus');
     expect(dimCopy.categoryLabel).toBe('TRAITS');
-    expect(dimCopy.what).toContain('×4');
-    expect(dimCopy.what).toContain('×64');
+    expect(dimCopy.what).toContain('×2');
+    expect(dimCopy.what).toContain('×6');
+    expect(dimCopy.what).toContain('×24');
     expect(dimCopy.what).not.toMatch(/\bdimensions?\b|\b[1-5]D\b/i);
 
     const surgeCopy = resolveDamageSourceCopy({ sourceId: 'bonus:surge' });
@@ -306,7 +307,7 @@ describe('Adapted ParryIntentBar, Generalized SurgeBar & DamageSourceExplainer',
     expect(surgeCopy.what).not.toMatch(/\bdimensions?\b|\b[1-5]D\b/i);
 
     const vDim = render(<DamageSourceExplainer sourceId="bonus:dimension" defaultOpen />);
-    expect(vDim.getByTestId('damage-source-what-bonus:dimension')).toHaveTextContent(/×256/);
+    expect(vDim.getByTestId('damage-source-what-bonus:dimension')).toHaveTextContent(/×120/);
     expect(collectAllText(vDim.toJSON())).not.toMatch(/\bdimensions?\b|\b[1-5]D\b/i);
     vDim.unmount();
   });

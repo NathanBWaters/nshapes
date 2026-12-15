@@ -82,7 +82,7 @@ describe('1. Zero universal evolution stat-stick chassis', () => {
 
     const hp1 = s.foeHp;
     s = playSet(s);
-    expect(hp1 - s.foeHp).toBe(BASE_RULES.cardBasePoints * 3 * 16);
+    expect(hp1 - s.foeHp).toBe(BASE_RULES.cardBasePoints * 3 * 6);
   });
 });
 
@@ -110,7 +110,7 @@ describe('2. Permanent Board-Slot Power (slotBonus) vs. temporary Card Power (ca
     const hpBefore = s.foeHp;
     s = placeAndMatchSet(s, triple('sp2', 'squiggle', 'purple'), { slots: [0, 1, 2] });
     expect(s.log[s.log.length - 1].set?.slotBonus).toBe(9);
-    expect(hpBefore - s.foeHp).toBe((BASE_RULES.cardBasePoints * 3 + 9) * 16);
+    expect(hpBefore - s.foeHp).toBe((BASE_RULES.cardBasePoints * 3 + 9) * 6);
     expect([0, 1, 2].map(i => s.slotBonus?.[i])).toEqual([3, 3, 3]);
   });
 });
@@ -165,14 +165,14 @@ describe('4. Field Shrink down to MIN_BOARD = 6 (2×3) with guaranteed valid Set
     expect(s.board).toHaveLength(MIN_BOARD);
     expect(hasAnySet(s.board, s.attributes)).toBe(true);
     expect(s.fightMetrics.minBoardSize).toBe(MIN_BOARD);
-    expect(hp0 - s.foeHp).toBeGreaterThanOrEqual((6 + 6 * 10) * 16);
+    expect(hp0 - s.foeHp).toBeGreaterThanOrEqual((6 + 6 * 10) * 6);
     expect(eventsOf(s, 'shrink').length >= 1).toBe(true);
 
     const hp1 = s.foeHp;
     s = playSet(s);
     expect(s.board).toHaveLength(MIN_BOARD);
     expect(hasAnySet(s.board, s.attributes)).toBe(true);
-    expect(hp1 - s.foeHp).toBeGreaterThanOrEqual((6 + 60) * 16);
+    expect(hp1 - s.foeHp).toBeGreaterThanOrEqual((6 + 60) * 6);
     expect(eventsOf(s, 'shrink').some(e => e.text === 'Compact!')).toBe(true);
   });
 });
@@ -284,7 +284,7 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
     });
     const hp0 = s.foeHp;
     s = placeAndMatchSet(s, [mkCard('rh1a', 'squiggle', 'red', 1), mkCard('rh1b', 'squiggle', 'green', 2), mkCard('rh1c', 'squiggle', 'purple', 3)], { slots: [0, 1, 2] });
-    expect(hp0 - s.foeHp).toBe((BASE_RULES.cardBasePoints * 3 + rallyBase) * 16);
+    expect(hp0 - s.foeHp).toBe((BASE_RULES.cardBasePoints * 3 + rallyBase) * 6);
     expect(s.fightScaling?.rallyDamageBonus).toBe(10);
 
     s = playSet(playSet(s));
@@ -304,7 +304,7 @@ describe('7 & 9. 1-shot early-ending evolutions (Harmonic Overload, Counter Fanf
     if (s.parry?.phase === 'windup') s = { ...s, parry: { ...s.parry, phase: 'calm', msLeft: 99999 } };
     const hpBeforeDoubled = s.foeHp;
     s = placeAndMatchSet(s, triple('rh7', 'oval', 'green'), { slots: [0, 1, 2] });
-    expect(hpBeforeDoubled - s.foeHp).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + (rallyBase + 10) * 2) * 1.25 * 1.75 * 16));
+    expect(hpBeforeDoubled - s.foeHp).toBe(Math.round((BASE_RULES.cardBasePoints * 3 + (rallyBase + 10) * 2) * 1.25 * 1.75 * 6));
   });
 });
 

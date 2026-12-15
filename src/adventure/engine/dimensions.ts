@@ -1,8 +1,8 @@
 /**
- * Dynamic Enemy Dimensions Engine (1D → 2D → 3D → 4D → 5D, ×4 per dimension).
+ * Dynamic Enemy Dimensions Engine (1D → 2D → 3D → 4D → 5D, ×2 / ×3 / ×4 / ×5 per added trait).
  *
  * Pure, deterministic combat math & mid-fight dimension escalation:
- *  - Unified ×4^((effectiveDim) - 1) multiplier with ZERO exceptions.
+ *  - Unified factorial trait-count multiplier (1→2 ×2, 2→3 ×3, 3→4 ×4, 4→5 ×5 → ×1, ×2, ×6, ×24, ×120) with ZERO exceptions.
  *  - Locked visual traits (`TraitLocks`) for inactive board features (e.g. Blue Bolts 1D).
  *  - Fixed-board-size in-place escalation preserving all card flags/power/links/traps
  *    while guaranteeing >= 1 selectable Set.
@@ -50,7 +50,7 @@ export const SURGE_TRAIT_PRIORITY: readonly DimensionTrait[] = ['shading', 'numb
 export const EXTRA_TRAIT_PRIORITY: readonly AttributeName[] = ['shading', 'number', 'shape', 'color', 'background'];
 
 /**
- * Enemy Health scale automatically paired with `extraTraits: 1` so the natural ×4
+ * Enemy Health scale automatically paired with `extraTraits: 1` so the natural ×3–×5
  * trait-damage jump stays thrilling while keeping the fight genuinely harder.
  */
 export const EXTRA_TRAIT_HP_SCALE = 3.0;
@@ -246,19 +246,39 @@ export const effectiveDimensions = (s: Pick<RunState, 'attributes' | 'simplified
   return Math.max(1, s.attributes.filter(a => !simplified.includes(a)).length);
 };
 
-/** Multiplicative damage factor gained for each active card feature beyond 1D. */
-export const DIMENSION_MULTIPLIER_BASE = 4;
-
 /**
- * Unified ×4 multiplier for a given effective dimension count (ZERO exceptions):
- * 1D = 1×, 2D = 4×, 3D = 16×, 4D = 64×, 5D = 256×.
+ * Cumulative trait-count multipliers (1→2 ×2, 2→3 ×3, 3→4 ×4, 4→5 ×5):
+ * 1 Trait = ×1, 2 Traits = ×2, 3 Traits = ×6, 4 Traits = ×24, 5 Traits = ×120.
  */
-export const dimensionMultiplierFor = (dim: number): number =>
-  Math.pow(DIMENSION_MULTIPLIER_BASE, Math.max(0, Math.floor(dim) - 1));
+export const DIMENSION_MULTIPLIERS: readonly number[] = [1, 2, 6, 24, 120] as const;
 
 /**
- * Unified ×4 multiplier per effective dimension (ZERO exceptions):
- * 1D = 1×, 2D = 4×, 3D = 16×, 4D = 64×, 5D = 256×.
+ * Unified stepwise trait-count multiplier (ZERO exceptions):
+ *  - 1 Trait  = ×1
+ *  - 2 Traits = ×2   (1→2: ×2)
+ *  - 3 Traits = ×6   (2→3: ×3)
+ *  - 4 Traits = ×24  (3→4: ×4)
+ *  - 5 Traits = ×120 (4→5: ×5)
+ */
+export const dimensionMultiplierFor = (dim: number): number => {
+  const n = Math.max(1, Math.floor(dim));
+  if (n <= DIMENSION_MULTIPLIERS.length) return DIMENSION_MULTIPLIERS[n - 1];
+  let mult = DIMENSION_MULTIPLIERS[DIMENSION_MULTIPLIERS.length - 1];
+  for (let k = DIMENSION_MULTIPLIERS.length + 1; k <= n; k++) mult *= k;
+  return mult;
+};
+
+/** Exact multiplicative jump between two trait counts (e.g. 1→2 = 2, 2→3 = 3, 3→4 = 4, 2→4 = 12). */
+export const dimensionStepMultiplier = (fromDim: number, toDim: number): number => {
+  const lo = Math.max(1, Math.floor(fromDim));
+  const hi = Math.max(1, Math.floor(toDim));
+  if (hi === lo) return 1;
+  return dimensionMultiplierFor(hi) / dimensionMultiplierFor(lo);
+};
+
+/**
+ * Unified stepwise trait-count multiplier for live board state (ZERO exceptions):
+ * 1 Trait = ×1, 2 Traits = ×2, 3 Traits = ×6, 4 Traits = ×24, 5 Traits = ×120.
  */
 export const dimensionMultiplier = (s: Pick<RunState, 'attributes' | 'simplified'>): number =>
   dimensionMultiplierFor(effectiveDimensions(s));
