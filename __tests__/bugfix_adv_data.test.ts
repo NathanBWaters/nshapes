@@ -254,10 +254,10 @@ describe('Adventure Data & Persistence bugfix regressions', () => {
       ['fighter_fire', [`${PASSIVE_TUNING.combo['combo.windowMs'] / 1000} seconds`, `+${PASSIVE_TUNING.combo['combo.perStep']}`, 'every 3 Combo steps']],
       ['fighter_cairn', ['+10 damage', 'Double its damage', '20% less damage']],
       ['fighter_drake', ['8.5s', '+3 (+14 White-Hot)', '×1.08']],
-      ['fighter_raccoon', ['every 3 honest matches', '+6 & ×1.15', '×0.80']],
+      ['fighter_raccoon', ['every 3 honest manual matches', '+6 & ×1.15', '×0.80']],
       ['fighter_octopus', ['2.5s', '×1.30', '+30%']],
       ['fighter_monkey', ['half', 'Triple Damage']],
-      ['fighter_storm', ['+7 & ×1.35', '+14 & ×1.70', '×0.80']],
+      ['fighter_storm', ['7s Storm', '×4 damage', '×16 damage', '×0.45']],
       ['fighter_hare', ['+2 & +5%']],
     ];
     for (const [id, needles] of checks) for (const n of needles) expect(MECHANICS[id].body.join(' ')).toContain(n);

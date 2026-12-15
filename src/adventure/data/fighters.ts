@@ -156,7 +156,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'delapouite/raccoon-head',
     signature: 'fighter_raccoon',
     summary: 'Masked Forger: turns close near-misses into bonus matches with a special stamp.',
-    blurb: 'Masked forger: starts with a Stamp (recharges every 3 matches) that turns 1-feature near-misses into bonus Contraband matches (+6 and ×1.15), but honest matches deal 20% less and bigger mistakes cost 2 hearts.',
+    blurb: 'Masked forger: starts with a Stamp (recharges every 3 honest manual matches) that turns 1-feature near-misses into bonus Contraband matches (+6 and ×1.15), but honest matches deal 20% less and any un-forged mistake costs 2 hearts.',
     passives: ['counterfeit_stamp'],
   },
   {
@@ -174,7 +174,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'caro-asercion/capybara',
     signature: 'fighter_storm',
     summary: 'Storm Caller: matches all-bolt cards to summon a storm that adds extra features for huge hits.',
-    blurb: 'Storm caller: match all Bolts to start a 10s Storm that turns on Shading for big damage, and match all Bolts again to add Background Color — make an unhinted match in 10s or lose 1 heart.',
+    blurb: 'Storm caller: match all Bolts to start a 7s Storm (+1 extra trait like Shading for ×4 damage), and match all Bolts again for +2 traits like Background Color (×16) and +7s — calm matches deal 55% less, and failing to match unhinted in 7s costs 1 heart.',
     passives: ['voltaic_storm'],
   },
   {
@@ -192,7 +192,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'delapouite/rabbit',
     signature: 'fighter_hare',
     summary: 'Rhythm Conductor: powers up when you make matches in a steady beat.',
-    blurb: 'Rhythm conductor: match inside the pulsing beat window (2.2s–4.4s) to build Harmony for rising damage and doubled triggers at Peak Harmony (4+ stacks), but rushing or dragging deals 25% less and resets.',
+    blurb: 'Rhythm conductor: match inside the pulsing beat window (2.2s–4.4s) to build Harmony for rising damage and doubled next weapon triggers every 2nd beat at Peak Harmony (4+ stacks), but rushing or dragging deals 25% less and resets.',
     passives: ['four_four_pocket'],
   },
   {

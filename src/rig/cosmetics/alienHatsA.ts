@@ -271,7 +271,7 @@ export const ALIEN_HATS_A: readonly CosmeticItemDef[] = [
     tagline: 'Springy retro silver radar dishes wobbling atop your noggin.', physics: 'bouncy', previewEmotion: 'aha_hint',
     swatches: [
       swatch('radar_silver', 'Retro Radar', '#9AA8B6', '#E6EEF4', '#52B2DF'),
-      swatch('canyon_brass_dish', 'Canyon Brass', '#C99B48', '#FAF0D2', '#DF6E38'),
+      swatch('canyon_brass_dish', 'Spaceship Brass', '#C99B48', '#FAF0D2', '#DF6E38'),
       swatch('mint_signal', 'Mint Telemetry', '#70B8AC', '#E2F8F4', '#F2C654'),
     ],
     renderFront: hatLayer((colors, ink) => [
@@ -291,9 +291,9 @@ export const ALIEN_HATS_A: readonly CosmeticItemDef[] = [
       ], 'translate(11.4 -12.8) rotate(32)'),
     ]),
   }),
-  /* 14. COBRA-COIL ANTENNA HOOD (3-3E2 Fang-Circuit) ----------------------- */
+  /* 14. CIRCUIT-COIL ANTENNA HOOD (3-3E2 Fang-Circuit) --------------------- */
   defineCosmetic({
-    id: 'cyber_coil_hood', name: 'Cobra-Coil Antenna Hood', slot: 'hat', category: 'Alien Tech', icon: 'skoll/cobra',
+    id: 'cyber_coil_hood', name: 'Circuit-Coil Antenna Hood', slot: 'hat', category: 'Alien Tech', icon: 'lorc/lightning-branches',
     tagline: 'Flared pastel-violet circuit-hood crackling with bolt antennae.', physics: 'rigid', previewEmotion: 'attack_fierce',
     swatches: [
       swatch('violet_cobra', 'Circuit Violet', '#9362BF', '#EBC24C', '#4C2E6B'),

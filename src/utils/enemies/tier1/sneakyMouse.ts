@@ -16,7 +16,7 @@ export function createSneakyMouse(): EnemyInstance {
       legacyName: 'Sneaky Mouse',
       icon: 'lorc/mouse',
       tier: 1,
-      description: 'Healing effects −15%',
+      description: 'Healing effects divided by 3',
       defeatConditionText: 'Win with 0 mistakes',
     },
     [

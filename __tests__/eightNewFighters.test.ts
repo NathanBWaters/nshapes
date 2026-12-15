@@ -480,7 +480,7 @@ describe('7. Sleepy Sloth (coiled_ambush)', () => {
     expect(s.passive.viperCoilMult).toBe(1.5);
 
     s = matchAndReplace(s, [s.board[0], s.board[1], s.board[2]]);
-    expect(hasMult(s, 'Coiled Ambush', 1.5)).toBe(true);
+    expect(hasMult(s, 'Slow Stretch', 1.5)).toBe(true);
     expect(s.passive).toMatchObject({ viperCoilMult: 1, viperFlurryStep: 1, viperChainMsLeft: 3000 });
     expect(eventsOf(s, 'viper_strike').some(e => e.amount === 1)).toBe(true);
 
@@ -489,14 +489,14 @@ describe('7. Sleepy Sloth (coiled_ambush)', () => {
 
     let chained = tick(clearEvents({ ...s, board: makeStructuredBoard() }), 1000);
     chained = matchAndReplace(chained, [chained.board[3], chained.board[4], chained.board[5]]);
-    expect(hasMult(chained, 'Twin Fang', 1.15)).toBe(true);
+    expect(hasMult(chained, 'Double Stretch', 1.15)).toBe(true);
     expect(chained.passive).toMatchObject({ viperFlurryStep: 2, viperChainMsLeft: 3000 });
     const safeAfter2 = tick(clearEvents(chained), 3500);
     expect([safeAfter2.hearts, safeAfter2.passive.viperFlurryStep]).toEqual([5, 0]);
 
     chained = tick(clearEvents({ ...chained, board: makeStructuredBoard() }), 1000);
     chained = matchAndReplace(chained, [chained.board[6], chained.board[7], chained.board[8]]);
-    expect(hasMult(chained, 'Triple Deathstrike', 2)).toBe(true);
+    expect(hasMult(chained, 'Triple Stretch', 2)).toBe(true);
     expect(chained.passive).toMatchObject({ viperFlurryStep: 0, viperChainMsLeft: 0 });
     expect(chained.hearts).toBe(5);
     expect(eventsOf(chained, 'viper_strike').some(e => e.amount === 3)).toBe(true);

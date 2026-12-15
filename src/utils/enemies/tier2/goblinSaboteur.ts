@@ -32,7 +32,7 @@ export function createGoblinSaboteur(rng?: () => number): EnemyInstance {
       legacyName: 'Goblin Saboteur',
       icon: 'caro-asercion/goblin',
       tier: 2,
-      description: '3 random weapon types -50% each',
+      description: '3 random weapon types divided by 3',
       defeatConditionText: 'Trigger 3 different weapon effects',
     },
     effects,

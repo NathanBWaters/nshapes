@@ -194,7 +194,7 @@ export const SpireFighterKitCard: React.FC<SpireFighterKitCardProps> = React.mem
                     <View style={st.summitBonusRow}>
                       <CraftIcon name="sparkles" size={12} />
                       <Text style={st.summitBonusText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}>
-                        Elites unlock Weapon Evolutions (1 of 3) · Evolutions last +2s longer
+                        Elites unlock Weapon Evolutions (1 of 3) · Permanent Evos power up faster
                       </Text>
                     </View>
                   </View>

@@ -91,7 +91,7 @@ export const HATS: readonly CosmeticItemDef[] = [
     swatches: [
       swatch('panda_khaki', 'Safari Khaki', '#D2C19E', '#AA9671', '#E8DEC3'),
       swatch('ranger_olive', 'Ranger Olive', '#7E8D68', '#5E6B4D', '#9CAB86'),
-      swatch('canyon_clay', 'Canyon Clay', '#BC7152', '#925238', '#D48F72'),
+      swatch('canyon_clay', 'Terracotta Clay', '#BC7152', '#925238', '#D48F72'),
     ],
     renderBack: hatLayer((colors, ink) => [
       group([

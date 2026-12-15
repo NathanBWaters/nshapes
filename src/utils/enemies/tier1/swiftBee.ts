@@ -16,7 +16,7 @@ export function createSwiftBee(): EnemyInstance {
       legacyName: 'Swift Bee',
       icon: 'lorc/bee',
       tier: 1,
-      description: 'Timer runs 20% faster, earn 20% more points',
+      description: 'Timer runs 20% faster, deal 20% more damage',
       defeatConditionText: 'Get a 5-match streak',
     },
     [

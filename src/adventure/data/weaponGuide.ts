@@ -48,7 +48,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
   // ── Damage ────────────────────────────────────────────────────────────────
   'blast-powder': { kind: 'luck', tip: 'Stays on your belt forever (never used up!) and fires automatically when you match. Matches near the middle blast more nearby cards than edge matches.', events: ['blast'] },
   'rainbow-charm': { kind: 'hunt', tip: 'Fires automatically whenever you match all 3 different colors (orange, blue, and pink).', events: ['rainbow'] },
-  'flint-spark': { kind: 'luck', tip: 'Spreads fire across matching cards and leaves permanent Board-Slot Power on every burned spot.', look: FIRE, events: ['fire'], calls: ['Burn', 'Scorched'] },
+  'flint-spark': { kind: 'luck', tip: 'Spreads fire across nearby cards and leaves permanent Board-Slot Power on the spots you matched.', look: FIRE, events: ['fire'], calls: ['Burn', 'Scorched'] },
   'prismatic-ray': { kind: 'luck', tip: 'Fires automatically when you match! A laser clears a full row or column — bigger boards mean bigger lasers.', events: ['laser'] },
   'chaos-shard': { kind: 'luck', tip: 'Fires automatically when you match, bouncing into extra cards for free bonus damage.', events: ['ricochet'] },
   'war-drum': { kind: 'rhythm', tip: 'Make 3 quick matches to slam the enemy and add temporary Card Power to every card on the board.', events: ['empowered'] },
@@ -89,7 +89,7 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
 
   // ── Board ─────────────────────────────────────────────────────────────────
   'field-stone': { kind: 'always', tip: 'More cards on the board from the first second means more matches to spot, bigger lasers, and stronger big-board builds.' },
-  'growth-seed': { kind: 'luck', tip: 'Chain 3 all-Circle matches in a row to boost its board-growth chance by +10% (up to +30%); every growth also adds +2 Card Power to every card on the board.', events: ['grow'], calls: ['Bloom'] },
+  'growth-seed': { kind: 'luck', tip: 'Chain 3 all-Circle matches in a row to boost its board-growth chance by +10% (up to +30%); every growth also adds +4 Card Power to every card on the board.', events: ['grow'], calls: ['Bloom'] },
   'clarity-lens': { kind: 'rhythm', tip: 'Makes one card trait (and up to two at level 3+) match across every card and empowers the whole board with temporary Card Power, while temporarily dropping the board’s trait bonus by ÷4 per simplified trait.', events: ['simplified'] },
   'wild-card': { kind: 'hunt', tip: 'A Wild Card makes a match with ANY two other cards, arrives Holo, and adds +2 temporary Card Power to every card on the board when matched.', look: { icon: 'delapouite/card-joker', color: '#7C3AED', text: 'A joker in place of the shapes.' } },
 
@@ -108,19 +108,19 @@ export const WEAPON_GUIDE: Record<string, WeaponGuide> = {
 
   // ── Time & evolutions ─────────────────────────────────────────────────────
   'chrono-shard': { kind: 'always', tip: 'Adds extra seconds on the clock and slows time down right from the start. On untimed move-limited levels, clock slow turns directly into bonus base match damage.' },
-  'time-drop': { kind: 'luck', tip: 'Each drop adds seconds to the clock (up to your starting time), or charges your evolutions and boosts match damage on untimed levels.', events: ['time_gain'] },
+  'time-drop': { kind: 'luck', tip: 'Each drop adds seconds to the clock (up to your starting time), or boosts your next match damage on untimed levels.', events: ['time_gain'] },
   'temporal-rift': { kind: 'luck', tip: 'Time gains can trigger an Echo Match with full on-match effects. Best beside another time weapon.' },
   'catalyst-prism': { kind: 'hunt', tip: 'Rainbow Matches (all different colors) deal heavy bonus damage, turn a card Holo, advance your active evolutions, and boost all future matches.', calls: ['Prism', 'Prism Shine'] },
   'encore-mask': { kind: 'reaction', tip: 'Whenever an evolution powers up again or a 1-shot finishes, it fires a blast, replays its opening effect, boosts your next match by ×1.3, and makes all future matches hit harder.', calls: ['Curtain Call', 'Encore'] },
 
   // ── Echoes & links ────────────────────────────────────────────────────────
-  'echo-stone': { kind: 'luck', tip: 'An Echo Match is any auto-matched group — it triggers every on-match weapon, evolution, and scaling rule just like a manual match.', events: ['echo'] },
+  'echo-stone': { kind: 'luck', tip: 'An Echo Match is an automatic bonus match — it triggers on-match weapons and echoes while saving primed multipliers and "every Nth match" counters for your manual matches.', events: ['echo'] },
   'chain-reaction': { kind: 'luck', tip: 'Echo Matches can chain in pairs. Best beside another Echo weapon or Axolotl.' },
   'cascade-core': { kind: 'luck', tip: 'Every Echo Match (including Axolotl’s Big Scoop) can ignite a card. Best beside another Echo weapon.', look: FIRE },
   connector: { kind: 'luck', tip: 'Links matched spots so blasts, burns, and lasers clear both, and keeps your links between waves at level 3+.', look: LINK, events: ['link', 'link_burst'] },
   'web-weaver': { kind: 'always', tip: 'Starts every wave pre-wired with links for immediate turn-one chain bursts and extra damage whenever a link breaks.', look: LINK },
-  'neural-network': { kind: 'luck', tip: 'Every new link can branch into a chain of linked cards for big board clears and extra damage on break.', look: LINK },
-  'echo-chamber': { kind: 'reaction', tip: 'Every card destroyed through a link adds generous time back onto the clock.', look: LINK },
+  'neural-network': { kind: 'luck', tip: 'Every new link has a chance to wire an extra random pair of cards for big board clears and extra damage on break.', look: LINK },
+  'echo-chamber': { kind: 'reaction', tip: 'Every linked partner destroyed alongside your match adds generous time back onto the clock.', look: LINK },
 };
 
 const UNKNOWN: WeaponGuide = { kind: 'always', tip: '' };

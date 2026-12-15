@@ -21,7 +21,7 @@ export function createPolarGuardian(): EnemyInstance {
       legacyName: 'Polar Guardian',
       icon: 'sparker/bear-face',
       tier: 2,
-      description: '2× damage dealt & taken, laser -40%',
+      description: '2× damage dealt & taken, laser effects divided by 3',
       defeatConditionText: 'Take no damage AND trigger 1 weapon effect',
     },
     [

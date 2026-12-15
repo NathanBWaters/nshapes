@@ -16,7 +16,7 @@ export function createCacklingHyena(): EnemyInstance {
       legacyName: 'Cackling Hyena',
       icon: 'caro-asercion/hyena-head',
       tier: 2,
-      description: '-3s per match, healing -35%',
+      description: '−3s per match, healing divided by 3',
       defeatConditionText: 'Match 6 times with 0 mistakes',
     },
     [

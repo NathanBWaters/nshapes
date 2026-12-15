@@ -58,7 +58,7 @@ export const BIOMES: BiomeDef[] = [
       ink: '#1D3C4D',
     },
     music: 'canyon',
-    decor: ['lorc/campfire', 'delapouite/stone-pile', 'lorc/fireball'],
+    decor: ['lorc/radar-sweep', 'lorc/power-lightning', 'lorc/crystal-shine'],
     skyIcon: { icon: 'delapouite/falling-star', color: '#38BDF8' },
   },
   {
@@ -78,7 +78,7 @@ export const BIOMES: BiomeDef[] = [
       ink: '#3B1E66',
     },
     music: 'peaks',
-    decor: ['lorc/snowflake-1', 'lorc/pine-tree', 'lorc/crystal-shine'],
+    decor: ['lorc/crystal-shine', 'delapouite/sparkles', 'lorc/brain'],
     skyIcon: { icon: 'lorc/crystal-shine', color: '#A855F7' },
   },
   {
@@ -98,7 +98,7 @@ export const BIOMES: BiomeDef[] = [
       ink: '#2A164F',
     },
     music: 'summit',
-    decor: ['lorc/mountaintop', 'delapouite/falling-star', 'lorc/comet-spark'],
+    decor: ['lorc/crown', 'delapouite/falling-star', 'lorc/comet-spark'],
     skyIcon: { icon: 'delapouite/falling-star', color: '#F5B82E' },
   },
 ];

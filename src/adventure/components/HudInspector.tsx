@@ -94,8 +94,8 @@ const HudInspectorBody: React.FC<Props & { target: HudInspectTarget }> = ({
   const hazards = run.level.rules.hazards;
   const hasEvoUnlocked = isSpire || (run.unlockedWeaponEvolutions?.length ?? 0) > 0 || run.weaponEvolutions.length > 0 || (save?.unlockedWeaponEvolutions?.length ?? 0) > 0;
   const hasBonusCardsUnlocked = isSpire || run.features.has('power') || Boolean(save && (save.seenMechanics.includes('power') || isLevelCleared(save, '2-4')));
-  const hasParryUnlocked = isSpire || Boolean(run.parry) || Boolean(save && (save.seenMechanics.includes('parry') || isLevelCleared(save, '1-5')));
-  const hasHazardsUnlocked = isSpire || Boolean(hazards) || Boolean(save && (save.seenMechanics.includes('hazards') || save.seenMechanics.includes('time_bomb') || isLevelCleared(save, '2-2')));
+  const hasParryUnlocked = isSpire || Boolean(run.parry) || Boolean(save && (save.seenMechanics.includes('parry') || save.seenMechanics.includes('set_parry') || isLevelCleared(save, '1-6')));
+  const hasHazardsUnlocked = isSpire || Boolean(hazards) || Boolean(save && (save.seenMechanics.includes('hazards') || save.seenMechanics.includes('time_bombs') || isLevelCleared(save, '1-9')));
 
   const renderProgressGoalRow = (starsLabel: string, prog: ChallengeProgress, statusMsg: string, testID?: string) => (
     <View testID={testID} style={[st.goalRow, prog.met && st.goalMet, prog.failed && st.goalMissed]}>

@@ -379,7 +379,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         ascensionTargetStep: 2,
         rules: [
           { trigger: { on: "rainbow" }, effects: [{ do: "setRefillBias", bias: { triColorHolo: true }, scope: "matched_slots" }], callout: "Tri-Holo!" },
-          { trigger: { on: "parry" }, effects: [{ do: "nextSetMultiplier", times: 3 }], when: [{ kind: "rainbowSet" }], callout: "Refraction ×1.5!" },
+          { trigger: { on: "parry" }, effects: [{ do: "nextSetMultiplier", times: 3 }], when: [{ kind: "rainbowSet" }], callout: "Refraction ×3!" },
         ],
         modifiers: { evoDamage: [{ when: [{ kind: "rainbowSet" }], formula: { kind: "pow3" }, label: "Chroma Cascade" }] },
       }],
@@ -589,7 +589,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         difficultyTier: 3,
         ascensionTargetStep: 1,
         rules: [
-          { trigger: { on: "parry" }, effects: [{ do: "makeSticky", target: "right_col", extraHealth: 1, bounty: 16, asPinata: true }], when: [{ kind: "cardInSet", tag: "pinata" }], callout: "Candy Column ×1.4!" },
+          { trigger: { on: "parry" }, effects: [{ do: "makeSticky", target: "right_col", extraHealth: 1, bounty: 16, asPinata: true }], when: [{ kind: "cardInSet", tag: "pinata" }], callout: "Candy Column!" },
         ],
         modifiers: { evoMultiplier: [{ when: [{ kind: "cardInSet", tag: "pinata" }], formula: { kind: "pow2" }, label: "Candy Barrage" }] },
         onAscend: [{ do: "makeSticky", target: "random", count: 2, extraHealth: 1, bounty: 16, asPinata: true }],
@@ -602,7 +602,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         ascensionTargetStep: 1,
         rules: [
           { trigger: { on: "set" }, effects: [{ do: "makeSticky", target: "random", count: 1, extraHealth: 1, bounty: 14, asPinata: true }], when: [{ kind: "traitMatch", match: { shape: "oval" } }], callout: "Hang Piñata!" },
-          { trigger: { on: "set" }, effects: [{ do: "wipeBoard" }], when: [{ kind: "cardInSet", tag: "pinata", min: 2 }], callout: "Powder Keg ×1.5!" },
+          { trigger: { on: "set" }, effects: [{ do: "wipeBoard" }], when: [{ kind: "cardInSet", tag: "pinata", min: 2 }], callout: "Powder Keg Wipe!" },
         ],
         modifiers: { evoMultiplier: [{ when: [{ kind: "cardInSet", tag: "pinata", min: 2 }], formula: { kind: "exp", base: 2 }, label: "Powder Keg" }] },
       }],
@@ -798,7 +798,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         conditionShort: "3 same-number matches",
         anti: ["number_diff", "prism"],
         rules: [
-          { trigger: { on: "set" }, effects: [{ do: "setRefillBias", bias: { forceNumber: "same_as_matched", count: 2, forbid123: true }, scope: "matched_slots" }], when: [{ kind: "diffCount", n: 1 }, { kind: "traitMatch", match: { number: "same" } }], callout: "Number Lock ×1.2!" },
+          { trigger: { on: "set" }, effects: [{ do: "setRefillBias", bias: { forceNumber: "same_as_matched", count: 2, forbid123: true }, scope: "matched_slots" }], when: [{ kind: "diffCount", n: 1 }, { kind: "traitMatch", match: { number: "same" } }], callout: "Number Lock!" },
         ],
         modifiers: { refillBias: { forbid123: true }, evoDamage: [{ when: [{ kind: "traitMatch", match: { number: "same" } }], formula: { kind: "mul", coeff: 6 }, label: "Purity Conductor" }] },
       }],
@@ -826,7 +826,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         ascensionTargetStep: 1,
         rules: [
           { trigger: { on: "trick", kind: "album" }, effects: [{ do: "convert", to: "holo", count: 2 }], callout: "Foil Sleeve!" },
-          { trigger: { on: "albumComplete" }, effects: [{ do: "autoSet" }], callout: "Album Echo ×1.5!" },
+          { trigger: { on: "albumComplete" }, effects: [{ do: "autoSet" }], callout: "Album Echo!" },
         ],
         modifiers: { evoDamage: [{ when: [{ kind: "cardInSet", tag: "holo", min: 2 }], formula: { kind: "pow3" }, label: "Foil Edition" }] },
       }],
@@ -852,7 +852,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         ascensionTargetStep: 2,
         anti: ["shape_triangle"],
         rules: [
-          { trigger: { on: "set" }, effects: [{ do: "addSnowball", amount: 2 }, { do: "setRefillBias", bias: { forceShape: "oval" }, scope: "matched_slots" }], when: [{ kind: "traitMatch", match: { shape: "oval" } }], callout: "Circle Roll ×1.2!" },
+          { trigger: { on: "set" }, effects: [{ do: "addSnowball", amount: 2 }, { do: "setRefillBias", bias: { forceShape: "oval" }, scope: "matched_slots" }], when: [{ kind: "traitMatch", match: { shape: "oval" } }], callout: "Circle Roll!" },
         ],
         modifiers: { refillBias: { banishShapes: ["diamond"] }, evoDamage: [{ when: [{ kind: "snowballAtLeast", n: 10 }, { kind: "traitMatch", match: { shape: "oval" } }], formula: { kind: "pow3" }, label: "Avalanche Roll" }] },
       }],
@@ -979,7 +979,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         difficultyTier: 3,
         ascensionTargetStep: 1,
         rules: [
-          { trigger: { on: "trick", kind: "tightrope" }, effects: [{ do: "empowerSlots", amount: 4, target: "matched_row" }], when: [{ kind: "setInSingleRow" }], callout: "Row Walk ×1.4!" },
+          { trigger: { on: "trick", kind: "tightrope" }, effects: [{ do: "empowerSlots", amount: 4, target: "matched_row" }], when: [{ kind: "setInSingleRow" }], callout: "Row Walk +4!" },
         ],
         modifiers: { evoMultiplier: [{ when: [{ kind: "setInSingleRow" }, { kind: "tightropeStreakAtLeast", n: 3 }], formula: { kind: "exp", base: 3 }, label: "Compass Walk" }] },
       }],
@@ -1074,7 +1074,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         difficultyTier: 3,
         anti: ["links"],
         rules: [
-          { trigger: { on: "singleChainedMatched" }, effects: [{ do: "makeSticky", target: "chained_partner", extraHealth: 1, bounty: 20, asPinata: true }], callout: "Shackled ×1.35!" },
+          { trigger: { on: "singleChainedMatched" }, effects: [{ do: "makeSticky", target: "chained_partner", extraHealth: 1, bounty: 20, asPinata: true }], callout: "Shackled Piñata!" },
         ],
         modifiers: { evoDamage: [{ formula: { kind: "pow3" }, label: "Shackle Line" }] },
       }],
@@ -1115,7 +1115,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         conditionShort: "3 Triangle matches",
         anti: ["color_pink"],
         rules: [
-          { trigger: { on: "set" }, effects: [{ do: "sproutThorns", count: 2, bonusDamage: 20 }, { do: "setRefillBias", bias: { forceShape: "diamond", count: 2 }, scope: "matched_slots" }], when: [{ kind: "traitMatch", match: { shape: "diamond" } }], callout: "Briars ×1.25!" },
+          { trigger: { on: "set" }, effects: [{ do: "sproutThorns", count: 2, bonusDamage: 20 }, { do: "setRefillBias", bias: { forceShape: "diamond", count: 2 }, scope: "matched_slots" }], when: [{ kind: "traitMatch", match: { shape: "diamond" } }], callout: "Triangle Briars!" },
         ],
         modifiers: { refillBias: { banishColors: ["purple"] }, evoDamage: [{ when: [{ kind: "traitMatch", match: { shape: "diamond" } }], formula: { kind: "mul", coeff: 5 }, label: "Bramble Patch" }] },
       }],
@@ -1473,7 +1473,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         conditionShort: "3 Fog cards",
         anti: ["hints", "hazards"],
         rules: [
-          { trigger: { on: "hintUsed" }, effects: [{ do: "transformBoardCards", target: "flipped_fog", makeMarked: true }, { do: "empowerBoard", amount: 15 }], callout: "Fog Horn ×1.2!" },
+          { trigger: { on: "hintUsed" }, effects: [{ do: "transformBoardCards", target: "flipped_fog", makeMarked: true }, { do: "empowerBoard", amount: 15 }], callout: "Fog Horn +15!" },
         ],
         modifiers: { evoDamage: [{ when: [{ kind: "cardInSet", tag: "marked" }], formula: { kind: "mul", coeff: 4 }, label: "Smoke Bomb" }] },
       }],
@@ -1583,7 +1583,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         anti: ["shading"],
         rules: [
           { trigger: { on: "clarity" }, effects: [{ do: "convert", to: "holo", count: 2 }], callout: "Crystal Holo!" },
-          { trigger: { on: "clarity" }, effects: [{ do: "quenchShading", thenEffects: [{ do: "shield", amount: 1 }] }], when: [{ kind: "shadingActive" }], callout: "Quench ×1.4!" },
+          { trigger: { on: "clarity" }, effects: [{ do: "quenchShading", thenEffects: [{ do: "shield", amount: 1 }] }], when: [{ kind: "shadingActive" }], callout: "Quench Shield!" },
         ],
         modifiers: { evoDamage: [{ when: [{ kind: "holoOnBoardAtLeast", n: 1 }], formula: { kind: "mul", coeff: 5 }, label: "Crystal Focus" }] },
         onAscend: [{ do: "convert", to: "holo", count: 2 }],
@@ -1752,7 +1752,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         ascensionTargetStep: 1,
         anti: ["color_orange", "vitality"],
         rules: [
-          { trigger: { on: "set" }, effects: [{ do: "sacrificeHeart", amount: 1, minRemaining: 1, thenEffects: [{ do: "laser", area: { shape: "cross" } }, { do: "setRefillBias", bias: { forceColor: "purple" }, scope: "matched_slots" }] }], when: [{ kind: "traitMatch", match: { color: "purple" } }, { kind: "heartsAtLeast", n: 2 }], callout: "Heart Beam ×1.4!" },
+          { trigger: { on: "set" }, effects: [{ do: "sacrificeHeart", amount: 1, minRemaining: 1, thenEffects: [{ do: "laser", area: { shape: "cross" } }, { do: "setRefillBias", bias: { forceColor: "purple" }, scope: "matched_slots" }] }], when: [{ kind: "traitMatch", match: { color: "purple" } }, { kind: "heartsAtLeast", n: 2 }], callout: "Heart Beam!" },
         ],
         modifiers: { refillBias: { banishColors: ["red"] }, evoDamage: [{ when: [{ kind: "traitMatch", match: { color: "purple" } }], formula: { kind: "pow2" }, label: "Crimson Superpulse" }] },
         onAscend: [{ do: "link", count: 2 }],
@@ -1895,7 +1895,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionShort: "3 Hint actions",
         anti: ["hints", "field_size"],
-        rules: [{ trigger: { on: "hintUsed" }, effects: [{ do: "shrinkBoard", count: 1 }], callout: "Compact ×1.2!" }],
+        rules: [{ trigger: { on: "hintUsed" }, effects: [{ do: "shrinkBoard", count: 1 }], callout: "Compact −1!" }],
         modifiers: { evoDamage: [{ when: [{ kind: "boardAtMost", n: 11 }], formula: { kind: "mul", coeff: 5 }, label: "Crystal Garden" }] },
       }],
     ["astral-archive", "Astral Cash-In", "lorc/crystal-ball",
@@ -2063,7 +2063,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         ascensionTargetStep: 1,
         anti: ["shading"],
         rules: [
-          { trigger: { on: "weapon", kind: "time" }, effects: [{ do: "quenchShading", thenEffects: [{ do: "heal", amount: 1 }, { do: "autoSet" }] }], when: [{ kind: "shadingActive" }], callout: "Dew ×1.2!", maxPerTurn: 1 },
+          { trigger: { on: "weapon", kind: "time" }, effects: [{ do: "quenchShading", thenEffects: [{ do: "heal", amount: 1 }, { do: "autoSet" }] }], when: [{ kind: "shadingActive" }], callout: "Spring Dew!", maxPerTurn: 1 },
         ],
         modifiers: { evoDamage: [{ when: [{ kind: "shadingActive" }], formula: { kind: "pow2" }, label: "Second Spring" }] },
         openingEffects: [{ do: "triggerShading", ms: 15000 }],
@@ -2153,7 +2153,7 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
         conditionText: "Trigger 3 evolutions",
         conditionShort: "3 Evolutions",
         rules: [
-          { trigger: { on: "evolutionEnd", otherOnly: true }, effects: [{ do: "setRefillBias", bias: { forceColor: "purple", count: 2 }, scope: "echo_slots" }, { do: "autoSet" }], callout: "Encore ×1.25!", maxPerTurn: 1 },
+          { trigger: { on: "evolutionEnd", otherOnly: true }, effects: [{ do: "setRefillBias", bias: { forceColor: "purple", count: 2 }, scope: "echo_slots" }, { do: "autoSet" }], callout: "Encore Echo!", maxPerTurn: 1 },
           { trigger: { on: "evolutionAscend", otherOnly: true }, effects: [{ do: "bumpEvoCounter", amount: 1 }], maxPerTurn: 1, callout: "Encore +1 EVO!" },
         ],
         modifiers: { evoDamage: [{ formula: { kind: "mul", coeff: 6 }, label: "Second Act" }] },
@@ -2177,8 +2177,8 @@ export const WEAPON_EVOLUTIONS: readonly WeaponEvolutionDef[] = buildEvolutions(
       {
         conditionShort: "3 Pink matches",
         rules: [
-          { trigger: { on: "evolutionStart", otherOnly: true }, effects: [{ do: "heal", amount: 1 }], callout: "Ovation +20%!", maxPerWave: 2 },
-          { trigger: { on: "evolutionAscend", otherOnly: true }, effects: [{ do: "heal", amount: 1 }], callout: "Ovation +20%!", maxPerWave: 2 },
+          { trigger: { on: "evolutionStart", otherOnly: true }, effects: [{ do: "heal", amount: 1 }], callout: "Ovation +1♥!", maxPerWave: 2 },
+          { trigger: { on: "evolutionAscend", otherOnly: true }, effects: [{ do: "heal", amount: 1 }], callout: "Ovation +1♥!", maxPerWave: 2 },
           { trigger: { on: "evolutionStart", otherOnly: true }, effects: [{ do: "emptyHeart", amount: 1, fill: true, maxPerFight: 2 }], callout: "+1 Max Heart!", maxPerFight: 2 },
         ],
         modifiers: { evoMultiplier: [{ when: [{ kind: "evoCounterAtLeast", n: 3 }], formula: { kind: "pow3" }, label: "Standing Ovation" }] },

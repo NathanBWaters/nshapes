@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E71",
-  "currentAppVersion": "0.1.395",
+  "currentEraId": "E72",
+  "currentAppVersion": "0.1.397",
   "eras": [
     {
       "id": "E0",
@@ -1451,6 +1451,27 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E72",
+      "minVersion": "0.1.397",
+      "date": "2026-12-15",
+      "commit": "f4b72a05",
+      "summary": "Campaign-wide Alien Invasion cohesion & copy-truth audit across all 78 aliens, 62 briefs, fighters, weapons, Summit, UI & cosmetics (zero combat math changes)",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -1463,7 +1484,7 @@
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
       "src/adventure/engine/parry.ts": "4f2d3838f0a7d9fd",
-      "src/adventure/engine/passives.ts": "6850ae4e5a1773ff",
+      "src/adventure/engine/passives.ts": "9d213516024e5fa6",
       "src/adventure/engine/sets.ts": "d5a03d22927598eb",
       "src/adventure/engine/sources.ts": "c37b60e419596503",
       "src/adventure/engine/dealer.ts": "0142302cc0d028ee",
@@ -1472,8 +1493,8 @@
       "src/adventure/loadout.ts": "b6925a1016e8aef1",
       "src/adventure/weaponLevels.ts": "c4f6d631b0c99917",
       "src/adventure/data/rules.ts": "b44ab7c235b857b6",
-      "src/adventure/data/parry.ts": "f9206d1bb3496c09",
-      "src/adventure/data/weaponStats.ts": "878595f7aa21f1b2",
+      "src/adventure/data/parry.ts": "3965fbdae641b79b",
+      "src/adventure/data/weaponStats.ts": "f1b6e9b50381dda1",
       "src/adventure/data/upgrades.ts": "68e2bbd3d2d11dc3",
       "src/adventure/data/armory.ts": "c88c180ab3cc21ea",
       "src/adventure/data/foes.ts": "863bbf03dc0ed035",
@@ -1483,7 +1504,7 @@
       "src/utils/enemyEffects.ts": "6ca6a93671100109",
       "src/utils/enemyFactory.ts": "d697188a72afd4c8",
       "src/spire/data/ascensions.ts": "e41dfa087ef66cf1",
-      "src/spire/data/encounters.ts": "3f596f9b970d177a",
+      "src/spire/data/encounters.ts": "9e21177a396bf85d",
       "src/spire/data/events.ts": "9259a8da85014a13",
       "src/spire/engine/bridge.ts": "93f35435707b9d78",
       "src/spire/engine/runState.ts": "c0136199c2bb7ab8",

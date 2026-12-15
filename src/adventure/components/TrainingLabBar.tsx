@@ -22,11 +22,11 @@ export interface DummyModeMeta {
 
 export const DUMMY_MODES: readonly DummyModeMeta[] = [
   { id: 'immortal', label: 'Practice Dummy', shortLabel: 'Practice', icon: 'lorc/target-dummy', description: 'Unlimited health so you can practice matching and see your weapons in action.' },
-  { id: 'timing_parry', label: 'Parry Practice Dummy', shortLabel: 'Parry Practice', icon: 'lorc/sword-clash', description: 'Winds up attacks — match any Set to Parry, or match right at the golden flash for a Perfect Parry.' },
+  { id: 'timing_parry', label: 'Parry Practice Dummy', shortLabel: 'Parry Practice', icon: 'lorc/sword-clash', description: 'Winds up attacks — make any Match to Parry, or match right at the golden flash for a Perfect Parry.' },
   { id: 'counter_color', label: 'Counter Drill: All Orange', shortLabel: 'All Orange', icon: 'lorc/crystal-shine', description: 'Practice Color Counter-Parries by matching 3 Orange cards while the enemy winds up.' },
   { id: 'counter_shape', label: 'Counter Drill: All Circles', shortLabel: 'All Circles', icon: 'lorc/diamond-hard', description: 'Practice Shape Counter-Parries by matching 3 Circles while the enemy winds up.' },
-  { id: 'counter_rainbow', label: 'Counter Drill: Rainbow', shortLabel: 'Rainbow', icon: 'lorc/rainbow-star', description: 'Practice Rainbow Counter-Parries (every active trait all different).' },
-  { id: 'surge_drill', label: 'Shading Surge Drill', shortLabel: 'Surge Drill', icon: 'lorc/power-lightning', description: 'Practice 4-trait Shading Surge (solid, striped, or open) bonus rounds on demand.' },
+  { id: 'counter_rainbow', label: 'Counter Drill: All Unique', shortLabel: 'All Unique', icon: 'lorc/rainbow-star', description: 'Practice All-Unique Counter-Parries (every active trait all different).' },
+  { id: 'surge_drill', label: 'Trait Surge Drill', shortLabel: 'Surge Drill', icon: 'lorc/power-lightning', description: 'Practice 4-trait Surge (solid, striped, or open) bonus rounds on demand.' },
 ];
 
 export interface RollingDpsStats { dps: number; peakHit: number; triggerCount: number; windowDamage: number; }
@@ -105,7 +105,7 @@ const TrainingLabBar: React.FC<TrainingLabBarProps> = ({
       <View style={st.practiceBanner}>
         <View style={st.practiceCopy}>
           <Text style={st.practiceTitle}>Practice Arena — No clock, no pressure</Text>
-          <Text style={st.practiceSub}>Match Sets freely to try out your weapons. Tap {returnLabel} whenever you&apos;re ready.</Text>
+          <Text style={st.practiceSub}>Make matches freely to try out your weapons. Tap {returnLabel} whenever you&apos;re ready.</Text>
         </View>
         <View style={st.practiceActions}>
           <TouchableOpacity testID="training-lab-tools-toggle" onPress={() => setToolsOpen(v => !v)} style={[st.toolsToggleBtn, toolsOpen && st.toolsToggleBtnOn]} activeOpacity={0.85} accessibilityRole="button" accessibilityState={{ expanded: toolsOpen }} accessibilityLabel={toolsOpen ? 'Hide practice tools' : 'Show practice tools'}>

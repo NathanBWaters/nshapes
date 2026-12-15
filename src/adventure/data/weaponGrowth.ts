@@ -252,7 +252,7 @@ export const WEAPON_GROWTH: Record<string, GrowthDef[]> = {
       every: 2,
       stat: { damage: 4 },
       compoundingMult: 1.15,
-      look: '3-match Tightrope streaks',
+      look: 'three-in-a-row Tightrope streaks',
       gives: 'Tightrope matches deal +4 more damage and all matches hit 15% harder',
     },
   ],

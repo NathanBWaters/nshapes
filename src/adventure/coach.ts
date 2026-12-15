@@ -38,15 +38,15 @@ const VOICE_ROWS: readonly VoiceRow[] = [
   ['Orange Tabby', 'Meow!', 'Purr-fect!', 'pal', 'Purr-fect! Every challenge star is ours!', 'Clean knockout, pal! Extra challenge stars await!', 'Stage cleared, pal! Ready to chase extra challenge stars?', 'Shake it off, pal. We go again.', 'Halfway there — claws out!', '{foe} is wobbling — pounce!', 'Purr-fect rhythm — keep rolling!', 'One Heart left — stay sharp, pal!'],
   ['Sly Fox', 'Yip-yip!', 'Sharp paws!', 'partner', 'Clean sweep, partner. Every challenge star bagged!', 'Slick knockout! More challenge stars waiting on the board.', 'Stage cleared, partner! Flip a challenge on next time!', 'Sneaky board. We will get them next run.', 'Halfway down — keep the heat on!', '{foe} is cornered — finish it!', 'Slick streak, partner!', 'Down to one Heart — pick clean!'],
   ['Emperor Penguin', 'Waddle on!', 'Brr-illiant!', 'friend', 'Brr-illiant! Cool, steady, total stage mastery.', 'A cool knockout, friend. More challenge stars ahead.', 'Steady flippers! Chase extra stars anytime.', 'Deep breath, friend. No rush next time.', 'Halfway — cool and steady!', '{foe} is slipping — stay crisp!', 'Brr-illiant flow, friend!', 'One Heart left — breathe steady!'],
-  ['Panda', 'Roll on!', 'Big tumble!', 'champ', 'Boom! Total star sweep, champ — snack time.', 'Plush knockout! Extra challenge stars left to roll out.', 'Rolled right through, champ! Extra challenges wait.', 'No sweat, champ. Plush hides, remember?', 'Halfway rolled — dig into that bamboo!', '{foe} is wobbling — big belly slam!', 'Unstoppable tumble, champ!', 'Plush hide holds — one Heart left!'],
+  ['Panda', 'Roll on!', 'Big tumble!', 'champ', 'Boom! Total star sweep, champ — snack time.', 'Plush knockout! Extra challenge stars left to roll out.', 'Rolled right through, champ! Extra challenges wait.', 'No sweat, champ. Next Last Stand hits even harder!', 'Halfway rolled — dig into that bamboo!', '{foe} is wobbling — big belly slam!', 'Unstoppable tumble, champ!', 'Last Stand awake — Double Damage at 1 Heart!'],
   ['Corgi', 'Woof!', 'Tail-wagging good!', 'bestie', 'WOOF! Every single challenge star fetched!', 'Big knockout! More challenge stars to fetch.', 'Good clear, bestie! Ready to fetch extra stars?', 'Aww, ruff bounce. Again?', 'Tail wagging — halfway there!', '{foe} is wobbling — finish it!', 'Zoomies mode — on a roll!', 'One Heart left — eyes sharp, bestie!'],
   ['Axolotl', 'Bloop!', 'Glowing!', 'pal', 'Bloop! Every star mastered, easy as floating.', 'Dreamy knockout, pal. Extra challenge stars drifting by.', 'Calm waters! Objective cleared — chase stars anytime.', 'Float it off, pal. The next current is ours.', 'Halfway across — riding the gentle current!', '{foe} is bobbing — scoop it up!', 'Smooth ripples — right in the flow!', 'One Heart left — drift steady, pal!'],
   ['Cairn Turtle', 'Steady shell!', 'Rock solid!', 'friend', 'Shell-solid! Every challenge star stands tall.', 'Big shatter, friend! More challenge stars wait ahead.', 'Shell held firm! Chase extra stars anytime.', 'Dust off that shell, friend. We go again stronger.', 'Halfway there — keep feeding the Turtle Spot!', '{foe} is cracking — power up that Turtle Spot!', 'Steady turtle power, friend!', 'One Heart left — anchor on your Turtle Spot!'],
   ['Ember Tiger', 'Roar up!', 'White-hot!', 'stoker', 'Blazing perfection! Every challenge star forged in fire.', 'Scorching knockout, stoker! More stars still smolder.', 'Victory forged! Crank up the heat for extra challenge stars.', 'Rekindle the embers, stoker. Next roar is ours.', 'Halfway melted — feed the furnace!', '{foe} is roasting — devour the White-Hot!', 'Crucible roaring — keep devouring!', 'One Heart left — watch those dying embers!'],
   ['Plump Pig', 'Oink!', 'In tune!', 'maestro', 'Pure symphony! Every challenge star in perfect harmony.', 'Crisp trot, maestro! Extra challenge notes still wait.', 'Nice clear, maestro! Replay for bonus stars anytime.', 'Shake off the flat note, maestro. Climb again!', 'Halfway up the scale — keep ascending!', '{foe} is off-key — hit the Rainbow Apex!', 'Chromatic climb — never repeat a step!', 'One Heart left — pick clean intervals!'],
-  ['Bandit Raccoon', 'Psst — heist time!', 'Smooth steal!', 'boss', 'Clean getaway, boss! Every single star in the bag.', 'Slick score! Extra challenge stars still in the vault.', 'Vault cleared, boss! Grab extra stars anytime.', 'Busted this time, boss. Reload the stamp!', 'Halfway cracked — stamp a 1-off heist!', '{foe} is cornered — drop the Contraband!', 'Master forger at work, boss!', 'One Heart left — no sloppy 2-off misses!'],
+  ['Bandit Raccoon', 'Psst — heist time!', 'Smooth steal!', 'boss', 'Clean getaway, boss! Every single star in the bag.', 'Slick score! Extra challenge stars still in the vault.', 'Vault cleared, boss! Grab extra stars anytime.', 'Busted this time, boss. Reload the stamp!', 'Halfway cracked — stamp a 1-off heist!', '{foe} is cornered — drop the Contraband!', 'Master forger at work, boss!', 'One Heart left — no un-forged misses!'],
   ['Crafty Platypus', 'Pick a shell!', 'Presto!', 'partner', 'Standing ovation! Every challenge star conjured clean.', 'Slick trick, partner! More magic stars await.', 'Curtain call! Objective cleared — try a challenge next!', 'Reset the shells, partner. Keep that blind chain rolling!', 'Halfway through the act — keep matching face-down cards!', '{foe} is fooled — sweep those face-down shells!', 'Pure sleight of flipper — chain climbing!', 'One Heart left — Peek freely if unsure!'],
-  ['Chill Capybara', 'Stay chill… zap!', 'Easy voltage!', 'spark', 'Cataclysm clear! Every challenge star charged bright.', 'Shocking knockout, spark! More stars ready to strike.', 'Smooth clear, spark! Extra challenge stars await.', 'Ground the surge, spark. Call the Bolts again!', 'Halfway charged — hunt All-Bolt matches!', '{foe} is shorting out — unleash Tier 2 Storm!', 'Riding the lightning effortlessly!', 'One Heart left — satisfy that 10s Storm!'],
+  ['Chill Capybara', 'Stay chill… zap!', 'Easy voltage!', 'spark', 'Cataclysm clear! Every challenge star charged bright.', 'Shocking knockout, spark! More stars ready to strike.', 'Smooth clear, spark! Extra challenge stars await.', 'Ground the surge, spark. Call the Bolts again!', 'Halfway charged — hunt All-Bolt matches!', '{foe} is shorting out — unleash Tier 2 Storm!', 'Riding the lightning effortlessly!', 'One Heart left — satisfy that 7s Storm!'],
   ['Sleepy Sloth', 'Yaaawn… steady…', 'Sudden snap!', 'hunter', 'Dreamy sweep! Every challenge star in one ambush.', 'Sharp strike, hunter! More challenge stars still lurk.', 'Clean clear, hunter! Hunt extra stars anytime.', 'Recoil bit back, hunter. Pre-read Match 2 first!', 'Halfway down — nap-charge, then strike twice!', '{foe} is exposed — triple-claw finish!', 'Sleepy-to-snappy 3-second precision!', 'One Heart left — spot Match 2 before striking!'],
   ['March Hare', 'And-a-one, two!', 'Right on beat!', 'conductor', 'Bravo! Every challenge star locked in the 4/4 pocket.', 'Snappy tempo, conductor! Encore stars still waiting.', 'Clean bar, conductor! Return for encore stars anytime.', 'Off-tempo bar, conductor. Count it back in!', 'Halfway through the score — hold the pocket!', '{foe} is off-beat — crescendo finish!', 'Peak Harmony — feel that pulse!', 'One Heart left — breathe and hit the green!'],
   ['Monkey', 'Ooh-ooh! Save the best for last!', 'Triple crown!', 'pal', 'Crown jewel! Every challenge star swung straight from the canopy.', 'Big 3rd-card swing, pal! More stars up in the branches.', 'Nice climb, pal! Swing back for bonus stars anytime.', 'Tangled vine, pal. Save your biggest card for 3rd!', 'Halfway swung — line up that 3rd card!', '{foe} is dizzy — finish on a 3× crown!', 'Canopy royalty — every 3rd tap shines!', 'One Heart left — pick clean and crown 3rd!'],
@@ -429,7 +429,7 @@ export const computeLiveGuidance = (
     if (sets.length > 0) {
       const target = helpfulSet(run, sets, selectedCards) ?? sets[0];
       const held = new Set(selectedCards.map(c => c.id));
-      return makeHint('Shading Surge +12 & ×1.8! Start with this card!', 'curious', 'rescue', { glowIds: [(target.find(c => !held.has(c.id)) ?? target[0]).id] });
+      return makeHint('Trait Surge ×4! Start with this card!', 'curious', 'rescue', { glowIds: [(target.find(c => !held.has(c.id)) ?? target[0]).id] });
     }
   }
   if (assist > 0) { const help = rescue(assist); if (help) return help; }
@@ -525,7 +525,7 @@ export const diagnoseResultTip = (level: LevelDef, run: RunState, stars: number,
     if (run.mistakes > 3) {
       const names = inReadingOrder(level.rules.attributes).map(a => ATTR_TITLE[a]);
       const joined = names.length <= 1 ? (names[0] ?? 'Shape') : `${names.slice(0, -1).join(', ')}, then ${names[names.length - 1]}`;
-      return { text: `Check one trait at a time: ${joined}${level.rules.shadingSurge ? ' (plus Shading during Surge)' : ''} — all the same or all different!` };
+      return { text: `Check one trait at a time: ${joined}${level.rules.shadingSurge ? ' (plus the Surge trait)' : ''} — all the same or all different!` };
     }
     const unlockedEvos = save.unlockedWeaponEvolutions ?? [];
     if (worldNumber(level.biome) >= 2 && unlockedEvos.length > 0) {
@@ -547,7 +547,7 @@ export const diagnoseResultTip = (level: LevelDef, run: RunState, stars: number,
         }
       }
     }
-    if (save.workshopUnlocked && save.coins >= 60) {
+    if (save.workshopUnlocked && save.coins >= 200) {
       const what = (save.unlockedWeaponEvolutions?.length ?? 0) > 0 ? 'Workshop tuning & Evolution Lab upgrades' : 'Workshop upgrades & weapon tuning';
       return { text: `You have ${formatCoins(save.coins)} coins ready for ${what} (100% free refund anytime).`, quickAction: { label: 'Open Workshop', kind: 'open_workshop' } };
     }
@@ -599,7 +599,8 @@ export const companionMapGreeting = (save: AdventureSave, frontier: LevelDef, st
   const voice = companionVoice(save.selectedFighter);
   const foe = levelFoe(frontier);
   if (readyMapKeys(save).length > 0) return `${voice.hello} You earned a Golden Key! Tap it to free a friend!`;
-  if (stars === 0) return `${voice.hello} ${foe.name} is blocking the road. Let’s go save our friends!`;
+  const hasClearedAny = (save.clearedLevels?.length ?? 0) > 0 || stars > 0;
+  if (!hasClearedAny) return `${voice.hello} ${foe.name} is blocking the road. Let’s go save our friends!`;
   if (frontier.isBoss) return `${foe.name} is next. The big one. Ready, ${voice.petName}?`;
   const frontierKey = mapKeyOnLevel(frontier.id);
   if (frontier.id === '1-4' || (frontier.introduces === 'charm' && save.armory.length < 4)) {
@@ -616,7 +617,7 @@ export const companionResultsLine = (level: LevelDef, run: RunState, stars: numb
   if (level.rules.sandbox) return `${voice.cheer} The dummy is always here when we want to try a build.`;
   const won = run.status === 'won';
   const close = run.foeHp > 0 && run.foeMaxHp > 0 && run.foeHp / run.foeMaxHp <= 0.25;
-  if ((!won || run.endReason === 'survived') && close) return `So close! ${run.foeName} had just ${Math.max(1, Math.ceil(run.foeHp))} HP left.`;
+  if ((!won || run.endReason === 'survived') && close) return `So close! ${run.foeName} had just ${Math.max(1, Math.ceil(run.foeHp))} Health left.`;
   const maxForLevel = levelMaxStars(level);
   const totalStageStars = Math.max(stars, stageStars ?? stars);
   if (won && maxForLevel > 0 && totalStageStars >= maxForLevel) return voice.win3;

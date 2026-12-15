@@ -183,10 +183,11 @@ export function playEnemySpeciesReaction(
     return true;
   }
   if (isBoss) {
-    const isReaper = enemyName === 'The Reaper';
+    const isReaper = enemyName === 'The Reaper' || enemyName === 'Chrono-Reaper Nyx';
+    const isTycoon = enemyName === 'Hyena Boss' || enemyName === 'Tycoon Giggle-Dome';
     runAttackChoreo(ch, massClass, {
       coilTx: recoilPx * ENEMY_ATTACK.windTxMult * 0.9,
-      strikeTx: recoilPx * ENEMY_ATTACK.strikeTxMult * (enemyName === 'Hyena Boss' ? 0.84 : 0.78),
+      strikeTx: recoilPx * ENEMY_ATTACK.strikeTxMult * (isTycoon ? 0.84 : 0.78),
       bossHold: true, txSpring: SPRING.boss, bodySpring: SPRING.boss,
       ty: isReaper ? [-jumpPx * 0.5, -jumpPx * 0.12] : [-jumpPx * 0.36, size * 0.05, true],
       scaleY: [SQUASH_TIER.heavy.squashY, isReaper ? 1.14 : 0.8, true], rot: [11 * rot, -14 * rot],

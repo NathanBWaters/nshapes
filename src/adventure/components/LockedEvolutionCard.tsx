@@ -70,8 +70,19 @@ const LockedEvolutionCard: React.FC<LockedEvolutionCardProps> = ({ option, saveC
   const reduced = useReducedMotion();
   const bounty = option.unlockBounty;
   const starSource = option.unlockSource && option.unlockSource.via !== 'bounty' ? option.unlockSource : null;
+  const isClearUnlock = starSource?.via === 'clear';
   const reqStars = starSource ? (starSource.via === 'star' ? starSource.star : 1) : 1;
-  const earnedStars = starSource ? Math.min(reqStars, saveContext?.stars?.[starSource.level.id] ?? 0) : 0;
+  const isClearedUnlockDone = Boolean(
+    isClearUnlock && starSource && (
+      (saveContext && 'clearedLevels' in saveContext && Array.isArray(saveContext.clearedLevels) && saveContext.clearedLevels.includes(starSource.level.id)) ||
+      (saveContext?.stars?.[starSource.level.id] ?? 0) >= 1
+    )
+  );
+  const earnedStars = starSource
+    ? isClearUnlock
+      ? (isClearedUnlockDone ? 1 : 0)
+      : Math.min(reqStars, saveContext?.stars?.[starSource.level.id] ?? 0)
+    : 0;
   const requirementLabel = bounty ? 'Complete this Bounty to unlock' : 'Reach this Achievement to unlock';
 
   return (
@@ -84,7 +95,7 @@ const LockedEvolutionCard: React.FC<LockedEvolutionCardProps> = ({ option, saveC
         <BountyCard bounty={bounty} save={saveContext} embedded hideEvolutionReward onJumpToBounty={onJumpToBounty ? () => onJumpToBounty(bounty.id) : undefined} testID={`evo-bounty-card-${option.id}`} jumpTestID={`evo-bounty-jump-${option.id}`} />
       ) : (
         <UnlockNoticeSurface testID={`evo-achievement-${option.id}`} badgeIcon="star" badgeLabel="ACHIEVEMENT" badgeStyle={st.achBadge} stageTag={starSource ? `Stage ${starSource.level.id}` : undefined} body={option.unlockHintText ?? 'Unlock in Adventure Mode'} textScale={textScale}>
-          {starSource && <BountyProgressBar ratio={reqStars > 0 ? earnedStars / reqStars : 0} color={earnedStars >= reqStars ? COLORS.logicTeal : COLORS.actionYellow} label={`${earnedStars} / ${reqStars} ★`} reduced={reduced} />}
+          {starSource && <BountyProgressBar ratio={reqStars > 0 ? earnedStars / reqStars : 0} color={earnedStars >= reqStars ? COLORS.logicTeal : COLORS.actionYellow} label={isClearUnlock ? (earnedStars >= 1 ? 'Cleared ✓' : 'Clear stage') : `${earnedStars} / ${reqStars} ★`} reduced={reduced} />}
         </UnlockNoticeSurface>
       )}
     </LockedCardShell>

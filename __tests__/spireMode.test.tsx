@@ -1088,7 +1088,7 @@ describe('Phase-B Summit Audit Regressions (Bugs #8, #9, #10, #11, #13, #14)', (
       expect(checkTargets()).toEqual({ fighters: true, start: false });
       expectIds(view, ['spire-setup-help-btn', 'spire-setup-evo-bonus']);
       expect(view.getByText('A0 Standard · A1 Unlocked')).toBeTruthy();
-      expect(view.getByText(/Evolutions last \+2s longer/)).toBeTruthy();
+      expect(view.getByText(/Permanent Evos power up faster/)).toBeTruthy();
       expect(view.queryByText(/Lab Tier 1/)).toBeNull();
     });
 

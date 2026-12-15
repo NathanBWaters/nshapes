@@ -22,7 +22,7 @@ export function createTheReaper(): EnemyInstance {
       legacyName: 'The Reaper',
       icon: 'lorc/grim-reaper',
       tier: 4,
-      description: 'Time -60%, 2× damage dealt & taken, heals 1 HP every 3s, no hints',
+      description: 'Time gain divided by 3, 2× damage dealt & taken, heals 1 Health every 3s, no hints',
       defeatConditionText: 'Win with 10+ seconds remaining AND 0 hearts lost',
     },
     [

@@ -184,10 +184,10 @@ export const CAPES: readonly CosmeticItemDef[] = [
   }),
   /* 8. CLOVER FROG PACK (1-3 Clover Frog Inspired Backpack) ---------------- */
   defineCosmetic({
-    id: 'pond_frog_pack', name: 'Clover Frog Pack', slot: 'cape', category: 'Critter Inspired', icon: 'lorc/frog',
+    id: 'pond_frog_pack', name: 'Meadow Frog Pack', slot: 'cape', category: 'Meadow Style', icon: 'lorc/frog',
     tagline: 'Chubby plush frog satchel whose big eyes peek over your shoulders.', physics: 'bouncy', previewEmotion: 'ecstatic_joy',
     swatches: [
-      swatch('clover_frog', 'Clover Frog', '#6D9E60', '#F5EBD6', '#E5949A'),
+      swatch('clover_frog', 'Meadow Clover', '#6D9E60', '#F5EBD6', '#E5949A'),
       swatch('sunny_dart', 'Sunny Dart', '#E5B24C', '#FFF6E4', '#C96352'),
       swatch('berry_tadpole', 'Berry Frog', '#C67482', '#FDF3EC', '#E9C358'),
       swatch('pond_denim', 'Pond Slate', '#5A82A0', '#F4EFE4', '#8CC4A8'),

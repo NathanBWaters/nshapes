@@ -1116,7 +1116,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               <View testID="preview-trial-fighter-nudge" style={st.trialNudge}>
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <Text style={st.evoName}>Built for {trialFighter.name}</Text>
-                  <Text style={st.evoHintSub}>This bonus battle showcases {trialFighter.name}’s two abilities.</Text>
+                  <Text style={st.evoHintSub}>This bonus battle showcases {trialFighter.name}’s {trialFighter.passives.length === 1 ? 'signature ability' : 'two abilities'}.</Text>
                 </View>
                 <Btn small testID="preview-switch-trial-fighter" label={`Switch to ${trialFighter.name}`} onPress={() => onSelectFighter(trialFighter.name)} />
               </View>
@@ -1264,7 +1264,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
                 <Text style={st.finaleBossForkNote}>
                   {defeatedFinaleBosses.includes(finaleProfile.slug)
                     ? defeatedFinaleBosses.length >= 3
-                      ? '★ All 3 Mothership Overlords defeated — full Summit Mastery achieved!'
+                      ? '★ All 3 Mothership Overlords defeated — full Citadel Mastery achieved!'
                       : '★ Overlord defeated — topple all 3 forked World 5 Overlords for full Mastery!'
                     : 'One of 3 forked World 5 Finale Overlords — defeat any Overlord to free your crew, or conquer all 3!'}
                 </Text>

@@ -87,8 +87,8 @@ export const WEAPON_DEMO_ARCHETYPE: Record<string, WeaponDemoArchetype> = {
 };
 
 const WEAPON_CUSTOM_BADGE: Partial<Record<string, string>> = {
-  'greedy-chest': '+3 → +6 → +9', 'ice-block': '5 MATCHES → THAW', 'fog-lantern': '8s → POWER',
-  'cursed-idol': '10s → ×1.35', 'long-fuse': 'LAST 5s!', 'odd-one-out': '1 DIFF!',
+  'greedy-chest': '+3 → +6 → +9', 'ice-block': '3 MATCHES → THAW', 'fog-lantern': '8s → POWER',
+  'cursed-idol': '8s → ×1.35', 'long-fuse': 'LAST 8s!', 'odd-one-out': '1 DIFF!',
   'rally-horn': 'EVERY 4th!', pinata: 'MATCH 2× → POP!', 'war-drum': '3 FAST!',
   understudy: '← COPIES LEFT', 'amplifier-coil': '×2 NEXT PROC', 'catalyst-prism': 'HOLO + EVO',
   'encore-mask': 'EVO FINALE', 'field-stone': 'HOLO + FIELD', 'wild-card': 'WILD JOKER',
@@ -101,13 +101,13 @@ const WEAPON_CUSTOM_COPY: Partial<Record<string, { caption: string; schematicNot
     icon: 'delapouite/pinata',
   },
   'catalyst-prism': {
-    caption: 'Forges Holo cards (+4 & ×1.2) and extends active Evolutions on Rainbows and Holo matches.',
-    schematicNote: 'Creates Holo cards & extends active weapon evolutions',
+    caption: 'Forges Holo cards (+4 & ×1.2), charges active Evolutions on Rainbows, and boosts future matches.',
+    schematicNote: 'Creates Holo cards & charges weapon evolutions on Rainbows',
     icon: 'delapouite/sparkles',
   },
   'encore-mask': {
-    caption: 'Extends active Evolutions, replays their opening effect, and primes a ×1.3 Curtain Call.',
-    schematicNote: 'Longer Evolutions + finale blast, replay & ×1.3 Curtain Call',
+    caption: 'Fires a blast whenever an Evolution powers up or finishes, replays its opening effect, and primes ×1.3 Curtain Call.',
+    schematicNote: 'Evolution power-up/finale blast, replay & ×1.3 Curtain Call',
     icon: 'lorc/crystal-shine',
   },
   'field-stone': {

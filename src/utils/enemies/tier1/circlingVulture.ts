@@ -16,7 +16,7 @@ export function createCirclingVulture(): EnemyInstance {
       legacyName: 'Circling Vulture',
       icon: 'lorc/vulture',
       tier: 1,
-      description: 'Score drains 1 point every 10 seconds',
+      description: 'Heals 1 Health every 10 seconds',
       defeatConditionText: 'Reach 150% of target score',
     },
     [

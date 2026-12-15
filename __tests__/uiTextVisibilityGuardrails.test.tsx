@@ -143,7 +143,7 @@ describe('UI Text Visibility Style-Contract Guardrails', () => {
 
     const explainer = render(<WeaponExplainer weapon={getArmoryWeapon('flint-spark')!} counter={{ type: 'fire', label: 'Fire Spread', stat: 'fireSpreadChance', baseChance: 18, effectiveChance: 6, reduction: 15 }} defaultOpen />);
     expect(explainer.queryByTestId('weapon-explainer-role-bonus-flint-spark')).toBeNull();
-    expect(explainer.getByTestId('weapon-explainer-counter-flint-spark')).toHaveTextContent(/−15%.*18%.*6%/);
+    expect(explainer.getByTestId('weapon-explainer-counter-flint-spark')).toHaveTextContent(/⅓.*18%.*6%/);
     explainer.unmount();
   });
 

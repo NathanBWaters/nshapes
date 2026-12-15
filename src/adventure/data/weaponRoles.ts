@@ -12,7 +12,7 @@ export const WEAPON_ROLES: { id: WeaponRole; label: string; blurb: string }[] = 
   { id: 'board', label: 'Board', blurb: 'Bigger, stranger, stronger boards.' },
   { id: 'survival', label: 'Hearts & shields', blurb: 'Stay alive with shields, hearts, and defensive retaliation.' },
   { id: 'insight', label: 'Hints & coins', blurb: 'See more, earn more.' },
-  { id: 'tempo', label: 'Time & evolutions', blurb: 'More clock, faster evolutions, longer surges.' },
+  { id: 'tempo', label: 'Time & evolutions', blurb: 'More clock, faster evolutions, bigger bursts.' },
   { id: 'chains', label: 'Echoes & links', blurb: 'Free Matches and cards that fall together.' },
 ];
 

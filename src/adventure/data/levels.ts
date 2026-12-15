@@ -140,7 +140,7 @@ const RAW_LEVELS: LevelInput[] = [
     // Color only -> Shape only -> Color + Shape -> Blast Powder + Damage Breakdown -> KO!
     // Clearing awards Blast Powder (kept from Phase 4) + Snowball (spotlights clean play heading into 1-2 Hearts!).
     rules: { attributes: A2, boardSize: 9, hearts: 0, noGear: true },
-    foes: [{ name: 'Scout Bloop', alienSlug: 'scout-bloop', icon: 'delapouite/rabbit', hp: 450, taunt: 'Bloop… huh? Wanna trade your cards for my sacred Earth spoon?' }],
+    foes: [{ name: 'Scout Bloop', alienSlug: 'scout-bloop', icon: 'lorc/brain', hp: 450, taunt: 'Bloop… huh? Wanna trade your cards for my sacred Earth spoon?' }],
     challenge: { kind: 'noMistakes' }, starRule: { kind: 'accuracy', threeStarMax: 0, twoStarMax: 2, alwaysThreeStars: true },
     coinMultiplier: 1, difficulty: 1,
     rewards: {
@@ -150,11 +150,11 @@ const RAW_LEVELS: LevelInput[] = [
     },
   },
   {
-    id: '1-2', biome: 'meadow', name: 'Red Clover', introduces: 'hearts',
+    id: '1-2', biome: 'meadow', name: 'Orange Clover', introduces: 'hearts',
     // Gentle 2-trait flow with Blast Powder + Snowball both active!
-    // 3 goals: Defeat Prickle, Make 2 All Orange matches, Make 4 clean matches in a row. ★★ unlocks Magnet (simple 1-hit hunt!).
+    // 3 goals: Defeat Poko-Spike, Make 2 All Orange matches, Make 4 clean matches in a row. ★★ unlocks Marker (simple 1-hit hunt!).
     rules: { attributes: A2, boardSize: 9, moves: 9, hearts: 3 },
-    foes: [{ name: 'Poko-Spike', alienSlug: 'poko-spike', icon: 'caro-asercion/hedgehog', hp: 430, taunt: 'Careful! My laser-quills only respect All-Orange matches!' }],
+    foes: [{ name: 'Poko-Spike', alienSlug: 'poko-spike', icon: 'lorc/spark-spirit', hp: 430, taunt: 'Careful! My laser-quills only respect All-Orange matches!' }],
     challenge: { kind: 'colorSets', color: 'red', n: 2 },
     coinMultiplier: 1, difficulty: 1,
     rewards: { star1: { coins: 10 }, star2: { coins: 20, weapons: ['magnet'] }, star3: { coins: 35 } },
@@ -165,7 +165,7 @@ const RAW_LEVELS: LevelInput[] = [
     // Full 3-weapon starter belt (Blast Powder + Snowball + Magnet) on a forgiving 10-move board!
     // Clearing 1-3 opens the Adventure Map, Camp, Coin Drops, and Workshop; ★★ unlocks Life Vessel (4th weapon -> Weapon Belt choice!).
     rules: { attributes: A2, boardSize: 9, moves: 10, hearts: 3 },
-    foes: [{ name: 'Gloop-Hop', alienSlug: 'gloop-hop', icon: 'lorc/frog', hp: 475, taunt: 'Bloop-ribbit! Bet your tiny Earth brain can’t mix all three shapes!' }],
+    foes: [{ name: 'Gloop-Hop', alienSlug: 'gloop-hop', icon: 'delapouite/sparkles', hp: 475, taunt: 'Bloop-ribbit! Bet your tiny Earth brain can’t mix all three shapes!' }],
     challenge: { kind: 'allDiffSets', n: 2 }, coinMultiplier: 1, difficulty: 1,
     rewards: { star1: { coins: 15, unlockFeature: 'coins' }, star2: { coins: 25, weapons: ['life-vessel'] }, star3: { coins: 40 } },
   },
@@ -183,10 +183,10 @@ const RAW_LEVELS: LevelInput[] = [
     },
   },
   {
-    id: '1-5', biome: 'meadow', name: 'Counting Acorns', introduces: 'attr_number',
+    id: '1-5', biome: 'meadow', name: 'Counting 1-2-3', introduces: 'attr_number',
     // First 3-trait (12-card, 27-card deck) board! Teaches Number (1, 2, 3 shapes); ★★ unlocks Field Stone (+3 cards, zero 2-trait duplicates!).
     rules: { attributes: A3, boardSize: 12, moves: 11, hearts: 3 },
-    foes: [{ name: 'Tally-Pip', alienSlug: 'tally-pip', icon: 'delapouite/squirrel', hp: 1550, taunt: 'One! Two! Three! My counting-hoodie holds ALL the shapes!' }],
+    foes: [{ name: 'Tally-Pip', alienSlug: 'tally-pip', icon: 'lorc/cycle', hp: 1550, taunt: 'One! Two! Three! My counting-hoodie holds ALL the shapes!' }],
     challenge: { kind: 'diffNumberSets', n: 2 }, coinMultiplier: 1.1, difficulty: 1,
     rewards: { star1: { coins: 15 }, star2: { coins: 25, weapons: ['field-stone'] }, star3: { coins: 50 } },
   },
@@ -194,7 +194,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '1-6', biome: 'meadow', name: 'Rainbow Hunt', introduces: 'rainbow',
     // Rainbow Match hunt & first Timing Parry! Carries Golden Rescue Key #2 (3rd fighter right after 1-6!). ★★ unlocks Rainbow Charm.
     rules: { attributes: A3, boardSize: 12, moves: 12, hearts: 3 },
-    foes: [{ name: 'Prism-Wing Zyl', alienSlug: 'prism-wing-zyl', icon: 'lorc/evil-bat', hp: 2550, taunt: 'Ooooh, shiny! Match all THREE colors to out-sparkle my prism!' }],
+    foes: [{ name: 'Prism-Wing Zyl', alienSlug: 'prism-wing-zyl', icon: 'lorc/rainbow-star', hp: 2550, taunt: 'Ooooh, shiny! Match all THREE colors to out-sparkle my prism!' }],
     challenge: { kind: 'rainbows', n: 2 }, coinMultiplier: 1.2, difficulty: 2,
     rewards: { star1: { coins: 20 }, star2: { weapons: ['rainbow-charm'] }, star3: { coins: 55, weapons: ['blast-powder'] } },
   },
@@ -202,7 +202,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '1-7', biome: 'meadow', name: 'Star Power', introduces: 'big_hits',
     // Combine your fighter's ability with your Weapon Belt to land a 12+ damage match! ★★ unlocks Bounty Poster (trains all 3 traits!).
     rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
-    foes: [{ name: 'Toot-Quill', alienSlug: 'toot-quill', icon: 'caro-asercion/porcupine', hp: 1696, taunt: 'Testing… testing! Seen a hundred Earthlings—hit me for 12+!' }],
+    foes: [{ name: 'Toot-Quill', alienSlug: 'toot-quill', icon: 'lorc/fist', hp: 1696, taunt: 'Testing… testing! Seen a hundred Earthlings—hit me for 12+!' }],
     challenge: { kind: 'bigHit', n: 12 }, coinMultiplier: 1.2, difficulty: 2,
     rewards: {
       star1: { coins: 20 },
@@ -227,7 +227,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '1-9', biome: 'meadow', name: 'Fuse Meadow', introduces: 'time_bombs',
     // Gentle 20s fuses and 3 defuses for ★★★; ★★ unlocks Clarity Lens (simplifying 1 trait makes defusing bombs feel heroic!).
     rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3, hazards: { timeBombs: { every: 7, seconds: 20 } } },
-    foes: [{ name: 'Buzz-Fuzz', alienSlug: 'buzz-fuzz', icon: 'lorc/bee', hp: 3000, taunt: 'Bzz-tick-bzz! Catch my sparkle-bombs before they go POP!' }],
+    foes: [{ name: 'Buzz-Fuzz', alienSlug: 'buzz-fuzz', icon: 'lorc/time-bomb', hp: 3000, taunt: 'Bzz-tick-bzz! Catch my sparkle-bombs before they go POP!' }],
     challenge: { kind: 'defuseTraps', n: 3 }, coinMultiplier: 1.4, difficulty: 2,
     rewards: {
       star1: { coins: 25 },
@@ -236,7 +236,7 @@ const RAW_LEVELS: LevelInput[] = [
     },
   },
   {
-    id: '1-10', biome: 'meadow', name: 'Shell Shock', introduces: 'triple_card', isBoss: true,
+    id: '1-10', biome: 'meadow', name: 'Colander Clash', introduces: 'triple_card', isBoss: true,
     // World 1 Boss: break the armored multi-hit card while generous fuses tick.
     // ★1 awards Blast Powder's starter evolution (`blast-powder:cluster-charge`), unlocks the 4th Weapon Slot, & opens Bounties!
     // ★★ unlocks Piñata (the playful 2-hit Sticky Mark upgrade to Magnet, right as multi-hit cards debut!).
@@ -251,7 +251,7 @@ const RAW_LEVELS: LevelInput[] = [
     recommended: ['Sly Fox'],
   },
 
-  // ════════════════════ 2 · WHISPERING WOODS — the clock, first evolution, snares, hints, overshields (4 slots!) ════════════════════
+  // ════════════════════ 2 · CRASH-SITE WOODS — the clock, first evolution, snares, hints, overshields (4 slots!) ════════════════════
   {
     id: '2-1', biome: 'woods', name: 'Ticking Clock', introduces: 'timer',
     // Puzzle: the sloth smothers time weapons, so win FAST instead. Chrono Shard (★) & Time Drop (★★) pair cleanly with the new Clock!
@@ -266,7 +266,7 @@ const RAW_LEVELS: LevelInput[] = [
     // Timed round gives per-weapon evolutions room to shine! Mending Charm (★) brings Overshields as full Parries begin;
     // Echo Stone (★★) unleashes 4-slot belt cascades & accelerates evolutions!
     rules: { attributes: A3, timer: 70, hearts: 3, extraEvolutionDurationMs: 4000 },
-    foes: [{ name: 'Ember-Gloop', alienSlug: 'ember-gloop', icon: 'lorc/frog', hp: 4283, taunt: 'Bloop-crackle! Try evolving a weapon while I toast marshmallows!' }],
+    foes: [{ name: 'Ember-Gloop', alienSlug: 'ember-gloop', icon: 'lorc/fireball', hp: 4283, taunt: 'Bloop-crackle! Try evolving a weapon while I toast marshmallows!' }],
     challenge: { kind: 'evolutions', n: 1 }, coinMultiplier: 1.5, difficulty: 2,
     rewards: {
       star1: { coins: 30, weapons: ['mending-charm'] },
@@ -279,7 +279,7 @@ const RAW_LEVELS: LevelInput[] = [
     // Puzzle: never match the snared card; match the card its arrow points at for +8.
     // Spider level introduces Links cleanly: Web Spinner (★, always-on 2 links) -> Link Stone (★★, active link weaver)!
     rules: { attributes: A3, timer: 76, hearts: 3, hazards: { snares: { every: 5 } } },
-    foes: [{ name: 'Snare-Spinner', alienSlug: 'snare-spinner', icon: 'carl-olsen/spider-face', hp: 4278, taunt: 'Follow the glowing laser-arrow! Or get tangled in my craft web!' }],
+    foes: [{ name: 'Snare-Spinner', alienSlug: 'snare-spinner', icon: 'lorc/cobweb', hp: 4278, taunt: 'Follow the glowing laser-arrow! Or get tangled in my craft web!' }],
     challenge: { kind: 'defuseTraps', n: 4 }, coinMultiplier: 1.6, difficulty: 3,
     rewards: { star1: { coins: 35, weapons: ['web-weaver'] }, star2: { weapons: ['connector'] }, star3: { coins: 140 } },
   },
@@ -299,7 +299,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-5', biome: 'woods', name: 'Power Up', introduces: 'power_cards',
     // Power & Holo Cards debut! Wild Card (★, Holo Joker + Card Power), Growth Seed (★★, +Card Power), Catalyst Prism (★★★, Holo + Evo).
     rules: { attributes: A3, timer: 70, hearts: 3, startingHints: 1 },
-    foes: [{ enemy: 'Hoard-Bot', alienSlug: 'hoard-bot', hp: 6103, taunt: 'Two refill cards for you—the whole rest of the deck is MINE!' }],
+    foes: [{ enemy: 'Hoard-Bot', alienSlug: 'hoard-bot', hp: 6103, taunt: 'Every match you make, I swipe one extra card straight off the board!' }],
     challenge: { kind: 'bonusCards', n: 4 }, coinMultiplier: 1.7, difficulty: 3,
     rewards: { star1: { coins: 35, weapons: ['wild-card'] }, star2: { weapons: ['growth-seed'] }, star3: { coins: 80, weapons: ['catalyst-prism'] } },
     recommended: ['Corgi'],
@@ -327,7 +327,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-8', biome: 'woods', name: 'Shield Wall', introduces: 'overshields',
     // Overshields spotlight! Mending Charm (★, heals + Overshields at full hearts) -> Life Vessel (★★, deeper Max Hearts)!
     rules: { attributes: A3, timer: 84, hearts: 3, startingHints: 1 },
-    foes: [{ name: 'Feint-Pip', alienSlug: 'feint-pip', icon: 'lorc/mouse', hp: 7638, taunt: 'Careful now! Slip up without an Overshield and I’ll nibble your hearts right away!' }],
+    foes: [{ name: 'Feint-Pip', alienSlug: 'feint-pip', icon: 'lorc/checked-shield', hp: 7638, taunt: 'Careful now! Slip up without an Overshield and I’ll nibble your hearts right away!' }],
     challenge: { kind: 'fullHearts' }, coinMultiplier: 1.8, difficulty: 3,
     rewards: {
       star1: { coins: 45, weapons: ['mending-charm'] },
@@ -340,7 +340,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-9', biome: 'woods', name: 'Prism Rush', introduces: 'purity_chain',
     // Escalating Purity (1-diff -> 2-diff) debuts! Odd One Out (★) & Collector's Album (★★) directly train 1-diff pattern mastery!
     rules: { attributes: A3, timer: 72, hearts: 3, startingHints: 1 },
-    foes: [{ name: 'Glint-Bot', alienSlug: 'glint-bot', icon: 'lorc/raven', hp: 6523, taunt: 'Shiny! Shiny! Climb that 1-diff to 2-diff chain if you want my chest!' }],
+    foes: [{ name: 'Glint-Bot', alienSlug: 'glint-bot', icon: 'lorc/crystal-shine', hp: 6523, taunt: 'Shiny! Shiny! Climb that 1-diff to 2-diff chain if you want my chest!' }],
     challenge: { kind: 'purityChain', n: 2 }, coinMultiplier: 1.8, difficulty: 3,
     rewards: { star1: { coins: 45, weapons: ['odd-one-out'] }, star2: { weapons: ['collectors-album'] }, star3: { coins: 100, weapons: ['prismatic-ray'] } },
     recommended: ['Emperor Penguin'],
@@ -349,37 +349,37 @@ const RAW_LEVELS: LevelInput[] = [
     id: '2-10', biome: 'woods', name: 'The Web', introduces: 'bombs', isBoss: true,
     // World 2 Boss: Trap Weaver bombs + Counter-Parry (<=2 pressures!). ★1 unlocks 5th Weapon Slot + Amplifier Coil (meta-doubler for 5 slots!).
     rules: { attributes: A3, timer: 96, hearts: 5, startingHints: 1 },
-    foes: [{ enemy: 'Dr. Web-Plunger', alienSlug: 'dr-web-plunger', hp: 12500, taunt: 'Step lightly! My arcane Suction-Staff wired the whole woods with bombs!' }],
+    foes: [{ enemy: 'Dr. Web-Plunger', alienSlug: 'dr-web-plunger', hp: 12500, taunt: 'Step lightly! My arcane Suction-Staff wired a 10-second bomb right onto your opening board!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.4, difficulty: 4,
     rewards: { star1: { coins: 70, weapons: ['amplifier-coil'] }, star2: { weapons: ['clarity-lens'] }, star3: { coins: 160 } },
     recommended: ['Emperor Penguin', 'Panda'],
   },
 
-  // ════════════════════ 3 · EMBER CANYON — shading, charms, waves (5 slots!) ════════════════════
+  // ════════════════════ 3 · S.S. GALAXY NOGGIN — shading, charms, waves (5 slots!) ════════════════════
   {
     id: '3-1', biome: 'canyon', name: 'Fourth Trait', introduces: 'attr_shading',
-    // Puzzle: shading switches on for 15s and every Set gets +12 base & ×1.8. Surge + Counter-Parry = 2 pressures.
+    // Puzzle: Trait Surge switches on an extra trait for 15s (×4 damage). Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 3, startingHints: 2 },
-    foes: [{ name: 'Cinder-Dish', alienSlug: 'cinder-dish', icon: 'delapouite/mammoth', hp: 18586, taunt: 'Solid! Striped! Open! Ride my 4-Trait Shading Surge or get flattened!' }],
+    foes: [{ name: 'Cinder-Dish', alienSlug: 'cinder-dish', icon: 'lorc/radar-sweep', hp: 18586, taunt: 'Solid! Striped! Open! Ride my ×4 Trait Surge or get flattened!' }],
     challenge: { kind: 'surgeSets', n: 1 }, coinMultiplier: 2.2, difficulty: 3,
     rewards: { star1: { coins: 60, weapons: ['twin-seed'] }, star2: { weapons: ['catalyst-prism'] }, star3: { coins: 140, weapons: ['mirror-shard'] } },
   },
   {
     id: '3-2', biome: 'canyon', name: 'Sabotage!', introduces: 'charm_slots',
-    // Puzzle: the goblin halves three weapon kinds. Tightrope (★) builds on Mirror Shard with a -30% off-rope risk!
+    // Puzzle: Jammer-Zix cuts three weapon kinds to a third. Tightrope (★) builds on Mirror Shard with a -30% off-rope risk!
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 88, hearts: 3, startingHints: 2 },
-    foes: [{ enemy: 'Jammer-Zix', alienSlug: 'jammer-zix', hp: 19200, taunt: 'Nice weapon belt! Shame if my sick 80s bassline jammed HALF of it!' }],
+    foes: [{ enemy: 'Jammer-Zix', alienSlug: 'jammer-zix', hp: 19200, taunt: 'Nice weapon belt! Shame if my sick 80s bassline jammed three whole weapon types!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 2.3, difficulty: 3,
     rewards: { star1: { coins: 65, weapons: ['tightrope'] }, star2: { weapons: ['fortunes-favor'] }, star3: { coins: 230 } },
   },
   {
-    id: '3-3', biome: 'canyon', name: 'Marching Ants', introduces: 'waves',
+    id: '3-3', biome: 'canyon', name: 'Wave Squad', introduces: 'waves',
     // First multi-wave fight! Rally Horn (★, wave opener haymaker) & Tar Pit (★★, Sticky row each wave) arrive right as Waves debut!
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 80, hearts: 3, startingHints: 2 },
     foes: [
-      { name: 'Drone-Ant Bip', alienSlug: 'drone-ant-bip', icon: 'delapouite/ant', hp: 8075 },
-      { name: 'Trooper-Ant Bop', alienSlug: 'trooper-ant-bop', icon: 'delapouite/ant', hp: 11330 },
-      { name: 'Matriarch Vox-Ant', alienSlug: 'matriarch-vox-ant', icon: 'delapouite/ant', hp: 15656, taunt: 'You brain-melted my squad?! Time for a Royal 4-Trait Beatdown!' },
+      { name: 'Drone-Bip', alienSlug: 'drone-ant-bip', icon: 'lorc/radar-sweep', hp: 8075 },
+      { name: 'Trooper-Bop', alienSlug: 'trooper-ant-bop', icon: 'lorc/shield-reflect', hp: 11330 },
+      { name: 'Matriarch Vox', alienSlug: 'matriarch-vox-ant', icon: 'lorc/brain', hp: 15656, taunt: 'You brain-melted my squad?! Time for a Royal 4-Trait Beatdown!' },
     ],
     challenge: { kind: 'bigHit', n: 60 }, coinMultiplier: 2.4, difficulty: 3,
     rewards: { star1: { coins: 70, weapons: ['rally-horn'] }, star2: { weapons: ['tar-pit'] }, star3: { coins: 150, weapons: ['life-vessel'] } },
@@ -389,18 +389,18 @@ const RAW_LEVELS: LevelInput[] = [
     // Breather / recovery node: generous timer, high coin payout! Greedy Chest (★) turns push-your-luck into coins & damage.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 3, startingHints: 2 },
     foes: [
-      { name: 'Hustle-Giggle', alienSlug: 'hustle-giggle', icon: 'caro-asercion/hyena-head', hp: 5107 },
-      { name: 'Haggler-Zing', alienSlug: 'haggler-zing', icon: 'caro-asercion/hyena-head', hp: 6521 },
-      { name: 'Tycoon Giggle-Dome', alienSlug: 'tycoon-giggle-dome', icon: 'caro-asercion/hyena-head', hp: 8071, taunt: 'EVERYTHING in Ember Canyon has a price—and I’m wearing the tallest crown!' },
+      { name: 'Hustle-Giggle', alienSlug: 'hustle-giggle', icon: 'lorc/crown-coin', hp: 5107 },
+      { name: 'Haggler-Zing', alienSlug: 'haggler-zing', icon: 'delapouite/coins-pile', hp: 6521 },
+      { name: 'Tycoon Giggle-Dome', alienSlug: 'tycoon-giggle-dome', icon: 'lorc/crown', hp: 8071, taunt: 'EVERYTHING aboard the S.S. Galaxy Noggin has a price—and I’m wearing the tallest crown!' },
     ],
     challenge: { kind: 'timeLeft', n: 25 }, coinMultiplier: 2.6, difficulty: 3,
     rewards: { star1: { coins: 80, weapons: ['greedy-chest'] }, star2: { weapons: ['fortunes-favor'] }, star3: { coins: 170 } },
   },
   {
     id: '3-5', biome: 'canyon', name: 'Dam Breaker', introduces: 'dam_breaker',
-    // Puzzle: sturdy canyon wall; score 2 Sets during Shading Surges for ★★★. Surge + Counter-Parry = 2 pressures.
+    // Puzzle: sturdy spaceship bulkhead; score 2 matches during Trait Surges for Challenge Stars. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 3, startingHints: 2 },
-    foes: [{ name: 'Dam-Bot Chomp', alienSlug: 'dam-bot-chomp', icon: 'delapouite/beaver', hp: 24270, taunt: 'Built this 4-Trait laser-dam all season! Try punching through my Circles!' }],
+    foes: [{ name: 'Dam-Bot Chomp', alienSlug: 'dam-bot-chomp', icon: 'lorc/gear-hammer', hp: 24270, taunt: 'Built this 4-Trait laser-dam all season! Try punching through my Circles!' }],
     challenge: { kind: 'surgeSets', n: 2 }, coinMultiplier: 2.5, difficulty: 3,
     rewards: {
       star1: { coins: 80, weapons: ['crystal-orb'] },
@@ -422,7 +422,7 @@ const RAW_LEVELS: LevelInput[] = [
     },
   },
   {
-    id: '3-7', biome: 'canyon', name: 'Mole Hole', introduces: 'card_removal',
+    id: '3-7', biome: 'canyon', name: 'Drill Shaft', introduces: 'card_removal',
     // Breather showcase: drop Surge so Burrowing Mole + Counter-Parry = 2 clean pressures. Understudy (★) introduces meta belt-copying!
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 3, startingHints: 2 },
     foes: [{ enemy: 'Tunnel-Bore', alienSlug: 'tunnel-bore', hp: 23000, taunt: 'Dig, dig, zap… POOF! Where’d your favorite board card go?!' }],
@@ -460,12 +460,12 @@ const RAW_LEVELS: LevelInput[] = [
     recommended: ['Sly Fox', 'Axolotl'],
   },
 
-  // ════════════════════ 4 · FROZEN PEAKS — surge stacking, stacked builds & peak gambles ════════════════════
+  // ════════════════════ 4 · PLANET NOGGIN-9 — surge stacking, stacked builds & peak gambles ════════════════════
   {
     id: '4-1', biome: 'peaks', name: 'Ride the Wave', introduces: 'surge_stack',
-    // Puzzle: stack elevated bases, Synergy hooks, and Evolutions with the surge's +12 & ×1.8. Surge + Counter-Parry = 2 pressures.
+    // Puzzle: stack elevated bases, Synergy hooks, and Evolutions with the ×4 Trait Surge. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 4, startingHints: 3 },
-    foes: [{ name: 'Wave-Surfer Vex', alienSlug: 'wave-surfer-vex', icon: 'delapouite/rabbit', hp: 50758, taunt: 'Catch my 4-Trait Shading wave! Bet your deck can’t surf a 40+ multiplier hit!' }],
+    foes: [{ name: 'Wave-Surfer Vex', alienSlug: 'wave-surfer-vex', icon: 'lorc/big-wave', hp: 50758, taunt: 'Catch my ×4 Trait Surge wave! Bet your deck can’t surf this peak!' }],
     challenge: { kind: 'bigHit', n: 40 }, coinMultiplier: 3.2, difficulty: 4,
     rewards: { star1: { coins: 120, weapons: ['understudy'] }, star2: { weapons: ['mending-charm'] }, star3: { coins: 260, weapons: ['encore-mask'] } },
     recommended: ['Axolotl'],
@@ -482,7 +482,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '4-3', biome: 'peaks', name: 'Circling', introduces: 'regen',
     // Breather / recovery node: generous timer (105s), lighter HP, high coins; 4 explosions for ★★★.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 4, startingHints: 3 },
-    foes: [{ enemy: 'Orbit-Vulture', alienSlug: 'orbit-vulture', hp: 33051, taunt: 'I can circle forever… sipping points from your score every ten ticks!' }],
+    foes: [{ enemy: 'Orbit-Vulture', alienSlug: 'orbit-vulture', hp: 33051, taunt: 'I can orbit forever… patching up my hull every ten ticks!' }],
     challenge: { kind: 'explosions', n: 4 }, coinMultiplier: 3.6, difficulty: 4,
     rewards: { star1: { coins: 135, weapons: ['bounty-poster'] }, star2: { weapons: ['fortunes-favor'] }, star3: { coins: 390 } },
   },
@@ -499,7 +499,7 @@ const RAW_LEVELS: LevelInput[] = [
     id: '4-5', biome: 'peaks', name: 'Cold Justice', introduces: 'invalid_punish',
     // Punishing Ermine punishes every mistake; Hot Potato (★) matches the razor-accuracy theme!
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 4, startingHints: 3 },
-    foes: [{ enemy: 'Magistrate Frost-Mind', alienSlug: 'magistrate-frost-mind', hp: 64865, taunt: 'Order in the Peaks! Every invalid match costs TWO cards—no appeals!' }],
+    foes: [{ enemy: 'Magistrate Frost-Mind', alienSlug: 'magistrate-frost-mind', hp: 64865, taunt: 'Order on Noggin-9! Every invalid match costs TWO cards—no appeals!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 3.7, difficulty: 5,
     rewards: { star1: { coins: 145, weapons: ['hot-potato'] }, star2: { weapons: ['rally-horn'] }, star3: { coins: 310, weapons: ['chrono-shard'] } },
     recommended: ['Emperor Penguin', 'Axolotl'],
@@ -514,7 +514,7 @@ const RAW_LEVELS: LevelInput[] = [
     recommended: ['Emperor Penguin'],
   },
   {
-    id: '4-7', biome: 'peaks', name: 'Wild Goose Chase', introduces: 'shuffle',
+    id: '4-7', biome: 'peaks', name: 'Vortex Shuffle', introduces: 'shuffle',
     // Breather / recovery node: drop Surge, generous 110s timer, lighter HP!
     rules: { attributes: A3, boardSize: 15, timer: 88, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Honk-Vortex', alienSlug: 'honk-vortex', hp: 49500, taunt: 'HONK-ZAP! Loved that match you spotted? Oops—I shuffled the WHOLE board!' }],
@@ -540,7 +540,7 @@ const RAW_LEVELS: LevelInput[] = [
     recommended: ['Axolotl', 'Emperor Penguin'],
   },
   {
-    id: '4-10', biome: 'peaks', name: 'Fang Gully', introduces: 'feral',
+    id: '4-10', biome: 'peaks', name: 'Dominion Pass', introduces: 'feral',
     // Drop Surge & redundant snares so Feral Fangs + Counter-Parry = 2 pressures! Decoy (★) is the capstone Campaign unlock!
     rules: { attributes: A3, boardSize: 18, timer: 84, hearts: 8, startingHints: 3 },
     foes: [{ enemy: 'Fang-Dominion', alienSlug: 'fang-dominion', hp: 78000, taunt: 'Duds, triple-armor, and vanishing cards—pick your frostbite!' }],
@@ -549,20 +549,20 @@ const RAW_LEVELS: LevelInput[] = [
     recommended: ['Corgi'],
   },
   {
-    id: '4-11', biome: 'peaks', name: 'Dragon\'s Roost', introduces: 'dragon', isBoss: true,
-    // World 4 Boss: Focused Ancient Dragon (2 Dragon Scales + 1.35× clock + Dragonfire Surge) + Rainbow Counter-Parry!
+    id: '4-11', biome: 'peaks', name: 'Observatory Spire', introduces: 'dragon', isBoss: true,
+    // World 4 Boss: Arch-Psychic Draconis (2 Dragon Scales + 1.35× clock + Trait Surge) + All-Unique Counter-Parry!
     rules: {
       attributes: A3, shadingSurge: true, boardSize: 18, timer: 150, hearts: 7, startingHints: 5,
     },
-    foes: [{ enemy: 'Arch-Psychic Draconis', alienSlug: 'arch-psychic-draconis', hp: 360000, taunt: 'My Cryo-Cortex calculated a billion hands before these peaks froze! Show me All-Unique!' }],
+    foes: [{ enemy: 'Arch-Psychic Draconis', alienSlug: 'arch-psychic-draconis', hp: 360000, taunt: 'My hyper-brain calculated a billion hands across Noggin-9! Show me All-Unique!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 6, difficulty: 5,
     rewards: { star1: { coins: 300, weapons: ['magnet'] }, star2: { weapons: ['bounty-poster'] }, star3: { coins: 900, weapons: ['prismatic-ray'] } },
     recommended: ['Emperor Penguin', 'Axolotl'],
   },
 
-  // ════════════════════ 5 · STARFALL SUMMIT — crisp 2-pressure gauntlet + 3-head final boss ════════════════════
+  // ════════════════════ 5 · OVERLORD’S CITADEL — crisp 2-pressure gauntlet + 3-way forked finale ════════════════════
   {
-    id: '5-1', biome: 'summit', name: 'Drowned Gear', introduces: 'kraken',
+    id: '5-1', biome: 'summit', name: 'Tentacle Dock', introduces: 'kraken',
     // Kraken Tentacle Lock + Counter-Parry = 2 sharp pressures (zero blanket -50% negation!).
     rules: {
       attributes: A3, boardSize: 15, timer: 84, hearts: 11, startingHints: 3,
@@ -589,13 +589,13 @@ const RAW_LEVELS: LevelInput[] = [
     rules: {
       attributes: A3, shadingSurge: true, boardSize: 15, timer: 92, hearts: 5,
     },
-    foes: [{ enemy: 'Chrono-Reaper Nyx', alienSlug: 'chrono-reaper-nyx', hp: 230000, taunt: 'No hints! Weakened time gear! Everyone runs out of time aboard the Noggin!' }],
+    foes: [{ enemy: 'Chrono-Reaper Nyx', alienSlug: 'chrono-reaper-nyx', hp: 230000, taunt: 'No hints! Weakened time gear! Everyone runs out of time in the Citadel!' }],
     challenge: { kind: 'timeLeft', n: 15 }, coinMultiplier: 7, difficulty: 5,
     rewards: { star1: { coins: 340, weapons: ['twin-seed', 'decoy'] }, star2: { weapons: ['field-stone', 'fog-lantern'] }, star3: { coins: 1000, weapons: ['prismatic-ray'] } },
     recommended: ['Orange Tabby', 'Emperor Penguin'],
   },
   {
-    id: '5-4', biome: 'summit', name: 'Needle Ridge', introduces: 'porcupine',
+    id: '5-4', biome: 'summit', name: 'Quill Deck', introduces: 'porcupine',
     // Counter-Parry + Merciless Porcupine (Heavy Slam −2♥) = 2 sharp pressures.
     rules: {
       attributes: A3, boardSize: 15, timer: 88, hearts: 11, startingHints: 3,
@@ -726,7 +726,7 @@ const BRANCHES: LevelInput[] = [
     id: '2-5C', branchOf: '2-5', biome: 'woods', name: 'Corgi\'s Yard', introduces: 'fighter_growth',
     // Fighter trial: every bonus card Corgi fetches is another bonus card. Field Stone (★★) widens the yard.
     rules: { attributes: A3, timer: 68, hearts: 3, startingHints: 1 },
-    foes: [{ name: 'Napper-Tug', alienSlug: 'napper-tug', icon: 'delapouite/tapir', hp: 4575, taunt: 'Fetch bonus cards? In this cosmic humidity? Good luck!' }],
+    foes: [{ name: 'Napper-Tug', alienSlug: 'napper-tug', icon: 'lorc/linked-rings', hp: 4575, taunt: 'Fetch bonus cards? In this cosmic humidity? Good luck!' }],
     challenge: { kind: 'bonusCards', n: 8 }, coinMultiplier: 2, difficulty: 3,
     rewards: { star1: { coins: 50, weapons: ['wild-card'] }, star2: { weapons: ['field-stone'] }, star3: { coins: 110, weapons: ['growth-seed'] } },
     recommended: ['Corgi'],
@@ -735,7 +735,7 @@ const BRANCHES: LevelInput[] = [
     id: '2-8B', branchOf: '2-8', biome: 'woods', name: 'Panda\'s Grove', introduces: 'fighter_grudge',
     // Fighter trial: risk dropping to 1 heart to activate Panda's 2× Last Stand damage for huge hits. Mending Charm (★★) gives an escape hatch.
     rules: { attributes: A3, timer: 68, hearts: 4, startingHints: 1 },
-    foes: [{ name: 'Ram-Grudge', alienSlug: 'ram-grudge', icon: 'caro-asercion/boar', hp: 4200, taunt: 'Go on, Panda! Miss a match on purpose—I dare ya!' }],
+    foes: [{ name: 'Ram-Grudge', alienSlug: 'ram-grudge', icon: 'lorc/fist', hp: 4200, taunt: 'Drop down to 1 heart if you dare, Panda—let’s see that Last Stand!' }],
     challenge: { kind: 'bigHit', n: 18 }, coinMultiplier: 2.1, difficulty: 3,
     rewards: { star1: { coins: 55, weapons: ['war-drum'] }, star2: { weapons: ['mending-charm'] }, star3: { coins: 120, weapons: ['bounty-poster'] } },
     recommended: ['Panda'],
@@ -751,16 +751,16 @@ const BRANCHES: LevelInput[] = [
   },
   // World 3
   {
-    id: '3-3E', branchOf: '3-3', biome: 'canyon', name: 'The Ant Hill', introduces: 'bomb_swarm',
-    // Drop Surge so Swarming Ants + Counter-Parry = 2 pressures.
+    id: '3-3E', branchOf: '3-3', biome: 'canyon', name: 'Detonator Bay', introduces: 'bomb_swarm',
+    // Drop Surge so Detonator Swarm-Pods + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 13, startingHints: 2 },
-    foes: [{ enemy: 'Detonator Swarm-Pods', alienSlug: 'detonator-swarm-pods', hp: 52000, taunt: 'Tick! Tick! Tick! Fire bounces off us—defuse ALL our countdown pods!' }],
+    foes: [{ enemy: 'Detonator Swarm-Pods', alienSlug: 'detonator-swarm-pods', hp: 52000, taunt: 'Tick! Tick! Tick! Fire fizzles out on us—defuse our bomb pods fast!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 4, difficulty: 5,
     rewards: { star1: { coins: 150, weapons: ['greedy-chest'] }, star2: { weapons: ['rally-horn'] }, star3: { coins: 400, weapons: ['tar-pit'] } },
     recommended: ['Emperor Penguin'],
   },
   {
-    id: '3-3E2', branchOf: '3-3E', biome: 'canyon', name: 'Viper Pit', introduces: 'cobra',
+    id: '3-3E2', branchOf: '3-3E', biome: 'canyon', name: 'Circuit Trap', introduces: 'cobra',
     // Chained elite: snares + Venomous Cobra (any-parry Stalker) = 2 pressures; defuse 4 traps.
     rules: { attributes: A3, boardSize: 15, timer: 92, hearts: 8, startingHints: 2, hazards: { snares: { every: 5 } } },
     foes: [{ enemy: 'Fang-Circuit', alienSlug: 'fang-circuit', hp: 54000, taunt: 'Every card a circuit! Every circuit a ticking fuse—hiss-zap!' }],
@@ -788,8 +788,8 @@ const BRANCHES: LevelInput[] = [
   },
   // World 4
   {
-    id: '4-2E', branchOf: '4-2', biome: 'peaks', name: 'Bear Country', introduces: 'instant_death',
-    // Drop Surge; Raging Bear Heavy Slam (−2♥) + Counter-Parry = 2 pressures!
+    id: '4-2E', branchOf: '4-2', biome: 'peaks', name: 'Slam Arena', introduces: 'instant_death',
+    // Drop Surge; Slam-Cortex Heavy Slam (−2♥) + Counter-Parry = 2 pressures!
     rules: { attributes: A3, boardSize: 15, moves: 14, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Slam-Cortex', alienSlug: 'slam-cortex', hp: 96000, taunt: 'NEVER skip brain day! Pause 30 seconds and feel my 2× Gravity Slam!' }],
     challenge: { kind: 'noMistakes' }, coinMultiplier: 5, difficulty: 5,
@@ -797,7 +797,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Sly Fox', 'Orange Tabby'],
   },
   {
-    id: '4-2E2', branchOf: '4-2E', biome: 'peaks', name: 'Claw Ridge', introduces: 'savage',
+    id: '4-2E2', branchOf: '4-2E', biome: 'peaks', name: 'Pulse Ridge', introduces: 'savage',
     // Chained elite: drop Surge; Counter-Parry + Time Bombs = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 140, hearts: 8, startingHints: 3, hazards: { timeBombs: { every: 12, seconds: 16 } } },
     foes: [{ enemy: 'Razor-Pulse', alienSlug: 'razor-pulse', hp: 44417, taunt: 'Faster! FASTER! My 50% turbo-clock & Orange claws shred slow hands!' }],
@@ -814,8 +814,8 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Panda', 'Sly Fox'],
   },
   {
-    id: '4-7E', branchOf: '4-7', biome: 'peaks', name: 'Hoarder\'s Den', introduces: 'elite',
-    // Drop Surge so Hoarding Beaver + Counter-Parry = 2 pressures.
+    id: '4-7E', branchOf: '4-7', biome: 'peaks', name: 'Hoarder\'s Vault', introduces: 'elite',
+    // Drop Surge so Vault-Beav + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 84, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Vault-Beav', alienSlug: 'vault-beav', hp: 140116, taunt: 'Mine! Mine! Also mine! Every 18 seconds another card enters MY vault!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5.2, difficulty: 5,
@@ -823,7 +823,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Corgi'],
   },
   {
-    id: '4-7E2', branchOf: '4-7E', biome: 'peaks', name: 'Ink Grotto', introduces: 'abyss',
+    id: '4-7E2', branchOf: '4-7E', biome: 'peaks', name: 'Oracle Chamber', introduces: 'abyss',
     // Chained elite: drop Surge & redundant snares so Abyssal Octopus + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 94, hearts: 15, startingHints: 3 },
     foes: [{ enemy: 'Octo-Oracle', alienSlug: 'octo-oracle', hp: 108000, taunt: 'Eight psychic arms! Zero light! Shuffle, countdown, and ENCORE!' }],

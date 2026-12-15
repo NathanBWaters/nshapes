@@ -16,7 +16,7 @@ export function createHuntingEagle(): EnemyInstance {
       legacyName: 'Hunting Eagle',
       icon: 'delapouite/eagle-head',
       tier: 2,
-      description: 'One triple-health card, time gain -35%',
+      description: 'One 3-hit armored card, time gain divided by 3',
       defeatConditionText: 'Clear triple card with 20s+ remaining',
     },
     [

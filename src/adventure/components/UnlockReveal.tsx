@@ -38,6 +38,7 @@ import {
 import { getFighter } from '../data/fighters';
 import { getPassive } from '../data/passives';
 import { getArmoryWeapon } from '../data/armory';
+import { hasWeaponGuide, weaponGuide } from '../data/weaponGuide';
 import { getWeaponBounties } from '../data/bounties';
 import { evolutionConditionShort, evolutionConditionText, getWeaponEvolution } from '../data/evolutions';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
@@ -700,7 +701,9 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         <>
                           {u.kind === 'weapon' && u.level !== undefined && <Text style={[st.rowBody, st.tealStrong]}>Level {u.level}: {w.shortDescription}</Text>}
                           <Text style={st.rowBody}>{adventureText(w.description)}</Text>
-                          {w.flavorText && !(u.kind === 'weapon' && u.firstWeapon) ? <Text style={st.note}>{adventureText(w.flavorText)}</Text> : null}
+                          {!(u.kind === 'weapon' && u.firstWeapon) && (hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText) ? (
+                            <Text style={st.note}>{adventureText(hasWeaponGuide(w.id) ? weaponGuide(w.id).tip : w.flavorText!)}</Text>
+                          ) : null}
                           {u.kind === 'weapon' && u.level === undefined && (
                             <View style={st.charmBox} testID="unlock-weapon-keep-note">
                               <Text style={st.rowTitle}>{u.firstWeapon ? 'Stays on your belt forever!' : 'Yours forever — never used up!'}</Text>

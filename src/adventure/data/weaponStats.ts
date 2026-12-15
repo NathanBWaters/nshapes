@@ -201,8 +201,8 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `+${num(v.startingTime)}s clock & ${pct(v.slow)} slower (+${pct(v.slow)} damage if untimed)`,
   }),
   'time-drop': v => ({
-    description: `${pct(v.timeGainChance)} chance per match to add +${num(v.timeGainAmount)}s to the clock. On untimed fights, it boosts match damage and charges your evolutions instead.`,
-    shortDescription: `${pct(v.timeGainChance)} chance for +${num(v.timeGainAmount)}s (damage & evolution charge if untimed)`,
+    description: `${pct(v.timeGainChance)} chance per match to add +${num(v.timeGainAmount)}s to the clock. On untimed fights, it boosts your next match damage instead.`,
+    shortDescription: `${pct(v.timeGainChance)} chance for +${num(v.timeGainAmount)}s (bonus match damage if untimed)`,
   }),
   'prismatic-ray': v => ({
     description: `${pct(v.laserChance)} chance per match to fire a laser across a full row or column. Each card hit deals ${num(4 + v.laserDamage)} damage.`,
@@ -229,19 +229,19 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `Start each wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}; +${num(v.strike)} damage per break`,
   }),
   'echo-chamber': v => ({
-    description: `Start every wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}. Every linked card you destroy adds +${num(v.echoTimeBonusPerLink)}s to the clock.`,
-    shortDescription: `${count(v.startingConnections)} wave ${plural(v.startingConnections, 'link')}; +${num(v.echoTimeBonusPerLink)}s per linked card`,
+    description: `Start every wave with ${count(v.startingConnections)} ${plural(v.startingConnections, 'link')}. Every linked partner destroyed alongside your match adds +${num(v.echoTimeBonusPerLink)}s to the clock.`,
+    shortDescription: `${count(v.startingConnections)} wave ${plural(v.startingConnections, 'link')}; +${num(v.echoTimeBonusPerLink)}s per linked partner`,
   }),
   'neural-network': v => ({
-    description: `${pct(v.connectionChance)} chance per match to link two spots, with a ${pct(v.bonusConnectionChance)} chance to branch into a 3rd card. Every broken link deals +${num(v.strike)} damage.`,
-    shortDescription: `${pct(v.connectionChance)} link (${pct(v.bonusConnectionChance)} branch), +${num(v.strike)} damage per break`,
+    description: `${pct(v.connectionChance)} chance per match to link two spots, with a ${pct(v.bonusConnectionChance)} chance to link a bonus random pair. Every broken link deals +${num(v.strike)} damage.`,
+    shortDescription: `${pct(v.connectionChance)} link (${pct(v.bonusConnectionChance)} bonus pair), +${num(v.strike)} damage per break`,
   }),
   'temporal-rift': v => ({
     description: `${pct(v.timeGainChance)} chance per match to add +${num(v.timeGainAmount)}s to the clock. Every time gain has a ${pct(v.bridgeChance)} chance to trigger an Echo Match.`,
     shortDescription: `${pct(v.timeGainChance)} for +${num(v.timeGainAmount)}s; time gains ${pct(v.bridgeChance)} Echo Match`,
   }),
   'soul-harvest': v => ({
-    description: `${pct(v.ricochetChance)} chance per match to ricochet a random card for ${num(2 + v.ricochetDamage)} damage. Matches that destroy extra cards have a ${pct(v.bridgeChance)} chance to heal 1 heart, and every heal hits the foe for +${num(v.strike)} damage.`,
+    description: `${pct(v.ricochetChance)} chance per match to ricochet a random card for ${num(2 + v.ricochetDamage)} damage. Each extra card you destroy has a ${pct(v.bridgeChance)} chance to heal 1 heart, and every heal hits the foe for +${num(v.strike)} damage.`,
     shortDescription: `${pct(v.ricochetChance)} ricochet; extra clears ${pct(v.bridgeChance)} heal; heals deal +${num(v.strike)}`,
   }),
   'cascade-core': v => ({
@@ -253,7 +253,7 @@ const STAT_TEXT: Record<string, (v: V) => Text> = {
     shortDescription: `Gold card each wave & 4th match (+${count(v.extraCoins)} bonus coins); coins ${pct(v.bridgeChance)} hint`,
   }),
   'life-link': v => ({
-    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')} and a free Overshield every wave. Every ${LIFE_LINK_PULSE_EVERY}th match at full hearts blasts 2 cards (+${num(v.strike)} damage) and Links 1 pair, and losing a heart has a ${pct(v.bridgeChance)} chance to blast 4 cards back.`,
+    description: `Start every fight with +${count(v.maxHealth)} extra max ${plural(v.maxHealth, 'heart')} and a free Overshield every wave. Every ${LIFE_LINK_PULSE_EVERY}th manual match (when at full hearts) blasts 2 cards (+${num(v.strike)} damage) and Links 1 pair, and losing a heart has a ${pct(v.bridgeChance)} chance to blast 4 cards back.`,
     shortDescription: `+${count(v.maxHealth)} max ${plural(v.maxHealth, 'heart')} & wave Overshield; full-heart blast +${num(v.strike)} & 1 Link, or ${pct(v.bridgeChance)} blast if hurt`,
   }),
 };

@@ -538,7 +538,7 @@ const LevelResults: React.FC<Props> = ({
             <>
               <Text style={st.nextLabel} numberOfLines={2}>NEXT: {formatBattleShort(nextLevel.id)} · {formatVsFoe(nextFoe.name)}</Text>
               {level.id === '1-1' && nextLevel.id === '1-2' ? (
-                <Text style={st.nextSub} numberOfLines={1}>Bring Blast Powder &amp; Piñata!</Text>
+                <Text style={st.nextSub} numberOfLines={1}>Bring Blast Powder &amp; Snowball!</Text>
               ) : nextIsNew ? (
                 <Text style={st.nextSub} numberOfLines={1}>New: {getMechanic(nextLevel.introduces).title}</Text>
               ) : null}
@@ -878,7 +878,7 @@ const LevelResults: React.FC<Props> = ({
             <View pointerEvents="none" style={st.ctaStitchGold} />
             <CraftIcon name="trophy" size={24} sticker />
             <View style={[bs.flex1, { gap: 3 }]}>
-              <Text style={st.bossClearTitle}>{biome.name.toUpperCase()} GUARDIAN DEFEATED!</Text>
+              <Text style={st.bossClearTitle}>{biome.name.toUpperCase()} BOSS DEFEATED!</Text>
               <Text style={st.bossClearSub}>
                 {STORY_BOSS_CALLBACKS[level.id] ?? (nextLevel && nextUnlocked ? `The road to ${getBiome(nextLevel.biome).name} is open!` : 'Region complete!')}
               </Text>

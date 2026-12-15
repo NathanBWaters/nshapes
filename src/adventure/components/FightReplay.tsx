@@ -429,7 +429,7 @@ const FightReplay: React.FC<Props> = ({ run, replay, fightId, replayId, recordin
   const chipHelp: Record<ChipKind, string> = {
     damage: `Total damage dealt to ${data.foeName} during this move (Match hit + any triggered blasts/effects).`,
     set: 'Damage from this match itself before extra triggered blasts—itemized step by step below in HOW THE MATCH HIT.',
-    triggered: 'Extra damage from weapons, skills, or evolutions that fired right after this match.',
+    triggered: 'Extra damage from weapons, passives, or evolutions that fired right after this match.',
     coins: 'Coins banked on this move from matching cards, Gold cards, or weapon effects.',
     hearts: entry.heartsDelta > 0 ? `Healed ${entry.heartsDelta} heart${entry.heartsDelta === 1 ? '' : 's'} on this move.` : `Lost ${Math.abs(entry.heartsDelta)} heart${entry.heartsDelta === -1 ? '' : 's'} on this move.`,
     foeHp: `Remaining foe HP right after this move (${entry.foeHp} out of ${entry.foeMaxHp}).`,

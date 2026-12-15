@@ -121,22 +121,24 @@ export const formatSpireEventOutcomeText = (
   switch (eventId) {
     case 'cursed_anvil':
       text = text
+        .replace('+2 flat damage on every match!', '+2 base damage on every match!')
         .replace('+1 flat damage on every match!', '+2 base damage on every match!')
         .replace('+1 flat damage on every Set!', '+2 base damage on every match!');
       break;
     case 'wandering_alchemist':
       text = text
         .replace('+2 Heavy Hitter base damage', '+2 base damage on every match')
-        .replace('+5s evolution duration!', 'Weapon Evolutions last +5s longer!');
+        .replace('+5s evolution duration!', 'timed Weapon Evolutions last +5s longer!');
       break;
     case 'gamblers_dice':
       text = text.replace('jackpot gold!', 'jackpot Coins!');
       break;
     case 'ancient_library':
-      text = text.replace('+6s evolution duration!', 'Weapon Evolutions last +6s longer!');
+      text = text.replace('+6s evolution duration!', 'timed Weapon Evolutions last +6s longer!');
       break;
     case 'bounty_camp':
       text = text
+        .replace('+4 flat damage on every match.', '+4 base damage on every match.')
         .replace('+2 flat damage on every match.', '+4 base damage on every match.')
         .replace('+2 flat damage on every Set.', '+4 base damage on every match.');
       break;
@@ -145,19 +147,22 @@ export const formatSpireEventOutcomeText = (
       break;
     case 'prism_obelisk':
       text = text
+        .replace('+4 flat match damage instead!', '+4 base damage on every match instead!')
         .replace('+2 flat match damage instead!', '+4 base damage on every match instead!')
         .replace('+2 flat Set damage instead!', '+4 base damage on every match instead!')
-        .replace('+2 flat match damage & +3s evolution duration.', '+4 base damage on every match & +3s Evolution duration.')
-        .replace('+2 flat Set damage & +3s evolution duration.', '+4 base damage on every match & +3s Evolution duration.');
+        .replace('+4 flat match damage, +1 opening Board-Slot Power & +3s evolution boost.', '+4 base damage on every match, +1 opening Board-Slot Power & +3s Evolution boost.')
+        .replace('+2 flat match damage & +3s evolution duration.', '+4 base damage on every match & +3s Evolution boost.')
+        .replace('+2 flat Set damage & +3s evolution duration.', '+4 base damage on every match & +3s Evolution boost.');
       break;
     case 'starlight_forge':
       text = text.replace(
         '(+5s evolution duration)!',
-        '— Weapon Evolutions last +5s longer!'
+        '— timed Weapon Evolutions last +5s longer!'
       );
       break;
     case 'echoing_cavern':
       text = text
+        .replace('+2 flat damage on every match.', '+2 base damage on every match.')
         .replace('+1 flat damage on every match.', '+2 base damage on every match.')
         .replace('+1 flat damage on every Set.', '+2 base damage on every match.');
       break;

@@ -375,7 +375,7 @@ export const CompactChallengePill: React.FC<{
       disabled={!onPress}
       activeOpacity={guardPress ? 1 : 0.75}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`Three star goal: ${text}${met ? ', done' : ''}`}
+      accessibilityLabel={`Optional challenge: ${text}${met ? ', done' : ''}`}
     >
       <Animated.View style={[battleHudStyles.compactChallengePill, tall && battleHudStyles.compactChallengePillTall, !met && battleHudStyles.compactChallengePillNb3, met && battleHudStyles.challengeMet, failed && { opacity: 0.55 }, dismiss.animStyle]}>
         {!met ? (

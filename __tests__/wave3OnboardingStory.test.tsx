@@ -317,7 +317,7 @@ describe('Wave 3B: [OB-10] & [OB-11] Parry onboarding, dynamic 1-4D & 3-1 Shadin
     const surgeNudge = computeLiveGuidance(run31, { seenIntro: true, surgeGuidedCount: 0 });
     expect(surgeNudge?.kind).toBe('rescue');
     expect(surgeNudge?.glowIds).toHaveLength(1);
-    expect(surgeNudge?.message).toContain('Shading Surge');
+    expect(surgeNudge?.message).toContain('Trait Surge');
   });
 });
 

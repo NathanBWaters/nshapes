@@ -279,6 +279,7 @@ const FIGHTER_PASSIVE_PREFIXES = [
   'contraband set', 'counterfeit stamp', 'honest tax', '3rd-tap finale', 'blind 3rd finale', 'blind shell',
   'three-shell finale', 'plain tell', 'voltaic storm', 'supercell', 'voltaic arc', 'calm damper',
   'coiled ambush', 'twin fang', 'triple deathstrike', 'apex 4th fang',
+  'slow stretch', 'double stretch', 'triple stretch', 'quad stretch',
 ] as const;
 
 const isFighterPassiveLabel = (label: string, note?: string): boolean => {

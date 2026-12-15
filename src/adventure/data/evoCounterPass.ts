@@ -78,7 +78,7 @@ const ROWS: readonly OverrideRow[] = [
     "Circle matches hang a Piñata; matching 2 Piñatas in one match wipes the board and doubles damage for every {evo}.",
     { ...mult(F.exp(2), [{ kind: "cardInSet", tag: "pinata", min: 2 }], "Powder Keg"), stripLegacyFightMult: true, addPayoffs: ["evolutions"] }],
   ["war-drum:thunder-anthem", R, "4+ Combo: +{evo}×{evo}×{evo}; Parry +30% Gold",
-    "Combo steps add +8 Slot Power, Parries add +2 Combo and widen the Gold Zone 30%, and 4+ Combo adds {evo} × {evo} × {evo}.",
+    "Combo steps add +8 Card Power, Parries add +2 Combo and widen the Gold Zone 30%, and 4+ Combo adds {evo} × {evo} × {evo}.",
     { ...dmg(F.pow3(), [{ kind: "comboAtLeast", n: 4 }], "Thunder Anthem"), stripLegacyFightMult: true, addPayoffs: ["evolutions"] }],
   ["bounty-poster:most-wanted", R, "Parry Wanted: claim all & ×1.5/{evo}",
     "Parrying with a Wanted card claims every Wanted card on board and multiplies damage by ×1.5 per {evo}.",

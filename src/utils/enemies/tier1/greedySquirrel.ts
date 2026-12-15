@@ -16,7 +16,7 @@ export function createGreedySquirrel(): EnemyInstance {
       legacyName: 'Greedy Squirrel',
       icon: 'delapouite/squirrel',
       tier: 1,
-      description: 'Only 2 cards are replenished on match',
+      description: 'Removes 1 extra card on every match',
       defeatConditionText: 'Beat target score with <8 cards remaining',
     },
     [

@@ -373,7 +373,7 @@ describe('WeaponExplainer, Amplifier Coil, TraitChecks, and global terminology s
     expect(shouldShowDamageNumbers(getLevel('1-2'), fresh)).toBe(true);
 
     expect(MECHANICS.golden_mole).toBeDefined();
-    expect(MECHANICS.golden_mole.icon).toBe('caro-asercion/mole');
+    expect(MECHANICS.golden_mole.icon).toBe('lorc/crown-coin');
     expect(MECHANICS.coins.body.join(' ')).not.toContain('1-8');
   });
 

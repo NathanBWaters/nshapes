@@ -415,7 +415,7 @@ const SpireShop: React.FC<Props> = ({
                         <Text style={st.itemName}>Gift Heal to {target.name} (+{coopShop.giftHealAmount} ♥)</Text>
                         <Text style={st.itemDesc}>
                           {target.maxHearts <= 1
-                            ? `${target.name} is locked at 1/1 ♥ (Glass Cannon).`
+                            ? `${target.name} is capped at 1/1 ♥.`
                             : target.hearts >= target.maxHearts
                               ? `${target.name} is at full Hearts.`
                               : `${target.name}: ${target.hearts}/${target.maxHearts} ♥`}

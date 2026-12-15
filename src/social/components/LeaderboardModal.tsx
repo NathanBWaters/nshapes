@@ -799,7 +799,7 @@ const LeaderboardModalInner: React.FC<InnerProps> = ({
                 ))}
               </>
             ) : (
-              <Text style={st.stateText}>Fighter, weapons, evolutions, and skill tree nodes are equipped and ready to fight!</Text>
+              <Text style={st.stateText}>Fighter, weapons, and evolutions are equipped and ready to fight!</Text>
             )}
           </ScrollView>
           <TouchableOpacity testID="copy-build-result-ok" style={st.inviteHeroBtn} onPress={() => setCopyResultModal(null)}><Text style={st.inviteHeroText}>Got it!</Text></TouchableOpacity>

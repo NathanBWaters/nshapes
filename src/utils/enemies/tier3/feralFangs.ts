@@ -21,7 +21,7 @@ export function createFeralFangs(): EnemyInstance {
       legacyName: 'Feral Fangs',
       icon: 'lorc/bestial-fangs',
       tier: 3,
-      description: '10% dud chance, one triple-health card, removes 1 card every 12s',
+      description: '10% dud chance, one 3-hit armored card, removes 1 card every 12s',
       defeatConditionText: 'Clear triple card before 5 cards removed',
     },
     [

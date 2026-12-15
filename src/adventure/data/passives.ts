@@ -227,7 +227,7 @@ const TEXT: Record<PassiveId, (t: Tuning) => string> = {
     const lessPct = Math.round((1 - Math.min(1, t['contraband.honestMult'])) * 100);
     const felony = Math.max(1, Math.round(t['contraband.felonyHearts']));
     const taxPart = tax < 0 ? `${tax} damage and ${lessPct}% less` : `${lessPct}% less`;
-    return `+ Start with a Forgery Stamp (recharges every ${every} matches) so 1-feature near-misses count as full matches (+${flat} damage and ×${mult}). − Honest matches deal ${taxPart}, and mistakes off by 2+ features cost ${felony} hearts.`;
+    return `+ Start with a Forgery Stamp (recharges every ${every} honest manual matches) so 1-feature near-misses count as full matches (+${flat} damage and ×${mult}). − Honest matches deal ${taxPart}, and any un-forged mistake costs ${felony} hearts.`;
   },
   three_shell_finale: t => {
     const flash = secs(t['mimic.shellFlashMs'] ?? 2500);

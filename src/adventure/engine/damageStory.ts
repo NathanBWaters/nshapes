@@ -452,7 +452,10 @@ export const resolveDamageSourceMeta = (
   if (low.includes('voltaic') || low.includes('supercell') || low === 'calm damper') {
     return { id: 'passive:voltaic_storm', name: PASSIVES.voltaic_storm.name, kind: 'passive', icon: PASSIVES.voltaic_storm.icon };
   }
-  if (low.includes('coiled ambush') || low.includes('twin fang') || low.includes('triple deathstrike') || low.includes('apex 4th fang')) {
+  if (
+    low.includes('coiled ambush') || low.includes('twin fang') || low.includes('triple deathstrike') || low.includes('apex 4th fang') ||
+    low.includes('slow stretch') || low.includes('double stretch') || low.includes('triple stretch') || low.includes('quad stretch')
+  ) {
     return { id: 'passive:coiled_ambush', name: PASSIVES.coiled_ambush.name, kind: 'passive', icon: PASSIVES.coiled_ambush.icon };
   }
   if (low.includes('double-time beat') || low.includes('on-beat harmony') || low.includes('4/4 pocket') || low.includes('peak coda') || low === 'rushed' || low === 'dragged') {

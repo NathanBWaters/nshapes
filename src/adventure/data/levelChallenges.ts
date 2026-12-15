@@ -74,7 +74,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["short-fuse", "Short Fuse", "Time Bomb fuses burn faster (16s) and Buzz-Fuzz has 15% more Health", undefined, { mode: "toggle", modifier: { timeBombs: { every: 7, seconds: 16 }, foeHpBonusPct: 0.15 } }],
   ],
   "1-10": [
-    ["shell-cracker", "Shell Cracker", "Crack Commander Clank-Dome’s armored card", { kind: "enemy" }],
+    ["shell-cracker", "Armor Cracker", "Crack Commander Clank-Dome’s armored card", { kind: "enemy" }],
     ["reinforced-armor", "Reinforced Pasta-Armor", "Boss has 30% more Health and 15% faster attacks", undefined, { stars: 2, mode: "toggle", modifier: { foeHpBonusPct: 0.3, parrySpeedBonusPct: 0.15 } }],
   ],
   "1-5F": [
@@ -112,7 +112,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["scrap-heap", "Scrap Fortress", "Junk-Worm has 30% more Health and 15% faster attacks", undefined, { stars: 2, mode: "toggle", modifier: { foeHpBonusPct: 0.3, parrySpeedBonusPct: 0.15 } }],
   ],
   "2-7": [
-    ["night-vision", "Night Vision", "Reveal 3 face-down cards and defeat Hoot-Beam", { kind: "enemy" }],
+    ["night-vision", "Night Vision", "Match a revealed face-down card and defeat Hoot-Beam", { kind: "enemy" }],
     ["spark-burn", "Lantern Flame", "Burn 4 cards in one fight (try Flint Spark!)", { kind: "cardsBurned", n: 4 }, { stars: 2, synergyHint: "burn" }],
     ["dark-horizon", "Pitch Dark", "Hoot-Beam has 30% more Health and Hints are off", undefined, { stars: 2, mode: "toggle", modifier: { foeHpBonusPct: 0.3, noHints: true } }],
   ],
@@ -127,7 +127,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["speed-glint", "Glint Sprint", "Glint-Bot has 30% more Health and 15% less clock time", undefined, { stars: 2, mode: "toggle", modifier: { foeHpBonusPct: 0.3, clockPenaltyPct: 0.15 } }],
   ],
   "2-10": [
-    ["bomb-sweeper", "Bomb Sweeper", "Defuse Dr. Web-Plunger’s bombs", { kind: "enemy" }, { stars: 2, synergyHint: "hazards" }],
+    ["bomb-sweeper", "Bomb Sweeper", "Defuse Dr. Web-Plunger’s opening bomb", { kind: "enemy" }, { stars: 2, synergyHint: "hazards" }],
     ["evo-burst", "Belt Evolution", "Trigger 2 Weapon Evolutions", { kind: "evolutions", n: 2 }, { stars: 2, synergyHint: "evolutions" }],
     ["master-weaver", "Master Weaver", "Boss has 35% more Health and 15% faster attacks", undefined, { stars: 3, mode: "toggle", modifier: { foeHpBonusPct: 0.35, parrySpeedBonusPct: 0.15 } }],
   ],
@@ -137,15 +137,15 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "2-8B": [
     ["heavy-slam", "Last Stand Haymaker", "Deal 24+ damage in one match", { kind: "bigHit", n: 24 }, { stars: 2 }],
-    ["hard-shell", "Thick Fur", "Ram-Grudge has 35% more Health", undefined, { stars: 2, mode: "toggle", modifier: { foeHpBonusPct: 0.35 } }],
+    ["hard-shell", "Iron Boot", "Ram-Grudge has 35% more Health", undefined, { stars: 2, mode: "toggle", modifier: { foeHpBonusPct: 0.35 } }],
   ],
   "2-9P": [
     ["rainbow-freeze", "Frost Rainbow", "Land 4 Rainbow Matches", { kind: "rainbows", n: 4 }, { stars: 2, synergyHint: "prism" }],
     ["arctic-rush", "Arctic Rush", "Chrono-Swoop has 35% more Health and 15% less clock time", undefined, { stars: 2, mode: "toggle", modifier: { foeHpBonusPct: 0.35, clockPenaltyPct: 0.15 } }],
   ],
   "3-1": [
-    ["surge-rider", "Surge Rider", "Make 2 matches during Shading Surges", { kind: "surgeSets", n: 2 }, { stars: 2, synergyHint: "shading" }],
-    ["laser-show", "Laser Canyon", "Trigger 4 Lasers (try Prismatic Ray!)", { kind: "lasers", n: 4 }, { stars: 2, synergyHint: "destruction" }],
+    ["surge-rider", "Surge Rider", "Make 2 matches during Trait Surges", { kind: "surgeSets", n: 2 }, { stars: 2, synergyHint: "shading" }],
+    ["laser-show", "Laser Deck", "Trigger 4 Lasers (try Prismatic Ray!)", { kind: "lasers", n: 4 }, { stars: 2, synergyHint: "destruction" }],
     ["heavy-dish", "Satellite Armor", "Cinder-Dish has 40% more Health", undefined, { stars: 3, mode: "toggle", modifier: { foeHpBonusPct: 0.4 } }],
   ],
   "3-2": [
@@ -154,9 +154,9 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["compact-belt", "Compact Belt", "Fight with only your first 3 Weapon Belt slots", undefined, { stars: 3, mode: "toggle", modifier: { maxWeapons: 3 } }],
   ],
   "3-3": [
-    ["haymaker", "Canyon Haymaker", "Deal 80+ damage in a single match", { kind: "bigHit", n: 80 }, { stars: 2 }],
+    ["haymaker", "Deck Haymaker", "Deal 80+ damage in a single match", { kind: "bigHit", n: 80 }, { stars: 2 }],
     ["sticky-mess", "Piñata Smasher", "Break 4 Sticky or Piñata cards (try Piñata!)", { kind: "stickyBroken", n: 4 }, { stars: 2, synergyHint: "sticky" }],
-    ["armored-swarm", "Armored Colony", "All 3 Ant waves have 35% more Health", undefined, { stars: 3, mode: "toggle", modifier: { foeHpBonusPct: 0.35 } }],
+    ["armored-swarm", "Armored Squad", "All 3 alien waves have 35% more Health", undefined, { stars: 3, mode: "toggle", modifier: { foeHpBonusPct: 0.35 } }],
   ],
   "3-4": [
     ["speed-shopper", "Express Checkout", "Win with 20+ seconds left", { kind: "timeLeft", n: 20 }, { stars: 2, synergyHint: "time" }],
@@ -164,7 +164,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["flash-sale", "Flash Sale", "Start with 20% less clock time", undefined, { stars: 3, mode: "toggle", modifier: { clockPenaltyPct: 0.2 } }],
   ],
   "3-5": [
-    ["surge-crusher", "Surge Crusher", "Make 2 matches during Shading Surges", { kind: "surgeSets", n: 2 }, { stars: 2, synergyHint: "shading" }],
+    ["surge-crusher", "Surge Crusher", "Make 2 matches during Trait Surges", { kind: "surgeSets", n: 2 }, { stars: 2, synergyHint: "shading" }],
     ["link-detonator", "Chain Breaker", "Break 6 Linked cards (try Web Weaver + Connector!)", { kind: "linksDestroyed", n: 6 }, { stars: 2, synergyHint: "links" }],
     ["reinforced-dam", "Reinforced Dam", "Dam-Bot Chomp has 40% more Health and 15% faster attacks", undefined, { stars: 3, mode: "toggle", modifier: { foeHpBonusPct: 0.4, parrySpeedBonusPct: 0.15 } }],
   ],
@@ -176,7 +176,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   "3-7": [
     ["wide-board", "Open Field", "Expand the board to 18+ cards (try Field Stone!)", { kind: "boardSizeReach", n: 18 }, { stars: 2, synergyHint: "field_size" }],
     ["blast-tunnel", "Tunnel Blaster", "Trigger 5 Blasts or Explosions (try Blast Powder!)", { kind: "explosions", n: 5 }, { stars: 2, synergyHint: "destruction" }],
-    ["shading-quake", "Surge Quake", "Turn on Shading Surges and give the enemy 35% more Health", undefined, { stars: 3, mode: "toggle", modifier: { shadingSurge: true, foeHpBonusPct: 0.35 } }],
+    ["shading-quake", "Surge Quake", "Turn on Trait Surges and give the enemy 35% more Health", undefined, { stars: 3, mode: "toggle", modifier: { shadingSurge: true, foeHpBonusPct: 0.35 } }],
   ],
   "3-8": [
     ["spectrum-shift", "Disco Spectrum", "Land 3 Rainbow Matches (try Rainbow Charm!)", { kind: "rainbows", n: 3 }, { stars: 2, synergyHint: "prism" }],
@@ -194,12 +194,12 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["turbo-toaster", "Turbo Toaster", "Boss has 45% more Health and 20% faster attacks", undefined, { stars: 4, mode: "toggle", modifier: { foeHpBonusPct: 0.45, parrySpeedBonusPct: 0.2 } }],
   ],
   "3-3E": [
-    ["pod-defusal", "Pod Defuser", "Defuse Detonator Swarm-Pods’ countdown pods", { kind: "enemy" }, { stars: 2, synergyHint: "hazards" }],
-    ["swarm-armor", "Reinforced Hive", "Detonator Swarm-Pods have 40% more Health", undefined, { stars: 3, mode: "toggle", modifier: { foeHpBonusPct: 0.4 } }],
+    ["pod-defusal", "Pod Defuser", "Defuse 5 of Detonator Swarm-Pods’ bombs", { kind: "enemy" }, { stars: 2, synergyHint: "hazards" }],
+    ["swarm-armor", "Reinforced Pods", "Detonator Swarm-Pods have 40% more Health", undefined, { stars: 3, mode: "toggle", modifier: { foeHpBonusPct: 0.4 } }],
   ],
   "3-3E2": [
     ["circuit-cutter", "Circuit Cutter", "Defuse 4 traps during the fight", { kind: "defuseTraps", n: 4 }, { stars: 2, synergyHint: "hazards" }],
-    ["overvolt", "Overvolt Viper", "Fang-Circuit has 40% more Health and 15% faster attacks", undefined, { stars: 3, mode: "toggle", modifier: { foeHpBonusPct: 0.4, parrySpeedBonusPct: 0.15 } }],
+    ["overvolt", "Overvolt Circuit", "Fang-Circuit has 40% more Health and 15% faster attacks", undefined, { stars: 3, mode: "toggle", modifier: { foeHpBonusPct: 0.4, parrySpeedBonusPct: 0.15 } }],
   ],
   "3-5P": [
     ["lagoon-sprint", "Lagoon Sprint", "Win with 18+ seconds left", { kind: "timeLeft", n: 18 }, { stars: 2, synergyHint: "time" }],
@@ -210,7 +210,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
     ["deep-pressure", "Deep Pressure", "Ink-Nebula has 40% more Health and Hints are off", undefined, { stars: 3, mode: "toggle", modifier: { foeHpBonusPct: 0.4, noHints: true } }],
   ],
   "4-1": [
-    ["surge-master", "Wave Rider", "Make 3 matches during Shading Surges", { kind: "surgeSets", n: 3 }, { stars: 2, synergyHint: "shading" }],
+    ["surge-master", "Wave Rider", "Make 3 matches during Trait Surges", { kind: "surgeSets", n: 3 }, { stars: 2, synergyHint: "shading" }],
     ["holo-wave", "Holo Surfer", "Match 5 Holo cards (try Wild Card + Catalyst Prism!)", { kind: "holoCards", n: 5 }, { stars: 3, synergyHint: "holo" }],
     ["heavy-wave", "Tidal Titan", "Wave-Surfer Vex has 50% more Health", undefined, { stars: 4, mode: "toggle", modifier: { foeHpBonusPct: 0.5 } }],
   ],
@@ -278,7 +278,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   ],
   "4-7E": [
     ["vault-breaker", "Vault Heist", "Match 6 Gold cards", { kind: "goldCards", n: 6 }, { stars: 3, synergyHint: "coins" }],
-    ["fortified-vault", "Fortified Vault", "Vault-Beav has 50% more Health and Shading Surges ON", undefined, { stars: 4, mode: "toggle", modifier: { foeHpBonusPct: 0.5, shadingSurge: true } }],
+    ["fortified-vault", "Fortified Vault", "Vault-Beav has 50% more Health and Trait Surges ON", undefined, { stars: 4, mode: "toggle", modifier: { foeHpBonusPct: 0.5, shadingSurge: true } }],
   ],
   "4-7E2": [
     ["oracle-evos", "Encore Mastery", "Trigger 4 Weapon Evolutions", { kind: "evolutions", n: 4 }, { stars: 3, synergyHint: "evolutions" }],
@@ -287,7 +287,7 @@ export const LEVEL_CHALLENGES: Readonly<Record<string, readonly LevelChallengeDe
   "5-1": [
     ["tidal-awakening", "Tidal Awakening", "Trigger 4 Weapon Evolutions", { kind: "evolutions", n: 4 }, { stars: 3, synergyHint: "evolutions" }],
     ["chain-storm", "Echo Tempest", "Trigger 5 Echo Matches (try Echo Stone + Encore Mask!)", { kind: "echoes", n: 5 }, { stars: 4, synergyHint: "echoes" }],
-    ["krakens-crush", "Kraken’s Crush", "Admiral Tentacortex has 55% more Health and only 3 Weapon slots", undefined, { stars: 4, mode: "toggle", modifier: { foeHpBonusPct: 0.55, maxWeapons: 3 } }],
+    ["krakens-crush", "Admiral’s Crush", "Admiral Tentacortex has 55% more Health and only 3 Weapon slots", undefined, { stars: 4, mode: "toggle", modifier: { foeHpBonusPct: 0.55, maxWeapons: 3 } }],
   ],
   "5-2": [
     ["scorched-void", "Scorched Void", "Burn 14 cards in one fight (Build a Burn engine!)", { kind: "cardsBurned", n: 14 }, { stars: 3, synergyHint: "burn" }],
@@ -439,7 +439,7 @@ export const describeModifierEffect = (
     tags.push(`Max ${mod.maxWeapons} Weapons`);
   }
   if (mod.noHints) tags.push('No Hints');
-  if (mod.shadingSurge) tags.push('Shading Surge ON');
+  if (mod.shadingSurge) tags.push('Trait Surge ON');
   if (mod.timeBombs) tags.push(detailed ? `Time Bombs (${mod.timeBombs.seconds}s)` : 'Time Bombs');
   if (mod.snares) tags.push('Live Snares');
   return tags;

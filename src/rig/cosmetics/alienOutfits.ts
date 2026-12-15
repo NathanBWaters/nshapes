@@ -129,9 +129,9 @@ export const ALIEN_OUTFITS: readonly CosmeticItemDef[] = [
   /* 5. WANTED-MARK PONCHO (3-1 Cinder-Dish) -------------------------------- */
   defineCosmetic({
     id: 'bounty_wanted_poncho', name: 'Wanted-Mark Poncho', slot: 'outfit', category: 'NShapes Game', icon: 'delapouite/wanted-reward',
-    tagline: 'Cosmic canyon poncho stamped with a bold crimson Wanted Target.', physics: 'flowing', previewEmotion: 'confident',
+    tagline: 'Cosmic outrider poncho stamped with a bold crimson Wanted Target.', physics: 'flowing', previewEmotion: 'confident',
     swatches: [
-      swatch('canyon_bounty', 'Canyon Clay', '#D46A34', '#F8EED6', '#C43B34'),
+      swatch('canyon_bounty', 'Copper Clay', '#D46A34', '#F8EED6', '#C43B34'),
       swatch('mesa_teal', 'Mesa Turquoise', '#498A8C', '#F8EED6', '#D65B42'),
       swatch('bandit_plum', 'Outlaw Plum', '#6E4C78', '#F6E7B8', '#DF7842'),
     ],
@@ -246,7 +246,7 @@ export const ALIEN_OUTFITS: readonly CosmeticItemDef[] = [
     swatches: [
       swatch('monolith_slate', 'Monolith Slate', '#677485', NSHAPES_BLUE, '#E6BC52'),
       swatch('obsidian_prism', 'Obsidian Wall', '#454858', '#55B4C2', '#DF9B48'),
-      swatch('sandstone_fort', 'Canyon Sentinel', '#A88E72', '#D4633B', '#F2DC8A'),
+      swatch('sandstone_fort', 'Alloy Sentinel', '#A88E72', '#D4633B', '#F2DC8A'),
     ],
     outfitLayers: {
       torso: outfitLayer((colors, ink) => [

@@ -77,7 +77,7 @@ const ATTR_ROWS: readonly AttrRow[] = [
     "Temporary Card Power (+N on current cards) vs. permanent Board-Slot Power (+1 on board sockets).",
     "Drain all board & card power at once to unleash a single burst or heal."],
   ["sticky", "Sticky", "delapouite/sticky-boot", "#854D0E", "#FEF3C7",
-    "Multi-hit cards (Piñata, Tar Pit, Monolith, Chained stays) that stay on the board and pay huge when cracked.",
+    "Multi-hit cards (Piñata, Tar Pit, Chained stays) that stay on the board and pay huge when cracked.",
     "Melt or strip stickiness off cards instantly for speed or burst."],
   ["marks", "Marks", "lorc/archery-target", "#E11D48", "#FFE4E6",
     "All Marked cards — Marker & generic Marks (stacking up to 5 per card), Wanted cards, Piñatas, Greedy Chests, Hot Potatoes, and lifted Curses.",

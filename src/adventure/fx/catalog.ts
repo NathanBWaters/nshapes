@@ -226,7 +226,7 @@ export const EVENT_FX: Record<RunEventType, FxRow | null> = {
   storm_satisfied: { color: C.shield, aura: true, bump: ['passive:voltaic_storm'], fighter: 'powerup', label: txt('STORM SAFE!') },
   storm_end: { color: C.purity, sweep: 'teal', bump: ['passive:voltaic_storm'], label: e => (e.text ?? 'STORM CLEAR').toUpperCase() },
   storm_backlash: sourHeart(txt('BACKLASH −1♥'), { bump: ['hearts', 'passive:voltaic_storm'] }),
-  viper_strike: passiveSpark(C.combo, 'passive:coiled_ambush', e => e.text ?? `FANG ${n(e)}!`, { enemy: 'criticalHit' }),
+  viper_strike: passiveSpark(C.combo, 'passive:coiled_ambush', e => e.text ?? `STRETCH ${n(e)}!`, { enemy: 'criticalHit' }),
   viper_overextend: sourHeart(txt('OVEREXTENDED −1♥'), { bump: ['hearts', 'passive:coiled_ambush'] }),
   beat_hit: { color: C.time, aura: true, bump: ['passive:four_four_pocket'], fighter: 'ecstatic', label: e => e.text ?? `HARMONY ${n(e)}` },
   beat_miss: { color: C.sour, bump: ['passive:four_four_pocket'], labelColor: C.sour, label: e => (e.text ?? 'OFF-BEAT').toUpperCase() },

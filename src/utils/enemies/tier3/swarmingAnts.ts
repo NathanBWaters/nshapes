@@ -21,7 +21,7 @@ export function createSwarmingAnts(): EnemyInstance {
       legacyName: 'Swarming Ants',
       icon: 'delapouite/ant',
       tier: 3,
-      description: 'Frequent bomb cards, fire -55%, 8s countdown card',
+      description: 'Frequent bomb cards, fire effects divided by 3, 8s countdown card',
       defeatConditionText: 'Defuse 5 bombs total',
     },
     [

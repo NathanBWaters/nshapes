@@ -17,7 +17,7 @@ export function createCreepingShadow() {
       legacyName: 'Creeping Shadow',
       icon: 'lorc/beast-eye',
       tier: 2,
-      description: 'No auto or manual hints, hint gain -35%',
+      description: 'No auto or manual hints, hint gain divided by 3',
       defeatConditionText: 'Match each color at least 3 times',
     },
     [

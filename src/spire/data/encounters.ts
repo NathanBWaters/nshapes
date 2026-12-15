@@ -58,7 +58,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 10,
     startingCoins: 215,
     startingHints: 3,
-    tagline: 'Blast & Burn brawler — detonates clusters with Blast Powder and shrugs off hits.',
+    tagline: 'Blast brawler — detonates clusters with Blast Powder and shrugs off early hits with Nine Lives.',
   },
   'Sly Fox': {
     fighter: 'Sly Fox',
@@ -74,7 +74,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 9,
     startingCoins: 175,
     startingHints: 2,
-    tagline: 'Wide-board Destruction — grows the field with Fetch Power cards & Twin Seed blooms.',
+    tagline: 'Bonus-card engine — fills the board with Fetch Power cards and pops extra matches with Twin Seed.',
   },
   Panda: {
     fighter: 'Panda',
@@ -90,7 +90,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 7,
     startingCoins: 120,
     startingHints: 2,
-    tagline: 'Prism & Holo virtuoso — Rainbow Charm bursts, Deep Freeze locks & extended Evolutions.',
+    tagline: 'Deliberate Rainbow sniper — Rainbow Charm bursts, Patience hits & Deep Freeze clock locks.',
   },
   Axolotl: {
     fighter: 'Axolotl',
@@ -114,7 +114,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 9,
     startingCoins: 205,
     startingHints: 2,
-    tagline: 'White-Hot Crucible engine — sparks scorching Flint Spark chain fire & Board-Slot Power.',
+    tagline: 'White-Hot Crucible engine — feeds live Embers with scorching Flint Spark chain fire.',
   },
   'Plump Pig': {
     fighter: 'Plump Pig',
@@ -146,7 +146,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 10,
     startingCoins: 235,
     startingHints: 3,
-    tagline: 'Voltaic Stormcaller — All-Bolt matches ignite Rally Horn storms & extra board traits.',
+    tagline: 'Voltaic Stormcaller — All-Bolt matches add extra board traits (×4 / ×16) while Rally Horn amps every 4th match.',
   },
   'Sleepy Sloth': {
     fighter: 'Sleepy Sloth',
@@ -170,7 +170,7 @@ export const STARTER_KITS: Record<CharacterName, FighterStarterKit> = {
     maxHearts: 7,
     startingCoins: 115,
     startingHints: 2,
-    tagline: 'Start with Bounty Poster — tap two plain cards first, then finish on a Wanted Mark for 3× damage!',
+    tagline: 'Tap-order trickster — save your strongest Power, Holo, or Gold card for 3rd to triple its value, paired with Bounty Poster.',
   },
 };
 

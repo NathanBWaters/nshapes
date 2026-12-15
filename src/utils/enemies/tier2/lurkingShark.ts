@@ -16,7 +16,7 @@ export function createLurkingShark(): EnemyInstance {
       legacyName: 'Lurking Shark',
       icon: 'lorc/shark-jaws',
       tier: 2,
-      description: '25% of new cards start face-down (tap to reveal)',
+      description: '25% of new cards start face-down; matches flip them back up',
       defeatConditionText: 'Include 2 revealed cards in your matches',
     },
     [

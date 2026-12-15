@@ -1347,7 +1347,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
             }
           }
           bumpSynergy(d, 'shape_bolt', 1);
-          emit(d, 'storm_escalate', 2, 'STORM T2! +10s');
+          emit(d, 'storm_escalate', 2, `STORM T2! +${Math.round(durationMs / 1000)}s`);
           enqueue(d, 'stormChanged', undefined, undefined, { stormPhase: 'escalate' });
         });
       } else if (isAllBolt && curTier === 2) {
@@ -1358,7 +1358,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
             enqueue(d, 'stormChanged', undefined, undefined, { stormPhase: 'satisfied' });
           }
           d.passive.stormMsLeft = Math.min(maxTimerMs, d.passive.stormMsLeft + durationMs);
-          emit(d, 'storm_escalate', 2, 'STORM +10s');
+          emit(d, 'storm_escalate', 2, `STORM +${Math.round(durationMs / 1000)}s`);
         });
       } else if (curTier >= 1 && satisfies) {
         postTasks.push(() => {
@@ -1372,7 +1372,7 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
     }
   }
 
-  // ── 7. Snap Viper (`coiled_ambush`) ──
+  // ── 7. Sleepy Sloth (`coiled_ambush` · Slow Stretch) ──
   if (hasPassive(d, 'coiled_ambush')) {
     const windowMs = Math.max(1500, tuning(d, 'viper.chainWindowMs') || 3000);
     if (!inp.auto) {
@@ -1385,29 +1385,29 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
           d._setCtx.viperStep = 1;
         }
         if (coilUsed > 1.005) {
-          addMult('Coiled Ambush', coilUsed, 'patience coil strike');
+          addMult('Slow Stretch', coilUsed, 'rested charge hit');
         }
         d.passive.viperCoilMult = 1;
         d.passive.viperFlurryStep = 1;
         d.passive.viperChainMsLeft = windowMs;
         postTasks.push(() => {
-          emit(d, 'viper_strike', 1, 'FANG 1 · 3s!');
+          emit(d, 'viper_strike', 1, 'STRETCH 1 · 3s!');
           enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 1 });
         });
       } else if (step === 1) {
         const m2 = Math.max(1, tuning(d, 'viper.secondStrikeMult') || 1.15);
         if (d._setCtx) d._setCtx.viperStep = 2;
-        addMult('Twin Fang', m2, '2nd strike inside 3s chain', undefined, 'base');
+        addMult('Double Stretch', m2, '2nd match inside 3s chain', undefined, 'base');
         d.passive.viperFlurryStep = 2;
         d.passive.viperChainMsLeft = windowMs;
         postTasks.push(() => {
-          emit(d, 'viper_strike', 2, 'TWIN FANG!');
+          emit(d, 'viper_strike', 2, 'DOUBLE STRETCH!');
           enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 2 });
         });
       } else if (step === 2) {
         const m3 = Math.max(1.5, tuning(d, 'viper.thirdStrikeMult') || 2.0);
         if (d._setCtx) d._setCtx.viperStep = 3;
-        addMult('Triple Deathstrike', m3, '3rd strike inside 3s chain!');
+        addMult('Triple Stretch', m3, '3rd match inside 3s chain!');
         if (d.movesLeft !== null) {
           const used = d.ruleState.__viperMoveRefunds?.waveFirings ?? 0;
           if (used < 2) {
@@ -1425,18 +1425,18 @@ export const evaluateNewPassivesOnSet = (d: Draft, inp: PassiveSetEvalInput): Pa
           d.passive.viperCoilMult = 1;
         }
         postTasks.push(() => {
-          emit(d, 'viper_strike', 3, 'DEATHSTRIKE ×2!');
+          emit(d, 'viper_strike', 3, 'TRIPLE STRETCH ×2!');
           enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 3 });
         });
       } else {
         const m4 = Math.max(2.0, tuning(d, 'viper.fourthStrikeMult') || 2.5);
         if (d._setCtx) d._setCtx.viperStep = 4;
-        addMult('Apex 4th Fang', m4, '4th strike inside 3s chain!');
+        addMult('Quad Stretch', m4, '4th match inside 3s chain!');
         d.passive.viperFlurryStep = 0;
         d.passive.viperChainMsLeft = 0;
         d.passive.viperCoilMult = 1;
         postTasks.push(() => {
-          emit(d, 'viper_strike', 4, 'APEX FANG ×2.5!');
+          emit(d, 'viper_strike', 4, 'QUAD STRETCH ×2.5!');
           enqueue(d, 'viperStrike', undefined, undefined, { viperStep: 4 });
         });
       }

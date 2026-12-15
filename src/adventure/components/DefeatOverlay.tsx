@@ -203,7 +203,9 @@ const DefeatOverlay: React.FC<DefeatOverlayProps> = ({
                 <Icon name="lorc/feather" size={16} color={tailwindOn ? COLORS.tealSurface : INK} />
                 <View style={bs.flex1}>
                   <Text style={st.tailwindTitle}>Friendly Tailwind: {tailwindOn ? 'ON' : 'OFF'}</Text>
-                  <Text style={st.tailwindSub}>Easier mode: {tailwindModifierText} (earns up to {TAILWIND_STAR_CAP}★)</Text>
+                  <Text style={st.tailwindSub}>
+                    Easier mode: {tailwindModifierText} {TAILWIND_STAR_CAP > 0 ? `(earns up to ${TAILWIND_STAR_CAP}★)` : '(clears stage; Challenge ★ stay off)'}
+                  </Text>
                 </View>
                 <View style={[st.tailwindPill, tailwindOn && st.tailwindPillOn]}>
                   <Text style={[st.tailwindPillText, tailwindOn && st.tailwindPillTextOn]}>{tailwindOn ? 'ON' : 'TRY'}</Text>

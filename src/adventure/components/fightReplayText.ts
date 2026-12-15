@@ -21,7 +21,7 @@ const STATIC_LABELS: Partial<Record<RunEventType, string | null>> = {
   countdown: 'Countdown card', bomb: 'Bomb on the board', triple: 'Armored cards', shuffle: 'Foe shuffled the board',
   attr_shift: 'Foe changed a card', card_removed: 'A card was removed', time_stolen: 'Foe stole time',
   inactivity: 'Foe punished standing still', cairn_petrify: 'Turtle Spot appeared', stamp_ready: 'Forgery Stamp recharged',
-  shell_veil: 'Shell flipped face-down', storm_start: 'Voltaic Storm Tier 1 (+1 trait, 10s)',
+  shell_veil: 'Shell flipped face-down', storm_start: 'Voltaic Storm Tier 1 (+1 trait, 7s)',
   storm_satisfied: 'Storm survival satisfied (Safe!)', storm_backlash: 'Lightning Backlash (−1 heart)',
   viper_overextend: 'Slow Stretch: Missed 2nd match (−1 heart)',
 };
@@ -100,7 +100,7 @@ const LABEL: Partial<Record<RunEventType, (l: FightLogLine) => string | null>> =
   shell_match: l => (l.text ? `Shell Game blind chain (${l.text})` : 'Shell Game blind match'),
   shell_peek: l => (l.text === 'X-Ray!' ? 'X-Ray peeked all face-down shells' : l.text === 'Auto-Lift' ? 'Face-down shell auto-lifted' : 'Peeked a face-down shell'),
   shell_snap: l => (l.text ? `Shell Snap (${l.text})` : 'Face-down miss (−3s)'),
-  storm_escalate: l => (l.text ? `Voltaic Storm: ${l.text}` : 'Voltaic Storm Tier 2 (+2 traits, +10s)'),
+  storm_escalate: l => (l.text ? `Voltaic Storm: ${l.text}` : 'Voltaic Storm Tier 2 (+2 traits, +7s)'),
   storm_end: l => (l.text ? l.text : 'Voltaic Storm ended'),
   viper_strike: l => {
     const raw = l.text ?? '';
@@ -226,7 +226,7 @@ export const explainLogCard = (c: FightLogCard): { title: string; points: number
     if (tag.startsWith('Power ') || tag.startsWith('Charged ') || tag.startsWith('Holo') || /^\+\d+(?:\.\d+)?\s*dmg$/.test(tag)) continue;
     if (EXACT_TAG_NOTES[tag]) notes.push(EXACT_TAG_NOTES[tag]);
     else if (tag.startsWith('Mark ×')) notes.push(`${tag}: stacked Marks on this card — every Mark pays out Marker bonus damage and scaling.`);
-    else if (tag.startsWith('Cairn ')) notes.push(`${tag}: Cairn Turtle monument card stacking toward a shatter.`);
+    else if (tag.startsWith('Cairn ')) notes.push(`${tag}: Cairn Turtle Spot growing on the board.`);
     else if (tag.startsWith('Mark: Piñata')) notes.push(`${tag}: Piñata broke open and folded its bounty into this match.`);
     else if (tag.startsWith('Chest +') || tag.startsWith('Mark: Chest')) notes.push(`Greedy Chest (${tag}): matching this card cracked open the chest bonus.`);
     else if (tag.startsWith('Cursed') || tag.startsWith('Mark: Cursed')) notes.push('Cursed card: clearing it broke the curse and boosted this match.');

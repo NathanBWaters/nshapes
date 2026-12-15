@@ -191,7 +191,10 @@
     "Dummy": "cardboard-ufo-dummy",
     "The Hydra#1": "nebula-tri-hydra",
     "The Hydra#2": "nebula-tri-hydra",
-    "The Hydra#3": "nebula-tri-hydra"
+    "The Hydra#3": "nebula-tri-hydra",
+    "Drone-Ant Bip": "drone-ant-bip",
+    "Trooper-Ant Bop": "trooper-ant-bop",
+    "Matriarch Vox-Ant": "matriarch-vox-ant"
   },
   "practiceExclusions": [
     {
@@ -558,10 +561,10 @@
     },
     {
       "id": "magnet_mark_collar",
-      "name": "Magnet-Mark Collar",
+      "name": "Marker Target Collar",
       "slot": "neck",
       "origin": "game",
-      "tagline": "Crimson horseshoe card-magnet pendant pulling metallic shapes.",
+      "tagline": "Crimson horseshoe marker pendant pulling metallic shapes.",
       "visualDesc": "a stitched dark collar featuring a bold crimson-and-silver horseshoe Magnet Mark pendant attracting tiny floating card shapes",
       "defaultColors": {
         "primary": "#DC2626",
@@ -741,7 +744,7 @@
       "name": "Wanted-Mark Poncho",
       "slot": "outfit",
       "origin": "game",
-      "tagline": "Cosmic canyon poncho stamped with a bold crimson Wanted Target.",
+      "tagline": "Cosmic outrider poncho stamped with a bold crimson Wanted Target.",
       "visualDesc": "a fringed burnt-orange canyon poncho boldly stamped on the front with a glowing crimson NShapes Bounty Poster Wanted Target emblem",
       "defaultColors": {
         "primary": "#EA580C",
@@ -858,7 +861,7 @@
     },
     {
       "id": "cyber_coil_hood",
-      "name": "Cobra-Coil Antenna Hood",
+      "name": "Circuit-Coil Antenna Hood",
       "slot": "hat",
       "origin": "alien",
       "tagline": "Flared pastel-violet circuit-hood crackling with bolt antennae.",
@@ -1158,10 +1161,10 @@
     },
     {
       "id": "hover_drone_visor",
-      "name": "Cryo-Hawk Targeting Visor",
+      "name": "Orbital Targeting Visor",
       "slot": "eyewear",
       "origin": "alien",
-      "tagline": "Glowing electric-blue triangle scanner locked onto stray points.",
+      "tagline": "Glowing electric-blue triangle scanner locked onto stray matches.",
       "visualDesc": "a crisp crystalline electric-blue triangular alien scanner visor hovering cleanly across the eyes",
       "defaultColors": {
         "primary": "#007ED9",
@@ -1644,7 +1647,7 @@
       ]
     },
     "1-2": {
-      "levelName": "Red Clover",
+      "levelName": "Orange Clover",
       "biome": "meadow",
       "isBranch": false,
       "isBoss": false,
@@ -1712,7 +1715,7 @@
         },
         {
           "id": "gecko_goggles",
-          "name": "Gecko Goggles",
+          "name": "Sunburst Goggles",
           "slot": "eyewear",
           "isNew": false,
           "origin": "game",
@@ -1722,7 +1725,7 @@
       ]
     },
     "1-5": {
-      "levelName": "Counting Acorns",
+      "levelName": "Counting 1-2-3",
       "biome": "meadow",
       "isBranch": false,
       "isBoss": false,
@@ -1852,7 +1855,7 @@
       ]
     },
     "1-10": {
-      "levelName": "Shell Shock",
+      "levelName": "Colander Clash",
       "biome": "meadow",
       "isBranch": false,
       "isBoss": true,
@@ -1946,7 +1949,7 @@
       "cosmetics": [
         {
           "id": "magnet_mark_collar",
-          "name": "Magnet-Mark Collar",
+          "name": "Marker Target Collar",
           "slot": "neck",
           "isNew": true,
           "origin": "game",
@@ -2226,7 +2229,7 @@
       ]
     },
     "3-3": {
-      "levelName": "Marching Ants",
+      "levelName": "Wave Squad",
       "biome": "canyon",
       "isBranch": false,
       "isBoss": false,
@@ -2348,7 +2351,7 @@
       ]
     },
     "3-7": {
-      "levelName": "Mole Hole",
+      "levelName": "Drill Shaft",
       "biome": "canyon",
       "isBranch": false,
       "isBoss": false,
@@ -2520,7 +2523,7 @@
       "cosmetics": [
         {
           "id": "hover_drone_visor",
-          "name": "Cryo-Hawk Targeting Visor",
+          "name": "Orbital Targeting Visor",
           "slot": "eyewear",
           "isNew": true,
           "origin": "alien",
@@ -2608,7 +2611,7 @@
       ]
     },
     "4-7": {
-      "levelName": "Wild Goose Chase",
+      "levelName": "Vortex Shuffle",
       "biome": "peaks",
       "isBranch": false,
       "isBoss": false,
@@ -2677,7 +2680,7 @@
       ]
     },
     "4-10": {
-      "levelName": "Fang Gully",
+      "levelName": "Dominion Pass",
       "biome": "peaks",
       "isBranch": false,
       "isBoss": false,
@@ -2703,7 +2706,7 @@
       ]
     },
     "4-11": {
-      "levelName": "Dragon's Roost",
+      "levelName": "Observatory Spire",
       "biome": "peaks",
       "isBranch": false,
       "isBoss": true,
@@ -2738,7 +2741,7 @@
       ]
     },
     "5-1": {
-      "levelName": "Drowned Gear",
+      "levelName": "Tentacle Dock",
       "biome": "summit",
       "isBranch": false,
       "isBoss": false,
@@ -2816,7 +2819,7 @@
       ]
     },
     "5-4": {
-      "levelName": "Needle Ridge",
+      "levelName": "Quill Deck",
       "biome": "summit",
       "isBranch": false,
       "isBoss": false,
@@ -2972,7 +2975,7 @@
       ]
     },
     "3-3E": {
-      "levelName": "The Ant Hill",
+      "levelName": "Detonator Bay",
       "biome": "canyon",
       "isBranch": true,
       "isBoss": false,
@@ -2989,14 +2992,14 @@
       ]
     },
     "3-3E2": {
-      "levelName": "Viper Pit",
+      "levelName": "Circuit Trap",
       "biome": "canyon",
       "isBranch": true,
       "isBoss": false,
       "cosmetics": [
         {
           "id": "cyber_coil_hood",
-          "name": "Cobra-Coil Antenna Hood",
+          "name": "Circuit-Coil Antenna Hood",
           "slot": "hat",
           "isNew": true,
           "origin": "alien",
@@ -3058,7 +3061,7 @@
       ]
     },
     "4-2E": {
-      "levelName": "Bear Country",
+      "levelName": "Slam Arena",
       "biome": "peaks",
       "isBranch": true,
       "isBoss": false,
@@ -3075,7 +3078,7 @@
       ]
     },
     "4-2E2": {
-      "levelName": "Claw Ridge",
+      "levelName": "Pulse Ridge",
       "biome": "peaks",
       "isBranch": true,
       "isBoss": false,
@@ -3118,7 +3121,7 @@
       ]
     },
     "4-7E": {
-      "levelName": "Hoarder's Den",
+      "levelName": "Hoarder's Vault",
       "biome": "peaks",
       "isBranch": true,
       "isBoss": false,
@@ -3144,7 +3147,7 @@
       ]
     },
     "4-7E2": {
-      "levelName": "Ink Grotto",
+      "levelName": "Oracle Chamber",
       "biome": "peaks",
       "isBranch": true,
       "isBoss": false,
@@ -4318,7 +4321,7 @@
       "secondaryColor": "#DF5A00",
       "hover": false,
       "isBoss": false,
-      "taunt": "Two refill cards for you—the whole rest of the deck is MINE!",
+      "taunt": "Every match you make, I swipe one extra card straight off the board!",
       "legacyMechanicSummary": "Only 2 cards are replenished on match",
       "parrySummary": "Acorn Barrage ({\"kind\":\"shape\",\"shape\":\"oval\"})",
       "mechanicVisualCue": "clutching a huge overflowing stack of hoarded cards while holding up just 2 fingers AND a bold glowing Circle emblem (telegraphing 2-card refill limit + Acorn Barrage All-Circles counter)",
@@ -4656,7 +4659,7 @@
       "secondaryColor": "#B45309",
       "hover": false,
       "isBoss": false,
-      "taunt": "Go on, Panda! Miss a match on purpose—I dare ya!",
+      "taunt": "Drop down to 1 heart if you dare, Panda—let’s see that Last Stand!",
       "parrySummary": "Claw Maul ({\"kind\":\"exact_same\",\"count\":2})",
       "mechanicVisualCue": "stomping across a glowing Tightrope laser line while holding twin matching symbols (telegraphing Tightrope balance + 2-Traits-Same counter)",
       "primaryWeaponId": "tightrope",
@@ -4715,7 +4718,7 @@
       ],
       "modeScope": "adventure",
       "alienName": "Glint-Bot",
-      "title": "Prism-Hoarding Tin Magpie",
+      "title": "Prism-Hoarding Glint Bot",
       "world": 2,
       "biome": "woods",
       "brainTier": 2,
@@ -4851,7 +4854,7 @@
       "secondaryColor": "#FDE047",
       "hover": true,
       "isBoss": true,
-      "taunt": "Step lightly! My arcane Suction-Staff wired the whole woods with bombs!",
+      "taunt": "Step lightly! My arcane Suction-Staff wired a 10-second bomb right onto your opening board!",
       "legacyMechanicSummary": "Starts with 1 bomb card (10s timer)",
       "parrySummary": "Venom Fang ({\"kind\":\"shape\",\"shape\":\"squiggle\"})",
       "mechanicVisualCue": "levitating a sizzling 10s cartoon Bomb card on glowing laser-webs while flashing bright zigzag Bolt runes (telegraphing Trap Weaver’s 10s bomb + Venom Fang All-Bolts counter)",
@@ -4929,7 +4932,7 @@
       "secondaryColor": "#38BDF8",
       "hover": false,
       "isBoss": false,
-      "taunt": "Solid! Striped! Open! Ride my 4-Trait Shading Surge or get flattened!",
+      "taunt": "Solid! Striped! Open! Ride my ×4 Trait Surge or get flattened!",
       "parrySummary": "Cinder Wave ({\"kind\":\"color\",\"color\":\"red\"})",
       "mechanicVisualCue": "beaming Solid, Striped, and Open 4D Shading Surge rings in Tangerine Orange (#DF5A00) straight out of its satellite dishes (telegraphing 3-1 Shading Surge debut + Cinder Wave All-Orange Heavy Slam −2♥)",
       "primaryWeaponId": "bounty-poster",
@@ -5007,7 +5010,7 @@
       "secondaryColor": "#334155",
       "hover": false,
       "isBoss": false,
-      "taunt": "Nice weapon belt! Shame if my sick 80s bassline jammed HALF of it!",
+      "taunt": "Nice weapon belt! Shame if my sick 80s bassline jammed three whole weapon types!",
       "legacyMechanicSummary": "3 random weapon types -50% each",
       "parrySummary": "Sabotage Strike ({\"kind\":\"exact_diff\",\"count\":2})",
       "mechanicVisualCue": "blasting jagged comic sound-waves and \"-50% JAMMED\" lightning sparks from its boombox at three tiny floating weapon icons (telegraphing Goblin Saboteur’s 3 weapon −50% sabotage + Sabotage Strike 2-Traits-Diff counter)",
@@ -5075,8 +5078,8 @@
         "3-3"
       ],
       "modeScope": "adventure",
-      "alienName": "Drone-Ant Bip",
-      "title": "Marching Hive · Wave 1 Scout",
+      "alienName": "Drone-Bip",
+      "title": "Wave Squad · Wave 1 Scout",
       "world": 3,
       "biome": "canyon",
       "brainTier": 3,
@@ -5134,8 +5137,8 @@
         "3-3"
       ],
       "modeScope": "adventure",
-      "alienName": "Trooper-Ant Bop",
-      "title": "Marching Hive · Wave 2 Enforcer",
+      "alienName": "Trooper-Bop",
+      "title": "Wave Squad · Wave 2 Enforcer",
       "world": 3,
       "biome": "canyon",
       "brainTier": 3,
@@ -5193,8 +5196,8 @@
         "3-3"
       ],
       "modeScope": "adventure",
-      "alienName": "Matriarch Vox-Ant",
-      "title": "Marching Hive · Wave 3 Hive-Queen",
+      "alienName": "Matriarch Vox",
+      "title": "Wave Squad · Wave 3 Commander",
       "world": 3,
       "biome": "canyon",
       "brainTier": 3,
@@ -5262,7 +5265,7 @@
       "secondaryColor": "#FDE047",
       "hover": true,
       "isBoss": false,
-      "taunt": "Tick! Tick! Tick! Fire bounces off us—defuse ALL our countdown pods!",
+      "taunt": "Tick! Tick! Tick! Fire fizzles out on us—defuse our bomb pods fast!",
       "legacyMechanicSummary": "Frequent bomb cards, fire -55%, 8s countdown card",
       "parrySummary": "Swarm Bite ({\"kind\":\"diff_number\"})",
       "mechanicVisualCue": "juggling sizzling 8s countdown cards and frequent cartoon bomb orbs beneath a fire-proof silver heat-shield while flashing 1-2-3 numerals (telegraphing bombs + fire −55% + 8s countdown + 1-2-3 Numbers counter)",
@@ -5497,7 +5500,7 @@
       "secondaryColor": "#940E65",
       "hover": false,
       "isBoss": false,
-      "taunt": "EVERYTHING in Ember Canyon has a price—and I’m wearing the tallest crown!",
+      "taunt": "EVERYTHING aboard the S.S. Galaxy Noggin has a price—and I’m wearing the tallest crown!",
       "parrySummary": "Bazaar Tax ({\"kind\":\"diff_number\"})",
       "mechanicVisualCue": "tallying glowing 1-2-3 cosmic cash-register beams beside a giant overflowing coin satchel (telegraphing Wave 3 boss + Bazaar Tax 1-2-3 Numbers counter)",
       "primaryWeaponId": "fortunes-favor",
@@ -5546,7 +5549,7 @@
       ],
       "modeScope": "adventure",
       "alienName": "Dam-Bot Chomp",
-      "title": "Canyon-Wall Space Engineer",
+      "title": "Spaceship Bulkhead Engineer",
       "world": 3,
       "biome": "canyon",
       "brainTier": 3,
@@ -6112,7 +6115,7 @@
       "secondaryColor": "#334155",
       "hover": true,
       "isBoss": false,
-      "taunt": "Catch my 4-Trait Shading wave! Bet your deck can’t surf a 40+ multiplier hit!",
+      "taunt": "Catch my ×4 Trait Surge wave! Bet your deck can’t surf this peak!",
       "parrySummary": "Glacier Slam ({\"kind\":\"exact_diff\",\"count\":2})",
       "mechanicVisualCue": "surfing a glittering neon 4D Shading Surge wave while flashing a glowing ×3 multiplier scouter reticle and 2-Traits-Diff hologram (telegraphing 4-1 Surge Stack + Glacier Slam 2-Traits-Diff counter)",
       "primaryWeaponId": "encore-mask",
@@ -6363,7 +6366,7 @@
       ],
       "modeScope": "adventure",
       "alienName": "Orbit-Vulture",
-      "title": "Score-Draining Cryo-Glider",
+      "title": "Self-Mending Orbital Glider",
       "world": 4,
       "biome": "peaks",
       "brainTier": 4,
@@ -6372,7 +6375,7 @@
       "secondaryColor": "#1E293B",
       "hover": true,
       "isBoss": false,
-      "taunt": "I can circle forever… sipping points from your score every ten ticks!",
+      "taunt": "I can orbit forever… patching up my hull every ten ticks!",
       "legacyMechanicSummary": "Score drains 1 point every 10 seconds",
       "parrySummary": "Frost Mend ({\"kind\":\"shape\",\"shape\":\"diamond\"})",
       "mechanicVisualCue": "siphoning tiny glowing point-orbs upward with a blue triangular scanner beam (telegraphing score point drain + All-Triangles counter)",
@@ -6511,7 +6514,7 @@
       "secondaryColor": "#FEF3C7",
       "hover": true,
       "isBoss": false,
-      "taunt": "Order in the Peaks! Every invalid match costs TWO cards—no appeals!",
+      "taunt": "Order on Noggin-9! Every invalid match costs TWO cards—no appeals!",
       "legacyMechanicSummary": "On invalid match, 2 extra cards are removed",
       "parrySummary": "Punish Cleave ({\"kind\":\"exact_same\",\"count\":2})",
       "mechanicVisualCue": "slamming a glowing wooden Judge Gavel onto a red-X invalid-match hologram while flashing twin matching card seals (telegraphing Punishing Ermine’s +2 cards removed on invalid + Punish Cleave 2-Traits-Same counter)",
@@ -7123,7 +7126,7 @@
       "secondaryColor": "#38BDF8",
       "hover": true,
       "isBoss": true,
-      "taunt": "My Cryo-Cortex calculated a billion hands before these peaks froze! Show me All-Unique!",
+      "taunt": "My hyper-brain calculated a billion hands across Noggin-9! Show me All-Unique!",
       "legacyMechanicSummary": "2 armored Dragon Scale cards, timer 35% faster, 2× damage dealt & taken",
       "parrySummary": "Prismatic Inferno ({\"kind\":\"all_different\"})",
       "mechanicVisualCue": "shielded by TWO shimmering armored Prism Scale cards while igniting a full 4D Prismatic Inferno of totally different colors, shapes, and numbers (telegraphing 2 armored shield cards + 35% faster clock + 2× dmg + All-Unique Boss Enrage)",
@@ -7345,7 +7348,7 @@
       "secondaryColor": "#C084FC",
       "hover": true,
       "isBoss": false,
-      "taunt": "No hints! Weakened time gear! Everyone runs out of time aboard the Noggin!",
+      "taunt": "No hints! Weakened time gear! Everyone runs out of time in the Citadel!",
       "legacyMechanicSummary": "Time -60%, 2× damage dealt & taken, heals 1 HP every 3s, no hints",
       "parrySummary": "Soul Scythe ({\"kind\":\"shape\",\"shape\":\"diamond\"})",
       "mechanicVisualCue": "sweeping a shimmering crescent hourglass scythe radiating Electric Blue (#007ED9) Triangle waves while dampening tiny hint/grace icons (telegraphing The Reaper’s no hints + grace/time −60% + 2× dmg + regen + Soul Scythe All-Triangles counter)",
@@ -7573,7 +7576,7 @@
       "isBoss": true,
       "isFinaleBoss": true,
       "finaleBossIndex": 2,
-      "taunt": "Short-circuit one cortex and TWO more rise! Everything you learned—ALL AT ONCE!",
+      "taunt": "Three cosmic brains! One galaxy vortex! Ready for our multi-phase brain-melt finale?!",
       "legacyMechanicSummary": "Head III — Shifts traits every 12s, 12s countdowns & 30s Heavy Slam (−2 ♥).",
       "parrySummary": "Hydra Apocalypse ({\"kind\":\"all_different\"})",
       "mechanicVisualCue": "three color-coded crackling heads telegraphing its exact 3-Phase Gauntlet (Blue Phase I Shift/Countdown, Pink Phase II Bombs + 1-2-3 Snap Parry, Orange Alpha Phase III 4D Shading Surge + All-Unique Apocalypse + Cosmic Gravity Slam −2♥)",
@@ -8220,7 +8223,7 @@
       "secondaryColor": "#F472B6",
       "hover": true,
       "isBoss": false,
-      "taunt": "Duh-dun… tap my face-down cards before my saucer fin flips more!",
+      "taunt": "Duh-dun… match fast to flip my face-down cards before my saucer fin hides more!",
       "legacyMechanicSummary": "25% of new cards start face-down (tap to reveal)",
       "mechanicVisualCue": "skimming smoothly past a row of mystery face-down cards with glowing tap-to-reveal sparkles (telegraphing 25% face-down tap-to-reveal cards)",
       "primaryWeaponId": "clarity-lens",

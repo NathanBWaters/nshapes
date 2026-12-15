@@ -226,9 +226,9 @@ export const ShadingSurgeNotice: React.FC<{ defaultExpanded?: boolean; testID?: 
   defaultExpanded = false, testID = 'preview-shading-surge',
 }) => (
   <ExpandableModifierRow
-    testID={testID} icon="shapes-trio" title="Shading Surge" meta="· 45s" stat="+12 · ×1.8" tone="surge"
-    detail="Card shading (solid, striped, or open) turns on for 15s every 45s — every Match deals +12 damage and ×1.8!"
-    a11yPrefix="Shading Surge every 45 seconds, plus 12 and times 1.8 damage"
+    testID={testID} icon="shapes-trio" title="Trait Surge" meta="· 45s" stat="+1 Trait · ×4" tone="surge"
+    detail="An extra card trait (like solid, striped, or open shading) turns on for 15s every 45s — every Match deals ×4 damage!"
+    a11yPrefix="Trait Surge every 45 seconds, plus 1 trait and times 4 damage"
     defaultExpanded={defaultExpanded}
   />
 );

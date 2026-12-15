@@ -199,7 +199,7 @@ describe('Adventure first minutes: show, then say', () => {
     expect(computeLiveGuidance({ ...run, foeHp: 12, movesLeft: 5 }, { seenIntro: true })).toBeNull();
 
     const survived = { ...run, status: 'won' as const, endReason: 'survived' as const, foeHp: 4, movesLeft: 0 };
-    expect(companionResultsLine(level, survived, computeStars(survived), false)).toBe(`So close! ${run.foeName} had just 4 HP left.`);
+    expect(companionResultsLine(level, survived, computeStars(survived), false)).toBe(`So close! ${run.foeName} had just 4 Health left.`);
     expect(companionResultsLine(level, { ...survived, foeHp: run.foeMaxHp - 3, hearts: 1 }, 0, false)).toBe(companionVoice('Orange Tabby').win1.replace('{foe}', run.foeName));
   });
 

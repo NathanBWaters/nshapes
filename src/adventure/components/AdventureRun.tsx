@@ -2302,7 +2302,7 @@ const AdventureRun: React.FC<Props> = ({
                           <View style={st.wideWeaponHead}>
                             <WeaponAvatar weapon={w} size={20} />
                             <Text style={st.wideWeaponName} numberOfLines={1}>{w.name}{weaponLevelSuffix(lv)}</Text>
-                            {ctr && <Text style={st.wideWeaponCounter}>−{ctr.reduction}%</Text>}
+                            {ctr && <Text style={st.wideWeaponCounter}>÷3</Text>}
                             {beltLiveBadges?.[w.id] ? (
                               <Text style={st.wideWeaponLiveCold} testID={`wide-live-${w.id}`}>{beltLiveBadges[w.id]!.text}</Text>
                             ) : stacks > 0 ? (

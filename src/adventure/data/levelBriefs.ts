@@ -146,10 +146,10 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
     badgeText: '3 HITS',
   },
 
-  // ════════════════════ WORLD 2 · WHISPERING WOODS ════════════════════
+  // ════════════════════ WORLD 2 · CRASH-SITE WOODS ════════════════════
   '2-1': {
     headline: 'The Clock',
-    sentence: 'With no move cap from here on, race the countdown clock instead and leave time-boosting gear at home since Snooze-Jar cuts it to a third.',
+    sentence: 'Starting in Crash-Site Woods, timed battles replace move limits — race the countdown clock and skip time gear since Snooze-Jar cuts it to a third.',
     visual: 'timer',
     badgeText: '80s',
   },
@@ -166,13 +166,13 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '2-4': {
     headline: 'Manual Hints',
-    sentence: 'Inspector Shush-Lens silences free stuck nudges, so tap the golden Hint bulb with your 3 starting hints whenever you want a match lit up.',
+    sentence: 'Tap the golden Hint bulb with your 3 starting hints to light up a match whenever you want while Inspector Shush-Lens keeps free nudges silenced.',
     visual: 'hints',
     badgeText: '3',
   },
   '2-5': {
     headline: 'Power & Holo Cards',
-    sentence: 'Hunt down +5 Power cards and shimmering Holo cards for huge extra damage while Hoard-Bot shorts your refills to 2 cards a match.',
+    sentence: 'Hunt down +5 Power cards and shimmering Holo cards for huge extra damage while Hoard-Bot swipes 1 extra card on every match.',
     visual: 'power_cards',
   },
   '2-6': {
@@ -202,7 +202,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
     badgeText: '10s',
   },
 
-  // ════════════════════ WORLD 3 · EMBER CANYON ════════════════════
+  // ════════════════════ WORLD 3 · S.S. GALAXY NOGGIN ════════════════════
   '3-1': {
     headline: 'Shading & Surges',
     sentence: 'Solid, striped, and open fills join the fight, and whenever a pink Surge switches on an extra trait, every match jumps by ×4.',
@@ -211,19 +211,19 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '3-2': {
     headline: 'Belt Sabotage',
-    sentence: 'Jammer-Zix cuts three random weapon types in half, so mix different tools across your expanded belt instead of banking on one trick.',
+    sentence: 'Jammer-Zix cuts three random weapon types to a third, so mix different tools across your expanded belt instead of banking on one trick.',
     visual: 'sabotage',
-    badgeText: '-50%',
+    badgeText: '⅓',
   },
   '3-3': {
     headline: 'Three Waves',
-    sentence: 'Three ant foes march out back-to-back with a brief clock breather between them until Matriarch Vox-Ant steps forward.',
+    sentence: 'Three alien waves march out back-to-back aboard the spaceship with a brief clock breather between them until Matriarch Vox steps up.',
     visual: 'waves',
     badgeText: '3 WAVES',
   },
   '3-4': {
     headline: 'Coin Rush',
-    sentence: 'Bonus coins rain down across three quick hyena waves, making this canyon bazaar the best spot to fund Camp upgrades.',
+    sentence: 'Bonus coins rain down across three quick alien bazaar waves aboard the Galaxy Noggin, making this the best spot to fund Camp upgrades.',
     visual: 'coin_rush',
     badgeText: '+¢',
   },
@@ -235,7 +235,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '3-6': {
     headline: 'Double or Nothing',
-    sentence: 'Everything hits twice as hard both ways against Gamble-Imp Krax while time gear loses 55% of its punch, so play sharp and swing huge.',
+    sentence: 'Everything hits twice as hard both ways against Gamble-Imp Krax while time gear is cut to a third, so play sharp and swing huge.',
     visual: 'double_damage',
     badgeText: '2×',
   },
@@ -264,7 +264,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
     badgeText: '35s',
   },
 
-  // ════════════════════ WORLD 4 · FROZEN PEAKS ════════════════════
+  // ════════════════════ WORLD 4 · PLANET NOGGIN-9 ════════════════════
   '4-1': {
     headline: 'Ride the Wave',
     sentence: 'Stack base damage, Synergy links, and active Evolutions before the pink Surge hits so the ×4 boost multiplies everything together.',
@@ -309,9 +309,9 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '4-8': {
     headline: 'Ice Shield',
-    sentence: 'Cryo-Cortex doubles damage both ways and shrugs off 40% of laser effects, so bring burn, blast, or Holo gear instead.',
+    sentence: 'Cryo-Cortex doubles damage both ways and cuts laser gear to a third, so bring burn, blast, or Holo gear instead.',
     visual: 'double_damage',
-    badgeText: 'LASER -40%',
+    badgeText: 'LASER ⅓',
   },
   '4-9': {
     headline: 'Gaze Drain',
@@ -321,18 +321,18 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '4-10': {
     headline: 'Triple Threat',
-    sentence: "Duds, a 3-hit armored card, and a card eaten every 12 seconds all collide in Fang-Dominion's gully — crack the armor early.",
+    sentence: 'Duds, a 3-hit armored card, and a card eaten every 12 seconds all collide against Fang-Dominion — crack the armor early.',
     visual: 'armor',
     badgeText: '3 HITS',
   },
   '4-11': {
     headline: 'Dragon Scales',
-    sentence: "Two 3-hit Dragon Scale cards, a 35% faster clock, and double damage both ways await in Arch-Psychic Draconis's lair.",
+    sentence: "Two 3-hit Dragon Scale cards, a 35% faster clock, and double damage both ways await at Arch-Psychic Draconis's observatory.",
     visual: 'boss',
     badgeText: '2 SCALES',
   },
 
-  // ════════════════════ WORLD 5 · STARFALL SUMMIT ════════════════════
+  // ════════════════════ WORLD 5 · OVERLORD'S CITADEL ════════════════════
   '5-1': {
     headline: 'Tentacle Lock',
     sentence: 'Every 18 seconds Admiral Tentacortex wraps one weapon type in a tentacle — match its 12-second marked card to snap it free for ×1.5 damage.',
@@ -347,7 +347,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '5-3': {
     headline: 'No Mercy',
-    sentence: 'No hints, 60% weaker time gear, rapid 3-second healing, and double damage leave zero room for sloppy taps against Chrono-Reaper Nyx.',
+    sentence: 'No hints, time gear cut to a third, rapid 3-second healing, and double damage leave zero room for sloppy taps against Chrono-Reaper Nyx.',
     visual: 'double_damage',
     badgeText: 'NO HINTS',
   },
@@ -409,12 +409,12 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '3-3E': {
     headline: 'Bomb Swarm',
-    sentence: 'A quarter of new cards arrive as 10-second bombs alongside an 8-second countdown and 55% weaker fire against Detonator Swarm-Pods.',
+    sentence: 'A quarter of new cards arrive as 10-second bombs alongside an 8-second countdown and fire gear cut to a third against Detonator Swarm-Pods.',
     visual: 'bomb',
     badgeText: '8s',
   },
   '3-3E2': {
-    headline: 'Viper Pit',
+    headline: 'Circuit Trap',
     sentence: 'Fang-Circuit scrambles card traits every 15 seconds while mixing 10-second bombs with Snares, so follow arrows and clear fuses first.',
     visual: 'snare',
     badgeText: '15s SHIFT',
@@ -439,7 +439,7 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '4-5E': {
     headline: 'Double Armor',
-    sentence: "Two 3-hit armored cards sit behind 55% blast and laser resistance, so break Monolith-Brain's shields with direct matches.",
+    sentence: "Two 3-hit armored cards sit behind blast and laser resistance (cut to a third), so crack Monolith-Brain's shields with direct matches.",
     visual: 'armor',
     badgeText: '2×3 HITS',
   },
@@ -450,8 +450,8 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
     badgeText: '-1/18s',
   },
   '4-7E2': {
-    headline: 'Ink Grotto',
-    sentence: "Hidden cards (30%), 40-second shuffles, and a 10-second countdown collide inside Octo-Oracle's grotto — clear the timer first.",
+    headline: 'Oracle Chamber',
+    sentence: "Hidden cards (30%), 40-second shuffles, and a 10-second countdown collide inside Octo-Oracle's chamber — clear the timer first.",
     visual: 'flip',
     badgeText: '10s',
   },
@@ -493,8 +493,8 @@ export const MECHANIC_VISUAL_DEFAULTS: Readonly<
   purity_chain: { visual: 'purity' },
   bombs: { visual: 'bomb', badgeText: '10s' },
   attr_shading: { visual: 'trio_shading', badgeText: '×4' },
-  charm_slots: { visual: 'sabotage', badgeText: '-50%' },
-  sabotage: { visual: 'sabotage', badgeText: '-50%' },
+  charm_slots: { visual: 'sabotage', badgeText: '⅓' },
+  sabotage: { visual: 'sabotage', badgeText: '⅓' },
   waves: { visual: 'waves', badgeText: '3 WAVES' },
   coin_rush: { visual: 'coin_rush', badgeText: '+¢' },
   dam_breaker: { visual: 'trio_shading', badgeText: '×4' },
@@ -510,7 +510,7 @@ export const MECHANIC_VISUAL_DEFAULTS: Readonly<
   invalid_punish: { visual: 'vanish', badgeText: '-2 MISS' },
   countdown: { visual: 'bomb', badgeText: '15s' },
   shuffle: { visual: 'shuffle', badgeText: '60s' },
-  polar: { visual: 'double_damage', badgeText: 'LASER -40%' },
+  polar: { visual: 'double_damage', badgeText: 'LASER ⅓' },
   one_eyed: { visual: 'bomb', badgeText: '10s' },
   feral: { visual: 'armor', badgeText: '3 HITS' },
   dragon: { visual: 'boss', badgeText: '2 SCALES' },

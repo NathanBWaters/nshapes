@@ -64,7 +64,7 @@ const MUTATOR_ROWS: readonly (readonly [SummitDailyMutatorId, string, string, st
   ['gamble_mastery', 'Gamble Mastery', 'High-stakes board tricks take center stage.', 'Start with +45 coins, +1 Hint, and boosted Board Gamble offers.', 'delapouite/rolling-dices', '#D97706'],
   ['hyper_parries', 'Hyper Parries', 'Snappier wind-ups with lucrative counter bounties.', 'Foes wind up 12% faster, and every Parry pays +8 bonus coins.', 'lorc/shield-reflect', '#0F766E'],
   ['golden_bazaar', 'Golden Bazaar', 'Flush purse & bargain shelves at every Merchant Tent.', 'Start with +60 coins and enjoy 15% off all Merchant Shop wares.', 'lorc/crown-coin', '#B45309'],
-  ['glass_sprint', 'Starfall Sprint', 'Leaner hearts, sharper hits from Floor 1.', 'Start with −1 Max Heart (min 3), +2 flat match damage, and +1 Starting Hint.', 'lorc/comet-spark', '#1D4ED8'],
+  ['glass_sprint', 'Starfall Sprint', 'Leaner hearts, sharper hits from Floor 1.', 'Start with −1 Max Heart (min 3), +4 base match damage, and +1 Starting Hint.', 'lorc/comet-spark', '#1D4ED8'],
 ];
 export const SUMMIT_DAILY_MUTATORS: readonly SummitDailyMutator[] = MUTATOR_ROWS.map(
   ([id, name, tagline, description, icon, accentColor]) => ({ id, name, tagline, description, icon, accentColor })

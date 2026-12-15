@@ -160,7 +160,7 @@ export const OUTFITS: readonly CosmeticItemDef[] = [
   /* 6. ASTRONAUT SUIT ------------------------------------------------------ */
   defineCosmetic({
     id: 'astronaut_suit', name: 'Astronaut Suit', slot: 'outfit', category: 'Sci-Fi', icon: 'delapouite/galaxy',
-    tagline: 'Cozy quilted EVA suit cleared for Starfall Summit.', physics: 'rigid', previewEmotion: 'powerup_hype',
+    tagline: 'Cozy quilted EVA suit cleared for Overlord’s Citadel.', physics: 'rigid', previewEmotion: 'powerup_hype',
     swatches: [
       swatch('apollo_orange', 'Apollo Orange', '#F3EFE6', '#D97B40', '#63A3B0'),
       swatch('lunar_slate', 'Lunar Slate', '#EFECE6', '#55789E', '#E9C358'),
@@ -275,7 +275,7 @@ export const OUTFITS: readonly CosmeticItemDef[] = [
   /* 10. ACORN FORAGER TUNIC (1-5 Nutkin Squirrel Inspired Outfit) ---------- */
   defineCosmetic({
     id: 'acorn_forager_vest', name: 'Acorn Forager Tunic', slot: 'outfit', category: 'Critter Inspired', icon: 'lorc/oak',
-    tagline: 'Cozy woodland tunic with a stitched acorn pouch inspired by Nutkin.', physics: 'rigid', previewEmotion: 'confident',
+    tagline: 'Cozy woodland tunic with a stitched pocket pouch for Sunny Meadow runs.', physics: 'rigid', previewEmotion: 'confident',
     swatches: [
       swatch('toasted_acorn', 'Toasted Acorn', '#A86E42', '#F5EBDC', '#638C5C'),
       swatch('woodland_moss', 'Woodland Moss', '#5A825C', '#F6EEDD', '#D8964A'),

@@ -337,7 +337,7 @@ const WeaponExplainer: React.FC<WeaponExplainerProps> = ({
         {counter && (
           <View style={st.counterAlert} testID={`weapon-explainer-counter-${weapon.id}`}>
             <Icon name="lorc/broken-shield" size={14} color="#B91C1C" />
-            <Text style={[st.counterAlertText, { fontSize: scaleText(12, textScale) }]}>Foe counter (−{counter.reduction}%): {counter.label} reduced from {counter.baseChance}% to {counter.effectiveChance}%.</Text>
+            <Text style={[st.counterAlertText, { fontSize: scaleText(12, textScale) }]}>Foe counter (⅓): {counter.label} cut from {counter.baseChance}% to {counter.effectiveChance}%.</Text>
           </View>
         )}
 

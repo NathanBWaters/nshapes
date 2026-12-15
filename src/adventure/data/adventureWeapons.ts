@@ -737,7 +737,7 @@ export const ADVENTURE_WEAPONS: AdventureWeapon[] = [
     icon: 'delapouite/time-dynamite',
     effects: {},
     maxCount: 1,
-    stats: { chance: { label: 'Fuse chance', unit: '%', base: 20, perLevel: 5, byLevel: [20, 20, 25, 25, 30] }, damage: { label: 'Short-fuse damage', unit: 'dmg', base: 18, perLevel: 8 } },
+    stats: { chance: { label: 'Fuse chance', unit: '%', base: 20, perLevel: 5, byLevel: [20, 20, 25, 25, 30] }, damage: { label: 'Long-fuse damage', unit: 'dmg', base: 18, perLevel: 8 } },
     build: v => ({
       modifiers: { fuseChance: d1(v.chance), fuseDamage: d1(v.damage) },
       description: `${num(v.chance)}% chance a new card carries a ${T.fuseMs / 1000}s fuse. Match it in its final ${T.fuseHotMs / 1000}s for +${num(v.damage)} base damage and 2 ignited cards, or it burns out into a dud.`,

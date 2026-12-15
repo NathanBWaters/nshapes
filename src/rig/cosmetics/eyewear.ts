@@ -192,7 +192,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
   /* 5. ROUND SCHOLAR GLASSES ----------------------------------------------- */
   defineCosmetic({
     id: 'scholar_glasses', name: 'Scholar Glasses', slot: 'eyewear', category: 'Classics', icon: 'lorc/open-book',
-    tagline: 'Spots 5-attribute matches over a warm cup of tea.', physics: 'rigid', previewEmotion: 'aha_hint', animatedMode: 'lens_glint',
+    tagline: 'Spots 5-trait matches over a warm cup of tea.', physics: 'rigid', previewEmotion: 'aha_hint', animatedMode: 'lens_glint',
     swatches: [
       swatch('antique_brass', 'Antique Brass', '#B58038', '#DFEEF2', HIGHLIGHT),
       swatch('professor_ink', 'Espresso Wire', '#493D38', '#ECF2EB', HIGHLIGHT),
@@ -298,11 +298,11 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 8. SUNBEAM SHADES (1-4 Sunny Gecko Inspired Eyewear) ------------------- */
   defineCosmetic({
-    id: 'sunbeam_shades', name: 'Sunbeam Shades', slot: 'eyewear', category: 'Critter Inspired', icon: 'lorc/sun',
-    tagline: 'Flared golden sun-ray frames borrowed from Sunny Gecko.', physics: 'rigid', previewEmotion: 'cool_shades', animatedMode: 'lens_glint',
+    id: 'sunbeam_shades', name: 'Sunbeam Shades', slot: 'eyewear', category: 'Meadow Style', icon: 'lorc/sun',
+    tagline: 'Flared golden sun-ray frames built for dazzling Prism matches.', physics: 'rigid', previewEmotion: 'cool_shades', animatedMode: 'lens_glint',
     swatches: [
       swatch('sunny_amber', 'Sunny Amber', '#E4A63A', '#B85C3A', HIGHLIGHT),
-      swatch('gecko_lime', 'Gecko Sage', '#78A358', '#36543A', '#F7E7A6'),
+      swatch('gecko_lime', 'Sunbeam Sage', '#78A358', '#36543A', '#F7E7A6'),
       swatch('sunset_coral', 'Sunset Coral', '#CA6452', '#4C2B32', '#F8E3B4'),
       swatch('sky_mirage', 'Desert Sky', '#6398B6', '#2E465C', HIGHLIGHT),
     ],
@@ -346,7 +346,7 @@ export const EYEWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 9. GECKO GOGGLES (1-4 Sunny Gecko Inspired Explorer Goggles) ----------- */
   defineCosmetic({
-    id: 'gecko_goggles', name: 'Gecko Goggles', slot: 'eyewear', category: 'Critter Inspired', icon: 'lorc/spectacle-lenses',
+    id: 'gecko_goggles', name: 'Sunburst Goggles', slot: 'eyewear', category: 'Meadow Style', icon: 'lorc/spectacle-lenses',
     tagline: 'Big round sunlit brass goggles built for spotting sneaky flips.', physics: 'rigid', previewEmotion: 'aha_hint', animatedMode: 'lens_glint',
     swatches: [
       swatch('brass_meadow', 'Brass Meadow', '#C78E45', '#9AD2A2', '#7D5134'),

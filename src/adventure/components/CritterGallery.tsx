@@ -87,7 +87,7 @@ export interface GalleryFoeEntry {
 export const collectGalleryFoes = (save?: AdventureSave): GalleryFoeEntry[] => {
   const byName = new Map<string, GalleryFoeEntry>();
   for (const level of LEVELS) {
-    const defeatedHere = (save?.stars[level.id] ?? 0) >= 1;
+    const defeatedHere = Boolean(save?.clearedLevels?.includes(level.id)) || (save?.stars[level.id] ?? 0) >= 1;
     const biome = getBiome(level.biome);
     for (const foeDef of level.foes) {
       const display = foeDisplay(foeDef);
@@ -511,7 +511,7 @@ const GalleryView: React.FC<{ save?: AdventureSave; bottomInset: number }> = ({ 
             <View style={styles.emptyStage} testID="critter-gallery-no-foes">
               <Icon name="lorc/crossed-swords" size={26} color={INK} />
               <Text style={styles.stageName}>No foes defeated yet</Text>
-              <Text style={styles.stageBlurb}>Earn a ★ on any campaign stage to unlock its foe in the Critter Gallery!</Text>
+              <Text style={styles.stageBlurb}>Clear any campaign stage to unlock its alien foe in the Gallery!</Text>
             </View>
           )}
 

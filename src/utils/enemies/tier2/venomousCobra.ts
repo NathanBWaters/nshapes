@@ -16,7 +16,7 @@ export function createVenomousCobra(): EnemyInstance {
       legacyName: 'Venomous Cobra',
       icon: 'skoll/cobra',
       tier: 2,
-      description: 'Attributes change every 15s, random cards get bomb timers',
+      description: 'Traits change every 15s, random cards get bomb timers',
       defeatConditionText: 'Match 4 bombs before they explode',
     },
     [

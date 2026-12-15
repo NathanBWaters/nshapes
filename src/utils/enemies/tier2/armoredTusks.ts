@@ -16,7 +16,7 @@ export function createArmoredTusks(): EnemyInstance {
       legacyName: 'Armored Tusks',
       icon: 'lorc/boar-tusks',
       tier: 2,
-      description: 'Fire -35%, explosion -35%',
+      description: 'Fire & explosion effects divided by 3',
       defeatConditionText: 'Trigger 2 destruction effects',
     },
     [

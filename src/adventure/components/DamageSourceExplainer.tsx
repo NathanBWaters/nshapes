@@ -165,7 +165,7 @@ const STATIC_SOURCES: Readonly<Record<string, StaticSpec>> = {
   'bonus:number_lock': { title: 'Number Lock', icon: 'lorc/crystal-shine', categoryLabel: 'BONUS', categoryColor: C.synergy, subtitle: 'Fight-Long Scaling', what: 'Permanent bonus base damage applied whenever all three matched cards share the same number.', details: [] },
   'bonus:flat': { title: 'Match Bonuses', icon: 'lorc/spark-spirit', categoryLabel: 'BONUS', categoryColor: C.bonus, subtitle: 'Combat Bonus', what: 'Flat bonus damage added directly into your matches before match multipliers apply.', details: [] },
   'bonus:mult': { title: 'Match Multipliers', icon: 'lorc/power-lightning', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Combat Multiplier', what: 'Combined multiplier bonuses (Holo, Active Evolutions, Rainbow, Parry, Shading Surge) that amplify your matched cards and flat match damage together.', details: [] },
-  'bonus:next_set_boost': { title: 'Next-Match Boost', icon: 'lorc/power-lightning', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Saved Multiplier', what: 'A stored next-match multiplier charged up by an earlier skill, weapon, or Evolution trigger and cashed in on your next match.', details: [] },
+  'bonus:next_set_boost': { title: 'Next-Match Boost', icon: 'lorc/power-lightning', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Saved Multiplier', what: 'A stored next-match multiplier charged up by an earlier passive, weapon, or Evolution trigger and cashed in on your next match.', details: [] },
   'bonus:pinata': { title: 'Piñata', icon: 'delapouite/pinata', categoryLabel: 'BONUS', categoryColor: C.cardBonus, subtitle: 'Marked Bounty Card', what: 'Cracking a Sticky Piñata card cashes out its stored bounty damage — folded straight into your match before multipliers or bursting on shatter.', details: [] },
   'bonus:slow_start': { title: 'Slow Start', icon: 'lorc/stopwatch', categoryLabel: 'BONUS', categoryColor: C.passive, subtitle: 'Early-Fight Tradeoff', what: 'An early-match multiplier drawback carried by high-upside late-game passives on your opening matches before their engine scales.', details: [] },
   'bonus:echo': { title: 'Echo Match', icon: 'lorc/crystal-shine', categoryLabel: 'BONUS', categoryColor: '#7C3AED', subtitle: 'Automatic Follow-Up Match', what: 'An automatic Echo Match fired off the board right after your manual match, inheriting active multipliers and Echo amplification.', details: [] },
@@ -173,7 +173,7 @@ const STATIC_SOURCES: Readonly<Record<string, StaticSpec>> = {
 
 const FALLBACK_BY_KIND: Record<string, { label: string; color: string; sub: string }> = {
   evolution: { label: 'EVOLUTION', color: C.evolution, sub: 'Weapon Evolution' },
-  skill: { label: 'SKILL NODE', color: C.skill, sub: 'Skill Tree' },
+  skill: { label: 'BONUS', color: C.skill, sub: 'Combat Bonus' },
   passive: { label: 'PASSIVE', color: C.passive, sub: 'Fighter Passive' },
   set: { label: 'MATCHES', color: C.sets, sub: 'Core Damage' },
 };

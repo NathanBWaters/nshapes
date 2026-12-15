@@ -69,7 +69,7 @@ describe('WeaponExplainer — 1-of-3 Evolutions, Synergy Tags & Live Tracker', (
 
     const bpView = render(<WeaponExplainer weapon={getArmoryWeapon('blast-powder')!} evolutionMode="select" showEvolutionsWhenClosed defaultOpen unlockedEvolutionIds={[]} saveContext={saveWithProgress} onSelectEvolution={onSelectEvolution} />);
     expect(bpView.getByTestId(`evo-achievement-${bpStarter.id}`)).toBeTruthy();
-    expect(bpView.getByText(/1-10 Shell Shock/)).toBeTruthy();
+    expect(bpView.getByText(/1-10 Colander Clash/)).toBeTruthy();
     expect(bpView.getByTestId(`evo-bounty-card-${bpNapalm.id}`)).toBeTruthy();
     const bpText = collectAllText(bpView.toJSON()).join(' ');
     for (const s of [bpStarter.name, bpStarter.tagline, bpNapalm.name, bpNapalm.tagline]) expect(bpText).not.toContain(s);

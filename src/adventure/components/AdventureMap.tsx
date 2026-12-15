@@ -569,12 +569,14 @@ const AdventureMap: React.FC<Props> = ({
   const isVeryNarrow = winW < 360;
   const isShortLandscape = winH > 0 && winH < 500;
 
+  const hasClearedAny = (save.clearedLevels?.length ?? 0) > 0 || stars > 0;
+
   useEffect(() => {
-    if (!triggerTour || !seenSpotlightIds || spotlightActive || !active || !appActive || stars < 1 || walkingKey || !campUnlocked) return;
+    if (!triggerTour || !seenSpotlightIds || spotlightActive || !active || !appActive || !hasClearedAny || walkingKey || !campUnlocked) return;
     if (seenSpotlightIds.includes('adv_map_intro')) return;
     const t = setTimeout(() => triggerTour('adv_map_intro', { speaker: fighter.name }), 340);
     return () => clearTimeout(t);
-  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, stars, walkingKey, campUnlocked, fighter.name]);
+  }, [triggerTour, seenSpotlightIds, spotlightActive, active, appActive, hasClearedAny, walkingKey, campUnlocked, fighter.name]);
 
   const renderMapNode = (n: NodePos, isBranch: boolean) => {
     const lock = getLockReason(save, n.level);
@@ -810,10 +812,10 @@ const AdventureMap: React.FC<Props> = ({
         <MapTiltShiftLens compact={isShortLandscape} />
       </View>
 
-      <View style={[s.dock, PAPER_SHADOW.md, isVeryNarrow && s.dockNarrow, isShortLandscape && s.dockCompact, { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 6 : Platform.OS === 'web' ? 12 : 10), justifyContent: stars === 0 && !campUnlocked ? 'center' : 'space-between' }]}>
+      <View style={[s.dock, PAPER_SHADOW.md, isVeryNarrow && s.dockNarrow, isShortLandscape && s.dockCompact, { paddingBottom: Math.max(insets.bottom, isShortLandscape ? 6 : Platform.OS === 'web' ? 12 : 10), justifyContent: !hasClearedAny && !campUnlocked ? 'center' : 'space-between' }]}>
         <View pointerEvents="none" style={s.barTextureClip}><PaperTextureLayer tone="cream" opacity={0.85} /></View>
         <View pointerEvents="none" style={s.dockTopStitch} />
-        {stars > 0 && <DockButton testID="map-dock-guide" craftIcon="book" label="Guide" onPress={onOpenGuide} />}
+        {hasClearedAny && <DockButton testID="map-dock-guide" craftIcon="book" label="Guide" onPress={onOpenGuide} />}
 
         <SpotlightTarget id="map:play-next" style={s.playNextSlot}>
           <AnimatedPressable
@@ -840,7 +842,7 @@ const AdventureMap: React.FC<Props> = ({
           </AnimatedPressable>
         </SpotlightTarget>
 
-        {(stars > 0 || campUnlocked) && (
+        {(hasClearedAny || campUnlocked) && (
           <SpotlightTarget id="map:camp-btn" enabled={campUnlocked}>
             <DockButton
               testID="map-dock-camp" craftIcon="campfire" label="Camp"

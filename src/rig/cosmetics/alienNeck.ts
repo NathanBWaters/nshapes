@@ -26,12 +26,12 @@ export const ALIEN_NECKWEAR: readonly CosmeticItemDef[] = [
       circle(0, 4.8, 1.1, { fill: colors.primary, skipInSilhouette: true }),
     ]),
   }),
-  /* 2. MAGNET-MARK COLLAR (2-3 Snare-Spinner) ------------------------------ */
+  /* 2. MARKER TARGET COLLAR (2-3 Snare-Spinner) ---------------------------- */
   defineCosmetic({
-    id: 'magnet_mark_collar', name: 'Magnet-Mark Collar', slot: 'neck', category: 'NShapes Game', icon: 'lorc/magnet',
-    tagline: 'Crimson horseshoe card-magnet pendant pulling metallic shapes.', physics: 'bouncy', previewEmotion: 'aha_hint',
+    id: 'magnet_mark_collar', name: 'Marker Target Collar', slot: 'neck', category: 'NShapes Game', icon: 'lorc/archery-target',
+    tagline: 'Crimson horseshoe marker pendant pulling metallic shapes.', physics: 'bouncy', previewEmotion: 'aha_hint',
     swatches: [
-      swatch('crimson_magnet', 'Crimson Magnet', '#C4453B', '#D6DDE4', '#3F4652'),
+      swatch('crimson_magnet', 'Crimson Marker', '#C4453B', '#D6DDE4', '#3F4652'),
       swatch('cobalt_pole', 'Cobalt Pole', '#3D7CB8', '#E2E7EC', '#423934'),
       swatch('honey_lodestone', 'Gold Lodestone', '#D99B38', '#EAECEF', '#4F3E34'),
     ],

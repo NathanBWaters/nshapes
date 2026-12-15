@@ -9,6 +9,7 @@ import {
   GazeOffset,
 } from '@/components/creatures/types';
 import { COLORS } from '@/utils/colors';
+import { getAlienRosterEntry } from '@/utils/alienRoster';
 import {
   EnemyExpression,
   EnemyHealthState,
@@ -76,7 +77,7 @@ const ENEMY_TRAIT_GROUPS: readonly [EnemyTraits, readonly string[]][] = [
   [WINGED_FAST, ['Wild Goose', 'Shadow Bat', 'Prism Moth', 'Swift Bee', 'Bumble Bomber']],
   [PINCER, ['Stinging Scorpion', 'Wet Crab']],
   [BOSS3, ['Dusty Mammoth', 'Mammoth', 'Iron Shell', 'Stone Sentinel']],
-  [BOSS4, ["Kraken's Grasp", 'The Reaper', 'World Eater']],
+  [BOSS4, ["Kraken's Grasp", 'The Reaper', 'World Eater', 'All the Brains', 'Chrono-Architect Zero']],
   [{ speciesClass: 'boss', isBoss: true, defaultTier: 3, pivots: BOSS_34_PIVOTS }, ['Hyena Boss']],
   [boss(4, { speciesClass: 'winged' }), ['Ancient Dragon']],
   [boss(4, { speciesClass: 'hydra' }), ['The Hydra']],
@@ -100,11 +101,16 @@ for (const [traits, names] of ENEMY_TRAIT_GROUPS) {
 export const ALL_CUSTOM_ENEMY_RIG_NAMES: readonly string[] = Object.keys(ENEMY_TRAITS);
 
 export function hasEnemyCreature(enemyName: string): boolean {
-  return Object.prototype.hasOwnProperty.call(ENEMY_TRAITS, enemyName);
+  if (Object.prototype.hasOwnProperty.call(ENEMY_TRAITS, enemyName)) return true;
+  const legacyKey = getAlienRosterEntry(enemyName)?.legacyKey;
+  return Boolean(legacyKey && Object.prototype.hasOwnProperty.call(ENEMY_TRAITS, legacyKey));
 }
 
 function getEnemyTraits(enemyName: string): EnemyTraits {
-  return hasEnemyCreature(enemyName) ? ENEMY_TRAITS[enemyName] : STD;
+  if (Object.prototype.hasOwnProperty.call(ENEMY_TRAITS, enemyName)) return ENEMY_TRAITS[enemyName];
+  const legacyKey = getAlienRosterEntry(enemyName)?.legacyKey;
+  if (legacyKey && Object.prototype.hasOwnProperty.call(ENEMY_TRAITS, legacyKey)) return ENEMY_TRAITS[legacyKey];
+  return STD;
 }
 
 export function getEnemyRigPivots(enemyName: string): CreatureJointPivots {

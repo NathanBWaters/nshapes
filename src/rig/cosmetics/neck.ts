@@ -159,8 +159,8 @@ export const NECKWEAR: readonly CosmeticItemDef[] = [
   }),
   /* 8. PRICKLE KNIT SCARF (1-2 Prickle Hedgehog Inspired Neckwear) --------- */
   defineCosmetic({
-    id: 'prickle_quill_scarf', name: 'Prickle Knit Scarf', slot: 'neck', category: 'Critter Inspired', icon: 'caro-asercion/hedgehog',
-    tagline: 'Cozy chestnut-quill quilted scarf inspired by Prickle.', physics: 'flowing', previewEmotion: 'confident',
+    id: 'prickle_quill_scarf', name: 'Quill Knit Scarf', slot: 'neck', category: 'Meadow Style', icon: 'lorc/spark-spirit',
+    tagline: 'Cozy chestnut-quill quilted scarf knit for sunny meadow runs.', physics: 'flowing', previewEmotion: 'confident',
     swatches: [
       swatch('chestnut_quill', 'Chestnut Quill', '#8B5E42', '#F5EBDC', '#C96A52'),
       swatch('silver_hedge', 'Silver Hedge', '#6F7784', '#F5EFE6', '#E9C358'),

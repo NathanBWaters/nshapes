@@ -20,7 +20,7 @@ export function createWickedImp(): EnemyInstance {
       legacyName: 'Wicked Imp',
       icon: 'lorc/imp',
       tier: 3,
-      description: '2× damage dealt & taken, time -55%',
+      description: '2× damage dealt & taken, time gain divided by 3',
       defeatConditionText: 'Win with 0 hearts lost',
     },
     [

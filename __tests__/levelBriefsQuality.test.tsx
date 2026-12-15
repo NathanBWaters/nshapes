@@ -10,6 +10,12 @@ import {
   MECHANIC_VISUAL_DEFAULTS,
 } from '@/adventure/data/levelBriefs';
 import { MECHANICS } from '@/adventure/data/mechanics';
+import { LEVEL_CHALLENGES } from '@/adventure/data/levelChallenges';
+import { FIGHTERS } from '@/adventure/data/fighters';
+import { STORY, STORY_BOSS_CALLBACKS, STORY_ENDING_BEATS } from '@/adventure/data/story';
+import { STARTER_KITS } from '@/spire/data/encounters';
+import { ALIEN_ROSTER } from '@/utils/alienRoster';
+import { getEnemySpeciesClass, isBossEnemy, isNaturallySleepyEnemy } from '@/components/enemies/enemyRegistry';
 import { createMaxedSave, createNewSave, createSaveBefore } from '@/adventure/progress';
 import type { AdventureSave } from '@/adventure/types';
 
@@ -283,6 +289,65 @@ describe('Pre-Battle Level Briefs, Authentic Visuals & Aligned "See details"', (
       expect(tailwindView.getByText('5 Hearts')).toBeTruthy();
       expect(tailwindView.getByText('You have 5 hearts — wrong matches cost 1!')).toBeTruthy();
       tailwindView.unmount();
+    });
+  });
+
+  describe('3. Alien Invasion Cohesion & Zero Legacy/Stale-Math Leaks', () => {
+    const LEGACY_BIOME_RE = /Whispering Woods|Ember Canyon|Frozen Peaks|Overlord['’]s Castle|canyon bazaar/i;
+    const LEGACY_ENEMY_RE = /\bants?\b|\bhyenas?\b|\bthe (bear|boar|wolf|hawk|raven|saboteur)\b|Marching Ants|The Ant Hill|Viper Pit|Bear Country|Wild Goose|Mole Hole|Shell Shock|Red Clover/i;
+    const STALE_FORMULA_RE = /\+12\s*[&·]\s*×1\.8|10s Storm|\+7\s*&\s*×1\.35|skill tree|\bCauldron\b/i;
+
+    it('keeps all briefs, levels, challenges, mechanics, roster, fighters, story, and Summit kits free of legacy animal/biome/formula leaks', () => {
+      const surfaces: [string, string][] = [];
+      for (const [id, brief] of Object.entries(LEVEL_BRIEFS)) {
+        surfaces.push([`LEVEL_BRIEFS[${id}]`, `${brief.headline} ${brief.sentence}`]);
+      }
+      for (const lvl of [...LEVELS, ...PRACTICE_LEVELS]) {
+        surfaces.push([`LEVEL[${lvl.id}].name`, lvl.name]);
+        for (const f of lvl.foes) {
+          if (f.name) surfaces.push([`LEVEL[${lvl.id}].foe.name`, f.name]);
+          if (f.taunt) surfaces.push([`LEVEL[${lvl.id}].foe.taunt`, f.taunt]);
+        }
+      }
+      for (const [id, list] of Object.entries(LEVEL_CHALLENGES)) {
+        for (const ch of list) surfaces.push([`LEVEL_CHALLENGES[${id}]:${ch.id}`, `${ch.title} ${ch.description}`]);
+      }
+      for (const [id, m] of Object.entries(MECHANICS)) {
+        surfaces.push([
+          `MECHANICS[${id}]`,
+          [m.title, m.tagline, ...m.body, m.coach ?? '', m.coachMark?.text ?? '', ...(m.fightTips?.map(t => `${t.title} ${t.text}`) ?? [])].join(' '),
+        ]);
+      }
+      for (const a of ALIEN_ROSTER) {
+        surfaces.push([`ALIEN_ROSTER[${a.slug}]`, `${a.alienName} ${a.title} ${a.taunt}`]);
+      }
+      for (const f of FIGHTERS) {
+        surfaces.push([`FIGHTERS[${f.name}]`, `${f.summary} ${f.blurb}`]);
+      }
+      for (const [name, kit] of Object.entries(STARTER_KITS)) {
+        surfaces.push([`STARTER_KITS[${name}]`, kit.tagline]);
+      }
+      for (const b of STORY.welcome) surfaces.push([`STORY.welcome:${b.scene}`, `${b.title} ${b.body}`]);
+      for (const [id, line] of Object.entries(STORY_BOSS_CALLBACKS)) surfaces.push([`STORY_BOSS_CALLBACKS[${id}]`, line]);
+      for (const b of STORY_ENDING_BEATS) surfaces.push([`STORY_ENDING_BEATS:${b.scene}`, `${b.title} ${b.body}`]);
+
+      for (const [label, text] of surfaces) {
+        expect({ label, text }).not.toEqual(expect.objectContaining({ text: expect.stringMatching(LEGACY_BIOME_RE) }));
+        expect({ label, text }).not.toEqual(expect.objectContaining({ text: expect.stringMatching(LEGACY_ENEMY_RE) }));
+        expect({ label, text }).not.toEqual(expect.objectContaining({ text: expect.stringMatching(STALE_FORMULA_RE) }));
+      }
+    });
+
+    it('resolves canonical Alien Invasion enemy names cleanly in enemyRegistry motion/boss traits', () => {
+      expect(isBossEnemy('Commander Clank-Dome')).toBe(true);
+      expect(isBossEnemy('All the Brains')).toBe(true);
+      expect(isBossEnemy('Chrono-Architect Zero')).toBe(true);
+      expect(isBossEnemy('Chrono-Reaper Nyx')).toBe(true);
+      expect(isBossEnemy('Tycoon Giggle-Dome')).toBe(true);
+      expect(isNaturallySleepyEnemy('Snooze-Jar')).toBe(true);
+      expect(isNaturallySleepyEnemy('Scout Bloop')).toBe(true);
+      expect(getEnemySpeciesClass('Nebula Tri-Hydra')).toBe('hydra');
+      expect(getEnemySpeciesClass('Arch-Psychic Draconis')).toBe('winged');
     });
   });
 });

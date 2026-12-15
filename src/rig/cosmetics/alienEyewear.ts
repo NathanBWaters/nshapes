@@ -48,7 +48,7 @@ export const ALIEN_EYEWEAR: readonly CosmeticItemDef[] = [
     tagline: 'Quirky three-lens brass-and-mint goggles built for extra eyeballs.', physics: 'bouncy', previewEmotion: 'focused', animatedMode: 'lens_glint',
     swatches: [
       swatch('brass_mint', 'Brass & Mint', '#B56E34', '#8BD8DC', '#4E5866'),
-      swatch('copper_amber', 'Canyon Copper', '#BA6144', '#F3D27A', '#5A4336'),
+      swatch('copper_amber', 'Spaceship Copper', '#BA6144', '#F3D27A', '#5A4336'),
       swatch('pewter_lavender', 'Observatory Pewter', '#8F9AA6', '#CFAEE8', '#3F4652'),
     ],
     renderFront: (sockets, colors) => {
@@ -229,13 +229,13 @@ export const ALIEN_EYEWEAR: readonly CosmeticItemDef[] = [
       return buildLensGlintLayer(fit, HIGHLIGHT, true);
     },
   }),
-  /* 7. CRYO-HAWK TARGETING VISOR (4-3 Orbit-Vulture) ----------------------- */
+  /* 7. ORBITAL TARGETING VISOR (4-3 Orbit-Vulture) ------------------------- */
   defineCosmetic({
-    id: 'hover_drone_visor', name: 'Cryo-Hawk Targeting Visor', slot: 'eyewear', category: 'Alien Tech', icon: 'delapouite/triangle-target',
-    tagline: 'Glowing electric-blue triangle scanner locked onto stray points.', physics: 'rigid', previewEmotion: 'focused', animatedMode: 'lens_glint',
+    id: 'hover_drone_visor', name: 'Orbital Targeting Visor', slot: 'eyewear', category: 'Alien Tech', icon: 'delapouite/triangle-target',
+    tagline: 'Glowing electric-blue triangle scanner locked onto stray matches.', physics: 'rigid', previewEmotion: 'focused', animatedMode: 'lens_glint',
     swatches: [
       swatch('cryo_cerulean', 'Cryo Cerulean', '#2A89C9', '#BBE4FA', '#374252'),
-      swatch('solar_hawk', 'Solar Hawk', '#D97C3A', '#FCE6B8', '#423934'),
+      swatch('solar_hawk', 'Solar Orbit', '#D97C3A', '#FCE6B8', '#423934'),
       swatch('aurora_mint', 'Aurora Mint', '#4AA69B', '#D0F5EE', '#35454A'),
     ],
     renderFront: (sockets, colors) => {

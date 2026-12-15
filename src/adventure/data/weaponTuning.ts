@@ -202,7 +202,7 @@ export const ADVENTURE_TUNING: Record<string, AdventureTuning> = {
     effects: { bridgeChance: 30 },
     perLevel: { bridgeChance: 5 },
     extra: {
-      extraCoins: { label: 'Extra coins per bonus card', unit: 'count', base: 2, perLevel: 1, byLevel: [2, 3, 4, 5, 6], whole: true, tunable: false },
+      extraCoins: { label: 'Extra coins per bonus-card match', unit: 'count', base: 2, perLevel: 1, byLevel: [2, 3, 4, 5, 6], whole: true, tunable: false },
     },
     rider: v => ({
       rules: [
