@@ -5,7 +5,7 @@ import type { DimensionProfile, ParrySpec, RunState } from '@/adventure/types';
 import { SURGE_RULES } from '@/adventure/data/rules';
 import { getArmoryWeapon } from '@/adventure/data/armory';
 import { PASSIVES, PASSIVE_TUNING } from '@/adventure/data/passives';
-import { activeSimplifiedTraits, adaptParryRequirement, dimensionLabel, dimensionMultiplier, effectiveDimensions, pickSurgeTrait } from '@/adventure/engine/dimensions';
+import { activeSimplifiedTraits, adaptParryRequirement, dimensionLabel, dimensionMultiplier, effectiveDimensions, isParryCounterPossible, pickSurgeTrait } from '@/adventure/engine/dimensions';
 import { buildDeck, deckCopies, variedDeal } from '@/adventure/engine/dealer';
 import { boardHasCounterSet } from '@/adventure/engine/parry';
 import { allSets, hasAnySet } from '@/adventure/engine/sets';
@@ -281,17 +281,27 @@ describe('Dynamic Enemy Dimensions Engine', () => {
     });
   });
 
-  describe('8. Parry auto-adaptation for locked / lower-dimension boards', () => {
-    it('adapts impossible Parry requirements to { kind: "any" } until required trait unlocks', () => {
+  describe('8. Parry possibility gating for locked / lower-dimension / simplified / banished boards', () => {
+    it('evaluates isParryCounterPossible accurately and suppresses impossible counters until required trait unlocks', () => {
       const blueBoltLocks = { color: 'green' as const, shape: 'squiggle' as const };
+      expect(isParryCounterPossible({ kind: 'color', color: 'red' }, { attributes: ['number'], locks: blueBoltLocks })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'color', color: 'green' }, { attributes: ['number'], locks: blueBoltLocks })).toBe(true);
+      expect(isParryCounterPossible({ kind: 'diff_number' }, { attributes: ['color', 'shape'] })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'same_number' }, { attributes: ['color', 'shape'] })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'exact_same', count: 2 }, { attributes: ['color'] })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'exact_same', count: 2 }, { attributes: ['color', 'shape'] })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'exact_same', count: 2 }, { attributes: ['color', 'shape', 'number'] })).toBe(true);
+      expect(isParryCounterPossible({ kind: 'exact_diff', count: 2 }, { attributes: ['color'] })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'exact_diff', count: 2 }, { attributes: ['color', 'shape'] })).toBe(true);
+      expect(isParryCounterPossible({ kind: 'color', color: 'purple' }, { attributes: ['shape', 'color', 'number'], simplified: { attribute: 'color', value: 'red', remainingMs: 5000 } })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'color', color: 'red' }, { attributes: ['shape', 'color', 'number'], simplified: { attribute: 'color', value: 'red', remainingMs: 5000 } })).toBe(true);
+      expect(isParryCounterPossible({ kind: 'all_different' }, { attributes: ['shape', 'color', 'number'], simplified: { attribute: 'color', value: 'red', remainingMs: 5000 } })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'color', color: 'purple' }, { attributes: ['shape', 'color', 'number'], banishedColors: ['purple'] })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'all_different' }, { attributes: ['shape', 'color', 'number'], banishedColors: ['red'] })).toBe(false);
+      expect(isParryCounterPossible({ kind: 'exact_diff', count: 2 }, { attributes: ['shape', 'color', 'number'], banishedColors: ['red'] })).toBe(true);
+      expect(isParryCounterPossible({ kind: 'diff_number' }, { attributes: ['shape', 'color', 'number'], forbid123: true })).toBe(false);
       expect(adaptParryRequirement({ kind: 'color', color: 'red' }, ['number'], blueBoltLocks)).toEqual({ kind: 'any' });
       expect(adaptParryRequirement({ kind: 'color', color: 'green' }, ['number'], blueBoltLocks)).toEqual({ kind: 'color', color: 'green' });
-      expect(adaptParryRequirement({ kind: 'diff_number' }, ['color', 'shape'])).toEqual({ kind: 'any' });
-      expect(adaptParryRequirement({ kind: 'exact_same', count: 2 }, ['color'])).toEqual({ kind: 'any' });
-      expect(adaptParryRequirement({ kind: 'exact_same', count: 2 }, ['color', 'shape'])).toEqual({ kind: 'any' });
-      expect(adaptParryRequirement({ kind: 'exact_same', count: 2 }, ['color', 'shape', 'number'])).toEqual({ kind: 'exact_same', count: 2 });
-      expect(adaptParryRequirement({ kind: 'exact_diff', count: 2 }, ['color'])).toEqual({ kind: 'any' });
-      expect(adaptParryRequirement({ kind: 'exact_diff', count: 2 }, ['color', 'shape'])).toEqual({ kind: 'exact_diff', count: 2 });
 
       const parry: ParrySpec = { attackName: 'Flame Sweep', icon: 'lorc/sword-clash', counter: { kind: 'color', color: 'red' }, cooldownMs: 4_000, windupMs: 8_000, perfectWindowMs: 2_500, penalty: 'heart' };
       const level = testLevel({
@@ -299,12 +309,39 @@ describe('Dynamic Enemy Dimensions Engine', () => {
         rules: { attributes: ['number'], boardSize: 12, hearts: 5, dimensions: { start: ['number'], locks: blueBoltLocks, steps: [{ addTrait: 'color', atMoves: 1 }] } },
       });
       let s = startFight({ level, features: plainFeatures, seed: 55 });
-      expect(boardHasCounterSet(s.board, s.attributes, parry.counter, blueBoltLocks)).toBe(true);
-      s = { ...s, parry: { ...s.parry!, phase: 'windup', msLeft: 6_000, durationMs: 8_000 } };
+      expect(boardHasCounterSet(s.board, s.attributes, parry.counter, blueBoltLocks)).toBe(false);
+
+      // Tick far past the 4s cooldown while Color is still locked to Blue — counter MUST NOT trigger!
+      s = tick(s, 12_000, 500);
+      expect(s.parry?.phase).toBe('calm');
+      expect(s.parry?.msLeft).toBe(0);
+      expect(s.hearts).toBe(5);
+      expect(s.fightMetrics.parriesSkipped).toBe(0);
+
+      // Matching unlocks Color -> next tick triggers the real ALL ORANGE counter cleanly!
       s = playSet(s, findSet(s)!);
-      expect(s.parriesLanded).toBe(1);
       expect(s.attributes).toEqual(['number', 'color']);
-      expect(adaptParryRequirement(parry.counter, s.attributes, blueBoltLocks)).toEqual({ kind: 'color', color: 'red' });
+      s = tick(s, 500, 500);
+      expect(s.parry?.phase).toBe('windup');
+      expect(s.parry?.spec.counter).toEqual({ kind: 'color', color: 'red' });
+    });
+
+    it('suppresses exact_same(2) on 2D boards until 3D unlocks, then triggers cleanly', () => {
+      const parry: ParrySpec = { attackName: 'Scrap Hurl', icon: 'lorc/stone-block', counter: { kind: 'exact_same', count: 2 }, cooldownMs: 5_000, windupMs: 10_000, perfectWindowMs: 3_000, penalty: 'heart' };
+      const level = testLevel({
+        foes: [{ name: 'Scrapper', hp: 500_000, parry }],
+        rules: { attributes: ['number', 'color'], boardSize: 12, hearts: 5, dimensions: { start: ['number', 'color'], locks: { shape: 'diamond' }, steps: [{ addTrait: 'shape', atMoves: 1 }] } },
+      });
+      let s = startFight({ level, features: plainFeatures, seed: 71 });
+      s = tick(s, 10_000, 500);
+      expect(s.parry?.phase).toBe('calm');
+      expect(s.hearts).toBe(5);
+
+      s = playSet(s, findSet(s)!);
+      expect(s.attributes).toEqual(['number', 'color', 'shape']);
+      s = tick(s, 500, 500);
+      expect(s.parry?.phase).toBe('windup');
+      expect(s.parry?.spec.counter).toEqual({ kind: 'exact_same', count: 2 });
     });
   });
 

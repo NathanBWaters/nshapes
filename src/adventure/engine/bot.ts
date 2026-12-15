@@ -15,8 +15,6 @@ import { createRng, type Rng } from './rng';
 import { computeStars, createRun, runReducer, type RunOverrides } from './run';
 import { setMatchesCounter } from './parry';
 import {
-  activeLocksOf,
-  adaptParryRequirement,
   currentDimensionStep,
   dimensionMultiplier,
   effectiveDimensions,
@@ -339,7 +337,7 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
 
   let picked: Card[] | null = null;
   if (s.parry && s.parry.phase === 'windup') {
-    const effCounter = adaptParryRequirement(s.parry.spec.counter, s.attributes, activeLocksOf(s));
+    const effCounter = s.parry.spec.counter;
     if (effCounter.kind !== 'any') {
       picked = prefer(set => setMatchesCounter(set, s.attributes, effCounter), focus);
     }

@@ -11,11 +11,23 @@
 import type { AttributeName, Card } from '@/types';
 import type { FoeDef, LevelDef, ParryRequirement, ParrySpec, ParryState, TraitLocks } from '../types';
 import { PARRY_RULES, resolveParrySpec } from '../data/parry';
-import { activeLocksOf, adaptParryRequirement } from './dimensions';
-import { addCoins, addTime, bumpSynergy, emit, enqueue, hasPassive, hurt, mods, tuning, type Draft } from './fight';
-import { allSets, countDifferentAttributes } from './sets';
+import { activeLocksOf, adaptParryRequirement, isParryCounterPossible } from './dimensions';
+import {
+  addCoins,
+  addTime,
+  bumpSynergy,
+  emit,
+  enqueue,
+  hasPassive,
+  hurt,
+  mods,
+  parryAvailabilityContextOf,
+  tuning,
+  type Draft,
+} from './fight';
+import { allSets, canMatchLockedCurse, countDifferentAttributes } from './sets';
 
-export { adaptParryRequirement };
+export { adaptParryRequirement, isParryCounterPossible };
 
 /** Does this valid 3-card Set satisfy the foe's Counter requirement? */
 export const setMatchesCounter = (
@@ -35,35 +47,39 @@ export const setMatchesCounter = (
     case 'all_different':
       return attrs.length > 0 && countDifferentAttributes(set, attrs as AttributeName[]) === attrs.length;
     case 'exact_same': {
+      if (attrs.length <= req.count) return false;
       const diff = countDifferentAttributes(set, attrs as AttributeName[]);
       return attrs.length - diff === req.count;
     }
     case 'exact_diff': {
+      if (attrs.length < req.count) return false;
       const diff = countDifferentAttributes(set, attrs as AttributeName[]);
       return diff === req.count;
     }
     case 'same_number': {
+      if (!attrs.includes('number')) return false;
       const concrete = set.filter(c => !c.isWild);
       return concrete.length <= 1 || concrete.every(c => c.number === concrete[0].number);
     }
     case 'diff_number': {
+      if (!attrs.includes('number')) return false;
       const concrete = set.filter(c => !c.isWild);
       return new Set(concrete.map(c => c.number)).size === concrete.length;
     }
   }
 };
 
-/** Does the current board contain at least one valid Set matching `req` (auto-adapted for active traits & locks)? */
+/** Does the current board contain at least one valid selectable Set satisfying `req` directly? */
 export const boardHasCounterSet = (
   board: readonly Card[],
   attrs: AttributeName[],
   req: ParryRequirement,
-  locks?: TraitLocks | null
+  _locks?: TraitLocks | null,
+  allowLockedCurse = false
 ): boolean => {
-  const effectiveReq = adaptParryRequirement(req, attrs, locks);
-  const sets = allSets(board as Card[], attrs);
-  if (effectiveReq.kind === 'any') return sets.length > 0;
-  return sets.some(s => setMatchesCounter(s, attrs, effectiveReq));
+  const sets = allSets(board as Card[], attrs, allowLockedCurse);
+  if (req.kind === 'any') return sets.length > 0;
+  return sets.some(s => setMatchesCounter(s, attrs, req));
 };
 
 /** Resolve a wave's effective ParrySpec including optional `forcedCounterParry` Challenge Modifier. */
@@ -293,6 +309,51 @@ const syncSpecForBossEra = (d: Draft, spec: ParrySpec): ParrySpec => {
   return spec;
 };
 
+const resolveTriggerableSpec = (d: Draft, rawSpec: ParrySpec): ParrySpec | null => {
+  const ctx = parryAvailabilityContextOf(d);
+  const synced = syncSpecForBossEra(d, rawSpec);
+  if (isParryCounterPossible(synced.counter, ctx)) {
+    return synced;
+  }
+  if (synced.alternateCounter && isParryCounterPossible(synced.alternateCounter, ctx)) {
+    return {
+      ...synced,
+      counter: synced.alternateCounter,
+      alternateCounter: synced.counter,
+    };
+  }
+  return null;
+};
+
+/**
+ * If an active wind-up's Counter requirement becomes impossible mid-fight (e.g. Clarity Lens,
+ * Trait Surge / Voltaic Storm ending, or a trait-banishing Evolution with no live Counter-Set
+ * already on board), cleanly stand down to `calm` with zero strike penalty.
+ */
+export const reconcileActiveParryWindup = (d: Draft): boolean => {
+  const p = d.parry;
+  if (!p || p.phase !== 'windup' || d.status !== 'playing') return false;
+  const ctx = parryAvailabilityContextOf(d);
+  if (isParryCounterPossible(p.spec.counter, ctx)) return false;
+  const live = d.board.filter(c => !d.replacing.includes(c.id));
+  if (boardHasCounterSet(live, d.attributes, p.spec.counter, ctx.locks, canMatchLockedCurse(d))) {
+    return false;
+  }
+  const cd = effectiveCooldownMs(d, p.spec);
+  d.nextParryWindowBonusPct = 0;
+  d.parry = {
+    ...p,
+    phase: 'calm',
+    msLeft: cd,
+    durationMs: cd,
+    perfectStartPct: undefined,
+    perfectEndPct: undefined,
+    warned: false,
+    stallsUsed: 0,
+  };
+  return true;
+};
+
 /** Advance the foe's telegraph timer on every fight clock tick (pauses while frozen). */
 export const tickParry = (d: Draft, ms: number): void => {
   const p = d.parry;
@@ -302,17 +363,24 @@ export const tickParry = (d: Draft, ms: number): void => {
 
   if (p.phase === 'calm') {
     if (nextMs <= 0) {
-      const syncedSpec = syncSpecForBossEra(d, p.spec);
-      const perfectMs = effectivePerfectWindowMs(d, syncedSpec);
+      const triggerSpec = resolveTriggerableSpec(d, p.spec);
+      if (!triggerSpec) {
+        // Required dimension or trait is not available right now — do NOT trigger the counter.
+        if (p.msLeft !== 0) {
+          d.parry = { ...p, msLeft: 0 };
+        }
+        return;
+      }
+      const perfectMs = effectivePerfectWindowMs(d, triggerSpec);
       const attackIndex = p.parries + d.fightMetrics.parriesSkipped + d.wave * 7;
-      const seedBits = (d.rng ^ (syncedSpec.attackName.length * 131) ^ syncedSpec.windupMs) >>> 0;
-      const { startPct, endPct } = pickPerfectWindowRange(syncedSpec.windupMs, perfectMs, seedBits, attackIndex);
+      const seedBits = (d.rng ^ (triggerSpec.attackName.length * 131) ^ triggerSpec.windupMs) >>> 0;
+      const { startPct, endPct } = pickPerfectWindowRange(triggerSpec.windupMs, perfectMs, seedBits, attackIndex);
       d.parry = {
         ...p,
-        spec: syncedSpec,
+        spec: triggerSpec,
         phase: 'windup',
-        msLeft: syncedSpec.windupMs,
-        durationMs: syncedSpec.windupMs,
+        msLeft: triggerSpec.windupMs,
+        durationMs: triggerSpec.windupMs,
         effectivePerfectWindowMs: perfectMs,
         perfectStartPct: startPct,
         perfectEndPct: endPct,
@@ -326,6 +394,8 @@ export const tickParry = (d: Draft, ms: number): void => {
   }
 
   // phase === 'windup'
+  if (reconcileActiveParryWindup(d)) return;
+
   if (nextMs <= 0) {
     d.nextParryWindowBonusPct = 0;
     d.fightMetrics.parriesSkipped += 1;
@@ -387,12 +457,12 @@ export const resolveParryOnSet = (
   }
 
   const locks = activeLocksOf(d);
-  const effectiveReq = adaptParryRequirement(p.spec.counter, d.attributes, locks);
+  const effectiveReq = p.spec.counter;
   const counterHit = setMatchesCounter(matched, d.attributes, effectiveReq);
   if (!counterHit) {
     if (
       effectiveReq.kind !== 'any' &&
-      !boardHasCounterSet(d.board, d.attributes, effectiveReq, locks)
+      !boardHasCounterSet(d.board, d.attributes, effectiveReq, locks, canMatchLockedCurse(d))
     ) {
       d.parry = {
         ...p,

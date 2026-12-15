@@ -30,6 +30,7 @@ import { getBiome } from '../data/biomes';
 import { isCardSticky } from '../engine/cardPredicates';
 import { challengeProgress, evaluateChallenge } from '../engine/challenges';
 import { boardHasCounterSet } from '../engine/parry';
+import { canMatchLockedCurse } from '../engine/sets';
 import { activeEnemyCounters } from '../engine/run';
 import type { BiomeId, PassiveId, RunState, SetIgnition } from '../types';
 import { Anchor, FxStage, GearBelt, MultiplierIgnition, fxMs, type useAnchors, type useFightFx } from '../fx';
@@ -206,7 +207,16 @@ const BattleReplayStage: React.FC<BattleReplayStageProps> = ({
   const purityLive = Boolean(previewRun && previewRun.features.has('purity') && previewRun.purityChain > 0 && previewRun.lastDiffCount < previewRun.attributes.length);
   const hasAnySynergyItems = Boolean(previewRun && (purityLive || previewRun.simplified || previewRun.doubleNext > 0 || previewRun.nextSetMultiplier > 1 || selfShadingActive || totalSlotBonus > 0 || (gearMods && hasTrickGearChips(gearMods))));
   const parryCounterAvailable = useMemo(
-    () => (!previewRun?.parry || previewRun.parry.phase !== 'windup' || previewRun.parry.spec.counter.kind === 'any' ? true : boardHasCounterSet(cards, previewRun.attributes, previewRun.parry.spec.counter)),
+    () =>
+      !previewRun?.parry || previewRun.parry.phase !== 'windup' || previewRun.parry.spec.counter.kind === 'any'
+        ? true
+        : boardHasCounterSet(
+            cards,
+            previewRun.attributes,
+            previewRun.parry.spec.counter,
+            undefined,
+            canMatchLockedCurse(previewRun)
+          ),
     [previewRun, cards],
   );
 

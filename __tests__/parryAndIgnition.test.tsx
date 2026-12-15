@@ -11,7 +11,7 @@ import { buildDamageStory } from '@/adventure/engine/damageStory';
 import { boardHasCounterSet, isInPerfectWindow, perfectWindowBounds, pickPerfectWindowRange, setMatchesCounter } from '@/adventure/engine/parry';
 import { activeEnemyCounters, createRun, runReducer } from '@/adventure/engine/run';
 import { EVOLUTION_CHASSIS } from '@/adventure/engine/sources';
-import { isRainbow } from '@/adventure/engine/sets';
+import { hasAnySet, isRainbow } from '@/adventure/engine/sets';
 import { createMaxedSave, createNewSave } from '@/adventure/progress';
 import { AnchorsProvider, useAnchors } from '@/adventure/fx/anchors';
 import { counterForWeapon, GearBelt } from '@/adventure/fx/GearBelt';
@@ -199,6 +199,168 @@ describe('Set-Parry live combat loop (Timing, Perfect Counter Explosion, Unparri
     const afterEarly = runReducer(s, { type: 'MATCH', cards: earlySet, rewards: plainRewards(earlySet) });
     expect(afterEarly.parriesLanded).toBe(1);
     expect(afterEarly.perfectParriesLanded).toBe(0);
+  });
+
+  it('suppresses counters made impossible by Clarity Lens or trait banishment, and cancels active wind-ups cleanly', () => {
+    const feat = new Set<'hearts' | 'gear' | 'coins' | 'hints'>(['hearts', 'gear', 'coins', 'hints']);
+    // 1. Clarity Lens simplifies color -> red while enemy wants ALL PINK (purple): must NOT trigger!
+    const pinkLevel = makeParryLevel(mkSpec({ attackName: 'Nebula Lash', counter: { kind: 'color', color: 'purple' }, cooldownMs: 6000, windupMs: 10000 }));
+    let s = createRun(pinkLevel, baseSave(), { seed: 404, features: feat });
+    const heartsInit = s.hearts!;
+    s = {
+      ...s,
+      simplified: { attribute: 'color', value: 'red', remainingMs: 12000 },
+      board: s.board.map(c => ({ ...c, color: 'red' as const, isWild: false })),
+    };
+    s = tick(s, 10000, 500);
+    expect(s.parry?.phase).toBe('calm');
+    expect(s.hearts).toBe(heartsInit);
+    expect(s.fightMetrics.parriesSkipped).toBe(0);
+
+    // Once Clarity Lens expires, ALL PINK triggers cleanly!
+    s = tick(s, 3000, 500);
+    expect(s.simplified).toBeNull();
+    expect(s.parry?.phase).toBe('windup');
+    expect(s.parry?.spec.counter).toEqual({ kind: 'color', color: 'purple' });
+
+    // 2. If Clarity Lens activates mid-windup of ALL DIFFERENT, windup immediately stands down to calm with zero penalty
+    const diffLevel = makeParryLevel(mkSpec({ attackName: 'Arcane Flare', counter: { kind: 'all_different' }, cooldownMs: 6000, windupMs: 10000 }));
+    let s2 = tick(createRun(diffLevel, baseSave(), { seed: 505, features: feat }), 6000, 500);
+    expect(s2.parry?.phase).toBe('windup');
+    const heartsBefore = s2.hearts!;
+    s2 = {
+      ...s2,
+      simplified: { attribute: 'color', value: 'red', remainingMs: 10000 },
+      board: s2.board.map(c => ({ ...c, color: 'red' as const, isWild: false })),
+    };
+    s2 = tick(s2, 500, 500);
+    expect(s2.parry?.phase).toBe('calm');
+    expect(s2.hearts).toBe(heartsBefore);
+    expect(s2.fightMetrics.parriesSkipped).toBe(0);
+
+    // 3. Trait banishment (Bramble Patch: banishColors: ['purple']) suppresses ALL PINK counters
+    const banished = withWeapons(
+      createRun(pinkLevel, baseSave(), { seed: 606, features: feat }),
+      relic([], { refillBias: { banishColors: ['purple'] } }),
+    );
+    const banishedHearts = banished.hearts!;
+    const afterBanishedTick = tick(banished, 14000, 500);
+    expect(afterBanishedTick.parry?.phase).toBe('calm');
+    expect(afterBanishedTick.hearts).toBe(banishedHearts);
+
+    // 4. Alternating boss whose primary counter lacks 'number' falls back to its possible alternate counter
+    const altLevel: LevelDef = {
+      ...makeParryLevel(mkSpec({
+        attackName: 'Chrono-Paradox',
+        counter: { kind: 'same_number' },
+        alternateCounter: { kind: 'exact_diff', count: 2 },
+        cooldownMs: 6000,
+        windupMs: 10000,
+      })),
+      rules: { attributes: ['shape', 'color', 'shading'], boardSize: 12, timer: 90, hearts: 5 },
+    };
+    const sAlt = tick(createRun(altLevel, baseSave(), { seed: 707, features: feat }), 7000, 500);
+    expect(sAlt.parry?.phase).toBe('windup');
+    expect(sAlt.parry?.spec.counter).toEqual({ kind: 'exact_diff', count: 2 });
+  });
+
+  it('subtly replaces cards after a non-counter match to complete ALL PINK using existing Pinks on board', () => {
+    const pinkSpec = mkSpec({ attackName: 'Shadow Swoop', counter: { kind: 'color', color: 'purple' }, cooldownMs: 6000, windupMs: 14000 });
+    const pinkLevel = makeParryLevel(pinkSpec);
+    let sawSubtleSinglePinkPlacement = false;
+
+    for (let seed = 1; seed <= 12; seed++) {
+      let s = tick(createRun(pinkLevel, baseSave(), { seed }), 6000, 500);
+      expect(s.parry?.phase).toBe('windup');
+
+      // Build Nathan's exact scenario: 3 Pink cards on board that CANNOT form an All-Pink Set,
+      // plus 3 non-Pink cards at slots 0..2 that form a valid match, and non-Pink fillers elsewhere.
+      const board: Card[] = s.board.map((c, idx) => {
+        if (idx === 0) return mkCard(c.id, 'oval', 'green', 1);
+        if (idx === 1) return mkCard(c.id, 'diamond', 'green', 2);
+        if (idx === 2) return mkCard(c.id, 'squiggle', 'green', 3);
+        if (idx === 3) return mkCard(c.id, 'oval', 'purple', 1);
+        if (idx === 4) return mkCard(c.id, 'diamond', 'purple', 1);
+        if (idx === 5) return mkCard(c.id, 'oval', 'purple', 2);
+        return mkCard(c.id, (['oval', 'diamond', 'squiggle'] as const)[idx % 3], idx % 2 === 0 ? 'red' : 'green', ((idx % 3) + 1) as 1 | 2 | 3);
+      });
+      s = { ...s, board };
+      expect(boardHasCounterSet(s.board, s.attributes, { kind: 'color', color: 'purple' })).toBe(false);
+
+      const nonCounter = s.board.slice(0, 3);
+      s = runReducer(s, { type: 'MATCH', cards: nonCounter, rewards: plainRewards(nonCounter) });
+      s = runReducer(s, { type: 'REPLACE', ids: nonCounter.map(c => c.id) });
+
+      expect(hasAnySet(s.board, s.attributes)).toBe(true);
+      expect(boardHasCounterSet(s.board, s.attributes, { kind: 'color', color: 'purple' })).toBe(true);
+
+      // Check subtlety: newly replaced slots 0..2 shouldn't all be forced Pink when 3 staying Pinks already exist
+      const newPinksInMatchedSlots = s.board.slice(0, 3).filter(c => c.color === 'purple').length;
+      if (newPinksInMatchedSlots <= 2) sawSubtleSinglePinkPlacement = true;
+    }
+    expect(sawSubtleSinglePinkPlacement).toBe(true);
+  });
+
+  it('ignores cards still in d.replacing when guaranteeing a Counter-Set and gently seeds Sticky partial refills without deadlocking', () => {
+    const pinkSpec = mkSpec({ attackName: 'Shadow Swoop', counter: { kind: 'color', color: 'purple' }, cooldownMs: 6000, windupMs: 14000 });
+    const pinkLevel = makeParryLevel(pinkSpec);
+
+    // 1. Collateral cards still in `d.replacing` must NOT fool refill into skipping counter creation
+    let s = tick(createRun(pinkLevel, baseSave(), { seed: 901 }), 6000, 500);
+    const board: Card[] = s.board.map((c, idx) => {
+      if (idx === 0) return mkCard(c.id, 'oval', 'green', 1);
+      if (idx === 1) return mkCard(c.id, 'diamond', 'green', 2);
+      if (idx === 2) return mkCard(c.id, 'squiggle', 'green', 3);
+      // Slots 3..5 form a Pink set, EXCEPT slot 5 is already leaving in `d.replacing`!
+      if (idx === 3) return mkCard(c.id, 'oval', 'purple', 1);
+      if (idx === 4) return mkCard(c.id, 'diamond', 'purple', 2);
+      if (idx === 5) return mkCard(c.id, 'squiggle', 'purple', 3);
+      return mkCard(c.id, 'oval', 'red', ((idx % 3) + 1) as 1 | 2 | 3);
+    });
+    const leavingPinkId = board[5].id;
+    s = { ...s, board, replacing: [leavingPinkId] };
+    const matched = s.board.slice(0, 3);
+    s = runReducer(s, { type: 'MATCH', cards: matched, rewards: plainRewards(matched) });
+    s = runReducer(s, { type: 'REPLACE', ids: matched.map(c => c.id) });
+    const liveAfterFirstReplace = s.board.filter(c => !s.replacing.includes(c.id));
+    expect(boardHasCounterSet(liveAfterFirstReplace, s.attributes, { kind: 'color', color: 'purple' })).toBe(true);
+
+    // 2. Partial Sticky refill (only 1 slot actually replaced) with 0 staying Pinks gently seeds a Pink card & keeps >= 1 Set
+    let sSticky = tick(createRun(pinkLevel, baseSave(), { seed: 902 }), 6000, 500);
+    const stickyBoard: Card[] = sSticky.board.map((c, idx) => {
+      if (idx === 0) return mkCard(c.id, 'oval', 'green', 1, { health: 2 });
+      if (idx === 1) return mkCard(c.id, 'diamond', 'green', 2, { health: 2 });
+      if (idx === 2) return mkCard(c.id, 'squiggle', 'green', 3);
+      return mkCard(c.id, (['oval', 'diamond', 'squiggle'] as const)[idx % 3], idx % 2 === 0 ? 'red' : 'green', ((idx % 3) + 1) as 1 | 2 | 3);
+    });
+    sSticky = { ...sSticky, board: stickyBoard };
+    const stickyMatched = sSticky.board.slice(0, 3);
+    sSticky = runReducer(sSticky, { type: 'MATCH', cards: stickyMatched, rewards: plainRewards(stickyMatched) });
+    sSticky = runReducer(sSticky, { type: 'REPLACE', ids: stickyMatched.map(c => c.id) });
+    expect(hasAnySet(sSticky.board, sSticky.attributes)).toBe(true);
+    expect(sSticky.board[2].color).toBe('purple');
+
+    // 3. Banishment-respecting counter refill: orange banished during exact_diff(2) never spawns orange
+    const diff2Level = makeParryLevel(mkSpec({ attackName: 'Void Rift', counter: { kind: 'exact_diff', count: 2 }, cooldownMs: 6000, windupMs: 14000 }));
+    let sBan = withWeapons(
+      createRun(diff2Level, baseSave(), { seed: 903 }),
+      relic([], { refillBias: { banishColors: ['red'] } }),
+    );
+    sBan = tick(sBan, 6000, 500);
+    expect(sBan.parry?.phase).toBe('windup');
+    const banBoard: Card[] = sBan.board.map((c, idx) => {
+      if (idx === 0) return mkCard(c.id, 'oval', 'green', 1);
+      if (idx === 1) return mkCard(c.id, 'oval', 'green', 2);
+      if (idx === 2) return mkCard(c.id, 'oval', 'green', 3);
+      return mkCard(c.id, 'oval', 'green', 1, { isDud: true });
+    });
+    sBan = { ...sBan, board: banBoard };
+    expect(boardHasCounterSet(sBan.board, sBan.attributes, { kind: 'exact_diff', count: 2 })).toBe(false);
+    const banMatched = sBan.board.slice(0, 3);
+    sBan = runReducer(sBan, { type: 'MATCH', cards: banMatched, rewards: plainRewards(banMatched) });
+    sBan = runReducer(sBan, { type: 'REPLACE', ids: banMatched.map(c => c.id) });
+    expect(boardHasCounterSet(sBan.board, sBan.attributes, { kind: 'exact_diff', count: 2 })).toBe(true);
+    expect(sBan.board.slice(0, 3).some(c => c.color === 'red')).toBe(false);
   });
 });
 

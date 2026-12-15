@@ -8,11 +8,11 @@
  *    while guaranteeing >= 1 selectable Set.
  *  - Conditional fast-track `DimensionGate` evaluation + slow time/move fallbacks.
  *  - Generalized Trait Surge target selection (`pickSurgeTrait`).
- *  - Parry requirement auto-adaptation (`adaptParryRequirement`) for locked/lower-dim boards.
+ *  - Parry counter possibility gating (`isParryCounterPossible`) & legacy `adaptParryRequirement`.
  *
  * Strictly acyclic leaf engine module: imports ONLY types from `./fight`.
  */
-import type { AttributeName, Card } from '@/types';
+import type { AttributeName, Card, Color, Shape } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import type {
   ChallengeModifierSpec,
@@ -359,38 +359,96 @@ export const pickSurgeTrait = (
   return SURGE_TRAIT_PRIORITY.find(t => !s.attributes.includes(t)) ?? null;
 };
 
+export interface ParryAvailabilityContext {
+  attributes: readonly AttributeName[];
+  locks?: TraitLocks | null;
+  simplified?: RunState['simplified'] | null;
+  banishedColors?: readonly Color[];
+  banishedShapes?: readonly Shape[];
+  forbid123?: boolean;
+}
+
 /**
- * Adapt a foe's `ParryRequirement` so it is ALWAYS achievable on the current
- * `activeAttrs` + `locks` (falling back to `{ kind: 'any' }` until the required
- * trait unlocks or enough dimensions are active).
+ * True when the fight's active dimensions, visual locks, Clarity Lens simplifications,
+ * and active trait banishments theoretically allow `req` to be fulfilled by a valid Set.
+ * When false, the foe must NOT trigger that counter wind-up (and any active wind-up
+ * that becomes impossible mid-fight cancels cleanly back to `calm`).
+ */
+export const isParryCounterPossible = (
+  req: ParryRequirement,
+  ctx: ParryAvailabilityContext
+): boolean => {
+  const uniqueActive = [...new Set<AttributeName>(ctx.attributes)];
+  const active = new Set<AttributeName>(uniqueActive);
+  if (active.size === 0) return false;
+
+  const forced = new Map<AttributeName, string | number>();
+  if (ctx.simplified) {
+    if (active.has(ctx.simplified.attribute)) {
+      forced.set(ctx.simplified.attribute, ctx.simplified.value);
+    }
+    if (ctx.simplified.also && active.has(ctx.simplified.also.attribute)) {
+      forced.set(ctx.simplified.also.attribute, ctx.simplified.also.value);
+    }
+  }
+
+  const rawBanColors = new Set<Color>(ctx.banishedColors ?? []);
+  const banColors = rawBanColors.size < ATTRIBUTE_VALUES.color.length ? rawBanColors : new Set<Color>();
+  const rawBanShapes = new Set<Shape>(ctx.banishedShapes ?? []);
+  const banShapes = rawBanShapes.size < ATTRIBUTE_VALUES.shape.length ? rawBanShapes : new Set<Shape>();
+  const forbid123 = Boolean(ctx.forbid123);
+
+  const canDiffer = (attr: AttributeName): boolean => {
+    if (!active.has(attr) || forced.has(attr)) return false;
+    if (attr === 'color' && banColors.size > 0) return false;
+    if (attr === 'shape' && banShapes.size > 0) return false;
+    if (attr === 'number' && forbid123) return false;
+    return true;
+  };
+
+  let diffCapableCount = 0;
+  for (const attr of uniqueActive) {
+    if (canDiffer(attr)) diffCapableCount++;
+  }
+
+  switch (req.kind) {
+    case 'any':
+      return true;
+    case 'color':
+      if (banColors.has(req.color)) return false;
+      if (forced.has('color')) return forced.get('color') === req.color;
+      if (active.has('color')) return true;
+      return defaultLockedValue('color', ctx.locks) === req.color;
+    case 'shape':
+      if (banShapes.has(req.shape)) return false;
+      if (forced.has('shape')) return forced.get('shape') === req.shape;
+      if (active.has('shape')) return true;
+      return defaultLockedValue('shape', ctx.locks) === req.shape;
+    case 'same_number':
+      return active.has('number');
+    case 'diff_number':
+      return canDiffer('number');
+    case 'all_different':
+      return uniqueActive.length >= 1 && diffCapableCount === uniqueActive.length;
+    case 'exact_same':
+      return req.count >= 0 && uniqueActive.length > req.count && diffCapableCount >= uniqueActive.length - req.count;
+    case 'exact_diff':
+      return req.count > 0 && uniqueActive.length >= req.count && diffCapableCount >= req.count;
+  }
+};
+
+/**
+ * Legacy helper: adapt a foe's `ParryRequirement` for `activeAttrs` + `locks`
+ * (falling back to `{ kind: 'any' }` when impossible). Combat wind-up gating uses
+ * `isParryCounterPossible` so impossible counters simply do not trigger.
  */
 export const adaptParryRequirement = (
   req: ParryRequirement,
   activeAttrs: readonly AttributeName[],
   locks?: TraitLocks | null
 ): ParryRequirement => {
-  const active = new Set(activeAttrs);
-  switch (req.kind) {
-    case 'any':
-      return req;
-    case 'color':
-      if (active.has('color')) return req;
-      return defaultLockedValue('color', locks) === req.color ? req : { kind: 'any' };
-    case 'shape':
-      if (active.has('shape')) return req;
-      return defaultLockedValue('shape', locks) === req.shape ? req : { kind: 'any' };
-    case 'same_number':
-      return active.has('number') ? req : { kind: 'any' };
-    case 'diff_number':
-      return active.has('number') ? req : { kind: 'any' };
-    case 'all_different':
-      return activeAttrs.length >= 1 ? req : { kind: 'any' };
-    case 'exact_same':
-      // Needs >= req.count + 1 active traits (on 2D with 2 copies, 2-same requires 3 identical cards)
-      return activeAttrs.length > req.count ? req : { kind: 'any' };
-    case 'exact_diff':
-      return activeAttrs.length >= req.count ? req : { kind: 'any' };
-  }
+  if (req.kind === 'any') return req;
+  return isParryCounterPossible(req, { attributes: activeAttrs, locks }) ? req : { kind: 'any' };
 };
 
 // ─── Internal Helpers (zero fight.ts runtime dependency) ────────────────────

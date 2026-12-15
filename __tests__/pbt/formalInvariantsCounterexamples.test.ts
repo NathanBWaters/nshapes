@@ -162,7 +162,7 @@ describe('Confirmed Live Counterexamples on origin/main (Repro Witnesses)', () =
     expect(boardVariety(board, ATTRS_2D).kinds).toBeGreaterThan(kindsOfSet(ATTRS_2D));
   });
 
-  it('[P2] INV-009 & INV-048: placeTargetedCard clobbers TraitLocks.shading and ensureBoardHasSet ignores banishColors', () => {
+  it('[FIXED INV-009; P2 INV-048]: placeTargetedCard honors TraitLocks.shading while ensureBoardHasSet ignores banishColors', () => {
     const baseLvl = getLevel('1-2');
     const lockedLvl: LevelDef = {
       ...baseLvl,
@@ -188,7 +188,7 @@ describe('Confirmed Live Counterexamples on origin/main (Repro Witnesses)', () =
         : { ...c, shading: 'striped' as const, isDud: true }
     );
     ensureBoardHasSet(d1, cand1, [4], { skipFoeDrawEffects: true });
-    expect(cand1[4].shading).toBe('solid');
+    expect(cand1[4].shading).toBe('striped');
 
     // INV-048: banishColors ignored
     const d2 = begin(createRun(baseLvl, createNewSave(), { seed: 21 }), {

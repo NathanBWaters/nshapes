@@ -52,9 +52,9 @@ import { activeEnemyCounters, computeStars, createRun, HINT_COOLDOWN_MS, isSacri
 import { COOP_GIFT_CHARGE_MAX, useCoopFightSync } from '../hooks/useCoopFightSync';
 import { PassiveChip, comboWindowMs, formatMonkeyTapMult, hitSlopFor, monkeyTapWeightsOf, NOOP } from './PassiveChips';
 import { BoardCueFlash, BoardSlotOverlay, EvolutionGlow, SurgeBar, SurgeGlow } from './BoardOverlays';
-import { activeLocksOf, adaptParryRequirement, pickSurgeTrait } from '../engine/dimensions';
+import { pickSurgeTrait } from '../engine/dimensions';
 import { boardHasCounterSet } from '../engine/parry';
-import { allSets, isSelectable } from '../engine/sets';
+import { allSets, canMatchLockedCurse, isSelectable } from '../engine/sets';
 import {
   advanceEarlyPatternTracker,
   createEarlyPatternTracker,
@@ -1284,12 +1284,12 @@ const AdventureRun: React.FC<Props> = ({
 
   const parryPhase = run.parry?.phase;
   const parryCounter = run.parry?.spec.counter;
-  const activeLocks = useMemo(() => activeLocksOf({ dimension: run.dimension, level: run.level, wave: run.wave }), [run.dimension, run.level, run.wave]);
-  const adaptedParryCounter = useMemo(() => (parryCounter ? adaptParryRequirement(parryCounter, run.attributes, activeLocks) : undefined), [parryCounter, run.attributes, activeLocks]);
+  const allowLockedCurseParry = canMatchLockedCurse(run);
   const parryCounterAvailable = useMemo(() => {
-    if (parryPhase !== 'windup' || !adaptedParryCounter || adaptedParryCounter.kind === 'any') return true;
-    return boardHasCounterSet(run.board, run.attributes, adaptedParryCounter, activeLocks);
-  }, [parryPhase, adaptedParryCounter, run.board, run.attributes, activeLocks]);
+    if (parryPhase !== 'windup' || !parryCounter || parryCounter.kind === 'any') return true;
+    const liveBoard = run.replacing.length > 0 ? run.board.filter(c => !run.replacing.includes(c.id)) : run.board;
+    return boardHasCounterSet(liveBoard, run.attributes, parryCounter, undefined, allowLockedCurseParry);
+  }, [parryPhase, parryCounter, run.board, run.replacing, run.attributes, allowLockedCurseParry]);
   const surgeNextTrait = run.surge ? (run.surge.surgeTrait ?? pickSurgeTrait(run)) : null;
 
   const clearTaunting = useCallback(() => setTaunting(false), []);
@@ -1911,7 +1911,7 @@ const AdventureRun: React.FC<Props> = ({
   };
 
   const parryProps = run.parry ? {
-    parry: run.parry, active: ticking, counterOverride: adaptedParryCounter,
+    parry: run.parry, active: ticking,
     counterAvailable: parryCounterAvailable, compact: isShortPhone || isShortLandscape, effects,
     onTraySettled: anchors.measure,
   } : null;

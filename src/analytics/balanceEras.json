@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E73",
-  "currentAppVersion": "0.1.399",
+  "currentEraId": "E74",
+  "currentAppVersion": "0.1.400",
   "eras": [
     {
       "id": "E0",
@@ -1493,18 +1493,39 @@
           "levels"
         ]
       }
+    },
+    {
+      "id": "E74",
+      "minVersion": "0.1.400",
+      "date": "2026-12-15",
+      "commit": "97e48f5b",
+      "summary": "Counter-Parry fairness: suppress counters when required dimensions/traits are unavailable and subtly sculpt post-match refills to make unlucky counters solvable",
+      "scope": "global",
+      "invalidated": {
+        "global": true,
+        "modes": [
+          "adventure",
+          "spire"
+        ],
+        "categories": [
+          "weapons",
+          "evolutions",
+          "fighters",
+          "levels"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
       "virtual:globalConstants": "6bc7b2dc6c5cd13a",
-      "src/adventure/engine/run.ts": "7d45831451ae8a8d",
-      "src/adventure/engine/fight.ts": "eaa27b3e99e1323d",
+      "src/adventure/engine/run.ts": "2d76b7f2d0d13068",
+      "src/adventure/engine/fight.ts": "bb480ea60fc30179",
       "src/adventure/engine/gear.ts": "b33e7d6cb2863af7",
       "src/adventure/engine/evolutions.ts": "270a18198c37bf9b",
       "src/adventure/engine/growth.ts": "f777671b1914f6f0",
       "src/adventure/engine/hazards.ts": "c7375a01e4f273ca",
-      "src/adventure/engine/parry.ts": "749c0d0dedd4a40e",
+      "src/adventure/engine/parry.ts": "38e4c95e90bdb129",
       "src/adventure/engine/passives.ts": "9d213516024e5fa6",
       "src/adventure/engine/sets.ts": "d5a03d22927598eb",
       "src/adventure/engine/sources.ts": "c37b60e419596503",

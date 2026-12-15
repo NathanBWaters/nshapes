@@ -50,12 +50,13 @@ import {
   isCardSelectable,
   isSelectable,
 } from './sets';
-import { buildDeck, deckCopies, mergeRefillBias, MIN_BOARD, sculptRefillCards, variedDeal } from './dealer';
+import { buildDeck, deckCopies, kindOf, mergeRefillBias, MIN_BOARD, sculptRefillCards, variedDeal } from './dealer';
 import {
   activeLocksOf,
-  adaptParryRequirement,
   defaultLockedValue,
   dimensionMultiplier,
+  isParryCounterPossible,
+  type ParryAvailabilityContext,
 } from './dimensions';
 import { ensureTutorialPatternOnBoard, tutorialHpFloor } from './openingTutorial';
 import { growthModifiers } from '../data/weaponGrowth';
@@ -1882,12 +1883,11 @@ export interface RefillOptions extends DrawOptions {
   extraBias?: RefillBiasSpec | null;
 }
 
-/** Collect all currently banished colors across standing modifiers, queued bias, and Collector's Album Banish. */
-export const effectiveBanishedColors = (d: Draft): Color[] => {
+/** Standing banished colors (permanent modifiers + Collector's Album Banish, excluding one-shot queued biases). */
+const standingBanishedColors = (d: Draft): Color[] => {
   const out = new Set<Color>();
   const m = mods(d);
   for (const c of m.refillBias?.banishColors ?? []) out.add(c);
-  for (const c of d.refillBias?.bias.banishColors ?? []) out.add(c);
   if (m.banishStampedAlbumColors && d.gear.album.length > 0) {
     const cap = Math.min(2, m.banishStampedAlbumColors.maxBanished);
     const colors: Color[] = ['red', 'green', 'purple'];
@@ -1895,6 +1895,28 @@ export const effectiveBanishedColors = (d: Draft): Color[] => {
       out.add(colors[i % colors.length]);
     }
   }
+  return [...out];
+};
+
+const standingBanishedShapes = (d: Draft): Shape[] => [...new Set(mods(d).refillBias?.banishShapes ?? [])];
+
+/** Canonical trait-availability context for Counter-Parry gating & subtle refill sculpting. */
+export const parryAvailabilityContextOf = (d: Draft): ParryAvailabilityContext => {
+  const m = mods(d);
+  return {
+    attributes: d.attributes,
+    locks: activeLocksOf(d),
+    simplified: d.simplified,
+    banishedColors: standingBanishedColors(d),
+    banishedShapes: standingBanishedShapes(d),
+    forbid123: Boolean(m.refillBias?.forbid123),
+  };
+};
+
+/** Collect all currently banished colors across standing modifiers, queued bias, and Collector's Album Banish. */
+export const effectiveBanishedColors = (d: Draft): Color[] => {
+  const out = new Set<Color>(standingBanishedColors(d));
+  for (const c of d.refillBias?.bias.banishColors ?? []) out.add(c);
   return [...out];
 };
 
@@ -1994,18 +2016,22 @@ const cardsMatchCounter = (
     case 'all_different':
       return isAllUniqueMatch(set, attrs as AttributeName[]);
     case 'exact_same': {
+      if (attrs.length <= req.count) return false;
       const diff = countDifferentAttributes(set, attrs as AttributeName[]);
       return attrs.length - diff === req.count;
     }
     case 'exact_diff': {
+      if (attrs.length < req.count) return false;
       const diff = countDifferentAttributes(set, attrs as AttributeName[]);
       return diff === req.count;
     }
     case 'same_number': {
+      if (!attrs.includes('number')) return false;
       const concrete = set.filter(c => !c.isWild);
       return concrete.length <= 1 || concrete.every(c => c.number === concrete[0].number);
     }
     case 'diff_number': {
+      if (!attrs.includes('number')) return false;
       const concrete = set.filter(c => !c.isWild);
       return new Set(concrete.map(c => c.number)).size === concrete.length;
     }
@@ -2015,9 +2041,10 @@ const cardsMatchCounter = (
 const candidateHasCounterSet = (
   board: Card[],
   attrs: AttributeName[],
-  req: ParryRequirement
+  req: ParryRequirement,
+  allowLockedCurse = false
 ): boolean => {
-  const sets = allSets(board, attrs);
+  const sets = allSets(board, attrs, allowLockedCurse);
   if (req.kind === 'any') return sets.length > 0;
   return sets.some(s => cardsMatchCounter(s, attrs, req));
 };
@@ -2047,6 +2074,7 @@ const placeTargetedCard = (
   const displaced = candidate[slot];
   if (displaced) returnToDeck(d, [displaced]);
 
+  const locks = activeLocksOf(d);
   const deckAttrs = d.surge ? d.level.rules.attributes : d.attributes;
   const deckIdx = d.deck.findIndex(c =>
     deckAttrs.every(attr => target[attr] === undefined || attrValue(c, attr) === target[attr])
@@ -2058,10 +2086,10 @@ const placeTargetedCard = (
   } else {
     base = {
       id: 'synth',
-      shape: (target.shape as Card['shape']) ?? 'oval',
-      color: (target.color as Card['color']) ?? 'red',
-      number: (target.number as Card['number']) ?? 1,
-      shading: (target.shading as Card['shading']) ?? ATTRIBUTE_VALUES.shading[0],
+      shape: (target.shape as Card['shape']) ?? (defaultLockedValue('shape', locks) as Card['shape']),
+      color: (target.color as Card['color']) ?? (defaultLockedValue('color', locks) as Card['color']),
+      number: (target.number as Card['number']) ?? (defaultLockedValue('number', locks) as Card['number']),
+      shading: (target.shading as Card['shading']) ?? (defaultLockedValue('shading', locks) as Card['shading']),
       background: (target.background as Card['background']) ?? 'white',
       selected: false,
     };
@@ -2072,10 +2100,13 @@ const placeTargetedCard = (
     if (target[attr] !== undefined) card = withAttribute(card, attr, target[attr]!);
   }
   if (!d.attributes.includes('shading')) {
-    card = { ...card, shading: ATTRIBUTE_VALUES.shading[0] };
+    card = { ...card, shading: defaultLockedValue('shading', locks) as Card['shading'] };
   }
+  const clearedWildHolo = card.isWild && card.holoBy === 'weapon:wild-card';
   card = {
     ...clearCardLocks(card),
+    isWild: false,
+    ...(clearedWildHolo ? { holo: undefined, holoBy: undefined } : {}),
     twinOf: undefined,
     decoyOf: undefined,
   };
@@ -2168,25 +2199,73 @@ interface CounterPattern {
   pinned: Partial<Record<AttributeName, string | number>>;
 }
 
+interface CounterConstraints {
+  forced: Map<AttributeName, string | number>;
+  allowedColors: readonly Color[];
+  allowedShapes: readonly Shape[];
+  forbid123: boolean;
+  canDiffer: (attr: AttributeName) => boolean;
+  allowedValues: (attr: AttributeName) => readonly (string | number)[];
+  valueAllowed: (attr: AttributeName, value: string | number) => boolean;
+}
+
+const counterConstraintsOf = (d: Draft, attrs: readonly AttributeName[]): CounterConstraints => {
+  const active = new Set<AttributeName>(attrs);
+  const forced = new Map<AttributeName, string | number>();
+  if (d.simplified) {
+    if (active.has(d.simplified.attribute)) {
+      forced.set(d.simplified.attribute, d.simplified.value);
+    }
+    if (d.simplified.also && active.has(d.simplified.also.attribute)) {
+      forced.set(d.simplified.also.attribute, d.simplified.also.value);
+    }
+  }
+  const banColorSet = new Set<Color>(standingBanishedColors(d));
+  const keptColors = ATTRIBUTE_VALUES.color.filter(c => !banColorSet.has(c));
+  const allowedColors = keptColors.length > 0 ? keptColors : ATTRIBUTE_VALUES.color;
+
+  const banShapeSet = new Set<Shape>(standingBanishedShapes(d));
+  const keptShapes = ATTRIBUTE_VALUES.shape.filter(s => !banShapeSet.has(s));
+  const allowedShapes = keptShapes.length > 0 ? keptShapes : ATTRIBUTE_VALUES.shape;
+
+  const forbid123 = Boolean(mods(d).refillBias?.forbid123);
+
+  const canDiffer = (attr: AttributeName): boolean => {
+    if (!active.has(attr) || forced.has(attr)) return false;
+    if (attr === 'color' && allowedColors.length < ATTRIBUTE_VALUES.color.length) return false;
+    if (attr === 'shape' && allowedShapes.length < ATTRIBUTE_VALUES.shape.length) return false;
+    if (attr === 'number' && forbid123) return false;
+    return true;
+  };
+
+  const allowedValues = (attr: AttributeName): readonly (string | number)[] => {
+    if (forced.has(attr)) return [forced.get(attr)!];
+    if (attr === 'color') return allowedColors;
+    if (attr === 'shape') return allowedShapes;
+    return ATTRIBUTE_VALUES[attr] as readonly (string | number)[];
+  };
+
+  const valueAllowed = (attr: AttributeName, value: string | number): boolean =>
+    allowedValues(attr).includes(value);
+
+  return { forced, allowedColors, allowedShapes, forbid123, canDiffer, allowedValues, valueAllowed };
+};
+
 const planCounterPattern = (
   d: Draft,
   attrs: readonly AttributeName[],
-  req: ParryRequirement
+  req: ParryRequirement,
+  constraints: CounterConstraints
 ): CounterPattern | null => {
-  const forced = new Map<AttributeName, string | number>();
-  if (d.simplified) {
-    forced.set(d.simplified.attribute, d.simplified.value);
-    if (d.simplified.also) forced.set(d.simplified.also.attribute, d.simplified.also.value);
-  }
   const mode = {} as Record<AttributeName, 'same' | 'diff'>;
   const pinned: Partial<Record<AttributeName, string | number>> = {};
-  for (const [k, v] of forced.entries()) pinned[k] = v;
+  for (const [k, v] of constraints.forced.entries()) pinned[k] = v;
 
   const setDefaultOthers = (alreadySet: Set<AttributeName>, needAtLeastOneDiff: boolean) => {
     const rest = attrs.filter(a => !alreadySet.has(a));
-    const freeRest = rest.filter(a => !forced.has(a));
+    const freeRest = rest.filter(a => constraints.canDiffer(a));
     for (const a of rest) {
-      if (forced.has(a)) mode[a] = 'same';
+      if (!constraints.canDiffer(a)) mode[a] = 'same';
       else mode[a] = d._rng.next() < 0.5 ? 'diff' : 'same';
     }
     if (needAtLeastOneDiff && freeRest.length > 0 && !attrs.some(a => mode[a] === 'diff')) {
@@ -2199,47 +2278,49 @@ const planCounterPattern = (
       setDefaultOthers(new Set(), true);
       return { mode, pinned };
     case 'color': {
-      if (forced.has('color') && forced.get('color') !== req.color) return null;
+      if (!constraints.valueAllowed('color', req.color)) return null;
       mode.color = 'same';
       pinned.color = req.color;
       setDefaultOthers(new Set(['color']), true);
       return { mode, pinned };
     }
     case 'shape': {
-      if (forced.has('shape') && forced.get('shape') !== req.shape) return null;
+      if (!constraints.valueAllowed('shape', req.shape)) return null;
       mode.shape = 'same';
       pinned.shape = req.shape;
       setDefaultOthers(new Set(['shape']), true);
       return { mode, pinned };
     }
     case 'same_number': {
+      if (!attrs.includes('number')) return null;
       mode.number = 'same';
       setDefaultOthers(new Set(['number']), true);
       return { mode, pinned };
     }
     case 'diff_number': {
-      if (forced.has('number')) return null;
+      if (!constraints.canDiffer('number')) return null;
       mode.number = 'diff';
       setDefaultOthers(new Set(['number']), false);
       return { mode, pinned };
     }
     case 'all_different': {
-      if (forced.size > 0) return null;
+      if (attrs.length === 0 || attrs.some(a => !constraints.canDiffer(a))) return null;
       for (const a of attrs) mode[a] = 'diff';
       return { mode, pinned };
     }
     case 'exact_same': {
-      if (req.count > attrs.length || forced.size > req.count) return null;
-      const sameSet = new Set<AttributeName>(forced.keys());
-      const free = d._rng.shuffle(attrs.filter(a => !sameSet.has(a)));
-      for (const a of free.slice(0, req.count - sameSet.size)) sameSet.add(a);
-      for (const a of attrs) mode[a] = sameSet.has(a) ? 'same' : 'diff';
+      if (attrs.length <= req.count) return null;
+      const diffNeeded = attrs.length - req.count;
+      const diffPool = d._rng.shuffle(attrs.filter(a => constraints.canDiffer(a)));
+      if (diffPool.length < diffNeeded) return null;
+      const diffSet = new Set<AttributeName>(diffPool.slice(0, diffNeeded));
+      for (const a of attrs) mode[a] = diffSet.has(a) ? 'diff' : 'same';
       return { mode, pinned };
     }
     case 'exact_diff': {
-      const free = d._rng.shuffle(attrs.filter(a => !forced.has(a)));
-      if (req.count > free.length) return null;
-      const diffSet = new Set<AttributeName>(free.slice(0, req.count));
+      const diffPool = d._rng.shuffle(attrs.filter(a => constraints.canDiffer(a)));
+      if (req.count <= 0 || req.count > diffPool.length) return null;
+      const diffSet = new Set<AttributeName>(diffPool.slice(0, req.count));
       for (const a of attrs) mode[a] = diffSet.has(a) ? 'diff' : 'same';
       return { mode, pinned };
     }
@@ -2247,10 +2328,14 @@ const planCounterPattern = (
 };
 
 /**
- * Counter-Parry fairness guarantee: during a specific Counter-Parry wind-up, if the
- * refilled board still has no valid Counter-Set, deterministically pull/place card(s)
- * from the deck into the refilled slots so at least one Counter-Set is immediately
- * solvable.
+ * Subtle Counter-Parry refill guarantee: during an active specific Counter wind-up,
+ * if the live refilled board still has no valid Counter-Set, minimally replace the
+ * fewest possible newly dealt card(s) so at least one Counter-Set becomes solvable:
+ *  1. 1-card surgical completion pairing existing cards on the board (preferring
+ *     distinct staying cards and non-duplicate completions, leaving other refills untouched).
+ *  2. 2-card completion anchored on 1 staying card (leaving any 3rd slot untouched).
+ *  3. 3-card scattered Counter-Set across shuffled replacement slots when 0 anchors exist.
+ *  4. Partial gentle seeding when < 3 slots replaced (e.g. Sticky cards) while keeping >= 1 Set.
  */
 const ensureParryCounterOnRefill = (
   d: Draft,
@@ -2261,61 +2346,177 @@ const ensureParryCounterOnRefill = (
   const parry = d.parry;
   if (!parry || parry.phase !== 'windup') return;
   const attrs = d.attributes;
-  const req = adaptParryRequirement(parry.spec.counter, attrs, activeLocksOf(d));
+  const req = parry.spec.counter;
   if (req.kind === 'any') return;
-  if (candidateHasCounterSet(candidate, attrs, req)) return;
+  if (!isParryCounterPossible(req, parryAvailabilityContextOf(d))) return;
 
-  const validSlots = slots.filter(i => i >= 0 && i < candidate.length);
+  const allowLockedCurse = canMatchLockedCurse(d);
+  const replacingSet = new Set(d.replacing);
+  const liveOf = (board: Card[]) => board.filter(c => !replacingSet.has(c.id));
+  if (candidateHasCounterSet(liveOf(candidate), attrs, req, allowLockedCurse)) return;
+
+  const validSlots = slots.filter(i => i >= 0 && i < candidate.length && !replacingSet.has(candidate[i].id));
   if (validSlots.length === 0) return;
 
-  const forced = new Map<AttributeName, string | number>();
-  if (d.simplified) {
-    forced.set(d.simplified.attribute, d.simplified.value);
-    if (d.simplified.also) forced.set(d.simplified.also.attribute, d.simplified.also.value);
+  const constraints = counterConstraintsOf(d, attrs);
+  const validSlotSet = new Set(validSlots);
+  const shuffledSlots = d._rng.shuffle([...validSlots]);
+
+  const cardMatchesReqPin = (c: Card): boolean => {
+    if (c.isWild) return true;
+    if (req.kind === 'color') return c.color === req.color;
+    if (req.kind === 'shape') return c.shape === req.shape;
+    return false;
+  };
+  const cardHasSpecialFlag = (c: Card): boolean =>
+    Boolean(c.isDud || c.isFaceDown || c.locked || c.hasBomb || c.hasCountdown || c.snare || c.thornAt !== undefined);
+  const slotPriority = (slot: number): number => {
+    const c = candidate[slot];
+    const matchesPin = cardMatchesReqPin(c);
+    const special = cardHasSpecialFlag(c);
+    if (!matchesPin && !special) return 0;
+    if (!matchesPin) return 1;
+    if (!special) return 2;
+    return 3;
+  };
+  const orderedTargetSlots = [...shuffledSlots].sort((a, b) => slotPriority(a) - slotPriority(b));
+
+  const liveKindCounts = new Map<string, number>();
+  for (let i = 0; i < candidate.length; i++) {
+    const c = candidate[i];
+    if (replacingSet.has(c.id) || !isCardSelectable(c, allowLockedCurse) || c.isWild) continue;
+    const k = kindOf(c, attrs);
+    liveKindCounts.set(k, (liveKindCounts.get(k) ?? 0) + 1);
   }
 
-  const targetSlot = validSlots[0];
-  const others = d._rng.shuffle(
-    candidate
-      .map((c, i) => (i !== targetSlot && isSelectable(c) && !c.isWild && !d.replacing.includes(c.id) ? c : null))
-      .filter((c): c is Card => c !== null)
-  );
-  for (let i = 0; i < others.length; i++) {
-    for (let j = i + 1; j < others.length; j++) {
-      const a = others[i];
-      const b = others[j];
-      const target: Partial<Record<AttributeName, string | number>> = {};
-      let respectsForced = true;
-      for (const attr of attrs) {
-        const val = completingValue(a, b, attr);
-        if (forced.has(attr) && forced.get(attr) !== val) {
-          respectsForced = false;
-          break;
+  // Stage 1A: 1-card surgical completion pairing 2 existing live concrete cards
+  for (const targetSlot of orderedTargetSlots) {
+    const others = d._rng.shuffle(
+      candidate
+        .map((c, i) =>
+          i !== targetSlot && !replacingSet.has(c.id) && isCardSelectable(c, allowLockedCurse) && !c.isWild
+            ? { card: c, index: i }
+            : null
+        )
+        .filter((x): x is { card: Card; index: number } => x !== null)
+    );
+
+    let bestTarget: Partial<Record<AttributeName, string | number>> | null = null;
+    let bestScore = -1;
+
+    for (let i = 0; i < others.length; i++) {
+      for (let j = i + 1; j < others.length; j++) {
+        const a = others[i];
+        const b = others[j];
+        const target: Partial<Record<AttributeName, string | number>> = {};
+        let allowed = true;
+        for (const attr of attrs) {
+          const val = completingValue(a.card, b.card, attr);
+          if (!constraints.valueAllowed(attr, val)) {
+            allowed = false;
+            break;
+          }
+          target[attr] = val;
         }
-        target[attr] = val;
+        if (!allowed) continue;
+        const preview: Card = { ...a.card, ...target, isWild: false } as Card;
+        if (!cardsMatchCounter([a.card, b.card, preview], attrs, req)) continue;
+
+        let score = 0;
+        if (kindOf(a.card, attrs) !== kindOf(b.card, attrs)) score += 8;
+        if ((liveKindCounts.get(kindOf(preview, attrs)) ?? 0) === 0) score += 4;
+        if (!validSlotSet.has(a.index)) score += 2;
+        if (!validSlotSet.has(b.index)) score += 2;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestTarget = target;
+          if (score >= 16) break;
+        }
       }
-      if (!respectsForced) continue;
-      const preview: Card = { ...a, ...target, isWild: false } as Card;
-      if (cardsMatchCounter([a, b, preview], attrs, req)) {
-        placeTargetedCard(d, candidate, targetSlot, target, opts);
-        if (candidateHasCounterSet(candidate, attrs, req)) return;
+      if (bestScore >= 16) break;
+    }
+
+    if (bestTarget) {
+      placeTargetedCard(d, candidate, targetSlot, bestTarget, opts);
+      if (candidateHasCounterSet(liveOf(candidate), attrs, req, allowLockedCurse)) return;
+    }
+  }
+
+  const pattern = planCounterPattern(d, attrs, req, constraints);
+  if (!pattern) return;
+
+  // Stage 1B: 1-card completion pairing a live Wild card + 1 concrete anchor
+  const hasLiveWild = candidate.some(
+    c => !replacingSet.has(c.id) && isCardSelectable(c, allowLockedCurse) && Boolean(c.isWild)
+  );
+  if (hasLiveWild) {
+    for (const targetSlot of orderedTargetSlots) {
+      const wild = candidate.find(
+        (c, i) => i !== targetSlot && !replacingSet.has(c.id) && isCardSelectable(c, allowLockedCurse) && Boolean(c.isWild)
+      );
+      if (!wild) continue;
+      const anchors = d._rng.shuffle(
+        candidate
+          .map((c, i) =>
+            i !== targetSlot &&
+            !replacingSet.has(c.id) &&
+            isCardSelectable(c, allowLockedCurse) &&
+            !c.isWild &&
+            attrs.every(
+              attr =>
+                (pattern.pinned[attr] === undefined || attrValue(c, attr) === pattern.pinned[attr]) &&
+                (pattern.mode[attr] !== 'same' || constraints.valueAllowed(attr, attrValue(c, attr)))
+            )
+              ? c
+              : null
+          )
+          .filter((c): c is Card => c !== null)
+      );
+      for (const a of anchors) {
+        const targetB: Partial<Record<AttributeName, string | number>> = {};
+        for (const attr of attrs) {
+          const va = attrValue(a, attr);
+          if (pattern.mode[attr] === 'same') {
+            targetB[attr] = va;
+          } else {
+            const rest = (ATTRIBUTE_VALUES[attr] as readonly (string | number)[]).filter(v => v !== va);
+            targetB[attr] = d._rng.pick(rest);
+          }
+        }
+        const previewB: Card = { ...a, ...targetB, isWild: false } as Card;
+        if (cardsMatchCounter([wild, a, previewB], attrs, req)) {
+          placeTargetedCard(d, candidate, targetSlot, targetB, opts);
+          if (candidateHasCounterSet(liveOf(candidate), attrs, req, allowLockedCurse)) return;
+        }
       }
     }
   }
 
-  const pattern = planCounterPattern(d, attrs, req);
-  if (!pattern) return;
-
-  if (validSlots.length >= 2) {
-    const usedTwo = new Set([validSlots[0], validSlots[1]]);
-    const anchors = d._rng.shuffle(
-      candidate.filter((c, i) => {
-        if (usedTwo.has(i) || !isSelectable(c) || c.isWild || d.replacing.includes(c.id)) return false;
-        return attrs.every(attr => pattern.pinned[attr] === undefined || attrValue(c, attr) === pattern.pinned[attr]);
-      })
-    );
+  // Stage 2: 2-card completion anchored on 1 existing card (leaves any 3rd slot untouched)
+  if (orderedTargetSlots.length >= 2) {
+    const slot0 = orderedTargetSlots[0];
+    const slot1 = orderedTargetSlots[1];
+    const usedTwo = new Set([slot0, slot1]);
+    const anchors = d._rng
+      .shuffle(
+        candidate
+          .map((c, i) => {
+            if (usedTwo.has(i) || replacingSet.has(c.id) || !isCardSelectable(c, allowLockedCurse) || c.isWild) {
+              return null;
+            }
+            const ok = attrs.every(
+              attr =>
+                (pattern.pinned[attr] === undefined || attrValue(c, attr) === pattern.pinned[attr]) &&
+                (pattern.mode[attr] !== 'same' || constraints.valueAllowed(attr, attrValue(c, attr)))
+            );
+            return ok ? { card: c, staying: !validSlotSet.has(i) } : null;
+          })
+          .filter((x): x is { card: Card; staying: boolean } => x !== null)
+      )
+      .sort((a, b) => Number(b.staying) - Number(a.staying));
     if (anchors.length > 0) {
-      const a = anchors[0];
+      const a = anchors[0].card;
       const targetB: Partial<Record<AttributeName, string | number>> = {};
       const targetC: Partial<Record<AttributeName, string | number>> = {};
       for (const attr of attrs) {
@@ -2331,13 +2532,17 @@ const ensureParryCounterOnRefill = (
           targetC[attr] = vc;
         }
       }
-      placeTargetedCard(d, candidate, validSlots[0], targetB, opts);
-      placeTargetedCard(d, candidate, validSlots[1], targetC, opts);
-      if (candidateHasCounterSet(candidate, attrs, req)) return;
+      placeTargetedCard(d, candidate, slot0, targetB, opts);
+      placeTargetedCard(d, candidate, slot1, targetC, opts);
+      if (candidateHasCounterSet(liveOf(candidate), attrs, req, allowLockedCurse)) return;
     }
   }
 
-  if (validSlots.length >= 3) {
+  const buildPatternTriple = (): [
+    Partial<Record<AttributeName, string | number>>,
+    Partial<Record<AttributeName, string | number>>,
+    Partial<Record<AttributeName, string | number>>,
+  ] => {
     const targets: [
       Partial<Record<AttributeName, string | number>>,
       Partial<Record<AttributeName, string | number>>,
@@ -2345,20 +2550,42 @@ const ensureParryCounterOnRefill = (
     ] = [{}, {}, {}];
     for (const attr of attrs) {
       if (pattern.mode[attr] === 'same') {
-        const v = pattern.pinned[attr] ?? d._rng.pick(ATTRIBUTE_VALUES[attr] as readonly (string | number)[]);
+        const v = pattern.pinned[attr] ?? d._rng.pick(constraints.allowedValues(attr));
         targets[0][attr] = v;
         targets[1][attr] = v;
         targets[2][attr] = v;
       } else {
-        const vals = d._rng.shuffle(ATTRIBUTE_VALUES[attr] as readonly (string | number)[]);
+        const vals = d._rng.shuffle([...ATTRIBUTE_VALUES[attr]] as (string | number)[]);
         targets[0][attr] = vals[0];
         targets[1][attr] = vals[1];
         targets[2][attr] = vals[2];
       }
     }
-    placeTargetedCard(d, candidate, validSlots[0], targets[0], opts);
-    placeTargetedCard(d, candidate, validSlots[1], targets[1], opts);
-    placeTargetedCard(d, candidate, validSlots[2], targets[2], opts);
+    return targets;
+  };
+
+  // Stage 3: 3-card scattered Counter-Set when 0 usable anchors exist
+  if (shuffledSlots.length >= 3) {
+    const targets = buildPatternTriple();
+    placeTargetedCard(d, candidate, shuffledSlots[0], targets[0], opts);
+    placeTargetedCard(d, candidate, shuffledSlots[1], targets[1], opts);
+    placeTargetedCard(d, candidate, shuffledSlots[2], targets[2], opts);
+    if (candidateHasCounterSet(liveOf(candidate), attrs, req, allowLockedCurse)) return;
+  }
+
+  // Stage 4: Partial gentle seeding when < 3 slots replaced (e.g. Sticky cards),
+  // advancing the board toward color/shape counters without ever breaking solvability.
+  if (orderedTargetSlots.length > 0 && orderedTargetSlots.length < 3 && (req.kind === 'color' || req.kind === 'shape')) {
+    const targets = buildPatternTriple();
+    for (let i = 0; i < orderedTargetSlots.length; i++) {
+      const slot = orderedTargetSlots[i];
+      if (cardMatchesReqPin(candidate[slot]) && !cardHasSpecialFlag(candidate[slot])) continue;
+      const preview = { ...clearCardLocks(candidate[slot]), ...targets[i], isWild: false } as Card;
+      const testBoard = candidate.map((c, idx) => (idx === slot ? preview : c));
+      if (hasAnySet(liveOf(testBoard), attrs, allowLockedCurse)) {
+        placeTargetedCard(d, candidate, slot, targets[i], opts);
+      }
+    }
   }
 };
 
@@ -2435,6 +2662,9 @@ export const refill = (d: Draft, rawIndices: number[], opts?: RefillOptions) => 
     candidate = ensureTutorialPatternOnBoard(candidate, indices, d.attributes, d.openingTutorial, d._rng);
   }
   ensureParryCounterOnRefill(d, candidate, indices, opts);
+  if (!hasAnySet(liveOf(candidate), d.attributes, allowLockedCurse)) {
+    ensureBoardHasSet(d, candidate, indices, opts);
+  }
   d.board = candidate;
 
   if (consumeQueued) {

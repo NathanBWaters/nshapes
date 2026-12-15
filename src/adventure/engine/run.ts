@@ -84,7 +84,7 @@ import {
   evaluateLevelChallenges,
 } from './challenges';
 import { levelChallengesOf } from '../data/levelChallenges';
-import { applyUnparriedStrike, initParryState, resolveParryOnSet, tickParry } from './parry';
+import { applyUnparriedStrike, initParryState, reconcileActiveParryWindup, resolveParryOnSet, tickParry } from './parry';
 import {
   addCoins, addConnection, addHints, addRandomConnections, addTime, areaIndices, begin, bumpSynergy,
   chanceStatsOf, clearCardLocks, COLLATERAL_DAMAGE, consumeShieldHit, dealDamage, destroyCards, drawCard, emit,
@@ -4367,6 +4367,9 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
         d.board = d.board.map(c => (c.isHint ? { ...c, isHint: false } : c));
       }
     }
+  }
+  if (action.type !== 'DEV_TRIGGER_PARRY') {
+    reconcileActiveParryWindup(d);
   }
   syncBiggestHit(d, d.totalDamage - actionStartDamage);
   resolve(d, action.type === 'COOP_SYNC_TIME');
