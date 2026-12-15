@@ -172,11 +172,12 @@ export const Bob: React.FC<{
   useEffect(() => {
     if (running) {
       const safePeriod = Math.max(320, periodMs);
-      const halfMs = Math.round(safePeriod / 2);
+      const halfMs = Math.min(360, Math.round(safePeriod / 2));
       const offsetMs = delayMs !== undefined
         ? Math.max(0, Math.round(delayMs))
-        : phase !== 0 ? Math.round(((((phase % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * safePeriod) : 0;
-      const loop = withRepeat(withSequence(withTiming(-amount, { duration: halfMs, easing: EASE.drift }), withTiming(0, { duration: halfMs, easing: EASE.drift })), -1);
+        : phase !== 0 ? Math.min(300, Math.round(((((phase % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) * safePeriod)) : 0;
+      // 2 lively inviting bobs on entry (~1.2s), then rests cleanly at 0 (zero 120Hz ProMotion pinning)
+      const loop = withRepeat(withSequence(withTiming(-amount, { duration: halfMs, easing: EASE.drift }), withTiming(0, { duration: halfMs, easing: EASE.drift })), 2);
       y.value = offsetMs > 0 ? withDelay(offsetMs, loop) : loop;
       return () => cancelAnimation(y);
     }
@@ -185,7 +186,7 @@ export const Bob: React.FC<{
   }, [running, amount, phase, delayMs, periodMs, y]);
 
   const st = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
-  const webContain = Platform.OS === 'web' ? ({ contain: 'layout style', willChange: 'transform' } as ViewStyle) : undefined;
+  const webContain = Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : undefined;
   return <Animated.View style={[webContain, st]}>{children}</Animated.View>;
 };
 

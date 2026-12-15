@@ -81,7 +81,9 @@ import { consecutiveLossesFor } from '../data/relief';
 import {
   EVO_ALMOST_COACH_KEY,
   FIRST_MISMATCH_PAUSE_COACH_KEY,
+  assistCapFor,
   assistCardsFor,
+  assistStepsFor,
   checksOfSet,
   computeLiveGuidance,
   describeSingleCardTraits,
@@ -99,13 +101,14 @@ import {
   showsTraitChecks,
   traitAddedBy,
 } from '../coach';
+import { SURGE_RULES } from '../data/rules';
 import StageBackdrop from './StageBackdrop';
 import StageBubble from './StageBubble';
 import SetExamplesModal from './SetExamplesModal';
 import PatternNudgeModal, { type PatternNudgePayload } from './PatternNudgeModal';
 import TraitChecks, { TRAIT_CHECKS_HEIGHT } from './TraitChecks';
 import type { SetExampleGuideId } from '../data/setExamples';
-import { EVOLUTION_CHASSIS, activeWeaponEvolutions } from '../engine/sources';
+import { EVOLUTION_CHASSIS, activeWeaponEvolutions, liveRulesBundle } from '../engine/sources';
 import { isCardSticky } from '../engine/cardPredicates';
 import { Anchor, AnchorsProvider, EVENT_FX, EvolutionCutIn, FX_TIMING, FxStage, GearBelt, KillCamOverlay, MultiplierIgnition, SLOWMO_REDUCED_TOTAL_MS, SLOWMO_RELEASE_MS, SLOWMO_SETTLE_PAD_MS, fxClock, scriptFor, setBulletTime, useAnchors, useFightFx, type Beat } from '../fx';
 import { fxMs } from '../fx/clock';
@@ -356,8 +359,25 @@ const AdventureRun: React.FC<Props> = ({
   runRef.current = run;
   const recorder = useRef(new FightRecorder(seed));
   const notifyCoopOutboundRef = useRef<((action: RunAction, before: RunState, next: RunState) => void) | null>(null);
+  const idlePauseStartRef = useRef<number | null>(null);
+  const unmountedRef = useRef(false);
   const dispatch = useCallback((a: RunAction, meta?: { pickOffsetsMs?: readonly number[] }) => {
-    const before = runRef.current;
+    let before = runRef.current;
+    // Flush any wall-clock time spent paused on a calm untimed board before reducing player actions
+    if (a.type !== 'TICK' && idlePauseStartRef.current !== null) {
+      const pausedMs = Date.now() - idlePauseStartRef.current;
+      idlePauseStartRef.current = null;
+      if (pausedMs >= 50 && before.status === 'playing' && !before.devClockFrozen) {
+        const tickAction: RunAction = { type: 'TICK', ms: Math.min(pausedMs, 600_000) };
+        recorder.current.record(tickAction, before);
+        const ticked = runReducer(before, tickAction);
+        runRef.current = ticked;
+        if (ticked !== before) {
+          notifyCoopOutboundRef.current?.(tickAction, before, ticked);
+          before = ticked;
+        }
+      }
+    }
     recorder.current.record(a, before, meta);
     const next = runReducer(before, a);
     runRef.current = next;
@@ -454,7 +474,6 @@ const AdventureRun: React.FC<Props> = ({
   const timeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
   const biome = getBiome(effectiveLevel.biome);
   const ended = run.status === 'won' || run.status === 'lost';
-  useKeepAwake(!paused && !ended, 'trioevo-fight');
   const practice = !!effectiveLevel.rules.sandbox;
   const isDevBuild = typeof __DEV__ !== 'undefined' && Boolean(__DEV__);
   const [devOverrides, setDevOverrides] = useState<DevOverrides>(() => getDevOverrides());
@@ -559,6 +578,8 @@ const AdventureRun: React.FC<Props> = ({
     (Boolean(firstMismatchCards) && !ended) || (Boolean(activeExamplesGuide) && !ended) ||
     (Boolean(activePatternNudge) && !ended) || spotlightFrozen || isFeedbackOpen;
   const playing = run.status === 'playing' && !halted;
+  // Hold WakeLock only during live timed or Co-Op fights (never while paused, inspecting, ended, or untimed idle)
+  useKeepAwake(!halted && !ended && (run.timeLeft !== null || isCoop), 'trioevo-fight');
 
   useEffect(() => {
     if (!appActive && !isCoop && run.status === 'playing' && !practice) setPaused(true);
@@ -619,6 +640,7 @@ const AdventureRun: React.FC<Props> = ({
   }, []);
 
   useEffect(() => () => {
+    unmountedRef.current = true;
     setBulletTime(false);
     cancelCombatShake();
     cancelAnimation(victoryZoom);
@@ -683,12 +705,93 @@ const AdventureRun: React.FC<Props> = ({
 
   const ticking = appActive && playing && (isCoop || !fx.busy);
   const clockHeld = !isCoop && fx.busy;
+  const consecutiveLosses = consecutiveLossesFor(startSave, effectiveLevel.id);
+  const quietMs = run.elapsedMs - run.lastMatchAtMs;
+  const assistCap = assistCapFor(run.level);
+  const assistCapped = assistCap !== null && assistsUsed >= assistCap;
+  const assistSteps = assistStepsFor(run.level, consecutiveLosses);
+  const assistTier =
+    ui.disableAutoHint === true || assistCapped
+      ? 0
+      : assistCardsFor(run.level, quietMs, consecutiveLosses);
+  const hasPendingAssist =
+    Boolean(assistSteps && assistSteps.length > 0) &&
+    !assistCapped &&
+    ui.disableAutoHint !== true &&
+    assistTier < (assistSteps?.length ?? 0);
+  const clockGearMods = gearModifiers(run);
+  const needsFastTick =
+    isCoop ||
+    (run.timeLeft !== null && run.timeLeft <= 11) ||
+    (run.parry !== null && (run.parry.phase === 'windup' || run.parry.msLeft <= 2000)) ||
+    (run.surge !== null && (run.surge.active || run.surge.msLeft <= SURGE_RULES.warnMs + 1500)) ||
+    run.frozenMs > 0 ||
+    (run.hintCooldownMs ?? 0) > 0 ||
+    (run.sacrificeCooldownMs ?? 0) > 0 ||
+    run.simplified !== null ||
+    run.timeBombIds.length > 0 ||
+    Boolean(ui.showInactivityBar) ||
+    run.combo > 0 ||
+    Boolean((clockGearMods.glassDamage && !run.gear.glassBroken) || clockGearMods.potatoDamage) ||
+    run.weaponEvolutions.some(
+      e => (e.phase === 'active' && !e.permanent && e.activeRemainingMs > 0) || e.phase === 'cooldown'
+    ) ||
+    run.board.some(c =>
+      Boolean(
+        c.hasBomb ||
+          c.hasCountdown ||
+          c.isFaceDown ||
+          c.fogFlipAt !== undefined ||
+          c.cursedUntil !== undefined ||
+          c.thornAt !== undefined ||
+          c.fuseAt !== undefined ||
+          c.emberUntil !== undefined ||
+          c.ashUntil !== undefined ||
+          c.veiledFlashUntilMs !== undefined
+      )
+    ) ||
+    run.passives.includes('four_four_pocket') ||
+    run.passives.includes('coiled_ambush') ||
+    (run.passives.includes('voltaic_storm') && run.passive.stormTier > 0) ||
+    (run.passives.includes('patience') &&
+      (run.realElapsedMs ?? run.elapsedMs) - (run.lastMatchRealMs ?? run.lastMatchAtMs) < 12000);
+  const waveFoeDef = effectiveLevel.foes[run.wave];
+  const hasTickingFoe = Boolean(waveFoeDef?.enemy || waveFoeDef?.hydraPhase !== undefined);
+  const hasPendingIdleRule = liveRulesBundle(run).idleRules.some(kr => !run.ruleState[kr.key]?.fired);
+  const needsSlowTick =
+    run.timeLeft !== null ||
+    run.parry !== null ||
+    run.surge !== null ||
+    hasTickingFoe ||
+    hasPendingAssist ||
+    hasPendingIdleRule ||
+    Boolean(challengeRival && challengeRival.paceTrace.length >= 2 && !practice);
+  const tickIntervalMs: number | null = needsFastTick ? TICK_MS : needsSlowTick ? 1000 : null;
+
   useEffect(() => {
-    if (!ticking || isReplay) return;
+    if (!ticking || isReplay) {
+      idlePauseStartRef.current = null;
+      return;
+    }
+    if (tickIntervalMs === null) {
+      idlePauseStartRef.current = Date.now();
+      return () => {
+        if (idlePauseStartRef.current !== null && !unmountedRef.current) {
+          const pausedMs = Date.now() - idlePauseStartRef.current;
+          idlePauseStartRef.current = null;
+          if (pausedMs >= 50 && runRef.current.status === 'playing' && !runRef.current.devClockFrozen) {
+            dispatch({ type: 'TICK', ms: Math.min(pausedMs, 600_000) });
+          }
+        } else {
+          idlePauseStartRef.current = null;
+        }
+      };
+    }
+    idlePauseStartRef.current = null;
     const stopTrack = registerInterval('AdventureRun.clock');
-    const iv = setInterval(() => dispatch({ type: 'TICK', ms: TICK_MS }), TICK_MS);
+    const iv = setInterval(() => dispatch({ type: 'TICK', ms: tickIntervalMs }), tickIntervalMs);
     return () => { clearInterval(iv); stopTrack(); };
-  }, [ticking, isReplay, dispatch]);
+  }, [ticking, isReplay, tickIntervalMs, dispatch]);
 
   const lastEventId = useRef(
     replayDriver?.initialState
@@ -1408,16 +1511,16 @@ const AdventureRun: React.FC<Props> = ({
   useKeyboardNav({ enabled: paused && !settingsOpen, priority: KEY_PRIORITY.MODAL, onCancel: () => setPaused(false) });
 
   const effectiveMistakeNote = mistakeCards && mistakeCards.length === 3 ? explainInvalidPick(mistakeCards, run.attributes, run.fighter, colorblind) : mistakeNote;
-  const consecutiveLosses = consecutiveLossesFor(startSave, effectiveLevel.id);
   const surgeGuidedCount = (seenCoach.current.has(COACH_KEYS.surgeGuided1) ? 1 : 0) + (seenCoach.current.has(COACH_KEYS.surgeGuided2) ? 1 : 0);
   const tutorialGuidance = useMemo(
     () => fighterTutorial && tutorialTracker && !isReplayClean
-      ? computeFighterTutorialGuidance(run, tutorialTracker, {
+      ? computeFighterTutorialGuidance(runRef.current, tutorialTracker, {
           selectedCount: boardSelectedCount, selectedCards: boardSelectedCards,
           mistakeNote: effectiveMistakeNote, mistakeCards, colorblind, returnLabel: sandboxReturnLabel,
         })
       : null,
-    [fighterTutorial, tutorialTracker, isReplayClean, run, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, colorblind, sandboxReturnLabel]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on board/action state instead of raw `run` so calm ticks skip recalculation
+    [fighterTutorial, tutorialTracker, isReplayClean, run.status, run.board, run.replacing, run.attributes, run.matches, run.mistakes, run.parry?.phase, run.passive, run.weapons, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, colorblind, sandboxReturnLabel]
   );
   useEffect(() => { if (tutorialTracker) { setMistakeNote(null); setMistakeCards(null); } }, [tutorialTracker?.stepIndex, tutorialTracker?.completed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tutorialTracker?.completed && !tutorialCompleteCueRef.current) { tutorialCompleteCueRef.current = true; sfx('confirm'); } }, [tutorialTracker?.completed]);
@@ -1433,7 +1536,7 @@ const AdventureRun: React.FC<Props> = ({
       (!run.level.rules.sandbox &&
         (isFirstLevel || traitChecks || Boolean(effectiveMistakeNote) ||
           (Boolean(run.surge?.active) && ui.disableAutoHint !== true && surgeGuidedCount < 2) ||
-          (ui.disableAutoHint !== true && assistCardsFor(run.level, run.elapsedMs - run.lastMatchAtMs, consecutiveLosses) > 0))));
+          (ui.disableAutoHint !== true && assistTier > 0))));
   const needsSelectionDetailsRef = useRef(needsSelectionDetails);
   needsSelectionDetailsRef.current = needsSelectionDetails;
   useEffect(() => {
@@ -1443,16 +1546,32 @@ const AdventureRun: React.FC<Props> = ({
     }
   }, [needsSelectionDetails, setSelectedCount]);
 
+  const surgeActive = Boolean(run.surge?.active);
+  const surgeNudgeReady = Boolean(
+    run.surge?.active &&
+      ui.disableAutoHint !== true &&
+      surgeGuidedCount < 2 &&
+      SURGE_RULES.surgeMs - run.surge.msLeft >= 5000 &&
+      quietMs >= 5000
+  );
   const liveGuidance = useMemo(
-    () => isReplayClean ? null : tutorialGuidance ? tutorialGuidance.hint : computeLiveGuidance(run, {
+    () => isReplayClean ? null : tutorialGuidance ? tutorialGuidance.hint : computeLiveGuidance(runRef.current, {
       selectedCount: boardSelectedCount, selectedCards: boardSelectedCards, mistakeNote: effectiveMistakeNote, mistakeCards,
       seenIntro: coachDismissed || Boolean(chrome), noAssist: ui.disableAutoHint === true, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed,
     }),
-    [isReplayClean, tutorialGuidance, run, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards, coachDismissed, chrome, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on granular board/status/quantized assist milestones so calm ticks never recompute O(N^3) allSets()
+    [
+      isReplayClean, tutorialGuidance, run.status, run.level, run.fighter, run.foeName, run.board, run.replacing,
+      run.attributes, run.matches, run.foeHp, run.movesLeft, run.challengeMet, run.openingTutorial, run.lastSetIgnition,
+      surgeActive, surgeNudgeReady, assistTier, boardSelectedCount, boardSelectedCards, effectiveMistakeNote, mistakeCards,
+      coachDismissed, chrome, ui.disableAutoHint, colorblind, consecutiveLosses, surgeGuidedCount, assistsUsed,
+    ]
   );
   useEffect(() => { if (liveGuidance?.kind === 'rescue') assistShownThisMatchRef.current = true; }, [liveGuidance?.kind, run.matches]);
-  const activeGlowIds = useMemo(() => (liveGuidance && liveGuidance.glowIds.length > 0 ? liveGuidance.glowIds : undefined), [liveGuidance]);
-  const activeDimIds = useMemo(() => (liveGuidance && liveGuidance.dimIds.length > 0 ? liveGuidance.dimIds : undefined), [liveGuidance]);
+  const glowKey = liveGuidance && liveGuidance.glowIds.length > 0 ? liveGuidance.glowIds.join('|') : '';
+  const activeGlowIds = useMemo(() => (glowKey ? glowKey.split('|') : undefined), [glowKey]);
+  const dimKey = liveGuidance && liveGuidance.dimIds.length > 0 ? liveGuidance.dimIds.join('|') : '';
+  const activeDimIds = useMemo(() => (dimKey ? dimKey.split('|') : undefined), [dimKey]);
 
   const tutorialPhase = run.openingTutorial?.phase ?? null;
   useEffect(() => {
@@ -1620,16 +1739,19 @@ const AdventureRun: React.FC<Props> = ({
   const selfShadingSecs = selfShadingActive ? Math.max(1, Math.ceil((run.shadingOverrideUntilMs! - run.elapsedMs) / 1000)) : 0;
   const totalSlotBonus = useMemo(() => (run.slotBonus ?? []).reduce((sum, v) => sum + (v > 0 ? v : 0), 0), [run.slotBonus]);
   const hasAnyStickyCard = useMemo(() => run.board.some(c => !c.isDud && !c.isFaceDown && isCardSticky(c)), [run.board]);
+  const turtleSlot = run.passive.turtleSlot;
+  const turtleSpotDamage = run.passive.turtleSpotDamage;
+  const turtleSpotMisses = run.passive.turtleSpotMisses;
   const turtleSpotOverlay = useMemo(() => {
-    const slot = run.passive.turtleSlot;
-    if (slot === null || slot < 0 || slot >= run.board.length) return null;
+    if (turtleSlot === null || turtleSlot < 0 || turtleSlot >= run.board.length) return null;
     return {
-      slot,
-      damage: run.passive.turtleSpotDamage,
-      misses: run.passive.turtleSpotMisses,
-      maxMisses: Math.max(1, Math.round(passiveTuningOf(run, 'cairn.shatterMisses') || 3)),
+      slot: turtleSlot,
+      damage: turtleSpotDamage,
+      misses: turtleSpotMisses,
+      maxMisses: Math.max(1, Math.round(passiveTuningOf(runRef.current, 'cairn.shatterMisses') || 3)),
     };
-  }, [run]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- passiveTuningOf reads runRef.current, invalidated by weaponEvolutions & blankEvolutionRules
+  }, [turtleSlot, turtleSpotDamage, turtleSpotMisses, run.board.length, run.weaponEvolutions, run.blankEvolutionRules]);
   const hasAnySynergyItems = purityLive || Boolean(run.simplified) || run.doubleNext > 0 || run.nextSetMultiplier > 1 || selfShadingActive || totalSlotBonus > 0 || hasTrickGearChips(gearMods);
   const hasSynergyChips = !inlineSynergyOnBelt && hasAnySynergyItems;
   const thumbZoneGuarded = !isWide && (run.parry?.phase === 'windup' || boardSelectedCount > 0);
@@ -1683,6 +1805,7 @@ const AdventureRun: React.FC<Props> = ({
   }, [isCompactGrid, stage.w, isWide, boardMaxWidth, hudPanelW, boardRows]);
 
   const openScoreInspect = useCallback(() => openHudInspect({ kind: 'score' }), [openHudInspect]);
+  const openFoeInspect = useCallback(() => openHudInspect({ kind: 'foe' }), [openHudInspect]);
   const scoreBarPress = canInspectScoreBar ? openScoreInspect : undefined;
   const closeHudInspect = useCallback(() => setHudInspect(null), []);
   const handleSelectedCount = useCallback((c: number) => {
@@ -1949,7 +2072,7 @@ const AdventureRun: React.FC<Props> = ({
     <View style={[st.counterTrayWrap, boardMaxWidth ? { maxWidth: boardMaxWidth } : null]}>
       <Anchor name="counterBar" style={st.counterTrayAnchor}>
         <SpotlightTarget id="combat:parry-bar" style={st.counterTrayAnchor}>
-          <ParryIntentBar {...parryProps} guardPress={thumbZoneGuarded} onPress={() => openHudInspect({ kind: 'foe' })} />
+          <ParryIntentBar {...parryProps} guardPress={thumbZoneGuarded} onPress={openFoeInspect} />
         </SpotlightTarget>
       </Anchor>
     </View>
@@ -2081,6 +2204,8 @@ const AdventureRun: React.FC<Props> = ({
     </MotionModal>
   );
 
+  const stageLive = appActive && !halted && !ended && !defeatOverlay && !fx.cutIn;
+
   return (
     <AnchorsProvider value={anchors} quiet={!effects} skipFoeJump>
     <View style={[st.root, { backgroundColor: '#EFE6D5', paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom }]} onLayout={handleStageLayout}>
@@ -2099,7 +2224,7 @@ const AdventureRun: React.FC<Props> = ({
 
           <View testID="run-stage" style={[st.stage, compactStage && st.stageCompact, usePortrait4Band && st.stageFullBleed, { height: stageH, backgroundColor: biome.colors.sky }]}>
             <View pointerEvents="none" style={[st.stageClip, usePortrait4Band && st.stageClipFullBleed]}>
-              <StageBackdrop biomeId={effectiveLevel.biome} skyColor={biome.colors.sky} groundColor={biome.colors.ground} inkColor={biome.colors.ink} compact={compactStage} hideBottomLip={usePortrait4Band && showPortraitActionDock} />
+              <StageBackdrop biomeId={effectiveLevel.biome} skyColor={biome.colors.sky} groundColor={biome.colors.ground} inkColor={biome.colors.ink} compact={compactStage} hideBottomLip={usePortrait4Band && showPortraitActionDock} isLive={stageLive} />
             </View>
             {coopToast && !ended && (
               <View pointerEvents="none" style={st.coopToastWrap} testID="coop-callout-toast">
@@ -2120,13 +2245,13 @@ const AdventureRun: React.FC<Props> = ({
                 <View style={[st.stageSide, (usePortrait4Band ? !coopSession : compactStage && !isShortLandscape) && st.stageSideCompact]}>
                   <Anchor name="fighter">
                     <View style={{ position: 'relative', width: fighterSize, height: fighterSize }}>
-                      <FighterBuildAura theme={buildTheme} size={fighterSize} quiet={!effects || reducedMotion} testID="adventure-run-fighter-aura" />
+                      <FighterBuildAura theme={buildTheme} size={fighterSize} quiet={!effects || reducedMotion || !stageLive} pulseKey={run.matches} testID="adventure-run-fighter-aura" />
                       <FighterAvatar
                         testID="adventure-run-fighter" character={run.fighter} size={fighterSize} health={fighterHealth} maxHealth={fighterMaxHealth}
                         mood={fighterMood} reaction={conductor.reaction} streak={conductor.streak} isParryWindow={isParryWindup} hasShield={hasShieldBuffer}
                         cheerReleaseMs={leadImpactMs}
                         loadoutOverride={replayDriver ? (replayDriver.loadoutOverride === null ? EMPTY_REPLAY_WARDROBE : replayDriver.loadoutOverride) : undefined}
-                        animate={appActive} quiet={!effects} interactive={!isReplayClean}
+                        animate={stageLive} quiet={!effects} interactive={!isReplayClean}
                       />
                     </View>
                   </Anchor>
@@ -2190,7 +2315,7 @@ const AdventureRun: React.FC<Props> = ({
                   <EnemyAvatar
                     testID="adventure-run-enemy" enemy={foeAvatarEnemy} size={foeSize} hp={run.foeHp} maxHp={run.foeMaxHp} mood={enemyMood}
                     variant="full" reaction={enemyConductor.reaction} lastHitDamage={enemyConductor.lastHitDamage} hitReactionNonce={enemyConductor.hitReactionNonce}
-                    hitTier={enemyConductor.reaction?.hitTier} hitKind={enemyConductor.reaction?.hitKind} hideImpactStars animate={appActive} quiet={!effects} interactive
+                    hitTier={enemyConductor.reaction?.hitTier} hitKind={enemyConductor.reaction?.hitKind} hideImpactStars animate={stageLive} quiet={!effects} interactive
                   />
                 </View>
               </Anchor>

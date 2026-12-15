@@ -8,7 +8,7 @@
  *   stamps (1–2 `drawImage` blits/particle, zero per-frame vector path tessellation).
  * - On-demand dormant rAF loop gated by `useAppActive()` with `cancelAnimationFrame` cleanup.
  */
-import React, { memo, useEffect, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useRef } from 'react';
 import { useAppActive } from '@/hooks/useAppActive';
 import { effectiveCanvasSlow } from '../clock';
 import { DopamineParticleEngine } from './particleEngine';
@@ -55,6 +55,8 @@ export const scaleCanvasFrameDtMs = (elapsedRealMs: number, clockSlow: number): 
 };
 
 const MAX_ENGINE_SUBSTEP_MS = 25;
+/** Cap active VFX bursts to 60fps so 120Hz ProMotion doesn't double GPU/Canvas2D work. */
+const MIN_BURST_FRAME_MS = 15.5;
 const MAX_TRACKED_BURST_IDS = 400;
 
 const nowMs = (): number =>
@@ -62,7 +64,11 @@ const nowMs = (): number =>
 
 const resolveCanvasDpr = (width: number): number => {
   if (typeof window === 'undefined' || typeof window.devicePixelRatio !== 'number') return 1;
-  const isMobile = width <= 520 || (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+  const isMobile =
+    width <= 520 ||
+    Math.min(window.innerWidth || width, window.innerHeight || 9999) <= 520 ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+    (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
   return Math.min(isMobile ? 1.5 : 2, Math.max(1, window.devicePixelRatio));
 };
 
@@ -97,6 +103,9 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
   const backendRef = useRef<VfxRenderBackend>('canvas2d-vector');
   const overlay2dDirtyRef = useRef(false);
   const glDirtyRef = useRef(false);
+  const canvas2dVisibleRef = useRef(false);
+  const glCanvasVisibleRef = useRef(false);
+  const unmountedRef = useRef(false);
 
   const engineRef = useRef<DopamineParticleEngine | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set());
@@ -106,16 +115,45 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
   const dimsRef = useRef({ width, height, dpr: 1, pixelW: 1, pixelH: 1 });
   const canRunRef = useRef(canRun);
 
-  const stopRaf = () => {
+  const setCanvas2dVisible = useCallback((visible: boolean) => {
+    canvas2dVisibleRef.current = visible;
+    const el = canvas2dRef.current;
+    if (el) {
+      const next = visible ? 'visible' : 'hidden';
+      if (el.style.visibility !== next) el.style.visibility = next;
+    }
+  }, []);
+
+  const setGlCanvasVisible = useCallback((visible: boolean) => {
+    glCanvasVisibleRef.current = visible;
+    const el = glCanvasRef.current;
+    if (el) {
+      const next = visible ? 'visible' : 'hidden';
+      if (el.style.visibility !== next) el.style.visibility = next;
+    }
+  }, []);
+
+  const setCanvas2dNode = useCallback((node: HTMLCanvasElement | null) => {
+    if (canvas2dRef.current !== node) ctx2dRef.current = null;
+    canvas2dRef.current = node;
+    if (node) node.style.visibility = canvas2dVisibleRef.current ? 'visible' : 'hidden';
+  }, []);
+
+  const setGlCanvasNode = useCallback((node: HTMLCanvasElement | null) => {
+    glCanvasRef.current = node;
+    if (node) node.style.visibility = glCanvasVisibleRef.current ? 'visible' : 'hidden';
+  }, []);
+
+  const stopRaf = useCallback(() => {
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
     }
     lastTsRef.current = null;
-  };
+  }, []);
 
   /** Initialize 2D + optional hardware WebGL2 surfaces outside the rAF loop. */
-  const initSurfaces = (w: number, h: number, dpr: number) => {
+  const initSurfaces = useCallback((w: number, h: number, dpr: number) => {
     const glCanvas = glCanvasRef.current;
     if (glCanvas && w > 0 && h > 0 && !glFailedRef.current) {
       const glPixelW = Math.max(1, Math.round(w * dpr));
@@ -123,7 +161,7 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
       if (glCanvas.width !== glPixelW) glCanvas.width = glPixelW;
       if (glCanvas.height !== glPixelH) glCanvas.height = glPixelH;
       if (!glRendererRef.current || glRendererRef.current.isContextLost()) {
-        glRendererRef.current?.dispose();
+        glRendererRef.current?.dispose(false);
         const nextGl = WebGLPaperRenderer.createForCanvas(glCanvas);
         if (nextGl) {
           glRendererRef.current = nextGl;
@@ -131,12 +169,21 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
         } else {
           glRendererRef.current = null;
           glFailedRef.current = true;
+          // Shrink unused GL canvas so fallback mode allocates zero full-screen WebGL backing store
+          glCanvas.width = 1;
+          glCanvas.height = 1;
+          setGlCanvasVisible(false);
           backendRef.current = getCanvas2DSpriteCache() ? 'canvas2d-atlas' : 'canvas2d-vector';
         }
       } else {
         backendRef.current = 'webgl2';
       }
     } else {
+      if (glCanvas && glFailedRef.current) {
+        if (glCanvas.width !== 1) glCanvas.width = 1;
+        if (glCanvas.height !== 1) glCanvas.height = 1;
+        setGlCanvasVisible(false);
+      }
       backendRef.current = glRendererRef.current && !glRendererRef.current.isContextLost()
         ? 'webgl2'
         : getCanvas2DSpriteCache() ? 'canvas2d-atlas' : 'canvas2d-vector';
@@ -164,23 +211,26 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
     if (engineRef.current) {
       engineRef.current.setSoftwareFallbackCap(isGl ? null : 480);
     }
-  };
+  }, [setGlCanvasVisible]);
 
   useEffect(() => {
     const glCanvas = glCanvasRef.current;
     if (!glCanvas) return;
     const onLost = (e: Event) => {
+      if (unmountedRef.current) return;
       e.preventDefault();
-      glRendererRef.current?.dispose();
+      glRendererRef.current?.dispose(false);
       glRendererRef.current = null;
       glFailedRef.current = true;
+      glDirtyRef.current = false;
+      setGlCanvasVisible(false);
       backendRef.current = getCanvas2DSpriteCache() ? 'canvas2d-atlas' : 'canvas2d-vector';
       engineRef.current?.setSoftwareFallbackCap(480);
       initSurfaces(dimsRef.current.width, dimsRef.current.height, 1);
     };
     glCanvas.addEventListener('webglcontextlost', onLost, false);
     return () => { glCanvas.removeEventListener('webglcontextlost', onLost, false); };
-  }, [active, reduced]);
+  }, [active, reduced, initSurfaces, setGlCanvasVisible]);
 
   useEffect(() => {
     canRunRef.current = canRun;
@@ -195,33 +245,44 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
     if (!canRun) {
       stopRaf();
       engineRef.current?.clear();
-      const ctx = ctx2dRef.current;
-      if (ctx) {
-        const effDpr = dimsRef.current.dpr;
-        ctx.setTransform(effDpr, 0, 0, effDpr, 0, 0);
-        ctx.clearRect(0, 0, width, height);
+      if (overlay2dDirtyRef.current) {
+        const ctx = ctx2dRef.current;
+        if (ctx) {
+          const effDpr = dimsRef.current.dpr;
+          ctx.setTransform(effDpr, 0, 0, effDpr, 0, 0);
+          ctx.clearRect(0, 0, width, height);
+        }
+        overlay2dDirtyRef.current = false;
       }
-      overlay2dDirtyRef.current = false;
-      if (glRendererRef.current && !glRendererRef.current.isContextLost()) {
+      if (glDirtyRef.current && glRendererRef.current && !glRendererRef.current.isContextLost()) {
         glRendererRef.current.clear(dimsRef.current.pixelW, dimsRef.current.pixelH);
       }
       glDirtyRef.current = false;
+      setCanvas2dVisible(false);
+      setGlCanvasVisible(false);
       if (engineRef.current) publishMetrics(engineRef.current, backendRef.current);
+    } else if (!engineRef.current || engineRef.current.isIdle()) {
+      setCanvas2dVisible(false);
+      setGlCanvasVisible(false);
     }
-  }, [canRun, width, height, edgeBounce]);
+  }, [canRun, width, height, edgeBounce, initSurfaces, stopRaf, setCanvas2dVisible, setGlCanvasVisible]);
 
   useEffect(() => {
     if (!canRun || (bursts.length === 0 && allyVolleys.length === 0)) return;
     const engine = engineRef.current ?? (engineRef.current = new DopamineParticleEngine());
-    const d = dimsRef.current;
-    initSurfaces(d.width, d.height, resolveCanvasDpr(d.width));
-    engine.setViewport(d.width, d.height);
-    engine.setEdgeBounce(edgeBounce);
-    engine.setSoftwareFallbackCap(backendRef.current === 'webgl2' ? null : 480);
-
     const addedBursts = enqueueUnseen(bursts, seenIdsRef, b => engine.enqueue(b));
     const addedAllies = enqueueUnseen(allyVolleys, seenAllyIdsRef, v => engine.enqueueAllyVolley(v));
-    if (!addedBursts && !addedAllies && engine.isIdle()) return;
+
+    // Skip redundant surface checks & metrics updates when beats prune while idle or loop is already ticking
+    if (!addedBursts && !addedAllies && (engine.isIdle() || rafIdRef.current !== null)) return;
+
+    const d = dimsRef.current;
+    if (!ctx2dRef.current || (!glRendererRef.current && !glFailedRef.current)) {
+      initSurfaces(d.width, d.height, resolveCanvasDpr(d.width));
+    }
+    engine.setViewport(dimsRef.current.width, dimsRef.current.height);
+    engine.setEdgeBounce(edgeBounce);
+    engine.setSoftwareFallbackCap(backendRef.current === 'webgl2' ? null : 480);
 
     publishMetrics(engine, backendRef.current);
     if (engine.isIdle() || rafIdRef.current !== null) return;
@@ -230,18 +291,31 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
     const tick = (): void => {
       rafIdRef.current = null;
       const eng = engineRef.current;
-      if (!canRunRef.current || !eng) { lastTsRef.current = null; return; }
+      if (!canRunRef.current || !eng) {
+        lastTsRef.current = null;
+        setCanvas2dVisible(false);
+        setGlCanvasVisible(false);
+        return;
+      }
 
       const now = nowMs();
       const prev = lastTsRef.current;
-      lastTsRef.current = now;
       if (prev !== null) {
-        let remDtMs = scaleCanvasFrameDtMs(now - prev, effectiveCanvasSlow());
+        const elapsedRealMs = now - prev;
+        // Cap burst rendering to <= 60fps on 90–120Hz ProMotion displays without skipping 60Hz or 0ms test ticks
+        if (elapsedRealMs > 0 && elapsedRealMs < MIN_BURST_FRAME_MS) {
+          rafIdRef.current = requestAnimationFrame(tick);
+          return;
+        }
+        lastTsRef.current = now;
+        let remDtMs = scaleCanvasFrameDtMs(elapsedRealMs, effectiveCanvasSlow());
         while (remDtMs > 0) {
           const stepDt = Math.min(MAX_ENGINE_SUBSTEP_MS, remDtMs);
           eng.step(stepDt);
           remDtMs -= stepDt;
         }
+      } else {
+        lastTsRef.current = now;
       }
 
       const { width: w, height: h, dpr, pixelW, pixelH } = dimsRef.current;
@@ -251,12 +325,15 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
       if (glr && !glr.isContextLost()) {
         // Fast Path #1: Hardware WebGL2 instanced quads for all particles/shadows/streaks
         eng.renderWebGL(glr, w, h, pixelW, pixelH);
-        glDirtyRef.current = glr.particleCount > 0 || glr.streakCount > 0;
+        const hasGl = glr.particleCount > 0 || glr.streakCount > 0;
+        glDirtyRef.current = hasGl;
+        setGlCanvasVisible(hasGl);
 
-        // Low-count 2D canvas ONLY draws/clears when vector signatures/tethers/trails exist
+        // Low-count 2D canvas ONLY draws/clears/shows when vector signatures/tethers/trails exist
         if (ctx2d) {
           const has2d = eng.hasOverlay2DVisuals();
           if (has2d) {
+            setCanvas2dVisible(true);
             ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
             eng.renderOverlay2D(ctx2d, w, h);
             overlay2dDirtyRef.current = true;
@@ -264,13 +341,20 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
             ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
             ctx2d.clearRect(0, 0, w, h);
             overlay2dDirtyRef.current = false;
+            setCanvas2dVisible(false);
+          } else {
+            setCanvas2dVisible(false);
           }
         }
       } else if (ctx2d) {
         // Fast Path #2: Pre-baked HiDPI Canvas2D Sprite-Stamp Cache fallback
+        setGlCanvasVisible(false);
+        const stillActive = !eng.isIdle();
+        if (stillActive) setCanvas2dVisible(true);
         ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
         eng.render(ctx2d, w, h);
-        overlay2dDirtyRef.current = !eng.isIdle();
+        overlay2dDirtyRef.current = stillActive;
+        if (!stillActive) setCanvas2dVisible(false);
       }
 
       publishMetrics(eng, backendRef.current);
@@ -281,21 +365,34 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
           glr.clear(pixelW, pixelH);
           glDirtyRef.current = false;
         }
+        if (overlay2dDirtyRef.current && ctx2d) {
+          ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx2d.clearRect(0, 0, w, h);
+          overlay2dDirtyRef.current = false;
+        }
+        setCanvas2dVisible(false);
+        setGlCanvasVisible(false);
         return;
       }
       rafIdRef.current = requestAnimationFrame(tick);
     };
 
     rafIdRef.current = requestAnimationFrame(tick);
-  }, [bursts, allyVolleys, canRun, edgeBounce]);
+  }, [bursts, allyVolleys, canRun, edgeBounce, initSurfaces, setCanvas2dVisible, setGlCanvasVisible]);
 
-  useEffect(() => () => {
-    stopRaf();
-    ctx2dRef.current = null;
-    glRendererRef.current?.dispose();
-    glRendererRef.current = null;
-    engineRef.current?.clear();
-  }, []);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      stopRaf();
+      ctx2dRef.current = null;
+      canvas2dVisibleRef.current = false;
+      glCanvasVisibleRef.current = false;
+      glRendererRef.current?.dispose(true);
+      glRendererRef.current = null;
+      engineRef.current?.clear();
+    };
+  }, [stopRaf]);
 
   if (!active || reduced) return null;
 
@@ -312,8 +409,8 @@ export const DopamineCanvas: React.FC<DopamineCanvasProps> = memo(function Dopam
 
   return (
     <div data-testid="dopamine-max-canvas" style={layerStyle}>
-      <canvas ref={canvas2dRef} style={layerStyle} />
-      <canvas ref={glCanvasRef} style={layerStyle} />
+      <canvas ref={setCanvas2dNode} style={layerStyle} />
+      <canvas ref={setGlCanvasNode} style={layerStyle} />
     </div>
   );
 });

@@ -215,7 +215,10 @@ const SpireMode: React.FC<Props> = ({
     initialCoopCode, initialCoopServer, selectedFighter: coopFighter,
     ascension: coopAscension, seed: coopSeed, run: coopRun, inSetup, onSetCoopRun: handleSetCoopRun,
   });
-  useKeepAwake(!inSetup || Boolean(coop.roomCode), 'trioevo-summit');
+  useKeepAwake(
+    Boolean(coop.roomCode) && run?.phase !== 'victory' && run?.phase !== 'defeat',
+    'trioevo-summit'
+  );
 
   useEffect(() => {
     if (coop.isCoopClimbActive && coopRun) coop.syncHearts(coopRun.hearts, coopRun.maxHearts);

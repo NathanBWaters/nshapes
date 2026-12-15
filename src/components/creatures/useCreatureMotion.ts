@@ -243,11 +243,15 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
 
   const { easing, drift, poseSprings } = config;
 
+  // Pace calm idle loops at TrioEvo's native 12fps papercraft cadence (`CREATURE_STEP_FPS`) so alien
+  // standee clocks and vector idles avoid 60–120Hz worklet/DOM churn; combat reactions boost to 60fps.
+  const motionTargetFps = activeReaction !== null ? 60 : CREATURE_STEP_FPS;
+
   useGuardedFrameCallback((frameInfo) => {
     'worklet';
     const dtMs = frameInfo.timeSincePreviousFrame;
     if (dtMs === null || dtMs <= 0) return;
-    const clampedDtMs = Math.min(dtMs, 50);
+    const clampedDtMs = Math.min(dtMs, 110);
     const dt = clampedDtMs / 1000;
 
     spriteClockMs.value += clampedDtMs;
@@ -255,11 +259,17 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
     spriteTempoSV.value = nextTempo;
     spriteIdleSec.value += dt * nextTempo;
 
+    // Baked alien standee rigs skip vector sim updates altogether when no urgency tremor is active,
+    // keeping all downstream vector-rig & shadow `useAnimatedStyle` worklets dormant at idle.
+    if (atlasBakedIdle && targets.value.tremor === 0 && sim.value.tremorBlend === 0) {
+      return;
+    }
+
     const prevStepIdx = Math.floor(stepElapsedSec.value * CREATURE_STEP_FPS);
     const nextElapsed = (stepElapsedSec.value + dt) % 10000;
     stepElapsedSec.value = nextElapsed;
     stepAccumSec.value += dt;
-    if (Math.floor(nextElapsed * CREATURE_STEP_FPS) === prevStepIdx && stepAccumSec.value < CREATURE_STEP_SEC) return;
+    if (Math.floor(nextElapsed * CREATURE_STEP_FPS) === prevStepIdx && stepAccumSec.value < CREATURE_STEP_SEC - 0.002) return;
 
     const stepDt = stepAccumSec.value > 0.1 ? 0.1 : stepAccumSec.value;
     stepAccumSec.value = 0;
@@ -270,7 +280,8 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
       const tgt = targets.value;
       if (atlasBakedIdle) {
         cur.wagHz = expApproach(cur.wagHz, tgt.rates.wagHz, easing.wagHz, stepDt);
-        cur.tremorBlend = expApproach(cur.tremorBlend, tgt.tremor, easing.tremor, stepDt);
+        const nextTremor = expApproach(cur.tremorBlend, tgt.tremor, easing.tremor, stepDt);
+        cur.tremorBlend = tgt.tremor === 0 && nextTremor < 0.001 ? 0 : nextTremor;
         cur.wagPhase = advancePhase(cur.wagPhase, cur.wagHz, stepDt);
         return cur;
       }
@@ -303,7 +314,7 @@ export function useCreatureMotion<Mood extends string, Reaction extends string>(
 
     if (typeof sim.modify === 'function') sim.modify(stepSim);
     else if (sim.value) stepSim(sim.value);
-  }, animate, 'useCreatureMotion');
+  }, animate, 'useCreatureMotion', motionTargetFps);
 
   const playReaction = useCallback(
     (type: Reaction, meta?: { hitTier?: HitTier; hitKind?: HitKind; moveKind?: string; cheerReleaseMs?: number }) => {

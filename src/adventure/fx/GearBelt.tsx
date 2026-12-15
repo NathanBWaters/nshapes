@@ -1,7 +1,7 @@
 /** Held weapons HUD row (`GearBelt`) with trigger badges and 5-state per-weapon Evolution indicators. */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { PaperTextureLayer } from '@/components/papercraft';
 import { WeaponAvatar } from '@/components/weapons';
@@ -17,7 +17,7 @@ import { EVOLUTION_CHASSIS } from '../engine/sources';
 import type { BeltBadge, SetIgnition } from '../types';
 import { isLiveEvoPermanent, type EvolutionLiveStateVM } from '../ui/evolutionViewModel';
 import { Anchor, useBump } from './anchors';
-import { cancelAll, clamp, usePulseOpacity, useScaleStyle } from './fxShared';
+import { cancelAll, clamp, useScaleStyle } from './fxShared';
 
 export type { EvolutionLiveStateVM };
 
@@ -135,16 +135,56 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
     return undefined;
   }, [phase, evo?.progress, isActive, isPermanent, ascensionTier, overchargeProgress, motionOn, slotScale]);
 
-  const anticipationRimStyle = usePulseOpacity(isAlmostReady, liveLoopsOn, 0.65, 0.22, 0.95, MS.hero);
-  const urgentRimStyle = usePulseOpacity(isUrgent, liveLoopsOn, 0.55, 0.2, 0.95, MS.move);
-
+  const hasEvo = Boolean(evo);
   const evoProgress = evo?.progress ?? 0, evoTarget = evo?.target ?? 1, activeRem = evo?.activeRemainingMs ?? 0, activeDur = evo?.activeDurationMs ?? 1, cdRem = evo?.cooldownRemainingMs ?? 0;
+  const activeRemRef = useRef(activeRem);
+  activeRemRef.current = activeRem;
+  const cdRemRef = useRef(cdRem);
+  cdRemRef.current = cdRem;
+
+  // Finite opacity rim pulses (settle bright with 0 idle RAFs instead of pinning ProMotion)
+  const anticipationOp = useSharedValue(0);
   useEffect(() => {
-    if (!evo) { cancelAnimation(railScaleX); railScaleX.value = 0; return; }
+    if (!isAlmostReady || !liveLoopsOn) {
+      cancelAnimation(anticipationOp);
+      anticipationOp.value = isAlmostReady ? 0.72 : 0;
+      return;
+    }
+    anticipationOp.value = 0.24;
+    anticipationOp.value = withSequence(
+      withRepeat(withTiming(0.95, { duration: MS.hero, easing: EASE.drift }), 5, true),
+      withTiming(0.78, { duration: MS.quick, easing: EASE.drift }),
+    );
+    return () => cancelAnimation(anticipationOp);
+  }, [isAlmostReady, evoProgress, liveLoopsOn, anticipationOp]);
+  const anticipationRimStyle = useAnimatedStyle(() => ({ opacity: anticipationOp.value }));
+
+  const urgentOp = useSharedValue(0);
+  useEffect(() => {
+    if (!isUrgent || !liveLoopsOn) {
+      cancelAnimation(urgentOp);
+      urgentOp.value = isUrgent ? 0.65 : 0;
+      return;
+    }
+    urgentOp.value = 0.22;
+    urgentOp.value = withSequence(
+      withRepeat(withTiming(0.95, { duration: MS.move, easing: EASE.drift }), 5, true),
+      withTiming(0.82, { duration: MS.quick, easing: EASE.drift }),
+    );
+    return () => cancelAnimation(urgentOp);
+  }, [isUrgent, liveLoopsOn, urgentOp]);
+  const urgentRimStyle = useAnimatedStyle(() => ({ opacity: urgentOp.value }));
+
+  // Primary rail animation: starts a single smooth finite withTiming on phase/progress/pause transitions
+  // (does NOT tear down and restart on every 250ms simulation tick).
+  useEffect(() => {
+    if (!hasEvo) { cancelAnimation(railScaleX); railScaleX.value = 0; return; }
     if (isActive && isOneShot) { cancelAnimation(railScaleX); railScaleX.value = 1; return; }
     if ((isActive && !isPermanent) || isCooldown) {
-      const rem = isCooldown ? cdRem : activeRem, tot = isCooldown ? EVOLUTION_CHASSIS.defaultCooldownMs : activeDur;
-      cancelAnimation(railScaleX); railScaleX.value = clamp(rem / Math.max(1, tot), 0, 1);
+      const rem = isCooldown ? cdRemRef.current : activeRemRef.current;
+      const tot = isCooldown ? EVOLUTION_CHASSIS.defaultCooldownMs : activeDur;
+      cancelAnimation(railScaleX);
+      railScaleX.value = clamp(rem / Math.max(1, tot), 0, 1);
       if (liveLoopsOn && rem > 0) railScaleX.value = withTiming(0, { duration: rem, easing: EASE.linear });
       return () => cancelAnimation(railScaleX);
     }
@@ -152,7 +192,24 @@ const BeltItem: React.FC<BeltItemProps> = memo(function BeltItem({
     if (motionOn) railScaleX.value = withTiming(frac, { duration: MS.quick, easing: EASE.state });
     else { cancelAnimation(railScaleX); railScaleX.value = frac; }
     return () => cancelAnimation(railScaleX);
-  }, [evo, isActive, isPermanent, isOneShot, isCooldown, overchargeProgress, overchargeTarget, evoProgress, evoTarget, activeRem, activeDur, cdRem, liveLoopsOn, motionOn, railScaleX]);
+  }, [hasEvo, isActive, isPermanent, isOneShot, isCooldown, overchargeProgress, overchargeTarget, evoProgress, evoTarget, activeDur, liveLoopsOn, motionOn, railScaleX]);
+
+  // Drift-only sync for timed drain & cooldown (handles pause snaps or duration extensions)
+  useEffect(() => {
+    if (!hasEvo) return;
+    if ((isActive && !isPermanent && !isOneShot) || isCooldown) {
+      const rem = isCooldown ? cdRem : activeRem;
+      const tot = isCooldown ? EVOLUTION_CHASSIS.defaultCooldownMs : activeDur;
+      const frac = clamp(rem / Math.max(1, tot), 0, 1);
+      if (!liveLoopsOn) {
+        railScaleX.value = frac;
+      } else if (Math.abs(railScaleX.value - frac) > 0.12) {
+        cancelAnimation(railScaleX);
+        railScaleX.value = frac;
+        if (rem > 0) railScaleX.value = withTiming(0, { duration: rem, easing: EASE.linear });
+      }
+    }
+  }, [hasEvo, isActive, isPermanent, isOneShot, isCooldown, activeRem, activeDur, cdRem, liveLoopsOn, railScaleX]);
 
   const badgeStyle = useAnimatedStyle(() => ({ opacity: badgeOp.value, transform: [{ translateY: badgeY.value }, { scale: badgeScale.value }] }));
   const slotAnimStyle = useScaleStyle(slotScale);

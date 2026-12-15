@@ -184,7 +184,10 @@ const CoopAllyHud: React.FC<CoopAllyHudProps> = ({
   useEffect(() => {
     cancelAnimation(rescuePulse);
     if (!shouldPulseRescue) { rescuePulse.value = 1; return; }
-    rescuePulse.value = withRepeat(withSequence(withTiming(1.06, { duration: MS.move, easing: EASE.drift }), withTiming(0.98, { duration: MS.move, easing: EASE.drift })), -1, true);
+    rescuePulse.value = withSequence(
+      withRepeat(withSequence(withTiming(1.06, { duration: MS.move, easing: EASE.drift }), withTiming(0.98, { duration: MS.move, easing: EASE.drift })), 4, true),
+      withTiming(1, { duration: MS.quick, easing: EASE.drift }),
+    );
     return () => cancelAnimation(rescuePulse);
   }, [shouldPulseRescue, rescuePulse]);
   const rescueAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: rescuePulse.value }] }));

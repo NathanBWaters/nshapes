@@ -74,11 +74,13 @@ const BASE_RESET_CSS = ['*,*::before,*::after{box-sizing:border-box;}', 'html,bo
 let cachedForeignObjectClean: boolean | null = null;
 let inFlightForeignObjectProbe: Promise<boolean> | null = null;
 let cachedSupportsWebpEncode: boolean | null = null;
+let cachedSupportsCanvasCaptureStream: boolean | null = null;
 
 export function resetVideoCaptureCapabilityCacheForTest(): void {
   cachedForeignObjectClean = null;
   inFlightForeignObjectProbe = null;
   cachedSupportsWebpEncode = null;
+  cachedSupportsCanvasCaptureStream = null;
 }
 
 function makeCanvas(width: number, height: number): HTMLCanvasElement {
@@ -107,8 +109,13 @@ export function detectSupportedVideoMimeType(): string | null {
   return PREFERRED_MIME_TYPES.find(mime => { try { return MR.isTypeSupported(mime); } catch { return false; } }) ?? null;
 }
 
-const canvasHasCaptureStream = (): boolean =>
-  typeof (document.createElement('canvas') as HTMLCanvasElement & { captureStream?: unknown }).captureStream === 'function';
+const canvasHasCaptureStream = (): boolean => {
+  if (cachedSupportsCanvasCaptureStream === null) {
+    cachedSupportsCanvasCaptureStream =
+      typeof (document.createElement('canvas') as HTMLCanvasElement & { captureStream?: unknown }).captureStream === 'function';
+  }
+  return cachedSupportsCanvasCaptureStream;
+};
 
 export function isOnDeviceVideoCaptureSupported(): boolean {
   if (Platform.OS !== 'web' || typeof document === 'undefined' || typeof XMLSerializer === 'undefined') return false;

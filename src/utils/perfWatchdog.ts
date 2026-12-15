@@ -6,7 +6,13 @@ export type PerfViolationKind =
   | 'excessive-frame-loops' | 'background-frame-loop' | 'background-interval' | 'background-audio' | 'render-storm';
 
 export interface PerfViolation { kind: PerfViolationKind; detail: string; atMs: number; }
-export interface PerfAudioStatus { state: string; voiceCount: number; }
+export interface PerfAudioStatus {
+  state: string;
+  voiceCount: number;
+  idleSuspended?: boolean;
+  schedulerIntervalMs?: number;
+  musicDspActive?: boolean;
+}
 export interface PerfSnapshot {
   appActive: boolean;
   activeFrameLoops: number;

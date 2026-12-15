@@ -2,16 +2,22 @@ import { useContext, useEffect, useMemo, useState } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-const ZERO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
+type EdgeInsets = { top: number; right: number; bottom: number; left: number };
+
+const ZERO_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+const webEnvInsetCache = new Map<string, EdgeInsets>();
 
 /**
  * Reads numeric CSS `env(safe-area-inset-*)` values on web when available
- * (e.g. notched iPhones in landscape with `viewport-fit=cover`).
+ * (e.g. notched iPhones in landscape with `viewport-fit=cover`), cached per
+ * orientation & viewport dimensions to avoid repeated DOM probe layout reflows.
  */
-function readWebEnvSafeAreaInsets(): { top: number; right: number; bottom: number; left: number } {
+function readWebEnvSafeAreaInsets(cacheKey: string): EdgeInsets {
   if (typeof document === 'undefined' || typeof window === 'undefined' || !document.body) {
-    return { top: 0, right: 0, bottom: 0, left: 0 };
+    return ZERO_INSETS;
   }
+  const cached = webEnvInsetCache.get(cacheKey);
+  if (cached) return cached;
   try {
     const probe = document.createElement('div');
     probe.style.cssText =
@@ -22,16 +28,18 @@ function readWebEnvSafeAreaInsets(): { top: number; right: number; bottom: numbe
       'padding-left:env(safe-area-inset-left,0px);';
     document.body.appendChild(probe);
     const cs = window.getComputedStyle(probe);
-    const parsed = {
+    const parsed: EdgeInsets = {
       top: parseFloat(cs.paddingTop) || 0,
       right: parseFloat(cs.paddingRight) || 0,
       bottom: parseFloat(cs.paddingBottom) || 0,
       left: parseFloat(cs.paddingLeft) || 0,
     };
     document.body.removeChild(probe);
+    if (webEnvInsetCache.size >= 8) webEnvInsetCache.clear();
+    webEnvInsetCache.set(cacheKey, parsed);
     return parsed;
   } catch {
-    return { top: 0, right: 0, bottom: 0, left: 0 };
+    return ZERO_INSETS;
   }
 }
 
@@ -55,7 +63,10 @@ export function usePWASafeAreaInsets() {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const win = window;
     const vv = win.visualViewport;
-    const bump = () => setViewportTick((n) => n + 1);
+    const bump = () => {
+      webEnvInsetCache.clear();
+      setViewportTick((n) => n + 1);
+    };
     const hasWin = typeof win.addEventListener === 'function' && typeof win.removeEventListener === 'function';
     const hasVv = typeof vv?.addEventListener === 'function' && typeof vv?.removeEventListener === 'function';
     if (hasWin) win.addEventListener('orientationchange', bump, { passive: true });
@@ -73,7 +84,9 @@ export function usePWASafeAreaInsets() {
       return { top: insetTop, right: insetRight, bottom: insetBottom, left: insetLeft };
     }
 
-    const envInsets = readWebEnvSafeAreaInsets();
+    const vv = window.visualViewport;
+    const cacheKey = `${width}x${height}:${isLandscape ? 'L' : 'P'}:${Math.round(vv?.width ?? 0)}x${Math.round(vv?.height ?? 0)}`;
+    const envInsets = readWebEnvSafeAreaInsets(cacheKey);
     const top = Math.max(insetTop, envInsets.top);
     let bottom = Math.max(insetBottom, envInsets.bottom);
     let left = Math.max(insetLeft, envInsets.left);

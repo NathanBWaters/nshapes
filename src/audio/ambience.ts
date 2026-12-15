@@ -154,6 +154,7 @@ class BiomeAmbience {
         sources.push(crackleSrc);
       }
       this.active = { ctx, kind, hasCrackle: Boolean(spec.crackle), filter, outGain, lfo, lfoDepth, crackleFilter, crackleGain, sources, nodes };
+      chip.cancelIdleSuspend();
     } catch {
       stopSources(sources); disconnectNodes(nodes); this.teardown();
     }
@@ -183,10 +184,12 @@ class BiomeAmbience {
         try { s.stop(now + 0.025); } catch { try { s.stop(); } catch { /* already stopped */ } }
       }
       if (armed) this.fadingBeds.add(entry); else disconnectAll();
+      if (getIsAppActive()) chip.scheduleIdleSuspend();
       return;
     }
     stopSources(sources);
     disconnectAll();
+    if (!immediate && getIsAppActive()) chip.scheduleIdleSuspend();
   }
 }
 

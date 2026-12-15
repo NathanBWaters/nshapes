@@ -47,7 +47,12 @@ const suspendIfSilent = () => {
 export const setMusicEnabled = (on: boolean) => {
   const prev = audioFlags.music;
   audioFlags.music = on;
-  if (!on) { band.halt(); suspendIfSilent(); }
+  if (!on) {
+    band.halt();
+    if (band.current === 'title') ambience.stop();
+    suspendIfSilent();
+    if (!ambience.isPlaying) chip.scheduleIdleSuspend();
+  }
   else {
     const ctx = chip.liveContext;
     if (!ctx || ctx.state !== 'running') {
@@ -56,7 +61,7 @@ export const setMusicEnabled = (on: boolean) => {
       if (Platform.OS !== 'web' || ua?.isActive === true) unlockAudio();
     }
     if (prev && band.isPlaying) { notifyAudioUnlockListeners(); return; }
-    if (band.current) band.play(band.current); else ambience.sync();
+    if (band.current) band.play(band.current); else { chip.setMusicDspActive(true); ambience.sync(); }
   }
   notifyAudioUnlockListeners();
 };
@@ -105,6 +110,7 @@ const startPendingPlayback = (ctx: AudioContext, cushionSec = 2.2) => {
     unlockedLiveCtx = ctx; detachGestureListeners(); chip.markLiveRunning(ctx);
     if (band.current && audioFlags.music) { if (!band.isPlaying) band.play(band.current); else if (!alreadyUnlocked) band.cushion(cushionSec); }
     if (!alreadyUnlocked || !ambience.isPlaying) ambience.sync();
+    chip.scheduleIdleSuspend();
   } finally { syncingPlayback = false; }
   notifyAudioUnlockListeners();
 };
@@ -132,11 +138,12 @@ export const unlockAudio = () => {
     if (band.current && audioFlags.music && !band.isPlaying) band.play(band.current);
     return;
   }
+  const wasIdleSuspended = chip.isIdleSuspended;
   setAudioSessionType('playback');
   if (!chip.ensure(true, false)) return;
   const ctx = chip.liveContext;
   if (!ctx) return;
-  const needsSilentNudge = unlockedLiveCtx !== ctx || ctx.state !== 'running';
+  const needsSilentNudge = unlockedLiveCtx !== ctx || (ctx.state !== 'running' && !wasIdleSuspended);
   if (ctx.state !== 'running') resumeAndStart(ctx, 2.2); else startPendingPlayback(ctx, 2.2);
   if (needsSilentNudge) {
     try { const src = ctx.createBufferSource(); src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); src.connect(ctx.destination); src.start(0); } catch { /* ignore */ }
@@ -144,22 +151,45 @@ export const unlockAudio = () => {
 };
 
 const installGestureUnlock = () => {
+  chip.configureIdleSuspend(
+    () => !band.isPlaying && !ambience.isPlaying,
+    () => setAudioSessionType('ambient'),
+    () => setAudioSessionType('playback')
+  );
   chip.subscribeAutoplayState(() => {
     const ctx = chip.liveContext;
     if (ctx && ctx.state === 'running') { if (getIsAppActive() && (audioFlags.music || audioFlags.sfx)) startPendingPlayback(ctx, 1.8); }
-    else if (ctx && ctx.state !== 'running') { unlockedLiveCtx = null; if (getIsAppActive() && (audioFlags.music || audioFlags.sfx)) attachGestureListeners(); }
+    else if (ctx && ctx.state !== 'running' && !chip.isIdleSuspended) {
+      unlockedLiveCtx = null;
+      if (getIsAppActive() && (audioFlags.music || audioFlags.sfx)) attachGestureListeners();
+    }
     notifyAudioUnlockListeners();
   });
   subscribeAppActive((active) => {
     if (!active) { band.halt(); ambience.suspend(); chip.suspend(); unlockedLiveCtx = null; setAudioSessionType('ambient'); return; }
     if (!audioFlags.music && !audioFlags.sfx) return;
     const ctx = chip.liveContext;
+    const needsActivePlayback = Boolean(
+      (audioFlags.music && band.current) ||
+        (ambience.biome && getActiveAudioConfig().ambience.enabled)
+    );
     if (ctx && ctx.state !== 'closed') {
+      if (!needsActivePlayback && ctx.state === 'suspended') {
+        chip.markIdleSuspended();
+        setAudioSessionType('ambient');
+        return;
+      }
       setAudioSessionType('playback');
       if (ctx.state === 'running') startPendingPlayback(ctx, 1.6); else { attachGestureListeners(); resumeAndStart(ctx, 1.6); }
     } else { attachGestureListeners(); if (chip.ctx) ambience.sync(); }
   });
-  registerAudioInspector(() => ({ state: chip.liveContext?.state ?? 'uninitialized', voiceCount: chip.voiceCount }));
+  registerAudioInspector(() => ({
+    state: chip.liveContext?.state ?? 'uninitialized',
+    voiceCount: chip.voiceCount,
+    idleSuspended: chip.isIdleSuspended,
+    schedulerIntervalMs: band.schedulerIntervalMs,
+    musicDspActive: chip.isMusicDspActive,
+  }));
   attachGestureListeners();
 };
 

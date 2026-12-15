@@ -685,23 +685,26 @@ interface Props {
   landSeq?: number; impactMs?: number; guardPress?: boolean; onPress?: () => void;
 }
 
-const FlameTongue: React.FC<{ color: string; offset: number; delay: number; active: boolean }> = ({ color, offset, delay, active }) => {
+const FlameTongue = memo(function FlameTongue({
+  color, offset, delay, active, triggerId = 0,
+}: { color: string; offset: number; delay: number; active: boolean; triggerId?: number }) {
   const appActive = useAppActive();
   const running = active && appActive;
   const bob = useSharedValue(0);
   useEffect(() => {
     if (!running) { cancelAnimation(bob); bob.value = 0; return; }
     const t = setTimeout(() => {
-      bob.value = withRepeat(withSequence(withTiming(1, { duration: MS.quick, easing: EASE.drift }), withTiming(0, { duration: MS.quick + 20, easing: EASE.drift })), -1);
+      // Crisp 4-flicker blazing burst per big hit, then rests warm at 0 idle RAFs
+      bob.value = withRepeat(withSequence(withTiming(1, { duration: MS.quick, easing: EASE.drift }), withTiming(0, { duration: MS.quick + 20, easing: EASE.drift })), 4);
     }, delay);
     return () => { clearTimeout(t); cancelAnimation(bob); };
-  }, [running, delay, bob]);
+  }, [running, delay, triggerId, bob]);
   const anim = useAnimatedStyle(() => ({
     opacity: 0.72 + bob.value * 0.28,
     transform: [{ translateY: -bob.value * 2.5 }, { scaleY: 0.85 + bob.value * 0.3 }, { rotate: `${offset > 0 ? 8 : -8}deg` }],
   }));
   return <Animated.View pointerEvents="none" style={[st.flame, { backgroundColor: color, left: `${50 + offset}%` as unknown as number }, anim]} />;
-};
+});
 
 const primedRunSignature = (run: RunState | undefined): string => {
   if (!run) return '';
@@ -865,7 +868,7 @@ const MultiplierIgnition: React.FC<Props> = memo(function MultiplierIgnition({
           )}
           <Text style={opStyle}>=</Text>
           <Animated.View style={[st.totalWrap, totalAnim]}>
-            {isBlazing && flames.map(([c, off, d], i) => <FlameTongue key={i} color={c} offset={off} delay={d} active={isBlazing && appActive} />)}
+            {isBlazing && flames.map(([c, off, d], i) => <FlameTongue key={i} color={c} offset={off} delay={d} active={isBlazing && appActive} triggerId={ignition?.id} />)}
             <View style={[st.totalBadge, !showingSet && st.totalBadgePrimed, isCompactBar && st.totalBadgeCompact, isCompactBonus && st.totalBadgeCompactBonus, heatTotalStyle]}>
               <Text testID="multiplier-ignition-total" style={[st.totalText, totalFont, showingSet && heatTier >= 2 && { color: '#FFFFFF' }]} numberOfLines={1}>{fmt(shownTotal)}</Text>
               <Text style={[st.totalUnit, { fontSize: scaleText(11, textScale) }, showingSet && heatTier >= 2 && { color: 'rgba(255,255,255,0.92)' }]} numberOfLines={1}>{isCompactBar ? 'dmg' : 'damage'}</Text>

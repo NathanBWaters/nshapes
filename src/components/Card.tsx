@@ -239,7 +239,7 @@ const EmberWickOverlay: React.FC<{
     cancelAnimation(pulseOpacity);
     if (!shouldPulse) { pulseOpacity.value = 1; return () => cancelAnimation(pulseOpacity); }
     pulseOpacity.value = 0.68;
-    pulseOpacity.value = withRepeat(withTiming(1, { duration: 420, easing: EASE.drift }), -1, true);
+    pulseOpacity.value = withRepeat(withTiming(1, { duration: 420, easing: EASE.drift }), 5, true);
     return () => cancelAnimation(pulseOpacity);
   }, [shouldPulse, pulseOpacity]);
 

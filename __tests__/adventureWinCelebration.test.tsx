@@ -79,6 +79,7 @@ jest.mock('@/hooks/useReducedMotion', () => ({
 }));
 
 jest.mock('@/context/WardrobeContext', () => ({
+  useWardrobe: () => ({ isStoreOpen: false }),
   useCharacterLoadout: () => ({
     hat: 'crown_gold',
     eyewear: null,

@@ -287,7 +287,7 @@ export const WardrobeUnlockView: React.FC<WardrobeUnlockViewProps> = ({
         <Pressable testID="wardrobe-unlock-hero-tap" onPress={() => { sfx('click'); pulseStage(); triggerReaction(inspectingEyes ? 'confident' : 'joy'); }} accessibilityRole="button" accessibilityLabel={`Preview ${charDef.name} wearing unlocked items`} style={[st.stageCenter, { paddingTop: heroHeadroom }]}>
           <TheaterPedestal width={pedestalW}>
             <Animated.View style={[st.center, stagePopStyle]}>
-              <PaperSticker borderPx={3.4} showShadow>
+              <PaperSticker borderPx={3.4} showShadow animated={!IS_TEST_ENV && appActive && !reduced}>
                 <SkeletalRigRenderer
                   character={charDef} equipped={resolved.equipped} colorOverrides={resolved.colorOverrides}
                   eyeStyle={resolved.eyeStyle} emote={activeEmote} emotePlayId={emotePlayId} reaction={reaction}

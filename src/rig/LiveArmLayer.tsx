@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { type SharedValue, useAnimatedProps, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { type SharedValue, useAnimatedProps } from 'react-native-reanimated';
 import { Defs, LinearGradient, Path, Stop, Svg } from 'react-native-svg';
 import { SILHOUETTE_INK } from '@/components/illustration/primitives';
 import type { CharacterPalette, LiveArmSpec, LiveArmTipStyle, RigFillRef } from './types';
@@ -429,76 +429,119 @@ StaticLiveArmLayer.displayName = 'StaticLiveArmLayer';
 function useArmPathProps(
   armBuf: SharedValue<number[]>, frameTick: SharedValue<number>,
   off: number, rS: number, rE: number, rW: number, side: -1 | 1, tipStyle: LiveArmTipStyle,
-  mode: 0 | 1 | 2 | 3 | 4 | 5, frac: number, enabled: boolean, fallbackD: string
+  mode: 0 | 1 | 2 | 3 | 4 | 5, frac: number, fallbackD: string
 ) {
   return useAnimatedProps(() => ({
-    d: !enabled || frameTick.value < 0 ? fallbackD : pathFromBuf(armBuf.value, off, rS, rE, rW, side, tipStyle, mode, frac),
+    d: frameTick.value < 0 ? fallbackD : pathFromBuf(armBuf.value, off, rS, rE, rW, side, tipStyle, mode, frac),
   }));
 }
+
+interface DynamicPassProps {
+  side: -1 | 1;
+  geom: StaticArmGeometry;
+  armBuf: SharedValue<number[]>;
+  frameTick: SharedValue<number>;
+}
+
+const DynamicUnderPath: React.FC<DynamicPassProps> = memo(({ side, geom, armBuf, frameTick }) => {
+  const underProps = useArmPathProps(armBuf, frameTick, geom.off, geom.rS, geom.rE, geom.rW, side, geom.tipStyle, 3, geom.accentFrac, geom.fallbackUnderD);
+  return (
+    <AnimatedPath
+      d={geom.fallbackUnderD}
+      animatedProps={underProps}
+      fill={geom.strokeColor}
+      stroke={geom.strokeColor}
+      strokeWidth={geom.strokeWidth * 1.95}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  );
+});
+DynamicUnderPath.displayName = 'DynamicUnderPath';
+
+const DynamicDetailPaths: React.FC<DynamicPassProps> = memo(({ side, geom, armBuf, frameTick }) => {
+  const { off, rS, rE, rW, tipStyle, accentFrac, strokeWidth, fallbackRibbonD, fallbackStrokeD, fallbackStrokeW, strokeColor } = geom;
+  const ribbonProps = useAnimatedProps(() => {
+    if (frameTick.value < 0) return { d: fallbackRibbonD };
+    const b = armBuf.value;
+    return { d: buildLiveArmRibbonPath(b[off], b[off + 1], b[off + 2], b[off + 3], b[off + 4], b[off + 5], b[off + 6], b[off + 7], rS, rE, rW, b[off + 9], side, strokeWidth) };
+  });
+  const strokeProps = useAnimatedProps(() => {
+    if (frameTick.value < 0) return { d: fallbackStrokeD, strokeWidth: fallbackStrokeW };
+    const b = armBuf.value;
+    const fade = 1 - smoothstep((b[off + 9] - 0.28) / 0.26);
+    if (fade <= 0.02) return { d: '', strokeWidth: 0 };
+    return { d: pathFromBuf(b, off, rS, rE, rW, side, tipStyle, 4, accentFrac), strokeWidth: strokeWidth * 0.86 * fade };
+  });
+  return (
+    <>
+      <AnimatedPath d={fallbackRibbonD} animatedProps={ribbonProps} fill={strokeColor} stroke="none" />
+      <AnimatedPath d={fallbackStrokeD} animatedProps={strokeProps} fill="none" stroke={strokeColor} strokeWidth={fallbackStrokeW} strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  );
+});
+DynamicDetailPaths.displayName = 'DynamicDetailPaths';
+
+const DynamicBothStrokePath: React.FC<DynamicPassProps> = memo(({ side, geom, armBuf, frameTick }) => {
+  const strokeProps = useArmPathProps(armBuf, frameTick, geom.off, geom.rS, geom.rE, geom.rW, side, geom.tipStyle, 1, geom.accentFrac, geom.fallbackStrokeD);
+  return (
+    <AnimatedPath
+      d={geom.fallbackStrokeD}
+      animatedProps={strokeProps}
+      fill="none"
+      stroke={geom.strokeColor}
+      strokeWidth={geom.strokeWidth * 2.0}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  );
+});
+DynamicBothStrokePath.displayName = 'DynamicBothStrokePath';
+
+const DynamicFillPath: React.FC<DynamicPassProps> = memo(({ side, geom, armBuf, frameTick }) => {
+  const fillProps = useArmPathProps(armBuf, frameTick, geom.off, geom.rS, geom.rE, geom.rW, side, geom.tipStyle, 0, geom.accentFrac, geom.fallbackFillD);
+  return <AnimatedPath d={geom.fallbackFillD} animatedProps={fillProps} fill={geom.fillColor} stroke="none" />;
+});
+DynamicFillPath.displayName = 'DynamicFillPath';
+
+const DynamicAccentPaths: React.FC<DynamicPassProps> = memo(({ side, geom, armBuf, frameTick }) => {
+  const { off, rS, rE, rW, tipStyle, accentFracSoft, accentFracMid, accentFracDeep, fallbackAccentSoftD, fallbackAccentMidD, fallbackAccentD, accentColor } = geom;
+  const accentSoftProps = useArmPathProps(armBuf, frameTick, off, rS, rE, rW, side, tipStyle, 2, accentFracSoft, fallbackAccentSoftD);
+  const accentMidProps = useArmPathProps(armBuf, frameTick, off, rS, rE, rW, side, tipStyle, 2, accentFracMid, fallbackAccentMidD);
+  const accentProps = useArmPathProps(armBuf, frameTick, off, rS, rE, rW, side, tipStyle, 2, accentFracDeep, fallbackAccentD);
+  return (
+    <>
+      <AnimatedPath d={fallbackAccentSoftD} animatedProps={accentSoftProps} fill={accentColor} opacity={0.22} stroke="none" />
+      <AnimatedPath d={fallbackAccentMidD} animatedProps={accentMidProps} fill={accentColor} opacity={0.5} stroke="none" />
+      <AnimatedPath d={fallbackAccentD} animatedProps={accentProps} fill={accentColor} stroke="none" />
+    </>
+  );
+});
+DynamicAccentPaths.displayName = 'DynamicAccentPaths';
 
 const AnimatedLiveArmLayer: React.FC<{
   side: -1 | 1; geom: StaticArmGeometry; armBuf: SharedValue<number[]>; frameTick: SharedValue<number>;
   palette: CharacterPalette; silhouette: boolean; pass: LiveArmRenderPass;
 }> = memo(({ side, geom, armBuf, frameTick, palette, silhouette, pass }) => {
-  const {
-    off, gradP, gradS, rS, rE, rW, tipStyle, hasAccent, accentFrac, accentFracSoft, accentFracMid, accentFracDeep,
-    strokeWidth, fallbackUnderD, fallbackFillD, fallbackRibbonD, fallbackStrokeD, fallbackStrokeW,
-    fallbackAccentSoftD, fallbackAccentMidD, fallbackAccentD, suppressTuckedDetail, fillColor, accentColor, strokeColor,
-  } = geom;
-
-  const layerVisibilityStyle = useAnimatedStyle(() => ({
-    opacity: frameTick.value < 0 || suppressTuckedDetail || (pass !== 'under' && silhouette) ? 0 : 1,
-  }));
-
-  const underProps = useArmPathProps(armBuf, frameTick, off, rS, rE, rW, side, tipStyle, 3, accentFrac, pass === 'under', fallbackUnderD);
-  const fillProps = useArmPathProps(armBuf, frameTick, off, rS, rE, rW, side, tipStyle, 0, accentFrac, pass === 'fill' || pass === 'both', fallbackFillD);
-  const accentSoftProps = useArmPathProps(armBuf, frameTick, off, rS, rE, rW, side, tipStyle, 2, accentFracSoft, hasAccent, fallbackAccentSoftD);
-  const accentMidProps = useArmPathProps(armBuf, frameTick, off, rS, rE, rW, side, tipStyle, 2, accentFracMid, hasAccent, fallbackAccentMidD);
-  const accentProps = useArmPathProps(armBuf, frameTick, off, rS, rE, rW, side, tipStyle, 2, accentFracDeep, hasAccent, fallbackAccentD);
-
-  const ribbonProps = useAnimatedProps(() => {
-    if (pass !== 'detail' || frameTick.value < 0) return { d: fallbackRibbonD };
-    const b = armBuf.value;
-    return { d: buildLiveArmRibbonPath(b[off], b[off + 1], b[off + 2], b[off + 3], b[off + 4], b[off + 5], b[off + 6], b[off + 7], rS, rE, rW, b[off + 9], side, strokeWidth) };
-  });
-
-  const strokeProps = useAnimatedProps(() => {
-    if ((pass !== 'detail' && pass !== 'both') || frameTick.value < 0) return { d: fallbackStrokeD, strokeWidth: fallbackStrokeW };
-    const b = armBuf.value;
-    if (pass === 'detail') {
-      const fade = 1 - smoothstep((b[off + 9] - 0.28) / 0.26);
-      if (fade <= 0.02) return { d: '', strokeWidth: 0 };
-      return { d: pathFromBuf(b, off, rS, rE, rW, side, tipStyle, 4, accentFrac), strokeWidth: strokeWidth * 0.86 * fade };
-    }
-    return { d: pathFromBuf(b, off, rS, rE, rW, side, tipStyle, 1, accentFrac), strokeWidth: strokeWidth * 2.0 };
-  });
+  if (geom.suppressTuckedDetail || (pass !== 'under' && silhouette)) return null;
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, layerVisibilityStyle]} pointerEvents="none">
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svg} pointerEvents="none">
-        {!silhouette && (pass === 'fill' || pass === 'both') && <ArmGradientDefs gradP={gradP} gradS={gradS} palette={palette} />}
+        {!silhouette && (pass === 'fill' || pass === 'both') && <ArmGradientDefs gradP={geom.gradP} gradS={geom.gradS} palette={palette} />}
         {pass === 'under' ? (
-          <AnimatedPath d={fallbackUnderD} animatedProps={underProps} fill={strokeColor} stroke={strokeColor} strokeWidth={strokeWidth * 1.95} strokeLinecap="round" strokeLinejoin="round" />
+          <DynamicUnderPath side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />
         ) : pass === 'detail' ? (
-          <>
-            <AnimatedPath d={fallbackRibbonD} animatedProps={ribbonProps} fill={strokeColor} stroke="none" />
-            <AnimatedPath d={fallbackStrokeD} animatedProps={strokeProps} fill="none" stroke={strokeColor} strokeWidth={fallbackStrokeW} strokeLinecap="round" strokeLinejoin="round" />
-          </>
+          <DynamicDetailPaths side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />
         ) : (
           <>
-            {pass === 'both' && <AnimatedPath d={fallbackStrokeD} animatedProps={strokeProps} fill="none" stroke={strokeColor} strokeWidth={strokeWidth * 2.0} strokeLinecap="round" strokeLinejoin="round" />}
-            <AnimatedPath d={fallbackFillD} animatedProps={fillProps} fill={fillColor} stroke="none" />
-            {hasAccent && (
-              <>
-                <AnimatedPath d={fallbackAccentSoftD} animatedProps={accentSoftProps} fill={accentColor} opacity={0.22} stroke="none" />
-                <AnimatedPath d={fallbackAccentMidD} animatedProps={accentMidProps} fill={accentColor} opacity={0.5} stroke="none" />
-                <AnimatedPath d={fallbackAccentD} animatedProps={accentProps} fill={accentColor} stroke="none" />
-              </>
-            )}
+            {pass === 'both' && <DynamicBothStrokePath side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />}
+            <DynamicFillPath side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />
+            {geom.hasAccent && <DynamicAccentPaths side={side} geom={geom} armBuf={armBuf} frameTick={frameTick} />}
           </>
         )}
       </Svg>
-    </Animated.View>
+    </View>
   );
 });
 AnimatedLiveArmLayer.displayName = 'AnimatedLiveArmLayer';

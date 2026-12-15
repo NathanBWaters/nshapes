@@ -642,7 +642,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
         style={[st.tabBtn, !isWide && st.tabBtnCompact, isMobilePortrait && { width: mobileTabW, justifyContent: 'center' }, isUltraNarrow && st.tabBtnUltraNarrow, isOn && st.tabActiveRaise]}
       >
         <HubPlate kind={isOn ? 'tabGold' : 'tabDark'} />
-        <CraftIcon name={t.craftIcon ?? 'hat'} size={isWide ? 22 : isUltraNarrow ? 15 : 18} sticker={!isOn} stickerBorderPx={0.85} />
+        <CraftIcon name={t.craftIcon ?? 'hat'} size={isWide ? 22 : isUltraNarrow ? 15 : 18} />
         <Text style={[st.tabBtnText, !isWide && { fontSize: 10.5 }, isUltraNarrow && { fontSize: 9.5 }, isOn && st.tabTextActive]} numberOfLines={1}>{t.label}</Text>
         {tabNewCount > 0 && <View style={st.tabNewPill} testID={`style-store-tab-new-${t.id}`}><Text style={st.tabNewPillText}>{tabNewCount}</Text></View>}
         {hasEquipped && <View style={st.tabEquippedDot} />}
@@ -690,7 +690,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
               }}
             >
               <Animated.View style={stagePopStyle}>
-                <PaperStandee size={heroSize} borderPx={2.6} showStandeeBase baseOffsetY={isWide ? -6 : -4}>
+                <PaperStandee size={heroSize} borderPx={2.6} showStandeeBase animated={visible && appActive} baseOffsetY={isWide ? -6 : -4}>
                   <SkeletalRigRenderer
                     character={activeCharacter} equipped={previewBare ? undefined : equipped}
                     colorOverrides={previewBare ? undefined : colorOverrides} eyeStyle={stageEyeStyle}
@@ -832,7 +832,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
                   accessibilityLabel={unlocked ? `${item.name}${isNew ? ', newly unlocked' : ''}, free${isEquipped ? ', equipped' : ''}` : `${SECRET_LOOK_SHORT}, locked, ${SECRET_LOOK_HINT}`}
                   media={
                     <View style={[!isWide && st.thumbStageCompact, !unlocked && st.lockedThumbWrap]}>
-                      <CosmeticThumb item={item} colors={isEquipped ? resolveCosmeticColors(item, activeSlotSwatchId) : item.defaultColors} characterId={activeCharId} size={thumbSize} />
+                      <CosmeticThumb item={item} colors={isEquipped ? resolveCosmeticColors(item, activeSlotSwatchId) : item.defaultColors} characterId={activeCharId} size={thumbSize} paperCutout={false} />
                     </View>
                   }
                 />
@@ -1049,6 +1049,7 @@ const StyleStoreModalInner: React.FC<StyleStoreModalProps> = ({ visible, onClose
 /** Global root host mounted inside `app/_layout.tsx` alongside `<WardrobeProvider hasGlobalHost>`. */
 export const StyleStoreHost: React.FC = () => {
   const { isStoreOpen, storeCharacter, closeStyleStore } = useWardrobe();
+  if (!isStoreOpen) return null;
   return <StyleStoreModal visible={isStoreOpen} onClose={closeStyleStore} initialCharacter={storeCharacter} />;
 };
 

@@ -4,7 +4,7 @@
  */
 import React, { memo, useEffect } from 'react';
 import { Image, Platform, StyleSheet, View, type ImageSourcePropType } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Circle, Defs, Line, LinearGradient, Path, Polygon, Rect, Stop, Svg } from 'react-native-svg';
 import { CorrugatedStrip, PaperTextureLayer } from '@/components/papercraft';
 import { NB3_ENV_ASSETS, NB3_STAGE_BACKDROPS } from '@/components/papercraft/nb3EnvAssets';
@@ -12,7 +12,7 @@ import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER } from '@/utils/colors';
 import { getDecodedWebImage, prefetchImageSource, resolveImageSourceUri } from '@/utils/imagePreload';
-import { EASE, IDLE_LOOP } from '@/utils/motion';
+import { EASE } from '@/utils/motion';
 import type { BiomeId } from '../types';
 
 export const BIOME_BACKDROP_ASSETS: Readonly<Record<BiomeId, ImageSourcePropType>> = NB3_STAGE_BACKDROPS;
@@ -191,15 +191,14 @@ const StageBackdrop: React.FC<StageBackdropProps> = memo(function StageBackdrop(
       cancelAnimation(cloudDrift);
       cancelAnimation(ambientPhase);
       cloudDrift.value = 0;
-      ambientPhase.value = 0.5;
+      ambientPhase.value = 0.25;
       return;
     }
-    const cloudHalfMs = IDLE_LOOP.primePeriodsMs[4];
-    const ambientPeriodMs = biomeId === 'summit' ? IDLE_LOOP.primePeriodsMs[1] : biomeId === 'woods' ? IDLE_LOOP.primePeriodsMs[2] : IDLE_LOOP.primePeriodsMs[3];
-    cloudDrift.value = -1;
-    cloudDrift.value = withRepeat(withSequence(withTiming(1, { duration: cloudHalfMs, easing: EASE.drift }), withTiming(-1, { duration: cloudHalfMs, easing: EASE.drift })), -1);
-    ambientPhase.value = 0;
-    ambientPhase.value = withRepeat(withTiming(1, { duration: ambientPeriodMs, easing: EASE.linear }), -1, false);
+    // Crisp 1.2s scenic arrival settle into poised dual-layer composition (0 idle RAFs / 0 DOM mutations while thinking)
+    cloudDrift.value = -0.35;
+    cloudDrift.value = withTiming(0, { duration: 1200, easing: EASE.enterSoft });
+    ambientPhase.value = 0.08;
+    ambientPhase.value = withTiming(0.25, { duration: 1200, easing: EASE.enterSoft });
     return () => {
       cancelAnimation(cloudDrift);
       cancelAnimation(ambientPhase);

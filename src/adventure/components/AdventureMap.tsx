@@ -14,6 +14,8 @@ import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { CorrugatedPedestal, CraftIcon, type CraftIconName, NB3_ASSETS, NB3_SLICES, NineSlicePlate, PaperTextureLayer, WashiTape } from '@/components/papercraft';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useWardrobe } from '@/context/WardrobeContext';
+import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { COLORS, PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { formatCoins } from '@/utils/currency';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -311,7 +313,9 @@ const AdventureMap: React.FC<Props> = ({
   const insets = usePWASafeAreaInsets();
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
-  const isLive = active && appActive && !reducedMotion;
+  const { isStoreOpen } = useWardrobe();
+  const { isFeedbackOpen } = useItemFeedback();
+  const isLive = active && appActive && !reducedMotion && !isStoreOpen && !isFeedbackOpen;
   const width = Math.min(Math.max(240, winW - insets.left - insets.right), 560);
   const openKey = openPaths(save).map(l => l.id).join(',');
   const { nodes, branches, mapKeys, banners, transits, height } = useMemo(() => {
@@ -828,7 +832,7 @@ const AdventureMap: React.FC<Props> = ({
             <NineSlicePlate source={NB3_ASSETS.mapPlayBtnGold} slice={NB3_SLICES.mapPlayBtnGold.slice} edgeWidth={NB3_SLICES.mapPlayBtnGold.edgeWidth} style={s.playNextNb3Plate} />
             <View style={[s.playNextRow, isVeryNarrow && s.playNextRowNarrow]}>
               <View style={[s.playNextAvatarSlot, isVeryNarrow && s.playNextAvatarSlotNarrow]}>
-                <FighterAvatar character={fighter.name} size={isVeryNarrow ? 50 : 64} mood="anticipation" animate={isLive} lightweight paperCutout showStandeeBase={false} />
+                <FighterAvatar character={fighter.name} size={isVeryNarrow ? 50 : 64} mood="anticipation" animate={false} lightweight paperCutout showStandeeBase={false} />
               </View>
               <View style={s.playNextCopy}>
                 <Text style={[s.playNextLabel, isVeryNarrow && s.playNextLabelNarrow]} numberOfLines={1}>
@@ -961,7 +965,8 @@ const ReadyMapKeyNode: React.FC<{ item: KeyPos; focusShiftX?: number; isLive: bo
   useEffect(() => {
     if (!haloLive) { cancelAnimation(halo); halo.value = 0; return; }
     halo.value = 0;
-    halo.value = withRepeat(withTiming(1, { duration: MS.hero + MS.panel, easing: EASE.enterSoft }), -1);
+    // 3 inviting gold pulses on entry, then settles cleanly at 0 (zero 120Hz ProMotion pinning)
+    halo.value = withRepeat(withTiming(1, { duration: MS.hero + MS.panel, easing: EASE.enterSoft }), 3);
     return () => cancelAnimation(halo);
   }, [haloLive, halo]);
   const haloStyle = useAnimatedStyle(() => ({ opacity: halo.value === 0 ? 0 : (1 - halo.value) * 0.72, transform: [{ scale: 0.92 + halo.value * 0.65 }] }));
@@ -1126,7 +1131,7 @@ const MapNode: React.FC<{
             <View style={s.heroDeckRow} pointerEvents="none">
               <View testID="map-fighter-standee" style={[s.heroFighterSlot, { opacity: hideAvatar ? 0 : 1 }]}>
                 <Bob amount={3} active={isLive && !hideAvatar} phase={Math.PI * 0.78} periodMs={1540}>
-                  <FighterAvatar character={fighterName} size={fighterSize} mood="anticipation" animate={isLive && !hideAvatar} lightweight paperCutout showStandeeBase />
+                  <FighterAvatar character={fighterName} size={fighterSize} mood="anticipation" animate={false} lightweight paperCutout showStandeeBase />
                 </Bob>
               </View>
               <View style={s.heroEnemySlot}>
@@ -1195,8 +1200,6 @@ const MapNode: React.FC<{
   );
 });
 
-const WEB_WILL_TRANSFORM = Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : null;
-
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#B8D27D', overflow: 'hidden', ...(Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : null) },
   mapCanvasWrap: { flex: 1, position: 'relative', overflow: 'hidden' },
@@ -1254,9 +1257,9 @@ const s = StyleSheet.create({
   gateText: { flexShrink: 1, color: PAPER.cream, fontWeight: '800', fontSize: 11, fontVariant: ['tabular-nums'] },
   nodeWrap: { position: 'absolute', width: 142, alignItems: 'center' },
   heroDeckRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: 2 },
-  heroFighterSlot: { marginRight: -16, marginBottom: 0, zIndex: 5, ...WEB_WILL_TRANSFORM },
-  heroEnemySlot: { marginLeft: -6, zIndex: 4, ...WEB_WILL_TRANSFORM },
-  fighterTraveler: { position: 'absolute', alignItems: 'center', justifyContent: 'center', zIndex: 10, ...WEB_WILL_TRANSFORM },
+  heroFighterSlot: { marginRight: -16, marginBottom: 0, zIndex: 5 },
+  heroEnemySlot: { marginLeft: -6, zIndex: 4 },
+  fighterTraveler: { position: 'absolute', alignItems: 'center', justifyContent: 'center', zIndex: 10 },
   pedestalHit: { position: 'relative', alignItems: 'center', justifyContent: 'flex-end' },
   pedestalArtWrap: { alignItems: 'center', justifyContent: 'flex-end' },
   dash: { position: 'absolute', width: 8, height: 5, borderRadius: 2.5 },

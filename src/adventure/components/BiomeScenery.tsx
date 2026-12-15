@@ -4,11 +4,11 @@
  */
 import React, { memo, useEffect } from 'react';
 import { Image, Platform, StyleSheet, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Circle, Path, Polygon, Svg } from 'react-native-svg';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EASE, IDLE_LOOP } from '@/utils/motion';
+import { EASE } from '@/utils/motion';
 import { NB3_ASSETS, NB3_METRICS } from '@/components/papercraft/nb3Assets';
 import { NB3_BIOME_MAP_LAYERS, NB3_ENV_METRICS } from '@/components/papercraft/nb3EnvAssets';
 import type { BiomeDef, BiomeId } from '../types';
@@ -99,12 +99,11 @@ function useBiomeAmbientMotion(biomeId: BiomeId, isLive: boolean) {
       ambient.value = 0.5;
       return;
     }
-    const breezeHalfMs = IDLE_LOOP.primePeriodsMs[1];
-    const ambientPeriodMs = biomeId === 'summit' ? IDLE_LOOP.primePeriodsMs[2] : IDLE_LOOP.primePeriodsMs[3];
-    breeze.value = -1;
-    breeze.value = withRepeat(withSequence(withTiming(1, { duration: breezeHalfMs, easing: EASE.drift }), withTiming(-1, { duration: breezeHalfMs, easing: EASE.drift })), -1);
-    ambient.value = 0;
-    ambient.value = withRepeat(withTiming(1, { duration: ambientPeriodMs, easing: EASE.linear }), -1, false);
+    // Crisp 1.1–1.2s scenic arrival settle into peak mid-frame composition (eliminates 10 continuous map RAFs)
+    breeze.value = -0.45;
+    breeze.value = withTiming(0, { duration: 1100, easing: EASE.enterSoft });
+    ambient.value = 0.25;
+    ambient.value = withTiming(0.5, { duration: 1200, easing: EASE.enterSoft });
     return () => {
       cancelAnimation(breeze);
       cancelAnimation(ambient);

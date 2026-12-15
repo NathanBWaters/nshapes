@@ -6,9 +6,19 @@ import { Platform } from 'react-native';
 import { getIsAppActive } from '@/utils/appLifecycle';
 import { getActiveAudioConfig, registerAudioEngineSync, type AudioConfig } from './config';
 import { FACTORY_AUDIO_CONFIG } from './defaults';
+import { audioFlags } from './settings';
 import type { Bus, Duty, MonitorMode, Patch, SfxTier, Space, Voice, VoicePriority } from './types';
 
 export type { Bus, Duty, MonitorMode, Patch, SfxTier, Space, Voice, VoicePriority };
+
+/** Idle silence window (ms) before suspending live hardware CoreAudio when no music or ambience is active. */
+export const IDLE_AUDIO_SUSPEND_MS = 2500;
+/** Trimmed live mobile hall reverb impulse length (s): ~45% less FFT convolver CPU on phones with lush tail. */
+export const MOBILE_LIVE_HALL_SECONDS = 0.9;
+
+const isMobileDevice = (): boolean =>
+  Platform.OS !== 'web' ||
+  (typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent ?? ''));
 
 const MUSIC_SPACES: Space[] = ['dry', 'room', 'hall', 'echo'];
 const SFX_TIERS: SfxTier[] = ['S', 'A', 'B', 'C'];
@@ -163,7 +173,10 @@ interface ChipGraph {
   masterLimiter: DynamicsCompressorNode | null; masterShaper: WaveShaperNode | null;
   hallReverb: ConvolverNode | null; hallOut: GainNode | null; sfxRoomReverb: ConvolverNode | null; sfxRoomOut: GainNode | null;
   sfxRoomInBus: GainNode | null; sfxHallInBus: GainNode | null;
+  postMaster: AudioNode | null;
   monitorHp: BiquadFilterNode | null; monitorLp: BiquadFilterNode | null; monitorGain: GainNode | null;
+  monitorFiltersWired: boolean; monitorBypassConnected: boolean;
+  musicDspActive: boolean; hallOutputConnected: boolean; hallSfxActiveUntil: number;
   analyser: AnalyserNode | null; analyserBuf: Float32Array<ArrayBuffer> | null;
   warmStage: number; warmGen: number; currentMusicLevel: number; lastSoftClipDrive: number;
   masterFallbackMode: 'compressor' | 'shaper' | 'plain'; sidechainPrimed: boolean;
@@ -180,7 +193,10 @@ const freshGraph = (warmGen = 0): ChipGraph => ({
   echoes: [], musicEchoIn: null, musicEchoFeedback: null, musicEchoTone: null,
   masterHpf: null, masterPresence: null, masterLpf: null, masterLimiter: null, masterShaper: null,
   hallReverb: null, hallOut: null, sfxRoomReverb: null, sfxRoomOut: null, sfxRoomInBus: null, sfxHallInBus: null,
-  monitorHp: null, monitorLp: null, monitorGain: null, analyser: null, analyserBuf: null,
+  postMaster: null, monitorHp: null, monitorLp: null, monitorGain: null,
+  monitorFiltersWired: false, monitorBypassConnected: false,
+  musicDspActive: true, hallOutputConnected: true, hallSfxActiveUntil: -Infinity,
+  analyser: null, analyserBuf: null,
   warmStage: 3, warmGen, currentMusicLevel: 1, lastSoftClipDrive: MASTER_BUS.softClipDrive,
   masterFallbackMode: 'compressor', sidechainPrimed: false,
   musicDuck: { at: -Infinity, end: -Infinity, depth: 0 }, sfxDuck: { at: -Infinity, end: -Infinity, depth: 0 },
@@ -207,6 +223,13 @@ export class Chip {
   private dyingTimer: ReturnType<typeof setTimeout> | null = null;
   private warmTimer: ReturnType<typeof setTimeout> | null = null;
   private warmIdleHandle: number | null = null;
+  private idleSuspendTimer: ReturnType<typeof setTimeout> | null = null;
+  private idleSuspended = false;
+  private resumeInFlight = false;
+  private lastVoiceEndTime = 0;
+  private canIdleSuspendFn: (() => boolean) | null = null;
+  private onIdleSuspendFn: (() => void) | null = null;
+  private onIdleResumeFn: (() => void) | null = null;
   private lastEchoSeconds = 0.28;
   private _monitorMode: MonitorMode = 'flat';
   private gestureUnlocked = false;
@@ -224,6 +247,8 @@ export class Chip {
   get isOffline(): boolean { return Boolean(this.ctx && typeof (this.ctx as { startRendering?: unknown }).startRendering === 'function'); }
   get available(): boolean { return getAudioContextCtor() !== null; }
   get monitorMode(): MonitorMode { return this._monitorMode; }
+  get isIdleSuspended(): boolean { return this.idleSuspended; }
+  get isMusicDspActive(): boolean { return this.g.musicDspActive; }
   get now(): number { return this.ctx?.currentTime ?? 0; }
   get activeVoices(): number {
     const now = this.now;
@@ -232,20 +257,146 @@ export class Chip {
     return count;
   }
 
+  /** Register idle auto-suspend predicate & session hooks (wired once by src/audio/index.ts). */
+  configureIdleSuspend(canSuspend: () => boolean, onSuspend?: () => void, onResume?: () => void): void {
+    this.canIdleSuspendFn = canSuspend;
+    this.onIdleSuspendFn = onSuspend ?? null;
+    this.onIdleResumeFn = onResume ?? null;
+  }
+
+  /** Mark an already-suspended live context as idle-suspended so the next SFX wakes it seamlessly. */
+  markIdleSuspended(): void {
+    if (this.live && this.live.state === 'suspended') this.idleSuspended = true;
+  }
+
+  /** Cancel any pending idle auto-suspend countdown. */
+  cancelIdleSuspend(): void {
+    if (this.idleSuspendTimer !== null) {
+      clearTimeout(this.idleSuspendTimer);
+      this.idleSuspendTimer = null;
+    }
+  }
+
+  /**
+   * Schedule live hardware AudioContext suspension after `delayMs` of silence once
+   * scheduled voices (+ room reverb tail) finish and no music/ambience is active.
+   */
+  scheduleIdleSuspend(delayMs: number = IDLE_AUDIO_SUSPEND_MS): void {
+    if (!this.live || this.ctx !== this.live) return;
+    const state = this.live.state as string | undefined;
+    if (state === 'suspended' || state === 'closed') { this.cancelIdleSuspend(); return; }
+    if (this.canIdleSuspendFn && !this.canIdleSuspendFn()) { this.cancelIdleSuspend(); return; }
+    this.cancelIdleSuspend();
+    const waitMs = Math.max(delayMs, Math.ceil(Math.max(0, (this.lastVoiceEndTime - this.now) * 1000)) + 350);
+    this.idleSuspendTimer = setTimeout(() => {
+      this.idleSuspendTimer = null;
+      if (!this.live || this.ctx !== this.live) return;
+      const curState = this.live.state as string | undefined;
+      if (curState === 'suspended' || curState === 'closed') return;
+      if (this.canIdleSuspendFn && !this.canIdleSuspendFn()) return;
+      const curNow = this.now;
+      if (this.lastVoiceEndTime > curNow + 0.02) { this.scheduleIdleSuspend(delayMs); return; }
+      if (!this.g.musicDspActive && this.g.hallOutputConnected && curNow >= this.g.hallSfxActiveUntil) {
+        this.disconnectHallOutput();
+      }
+      this.suspend({ idle: true });
+      this.onIdleSuspendFn?.();
+    }, waitMs);
+    (this.idleSuspendTimer as unknown as { unref?: () => void })?.unref?.();
+  }
+
+  private effectiveHallSeconds(ctx: Ctx, configuredSeconds: number): number {
+    return ctx === this.live && isMobileDevice()
+      ? Math.min(configuredSeconds, MOBILE_LIVE_HALL_SECONDS)
+      : configuredSeconds;
+  }
+
+  private safeDisconnect(node: AudioNode | null, dest?: AudioNode | null): void {
+    if (!node || typeof node.disconnect !== 'function') return;
+    try {
+      if (dest) node.disconnect(dest);
+      else node.disconnect();
+    } catch {
+      if (dest) { try { node.disconnect(); } catch { /* ignore */ } }
+    }
+  }
+
+  private connectHallOutput(): void {
+    const g = this.g;
+    if (g.hallOutputConnected || !g.hallReverb || !g.hallOut) return;
+    try { g.hallReverb.connect(g.hallOut); g.hallOutputConnected = true; } catch { /* ignore */ }
+  }
+
+  private disconnectHallOutput(): void {
+    const g = this.g;
+    if (!g.hallOutputConnected || !g.hallReverb) return;
+    this.safeDisconnect(g.hallReverb, g.hallOut);
+    g.hallOutputConnected = false;
+  }
+
+  /**
+   * Connect or bypass music-only DSP (hall reverb & tempo echo feedback loop) on the
+   * live hardware context so Music-OFF / halted modes skip continuous convolver + delay CPU.
+   */
+  setMusicDspActive(active: boolean): void {
+    if (!this.ctx || this.ctx !== this.live) return;
+    const g = this.g;
+    if (g.musicDspActive === active) {
+      if (active && g.hallReverb && !g.hallOutputConnected) this.connectHallOutput();
+      return;
+    }
+    g.musicDspActive = active;
+    const echo = g.echoes[0] ?? null;
+    if (active) {
+      if (echo && g.musicEchoTone && g.musicEchoFeedback && this.musicBus) {
+        try {
+          echo.connect(g.musicEchoTone);
+          g.musicEchoTone.connect(g.musicEchoFeedback);
+          g.musicEchoFeedback.connect(echo);
+          g.musicEchoTone.connect(this.musicBus);
+        } catch { /* ignore */ }
+      }
+      if (g.musicHallDuck && g.hallReverb) {
+        try { g.musicHallDuck.connect(g.hallReverb); } catch { /* ignore */ }
+      }
+      this.connectHallOutput();
+    } else {
+      if (echo) this.safeDisconnect(echo);
+      if (g.musicEchoTone) this.safeDisconnect(g.musicEchoTone);
+      if (g.musicEchoFeedback) this.safeDisconnect(g.musicEchoFeedback);
+      if (g.musicHallDuck) this.safeDisconnect(g.musicHallDuck);
+      if (this.now >= g.hallSfxActiveUntil) this.disconnectHallOutput();
+    }
+  }
+
   setMonitorMode(mode: MonitorMode): void { this._monitorMode = mode; this.applyMonitorMode(); }
 
   private applyMonitorMode(): void {
-    const { monitorHp: hp, monitorLp: lp, monitorGain: mg } = this.g;
-    if (!hp || !lp || !mg) return;
+    const g = this.g;
+    if (!this.ctx || !g.postMaster || !g.monitorGain) return;
+    const mg = g.monitorGain;
     if (this._monitorMode === 'phone') {
-      hp.type = 'highpass'; setBiquad(hp, 300, 0.707);
-      lp.type = 'lowpass'; setBiquad(lp, 5000, 0.707);
+      if (!g.monitorHp) g.monitorHp = this.ctx.createBiquadFilter();
+      if (!g.monitorLp) g.monitorLp = this.ctx.createBiquadFilter();
+      g.monitorHp.type = 'highpass'; setBiquad(g.monitorHp, 300, 0.707);
+      g.monitorLp.type = 'lowpass'; setBiquad(g.monitorLp, 5000, 0.707);
+      if (!g.monitorFiltersWired) {
+        if (g.monitorBypassConnected) { this.safeDisconnect(g.postMaster, mg); g.monitorBypassConnected = false; }
+        this.safeDisconnect(g.monitorHp); this.safeDisconnect(g.monitorLp);
+        g.postMaster.connect(g.monitorHp).connect(g.monitorLp).connect(mg);
+        g.monitorFiltersWired = true;
+      }
       mg.gain.value = 1;
       try { mg.channelCount = 1; mg.channelCountMode = 'explicit'; mg.channelInterpretation = 'speakers'; } catch { /* ignore */ }
       return;
     }
-    hp.type = 'lowshelf'; if (hp.gain) hp.gain.value = 0;
-    lp.type = 'lowshelf'; if (lp.gain) lp.gain.value = 0;
+    // Bypass monitor BiquadFilters completely in 'flat' & 'lowVol' modes (zero idle filter DSP)
+    if (g.monitorFiltersWired) {
+      this.safeDisconnect(g.postMaster, g.monitorHp);
+      this.safeDisconnect(g.monitorHp); this.safeDisconnect(g.monitorLp);
+      g.monitorFiltersWired = false;
+    }
+    if (!g.monitorBypassConnected) { g.postMaster.connect(mg); g.monitorBypassConnected = true; }
     mg.gain.value = this._monitorMode === 'lowVol' ? Math.pow(10, -12 / 20) : 1;
     try { mg.channelCount = 2; mg.channelCountMode = 'max'; } catch { /* ignore */ }
   }
@@ -305,6 +456,8 @@ export class Chip {
     if (!live || live.state !== 'running') return;
     const wasRunning = this.lastLiveState === 'running';
     this.lastLiveState = 'running';
+    this.idleSuspended = false;
+    this.resumeInFlight = false;
     const changed = forceNotify || !wasRunning || !this.gestureUnlocked || this.autoplayBlocked || this.lastAwaitingGesture;
     this.gestureUnlocked = true;
     this.autoplayBlocked = false;
@@ -312,6 +465,7 @@ export class Chip {
       this.scheduleWarmStep(live, this.g.warmGen);
     }
     this.notifyAutoplayState(changed);
+    this.scheduleIdleSuspend();
   }
 
   private watchLiveContextState(ctx: AudioContext): void {
@@ -324,7 +478,9 @@ export class Chip {
         const prevState = this.lastLiveState;
         this.lastLiveState = ctx.state as string;
         if (ctx.state === 'running') this.markLiveRunning(ctx, prevState !== 'running');
-        else if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') this.notifyAutoplayState(true);
+        else if ((ctx.state === 'suspended' && !this.idleSuspended) || (ctx.state as string) === 'interrupted') {
+          this.notifyAutoplayState(true);
+        }
       });
     } catch { /* ignore */ }
   }
@@ -344,15 +500,24 @@ export class Chip {
         this.live = null; this.ctx = null; this.lastLiveState = null; this.g = freshGraph(this.g.warmGen);
       } else {
         if (this.live && this.live.state !== 'running') {
+          const wasIdleSuspended = this.idleSuspended;
           this.lastLiveState = this.live.state as string;
           if (Platform.OS !== 'web') configureNativeSession(true);
-          if (resumeIfSuspended && (fromUserGesture || Platform.OS !== 'web' || this.gestureUnlocked)) {
-            const resuming = this.live;
-            void Promise.resolve(resuming.resume())
-              .then(() => { if (this.live === resuming && resuming.state === 'running') this.markLiveRunning(resuming, true); })
-              .catch(() => undefined);
+          if (resumeIfSuspended && (fromUserGesture || wasIdleSuspended || Platform.OS !== 'web' || this.gestureUnlocked)) {
+            if (wasIdleSuspended) this.onIdleResumeFn?.();
+            if (!this.resumeInFlight) {
+              this.resumeInFlight = true;
+              const resuming = this.live;
+              void Promise.resolve(resuming.resume())
+                .then(() => {
+                  this.resumeInFlight = false;
+                  if (this.live === resuming && resuming.state === 'running') this.markLiveRunning(resuming, true);
+                })
+                .catch(() => { this.resumeInFlight = false; });
+            }
           }
-          if (Platform.OS === 'web' && !fromUserGesture && (this.live.state as string) !== 'running') {
+          // On Web, allow seamless zero-drop SFX scheduling while waking from intentional idle auto-suspend
+          if (Platform.OS === 'web' && !fromUserGesture && !(wasIdleSuspended && resumeIfSuspended) && (this.live.state as string) !== 'running') {
             if (!this.gestureUnlocked) { this.autoplayBlocked = true; this.notifyAutoplayState(); }
             return false;
           }
@@ -393,8 +558,11 @@ export class Chip {
     }
   }
 
-  suspend(): void {
+  suspend(opts?: { idle?: boolean }): void {
     this.cancelWarmup();
+    this.cancelIdleSuspend();
+    this.resumeInFlight = false;
+    this.idleSuspended = Boolean(opts?.idle);
     if (this.dyingTimer) { clearTimeout(this.dyingTimer); this.dyingTimer = null; }
     this.flushDyingVoices(Infinity);
     const state = this.live?.state as string | undefined;
@@ -426,9 +594,18 @@ export class Chip {
 
   private wire(ctx: Ctx, deferHeavy = false) {
     const cfg = getActiveAudioConfig();
+    const isLiveCtx = ctx === this.live;
     this.cancelWarmup();
-    if (ctx === this.live && this.dyingTimer) { clearTimeout(this.dyingTimer); this.dyingTimer = null; }
+    if (isLiveCtx) {
+      this.cancelIdleSuspend();
+      this.idleSuspended = false;
+      this.resumeInFlight = false;
+      this.lastVoiceEndTime = 0;
+      if (this.dyingTimer) { clearTimeout(this.dyingTimer); this.dyingTimer = null; }
+    }
     const g = (this.g = freshGraph(this.g.warmGen + 1));
+    g.musicDspActive = !isLiveCtx || audioFlags.music;
+    g.hallOutputConnected = false;
     this.ctx = ctx; this.voices = []; this.dyingVoices = []; this.voiceCount = 0; this.stolenVoices = 0;
 
     this.master = makeGain(ctx, cfg.master.gain * cfg.volumes.master);
@@ -448,8 +625,7 @@ export class Chip {
         const shaper = (g.masterShaper = ctx.createWaveShaper());
         g.lastSoftClipDrive = cfg.master.softClipDrive;
         shaper.curve = cfg.master.softClipDrive === MASTER_BUS.softClipDrive ? getDefaultSoftClipCurve() : makeSoftClipCurve(MASTER_BUS.softClipSamples, cfg.master.softClipDrive);
-        const isMobile = Platform.OS !== 'web' || (typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent ?? ''));
-        shaper.oversample = isMobile ? 'none' : '2x';
+        shaper.oversample = isMobileDevice() ? 'none' : '2x';
         postMaster = postLim.connect(shaper);
       } else postMaster = postLim;
     } else if (typeof ctx.createWaveShaper === 'function') {
@@ -465,9 +641,10 @@ export class Chip {
       this.master.gain.value = (0.78 / MASTER_BUS.gain) * cfg.master.gain * cfg.volumes.master;
     }
 
-    g.monitorHp = ctx.createBiquadFilter(); g.monitorLp = ctx.createBiquadFilter(); g.monitorGain = ctx.createGain();
+    g.postMaster = postMaster;
+    g.monitorGain = ctx.createGain();
+    g.monitorGain.connect(ctx.destination);
     this.applyMonitorMode();
-    postMaster.connect(g.monitorHp).connect(g.monitorLp).connect(g.monitorGain).connect(ctx.destination);
 
     this.musicBus = makeGain(ctx, cfg.buses.musicBusGain * cfg.volumes.music);
     g.musicFilter = makeBiquad(ctx, 'lowpass', 18000, 0.5);
@@ -538,8 +715,10 @@ export class Chip {
     g.musicEchoFeedback = makeGain(ctx, cfg.space.musicEchoFeedback);
     g.musicEchoTone = makeBiquad(ctx, 'lowpass', cfg.space.musicEchoFilterHz);
     g.musicEchoIn.connect(echo);
-    echo.connect(g.musicEchoTone).connect(g.musicEchoFeedback).connect(echo);
-    g.musicEchoTone.connect(this.musicBus);
+    if (ctx !== this.live || g.musicDspActive) {
+      echo.connect(g.musicEchoTone).connect(g.musicEchoFeedback).connect(echo);
+      g.musicEchoTone.connect(this.musicBus);
+    }
     g.echoes = [echo];
   }
 
@@ -557,10 +736,18 @@ export class Chip {
     const g = this.g;
     if (g.hallReverb || !this.master) return;
     const rev = (g.hallReverb = ctx.createConvolver());
-    rev.buffer = this.impulse(ctx, cfg.space.hallSeconds, false);
+    rev.buffer = this.impulse(ctx, this.effectiveHallSeconds(ctx, cfg.space.hallSeconds), false);
     g.hallOut = makeGain(ctx, cfg.space.hallOutGain);
-    g.musicHallDuck?.connect(rev); g.sfxHallInBus?.connect(rev);
-    rev.connect(g.hallOut).connect(this.master);
+    g.hallOut.connect(this.master);
+    g.sfxHallInBus?.connect(rev);
+    if (ctx !== this.live || g.musicDspActive) {
+      g.musicHallDuck?.connect(rev);
+      rev.connect(g.hallOut);
+      g.hallOutputConnected = true;
+    } else if (this.now < g.hallSfxActiveUntil) {
+      rev.connect(g.hallOut);
+      g.hallOutputConnected = true;
+    }
     this.reverbConfig.hallSeconds = cfg.space.hallSeconds;
   }
 
@@ -635,7 +822,7 @@ export class Chip {
     }
     if (g.hallReverb && Math.abs(this.reverbConfig.hallSeconds - cfg.space.hallSeconds) > 0.01) {
       this.reverbConfig.hallSeconds = cfg.space.hallSeconds;
-      try { g.hallReverb.buffer = this.impulse(ctx, cfg.space.hallSeconds, false); } catch { /* ignore */ }
+      try { g.hallReverb.buffer = this.impulse(ctx, this.effectiveHallSeconds(ctx, cfg.space.hallSeconds), false); } catch { /* ignore */ }
     }
     if (g.sfxRoomReverb && Math.abs(this.reverbConfig.sfxRoomSeconds - cfg.space.sfxRoomSeconds) > 0.01) {
       this.reverbConfig.sfxRoomSeconds = cfg.space.sfxRoomSeconds;
@@ -738,6 +925,9 @@ export class Chip {
       this.voices.length = write;
     }
     this.flushDyingVoices(now);
+    if (live && !this.g.musicDspActive && this.g.hallOutputConnected && now >= this.g.hallSfxActiveUntil) {
+      this.disconnectHallOutput();
+    }
     if (live && this.dyingVoices.length > 0) this.armDyingFlush(this.nextDyingFlushDelayMs(now));
   }
 
@@ -809,6 +999,10 @@ export class Chip {
     this.voices.push(entry);
     this.voiceCount += 1;
     if (sfxTier) { this.g.tierStats[sfxTier].count += 1; this.g.tierStats[sfxTier].lastAt = at; }
+    if (live) {
+      if (end > this.lastVoiceEndTime) this.lastVoiceEndTime = end;
+      if (!this.canIdleSuspendFn || this.canIdleSuspendFn()) this.scheduleIdleSuspend();
+    }
     return entry;
   }
 
@@ -964,12 +1158,22 @@ export class Chip {
     priority?: VoicePriority; soft?: boolean; at: number; endOffset: number; sidechain?: boolean;
   }): { dest: GainNode; at: number; slot: TrackedVoice } | null {
     const sfxTier = opts.bus === 'sfx' ? (opts.tier ?? 'B') : undefined;
-    const dest = this.input(opts.bus, resolveSpace(opts.bus, opts.space, opts.patchSpace, sfxTier), sfxTier, opts.sidechain);
+    const space = resolveSpace(opts.bus, opts.space, opts.patchSpace, sfxTier);
+    const dest = this.input(opts.bus, space, sfxTier, opts.sidechain);
     if (!dest) return null;
     const at = this.safeAt(opts.at);
     const priority: VoicePriority = opts.priority ?? (sfxTier ? SFX_TIER_PRIORITY[sfxTier] : opts.soft ? 0 : 1);
     const slot = this.reserveVoice(at, at + opts.endOffset, priority, opts.soft, sfxTier, opts.bus);
-    return slot ? { dest, at, slot } : null;
+    if (!slot) return null;
+    if (this.ctx && this.ctx === this.live && opts.bus === 'sfx' && space === 'hall') {
+      if (!this.g.hallReverb) this.attachHallReverb(this.ctx, getActiveAudioConfig());
+      this.connectHallOutput();
+      this.g.hallSfxActiveUntil = Math.max(
+        this.g.hallSfxActiveUntil,
+        at + opts.endOffset + this.effectiveHallSeconds(this.ctx, this.reverbConfig.hallSeconds) + 0.25
+      );
+    }
+    return { dest, at, slot };
   }
 
   tone(opts: {

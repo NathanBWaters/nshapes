@@ -48,10 +48,10 @@ export const CreatureDamageOverlay: React.FC<{
     'worklet';
     const dtMs = frameInfo.timeSincePreviousFrame;
     if (dtMs === null || dtMs <= 0) return;
-    const dt = Math.min(dtMs / 1000, 0.05);
+    const dt = Math.min(dtMs / 1000, 0.11);
     if (mountKO) orbitPhase.value = advancePhase(orbitPhase.value, 0.58, dt);
     if (hasSweat) sweatPhase.value = advancePhase(sweatPhase.value, 0.92, dt);
-  }, motionEnabled && (hasSweat || mountKO), 'CreatureDamageOverlay');
+  }, motionEnabled && (hasSweat || mountKO), 'CreatureDamageOverlay', 12);
 
   useEffect(() => {
     const nextSev = HEALTH_SEVERITY[healthState], prevSev = prevSevRef.current;

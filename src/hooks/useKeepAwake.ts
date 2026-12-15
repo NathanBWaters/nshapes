@@ -24,10 +24,25 @@ interface NavigatorWithWakeLock {
 }
 
 /**
- * Keep the screen from auto-locking while `active` is true and the app/tab is
- * in the foreground (`appActive === true`).
+ * Default inactivity timeout (3 minutes) before automatically releasing Web WakeLock
+ * so an idle phone dims and sleeps instead of burning OLED indefinitely.
  */
-export function useKeepAwake(active: boolean = true, tag: string = 'trioevo-gameplay'): void {
+export const KEEP_AWAKE_IDLE_TIMEOUT_MS = 3 * 60 * 1000;
+
+const ACTIVITY_EVENTS = ['pointerdown', 'touchstart', 'keydown'] as const;
+const ACTIVITY_RESET_THROTTLE_MS = 1000;
+
+/**
+ * Keep the screen from auto-locking while `active` is true and the app/tab is
+ * in the foreground (`appActive === true`). On Web, automatically releases WakeLock
+ * after `idleTimeoutMs` with zero touch/pointer/keyboard input and re-acquires
+ * seamlessly on the next interaction while `active` remains true.
+ */
+export function useKeepAwake(
+  active: boolean = true,
+  tag: string = 'trioevo-gameplay',
+  idleTimeoutMs: number = KEEP_AWAKE_IDLE_TIMEOUT_MS
+): void {
   const appActive = useAppActive();
   const shouldKeepAwake = Boolean(active && appActive);
 
@@ -39,13 +54,16 @@ export function useKeepAwake(active: boolean = true, tag: string = 'trioevo-game
     if (Platform.OS === 'web') {
       let sentinel: WakeLockSentinelLike | null = null;
       let releaseCleanup: (() => void) | null = null;
-      let retryAttached = false;
+      let idleTimer: ReturnType<typeof setTimeout> | null = null;
+      let idleReleased = false;
+      let activityAttached = false;
+      let lastActivityResetMs = 0;
 
-      const detachRetry = () => {
-        if (!retryAttached || typeof window === 'undefined') return;
-        retryAttached = false;
-        window.removeEventListener('pointerdown', handleUserRetry);
-        window.removeEventListener('keydown', handleUserRetry);
+      const clearIdleTimer = () => {
+        if (idleTimer !== null) {
+          clearTimeout(idleTimer);
+          idleTimer = null;
+        }
       };
 
       const detachReleaseListener = () => {
@@ -55,53 +73,107 @@ export function useKeepAwake(active: boolean = true, tag: string = 'trioevo-game
         }
       };
 
-      const requestWebWakeLock = async () => {
-        if (cancelled || (sentinel && !sentinel.released)) return;
-        const nav = (typeof navigator !== 'undefined' ? navigator : null) as NavigatorWithWakeLock | null;
-        const requestFn = nav?.wakeLock?.request;
-        if (typeof requestFn !== 'function') return;
-        try {
-          const acquired = await requestFn.call(nav!.wakeLock, 'screen');
-          if (cancelled) {
-            void acquired?.release?.().catch(() => {});
-            return;
-          }
-          detachReleaseListener();
-          sentinel = acquired;
-          detachRetry();
-          if (typeof acquired.addEventListener === 'function') {
-            const onReleased = () => {
-              if (sentinel === acquired) sentinel = null;
-              releaseCleanup = null;
-              if (!cancelled) void requestWebWakeLock();
-            };
-            acquired.addEventListener('release', onReleased, { once: true });
-            releaseCleanup = () => acquired.removeEventListener?.('release', onReleased);
-          }
-        } catch {
-          if (!cancelled && !retryAttached && typeof window !== 'undefined') {
-            retryAttached = true;
-            window.addEventListener('pointerdown', handleUserRetry, { passive: true });
-            window.addEventListener('keydown', handleUserRetry, { passive: true });
-          }
-        }
-      };
-
-      function handleUserRetry() {
-        void requestWebWakeLock();
-      }
-
-      void requestWebWakeLock();
-
-      return () => {
-        cancelled = true;
-        detachRetry();
+      const releaseSentinel = () => {
         detachReleaseListener();
         const activeSentinel = sentinel;
         sentinel = null;
         if (activeSentinel && typeof activeSentinel.release === 'function') {
           void activeSentinel.release().catch(() => {});
         }
+      };
+
+      const armIdleTimer = () => {
+        clearIdleTimer();
+        if (cancelled || !Number.isFinite(idleTimeoutMs) || idleTimeoutMs <= 0) return;
+        idleTimer = setTimeout(() => {
+          idleTimer = null;
+          if (cancelled) return;
+          idleReleased = true;
+          releaseSentinel();
+        }, idleTimeoutMs);
+        (idleTimer as unknown as { unref?: () => void })?.unref?.();
+      };
+
+      const attachActivity = () => {
+        if (
+          activityAttached ||
+          typeof window === 'undefined' ||
+          typeof window.addEventListener !== 'function'
+        ) {
+          return;
+        }
+        activityAttached = true;
+        for (const ev of ACTIVITY_EVENTS) {
+          window.addEventListener(ev, handleUserActivity, { passive: true });
+        }
+      };
+
+      const detachActivity = () => {
+        if (
+          !activityAttached ||
+          typeof window === 'undefined' ||
+          typeof window.removeEventListener !== 'function'
+        ) {
+          return;
+        }
+        activityAttached = false;
+        for (const ev of ACTIVITY_EVENTS) {
+          window.removeEventListener(ev, handleUserActivity);
+        }
+      };
+
+      const requestWebWakeLock = async () => {
+        if (cancelled || idleReleased || (sentinel && !sentinel.released)) return;
+        const nav = (typeof navigator !== 'undefined' ? navigator : null) as NavigatorWithWakeLock | null;
+        const requestFn = nav?.wakeLock?.request;
+        if (typeof requestFn !== 'function') return;
+        try {
+          const acquired = await requestFn.call(nav!.wakeLock, 'screen');
+          if (cancelled || idleReleased) {
+            void acquired?.release?.().catch(() => {});
+            return;
+          }
+          detachReleaseListener();
+          sentinel = acquired;
+          lastActivityResetMs = Date.now();
+          armIdleTimer();
+          if (typeof acquired.addEventListener === 'function') {
+            const onReleased = () => {
+              if (sentinel === acquired) sentinel = null;
+              releaseCleanup = null;
+              if (!cancelled && !idleReleased) void requestWebWakeLock();
+            };
+            acquired.addEventListener('release', onReleased, { once: true });
+            releaseCleanup = () => acquired.removeEventListener?.('release', onReleased);
+          }
+        } catch {
+          // Retry automatically on next user gesture via `handleUserActivity`
+        }
+      };
+
+      function handleUserActivity() {
+        if (cancelled) return;
+        const now = Date.now();
+        if (idleReleased || !sentinel || sentinel.released) {
+          idleReleased = false;
+          lastActivityResetMs = now;
+          void requestWebWakeLock();
+          return;
+        }
+        if (now - lastActivityResetMs >= ACTIVITY_RESET_THROTTLE_MS) {
+          lastActivityResetMs = now;
+          armIdleTimer();
+        }
+      }
+
+      attachActivity();
+      void requestWebWakeLock();
+
+      return () => {
+        cancelled = true;
+        clearIdleTimer();
+        detachActivity();
+        releaseSentinel();
       };
     }
 
@@ -145,5 +217,5 @@ export function useKeepAwake(active: boolean = true, tag: string = 'trioevo-game
         }
       }
     };
-  }, [shouldKeepAwake, tag]);
+  }, [shouldKeepAwake, tag, idleTimeoutMs]);
 }

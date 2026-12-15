@@ -121,10 +121,10 @@ export function useEffectsDriver({
     'worklet';
     const dtMs = frameInfo.timeSincePreviousFrame;
     if (dtMs === null || dtMs <= 0) return;
-    const dt = Math.min(dtMs / 1000, 0.05);
+    const dt = Math.min(dtMs / 1000, 0.11);
     ambientFreqHz.value = expApproach(ambientFreqHz.value, ambientHz, 8, dt);
     ambientPhase.value = advancePhase(ambientPhase.value, ambientFreqHz.value, dt);
-  }, animate && (hasTarget || fadingOut), 'useEffectsDriver');
+  }, animate && (hasTarget || fadingOut), 'useEffectsDriver', 12);
 
   useEffect(() => {
     const cfg = { duration: fadeMs, easing: EASE.drift };

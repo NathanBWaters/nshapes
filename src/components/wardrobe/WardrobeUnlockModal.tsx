@@ -27,7 +27,11 @@ export interface WardrobeUnlockModalProps {
   onClose: () => void;
 }
 
-export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = ({
+/** Lightweight closed shell: zero hooks, subscriptions, or keyboard listeners when closed. */
+export const WardrobeUnlockModal: React.FC<WardrobeUnlockModalProps> = (props) =>
+  props.visible && props.assetKeys.length > 0 ? <WardrobeUnlockModalInner {...props} /> : null;
+
+const WardrobeUnlockModalInner: React.FC<WardrobeUnlockModalProps> = ({
   visible, assetKeys, character, eyebrow = 'WARDROBE UNLOCKED', headline, onClose,
 }) => {
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;

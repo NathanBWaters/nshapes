@@ -45,15 +45,17 @@ export const twoStepSpring = (
   return delayMs > 0 ? withDelay(delayMs, seq) : seq;
 };
 
-/** Shared guarded UI-thread clock driver advancing `clockSec` (seconds) while `active`. */
-export const ClockDriver: React.FC<{ clockSec: SharedValue<number>; active: boolean }> = memo(function ClockDriver({ clockSec, active }) {
-  useGuardedFrameCallback((frameInfo) => {
-    'worklet';
-    const rawDt = frameInfo.timeSincePreviousFrame;
-    clockSec.value += rawDt && rawDt > 0 ? (rawDt > 50 ? 0.05 : rawDt * 0.001) : 0.016;
-  }, active, 'CreatureClockDriver');
-  return null;
-});
+/** Shared guarded UI-thread clock driver advancing `clockSec` (seconds) while `active` (paced at 12fps by default). */
+export const ClockDriver: React.FC<{ clockSec: SharedValue<number>; active: boolean; targetFps?: number }> = memo(
+  function ClockDriver({ clockSec, active, targetFps = 12 }) {
+    useGuardedFrameCallback((frameInfo) => {
+      'worklet';
+      const rawDt = frameInfo.timeSincePreviousFrame;
+      clockSec.value += rawDt && rawDt > 0 ? (rawDt > 110 ? 0.11 : rawDt * 0.001) : 0.016;
+    }, active, 'CreatureClockDriver', targetFps);
+    return null;
+  }
+);
 
 /** Battery-safe GPU-only breathing style for lightweight portraits (gated on `useAppActive`). */
 export function useLightweightBreathStyle(

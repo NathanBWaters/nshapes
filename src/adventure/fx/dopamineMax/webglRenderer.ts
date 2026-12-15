@@ -273,6 +273,7 @@ export class WebGLPaperRenderer {
   public streakCount = 0;
 
   private disposed = false;
+  private hasDrawn = false;
 
   private constructor(
     gl: WebGL2RenderingContext,
@@ -434,11 +435,12 @@ export class WebGLPaperRenderer {
   }
 
   public clear(pixelW: number, pixelH: number): void {
-    if (this.disposed) return;
+    if (this.disposed || this.gl.isContextLost()) return;
     const gl = this.gl;
     gl.viewport(0, 0, pixelW, pixelH);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    this.hasDrawn = false;
   }
 
   /**
@@ -446,13 +448,21 @@ export class WebGLPaperRenderer {
    * Zero allocations, 2–4 draw calls total for up to 2,048 particles!
    */
   public flush(cssW: number, cssH: number, pixelW: number, pixelH: number): void {
-    if (this.disposed) return;
+    if (this.disposed || this.gl.isContextLost()) return;
     const gl = this.gl;
+
+    if (this.streakCount === 0 && this.particleCount === 0) {
+      if (!this.hasDrawn) return;
+      gl.viewport(0, 0, pixelW, pixelH);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      this.hasDrawn = false;
+      return;
+    }
+
     gl.viewport(0, 0, pixelW, pixelH);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-
-    if (this.streakCount === 0 && this.particleCount === 0) return;
 
     // Pass 0: Tapered cut-paper velocity streaks (shadow + color)
     if (this.streakCount > 0) {
@@ -488,20 +498,30 @@ export class WebGLPaperRenderer {
     }
 
     gl.bindVertexArray(null);
+    this.hasDrawn = true;
   }
 
-  public dispose(): void {
+  public dispose(releaseContext = true): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.hasDrawn = false;
     const gl = this.gl;
-    gl.deleteTexture(this.atlasTex);
-    gl.deleteBuffer(this.quadVbo);
-    gl.deleteBuffer(this.triVbo);
-    gl.deleteBuffer(this.particleInstVbo);
-    gl.deleteBuffer(this.streakInstVbo);
-    gl.deleteVertexArray(this.particleVao);
-    gl.deleteVertexArray(this.streakVao);
-    gl.deleteProgram(this.particleProg);
-    gl.deleteProgram(this.streakProg);
+    const wasLost = typeof gl.isContextLost === 'function' && gl.isContextLost();
+    if (!wasLost) {
+      gl.deleteTexture(this.atlasTex);
+      gl.deleteBuffer(this.quadVbo);
+      gl.deleteBuffer(this.triVbo);
+      gl.deleteBuffer(this.particleInstVbo);
+      gl.deleteBuffer(this.streakInstVbo);
+      gl.deleteVertexArray(this.particleVao);
+      gl.deleteVertexArray(this.streakVao);
+      gl.deleteProgram(this.particleProg);
+      gl.deleteProgram(this.streakProg);
+      if (releaseContext) {
+        // Explicitly release WebGL2 context so iOS Safari immediately reclaims GPU surfaces across fights
+        const ext = gl.getExtension('WEBGL_lose_context') as { loseContext?: () => void } | null;
+        ext?.loseContext?.();
+      }
+    }
   }
 }

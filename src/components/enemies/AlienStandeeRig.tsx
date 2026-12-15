@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 import Animated, {
-  type SharedValue, cancelAnimation, useAnimatedStyle, useSharedValue,
+  type AnimatedStyle, type SharedValue, cancelAnimation, useAnimatedStyle, useSharedValue,
   withDelay, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { Circle, Ellipse, G, Line, Path, Polygon, Rect, Svg } from 'react-native-svg';
@@ -163,7 +163,7 @@ function StandeeShell(p: {
   slug: string; enemyName: string; pose: AlienPoseKey; variant: AlienStandeeVariant; size: number;
   source: ImageSourcePropType | null; profile: AlienVisualProfile; layers: readonly AlienCodeMotionEffect[];
   isDefeated: boolean; silhouette: boolean; animateLayers: boolean; clockSec?: SharedValue<number>;
-  header?: React.ReactNode; artStyle: ViewStyle | ReturnType<typeof useAnimatedStyle>; animatedArt: boolean; testID?: string;
+  header?: React.ReactNode; artStyle: ViewStyle | AnimatedStyle<ViewStyle>; animatedArt: boolean; testID?: string;
 }) {
   const layerProps = {
     effects: p.layers, size: p.size, seedKey: p.slug, accentColor: p.profile.accentColor,
@@ -371,10 +371,17 @@ const LiveAlienStandeeRig = memo(function LiveAlienStandeeRig(p: LiveStandeeProp
 
   const standeeMotionStyle = useAnimatedStyle(() => {
     'worklet';
-    const t = clockSec.value;
-    const breath = runIdle === 1 ? Math.sin(t * breathRate) * breathAmp : 0;
-    const sway = runIdle === 1 ? Math.sin(t * breathRate * IDLE_LOOP.goldenSwayRatio) * swayDegAmp : 0;
-    const hoverY = runIdle === 1 && isHovering && variant === 'full' ? -size * 0.03 + Math.sin(t * 2.15) * size * 0.032 : 0;
+    let breath = 0;
+    let sway = 0;
+    let hoverY = 0;
+    if (runIdle === 1) {
+      const t = clockSec.value;
+      breath = Math.sin(t * breathRate) * breathAmp;
+      sway = Math.sin(t * breathRate * IDLE_LOOP.goldenSwayRatio) * swayDegAmp;
+      if (isHovering && variant === 'full') {
+        hoverY = -size * 0.03 + Math.sin(t * 2.15) * size * 0.032;
+      }
+    }
     const slump = defeatSlump.value;
     const rawSy = squashY.value * (1 + breath) * (1 - slump * 0.12);
     const sy = rawSy < 0.68 ? 0.68 : rawSy > 1.32 ? 1.32 : rawSy;

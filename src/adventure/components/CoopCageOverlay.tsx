@@ -39,7 +39,10 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({ visible, allyName, ef
   useEffect(() => {
     cancelAnimation(cageFloatY);
     if (!shouldFloat) { cageFloatY.value = 0; return; }
-    cageFloatY.value = withRepeat(withSequence(withTiming(-5, { duration: 900, easing: EASE.drift }), withTiming(0, { duration: 900, easing: EASE.drift })), -1, true);
+    cageFloatY.value = withSequence(
+      withRepeat(withSequence(withTiming(-5, { duration: 900, easing: EASE.drift }), withTiming(0, { duration: 900, easing: EASE.drift })), 4, true),
+      withTiming(0, { duration: 300, easing: EASE.drift }),
+    );
     return () => cancelAnimation(cageFloatY);
   }, [shouldFloat, cageFloatY]);
 

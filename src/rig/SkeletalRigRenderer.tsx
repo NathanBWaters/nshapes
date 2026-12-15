@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, {
   type SharedValue,
   Easing,
@@ -894,9 +894,6 @@ function cancelReactionChannels(rc: ReactionChannels): void {
 /* Static Helpers, Metadata & Part Resolver                                   */
 /* -------------------------------------------------------------------------- */
 
-const WEB_WILL_CHANGE: ViewStyle | undefined =
-  Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : undefined;
-
 const SPECIES_CODE: Readonly<Record<RigCharacterId, number>> = {
   orange_tabby: 0, sly_fox: 1, panda: 2, emperor_penguin: 3, corgi: 4, axolotl: 5,
   cairn_turtle: 6, ember_tiger: 7, plump_pig: 8, bandit_raccoon: 9, crafty_platypus: 10,
@@ -1145,7 +1142,6 @@ interface RigLayerTreeProps {
   testID?: string;
   uid: string;
   stageTransform: ViewStyle;
-  promoteOuterLayer: boolean;
   hasPropEquipped: boolean;
   liveArmSpec: LiveArmSpec | null;
   staticArmBuf: readonly number[] | null;
@@ -1162,6 +1158,8 @@ interface RigLayerTreeProps {
     volBuf: SharedValue<number[]>;
     vfxBuf: SharedValue<number[]>;
     frameTick: SharedValue<number>;
+    vfxTick: SharedValue<number>;
+    armTick: SharedValue<number>;
     lightweight: boolean;
     shouldRunLiveLoop: boolean;
     mouthSocket: { x: number; y: number };
@@ -1173,7 +1171,7 @@ interface RigLayerTreeProps {
 
 const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
   character, resolvedParts, resolvedEmotion, resolvedEyeStyle, healthState, size, unit, isCompact,
-  closeup, silhouette, showShadow, blinkStageOverride, testID, uid, stageTransform, promoteOuterLayer,
+  closeup, silhouette, showShadow, blinkStageOverride, testID, uid, stageTransform,
   hasPropEquipped, liveArmSpec, staticArmBuf, staticPropStyle, anim, lightweightHipsStyle,
   lightweightShadowStyle, liveCtx,
 }) {
@@ -1241,7 +1239,7 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
   ) : null;
 
   const armPairCommon = liveArmSpec
-    ? { spec: liveArmSpec, armBuf: liveCtx?.armBuf, frameTick: liveCtx?.frameTick, staticArmBuf, palette, silhouette, uid, suppressRightFingers: hasPropEquipped }
+    ? { spec: liveArmSpec, armBuf: liveCtx?.armBuf, frameTick: liveCtx?.armTick, staticArmBuf, palette, silhouette, uid, suppressRightFingers: hasPropEquipped }
     : null;
   const outwardFlippers = liveArmSpec ? (liveArmSpec.restBaseDeg ?? -14) >= 20 : false;
 
@@ -1263,9 +1261,9 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
         )
       )}
 
-      <View style={[StyleSheet.absoluteFill, stageTransform, promoteOuterLayer && WEB_WILL_CHANGE]}>
+      <View style={[StyleSheet.absoluteFill, stageTransform]}>
         {liveCtx && (
-          <RigVfxLayer vfxBuf={liveCtx.vfxBuf} frameTick={liveCtx.frameTick} unit={unit} silhouette={silhouette} lightweight={liveCtx.lightweight} layer="ground" />
+          <RigVfxLayer vfxBuf={liveCtx.vfxBuf} frameTick={liveCtx.vfxTick} unit={unit} silhouette={silhouette} lightweight={liveCtx.lightweight} active={liveCtx.shouldRunLiveLoop} layer="ground" />
         )}
 
         {/* A. BACK HIPS: Back-Mounted Cape + Tail */}
@@ -1541,7 +1539,7 @@ const RigLayerTree: React.FC<RigLayerTreeProps> = memo(function RigLayerTree({
         </BoneWrap>
 
         {liveCtx && (
-          <RigVfxLayer vfxBuf={liveCtx.vfxBuf} frameTick={liveCtx.frameTick} unit={unit} silhouette={silhouette} lightweight={liveCtx.lightweight} layer="air" />
+          <RigVfxLayer vfxBuf={liveCtx.vfxBuf} frameTick={liveCtx.vfxTick} unit={unit} silhouette={silhouette} lightweight={liveCtx.lightweight} active={liveCtx.shouldRunLiveLoop} layer="air" />
         )}
       </View>
     </View>
@@ -1556,13 +1554,11 @@ const StaticRigShell: React.FC<
   SkeletalRigRendererProps & {
     lightweightHipsStyle?: ViewStyle;
     lightweightShadowStyle?: ViewStyle;
-    promoteOuterLayer?: boolean;
   }
 > = memo(function StaticRigShell({
   character, equipped, colorOverrides, eyeStyle = 'default', size = 96, emotion: explicitEmotion = null,
   mood = 'idle', healthState = 'pristine', streak = 0, closeup = 'full', silhouette = false,
   showShadow = false, blinkStageOverride, testID, lightweightHipsStyle, lightweightShadowStyle,
-  promoteOuterLayer = false,
 }) {
   const rawUid = useId();
   const uid = useMemo(() => `rig${rawUid.replace(/[^a-zA-Z0-9_-]/g, '')}`, [rawUid]);
@@ -1630,7 +1626,6 @@ const StaticRigShell: React.FC<
       testID={testID}
       uid={uid}
       stageTransform={stageTransform}
-      promoteOuterLayer={promoteOuterLayer}
       hasPropEquipped={hasPropEquipped}
       liveArmSpec={liveArmSpec}
       staticArmBuf={staticArmBuf}
@@ -1668,7 +1663,6 @@ const LightweightSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         {...props}
         lightweightHipsStyle={hipsStyle}
         lightweightShadowStyle={showShadow ? shadowStyle : undefined}
-        promoteOuterLayer={isActive}
       />
     );
   }
@@ -1773,6 +1767,9 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const effectivePawR: PawGestureId = scrubSample ? scrubSample.pawR : activePawR;
 
     const frameTick = useSharedValue(0);
+    // Dedicated ticks so RigVfxLayer (12 worklets) and LiveArmLayer stay 100% dormant during calm idle!
+    const vfxTick = useSharedValue(0);
+    const armTick = useSharedValue(0);
     const boneBuf = useSharedValue<number[]>(makeEmptyBoneBuffer());
     const faceBuf = useSharedValue<number[]>(makeNeutralFaceBuffer());
     const volBuf = useSharedValue<number[]>([0, 1, 0, 0, 0, 0, 0, 1]);
@@ -1870,7 +1867,7 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         const vb = vfxBuf.value;
         const off = kind === VFX_CODE.dust_puff ? 0 : 6;
         vb[off] = kind; vb[off + 1] = 0; vb[off + 2] = side; vb[off + 3] = durSec; vb[off + 4] = 0; vb[off + 5] = 1;
-        frameTick.value = (frameTick.value + 1) % 1000000;
+        vfxTick.value = (vfxTick.value + 1) % 1000000;
       };
       const T = withTiming, D = withDelay, S = withSpring;
       const seq = (sv: SharedValue<number>, ...steps: [number, ...number[]]) => { sv.value = withSequence(...steps); };
@@ -2094,7 +2091,7 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           break;
         }
       }
-    }, [reaction, animate, quiet, reducedMotion, safeTimeScale, character.massClass, isCompact, streak, vfxBuf, frameTick, rc, setActiveReaction, setActivePawL, setActivePawR]);
+    }, [reaction, animate, quiet, reducedMotion, safeTimeScale, character.massClass, isCompact, streak, vfxBuf, vfxTick, rc, setActiveReaction, setActivePawL, setActivePawR]);
 
     useEffect(() => {
       if (!appActive || reducedMotion) cancelReactionChannels(rc);
@@ -2240,6 +2237,12 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       headYaw: headYawReact, headPitch: headPitchReact, bodyYaw: bodyYawReact, eyewearPeek: eyewearPeekReact,
     } = rc;
 
+    // Calm idle holds resting Bezier arms static so SVG `<Path d>` mutations never trigger browser layouts,
+    // while pacing the worklet at TrioEvo's native 12fps papercraft cadence (`RIG_STEP_FPS`); emotes and
+    // combat reactions boost to a 60fps cap with full live curved-arm kinematics and smooth VFX!
+    const useStaticIdleArms = !emote && !activeReaction;
+    const rigTargetFps = emote || activeReaction || safeTimeScale !== 1 ? 60 : RIG_STEP_FPS;
+
     /* -------------------------------------------------------------------- */
     /* SINGLE UI-THREAD 12 FPS STEPPED POSE / 60 FPS VFX LOOP (0 Allocs!)   */
     /* -------------------------------------------------------------------- */
@@ -2248,12 +2251,14 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         'worklet';
         const dtMs = frameInfo.timeSincePreviousFrame;
         if (dtMs === null || dtMs <= 0) return;
-        const clampedMs = (dtMs > 50 ? 50 : dtMs) * safeTimeScale;
+        const clampedMs = (dtMs > 110 ? 110 : dtMs) * safeTimeScale;
         const rawDt = clampedMs / 1000;
 
         const sim = simBuf.value;
         const vfx = vfxBuf.value;
-        const vfxActive = stepVfxChannel(vfx, 0, rawDt, 0.48) || stepVfxChannel(vfx, 6, rawDt, 0.68);
+        const vfxGroundActive = stepVfxChannel(vfx, 0, rawDt, 0.48);
+        const vfxAirActive = stepVfxChannel(vfx, 6, rawDt, 0.68);
+        const vfxActive = vfxGroundActive || vfxAirActive;
 
         const rawElapsedSec = (sim[3] + rawDt) % 10000;
         sim[3] = rawElapsedSec;
@@ -2270,8 +2275,8 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
         sim[64] += rawDt;
         const currStepIdx = Math.floor(rawElapsedSec * RIG_STEP_FPS);
-        if (sim[4] >= 0.5 && currStepIdx === sim[65] && sim[64] < RIG_STEP_SEC) {
-          if (vfxActive) frameTick.value = (frameTick.value + 1) % 1000000;
+        if (sim[4] >= 0.5 && currStepIdx === sim[65] && sim[64] < RIG_STEP_SEC - 0.002) {
+          if (vfxActive) vfxTick.value = (vfxTick.value + 1) % 1000000;
           return;
         }
 
@@ -2758,7 +2763,7 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
           fb[FACE_BUF.fxPhase] = (fb[FACE_BUF.fxPhase] + dt * 3.4) % TAU;
 
           // ---- Live Curved Cubic-Bezier Arms + Overlapping Wrist Drag ----
-          if (liveArmSpec !== null) {
+          if (liveArmSpec !== null && !useStaticIdleArms) {
             const ab = armBuf.value;
             const armLTx = buf[15], armLTy = buf[16] + armBackReactTy.value;
             const armLRot = buf[17] + armBackReactRot.value, foreLRot = buf[22] + forearmBackReactRot.value, reachL = buf[19];
@@ -2815,6 +2820,16 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
 
             writeArmKinematicsInto(ab, 0, -1, liveArmSpec, armLTx, armLTy, smArmLRot, smForeLRot, reachL, sim[44], dragL, hasTorsoOutfit);
             writeArmKinematicsInto(ab, ARM_STRIDE, 1, liveArmSpec, armRTx, armRTy, smArmRRot, smForeRRot, reachR, sim[45], dragR, hasTorsoOutfit);
+          } else if (liveArmSpec !== null) {
+            // Static idle arms: reset smoother init flag so next emote/reaction initializes cleanly,
+            // and keep right-tail clearance when holding a raised prop.
+            sim[59] = 0;
+            if (pivots.tail.x > 50 && isBack < 0.5 && hasPropEquipped) {
+              const dropDeg = 28;
+              const maxSafeRot = Math.max(8, 30 - Math.max(0, tailReactRot.value) - Math.max(0, buf[7] + torsoReactRot.value) * 0.78);
+              buf[47] = clampWorklet(buf[47] + dropDeg, Math.min(maxSafeRot, dropDeg * 0.94), maxSafeRot);
+              buf[46] -= dropDeg * 0.2; buf[45] += dropDeg * 0.09;
+            }
           }
           return buf;
         };
@@ -2822,9 +2837,16 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         if (typeof boneBuf.modify === 'function') boneBuf.modify(updateBuf);
         else if (boneBuf.value) updateBuf(boneBuf.value);
         frameTick.value = (frameTick.value + 1) % 1000000;
+        if (vfxActive || vfx[0] > 0 || vfx[6] > 0) {
+          vfxTick.value = (vfxTick.value + 1) % 1000000;
+        }
+        if (liveArmSpec !== null && !useStaticIdleArms) {
+          armTick.value = (armTick.value + 1) % 1000000;
+        }
       },
       shouldRunLiveLoop,
-      'SkeletalRigRenderer'
+      'SkeletalRigRenderer',
+      rigTargetFps
     );
 
     /* -------------------------------------------------------------------- */
@@ -2974,9 +2996,8 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
     const forearmFrontStyle = useBoneStyle(boneBuf, 'forearmFront', pivots.forearmFront, unit, undefined, undefined, forearmFrontReactRot, undefined, staticBones?.forearmFront);
     const propStyle = useBoneStyle(boneBuf, 'prop', sockets.handR, unit, undefined, undefined, undefined, undefined, staticBones?.prop);
 
-    const useCompactStaticArms = size <= 48 && !emote && !activeReaction;
     const staticArmBuf = useMemo<readonly number[] | null>(() => {
-      if (!liveArmSpec || (shouldRunLiveLoop && !staticBones && !useCompactStaticArms)) return null;
+      if (!liveArmSpec || (shouldRunLiveLoop && !staticBones && !useStaticIdleArms)) return null;
       const out = makeRestArmBuffer(liveArmSpec);
       const ab = staticBones?.armBack, fb = staticBones?.forearmBack, af = staticBones?.armFront, ff = staticBones?.forearmFront;
       let rRot = af?.rot ?? biasArmRRot, rFore = ff?.rot ?? biasForeRRot, rReach = af?.scaleY ?? 1;
@@ -2989,12 +3010,19 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
       writeArmKinematicsInto(out, 0, -1, liveArmSpec, ab?.tx ?? 0, ab?.ty ?? 0, ab?.rot ?? biasArmLRot, fb?.rot ?? biasForeLRot, ab?.scaleY ?? 1, pawTargetL, 0, hasTorsoOutfit);
       writeArmKinematicsInto(out, ARM_STRIDE, 1, liveArmSpec, af?.tx ?? 0, af?.ty ?? 0, rRot, rFore, rReach, pawTargetR, 0, hasTorsoOutfit);
       return out;
-    }, [liveArmSpec, shouldRunLiveLoop, staticBones, useCompactStaticArms, hasPropEquipped, hasTorsoOutfit, pawTargetL, pawTargetR, biasArmLRot, biasForeLRot, biasArmRRot, biasForeRRot]);
+    }, [liveArmSpec, shouldRunLiveLoop, staticBones, useStaticIdleArms, hasPropEquipped, hasTorsoOutfit, pawTargetL, pawTargetR, biasArmLRot, biasForeLRot, biasArmRRot, biasForeRRot]);
+
+    // Mirror static rest pose into `armBuf` so entering a live reaction/emote starts with zero 1-frame snap!
+    useEffect(() => {
+      if (!staticArmBuf) return;
+      armBuf.value = [...staticArmBuf];
+      armTick.value = (armTick.value + 1) % 1000000;
+    }, [staticArmBuf, armBuf, armTick]);
 
     const handRAngle = sockets.handR.angle ?? 12;
     const isGloveProp = propItem?.id === 'foam_finger';
     const livePropStyle = useAnimatedStyle(() =>
-      frameTick.value < 0
+      armTick.value < 0
         ? { opacity: 0 }
         : buildPropTransform(staticArmBuf ?? armBuf.value, sockets.handR.x, sockets.handR.y, handRAngle, isGloveProp, unit)
     );
@@ -3149,13 +3177,12 @@ const AnimatedSkeletalRigRenderer: React.FC<SkeletalRigRendererProps> = memo(
         testID={testID}
         uid={uid}
         stageTransform={stageTransform}
-        promoteOuterLayer={shouldRunLiveLoop || shouldLightweightBreathe}
         hasPropEquipped={hasPropEquipped}
         liveArmSpec={liveArmSpec}
         staticArmBuf={staticArmBuf}
         anim={animStyles}
         liveCtx={{
-          armBuf, faceBuf, volBuf, vfxBuf, frameTick, lightweight, shouldRunLiveLoop,
+          armBuf, faceBuf, volBuf, vfxBuf, frameTick, vfxTick, armTick, lightweight, shouldRunLiveLoop,
           mouthSocket, battleWearLayout, battleWear, hasCustomTailBackCenter,
         }}
       />

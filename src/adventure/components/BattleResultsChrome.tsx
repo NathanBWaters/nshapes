@@ -14,7 +14,9 @@ import { CraftIcon, PaperRibbon, PaperSticker, PaperSurface, PaperTextureLayer, 
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
 import { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from '@/components/papercraft/nb3BattleUiAssets';
 import { band, sfx } from '@/audio';
-import { useCharacterLoadout } from '@/context/WardrobeContext';
+import { useCharacterLoadout, useWardrobe } from '@/context/WardrobeContext';
+import { useItemFeedback } from '@/feedback/FeedbackContext';
+import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { getEmoteById } from '@/rig/emotes';
 import type { WardrobeLoadout } from '@/rig/types';
@@ -156,7 +158,11 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
   won, sunburstStars = 0, reduced, bannerText, bannerTestID, bannerRight, matchup, crestSlot,
   title, titleTestID, titleCompact = false, reelCompact = false, subtitle, subtitleTestID, onPress, children,
 }) => {
+  const appActive = useAppActive();
   const osReducedMotion = useReducedMotion();
+  const { isStoreOpen } = useWardrobe();
+  const { isFeedbackOpen } = useItemFeedback();
+  const resultsLive = appActive && !reduced && !osReducedMotion && !isStoreOpen && !isFeedbackOpen;
   const savedHeroLoadout = useCharacterLoadout(matchup?.fighter ?? null);
   const heroLoadout = matchup?.loadoutOverride ?? savedHeroLoadout;
   const [tapBounceCount, setTapBounceCount] = useState(0);
@@ -224,7 +230,8 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                     variant={matchup.foeKnockedOut ? 'full' : 'closeup'}
                     reaction={null}
                     framed={false}
-                    animate={!reduced}
+                    lightweight
+                    animate={false}
                     interactive
                   />
                 </PaperSticker>
@@ -258,7 +265,7 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                       loadoutOverride={matchup.loadoutOverride ?? undefined}
                       closeup="full"
                       framed={false}
-                      animate={!reduced}
+                      animate={resultsLive}
                       interactive={false}
                     />
                   </View>
@@ -281,7 +288,8 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                   reaction={won && matchup.cheer ? { type: (matchup.stars ?? 0) >= 3 ? 'ecstatic' : 'joy', id: 1 } : null}
                   loadoutOverride={matchup.loadoutOverride ?? undefined}
                   framed
-                  animate={!reduced}
+                  lightweight
+                  animate={false}
                   interactive
                 />
               </View>
@@ -300,7 +308,8 @@ export const BattleResultsHeroBand: React.FC<BattleResultsHeroBandProps> = ({
                   variant={won && matchup.foeKnockedOut ? 'full' : 'closeup'}
                   reaction={!won ? { type: 'taunt', id: 1 } : null}
                   framed
-                  animate={!reduced}
+                  lightweight
+                  animate={false}
                   interactive
                 />
               </View>

@@ -22,7 +22,7 @@ const ds = (x: number, y: number, col: string) =>
 function buildOutlineFilter(
   compact: boolean, borderPx: number, borderColor: string, shadowColor: string, showShadow: boolean
 ): string {
-  const safe = Math.max(0.5, Math.min(compact ? 2.2 : 8, borderPx));
+  const safe = Math.max(0.5, Math.min(compact ? 3.6 : 8, borderPx));
   const key = `${compact ? 'c' : 'f'}|${safe}|${borderColor}|${shadowColor}|${showShadow ? 1 : 0}`;
   return memoGet(FILTER_CACHE, key, () => {
     const s = Math.max(compact ? 0.5 : 0.45, Number((compact ? safe * 0.88 : safe / 2.41421356).toFixed(2)));
@@ -44,14 +44,6 @@ export function buildPaperStickerWebFilter(
   return buildOutlineFilter(false, borderPx, borderColor, shadowColor, showShadow);
 }
 
-function buildAnimatedShadow(borderPx: number, shadowColor: string, showShadow: boolean): string {
-  if (!showShadow) return '';
-  const safe = Math.max(0.5, Math.min(8, borderPx));
-  return memoGet(FILTER_CACHE, `a|${safe}|${shadowColor}`, () =>
-    `drop-shadow(0px ${Math.max(1.5, Number((safe * 0.85).toFixed(2)))}px ${Math.max(2.0, Number((safe * 1.1).toFixed(2)))}px ${shadowColor})`
-  );
-}
-
 export interface PaperStickerProps {
   children: React.ReactNode; borderPx?: number; borderColor?: string; shadowColor?: string;
   showShadow?: boolean; silhouetteMode?: boolean; enabled?: boolean; animated?: boolean;
@@ -66,10 +58,12 @@ export const PaperSticker: React.FC<PaperStickerProps> = memo(function PaperStic
   const baseStyle = fill ? craftBaseStyles.fillCentered : craftBaseStyles.centered;
   const isActive = enabled && !silhouetteMode && borderPx > 0;
 
-  if (isActive && Platform.OS === 'web' && !disableWebFilter) {
-    const webFilter = animated
-      ? buildAnimatedShadow(borderPx, shadowColor, showShadow)
-      : buildOutlineFilter(borderPx <= 2.2, borderPx, borderColor, shadowColor, showShadow);
+  // Skip per-frame CSS `filter: drop-shadow(...)` on animated Web subtrees (forces full offscreen
+  // FBO re-raster + Gaussian blur every frame on 3× DPR WebKit; live rigs already have crisp ink
+  // outlines & grounded shadow ellipses / standee bases). For static stickers <= 3.6px, use the
+  // crisp 4-cardinal + shadow (5-pass) outline instead of 9 passes (~45% less GPU filter work).
+  if (isActive && Platform.OS === 'web' && !disableWebFilter && !animated) {
+    const webFilter = buildOutlineFilter(borderPx <= 3.6, borderPx, borderColor, shadowColor, showShadow);
     if (webFilter) {
       const pad = Math.ceil(borderPx * 1.35 + (showShadow ? 8 : 4));
       const filterStyle = memoGet(WEB_STYLE_CACHE, `${fill ? 1 : 0}|${pad}|${webFilter}`, () =>

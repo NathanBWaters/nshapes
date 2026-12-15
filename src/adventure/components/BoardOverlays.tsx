@@ -16,8 +16,6 @@ import type { RunState } from '../types';
 import { CENTER, FILL_LEFT, FLEX_MIN, ROW, TABULAR, useRisingScalePop } from './armoryHudShared';
 import { INK, TONE } from './ui';
 
-const TICK_MS = 250;
-
 const SlotPowerBadge: React.FC<{ slotIndex: number; bonus: number; effects: boolean; reduced: boolean }> = ({
   slotIndex, bonus, effects, reduced,
 }) => {
@@ -73,10 +71,13 @@ const TurtleSpotBadge: React.FC<{
   );
 };
 
-export const BoardSlotOverlay: React.FC<{
+export const BoardSlotOverlay = React.memo(function BoardSlotOverlay({
+  board, slotBonus, rows, effects, reduced, turtleSpot = null,
+}: {
   board: readonly Card[]; slotBonus?: readonly number[]; rows: number; effects: boolean; reduced: boolean;
   turtleSpot?: TurtleSpotOverlayState | null;
-}> = ({ board, slotBonus, rows, effects, reduced, turtleSpot = null }) => (
+}) {
+  return (
   <View pointerEvents="none" style={st.slotOverlayGrid} testID="board-slot-overlay">
     {Array.from({ length: rows }).map((_, rowIdx) => (
       <View key={rowIdx} style={st.slotOverlayRow}>
@@ -125,7 +126,8 @@ export const BoardSlotOverlay: React.FC<{
       </View>
     ))}
   </View>
-);
+  );
+});
 
 const BOARD_CUE_PALETTE = {
   board_wipe: { bg: 'rgba(220, 38, 38, 0.24)', border: '#DC2626', pillBg: '#991B1B', icon: 'skoll/nuclear-bomb' as IconName },
@@ -163,9 +165,11 @@ export const BoardCueFlash: React.FC<{
   );
 };
 
-const BoardPulseGlow: React.FC<{
+const BoardPulseGlow = React.memo(function BoardPulseGlow({
+  active, effects = true, testID, restOp, minOp, maxOp, periodMs, bg,
+}: {
   active: boolean; effects?: boolean; testID: string; restOp: number; minOp: number; maxOp: number; periodMs: number; bg?: string;
-}> = ({ active, effects = true, testID, restOp, minOp, maxOp, periodMs, bg }) => {
+}) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const shouldPulse = active && appActive && effects && !reducedMotion;
@@ -176,24 +180,30 @@ const BoardPulseGlow: React.FC<{
       o.value = appActive ? withTiming(restOp, { duration: ACCESSIBLE.fadeMs, easing: EASE.ui, ...STAYS }) : restOp;
       return () => cancelAnimation(o);
     }
-    o.value = withSequence(withTiming(minOp, { duration: MS.quick, easing: EASE.ui }), withRepeat(withTiming(maxOp, { duration: periodMs, easing: EASE.drift }), -1, true));
+    o.value = withSequence(
+      withTiming(minOp, { duration: MS.quick, easing: EASE.ui }),
+      withRepeat(withTiming(maxOp, { duration: periodMs, easing: EASE.drift }), 3, true),
+      withTiming(restOp, { duration: MS.move, easing: EASE.drift }),
+    );
     return () => cancelAnimation(o);
   }, [shouldPulse, appActive, restOp, minOp, maxOp, periodMs, o]);
   const style = useAnimatedStyle(() => ({ opacity: o.value }));
   return <Animated.View testID={testID} pointerEvents="none" style={[st.glow, bg ? { backgroundColor: bg } : null, style]} />;
-};
+});
 
-export const EvolutionGlow: React.FC<{ active: boolean; effects?: boolean }> = ({ active, effects = true }) => (
-  <BoardPulseGlow active={active} effects={effects} testID="evolution-glow" restOp={0.32} minOp={0.24} maxOp={0.54} periodMs={680} />
-);
+export const EvolutionGlow = React.memo(function EvolutionGlow({ active, effects = true }: { active: boolean; effects?: boolean }) {
+  return <BoardPulseGlow active={active} effects={effects} testID="evolution-glow" restOp={0.34} minOp={0.24} maxOp={0.54} periodMs={680} />;
+});
 
-export const SurgeGlow: React.FC<{ active: boolean; effects?: boolean }> = ({ active, effects = true }) => (
-  <BoardPulseGlow active={active} effects={effects} testID="surge-glow" restOp={0.28} minOp={0.2} maxOp={0.48} periodMs={540} bg={TONE.surge} />
-);
+export const SurgeGlow = React.memo(function SurgeGlow({ active, effects = true }: { active: boolean; effects?: boolean }) {
+  return <BoardPulseGlow active={active} effects={effects} testID="surge-glow" restOp={0.3} minOp={0.2} maxOp={0.48} periodMs={540} bg={TONE.surge} />;
+});
 
-export const SurgeBar: React.FC<{
+export const SurgeBar = React.memo(function SurgeBar({
+  surge, active, nextTrait, stepMultiplier = 2, compact = false, effects = true,
+}: {
   surge: NonNullable<RunState['surge']>; active: boolean; nextTrait?: AttributeName | null; stepMultiplier?: number; compact?: boolean; effects?: boolean;
-}> = ({ surge, active, nextTrait, stepMultiplier = 2, compact = false, effects = true }) => {
+}) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const secs = Math.max(1, Math.ceil(surge.msLeft / 1000));
@@ -204,25 +214,39 @@ export const SurgeBar: React.FC<{
   const imminent = !surge.active && surge.msLeft <= SURGE_RULES.warnMs;
 
   const fillSv = useSharedValue(fill);
-  const prevSurgeActiveRef = useRef(surge.active);
+  const msLeftRef = useRef(surge.msLeft);
+  msLeftRef.current = surge.msLeft;
+  const fillRef = useRef(fill);
+  fillRef.current = fill;
   const glideActive = active && appActive && effects && !reducedMotion && durationMs > 0;
+  // Single-flight GPU sweep over remaining phase duration (zero 250ms restart churn)
   useEffect(() => {
-    const phaseChanged = prevSurgeActiveRef.current !== surge.active;
-    prevSurgeActiveRef.current = surge.active;
-    if (!glideActive) { cancelAnimation(fillSv); fillSv.value = fill; return; }
-    if (phaseChanged || Math.abs(fillSv.value - fill) > 0.14) { cancelAnimation(fillSv); fillSv.value = fill; }
-    const delta = TICK_MS / durationMs;
-    fillSv.value = withTiming(surge.active ? Math.max(0, fill - delta) : Math.min(1, fill + delta), { duration: TICK_MS, easing: EASE.linear });
+    cancelAnimation(fillSv);
+    fillSv.value = fillRef.current;
+    if (!glideActive || msLeftRef.current <= 0) return;
+    fillSv.value = withTiming(surge.active ? 0 : 1, { duration: msLeftRef.current, easing: EASE.linear });
     return () => cancelAnimation(fillSv);
-  }, [fill, surge.active, durationMs, glideActive, fillSv]);
+  }, [surge.active, durationMs, glideActive, fillSv]);
+  // Drift-only sync for pause snaps or timer speed multipliers
+  useEffect(() => {
+    if (!glideActive) { fillSv.value = fill; return; }
+    if (Math.abs(fillSv.value - fill) > 0.14) {
+      cancelAnimation(fillSv);
+      fillSv.value = fill;
+      if (surge.msLeft > 0) fillSv.value = withTiming(surge.active ? 0 : 1, { duration: surge.msLeft, easing: EASE.linear });
+    }
+  }, [fill, surge.active, surge.msLeft, glideActive, fillSv]);
   const fillStyle = useAnimatedStyle(() => ({ opacity: fillSv.value <= 0.001 ? 0 : 1, transform: [{ scaleX: Math.max(0.0001, fillSv.value) }] }));
 
   const rimPulse = useSharedValue(0);
   const shouldPulse = active && appActive && effects && !reducedMotion && (imminent || surge.active);
   useEffect(() => {
-    if (!shouldPulse) { cancelAnimation(rimPulse); rimPulse.value = imminent || surge.active ? 0.45 : 0; return; }
-    rimPulse.value = 0.2;
-    rimPulse.value = withRepeat(withTiming(0.95, { duration: MS.move, easing: EASE.drift }), -1, true);
+    if (!shouldPulse) { cancelAnimation(rimPulse); rimPulse.value = imminent || surge.active ? 0.55 : 0; return; }
+    rimPulse.value = 0.22;
+    rimPulse.value = withSequence(
+      withRepeat(withTiming(0.95, { duration: MS.move, easing: EASE.drift }), 5, true),
+      withTiming(0.76, { duration: MS.quick, easing: EASE.drift }),
+    );
     return () => cancelAnimation(rimPulse);
   }, [shouldPulse, imminent, surge.active, rimPulse]);
   const rimStyle = useAnimatedStyle(() => ({ opacity: rimPulse.value }));
@@ -241,7 +265,7 @@ export const SurgeBar: React.FC<{
       <Text style={[st.surgeText, compact && st.surgeTextCompact, surge.active && { color: '#FFFFFF' }]} numberOfLines={1}>{label}</Text>
     </View>
   );
-};
+});
 
 const st = StyleSheet.create({
   glow: { ...StyleSheet.absoluteFillObject, borderRadius: 14, backgroundColor: '#FDE68A' },

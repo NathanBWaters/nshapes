@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { Defs, LinearGradient, Rect, Stop, Svg } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -109,21 +109,14 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
       starScale.value = 1;
       return;
     }
-    starOpacity.value = withRepeat(
-      withSequence(
-        withTiming(0.56, { duration: 1900, easing: Easing.inOut(Easing.sin) }),
-        withTiming(1, { duration: 1900, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
+    // Crisp 1.2s starlight shimmer on Setup arrival, then rests luminous at 0 idle RAFs
+    starOpacity.value = withSequence(
+      withTiming(0.62, { duration: 550, easing: Easing.inOut(Easing.sin) }),
+      withTiming(1, { duration: 650, easing: Easing.inOut(Easing.sin) }),
     );
-    starScale.value = withRepeat(
-      withSequence(
-        withTiming(1.03, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0.98, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
+    starScale.value = withSequence(
+      withTiming(1.03, { duration: 600, easing: Easing.inOut(Easing.sin) }),
+      withTiming(1, { duration: 600, easing: Easing.inOut(Easing.sin) }),
     );
     return () => {
       cancelAnimation(starOpacity);

@@ -4,12 +4,12 @@
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions, type ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Circle, Defs, Ellipse, Line, Path, RadialGradient, Rect, Stop, Svg } from 'react-native-svg';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import Icon, { type IconName } from '@/components/Icon';
 import {
-  CraftIcon, ManilaTabs, PaperRibbon, PaperSticker, PaperSurface, PaperTextureLayer, StitchedButton, WashiTape, WeaponArtIcon,
+  CraftIcon, ManilaTabs, PaperRibbon, PaperSurface, PaperTextureLayer, StitchedButton, WashiTape, WeaponArtIcon,
   type CraftIconName, type ManilaTabItem,
 } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
@@ -33,7 +33,7 @@ import type { FighterReactionEvent, FighterReactionType } from '@/utils/fighterA
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { FightEffectsStorage } from '@/utils/fxSettingsStorage';
 import { selectionHaptic, triggerHaptic } from '@/utils/haptics';
-import { BTN_PRESS, EASE, IDLE_LOOP, MS, SCALE, SHAKE, SPRING, SQUASH_TIER, STAGGER, STAYS, geometricShakeKeyframes, staggerDelay, volumeScale } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, SCALE, SHAKE, SPRING, SQUASH_TIER, STAGGER, STAYS, geometricShakeKeyframes, staggerDelay, volumeScale } from '@/utils/motion';
 import type { AdventureSave, LevelDef, SynergyAttrId, UpgradeDef } from '../types';
 import { UNDERSTUDY_ID } from '../data/adventureWeapons';
 import { getArmoryWeapon } from '../data/armory';
@@ -109,6 +109,8 @@ interface Props {
   onTestLoadout?: (activeTab?: CampTab | null) => void;
   onPracticeFighterTutorial?: (fighter: CharacterName) => void;
   onSaveRestored?: () => void; onReplayWalkthrough?: () => void;
+  /** False when covered by parent overlays so background Camp animations pause */
+  active?: boolean;
 }
 
 const armoryWeapons = (save: AdventureSave): Weapon[] =>
@@ -136,20 +138,23 @@ function useProgressiveCount(active: boolean, initial: number, max: number, step
 const Camp: React.FC<Props> = ({
   save, history = NO_BATTLES, onChange, onRateBattle, onClose, initialTab, initialBountyId,
   returnLevel, onReturnToLevel, onTestLoadout, onPracticeFighterTutorial, onSaveRestored, onReplayWalkthrough,
+  active = true,
 }) => {
   const insets = usePWASafeAreaInsets();
   const { width: viewportW } = useWindowDimensions();
   const isNarrow = viewportW < 360;
-  const { openItemFeedback } = useItemFeedback();
+  const appActive = useAppActive();
+  const { isFeedbackOpen, openItemFeedback } = useItemFeedback();
   const { setActiveFighter } = useEvoCounterExplainer();
   useEffect(() => { setActiveFighter(save.selectedFighter); }, [save.selectedFighter, setActiveFighter]);
   const reducedMotion = useReducedMotion();
-  const { openStyleStore, getLoadout } = useWardrobe();
+  const { openStyleStore, getLoadout, isStoreOpen } = useWardrobe();
 
   const [tab, setTab] = useState<CampTab | null>(initialTab ?? null);
   const [highlightBountyId, setHighlightBountyId] = useState<string | null>(initialBountyId ?? null);
   const [lockedSlotTip, setLockedSlotTip] = useState<BeltSlotDescriptor | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const campLive = active && appActive && !reducedMotion && !isStoreOpen && !isFeedbackOpen && !settingsOpen;
   const [expandedFighterDetails, setExpandedFighterDetails] = useState<Partial<Record<CharacterName, boolean>>>({});
   const [reactions, setReactions] = useState<Partial<Record<CharacterName, FighterReactionEvent>>>({});
   const [slotsFullNote, setSlotsFullNote] = useState<'charms' | null>(null);
@@ -483,7 +488,7 @@ const Camp: React.FC<Props> = ({
                 <View pointerEvents="none" style={st.awningImgWrap}>
                   <Image source={NB3_HUB_ASSETS.campAwningBackdrop} resizeMode="cover" accessibilityIgnoresInvertColors style={st.fullImg} />
                 </View>
-                <CampAwningLanterns active={!settingsOpen} />
+                <CampAwningLanterns active={campLive} />
                 <View pointerEvents="none" style={st.awningScrim}>
                   <Text style={st.awningCaption} numberOfLines={1}>ADVENTURER&apos;S CAMP · BETWEEN FIGHTS</Text>
                 </View>
@@ -535,7 +540,7 @@ const Camp: React.FC<Props> = ({
               {FIGHTERS.slice(0, fightersMountCount).map((f, fIdx) => {
                 const unlocked = save.unlockedFighters.includes(f.name);
                 const selected = save.selectedFighter === f.name;
-                const isAvatarLive = selected || Boolean(reactions[f.name]);
+                const isAvatarLive = campLive && Boolean(reactions[f.name]);
                 const dossierBody = (
                   <>
                     {unlocked && (
@@ -549,9 +554,9 @@ const Camp: React.FC<Props> = ({
                         <View style={st.fighterHead}>
                           {unlocked ? (
                             <View style={{ position: 'relative' }}>
-                              {selected && <FighterBuildAura theme={buildTheme} size={50} quiet={!save.effectsOn} testID="camp-fighter-build-aura" />}
+                              {selected && <FighterBuildAura theme={buildTheme} size={50} quiet={!save.effectsOn || !campLive} testID="camp-fighter-build-aura" />}
                               {isAvatarLive ? (
-                                <FighterAvatar testID={`camp-fighter-avatar-${f.name}`} character={f.name} size={50} mood="idle" reaction={reactions[f.name] ?? null} animate lightweight={false} framed interactive />
+                                <FighterAvatar testID={`camp-fighter-avatar-${f.name}`} character={f.name} size={50} mood="idle" reaction={reactions[f.name] ?? null} animate={campLive} lightweight={false} framed interactive />
                               ) : (
                                 <Pressable onPress={() => fireFighterReaction(f.name, 'pet')}>
                                   <FighterAvatar testID={`camp-fighter-avatar-${f.name}`} character={f.name} size={50} mood="idle" animate={false} lightweight framed />
@@ -571,9 +576,9 @@ const Camp: React.FC<Props> = ({
                               {unlocked ? fighterArchetypeTag(f.blurb) : `${unlockHint({ kind: 'fighter', id: f.name }, save) ?? 'Find a Golden Key on the map to free this friend.'}`}
                             </Text>
                           </TouchableOpacity>
-                          {!unlocked && <PaperSticker borderPx={1.5} showShadow={false}><View style={st.cagedTag}><Text style={st.cagedTagText}>CAGED</Text></View></PaperSticker>}
+                          {!unlocked && <View style={st.stickerPillRim}><View style={st.cagedTag}><Text style={st.cagedTagText}>CAGED</Text></View></View>}
                           {unlocked && !selected && <StitchedButton testID={`camp-use-fighter-${f.name}`} size="sm" variant="cream" label="Use" onPress={() => { sfx('confirm'); fireFighterReaction(f.name, 'joy'); onChange({ ...save, selectedFighter: f.name }); }} />}
-                          {selected && <PaperSticker borderPx={1.6} showShadow={false}><View style={st.usingTag}><Text style={st.usingText}>USING</Text></View></PaperSticker>}
+                          {selected && <View style={st.stickerPillRim}><View style={st.usingTag}><Text style={st.usingText}>USING</Text></View></View>}
                         </View>
                         {unlocked && (
                           <>
@@ -937,11 +942,16 @@ const CampAwningLanterns: React.FC<{ active: boolean }> = ({ active }) => {
 
   useEffect(() => {
     if (!running) { cancelAnimation(swayL); cancelAnimation(swayR); swayL.value = 0; swayR.value = 0; return; }
-    const lHalf = Math.round(IDLE_LOOP.primePeriodsMs[1] / 2);
-    const rHalf = Math.round(IDLE_LOOP.primePeriodsMs[2] / 2);
-    swayL.value = -1; swayR.value = 1;
-    swayL.value = withRepeat(withSequence(withTiming(1, { duration: lHalf, easing: EASE.drift }), withTiming(-1, { duration: lHalf, easing: EASE.drift })), -1);
-    swayR.value = withRepeat(withSequence(withTiming(-1, { duration: rHalf, easing: EASE.drift }), withTiming(1, { duration: rHalf, easing: EASE.drift })), -1);
+    // Natural damped 1.0s pendulum settle on Camp entry, then rests peacefully at 0 (0 idle RAFs)
+    swayL.value = 0.8; swayR.value = -0.8;
+    swayL.value = withSequence(
+      withTiming(-0.32, { duration: 520, easing: EASE.drift }),
+      withTiming(0, { duration: 480, easing: EASE.enterSoft }),
+    );
+    swayR.value = withSequence(
+      withTiming(0.32, { duration: 560, easing: EASE.drift }),
+      withTiming(0, { duration: 500, easing: EASE.enterSoft }),
+    );
     return () => { cancelAnimation(swayL); cancelAnimation(swayR); };
   }, [running, swayL, swayR]);
 
@@ -1202,6 +1212,7 @@ const st = StyleSheet.create({
   fighterHead: { ...ROW, gap: 10 },
   cagedThumb: { ...CENTER, width: 56, height: 56, borderRadius: 12, backgroundColor: '#D6CEC2', borderWidth: 2, borderColor: PAPER.kraftRim, overflow: 'hidden', position: 'relative' },
   cagedLock: { position: 'absolute', bottom: 1, right: 2 },
+  stickerPillRim: { backgroundColor: PAPER.stickerWhite, borderRadius: 8.5, padding: 1.5 },
   cagedTag: { backgroundColor: '#6B6054', borderRadius: 6, borderWidth: 1, borderColor: PAPER.ink, paddingHorizontal: 7, paddingVertical: 2.5 },
   cagedTagText: { fontFamily: DISPLAY_FONT, color: PAPER.cream, fontWeight: '900', fontSize: 10.5, letterSpacing: 0.6 },
   upgradeIconBox: { ...ICON_PLATE_44, flexShrink: 0 },

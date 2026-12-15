@@ -104,7 +104,7 @@ const PartySlotCard: React.FC<{
     {fighter ? (
       <>
         <PaperSticker borderPx={2}>
-          <FighterAvatar character={fighter} size={compact ? 40 : 48} mood={ready ? 'victory' : 'anticipation'} framed />
+          <FighterAvatar character={fighter} size={compact ? 40 : 48} mood={ready ? 'victory' : 'anticipation'} lightweight animate={false} framed />
         </PaperSticker>
         <Text style={st.slotName} numberOfLines={1}>{fighter}</Text>
       </>

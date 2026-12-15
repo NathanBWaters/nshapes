@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
+  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { COLORS, PAPER, PAPER_RIM, PAPER_SHADOW } from '@/utils/colors';
 import { WEB_POINTER, WEB_TEXT_BALANCE, WEB_TEXT_PRETTY } from '@/utils/webStyle';
@@ -38,6 +38,7 @@ import { formatBattleShort, formatVsFoe } from '@/adventure/battleLabels';
 import { STORY_TAGLINE } from '@/adventure/data/story';
 import { useSpotlightOptional } from '@/spotlight';
 import { useWardrobe } from '@/context/WardrobeContext';
+import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { countEquippedCosmetics } from '@/rig/wardrobeStore';
 import { loadSpireMeta, loadSpireRun } from '@/spire/save';
 import { version } from '../../package.json';
@@ -97,11 +98,9 @@ const HomePaperScenery: React.FC<{
 
   useEffect(() => {
     if (!running) { cancelAnimation(cloudDrift); cloudDrift.value = 0; return; }
-    cloudDrift.value = -1;
-    cloudDrift.value = withRepeat(
-      withSequence(withTiming(1, { duration: 4600, easing: EASE.drift }), withTiming(-1, { duration: 4600, easing: EASE.drift })),
-      -1
-    );
+    // Gentle 1.2s cloud glide on Home arrival then rests cleanly at 0 (zero idle ProMotion pinning)
+    cloudDrift.value = -0.4;
+    cloudDrift.value = withTiming(0, { duration: 1200, easing: EASE.enterSoft });
     return () => cancelAnimation(cloudDrift);
   }, [running, cloudDrift]);
 
@@ -212,7 +211,8 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const isShort = winH <= 600;
   const reducedMotion = useReducedMotion();
   const { openStyleStore, getLoadout, isStoreOpen } = useWardrobe();
-  const isMenuPaused = paused || isStoreOpen;
+  const { isFeedbackOpen } = useItemFeedback();
+  const isMenuPaused = paused || isStoreOpen || isFeedbackOpen;
   const heroTilt = usePointerTilt({ maxDeg: 2.5, liftPx: 2 });
 
   const adventureSave = useMemo(() => { try { return loadAdventureSave(); } catch { return null; } }, []);

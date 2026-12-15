@@ -7,7 +7,6 @@ html, body {
   color: #362920;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
 }
 button, [role="button"] {
   touch-action: manipulation;

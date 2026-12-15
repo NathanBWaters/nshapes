@@ -6,7 +6,7 @@ import { weaponRole, type WeaponRole } from '@/adventure/data/weaponRoles';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { COLORS } from '@/utils/colors';
-import { EASE, IDLE_LOOP } from '@/utils/motion';
+import { EASE } from '@/utils/motion';
 
 export interface BuildAuraTheme { dominantRole: WeaponRole; evolved: boolean }
 
@@ -38,34 +38,41 @@ export interface FighterBuildAuraProps {
   theme: BuildAuraTheme | null | undefined;
   size: number;
   quiet?: boolean;
+  /** Increment on matches / weapon procs to replay a crisp finite breath & orbit flourish */
+  pulseKey?: number;
   testID?: string;
 }
 
 const EVO_GOLD = '#F59E0B', EVO_BRIGHT = '#FDE047', INK = COLORS.slateCharcoal;
-const AURA_BREATH_HALF_MS = Math.round(IDLE_LOOP.primePeriodsMs[0] / 2);
-const AURA_ORBIT_MS = IDLE_LOOP.primePeriodsMs[0] * 3;
+const AURA_BREATH_HALF_MS = 420;
+const AURA_ORBIT_MS = 1150;
 const GLINTS = [0, 90, 180, 270] as const;
 
 export const FighterBuildAura: React.FC<FighterBuildAuraProps> = memo(function FighterBuildAura({
-  theme, size, quiet = false, testID = 'fighter-build-aura',
+  theme, size, quiet = false, pulseKey = 0, testID = 'fighter-build-aura',
 }) {
   const reducedMotion = useReducedMotion();
   const appActive = useAppActive();
   const shouldAnimate = Boolean(theme) && !reducedMotion && !quiet && appActive;
   const shouldSpin = shouldAnimate && Boolean(theme?.evolved);
-  const pulse = useSharedValue(0), spin = useSharedValue(0);
+  const dominantRole = theme?.dominantRole;
+  const pulse = useSharedValue(1), spin = useSharedValue(0);
 
   useEffect(() => {
-    if (!shouldAnimate) { cancelAnimation(pulse); pulse.value = 0; return; }
-    pulse.value = withRepeat(withTiming(1, { duration: AURA_BREATH_HALF_MS, easing: EASE.drift }), -1, true);
+    if (!shouldAnimate) { cancelAnimation(pulse); pulse.value = 1; return; }
+    // Crisp finite storybook breath on entry / build change / match, then rests luminous at 0 idle RAFs
+    pulse.value = 0;
+    pulse.value = withRepeat(withTiming(1, { duration: AURA_BREATH_HALF_MS, easing: EASE.drift }), 3, true);
     return () => cancelAnimation(pulse);
-  }, [shouldAnimate, pulse]);
+  }, [shouldAnimate, dominantRole, pulseKey, pulse]);
 
   useEffect(() => {
     if (!shouldSpin) { cancelAnimation(spin); spin.value = 0; return; }
-    spin.value = withRepeat(withTiming(360, { duration: AURA_ORBIT_MS, easing: EASE.linear }), -1, false);
+    // Graceful single orbit sweep on Evolution awaken / match instead of pinning ProMotion 24/7
+    spin.value = 0;
+    spin.value = withRepeat(withTiming(360, { duration: AURA_ORBIT_MS, easing: EASE.enterSoft }), 1, false);
     return () => cancelAnimation(spin);
-  }, [shouldSpin, spin]);
+  }, [shouldSpin, pulseKey, spin]);
 
   const pulseStyle = useAnimatedStyle(() => ({
     opacity: 0.72 + pulse.value * 0.24,

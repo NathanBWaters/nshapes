@@ -6,15 +6,18 @@ import path from 'node:path';
 import { Platform } from 'react-native';
 import { EVENT_CUE, HIT_SIZES, JACKPOT_CHAIN, MAX_CHAIN, alertsOf, hitSize, moodOf, soundsFor, type FightSound } from '@/audio/fightAudio';
 import { ambience, biomeToAmbienceKind } from '@/audio/ambience';
-import { band, CUE_NAMES, CUE_TIER, IMMEDIATE_CUES, PAYOUT_TIER_GAIN } from '@/audio/band';
 import {
-  chip, foldFreq, makeSoftClipCurve, MASTER_BUS, MAX_OSC_FREQ_HZ, MAX_VOICES,
-  REVERB_SECONDS, resolveSpace, SFX_BUS_GAIN, SFX_TIER_GAINS, SOFT_CLIP_CEILING,
+  BAND_SCHEDULER_COMBAT_MS, BAND_SCHEDULER_OVERWORLD_MS,
+  band, CUE_NAMES, CUE_TIER, IMMEDIATE_CUES, PAYOUT_TIER_GAIN,
+} from '@/audio/band';
+import {
+  chip, foldFreq, IDLE_AUDIO_SUSPEND_MS, makeSoftClipCurve, MASTER_BUS, MAX_OSC_FREQ_HZ, MAX_VOICES,
+  MOBILE_LIVE_HALL_SECONDS, REVERB_SECONDS, resolveSpace, SFX_BUS_GAIN, SFX_TIER_GAINS, SOFT_CLIP_CEILING,
 } from '@/audio/chip';
 import { DIRECTOR, NO_ALERTS, capAlerts, direct, resolveLeadMode, restingMix, worldTone, type FightMood } from '@/audio/director';
 import { FIGHTER_VOICE_IDS, FIGHTER_VOICE_META } from '@/audio/fighterVoices';
 import { DRUMS, INSTRUMENTS, subDrop } from '@/audio/instruments';
-import { setMusicEnabled, setSfxEnabled } from '@/audio';
+import { setMusicEnabled, setSfxEnabled, sfx } from '@/audio';
 import { AudioConfigStore, resetAudioConfigForTests } from '@/audio/config';
 import { audioFlags } from '@/audio/settings';
 import * as songsMod from '@/audio/songs';
@@ -42,7 +45,7 @@ import {
 import { HapticsStorage } from '@/utils/hapticsStorage';
 import { MusicStorage, SettingsStorage, SoundStorage, storage } from '@/utils/storage';
 import { playSet, startFight, testLevel, tick, withWeapons } from './testUtils/adventureFight';
-import { makeMockHaptics, makeMood, withAudioCtx } from './testUtils/audioFxTestHarness';
+import { createInspectableAudioContext, makeMockHaptics, makeMood, withAudioCtx } from './testUtils/audioFxTestHarness';
 
 const mood = (over: Partial<FightMood> = {}): FightMood => makeMood({ waves: 1, ...over });
 const dir = (over: Partial<FightMood> = {}, theme?: Parameters<typeof direct>[1]) => direct(mood(over), theme);
@@ -790,5 +793,154 @@ describe('Wave 3 Audio Mastery: 4-tier priority, transients, room split, immedia
       expect(promptSrc).not.toContain("from 'expo-haptics'");
       expect(promptSrc).toContain("from '@/utils/haptics'");
     } finally { Platform.OS = origOs; jest.useRealTimers(); }
+  });
+
+  it('[PERF-AUDIO] auto-suspends idle live AudioContext after silence and auto-resumes seamlessly on next SFX without dropping voices', async () => {
+    jest.useFakeTimers();
+    const origOs = Platform.OS;
+    const g = globalThis as unknown as { navigator?: Record<string, unknown> };
+    const origNav = g.navigator;
+    const chipPriv = chip as unknown as { live: AudioContext | null; wire: (ctx: BaseAudioContext, deferHeavy?: boolean) => void };
+    const [origLive, origCtx, origMusic, origSfx] = [chipPriv.live, chip.ctx, audioFlags.music, audioFlags.sfx];
+
+    const audioSession = { type: 'playback' };
+    g.navigator = { ...(origNav ?? {}), audioSession };
+    (Platform as { OS: string }).OS = 'web';
+
+    const spy = createInspectableAudioContext({ initialTime: 1.0, state: 'running', autoResolveResume: false });
+    try {
+      audioFlags.music = false;
+      audioFlags.sfx = true;
+      band.stop();
+      ambience.stop();
+
+      chipPriv.live = spy.ctx;
+      chipPriv.wire(spy.ctx, false);
+
+      // Trigger one SFX on a silent SFX-only screen (no music, no ambience)
+      sfx('click');
+      const countAfterFirst = chip.voiceCount;
+      expect(countAfterFirst).toBeGreaterThan(0);
+
+      // Still running before idle silence window elapses
+      jest.advanceTimersByTime(IDLE_AUDIO_SUSPEND_MS - 100);
+      expect(spy.suspendMock).not.toHaveBeenCalled();
+
+      // Advance clock past voice end + idle silence window -> auto-suspends & resets audioSession
+      spy.currentTime = 5.0;
+      jest.advanceTimersByTime(500);
+      expect(spy.suspendMock).toHaveBeenCalledTimes(1);
+      expect(spy.state).toBe('suspended');
+      expect(chip.isIdleSuspended).toBe(true);
+      expect(audioSession.type).toBe('ambient');
+
+      // Back-to-back SFX while resume() is in flight must NOT drop voices and must dedupe resume()
+      sfx('click');
+      const countAfterSecond = chip.voiceCount;
+      sfx('coin');
+      const countAfterThird = chip.voiceCount;
+      expect(countAfterSecond).toBeGreaterThan(countAfterFirst);
+      expect(countAfterThird).toBeGreaterThan(countAfterSecond);
+      expect(spy.resumeMock).toHaveBeenCalledTimes(1);
+      expect(audioSession.type).toBe('playback');
+
+      // Resolve resume -> clears idleSuspended and re-arms next idle auto-suspend
+      spy.resolveResume();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(chip.isIdleSuspended).toBe(false);
+
+      spy.currentTime = 9.0;
+      jest.advanceTimersByTime(IDLE_AUDIO_SUSPEND_MS + 500);
+      expect(spy.suspendMock).toHaveBeenCalledTimes(2);
+      expect(chip.isIdleSuspended).toBe(true);
+      expect(audioSession.type).toBe('ambient');
+    } finally {
+      chip.cancelIdleSuspend();
+      band.stop();
+      ambience.stop();
+      audioFlags.music = origMusic;
+      audioFlags.sfx = origSfx;
+      chipPriv.live = origLive;
+      chip.ctx = origCtx;
+      (Platform as { OS: string }).OS = origOs;
+      g.navigator = origNav;
+      jest.useRealTimers();
+    }
+  });
+
+  it('[PERF-AUDIO] adapts Band.scheduler cadence (250ms overworld <-> 125ms combat) and prunes unused DSP', () => {
+    jest.useFakeTimers();
+    const chipPriv = chip as unknown as { live: AudioContext | null; wire: (ctx: BaseAudioContext, deferHeavy?: boolean) => void };
+    const [origLive, origCtx, origMusic, origSfx, origOs] = [chipPriv.live, chip.ctx, audioFlags.music, audioFlags.sfx, Platform.OS];
+    const spy = createInspectableAudioContext({ initialTime: 1.0, state: 'running' });
+
+    try {
+      (Platform as { OS: string }).OS = 'ios';
+      audioFlags.music = true;
+      audioFlags.sfx = true;
+      band.stop();
+      ambience.stop();
+      chip.setMonitorMode('flat');
+
+      chipPriv.live = spy.ctx;
+      chipPriv.wire(spy.ctx, false);
+
+      // Lazy AnalyserNode: never instantiated until getDiagnostics() is called
+      expect(spy.ctx.createAnalyser as jest.Mock).not.toHaveBeenCalled();
+      // Flat monitor mode bypasses monitorHp/monitorLp Biquads (no 300/5000 Hz filters wired)
+      expect(spy.filters.some(f => f.type === 'highpass' && f.frequency.value === 300)).toBe(false);
+      // Mobile live hall IR is trimmed to 0.9s (~45% less convolver CPU vs offline 1.7s)
+      const hallConv = spy.convolvers.find(c => c.buffer?.length === Math.floor(44100 * MOBILE_LIVE_HALL_SECONDS));
+      expect(hallConv).toBeDefined();
+
+      // Calling getDiagnostics() lazily attaches AnalyserNode once
+      chip.getDiagnostics();
+      expect(spy.ctx.createAnalyser as jest.Mock).toHaveBeenCalledTimes(1);
+      chip.getDiagnostics();
+      expect(spy.ctx.createAnalyser as jest.Mock).toHaveBeenCalledTimes(1);
+
+      // Band.scheduler adapts cleanly: 250ms overworld -> 125ms combat -> 250ms overworld -> 0 stopped
+      band.playScreenMusic('map');
+      expect(band.schedulerIntervalMs).toBe(BAND_SCHEDULER_OVERWORLD_MS);
+      expect(chip.isMusicDspActive).toBe(true);
+
+      band.enterFight(mood({ arrangement: 'meadow' }));
+      expect(band.schedulerIntervalMs).toBe(BAND_SCHEDULER_COMBAT_MS);
+
+      band.leaveFight();
+      expect(band.schedulerIntervalMs).toBe(BAND_SCHEDULER_OVERWORLD_MS);
+
+      // Toggling Music OFF disconnects heavy music hall convolver & echo feedback loop
+      setMusicEnabled(false);
+      expect(band.schedulerIntervalMs).toBe(0);
+      expect(chip.isMusicDspActive).toBe(false);
+      expect((hallConv as unknown as { disconnect: jest.Mock }).disconnect).toHaveBeenCalled();
+      expect((spy.delays[0] as unknown as { disconnect: jest.Mock }).disconnect).toHaveBeenCalled();
+
+      // Re-enabling Music reconnects music DSP cleanly
+      setMusicEnabled(true);
+      expect(chip.isMusicDspActive).toBe(true);
+      expect(band.schedulerIntervalMs).toBe(BAND_SCHEDULER_OVERWORLD_MS);
+
+      // On Home/Title (not a biome), Music-OFF stops fallback ambience and auto-suspends CoreAudio
+      band.playScreenMusic('title');
+      setMusicEnabled(false);
+      expect(ambience.isPlaying).toBe(false);
+      spy.currentTime += 5.0;
+      jest.advanceTimersByTime(IDLE_AUDIO_SUSPEND_MS + 1000);
+      expect(chip.isIdleSuspended).toBe(true);
+      expect(spy.state).toBe('suspended');
+    } finally {
+      chip.cancelIdleSuspend();
+      band.stop();
+      ambience.stop();
+      audioFlags.music = origMusic;
+      audioFlags.sfx = origSfx;
+      chipPriv.live = origLive;
+      chip.ctx = origCtx;
+      (Platform as { OS: string }).OS = origOs;
+      jest.useRealTimers();
+    }
   });
 });

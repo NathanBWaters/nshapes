@@ -5,7 +5,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
-  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming,
+  cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming,
 } from 'react-native-reanimated';
 import { FighterAvatar } from '@/components/fighters';
 import { NB3_ASSETS, NB3_SLICES, NineSlicePlate, PaperSurface, WashiTape, type PaperSurfaceTone } from '@/components/papercraft';
@@ -48,20 +48,16 @@ export const LivingBreath: React.FC<{
   useEffect(() => {
     if (!running) { cancelAnimation(breath); breath.value = 0; return; }
     const seed = seedFromKey(seedKey);
-    const periodMs = Math.round(IDLE_LOOP.primePeriodsMs[0] * (0.76 + (seed % 5) * 0.11));
-    const halfMs = Math.max(MS.hero, Math.round(periodMs / 2));
-    const startPhase = -0.35 + ((seed >>> 8) % 120) / 100;
+    const halfMs = Math.round(380 + (seed % 5) * 35);
     const goingUp = ((seed >>> 16) & 1) === 0;
-    const firstTarget = goingUp ? 1 : -0.5;
-    const firstLegMs = Math.max(MS.feedback, Math.round((Math.abs(firstTarget - startPhase) / 1.5) * halfMs));
+    const peak = goingUp ? 1 : -0.5;
 
-    breath.value = startPhase;
+    breath.value = 0;
+    // One warm greeting breath on entry (~1.2s), then settles cleanly to neutral (0 idle RAFs)
     breath.value = withSequence(
-      withTiming(firstTarget, { duration: firstLegMs, easing: EASE.drift }),
-      withRepeat(withSequence(
-        withTiming(goingUp ? -0.5 : 1, { duration: halfMs, easing: EASE.drift }),
-        withTiming(firstTarget, { duration: halfMs, easing: EASE.drift })
-      ), -1)
+      withTiming(peak, { duration: halfMs, easing: EASE.drift }),
+      withTiming(goingUp ? -0.35 : 0.7, { duration: halfMs, easing: EASE.drift }),
+      withTiming(0, { duration: halfMs, easing: EASE.enterSoft }),
     );
     return () => cancelAnimation(breath);
   }, [running, seedKey, breath]);
@@ -84,10 +80,9 @@ export const LivingBreath: React.FC<{
   });
 
   const webContain = Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : undefined;
-  const webWillChange = Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : undefined;
   return (
     <View style={[webContain, style]}>
-      <Animated.View style={[webWillChange, animStyle]}>{children}</Animated.View>
+      <Animated.View style={animStyle}>{children}</Animated.View>
     </View>
   );
 };
@@ -220,7 +215,7 @@ const CompanionBubble: React.FC<Props> = ({
     <>
       <Animated.View style={[st.avatarWrap, nodAnimStyle]}>
         <FighterAvatar
-          character={character} size={Math.max(58, avatarSize + 14)} mood={mood} animate={animate}
+          character={character} size={Math.max(58, avatarSize + 14)} mood={mood} animate={false}
           lightweight framed={false} paperCutout showStandeeBase={false}
         />
       </Animated.View>

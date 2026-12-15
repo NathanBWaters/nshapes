@@ -169,14 +169,17 @@ const RewardsClaimCta: React.FC<{
       shimmer.value = -1;
       return;
     }
-    pulse.value = withRepeat(withTiming(1, { duration: 920, easing: EASE.drift }), -1, true);
-    arrowX.value = withRepeat(withTiming(5, { duration: 540, easing: EASE.drift }), -1, true);
+    pulse.value = withSequence(
+      withRepeat(withTiming(1, { duration: 920, easing: EASE.drift }), 5, true),
+      withTiming(0.75, { duration: 400, easing: EASE.drift }),
+    );
+    arrowX.value = withRepeat(withTiming(5, { duration: 540, easing: EASE.drift }), 6, true);
     shimmer.value = withRepeat(
       withSequence(
         withTiming(1.3, { duration: 1100, easing: EASE.ui }),
         withDelay(1500, withTiming(-1, { duration: 0 })),
       ),
-      -1,
+      3,
     );
     return () => {
       cancelAnimation(pulse);

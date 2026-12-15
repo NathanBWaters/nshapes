@@ -433,7 +433,7 @@ export const MovesLeftBadge: React.FC<{ movesLeft: number; effects: boolean; com
         withTiming(0, { duration: 85, easing: EASE.enterSoft }),
         withDelay(360, withTiming(0, { duration: 1, easing: EASE.linear })),
       ),
-      -1,
+      3,
       false,
     );
     return () => cancelAnimation(wiggle);

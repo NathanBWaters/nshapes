@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Platform, StyleSheet, type ViewStyle } from 'react-native';
+import { StyleSheet, type ViewStyle } from 'react-native';
 import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import { Circle, Ellipse, G, Path, Svg } from 'react-native-svg';
 import { MOCHI_BLUSH, MOCHI_HIGHLIGHT, MOCHI_INK } from './mannequin';
@@ -20,11 +20,10 @@ export interface RigVfxLayerProps {
   unit: number;
   silhouette?: boolean;
   lightweight?: boolean;
+  /** Skip mounting hidden VFX SVGs & worklets whenever the rig's live loop is inactive */
+  active?: boolean;
   layer?: 'ground' | 'air' | 'both';
 }
-
-const WEB_WILL_CHANGE: ViewStyle | undefined =
-  Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : undefined;
 
 function useDustStyle(side: -1 | 1, vfxBuf: SharedValue<number[]>, frameTick: SharedValue<number>, unit: number) {
   const anchorX = ((side < 0 ? 36 : 64) - 50) * unit;
@@ -76,16 +75,42 @@ function useBubbleStyle(
 }
 
 const VfxSvg: React.FC<{ animStyle: ViewStyle; children: React.ReactNode }> = ({ animStyle, children }) => (
-  <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, animStyle]} pointerEvents="none">
+  <Animated.View style={[StyleSheet.absoluteFill, animStyle]} pointerEvents="none">
     <Svg width="100%" height="100%" viewBox="0 0 100 100" style={styles.svgOverflow}>{children}</Svg>
   </Animated.View>
 );
 
-export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer({
-  vfxBuf, frameTick, unit, silhouette = false, lightweight = false, layer = 'both',
-}) {
+interface SubVfxProps {
+  vfxBuf: SharedValue<number[]>;
+  frameTick: SharedValue<number>;
+  unit: number;
+}
+
+const GroundRigVfxLayer: React.FC<SubVfxProps> = memo(function GroundRigVfxLayer({ vfxBuf, frameTick, unit }) {
   const dustLeftStyle = useDustStyle(-1, vfxBuf, frameTick, unit);
   const dustRightStyle = useDustStyle(1, vfxBuf, frameTick, unit);
+
+  return (
+    <>
+      <VfxSvg animStyle={dustLeftStyle}>
+        <G opacity={0.86}>
+          <Ellipse cx={35.2} cy={90.8} rx={4.6} ry={3.2} fill="#DFD0B5" stroke="#BFA986" strokeWidth={0.9} />
+          <Circle cx={30.4} cy={91.5} r={2.8} fill="#D5C4A5" stroke="#BFA986" strokeWidth={0.8} />
+          <Circle cx={38.8} cy={91.8} r={2.2} fill="#E6D9C2" />
+        </G>
+      </VfxSvg>
+      <VfxSvg animStyle={dustRightStyle}>
+        <G opacity={0.86}>
+          <Ellipse cx={64.8} cy={90.8} rx={4.6} ry={3.2} fill="#DFD0B5" stroke="#BFA986" strokeWidth={0.9} />
+          <Circle cx={69.6} cy={91.5} r={2.8} fill="#D5C4A5" stroke="#BFA986" strokeWidth={0.8} />
+          <Circle cx={61.2} cy={91.8} r={2.2} fill="#E6D9C2" />
+        </G>
+      </VfxSvg>
+    </>
+  );
+});
+
+const AirRigVfxLayer: React.FC<SubVfxProps> = memo(function AirRigVfxLayer({ vfxBuf, frameTick, unit }) {
 
   const smearSlashStyle = useAnimatedStyle(() => {
     if (frameTick.value < 0) return { opacity: 0 };
@@ -192,98 +217,86 @@ export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer
   const bubble1Style = useBubbleStyle(vfxBuf, frameTick, unit, 0, 0.9, 0.16, 2.8, 1.1, 50, 3.0, -24, true);
   const bubble2Style = useBubbleStyle(vfxBuf, frameTick, unit, 0.2, 0.84, 0.18, 2.4, -1.0, 52, 3.2, -25, false);
 
-  if (silhouette || lightweight) return null;
+  return (
+    <>
+      <VfxSvg animStyle={smearSlashStyle}>
+        <Path d="M 80 73 C 88 68, 94 61, 97 52 C 93 62, 87 69, 80 73 Z" fill="#F4AD3A" opacity={0.88} />
+        <Path d="M 84 75 C 91 71, 95 65, 97.5 58 C 94.5 65.5, 90.5 71.5, 84 75 Z" fill="#FFE082" opacity={0.85} />
+        <Path d="M 81 67 C 87 63, 91.5 58, 94 51 C 91 58.5, 86.5 63.5, 81 67 Z" fill="#FFFDF5" opacity={0.92} />
+      </VfxSvg>
+      <VfxSvg animStyle={smearWaveStyle}>
+        <G fill="#F3E5C8">
+          <Path d="M 8.5 64 Q 3.5 52 9.5 42 Q 6.4 52 10.2 63.5 Z" />
+          <Path d="M 91.5 61 Q 96.5 49 90.5 39 Q 93.6 49 89.8 60.5 Z" />
+        </G>
+      </VfxSvg>
+      <VfxSvg animStyle={musicNote1Style}>
+        <G>
+          <Ellipse cx={48} cy={27} rx={2.7} ry={2.05} fill="#E66E38" stroke={MOCHI_INK} strokeWidth={1.55} transform="rotate(-18 48 27)" />
+          <Path d="M 50.3 26.2 L 50.3 15.8 L 56.0 17.8 L 56.0 20.6 L 50.3 19.0" fill="#E66E38" stroke={MOCHI_INK} strokeWidth={1.55} strokeLinejoin="round" />
+        </G>
+      </VfxSvg>
+      <VfxSvg animStyle={musicNote2Style}>
+        <G>
+          <Ellipse cx={45.8} cy={28} rx={2.35} ry={1.8} fill="#2E86AB" stroke={MOCHI_INK} strokeWidth={1.55} transform="rotate(-18 45.8 28)" />
+          <Ellipse cx={53.2} cy={26.0} rx={2.35} ry={1.8} fill="#2E86AB" stroke={MOCHI_INK} strokeWidth={1.55} transform="rotate(-18 53.2 26.0)" />
+          <Path d="M 47.9 27.2 L 47.9 17.2 L 55.2 15.4 L 55.2 25.0" fill="none" stroke={MOCHI_INK} strokeWidth={1.65} strokeLinecap="round" strokeLinejoin="round" />
+        </G>
+      </VfxSvg>
+      <VfxSvg animStyle={sparkleBurstStyle}>
+        <G fill="#FFD23F" stroke="#5A3A1E" strokeWidth={0.85} strokeLinejoin="round">
+          <Path d="M 22.0 -5.3 Q 22.8 -3.0 25.1 -2.2 Q 22.8 -1.4 22.0 0.9 Q 21.2 -1.4 18.9 -2.2 Q 21.2 -3.0 22.0 -5.3 Z" />
+          <Path d="M 76.5 -5.3 Q 77.3 -3.0 79.6 -2.2 Q 77.3 -1.4 76.5 0.9 Q 75.7 -1.4 73.4 -2.2 Q 75.7 -3.0 76.5 -5.3 Z" />
+          <Path d="M 96.2 -2.8 Q 96.8 -1.1 98.5 -0.5 Q 96.8 0.1 96.2 1.8 Q 95.6 0.1 93.9 -0.5 Q 95.6 -1.1 96.2 -2.8 Z" />
+        </G>
+        <G fill="#FFFDF2" opacity={0.92}>
+          <Circle cx={22.0} cy={-2.2} r={0.9} /><Circle cx={76.5} cy={-2.2} r={0.85} /><Circle cx={96.2} cy={-0.5} r={0.65} />
+        </G>
+      </VfxSvg>
+      <VfxSvg animStyle={sweatLaunchStyle}>
+        <G fill="#58B1D6" stroke={MOCHI_INK} strokeWidth={1.55}>
+          <Path d="M 7.5 -9.5 C 6.2 -6.7, 5.5 -4.7, 7.3 -3.3 A 1.85 1.85 0 0 0 10.0 -5.2 Z" />
+          <Path d="M 92.5 -9.5 C 93.8 -6.7, 94.5 -4.7, 92.7 -3.3 A 1.85 1.85 0 0 1 90.0 -5.2 Z" />
+        </G>
+      </VfxSvg>
+      <VfxSvg animStyle={parryFlashStyle}>
+        <Path d="M 50 30 L 54 45 L 69 49 L 54 53 L 50 68 L 46 53 L 31 49 L 46 45 Z" fill="#F5B700" stroke={MOCHI_INK} strokeWidth={1.75} strokeLinejoin="round" />
+        <Circle cx={50} cy={49} r={4.5} fill={MOCHI_HIGHLIGHT} />
+      </VfxSvg>
+      <VfxSvg animStyle={heartPopStyle}>
+        <G fill={MOCHI_BLUSH} stroke={MOCHI_INK} strokeWidth={1.5} strokeLinejoin="round">
+          <Path d="M 35.5 -4.2 C 35.5 -6.3, 32.3 -6.3, 32.3 -4.2 C 32.3 -2.1, 35.5 0.2, 35.5 1.3 C 35.5 0.2, 38.7 -2.1, 38.7 -4.2 C 38.7 -6.3, 35.5 -6.3, 35.5 -4.2 Z" transform="rotate(-12 35.5 -2.7)" />
+          <Path d="M 67.5 -4.8 C 67.5 -6.2, 65.4 -6.2, 65.4 -4.8 C 65.4 -3.4, 67.5 -1.8, 67.5 -1.0 C 67.5 -1.8, 69.6 -3.4, 69.6 -4.8 C 69.6 -6.2, 67.5 -6.2, 67.5 -4.8 Z" transform="rotate(14 67.5 -3.1)" />
+        </G>
+      </VfxSvg>
+      <VfxSvg animStyle={bubble1Style}>
+        <G>
+          <Circle cx={50} cy={38} r={4.2} fill="#FFF8FB" fillOpacity={0.44} stroke="#8BC4D8" strokeWidth={1.25} />
+          <Path d="M 47.6 36.2 A 2.6 2.6 0 0 1 50.4 35.1" fill="none" stroke={MOCHI_HIGHLIGHT} strokeWidth={1.35} strokeLinecap="round" />
+          <Circle cx={52.1} cy={39.9} r={0.65} fill="#F9B8C4" opacity={0.75} />
+        </G>
+      </VfxSvg>
+      <VfxSvg animStyle={bubble2Style}>
+        <G>
+          <Circle cx={50} cy={41} r={2.8} fill="#FFF8FB" fillOpacity={0.46} stroke="#8BC4D8" strokeWidth={1.05} />
+          <Circle cx={48.9} cy={39.9} r={0.75} fill={MOCHI_HIGHLIGHT} />
+        </G>
+      </VfxSvg>
+    </>
+  );
+});
+
+export const RigVfxLayer: React.FC<RigVfxLayerProps> = memo(function RigVfxLayer({
+  vfxBuf, frameTick, unit, silhouette = false, lightweight = false, active = true, layer = 'both',
+}) {
+  if (silhouette || lightweight || !active) return null;
   const showGround = layer === 'ground' || layer === 'both';
   const showAir = layer === 'air' || layer === 'both';
 
   return (
     <>
-      {showGround && (
-        <>
-          <VfxSvg animStyle={dustLeftStyle}>
-            <G opacity={0.86}>
-              <Ellipse cx={35.2} cy={90.8} rx={4.6} ry={3.2} fill="#DFD0B5" stroke="#BFA986" strokeWidth={0.9} />
-              <Circle cx={30.4} cy={91.5} r={2.8} fill="#D5C4A5" stroke="#BFA986" strokeWidth={0.8} />
-              <Circle cx={38.8} cy={91.8} r={2.2} fill="#E6D9C2" />
-            </G>
-          </VfxSvg>
-          <VfxSvg animStyle={dustRightStyle}>
-            <G opacity={0.86}>
-              <Ellipse cx={64.8} cy={90.8} rx={4.6} ry={3.2} fill="#DFD0B5" stroke="#BFA986" strokeWidth={0.9} />
-              <Circle cx={69.6} cy={91.5} r={2.8} fill="#D5C4A5" stroke="#BFA986" strokeWidth={0.8} />
-              <Circle cx={61.2} cy={91.8} r={2.2} fill="#E6D9C2" />
-            </G>
-          </VfxSvg>
-        </>
-      )}
-
-      {showAir && (
-        <>
-          <VfxSvg animStyle={smearSlashStyle}>
-            <Path d="M 80 73 C 88 68, 94 61, 97 52 C 93 62, 87 69, 80 73 Z" fill="#F4AD3A" opacity={0.88} />
-            <Path d="M 84 75 C 91 71, 95 65, 97.5 58 C 94.5 65.5, 90.5 71.5, 84 75 Z" fill="#FFE082" opacity={0.85} />
-            <Path d="M 81 67 C 87 63, 91.5 58, 94 51 C 91 58.5, 86.5 63.5, 81 67 Z" fill="#FFFDF5" opacity={0.92} />
-          </VfxSvg>
-          <VfxSvg animStyle={smearWaveStyle}>
-            <G fill="#F3E5C8">
-              <Path d="M 8.5 64 Q 3.5 52 9.5 42 Q 6.4 52 10.2 63.5 Z" />
-              <Path d="M 91.5 61 Q 96.5 49 90.5 39 Q 93.6 49 89.8 60.5 Z" />
-            </G>
-          </VfxSvg>
-          <VfxSvg animStyle={musicNote1Style}>
-            <G>
-              <Ellipse cx={48} cy={27} rx={2.7} ry={2.05} fill="#E66E38" stroke={MOCHI_INK} strokeWidth={1.55} transform="rotate(-18 48 27)" />
-              <Path d="M 50.3 26.2 L 50.3 15.8 L 56.0 17.8 L 56.0 20.6 L 50.3 19.0" fill="#E66E38" stroke={MOCHI_INK} strokeWidth={1.55} strokeLinejoin="round" />
-            </G>
-          </VfxSvg>
-          <VfxSvg animStyle={musicNote2Style}>
-            <G>
-              <Ellipse cx={45.8} cy={28} rx={2.35} ry={1.8} fill="#2E86AB" stroke={MOCHI_INK} strokeWidth={1.55} transform="rotate(-18 45.8 28)" />
-              <Ellipse cx={53.2} cy={26.0} rx={2.35} ry={1.8} fill="#2E86AB" stroke={MOCHI_INK} strokeWidth={1.55} transform="rotate(-18 53.2 26.0)" />
-              <Path d="M 47.9 27.2 L 47.9 17.2 L 55.2 15.4 L 55.2 25.0" fill="none" stroke={MOCHI_INK} strokeWidth={1.65} strokeLinecap="round" strokeLinejoin="round" />
-            </G>
-          </VfxSvg>
-          <VfxSvg animStyle={sparkleBurstStyle}>
-            <G fill="#FFD23F" stroke="#5A3A1E" strokeWidth={0.85} strokeLinejoin="round">
-              <Path d="M 22.0 -5.3 Q 22.8 -3.0 25.1 -2.2 Q 22.8 -1.4 22.0 0.9 Q 21.2 -1.4 18.9 -2.2 Q 21.2 -3.0 22.0 -5.3 Z" />
-              <Path d="M 76.5 -5.3 Q 77.3 -3.0 79.6 -2.2 Q 77.3 -1.4 76.5 0.9 Q 75.7 -1.4 73.4 -2.2 Q 75.7 -3.0 76.5 -5.3 Z" />
-              <Path d="M 96.2 -2.8 Q 96.8 -1.1 98.5 -0.5 Q 96.8 0.1 96.2 1.8 Q 95.6 0.1 93.9 -0.5 Q 95.6 -1.1 96.2 -2.8 Z" />
-            </G>
-            <G fill="#FFFDF2" opacity={0.92}>
-              <Circle cx={22.0} cy={-2.2} r={0.9} /><Circle cx={76.5} cy={-2.2} r={0.85} /><Circle cx={96.2} cy={-0.5} r={0.65} />
-            </G>
-          </VfxSvg>
-          <VfxSvg animStyle={sweatLaunchStyle}>
-            <G fill="#58B1D6" stroke={MOCHI_INK} strokeWidth={1.55}>
-              <Path d="M 7.5 -9.5 C 6.2 -6.7, 5.5 -4.7, 7.3 -3.3 A 1.85 1.85 0 0 0 10.0 -5.2 Z" />
-              <Path d="M 92.5 -9.5 C 93.8 -6.7, 94.5 -4.7, 92.7 -3.3 A 1.85 1.85 0 0 1 90.0 -5.2 Z" />
-            </G>
-          </VfxSvg>
-          <VfxSvg animStyle={parryFlashStyle}>
-            <Path d="M 50 30 L 54 45 L 69 49 L 54 53 L 50 68 L 46 53 L 31 49 L 46 45 Z" fill="#F5B700" stroke={MOCHI_INK} strokeWidth={1.75} strokeLinejoin="round" />
-            <Circle cx={50} cy={49} r={4.5} fill={MOCHI_HIGHLIGHT} />
-          </VfxSvg>
-          <VfxSvg animStyle={heartPopStyle}>
-            <G fill={MOCHI_BLUSH} stroke={MOCHI_INK} strokeWidth={1.5} strokeLinejoin="round">
-              <Path d="M 35.5 -4.2 C 35.5 -6.3, 32.3 -6.3, 32.3 -4.2 C 32.3 -2.1, 35.5 0.2, 35.5 1.3 C 35.5 0.2, 38.7 -2.1, 38.7 -4.2 C 38.7 -6.3, 35.5 -6.3, 35.5 -4.2 Z" transform="rotate(-12 35.5 -2.7)" />
-              <Path d="M 67.5 -4.8 C 67.5 -6.2, 65.4 -6.2, 65.4 -4.8 C 65.4 -3.4, 67.5 -1.8, 67.5 -1.0 C 67.5 -1.8, 69.6 -3.4, 69.6 -4.8 C 69.6 -6.2, 67.5 -6.2, 67.5 -4.8 Z" transform="rotate(14 67.5 -3.1)" />
-            </G>
-          </VfxSvg>
-          <VfxSvg animStyle={bubble1Style}>
-            <G>
-              <Circle cx={50} cy={38} r={4.2} fill="#FFF8FB" fillOpacity={0.44} stroke="#8BC4D8" strokeWidth={1.25} />
-              <Path d="M 47.6 36.2 A 2.6 2.6 0 0 1 50.4 35.1" fill="none" stroke={MOCHI_HIGHLIGHT} strokeWidth={1.35} strokeLinecap="round" />
-              <Circle cx={52.1} cy={39.9} r={0.65} fill="#F9B8C4" opacity={0.75} />
-            </G>
-          </VfxSvg>
-          <VfxSvg animStyle={bubble2Style}>
-            <G>
-              <Circle cx={50} cy={41} r={2.8} fill="#FFF8FB" fillOpacity={0.46} stroke="#8BC4D8" strokeWidth={1.05} />
-              <Circle cx={48.9} cy={39.9} r={0.75} fill={MOCHI_HIGHLIGHT} />
-            </G>
-          </VfxSvg>
-        </>
-      )}
+      {showGround && <GroundRigVfxLayer vfxBuf={vfxBuf} frameTick={frameTick} unit={unit} />}
+      {showAir && <AirRigVfxLayer vfxBuf={vfxBuf} frameTick={frameTick} unit={unit} />}
     </>
   );
 });

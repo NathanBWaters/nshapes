@@ -59,7 +59,9 @@ interface CueCtx {
 }
 
 const SFX = 'sfx' as const;
-const SCHEDULER_INTERVAL_MS = 50;
+/** Adaptive scheduler polling intervals (ms), comfortably inside lookaheadSec() (550 ms combat / 1100 ms overworld). */
+export const BAND_SCHEDULER_COMBAT_MS = 125;
+export const BAND_SCHEDULER_OVERWORLD_MS = 250;
 const MIN_LOOKAHEAD_SEC = 0.16;
 const BAND_SCALAR_KEYS = [
   'arr', 'arrName', 'mood', 'mix', 'nextTime', 'step', 'bpm', 'soloWeaponId', 'turn', 'introStepsLeft',
@@ -80,6 +82,7 @@ class Band {
   private nextTime = 0;
   private bpm = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private timerIntervalMs = 0;
   private releaseTimer: ReturnType<typeof setTimeout> | null = null;
   private stopIntervalTrack: (() => void) | null = null;
   private mix: Mix = restingMix('map');
@@ -111,6 +114,8 @@ class Band {
   private stretchT0: number | null = null;
 
   get isPlaying(): boolean { return this.timer !== null; }
+  /** Active scheduler interval in milliseconds (0 when stopped). */
+  get schedulerIntervalMs(): number { return this.timer ? this.timerIntervalMs : 0; }
   get inFight(): boolean { return this.mood !== null; }
   get activeSong(): SongId {
     return this.timer !== null && this.clockOverride === null
@@ -222,6 +227,24 @@ class Band {
     return this.applyLoadoutPreviewToMix(restingMix(name));
   }
 
+  private targetSchedulerIntervalMs(): number {
+    return this.mood ? BAND_SCHEDULER_COMBAT_MS : BAND_SCHEDULER_OVERWORLD_MS;
+  }
+
+  private startSchedulerInterval(intervalMs: number): void {
+    if (this.timer && this.timerIntervalMs === intervalMs) return;
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    if (!this.stopIntervalTrack) this.stopIntervalTrack = registerInterval('Band.scheduler');
+    this.timerIntervalMs = intervalMs;
+    this.timer = setInterval(() => this.schedule(), intervalMs);
+  }
+
+  private syncSchedulerCadence(): void {
+    if (!this.timer) return;
+    const desired = this.targetSchedulerIntervalMs();
+    if (this.timerIntervalMs !== desired) this.startSchedulerInterval(desired);
+  }
+
   play(name: string) {
     this.cancelRelease();
     const known = ARRANGEMENTS[name] ? name : 'map';
@@ -230,13 +253,23 @@ class Band {
     if (known !== 'title') this.freePlayMode = false;
     if (known !== 'story') this.storyHeroMode = false;
     if (!this.mood) this.mix = this.restingMixForCurrent(known);
-    if (!audioFlags.music) { if (audioFlags.sfx && chip.ensure()) ambience.setBiome(known); else ambience.stop(); return; }
+    if (!audioFlags.music) {
+      chip.setMusicDspActive(false);
+      // Title/Home isn't an in-world biome: stop fallback meadow ambience when Music is OFF
+      // so idle CoreAudio auto-suspends cleanly, while real biomes preserve [AU-20] ambience.
+      if (audioFlags.sfx && known !== 'title' && chip.ensure()) ambience.setBiome(known); else ambience.stop();
+      if (!ambience.isPlaying) chip.scheduleIdleSuspend();
+      return;
+    }
     if (!chip.ensure()) return;
+    chip.cancelIdleSuspend();
+    chip.setMusicDspActive(true);
     ambience.setBiome(known);
     if (this.timer && this.arr) {
       if (isSynthwaveSong(this.currentSong())) { if (this.arrName !== known) this.setArrangement(known); this.pending = null; }
       else if (this.arrName !== known) this.pending = known;
       this.applyMixToChip(0.35);
+      this.syncSchedulerCadence();
       this.schedule();
       return;
     }
@@ -250,9 +283,7 @@ class Band {
     this.nextTime = chip.now + 0.12;
     this.applied = { filterHz: -1, level: -1, echo: -1 };
     this.applyMixToChip(0.05);
-    this.stopIntervalTrack?.();
-    this.stopIntervalTrack = registerInterval('Band.scheduler');
-    this.timer = setInterval(() => this.schedule(), SCHEDULER_INTERVAL_MS);
+    this.startSchedulerInterval(this.targetSchedulerIntervalMs());
     this.schedule();
   }
 
@@ -296,9 +327,9 @@ class Band {
   halt() {
     this.cancelRelease(); this.clearSlowMo();
     if (this.timer) clearInterval(this.timer);
-    this.timer = null; this.stopIntervalTrack?.(); this.stopIntervalTrack = null;
+    this.timer = null; this.timerIntervalMs = 0; this.stopIntervalTrack?.(); this.stopIntervalTrack = null;
     this.arr = null; this.pending = null; this.pendingSong = null;
-    this.synthwave.reset(); chip.fadeOutMusicVoices(0.035); ambience.sync();
+    this.synthwave.reset(); chip.fadeOutMusicVoices(0.035); chip.setMusicDspActive(false); ambience.sync(); chip.scheduleIdleSuspend();
   }
 
   private clearSlowMo() {
@@ -460,12 +491,14 @@ class Band {
     this.mix = restingMix(this.current ?? 'map');
     this.applied = { filterHz: -1, level: -1, echo: -1 };
     this.applyMixToChip(0.6);
+    this.syncSchedulerCadence();
   }
 
   setMood(mood: FightMood) {
     const prev = this.mood;
     this.mood = mood;
     this.mix = direct(mood, id => themeOf(id));
+    this.syncSchedulerCadence();
     if (!prev) this.snapEnv(this.mix);
     const cooling = !mood.paused && this.applied.filterHz > 0 && (this.mix.filterHz < this.applied.filterHz || this.mix.level < this.applied.level);
     this.applyMixToChip(cooling ? 1.8 : 0.35);
@@ -917,6 +950,7 @@ class Band {
   finale(won: boolean) {
     const c = this.cueCtx(0, true, 0, 'S'), wasPlaying = this.isPlaying;
     this.clearSlowMo(); this.mood = null; this.introStepsLeft = 0; this.heat.clear();
+    this.syncSchedulerCadence();
     const targetLevel = won ? 0.96 : 0.76;
     chip.setMusicFilter(18000, 0.18); chip.setMusicLevel(targetLevel, 0.22);
     if (wasPlaying) {

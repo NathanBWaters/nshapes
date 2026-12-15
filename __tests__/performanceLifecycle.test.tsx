@@ -460,6 +460,63 @@ describe('Performance, Battery, and Background Lifecycle', () => {
       rerender({ active: false });
       expect(mockSetActive).toHaveBeenLastCalledWith(false);
     });
+
+    it('uses zero-RAF interval pacing on Web for targetFps <= 30 and hands off to rAF at 60fps', () => {
+      jest.useFakeTimers();
+      const origOs = Platform.OS;
+      const ticks: number[] = [];
+      const cb = (fi: { timeSincePreviousFrame: number | null }) => {
+        'worklet';
+        if (fi.timeSincePreviousFrame !== null) ticks.push(fi.timeSincePreviousFrame);
+      };
+
+      try {
+        Platform.OS = 'web';
+        const { rerender, unmount } = renderHook(
+          ({ active, fps }: { active: boolean; fps?: number }) =>
+            useGuardedFrameCallback(cb, active, 'web-paced', fps),
+          { initialProps: { active: true, fps: 12 } }
+        );
+
+        // At 12fps on Web, rAF loop stays inactive while watchdog tracks the logical loop
+        expect(mockSetActive).toHaveBeenLastCalledWith(false);
+        expect(perfWatchdog.getPerfSnapshot().activeFrameLoops).toBe(1);
+
+        act(() => {
+          jest.advanceTimersByTime(500);
+        });
+        expect(ticks.length).toBeGreaterThanOrEqual(5);
+        expect(ticks.length).toBeLessThanOrEqual(7);
+
+        // Boosting to 60fps clears the Web interval and hands back to Reanimated rAF
+        const clearIntervalSpy = jest.spyOn(global, 'clearInterval');
+        mockSetActive.mockClear();
+        rerender({ active: true, fps: 60 });
+        expect(mockSetActive).toHaveBeenLastCalledWith(true);
+        expect(clearIntervalSpy).toHaveBeenCalled();
+
+        // Dropping back to 12fps disables rAF and resumes interval pacing; backgrounding halts both
+        mockSetActive.mockClear();
+        clearIntervalSpy.mockClear();
+        rerender({ active: true, fps: 12 });
+        expect(mockSetActive).toHaveBeenLastCalledWith(false);
+
+        act(() => {
+          __setAppActiveForTests(false);
+        });
+        expect(clearIntervalSpy).toHaveBeenCalled();
+        expect(perfWatchdog.getPerfSnapshot().activeFrameLoops).toBe(0);
+        const countAtBg = ticks.length;
+        act(() => {
+          jest.advanceTimersByTime(500);
+        });
+        expect(ticks.length).toBe(countAtBg);
+
+        unmount();
+      } finally {
+        Platform.OS = origOs;
+      }
+    });
   });
 
   describe('GameBoard one-shot idle timer & Card memoization', () => {
@@ -560,7 +617,7 @@ describe('Performance, Battery, and Background Lifecycle', () => {
   });
 
   describe('Render isolation & reducer structural-sharing budgets', () => {
-    it('keeps GameBoard and all 12 Cards at 0 re-renders across 10 AdventureRun 250ms clock ticks', () => {
+    it('keeps GameBoard and all 12 Cards at 0 re-renders while adaptive calm-timed clock ticks at ~1Hz', () => {
       jest.useFakeTimers();
       const maxed = createMaxedSave();
       const save = {
@@ -595,19 +652,31 @@ describe('Performance, Battery, and Background Lifecycle', () => {
           </SafeAreaProvider>
         );
 
-        const initialClock = getByTestId('run-clock').props.accessibilityLabel;
-        commits = 0;
-        renderSpy.mockClear();
-        mockUseBurnTimer.mockClear();
-
-        for (let i = 0; i < 10; i++) {
+        // Settle initial mount entrance/opening/taunt timers in real 250ms increments
+        // (level 2-3 intro taunt ends at 900ms, opening ends at 1100ms, entrance clears < 2000ms).
+        for (let i = 0; i < 8; i++) {
           act(() => {
             jest.advanceTimersByTime(250);
           });
         }
 
-        expect(commits).toBeGreaterThanOrEqual(8);
-        expect(getByTestId('run-clock').props.accessibilityLabel).not.toBe(initialClock);
+        const settledClock = getByTestId('run-clock').props.accessibilityLabel;
+        commits = 0;
+        renderSpy.mockClear();
+        mockUseBurnTimer.mockClear();
+
+        // Advance 5s in 250ms slices during calm timed play (t=2s..7s, before parry windup):
+        // adaptive clock ticks at 1000ms (1Hz, ~5 commits) instead of legacy 250ms (20 commits),
+        // while keeping GameBoard and all 12 Cards at 0 re-renders.
+        for (let i = 0; i < 20; i++) {
+          act(() => {
+            jest.advanceTimersByTime(250);
+          });
+        }
+
+        expect(commits).toBeGreaterThanOrEqual(4);
+        expect(commits).toBeLessThanOrEqual(6);
+        expect(getByTestId('run-clock').props.accessibilityLabel).not.toBe(settledClock);
         expect(renderSpy.mock.calls.filter(c => c[0] === 'Card')).toHaveLength(0);
         expect(mockUseBurnTimer).toHaveBeenCalledTimes(0);
       } finally {

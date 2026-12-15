@@ -128,8 +128,8 @@ const CardMotion: React.FC<Props> = memo(function CardMotion({
   useEffect(() => {
     if (!hopping) {
       cancelAnimation(hop); cancelAnimation(hopSquashY);
-      hop.value = withTiming(0, { duration: 90, easing: EASE.ui });
-      hopSquashY.value = withTiming(1, { duration: 90, easing: EASE.ui });
+      if (hop.value !== 0) hop.value = withTiming(0, { duration: 90, easing: EASE.ui });
+      if (hopSquashY.value !== 1) hopSquashY.value = withTiming(1, { duration: 90, easing: EASE.ui });
       return;
     }
     const c = CARD_MOTION.hopCrouchMs;
@@ -146,8 +146,9 @@ const CardMotion: React.FC<Props> = memo(function CardMotion({
       withTiming(0.98, { duration: 88, easing: EASE.impact }), withTiming(1, { duration: 80, easing: EASE.ui }),
       withDelay(Math.max(1, CARD_MOTION.hopRestMs - 80), withTiming(1, { duration: 1, easing: EASE.linear }))
     );
-    hop.value = withDelay(hopPhaseOffsetMs, withRepeat(hopCycle, -1));
-    hopSquashY.value = withDelay(hopPhaseOffsetMs, withRepeat(squashCycle, -1));
+    // 2 lively attention hop cycles (~4 hops), then rests cleanly on the golden highlight (0 idle RAFs)
+    hop.value = withDelay(hopPhaseOffsetMs, withRepeat(hopCycle, 2));
+    hopSquashY.value = withDelay(hopPhaseOffsetMs, withRepeat(squashCycle, 2));
     return () => { cancelAnimation(hop); cancelAnimation(hopSquashY); };
   }, [hopping, hopPhaseOffsetMs, hop, hopSquashY]);
 

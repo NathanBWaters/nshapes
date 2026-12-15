@@ -743,6 +743,7 @@ const AdventureMode: React.FC<Props> = ({
       <LazyScreenBoundary>
         <LazyCamp
           save={save} history={history} initialTab={screen.tab} initialBountyId={screen.highlightBountyId}
+          active={overlay.kind === 'none'}
           returnLevel={screen.returnLevelId ? getLevel(screen.returnLevelId) : null}
           onReturnToLevel={lvl => {
             sfx('confirm');

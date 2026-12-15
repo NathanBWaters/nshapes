@@ -340,7 +340,7 @@ describe('Battle HUD & Snowball Playtest Overhaul (Lane 3)', () => {
       expect(direct(moodOf({ ...timedRun, timeLeft: 5 }, { arrangement: 'meadow', paused: false, timeTotal: 100 })).clock).toBe(2);
     });
 
-    it('renders MovesLeftBadge urgency icon and gates continuous GPU wiggle strictly on movesLeft === 1 && active && appActive', () => {
+    it('renders MovesLeftBadge urgency icon and gates finite GPU wiggle strictly on movesLeft === 1 && active && appActive', () => {
       const view = render(<MovesLeftBadge movesLeft={2} effects active compact />);
       expect(view.queryByTestId('run-moves-left-icon')).toBeNull();
       expect(reanimCalls.withRepeat).toHaveLength(0);
@@ -348,7 +348,8 @@ describe('Battle HUD & Snowball Playtest Overhaul (Lane 3)', () => {
       clearReanim();
       view.rerender(<MovesLeftBadge movesLeft={1} effects active compact />);
       expect(view.getByTestId('run-moves-left-icon')).toBeTruthy();
-      expect(reanimCalls.withRepeat.some(args => args[1] === -1)).toBe(true);
+      expect(reanimCalls.withRepeat.some(args => typeof args[1] === 'number' && args[1] > 0)).toBe(true);
+      expect(reanimCalls.withRepeat.some(args => args[1] === -1)).toBe(false);
 
       // Pausing (active=false) stops and cancels the repeat loop
       clearReanim();

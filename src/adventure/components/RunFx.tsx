@@ -59,10 +59,10 @@ const bannerLifecycleTag = (entry: EvolutionBannerEntry): string => {
   return entry.seconds ? `${entry.seconds}s` : 'ACTIVE';
 };
 
-export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
+export const EvolutionBanner = React.memo(function EvolutionBanner({
   entries, evolutionId, recipeId, name, icon = 'lorc/crystal-shine', text = '',
   seconds, lifecycle, ascensionTier, oneShot, weapon, seq,
-}) => {
+}: EvolutionBannerProps) {
   const resolved: readonly EvolutionBannerEntry[] = entries && entries.length > 0
     ? entries
     : name ? [{ id: evolutionId ?? recipeId ?? '', name, icon, text, seconds, lifecycle, ascensionTier, oneShot, weapon }] : [];
@@ -133,18 +133,16 @@ export const EvolutionBanner: React.FC<EvolutionBannerProps> = ({
       </View>
     </Animated.View>
   );
-};
+});
 
-const EVO_TICK_MS = 250;
-
-export const EvolutionRing: React.FC<{
+export const EvolutionRing = React.memo(function EvolutionRing({
+  icon, name, remainingMs, durationMs, permanent = false, ascensionTier = 1,
+  overchargeProgress = 0, overchargeTarget = 1, compact = false, active = true, effects = true,
+}: {
   icon: IconName; name: string; remainingMs: number; durationMs: number;
   permanent?: boolean; ascensionTier?: number; overchargeProgress?: number; overchargeTarget?: number;
   compact?: boolean; active?: boolean; effects?: boolean;
-}> = ({
-  icon, name, remainingMs, durationMs, permanent = false, ascensionTier = 1,
-  overchargeProgress = 0, overchargeTarget = 1, compact = false, active = true, effects = true,
-}) => {
+}) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const size = compact ? 26 : 34;
@@ -160,16 +158,28 @@ export const EvolutionRing: React.FC<{
   const ringColor = urgent ? COLORS.impactRed : TONE.evoReady;
 
   const fracSv = useSharedValue(frac);
-  const prevDurationRef = useRef(durationMs);
+  const remainingMsRef = useRef(remainingMs);
+  remainingMsRef.current = remainingMs;
+  const fracRef = useRef(frac);
+  fracRef.current = frac;
   const glideActive = !permanent && active && appActive && effects && !reducedMotion && durationMs > 0 && remainingMs > 0;
+  // Single-flight GPU drain over remainingMs (zero 250ms restart churn)
   useEffect(() => {
-    const reset = prevDurationRef.current !== durationMs;
-    prevDurationRef.current = durationMs;
-    if (!glideActive) { cancelAnimation(fracSv); fracSv.value = frac; return; }
-    if (reset || Math.abs(fracSv.value - frac) > 0.14) { cancelAnimation(fracSv); fracSv.value = frac; }
-    fracSv.value = withTiming(Math.max(0, frac - EVO_TICK_MS / durationMs), { duration: EVO_TICK_MS, easing: EASE.linear });
+    cancelAnimation(fracSv);
+    fracSv.value = fracRef.current;
+    if (!glideActive || remainingMsRef.current <= 0) return;
+    fracSv.value = withTiming(0, { duration: remainingMsRef.current, easing: EASE.linear });
     return () => cancelAnimation(fracSv);
-  }, [frac, durationMs, glideActive, fracSv]);
+  }, [permanent, durationMs, glideActive, fracSv]);
+  // Drift-only sync (handles pause snaps or time extensions)
+  useEffect(() => {
+    if (!glideActive) { fracSv.value = frac; return; }
+    if (Math.abs(fracSv.value - frac) > 0.14) {
+      cancelAnimation(fracSv);
+      fracSv.value = frac;
+      if (remainingMs > 0) fracSv.value = withTiming(0, { duration: remainingMs, easing: EASE.linear });
+    }
+  }, [frac, remainingMs, glideActive, fracSv]);
 
   const enterOp = useSharedValue(0);
   const enterScale = useSharedValue(reducedMotion || !effects ? 1 : 0.84);
@@ -189,8 +199,11 @@ export const EvolutionRing: React.FC<{
   const shouldUrgentPulse = urgent && active && appActive && effects && !reducedMotion;
   useEffect(() => {
     if (!shouldUrgentPulse) { cancelAnimation(urgentPulse); urgentPulse.value = urgent ? 0.5 : 0; return; }
-    urgentPulse.value = 0.2;
-    urgentPulse.value = withRepeat(withTiming(0.95, { duration: MS.move, easing: EASE.drift }), -1, true);
+    urgentPulse.value = 0.22;
+    urgentPulse.value = withSequence(
+      withRepeat(withTiming(0.95, { duration: MS.move, easing: EASE.drift }), 5, true),
+      withTiming(0.8, { duration: MS.quick, easing: EASE.drift }),
+    );
     return () => cancelAnimation(urgentPulse);
   }, [shouldUrgentPulse, urgent, urgentPulse]);
 
@@ -243,7 +256,7 @@ export const EvolutionRing: React.FC<{
       </Text>
     </Animated.View>
   );
-};
+});
 
 const st = StyleSheet.create({
   banner: { ...ROW, position: 'absolute', left: 0, right: 0, zIndex: 250, gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: PAPER.navy, borderTopWidth: 3.5, borderBottomWidth: 3.5, borderColor: PAPER.gold, overflow: 'hidden', ...PAPER_SHADOW.lg },

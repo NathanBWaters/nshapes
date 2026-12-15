@@ -32,7 +32,6 @@ import { isInPerfectWindow, perfectWindowBounds } from '../engine/parry';
 import { CENTER, FILL_LEFT, ROW, TABULAR } from './armoryHudShared';
 import { INK } from './ui';
 
-const PARRY_TICK_MS = 250;
 export const COUNTER_BAR_TRAY_H = 50;
 export const COUNTER_BAR_TRAY_COMPACT_H = 44;
 export const COUNTER_EXPLODE_HOLD_MS = 340;
@@ -74,7 +73,10 @@ const PerfectRimPulse: React.FC<{ active: boolean; effects: boolean; reducedMoti
       return;
     }
     rimPulse.value = 0.22;
-    rimPulse.value = withRepeat(withTiming(1, { duration: MS.move, easing: EASE.drift }), -1, true);
+    rimPulse.value = withSequence(
+      withRepeat(withTiming(1, { duration: MS.move, easing: EASE.drift }), 5, true),
+      withTiming(0.78, { duration: MS.quick, easing: EASE.drift }),
+    );
     return () => cancelAnimation(rimPulse);
   }, [shouldPulse, rimPulse]);
 
@@ -244,8 +246,12 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
     transform: [{ translateY: reducedMotion ? 0 : (1 - traySlide.value) * 14 }],
   }));
 
-  // 60fps GPU scaleX fill glide during windup
+  // Single-flight GPU scaleX fill glide over remaining windup duration (zero 250ms restart churn)
   const fillSv = useSharedValue(progress);
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const msLeftRef = useRef(parry.msLeft);
+  msLeftRef.current = parry.msLeft;
   const prevPhaseRef = useRef(parry.phase);
   const glideActive = active && appActive && effects && !reducedMotion && windup && parry.durationMs > 0;
 
@@ -253,22 +259,38 @@ const ParryIntentBar: React.FC<ParryIntentBarProps> = ({
     const prevPhase = prevPhaseRef.current;
     const phaseChanged = prevPhase !== parry.phase;
     prevPhaseRef.current = parry.phase;
-    if (!glideActive) { cancelAnimation(fillSv); fillSv.value = progress; return; }
-
-    const delta = PARRY_TICK_MS / parry.durationMs;
-    const nextProgress = Math.min(1, progress + delta);
-    if (phaseChanged) {
-      cancelAnimation(fillSv);
-      fillSv.value = withSequence(
-        withTiming(progress, { duration: 72, easing: EASE.enter }),
-        withTiming(nextProgress, { duration: Math.max(40, PARRY_TICK_MS - 72), easing: EASE.linear })
-      );
-      return () => cancelAnimation(fillSv);
+    cancelAnimation(fillSv);
+    if (!glideActive || msLeftRef.current <= 0) {
+      fillSv.value = progressRef.current;
+      return;
     }
-    if (Math.abs(fillSv.value - progress) > 0.14) { cancelAnimation(fillSv); fillSv.value = progress; }
-    fillSv.value = withTiming(nextProgress, { duration: PARRY_TICK_MS, easing: EASE.linear });
+    const remMs = msLeftRef.current;
+    if (phaseChanged) {
+      fillSv.value = withSequence(
+        withTiming(progressRef.current, { duration: 72, easing: EASE.enter }),
+        withTiming(1, { duration: Math.max(40, remMs - 72), easing: EASE.linear })
+      );
+    } else {
+      fillSv.value = progressRef.current;
+      fillSv.value = withTiming(1, { duration: remMs, easing: EASE.linear });
+    }
     return () => cancelAnimation(fillSv);
-  }, [progress, parry.phase, parry.durationMs, glideActive, fillSv]);
+  }, [parry.phase, parry.durationMs, glideActive, fillSv]);
+
+  // Drift-only sync for pause snaps or clock speed multipliers (e.g. Hyper-Era / Stasis)
+  useEffect(() => {
+    if (!glideActive) {
+      fillSv.value = progress;
+      return;
+    }
+    if (Math.abs(fillSv.value - progress) > 0.14) {
+      cancelAnimation(fillSv);
+      fillSv.value = progress;
+      if (parry.msLeft > 0) {
+        fillSv.value = withTiming(1, { duration: parry.msLeft, easing: EASE.linear });
+      }
+    }
+  }, [progress, parry.msLeft, glideActive, fillSv]);
 
   const fillStyle = useAnimatedStyle(() => ({
     opacity: fillSv.value <= 0.001 ? 0 : 1,
@@ -611,4 +633,4 @@ const st = StyleSheet.create({
   stallText: { ...TABULAR, fontSize: 8.5, fontWeight: '900', color: '#B91C1C' },
 });
 
-export default ParryIntentBar;
+export default React.memo(ParryIntentBar);

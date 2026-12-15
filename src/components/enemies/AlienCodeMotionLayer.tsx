@@ -11,9 +11,7 @@ import type { AlienCodeMotionEffect } from './alienEnemyTypes';
 const TWO_PI = Math.PI * 2;
 const TRIAD = IDLE_LOOP.triadPhaseRad;
 const INK = '#2C1E12';
-const IDX2 = [0, 1] as const;
 const IDX3 = [0, 1, 2] as const;
-const IDX4 = [0, 1, 2, 3] as const;
 
 const BACK_SET: ReadonlySet<AlienCodeMotionEffect> = new Set([
   'ufo_hover_beam', 'brain_pulse', 'lightning_halo', 'orbiting_cards', 'orbiting_shapes', 'standee_pedestal',
@@ -103,17 +101,20 @@ const OrbitNode = memo(function OrbitNode(
   const style = useAnimatedStyle(() => {
     'worklet';
     const angle = clockSec.value * speed + baseOffset;
-    const cosA = Math.cos(angle), sinA = Math.sin(angle);
-    const ty = sinA * ry + cosA * tiltY + (isCard ? 0 : Math.sin(angle * 2) * size * 0.035);
+    const sinA = Math.sin(angle);
     let opacity = 0;
     let scale = 0.85;
     if (isFront) {
-      if (sinA >= -0.08) opacity = sinA >= 0.08 ? maxOp : ((sinA + 0.08) / 0.16) * maxOp;
+      if (sinA < -0.08) return { opacity: 0 };
+      opacity = sinA >= 0.08 ? maxOp : ((sinA + 0.08) / 0.16) * maxOp;
       scale = (isCard ? 0.94 : 0.92) + Math.max(0, sinA) * (isCard ? 0.14 : 0.16);
     } else {
-      if (sinA <= 0.08) opacity = sinA <= -0.08 ? maxOp : ((0.08 - sinA) / 0.16) * maxOp;
+      if (sinA > 0.08) return { opacity: 0 };
+      opacity = sinA <= -0.08 ? maxOp : ((0.08 - sinA) / 0.16) * maxOp;
       scale = (isCard ? 0.74 : 0.72) + (sinA + 1) * 0.08;
     }
+    const cosA = Math.cos(angle);
+    const ty = sinA * ry + cosA * tiltY + (isCard ? 0 : Math.sin(angle * 2) * size * 0.035);
     const rotDeg = isCard ? cosA * 14 : ((clockSec.value * 36 + index * 120) % 360) - 180;
     return { opacity, transform: [{ translateX: cosA * rx }, { translateY: ty }, { rotate: `${rotDeg}deg` }, { scale }] };
   });
@@ -126,37 +127,22 @@ const OrbitNode = memo(function OrbitNode(
   );
 });
 
-const BrainPulseRing = memo(function BrainPulseRing({ index, size, phaseOffset, accent, clockSec }: NodeCtx & { index: 0 | 1 }) {
-  const shift = index * 0.5 + (phaseOffset / TWO_PI) * 0.25;
+const BrainPulseGroup = memo(function BrainPulseGroup({ size, phaseOffset, accent, clockSec }: NodeCtx) {
+  const shift = (phaseOffset / TWO_PI) * 0.25;
   const style = useAnimatedStyle(() => {
     'worklet';
     const raw = clockSec.value * 0.44 + shift;
     const u = raw - Math.floor(raw);
-    return { opacity: Math.sin(u * Math.PI) * 0.62, transform: [{ translateY: -size * 0.24 - u * size * 0.12 }, { scale: 0.72 + u * 0.56 }] };
+    const wave = Math.sin(u * Math.PI);
+    if (wave < 0.02) return { opacity: 0 };
+    return { opacity: wave * 0.68, transform: [{ translateY: -size * 0.24 - u * size * 0.11 }, { scale: 0.76 + u * 0.48 }] };
   });
   return (
-    <Animated.View pointerEvents="none" style={[styles.centerSlot, style]}>
-      <Svg width={Math.max(24, Math.round(size * 0.66))} height={Math.max(14, Math.round(size * 0.34))} viewBox="0 0 80 42">
-        <Ellipse cx={40} cy={21} rx={35} ry={15} fill="none" stroke={accent} strokeWidth={3} strokeDasharray="8 5" />
-        <Ellipse cx={40} cy={21} rx={27} ry={10.5} fill="none" stroke="#FFFFFF" strokeWidth={1.4} strokeOpacity={0.75} />
-      </Svg>
-    </Animated.View>
-  );
-});
-
-const UfoBeamRing = memo(function UfoBeamRing({
-  beamW, beamH, shift, stroke, clockSec,
-}: { beamW: number; beamH: number; shift: number; stroke: string; clockSec: SharedValue<number> }) {
-  const style = useAnimatedStyle(() => {
-    'worklet';
-    const raw = clockSec.value * 0.72 + shift;
-    const u = raw - Math.floor(raw);
-    return { opacity: Math.sin(u * Math.PI) * 0.82, transform: [{ translateY: (0.42 - u * 0.74) * beamH }, { scaleX: 1.06 - u * 0.44 }] };
-  });
-  return (
-    <Animated.View pointerEvents="none" style={[styles.centerSlot, style]}>
-      <Svg width={Math.round(beamW * 0.78)} height={12} viewBox="0 0 78 14">
-        <Ellipse cx={39} cy={7} rx={34} ry={4.5} fill="none" stroke={stroke} strokeWidth={2} />
+    <Animated.View pointerEvents="none" testID="alien-motion-brain-pulse" style={[styles.centerSlot, style]}>
+      <Svg width={Math.max(24, Math.round(size * 0.72))} height={Math.max(16, Math.round(size * 0.38))} viewBox="0 0 88 46">
+        <Ellipse cx={44} cy={23} rx={39} ry={17} fill="none" stroke={accent} strokeWidth={2.6} strokeDasharray="8 5" strokeOpacity={0.78} />
+        <Ellipse cx={44} cy={23} rx={29} ry={12} fill="none" stroke="#FFFFFF" strokeWidth={1.5} strokeOpacity={0.8} />
+        <Ellipse cx={44} cy={23} rx={20} ry={7.5} fill="none" stroke={accent} strokeWidth={1.6} strokeDasharray="5 4" strokeOpacity={0.62} />
       </Svg>
     </Animated.View>
   );
@@ -167,7 +153,10 @@ const UfoBeamNode = memo(function UfoBeamNode({ size, phaseOffset, accent, clock
   const coneStyle = useAnimatedStyle(() => {
     'worklet';
     const t = clockSec.value + phaseOffset;
-    return { opacity: 0.64 + Math.sin(t * 2.8) * 0.14, transform: [{ scaleX: 0.95 + Math.sin(t * 2.2) * 0.055 }] };
+    return {
+      opacity: 0.66 + Math.sin(t * 2.6) * 0.14,
+      transform: [{ translateY: Math.sin(t * 2.2) * beamH * 0.035 }, { scaleX: 0.95 + Math.sin(t * 2.2) * 0.055 }],
+    };
   });
   return (
     <View pointerEvents="none" testID="alien-motion-ufo-beam" style={[styles.bottomAnchor, { width: beamW, height: beamH, bottom: -Math.round(size * 0.1) }]}>
@@ -175,10 +164,10 @@ const UfoBeamNode = memo(function UfoBeamNode({ size, phaseOffset, accent, clock
         <Svg width={beamW} height={beamH} viewBox="0 0 100 68">
           <Polygon points="30,4 70,4 94,64 6,64" fill={accent} fillOpacity={0.28} stroke={accent} strokeWidth={1.6} strokeOpacity={0.55} />
           <Polygon points="38,4 62,4 78,64 22,64" fill="#FFFFFF" fillOpacity={0.2} />
+          <Ellipse cx={50} cy={28} rx={22} ry={4} fill="none" stroke="#FFFFFF" strokeWidth={1.8} strokeOpacity={0.78} />
+          <Ellipse cx={50} cy={48} rx={32} ry={5} fill="none" stroke={accent} strokeWidth={2} strokeOpacity={0.75} />
         </Svg>
       </Animated.View>
-      <UfoBeamRing beamW={beamW} beamH={beamH} shift={phaseOffset * 0.1} stroke="#FFFFFF" clockSec={clockSec} />
-      <UfoBeamRing beamW={beamW} beamH={beamH} shift={phaseOffset * 0.1 + 0.5} stroke={accent} clockSec={clockSec} />
     </View>
   );
 });
@@ -230,103 +219,128 @@ const LightningHaloBack = memo(function LightningHaloBack({ size, phaseOffset, a
   );
 });
 
-const LightningBoltNode = memo(function LightningBoltNode({ index, size, phaseOffset, accent, secondary, clockSec }: NodeCtx & { index: 0 | 1 | 2 }) {
-  const s = Math.max(12, Math.round(size * 0.24)), r = size * 0.48, baseAngle = index * TRIAD - Math.PI / 2;
+const LightningBoltsFront = memo(function LightningBoltsFront({ size, phaseOffset, accent, secondary, clockSec }: NodeCtx) {
+  const box = Math.round(size * 1.18);
   const style = useAnimatedStyle(() => {
     'worklet';
-    const angle = baseAngle + clockSec.value * 0.55 + phaseOffset * 0.3;
-    const pulse = 0.5 + 0.5 * Math.sin(clockSec.value * 8.5 + index * 2.1);
+    const t = clockSec.value + phaseOffset * 0.3;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 6.5);
     return {
-      opacity: 0.32 + pulse * 0.68,
-      transform: [{ translateX: Math.cos(angle) * r }, { translateY: Math.sin(angle) * r * 0.86 }, { rotate: `${(angle * 180) / Math.PI + 90}deg` }, { scale: 0.8 + pulse * 0.34 }],
+      opacity: 0.45 + pulse * 0.55,
+      transform: [{ rotate: `${(t * 32) % 360}deg` }, { scale: 0.94 + pulse * 0.12 }],
     };
   });
-  const color = index === 0 ? '#FACC15' : index === 1 ? '#38BDF8' : accent || secondary;
+  const thirdColor = accent || secondary;
   return (
-    <Animated.View pointerEvents="none" style={[styles.centerSlot, style]}>
-      <Svg width={s} height={s} viewBox="0 0 28 28">
-        <Path d="M 16 2 L 6 14 L 13 14 L 10 26 L 22 12 L 15 12 Z" fill={color} stroke={INK} strokeWidth={1.8} strokeLinejoin="round" />
+    <Animated.View pointerEvents="none" testID="alien-motion-lightning-halo-front" style={[styles.centerSlot, { width: box, height: box }, style]}>
+      <Svg width={box} height={box} viewBox="0 0 120 120">
+        <G transform="translate(46, 2)"><Path d="M 16 2 L 6 14 L 13 14 L 10 26 L 22 12 L 15 12 Z" fill="#FACC15" stroke={INK} strokeWidth={1.8} strokeLinejoin="round" /></G>
+        <G transform="translate(88, 76) rotate(120 14 14)"><Path d="M 16 2 L 6 14 L 13 14 L 10 26 L 22 12 L 15 12 Z" fill="#38BDF8" stroke={INK} strokeWidth={1.8} strokeLinejoin="round" /></G>
+        <G transform="translate(6, 76) rotate(240 14 14)"><Path d="M 16 2 L 6 14 L 13 14 L 10 26 L 22 12 L 15 12 Z" fill={thirdColor} stroke={INK} strokeWidth={1.8} strokeLinejoin="round" /></G>
       </Svg>
     </Animated.View>
   );
 });
 
-const MusicalNoteNode = memo(function MusicalNoteNode({ index, size, phaseOffset, clockSec }: NodeCtx & { index: 0 | 1 | 2 }) {
-  const s = Math.max(11, Math.round(size * 0.2)), baseX = (index - 1) * size * 0.26, shift = index / 3 + (phaseOffset / TWO_PI) * 0.2;
-  const fill = index === 0 ? '#FACC15' : index === 1 ? '#FB7185' : '#38BDF8';
+const MusicalNotesGroup = memo(function MusicalNotesGroup({ size, phaseOffset, clockSec }: NodeCtx) {
+  const boxW = Math.round(size * 0.92), boxH = Math.round(size * 0.72);
+  const shift = (phaseOffset / TWO_PI) * 0.2;
   const style = useAnimatedStyle(() => {
     'worklet';
     const raw = clockSec.value * 0.52 + shift;
     const u = raw - Math.floor(raw), wave = Math.sin(u * Math.PI);
+    if (wave < 0.02) return { opacity: 0 };
     return {
       opacity: wave,
-      transform: [{ translateX: baseX + Math.sin(u * TWO_PI + index) * size * 0.08 }, { translateY: -size * 0.08 - u * size * 0.42 }, { rotate: `${Math.sin(u * TWO_PI) * 14}deg` }, { scale: 0.76 + wave * 0.3 }],
+      transform: [
+        { translateX: Math.sin(u * TWO_PI) * size * 0.05 },
+        { translateY: -size * 0.14 - u * size * 0.3 },
+        { rotate: `${Math.sin(u * TWO_PI) * 8}deg` },
+        { scale: 0.82 + wave * 0.2 },
+      ],
     };
   });
   return (
-    <Animated.View pointerEvents="none" style={[styles.centerSlot, style]}>
-      <Svg width={s} height={s} viewBox="0 0 24 24">
-        {index === 1 ? (
-          <G>
-            <Path d="M 8 17 V 6 L 19 4 V 15" fill="none" stroke={INK} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
-            <Ellipse cx={6.2} cy={17.5} rx={3.3} ry={2.4} fill={fill} stroke={INK} strokeWidth={1.6} />
-            <Ellipse cx={17.2} cy={15.5} rx={3.3} ry={2.4} fill={fill} stroke={INK} strokeWidth={1.6} />
-          </G>
-        ) : (
-          <G>
-            <Path d="M 11 17 V 5 C 15 5 18 7 18 10" fill="none" stroke={INK} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
-            <Ellipse cx={8.8} cy={17.5} rx={3.6} ry={2.6} fill={fill} stroke={INK} strokeWidth={1.7} />
-          </G>
-        )}
+    <Animated.View pointerEvents="none" testID="alien-motion-musical-notes" style={[styles.centerSlot, { width: boxW, height: boxH }, style]}>
+      <Svg width={boxW} height={boxH} viewBox="0 0 92 72">
+        <G transform="translate(8, 22)">
+          <Path d="M 11 17 V 5 C 15 5 18 7 18 10" fill="none" stroke={INK} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+          <Ellipse cx={8.8} cy={17.5} rx={3.6} ry={2.6} fill="#FACC15" stroke={INK} strokeWidth={1.7} />
+        </G>
+        <G transform="translate(34, 6)">
+          <Path d="M 8 17 V 6 L 19 4 V 15" fill="none" stroke={INK} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
+          <Ellipse cx={6.2} cy={17.5} rx={3.3} ry={2.4} fill="#FB7185" stroke={INK} strokeWidth={1.6} />
+          <Ellipse cx={17.2} cy={15.5} rx={3.3} ry={2.4} fill="#FB7185" stroke={INK} strokeWidth={1.6} />
+        </G>
+        <G transform="translate(62, 26)">
+          <Path d="M 11 17 V 5 C 15 5 18 7 18 10" fill="none" stroke={INK} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+          <Ellipse cx={8.8} cy={17.5} rx={3.6} ry={2.6} fill="#38BDF8" stroke={INK} strokeWidth={1.7} />
+        </G>
       </Svg>
     </Animated.View>
   );
 });
 
-const SparkBurstNode = memo(function SparkBurstNode({ index, size, phaseOffset, accent, secondary, clockSec }: NodeCtx & { index: 0 | 1 | 2 | 3 }) {
-  const s = Math.max(10, Math.round(size * 0.17)), angle = (index * Math.PI) / 2 + Math.PI / 4, baseR = size * 0.36;
+const SparkBurstGroup = memo(function SparkBurstGroup({ size, phaseOffset, accent, secondary, clockSec }: NodeCtx) {
+  const box = Math.round(size * 1.16);
   const style = useAnimatedStyle(() => {
     'worklet';
-    const raw = clockSec.value * 0.85 + index * 0.25 + phaseOffset * 0.12;
-    const u = raw - Math.floor(raw), r = baseR + u * size * 0.16, wave = Math.sin(u * Math.PI);
-    return { opacity: wave * 0.92, transform: [{ translateX: Math.cos(angle) * r }, { translateY: Math.sin(angle) * r * 0.85 }, { rotate: `${u * 90}deg` }, { scale: 0.55 + wave * 0.6 }] };
-  });
-  return (
-    <Animated.View pointerEvents="none" style={[styles.centerSlot, style]}>
-      <Svg width={s} height={s} viewBox="0 0 20 20">
-        <Path d="M 10 1 L 12.2 7.8 L 19 10 L 12.2 12.2 L 10 19 L 7.8 12.2 L 1 10 L 7.8 7.8 Z" fill={index % 2 === 0 ? secondary : accent} stroke={INK} strokeWidth={1.4} strokeLinejoin="round" />
-      </Svg>
-    </Animated.View>
-  );
-});
-
-const DizzyStarNode = memo(function DizzyStarNode({ index, size, phaseOffset, clockSec }: NodeCtx & { index: 0 | 1 | 2 }) {
-  const s = Math.max(10, Math.round(size * 0.2)), rx = size * 0.33, ry = size * 0.085, crownY = -size * 0.38, baseOffset = phaseOffset + index * TRIAD;
-  const style = useAnimatedStyle(() => {
-    'worklet';
-    const angle = clockSec.value * 2.75 + baseOffset, depth = (Math.sin(angle) + 1) * 0.5;
+    const raw = clockSec.value * 0.85 + phaseOffset * 0.12;
+    const u = raw - Math.floor(raw), wave = Math.sin(u * Math.PI);
+    if (wave < 0.02) return { opacity: 0 };
     return {
-      opacity: 0.78 + depth * 0.22,
-      transform: [{ translateX: Math.cos(angle) * rx }, { translateY: crownY + Math.sin(angle) * ry }, { rotate: `${((clockSec.value * 110 + index * 90) % 360) - 180}deg` }, { scale: 0.72 + depth * 0.36 }],
+      opacity: wave * 0.92,
+      transform: [{ rotate: `${u * 26}deg` }, { scale: 0.84 + u * 0.24 }],
     };
   });
-  return <Animated.View pointerEvents="none" style={[styles.centerSlot, style]}><DizzyStarSvg s={s} /></Animated.View>;
+  return (
+    <Animated.View pointerEvents="none" testID="alien-motion-spark-burst" style={[styles.centerSlot, { width: box, height: box }, style]}>
+      <Svg width={box} height={box} viewBox="0 0 116 116">
+        <G transform="translate(82, 82)"><Path d="M 10 1 L 12.2 7.8 L 19 10 L 12.2 12.2 L 10 19 L 7.8 12.2 L 1 10 L 7.8 7.8 Z" fill={secondary} stroke={INK} strokeWidth={1.4} strokeLinejoin="round" /></G>
+        <G transform="translate(14, 82)"><Path d="M 10 1 L 12.2 7.8 L 19 10 L 12.2 12.2 L 10 19 L 7.8 12.2 L 1 10 L 7.8 7.8 Z" fill={accent} stroke={INK} strokeWidth={1.4} strokeLinejoin="round" /></G>
+        <G transform="translate(14, 14)"><Path d="M 10 1 L 12.2 7.8 L 19 10 L 12.2 12.2 L 10 19 L 7.8 12.2 L 1 10 L 7.8 7.8 Z" fill={secondary} stroke={INK} strokeWidth={1.4} strokeLinejoin="round" /></G>
+        <G transform="translate(82, 14)"><Path d="M 10 1 L 12.2 7.8 L 19 10 L 12.2 12.2 L 10 19 L 7.8 12.2 L 1 10 L 7.8 7.8 Z" fill={accent} stroke={INK} strokeWidth={1.4} strokeLinejoin="round" /></G>
+      </Svg>
+    </Animated.View>
+  );
 });
 
-const StandeePedestalNode = memo(function StandeePedestalNode({ size, phaseOffset, clockSec }: NodeCtx) {
-  const w = Math.max(24, Math.round(size * 0.74)), h = Math.max(8, Math.round(size * 0.16));
+const DizzyStarsGroup = memo(function DizzyStarsGroup({ size, phaseOffset, clockSec }: NodeCtx) {
+  const w = Math.max(34, Math.round(size * 0.86)), h = Math.max(16, Math.round(size * 0.28));
+  const crownY = -size * 0.38;
   const style = useAnimatedStyle(() => {
     'worklet';
-    const sway = Math.sin(clockSec.value * 1.9 * IDLE_LOOP.goldenSwayRatio + phaseOffset);
-    return { opacity: 0.84 + sway * 0.08, transform: [{ translateX: sway * size * 0.015 }, { scaleX: 1 + sway * 0.03 }] };
+    const angle = clockSec.value * 2.75 + phaseOffset;
+    return {
+      opacity: 0.94,
+      transform: [
+        { translateX: Math.sin(angle) * size * 0.06 },
+        { translateY: crownY + Math.cos(angle * 2) * size * 0.025 },
+        { rotate: `${Math.sin(angle) * 9}deg` },
+        { scale: 0.94 + Math.cos(angle) * 0.06 },
+      ],
+    };
   });
   return (
-    <Animated.View pointerEvents="none" testID="alien-motion-standee-pedestal" style={[styles.bottomAnchor, { width: w, height: h, bottom: Math.round(size * 0.01) }, style]}>
+    <Animated.View pointerEvents="none" testID="alien-motion-dizzy-stars" style={[styles.centerSlot, { width: w, height: h }, style]}>
+      <Svg width={w} height={h} viewBox="0 0 90 30">
+        <G transform="translate(2, 5) scale(0.82)"><Polygon points="12,2 14.9,8.4 22,9.2 16.6,13.9 18.2,21 12,17.3 5.8,21 7.4,13.9 2,9.2 9.1,8.4" fill="#FACC15" stroke={INK} strokeWidth={2} strokeLinejoin="round" /><Circle cx={10.5} cy={9.5} r={1.8} fill="#FFFBEB" /></G>
+        <G transform="translate(33, 1)"><Polygon points="12,2 14.9,8.4 22,9.2 16.6,13.9 18.2,21 12,17.3 5.8,21 7.4,13.9 2,9.2 9.1,8.4" fill="#FACC15" stroke={INK} strokeWidth={2} strokeLinejoin="round" /><Circle cx={10.5} cy={9.5} r={1.8} fill="#FFFBEB" /></G>
+        <G transform="translate(68, 5) scale(0.82)"><Polygon points="12,2 14.9,8.4 22,9.2 16.6,13.9 18.2,21 12,17.3 5.8,21 7.4,13.9 2,9.2 9.1,8.4" fill="#FACC15" stroke={INK} strokeWidth={2} strokeLinejoin="round" /><Circle cx={10.5} cy={9.5} r={1.8} fill="#FFFBEB" /></G>
+      </Svg>
+    </Animated.View>
+  );
+});
+
+const StandeePedestalNode = memo(function StandeePedestalNode({ size }: { size: number }) {
+  const w = Math.max(24, Math.round(size * 0.74)), h = Math.max(8, Math.round(size * 0.16));
+  return (
+    <View pointerEvents="none" testID="alien-motion-standee-pedestal" style={[styles.bottomAnchor, { width: w, height: h, bottom: Math.round(size * 0.01), opacity: 0.86 }]}>
       <Svg width={w} height={h} viewBox="0 0 84 18">
         <Ellipse cx={42} cy={11} rx={38} ry={5.5} fill="rgba(44, 30, 18, 0.24)" />
         <Line x1={18} y1={8.5} x2={66} y2={8.5} stroke="#D4C2A4" strokeWidth={1.6} strokeLinecap="round" />
       </Svg>
-    </Animated.View>
+    </View>
   );
 });
 
@@ -395,13 +409,9 @@ const LiveAlienCodeMotionLayer = memo(function LiveAlienCodeMotionLayer({
   return (
     <View pointerEvents="none" testID={testID ?? `alien-code-motion-${layer}`} style={[StyleSheet.absoluteFill, styles.layerRoot]}>
       {ownsClock ? <ClockDriver clockSec={localClockSec} active={appActive && activeEffects.length > 0} /> : null}
-      {layer === 'back' && has('standee_pedestal') && <StandeePedestalNode {...ctx} />}
+      {layer === 'back' && has('standee_pedestal') && <StandeePedestalNode size={size} />}
       {layer === 'back' && has('ufo_hover_beam') && <UfoBeamNode {...ctx} />}
-      {layer === 'back' && has('brain_pulse') && (
-        <View testID="alien-motion-brain-pulse" style={StyleSheet.absoluteFill}>
-          {IDX2.map((i) => <BrainPulseRing key={i} index={i} {...ctx} />)}
-        </View>
-      )}
+      {layer === 'back' && has('brain_pulse') && <BrainPulseGroup {...ctx} />}
       {layer === 'back' && has('lightning_halo') && <LightningHaloBack {...ctx} />}
       {has('orbiting_cards') && (
         <View testID={layer === 'front' ? 'alien-motion-orbiting-cards' : 'alien-motion-orbiting-cards-back'} style={StyleSheet.absoluteFill}>
@@ -414,26 +424,10 @@ const LiveAlienCodeMotionLayer = memo(function LiveAlienCodeMotionLayer({
         </View>
       )}
       {layer === 'front' && has('rotating_eye') && <RotatingEyeNode {...ctx} />}
-      {layer === 'front' && has('lightning_halo') && (
-        <View testID="alien-motion-lightning-halo-front" style={StyleSheet.absoluteFill}>
-          {IDX3.map((i) => <LightningBoltNode key={i} index={i} {...ctx} />)}
-        </View>
-      )}
-      {layer === 'front' && has('musical_notes') && (
-        <View testID="alien-motion-musical-notes" style={StyleSheet.absoluteFill}>
-          {IDX3.map((i) => <MusicalNoteNode key={i} index={i} {...ctx} />)}
-        </View>
-      )}
-      {layer === 'front' && has('spark_burst') && (
-        <View testID="alien-motion-spark-burst" style={StyleSheet.absoluteFill}>
-          {IDX4.map((i) => <SparkBurstNode key={i} index={i} {...ctx} />)}
-        </View>
-      )}
-      {layer === 'front' && has('dizzy_stars') && (
-        <View testID="alien-motion-dizzy-stars" style={StyleSheet.absoluteFill}>
-          {IDX3.map((i) => <DizzyStarNode key={i} index={i} {...ctx} />)}
-        </View>
-      )}
+      {layer === 'front' && has('lightning_halo') && <LightningBoltsFront {...ctx} />}
+      {layer === 'front' && has('musical_notes') && <MusicalNotesGroup {...ctx} />}
+      {layer === 'front' && has('spark_burst') && <SparkBurstGroup {...ctx} />}
+      {layer === 'front' && has('dizzy_stars') && <DizzyStarsGroup {...ctx} />}
     </View>
   );
 });

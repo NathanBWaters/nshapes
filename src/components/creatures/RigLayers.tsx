@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useId } from 'react';
-import { Platform, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { G, Svg } from 'react-native-svg';
 import { OverheadShadeDefs, applyOverheadLightingTree, toSilhouetteTree } from '@/components/illustration/primitives';
@@ -47,7 +47,6 @@ const LEFT_FACING_TRANSFORMS: Record<RigPartRole, string> = {
   tail: 'translate(3.2, -0.4)', body: 'translate(-1.0, 0)', leftEar: 'translate(-2.2, -0.6)',
   rightEar: 'translate(1.8, 0.5)', head: 'translate(-2.8, 0)', paws: 'translate(-1.8, 0)',
 };
-const WEB_WILL_CHANGE: ViewStyle | undefined = Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : undefined;
 
 export const RigLayer: React.FC<{
   style?: StyleProp<ViewStyle>; part?: RigPartRole; skipAutoLighting?: boolean; skipFacingOffset?: boolean; children: React.ReactNode;
@@ -66,7 +65,7 @@ export const RigLayer: React.FC<{
     </Svg>
   );
   return 'style' in props
-    ? <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, props.style]}>{svg}</Animated.View>
+    ? <Animated.View style={[StyleSheet.absoluteFill, props.style]}>{svg}</Animated.View>
     : <View style={StyleSheet.absoluteFill}>{svg}</View>;
 };
 

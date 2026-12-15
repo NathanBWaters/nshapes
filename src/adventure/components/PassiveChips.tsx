@@ -150,9 +150,11 @@ const HARE_ZONE_META = {
 } as const;
 
 /** March Hare live pulsing Beat Pocket meter (GPU-composited pulse gated on `useAppActive()`). */
-export const HareBeatChip: React.FC<{
+export const HareBeatChip = React.memo(function HareBeatChip({
+  run, active, effects, guardPress = false, noBottomBleed = false, onPress,
+}: {
   run: RunState; active: boolean; effects: boolean; guardPress?: boolean; noBottomBleed?: boolean; onPress?: () => void;
-}> = ({ run, active, effects, guardPress = false, noBottomBleed = false, onPress }) => {
+}) {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const textScale = useTextScale();
@@ -182,8 +184,14 @@ export const HareBeatChip: React.FC<{
       pulseOpacity.value = 1;
       return () => { cancelAnimation(pulseScale); cancelAnimation(pulseOpacity); };
     }
-    pulseScale.value = withRepeat(withSequence(withTiming(SCALE.reward, { duration: MS.screen, easing: EASE.pop }), withTiming(0.94, { duration: MS.screen, easing: EASE.drift })), -1, false);
-    pulseOpacity.value = withRepeat(withTiming(0.62, { duration: MS.screen, easing: EASE.drift }), -1, true);
+    pulseScale.value = withSequence(
+      withRepeat(withSequence(withTiming(SCALE.reward, { duration: MS.screen, easing: EASE.pop }), withTiming(0.94, { duration: MS.screen, easing: EASE.drift })), 3, false),
+      withTiming(1, { duration: 160, easing: EASE.drift }),
+    );
+    pulseOpacity.value = withSequence(
+      withRepeat(withTiming(0.62, { duration: MS.screen, easing: EASE.drift }), 5, true),
+      withTiming(1, { duration: 160, easing: EASE.drift }),
+    );
     return () => { cancelAnimation(pulseScale); cancelAnimation(pulseOpacity); };
   }, [shouldPulse, pulseScale, pulseOpacity]);
 
@@ -228,16 +236,18 @@ export const HareBeatChip: React.FC<{
       </View>
     </TactileStickerChip>
   );
-};
+});
 
 const TONE_COLOR: Record<PassiveChipTone, string> = {
   danger: '#FFFFFF', warn: '#991B1B', safe: '#065F46', hot: INK, lit: INK, default: INK,
 };
 
-export const PassiveChip: React.FC<{
+export const PassiveChip = React.memo(function PassiveChip({
+  id, run, active = true, effects = true, collapseIdle = false, guardPress = false, noBottomBleed = false, onPress,
+}: {
   id: PassiveId; run: RunState; active?: boolean; effects?: boolean;
   collapseIdle?: boolean; guardPress?: boolean; noBottomBleed?: boolean; onPress?: () => void;
-}> = ({ id, run, active = true, effects = true, collapseIdle = false, guardPress = false, noBottomBleed = false, onPress }) => {
+}) {
   const textScale = useTextScale();
   if (id === 'four_four_pocket') return <HareBeatChip run={run} active={active} effects={effects} guardPress={guardPress} noBottomBleed={noBottomBleed} onPress={onPress} />;
   if (id === 'three_shell_finale') return <ShellChip run={run} guardPress={guardPress} noBottomBleed={noBottomBleed} onPress={onPress} />;
@@ -411,7 +421,7 @@ export const PassiveChip: React.FC<{
       )}
     </TactileStickerChip>
   );
-};
+});
 
 const st = StyleSheet.create({
   stat: { ...ROW, position: 'relative', gap: 3, minHeight: 22, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, borderWidth: 1.4, borderBottomWidth: 2.2, borderColor: PAPER.borderWarm, borderBottomColor: PAPER.kraftRim, backgroundColor: PAPER.stickerWhite, flexShrink: 1, overflow: 'hidden', ...PAPER_SHADOW.sm },

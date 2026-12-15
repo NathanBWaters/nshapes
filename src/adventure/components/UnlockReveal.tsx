@@ -124,7 +124,7 @@ const Rays: React.FC<{ color: string; still: boolean }> = ({ color, still }) => 
   useEffect(() => {
     if (!appActive || still) { cancelAnimation(rot); return; }
     rot.value = 0;
-    rot.value = withRepeat(withTiming(360, { duration: 26000, easing: Easing.linear }), -1);
+    rot.value = withRepeat(withTiming(360, { duration: 26000, easing: Easing.linear }), 1);
     return () => cancelAnimation(rot);
   }, [appActive, still, rot]);
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${rot.value}deg` }] }));

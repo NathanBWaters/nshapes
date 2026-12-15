@@ -31,7 +31,6 @@ const SHADOW_SCALE: Record<CreatureScaleTier, { w: number; h: number; minH: numb
 };
 
 const WEB_CONTAIN: ViewStyle | undefined = Platform.OS === 'web' ? ({ contain: 'layout style' } as ViewStyle) : undefined;
-const WEB_WILL_CHANGE: ViewStyle | undefined = Platform.OS === 'web' ? ({ willChange: 'transform' } as ViewStyle) : undefined;
 
 export const resolveCutoutBorderPx = (size: number, override?: number) =>
   override ?? (size >= 96 ? 2.9 : size >= 64 ? 2.5 : size >= 44 ? 2.1 : 1.5);
@@ -83,11 +82,11 @@ const ShadowPlate: React.FC<{
   testID: string; box: ViewStyle & { borderRadius: number }; color: string; outerStyle: PartStyle; coupledStyle?: PartStyle;
 }> = ({ testID, box, color, outerStyle, coupledStyle }) =>
   coupledStyle ? (
-    <Animated.View pointerEvents="none" testID={testID} style={[styles.groundShadow, WEB_WILL_CHANGE, box, outerStyle]}>
+    <Animated.View pointerEvents="none" testID={testID} style={[styles.groundShadow, box, outerStyle]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: box.borderRadius, backgroundColor: color }, coupledStyle]} />
     </Animated.View>
   ) : (
-    <Animated.View pointerEvents="none" testID={testID} style={[styles.groundShadow, WEB_WILL_CHANGE, box, { backgroundColor: color }, outerStyle]} />
+    <Animated.View pointerEvents="none" testID={testID} style={[styles.groundShadow, box, { backgroundColor: color }, outerStyle]} />
   );
 
 /** Zero-Reanimated-hook static stage shared by static lightweight enemies and fighters. */
@@ -133,7 +132,7 @@ export const CreatureStage: React.FC<CreatureStageProps> = (props) => {
           />
         </>
       )}
-      <Animated.View style={[StyleSheet.absoluteFill, WEB_WILL_CHANGE, rigRootStyle]}>
+      <Animated.View style={[StyleSheet.absoluteFill, rigRootStyle]}>
         {wrapStandee({ ...props, animatedCutout: props.animatedCutout ?? true })}
       </Animated.View>
       {children}
