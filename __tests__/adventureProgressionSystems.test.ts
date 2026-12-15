@@ -1,4 +1,4 @@
-import { LEVELS, MAIN_LEVELS, branchStars, getLevel } from '@/adventure/data/levels';
+import { LEVELS, MAIN_LEVELS, branchStars, branchUnlockChallengeId, getLevel } from '@/adventure/data/levels';
 import { FIGHTERS } from '@/adventure/data/fighters';
 import { BOUNTIES, BOUNTY_EXCLUSIVE_WEAPON_IDS, isBountyExclusiveWeapon } from '@/adventure/data/bounties';
 import { BIOMES } from '@/adventure/data/biomes';
@@ -288,22 +288,31 @@ describe('Rewards & unlocks', () => {
     expect([weapons.size, evolutions.size]).toEqual([ALL_ARMORY_WEAPON_IDS.length, WEAPON_EVOLUTIONS.length]);
   });
 
-  it('branches open on clear (trials) or at 1 challenge star (elites), and Fighter Trials also require owning their fighter', () => {
+  it('every campaign secret branch opens on clearing its parent and completing its designated objective (never gated on fighter ownership)', () => {
     const branches = LEVELS.filter(l => l.branchOf);
     expect(branches.length).toBeGreaterThan(0);
-    const allFighters = FIGHTERS.map(f => f.name);
+    const allCleared = LEVELS.map(l => l.id);
+    const allDone = Object.fromEntries(LEVELS.map(l => [l.id, (l.challenges ?? []).map(c => c.id)]));
     for (const b of branches) {
       const parentId = b.branchOf!;
-      const baseSave: AdventureSave = { ...createNewSave(), stars: { ...ALL_MAIN_STARS }, unlockedFighters: allFighters };
-      const stars = { ...baseSave.stars };
-      delete stars[parentId];
-      const clearOnlySave: AdventureSave = { ...baseSave, stars, clearedLevels: LEVELS.map(l => l.id) };
-      if (branchStars(b) > 0) expect(getLockReason(clearOnlySave, b)).toEqual(expect.objectContaining({ kind: 'branch', parentId }));
-      else expect(getLockReason(clearOnlySave, b)).toBeNull();
-      expect(getLockReason({ ...baseSave, stars: { ...baseSave.stars, [parentId]: 1 } }, b)).toBeNull();
+      const parent = getLevel(parentId);
+      const reqId = branchUnlockChallengeId(b)!;
+      expect(reqId).toBeTruthy();
+      expect(branchStars(b)).toBe(1);
+      const otherIds = (parent.challenges ?? []).filter(c => c.id !== reqId).map(c => c.id);
+      const baseSave: AdventureSave = { ...createNewSave(), stars: { ...ALL_MAIN_STARS }, clearedLevels: allCleared, completedChallenges: { ...allDone } };
+      // Clearing parent alone keeps the secret branch locked
+      const clearOnlySave: AdventureSave = { ...baseSave, completedChallenges: { ...allDone, [parentId]: [] } };
+      expect(getLockReason(clearOnlySave, b)).toEqual(expect.objectContaining({ kind: 'branch', parentId, challengeId: reqId }));
+      // Completing only non-designated challenges keeps it locked
+      if (otherIds.length > 0) {
+        const wrongOnlySave: AdventureSave = { ...baseSave, completedChallenges: { ...allDone, [parentId]: otherIds } };
+        expect(getLockReason(wrongOnlySave, b)).toEqual(expect.objectContaining({ kind: 'branch', parentId, challengeId: reqId }));
+      }
+      // Completing the designated objective opens it even with only starter fighter unlocked
+      const openedSave: AdventureSave = { ...baseSave, completedChallenges: { ...allDone, [parentId]: [reqId] } };
+      expect(getLockReason(openedSave, b)).toBeNull();
     }
-    const foxTrial = getLevel('1-5F');
-    expect(getLockReason({ ...createNewSave(), stars: { ...ALL_MAIN_STARS, [foxTrial.branchOf!]: 1 } }, foxTrial)).toEqual(expect.objectContaining({ kind: 'branch', parentId: foxTrial.branchOf! }));
   });
 
   it('createMaxedSave unlocks everything (56 weapons, 168 evos, all bounties), maxes the Workshop and earns all campaign stars', () => {

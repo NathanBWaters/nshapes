@@ -1453,7 +1453,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               {effectiveLock.kind === 'previous'
                 ? 'Clear the previous battle to unlock.'
                 : effectiveLock.kind === 'branch'
-                  ? `${isFighterTrial(level) ? 'Bonus battle' : 'Secret path'}. Clear ${formatBattleShort(effectiveLock.parentId)}${effectiveLock.need > 0 ? ` & earn ${effectiveLock.need} ★ there` : ''} to open it.`
+                  ? `${isFighterTrial(level) ? 'Bonus battle' : 'Secret path'}. Clear ${formatBattleShort(effectiveLock.parentId)}${effectiveLock.challengeTitle ? ` & complete “${effectiveLock.challengeTitle}” there` : effectiveLock.need > 0 ? ` & earn ${effectiveLock.need} ★ there` : ''} to open it.`
                   : `Need ${effectiveLock.need} ★ total to enter ${biome.name} (you have ${effectiveLock.have}).`}
             </Text>
           </View>

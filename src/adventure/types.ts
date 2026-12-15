@@ -229,7 +229,7 @@ export interface LevelDef {
   coinMultiplier: number; difficulty: 1 | 2 | 3 | 4 | 5;
   rewards: { star1: RewardDef; star2: RewardDef; star3: RewardDef };
   isBoss?: boolean; finaleBossSlug?: FinaleBossSlug; isElite?: boolean;
-  branchOf?: string; forkOf?: string; opensAt?: 1 | 2 | 3; recommended?: CharacterName[];
+  branchOf?: string; forkOf?: string; opensAt?: 1 | 2 | 3; unlockChallengeId?: string; recommended?: CharacterName[];
 }
 
 export interface FighterDef { name: CharacterName; shortName: string; icon: IconName; signature: string; summary: string; blurb: string; passives: readonly [PassiveId] | readonly [PassiveId, PassiveId]; }

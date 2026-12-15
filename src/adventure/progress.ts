@@ -11,8 +11,8 @@ import type {
 } from './types';
 import {
   DEFAULT_FINALE_BOSS_SLUG, FINALE_LEVEL_IDS, FINALE_LEVEL_ID_BY_SLUG, FINALE_SLUG_BY_LEVEL_ID,
-  LEVELS, MAIN_LEVELS, SIDE_PATHS, branchStars, getLevel, isFinaleLevel, isFinaleLevelId,
-  isPathHidden, mainIndexOf,
+  LEVELS, MAIN_LEVELS, SIDE_PATHS, branchStars, branchUnlockChallenge, branchUnlockChallengeId, getLevel,
+  isFinaleLevel, isFinaleLevelId, isPathHidden, mainIndexOf,
 } from './data/levels';
 import { BIOMES, getBiome } from './data/biomes';
 import { MECHANICS } from './data/mechanics';
@@ -304,7 +304,10 @@ export const migrateSave = (save: AdventureSave): AdventureSave => {
   return { ...migrated, weaponTuning: pruneWeaponTuningToArmory(migrated.weaponTuning, migrated.armory) };
 };
 
-type LockReason = { kind: 'previous' } | { kind: 'stars'; need: number; have: number } | { kind: 'branch'; parentId: string; need: number };
+type LockReason =
+  | { kind: 'previous' }
+  | { kind: 'stars'; need: number; have: number }
+  | { kind: 'branch'; parentId: string; need: number; challengeId?: string; challengeTitle?: string };
 
 const checkMainPrefixAndGate = (save: AdventureSave, prefixLen: number, biome: LevelDef['biome']): LockReason | null => {
   for (let i = 0; i < prefixLen; i++) if (!isLevelCleared(save, MAIN_LEVELS[i].id)) return { kind: 'previous' };
@@ -315,7 +318,17 @@ const checkMainPrefixAndGate = (save: AdventureSave, prefixLen: number, biome: L
 
 export const getLockReason = (save: AdventureSave, level: LevelDef): LockReason | null => {
   if (level.branchOf) {
-    if (isPathHidden(level, save)) return { kind: 'branch', parentId: level.branchOf, need: branchStars(level) };
+    if (isPathHidden(level, save)) {
+      const ch = branchUnlockChallenge(level);
+      const chId = branchUnlockChallengeId(level);
+      return {
+        kind: 'branch',
+        parentId: level.branchOf,
+        need: branchStars(level),
+        ...(chId ? { challengeId: chId } : {}),
+        ...(ch ? { challengeTitle: ch.title } : {}),
+      };
+    }
     let ancestor: LevelDef | null = getLevel(level.branchOf);
     while (ancestor?.branchOf) ancestor = getLevel(ancestor.branchOf);
     return ancestor ? getLockReason(save, ancestor) : null;

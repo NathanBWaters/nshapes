@@ -1,4 +1,4 @@
-import { getLevel, LEVELS, MAIN_LEVELS, trialFighterOwner } from '@/adventure/data/levels';
+import { branchUnlockChallenge, branchUnlockChallengeId, getLevel, LEVELS, MAIN_LEVELS } from '@/adventure/data/levels';
 import { createNewSave, applyLevelResult, getLockReason, isLevelUnlocked, totalStars } from '@/adventure/progress';
 import { getFeaturesForLevel, startingLoadout } from '@/adventure/loadout';
 import { createRun, runReducer, computeStars } from '@/adventure/engine/run';
@@ -290,19 +290,22 @@ describe('progression', () => {
     }
   });
 
-  it('elite branches open at 1 challenge star on their parent and never block the main path', () => {
-    const elite = LEVELS.find(l => l.branchOf && !trialFighterOwner(l))!, parent = getLevel(elite.branchOf!);
+  it('all campaign secret branches open via their parent level’s designated objective and never block the main path', () => {
+    const elite = getLevel('3-3E'), parent = getLevel(elite.branchOf!);
+    const eliteReq = branchUnlockChallenge(elite)!;
     let save = createNewSave();
     for (const l of MAIN_LEVELS.slice(0, MAIN_LEVELS.indexOf(parent))) save = applyLevelResult(save, l, 10, 0).save;
-    save = applyLevelResult(save, parent, 0, 0, undefined, { cleared: true }).save;
-    expect(getLockReason(save, elite)).toEqual({ kind: 'branch', parentId: parent.id, need: 1 });
-    expect(isLevelUnlocked(applyLevelResult(save, parent, 1, 0).save, elite)).toBe(true);
+    save = applyLevelResult(save, parent, 0, 0, undefined, { cleared: true, completedChallengeIds: [] }).save;
+    expect(getLockReason(save, elite)).toEqual({ kind: 'branch', parentId: parent.id, need: 1, challengeId: eliteReq.id, challengeTitle: eliteReq.title });
+    expect(isLevelUnlocked(applyLevelResult(save, parent, 0, 0, undefined, { cleared: true, completedChallengeIds: [eliteReq.id] }).save, elite)).toBe(true);
 
     const trial = getLevel('1-5F'), trialParent = getLevel(trial.branchOf!);
+    const trialReqId = branchUnlockChallengeId(trial)!;
     let trialSave = createNewSave();
-    for (const l of MAIN_LEVELS.slice(0, MAIN_LEVELS.indexOf(trialParent) + 1)) trialSave = applyLevelResult(trialSave, l, 0, 0, undefined, { cleared: true }).save;
+    for (const l of MAIN_LEVELS.slice(0, MAIN_LEVELS.indexOf(trialParent) + 1)) trialSave = applyLevelResult(trialSave, l, 0, 0, undefined, { cleared: true, completedChallengeIds: [] }).save;
     expect(isLevelUnlocked(trialSave, trial)).toBe(false);
-    expect(isLevelUnlocked({ ...trialSave, unlockedFighters: [...trialSave.unlockedFighters, trialFighterOwner(trial)!] }, trial)).toBe(true);
+    // Opens by completing 1-6's designated objective without needing Sly Fox unlocked
+    expect(isLevelUnlocked(applyLevelResult(trialSave, trialParent, 0, 0, undefined, { cleared: true, completedChallengeIds: [trialReqId] }).save, trial)).toBe(true);
   });
 
   it('levels unlock in order', () => {

@@ -43,7 +43,7 @@ import { getWeaponBounties } from '../data/bounties';
 import { evolutionConditionShort, evolutionConditionText, getWeaponEvolution } from '../data/evolutions';
 import { resolveEvolutionLifecycle } from '../ui/evolutionViewModel';
 import { CAMPAIGN_FEATURES } from '../data/features';
-import { LEVELS, getLevel } from '../data/levels';
+import { LEVELS, getLevel, isPathHidden } from '../data/levels';
 import { levelFoe } from '../data/foes';
 import { isFighterTrial } from '../data/rewards';
 import { MECHANICS, getMechanic } from '../data/mechanics';
@@ -322,7 +322,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
   const evoLifecycle = evo ? resolveEvolutionLifecycle(evo) : null;
   const evoLifecycleLabel = evoLifecycle === 'permanent' ? '∞ Permanent' : evoLifecycle === 'one_shot' ? 'One-Shot' : evo ? `${Math.round(evo.durationMs / 1000)}s active` : '';
   const evoLifecycleCraftIcon = evoLifecycle === 'permanent' ? 'sparkles' : evoLifecycle === 'one_shot' ? 'flame' : 'stopwatch';
-  const trial = fighter && !save.seenMechanics.includes(fighter.signature) ? LEVELS.find(l => l.branchOf && l.introduces === fighter.signature) ?? null : null;
+  const trial = fighter && !save.seenMechanics.includes(fighter.signature) ? LEVELS.find(l => l.branchOf && l.introduces === fighter.signature && !isPathHidden(l, save)) ?? null : null;
   const evoId = evolutionsMechanicId();
   const evoMechanic = evo && evoId ? MECHANICS[evoId] : null;
 
@@ -652,7 +652,7 @@ const UnlockReveal: React.FC<UnlockRevealProps> = ({
                         <>
                           <Text style={st.rowBody}>
                             {path.rules.sandbox ? getMechanic(path.introduces).body[0]
-                              : isFighterTrial(path) ? `A side level built around one fighter: ${getMechanic(path.introduces).title}. It is optional and has its own stars and rewards.`
+                              : isFighterTrial(path) ? `An optional side battle against ${levelFoe(path).name}, built around ${getMechanic(path.introduces).title}. Bring any fighter for extra stars and rewards!`
                                 : `An optional fight against ${levelFoe(path).name}: tougher than the main path, with its own stars and better loot.`}
                           </Text>
                           {path.rules.sandbox && <Text style={st.rowBody}>{getMechanic(path.introduces).body[2]}</Text>}

@@ -17,7 +17,7 @@ import WeaponDemoClip from '@/adventure/components/WeaponDemoClip';
 import StoryIntro from '@/adventure/components/StoryIntro';
 import StoryEndingModal from '@/adventure/components/StoryEndingModal';
 import { applyLevelResult, COACH_KEYS, createMaxedSave, createNewSave, createSaveBefore, reconcileUnlocks, STARTER_EVOLUTION_ID } from '@/adventure/progress';
-import { getFinaleBossLevel, getLevel, isPathHidden } from '@/adventure/data/levels';
+import { branchUnlockChallengeId, getFinaleBossLevel, getLevel, isPathHidden } from '@/adventure/data/levels';
 import { MECHANICS } from '@/adventure/data/mechanics';
 import { WEAPON_EVOLUTIONS } from '@/adventure/data/evolutions';
 import { getArmoryWeapon } from '@/adventure/data/armory';
@@ -311,13 +311,17 @@ describe('Phase-B Onboarding: Spotlights, BountyBoard & Map banner', () => {
 });
 
 describe('Phase-B Onboarding: Campaign, Lessons, Coach, Mechanics, FieldGuide & Copy', () => {
-  it('moves 1-5F to branch off 1-6 and gates all 5 Fighter Trials on fighter ownership', () => {
+  it('moves 1-5F to branch off 1-6 and gates all 5 bonus trials on their parent level’s designated objective (not fighter ownership)', () => {
     expect(getLevel('1-5F').branchOf).toBe('1-6');
     const maxed = createMaxedSave();
     for (const [id, owner] of [['1-5F', 'Sly Fox'], ['2-5C', 'Corgi'], ['2-8B', 'Panda'], ['2-9P', 'Emperor Penguin'], ['3-5P', 'Axolotl']] as [string, AdventureSave['selectedFighter']][]) {
       const lvl = getLevel(id);
-      expect(isPathHidden(lvl, { ...maxed, unlockedFighters: maxed.unlockedFighters.filter(f => f !== owner) })).toBe(true);
-      expect(isPathHidden(lvl, maxed)).toBe(false);
+      const reqId = branchUnlockChallengeId(lvl)!;
+      const parentId = lvl.branchOf!;
+      // Without completing the parent's designated challenge, the branch stays hidden even with all fighters unlocked
+      expect(isPathHidden(lvl, { ...maxed, completedChallenges: { ...maxed.completedChallenges, [parentId]: (maxed.completedChallenges?.[parentId] ?? []).filter(c => c !== reqId) } })).toBe(true);
+      // With the parent's designated challenge completed, it opens even without owning the themed fighter
+      expect(isPathHidden(lvl, { ...maxed, unlockedFighters: maxed.unlockedFighters.filter(f => f !== owner) })).toBe(false);
     }
   });
 

@@ -12,7 +12,7 @@ import LevelPreview from '@/adventure/components/LevelPreview';
 import UnlockReveal from '@/adventure/components/UnlockReveal';
 import AdventureMode from '@/adventure/AdventureMode';
 import { createNewSave, equippedCharms, toggleCharm } from '@/adventure/progress';
-import { LEVELS, MAIN_LEVELS, mainIndexOf } from '@/adventure/data/levels';
+import { LEVELS, MAIN_LEVELS, branchUnlockChallengeId, mainIndexOf } from '@/adventure/data/levels';
 import {
   WEAPON_EVOLUTIONS,
   evolutionConditionText,
@@ -362,7 +362,7 @@ describe('Unlock reveals', () => {
     expect(view.getByTestId('unlock-slot-strip-4')).toBeTruthy();
   });
 
-  it('a new fighter names its passives and points at its trial; once the trial is played the reveal explains them', () => {
+  it('a new fighter explains its passives when its trial is still secret, points at an open trial, and explains them again once played', () => {
     jest.useFakeTimers();
     const fox = getFighter('Sly Fox');
     const trial = LEVELS.find(l => l.branchOf && l.introduces === fox.signature);
@@ -376,7 +376,19 @@ describe('Unlock reveals', () => {
       return view;
     };
     if (trial) {
-      const short = reveal(createNewSave());
+      // Trial still hidden: never leak its name; explain passives directly
+      const hidden = reveal(createNewSave());
+      expect(hidden.queryByText(new RegExp(trial.name))).toBeNull();
+      for (const id of fox.passives) expect(hidden.getByText(getPassive(id).text)).toBeTruthy();
+      hidden.unmount();
+
+      // Trial already open on the map (parent cleared + designated challenge done): point at the trial
+      const openSave: AdventureSave = {
+        ...createNewSave(),
+        clearedLevels: [trial.branchOf!],
+        completedChallenges: { [trial.branchOf!]: [branchUnlockChallengeId(trial)!] },
+      };
+      const short = reveal(openSave);
       expect(short.getByText(new RegExp(trial.name))).toBeTruthy();
       for (const id of fox.passives) expect(short.queryByText(getPassive(id).text)).toBeNull();
       short.unmount();

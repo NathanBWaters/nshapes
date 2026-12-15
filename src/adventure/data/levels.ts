@@ -14,11 +14,11 @@
  *  - ★★ = knock out every foe
  *  - ★★★ = knock out every foe AND meet the challenge
  *  - Side branches (`branchOf`) are SECRET: they are not on the map until they
- *    open (★★ on their parent, or `opensAt`), and they never block the main
- *    path. A branch may hang off another branch (World 3–4 routes).
- *    Fighter trials hang off the level whose ★★ recruits that fighter.
- *  - Practice levels (`rules.sandbox`) are secret paths too, but earn nothing:
- *    they live in PRACTICE_LEVELS, outside the campaign's LEVELS.
+ *    open from their parent level (clearing `branchOf` AND completing its
+ *    designated Optional Challenge `unlockChallengeId`), and never block the
+ *    main path. A branch may hang off another branch (World 3–4 routes).
+ *  - Practice levels (`rules.sandbox`) are secret paths too, opening on
+ *    clearing their parent (`1-4`), and live in PRACTICE_LEVELS outside LEVELS.
  *  - Non-boss & standard levels enforce a ≤2 simultaneous external
  *    pressure budget (Shading Surge, Specific Counter-Parry, Board Hazards,
  *    Active Foe Board-Disruption Tick), reserving 3 exclusively for `5-5`.
@@ -27,7 +27,7 @@
  *    `LONG_ROUNDS = { foeHp: 1.25, timer: 1.25 }` (75–110s W2–5 fights;
  *    160s `4-11`, 180s `5-5`).
  */
-import type { AttributeName, CharacterName } from '@/types';
+import type { AttributeName } from '@/types';
 import { FINALE_BOSS_PROFILES, FINALE_BOSS_SLUGS, resolveCanonicalEnemyName } from '@/utils/alienRoster';
 import type { AdventureSave, FinaleBossSlug, LevelChallengeDef, LevelDef, MainObjectiveDef, RewardDef } from '../types';
 import { FINALE_BOSS_DIMENSIONS, HYDRA_HEAD_DIMENSIONS, LEVEL_DIMENSIONS, canReach4D } from './dimensions';
@@ -704,16 +704,17 @@ const RAW_LEVELS: LevelInput[] = [
   },
 ];
 
-// ════════════════════ SIDE BRANCHES — fighter trials & elites ════════════════════
-// Secret until they open: Practice & Fighter Trials open on clearing their parent
-// (plus owning the trial fighter); Elite side branches open on clearing their
-// parent AND completing at least 1 Optional Challenge star on it (`BRANCH_STAR_REQUIREMENT`).
+// ════════════════════ SIDE BRANCHES — bonus trials & elites ════════════════════
+// Secret until they open from the level they attach to (`branchOf`):
+// - Practice (`1-4D`) opens on clearing `1-4` (Main Objective).
+// - Every campaign secret area opens on clearing its parent AND completing its
+//   designated Optional Challenge (`unlockChallengeId`) on that parent level.
 export const BRANCH_STAR_REQUIREMENT = 1;
 
 const BRANCHES: LevelInput[] = [
   // World 1
   {
-    id: '1-5F', branchOf: '1-6', biome: 'meadow', name: 'Fox Den', introduces: 'fighter_fire',
+    id: '1-5F', branchOf: '1-6', unlockChallengeId: '1-6:rainbow', biome: 'meadow', name: 'Fox Den', introduces: 'fighter_fire',
     // Fighter trial: chain Matches inside 6 s. Branches off 1-6 so Parry is already introduced before Stalking Wolf!
     rules: { attributes: A3, boardSize: 12, moves: 12, hearts: 3 },
     foes: [{ enemy: 'Pounce-Bloop', alienSlug: 'pounce-bloop', hp: 2940, taunt: 'Don’t stall, fuzzy! My garden-gnome radar counts down fast!' }],
@@ -723,7 +724,7 @@ const BRANCHES: LevelInput[] = [
   },
   // World 2
   {
-    id: '2-5C', branchOf: '2-5', biome: 'woods', name: 'Corgi\'s Yard', introduces: 'fighter_growth',
+    id: '2-5C', branchOf: '2-5', unlockChallengeId: '2-5:powered-up', biome: 'woods', name: 'Corgi\'s Yard', introduces: 'fighter_growth',
     // Fighter trial: every bonus card Corgi fetches is another bonus card. Field Stone (★★) widens the yard.
     rules: { attributes: A3, timer: 68, hearts: 3, startingHints: 1 },
     foes: [{ name: 'Napper-Tug', alienSlug: 'napper-tug', icon: 'lorc/linked-rings', hp: 4575, taunt: 'Fetch bonus cards? In this cosmic humidity? Good luck!' }],
@@ -732,7 +733,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Corgi'],
   },
   {
-    id: '2-8B', branchOf: '2-8', biome: 'woods', name: 'Panda\'s Grove', introduces: 'fighter_grudge',
+    id: '2-8B', branchOf: '2-8', unlockChallengeId: '2-8:steady-hands', biome: 'woods', name: 'Panda\'s Grove', introduces: 'fighter_grudge',
     // Fighter trial: risk dropping to 1 heart to activate Panda's 2× Last Stand damage for huge hits. Mending Charm (★★) gives an escape hatch.
     rules: { attributes: A3, timer: 68, hearts: 4, startingHints: 1 },
     foes: [{ name: 'Ram-Grudge', alienSlug: 'ram-grudge', icon: 'lorc/fist', hp: 4200, taunt: 'Drop down to 1 heart if you dare, Panda—let’s see that Last Stand!' }],
@@ -741,7 +742,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Panda'],
   },
   {
-    id: '2-9P', branchOf: '2-9', biome: 'woods', name: 'Ice Floe', introduces: 'fighter_foresight',
+    id: '2-9P', branchOf: '2-9', unlockChallengeId: '2-9:prism-step', biome: 'woods', name: 'Ice Floe', introduces: 'fighter_foresight',
     // Fighter trial: the hawk races the clock; every Rainbow freezes it. Time Drop (★★) buys more hunting time.
     rules: { attributes: A3, timer: 74, hearts: 3, startingHints: 1 },
     foes: [{ enemy: 'Chrono-Swoop', alienSlug: 'chrono-swoop', hp: 6050, taunt: 'Clock’s ticking 35% faster! Freeze it with Rainbows if you can catch me!' }],
@@ -751,7 +752,7 @@ const BRANCHES: LevelInput[] = [
   },
   // World 3
   {
-    id: '3-3E', branchOf: '3-3', biome: 'canyon', name: 'Detonator Bay', introduces: 'bomb_swarm',
+    id: '3-3E', branchOf: '3-3', unlockChallengeId: '3-3:haymaker', biome: 'canyon', name: 'Detonator Bay', introduces: 'bomb_swarm',
     // Drop Surge so Detonator Swarm-Pods + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 80, hearts: 13, startingHints: 2 },
     foes: [{ enemy: 'Detonator Swarm-Pods', alienSlug: 'detonator-swarm-pods', hp: 52000, taunt: 'Tick! Tick! Tick! Fire fizzles out on us—defuse our bomb pods fast!' }],
@@ -760,7 +761,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Emperor Penguin'],
   },
   {
-    id: '3-3E2', branchOf: '3-3E', biome: 'canyon', name: 'Circuit Trap', introduces: 'cobra',
+    id: '3-3E2', branchOf: '3-3E', unlockChallengeId: '3-3E:pod-defusal', biome: 'canyon', name: 'Circuit Trap', introduces: 'cobra',
     // Chained elite: snares + Venomous Cobra (any-parry Stalker) = 2 pressures; defuse 4 traps.
     rules: { attributes: A3, boardSize: 15, timer: 92, hearts: 8, startingHints: 2, hazards: { snares: { every: 5 } } },
     foes: [{ enemy: 'Fang-Circuit', alienSlug: 'fang-circuit', hp: 54000, taunt: 'Every card a circuit! Every circuit a ticking fuse—hiss-zap!' }],
@@ -769,7 +770,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Emperor Penguin', 'Panda'],
   },
   {
-    id: '3-5P', branchOf: '3-5', biome: 'canyon', name: 'Axolotl\'s Lagoon', introduces: 'fighter_oracle',
+    id: '3-5P', branchOf: '3-5', unlockChallengeId: '3-5:surge-crusher', biome: 'canyon', name: 'Axolotl\'s Lagoon', introduces: 'fighter_oracle',
     // Fighter trial: the crab douses fire builds; Axolotl does not need any. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 80, hearts: 3, startingHints: 2 },
     foes: [{ enemy: 'Hydro-Pinch', alienSlug: 'hydro-pinch', hp: 33628, taunt: 'Bring fire! I dare ya! My splash-dome douses flames in a snap!' }],
@@ -778,7 +779,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Axolotl'],
   },
   {
-    id: '3-8E', branchOf: '3-8', biome: 'canyon', name: 'The Deep', introduces: 'deep_dark',
+    id: '3-8E', branchOf: '3-8', unlockChallengeId: '3-8:spectrum-shift', biome: 'canyon', name: 'The Deep', introduces: 'deep_dark',
     // Drop Surge so Nightmare Squid + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 86, hearts: 4, startingHints: 2 },
     foes: [{ enemy: 'Ink-Nebula', alienSlug: 'ink-nebula', hp: 67000, taunt: 'Down in my space-ink cloud, cards flip dark and shuffle on beat!' }],
@@ -788,7 +789,7 @@ const BRANCHES: LevelInput[] = [
   },
   // World 4
   {
-    id: '4-2E', branchOf: '4-2', biome: 'peaks', name: 'Slam Arena', introduces: 'instant_death',
+    id: '4-2E', branchOf: '4-2', unlockChallengeId: '4-2:speed-chain', biome: 'peaks', name: 'Slam Arena', introduces: 'instant_death',
     // Drop Surge; Slam-Cortex Heavy Slam (−2♥) + Counter-Parry = 2 pressures!
     rules: { attributes: A3, boardSize: 15, moves: 14, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Slam-Cortex', alienSlug: 'slam-cortex', hp: 96000, taunt: 'NEVER skip brain day! Pause 30 seconds and feel my 2× Gravity Slam!' }],
@@ -797,7 +798,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Sly Fox', 'Orange Tabby'],
   },
   {
-    id: '4-2E2', branchOf: '4-2E', biome: 'peaks', name: 'Pulse Ridge', introduces: 'savage',
+    id: '4-2E2', branchOf: '4-2E', unlockChallengeId: '4-2E:steady-bear', biome: 'peaks', name: 'Pulse Ridge', introduces: 'savage',
     // Chained elite: drop Surge; Counter-Parry + Time Bombs = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 140, hearts: 8, startingHints: 3, hazards: { timeBombs: { every: 12, seconds: 16 } } },
     foes: [{ enemy: 'Razor-Pulse', alienSlug: 'razor-pulse', hp: 44417, taunt: 'Faster! FASTER! My 50% turbo-clock & Orange claws shred slow hands!' }],
@@ -806,7 +807,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Sly Fox'],
   },
   {
-    id: '4-5E', branchOf: '4-5', biome: 'peaks', name: 'Sentinel Ruins', introduces: 'double_armor',
+    id: '4-5E', branchOf: '4-5', unlockChallengeId: '4-5:clean-verdict', biome: 'peaks', name: 'Sentinel Ruins', introduces: 'double_armor',
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Monolith-Brain', alienSlug: 'monolith-brain', hp: 74000, taunt: 'Two triple-armored shields! Zero weaknesses! Up-Up-Down-Down-SLAM!' }],
     challenge: { kind: 'enemy' }, coinMultiplier: 5, difficulty: 5,
@@ -814,7 +815,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Panda', 'Sly Fox'],
   },
   {
-    id: '4-7E', branchOf: '4-7', biome: 'peaks', name: 'Hoarder\'s Vault', introduces: 'elite',
+    id: '4-7E', branchOf: '4-7', unlockChallengeId: '4-7:link-storm', biome: 'peaks', name: 'Hoarder\'s Vault', introduces: 'elite',
     // Drop Surge so Vault-Beav + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 84, hearts: 4, startingHints: 3 },
     foes: [{ enemy: 'Vault-Beav', alienSlug: 'vault-beav', hp: 140116, taunt: 'Mine! Mine! Also mine! Every 18 seconds another card enters MY vault!' }],
@@ -823,7 +824,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Corgi'],
   },
   {
-    id: '4-7E2', branchOf: '4-7E', biome: 'peaks', name: 'Oracle Chamber', introduces: 'abyss',
+    id: '4-7E2', branchOf: '4-7E', unlockChallengeId: '4-7E:vault-breaker', biome: 'peaks', name: 'Oracle Chamber', introduces: 'abyss',
     // Chained elite: drop Surge & redundant snares so Abyssal Octopus + Counter-Parry = 2 pressures.
     rules: { attributes: A3, boardSize: 15, timer: 94, hearts: 15, startingHints: 3 },
     foes: [{ enemy: 'Octo-Oracle', alienSlug: 'octo-oracle', hp: 108000, taunt: 'Eight psychic arms! Zero light! Shuffle, countdown, and ENCORE!' }],
@@ -904,24 +905,25 @@ export const SIDE_PATHS: LevelDef[] = EVERY_LEVEL.filter(l => l.branchOf);
 /** Side paths hanging directly off this level (a main level or another branch). */
 export const branchesOf = (levelId: string): LevelDef[] => SIDE_PATHS.filter(l => l.branchOf === levelId);
 
-/** Challenge stars on its parent that open an Elite side path (0 for practice & fighter trials, which open on clear). */
+/** Designated Optional Challenge ID on `level.branchOf` that opens this secret side path (undefined for Practice, which opens on clear). */
+export const branchUnlockChallengeId = (level: Pick<LevelDef, 'rules' | 'unlockChallengeId'>): string | undefined =>
+  level.rules.sandbox ? undefined : level.unlockChallengeId;
+
+/** Full Optional Challenge definition on `level.branchOf` that opens this secret side path, if any. */
+export const branchUnlockChallenge = (
+  level: Pick<LevelDef, 'branchOf' | 'rules' | 'unlockChallengeId'>
+): LevelChallengeDef | undefined => {
+  const chId = branchUnlockChallengeId(level);
+  if (!level.branchOf || !chId) return undefined;
+  const parent = EVERY_LEVEL.find(x => x.id === level.branchOf);
+  return parent?.challenges?.find(c => c.id === chId);
+};
+
+/** Challenge objective requirement on its parent to open a side path (0 for practice, which opens on clear; 1 for objective-gated secret branches). */
 export const branchStars = (level: LevelDef): number => {
-  if (level.rules.sandbox || FIGHTER_TRIAL_OWNER[level.id]) return 0;
+  if (level.rules.sandbox || !branchUnlockChallengeId(level)) return 0;
   return level.opensAt ?? BRANCH_STAR_REQUIREMENT;
 };
-
-/** Fighter required to unlock each Fighter Trial side branch (prevents teaching an unrescued fighter). */
-const FIGHTER_TRIAL_OWNER: Readonly<Record<string, CharacterName>> = {
-  '1-5F': 'Sly Fox',
-  '2-5C': 'Corgi',
-  '2-8B': 'Panda',
-  '2-9P': 'Emperor Penguin',
-  '3-5P': 'Axolotl',
-};
-
-/** Fighter required to open this Fighter Trial side branch, or undefined for non-trial levels. */
-export const trialFighterOwner = (level: LevelDef): CharacterName | undefined =>
-  FIGHTER_TRIAL_OWNER[level.id];
 
 /** True when a save has cleared `levelId` (via `clearedLevels` or legacy `stars >= 1`). */
 const hasClearedParent = (
@@ -929,18 +931,24 @@ const hasClearedParent = (
   levelId: string
 ): boolean => Boolean(save.clearedLevels?.includes(levelId) || (save.stars[levelId] ?? 0) >= 1);
 
-/** A side path the player has not opened yet: it is not on the map, and nothing should name it. */
+/**
+ * A side path the player has not opened yet: it is not on the map, and nothing should name it.
+ * Every secret area opens solely from the level it attaches to (`branchOf`):
+ *  - Practice (`1-4D`): clear `1-4` (Main Objective).
+ *  - Campaign secret areas: clear `branchOf` AND complete its designated Optional Challenge (`unlockChallengeId`).
+ */
 export const isPathHidden = (
   level: LevelDef,
-  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'unlockedFighters' | 'clearedLevels'>>
+  save: Pick<AdventureSave, 'stars'> & Partial<Pick<AdventureSave, 'unlockedFighters' | 'clearedLevels' | 'completedChallenges'>>
 ): boolean => {
   if (!level.branchOf) return false;
+  const parent = EVERY_LEVEL.find(x => x.id === level.branchOf);
+  if (parent?.branchOf && isPathHidden(parent, save)) return true;
   if (!hasClearedParent(save, level.branchOf)) return true;
-  const needStars = branchStars(level);
-  if (needStars > 0 && (save.stars[level.branchOf] ?? 0) < needStars) return true;
-  const requiredFighter = FIGHTER_TRIAL_OWNER[level.id];
-  if (requiredFighter && save.unlockedFighters && !save.unlockedFighters.includes(requiredFighter)) {
-    return true;
+  const requiredChallengeId = branchUnlockChallengeId(level);
+  if (requiredChallengeId) {
+    const done = save.completedChallenges?.[level.branchOf];
+    if (!done || !done.includes(requiredChallengeId)) return true;
   }
   return false;
 };

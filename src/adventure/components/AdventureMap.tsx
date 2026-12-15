@@ -444,13 +444,13 @@ const AdventureMap: React.FC<Props> = ({
 
   const onRevealedRef = useRef(onPathsRevealed); onRevealedRef.current = onPathsRevealed;
   useEffect(() => {
-    if (arrivals.size === 0) return;
+    if (!active || arrivals.size === 0) return;
     const ids = [...arrivals.keys()];
     const pops = [...arrivals.values()].map(a => a.popMs);
     const timers = pops.map(ms => setTimeout(() => sfx('unlock'), ms));
     timers.push(setTimeout(() => onRevealedRef.current?.(ids), reducedMotion ? ARRIVE.tagMs : Math.max(...pops) + ARRIVE.popMs + ARRIVE.tagMs));
     return () => timers.forEach(clearTimeout);
-  }, [arrivals, reducedMotion]);
+  }, [active, arrivals, reducedMotion]);
 
   const [canvasH, setCanvasH] = useState(0);
   const focusId = [...arrivals.keys()][0] ?? cameraFocusId;
