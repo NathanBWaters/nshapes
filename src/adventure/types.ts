@@ -78,6 +78,7 @@ export interface WeaponEvolutionRuntime {
 export interface FightMetrics {
   synergy: SynergyCounters; synergyPeak: SynergyCounters; sets: number; rainbows: number;
   sameColorSets: number; colorSets: Record<Color, number>; sameShapeSets: number; oneDiffSets: number;
+  sameRowSets?: number;
   numberOnlyDiffSets: number; numberTriadSets: number; purityChains: number; threeStepPurities: number;
   maxBaseDamage: number; maxSingleHit: number; maxOverkill: number; maxBoardSize: number; minBoardSize: number;
   maxCardsDestroyedInSet: number; maxCleanStreak: number; maxCombo: number; quickSets: number; patientSets: number;
@@ -150,7 +151,7 @@ export interface SetIgnition {
 }
 
 export interface TraitLocks { shape?: Shape; color?: Color; number?: 1 | 2 | 3; shading?: Shading; }
-export type DimensionTrait = Exclude<AttributeName, 'background'>;
+export type DimensionTrait = AttributeName;
 export type DimensionGateKind = 'ignite_cards' | 'all_unique_sets' | 'combo_reach' | 'parry_landed' | 'defuse_traps' | 'destroy_links' | 'same_trait_sets' | 'rainbow_sets' | 'bonus_cards';
 export interface DimensionGate { kind: DimensionGateKind; target: number; label: string; fallbackSec?: number; fallbackMoves?: number; }
 export interface DimensionStep { addTrait: DimensionTrait; atSec?: number; atMoves?: number; gate?: DimensionGate; }
@@ -181,13 +182,43 @@ export type ChallengeDef =
   | { kind: 'holoCards'; n: number } | { kind: 'goldCards'; n: number } | { kind: 'stickyBroken'; n: number }
   | { kind: 'distinctEvolutions'; n: number } | { kind: 'doubledTriggers'; n: number } | { kind: 'timeGained'; n: number }
   | { kind: 'boardSizeReach'; n: number } | { kind: 'oneDiffSets'; n: number } | { kind: 'sameNumberSets'; n: number }
-  | { kind: 'sameShapeSets'; n: number } | { kind: 'quickSets'; n: number };
+  | { kind: 'sameShapeSets'; n: number } | { kind: 'quickSets'; n: number }
+  | { kind: 'noHints' } | { kind: 'maxOverkill'; n: number } | { kind: 'maxSimultaneousEvos'; n: number }
+  | { kind: 'maxCardsDestroyedInSet'; n: number } | { kind: 'sameRowSets'; n: number }
+  | { kind: 'colorSweep' } | { kind: 'shapeSweep' } | { kind: 'patientSets'; n: number }
+  | { kind: 'speedClear'; seconds: number };
 
 export type MainObjectiveDef = { kind: 'defeat'; label?: string } | { kind: 'guided_intro'; label?: string };
 export interface ChallengeModifierSpec {
   foeHpBonusPct?: number; parrySpeedBonusPct?: number; clockPenaltyPct?: number; movesPenalty?: number;
   heartsCap?: number; heartsPenalty?: number; maxWeapons?: number; noHints?: boolean;
   timeBombs?: { every: number; seconds: number }; snares?: { every: number }; shadingSurge?: boolean;
+  /** +1 Extra Trait from Turn 1 & +1 higher trait ceiling (up to 4-Trait Shading or 5-Trait Background Color). */
+  extraTraits?: 1;
+  /** Start immediately at the stage's maximum permanent traits (skips early 1D/2D warm-up steps). */
+  instantMaxTraits?: boolean;
+  /** Disable Weapon Evolutions for this fight (base weapons & matching skill only). */
+  noEvolutions?: boolean;
+  /** Disable Fighter passive abilities for this fight. */
+  noPassives?: boolean;
+  /** Block all Healing and Overshields for this fight. */
+  noHealing?: boolean;
+  /** Adjust starting board size (e.g. -3 for a tighter board; safe floor enforced per trait count). */
+  boardSizeDelta?: number;
+  /** Flip `start` cards face-down on Turn 1 and 1 more every `every` matches. */
+  fogOfWar?: { start: number; every: number };
+  /** Shuffle all board card positions every `N` seconds. */
+  periodicShuffleSec?: number;
+  /** Drop a Junk (Dud) card on Turn 1 and every `N` matches (capped so valid Sets stay plentiful). */
+  dudsEvery?: number;
+  /** Drop a 2-hit Armored (Sticky) card on Turn 1 and every `N` matches. */
+  armorEvery?: number;
+  /** Extra punishment on wrong matches: `'double_heart'` (-2♥) or `'shuffle_clock'` (scrambles board & -6s/-1 move). */
+  mistakePenalty?: 'double_heart' | 'shuffle_clock';
+  /** Multiply fight clock speed (e.g. `1.35` = 35% faster clock). */
+  clockSpeedMult?: number;
+  /** Upgrade or add a specific Counter-Parry requirement to enemy attacks. */
+  forcedCounterParry?: ParryRequirement;
 }
 export type ChallengeMode = 'always_on' | 'toggle';
 export interface LevelChallengeDef {

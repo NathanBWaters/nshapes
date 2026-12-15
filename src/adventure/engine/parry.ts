@@ -66,9 +66,37 @@ export const boardHasCounterSet = (
   return sets.some(s => setMatchesCounter(s, attrs, effectiveReq));
 };
 
+/** Resolve a wave's effective ParrySpec including optional `forcedCounterParry` Challenge Modifier. */
+export const resolveEffectiveParrySpec = (
+  level: LevelDef,
+  foe?: FoeDef,
+  forcedCounter?: ParryRequirement
+): ParrySpec | null => {
+  const base = resolveParrySpec(level, foe);
+  if (!forcedCounter) return base;
+  if (base) {
+    return { ...base, counter: forcedCounter };
+  }
+  return {
+    attackName: 'Challenge Strike',
+    icon: 'lorc/crossed-swords',
+    counter: forcedCounter,
+    cooldownMs: 11000,
+    windupMs: 13000,
+    perfectWindowMs: 2600,
+    penalty: 'heart',
+    penaltyAmount: 1,
+  };
+};
+
 /** Build the opening ParryState for a wave's foe (starts calm so the player reads the board first). */
-export const initParryState = (level: LevelDef, foe?: FoeDef, windupScale = 1): ParryState | null => {
-  const rawSpec = resolveParrySpec(level, foe);
+export const initParryState = (
+  level: LevelDef,
+  foe?: FoeDef,
+  windupScale = 1,
+  forcedCounter?: ParryRequirement
+): ParryState | null => {
+  const rawSpec = resolveEffectiveParrySpec(level, foe, forcedCounter);
   if (!rawSpec) return null;
   const spec: ParrySpec =
     windupScale !== 1

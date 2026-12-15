@@ -15,6 +15,7 @@
 import type { AttributeName, Card } from '@/types';
 import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import type {
+  ChallengeModifierSpec,
   DimensionGateKind,
   DimensionProfile,
   DimensionState,
@@ -44,6 +45,180 @@ export const TRAIT_DISPLAY_NAME: Readonly<Record<AttributeName, string>> = {
 
 /** Default Trait Surge unlock order when `DimensionProfile.surge.trait` is omitted or already active. */
 export const SURGE_TRAIT_PRIORITY: readonly DimensionTrait[] = ['shading', 'number', 'shape', 'color'];
+
+/** Priority order when a `+1 Extra Trait` Challenge Modifier unlocks a higher trait tier (4D Shading -> 5D Background). */
+export const EXTRA_TRAIT_PRIORITY: readonly AttributeName[] = ['shading', 'number', 'shape', 'color', 'background'];
+
+/**
+ * Enemy Health scale automatically paired with `extraTraits: 1` so the natural ×4
+ * trait-damage jump stays thrilling while keeping the fight genuinely harder.
+ */
+export const EXTRA_TRAIT_HP_SCALE = 3.0;
+
+/**
+ * Apply Toggleable Challenge dimension modifiers (`extraTraits`, `instantMaxTraits`, `shadingSurge`)
+ * onto a `DimensionProfile` deterministically (shared by `createRun` and `LevelPreview`).
+ */
+export const applyDimensionChallengeModifier = (
+  profile: DimensionProfile,
+  mod?: Pick<ChallengeModifierSpec, 'extraTraits' | 'instantMaxTraits' | 'shadingSurge'> | null
+): DimensionProfile => {
+  if (!mod || (!mod.extraTraits && !mod.instantMaxTraits && !mod.shadingSurge)) return profile;
+  const start: AttributeName[] = [...profile.start];
+  let steps: DimensionStep[] = profile.steps.map(s => ({ ...s }));
+  let surge = profile.surge ? { ...profile.surge } : undefined;
+
+  if (mod.instantMaxTraits && steps.length > 0) {
+    for (const s of steps) {
+      if (!start.includes(s.addTrait)) start.push(s.addTrait);
+    }
+    steps = [];
+  }
+
+  if (mod.extraTraits && mod.extraTraits > 0) {
+    for (let k = 0; k < mod.extraTraits; k++) {
+      const used = new Set<AttributeName>([...start, ...steps.map(s => s.addTrait)]);
+      const nextNewTrait = EXTRA_TRAIT_PRIORITY.find(t => !used.has(t));
+      if (steps.length > 0) {
+        // Shift every trait up one rung while keeping the original escalation timings intact!
+        const traitQueue: AttributeName[] = [...steps.map(s => s.addTrait), ...(nextNewTrait ? [nextNewTrait] : [])];
+        const promoted = traitQueue.shift();
+        if (promoted && !start.includes(promoted)) start.push(promoted);
+        steps = steps
+          .map((step, idx) => (traitQueue[idx] ? { ...step, addTrait: traitQueue[idx] } : null))
+          .filter((s): s is DimensionStep => s !== null);
+      } else if (nextNewTrait) {
+        start.push(nextNewTrait);
+      }
+    }
+  }
+
+  if (surge && surge.trait && start.includes(surge.trait)) {
+    const startSet = new Set<AttributeName>(start);
+    const stepTrait = steps.find(s => !startSet.has(s.addTrait))?.addTrait;
+    const altTrait = stepTrait ?? SURGE_TRAIT_PRIORITY.find(t => !startSet.has(t));
+    surge = altTrait ? { ...surge, trait: altTrait } : undefined;
+  }
+
+  return {
+    ...profile,
+    start,
+    steps,
+    ...(surge ? { surge } : {}),
+  };
+};
+
+/** Peak trait count (including `extraTraits`, `instantMaxTraits`, and Trait Surge) for safe board sizing. */
+export const effectivePeakTraitCount = (
+  level: Pick<LevelDef, 'rules' | 'foes'>,
+  mod?: Pick<ChallengeModifierSpec, 'extraTraits' | 'instantMaxTraits' | 'shadingSurge'> | null
+): number => {
+  const hasSurge = Boolean(level.rules.shadingSurge || mod?.shadingSurge);
+  const profiles: DimensionProfile[] = [];
+  if (level.rules.dimensions) profiles.push(applyDimensionChallengeModifier(level.rules.dimensions, mod));
+  for (const f of level.foes) {
+    if (f.dimensions) profiles.push(applyDimensionChallengeModifier(f.dimensions, mod));
+  }
+  if (profiles.length === 0) {
+    const base = level.rules.attributes.length + (mod?.extraTraits ?? 0);
+    return Math.min(5, hasSurge && base < 4 ? base + 1 : base);
+  }
+  let peak = 1;
+  for (const p of profiles) {
+    const perm = new Set<AttributeName>([...p.start, ...p.steps.map(s => s.addTrait)]).size;
+    const withSurge = (Boolean(p.surge) || hasSurge) && perm < 4 ? Math.min(4, perm + 1) : perm;
+    if (withSurge > peak) peak = withSurge;
+  }
+  return Math.min(5, peak);
+};
+
+/**
+ * Apply level-level Toggleable Challenge modifiers (`extraTraits`, `instantMaxTraits`,
+ * `shadingSurge`, `timeBombs`, `snares`, `boardSizeDelta`) onto a `LevelDef` copy.
+ */
+export const applyChallengeModifiersToLevel = (
+  rawLevel: LevelDef,
+  chMod?: ChallengeModifierSpec | null
+): LevelDef => {
+  if (!chMod) return rawLevel;
+  const needsLevelTransform = Boolean(
+    chMod.timeBombs ||
+      chMod.snares ||
+      chMod.shadingSurge ||
+      chMod.extraTraits ||
+      chMod.instantMaxTraits ||
+      chMod.boardSizeDelta
+  );
+  if (!needsLevelTransform) return rawLevel;
+
+  const nextDims = rawLevel.rules.dimensions
+    ? applyDimensionChallengeModifier(rawLevel.rules.dimensions, chMod)
+    : undefined;
+  const nextFoes = rawLevel.foes.some(f => Boolean(f.dimensions))
+    ? rawLevel.foes.map(f =>
+        f.dimensions ? { ...f, dimensions: applyDimensionChallengeModifier(f.dimensions, chMod) } : f
+      )
+    : rawLevel.foes;
+
+  let nextAttributes = [...rawLevel.rules.attributes];
+  if (chMod.extraTraits && !nextDims) {
+    for (let k = 0; k < chMod.extraTraits; k++) {
+      const nextTrait = EXTRA_TRAIT_PRIORITY.find(t => !nextAttributes.includes(t));
+      if (nextTrait) nextAttributes.push(nextTrait);
+    }
+  } else if (nextDims) {
+    const allDimTraits = new Set<AttributeName>([...nextDims.start, ...nextDims.steps.map(s => s.addTrait)]);
+    for (const t of allDimTraits) {
+      if (!nextAttributes.includes(t)) nextAttributes.push(t);
+    }
+  }
+
+  const peakTraits = effectivePeakTraitCount(rawLevel, chMod);
+  const safeFloor = peakTraits >= 5 ? 18 : peakTraits >= 4 ? 12 : 9;
+  const requiredForTraits = peakTraits >= 5 ? 18 : peakTraits >= 4 ? 15 : 9;
+  const rawBoard = rawLevel.rules.boardSize ?? (peakTraits >= 4 ? 15 : peakTraits >= 3 ? 12 : 9);
+  const baseBoard = chMod.extraTraits ? Math.max(rawBoard, requiredForTraits) : rawBoard;
+  const nextBoardSize =
+    chMod.boardSizeDelta !== undefined
+      ? Math.max(safeFloor, baseBoard + chMod.boardSizeDelta)
+      : baseBoard;
+
+  return {
+    ...rawLevel,
+    foes: nextFoes,
+    rules: {
+      ...rawLevel.rules,
+      attributes: nextAttributes,
+      boardSize: nextBoardSize,
+      ...(nextDims ? { dimensions: nextDims } : {}),
+      ...(chMod.shadingSurge ? { shadingSurge: true } : {}),
+      ...(chMod.timeBombs || chMod.snares
+        ? {
+            hazards: {
+              ...rawLevel.rules.hazards,
+              ...(chMod.timeBombs
+                ? {
+                    timeBombs: rawLevel.rules.hazards?.timeBombs
+                      ? {
+                          every: Math.min(rawLevel.rules.hazards.timeBombs.every, chMod.timeBombs.every),
+                          seconds: Math.min(rawLevel.rules.hazards.timeBombs.seconds, chMod.timeBombs.seconds),
+                        }
+                      : chMod.timeBombs,
+                  }
+                : {}),
+              ...(chMod.snares
+                ? {
+                    snares: rawLevel.rules.hazards?.snares
+                      ? { every: Math.min(rawLevel.rules.hazards.snares.every, chMod.snares.every) }
+                      : chMod.snares,
+                  }
+                : {}),
+            },
+          }
+        : {}),
+    },
+  };
+};
 
 /** Canonical fallback value for any inactive trait when `TraitLocks` omits it. */
 export const DEFAULT_TRAIT_LOCK: Readonly<Record<AttributeName, string | number>> = {

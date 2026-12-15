@@ -200,10 +200,10 @@ const RAW_LEVELS: LevelInput[] = [
   },
   {
     id: '1-7', biome: 'meadow', name: 'Star Power', introduces: 'big_hits',
-    // Combine your fighter's ability with your Weapon Belt to land a 12+ damage match! ★★ unlocks Bounty Poster (trains all 3 traits!).
+    // Combine your fighter's ability with your Weapon Belt to land a 1,200+ damage match! ★★ unlocks Bounty Poster (trains all 3 traits!).
     rules: { attributes: A3, boardSize: 12, moves: 10, hearts: 3 },
-    foes: [{ name: 'Toot-Quill', alienSlug: 'toot-quill', icon: 'lorc/fist', hp: 1696, taunt: 'Testing… testing! Seen a hundred Earthlings—hit me for 12+!' }],
-    challenge: { kind: 'bigHit', n: 12 }, coinMultiplier: 1.2, difficulty: 2,
+    foes: [{ name: 'Toot-Quill', alienSlug: 'toot-quill', icon: 'lorc/fist', hp: 1696, taunt: 'Testing… testing! Seen a hundred Earthlings—hit me for 1,200+!' }],
+    challenge: { kind: 'bigHit', n: 1200 }, coinMultiplier: 1.2, difficulty: 2,
     rewards: {
       star1: { coins: 20 },
       star2: { weapons: ['bounty-poster'] },
@@ -381,7 +381,7 @@ const RAW_LEVELS: LevelInput[] = [
       { name: 'Trooper-Bop', alienSlug: 'trooper-ant-bop', icon: 'lorc/shield-reflect', hp: 11330 },
       { name: 'Matriarch Vox', alienSlug: 'matriarch-vox-ant', icon: 'lorc/brain', hp: 15656, taunt: 'You brain-melted my squad?! Time for a Royal 4-Trait Beatdown!' },
     ],
-    challenge: { kind: 'bigHit', n: 60 }, coinMultiplier: 2.4, difficulty: 3,
+    challenge: { kind: 'bigHit', n: 20000 }, coinMultiplier: 2.4, difficulty: 3,
     rewards: { star1: { coins: 70, weapons: ['rally-horn'] }, star2: { weapons: ['tar-pit'] }, star3: { coins: 150, weapons: ['life-vessel'] } },
   },
   {
@@ -414,7 +414,7 @@ const RAW_LEVELS: LevelInput[] = [
     // Puzzle: double-or-nothing stakes with Wicked Imp — Devil's Bargain (★) matches the high-stakes theme!
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 84, hearts: 3, startingHints: 2 },
     foes: [{ enemy: 'Gamble-Imp Krax', alienSlug: 'gamble-imp-krax', hp: 48000, taunt: 'Double or nothing, hero! Every hit’s 2×—bring an All-Unique hand!' }],
-    challenge: { kind: 'bigHit', n: 90 }, coinMultiplier: 2.6, difficulty: 4,
+    challenge: { kind: 'bigHit', n: 30000 }, coinMultiplier: 2.6, difficulty: 4,
     rewards: {
       star1: { coins: 80, weapons: ['devils-bargain'] },
       star2: { coins: 130 },
@@ -466,7 +466,7 @@ const RAW_LEVELS: LevelInput[] = [
     // Puzzle: stack elevated bases, Synergy hooks, and Evolutions with the ×4 Trait Surge. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 76, hearts: 4, startingHints: 3 },
     foes: [{ name: 'Wave-Surfer Vex', alienSlug: 'wave-surfer-vex', icon: 'lorc/big-wave', hp: 50758, taunt: 'Catch my ×4 Trait Surge wave! Bet your deck can’t surf this peak!' }],
-    challenge: { kind: 'bigHit', n: 40 }, coinMultiplier: 3.2, difficulty: 4,
+    challenge: { kind: 'surgeSets', n: 3 }, coinMultiplier: 3.2, difficulty: 4,
     rewards: { star1: { coins: 120, weapons: ['understudy'] }, star2: { weapons: ['mending-charm'] }, star3: { coins: 260, weapons: ['encore-mask'] } },
     recommended: ['Axolotl'],
   },
@@ -625,7 +625,7 @@ const RAW_LEVELS: LevelInput[] = [
         taunt: FINALE_BOSS_PROFILES['all-the-brains'].taunt,
       },
     ],
-    challenge: { kind: 'bigHit', n: 20 }, coinMultiplier: 8, difficulty: 5,
+    challenge: { kind: 'bigHit', n: 500000 }, coinMultiplier: 8, difficulty: 5,
     rewards: { star1: { coins: 400, weapons: ['glass-sword', 'rust'] }, star2: { weapons: ['ice-block', 'decoy'] }, star3: { coins: 1500, weapons: ['catalyst-prism'] } },
     recommended: ['Emperor Penguin', 'Orange Tabby', 'Sly Fox'],
   },
@@ -676,7 +676,7 @@ const RAW_LEVELS: LevelInput[] = [
         taunt: FINALE_BOSS_PROFILES['nebula-tri-hydra'].taunt,
       },
     ],
-    challenge: { kind: 'bigHit', n: 20 }, coinMultiplier: 8, difficulty: 5,
+    challenge: { kind: 'maxOverkill', n: 150000 }, coinMultiplier: 8, difficulty: 5,
     rewards: { star1: { coins: 400 }, star2: { coins: 600 }, star3: { coins: 1500 } },
     recommended: ['Corgi', 'Panda', 'Emperor Penguin'],
   },
@@ -698,7 +698,7 @@ const RAW_LEVELS: LevelInput[] = [
         taunt: FINALE_BOSS_PROFILES['chrono-architect-zero'].taunt,
       },
     ],
-    challenge: { kind: 'bigHit', n: 20 }, coinMultiplier: 8, difficulty: 5,
+    challenge: { kind: 'timeGained', n: 20 }, coinMultiplier: 8, difficulty: 5,
     rewards: { star1: { coins: 400 }, star2: { coins: 600 }, star3: { coins: 1500 } },
     recommended: ['Sly Fox', 'Axolotl', 'March Hare'],
   },
@@ -737,12 +737,12 @@ const BRANCHES: LevelInput[] = [
     // Fighter trial: risk dropping to 1 heart to activate Panda's 2× Last Stand damage for huge hits. Mending Charm (★★) gives an escape hatch.
     rules: { attributes: A3, timer: 68, hearts: 4, startingHints: 1 },
     foes: [{ name: 'Ram-Grudge', alienSlug: 'ram-grudge', icon: 'lorc/fist', hp: 4200, taunt: 'Drop down to 1 heart if you dare, Panda—let’s see that Last Stand!' }],
-    challenge: { kind: 'bigHit', n: 18 }, coinMultiplier: 2.1, difficulty: 3,
+    challenge: { kind: 'bigHit', n: 2800 }, coinMultiplier: 2.1, difficulty: 3,
     rewards: { star1: { coins: 55, weapons: ['war-drum'] }, star2: { weapons: ['mending-charm'] }, star3: { coins: 120, weapons: ['bounty-poster'] } },
     recommended: ['Panda'],
   },
   {
-    id: '2-9P', branchOf: '2-9', unlockChallengeId: '2-9:prism-step', biome: 'woods', name: 'Ice Floe', introduces: 'fighter_foresight',
+    id: '2-9P', branchOf: '2-9', unlockChallengeId: '2-9:almost-twins', biome: 'woods', name: 'Ice Floe', introduces: 'fighter_foresight',
     // Fighter trial: the hawk races the clock; every Rainbow freezes it. Time Drop (★★) buys more hunting time.
     rules: { attributes: A3, timer: 74, hearts: 3, startingHints: 1 },
     foes: [{ enemy: 'Chrono-Swoop', alienSlug: 'chrono-swoop', hp: 6050, taunt: 'Clock’s ticking 35% faster! Freeze it with Rainbows if you can catch me!' }],
@@ -770,7 +770,7 @@ const BRANCHES: LevelInput[] = [
     recommended: ['Emperor Penguin', 'Panda'],
   },
   {
-    id: '3-5P', branchOf: '3-5', unlockChallengeId: '3-5:surge-crusher', biome: 'canyon', name: 'Axolotl\'s Lagoon', introduces: 'fighter_oracle',
+    id: '3-5P', branchOf: '3-5', unlockChallengeId: '3-5:shape-sweep', biome: 'canyon', name: 'Axolotl\'s Lagoon', introduces: 'fighter_oracle',
     // Fighter trial: the crab douses fire builds; Axolotl does not need any. Surge + Counter-Parry = 2 pressures.
     rules: { attributes: A3, shadingSurge: true, boardSize: 15, timer: 80, hearts: 3, startingHints: 2 },
     foes: [{ enemy: 'Hydro-Pinch', alienSlug: 'hydro-pinch', hp: 33628, taunt: 'Bring fire! I dare ya! My splash-dome douses flames in a snap!' }],

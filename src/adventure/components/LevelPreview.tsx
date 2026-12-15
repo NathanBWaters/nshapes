@@ -36,7 +36,8 @@ import { getArmoryWeapon, weaponLevelSuffix } from '../data/armory';
 import { isMapKeyClaimed, mapKeyOnLevel } from '../data/mapKeys';
 import WeaponExplainer from './WeaponExplainer';
 import { getWeaponEvolution } from '../data/evolutions';
-import { resolveParrySpec } from '../data/parry';
+import { resolveEffectiveParrySpec } from '../engine/parry';
+import { EXTRA_TRAIT_HP_SCALE, applyChallengeModifiersToLevel } from '../engine/dimensions';
 import { FRIENDLY_TAILWIND, consecutiveLossesFor, isTailwindOffered, shouldEnableLossStreakNudge } from '../data/relief';
 import { challengeBonusRewardOf, clearRewardOf, isFighterTrial } from '../data/rewards';
 import { TOGGLE_CHALLENGES_DEBUT_LEVEL, composeChallengeModifiers, describeMainObjective, describeModifierEffect, levelChallengesOf, levelMaxStars } from '../data/levelChallenges';
@@ -615,14 +616,22 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const deferCharmLesson = level.introduces === 'charm' && save.armory.length < 4;
   const isNew = !deferCharmLesson && !save.seenMechanics.includes(level.introduces);
   const mapAndCampOpen = isMapAndCampUnlocked(save);
-  const baseParrySpec = resolveParrySpec(level, level.foes[level.foes.length - 1]);
+  const effectiveLevel = useMemo(
+    () => (level.rules.sandbox ? level : applyChallengeModifiersToLevel(level, activeChallengeModifier)),
+    [level, activeChallengeModifier]
+  );
+  const baseParrySpec = resolveEffectiveParrySpec(
+    effectiveLevel,
+    effectiveLevel.foes[effectiveLevel.foes.length - 1],
+    activeChallengeModifier.forcedCounterParry
+  );
   const parryWindupScale = (tailwindOn ? FRIENDLY_TAILWIND.parryWindupScale : 1) * Math.max(0.6, 1 - (activeChallengeModifier.parrySpeedBonusPct ?? 0));
   const parrySpec = useMemo(() => (baseParrySpec ? { ...baseParrySpec, windupMs: Math.round(baseParrySpec.windupMs * parryWindupScale) } : null), [baseParrySpec, parryWindupScale]);
   const gearOn = !isBareTutorialRun(level, save);
   const battleKey = mapKeyOnLevel(level.id);
   const battleKeyUnclaimed = Boolean(battleKey && !isMapKeyClaimed(save, battleKey));
   const coopHpScale = coopBar ? Math.max(1, coopBar.hpMultiplier) : 1;
-  const challengeHpScale = 1 + (activeChallengeModifier.foeHpBonusPct ?? 0);
+  const challengeHpScale = (1 + (activeChallengeModifier.foeHpBonusPct ?? 0)) * (activeChallengeModifier.extraTraits ? EXTRA_TRAIT_HP_SCALE : 1);
   const baseTotalHp = level.foes.reduce((a, f) => a + f.hp, 0);
   const totalHp = Math.round(baseTotalHp * challengeHpScale * coopHpScale);
   const displayHearts = level.rules.hearts === 0 ? 0 : Math.max(1, Math.min(activeChallengeModifier.heartsCap ?? 99, level.rules.hearts + (tailwindOn ? FRIENDLY_TAILWIND.extraHearts : 0) - (activeChallengeModifier.heartsPenalty ?? 0)));
@@ -696,7 +705,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
   const fighter = getFighter(save.selectedFighter);
   const charmsFull = charms.length >= slots;
   const practice = !!level.rules.sandbox;
-  const effectiveAttributes: readonly AttributeName[] = practice ? resolvePracticeLevel(level, save).rules.attributes : level.rules.attributes;
+  const effectiveAttributes: readonly AttributeName[] = practice
+    ? resolvePracticeLevel(level, save).rules.attributes
+    : effectiveLevel.rules.attributes;
   const totalEarnedStars = useMemo(() => Object.values(save.stars).reduce((a, b) => a + b, 0), [save.stars]);
 
   const dismissTransient = spotlight?.dismissTransient;
@@ -891,11 +902,11 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
     return !tb && !sn ? undefined : { ...(tb ? { timeBombs: tb } : {}), ...(sn ? { snares: sn } : {}) };
   }, [level.rules.hazards, activeChallengeModifier.timeBombs, activeChallengeModifier.snares]);
 
-  const effectiveShadingSurge = Boolean(level.rules.shadingSurge || activeChallengeModifier.shadingSurge);
-  const levelDimensionProfile = level.foes[0]?.dimensions ?? level.rules.dimensions ?? null;
-  const hasPerWaveDimensions = level.foes.length > 1 && level.foes.some(f => Boolean(f.dimensions));
+  const effectiveShadingSurge = Boolean(effectiveLevel.rules.shadingSurge || activeChallengeModifier.shadingSurge);
+  const levelDimensionProfile = effectiveLevel.foes[0]?.dimensions ?? effectiveLevel.rules.dimensions ?? null;
+  const hasPerWaveDimensions = effectiveLevel.foes.length > 1 && effectiveLevel.foes.some(f => Boolean(f.dimensions));
   const waveDimensionSummaries: WaveDimensionSummary[] | undefined = hasPerWaveDimensions
-    ? level.foes.map(f => { const p = f.dimensions ?? level.rules.dimensions; return p ? { foeName: foeDisplay(f).name, profile: p } : null; }).filter((x): x is WaveDimensionSummary => Boolean(x))
+    ? effectiveLevel.foes.map(f => { const p = f.dimensions ?? effectiveLevel.rules.dimensions; return p ? { foeName: foeDisplay(f).name, profile: p } : null; }).filter((x): x is WaveDimensionSummary => Boolean(x))
     : undefined;
   const buildChallengeTip = useMemo(() => alwaysOnChallenges.find(c => Boolean(c.synergyHint) && !completedChallengeSet.has(c.id)) ?? null, [alwaysOnChallenges, completedChallengeSet]);
   const handleJumpToSynergyBelt = useCallback((attr: SynergyAttrId) => { sfx('click'); setSelectedSynergies([attr]); if (hasLoadoutTab) setActiveTab('loadout'); }, [hasLoadoutTab]);
@@ -930,7 +941,7 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
       foe={foe} foeTone={level.isBoss ? 'boss' : level.branchOf && !practice ? 'elite' : practice ? 'practice' : 'normal'}
       foeMood={level.isBoss ? 'enraged' : practice ? 'idle' : 'menacing'} foeCue={foeCue} foeLightweight={isCompactHeaderTab}
       hpBadgeText={!practice && !accuracy ? `${totalHp.toLocaleString('en-US')} Health${coopBar && coopBar.hpMultiplier >= 2 ? ` · ${plainCoopHealthTag(coopBar.hpMultiplier)}` : ''}` : null}
-      metaExtra={!practice && challengeHpScale > 1 ? (<View style={st.headerModPill} testID="preview-hp-modifier-pill"><CraftIcon name="flame" size={12} /><Text style={st.headerModPillText}>Tougher Foe</Text></View>) : undefined}
+      metaExtra={!practice && activeModifierTags.length > 0 ? (<View style={st.headerModPill} testID="preview-hp-modifier-pill"><CraftIcon name="flame" size={12} /><Text style={st.headerModPillText}>{activeModifierTags[0]}</Text></View>) : undefined}
       subtitleTag={practice ? 'NO STARS · NO CLOCK · NO PRESSURE' : accuracy ? biome.name : null}
       subtitleStyle={practice ? 'practice' : 'muted'} taunt={isShortLandscape || isCompactHeaderTab ? null : foeTaunt}
       headerRight={headerRight} compact={isCompactHeaderTab} floating={floatCompactHeader} compactLandscape={isShortLandscape}
@@ -1365,7 +1376,9 @@ const SheetContent: React.FC<Props & { level: LevelDef; foeCue: number; closing:
               <View style={st.compactBeltNotice} testID="preview-compact-belt-notice">
                 <CraftIcon name="flame" size={16} />
                 <Text style={st.compactBeltNoticeText}>
-                  Compact Belt ON — only your first {compactBeltCap} weapon slot{compactBeltCap === 1 ? '' : 's'} will fire this fight! Drag your best weapons left.
+                  {compactBeltCap === 0
+                    ? 'Barehanded Challenge ON — all Weapon Belt slots are paused this fight! Win with your Fighter & pure matching skill.'
+                    : `Compact Belt ON — only your first ${compactBeltCap} weapon slot${compactBeltCap === 1 ? '' : 's'} will fire this fight! Drag your best weapons left.`}
                 </Text>
               </View>
             )}

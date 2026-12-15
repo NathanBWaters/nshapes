@@ -12,9 +12,11 @@ import {
   levelStarsEarned, toggleLevelChallenge, totalStarsEarned,
 } from '@/adventure/progress';
 import { hydrateAdventureSave } from '@/adventure/save';
-import { createRun, computeStars } from '@/adventure/engine/run';
-import { computeRunCompletedChallengeIds, evaluateLevelChallenges, explainRunOutcome } from '@/adventure/engine/challenges';
+import { createRun, computeStars, runReducer } from '@/adventure/engine/run';
+import { computeRunCompletedChallengeIds, evaluateChallenge, evaluateLevelChallenges, explainRunOutcome } from '@/adventure/engine/challenges';
 import { resolveRunReliefOptions } from '@/adventure/data/relief';
+import { EXTRA_TRAIT_HP_SCALE, applyDimensionChallengeModifier } from '@/adventure/engine/dimensions';
+import { scaledSpireBigHitTarget, scaledSpireOverkillTarget } from '@/spire/engine/challenges';
 import type { AdventureSave, LevelDef } from '@/adventure/types';
 
 const noop = () => {};
@@ -279,6 +281,157 @@ describe('Main Objective + 1–5★ Optional Challenges Overhaul', () => {
       const view = render(wrap(<LevelResults level={lvl44} run={partialRun} stars={ch0.stars} result={result} unlocksRevealed nextLevel={getLevel('4-5')} nextUnlocked {...resCbs} />));
       expect(assertEqualHeightStars(view, maxS)).toBe(ch0.stars);
       view.unmount();
+    });
+  });
+
+  describe('4. Realistic Damage Thresholds, Creative Goals & Rule-Bending Turn-On Modifiers', () => {
+    it('enforces realistic bigHit thresholds (>= 20% of stage HP, >= 1,000) across Campaign and Starfall Summit', () => {
+      let checkedCampaignBigHits = 0;
+      for (const lvl of LEVELS) {
+        const totalHp = lvl.foes.reduce((sum, f) => sum + f.hp, 0);
+        for (const ch of levelChallengesOf(lvl)) {
+          if (ch.condition?.kind === 'bigHit') {
+            checkedCampaignBigHits += 1;
+            expect(ch.condition.n).toBeGreaterThanOrEqual(1000);
+            expect(ch.condition.n).toBeGreaterThanOrEqual(Math.floor(totalHp * 0.2));
+            expect(ch.condition.n).toBeLessThanOrEqual(totalHp);
+          }
+          if (ch.condition?.kind === 'maxOverkill') {
+            expect(ch.condition.n).toBeGreaterThanOrEqual(1000);
+          }
+        }
+      }
+      expect(checkedCampaignBigHits).toBeGreaterThanOrEqual(7);
+
+      // Starfall Summit dynamically scales bigHit & overkill to real encounter HP across Acts 1..10
+      expect(scaledSpireBigHitTarget({ foes: [{ hp: 10000 }] as never }, 1)).toBeGreaterThanOrEqual(2500);
+      expect(scaledSpireBigHitTarget({ foes: [{ hp: 10_000_000 }] as never }, 2)).toBeGreaterThanOrEqual(2_500_000);
+      expect(scaledSpireBigHitTarget({ foes: [{ hp: 195_000_000 }] as never }, 3)).toBeGreaterThanOrEqual(50_000_000);
+      expect(scaledSpireOverkillTarget({ foes: [{ hp: 10_000_000 }] as never }, 2)).toBeGreaterThanOrEqual(1_500_000);
+    });
+
+    it('enforces rich Turn-On Challenge variety across the campaign (zero lazy pure-HP toggles, >=8 +1 Extra Trait stages)', () => {
+      const modKeysSeen = new Set<string>();
+      let extraTraitCount = 0;
+      let pureHpOnlyCount = 0;
+      for (const lvl of LEVELS) {
+        for (const ch of levelChallengesOf(lvl)) {
+          if (ch.mode !== 'toggle' || !ch.modifier) continue;
+          const keys = Object.keys(ch.modifier);
+          for (const k of keys) modKeysSeen.add(k);
+          if (ch.modifier.extraTraits) extraTraitCount += 1;
+          if (keys.length === 1 && keys[0] === 'foeHpBonusPct') pureHpOnlyCount += 1;
+        }
+      }
+      expect(pureHpOnlyCount).toBe(0);
+      expect(extraTraitCount).toBeGreaterThanOrEqual(8);
+      expect(modKeysSeen.size).toBeGreaterThanOrEqual(12);
+      for (const req of [
+        'extraTraits', 'noEvolutions', 'noPassives', 'noHealing', 'boardSizeDelta',
+        'fogOfWar', 'periodicShuffleSec', 'dudsEvery', 'armorEvery', 'mistakePenalty',
+        'clockSpeedMult', 'forcedCounterParry', 'heartsCap', 'maxWeapons',
+      ]) {
+        expect(modKeysSeen.has(req)).toBe(true);
+      }
+    });
+
+    it('mechanically applies +1 Extra Trait (up to 4D Shading & 5D Background Color), Barehanded, Sudden Death, Raw Arsenal, Pure Instinct, Cursed Wounds, and board twists', () => {
+      // 1-8: +1 Extra Trait promotes Shading as 4th trait
+      const lvl18 = getLevel('1-8');
+      const tog18 = levelChallengesOf(lvl18).find(c => c.modifier?.extraTraits)!;
+      const save18 = toggleLevelChallenge(createSaveBefore('1-8'), '1-8', tog18.id);
+      const base18 = createRun(lvl18, createSaveBefore('1-8'), { seed: 7 });
+      const run18 = createRun(lvl18, save18, { seed: 7, relief: resolveRunReliefOptions(lvl18, save18) });
+      expect(run18.attributes.length).toBe(base18.attributes.length + 1);
+      expect(run18.dimension?.profile.steps.some(s => s.addTrait === 'shading')).toBe(true);
+      expect(run18.foeMaxHp).toBe(Math.round(base18.foeMaxHp * EXTRA_TRAIT_HP_SCALE));
+
+      // 3-3: +1 Extra Trait escalates all the way to 5th Trait (Background Color) with 18-card board
+      const lvl33 = getLevel('3-3');
+      const tog33 = levelChallengesOf(lvl33).find(c => c.modifier?.extraTraits)!;
+      const save33 = toggleLevelChallenge(createSaveBefore('3-3'), '3-3', tog33.id);
+      const run33 = createRun(lvl33, save33, { seed: 9, relief: resolveRunReliefOptions(lvl33, save33) });
+      expect(run33.dimension?.profile.steps.some(s => s.addTrait === 'background')).toBe(true);
+      expect(run33.board.length).toBeGreaterThanOrEqual(18);
+
+      // 5-5: starts at 4 Traits and unlocks Background Color as 5th Trait
+      const dim55 = applyDimensionChallengeModifier(getLevel('5-5').rules.dimensions!, { extraTraits: 1 });
+      expect(dim55.start).toHaveLength(4);
+      expect(dim55.steps.some(s => s.addTrait === 'background')).toBe(true);
+
+      // 1-5F Barehanded (maxWeapons: 0)
+      const lvl15f = getLevel('1-5F');
+      const togBare = levelChallengesOf(lvl15f).find(c => c.modifier?.maxWeapons === 0)!;
+      const saveBare = toggleLevelChallenge(createMaxedSave(), '1-5F', togBare.id);
+      expect(createRun(lvl15f, saveBare, { seed: 5, relief: resolveRunReliefOptions(lvl15f, saveBare) }).weapons).toHaveLength(0);
+
+      // 2-8B Sudden Death (heartsCap: 1)
+      const lvl28b = getLevel('2-8B');
+      const togSD = levelChallengesOf(lvl28b).find(c => c.modifier?.heartsCap === 1)!;
+      const saveSD = toggleLevelChallenge(createMaxedSave(), '2-8B', togSD.id);
+      const runSD = createRun(lvl28b, saveSD, { seed: 5, relief: resolveRunReliefOptions(lvl28b, saveSD) });
+      expect([runSD.hearts, runSD.maxHearts]).toEqual([1, 1]);
+
+      // 2-2 Raw Arsenal (noEvolutions)
+      const lvl22 = getLevel('2-2');
+      const togRaw = levelChallengesOf(lvl22).find(c => c.modifier?.noEvolutions)!;
+      const saveRaw = toggleLevelChallenge(createMaxedSave(), '2-2', togRaw.id);
+      expect(createRun(lvl22, saveRaw, { seed: 5, relief: resolveRunReliefOptions(lvl22, saveRaw) }).weaponEvolutions).toHaveLength(0);
+
+      // 2-5C Pure Instinct (noPassives)
+      const lvl25c = getLevel('2-5C');
+      const togNoP = levelChallengesOf(lvl25c).find(c => c.modifier?.noPassives)!;
+      const saveNoP = toggleLevelChallenge(createMaxedSave(), '2-5C', togNoP.id);
+      expect(createRun(lvl25c, saveNoP, { seed: 5, relief: resolveRunReliefOptions(lvl25c, saveNoP) }).passives).toHaveLength(0);
+
+      // 2-8 Cursed Wounds (noHealing blocks starting shields)
+      const lvl28 = getLevel('2-8');
+      const togNoH = levelChallengesOf(lvl28).find(c => c.modifier?.noHealing)!;
+      const saveNoH = toggleLevelChallenge(createMaxedSave(), '2-8', togNoH.id);
+      expect(createRun(lvl28, saveNoH, { seed: 5, relief: resolveRunReliefOptions(lvl28, saveNoH) }).shields).toBe(0);
+
+      // 2-7 Blackout Deck (fogOfWar starts cards face-down)
+      const lvl27 = getLevel('2-7');
+      const togFog = levelChallengesOf(lvl27).find(c => c.modifier?.fogOfWar)!;
+      const saveFog = toggleLevelChallenge(createMaxedSave(), '2-7', togFog.id);
+      const runFog = createRun(lvl27, saveFog, { seed: 5, relief: resolveRunReliefOptions(lvl27, saveFog) });
+      expect(runFog.board.filter(c => c.isFaceDown).length).toBeGreaterThanOrEqual(3);
+
+      // 2-6 Junk Storm (dudsEvery drops opening Dud) & 1-10 Armored Deck (armorEvery drops 2-hit armored card)
+      const lvl26 = getLevel('2-6');
+      const togDud = levelChallengesOf(lvl26).find(c => c.modifier?.dudsEvery)!;
+      const saveDud = toggleLevelChallenge(createMaxedSave(), '2-6', togDud.id);
+      expect(createRun(lvl26, saveDud, { seed: 5, relief: resolveRunReliefOptions(lvl26, saveDud) }).board.some(c => c.isDud)).toBe(true);
+
+      // 2-1 Hyper Clock (clockSpeedMult ticks faster than baseline)
+      const lvl21 = getLevel('2-1');
+      const togClk = levelChallengesOf(lvl21).find(c => c.modifier?.clockSpeedMult)!;
+      const saveClk = toggleLevelChallenge(createSaveBefore('2-1'), '2-1', togClk.id);
+      const base21 = runReducer(createRun(lvl21, createSaveBefore('2-1'), { seed: 5 }), { type: 'TICK', ms: 10000 });
+      const fast21 = runReducer(createRun(lvl21, saveClk, { seed: 5, relief: resolveRunReliefOptions(lvl21, saveClk) }), { type: 'TICK', ms: 10000 });
+      expect(fast21.timeLeft!).toBeLessThan(base21.timeLeft!);
+
+      // 1-9 Orange Fuse (forcedCounterParry sets color red)
+      const lvl19 = getLevel('1-9');
+      const togParry = levelChallengesOf(lvl19).find(c => c.modifier?.forcedCounterParry)!;
+      const saveParry = toggleLevelChallenge(createSaveBefore('1-9'), '1-9', togParry.id);
+      const runParry = createRun(lvl19, saveParry, { seed: 5, relief: resolveRunReliefOptions(lvl19, saveParry) });
+      expect(runParry.parry?.spec.counter).toEqual({ kind: 'color', color: 'red' });
+    });
+
+    it('evaluates new creative ChallengeDef kinds accurately (colorSweep, shapeSweep, sameRowSets, maxOverkill, maxSimultaneousEvos, maxCardsDestroyedInSet, speedClear, noHints)', () => {
+      const base = createRun(getLevel('2-4'), createSaveBefore('2-4'), { seed: 12 });
+      expect(evaluateChallenge({ ...base, colorSets: { red: 1, green: 1, purple: 0 } }, { kind: 'colorSweep' }).met).toBe(false);
+      expect(evaluateChallenge({ ...base, colorSets: { red: 1, green: 1, purple: 1 } }, { kind: 'colorSweep' }).met).toBe(true);
+      expect(evaluateChallenge({ ...base, shapeSets: { oval: 1, diamond: 1, squiggle: 1 } }, { kind: 'shapeSweep' }).met).toBe(true);
+      expect(evaluateChallenge({ ...base, elapsedMs: 40000 }, { kind: 'speedClear', seconds: 45 }).met).toBe(true);
+      expect(evaluateChallenge({ ...base, elapsedMs: 50000 }, { kind: 'speedClear', seconds: 45 }).failed).toBe(true);
+      expect(evaluateChallenge({ ...base, roundStats: { ...base.roundStats, hintsUsed: 0 } }, { kind: 'noHints' }).met).toBe(true);
+      expect(evaluateChallenge({ ...base, roundStats: { ...base.roundStats, hintsUsed: 1 } }, { kind: 'noHints' }).failed).toBe(true);
+      expect(evaluateChallenge({ ...base, fightMetrics: { ...base.fightMetrics, sameRowSets: 2 } }, { kind: 'sameRowSets', n: 2 }).met).toBe(true);
+      expect(evaluateChallenge({ ...base, fightMetrics: { ...base.fightMetrics, maxOverkill: 12000 } }, { kind: 'maxOverkill', n: 8000 }).met).toBe(true);
+      expect(evaluateChallenge({ ...base, fightMetrics: { ...base.fightMetrics, maxSimultaneousEvos: 2 } }, { kind: 'maxSimultaneousEvos', n: 2 }).met).toBe(true);
+      expect(evaluateChallenge({ ...base, fightMetrics: { ...base.fightMetrics, maxCardsDestroyedInSet: 7 } }, { kind: 'maxCardsDestroyedInSet', n: 6 }).met).toBe(true);
     });
   });
 });

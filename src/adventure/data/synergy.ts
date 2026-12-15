@@ -276,6 +276,7 @@ export const createInitialFightMetrics = (boardSize = 12): FightMetrics => ({
   colorSets: { red: 0, green: 0, purple: 0 },
   sameShapeSets: 0,
   oneDiffSets: 0,
+  sameRowSets: 0,
   numberOnlyDiffSets: 0,
   numberTriadSets: 0,
   purityChains: 0,

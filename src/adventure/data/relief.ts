@@ -6,6 +6,7 @@
  * AdventureMode.tsx, AdventureRun.tsx, coach.ts, fightEvent.ts, and engine/run.ts.
  */
 import type { AdventureSave, LevelDef, RunReliefOptions } from '../types';
+import { EXTRA_TRAIT_HP_SCALE } from '../engine/dimensions';
 import { worldNumber } from './biomes';
 import { composeChallengeModifiers, levelChallengesOf } from './levelChallenges';
 
@@ -126,6 +127,7 @@ export const resolveRunReliefOptions = (
   const challengeModifier = composeChallengeModifiers(levelChallenges, activeChallengeIds);
 
   const hpBonus = challengeModifier.foeHpBonusPct ?? 0;
+  const extraTraitScale = challengeModifier.extraTraits ? EXTRA_TRAIT_HP_SCALE : 1;
   const parrySpeedBonus = challengeModifier.parrySpeedBonusPct ?? 0;
   const clockPenalty = challengeModifier.clockPenaltyPct ?? 0;
 
@@ -134,7 +136,7 @@ export const resolveRunReliefOptions = (
     extraHearts: 0,
     timerScale: clockPenalty > 0 ? Math.max(0.5, 1 - clockPenalty) : 1,
     parryWindupScale: Math.max(0.55, 1 - parrySpeedBonus),
-    foeHpScale: Math.round((1 + hpBonus) * 1000) / 1000,
+    foeHpScale: Math.round((1 + hpBonus) * extraTraitScale * 1000) / 1000,
     coinMultiplier: 1,
     ...(activeChallengeIds.length > 0 ? { activeChallengeIds, challengeModifier } : {}),
   };

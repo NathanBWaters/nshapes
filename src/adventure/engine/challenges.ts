@@ -34,7 +34,7 @@ export const describeChallengeDef = (c: ChallengeDef, level?: LevelDef): string 
     case 'explosions': return `Trigger ${plural(c.n, 'Blast or Explosion', 'Blasts or Explosions')}`;
     case 'purityChain': return `Climb a ${c.n}-step Purity chain`;
     case 'bigHit': return `Deal ${c.n.toLocaleString('en-US')}+ damage in one match`;
-    case 'surgeSets': return c.n === 1 ? 'Make a match during a Shading Surge' : `Make ${c.n} matches during Shading Surges`;
+    case 'surgeSets': return c.n === 1 ? 'Make a match during a Trait Surge' : `Make ${c.n} matches during Trait Surges`;
     case 'colorSets': {
       const colorName = formatColorName(c.color).toLowerCase();
       return `Make ${plural(c.n, `all-${colorName} match`, `all-${colorName} matches`)}`;
@@ -67,6 +67,15 @@ export const describeChallengeDef = (c: ChallengeDef, level?: LevelDef): string 
     case 'sameNumberSets': return `Make ${plural(c.n, 'Same-Number match', 'Same-Number matches')}`;
     case 'sameShapeSets': return `Make ${plural(c.n, 'Same-Shape match', 'Same-Shape matches')}`;
     case 'quickSets': return `Make ${plural(c.n, 'quick match', 'quick matches')}`;
+    case 'noHints': return 'Win without using a single Hint';
+    case 'maxOverkill': return `Finish with ${c.n.toLocaleString('en-US')}+ Overkill damage`;
+    case 'maxSimultaneousEvos': return `Have ${c.n} Weapon Evolutions active at once`;
+    case 'maxCardsDestroyedInSet': return `Destroy ${c.n}+ cards in a single match`;
+    case 'sameRowSets': return `Make ${plural(c.n, 'single-row or column match', 'single-row or column matches')}`;
+    case 'colorSweep': return 'Make an All-Orange, All-Blue, and All-Pink match';
+    case 'shapeSweep': return 'Make an All-Circle, All-Triangle, and All-Bolt match';
+    case 'patientSets': return `Make ${plural(c.n, 'patient match (5s+ pause)', 'patient matches (5s+ pause)')}`;
+    case 'speedClear': return `Win in under ${c.seconds} seconds`;
   }
 };
 
@@ -74,7 +83,7 @@ export const describeChallenge = (level: LevelDef): string =>
   describeChallengeDef(level.challenge, level);
 
 export const PRESERVATION_CHALLENGE_KINDS: ReadonlySet<ChallengeDef['kind']> = new Set([
-  'noMistakes', 'fullHearts', 'movesLeft', 'timeLeft', 'hintsLeft',
+  'noMistakes', 'fullHearts', 'movesLeft', 'timeLeft', 'hintsLeft', 'noHints', 'speedClear',
 ]);
 
 export const isPreservationChallenge = (c?: ChallengeDef | null): boolean =>
@@ -130,6 +139,23 @@ export const challengeCount = (run: RunState, c: ChallengeDef): number | null =>
     case 'sameNumberSets': return fm?.synergy?.number_same ?? 0;
     case 'sameShapeSets': return fm?.sameShapeSets ?? 0;
     case 'quickSets': return fm?.quickSets ?? 0;
+    case 'maxOverkill': return Math.round(fm?.maxOverkill ?? run.overkillDamage ?? 0);
+    case 'maxSimultaneousEvos': return fm?.maxSimultaneousEvos ?? 0;
+    case 'maxCardsDestroyedInSet': return fm?.maxCardsDestroyedInSet ?? 0;
+    case 'sameRowSets': return fm?.sameRowSets ?? 0;
+    case 'patientSets': return fm?.patientSets ?? 0;
+    case 'colorSweep':
+      return (
+        (run.colorSets.red >= 1 ? 1 : 0) +
+        (run.colorSets.green >= 1 ? 1 : 0) +
+        (run.colorSets.purple >= 1 ? 1 : 0)
+      );
+    case 'shapeSweep':
+      return (
+        ((run.shapeSets?.oval ?? 0) >= 1 ? 1 : 0) +
+        ((run.shapeSets?.diamond ?? 0) >= 1 ? 1 : 0) +
+        ((run.shapeSets?.squiggle ?? 0) >= 1 ? 1 : 0)
+      );
     default: return null;
   }
 };
@@ -144,12 +170,30 @@ export const evaluateChallenge = (run: RunState, c: ChallengeDef): ChallengeProg
     case 'movesLeft': return { text, met: (run.movesLeft ?? 0) >= c.n, failed: (run.movesLeft ?? 0) < c.n, isPreservation: true };
     case 'timeLeft': return { text, met: (run.timeLeft ?? 0) >= c.n, failed: (run.timeLeft ?? 0) < c.n, isPreservation: true };
     case 'hintsLeft': return { text, met: run.stats.hints >= c.n, failed: run.stats.hints < c.n, isPreservation: true };
+    case 'noHints': return { text, met: s.hintsUsed === 0, failed: s.hintsUsed > 0, isPreservation: true };
+    case 'speedClear': {
+      const elapsedSec = run.elapsedMs / 1000;
+      return { text, met: elapsedSec <= c.seconds, failed: elapsedSec > c.seconds, isPreservation: true };
+    }
+    case 'colorSweep': {
+      const done = challengeCount(run, c) ?? 0;
+      return { text: `${text} (${done}/3)`, met: done >= 3, failed: false, isPreservation: false };
+    }
+    case 'shapeSweep': {
+      const done = challengeCount(run, c) ?? 0;
+      return { text: `${text} (${done}/3)`, met: done >= 3, failed: false, isPreservation: false };
+    }
     case 'enemy': return { text, met: run.foe.checkDefeatCondition(s), failed: false, isPreservation: false };
     case 'streak': return { text: `${text} (best ${s.maxStreak}/${c.n})`, met: s.maxStreak >= c.n, failed: false, isPreservation: false };
-    case 'bigHit': return { text: `${text} (best ${Math.round(run.biggestHit)})`, met: run.biggestHit >= c.n, failed: false, isPreservation: false };
+    case 'bigHit': return { text: `${text} (best ${Math.round(run.biggestHit).toLocaleString('en-US')})`, met: run.biggestHit >= c.n, failed: false, isPreservation: false };
+    case 'maxOverkill': {
+      const best = challengeCount(run, c) ?? 0;
+      return { text: `${text} (best ${best.toLocaleString('en-US')})`, met: best >= c.n, failed: false, isPreservation: false };
+    }
     default: {
       const count = challengeCount(run, c) ?? 0;
-      return { text: `${text} (${Math.min(count, c.n)}/${c.n})`, met: count >= c.n, failed: false, isPreservation: false };
+      const target = 'n' in c ? c.n : 1;
+      return { text: `${text} (${Math.min(count, target)}/${target})`, met: count >= target, failed: false, isPreservation: false };
     }
   }
 };
@@ -252,7 +296,13 @@ export const evaluateLevelChallenge = (
   } else if (evalCond.failed) {
     statusText = 'MISSED';
   } else if (ch.condition.kind === 'bigHit') {
-    statusText = `${Math.round(run.biggestHit)}/${ch.condition.n}`;
+    statusText = `${Math.round(run.biggestHit).toLocaleString('en-US')}/${ch.condition.n.toLocaleString('en-US')}`;
+  } else if (ch.condition.kind === 'maxOverkill') {
+    statusText = `${Math.round(count ?? 0).toLocaleString('en-US')}/${ch.condition.n.toLocaleString('en-US')}`;
+  } else if (ch.condition.kind === 'colorSweep' || ch.condition.kind === 'shapeSweep') {
+    statusText = `${Math.min(count ?? 0, 3)}/3`;
+  } else if (ch.condition.kind === 'speedClear') {
+    statusText = `${Math.floor(run.elapsedMs / 1000)}s / ${ch.condition.seconds}s`;
   } else if (count !== null && 'n' in ch.condition) {
     statusText = `${Math.min(count, ch.condition.n)}/${ch.condition.n}`;
   } else if (ch.condition.kind === 'timeLeft' && run.timeLeft !== null) {

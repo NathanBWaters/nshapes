@@ -2612,8 +2612,8 @@ export const heal = (d: Draft, rawAmount: number | 'full'): boolean => {
   if (d.hearts === null || d.maxHearts === null) return false;
   const amount = rawAmount === 'full' ? Math.max(1, d.maxHearts - d.hearts) : rawAmount;
   if (amount <= 0) return false;
-  if (mods(d).blockHealing) {
-    emit(d, 'rule', undefined, 'Heal blocked');
+  if (mods(d).blockHealing || d.activeChallengeModifier?.noHealing) {
+    emit(d, 'rule', undefined, d.activeChallengeModifier?.noHealing ? 'Cursed Wounds!' : 'Heal blocked');
     enqueue(d, 'healBlocked');
     return false;
   }
@@ -2679,6 +2679,7 @@ export const lastStandMultiplier = (d: Draft): number =>
 
 /** Grant persistent (`fight`, capped at MAX_SHIELDS = 5) or wave-expiring (`wave`) Overshield(s). */
 export const addShields = (d: Draft, amount: number, scope: 'fight' | 'wave' = 'fight'): number => {
+  if (d.activeChallengeModifier?.noHealing) return 0;
   const count = Math.round(amount);
   if (count <= 0) return 0;
   let added = 0;

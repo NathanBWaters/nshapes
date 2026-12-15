@@ -153,7 +153,7 @@ const ROSTER_ROWS: readonly RosterRow[] = [
   ["prism-wing-zyl", "Prism Moth", "Prism-Wing Zyl", "Rainbow-Beam Flutter Cadet", 1, "1-6", "prism_headband,tractor_beam_cape",
     "Ooooh, shiny! Match all THREE colors to out-sparkle my prism!"],
   ["toot-quill", "Old Quillback", "Toot-Quill", "Tin-Foil Veteran Bloop", 1, "1-7", "tinfoil_emperor_crown,karaoke_mic_prop",
-    "Testing… testing! Seen a hundred Earthlings—hit me for 12+!"],
+    "Testing… testing! Seen a hundred Earthlings—hit me for 1,200+!"],
   ["bling-digger", "Golden Mole", "Bling-Digger", "Shiny-Stash Cadet", 1, "1-8", "golden_coin_monocle,perched_tangerine",
     "Ooh! Shiny Earth coins AND a shiny orange sphere! Hands off!"],
   ["buzz-fuzz", "Bumble Bomber", "Buzz-Fuzz", "Fuse-Dropping Drone Cadet", 1, "1-9", "fuse_spark_headband,hive_wing_pack",

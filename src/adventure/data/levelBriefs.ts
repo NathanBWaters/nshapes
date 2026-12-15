@@ -123,9 +123,9 @@ export const LEVEL_BRIEFS: Readonly<Record<string, LevelBriefDef>> = {
   },
   '1-7': {
     headline: 'Big Hits',
-    sentence: "Pair your fighter's ability with your equipped weapons to crack Toot-Quill for 12+ damage in a single match.",
+    sentence: "Pair your fighter's ability with your equipped weapons to crack Toot-Quill for 1,200+ damage in a single match.",
     visual: 'big_hits',
-    badgeText: '12+',
+    badgeText: '1.2K+',
   },
   '1-8': {
     headline: 'Gold Coin Cards',
@@ -477,7 +477,7 @@ export const MECHANIC_VISUAL_DEFAULTS: Readonly<
   charm: { visual: 'weapon_belt' },
   attr_number: { visual: 'trio_number' },
   rainbow: { visual: 'trio_rainbow' },
-  big_hits: { visual: 'big_hits', badgeText: '12+' },
+  big_hits: { visual: 'big_hits', badgeText: '1.2K+' },
   golden_mole: { visual: 'gold_card', badgeText: '+2¢' },
   coins: { visual: 'gold_card', badgeText: '+3¢' },
   time_bombs: { visual: 'bomb', badgeText: '20s' },

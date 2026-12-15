@@ -81,6 +81,29 @@ const encounterDisablesManualHints = (encounter: SpireEncounter): boolean => {
   return false;
 };
 
+const roundCleanDamageTarget = (raw: number, floor: number): number => {
+  const v = Math.max(floor, Math.round(raw));
+  if (v < 1000) return Math.round(v / 50) * 50;
+  const pow = Math.pow(10, Math.floor(Math.log10(v)) - 1);
+  return Math.max(floor, Math.round(v / pow) * pow);
+};
+
+/** Encounter-HP-scaled single-match hit target (~35% of encounter HP, cleanly rounded across Acts 1–20+). */
+export const scaledSpireBigHitTarget = (encounter: Pick<SpireEncounter, 'foes'>, act: number): number => {
+  const totalHp = (encounter.foes ?? []).reduce((sum, f) => sum + (f.hp ?? 0), 0);
+  const fallback = act >= 3 ? 5_000_000 : act === 2 ? 250_000 : 1_500;
+  if (totalHp <= 0) return fallback;
+  return roundCleanDamageTarget(totalHp * 0.35, 300);
+};
+
+/** Encounter-HP-scaled Overkill knockout target (~20% of encounter HP, cleanly rounded). */
+export const scaledSpireOverkillTarget = (encounter: Pick<SpireEncounter, 'foes'>, act: number): number => {
+  const totalHp = (encounter.foes ?? []).reduce((sum, f) => sum + (f.hp ?? 0), 0);
+  const fallback = act >= 3 ? 2_500_000 : act === 2 ? 120_000 : 800;
+  if (totalHp <= 0) return fallback;
+  return roundCleanDamageTarget(totalHp * 0.2, 200);
+};
+
 const buildWeaponInspiredCandidates = (
   run: Pick<SpireRun, 'weapons' | 'act' | 'unlockedEvolutions' | 'equippedEvolutions'> & {
     weaponLevels?: SpireRun['weaponLevels'];
@@ -128,7 +151,7 @@ const buildWeaponInspiredCandidates = (
     }
     if (attrs.has('board_power') || attrs.has('vitality') || attrs.has('echoes')) {
       pushUnique(
-        { kind: 'bigHit', n: run.act >= 3 ? 65 : run.act === 2 ? 45 : 28 },
+        { kind: 'bigHit', n: scaledSpireBigHitTarget(encounter, run.act) },
         `Inspired by ${wName}`
       );
     }
@@ -147,12 +170,16 @@ const buildWeaponInspiredCandidates = (
     pushUnique({ kind: 'defuseTraps', n: 2 }, `Vs ${encounter.name}`);
   }
 
-  // Universal pattern fallbacks so every build gets varied options without back-to-back repeats
+  // Universal creative pattern & power fallbacks so every build gets varied options without back-to-back repeats
   pushUnique({ kind: 'allDiffSets', n: 2 }, 'Pattern Mastery');
   pushUnique({ kind: 'diffNumberSets', n: 3 }, 'Pattern Mastery');
-  pushUnique({ kind: 'sameColorSets', n: 2 }, 'Pattern Mastery');
+  pushUnique({ kind: 'sameRowSets', n: 2 }, 'Board Geometry');
+  pushUnique({ kind: 'oneDiffSets', n: 3 }, 'Sharp Eyes');
+  pushUnique({ kind: 'colorSweep' }, 'Palette Mastery');
+  pushUnique({ kind: 'shapeSweep' }, 'Shape Mastery');
   pushUnique({ kind: 'purityChain', n: 2 }, 'Pattern Mastery');
-  pushUnique({ kind: 'bigHit', n: run.act >= 2 ? 60 : 35 }, 'Power Surge');
+  pushUnique({ kind: 'bigHit', n: scaledSpireBigHitTarget(encounter, run.act) }, 'Power Surge');
+  pushUnique({ kind: 'maxOverkill', n: scaledSpireOverkillTarget(encounter, run.act) }, 'Knockout Flair');
   pushUnique({ kind: 'rainbows', n: 2 }, 'Color Mastery');
 
   return candidates;

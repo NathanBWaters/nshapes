@@ -88,7 +88,7 @@ const MECH_ROWS: readonly MechRow[] = [
     ],
       demo: { type: "icons", items: [{ icon: "lorc/cat", label: "Fighter ability" }, { icon: "lorc/gems", label: "Weapon belt" }, { icon: "lorc/fist", label: "Hit harder" }] },
       lessons: [
-      { title: "Build a big hit", body: ["Toot-Quill has thick skin. Land a single match that deals 12 or more for an extra Challenge Star!", "Pair Tabby’s Scrappy claws or Sly Fox’s Combo with Rainbow Charm or Snowball, then come back swinging."], demo: { type: "icons", items: [{ icon: "lorc/cat", label: "Scrappy" }, { icon: "caro-asercion/fox", label: "Combo" }, { icon: "lorc/fist", label: "12+ in one match" }] } },
+      { title: "Build a big hit", body: ["Toot-Quill has thick skin. Land a single match that deals 1,200 or more for an extra Challenge Star!", "Pair Tabby’s Scrappy claws or Sly Fox’s Combo with Rainbow Charm or Snowball, then come back swinging."], demo: { type: "icons", items: [{ icon: "lorc/cat", label: "Scrappy" }, { icon: "caro-asercion/fox", label: "Combo" }, { icon: "lorc/fist", label: "1,200+ in one match" }] } },
     ],
       coach: "Tough hide! Land one big hit: 12 or more.",
       camp: { tab: "armory", label: "Tune your weapons at Camp" },
@@ -297,7 +297,7 @@ const MECH_ROWS: readonly MechRow[] = [
     "Three alien waves, extra coins for Camp.",
     ["Three fast alien bazaar waves step right in aboard S.S. Galaxy Noggin, dropping extra coins on every match for your Camp Workshop.", "Beat all three waves fast with 20+ seconds left on the clock to score extra Challenge Stars!"],
     {
-      demo: { type: "icons", items: [{ icon: "lorc/crown", label: "3 Waves" }, { icon: "delapouite/coins-pile", label: "Extra coins" }, { icon: "lorc/stopwatch", label: "20s+ left" }] },
+      demo: { type: "icons", items: [{ icon: "lorc/crown", label: "3 Waves" }, { icon: "delapouite/coins-pile", label: "Extra coins" }, { icon: "lorc/stopwatch", label: "30s+ left" }] },
     }],
   ["card_removal", "threat", "Shrinking Board", "lorc/cross-mark",
     "Tunnel-Bore pulls 1 card off the board every 20 seconds.",

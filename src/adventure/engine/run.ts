@@ -134,6 +134,7 @@ import { placeOpeningTraps, resolveTrapsOnSet, springSnares, tickTimeBombs } fro
 import {
   activeSimplifiedTraits,
   advanceDimensionOnMatch,
+  applyChallengeModifiersToLevel,
   dimensionLabel,
   dimensionMultiplier,
   effectiveDimensions,
@@ -662,6 +663,9 @@ const applyMatch = (
     d.cleanStreak += 1;
     if (d.cleanStreak > d.maxCleanStreak) d.maxCleanStreak = d.cleanStreak;
     if (d.cleanStreak > d.fightMetrics.maxCleanStreak) d.fightMetrics.maxCleanStreak = d.cleanStreak;
+  }
+  if (inSingleRow) {
+    d.fightMetrics.sameRowSets = (d.fightMetrics.sameRowSets ?? 0) + 1;
   }
   if (holoInSet > 0) d.fightMetrics.holoCards += holoInSet;
   syncLiveSynergy(d);
@@ -2553,41 +2557,8 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
       ? [...relief.activeChallengeIds]
       : undefined;
 
-  // Apply board-level Toggleable Challenge modifiers (extra hazards / Shading Surge) onto effective run level
-  const level: LevelDef =
-    chMod && (chMod.timeBombs || chMod.snares || chMod.shadingSurge)
-      ? {
-          ...rawLevel,
-          rules: {
-            ...rawLevel.rules,
-            ...(chMod.shadingSurge ? { shadingSurge: true } : {}),
-            ...(chMod.timeBombs || chMod.snares
-              ? {
-                  hazards: {
-                    ...rawLevel.rules.hazards,
-                    ...(chMod.timeBombs
-                      ? {
-                          timeBombs: rawLevel.rules.hazards?.timeBombs
-                            ? {
-                                every: Math.min(rawLevel.rules.hazards.timeBombs.every, chMod.timeBombs.every),
-                                seconds: Math.min(rawLevel.rules.hazards.timeBombs.seconds, chMod.timeBombs.seconds),
-                              }
-                            : chMod.timeBombs,
-                        }
-                      : {}),
-                    ...(chMod.snares
-                      ? {
-                          snares: rawLevel.rules.hazards?.snares
-                            ? { every: Math.min(rawLevel.rules.hazards.snares.every, chMod.snares.every) }
-                            : chMod.snares,
-                        }
-                      : {}),
-                  },
-                }
-              : {}),
-          },
-        }
-      : rawLevel;
+  // Apply level-level Toggleable Challenge modifiers (+1 Extra Trait, Instant Max Traits, Board Size, Hazards, Trait Surge)
+  const level: LevelDef = applyChallengeModifiersToLevel(rawLevel, chMod);
 
   // Compact Belt modifier (`maxWeapons`): cleanly restricts equipped weapons to the first N belt slots
   const effectiveSave: AdventureSave =
@@ -2609,10 +2580,10 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
       : null;
   if (computedMaxHearts !== null && !lockOneHp && chMod) {
     if (chMod.heartsPenalty && chMod.heartsPenalty > 0) {
-      computedMaxHearts = Math.max(2, computedMaxHearts - chMod.heartsPenalty);
+      computedMaxHearts = Math.max(1, computedMaxHearts - chMod.heartsPenalty);
     }
     if (chMod.heartsCap !== undefined) {
-      computedMaxHearts = Math.min(computedMaxHearts, Math.max(2, chMod.heartsCap));
+      computedMaxHearts = Math.min(computedMaxHearts, Math.max(1, chMod.heartsCap));
     }
   }
   const maxHearts = computedMaxHearts;
@@ -2656,9 +2627,10 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
   const startingExtraHearts = features.has('hearts') && maxHearts !== null ? Math.max(0, maxHearts - 3) : 0;
   initialSynergy.vitality = startingExtraHearts;
   initialSynergy.max_hearts = startingExtraHearts;
-  const startingShields = gear
-    ? Math.min(MAX_SHIELDS, (loadout.modifiers.startingShields ?? 0) + (loadout.modifiers.freeMistakes ?? 0))
-    : 0;
+  const startingShields =
+    gear && !chMod?.noHealing
+      ? Math.min(MAX_SHIELDS, (loadout.modifiers.startingShields ?? 0) + (loadout.modifiers.freeMistakes ?? 0))
+      : 0;
   initialSynergy.shields = startingShields;
   const initialMetrics = createInitialFightMetrics(boardSize);
   initialMetrics.synergy = { ...initialSynergy };
@@ -2760,7 +2732,7 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
     coinBonusPercent,
     armory: save.armory,
     weaponBuilds: ov?.weaponBuilds ?? weaponBuilds(save),
-    passives: gear ? loadout.passives : [],
+    passives: gear && !chMod?.noPassives ? loadout.passives : [],
     passive: restingPassiveState(),
     ruleState: {},
     doubleNext: 0,
@@ -2802,7 +2774,7 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
     bonusCardsMatched: 0,
     pinatasMatched: 0,
     fightMetrics: initialMetrics,
-    parry: initParryState(level, level.foes[0], relief?.parryWindupScale ?? 1),
+    parry: initParryState(level, level.foes[0], relief?.parryWindupScale ?? 1, chMod?.forcedCounterParry),
     parriesLanded: 0,
     perfectParriesLanded: 0,
     lastSetIgnition: null,
@@ -2841,6 +2813,7 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
   if (boardOverflow > 0) empowerBoard(d, boardOverflow);
   startFoe(d);
   placeOpeningTraps(d);
+  applyChallengeBoardTwist(d, 'start');
   onBoardReadyPassives(d);
   if (d.stats.startingConnections > 0) {
     const startConnOwner = ownerOfEvent('link', undefined, d.weapons.map(w => w.id));
@@ -2860,7 +2833,7 @@ export const createRun = (rawLevel: LevelDef, save: AdventureSave, opts: CreateR
     d.equippedEvolutions,
     d.unlockedWeaponEvolutions,
     d.synergy,
-    d.features.has('evolutions')
+    d.features.has('evolutions') && !chMod?.noEvolutions
   );
   syncStats(d);
   syncBiggestHit(d, d.totalDamage);
@@ -2878,6 +2851,121 @@ const startFoe = (d: Draft) => {
   if (d.board.some(c => c.hasCountdown)) emit(d, 'countdown');
   if (d.board.some(c => c.hasBomb)) emit(d, 'bomb');
   if (d.board.some(c => c.isFaceDown)) emit(d, 'face_down');
+};
+
+/** Shuffle live non-replacing board cards cleanly while keeping slot arrays intact. */
+const shuffleLiveBoardPositions = (d: Draft): boolean => {
+  const replacingSet = new Set(d.replacing);
+  const liveIndices = d.board.map((c, i) => (!replacingSet.has(c.id) ? i : -1)).filter(i => i >= 0);
+  if (liveIndices.length < 3) return false;
+  const shuffled = d._foeRng.shuffle(liveIndices.map(i => d.board[i]));
+  const nextBoard = [...d.board];
+  liveIndices.forEach((slotIdx, k) => {
+    nextBoard[slotIdx] = shuffled[k];
+  });
+  d.board = nextBoard;
+  emit(d, 'shuffle');
+  reflashVeiledShells(d, 1500);
+  return true;
+};
+
+/**
+ * Deterministic board-level Challenge Modifier twists (`fogOfWar`, `dudsEvery`, `armorEvery`)
+ * that always preserve at least one legal face-up Set on the board.
+ */
+const applyChallengeBoardTwist = (d: Draft, phase: 'start' | 'match') => {
+  const chMod = d.activeChallengeModifier;
+  if (!chMod || d.status !== 'playing') return;
+  const replacingSet = new Set(d.replacing);
+  const allowLocked = canMatchLockedCurse(d);
+
+  // Fog of War: starts with N cards face-down; each match reveals 1 face-down card, and every K matches flips 1 card face-down
+  if (chMod.fogOfWar) {
+    if (phase === 'match') {
+      const hiddenIdx = d.board.findIndex(c => c.isFaceDown && c.fogFlipAt === undefined && !replacingSet.has(c.id));
+      if (hiddenIdx >= 0) {
+        const revealedId = d.board[hiddenIdx].id;
+        d._revealedCardIds.add(revealedId);
+        d.board = d.board.map((c, i) =>
+          i === hiddenIdx ? { ...c, isFaceDown: false, wasOriginallyFaceDown: true } : c
+        );
+      }
+    }
+    const wantFlip =
+      phase === 'start'
+        ? Math.max(1, chMod.fogOfWar.start)
+        : d.manualMatches > 0 && d.manualMatches % Math.max(1, chMod.fogOfWar.every) === 0
+          ? 1
+          : 0;
+    let flipped = 0;
+    const flippedSlots: number[] = [];
+    for (let k = 0; k < wantFlip; k++) {
+      const candidates = d.board
+        .map((c, i) =>
+          !replacingSet.has(c.id) && !c.isFaceDown && !c.isDud && !c.hasBomb && !c.hasCountdown && !c.snare ? i : -1
+        )
+        .filter(i => i >= 0);
+      if (candidates.length <= 3) break;
+      const order = d._foeRng.shuffle(candidates);
+      for (const idx of order) {
+        const trial = d.board.map((c, i) => (i === idx ? { ...c, isFaceDown: true } : c));
+        const live = trial.filter(c => !replacingSet.has(c.id));
+        if (hasAnySet(live, d.attributes, allowLocked)) {
+          d.board = trial;
+          flipped += 1;
+          flippedSlots.push(idx);
+          break;
+        }
+      }
+    }
+    if (flipped > 0) emit(d, 'face_down', flipped, undefined, { slots: flippedSlots });
+  }
+
+  // Space Debris (`dudsEvery`): drops a Junk card on Turn 1 and every N matches (capped so Sets stay plentiful)
+  if (chMod.dudsEvery && chMod.dudsEvery > 0) {
+    const shouldDrop = phase === 'start' || (d.manualMatches > 0 && d.manualMatches % chMod.dudsEvery === 0);
+    const maxDuds = d.board.length >= 15 ? 3 : 2;
+    const curDuds = d.board.filter(c => c.isDud && !replacingSet.has(c.id)).length;
+    if (shouldDrop && curDuds < maxDuds) {
+      const candidates = d.board
+        .map((c, i) =>
+          !replacingSet.has(c.id) && !c.isDud && !c.isFaceDown && !c.hasBomb && !c.hasCountdown && !c.snare && (c.health ?? 1) <= 1
+            ? i
+            : -1
+        )
+        .filter(i => i >= 0);
+      const order = d._foeRng.shuffle(candidates);
+      for (const idx of order) {
+        const trial = d.board.map((c, i) => (i === idx ? { ...c, isDud: true } : c));
+        const live = trial.filter(c => !replacingSet.has(c.id));
+        if (hasAnySet(live, d.attributes, allowLocked)) {
+          d.board = trial;
+          emit(d, 'dud', undefined, undefined, { slots: [idx] });
+          break;
+        }
+      }
+    }
+  }
+
+  // Armored Deck (`armorEvery`): plates a clean board card with 2-hit armor on Turn 1 and every N matches
+  if (chMod.armorEvery && chMod.armorEvery > 0) {
+    const shouldPlate = phase === 'start' || (d.manualMatches > 0 && d.manualMatches % chMod.armorEvery === 0);
+    const curArmored = d.board.filter(c => (c.health ?? 1) > 1 && !replacingSet.has(c.id)).length;
+    if (shouldPlate && curArmored < 3) {
+      const candidates = d.board
+        .map((c, i) =>
+          !replacingSet.has(c.id) && !c.isDud && !c.isFaceDown && !c.hasBomb && !c.hasCountdown && (c.health ?? 1) <= 1
+            ? i
+            : -1
+        )
+        .filter(i => i >= 0);
+      if (candidates.length > 0) {
+        const idx = d._foeRng.pick(candidates);
+        d.board = d.board.map((c, i) => (i === idx ? { ...c, health: 2 } : c));
+        emit(d, 'triple', undefined, undefined, { slots: [idx] });
+      }
+    }
+  }
 };
 
 const fmtBadgeNum = (n: number): string => {
@@ -3166,6 +3254,7 @@ const runManualMatchPipeline = (
 
   evaluateWeaponEvolutionsOnSet(d, setTel);
   if (d._queue.length > 0 || d.board.some(c => c.onFire)) drain(d);
+  applyChallengeBoardTwist(d, 'match');
   ensureGoalPinataOnBoard(d);
 
   // Dynamic Enemy Dimensions: evaluate fast-track gates and move-based escalations after match resolves
@@ -3302,7 +3391,7 @@ const advanceToWave = (d: Draft, targetWave: number): boolean => {
   resetDimensionForWave(d, def);
   ensureSlotBonus(d);
   ensureSlotBonusBySource(d);
-  d.parry = initParryState(d.level, def, d.relief?.parryWindupScale ?? 1);
+  d.parry = initParryState(d.level, def, d.relief?.parryWindupScale ?? 1, d.activeChallengeModifier?.forcedCounterParry);
   d.status = 'playing';
   refreshSources(d);
   onWaveStartPassives(d);
@@ -3519,8 +3608,20 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
       } else {
         const shieldedMistake = consumeShieldHit(d);
         if (!shieldedMistake) {
-          hurt(d, Math.floor(1 * (d.foe.getStatModifiers().damageMultiplier || 1)), { bypassShield: true });
+          const baseMistakeDmg = d.activeChallengeModifier?.mistakePenalty === 'double_heart' ? 2 : 1;
+          hurt(d, Math.floor(baseMistakeDmg * (d.foe.getStatModifiers().damageMultiplier || 1)), { bypassShield: true });
           onMistakeGear(d);
+        }
+      }
+
+      if (d.activeChallengeModifier?.mistakePenalty === 'shuffle_clock' && d.status === 'playing') {
+        shuffleLiveBoardPositions(d);
+        if (d.timeLeft !== null) {
+          d.timeLeft = Math.max(0, d.timeLeft - 6);
+          emit(d, 'time_stolen', 6, 'Mistake −6s');
+        } else if (d.movesLeft !== null) {
+          d.movesLeft = Math.max(0, d.movesLeft - 1);
+          emit(d, 'rule', undefined, 'Mistake −1 move');
         }
       }
 
@@ -4293,11 +4394,22 @@ export const runReducer = (state: RunState, action: RunAction): RunState => {
 /** Everything that runs on the fight clock (paused while frozen). */
 const tickClock = (d: Draft, ms: number) => {
   const uiMods = d.foe.getUIModifiers();
-  const speed = uiMods.timerSpeedMultiplier !== undefined ? uiMods.timerSpeedMultiplier : 1;
+  const baseSpeed = uiMods.timerSpeedMultiplier !== undefined ? uiMods.timerSpeedMultiplier : 1;
+  const speed = baseSpeed * (d.activeChallengeModifier?.clockSpeedMult ?? 1);
   const stasisFrozen = Boolean(uiMods.stasisClockFreeze);
   const slow = 1 - Math.min(CLOCK_SLOW_CAP_PCT, mods(d).clockSlowPct ?? 0) / 100;
   if (d.timeLeft !== null && !stasisFrozen) {
     d.timeLeft = Math.max(0, d.timeLeft - (ms / 1000) * speed * slow);
+  }
+  const shuffleEverySec = d.activeChallengeModifier?.periodicShuffleSec;
+  if (shuffleEverySec && shuffleEverySec > 0 && !stasisFrozen && d.status === 'playing') {
+    const intervalMs = shuffleEverySec * 1000;
+    const prevBucket = d.ruleState.__chShuffleBucket?.fightFirings ?? 0;
+    const nextBucket = Math.floor(d.elapsedMs / intervalMs);
+    if (nextBucket > prevBucket) {
+      d.ruleState = { ...d.ruleState, __chShuffleBucket: { fightFirings: nextBucket } };
+      shuffleLiveBoardPositions(d);
+    }
   }
   if (!stasisFrozen) {
     tickSurge(d, ms * speed);

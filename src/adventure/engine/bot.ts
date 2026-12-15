@@ -123,6 +123,8 @@ const goalsForChallenge = (s: RunState, c: ChallengeDef): Goal[] => {
     return ENEMY_GOALS.filter(([re]) => re.test(text)).map(([, goal]) => goal);
   }
   if (c.kind === 'fullHearts') return s.roundStats.damageReceived === 0 ? ['fullHearts'] : [];
+  if (c.kind === 'colorSweep') return (challengeCount(s, c) ?? 0) < 3 ? ['colorSweep'] : [];
+  if (c.kind === 'shapeSweep') return (challengeCount(s, c) ?? 0) < 3 ? ['shapeSweep'] : [];
   if (!('n' in c) || c.n === undefined) return [];
   const count = challengeCount(s, c);
   return count !== null && count < c.n ? [c.kind] : [];
@@ -244,6 +246,8 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
   const goalPick = (goal: Goal): Card[] | null => {
     switch (goal) {
       case 'evolutions':
+      case 'distinctEvolutions':
+      case 'maxSimultaneousEvos':
         return preppedEvos
           ? prefer(set => {
               slotsBuf[0] = slotById.get(set[0].id) ?? -1;
@@ -275,6 +279,41 @@ export const chooseSet = (s: RunState, sets: Card[][], bot: BotProfile, rng: Rng
         return prefer(set => {
           const concrete = set.filter(c => !c.isWild);
           return concrete.length <= 1 || concrete.every(c => c.color === concrete[0].color);
+        }, focus);
+      case 'sameShapeSets':
+        return prefer(set => {
+          const concrete = set.filter(c => !c.isWild);
+          return concrete.length <= 1 || concrete.every(c => c.shape === concrete[0].shape);
+        }, focus);
+      case 'sameNumberSets':
+        return prefer(set => {
+          const concrete = set.filter(c => !c.isWild);
+          return concrete.length <= 1 || concrete.every(c => c.number === concrete[0].number);
+        }, focus);
+      case 'oneDiffSets':
+        return prefer(set => countDifferentAttributes(set, s.attributes) === 1, focus);
+      case 'sameRowSets':
+        return prefer(set => {
+          const i0 = slotById.get(set[0].id) ?? -1;
+          const i1 = slotById.get(set[1].id) ?? -1;
+          const i2 = slotById.get(set[2].id) ?? -1;
+          if (i0 < 0 || i1 < 0 || i2 < 0) return false;
+          return (
+            (Math.floor(i0 / 3) === Math.floor(i1 / 3) && Math.floor(i1 / 3) === Math.floor(i2 / 3)) ||
+            (i0 % 3 === i1 % 3 && i1 % 3 === i2 % 3)
+          );
+        }, focus);
+      case 'colorSweep':
+        return prefer(set => {
+          const concrete = set.filter(c => !c.isWild);
+          if (concrete.length === 0 || !concrete.every(c => c.color === concrete[0].color)) return false;
+          return (s.colorSets[concrete[0].color] ?? 0) === 0;
+        }, focus);
+      case 'shapeSweep':
+        return prefer(set => {
+          const concrete = set.filter(c => !c.isWild);
+          if (concrete.length === 0 || !concrete.every(c => c.shape === concrete[0].shape)) return false;
+          return (s.shapeSets?.[concrete[0].shape] ?? 0) === 0;
         }, focus);
       case 'diffNumberSets':
         return prefer(set => {
