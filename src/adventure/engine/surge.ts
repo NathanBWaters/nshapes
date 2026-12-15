@@ -5,7 +5,7 @@
  * defaulting to `'shading'` if inactive else next inactive trait in
  * `['shading', 'number', 'shape', 'color']`) temporarily switches ON across live
  * board cards (guaranteeing >= 1 Set) for `surgeMs`, delivering the pure +1 trait
- * step jump (×2 / ×3 / ×4) via `dimensionMultiplier` with zero double-dipping, then reverts
+ * step jump (×2) via `dimensionMultiplier` with zero double-dipping, then reverts
  * cleanly to its locked value on `endSurge`.
  */
 import type { AttributeName, Card } from '@/types';

@@ -1409,7 +1409,7 @@ const applyMatch = (
           )})`
         : simpCount > 0
           ? `Clarity simplified −${simpCount} ${simpCount === 1 ? 'trait' : 'traits'} (÷${dimensionStepMultiplier(effDim, Math.max(1, d.attributes.length))})`
-          : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×2 · ×3 · ×4 scaling)`;
+          : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×2 per trait)`;
     multItems.unshift({
       label: dimLbl,
       amount: dimMult,

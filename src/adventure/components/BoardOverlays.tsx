@@ -193,7 +193,7 @@ export const SurgeGlow: React.FC<{ active: boolean; effects?: boolean }> = ({ ac
 
 export const SurgeBar: React.FC<{
   surge: NonNullable<RunState['surge']>; active: boolean; nextTrait?: AttributeName | null; stepMultiplier?: number; compact?: boolean; effects?: boolean;
-}> = ({ surge, active, nextTrait, stepMultiplier = 4, compact = false, effects = true }) => {
+}> = ({ surge, active, nextTrait, stepMultiplier = 2, compact = false, effects = true }) => {
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
   const secs = Math.max(1, Math.ceil(surge.msLeft / 1000));

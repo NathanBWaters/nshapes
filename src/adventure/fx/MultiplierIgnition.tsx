@@ -468,8 +468,8 @@ export const computePrimedEquation = (run: RunState): PrimedEquation => {
           )})`
         : simpCount > 0
           ? `Clarity simplified −${plural(simpCount, 'trait')} (÷${dimensionStepMultiplier(effDim, Math.max(1, run.attributes.length))})`
-          : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×2 · ×3 · ×4 scaling)`;
-    addMult(dimMult, dimLbl, dimNote, `Adding card traits multiplies all damage step-by-step (×2 → ×3 → ×4): ${traitCountLabel(effDim)} = ×${dimMult.toLocaleString()}.`, 'bonus:dimension', dimLbl);
+          : `${effDim} active board ${effDim === 1 ? 'trait' : 'traits'} (×2 per trait)`;
+    addMult(dimMult, dimLbl, dimNote, `Each extra card trait doubles all damage (×2 per trait): ${traitCountLabel(effDim)} = ×${dimMult.toLocaleString()}.`, 'bonus:dimension', dimLbl);
   }
   let bargainBase = 0, baseSnowStep = 0, baseGlassDmg = 0, clockSlowPct = 0, holoMultBonus = run.fightScaling?.holoMultBonus ?? 0;
   let rallyEveryN: number | undefined, earlyPenUntil = 0, earlyPenMult = 1;

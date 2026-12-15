@@ -81,7 +81,7 @@ describe('[GP-09] & [GP-17] Campaign Preservation, Pressure Cap, LONG_ROUNDS & H
   it('tightens LONG_ROUNDS to 1.25x, keeps timers crisp, and maintains a monotonic campaign HP curve', () => {
     expect(LONG_ROUNDS).toEqual({ fromWorldAfter: 'meadow', foeHp: 1.25, timer: 1.25 });
     const hpOf = (id: string) => getLevel(id).foes.reduce((s, f) => s + f.hp, 0);
-    for (const [id, lo, hi] of [['1-10', 1_000, 4_000], ['2-10', 4_000, 20_000], ['3-10', 30_000, 150_000]] as const) {
+    for (const [id, lo, hi] of [['1-10', 1_000, 4_000], ['2-10', 4_000, 20_000], ['3-10', 15_000, 100_000]] as const) {
       expect(hpOf(id)).toBeGreaterThanOrEqual(lo);
       expect(hpOf(id)).toBeLessThanOrEqual(hi);
     }
@@ -90,7 +90,7 @@ describe('[GP-09] & [GP-17] Campaign Preservation, Pressure Cap, LONG_ROUNDS & H
     for (const finaleId of FINALE_LEVEL_IDS) {
       expect(getLevel(finaleId).rules.timer).toBeGreaterThanOrEqual(160);
       expect(getLevel(finaleId).rules.timer).toBeLessThanOrEqual(220);
-      expect(hpOf(finaleId)).toBeGreaterThanOrEqual(250_000);
+      expect(hpOf(finaleId)).toBeGreaterThanOrEqual(120_000);
     }
     for (const l of LEVELS) {
       if (Number(l.id.split('-')[0]) >= 2 && !l.isBoss && typeof l.rules.timer === 'number') {

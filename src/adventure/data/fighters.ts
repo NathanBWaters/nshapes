@@ -174,7 +174,7 @@ export const FIGHTERS: FighterDef[] = [
     icon: 'caro-asercion/capybara',
     signature: 'fighter_storm',
     summary: 'Storm Caller: matches all-bolt cards to summon a storm that adds extra features for huge hits.',
-    blurb: 'Storm caller: match all Bolts to start a 7s Storm (+1 board feature like Shading for ×2–×5 damage), and match all Bolts again for a 2nd feature like Background Color (up to ×20) and +7s — calm matches deal 45% less, and failing to match unhinted in 7s costs 1 heart.',
+    blurb: 'Storm caller: match all Bolts to start a 7s Storm (+1 board feature like Shading for ×2 damage), and match all Bolts again for a 2nd feature like Background Color (×4) and +7s — calm matches deal 25% less, and failing to match unhinted in 7s costs 1 heart.',
     passives: ['voltaic_storm'],
   },
   {

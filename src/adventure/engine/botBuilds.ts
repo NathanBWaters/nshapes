@@ -148,23 +148,20 @@ export const solidCharms = (save: AdventureSave, rng: Rng): string[] => {
   while (charms.length < slots) {
     const remaining = nonPartners.filter(id => !charms.includes(id));
     if (remaining.length === 0) break;
-    let bestScore = -1;
-    let best: string[] = [];
+    let bestScore = -Infinity;
+    const scored: { id: string; score: number }[] = [];
     for (const id of remaining) {
       const role = weaponRole(id);
       const score =
         beltSynergyOverlap(id, charms).length * 3 +
-        (DAMAGE_WEAPONS.includes(id) ? 2 : role === 'tricks' || role === 'gambles' ? 1.5 : 0) +
-        (hasUnlockedEvo(save, id) ? 1.5 : 0) -
+        (DAMAGE_WEAPONS.includes(id) ? 2.5 : role === 'gambles' ? 2 : role === 'tricks' ? 0.5 : 0) +
+        (hasUnlockedEvo(save, id) ? 2.5 : 0) -
         (id === 'clarity-lens' ? 6 : 0);
-      if (score > bestScore) {
-        bestScore = score;
-        best = [id];
-      } else if (score === bestScore) {
-        best.push(id);
-      }
+      scored.push({ id, score });
+      if (score > bestScore) bestScore = score;
     }
-    charms.push(rng.pick(best));
+    const nearBest = scored.filter(s => s.score >= bestScore - 1.0).map(s => s.id);
+    charms.push(rng.pick(nearBest));
   }
   for (const id of rng.shuffle(save.armory)) {
     if (charms.length < slots && !charms.includes(id)) charms.push(id);

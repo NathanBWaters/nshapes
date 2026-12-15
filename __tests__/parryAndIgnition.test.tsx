@@ -481,7 +481,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
     expect(run.surge?.active).toBe(true);
     const primed = computePrimedEquation(run);
     const expectedBase = 3 * BASE_RULES.cardBasePoints + run.bonusDamagePerMatch;
-    expect(primed).toMatchObject({ base: expectedBase, mult: 24, total: Math.round(expectedBase * 24) });
+    expect(primed).toMatchObject({ base: expectedBase, mult: 8, total: Math.round(expectedBase * 8) });
     expect(primed.items.filter(it => it.sourceRef === 'bonus:dimension' && it.kind === 'mult')).toHaveLength(1);
     expect(primed.items.find(it => it.sourceRef === 'bonus:dimension')?.label).toBe('4 Traits Surge');
   });
@@ -568,7 +568,7 @@ describe('Live Multiplier Ignition & Pre-Battle Parry UI', () => {
       { trigger: { on: 'everyNthSet', n: 2 }, effects: [{ do: 'damage', amount: 11 }], callout: 'ManualSecond!' },
       { trigger: { on: 'echoSet' }, effects: [{ do: 'damage', amount: 7 }], callout: 'Second!' },
     ])));
-    const bd = buildBalatroBreakdown(s.lastSetIgnition!), plain3 = 3 * BASE_RULES.cardBasePoints, dimMult = 6;
+    const bd = buildBalatroBreakdown(s.lastSetIgnition!), plain3 = 3 * BASE_RULES.cardBasePoints, dimMult = 4;
     expect(bd).toMatchObject({ finalBase: plain3 + 5, finalMult: dimMult, finalBonus: (plain3 + 7) * dimMult, finalTotal: (plain3 * 2 + 12) * dimMult });
     expect(s.totalDamage).toBe((plain3 * 2 + 12) * dimMult);
 

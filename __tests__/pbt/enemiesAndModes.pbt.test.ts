@@ -609,7 +609,9 @@ describe('PBT 2.0 — Campaign Levels, Enemies, Bosses, Parry & Multi-Wave Laws'
           // Static PointsMultiplierEffect returns `m` from BOTH `onValidMatch` AND `getStatModifiers`.
           // Deduplication law: enemy multiplier contribution must be `m`, NEVER `m * m`!
           const foeMultItems = (math.multItems ?? []).filter(
-            it => it.label.toLowerCase().includes(enemyName.toLowerCase()) || it.note?.toLowerCase().includes('foe') || it.amount === expectedMult || Math.abs(it.amount - expectedMult * expectedMult) < 1e-3
+            it =>
+              it.sourceRef !== 'bonus:dimension' &&
+              (it.label.toLowerCase().includes(enemyName.toLowerCase()) || it.note?.toLowerCase().includes('foe') || it.amount === expectedMult || Math.abs(it.amount - expectedMult * expectedMult) < 1e-3)
           );
           for (const item of foeMultItems) {
             expect(Math.abs(item.amount - expectedMult * expectedMult)).toBeGreaterThan(0.05);

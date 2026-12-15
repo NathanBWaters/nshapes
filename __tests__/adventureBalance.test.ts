@@ -221,6 +221,8 @@ describe('adventure 4-cohort realistic max-weapon balance (Sakurai peaks-and-val
         'slotPowerAdded',
         'ricochets',
         'echoes',
+        'stickyBroken',
+        'doubledTriggers',
       ]);
       const alwaysOn = (level.challenges ?? []).filter(ch => ch.mode === 'always_on' && ch.condition);
       const isBuildPuzzleChallenge =

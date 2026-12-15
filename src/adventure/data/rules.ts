@@ -44,7 +44,7 @@ export const BASE_RULES = {
  * Temporarily unlocks an extra inactive board trait (`DimensionProfile.surge.trait`,
  * defaulting to `'shading'` when inactive else the next inactive trait) for a short
  * high-stakes window. Adding +1 effective trait automatically delivers the pure
- * trait-step jump (×2 / ×3 / ×4) via `dimensionMultiplier` — `multiplier` stays `1` and `flatBonus` stays `0`
+ * trait-step jump (×2) via `dimensionMultiplier` — `multiplier` stays `1` and `flatBonus` stays `0`
  * so there is ZERO double-dipping!
  */
 export const SURGE_RULES = {

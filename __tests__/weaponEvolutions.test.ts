@@ -169,12 +169,12 @@ describe('Per-Weapon Timed Evolutions — Lifecycle, Zero Universal Chassis, Coo
       return { after, dmg: before - after.foeHp };
     };
     const r1 = playPlain(s);
-    expect(r1.dmg).toBe(6 * 6);
+    expect(r1.dmg).toBe(6 * 4);
     s = triggerEvo(r1.after, 'flint-spark');
     expect(s.fightMetrics.maxSimultaneousEvos).toBe(2);
     expect(s.fightMetrics.distinctWeaponsEvolved).toBe(2);
     const r2 = playPlain(s);
-    expect(r2.dmg).toBe(6 * 6);
+    expect(r2.dmg).toBe(6 * 4);
     s = tick(r2.after, trackerOf(r2.after, 'blast-powder').activeRemainingMs + 250, 250);
     expect(trackerOf(s, 'blast-powder')).toMatchObject({ phase: 'active', permanent: true, ascensionTier: 1 });
     s = triggerEvo(s, 'blast-powder');
