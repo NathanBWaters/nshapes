@@ -1,69 +1,24 @@
 import { createMMKV } from 'react-native-mmkv';
 import { createBoolPref, type BoolPrefListener, type BoolPrefStore } from './storageHelpers';
+import { LEGACY_STORAGE_ID, runLegacyStorageMigration } from './storageMigration';
 
 export const storage = createMMKV({
   id: 'trioevo-storage',
 });
 
-const LEGACY_STORAGE_ID = 'nshapes-storage';
-const STORAGE_BOOL_KEYS = new Set(['sound_enabled', 'music_enabled', 'colorblind_mode']);
-
-function remapLegacyStorageKey(key: string): string {
-  if (key.startsWith('nshapes_')) return `trioevo_${key.slice('nshapes_'.length)}`;
-  if (key.startsWith('nshapes:')) return `trioevo:${key.slice('nshapes:'.length)}`;
-  return key;
-}
-
-/** One-time silent migration from pre-rebrand MMKV/localStorage keys so existing saves are never lost. */
+/** One-time quota-safe, recovery-aware migration from pre-rebrand MMKV/localStorage keys. */
 export function migrateLegacyStorage(): void {
   try {
     const legacy = createMMKV({ id: LEGACY_STORAGE_ID });
-    const keys = legacy.getAllKeys();
-    for (const key of keys) {
-      const destKey = remapLegacyStorageKey(key);
-      if (!storage.contains(destKey)) {
-        const strVal = legacy.getString(key);
-        if (typeof strVal === 'string') {
-          if (STORAGE_BOOL_KEYS.has(destKey) && (strVal === 'true' || strVal === 'false')) {
-            storage.set(destKey, strVal === 'true');
-          } else {
-            storage.set(destKey, strVal);
-          }
-        } else {
-          const boolVal = legacy.getBoolean(key);
-          if (typeof boolVal === 'boolean') {
-            storage.set(destKey, boolVal);
-          } else {
-            const numVal = legacy.getNumber(key);
-            if (typeof numVal === 'number') storage.set(destKey, numVal);
-          }
-        }
-      }
-      legacy.remove(key);
+    let webLocalStorage: Storage | null = null;
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) webLocalStorage = window.localStorage;
+    } catch {
+      webLocalStorage = null;
     }
+    runLegacyStorageMigration(legacy, storage, webLocalStorage);
   } catch {
     // Migration must never block app startup
-  }
-
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const directPairs: readonly [string, string][] = [
-        ['nshapes_wardrobe_v1', 'trioevo_wardrobe_v1'],
-        ['nshapes:first_sub3_retry_nudge_seen', 'trioevo:first_sub3_retry_nudge_seen'],
-        ['nshapes:hud_inspect_tip_seen', 'trioevo:hud_inspect_tip_seen'],
-      ];
-      for (const [oldKey, newKey] of directPairs) {
-        const oldVal = window.localStorage.getItem(oldKey);
-        if (oldVal !== null) {
-          if (window.localStorage.getItem(newKey) === null) {
-            window.localStorage.setItem(newKey, oldVal);
-          }
-          window.localStorage.removeItem(oldKey);
-        }
-      }
-    } catch {
-      // Ignore private-browsing / quota errors
-    }
   }
 }
 

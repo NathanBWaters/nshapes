@@ -1,6 +1,6 @@
 {
   "name": "trioevo",
-  "version": "0.1.405",
+  "version": "0.1.406",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
