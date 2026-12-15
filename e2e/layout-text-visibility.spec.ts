@@ -851,4 +851,86 @@ test.describe('Mobile Text Visibility & Zero-Clipping Guardrails', () => {
       }
     }
   });
+
+  test('Starfall Summit Setup (3 tabs) and Pre-Fight Briefing (4 tabs) are evenly sized, icon-over-label, uncluttered, and never ellipsis on 320px, 375px, and 393px phones', async ({ page }) => {
+    test.setTimeout(90_000);
+    const setupTabIds = ['spire-mode-solo', 'spire-tab-daily', 'spire-mode-coop'] as const;
+    const previewTabIds = ['spire-preview-tab-briefing', 'spire-preview-tab-enemy', 'spire-preview-tab-goals', 'spire-preview-tab-gear'] as const;
+
+    const assertFolderTabGroup = async (ids: readonly string[], label: string) => {
+      const tabs = await page.evaluate((tabIds) => {
+        return tabIds.map(id => {
+          const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+          if (!el) return null;
+          const rect = el.getBoundingClientRect();
+          const svg = el.querySelector('svg');
+          const svgRect = svg?.getBoundingClientRect() ?? null;
+          const textEls = Array.from(el.querySelectorAll<HTMLElement>('*')).filter(child => {
+            if (child.closest('svg')) return false;
+            const directText = Array.from(child.childNodes)
+              .filter(n => n.nodeType === Node.TEXT_NODE)
+              .map(n => n.textContent?.trim() ?? '')
+              .join('');
+            return directText.length > 0;
+          });
+          return {
+            id,
+            text: (el.textContent ?? '').trim(),
+            width: rect.width,
+            iconWidth: svgRect?.width ?? 0,
+            iconHeight: svgRect?.height ?? 0,
+            iconBottom: svgRect?.bottom ?? 0,
+            labels: textEls.map(t => {
+              const r = t.getBoundingClientRect();
+              return { text: (t.textContent ?? '').trim(), scrollWidth: t.scrollWidth, clientWidth: t.clientWidth, top: r.top };
+            }),
+          };
+        });
+      }, [...ids]);
+
+      expect(tabs.every(Boolean), `${label}: all tabs rendered`).toBe(true);
+      const widths = tabs.map(t => t!.width);
+      const spread = Math.max(...widths) - Math.min(...widths);
+      expect(spread, `${label}: even widths (${widths.map(w => w.toFixed(1)).join(', ')})`).toBeLessThanOrEqual(2);
+
+      for (const tab of tabs) {
+        expect(tab!.text, `${label} ${tab!.id} no (x/y) clutter`).not.toMatch(/\(\d+\/\d+\)/);
+        expect(tab!.iconWidth, `${label} ${tab!.id} big icon width`).toBeGreaterThanOrEqual(20);
+        expect(tab!.iconHeight, `${label} ${tab!.id} big icon height`).toBeGreaterThanOrEqual(20);
+        expect(tab!.labels.length, `${label} ${tab!.id} single caption`).toBeGreaterThanOrEqual(1);
+        const lbl = tab!.labels[0];
+        expect(lbl.scrollWidth, `${label} ${tab!.id} "${lbl.text}" must not truncate`).toBeLessThanOrEqual(lbl.clientWidth + 1);
+        expect(lbl.top, `${label} ${tab!.id} label sits below icon`).toBeGreaterThanOrEqual(tab!.iconBottom - 2);
+      }
+    };
+
+    for (const vp of [
+      { width: 393, height: 852 },
+      { width: 375, height: 667 },
+      { width: 320, height: 568 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto('/dev/spire');
+      await expect(page.getByTestId('spire-setup')).toBeVisible({ timeout: 25000 });
+      await page.waitForTimeout(300);
+      await assertFolderTabGroup(setupTabIds, `SpireSetup (${vp.width}px)`);
+
+      await page.goto('/dev/spire?start=true&fighter=Orange%20Tabby&seed=4242');
+      await expect(page.getByTestId('spire-map')).toBeVisible({ timeout: 25000 });
+      await page.locator('[data-testid^="spire-node-"]').first().click({ force: true });
+      await expect(page.getByTestId('spire-encounter-preview')).toBeVisible({ timeout: 15000 });
+      await page.waitForTimeout(300);
+
+      for (const activeId of previewTabIds) {
+        if (activeId !== 'spire-preview-tab-briefing') {
+          await page.getByTestId(activeId).click();
+          await page.waitForTimeout(200);
+        }
+        await assertFolderTabGroup(previewTabIds, `SpireEncounterPreview ${activeId} (${vp.width}px)`);
+        if (vp.width >= 375) {
+          await assertAllTextVisible(page, `Summit Preview ${activeId} (${vp.width}x${vp.height})`);
+        }
+      }
+    }
+  });
 });

@@ -4,7 +4,7 @@
  * tabs, crew row formations, and shared cardstock styles across `src/spire/components/`.
  */
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Icon, { type IconName } from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon, PaperSurface, TornBanner, type CraftIconName } from '@/components/papercraft';
@@ -301,6 +301,7 @@ export interface SpireFolderTabItem<T extends string> {
   icon: CraftIconName;
   iconSize?: number;
   badge?: string;
+  accessibilityLabel?: string;
   testID: string;
 }
 
@@ -310,6 +311,7 @@ export function SpireFolderTabs<T extends string>({
   activeId,
   onSelect,
   compact = false,
+  layout = 'stacked',
   testID,
   showShelfRule = false,
   innerStyle,
@@ -320,24 +322,35 @@ export function SpireFolderTabs<T extends string>({
   activeId: T;
   onSelect: (id: T) => void;
   compact?: boolean;
+  layout?: 'stacked' | 'inline';
   testID?: string;
   showShelfRule?: boolean;
   innerStyle?: StyleProp<ViewStyle>;
   containerStyle?: StyleProp<ViewStyle>;
   overlay?: React.ReactNode;
 }): React.ReactElement {
+  const { width: winW } = useWindowDimensions();
+  const isNarrow = winW > 0 && winW < 360;
+  const isStacked = layout === 'stacked';
+  const isFourPlus = tabs.length >= 4;
+  const defaultIconSize = isStacked
+    ? (isNarrow || tabs.length >= 5 ? 22 : isFourPlus || compact ? 25 : 26)
+    : (compact || isNarrow ? 15 : 17);
+
   return (
     <View style={containerStyle} testID={testID}>
       <View style={innerStyle} accessibilityRole="tablist">
-        <View style={spireUiStyles.nb3TabsRow}>
+        <View style={[spireUiStyles.nb3TabsRow, isFourPlus && spireUiStyles.nb3TabsRowFour]}>
           {tabs.map(item => {
             const active = activeId === item.id;
             const slice = active ? NB3_SUMMIT_SLICES.tabActive : NB3_SUMMIT_SLICES.tabInactive;
+            const hasBadge = Boolean(item.badge);
             return (
               <Pressable
                 key={item.id}
                 testID={item.testID}
                 accessibilityRole="tab"
+                accessibilityLabel={item.accessibilityLabel ?? item.label}
                 accessibilityState={{ selected: active }}
                 hitSlop={{ top: 6, bottom: 4, left: 2, right: 2 }}
                 onPress={() => onSelect(item.id)}
@@ -345,8 +358,13 @@ export function SpireFolderTabs<T extends string>({
                   WEB_POINTER,
                   WEB_TAP_CLEAN,
                   spireUiStyles.nb3TabBtn,
-                  compact && spireUiStyles.nb3TabBtnCompact,
-                  active ? spireUiStyles.nb3TabActive : spireUiStyles.nb3TabInactive,
+                  isStacked
+                    ? (compact || isFourPlus ? spireUiStyles.nb3TabBtnStackedCompact : spireUiStyles.nb3TabBtnStacked)
+                    : (compact ? spireUiStyles.nb3TabBtnCompact : spireUiStyles.nb3TabBtnInline),
+                  isNarrow && isStacked && spireUiStyles.nb3TabBtnStackedNarrow,
+                  active
+                    ? (isStacked ? spireUiStyles.nb3TabActiveStacked : spireUiStyles.nb3TabActive)
+                    : (isStacked ? spireUiStyles.nb3TabInactiveStacked : spireUiStyles.nb3TabInactive),
                   pressed && { opacity: 0.9 },
                 ]}
               >
@@ -356,24 +374,56 @@ export function SpireFolderTabs<T extends string>({
                   edgeWidth={slice.edgeWidth}
                   style={spireUiStyles.plateFill}
                 />
-                <View style={spireUiStyles.nb3TabLabelRow}>
-                  <CraftIcon name={item.icon} size={item.iconSize ?? (compact ? 15 : 17)} />
-                  <Text
-                    style={[
-                      spireUiStyles.nb3TabLabel,
-                      compact && spireUiStyles.nb3TabLabelCompact,
-                      !active && spireUiStyles.nb3TabLabelInactive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {item.label}
-                  </Text>
-                  {item.badge ? (
-                    <View style={spireUiStyles.nb3TabBadge}>
-                      <Text style={spireUiStyles.nb3TabBadgeText}>{item.badge}</Text>
+                {isStacked ? (
+                  <View style={spireUiStyles.nb3TabLabelCol}>
+                    <View style={!active && spireUiStyles.nb3TabIconInactive}>
+                      <CraftIcon name={item.icon} size={item.iconSize ?? defaultIconSize} />
                     </View>
-                  ) : null}
-                </View>
+                    <Text
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                      style={[
+                        spireUiStyles.nb3TabLabel,
+                        spireUiStyles.nb3TabLabelStacked,
+                        !compact && !isFourPlus && !isNarrow && spireUiStyles.nb3TabLabelStackedRegular,
+                        isNarrow && spireUiStyles.nb3TabLabelStackedNarrow,
+                        !active && spireUiStyles.nb3TabLabelInactive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {item.label}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={spireUiStyles.nb3TabLabelRow}>
+                    <View style={!active && spireUiStyles.nb3TabIconInactive}>
+                      <CraftIcon name={item.icon} size={item.iconSize ?? defaultIconSize} />
+                    </View>
+                    <Text
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}
+                      style={[
+                        spireUiStyles.nb3TabLabel,
+                        compact && spireUiStyles.nb3TabLabelCompact,
+                        !active && spireUiStyles.nb3TabLabelInactive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {item.label}
+                    </Text>
+                    {hasBadge ? (
+                      <View style={spireUiStyles.nb3TabBadge}>
+                        <Text numberOfLines={1} style={spireUiStyles.nb3TabBadgeText}>{item.badge}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                )}
+
+                {hasBadge && isStacked ? (
+                  <View pointerEvents="none" style={[spireUiStyles.nb3TabCornerBadge, active && spireUiStyles.nb3TabCornerBadgeActive]}>
+                    <Text numberOfLines={1} style={spireUiStyles.nb3TabCornerBadgeText}>{item.badge}</Text>
+                  </View>
+                ) : null}
               </Pressable>
             );
           })}
@@ -413,16 +463,35 @@ export const spireUiStyles = StyleSheet.create({
   fullPill: { backgroundColor: PAPER.goldBanner, borderWidth: 1, borderStyle: 'dashed', borderColor: PAPER.goldDark, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1.5 },
   fullPillText: { fontFamily: DISPLAY_FONT, fontSize: 10, fontWeight: '900', letterSpacing: 0.5, color: '#6D460A' },
   nb3TabsRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
-  nb3TabBtn: { flex: 1, position: 'relative', minHeight: 38, paddingHorizontal: 10, paddingVertical: 7, alignItems: 'center', justifyContent: 'center' },
+  nb3TabsRowFour: { gap: 4 },
+  nb3TabBtn: { flex: 1, flexBasis: 0, minWidth: 0, position: 'relative', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  nb3TabBtnInline: { minHeight: 38, paddingHorizontal: 10, paddingVertical: 7 },
   nb3TabBtnCompact: { minHeight: 34, paddingHorizontal: 6, paddingVertical: 5 },
+  nb3TabBtnStacked: { minHeight: 58, paddingTop: 7, paddingBottom: 6, paddingHorizontal: 5 },
+  nb3TabBtnStackedCompact: { minHeight: 54, paddingTop: 6, paddingBottom: 5, paddingHorizontal: 3 },
+  nb3TabBtnStackedNarrow: { paddingHorizontal: 2 },
   nb3TabActive: { zIndex: 6, marginBottom: -3, paddingBottom: 10 },
+  nb3TabActiveStacked: { zIndex: 6, marginBottom: -3, paddingBottom: 9 },
   nb3TabInactive: { zIndex: 1, marginTop: 4, minHeight: 34 },
+  nb3TabInactiveStacked: { zIndex: 1, marginTop: 4 },
+  nb3TabIconInactive: { opacity: 0.78 },
+  nb3TabLabelCol: { position: 'relative', zIndex: 2, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, width: '100%' },
   nb3TabLabelRow: { position: 'relative', zIndex: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, maxWidth: '100%' },
   nb3TabLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: PAPER.ink, letterSpacing: 0.15 },
   nb3TabLabelCompact: { fontSize: 12 },
-  nb3TabLabelInactive: { color: '#4B3A2C' },
+  nb3TabLabelStacked: { fontSize: 11, lineHeight: 13, letterSpacing: 0.1, textAlign: 'center', maxWidth: '100%' },
+  nb3TabLabelStackedRegular: { fontSize: 11.5, lineHeight: 14 },
+  nb3TabLabelStackedNarrow: { letterSpacing: 0 },
+  nb3TabLabelInactive: { color: '#5C4A3A', fontWeight: '800' },
   nb3TabBadge: { backgroundColor: PAPER.creamDeep, borderColor: PAPER.kraftDark, borderWidth: 1, borderRadius: 6, paddingHorizontal: 4, paddingVertical: 0.5 },
-  nb3TabBadgeText: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', color: PAPER.ink },
+  nb3TabBadgeText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink },
+  nb3TabCornerBadge: {
+    position: 'absolute', top: 4, right: 5, zIndex: 10, minWidth: 16,
+    paddingHorizontal: 4, paddingVertical: 0.5, borderRadius: 999, borderWidth: 1,
+    borderColor: PAPER.kraftDark, backgroundColor: PAPER.cream, alignItems: 'center', justifyContent: 'center',
+  },
+  nb3TabCornerBadgeActive: { backgroundColor: PAPER.goldLight, borderColor: PAPER.goldEdge },
+  nb3TabCornerBadgeText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 11, lineHeight: 12, fontWeight: '900', color: PAPER.ink },
   tabShelfRule: { height: 3.5, width: '100%', alignSelf: 'center', backgroundColor: PAPER.cream, borderBottomWidth: 1.5, borderBottomColor: 'rgba(38, 26, 17, 0.56)', marginTop: -1, zIndex: 4 },
   roundPaperBtn: {
     width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderBottomWidth: 3,

@@ -141,12 +141,23 @@ describe('Before-Battle & Post-Battle Chrome Unification', () => {
     expect(spireView.getByTestId('spire-preview-hp')).toBeTruthy();
     expect(spireView.getByTestId('preview-tabs')).toBeTruthy();
     expect(spireView.getByTestId('spire-preview-tab-briefing')).toBeTruthy();
+    expect(spireView.getByTestId('spire-preview-tab-enemy')).toBeTruthy();
+    expect(spireView.getByTestId('spire-preview-tab-goals')).toBeTruthy();
     expect(spireView.getByTestId('spire-preview-tab-gear')).toBeTruthy();
+    expect(spireView.getByTestId('spire-preview-brief-pane')).toBeTruthy();
     expect(spireView.getByTestId('spire-preview-parry')).toBeTruthy();
-    expect(spireView.getByTestId('spire-preview-challenges')).toBeTruthy();
     expect(spireView.getByTestId('preview-loadout-summary')).toBeTruthy();
     expect(spireView.getByTestId('spire-enter-fight')).toBeTruthy();
 
+    fireEvent.press(spireView.getByTestId('spire-preview-tab-goals'));
+    expect(spireView.getByTestId('spire-preview-goals-pane')).toBeTruthy();
+    expect(spireView.getByTestId('spire-preview-main-objective')).toBeTruthy();
+    expect(spireView.getByTestId('spire-preview-challenges')).toBeTruthy();
+
+    fireEvent.press(spireView.getByTestId('spire-preview-tab-enemy'));
+    expect(spireView.getByTestId('spire-preview-enemy-pane')).toBeTruthy();
+
+    fireEvent.press(spireView.getByTestId('spire-preview-tab-briefing'));
     fireEvent.press(spireView.getByTestId('preview-open-loadout'));
     expect(spireView.getByTestId('spire-preview-belt')).toBeTruthy();
 

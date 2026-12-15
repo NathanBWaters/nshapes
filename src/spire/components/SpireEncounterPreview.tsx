@@ -1,5 +1,6 @@
 /**
- * Starfall Summit — Adventure-Style Pre-Fight Briefing Screen (`Briefing` | `Weapon Belt`).
+ * Starfall Summit — Adventure-Style 4-Tab Pre-Fight Briefing Screen
+ * (`Brief` | `Enemy` | `Goals` | `Belt`).
  * Reuses `BattleBriefingChrome`, `SpireFolderTabs`, and `SpireBeltBar` (`variant="seam"`).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import type { IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { CraftIcon, PaperRibbon, PaperSurface, PaperTextureLayer, StitchedButton, type CraftIconName } from '@/components/papercraft';
 import { NineSlicePlate } from '@/components/papercraft/NineSlicePlate';
-import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_METRICS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
+import { NB3_SUMMIT_ASSETS, NB3_SUMMIT_SLICES } from '@/components/papercraft/nb3SummitAssets';
 import { sfx } from '@/audio';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { useColorblind } from '@/utils/cardColors';
@@ -256,7 +257,7 @@ interface Props {
   onBack?: () => void;
 }
 
-type PreviewTab = 'briefing' | 'gear';
+type PreviewTab = 'briefing' | 'enemy' | 'goals' | 'gear';
 
 const SpireEncounterPreview: React.FC<Props> = ({
   run,
@@ -275,6 +276,9 @@ const SpireEncounterPreview: React.FC<Props> = ({
   const isNarrow = winW > 0 && winW < 360;
   const wideFrame = winW > 540;
   const [tab, setTab] = useState<PreviewTab>('briefing');
+  useEffect(() => {
+    setTab('briefing');
+  }, [encounter.id]);
   const biome = getBiome(encounter.biome);
   const foeDef = encounter.foes[0];
   const foe = foeDisplay(foeDef);
@@ -346,12 +350,61 @@ const SpireEncounterPreview: React.FC<Props> = ({
   const foliage = HEADER_FOLIAGE_PALETTES[encounter.biome] ?? HEADER_FOLIAGE_PALETTES.woods;
   const isLightCanopy = encounter.biome === 'woods' || encounter.biome === 'meadow';
 
+  const isCompactHeaderTab = tab !== 'briefing';
+  const slimHeader = isShortLandscape || isCompactHeaderTab;
+
   const folderTabs = useMemo<readonly SpireFolderTabItem<PreviewTab>[]>(
     () => [
-      { id: 'briefing', label: 'Briefing', icon: 'book', iconSize: isShortLandscape ? 15 : 17, testID: 'spire-preview-tab-briefing' },
-      { id: 'gear', label: `My Gear (${run.weapons.length}/${MAX_SUMMIT_WEAPONS})`, icon: 'gear', iconSize: isShortLandscape ? 15 : 17, testID: 'spire-preview-tab-gear' },
+      {
+        id: 'briefing',
+        label: 'Brief',
+        icon: 'book',
+        accessibilityLabel: 'Battle Brief',
+        testID: 'spire-preview-tab-briefing',
+      },
+      {
+        id: 'enemy',
+        label: 'Enemy',
+        icon: 'skull',
+        accessibilityLabel: encounter.foes.length > 1 ? `Enemy, ${encounter.foes.length} waves` : 'Enemy details',
+        testID: 'spire-preview-tab-enemy',
+      },
+      {
+        id: 'goals',
+        label: 'Goals',
+        icon: 'star',
+        accessibilityLabel: challenges.length > 0 ? `Goals and ${challenges.length} bonus challenges` : 'Goals and rewards',
+        testID: 'spire-preview-tab-goals',
+      },
+      {
+        id: 'gear',
+        label: 'Belt',
+        icon: 'briefcase',
+        accessibilityLabel: `Weapon Belt, ${run.weapons.length} of ${MAX_SUMMIT_WEAPONS} slots equipped`,
+        testID: 'spire-preview-tab-gear',
+      },
     ],
-    [run.weapons.length, isShortLandscape],
+    [encounter.foes.length, challenges.length, run.weapons.length],
+  );
+
+  const spoilsPillsEl = (
+    <>
+      <View style={st.lootPill}>
+        <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={6} />
+        <CraftIcon name="coin" size={16} />
+        <Text style={st.lootCoinText}>{formatCoins(encounter.coinReward)}</Text>
+      </View>
+      <View style={st.lootPill}>
+        <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={6} />
+        <Text style={st.lootText}>{isFinalCampaignBoss ? 'Summit Victory' : 'Weapon Draft'}</Text>
+      </View>
+      {encounter.kind === 'elite' && (
+        <View style={[st.lootPill, st.lootPillEvo]} testID="spire-preview-elite-evo">
+          <CraftIcon name="sparkles" size={14} />
+          <Text style={st.evoLootText}>Evolution (1 of 3)</Text>
+        </View>
+      )}
+    </>
   );
 
   return (
@@ -364,14 +417,14 @@ const SpireEncounterPreview: React.FC<Props> = ({
       </View>
 
       <View style={[st.sheet, wideFrame && st.sheetFramed, isShortLandscape && st.sheetCompactLandscape]}>
-        <View style={[st.headerShell, isShortLandscape && st.headerShellCompact]}>
-          <View style={st.forestHeaderRow}>
+        <View style={[st.headerShell, slimHeader && st.headerShellCompact]}>
+          <View style={[st.forestHeaderRow, slimHeader && st.forestHeaderRowCompact]}>
             <View style={st.forestStandeeHost}>
-              <View pointerEvents="none" style={st.forestStandeeShadow} />
+              {!slimHeader && <View pointerEvents="none" style={st.forestStandeeShadow} />}
               <EnemyAvatar
                 testID="preview-enemy-avatar"
                 enemy={foe}
-                size={isShortLandscape ? 56 : encounter.kind === 'boss' ? 96 : 92}
+                size={slimHeader ? (isNarrow ? 44 : 52) : encounter.kind === 'boss' ? 96 : 92}
                 mood={encounter.kind === 'boss' ? 'enraged' : 'menacing'}
                 variant="closeup"
                 lightweight
@@ -379,11 +432,13 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 interactive
               />
             </View>
-            <View style={st.forestHeaderCopy}>
-              <Text style={[st.forestEyebrow, !isLightCanopy && st.forestEyebrowDark]} numberOfLines={1}>{eyebrow}</Text>
-              <View style={st.forestTitlePlate}>
+            <View style={[st.forestHeaderCopy, slimHeader && st.forestHeaderCopyCompact]}>
+              {!slimHeader && (
+                <Text style={[st.forestEyebrow, !isLightCanopy && st.forestEyebrowDark]} numberOfLines={1}>{eyebrow}</Text>
+              )}
+              <View style={[st.forestTitlePlate, slimHeader && st.forestTitlePlateCompact]}>
                 <PaperTextureLayer tone="cream" opacity={0.48} borderRadius={4} />
-                <Text style={[st.forestTitle, { fontSize: scaleText(isShortLandscape ? 16 : 19.5, textScale) }]} numberOfLines={1}>
+                <Text style={[st.forestTitle, { fontSize: scaleText(slimHeader ? (isNarrow ? 14.5 : 16) : 19.5, textScale) }]} numberOfLines={1}>
                   {formatVsFoe(foe.name)}
                 </Text>
               </View>
@@ -396,7 +451,7 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 </PaperRibbon>
                 <View style={st.difficultyPaperPill}><Skulls n={encounter.difficulty} /></View>
               </View>
-              {!isShortLandscape && foeTaunt ? (
+              {!slimHeader && foeTaunt ? (
                 <Text style={[st.forestTaunt, !isLightCanopy && st.forestTauntDark, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={2}>
                   “{foeTaunt}”
                 </Text>
@@ -409,21 +464,15 @@ const SpireEncounterPreview: React.FC<Props> = ({
           <SpireFolderTabs
             tabs={folderTabs}
             activeId={tab}
-            compact={isShortLandscape}
+            compact={isShortLandscape || folderTabs.length >= 4}
+            layout={isShortLandscape ? 'inline' : 'stacked'}
             testID="preview-tabs"
-            containerStyle={st.tabsRowHost}
+            containerStyle={[st.tabsRowHost, isNarrow && st.tabsRowHostNarrow]}
             onSelect={nextKey => {
               if (nextKey === tab) return;
               sfx('click');
               setTab(nextKey);
             }}
-            overlay={
-              tab === 'gear' && !isShortLandscape ? (
-                <View pointerEvents="none" style={st.gearTabWashiWrap}>
-                  <Image source={NB3_SUMMIT_ASSETS.washiStripe} resizeMode="contain" accessibilityIgnoresInvertColors style={spireUiStyles.fullImg} />
-                </View>
-              ) : null
-            }
           />
 
           <View style={[st.folderSheetOuter, isNarrow && st.folderSheetOuterNarrow]}>
@@ -444,8 +493,8 @@ const SpireEncounterPreview: React.FC<Props> = ({
                 isShortLandscape && BATTLE_BRIEFING_STYLES.bodyCompactLandscape,
               ]}
             >
-              {tab === 'briefing' ? (
-                <>
+              {tab === 'briefing' && (
+                <View style={st.paneStack} testID="spire-preview-brief-pane">
                   {isShortLandscape && foeTaunt ? (
                     <View style={[BATTLE_BRIEFING_STYLES.bubble, BATTLE_BRIEFING_STYLES.bubbleInline]}>
                       <Text style={[BATTLE_BRIEFING_STYLES.bubbleText, { fontSize: scaleText(12.5, textScale) }]}>
@@ -460,6 +509,11 @@ const SpireEncounterPreview: React.FC<Props> = ({
                     dimensions={encounterDimensions}
                     narrow={isNarrow}
                   />
+
+                  <SpotlightTarget id="spire:preview-parry" scrollRef={scrollRef}>
+                    <SummitParryCard spec={encounter.parry} isNew={isNewParry} testID="spire-preview-parry" />
+                  </SpotlightTarget>
+
                   <SummitFoeTrickStrip foe={foe} />
 
                   {encounter.prepHint && (
@@ -471,9 +525,84 @@ const SpireEncounterPreview: React.FC<Props> = ({
                     </View>
                   )}
 
-                  <SpotlightTarget id="spire:preview-parry" scrollRef={scrollRef}>
-                    <SummitParryCard spec={encounter.parry} isNew={isNewParry} testID="spire-preview-parry" />
-                  </SpotlightTarget>
+                  <View style={st.spoilsSection}>
+                    <PaperRibbon label="VICTORY SPOILS" tone="cream" notches="right" stitched size="xs" style={st.spoilsRibbon} textStyle={st.spoilsRibbonText} />
+                    <View style={st.lootStrip}>
+                      <PaperTextureLayer tone="kraft" opacity={0.3} blendMode="multiply" borderRadius={8} />
+                      {spoilsPillsEl}
+                    </View>
+                  </View>
+
+                  <BattleLoadoutSummaryCard
+                    fighter={run.fighter}
+                    subtitle={hasUnderstudy ? 'Tap to inspect or reorder' : 'Tap to inspect gear'}
+                    onOpenLoadout={() => setTab('gear')}
+                    slots={summarySlots}
+                    synergies={beltSynergies}
+                    synergiesTestID="spire-preview-synergy"
+                    showEvolutionStatus
+                    armedEvoCount={armedEvoCount}
+                  />
+                </View>
+              )}
+
+              {tab === 'enemy' && (
+                <View style={st.paneStack} testID="spire-preview-enemy-pane">
+                  <PaperSurface tone="cream" stitched stitchInset={3.5} radius={12} elevation="sm" borderColor="#CEBC9E" contentStyle={st.enemyHeroCard}>
+                    <View style={st.enemyHeroTop}>
+                      <View style={st.enemyHeroAvatarWrap}>
+                        <EnemyAvatar
+                          enemy={foe}
+                          size={78}
+                          mood={encounter.kind === 'boss' ? 'enraged' : 'menacing'}
+                          variant="closeup"
+                          showStandeeBase={false}
+                          lightweight
+                          interactive
+                        />
+                      </View>
+                      <View style={st.enemyHeroMeta}>
+                        <View style={st.enemyBadgeRow}>
+                          <PaperRibbon
+                            tone={encounter.kind === 'boss' ? 'crimson' : encounter.kind === 'elite' ? 'purple' : 'sage'}
+                            notches="right"
+                            size="xs"
+                            label={encounter.kind === 'boss' ? 'BOSS' : encounter.kind === 'elite' ? 'ELITE' : biome.name.toUpperCase()}
+                          />
+                          <View style={st.difficultyPaperPill}><Skulls n={encounter.difficulty} /></View>
+                        </View>
+                        <Text style={st.enemyHeroName} numberOfLines={2}>{foe.name}</Text>
+                        <View style={st.enemyHpRow}>
+                          <CraftIcon name="swords" size={14} />
+                          <Text style={st.enemyHpValue}>{displayFoeHp.toLocaleString()} Health</Text>
+                        </View>
+                        {foeTaunt ? <Text style={st.enemyHeroTaunt}>“{foeTaunt}”</Text> : null}
+                      </View>
+                    </View>
+                  </PaperSurface>
+
+                  {encounter.prepHint && (
+                    <View testID="spire-preview-overlord-prep" style={st.overlordPrepCard}>
+                      <Text style={st.overlordPrepEyebrow}>
+                        FINALE OVERLORD · {(encounter.bossArchetype ?? 'SUPREME CHALLENGE').toUpperCase()}
+                      </Text>
+                      <Text style={st.overlordPrepBody}>{encounter.prepHint}</Text>
+                    </View>
+                  )}
+
+                  <View style={st.enemySectionBlock} testID="spire-preview-enemy-abilities">
+                    <Text style={BATTLE_BRIEFING_STYLES.section}>ENEMY ABILITIES &amp; TRICKS</Text>
+                    {foe.ability ? (
+                      <SummitFoeTrickStrip foe={foe} />
+                    ) : (
+                      <View style={st.enemyCalmNote}>
+                        <CraftIcon name="shield" size={16} />
+                        <Text style={st.enemyCalmNoteText}>Straight-up fight — no special board tricks from this enemy.</Text>
+                      </View>
+                    )}
+                  </View>
+
+                  <SummitParryCard spec={encounter.parry} isNew={isNewParry} testID="spire-enemy-parry" />
 
                   {encounter.hazards && <HazardNotices hazards={encounter.hazards} testID="spire-preview-hazards" />}
                   {(encounterDimensions || encounter.shadingSurge) && (
@@ -484,30 +613,31 @@ const SpireEncounterPreview: React.FC<Props> = ({
                       testID="spire-preview-dimensions"
                     />
                   )}
+                </View>
+              )}
 
-                  <View style={st.spoilsSection}>
-                    <PaperRibbon label="VICTORY SPOILS" tone="cream" notches="right" stitched size="xs" style={st.spoilsRibbon} textStyle={st.spoilsRibbonText} />
-                    <View style={st.lootStrip}>
-                      <PaperTextureLayer tone="kraft" opacity={0.3} blendMode="multiply" borderRadius={8} />
-                      <View style={st.lootPill}>
-                        <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={6} />
-                        <CraftIcon name="coin" size={16} />
-                        <Text style={st.lootCoinText}>{formatCoins(encounter.coinReward)}</Text>
+              {tab === 'goals' && (
+                <View style={st.paneStack} testID="spire-preview-goals-pane">
+                  <View style={st.objectiveSection} testID="spire-preview-main-objective">
+                    <View style={st.objectiveHeaderRow}>
+                      <Text style={BATTLE_BRIEFING_STYLES.section}>MAIN OBJECTIVE</Text>
+                      <View style={st.objectiveStatusPill}>
+                        <Text style={st.objectiveStatusText}>TO ADVANCE</Text>
                       </View>
-                      <View style={st.lootPill}>
-                        <PaperTextureLayer tone="cream" opacity={0.44} borderRadius={6} />
-                        <Text style={st.lootText}>{isFinalCampaignBoss ? 'Summit Victory' : 'Weapon Draft'}</Text>
-                      </View>
-                      {encounter.kind === 'elite' && (
-                        <View style={[st.lootPill, st.lootPillEvo]} testID="spire-preview-elite-evo">
-                          <CraftIcon name="sparkles" size={14} />
-                          <Text style={st.evoLootText}>Evolution (1 of 3)</Text>
-                        </View>
-                      )}
                     </View>
+                    <BattleGoalCard
+                      leading={<CraftIcon name="target" size={22} />}
+                      text={`Defeat ${foe.name}`}
+                      subtext={
+                        isFinalCampaignBoss
+                          ? 'Conquer the Summit Boss to claim victory!'
+                          : 'Win to climb higher & claim your Victory Spoils'
+                      }
+                      footer={spoilsPillsEl}
+                    />
                   </View>
 
-                  {challenges.length > 0 && (
+                  {challenges.length > 0 ? (
                     <View style={st.challengesBox} testID="spire-preview-challenges">
                       <BattleGoalsHeader title="BONUS CHALLENGES" />
                       {challenges.map(ch => (
@@ -520,21 +650,17 @@ const SpireEncounterPreview: React.FC<Props> = ({
                         />
                       ))}
                     </View>
+                  ) : (
+                    <View style={st.enemyCalmNote}>
+                      <CraftIcon name="star" size={16} />
+                      <Text style={st.enemyCalmNoteText}>Defeat this foe to advance up the Summit and draft your next upgrade.</Text>
+                    </View>
                   )}
+                </View>
+              )}
 
-                  <BattleLoadoutSummaryCard
-                    fighter={run.fighter}
-                    subtitle={hasUnderstudy ? 'Tap to inspect or reorder' : 'Tap to inspect gear'}
-                    onOpenLoadout={() => setTab('gear')}
-                    slots={summarySlots}
-                    synergies={beltSynergies}
-                    synergiesTestID="spire-preview-synergy"
-                    showEvolutionStatus
-                    armedEvoCount={armedEvoCount}
-                  />
-                </>
-              ) : (
-                <View style={st.gearStack}>
+              {tab === 'gear' && (
+                <View style={st.gearStack} testID="spire-preview-belt-pane">
                   <SpireBeltBar
                     run={run}
                     variant="seam"
@@ -649,11 +775,13 @@ const st = StyleSheet.create({
   sheetFramed: { borderLeftWidth: 2, borderRightWidth: 2, borderColor: PAPER.kraftRim },
   sheetCompactLandscape: { maxWidth: 640 },
   headerShell: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 5 },
-  headerShellCompact: { paddingVertical: 3 },
+  headerShellCompact: { paddingVertical: 4 },
   forestHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  forestHeaderRowCompact: { gap: 8 },
   forestStandeeHost: { position: 'relative', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   forestStandeeShadow: { position: 'absolute', bottom: 2, width: 68, height: 11, borderRadius: 999, backgroundColor: 'rgba(26, 38, 22, 0.28)' },
   forestHeaderCopy: { flex: 1, minWidth: 0, gap: 3.5 },
+  forestHeaderCopyCompact: { gap: 2.5 },
   forestEyebrow: { fontFamily: DISPLAY_FONT, fontSize: 10.5, fontWeight: '900', letterSpacing: 0.9, color: '#223621' },
   forestEyebrowDark: { color: PAPER.cream },
   forestTitlePlate: {
@@ -661,6 +789,7 @@ const st = StyleSheet.create({
     borderWidth: 1, borderBottomWidth: 2, borderColor: '#D6C4A4', borderBottomColor: '#BDA782',
     paddingHorizontal: 9, paddingVertical: 2, overflow: 'hidden', ...PAPER_SHADOW.sm,
   },
+  forestTitlePlateCompact: { paddingHorizontal: 7, paddingVertical: 1.5 },
   forestTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.ink, letterSpacing: -0.2 },
   forestMetaRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   hpRibbonRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -669,8 +798,32 @@ const st = StyleSheet.create({
   forestTaunt: { fontFamily: BODY_FONT, fontStyle: 'italic', fontWeight: '700', color: '#243723' },
   forestTauntDark: { color: PAPER.cream },
   folderShell: { flex: 1, minHeight: 0, position: 'relative', paddingTop: 2, overflow: 'visible' },
-  tabsRowHost: { position: 'relative', zIndex: 6, paddingHorizontal: 18, marginBottom: -13, overflow: 'visible' },
-  gearTabWashiWrap: { position: 'absolute', top: -8, right: 42, width: 66, aspectRatio: NB3_SUMMIT_METRICS.washiStripeAspect, transform: [{ rotate: '-3deg' }], zIndex: 12 },
+  tabsRowHost: { position: 'relative', zIndex: 6, paddingHorizontal: 14, marginBottom: -13, overflow: 'visible' },
+  tabsRowHostNarrow: { paddingHorizontal: 10 },
+  paneStack: { gap: 6.5 },
+  enemyHeroCard: { padding: 10 },
+  enemyHeroTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  enemyHeroAvatarWrap: { width: 80, height: 80, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  enemyHeroMeta: { flex: 1, minWidth: 0, gap: 3.5 },
+  enemyBadgeRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  enemyHeroName: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontSize: 17, fontWeight: '900', color: PAPER.ink },
+  enemyHpRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  enemyHpValue: { fontFamily: DISPLAY_FONT, fontSize: 12.5, fontWeight: '900', color: '#A12B25', fontVariant: ['tabular-nums'] },
+  enemyHeroTaunt: { fontFamily: BODY_FONT, fontStyle: 'italic', fontSize: 12, lineHeight: 16, color: PAPER.inkMuted },
+  enemySectionBlock: { gap: 4.5 },
+  enemyCalmNote: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: PAPER.creamDeep,
+    borderRadius: 10, borderWidth: 1.25, borderStyle: 'dashed', borderColor: '#CFC0A4',
+    paddingHorizontal: 10, paddingVertical: 8,
+  },
+  enemyCalmNoteText: { flex: 1, fontFamily: BODY_FONT, fontSize: 12, fontWeight: '700', color: PAPER.inkMuted, lineHeight: 16 },
+  objectiveSection: { gap: 4.5 },
+  objectiveHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  objectiveStatusPill: {
+    backgroundColor: '#FFF3C7', borderRadius: 999, borderWidth: 1.25, borderColor: PAPER.goldEdge,
+    paddingHorizontal: 8, paddingVertical: 2,
+  },
+  objectiveStatusText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.6, color: '#784E10' },
   folderSheetOuter: { flex: 1, minHeight: 0, position: 'relative', paddingHorizontal: 15, paddingTop: 15, paddingBottom: 12, zIndex: 3 },
   folderSheetOuterNarrow: { paddingHorizontal: 11 },
   bodyScroll: { flex: 1, minHeight: 0, zIndex: 2 },

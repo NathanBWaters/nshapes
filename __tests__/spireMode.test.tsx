@@ -967,7 +967,8 @@ describe('Starfall Summit — Disney-12 Motion Primitives & Tactile Choreography
     };
     const previewView = render(<SpireEncounterPreview run={coopPreviewRun} encounter={coopPreviewRun.activeEncounter!} onFight={noop} onInspectBuild={noop} />);
     const previewText = rawText(previewView.toJSON());
-    for (const s of [`${Math.round(rawHp * 2).toLocaleString()} HP`, 'COUNTER: ALL ORANGE', 'Make an All Orange Match', 'My Gear (1/6)']) expect(previewText).toContain(s);
+    for (const s of [`${Math.round(rawHp * 2).toLocaleString()} HP`, 'COUNTER: ALL ORANGE', 'Make an All Orange Match', 'Brief', 'Enemy', 'Goals', 'Belt']) expect(previewText).toContain(s);
+    expect(previewView.getByTestId('spire-preview-tab-gear').props.accessibilityLabel).toBe('Weapon Belt, 1 of 6 slots equipped');
     expect(previewView.getByTestId('parry-new-badge')).toBeTruthy();
 
     const a20Text = rawText(renderEnd({ ...baseRun, ascension: 20, act: 3, phase: 'victory' }, true).toJSON());

@@ -351,6 +351,7 @@ describe('AdventureRun, LevelPreview & SpireEncounterPreview integration', () =>
       parry: { attackName: 'Frost Pounce', icon: 'lorc/claw-slashes', cooldownMs: 12_000, windupMs: 7_500, perfectWindowMs: 2_000, counter: { kind: 'any' }, penalty: 'heart' },
     };
     const spireView = render(wrap(<SpireEncounterPreview run={createSpireRun('Orange Tabby', 0, 42)} encounter={encounter} onFight={noop} onInspectBuild={noop} />));
+    fireEvent.press(spireView.getByTestId('spire-preview-tab-enemy'));
     expect(spireView.getByTestId('spire-preview-dimensions')).toBeTruthy();
     expect(spireView.getByTestId('dimension-ladder-start')).toHaveTextContent(/1 Trait/);
     expect(spireView.getByTestId('dimension-ladder-start')).toHaveTextContent(/Shading/);

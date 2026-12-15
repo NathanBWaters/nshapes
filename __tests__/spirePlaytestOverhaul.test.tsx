@@ -209,9 +209,11 @@ describe('Playtest Overhaul — All 12 Fixes & Feature Upgrades', () => {
     expect(challenges).toHaveLength(2);
     expect(challenges[0].inspiredBy).toBeTruthy();
 
-    expectIds(render(wrap(<SpireEncounterPreview run={inPreview} encounter={enc} onFight={noop} onInspectBuild={noop} onBack={noop} />)), [
-      'spire-preview-tab-briefing', 'spire-preview-tab-gear', 'spire-preview-challenges',
-    ]);
+    const preview = render(wrap(<SpireEncounterPreview run={inPreview} encounter={enc} onFight={noop} onInspectBuild={noop} onBack={noop} />));
+    expectIds(preview, ['spire-preview-tab-briefing', 'spire-preview-tab-enemy', 'spire-preview-tab-goals', 'spire-preview-tab-gear']);
+    fireEvent.press(preview.getByTestId('spire-preview-tab-goals'));
+    expectIds(preview, ['spire-preview-main-objective', 'spire-preview-challenges']);
+    preview.unmount();
 
     const lvRun = createRun({ ...getLevel('1-1'), challenge: { kind: 'noMistakes' } }, createNewSave(), { seed: 555 });
     expect(evaluateSpireChallenges(

@@ -19,10 +19,12 @@ import { createRun } from '@/adventure/engine/run';
 import { createMaxedSave, createNewSave } from '@/adventure/progress';
 import Card, { CardBoardProvider } from '@/components/Card';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
+import SpireEncounterPreview from '@/spire/components/SpireEncounterPreview';
 import SpireHeader from '@/spire/components/SpireHeader';
 import SpireSetup from '@/spire/components/SpireSetup';
 import SpireSwapPicker from '@/spire/components/SpireSwapPicker';
-import { createSpireRun } from '@/spire/engine/runState';
+import { reachableNodeIds } from '@/spire/engine/mapGen';
+import { createSpireRun, selectSpireNode } from '@/spire/engine/runState';
 import { createInitialSpireMeta } from '@/spire/save';
 import { NEGATIVE_FUN_TAGS } from '@/analytics/fightEvent';
 import type { Card as CardType } from '@/types';
@@ -281,5 +283,66 @@ describe('UI Text Visibility Style-Contract Guardrails', () => {
       expect(labelStyle.flexShrink).toBeGreaterThan(0);
     }
     view.unmount();
+  });
+
+  it('renders Starfall Summit SpireSetup (3 tabs) and SpireEncounterPreview (4 tabs) with equal-width stacked icons, clean labels, and no (1/6) clutter', () => {
+    const setupView = render(
+      wrap(
+        <SpireSetup
+          activeRun={null}
+          meta={createInitialSpireMeta()}
+          onStartNew={noop}
+          onResume={noop}
+          onAbandonActive={noop}
+          onExit={noop}
+        />
+      )
+    );
+    const setupTabIds = ['spire-mode-solo', 'spire-tab-daily', 'spire-mode-coop'] as const;
+    const setupLabels = ['Solo', 'Daily', 'Co-Op'];
+    setupTabIds.forEach((id, idx) => {
+      const tabNode = setupView.getByTestId(id);
+      const tabStyle = StyleSheet.flatten(typeof tabNode.props.style === 'function' ? tabNode.props.style({ pressed: false }) : tabNode.props.style);
+      expect([tabStyle.flex, tabStyle.flexBasis, tabStyle.minWidth]).toEqual([1, 0, 0]);
+      expect(tabNode).toHaveTextContent(setupLabels[idx]);
+    });
+    setupView.unmount();
+
+    const base = createSpireRun('Orange Tabby', 0, 4242);
+    const inPreview = selectSpireNode(base, reachableNodeIds(base.map, null)[0]);
+    const preview = render(
+      wrap(
+        <SpireEncounterPreview
+          run={inPreview}
+          encounter={inPreview.activeEncounter!}
+          onFight={noop}
+          onInspectBuild={noop}
+          onBack={noop}
+        />
+      )
+    );
+
+    const previewTabIds = ['spire-preview-tab-briefing', 'spire-preview-tab-enemy', 'spire-preview-tab-goals', 'spire-preview-tab-gear'] as const;
+    const previewLabels = ['Brief', 'Enemy', 'Goals', 'Belt'];
+    previewTabIds.forEach((id, idx) => {
+      const tabNode = preview.getByTestId(id);
+      const tabStyle = StyleSheet.flatten(typeof tabNode.props.style === 'function' ? tabNode.props.style({ pressed: false }) : tabNode.props.style);
+      expect([tabStyle.flex, tabStyle.flexBasis, tabStyle.minWidth]).toEqual([1, 0, 0]);
+      expect(tabNode).toHaveTextContent(previewLabels[idx]);
+      expect(tabNode).not.toHaveTextContent(/\(\d+\/\d+\)/);
+    });
+
+    const tabTree = collectNodes(preview.toJSON()).filter(n => previewTabIds.includes(n.props?.testID));
+    expect(tabTree).toHaveLength(4);
+    for (const tabJson of tabTree) {
+      const descendants = collectNodes(tabJson);
+      const stackedCol = descendants.find(n => n.type === 'View' && StyleSheet.flatten(n.props?.style)?.flexDirection === 'column');
+      expect(stackedCol).toBeTruthy();
+      const labelNode = descendants.find(n => n.type === 'Text');
+      const labelStyle = StyleSheet.flatten(labelNode.props?.style);
+      expect(labelStyle.fontSize).toBeGreaterThanOrEqual(11);
+      expect(labelStyle.flexShrink).toBeGreaterThan(0);
+    }
+    preview.unmount();
   });
 });

@@ -93,8 +93,9 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
   const insets = useSafeAreaInsets();
   const rawFadeId = useId();
   const scrollFadeGradId = `spire-setup-fade-${rawFadeId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
-  const { width: viewportWidth } = useWindowDimensions();
+  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const isNarrow = viewportWidth < 360;
+  const isShortLandscape = viewportHeight > 0 && viewportHeight < 500;
   const appActive = useAppActive();
   const reducedMotion = useReducedMotion();
 
@@ -236,11 +237,11 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
 
   const modeTabs = useMemo<readonly SpireFolderTabItem<ModeTabKey>[]>(
     () => [
-      { id: 'standard', label: 'Solo', icon: 'mountain-comet', iconSize: isNarrow ? 16 : 18, testID: 'spire-mode-solo' },
-      { id: 'daily', label: 'Daily', icon: 'sparkles', iconSize: isNarrow ? 16 : 18, badge: dailyClearedToday ? '✓' : undefined, testID: 'spire-tab-daily' },
-      { id: 'coop', label: 'Co-Op', icon: 'people', iconSize: isNarrow ? 16 : 18, testID: 'spire-mode-coop' },
+      { id: 'standard', label: 'Solo', icon: 'mountain-comet', accessibilityLabel: 'Solo Climb', testID: 'spire-mode-solo' },
+      { id: 'daily', label: 'Daily', icon: 'sparkles', badge: dailyClearedToday ? '✓' : undefined, accessibilityLabel: dailyClearedToday ? 'Daily Climb, completed today' : 'Daily Climb', testID: 'spire-tab-daily' },
+      { id: 'coop', label: 'Co-Op', icon: 'people', accessibilityLabel: 'Co-Op Climb', testID: 'spire-mode-coop' },
     ],
-    [dailyClearedToday, isNarrow],
+    [dailyClearedToday],
   );
 
   const ascStepperBlock = (
@@ -356,7 +357,8 @@ const SpireSetup: React.FC<SpireSetupProps> = ({
       <SpireFolderTabs
         tabs={modeTabs}
         activeId={activeModeKey}
-        compact={isNarrow}
+        compact={isShortLandscape}
+        layout={isShortLandscape ? 'inline' : 'stacked'}
         testID="spire-party-toggle"
         showShelfRule
         containerStyle={st.tabsShelfWrap}
